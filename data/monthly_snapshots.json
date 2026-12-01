@@ -110,5 +110,19 @@
     },
     "sitesCreated": 743,
     "source": "airtable"
+  },
+  "2026-12": {
+    "asOf": "2026-12-01",
+    "firstContributions": 677,
+    "graduates": 401,
+    "partnerInstitutions": 61,
+    "renewalRate": {
+      "count": 16,
+      "pct": 53,
+      "tooNew": 10,
+      "total": 30
+    },
+    "sitesCreated": 782,
+    "source": "airtable"
   }
 }
