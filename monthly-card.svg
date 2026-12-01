@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" aria-label="WordPress Credits running totals on 1 Dec 2026, compared with 1 Nov 2026: Partner institutions 61 (+17.3%); Graduates 401 (+8.4%); Partner renewal rate 53% (+3 pts); WordPress sites created 782 (+5.2%); First contributions made 677 (+30.9%).">
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700" viewBox="0 0 1000 700" role="img" aria-label="WordPress Credits running totals on 1 Dec 2026, compared with 1 Nov 2026: Partner institutions 62 (+19.2%); Graduates 401 (+8.4%); Partner renewal rate 53% (+3 pts); WordPress sites created 782 (+5.2%); First contributions made 678 (+31.1%).">
 <rect width="1000" height="700" fill="#FAF7F2"/>
 <text x="48" y="54" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="14" font-weight="bold" fill="#3858E9" letter-spacing="1.6">WORDPRESS CREDITS</text>
 <text x="48" y="96" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="34" font-weight="bold" fill="#23201A" >Monthly metrics</text>
@@ -6,10 +6,10 @@
 <line x1="48" y1="122" x2="952" y2="122" stroke="#EBE5DA" stroke-width="1"/>
 <rect x="48" y="146" width="442" height="150" rx="14" fill="#ffffff" stroke="#EBE5DA" stroke-width="1"/>
 <text x="72" y="180" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="500" fill="#756D60" >Partner institutions</text>
-<text x="72" y="234" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="42" font-weight="bold" fill="#2743B4" >61</text>
+<text x="72" y="234" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="42" font-weight="bold" fill="#2743B4" >62</text>
 <path d="M 72 263 l 5.5 -9 l 5.5 9 z" fill="#1F5C43"/>
-<text x="88" y="263" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="bold" fill="#1F5C43" >+17.3%</text>
-<text x="72" y="284" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="normal" fill="#756D60" >+9 since 1 Nov 2026</text>
+<text x="88" y="263" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="bold" fill="#1F5C43" >+19.2%</text>
+<text x="72" y="284" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="normal" fill="#756D60" >+10 since 1 Nov 2026</text>
 <rect x="508" y="146" width="442" height="150" rx="14" fill="#ffffff" stroke="#EBE5DA" stroke-width="1"/>
 <text x="532" y="180" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="500" fill="#756D60" >Graduates</text>
 <text x="532" y="234" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="42" font-weight="bold" fill="#2743B4" >401</text>
@@ -30,10 +30,10 @@
 <text x="532" y="452" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="normal" fill="#756D60" >+39 since 1 Nov 2026</text>
 <rect x="48" y="482" width="902" height="150" rx="14" fill="#ffffff" stroke="#EBE5DA" stroke-width="1"/>
 <text x="72" y="516" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="500" fill="#756D60" >First contributions made</text>
-<text x="72" y="570" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="42" font-weight="bold" fill="#2743B4" >677</text>
+<text x="72" y="570" font-family="Georgia,'Liberation Serif','DejaVu Serif',serif" font-size="42" font-weight="bold" fill="#2743B4" >678</text>
 <path d="M 72 599 l 5.5 -9 l 5.5 9 z" fill="#1F5C43"/>
-<text x="88" y="599" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="bold" fill="#1F5C43" >+30.9%</text>
-<text x="72" y="620" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="normal" fill="#756D60" >+160 since 1 Nov 2026</text>
+<text x="88" y="599" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="16" font-weight="bold" fill="#1F5C43" >+31.1%</text>
+<text x="72" y="620" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="13" font-weight="normal" fill="#756D60" >+161 since 1 Nov 2026</text>
 <text x="48" y="660" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="normal" fill="#756D60" >Running totals measured on the 1st of each month, so the change covers the month before.</text>
 <text x="48" y="680" font-family="Helvetica Neue,Helvetica,Arial,'Liberation Sans','DejaVu Sans',sans-serif" font-size="12.5" font-weight="normal" fill="#756D60" >wordpress.github.io/WPCredits/monthly</text>
 </svg>
