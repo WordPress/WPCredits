@@ -12,29 +12,30 @@
   "within_6mo_horizon": 249,
   "parse_failures": 4,
   "grad_date_sources": {
-    "course": 346,
-    "badge": 9,
+    "course": 355,
+    "badge": 0,
     "airtable": 19,
     "unknown": 0
   },
   "tracks": {
     "150h": 335,
     "50h": 10,
-    "design": 1
+    "design": 1,
+    "self-onboarding": 9
   },
-  "track_unknown": 28,
-  "unregistered_courses": {
-    "wordpress-credits-self-onboarding-pilot": 9
-  },
-  "unregistered_track_statuses": {
-    "Foundations Track": 160,
-    "Foundations Track Haaga-Helia": 12,
-    "Intro to Contribution": 70
-  },
+  "track_unknown": 19,
+  "unregistered_courses": {},
+  "unregistered_track_statuses": {},
   "registered_tracks": [
     "150h",
     "50h",
     "design",
-    "dev"
+    "dev",
+    "foundations",
+    "foundations-haaga-helia",
+    "intro",
+    "self-onboarding",
+    "social-impact",
+    "translator"
   ]
 }
