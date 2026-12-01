@@ -35,7 +35,7 @@ BLUE_INK = "#2743B4"
 GREEN = "#1F5C43"
 RED = "#96351C"
 
-W, H = 1000, 680
+W, H = 1000, 700
 MARGIN = 48
 TILE_W = 442
 TILE_H = 150
@@ -49,11 +49,6 @@ MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 def esc(s):
     """Escape text for XML content."""
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
-
-
-def month_label(key):
-    y, m = key.split("-")
-    return f"{MONTH_NAMES[int(m) - 1]} {y}"
 
 
 def fmt_date(iso):
@@ -84,27 +79,36 @@ def marker(x, y, direction, color):
     return f'<rect x="{x}" y="{y - 7.5}" width="9" height="7.5" rx="1.5" fill="{color}"/>'
 
 
-def delta_lines(metric, previous_key):
+def delta_lines(metric, previous_as_of):
     """The two lines under a value: the change, and what it is measured against.
+
+    Takes the previous snapshot's measurement DATE, not its month key. Every
+    figure here is a running total read at an instant, so "+9 since 1 Nov 2026"
+    is exactly true where "+9 since Nov 2026" invites the reading that the
+    number belongs to November. The distinction matters because a snapshot is
+    not always taken on the 1st — a mid-month manual run refreshes that month's
+    entry in place (September's was the 14th), and the entries seeded from git
+    history land on whichever day that week's build ran. Month names would be
+    wrong for those; dates are right for all of them.
 
     Returns (direction, colour, headline, context). Kept in step with the chip()
     function in monthly_template.html.
     """
     c = metric.get("change")
     if not c:
-        return 0, MUTED, "No prior month", ""
+        return 0, MUTED, "No earlier measurement", ""
 
     v = c["value"]
     color = GREEN if v > 0 else (RED if v < 0 else MUTED)
     sign = "+" if v > 0 else ""
-    prev_label = month_label(previous_key)
+    prev_label = fmt_date(previous_as_of)
 
     if c["kind"] == "points":
         headline = "No change" if v == 0 else f"{sign}{v:g} pts"
-        context = f"vs {metric['previous']}% in {prev_label}"
+        context = f"vs {metric['previous']}% on {prev_label}"
     elif c["kind"] == "absolute":
         headline = "No change" if v == 0 else f"{sign}{v:g}"
-        context = f"none recorded in {prev_label}"
+        context = f"none recorded as of {prev_label}"
     else:
         headline = "No change" if v == 0 else f"{sign}{v:g}%"
         abs_v = c.get("abs")
@@ -134,7 +138,7 @@ def render_svg(blob):
     parts.append(text(MARGIN, 54, "WORDPRESS CREDITS", 14, BLUE, SANS, "bold",
                       'letter-spacing="1.6"'))
     parts.append(text(MARGIN, 96, "Monthly metrics", 34, TEXT, SERIF, "bold"))
-    asof = f"As of {fmt_date(blob.get('currentAsOf'))}  ·  compared with {fmt_date(blob.get('previousAsOf'))}"
+    asof = f"Running totals on {fmt_date(blob.get('currentAsOf'))}  ·  compared with {fmt_date(blob.get('previousAsOf'))}"
     parts.append(text(W - MARGIN, 96, asof, 15, MUTED, SANS, "normal", 'text-anchor="end"'))
     parts.append(f'<line x1="{MARGIN}" y1="122" x2="{W - MARGIN}" y2="122" stroke="{BORDER}" stroke-width="1"/>')
 
@@ -156,16 +160,23 @@ def render_svg(blob):
         parts.append(text(x + 24, y + 34, metric.get("label", ""), 16, MUTED, SANS, "500"))
         parts.append(text(x + 24, y + 88, fmt_value(metric), 42, BLUE_INK, SERIF, "bold"))
 
-        direction, color, headline, context = delta_lines(metric, blob.get("previousKey", ""))
+        direction, color, headline, context = delta_lines(metric, blob.get("previousAsOf"))
         parts.append(marker(x + 24, y + 117, direction, color))
         parts.append(text(x + 40, y + 117, headline, 16, color, SANS, "bold"))
         if context:
             parts.append(text(x + 24, y + 138, context, 13, MUTED, SANS))
 
+    # Two lines rather than one: the framing note matters most here, because an
+    # embedded card is read with none of the page's surrounding context, and a
+    # single line carrying both it and the URL runs long enough to risk
+    # overflowing the canvas — which nothing in this file can measure.
     parts.append(text(
-        MARGIN, H - 22,
-        "Rebuilt automatically on the 1st of each month  ·  wordpress.github.io/WPCredits/monthly",
+        MARGIN, H - 40,
+        "Running totals measured on the 1st of each month, so the change covers the month before.",
         12.5, MUTED, SANS,
+    ))
+    parts.append(text(
+        MARGIN, H - 20, "wordpress.github.io/WPCredits/monthly", 12.5, MUTED, SANS,
     ))
     parts.append("</svg>")
     return "\n".join(parts) + "\n"
@@ -180,9 +191,9 @@ def card_alt_text(blob):
     """
     bits = []
     for m in blob.get("metrics", []):
-        _, _, headline, _ = delta_lines(m, blob.get("previousKey", ""))
+        _, _, headline, _ = delta_lines(m, blob.get("previousAsOf"))
         bits.append(f"{m.get('label')} {fmt_value(m)} ({headline})")
     return (
-        f"WordPress Credits monthly metrics as of {fmt_date(blob.get('currentAsOf'))}, "
+        f"WordPress Credits running totals on {fmt_date(blob.get('currentAsOf'))}, "
         f"compared with {fmt_date(blob.get('previousAsOf'))}: " + "; ".join(bits) + "."
     )

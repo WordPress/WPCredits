@@ -37,6 +37,7 @@ header{border-bottom:1px solid var(--border);padding-bottom:22px;margin-bottom:2
 h1{font-size:31px;letter-spacing:-.01em}
 .asof{font-size:14px;color:var(--text-light);margin-top:11px}
 .asof strong{color:var(--text);font-weight:600}
+.framing{font-size:13px;color:var(--text-light);margin-top:9px;max-width:680px;line-height:1.5}
 .backlink{font-size:13.5px;margin-top:13px}
 .backlink a{color:var(--blue-ink);text-decoration:none;border-bottom:1px solid rgba(39,67,180,.3)}
 .backlink a:hover{border-bottom-color:var(--blue-ink)}
@@ -81,7 +82,7 @@ th:first-child,td:first-child{text-align:left;font-weight:600;white-space:nowrap
 thead th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-light);font-weight:600;white-space:nowrap}
 tbody tr:last-child td{border-bottom:none}
 tbody tr.current{background:#FCFAF6}
-tbody tr.current td:first-child::after{content:" · current";font-weight:400;color:var(--text-light);font-size:11.5px}
+tbody tr.current td:first-child::after{content:" · latest";font-weight:400;color:var(--text-light);font-size:11.5px}
 td.na{color:var(--text-light)}
 footer{margin-top:34px;padding-top:20px;border-top:1px solid var(--border);font-size:12.5px;color:var(--text-light);line-height:1.6}
 @media(max-width:620px){.wrap{padding:26px 18px 44px}h1{font-size:26px}.card .num{font-size:37px}}
@@ -93,6 +94,12 @@ footer{margin-top:34px;padding-top:20px;border-top:1px solid var(--border);font-
     <div class="eyebrow">WordPress Credits</div>
     <h1>Monthly metrics</h1>
     <div class="asof" id="asof"></div>
+    <!-- States the running-total framing once, in words, so no individual
+         label has to carry it. Without this, a reader meeting "1 Dec 2026"
+         beside "+9" can still reasonably wonder which month the +9 belongs
+         to. Filled from the data rather than written out, so the worked
+         example names the real dates instead of going stale next month. -->
+    <p class="framing" id="framing"></p>
     <div class="backlink"><a href="./index.html">← Full program dashboard</a></div>
   </header>
 
@@ -100,7 +107,7 @@ footer{margin-top:34px;padding-top:20px;border-top:1px solid var(--border);font-
 
   <section class="block">
     <h2>Month by month</h2>
-    <div class="sub">Every stored monthly snapshot. The renewal rate, sites created and first contributions entered the underlying build in August 2026, so earlier months have no figure for them — shown as “—” rather than estimated.</div>
+    <div class="sub">Each row is the running total on the day it was measured, not that month’s activity. The renewal rate, sites created and first contributions entered the underlying build in August 2026, so earlier measurements have no figure for them — shown as “—” rather than estimated.</div>
     <div class="panel"><table id="tbl"></table></div>
   </section>
 
@@ -130,7 +137,7 @@ function fmtValue(m){
 // colour. A rate moves in percentage points; counts move in percent.
 function chip(m){
   const c = m.change;
-  if(!c) return '<span class="chip flat">No prior month</span>';
+  if(!c) return '<span class="chip flat">No earlier measurement</span>';
   const v = c.value;
   const cls = v > 0 ? 'up' : (v < 0 ? 'down' : 'flat');
   const arrow = v > 0 ? '▲' : (v < 0 ? '▼' : '■');
@@ -141,11 +148,11 @@ function chip(m){
   const label = v === 0 ? 'No change' : sign + v + unit;
   let abs = '';
   if(c.kind === 'absolute'){
-    abs = '<span class="chip-abs">none recorded in ' + monthLabel(D.previousKey) + '</span>';
+    abs = '<span class="chip-abs">none recorded as of ' + fmtDate(D.previousAsOf) + '</span>';
   } else if(c.kind === 'percent' && c.abs != null){
-    abs = '<span class="chip-abs">' + (c.abs > 0 ? '+' : '') + c.abs.toLocaleString() + ' since ' + monthLabel(D.previousKey) + '</span>';
+    abs = '<span class="chip-abs">' + (c.abs > 0 ? '+' : '') + c.abs.toLocaleString() + ' since ' + fmtDate(D.previousAsOf) + '</span>';
   } else if(c.kind === 'points'){
-    abs = '<span class="chip-abs">vs ' + m.previous + '% in ' + monthLabel(D.previousKey) + '</span>';
+    abs = '<span class="chip-abs">vs ' + m.previous + '% on ' + fmtDate(D.previousAsOf) + '</span>';
   }
   return '<span class="chip ' + cls + '"><span class="arrow">' + arrow + '</span>' + label + '</span>' + abs;
 }
@@ -166,9 +173,9 @@ function spark(m, idx){
   let dots = '';
   pts.forEach((p,i) => {
     dots += '<circle class="spark-hit" cx="' + x(i).toFixed(1) + '" cy="' + y(p.value).toFixed(1) + '" r="9" fill="transparent"'
-         +  ' data-tip="' + monthLabel(p.month) + ': ' + p.value + (m.unit === 'percent' ? '%' : '') + '"'
+         +  ' data-tip="' + (p.asOf ? fmtDate(p.asOf) : monthLabel(p.month)) + ': ' + p.value + (m.unit === 'percent' ? '%' : '') + '"'
          +  ' data-x="' + (x(i) / W * 100).toFixed(2) + '" tabindex="0" role="img"'
-         +  ' aria-label="' + monthLabel(p.month) + ': ' + p.value + (m.unit === 'percent' ? '%' : '') + '"></circle>'
+         +  ' aria-label="' + (p.asOf ? fmtDate(p.asOf) : monthLabel(p.month)) + ': ' + p.value + (m.unit === 'percent' ? '%' : '') + '"></circle>'
          +  '<circle class="spark-dot" cx="' + x(i).toFixed(1) + '" cy="' + y(p.value).toFixed(1) + '" r="3.5"></circle>';
   });
   return '<div class="spark" data-idx="' + idx + '">'
@@ -178,7 +185,16 @@ function spark(m, idx){
 }
 
 document.getElementById('asof').innerHTML =
-  'Figures as of <strong>' + fmtDate(D.currentAsOf) + '</strong> · compared with <strong>' + fmtDate(D.previousAsOf) + '</strong>';
+  'Running totals on <strong>' + fmtDate(D.currentAsOf) + '</strong> · compared with <strong>' + fmtDate(D.previousAsOf) + '</strong>';
+
+// The framing sentence names the two real measurement dates rather than a
+// month, so it stays true however the snapshots fall — a mid-month manual run
+// moves a date off the 1st, and the entries seeded from git history already sit
+// on assorted days.
+document.getElementById('framing').textContent =
+  'Each figure is a running total measured on the day shown, not that month’s activity. '
+  + 'The change below is what accumulated between ' + fmtDate(D.previousAsOf)
+  + ' and ' + fmtDate(D.currentAsOf) + '.';
 
 document.getElementById('cards').innerHTML = D.metrics.map((m, i) => {
   // Caption under the rate, reading as "56% — of eligible schools". The exact
@@ -214,10 +230,10 @@ document.querySelectorAll('.spark').forEach(sp => {
 // reading a graphic.
 (function(){
   const specs = D.metrics.map(m => ({key: m.key, label: m.label, unit: m.unit}));
-  let head = '<thead><tr><th>Month</th>' + specs.map(s => '<th>' + s.label + '</th>').join('') + '</tr></thead>';
+  let head = '<thead><tr><th>Measured on</th>' + specs.map(s => '<th>' + s.label + '</th>').join('') + '</tr></thead>';
   let body = '<tbody>' + D.table.slice().reverse().map(row => {
     const isCurrent = row.month === D.currentKey;
-    return '<tr' + (isCurrent ? ' class="current"' : '') + '><td>' + monthLabel(row.month) + '</td>'
+    return '<tr' + (isCurrent ? ' class="current"' : '') + '><td>' + (row.asOf ? fmtDate(row.asOf) : monthLabel(row.month)) + '</td>'
       + specs.map(s => {
           const v = row.values[s.key];
           if(v == null) return '<td class="na">—</td>';
@@ -230,7 +246,7 @@ document.querySelectorAll('.spark').forEach(sp => {
 
 document.getElementById('foot').innerHTML =
   'Rebuilt automatically on the 1st of each month from the WordPress Credits Airtable base, '
-  + 'which freezes that month’s snapshot and compares it with the previous one. '
+  + 'recording the running totals as they stand that day and comparing them with the previous month’s. '
   + 'Counts change by percentage; the renewal rate, being itself a percentage, changes by percentage points. '
   + 'Last built ' + fmtDate(D.generated) + '.';
 </script>
