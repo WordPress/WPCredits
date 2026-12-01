@@ -621,6 +621,14 @@ PARTICIPANT_STATUSES = {
     "Intro to Contribution",
     "Foundations Track",
     "Foundations Track Haaga-Helia",
+    # Both already exist as Airtable choices. "Social Impact" takes its first
+    # students in December 2026; "Translator Track" has none yet. Listing them
+    # now changes no count — this set only decides whether a status is WARNED
+    # about — but it keeps the warning meaning "something genuinely new".
+    # NOTE: the status is "Social Impact", with no "Track", though the programme
+    # is spoken of as the Social Impact Track.
+    "Social Impact",
+    "Translator Track",
 }
 PARTICIPANT_STATUS_KEYS = {status_key(s) for s in PARTICIPANT_STATUSES}
 
