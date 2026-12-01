@@ -1,34 +1,35 @@
 {
-  "generated": "2026-11-01",
+  "generated": "2026-12-01",
   "window_days": 90,
   "horizon_months": 6,
   "definition": "any wp.org contribution in the active window, grad-date-gated",
-  "graduates": 346,
-  "with_profile": 346,
-  "grad_date_known": 346,
-  "measurable_90d": 214,
-  "active_90d": 28,
-  "pct_active_post_grad": 13,
-  "within_6mo_horizon": 236,
-  "parse_failures": 1,
+  "graduates": 374,
+  "with_profile": 374,
+  "grad_date_known": 374,
+  "measurable_90d": 329,
+  "active_90d": 41,
+  "pct_active_post_grad": 12,
+  "within_6mo_horizon": 249,
+  "parse_failures": 4,
   "grad_date_sources": {
-    "course": 322,
+    "course": 346,
     "badge": 9,
-    "airtable": 15,
+    "airtable": 19,
     "unknown": 0
   },
   "tracks": {
-    "150h": 313,
-    "50h": 9
+    "150h": 335,
+    "50h": 10,
+    "design": 1
   },
-  "track_unknown": 24,
+  "track_unknown": 28,
   "unregistered_courses": {
     "wordpress-credits-self-onboarding-pilot": 9
   },
   "unregistered_track_statuses": {
-    "Foundations Track": 28,
-    "Foundations Track Haaga-Helia": 7,
-    "Intro to Contribution": 6
+    "Foundations Track": 160,
+    "Foundations Track Haaga-Helia": 12,
+    "Intro to Contribution": 70
   },
   "registered_tracks": [
     "150h",
