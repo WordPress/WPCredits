@@ -43,6 +43,64 @@
       "key": "design",
       "airtable_status": "Designer Track",
       "label": "Designer Track"
+    },
+    "wordpress-credits-translation-track": {
+      "key": "translator",
+      "airtable_status": "Translator Track",
+      "label": "Translator Track",
+      "_note": [
+        "The Airtable status and the Learn course disagree on the word: the status",
+        "is 'Translator Track', the course is 'WordPress Credits Translation Track'.",
+        "Both spellings above are correct as written — do not 'fix' either to match",
+        "the other."
+      ]
+    },
+    "wordpress-credits-foundations": {
+      "key": "foundations",
+      "airtable_status": "Foundations Track",
+      "label": "Foundations Track"
+    },
+    "wp-credits-foundations-haaga-helia": {
+      "key": "foundations-haaga-helia",
+      "airtable_status": "Foundations Track Haaga-Helia",
+      "label": "Foundations Track — Haaga-Helia",
+      "_note": [
+        "The same Foundations programme run for one partner institution, which",
+        "gives it its own Learn course and its own Airtable status, so it is its",
+        "own entry. Note the slug is 'wp-credits-...', not 'wordpress-credits-...'."
+      ]
+    },
+    "wordpress-credits-intro-to-contribution": {
+      "key": "intro",
+      "airtable_status": "Intro to Contribution",
+      "label": "Intro to Contribution"
+    },
+    "wordpress-social-impact": {
+      "key": "social-impact",
+      "airtable_status": "Social Impact",
+      "label": "Social Impact Track",
+      "_note": [
+        "The Airtable status is 'Social Impact' with no 'Track', though the",
+        "programme is spoken of as the Social Impact Track — the label carries the",
+        "spoken name, airtable_status must stay exactly as Airtable has it.",
+        "The slug is also the first that is not Credits-branded at all, which is",
+        "why Canary A cannot see it: that canary only flags an unregistered course",
+        "when 'credits' appears in the slug, so this one would have been dropped",
+        "in silence. Registering it here is what covers it."
+      ]
+    },
+    "wordpress-credits-self-onboarding-pilot": {
+      "key": "self-onboarding",
+      "airtable_status": "In Sensei Self-onboarding",
+      "label": "Self-onboarding pilot",
+      "_note": [
+        "RETIRED pilot track, kept because its graduates must still be recorded.",
+        "Canary A found it on 2026-09-17: 7 graduates had completed this course and",
+        "were falling back to the month-end badge with no track (9 by 2026-12-01).",
+        "The status is due to be removed from Airtable; this entry stays regardless,",
+        "because the graduates and their graduation dates do not disappear when the",
+        "status does. Do not delete it when the status goes."
+      ]
     }
   },
 
@@ -55,12 +113,18 @@
     "Airtable statuses that are NOT a track: a stage or a terminal state. Anything else in",
     "the status field is treated as a track, which is the polarity that survives new tracks -",
     "a track added in Airtable is automatically 'not one of these' and gets flagged if it is",
-    "missing from 'tracks' above. 'In Sensei Self-onboarding' is the 150h track's onboarding",
-    "stage, not a track of its own."
+    "missing from 'tracks' above.",
+    "",
+    "'In Sensei Self-onboarding' was listed here as a stage of the 150h track. That was",
+    "WRONG: it is a pilot track in its own right (confirmed by Isotta, 2026-09-17), so it",
+    "now lives under 'tracks' above.",
+    "",
+    "As of 2026-12-01 every one of the 18 Airtable status choices is accounted for: ten",
+    "tracks above and the eight states below. A status appearing in neither is what",
+    "Canary B reports."
   ],
   "non_track_statuses": [
     "Interested",
-    "In Sensei Self-onboarding",
     "Pending graduation",
     "Graduate",
     "Dropped out",
