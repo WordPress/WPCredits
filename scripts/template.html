@@ -233,10 +233,10 @@ document.querySelectorAll('.nav-item').forEach(tab => {
   const keepPct = (fb.keep && fb.keep.pct != null) ? fb.keep.pct + '%' : '—';
   const impact = (fb.ratings && fb.ratings.impact) || {};
   // Partner institutions: the count, the per-country breakdown and the map all
-  // come from the same confirmed set, so they always agree. `partnerCount` and
-  // `countryRows` are still derived from the live data but are intentionally not
-  // rendered — restoring either one is a one-line change. `instCountries` is
-  // still live either way: the Countries card counts it (see `countryCount`).
+  // come from the same confirmed set, so they always agree — the card below,
+  // the pins and the Countries card can never tell different stories.
+  // `countryRows` (the per-country breakdown) is still derived from the live
+  // data but is intentionally not rendered; restoring it is a one-line change.
   const partnerCount = g.partnerInstitutions || 0;
   const instCountries = g.instCountries || {};
   const countryRows = Object.entries(instCountries)
@@ -248,6 +248,7 @@ document.querySelectorAll('.nav-item').forEach(tab => {
     <div class="cards">
       <div class="card"><div class="num">${started}</div><div class="lbl">Students who have joined to date</div></div>
       <div class="card"><div class="num">${grad}</div><div class="lbl">Graduates to date</div></div>
+      <div class="card"><div class="num">${partnerCount}</div><div class="lbl">Partner institutions</div></div>
       <div class="card"><div class="num">${countryCount}</div><div class="lbl">Countries</div></div>
     </div>
     <div class="chart-container">
