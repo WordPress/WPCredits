@@ -121,9 +121,14 @@ FIELDS = {
 }
 
 # City coordinates for the partner map. The map markers are generated at build
-# time from the CONFIRMED institutions (see build_inst_markers), so the map,
-# the partner-institution count and the per-country breakdown can never disagree
-# — they all read the same confirmed set. This table only supplies a location.
+# time from the same CONFIRMED set the counts read (see build_inst_markers), so
+# neither can show a partner the other has never heard of. This table only
+# supplies a location.
+#
+# They are not, however, the same tally. The counts are per UNIVERSITY (see
+# SAME_UNIVERSITY) while the map is per LOCATION, so a university running the
+# program in two places draws two pins and counts once. That is intended: the
+# map answers where our partners are, not how many there are.
 #
 # Keyed by (lowercased city, resolved country) so Airtable's inconsistent casing
 # ("KOLHAPUR", "madrid", "TOLEDO") all resolve. Value is (lat, lng, display_city);
@@ -346,6 +351,40 @@ def fetch_all_records(base_id, table_id, field_ids, pat):
             break
 
     return all_records
+
+
+# Airtable records that are separate rows but the SAME university, so the public
+# "Partner institutions" figure counts the university once rather than counting
+# rows. City Tech runs the program in two departments, each tracked on its own
+# row with its own students and its own confirmation date — a deliberate record-
+# keeping choice, not a duplicate to clean up. It is still one partner university.
+#
+# Keys are the Airtable name lowercased. Everything not listed here stands alone,
+# so adding a university means adding its rows here and nothing else.
+#
+# This governs COUNTS only. The map still draws a pin per location, because the
+# departments really are in different places and the map answers "where are our
+# partners", not "how many". Deliberately separate from INSTITUTION_ALIASES
+# inside main(), which answers a different question (which rows are the same
+# partner for repeat-cohort purposes) and must not start moving public totals.
+SAME_UNIVERSITY = {
+    "cuny - new york city college of technology (communication design)":
+        "CUNY - New York City College of Technology",
+    "cuny - new york city college of technology (computer systems technology)":
+        "CUNY - New York City College of Technology",
+}
+
+
+def canonical_institution(name):
+    """The university a record belongs to, for counting purposes.
+
+    Returns the canonical name when the record is one of several rows for the
+    same university, otherwise the record's own name. Returns None for a blank
+    name so callers can skip it the way they always have.
+    """
+    if not name:
+        return None
+    return SAME_UNIVERSITY.get(name.strip().lower(), title_case(name))
 
 
 def title_case(text):
@@ -707,7 +746,9 @@ def main():
         if name:
             institutions_lookup[inst_id] = {"name": title_case(name), "stage": stage}
             if status_key(stage) == "confirmed":
-                confirmed_institutions.add(title_case(name))
+                # Counted by university, not by row: two rows for the same
+                # university collapse to one entry in this set.
+                confirmed_institutions.add(canonical_institution(name))
 
     sponsors_lookup = {}
     for rec in sponsors_records:
@@ -1165,14 +1206,23 @@ def main():
             approved_sponsors += 1
 
     # Count confirmed partner institutions by country (resolved via Countries table).
+    # Counted by university, like partnerInstitutions above, so the per-country
+    # figures always sum to the headline count instead of drifting one apart.
     inst_countries = {}
+    seen_country_universities = set()
     for rec in institutions_records:
         if status_key(get_field_value(rec, FIELDS["institutions"]["current_stage"])) != "confirmed":
+            continue
+        canonical = canonical_institution(get_field_value(rec, FIELDS["institutions"]["name"]))
+        if not canonical:
             continue
         country_ids = get_field_value(rec, FIELDS["institutions"]["country"]) or []
         for cid in country_ids:
             if cid in countries_lookup:
                 cname = countries_lookup[cid]["name"]
+                if (canonical, cname) in seen_country_universities:
+                    continue
+                seen_country_universities.add((canonical, cname))
                 inst_countries[cname] = inst_countries.get(cname, 0) + 1
 
     # --- Growth over time (monthly: students joining vs graduating) ---
@@ -1267,16 +1317,29 @@ def main():
     # record's createdTime if it's ever empty), aligned to the same
     # PROGRAM_START_MONTH as the student chart. Partners confirmed before launch
     # are counted into the starting cumulative (founding partners), not dropped.
-    inst_added_by_month = {}
-    inst_pre_floor = 0
+    # Counted by university, like the headline figure, so this line ends at the
+    # same number the Partner institutions card shows. A university whose
+    # departments were confirmed on different dates joins the chart on the
+    # EARLIEST of them: that is when the partnership actually began.
+    confirmed_on_by_university = {}
     for rec in institutions_records:
         stage = select_name(get_field_value(rec, FIELDS["institutions"]["current_stage"]))
         if status_key(stage) != "confirmed":
+            continue
+        canonical = canonical_institution(get_field_value(rec, FIELDS["institutions"]["name"]))
+        if not canonical:
             continue
         cdate = (parse_iso_date(get_field_value(rec, FIELDS["institutions"]["confirmed_on"]))
                  or parse_iso_date(rec.get("createdTime")))
         if not cdate:
             continue
+        earlier = confirmed_on_by_university.get(canonical)
+        if earlier is None or cdate < earlier:
+            confirmed_on_by_university[canonical] = cdate
+
+    inst_added_by_month = {}
+    inst_pre_floor = 0
+    for cdate in confirmed_on_by_university.values():
         cmk = month_key(cdate)
         if cmk < PROGRAM_START_MONTH:
             inst_pre_floor += 1
