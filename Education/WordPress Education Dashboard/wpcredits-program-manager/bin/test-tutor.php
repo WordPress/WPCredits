@@ -449,6 +449,13 @@ $GLOBALS['tapped']['wpcpm_ai_converse_reply'][] = static function ( $reply, $sys
 	$GLOBALS['seen'][]     = array( 'system' => $system, 'history' => $history, 'declarations' => $declarations );
 	$GLOBALS['all_seen'][] = array( $system, $history, $declarations );
 
+	// A second request made while this call is out: the one moment a turn is in flight.
+	if ( isset( $GLOBALS['during'] ) ) {
+		$during = $GLOBALS['during'];
+		unset( $GLOBALS['during'] );
+		$GLOBALS['during_result'] = $during();
+	}
+
 	if ( array() === $GLOBALS['script'] ) {
 		return new WP_Error( 'wpcpm_ai_call', 'nothing is scripted' );
 	}
@@ -1113,6 +1120,154 @@ WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'tutor_day_2' ), 30, DAY_IN_SECONDS, 3
 script( says( 'Yours is untouched.' ) );
 ck( 'another student\'s full day is not this one\'s', WPCPM_Tutor::turn( 1, 'Hello?' )['left'], 29 );
 
+echo "\n=== One turn at a time, the site's turns and the places given back ===\n";
+
+/** Student A's turn in flight, as the Ceiling keys it. */
+function busy_key_a() {
+	return WPCPM_Ceiling::key( 'tutor_busy_1' );
+}
+
+/** The site's count of turns for the day. */
+function site_key_day() {
+	return WPCPM_Ceiling::key( 'tutor_site_day' );
+}
+
+/** Student A's count of the places given back. */
+function refund_key_a() {
+	return WPCPM_Ceiling::key( 'tutor_refund_1' );
+}
+
+ck( 'the names and numbers the report of 27 Nov 2026 asked for',
+    array( WPCPM_Tutor::BUSY_SECONDS, WPCPM_Tutor::SITE_TURNS, WPCPM_Tutor::REFUNDS, WPCPM_Tutor::site_turns(), WPCPM_Tutor::TURN_SECONDS < WPCPM_Tutor::BUSY_SECONDS ),
+    array( 60, 300, 5, 300, true ) );
+
+// A second request made while the first is out with the model: it is refused at once, spends no place and
+// stores, searches and calls nothing; the first is answered as it would have been.
+fresh();
+unset( $GLOBALS['during_result'] );
+$GLOBALS['during'] = static function () {
+	return WPCPM_Tutor::turn( 1, 'A second one at once' );
+};
+script( says( 'The first answer.' ) );
+$first  = WPCPM_Tutor::turn( 1, 'The first one' );
+$second = $GLOBALS['during_result'] ?? null;
+ck( 'a turn in flight: a second one is busy, with the day\'s messages left as they stood and nothing else',
+    $second, array( 'busy' => true, 'left' => 29 ) );
+ck( 'and the first is answered, counted once, stored once, and called once',
+    array( $first['text'], $first['left'], WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ), array_column( rows_of_a(), 'role' ), count( $GLOBALS['seen'] ), WPCPM_Ceiling::count( site_key_day(), DAY_IN_SECONDS ) ),
+    array( 'The first answer.', 29, 1, array( 'student', 'mentor_ai' ), 1, 1 ) );
+$lock_after = WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS );
+script( says( 'The next answer.' ) );
+$next = WPCPM_Tutor::turn( 1, 'And the next' );
+ck( 'the lock is let go when the turn ends: the next turn is answered',
+    array( $lock_after, $next['text'] ), array( 0, 'The next answer.' ) );
+
+fresh();
+WPCPM_Ceiling::claim( busy_key_a(), 1, WPCPM_Tutor::BUSY_SECONDS );
+script( says( 'Never sent.' ) );
+$busy = WPCPM_Tutor::turn( 1, 'Hello?' );
+ck( 'a turn in flight at the start: busy, and no place of the day, of the site or of the refunds spent',
+    array( $busy, WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( site_key_day(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( refund_key_a(), DAY_IN_SECONDS ), count( $GLOBALS['seen'] ), rows_of_a(), count( $GLOBALS['script'] ), WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS ) ),
+    array( array( 'busy' => true, 'left' => 30 ), 0, 0, 0, 0, array(), 1, 1 ) );
+fresh();
+WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'tutor_busy_2' ), 1, WPCPM_Tutor::BUSY_SECONDS );
+script( says( 'Yours is free.' ) );
+ck( 'another student\'s turn in flight is not this one\'s', WPCPM_Tutor::turn( 1, 'Hello?' )['text'], 'Yours is free.' );
+
+// The lock goes whichever way the turn ends.
+fresh();
+script( new WP_Error( 'wpcpm_ai_call', 'busy' ) );
+WPCPM_Tutor::turn( 1, 'A failing one' );
+$after_failure = WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS );
+fresh();
+WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 30 );
+$limited      = WPCPM_Tutor::turn( 1, 'Past the limit' );
+$after_limit  = WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS );
+fresh();
+WPCPM_Ceiling::claim( site_key_day(), 300, DAY_IN_SECONDS, 300 );
+WPCPM_Tutor::turn( 1, 'Past the site\'s' );
+$after_site = WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS );
+ck( 'the lock is let go after a failed call, after the student\'s limit and after the site\'s',
+    array( $after_failure, $limited['limit'] ?? false, $after_limit, $after_site ), array( 0, true, 0, 0 ) );
+$lock_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php' );
+ck( 'the lock is claimed before the day\'s place and let go with unlock() at each of the three endings, never release(), which leaves a row at zero for the next claims to read and write back',
+    array( substr_count( $lock_src, 'WPCPM_Ceiling::unlock( $busy, self::BUSY_SECONDS, $until )' ), substr_count( $lock_src, 'release( $busy' ), strpos( $lock_src, 'WPCPM_Ceiling::claim( $busy, 1, self::BUSY_SECONDS )' ) < strpos( $lock_src, 'WPCPM_Ceiling::claim( $key, $turns, DAY_IN_SECONDS )' ), strpos( $lock_src, '$until    = WPCPM_Ceiling::resets_at( self::BUSY_SECONDS );' ) < strpos( $lock_src, 'WPCPM_Ceiling::claim( $busy, 1, self::BUSY_SECONDS )' ) ),
+    array( 3, 0, true, true ) );
+
+// A turn that ends in an exception lets go of its lock too (the `finally`), and keeps its places of the day,
+// since a call may have gone out.
+// The model's errors are caught inside the call, so the stand-in throws from the record lookup, the first
+// thing the turn does once its places are claimed.
+fresh();
+$records_were       = $GLOBALS['records'];
+$GLOBALS['records'] = new class() implements ArrayAccess {
+	public function offsetExists( $offset ): bool { throw new RuntimeException( 'A stand-in failure.' ); }
+	#[\ReturnTypeWillChange]
+	public function offsetGet( $offset ) { throw new RuntimeException( 'A stand-in failure.' ); }
+	public function offsetSet( $offset, $value ): void {}
+	public function offsetUnset( $offset ): void {}
+};
+
+try {
+	WPCPM_Tutor::turn( 1, 'A turn that throws' );
+	$thrown = false;
+} catch ( RuntimeException $e ) {
+	$thrown = true;
+}
+
+$GLOBALS['records'] = $records_were;
+ck( 'a turn that ends in an exception lets go of the lock, and its place of the day stays taken',
+    array( $thrown, WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'tutor_day_1' ), DAY_IN_SECONDS ) ),
+    array( true, 0, 1 ) );
+
+// The site's turns of the day.
+fresh();
+WPCPM_Ceiling::claim( site_key_day(), 300, DAY_IN_SECONDS, 300 );
+script( says( 'Never sent.' ) );
+$site_limit = WPCPM_Tutor::turn( 1, 'The three hundred and first?' );
+ck( 'past the site\'s turns: the site\'s sentence with the limit flag, the student\'s own messages left untouched',
+    $site_limit,
+    array( 'limit' => true, 'text' => 'The AI Mentor has answered all the messages it can today and is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel.', 'left' => 30 ) );
+ck( 'and nothing is stored, called or searched, and the student\'s place of the day is given back',
+    array( rows_of_a(), count( $GLOBALS['seen'] ), $GLOBALS['finds'], WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( site_key_day(), DAY_IN_SECONDS ), count( $GLOBALS['script'] ) ),
+    array( array(), 0, array(), 0, 300, 1 ) );
+ck( 'the site\'s sentence is not the student\'s',
+    array( $site_limit['text'] === WPCPM_Tutor::site_limit_sentence(), $site_limit['text'] === WPCPM_Tutor::limit_sentence( 30 ) ), array( true, false ) );
+
+fresh();
+$GLOBALS['tapped']['wpcpm_tutor_site_turns'][] = static function () {
+	return 2;
+};
+script( says( 'One.' ), says( 'Two.' ), says( 'Three.' ) );
+$one   = WPCPM_Tutor::turn( 1, 'First?' );
+$two   = WPCPM_Tutor::turn( 1, 'Second?' );
+$three = WPCPM_Tutor::turn( 1, 'Third?' );
+ck( 'the filter sets the site\'s turns: two are answered and the third is the site\'s sentence',
+    array( WPCPM_Tutor::site_turns(), $one['text'], $two['text'], $three['text'] ?? '', $three['limit'] ?? false, $three['left'] ?? null ),
+    array( 2, 'One.', 'Two.', WPCPM_Tutor::site_limit_sentence(), true, 28 ) );
+$GLOBALS['tapped']['wpcpm_tutor_site_turns'] = array( static function () { return 0; } );
+ck( 'a filter that answers less than one leaves one', WPCPM_Tutor::site_turns(), 1 );
+unset( $GLOBALS['tapped']['wpcpm_tutor_site_turns'] );
+ck( 'and with no filter it is 300 again', WPCPM_Tutor::site_turns(), 300 );
+
+// The places given back: five a day, then a failed turn keeps its place.
+fresh();
+$counts = array();
+for ( $i = 1; $i <= 6; $i++ ) {
+	script( new WP_Error( 'wpcpm_ai_call', 'busy' ) );
+	WPCPM_Tutor::turn( 1, 'Failing ' . $i );
+	$counts[] = WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS );
+}
+ck( 'a turn no call answered gives its place back five times a day, and the sixth keeps it',
+    array( $counts, WPCPM_Ceiling::count( refund_key_a(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( site_key_day(), DAY_IN_SECONDS ), WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS ) ),
+    array( array( 0, 0, 0, 0, 0, 1 ), 5, 1, 0 ) );
+ck( 'the fallback is still the reply of the sixth, and its message and reply are stored, six pairs',
+    array( count( rows_of_a() ), array_unique( array_column( rows_of_a(), 'role' ) ) ), array( 12, array( 'student', 'mentor_ai' ) ) );
+script( says( 'Answered.' ) );
+$kept = WPCPM_Tutor::turn( 1, 'A good one' );
+ck( 'a turn the model answers is counted whatever the refunds are',
+    array( $kept['text'], $kept['left'] ), array( 'Answered.', 28 ) );
+
 echo "\n=== The history ===\n";
 
 fresh();
@@ -1420,6 +1575,20 @@ WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 29 );
 ck( 'past the limit, a 200 with the limit reply',
     posted( array( 'message' => 'Hello?' ) ),
     array( 200, array( 'limit' => true, 'text' => 'You have used today\'s 30 messages. The AI Mentor is back tomorrow. For anything urgent, ask your mentor or the WordPress Credits Slack channel.', 'left' => 0 ) ) );
+
+// A turn of the account in flight: a 429 the script draws as its "try again" line, and nothing spent or stored.
+fresh();
+WPCPM_Ceiling::claim( busy_key_a(), 1, WPCPM_Tutor::BUSY_SECONDS );
+script( says( 'Never sent.' ) );
+ck( 'a turn in flight is a 429, with nothing called, stored or counted',
+    array( posted( array( 'message' => 'Hello?' ) ), count( $GLOBALS['seen'] ), rows_of_a(), WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ) ),
+    array( array( 'wpcpm_tutor_busy', array( 'status' => 429 ) ), 0, array(), 0 ) );
+// The route's reply for the site's limit is the student's: a 200 with the limit flag and the site's sentence.
+fresh();
+WPCPM_Ceiling::claim( site_key_day(), 300, DAY_IN_SECONDS, 300 );
+ck( 'past the site\'s turns, a 200 with the limit reply and the site\'s sentence',
+    posted( array( 'message' => 'Hello?' ) ),
+    array( 200, array( 'limit' => true, 'text' => WPCPM_Tutor::site_limit_sentence(), 'left' => 30 ) ) );
 
 echo "\n=== The day's messages left: one count for the card and the route ===\n";
 

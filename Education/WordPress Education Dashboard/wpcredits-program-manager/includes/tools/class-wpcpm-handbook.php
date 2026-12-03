@@ -251,7 +251,15 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			(int) $settings['handbook_limit'],
 			esc_html__( 'How many questions one person may have answered in an hour; 0 removes this limit.', 'wpcredits-program-manager' )
 		);
-		WPCPM_Settings_Rows::close_row( $limit, __( 'Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, the site writes at most 300 answers a day.', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::close_row(
+			$limit,
+			sprintf(
+				/* translators: 1: the most questions one person may have sent to the AI provider in a day, 2: the most for the whole site. */
+				__( 'Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, at most %1$d questions a day from one person, and %2$d from everybody, go to the AI provider.', 'wpcredits-program-manager' ),
+				WPCPM_Handbook_Answer::person_day(),
+				WPCPM_Handbook_Answer::DAILY_CAP
+			)
+		);
 
 		$to_mentors = __( 'Send to mentors', 'wpcredits-program-manager' );
 

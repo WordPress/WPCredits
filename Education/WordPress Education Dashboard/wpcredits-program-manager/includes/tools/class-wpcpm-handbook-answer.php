@@ -27,8 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **It never fails loudly.** No provider, a model no provider offers, a busy or refusing service, a
  * reply that is not the JSON asked for: the reader gets the three best passages, each with an excerpt
- * and its link, under one sentence that says why there is no written answer. So does a reader past the
- * hourly or the daily limit, without the model being called. The answer's shape is the one the panel,
+ * and its link, under one sentence that says why there is no written answer. So does a reader past a
+ * limit, or with a question of their own still being answered, without the model being called. The answer's shape is the one the panel,
  * the shortcode, the Ask page and the Try box have always read, with `found` added: false exactly when
  * the reader is told nothing in the guides answers the question.
  *
@@ -46,6 +46,25 @@ class WPCPM_Handbook_Answer {
 
 	/** Site-wide ceiling per day, so one busy afternoon cannot spend the provider's budget. */
 	const DAILY_CAP = 300;
+
+	/** Transient prefix of a person's counter for each UTC day (`person_day_key()`), under RATE_PREFIX. */
+	const RATE_PERSON_DAY = 'wpcpm_hb_rate_pday_';
+
+	/**
+	 * The most questions one person has answered in a UTC day, whatever the hourly setting says, so one
+	 * account cannot spend the site's DAILY_CAP alone. Filtered by `wpcpm_handbook_person_day`
+	 * (`person_day()`).
+	 */
+	const PERSON_DAY = 60;
+
+	/**
+	 * The window of a person's lock on their question in flight, in seconds: longer than the two calls' 15
+	 * and 30 seconds together. The lock is a Ceiling claim of one, taken as a first claim, one INSERT that
+	 * one request wins, and let go with `unlock()` in the window it was claimed in when the question is
+	 * answered. Windows are cut by the clock, so a question can run into the next window, where one more
+	 * question of the person's may start: two at most at once.
+	 */
+	const BUSY_SECONDS = 60;
 
 	/** The passages the answer call is given. */
 	const PASSAGES = 5;
@@ -93,8 +112,8 @@ class WPCPM_Handbook_Answer {
 	/**
 	 * The failures of a call that never reached `generate_text()`, or that core refused there before any
 	 * request (`prompt_prevented`): those above, a model lookup that failed, and the prompt builder
-	 * throwing while it was being set up. A question is counted once a call enters `generate_text()`,
-	 * whatever it returns or throws, so no call that may have gone out escapes the limits.
+	 * throwing while it was being set up. A question is counted before its first call, and given back
+	 * only when that call failed with one of these, so no call that may have gone out escapes the limits.
 	 */
 	const NOT_SENT = array( 'wpcpm_handbook_provider', 'wpcpm_handbook_model', 'prompt_prevented', 'wpcpm_handbook_lookup', 'wpcpm_handbook_client' );
 
@@ -145,19 +164,54 @@ class WPCPM_Handbook_Answer {
 		$audiences = WPCPM_Guide_Sources::audiences_for( $asker );
 		$home      = WPCPM_Guide_Sources::home_for( $asker, sanitize_key( (string) $audience ) );
 		$excluded  = WPCPM_Guide_Sources::excluded_for( $asker );
-		$allowed   = self::within_limits( $asker->ID );
+		$busy      = self::busy_key( $asker->ID );
+		$until     = WPCPM_Ceiling::resets_at( self::BUSY_SECONDS );
 
-		if ( is_wp_error( $allowed ) ) {
-			$answer['notice'] = $allowed->get_error_message();
+		// One question of a person's at a time. The counters are read and written back, so questions sent
+		// together could each read the same count and all pass; a lock of one is a first claim, one INSERT
+		// that one request wins, so a burst is answered one question at a time and the counts hold.
+		if ( ! WPCPM_Ceiling::claim( $busy, 1, self::BUSY_SECONDS ) ) {
+			$answer['notice'] = __( 'a question of yours is still being answered', 'wpcredits-program-manager' );
 
-			return self::fallback( $answer, self::passages( array( $question ), $audiences, $home, $excluded ), self::limit_text( $allowed ), $home );
+			return self::fallback( $answer, self::passages( array( $question ), $audiences, $home, $excluded ), self::busy_text(), $home );
+		}
+
+		try {
+			return self::answer_within_limits( $answer, $asker, $audiences, $home, $excluded );
+		} finally {
+			WPCPM_Ceiling::unlock( $busy, self::BUSY_SECONDS, $until );
+		}
+	}
+
+	/**
+	 * Answer a question while the asker's lock is held: the limits claimed, then the two calls.
+	 *
+	 * The question is counted against every limit before the first call goes out, so a question cannot
+	 * pass a limit while another of the same person's is still waiting on the model. A first call that
+	 * never went out (NOT_SENT) gives its place back.
+	 *
+	 * @param array   $answer    The answer so far, its `question` set and trimmed.
+	 * @param WP_User $asker     Who asks.
+	 * @param array   $audiences The audiences the asker may read.
+	 * @param string  $home      The asker's own guide's audience.
+	 * @param array   $excluded  Pages gated from the asker.
+	 * @return array The answer, as `ask()` describes it.
+	 */
+	private static function answer_within_limits( array $answer, WP_User $asker, array $audiences, $home, array $excluded ) {
+		$question = $answer['question'];
+		$counted  = self::claim_use( $asker->ID );
+
+		if ( is_wp_error( $counted ) ) {
+			$answer['notice'] = $counted->get_error_message();
+
+			return self::fallback( $answer, self::passages( array( $question ), $audiences, $home, $excluded ), self::limit_text( $counted ), $home );
 		}
 
 		$reply = self::call_model( 'words', self::words_instructions(), self::words_prompt( $question, $home ), self::words_schema(), self::WORDS_TOKENS, 15 );
 
-		// Counted once a call was sent, whichever call fails afterwards.
-		if ( ! is_wp_error( $reply ) || ! in_array( $reply->get_error_code(), self::NOT_SENT, true ) ) {
-			self::count_use( $asker->ID );
+		// Counted before the call; a call that never went out costs the asker nothing.
+		if ( is_wp_error( $reply ) && in_array( $reply->get_error_code(), self::NOT_SENT, true ) ) {
+			self::give_back( $counted );
 		}
 
 		$words = is_wp_error( $reply ) ? $reply : self::read_words( $reply );
@@ -328,7 +382,20 @@ class WPCPM_Handbook_Answer {
 			return __( 'Need help? has written its answers for today, so here are the parts of the guides that match your question.', 'wpcredits-program-manager' );
 		}
 
+		if ( 'wpcpm_handbook_rate_person_day' === $limit->get_error_code() ) {
+			return __( 'You have asked a lot of questions today, so here are the parts of the guides that match your question.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'You have asked a lot of questions in the last hour, so here are the parts of the guides that match your question.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What a reader is told above the passages when a question of theirs is still being answered.
+	 *
+	 * @return string
+	 */
+	private static function busy_text() {
+		return __( 'Your last question is still being answered, so here are the parts of the guides that match this one.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1084,10 +1151,11 @@ class WPCPM_Handbook_Answer {
 	/**
 	 * Whether this person may have another question sent to the model.
 	 *
-	 * Two ceilings. The per-person one stops one enthusiastic afternoon exhausting the provider's budget
-	 * for everybody; the site-wide one stops it being spent in an hour by however many people are having
-	 * that afternoon at once. Past either one the reader is given the passages that match the question,
-	 * without an answer written for them.
+	 * Three ceilings. The per-person hourly one (the setting) stops one enthusiastic afternoon exhausting
+	 * the provider's budget for everybody, and the per-person daily one (`person_day()`) holds even when
+	 * the setting is 0; the site-wide one stops the budget being spent in an hour by however many people
+	 * are having that afternoon at once. Past any one the reader is given the passages that match the
+	 * question, without an answer written for them.
 	 *
 	 * @param int $user_id Who is asking.
 	 * @return true|WP_Error
@@ -1106,6 +1174,13 @@ class WPCPM_Handbook_Answer {
 			}
 		}
 
+		if ( (int) get_transient( self::person_day_key( $user_id ) ) >= self::person_day() ) {
+			return new WP_Error(
+				'wpcpm_handbook_rate_person_day',
+				__( 'you have asked a lot of questions today', 'wpcredits-program-manager' )
+			);
+		}
+
 		if ( (int) get_transient( self::day_key() ) >= self::DAILY_CAP ) {
 			return new WP_Error(
 				'wpcpm_handbook_rate_day',
@@ -1117,20 +1192,78 @@ class WPCPM_Handbook_Answer {
 	}
 
 	/**
-	 * Record one question that reached the model against both ceilings.
+	 * The most questions one person has answered in a UTC day: PERSON_DAY, or what the
+	 * `wpcpm_handbook_person_day` filter makes of it.
 	 *
-	 * @param int $user_id Who asked.
+	 * @return int At least 1.
 	 */
-	private static function count_use( $user_id ) {
-		$key  = self::person_key( $user_id );
-		$used = (int) get_transient( $key );
+	public static function person_day() {
+		/**
+		 * Filters how many questions one person has answered by Need help? in a UTC day.
+		 *
+		 * @param int $questions PERSON_DAY, 60.
+		 */
+		return max( 1, (int) apply_filters( 'wpcpm_handbook_person_day', self::PERSON_DAY ) );
+	}
 
-		set_transient( $key, $used + 1, HOUR_IN_SECONDS );
+	/**
+	 * Check the limits and count one question against all three, before any call goes out.
+	 *
+	 * The asker's lock is held (`ask()`), so the person's two counters are read and written by one
+	 * request at a time. The site's counter is shared, and two people's questions in the same instant can
+	 * land on the same total: a nuisance ceiling, as every Ceiling above 1 is.
+	 *
+	 * @param int $user_id Who asks.
+	 * @return array<string, int>|WP_Error Each counter's key => how long it is kept, for `give_back()`, or the
+	 *                                    limit reached.
+	 */
+	private static function claim_use( $user_id ) {
+		$allowed = self::within_limits( $user_id );
 
-		$day   = self::day_key();
-		$today = (int) get_transient( $day );
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
 
-		set_transient( $day, $today + 1, DAY_IN_SECONDS );
+		// Keyed once, so a place given back is given back to the window it was taken from.
+		$keys = array(
+			self::person_key( $user_id )     => HOUR_IN_SECONDS,
+			self::person_day_key( $user_id ) => DAY_IN_SECONDS,
+			self::day_key()                  => DAY_IN_SECONDS,
+		);
+
+		foreach ( $keys as $key => $ttl ) {
+			set_transient( $key, (int) get_transient( $key ) + 1, $ttl );
+		}
+
+		return $keys;
+	}
+
+	/**
+	 * Give back the place `claim_use()` took, for a question whose call never went out. A counter back at
+	 * none is deleted, as it was before the question.
+	 *
+	 * @param array $keys Each counter's key => how long it is kept, as `claim_use()` returned them.
+	 */
+	private static function give_back( array $keys ) {
+		foreach ( $keys as $key => $ttl ) {
+			$count = (int) get_transient( $key );
+
+			if ( $count > 1 ) {
+				set_transient( $key, $count - 1, $ttl );
+			} else {
+				delete_transient( $key );
+			}
+		}
+	}
+
+	/**
+	 * A person's question in flight, as the Ceiling keys it: one claim while a question is answered.
+	 *
+	 * @param int $user_id Who asks.
+	 * @return string
+	 */
+	private static function busy_key( $user_id ) {
+		return WPCPM_Ceiling::key( 'handbook_busy_' . (int) $user_id );
 	}
 
 	/**
@@ -1155,6 +1288,16 @@ class WPCPM_Handbook_Answer {
 	 */
 	public static function person_key( $user_id ) {
 		return self::RATE_PREFIX . (int) $user_id . '_' . gmdate( 'YmdH', self::now() );
+	}
+
+	/**
+	 * A person's counter for this UTC day, such as `wpcpm_hb_rate_pday_12_20261119`, under RATE_PREFIX.
+	 *
+	 * @param int $user_id Who asks.
+	 * @return string
+	 */
+	public static function person_day_key( $user_id ) {
+		return self::RATE_PERSON_DAY . (int) $user_id . '_' . gmdate( 'Ymd', self::now() );
 	}
 
 	/**

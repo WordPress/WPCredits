@@ -720,7 +720,7 @@ At the top of the screen, with its own **Save settings**. Since 1.123.101 the pr
 - **Need help?**: the box **Switch it on**. Off, nobody gets an answer, the header button goes and its page is unpublished. Default: on.
 - **Model**: typed. Default: `gemini-flash-latest`. Leave it as is. The provider is asked for this model by name, and a model it does not offer is never swapped for another.
 - **Who can ask**: Choices: **Mentors and administrators**, **Students, institutions and sponsors as well**, **Anybody logged in to this site**, **Administrators only**. Default: **Mentors and administrators**.
-- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20.
+- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20. Since 1.123.109 at most 60 questions a UTC day from one person go to the AI provider, whatever this says, and a question sent while another of the same person's is still being answered gets the matching passages.
 - **Send to mentors**: the box **Let a student send a question to their mentor**. A student with a mentor can send a question Need help? could not answer to that mentor, who gets an email and sees it on the Mentor Report Card. Default: off. Leave it off until mentors are told: the Student and Mentor guides' text about it is published in a later docs release, and turning this on goes with publishing that text. While it is off, no student is offered the choice, and the three example questions in the box still show.
 
 Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to mentors**. It is saved with the same **Save settings**.
@@ -731,7 +731,7 @@ Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to men
 
 The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
 
-The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day.
+The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
 The rules the AI Mentor follows are fixed, and the persona cannot change them. Among them:
 

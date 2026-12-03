@@ -431,6 +431,7 @@ function script( ...$replies ) {
 
 	foreach ( array( 11, 12, 13, 14, 15 ) as $asker ) {
 		delete_transient( WPCPM_Handbook_Answer::person_key( $asker ) );
+		delete_transient( WPCPM_Handbook_Answer::person_day_key( $asker ) );
 	}
 
 	delete_transient( WPCPM_Handbook_Answer::day_key() );
@@ -1371,6 +1372,139 @@ ck( 'past a limit, a question nothing matches is told so, with the notice',
 
 delete_transient( WPCPM_Handbook_Answer::day_key() );
 
+/* ---- counted before the call, one question at a time ---------------------------------------------- */
+
+echo "\n=== Counted before the call, one question at a time ===\n";
+
+$still_answering = 'Your last question is still being answered, so here are the parts of the guides that match this one.';
+$past_own_day    = 'You have asked a lot of questions today, so here are the parts of the guides that match your question.';
+
+// The counters as the words call finds them: a question is counted before anything goes out, so another
+// question of the same person's sent meanwhile reads the count with this one in it.
+$GLOBALS['seen_at_call'] = array();
+$GLOBALS['tapped']['wpcpm_handbook_model_reply'][] = static function ( $reply, $kind = '' ) {
+	if ( 'words' === $kind ) {
+		$GLOBALS['seen_at_call'][] = array(
+			get_transient( WPCPM_Handbook_Answer::person_key( 11 ) ),
+			get_transient( WPCPM_Handbook_Answer::person_day_key( 11 ) ),
+			get_transient( WPCPM_Handbook_Answer::day_key() ),
+		);
+	}
+
+	return $reply;
+};
+
+set_providers( $google );
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+$counted_first = asked( $question, 11 );
+
+ck( 'a question is counted against the hour, the person\'s day and the site\'s day before the words call goes out',
+    array( $counted_first['generated'], $GLOBALS['seen_at_call'] ), array( true, array( array( 1, 1, 1 ) ) ) );
+
+array_pop( $GLOBALS['tapped']['wpcpm_handbook_model_reply'] );
+
+// A call that never went out gives the place back, and a counter back at none is gone, as before the
+// question.
+script( new WP_Error( 'wpcpm_handbook_provider', 'No provider.' ) );
+$not_sent = asked( $question, 11 );
+
+ck( 'a words call that never went out gives back every place it took, and the counters are as they were',
+    array( $not_sent['generated'], get_transient( WPCPM_Handbook_Answer::person_key( 11 ) ), get_transient( WPCPM_Handbook_Answer::person_day_key( 11 ) ), get_transient( WPCPM_Handbook_Answer::day_key() ) ),
+    array( false, false, false, false ) );
+
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+asked( $question, 11 );
+$GLOBALS['model_calls']  = array();
+$GLOBALS['model_script'] = array( new WP_Error( 'wpcpm_handbook_lookup', 'Lookup failed.' ) );
+asked( $question, 11 );
+
+ck( 'with a question already counted, one that never went out gives back its own place alone',
+    array( get_transient( WPCPM_Handbook_Answer::person_key( 11 ) ), get_transient( WPCPM_Handbook_Answer::person_day_key( 11 ) ), get_transient( WPCPM_Handbook_Answer::day_key() ) ),
+    array( 1, 1, 1 ) );
+
+script( $words, new WP_Error( 'wpcpm_handbook_service', 'Busy.' ) );
+asked( $question, 11 );
+
+ck( 'a question whose words call went out stays counted, whatever the answer call does',
+    array( get_transient( WPCPM_Handbook_Answer::person_key( 11 ) ), get_transient( WPCPM_Handbook_Answer::day_key() ) ), array( 1, 1 ) );
+
+// A question of the person's still being answered holds the lock: another one gets the passages, is not
+// counted and calls nothing. The lock is the Ceiling's, so the suite holds it as a request in flight would.
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+$lock = WPCPM_Ceiling::key( 'handbook_busy_11' );
+WPCPM_Ceiling::claim( $lock, 1, WPCPM_Handbook_Answer::BUSY_SECONDS );
+$second = asked( $question, 11 );
+
+ck( 'while a question of the person\'s is being answered, another gets the passages the question\'s own words find, with the notice, uncounted, and the model is never called',
+    array( $second['text'], $second['notice'], $second['generated'], named( $second['sources'] ), $GLOBALS['model_calls'], get_transient( WPCPM_Handbook_Answer::person_key( 11 ) ) ),
+    array( $still_answering, 'a question of yours is still being answered', false, fallback_of( array_slice( $own_words, 0, 3 ) ), array(), false ) );
+
+$other = asked( $question, 12 );
+
+ck( 'another person is answered meanwhile: the lock is each person\'s own',
+    array( $other['generated'], count( $GLOBALS['model_calls'] ) ), array( true, 2 ) );
+
+WPCPM_Ceiling::unlock( $lock, WPCPM_Handbook_Answer::BUSY_SECONDS );
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+$after = asked( $question, 11 );
+
+ck( 'once the question in flight is done, the person is answered again, and an answered question lets go of its lock',
+    array( $after['generated'], WPCPM_Ceiling::count( $lock, WPCPM_Handbook_Answer::BUSY_SECONDS ) ), array( true, 0 ) );
+
+// A model call that throws still lets go of the lock.
+script();
+$GLOBALS['tapped']['wpcpm_handbook_model_reply'][] = static function () {
+	throw new RuntimeException( 'A stand-in failure.' );
+};
+
+try {
+	asked( $question, 11 );
+	$thrown = false;
+} catch ( RuntimeException $e ) {
+	$thrown = true;
+}
+
+array_pop( $GLOBALS['tapped']['wpcpm_handbook_model_reply'] );
+
+ck( 'a question that ends in an exception lets go of its lock too',
+    array( $thrown, WPCPM_Ceiling::count( $lock, WPCPM_Handbook_Answer::BUSY_SECONDS ) ), array( true, 0 ) );
+
+// The person's day: PERSON_DAY questions, then the next one that day gets the passages, whatever the hourly
+// setting says; somebody else is still answered.
+$settings['handbook_limit'] = 0;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
+script();
+$written = 0;
+
+for ( $i = 0; $i < WPCPM_Handbook_Answer::PERSON_DAY; $i++ ) {
+	$GLOBALS['model_script'] = array( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+	$written                += asked( $question, 13 )['generated'] ? 1 : 0;
+}
+
+$GLOBALS['model_calls']  = array();
+$GLOBALS['model_script'] = array( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+$sixty_first             = asked( $question, 13 );
+
+ck( 'with no hourly limit, one person\'s 61st question of the UTC day gets the passages, with the notice, and the model is never called',
+    array( WPCPM_Handbook_Answer::person_day(), $written, $sixty_first['text'], $sixty_first['notice'], $sixty_first['generated'], $GLOBALS['model_calls'], get_transient( WPCPM_Handbook_Answer::person_day_key( 13 ) ) ),
+    array( 60, 60, $past_own_day, 'you have asked a lot of questions today', false, array(), 60 ) );
+
+$GLOBALS['model_script'] = array( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+
+ck( 'and somebody else is still answered that day', array( asked( $question, 14 )['generated'] ), array( true ) );
+
+$GLOBALS['tapped']['wpcpm_handbook_person_day'][] = static function () {
+	return 0;
+};
+
+ck( 'a filter can change the person\'s day, never below one question',
+    array( WPCPM_Handbook_Answer::person_day() ), array( 1 ) );
+
+unset( $GLOBALS['tapped']['wpcpm_handbook_person_day'] );
+$settings['handbook_limit'] = 20;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
+script();
+
 /* ---- the limits' windows ------------------------------------------------------------------------------ */
 
 echo "\n=== The limits' windows ===\n";
@@ -1385,8 +1519,11 @@ ck( 'the day\'s counter is keyed by its UTC day and a person\'s by their UTC hou
     array( WPCPM_Handbook_Answer::day_key(), WPCPM_Handbook_Answer::person_key( 17 ), 0 === strpos( WPCPM_Handbook_Answer::day_key(), WPCPM_Handbook_Answer::RATE_PREFIX ), 0 === strpos( WPCPM_Handbook_Answer::day_key(), WPCPM_Handbook_Answer::RATE_DAY ) ),
     array( 'wpcpm_hb_rate_day_20261119', 'wpcpm_hb_rate_17_2026111900', true, true ) );
 
-// 300 questions over one UTC day, one every 287 seconds, the last at 23:55: the person's limit off, so the
-// day's is the one counted.
+// 300 questions over one UTC day, one every 287 seconds, the last at 23:55: the person's hourly limit off,
+// and their day raised past 300 by its filter, so the site's day is the one counted.
+$GLOBALS['tapped']['wpcpm_handbook_person_day'][] = static function () {
+	return 1000;
+};
 $settings['handbook_limit'] = 0;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
 set_providers( $google );
@@ -1416,6 +1553,8 @@ $next_day                = asked( $question, 17 );
 ck( 'the next UTC day counts from 0: its first question is written, and is the day\'s first',
     array( $next_day['generated'], count( $GLOBALS['model_calls'] ), get_transient( WPCPM_Handbook_Answer::day_key() ) ),
     array( true, 2, 1 ) );
+
+unset( $GLOBALS['tapped']['wpcpm_handbook_person_day'] );
 
 // A person's hour: 20 questions from 14:00, the last at 14:53:50, then a 21st at 14:59, then one at 15:00.
 $settings['handbook_limit'] = 20;
@@ -3031,7 +3170,7 @@ foreach ( array(
 foreach ( array(
 	'the Who can ask fold'      => 'Each person is answered only from the guides their own access level lets them read, and from the FAQ and the WordPress Credits handbook.',
 	'the hourly limit\'s help'  => 'How many questions one person may have answered in an hour; 0 removes this limit.',
-	'the hourly limit\'s fold'  => 'Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, the site writes at most 300 answers a day.',
+	'the hourly limit\'s fold'  => 'Past the limit they get the parts of the guides that match their question, without a written answer. Whatever this says, at most %1$d questions a day from one person, and %2$d from everybody, go to the AI provider.',
 ) as $what => $sentence ) {
 	ck( $what . ' says: ' . $sentence, array( false !== strpos( $copy, $sentence ) ), array( true ) );
 }

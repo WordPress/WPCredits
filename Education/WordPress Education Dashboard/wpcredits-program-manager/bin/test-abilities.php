@@ -324,6 +324,17 @@ function sign_in( $user, $manager = true ) {
 }
 
 /** A build that counts how often it ran and answers with a fixed record list. */
+/**
+ * An answer as `answer()` gives it: the build's answer, with the key of typed text for the ability after it.
+ *
+ * @param string $name   The ability's name.
+ * @param array  $answer The build's answer.
+ * @return array
+ */
+function as_given( $name, array $answer ) {
+	return array_merge( $answer, array( WPCPM_Abilities::TYPED_KEY => WPCPM_Abilities::typed_text( $name ) ) );
+}
+
 function counting_build( &$ran, array $records = array( 'recAAAAAAAAAAAAA1' ) ) {
 	return function ( $input = null ) use ( &$ran, $records ) {
 		++$ran;
@@ -384,6 +395,12 @@ function misfits( array $schema, $value, $path = '$', $strict = true ) {
 			}
 
 			foreach ( array_diff( $strict ? array_keys( $schema['properties'] ) : (array) ( isset( $schema['required'] ) ? $schema['required'] : array() ), array_keys( $have ) ) as $key ) {
+				// `answer()` adds the key of typed text, not the builders, whose answers the checks below
+				// walk; the block "Every answer says which of its fields hold typed text" checks it.
+				if ( in_array( $path, array( '$', '$.' ), true ) && WPCPM_Abilities::TYPED_KEY === $key ) {
+					continue;
+				}
+
 				$out[] = "$path.$key is in the schema and not in the answer";
 			}
 
@@ -705,12 +722,79 @@ $GLOBALS['uid'] = 70;
 $answers = array();
 foreach ( $inputs as $name => $pair ) {
 	$schema            = isset( $GLOBALS['registered'][ $name ]['output_schema'] ) ? $GLOBALS['registered'][ $name ]['output_schema'] : array();
-	$answers[ $name ]  = decoded( WPCPM_Ability_Answers::{$pair[0]}( $pair[1] )['answer'] );
+	// As `answer()` gives it: the builder's answer with the fields of typed text added.
+	$answers[ $name ]  = decoded( array_merge( WPCPM_Ability_Answers::{$pair[0]}( $pair[1] )['answer'], array( WPCPM_Abilities::TYPED_KEY => WPCPM_Abilities::typed_text( $name ) ) ) );
 
 	ck( "$name: an object, closed, that says its values are data and not instructions", array( isset( $schema['type'] ) ? $schema['type'] : null, array_key_exists( 'additionalProperties', $schema ) ? $schema['additionalProperties'] : 'missing', isset( $schema['description'] ) ? $schema['description'] : null ), array( 'object', false, $NOTICE ) );
 	ck( "$name: every object with fixed keys is closed, every map says what its values are, every list its items", loose_ends( $schema ), array() );
 	ck( "$name: the keys of the schema are the keys of the answer for the fixtures, objects and lists alike", misfits( $schema, $answers[ $name ] ), array() );
 }
+
+/**
+ * Where a path of `WPCPM_Abilities::TYPED` leads in a schema: the schema of a string, or of a map whose keys
+ * are text, or null when the path names nothing there.
+ *
+ * @param array  $schema An output schema.
+ * @param string $path   `a.b`, `a[].b` or `keys of a.b`.
+ * @return string|null `text`, `keys` or null.
+ */
+function typed_path( array $schema, $path ) {
+	$keys = 0 === strpos( $path, 'keys of ' );
+	$at   = $schema;
+
+	foreach ( explode( '.', $keys ? substr( $path, 8 ) : $path ) as $step ) {
+		$list = '[]' === substr( $step, -2 );
+		$step = $list ? substr( $step, 0, -2 ) : $step;
+
+		if ( ! isset( $at['properties'][ $step ] ) ) {
+			return null;
+		}
+
+		$at = $at['properties'][ $step ];
+
+		if ( $list ) {
+			if ( ! isset( $at['items'] ) ) {
+				return null;
+			}
+
+			$at = $at['items'];
+		}
+	}
+
+	if ( $keys ) {
+		return isset( $at['additionalProperties'] ) && is_array( $at['additionalProperties'] ) ? 'keys' : null;
+	}
+
+	$types = isset( $at['type'] ) ? (array) $at['type'] : array();
+
+	return in_array( 'string', $types, true ) ? 'text' : null;
+}
+
+echo "\n=== Every answer says which of its fields hold typed text ===\n";
+
+foreach ( WPCPM_Abilities::NAMES as $name ) {
+	$schema = $GLOBALS['registered'][ $name ]['output_schema'];
+	$typed  = WPCPM_Abilities::typed_text( $name );
+	$wrong  = array();
+
+	foreach ( $typed['fields'] as $path ) {
+		if ( null === typed_path( $schema, $path ) ) {
+			$wrong[] = $path;
+		}
+	}
+
+	ck( "$name: the answer's schema names the key of typed text, closed, and every field it lists is a text or a map of text keys in that schema",
+	    array( $schema['properties'][ WPCPM_Abilities::TYPED_KEY ]['additionalProperties'] ?? 'missing', in_array( WPCPM_Abilities::TYPED_KEY, $schema['required'] ?? array(), true ), $wrong, '' !== $typed['notice'] ),
+	    array( false, false, array(), true ) );
+}
+
+ck( 'the abilities that list typed text are the ones whose answers hold names, labels, places, statuses or guide text',
+    array_keys( WPCPM_Abilities::TYPED ),
+    array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/institution-summary', 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications', 'wpcpm/search-guides' ) );
+
+ck( 'the walk can fail: a path to no key, and a path to a number, name nothing',
+    array( typed_path( $GLOBALS['registered']['wpcpm/institution-summary']['output_schema'], 'matches[].nickname' ), typed_path( $GLOBALS['registered']['wpcpm/institution-summary']['output_schema'], 'matches[].members' ) ),
+    array( null, null ) );
 
 // The walk must be able to fail, or the checks above prove nothing.
 $name   = 'wpcpm/institution-summary';
@@ -954,7 +1038,7 @@ $ran     = 0;
 $before  = row_count();
 $input   = array( 'institution' => "Uni\nversity\u{200B}", 'cohort' => '2026-H1', 'limit' => 5 );
 $answer  = WPCPM_Abilities::answer( 'wpcpm/institution-summary', $input, counting_build( $ran ) );
-ck( 'the build\'s answer comes back as it is', $answer, array( 'x' => 1 ) );
+ck( 'the build\'s answer comes back as it is, with the key of typed text added', $answer, as_given( 'wpcpm/institution-summary', array( 'x' => 1 ) ) );
 ck( 'the build ran once', $ran, 1 );
 ck( 'one log row was written', row_count(), $before + 1 );
 
@@ -1019,7 +1103,7 @@ $rows    = row_count();
 $expect  = array( reopens( HOUR_IN_SECONDS ) );
 $third   = WPCPM_Abilities::answer( 'wpcpm/institution-summary', array( 'institution' => 'Example' ), counting_build( $ran ) );
 $expect[] = reopens( HOUR_IN_SECONDS );
-ck( 'with two answers an hour, the first two are answered', array( $first, $second ), array( array( 'x' => 1 ), array( 'x' => 1 ) ) );
+ck( 'with two answers an hour, the first two are answered', array( $first, $second ), array( as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ), as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ) ) );
 ck( 'the third is the error wpcpm_mcp_limit', code_of( $third ), 'wpcpm_mcp_limit' );
 ck( 'saying which ceiling, and when the next hour starts', in_array( is_wp_error( $third ) ? $third->get_error_message() : '', array_map( function ( $at ) { return "The limit of 2 answers an hour is reached. It opens again at $at."; }, $expect ), true ), true );
 ck( 'and the build did not run for it', $ran, 2 );
@@ -1041,7 +1125,7 @@ $hour_was = WPCPM_Ceiling::count( $hour_key, HOUR_IN_SECONDS );
 $expect   = array( reopens( DAY_IN_SECONDS ) );
 $refused  = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) );
 $expect[] = reopens( DAY_IN_SECONDS );
-ck( 'with one answer a day, the first is answered', $allowed, array( 'x' => 1 ) );
+ck( 'with one answer a day, the first is answered', $allowed, as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ) );
 ck( 'the second is the error wpcpm_mcp_limit', code_of( $refused ), 'wpcpm_mcp_limit' );
 ck( 'saying a day, in the singular, and when the next day starts', in_array( is_wp_error( $refused ) ? $refused->get_error_message() : '', array_map( function ( $at ) { return "The limit of 1 answer a day is reached. It opens again at $at."; }, $expect ), true ), true );
 ck( 'the build did not run for it', $ran, 1 );
@@ -1083,7 +1167,7 @@ $expect[] = reopens( HOUR_IN_SECONDS );
 $counts  = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) );
 ck( 'with the setting as it is by default, 40 lookups of people are answered and the 41st is refused with wpcpm_mcp_limit', array( array_count_values( $codes ), code_of( $refused ) ), array( array( '' => 40 ), 'wpcpm_mcp_limit' ) );
 ck( 'in words of its own: 40 lookups of people an hour, and when the hour opens again', in_array( is_wp_error( $refused ) ? $refused->get_error_message() : '', array_map( function ( $at ) { return "The limit of 40 lookups of people an hour is reached. It opens again at $at."; }, $expect ), true ), true );
-ck( 'and a question of Phase A\'s four, asked at that moment, answers', array( $counts, $ran ), array( array( 'x' => 1 ), 41 ) );
+ck( 'and a question of Phase A\'s four, asked at that moment, answers', array( $counts, $ran ), array( as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ), 41 ) );
 ck( 'the 41st left the places of the people count, the hour and the day as the 40 and the one other answer made them', array( WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-people', 61 ), HOUR_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-hour', 61 ), HOUR_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-day', 61 ), DAY_IN_SECONDS ) ), array( 40, 41, 41 ) );
 ck( 'the people count has its own key, per account, apart from the answers\' hour and day', array( WPCPM_Ceiling::key( 'mcp-people', 61 ), WPCPM_Ceiling::key( 'mcp-people', 61 ) !== WPCPM_Ceiling::key( 'mcp-hour', 61 ) ), array( 'mcp-people:61', true ) );
 
@@ -1104,7 +1188,7 @@ $rows       = row_count();
 $expect     = array( reopens( HOUR_IN_SECONDS ) );
 $third      = WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => 'Example', 'institution' => 'Sample' ), counting_build( $ran ) );
 $expect[]   = reopens( HOUR_IN_SECONDS );
-ck( 'with two lookups of people an hour, the first two are answered', array( $first, $second ), array( array( 'x' => 1 ), array( 'x' => 1 ) ) );
+ck( 'with two lookups of people an hour, the first two are answered', array( $first, $second ), array( as_given( 'wpcpm/find-student', array( 'x' => 1 ) ), as_given( 'wpcpm/find-student', array( 'x' => 1 ) ) ) );
 ck( 'the third is the error wpcpm_mcp_limit', code_of( $third ), 'wpcpm_mcp_limit' );
 ck( 'saying lookups of people, and when the next hour starts', in_array( is_wp_error( $third ) ? $third->get_error_message() : '', array_map( function ( $at ) { return "The limit of 2 lookups of people an hour is reached. It opens again at $at."; }, $expect ), true ), true );
 ck( 'and the build did not run for it', $ran, 2 );
@@ -1117,9 +1201,9 @@ ck( 'the hour\'s claim and the day\'s were given back: their counts are what the
 ck( 'and the people count stopped at the limit', WPCPM_Ceiling::count( $people_key, HOUR_IN_SECONDS ), 2 );
 
 $counts = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) );
-ck( 'a program-counts call at that moment answers, and takes a place of the hour and the day but none of the people count', array( $counts, WPCPM_Ceiling::count( $hour_key, HOUR_IN_SECONDS ) - $hour_was, WPCPM_Ceiling::count( $day_key, DAY_IN_SECONDS ) - $day_was, WPCPM_Ceiling::count( $people_key, HOUR_IN_SECONDS ) ), array( array( 'x' => 1 ), 1, 1, 2 ) );
+ck( 'a program-counts call at that moment answers, and takes a place of the hour and the day but none of the people count', array( $counts, WPCPM_Ceiling::count( $hour_key, HOUR_IN_SECONDS ) - $hour_was, WPCPM_Ceiling::count( $day_key, DAY_IN_SECONDS ) - $day_was, WPCPM_Ceiling::count( $people_key, HOUR_IN_SECONDS ) ), array( as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ), 1, 1, 2 ) );
 $others = array_map( static function ( $name ) use ( &$ran ) { return WPCPM_Abilities::answer( $name, null, counting_build( $ran ) ); }, array( 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary' ) );
-ck( 'and so do the other three of Phase A\'s four', $others, array_fill( 0, 3, array( 'x' => 1 ) ) );
+ck( 'and so do the other three of Phase A\'s four', $others, array_map( static function ( $name ) { return as_given( $name, array( 'x' => 1 ) ); }, array( 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary' ) ) );
 
 // One ceiling for the three: each lookup, whichever of them, takes a place of the same count.
 WPCPM_Settings::patch( array( 'mcp_people_per_hour' => 1 ) );
@@ -1128,7 +1212,7 @@ $ran   = 0;
 $first = WPCPM_Abilities::answer( 'wpcpm/mentor-students', array( 'mentor' => 'recMENT0000000001' ), counting_build( $ran ) );
 $one   = WPCPM_Abilities::answer( 'wpcpm/mentor-applications', null, counting_build( $ran ) );
 $two   = WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => 'Example' ), counting_build( $ran ) );
-ck( 'the three that look people up share the one count: with one an hour, the first is answered and the other two are refused', array( $first, code_of( $one ), code_of( $two ), $ran ), array( array( 'x' => 1 ), 'wpcpm_mcp_limit', 'wpcpm_mcp_limit', 1 ) );
+ck( 'the three that look people up share the one count: with one an hour, the first is answered and the other two are refused', array( $first, code_of( $one ), code_of( $two ), $ran ), array( as_given( 'wpcpm/mentor-students', array( 'x' => 1 ) ), 'wpcpm_mcp_limit', 'wpcpm_mcp_limit', 1 ) );
 ck( 'one lookup an hour is said in the singular', preg_match( '/^The limit of 1 lookup of people an hour is reached\. It opens again at \S+\.\z/', is_wp_error( $one ) ? $one->get_error_message() : '' ), 1 );
 
 // The two ceilings that come first still say their own words, and the people count is claimed last, so a call
@@ -1279,19 +1363,22 @@ foreach ( array(
 
 $ran    = 0;
 $cheap  = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, function ( $input = null ) use ( &$ran ) { ++$ran; return array( 'answer' => array(), 'records' => array() ); } );
-ck( 'an answer with nothing in it is still an answer', array( $cheap, last_row()['data']['outcome'] ), array( array(), 'answered' ) );
+ck( 'an answer with nothing in it is still an answer', array( $cheap, last_row()['data']['outcome'] ), array( as_given( 'wpcpm/program-counts', array() ), 'answered' ) );
 
 echo "\n=== answer(): an answer that does not fit its schema is a failure ===\n";
 sign_in( 16 );
 $schema = array(
 	'type'                 => 'object',
-	'properties'           => array( 'x' => array( 'type' => 'integer' ) ),
+	'properties'           => array(
+		'x'                           => array( 'type' => 'integer' ),
+		WPCPM_Abilities::TYPED_KEY => $GLOBALS['registered']['wpcpm/program-counts']['output_schema']['properties'][ WPCPM_Abilities::TYPED_KEY ],
+	),
 	'required'             => array( 'x' ),
 	'additionalProperties' => false,
 );
 $ran  = 0;
 $fits = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ), $schema );
-ck( 'an answer that fits the schema it is given is answered, and logged so', array( $fits, last_row()['data']['outcome'], $ran ), array( array( 'x' => 1 ), 'answered', 1 ) );
+ck( 'an answer that fits the schema it is given is answered, and logged so', array( $fits, last_row()['data']['outcome'], $ran ), array( as_given( 'wpcpm/program-counts', array( 'x' => 1 ) ), 'answered', 1 ) );
 
 $rows  = row_count();
 $hour  = WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-hour', 16 ), HOUR_IN_SECONDS );
@@ -1304,7 +1391,7 @@ ck( 'and counted against the hour all the same', WPCPM_Ceiling::count( WPCPM_Cei
 
 $ran       = 0;
 $unchecked = WPCPM_Abilities::answer( 'wpcpm/program-counts', null, function ( $input = null ) use ( &$ran ) { ++$ran; return array( 'answer' => array( 'x' => 'one' ), 'records' => array() ); } );
-ck( 'with no schema the answer is not checked', array( $unchecked, last_row()['data']['outcome'] ), array( array( 'x' => 'one' ), 'answered' ) );
+ck( 'with no schema the answer is not checked', array( $unchecked, last_row()['data']['outcome'] ), array( as_given( 'wpcpm/program-counts', array( 'x' => 'one' ) ), 'answered' ) );
 
 echo "\n=== trace(): one line in PHP's error log, at most one an hour (Review Focus 2 and 5) ===\n";
 sign_in( 17 );
@@ -1391,7 +1478,7 @@ foreach ( $inputs as $name => $pair ) {
 
 	ck( "$name: the answer was checked once, against the output schema the ability is registered with", $checked, array( $definitions[ $name ]['output_schema'] ) );
 
-	ck( "$name: answers what WPCPM_Ability_Answers::{$pair[0]}() builds for it", json_encode( $result ), json_encode( $direct['answer'] ) );
+	ck( "$name: answers what WPCPM_Ability_Answers::{$pair[0]}() builds for it, with the key of typed text added", json_encode( $result ), json_encode( as_given( $name, $direct['answer'] ) ) );
 	ck( "$name: and writes one row that names the ability and the outcome", array( row_count(), $row['data']['ability'], $row['data']['outcome'] ), array( $rows + 1, $name, 'answered' ) );
 	ck( "$name: the row lists the records of the rows that went out, and nothing else", array( $row['data']['rows'], $row['data']['records'] ), array( count( $direct['records'] ), $direct['records'] ) );
 	ck( "$name: the row holds the input as given, cleaned" . ( in_array( $name, $WRITES, true ) ? ' - for a write, no input at all: the words a student wrote are not the log\'s' : '' ), $row['data']['input'], null === $pair[1] || in_array( $name, $WRITES, true ) ? array() : $pair[1] );
@@ -1460,12 +1547,12 @@ $GLOBALS['uid'] = 70;
 $rows   = row_count();
 $result = call_user_func( $definitions['wpcpm/post-student-message']['execute_callback'], array( 'question' => 'Where do I find my report?', 'note' => 'Thanks a lot', 'links' => array( 'https://example.test/' ) ) );
 $row    = last_row();
-ck( 'post-student-message answered: five keys, and one row written', array( array_keys( $result ), row_count() ), array( array( 'question_id', 'student_record_id', 'mentor_record_id', 'state', 'sent_at' ), $rows + 1 ) );
+ck( 'post-student-message answered: five keys, and one row written', array( array_keys( $result ), row_count() ), array( array( 'question_id', 'student_record_id', 'mentor_record_id', 'state', 'sent_at', WPCPM_Abilities::TYPED_KEY ), $rows + 1 ) );
 ck( 'its row: answered, the student\'s and the mentor\'s record IDs, two rows, and an empty input', array( $row['data']['ability'], $row['data']['outcome'], $row['data']['records'], $row['data']['rows'], $row['data']['input'], $row['actor'] ), array( 'wpcpm/post-student-message', 'answered', array( 'recSTUD0000000070', 'recMENT0000000070' ), 2, array(), 70 ) );
 ck( 'and nothing the student typed is anywhere in the row', array( false !== strpos( json_encode( $row ), 'report' ), false !== strpos( json_encode( $row ), 'Thanks' ), false !== strpos( json_encode( $row ), 'example.test' ) ), array( false, false, false ) );
 $result = call_user_func( $definitions['wpcpm/add-mentor-note']['execute_callback'], array( 'text' => 'My mentor said to ask here.' ) );
 $row    = last_row();
-ck( 'add-mentor-note answered: its row is answered, with the student\'s record ID then the mentor\'s and an empty input', array( array_keys( $result ), $row['data']['ability'], $row['data']['outcome'], $row['data']['records'], $row['data']['input'], false !== strpos( json_encode( $row ), 'ask here' ) ), array( array( 'note_id', 'student_record_id', 'state', 'written_at' ), 'wpcpm/add-mentor-note', 'answered', array( 'recSTUD0000000070', 'recMENT0000000070' ), array(), false ) );
+ck( 'add-mentor-note answered: its row is answered, with the student\'s record ID then the mentor\'s and an empty input', array( array_keys( $result ), $row['data']['ability'], $row['data']['outcome'], $row['data']['records'], $row['data']['input'], false !== strpos( json_encode( $row ), 'ask here' ) ), array( array( 'note_id', 'student_record_id', 'state', 'written_at', WPCPM_Abilities::TYPED_KEY ), 'wpcpm/add-mentor-note', 'answered', array( 'recSTUD0000000070', 'recMENT0000000070' ), array(), false ) );
 
 // A refusal by the module: the error comes back with its code, a refused row with that code and no input, and the
 // call is counted, as every call is.
@@ -1591,7 +1678,7 @@ sign_in( 71 );
 $ran   = 0;
 $first = WPCPM_Abilities::answer( 'wpcpm/search-guides', array( 'words' => 'book a call' ), counting_build( $ran, array() ) );
 $row   = last_row();
-ck( 'answered through the door, its log row naming the ability, with no records and no rows', array( $first, $row['data']['ability'], $row['data']['outcome'], $row['data']['rows'], $row['data']['records'] ), array( array( 'x' => 1 ), 'wpcpm/search-guides', 'answered', 0, array() ) );
+ck( 'answered through the door, its log row naming the ability, with no records and no rows', array( $first, $row['data']['ability'], $row['data']['outcome'], $row['data']['rows'], $row['data']['records'] ), array( as_given( 'wpcpm/search-guides', array( 'x' => 1 ) ), 'wpcpm/search-guides', 'answered', 0, array() ) );
 $over = WPCPM_Abilities::answer( 'wpcpm/search-guides', array( 'words' => 'book a call' ), counting_build( $ran, array() ) );
 ck( 'a call over the hour ceiling is refused and never reaches the build', array( code_of( $over ), $ran, last_row()['data']['reason'] ), array( 'wpcpm_mcp_limit', 1, 'hour_limit' ) );
 ck( 'the guide search is not one that looks people up: it takes no place of the people count', WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-people', 71 ), HOUR_IN_SECONDS ), 0 );

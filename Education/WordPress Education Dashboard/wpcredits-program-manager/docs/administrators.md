@@ -2666,7 +2666,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 - Since 1.123.101 Need help? answers without a provider too. With none set up, or one that cannot answer, people get the three passages that match best, with their links.
 - The plugin stores no key: it is core's, in `Settings > Connectors`. Use a key from a Google Cloud project with billing turned on: under the Gemini API terms, prompts sent with a free-tier key may be used to improve Google's products.
 - **Who can ask** starts at **Mentors and administrators**. Nobody signed out can ask, whatever it says.
-- **Questions per person per hour** starts at 20, and 0 removes that limit. The whole site still sends at most 300 questions a day to the provider. Past either limit, people get the matching passages without a written answer.
+- **Questions per person per hour** starts at 20, and 0 removes that limit. Since 1.123.109 at most 60 questions a day from one person go to the provider, whatever it says, and the whole site still sends at most 300 questions a day. Past any of these limits, or while one of their questions is still being answered, people get the matching passages without a written answer.
 - The index follows the guides by itself: a guide is read again when it is saved, and the handbook every day.
 
 ## Where does it stand?
@@ -4947,7 +4947,7 @@ At the top of the screen, with its own **Save settings**. Since 1.123.101 the pr
 - **Need help?**: the box **Switch it on**. Off, nobody gets an answer, the header button goes and its page is unpublished. Default: on.
 - **Model**: typed. Default: `gemini-flash-latest`. Leave it as is. The provider is asked for this model by name, and a model it does not offer is never swapped for another.
 - **Who can ask**: Choices: **Mentors and administrators**, **Students, institutions and sponsors as well**, **Anybody logged in to this site**, **Administrators only**. Default: **Mentors and administrators**.
-- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20.
+- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20. Since 1.123.109 at most 60 questions a UTC day from one person go to the AI provider, whatever this says, and a question sent while another of the same person's is still being answered gets the matching passages.
 - **Send to mentors**: the box **Let a student send a question to their mentor**. A student with a mentor can send a question Need help? could not answer to that mentor, who gets an email and sees it on the Mentor Report Card. Default: off. Leave it off until mentors are told: the Student and Mentor guides' text about it is published in a later docs release, and turning this on goes with publishing that text. While it is off, no student is offered the choice, and the three example questions in the box still show.
 
 Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to mentors**. It is saved with the same **Save settings**.
@@ -4958,7 +4958,7 @@ Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to men
 
 The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
 
-The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day.
+The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
 The rules the AI Mentor follows are fixed, and the persona cannot change them. Among them:
 
@@ -6747,7 +6747,7 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_handbook_model_check` | `WPCPM_Handbook_Answer::MODEL_CHECK` (a transient, since 1.123.101: which AI provider set up in `Settings > Connectors` offers the **Model**, or that none does, or that the provider refused or did not answer; twelve hours, fifteen minutes when it refused or did not answer; forgotten when a key changes in Connectors, **Model** changes or the Need help? settings are saved) |
 | `wpcpm_handbook_page_id` | `WPCPM_Handbook_Assistant::OPT_PAGE` |
 | `wpcpm_handbook_page_visible` | `WPCPM_Handbook_Assistant::OPT_APPLIED` |
-| `wpcpm_hb_rate_` | `WPCPM_Handbook_Answer::RATE_PREFIX` (transients: Need help?'s question counters, one for each window since 1.123.101. `wpcpm_hb_rate_day_` and the UTC date for the site's day, kept a day; the user ID and the UTC hour for a person's hour, kept an hour; uninstall deletes every name under the prefix) |
+| `wpcpm_hb_rate_` | `WPCPM_Handbook_Answer::RATE_PREFIX` (transients: Need help?'s question counters, one for each window since 1.123.101. `wpcpm_hb_rate_day_` and the UTC date for the site's day, kept a day; the user ID and the UTC hour for a person's hour, kept an hour; since 1.123.109 `wpcpm_hb_rate_pday_`, the user ID and the UTC date for a person's day, kept a day; uninstall deletes every name under the prefix) |
 | `wpcpm_institution_announce_lock` | `WPCPM_Institution_Announce::LOCK` (the lock one announcement holds while it reads the record IDs already announced, posts and writes them back, so two syncs finishing together cannot announce the same institution twice; it holds for two minutes at most and a run that cannot take it announces nothing) |
 | `wpcpm_institution_announced` | `WPCPM_Institution_Announce::OPT_ANNOUNCED` (the record IDs of the institutions whose arrival at Confirmed has been announced on Slack, so none is announced a second time) |
 | `wpcpm_institution_modules_` | None since 1.123.96 (each institution's module order, saved with the arrows before 1.123.96; since then nothing writes or reads it, the constant that named it is gone, and uninstall deletes it by this name; the Student Report Card keeps its own order in user meta, `wpcpm_student_modules`) |

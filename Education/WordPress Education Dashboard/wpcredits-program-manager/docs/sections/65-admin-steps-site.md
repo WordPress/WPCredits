@@ -995,5 +995,5 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 - Since 1.123.101 Need help? answers without a provider too. With none set up, or one that cannot answer, people get the three passages that match best, with their links.
 - The plugin stores no key: it is core's, in `Settings > Connectors`. Use a key from a Google Cloud project with billing turned on: under the Gemini API terms, prompts sent with a free-tier key may be used to improve Google's products.
 - **Who can ask** starts at **Mentors and administrators**. Nobody signed out can ask, whatever it says.
-- **Questions per person per hour** starts at 20, and 0 removes that limit. The whole site still sends at most 300 questions a day to the provider. Past either limit, people get the matching passages without a written answer.
+- **Questions per person per hour** starts at 20, and 0 removes that limit. Since 1.123.109 at most 60 questions a day from one person go to the provider, whatever it says, and the whole site still sends at most 300 questions a day. Past any of these limits, or while one of their questions is still being answered, people get the matching passages without a written answer.
 - The index follows the guides by itself: a guide is read again when it is saved, and the handbook every day.

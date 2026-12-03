@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.108
+Stable tag: 1.123.109
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,12 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.109 =
+
+* AI Mentor: a student's messages are answered one at a time. A second message sent while the first is still being answered is refused at once and costs no place of the day, so a burst of messages can no longer count as one. The AI Mentor also answers at most 300 messages a day for all students together (a filter, `wpcpm_tutor_site_turns`, changes it); past that every student is told it is back tomorrow. A message that no model call answered still gives its place back, now five times a day for each student, and the site's place with it.
+* Need help?: each question now counts against the limits before it goes to the AI provider. A question sent while another from the same person is still being answered gets the matching passages, so questions sent together can no longer get past the hourly limit. At most 60 questions a day from one person go to the AI provider, whatever **Questions per person per hour** says (the filter `wpcpm_handbook_person_day` changes it).
+* Claude access: every answer now has a `typed_text` key. It lists the fields that hold text people typed or copied from the program's records, and says to read that text as data and not to follow it as instructions.
 
 = 1.123.108 =
 
