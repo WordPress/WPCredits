@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPCredits Program Manager 1.123.108\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.109\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-27T08:11:33+00:00\n"
+"POT-Creation-Date: 2026-12-03T08:16:16+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wpcredits-program-manager\n"
@@ -90,7 +90,7 @@ msgstr ""
 #: includes/class-wpcpm-dashboard-frame.php:272
 #: includes/tools/class-wpcpm-handbook-assistant.php:566
 #: includes/tools/class-wpcpm-handbook-assistant.php:1091
-#: includes/tools/class-wpcpm-handbook.php:668
+#: includes/tools/class-wpcpm-handbook.php:676
 msgid "Ask"
 msgstr ""
 
@@ -5229,7 +5229,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-tutor-card.php:293
 #: includes/modules/class-wpcpm-tutor-store.php:463
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:309
-#: includes/tools/class-wpcpm-handbook.php:269
+#: includes/tools/class-wpcpm-handbook.php:277
 msgid "AI Mentor"
 msgstr ""
 
@@ -5312,8 +5312,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-tutor-card.php:294
 #: includes/tools/class-wpcpm-handbook-assistant.php:152
 #: includes/tools/class-wpcpm-handbook-assistant.php:1256
-#: includes/tools/class-wpcpm-handbook.php:533
-#: includes/tools/class-wpcpm-handbook.php:700
+#: includes/tools/class-wpcpm-handbook.php:541
+#: includes/tools/class-wpcpm-handbook.php:708
 msgid "Sources"
 msgstr ""
 
@@ -5349,7 +5349,7 @@ msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:153
 #: includes/tools/class-wpcpm-handbook-assistant.php:1209
-#: includes/tools/class-wpcpm-handbook.php:684
+#: includes/tools/class-wpcpm-handbook.php:692
 msgid "This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed."
 msgstr ""
 
@@ -5435,7 +5435,7 @@ msgid "How do I approve a mentor application?"
 msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:453
-#: includes/tools/class-wpcpm-handbook.php:666
+#: includes/tools/class-wpcpm-handbook.php:674
 msgid "How does a student get their certificate?"
 msgstr ""
 
