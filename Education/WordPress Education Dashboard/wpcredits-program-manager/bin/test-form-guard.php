@@ -421,6 +421,66 @@ for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
 }
 ck( 'the window is a day, so a suite that exhausts the key through the ceiling exhausts the guard', WPCPM_Form_Guard::claim_mail( 'apply-mail' ), false );
 
+echo "\n=== 7b. Acknowledgements to one address ===\n";
+ck( 'three acknowledgements an address a day, and fifty for an Administrator\'s resend', array( WPCPM_Form_Guard::MAIL_PER_RECIPIENT, WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY, WPCPM_Form_Guard::manager_key( 'apply-mail' ) ), array( 3, 50, 'apply-mail-manager' ) );
+reset_world();
+$to_key = WPCPM_Form_Guard::recipient_key( 'Ada@Example.EDU' );
+ck( 'the address\'s key is a hash of it trimmed and lowercased, and holds no part of the address', array( $to_key, WPCPM_Form_Guard::recipient_key( '  ada@example.edu ' ) === $to_key, false === stripos( $to_key, 'ada' ) && false === stripos( $to_key, 'example' ) ), array( WPCPM_Ceiling::key( 'mail-to', wp_hash( 'ada@example.edu' ) ), true, true ) );
+ck( 'the key drops a plus-tag from the local part, and nothing else is changed', array(
+	WPCPM_Form_Guard::recipient_key( 'name+one@example.org' ) === WPCPM_Form_Guard::recipient_key( 'name@example.org' ),
+	WPCPM_Form_Guard::recipient_key( 'Name+two+more@Example.org' ) === WPCPM_Form_Guard::recipient_key( 'name@example.org' ),
+	WPCPM_Form_Guard::recipient_key( 'name@example.org' ) === WPCPM_Ceiling::key( 'mail-to', wp_hash( 'name@example.org' ) ),
+	WPCPM_Form_Guard::recipient_key( 'na.me@example.org' ) === WPCPM_Form_Guard::recipient_key( 'name@example.org' ),
+	WPCPM_Form_Guard::recipient_key( 'name@campus.example' ) === WPCPM_Form_Guard::recipient_key( 'name@sub.campus.example' ),
+	WPCPM_Form_Guard::recipient_key( 'name@exa+mple.org' ) === WPCPM_Form_Guard::recipient_key( 'name@exa' ),
+), array( true, true, true, false, false, false ) );
+ck( 'an address whose local part begins with a plus keeps its whole address as the key, so two at one host do not share one allowance', array(
+	WPCPM_Form_Guard::recipient_key( '+a@example.org' ) === WPCPM_Form_Guard::recipient_key( '+b@example.org' ),
+	WPCPM_Form_Guard::recipient_key( '+a@example.org' ) === WPCPM_Ceiling::key( 'mail-to', wp_hash( '+a@example.org' ) ),
+	WPCPM_Form_Guard::recipient_key( 'name+a@example.org' ) === WPCPM_Form_Guard::recipient_key( 'name@example.org' ),
+), array( false, true, true ) );
+reset_world();
+ck( 'so name+one, name+two and name share one allowance of three', array(
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'name+one@example.org' ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, 'name+two@example.org' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'name@example.org' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'name+three@example.org' ),
+), array( true, true, true, false ) );
+reset_world();
+ck( 'three pass and the fourth is refused, across two forms\' keys', array(
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, ' ADA@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, 'ada@example.edu' ),
+), array( true, true, true, false ) );
+ck( 'the refused fourth took nothing of the form\'s allowance, and another address still passes', array( WPCPM_Ceiling::count( 'apply-mail', DAY_IN_SECONDS ), WPCPM_Ceiling::count( 'sponsor-apply-mail', DAY_IN_SECONDS ), WPCPM_Form_Guard::claim_mail( 'apply-mail', 200, 'grace@example.edu' ) ), array( 2, 1, true ) );
+$opt_dump = serialize( $GLOBALS['opts'] );
+ck( 'no address is written anywhere in the options', array( stripos( $opt_dump, 'ada@' ), stripos( $opt_dump, 'grace@' ), stripos( $opt_dump, 'example.edu' ) ), array( false, false, false ) );
+reset_world();
+ck( 'a form whose own allowance is spent refuses, and gives the address its place back', array(
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 1, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 1, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 1, 'ada@example.edu' ),
+	WPCPM_Ceiling::count( $to_key, DAY_IN_SECONDS ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, 'ada@example.edu' ),
+	WPCPM_Form_Guard::claim_mail( 'sponsor-apply-mail', 200, 'ada@example.edu' ),
+), array( true, false, false, 1, true, true, false ) );
+reset_world();
+$before_opts = $GLOBALS['opts'];
+ck( 'with no address given the claim is today\'s: the form\'s key alone', array(
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 2 ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 2, '' ),
+	WPCPM_Form_Guard::claim_mail( 'apply-mail', 2, '   ' ),
+	count( $GLOBALS['opts'] ) - count( $before_opts ),
+	WPCPM_Ceiling::count( 'apply-mail', DAY_IN_SECONDS ),
+), array( true, true, false, 1, 2 ) );
+reset_world();
+for ( $i = 0; $i < 5; $i++ ) {
+	WPCPM_Form_Guard::claim_mail( 'apply-mail' );
+}
+ck( 'and five in a row with no address all pass, as they did', WPCPM_Ceiling::count( 'apply-mail', DAY_IN_SECONDS ), 5 );
+
 echo "\n=== The helpers ===\n";
 ck( 'an IPv4 address loses its last octet', WPCPM_Form_Guard::truncate_ip( '203.0.113.7' ), '203.0.113.0' );
 ck( 'an IPv6 address keeps its first four groups', WPCPM_Form_Guard::truncate_ip( '2001:db8:85a3:8d3:1319:8a2e:370:7348' ), '2001:db8:85a3:8d3::' );
@@ -463,7 +523,7 @@ $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form
 ck( 'no em or en dash', preg_match( '/\x{2013}|\x{2014}/u', $src ), 0 );
 ck( 'the guard verifies no nonce of its own: that stays in each handler', array( strpos( $src, 'wp_verify_nonce(' ), strpos( $src, 'check_admin_referer' ) ), array( false, false ) );
 ck( 'the posted nonce is read in one place, to re-derive a signature', substr_count( $src, "\$_POST['_wpnonce']" ), 1 );
-ck( 'every ceiling goes through WPCPM_Ceiling and hashes nothing readable', array( substr_count( $src, 'WPCPM_Ceiling::claim(' ), false !== strpos( $src, 'wp_hash( self::actor_ip() )' ) ), array( 4, true ) );
+ck( 'every ceiling goes through WPCPM_Ceiling and hashes nothing readable', array( substr_count( $src, 'WPCPM_Ceiling::claim(' ), false !== strpos( $src, 'wp_hash( self::actor_ip() )' ) ), array( 5, true ) );
 ck( 'nothing here moves a file or reads a query string', preg_match( '/\$_GET|\$_FILES|wp_handle_upload|move_uploaded_file/', $src ), 0 );
 
 $institution = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php' );

@@ -42,6 +42,29 @@ final class WPCPM_Track_Editor {
 	const FIELD_ASYNC = 'wpcpm_async';
 
 	/**
+	 * The limits a Number starts with when it is added from the Add form.
+	 *
+	 * The definition refuses a number without a lowest value, a highest value and a step, and the
+	 * Add form has no box for any of them, so without these a Number could never be added. They are
+	 * whole numbers, as `posted_question()` stores them, and the question's own page, which opens
+	 * next, shows them in its three boxes to be changed.
+	 */
+	const START_NUMBER = array(
+		'min'  => 0,
+		'max'  => 100,
+		'step' => 1,
+	);
+
+	/**
+	 * The choices a One choice of several question starts with when it is added from the Add form.
+	 *
+	 * The definition refuses a select without choices, and the Add form has no box for them, so
+	 * without this one a choice question could never be added. The question's own page, which opens
+	 * next, shows it in the choices box to be rewritten.
+	 */
+	const START_CHOICES = array( 'Choice 1' );
+
+	/**
 	 * The Track Builder, for the screen's URL.
 	 *
 	 * @var WPCPM_Track_Builder
@@ -71,10 +94,13 @@ final class WPCPM_Track_Editor {
 	/**
 	 * Add a question at the end of a group, then open it.
 	 *
-	 * The column name, the words a student reads, the control and the group: the four things a
-	 * question cannot do without (4.2 makes `label` required, and never a copy of the column
-	 * name), so the new question is valid the moment it exists and everything else is edited on
-	 * its own screen.
+	 * The column name, the words a student reads, the control and the group: the four things the
+	 * form asks for and a question cannot do without (4.2 makes `label` required, and never a copy
+	 * of the column name). Two controls need more than that: a Number its limits and a One choice
+	 * of several its choices, which the form has no box for. Those two start with
+	 * `START_NUMBER` and `START_CHOICES`, and the message after the press says what was put there,
+	 * so every new question is valid the moment it exists, whatever its control, and everything
+	 * else, the starting values too, is edited on its own screen.
 	 */
 	public function handle_add() {
 		$this->verify( self::ACTION_ADD );
@@ -103,6 +129,30 @@ final class WPCPM_Track_Editor {
 
 		if ( '' !== $airtable_type ) {
 			$question['airtable_type'] = $airtable_type;
+		}
+
+		// The two controls the definition asks more of than the form asks for start with values of
+		// their own, named in the message below, so the press is not refused every time.
+		$message = __( 'The question was added. Fill in what it asks, then save it.', 'wpcredits-program-manager' );
+
+		if ( 'number' === $type ) {
+			$question = array_merge( $question, self::START_NUMBER );
+			$message  = sprintf(
+				/* translators: 1: the lowest value a new Number starts with, 2: its highest value, 3: its step. */
+				__( 'The question was added. It starts with a lowest value of %1$s, a highest value of %2$s and a step of %3$s: set its limits, fill in what else it asks, then save it.', 'wpcredits-program-manager' ),
+				self::START_NUMBER['min'],
+				self::START_NUMBER['max'],
+				self::START_NUMBER['step']
+			);
+		}
+
+		if ( 'select' === $type ) {
+			$question['options'] = self::START_CHOICES;
+			$message             = sprintf(
+				/* translators: %s: the one choice a new One choice of several question starts with. */
+				__( 'The question was added. It starts with one choice, "%s": write its choices, one a line, fill in what else it asks, then save it.', 'wpcredits-program-manager' ),
+				self::START_CHOICES[0]
+			);
 		}
 
 		$after = '';
@@ -137,7 +187,7 @@ final class WPCPM_Track_Editor {
 		$this->redirect_back(
 			array(
 				'status'  => 'success',
-				'message' => __( 'The question was added. Fill in what it asks, then save it.', 'wpcredits-program-manager' ),
+				'message' => $message,
 			),
 			array(
 				'wpcpm_track'    => $post_id,

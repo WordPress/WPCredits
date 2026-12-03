@@ -1614,6 +1614,18 @@ echo "\n--- The acknowledgement's ceiling, and a hand-off refused ---\n";
 
 world();
 
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'often@example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+$fourth = form_submit( form_posted( array( 'email' => 'often@example.edu' ) ) );
+
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day',
+	array( $fourth['outcome'], form_only_state(), $GLOBALS['mail'], WPCPM_Ceiling::count( WPCPM_Student_Interest_Form::MAIL_KEY, DAY_IN_SECONDS ) ),
+	array( 'sent', array( 'new', array( 'mail-ceiling' ) ), array(), 0 ) );
+
+world();
+
 for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
 	WPCPM_Form_Guard::claim_mail( WPCPM_Student_Interest_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
 }

@@ -279,7 +279,7 @@ Rules:
 - Nothing is created until somebody presses **Approve** on the Institutions screen or the Administrator Dashboard. If approval stops halfway, press **Approve** again to finish.
 - The consent box links to the WordPress.org privacy policy.
 - The contact's role, the students' languages, the signer, their title and the school's WordPress Credits page stay on this site, never in Airtable.
-- An enrollment list is shown to the school as understood before anything is created. Each institution gets five checks an hour and 600 students a day. Files are never stored.
+- An enrollment list is shown to the school as understood before anything is created. Each institution gets five checks an hour and 600 students a day, and so does each person who checks, across every school they check for. An Administrator is held by the institution's limits alone. Files are never stored.
 - A **Download a sample list** link beside the file box gives a CSV with the headers `name`, `email`, `field_of_study`, `tutor` and one example student, whose row is refused. An optional `profile` column is also read.
 - An automatic account is made only for a Confirmed institution with its agreement recorded that never had a member. An address already in use is left alone, and the reason shows on the **No account** view of the Institutions screen's **Accounts** tab. With the box off, accounts are made only when somebody presses **Create account** there.
 

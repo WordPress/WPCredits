@@ -695,6 +695,13 @@ submit( answers( array( 'anything' => 'https://a.example.test https://b.example.
 ck( 'a held row is acknowledged and the Administrators are not mailed; with no contact address, no Reply-To', array( count( $GLOBALS['mail'] ), count( $GLOBALS['notices'] ), $GLOBALS['mail'][0]['headers'] ?? null ), array( 1, 0, array() ) );
 
 reset_world();
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+$fourth = submit( answers() );
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day', array( $fourth['outcome'], WPCPM_Mentor_Application::signals_of( only_row() ), count( $GLOBALS['mail'] ), WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ) ), array( 'sent-quiet', array( 'mail-ceiling' ), 0, 0 ) );
+
+reset_world();
 for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
 	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
 }

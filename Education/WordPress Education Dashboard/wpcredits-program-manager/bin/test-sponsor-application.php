@@ -1306,15 +1306,16 @@ ck( 'a young token nobody signed is spam, as it always was', array( $forged['out
 echo "\n-- the two ceilings, which do different things ------------------------\n";
 
 reset_world();
+// Each from an address of its own, so the address's three acknowledgements a day stay out of these counts.
 for ( $i = 1; $i <= 5; $i++ ) {
-	submit( answers( array( 'Company Name' => 'Company ' . $i ) ) );
+	submit( answers( array( 'Company Name' => 'Company ' . $i, 'Contact Email' => 'company' . $i . '@example.org' ) ) );
 }
 ck( 'five in an hour from one source are taken', count( stored() ), 5 );
 $sixth = submit( answers( array( 'Company Name' => 'Company 6' ) ) );
 ck( 'the sixth is refused outright and stores nothing, its answers kept since its nonce holds (1.123.58)', array( $sixth['outcome'], count( stored() ), $sixth['stash']['values']['Company Name'] ?? null ), array( 'busy-kept', 5, 'Company 6' ) );
 $seventh = submit( answers( array( 'Company Name' => 'Company 7' ) ), array( 'nonce' => 'nonce-stale' ) );
 ck( 'and one with no valid nonce travels as itself and writes nothing', array( $seventh['url'], count( stored() ), count( preg_grep( '/^' . WPCPM_Sponsor_Application::TRANSIENT_PREFIX . '/', array_keys( $GLOBALS['transients'] ) ) ) ), array( 'https://example.test/sponsor-application/?wpcpm_sapp_said=busy', 5, 6 ) );
-ck( 'and another source is untouched by it', submit( answers( array( 'Company Name' => 'Elsewhere' ) ), array( 'ip' => '198.51.100.9' ) )['outcome'], 'sent' );
+ck( 'and another source is untouched by it', submit( answers( array( 'Company Name' => 'Elsewhere', 'Contact Email' => 'elsewhere@example.org' ) ), array( 'ip' => '198.51.100.9' ) )['outcome'], 'sent' );
 ck( 'the sponsor form counts under its own keys, not the institution form\'s', array( false !== strpos( $src, "const ACTOR_PREFIX = 'sponsor-apply';" ), false !== strpos( $src, "const SITE_KEY = 'sponsor-apply-site';" ), false !== strpos( $src, "const MAIL_KEY = 'sponsor-apply-mail';" ) ), array( true, true, true ) );
 
 reset_world();
@@ -1322,7 +1323,7 @@ $made = 0;
 for ( $source = 1; $source <= 8; $source++ ) {
 	for ( $i = 1; $i <= 5; $i++ ) {
 		++$made;
-		submit( answers( array( 'Company Name' => 'Company ' . $made ) ), array( 'ip' => '198.51.100.' . $source ) );
+		submit( answers( array( 'Company Name' => 'Company ' . $made, 'Contact Email' => 'company' . $made . '@example.org' ) ), array( 'ip' => '198.51.100.' . $source ) );
 	}
 }
 ck( 'forty applications from eight sources are all taken', count( stored() ), 40 );
@@ -3765,5 +3766,17 @@ ck( 'on, a held application\'s row is in the one order: Approve, Ask a question,
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.
 ck( 'the inventory: the old classes printed inside the parts are exactly the ones named in bin/stubs/parts-inventory.php', parts_inventory_found(), parts_inventory_pinned( 'sponsor-application' ) );
+
+echo "\n-- one address is acknowledged three times a day ------------------------\n";
+
+// Last in the suite, so the row it stores takes no post ID from the drawings above, which are pinned by hash.
+reset_world();
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'often@example.org' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+$GLOBALS['mail'] = array();
+$fourth          = submit( answers( array( 'Contact Email' => 'often@example.org' ) ) );
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day', array( count( stored() ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_STATE, true ), in_array( 'mail-ceiling', (array) get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_SIGNALS, true ), true ), $fourth['outcome'], in_array( 'often@example.org', array_column( $GLOBALS['mail'], 'to' ), true ), WPCPM_Ceiling::count( WPCPM_Sponsor_Application::MAIL_KEY, DAY_IN_SECONDS ) ), array( 1, 'new', true, 'sent-quiet', false, 0 ) );
+
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

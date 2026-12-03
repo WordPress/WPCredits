@@ -687,7 +687,7 @@ ck(
 	array(
 		'mapp-link-sent'   => array( 'success', 'Sent: the acknowledgement went again, with the link that confirms the address.' ),
 		'mapp-confirmed'   => array( 'warning', 'The address is already confirmed, so nothing was sent.' ),
-		'mapp-mail-limit'  => array( 'error', 'Nothing was sent. The day\'s limit on acknowledgements is reached, so no more go out today. Try again tomorrow.' ),
+		'mapp-mail-limit'  => array( 'error', 'Nothing was sent. Administrators can send the confirmation link again ' . WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY . ' times a day between them, and today\'s are used. Try again tomorrow.' ),
 	)
 );
 ck(
@@ -1156,9 +1156,11 @@ ck( 'nor under any other outcome\'s notice', $for( 26, $u_open, 'mapp-state' ), 
 // The handler.
 reset_world();
 $GLOBALS['wpdb']->before_takeover = null;
-$limit = WPCPM_Form_Guard::MAIL_PER_DAY;
+$limit       = WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY;
+$manager_key = WPCPM_Form_Guard::manager_key( WPCPM_Mentor_Application_Form::MAIL_KEY );
+ck( 'the resend counts under the form\'s key with -manager added, fifty a day', array( $manager_key, $limit ), array( 'mentor-apply-mail-manager', 50 ) );
 for ( $i = 0; $i < $limit - 1; $i++ ) {
-	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, $limit );
+	WPCPM_Form_Guard::claim_mail( $manager_key, $limit );
 }
 $rs   = an_application( 'new', false );
 $sent = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $rs );
@@ -1167,7 +1169,7 @@ ck( 'the press hands the acknowledgement off again, to the applicant, from the s
 	array( 'mapp-link-sent', 1, 'mentor-application-received', 'ada@example.test', true, 'new' ) );
 ck( 'records who sent it in the history, in plain words', array( last_event( $rs ), false !== strpos( tab(), ': sent the confirmation link again, Ida Admin.' ) ), array( array( 'confirmation link sent again', 9, '' ), true ) );
 ck( 'the notice names the applicant and says what went', array( carried(), detail()['who'] ?? null ), array( '', 'Ada Okonjo' ) );
-ck( 'one send counted exactly one claim against the day\'s limit on acknowledgements: the next press, the day\'s last claim spent, is refused, sends nothing and writes nothing',
+ck( 'one send counted exactly one claim against the resend\'s own day of acknowledgements: the next press, the day\'s last claim spent, is refused, sends nothing and writes nothing',
 	( function () use ( $rs ) {
 		$again = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $rs );
 		return array( $again['flash'], $again['mail'], count( array_keys( array_column( WPCPM_Mentor_Application::events( $rs ), 'event' ), WPCPM_Mentor_Application::EVENT_LINK_RESENT, true ) ), array_key_exists( WPCPM_Mentor_Application::lock_name( $rs ), $GLOBALS['opts'] ) );
@@ -1176,12 +1178,25 @@ ck( 'one send counted exactly one claim against the day\'s limit on acknowledgem
 ck( 'the resend does not make the row acknowledged or confirmed: it is still offered, and still says the address is not confirmed', array( count_forms( tab(), WPCPM_Mentor_Application_Queue::ACTION_RESEND ), array_column( marks_of( tab() ), 0 ) ), array( 1, array( 'unconfirmed' ) ) );
 
 reset_world();
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
+}
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+$spent = an_application( 'new', false );
+$out   = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $spent );
+ck( 'with the form\'s day spent and the address\'s three spent too, the resend still goes, and takes nothing of either',
+	array( $out['flash'], count( $out['mail'] ), WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), DAY_IN_SECONDS ), WPCPM_Ceiling::count( $manager_key, DAY_IN_SECONDS ) ),
+	array( 'mapp-link-sent', 1, WPCPM_Form_Guard::MAIL_PER_DAY, WPCPM_Form_Guard::MAIL_PER_RECIPIENT, 1 ) );
+
+reset_world();
 for ( $i = 0; $i < $limit; $i++ ) {
-	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, $limit );
+	WPCPM_Form_Guard::claim_mail( $manager_key, $limit );
 }
 $capped = an_application( 'new', false );
 $out    = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $capped );
-ck( 'with the day\'s limit reached, nothing is sent and no event is written', array( $out['flash'], $out['mail'], last_event( $capped )[0], $out['state'] ), array( 'mapp-mail-limit', array(), 'submitted', 'new' ) );
+ck( 'with its own fifty spent, nothing is sent and no event is written, though the form\'s day is untouched', array( $out['flash'], $out['mail'], last_event( $capped )[0], $out['state'], WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ) ), array( 'mapp-mail-limit', array(), 'submitted', 'new', 0 ) );
 
 reset_world();
 $failing               = an_application( 'new', false );

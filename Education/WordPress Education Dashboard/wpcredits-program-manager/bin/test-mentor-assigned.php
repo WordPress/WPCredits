@@ -68,9 +68,11 @@ function get_users( $args = array() ) {
 }
 function home_url( $path = '' ) { return 'https://example.org' . $path; }
 function date_i18n( $format, $time ) { return gmdate( $format, $time ); }
-// The site's clock: `$GLOBALS['now']` when a check sets it, so "today" is a day the check chooses; otherwise a fixed
-// day, 13 November 2026, so the fixtures' start date of 2 December 2026 stays in the future whatever the real date.
-function wp_date( $format, $time = null ) { return gmdate( $format, null === $time ? ( isset( $GLOBALS['now'] ) ? (int) $GLOBALS['now'] : gmmktime( 12, 0, 0, 11, 13, 2026 ) ) : $time ); }
+// The site's clock: `$GLOBALS['now']` when a check sets it, so "today" is a day the check chooses, and else the
+// suite's own day, 13 November 2026, never the machine's: a row that "starts 2 December 2026" must read the same
+// on whatever day the suite is run.
+define( 'WPCPM_TEST_TODAY', gmmktime( 12, 0, 0, 11, 13, 2026 ) );
+function wp_date( $format, $time = null ) { return gmdate( $format, null === $time ? ( isset( $GLOBALS['now'] ) ? (int) $GLOBALS['now'] : WPCPM_TEST_TODAY ) : $time ); }
 
 class WP_User {
 	public $ID = 0, $user_email = '';

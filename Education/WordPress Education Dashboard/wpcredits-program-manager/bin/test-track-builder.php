@@ -1476,6 +1476,106 @@ ck( 'a team question takes the link type, which no other control may',
     array( $team[2]['status'], WPCPM_Track_Store::$saved[13]['questions']['Main Contribution Team']['airtable_type'] ?? 'not saved' ),
     array( 'success', 'multipleRecordLinks' ) );
 
+// The Add form asks for the column, the words, the control and the group, and nothing else, so a
+// question added from it must pass the real rule as it stands, for every control the form offers.
+// A Number was refused for its missing limits and a select for its missing choices, every press,
+// because the store stood in here answered nothing and the real one refused. Asked of the real
+// `WPCPM_Track_Definition::validate()`, for every control `controls()` names, so an eleventh is
+// checked the day it is added.
+$about_own = array();
+
+foreach ( array_keys( WPCPM_Track_Editor_Screen::controls() ) as $control ) {
+	WPCPM_Track_Store::$tracks[13] = editable_track();
+	WPCPM_Track_Store::$saved      = array();
+	$own_column                    = 'team' === $control ? WPCPM_Track_Definition::TEAM_COLUMN : 'New ' . $control;
+
+	$pressed = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => $own_column, 'wpcpm_label' => 'Words', 'wpcpm_type' => $control, 'wpcpm_group' => 'project' ) );
+	$codes   = array();
+
+	foreach ( WPCPM_Track_Definition::validate( WPCPM_Track_Store::$saved[13] ?? array( 'questions' => array() ) ) as $error ) {
+		if ( ( $error['where'] ?? '' ) === $own_column ) {
+			$codes[] = $error['code'];
+		}
+	}
+
+	$about_own[ $control ] = array( $pressed[2]['status'] ?? 'no flash', isset( WPCPM_Track_Store::$saved[13]['questions'][ $own_column ] ), $codes );
+}
+
+ck( 'every control the Add form offers stores a question the real rule accepts, with no error about its column',
+    $about_own,
+    array_fill_keys( array_keys( WPCPM_Track_Editor_Screen::controls() ), array( 'success', true, array() ) ) );
+
+$start_number  = defined( 'WPCPM_Track_Editor::START_NUMBER' ) ? constant( 'WPCPM_Track_Editor::START_NUMBER' ) : null;
+$start_choices = defined( 'WPCPM_Track_Editor::START_CHOICES' ) ? constant( 'WPCPM_Track_Editor::START_CHOICES' ) : null;
+
+ck( 'the starting values are the editor\'s two constants: a Number from 0 to 100 in steps of 1, whole numbers, and one choice, Choice 1',
+    array( $start_number, $start_choices ),
+    array( array( 'min' => 0, 'max' => 100, 'step' => 1 ), array( 'Choice 1' ) ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$number = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Pages read', 'wpcpm_label' => 'How many pages you read', 'wpcpm_type' => 'number', 'wpcpm_group' => 'project' ) );
+
+ck( 'a Number added from the form is saved with exactly the starting limits, and the person is taken to it with a sentence saying what was put there',
+    array( $number[0], $number[1], $number[2]['status'], $number[2]['message'], WPCPM_Track_Store::$saved[13]['questions']['Pages read'] ?? 'not saved' ),
+    array(
+        'redirect',
+        'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder&wpcpm_track=13&wpcpm_question=Pages%20read',
+        'success',
+        'The question was added. It starts with a lowest value of 0, a highest value of 100 and a step of 1: set its limits, fill in what else it asks, then save it.',
+        array( 'type' => 'number', 'label' => 'How many pages you read', 'group' => 'project', 'airtable_type' => 'number', 'min' => 0, 'max' => 100, 'step' => 1 ),
+    ) );
+
+ck( 'and the sentence is built from the constant, so it says what the question was given',
+    is_array( $start_number ) ? $number[2]['message'] : 'no constant',
+    is_array( $start_number ) ? sprintf( 'The question was added. It starts with a lowest value of %1$s, a highest value of %2$s and a step of %3$s: set its limits, fill in what else it asks, then save it.', $start_number['min'], $start_number['max'], $start_number['step'] ) : 'a constant' );
+
+$number_page = question_screen( WPCPM_Track_Builder::question_form( 13, 'Pages read' ) );
+
+ck( 'the just-added Number\'s own page shows the three starting values in its three boxes',
+    array(
+        substr_count( $number_page, 'id="wpcpm_min" name="wpcpm_min" value="0"' ),
+        substr_count( $number_page, 'id="wpcpm_max" name="wpcpm_max" value="100"' ),
+        substr_count( $number_page, 'id="wpcpm_step" name="wpcpm_step" value="1"' ),
+    ),
+    array( 1, 1, 1 ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$select = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Favourite block', 'wpcpm_label' => 'Your favourite block', 'wpcpm_type' => 'select', 'wpcpm_group' => 'project' ) );
+
+ck( 'a choice question added from the form is saved with its one starting choice, and the sentence names it',
+    array( $select[0], $select[1], $select[2]['status'], $select[2]['message'], WPCPM_Track_Store::$saved[13]['questions']['Favourite block'] ?? 'not saved' ),
+    array(
+        'redirect',
+        'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder&wpcpm_track=13&wpcpm_question=Favourite%20block',
+        'success',
+        'The question was added. It starts with one choice, "Choice 1": write its choices, one a line, fill in what else it asks, then save it.',
+        array( 'type' => 'select', 'label' => 'Your favourite block', 'group' => 'project', 'airtable_type' => 'singleSelect', 'options' => array( 'Choice 1' ) ),
+    ) );
+
+ck( 'and that sentence is built from the constant too',
+    is_array( $start_choices ) ? $select[2]['message'] : 'no constant',
+    is_array( $start_choices ) ? sprintf( 'The question was added. It starts with one choice, "%s": write its choices, one a line, fill in what else it asks, then save it.', $start_choices[0] ) : 'a constant' );
+
+$select_page = question_screen( WPCPM_Track_Builder::question_form( 13, 'Favourite block' ) );
+
+ck( 'the just-added choice question\'s own page shows Choice 1 in its choices box',
+    substr_count( $select_page, 'name="wpcpm_options" rows="6" class="large-text code">Choice 1</textarea>' ),
+    1 );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$plain_text = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Company', 'wpcpm_label' => 'Where you work', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding' ) );
+$text_saved = WPCPM_Track_Store::$saved[13]['questions']['Company'] ?? array();
+
+ck( 'a text question takes none of the starting values, and keeps today\'s sentence byte for byte',
+    array( $plain_text[2]['status'], array_intersect_key( $text_saved, array_flip( array( 'min', 'max', 'step', 'options' ) ) ), $plain_text[2]['message'] ),
+    array( 'success', array(), 'The question was added. Fill in what it asks, then save it.' ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+
 echo "\n--- saving one question ---\n";
 
 WPCPM_Track_Store::$tracks[13] = editable_track();
@@ -3197,7 +3297,14 @@ ck( 'a second question under a lesson that has one takes no heading and lands ri
 WPCPM_Track_Store::$saved = array();
 $plain = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Plain', 'wpcpm_label' => 'Plain', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding', 'wpcpm_lesson' => 0 ) );
 
-ck( 'None is no lesson: the question is added as before', array( $plain[0], array_key_exists( 'learn_lesson_id', WPCPM_Track_Store::$saved[13]['questions']['Plain'] ) ), array( 'redirect', false ) );
+WPCPM_Track_Store::$saved = array();
+$lesson_number = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Posts written', 'wpcpm_label' => 'How many posts you wrote', 'wpcpm_type' => 'number', 'wpcpm_group' => 'project', 'wpcpm_lesson' => 4011 ) );
+
+ck( 'a Number added under a lesson carries the lesson and its heading as any question does, and the starting limits as well',
+    array( $lesson_number[0], $lesson_number[2]['status'] ?? 'no flash', WPCPM_Track_Store::$saved[13]['questions']['Posts written'] ?? 'not saved' ),
+    array( 'redirect', 'success', array( 'type' => 'number', 'label' => 'How many posts you wrote', 'group' => 'project', 'airtable_type' => 'number', 'min' => 0, 'max' => 100, 'step' => 1, 'learn_lesson_id' => 4011, 'lead' => 'Write your first post' ) ) );
+
+ck( 'None is no lesson: the question is added as before',array( $plain[0], array_key_exists( 'learn_lesson_id', WPCPM_Track_Store::$saved[13]['questions']['Plain'] ) ), array( 'redirect', false ) );
 
 WPCPM_Track_Store::$saved = array();
 $dup = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Hours', 'wpcpm_label' => 'Again', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding', 'wpcpm_lesson' => 4001 ) );

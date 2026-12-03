@@ -225,6 +225,39 @@ final class WPCPM_Institution_Import {
 	const ROWS_PER_DAY = 600;
 
 	/**
+	 * How many checks one account may run in an hour, beside the school's `CHECKS_PER_HOUR`.
+	 *
+	 * The school's number, defined from it so the two cannot drift: one coordinator at one school
+	 * is held as the school is. Counted for the account whichever school it checks for, so an
+	 * account that checks for several schools is held to this many in all.
+	 *
+	 * @var int
+	 */
+	const MEMBER_CHECKS_PER_HOUR = self::CHECKS_PER_HOUR;
+
+	/**
+	 * How many rows one account may have checked in a day, beside the school's `ROWS_PER_DAY`.
+	 *
+	 * The school's number, defined from it so the two cannot drift: a coordinator who checks a
+	 * list of `MAX_ROWS`, corrects it and checks it again still fits the day. Counted for the
+	 * account across every school it checks for.
+	 *
+	 * @var int
+	 */
+	const MEMBER_ROWS_PER_DAY = self::ROWS_PER_DAY;
+
+	/**
+	 * How many rows of a school's checked lists may come back as ones that cannot be imported in
+	 * a day before the school's history says so (`note_unimportable()`).
+	 *
+	 * @var int
+	 */
+	const UNIMPORTABLE_PER_DAY = 20;
+
+	/** The kind of the history row that says a day's lists held many rows that could not be imported. */
+	const LOG_UNIMPORTABLE = 'import_rows_unimportable';
+
+	/**
 	 * What an institution's creation lock is called.
 	 *
 	 * Declared here rather than beside the loop that takes it, because this class owns the
@@ -502,21 +535,43 @@ final class WPCPM_Institution_Import {
 	 * that is not an intake: an address book fed in to see which rows come back blocked. That
 	 * reading is answered by the single blank refusal every outside hit gets, and by this.
 	 *
+	 * Given the account that checks, its own two ceilings are asked beside the school's
+	 * (`MEMBER_CHECKS_PER_HOUR`, `MEMBER_ROWS_PER_DAY`), refused under codes of their own
+	 * (`member_too_often`, `member_rows_today`) so the account is told its own limit: the
+	 * account's hour is claimed first and given back when the school's is then full.
+	 *
 	 * @param string $institution Airtable Institutions record ID.
+	 * @param int    $user_id     The account that checks, or 0 for the school's ceilings alone.
 	 * @return array{ok:bool,problem:string,detail:array}
 	 */
-	public static function may_check( $institution ) {
+	public static function may_check( $institution, $user_id = 0 ) {
 		$institution = trim( (string) $institution );
 
 		if ( '' === $institution ) {
 			return self::refusal( 'no_institution' );
 		}
 
+		$user_id = absint( $user_id );
+
 		if ( self::rows_used( $institution ) >= self::ROWS_PER_DAY ) {
-			return self::refusal( 'rows_today', array( 'max' => self::ROWS_PER_DAY ) );
+			return self::refusal( 'rows_full', array( 'max' => self::ROWS_PER_DAY ) );
+		}
+
+		if ( $user_id > 0 && WPCPM_Ceiling::count( self::member_key( 'import-rows', $user_id ), DAY_IN_SECONDS ) >= self::MEMBER_ROWS_PER_DAY ) {
+			return self::refusal( 'member_rows_full', array( 'max' => self::MEMBER_ROWS_PER_DAY ) );
+		}
+
+		$member = $user_id > 0 ? self::member_key( 'import-check', $user_id ) : '';
+
+		if ( '' !== $member && ! WPCPM_Ceiling::claim( $member, self::MEMBER_CHECKS_PER_HOUR, HOUR_IN_SECONDS ) ) {
+			return self::refusal( 'member_too_often', array( 'max' => self::MEMBER_CHECKS_PER_HOUR ) );
 		}
 
 		if ( ! WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-check', $institution ), self::CHECKS_PER_HOUR, HOUR_IN_SECONDS ) ) {
+			if ( '' !== $member ) {
+				WPCPM_Ceiling::release( $member, HOUR_IN_SECONDS );
+			}
+
 			return self::refusal( 'too_often', array( 'max' => self::CHECKS_PER_HOUR ) );
 		}
 
@@ -533,11 +588,15 @@ final class WPCPM_Institution_Import {
 	 * All of them or none: a batch that would cross the line is refused whole, rather than let
 	 * part way in and stopped in the middle with half a school's term created.
 	 *
+	 * Given the account that checks, its own day is claimed first (`MEMBER_ROWS_PER_DAY`,
+	 * refused as `member_rows_today`) and given back when the school's then refuses the list.
+	 *
 	 * @param string $institution Airtable Institutions record ID.
 	 * @param int    $rows        How many rows the file holds.
+	 * @param int    $user_id     The account that checks, or 0 for the school's ceiling alone.
 	 * @return array{ok:bool,problem:string,detail:array}
 	 */
-	public static function claim_rows( $institution, $rows ) {
+	public static function claim_rows( $institution, $rows, $user_id = 0 ) {
 		$rows = max( 0, (int) $rows );
 
 		if ( 0 === $rows ) {
@@ -545,6 +604,22 @@ final class WPCPM_Institution_Import {
 				'ok'      => true,
 				'problem' => '',
 				'detail'  => array(),
+			);
+		}
+
+		$member = absint( $user_id ) > 0 ? self::member_key( 'import-rows', $user_id ) : '';
+
+		if ( '' !== $member && ! WPCPM_Ceiling::claim( $member, self::MEMBER_ROWS_PER_DAY, DAY_IN_SECONDS, $rows ) ) {
+			$used = WPCPM_Ceiling::count( $member, DAY_IN_SECONDS );
+
+			// A day with rows left says to send fewer; a full one cannot take any list.
+			return self::refusal(
+				$used >= self::MEMBER_ROWS_PER_DAY ? 'member_rows_full' : 'member_rows_today',
+				array(
+					'max'  => self::MEMBER_ROWS_PER_DAY,
+					'used' => $used,
+					'rows' => $rows,
+				)
 			);
 		}
 
@@ -556,11 +631,17 @@ final class WPCPM_Institution_Import {
 		);
 
 		if ( ! $claimed ) {
+			if ( '' !== $member ) {
+				WPCPM_Ceiling::release( $member, DAY_IN_SECONDS, $rows );
+			}
+
+			$used = self::rows_used( $institution );
+
 			return self::refusal(
-				'rows_today',
+				$used >= self::ROWS_PER_DAY ? 'rows_full' : 'rows_today',
 				array(
 					'max'  => self::ROWS_PER_DAY,
-					'used' => self::rows_used( $institution ),
+					'used' => $used,
 					'rows' => $rows,
 				)
 			);
@@ -571,6 +652,92 @@ final class WPCPM_Institution_Import {
 			'problem' => '',
 			'detail'  => array(),
 		);
+	}
+
+	/**
+	 * The ceiling key of one account's checks or rows.
+	 *
+	 * @param string $kind    `import-check` or `import-rows`.
+	 * @param int    $user_id The account.
+	 * @return string
+	 */
+	public static function member_key( $kind, $user_id ) {
+		return WPCPM_Ceiling::key( (string) $kind . '-account', (string) absint( $user_id ) );
+	}
+
+	/**
+	 * How many rows of this institution's lists checked today could not be imported.
+	 *
+	 * @param string $institution Airtable Institutions record ID.
+	 * @return int
+	 */
+	public static function unimportable_today( $institution ) {
+		return (int) WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'import-unimportable', trim( (string) $institution ) ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Count a checked list's rows that cannot be imported, and note a day of many.
+	 *
+	 * The rows counted are the `BLOCKED` ones, whose reason only the base's answer gave and which
+	 * the school is told nothing more about. Counted per school and day; when a day's count first
+	 * passes `UNIMPORTABLE_PER_DAY`, one row goes to the school's history saying how many, with
+	 * the account whose list passed it, and no more rows that day. No email, and nothing about a
+	 * student: no address, no name.
+	 *
+	 * @param string $institution Airtable Institutions record ID.
+	 * @param int    $user_id     The account that checked the list.
+	 * @param array  $rows        The rows as `check_against_base()` judged them.
+	 * @param string $ground      The ground the account checked it on.
+	 * @return bool Whether a history row was written.
+	 */
+	public static function note_unimportable( $institution, $user_id, array $rows, $ground ) {
+		$institution = trim( (string) $institution );
+		$blocked     = 0;
+
+		foreach ( $rows as $row ) {
+			if ( is_array( $row ) && isset( $row['verdict'] ) && self::BLOCKED === $row['verdict'] ) {
+				++$blocked;
+			}
+		}
+
+		if ( '' === $institution || 0 === $blocked ) {
+			return false;
+		}
+
+		// Counted as the import's rows are, in one claim of the list's amount. The school's day
+		// holds no more rows than `ROWS_PER_DAY`, so its count of these holds no more either.
+		WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-unimportable', $institution ), self::ROWS_PER_DAY, DAY_IN_SECONDS, $blocked );
+
+		$count = self::unimportable_today( $institution );
+
+		// Once a day: a limit of one is exact within its window, and its window is the count's.
+		if ( $count <= self::UNIMPORTABLE_PER_DAY || ! WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-unimportable-noted', $institution ), 1, DAY_IN_SECONDS ) ) {
+			return false;
+		}
+
+		$user_id = absint( $user_id );
+
+		WPCPM_Institution_Audit::record(
+			array(
+				'kind'        => self::LOG_UNIMPORTABLE,
+				'institution' => $institution,
+				'subject'     => (string) $user_id,
+				'actor'       => $user_id,
+				'ground'      => (string) $ground,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'message'     => sprintf(
+					/* translators: %d: how many rows of the day's checked lists could not be imported. */
+					__( '%d rows of that day\'s lists could not be imported by the time of this check.', 'wpcredits-program-manager' ),
+					$count
+				),
+				'data'        => array(
+					'rows' => $count,
+					'user' => $user_id,
+				),
+			)
+		);
+
+		return true;
 	}
 
 	/**

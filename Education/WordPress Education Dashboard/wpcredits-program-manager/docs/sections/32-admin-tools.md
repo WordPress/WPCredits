@@ -586,6 +586,7 @@ Ten controls: **Text, one line**, **Text, many lines**, **Rich text**, **Web add
 - The control sets the Airtable column's type. A column already in Airtable must have that type.
 - **Contribution team** writes *Main Contribution Team* and never creates a column.
 - One column holds one question on a track.
+- **Add a question** gives a new **Number** a **Lowest value** of 0, a **Highest value** of 100 and a **Step** of 1. A new **One choice of several** gets one choice, *Choice 1*. Change them on the question's page, which opens next, before the track is published.
 
 A column shared with another track, as after **Duplicate**, is named on the question's page. Changing the words keeps it shared. Changing the control or a select's choices gives the question a column of its own, named after the track. On a question nobody shares, a new control keeps the column.
 

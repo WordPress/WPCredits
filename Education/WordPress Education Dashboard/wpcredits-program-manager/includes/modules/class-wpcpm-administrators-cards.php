@@ -2784,11 +2784,75 @@ final class WPCPM_Administrators_Cards {
 
 		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
 
+		echo self::join_line( $post, $state ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in join_line().
+
 		if ( is_object( $module ) && method_exists( $module, 'render_application_actions' ) ) {
 			$module->render_application_actions( $post, $state, WPCPM_Return::DASHBOARD );
 		}
 
 		echo '</article>';
+	}
+
+	/**
+	 * The line above an open application's Decide area when it matches a school the site already has, with the
+	 * setting on alone (the index is on the site; off, the card makes no read of the base and draws no line).
+	 *
+	 * The school is the one the press would adopt, and what the press would do with it is its own verdict
+	 * (`WPCPM_Institution_Approval::join_preview()`), so the line and the press never disagree: the school's name
+	 * linked to its page on the Institutions screen, its stage in that screen's words, its members and how it matched,
+	 * then that approving joins it, or why an approval cannot, in place of the Approve the Decide area leaves out.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return string Escaped markup, '' for no line.
+	 */
+	private static function join_line( WP_Post $post, $state ) {
+		if ( ! WPCPM_Institutions_Index::on_site() || ! in_array( (string) $state, WPCPM_Institutions::open_states(), true ) ) {
+			return '';
+		}
+
+		$join = WPCPM_Institution_Approval::join_preview( (int) $post->ID );
+
+		if ( ! is_array( $join ) ) {
+			return '';
+		}
+
+		$record = (string) $join['record'];
+		$link   = sprintf(
+			'<a href="%1$s">%2$s</a>',
+			esc_url( WPCPM_Institution_People::manager_url( $record ) ),
+			esc_html( '' !== (string) $join['name'] ? (string) $join['name'] : $record )
+		);
+
+		$stage   = esc_html( WPCPM_Institutions::stage_label( (string) $join['stage'] ) );
+		$members = esc_html( WPCPM_Institutions::member_words( (int) $join['members'] ) );
+
+		// A school an earlier press adopted that neither key matches any more is named with no "matched by".
+		if ( '' === (string) $join['by'] ) {
+			/* translators: 1: the school's name, linked, 2: its stage, 3: how many members it has, such as "no members". */
+			$line = sprintf( esc_html__( 'The site already has this school: %1$s (%2$s, %3$s).', 'wpcredits-program-manager' ), $link, $stage, $members );
+		} else {
+			$line = sprintf(
+				/* translators: 1: the school's name, linked, 2: its stage, 3: how many members it has, such as "no members", 4: how it matched, such as "its name". */
+				esc_html__( 'The site already has this school: %1$s (%2$s, %3$s), matched by %4$s.', 'wpcredits-program-manager' ),
+				$link,
+				$stage,
+				$members,
+				esc_html( WPCPM_Institutions::match_words( (string) $join['by'] ) )
+			);
+		}
+
+		if ( '' === (string) $join['refusal'] ) {
+			$then = __( 'Approving joins this applicant to it and makes no new school.', 'wpcredits-program-manager' );
+		} elseif ( ! empty( $join['begun'] ) ) {
+			// An approval begun earlier that cannot be finished: the mark beside Undo the approval says why and what
+			// to press. The advice to ask or reject is for after the undoing, when those presses go through.
+			$then = '';
+		} else {
+			$then = (string) $join['reason'];
+		}
+
+		return WPCPM_UI::intro( '', '', '', '' === $then ? $line : $line . ' ' . esc_html( $then ) );
 	}
 
 	/**

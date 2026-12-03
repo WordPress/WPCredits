@@ -514,6 +514,8 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		public static function insert( array $row ) { $r = self::read(); $r['rows'][ $row['record_id'] ] = $row; update_option( self::OPT_NAME, $r, false ); }
 		/** The setting, as the real one reads it (release 2). */
 		public static function on_site() { return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) ); }
+		/** The real one's fold of a name, for the approval read in below: trimmed, runs of spaces as one, lowercase. */
+		public static function fold( $name ) { return is_scalar( $name ) ? mb_strtolower( trim( (string) preg_replace( '/\s+/u', ' ', (string) $name ) ) ) : ''; }
 		/** The real one's contract: the rows whose name trimmed and lowercase, or whose address lowercase, is the one given; an empty one matches nothing. */
 		public static function matching( $name, $email ) {
 			$name  = mb_strtolower( trim( (string) $name ) );
@@ -572,6 +574,8 @@ if ( ! class_exists( 'WPCPM_Countries' ) ) {
 			return ( '' !== $all[ $id ]['manager'] && ! WPCPM_Mentors_Sync::is_record_id( $all[ $id ]['manager'] ) ) ? $all[ $id ]['manager'] : $all[ $id ]['email'];
 		}
 		public static function gaps() { return array_filter( self::all(), function ( $r ) { return '' === $r['manager'] && '' === $r['email']; } ); }
+		/** The countries by record ID, as the real one hands them to the approval: ID => name. */
+		public static function options() { return array_map( static function ( $r ) { return $r['name']; }, self::all() ); }
 		public static function refresh( $airtable = null ) { $GLOBALS['calls'][] = array( 'WPCPM_Countries::refresh' ); return true; }
 	}
 }
@@ -818,6 +822,9 @@ if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
 if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 	class WPCPM_Institution_Agreement {
 		const POST_TYPE         = 'wpcpm_agreement';
+		const STAGE_CONFIRMED   = 'Confirmed';
+		/** The real one's rule, for the approval read in below: a status, trimmed, that settles an agreement. */
+		public static function status_settles( $status ) { return is_scalar( $status ) && in_array( trim( (string) $status ), array( 'Accepted', 'On file' ), true ); }
 		const ACTION_ON_FILE     = 'wpcpm_agreement_on_file';
 		const CRON_DISCARD       = 'wpcpm_agreement_discard';
 		const CRON_REMINDERS     = 'wpcpm_agreement_reminders';
@@ -1091,6 +1098,8 @@ if ( ! class_exists( 'WPCPM_Institution_Application' ) ) {
 		const PER_DAY      = 40;
 		const MAIL_PER_DAY = 200;
 
+		const RESEND_PER_DAY = 50;
+
 		const META_FIELDS       = '_wpcpm_app_fields';
 		const META_STATE        = '_wpcpm_app_state';
 		const META_REFERENCE    = '_wpcpm_app_reference';
@@ -1237,15 +1246,60 @@ if ( ! class_exists( 'WPCPM_Institution_Approval' ) ) {
 			return 0;
 		}
 		public static function approve( $application_id, $manager_id ) {
+			// The real class, read in below, for the checks that press it.
+			if ( ! empty( $GLOBALS['real_approval'] ) ) {
+				return WPCPM_Test_Real_Approval::approve( $application_id, $manager_id );
+			}
 			$GLOBALS['approved'][] = array( (int) $application_id, (int) $manager_id );
 			return $GLOBALS['approve_result'] ?? array( 'record' => 'recAPPROVED00001', 'user_id' => 77, 'adopted' => false );
 		}
 		/** An approval begun and left unfinished, for the applications the suite names. */
 		public static function is_half_done( $application_id ) {
+			if ( ! empty( $GLOBALS['real_approval'] ) ) {
+				return WPCPM_Test_Real_Approval::is_half_done( $application_id );
+			}
 			return in_array( (int) $application_id, (array) ( $GLOBALS['half_done'] ?? array() ), true );
+		}
+		/**
+		 * What an approval would do with a school the site already has, as a check says it: null unless the
+		 * setting is on, as the real one answers. Every ask is recorded, so a check can say none was made.
+		 */
+		public static function join_preview( $application_id ) {
+			if ( ! empty( $GLOBALS['real_approval'] ) ) {
+				return WPCPM_Test_Real_Approval::join_preview( $application_id );
+			}
+			$GLOBALS['join_previews'][] = (int) $application_id;
+			if ( ! WPCPM_Institutions_Index::on_site() ) {
+				return null;
+			}
+			return $GLOBALS['join_preview'][ (int) $application_id ] ?? null;
+		}
+		/** How a school matched, at the real one's contract (bin/test-institution-approval.php): name, email, both or ''. */
+		public static function matched_by( $row_name, $row_email, $name, $email ) {
+			$by = array();
+			if ( '' !== trim( (string) $name ) && mb_strtolower( trim( (string) $row_name ) ) === mb_strtolower( trim( (string) $name ) ) ) {
+				$by[] = 'name';
+			}
+			if ( '' !== trim( (string) $email ) && mb_strtolower( trim( (string) $row_email ) ) === mb_strtolower( trim( (string) $email ) ) ) {
+				$by[] = 'email';
+			}
+			return 2 === count( $by ) ? 'both' : implode( '', $by );
 		}
 	}
 }
+
+// The approval's real class, read in under another name through a rewrite of its source, as
+// bin/test-administrators-dashboard.php reads the Institutions screen's: the stand-in above hands its two methods to it
+// for the checks that press a resumed approval (`$GLOBALS['real_approval']`).
+if ( ! function_exists( 'delete_post_meta' ) ) {
+	function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return true; }
+}
+$wpcpm_test_approval_source = str_replace( "\nclass WPCPM_Institution_Approval {\n", "\nclass WPCPM_Test_Real_Approval {\n", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-approval.php' ), $wpcpm_test_approval_renamed );
+if ( 1 !== $wpcpm_test_approval_renamed ) {
+	fwrite( STDERR, "The approval class could not be read in under another name.\n" );
+	exit( 1 );
+}
+eval( '?>' . $wpcpm_test_approval_source );
 
 if ( ! class_exists( 'WPCPM_Institution_Panel' ) ) {
 	/**
@@ -2782,6 +2836,45 @@ ck( 'and lists each with the institution and status muted', array(
 ck( 'the mismatched address names both rows, both addresses and the fix', false !== strpos( $html, 'The <a href="' . $students_url . 'recSTUMISS0000001" target="_blank" rel="noopener noreferrer">Students row</a> carries mismatched@school.example.test; a <a href="' . $reports_url . 'recREPMISS0000001" target="_blank" rel="noopener noreferrer">Students Reports row</a> with this name carries mismatched@home.example.test and matched no Students row. Make the two addresses identical and run the students sync.' ), true );
 ck( 'the second Students row names the other row and its institution', false !== strpos( $html, 'a <a href="' . $reports_url . 'recREPTWICE00001" target="_blank" rel="noopener noreferrer">Students Reports row</a> with this name carries the address of <a href="' . $students_url . 'recSTUTWICE000002" target="_blank" rel="noopener noreferrer">another Students row</a>, filed under recUNKNOWN0000001. One of the two Students rows is a duplicate.' ), true );
 ck( 'no report row among the rows the sync reads says both things it could mean', false !== strpos( $html, 'carries lonely@school.example.test, and no Students Reports row with this name is among the rows the sync reads (the tracked statuses): either the automation has not created the record yet, or the record carries a status the sync does not read.' ), true );
+
+// Addresses whose two rows name two schools: a list of their own, drawn as the card's other lists are.
+// With no such list from the run, the card is byte for byte what it was before the list existed.
+$held_counts = $GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ];
+$recon_card  = static function ( $page ) {
+	$from = strpos( $page, '<h2>Reconciliation</h2>' );
+	$to   = false === $from ? false : strpos( $page, '<h2>', $from + 1 );
+	return false === $from ? '' : ( false === $to ? substr( $page, $from ) : substr( $page, $from, $to - $from ) );
+};
+ck( 'a run that kept no such list: the card exactly as before, no count and no list',
+	array( md5( $recon_card( $html ) ), strlen( $recon_card( $html ) ), strpos( $html, 'Addresses whose two rows name different institutions' ) ),
+	array( '069a4efa696c771775caf0ab79dcad00', 6166, false ) );
+
+$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['reconciliation']['split_addresses'] = array();
+$none_html = render_tab( 'sync' );
+ck( 'a run that found none: the count reads 0, and no list is drawn',
+	array(
+		false !== strpos( $none_html, '<th scope="row">Addresses whose two rows name different institutions</th><td>0</td>' ),
+		substr_count( $none_html, 'Addresses whose two rows name different institutions' ),
+	),
+	array( true, 1 ) );
+
+$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['reconciliation']['split_addresses'] = array(
+	array( 'name' => 'Split Mentored', 'institution' => 'recSEED0000000008', 'status' => 'In Sensei', 'students_record' => 'recSTUSPLIT000001', 'reports_record' => 'recREPSPLIT000001', 'reports_institution' => 'recUNKNOWN0000001' ),
+	array( 'name' => 'Split <b>Alone</b>', 'institution' => 'recUNKNOWN0000001', 'status' => 'Graduate', 'students_record' => 'recSTUSPLIT000002', 'reports_record' => 'recREPSPLIT000002', 'reports_institution' => 'recSEED0000000008' ),
+);
+$split_html = render_tab( 'sync' );
+$split_list = preg_match( '#<h3>Addresses whose two rows name different institutions</h3>(.*?)</ul>#s', $split_html, $split_m ) ? $split_m[1] : '';
+ck( 'the count takes part as the others do: 2',
+	false !== strpos( $split_html, '<th scope="row">Addresses whose two rows name different institutions</th><td>2</td>' ), true );
+ck( 'the list has the heading, the description and one row per address, the name escaped, the institution and status muted, the fix, and no link',
+	$split_list,
+	'<p class="description">Each address has a Students row and a Students Reports row that name different institutions. The sync joins neither and takes the institution off the account until they agree, so the student&#039;s school does not see the report meanwhile.</p>'
+	. '<ul class="wpcpm-inst-missed">'
+	. '<li>Split Mentored <span class="wpcpm-inst-muted">its Students row names Institution 4 · In Sensei · its Students Reports row names recUNKNOWN0000001</span><br>Make the two rows agree.</li>'
+	. '<li>Split &lt;b&gt;Alone&lt;/b&gt; <span class="wpcpm-inst-muted">its Students row names recUNKNOWN0000001 · Graduate · its Students Reports row names Institution 4</span><br>Make the two rows agree.</li>' );
+ck( 'and neither address is on any other list of the card',
+	array( substr_count( $split_html, 'Split Mentored' ), substr_count( $split_html, 'Split &lt;b&gt;Alone' ) ), array( 1, 1 ) );
+$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ] = $held_counts;
 
 // The count says ten; the card says who. The two the last run kept are listed with both statuses and
 // a link to each row, and the card says how many the list stops short of.
@@ -4681,8 +4774,21 @@ $matched = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
 ck( 'a hit is listed with its record ID and stage, and nothing is merged', array(
 	false !== strpos( $matched, 'recSEED0000000008' ),
 	false !== strpos( $matched, 'Under Review' ),
-	false !== strpos( $matched, 'Approving adopts the first of them rather than creating a second' ),
-), array( true, true, true ) );
+	false !== strpos( $matched, 'These records match on the name or on the address. An approval joins the first of them only when nobody works there yet, and, for a partner, only when this address is its contact email:' ),
+	strpos( $matched, 'Approving adopts the first of them' ),
+), array( true, true, true, false ) );
+$GLOBALS['airtable_page'] = array(
+	'records' => array(
+		array( 'id' => 'recSEED0000000008', 'fields' => array( 'Name' => 'Universidad Example ', 'Current Stage' => 'Under Review' ) ),
+		array( 'id' => 'recNOTINDEX000001', 'fields' => array( 'Name' => 'A Differently Named School', 'Current Stage' => 'Info Sent', 'Contact Email' => 'Ana@Example.test' ) ),
+	),
+	'offset'  => null,
+);
+$matched_two = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
+ck( 'with the setting off each hit says how it matched, a school on the site\'s index how many members it has, and one the index does not hold nothing of members', array(
+	false !== strpos( $matched_two, '<li><span class="wpcpm-inst-name__text">Universidad Example</span> <code class="wpcpm-inst-record">recSEED0000000008</code> Under Review, matched by its name, no members</li>' ),
+	false !== strpos( $matched_two, '<li><span class="wpcpm-inst-name__text">A Differently Named School</span> <code class="wpcpm-inst-record">recNOTINDEX000001</code> Info Sent, matched by its contact email</li>' ),
+), array( true, true ) );
 
 $GLOBALS['airtable_page'] = new WP_Error( 'wpcpm_http', 'Airtable did not answer.' );
 ck( 'a search that could not be made says so and shows the application anyway', array(
@@ -4708,7 +4814,14 @@ $GLOBALS['airtable_page'] = array(
 	'offset'  => null,
 );
 $GLOBALS['calls'] = array();
+$members_was      = $GLOBALS['members_of'] ?? null;
+$GLOBALS['members_of']['recEXA00000000002'] = array( new WP_User( 801, 'Member One', 'one@example.test' ), new WP_User( 802, 'Member Two', 'two@example.test' ) );
 $site_matched     = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
+if ( null === $members_was ) {
+	unset( $GLOBALS['members_of'] );
+} else {
+	$GLOBALS['members_of'] = $members_was;
+}
 ck( 'Review Focus 2: in site mode the duplicate search asks Airtable nothing, and lists the index\'s rows by trimmed name and by address, not the one that only begins with the name',
 	array(
 		array_values( array_filter( $GLOBALS['calls'], static function ( $call ) { return is_array( $call ) && 'fetch_page' === $call[0]; } ) ),
@@ -4718,6 +4831,10 @@ ck( 'Review Focus 2: in site mode the duplicate search asks Airtable nothing, an
 		false !== strpos( $site_matched, 'recEXA00000000099' ),
 	),
 	array( array(), true, true, false, false ) );
+ck( 'in site mode each match says how it matched and how many members it has', array(
+	false !== strpos( $site_matched, '<code class="wpcpm-inst-record">recEXA00000000001</code> Info Sent, matched by its name, no members</li>' ),
+	false !== strpos( $site_matched, '<code class="wpcpm-inst-record">recEXA00000000002</code> Call Scheduled, matched by its contact email, 2 members</li>' ),
+), array( true, true ) );
 WPCPM_Institutions_Index::write( array(), time() );
 $GLOBALS['calls'] = array();
 $site_none        = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) );
@@ -4904,6 +5021,25 @@ ck( 'A11: in site mode the Approve confirm names the record and the account, and
 	false !== strpos( $a11_past, ' data-wpcpm-confirm="' . esc_attr( 'Create a record and a site account for Universidad Example, and email a password-set link to ana@example.test? The record cannot be removed afterward.' ) . '"' ),
 	false !== strpos( $a11_past, 'Create an Airtable record' ),
 ), array( true, false ) );
+// The screen's own decisions on one past the card's window read the same verdict as the card, from the same function
+// (WPCPM_Institution_Approval::join_preview()), with the setting on; off, they are as today and nothing is asked.
+$GLOBALS['join_previews'] = array();
+$GLOBALS['join_preview']  = array( 501 => array( 'record' => 'recEXA00000000003', 'name' => 'Universidad Example Norte', 'stage' => 'Confirmed', 'by' => 'email', 'members' => 0, 'refusal' => '', 'reason' => '' ) );
+ck( 'with the setting off, the screen\'s decisions on one past the window are as today, and no preview is asked for', array( render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ) === $first_past, $GLOBALS['join_previews'] ), array( true, array() ) );
+$past_join = in_site_mode( static function () { return render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ); } );
+ck( 'with the setting on, when the press would join the school, the screen\'s Approve asks to join it, as the card\'s does', array(
+	decisions_on( $past_join, 501 ),
+	false !== strpos( $past_join, ' data-wpcpm-confirm="' . esc_attr( 'Join Universidad Example to the school the site already has, Universidad Example Norte, and email a password-set link to ana@example.test?' ) . '"' ),
+	strpos( $past_join, 'Create a record and a site account' ),
+), array( $open_four, true, false ) );
+$GLOBALS['join_preview'][501]['refusal'] = 'wpcpm_app_has_member';
+$GLOBALS['join_preview'][501]['reason']  = 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.';
+$past_refused = in_site_mode( static function () { return render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 501 ) ); } );
+ck( 'with the setting on, when the press would be refused, the screen draws no Approve, says why in its place, and keeps the three that stay', array(
+	decisions_on( $past_refused, 501 ),
+	false !== strpos( $past_refused, '<p>This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.</p>' ),
+), array( array_merge( $open_four, array( 'approve' => 0 ) ), true ) );
+unset( $GLOBALS['join_preview'], $GLOBALS['join_previews'] );
 ck( 'and so is a held one and one waiting on the applicant, each with the same four', array(
 	decisions_on( $held_past, 502 ),
 	decisions_on( $info_past, 503 ),
@@ -5079,6 +5215,92 @@ ck( 'the wp-admin return is this screen too, with no decision on an open applica
 // The one address the decisions print, and design spec 7.3 asks for it by name.
 ck( 'the Approve confirm names the record, the account and the address it will write to', false !== strpos( $on_dashboard[501], esc_attr( 'Create an Airtable record and a site account for Universidad Example, and email a password-set link to ana@example.test? The Airtable record cannot be removed from here.' ) ), true );
 
+// A school the site already has, as the card reads it before the press (WPCPM_Institution_Approval::join_preview()):
+// asked in site mode only. Off, the dashboard's decisions are as they were and nothing is asked.
+$GLOBALS['join_previews'] = array();
+$GLOBALS['join_preview']  = array( 501 => array( 'record' => 'recEXA00000000003', 'name' => 'Universidad Example Norte', 'stage' => 'Confirmed', 'by' => 'email', 'members' => 0, 'refusal' => '', 'reason' => '' ) );
+ob_start();
+$module->render_application_actions( get_post( 501 ), WPCPM_Institution_Application::STATE_NEW, WPCPM_Return::DASHBOARD );
+$join_off = (string) ob_get_clean();
+ck( 'with the setting off the dashboard\'s decisions are byte for byte as before, and no preview is asked for', array( $join_off === $on_dashboard[501], $GLOBALS['join_previews'] ), array( true, array() ) );
+
+/**
+ * Which decisions a Decide area posts, by the action each form names.
+ *
+ * @param string $html The area.
+ * @return int[]
+ */
+function join_actions( $html ) {
+	$out = array();
+	foreach ( array( 'approve', 'info', 'reject', 'spam' ) as $verb ) {
+		$out[ $verb ] = substr_count( (string) $html, 'name="action" value="wpcpm_app_' . $verb . '"' );
+	}
+	return $out;
+}
+$join_decide = static function () use ( $module ) {
+	return in_site_mode(
+		static function () use ( $module ) {
+			ob_start();
+			$module->render_application_actions( get_post( 501 ), WPCPM_Institution_Application::STATE_NEW, WPCPM_Return::DASHBOARD );
+			return (string) ob_get_clean();
+		}
+	);
+};
+$join_adopt = $join_decide();
+ck( 'in site mode, when the press would join the school, Approve asks to join it, by both names and the address', array(
+	join_actions( $join_adopt ),
+	false !== strpos( $join_adopt, ' data-wpcpm-confirm="' . esc_attr( 'Join Universidad Example to the school the site already has, Universidad Example Norte, and email a password-set link to ana@example.test?' ) . '"' ),
+	strpos( $join_adopt, 'Create a record' ),
+), array( array( 'approve' => 1, 'info' => 1, 'reject' => 1, 'spam' => 1 ), true, false ) );
+
+foreach ( array( 'wpcpm_app_has_member', 'wpcpm_app_name_only' ) as $join_code ) {
+	$GLOBALS['join_preview'][501]['refusal'] = $join_code;
+	$GLOBALS['join_preview'][501]['reason']  = 'The reason.';
+	$join_refused                            = $join_decide();
+	ck( "in site mode, when the press would be refused ($join_code), Approve is not drawn, and Ask a question, Reject and Reject as spam stay", array(
+		join_actions( $join_refused ),
+		strpos( $join_refused, 'data-wpcpm-confirm="' . esc_attr( 'Join ' ) ),
+		false !== strpos( $join_refused, '>Ask a question<' ) && false !== strpos( $join_refused, '>Reject<' ),
+	), array( array( 'approve' => 0, 'info' => 1, 'reject' => 1, 'spam' => 1 ), false, true ) );
+}
+
+$GLOBALS['join_preview'] = array();
+ck( 'in site mode with no school matched, Approve asks to create one, as before', false !== strpos( $join_decide(), esc_attr( 'Create a record and a site account for Universidad Example, and email a password-set link to ana@example.test? The record cannot be removed afterward.' ) ), true );
+
+// While the address is unconfirmed, Send the confirmation link again leads the row as its primary today. On an
+// application whose join would be refused nothing is a step toward an approval, so it is drawn as a secondary, in the
+// same place, with the same form; in every other state it is as today.
+/**
+ * The kind of the button in the form that posts this action, as the parts' classes give it, or '' for no such form.
+ *
+ * @param string $html   A Decide area.
+ * @param string $action The form's action.
+ * @return string
+ */
+function join_kind_of( $html, $action ) {
+	if ( ! preg_match( '#<form\b(?:(?!</form>).)*?name="action" value="' . preg_quote( $action, '#' ) . '"(?:(?!</form>).)*?<button[^>]*class="([^"]*)"#s', (string) $html, $m ) ) {
+		return '';
+	}
+	$class = ' ' . $m[1] . ' ';
+	// As decide_buttons() reads them: a part's button with no kind of its own is the primary.
+	return false !== strpos( $class, ' wpcpm-btn--danger ' ) ? 'danger' : ( false !== strpos( $class, ' wpcpm-btn--secondary ' ) ? 'secondary' : ( false !== strpos( $class, ' wpcpm-btn--quiet ' ) ? 'quiet' : 'primary' ) );
+}
+$verified_was = get_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, true );
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, '' );
+$kinds = array();
+foreach ( array( 'no match' => null, 'joined' => '', 'refused' => 'wpcpm_app_has_member' ) as $why => $refusal ) {
+	$GLOBALS['join_preview'] = null === $refusal ? array() : array( 501 => array( 'record' => 'recEXA00000000003', 'name' => 'Universidad Example Norte', 'stage' => 'Confirmed', 'by' => 'email', 'members' => 0, 'refusal' => $refusal, 'reason' => '' === $refusal ? '' : 'The reason.' ) );
+	$area                    = $join_decide();
+	$kinds[ $why ]           = array( join_kind_of( $area, 'wpcpm_app_resend_link' ), join_kind_of( $area, 'wpcpm_app_info' ) );
+}
+ck( 'an unconfirmed address: the confirmation link is the primary with no match and when the press would join, and a secondary, the kind of Send this question, when it would be refused', $kinds, array(
+	'no match' => array( 'primary', 'secondary' ),
+	'joined'   => array( 'primary', 'secondary' ),
+	'refused'  => array( 'secondary', 'secondary' ),
+) );
+update_post_meta( 501, WPCPM_Institution_Application::META_VERIFIED, $verified_was );
+unset( $GLOBALS['join_preview'], $GLOBALS['join_previews'] );
+
 $odd_name = "Acme&#092;'s College";
 seed_application( 509, $odd_name, WPCPM_Institution_Application::STATE_NEW, time() - DAY_IN_SECONDS );
 ob_start();
@@ -5173,6 +5395,59 @@ ck( 'one that was acknowledged is still sent to the link that acknowledgement ca
 	false !== strpos( $decided, 'The acknowledgement carried the link that confirms it' ),
 	strpos( $decided, 'nothing on this row says the applicant was ever asked to' ),
 ), array( true, false ) );
+
+// A row whose acknowledgement was not sent, past the form's day or the address's: the check has words,
+// and the address line claims no acknowledgement.
+seed_application(
+	590,
+	'Sin Acuse Example',
+	WPCPM_Institution_Application::STATE_NEW,
+	$now - DAY_IN_SECONDS,
+	array(
+		WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'sinacuse@example.edu' ),
+		WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0090',
+		WPCPM_Institution_Application::META_SIGNALS   => array( 'mail-ceiling' ),
+	)
+);
+$unsent = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 590 ) );
+ck( 'a row whose acknowledgement was not sent names why, with no "no words" line, and its address line claims no acknowledgement', array(
+	false !== strpos( str_replace( '&#039;', "'", $unsent ), "<li>No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again.</li>" ),
+	strpos( $unsent, 'has no words for yet' ),
+	false !== strpos( $unsent, 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.' ),
+	strpos( $unsent, 'The acknowledgement carried the link that confirms it' ),
+), array( true, false, true, false ) );
+add_post_meta( 590, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
+$resent = render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 590 ) );
+ck( 'once the link is sent again, the address line says the acknowledgement carried it, and the check says what happened when it arrived and asks for nothing', array(
+	strpos( $resent, 'No acknowledgement was sent, so the applicant has no link' ),
+	false !== strpos( $resent, 'The acknowledgement carried the link that confirms it' ),
+	false !== strpos( str_replace( '&#039;', "'", $resent ), "<li>No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached.</li>" ),
+), array( false, true, true ) );
+unset( $GLOBALS['posts'][590], $GLOBALS['pmeta'][590] );
+
+// A held row past the day's limit: the paragraph about holding names the exception while nobody has written to
+// the applicant, and drops it once the link is sent again.
+seed_application(
+	591,
+	'Retenida Sin Acuse Example',
+	WPCPM_Institution_Application::STATE_HELD,
+	$now - DAY_IN_SECONDS,
+	array(
+		WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'retenida@example.edu' ),
+		WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0091',
+		WPCPM_Institution_Application::META_SIGNALS   => array( 'mail-ceiling' ),
+	)
+);
+$held_unsent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 591 ) ) );
+add_post_meta( 591, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
+$held_resent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 591 ) ) );
+ck( 'a held row past the limit says no message was sent and to send the link again, until the link is sent again', array(
+	false !== strpos( $held_unsent, 'Holding spares the Administrators a message and nothing more.' ),
+	false !== strpos( $held_unsent, "Except this one: the day's limit on acknowledgements had been reached when it arrived" ),
+	false !== strpos( $held_resent, 'Holding spares the Administrators a message and nothing more.' ),
+	strpos( $held_resent, 'Except this one' ),
+), array( true, true, true, false ) );
+unset( $GLOBALS['posts'][591], $GLOBALS['pmeta'][591] );
 
 // A held row can be confirmed like any other - the link is signed against the application and
 // not against its state - and the line has to say the confirmed thing when it is confirmed,
@@ -5280,6 +5555,8 @@ $refusals = array(
 	'wpcpm_app_fields'     => 'app-incomplete',
 	'wpcpm_app_no_email'   => 'app-incomplete',
 	'wpcpm_app_name'       => 'app-incomplete',
+	'wpcpm_app_has_member' => 'app-has-member',
+	'wpcpm_app_name_only'  => 'app-name-only',
 	'wpcpm_app_airtable'   => 'app-failed',
 	'wpcpm_app_answers'    => 'app-failed',
 	'wpcpm_app_actor'      => 'app-failed',
@@ -5293,6 +5570,16 @@ foreach ( $refusals as $code => $slug ) {
 }
 
 unset( $GLOBALS['approve_result'] );
+
+// The two refused joins, in the words the reader gets, alike with the setting off and on.
+$join_notices = array(
+	'app-has-member' => array( 'error', 'This school already has members on the site, so an application cannot join it. Nothing was done. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ),
+	'app-name-only'  => array( 'error', 'A school of this name is already a partner on the site, and this address is not its contact email. Nothing was done. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ),
+);
+ck( 'a refused join is told in its own sentence, the setting off and on alike', array(
+	array_intersect_key( WPCPM_Institutions::queue_messages(), $join_notices ),
+	in_site_mode( static function () use ( $join_notices ) { return array_intersect_key( WPCPM_Institutions::queue_messages(), $join_notices ); } ),
+), array( $join_notices, $join_notices ) );
 
 // The sentence itself and not only the slug: this one used to send a manager off to wait for
 // an acknowledgement, which for a held row is a mail that may never have left. Read as a
@@ -5810,12 +6097,9 @@ $link_history = get_post_meta( 540, WPCPM_Institution_Application::META_EVENT, f
 ck( 'and the application\'s history says it went, and who sent it', array( $link_events( 540 ), end( $link_history )['actor'] ?? 0 ), array( array( 'confirmation link sent again' ), 1 ) );
 ck( 'the application stays where it was', (string) get_post_meta( 540, WPCPM_Institution_Application::META_STATE, true ), 'new' );
 
-ck( 'over the day\'s limit on acknowledgements nothing is sent and nothing is written, and the notice says why', array( $link_press( 540, 'ceiling' ), count( $link_events( 540 ) ) ), array( array( $back, array( 'wpcpm_app_resend_link_540' ), array( 540 ), 'app-mail-ceiling' ), 1 ) );
-ck( 'the limit is named, and so is when to try again', array(
-	WPCPM_Institutions::queue_messages()['app-mail-ceiling'][0],
-	false !== strpos( WPCPM_Institutions::queue_messages()['app-mail-ceiling'][1], 'Nothing was sent and nothing moved. This site has already sent the ' . WPCPM_Institution_Application::MAIL_PER_DAY . ' acknowledgements it sends in a day' ),
-	false !== strpos( WPCPM_Institutions::queue_messages()['app-mail-ceiling'][1], 'Try again tomorrow.' ),
-), array( 'error', true, true ) );
+ck( 'over the resend\'s own day nothing is sent and nothing is written, and the notice says why', array( $link_press( 540, 'ceiling' ), count( $link_events( 540 ) ) ), array( array( $back, array( 'wpcpm_app_resend_link_540' ), array( 540 ), 'app-resend-ceiling' ), 1 ) );
+ck( 'the resend\'s notice says nothing moved, names its own number shared between Administrators, from its constant, and when to try again', WPCPM_Institutions::queue_messages()['app-resend-ceiling'], array( 'error', 'Nothing was sent and nothing moved. Administrators can send the confirmation link again ' . WPCPM_Institution_Application::RESEND_PER_DAY . ' times a day between them, and today\'s are used. Try again tomorrow.' ) );
+ck( 'the notice nothing redirects to any more is gone', array_key_exists( 'app-mail-ceiling', WPCPM_Institutions::queue_messages() ), false );
 ck( 'a hand-off the mail server refuses writes nothing either, and says so', array( $link_press( 540, 'failed' ), count( $link_events( 540 ) ) ), array( array( $back, array( 'wpcpm_app_resend_link_540' ), array( 540 ), 'app-ack-not-sent' ), 1 ) );
 ck( 'an application whose address is confirmed is sent nothing', $link_press( 501 ), array( $back, array( 'wpcpm_app_resend_link_501' ), array(), 'app-link-confirmed' ) );
 seed_application( 541, 'Closed Example', WPCPM_Institution_Application::STATE_REJECTED, $now - ( 30 * $day ), array( WPCPM_Institution_Application::META_FIELDS => array( 'Contact Email' => 'cerrada@example.test' ) ) );
@@ -5863,7 +6147,7 @@ $reopen_press = static function ( $id, $result = 'sent' ) use ( $module ) {
 	return array( $GLOBALS['acknowledged'], (string) get_post_meta( (int) $id, WPCPM_Institution_Application::META_STATE, true ), $flashed['institutions'] ?? '' );
 };
 
-ck( 'over the day\'s limit, a spam-filed row that never had the acknowledgement stays where it was', $reopen_press( 543, 'ceiling' ), array( array( 543 ), 'spam', 'app-mail-ceiling' ) );
+ck( 'over the resend\'s own day, a spam-filed row that never had the acknowledgement stays where it was, and the notice is the resend\'s', $reopen_press( 543, 'ceiling' ), array( array( 543 ), 'spam', 'app-resend-ceiling' ) );
 ck( 'and a send the mail server refuses leaves it there too', $reopen_press( 543, 'failed' ), array( array( 543 ), 'spam', 'app-ack-not-sent' ) );
 ck( 'put back in the queue, it is sent the acknowledgement with the link, and opens again', $reopen_press( 543 ), array( array( 543 ), 'new', 'app-reopened-sent' ) );
 ck( 'its history says both', $link_events( 543 ), array( 'reopened, acknowledgement sent' ) );
@@ -6001,6 +6285,134 @@ $GLOBALS['half_done'] = array();
 foreach ( array( 550, 551 ) as $gone ) {
 	unset( $GLOBALS['posts'][ $gone ], $GLOBALS['pmeta'][ $gone ] );
 }
+
+/* ---- a resumed approval that can no longer join its school is undone ---- */
+
+echo "\n=== A resumed approval that can no longer join its school ===\n";
+
+// The four notices, by code: one per reason, each with the sentence about an account made earlier or without it.
+$undone_member = 'This approval was started earlier and cannot be finished: the school now has members on the site, so an application cannot join it. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.';
+$undone_name   = 'This approval was started earlier and cannot be finished: a school of this name is already a partner on the site, and this address is not its contact email. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.';
+$undone_acct   = ' An account was made for the applicant earlier and belongs to no school; remove it on the Users screen if it is not needed.';
+$undone_codes  = array(
+	'wpcpm_app_undone_member'            => array( 'app-undone-member', $undone_member ),
+	'wpcpm_app_undone_member_account'    => array( 'app-undone-member-account', $undone_member . $undone_acct ),
+	'wpcpm_app_undone_name_only'         => array( 'app-undone-name-only', $undone_name ),
+	'wpcpm_app_undone_name_only_account' => array( 'app-undone-name-only-account', $undone_name . $undone_acct ),
+);
+$_POST = array( WPCPM_Institutions::FIELD_APPLICATION => 501 );
+foreach ( $undone_codes as $code => $said ) {
+	$GLOBALS['approve_result'] = new WP_Error( $code, 'refused' );
+	outcome( array( $module, 'handle_approve' ) );
+	$flashed = get_user_meta( 1, WPCPM_Flash::META );
+	delete_user_meta( 1, WPCPM_Flash::META );
+	ck( "a $code refusal reaches the reader as its own notice, the setting off and on alike", array(
+		$flashed,
+		WPCPM_Institutions::queue_messages()[ $said[0] ] ?? null,
+		in_site_mode( static function () use ( $said ) { return WPCPM_Institutions::queue_messages()[ $said[0] ] ?? null; } ),
+	), array( array( 'institutions' => $said[0] ), array( 'error', $said[1] ), array( 'error', $said[1] ) ) );
+}
+unset( $GLOBALS['approve_result'] );
+
+// Pressed through the real approval: an application whose earlier press adopted a school that has a member now.
+$undo_school  = 'recUNDO0000000001';
+$undo_country = (string) array_key_first( WPCPM_Countries::all() );
+WPCPM_Institutions_Index::insert( array( 'record_id' => $undo_school, 'name' => 'Example Undone Institute', 'stage' => 'Confirmed', 'contact_email' => 'undo@example.test', 'agreement' => array( 'status' => 'On file' ) ) );
+$GLOBALS['members_of'][ $undo_school ] = array( new WP_User( 803, 'Member Three', 'three@example.test' ) );
+seed_application( 552, 'Example Undone Institute', WPCPM_Institution_Application::STATE_NEW, $now - ( 5 * $day ), array(
+	WPCPM_Institution_Application::META_FIELDS   => array( 'Name' => 'Example Undone Institute', 'Contact Email' => 'undo@example.test' ),
+	WPCPM_Institution_Application::META_VERIFIED => (string) ( $now - ( 2 * $day ) ),
+	WPCPM_Institution_Application::META_COUNTRY  => $undo_country,
+	WPCPM_Institution_Application::META_RECORD   => $undo_school,
+) );
+add_post_meta( 552, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'record adopted', 'at' => $now - $day, 'actor' => 1, 'note' => $undo_school ) );
+$GLOBALS['real_approval'] = true;
+$undo_view = static function () {
+	return render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 552 ) );
+};
+ck( 'before the press, the resumed approval is half done: its banner is drawn and Reject is refused', array(
+	false !== strpos( $undo_view(), 'approval stopped partway' ),
+	$half_press( 552, 'handle_reject', array( 'wpcpm_reason' => 'Not this time.' ) )[1],
+), array( true, 'app-half-done' ) );
+$undo_press = $half_press( 552, 'handle_approve' );
+ck( 'the press undoes the join: its own notice, the stamp gone, the application still open', array(
+	$undo_press[1],
+	get_post_meta( 552, WPCPM_Institution_Application::META_RECORD, true ),
+	$undo_press[2],
+), array( 'app-undone-member', '', 'new' ) );
+ck( 'and the application is an ordinary open one: no banner, and Reject goes through', array(
+	strpos( $undo_view(), 'approval stopped partway' ),
+	$half_press( 552, 'handle_reject', array( 'wpcpm_reason' => 'Not this time.' ) )[1],
+	(string) get_post_meta( 552, WPCPM_Institution_Application::META_STATE, true ),
+), array( false, 'app-rejected', 'rejected' ) );
+unset( $GLOBALS['posts'][552], $GLOBALS['pmeta'][552] );
+
+// The same, with the setting on: the preview already says the resume would be refused, so the page offers the press
+// that undoes it, on the Administrator Dashboard's Decide area and on this screen, through the real classes.
+$undo_mark = 'This approval was started earlier and cannot be finished: this school already has members on the site, so an application cannot join it. Press Undo the approval to open the application again.';
+$undo_ask  = 'This approval was started earlier and can no longer be finished. Undo it and open the application again?';
+seed_application( 553, 'Example Undone Institute', WPCPM_Institution_Application::STATE_NEW, $now - ( 500 * $day ), array(
+	WPCPM_Institution_Application::META_FIELDS   => array( 'Name' => 'Example Undone Institute', 'Contact Email' => 'undo@example.test' ),
+	WPCPM_Institution_Application::META_VERIFIED => (string) ( $now - ( 2 * $day ) ),
+	WPCPM_Institution_Application::META_COUNTRY  => $undo_country,
+	WPCPM_Institution_Application::META_RECORD   => $undo_school,
+) );
+add_post_meta( 553, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'record adopted', 'at' => $now - $day, 'actor' => 1, 'note' => $undo_school ) );
+$undo_areas = static function () use ( $module ) {
+	return in_site_mode(
+		static function () use ( $module ) {
+			ob_start();
+			$module->render_application_actions( get_post( 553 ), WPCPM_Institution_Application::STATE_NEW, WPCPM_Return::DASHBOARD );
+			return array( (string) ob_get_clean(), render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 553 ) ) );
+		}
+	);
+};
+list( $undo_card, $undo_here ) = $undo_areas();
+ck( 'site mode, before the press, on the dashboard: Undo the approval in the place of Approve, a secondary posting the approve action with its question, and the mark says why and what to press', array(
+	join_actions( $undo_card ),
+	join_kind_of( $undo_card, 'wpcpm_app_approve' ),
+	false !== strpos( $undo_card, '>Undo the approval<' ),
+	false !== strpos( $undo_card, 'data-wpcpm-confirm="' . esc_attr( $undo_ask ) . '"' ),
+	false !== strpos( $undo_card, $undo_mark ),
+	strpos( $undo_card, 'Press Approve again to finish' ),
+	strpos( $undo_card, '>Approve<' ),
+), array( array( 'approve' => 1, 'info' => 1, 'reject' => 1, 'spam' => 1 ), 'secondary', true, true, true, false, false ) );
+ck( 'and on this screen, where it is decided past the card\'s window or not, the mark says the same, never "Press Approve again"', array(
+	false !== strpos( $undo_here, $undo_mark ),
+	strpos( $undo_here, 'Press Approve again to finish' ),
+	substr_count( $undo_here, '>Approve<' ),
+), array( true, false, 0 ) );
+ck( 'and Reject and Reject as spam are still refused before the press, naming the button that is there', in_site_mode( static function () use ( $half_press ) { return array( $half_press( 553, 'handle_reject', array( 'wpcpm_reason' => 'Not this time.' ) )[1], $half_press( 553, 'handle_spam' )[1] ); } ), array( 'app-half-done-undo', 'app-half-done-undo' ) );
+update_post_meta( 553, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_INFO );
+ck( 'so is Put back in the queue, on one that waits on the applicant', in_site_mode( static function () use ( $half_press ) { return $half_press( 553, 'handle_reopen' )[1]; } ), 'app-half-done-undo' );
+update_post_meta( 553, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_NEW );
+ck( 'with the setting off the same presses name Approve, which is drawn there and undoes it', array( $half_press( 553, 'handle_reject', array( 'wpcpm_reason' => 'Not this time.' ) )[1], $half_press( 553, 'handle_spam' )[1] ), array( 'app-half-done', 'app-half-done' ) );
+ck( 'the refusal says what cannot be finished and what to press first', in_site_mode( static function () { return WPCPM_Institutions::queue_messages()['app-half-done-undo']; } ), array( 'error', 'Nothing happened. This approval was started earlier and cannot be finished. Press Undo the approval first.' ) );
+// The screen's own Decide area, as it is drawn for an application past the card's window: the private function
+// itself, since 553 is inside the window and the screen sends it to the dashboard.
+$undo_decided_here = in_site_mode(
+	static function () use ( $module ) {
+		$decide = new ReflectionMethod( $module, 'render_open_decisions' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$decide->setAccessible( true );
+		}
+		ob_start();
+		$decide->invoke( $module, get_post( 553 ), 'Example Undone Institute', WPCPM_Return::ADMIN );
+		return (string) ob_get_clean();
+	}
+);
+ck( 'and before the press no place advises to reject, which would be refused: the card, the screen, and the screen\'s own Decide area for one past the card\'s window', array( strpos( $undo_card, 'reject the application' ), strpos( $undo_here, 'reject the application' ), strpos( $undo_decided_here, 'reject the application' ), false !== strpos( $undo_decided_here, '>Undo the approval<' ) ), array( false, false, false, true ) );
+$undo_pressed = in_site_mode( static function () use ( $half_press ) { return $half_press( 553, 'handle_approve' ); } );
+list( $undo_card_after, $undo_here_after ) = $undo_areas();
+ck( 'the press undoes it: its notice, the stamp gone, and afterward an ordinary open application, no mark, no Undo, the refused match drawn with no Approve, and Reject goes through', array(
+	$undo_pressed[1],
+	get_post_meta( 553, WPCPM_Institution_Application::META_RECORD, true ),
+	strpos( $undo_card_after . $undo_here_after, 'cannot be finished' ),
+	strpos( $undo_card_after, '>Undo the approval<' ),
+	join_actions( $undo_card_after ),
+	in_site_mode( static function () use ( $half_press ) { return $half_press( 553, 'handle_reject', array( 'wpcpm_reason' => 'Not this time.' ) )[1]; } ),
+), array( 'app-undone-member', '', false, false, array( 'approve' => 0, 'info' => 1, 'reject' => 1, 'spam' => 1 ), 'app-rejected' ) );
+unset( $GLOBALS['real_approval'], $GLOBALS['members_of'][ $undo_school ], $GLOBALS['posts'][553], $GLOBALS['pmeta'][553] );
 
 // Purge by hand.
 $GLOBALS['deleted'] = array();

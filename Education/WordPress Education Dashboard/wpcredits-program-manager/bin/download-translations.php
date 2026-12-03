@@ -16,7 +16,8 @@
  * Nothing in languages/ changes unless every download succeeded: the files are fetched into a
  * temporary folder first, each is checked to be a gettext catalog, and only then moved into place.
  *
- * The theme's translations come the same way, into its own folder under its own name:
+ * The theme's translations come the same way and from the same project, which holds the plugin's
+ * strings and the theme's in one template, into the theme's own folder under its own name:
  *
  *     php bin/download-translations.php --project=meta/<slug> --domain=wpcredits-theme \
  *         --dir=<theme>/languages

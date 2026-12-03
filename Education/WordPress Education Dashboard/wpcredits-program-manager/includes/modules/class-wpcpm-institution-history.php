@@ -73,6 +73,12 @@ class WPCPM_Institution_History {
 	/** The kind of the row a stopped import leaves, which is worded from its facts and not from its message. */
 	const KIND_IMPORT_STOPPED = 'import_stopped';
 
+	/**
+	 * The kind of the row a day of many rows that could not be imported leaves
+	 * (`WPCPM_Institution_Import::LOG_UNIMPORTABLE`), worded from its count and not from its message.
+	 */
+	const KIND_IMPORT_UNIMPORTABLE = 'import_rows_unimportable';
+
 	/** The section's anchor, on the Institution Dashboard's For Administrators view. */
 	const ANCHOR = 'wpcpm-for-administrators';
 
@@ -380,10 +386,18 @@ class WPCPM_Institution_History {
 		$raw     = isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? (string) $entry['message'] : '';
 		$message = self::fold( $raw );
 		$words   = self::words();
-		$kinds   = array_merge( array_keys( $words ), array( self::KIND_IMPORT_STOPPED ) );
+		$kinds   = array_merge( array_keys( $words ), array( self::KIND_IMPORT_STOPPED, self::KIND_IMPORT_UNIMPORTABLE ) );
 
 		if ( self::KIND_IMPORT_STOPPED === $kind ) {
 			return self::stopped_import( $data );
+		}
+
+		if ( self::KIND_IMPORT_UNIMPORTABLE === $kind ) {
+			return sprintf(
+				/* translators: %d: how many rows of the day's checked lists could not be imported. */
+				__( '%d rows of that day\'s lists could not be imported by the time of this check.', 'wpcredits-program-manager' ),
+				isset( $data['rows'] ) && is_numeric( $data['rows'] ) ? max( 0, (int) $data['rows'] ) : 0
+			);
 		}
 
 		$read = self::from_facts( $kind, $data, isset( $entry['ground'] ) ? (string) $entry['ground'] : '', $raw, $words, $kinds );
@@ -713,6 +727,8 @@ class WPCPM_Institution_History {
 	 * The thirty-first kind, `import_stopped`, is not in this map, which is why it holds thirty:
 	 * its row is worded from its facts (`stopped_import()`), and its slug is added to the kinds a
 	 * plain message may not hold.
+	 * Nor is `import_rows_unimportable`, a day of many rows that could not
+	 * be imported, worded from its count in `sentence()` the same way.
 	 *
 	 * These words are what a row reads when its stored message is no sentence to show. Three kinds are
 	 * read from their facts first (see the class), and these are what they fall back to.

@@ -30,7 +30,7 @@
 1. Open `Administrator Dashboard > Overview` and find the school on the **Institution applications** card.
 2. Press **Read the application** and read the answers.
 3. To ask the applicant something, press **Ask a question**, type it in **Ask the applicant something** and press **Send this question**. The question must be 10 to 2000 characters.
-4. Once the site keeps the record of institutions, press the school's name on the card. The application opens on `WPCredits Program > Institutions`. Read **What the site already has**.
+4. Once the site keeps the record of institutions, the card says when the site already has the school: "The site already has this school: {school} ({stage}, {members}), matched by {how}." The match is by "its name", "its contact email" or "its name and its contact email"; the line names no match for a school an earlier press of **Approve** took that matches neither any more. Press the applying school's name on the card. The application opens on `WPCredits Program > Institutions`. Read **What the site already has**.
 5. If it names a lead, reopen the lead if it is closed, then move it into the talks first, so its notes come with it, then approve. See [[Close a lead, or reopen it]] and [[Move a lead into the talks as an institution]]. When it says the lead's notes do not move by themselves, because an institution matched already, copy what matters from the lead's notes to the institution's Talks card instead.
 6. Once you have talked with the school and the program wants to take it, press **Approve** and confirm.
 7. If the program will not take it, press **Reject**, type a reason in **Why, for the next Administrator who reads this** if you like, then press **Reject the application** and confirm.
@@ -38,8 +38,9 @@
 
 **What happens next**
 
-- **Approve** creates the school in Airtable, at the stage set in **Institution starting stage** (*First Contact Made* unless changed), with Agreement Status *Not started*. If Airtable already holds the school by name or contact address, that record is used instead. It keeps its own stage and Agreement Status.
-- Once the site keeps the record, the school of the same name or address is looked for in the site's list instead, and Airtable is not asked.
+- **Approve** creates the school in Airtable, at the stage set in **Institution starting stage** (*First Contact Made* unless changed), with Agreement Status *Not started*.
+- If Airtable already holds a school of the same name or contact address, the approval joins the applicant to that school and makes no new one, but only when nobody works there yet on the site. If that school is already a partner (its agreement is settled, its stage is *Confirmed*, or it has had members before), the applicant's address must also be its contact email. The school keeps its own stage and Agreement Status.
+- Once the site keeps the record, the school of the same name or address is looked for in the site's list instead, and Airtable is not asked. The card then says what **Approve** will do before you press: "Approving joins this applicant to it and makes no new school." The confirmation reads "Join {applying school} to the school the site already has, {school}, and email a password-set link to {address}?"
 - It also makes the school's first account from the contact's address, and queues the email "Your institution account is ready". It tells them to set a password and then do the Collaboration Agreement.
 - **Send this question** emails your words as written, with your address to reply to. The state becomes *waiting on the applicant*, and **Put back in the queue** appears on the application: it puts the application back in the queue as a new one.
 - **Reject the application** sends the applicant "About your application to the WordPress Credits Program", with no reason in it. Your reason stays on the site.
@@ -50,6 +51,8 @@
 - The site does not check that a call took place. Talking first is the program's rule.
 - **Approve** is refused until the applicant has confirmed the address. See [[The application's address is not confirmed]].
 - **Approve** is also refused when the applicant's address already has an account on the site: "Nothing was created. An account on this site already holds that address." Look at that account first.
+- **Approve** is refused as well when the school the program already has cannot be joined. "This school already has members on the site, so an application cannot join it. Nothing was done." means people already work there. "A school of this name is already a partner on the site, and this address is not its contact email. Nothing was done." means the applicant's address is not the partner's contact email. Ask the applicant a question or reject the application. A member of the school, or an Administrator, can invite the person: see [[Give a school its first account]] for a school with nobody yet, and [[Invite a representative or a tutor for a school, and keep its tutor list]] for the others.
+- Once the site keeps the record, the card shows that reason in place of **Approve** before you press. **Ask a question**, **Reject** and **Reject as spam** stay.
 - The Airtable record that **Approve** creates cannot be removed from the site.
 
 ### The application's address is not confirmed
@@ -70,7 +73,8 @@
 **Good to know**
 
 - Only the applicant can confirm the address. No Administrator can do it for them.
-- The site sends at most 200 acknowledgements a day, and a resend counts. Past that, try again the next day.
+- A resend has its own allowance: Administrators can send the confirmation link again 50 times a day between them. It does not count against the form's 200 a day, nor against the three a day one address can get. Past the 50, the screen says "Nothing was sent and nothing moved. Administrators can send the confirmation link again 50 times a day between them, and today's are used. Try again tomorrow."
+- An application that arrived past the day's limit says "No acknowledgement was sent when it arrived: the day's limit for this form or for this address was reached. Send the confirmation link again." Its address line says "No acknowledgement was sent, so the applicant has no link to confirm the address yet."
 - An application marked as spam that was never acknowledged gets the acknowledgement once when you press **Put back in the queue**.
 
 ### Finish an approval that stopped halfway
@@ -78,7 +82,7 @@
 *When:* **Approve** said "Nothing was finished", or the application says it "stopped partway" or carries the mark *approval stopped partway*.
 
 1. Find the application on the **Institution applications** card.
-2. Press **Approve** again and confirm.
+2. Press **Approve** again and confirm. If the card shows **Undo the approval** in its place, the approval can no longer be finished: press that and confirm.
 3. Read the message at the top of the page.
 
 **What happens next**
@@ -88,7 +92,11 @@
 
 **Good to know**
 
-- While the application says the approval stopped partway, **Reject**, **Reject as spam** and **Put back in the queue** are refused until it is finished. If nothing was created before it stopped, the application shows no such line and those buttons still work.
+- While the application says the approval stopped partway, **Reject**, **Reject as spam** and **Put back in the queue** are refused until it is finished or undone. If nothing was created before it stopped, the application shows no such line and those buttons still work.
+- An approval that was joining a school the program already has is checked again on each press. If that school has gained members since, or is a partner whose contact email is not the applicant's address, the approval is undone: "This approval was started earlier and cannot be finished: ... The application is open again." You can then ask the applicant a question or reject the application. The school is not touched.
+- Once the site keeps the record, the card shows **Undo the approval** in place of **Approve** for such an application, and says why. Until you press it, **Reject**, **Reject as spam** and **Put back in the queue** answer "Nothing happened. This approval was started earlier and cannot be finished. Press Undo the approval first." While Airtable keeps the record, the card still shows **Approve**: pressing it undoes the approval and says why.
+- When the earlier press made an account that belongs to no school, the message adds "An account was made for the applicant earlier and belongs to no school; remove it on the Users screen if it is not needed."
+- An approval whose own account already joined the school finishes as usual, whatever members the school has gained since.
 - "The account for that address already acts for a different institution" means pressing again cannot help. Decide who the account belongs to first, and remove it from the other school if this application is the right one.
 - "An account on this site already holds that address" means somebody already has an account with it. Find out whose before you try again.
 
@@ -645,6 +653,8 @@ Once the site keeps the record, the sync no longer reads the Institutions table,
 - Enrolling stops while the school's agreement is not settled, whoever presses.
 - Do not send these students to the registration form. It would create a second record.
 - The **Tutor** box lists the school's tutor list and can stay *Not recorded*. Add tutors first only if you want one chosen.
+- A school gets five checks an hour and 600 students a day. So does each person who checks, counted across every school they check for. An Administrator is held by the school's limits alone.
+- When more than 20 rows of a school's lists in one day cannot be imported, the school's history under **For Administrators** says so, once that day.
 
 ### A semester report: draft, review, approve, reopen
 

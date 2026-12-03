@@ -333,6 +333,7 @@ final class WPCPM_Student_Registration {
 			array(
 				'record'      => '',
 				'records'     => array(),
+				'found_on'    => '',
 				'user'        => 0,
 				'left_out'    => array(),
 				'error'       => '',

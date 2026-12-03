@@ -40,10 +40,15 @@ class WP_Query {
 	public function set_404() { $this->is_404 = true; }
 }
 class WP_REST_Request {
-	private $route;
-	public function __construct( $route ) { $this->route = $route; }
+	private $route, $params;
+	public function __construct( $route, $params = array() ) { $this->route = $route; $this->params = $params; }
 	public function get_route() { return $this->route; }
+	public function get_param( $k ) { return isset( $this->params[ $k ] ) ? $this->params[ $k ] : null; }
 }
+class WP_REST_Controller {}
+class WP_REST_Users_Controller extends WP_REST_Controller {}
+class Example_Users_Controller extends WP_REST_Users_Controller {}
+class WP_REST_Posts_Controller extends WP_REST_Controller {}
 class WPCPM_Roles { const CAP_MANAGE = 'wpcpm_manage_program'; }
 class WPCPM_Mentor_Calls { const POST_TYPE = 'wpcpm_mentor_call'; }
 class WPCPM_Mentor_Notes { const POST_TYPE = 'wpcpm_mentor_note'; }
@@ -144,6 +149,91 @@ ck( 'a manager may list users', WPCPM_Privacy_Guard::refuse_user_routes( null, n
 $GLOBALS['manage'] = false;
 ck( 'other routes pass through untouched', WPCPM_Privacy_Guard::refuse_user_routes( null, null, new WP_REST_Request( '/wp/v2/posts' ) ), null );
 ck( 'and a result already decided is left alone', WPCPM_Privacy_Guard::refuse_user_routes( 'decided', null, new WP_REST_Request( '/wp/v2/users' ) ), 'decided' );
+
+echo "\n=== The users routes, compared as core matches them ===\n";
+
+$route_answer = function ( $route ) {
+	$r = WPCPM_Privacy_Guard::refuse_user_routes( null, null, new WP_REST_Request( $route ) );
+	return $r instanceof WP_Error ? array( $r->get_error_code(), $r->get_error_message(), $r->get_error_data()['status'] ) : $r;
+};
+$refusal = function ( $status ) {
+	return array( 'rest_forbidden', 'Sorry, you are not allowed to list users on this site.', $status );
+};
+
+foreach ( array( 0 => 401, 7 => 403 ) as $who => $status ) {
+	$GLOBALS['uid'] = $who;
+	$label          = $who ? 'a signed-in person without the manage capability' : 'a visitor';
+	foreach ( array( '/wp/v2/Users', '/WP/V2/USERS', '/Wp/v2/users/8', '/wp/v2/USERS/8/application-passwords' ) as $route ) {
+		ck( "$route is refused to $label, with the same answer", $route_answer( $route ), $refusal( $status ) );
+	}
+}
+$GLOBALS['uid'] = 0;
+ck( 'a visitor asking for /wp/v2/USERS/me is refused', $route_answer( '/wp/v2/USERS/me' ), $refusal( 401 ) );
+$GLOBALS['uid'] = 7;
+ck( '/wp/v2/USERS/me is its owner\'s', $route_answer( '/wp/v2/USERS/me' ), null );
+ck( '/WP/V2/USERS/ME too', $route_answer( '/WP/V2/USERS/ME' ), null );
+ck( '/WP/V2/USERS/7 is its owner\'s', $route_answer( '/WP/V2/USERS/7' ), null );
+ck( 'and /Wp/V2/Users/7/application-passwords', $route_answer( '/Wp/V2/Users/7/application-passwords' ), null );
+$GLOBALS['manage'] = true;
+foreach ( array( '/wp/v2/Users', '/WP/V2/USERS', '/Wp/v2/users/8', '/wp/v2/USERS/me' ) as $route ) {
+	ck( "a holder of the manage capability passes $route", $route_answer( $route ), null );
+}
+$GLOBALS['manage'] = false;
+
+echo "\n=== The lower-case routes answer as they did ===\n";
+
+$GLOBALS['uid'] = 0;
+ck( 'a visitor: /wp/v2/users', $route_answer( '/wp/v2/users' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/7', $route_answer( '/wp/v2/users/7' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/me', $route_answer( '/wp/v2/users/me' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/me/application-passwords', $route_answer( '/wp/v2/users/me/application-passwords' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/usersx is another route', $route_answer( '/wp/v2/usersx' ), null );
+$GLOBALS['uid'] = 7;
+ck( 'signed in: /wp/v2/users', $route_answer( '/wp/v2/users' ), $refusal( 403 ) );
+ck( 'signed in: /wp/v2/users/8', $route_answer( '/wp/v2/users/8' ), $refusal( 403 ) );
+ck( 'signed in: /wp/v2/users/7', $route_answer( '/wp/v2/users/7' ), null );
+ck( 'signed in: /wp/v2/users/me', $route_answer( '/wp/v2/users/me' ), null );
+ck( 'signed in: /wp/v2/users/7/application-passwords', $route_answer( '/wp/v2/users/7/application-passwords' ), null );
+ck( 'signed in: /wp/v2/users/8/application-passwords', $route_answer( '/wp/v2/users/8/application-passwords' ), $refusal( 403 ) );
+ck( 'a posts route passes', $route_answer( '/wp/v2/posts' ), null );
+ck( 'and a plugin route', $route_answer( '/wpcredits/v1/students' ), null );
+
+echo "\n=== The handler WordPress matched decides ===\n";
+
+$handler_answer = function ( $controller, $method, $route, $params = array(), $response = null ) {
+	$handler = array( 'callback' => array( $controller, $method ) );
+	$r       = WPCPM_Privacy_Guard::refuse_user_handler( $response, $handler, new WP_REST_Request( $route, $params ) );
+	return $r instanceof WP_Error ? array( $r->get_error_code(), $r->get_error_message(), $r->get_error_data()['status'] ) : $r;
+};
+$users = new WP_REST_Users_Controller();
+$posts = new WP_REST_Posts_Controller();
+
+foreach ( array( 0 => 401, 7 => 403 ) as $who => $status ) {
+	$GLOBALS['uid'] = $who;
+	$label          = $who ? 'a signed-in person' : 'a visitor';
+	ck( "the users list is refused to $label whatever the route says", $handler_answer( $users, 'get_items', '/anything/at/all' ), $refusal( $status ) );
+	ck( "and somebody else's record, to $label", $handler_answer( $users, 'get_item', '/x', array( 'id' => 8 ) ), $refusal( $status ) );
+	ck( "and a controller that extends the users controller, to $label", $handler_answer( new Example_Users_Controller(), 'get_items', '/elsewhere' ), $refusal( $status ) );
+	ck( "a writer of somebody else's record, to $label", $handler_answer( $users, 'update_item', '/x', array( 'id' => 8 ) ), $refusal( $status ) );
+}
+$GLOBALS['uid'] = 0;
+ck( 'a visitor\'s "current user" is refused', $handler_answer( $users, 'get_current_item', '/x' ), $refusal( 401 ) );
+ck( 'a visitor gets no record by id 0', $handler_answer( $users, 'get_item', '/x', array( 'id' => 0 ) ), $refusal( 401 ) );
+$GLOBALS['uid'] = 7;
+ck( 'the current user\'s own record passes', $handler_answer( $users, 'get_current_item', '/x' ), null );
+ck( 'and a write to it', $handler_answer( $users, 'update_current_item', '/x' ), null );
+ck( 'their record by their own id passes', $handler_answer( $users, 'get_item', '/x', array( 'id' => '7' ) ), null );
+ck( 'and a write to it', $handler_answer( $users, 'update_item', '/x', array( 'id' => 7 ) ), null );
+ck( 'but the list with id=7 in the query is still the list', $handler_answer( $users, 'get_items', '/x', array( 'id' => 7 ) ), $refusal( 403 ) );
+$GLOBALS['manage'] = true;
+ck( 'a holder of the manage capability passes the list', $handler_answer( $users, 'get_items', '/x' ), null );
+ck( 'and somebody else\'s record', $handler_answer( $users, 'get_item', '/x', array( 'id' => 8 ) ), null );
+$GLOBALS['manage'] = false;
+ck( 'a handler of another controller passes', $handler_answer( $posts, 'get_items', '/wp/v2/users' ), null );
+ck( 'a handler that is no method passes', WPCPM_Privacy_Guard::refuse_user_handler( null, array( 'callback' => 'strlen' ), new WP_REST_Request( '/x' ) ), null );
+ck( 'an answer another filter gave goes through', $handler_answer( $users, 'get_items', '/x', array(), 'decided' ), 'decided' );
+ck( 'and the filter is taken on rest_request_before_callbacks', in_array( array( 'rest_request_before_callbacks', 10 ), $GLOBALS['hooks'], true ), true );
+$GLOBALS['uid'] = 7;
 
 echo "\n=== The rows written before the guard are flipped once ===\n";
 

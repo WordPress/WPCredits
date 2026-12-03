@@ -272,3 +272,25 @@ You can change:
 
 - A row with a reason beside it has no **Link**, because linking it would make a second Students Reports row. Do what the reason says, in Airtable.
 - A row with no usable record ID cannot be linked here. Set **Educational Institutions** on it in Airtable.
+
+### A student whose two rows name different institutions
+
+*When:* the **Reconciliation** card counts **Addresses whose two rows name different institutions**, or the students sync's report says "No institution recorded for {student}: the Students table and the Students Reports table name different institutions for the same email."
+
+1. Open `WPCredits Program > Institutions` and choose the **Sync and storage** tab.
+2. In the **Reconciliation** card, find **Addresses whose two rows name different institutions**. Each line gives the student's name, the school the Students row names, the status, and the school the Students Reports row names.
+3. Decide which school is right.
+4. In Airtable, correct the other row, so both rows name the same school.
+5. Run the students sync, or wait for the next one. See [[Run a sync by hand and read its report]].
+
+**What happens next**
+
+- Until the two rows agree, the sync joins neither and takes the institution off the student's account, so the student's school does not see the report meanwhile.
+- The student keeps the account. The tutor, field of study and accessibility needs on the account stay as they were, and the mentor's list shows none of the three for this student.
+- Once the rows agree, the next sync puts the student on that school's roster, and the line leaves the list.
+
+**Good to know**
+
+- The list has no button: the fix is in the two rows.
+- A student whose Students row names a test institution is marked and left out of the count.
+- The list is from the last students sync. A sync that ran before this release holds no list, so run one first.

@@ -499,7 +499,7 @@ $shown = WPCPM_Institution_History::render( $sponsored );
 
 echo "\n=== Plain sentences ===\n";
 
-// The thirty-eight kinds the plugin has written about an institution (the two the retired notes wrote
+// The thirty-nine kinds the plugin has written about an institution (the two the retired notes wrote
 // among them), and where each is declared. The source is read below, so a kind renamed there fails here
 // rather than reaching a row unworded.
 $kinds = array(
@@ -518,6 +518,7 @@ $kinds = array(
 	'claim_locked',
 	'import_created',
 	'import_stopped',
+	'import_rows_unimportable',
 	'invite_sent',
 	'invite_resent',
 	'invite_accepted',
@@ -543,7 +544,7 @@ $kinds = array(
 	'talks_imported',
 );
 
-ck( 'thirty-eight kinds, each once', array( count( $kinds ), count( array_unique( $kinds ) ) ), array( 38, 38 ) );
+ck( 'thirty-nine kinds, each once', array( count( $kinds ), count( array_unique( $kinds ) ) ), array( 39, 39 ) );
 
 $declared = '';
 foreach ( array_merge( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ), array( __DIR__ . '/../includes/modules/class-wpcpm-institutions.php', __DIR__ . '/../includes/modules/class-wpcpm-agreement-generate.php', __DIR__ . '/../includes/modules/class-wpcpm-institutions-move.php' ) ) as $file ) {
@@ -581,6 +582,8 @@ $stored = array(
 	// As `WPCPM_Institution_Create::park()` stores it: the reason is one of agreement, no-actor and not-allowed,
 	// through sanitize_key(), and the count says "students" for one as well.
 	'import_stopped'        => 'The import stopped: not-allowed. 3 students had been created.',
+	// As `WPCPM_Institution_Import::note_unimportable()` stores it, with the count and the account as facts.
+	'import_rows_unimportable' => '21 rows of that day\'s lists could not be imported by the time of this check.',
 	'invite_sent'           => 'Test Member invited invitee@example.test to act for this institution.',
 	'invite_resent'         => 'Test Member sent the invitation to invitee@example.test again, with a new link.',
 	'invite_accepted'       => 'The invitation to invitee@example.test was accepted.',
@@ -610,7 +613,7 @@ $stored = array(
 	'talks_imported'        => 'Brought over from Airtable: 4 notes, the next step and the follow-up.',
 );
 
-ck( 'the stored messages above cover the same thirty-eight kinds', array_keys( $stored ), $kinds );
+ck( 'the stored messages above cover the same thirty-nine kinds', array_keys( $stored ), $kinds );
 
 // What may never show: a record ID, a kind slug, or a meta key. The slug is matched as a word, so
 // "extend" does not count against "extended".
@@ -644,6 +647,7 @@ $returned = array();
 // The facts a writer stores beside its message, for the kind whose sentence is built from them.
 $stored_data = array(
 	'import_stopped'   => array( 'batch' => 7, 'reason' => 'not-allowed', 'created' => 3 ),
+	'import_rows_unimportable' => array( 'rows' => 21, 'user' => 7 ),
 	// The facts the writers store beside these messages: the member rows and the closed request are read
 	// from them and not from the message, and the raise of a mentor request is still its message.
 	'member_added'     => array( 'user' => 7, 'how' => 'approved', 'invite' => 0, 'readded' => false ),
@@ -681,8 +685,10 @@ foreach ( $kinds as $kind ) {
 		}
 	}
 }
-ck( 'for all thirty-eight kinds, a stored message, an empty one or a leaking one gives a sentence with no ID, slug or key', $problems, array() );
-ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 38, 38 ) );
+ck( 'for all thirty-nine kinds, a stored message, an empty one or a leaking one gives a sentence with no ID, slug or key', $problems, array() );
+ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 39, 39 ) );
+ck( 'a single list of forty is worded at its forty', WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => '', 'data' => array( 'rows' => 40, 'user' => 7 ) ) ), '40 rows of that day\'s lists could not be imported by the time of this check.' );
+ck( 'a day of rows that could not be imported is worded from its count, whatever the message says', array( $returned['import_rows_unimportable'], WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => 'Record recABCDEFGHIJKLMN anna@example.edu', 'data' => array( 'rows' => 34, 'user' => 7 ) ) ) ), array( '21 rows of that day\'s lists could not be imported by the time of this check.', '34 rows of that day\'s lists could not be imported by the time of this check.' ) );
 ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The institution\'s talks were brought over from Airtable.', 'Brought over from Airtable: 4 notes, the next step and the follow-up.' ) );
 ck( 'the talks\' save has its own words, and keeps the stored sentence, which names the fields', array( $worded['talks_saved'], $returned['talks_saved'] ), array( 'The talks with the institution were updated.', 'The talks were updated: Next step, Follow up on.' ) );
 ck( 'the stage row has its own words, and keeps the stored sentence, which names the stages', array( $worded['talks_stage'], $returned['talks_stage'] ), array( 'The stage of the talks with the institution was changed.', 'The stage of the talks moved from Agreement Sent to Confirmed.' ) );
@@ -690,7 +696,7 @@ ck( 'the tutor rows have their own words, and keep the stored sentence, which na
 ck( 'the assignment row has its own words, and keeps the stored one when it is plain', array( $worded['assignment_changed'], $returned['assignment_changed'] ), array( 'The institution\'s assigned Administrator was changed.', 'Ana Admin is now the assigned Administrator.' ) );
 ck( 'and a sentence ends with a full stop', array_values( array_filter( $worded, static function ( $sentence ) { return '.' !== substr( $sentence, -1 ); } ) ), array() );
 
-$plain = array_diff( $kinds, array( 'import_stopped', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
+$plain = array_diff( $kinds, array( 'import_stopped', 'import_rows_unimportable', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
 $kept  = array();
 foreach ( $plain as $kind ) {
 	if ( $returned[ $kind ] !== $stored[ $kind ] ) {
@@ -1199,7 +1205,7 @@ sort( $listed );
 $generic = WPCPM_Institution_History::sentence( array( 'kind' => 'a_kind_nothing_writes', 'message' => '' ) );
 
 ck( 'every call to record( in includes/ is read: none is left whose kind cannot be told, and the calls are found', array( $scan['unresolved'], $scan['calls'] > 25 ), array( array(), true ) );
-ck( 'the source of includes/ passes 36 kinds to record( and record_lead(', count( $written ), 36 );
+ck( 'the source of includes/ passes 37 kinds to record( and record_lead(', count( $written ), 37 );
 ck( 'every kind it passes is in this suite\'s list, so a new one is a line here before it reaches a row', array_values( array_diff( $written, $listed ) ), array() );
 ck( 'and every kind in the list but the two retired ones is passed there, so a kind renamed or dropped fails here', array_values( array_diff( $listed, $written ) ), array() );
 ck(

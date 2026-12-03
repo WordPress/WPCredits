@@ -529,7 +529,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
   - "Not in the site's list of institutions, so nothing of it comes over:" press **Sync institutions now**, then run the import again.
   - After "Written:", "Not everything was written." and a sentence for each write that did not happen, with why. Run the command again: it brings nothing twice.
 - `--skip-comments` leaves the record comments unread, for a token without the scope data.recordComments:read. A later run without it brings them over.
-- `--save=<file>` writes what was read to a file, for a rehearsal on a copy of the site, and `--from=<file>` reads that file instead of Airtable. The file holds personal data. A place inside the plugin, WordPress or a repository is refused.
+- `--save=<file>` writes what was read to a file, for a rehearsal on a copy of the site, and `--from=<file>` reads that file instead of Airtable. The file holds personal data. A place inside the plugin, WordPress or a repository is refused. So is a name that is already there, after the read: choose another name, or remove the file first.
 - A saved read must be from within 30 minutes of this site's last sync, except on a local copy of the site: "That saved read is not from this site's last sync. Read Airtable again."
 - Once the site keeps the record, the import is refused: "The site already keeps the record. The import runs before the switch."
 
@@ -827,7 +827,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 3. In that group's add row, type the **Airtable column**: the name of the column in Students Reports that holds the answer.
 4. Type **What the student reads** and choose the **Control**.
 5. If the group shows **Under lesson**, choose the Learn lesson the question reports on, or leave **None**.
-6. Press **Add a question**. The question's own page opens.
+6. Press **Add a question**. The question's own page opens. A new **Number** starts with a **Lowest value** of 0, a **Highest value** of 100 and a **Step** of 1, and a new **One choice of several** with one choice, *Choice 1*: change them there.
 7. Fill in the rows you need, such as **Help under the box**, and press **Save the question**.
 
 **What happens next**

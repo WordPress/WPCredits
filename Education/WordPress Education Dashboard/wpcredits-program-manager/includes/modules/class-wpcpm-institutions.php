@@ -1489,7 +1489,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		if ( self::half_done( (int) $post->ID ) ) {
-			$this->redirect_back( 'app-half-done' );
+			// The notice names the button the page draws: Undo the approval when that is all that can be pressed.
+			$this->redirect_back( self::only_undo( (int) $post->ID ) ? 'app-half-done-undo' : 'app-half-done' );
 		}
 
 		$typed  = WPCPM_Request::posted_raw( 'wpcpm_reason' );
@@ -1556,7 +1557,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		if ( self::half_done( (int) $post->ID ) ) {
-			$this->redirect_back( 'app-half-done' );
+			// The notice names the button the page draws: Undo the approval when that is all that can be pressed.
+			$this->redirect_back( self::only_undo( (int) $post->ID ) ? 'app-half-done-undo' : 'app-half-done' );
 		}
 
 		update_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_SPAM );
@@ -1580,9 +1582,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * Approve refuses an unconfirmed one. It goes once, since the history then says it went. One
 	 * acknowledged before, marked as spam by an Administrator, is sent nothing, and so is one with
 	 * no address; a rejected one too, whose applicant has already been told the decision: once it
-	 * is open, Send the confirmation link again sends the link. The send counts against the day's
-	 * limit as the form's does, and a send the limit or the mail server refuses leaves the row as
-	 * it was, with the notice saying which.
+	 * is open, Send the confirmation link again sends the link. The send counts against the
+	 * Administrators' own day of resends, not the form's, and a send that limit or the mail server
+	 * refuses leaves the row as it was, with the notice saying which.
 	 *
 	 * A half-done approval is refused, as the sponsor applications' Put back in the queue refuses
 	 * one. It can only be one that was held or waiting on the applicant when Approve was pressed,
@@ -1607,7 +1609,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		if ( self::half_done( (int) $post->ID ) ) {
-			$this->redirect_back( 'app-half-done' );
+			// The notice names the button the page draws: Undo the approval when that is all that can be pressed.
+			$this->redirect_back( self::only_undo( (int) $post->ID ) ? 'app-half-done-undo' : 'app-half-done' );
 		}
 
 		$send = WPCPM_Institution_Application::STATE_SPAM === $state
@@ -1618,7 +1621,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$sent = WPCPM_Institution_Application::acknowledge_again( (int) $post->ID );
 
 			if ( 'sent' !== $sent ) {
-				$this->redirect_back( 'ceiling' === $sent ? 'app-mail-ceiling' : 'app-ack-not-sent' );
+				$this->redirect_back( 'ceiling' === $sent ? 'app-resend-ceiling' : 'app-ack-not-sent' );
 			}
 		}
 
@@ -1641,7 +1644,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * Capability and the nonce keyed to the application first, then the state: an open
 	 * application only, since a decided one is not waiting on its applicant, and an unconfirmed
 	 * address only, since a confirmed one has nothing left to follow. The send counts against
-	 * the day's limit on acknowledgements as the form's does, and is refused past it with the
+	 * the Administrators' own day of resends, not the form's, and is refused past it with the
 	 * notice saying so. The application stays where it is; its history records the send and who
 	 * pressed.
 	 */
@@ -1671,7 +1674,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$sent = WPCPM_Institution_Application::acknowledge_again( (int) $post->ID );
 
 		if ( 'sent' !== $sent ) {
-			$this->redirect_back( 'ceiling' === $sent ? 'app-mail-ceiling' : 'app-ack-not-sent' );
+			$this->redirect_back( 'ceiling' === $sent ? 'app-resend-ceiling' : 'app-ack-not-sent' );
 		}
 
 		self::record_event( (int) $post->ID, self::EVENT_LINK_SENT, '' );
@@ -1998,6 +2001,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'wpcpm_app_no_email'      => 'app-incomplete',
 			'wpcpm_app_name'          => 'app-incomplete',
 
+			// A school already working on the site, which an application does not join: no number of presses
+			// changes that, so neither is `app-failed`.
+			'wpcpm_app_has_member'    => 'app-has-member',
+			'wpcpm_app_name_only'     => 'app-name-only',
+
 			// The membership refusals. Named separately from `app-failed` because that
 			// sentence ends with "pressing Approve again completes the rest", which is true
 			// of a write that failed halfway and false of these: the account they name is
@@ -2005,6 +2013,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'wpcpm_member_elsewhere'  => 'app-member-elsewhere',
 			'wpcpm_member_is_admin'   => 'app-member-taken',
 			'wpcpm_member_is_student' => 'app-member-taken',
+		);
+
+		// A resumed approval that can no longer join its school, undone: the application is open again.
+		$outcomes += array(
+			'wpcpm_app_undone_member'            => 'app-undone-member',
+			'wpcpm_app_undone_member_account'    => 'app-undone-member-account',
+			'wpcpm_app_undone_name_only'         => 'app-undone-name-only',
+			'wpcpm_app_undone_name_only_account' => 'app-undone-name-only-account',
 		);
 
 		return isset( $outcomes[ (string) $code ] ) ? $outcomes[ (string) $code ] : 'app-failed';
@@ -2129,6 +2145,27 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			return;
 		}
 
+		// A half-done adoption the press can no longer finish (the setting on, the preview refusing it): the mark says
+		// why, and that Undo the approval, drawn in the place of Approve, opens the application again.
+		$undo = self::undo_sentence( (int) $application_id );
+
+		if ( '' !== $undo ) {
+			if ( class_exists( 'WPCPM_Return' ) && WPCPM_Return::DASHBOARD === (string) $where ) {
+				echo WPCPM_UI::note( $undo ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::note().
+
+				return;
+			}
+
+			printf(
+				'<p><span class="wpcpm-inst-mark wpcpm-inst-mark--half-done" title="%1$s">%2$s</span> %3$s</p>',
+				esc_attr__( 'An earlier press of Approve stopped partway, so a record for the institution, and maybe the account, already exist.', 'wpcredits-program-manager' ),
+				esc_html__( 'approval stopped partway', 'wpcredits-program-manager' ),
+				esc_html( $undo )
+			);
+
+			return;
+		}
+
 		if ( class_exists( 'WPCPM_Return' ) && WPCPM_Return::DASHBOARD === (string) $where ) {
 			// On the Administrator Dashboard, the note part (Task 17b, ruling 1).
 			$stopped = WPCPM_Institutions_Index::on_site()
@@ -2150,6 +2187,39 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			esc_html__( 'approval stopped partway', 'wpcredits-program-manager' ),
 			esc_html__( 'Press Approve again to finish. Reject, Reject as spam and Put back in the queue are refused until it is.', 'wpcredits-program-manager' )
 		);
+	}
+
+	/**
+	 * Whether a half-done application can only be undone, so the page draws Undo the approval in Approve's place
+	 * (`undo_sentence()`), and a press refused on it names that button.
+	 *
+	 * @param int $application_id The application post.
+	 * @return bool
+	 */
+	private static function only_undo( $application_id ) {
+		return '' !== self::undo_sentence( $application_id );
+	}
+
+	/**
+	 * For a half-done application whose resume the press would refuse (the setting on, `join_preview()` refusing a
+	 * stamped adoption), the half-done mark's sentence: why it cannot be finished and that Undo the approval opens it
+	 * again; '' for any other application, whose mark is as it was.
+	 *
+	 * @param int $application_id The application post.
+	 * @return string
+	 */
+	private static function undo_sentence( $application_id ) {
+		$join = WPCPM_Institutions_Index::on_site() ? WPCPM_Institution_Approval::join_preview( (int) $application_id ) : null;
+
+		if ( ! is_array( $join ) || '' === (string) $join['refusal'] ) {
+			return '';
+		}
+
+		if ( 'wpcpm_app_has_member' === (string) $join['refusal'] ) {
+			return __( 'This approval was started earlier and cannot be finished: this school already has members on the site, so an application cannot join it. Press Undo the approval to open the application again.', 'wpcredits-program-manager' );
+		}
+
+		return __( 'This approval was started earlier and cannot be finished: a school of this name is already a partner on the site, and this address is not its contact email. Press Undo the approval to open the application again.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -2667,7 +2737,20 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// a refused write is said alike in both modes (1.123.102).
 		$on_site = WPCPM_Institutions_Index::on_site();
 
-		return array(
+		// A resumed approval that can no longer join its school is undone; when its earlier press made an account, one
+		// more sentence says what is left of it.
+		$undone_member = __( 'This approval was started earlier and cannot be finished: the school now has members on the site, so an application cannot join it. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		$undone_name   = __( 'This approval was started earlier and cannot be finished: a school of this name is already a partner on the site, and this address is not its contact email. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		$undone_acct   = __( 'An account was made for the applicant earlier and belongs to no school; remove it on the Users screen if it is not needed.', 'wpcredits-program-manager' );
+
+		$undone = array(
+			'app-undone-member'            => array( 'error', $undone_member ),
+			'app-undone-member-account'    => array( 'error', $undone_member . ' ' . $undone_acct ),
+			'app-undone-name-only'         => array( 'error', $undone_name ),
+			'app-undone-name-only-account' => array( 'error', $undone_name . ' ' . $undone_acct ),
+		);
+
+		return $undone + array(
 			'app-approved'         => array(
 				'success',
 				$on_site
@@ -2696,6 +2779,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'app-failed'           => array( 'error', __( 'Nothing was finished. Airtable or this site refused a write; whatever half landed is stamped, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ) ),
 			'app-member-elsewhere' => array( 'error', __( 'Nothing was finished. The account for that address already acts for a different institution, so pressing Approve again cannot help: decide who that account belongs to first, and remove it from the other institution if this application is the right one.', 'wpcredits-program-manager' ) ),
 			'app-member-taken'     => array( 'error', __( 'Nothing was finished. The account for that address is not one this can adopt, so pressing Approve again cannot help: a person has to decide what that account is for before this institution can have one.', 'wpcredits-program-manager' ) ),
+			'app-has-member'       => array( 'error', __( 'This school already has members on the site, so an application cannot join it. Nothing was done. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' ) ),
+			'app-name-only'        => array( 'error', __( 'A school of this name is already a partner on the site, and this address is not its contact email. Nothing was done. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' ) ),
 			'app-question'         => array(
 				'error',
 				sprintf(
@@ -2736,17 +2821,18 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					? __( 'Nothing happened. Approving this application stopped partway: a record for the institution, and maybe its account, already exist. Press Approve again to finish.', 'wpcredits-program-manager' )
 					: __( 'Nothing happened. Approving this application stopped partway: the institution\'s Airtable record, and maybe its account, already exist. Press Approve again to finish.', 'wpcredits-program-manager' ),
 			),
+			'app-half-done-undo'   => array( 'error', __( 'Nothing happened. This approval was started earlier and cannot be finished. Press Undo the approval first.', 'wpcredits-program-manager' ) ),
 			'app-reopened'         => array( 'info', __( 'The application is open again and back in the queue.', 'wpcredits-program-manager' ) ),
 			'app-reopened-sent'    => array( 'info', __( 'The application is open again and back in the queue. It was never acknowledged, so the applicant was sent the acknowledgement now, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			'app-link-sent'        => array( 'success', __( 'The confirmation link was sent again.', 'wpcredits-program-manager' ) ),
 			'app-link-confirmed'   => array( 'info', __( 'Nothing was sent. The applicant has already confirmed the address, so the application can be approved.', 'wpcredits-program-manager' ) ),
 			'app-link-no-email'    => array( 'error', __( 'Nothing was sent. This application carries no usable address, so there is nowhere to send the link.', 'wpcredits-program-manager' ) ),
-			'app-mail-ceiling'     => array(
+			'app-resend-ceiling'   => array(
 				'error',
 				sprintf(
-					/* translators: %s: how many acknowledgements the application form sends in a day. */
-					__( 'Nothing was sent and nothing moved. This site has already sent the %s acknowledgements it sends in a day, the limit that keeps the application form from being used to send mail to strangers. Try again tomorrow.', 'wpcredits-program-manager' ),
-					number_format_i18n( WPCPM_Institution_Application::MAIL_PER_DAY )
+					/* translators: %d: how many times a day Administrators, between them, can send the confirmation link again. */
+					__( 'Nothing was sent and nothing moved. Administrators can send the confirmation link again %d times a day between them, and today\'s are used. Try again tomorrow.', 'wpcredits-program-manager' ),
+					WPCPM_Institution_Application::RESEND_PER_DAY
 				),
 			),
 			'app-ack-not-sent'     => array( 'error', __( 'Nothing was sent and nothing moved. This site could not hand the acknowledgement to its mail server, so the application is exactly where it was. Try again, and look at the recent mail on the settings screen if it keeps failing.', 'wpcredits-program-manager' ) ),
@@ -3812,6 +3898,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$signals = self::signals( $post );
 		$labels  = self::signal_labels();
 
+		// Once an Administrator has sent the link since, the check says what happened when the row
+		// arrived and asks for nothing more, by the test the address line uses.
+		if ( in_array( 'mail-ceiling', $signals, true ) && self::acknowledged( $post ) ) {
+			$labels['mail-ceiling'] = __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
+		}
+
 		printf(
 			'<h3>%s</h3>',
 			esc_html(
@@ -3829,8 +3921,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			// is what the old wording here did.
 			echo '<p>' . esc_html__( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and holds the link that confirms their address, so this application can be approved once that link is used. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' ) . '</p>';
 
-			if ( in_array( 'mail-ceiling', $signals, true ) ) {
-				// The one exception, and the only case where nobody wrote to them.
+			if ( in_array( 'mail-ceiling', $signals, true ) && ! self::acknowledged( $post ) ) {
+				// The one exception, and the only case where nobody wrote to them, until the link is sent again.
 				echo '<p>' . esc_html__( 'Except this one: the day\'s limit on acknowledgements had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
 			}
 		}
@@ -3896,6 +3988,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			),
 			'no-mx'                => __( 'Nothing at the domain of the address they gave looks able to receive mail, so a reply may reach nobody.', 'wpcredits-program-manager' ),
 			'name-is-contact'      => __( 'The institution and the person to contact were given the same name, which is what a script with one string to offer does.', 'wpcredits-program-manager' ),
+			'mail-ceiling'         => __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached. Send the confirmation link again.', 'wpcredits-program-manager' ),
 			'site-ceiling'         => sprintf(
 				/* translators: %s: how many applications a day the site accepts before it starts holding them. */
 				__( 'The site had already taken %s applications that day, so this one was kept and held instead of being refused. It says nothing about the application itself.', 'wpcredits-program-manager' ),
@@ -3939,6 +4032,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * against the application and not against its state, so a held row can carry a
 	 * confirmation like any other and be approved on it.
 	 *
+	 * A row whose acknowledgement was not sent, past the day's limit for its form or for its address
+	 * (`mail-ceiling`), and not sent since by an Administrator's press, gets a line that claims no
+	 * acknowledgement: the applicant has no link yet.
+	 *
 	 * @param WP_Post $post  The application.
 	 * @param string  $state Its state.
 	 * @return string
@@ -3947,6 +4044,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$verified = get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_VERIFIED, true );
 
 		if ( '' === trim( (string) $verified ) ) {
+			if ( in_array( 'mail-ceiling', self::signals( $post ), true ) && ! self::acknowledged( $post ) ) {
+				return __( 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.', 'wpcredits-program-manager' );
+			}
+
 			return WPCPM_Institution_Application::STATE_HELD === (string) $state
 				? __( 'The address has not been confirmed, and nothing on this row says the applicant was ever asked to: read the checks above before you read the silence. Approving mails a password-set link and is refused until the address is confirmed, and only the applicant can confirm it. Ask them something on the Administrator Dashboard if you need to, or decide the row on what is on it.', 'wpcredits-program-manager' )
 				: __( 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.', 'wpcredits-program-manager' );
@@ -4017,15 +4118,30 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			return;
 		}
 
-		echo '<p>' . esc_html__( 'These records match on the trimmed name or on the address. Approving adopts the first of them rather than creating a second:', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p>' . esc_html__( 'These records match on the name or on the address. An approval joins the first of them only when nobody works there yet, and, for a partner, only when this address is its contact email:', 'wpcredits-program-manager' ) . '</p>';
 		echo '<ul class="wpcpm-app-matches">';
 
+		$title = trim( (string) $post->post_title );
+		$email = self::application_email( $post );
+
 		foreach ( $matches as $match ) {
+			$stage = '' !== $match['stage'] ? $match['stage'] : __( 'no stage', 'wpcredits-program-manager' );
+			$by    = self::match_words( WPCPM_Institution_Approval::matched_by( $match['name'], $match['contact_email'], $title, $email ) );
+
+			// How many members, for a school on the site's index alone: one that is not has none to count.
+			if ( WPCPM_Institutions_Index::has( $match['record_id'] ) ) {
+				/* translators: 1: the school's stage, 2: how it matched, such as "its name", 3: how many members it has, such as "no members". */
+				$facts = sprintf( __( '%1$s, matched by %2$s, %3$s', 'wpcredits-program-manager' ), $stage, $by, self::member_words( count( WPCPM_Institution_Members::members_of( $match['record_id'] ) ) ) );
+			} else {
+				/* translators: 1: the school's stage, 2: how it matched, such as "its name". */
+				$facts = sprintf( __( '%1$s, matched by %2$s', 'wpcredits-program-manager' ), $stage, $by );
+			}
+
 			printf(
 				'<li><span class="wpcpm-inst-name__text">%1$s</span> <code class="wpcpm-inst-record">%2$s</code> %3$s</li>',
 				esc_html( '' !== $match['name'] ? $match['name'] : __( '(no name)', 'wpcredits-program-manager' ) ),
 				esc_html( $match['record_id'] ),
-				esc_html( '' !== $match['stage'] ? $match['stage'] : __( 'no stage', 'wpcredits-program-manager' ) )
+				esc_html( $facts )
 			);
 		}
 
@@ -4099,9 +4215,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 			foreach ( WPCPM_Institutions_Index::matching( (string) $name, (string) $email ) as $record_id => $row ) {
 				$matches[] = array(
-					'record_id' => (string) $record_id,
-					'name'      => isset( $row['name'] ) ? trim( (string) $row['name'] ) : '',
-					'stage'     => isset( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
+					'record_id'     => (string) $record_id,
+					'name'          => isset( $row['name'] ) ? trim( (string) $row['name'] ) : '',
+					'stage'         => isset( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
+					'contact_email' => isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? trim( (string) $row['contact_email'] ) : '',
 				);
 			}
 
@@ -4155,9 +4272,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$cells = isset( $record['fields'] ) && is_array( $record['fields'] ) ? $record['fields'] : array();
 
 			$matches[] = array(
-				'record_id' => $record_id,
-				'name'      => trim( WPCPM_Airtable::flatten( isset( $cells[ $columns['name'] ] ) ? $cells[ $columns['name'] ] : '' ) ),
-				'stage'     => trim( WPCPM_Airtable::flatten( isset( $cells[ $columns['stage'] ] ) ? $cells[ $columns['stage'] ] : '' ) ),
+				'record_id'     => $record_id,
+				'name'          => trim( WPCPM_Airtable::flatten( isset( $cells[ $columns['name'] ] ) ? $cells[ $columns['name'] ] : '' ) ),
+				'stage'         => trim( WPCPM_Airtable::flatten( isset( $cells[ $columns['stage'] ] ) ? $cells[ $columns['stage'] ] : '' ) ),
+				'contact_email' => trim( WPCPM_Airtable::flatten( isset( $cells[ $columns['contact_email'] ] ) ? $cells[ $columns['contact_email'] ] : '' ) ),
 			);
 		}
 
@@ -4503,11 +4621,22 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$email     = self::application_email( $post );
 		$confirmed = self::address_confirmed( $post );
 
+		// With the setting on, a school the site already has: what the press would do with it
+		// (`WPCPM_Institution_Approval::join_preview()`, the press's own verdict), alike on the Administrator
+		// Dashboard's card and on this screen. A join it would refuse draws no Approve, the reason said in its place
+		// (on the card by the line above the Decide area, here by a line of its own), and nothing of the row is its
+		// primary; a join it would make says so in the question. With the setting off nothing is asked: neither page
+		// makes a read of the base.
+		$join    = WPCPM_Institutions_Index::on_site() ? WPCPM_Institution_Approval::join_preview( (int) $post->ID ) : null;
+		$refused = is_array( $join ) && '' !== (string) $join['refusal'];
+
 		// Approve waits on the link it carries, and is refused until the address is confirmed
 		// (`app-unverified`): offered while the address is unconfirmed and there is an address to
 		// send it to (1.123.26). Today's forms print it first. On the shared parts the Decide area
 		// orders its row by kind, primary first, so the link is the row's primary while the address
-		// is unconfirmed, and Approve a secondary until it is (controller's ruling, Task 16).
+		// is unconfirmed, and Approve a secondary until it is (controller's ruling, Task 16). On an application whose
+		// join would be refused nothing is a step toward an approval, so the link, still the applicant's receipt, is a
+		// secondary there, in the same place.
 		if ( ! $confirmed && is_email( $email ) ) {
 			$this->render_decision_form(
 				$post,
@@ -4515,7 +4644,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					'return'  => (string) $where,
 					'action'  => self::ACTION_RESEND_LINK,
 					'label'   => __( 'Send the confirmation link again', 'wpcredits-program-manager' ),
-					'kind'    => 'primary',
+					'kind'    => $refused ? 'secondary' : 'primary',
 					'confirm' => sprintf(
 						/* translators: %s: the contact email address on the application. */
 						__( 'Email the acknowledgement to %s again, with the link that confirms the address?', 'wpcredits-program-manager' ),
@@ -4525,28 +4654,64 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			);
 		}
 
+		$address = '' !== $email ? $email : __( 'the address on the application', 'wpcredits-program-manager' );
+		$confirm = sprintf(
+			WPCPM_Institutions_Index::on_site()
+				/* translators: 1: institution name, 2: contact email address. */
+				? __( 'Create a record and a site account for %1$s, and email a password-set link to %2$s? The record cannot be removed afterward.', 'wpcredits-program-manager' )
+				/* translators: 1: institution name, 2: contact email address. */
+				: __( 'Create an Airtable record and a site account for %1$s, and email a password-set link to %2$s? The Airtable record cannot be removed from here.', 'wpcredits-program-manager' ),
+			$name,
+			$address
+		);
+
+		// For an approval begun earlier that cannot be finished, the mark says why and what to press; the advice to
+		// ask or reject is for after the undoing.
+		if ( $refused && WPCPM_Return::DASHBOARD !== (string) $where && empty( $join['begun'] ) ) {
+			echo '<p>' . esc_html( (string) $join['reason'] ) . '</p>';
+		}
+
+		if ( is_array( $join ) && '' === (string) $join['refusal'] ) {
+			$confirm = sprintf(
+				/* translators: 1: the school's name as the applicant typed it, 2: the name of the school the site already has, 3: contact email address. */
+				__( 'Join %1$s to the school the site already has, %2$s, and email a password-set link to %3$s?', 'wpcredits-program-manager' ),
+				$name,
+				'' !== (string) $join['name'] ? (string) $join['name'] : (string) $join['record'],
+				$address
+			);
+		}
+
 		// The one address the decisions print, and design spec 7.3 asks for it by name:
 		// the next thing that happens is a password-set link being mailed, and "to the
 		// address on the application" is not something a manager can check.
-		$this->render_decision_form(
-			$post,
-			array(
-				'return'  => (string) $where,
-				'action'  => self::ACTION_APPROVE,
-				'label'   => __( 'Approve', 'wpcredits-program-manager' ),
-				'class'   => 'button button-primary',
-				'kind'    => $confirmed ? 'primary' : 'secondary',
-				'confirm' => sprintf(
-					WPCPM_Institutions_Index::on_site()
-						/* translators: 1: institution name, 2: contact email address. */
-						? __( 'Create a record and a site account for %1$s, and email a password-set link to %2$s? The record cannot be removed afterward.', 'wpcredits-program-manager' )
-						/* translators: 1: institution name, 2: contact email address. */
-						: __( 'Create an Airtable record and a site account for %1$s, and email a password-set link to %2$s? The Airtable record cannot be removed from here.', 'wpcredits-program-manager' ),
-					$name,
-					'' !== $email ? $email : __( 'the address on the application', 'wpcredits-program-manager' )
-				),
-			)
-		);
+		// A half-done adoption the press can no longer finish: in the place of Approve, one secondary that posts the
+		// same action, whose press undoes the join (`WPCPM_Institution_Approval::approve()`); the mark says why.
+		if ( $refused && self::half_done( (int) $post->ID ) ) {
+			$this->render_decision_form(
+				$post,
+				array(
+					'return'  => (string) $where,
+					'action'  => self::ACTION_APPROVE,
+					'label'   => __( 'Undo the approval', 'wpcredits-program-manager' ),
+					'kind'    => 'secondary',
+					'confirm' => __( 'This approval was started earlier and can no longer be finished. Undo it and open the application again?', 'wpcredits-program-manager' ),
+				)
+			);
+		}
+
+		if ( ! $refused ) {
+			$this->render_decision_form(
+				$post,
+				array(
+					'return'  => (string) $where,
+					'action'  => self::ACTION_APPROVE,
+					'label'   => __( 'Approve', 'wpcredits-program-manager' ),
+					'class'   => 'button button-primary',
+					'kind'    => $confirmed ? 'primary' : 'secondary',
+					'confirm' => $confirm,
+				)
+			);
+		}
 
 		// A refused question comes back as it was typed, in this application's box only.
 		$this->render_decision_form(
@@ -6048,6 +6213,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$no_institution   = isset( $rec['no_institution'] ) ? (int) $rec['no_institution'] : 0;
 		$no_start         = isset( $rec['no_start_date'] ) ? (array) $rec['no_start_date'] : array();
 		$missed           = isset( $rec['mentored_without_reports'] ) && is_array( $rec['mentored_without_reports'] ) ? $rec['mentored_without_reports'] : array();
+		$split            = isset( $rec['split_addresses'] ) && is_array( $rec['split_addresses'] ) ? $rec['split_addresses'] : null;
 		$unstamped        = self::unstamped_students();
 
 		echo '<div class="wpcpm-card">';
@@ -6089,6 +6255,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		);
 		$this->recon_row( __( 'Mentored students whose report record the address join missed', 'wpcredits-program-manager' ), WPCPM_Test_Institutions::count_real_rows( $missed, 'institution' ), '' );
 
+		// A run from before the sync kept these addresses holds no list, and the card counts nothing for it.
+		if ( null !== $split ) {
+			$this->recon_row( __( 'Addresses whose two rows name different institutions', 'wpcredits-program-manager' ), WPCPM_Test_Institutions::count_real_rows( $split, 'institution' ), '' );
+		}
+
 		printf(
 			'<tr><th scope="row">%1$s</th><td%2$s>%3$s <span class="wpcpm-inst-muted">%4$s</span></td></tr>',
 			esc_html__( 'Tracked student accounts with no institution stamp', 'wpcredits-program-manager' ),
@@ -6119,6 +6290,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		if ( ! empty( $missed ) ) {
 			$this->render_missed( $missed );
+		}
+
+		if ( ! empty( $split ) ) {
+			$this->render_split( $split );
 		}
 
 		$unlinked = WPCPM_Roster_Index::unlinked();
@@ -6296,6 +6471,59 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				esc_html( '' !== $status ? $status : __( '(no status)', 'wpcredits-program-manager' ) ),
 				$sentence, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built above from escaped parts and airtable_link()'s own markup.
 				isset( $tests[ $get( 'institution' ) ] ) ? WPCPM_Test_Institutions::badge() : '' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge() escapes its classes, title and word.
+			);
+		}
+
+		echo '</ul>';
+	}
+
+	/**
+	 * The addresses whose Students row and Students Reports row name different institutions.
+	 *
+	 * The sync joins neither row and takes the institution off the account, so the student's school
+	 * does not see the report until the two rows agree. Listed like the mentored rows above, a test
+	 * institution's marked and left out of the count, and with no link: the fix is in the two rows.
+	 *
+	 * @param array $rows Entries from the sync's `split_addresses`.
+	 */
+	private function render_split( array $rows ) {
+		echo '<h3>' . esc_html__( 'Addresses whose two rows name different institutions', 'wpcredits-program-manager' ) . '</h3>';
+		echo '<p class="description">' . esc_html__( 'Each address has a Students row and a Students Reports row that name different institutions. The sync joins neither and takes the institution off the account until they agree, so the student\'s school does not see the report meanwhile.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<ul class="wpcpm-inst-missed">';
+
+		$tests = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
+
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$get = static function ( $key ) use ( $row ) {
+				return isset( $row[ $key ] ) ? trim( (string) $row[ $key ] ) : '';
+			};
+
+			$status = $get( 'status' );
+
+			printf(
+				'<li>%1$s <span class="wpcpm-inst-muted">%2$s · %3$s · %6$s</span>%5$s<br>%4$s</li>',
+				esc_html( '' !== $get( 'name' ) ? $get( 'name' ) : __( '(no name)', 'wpcredits-program-manager' ) ),
+				esc_html(
+					sprintf(
+						/* translators: %s: the institution the student's Students row names. */
+						__( 'its Students row names %s', 'wpcredits-program-manager' ),
+						self::institution_name( $get( 'institution' ) )
+					)
+				),
+				esc_html( '' !== $status ? $status : __( '(no status)', 'wpcredits-program-manager' ) ),
+				esc_html__( 'Make the two rows agree.', 'wpcredits-program-manager' ),
+				isset( $tests[ $get( 'institution' ) ] ) ? WPCPM_Test_Institutions::badge() : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- badge() escapes its classes, title and word.
+				esc_html(
+					sprintf(
+						/* translators: %s: the institution the student's Students Reports row names. */
+						__( 'its Students Reports row names %s', 'wpcredits-program-manager' ),
+						self::institution_name( $get( 'reports_institution' ) )
+					)
+				)
 			);
 		}
 
@@ -7364,13 +7592,47 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	/**
 	 * A stage's name as printed, with the empty stage named.
 	 *
+	 * Public for the Administrator Dashboard's card, which names a matching school's stage in this screen's words.
+	 *
 	 * @param string $stage The stage as stored.
 	 * @return string
 	 */
-	private static function stage_label( $stage ) {
+	public static function stage_label( $stage ) {
 		$stage = trim( (string) $stage );
 
 		return '' !== $stage ? $stage : __( 'No stage', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * How a school matched an application, in words (`WPCPM_Institution_Approval::matched_by()`): its name, its
+	 * contact email, or both. The words after "matched by", here and on the Administrator Dashboard's card.
+	 *
+	 * @param string $by `name`, `email` or `both`; anything else reads as the name.
+	 * @return string
+	 */
+	public static function match_words( $by ) {
+		if ( 'both' === $by ) {
+			return __( 'its name and its contact email', 'wpcredits-program-manager' );
+		}
+
+		return 'email' === $by ? __( 'its contact email', 'wpcredits-program-manager' ) : __( 'its name', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * How many members a school has, in words, here and on the Administrator Dashboard's card.
+	 *
+	 * @param int $count How many accounts act for it.
+	 * @return string
+	 */
+	public static function member_words( $count ) {
+		$count = max( 0, (int) $count );
+
+		if ( 0 === $count ) {
+			return __( 'no members', 'wpcredits-program-manager' );
+		}
+
+		/* translators: %d: how many members a school has. */
+		return sprintf( _n( '%d member', '%d members', $count, 'wpcredits-program-manager' ), $count );
 	}
 
 	/**

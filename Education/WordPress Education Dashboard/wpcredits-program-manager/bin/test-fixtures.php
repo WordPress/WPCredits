@@ -745,16 +745,64 @@ ck( 'the shape takes the invented handles and refuses the rest', array(
 // Every fixture, not the seed alone: the sweep rewrote a choice list in
 // students-table-fields.json too, and a refresh of one file on its own must not put a real
 // address back on the mirror with nothing to notice it. The refused-name walk above already
-// reads bin/fixtures/ as part of bin/.
-$with_address = array();
+// reads bin/fixtures/ as part of bin/. Every file at any depth, a folder of fixtures such as
+// guides/ among them, each named by its path under bin/fixtures/.
+/**
+ * The files under a folder, at any depth, that hold an address of any kind.
+ *
+ * @param string $root The folder.
+ * @return string[] Each file's path under the folder, in byte order.
+ */
+function fixtures_with_address( $root ) {
+	$found = array();
 
-foreach ( glob( __DIR__ . '/fixtures/*' ) as $fixture_file ) {
-	if ( preg_match( '/[A-Za-z0-9._%+-]*@[A-Za-z0-9-]+\.[A-Za-z]{2,}/', (string) file_get_contents( $fixture_file ) ) ) {
-		$with_address[] = basename( $fixture_file );
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+		if ( $file->isFile() && preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', (string) file_get_contents( $file->getPathname() ) ) ) {
+			$found[] = substr( $file->getPathname(), strlen( rtrim( $root, '/' ) ) + 1 );
+		}
 	}
+
+	sort( $found, SORT_STRING );
+
+	return $found;
 }
 
-ck( 'no fixture holds an address of any kind', $with_address, array() );
+// A bare at-sign with a domain ("your username followed by @chat.example.test") names no one, so it is no
+// address: the pattern asks for a local part, as the public repository's guard does, and is the one
+// bin/test-handbook.php uses.
+ck( 'no fixture holds an address, in a folder of fixtures too', fixtures_with_address( __DIR__ . '/fixtures' ), array() );
+
+// The walk's rule, on a folder this run makes and removes, whatever the checks answer.
+$address_probe = sys_get_temp_dir() . '/wpcpm-test-fixtures-addresses-' . getmypid();
+
+/**
+ * Remove a folder and everything in it.
+ *
+ * @param string $dir The folder.
+ */
+function fixtures_probe_remove( $dir ) {
+	if ( ! is_dir( $dir ) ) {
+		return;
+	}
+
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST ) as $file ) {
+		$file->isDir() ? rmdir( $file->getPathname() ) : unlink( $file->getPathname() );
+	}
+
+	rmdir( $dir );
+}
+
+fixtures_probe_remove( $address_probe );
+register_shutdown_function( 'fixtures_probe_remove', $address_probe );
+mkdir( $address_probe . '/empty', 0700, true );
+ck( 'a folder with no file holds no address', fixtures_with_address( $address_probe . '/empty' ), array() );
+mkdir( $address_probe . '/tree/one/two', 0700, true );
+file_put_contents( $address_probe . '/tree/one/two/deep.json', '{"email": "ada@example.org"}' );
+file_put_contents( $address_probe . '/tree/one/bare.json', '{"help": "your username followed by @chat.example.test"}' );
+ck( 'a file two folders deep holding an address is found, named by its path under the folder', fixtures_with_address( $address_probe . '/tree' ), array( 'one/two/deep.json' ) );
+unlink( $address_probe . '/tree/one/two/deep.json' );
+ck( 'and an at-sign with a domain and no local part is not found', fixtures_with_address( $address_probe . '/tree' ), array() );
+fixtures_probe_remove( $address_probe );
 
 // Learn names the account that wrote each module of a course, as `teacherId` beside a `teacher`
 // name field, and the Designer course's structure was captured whole and quoted whole in its

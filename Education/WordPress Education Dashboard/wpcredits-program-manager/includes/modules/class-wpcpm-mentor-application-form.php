@@ -1682,7 +1682,7 @@ final class WPCPM_Mentor_Application_Form {
 		$suppressed = false;
 
 		if ( WPCPM_Mentor_Application::STATE_SPAM !== $state ) {
-			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, $email ) ) {
 				// A hand-off the mail layer refuses leaves the applicant with no link, as the day's limit
 				// does, so the row says so and the applicant is shown the quiet thank-you, which claims no
 				// acknowledgement was sent; the row is stored as it would have been.

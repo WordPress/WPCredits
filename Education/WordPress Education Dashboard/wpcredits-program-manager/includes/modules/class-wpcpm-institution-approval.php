@@ -45,6 +45,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   this institution in the base, usually from outreach; the application then joins that
  *   record instead of creating a second one, and nothing the applicant typed is written over
  *   the record the program already keeps.
+ * - **A school already working on the site is joined only through its members' invitation.**
+ *   A hit with a member on the site is refused (`wpcpm_app_has_member`); so is one whose
+ *   agreement is settled, whose stage is Confirmed or that has former members, unless the
+ *   application's address is the school's contact address (`wpcpm_app_name_only`). The same
+ *   verdict (`join_refusal()`) is what the Administrator Dashboard's card reads before the
+ *   press (`join_preview()`), and the press asks it again, on a resume too.
  *
  * All static, in the shape of `WPCPM_Institution_Agreement`. The queue screen owns the
  * button, the capability and the nonce; this owns what happens after them.
@@ -75,11 +81,24 @@ class WPCPM_Institution_Approval {
 	/** Application events this handler writes, in the words the open application prints. */
 	const EVENT_RECORD_CREATED  = 'record created';
 	const EVENT_RECORD_ADOPTED  = 'record adopted';
+	const EVENT_JOIN_UNDONE     = 'join undone';
 	const EVENT_ACCOUNT_CREATED = 'account created';
 	const EVENT_APPROVED        = 'approved';
 
 	/** Audit kind, so the log lists this beside the membership rows it causes. */
 	const LOG_APPROVED = 'application_approved';
+
+	/** The refusal of a join to a school that has members on the site. */
+	const JOIN_HAS_MEMBER = 'wpcpm_app_has_member';
+
+	/** The refusal of a join to a settled school from an address that is not its contact's. */
+	const JOIN_NAME_ONLY = 'wpcpm_app_name_only';
+
+	/** What a resumed join refused for its school's members answers, undone; `_account` when an account was made. */
+	const UNDONE_MEMBER = 'wpcpm_app_undone_member';
+
+	/** What a resumed join refused as a name-only match answers, undone; `_account` when an account was made. */
+	const UNDONE_NAME_ONLY = 'wpcpm_app_undone_name_only';
 
 	/**
 	 * What `WPCPM_Institution_Members::attach()` refuses an account it has already attached
@@ -203,10 +222,17 @@ class WPCPM_Institution_Approval {
 		}
 
 		$settings = WPCPM_Settings::get();
+		// An adoption counts while its record is stamped: one undone since (`EVENT_JOIN_UNDONE`) has no stamp, and the
+		// next press searches again as for any open application.
 		$airtable = new WPCPM_Airtable( $settings );
 		$record   = self::stamped_record( $application_id );
-		$adopted  = self::has_event( $application_id, self::EVENT_RECORD_ADOPTED );
+		$adopted  = '' !== $record && self::has_event( $application_id, self::EVENT_RECORD_ADOPTED );
 		$cells    = array();
+		$fresh    = null;
+
+		// A resume is judged by the join rule only while the join has not happened: an earlier press that attached the
+		// applicant's own account to the school has joined it, and the resume finishes whatever members came since.
+		$resumed = $adopted && ! self::own_is_member( $record, $ours );
 
 		if ( '' === $record ) {
 			$hit = self::search( $airtable, $settings, $fields, $name, $email );
@@ -216,9 +242,20 @@ class WPCPM_Institution_Approval {
 			}
 
 			if ( '' !== $hit['id'] ) {
+				// Asked before the stamp: a refused join leaves the application as it was, with no record, no
+				// account and no mail. The facts are the ones the mode's search answered with: the base's cells
+				// with the setting off, the index row with it on.
+				$facts   = WPCPM_Institutions_Index::on_site() ? self::facts_of_row( WPCPM_Institutions_Index::row( $hit['id'] ) ) : self::facts_of_cells( $fields, $hit['cells'] );
+				$refusal = self::join_refusal( $hit['id'], $facts, $email, 0 );
+
+				if ( '' !== $refusal ) {
+					return self::refuse( $application_id, self::join_error( $refusal ) );
+				}
+
 				$record  = $hit['id'];
 				$cells   = $hit['cells'];
 				$adopted = true;
+				$fresh   = $facts;
 
 				update_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD, $record );
 				self::event( $application_id, self::EVENT_RECORD_ADOPTED, $manager_id, $record );
@@ -240,10 +277,46 @@ class WPCPM_Institution_Approval {
 			}
 		}
 
+		// A resumed adoption is asked again before the account step: the school may have gained a member since the
+		// earlier press. Asked before `index()` while the school's row stands, so a refusal writes nothing of the
+		// school; a row that does not stand is first made sure of by `index()` (a live read with the setting off).
+		$asked = false;
+
+		if ( $resumed && WPCPM_Institutions_Index::has( $record ) ) {
+			$asked  = true;
+			$undone = self::resume_refusal( $application_id, $record, $email, $ours, $manager_id );
+
+			if ( null !== $undone ) {
+				return self::refuse( $application_id, $undone );
+			}
+		}
+
 		$indexed = self::index( $airtable, $settings, $fields, $record, $stored, $country_id, $adopted, $cells );
 
 		if ( is_wp_error( $indexed ) ) {
 			return self::refuse( $application_id, $indexed );
+		}
+
+		if ( $resumed && ! $asked ) {
+			$undone = self::resume_refusal( $application_id, $record, $email, $ours, $manager_id );
+
+			if ( null !== $undone ) {
+				return self::refuse( $application_id, $undone );
+			}
+		}
+
+		// A fresh adoption asks the rule again right before the account is made, with the same facts: another press for
+		// the same school may have made its member since this one's search. A refusal takes off the stamp this press
+		// wrote and says so in the history, and refuses as the search would have.
+		if ( null !== $fresh ) {
+			$refusal = self::join_refusal( $record, $fresh, $email, 0 );
+
+			if ( '' !== $refusal ) {
+				delete_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD );
+				self::event( $application_id, self::EVENT_JOIN_UNDONE, $manager_id, $record );
+
+				return self::refuse( $application_id, self::join_error( $refusal ) );
+			}
 		}
 
 		$user_id = self::account( $application_id, $record, $stored, $fields, $email, $manager_id );
@@ -428,17 +501,10 @@ class WPCPM_Institution_Approval {
 	 */
 	private static function search( WPCPM_Airtable $airtable, array $settings, array $fields, $name, $email ) {
 		if ( WPCPM_Institutions_Index::on_site() ) {
-			foreach ( array_keys( WPCPM_Institutions_Index::matching( $name, $email ) ) as $record_id ) {
-				if ( WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
-					return array(
-						'id'    => trim( (string) $record_id ),
-						'cells' => array(),
-					);
-				}
-			}
+			$hit = self::index_match( $name, $email );
 
 			return array(
-				'id'    => '',
+				'id'    => null !== $hit ? $hit['id'] : '',
 				'cells' => array(),
 			);
 		}
@@ -482,6 +548,319 @@ class WPCPM_Institution_Approval {
 		return array(
 			'id'    => '',
 			'cells' => array(),
+		);
+	}
+
+	/**
+	 * The first school of the index this name or this address matches (`WPCPM_Institutions_Index::matching()`), or null.
+	 *
+	 * The one reading of the index the press's search and the card's preview share, so the school the card names is the
+	 * one the press adopts.
+	 *
+	 * @param string $name  The institution's name, as typed.
+	 * @param string $email The contact address.
+	 * @return array|null `array( 'id' => string, 'row' => array )`.
+	 */
+	private static function index_match( $name, $email ) {
+		foreach ( WPCPM_Institutions_Index::matching( $name, $email ) as $record_id => $row ) {
+			if ( WPCPM_Mentors_Sync::is_record_id( $record_id ) && is_array( $row ) ) {
+				return array(
+					'id'  => trim( (string) $record_id ),
+					'row' => $row,
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Why an approval may not join this school, or '' when it may.
+	 *
+	 * The one verdict, asked by the press before it adopts (and again on a resume) and by the card before it is
+	 * pressed (`join_preview()`). In this order: a member on the site refuses (`JOIN_HAS_MEMBER`), but for the account
+	 * this approval attached itself; else a settled agreement, a Confirmed stage or a former member refuses unless the
+	 * application's address is the school's contact address, both trimmed and lowercase, a school with none never
+	 * matching (`JOIN_NAME_ONLY`); else the school is joined, whichever key matched.
+	 *
+	 * Settled is the record's agreement status as the mode reads it, or the site's agreement option
+	 * (`WPCPM_Institution_Agreement::is_settled()`), a local read.
+	 *
+	 * @param string $record The school's record ID.
+	 * @param array  $facts  `stage`, `status` and `contact`, from `facts_of_row()` or `facts_of_cells()`.
+	 * @param string $email  The application's confirmed address.
+	 * @param int    $own    The account this approval made, which is not counted as a member; 0 for none.
+	 * @return string '', `JOIN_HAS_MEMBER` or `JOIN_NAME_ONLY`.
+	 */
+	private static function join_refusal( $record, array $facts, $email, $own ) {
+		foreach ( WPCPM_Institution_Members::members_of( $record ) as $member ) {
+			if ( ! $member instanceof WP_User || (int) $member->ID !== (int) $own ) {
+				return self::JOIN_HAS_MEMBER;
+			}
+		}
+
+		$settled = WPCPM_Institution_Agreement::status_settles( $facts['status'] )
+			|| WPCPM_Institution_Agreement::STAGE_CONFIRMED === $facts['stage']
+			|| WPCPM_Institution_Agreement::is_settled( $record );
+		$former  = ! empty( WPCPM_Institution_Members::former_members_of( $record ) );
+
+		if ( ! $settled && ! $former ) {
+			return '';
+		}
+
+		$contact = self::lower( $facts['contact'] );
+
+		return ( '' !== $contact && self::lower( $email ) === $contact ) ? '' : self::JOIN_NAME_ONLY;
+	}
+
+	/**
+	 * Whether the application's own account is a member of the school now: the join an earlier press made has
+	 * happened. Account IDs are compared; the school's ID is `members_of()`'s to compare.
+	 *
+	 * @param string $record The school's record ID.
+	 * @param int    $own    The account the application stamped, or 0.
+	 * @return bool
+	 */
+	private static function own_is_member( $record, $own ) {
+		if ( (int) $own <= 0 ) {
+			return false;
+		}
+
+		foreach ( WPCPM_Institution_Members::members_of( $record ) as $member ) {
+			if ( $member instanceof WP_User && (int) $member->ID === (int) $own ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The three facts `join_refusal()` reads, from an index row: the setting on, and a resume in both modes.
+	 *
+	 * @param array|null $row An index row, or null.
+	 * @return array `stage`, `status`, `contact`, each a trimmed string.
+	 */
+	private static function facts_of_row( $row ) {
+		$row       = is_array( $row ) ? $row : array();
+		$agreement = isset( $row['agreement'] ) && is_array( $row['agreement'] ) ? $row['agreement'] : array();
+
+		return array(
+			'stage'   => isset( $row['stage'] ) && is_scalar( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
+			'status'  => isset( $agreement['status'] ) && is_scalar( $agreement['status'] ) ? trim( (string) $agreement['status'] ) : '',
+			'contact' => isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? trim( (string) $row['contact_email'] ) : '',
+		);
+	}
+
+	/**
+	 * The three facts `join_refusal()` reads, from the cells the base's search answered with: the setting off.
+	 *
+	 * Read as `row_from_cells()` and `block_from_cells()` read them.
+	 *
+	 * @param array $fields The sync's column map.
+	 * @param array $cells  The record's cells.
+	 * @return array `stage`, `status`, `contact`.
+	 */
+	private static function facts_of_cells( array $fields, array $cells ) {
+		return array(
+			'stage'   => trim( self::flat( $cells, $fields['stage'] ) ),
+			'status'  => trim( self::flat( $cells, $fields['agr_status'] ) ),
+			'contact' => trim( self::flat( $cells, $fields['contact_email'] ) ),
+		);
+	}
+
+	/**
+	 * The resumed adoption's verdict, from the school's index row: null when it goes on, else the join undone
+	 * (`undo_join()`). The account this approval attached on the earlier press is its own and not a member that
+	 * refuses it.
+	 *
+	 * @param int    $application_id The application post.
+	 * @param string $record         The school the earlier press adopted.
+	 * @param string $email          The application's confirmed address.
+	 * @param int    $ours           The account the earlier press made, or 0.
+	 * @param int    $manager_id     The Administrator pressing Approve.
+	 * @return WP_Error|null
+	 */
+	private static function resume_refusal( $application_id, $record, $email, $ours, $manager_id ) {
+		$refusal = self::join_refusal( $record, self::facts_of_row( WPCPM_Institutions_Index::row( $record ) ), $email, $ours );
+
+		return '' === $refusal ? null : self::undo_join( $application_id, $record, $refusal, $ours, $manager_id );
+	}
+
+	/**
+	 * Undo a resumed join the rule refuses: the application's record stamp is taken off and the undoing written to its
+	 * events, so it is an ordinary open application again, no longer half done.
+	 *
+	 * Nothing of the school is touched: its record, its row, its agreement and its members were there before this
+	 * application. Nothing else is written either: the account an earlier press made stays as it is, and so does the
+	 * application's stamp of it; the answer says that there is one.
+	 *
+	 * @param int    $application_id The application post.
+	 * @param string $record         The school the earlier press adopted.
+	 * @param string $refusal        `JOIN_HAS_MEMBER` or `JOIN_NAME_ONLY`.
+	 * @param int    $account        The account the earlier press made, or 0.
+	 * @param int    $manager_id     The Administrator pressing Approve.
+	 * @return WP_Error `UNDONE_MEMBER` or `UNDONE_NAME_ONLY`, with `_account` when an account was made and acts for
+	 *                  no school.
+	 */
+	private static function undo_join( $application_id, $record, $refusal, $account, $manager_id ) {
+		delete_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD );
+		self::event( $application_id, self::EVENT_JOIN_UNDONE, $manager_id, $record );
+
+		$code = self::JOIN_HAS_MEMBER === $refusal ? self::UNDONE_MEMBER : self::UNDONE_NAME_ONLY;
+
+		if ( self::UNDONE_MEMBER === $code ) {
+			$message = __( 'This approval was started earlier and cannot be finished: the school now has members on the site, so an application cannot join it. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		} else {
+			$message = __( 'This approval was started earlier and cannot be finished: a school of this name is already a partner on the site, and this address is not its contact email. The application is open again. Ask the applicant a question or reject it; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		}
+
+		// The sentence is about an account that acts for no school; one that has since joined another is left out.
+		if ( $account > 0 && '' === WPCPM_Institution_Members::institution_of( $account ) ) {
+			$code    .= '_account';
+			$message .= ' ' . __( 'An account was made for the applicant earlier and belongs to no school; remove it on the Users screen if it is not needed.', 'wpcredits-program-manager' );
+		}
+
+		return new WP_Error( $code, $message );
+	}
+
+	/**
+	 * A refused join as the press answers it: the code, and the sentence the card prints for it.
+	 *
+	 * @param string $code `JOIN_HAS_MEMBER` or `JOIN_NAME_ONLY`.
+	 * @return WP_Error
+	 */
+	private static function join_error( $code ) {
+		return new WP_Error( $code, self::join_reason( $code ) );
+	}
+
+	/**
+	 * Why an approval cannot join the school, in the words the Administrator Dashboard's card prints in place of
+	 * Approve; '' for a code that is no refused join.
+	 *
+	 * @param string $code `JOIN_HAS_MEMBER` or `JOIN_NAME_ONLY`.
+	 * @return string
+	 */
+	public static function join_reason( $code ) {
+		if ( self::JOIN_HAS_MEMBER === $code ) {
+			return __( 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		}
+
+		if ( self::JOIN_NAME_ONLY === $code ) {
+			return __( 'A school of this name is already a partner on the site, and this address is not its contact email. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcredits-program-manager' );
+		}
+
+		return '';
+	}
+
+	/**
+	 * How a school matched an application: by its name, by its contact address, by both, or by neither.
+	 *
+	 * The name as `WPCPM_Institutions_Index::matching()` folds it, the address trimmed and lowercase; an empty one
+	 * matches nothing.
+	 *
+	 * @param string $row_name  The school's name.
+	 * @param string $row_email The school's contact address.
+	 * @param string $name      The application's name.
+	 * @param string $email     The application's address.
+	 * @return string `name`, `email`, `both` or ''.
+	 */
+	public static function matched_by( $row_name, $row_email, $name, $email ) {
+		$folded = WPCPM_Institutions_Index::fold( $name );
+		$by     = array();
+
+		if ( '' !== $folded && WPCPM_Institutions_Index::fold( $row_name ) === $folded ) {
+			$by[] = 'name';
+		}
+
+		$address = self::lower( $email );
+
+		if ( '' !== $address && self::lower( $row_email ) === $address ) {
+			$by[] = 'email';
+		}
+
+		return 2 === count( $by ) ? 'both' : (string) implode( '', $by );
+	}
+
+	/**
+	 * What an approval of this application would do with a school the site already has, for the Administrator
+	 * Dashboard's card; null when it would make a new school, or when the setting is off.
+	 *
+	 * With the setting off the card makes no read of the base, so this reads nothing and answers null. With it on, the
+	 * school is the one the press's search adopts (`index_match()`), or, for an approval begun and left unfinished
+	 * that adopted one, that school; the verdict is `join_refusal()`, the press's own. The press asks again when it
+	 * is pressed, so a card drawn before a change is never what decides.
+	 *
+	 * @param int $application_id The application post.
+	 * @return array|null `record`, `name` and `stage` as the index holds them, `by` (`matched_by()`, '' when
+	 *                    an earlier press adopted a school neither key matches now), `members` (how many accounts act
+	 *                    for it now), `refusal` ('' when the press would join it), `reason` (`join_reason()`) and
+	 *                    `begun` (true when an earlier press of Approve took this school and stopped, so the
+	 *                    approval is half done; false for a school the next press would find).
+	 */
+	public static function join_preview( $application_id ) {
+		if ( ! WPCPM_Institutions_Index::on_site() ) {
+			return null;
+		}
+
+		$application_id = absint( $application_id );
+		$stored         = get_post_meta( $application_id, WPCPM_Institution_Application::META_FIELDS, true );
+
+		if ( ! is_array( $stored ) || empty( $stored ) ) {
+			return null;
+		}
+
+		$fields = WPCPM_Institutions_Sync::fields();
+		$name   = self::cell( $stored, $fields['name'] );
+		$email  = sanitize_email( self::cell( $stored, $fields['contact_email'] ) );
+
+		// What the press refuses before its search, the card leaves to the press.
+		if ( '' === $name || ! is_email( $email ) ) {
+			return null;
+		}
+
+		$record = self::stamped_record( $application_id );
+		$begun  = '' !== $record;
+		$own    = 0;
+
+		if ( $begun ) {
+			// A record this approval created is no school the site already had.
+			if ( ! self::has_event( $application_id, self::EVENT_RECORD_ADOPTED ) ) {
+				return null;
+			}
+
+			$row = WPCPM_Institutions_Index::row( $record );
+			$own = self::stamped_user( $application_id );
+
+			// The applicant's own account already joined the school: the join has happened, and the card says nothing
+			// of it (the half-done mark asks for the press that finishes it).
+			if ( self::own_is_member( $record, $own ) ) {
+				return null;
+			}
+		} else {
+			$hit    = self::index_match( $name, $email );
+			$record = null !== $hit ? $hit['id'] : '';
+			$row    = null !== $hit ? $hit['row'] : null;
+		}
+
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+
+		$row_name  = isset( $row['name'] ) && is_scalar( $row['name'] ) ? trim( (string) $row['name'] ) : '';
+		$row_email = isset( $row['contact_email'] ) && is_scalar( $row['contact_email'] ) ? (string) $row['contact_email'] : '';
+		$by        = self::matched_by( $row_name, $row_email, $name, $email );
+		$refusal   = self::join_refusal( $record, self::facts_of_row( $row ), $email, $own );
+
+		return array(
+			'record'  => $record,
+			'name'    => $row_name,
+			'stage'   => isset( $row['stage'] ) && is_scalar( $row['stage'] ) ? trim( (string) $row['stage'] ) : '',
+			'by'      => $by,
+			'members' => count( WPCPM_Institution_Members::members_of( $record ) ),
+			'refusal' => $refusal,
+			'reason'  => self::join_reason( $refusal ),
+			'begun'   => $begun,
 		);
 	}
 

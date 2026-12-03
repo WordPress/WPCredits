@@ -2032,6 +2032,10 @@ class WPCPM_Mentors_Sync {
 
 			$state['reports'][] = $row;
 
+			// The report row's own institution record, beside the row and not on it, for the assign
+			// step's comparison only: the row is what a mentor's list stores.
+			$state['report_schools'][ $row['record_id'] ] = self::first_link( isset( $cells[ $fields['report_instituton'] ] ) ? $cells[ $fields['report_instituton'] ] : array() );
+
 			if ( $row['is_past'] ) {
 				++$state['stats']['past_seen'];
 			} else {
@@ -2075,6 +2079,7 @@ class WPCPM_Mentors_Sync {
 					$fields['student_tutors'],
 					$fields['student_study'],
 					$fields['student_access'],
+					$fields['student_institution'],
 				),
 				'offset' => $state['offset'],
 			)
@@ -2120,6 +2125,8 @@ class WPCPM_Mentors_Sync {
 			if ( '' !== $access ) {
 				$state['access'][ $email ] = $access;
 			}
+
+			$state['schools'][ $email ][ self::first_link( isset( $cells[ $fields['student_institution'] ] ) ? $cells[ $fields['student_institution'] ] : array() ) ] = true;
 		}
 
 		$state['offset'] = $page['offset'];
@@ -2133,6 +2140,51 @@ class WPCPM_Mentors_Sync {
 	}
 
 	/**
+	 * The first record ID of a link cell, or ''.
+	 *
+	 * @param mixed $value The cell.
+	 * @return string
+	 */
+	private static function first_link( $value ) {
+		$ids = WPCPM_Airtable::link_ids( $value );
+
+		return ( ! empty( $ids ) && self::is_record_id( $ids[0] ) ) ? trim( (string) $ids[0] ) : '';
+	}
+
+	/**
+	 * Whether a report row's address is one the students sync files as a conflict
+	 * (`WPCPM_Students_Sync::join_students_rows()`): its Students rows name more than one institution
+	 * between them, or name one, and the report row names another.
+	 *
+	 * Read from two email- and record-keyed maps the read steps fill as they go: `schools`, the
+	 * institutions an address's Students rows name ('' for a row naming none), and `report_schools`,
+	 * each report row's own. A run that began before they were kept has neither, and nothing reads as
+	 * a conflict.
+	 *
+	 * @param array $state Sync state.
+	 * @param array $row   A report row.
+	 * @return bool
+	 */
+	private static function schools_conflict( array $state, array $row ) {
+		$key = isset( $row['email_key'] ) ? (string) $row['email_key'] : '';
+
+		if ( '' === $key || ! isset( $state['schools'][ $key ] ) || ! is_array( $state['schools'][ $key ] ) ) {
+			return false;
+		}
+
+		$schools = array_map( 'strval', array_keys( $state['schools'][ $key ] ) );
+
+		if ( count( $schools ) > 1 ) {
+			return true;
+		}
+
+		$id     = isset( $row['record_id'] ) ? (string) $row['record_id'] : '';
+		$report = isset( $state['report_schools'][ $id ] ) ? (string) $state['report_schools'][ $id ] : '';
+
+		return self::is_record_id( $schools[0] ) && self::is_record_id( $report ) && $schools[0] !== $report;
+	}
+
+	/**
 	 * Phase 5 - group the reports by mentor and write them to user meta.
 	 *
 	 * @param array $state Sync state, by reference.
@@ -2142,16 +2194,21 @@ class WPCPM_Mentors_Sync {
 		$by_mentor = array();
 
 		foreach ( (array) $state['reports'] as $row ) {
-			if ( isset( $state['study'][ $row['email_key'] ] ) ) {
-				$row['field_of_study'] = $state['study'][ $row['email_key'] ];
-			}
+			// An address whose Students side and report row name different schools, or whose Students
+			// rows disagree with each other, is not this student's for sure: none of the three is copied,
+			// and the mentee row has them empty, as for a student with no Students row.
+			if ( ! self::schools_conflict( $state, $row ) ) {
+				if ( isset( $state['study'][ $row['email_key'] ] ) ) {
+					$row['field_of_study'] = $state['study'][ $row['email_key'] ];
+				}
 
-			if ( isset( $state['access'][ $row['email_key'] ] ) ) {
-				$row['accessibility'] = $state['access'][ $row['email_key'] ];
-			}
+				if ( isset( $state['access'][ $row['email_key'] ] ) ) {
+					$row['accessibility'] = $state['access'][ $row['email_key'] ];
+				}
 
-			if ( isset( $state['tutors'][ $row['email_key'] ] ) ) {
-				$row['tutor'] = $state['tutors'][ $row['email_key'] ];
+				if ( isset( $state['tutors'][ $row['email_key'] ] ) ) {
+					$row['tutor'] = $state['tutors'][ $row['email_key'] ];
+				}
 			}
 
 			$mentor_ids = $row['mentor_ids'];

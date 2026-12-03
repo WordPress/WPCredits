@@ -88,6 +88,7 @@ $GLOBALS['attached']      = array();
 $GLOBALS['invited']       = array();
 $GLOBALS['rebuilt']       = array();
 $GLOBALS['members']       = array();
+$GLOBALS['former']        = array();
 $GLOBALS['mail_queue']    = array();
 $GLOBALS['site_filled']   = array();
 $GLOBALS['site_records']  = array();
@@ -142,6 +143,7 @@ function add_option( $k, $v, $x = '', $a = null ) {
 	$GLOBALS['opts_autoload'][ $k ] = $a;
 	return true;
 }
+function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['opts_autoload'][ $k ] ); return true; }
 
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
@@ -401,7 +403,12 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 		const STAGE_ORDER     = array( 'First Contact Made', 'Info Sent', 'Waiting on Reply', 'Under Review', 'Call Scheduled', 'Agreement Sent', 'Confirmed', 'Student' );
 		const TERMINAL_STAGES = array( 'Not Moving Forward', 'SPAM', 'Revisit Later' );
 		const AIRTABLE_SETTLED = array( 'Accepted', 'On file' );
+		const STAGE_CONFIRMED  = 'Confirmed';
 		const RECORD_DOCUMENT  = 'agreement_document';
+		/** The real one's rule: a status, trimmed, that settles an agreement. */
+		public static function status_settles( $status ) {
+			return is_scalar( $status ) && in_array( trim( (string) $status ), self::AIRTABLE_SETTLED, true );
+		}
 		/** The Drive link the institution's record keeps, at the real one's contract: trimmed, '' for none. */
 		public static function record_document( $record_id ) {
 			$kept = $GLOBALS['site_records'][ $record_id ] ?? array();
@@ -421,6 +428,10 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 		public static function rebuild( $record_id, array $airtable ) {
 			$GLOBALS['journal'][] = 'agreement';
 			$GLOBALS['rebuilt'][] = array( $record_id, $airtable );
+			// What a check makes happen meanwhile: another press's member arriving between the search and the account.
+			if ( isset( $GLOBALS['on_rebuild'] ) && is_callable( $GLOBALS['on_rebuild'] ) ) {
+				( $GLOBALS['on_rebuild'] )();
+			}
 			$option               = array(
 				'v'               => 1,
 				'settled'         => false,
@@ -511,6 +522,25 @@ if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
 		const HOW_MANAGER     = 'manager';
 		const HOW_INVITED     = 'invited';
 		const HOW_LEGACY      = 'legacy';
+		/** The accounts that act for the institution now: the live memberships kept below, of accounts that exist. */
+		public static function members_of( $record_id ) {
+			$out = array();
+			foreach ( $GLOBALS['members'] as $user_id => $held ) {
+				if ( 0 === strcmp( (string) $held, trim( (string) $record_id ) ) && get_userdata( $user_id ) ) {
+					$out[] = get_userdata( $user_id );
+				}
+			}
+			return $out;
+		}
+		/** The school an account acts for now, from the live memberships kept below; '' for none. */
+		public static function institution_of( $user = null ) {
+			$id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
+			return isset( $GLOBALS['members'][ $id ] ) ? (string) $GLOBALS['members'][ $id ] : '';
+		}
+		/** The accounts whose membership of the institution has ended, as a check seeds them. */
+		public static function former_members_of( $record_id ) {
+			return $GLOBALS['former'][ trim( (string) $record_id ) ] ?? array();
+		}
 		public static function attach( $user_id, $record_id, $how, $actor_id, $invite_id = 0 ) {
 			if ( ! WPCPM_Institutions_Index::has( $record_id ) ) {
 				return new WP_Error( 'wpcpm_member_not_indexed', 'That institution is not in the pipeline index yet.' );
@@ -675,6 +705,7 @@ function reset_world() {
 	$GLOBALS['invited']       = array();
 	$GLOBALS['rebuilt']       = array();
 	$GLOBALS['members']       = array();
+	$GLOBALS['former']        = array();
 	$GLOBALS['mail_queue']    = array();
 	$GLOBALS['site_filled']   = array();
 	$GLOBALS['site_records']  = array();
@@ -834,7 +865,8 @@ function adopted_on_an_earlier_press( $application_id, $record ) {
 $GLOBALS['country_id'] = $country;
 
 /**
- * The cells an adopted record answers with: an institution the program already works with.
+ * The cells an adopted record answers with: an institution the program already works with, whose contact
+ * address is the application's in another case, so an approval with no member on the site joins it.
  *
  * @return array
  */
@@ -846,7 +878,7 @@ function adopted_cells() {
 		'City'                      => 'Krakow',
 		'Website'                   => 'https://example.edu',
 		'Contact Person'            => 'Someone Else',
-		'Contact Email'             => 'Outreach@Example.edu',
+		'Contact Email'             => 'Contact@Example.edu',
 		'Confirmed on'              => '2024-05-06',
 		'Privacy Policy Compliance' => true,
 		'Agreement Status'          => 'On file',
@@ -1189,9 +1221,10 @@ WPCPM_Institutions_Index::insert(
 	array_merge(
 		WPCPM_Institutions_Index::empty_row(),
 		array(
-			'record_id' => $other,
-			'name'      => 'Universidad Example ',
-			'stage'     => 'Confirmed',
+			'record_id'     => $other,
+			'name'          => 'Universidad Example ',
+			'stage'         => 'Confirmed',
+			'contact_email' => 'contact@example.edu',
 		)
 	)
 );
@@ -1815,7 +1848,7 @@ ck( 'the create merges rather than adds, so the server values win', array( subst
 $after = substr( $approve, (int) strpos( $approve, 'wpcpm_app_busy' ) );
 
 ck( 'every refusal from the lock onwards hands it back', substr_count( $after, 'return new WP_Error(' ), 0 );
-ck( 'and there is one for every way the halves can stop', substr_count( $after, 'return self::refuse(' ), 9 );
+ck( 'and there is one for every way the halves can stop', substr_count( $after, 'return self::refuse(' ), 13 );
 ck( 'the audit row is written before the lock is released', strpos( $approve, 'WPCPM_Institution_Audit::record(' ) < strrpos( $approve, 'self::unlock(' ), true );
 
 ck( 'the class writes no option that autoloads', substr_count( $src, "add_option( \$key, time(), '', false )" ), 1 );
@@ -1886,14 +1919,17 @@ ck( 'an adopted record is offered the estimate only to fill what it lacks, as ev
 	$GLOBALS['site_filled'],
 	array( array( $other, array( 'estimated_students' => '25' ) ) ) );
 
-// A second application of the same school, the gate already standing: nothing is rebuilt over it.
+// A second application of the same school, matched by its trimmed name alone, from an address that is not the
+// school's contact: the school's agreement is on file, so the approval joins nothing, makes no request, rebuilds
+// nothing and stamps nothing.
 $GLOBALS['rebuilt'] = array();
 $GLOBALS['journal'] = array();
 $GLOBALS['users']   = array();
-$second             = WPCPM_Institution_Approval::approve( seed_application( 'new', array(), array_merge( seeded_answers(), array( 'Contact Email' => 'second@example.edu', 'Name' => 'universidad example sede ' ) ) ), 7 );
-ck( 'one matched by its trimmed name, whose gate stands, is adopted with no request and no rebuild',
-	array( airtable_calls(), $GLOBALS['rebuilt'], is_array( $second ) ? array( $second['record'], $second['adopted'] ) : $second ),
-	array( array(), array(), array( $other, true ) ) );
+$second_app         = seed_application( 'new', array(), array_merge( seeded_answers(), array( 'Contact Email' => 'second@example.edu', 'Name' => 'universidad example sede ' ) ) );
+$second             = WPCPM_Institution_Approval::approve( $second_app, 7 );
+ck( 'one matched by its trimmed name alone, whose agreement is on file, is refused as a name-only match, with no request, no rebuild and no stamp',
+	array( airtable_calls(), $GLOBALS['rebuilt'], is_wp_error( $second ) ? $second->get_error_code() : $second, get_post_meta( $second_app, WPCPM_Institution_Application::META_RECORD, true ), count( $GLOBALS['users'] ) ),
+	array( array(), array(), 'wpcpm_app_name_only', '', 0 ) );
 
 // The owner's wave, round 2, L2: the index's matching folds a name as the leads' search does, so a moved lead's row,
 // two spaces in its name, is the institution an application typed with one is adopted into.
@@ -1950,6 +1986,479 @@ $GLOBALS['site_fails']     = true;
 $five_out                  = WPCPM_Institution_Approval::approve( seed_application( 'new', array( WPCPM_Institution_Application::META_SITE => $site ) ), 7 );
 ck( 'M6: with the five answers present, a record that cannot be written refuses as before', is_wp_error( $five_out ) ? $five_out->get_error_code() : $five_out, 'wpcpm_app_answers' );
 unset( $GLOBALS['extra_settings'] );
+
+echo "\n-- a school already on the site: an approval joins it only while nobody works there yet, in both modes --\n";
+
+/**
+ * Put one school the program already has where the mode's search finds it: the base's answer with the setting off,
+ * the index with it on. Its members and former members are the stand-in's, as a check seeds them.
+ *
+ * @param bool  $on     Whether the site keeps the record (`institutions_on_site`).
+ * @param array $school `name`, `stage`, `status`, `contact`, `members` (account IDs), `former` (account IDs).
+ */
+function seed_school( $on, array $school ) {
+	$school = array_merge(
+		array(
+			'name'    => 'Universidad Example',
+			'stage'   => 'Confirmed',
+			'status'  => 'On file',
+			'contact' => 'outreach@example.edu',
+			'members' => array(),
+			'former'  => array(),
+		),
+		$school
+	);
+	$other  = $GLOBALS['other_id'];
+
+	if ( $on ) {
+		$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+		WPCPM_Institutions_Index::insert(
+			array_merge(
+				WPCPM_Institutions_Index::empty_row(),
+				array(
+					'record_id'     => $other,
+					'name'          => $school['name'],
+					'stage'         => $school['stage'],
+					'country'       => $GLOBALS['country_id'],
+					'contact_email' => $school['contact'],
+					'agreement'     => array( 'status' => $school['status'] ),
+				)
+			)
+		);
+	} else {
+		unset( $GLOBALS['extra_settings'] );
+		$GLOBALS['search_answer'] = array(
+			array(
+				'id'     => $other,
+				'fields' => array_merge(
+					adopted_cells(),
+					array(
+						'Name'             => $school['name'],
+						'Current Stage'    => $school['stage'],
+						'Contact Email'    => $school['contact'],
+						'Agreement Status' => $school['status'],
+					)
+				),
+			),
+		);
+	}
+
+	foreach ( $school['members'] as $user_id ) {
+		$GLOBALS['users'][ $user_id ] = new WP_User( $user_id, 'member' . $user_id . '@example.edu', 'member' . $user_id );
+		$GLOBALS['members'][ $user_id ] = $other;
+	}
+
+	foreach ( $school['former'] as $user_id ) {
+		$GLOBALS['users'][ $user_id ]      = new WP_User( $user_id, 'former' . $user_id . '@example.edu', 'former' . $user_id );
+		$GLOBALS['former'][ $other ][]     = $GLOBALS['users'][ $user_id ];
+	}
+}
+
+/**
+ * What a refused press left: its code, the stamp, the accounts it made, the mail, the adoption's rows, the lock.
+ *
+ * @param mixed $out      What approve() answered.
+ * @param int   $app      The application.
+ * @param int   $accounts How many accounts the world held before the press.
+ * @return array
+ */
+function refused_press( $out, $app, $accounts ) {
+	return array(
+		is_wp_error( $out ) ? $out->get_error_code() : $out,
+		get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ),
+		count( $GLOBALS['users'] ) - $accounts,
+		array( $GLOBALS['mail_queue'], $GLOBALS['invited'] ),
+		array( event_kinds( $app ), audit_kinds() ),
+		get_option( WPCPM_Institution_Approval::lock_name( $app ) ),
+	);
+}
+
+$GLOBALS['other_id'] = $other;
+$name_only_app       = static function () {
+	return seed_application();
+};
+$by_address_app      = static function () {
+	return seed_application( 'new', array(), array_merge( seeded_answers(), array( 'Name' => 'Another Faculty of the School' ) ) );
+};
+
+foreach ( array( false => 'setting off', true => 'setting on' ) as $on => $mode ) {
+	// Rule 1: a member on the site refuses whichever key matched.
+	reset_world();
+	seed_school( $on, array( 'members' => array( 90 ) ) );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a name-only match on a settled school with a member is refused, and leaves no stamp, no account, no mail, no adoption row and the lock free",
+		refused_press( $out, $app, 1 ),
+		array( 'wpcpm_app_has_member', '', 0, array( array(), array() ), array( array(), array() ), false ) );
+	ck( "$mode: and its message is the sentence the card gives",
+		is_wp_error( $out ) ? $out->get_error_message() : $out,
+		'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' );
+
+	reset_world();
+	seed_school( $on, array( 'name' => 'A Differently Named School', 'contact' => 'contact@example.edu', 'members' => array( 90 ) ) );
+	$app = $by_address_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a match by the contact address on a school with a member is refused the same way",
+		refused_press( $out, $app, 1 ),
+		array( 'wpcpm_app_has_member', '', 0, array( array(), array() ), array( array(), array() ), false ) );
+
+	// Rule 2: settled, no member, and the address is not the school's contact.
+	reset_world();
+	seed_school( $on, array() );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a name-only match on a settled school with no members is refused as a name-only match",
+		refused_press( $out, $app, 0 ),
+		array( 'wpcpm_app_name_only', '', 0, array( array(), array() ), array( array(), array() ), false ) );
+	ck( "$mode: with the card's sentence",
+		is_wp_error( $out ) ? $out->get_error_message() : $out,
+		'A school of this name is already a partner on the site, and this address is not its contact email. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' );
+
+	foreach ( array( 'a Confirmed stage alone' => array( 'status' => 'Not started' ), 'a settled agreement alone' => array( 'stage' => 'Under Review' ) ) as $why => $school ) {
+		reset_world();
+		seed_school( $on, $school );
+		$app = $name_only_app();
+		$out = WPCPM_Institution_Approval::approve( $app, 7 );
+		ck( "$mode: $why refuses a name-only match", is_wp_error( $out ) ? $out->get_error_code() : $out, 'wpcpm_app_name_only' );
+	}
+
+	reset_world();
+	seed_school( $on, array( 'contact' => ' Contact@Example.EDU ' ) );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: the same settled school matched by its contact address, trimmed and in another case, is adopted as today",
+		is_array( $out ) ? array( $out['record'], $out['adopted'], count( $GLOBALS['attached'] ), count( $GLOBALS['invited'] ) ) : $out->get_error_code(),
+		array( $other, true, 1, 1 ) );
+
+	// Rule 3: a school from outreach, nobody on the site and nothing settled, is joined by its name alone.
+	reset_world();
+	seed_school( $on, array( 'stage' => 'First Contact Made', 'status' => '' ) );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a name-only match on a school with no members and no settled agreement is adopted as today",
+		is_array( $out ) ? array( $out['record'], $out['adopted'], get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ) ) : $out->get_error_code(),
+		array( $other, true, $other ) );
+
+	reset_world();
+	seed_school( $on, array( 'stage' => 'First Contact Made', 'status' => '', 'former' => array( 91 ) ) );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a school with a former member and no present one, matched by its name only, is refused as a name-only match",
+		refused_press( $out, $app, 1 ),
+		array( 'wpcpm_app_name_only', '', 0, array( array(), array() ), array( array(), array() ), false ) );
+
+	reset_world();
+	seed_school( $on, array( 'contact' => '' ) );
+	$app = $name_only_app();
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a settled school with no contact address never matches the address, and is refused",
+		is_wp_error( $out ) ? $out->get_error_code() : $out,
+		'wpcpm_app_name_only' );
+
+	// A resume: the account this approval attached on an earlier press is not a member that refuses it.
+	reset_world();
+	seed_school( $on, array( 'contact' => 'contact@example.edu' ) );
+	unset( $GLOBALS['search_answer'] );
+	$GLOBALS['search_answer'] = array();
+	list( $app, $user )       = seed_stamped_account( $other );
+	adopted_on_an_earlier_press( $app, $other );
+	if ( ! $on ) {
+		WPCPM_Institutions_Index::insert( array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => $other, 'name' => 'Universidad Example', 'stage' => 'Confirmed', 'contact_email' => 'contact@example.edu', 'agreement' => array( 'status' => 'On file' ) ) ) );
+		WPCPM_Institution_Agreement::rebuild( $other, array( 'status' => 'On file' ) );
+	} else {
+		WPCPM_Institutions_Index::insert( array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => $other, 'name' => 'Universidad Example', 'stage' => 'Confirmed', 'contact_email' => 'contact@example.edu', 'agreement' => array( 'status' => 'On file' ) ) ) );
+	}
+	WPCPM_Institution_Members::attach( $user, $other, WPCPM_Institution_Members::HOW_APPROVED, 7 );
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resumed approval whose own attach already happened is not refused by its own member",
+		is_array( $out ) ? array( $out['record'], $out['adopted'], $out['user_id'] ) : $out->get_error_code(),
+		array( $other, true, $user ) );
+
+	// And a resume is asked again: a member some other way since the earlier press refuses it, before the account step.
+	reset_world();
+	seed_school( $on, array( 'contact' => 'contact@example.edu', 'members' => array( 90 ) ) );
+	$GLOBALS['search_answer'] = array();
+	$app                      = seed_application( 'new', array( WPCPM_Institution_Application::META_RECORD => $other ) );
+	adopted_on_an_earlier_press( $app, $other );
+	if ( ! $on ) {
+		WPCPM_Institutions_Index::insert( array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => $other, 'name' => 'Universidad Example', 'stage' => 'Confirmed', 'contact_email' => 'contact@example.edu', 'agreement' => array( 'status' => 'On file' ) ) ) );
+		WPCPM_Institution_Agreement::rebuild( $other, array( 'status' => 'On file' ) );
+	}
+	$GLOBALS['journal'] = array();
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resumed adoption of a school that has a member now is refused before the account step, the lock given back",
+		array( is_wp_error( $out ) ? $out->get_error_code() : $out, array_values( array_intersect( $GLOBALS['journal'], array( 'user', 'attach', 'invite', 'audit' ) ) ), count( $GLOBALS['users'] ), get_option( WPCPM_Institution_Approval::lock_name( $app ) ) ),
+		array( 'wpcpm_app_undone_member', array(), 1, false ) );
+}
+
+echo "\n-- a resumed approval that can no longer join its school is undone, and the application is open again --\n";
+
+/**
+ * An application whose earlier press adopted the school `seed_school()` put in place, and stopped: the record
+ * stamped, the adoption written, the school's row and agreement option standing in both modes.
+ *
+ * @param int  $on          Whether the site keeps the record.
+ * @param bool $with_account Whether the earlier press had made the applicant's account too.
+ * @return array `array( $application_id, $user_id )`, the user 0 for none.
+ */
+function seed_resume( $on, $with_account ) {
+	$other = $GLOBALS['other_id'];
+	$row   = WPCPM_Institutions_Index::row( $other );
+	if ( $with_account ) {
+		list( $app, $user ) = seed_stamped_account( $other );
+	} else {
+		$app  = seed_application( 'new', array( WPCPM_Institution_Application::META_RECORD => $other ) );
+		$user = 0;
+	}
+	adopted_on_an_earlier_press( $app, $other );
+	if ( ! $on ) {
+		$cells = $GLOBALS['search_answer'][0]['fields'];
+		$row   = array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => $other, 'name' => $cells['Name'], 'stage' => $cells['Current Stage'], 'contact_email' => strtolower( $cells['Contact Email'] ), 'agreement' => array( 'status' => $cells['Agreement Status'] ) ) );
+		WPCPM_Institution_Agreement::rebuild( $other, array( 'status' => $cells['Agreement Status'] ) );
+	}
+	WPCPM_Institutions_Index::insert( $row );
+	$GLOBALS['journal'] = array();
+	$GLOBALS['rebuilt'] = array();
+	return array( $app, (int) $user );
+}
+
+/** What the world holds of the school and of the accounts, to compare before and after a press. */
+function school_and_accounts() {
+	return serialize( array( WPCPM_Institutions_Index::row( $GLOBALS['other_id'] ), WPCPM_Institution_Agreement::option( $GLOBALS['other_id'] ), $GLOBALS['members'], $GLOBALS['former'], $GLOBALS['users'], $GLOBALS['umeta'] ) );
+}
+
+foreach ( array( false => 'setting off', true => 'setting on' ) as $on => $mode ) {
+	foreach ( array( 'no account yet' => false, 'an account made by the earlier press' => true ) as $why => $with_account ) {
+		reset_world();
+		seed_school( $on, array( 'contact' => 'contact@example.edu', 'members' => array( 90 ) ) );
+		list( $app, $user ) = seed_resume( $on, $with_account );
+		$before             = school_and_accounts();
+		$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+		ck( "$mode, $why: a resumed adoption whose school gained a member is undone: its own code, the stamp gone, the event written, the school and the accounts as they were, no mail, no adoption row, the lock free, no longer half done",
+			array(
+				is_wp_error( $out ) ? $out->get_error_code() : $out,
+				get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ),
+				event_kinds( $app ),
+				end( $GLOBALS['pmeta'][ $app ][ WPCPM_Institution_Application::META_EVENT ] )['note'] ?? null,
+				school_and_accounts() === $before,
+				array( $GLOBALS['mail_queue'], $GLOBALS['invited'], audit_kinds(), $GLOBALS['attached'] ),
+				get_option( WPCPM_Institution_Approval::lock_name( $app ) ),
+				WPCPM_Institution_Approval::is_half_done( $app ),
+				(int) get_post_meta( $app, WPCPM_Institution_Application::META_USER, true ),
+			),
+			array(
+				$with_account ? 'wpcpm_app_undone_member_account' : 'wpcpm_app_undone_member',
+				'',
+				array( WPCPM_Institution_Approval::EVENT_RECORD_ADOPTED, WPCPM_Institution_Approval::EVENT_JOIN_UNDONE ),
+				$other,
+				true,
+				array( array(), array(), array(), array() ),
+				false,
+				false,
+				$user,
+			) );
+
+		// A second press: the application is an ordinary one now, and the fresh hit refuses it, stamping nothing.
+		$again = WPCPM_Institution_Approval::approve( $app, 7 );
+		ck( "$mode, $why: a second press after it is refused as a fresh hit and stamps nothing",
+			array( is_wp_error( $again ) ? $again->get_error_code() : $again, get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), school_and_accounts() === $before ),
+			array( 'wpcpm_app_has_member', '', true ) );
+	}
+
+	reset_world();
+	seed_school( $on, array() );
+	list( $app, $user ) = seed_resume( $on, false );
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resumed adoption refused as name-only is undone the same way",
+		array( is_wp_error( $out ) ? $out->get_error_code() : $out, get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), event_kinds( $app ), WPCPM_Institution_Approval::is_half_done( $app ), count( $GLOBALS['users'] ) ),
+		array( 'wpcpm_app_undone_name_only', '', array( WPCPM_Institution_Approval::EVENT_RECORD_ADOPTED, WPCPM_Institution_Approval::EVENT_JOIN_UNDONE ), false, 0 ) );
+
+	reset_world();
+	seed_school( $on, array() );
+	list( $app, $user ) = seed_resume( $on, true );
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: and with an account made earlier it says so by its code, the user stamp kept",
+		array( is_wp_error( $out ) ? $out->get_error_code() : $out, get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), (int) get_post_meta( $app, WPCPM_Institution_Application::META_USER, true ) ),
+		array( 'wpcpm_app_undone_name_only_account', '', $user ) );
+
+	// A resume the rule lets through is as today: the stamp stays, nothing is undone, the approval finishes.
+	reset_world();
+	seed_school( $on, array( 'contact' => 'contact@example.edu' ) );
+	list( $app, $user ) = seed_resume( $on, true );
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resume the rule lets through is as today: the stamp kept, no undone event, approved on the school",
+		array( is_array( $out ) ? array( $out['record'], $out['adopted'], $out['user_id'] ) : $out->get_error_code(), get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), event_kinds( $app ) ),
+		array( array( $other, true, $user ), $other, array( WPCPM_Institution_Approval::EVENT_RECORD_ADOPTED, WPCPM_Institution_Approval::EVENT_APPROVED ) ) );
+}
+
+echo "\n-- a resume whose own account already joined finishes; two presses for one school; the preview and the own account --\n";
+
+foreach ( array( false => 'setting off', true => 'setting on' ) as $on => $mode ) {
+	// The earlier press attached and invited the applicant's account and stopped at a later step; another member
+	// arrived meanwhile. The join has happened: the resume finishes as before, nothing is undone.
+	reset_world();
+	seed_school( $on, array( 'members' => array( 90 ) ) );
+	list( $app, $user ) = seed_resume( $on, true );
+	WPCPM_Institution_Members::attach( $user, $other, WPCPM_Institution_Members::HOW_APPROVED, 7 );
+	WPCPM_Mail::queue_invites( array( $user ) );
+	$GLOBALS['invited'] = array();
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resume whose own account is already a member of the school finishes, whatever members it gained: approved, the stamp kept, nothing undone, no second invitation",
+		array( is_array( $out ) ? array( $out['record'], $out['adopted'], $out['user_id'] ) : $out->get_error_code(), get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), event_kinds( $app ), $GLOBALS['invited'] ),
+		array( array( $other, true, $user ), $other, array( WPCPM_Institution_Approval::EVENT_RECORD_ADOPTED, WPCPM_Institution_Approval::EVENT_APPROVED ), array() ) );
+
+	// The `_account` sentence is reached only for an account that truly belongs to no school: made, never attached.
+	reset_world();
+	seed_school( $on, array( 'members' => array( 90 ) ) );
+	list( $app, $user ) = seed_resume( $on, true );
+	$out                = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resume whose own account was made and never attached is undone, and the notice says the account belongs to no school, which is true of it",
+		array( is_wp_error( $out ) ? $out->get_error_code() : $out, false !== strpos( is_wp_error( $out ) ? $out->get_error_message() : '', 'belongs to no school' ), isset( $GLOBALS['members'][ $user ] ) ),
+		array( 'wpcpm_app_undone_member_account', true, false ) );
+
+	// An account that has since become a member of another school belongs to one: the sentence about it is left out.
+	reset_world();
+	seed_school( $on, array( 'members' => array( 90 ) ) );
+	list( $app, $user )          = seed_resume( $on, true );
+	$GLOBALS['members'][ $user ] = 'recELSEWHERE00001';
+	$out                         = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a resume whose own account has since joined another school is undone, and the notice says nothing of an account that belongs to no school",
+		array( is_wp_error( $out ) ? $out->get_error_code() : $out, false !== strpos( is_wp_error( $out ) ? $out->get_error_message() : '', 'belongs to no school' ), get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), $GLOBALS['members'][ $user ] ),
+		array( 'wpcpm_app_undone_member', false, '', 'recELSEWHERE00001' ) );
+
+	// Point 5: a stamped application with its own account attached and no other member: the preview answers nothing,
+	// and the press finishes.
+	reset_world();
+	seed_school( $on, array() );
+	list( $app, $user ) = seed_resume( $on, true );
+	WPCPM_Institution_Members::attach( $user, $other, WPCPM_Institution_Members::HOW_APPROVED, 7 );
+	$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+	$preview                   = WPCPM_Institution_Approval::join_preview( $app );
+	if ( ! $on ) {
+		unset( $GLOBALS['extra_settings'] );
+	}
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "$mode: a stamped application whose own account is a member: no preview (no line, no refusal), and the press finishes",
+		array( $preview, is_array( $out ) ? $out['record'] : $out->get_error_code() ),
+		array( null, $other ) );
+
+	// Point 3: two presses for one school with nobody on the site. Between this press's search and its account step a
+	// member arrives (the other press's): the rule asked again refuses, the stamp this press wrote is taken off.
+	reset_world();
+	seed_school( $on, array( 'stage' => 'First Contact Made', 'status' => '' ) );
+	$app                  = $name_only_app();
+	$GLOBALS['on_rebuild'] = static function () use ( $other ) {
+		$GLOBALS['users'][95]   = new WP_User( 95, 'other.press@example.edu', 'otherpress' );
+		$GLOBALS['members'][95] = $other;
+	};
+	$out = WPCPM_Institution_Approval::approve( $app, 7 );
+	unset( $GLOBALS['on_rebuild'] );
+	ck( "$mode: a member that appears between the search and the account step refuses the fresh join with the fresh-hit code: the stamp taken off, the join undone in the history, no account, no mail, no adoption row, the lock free",
+		array(
+			is_wp_error( $out ) ? $out->get_error_code() : $out,
+			get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ),
+			event_kinds( $app ),
+			count( $GLOBALS['users'] ),
+			array( $GLOBALS['mail_queue'], audit_kinds(), $GLOBALS['attached'] ),
+			get_option( WPCPM_Institution_Approval::lock_name( $app ) ),
+			WPCPM_Institution_Approval::is_half_done( $app ),
+		),
+		array( 'wpcpm_app_has_member', '', array( WPCPM_Institution_Approval::EVENT_RECORD_ADOPTED, WPCPM_Institution_Approval::EVENT_JOIN_UNDONE ), 1, array( array(), array(), array() ), false, false ) );
+}
+unset( $GLOBALS['extra_settings'] );
+
+// A half-done approval of a school the application itself created is not a join: it is never undone.
+reset_world();
+$GLOBALS['create_answer'] = $institution;
+$GLOBALS['attach_fails']  = 1;
+$app                      = seed_application();
+WPCPM_Institution_Approval::approve( $app, 7 );
+$GLOBALS['members'][90]   = $institution;
+$GLOBALS['users'][90]     = new WP_User( 90, 'member90@example.edu', 'member90' );
+$out                      = WPCPM_Institution_Approval::approve( $app, 7 );
+ck( 'a half-done approval of a school it created is finished as today, never undone, a member there or not',
+	array( is_array( $out ) ? $out['record'] : $out->get_error_code(), get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), in_array( WPCPM_Institution_Approval::EVENT_JOIN_UNDONE, event_kinds( $app ), true ) ),
+	array( $institution, $institution, false ) );
+unset( $GLOBALS['extra_settings'] );
+
+echo "\n-- the card's reading: one verdict for the card and the press --\n";
+
+// With the setting off the card makes no read at all: no preview, nothing asked of Airtable or the index.
+reset_world();
+seed_school( false, array( 'members' => array( 90 ) ) );
+$app                = $name_only_app();
+$GLOBALS['journal'] = array();
+ck( 'with the setting off join_preview() answers nothing and asks nothing', array( WPCPM_Institution_Approval::join_preview( $app ), $GLOBALS['journal'], $GLOBALS['searched'], $GLOBALS['fetched'] ), array( null, array(), array(), array() ) );
+
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+WPCPM_Institutions_Index::insert( array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => rid( 'ELSEWHERE' ), 'name' => 'Another School', 'contact_email' => 'someone@example.test' ) ) );
+ck( 'with the setting on and no school of this name or address, join_preview() answers nothing', WPCPM_Institution_Approval::join_preview( $name_only_app() ), null );
+
+// Each state of the rule, read by the card and then pressed: the two answer alike, so they can never disagree.
+$verdicts = array(
+	'a member'                     => array( array( 'members' => array( 90 ) ), $name_only_app, 'name', 1, 'wpcpm_app_has_member' ),
+	'two members, by the address'  => array( array( 'name' => 'A Differently Named School', 'contact' => 'contact@example.edu', 'members' => array( 90, 92 ) ), $by_address_app, 'email', 2, 'wpcpm_app_has_member' ),
+	'settled, by the name'         => array( array(), $name_only_app, 'name', 0, 'wpcpm_app_name_only' ),
+	'settled, by name and address' => array( array( 'contact' => 'contact@example.edu' ), $name_only_app, 'both', 0, '' ),
+	'from outreach, by the name'   => array( array( 'stage' => 'First Contact Made', 'status' => '' ), $name_only_app, 'name', 0, '' ),
+	'a former member'              => array( array( 'stage' => 'First Contact Made', 'status' => '', 'former' => array( 91 ) ), $name_only_app, 'name', 0, 'wpcpm_app_name_only' ),
+);
+
+foreach ( $verdicts as $why => $case ) {
+	reset_world();
+	seed_school( true, $case[0] );
+	$app     = $case[1]();
+	$preview = WPCPM_Institution_Approval::join_preview( $app );
+	$out     = WPCPM_Institution_Approval::approve( $app, 7 );
+	ck( "join_preview(), $why: the school, how it matched, its members, and the verdict the press then gives",
+		array(
+			is_array( $preview ) ? array( $preview['record'], $preview['by'], $preview['members'], $preview['refusal'], $preview['begun'] ) : $preview,
+			is_wp_error( $out ) ? $out->get_error_code() : '',
+		),
+		array( array( $other, $case[2], $case[3], $case[4], false ), $case[4] ) );
+}
+
+// An approval begun earlier that took a school and stopped: the preview says so, with the verdict of its resume.
+reset_world();
+seed_school( true, array( 'contact' => 'contact@example.edu', 'members' => array( 90 ) ) );
+list( $begun_app ) = seed_resume( true, false );
+$preview           = WPCPM_Institution_Approval::join_preview( $begun_app );
+ck( 'join_preview(), an approval begun earlier whose school gained a member: begun, and refused as the press would',
+	is_array( $preview ) ? array( $preview['record'], $preview['refusal'], $preview['begun'] ) : $preview,
+	array( $other, 'wpcpm_app_has_member', true ) );
+
+reset_world();
+seed_school( true, array( 'name' => 'Universidad  Example', 'stage' => '' ) );
+$preview = WPCPM_Institution_Approval::join_preview( $name_only_app() );
+ck( 'join_preview() carries the school\'s name and stage as the index holds them, and the reason in the card\'s words',
+	is_array( $preview ) ? array( $preview['name'], $preview['stage'], $preview['reason'] ) : $preview,
+	array( 'Universidad  Example', '', 'A school of this name is already a partner on the site, and this address is not its contact email. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ) );
+
+reset_world();
+seed_school( true, array( 'stage' => 'First Contact Made', 'status' => '' ) );
+$preview = WPCPM_Institution_Approval::join_preview( $name_only_app() );
+ck( 'and no reason when the press would join', is_array( $preview ) ? $preview['reason'] : $preview, '' );
+unset( $GLOBALS['extra_settings'] );
+
+// An earlier press adopted a school that neither key matches any more: the preview names it, matched by nothing.
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+WPCPM_Institutions_Index::insert( array_merge( WPCPM_Institutions_Index::empty_row(), array( 'record_id' => $other, 'name' => 'Example Renamed Institute', 'stage' => 'First Contact Made', 'contact_email' => 'renamed@example.edu' ) ) );
+$renamed_app = seed_application( 'new', array( WPCPM_Institution_Application::META_RECORD => $other ) );
+adopted_on_an_earlier_press( $renamed_app, $other );
+$preview = WPCPM_Institution_Approval::join_preview( $renamed_app );
+ck( 'join_preview(), a stamped school no key matches any more: matched by nothing, and joined as the press would',
+	is_array( $preview ) ? array( $preview['record'], $preview['by'], $preview['refusal'], $preview['begun'] ) : $preview,
+	array( $other, '', '', true ) );
+unset( $GLOBALS['extra_settings'] );
+
+ck( 'matched_by(): the name folded, the address lowercase, both, or neither', array(
+	WPCPM_Institution_Approval::matched_by( ' Universidad  EXAMPLE ', 'x@example.edu', 'universidad example', 'contact@example.edu' ),
+	WPCPM_Institution_Approval::matched_by( 'Other', ' Contact@Example.edu ', 'universidad example', 'contact@example.edu' ),
+	WPCPM_Institution_Approval::matched_by( 'Universidad Example', 'contact@example.edu', 'universidad example', 'CONTACT@example.edu' ),
+	WPCPM_Institution_Approval::matched_by( 'Other', '', 'universidad example', '' ),
+), array( 'name', 'email', 'both', '' ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -329,7 +329,8 @@ function get_posts( $args ) {
 function register_post_type( $t, $a ) { return true; }
 class WP_Error { public $c; public $m; public function __construct( $c = '', $m = '' ) { $this->c = $c; $this->m = $m; } public function get_error_code() { return $this->c; } public function get_error_message() { return $this->m; } }
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
-function get_user_by( $by, $v ) { return false; }
+// An address in `$GLOBALS['site_accounts']` is an account on this site, which the check cannot import.
+function get_user_by( $by, $v ) { return isset( $GLOBALS['site_accounts'][ strtolower( (string) $v ) ] ) ? (object) array( 'ID' => 1 ) : false; }
 
 /**
  * The institution's record, as far as the tutor list asks it: the answers kept for a school, `$GLOBALS['kept']`.
@@ -771,7 +772,7 @@ foreach ( token_get_all( '<?php ' . $source ) as $token ) {
 ck( 'and the manager-only reason never reaches the screen', false !== strpos( $code, 'manager_reason' ), false );
 
 // A school that pasted thirty students and got twenty-eight has to be able to fix the two.
-foreach ( array( 'parse-not_utf8', 'parse-no_columns', 'parse-too_many_rows', 'parse-batch_mismatch', 'too_often', 'rows_today' ) as $key ) {
+foreach ( array( 'parse-not_utf8', 'parse-no_columns', 'parse-too_many_rows', 'parse-batch_mismatch', 'too_often', 'rows_today', 'member_too_often', 'member_rows_today', 'rows_full', 'member_rows_full' ) as $key ) {
 	ck( sprintf( '"%s" has a sentence somebody can act on', $key ), isset( $said[ $key ] ) && strlen( $said[ $key ] ) > 20, true );
 }
 
@@ -1899,6 +1900,10 @@ $t23_old = array(
 		'message: already-staged' => '54b75d9e44c06bd0c885e4e6c0522dc4',
 		'message: too_often' => '54b75d9e44c06bd0c885e4e6c0522dc4',
 		'message: rows_today' => '54b75d9e44c06bd0c885e4e6c0522dc4',
+		'message: member_too_often' => '54b75d9e44c06bd0c885e4e6c0522dc4',
+		'message: member_rows_today' => '54b75d9e44c06bd0c885e4e6c0522dc4',
+		'message: rows_full' => '54b75d9e44c06bd0c885e4e6c0522dc4',
+		'message: member_rows_full' => '54b75d9e44c06bd0c885e4e6c0522dc4',
 		'message: bad-program' => '54b75d9e44c06bd0c885e4e6c0522dc4',
 		'message: program-ungated' => '54b75d9e44c06bd0c885e4e6c0522dc4',
 		'message: bad-start' => '54b75d9e44c06bd0c885e4e6c0522dc4',
@@ -1955,6 +1960,10 @@ $t23_old = array(
 		'message: already-staged' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'message: too_often' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'message: rows_today' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'message: member_too_often' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'message: member_rows_today' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'message: rows_full' => '24d64e0735c4d52fcfd93c9679d34ad0',
+		'message: member_rows_full' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'message: bad-program' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'message: program-ungated' => '24d64e0735c4d52fcfd93c9679d34ad0',
 		'message: bad-start' => '24d64e0735c4d52fcfd93c9679d34ad0',
@@ -2010,6 +2019,12 @@ $t23_old = array(
 		'already-staged' => '65118f7396c604ce2318e6ea4b9a9dfa',
 		'too_often' => '894bfdea2b9a302e209211efb6e6f111',
 		'rows_today' => 'e51e6ddfe62418d6cde9b38154ef5723',
+		// The member's two limits (added with them): the hour's paragraph is the school's, word for word.
+		'member_too_often' => '894bfdea2b9a302e209211efb6e6f111',
+		'member_rows_today' => 'a59e9b90ff46faea7d323c3ee0d96aee',
+		// The two days already full (added with them): neither says to send fewer.
+		'rows_full' => '985aae417ca6f07c1cff5715bdcd8e77',
+		'member_rows_full' => '5748270275da12079207d00c570f12c9',
 		'bad-program' => 'c4dd7cf7758018c4132cdf2622de96f3',
 		'program-ungated' => 'ed6c2995e53d8c652f9a207196d4f40c',
 		'bad-start' => '106aedab4aaf236e03a8946113776877',
@@ -2322,6 +2337,128 @@ ck( 'the lede on the parts is its fact alone, once, first in the block', array(
 	has( $nh['form'], '<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-ui-intro">Nothing is created until you have seen what the list was understood to say.</p><form ' ),
 	has( $nh['form'], 'Add one student, or a list of them.' ),
 ), array( 1, true, false ) );
+
+
+echo "\n=== Each account's ceilings, and a day of rows that could not be imported ===\n";
+
+/** Throw away what a check staged, keeping the day's ceilings, so the next press reaches them. */
+function unstage() {
+	$GLOBALS['posts'] = array();
+	$GLOBALS['pmeta'] = array();
+}
+
+/** A pasted list of `$n` students, each already an account on this site when `$taken`. */
+function site_list( $n, $taken, $tag ) {
+	$csv = "Name,Email\n";
+	for ( $i = 1; $i <= $n; $i++ ) {
+		$address = sprintf( '%s%d@example.edu', $tag, $i );
+		$csv    .= sprintf( "Invented %s %d,%s\n", ucfirst( $tag ), $i, $address );
+		if ( $taken ) {
+			$GLOBALS['site_accounts'][ $address ] = true;
+		}
+	}
+	return $csv;
+}
+
+/** Post one check for a school, as the account `$uid`, after throwing away what the last one staged. */
+function check_for( $school, $uid, array $over = array() ) {
+	$GLOBALS['resolved'] = $school;
+	$GLOBALS['uid']      = $uid;
+	unstage();
+	return post_check( batch_fields( $over ) );
+}
+
+// One account checking for two schools is held to the school's five checks an hour in all.
+fresh_world();
+$by_seven = array();
+foreach ( array( $HERE, $HERE, $HERE, $THERE, $THERE, $THERE ) as $school ) {
+	$by_seven[] = check_for( $school, 7 );
+}
+ck( 'a member who checks for two schools is held to five checks an hour in all, and the sixth is refused under the member\'s own code', $by_seven, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'member_too_often' ) );
+ck( 'the member\'s two refusals have sentences of their own, and say nothing about the institution\'s', array( $said['member_too_often'] ?? null, $said['member_rows_today'] ?? null ), array( 'That is several checks in a short time. Try again in an hour.', 'That is more students than one person can check in a day. Try again tomorrow, or send fewer.' ) );
+ck( 'the school\'s two keep theirs', array( $said['too_often'], $said['rows_today'] ), array( 'That is several checks in a short time. Try again in an hour.', 'That is more students than this site checks for one institution in a day. Try again tomorrow, or send fewer.' ) );
+ck( 'while another member of the first school is checked', check_for( $HERE, 8 ), 'checked' );
+
+// The one-student boxes are the same check: a list of one, through the same ceilings.
+fresh_world();
+$single = array();
+foreach ( array( $HERE, $HERE, $HERE, $THERE, $THERE, $THERE ) as $i => $school ) {
+	$single[] = check_for( $school, 7, array( 'paste' => '', 'name' => 'Invented Single ' . $i, 'email' => 'single' . $i . '@example.edu' ) );
+}
+ck( 'the one-student form goes through the same check and its ceilings: the sixth in the hour is refused', $single, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'member_too_often' ) );
+
+// One coordinator, one school: a list of three hundred checked, corrected and checked again.
+fresh_world();
+ck( 'one member checks a list of three hundred at one school and checks it again the same day', array( check_for( $HERE, 7, array( 'paste' => site_list( 300, false, 'twice' ) ) ), check_for( $HERE, 7, array( 'paste' => site_list( 300, false, 'twice' ) ) ) ), array( 'checked', 'checked' ) );
+
+// A member's day of rows across two schools, with rows left and without.
+fresh_world();
+$rows_left = array(
+	check_for( $HERE, 8, array( 'paste' => site_list( 300, false, 'lefta' ) ) ),
+	check_for( $THERE, 8, array( 'paste' => site_list( 250, false, 'leftb' ) ) ),
+	check_for( $THERE, 8, array( 'paste' => site_list( 100, false, 'leftc' ) ) ),
+	check_for( $THERE, 8, array( 'paste' => site_list( 50, false, 'leftd' ) ) ),
+	check_for( $THERE, 8 ),
+);
+ck( 'a member with fifty rows left is refused a list of a hundred, in the sentence that says to send fewer, then a list of fifty is checked, and once the day is full the sentence does not say to send fewer', array( $rows_left, $said[ $rows_left[2] ] ?? null, $said[ $rows_left[4] ] ?? null ), array( array( 'checked', 'checked', 'member_rows_today', 'checked', 'member_rows_full' ), 'That is more students than one person can check in a day. Try again tomorrow, or send fewer.', 'That is more students than one person can check in a day. Try again tomorrow.' ) );
+
+// The school's day, the same two ways: rows left, then none.
+fresh_world();
+$school_day = array(
+	check_for( $HERE, 31, array( 'paste' => site_list( 300, false, 'sda' ) ) ),
+	check_for( $HERE, 32, array( 'paste' => site_list( 250, false, 'sdb' ) ) ),
+	check_for( $HERE, 33, array( 'paste' => site_list( 100, false, 'sdc' ) ) ),
+	check_for( $HERE, 33, array( 'paste' => site_list( 50, false, 'sdd' ) ) ),
+	check_for( $HERE, 34 ),
+);
+ck( 'a school with fifty rows left refuses a list of a hundred in the sentence that says to send fewer, checks a list of fifty, and once full does not say to send fewer', array( $school_day, $said[ $school_day[2] ] ?? null, $said[ $school_day[4] ] ?? null ), array( array( 'checked', 'checked', 'rows_today', 'checked', 'rows_full' ), 'That is more students than this site checks for one institution in a day. Try again tomorrow, or send fewer.', 'That is more students than this site checks for one institution in a day. Try again tomorrow.' ) );
+
+// An Administrator checks for many schools: the member's ceilings are not theirs, the school's are.
+fresh_world();
+$GLOBALS['manage'] = true;
+$by_manager        = array();
+foreach ( array( $HERE, $HERE, $HERE, $HERE, $HERE, $THERE ) as $school ) {
+	$by_manager[] = check_for( $school, 9 );
+}
+ck( 'a manager\'s sixth check in the hour, for a second school, passes', $by_manager, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'checked' ) );
+ck( 'and the school\'s five an hour still refuse a manager at the school\'s limit', check_for( $HERE, 9 ), 'too_often' );
+fresh_world();
+$manager_rows = array(
+	check_for( $HERE, 9, array( 'paste' => site_list( 300, false, 'mgra' ) ) ),
+	check_for( $HERE, 9, array( 'paste' => site_list( 300, false, 'mgrb' ) ) ),
+	check_for( $HERE, 9 ),
+	check_for( $THERE, 9, array( 'paste' => site_list( 300, false, 'mgrc' ) ) ),
+);
+ck( 'the school\'s six hundred rows a day still refuse a manager at the school\'s limit, under the school\'s code, and another school\'s list passes past six hundred in all', $manager_rows, array( 'checked', 'checked', 'rows_full', 'checked' ) );
+$GLOBALS['manage'] = false;
+fresh_world();
+$by_member = array();
+foreach ( array( $HERE, $HERE, $HERE, $HERE, $HERE, $THERE ) as $school ) {
+	$by_member[] = check_for( $school, 7 );
+}
+ck( 'a member\'s sixth, for a second school, is refused', $by_member, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'member_too_often' ) );
+$GLOBALS['resolved'] = $HERE;
+$GLOBALS['uid']      = 7;
+
+fresh_world();
+$GLOBALS['uid']           = 7;
+$GLOBALS['audit']         = array();
+$GLOBALS['site_accounts'] = array();
+unstage();
+post_check( batch_fields( array( 'paste' => site_list( 20, true, 'taken' ) . "Invented Free,free@example.edu\n" ) ) );
+ck( 'a list whose twenty rows cannot be imported writes nothing to the school\'s history', array( WPCPM_Institution_Import::unimportable_today( $HERE ), $GLOBALS['audit'] ), array( 20, array() ) );
+$GLOBALS['uid']                                    = 8;
+$GLOBALS['site_accounts']['onemore@example.edu'] = true;
+unstage();
+post_check( batch_fields( array( 'paste' => '', 'name' => 'Invented Onemore', 'email' => 'onemore@example.edu' ) ) );
+$noted = $GLOBALS['audit'][0] ?? array();
+ck( 'the twenty-first, from the one-student form, writes the one row, naming the member whose check passed twenty', array( count( $GLOBALS['audit'] ), $noted['kind'] ?? null, $noted['institution'] ?? null, $noted['actor'] ?? null, $noted['ground'] ?? null, $noted['data'] ?? null ), array( 1, WPCPM_Institution_Import::LOG_UNIMPORTABLE, $HERE, 8, 'member', array( 'rows' => 21, 'user' => 8 ) ) );
+ck( 'and it holds no student\'s address and no name', array( strpos( serialize( $noted ), '@' ), stripos( serialize( $noted ), 'Invented' ) ), array( false, false ) );
+unstage();
+post_check( batch_fields( array( 'paste' => site_list( 5, true, 'again' ) ) ) );
+ck( 'a later list the same day writes no second row', count( $GLOBALS['audit'] ), 1 );
+$GLOBALS['uid']           = 7;
+$GLOBALS['site_accounts'] = array();
 
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );

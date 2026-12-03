@@ -2160,7 +2160,7 @@ class WPCPM_Sponsor_Application {
 		$suppressed = false;
 
 		if ( self::STATE_NEW === $state || self::STATE_HELD === $state ) {
-			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, self::email_of( $values ) ) ) {
 				self::mail_applicant( $post_id );
 			} else {
 				self::add_signal( $post_id, 'mail-ceiling' );

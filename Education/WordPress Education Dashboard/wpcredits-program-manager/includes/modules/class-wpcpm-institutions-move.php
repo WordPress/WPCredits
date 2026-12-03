@@ -34,8 +34,8 @@
  *
  * **Nothing leaves.** No email (every assignment and lead is made with `$notify` false), no write to Airtable,
  * no sync started, no copy sent, no lead promoted. The read is personal data: nothing of it is kept in an
- * option, a transient or a log, and `save()` refuses a place in a repository or on the site and writes the
- * file for its owner alone.
+ * option, a transient or a log, and `save()` refuses a place in a repository or on the site, never writes over a
+ * file, and writes a new one for its owner alone.
  *
  * @package WPCredits_Program_Manager
  */
@@ -122,6 +122,44 @@ class WPCPM_Institutions_Move {
 
 	/** Where the summary tells the operator to keep a saved read. */
 	const SAVE_PLACE = '~/Projects/wpcredits-airtable-exit/';
+
+	/**
+	 * How `save()` closes its file to others: `chmod` but for a suite, which sets a stand-in here to prove that a
+	 * file that cannot be made private stops the save.
+	 *
+	 * @var callable
+	 */
+	private static $chmod = 'chmod';
+
+	/**
+	 * How `save()` writes and closes its file: `fwrite` and `fclose` but for a suite, which sets stand-ins here to
+	 * prove that a short write or a failed close leaves no half-written file.
+	 *
+	 * @var callable
+	 */
+	private static $fwrite = 'fwrite';
+
+	/**
+	 * See `$fwrite`.
+	 *
+	 * @var callable
+	 */
+	private static $fclose = 'fclose';
+
+	/**
+	 * The process's user for `save()`'s owner check: null for `posix_geteuid()`, but for a suite, which sets a
+	 * stand-in answering a user ID, or null for a process whose user cannot be read.
+	 *
+	 * @var mixed A callable, or null. Only a suite ever sets one.
+	 */
+	private static $process_user = null;
+
+	/**
+	 * A suite's hook into the steps of writing the file (`at()`); null on every real run.
+	 *
+	 * @var mixed A callable, or null. Only a suite ever sets one.
+	 */
+	private static $hook = null;
 
 	/**
 	 * Whether the import may run against a read made at this time.
@@ -295,11 +333,15 @@ class WPCPM_Institutions_Move {
 	 * Save a read to a file the operator alone can open.
 	 *
 	 * The file holds personal data, so it is refused inside the plugin's folder, inside WordPress's and inside any
-	 * git work tree, and written with mode 0600.
+	 * git work tree, and refused at a link. It is made by an exclusive create under a closed umask, so nothing is
+	 * written over or through, a hard link among the names already there: a name already there is refused, nothing
+	 * written and nothing changed. The open handle's mode and owner are checked before and after the write; a file
+	 * that cannot be made private, or is written short, is removed and the save stops.
 	 *
 	 * @param array  $read What `read()` returned.
 	 * @param string $path Where.
-	 * @return true|WP_Error `wpcpm_import_save_place`, `wpcpm_import_save_folder` or `wpcpm_import_save_write`.
+	 * @return true|WP_Error `wpcpm_import_save_place`, `wpcpm_import_save_folder`, `wpcpm_import_save_exists`,
+	 *                       `wpcpm_import_save_private` or `wpcpm_import_save_write`.
 	 */
 	public static function save( array $read, $path ) {
 		$path   = self::expanded( $path );
@@ -310,31 +352,151 @@ class WPCPM_Institutions_Move {
 		}
 
 		if ( self::in_repository_or_site( $folder ) ) {
-			return new WP_Error( 'wpcpm_import_save_place', __( 'That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.', 'wpcredits-program-manager' ) );
+			return self::save_place_refusal();
 		}
 
 		$target = $folder . '/' . basename( $path );
 
 		// A link would put the file wherever it points, a repository or the site among the places.
 		if ( is_link( $target ) ) {
-			return new WP_Error( 'wpcpm_import_save_place', __( 'That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.', 'wpcredits-program-manager' ) );
+			return self::save_place_refusal();
 		}
 
 		if ( file_exists( $target ) ) {
-			chmod( $target, 0600 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- The operator's own file of personal data, closed to others before it is written over.
+			return self::save_exists_refusal();
 		}
 
-		$mask    = umask( 0077 );
-		$written = file_put_contents( $target, self::encode( $read ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A local file the operator named on the command line, outside the site.
+		return self::write_private( $target, self::encode( $read ) . "\n" );
+	}
+
+	/**
+	 * Write a new file its owner alone can open: an exclusive create under a closed umask, then the open handle's
+	 * mode and owner checked before and after the write. A file this run made and could not finish is removed.
+	 *
+	 * @param string $target The file's real path, its folder already checked.
+	 * @param string $text   What it holds.
+	 * @return true|WP_Error `wpcpm_import_save_place`, `wpcpm_import_save_exists`, `wpcpm_import_save_private` or
+	 *                       `wpcpm_import_save_write`.
+	 */
+	private static function write_private( $target, $text ) {
+		if ( is_link( $target ) ) {
+			return self::save_place_refusal();
+		}
+
+		if ( file_exists( $target ) ) {
+			return self::save_exists_refusal();
+		}
+
+		self::at( 'create', $target );
+
+		// Made under a closed umask, so the file has no bit for group or others from its first instant: a handle
+		// opened on it then would read what is written later. The chmod below is the second guard.
+		$mask   = umask( 0077 );
+		$handle = fopen( $target, 'xb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- A new local file the operator named on the command line, outside the site; "x" never opens one that exists.
 		umask( $mask );
 
-		if ( false === $written ) {
+		if ( false === $handle ) {
+			// The exclusive create fails on anything that appeared at the name since the check above. What PHP
+			// remembers of the name from that check is dropped first, so the look is a new one.
+			clearstatcache( true, $target );
+
+			if ( file_exists( $target ) || is_link( $target ) ) {
+				return self::save_exists_refusal();
+			}
+
 			return new WP_Error( 'wpcpm_import_save_write', __( 'The file could not be written.', 'wpcredits-program-manager' ) );
 		}
 
-		chmod( $target, 0600 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod -- Personal data: the operator's alone.
+		self::at( 'created', $target );
+
+		if ( ! call_user_func( self::$chmod, $target, 0600 ) || ! self::is_private( $handle ) ) {
+			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- The handle opened above.
+			unlink( $target ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- This run's own new, empty file, made a moment ago by the exclusive create, which could not be made private.
+
+			return self::save_private_refusal();
+		}
+
+		self::at( 'write', $target );
+
+		$written = call_user_func( self::$fwrite, $handle, $text );
+		$private = self::is_private( $handle );
+		$closed  = call_user_func( self::$fclose, $handle );
+
+		if ( ! $private ) {
+			unlink( $target ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- This run's own file, open to others since it was checked: personal data may not sit there.
+
+			return self::save_private_refusal();
+		}
+
+		if ( strlen( $text ) !== $written || ! $closed ) {
+			unlink( $target ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- This run's own file, half written: left there, it would hold part of a read and refuse the next run at its name.
+
+			return new WP_Error( 'wpcpm_import_save_write', __( 'The file could not be written.', 'wpcredits-program-manager' ) );
+		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the file behind an open handle is its owner's alone, read from the handle itself (`fstat()`), so a
+	 * file put at the name in its place cannot pass for it: no permission bit for group or others, and owned by
+	 * the process's user where that user can be read.
+	 *
+	 * @phpstan-impure It reads the file's mode and owner each time: they can change between two looks.
+	 *
+	 * @param resource $handle The open file.
+	 * @return bool
+	 */
+	private static function is_private( $handle ) {
+		$stat = fstat( $handle );
+
+		if ( ! is_array( $stat ) || ! isset( $stat['mode'], $stat['uid'] ) || 0 !== ( (int) $stat['mode'] & 0077 ) ) {
+			return false;
+		}
+
+		$user = null !== self::$process_user ? call_user_func( self::$process_user ) : ( function_exists( 'posix_geteuid' ) ? posix_geteuid() : null );
+
+		return null === $user || (int) $user === (int) $stat['uid'];
+	}
+
+	/**
+	 * Run a suite's hook at a step of `write_private()`, when one is set: `create` (before the exclusive create),
+	 * `created` (right after it), `write` (before the text goes in).
+	 *
+	 * @param string $stage  The step.
+	 * @param string $target The file.
+	 */
+	private static function at( $stage, $target ) {
+		if ( null !== self::$hook ) {
+			call_user_func( self::$hook, $stage, $target );
+		}
+	}
+
+	/**
+	 * The refusal of a file that would sit in a repository or on the site, `save()`'s own.
+	 *
+	 * @return WP_Error `wpcpm_import_save_place`.
+	 */
+	private static function save_place_refusal() {
+		return new WP_Error( 'wpcpm_import_save_place', __( 'That file would sit in a repository or on the site. Save it under ~/Projects/wpcredits-airtable-exit/ instead.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The refusal of a saved read whose name is already taken: a file is never written over.
+	 *
+	 * @return WP_Error `wpcpm_import_save_exists`.
+	 */
+	private static function save_exists_refusal() {
+		return new WP_Error( 'wpcpm_import_save_exists', __( 'That file is already there. Choose another name, or remove it first.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The refusal of a saved read whose file could not be made its owner's alone; the file is removed.
+	 *
+	 * @return WP_Error `wpcpm_import_save_private`.
+	 */
+	private static function save_private_refusal() {
+		return new WP_Error( 'wpcpm_import_save_private', __( 'The file could not be made private to your account, so the read was not saved.', 'wpcredits-program-manager' ) );
 	}
 
 	/**

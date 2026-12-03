@@ -891,12 +891,108 @@ ck( 'a file of two hundred rows fits the day', WPCPM_Institution_Import::claim_r
 ck( 'and so does a second', WPCPM_Institution_Import::claim_rows( $HERE, 200 )['ok'], true );
 // All of them or none: a batch that would cross the line is refused whole, rather than let
 // part way in and stopped in the middle with half a school's term created.
-ck( 'a third that would cross the line is refused whole', WPCPM_Institution_Import::claim_rows( $HERE, 300 )['ok'], false );
+ck( 'a third that would cross the line is refused whole, in the words that say to send fewer, since rows are left', array( WPCPM_Institution_Import::claim_rows( $HERE, 300 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 300 )['problem'] ), array( false, 'rows_today' ) );
 ck( 'the day is untouched by that refusal', WPCPM_Institution_Import::rows_used( $HERE ), 400 );
 ck( 'and what does fit is still allowed', WPCPM_Institution_Import::claim_rows( $HERE, 200 )['ok'], true );
 
 // Once the day is full, a check is refused before a byte is parsed rather than after.
-ck( 'a full day refuses the next check up front', WPCPM_Institution_Import::may_check( $HERE )['problem'], 'rows_today' );
+ck( 'a full day refuses the next check up front, in the words that do not say to send fewer', WPCPM_Institution_Import::may_check( $HERE )['problem'], 'rows_full' );
+ck( 'and so does a list counted on a full day', WPCPM_Institution_Import::claim_rows( $HERE, 1 )['problem'], 'rows_full' );
+
+echo "\n=== Each account has ceilings of its own, beside the school's ===\n";
+
+ck( 'one account has the school\'s numbers, defined from them: five checks an hour and six hundred rows a day', array( WPCPM_Institution_Import::MEMBER_CHECKS_PER_HOUR, WPCPM_Institution_Import::MEMBER_ROWS_PER_DAY, WPCPM_Institution_Import::MEMBER_CHECKS_PER_HOUR === WPCPM_Institution_Import::CHECKS_PER_HOUR, WPCPM_Institution_Import::MEMBER_ROWS_PER_DAY === WPCPM_Institution_Import::ROWS_PER_DAY ), array( 5, 600, true, true ) );
+$source_now = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-import.php' );
+ck( 'and they are the school\'s constants, so they cannot drift', array( false !== strpos( $source_now, 'const MEMBER_CHECKS_PER_HOUR = self::CHECKS_PER_HOUR;' ), false !== strpos( $source_now, 'const MEMBER_ROWS_PER_DAY = self::ROWS_PER_DAY;' ) ), array( true, true ) );
+
+$THIRD = 'recTHIRD00000001';
+
+// What the account's ceiling still does: one account checking for two schools is held to five in all.
+$GLOBALS['opts'] = array();
+$by_one          = array();
+foreach ( array( $HERE, $HERE, $HERE, $ELSEWHERE, $ELSEWHERE, $THIRD ) as $school ) {
+	$by_one[] = WPCPM_Institution_Import::may_check( $school, 21 )['ok'];
+}
+ck( 'an account that checks for two schools is held to five checks an hour in all, and its sixth, at a third school, is refused', array( $by_one, WPCPM_Institution_Import::may_check( $THIRD, 21 )['problem'] ), array( array( true, true, true, true, true, false ), 'member_too_often' ) );
+ck( 'while another member of the first school still passes, to the school\'s five', array( WPCPM_Institution_Import::may_check( $HERE, 22 )['ok'], WPCPM_Institution_Import::may_check( $HERE, 22 )['ok'] ), array( true, true ) );
+ck( 'the school\'s sixth is refused for a third member, whose own place is given back', array( WPCPM_Institution_Import::may_check( $HERE, 23 )['problem'], WPCPM_Ceiling::count( WPCPM_Institution_Import::member_key( 'import-check', 23 ), HOUR_IN_SECONDS ) ), array( 'too_often', 0 ) );
+
+// The school's own ceilings, as they were: five checks an hour whoever asks.
+$GLOBALS['opts'] = array();
+$by_five         = array();
+for ( $i = 1; $i <= 6; $i++ ) {
+	$by_five[] = WPCPM_Institution_Import::may_check( $HERE, 30 + $i )['ok'];
+}
+ck( 'five checks an hour from five members are the school\'s five, and a sixth member is refused', $by_five, array( true, true, true, true, true, false ) );
+
+// One coordinator, one school: a list of three hundred checked, corrected and checked again fits the day.
+$GLOBALS['opts'] = array();
+ck( 'one account at one school checks three hundred rows and the same three hundred again', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'] ), array( true, true ) );
+
+$GLOBALS['opts'] = array();
+ck( 'an account that checks for two schools is held to six hundred rows a day in all', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 1, 21 )['problem'] ), array( true, true, 'member_rows_full' ) );
+ck( 'its next check is refused up front, under the same code for a full day', WPCPM_Institution_Import::may_check( $THIRD, 21 )['problem'], 'member_rows_full' );
+ck( 'and the refused row took nothing of the third school\'s day', WPCPM_Institution_Import::rows_used( $THIRD ), 0 );
+ck( 'an account with rows left is refused a list larger than them, and a list that fits passes', array( WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 250, 24 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 300, 24 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 100, 24 )['problem'], WPCPM_Institution_Import::claim_rows( $THIRD, 50, 24 )['ok'] ), array( true, true, 'member_rows_today', true ) );
+ck( 'the school\'s six hundred still hold over its members, and a list refused by them gives the member\'s rows back', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 22 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 1, 23 )['problem'], WPCPM_Ceiling::count( WPCPM_Institution_Import::member_key( 'import-rows', 23 ), DAY_IN_SECONDS ), WPCPM_Institution_Import::rows_used( $HERE ) ), array( true, 'rows_full', 0, 600 ) );
+ck( 'with no account named the school\'s ceilings are the only ones, as before', WPCPM_Institution_Import::claim_rows( 'recFOURTH0000001', 400 )['ok'], true );
+
+echo "\n=== A day of many rows that could not be imported is noted in the school's history ===\n";
+
+if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
+	class WPCPM_Institution_Audit {
+		const GROUND_MANAGER = 'manager';
+		const GROUND_MEMBER  = 'member';
+		const EVIDENCE_LIVE  = 'live';
+		public static function record( array $entry ) { $GLOBALS['audit'][] = $entry; return count( $GLOBALS['audit'] ); }
+	}
+}
+
+/** Checked rows: `$blocked` that could not be imported among `$fine` that could, each with a name and an address. */
+function checked_rows( $blocked, $fine = 0 ) {
+	static $n = 0;
+	$rows = array();
+	for ( $i = 0; $i < $blocked + $fine; $i++ ) {
+		++$n;
+		$rows[] = array(
+			'line'           => $i + 2,
+			'name'           => 'Invented Person ' . $n,
+			'email'          => 'person' . $n . '@example.edu',
+			'email_key'      => 'person' . $n . '@example.edu',
+			'verdict'        => $i < $blocked ? WPCPM_Institution_Import::BLOCKED : WPCPM_Institution_Import::OK,
+			'manager_reason' => $i < $blocked ? 'account on this site' : '',
+		);
+	}
+	return $rows;
+}
+
+$GLOBALS['opts']  = array();
+$GLOBALS['audit'] = array();
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 15, 40 ), 'member' );
+WPCPM_Institution_Import::note_unimportable( $HERE, 22, checked_rows( 5 ), 'member' );
+ck( 'twenty rows in a day that could not be imported write nothing; rows that could are not counted', array( WPCPM_Institution_Import::unimportable_today( $HERE ), $GLOBALS['audit'] ), array( 20, array() ) );
+WPCPM_Institution_Import::note_unimportable( $HERE, 22, checked_rows( 1, 3 ), 'member' );
+$noted = $GLOBALS['audit'][0] ?? array();
+ck( 'the twenty-first writes one row to the school\'s history, naming the account whose list passed twenty', array( count( $GLOBALS['audit'] ), $noted['kind'] ?? null, $noted['institution'] ?? null, $noted['actor'] ?? null, $noted['subject'] ?? null, $noted['ground'] ?? null, $noted['data'] ?? null ), array( 1, WPCPM_Institution_Import::LOG_UNIMPORTABLE, $HERE, 22, '22', 'member', array( 'rows' => 21, 'user' => 22 ) ) );
+ck( 'saying how many in the history\'s words', $noted['message'] ?? null, '21 rows of that day\'s lists could not be imported by the time of this check.' );
+$row_text = serialize( $noted );
+ck( 'the row holds no student\'s address and no name', array( strpos( $row_text, '@' ), stripos( $row_text, 'Invented' ), stripos( $row_text, 'example.edu' ) ), array( false, false, false ) );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 30 ), 'member' );
+ck( 'a second list the same day writes no second row, though it is counted', array( count( $GLOBALS['audit'] ), WPCPM_Institution_Import::unimportable_today( $HERE ) ), array( 1, 51 ) );
+WPCPM_Institution_Import::note_unimportable( $ELSEWHERE, 9, checked_rows( 21 ), 'manager' );
+ck( 'another school counts its own, and its row says the Administrator\'s ground it was checked on', array( count( $GLOBALS['audit'] ), $GLOBALS['audit'][1]['institution'] ?? null, $GLOBALS['audit'][1]['ground'] ?? null, $GLOBALS['audit'][1]['data'] ?? null ), array( 2, $ELSEWHERE, 'manager', array( 'rows' => 21, 'user' => 9 ) ) );
+WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 20 ), 'member' );
+$next_day = count( $GLOBALS['audit'] );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 1 ), 'member' );
+ck( 'the next day counts afresh, and writes its own row once it passes twenty', array( $next_day, count( $GLOBALS['audit'] ), $GLOBALS['audit'][2]['data']['rows'] ?? null ), array( 2, 3, 21 ) );
+WPCPM_Ceiling::for_tests( null );
+$GLOBALS['opts']  = array();
+$GLOBALS['audit'] = array();
+WPCPM_Institution_Import::note_unimportable( $THIRD, 21, checked_rows( 40 ), 'member' );
+ck( 'a single list of forty writes the one row at forty, in the same words', array( count( $GLOBALS['audit'] ), $GLOBALS['audit'][0]['data']['rows'] ?? null, $GLOBALS['audit'][0]['message'] ?? null ), array( 1, 40, '40 rows of that day\'s lists could not be imported by the time of this check.' ) );
+$GLOBALS['opts'] = array();
+ck( 'a list with none that could not be imported counts nothing and writes nothing', array( WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 0, 25 ), 'member' ), WPCPM_Institution_Import::unimportable_today( $HERE ) ), array( false, 0 ) );
 
 echo "\n=== A list of names is not kept forever ===\n";
 

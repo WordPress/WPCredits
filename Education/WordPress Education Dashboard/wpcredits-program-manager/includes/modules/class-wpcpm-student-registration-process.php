@@ -23,7 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * 3. Airtable is asked for the Students rows that have the address. A row, or more than one, is
  *    `already` too, keeping the answers and the name for the Administrator who reads it, unless this
  *    very registration sent a create whose answer was lost and exactly one row has the address now:
- *    that row is the one it wrote (Ruling 9).
+ *    that row is the one it wrote (Ruling 9). With no Students row, the Students Reports rows are
+ *    asked for the address the same way, and a row there is `already` as well, the answers kept.
  * 4. Otherwise one Students row is created from the answers, and the student is sent the received
  *    email. The row is never changed or deleted afterwards, and nothing else is written to Airtable.
  *
@@ -309,6 +310,22 @@ final class WPCPM_Student_Registration_Process {
 			return WPCPM_Student_Registration::STATE_ALREADY;
 		}
 
+		// 3b. The Students Reports rows that have it: a student the program already knows under this
+		// address on that side is registered already too, and no Students row is made for it.
+		// Filed with no rows, since the Registrations tab links the rows it keeps as Students rows, and
+		// with `found_on` set, so the tab can say in words where the address was found.
+		$reports = WPCPM_Student_Airtable_Row::find_report_by_email( $address, $airtable );
+
+		if ( is_wp_error( $reports ) ) {
+			return self::failed_try( $post_id, $reports->get_error_message(), $now, $failed, $queued );
+		}
+
+		if ( array() !== $reports ) {
+			self::file_already( $post_id, $address, array(), false, 'reports' );
+
+			return WPCPM_Student_Registration::STATE_ALREADY;
+		}
+
 		// 4. The row.
 		$table = WPCPM_Student_Airtable_Row::students_table( $airtable );
 
@@ -405,9 +422,10 @@ final class WPCPM_Student_Registration_Process {
 	 * @param string   $address The address, as typed.
 	 * @param string[] $records The Students rows that have it.
 	 * @param bool     $forget  Whether the answers and the name go.
+	 * @param string   $found_on `reports` when a Students Reports row held the address, else ''.
 	 * @return bool False when WordPress refused to take the name off, and nothing was filed.
 	 */
-	private static function file_already( $post_id, $address, array $records, $forget ) {
+	private static function file_already( $post_id, $address, array $records, $forget, $found_on = '' ) {
 		if ( $forget ) {
 			$updated = wp_update_post(
 				wp_slash(
@@ -427,7 +445,14 @@ final class WPCPM_Student_Registration_Process {
 			delete_post_meta( $post_id, WPCPM_Student_Registration::META_FIELDS );
 		}
 
-		WPCPM_Student_Registration::set_state( $post_id, WPCPM_Student_Registration::STATE_ALREADY, array( 'records' => array_values( $records ) ) );
+		WPCPM_Student_Registration::set_state(
+			$post_id,
+			WPCPM_Student_Registration::STATE_ALREADY,
+			array(
+				'records'  => array_values( $records ),
+				'found_on' => (string) $found_on,
+			)
+		);
 		self::announce( $post_id, self::MAIL_ALREADY, $address, array() );
 
 		return true;
@@ -462,7 +487,8 @@ final class WPCPM_Student_Registration_Process {
 
 	/**
 	 * Send one of the three emails, once, and keep what became of it: `sent`, `ceiling` (the day's
-	 * limit was spent, so none went) or `failed` (the mail layer refused it). The second and third
+	 * limit was spent, or the address's own three a day across the forms, so none went) or `failed`
+	 * (the mail layer refused it). The second and third
 	 * leave a signal on the registration for the Registrations tab.
 	 *
 	 * @param int    $post_id The registration.
@@ -474,7 +500,7 @@ final class WPCPM_Student_Registration_Process {
 		$mail   = 'ceiling';
 		$signal = self::SIGNAL_MAIL_CEILING;
 
-		if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+		if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, $address ) ) {
 			$contact = WPCPM_Mail_Templates::program_contact();
 			$build   = static function () use ( $mail_id, $values, $contact ) {
 				return WPCPM_Mail_Templates::mail( $mail_id, $values, array( 'headers' => '' !== $contact ? array( 'Reply-To: ' . $contact ) : array() ) );

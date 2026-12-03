@@ -100,6 +100,13 @@ class WPCPM_Airtable {
 	public static function flatten( $value ) {
 		return is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value;
 	}
+	// The real client's two rules: what a record ID looks like, and the record IDs out of a link cell.
+	public static function is_record_id( $value ) {
+		return is_scalar( $value ) && 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) );
+	}
+	public static function link_ids( $value ) {
+		return is_array( $value ) ? array_values( array_filter( $value, static function ( $item ) { return is_string( $item ) && 0 === strpos( $item, 'rec' ); } ) ) : array();
+	}
 	public function fetch_schema() {
 		return new WP_Error( 'wpcpm_airtable_error', 'No schema scope.' );
 	}
@@ -111,6 +118,18 @@ class WPCPM_Airtable {
 class WPCPM_Program {
 	public static function label( $status ) {
 		return trim( (string) $status );
+	}
+	public static function track( $status ) {
+		return '150h';
+	}
+}
+
+/** A client that answers each table with the rows a check gives it, one page. */
+class Rows_Airtable extends WPCPM_Airtable {
+	public $rows;
+	public function __construct( array $rows ) { $this->rows = $rows; }
+	public function fetch_page( $table, array $args ) {
+		return array( 'records' => isset( $this->rows[ $table ] ) ? $this->rows[ $table ] : array(), 'offset' => null );
 	}
 }
 // The site's rule (`WPCPM_Sponsors_Index::is_test_name()`): the word TEST, in capitals, first.
@@ -614,6 +633,80 @@ ck( 'and the saved state is still at assign: the run was not marked done', get_o
 echo "\n=== The report's row ===\n";
 $screen = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors.php' );
 ck( 'the stat told is labelled Mentors emailed about assigned students', false !== strpos( $screen, "'told'             => __( 'Mentors emailed about assigned students', 'wpcredits-program-manager' )," ), true );
+
+echo "\n=== A student whose two rows name different schools ===\n";
+
+/**
+ * The reports, Students and assign steps of one run, over rows of the check's making: the two read
+ * steps as a tick runs them, through a client that answers each table with the rows given, then the
+ * assign step. One mentor, record( 1 ), with an account.
+ */
+function through_assign( array $reports, array $students ) {
+	$state           = assign_state( 1, array(), true );
+	$state['phase']  = 'reports';
+	$client          = new Rows_Airtable( array( 'Reports' => $reports, 'Students' => $students ) );
+	$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( WPCPM_Mentors_Sync::OPT_LOCK => 1 ) );
+	$take            = new ReflectionMethod( 'WPCPM_Mentors_Sync', 'acquire_lock' );
+	$take->invoke( null );
+
+	foreach ( array( 'phase_reports', 'phase_students' ) as $phase ) {
+		$step = new ReflectionMethod( 'WPCPM_Mentors_Sync', $phase );
+		$step->invokeArgs( null, array( &$state, $client, WPCPM_Settings::get() ) );
+	}
+
+	assign( $state );
+
+	return $state;
+}
+
+$school_a = 'recINSTSCHOOLA001';
+$school_b = 'recINSTSCHOOLB001';
+$report_of = static function ( $id, $email, $school ) use ( $school_a ) {
+	$cells = array( 'Name' => 'Pat Example', 'Email' => $email, 'Status' => 'In Sensei', 'Mentor' => array( record( 1 ) ) );
+	if ( '' !== $school ) { $cells['Educational institution'] = array( $school ); }
+	return array( 'id' => $id, 'fields' => $cells );
+};
+$student_of = static function ( $id, $email, $school ) {
+	$cells = array( 'Email' => $email, 'Tutor ' => 'Marker Tutor', 'Your field of study' => 'Marker Study', 'Accessibility needs' => 'Marker Access' );
+	if ( '' !== $school ) { $cells['Educational Institutions'] = array( $school ); }
+	return array( 'id' => $id, 'fields' => $cells );
+};
+$mentee_three = static function () {
+	$rows = (array) get_user_meta( 1001, WPCPM_Mentors_Sync::META_MENTEES, true );
+	$row  = isset( $rows[0] ) && is_array( $rows[0] ) ? $rows[0] : array();
+	return array( $row['tutor'] ?? null, $row['field_of_study'] ?? null, $row['accessibility'] ?? null );
+};
+$markers_written = static function () {
+	$all = json_encode( array( $GLOBALS['umeta'], $GLOBALS['opts'] ) );
+	return array( false !== strpos( $all, 'Marker Tutor' ), false !== strpos( $all, 'Marker Study' ), false !== strpos( $all, 'Marker Access' ) );
+};
+
+fresh();
+through_assign( array( $report_of( 'recRSPLIT00000001', 'split@example.org', $school_b ) ), array( $student_of( 'recSSPLIT00000001', 'split@example.org', $school_a ) ) );
+ck( 'the report row at one school and the Students row at another: the mentee row has the three empty', $mentee_three(), array( '', '', '' ) );
+ck( 'and no option or meta the run wrote holds any of the Students row\'s three values', $markers_written(), array( false, false, false ) );
+
+fresh();
+through_assign(
+	array( $report_of( 'recRSPLIT00000002', 'twice@example.org', $school_a ) ),
+	array( $student_of( 'recSSPLIT00000002', 'twice@example.org', $school_a ), $student_of( 'recSSPLIT00000003', 'Twice@Example.org', $school_b ) )
+);
+ck( 'two Students rows of one address that disagree with each other: a conflict too, the three empty', array( $mentee_three(), $markers_written() ), array( array( '', '', '' ), array( false, false, false ) ) );
+
+fresh();
+through_assign( array( $report_of( 'recRAGREE00000001', 'agree@example.org', $school_a ) ), array( $student_of( 'recSAGREE00000001', 'agree@example.org', $school_a ) ) );
+ck( 'a pair that agrees: the three are copied, as before', $mentee_three(), array( 'Marker Tutor', 'Marker Study', 'Marker Access' ) );
+
+fresh();
+through_assign( array( $report_of( 'recRBLANK00000001', 'blank-s@example.org', $school_b ) ), array( $student_of( 'recSBLANK00000001', 'blank-s@example.org', '' ) ) );
+ck( 'a Students row with no school: copied, as before', $mentee_three(), array( 'Marker Tutor', 'Marker Study', 'Marker Access' ) );
+
+fresh();
+through_assign( array( $report_of( 'recRBLANK00000002', 'blank-r@example.org', '' ) ), array( $student_of( 'recSBLANK00000002', 'blank-r@example.org', $school_a ) ) );
+ck( 'a report row with no school: copied, as before', $mentee_three(), array( 'Marker Tutor', 'Marker Study', 'Marker Access' ) );
+ck( 'and the stored mentee row keeps its shape: no key of the join is left on it',
+	array_keys( (array) ( get_user_meta( 1001, WPCPM_Mentors_Sync::META_MENTEES, true )[0] ?? array() ) ),
+	array( 'record_id', 'name', 'email', 'status', 'is_past', 'start', 'end', 'institution', 'profile', 'username', 'slack', 'team', 'website', 'hours', 'link', 'tutor', 'field_of_study', 'accessibility' ) );
 
 echo "\n=== A dry run ===\n";
 $cli = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cli.php' );

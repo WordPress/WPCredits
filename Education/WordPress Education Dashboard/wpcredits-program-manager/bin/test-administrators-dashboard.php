@@ -585,6 +585,7 @@ class WPCPM_Institution_Application {
 	const META_STATE = '_wpcpm_app_state'; const META_COUNTRY = '_wpcpm_app_country'; const META_COUNTRY_NAME = '_wpcpm_app_country_name';
 	const META_ASSIGNED = '_wpcpm_app_assigned'; const META_MANAGER = '_wpcpm_app_manager';
 	const META_FIELDS = '_wpcpm_app_fields'; const META_CONSENT = '_wpcpm_app_consent'; const META_SITE = '_wpcpm_app_site';
+	const META_VERIFIED = '_wpcpm_app_verified'; const META_RECORD = '_wpcpm_app_record'; const META_USER = '_wpcpm_app_user';
 	/**
 	 * The form's questions in the order it asks them, at the spec's shape the answers table reads: the
 	 * thirteen keyed by Airtable column, and the five kept on the site since 1.123.29, flagged `site`.
@@ -666,7 +667,16 @@ class WPCPM_Institutions {
 	 * what the screen's queue draws.
 	 */
 	public function render_application_answers( WP_Post $post ) { ( new WPCPM_Test_Real_Institutions() )->render_application_answers( $post ); }
+	/** A stage, how a school matched and how many members it has, in the screen's words: the real class's, read in below. */
+	public static function stage_label( $stage ) { return WPCPM_Test_Real_Institutions::stage_label( $stage ); }
+	public static function match_words( $by ) { return WPCPM_Test_Real_Institutions::match_words( $by ); }
+	public static function member_words( $count ) { return WPCPM_Test_Real_Institutions::member_words( $count ); }
 	public function render_application_actions( WP_Post $post, $state, $return = '' ) {
+		// The real Decide area, for the checks that draw an application as an Administrator gets it.
+		if ( ! empty( $GLOBALS['real_decide'] ) ) {
+			( new WPCPM_Test_Real_Institutions() )->render_application_actions( $post, $state, $return );
+			return;
+		}
 		// On the parts the real one prints one Decide area (bin/test-institutions-screen.php draws it); this one prints
 		// the same area through the real helper, Approve at once and, for a new one, Mark as spam with its question.
 		if ( WPCPM_UI::on() ) {
@@ -703,6 +713,35 @@ class WPCPM_Institutions {
 }
 class WPCPM_Modules {
 	public static function get( $id ) { return 'institutions' === $id ? new WPCPM_Institutions() : null; }
+}
+// What the real Decide area reads (its checks draw it through the class read in below), where WordPress has it.
+if ( ! function_exists( 'sanitize_email' ) ) {
+	function sanitize_email( $s ) { return trim( (string) $s ); }
+}
+// The Administrator Dashboard is a front-end page.
+if ( ! function_exists( 'is_admin' ) ) {
+	function is_admin() { return false; }
+}
+if ( ! function_exists( 'is_email' ) ) {
+	function is_email( $s ) { return (bool) filter_var( (string) $s, FILTER_VALIDATE_EMAIL ); }
+}
+/** One institution's Manage members view on the Institutions screen, as the real class builds its address. */
+class WPCPM_Institution_People {
+	public static function manager_url( $record_id ) { return admin_url( 'admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . rawurlencode( trim( (string) $record_id ) ) ); }
+}
+/**
+ * What an approval would do with a school the site already has, as a check says it: the verdict itself is
+ * bin/test-institution-approval.php's. Null with the setting off, as the real one answers; every ask is recorded,
+ * so a check can say none was made.
+ */
+class WPCPM_Institution_Approval {
+	public static function join_preview( $application_id ) {
+		$GLOBALS['join_previews'][] = (int) $application_id;
+		if ( ! WPCPM_Institutions_Index::on_site() ) {
+			return null;
+		}
+		return $GLOBALS['join_preview'][ (int) $application_id ] ?? null;
+	}
 }
 class WPCPM_Institution_Agreement {
 	const POST_TYPE = 'wpcpm_agreement'; const META_INSTITUTION = '_wpcpm_agr_institution'; const META_STATE = '_wpcpm_agr_state'; const META_NOTE = '_wpcpm_agr_note';
@@ -2036,6 +2075,162 @@ if ( preg_match_all( '#<article class="wpcpm-administrator__item wpcpm-applicati
 	$app_rows = array_combine( $app_found[1], $app_found[2] );
 }
 $held_note = '<p class="wpcpm-administrator__note">Held by the anti-spam checks. Open it on the Institutions screen to read which.</p>';
+
+echo "\n=== A school the site already has, on the applications card ===\n";
+
+// With the setting on (the index is on the site), an open application that matches a school of the index says so
+// above its Decide area, in one line drawn with the parts' line above a form. With the setting off the card makes no
+// read (no preview is asked) and is drawn exactly as today; so is one with no match.
+$join_card = static function () use ( $data ) {
+	$GLOBALS['users'][12] = new WP_User( 12, 'Beata Admin', 'beata.admin@example.test' );
+	$GLOBALS['manage']    = array( 3, 12 );
+	$html                 = capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_applications( $data['applications'] ); } );
+	$GLOBALS['manage']    = array( 3 );
+	return $html;
+};
+$join_school = static function ( array $over ) {
+	return array_merge( array( 'record' => 'recEXA00000000003', 'name' => 'Example Norte Institute', 'stage' => 'Confirmed', 'by' => 'name', 'members' => 0, 'refusal' => '', 'reason' => '', 'begun' => false ), $over );
+};
+$join_line_of = static function ( $html ) {
+	return preg_match( '#<p class="wpcpm-ui-intro">The site already has this school: .*?</p>#', (string) $html, $m ) ? $m[0] : '';
+};
+
+$GLOBALS['join_previews'] = array();
+$GLOBALS['join_preview']  = array( 501 => $join_school( array( 'members' => 2, 'refusal' => 'wpcpm_app_has_member', 'reason' => 'The reason.' ) ) );
+$join_off                 = $join_card();
+// The digest is the card's markup as the code before this line was drawn it, from this fixture.
+ck( 'with the setting off the card asks for no preview and is drawn exactly as today', array( $GLOBALS['join_previews'], $join_off === $apps, md5( $join_off ), $join_line_of( $join_off ) ), array( array(), true, '9342a539179d56ceed97b9e9bb7400a5', '' ) );
+
+$GLOBALS['on_site']      = true;
+$GLOBALS['join_preview'] = array();
+$join_none               = $join_card();
+ck( 'with the setting on and no school matched, the card is drawn exactly as today', array( md5( $join_none ), $join_line_of( $join_none ) ), array( '9342a539179d56ceed97b9e9bb7400a5', '' ) );
+
+$join_href = 'https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=recEXA00000000003';
+$join_cases = array(
+	'its name, no members'                          => array( array( 'by' => 'name', 'members' => 0 ), '(Confirmed, no members), matched by its name.' ),
+	'its contact email, 1 member'                   => array( array( 'by' => 'email', 'members' => 1, 'stage' => 'Info Sent' ), '(Info Sent, 1 member), matched by its contact email.' ),
+	'its name and its contact email, three members' => array( array( 'by' => 'both', 'members' => 3, 'stage' => '' ), '(No stage, 3 members), matched by its name and its contact email.' ),
+);
+foreach ( $join_cases as $why => $case ) {
+	$GLOBALS['join_preview'] = array( 501 => $join_school( $case[0] ) );
+	$join_html               = $join_card();
+	ck( "with the setting on, a match by $why: the line names the school linked to its page on the Institutions screen, its stage and members, how it matched, and that approving joins it",
+		$join_line_of( $join_html ),
+		'<p class="wpcpm-ui-intro">The site already has this school: <a href="' . $join_href . '">Example Norte Institute</a> ' . $case[1] . ' Approving joins this applicant to it and makes no new school.</p>' );
+}
+ck( 'the line is above the decisions, inside the application it is about, and on that one alone', array(
+	before_in( $join_html, 'Approving joins this applicant', 'name="wpcpm_application" value="501"' ),
+	before_in( $join_html, 'id="wpcpm-application-501"', 'Approving joins this applicant' ),
+	substr_count( $join_html, 'The site already has this school' ),
+), array( true, true, 1 ) );
+
+foreach ( array( 'wpcpm_app_has_member' => 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.', 'wpcpm_app_name_only' => 'A school of this name is already a partner on the site, and this address is not its contact email. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ) as $join_code => $join_reason ) {
+	$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'members' => 'wpcpm_app_has_member' === $join_code ? 2 : 0, 'refusal' => $join_code, 'reason' => $join_reason ) ) );
+	$join_html               = $join_card();
+	ck( "with the setting on, a match the press would refuse ($join_code): the line says why in place of the join, without \"Nothing was done.\"",
+		$join_line_of( $join_html ),
+		'<p class="wpcpm-ui-intro">The site already has this school: <a href="' . $join_href . '">Example Norte Institute</a> (Confirmed, ' . ( 'wpcpm_app_has_member' === $join_code ? '2 members' : 'no members' ) . '), matched by its name. ' . $join_reason . '</p>' );
+}
+
+// A school kept on the application by an earlier press that neither key matches any more: the line names it with no
+// "matched by" part.
+$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'by' => '' ) ) );
+ck( 'with the setting on, a school no key matches any more: the line says no "matched by"',
+	$join_line_of( $join_card() ),
+	'<p class="wpcpm-ui-intro">The site already has this school: <a href="' . $join_href . '">Example Norte Institute</a> (Confirmed, no members). Approving joins this applicant to it and makes no new school.</p>' );
+
+// An approval begun earlier that can no longer join its school: the line names the school and stops there. The
+// advice to ask or reject is for after the undoing, and the mark beside Undo the approval says what to press.
+$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'members' => 2, 'begun' => true, 'refusal' => 'wpcpm_app_has_member', 'reason' => 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ) ) );
+ck( 'with the setting on, an approval begun earlier that cannot be finished: the line names the school and gives no advice to reject',
+	$join_line_of( $join_card() ),
+	'<p class="wpcpm-ui-intro">The site already has this school: <a href="' . $join_href . '">Example Norte Institute</a> (Confirmed, 2 members), matched by its name.</p>' );
+$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'begun' => true ) ) );
+ck( 'and one begun earlier that can still be finished says it joins, as a new press does',
+	$join_line_of( $join_card() ),
+	'<p class="wpcpm-ui-intro">The site already has this school: <a href="' . $join_href . '">Example Norte Institute</a> (Confirmed, no members), matched by its name. Approving joins this applicant to it and makes no new school.</p>' );
+
+// The two states as an Administrator gets them: the card drawn with the Institutions screen's real Decide area
+// (`render_open_decisions()` as the card calls it, through the class read in above), kept for the layout harness.
+$GLOBALS['real_decide']  = true;
+$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'by' => 'email', 'members' => 0 ) ) );
+$join_real_will          = $join_card();
+$GLOBALS['join_preview'] = array( 501 => $join_school( array( 'members' => 2, 'refusal' => 'wpcpm_app_has_member', 'reason' => 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ) ) );
+$join_real_wont          = $join_card();
+unset( $GLOBALS['real_decide'] );
+// Read inside the application's own article: the card holds another open one, drawn with its own decisions.
+$join_posts = static function ( $html ) {
+	$html = preg_match( '#<article class="[^"]*wpcpm-application[^"]*" id="wpcpm-application-501">.*?</article>#s', (string) $html, $m ) ? $m[0] : '';
+	$out  = array();
+	foreach ( array( 'resend', 'approve', 'info', 'reject', 'spam' ) as $verb ) {
+		$out[ $verb ] = substr_count( (string) $html, 'name="action" value="wpcpm_app_' . ( 'resend' === $verb ? 'resend_link' : $verb ) . '"' );
+	}
+	return $out;
+};
+ck( 'drawn with the real Decide area, a match that will be joined has the real Approve asking to join, beside the other real decisions', array(
+	$join_posts( $join_real_will ),
+	has( $join_real_will, 'data-wpcpm-confirm="' . esc_attr( 'Join Uni Nueva to the school the site already has, Example Norte Institute, and email a password-set link to office@example.test?' ) . '"' ),
+	has( $join_real_will, 'id="wpcpm-decide-app-501"' ),
+), array( array( 'resend' => 1, 'approve' => 1, 'info' => 1, 'reject' => 1, 'spam' => 1 ), true, true ) );
+ck( 'drawn with the real Decide area, a match that cannot be joined says why, has no Approve, and keeps the decisions that stay', array(
+	$join_posts( $join_real_wont ),
+	has( $join_real_wont, 'an application cannot join it.' ),
+	has( $join_real_wont, 'id="wpcpm-decide-app-501"' ),
+), array( array( 'resend' => 1, 'approve' => 0, 'info' => 1, 'reject' => 1, 'spam' => 1 ), true, true ) );
+// The confirmation link's button, by the parts' classes: a bare part's button is the primary.
+$join_link_kind = static function ( $html ) {
+	if ( ! preg_match( '#<article class="[^"]*wpcpm-application[^"]*" id="wpcpm-application-501">.*?</article>#s', (string) $html, $item ) || ! preg_match( '#<form\b(?:(?!</form>).)*?name="action" value="wpcpm_app_resend_link"(?:(?!</form>).)*?<button[^>]*class="([^"]*)"#s', $item[0], $m ) ) {
+		return '';
+	}
+	return false !== strpos( ' ' . $m[1] . ' ', ' wpcpm-btn--secondary ' ) ? 'secondary' : 'primary';
+};
+ck( 'in the two cases kept for the layout, the confirmation link is the primary when the join goes through and a secondary when it is refused', array( $join_link_kind( $join_real_will ), $join_link_kind( $join_real_wont ) ), array( 'primary', 'secondary' ) );
+// The same two states for an application whose address is confirmed: Approve the primary with the Join question,
+// or, refused, no primary at all.
+$GLOBALS['pmeta'][501]['_wpcpm_app_verified'] = (string) ( time() - 86400 );
+$GLOBALS['real_decide']                     = true;
+$GLOBALS['join_preview']                    = array( 501 => $join_school( array( 'by' => 'email', 'members' => 0 ) ) );
+$join_conf_will                             = $join_card();
+$GLOBALS['join_preview']                    = array( 501 => $join_school( array( 'members' => 2, 'refusal' => 'wpcpm_app_has_member', 'reason' => 'This school already has members on the site, so an application cannot join it. Ask the applicant a question or reject the application; a member of the school, or an Administrator, can invite this person.' ) ) );
+$join_conf_wont                             = $join_card();
+unset( $GLOBALS['real_decide'], $GLOBALS['pmeta'][501]['_wpcpm_app_verified'] );
+// Every button in the application's own article, by kind, as the parts' classes give it (a bare part's button is the
+// primary), with its words.
+$join_buttons = static function ( $html ) {
+	$item = preg_match( '#<article class="[^"]*wpcpm-application[^"]*" id="wpcpm-application-501">.*?</article>#s', (string) $html, $m ) ? $m[0] : '';
+	$out  = array();
+	if ( preg_match_all( '#<button[^>]*class="([^"]*)"[^>]*>(.*?)</button>#s', $item, $found, PREG_SET_ORDER ) ) {
+		foreach ( $found as $button ) {
+			$class = ' ' . $button[1] . ' ';
+			if ( false === strpos( $class, ' wpcpm-btn ' ) ) {
+				continue;
+			}
+			$kind  = false !== strpos( $class, ' wpcpm-btn--danger ' ) ? 'danger' : ( false !== strpos( $class, ' wpcpm-btn--secondary ' ) ? 'secondary' : ( false !== strpos( $class, ' wpcpm-btn--quiet ' ) ? 'quiet' : 'primary' ) );
+			$out[] = $kind . ': ' . trim( strip_tags( $button[2] ) );
+		}
+	}
+	return $out;
+};
+ck( 'a confirmed address that will be joined: Approve is the primary, asking to join the school', array(
+	array_values( array_filter( $join_buttons( $join_conf_will ), static function ( $b ) { return 0 === strpos( $b, 'primary: ' ); } ) ),
+	has( $join_conf_will, 'data-wpcpm-confirm="' . esc_attr( 'Join Uni Nueva to the school the site already has, Example Norte Institute, and email a password-set link to office@example.test?' ) . '"' ),
+	$join_posts( $join_conf_will ),
+), array( array( 'primary: Approve' ), true, array( 'resend' => 0, 'approve' => 1, 'info' => 1, 'reject' => 1, 'spam' => 1 ) ) );
+ck( 'a confirmed address that cannot be joined: no primary at all, and the decisions that stay', array(
+	array_values( array_filter( $join_buttons( $join_conf_wont ), static function ( $b ) { return 0 === strpos( $b, 'primary: ' ); } ) ),
+	$join_posts( $join_conf_wont ),
+), array( array(), array( 'resend' => 0, 'approve' => 0, 'info' => 1, 'reject' => 1, 'spam' => 1 ) ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution applications: a confirmed address that will be joined', $join_conf_will, 'administrator' );
+	wpcpm_layout_keep( 'Institution applications: a confirmed address that cannot be joined', $join_conf_wont, 'administrator' );
+}
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Institution applications: a match that will be joined', $join_real_will, 'administrator' );
+	wpcpm_layout_keep( 'Institution applications: a match that cannot be joined', $join_real_wont, 'administrator' );
+}
+$GLOBALS['on_site'] = false;
+unset( $GLOBALS['join_preview'], $GLOBALS['join_previews'] );
 
 // "Read the application" folds in the Institutions screen's own answers table, drawn by its real
 // method (read in above): every question in the form's order, the five kept on the site since

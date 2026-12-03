@@ -1179,7 +1179,12 @@ final class WPCPM_Institution_Import_Form {
 			self::refuse( $batch['problem'], array(), $institution, $batch['field'] );
 		}
 
-		$allowed = WPCPM_Institution_Import::may_check( $institution );
+		// The school's ceilings, and the account's own beside them for a member. An Administrator
+		// checks for many schools, so a limit made for one school's member is not theirs: the
+		// school's ceilings hold them alone. The one-student boxes reach here too, as a list of
+		// one (`single_row_text()`).
+		$member  = current_user_can( WPCPM_Roles::CAP_MANAGE ) ? 0 : get_current_user_id();
+		$allowed = WPCPM_Institution_Import::may_check( $institution, $member );
 
 		if ( empty( $allowed['ok'] ) ) {
 			self::refuse( $allowed['problem'], array(), $institution );
@@ -1204,7 +1209,7 @@ final class WPCPM_Institution_Import_Form {
 			self::refuse( 'parse-' . $parsed['problem'], $parsed['detail'], $institution, $sent['field'] );
 		}
 
-		$claimed = WPCPM_Institution_Import::claim_rows( $institution, count( $parsed['rows'] ) );
+		$claimed = WPCPM_Institution_Import::claim_rows( $institution, count( $parsed['rows'] ), $member );
 
 		if ( empty( $claimed['ok'] ) ) {
 			self::refuse( $claimed['problem'], array(), $institution );
@@ -1221,6 +1226,13 @@ final class WPCPM_Institution_Import_Form {
 			// looking for a permissions fault that does not exist.
 			self::refuse( 'unreadable', array(), $institution );
 		}
+
+		WPCPM_Institution_Import::note_unimportable(
+			$institution,
+			get_current_user_id(),
+			$checked,
+			current_user_can( WPCPM_Roles::CAP_MANAGE ) ? WPCPM_Institution_Audit::GROUND_MANAGER : WPCPM_Institution_Audit::GROUND_MEMBER
+		);
 
 		$staged = WPCPM_Institution_Import::stage( $institution, get_current_user_id(), $batch['values'], $checked, $parsed['unknown'] );
 
@@ -1919,6 +1931,14 @@ final class WPCPM_Institution_Import_Form {
 			'already-staged'       => __( 'There is already a list waiting. Look at it or throw it away before sending another.', 'wpcredits-program-manager' ),
 			'too_often'            => __( 'That is several checks in a short time. Try again in an hour.', 'wpcredits-program-manager' ),
 			'rows_today'           => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow, or send fewer.', 'wpcredits-program-manager' ),
+			// A member's own two limits, beside the school's: the hour's sentence is the school's,
+			// which is as true of one person, and the day's says it is the person's, with rows that
+			// may still be left for a shorter list.
+			'member_too_often'     => __( 'That is several checks in a short time. Try again in an hour.', 'wpcredits-program-manager' ),
+			'member_rows_today'    => __( 'That is more students than one person can check in a day. Try again tomorrow, or send fewer.', 'wpcredits-program-manager' ),
+			// The same two days when they are already full: no list fits, so neither says to send fewer.
+			'rows_full'            => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
+			'member_rows_full'     => __( 'That is more students than one person can check in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
 			'bad-program'          => __( 'Choose the program these students are joining.', 'wpcredits-program-manager' ),
 			'program-ungated'      => __( 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.', 'wpcredits-program-manager' ),
 			'bad-start'            => __( 'Give the date these students start, as a date.', 'wpcredits-program-manager' ),

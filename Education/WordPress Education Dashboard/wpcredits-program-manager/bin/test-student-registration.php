@@ -204,6 +204,7 @@ function reset_world() {
 	$GLOBALS['opts']     = array();
 	$GLOBALS['settings'] = array(
 		'students_table'                => 'tblSTUDENTS000001',
+		'reports_table'                 => 'tblREPORTS0000001',
 		'base_id'                       => 'appTESTBASE000001',
 		'api_token'                     => 'patTESTNOTAREALTOKEN',
 		'student_registrations_enabled' => true,
@@ -344,7 +345,7 @@ ck( 'it is queued now, not settled, and has no first',
 	array( true, '', '' ) );
 ck( 'the outcome reads with every key present',
 	WPCPM_Student_Registration::outcome_of( $post ),
-	array( 'record' => '', 'records' => array(), 'user' => 0, 'left_out' => array(), 'error' => '', 'tries' => 0, 'tried_at' => 0, 'create_sent' => 0, 'mail' => '' ) );
+	array( 'record' => '', 'records' => array(), 'found_on' => '', 'user' => 0, 'left_out' => array(), 'error' => '', 'tries' => 0, 'tried_at' => 0, 'create_sent' => 0, 'mail' => '' ) );
 ck( 'a registration of a post that is not one, or of none, is null',
 	array( WPCPM_Student_Registration::registration( 999999 ), WPCPM_Student_Registration::registration( reg_plain_post() ) ),
 	array( null, null ) );
@@ -715,6 +716,8 @@ function wp_remote_request( $url, $args = array() ) {
 		$route = 'languages';
 	} elseif ( false !== strpos( $url, '/tblSTUDENTS000001' ) ) {
 		$route = 'find';
+	} elseif ( false !== strpos( $url, '/tblREPORTS0000001' ) ) {
+		$route = 'find_report';
 	} else {
 		throw new Exception( 'wp_remote_request() called for a URL no route holds: ' . $url );
 	}
@@ -854,6 +857,24 @@ $failed                      = WPCPM_Student_Airtable_Row::find_by_email( 'ada@e
 
 ck( 'and a failed read is the error', is_wp_error( $failed ), true );
 
+$client                             = fresh_client();
+$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array( array( 'id' => 'recREPORTROW00001', 'fields' => array() ), array( 'id' => 'not-an-id', 'fields' => array() ) ) ) );
+$found                              = WPCPM_Student_Airtable_Row::find_report_by_email( '  Ada.O\'Brien+wp@Example.test ', $client );
+
+ck( 'the Students Reports table is read the same way: the record IDs Airtable gave, and only those', $found, array( 'recREPORTROW00001' ) );
+
+parse_str( (string) parse_url( $GLOBALS['sent'][0]['url'], PHP_URL_QUERY ), $query );
+
+ck( 'one GET to the Students Reports table, the address compared trimmed and in lower case, the address column alone',
+	array( count( $GLOBALS['sent'] ), $GLOBALS['sent'][0]['args']['method'], false !== strpos( $GLOBALS['sent'][0]['url'], '/tblREPORTS0000001?' ), $query['filterByFormula'] ?? null, $query['fields'] ?? null ),
+	array( 1, 'GET', true, "TRIM(LOWER({Email})) = 'ada.o\\'brien+wp@example.test'", array( 'Email' ) ) );
+ck( 'an empty address is an error there too, and nothing more is sent',
+	array( is_wp_error( WPCPM_Student_Airtable_Row::find_report_by_email( '  ', $client ) ), count( $GLOBALS['sent'] ) ), array( true, 1 ) );
+
+$GLOBALS['airtable']['find_report'] = api_answer( 500, array( 'error' => 'SERVER' ) );
+
+ck( 'and a failed read is the error', is_wp_error( WPCPM_Student_Airtable_Row::find_report_by_email( 'ada@example.test', $client ) ), true );
+
 echo "\n--- Creating the row ---\n";
 
 $client                      = fresh_client();
@@ -990,6 +1011,7 @@ function process_world() {
 
 	airtable_holds( array() );
 
+	$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array() ) );
 	$GLOBALS['airtable']['create']    = api_answer( 200, array( 'records' => array( array( 'id' => 'recSTUDENTROW0001', 'fields' => array() ) ) ) );
 	$GLOBALS['airtable']['languages'] = $languages_answer;
 
@@ -1177,9 +1199,45 @@ $result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
 ck( 'a row that has the address is already, with its record, the already email and no POST',
 	array( $result, reg_state( $id ), reg_outcome( $id )['records'], reg_outcome( $id )['record'], mail_log(), requests( 'POST' ) ),
 	array( 'already', 'already', array( 'recEXISTINGROW001' ), '', array( 'student-registration-already to ada@example.test' ), 0 ) );
+ck( 'its outcome names no Students Reports find', reg_outcome( $id )['found_on'] ?? null, '' );
 ck( 'and it keeps the answers, the name, the title and the slug: only an entry under an earlier registration of the site\'s own is cut short',
 	array( WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ), WPCPM_Student_Registration::registration( $id )->post_title, WPCPM_Student_Registration::registration( $id )->post_name, $GLOBALS['updated_posts'], get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) ),
 	array( stored_answers(), 'Ada Example', 'ada-example', array(), '' ) );
+
+echo "\n--- The Students Reports row that holds the address ---\n";
+
+$client                             = process_world();
+$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array( array( 'id' => 'recREPORTROW00001', 'fields' => array() ) ) ) );
+
+$id     = waiting_reg();
+$GLOBALS['posts'][ $id ]->post_name = 'ada-example';
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'a report row that has the address is already, the already email, and no Students row created',
+	array( $result, reg_state( $id ), reg_outcome( $id )['record'], mail_log(), requests( 'POST' ) ),
+	array( 'already', 'already', '', array( 'student-registration-already to ada@example.test' ), 0 ) );
+ck( 'and its outcome says the address was found on the Students Reports side, with no rows kept',
+	array( reg_outcome( $id )['found_on'] ?? null, reg_outcome( $id )['records'] ), array( 'reports', array() ) );
+ck( 'and it keeps the answers, the name, the title and the slug, as a Students hit does',
+	array( WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ), WPCPM_Student_Registration::registration( $id )->post_title, WPCPM_Student_Registration::registration( $id )->post_name, $GLOBALS['updated_posts'], get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) ),
+	array( stored_answers(), 'Ada Example', 'ada-example', array(), '' ) );
+
+$client = process_world();
+airtable_holds( array( 'recEXISTINGROW001' ) );
+$id = waiting_reg();
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'a Students hit needs no read of the Students Reports table',
+	count( array_filter( $GLOBALS['sent'], static function ( $r ) { return false !== strpos( $r['url'], '/tblREPORTS0000001' ); } ) ), 0 );
+
+$client = process_world();
+airtable_down( array( 'find_report' ) );
+$id     = waiting_reg();
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'down at the Students Reports search: waiting, one try, the error and the time kept, no email, no create',
+	array( $result, reg_state( $id ), reg_outcome( $id )['tries'], reg_outcome( $id )['error'], reg_outcome( $id )['tried_at'], $GLOBALS['mail'], requests( 'POST' ), reg_outcome( $id )['create_sent'] ),
+	array( 'waiting', 'waiting', 1, 'cURL error 28: Operation timed out', $T, array(), 0, 0 ) );
 
 echo "\n--- The new row ---\n";
 
@@ -1197,6 +1255,13 @@ foreach ( $GLOBALS['sent'] as $request ) {
 
 $expected = WPCPM_Student_Airtable_Row::cells_for( answers(), students_table_spec(), links() );
 
+$report_reads = array_values( array_filter( $GLOBALS['sent'], static function ( $r ) { return false !== strpos( $r['url'], '/tblREPORTS0000001' ); } ) );
+
+parse_str( (string) parse_url( isset( $report_reads[0] ) ? $report_reads[0]['url'] : '', PHP_URL_QUERY ), $query );
+
+ck( 'with one more read before it: one GET of the Students Reports table for the address, its address column alone',
+	array( count( $report_reads ), $report_reads[0]['args']['method'] ?? null, $query['filterByFormula'] ?? null, $query['fields'] ?? null ),
+	array( 1, 'GET', "TRIM(LOWER({Email})) = 'ada@example.test'", array( 'Email' ) ) );
 ck( 'a new address is written: one POST of one record whose fields are the row\'s cells for the same answers',
 	array( $result, reg_state( $id ), requests( 'POST' ), $posted, reg_outcome( $id )['record'] ),
 	array( 'written', 'written', 1, array( 'records' => array( array( 'fields' => $expected['cells'] ) ) ), 'recSTUDENTROW0001' ) );
@@ -1561,6 +1626,19 @@ $result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
 ck( 'the day\'s mail spent: written all the same, no email, the outcome says ceiling and the registration carries the signal',
 	array( $result, reg_state( $id ), $GLOBALS['mail'], reg_outcome( $id )['mail'], reg_signals( $id ) ),
 	array( 'written', 'written', array(), 'ceiling', array( 'mail-ceiling' ) ) );
+
+$client = process_world();
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'often@example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+$id     = waiting_reg( array( 'email' => 'often@example.edu' ) );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the registration is marked as for the form\'s spent day',
+	array( $result, reg_state( $id ), $GLOBALS['mail'], reg_outcome( $id )['mail'], reg_signals( $id ), WPCPM_Ceiling::count( WPCPM_Student_Registration_Process::MAIL_KEY, DAY_IN_SECONDS ) ),
+	array( 'written', 'written', array(), 'ceiling', array( 'mail-ceiling' ), 0 ) );
 
 $client                = process_world();
 $GLOBALS['mail_fails'] = true;
@@ -3492,6 +3570,7 @@ $waiting = tab_reg( 'waiting', array( 'email' => 'wait@example.test' ), array( '
 $past40  = tab_reg( 'waiting', array( 'email' => 'past40@example.test' ), array(), array( 'site-ceiling' ) );
 $held    = tab_reg( 'waiting', array( 'email' => 'held@example.test' ), array(), array( 'held', 'site-ceiling' ) );
 $byrow   = tab_reg( 'already', array( 'email' => 'byrow@example.test', 'name' => 'Row Student' ), array( 'records' => array( 'recEXISTINGROW001' ) ) );
+$byrep   = tab_reg( 'already', array( 'email' => 'byreport@example.test', 'name' => 'Report Student' ), array( 'records' => array(), 'found_on' => 'reports' ) );
 $failed  = tab_reg( 'failed', array( 'email' => 'fail@example.test' ), array( 'error' => 'Airtable said: Field is invalid <script>' ) );
 $noreach = tab_reg( 'written', array( 'email' => 'cap@example.test' ), array( 'record' => 'recSTUDENTROW0003' ), array( 'mail-ceiling' ) );
 $nomail  = tab_reg( 'written', array( 'email' => 'nomail@example.test' ), array( 'record' => 'recSTUDENTROW0004' ), array( 'mail-failed' ) );
@@ -3517,6 +3596,9 @@ ck( 'Already has an account links the account\'s edit screen',
 	false !== strpos( $rowof( $account ), '<strong>Already has an account</strong>: <a href="https://example.test/wp-admin/user-edit.php?user_id=79">the account</a>' ), true );
 ck( 'Already registered links the row Airtable found',
 	false !== strpos( $rowof( $later ), '<strong>Already registered</strong>: <a href="https://airtable.com/appTESTBASE000001/tblSTUDENTS000001/recSTUDENTROW0002" rel="noopener">the row</a>' ), true );
+ck( 'Already registered on a Students Reports hit says where the address was found, in words and with no link',
+	array( false !== strpos( $rowof( $byrep ), '<strong>Already registered</strong>: the address is on a Students Reports row.' ), false !== strpos( $rowof( $byrep ), '<a href="https://airtable.com' ) ),
+	array( true, false ) );
 ck( 'or, where Airtable named none, an earlier registration on this page, which the entry is also named by',
 	array(
 		false !== strpos( $rowof( $earlier ), '<strong>Already registered</strong>: <a href="#wpcpm-sreg-' . $first . '">an earlier registration</a>' ),

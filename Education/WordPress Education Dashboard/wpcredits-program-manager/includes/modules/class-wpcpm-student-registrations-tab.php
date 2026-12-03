@@ -457,6 +457,8 @@ class WPCPM_Student_Registrations_Tab {
 
 				if ( ! empty( $records ) ) {
 					self::print_after( self::record_link( $records[0] ) );
+				} elseif ( 'reports' === (string) $outcome['found_on'] ) {
+					self::print_after( esc_html__( 'the address is on a Students Reports row.', 'wpcredits-program-manager' ) );
 				} elseif ( null !== $first ) {
 					self::print_after( sprintf( '<a href="%1$s">%2$s</a>', esc_url( '#wpcpm-sreg-' . (int) $first->ID ), esc_html__( 'an earlier registration', 'wpcredits-program-manager' ) ) );
 				}

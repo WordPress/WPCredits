@@ -3517,5 +3517,113 @@ ck( 'R6.2 fair_order: the step stops after the two the same refusal met, stamps 
 $GLOBALS['meta_writes'] = array();
 list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
 
+echo "\n=== One address whose Students row and report row name different schools ===\n";
+
+$kept_for_split = array( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] );
+$split_a        = 'recINSTSPLITA0001';
+$split_b        = 'recINSTSPLITB0001';
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions'][ $split_a ] = 'Split School A';
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions'][ $split_b ] = 'Split School B';
+
+run_sync();
+$split_before = (int) get_option( WPCPM_Students_Sync::OPT_REPORT )['stats']['conflicts'];
+
+$lend = array(
+	$fields['report_profile'] => 'https://profiles.wordpress.org/split-lender-example/',
+	$fields['report_website'] => 'https://split-lender.example.test',
+	$fields['report_team']    => array( 'recTEAM0000000001' ),
+	$fields['report_hours']   => 42,
+	$fields['report_mentor']  => array( 'recMENTOR00000001' ),
+);
+$answers = array( $fields['student_tutor'] => 'Row Tutor', $fields['student_study'] => 'Row Study', $fields['student_access'] => 'Row Access' );
+$kept    = array( 'tutor' => 'Kept Tutor', 'field_of_study' => 'Kept Study', 'accessibility' => 'Kept Access' );
+$s_split = student_row( 'Split Student', 'split@example.test', 'In Sensei', $split_a, '2026-08-03', array_merge( array( $fields['student_mentor'] => array( 'recMENTOR00000001' ) ), $answers ) );
+$r_split = report_row( 'Split Student', 'split@example.test', 'In Sensei', $split_b, $lend );
+
+// The split address already has an account, holding answers of its own.
+$GLOBALS['users'][400] = array( 'login' => 'split-student', 'email' => 'split@example.test', 'name' => 'Split Student', 'roles' => array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['umeta'][400] = array( WPCPM_Students_Sync::META_RECORD_ID => $r_split, WPCPM_Students_Sync::META_ACTIVE => 1, WPCPM_Students_Sync::META_PROGRAM => $kept );
+
+// The existing duplicate-address pair: its first Students row now carries answers, and its account answers of its own.
+foreach ( $GLOBALS['airtable'][ $students_table ] as $n => $row ) {
+	if ( $row['id'] === $ids['e'] ) {
+		$GLOBALS['airtable'][ $students_table ][ $n ]['fields'] = array_merge( $row['fields'], $answers );
+	}
+}
+$shared_id = user_id_for( 'shared@example.test' );
+$GLOBALS['umeta'][ $shared_id ][ WPCPM_Students_Sync::META_PROGRAM ] = array_merge( (array) ( $GLOBALS['umeta'][ $shared_id ][ WPCPM_Students_Sync::META_PROGRAM ] ?? array() ), $kept );
+
+$s_agree = student_row( 'Agreeing Student', 'agree@example.test', 'In Sensei', $split_a, '2026-08-03' );
+$r_agree = report_row( 'Agreeing Student', 'agree@example.test', 'In Sensei', $split_a, $lend );
+// Two Students rows that agree on one school, beside a report row that names another.
+$s_pair_1 = student_row( 'Paired Split', 'paired-split@example.test', 'In Sensei', $split_a, '2026-08-03' );
+$s_pair_2 = student_row( 'Paired Split (again)', 'paired-split@example.test', 'In Sensei', $split_a, '2026-08-03' );
+$r_pair   = report_row( 'Paired Split', 'paired-split@example.test', 'In Sensei', $split_b, $lend );
+$s_blank = student_row( 'Blank School Student', 'blank-school@example.test', 'In Sensei', '', '2026-08-03' );
+$r_blank = report_row( 'Blank School Student', 'blank-school@example.test', 'In Sensei', $split_b );
+
+run_sync();
+$split_report = get_option( WPCPM_Students_Sync::OPT_REPORT );
+$split_row    = WPCPM_Roster_Index::rows( $split_a )[ $s_split ] ?? array();
+$agree_row    = WPCPM_Roster_Index::rows( $split_a )[ $s_agree ] ?? array();
+$blank_row    = WPCPM_Roster_Index::unlinked()[ $s_blank ] ?? array();
+$a            = account( 'split@example.test' );
+$three        = static function ( $program ) {
+	return array( $program['tutor'] ?? null, $program['field_of_study'] ?? null, $program['accessibility'] ?? null );
+};
+
+ck( 'the run finished', isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), false );
+ck( 'the split address gets an account', $a['id'] > 0, true );
+ck( 'but no school stamped on it, and no source', array( $a['stamp'], $a['program']['institution_source'] ?? null ), array( '(absent)', '' ) );
+ck( 'a conflict writes none of the Students row\'s tutor, field of study or accessibility needs onto the account: it keeps its own',
+	$three( $a['program'] ), array( 'Kept Tutor', 'Kept Study', 'Kept Access' ) );
+ck( 'nor does the duplicate-address conflict',
+	array( $shared_id > 0, $three( account( 'shared@example.test' )['program'] ) ), array( true, array( 'Kept Tutor', 'Kept Study', 'Kept Access' ) ) );
+ck( 'the conflict is counted once for each address', (int) $split_report['stats']['conflicts'] - $split_before, 2 );
+ck( 'and named once, with the reason',
+	substr_count( implode( "\n", $split_report['notices'] ), 'No institution recorded for Split Student: the Students table and the Students Reports table name different institutions for the same email.' ), 1 );
+ck( 'the Students row is given neither the account nor the report',
+	array( $split_row['user_id'] ?? null, $split_row['reports'] ?? null ), array( 0, array() ) );
+ck( 'and nothing is lent to it from the report row',
+	array( $split_row['username'] ?? null, $split_row['team'] ?? null, $split_row['website'] ?? null, $split_row['hours'] ?? null, $split_row['mentor_name'] ?? null ),
+	array( '', '', '', '', '' ) );
+
+$pair_rows = WPCPM_Roster_Index::rows( $split_a );
+$p         = account( 'paired-split@example.test' );
+ck( 'two Students rows that agree with each other beside a report row of another school are the same conflict: no stamp, no source, named',
+	array( $p['stamp'], $p['program']['institution_source'] ?? null, substr_count( implode( "\n", $split_report['notices'] ), 'No institution recorded for Paired Split: the Students table and the Students Reports table name different institutions for the same email.' ) ),
+	array( '(absent)', '', 1 ) );
+ck( 'and neither row is given the account, the report or anything lent',
+	array( $pair_rows[ $s_pair_1 ]['user_id'] ?? null, $pair_rows[ $s_pair_1 ]['reports'] ?? null, $pair_rows[ $s_pair_1 ]['username'] ?? null, $pair_rows[ $s_pair_2 ]['user_id'] ?? null, $pair_rows[ $s_pair_2 ]['reports'] ?? null, $pair_rows[ $s_pair_2 ]['hours'] ?? null ),
+	array( 0, array(), '', 0, array(), '' ) );
+
+$split_missed = array();
+foreach ( (array) ( WPCPM_Roster_Index::counts()['reconciliation']['mentored_without_reports'] ?? array() ) as $entry ) { $split_missed[ $entry['students_record'] ] = $entry; }
+ck( 'no split row is on the list of mentored rows the join missed, mentor or not',
+	array( isset( $split_missed[ $s_split ] ), isset( $split_missed[ $s_pair_1 ] ), isset( $split_missed[ $s_pair_2 ] ) ), array( false, false, false ) );
+ck( 'each split address is listed once, by name, on a list of its own, mentor or not',
+	WPCPM_Roster_Index::counts()['reconciliation']['split_addresses'] ?? null,
+	array(
+		array( 'name' => 'Paired Split', 'institution' => $split_a, 'status' => 'In Sensei', 'students_record' => $s_pair_1, 'reports_record' => $r_pair, 'reports_institution' => $split_b ),
+		array( 'name' => 'Split Student', 'institution' => $split_a, 'status' => 'In Sensei', 'students_record' => $s_split, 'reports_record' => $r_split, 'reports_institution' => $split_b ),
+	) );
+
+$a = account( 'agree@example.test' );
+ck( 'a pair that agrees is stamped with the school, on the Students table\'s word', array( $a['stamp'], $a['program']['institution_source'] ?? null ), array( $split_a, 'students' ) );
+ck( 'and its row is joined and lent to as before',
+	array( $agree_row['user_id'] ?? null, $agree_row['reports'] ?? null, $agree_row['username'] ?? null, $agree_row['team'] ?? null, $agree_row['website'] ?? null, $agree_row['hours'] ?? null, $agree_row['mentor_name'] ?? null ),
+	array( $a['id'], array( $r_agree ), 'split-lender-example', 'Polyglots', 'https://split-lender.example.test', '42', 'Mentor Example' ) );
+
+$a = account( 'blank-school@example.test' );
+ck( 'a Students row with no school beside a report with one leaves the account unstamped, as before', array( $a['stamp'], $a['program']['institution_source'] ?? null ), array( '(absent)', 'students' ) );
+ck( 'and is joined as before', array( $blank_row['user_id'] ?? null, $blank_row['reports'] ?? null ), array( $a['id'], array( $r_blank ) ) );
+ck( 'neither is named as a conflict',
+	array( strpos( implode( "\n", $split_report['notices'] ), 'for Agreeing Student' ), strpos( implode( "\n", $split_report['notices'] ), 'for Blank School Student' ) ), array( false, false ) );
+
+$GLOBALS['split_recon'] = WPCPM_Roster_Index::counts()['reconciliation'];
+
+$GLOBALS['meta_writes'] = array();
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_split;
+
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

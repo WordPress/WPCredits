@@ -1575,7 +1575,8 @@ final class WPCPM_Student_Interest_Form {
 	}
 
 	/**
-	 * Send the student the acknowledgement, under the day's limit on them.
+	 * Send the student the acknowledgement, under the day's limit on them and the address's own
+	 * three a day across the forms (`WPCPM_Form_Guard::claim_mail()`).
 	 *
 	 * The ceiling before the send, not after: a claim that fails leaves the interest as it is and
 	 * marks it, so the Interests tab shows that this student was sent nothing. So does a hand-off
@@ -1598,7 +1599,7 @@ final class WPCPM_Student_Interest_Form {
 			return false;
 		}
 
-		if ( ! WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+		if ( ! WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, $email ) ) {
 			WPCPM_Student_Interest::add_signal( $post_id, self::SIGNAL_MAIL_CEILING );
 
 			return false;

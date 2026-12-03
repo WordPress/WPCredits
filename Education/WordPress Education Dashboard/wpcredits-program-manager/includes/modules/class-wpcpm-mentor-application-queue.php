@@ -801,7 +801,9 @@ final class WPCPM_Mentor_Application_Queue {
 	 * Send the confirmation link again: the acknowledgement goes once more, through the form's own
 	 * sender, to an open row that was acknowledged and whose address is still not confirmed. The link
 	 * is the same signed one (`verify_url()` signs the application), so the first email's keeps working.
-	 * It counts against the day's limit on acknowledgements the form's send uses, and is recorded in
+	 * It counts against an allowance of its own, `WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY` a day under
+	 * the form's key with `-manager` added, and never against the form's or the address's, so a day
+	 * the form's allowance is spent still lets an Administrator send the link. It is recorded in
 	 * the history with who pressed. A confirmed address, a missing one and a row not offered the press
 	 * are refused with nothing sent.
 	 *
@@ -830,7 +832,7 @@ final class WPCPM_Mentor_Application_Queue {
 					return 'mapp-state';
 				}
 
-				if ( ! WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+				if ( ! WPCPM_Form_Guard::claim_mail( WPCPM_Form_Guard::manager_key( WPCPM_Mentor_Application_Form::MAIL_KEY ), WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY ) ) {
 					return 'mapp-mail-limit';
 				}
 
@@ -1200,7 +1202,14 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-reopened'       => array( 'success', __( 'The application is back in the queue, under Waiting. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
 			'mapp-link-sent'      => array( 'success', __( 'Sent: the acknowledgement went again, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			'mapp-confirmed'      => array( 'warning', __( 'The address is already confirmed, so nothing was sent.', 'wpcredits-program-manager' ) ),
-			'mapp-mail-limit'     => array( 'error', __( 'Nothing was sent. The day\'s limit on acknowledgements is reached, so no more go out today. Try again tomorrow.', 'wpcredits-program-manager' ) ),
+			'mapp-mail-limit'     => array(
+				'error',
+				sprintf(
+					/* translators: %d: how many times a day Administrators, between them, can send the confirmation link again. */
+					__( 'Nothing was sent. Administrators can send the confirmation link again %d times a day between them, and today\'s are used. Try again tomorrow.', 'wpcredits-program-manager' ),
+					WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY
+				),
+			),
 			'mapp-reopened-sent'  => array( 'success', __( 'The application is back in the queue, under Waiting, and the acknowledgement it never had is sent, with the link that confirms the address.', 'wpcredits-program-manager' ) ),
 			/* translators: 1: the Administrator's display name, 2: the decision as the history prints it, such as "selected", 3: the date and time in the site's formats. */
 			'mapp-decided'        => array( 'warning', __( '%1$s already decided this application: %2$s, on %3$s. Nothing was sent.', 'wpcredits-program-manager' ) ),

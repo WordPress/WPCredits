@@ -26,7 +26,7 @@ if [ ! -x "$PHPCS" ]; then
 fi
 
 if [ "${1:-}" = "--fix" ]; then
-	"$PHPCBF"
+	"$PHPCBF" -d memory_limit=1G
 	# phpcbf exits 1 when it fixed something, which is not a failure.
 	exit 0
 fi
@@ -68,7 +68,7 @@ summary="$(mktemp "${TMPDIR:-/tmp}/wpcpm-phpcs.XXXXXX")"
 trap 'rm -f "$summary"' EXIT
 
 set +e
-"$PHPCS" --no-colors --report=full --report-summary="$summary"
+"$PHPCS" -d memory_limit=1G --no-colors --report=full --report-summary="$summary"
 phpcs_status=$?
 set -e
 

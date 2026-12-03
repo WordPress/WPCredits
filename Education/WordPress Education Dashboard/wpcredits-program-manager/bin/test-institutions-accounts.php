@@ -396,6 +396,7 @@ class WPCPM_Ceiling {
 /** The application form, as far as the queue's words quote it: the day's limit on acknowledgements. */
 class WPCPM_Institution_Application {
 	const MAIL_PER_DAY = 200;
+	const RESEND_PER_DAY = 50;
 	public static function init() {}
 }
 class WPCPM_Agreement_Generate {

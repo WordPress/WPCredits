@@ -1446,16 +1446,28 @@ class WPCPM_Students_Sync {
 				continue;
 			}
 
-			if ( isset( $state['tutors'][ $student['email_key'] ] ) ) {
-				$student['tutor'] = $state['tutors'][ $student['email_key'] ];
-			}
+			// The three answers that live on the Students row alone. A conflict copies none of them: the
+			// row is not this account's for sure, so the account keeps what it had.
+			if ( ! empty( $join['conflict'] ) ) {
+				$held = get_user_meta( $user_id, self::META_PROGRAM, true );
 
-			if ( isset( $state['study'][ $student['email_key'] ] ) ) {
-				$student['field_of_study'] = $state['study'][ $student['email_key'] ];
-			}
+				foreach ( array( 'tutor', 'field_of_study', 'accessibility' ) as $own ) {
+					if ( is_array( $held ) && isset( $held[ $own ] ) ) {
+						$student[ $own ] = $held[ $own ];
+					}
+				}
+			} else {
+				if ( isset( $state['tutors'][ $student['email_key'] ] ) ) {
+					$student['tutor'] = $state['tutors'][ $student['email_key'] ];
+				}
 
-			if ( isset( $state['access'][ $student['email_key'] ] ) ) {
-				$student['accessibility'] = $state['access'][ $student['email_key'] ];
+				if ( isset( $state['study'][ $student['email_key'] ] ) ) {
+					$student['field_of_study'] = $state['study'][ $student['email_key'] ];
+				}
+
+				if ( isset( $state['access'][ $student['email_key'] ] ) ) {
+					$student['accessibility'] = $state['access'][ $student['email_key'] ];
+				}
 			}
 
 			$mentor = ( '' !== $student['mentor_id'] && isset( $state['mentors'][ $student['mentor_id'] ] ) )
@@ -2169,7 +2181,13 @@ class WPCPM_Students_Sync {
 	 * dashboard can say a program manager needs to complete the record. Several rows that
 	 * disagree are one address filed under two schools; nobody here can say which, so the
 	 * stamp goes and the conflict is counted, and neither row is given the account or the
-	 * report, because a disputed identity on both rosters is worse than on neither.
+	 * report, because a disputed identity on both rosters is worse than on neither. One Students
+	 * row naming one school and the address's report row naming another is the same dispute, and
+	 * answered the same way: no stamp, the conflict counted and named, and nothing lent from the
+	 * report row to the Students row; so is the same report row beside several Students rows that
+	 * agree with each other on a school of their own. The rows are noted in `split_rows` for the
+	 * reconciliation card. A report row that names no school, or a Students row that names none
+	 * (below), is no dispute.
 	 *
 	 * A Students row that exists and names no institution is not the same case, and must not
 	 * be read as one: the authority answered, and its answer is blank. The stamp is deleted
@@ -2194,6 +2212,7 @@ class WPCPM_Students_Sync {
 				'institution' => $from_reports,
 				'source'      => 'reports',
 				'rows'        => array(),
+				'conflict'    => false,
 			);
 		}
 
@@ -2217,6 +2236,45 @@ class WPCPM_Students_Sync {
 				'institution' => '',
 				'source'      => '',
 				'rows'        => array(),
+				'conflict'    => true,
+			);
+		}
+
+		// The Students rows of an address, agreeing on one school, and its report row naming another
+		// are the same dispute: the stamp goes, the conflict is counted, and no row is lent anything.
+		// The address is kept, once, for the reconciliation card's list of such addresses, and its rows
+		// are kept off the card's list of mentored rows the join missed.
+		if ( WPCPM_Mentors_Sync::is_record_id( $institutions[0] ) && '' !== $from_reports && $institutions[0] !== $from_reports ) {
+			foreach ( $matches as $record_id ) {
+				$state['split_rows'][ $record_id ] = true;
+			}
+
+			$first = isset( $state['rows'][ $matches[0] ] ) ? (array) $state['rows'][ $matches[0] ] : array();
+			$named = isset( $first['name'] ) ? trim( (string) $first['name'] ) : '';
+
+			if ( ! isset( $state['split'][ $email_key ] ) ) {
+				$state['split'][ $email_key ] = array(
+					'name'                => '' !== $named ? $named : trim( (string) $student['name'] ),
+					'institution'         => $institutions[0],
+					'status'              => isset( $first['status'] ) ? trim( (string) $first['status'] ) : '',
+					'students_record'     => (string) $matches[0],
+					'reports_record'      => (string) $student['record_id'],
+					'reports_institution' => $from_reports,
+				);
+			}
+
+			$state['notices'][] = sprintf(
+				/* translators: %s: student name. */
+				__( 'No institution recorded for %s: the Students table and the Students Reports table name different institutions for the same email.', 'wpcredits-program-manager' ),
+				$student['name'] ? $student['name'] : $student['record_id']
+			);
+			++$state['stats']['conflicts'];
+
+			return array(
+				'institution' => '',
+				'source'      => '',
+				'rows'        => array(),
+				'conflict'    => true,
 			);
 		}
 
@@ -2289,6 +2347,7 @@ class WPCPM_Students_Sync {
 			'institution' => $institutions[0],
 			'source'      => 'students',
 			'rows'        => $matches,
+			'conflict'    => false,
 		);
 	}
 
@@ -2878,7 +2937,7 @@ class WPCPM_Students_Sync {
 	 * student; the list stops at `DISAGREEMENT_ROWS_MAX`, by name, and the count stays whole.
 	 *
 	 * @param array $state Final state.
-	 * @return array{students_without_reports: array, reports_without_students: array, status_disagreements: int, status_disagreement_rows: array, duplicate_emails: array, no_institution: int, no_start_date: array, mentored_without_reports: array}
+	 * @return array{students_without_reports: array, reports_without_students: array, status_disagreements: int, status_disagreement_rows: array, duplicate_emails: array, no_institution: int, no_start_date: array, mentored_without_reports: array, split_addresses: array}
 	 */
 	private static function reconciliation( array $state ) {
 		$rows     = $state['rows'];
@@ -2897,6 +2956,7 @@ class WPCPM_Students_Sync {
 			'no_institution'           => 0,
 			'no_start_date'            => array(),
 			'mentored_without_reports' => self::mentored_without_reports( $state ),
+			'split_addresses'          => self::split_addresses( $state ),
 		);
 
 		$report_emails = array();
@@ -3047,6 +3107,22 @@ class WPCPM_Students_Sync {
 	}
 
 	/**
+	 * The addresses whose Students rows and report row name different institutions, once each, in the
+	 * order `compare_disagreements()` gives names.
+	 *
+	 * @param array $state Final state.
+	 * @return array[] Each with `name`, `institution` (the Students side's), `status`, `students_record`,
+	 *                 `reports_record` and `reports_institution` (the report row's).
+	 */
+	private static function split_addresses( array $state ) {
+		$out = isset( $state['split'] ) && is_array( $state['split'] ) ? array_values( $state['split'] ) : array();
+
+		usort( $out, array( __CLASS__, 'compare_disagreements' ) );
+
+		return $out;
+	}
+
+	/**
 	 * The mentored students whose report record the address join missed, each paired by
 	 * name with the report row it most likely belongs to.
 	 *
@@ -3084,7 +3160,9 @@ class WPCPM_Students_Sync {
 		$out = array();
 
 		foreach ( $rows as $record_id => $row ) {
-			if ( ! is_array( $row ) || empty( $row['has_mentor'] ) || ! empty( $row['reports'] ) ) {
+			// A row of an address whose two rows name two schools is listed once, on the card's own list of
+			// those addresses (`split_addresses`), and not here.
+			if ( ! is_array( $row ) || empty( $row['has_mentor'] ) || ! empty( $row['reports'] ) || isset( $state['split_rows'][ $record_id ] ) ) {
 				continue;
 			}
 

@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.107
+Stable tag: 1.123.108
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,23 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.108 =
+
+* Track Builder: Add a question now takes a Number and One choice of several. Until now both were refused every time, because the form has no boxes for a number's limits or for the choices. A new Number starts with a lowest value of 0, a highest value of 100 and a step of 1, a new choice question with one choice, "Choice 1", and the message after the press says so. Change them on the question's page, which opens next.
+* Institution applications: when the program already has a school of the same name or contact address, an approval joins the applicant to that school only when nobody works there yet on the site. For a school that is already a partner, the applicant's address must also be its contact email. Otherwise Approve is refused, the message says why, and nothing is created. A member of the school, or an Administrator, can invite the person.
+* Institution applications: once the site keeps the record of institutions, the card says before you press that the site already has the school, with its stage, how many members it has and how it matched. It says that approving joins the applicant to it and makes no new school, or shows the reason in place of Approve when the application cannot join.
+* Institution applications: an approval that stopped partway and can no longer join its school is undone, so the application can be asked a question or rejected. Once the site keeps the record, the card shows Undo the approval for it, and a press refused before the undoing names that button.
+* Institutions screen: What Airtable already has and What the site already has say how each record matched and, for a school in the site's list, how many members it has.
+* Students: an address whose Students row and Students Reports row name different institutions is joined to neither. The sync takes the institution off the account until the two rows agree, and the Reconciliation card lists each such address with both schools.
+* Mentors: for such a student the mentor's list shows no tutor, field of study or accessibility needs until the rows agree.
+* Student registration: an address that is already on a Students Reports row is filed as Already registered, and no Students row is written for it.
+* Forms: one address is sent at most three acknowledgement emails a day from the site's forms.
+* Institution applications and mentor applications: for each of the two forms, Administrators can send the confirmation link again 50 times a day between them, apart from the form's own daily limit.
+* Institution Dashboard: one member's enrollment checks have the same hourly and daily ceilings as the school's, and the messages say whose ceiling was reached. A school's history notes a day when many rows of its lists could not be imported.
+* Privacy: the REST API's list of accounts stays closed to everybody but Administrators. The check now also runs where the request is answered.
+* Institutions import: a read saved to a file never writes over a file that is already there. Choose another name, or remove the file first.
+* Administrator guide: the steps for deciding an application, for an approval that stopped halfway, and a new one, A student whose two rows name different institutions.
 
 = 1.123.107 =
 

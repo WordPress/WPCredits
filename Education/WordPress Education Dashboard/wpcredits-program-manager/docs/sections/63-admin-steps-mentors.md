@@ -71,7 +71,7 @@
 
 - Until the address is confirmed, **Select**, **Ask for more information** and **Decline** are refused, because each emails the applicant. **Second opinion** and **Mark as spam** still work.
 - An application marked **acknowledgement not sent** never had the link. Press **Send the acknowledgement** on it; for one filed as spam, **Put back in the queue** sends it.
-- The resend counts against the day's limit on acknowledgements. When it is reached, the notice says "Nothing was sent. The day's limit on acknowledgements is reached..."; try again the next day.
+- The resend has its own allowance, 50 a day shared between Administrators, apart from the form's. When it is used, the notice says "Nothing was sent. Administrators can send the confirmation link again 50 times a day between them, and today's are used. Try again tomorrow."
 
 ### The course is completed: make the applicant a mentor
 

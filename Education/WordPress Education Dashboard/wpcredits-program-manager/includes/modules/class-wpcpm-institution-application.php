@@ -221,10 +221,18 @@ class WPCPM_Institution_Application {
 	const MAIL_PER_DAY = WPCPM_Form_Guard::MAIL_PER_DAY;
 
 	/**
-	 * The name the day's acknowledgements are counted under, by the form and by the queue's two
-	 * presses that send one again (`acknowledge_again()`), so the three share one limit.
+	 * The name the form's day of acknowledgements is counted under. The queue's two presses that
+	 * send one again (`acknowledge_again()`) count under this name with `-manager` added
+	 * (`WPCPM_Form_Guard::manager_key()`), an allowance of their own.
 	 */
 	const MAIL_KEY = 'apply-mail';
+
+	/**
+	 * Acknowledgements the queue's two presses send again in a day (`acknowledge_again()`), on an
+	 * allowance of their own: the guard's `MANAGER_MAIL_PER_DAY`, aliased so the queue's notice
+	 * can name it.
+	 */
+	const RESEND_PER_DAY = WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY;
 
 	/** How many links across the free text before the row is held for a human. */
 	const MAX_LINKS = WPCPM_Form_Guard::MAX_LINKS;
@@ -2232,7 +2240,7 @@ class WPCPM_Institution_Application {
 			// The ceiling before the send, not after: see `MAIL_PER_DAY`. A claim that fails
 			// leaves the row exactly as it is and records why, so the queue shows a manager
 			// that this applicant is waiting on a message the site declined to send.
-			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, self::MAIL_PER_DAY ) ) {
+			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, self::MAIL_PER_DAY, self::email_of( $values ) ) ) {
 				self::mail_applicant( $post_id );
 			} else {
 				self::add_signal( $post_id, 'mail-ceiling' );
@@ -3169,10 +3177,12 @@ class WPCPM_Institution_Application {
 	 * confirms one address for one application, and an applicant who finds the first email after
 	 * the second has the same link in both.
 	 *
-	 * Counted against the day's limit on acknowledgements as the form's send is (`MAIL_KEY`):
-	 * the limit is what keeps this path from being a mailer, and a press is one more email to an
-	 * address nobody has proved. An application with no usable address is answered `failed`
-	 * before the limit is asked, so it spends none of it.
+	 * Counted against an allowance of its own, `MANAGER_MAIL_PER_DAY` a day under the form's key
+	 * with `-manager` added (`WPCPM_Form_Guard::manager_key()`), and never against the form's: on
+	 * a day the form's allowance is spent an Administrator can still send an applicant the link.
+	 * Nor against the address's three a day, since the press is an Administrator's. An application
+	 * with no usable address is answered `failed` before the limit is asked, so it spends none of
+	 * it.
 	 *
 	 * @param int $post_id Application post ID.
 	 * @return string `sent`, `ceiling` (the day's limit is reached, nothing sent) or `failed`
@@ -3185,7 +3195,7 @@ class WPCPM_Institution_Application {
 			return 'failed';
 		}
 
-		if ( ! WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, self::MAIL_PER_DAY ) ) {
+		if ( ! WPCPM_Form_Guard::claim_mail( WPCPM_Form_Guard::manager_key( self::MAIL_KEY ), self::RESEND_PER_DAY ) ) {
 			return 'ceiling';
 		}
 

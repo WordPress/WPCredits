@@ -22,6 +22,9 @@
  *   or tutor twice, overwrites nothing on the site, and sends no email.
  * - **The dry run** is the summary and writes nothing; `--save` then `--from` gives the same plan; `--save` refuses a
  *   repository or the site and writes mode 0600; `--skip-comments` brings the rest and a later run the comments.
+ * - **A saved read never writes over a file:** a name already there, a hard link among them, is refused and left as
+ *   it was; the file is made exclusively, private from its first instant, and one that cannot be made private or
+ *   is written short is removed.
  * - **The client** reads exactly the columns pinned against the fixtures, and nothing leaves the suite.
  *
  * Every name and record here is invented. Run from the plugin root:  php bin/test-institutions-move.php
@@ -1260,6 +1263,206 @@ echo "\n=== A link is no place to save (m5), and a record gone during the read (
 
 symlink( $dir . 'elsewhere.json', $dir . 'link.json' );
 ck( 'save() refuses a target that is a symbolic link', array( said( WPCPM_Institutions_Move::save( $read, $dir . 'link.json' ) ), file_exists( $dir . 'elsewhere.json' ) ), array( array( 'wpcpm_import_save_place', $sentence ), false ) );
+file_put_contents( $dir . 'pointed.json', "pointed\n" );
+chmod( $dir . 'pointed.json', 0644 );
+symlink( $dir . 'pointed.json', $dir . 'link-to-file.json' );
+ck(
+	'and a symbolic link to a file that is there, which stays as it was',
+	array( said( WPCPM_Institutions_Move::save( $read, $dir . 'link-to-file.json' ) ), (string) file_get_contents( $dir . 'pointed.json' ), substr( sprintf( '%o', fileperms( $dir . 'pointed.json' ) ), -4 ) ),
+	array( array( 'wpcpm_import_save_place', $sentence ), "pointed\n", '0644' )
+);
+
+echo "\n=== save(): a saved read never writes over a file ===\n";
+
+/**
+ * Set one of the move's stand-ins for a step of writing the file; nothing when the class has no such step.
+ *
+ * @param string $name  The property.
+ * @param mixed  $value Its value.
+ */
+function move_seam( $name, $value ) {
+	if ( ! property_exists( 'WPCPM_Institutions_Move', $name ) ) {
+		return;
+	}
+	$seam = new ReflectionProperty( 'WPCPM_Institutions_Move', $name );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$seam->setAccessible( true );
+	}
+	$seam->setValue( null, $value );
+}
+
+$save_exists  = array( 'wpcpm_import_save_exists', 'That file is already there. Choose another name, or remove it first.' );
+$save_private = array( 'wpcpm_import_save_private', 'The file could not be made private to your account, so the read was not saved.' );
+$save_write   = array( 'wpcpm_import_save_write', 'The file could not be written.' );
+$save_folder  = array( 'wpcpm_import_save_folder', 'That folder does not exist. Make it first, for your account alone.' );
+
+// A new name: made for its owner alone from its first instant, and holding the read.
+$made_mode = null;
+move_seam(
+	'hook',
+	static function ( $stage, $target ) use ( &$made_mode ) {
+		if ( 'created' === $stage ) {
+			clearstatcache();
+			$made_mode = substr( sprintf( '%o', fileperms( $target ) ), -4 );
+		}
+	}
+);
+$first = WPCPM_Institutions_Move::save( $read, $dir . 'first.json' );
+move_seam( 'hook', null );
+ck(
+	'a new name is written, mode 0600 from the moment it exists, and holds the read',
+	array( $first, $made_mode, substr( sprintf( '%o', fileperms( $dir . 'first.json' ) ), -4 ), WPCPM_Institutions_Move::encode( $read ) . "\n" === (string) file_get_contents( $dir . 'first.json' ) ),
+	array( true, '0600', '0600', true )
+);
+
+// A second save to the same name, of another read, is refused and the first file is byte for byte as it was.
+$first_bytes = (string) file_get_contents( $dir . 'first.json' );
+$other_read  = array_merge( $read, array( 'read' => $read['read'] - 60 ) );
+ck(
+	'a second save to the same name is refused, and the first file is as it was',
+	array( said( WPCPM_Institutions_Move::save( $other_read, $dir . 'first.json' ) ), (string) file_get_contents( $dir . 'first.json' ) === $first_bytes ),
+	array( $save_exists, true )
+);
+
+// A file the operator made, open to others: refused, its text and its mode left alone.
+file_put_contents( $dir . 'existing.json', 'an older file' );
+chmod( $dir . 'existing.json', 0644 );
+clearstatcache();
+ck(
+	'any file already at the name is refused, and its text and mode stay as they were',
+	array( said( WPCPM_Institutions_Move::save( $read, $dir . 'existing.json' ) ), (string) file_get_contents( $dir . 'existing.json' ), substr( sprintf( '%o', fileperms( $dir . 'existing.json' ) ), -4 ) ),
+	array( $save_exists, 'an older file', '0644' )
+);
+
+// A hard link in an allowed folder to a file inside a git work tree: the save would write into that file.
+file_put_contents( $dir . 'repo/exports/linked.json', "{}\n" );
+chmod( $dir . 'repo/exports/linked.json', 0644 );
+link( $dir . 'repo/exports/linked.json', $dir . 'hard.json' );
+clearstatcache();
+ck(
+	'a name that is a hard link to another file is refused, and the other file is as it was',
+	array( said( WPCPM_Institutions_Move::save( $read, $dir . 'hard.json' ) ), (string) file_get_contents( $dir . 'repo/exports/linked.json' ), substr( sprintf( '%o', fileperms( $dir . 'repo/exports/linked.json' ) ), -4 ) ),
+	array( $save_exists, "{}\n", '0644' )
+);
+unlink( $dir . 'hard.json' );
+
+// A file that appears at the name after the checks, before the file is made: the exclusive create refuses it too.
+move_seam(
+	'hook',
+	static function ( $stage, $target ) {
+		if ( 'create' === $stage ) {
+			file_put_contents( $target, 'appeared' );
+		}
+	}
+);
+set_error_handler( static function () { return true; }, E_WARNING ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- A suite's own run: PHP warns that the file exists, and the refusal is what is checked.
+$raced = WPCPM_Institutions_Move::save( $read, $dir . 'raced.json' );
+restore_error_handler();
+move_seam( 'hook', null );
+ck(
+	'a file that appears at the name just before the file is made is refused, and is as it was',
+	array( said( $raced ), file_exists( $dir . 'raced.json' ) ? (string) file_get_contents( $dir . 'raced.json' ) : null ),
+	array( $save_exists, 'appeared' )
+);
+
+// A mode that cannot be made private stops the save, and the new file is removed.
+move_seam(
+	'chmod',
+	static function ( $target, $mode ) {
+		return false;
+	}
+);
+$refused_mode = WPCPM_Institutions_Move::save( $read, $dir . 'unprivate.json' );
+move_seam( 'chmod', 'chmod' );
+ck( 'a chmod that fails stops the save, and the file is removed', array( said( $refused_mode ), file_exists( $dir . 'unprivate.json' ) ), array( $save_private, false ) );
+
+$save_me = function_exists( 'posix_geteuid' ) ? posix_geteuid() : getmyuid();
+move_seam(
+	'process_user',
+	static function () use ( $save_me ) {
+		return $save_me + 1;
+	}
+);
+$refused_owner = WPCPM_Institutions_Move::save( $read, $dir . 'unprivate.json' );
+move_seam( 'process_user', null );
+ck( 'and so does a file whose owner is not the process\'s user', array( said( $refused_owner ), file_exists( $dir . 'unprivate.json' ) ), array( $save_private, false ) );
+
+// The two looks at the open file, each on its own. One opened to others right after it is made is refused before
+// any of the read is written; one opened to others just before the write is refused after it, and removed.
+$early_writes = 0;
+move_seam(
+	'chmod',
+	static function ( $target, $mode ) {
+		return true;
+	}
+);
+move_seam(
+	'hook',
+	static function ( $stage, $target ) {
+		if ( 'created' === $stage ) {
+			chmod( $target, 0644 );
+		}
+	}
+);
+move_seam(
+	'fwrite',
+	static function ( $handle, $text ) use ( &$early_writes ) {
+		++$early_writes;
+		return fwrite( $handle, $text );
+	}
+);
+$open_early = WPCPM_Institutions_Move::save( $read, $dir . 'open-early.json' );
+move_seam( 'chmod', 'chmod' );
+move_seam( 'hook', null );
+move_seam( 'fwrite', 'fwrite' );
+ck( 'a file open to others right after it is made is refused before any of the read is written, and removed', array( said( $open_early ), $early_writes, file_exists( $dir . 'open-early.json' ) ), array( $save_private, 0, false ) );
+
+move_seam(
+	'hook',
+	static function ( $stage, $target ) {
+		if ( 'write' === $stage ) {
+			chmod( $target, 0644 );
+		}
+	}
+);
+$open_late = WPCPM_Institutions_Move::save( $read, $dir . 'open-late.json' );
+move_seam( 'hook', null );
+ck( 'a file opened to others just before the write is refused after it, and removed', array( said( $open_late ), file_exists( $dir . 'open-late.json' ) ), array( $save_private, false ) );
+
+// A write that stops short, or a close that fails, leaves no half-written file behind.
+move_seam(
+	'fwrite',
+	static function ( $handle, $text ) {
+		return fwrite( $handle, substr( $text, 0, (int) ( strlen( $text ) / 2 ) ) );
+	}
+);
+$short_save = WPCPM_Institutions_Move::save( $read, $dir . 'short.json' );
+move_seam( 'fwrite', 'fwrite' );
+ck( 'a short write stops the save with its sentence, and the half-written file is removed', array( said( $short_save ), file_exists( $dir . 'short.json' ) ), array( $save_write, false ) );
+move_seam(
+	'fclose',
+	static function ( $handle ) {
+		fclose( $handle );
+		return false;
+	}
+);
+$unclosed_save = WPCPM_Institutions_Move::save( $read, $dir . 'unclosed.json' );
+move_seam( 'fclose', 'fclose' );
+ck( 'a close that fails stops the save the same way, and the file is removed', array( said( $unclosed_save ), file_exists( $dir . 'unclosed.json' ) ), array( $save_write, false ) );
+ck( 'and the next save at each name is written', array( WPCPM_Institutions_Move::save( $read, $dir . 'short.json' ), WPCPM_Institutions_Move::save( $read, $dir . 'unclosed.json' ), WPCPM_Institutions_Move::save( $read, $dir . 'unprivate.json' ) ), array( true, true, true ) );
+
+// Today's three refusals answer as they did.
+ck( 'a folder that does not exist is refused with its sentence', said( WPCPM_Institutions_Move::save( $read, $dir . 'nowhere/read.json' ) ), $save_folder );
+ck( 'and so is a folder given as the file', said( WPCPM_Institutions_Move::save( $read, $dir . 'repo' ) ), $save_folder );
+ck( 'a place in a git work tree is refused with its sentence', said( WPCPM_Institutions_Move::save( $read, $dir . 'repo/exports/new.json' ) ), array( 'wpcpm_import_save_place', $sentence ) );
+mkdir( $dir . 'closed', 0700 );
+chmod( $dir . 'closed', 0500 );
+// PHP warns when it cannot open the file; the refusal is what is checked, so the warning is kept off the output.
+set_error_handler( static function () { return true; }, E_WARNING ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- A suite's own run.
+$closed_save = WPCPM_Institutions_Move::save( $read, $dir . 'closed/read.json' );
+restore_error_handler();
+ck( 'a folder the file cannot be made in is refused with its sentence, and nothing is there', array( said( $closed_save ), file_exists( $dir . 'closed/read.json' ) ), array( $save_write, false ) );
+chmod( $dir . 'closed', 0700 );
 
 fresh_site();
 $client       = new Move_Client();

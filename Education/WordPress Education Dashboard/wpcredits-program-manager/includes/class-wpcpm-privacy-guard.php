@@ -26,7 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - Author archives are a 404, sent from `template_redirect` at priority 0 so the canonical
  *   redirect, which runs at 10, never gets to send the login-bearing 301.
  * - The `users` sitemap provider is removed.
- * - `/wp/v2/users` is refused, except one's own record, which core screens read.
+ * - `/wp/v2/users` is refused, except one's own record, which core screens read, by the route
+ *   and by the handler core matched it to.
  *
  * The other half is the records themselves. The plugin's calls, notes, group sessions and
  * audit rows are posts whose author is the person who acted, and they used to be inserted
@@ -70,6 +71,7 @@ class WPCPM_Privacy_Guard {
 		add_action( 'template_redirect', array( __CLASS__, 'deny_author_archives' ), self::AUTHOR_GUARD_PRIORITY );
 		add_filter( 'wp_sitemaps_add_provider', array( __CLASS__, 'drop_users_sitemap' ), 10, 2 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refuse_user_routes' ), 10, 3 );
+		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'refuse_user_handler' ), 10, 3 );
 
 		// Same moment as the roles and settings upgrades, and before anything reads the
 		// records: the modules' queries ask for `private` rows from this version on.
@@ -128,12 +130,15 @@ class WPCPM_Privacy_Guard {
 	}
 
 	/**
-	 * Refuse the users REST routes to anyone who does not run the program.
+	 * Refuse the users REST routes to anyone who does not run the program, by the route as spelled.
 	 *
 	 * One's own record stays reachable: `/wp/v2/users/me` and `/wp/v2/users/<own id>` (and the
 	 * application-password routes under them) are what the profile screen and the block editor
 	 * read for the person using them, and they disclose nobody else. Everything else under
 	 * `/wp/v2/users` is the site's user list, which is a list of program participants here.
+	 *
+	 * The comparison is case-blind, as core's own matching of a route is. refuse_user_handler()
+	 * then decides on the handler core matched.
 	 *
 	 * @param mixed           $result  Response to return instead of dispatching. Null to carry on.
 	 * @param WP_REST_Server  $server  Server instance.
@@ -149,7 +154,7 @@ class WPCPM_Privacy_Guard {
 
 		$route = (string) $request->get_route();
 
-		if ( ! preg_match( '#^/wp/v2/users(?:/(me|\d+))?(?:/|$)#', $route, $m ) ) {
+		if ( ! preg_match( '#^/wp/v2/users(?:/(me|\d+))?(?:/|$)#i', $route, $m ) ) {
 			return $result;
 		}
 
@@ -158,11 +163,68 @@ class WPCPM_Privacy_Guard {
 		}
 
 		if ( isset( $m[1] ) && is_user_logged_in() ) {
-			if ( 'me' === $m[1] || get_current_user_id() === (int) $m[1] ) {
+			if ( 'me' === strtolower( $m[1] ) || get_current_user_id() === (int) $m[1] ) {
 				return $result;
 			}
 		}
 
+		return self::users_refusal();
+	}
+
+	/**
+	 * `rest_request_before_callbacks`: refuse a request whose handler is a users controller's, to
+	 * anyone who does not run the program.
+	 *
+	 * The route is known by the handler core matched it to, a method of `WP_REST_Users_Controller`
+	 * or a class that extends it, never by the path as spelled. The same people pass as in
+	 * refuse_user_routes(): a holder of the manage capability, and a signed-in person reaching their
+	 * own record, through the controller's current-user methods (`/users/me`) or through an item
+	 * method whose `id`, the one the controller reads, is their own. An answer another filter
+	 * already gave goes through.
+	 *
+	 * @param mixed           $response Null, or the answer already decided.
+	 * @param array           $handler  The handler the route matched.
+	 * @param WP_REST_Request $request  The request.
+	 * @return mixed
+	 */
+	public static function refuse_user_handler( $response, $handler, $request ) {
+		if ( null !== $response || ! is_object( $request ) || ! method_exists( $request, 'get_param' ) ) {
+			return $response;
+		}
+
+		$callback = is_array( $handler ) && isset( $handler['callback'] ) ? $handler['callback'] : null;
+
+		if ( ! is_array( $callback ) || ! isset( $callback[0], $callback[1] ) || ! $callback[0] instanceof WP_REST_Users_Controller ) {
+			return $response;
+		}
+
+		if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return $response;
+		}
+
+		if ( is_user_logged_in() ) {
+			$method = strtolower( (string) $callback[1] );
+
+			if ( in_array( $method, array( 'get_current_item', 'update_current_item', 'delete_current_item' ), true ) ) {
+				return $response;
+			}
+
+			$id = $request->get_param( 'id' );
+
+			if ( in_array( $method, array( 'get_item', 'update_item', 'delete_item' ), true ) && is_numeric( $id ) && get_current_user_id() === (int) $id ) {
+				return $response;
+			}
+		}
+
+		return self::users_refusal();
+	}
+
+	/**
+	 * The one answer to a refused users request.
+	 *
+	 * @return WP_Error
+	 */
+	private static function users_refusal() {
 		return new WP_Error(
 			'rest_forbidden',
 			__( 'Sorry, you are not allowed to list users on this site.', 'wpcredits-program-manager' ),
