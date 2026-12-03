@@ -337,6 +337,28 @@ ck( 'no institution, sponsor, lead or call reader lists a read', array(
 ), array( false, false, false, false, false ) );
 ck( 'and the institution reader, asked for the same record ID, lists none of them', WPCPM_Institution_Audit::entries_for( $T, 0 ), array() );
 
+echo "\n=== A save of the AI Mentor's persona ===\n";
+
+// Finding 4 of the OWASP review of 27 Nov 2026: who changed the persona, and when, with nothing of its text.
+ck( 'the key and the kind', array( WPCPM_Institution_Audit::META_TUTOR_PERSONA, WPCPM_Institution_Audit::KIND_TUTOR_PERSONA ), array( '_wpcpm_log_tutor_persona', 'tutor_persona_saved' ) );
+$p1 = WPCPM_Institution_Audit::record_tutor_persona( 4, array( 'length' => 8, 'hash' => '1a2b3c4d5e6f' ), array( 'length' => 53, 'hash' => 'aabbccddeeff' ) );
+ck( 'a save is written, private, under the persona key alone', is_int( $p1 ) ? array( get_post_meta( $p1, WPCPM_Institution_Audit::META_TUTOR_PERSONA, true ), isset( $GLOBALS['pmeta'][ $p1 ][ WPCPM_Institution_Audit::META_TUTOR ] ), isset( $GLOBALS['pmeta'][ $p1 ][ WPCPM_Institution_Audit::META_INSTITUTION ] ), isset( $GLOBALS['pmeta'][ $p1 ][ WPCPM_Institution_Audit::META_SPONSOR ] ), isset( $GLOBALS['pmeta'][ $p1 ][ WPCPM_Institution_Audit::META_PROGRAM ] ), isset( $GLOBALS['pmeta'][ $p1 ][ WPCPM_Institution_Audit::META_MCP ] ), $GLOBALS['posts'][ $p1 ]->post_status ) : 'no row', array( 'persona', false, false, false, false, false, 'private' ) );
+$persona_rows = WPCPM_Institution_Audit::tutor_persona_saves( 0 );
+ck( 'the row: its kind, the subject persona, who saved it, the manager\'s ground, live, when, and the length and hash before and after, with no message',
+    array( $persona_rows[0]['kind'], $persona_rows[0]['subject'], $persona_rows[0]['actor'], $persona_rows[0]['ground'], $persona_rows[0]['evidence'], $persona_rows[0]['time'] > 0, $persona_rows[0]['data'], $persona_rows[0]['message'] ),
+    array( 'tutor_persona_saved', 'persona', 4, 'manager', 'live', true, array( 'before' => array( 'length' => 8, 'hash' => '1a2b3c4d5e6f' ), 'after' => array( 'length' => 53, 'hash' => 'aabbccddeeff' ) ), '' ) );
+$p2 = WPCPM_Institution_Audit::record_tutor_persona( 3, array( 'length' => '12', 'hash' => 'You are the AI Mentor. Door code 4711.', 'text' => 'You are the AI Mentor. Door code 4711.' ), array( 'length' => -5, 'hash' => 'ABCDEF', 'message' => 'Door code 4711.' ) );
+ck( 'whatever a caller hands in, only a whole number and hexadecimal are kept: no word of a text reaches the row',
+    array( get_post_meta( $p2, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $p2 ]->post_content, false !== strpos( serialize( array( $GLOBALS['posts'][ $p2 ], $GLOBALS['pmeta'][ $p2 ] ) ), '4711' ) ),
+    array( array( 'before' => array( 'length' => 0, 'hash' => '' ), 'after' => array( 'length' => 0, 'hash' => '' ) ), '', false ) );
+ck( 'tutor_persona_saves() lists them newest first, five by default', array( array_column( WPCPM_Institution_Audit::tutor_persona_saves( 0 ), 'id' ), count( WPCPM_Institution_Audit::tutor_persona_saves() ) ), array( array( $p2, $p1 ), 2 ) );
+ck( 'and no other reader lists a save', array(
+	in_array( $p1, array_column( WPCPM_Institution_Audit::tutor_reads( $T, 0 ), 'id' ), true ),
+	in_array( $p1, array_column( WPCPM_Institution_Audit::sponsor_entries( '', 0 ), 'id' ), true ),
+	in_array( $p1, array_column( WPCPM_Institution_Audit::mcp_entries( 0 ), 'id' ), true ),
+	in_array( $t1, array_column( WPCPM_Institution_Audit::tutor_persona_saves( 0 ), 'id' ), true ),
+), array( false, false, false, false ) );
+
 echo "\n=== House rules ===\n";
 ck( 'no em or en dash in the class', preg_match( '/\x{2013}|\x{2014}/u', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php' ) ), 0 );
 

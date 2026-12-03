@@ -121,6 +121,9 @@ function build( $method, $input = null ) {
 
 	return $built;
 }
+// The account that asks is an Administrator, as the read-only abilities' permission requires: the Student Report
+// Card's address carries the student for such a reader (`WPCPM_Students_Dashboard::card_url()`).
+$GLOBALS['manage']             = true;
 $GLOBALS['reader_calls']       = array();
 $GLOBALS['students_meta_read'] = array();
 $GLOBALS['mentor_meta_read']   = array();
@@ -334,7 +337,9 @@ $readers = array(
 	'includes/modules/class-wpcpm-administrators-cards.php'     => array( 'WPCPM_Administrators_Cards', array( 'tracks', 'programs', 'sponsors', 'collect', 'counts', 'health', 'sync_needs_look', 'figures_need_look' ) ),
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => array( 'WPCPM_Administrators_Dashboard', array( 'page_url' ) ),
 	'includes/modules/class-wpcpm-mentor-engagement.php'        => array( 'WPCPM_Mentor_Engagement', array( 'report', 'views', 'in_view' ) ),
-	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'WPCPM_Mentors_Dashboard', array( 'find_mentor', 'get_mentees', 'logged_count' ) ),
+	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'WPCPM_Mentors_Dashboard', array( 'find_mentor', 'get_mentees', 'logged_count', 'is_mentor', 'page_url' ) ),
+	'includes/modules/class-wpcpm-students-dashboard.php'       => array( 'WPCPM_Students_Dashboard', array( 'is_student', 'page_url', 'card_url' ) ),
+	'includes/modules/class-wpcpm-institutions-dashboard.php'   => array( 'WPCPM_Institutions_Dashboard', array( 'view_url', 'page_url' ) ),
 	'includes/class-wpcpm-roles.php'                            => array( 'WPCPM_Roles', array( 'id_of' ) ),
 	'includes/modules/class-wpcpm-institutions-index.php'       => array( 'WPCPM_Institutions_Index', array( 'read', 'rows', 'row', 'by_stage' ) ),
 	'includes/class-wpcpm-roster-index.php'                     => array( 'WPCPM_Roster_Index', array( 'read', 'rows', 'unlinked', 'counts', 'groups' ) ),
@@ -420,6 +425,9 @@ foreach ( array(
 	'find_mentor' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'get_mentees' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'logged_count' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
+	'is_mentor'   => 'includes/modules/class-wpcpm-mentors-dashboard.php',
+	'is_student'  => 'includes/modules/class-wpcpm-students-dashboard.php',
+	'card_url'    => 'includes/modules/class-wpcpm-students-dashboard.php',
 	'countries'   => 'includes/modules/class-wpcpm-mentor-application-form.php',
 	'teams'       => 'includes/modules/class-wpcpm-mentor-application-form.php',
 	'typed_username' => 'includes/modules/class-wpcpm-mentors-sync.php',
@@ -430,6 +438,34 @@ foreach ( array(
 ) as $method => $file ) {
 	ck( "the stand-in's $method() is the real one, line for line", array( '' !== $method_body( WPCPM_PLUGIN_DIR . $file, $method ), $method_body( $stub_file, $method ) === $method_body( WPCPM_PLUGIN_DIR . $file, $method ) ), array( true, true ) );
 }
+
+// The addresses the three lookups give, on the real screens: each is the one an Administrator already opens.
+$source_of = static function ( $file ) { return (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ); };
+ck( 'the Student Report Card shows an Administrator the account wpcpm_student_view names, only when it is a student\'s, and the Administrator Dashboard links a student\'s name to that address',
+	array(
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_student_view' ) : 0;" ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$candidate instanceof WP_User && self::is_student( $candidate )' ),
+		substr_count( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$page )" ) >= 2,
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), '$page    = (string) WPCPM_Students_Dashboard::page_url();' ),
+	),
+	array( true, true, true, true ) );
+ck( 'the Mentor Report Card shows an Administrator the account wpcpm_mentor names, only when it is a mentor\'s, and the Engagement tab\'s View page link opens that address',
+	array(
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_mentor' ) : 0;" ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), '$candidate instanceof WP_User && self::is_mentor( $candidate )' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentor-engagement-table.php' ), "add_query_arg( 'wpcpm_mentor', (int) \$item['id'], \$this->mentor_page )" ),
+	),
+	array( true, true, true ) );
+ck( 'the Administrator Dashboard and the Institutions screen link a school\'s name to the Institution Dashboard with its record ID under wpcpm_institution_view, the address view_url() makes for the Overview',
+	array(
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), 'add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, (string) $record, $page )' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-institutions.php' ), 'add_query_arg( WPCPM_Institution_Roster::ARG_VIEW, (string) $record_id, (string) $page )' ),
+		0 < preg_match( "/const ARG_VIEW = 'wpcpm_institution_view';/", $source_of( 'includes/modules/class-wpcpm-institution-roster.php' ) ),
+		0 < preg_match( "/const VIEW_OVERVIEW\s*= 'overview';/", $source_of( 'includes/modules/class-wpcpm-institutions-dashboard.php' ) ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-institutions-dashboard.php' ), '$query[ WPCPM_Institution_Roster::ARG_VIEW ] = $record;' ),
+		WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_OVERVIEW, 'recINST0000000001' ),
+	),
+	array( true, true, true, true, true, 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000001' ) );
 $sync_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php' );
 $sync_keys   = array();
 foreach ( array( 'META_RECORD_ID', 'META_ACTIVE', 'META_MENTEES', 'META_UPDATED' ) as $constant ) {
@@ -824,7 +860,7 @@ ck( 'the answer\'s keys', array_keys( $a ), array( 'matches', 'more', 'read_at',
 ck( 'a record ID finds that institution alone', array( count( $a['matches'] ), $a['more'] ), array( 1, false ) );
 ck( 'the roster\'s read time, in UTC', $a['read_at'], '2026-10-24T03:00:00+00:00' );
 ck( 'and the institutions\' own, the index the names, stages and agreements come from, beside it', $a['institutions_read_at'], '2026-10-24T01:00:00+00:00' );
-ck( 'a match: the keys', array_keys( $a['matches'][0] ), array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students' ) );
+ck( 'a match: the keys', array_keys( $a['matches'][0] ), array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'dashboard_url' ) );
 ck( 'a match says it is not a test institution', $a['matches'][0]['test'], false );
 ck( 'a match: name, stage, country\'s name and city', array( $a['matches'][0]['record_id'], $a['matches'][0]['name'], $a['matches'][0]['stage'], $a['matches'][0]['country'], $a['matches'][0]['city'] ), array( 'recINST0000000001', 'University of Example', 'Confirmed', 'Exampleland', 'Sample City' ) );
 ck( 'its agreement: status, kind, three dates and whether a document is on file, and no one who accepted it', $a['matches'][0]['agreement'], array(
@@ -833,6 +869,18 @@ ck( 'its agreement: status, kind, three dates and whether a document is on file,
 ck( 'members: how many accounts act for it', $a['matches'][0]['members'], 3 );
 ck( 'students per group, for every semester when none is asked', $a['matches'][0]['students'], array( 'current' => 7, 'waiting' => 2, 'finished' => 4, 'not_started' => 1, 'cohort' => null ) );
 ck( 'the roster was asked for every semester', groups_asked(), array( 'recINST0000000001', '' ) );
+ck( 'its page: the Institution Dashboard as an Administrator opens that school, the address its name links to on the Administrator Dashboard', $a['matches'][0]['dashboard_url'], 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000001' );
+ck( 'and each match of a search by name has its own page', array_column( plain( build( 'institutions', array( 'institution' => 'univ' ) )['answer'] )['matches'], 'dashboard_url', 'record_id' ), array(
+	'recINST0000000002' => 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000002',
+	'recINST0000000001' => 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000001',
+) );
+$GLOBALS['readers']['institution_page'] = '';
+$built = build( 'institutions', array( 'institution' => 'recINST0000000001' ) );
+ck( 'with no published Institution Dashboard page there is no page to open: null, the key still there, and the rest of the match as it was', array( array_key_exists( 'dashboard_url', $built['answer']['matches'][0] ), $built['answer']['matches'][0]['dashboard_url'], $built['answer']['matches'][0]['members'] ), array( true, null, 3 ) );
+readers_reset();
+$GLOBALS['readers']['institution_page'] = 'https://example.test/?page_id=12';
+ck( 'on a page whose address already holds a query, the school is one more argument', build( 'institutions', array( 'institution' => 'recINST0000000001' ) )['answer']['matches'][0]['dashboard_url'], 'https://example.test/?page_id=12&wpcpm_institution_view=recINST0000000001' );
+readers_reset();
 
 $a = plain( build( 'institutions', array( 'institution' => "  recINST0000000001\n" ) )['answer'] );
 ck( 'a record ID with white space around it is still a record ID', array_column( $a['matches'], 'record_id' ), array( 'recINST0000000001' ) );
@@ -909,7 +957,7 @@ $GLOBALS['translations'] = array();
 $GLOBALS['readers']['institutions']['rows']['recINST0000000009'] = array_merge( $GLOBALS['readers']['institutions']['rows']['recINST0000000002'], array( 'record_id' => 'recINST0000000009', 'name' => 'TEST - Example Institution' ) );
 $by_id   = plain( build( 'institutions', array( 'institution' => 'recINST0000000009' ) )['answer'] );
 $by_name = plain( build( 'institutions', array( 'institution' => 'example' ) )['answer'] );
-ck( 'a test institution found by its record ID: test true, the keys as any match\'s', array( $by_id['matches'][0]['test'], array_keys( $by_id['matches'][0] ) ), array( true, array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students' ) ) );
+ck( 'a test institution found by its record ID: test true, the keys as any match\'s', array( $by_id['matches'][0]['test'], array_keys( $by_id['matches'][0] ) ), array( true, array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'dashboard_url' ) ) );
 ck( 'and found by "example" among the others: only it is a test', array_column( $by_name['matches'], 'test', 'record_id' ), array( 'recINST0000000003' => false, 'recINST0000000009' => true, 'recINST0000000001' => false ) );
 ck( 'its name is as the index holds it', $by_id['matches'][0]['name'], 'TEST - Example Institution' );
 ck( 'nothing of a person on its answer either', array( false !== strpos( json_of( $by_id ), 'Contact Person Zeta' ), false !== strpos( json_of( $by_id ), 'contact-zeta' ), false !== strpos( json_of( $by_id ), 'Acceptor Name Omega' ) ), array( false, false, false ) );
@@ -928,7 +976,9 @@ ck( 'neither the contact person, nor the contact\'s address, nor who accepted th
 ck( 'nor are the fields that hold them, nor any address', array( false !== strpos( $json, 'contact' ), false !== strpos( $json, 'accepted_by' ), false !== strpos( $json, '@' ) ), array( false, false, false ) );
 ck( 'nor a member: no login, no name, no address, only the count', array( false !== strpos( $json, 'member_login' ), false !== strpos( $json, 'Member Name' ), false !== strpos( $json, 'member-one' ) ), array( false, false, false ) );
 ck( 'nor a student, nor a mentor', array( false !== strpos( $json, 'Student Name' ), false !== strpos( $json, 'student_sigma' ), false !== strpos( $json, 'Mentor Name Tau' ) ), array( false, false, false ) );
-ck( 'nor the website, the consent or the template version', array( false !== strpos( $json, 'website' ), false !== strpos( $json, 'consent' ), false !== strpos( $json, 'template' ), false !== strpos( $json, 'example.test' ) ), array( false, false, false, false ) );
+// The one address an answer holds is the school's page on this site; the website the record keeps is on the same host.
+$page_json = trim( (string) json_encode( 'https://example.test/institution-dashboard/?wpcpm_institution_view=recINST0000000001' ), '"' );
+ck( 'nor the website, the consent or the template version: the one address is the site\'s own page for the school', array( false !== strpos( $json, 'website' ), false !== strpos( $json, 'consent' ), false !== strpos( $json, 'template' ), false !== strpos( $json, 'example.test\/university' ), substr_count( $json, 'example.test' ), substr_count( $json, $page_json ) ), array( false, false, false, false, 1, 1 ) );
 
 $built = build( 'institutions', array( 'institution' => 'recINST0000000004' ) );
 $m     = $built['answer']['matches'][0];
@@ -963,8 +1013,9 @@ ck( 'no more, and the roster\'s read time in UTC', array( $a['more'], $a['read_a
 $p0 = isset( $a['people'][0] ) ? $a['people'][0] : array();
 $t0 = isset( $p0['tracks'][0] ) ? $p0['tracks'][0] : array();
 $t1 = isset( $p0['tracks'][1] ) ? $p0['tracks'][1] : array();
-ck( 'a person: whether they have an account, and their tracks', array_keys( $p0 ), array( 'has_account', 'tracks' ) );
+ck( 'a person: whether they have an account, their tracks, and the address of their Student Report Card', array_keys( $p0 ), array( 'has_account', 'tracks', 'report_card_url' ) );
 ck( 'this one has an account', isset( $p0['has_account'] ) ? $p0['has_account'] : null, true );
+ck( 'and their Student Report Card is the page with their account for an Administrator, the address the Administrator Dashboard links a student to', isset( $p0['report_card_url'] ) ? $p0['report_card_url'] : null, 'https://example.test/student-report-card/?wpcpm_student_view=501' );
 ck( 'a track: the keys, in the schema\'s order', array_keys( $t0 ), array( 'record_id', 'status', 'institution', 'cohort', 'start', 'end', 'has_mentor', 'mentor_record_id', 'team', 'hours', 'reports', 'waiting_course' ) );
 ck( 'the first track: on a track, with the institution whose roster lists it, its semester, dates, mentor, team, hours and reports', $t0, array(
 	'record_id'        => 'recPUPA0000000002',
@@ -1055,6 +1106,35 @@ readers_reset();
 $GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['username'] = 'gamma';
 ck( 'a word that is one person\'s username and part of others\' names finds both: the username first, then the names, whatever their starts', tracks_of( build( 'students', array( 'who' => 'Gamma' ) ) ), array( array( 'recPUPE0000000001' ), array( 'recPUPC0000000001' ), array( 'recPUPC0000000002' ) ) );
 ck( 'words with a space are a name only, never a username', tracks_of( build( 'students', array( 'who' => 'gam ma' ) ) ), array() );
+
+echo "\n--- The address of each person's Student Report Card ---\n";
+readers_reset();
+$cards_of = static function ( $who ) {
+	return array_column( plain( build( 'students', array( 'who' => $who ) )['answer'] )['people'], 'report_card_url' );
+};
+$card_501 = 'https://example.test/student-report-card/?wpcpm_student_view=501';
+$card_502 = 'https://example.test/student-report-card/?wpcpm_student_view=502';
+ck( 'every person found by a name: the card of the account their tracks name, and null for a row whose account the site does not hold (503), and for rows that name no account', $cards_of( 'pupil name' ), array( $card_501, null, null, $card_502, null ) );
+ck( 'the person whose row names an account the site does not hold has an account by the row, and no card to open', ( static function () { $p = plain( build( 'students', array( 'who' => 'recPUPC0000000001' ) )['answer'] )['people'][0]; return array( $p['has_account'], $p['report_card_url'] ); } )(), array( true, null ) );
+$GLOBALS['readers']['accounts'][503] = new WP_User( 503 );
+ck( 'an account the site holds that is no student\'s (no Student role, no Students Reports record) is one the Student Report Card would not show: null', $cards_of( 'recPUPC0000000001' ), array( null ) );
+$GLOBALS['readers']['accounts'][503]->roles = array( WPCPM_Roles::ROLE_STUDENT );
+ck( 'and with the Student role it has its card', $cards_of( 'recPUPC0000000001' ), array( 'https://example.test/student-report-card/?wpcpm_student_view=503' ) );
+readers_reset();
+$GLOBALS['readers']['roster']['recINST0000000001']['recPUPA0000000001']['user_id'] = 502;
+ck( 'a person whose tracks name two accounts has no card the answer can point to, and still has an account', ( static function () { $p = plain( build( 'students', array( 'who' => 'pupil-alpha@example.test' ) )['answer'] )['people'][0]; return array( $p['has_account'], $p['report_card_url'] ); } )(), array( true, null ) );
+readers_reset();
+$GLOBALS['readers']['student_page'] = '';
+ck( 'with no published Student Report Card page there is no card to open: every person null, never the front page', $cards_of( 'pupil name' ), array( null, null, null, null, null ) );
+readers_reset();
+$GLOBALS['readers']['student_page'] = 'https://example.test/?page_id=7';
+ck( 'on a page whose address already holds a query, the account is one more argument', $cards_of( 'pupil-alpha@example.test' ), array( 'https://example.test/?page_id=7&wpcpm_student_view=501' ) );
+readers_reset();
+$GLOBALS['uid'] = 501;
+ck( 'an Administrator who looks herself up gets the page alone, which shows her own card first', $cards_of( 'pupil-alpha@example.test' ), array( 'https://example.test/student-report-card/' ) );
+unset( $GLOBALS['uid'] );
+ck( 'the address is the same whatever the student was found by', array( $cards_of( 'recPUPA0000000001' ), $cards_of( 'pupil-alpha-example' ), $cards_of( 'Pupil Name Alpha' ) ), array( array( $card_501 ), array( $card_501 ), array( $card_501 ) ) );
+people_walk( 'every person with a card', build( 'students', array( 'who' => 'pupil name' ) ), $PUPILS );
 
 echo "\n--- What a track says when its row says little ---\n";
 readers_reset();
@@ -1370,22 +1450,22 @@ $after  = time();
 $a      = plain( $built['answer'] );
 $GOOD   = array(
 	'found'     => true,
-	'mentor'    => array( 'record_id' => 'recMENT0000000001', 'active' => true, 'view' => 'students', 'last_sign_in' => '2026-10-23', 'last_visit' => '2026-10-25' ),
+	'mentor'    => array( 'record_id' => 'recMENT0000000001', 'active' => true, 'view' => 'students', 'last_sign_in' => '2026-10-23', 'last_visit' => '2026-10-25', 'report_card_url' => 'https://example.test/mentor-report-card/?wpcpm_mentor=91' ),
 	'students'  => array(
-		array( 'record_id' => 'recPUPA0000000002', 'status' => 'In Sensei', 'hours' => 135.5, 'start' => '2026-03-02' ),
-		array( 'record_id' => 'recPUPA0000000002', 'status' => 'Pending graduation', 'hours' => 0, 'start' => '2026-01-10' ),
-		array( 'record_id' => null, 'status' => 'Paused', 'hours' => null, 'start' => null ),
-		array( 'record_id' => 'recPUPE0000000001', 'status' => 'Graduate', 'hours' => 400, 'start' => '2024-02-01' ),
+		array( 'record_id' => 'recPUPA0000000002', 'status' => 'In Sensei', 'hours' => 135.5, 'start' => '2026-03-02', 'report_card_url' => 'https://example.test/student-report-card/?wpcpm_student_view=501' ),
+		array( 'record_id' => 'recPUPA0000000002', 'status' => 'Pending graduation', 'hours' => 0, 'start' => '2026-01-10', 'report_card_url' => 'https://example.test/student-report-card/?wpcpm_student_view=501' ),
+		array( 'record_id' => null, 'status' => 'Paused', 'hours' => null, 'start' => null, 'report_card_url' => null ),
+		array( 'record_id' => 'recPUPE0000000001', 'status' => 'Graduate', 'hours' => 400, 'start' => '2024-02-01', 'report_card_url' => 'https://example.test/student-report-card/?wpcpm_student_view=502' ),
 	),
 	'more'      => false,
 	'read_at'   => '2026-10-24T06:00:00+00:00',
 );
 ck( 'a build is the answer and the record IDs it was made of', array_keys( $built ), array( 'answer', 'records' ) );
 ck( 'the answer\'s keys, in the order the schema lists them', array_keys( $a ), array( 'found', 'mentor', 'students', 'more', 'read_at' ) );
-ck( 'found by the Mentors record ID: the mentor\'s own record ID, whether active, the Engagement view, and the dates of the last sign-in and the last visit in UTC (23:59:59 is still the day before)', $a['mentor'], $GOOD['mentor'] );
+ck( 'found by the Mentors record ID: the mentor\'s own record ID, whether active, the Engagement view, the dates of the last sign-in and the last visit in UTC (23:59:59 is still the day before), and their Mentor Report Card as an Administrator opens it', $a['mentor'], $GOOD['mentor'] );
 ck( 'the students are the Mentor Report Card\'s list: the current ones first, then the past ones, each in the order the mentors sync keeps them; each by the Students record ID of the track that holds its report row (two report rows of one track are two cards under one ID, and a report no track holds is null); a row with no record ID and a second row of one record are left out; the status is one clean line; hours keep a fraction and a whole number stays whole; a start that is no date, and hours that are no number, are null', $a['students'], $GOOD['students'] );
 ck( 'and nothing else is in the answer, and the read time is when the mentors sync last wrote this mentor\'s list', array( $a['more'], $a['read_at'] ), array( false, '2026-10-24T06:00:00+00:00' ) );
-ck( 'each student has exactly the four keys and no latest report\'s month: the site keeps no date for a report (it is read live from the base), so the answer leaves the month out', array_values( array_unique( array_map( 'array_keys', $a['students'] ), SORT_REGULAR ) ), array( array( 'record_id', 'status', 'hours', 'start' ) ) );
+ck( 'each student has exactly the five keys and no latest report\'s month: the site keeps no date for a report (it is read live from the base), so the answer leaves the month out', array_values( array_unique( array_map( 'array_keys', $a['students'] ), SORT_REGULAR ) ), array( array( 'record_id', 'status', 'hours', 'start', 'report_card_url' ) ) );
 ck( '`records` lists the mentor\'s record ID and then the students\' Students record IDs, once each, in the answer\'s order, and no null', $built['records'], array( 'recMENT0000000001', 'recPUPA0000000002', 'recPUPE0000000001' ) );
 ck( 'the Engagement report was read as of now, once', array( engagement_now() >= $before && engagement_now() <= $after, count( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'engagement' === $call[0]; } ) ) ), array( true, 1 ) );
 
@@ -1451,7 +1531,7 @@ readers_reset();
 $none = build( 'mentor', array( 'mentor' => 'mentor-xi-example' ) );
 ck( 'a mentor with no students: found true, the record ID, not active, the Engagement view all (they are in none of the follow-ups), no dates, an empty list and no more; the list was last written when the sync says', plain( $none['answer'] ), array(
 	'found'    => true,
-	'mentor'   => array( 'record_id' => 'recMENT0000000002', 'active' => false, 'view' => 'all', 'last_sign_in' => null, 'last_visit' => null ),
+	'mentor'   => array( 'record_id' => 'recMENT0000000002', 'active' => false, 'view' => 'all', 'last_sign_in' => null, 'last_visit' => null, 'report_card_url' => 'https://example.test/mentor-report-card/?wpcpm_mentor=93' ),
 	'students' => array(),
 	'more'     => false,
 	'read_at'  => '2026-10-24T06:00:00+00:00',
@@ -1471,6 +1551,41 @@ ck( 'a Mentors record ID that is no record ID is not given', plain( build( 'ment
 readers_reset();
 unset( $GLOBALS['readers']['user_meta'][92]['wpcpm_mentees_updated'] );
 ck( 'a list the sync never wrote says null for its time, and the key is there', ( static function () { $b = build( 'mentor', array( 'mentor' => 'mentor-nu-example' ) ); return array( array_key_exists( 'read_at', $b['answer'] ), $b['answer']['read_at'] ); } )(), array( true, null ) );
+
+echo "\n--- The mentor's Mentor Report Card, and each student's Student Report Card ---\n";
+readers_reset();
+$mentor_card_of = static function ( $who ) {
+	return plain( build( 'mentor', array( 'mentor' => $who ) )['answer'] )['mentor']['report_card_url'];
+};
+$cards_of_91 = static function () {
+	return array_column( plain( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) )['answer'] )['students'], 'report_card_url' );
+};
+ck( 'a Mentor made by hand (the role, no Mentors record ID), an Administrator who mentors and a mentor who stopped each have their card, the page with their account as the Engagement tab\'s View page link opens it',
+	array( $mentor_card_of( 'mentor-nu-example' ), $mentor_card_of( 'recMENT0000000003' ), $mentor_card_of( 'recMENT0000000002' ) ),
+	array( 'https://example.test/mentor-report-card/?wpcpm_mentor=92', 'https://example.test/mentor-report-card/?wpcpm_mentor=94', 'https://example.test/mentor-report-card/?wpcpm_mentor=93' ) );
+$GLOBALS['readers']['accounts'][92]->roles = array();
+ck( 'an account the Engagement tab lists and the Mentor Report Card would not show (no Mentor role, no Mentors record ID) has none: null', $mentor_card_of( 'mentor-nu-example' ), null );
+readers_reset();
+$GLOBALS['readers']['mentor_page'] = '';
+$a = plain( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) )['answer'] );
+ck( 'with no published Mentor Report Card page the mentor has no card to open: null, the key still there, and the students\' cards as they were', array( array_key_exists( 'report_card_url', $a['mentor'] ), $a['mentor']['report_card_url'], $a['mentor']['record_id'], array_column( $a['students'], 'report_card_url' ) ), array( true, null, 'recMENT0000000001', array_column( $GOOD['students'], 'report_card_url' ) ) );
+readers_reset();
+$GLOBALS['readers']['student_page'] = '';
+$a = plain( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) )['answer'] );
+ck( 'with no published Student Report Card page no student has a card to open, and the mentor\'s is as it was', array( array_column( $a['students'], 'report_card_url' ), $a['mentor']['report_card_url'] ), array( array( null, null, null, null ), $GOOD['mentor']['report_card_url'] ) );
+readers_reset();
+ck( 'a student\'s card is the one wpcpm/find-student gives for the person who holds that track, so the two answers agree', array( $cards_of_91()[0], $cards_of_91()[3] ), array( plain( build( 'students', array( 'who' => 'recPUPA0000000002' ) )['answer'] )['people'][0]['report_card_url'], plain( build( 'students', array( 'who' => 'recPUPE0000000001' ) )['answer'] )['people'][0]['report_card_url'] ) );
+$GLOBALS['readers']['roster']['recINST0000000006']['recPUPN0000000001'] = readers_track( 'beta', 'recPUPN0000000001', 'recINST0000000006', array( 'status' => 'In Sensei 50h', 'start' => '2026-05-05', 'reports' => array( 'recREPT0000000005' ) ) );
+$nu_cards = static function () {
+	return array_column( plain( build( 'mentor', array( 'mentor' => 'mentor-nu-example' ) )['answer'] )['students'], 'report_card_url', 'record_id' );
+};
+ck( 'a student whose track names no account has none: null', $nu_cards(), array( 'recPUPN0000000001' => null ) );
+$GLOBALS['readers']['roster']['recINST0000000006']['recPUPN0000000001']['user_id'] = 502;
+ck( 'and once the track names an account that is a student\'s, its card', $nu_cards(), array( 'recPUPN0000000001' => 'https://example.test/student-report-card/?wpcpm_student_view=502' ) );
+$GLOBALS['readers']['roster']['recINST0000000006']['recPUPN0000000001']['user_id'] = 91;
+ck( 'and an account that is no student\'s (a mentor\'s) is one the Student Report Card would not show: null', $nu_cards(), array( 'recPUPN0000000001' => null ) );
+readers_reset();
+people_walk( 'the mentor and the students, each with a card', build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) ), $MENTOR_PEOPLE );
 
 echo "\n--- The Engagement view (the tab's, one of views()) ---\n";
 $views = array_keys( WPCPM_Mentor_Engagement::views() );
@@ -1666,11 +1781,12 @@ $out = WPCPM_Ability_Answers::output_schema( 'mentor' );
 $mentor_schema = $out['properties']['mentor'];
 $student_schema = $out['properties']['students']['items'];
 ck( 'a closed object of the five keys, all required', array( $out['type'], array_keys( $out['properties'] ), $out['required'], $out['additionalProperties'] ), array( 'object', array( 'found', 'mentor', 'students', 'more', 'read_at' ), array( 'found', 'mentor', 'students', 'more', 'read_at' ), false ) );
-ck( 'the mentor is an object or null, closed, with the five keys the answer holds', array( $mentor_schema['type'], array_keys( $mentor_schema['properties'] ), $mentor_schema['required'], $mentor_schema['additionalProperties'] ), array( array( 'object', 'null' ), array( 'record_id', 'active', 'view', 'last_sign_in', 'last_visit' ), array( 'record_id', 'active', 'view', 'last_sign_in', 'last_visit' ), false ) );
+ck( 'the mentor is an object or null, closed, with the six keys the answer holds', array( $mentor_schema['type'], array_keys( $mentor_schema['properties'] ), $mentor_schema['required'], $mentor_schema['additionalProperties'] ), array( array( 'object', 'null' ), array( 'record_id', 'active', 'view', 'last_sign_in', 'last_visit', 'report_card_url' ), array( 'record_id', 'active', 'view', 'last_sign_in', 'last_visit', 'report_card_url' ), false ) );
 ck( 'the mentor\'s record ID, the two dates, the student\'s Students record ID and start may be null; the view is a string and active a boolean', array( $mentor_schema['properties']['record_id']['type'], $mentor_schema['properties']['last_sign_in']['type'], $mentor_schema['properties']['last_visit']['type'], $mentor_schema['properties']['view']['type'], $mentor_schema['properties']['active']['type'], $student_schema['properties']['record_id']['type'], $student_schema['properties']['start']['type'] ), array( array( 'string', 'null' ), array( 'string', 'null' ), array( 'string', 'null' ), 'string', 'boolean', array( 'string', 'null' ), array( 'string', 'null' ) ) );
 ck( 'and the dates, the student\'s start among them, are Y-m-d, which core checks by pattern', array( preg_match( '/' . $mentor_schema['properties']['last_sign_in']['pattern'] . '/', '2026-10-23' ), preg_match( '/' . $mentor_schema['properties']['last_visit']['pattern'] . '/', '2026-10-23T00:00:00+00:00' ), preg_match( '/' . $student_schema['properties']['start']['pattern'] . '/', '2026-03-02' ), preg_match( '/' . $student_schema['properties']['start']['pattern'] . '/', '2026-03-02T00:00:00+00:00' ) ), array( 1, 0, 1, 0 ) );
 ck( 'the view is one of the tab\'s eight, spelled out in the schema, in the order the tab prints them: the enum is the keys of views()', isset( $mentor_schema['properties']['view']['enum'] ) ? $mentor_schema['properties']['view']['enum'] : null, array_keys( WPCPM_Mentor_Engagement::views() ) );
-ck( 'a student is a closed object of the four keys', array( array_keys( $student_schema['properties'] ), $student_schema['required'], $student_schema['additionalProperties'], $out['properties']['students']['type'] ), array( array( 'record_id', 'status', 'hours', 'start' ), array( 'record_id', 'status', 'hours', 'start' ), false, 'array' ) );
+ck( 'a student is a closed object of the five keys', array( array_keys( $student_schema['properties'] ), $student_schema['required'], $student_schema['additionalProperties'], $out['properties']['students']['type'] ), array( array( 'record_id', 'status', 'hours', 'start', 'report_card_url' ), array( 'record_id', 'status', 'hours', 'start', 'report_card_url' ), false, 'array' ) );
+ck( 'the two cards\' addresses may be null, are addresses, and each says it is the site\'s own and when it is null', array_map( static function ( $schema ) { return array( $schema['type'], $schema['format'], false !== strpos( $schema['description'], 'the site\'s own address' ), false !== strpos( $schema['description'], 'Null when' ) ); }, array( $mentor_schema['properties']['report_card_url'], $student_schema['properties']['report_card_url'] ) ), array_fill( 0, 2, array( array( 'string', 'null' ), 'uri', true, true ) ) );
 ck( 'the view\'s words name every view of the tab, so a view the tab grows is one the words are changed for', array_values( array_filter( $views, static function ( $view ) use ( $mentor_schema ) { return false === strpos( $mentor_schema['properties']['view']['description'], "`$view`" ); } ) ), array() );
 ck( 'every key says what it is', array_values( array_filter( array_merge( $out['properties'], $mentor_schema['properties'], $student_schema['properties'] ), static function ( $schema ) { return '' === (string) ( isset( $schema['description'] ) ? $schema['description'] : '' ); } ) ), array() );
 ck( 'the students\' record ID says whose it is: the Students record ID wpcpm/find-student gives for the track, null when the roster cannot tell, and what the Mentor Report Card lists it by', array_map( static function ( $words ) use ( $student_schema ) { return false !== strpos( $student_schema['properties']['record_id']['description'], $words ); }, array( 'Students record ID', 'wpcpm/find-student', 'Null when the roster cannot tell', 'Students Reports' ) ), array( true, true, true, true ) );
@@ -1724,10 +1840,10 @@ unset( $half['mentor omicron']['accessibility'] );
 ck( 'and a walk given half a person says so', people_found( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) ), $half ), array( 'the person mentor omicron was given without a accessibility' ) );
 
 echo "\n--- The account meta a lookup of a mentor reads ---\n";
-$expected_meta = array( 'wpcpm_mentees', 'wpcpm_mentees_updated', 'wpcpm_mentor_record_id', 'wpcpm_student_program' );
+$expected_meta = array( 'wpcpm_mentees', 'wpcpm_mentees_updated', 'wpcpm_mentor_record_id', 'wpcpm_student_program', 'wpcpm_student_record_id' );
 $meta_read     = array_values( array_unique( $GLOBALS['mentor_meta_read'] ) );
 sort( $meta_read );
-ck( 'over every mentor-students build above, the account meta read is the Mentors record ID, the students\' list and when it was written, and the student\'s program row, which only WPCPM_Mentors_Dashboard::logged_count() reads and of which only the hours leave: no profile, no address, no card, no course', $meta_read, $expected_meta );
+ck( 'over every mentor-students build above, the account meta read is the Mentors record ID, the students\' list and when it was written, the student\'s program row, which only WPCPM_Mentors_Dashboard::logged_count() reads and of which only the hours leave, and the Students Reports record a student\'s account follows, which only WPCPM_Students_Dashboard::is_student() reads to tell the account has a Student Report Card: no profile, no address, no mentor card, no course', $meta_read, $expected_meta );
 ck( 'and those builds did read accounts', count( $GLOBALS['mentor_meta_read'] ) > 30, true );
 preg_match_all( '/get_user_meta\( \$id, ([A-Za-z_]+::[A-Z_]+), true \)/', $engagement_source, $report_reads );
 $report_reads = array_values( array_unique( $report_reads[1] ) );

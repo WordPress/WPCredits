@@ -33,9 +33,14 @@
  *   against `mcp_people_per_hour` an hour after the day; a refusal on it gives the hour and the day
  *   back, is logged `people_limit`, never calls the build, and leaves every other ability answering
  *   (Phase B, Review Focus 4). `definitions()` registers a name only once its words and its builder
- *   exist, and a standing guard says that all seven names of `NAMES` are registered, in its order, so a
+ *   exist, and a standing guard says that all eight names of `NAMES` are registered, in its order, so a
  *   name whose words or builder goes missing is a failure and never a quiet omission. The ceilings are
  *   driven through `answer()` with a stand-in build, for Phase A's four and the people abilities alike.
+ * - **A lookup of people logs no text it was given.** Each string of its input is kept as its length and a
+ *   short keyed hash, on the answered, refused and failed paths alike, so no email address or name stays in
+ *   the log (OWASP review of 27 November 2026, finding 8).
+ * - **Nothing a student writes is registered.** The two writes of 1.123.103 are in no list and no
+ *   definition, and the frame has no permission check for a student (the same review, finding 5).
  * - **`refusal()` is the one writer of the door's and the fence's rows,** beside the call writer and on its
  *   row builder: a refusal of a signed-in account is a row of the same shape as a call's, with no ability,
  *   no input and no time taken, and the route only on a row of the fence; at most 60 of an account's an
@@ -111,6 +116,8 @@ function sanitize_textarea_field( $t ) { return trim( strip_tags( (string) $t ) 
 function wp_unslash( $v ) { return $v; }
 function absint( $n ) { return abs( (int) $n ); }
 function wp_date( $f, $t = null ) { return '2026-10-24 10:00'; }
+// Core's keyed hash, with a salt of the suite's own.
+function wp_hash( $data, $scheme = 'auth' ) { return hash_hmac( 'md5', (string) $data, 'test-salt-' . $scheme ); }
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
 require_once __DIR__ . '/stubs/caps.php';
 require_once __DIR__ . '/stubs/temp-dir.php';
@@ -473,18 +480,30 @@ $NOTICE = 'Names and labels in the answer were typed by people or copied from th
 $NAMES  = array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary' );
 $PEOPLE = array( 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications' );
 $GUIDES = array( 'wpcpm/search-guides' );
-// The two writes a signed-in student makes for themselves (AI Mentor R2, Ruling 11).
-$WRITES = array( 'wpcpm/post-student-message', 'wpcpm/add-mentor-note' );
-// What registers: all ten, Phase A's four, the three that look people up, the one that searches the guides and the two writes, in the order of NAMES.
-$REGISTERED = array_merge( $NAMES, $PEOPLE, $GUIDES, $WRITES );
+// The two writes a signed-in student made for themselves (1.123.103), no longer registered: they needed a
+// student, and the MCP address lets in only Administrators (OWASP review of 27 November 2026, finding 5).
+$GONE = array( 'wpcpm/post-student-message', 'wpcpm/add-mentor-note' );
+// What registers: all eight, Phase A's four, the three that look people up and the one that searches the guides, in the order of NAMES.
+$REGISTERED = array_merge( $NAMES, $PEOPLE, $GUIDES );
+
+/**
+ * A string as the log row of a lookup of people keeps it: its length and the first eight characters of its
+ * keyed hash, the text cleaned and in lower case first. Worked out here on its own, with the suite's salt.
+ *
+ * @param string $text What was asked, already one clean line.
+ * @return string
+ */
+function short_of( $text ) {
+	return sprintf( 'length %d, hash %s', mb_strlen( $text, 'UTF-8' ), substr( hash_hmac( 'md5', strtolower( $text ), 'test-salt-auth' ), 0, 8 ) );
+}
 
 echo "=== The constants ===\n";
 ck( 'the category', WPCPM_Abilities::CATEGORY, 'wpcredits-program' );
 ck( 'a short text stops at 120 characters', WPCPM_Abilities::TEXT_MAX, 120 );
 ck( 'a list stops at 25 rows', WPCPM_Abilities::LIST_MAX, 25 );
-ck( 'the abilities, named by the plugin\'s prefix: the four, the three that look people up, the one that searches the guides, then the two writes of a student: ten', WPCPM_Abilities::NAMES, array_merge( $NAMES, $PEOPLE, $GUIDES, $WRITES ) );
-ck( 'the two writes are the ones in WRITES, and both are in NAMES, after the guide search', array( WPCPM_Abilities::WRITES, array_diff( WPCPM_Abilities::WRITES, WPCPM_Abilities::NAMES ), array_slice( WPCPM_Abilities::NAMES, 8 ) ), array( $WRITES, array(), $WRITES ) );
-ck( 'and none of the eight read-only abilities is a write', array_intersect( WPCPM_Abilities::WRITES, array_merge( $NAMES, $PEOPLE, $GUIDES ) ), array() );
+ck( 'the abilities, named by the plugin\'s prefix: the four, the three that look people up, then the one that searches the guides: eight', WPCPM_Abilities::NAMES, array_merge( $NAMES, $PEOPLE, $GUIDES ) );
+ck( 'the two writes of a student are not among them, and the frame keeps no list of writes and no permission check for a student (OWASP review finding 5)', array( array_values( array_intersect( WPCPM_Abilities::NAMES, $GONE ) ), defined( 'WPCPM_Abilities::WRITES' ), method_exists( 'WPCPM_Abilities', 'student_permitted' ) ), array( array(), false, false ) );
+ck( 'their builders stay on the answers class, for a server a student can reach', array( method_exists( 'WPCPM_Ability_Answers', 'student_message' ), method_exists( 'WPCPM_Ability_Answers', 'mentor_note' ) ), array( true, true ) );
 ck( 'the three that look people up, which share a ceiling', WPCPM_Abilities::PEOPLE, $PEOPLE );
 ck( 'a lookup of people stops at 10 people', WPCPM_Abilities::PEOPLE_MAX, 10 );
 ck( 'the people abilities are all in NAMES, and none of the four is among them', array( array_diff( WPCPM_Abilities::PEOPLE, WPCPM_Abilities::NAMES ), array_intersect( WPCPM_Abilities::PEOPLE, $NAMES ) ), array( array(), array() ) );
@@ -551,33 +570,24 @@ WPCPM_Abilities::register();
 ck( 'the one category, with its label and description', $GLOBALS['categories'], array(
 	'wpcredits-program' => array(
 		'label'       => 'WPCredits Program',
-		'description' => 'Answers from the WPCredits Program Manager\'s own records, and two writes a signed-in student makes for themselves.',
+		'description' => 'Read-only answers from the WPCredits Program Manager\'s own records.',
 	),
 ) );
-ck( 'exactly the ten abilities: Phase A\'s four, wpcpm/find-student, wpcpm/mentor-students, wpcpm/mentor-applications, wpcpm/search-guides, wpcpm/post-student-message and wpcpm/add-mentor-note', array_keys( $GLOBALS['registered'] ), $REGISTERED );
+ck( 'exactly the eight abilities: Phase A\'s four, wpcpm/find-student, wpcpm/mentor-students, wpcpm/mentor-applications and wpcpm/search-guides', array_keys( $GLOBALS['registered'] ), $REGISTERED );
+ck( 'neither write of a student is registered, nor in definitions() (OWASP review finding 5)', array( array_values( array_intersect( array_keys( $GLOBALS['registered'] ), $GONE ) ), array_values( array_intersect( array_keys( WPCPM_Abilities::definitions() ), $GONE ) ) ), array( array(), array() ) );
 ck( 'what register() passes is what definitions() holds', array_keys( WPCPM_Abilities::definitions() ), $REGISTERED );
-ck( 'the standing guard: every name of NAMES has its words and its builder, so definitions() holds all ten, in the order of NAMES; one left out would be a quiet omission', array_keys( WPCPM_Abilities::definitions() ) === WPCPM_Abilities::NAMES, true );
-ck( 'and there are ten, the people abilities fifth to seventh, the guide search eighth and the two writes last', array( count( WPCPM_Abilities::NAMES ), count( WPCPM_Abilities::definitions() ), array_slice( array_keys( WPCPM_Abilities::definitions() ), 4 ) ), array( 10, 10, array_merge( $PEOPLE, $GUIDES, $WRITES ) ) );
+ck( 'the standing guard: every name of NAMES has its words and its builder, so definitions() holds all eight, in the order of NAMES; one left out would be a quiet omission', array_keys( WPCPM_Abilities::definitions() ) === WPCPM_Abilities::NAMES, true );
+ck( 'and there are eight, the people abilities fifth to seventh and the guide search last', array( count( WPCPM_Abilities::NAMES ), count( WPCPM_Abilities::definitions() ), array_slice( array_keys( WPCPM_Abilities::definitions() ), 4 ) ), array( 8, 8, array_merge( $PEOPLE, $GUIDES ) ) );
 ck( 'every name of NAMES has its builder on the answers class, and a schema of each kind', array_map( static function ( $name ) { return $name; }, array_values( array_filter( WPCPM_Abilities::NAMES, static function ( $name ) { $definition = WPCPM_Abilities::definitions()[ $name ]; return ! isset( $definition['output_schema'], $definition['execute_callback'] ); } ) ) ), array() );
-
-// What each name is expected to carry: the eight read-only abilities the Administrators' permission and the read-only
-// annotations, the two writes of a student their own permission and the write annotations (Ruling 11).
-$EXPECTED_PERMISSION  = array();
-$EXPECTED_ANNOTATIONS = array();
-foreach ( $REGISTERED as $name ) {
-	$write                          = in_array( $name, $WRITES, true );
-	$EXPECTED_PERMISSION[ $name ]   = $write ? array( 'WPCPM_Abilities', 'student_permitted' ) : array( 'WPCPM_Abilities', 'permitted' );
-	$EXPECTED_ANNOTATIONS[ $name ]  = $write ? array( 'readonly' => false, 'destructive' => false, 'idempotent' => false ) : array( 'readonly' => true, 'destructive' => false, 'idempotent' => true );
-}
 
 foreach ( $REGISTERED as $name ) {
 	$args = isset( $GLOBALS['registered'][ $name ] ) ? $GLOBALS['registered'][ $name ] : array();
 	$meta = isset( $args['meta'] ) ? $args['meta'] : array();
 
 	ck( "$name: in the plugin's category", isset( $args['category'] ) ? $args['category'] : null, 'wpcredits-program' );
-	ck( "$name: its permission callback is the frame's own" . ( in_array( $name, $WRITES, true ) ? ' for a student, student_permitted()' : ', permitted()' ), isset( $args['permission_callback'] ) ? $args['permission_callback'] : null, $EXPECTED_PERMISSION[ $name ] );
+	ck( "$name: its permission callback is the frame's own, permitted()", isset( $args['permission_callback'] ) ? $args['permission_callback'] : null, array( 'WPCPM_Abilities', 'permitted' ) );
 	ck( "$name: an answer to call", isset( $args['execute_callback'] ) && is_callable( $args['execute_callback'] ), true );
-	ck( "$name: " . ( in_array( $name, $WRITES, true ) ? 'not read-only, not destructive, not idempotent' : 'read-only, not destructive, idempotent' ), isset( $meta['annotations'] ) ? $meta['annotations'] : null, $EXPECTED_ANNOTATIONS[ $name ] );
+	ck( "$name: read-only, not destructive, idempotent", isset( $meta['annotations'] ) ? $meta['annotations'] : null, array( 'readonly' => true, 'destructive' => false, 'idempotent' => true ) );
 	ck( "$name: not on core's REST route", array_key_exists( 'show_in_rest', $meta ) ? $meta['show_in_rest'] : 'missing', false );
 	ck( "$name: neither public nor on the adapter's default server", array( array_key_exists( 'public', $meta ), array_key_exists( 'mcp', $meta ), array_keys( $meta ) ), array( false, false, array( 'annotations', 'show_in_rest' ) ) );
 	ck( "$name: its description ends with the data warning", substr( (string) ( isset( $args['description'] ) ? $args['description'] : '' ), -strlen( $NOTICE ) ), $NOTICE );
@@ -589,13 +599,11 @@ $words = array(
 	'wpcpm/program-counts'            => array( 'Program counts', 'The program\'s figures for the current semester, as the Administrator Dashboard counts them: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures, with when each was last read.' ),
 	'wpcpm/waiting-for-decision'      => array( 'What waits for an Administrator', 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next.' ),
 	'wpcpm/mentor-engagement-summary' => array( 'Mentor engagement', 'How many active mentors signed in, were seen, acted or stayed idle, as the Engagement tab counts them, as of a day.' ),
-	'wpcpm/institution-summary'       => array( 'One institution', 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all.' ),
-	'wpcpm/find-student'              => array( 'A student\'s tracks', 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id. People are given by record id, never by name: look the name up on the site.' ),
-	'wpcpm/mentor-students'           => array( 'A mentor\'s students', 'A mentor\'s students as the Mentor Report Card lists them, by record id, with each one\'s status, hours and start, and the mentor\'s own record id, whether active, the dates of the last sign-in and the last visit and the Engagement view. People are given by record id, never by name: look the name up on the site.' ),
+	'wpcpm/institution-summary'       => array( 'One institution', 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site.' ),
+	'wpcpm/find-student'              => array( 'A student\'s tracks', 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.' ),
+	'wpcpm/mentor-students'           => array( 'A mentor\'s students', 'A mentor\'s students as the Mentor Report Card lists them, by record id, with each one\'s status, hours and start, and the mentor\'s own record id, whether active, the dates of the last sign-in and the last visit and the Engagement view, each person with the address of their Student Report Card or Mentor Report Card on the site. People are given by record id, never by name: look the name up on the site.' ),
 	'wpcpm/mentor-applications'       => array( 'Mentor applications', 'Mentor applications in one state, newest first, by reference: the day received, days in the state, country, languages, hours a week, contribution areas, the teacher answer and whether the address is confirmed, with the totals per state. Applicants are given by reference, never by name: look the name up on the site.' ),
 	'wpcpm/search-guides'             => array( 'Search the guides', 'The passages of this site\'s guides, its FAQ and the WordPress Credits handbook that best match English search words, best first, each with its page, section and address, and when the index was last built.' ),
-	'wpcpm/post-student-message'      => array( 'Send a question to the student\'s mentor', 'Sends a question from the signed-in student to their mentor and keeps it for the Mentor Report Card, with a line the student adds and the guide addresses the answer showed. It acts only for the signed-in student, and only while Send to mentors is on and the student has a mentor. A fourth question in a day, or the same question twice in a day, is not sent: the answer says so. The answer gives the question\'s ID and the student\'s and the mentor\'s record IDs, never a name or an address.' ),
-	'wpcpm/add-mentor-note'           => array( 'Write a note for the student\'s mentor', 'Writes a note about the signed-in student for their mentor to read on the Mentor Report Card. It acts only for the signed-in student, and only while Send to mentors is on and the student has a mentor. An eleventh note in a day, or the same note twice in a day, is not written: the answer says so. The answer gives the note\'s ID and the student\'s record ID, never a name or the text written.' ),
 );
 ck( 'every registered ability has its words here', array_keys( $words ), $REGISTERED );
 foreach ( $words as $name => $pair ) {
@@ -646,14 +654,6 @@ ck( 'search-guides: an object that requires words and takes an audience besides'
 ck( 'words is a string of 2 to 200 characters', array( isset( $in['properties']['words']['type'] ) ? $in['properties']['words']['type'] : null, isset( $in['properties']['words']['minLength'] ) ? $in['properties']['words']['minLength'] : null, isset( $in['properties']['words']['maxLength'] ) ? $in['properties']['words']['maxLength'] : null ), array( 'string', 2, 200 ) );
 ck( 'the audience is a string, one of the five guides\' audiences and not public', array( isset( $in['properties']['audience']['type'] ) ? $in['properties']['audience']['type'] : null, isset( $in['properties']['audience']['enum'] ) ? $in['properties']['audience']['enum'] : null ), array( 'string', array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ) ) );
 ck( 'no other key is let through, and none is declared that nobody reads', array( isset( $in['additionalProperties'] ) ? $in['additionalProperties'] : 'missing', loose_ends( $in ) ), array( false, array() ) );
-
-$in = isset( $GLOBALS['registered']['wpcpm/post-student-message']['input_schema'] ) ? $GLOBALS['registered']['wpcpm/post-student-message']['input_schema'] : array();
-ck( 'post-student-message: an object that requires question, takes note and links besides, and lets no other key through', array( isset( $in['type'] ) ? $in['type'] : null, isset( $in['required'] ) ? $in['required'] : null, isset( $in['properties'] ) ? array_keys( $in['properties'] ) : null, isset( $in['additionalProperties'] ) ? $in['additionalProperties'] : 'missing' ), array( 'object', array( 'question' ), array( 'question', 'note', 'links' ), false ) );
-ck( 'the question is 3 to 400 characters, the note at most 600, the links at most five strings', array( $in['properties']['question']['minLength'], $in['properties']['question']['maxLength'], $in['properties']['note']['maxLength'], $in['properties']['links']['maxItems'], $in['properties']['links']['items']['type'] ), array( 3, 400, 600, 5, 'string' ) );
-ck( 'and none is declared that nobody reads', loose_ends( $in ), array() );
-$in = isset( $GLOBALS['registered']['wpcpm/add-mentor-note']['input_schema'] ) ? $GLOBALS['registered']['wpcpm/add-mentor-note']['input_schema'] : array();
-ck( 'add-mentor-note: an object that requires text of 3 to 2,000 characters, and lets no other key through', array( isset( $in['type'] ) ? $in['type'] : null, isset( $in['required'] ) ? $in['required'] : null, isset( $in['properties'] ) ? array_keys( $in['properties'] ) : null, $in['properties']['text']['minLength'], $in['properties']['text']['maxLength'], isset( $in['additionalProperties'] ) ? $in['additionalProperties'] : 'missing' ), array( 'object', array( 'text' ), array( 'text' ), 3, 2000, false ) );
-ck( 'and none is declared that nobody reads', loose_ends( $in ), array() );
 
 // A small real index: a guide, the FAQ and the handbook, each written when its own time says.
 $GLOBALS['wpdb']->create_guide_tables();
@@ -714,11 +714,7 @@ $inputs = array(
 	'wpcpm/mentor-students'           => array( 'mentor', array( 'mentor' => 'recMENT0000000001' ) ),
 	'wpcpm/mentor-applications'       => array( 'applications', array( 'state' => 'open' ) ),
 	'wpcpm/search-guides'             => array( 'guides', array( 'words' => 'book a call calendar' ) ),
-	'wpcpm/post-student-message'      => array( 'student_message', array( 'question' => 'How do I book a call?', 'note' => 'It is urgent.', 'links' => array( 'https://example.test/student-guide/' ) ) ),
-	'wpcpm/add-mentor-note'           => array( 'mentor_note', array( 'text' => 'I do not understand the report month.' ) ),
 );
-// The two writes act for the signed-in student: the builders are asked as account 70, who may send (the stand-in in bin/stubs/ability-readers.php).
-$GLOBALS['uid'] = 70;
 $answers = array();
 foreach ( $inputs as $name => $pair ) {
 	$schema            = isset( $GLOBALS['registered'][ $name ]['output_schema'] ) ? $GLOBALS['registered'][ $name ]['output_schema'] : array();
@@ -869,6 +865,25 @@ ck( 'institution-summary: a match holds test right after name, a required boolea
 		isset( $match_schema['properties']['test']['description'] ) ? $match_schema['properties']['test']['description'] : null,
 	),
 	array( array( 'record_id', 'name', 'test' ), 'boolean', true, 'True for a test institution, whose name starts with the word TEST: it is left out of every count the site gives.' ) );
+// The addresses of the pages an Administrator opens: last in their objects, required, a string or null, an
+// address, and described as the site's own. They are no typed text, so no ability lists them in TYPED.
+$person_schema = $GLOBALS['registered']['wpcpm/find-student']['output_schema']['properties']['people']['items'];
+$mentor_out    = $GLOBALS['registered']['wpcpm/mentor-students']['output_schema'];
+$address_keys  = array(
+	'institution-summary: a match\'s dashboard_url'     => array( $match_schema, 'dashboard_url' ),
+	'find-student: a person\'s report_card_url'          => array( $person_schema, 'report_card_url' ),
+	'mentor-students: the mentor\'s report_card_url'     => array( $mentor_out['properties']['mentor'], 'report_card_url' ),
+	'mentor-students: each student\'s report_card_url'   => array( $mentor_out['properties']['students']['items'], 'report_card_url' ),
+);
+foreach ( $address_keys as $label => $pair ) {
+	list( $object, $key ) = $pair;
+	$keys                 = array_keys( $object['properties'] );
+	ck( "$label: the last key, required, a string or null, an address, the site's own, with when it is null",
+		array( end( $keys ), in_array( $key, $object['required'], true ), $object['properties'][ $key ]['type'], $object['properties'][ $key ]['format'], false !== strpos( $object['properties'][ $key ]['description'], 'the site\'s own address' ), false !== strpos( $object['properties'][ $key ]['description'], 'Null when' ) ),
+		array( $key, true, array( 'string', 'null' ), 'uri', true, true ) );
+}
+ck( 'and none of them is listed as typed text', array_values( array_filter( array_merge( WPCPM_Abilities::TYPED['wpcpm/institution-summary'], WPCPM_Abilities::TYPED['wpcpm/find-student'], WPCPM_Abilities::TYPED['wpcpm/mentor-students'] ), static function ( $path ) { return false !== strpos( $path, '_url' ); } ) ), array() );
+
 // A test institution in a world of its own (not in the shared fixtures), put back after.
 $GLOBALS['readers']['institutions']['rows']['recINST0000000009'] = array_merge( $GLOBALS['readers']['institutions']['rows']['recINST0000000002'], array( 'record_id' => 'recINST0000000009', 'name' => 'TEST - Example Institution' ) );
 $test_answer = decoded( WPCPM_Ability_Answers::institutions( array( 'institution' => 'recINST0000000009' ) )['answer'] );
@@ -897,9 +912,17 @@ ck( 'waiting-for-decision with no tile', misfits( $schema, decoded( WPCPM_Abilit
 $schema = $GLOBALS['registered']['wpcpm/institution-summary']['output_schema'];
 ck( 'institution-summary with no match', misfits( $schema, decoded( WPCPM_Ability_Answers::institutions( array( 'institution' => 'zzz' ) )['answer'] ), '$', false ), array() );
 ck( 'and with a semester asked for', misfits( $schema, decoded( WPCPM_Ability_Answers::institutions( array( 'institution' => 'recINST0000000001', 'cohort' => '2026-H2' ) )['answer'] ) ), array() );
+$GLOBALS['readers']['institution_page'] = '';
+$no_page = decoded( WPCPM_Ability_Answers::institutions( array( 'institution' => 'recINST0000000001' ) )['answer'] );
+ck( 'and with no published Institution Dashboard page, a match\'s address a null the schema allows', array( $no_page->matches[0]->dashboard_url, misfits( $schema, $no_page ) ), array( null, array() ) );
+readers_reset();
 $schema = isset( $GLOBALS['registered']['wpcpm/find-student']['output_schema'] ) ? $GLOBALS['registered']['wpcpm/find-student']['output_schema'] : array();
 readers_reset();
 ck( 'find-student with nobody found', misfits( $schema, decoded( WPCPM_Ability_Answers::students( array( 'who' => 'nobody@example.test' ) )['answer'] ) ), array() );
+$GLOBALS['readers']['student_page'] = '';
+$no_page = decoded( WPCPM_Ability_Answers::students( array( 'who' => 'pupil-alpha@example.test' ) )['answer'] );
+ck( 'with no published Student Report Card page, a person with an account has an address that is a null the schema allows', array( $no_page->people[0]->has_account, $no_page->people[0]->report_card_url, misfits( $schema, $no_page ) ), array( true, null, array() ) );
+readers_reset();
 ck( 'with a row that names no institution, no dates and no account, every value a null the schema allows', misfits( $schema, decoded( WPCPM_Ability_Answers::students( array( 'who' => 'recPUPB0000000001' ) )['answer'] ) ), array() );
 $GLOBALS['readers']['roster_read'] = 0;
 ck( 'and with a roster never read', misfits( $schema, decoded( WPCPM_Ability_Answers::students( array( 'who' => 'pupil name' ) )['answer'] ) ), array() );
@@ -907,6 +930,11 @@ $schema = isset( $GLOBALS['registered']['wpcpm/mentor-students']['output_schema'
 readers_reset();
 ck( 'mentor-students with nobody found', misfits( $schema, decoded( WPCPM_Ability_Answers::mentor( array( 'mentor' => 'nobody@example.test' ) )['answer'] ) ), array() );
 ck( 'with a mentor who has no students and stopped mentoring, every date a null', misfits( $schema, decoded( WPCPM_Ability_Answers::mentor( array( 'mentor' => 'recMENT0000000002' ) )['answer'] ) ), array() );
+$GLOBALS['readers']['mentor_page']  = '';
+$GLOBALS['readers']['student_page'] = '';
+$no_page = decoded( WPCPM_Ability_Answers::mentor( array( 'mentor' => 'recMENT0000000001' ) )['answer'] );
+ck( 'with no published Mentor Report Card or Student Report Card page, the mentor\'s address and every student\'s a null the schema allows', array( $no_page->mentor->report_card_url, array_unique( array_column( (array) $no_page->students, 'report_card_url' ) ), misfits( $schema, $no_page ) ), array( null, array( null ), array() ) );
+readers_reset();
 $bare   = decoded( WPCPM_Ability_Answers::mentor( array( 'mentor' => 'mentor-nu-example' ) )['answer'] );
 $gamma  = decoded( WPCPM_Ability_Answers::mentor( array( 'mentor' => 'mentor-gamma-example' ) )['answer'] );
 ck( 'with a mentor account that holds no Mentors record ID: found, and the record ID is the null the schema allows', array( $bare->found, $bare->mentor->record_id, misfits( $schema, $bare ) ), array( true, null, array() ) );
@@ -1195,7 +1223,7 @@ ck( 'and the build did not run for it', $ran, 2 );
 ck( 'one more row was written', row_count(), $rows + 1 );
 $row = last_row();
 ck( 'refused, on the people limit', array( $row['data']['outcome'], $row['data']['reason'] ), array( 'refused', 'people_limit' ) );
-ck( 'with the ability, the input as asked and no rows', array( $row['data']['ability'], $row['data']['input'], $row['data']['rows'], $row['data']['records'] ), array( 'wpcpm/find-student', array( 'who' => 'Example', 'institution' => 'Sample' ), 0, array() ) );
+ck( 'with the ability, the input as a lookup of people keeps it (each string\'s length and a short hash) and no rows', array( $row['data']['ability'], $row['data']['input'], $row['data']['rows'], $row['data']['records'] ), array( 'wpcpm/find-student', array( 'who' => short_of( 'Example' ), 'institution' => short_of( 'Sample' ) ), 0, array() ) );
 ck( 'the evidence of a refusal is live, and the refusal carries the password too', array( $row['evidence'], $row['data']['password'], $row['data']['password_id'] ), array( 'live', 'Claude - laptop', $UUID ) );
 ck( 'the hour\'s claim and the day\'s were given back: their counts are what they were before the refused call', array( WPCPM_Ceiling::count( $hour_key, HOUR_IN_SECONDS ), WPCPM_Ceiling::count( $day_key, DAY_IN_SECONDS ) ), array( $hour_was, $day_was ) );
 ck( 'and the people count stopped at the limit', WPCPM_Ceiling::count( $people_key, HOUR_IN_SECONDS ), 2 );
@@ -1467,8 +1495,6 @@ readers_reset();
 $definitions = WPCPM_Abilities::definitions();
 $seen        = array();
 foreach ( $inputs as $name => $pair ) {
-	// A write acts for the signed-in student, so it is called as one; the rest as the manager.
-	$GLOBALS['uid']       = in_array( $name, $WRITES, true ) ? 70 : 31;
 	$rows                 = row_count();
 	$GLOBALS['validated'] = array();
 	$result               = call_user_func( $definitions[ $name ]['execute_callback'], $pair[1] );
@@ -1481,10 +1507,15 @@ foreach ( $inputs as $name => $pair ) {
 	ck( "$name: answers what WPCPM_Ability_Answers::{$pair[0]}() builds for it, with the key of typed text added", json_encode( $result ), json_encode( as_given( $name, $direct['answer'] ) ) );
 	ck( "$name: and writes one row that names the ability and the outcome", array( row_count(), $row['data']['ability'], $row['data']['outcome'] ), array( $rows + 1, $name, 'answered' ) );
 	ck( "$name: the row lists the records of the rows that went out, and nothing else", array( $row['data']['rows'], $row['data']['records'] ), array( count( $direct['records'] ), $direct['records'] ) );
-	ck( "$name: the row holds the input as given, cleaned" . ( in_array( $name, $WRITES, true ) ? ' - for a write, no input at all: the words a student wrote are not the log\'s' : '' ), $row['data']['input'], null === $pair[1] || in_array( $name, $WRITES, true ) ? array() : $pair[1] );
+	$people               = in_array( $name, $PEOPLE, true );
+	// A lookup of people keeps each string only as its length and a short hash, but one of the input's own
+	// fixed words (an enum, such as an application's state) as it is (1.123.110).
+	$enum_word            = static function ( $value, $key ) use ( $definitions, $name ) { $prop = $definitions[ $name ]['input_schema']['properties'][ $key ] ?? array(); return is_string( $value ) && isset( $prop['enum'] ) && in_array( $value, $prop['enum'], true ); };
+	$as_logged            = null === $pair[1] ? array() : ( $people ? array_combine( array_keys( $pair[1] ), array_map( static function ( $value, $key ) use ( $enum_word ) { return $enum_word( $value, $key ) ? $value : short_of( $value ); }, $pair[1], array_keys( $pair[1] ) ) ) : $pair[1] );
+	ck( "$name: the row holds the input as given, cleaned" . ( $people ? ', each string only as its length and a short hash unless it is one of the input\'s fixed words: a lookup of people logs no text it was given' : '' ), $row['data']['input'], $as_logged );
 	$seen[] = json_encode( $result );
 }
-ck( 'the ten answers differ, so no ability answers with another\'s builder', count( array_unique( $seen ) ), 10 );
+ck( 'the eight answers differ, so no ability answers with another\'s builder', count( array_unique( $seen ) ), 8 );
 $GLOBALS['uid'] = 31;
 ck( 'the two with no input are called with none', array(
 	json_encode( call_user_func( $definitions['wpcpm/program-counts']['execute_callback'] ) ) === $seen[0],
@@ -1501,96 +1532,107 @@ sign_in( 32, false );
 ck( 'an account without the capability is refused by the permission check the ability carries, before any builder runs', call_user_func( $definitions['wpcpm/program-counts']['permission_callback'] ), false );
 sign_in( 31 );
 
-echo "\n=== The two writes of a student: who may call them, and what their rows keep ===\n";
-WPCPM_Settings::patch( array( 'mcp_enabled' => true, 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600 ) );
+echo "\n=== A lookup of people logs no text it was given (OWASP review finding 8) ===\n";
+// find-student takes an email address, a username, a profile address or a name; mentor-students an address or a
+// username. The log is kept for mcp_log_days, so each string of a lookup's input is kept only as its length and a
+// short keyed hash, on every path that logs. The record ids that went out are logged as ever.
+WPCPM_Settings::patch( array( 'mcp_enabled' => true, 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600, 'mcp_people_per_hour' => 40 ) );
 readers_reset();
 $definitions = WPCPM_Abilities::definitions();
+$ASKED       = array( 'who' => 'Jan.Kowalski@example.test', 'institution' => 'University of Example' );
+$SHORT       = array( 'who' => short_of( 'Jan.Kowalski@example.test' ), 'institution' => short_of( 'University of Example' ) );
+$TELLS       = array( 'kowalski', '@', 'example', 'university' );
 
-// student_permitted(): the switch on, and mentor_of() of the signed-in account not an error. An Administrator, a mentor,
-// a past student and an account with no mentor are refused by mentor_of() (the stand-in's fixtures); the Send to mentors
-// switch off refuses by the same door.
-foreach ( array(
-	'a student who may send'                          => array( 70, true ),
-	'another student who may send'                    => array( 71, true ),
-	'an Administrator (not a student)'                => array( 31, false ),
-	'a mentor (not a student)'                        => array( 74, false ),
-	'a past student'                                  => array( 72, false ),
-	'a student with no mentor'                        => array( 73, false ),
-	'no account at all'                               => array( 0, false ),
-) as $label => $pair ) {
-	$GLOBALS['uid'] = $pair[0];
-	ck( "student_permitted(): $label", WPCPM_Abilities::student_permitted(), $pair[1] );
+/**
+ * Which of some words a log row holds, in any case, anywhere in it.
+ *
+ * @param array    $row   A log row.
+ * @param string[] $words The words.
+ * @return string[]
+ */
+function row_holds( array $row, array $words ) {
+	$json = strtolower( (string) json_encode( $row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
+
+	return array_values( array_filter( $words, static function ( $word ) use ( $json ) { return false !== strpos( $json, strtolower( $word ) ); } ) );
 }
-// An account that holds the management capability is an Administrator's, even when it is also a student with a record and a mentor.
-$GLOBALS['readers']['student_who'][75] = array( 'student_record' => 'recSTUD0000000075', 'mentor_record' => 'recMENT0000000075' );
-sign_in( 75 );
-ck( 'student_permitted(): an Administrator who is also a student with a mentor is refused (the design: an Administrator is refused)', array( WPCPM_Abilities::student_permitted(), is_wp_error( WPCPM_Student_Questions::mentor_of( 75 ) ) ), array( false, false ) );
-$GLOBALS['manage'] = array_values( array_diff( $GLOBALS['manage'], array( 75 ) ) );
-ck( 'and without the capability the same account is permitted', WPCPM_Abilities::student_permitted(), true );
-$GLOBALS['uid'] = 70;
-$GLOBALS['readers']['student_who'][70] = 'wpcpm_send_off';
-ck( 'with Send to mentors off, mentor_of() refuses and so does student_permitted(), for the student who could send', WPCPM_Abilities::student_permitted(), false );
-readers_reset();
-WPCPM_Settings::patch( array( 'mcp_enabled' => false ) );
-ck( 'with Claude access off, a student who may send is refused all the same', WPCPM_Abilities::student_permitted(), false );
-WPCPM_Settings::patch( array( 'mcp_enabled' => true, 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600 ) );
-ck( 'and back on, permitted again', WPCPM_Abilities::student_permitted(), true );
-ck( 'student_permitted() is a plain bool, as the adapter reads it', is_bool( WPCPM_Abilities::student_permitted() ), true );
-ck( 'the registered permission callbacks of the two are student_permitted(), through the definitions too', array( $definitions['wpcpm/post-student-message']['permission_callback'], $definitions['wpcpm/add-mentor-note']['permission_callback'] ), array( array( 'WPCPM_Abilities', 'student_permitted' ), array( 'WPCPM_Abilities', 'student_permitted' ) ) );
-$GLOBALS['uid'] = 31;
-ck( 'an Administrator is refused by the write\'s permission callback, and the manager\'s permitted() still lets them into the read-only ones', array( call_user_func( $definitions['wpcpm/post-student-message']['permission_callback'] ), call_user_func( $definitions['wpcpm/program-counts']['permission_callback'] ) ), array( false, true ) );
-$GLOBALS['uid'] = 70;
-ck( 'a student is refused by permitted(): the read-only abilities stay the Administrators\'', array( call_user_func( $definitions['wpcpm/program-counts']['permission_callback'] ), WPCPM_Abilities::permitted() ), array( false, false ) );
 
-// The audit row: no input on any path that logs, the records the student's and the mentor's.
-$GLOBALS['uid'] = 70;
-$rows   = row_count();
-$result = call_user_func( $definitions['wpcpm/post-student-message']['execute_callback'], array( 'question' => 'Where do I find my report?', 'note' => 'Thanks a lot', 'links' => array( 'https://example.test/' ) ) );
+sign_in( 81 );
+$GLOBALS['app_items'][81][ $UUID ] = array( 'uuid' => $UUID, 'name' => 'Claude - laptop' );
+$ran    = 0;
+$answer = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, counting_build( $ran ) );
 $row    = last_row();
-ck( 'post-student-message answered: five keys, and one row written', array( array_keys( $result ), row_count() ), array( array( 'question_id', 'student_record_id', 'mentor_record_id', 'state', 'sent_at', WPCPM_Abilities::TYPED_KEY ), $rows + 1 ) );
-ck( 'its row: answered, the student\'s and the mentor\'s record IDs, two rows, and an empty input', array( $row['data']['ability'], $row['data']['outcome'], $row['data']['records'], $row['data']['rows'], $row['data']['input'], $row['actor'] ), array( 'wpcpm/post-student-message', 'answered', array( 'recSTUD0000000070', 'recMENT0000000070' ), 2, array(), 70 ) );
-ck( 'and nothing the student typed is anywhere in the row', array( false !== strpos( json_encode( $row ), 'report' ), false !== strpos( json_encode( $row ), 'Thanks' ), false !== strpos( json_encode( $row ), 'example.test' ) ), array( false, false, false ) );
-$result = call_user_func( $definitions['wpcpm/add-mentor-note']['execute_callback'], array( 'text' => 'My mentor said to ask here.' ) );
+ck( 'answered: the row keeps each string as its length and a short hash, and the record ids as ever', array( $answer, $row['data']['outcome'], $row['data']['input'], $row['data']['records'] ), array( as_given( 'wpcpm/find-student', array( 'x' => 1 ) ), 'answered', $SHORT, array( 'recAAAAAAAAAAAAA1' ) ) );
+ck( 'the short form reads "length", the characters counted, and eight hex characters of the hash', preg_match( '/^length 25, hash [0-9a-f]{8}\z/', $row['data']['input']['who'] ), 1 );
+ck( 'no part of the address or the institution\'s name is anywhere in the row', row_holds( $row, $TELLS ), array() );
+
+$result = call_user_func( $definitions['wpcpm/mentor-students']['execute_callback'], array( 'mentor' => 'mentor.kowalski@example.test' ) );
 $row    = last_row();
-ck( 'add-mentor-note answered: its row is answered, with the student\'s record ID then the mentor\'s and an empty input', array( array_keys( $result ), $row['data']['ability'], $row['data']['outcome'], $row['data']['records'], $row['data']['input'], false !== strpos( json_encode( $row ), 'ask here' ) ), array( array( 'note_id', 'student_record_id', 'state', 'written_at', WPCPM_Abilities::TYPED_KEY ), 'wpcpm/add-mentor-note', 'answered', array( 'recSTUD0000000070', 'recMENT0000000070' ), array(), false ) );
+ck( 'mentor-students through its registered callback: answered, its row with the short form and no part of the address', array( is_array( $result ), $row['data']['ability'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( true, 'wpcpm/mentor-students', array( 'mentor' => short_of( 'mentor.kowalski@example.test' ) ), array() ) );
+$result = call_user_func( $definitions['wpcpm/find-student']['execute_callback'], array( 'who' => 'pupil name' ) );
+$row    = last_row();
+ck( 'find-student through its registered callback and its real builder: the same', array( is_array( $result ), $row['data']['input'], false !== strpos( json_encode( $row ), 'pupil' ) ), array( true, array( 'who' => short_of( 'pupil name' ) ), false ) );
 
-// A refusal by the module: the error comes back with its code, a refused row with that code and no input, and the
-// call is counted, as every call is.
-$hour_was = WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-hour', 70 ), HOUR_IN_SECONDS );
-$rows     = row_count();
-$short    = call_user_func( $definitions['wpcpm/post-student-message']['execute_callback'], array( 'question' => 'ab', 'note' => 'a private line' ) );
-$row      = last_row();
-ck( 'a question too short: the error with its own code and the module\'s sentence, so a caller can tell it from a refusal', array( code_of( $short ), is_wp_error( $short ) ? $short->get_error_message() : '' ), array( 'wpcpm_question_short', 'Nothing was sent - the question was too short.' ) );
-ck( 'its row is refused, with the code as the reason, no records and no input, and the call took a place of the hour', array( row_count() - $rows, $row['data']['outcome'], $row['data']['reason'], $row['data']['records'], $row['data']['input'], WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'mcp-hour', 70 ), HOUR_IN_SECONDS ) - $hour_was, false !== strpos( json_encode( $row ), 'private line' ) ), array( 1, 'refused', 'wpcpm_question_short', array(), array(), 1, false ) );
-$short = call_user_func( $definitions['wpcpm/add-mentor-note']['execute_callback'], array( 'text' => 'x' ) );
-$row   = last_row();
-ck( 'a note too short: wpcpm_note_short, a refused row of that reason', array( code_of( $short ), $row['data']['outcome'], $row['data']['reason'], $row['data']['input'] ), array( 'wpcpm_note_short', 'refused', 'wpcpm_note_short', array() ) );
-foreach ( array( 'wpcpm_past', 'wpcpm_no_mentor', 'wpcpm_not_student', 'wpcpm_send_off', 'wpcpm_no_record', 'wpcpm_mentor_gone' ) as $code ) {
-	$GLOBALS['readers']['student_who'][70] = $code;
-	$refused = call_user_func( $definitions['wpcpm/add-mentor-note']['execute_callback'], array( 'text' => 'Please look at this.' ) );
-	$row     = last_row();
-	ck( "mentor_of()'s $code reaches the caller as it is, in a refused row with no input", array( code_of( $refused ), $row['data']['outcome'], $row['data']['reason'], $row['data']['input'] ), array( $code, 'refused', $code, array() ) );
-}
-readers_reset();
-
-// An error the module does not name (a database's, say) is the fixed sentence, never its words, and a failed row.
-$GLOBALS['readers']['student_who'][70] = 'wpcpm_db_trouble';
-$odd = call_user_func( $definitions['wpcpm/post-student-message']['execute_callback'], array( 'question' => 'A fair question here' ) );
+WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => 'Ola' ), counting_build( $ran ) );
 $row = last_row();
-ck( 'an error code the abilities do not know is the fixed failure sentence, logged failed, with no input', array( code_of( $odd ), is_wp_error( $odd ) ? $odd->get_error_message() : '', $row['data']['outcome'], $row['data']['reason'], $row['data']['input'] ), array( 'wpcpm_mcp_failed', 'The site could not answer this time.', 'failed', 'error', array() ) );
-readers_reset();
+ck( 'a name of three characters, which its first three characters would give away whole, is not in the row either', array( $row['data']['input'], false !== stripos( json_encode( $row ), 'ola' ) ), array( array( 'who' => short_of( 'Ola' ) ), false ) );
 
-// A failed build and an invalid answer log no input either.
-$failed = WPCPM_Abilities::answer( 'wpcpm/add-mentor-note', array( 'text' => 'secret words typed by a student' ), static function () { throw new RuntimeException( 'boom' ); } );
-$row    = last_row();
-ck( 'a write whose build throws: failed, and the words typed are not in the row', array( code_of( $failed ), $row['data']['outcome'], $row['data']['input'], false !== strpos( json_encode( $row ), 'secret words' ) ), array( 'wpcpm_mcp_failed', 'failed', array(), false ) );
-$invalid = WPCPM_Abilities::answer( 'wpcpm/add-mentor-note', array( 'text' => 'secret words typed by a student' ), static function () { return array( 'answer' => array( 'x' => 1 ), 'records' => array() ); }, array( 'type' => 'object', 'properties' => array( 'y' => array( 'type' => 'integer' ) ), 'required' => array( 'y' ), 'additionalProperties' => false ) );
-$row     = last_row();
-ck( 'a write whose answer does not fit: failed, invalid_output, and no input', array( code_of( $invalid ), $row['data']['reason'], $row['data']['input'] ), array( 'wpcpm_mcp_failed', 'invalid_output', array() ) );
-$read = WPCPM_Abilities::answer( 'wpcpm/program-counts', array( 'as_of' => '2026-03-15' ), static function () { throw new RuntimeException( 'boom' ); } );
+$logged = static function ( $who ) use ( &$ran ) {
+	WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => $who ), counting_build( $ran ) );
+
+	return last_row()['data']['input']['who'];
+};
+$first  = $logged( 'Jan.Kowalski@example.test' );
+ck( 'the same text gives the same hash, in any case, and another text another, so the rows of one lookup can be found again', array( $first === $logged( 'jan.kowalski@EXAMPLE.test' ), $first === $logged( "  Jan.Kowalski@example.test\n" ), $first === $logged( 'Anna.Nowak@example.test' ) ), array( true, true, false ) );
+ck( 'a long text is counted whole, not cut at 120 characters first', preg_match( '/^length 200, hash [0-9a-f]{8}\z/', $logged( str_repeat( 'q', 200 ) ) ), 1 );
+ck( 'an empty text, or one of spaces and control characters only, stays empty', array( $logged( '' ), $logged( " \x00 \n" ) ), array( '', '' ) );
+
+WPCPM_Abilities::answer( 'wpcpm/mentor-applications', array( 'state' => 'open', 'limit' => 5 ), counting_build( $ran ) );
+ck( 'mentor-applications: a state that is one of the input\'s fixed words is kept as it is, and a number too', last_row()['data']['input'], array( 'state' => 'open', 'limit' => 5 ) );
+WPCPM_Abilities::answer( 'wpcpm/mentor-applications', array( 'state' => 'Anna Nowak', 'limit' => 5 ), counting_build( $ran ) );
+ck( 'and a state that is not one of them is a short form, so a name typed there is never kept', last_row()['data']['input'], array( 'state' => short_of( 'Anna Nowak' ), 'limit' => 5 ) );
+WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => array( 'Jan.Kowalski@example.test', 7 ) ), counting_build( $ran ) );
+ck( 'a string inside a list is a short form too', last_row()['data']['input'], array( 'who' => array( short_of( 'Jan.Kowalski@example.test' ), 7 ) ) );
+WPCPM_Abilities::answer( 'wpcpm/institution-summary', array( 'institution' => 'University of Example' ), counting_build( $ran ) );
+ck( 'an ability that does not look people up still logs its input as given, cleaned', last_row()['data']['input'], array( 'institution' => 'University of Example' ) );
+
+// The refusals at the three ceilings.
+WPCPM_Settings::patch( array( 'mcp_calls_per_hour' => 1, 'mcp_calls_per_day' => 600, 'mcp_people_per_hour' => 40 ) );
+sign_in( 82 );
+WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) );
+$over = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, counting_build( $ran ) );
 $row  = last_row();
-ck( 'while a read-only ability that fails still logs the input it was given', $row['data']['input'], array( 'as_of' => '2026-03-15' ) );
-$GLOBALS['uid'] = 31;
+ck( 'refused on the hour limit: the short forms, and no part of the address or the name', array( code_of( $over ), $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_limit', 'hour_limit', $SHORT, array() ) );
+
+WPCPM_Settings::patch( array( 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 1 ) );
+sign_in( 83 );
+WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) );
+$over = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, counting_build( $ran ) );
+$row  = last_row();
+ck( 'refused on the day limit: the same', array( code_of( $over ), $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_limit', 'day_limit', $SHORT, array() ) );
+
+WPCPM_Settings::patch( array( 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600, 'mcp_people_per_hour' => 1 ) );
+sign_in( 84 );
+WPCPM_Abilities::answer( 'wpcpm/find-student', array( 'who' => 'Anna.Nowak@example.test' ), counting_build( $ran ) );
+$over = WPCPM_Abilities::answer( 'wpcpm/mentor-students', array( 'mentor' => 'mentor.kowalski@example.test' ), counting_build( $ran ) );
+$row  = last_row();
+ck( 'refused on the people limit: the same, for mentor-students too', array( code_of( $over ), $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_limit', 'people_limit', array( 'mentor' => short_of( 'mentor.kowalski@example.test' ) ), array() ) );
+WPCPM_Settings::patch( array( 'mcp_people_per_hour' => 40 ) );
+
+// The failures.
+sign_in( 85 );
+$failed = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, static function () { throw new RuntimeException( 'boom' ); } );
+$row    = last_row();
+ck( 'failed, a build that throws: the short forms, and no part of the address or the name', array( code_of( $failed ), $row['data']['outcome'], $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_failed', 'failed', 'error', $SHORT, array() ) );
+$failed = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, static function () { return 'text'; } );
+$row    = last_row();
+ck( 'failed, a build that answers something else: the same', array( code_of( $failed ), $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_failed', 'error', $SHORT, array() ) );
+$invalid = WPCPM_Abilities::answer( 'wpcpm/find-student', $ASKED, counting_build( $ran ), array( 'type' => 'object', 'properties' => array( 'y' => array( 'type' => 'integer' ) ), 'required' => array( 'y' ), 'additionalProperties' => false ) );
+$row     = last_row();
+ck( 'failed, an answer that does not fit its schema: the same', array( code_of( $invalid ), $row['data']['reason'], $row['data']['input'], row_holds( $row, $TELLS ) ), array( 'wpcpm_mcp_failed', 'invalid_output', $SHORT, array() ) );
+$read = WPCPM_Abilities::answer( 'wpcpm/program-counts', array( 'as_of' => '2026-03-15' ), static function () { throw new RuntimeException( 'boom' ); } );
+ck( 'while an ability that does not look people up and fails still logs the input it was given', last_row()['data']['input'], array( 'as_of' => '2026-03-15' ) );
+readers_reset();
+sign_in( 31 );
 
 echo "\n=== refusal(): the row of a door or a fence that turned a signed-in account away ===\n";
 WPCPM_Settings::patch( array( 'mcp_enabled' => true, 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600 ) );

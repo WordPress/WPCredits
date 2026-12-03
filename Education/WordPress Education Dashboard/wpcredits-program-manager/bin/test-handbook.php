@@ -177,6 +177,10 @@ function wp_trim_words_stub() {}
 function rest_url( $p = '' ) { return 'https://example.test/wp-json/' . $p; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
 function wp_create_nonce( $a ) { return 'nonce'; }
+// The one nonce the suite makes is good for every action; anything else is a nonce from somewhere else.
+function wp_verify_nonce( $n, $a = -1 ) { return wp_create_nonce( $a ) === $n ? 1 : false; }
+// Keyed, as WordPress's is: the same text always gives the same hash, and the hash is not the text.
+function wp_hash( $data, $scheme = 'auth' ) { return md5( 'suite-salt|' . $scheme . '|' . $data ); }
 function register_rest_route( $ns = '', $route = '', $args = array() ) { $GLOBALS['routes'][ $ns . $route ] = $args; }
 function wp_enqueue_script() {} function wp_localize_script( $handle = '', $name = '', $data = array() ) { $GLOBALS['localized'][ $name ] = $data; }
 function get_queried_object_id() { return 0; }
@@ -189,10 +193,17 @@ function wp_specialchars_decode( $s, $q = null ) { return (string) $s; }
 
 /**
  * The HTTP layer, which nothing in this suite may reach: each function records what it was asked in
- * `$GLOBALS['requests']` and refuses, and the engine's blocks end by checking the record is empty.
+ * `$GLOBALS['requests']` (and its arguments in `$GLOBALS['request_args']`) and refuses, and the engine's
+ * blocks end by checking the record is empty. A block that needs an answer queues it in
+ * `$GLOBALS['http_replies']`, and the next request gets it in place of the refusal.
  */
 function wpcpm_test_request( $method, $url, $args ) {
-	$GLOBALS['requests'][] = array( $method, $url );
+	$GLOBALS['requests'][]     = array( $method, $url );
+	$GLOBALS['request_args'][] = $args;
+
+	if ( ! empty( $GLOBALS['http_replies'] ) ) {
+		return array_shift( $GLOBALS['http_replies'] );
+	}
 
 	return new WP_Error( 'http_request_failed', 'the suite reaches no network' );
 }
@@ -435,6 +446,13 @@ function script( ...$replies ) {
 	}
 
 	delete_transient( WPCPM_Handbook_Answer::day_key() );
+
+	// A fresh script asks afresh: no answer kept for a reload from the block before.
+	foreach ( array_keys( $GLOBALS['opts'] ) as $option ) {
+		if ( 0 === strpos( $option, 'T_' . WPCPM_Handbook_Answer::KEPT_PREFIX ) ) {
+			delete_transient( substr( $option, 2 ) );
+		}
+	}
 }
 
 /**
@@ -3214,6 +3232,8 @@ $must_remove = array(
 	'the visibility mark'          => 'OPT_APPLIED',
 	'the daily rate counter'       => 'clear_limits',
 	'the per-user rate counters'   => 'RATE_PREFIX',
+	'the answers kept for a reload' => 'KEPT_PREFIX',
+	'the daily counts'             => 'OPT_COUNTS',
 	'the retired-model marker'     => "'wpcpm_handbook_model_fixed'",
 	'the orphaned posts'           => "'wpcpm_handbook' )",
 	'their meta'                   => '_wpcpm_hb_passages',
@@ -3367,7 +3387,7 @@ ck( 'and with the provider ready, nothing about it, only the hint',
     array( false, true, true ) );
 $GLOBALS['uid'] = 2;
 
-$_GET = array( 'wpcpm_ask' => 'how does a student get their certificate?', 'wpcpm_ask_for' => 'mentor' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'how does a student get their certificate?', 'wpcpm_ask_for' => 'mentor' );
 script( words_reply( 'English', array( 'student', 'certificate' ) ), answer_reply( 'Approve the quiz.', array( 1 ) ) );
 $page_answer = WPCPM_Handbook_Assistant::render();
 ck( 'the page lists the sources under "Sources", each with its link, and keeps the question\'s audience in the form for the next question',
@@ -3379,7 +3399,7 @@ ck( 'the page lists the sources under "Sources", each with its link, and keeps t
     ),
     array( true, false, true, true ) );
 
-$_GET = array( 'wpcpm_ask' => 'how does a student get their certificate?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'how does a student get their certificate?' );
 script( words_reply( 'English', array( 'student', 'certificate' ) ), answer_reply( 'Approve the quiz.', array( 1 ) ) );
 ck( 'and with none it carries none',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), 'wpcpm_ask_for' ) ), array( false ) );
@@ -4165,7 +4185,7 @@ ck( 'and the named card\'s three, and none of the student\'s',
     ),
     array( array( true, true, true ), false ) );
 
-$_GET = array( 'wpcpm_ask' => 'Where do I go?', 'wpcpm_ask_for' => 'mentor' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?', 'wpcpm_ask_for' => 'mentor' );
 script( words_reply( 'English', array( 'zzz' ) ) );
 $page_nothing = WPCPM_Handbook_Assistant::render();
 ck( 'a nothing answer on the page ends with the box\'s channel as a link, the sentence unchanged',
@@ -4174,13 +4194,13 @@ ck( 'a nothing answer on the page ends with the box\'s channel as a link, the se
         false !== strpos( $page_nothing, '<a class="wpcpm-handbook__channel" href="' . $slack_mentor . '" target="_blank" rel="noopener noreferrer">' . $label_mentor . '</a>' ),
     ),
     array( true, true ) );
-$_GET = array( 'wpcpm_ask' => 'Where do I go?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 $GLOBALS['uid'] = 3;
 script( words_reply( 'English', array( 'zzz' ) ) );
 ck( 'with no card named it is the asker\'s own channel: a student\'s the students\'',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), 'href="' . $slack_student . '"' ) ), array( true ) );
 $GLOBALS['uid'] = 2;
-$_GET = array( 'wpcpm_ask' => 'When is the weekly report due?', 'wpcpm_ask_for' => 'mentor' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'When is the weekly report due?', 'wpcpm_ask_for' => 'mentor' );
 script( words_reply( 'English', array( 'weekly', 'report', 'due', 'friday' ) ), answer_reply( 'Every Friday.', array( 1 ) ) );
 ck( 'a written answer on the page draws no channel link',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), 'wpcpm-handbook__channel' ) ), array( false ) );
@@ -4322,11 +4342,11 @@ ck( 'the panel is given the send route, the note\'s limit and the words of the c
 
 // The page: the control by case.
 $GLOBALS['uid'] = 3;
-$_GET           = array( 'wpcpm_ask' => 'Where do I go?' );
+$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 script( words_reply( 'English', array( 'zzz' ) ) );
 $page_nothing = WPCPM_Handbook_Assistant::render();
 $GLOBALS['uid'] = 3;
-$_GET           = array( 'wpcpm_ask' => 'When is the weekly report due?' );
+$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'When is the weekly report due?' );
 script( client_error( 'prompt_client_error', 503 ) );
 $page_passages = WPCPM_Handbook_Assistant::render();
 $GLOBALS['uid'] = 3;
@@ -4374,7 +4394,7 @@ ck( 'the form is guarded against a second press: data-wpcpm-once and the working
     array( true, true ) );
 
 // The question is as typed, escaped, never as markup.
-$_GET = array( 'wpcpm_ask' => 'Where do I "go" & stay?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I "go" & stay?' );
 $GLOBALS['uid'] = 3;
 script( words_reply( 'English', array( 'zzz' ) ) );
 $page_escaped = WPCPM_Handbook_Assistant::render();
@@ -4386,7 +4406,7 @@ ck( 'a question with quotes and an ampersand is escaped in the preview and in th
 $never = array();
 foreach ( array( 'an Administrator' => 4, 'a mentor' => 2, 'an institution\'s member' => 6, 'a sponsor' => 7 ) as $who => $uid ) {
 	$GLOBALS['uid'] = $uid;
-	$_GET           = array( 'wpcpm_ask' => 'Where do I go?' );
+	$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 	script( words_reply( 'English', array( 'zzz' ) ) );
 	$never[ $who ] = false !== strpos( WPCPM_Handbook_Assistant::render(), 'wpcpm-handbook__send' );
 }
@@ -4394,7 +4414,7 @@ ck( 'the page draws no control for an Administrator, a mentor, an institution\'s
     array_values( $never ), array( false, false, false, false ) );
 $GLOBALS['uid'] = 3;
 WPCPM_Student_Questions::$may = false;
-$_GET = array( 'wpcpm_ask' => 'Where do I go?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 script( words_reply( 'English', array( 'zzz' ) ) );
 $off_page = WPCPM_Handbook_Assistant::render();
 ck( 'nor for the student with the switch off, no mentor or a past student: the sentence and the channel\'s link stay',
@@ -4404,7 +4424,7 @@ $_GET = array();
 $GLOBALS['uid'] = 3;
 ck( 'nor before anything is asked',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), 'wpcpm-handbook__send' ) ), array( false ) );
-$_GET = array( 'wpcpm_ask' => 'Where do I go?', 'wpcpm_ask_for' => 'mentor' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?', 'wpcpm_ask_for' => 'mentor' );
 script( words_reply( 'English', array( 'zzz' ) ) );
 ck( 'nor for the student\'s account asking from the mentors\' card',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), 'wpcpm-handbook__send' ) ), array( false ) );
@@ -4445,9 +4465,14 @@ $went = $press_send( 3, $posted );
 ck( 'a student\'s press sends the question, the note and the links they posted, as themselves',
     array( WPCPM_Student_Questions::$sends, $GLOBALS['nonce_checks'] ),
     array( array( array( 3, 'Where do I go?', 'Friday.', array( 'https://example.test/faq/#report-due', 'https://elsewhere.test/' ) ) ), array( 'wpcpm_send_question' ) ) );
-ck( 'and comes back to the page with the question in the address, and the sentence flashed',
+ck( 'and comes back to the page with the question and a fresh nonce in the address, and the sentence flashed',
     array( $went, $GLOBALS['flash']['handbook_send'] ?? null ),
-    array( array( 'redirect', 'https://example.test/handbook-assistant/?wpcpm_ask=Where%20do%20I%20go%3F' ), array( 'state' => 'sent', 'message' => $sentence['sent'] ) ) );
+    array( array( 'redirect', 'https://example.test/handbook-assistant/?wpcpm_ask=Where%20do%20I%20go%3F&wpcpm_ask_nonce=nonce' ), array( 'state' => 'sent', 'message' => $sentence['sent'] ) ) );
+
+$went_old = $press_send( 3, $posted, 'nonce', 'https://example.test/handbook-assistant/?wpcpm_ask=Where+do+I+go%3F&wpcpm_ask_nonce=old' );
+ck( 'a page whose address held a nonce already comes back with one nonce, the fresh one',
+    array( $went_old[1] ?? '', substr_count( $went_old[1] ?? '', 'wpcpm_ask_nonce=' ) ),
+    array( 'https://example.test/handbook-assistant/?wpcpm_ask=Where%20do%20I%20go%3F&wpcpm_ask_nonce=nonce', 1 ) );
 
 $GLOBALS['flash'] = array();
 $went_limit_next = array( 'state' => 'limit', 'question_id' => 0 );
@@ -4496,7 +4521,7 @@ ck( 'and a press that names no page goes to the Need help? page too',
 
 // The page after the handler: the sentence and the answer together, and no second control.
 $GLOBALS['uid'] = 3;
-$_GET           = array( 'wpcpm_ask' => 'Where do I go?' );
+$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 $GLOBALS['flash'] = array( 'handbook_send' => array( 'state' => 'sent', 'message' => $sentence['sent'] ) );
 script( words_reply( 'English', array( 'zzz' ) ) );
 $page_sent = WPCPM_Handbook_Assistant::render();
@@ -4623,7 +4648,7 @@ ck( 'a student who may send: channel_only false',
 $line = 'Still stuck? Ask in the WordPress Credits Slack channel.';
 $page_for_student = static function ( $nothing ) {
 	$GLOBALS['uid'] = 3;
-	$_GET           = array( 'wpcpm_ask' => $nothing ? 'Where do I go?' : 'When is the weekly report due?' );
+	$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => $nothing ? 'Where do I go?' : 'When is the weekly report due?' );
 	script( $nothing ? words_reply( 'English', array( 'zzz' ) ) : client_error( 'prompt_client_error', 503 ) );
 	$html = WPCPM_Handbook_Assistant::render();
 	$_GET = array();
@@ -4655,7 +4680,7 @@ $may_page = $page_for_student( false );
 ck( 'a student who may send keeps the small link to the mentor and gets no channel line',
     array( false !== strpos( $may_page, 'Send this question to your mentor.' ), false !== strpos( $may_page, $line ) ), array( true, false ) );
 $GLOBALS['uid'] = 4;
-$_GET = array( 'wpcpm_ask' => 'When is the weekly report due?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'When is the weekly report due?' );
 script( client_error( 'prompt_client_error', 503 ) );
 $admin_page = WPCPM_Handbook_Assistant::render();
 $_GET = array();
@@ -4735,7 +4760,7 @@ WPCPM_Student_Questions::$may  = true;
 WPCPM_Student_Questions::$code = 'wpcpm_send_off';
 $page_no_card = static function ( $uid ) {
 	$GLOBALS['uid'] = $uid;
-	$_GET           = array( 'wpcpm_ask' => 'Where do I go?' );
+	$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'Where do I go?' );
 	script( words_reply( 'English', array( 'zzz' ) ) );
 	$html = WPCPM_Handbook_Assistant::render();
 	$_GET = array();
@@ -4747,7 +4772,7 @@ ck( 'the page offers Send to my mentor with no card named to a student who may s
 WPCPM_Student_Questions::$may  = false;
 WPCPM_Student_Questions::$code = 'wpcpm_no_mentor';
 $GLOBALS['uid'] = 3;
-$_GET = array( 'wpcpm_ask' => 'When is the weekly report due?' );
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'When is the weekly report due?' );
 script( client_error( 'prompt_client_error', 503 ) );
 $no_card_html = WPCPM_Handbook_Assistant::render();
 $_GET = array();
@@ -4861,6 +4886,329 @@ ck( 'passages_reply() with no match: the nothing sentence a student is given, wi
 
 $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . WPCPM_Guide_Index::chunks_table() . ' WHERE id = %d', $planted_zebra ) );
 $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . WPCPM_Guide_Index::terms_table() . ' WHERE chunk_id = %d', $planted_zebra ) );
+
+/* ---- a question in a link is asked only with the page's nonce (OWASP review, finding 6) ------------- */
+
+echo "\n=== A link asks only with the page's nonce, and a reload asks nothing ===\n";
+
+// What this block pins, and why:
+//
+// - **The nonce.** The page and the Try box ask the model only for a question whose address carries the
+//   page's nonce: their own Ask and the links the plugin builds. A link made anywhere else fills the box
+//   and asks nothing, so it cannot spend the reader's questions or show them a model's answer to its words.
+// - **The kept answer.** An answer is kept ten minutes for the account, the audience and the question, so
+//   a reload shows it with no call. The key is a keyed hash, and the kept copy leaves the question out.
+//   Only an answer the model replied to is kept: a failure, a limit or a question in flight asks again.
+// - **The panel's route is as it was**: every press asks.
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array_merge( WPCPM_Settings::defaults(), array( 'handbook_access' => 'any' ) );
+$GLOBALS['manage']   = array( 4 );
+$GLOBALS['users'][5] = new WP_User( 5, 'Subscriber', array( 'subscriber' ) );
+set_providers( $google );
+$GLOBALS['uid']    = 2;
+$GLOBALS['hb_now'] = gmmktime( 9, 0, 0, 12, 3, 2026 );
+$weekly_q          = 'When is the weekly report due?';
+$weekly_words      = words_reply( 'English', array( 'weekly', 'report', 'due', 'friday' ) );
+$friday            = answer_reply( 'Every Friday.', array( 1 ) );
+$press_ask         = 'Press Ask to get an answer to this question.';
+$nonce_field       = '<input type="hidden" name="wpcpm_ask_nonce" value="nonce" />';
+$counters_of       = static function ( $uid ) {
+	return array( get_transient( WPCPM_Handbook_Answer::person_key( $uid ) ), get_transient( WPCPM_Handbook_Answer::person_day_key( $uid ) ), get_transient( WPCPM_Handbook_Answer::day_key() ) );
+};
+
+foreach ( array( 'no nonce' => array(), 'a nonce that is not the page\'s' => array( 'wpcpm_ask_nonce' => 'forged' ) ) as $what => $nonce ) {
+	$_GET = $nonce + array( 'wpcpm_ask' => $weekly_q );
+	script( $weekly_words, $friday );
+	$before = $counters_of( 2 );
+	$linked = WPCPM_Handbook_Assistant::render();
+
+	ck( 'a link with ' . $what . ' fills the box and asks nothing: no call, nothing counted, no answer, the sentence to press Ask',
+	    array( $GLOBALS['model_calls'], $counters_of( 2 ) === $before, false !== strpos( $linked, 'name="wpcpm_ask" value="' . esc_attr( $weekly_q ) . '"' ), false !== strpos( $linked, 'wpcpm-handbook__answer' ), false !== strpos( $linked, '<p class="wpcpm-handbook__hint">' . esc_html( $press_ask ) . '</p>' ) ),
+	    array( array(), true, true, false, true ) );
+	ck( 'and the box carries the page\'s own nonce, once, and never the link\'s',
+	    array( substr_count( $linked, 'name="wpcpm_ask_nonce"' ), false !== strpos( $linked, $nonce_field ), false !== strpos( $linked, 'forged' ) ),
+	    array( 1, true, false ) );
+}
+
+$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => $weekly_q );
+script( $weekly_words, $friday );
+$asked_page = WPCPM_Handbook_Assistant::render();
+ck( 'the box\'s own Ask carries the nonce, so its question is asked: both calls, and the answer on the page',
+    array( array_column( $GLOBALS['model_calls'], 'kind' ), false !== strpos( $asked_page, 'Every Friday.' ), false !== strpos( $asked_page, $press_ask ) ),
+    array( array( 'words', 'answer' ), true, false ) );
+
+$_GET = array();
+preg_match_all( '#href="([^"]*wpcpm_ask=[^"]*)"#', WPCPM_Handbook_Assistant::render(), $example_links );
+ck( 'the example questions\' links carry the page\'s nonce, so following one asks it',
+    array( count( $example_links[1] ), count( array_filter( $example_links[1], static function ( $link ) { return false !== strpos( $link, '&wpcpm_ask_nonce=nonce' ); } ) ) ),
+    array( 3, 3 ) );
+
+// The Try a question box on the Tools screen, also a GET form with the question in the address.
+$try_box = static function () {
+	$tool   = new WPCPM_Handbook();
+	$method = new ReflectionMethod( $tool, 'render_try' );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	ob_start();
+	$method->invoke( $tool );
+	return (string) ob_get_clean();
+};
+$GLOBALS['uid'] = 4;
+$_GET           = array( 'page' => 'wpcpm-handbook', 'wpcpm_ask' => $weekly_q );
+script( $weekly_words, $friday );
+$try_linked = $try_box();
+ck( 'the Try a question box is held the same way: a link without the nonce fills the box and asks nothing',
+    array( $GLOBALS['model_calls'], false !== strpos( $try_linked, esc_html( $press_ask ) ), false !== strpos( $try_linked, $nonce_field ), false !== strpos( $try_linked, 'Every Friday.' ) ),
+    array( array(), true, true, false ) );
+$_GET['wpcpm_ask_nonce'] = 'nonce';
+script( $weekly_words, $friday );
+$try_asked = $try_box();
+ck( 'and its own Ask asks',
+    array( count( $GLOBALS['model_calls'] ), false !== strpos( $try_asked, 'Every Friday.' ) ), array( 2, true ) );
+// The Try box never shows a kept answer: an Administrator tries a question again after changing the model
+// or the guides, and must see what the change does. A second press at once asks again.
+$GLOBALS['model_calls']  = array();
+$GLOBALS['model_script'] = array( $weekly_words, $friday );
+$try_again               = $try_box();
+ck( 'the Try box asks afresh on a second press at once, never the kept answer',
+    array( count( $GLOBALS['model_calls'] ), false !== strpos( $try_again, 'Every Friday.' ) ), array( 2, true ) );
+
+// A reload: the kept answer, with no call, for ten minutes.
+$GLOBALS['uid'] = 2;
+$_GET           = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => $weekly_q );
+script( $weekly_words, $friday );
+WPCPM_Handbook_Assistant::render();
+$calls_first = count( $GLOBALS['model_calls'] );
+$kept_key    = WPCPM_Handbook_Answer::kept_key( 2, $weekly_q, '' );
+$kept_value  = get_transient( $kept_key );
+$kept_ttl    = $GLOBALS['ttl'][ $kept_key ] ?? null;
+
+$GLOBALS['model_calls']  = array();
+$GLOBALS['model_script'] = array( $weekly_words, answer_reply( 'Every Monday.', array( 1 ) ) );
+$GLOBALS['hb_now']      += WPCPM_Handbook_Answer::KEPT_SECONDS - 1;
+$reload                  = WPCPM_Handbook_Assistant::render();
+ck( 'a reload within ten minutes shows the kept answer and makes no call',
+    array( $calls_first, $GLOBALS['model_calls'], false !== strpos( $reload, 'Every Friday.' ), false !== strpos( $reload, 'Every Monday.' ) ),
+    array( 2, array(), true, false ) );
+
+$GLOBALS['hb_now'] += 1;
+$after_ten          = WPCPM_Handbook_Assistant::render();
+ck( 'at ten minutes it is no longer kept: the question is asked again, and the new answer shown',
+    array( array_column( $GLOBALS['model_calls'], 'kind' ), false !== strpos( $after_ten, 'Every Monday.' ) ),
+    array( array( 'words', 'answer' ), true ) );
+
+ck( 'the kept answer is keyed by the account and a hash, kept ten minutes, and holds the answer without the question',
+    array( 0 === strpos( $kept_key, WPCPM_Handbook_Answer::KEPT_PREFIX . '2_' ), false !== stripos( $kept_key, 'weekly' ), $kept_ttl, is_array( $kept_value ) && is_array( $kept_value['answer'] ) && ! array_key_exists( 'question', $kept_value['answer'] ), $kept_value['answer']['text'] ?? null ),
+    array( true, false, 600, true, 'Every Friday.' ) );
+
+$GLOBALS['model_calls'] = array();
+$kept_direct            = WPCPM_Handbook_Answer::ask_kept( $weekly_q, 2 );
+ck( 'and given back in the shape ask() returns, with the question put back',
+    array( array_keys( $kept_direct ), $kept_direct['question'], $kept_direct['text'], $GLOBALS['model_calls'] ),
+    array( array( 'question', 'text', 'sources', 'generated', 'notice', 'unsourced', 'found', 'nothing' ), $weekly_q, 'Every Monday.', array() ) );
+
+$GLOBALS['model_script'] = array( $weekly_words, $friday, $weekly_words, $friday );
+$GLOBALS['uid']          = 5;
+WPCPM_Handbook_Assistant::render();
+$GLOBALS['uid']        = 2;
+$_GET['wpcpm_ask_for'] = 'mentor';
+WPCPM_Handbook_Assistant::render();
+ck( 'another account, or the same question from another dashboard, is asked: an answer is kept per account and audience',
+    array( count( $GLOBALS['model_calls'] ), WPCPM_Handbook_Answer::kept_key( 5, $weekly_q ) !== $kept_key, WPCPM_Handbook_Answer::kept_key( 2, $weekly_q, 'mentor' ) !== $kept_key ),
+    array( 4, true, true ) );
+unset( $_GET['wpcpm_ask_for'] );
+
+script( client_error( 'prompt_client_error', 503 ) );
+WPCPM_Handbook_Assistant::render();
+$GLOBALS['model_calls']  = array();
+$GLOBALS['model_script'] = array( $weekly_words, $friday );
+WPCPM_Handbook_Assistant::render();
+ck( 'a failed answer is not kept: the reload asks again, as its sentence tells the reader to',
+    array( count( $GLOBALS['model_calls'] ) ), array( 2 ) );
+
+script( $weekly_words, $friday );
+$busy_lock = WPCPM_Ceiling::key( 'handbook_busy_2' );
+WPCPM_Ceiling::claim( $busy_lock, 1, WPCPM_Handbook_Answer::BUSY_SECONDS );
+WPCPM_Handbook_Assistant::render();
+WPCPM_Ceiling::unlock( $busy_lock, WPCPM_Handbook_Answer::BUSY_SECONDS );
+WPCPM_Handbook_Assistant::render();
+ck( 'nor is the passages answer of a question asked while another was in flight: once it is done, the reload asks',
+    array( count( $GLOBALS['model_calls'] ) ), array( 2 ) );
+
+script( $weekly_words, $friday, $weekly_words, $friday );
+$rest_request = new WP_REST_Request( array( 'question' => $weekly_q ) );
+WPCPM_Handbook_Assistant::rest_ask( $rest_request );
+WPCPM_Handbook_Assistant::rest_ask( $rest_request );
+ck( 'the panel\'s route is as it was: each press asks, and nothing is kept for it',
+    array( count( $GLOBALS['model_calls'] ) ), array( 4 ) );
+$_GET = array();
+
+/* ---- the daily counts (OWASP review, finding 9) ------------------------------------------------- */
+
+echo "\n=== The daily counts of how questions ended ===\n";
+
+// One option, not autoloaded, UTC day => outcome => a number: never any text. The last 14 days are kept
+// and older ones dropped on the next write. The Tools screen shows the last seven.
+delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
+// The engine's asker again: a block since has set the users afresh.
+$GLOBALS['users'][11]                        = new WP_User( 11, 'Asker', array( 'subscriber' ) );
+$GLOBALS['hb_now']                           = gmmktime( 10, 0, 0, 12, 3, 2026 );
+$settings                                    = WPCPM_Settings::defaults();
+$settings['handbook_limit']                  = 20;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
+
+$count_cases = array(
+	'answered'   => static function () use ( $words ) { script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) ); },
+	'unsourced'  => static function () use ( $words ) { script( $words, answer_reply( 'Send it on Friday.', array() ) ); },
+	'nothing'    => static function () use ( $words ) { script( $words, answer_reply( 'Nothing says.', array(), false ) ); },
+	'failed'     => static function () { script( client_error( 'prompt_client_error', 503 ) ); },
+	'not_sent'   => static function () { script( new WP_Error( 'wpcpm_handbook_provider', 'No provider.' ) ); },
+	'hour'       => static function () { script(); set_transient( WPCPM_Handbook_Answer::person_key( 11 ), 20, HOUR_IN_SECONDS ); },
+	'person_day' => static function () { script(); set_transient( WPCPM_Handbook_Answer::person_day_key( 11 ), WPCPM_Handbook_Answer::PERSON_DAY, DAY_IN_SECONDS ); },
+	'site_day'   => static function () { script(); set_transient( WPCPM_Handbook_Answer::day_key(), WPCPM_Handbook_Answer::DAILY_CAP, DAY_IN_SECONDS ); },
+	'busy'       => static function () { script(); WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'handbook_busy_11' ), 1, WPCPM_Handbook_Answer::BUSY_SECONDS ); },
+);
+$one_each    = array();
+
+foreach ( $count_cases as $outcome => $setup ) {
+	$before = WPCPM_Handbook_Answer::counts( 1 )['2026-12-03'];
+	$setup();
+	asked( $question, 11 );
+	$after = WPCPM_Handbook_Answer::counts( 1 )['2026-12-03'];
+
+	$one_each[ $outcome ] = array_keys(
+		array_filter(
+			array_map(
+				static function ( $now, $was ) {
+					return $now - $was;
+				},
+				$after,
+				$before
+			)
+		)
+	);
+}
+
+WPCPM_Ceiling::unlock( WPCPM_Ceiling::key( 'handbook_busy_11' ), WPCPM_Handbook_Answer::BUSY_SECONDS );
+
+ck( 'each way a question ends adds one to its own count and to no other, in the order the list names them',
+    array( array_keys( $one_each ), array_values( $one_each ) ),
+    array( WPCPM_Handbook_Answer::OUTCOMES, array_map( static function ( $index ) { return array( $index ); }, array_keys( WPCPM_Handbook_Answer::OUTCOMES ) ) ) );
+
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+asked( $question, 11 );
+script( words_reply( 'English', array( 'zzz' ) ) );
+asked( 'qqqq xxxx', 11 );
+script( $words, 'Not JSON at all.' );
+asked( $question, 11 );
+script( $words, new WP_Error( 'wpcpm_handbook_lookup', 'Lookup failed.' ) );
+asked( $question, 11 );
+script( 'Not JSON at all.' );
+asked( $question, 11 );
+
+$stored = get_option( WPCPM_Handbook_Answer::OPT_COUNTS );
+ck( 'and the other paths: nothing found by the search words, a reply that is not JSON at either call, and an answer call that never went out',
+    $stored['2026-12-03'],
+    array( 'answered' => 2, 'unsourced' => 1, 'nothing' => 2, 'failed' => 3, 'not_sent' => 2, 'hour' => 1, 'person_day' => 1, 'site_day' => 1, 'busy' => 1 ) );
+ck( 'the option holds UTC days, outcome names and numbers, and no text of any question or answer',
+    array( array_keys( $stored ), false !== strpos( (string) json_encode( $stored ), 'weekly' ), false !== strpos( (string) json_encode( $stored ), 'Friday' ) ),
+    array( array( '2026-12-03' ), false, false ) );
+
+$answer_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook-answer.php' );
+ck( 'it is written with autoload off',
+    array( 1 === preg_match( '/update_option\(\s*self::OPT_COUNTS,\s*\$counts,\s*false\s*\)/', $answer_source ) ), array( true ) );
+
+// Fourteen days kept: on 3 Dec the oldest is 20 Nov. A day before it, and a key that is no day, go.
+$GLOBALS['opts'][ WPCPM_Handbook_Answer::OPT_COUNTS ] = array(
+	'2026-11-19' => array( 'answered' => 4 ),
+	'2026-11-20' => array( 'answered' => 5 ),
+	'2026-11-30' => array( 'busy' => 2, 'not-an-outcome' => 3 ),
+	'2026-12-03' => array( 'answered' => 1 ),
+	'a key'      => array( 'answered' => 9 ),
+);
+script( $words, answer_reply( 'Send it on Friday.', array( 1 ) ) );
+asked( $question, 11 );
+ck( 'a write drops the days older than fourteen, today included, and anything that is not a day',
+    array_keys( get_option( WPCPM_Handbook_Answer::OPT_COUNTS ) ), array( '2026-11-20', '2026-11-30', '2026-12-03' ) );
+ck( 'and adds to today\'s count',
+    get_option( WPCPM_Handbook_Answer::OPT_COUNTS )['2026-12-03'], array( 'answered' => 2 ) );
+
+$week = WPCPM_Handbook_Answer::counts( 7 );
+ck( 'counts() gives the last seven UTC days, oldest first, every outcome of each, 0 where none, and leaves out a name that is not an outcome',
+    array( array_keys( $week ), $week['2026-11-30'], $week['2026-12-01'] === array_fill_keys( WPCPM_Handbook_Answer::OUTCOMES, 0 ) ),
+    array( array( '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03' ), array_merge( array_fill_keys( WPCPM_Handbook_Answer::OUTCOMES, 0 ), array( 'busy' => 2 ) ), true ) );
+
+$counts_card = ( static function () {
+	$tool   = new WPCPM_Handbook();
+	$method = new ReflectionMethod( $tool, 'render_counts' );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	ob_start();
+	$method->invoke( $tool );
+	return (string) ob_get_clean();
+} )();
+preg_match_all( '#<th scope="col">([^<]*)</th>#', $counts_card, $count_heads );
+preg_match_all( '#<th scope="row">([^<]*)</th>#', $counts_card, $count_rows );
+ck( 'the Tools screen shows the last seven days as a table: a column a day, oldest first, a row an outcome',
+    array( false !== strpos( $counts_card, '<h2>Questions in the last 7 days</h2>' ), false !== strpos( $counts_card, '<table class="widefat striped wpcpm-handbook-counts">' ), $count_heads[1], count( $count_rows[1] ) ),
+    array( true, true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec' ), count( WPCPM_Handbook_Answer::OUTCOMES ) ) );
+ck( 'with each day\'s numbers in its row: answered twice today, busy twice on 30 Nov',
+    array(
+        1 === preg_match( '#<th scope="row">Answered</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>2</td></tr>#', $counts_card ),
+        1 === preg_match( '#<th scope="row">Asked while another was being answered</th><td>0</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>#', $counts_card ),
+    ),
+    array( true, true ) );
+
+$screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' );
+ck( 'and it sits under the settings, above how answers are produced',
+    array( 1 === preg_match( '/render_settings\(\);\s*\$this->render_counts\(\);\s*\$this->render_how\(\);/', $screen_source ) ), array( true ) );
+delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
+
+/* ---- the handbook's answer is read up to a size (OWASP review, finding 7) ------------------------- */
+
+echo "\n=== The handbook's answer is read up to a size ===\n";
+
+// The request asks the transport to stop at HANDBOOK_BYTES. An answer that reaches it was cut short, so it
+// is refused whole, as a failed sync: nothing written, nothing taken out, and the state and the Tools
+// screen say why. One byte under it, the same answer is read.
+$cap_entry  = array(
+	'id'           => 96222,
+	'link'         => $hb . 'size-check/',
+	'title'        => array( 'rendered' => 'Size check' ),
+	'modified_gmt' => '2026-12-03T08:00:00',
+	'content'      => array( 'rendered' => '<h2>Size</h2><p>A page read whole or not at all.</p>' ),
+);
+$cap_json   = json_encode( array( $cap_entry ) );
+$cap        = WPCPM_Guide_Sources::HANDBOOK_BYTES;
+$too_big    = 'The handbook\'s answer was larger than 4 MB, so it was not read.';
+$handbook_of = static function () {
+	return array_values( array_filter( array_keys( WPCPM_Guide_Index::sources() ), static function ( $source ) { return 0 === strpos( (string) $source, 'handbook:' ); } ) );
+};
+$held_hb    = $handbook_of();
+
+$GLOBALS['requests']     = array();
+$GLOBALS['request_args'] = array();
+$GLOBALS['http_replies'] = array( array( 'code' => 200, 'body' => str_pad( $cap_json, $cap, ' ' ), 'headers' => array() ) );
+$capped                  = WPCPM_Guide_Sources::sync_handbook();
+$capped_state            = get_option( WPCPM_Guide_Sources::OPT_HANDBOOK );
+
+ck( 'the request asks the transport to stop reading at 4 MB',
+    array( $cap, $GLOBALS['request_args'][0]['limit_response_size'] ?? null, $GLOBALS['request_args'][0]['timeout'] ?? null ),
+    array( 4194304, 4194304, WPCPM_Guide_Sources::HANDBOOK_TIMEOUT ) );
+ck( 'an answer that reaches the limit is refused whole, though it would decode: not ok, the reason, nothing written or taken out',
+    array( $capped['ok'], $capped['error'], $capped['changed'], $capped['removed'], in_array( 'handbook:96222', $handbook_of(), true ), $handbook_of() ),
+    array( false, $too_big, 0, 0, false, $held_hb ) );
+ck( 'and the sync reports it like its other failures: in the state, and on the Tools screen\'s line',
+    array( $capped_state['ok'], $capped_state['error'], false !== strpos( how_card(), 'and failed: ' . esc_html( $too_big ) ) ),
+    array( false, $too_big, true ) );
+
+$GLOBALS['http_replies'] = array( array( 'code' => 200, 'body' => str_pad( $cap_json, $cap - 1, ' ' ), 'headers' => array() ) );
+$under_cap               = WPCPM_Guide_Sources::sync_handbook();
+ck( 'one byte under the limit the same answer is read and its page written',
+    array( $under_cap['ok'], $under_cap['error'], $under_cap['changed'], in_array( 'handbook:96222', $handbook_of(), true ) ),
+    array( true, '', 1, true ) );
+
+$GLOBALS['requests']     = array();
+$GLOBALS['request_args'] = array();
+$GLOBALS['http_replies'] = array();
+delete_option( WPCPM_Guide_Sources::OPT_HANDBOOK );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

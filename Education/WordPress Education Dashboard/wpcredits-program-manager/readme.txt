@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.109
+Stable tag: 1.123.110
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,19 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.110 =
+
+* Claude access: **One institution**, **A student's tracks** and **A mentor's students** now give the address of each school's or person's page on the site, as an Administrator opens it: the institution's page on the Institution Dashboard, the Student Report Card and the Mentor Report Card. Answers still give record IDs, never names.
+* Claude access: the two student writes added in 1.123.103 are no longer registered, since no Claude connection could call them. Claude access offers eight read-only questions.
+* Claude access: for **A student's tracks**, **A mentor's students** and **Mentor applications**, the log keeps only the length and a short hash of what was typed to look someone up, never the text. The state asked of **Mentor applications** is kept as it is.
+* Need help?: a link with a question in its address no longer asks the AI provider by itself. A link from anywhere else fills the box, and nothing is asked until the reader presses **Ask**. The page's own box, the Ask box in each dashboard's menu and the example questions ask as before. An answer is kept for ten minutes, so a reload shows it again without asking the provider; **Try a question** always asks afresh.
+* Need help?: a new card, **Questions in the last 7 days**, counts how each question ended on each UTC day. The counts hold no question or answer, and the site keeps 14 days of them.
+* Need help?: the daily read of the WordPress Credits handbook stops at 4 MB. A bigger answer is not read, and the index keeps what it holds.
+* AI Mentor: an answer no longer passes on a web address (with http://, https:// or www.) or a mail address that the guides it searched do not hold. "(link removed)" or "(email removed)" stands in its place, and the Slack channel's link stays.
+* AI Mentor: a save that changes **AI Mentor persona** is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom. Its help now says students can make the AI Mentor repeat it.
+* AI Mentor: deleting a WordPress account deletes its AI Mentor conversation and takes its login out of **AI Mentor for these accounts**.
+* AI Mentor: a search of the guides takes at most 12 words, as Need help? does.
 
 = 1.123.109 =
 

@@ -291,8 +291,9 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			explode( "\n", (string) get_option( WPCPM_Tutor::OPT_PERSONA, '' ) ),
 			__( 'How the AI Mentor speaks.', 'wpcredits-program-manager' ),
 			'',
-			__( 'The program\'s rules are fixed and added after it.', 'wpcredits-program-manager' ),
-			'',
+			__( 'The program\'s rules are fixed and added after it.', 'wpcredits-program-manager' ) . self::persona_last_change(),
+			// Under the help, where it is read before a save, not in the fold.
+			__( 'Students can make the AI Mentor repeat this text, so keep anything private out of it.', 'wpcredits-program-manager' ),
 			'',
 			// While none is saved the box is empty and the default speaks: shown, never as the value.
 			WPCPM_Tutor::default_persona()
@@ -359,14 +360,16 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		delete_option( WPCPM_Handbook_Assistant::OPT_PAGE );
 		delete_option( WPCPM_Handbook_Assistant::OPT_APPLIED );
 
-		// Per-person rate counters. They expire within the hour, but "expires eventually" is
-		// not the same as removed, and there is one row per person who ever asked anything.
+		// Per-person rate counters, and the answers kept ten minutes for a reload. They expire, but
+		// "expires eventually" is not the same as removed, and there is a row per person who asked.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Transients are addressable only by exact name; there are as many as there are users.
 		$wpdb->query(
 			$wpdb->prepare(
-				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
 				$wpdb->esc_like( '_transient_' . WPCPM_Handbook_Answer::RATE_PREFIX ) . '%',
-				$wpdb->esc_like( '_transient_timeout_' . WPCPM_Handbook_Answer::RATE_PREFIX ) . '%'
+				$wpdb->esc_like( '_transient_timeout_' . WPCPM_Handbook_Answer::RATE_PREFIX ) . '%',
+				$wpdb->esc_like( '_transient_' . WPCPM_Handbook_Answer::KEPT_PREFIX ) . '%',
+				$wpdb->esc_like( '_transient_timeout_' . WPCPM_Handbook_Answer::KEPT_PREFIX ) . '%'
 			)
 		);
 
@@ -430,6 +433,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		// answers are produced.
 		$this->render_settings();
 
+		$this->render_counts();
 		$this->render_how();
 		$this->render_try();
 
@@ -493,6 +497,55 @@ class WPCPM_Handbook extends WPCPM_Tool {
 
 		wp_safe_redirect( $this->admin_url() );
 		exit;
+	}
+
+	/**
+	 * How the last seven UTC days' questions ended (`WPCPM_Handbook_Answer::counts()`): an outcome a row,
+	 * a day a column, oldest first. Numbers only; the counts hold no question or answer.
+	 */
+	private function render_counts() {
+		$labels = array(
+			'answered'   => __( 'Answered', 'wpcredits-program-manager' ),
+			'unsourced'  => __( 'Answered without a source', 'wpcredits-program-manager' ),
+			'nothing'    => __( 'Nothing found in the guides', 'wpcredits-program-manager' ),
+			'failed'     => __( 'Failed after it was sent', 'wpcredits-program-manager' ),
+			'not_sent'   => __( 'Failed before it was sent', 'wpcredits-program-manager' ),
+			'hour'       => __( 'Past the hourly limit', 'wpcredits-program-manager' ),
+			'person_day' => __( 'Past a person\'s daily limit', 'wpcredits-program-manager' ),
+			'site_day'   => __( 'Past the site\'s daily limit', 'wpcredits-program-manager' ),
+			'busy'       => __( 'Asked while another was being answered', 'wpcredits-program-manager' ),
+		);
+		$days   = WPCPM_Handbook_Answer::counts( 7 );
+		$utc    = new DateTimeZone( 'UTC' );
+
+		echo '<div class="wpcpm-card">';
+		echo '<h2>' . esc_html__( 'Questions in the last 7 days', 'wpcredits-program-manager' ) . '</h2>';
+		printf(
+			'<p class="description">%s</p>',
+			esc_html__( 'How each question ended, by UTC day. These counts hold no question or answer.', 'wpcredits-program-manager' )
+		);
+
+		echo '<table class="widefat striped wpcpm-handbook-counts"><thead><tr>';
+		printf( '<th scope="col">%s</th>', esc_html__( 'How it ended', 'wpcredits-program-manager' ) );
+
+		foreach ( array_keys( $days ) as $day ) {
+			printf( '<th scope="col">%s</th>', esc_html( wp_date( 'j M', (int) strtotime( $day . ' 00:00:00 UTC' ), $utc ) ) );
+		}
+
+		echo '</tr></thead><tbody>';
+
+		foreach ( $labels as $outcome => $label ) {
+			printf( '<tr><th scope="row">%s</th>', esc_html( $label ) );
+
+			foreach ( $days as $counts ) {
+				printf( '<td>%d</td>', (int) $counts[ $outcome ] );
+			}
+
+			echo '</tr>';
+		}
+
+		echo '</tbody></table>';
+		echo '</div>';
 	}
 
 	/**
@@ -664,9 +717,11 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		);
 
 		// A GET form back to this screen: asking changes nothing, so the question belongs in
-		// the URL where it survives a reload.
+		// the URL, with the page's nonce, so a link from anywhere else asks nothing. A reload shows
+		// the answer kept for it.
 		printf( '<form method="get" action="%s">', esc_url( admin_url( 'admin.php' ) ) );
 		printf( '<input type="hidden" name="page" value="%s" />', esc_attr( $this->page_slug() ) );
+		echo WPCPM_Handbook_Assistant::nonce_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
 		printf(
 			'<p><input type="search" name="%1$s" value="%2$s" class="regular-text" placeholder="%3$s" /> ',
 			esc_attr( self::ARG_ASK ),
@@ -684,6 +739,16 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			return;
 		}
 
+		// A link made anywhere else fills the box and asks nothing.
+		if ( ! WPCPM_Handbook_Assistant::asked_here() ) {
+			printf( '<p class="description">%s</p>', esc_html( WPCPM_Handbook_Assistant::press_ask_text() ) );
+			echo '</div>';
+
+			return;
+		}
+
+		// Asked afresh every time, never the kept answer: an Administrator tries a question to see what a
+		// change of the model or the guides does, and an answer kept from before the change would hide it.
 		$answer = WPCPM_Handbook_Answer::ask( $question );
 
 		if ( ! empty( $answer['unsourced'] ) ) {
@@ -721,5 +786,33 @@ class WPCPM_Handbook extends WPCPM_Tool {
 
 		echo '</ol>';
 		echo '</div>';
+	}
+
+	/**
+	 * The last save that changed the AI Mentor persona, as a sentence for the field's fold: when, in the
+	 * site's date format, and by whom. Empty when none is recorded (1.123.110 records them).
+	 *
+	 * @return string A leading space and the sentence, or ''.
+	 */
+	private static function persona_last_change() {
+		if ( ! is_callable( array( 'WPCPM_Institution_Audit', 'tutor_persona_saves' ) ) ) {
+			return '';
+		}
+
+		$saves = WPCPM_Institution_Audit::tutor_persona_saves( 1 );
+
+		if ( empty( $saves[0]['time'] ) ) {
+			return '';
+		}
+
+		$user = ! empty( $saves[0]['actor'] ) ? get_userdata( (int) $saves[0]['actor'] ) : false;
+		$who  = $user instanceof WP_User ? $user->display_name : __( 'an account no longer on the site', 'wpcredits-program-manager' );
+
+		return ' ' . sprintf(
+			/* translators: 1: the day, in the site's date format, 2: the name of the account that saved it. */
+			__( 'Last changed on %1$s by %2$s.', 'wpcredits-program-manager' ),
+			wp_date( (string) get_option( 'date_format' ), (int) $saves[0]['time'] ),
+			$who
+		);
 	}
 }

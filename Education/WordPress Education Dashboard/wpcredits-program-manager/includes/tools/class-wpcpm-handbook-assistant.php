@@ -14,9 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * handbook (`WPCPM_Guide_Index`), which `WPCPM_Handbook_Answer` answers from.
  *
  * **The question travels as a query argument, not a form post.** Asking a question changes
- * nothing, so it is a GET: the answer survives a reload, can be sent to somebody, and needs
- * no nonce, no redirect and no one-shot message. The same reasoning the calendar uses for
- * which month it is showing.
+ * nothing on the site, so it is a GET, with no redirect and no one-shot message. It does spend
+ * one of the reader's questions and a call to the AI provider, so a question is asked only when
+ * its address carries this page's nonce (`asked_here()`): the box's own Ask and the links the
+ * plugin builds carry it. A link from anywhere else fills the box and asks nothing until the
+ * reader presses Ask. The answer is kept for ten minutes (`WPCPM_Handbook_Answer::ask_kept()`),
+ * so a reload shows it again without a second call.
  *
  * **Logged in only, and narrower than that by default.** The page is gated by capability
  * before anything is rendered, and the shortcode refuses to draw for a visitor even if
@@ -33,6 +36,13 @@ class WPCPM_Handbook_Assistant {
 
 	/** Query argument carrying the question. */
 	const ARG = 'wpcpm_ask';
+
+	/**
+	 * Query argument carrying the nonce of a question asked from this site's own box or links, and the
+	 * nonce's action (`asked_here()`).
+	 */
+	const ARG_NONCE = 'wpcpm_ask_nonce';
+	const NONCE_ASK = 'wpcpm_ask';
 
 	/**
 	 * Query argument carrying whose dashboard the question was asked from, so the answer is looked for first
@@ -400,8 +410,54 @@ class WPCPM_Handbook_Assistant {
 		$page = self::page_url();
 		$back = wp_validate_redirect( WPCPM_Request::back( $page ), '' !== $page ? $page : home_url( '/' ) );
 
-		wp_safe_redirect( add_query_arg( self::ARG, rawurlencode( trim( mb_substr( $question, 0, self::MAX_LENGTH ) ) ), remove_query_arg( self::ARG, $back ) ) );
+		// Back with a fresh nonce: the answer above the sentence is the one kept for this question, so
+		// showing it again makes no call.
+		wp_safe_redirect( self::question_url( trim( mb_substr( $question, 0, self::MAX_LENGTH ) ), remove_query_arg( self::ARG_NONCE, remove_query_arg( self::ARG, $back ) ) ) );
 		exit;
+	}
+
+	/**
+	 * An address that asks a question on the page: the question and this page's nonce added to it.
+	 *
+	 * @param string $question The question.
+	 * @param string $url      The page's address.
+	 * @return string
+	 */
+	public static function question_url( $question, $url ) {
+		return add_query_arg( self::ARG_NONCE, wp_create_nonce( self::NONCE_ASK ), add_query_arg( self::ARG, rawurlencode( (string) $question ), $url ) );
+	}
+
+	/**
+	 * The hidden field that marks a question as asked from this site's own box.
+	 *
+	 * @return string
+	 */
+	public static function nonce_field() {
+		return sprintf(
+			'<input type="hidden" name="%1$s" value="%2$s" />',
+			esc_attr( self::ARG_NONCE ),
+			esc_attr( wp_create_nonce( self::NONCE_ASK ) )
+		);
+	}
+
+	/**
+	 * Whether this request's question was asked from this site's own box or one of its links: its
+	 * address carries a valid nonce for the signed-in account. Without one, the box is filled and
+	 * nothing is asked, so a link made anywhere else cannot spend the reader's questions.
+	 *
+	 * @return bool
+	 */
+	public static function asked_here() {
+		return (bool) wp_verify_nonce( WPCPM_Request::key( self::ARG_NONCE ), self::NONCE_ASK );
+	}
+
+	/**
+	 * What a box filled by a link says, until the reader presses Ask.
+	 *
+	 * @return string
+	 */
+	public static function press_ask_text() {
+		return __( 'Press Ask to get an answer to this question.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -767,9 +823,12 @@ class WPCPM_Handbook_Assistant {
 
 		if ( '' === $question ) {
 			$out .= self::render_empty( $for );
+		} elseif ( ! self::asked_here() ) {
+			// A link made anywhere else: the box holds its question, and nothing is asked until Ask is pressed.
+			$out .= sprintf( '<p class="wpcpm-handbook__hint">%s</p>', esc_html( self::press_ask_text() ) );
 		} else {
 			// A limit, a repeat and a refusal bring the channel's link with their sentence: one link, not two.
-			$out .= self::render_answer( WPCPM_Handbook_Answer::ask( $question, 0, $for ), $for, $question, empty( $sent ), empty( $sent['state'] ) || 'sent' === $sent['state'] );
+			$out .= self::render_answer( WPCPM_Handbook_Answer::ask_kept( $question, 0, $for ), $for, $question, empty( $sent ), empty( $sent['state'] ) || 'sent' === $sent['state'] );
 		}
 
 		$out .= self::render_footnote();
@@ -1074,6 +1133,8 @@ class WPCPM_Handbook_Assistant {
 		// Whatever else was in the URL travels with the question, so asking something from a
 		// dashboard does not throw away which student was being looked at.
 		$out .= self::render_carried_args();
+		// The box's own Ask: the question it sends is asked (`asked_here()`).
+		$out .= self::nonce_field();
 		$out .= sprintf(
 			'<label class="wpcpm-handbook__label" for="wpcpm-ask">%s</label>',
 			esc_html__( 'Need help?', 'wpcredits-program-manager' )
@@ -1119,7 +1180,8 @@ class WPCPM_Handbook_Assistant {
 		foreach ( array_keys( (array) $_GET ) as $name ) {
 			$name = sanitize_key( $name );
 
-			if ( '' === $name || self::ARG === $name ) {
+			// The question and its nonce are the box's own fields: the nonce is drawn fresh, never carried.
+			if ( '' === $name || self::ARG === $name || self::ARG_NONCE === $name ) {
 				continue;
 			}
 
@@ -1157,7 +1219,8 @@ class WPCPM_Handbook_Assistant {
 		$out .= '<ul class="wpcpm-handbook__examples">';
 
 		foreach ( self::examples( self::own_audience( $audience ) ) as $example ) {
-			$link = add_query_arg( self::ARG, rawurlencode( $example ), self::current_url() );
+			// The plugin's own link, so it carries the nonce and asks when followed.
+			$link = self::question_url( $example, self::current_url() );
 
 			// Asked from the same dashboard, so the answer is the one that dashboard's guide gives.
 			if ( '' !== $audience ) {

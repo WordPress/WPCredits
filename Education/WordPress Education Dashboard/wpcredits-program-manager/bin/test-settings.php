@@ -343,6 +343,17 @@ class WPCPM_Institution_Audit {
 
 		return $limit > 0 ? array_slice( self::$entries, 0, $limit ) : self::$entries;
 	}
+
+	// The persona field's fold reads the last save (1.123.110): `$persona_saves` stands in for the rows.
+	public static $persona_saves = array();
+	public static function tutor_persona_saves( $limit = 5 ) {
+		return array_slice( self::$persona_saves, 0, max( 1, (int) $limit ) );
+	}
+
+	// A Need help? save that changes the AI Mentor's persona asks for this row (bin/test-tutor.php and bin/test-audit.php pin it).
+	public static function record_tutor_persona( $actor, array $before, array $after ) {
+		return 1;
+	}
 }
 
 /**
@@ -4224,6 +4235,8 @@ ck( 'the accounts are a box named tutor_accounts, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, false ) );
 ck( 'the persona is a box named tutor_persona, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_persona"' ), false !== strpos( $row, 'How the AI Mentor speaks.</p>' ), false !== strpos( $row, 'The program\'s rules are fixed and added after it.' ), false !== strpos( $row, 'speaks. The program' ) ), array( true, true, true, false ) );
+ck( 'and under its help, outside the fold, the warning that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
+    array( false !== strpos( $row, 'How the AI Mentor speaks.</p><p class="description wpcpm-warning">Students can make the AI Mentor repeat this text, so keep anything private out of it.</p>' ) ), array( true ) );
 ck( 'the turns are a number from 1 to 200 named tutor_turns, holding 30, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_turns" value="30" min="1" max="200"' ), false !== strpos( $row, 'How many messages one student may send a day.' ) ), array( true, true ) );
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.';
@@ -6068,6 +6081,27 @@ ck( 'the Institutions tab draws the Areas section after Applications and enrollm
     array( strpos( $drawn, 'Applications and enrollment' ) < strpos( $drawn, 'Areas of responsibility' ), strpos( $drawn, 'Areas of responsibility' ) < strpos( $drawn, 'Landing page' ) ),
     array( true, true ) );
 ck( 'in the settings form, with the areas\' own fields', array( false !== strpos( $drawn, 'name="institution_areas[regions][europe]"' ), false !== strpos( $drawn, 'name="institution_regions[move_region]"' ) ), array( true, true ) );
+
+/* ---- the persona's last change, under its field (1.123.110) ---------------------------------------- */
+
+echo "\n=== The AI Mentor persona's last change ===\n";
+
+$persona_line = static function () {
+	$method = new ReflectionMethod( 'WPCPM_Handbook', 'persona_last_change' );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	return $method->invoke( null );
+};
+WPCPM_Institution_Audit::$persona_saves = array();
+ck( 'with no save recorded, the persona field says nothing more', $persona_line(), '' );
+$GLOBALS['users'][77] = new WP_User( 77 );
+$GLOBALS['users'][77]->display_name = 'Persona Saver';
+$GLOBALS['opts']['date_format'] = 'Y-m-d';
+WPCPM_Institution_Audit::$persona_saves = array( array( 'time' => gmmktime( 9, 0, 0, 12, 3, 2026 ), 'actor' => 77 ), array( 'time' => 1, 'actor' => 1 ) );
+ck( 'with saves recorded, the newest one is named: its day and the account that saved it', $persona_line(), ' Last changed on 2026-12-03 by Persona Saver.' );
+WPCPM_Institution_Audit::$persona_saves = array( array( 'time' => gmmktime( 9, 0, 0, 12, 3, 2026 ), 'actor' => 999 ) );
+ck( 'an account no longer on the site is said so, never left blank', $persona_line(), ' Last changed on 2026-12-03 by an account no longer on the site.' );
+WPCPM_Institution_Audit::$persona_saves = array();
+unset( $GLOBALS['users'][77] );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 

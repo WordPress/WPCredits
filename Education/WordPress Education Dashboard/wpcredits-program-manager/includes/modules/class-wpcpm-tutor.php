@@ -92,6 +92,16 @@ final class WPCPM_Tutor {
 	const MARKER = '/(?<![\p{L}\p{N}_$\])\'"`\\\\])((?:\[\s*\d+(?:\s*,\s*\d+)*\s*\])+)/u';
 
 	/**
+	 * A web or mail address in a text. A web address (`link`) is a scheme and `://`, or `www.`, up to a
+	 * space, a quote, an angle bracket, a square bracket or a full-width comma or stop, so a marker written
+	 * straight after it is not part of it; the punctuation it ends with is cut off by `address_tail()`. A
+	 * mail address (`mail`) is a name, `@` and a domain with at least one dot, `mailto:` before it or not.
+	 * Each is tried only where a run of the characters it starts with starts, so a long run of letters is
+	 * read once, not once a letter.
+	 */
+	const ADDRESS = '~(?<link>(?<![a-z0-9+.\-])(?:[a-z][a-z0-9+.\-]*+://|www\.)[^\s<>"\'`\[\]\x{201C}\x{201D}\x{2018}\x{2019}\x{AB}\x{BB}\x{3001}\x{3002}\x{FF0C}\x{FF1A}\x{FF1B}\x{FF01}\x{FF1F}]+)|(?<mail>(?:mailto:)?(?<![\p{L}\p{N}._%+\-])[\p{L}\p{N}._%+\-]++@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)*\.\p{L}[\p{L}\p{N}\-]*)~iu';
+
+	/**
 	 * The fixed rules, appended after the persona, one a line: Ruling 7's eight, then the two on how to
 	 * write, since the card shows the text as it is and Markdown would show as asterisks. No setting
 	 * changes them. Instructions to the model, so not translated, as Need help?'s are not.
@@ -258,18 +268,79 @@ final class WPCPM_Tutor {
 	 * Save the persona: plain text, at most 4,000 characters; blank removes it, so the default shows.
 	 * The caller has checked the account, the capability and the nonce.
 	 *
+	 * A save that changes the text writes a row on the audit log (`WPCPM_Institution_Audit::record_tutor_persona()`):
+	 * who saved it and when, and the length and a short hash of the text before and after, never the text. The
+	 * Need help? tab sends the box with every Save settings, so a save that leaves the text as it was writes none.
+	 *
 	 * @param string $text What was typed, unslashed.
 	 */
 	public static function save_persona( $text ) {
-		$text = trim( mb_substr( sanitize_textarea_field( (string) $text ), 0, self::PERSONA_MAX, 'UTF-8' ) );
+		$text   = trim( mb_substr( sanitize_textarea_field( (string) $text ), 0, self::PERSONA_MAX, 'UTF-8' ) );
+		$before = trim( (string) get_option( self::OPT_PERSONA, '' ) );
 
 		if ( '' === $text ) {
 			delete_option( self::OPT_PERSONA );
-
-			return;
+		} else {
+			update_option( self::OPT_PERSONA, $text, false );
 		}
 
-		update_option( self::OPT_PERSONA, $text, false );
+		if ( $before !== $text && class_exists( 'WPCPM_Institution_Audit' ) ) {
+			WPCPM_Institution_Audit::record_tutor_persona( get_current_user_id(), self::persona_print( $before ), self::persona_print( $text ) );
+		}
+	}
+
+	/**
+	 * What the audit log keeps of a persona: its length in characters and the first 12 characters of its
+	 * SHA-256 hash, enough to tell two texts apart and nothing to read them by. No text: length 0, hash ''.
+	 *
+	 * @param string $text The persona as saved, or '' for none.
+	 * @return array{length: int, hash: string}
+	 */
+	private static function persona_print( string $text ): array {
+		return array(
+			'length' => mb_strlen( $text, 'UTF-8' ),
+			'hash'   => '' === $text ? '' : substr( hash( 'sha256', $text ), 0, 12 ),
+		);
+	}
+
+	/**
+	 * Take a deleted account's login out of **AI Mentor for these accounts**, so a login made again by
+	 * someone else does not inherit the place. Every line that is the login, without regard to case, goes;
+	 * the others stay as typed. The setting alone is written, through `WPCPM_Settings::patch()`, and only
+	 * when a line went. Called by `WPCPM_Tutor_Store::forget_account()` on `delete_user`.
+	 *
+	 * @param WP_User|int $user The account, or its ID.
+	 * @return bool Whether the login was on the list.
+	 */
+	public static function unlist( $user ): bool {
+		$user = $user instanceof WP_User ? $user : get_userdata( (int) $user );
+
+		if ( ! $user instanceof WP_User ) {
+			return false;
+		}
+
+		$login = strtolower( trim( (string) $user->user_login ) );
+
+		if ( '' === $login ) {
+			return false;
+		}
+
+		$lines = self::accounts_as_typed();
+		$kept  = array();
+
+		foreach ( $lines as $line ) {
+			if ( strtolower( trim( $line ) ) !== $login ) {
+				$kept[] = $line;
+			}
+		}
+
+		if ( count( $kept ) === count( $lines ) ) {
+			return false;
+		}
+
+		WPCPM_Settings::patch( array( 'tutor_accounts' => implode( "\n", $kept ) ) );
+
+		return true;
 	}
 
 	/**
@@ -752,7 +823,7 @@ final class WPCPM_Tutor {
 			return array( 'offered' => true );
 		}
 
-		$words = isset( $args['words'] ) && is_scalar( $args['words'] ) ? trim( (string) $args['words'] ) : '';
+		$words = isset( $args['words'] ) && is_scalar( $args['words'] ) ? self::search_words( (string) $args['words'] ) : '';
 		$out   = array();
 
 		foreach ( WPCPM_Handbook_Answer::find( array( $words ), $student ) as $passage ) {
@@ -765,6 +836,35 @@ final class WPCPM_Tutor {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The model's search words, cut as Need help?'s own search cuts its words: at most
+	 * `WPCPM_Handbook_Answer::WORDS` of them, each at most `WORD_CHARS` characters, so a search costs what
+	 * Need help?'s does, however many words the model wrote. A word is a run of letters and digits, as the
+	 * index splits a text into its terms, so words joined by a comma or a hyphen count one by one; a word of
+	 * one character, which the index never holds, does not count.
+	 *
+	 * @param string $text The words, as the model gave them.
+	 * @return string The words kept, a space between them.
+	 */
+	private static function search_words( string $text ): string {
+		$out   = array();
+		$words = preg_split( '/[^\p{L}\p{N}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+
+		foreach ( is_array( $words ) ? $words : array() as $word ) {
+			if ( mb_strlen( $word, 'UTF-8' ) < 2 ) {
+				continue;
+			}
+
+			$out[] = mb_substr( $word, 0, WPCPM_Handbook_Answer::WORD_CHARS, 'UTF-8' );
+
+			if ( count( $out ) >= WPCPM_Handbook_Answer::WORDS ) {
+				break;
+			}
+		}
+
+		return implode( ' ', $out );
 	}
 
 	/**
@@ -793,7 +893,10 @@ final class WPCPM_Tutor {
 	 * The model's answer: as its sources the passages it cites as `[n]` or `[n, m]` that the turn
 	 * returned, each once, in the order first cited, and its markers renumbered to match, so source i is
 	 * marker [i]. A number the turn never returned is dropped from the text. An answer with no source
-	 * left is unsourced.
+	 * left is unsourced. A web or mail address that none of the turn's passages holds, and that is not
+	 * the Slack channel's link, is taken out (`without_outside_addresses()`), so the model cannot make up
+	 * an address of its own, or one a passage only talked it into, in the AI Mentor's voice. An address a
+	 * passage itself holds stays, and a bare name with no scheme and no "www." (example.org) is not caught.
 	 *
 	 * @param string $text     The answer.
 	 * @param array  $passages The passages the turn returned, by number.
@@ -819,7 +922,7 @@ final class WPCPM_Tutor {
 			$sources[] = self::source( $passages[ $n ] );
 		}
 
-		$text = self::renumber( $text, $order );
+		$text = self::without_outside_addresses( self::renumber( $text, $order ), $passages );
 
 		return array(
 			'text'      => $text,
@@ -902,6 +1005,133 @@ final class WPCPM_Tutor {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * A reply without the web and mail addresses the turn never gave the model: each address that none
+	 * of the turn's passages holds, in its link, its title, its section or its text, and that is not the
+	 * Slack channel's link (`WPCPM_Handbook_Assistant::channel()`), is taken out, and the words "(link
+	 * removed)" or "(email removed)" stand in its place, so the sentence keeps its shape and the student
+	 * sees that something was taken out. An address in brackets of its own, `(...)` or `<...>`, gives its
+	 * brackets to the words, and a Markdown link keeps its words with the mark after them. A reply left
+	 * with nothing says "(link removed)". Only an address with a scheme, "www." or an "@" is caught.
+	 *
+	 * Addresses are compared without their scheme, `mailto:`, `www.`, a closing slash or case, and a link
+	 * to a page a passage links is kept whatever its `#` part.
+	 *
+	 * @param string $text     The reply.
+	 * @param array  $passages The passages the turn returned, by number.
+	 * @return string
+	 */
+	private static function without_outside_addresses( string $text, array $passages ): string {
+		// Valid UTF-8 first: on anything else a pattern read as UTF-8 fails, and the text would pass unread.
+		$text = wp_check_invalid_utf8( $text, true );
+
+		if ( 1 !== preg_match( self::ADDRESS, $text ) ) {
+			return $text;
+		}
+
+		$channel = WPCPM_Handbook_Assistant::channel( 'student' );
+		$known   = array();
+		$texts   = array( isset( $channel['url'] ) ? (string) $channel['url'] : '' );
+
+		foreach ( $passages as $passage ) {
+			foreach ( array( 'url', 'title', 'heading', 'body' ) as $field ) {
+				$texts[] = isset( $passage[ $field ] ) ? (string) $passage[ $field ] : '';
+			}
+		}
+
+		foreach ( $texts as $known_text ) {
+			if ( preg_match_all( self::ADDRESS, $known_text, $found ) ) {
+				foreach ( $found[0] as $address ) {
+					foreach ( self::address_keys( self::address_tail( $address )[0] ) as $key ) {
+						$known[ $key ] = true;
+					}
+				}
+			}
+		}
+
+		// Each address the turn never gave becomes a mark of its kind for now, with what it ended with after it.
+		$out = preg_replace_callback(
+			self::ADDRESS,
+			static function ( array $caught ) use ( $known ): string {
+				list( $address, $tail ) = self::address_tail( $caught[0] );
+
+				foreach ( self::address_keys( $address ) as $key ) {
+					if ( isset( $known[ $key ] ) ) {
+						return $caught[0];
+					}
+				}
+
+				return ( ! empty( $caught['mail'] ) ? "\0M\0" : "\0L\0" ) . $tail;
+			},
+			$text
+		);
+
+		if ( ! is_string( $out ) ) {
+			return $text;
+		}
+
+		// A Markdown link keeps its words with the mark after them; an address in brackets of its own gives the
+		// brackets to the mark, which carries its own.
+		$out = (string) preg_replace( '~\[([^\[\]\n]*)\]\((\0[LM]\0)\)~u', '$1 $2', $out );
+		$out = (string) preg_replace( '~(?:\((\0[LM]\0)\)|<(\0[LM]\0)>)~u', '$1$2', $out );
+		$out = trim(
+			strtr(
+				$out,
+				array(
+					"\0L\0" => __( '(link removed)', 'wpcredits-program-manager' ),
+					"\0M\0" => __( '(email removed)', 'wpcredits-program-manager' ),
+				)
+			)
+		);
+
+		return '' === $out ? __( '(link removed)', 'wpcredits-program-manager' ) : $out;
+	}
+
+	/**
+	 * An address as `ADDRESS` caught it, less what it ends with that no address ends with: a full stop, a
+	 * comma or other punctuation after it, Markdown's asterisks, and a closing bracket it never opened.
+	 *
+	 * @param string $address The address as caught.
+	 * @return array{0: string, 1: string} The address, then what was cut off its end.
+	 */
+	private static function address_tail( string $address ): array {
+		$tail = '';
+
+		while ( '' !== $address ) {
+			$last = substr( $address, -1 );
+
+			if ( false === strpos( '.,;:!?*', $last ) && ! ( ')' === $last && substr_count( $address, '(' ) < substr_count( $address, ')' ) ) ) {
+				break;
+			}
+
+			$tail    = $last . $tail;
+			$address = substr( $address, 0, -1 );
+		}
+
+		return array( $address, $tail );
+	}
+
+	/**
+	 * The forms an address is known by: lower case, without its scheme, `mailto:` or `www.` and without a
+	 * closing slash; and the same without its `#` part, the page it is on.
+	 *
+	 * @param string $address An address, its tail cut off.
+	 * @return string[] One or two keys, none empty.
+	 */
+	private static function address_keys( string $address ): array {
+		$key  = (string) preg_replace( '~^(?:mailto:|[a-z][a-z0-9+.\-]*://)?(?:www\.)?~', '', mb_strtolower( $address, 'UTF-8' ) );
+		$page = (string) preg_replace( '~#.*$~s', '', $key );
+
+		return array_values(
+			array_filter(
+				array_unique( array( rtrim( $key, '/' ), rtrim( $page, '/' ) ) ),
+				static function ( string $form ): bool {
+					return '' !== $form;
+				}
+			)
+		);
 	}
 
 	/**

@@ -346,6 +346,11 @@ function readers_reset() {
 			'syncs'               => array( 'label' => 'Sync needs a look', 'n' => 1, 'card' => 'health' ),
 		),
 		'page_url'     => 'https://example.test/administrator-dashboard/',
+		// The pages a lookup of a person or a school links to, each '' while it is not published: the Student
+		// Report Card, the Mentor Report Card and the Institution Dashboard.
+		'student_page'     => 'https://example.test/student-report-card/',
+		'mentor_page'      => 'https://example.test/mentor-report-card/',
+		'institution_page' => 'https://example.test/institution-dashboard/',
 		// The Syncs and health card's data: a sync's error text rides in `progress` and `note`.
 		'health'       => array(
 			'syncs'     => array(
@@ -450,6 +455,10 @@ function readers_reset() {
 			502 => readers_account( 502, readers_pupils()['epsilon'], false ),
 		),
 	);
+
+	// 92, a Mentor made by hand, holds the Mentor role, which is what makes the Engagement tab list it and the
+	// Mentor Report Card show it. The others hold none: a record ID on the account does it for them.
+	$GLOBALS['readers']['accounts'][92]->roles = array( WPCPM_Roles::ROLE_MENTOR );
 
 	// What the mentors sync keeps on a mentor's account: the Mentors record ID, the active flag, the students
 	// (the rows of `readers_mentee()`) and when the list was written. 92 holds no record ID, 93 no students.
@@ -1131,13 +1140,17 @@ class WPCPM_Roster_Index {
 	}
 }
 
-/** An account, as core's get_user_by() gives one: the fields a lookup of a mentor reads, and no more. */
+/**
+ * An account, as core's get_user_by() gives one: the fields a lookup of a mentor reads, the roles the two
+ * Report Cards ask of an account, and no more.
+ */
 class WP_User {
 	public $ID            = 0;
 	public $user_login    = '';
 	public $user_email    = '';
 	public $user_nicename = '';
 	public $display_name  = '';
+	public $roles         = array();
 
 	public function __construct( $id = 0, array $fields = array() ) {
 		$this->ID = (int) $id;
@@ -1145,6 +1158,11 @@ class WP_User {
 		foreach ( $fields as $key => $value ) {
 			$this->$key = $value;
 		}
+	}
+
+	/** Core's own: an account with an ID. */
+	public function exists() {
+		return ! empty( $this->ID );
 	}
 }
 
@@ -1229,6 +1247,98 @@ class WPCPM_Mentors_Dashboard {
 
 		return '' !== $read( $program, 'hours' ) ? $read( $program, 'hours' ) : $read( $mentee, 'hours' );
 	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function is_mentor( $user = null ) {
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR ) ) {
+			return true;
+		}
+
+		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) );
+	}
+
+	/** The Mentor Report Card's permalink, '' while it is not published, as the real one gives it. */
+	public static function page_url() { return $GLOBALS['readers']['mentor_page']; }
+}
+
+/**
+ * The Student Report Card's page, as the lookups of people link to it: its permalink from the fixtures (''
+ * while it is not published, as the real `page_url()` gives it), and the two methods that make an account's
+ * address on it and say whether it shows that account, the real ones line for line.
+ */
+class WPCPM_Students_Dashboard {
+	public static function page_url() { return $GLOBALS['readers']['student_page']; }
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function is_student( $user = null ) {
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_STUDENT ) ) {
+			return true;
+		}
+
+		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Students_Sync::META_RECORD_ID, true ) );
+	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function card_url( $student_id ) {
+		$student_id = (int) $student_id;
+		$url        = self::page_url();
+		$url        = '' !== $url ? $url : home_url( '/' );
+
+		if ( 0 < $student_id && get_current_user_id() !== $student_id && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			$url = add_query_arg( 'wpcpm_student_view', $student_id, $url );
+		}
+
+		return $url;
+	}
+}
+
+/**
+ * The Institution Dashboard's page: its permalink from the fixtures ('' while it is not published), and a
+ * view's address as `bin/stubs/institution-card-url.php` makes it, which bin/test-institution-ways-back.php
+ * checks against the real `view_url()`.
+ */
+class WPCPM_Institutions_Dashboard {
+	const VIEW_OVERVIEW = 'overview';
+
+	public static function page_url() { return $GLOBALS['readers']['institution_page']; }
+
+	public static function view_url( string $view = self::VIEW_OVERVIEW, string $record = '', array $args = array() ): string {
+		require_once __DIR__ . '/institution-card-url.php';
+		return wpcpm_test_institution_view_url( self::page_url(), $view, $record, $args );
+	}
+}
+
+// What the two Report Cards' addresses call of core, for a suite that has none of its own: the capability
+// stand-in every suite shares (`$GLOBALS['manage']` and `$GLOBALS['uid']` say who asks), and add_query_arg()
+// and home_url() as far as one argument on a permalink reaches.
+if ( ! function_exists( 'current_user_can' ) ) {
+	require_once __DIR__ . '/caps.php';
+}
+if ( ! function_exists( 'add_query_arg' ) ) {
+	function add_query_arg( ...$args ) {
+		$query = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
+		$url   = (string) ( is_array( $args[0] ) ? ( isset( $args[1] ) ? $args[1] : '' ) : ( isset( $args[2] ) ? $args[2] : '' ) );
+		$pairs = array();
+		foreach ( $query as $key => $value ) {
+			$pairs[] = $key . '=' . $value;
+		}
+		return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . implode( '&', $pairs );
+	}
+}
+if ( ! function_exists( 'home_url' ) ) {
+	function home_url( $path = '' ) { return 'https://example.test' . $path; }
 }
 
 class WPCPM_Students_Sync {

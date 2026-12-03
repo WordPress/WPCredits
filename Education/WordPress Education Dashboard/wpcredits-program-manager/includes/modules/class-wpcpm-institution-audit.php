@@ -17,9 +17,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (`META_SPONSOR`), the rows about the program's own work, an event the program plans
  * itself, under a third (`META_PROGRAM`), and the Claude access rows, one per call to an ability
  * of the program's own, under a fourth (`META_MCP`), and the rows about a lead, a school the program
- * has not talked to yet, under a fifth (`META_LEAD`) until it is promoted, and the openings of a
- * student's AI Mentor transcript under a sixth (`META_TUTOR`): each module's readers ask
- * for their own key, so one log holds the six and none of them lists another's rows.
+ * has not talked to yet, under a fifth (`META_LEAD`) until it is promoted, the openings of a
+ * student's AI Mentor transcript under a sixth (`META_TUTOR`), and the saves that changed the AI
+ * Mentor's persona under a seventh (`META_TUTOR_PERSONA`): each module's readers ask for their own
+ * key, so one log holds the seven and none of them lists another's rows.
  *
  * A private post type in the shape of `WPCPM_Mentor_Notes`: applied changes only, one row
  * per save, no count cap, no IP addresses. Membership events (`member_added`,
@@ -88,6 +89,14 @@ class WPCPM_Institution_Audit {
 	 */
 	const META_TUTOR = '_wpcpm_log_tutor';
 
+	/**
+	 * The mark of a row about a save that changed the AI Mentor's persona, the text the Need help? tab keeps
+	 * for how the AI Mentor speaks: it holds `persona`, and none of the other keys is on such a row, so only
+	 * `tutor_persona_saves()` lists it. The row says who saved it and when, and the length and a short hash
+	 * of the text before and after, never the text: students can make the AI Mentor repeat it.
+	 */
+	const META_TUTOR_PERSONA = '_wpcpm_log_tutor_persona';
+
 	/** Post meta: whom or what the row is about - a user ID or a record ID, as a string. */
 	const META_SUBJECT = '_wpcpm_log_subject';
 
@@ -111,6 +120,9 @@ class WPCPM_Institution_Audit {
 
 	/** The kind of every row under `META_TUTOR`: one opening of a student's AI Mentor transcript. */
 	const KIND_TUTOR_READ = 'tutor_transcript_read';
+
+	/** The kind of every row under `META_TUTOR_PERSONA`: one save that changed the AI Mentor's persona. */
+	const KIND_TUTOR_PERSONA = 'tutor_persona_saved';
 
 	const GROUND_MANAGER = 'manager';
 	const GROUND_MEMBER  = 'member';
@@ -350,6 +362,65 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
+	 * Write one row about a save that changed the AI Mentor's persona.
+	 *
+	 * Keyed by `META_TUTOR_PERSONA`, so no other reader lists it. The kind is always `tutor_persona_saved`,
+	 * the ground the manager's and the evidence live; the subject is `persona`. The facts are the text's
+	 * length in characters and a short hash of it, before and after, read from the two arrays alone: a
+	 * length is a whole number and a hash is hexadecimal, or the row keeps 0 and '', so no word of the text
+	 * reaches the row, whatever a caller hands in. There is no message.
+	 *
+	 * @param int   $actor  Who saved it.
+	 * @param array $before The text before: `length` and `hash` (`WPCPM_Tutor::persona_print()`); 0 and '' for none.
+	 * @param array $after  The text after, the same.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	public static function record_tutor_persona( $actor, array $before, array $after ) {
+		return self::write(
+			array(
+				'kind'     => self::KIND_TUTOR_PERSONA,
+				'subject'  => 'persona',
+				'actor'    => (int) $actor,
+				'ground'   => self::GROUND_MANAGER,
+				'evidence' => self::EVIDENCE_LIVE,
+				'data'     => array(
+					'before' => self::text_print( $before ),
+					'after'  => self::text_print( $after ),
+				),
+			),
+			self::META_TUTOR_PERSONA,
+			'persona'
+		);
+	}
+
+	/**
+	 * The saves that changed the AI Mentor's persona, newest first.
+	 *
+	 * @param int $limit How many at most; 0 or less for all of them.
+	 * @return array[] As `entries_for()` returns them.
+	 */
+	public static function tutor_persona_saves( $limit = 5 ) {
+		return self::entries_with_key( self::META_TUTOR_PERSONA, '', $limit );
+	}
+
+	/**
+	 * A text's length and hash as a row keeps them: a whole number from 0, and 1 to 64 hexadecimal
+	 * characters or ''.
+	 *
+	 * @param array $facts `length` and `hash`.
+	 * @return array{length: int, hash: string}
+	 */
+	private static function text_print( array $facts ) {
+		$length = isset( $facts['length'] ) && is_int( $facts['length'] ) ? max( 0, $facts['length'] ) : 0;
+		$hash   = isset( $facts['hash'] ) && is_string( $facts['hash'] ) && 1 === preg_match( '/^[0-9a-f]{1,64}\z/', $facts['hash'] ) ? $facts['hash'] : '';
+
+		return array(
+			'length' => $length,
+			'hash'   => $hash,
+		);
+	}
+
+	/**
 	 * Whether a value is a student's record ID, the shape the Students table gives.
 	 *
 	 * @param string $value The value.
@@ -446,7 +517,8 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
-	 * The one writer behind `record()`, `record_sponsor()`, `record_program()`, `record_mcp()`, `record_lead()` and `record_tutor_read()`.
+	 * The one writer behind `record()`, `record_sponsor()`, `record_program()`, `record_mcp()`, `record_lead()`,
+	 * `record_tutor_read()` and `record_tutor_persona()`.
 	 *
 	 * Refuses rather than guesses: a row with an unknown ground would be the one row the policy
 	 * did not stand behind. The actor goes on the post as its author for the admin's sake, but
@@ -457,9 +529,11 @@ class WPCPM_Institution_Audit {
 	 * is handed, and a message or data built around a typed note or a name is unslashed.
 	 *
 	 * @param array  $entry    The entry, its record already validated by the caller.
-	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_PROGRAM`, `META_MCP`, `META_LEAD` or `META_TUTOR`.
+	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_PROGRAM`, `META_MCP`, `META_LEAD`, `META_TUTOR`
+	 *                         or `META_TUTOR_PERSONA`.
 	 * @param string $record   The record ID the row is about, `program` for the program's own,
-	 *                         `mcp` for a call to an ability, a lead key, or a student's record ID.
+	 *                         `mcp` for a call to an ability, a lead key, a student's record ID, or
+	 *                         `persona` for a save of the AI Mentor's persona.
 	 * @return int|WP_Error
 	 */
 	private static function write( array $entry, $meta_key, $record ) {
@@ -630,7 +704,7 @@ class WPCPM_Institution_Audit {
 	/**
 	 * The rows that carry a key, whatever it holds, across every record, newest first.
 	 *
-	 * @param string $meta_key `META_SPONSOR` or `META_MCP`.
+	 * @param string $meta_key `META_SPONSOR`, `META_MCP` or `META_TUTOR_PERSONA`.
 	 * @param string $kind     One kind, or '' for every kind.
 	 * @param int    $limit    How many at most; 0 or less for all of them.
 	 * @return array[]

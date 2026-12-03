@@ -34,7 +34,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Nothing about the asker leaves the site: the model is sent the question as typed, the section titles
  * of the asker's guide and the passages, which are the guides' own text at the level the asker may
- * read. The plugin stores no key and keeps no copy of any question or answer.
+ * read. The plugin stores no key. The page and the Try box keep an answer for ten minutes
+ * (`ask_kept()`), under a hash of the question, so a reload makes no second call. The daily counts of
+ * how questions ended (`counts()`) hold no text of any question or answer.
  */
 class WPCPM_Handbook_Answer {
 
@@ -120,6 +122,55 @@ class WPCPM_Handbook_Answer {
 	/** What a lookup of the model found, as the model check keeps it and `provider_state()` says it. */
 	const STATES = WPCPM_AI_Call::STATES;
 
+	/**
+	 * Transient prefix of an answer kept for a reload (`kept_key()`): the account, then a keyed hash of
+	 * the audience and the question, never the question's text.
+	 */
+	const KEPT_PREFIX = 'wpcpm_hb_kept_';
+
+	/** How long an answer is kept for a reload, in seconds: ten minutes. */
+	const KEPT_SECONDS = 600;
+
+	/**
+	 * The option of the daily counts (`count_outcome()`): UTC day as `Y-m-d` => outcome => how many
+	 * questions ended so. It holds no text of any question or answer, and is not autoloaded.
+	 */
+	const OPT_COUNTS = 'wpcpm_handbook_counts';
+
+	/** The UTC days the counts keep, today included. Older days are dropped on write. */
+	const COUNT_DAYS = 14;
+
+	/**
+	 * How a question can end, as the counts name it:
+	 *
+	 * - `answered`: the model answered, citing a passage.
+	 * - `unsourced`: the model answered and cited none.
+	 * - `nothing`: nothing in the guides answers it.
+	 * - `failed`: a call went out and failed, or its reply was not the JSON asked for.
+	 * - `not_sent`: a call failed before it went out (NOT_SENT).
+	 * - `hour`, `person_day`, `site_day`: past the person's hour, the person's day or the site's day.
+	 * - `busy`: a question of the person's was still being answered.
+	 */
+	const OUTCOMES = array( 'answered', 'unsourced', 'nothing', 'failed', 'not_sent', 'hour', 'person_day', 'site_day', 'busy' );
+
+	/** The outcome each limit's refusal (`within_limits()`) is counted as. */
+	const LIMIT_OUTCOMES = array(
+		'wpcpm_handbook_rate'            => 'hour',
+		'wpcpm_handbook_rate_person_day' => 'person_day',
+		'wpcpm_handbook_rate_day'        => 'site_day',
+	);
+
+	/** The outcomes whose answer is kept for a reload: the model replied, so a reload would pay again. */
+	const KEEP = array( 'answered', 'unsourced', 'nothing' );
+
+	/**
+	 * How the last question `ask()` took ended, one of OUTCOMES, or '' when it was not counted (no
+	 * question, or no index yet).
+	 *
+	 * @var string
+	 */
+	private static $outcome = '';
+
 	/*
 	 * Answering
 	 * --------------------------------------------------------------------
@@ -136,6 +187,8 @@ class WPCPM_Handbook_Answer {
 	 *               `notice`, `unsourced`, `found`, `nothing`.
 	 */
 	public static function ask( $question, $user_id = 0, $audience = '' ) {
+		self::$outcome = '';
+
 		$question = trim( (string) $question );
 		$answer   = array(
 			'question'  => $question,
@@ -172,6 +225,7 @@ class WPCPM_Handbook_Answer {
 		// that one request wins, so a burst is answered one question at a time and the counts hold.
 		if ( ! WPCPM_Ceiling::claim( $busy, 1, self::BUSY_SECONDS ) ) {
 			$answer['notice'] = __( 'a question of yours is still being answered', 'wpcredits-program-manager' );
+			self::count_outcome( 'busy' );
 
 			return self::fallback( $answer, self::passages( array( $question ), $audiences, $home, $excluded ), self::busy_text(), $home );
 		}
@@ -203,6 +257,8 @@ class WPCPM_Handbook_Answer {
 
 		if ( is_wp_error( $counted ) ) {
 			$answer['notice'] = $counted->get_error_message();
+			$limit            = $counted->get_error_code();
+			self::count_outcome( isset( self::LIMIT_OUTCOMES[ $limit ] ) ? self::LIMIT_OUTCOMES[ $limit ] : 'hour' );
 
 			return self::fallback( $answer, self::passages( array( $question ), $audiences, $home, $excluded ), self::limit_text( $counted ), $home );
 		}
@@ -219,6 +275,8 @@ class WPCPM_Handbook_Answer {
 		// Without search words the ranking reads the question's own, which serves an English question
 		// well and another language less well.
 		if ( is_wp_error( $words ) ) {
+			self::count_outcome( self::failure_outcome( $words ) );
+
 			return self::failed( $answer, $words, self::passages( array( $question ), $audiences, $home, $excluded ), $home );
 		}
 
@@ -226,6 +284,8 @@ class WPCPM_Handbook_Answer {
 		$passages = self::passages( $search, $audiences, $home, $excluded );
 
 		if ( array() === $passages ) {
+			self::count_outcome( 'nothing' );
+
 			return self::nothing( $answer, $home );
 		}
 
@@ -233,10 +293,14 @@ class WPCPM_Handbook_Answer {
 		$read  = is_wp_error( $reply ) ? $reply : self::read_answer( $reply, count( $passages ) );
 
 		if ( is_wp_error( $read ) ) {
+			self::count_outcome( self::failure_outcome( $read ) );
+
 			return self::failed( $answer, $read, $passages, $home );
 		}
 
 		if ( ! $read['found'] ) {
+			self::count_outcome( 'nothing' );
+
 			return self::nothing( $answer, $home );
 		}
 
@@ -255,7 +319,151 @@ class WPCPM_Handbook_Answer {
 		$answer['unsourced'] = array() === $cited;
 		$answer['sources']   = self::sources( array() === $cited ? $passages : $cited, 0 );
 
+		self::count_outcome( $answer['unsourced'] ? 'unsourced' : 'answered' );
+
 		return $answer;
+	}
+
+	/**
+	 * Answer a question, or give back the answer kept for the same account, audience and question in
+	 * the last KEPT_SECONDS, with no call. For the page and the Try box, whose question rides in the
+	 * address, so a reload would otherwise ask the model again.
+	 *
+	 * An answer is kept only when the model replied (KEEP): a failure, a limit or a question still in
+	 * flight is asked again, since asking again is what those sentences tell the reader to do. The
+	 * question itself is not kept: the key holds a hash of it, and the kept answer leaves it out.
+	 *
+	 * @param string $question What was asked.
+	 * @param int    $user_id  Who asked; 0 for the current user.
+	 * @param string $audience The audience of the dashboard it was asked from, or ''.
+	 * @return array The answer, as `ask()` returns it.
+	 */
+	public static function ask_kept( $question, $user_id = 0, $audience = '' ) {
+		$question = trim( (string) $question );
+		$audience = sanitize_key( (string) $audience );
+		$asker    = self::asker( $user_id );
+
+		// Nobody to keep it for, or nothing to keep.
+		if ( '' === $question || $asker->ID < 1 ) {
+			return self::ask( $question, $user_id, $audience );
+		}
+
+		$key  = self::kept_key( $asker->ID, $question, $audience );
+		$kept = get_transient( $key );
+
+		// The time is kept with the answer and read by this class's clock, so the ten minutes hold whatever
+		// the cache does with the transient's own expiry.
+		if ( is_array( $kept ) && isset( $kept['at'], $kept['answer'] ) && is_array( $kept['answer'] ) && self::now() - (int) $kept['at'] < self::KEPT_SECONDS ) {
+			return array( 'question' => $question ) + $kept['answer'];
+		}
+
+		$answer = self::ask( $question, $asker->ID, $audience );
+
+		if ( in_array( self::$outcome, self::KEEP, true ) ) {
+			$keep = $answer;
+			unset( $keep['question'] );
+
+			set_transient(
+				$key,
+				array(
+					'at'     => self::now(),
+					'answer' => $keep,
+				),
+				self::KEPT_SECONDS
+			);
+		}
+
+		return $answer;
+	}
+
+	/**
+	 * Where an answer is kept for a reload: KEPT_PREFIX, the account, and a keyed hash (`wp_hash()`) of
+	 * the audience and the question, so the options table never holds the question's text.
+	 *
+	 * @param int    $user_id  Who asked.
+	 * @param string $question What was asked, trimmed.
+	 * @param string $audience The audience it was asked from, or ''.
+	 * @return string
+	 */
+	public static function kept_key( $user_id, $question, $audience = '' ) {
+		return self::KEPT_PREFIX . (int) $user_id . '_' . wp_hash( (string) $audience . "\n" . (string) $question );
+	}
+
+	/*
+	 * The daily counts
+	 * --------------------------------------------------------------------
+	 */
+
+	/**
+	 * What a failed call is counted as: `not_sent` when it never went out (NOT_SENT), else `failed`.
+	 *
+	 * @param WP_Error $error The failure.
+	 * @return string
+	 */
+	private static function failure_outcome( WP_Error $error ) {
+		return in_array( $error->get_error_code(), self::NOT_SENT, true ) ? 'not_sent' : 'failed';
+	}
+
+	/**
+	 * Count how a question ended, under today's UTC day, and note it for `ask_kept()`. Days older than
+	 * COUNT_DAYS are dropped on the same write.
+	 *
+	 * Read and written back, so two people's questions ending in the same instant can count once: the
+	 * counts show how Need help? is doing, not what it costs. No text of the question or the answer is
+	 * written, only the outcome's name and a number.
+	 *
+	 * @param string $outcome One of OUTCOMES.
+	 */
+	private static function count_outcome( $outcome ) {
+		self::$outcome = (string) $outcome;
+
+		$counts = get_option( self::OPT_COUNTS, array() );
+		$counts = is_array( $counts ) ? $counts : array();
+		$today  = gmdate( 'Y-m-d', self::now() );
+		$oldest = gmdate( 'Y-m-d', self::now() - ( self::COUNT_DAYS - 1 ) * DAY_IN_SECONDS );
+
+		foreach ( array_keys( $counts ) as $day ) {
+			if ( ! is_string( $day ) || 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) || $day < $oldest ) {
+				unset( $counts[ $day ] );
+			}
+		}
+
+		if ( ! isset( $counts[ $today ] ) || ! is_array( $counts[ $today ] ) ) {
+			$counts[ $today ] = array();
+		}
+
+		$counts[ $today ][ self::$outcome ] = ( isset( $counts[ $today ][ self::$outcome ] ) ? (int) $counts[ $today ][ self::$outcome ] : 0 ) + 1;
+
+		ksort( $counts );
+		update_option( self::OPT_COUNTS, $counts, false );
+	}
+
+	/**
+	 * The counts of the last few UTC days, oldest first, today last: each day `Y-m-d` => every outcome of
+	 * OUTCOMES => how many questions ended so, 0 for none.
+	 *
+	 * @param int $days How many days, today included; at most COUNT_DAYS.
+	 * @return array<string, array<string, int>>
+	 */
+	public static function counts( $days = 7 ) {
+		$days   = max( 1, min( self::COUNT_DAYS, (int) $days ) );
+		$stored = get_option( self::OPT_COUNTS, array() );
+		$out    = array();
+
+		for ( $i = $days - 1; $i >= 0; $i-- ) {
+			$day = gmdate( 'Y-m-d', self::now() - $i * DAY_IN_SECONDS );
+			$row = array_fill_keys( self::OUTCOMES, 0 );
+
+			if ( is_array( $stored ) && isset( $stored[ $day ] ) && is_array( $stored[ $day ] ) ) {
+				foreach ( self::OUTCOMES as $outcome ) {
+					$row[ $outcome ] = isset( $stored[ $day ][ $outcome ] ) ? max( 0, (int) $stored[ $day ][ $outcome ] ) : 0;
+				}
+			}
+
+			$out[ $day ] = $row;
+		}
+
+		return $out;
 	}
 
 	/**

@@ -2659,7 +2659,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 
 - The answer under **Try a question**, with its **Sources**, is asked as you: as an Administrator, it can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 - People ask from [Need help?](#need-help) in the site header and from **Resources** on the Mentor Report Card and the Student Report Card, when **Who can ask** includes them. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu.
-- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them, and this site keeps no copy of the question or the answer.
+- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them. Since 1.123.110 the site keeps an answer for ten minutes, so a reload shows it again, and WordPress deletes it within a day. It keeps no copy of the question.
 
 **Good to know**
 
@@ -4095,21 +4095,21 @@ Rules for the limits:
 Rules for the log:
 - Every answer, and every refusal of a signed-in account, is logged.
 - At most 60 refusals an hour are logged for each account.
-- What you typed to find someone is kept in the log, cut to one line of 120 characters.
+- Since 1.123.110, for **A student's tracks**, **A mentor's students** and **Mentor applications**, the log keeps only the length and a short hash of what you typed, never the text; the state asked of **Mentor applications** (open, selected or lapsed) is kept as it is. Other questions keep what was asked, cut to one line of 120 characters.
 - A daily job deletes calls older than **Keep the log for**, whether the switch is on or off. It never keeps fewer than 7 days.
 - One run deletes at most 10,000 calls, and the next day's run deletes the rest.
 - `wp wpcredits mcp_log` lists up to 1,000 calls, newest first: `--limit` (1 to 1,000, default 100) and `--format` (`table`, `json` or `csv`). JSON and CSV also give what was asked and the IDs of the records that went out.
 
-Claude can ask eight questions. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.103 the site registers ten abilities. Eight are the questions below. The other two are writes a signed-in student makes for themselves, **Send a question to the student's mentor** and **Write a note for the student's mentor**, and no Claude connection can call them: they are refused to every Administrator, they act only for the student who is signed in, and only while **Send to mentors** is on and that student has a mentor. They exist for a later release of the program's tools. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
+Claude can ask eight questions, the ones below, and since 1.123.110 the site registers no other ability. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
 
 | Question | What it gives |
 | --- | --- |
 | **Program counts** | The Administrator Dashboard's figures for the current semester: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures. |
 | **What waits for an Administrator** | What the Administrator Dashboard lists as waiting, how many, and where to open it. Also when each sync last ran and runs next. |
 | **Mentor engagement** | How many active mentors signed in, were seen, acted or stayed idle, as the **Engagement** tab counts them, as of a day. |
-| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, and students per group. |
-| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
-| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, and up to 25 students as the Mentor Report Card lists them. |
+| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, students per group, and since 1.123.110 the address of its page on the Institution Dashboard. |
+| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, since 1.123.110 the address of their Student Report Card, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
+| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, since 1.123.110 the address of their Mentor Report Card, and up to 25 students as the Mentor Report Card lists them, each with the address of their Student Report Card. |
 | **Mentor applications** | Up to 25 applications in one state, newest first: open, selected or lapsed. For each: the day received, days in the state, country, languages, hours, areas, the teacher answer, whether the address is confirmed, and a *duplicate* and a *held* flag. Also how many are open, selected and lapsed. |
 | **Search the guides** | Up to five passages that best match English search words, best first, from every guide, the FAQ and the handbook. For each: its page, section, address, up to 600 characters of its text, and whether it is from a guide, the FAQ or the handbook. Also the last time a page was indexed. Claude may name a guide's audience, such as *mentor*, to favor that guide. |
 
@@ -4123,7 +4123,7 @@ Rules for what an answer holds:
 - A Students row marked *Duplicated* or *SPAM* is never a track.
 - An application filed as spam, declined or made a mentor is never listed.
 
-To put a name to an ID, search for it on the site:
+Since 1.123.110 an answer gives the address of each student's, mentor's or school's page, so you can open it from there. To put a name to an ID, search for it on the site:
 
 | Claude gives | Where to search it |
 | --- | --- |
@@ -4913,9 +4913,11 @@ Step by step: [Publish a new track](#publish-a-new-track); [Change a track that 
 
 ### Need help?
 
-A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
+A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 
 People ask from **Need help?** in the site header, and from **Resources** on the Mentor and Student Report Cards, where **Who can ask** allows it. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu, on the same terms.
+
+Since 1.123.110 a question in a link is asked only when the link came from this site. A link from anywhere else fills the box, says *Press Ask to get an answer to this question.* and asks nothing until **Ask** is pressed. **Try a question** works the same way.
 
 Since 1.123.101 Need help? no longer searches the web. The site keeps an index of its guides, the FAQ and the handbook. For each question it finds the five passages that match best, and the AI provider set up in `Settings > Connectors` writes a short answer from those passages alone, in the language of the question. Under the answer, **Sources** links each passage it used. The **Need help?** button in **Resources** no longer waits for a provider: it shows once the index holds a passage.
 
@@ -4936,7 +4938,7 @@ When there is no written answer:
 - An answer that points to no passage is shown with *This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed.*, and the passages it was given as its sources.
 - An Administrator also sees the provider's own words when a call to it failed.
 
-Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key and keeps no copy of any question or answer. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
+Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key. Since 1.123.110 each answer is kept for ten minutes for the person and the question, so a reload shows it without asking the provider, and WordPress deletes it within a day. The question itself is not stored. **Try a question** always asks afresh. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
 
 Step by step: [Set up Need help?](#set-up-need-help).
 
@@ -4953,12 +4955,12 @@ At the top of the screen, with its own **Save settings**. Since 1.123.101 the pr
 Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to mentors**. It is saved with the same **Save settings**.
 
 - **AI Mentor for these accounts**: the logins of the student accounts that see the AI Mentor card, one a line. Empty: nobody. Default: empty.
-- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording.
+- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording. Students can make the AI Mentor repeat this text, so keep anything private out of it. Since 1.123.110 each save that changes it is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom.
 - **AI Mentor turns a day**: how many messages one student may send a day. 1 to 200. Default: 30.
 
 The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
 
-The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
+The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. Since 1.123.110 a web address starting with http://, https:// or www., or a mail address, that none of the guides it searched holds is taken out of an answer, and the student sees (link removed) or (email removed). The Slack channel's link stays. A bare name such as example.org is not caught. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
 The rules the AI Mentor follows are fixed, and the persona cannot change them. Among them:
 
@@ -4971,14 +4973,18 @@ A question for the student's mentor is handed on only while **Send to mentors** 
 
 For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
 
-The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it, and uninstalling the plugin deletes it.
+The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it. Since 1.123.110 deleting the student's WordPress account deletes it and takes the login out of **AI Mentor for these accounts**. Uninstalling the plugin deletes it.
 
 Limits and rules:
 
 - Nobody logged out can ask.
 - The whole site sends at most 300 questions a day to the provider.
-- Since 1.123.101 a question counts against both limits once it is sent to the provider. Past a limit, people get the passages that match their question, without a written answer.
+- Since 1.123.109 a question counts against the limits before it is sent to the provider, and a question that never reached the provider counts nothing. Past a limit, people get the passages that match their question, without a written answer.
 - The hourly limit counts each clock hour and the daily limit each day, both in UTC.
+
+#### Questions in the last 7 days
+
+Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Nothing found in the guides**, **Failed after it was sent**, **Failed before it was sent**, **Past the hourly limit**, **Past a person's daily limit**, **Past the site's daily limit** and **Asked while another was being answered**. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.
 
 #### How answers are produced
 
@@ -5000,6 +5006,7 @@ It is kept up to date whether Need help? is on or off, since Claude's **Search t
 - Saving one of the six pages reads that page again, at the end of the save. Each release republishes the guides, which is such a save. A page unpublished, moved off its address or deleted for good leaves the index at once.
 - A release that changes the plugin's version schedules one rebuild of everything.
 - Every day the handbook is read again, with any of the six pages changed since it was indexed. A failed read of the handbook keeps what the index holds, and so does a page it sends without its ID, its address, its date or its text. One read takes up to 100 pages: if the handbook ever holds more, the pages read are written and none is removed.
+- Since 1.123.110 one read takes at most 4 MB. A bigger answer is not read, and **Sources** says *The handbook's answer was larger than 4 MB, so it was not read.*
 - Only one of these writes the index at a time.
 
 From the command line:
@@ -6698,7 +6705,8 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | Option | Constant |
 | --- | --- |
 | `_jetpack_dont_email_post_to_subs` | `WPCPM_Sponsor_Posts::META_NO_SUBSCRIBER_MAIL` (post meta: Jetpack Subscriptions' own mark, `1` on every sponsor post, so it is never emailed to the site's subscribers) |
-| `_wpcpm_log_mcp` | `WPCPM_Institution_Audit::META_MCP` (post meta: marks a row of the audit trail as one call to a Claude access ability, answered, refused or failed, so no institution's, sponsor's or program's history lists it; it holds `mcp`, and the call's facts are in the row's data: the ability, the outcome and the reason, the input with every string cleaned, how many rows went out and their record ids (25 at most), the time taken in milliseconds, and the name and id of the application password that signed the call, never the answer and never the password; a refusal by the address's door or its password fence is a row of the same shape with no ability, no input and no rows, and a refusal by the fence also holds the route that was asked for, at most 60 rows an hour for each account (a call refused for being over the hour's, the day's or the lookups' limit counts in the same 60); the newest 100 are listed on Settings > Security under **Latest calls**, and `wp wpcredits mcp_log` lists up to 1,000; they are kept for the days of the **Keep the log for** setting, 90 by default, and the daily sweep, `wpcpm_mcp_log_sweep`, calls `WPCPM_Institution_Audit::delete_mcp_before()`, which deletes the older ones, oldest first, in batches of 500, and no row under another key) |
+| `_wpcpm_log_mcp` | `WPCPM_Institution_Audit::META_MCP` (post meta: marks a row of the audit trail as one call to a Claude access ability, answered, refused or failed, so no institution's, sponsor's or program's history lists it; it holds `mcp`, and the call's facts are in the row's data: the ability, the outcome and the reason, the input with every string cleaned (since 1.123.110, for the three abilities that look people up, each string only as its length and a short keyed hash, never the text), how many rows went out and their record ids (25 at most), the time taken in milliseconds, and the name and id of the application password that signed the call, never the answer and never the password; a refusal by the address's door or its password fence is a row of the same shape with no ability, no input and no rows, and a refusal by the fence also holds the route that was asked for, at most 60 rows an hour for each account (a call refused for being over the hour's, the day's or the lookups' limit counts in the same 60); the newest 100 are listed on Settings > Security under **Latest calls**, and `wp wpcredits mcp_log` lists up to 1,000; they are kept for the days of the **Keep the log for** setting, 90 by default, and the daily sweep, `wpcpm_mcp_log_sweep`, calls `WPCPM_Institution_Audit::delete_mcp_before()`, which deletes the older ones, oldest first, in batches of 500, and no row under another key) |
+| `_wpcpm_log_tutor_persona` | `WPCPM_Institution_Audit::META_TUTOR_PERSONA` (post meta, since 1.123.110: marks a row of the audit trail as a save that changed **AI Mentor persona**: who, when, and the length and a short hash of the old and new text, never the text) |
 | `_wpcpm_log_program` | `WPCPM_Institution_Audit::META_PROGRAM` (post meta: marks a row of the audit trail as the program's own, the plan, change or cancel of an event of the program's own, so no institution's or sponsor's history lists it; no screen lists these rows yet, so they are read from the trail itself, the `wpcpm_audit_entry` posts holding this key) |
 | `_wpcpm_offer_approved` | `WPCPM_Sponsor_Offers::META_APPROVED` (post meta: `1` when an offer's words have an Administrator's OK, `0` when they wait for it; an offer from before 1.123.18 has none and reads as approved while students can see it) |
 | `_wpcpm_offer_codes_held` | `WPCPM_Sponsor_Offers::META_CODES_HELD` (post meta: how many codes a member added to an approved offer wait for review, the mark the review queue finds the offer by; the codes themselves are in the pool's option, `wpcpm_codes_<offer>`, under `held`) |
@@ -6744,9 +6752,11 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_guide_index_version` | `WPCPM_Guide_Index::OPT_VERSION` (since 1.123.101: the version of the index's two tables, `wpcpm_guide_chunks` and `wpcpm_guide_terms`) |
 | `wpcpm_guide_page_moved` | `WPCPM_Settings_Screen::OPT_GUIDE_MOVED` (the one-time move of the Administrator guide's page to its new address, 1.123.41) |
 | `wpcpm_guide_rebuild` | `WPCPM_Guide_Sources::CRON_REBUILD` (cron hook, since 1.123.101: one rebuild of the whole index, scheduled a minute ahead on activation, when the plugin's version is not the one the index was built under, and when a save found the index busy; taken off the clock on deactivation and again on uninstall. The **Rebuild the index** button's form uses the same name, as `WPCPM_Handbook::ACTION_REBUILD`) |
+| `wpcpm_handbook_counts` | `WPCPM_Handbook_Answer::OPT_COUNTS` (since 1.123.110: Need help?'s daily counts of how each question ended, by UTC day, with no question or answer; 14 days kept; not autoloaded; uninstall deletes it) |
 | `wpcpm_handbook_model_check` | `WPCPM_Handbook_Answer::MODEL_CHECK` (a transient, since 1.123.101: which AI provider set up in `Settings > Connectors` offers the **Model**, or that none does, or that the provider refused or did not answer; twelve hours, fifteen minutes when it refused or did not answer; forgotten when a key changes in Connectors, **Model** changes or the Need help? settings are saved) |
 | `wpcpm_handbook_page_id` | `WPCPM_Handbook_Assistant::OPT_PAGE` |
 | `wpcpm_handbook_page_visible` | `WPCPM_Handbook_Assistant::OPT_APPLIED` |
+| `wpcpm_hb_kept_` | `WPCPM_Handbook_Answer::KEPT_PREFIX` (transients, since 1.123.110: an answer kept ten minutes for the account, the dashboard and a hash of the question, never the question itself; uninstall deletes every name under it) |
 | `wpcpm_hb_rate_` | `WPCPM_Handbook_Answer::RATE_PREFIX` (transients: Need help?'s question counters, one for each window since 1.123.101. `wpcpm_hb_rate_day_` and the UTC date for the site's day, kept a day; the user ID and the UTC hour for a person's hour, kept an hour; since 1.123.109 `wpcpm_hb_rate_pday_`, the user ID and the UTC date for a person's day, kept a day; uninstall deletes every name under the prefix) |
 | `wpcpm_institution_announce_lock` | `WPCPM_Institution_Announce::LOCK` (the lock one announcement holds while it reads the record IDs already announced, posts and writes them back, so two syncs finishing together cannot announce the same institution twice; it holds for two minutes at most and a run that cannot take it announces nothing) |
 | `wpcpm_institution_announced` | `WPCPM_Institution_Announce::OPT_ANNOUNCED` (the record IDs of the institutions whose arrival at Confirmed has been announced on Slack, so none is announced a second time) |

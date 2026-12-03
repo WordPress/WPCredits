@@ -22,13 +22,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (`student_message()` and `mentor_note()`), which hand the words to the student questions module. Every
  * answer says when its sources were read, so "as of" is always known.
  *
+ * Those two are not registered as abilities: they need a signed-in student, and the MCP address lets in
+ * only Administrators (OWASP review of 27 November 2026, finding 5). They stay, with their schemas and
+ * tests, for a server a student can reach. Registering them again also means putting back the frame's
+ * handling of a write that 1.123.103 added to `WPCPM_Abilities`: a permission check for a student, the
+ * module's refusals passed on by `answer()`, and a log row with no input.
+ *
  * A builder returns what `WPCPM_Abilities::answer()` takes: `answer`, the array the caller gets, and
  * `records`, the record ID of every record-shaped row the answer carries and nothing else (never a name,
- * never a stage). The two writing builders return the module's `WP_Error` when its rule refuses the account,
- * which `answer()` turns into one of its known refusal sentences; every other builder never returns an
- * error: nothing found is an answer with an empty list, and input it cannot read is ignored as if it were absent, since core's schema check has
- * already refused malformed input before the build runs. A reader that throws is `answer()`'s to turn into
- * its one fixed sentence.
+ * never a stage). The two writing builders return the module's `WP_Error` when its rule refuses the account;
+ * every other builder never returns an error: nothing found is an answer with an empty list, and input it
+ * cannot read is ignored as if it were absent, since core's schema check has already refused malformed input
+ * before the build runs. A reader that throws is `answer()`'s to turn into its one fixed sentence.
  *
  * A lookup of the mentor applications (`applications()`) points to an applicant by the application's
  * reference and gives five of the closed answers the form keeps (country, the teacher question, languages,
@@ -54,6 +59,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   most 120 characters without control or zero-width characters.
  * - **Times are ISO 8601 in UTC,** or null when the source has never been read, through
  *   `WPCPM_Abilities::time()`.
+ *
+ * The three lookups give each person or school the address of its page on the site, as an Administrator
+ * opens it: a Student Report Card, a Mentor Report Card, an institution's page on the Institution Dashboard.
+ * Each is the page's permalink with an account's ID or a record ID, made by the page's own helper where it
+ * has one, never from text in a record, so it is no typed text; it is null where there is no page to open.
  *
  * A map whose keys are data (the tracks by label, the institutions by stage, the sponsors by tier) is built
  * with `map()`, so an empty one is `{}` in the JSON and never `[]`, which a client checking the answer
@@ -176,7 +186,8 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * `wpcpm/post-student-message`: send the signed-in student's question to their mentor.
+	 * `wpcpm/post-student-message`: send the signed-in student's question to their mentor. Not registered
+	 * now (see the class comment).
 	 *
 	 * It acts for the signed-in account and for nobody else: the module decides whether that account may send
 	 * (`WPCPM_Student_Questions::mentor_of()`) and refuses with its own error, which comes back as it is. A
@@ -225,6 +236,7 @@ class WPCPM_Ability_Answers {
 
 	/**
 	 * `wpcpm/add-mentor-note`: write a note for the signed-in student's mentor, as Need help? notes are written.
+	 * Not registered now (see the class comment).
 	 *
 	 * As `student_message()`: the signed-in account only, the module's refusal unchanged, a limit or a repeat an
 	 * answer, and no name, address or text in what goes out.
@@ -516,6 +528,11 @@ class WPCPM_Ability_Answers {
 	 * The answer says when each of its two sources was read: `read_at` is the roster's (the students per
 	 * group), `institutions_read_at` the institutions index's (the names, stages, places and agreements).
 	 *
+	 * Each match comes with `dashboard_url`, its page on the Institution Dashboard as an Administrator opens it
+	 * (`WPCPM_Institutions_Dashboard::view_url()` at the Overview, with the school's record ID): the address
+	 * the Administrator Dashboard and the Institutions screen link the school's name to. It is the site's own
+	 * address, null while the page is not published.
+	 *
 	 * @param mixed $input `institution` (a record ID or part of a name) and `cohort` (`YYYY-H1` or
 	 *                     `YYYY-H2`, optional).
 	 * @return array `answer` and `records` (the record IDs of the matches).
@@ -591,13 +608,13 @@ class WPCPM_Ability_Answers {
 			}
 
 			$matches[] = array(
-				'record_id' => $match['id'],
-				'name'      => $match['name'],
-				'test'      => isset( $tests[ $match['id'] ] ),
-				'stage'     => self::stage( isset( $row['stage'] ) ? $row['stage'] : '' ),
-				'country'   => $country,
-				'city'      => WPCPM_Abilities::text( isset( $row['city'] ) ? $row['city'] : '' ),
-				'agreement' => array(
+				'record_id'     => $match['id'],
+				'name'          => $match['name'],
+				'test'          => isset( $tests[ $match['id'] ] ),
+				'stage'         => self::stage( isset( $row['stage'] ) ? $row['stage'] : '' ),
+				'country'       => $country,
+				'city'          => WPCPM_Abilities::text( isset( $row['city'] ) ? $row['city'] : '' ),
+				'agreement'     => array(
 					'status'       => WPCPM_Abilities::text( isset( $agreement['status'] ) ? $agreement['status'] : '' ),
 					'kind'         => WPCPM_Abilities::text( isset( $agreement['kind'] ) ? $agreement['kind'] : '' ),
 					'submitted_on' => WPCPM_Abilities::text( isset( $agreement['submitted_on'] ) ? $agreement['submitted_on'] : '' ),
@@ -605,8 +622,11 @@ class WPCPM_Ability_Answers {
 					'signed_on'    => WPCPM_Abilities::text( isset( $agreement['signed_on'] ) ? $agreement['signed_on'] : '' ),
 					'has_document' => ! empty( $agreement['has_document'] ),
 				),
-				'members'   => count( (array) WPCPM_Institution_Members::members_of( $match['id'] ) ),
-				'students'  => $students,
+				'members'       => count( (array) WPCPM_Institution_Members::members_of( $match['id'] ) ),
+				'students'      => $students,
+				// The school's page as an Administrator opens it, the address its name links to on the
+				// Administrator Dashboard and the Institutions screen.
+				'dashboard_url' => self::address( WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_OVERVIEW, $match['id'] ) ),
 			);
 
 			$records[] = $match['id'];
@@ -657,6 +677,10 @@ class WPCPM_Ability_Answers {
 	 * `people_matching()`, only to compare them with what was asked, and it gives back record IDs. The
 	 * records of the tracks go to the log, and the log keeps the input, which is the Administrator's own
 	 * words for whom they looked up.
+	 *
+	 * Each person comes with `report_card_url`, the address of their Student Report Card as an Administrator
+	 * opens it (`student_card()`), for the one account their listed tracks name; null when they name none, or
+	 * more than one. It is the site's own address and holds the account's ID, never a name.
 	 *
 	 * @param mixed $input `who` (an email address, a WordPress.org username or profile address, a Students
 	 *                     record ID or part of a name) and `institution` (a record ID or part of a name,
@@ -715,9 +739,10 @@ class WPCPM_Ability_Answers {
 		$records = array();
 
 		foreach ( array_slice( $people, 0, WPCPM_Abilities::PEOPLE_MAX ) as $person ) {
-			$rows    = array();
-			$tracks  = array();
-			$account = false;
+			$rows     = array();
+			$tracks   = array();
+			$account  = false;
+			$accounts = array();
 
 			foreach ( $person['ids'] as $record ) {
 				$rows[ $record ] = $pool[ $record ]['row'];
@@ -728,6 +753,10 @@ class WPCPM_Ability_Answers {
 			foreach ( $rows as $record => $row ) {
 				$tracks[] = self::track( $record, $row, $pool[ $record ]['institution'], isset( $mentors[ $record ] ) ? $mentors[ $record ] : null );
 				$account  = $account || ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 );
+
+				if ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 ) {
+					$accounts[ (int) $row['user_id'] ] = true;
+				}
 			}
 
 			// Earliest start first, a track with no start last, then by record ID.
@@ -746,9 +775,11 @@ class WPCPM_Ability_Answers {
 				}
 			);
 
+			// One card per account: a person whose rows name two accounts has none the answer can point to.
 			$listed[] = array(
-				'has_account' => $account,
-				'tracks'      => $tracks,
+				'has_account'     => $account,
+				'tracks'          => $tracks,
+				'report_card_url' => 1 === count( $accounts ) ? self::student_card( array_key_first( $accounts ) ) : null,
 			);
 			$records  = array_merge( $records, array_column( $tracks, 'record_id' ) );
 		}
@@ -792,6 +823,11 @@ class WPCPM_Ability_Answers {
 	 * Nothing of a person goes out: not a name, an address, a login, a profile address, a tutor, a Slack
 	 * handle, a website or an accessibility answer. The records of the mentor and the students go to the log,
 	 * and the log keeps the input, which is the Administrator's own words for whom they looked up.
+	 *
+	 * The mentor comes with `report_card_url`, their Mentor Report Card as an Administrator opens it
+	 * (`mentor_card()`), and each student with theirs, the Student Report Card of the account the student's
+	 * track names (`student_card()`), null when no track can be told. Both are the site's own addresses and
+	 * hold an account's ID, never a name.
 	 *
 	 * @param mixed $input `mentor`, a Mentors record ID, a login, an email address or a WordPress.org profile
 	 *                     address.
@@ -850,11 +886,13 @@ class WPCPM_Ability_Answers {
 				$listed[]    = $mentee;
 				$students[]  = array(
 					// The Students Reports record for now; the Students record ID of its track below.
-					'record_id' => $id,
-					'status'    => WPCPM_Abilities::text( isset( $mentee['status'] ) ? $mentee['status'] : '' ),
+					'record_id'       => $id,
+					'status'          => WPCPM_Abilities::text( isset( $mentee['status'] ) ? $mentee['status'] : '' ),
 					// Filled in below, once the list is cut.
-					'hours'     => null,
-					'start'     => self::day( isset( $mentee['start'] ) ? $mentee['start'] : '' ),
+					'hours'           => null,
+					'start'           => self::day( isset( $mentee['start'] ) ? $mentee['start'] : '' ),
+					// Filled in below, with the track.
+					'report_card_url' => null,
 				);
 			}
 		}
@@ -883,8 +921,13 @@ class WPCPM_Ability_Answers {
 			}
 		}
 
+		// The Student Report Card is the one of the account that track names, as find-student gives it for the
+		// person, so one student has one address in both answers.
 		foreach ( $students as $n => $student ) {
-			$students[ $n ]['record_id'] = self::track_of_report( self::tracks_holding( $student['record_id'], $tracks ), $tracks );
+			$track = self::track_of_report( self::tracks_holding( $student['record_id'], $tracks ), $tracks );
+
+			$students[ $n ]['record_id']       = $track;
+			$students[ $n ]['report_card_url'] = null !== $track && isset( $tracks[ $track ]['user_id'] ) ? self::student_card( $tracks[ $track ]['user_id'] ) : null;
 		}
 
 		$named = array_values( array_unique( array_filter( array_column( $students, 'record_id' ) ) ) );
@@ -893,11 +936,12 @@ class WPCPM_Ability_Answers {
 			'answer'  => array(
 				'found'    => true,
 				'mentor'   => array(
-					'record_id'    => $record,
-					'active'       => ! empty( $row['active'] ),
-					'view'         => self::mentor_view( $row ),
-					'last_sign_in' => self::date_of( isset( $row['last_sign_in'] ) ? $row['last_sign_in'] : 0 ),
-					'last_visit'   => self::date_of( isset( $row['last_visit'] ) ? $row['last_visit'] : 0 ),
+					'record_id'       => $record,
+					'active'          => ! empty( $row['active'] ),
+					'view'            => self::mentor_view( $row ),
+					'last_sign_in'    => self::date_of( isset( $row['last_sign_in'] ) ? $row['last_sign_in'] : 0 ),
+					'last_visit'      => self::date_of( isset( $row['last_visit'] ) ? $row['last_visit'] : 0 ),
+					'report_card_url' => self::mentor_card( $user ),
 				),
 				'students' => $students,
 				'more'     => $more,
@@ -1165,6 +1209,62 @@ class WPCPM_Ability_Answers {
 		}
 
 		return WPCPM_Mentor_Engagement::VIEW_ALL;
+	}
+
+	/**
+	 * The address of a student's Student Report Card as an Administrator opens it, or null when there is none.
+	 *
+	 * The page's own helper builds it (`WPCPM_Students_Dashboard::card_url()`): for a reader who manages the
+	 * program, the page with `wpcpm_student_view` set to the account, the address the Administrator Dashboard's
+	 * names open. It is null when there is no account, while the page is not published (the helper would give
+	 * the front page), and when the page would not show the account, which it shows only to an account that
+	 * holds the Student role or a Students Reports record (`WPCPM_Students_Dashboard::is_student()`).
+	 *
+	 * @param mixed $account The student's account ID; 0 for none.
+	 * @return string|null
+	 */
+	private static function student_card( $account ) {
+		$account = is_numeric( $account ) ? (int) $account : 0;
+
+		if ( $account <= 0 || '' === (string) WPCPM_Students_Dashboard::page_url() || ! WPCPM_Students_Dashboard::is_student( $account ) ) {
+			return null;
+		}
+
+		return self::address( WPCPM_Students_Dashboard::card_url( $account ) );
+	}
+
+	/**
+	 * The address of a mentor's Mentor Report Card as an Administrator opens it, or null when there is none.
+	 *
+	 * The page with `wpcpm_mentor` set to the account: the argument the page reads for a reader who manages
+	 * the program, and the address the Engagement tab's View page link opens. The page has no helper of its own
+	 * for it, so it is made as that link makes it, on the page's permalink. It is null while the page is not
+	 * published, and when the page would not show the account, which it shows only to a mentor
+	 * (`WPCPM_Mentors_Dashboard::is_mentor()`).
+	 *
+	 * @param WP_User $user The mentor's account.
+	 * @return string|null
+	 */
+	private static function mentor_card( WP_User $user ) {
+		$page = (string) WPCPM_Mentors_Dashboard::page_url();
+
+		if ( '' === $page || ! WPCPM_Mentors_Dashboard::is_mentor( $user ) ) {
+			return null;
+		}
+
+		return self::address( add_query_arg( 'wpcpm_mentor', (int) $user->ID, $page ) );
+	}
+
+	/**
+	 * An address of the site's own, as an answer gives it: null for none.
+	 *
+	 * @param mixed $url What a page's helper gave: an address, or '' while the page has none.
+	 * @return string|null
+	 */
+	private static function address( $url ) {
+		$url = is_string( $url ) ? trim( $url ) : '';
+
+		return '' !== $url ? $url : null;
 	}
 
 	/**
@@ -1924,17 +2024,17 @@ class WPCPM_Ability_Answers {
 					'description' => __( 'The institutions found, by name A to Z; at most five. Empty when none was found.', 'wpcredits-program-manager' ),
 					'items'       => self::object(
 						array(
-							'record_id' => self::text_of( __( 'The institution\'s record ID.', 'wpcredits-program-manager' ) ),
-							'name'      => self::text_of( __( 'The institution\'s name.', 'wpcredits-program-manager' ) ),
-							'test'      => array(
+							'record_id'     => self::text_of( __( 'The institution\'s record ID.', 'wpcredits-program-manager' ) ),
+							'name'          => self::text_of( __( 'The institution\'s name.', 'wpcredits-program-manager' ) ),
+							'test'          => array(
 								'type'        => 'boolean',
 								'description' => __( 'True for a test institution, whose name starts with the word TEST: it is left out of every count the site gives.', 'wpcredits-program-manager' ),
 							),
 							/* translators: "No stage" is a value of the answer, which stays in English: keep it as it is. */
-							'stage'     => self::text_of( __( 'Its pipeline stage; "No stage" when it has none.', 'wpcredits-program-manager' ) ),
-							'country'   => self::text_of( __( 'Its country\'s name; empty when none is recorded.', 'wpcredits-program-manager' ) ),
-							'city'      => self::text_of( __( 'Its city; empty when none is recorded.', 'wpcredits-program-manager' ) ),
-							'agreement' => self::object(
+							'stage'         => self::text_of( __( 'Its pipeline stage; "No stage" when it has none.', 'wpcredits-program-manager' ) ),
+							'country'       => self::text_of( __( 'Its country\'s name; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+							'city'          => self::text_of( __( 'Its city; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+							'agreement'     => self::object(
 								array(
 									'status'       => self::text_of( __( 'The Collaboration Agreement\'s status; empty when there is none.', 'wpcredits-program-manager' ) ),
 									'kind'         => self::text_of( __( 'The kind of agreement; empty when there is none.', 'wpcredits-program-manager' ) ),
@@ -1947,8 +2047,9 @@ class WPCPM_Ability_Answers {
 									),
 								)
 							),
-							'members'   => self::integer( __( 'How many accounts act for the institution. None is named.', 'wpcredits-program-manager' ) ),
-							'students'  => self::object( $students, null, __( 'Its students per group, for the semester asked for or for every semester.', 'wpcredits-program-manager' ) ),
+							'members'       => self::integer( __( 'How many accounts act for the institution. None is named.', 'wpcredits-program-manager' ) ),
+							'students'      => self::object( $students, null, __( 'Its students per group, for the semester asked for or for every semester.', 'wpcredits-program-manager' ) ),
+							'dashboard_url' => self::address_of( __( 'The address of the institution\'s page on the Institution Dashboard, as an Administrator opens it: the page the Administrator Dashboard and the Institutions screen link its name to. It is the site\'s own address, never text from a record. Null when the site has no published Institution Dashboard page.', 'wpcredits-program-manager' ) ),
 						)
 					),
 				),
@@ -2002,12 +2103,13 @@ class WPCPM_Ability_Answers {
 					'description' => __( 'The people found, at most ten: those found by their email address, username, profile address or record ID first, then those whose name holds the words, each with the most recent start first. Empty when none was found. No one is named: an Administrator puts the name to a track\'s record ID on the site, in the Student accounts list for a student with an account and in the Institution Dashboard roster of the track\'s institution for any student.', 'wpcredits-program-manager' ),
 					'items'       => self::object(
 						array(
-							'has_account' => self::described( array( 'type' => 'boolean' ), __( 'Whether the person has an account on this site.', 'wpcredits-program-manager' ) ),
-							'tracks'      => array(
+							'has_account'     => self::described( array( 'type' => 'boolean' ), __( 'Whether the person has an account on this site.', 'wpcredits-program-manager' ) ),
+							'tracks'          => array(
 								'type'        => 'array',
 								'description' => __( 'Every track the person holds, one per Students row, the earliest start first. A row marked Duplicated or SPAM is never one.', 'wpcredits-program-manager' ),
 								'items'       => $track,
 							),
+							'report_card_url' => self::address_of( __( 'The address of the student\'s Student Report Card, as an Administrator opens it. It is the site\'s own address, never text from a record. Null when the person has no account, when their tracks name more than one account, when the site has no published Student Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 						)
 					),
 				),
@@ -2025,17 +2127,18 @@ class WPCPM_Ability_Answers {
 	private static function mentor_schema() {
 		$mentor = self::object(
 			array(
-				'record_id'    => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it in the Mentor accounts list or on the Engagement tab (the Mentors screen) to find the mentor\'s account. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
-				'active'       => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Engagement tab counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
-				'view'         => self::described(
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it in the Mentor accounts list or on the Engagement tab (the Mentors screen) to find the mentor\'s account. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
+				'active'          => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Engagement tab counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
+				'view'            => self::described(
 					array(
 						'type' => 'string',
 						'enum' => array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ),
 					),
 					__( 'The Engagement tab\'s view the mentor is filed under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no weekly hours), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
 				),
-				'last_sign_in' => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
-				'last_visit'   => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),
+				'last_sign_in'    => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
+				'last_visit'      => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),
+				'report_card_url' => self::address_of( __( 'The address of the mentor\'s Mentor Report Card, as an Administrator opens it. It is the site\'s own address, never text from a record. Null when the site has no published Mentor Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 			)
 		);
 
@@ -2044,10 +2147,11 @@ class WPCPM_Ability_Answers {
 
 		$student = self::object(
 			array(
-				'record_id' => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
-				'status'    => self::text_of( __( 'The track or the state the student is in, as the base spells it.', 'wpcredits-program-manager' ) ),
-				'hours'     => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the student, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
-				'start'     => self::date_of_day( __( 'The day the student started, as Y-m-d; null when the list has none.', 'wpcredits-program-manager' ) ),
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
+				'status'          => self::text_of( __( 'The track or the state the student is in, as the base spells it.', 'wpcredits-program-manager' ) ),
+				'hours'           => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the student, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
+				'start'           => self::date_of_day( __( 'The day the student started, as Y-m-d; null when the list has none.', 'wpcredits-program-manager' ) ),
+				'report_card_url' => self::address_of( __( 'The address of the student\'s Student Report Card, as an Administrator opens it: the card of the account that the track in record_id names. It is the site\'s own address, never text from a record. Null when record_id is null, when the track names no account, when the site has no published Student Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 			)
 		);
 
@@ -2360,6 +2464,22 @@ class WPCPM_Ability_Answers {
 		}
 
 		return $schema;
+	}
+
+	/**
+	 * An address on this site: an absolute address, or null when there is no page to open.
+	 *
+	 * @param string $description Which page it opens, that it is the site's own address, and when it is null.
+	 * @return array
+	 */
+	private static function address_of( $description ) {
+		return self::described(
+			array(
+				'type'   => array( 'string', 'null' ),
+				'format' => 'uri',
+			),
+			$description
+		);
 	}
 
 	/**

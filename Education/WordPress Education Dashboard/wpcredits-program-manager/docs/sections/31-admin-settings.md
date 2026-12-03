@@ -490,21 +490,21 @@ Rules for the limits:
 Rules for the log:
 - Every answer, and every refusal of a signed-in account, is logged.
 - At most 60 refusals an hour are logged for each account.
-- What you typed to find someone is kept in the log, cut to one line of 120 characters.
+- Since 1.123.110, for **A student's tracks**, **A mentor's students** and **Mentor applications**, the log keeps only the length and a short hash of what you typed, never the text; the state asked of **Mentor applications** (open, selected or lapsed) is kept as it is. Other questions keep what was asked, cut to one line of 120 characters.
 - A daily job deletes calls older than **Keep the log for**, whether the switch is on or off. It never keeps fewer than 7 days.
 - One run deletes at most 10,000 calls, and the next day's run deletes the rest.
 - `wp wpcredits mcp_log` lists up to 1,000 calls, newest first: `--limit` (1 to 1,000, default 100) and `--format` (`table`, `json` or `csv`). JSON and CSV also give what was asked and the IDs of the records that went out.
 
-Claude can ask eight questions. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.103 the site registers ten abilities. Eight are the questions below. The other two are writes a signed-in student makes for themselves, **Send a question to the student's mentor** and **Write a note for the student's mentor**, and no Claude connection can call them: they are refused to every Administrator, they act only for the student who is signed in, and only while **Send to mentors** is on and that student has a mentor. They exist for a later release of the program's tools. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
+Claude can ask eight questions, the ones below, and since 1.123.110 the site registers no other ability. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
 
 | Question | What it gives |
 | --- | --- |
 | **Program counts** | The Administrator Dashboard's figures for the current semester: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures. |
 | **What waits for an Administrator** | What the Administrator Dashboard lists as waiting, how many, and where to open it. Also when each sync last ran and runs next. |
 | **Mentor engagement** | How many active mentors signed in, were seen, acted or stayed idle, as the **Engagement** tab counts them, as of a day. |
-| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, and students per group. |
-| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
-| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, and up to 25 students as the Mentor Report Card lists them. |
+| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, students per group, and since 1.123.110 the address of its page on the Institution Dashboard. |
+| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, since 1.123.110 the address of their Student Report Card, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
+| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, since 1.123.110 the address of their Mentor Report Card, and up to 25 students as the Mentor Report Card lists them, each with the address of their Student Report Card. |
 | **Mentor applications** | Up to 25 applications in one state, newest first: open, selected or lapsed. For each: the day received, days in the state, country, languages, hours, areas, the teacher answer, whether the address is confirmed, and a *duplicate* and a *held* flag. Also how many are open, selected and lapsed. |
 | **Search the guides** | Up to five passages that best match English search words, best first, from every guide, the FAQ and the handbook. For each: its page, section, address, up to 600 characters of its text, and whether it is from a guide, the FAQ or the handbook. Also the last time a page was indexed. Claude may name a guide's audience, such as *mentor*, to favor that guide. |
 
@@ -518,7 +518,7 @@ Rules for what an answer holds:
 - A Students row marked *Duplicated* or *SPAM* is never a track.
 - An application filed as spam, declined or made a mentor is never listed.
 
-To put a name to an ID, search for it on the site:
+Since 1.123.110 an answer gives the address of each student's, mentor's or school's page, so you can open it from there. To put a name to an ID, search for it on the site:
 
 | Claude gives | Where to search it |
 | --- | --- |

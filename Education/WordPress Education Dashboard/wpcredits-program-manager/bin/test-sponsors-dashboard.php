@@ -326,6 +326,8 @@ class WPCPM_Handbook_Assistant {
 	public static function is_available() { return '' !== (string) ( $GLOBALS['ask_url'] ?? '' ); }
 	public static function user_can_ask() { return self::is_available(); }
 	public static function page_url() { return (string) ( $GLOBALS['ask_url'] ?? '' ); }
+	// The real one prints a fresh nonce; a fixed one here, so a check can find it in the box.
+	public static function nonce_field() { return '<input type="hidden" name="wpcpm_ask_nonce" value="n0nce" />'; }
 	public static function render_resources( $audience = '', $extra = '', $columns = 2 ) {
 		$GLOBALS['resources'][] = $audience . ':' . (int) $columns;
 		return '<section class="wpcpm-student__section wpcpm-handbook__resources" data-audience="' . $audience . '">' . $extra . '</section>';
@@ -2663,6 +2665,9 @@ $ask_field = static function ( $html ) {
 ck( 'the frame\'s Ask box carries the audience it was opened for as a hidden field, for each of the five',
 	array_map( static function ( $audience ) use ( $ask_frame, $ask_field ) { return $ask_field( $ask_frame( array( 'page' => 'x', 'audience' => $audience ) ) ); }, array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ) ),
 	array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ) );
+ck( 'the frame\'s Ask box carries the Need help? nonce, so its question is answered on the first press (1.123.110)',
+	array_map( static function ( $audience ) use ( $ask_frame ) { $html = $ask_frame( array( 'page' => 'x', 'audience' => $audience ) ); return 1 === preg_match( '/<form class="wpcpm-frame__ask".*?<input type="hidden" name="wpcpm_ask_nonce" value="n0nce" \/>.*?<\/form>/s', $html ); }, array( 'student', '' ) ),
+	array( true, true ) );
 ck( 'and none when it was opened for none, or for a word that is not one of the five',
 	array( $ask_field( $ask_frame( array( 'page' => 'x' ) ) ), $ask_field( $ask_frame( array( 'page' => 'x', 'audience' => '' ) ) ), $ask_field( $ask_frame( array( 'page' => 'x', 'audience' => 'public' ) ) ), $ask_field( $ask_frame( array( 'page' => 'x', 'audience' => '"><script>' ) ) ) ),
 	array( 'no field', 'no field', 'no field', 'no field' ) );

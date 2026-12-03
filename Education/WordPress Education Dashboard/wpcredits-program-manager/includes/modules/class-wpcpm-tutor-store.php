@@ -16,7 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Booted from the plugin's bootstrap (`init()`), beside `WPCPM_Mail_Log::init()`, not from the Need
  * help? tool, so the table is created, purged and erased whether or not that tool is on. The privacy
- * tools find a person's rows by the account their email belongs to.
+ * tools find a person's rows by the account their email belongs to, and an account deleted takes its
+ * rows with it (`forget_account()`).
  *
  * Built in the shape of `WPCPM_Mail_Log`, and its SQL runs where that runs: on MySQL, on WordPress's
  * SQLite integration and on the suites' stand-in, so no `DELETE ... LIMIT` and no `SHOW` but
@@ -45,8 +46,8 @@ final class WPCPM_Tutor_Store {
 	private static $found = false;
 
 	/**
-	 * Hooks: the table's creation and upgrade, the daily purge and WordPress's privacy tools. Called
-	 * from `wpcpm_bootstrap()`, beside `WPCPM_Mail_Log::init()`.
+	 * Hooks: the table's creation and upgrade, the daily purge, WordPress's privacy tools and an account's
+	 * deletion. Called from `wpcpm_bootstrap()`, beside `WPCPM_Mail_Log::init()`.
 	 */
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'maybe_upgrade' ), 5 );
@@ -55,6 +56,31 @@ final class WPCPM_Tutor_Store {
 
 		add_filter( 'wp_privacy_personal_data_exporters', array( __CLASS__, 'register_exporter' ) );
 		add_filter( 'wp_privacy_personal_data_erasers', array( __CLASS__, 'register_eraser' ) );
+
+		// Core fires `delete_user` while the account is still there, so its login can be read. On a network it
+		// fires when the account leaves this site; the plugin is not network-aware, so `wpmu_delete_user` is not hooked.
+		add_action( 'delete_user', array( __CLASS__, 'forget_account' ), 10, 3 );
+	}
+
+	/**
+	 * An account deleted: its conversation goes, by the eraser's own DELETE (`delete_rows()`), since Export
+	 * and Erase find rows through the account's address and could not reach them after; and its login leaves
+	 * **AI Mentor for these accounts** (`WPCPM_Tutor::unlist()`), so a login made again by someone else does
+	 * not inherit the place. Hooked here, not by the tutor, so it runs whether or not Need help? is on.
+	 *
+	 * @param int          $user_id  The account being deleted.
+	 * @param int|null     $reassign Who gets its posts; not read.
+	 * @param WP_User|null $user     The account, as core passes it since WordPress 5.5.
+	 * @return void
+	 */
+	public static function forget_account( $user_id, $reassign = null, $user = null ) {
+		unset( $reassign );
+
+		self::delete_rows( (int) $user_id );
+
+		if ( class_exists( 'WPCPM_Tutor' ) ) {
+			WPCPM_Tutor::unlist( $user instanceof WP_User ? $user : (int) $user_id );
+		}
 	}
 
 	/**
@@ -472,15 +498,13 @@ KEY user_created (user_id,created_gmt)
 	 * @return array{items_removed:bool,items_retained:bool,messages:array,done:bool}
 	 */
 	public static function erase( $email, $page = 1 ) {
-		global $wpdb;
-
 		unset( $page );
 
 		$removed = 0;
 		$user    = '' === trim( (string) $email ) ? false : get_user_by( 'email', trim( (string) $email ) );
 
-		if ( $user && ! empty( $user->ID ) && self::exists() ) {
-			$removed = (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE user_id = %d', (int) $user->ID ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery -- The table is ours.
+		if ( $user && ! empty( $user->ID ) ) {
+			$removed = self::delete_rows( (int) $user->ID );
 		}
 
 		return array(
@@ -489,6 +513,24 @@ KEY user_created (user_id,created_gmt)
 			'messages'       => array(),
 			'done'           => true,
 		);
+	}
+
+	/**
+	 * Delete every row of an account: the eraser's DELETE, and an account's deletion's.
+	 *
+	 * @param int $user_id The account; 0 deletes nothing.
+	 * @return int How many rows went.
+	 */
+	public static function delete_rows( $user_id ) {
+		global $wpdb;
+
+		$user_id = (int) $user_id;
+
+		if ( $user_id < 1 || ! self::exists() ) {
+			return 0;
+		}
+
+		return (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE user_id = %d', $user_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery -- The table is ours.
 	}
 
 	/**

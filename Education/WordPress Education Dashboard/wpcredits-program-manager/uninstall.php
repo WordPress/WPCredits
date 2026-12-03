@@ -463,6 +463,8 @@ wp_clear_scheduled_hook( 'wpcpm_handbook_sync_tick' );
 WPCPM_Mail_Log::uninstall();
 // Need help?'s index: both tables, the schema version, the state, the handbook's state, the lock and both events.
 WPCPM_Guide_Sources::uninstall();
+// Need help?'s daily counts of how its questions ended, which hold no text.
+delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
 // The tutor's transcript (AI Mentor R3): its table, its schema version and the daily purge.
 WPCPM_Tutor_Store::uninstall();
 // The AI Mentor's persona (AI Mentor R3).

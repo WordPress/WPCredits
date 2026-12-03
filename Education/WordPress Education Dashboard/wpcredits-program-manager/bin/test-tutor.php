@@ -57,6 +57,8 @@ $GLOBALS['seen']      = array();
 $GLOBALS['all_seen']  = array();
 $GLOBALS['cleaned']   = array();
 $GLOBALS['provider_label'] = 'Google';
+$GLOBALS['audited']   = array();
+$GLOBALS['patched']   = array();
 
 class WP_Error {
 	private $code, $message, $data;
@@ -139,6 +141,21 @@ class WPCPM_Settings {
 	// The suite's site lets the program's people ask Need help? (`program`), so its students can be offered the
 	// hand-off; the checks of `mentor`, the real default, and of `manage` set it.
 	public static function get_value( $key, $default = null ) { return $GLOBALS['opts']['settings'][ $key ] ?? ( array( 'handbook_access' => 'program' )[ $key ] ?? $default ); }
+	// The settings API's write of a setting or two: each patch is kept, then written over the suite's settings.
+	public static function patch( array $changes, $dry = false ) {
+		$GLOBALS['patched'][]        = $changes;
+		$GLOBALS['opts']['settings'] = array_merge( $GLOBALS['opts']['settings'] ?? array(), $changes );
+
+		return self::get();
+	}
+}
+/** The audit log, as far as the persona's save reaches it: each row asked for is kept as it was handed over. */
+class WPCPM_Institution_Audit {
+	public static function record_tutor_persona( $actor, array $before, array $after ) {
+		$GLOBALS['audited'][] = array( 'actor' => $actor, 'before' => $before, 'after' => $after );
+
+		return count( $GLOBALS['audited'] );
+	}
 }
 /**
  * R2's rule of who has a mentor to send to: `$GLOBALS['mentors']` lists the students who do, and with Send to
@@ -215,6 +232,9 @@ class WPCPM_Administrators_Dashboard {
  * `url` and `body`; `passages_reply()` is the real one's answer over `find()`.
  */
 class WPCPM_Handbook_Answer {
+	// Need help?'s own cut of its search words, which the tutor's search takes too: the real class's values.
+	const WORDS      = 12;
+	const WORD_CHARS = 40;
 	const NOTHING = 'Nothing in this site\'s guides or the WordPress Credits handbook answers that. Ask your mentor, or in the program\'s Slack channel.';
 	public static function provider_state(): string { return $GLOBALS['state']; }
 	// The name Connectors gives the provider, '' while it names none.
@@ -348,6 +368,27 @@ WPCPM_Tutor::save_persona( '   ' );
 ck( 'saving blank removes it, so the default shows', array( get_option( 'wpcpm_tutor_persona', 'gone' ), WPCPM_Tutor::persona() ), array( 'gone', $default ) );
 WPCPM_Tutor::save_persona( '<b>Be kind.</b>' );
 ck( 'the save sanitizes as a textarea', get_option( 'wpcpm_tutor_persona' ), 'Be kind.' );
+
+echo "\n=== The persona's audit row ===\n";
+
+// Finding 4 of the OWASP review of 27 Nov 2026: a save that changes the persona leaves a trace, and the trace
+// holds nothing a student could be told.
+$GLOBALS['audited'] = array();
+$GLOBALS['current'] = 4;
+$new_persona        = 'Speak like a coach. The staff room password is tulip.';
+WPCPM_Tutor::save_persona( $new_persona );
+ck( 'a save that changes the text asks for one audit row: who saved it, and the length and the first 12 characters of the SHA-256 hash of the text before and after',
+    $GLOBALS['audited'],
+    array( array( 'actor' => 4, 'before' => array( 'length' => 8, 'hash' => substr( hash( 'sha256', 'Be kind.' ), 0, 12 ) ), 'after' => array( 'length' => mb_strlen( $new_persona ), 'hash' => substr( hash( 'sha256', $new_persona ), 0, 12 ) ) ) ) );
+$handed = json_encode( $GLOBALS['audited'] );
+ck( 'and no word of either text is in it', array( false !== stripos( $handed, 'coach' ), false !== stripos( $handed, 'tulip' ), false !== stripos( $handed, 'kind' ), 12 === strlen( $GLOBALS['audited'][0]['after']['hash'] ) ), array( false, false, false, true ) );
+WPCPM_Tutor::save_persona( '  ' . $new_persona . "\n" );
+ck( 'a save that leaves the text as it was, as every Save settings of the Need help? tab does, asks for none', count( $GLOBALS['audited'] ), 1 );
+WPCPM_Tutor::save_persona( '' );
+ck( 'emptying the box is a change: after it, length 0 and no hash', array( count( $GLOBALS['audited'] ), end( $GLOBALS['audited'] )['after'] ), array( 2, array( 'length' => 0, 'hash' => '' ) ) );
+WPCPM_Tutor::save_persona( '' );
+ck( 'and emptying it again asks for nothing', count( $GLOBALS['audited'] ), 2 );
+$GLOBALS['current'] = 0;
 
 echo "\n=== Turns a day ===\n";
 
@@ -784,6 +825,77 @@ script(
 $turn = WPCPM_Tutor::turn( 1, 'Reports?' );
 ck( 'a cited number the turn never returned is dropped from the sources and from the text, and nothing kept is unsourced',
     array( $turn['text'], $turn['sources'], $turn['unsourced'] ), array( 'See and.', array(), true ) );
+
+echo "\n=== Addresses the guides never gave ===\n";
+
+// Finding 3 of the OWASP review of 27 Nov 2026: a guide page edited to send students elsewhere must not do it in
+// the AI Mentor's voice. An address stays when a passage of the turn holds it, or when it is the Slack channel's.
+$guide_before       = $GLOBALS['guide'];
+$GLOBALS['guide'][] = array( 'audience' => 'student', 'title' => 'FAQ', 'heading' => 'Contact', 'url' => 'https://example.test/faq/#contact', 'body' => 'Write to credits@example.test, or read https://make.wordpress.org/handbook/credits/ first.', 'keys' => array( 'contact' ) );
+fresh();
+script(
+	asks( array( array( 'a1', 'search_guides', array( 'words' => 'contact' ) ) ) ),
+	says( "Write to Credits@Example.test [1], or read https://make.wordpress.org/handbook/credits. The FAQ is at http://example.test/faq/ and www.example.test/faq/#other, and the channel is https://example.test/slack/student.\nSend your login to helpdesk@evil.example or mailto:desk@evil.example, then open https://evil.example/login?next=1.\nSee the guide (https://evil.example/guide). Open the [sign-in form](https://evil.example/form) now. Read it <https://evil.example/x> today." )
+);
+$turn = WPCPM_Tutor::turn( 1, 'Who do I write to?' );
+ck( 'an address a passage of the turn holds stays, whatever its case, scheme, www. or closing slash, and so does a link to a page a passage links and the Slack channel\'s',
+    explode( "\n", $turn['text'] )[0],
+    'Write to Credits@Example.test [1], or read https://make.wordpress.org/handbook/credits. The FAQ is at http://example.test/faq/ and www.example.test/faq/#other, and the channel is https://example.test/slack/student.' );
+ck( 'an address no passage holds is taken out: in running text the words (email removed) or (link removed) stand in its place, the full stop after it kept',
+    explode( "\n", $turn['text'] )[1],
+    'Send your login to (email removed) or (email removed), then open (link removed).' );
+ck( 'in brackets of its own the mark takes the brackets\' place, and a Markdown link keeps its words with the mark after them, so the student always sees what went',
+    explode( "\n", $turn['text'] )[2],
+    'See the guide (link removed). Open the sign-in form (link removed) now. Read it (link removed) today.' );
+$stored = rows_of_a();
+$stored = end( $stored )['body'];
+ck( 'the sources are the passage it cites, the html is the same text, and the stored reply is the text the student got',
+    array( $turn['sources'], $turn['html'] === '<p>' . esc_html( $turn['text'] ) . '</p>', $stored === $turn['text'], false !== strpos( $stored, 'evil' ) ),
+    array( array( source_n( count( $GLOBALS['guide'] ) - 1 ) ), true, true, false ) );
+
+fresh();
+script( says( 'Ask in the channel: https://example.test/slack/student, or write to someone@evil.example. https://example.test/faq/#contact is a guide no search found.' ) );
+$turn = WPCPM_Tutor::turn( 1, 'Where can I ask?' );
+ck( 'with no search, only the Slack channel\'s link stays: a guide\'s link no search of the turn found goes too',
+    $turn['text'], 'Ask in the channel: https://example.test/slack/student, or write to (email removed). (link removed) is a guide no search found.' );
+
+fresh();
+$run = str_repeat( 'a.', 20000 ) . str_repeat( 'b', 20000 );
+script( says( $run . " Write to bob@evil.example. \u{8BF7}\u{770B}https://example.test/slack/student\u{3002}" ) );
+ck( 'a long run of letters and dots is read in one pass, and the address after it still goes; a full-width stop ends a link',
+    WPCPM_Tutor::turn( 1, 'Long?' )['text'], $run . " Write to (email removed). \u{8BF7}\u{770B}https://example.test/slack/student\u{3002}" );
+
+fresh();
+script( says( '(https://evil.example/only)' ) );
+ck( 'a reply left with nothing says (link removed)', WPCPM_Tutor::turn( 1, 'Link?' )['text'], '(link removed)' );
+
+fresh();
+script( says( 'Use $a[0] and list[1], write wp-config.php, install foo@1.2.3, and see make.wordpress.org/core.' ) );
+ck( 'code, a file name, a package version and a host with no scheme or www. are no address: the reply is left as written',
+    WPCPM_Tutor::turn( 1, 'Code?' )['text'], 'Use $a[0] and list[1], write wp-config.php, install foo@1.2.3, and see make.wordpress.org/core.' );
+$GLOBALS['guide'] = $guide_before;
+
+echo "\n=== The search's words: Need help?'s twelve of 40 characters ===\n";
+
+// Finding 6 of the OWASP review: the model writes the words, so it could write a thousand of them.
+$long_word = str_repeat( 'y', 45 );
+fresh();
+script(
+	asks( array( array( 'w1', 'search_guides', array( 'words' => "certificate, report-mentor I $long_word w05 w06 w07 w08 w09 w10 w11 w12 w13 w14" ) ) ) ),
+	says( 'Monthly [1].' )
+);
+WPCPM_Tutor::turn( 1, 'Many words?' );
+ck( 'find() is asked the first twelve words, a word split at a comma or a hyphen and one of one character not counted, each cut to 40 characters: the 13th dropped',
+    $GLOBALS['finds'], array( array( array( 'certificate report mentor ' . str_repeat( 'y', 40 ) . ' w05 w06 w07 w08 w09 w10 w11 w12' ), 1 ) ) );
+ck( 'and the search still answers from those words', array_column( responses_in( $GLOBALS['seen'][1]['history'][2] )[0]['response'], 'n' ), array( 1, 2, 3 ) );
+ck( 'the tool row keeps the model\'s words as it gave them', json_decode( rows_of_a()[1]['body'], true )['args']['words'], "certificate, report-mentor I $long_word w05 w06 w07 w08 w09 w10 w11 w12 w13 w14" );
+fresh();
+script(
+	asks( array( array( 'w2', 'search_guides', array( 'words' => array( 'certificate' ) ) ) ) ),
+	says( 'Nothing.' )
+);
+WPCPM_Tutor::turn( 1, 'A list of words?' );
+ck( 'words that are no text search for nothing', $GLOBALS['finds'], array( array( array( '' ), 1 ) ) );
 
 echo "\n=== Citations match a numbered list of sources ===\n";
 
@@ -2017,6 +2129,31 @@ if ( '' === $node ) {
 	ck( 'and its own summary counts the scenarios and the failures shown above', $summary, array( $ran, $differ ) );
 	ck( 'and node ended with a status of 0, or of 1 when a scenario differed', $status, $differ ? 1 : 0 );
 }
+
+echo "\n=== A deleted account ===\n";
+
+// Finding 5 of the OWASP review of 27 Nov 2026, and its small item on the list: the account's conversation goes
+// with it, and its login leaves AI Mentor for these accounts, so a login made again does not inherit the place.
+fresh();
+$GLOBALS['patched']          = array();
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => "Student-A\nmentor-a\nSTUDENT-A\nstudent-c" );
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', 'student', 'Hello' );
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', 'mentor_ai', 'Hi.' );
+WPCPM_Tutor_Store::add( 2, 'rec0000000000000B', 'student', 'Another account' );
+WPCPM_Tutor_Store::forget_account( 1, null, $GLOBALS['users'][1] );
+ck( 'the account\'s rows go and another account keeps its own',
+    array( count( WPCPM_Tutor_Store::by_record( 'rec0000000000000A' ) ), count( WPCPM_Tutor_Store::by_record( 'rec0000000000000B' ) ) ), array( 0, 1 ) );
+ck( 'its login leaves the list, each line of it whatever its case, through the settings API with that setting alone, the other lines kept as typed',
+    array( $GLOBALS['patched'], WPCPM_Tutor::accounts() ), array( array( array( 'tutor_accounts' => "mentor-a\nstudent-c" ) ), array( 'mentor-a', 'student-c' ) ) );
+make_user( 9, 'student-a', array( 'wpcpm_student' ) );
+$GLOBALS['records'][9] = 'rec0000000000000Z';
+ck( 'a new account given the same login is not let in', code_of( WPCPM_Tutor::may_chat( 9 ) ), 'wpcpm_tutor_not_listed' );
+WPCPM_Tutor_Store::forget_account( 2 );
+ck( 'an account not on the list, passed by its ID alone: its rows go and the setting is not written',
+    array( count( WPCPM_Tutor_Store::by_record( 'rec0000000000000B' ) ), count( $GLOBALS['patched'] ) ), array( 0, 1 ) );
+ck( 'unlist() says whether the login was on the list, and an unknown account is on none',
+    array( WPCPM_Tutor::unlist( $GLOBALS['users'][5] ), WPCPM_Tutor::unlist( $GLOBALS['users'][5] ), WPCPM_Tutor::unlist( 404 ), WPCPM_Tutor::accounts() ), array( true, false, false, array( 'mentor-a' ) ) );
+unset( $GLOBALS['users'][9], $GLOBALS['records'][9] );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

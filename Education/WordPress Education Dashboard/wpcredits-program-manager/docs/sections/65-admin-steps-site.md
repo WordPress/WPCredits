@@ -988,7 +988,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 
 - The answer under **Try a question**, with its **Sources**, is asked as you: as an Administrator, it can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 - People ask from [[Need help?]] in the site header and from **Resources** on the Mentor Report Card and the Student Report Card, when **Who can ask** includes them. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu.
-- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them, and this site keeps no copy of the question or the answer.
+- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them. Since 1.123.110 the site keeps an answer for ten minutes, so a reload shows it again, and WordPress deletes it within a day. It keeps no copy of the question.
 
 **Good to know**
 

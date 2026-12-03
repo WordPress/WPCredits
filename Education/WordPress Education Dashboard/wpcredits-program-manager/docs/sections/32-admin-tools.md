@@ -686,9 +686,11 @@ Step by step: [[Publish a new track]]; [[Change a track that is live]]; [[Take a
 
 ### Need help?
 
-A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
+A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 
 People ask from **Need help?** in the site header, and from **Resources** on the Mentor and Student Report Cards, where **Who can ask** allows it. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu, on the same terms.
+
+Since 1.123.110 a question in a link is asked only when the link came from this site. A link from anywhere else fills the box, says *Press Ask to get an answer to this question.* and asks nothing until **Ask** is pressed. **Try a question** works the same way.
 
 Since 1.123.101 Need help? no longer searches the web. The site keeps an index of its guides, the FAQ and the handbook. For each question it finds the five passages that match best, and the AI provider set up in `Settings > Connectors` writes a short answer from those passages alone, in the language of the question. Under the answer, **Sources** links each passage it used. The **Need help?** button in **Resources** no longer waits for a provider: it shows once the index holds a passage.
 
@@ -709,7 +711,7 @@ When there is no written answer:
 - An answer that points to no passage is shown with *This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed.*, and the passages it was given as its sources.
 - An Administrator also sees the provider's own words when a call to it failed.
 
-Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key and keeps no copy of any question or answer. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
+Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key. Since 1.123.110 each answer is kept for ten minutes for the person and the question, so a reload shows it without asking the provider, and WordPress deletes it within a day. The question itself is not stored. **Try a question** always asks afresh. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
 
 Step by step: [[Set up Need help?]].
 
@@ -726,12 +728,12 @@ At the top of the screen, with its own **Save settings**. Since 1.123.101 the pr
 Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to mentors**. It is saved with the same **Save settings**.
 
 - **AI Mentor for these accounts**: the logins of the student accounts that see the AI Mentor card, one a line. Empty: nobody. Default: empty.
-- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording.
+- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording. Students can make the AI Mentor repeat this text, so keep anything private out of it. Since 1.123.110 each save that changes it is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom.
 - **AI Mentor turns a day**: how many messages one student may send a day. 1 to 200. Default: 30.
 
 The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
 
-The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
+The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. Since 1.123.110 a web address starting with http://, https:// or www., or a mail address, that none of the guides it searched holds is taken out of an answer, and the student sees (link removed) or (email removed). The Slack channel's link stays. A bare name such as example.org is not caught. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
 The rules the AI Mentor follows are fixed, and the persona cannot change them. Among them:
 
@@ -744,14 +746,18 @@ A question for the student's mentor is handed on only while **Send to mentors** 
 
 For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
 
-The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it, and uninstalling the plugin deletes it.
+The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it. Since 1.123.110 deleting the student's WordPress account deletes it and takes the login out of **AI Mentor for these accounts**. Uninstalling the plugin deletes it.
 
 Limits and rules:
 
 - Nobody logged out can ask.
 - The whole site sends at most 300 questions a day to the provider.
-- Since 1.123.101 a question counts against both limits once it is sent to the provider. Past a limit, people get the passages that match their question, without a written answer.
+- Since 1.123.109 a question counts against the limits before it is sent to the provider, and a question that never reached the provider counts nothing. Past a limit, people get the passages that match their question, without a written answer.
 - The hourly limit counts each clock hour and the daily limit each day, both in UTC.
+
+#### Questions in the last 7 days
+
+Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Nothing found in the guides**, **Failed after it was sent**, **Failed before it was sent**, **Past the hourly limit**, **Past a person's daily limit**, **Past the site's daily limit** and **Asked while another was being answered**. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.
 
 #### How answers are produced
 
@@ -773,6 +779,7 @@ It is kept up to date whether Need help? is on or off, since Claude's **Search t
 - Saving one of the six pages reads that page again, at the end of the save. Each release republishes the guides, which is such a save. A page unpublished, moved off its address or deleted for good leaves the index at once.
 - A release that changes the plugin's version schedules one rebuild of everything.
 - Every day the handbook is read again, with any of the six pages changed since it was indexed. A failed read of the handbook keeps what the index holds, and so does a page it sends without its ID, its address, its date or its text. One read takes up to 100 pages: if the handbook ever holds more, the pages read are written and none is removed.
+- Since 1.123.110 one read takes at most 4 MB. A bigger answer is not read, and **Sources** says *The handbook's answer was larger than 4 MB, so it was not read.*
 - Only one of these writes the index at a time.
 
 From the command line:
