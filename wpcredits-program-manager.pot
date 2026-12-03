@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPCredits Program Manager 1.123.109\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.110\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-03T08:16:16+00:00\n"
+"POT-Creation-Date: 2026-12-03T09:40:21+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wpcredits-program-manager\n"
@@ -19,14 +19,14 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:742
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1613
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:684
-#: includes/tools/class-wpcpm-handbook-assistant.php:1044
+#: includes/tools/class-wpcpm-handbook-assistant.php:1103
 msgid "Overview"
 msgstr ""
 
 #: includes/class-wpcpm-admin.php:81 includes/class-wpcpm-admin.php:82
 #: includes/class-wpcpm-admin.php:125 includes/class-wpcpm-overview.php:261
 #: includes/modules/class-wpcpm-administrators-dashboard.php:814
-#: includes/tools/class-wpcpm-handbook-assistant.php:1045
+#: includes/tools/class-wpcpm-handbook-assistant.php:1104
 msgid "Tools"
 msgstr ""
 
@@ -35,7 +35,7 @@ msgstr ""
 #: includes/class-wpcpm-settings-screen.php:835
 #: includes/modules/class-wpcpm-administrators-dashboard.php:815
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:189
-#: includes/tools/class-wpcpm-handbook-assistant.php:1043
+#: includes/tools/class-wpcpm-handbook-assistant.php:1102
 #: includes/tools/class-wpcpm-tool.php:128
 msgid "Settings"
 msgstr ""
@@ -82,43 +82,43 @@ msgstr ""
 msgid "Menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:268
-#: includes/class-wpcpm-dashboard-frame.php:280
+#: includes/class-wpcpm-dashboard-frame.php:274
+#: includes/class-wpcpm-dashboard-frame.php:286
 msgid "Ask about the program"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:272
-#: includes/tools/class-wpcpm-handbook-assistant.php:566
-#: includes/tools/class-wpcpm-handbook-assistant.php:1091
-#: includes/tools/class-wpcpm-handbook.php:676
+#: includes/class-wpcpm-dashboard-frame.php:278
+#: includes/tools/class-wpcpm-handbook-assistant.php:622
+#: includes/tools/class-wpcpm-handbook-assistant.php:1152
+#: includes/tools/class-wpcpm-handbook.php:731
 msgid "Ask"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:306
+#: includes/class-wpcpm-dashboard-frame.php:312
 msgid "Your account"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:308
+#: includes/class-wpcpm-dashboard-frame.php:314
 msgid "Log out"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:323
+#: includes/class-wpcpm-dashboard-frame.php:329
 msgid "Close menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:351
+#: includes/class-wpcpm-dashboard-frame.php:357
 msgid "Help"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:357
+#: includes/class-wpcpm-dashboard-frame.php:363
 msgid "Collapse menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:358
+#: includes/class-wpcpm-dashboard-frame.php:364
 msgid "Expand menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:416
+#: includes/class-wpcpm-dashboard-frame.php:422
 msgid "(in wp-admin)"
 msgstr ""
 
@@ -625,7 +625,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-call-calendar.php:929
 #: includes/modules/class-wpcpm-sponsors.php:3954
 #: includes/modules/class-wpcpm-tutor-card.php:302
-#: includes/tools/class-wpcpm-handbook-assistant.php:146
+#: includes/tools/class-wpcpm-handbook-assistant.php:156
 msgid "Cancel"
 msgstr ""
 
@@ -648,11 +648,11 @@ msgstr ""
 
 #: includes/mail/class-wpcpm-mail-catalog.php:75
 #: includes/modules/class-wpcpm-mentor-notes.php:939
-#: includes/tools/class-wpcpm-handbook-assistant.php:559
-#: includes/tools/class-wpcpm-handbook-assistant.php:599
-#: includes/tools/class-wpcpm-handbook-assistant.php:995
-#: includes/tools/class-wpcpm-handbook-assistant.php:1079
-#: includes/tools/class-wpcpm-handbook-assistant.php:1492
+#: includes/tools/class-wpcpm-handbook-assistant.php:615
+#: includes/tools/class-wpcpm-handbook-assistant.php:655
+#: includes/tools/class-wpcpm-handbook-assistant.php:1054
+#: includes/tools/class-wpcpm-handbook-assistant.php:1140
+#: includes/tools/class-wpcpm-handbook-assistant.php:1555
 #: includes/tools/class-wpcpm-handbook.php:49
 #: includes/tools/class-wpcpm-handbook.php:180
 msgid "Need help?"
@@ -1961,13 +1961,13 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrator-guide-view.php:103
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:729
-#: includes/tools/class-wpcpm-handbook-assistant.php:840
+#: includes/tools/class-wpcpm-handbook-assistant.php:899
 msgid "Sponsor guide"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrator-guide-view.php:110
 #: includes/modules/class-wpcpm-institutions-dashboard.php:1667
-#: includes/tools/class-wpcpm-handbook-assistant.php:823
+#: includes/tools/class-wpcpm-handbook-assistant.php:882
 msgid "Institution guide"
 msgstr ""
 
@@ -2008,7 +2008,7 @@ msgid "Mentor call"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-dashboard.php:828
-#: includes/tools/class-wpcpm-handbook-assistant.php:831
+#: includes/tools/class-wpcpm-handbook-assistant.php:890
 msgid "WordPress Credits handbook"
 msgstr ""
 
@@ -2755,8 +2755,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:677
 #: includes/modules/class-wpcpm-sponsor-tools.php:699
 #: includes/modules/class-wpcpm-tutor-card.php:303
-#: includes/tools/class-wpcpm-handbook-assistant.php:147
-#: includes/tools/class-wpcpm-handbook-assistant.php:1338
+#: includes/tools/class-wpcpm-handbook-assistant.php:157
+#: includes/tools/class-wpcpm-handbook-assistant.php:1401
 msgid "Sending"
 msgstr ""
 
@@ -4109,7 +4109,7 @@ msgid "Choose your contribution team. Ask your mentor or an Administrator if you
 msgstr ""
 
 #: includes/modules/class-wpcpm-start-pages.php:265
-#: includes/tools/class-wpcpm-handbook-assistant.php:804
+#: includes/tools/class-wpcpm-handbook-assistant.php:863
 msgid "Student guide"
 msgstr ""
 
@@ -4805,7 +4805,7 @@ msgid "Give your full name, from 2 to 200 characters."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-interests-tab.php:580
-#: includes/tools/class-wpcpm-handbook-assistant.php:560
+#: includes/tools/class-wpcpm-handbook-assistant.php:616
 msgid "Close"
 msgstr ""
 
@@ -5227,7 +5227,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-tutor-card.php:50
 #: includes/modules/class-wpcpm-tutor-card.php:184
 #: includes/modules/class-wpcpm-tutor-card.php:293
-#: includes/modules/class-wpcpm-tutor-store.php:463
+#: includes/modules/class-wpcpm-tutor-store.php:489
 #: includes/modules/class-wpcpm-tutor-transcripts-view.php:309
 #: includes/tools/class-wpcpm-handbook.php:277
 msgid "AI Mentor"
@@ -5287,217 +5287,221 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:69
 #: includes/modules/class-wpcpm-tutor-card.php:298
-#: includes/tools/class-wpcpm-handbook-assistant.php:151
+#: includes/tools/class-wpcpm-handbook-assistant.php:161
 msgid "That did not work. Try again in a moment."
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:74
-#: includes/tools/class-wpcpm-handbook-assistant.php:563
+#: includes/tools/class-wpcpm-handbook-assistant.php:619
 msgid "Your question"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:76
 #: includes/modules/class-wpcpm-tutor-card.php:301
-#: includes/tools/class-wpcpm-handbook-assistant.php:145
-#: includes/tools/class-wpcpm-handbook-assistant.php:1348
+#: includes/tools/class-wpcpm-handbook-assistant.php:155
+#: includes/tools/class-wpcpm-handbook-assistant.php:1411
 msgid "Send"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:97
-#: includes/tools/class-wpcpm-handbook-assistant.php:715
+#: includes/tools/class-wpcpm-handbook-assistant.php:771
 msgid "an outside AI service"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:230
 #: includes/modules/class-wpcpm-tutor-card.php:294
-#: includes/tools/class-wpcpm-handbook-assistant.php:152
-#: includes/tools/class-wpcpm-handbook-assistant.php:1256
-#: includes/tools/class-wpcpm-handbook.php:541
-#: includes/tools/class-wpcpm-handbook.php:708
+#: includes/tools/class-wpcpm-handbook-assistant.php:162
+#: includes/tools/class-wpcpm-handbook-assistant.php:1319
+#: includes/tools/class-wpcpm-handbook.php:594
+#: includes/tools/class-wpcpm-handbook.php:773
 msgid "Sources"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:299
-#: includes/tools/class-wpcpm-handbook-assistant.php:143
-#: includes/tools/class-wpcpm-handbook-assistant.php:1344
+#: includes/tools/class-wpcpm-handbook-assistant.php:153
+#: includes/tools/class-wpcpm-handbook-assistant.php:1407
 msgid "Send this to your mentor"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:300
-#: includes/tools/class-wpcpm-handbook-assistant.php:144
-#: includes/tools/class-wpcpm-handbook-assistant.php:1346
+#: includes/tools/class-wpcpm-handbook-assistant.php:154
+#: includes/tools/class-wpcpm-handbook-assistant.php:1409
 msgid "Anything your mentor should know?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:140
-#: includes/tools/class-wpcpm-handbook-assistant.php:1336
+#: includes/tools/class-wpcpm-handbook-assistant.php:150
+#: includes/tools/class-wpcpm-handbook-assistant.php:1399
 msgid "Send to my mentor"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:142
-#: includes/tools/class-wpcpm-handbook-assistant.php:1336
+#: includes/tools/class-wpcpm-handbook-assistant.php:152
+#: includes/tools/class-wpcpm-handbook-assistant.php:1399
 msgid "Still stuck? Send this question to your mentor."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:149
+#: includes/tools/class-wpcpm-handbook-assistant.php:159
 msgid "Searching the guides…"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:150
+#: includes/tools/class-wpcpm-handbook-assistant.php:160
 msgid "That took too long and was given up on. Trying again, or asking something narrower, usually works."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:153
-#: includes/tools/class-wpcpm-handbook-assistant.php:1209
-#: includes/tools/class-wpcpm-handbook.php:692
+#: includes/tools/class-wpcpm-handbook-assistant.php:163
+#: includes/tools/class-wpcpm-handbook-assistant.php:1272
+#: includes/tools/class-wpcpm-handbook.php:757
 msgid "This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:154
-#: includes/tools/class-wpcpm-handbook-assistant.php:172
+#: includes/tools/class-wpcpm-handbook-assistant.php:164
+#: includes/tools/class-wpcpm-handbook-assistant.php:182
 msgid "Type a question first."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:244
+#: includes/tools/class-wpcpm-handbook-assistant.php:254
 msgid "Still stuck? Ask in the WordPress Credits Slack channel."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:303
+#: includes/tools/class-wpcpm-handbook-assistant.php:313
 msgid "Sent. Your mentor will see it on their Mentor Report Card."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:306
+#: includes/tools/class-wpcpm-handbook-assistant.php:316
 msgid "Sent. Your mentor gets an email and can reply to you directly."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:308
+#: includes/tools/class-wpcpm-handbook-assistant.php:318
 msgid "You have sent your mentor three questions today. Ask in the WordPress Credits Slack channel, or try again tomorrow."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:310
+#: includes/tools/class-wpcpm-handbook-assistant.php:320
 msgid "You sent your mentor this question in the last day. They will reply by email."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:313
+#: includes/tools/class-wpcpm-handbook-assistant.php:323
 msgid "This question cannot be sent to a mentor from here."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:432
+#: includes/tools/class-wpcpm-handbook-assistant.php:460
+msgid "Press Ask to get an answer to this question."
+msgstr ""
+
+#: includes/tools/class-wpcpm-handbook-assistant.php:488
 msgid "How do I book a call with my mentor?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:433
+#: includes/tools/class-wpcpm-handbook-assistant.php:489
 msgid "My status says Pending graduation. Am I still on the program?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:434
+#: includes/tools/class-wpcpm-handbook-assistant.php:490
 msgid "Do I need to know how to code?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:437
+#: includes/tools/class-wpcpm-handbook-assistant.php:493
 msgid "How do I set my availability so students can book calls?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:438
+#: includes/tools/class-wpcpm-handbook-assistant.php:494
 msgid "What should I talk about in the first check-in with a new student?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:439
+#: includes/tools/class-wpcpm-handbook-assistant.php:495
 msgid "How do I check that a student's contributions are genuine?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:442
+#: includes/tools/class-wpcpm-handbook-assistant.php:498
 msgid "How do we enroll our students?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:443
+#: includes/tools/class-wpcpm-handbook-assistant.php:499
 msgid "When do we get the semester report, and who writes it?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:444
+#: includes/tools/class-wpcpm-handbook-assistant.php:500
 msgid "How do we record that a student dropped out?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:447
+#: includes/tools/class-wpcpm-handbook-assistant.php:503
 msgid "How do I create an offer for students?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:448
+#: includes/tools/class-wpcpm-handbook-assistant.php:504
 msgid "What happens when our discount codes run low?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:449
+#: includes/tools/class-wpcpm-handbook-assistant.php:505
 msgid "Who approves our posts before they are published?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:452
+#: includes/tools/class-wpcpm-handbook-assistant.php:508
 msgid "How do I approve a mentor application?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:453
-#: includes/tools/class-wpcpm-handbook.php:674
+#: includes/tools/class-wpcpm-handbook-assistant.php:509
+#: includes/tools/class-wpcpm-handbook.php:729
 msgid "How does a student get their certificate?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:454
+#: includes/tools/class-wpcpm-handbook-assistant.php:510
 msgid "What is needed to sign up an institution?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:565
-#: includes/tools/class-wpcpm-handbook-assistant.php:1087
+#: includes/tools/class-wpcpm-handbook-assistant.php:621
+#: includes/tools/class-wpcpm-handbook-assistant.php:1148
 msgid "How does the WordPress Credits Program work?"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:700
+#: includes/tools/class-wpcpm-handbook-assistant.php:756
 msgid "Ask about the program. Answers come from this site's guides and the WordPress Credits handbook."
 msgstr ""
 
 #. translators: %s: the AI provider's name, or "an outside AI service".
-#: includes/tools/class-wpcpm-handbook-assistant.php:714
+#: includes/tools/class-wpcpm-handbook-assistant.php:770
 #, php-format
 msgid "Your question, and the parts of the guides that match it, are sent to %s to write the answer. Do not type anything confidential."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:744
+#: includes/tools/class-wpcpm-handbook-assistant.php:800
 msgid "This is for people on the program. Log in to use it."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:748
+#: includes/tools/class-wpcpm-handbook-assistant.php:804
 msgid "Your account does not have access to this."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:808
-#: includes/tools/class-wpcpm-handbook-assistant.php:826
-#: includes/tools/class-wpcpm-handbook-assistant.php:834
-#: includes/tools/class-wpcpm-handbook-assistant.php:843
+#: includes/tools/class-wpcpm-handbook-assistant.php:867
+#: includes/tools/class-wpcpm-handbook-assistant.php:885
+#: includes/tools/class-wpcpm-handbook-assistant.php:893
+#: includes/tools/class-wpcpm-handbook-assistant.php:902
 msgid "Ask in the WordPress Credits Slack channel"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:813
+#: includes/tools/class-wpcpm-handbook-assistant.php:872
 msgid "Mentor guide"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:816
+#: includes/tools/class-wpcpm-handbook-assistant.php:875
 msgid "Ask in the mentors Slack channel"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:938
+#: includes/tools/class-wpcpm-handbook-assistant.php:997
 msgid "Updates and resources"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:953
+#: includes/tools/class-wpcpm-handbook-assistant.php:1012
 msgid "Resources"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:1048
+#: includes/tools/class-wpcpm-handbook-assistant.php:1107
 msgid "For administrators"
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:1151
+#: includes/tools/class-wpcpm-handbook-assistant.php:1213
 msgid "No AI provider is set up in Settings > Connectors, so answers are the matching parts of the guides."
 msgstr ""
 
-#: includes/tools/class-wpcpm-handbook-assistant.php:1153
+#: includes/tools/class-wpcpm-handbook-assistant.php:1215
 msgid "The AI provider is not answering right now, so answers are the matching parts of the guides."
 msgstr ""
 
