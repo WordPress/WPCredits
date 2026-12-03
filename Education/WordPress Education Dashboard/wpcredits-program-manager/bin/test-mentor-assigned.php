@@ -68,8 +68,9 @@ function get_users( $args = array() ) {
 }
 function home_url( $path = '' ) { return 'https://example.org' . $path; }
 function date_i18n( $format, $time ) { return gmdate( $format, $time ); }
-// The site's clock: `$GLOBALS['now']` when a check sets it, so "today" is a day the check chooses.
-function wp_date( $format, $time = null ) { return gmdate( $format, null === $time ? ( isset( $GLOBALS['now'] ) ? (int) $GLOBALS['now'] : time() ) : $time ); }
+// The site's clock: `$GLOBALS['now']` when a check sets it, so "today" is a day the check chooses; otherwise a fixed
+// day, 13 November 2026, so the fixtures' start date of 2 December 2026 stays in the future whatever the real date.
+function wp_date( $format, $time = null ) { return gmdate( $format, null === $time ? ( isset( $GLOBALS['now'] ) ? (int) $GLOBALS['now'] : gmmktime( 12, 0, 0, 11, 13, 2026 ) ) : $time ); }
 
 class WP_User {
 	public $ID = 0, $user_email = '';
