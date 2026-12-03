@@ -825,6 +825,7 @@ $GLOBALS['opts']['wpcpm_guide_index_lock']     = (string) ( time() + 300 );
 $GLOBALS['opts']['wpcpm_tutor_store_version'] = 1;
 // The Administrators' edits of the emails and the footer (1.122.19), with who saved each.
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.'; // WPCPM_Tutor::OPT_PERSONA.
+$GLOBALS['opts']['wpcpm_tutor_counts']  = array( '2026-12-03' => array( 'answered' => 2 ) ); // WPCPM_Tutor::OPT_COUNTS.
 $GLOBALS['opts']['wpcpm_mail_templates'] = array( 'templates' => array( 'invite-student' => array( 'subject' => 'Hi', 'body' => '{set_password_link}', 'by' => 1, 'at' => time(), 'shipped' => 'x' ) ), 'footer' => null );
 $GLOBALS['opts']['wpcpm_invite_queue'] = array( 7 );
 $GLOBALS['opts']['wpcpm_invite_run']   = array( 'total' => 241, 'started' => time() - HOUR_IN_SECONDS, 'finished' => 0 );
@@ -1227,6 +1228,7 @@ ck( 'and so do Need help?\'s two tables', array( in_array( 'DROP TABLE IF EXISTS
 ck( 'and its three options and the lock a request that died holding it left', array( get_option( 'wpcpm_guide_index_version', 'gone' ), get_option( 'wpcpm_guide_index_state', 'gone' ), get_option( 'wpcpm_guide_handbook_state', 'gone' ), get_option( 'wpcpm_guide_index_lock', 'gone' ) ), array( 'gone', 'gone', 'gone', 'gone' ) );
 ck( 'and so do the tutor transcript\'s table and its schema version (AI Mentor R3)', array( in_array( 'DROP TABLE IF EXISTS wp_wpcpm_tutor_turns', $wpdb->queries, true ), get_option( 'wpcpm_tutor_store_version', 'gone' ) ), array( true, 'gone' ) );
 ck( 'and the AI Mentor\'s persona (AI Mentor R3)', get_option( 'wpcpm_tutor_persona', 'gone' ), 'gone' );
+ck( 'and the AI Mentor\'s daily counts of how its messages ended', get_option( 'wpcpm_tutor_counts', 'gone' ), 'gone' );
 ck( 'and so do the Administrators\' edits of the emails and the footer', get_option( 'wpcpm_mail_templates', 'gone' ), 'gone' );
 ck( 'and so does everybody still waiting for an invitation', get_option( 'wpcpm_invite_queue', 'gone' ), 'gone' );
 ck( 'and the counts and times of the last bulk invite', get_option( 'wpcpm_invite_run', 'gone' ), 'gone' );
@@ -1287,6 +1289,7 @@ $names = array(
 	'WPCPM_Tutor_Store::OPT_VERSION'                => 'wpcpm_tutor_store_version',
 	'WPCPM_Tutor_Store::PURGE_HOOK'                 => 'wpcpm_tutor_purge',
 	'WPCPM_Tutor::OPT_PERSONA'                      => 'wpcpm_tutor_persona',
+	'WPCPM_Tutor::OPT_COUNTS'                       => 'wpcpm_tutor_counts',
 	'WPCPM_Guide_Index::OPT_VERSION'                => 'wpcpm_guide_index_version',
 	'WPCPM_Guide_Index::OPT_STATE'                  => 'wpcpm_guide_index_state',
 	'WPCPM_Guide_Sources::OPT_HANDBOOK'             => 'wpcpm_guide_handbook_state',

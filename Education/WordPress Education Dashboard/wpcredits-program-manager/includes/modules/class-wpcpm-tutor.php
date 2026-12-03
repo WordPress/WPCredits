@@ -33,6 +33,41 @@ final class WPCPM_Tutor {
 	/** The most characters a student's message may have, once cleaned (`clean_message()`). */
 	const MESSAGE_MAX = 1200;
 
+	/**
+	 * The most bytes a message may have as posted, checked before any cleaning, so a post of megabytes is
+	 * refused before any string work. A message of MESSAGE_MAX characters takes at most 4,800 bytes as
+	 * UTF-8, and its line breaks may come as "\r\n": this leaves room for both. A post over it is longer
+	 * than MESSAGE_MAX characters whatever it holds, since no character takes more than four bytes.
+	 */
+	const MESSAGE_BYTES = 8192;
+
+	/** The most characters of a tool call's arguments, written as JSON, that its row keeps (`kept_args()`). */
+	const ARGS_CHARS = 200;
+
+	/**
+	 * The option of the daily counts (`count_outcome()`): UTC day as `Y-m-d` => outcome => how many turns
+	 * ended so. It holds no text of any message or reply, and is not autoloaded. Need help?'s counts are
+	 * kept the same way (`WPCPM_Handbook_Answer::OPT_COUNTS`).
+	 */
+	const OPT_COUNTS = 'wpcpm_tutor_counts';
+
+	/** The UTC days the counts keep, today included. Older days are dropped on write. */
+	const COUNT_DAYS = 14;
+
+	/**
+	 * How a turn can end, as the counts name it:
+	 *
+	 * - `answered`: the model answered, citing a passage.
+	 * - `unsourced`: the model answered and cited none.
+	 * - `fallback`: the turn ran out of time or of calls, and the student got Need help?'s passages.
+	 * - `failed`: a model call failed or gave no usable reply, and the student got Need help?'s passages.
+	 * - `busy`: a message of the student's was still being answered.
+	 * - `student_day`, `site_day`: past the student's turns of the day, or the site's.
+	 * - `given_back`: the day's place given back, since no call answered. Counted as well as how the turn
+	 *   ended, so it is not one of the ways a turn ends but a count beside them.
+	 */
+	const OUTCOMES = array( 'answered', 'unsourced', 'fallback', 'failed', 'busy', 'student_day', 'site_day', 'given_back' );
+
 	/** How many of the student's past messages and replies the model is given. */
 	const HISTORY = 10;
 
@@ -149,9 +184,9 @@ final class WPCPM_Tutor {
 	}
 
 	/**
-	 * Replace the clock a turn's time is counted by, as `WPCPM_Ceiling::for_tests()` does for its windows.
-	 * Test-only: a suite that has to say how long a call took hands a clock of its own, and null puts the
-	 * real one back.
+	 * Replace the clock a turn's time is counted by, and the day its outcome is counted under, as
+	 * `WPCPM_Ceiling::for_tests()` does for its windows. Test-only: a suite that has to say how long a call
+	 * took, or which day it is, hands a clock of its own, and null puts the real one back.
 	 *
 	 * @param callable|null $clock Answers the current Unix time, in seconds.
 	 */
@@ -418,6 +453,69 @@ final class WPCPM_Tutor {
 	}
 
 	/**
+	 * Count how a turn ended, under today's UTC day. Days older than COUNT_DAYS are dropped on the same
+	 * write. Need help?'s counts in the same shape (`WPCPM_Handbook_Answer::count_outcome()`).
+	 *
+	 * Read and written back, so two turns ending in the same instant can count once: the counts show how the
+	 * AI Mentor is doing, not what it costs. No text of a message or a reply is written, only the outcome's
+	 * name and a number.
+	 *
+	 * @param string $outcome One of OUTCOMES.
+	 */
+	private static function count_outcome( string $outcome ): void {
+		$now    = (int) self::now();
+		$counts = get_option( self::OPT_COUNTS, array() );
+		$counts = is_array( $counts ) ? $counts : array();
+		$today  = gmdate( 'Y-m-d', $now );
+		$oldest = gmdate( 'Y-m-d', $now - ( self::COUNT_DAYS - 1 ) * DAY_IN_SECONDS );
+
+		foreach ( array_keys( $counts ) as $day ) {
+			if ( ! is_string( $day ) || 1 !== preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) || $day < $oldest ) {
+				unset( $counts[ $day ] );
+			}
+		}
+
+		if ( ! isset( $counts[ $today ] ) || ! is_array( $counts[ $today ] ) ) {
+			$counts[ $today ] = array();
+		}
+
+		$counts[ $today ][ $outcome ] = ( isset( $counts[ $today ][ $outcome ] ) ? (int) $counts[ $today ][ $outcome ] : 0 ) + 1;
+
+		ksort( $counts );
+		update_option( self::OPT_COUNTS, $counts, false );
+	}
+
+	/**
+	 * The counts of the last few UTC days, oldest first, today last: each day `Y-m-d` => every outcome of
+	 * OUTCOMES => how many turns ended so, 0 for none. The Need help? screen shows them under the AI
+	 * Mentor's settings.
+	 *
+	 * @param int $days How many days, today included; at most COUNT_DAYS.
+	 * @return array<string, array<string, int>>
+	 */
+	public static function counts( $days = 7 ): array {
+		$days   = max( 1, min( self::COUNT_DAYS, (int) $days ) );
+		$now    = (int) self::now();
+		$stored = get_option( self::OPT_COUNTS, array() );
+		$out    = array();
+
+		for ( $i = $days - 1; $i >= 0; $i-- ) {
+			$day = gmdate( 'Y-m-d', $now - $i * DAY_IN_SECONDS );
+			$row = array_fill_keys( self::OUTCOMES, 0 );
+
+			if ( is_array( $stored ) && isset( $stored[ $day ] ) && is_array( $stored[ $day ] ) ) {
+				foreach ( self::OUTCOMES as $outcome ) {
+					$row[ $outcome ] = isset( $stored[ $day ][ $outcome ] ) ? max( 0, (int) $stored[ $day ][ $outcome ] ) : 0;
+				}
+			}
+
+			$out[ $day ] = $row;
+		}
+
+		return $out;
+	}
+
+	/**
 	 * A student's turn in flight, as the Ceiling keys it: one claim while a turn runs.
 	 *
 	 * @param int $user_id The student's account.
@@ -554,15 +652,21 @@ final class WPCPM_Tutor {
 	 * failed call ends it.
 	 *
 	 * Stored in the order it happened: the student's row, a tool row for each tool call run, the reply's
-	 * row.
+	 * row. A tool row keeps the call's arguments cut short (`kept_args()`) and, for a search, each passage's
+	 * number, title and link, never its text (`kept_result()`): the model is given the text, and the row
+	 * only says which passages went.
+	 *
+	 * How the turn ended is counted for the day (`count_outcome()`), with no text: answered, unsourced,
+	 * fallback, failed, busy, past the student's limit or the site's, and a place given back besides.
 	 *
 	 * @param int    $user_id The student's account; the caller has checked `may_chat()`.
 	 * @param string $message The message, cleaned as text (`clean_message()`) and kept as typed, 1 to
 	 *                        MESSAGE_MAX characters (`rest_turn()` checks it).
-	 * @return array `text`, `html`, `sources` (each `title`, `link`), `unsourced`, `handoff`, `fallback`
-	 *               and `left` (the day's messages left); a fallback that nothing in the guides answers
-	 *               adds `nothing` and `channel` (`url`, `label`); past the limit, `limit`, `text`, `left`;
+	 * @return array `text`, `sources` (each `title`, `link`), `unsourced`, `handoff`, `fallback` and
+	 *               `left` (the day's messages left); a fallback that nothing in the guides answers adds
+	 *               `nothing` and `channel` (`url`, `label`); past the limit, `limit`, `text`, `left`;
 	 *               with a turn of the student's in flight, `busy` and `left` alone.
+	 * @throws Throwable Whatever the turn's own steps throw, once it is counted as failed and its lock let go.
 	 */
 	public static function turn( int $user_id, string $message ): array {
 		$deadline = self::now() + self::TURN_SECONDS;
@@ -575,6 +679,8 @@ final class WPCPM_Tutor {
 		// The turn in flight first: a limit of one is exact within its window, where the day's count, read and
 		// written back, lets every request of a burst count as one place.
 		if ( ! WPCPM_Ceiling::claim( $busy, 1, self::BUSY_SECONDS ) ) {
+			self::count_outcome( 'busy' );
+
 			return array(
 				'busy' => true,
 				'left' => self::left_today( $user_id ),
@@ -583,6 +689,7 @@ final class WPCPM_Tutor {
 
 		if ( ! WPCPM_Ceiling::claim( $key, $turns, DAY_IN_SECONDS ) ) {
 			WPCPM_Ceiling::unlock( $busy, self::BUSY_SECONDS, $until );
+			self::count_outcome( 'student_day' );
 
 			return array(
 				'limit' => true,
@@ -594,6 +701,7 @@ final class WPCPM_Tutor {
 		if ( ! WPCPM_Ceiling::claim( $site, self::site_turns(), DAY_IN_SECONDS ) ) {
 			WPCPM_Ceiling::release( $key, DAY_IN_SECONDS );
 			WPCPM_Ceiling::unlock( $busy, self::BUSY_SECONDS, $until );
+			self::count_outcome( 'site_day' );
 
 			return array(
 				'limit' => true,
@@ -626,6 +734,7 @@ final class WPCPM_Tutor {
 			$passages = array();
 			$handoff  = false;
 			$reached  = false;
+			$failed   = false;
 			$final    = null;
 
 			for ( $step = 1; $step <= self::CALLS; $step++ ) {
@@ -638,6 +747,8 @@ final class WPCPM_Tutor {
 				$reply = self::ask( $system, $history, $declarations, min( self::CALL_SECONDS, $seconds ) );
 
 				if ( is_wp_error( $reply ) ) {
+					$failed = true;
+
 					break;
 				}
 
@@ -666,14 +777,15 @@ final class WPCPM_Tutor {
 						$result  = self::run_tool( $call['name'], $call['args'], $student, $declared, $passages );
 						$handoff = $handoff || array( 'offered' => true ) === $result;
 
+						// The row says what was asked and which passages went, not their text: the model has that.
 						WPCPM_Tutor_Store::add(
 							$user_id,
 							$record,
 							WPCPM_Tutor_Store::ROLE_TOOL,
 							(string) wp_json_encode(
 								array(
-									'args'   => $call['args'],
-									'result' => $result,
+									'args'   => self::kept_args( $call['args'] ),
+									'result' => self::kept_result( $result, $passages ),
 								)
 							),
 							array(),
@@ -694,16 +806,28 @@ final class WPCPM_Tutor {
 
 			WPCPM_Tutor_Store::add( $user_id, $record, WPCPM_Tutor_Store::ROLE_MENTOR, $out['text'], $out['sources'] );
 
+			if ( null !== $final ) {
+				self::count_outcome( $out['unsourced'] ? 'unsourced' : 'answered' );
+			} else {
+				self::count_outcome( $failed ? 'failed' : 'fallback' );
+			}
+
 			// A turn no call answered costs the student nothing, but only so often: a place given back without a
 			// limit would let a student's failing calls go on for free.
 			if ( ! $reached && WPCPM_Ceiling::claim( self::refund_key( $user_id ), self::REFUNDS, DAY_IN_SECONDS ) ) {
 				WPCPM_Ceiling::release( $key, DAY_IN_SECONDS );
 				WPCPM_Ceiling::release( $site, DAY_IN_SECONDS );
+				self::count_outcome( 'given_back' );
 			}
 
 			$out['left'] = self::left_today( $user_id );
 
 			return $out;
+		} catch ( Throwable $e ) {
+			// A turn that ends in an exception is a failed one in the day's counts, then the exception goes on.
+			self::count_outcome( 'failed' );
+
+			throw $e;
 		} finally {
 			WPCPM_Ceiling::unlock( $busy, self::BUSY_SECONDS, $until );
 		}
@@ -839,6 +963,55 @@ final class WPCPM_Tutor {
 	}
 
 	/**
+	 * A tool call's arguments as its row keeps them: as the model gave them while they take at most
+	 * ARGS_CHARS characters written as JSON, else that JSON cut to ARGS_CHARS characters with "..." after
+	 * it. The model writes the arguments, so they could be of any length; the row needs only enough of them
+	 * to show what was asked (OWASP tutor review of 27 November 2026, small items).
+	 *
+	 * @param array $args The arguments, as the model gave them.
+	 * @return array|string The arguments, or their JSON cut short.
+	 */
+	private static function kept_args( array $args ) {
+		$json = (string) wp_json_encode( $args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+
+		if ( mb_strlen( $json, 'UTF-8' ) <= self::ARGS_CHARS ) {
+			return $args;
+		}
+
+		return mb_substr( $json, 0, self::ARGS_CHARS, 'UTF-8' ) . '...';
+	}
+
+	/**
+	 * A tool's result as its row keeps it: each passage a search gave the model as its number, title and
+	 * link, never its text, which the guides hold and which would make each row up to five passages long;
+	 * anything else, a hand-off's state or an error, as it is.
+	 *
+	 * @param array $result   What the tool answered the model.
+	 * @param array $passages The passages the turn has returned, by number.
+	 * @return array
+	 */
+	private static function kept_result( array $result, array $passages ): array {
+		$out = array();
+
+		foreach ( $result as $key => $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['n'] ) || ! isset( $passages[ (int) $item['n'] ] ) ) {
+				$out[ $key ] = $item;
+
+				continue;
+			}
+
+			$source      = self::source( $passages[ (int) $item['n'] ] );
+			$out[ $key ] = array(
+				'n'     => (int) $item['n'],
+				'title' => $source['title'],
+				'link'  => $source['link'],
+			);
+		}
+
+		return $out;
+	}
+
+	/**
 	 * The model's search words, cut as Need help?'s own search cuts its words: at most
 	 * `WPCPM_Handbook_Answer::WORDS` of them, each at most `WORD_CHARS` characters, so a search costs what
 	 * Need help?'s does, however many words the model wrote. A word is a run of letters and digits, as the
@@ -926,7 +1099,6 @@ final class WPCPM_Tutor {
 
 		return array(
 			'text'      => $text,
-			'html'      => self::html( $text ),
 			'sources'   => $sources,
 			'unsourced' => array() === $sources,
 			'handoff'   => $handoff,
@@ -1165,7 +1337,6 @@ final class WPCPM_Tutor {
 
 		$out = array(
 			'text'      => (string) $answer['text'],
-			'html'      => self::html( (string) $answer['text'] ),
 			'sources'   => $sources,
 			'unsourced' => false,
 			'handoff'   => $handoff,
@@ -1193,17 +1364,6 @@ final class WPCPM_Tutor {
 			'title' => (string) $source['title'],
 			'link'  => (string) $source['link'],
 		);
-	}
-
-	/**
-	 * A reply's text as markup: Need help?'s pass, which escapes it first, then `wpautop()` and
-	 * `wp_kses_post()`, as Need help?'s route renders its answers.
-	 *
-	 * @param string $text The text.
-	 * @return string
-	 */
-	private static function html( string $text ): string {
-		return wp_kses_post( wpautop( WPCPM_Handbook_Answer::to_html( $text ) ) );
 	}
 
 	/*
@@ -1237,13 +1397,17 @@ final class WPCPM_Tutor {
 	 * Who may call the route: `may_chat()` for the signed-in account, its refusal a 403. A wrapper, as
 	 * Need help?'s is, because REST hands the callback the request, which `may_chat()` would take for a user.
 	 *
+	 * The refusal goes to the asker's own browser, so its words are one sentence for every refusal; its
+	 * code is `may_chat()`'s and still says which check failed (OWASP tutor review of 27 November 2026,
+	 * small items). The plugin logs no refusal of this route, so the code is the only record of why.
+	 *
 	 * @return true|WP_Error
 	 */
 	public static function rest_permission() {
 		$may = self::may_chat();
 
 		if ( is_wp_error( $may ) ) {
-			return new WP_Error( $may->get_error_code(), $may->get_error_message(), array( 'status' => 403 ) );
+			return new WP_Error( $may->get_error_code(), __( 'The AI Mentor is not available to you.', 'wpcredits-program-manager' ), array( 'status' => 403 ) );
 		}
 
 		return true;
@@ -1256,14 +1420,22 @@ final class WPCPM_Tutor {
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error The turn's reply with 200, the limit's too; a 400 for a message
-	 *                                   empty once cleaned or longer than MESSAGE_MAX characters; a 429
-	 *                                   while a turn of the account is still being answered.
+	 *                                   of more than MESSAGE_BYTES bytes as posted, empty once cleaned or
+	 *                                   longer than MESSAGE_MAX characters; a 429 while a turn of the
+	 *                                   account is still being answered.
 	 */
 	public static function rest_turn( $request ) {
-		$raw     = $request->get_param( 'message' );
-		$message = self::clean_message( is_string( $raw ) ? $raw : '' );
+		$raw = $request->get_param( 'message' );
+		$raw = is_string( $raw ) ? $raw : '';
 
-		// For a log, as may_chat()'s refusals are, not words for the student.
+		// For a log, as may_chat()'s refusals are, not words for the student. The bytes as posted are counted
+		// first, so a post of megabytes is refused before any string work.
+		if ( strlen( $raw ) > self::MESSAGE_BYTES ) {
+			return new WP_Error( 'wpcpm_tutor_too_long', 'The message is longer than 1,200 characters.', array( 'status' => 400 ) );
+		}
+
+		$message = self::clean_message( $raw );
+
 		if ( '' === $message ) {
 			return new WP_Error( 'wpcpm_tutor_empty', 'The message is empty.', array( 'status' => 400 ) );
 		}

@@ -434,6 +434,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		$this->render_settings();
 
 		$this->render_counts();
+		$this->render_tutor_counts();
 		$this->render_how();
 		$this->render_try();
 
@@ -526,6 +527,55 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		);
 
 		echo '<table class="widefat striped wpcpm-handbook-counts"><thead><tr>';
+		printf( '<th scope="col">%s</th>', esc_html__( 'How it ended', 'wpcredits-program-manager' ) );
+
+		foreach ( array_keys( $days ) as $day ) {
+			printf( '<th scope="col">%s</th>', esc_html( wp_date( 'j M', (int) strtotime( $day . ' 00:00:00 UTC' ), $utc ) ) );
+		}
+
+		echo '</tr></thead><tbody>';
+
+		foreach ( $labels as $outcome => $label ) {
+			printf( '<tr><th scope="row">%s</th>', esc_html( $label ) );
+
+			foreach ( $days as $counts ) {
+				printf( '<td>%d</td>', (int) $counts[ $outcome ] );
+			}
+
+			echo '</tr>';
+		}
+
+		echo '</tbody></table>';
+		echo '</div>';
+	}
+
+	/**
+	 * How the AI Mentor's messages of the last seven UTC days ended (`WPCPM_Tutor::counts()`), as
+	 * `render_counts()` draws Need help?'s: an outcome a row, a day a column, oldest first. Numbers only;
+	 * the counts hold no message or reply.
+	 */
+	private function render_tutor_counts() {
+		$labels = array(
+			'answered'    => __( 'Answered', 'wpcredits-program-manager' ),
+			'unsourced'   => __( 'Answered without a source', 'wpcredits-program-manager' ),
+			'fallback'    => __( 'Ran out of time or calls', 'wpcredits-program-manager' ),
+			'failed'      => __( 'A model call failed', 'wpcredits-program-manager' ),
+			'busy'        => __( 'Sent while another was being answered', 'wpcredits-program-manager' ),
+			'student_day' => __( 'Past a student\'s daily limit', 'wpcredits-program-manager' ),
+			'site_day'    => __( 'Past the site\'s daily limit', 'wpcredits-program-manager' ),
+			'given_back'  => __( 'Place given back', 'wpcredits-program-manager' ),
+		);
+		$days   = WPCPM_Tutor::counts( 7 );
+		$utc    = new DateTimeZone( 'UTC' );
+
+		echo '<div class="wpcpm-card">';
+		echo '<h2>' . esc_html__( 'AI Mentor messages in the last 7 days', 'wpcredits-program-manager' ) . '</h2>';
+		printf(
+			'<p class="description">%s</p>',
+			esc_html__( 'How each message ended, by UTC day. When the model could not answer, the student got the matching parts of the guides. A place given back is also counted under how its message ended. These counts hold no message or reply.', 'wpcredits-program-manager' )
+		);
+
+		echo '<table class="widefat striped wpcpm-handbook-counts wpcpm-tutor-counts"><thead><tr>';
 		printf( '<th scope="col">%s</th>', esc_html__( 'How it ended', 'wpcredits-program-manager' ) );
 
 		foreach ( array_keys( $days ) as $day ) {

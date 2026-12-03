@@ -5157,9 +5157,40 @@ ck( 'with each day\'s numbers in its row: answered twice today, busy twice on 30
     array( true, true ) );
 
 $screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-handbook.php' );
-ck( 'and it sits under the settings, above how answers are produced',
-    array( 1 === preg_match( '/render_settings\(\);\s*\$this->render_counts\(\);\s*\$this->render_how\(\);/', $screen_source ) ), array( true ) );
+ck( 'and it sits under the settings, then the AI Mentor\'s counts, above how answers are produced',
+    array( 1 === preg_match( '/render_settings\(\);\s*\$this->render_counts\(\);\s*\$this->render_tutor_counts\(\);\s*\$this->render_how\(\);/', $screen_source ) ), array( true ) );
 delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
+
+// The AI Mentor's own counts (OWASP tutor review of 27 Nov 2026, small items), on the same screen as its
+// settings, drawn as Need help?'s are; the tutor's suite pins what is counted.
+WPCPM_Tutor::for_tests( static function () { return $GLOBALS['hb_now']; } );
+$GLOBALS['opts'][ WPCPM_Tutor::OPT_COUNTS ] = array(
+	'2026-11-30' => array( 'failed' => 2, 'given_back' => 1 ),
+	'2026-12-03' => array( 'answered' => 3, 'busy' => 1 ),
+);
+$tutor_card = ( static function () {
+	$tool   = new WPCPM_Handbook();
+	$method = new ReflectionMethod( $tool, 'render_tutor_counts' );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	ob_start();
+	$method->invoke( $tool );
+	return (string) ob_get_clean();
+} )();
+preg_match_all( '#<th scope="col">([^<]*)</th>#', $tutor_card, $tutor_heads );
+preg_match_all( '#<th scope="row">([^<]*)</th>#', $tutor_card, $tutor_rows );
+ck( 'the AI Mentor\'s counts: the last seven days as a table, a column a day, oldest first, a row an outcome in the tutor\'s order',
+    array( false !== strpos( $tutor_card, '<h2>AI Mentor messages in the last 7 days</h2>' ), false !== strpos( $tutor_card, '<table class="widefat striped wpcpm-handbook-counts wpcpm-tutor-counts">' ), $tutor_heads[1], $tutor_rows[1] ),
+    array( true, true, array( 'How it ended', '27 Nov', '28 Nov', '29 Nov', '30 Nov', '1 Dec', '2 Dec', '3 Dec' ), array( 'Answered', 'Answered without a source', 'Ran out of time or calls', 'A model call failed', 'Sent while another was being answered', 'Past a student&#039;s daily limit', 'Past the site&#039;s daily limit', 'Place given back' ) ) );
+ck( 'with each day\'s numbers in its row, and no word of a message',
+    array(
+        1 === preg_match( '#<th scope="row">Answered</th><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>3</td></tr>#', $tutor_card ),
+        1 === preg_match( '#<th scope="row">A model call failed</th><td>0</td><td>0</td><td>0</td><td>2</td><td>0</td><td>0</td><td>0</td></tr>#', $tutor_card ),
+        1 === preg_match( '#<th scope="row">Place given back</th><td>0</td><td>0</td><td>0</td><td>1</td><td>0</td><td>0</td><td>0</td></tr>#', $tutor_card ),
+        count( $tutor_rows[1] ) === count( WPCPM_Tutor::OUTCOMES ),
+    ),
+    array( true, true, true, true ) );
+delete_option( WPCPM_Tutor::OPT_COUNTS );
+WPCPM_Tutor::for_tests();
 
 /* ---- the handbook's answer is read up to a size (OWASP review, finding 7) ------------------------- */
 

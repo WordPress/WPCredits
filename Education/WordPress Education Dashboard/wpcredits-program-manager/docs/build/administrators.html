@@ -11181,7 +11181,7 @@
 <li>A browser sign-in, or a password with another name, is refused.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>An account that cannot manage the program, or is not ticked under <strong>Who may connect</strong>, is refused.</li>
+<li>An account that cannot manage the program, or is not ticked under <strong>Who may connect</strong>, is refused. Since 1.123.111 the questions refuse such an account too, however they are reached.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>An account that is deleted, or is no longer an Administrator, leaves <strong>Who may connect</strong> at the next Save.</li>
@@ -12717,7 +12717,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at <code>WPCredits Program &gt; Tools &gt; Need help?</code>. Below <strong>Settings</strong> come <strong>Questions in the last 7 days</strong>, <strong>How answers are produced</strong> and <strong>Try a question</strong>. <strong>Try a question</strong> asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.</p>
+<p>A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at <code>WPCredits Program &gt; Tools &gt; Need help?</code>. Below <strong>Settings</strong> come <strong>Questions in the last 7 days</strong>, <strong>AI Mentor messages in the last 7 days</strong>, <strong>How answers are produced</strong> and <strong>Try a question</strong>. <strong>Try a question</strong> asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -12903,6 +12903,14 @@
 
 <!-- wp:paragraph -->
 <p>Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: <strong>Answered</strong>, <strong>Answered without a source</strong>, <strong>Nothing found in the guides</strong>, <strong>Failed after it was sent</strong>, <strong>Failed before it was sent</strong>, <strong>Past the hourly limit</strong>, <strong>Past a person's daily limit</strong>, <strong>Past the site's daily limit</strong> and <strong>Asked while another was being answered</strong>. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:heading {"level":4,"anchor":"ai-mentor-messages-in-the-last-7-days"} -->
+<h4 class="wp-block-heading" id="ai-mentor-messages-in-the-last-7-days">AI Mentor messages in the last 7 days</h4>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>Since 1.123.111 this card counts how each AI Mentor message ended on each of the last seven days, in UTC: <strong>Answered</strong>, <strong>Answered without a source</strong>, <strong>Ran out of time or calls</strong>, <strong>A model call failed</strong>, <strong>Sent while another was being answered</strong>, <strong>Past a student's daily limit</strong>, <strong>Past the site's daily limit</strong> and <strong>Place given back</strong>. A place given back is also counted under how its message ended. The counts hold no message or reply. The site keeps 14 days, and uninstalling deletes them.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":4,"anchor":"how-answers-are-produced"} -->
@@ -14964,7 +14972,7 @@
 <li>The list holds each account with messages in the last 90 days: <strong>Record</strong>, <strong>Messages</strong> and <strong>Last message</strong>, newest first.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>A record opens that account's transcript: <strong>Time</strong>, <strong>From</strong> (<em>Student</em>, <em>AI Mentor</em> or <em>Tool call</em>) and <strong>Message</strong>. A reply lists its sources. A tool call shows its name and what it was given and returned.</li>
+<li>A record opens that account's transcript: <strong>Time</strong>, <strong>From</strong> (<em>Student</em>, <em>AI Mentor</em> or <em>Tool call</em>) and <strong>Message</strong>. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li><strong>All AI Mentor transcripts</strong> goes back to the list.</li>

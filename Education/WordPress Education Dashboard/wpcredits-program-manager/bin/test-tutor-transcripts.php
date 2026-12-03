@@ -345,6 +345,26 @@ ck( 'a source\'s extract is drawn under its link, escaped, in a pre of its own c
 	array( true, true, false, true ) );
 unset( $_GET['wpcpm_tutor_record'] );
 
+echo "\n=== Tool rows kept before and after the rows were shortened ===\n";
+
+// Before, a search's row kept each passage's text and the model's arguments whole; since, each passage's
+// number, title and link, and arguments of more than 200 characters as their JSON cut short (OWASP tutor
+// review of 27 Nov 2026, small items). The view draws both as they are.
+WPCPM_Tutor_Store::add( 10, 'recSTUDENT0000006', 'tool', wp_json_encode( array( 'args' => array( 'words' => 'report' ), 'result' => array( array( 'n' => 1, 'source' => 'Student guide: Reports', 'text' => 'Send one <b>report</b> a month.' ) ) ) ), array(), 'search_guides' );
+WPCPM_Tutor_Store::add( 10, 'recSTUDENT0000006', 'tool', wp_json_encode( array( 'args' => '{"words":"' . str_repeat( 'y', 189 ) . '...', 'result' => array( array( 'n' => 1, 'title' => 'Student guide: <Reports>', 'link' => 'https://example.test/student-guide/#reports' ) ) ) ), array(), 'search_guides' );
+$both = draw( 'recSTUDENT0000006' );
+ck( 'an old row shows its passage\'s text, escaped, and a new one its number, title and link, escaped, and its arguments cut short',
+	array(
+		has( $both, '&quot;text&quot;: &quot;Send one &lt;b&gt;report&lt;/b&gt; a month.&quot;' ),
+		has( $both, '&quot;title&quot;: &quot;Student guide: &lt;Reports&gt;&quot;' ),
+		has( $both, '&quot;link&quot;: &quot;https://example.test/student-guide/#reports&quot;' ),
+		has( $both, '&quot;args&quot;: &quot;{\&quot;words\&quot;:\&quot;' . str_repeat( 'y', 189 ) . '...&quot;' ),
+		substr_count( $both, '<strong>search_guides</strong><pre>' ),
+		has( $both, '<b>report</b>' ) || has( $both, '<Reports>' ),
+	),
+	array( true, true, true, true, 2, false ) );
+unset( $_GET['wpcpm_tutor_record'] );
+
 echo "\n=== House rules ===\n";
 
 $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php' );

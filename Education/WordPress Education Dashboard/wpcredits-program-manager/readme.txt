@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.110
+Stable tag: 1.123.111
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,16 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.111 =
+
+* Claude access: a question now refuses an account that is not ticked under **Who may connect**, however it is reached.
+* Claude access: each question's description says that each call is logged and counted, and that nothing else on the site changes.
+* AI Mentor: a search's tool call now keeps each passage's number, title and link, not its text, and what it was given cut to 200 characters.
+* AI Mentor: a reply no longer carries an unused html field.
+* AI Mentor: a message of more than 8,192 bytes is refused before it is cleaned.
+* AI Mentor: a refused request gets one plain sentence.
+* AI Mentor: a new card, **AI Mentor messages in the last 7 days**, on the Need help? screen counts how each message ended on each UTC day, with no message or reply.
 
 = 1.123.110 =
 

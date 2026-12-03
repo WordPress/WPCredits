@@ -282,6 +282,23 @@ WPCPM_Tutor_Store::reset();
 ck( 'with no table it deletes nothing and does not fail', array( WPCPM_Tutor_Store::delete_rows( 8 ), WPCPM_Tutor_Store::forget_account( 8 ) ), array( 0, null ) );
 fresh_table();
 
+echo "\n=== Tool rows kept before and after the rows were shortened ===\n";
+
+// Before, a search's row kept each passage's text and the model's arguments whole; since, each passage's
+// number, title and link, and arguments of more than 200 characters as their JSON cut short (OWASP tutor
+// review of 27 Nov 2026, small items). The export takes the body as it is, so both export alike.
+$GLOBALS['users'] = array( 7 => 'student-a@example.test' );
+$old_body         = wp_json_encode( array( 'args' => array( 'words' => 'report' ), 'result' => array( array( 'n' => 1, 'source' => 'Student guide: Reports', 'text' => 'Send one <b>report</b> a month.' ) ) ) );
+$new_body         = wp_json_encode( array( 'args' => '{"words":"' . str_repeat( 'y', 189 ) . '...', 'result' => array( array( 'n' => 1, 'title' => 'Student guide: <Reports>', 'link' => 'https://example.test/student-guide/#reports' ) ) ) );
+WPCPM_Tutor_Store::add( 7, 'recA', 'tool', $old_body, array(), 'search_guides' );
+WPCPM_Tutor_Store::add( 7, 'recA', 'tool', $new_body, array(), 'search_guides' );
+$out = WPCPM_Tutor_Store::export( 'student-a@example.test', 1 );
+ck( 'an old tool row and a new one export alike: when, who, the body escaped, and the tool\'s name',
+	array( count( $out['data'] ), array_column( $out['data'][0]['data'], 'name' ), array_column( $out['data'][1]['data'], 'name' ), $out['data'][0]['data'][2]['value'], $out['data'][1]['data'][2]['value'], $out['data'][1]['data'][3]['value'] ),
+	array( 2, array( 'When', 'Who', 'Text', 'Tool name' ), array( 'When', 'Who', 'Text', 'Tool name' ), esc_html( $old_body ), esc_html( $new_body ), 'search_guides' ) );
+ck( 'and the new one is the shorter: no passage text in it', array( strlen( $new_body ) < 400, false !== strpos( $out['data'][1]['data'][2]['value'], 'Send one' ) ), array( true, false ) );
+fresh_table();
+
 echo "\n=== Uninstall ===\n";
 
 update_option( WPCPM_Tutor_Store::OPT_VERSION, 1 );

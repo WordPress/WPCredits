@@ -469,6 +469,8 @@ delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
 WPCPM_Tutor_Store::uninstall();
 // The AI Mentor's persona (AI Mentor R3).
 delete_option( WPCPM_Tutor::OPT_PERSONA );
+// The AI Mentor's daily counts of how its messages ended, which hold no text.
+delete_option( WPCPM_Tutor::OPT_COUNTS );
 // The Administrators' edits of the emails and of the signature and footer (1.122.19).
 delete_option( WPCPM_Mail_Templates::OPTION );
 // Forced: an uninstall deletes the queue whether or not a request holds its lock, since nothing

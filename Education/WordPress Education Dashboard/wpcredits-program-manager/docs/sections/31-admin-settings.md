@@ -463,7 +463,7 @@ Who gets an answer:
 - A request with no account is refused and not logged.
 - While the switch is off, the address does not exist.
 - A browser sign-in, or a password with another name, is refused.
-- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused.
+- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused. Since 1.123.111 the questions refuse such an account too, however they are reached.
 - An account that is deleted, or is no longer an Administrator, leaves **Who may connect** at the next Save.
 
 A password named *Claude* opens this address and nothing else. On another REST address it is refused, whether the switch is on or off. Anywhere else, such as wp-admin, it signs nobody in.

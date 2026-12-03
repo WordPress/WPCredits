@@ -686,7 +686,7 @@ Step by step: [[Publish a new track]]; [[Change a track that is live]]; [[Take a
 
 ### Need help?
 
-A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
+A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **AI Mentor messages in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 
 People ask from **Need help?** in the site header, and from **Resources** on the Mentor and Student Report Cards, where **Who can ask** allows it. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu, on the same terms.
 
@@ -758,6 +758,10 @@ Limits and rules:
 #### Questions in the last 7 days
 
 Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Nothing found in the guides**, **Failed after it was sent**, **Failed before it was sent**, **Past the hourly limit**, **Past a person's daily limit**, **Past the site's daily limit** and **Asked while another was being answered**. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.
+
+#### AI Mentor messages in the last 7 days
+
+Since 1.123.111 this card counts how each AI Mentor message ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Ran out of time or calls**, **A model call failed**, **Sent while another was being answered**, **Past a student's daily limit**, **Past the site's daily limit** and **Place given back**. A place given back is also counted under how its message ended. The counts hold no message or reply. The site keeps 14 days, and uninstalling deletes them.
 
 #### How answers are produced
 

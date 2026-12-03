@@ -654,7 +654,7 @@ Step by step: [[Read the cohort timeline: do we need more mentors?]].
 The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administrators. It shows while `Tools > Need help?`, **AI Mentor for these accounts**, lists a login, or while the site keeps a conversation.
 
 - The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
-- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned.
+- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.
 - If the row cannot be written, the transcript does not open. The list shows *This transcript could not be opened just now. Try again in a moment.*

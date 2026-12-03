@@ -5,7 +5,7 @@
  * failure and limit lines hidden until they are needed. This script sends a message to the turn route,
  * one at a time, gives up after 150 seconds, and adds the turn to the conversation. Every element it adds
  * is made with createElement and filled with textContent: a reply is drawn from its text, in a pre as the
- * server draws it, and never from its html. A reply that offers the hand-off draws R2's
+ * server draws it. The route sends no markup. A reply that offers the hand-off draws R2's
  * preview under it (Need help?'s "Send this to your mentor"), which sends through R2's own route.
  */
 ( function () {

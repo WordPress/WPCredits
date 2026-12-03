@@ -4068,7 +4068,7 @@ Who gets an answer:
 - A request with no account is refused and not logged.
 - While the switch is off, the address does not exist.
 - A browser sign-in, or a password with another name, is refused.
-- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused.
+- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused. Since 1.123.111 the questions refuse such an account too, however they are reached.
 - An account that is deleted, or is no longer an Administrator, leaves **Who may connect** at the next Save.
 
 A password named *Claude* opens this address and nothing else. On another REST address it is refused, whether the switch is on or off. Anywhere else, such as wp-admin, it signs nobody in.
@@ -4913,7 +4913,7 @@ Step by step: [Publish a new track](#publish-a-new-track); [Change a track that 
 
 ### Need help?
 
-A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
+A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **AI Mentor messages in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 
 People ask from **Need help?** in the site header, and from **Resources** on the Mentor and Student Report Cards, where **Who can ask** allows it. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu, on the same terms.
 
@@ -4985,6 +4985,10 @@ Limits and rules:
 #### Questions in the last 7 days
 
 Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Nothing found in the guides**, **Failed after it was sent**, **Failed before it was sent**, **Past the hourly limit**, **Past a person's daily limit**, **Past the site's daily limit** and **Asked while another was being answered**. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.
+
+#### AI Mentor messages in the last 7 days
+
+Since 1.123.111 this card counts how each AI Mentor message ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Ran out of time or calls**, **A model call failed**, **Sent while another was being answered**, **Past a student's daily limit**, **Past the site's daily limit** and **Place given back**. A place given back is also counted under how its message ended. The counts hold no message or reply. The site keeps 14 days, and uninstalling deletes them.
 
 #### How answers are produced
 
@@ -5917,7 +5921,7 @@ Step by step: [Read the cohort timeline: do we need more mentors?](#read-the-coh
 The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administrators. It shows while `Tools > Need help?`, **AI Mentor for these accounts**, lists a login, or while the site keeps a conversation.
 
 - The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
-- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned.
+- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.
 - If the row cannot be written, the transcript does not open. The list shows *This transcript could not be opened just now. Try again in a moment.*

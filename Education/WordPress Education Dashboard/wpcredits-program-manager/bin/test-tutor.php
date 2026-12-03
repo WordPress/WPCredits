@@ -88,7 +88,8 @@ function __( $s, $d = null ) { return $s; }
 function _n( $single, $plural, $n, $d = null ) { return 1 === (int) $n ? $single : $plural; }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function add_option( $k, $v = '', $d = '', $a = null ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
-function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
+// Each write keeps what it said of autoload, so a check can see an option is not loaded on every page.
+function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; $GLOBALS['autoload'][ $k ] = $a; return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['opts'][ 'T_' . $k ] ?? false; }
 function set_transient( $k, $v, $e = 0 ) { $GLOBALS['opts'][ 'T_' . $k ] = $v; return true; }
@@ -100,10 +101,9 @@ function wp_schedule_event( $t, $r, $h ) { $GLOBALS['scheduled'][ $h ] = array( 
 function sanitize_textarea_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8' ); }
-function wpautop( $s ) { return '<p>' . $s . '</p>'; }
-function wp_kses_post( $s ) { return (string) $s; }
 function wp_json_encode( $v, $f = 0 ) { return json_encode( $v, $f ); }
-function wp_check_invalid_utf8( $s, $strip = false ) { return (string) $s; }
+// Each call is counted, so a check can see a post refused before any string work.
+function wp_check_invalid_utf8( $s, $strip = false ) { $GLOBALS['utf8_checks'] = ( $GLOBALS['utf8_checks'] ?? 0 ) + 1; return (string) $s; }
 function wp_get_current_user() { return get_userdata( $GLOBALS['current'] ) ?: new WP_User( 0 ); }
 function get_current_user_id() { return (int) $GLOBALS['current']; }
 function get_userdata( $id ) { return $GLOBALS['users'][ (int) $id ] ?? false; }
@@ -278,7 +278,6 @@ class WPCPM_Handbook_Answer {
 		}
 		return $answer;
 	}
-	public static function to_html( $text ) { return esc_html( (string) $text ); }
 }
 
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
@@ -632,6 +631,11 @@ function fallback_n( $i ) {
 	return array_merge( source_n( $i ), array( 'extract' => mb_substr( $GLOBALS['guide'][ $i ]['body'], 0, 240 ) ) );
 }
 
+/** A passage of the fixture as a tool row keeps a search's passage: its number, title and link, never its text. */
+function kept_n( $n, $i ) {
+	return array_merge( array( 'n' => $n ), source_n( $i ) );
+}
+
 /** A passage of the fixture as the search tool answers it, numbered. */
 function found_n( $n, $i ) {
 	$p = $GLOBALS['guide'][ $i ];
@@ -732,11 +736,10 @@ script(
 );
 $first_reply = $GLOBALS['script'][0];
 $turn        = WPCPM_Tutor::turn( 1, 'How do I get my certificate?' );
-ck( 'the reply: the text with its markers numbered as its sources are (a number the turn never returned dropped), its html, the passages it cites in the order first cited, and the day\'s places left',
+ck( 'the reply: the text with its markers numbered as its sources are (a number the turn never returned dropped), the passages it cites in the order first cited, and the day\'s places left; no html, which the card\'s script never read',
     $turn,
     array(
         'text'      => 'Send your last report first [1], then wait for your certificate [2].',
-        'html'      => '<p>Send your last report first [1], then wait for your certificate [2].</p>',
         'sources'   => array( source_n( 1 ), source_n( 0 ) ),
         'unsourced' => false,
         'handoff'   => false,
@@ -762,9 +765,12 @@ ck( 'stored in the order it happened: the student\'s row, one tool row a call, t
     array_column( $rows, 'role' ), array( 'student', 'tool', 'mentor_ai' ) );
 ck( 'the student\'s row is the message',
     array( $rows[0]['body'], $rows[0]['sources'], $rows[0]['tool'] ), array( 'How do I get my certificate?', array(), '' ) );
-ck( 'the tool row is the function\'s name, and the call\'s args with what the plugin answered',
+ck( 'the tool row is the function\'s name, and the call\'s args with each passage the search gave by its number, title and link',
     array( $rows[1]['tool'], json_decode( $rows[1]['body'], true ) ),
-    array( 'search_guides', array( 'args' => array( 'words' => 'certificate report' ), 'result' => array( found_n( 1, 1 ), found_n( 2, 0 ) ) ) ) );
+    array( 'search_guides', array( 'args' => array( 'words' => 'certificate report' ), 'result' => array( kept_n( 1, 1 ), kept_n( 2, 0 ) ) ) ) );
+ck( 'and none of the passages\' text, which the model was given: the row says which passages went (OWASP tutor review, small items)',
+    array( false !== strpos( $rows[1]['body'], $GLOBALS['guide'][1]['body'] ), false !== strpos( $rows[1]['body'], $GLOBALS['guide'][0]['body'] ), array_column( responses_in( $GLOBALS['seen'][1]['history'][2] )[0]['response'], 'text' ) ),
+    array( false, false, array( $GLOBALS['guide'][1]['body'], $GLOBALS['guide'][0]['body'] ) ) );
 ck( 'the reply\'s row is its text and its sources',
     array( $rows[2]['body'], $rows[2]['sources'] ), array( $turn['text'], array( source_n( 1 ), source_n( 0 ) ) ) );
 
@@ -849,9 +855,9 @@ ck( 'in brackets of its own the mark takes the brackets\' place, and a Markdown 
     'See the guide (link removed). Open the sign-in form (link removed) now. Read it (link removed) today.' );
 $stored = rows_of_a();
 $stored = end( $stored )['body'];
-ck( 'the sources are the passage it cites, the html is the same text, and the stored reply is the text the student got',
-    array( $turn['sources'], $turn['html'] === '<p>' . esc_html( $turn['text'] ) . '</p>', $stored === $turn['text'], false !== strpos( $stored, 'evil' ) ),
-    array( array( source_n( count( $GLOBALS['guide'] ) - 1 ) ), true, true, false ) );
+ck( 'the sources are the passage it cites, the reply has no html, and the stored reply is the text the student got',
+    array( $turn['sources'], array_key_exists( 'html', $turn ), $stored === $turn['text'], false !== strpos( $stored, 'evil' ) ),
+    array( array( source_n( count( $GLOBALS['guide'] ) - 1 ) ), false, true, false ) );
 
 fresh();
 script( says( 'Ask in the channel: https://example.test/slack/student, or write to someone@evil.example. https://example.test/faq/#contact is a guide no search found.' ) );
@@ -921,8 +927,8 @@ ck( 'the searches numbered seven passages, the Mentor calls section third and th
     array( responses_in( $GLOBALS['seen'][1]['history'][2] )[0]['response'][2]['n'], responses_in( $GLOBALS['seen'][2]['history'][4] )[0]['response'][3]['n'], responses_in( $GLOBALS['seen'][2]['history'][4] )[0]['response'][3]['source'] ),
     array( 3, 7, 'Glossary: Term 4' ) );
 ck( '[3] and [7] become [1] and [2] over a list of two: source i is marker [i]',
-    array( $turn['text'], $turn['html'], $turn['sources'], $turn['unsourced'] ),
-    array( 'Book a call [1], then read the last term [2].', '<p>Book a call [1], then read the last term [2].</p>', array( source_n( 2 ), source_n( 9 ) ), false ) );
+    array( $turn['text'], $turn['sources'], $turn['unsourced'] ),
+    array( 'Book a call [1], then read the last term [2].', array( source_n( 2 ), source_n( 9 ) ), false ) );
 ck( 'and the reply is stored so: the renumbered text over its sources in that order',
     array( rows_of_a()[3]['body'], rows_of_a()[3]['sources'] ), array( 'Book a call [1], then read the last term [2].', array( source_n( 2 ), source_n( 9 ) ) ) );
 
@@ -936,7 +942,7 @@ fresh();
 seven_then( 'Ask your mentor [9].' );
 $turn = WPCPM_Tutor::turn( 1, 'What next?' );
 ck( '[9], a number the turn never returned, is gone from the text, and the answer with no marker kept is unsourced',
-    array( $turn['text'], $turn['html'], $turn['sources'], $turn['unsourced'] ), array( 'Ask your mentor.', '<p>Ask your mentor.</p>', array(), true ) );
+    array( $turn['text'], $turn['sources'], $turn['unsourced'] ), array( 'Ask your mentor.', array(), true ) );
 
 fresh();
 seven_then( "First [9] then [7].\n[8] Next line [12]\nAnd [9] [3] at the end [10]" );
@@ -1107,7 +1113,6 @@ ck( 'and the fallback: the sentence over the best passages for the message, each
     $turn,
     array(
         'text'      => $fallback_sentence,
-        'html'      => '<p>' . $fallback_sentence . '</p>',
         'sources'   => array( fallback_n( 0 ), fallback_n( 1 ) ),
         'unsourced' => false,
         'handoff'   => false,
@@ -1190,7 +1195,6 @@ ck( 'a fallback nothing in the guides matches: the nothing sentence, no sources,
     $turn,
     array(
         'text'      => WPCPM_Handbook_Answer::NOTHING,
-        'html'      => '<p>' . esc_html( WPCPM_Handbook_Answer::NOTHING ) . '</p>',
         'sources'   => array(),
         'unsourced' => false,
         'handoff'   => false,
@@ -1320,6 +1324,7 @@ $GLOBALS['records'] = new class() implements ArrayAccess {
 	public function offsetUnset( $offset ): void {}
 };
 
+$failed_before = (int) ( WPCPM_Tutor::counts( 1 )[ array_key_first( WPCPM_Tutor::counts( 1 ) ) ]['failed'] ?? 0 );
 try {
 	WPCPM_Tutor::turn( 1, 'A turn that throws' );
 	$thrown = false;
@@ -1328,6 +1333,8 @@ try {
 }
 
 $GLOBALS['records'] = $records_were;
+$failed_after = (int) ( WPCPM_Tutor::counts( 1 )[ array_key_first( WPCPM_Tutor::counts( 1 ) ) ]['failed'] ?? 0 );
+ck( 'a turn that ends in an exception is counted as failed in the day\'s counts (1.123.111)', $failed_after - $failed_before, 1 );
 ck( 'a turn that ends in an exception lets go of the lock, and its place of the day stays taken',
     array( $thrown, WPCPM_Ceiling::count( busy_key_a(), WPCPM_Tutor::BUSY_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'tutor_day_1' ), DAY_IN_SECONDS ) ),
     array( true, 0, 1 ) );
@@ -1640,7 +1647,7 @@ fresh();
 script( says( 'Here you are [1].' ) );
 $out = posted( array( 'message' => ' <i>How do I send a report?</i> ', 'user_id' => 2 ) );
 ck( 'a turn is a 200 with Ruling 10\'s reply, and no question while it offers no hand-off',
-    array( $out[0], array_keys( $out[1] ) ), array( 200, array( 'text', 'html', 'sources', 'unsourced', 'handoff', 'fallback', 'left' ) ) );
+    array( $out[0], array_keys( $out[1] ) ), array( 200, array( 'text', 'sources', 'unsourced', 'handoff', 'fallback', 'left' ) ) );
 ck( 'the message is trimmed and kept as typed, and the turn is the signed-in student\'s whatever the request names',
     array( texts_of( $GLOBALS['seen'][0]['history'] ), rows_of_a()[0]['body'], WPCPM_Tutor_Store::by_record( 'rec0000000000000B' ) ),
     array( array( '<i>How do I send a report?</i>' ), '<i>How do I send a report?</i>', array() ) );
@@ -2129,6 +2136,164 @@ if ( '' === $node ) {
 	ck( 'and its own summary counts the scenarios and the failures shown above', $summary, array( $ran, $differ ) );
 	ck( 'and node ended with a status of 0, or of 1 when a scenario differed', $status, $differ ? 1 : 0 );
 }
+
+echo "\n=== What a tool row keeps (OWASP tutor review of 27 Nov 2026, small items) ===\n";
+
+// A tool row says what was asked and which passages went: each passage's number, title and link, never its
+// text, and the model's arguments cut short. The model is still given the text.
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => "student-a\nmentor-a\nadmin-a\nstudent-c" );
+$GLOBALS['current']          = 1;
+$GLOBALS['state']            = 'ready';
+fresh();
+$long_args = array( 'words' => 'certificate ' . str_repeat( 'é', 300 ), 'note' => str_repeat( 'x', 500 ) );
+script(
+	asks( array( array( 'k1', 'search_guides', $long_args ), array( 'k2', 'delete_student', array( 'reason' => str_repeat( 'z', 1000 ) ) ) ) ),
+	says( 'Monthly [1].' )
+);
+WPCPM_Tutor::turn( 1, 'Long arguments?' );
+$rows = rows_of_a();
+$kept = json_decode( $rows[1]['body'], true )['args'];
+ck( 'arguments of more than 200 characters as JSON are kept as that JSON cut to 200 characters, counted as characters, with "..." after them',
+    array( $kept, mb_strlen( $kept ), WPCPM_Tutor::ARGS_CHARS ),
+    array( mb_substr( json_encode( $long_args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 0, 200 ) . '...', 203, 200 ) );
+ck( 'and so are an unknown tool\'s, beside its error',
+    json_decode( $rows[2]['body'], true ), array( 'args' => '{"reason":"' . str_repeat( 'z', 189 ) . '...', 'result' => array( 'error' => 'unknown tool' ) ) );
+ck( 'while the search ran on the words as the model gave them, cut as Need help? cuts them',
+    $GLOBALS['finds'], array( array( array( 'certificate ' . str_repeat( 'é', 40 ) ), 1 ) ) );
+fresh();
+script(
+	asks( array( array( 'p1', 'search_guides', array( 'words' => 'patch' ) ) ) ),
+	says( 'Make it small [1].' )
+);
+WPCPM_Tutor::turn( 1, 'How do I make a patch?' );
+$patch_row = rows_of_a()[1]['body'];
+ck( 'a search of a long passage: the model is given 1,200 characters of it, the row its number, title and link alone',
+    array( mb_strlen( responses_in( $GLOBALS['seen'][1]['history'][2] )[0]['response'][0]['text'] ), json_decode( $patch_row, true ), false !== strpos( $patch_row, 'Make it small and test it' ) ),
+    array( 1200, array( 'args' => array( 'words' => 'patch' ), 'result' => array( kept_n( 1, 4 ) ) ), false ) );
+
+echo "\n=== The route's refusal and the size of a post (OWASP tutor review of 27 Nov 2026, small items) ===\n";
+
+// The refusal reaches the student's own browser: one sentence for every check, the code still saying which.
+$refusals = array();
+foreach ( array( array( 0, 'ready' ), array( 3, 'ready' ), array( 5, 'ready' ), array( 2, 'ready' ), array( 1, 'not_set_up' ) ) as $case ) {
+	$GLOBALS['current'] = $case[0];
+	$GLOBALS['state']   = $case[1];
+	$may                = WPCPM_Tutor::rest_permission();
+	$refusals[]         = array( $may->get_error_code(), $may->get_error_message(), $may->get_error_data() );
+}
+$GLOBALS['current'] = 1;
+$GLOBALS['state']   = 'ready';
+ck( 'every refusal of the route says the same sentence, whatever check failed, and its code still says which',
+    array( array_values( array_unique( array_column( $refusals, 1 ) ) ), array_column( $refusals, 0 ), array_values( array_unique( array_column( $refusals, 2 ), SORT_REGULAR ) ) ),
+    array( array( 'The AI Mentor is not available to you.' ), array( 'wpcpm_tutor_not_student', 'wpcpm_tutor_not_student', 'wpcpm_tutor_no_record', 'wpcpm_tutor_not_listed', 'wpcpm_tutor_not_ready' ), array( array( 'status' => 403 ) ) ) );
+ck( 'may_chat() keeps its own words for a log: the specific reason is not lost to the code that asks it',
+    WPCPM_Tutor::may_chat( 2 )->get_error_message(), 'The account is not in the AI Mentor for these accounts setting.' );
+
+// The bytes as posted are counted before any cleaning.
+fresh();
+script( says( 'Never sent.' ) );
+$GLOBALS['utf8_checks'] = 0;
+ck( 'a post of a megabyte is a 400 before any string work: no check of its bytes, nothing called, stored or counted',
+    array( posted( array( 'message' => str_repeat( 'a', 1048576 ) ) ), $GLOBALS['utf8_checks'], count( $GLOBALS['seen'] ), rows_of_a(), WPCPM_Ceiling::count( day_key_a(), DAY_IN_SECONDS ) ),
+    array( array( 'wpcpm_tutor_too_long', array( 'status' => 400 ) ), 0, 0, array(), 0 ) );
+ck( 'one byte over 8,192 is too long, even of spaces that cleaning would leave empty: the size is read first',
+    array( WPCPM_Tutor::MESSAGE_BYTES, posted( array( 'message' => str_repeat( ' ', 8193 ) ) ), $GLOBALS['utf8_checks'] ),
+    array( 8192, array( 'wpcpm_tutor_too_long', array( 'status' => 400 ) ), 0 ) );
+ck( 'at 8,192 bytes the message is cleaned and checked as before: spaces alone are empty',
+    posted( array( 'message' => str_repeat( ' ', 8192 ) ) ), array( 'wpcpm_tutor_empty', array( 'status' => 400 ) ) );
+script( says( 'Long, and in four bytes a character.' ) );
+$four_bytes = str_repeat( "\u{1F600}", 1200 );
+ck( '1,200 characters of four bytes each, 4,800 bytes, are answered',
+    array( strlen( $four_bytes ), posted( array( 'message' => $four_bytes ) )[0], rows_of_a()[0]['body'] === $four_bytes ), array( 4800, 200, true ) );
+script( says( 'Long lines.' ) );
+$padded = str_repeat( 'a', 1200 ) . str_repeat( ' ', 6992 );
+ck( 'and 1,200 characters padded with spaces to 8,192 bytes are answered, the spaces trimmed',
+    array( strlen( $padded ), posted( array( 'message' => $padded ) )[0] ), array( 8192, 200 ) );
+
+echo "\n=== The daily counts of how turns ended (OWASP tutor review of 27 Nov 2026, small items) ===\n";
+
+// One option, not autoloaded, UTC day => outcome => a number: never any text. The last 14 days are kept and
+// older ones dropped on the next write. The Need help? screen shows the last seven.
+$GLOBALS['tutor_today'] = gmmktime( 10, 0, 0, 12, 3, 2026 );
+WPCPM_Tutor::for_tests( static function () { return $GLOBALS['tutor_today']; } );
+delete_option( WPCPM_Tutor::OPT_COUNTS );
+$GLOBALS['mentors'] = array();
+
+$count_cases = array(
+	'answered'    => static function () { script( asks( array( array( 'c1', 'search_guides', array( 'words' => 'report' ) ) ) ), says( 'Monthly [1].' ) ); },
+	'unsourced'   => static function () { script( says( 'Make it with git diff.' ) ); },
+	'fallback'    => static function () {
+		$step = asks( array( array( 'a', 'search_guides', array( 'words' => 'report' ) ) ) );
+		script( $step, $step, $step, $step );
+	},
+	'failed'      => static function () { script( asks( array( array( 'c1', 'search_guides', array( 'words' => 'report' ) ) ) ), new WP_Error( 'wpcpm_ai_call', 'busy' ) ); },
+	'busy'        => static function () { script(); WPCPM_Ceiling::claim( busy_key_a(), 1, WPCPM_Tutor::BUSY_SECONDS ); },
+	'student_day' => static function () { script(); WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 30 ); },
+	'site_day'    => static function () { script(); WPCPM_Ceiling::claim( site_key_day(), 300, DAY_IN_SECONDS, 300 ); },
+	'given_back'  => static function () { script( new WP_Error( 'wpcpm_ai_call', 'busy' ) ); },
+);
+$one_each = array();
+
+foreach ( $count_cases as $outcome => $setup ) {
+	fresh();
+	$before = WPCPM_Tutor::counts( 1 )['2026-12-03'];
+	$setup();
+	WPCPM_Tutor::turn( 1, 'How do I send a report?' );
+	$after = WPCPM_Tutor::counts( 1 )['2026-12-03'];
+
+	// The outcomes whose count went up, by name.
+	$one_each[ $outcome ] = array();
+
+	foreach ( $after as $name => $count ) {
+		if ( $count - $before[ $name ] > 0 ) {
+			$one_each[ $outcome ][] = $name;
+		}
+	}
+}
+fresh();
+
+ck( 'the outcomes, in the order the table lists them',
+    WPCPM_Tutor::OUTCOMES, array( 'answered', 'unsourced', 'fallback', 'failed', 'busy', 'student_day', 'site_day', 'given_back' ) );
+ck( 'each way a turn ends adds one to its own count and no other; a failed first call gives the place back and counts both',
+    $one_each,
+    array(
+        'answered'    => array( 'answered' ),
+        'unsourced'   => array( 'unsourced' ),
+        'fallback'    => array( 'fallback' ),
+        'failed'      => array( 'failed' ),
+        'busy'        => array( 'busy' ),
+        'student_day' => array( 'student_day' ),
+        'site_day'    => array( 'site_day' ),
+        'given_back'  => array( 'failed', 'given_back' ),
+    ) );
+
+$stored = get_option( WPCPM_Tutor::OPT_COUNTS );
+ck( 'the option holds UTC days, outcome names and numbers, and no text of any message or reply',
+    array( array_keys( $stored ), false !== strpos( (string) json_encode( $stored ), 'report' ), false !== strpos( (string) json_encode( $stored ), 'Monthly' ) ),
+    array( array( '2026-12-03' ), false, false ) );
+ck( 'it is written with autoload off', $GLOBALS['autoload'][ WPCPM_Tutor::OPT_COUNTS ], false );
+
+// Fourteen days kept: on 3 Dec the oldest is 20 Nov. A day before it, and a key that is no day, go.
+$GLOBALS['opts'][ WPCPM_Tutor::OPT_COUNTS ] = array(
+	'2026-11-19' => array( 'answered' => 4 ),
+	'2026-11-20' => array( 'answered' => 5 ),
+	'2026-11-30' => array( 'busy' => 2, 'not-an-outcome' => 3 ),
+	'2026-12-03' => array( 'answered' => 1 ),
+	'a key'      => array( 'answered' => 9 ),
+);
+fresh();
+script( says( 'Make it with git diff.' ) );
+WPCPM_Tutor::turn( 1, 'A patch?' );
+ck( 'a write drops the days older than fourteen, today included, and anything that is not a day, and adds to today\'s count',
+    array( array_keys( get_option( WPCPM_Tutor::OPT_COUNTS ) ), get_option( WPCPM_Tutor::OPT_COUNTS )['2026-12-03'] ),
+    array( array( '2026-11-20', '2026-11-30', '2026-12-03' ), array( 'answered' => 1, 'unsourced' => 1 ) ) );
+$week = WPCPM_Tutor::counts( 7 );
+ck( 'counts() gives the last seven UTC days, oldest first, every outcome of each, 0 where none, and leaves out a name that is not an outcome',
+    array( array_keys( $week ), $week['2026-11-30'], $week['2026-12-01'] === array_fill_keys( WPCPM_Tutor::OUTCOMES, 0 ) ),
+    array( array( '2026-11-27', '2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03' ), array_merge( array_fill_keys( WPCPM_Tutor::OUTCOMES, 0 ), array( 'busy' => 2 ) ), true ) );
+ck( 'and at most fourteen, at least one', array( count( WPCPM_Tutor::counts( 30 ) ), count( WPCPM_Tutor::counts( 0 ) ) ), array( 14, 1 ) );
+delete_option( WPCPM_Tutor::OPT_COUNTS );
+WPCPM_Tutor::for_tests();
 
 echo "\n=== A deleted account ===\n";
 
