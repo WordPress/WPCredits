@@ -176,7 +176,7 @@ You can change:
 1. Open the Administrator Dashboard and open the card **Students waiting to graduate**. The top row has waited longest. Each student's institution is under their name.
 2. Press the student's name to open their Student Report Card, and read their report and hours.
 3. If something is unclear, ask the mentor named in **Mentor**.
-4. Press the course in **Track** to open it on Learn, and approve the student's quiz there, so the certificate goes out.
+4. Check the student's course in **Track** (its link opens the public course page on Learn), then open [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading) and approve the student's quiz there, so the certificate goes out.
 5. In Airtable, set the *Graduation date* on the student's Students Reports row.
 
 **What happens next**

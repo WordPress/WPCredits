@@ -43,8 +43,8 @@ export default {
     { pointerTo: { within: CARD, text: '152 of 150', exact: true }, hold: 1.6 },
     // 3. The mentor.
     { caption: 'If something is unclear, ask the mentor named in Mentor.', pointerTo: { within: CARD, text: 'Harper Example', exact: true }, hold: 2.6 },
-    // 4. The track opens the course on Learn: pointed at, not followed.
-    { caption: 'Press the course in Track to open it on Learn, and approve the student\'s quiz there, so the certificate goes out.', pointerTo: { within: CARD, role: 'link', name: 'WordPress Credits Program 150h', nth: 1 }, hold: 3.0 },
+    // 4. The track names the course (its link opens the public course page on Learn); quiz approval is in Sensei grading on Learn.
+    { caption: 'Check the student\'s course in Track, then open Sensei grading on Learn and approve the student\'s quiz there, so the certificate goes out.', pointerTo: { within: CARD, role: 'link', name: 'WordPress Credits Program 150h', nth: 1 }, hold: 3.0 },
     // 5. Where the job goes on: Airtable, not filmed.
     { caption: 'In Airtable, set the Graduation date on the student\'s Students Reports row.', park: 'clear', hold: 3.0 },
     // How to do this.
