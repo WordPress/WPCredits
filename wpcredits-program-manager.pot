@@ -2,14 +2,14 @@
 # This file is distributed under the GPL-2.0-or-later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPCredits Program Manager 1.123.112\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.113\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-04T03:40:47+00:00\n"
+"POT-Creation-Date: 2026-12-04T04:15:25+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wpcredits-program-manager\n"
@@ -1753,7 +1753,7 @@ msgid "Thank you for registering for the WordPress Credits Program. We have rece
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:95
-msgid "A program manager will be in touch by email with the next steps, including your mentor and your course."
+msgid "An Administrator will be in touch by email with the next steps, including your mentor and your course."
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:102
@@ -1782,7 +1782,7 @@ msgid "If you do not remember your password, set a new one here: %s"
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:118
-msgid "If you would like to join another course, reply to this email and a program manager will help."
+msgid "If you would like to join another course, reply to this email and an Administrator will help."
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:119
@@ -1798,7 +1798,7 @@ msgid "You are already registered - WordPress Credits Program"
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:130
-msgid "Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. A program manager will be in touch by email with the next steps."
+msgid "Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. An Administrator will be in touch by email with the next steps."
 msgstr ""
 
 #: includes/mail/templates/student-registrations.php:131
