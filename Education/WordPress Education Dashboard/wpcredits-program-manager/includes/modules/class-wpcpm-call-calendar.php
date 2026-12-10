@@ -691,8 +691,28 @@ class WPCPM_Call_Calendar {
 			esc_html__( 'Show times in', 'wpcredits-program-manager' )
 		);
 
-		echo '<select id="wpcpm-call-zone" name="timezone" data-wpcpm-zone>';
-		foreach ( timezone_identifiers_list() as $name ) {
+		// The select names the zone it shows, and its label, for the script to read, never the select's value: a site
+		// zone that is a raw offset ("+05:45") is not in PHP's list, so it is printed as the one selected option first,
+		// where a browser would otherwise show the list's first zone (Scan release 2, fix round).
+		$shown = $zone->getName();
+		$names = timezone_identifiers_list();
+
+		printf(
+			'<select id="wpcpm-call-zone" name="timezone" data-wpcpm-zone="%1$s" data-wpcpm-zone-label="%2$s">',
+			esc_attr( $shown ),
+			esc_attr( WPCPM_Mentor_Availability::zone_label( $shown ) )
+		);
+
+		if ( ! in_array( $shown, $names, true ) ) {
+			printf(
+				'<option value="%1$s"%2$s>%3$s</option>',
+				esc_attr( $shown ),
+				selected( true, true, false ),
+				esc_html( WPCPM_Mentor_Availability::zone_label( $shown ) )
+			);
+		}
+
+		foreach ( $names as $name ) {
 			printf(
 				'<option value="%1$s"%2$s>%3$s</option>',
 				esc_attr( $name ),
@@ -709,12 +729,24 @@ class WPCPM_Call_Calendar {
 
 		// The nudge is only worth making to somebody who has never chosen: replacing a
 		// deliberate choice with the browser's guess would be worse than not helping.
-		// Rendered hidden and unhidden by the script, which also pre-selects the guess -
-		// so with no JavaScript there is no promise here that nothing kept.
+		// Rendered hidden and opened by the script, which fills in both zones and puts the
+		// device's zone on the one button (Scan release 2, CARD-06). The select is never
+		// switched: it says the zone the slots below are drawn in, so the page never names one
+		// zone over times in another. The button posts this form with `timezone` set to the
+		// device's zone; it comes after the select, so its value is the one the handler reads,
+		// and the page comes back with every time in that zone. With no JavaScript the hint
+		// stays hidden and promises nothing. The button's words sit in `data-wpcpm-words`, as the
+		// sentence's do, and never in `data-wpcpm-label`: that one is the forms script's, which
+		// writes it back over a button when the page returns from the browser's cache. It is the
+		// secondary button: the form's own, Use this timezone, stays its one primary button.
 		if ( ! WPCPM_Mentor_Availability::has_timezone( $user_id ) ) {
 			printf(
-				'<span class="wpcpm-calls__zone-hint" data-wpcpm-zone-hint hidden>%s</span>',
-				esc_html__( 'This is your device\'s timezone - save it to show every time on your own clock.', 'wpcredits-program-manager' )
+				'<span class="wpcpm-calls__zone-hint" data-wpcpm-zone-hint hidden><span data-wpcpm-zone-text data-wpcpm-words="%1$s"></span> <button type="submit" class="wpcpm-button wpcpm-button--secondary" name="timezone" value="" data-wpcpm-zone-save data-wpcpm-words="%2$s">%3$s</button></span>',
+				/* translators: 1: the timezone the visitor's device is set to, 2: the timezone the times on the page are in. */
+				esc_attr__( 'Your device is set to %1$s, and the times here are in %2$s.', 'wpcredits-program-manager' ),
+				/* translators: %s: a timezone, such as Europe / Warsaw. */
+				esc_attr__( 'Show times in %s', 'wpcredits-program-manager' ),
+				esc_html__( 'Use my device\'s timezone', 'wpcredits-program-manager' )
 			);
 		}
 

@@ -1063,6 +1063,21 @@ final class WPCPM_Sponsor_Event_Queue {
 		$event = self::begin_sponsor( self::ACTION_CANCEL );
 		$note  = self::refuse_note( self::TYPED_CANCEL, (int) $event->ID, 'sevent-cancel-note-loss' );
 
+		// The question page's way back leads to the card, whose box is drawn empty: the note is kept for it, as a
+		// refusal keeps it, and the yes posts this form again, which forgets it (`refuse_note()`).
+		self::ask_cancel(
+			$event,
+			self::ACTION_CANCEL,
+			static function () use ( $event ) {
+				WPCPM_Typed_Text::keep_box(
+					WPCPM_Typed_Text::box_form( self::TYPED_CANCEL, (int) $event->ID ),
+					'note',
+					WPCPM_Request::posted_raw( self::FIELD_NOTE ),
+					WPCPM_Sponsor_Event::MAX_NOTE
+				);
+			}
+		);
+
 		$canceled = WPCPM_Sponsor_Event::cancel( $event, get_current_user_id() );
 
 		if ( is_wp_error( $canceled ) ) {
@@ -1165,7 +1180,10 @@ final class WPCPM_Sponsor_Event_Queue {
 	 * Nobody else is mailed, as for a change.
 	 */
 	public static function handle_program_cancel() {
-		$event    = self::begin_program( self::ACTION_PROGRAM_CANCEL );
+		$event = self::begin_program( self::ACTION_PROGRAM_CANCEL );
+
+		self::ask_cancel( $event, self::ACTION_PROGRAM_CANCEL );
+
 		$canceled = WPCPM_Sponsor_Event::cancel( $event, get_current_user_id() );
 
 		if ( is_wp_error( $canceled ) ) {
@@ -1173,6 +1191,30 @@ final class WPCPM_Sponsor_Event_Queue {
 		}
 
 		self::leave( 'sevent-manager-canceled' );
+	}
+
+	/**
+	 * A cancel cannot be taken back and tells everyone who joined, so it asks first (Scan release 2, SPA-26): the
+	 * browser's question when the script ran, else this page, naming the event.
+	 *
+	 * @param WP_Post       $event  The event, checked by the press.
+	 * @param string        $action The press's action, which keys its nonce.
+	 * @param callable|null $keep   What keeps the press's typing for the question page's way back, or null when
+	 *                              the press carries none (`WPCPM_Request::ask_first()`).
+	 */
+	private static function ask_cancel( WP_Post $event, $action, $keep = null ) {
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => sprintf(
+					/* translators: %s: the event's title. */
+					__( 'Cancel %s for everyone? Everyone who joined is told, and this cannot be undone.', 'wpcredits-program-manager' ),
+					(string) $event->post_title
+				),
+				'button'       => __( 'Cancel the event', 'wpcredits-program-manager' ),
+				'nonce_action' => $action . '_' . (int) $event->ID,
+				'keep'         => $keep,
+			)
+		);
 	}
 
 	/**

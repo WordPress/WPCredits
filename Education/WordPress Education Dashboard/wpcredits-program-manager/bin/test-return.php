@@ -59,12 +59,16 @@ function ck( $label, $actual, $expected ) {
 	if ( ! $ok ) { echo '       exp: ' . var_export( $expected, true ) . '  got: ' . var_export( $actual, true ) . "\n"; }
 }
 function printed( $where, $anchor = '' ) { ob_start(); WPCPM_Return::field( $where, $anchor ); return (string) ob_get_clean(); }
-function link_printed( $card, $item = '', $class = '' ) {
+function link_printed( $card, $item = '', $class = '', $context = null ) {
 	if ( ! method_exists( 'WPCPM_Return', 'render_dashboard_link' ) ) {
 		return '(no printer)';
 	}
 	ob_start();
-	WPCPM_Return::render_dashboard_link( $card, $item, $class );
+	if ( null === $context ) {
+		WPCPM_Return::render_dashboard_link( $card, $item, $class );
+	} else {
+		WPCPM_Return::render_dashboard_link( $card, $item, $class, $context );
+	}
 	return (string) ob_get_clean();
 }
 
@@ -157,6 +161,19 @@ ck( 'given a class, the paragraph carries it, and only a class name gets through
 		'<p class="wpcpm-review__open"><a href="https://example.test/administrator-dashboard/#wpcpm-review-12">Open on the Administrator Dashboard</a></p>',
 		'<p class="xonclicky"><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-posts">Open on the Administrator Dashboard</a></p>',
 		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-posts">Open on the Administrator Dashboard</a></p>',
+	) );
+// Scan release 2 (SPA-19): a list repeats the link on every row, so its caller may name the row's item for a screen
+// reader; with no name the link prints as before.
+ck( 'given the item\'s name, the link carries it for a screen reader, escaped; given none, it prints as before',
+	array(
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', 'Ten <b>tips</b>' ),
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', '' ),
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', '  ' ),
+	),
+	array(
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard<span class="screen-reader-text"> Ten &lt;b&gt;tips&lt;/b&gt;</span></a></p>',
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard</a></p>',
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard</a></p>',
 	) );
 $GLOBALS['admin_page'] = '';
 ck( 'and nothing at all while the page is missing, to a card or to an item',

@@ -333,6 +333,21 @@ function wp_get_referer() { return '' !== $GLOBALS['referer'] ? $GLOBALS['refere
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) { $GLOBALS['nonces'][] = $a; return true; }
 function wp_safe_redirect( $to ) { throw new Exception( 'redirect: ' . $to ); }
 function wp_die( $m = '', $c = 0 ) { throw new Exception( 'wp_die: ' . $m ); }
+function wp_verify_nonce( $nonce, $action = -1 ) { return 'nonce-' . $action === (string) $nonce ? 1 : false; }
+function wp_nonce_ays( $action ) { throw new Exception( 'wp_die: ays ' . $action ); }
+// What the question page prints with (Scan release 2), for the one press this suite makes with scripts off.
+if ( ! function_exists( 'esc_url' ) ) {
+	function esc_url( $url ) { return htmlspecialchars( (string) $url, ENT_QUOTES ); }
+}
+if ( ! function_exists( 'esc_attr' ) ) {
+	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
+}
+if ( ! function_exists( 'esc_html' ) ) {
+	function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
+}
+if ( ! function_exists( 'esc_html__' ) ) {
+	function esc_html__( $text, $domain = null ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
+}
 
 /**
  * `wp_check_filetype_and_ext()` as WordPress writes it: the name, cross-checked with fileinfo.
@@ -1027,6 +1042,14 @@ function sign_in( $id, $name, $email, $can_manage = false ) {
 function run( $method ) {
 	unset( $GLOBALS['umeta'][ $GLOBALS['uid'] ][ WPCPM_Flash::META ] );
 
+	// A press with the script on: its question answered yes (Scan release 2). `$GLOBALS['scripts_off']` is a press
+	// without it, which the server asks on a page of its own.
+	if ( empty( $GLOBALS['scripts_off'] ) ) {
+		$_POST[ WPCPM_Request::CONFIRMED ] = '1';
+	} else {
+		unset( $_POST[ WPCPM_Request::CONFIRMED ] );
+	}
+
 	try {
 		call_user_func( array( 'WPCPM_Institution_Agreement', $method ) );
 	} catch ( Exception $e ) {
@@ -1629,10 +1652,15 @@ $clean_pdf = pdf_bytes();
 
 ck( 'a minimal PDF passes with nothing to report', WPCPM_Institution_Agreement::inspect_pdf( $clean_pdf ), array( 'ok' => true, 'reason' => '', 'flags' => array() ) );
 
-$encrypted_pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R/Encrypt 5 0 R>>\n%%EOF\n";
+// Scan release 2 (IDB-01): a file that needs a password is one of Apple's (bin/fixtures/pdf/make-protected-pdfs.swift);
+// an /Encrypt with no dictionary behind it is protection the scan cannot read, refused as that; and one that opens
+// without a password, as a signed or edit-restricted PDF does, is kept with a flag.
+$encrypted_pdf = (string) file_get_contents( __DIR__ . '/fixtures/pdf/user-rc4-128.pdf' );
 $scan          = WPCPM_Institution_Agreement::inspect_pdf( $encrypted_pdf );
 
-ck( '/Encrypt refuses, by name', array( $scan['ok'], $scan['reason'] ), array( false, 'agreement-encrypted' ) );
+ck( '/Encrypt that needs a password to open refuses', array( $scan['ok'], $scan['reason'] ), array( false, 'agreement-encrypted' ) );
+ck( 'an /Encrypt with no dictionary to read refuses as protection the scan cannot read', WPCPM_Institution_Agreement::inspect_pdf( "%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R/Encrypt 5 0 R>>\n%%EOF\n" )['reason'], 'agreement-protection-unread' );
+ck( 'and a PDF protected against changes only is kept, with its flag', WPCPM_Institution_Agreement::inspect_pdf( (string) file_get_contents( __DIR__ . '/fixtures/pdf/owner-rc4-128.pdf' ) ), array( 'ok' => true, 'reason' => '', 'flags' => array( '/Encrypt' ) ) );
 
 $launch_pdf = pdf_bytes( "5 0 obj<</Type/Action/S/Launch/F(calc.exe)>>endobj\n" );
 $scan       = WPCPM_Institution_Agreement::inspect_pdf( $launch_pdf );
@@ -1666,7 +1694,7 @@ ck( 'a raw deflate stream with no zlib header is read as well', array( $scan['ok
 
 $encrypted_stream = pdf_bytes( pdf_flate_object( '<</Encrypt 9 0 R>>' ) );
 
-ck( '/Encrypt hidden in a stream refuses as well', WPCPM_Institution_Agreement::inspect_pdf( $encrypted_stream )['reason'], 'agreement-encrypted' );
+ck( '/Encrypt hidden in a stream refuses as well, as protection the scan cannot read', WPCPM_Institution_Agreement::inspect_pdf( $encrypted_stream )['reason'], 'agreement-protection-unread' );
 
 $flagged = WPCPM_Institution_Agreement::inspect_pdf( pdf_bytes( "5 0 obj<</OpenAction 6 0 R/AA 7 0 R>>endobj\n6 0 obj<</S/JavaScript/JS(app.alert\\(1\\))>>endobj\n8 0 obj<</Type/Filespec/EmbeddedFile 9 0 R>>endobj\n" ) );
 
@@ -2593,6 +2621,10 @@ ck( 'a clean note is returned as before, and the press dropped what the refusal 
 
 /* ---- withdraw ----------------------------------------------------------- */
 
+// Withdraw asks first in the panel's own words (Scan release 2, IDB-03), so the panel is loaded here, ahead of the
+// outcomes it words further down.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php';
+
 echo "\n=== handle_withdraw(): the file goes at once, and nobody is emailed ===\n";
 
 $id                 = review_world();
@@ -2611,6 +2643,23 @@ $meta_before        = serialize( $GLOBALS['pmeta'] );
 ck( 'a tutor of the institution withdrawing its document gets the one refusal', run( 'handle_withdraw' ), 'died: That record is not on your roster.' );
 ck( 'and nothing changed: the file is there, the post and its meta as they were, no mail, no audit row, nothing sent to the base', array( array_keys( $GLOBALS['files'] ), serialize( $GLOBALS['pmeta'] ) === $meta_before, $GLOBALS['mail'], $GLOBALS['audit'], $GLOBALS['patched'] ), array( array( '2026/deadbeef.pdf' ), true, array(), array(), array() ) );
 $GLOBALS['levels']  = array();
+
+// Scan release 2 (IDB-03): with scripts off the member is asked first, in the button's own words, on a page that posts
+// the press again with the mark, and nothing goes.
+$id                     = review_world();
+$GLOBALS['caps']        = false;
+$GLOBALS['uid']         = 4;
+$GLOBALS['scripts_off'] = true;
+$_POST['_wpnonce']      = 'nonce-' . WPCPM_Institution_Agreement::ACTION_WITHDRAW . '_' . $id;
+$asked                  = run( 'handle_withdraw' );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off a member\'s Withdraw asks first, in the button\'s words, and the file stays', array(
+	false !== strpos( $asked, '<p>Withdraw the signed agreement waiting for review? The file is deleted from this site straight away and nothing is kept from it. You can upload another whenever you are ready.</p>' ),
+	false !== strpos( $asked, '>Withdraw it</button>' ),
+	false !== strpos( $asked, 'name="wpcpm_agreement_post" value="' . $id . '"' ),
+	array_keys( $GLOBALS['files'] ),
+	$GLOBALS['audit'],
+), array( true, true, true, array( '2026/deadbeef.pdf' ), array() ) );
 
 $id                 = review_world();
 $GLOBALS['caps']    = false;

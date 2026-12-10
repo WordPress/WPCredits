@@ -2897,6 +2897,18 @@ class WPCPM_Institution_Agreement {
 
 		$record = (string) get_post_meta( $post_id, self::META_INSTITUTION, true );
 
+		// The file goes at once and cannot be had back, so the press asks first (Scan release 2, IDB-03): the
+		// button's own question, on a page of its own when the script did not ask it.
+		$words = WPCPM_Institution_Panel::withdraw_words( $post_id, $decision );
+
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => $words['question'],
+				'button'       => $words['button'],
+				'nonce_action' => self::ACTION_WITHDRAW . '_' . $post_id,
+			)
+		);
+
 		// The same lock accept and return take, for the same reason and from the other side:
 		// a member pressing Withdraw in the second a manager presses Accept must lose or win
 		// outright, never delete the file out from under an acceptance that is mid-flight.

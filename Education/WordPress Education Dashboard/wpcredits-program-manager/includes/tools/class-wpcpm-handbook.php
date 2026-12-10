@@ -772,11 +772,13 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		printf( '<form method="get" action="%s">', esc_url( admin_url( 'admin.php' ) ) );
 		printf( '<input type="hidden" name="page" value="%s" />', esc_attr( $this->page_slug() ) );
 		echo WPCPM_Handbook_Assistant::nonce_field(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped parts.
+		// Named by a label bound to it (Scan release 2, BRW-04): the placeholder is an example, gone once typing starts.
 		printf(
-			'<p><input type="search" name="%1$s" value="%2$s" class="regular-text" placeholder="%3$s" /> ',
+			'<p><label for="wpcpm-try-ask">%4$s</label> <input type="search" id="wpcpm-try-ask" name="%1$s" value="%2$s" class="regular-text" placeholder="%3$s" /> ',
 			esc_attr( self::ARG_ASK ),
 			esc_attr( WPCPM_Handbook_Assistant::question() ),
-			esc_attr__( 'How does a student get their certificate?', 'wpcredits-program-manager' )
+			esc_attr__( 'How does a student get their certificate?', 'wpcredits-program-manager' ),
+			esc_html__( 'Your question', 'wpcredits-program-manager' )
 		);
 		submit_button( __( 'Ask', 'wpcredits-program-manager' ), 'secondary', 'submit', false );
 		echo '</p></form>';

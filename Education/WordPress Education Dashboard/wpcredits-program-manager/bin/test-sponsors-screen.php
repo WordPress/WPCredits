@@ -849,6 +849,10 @@ function flash_left_but_last() {
 	return array( 'at', 'form' ) === $last ? $left : array( 'a record that is not one' => $last );
 }
 class WPCPM_Request {
+	// The server's question (Scan release 2), answered as the real one answers: through with the mark, else the page,
+	// which says the question; the page itself is bin/test-confirm.php's to read.
+	const CONFIRMED = 'wpcpm_confirmed';
+	public static function ask_first( array $args ) { if ( isset( $GLOBALS['post'][ self::CONFIRMED ] ) && '1' === (string) $GLOBALS['post'][ self::CONFIRMED ] ) { return; } wp_die( 'asked: ' . $args['question'] . ' | ' . $args['button'] ); }
 	public static function posted_text( $n, $f = '' ) { return isset( $GLOBALS['post'][ $n ] ) && is_scalar( $GLOBALS['post'][ $n ] ) ? trim( sanitize_text_field( (string) $GLOBALS['post'][ $n ] ) ) : $f; }
 	public static function posted_lines( $n, $f = '' ) { return isset( $GLOBALS['post'][ $n ] ) && is_scalar( $GLOBALS['post'][ $n ] ) ? trim( sanitize_textarea_field( (string) $GLOBALS['post'][ $n ] ) ) : $f; }
 	// As typed: neither cleaned nor trimmed (the suite's posts carry no slashes to take off).
@@ -1133,7 +1137,8 @@ $module = new WPCPM_Sponsors();
 update_option( WPCPM_Sponsors_Migration::OPT_REPORT, array( 'complete' => true, 'rows' => 3, 'posts' => 3, 'seeded' => 0, 'unseeded' => array(), 'unmapped' => array(), 'at' => time(), 'runs' => 1 ) );
 
 function post( array $fields, $action ) {
-	$GLOBALS['post'] = $fields;
+	// A press with the script on: its question answered yes (Scan release 2); `$GLOBALS['scripts_off']` is one without.
+	$GLOBALS['post'] = empty( $GLOBALS['scripts_off'] ) ? $fields + array( WPCPM_Request::CONFIRMED => '1' ) : $fields;
 	WPCPM_Flash::new_request();
 	// An Error is an outcome too, so a handler that fatals fails its own check instead of ending
 	// the run before the checks after it can say what else is wrong.
@@ -1424,6 +1429,11 @@ ck( 'an address with no account is not created here: provisioning does that', $r
 drop_kept();
 ck( 'and its sentence says Attach account takes an account that exists, and where a sponsor\'s first account is made', WPCPM_Sponsors::messages()['attach-no-account'], array( 'error', 'No account has that address. Attach account attaches an account that exists; a sponsor\'s first account is made with Create account on the No account view.' ) );
 $attached = WPCPM_Sponsor_Members::members_of( $A );
+// Scan release 2 (SPA-26): with scripts off Remove asks first, naming the account and the sponsor, and removes nobody.
+$GLOBALS['scripts_off'] = true;
+$r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_op' => 'detach', 'wpcpm_user' => $attached[0]->ID ), array( $module, 'handle_members' ) );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off Remove asks first, naming the account, its address and the sponsor, and the account stays', array( $r[0], false !== strpos( $r[1], 'asked: Remove ' . $attached[0]->display_name . ' (' . $attached[0]->user_email . ') from ' . WPCPM_Sponsors_Index::row( $A )['name'] . '? The account stays on this site and no longer acts for the sponsor. | Remove the account' ), count( WPCPM_Sponsor_Members::members_of( $A ) ) ), array( 'die', true, count( $attached ) ) );
 $r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_op' => 'detach', 'wpcpm_user' => $attached[0]->ID ), array( $module, 'handle_members' ) );
 ck( 'detach removes the one account', array( $r[2], WPCPM_Sponsor_Members::members_of( $A ) ), array( 'detached', array() ) );
 ck( 'the row\'s account flag is false at once', WPCPM_Sponsors_Index::row( $A )['dashboard_account'], false );
@@ -1814,6 +1824,21 @@ $screen = render_tab( 'offers' );
 ck( 'the Offers and codes tab has the Offers card with the seeded offer and its counts', array( false !== strpos( $screen, 'id="wpcpm-sponsor-offers"' ), false !== strpos( $screen, 'Not switched on yet' ), false !== strpos( $screen, '<td>0</td>' ) ), array( true, true, true ) );
 ck( 'a sponsor with an account and no offer gets a Seed button with its own nonce', false !== strpos( $screen, 'nonce-' . WPCPM_Sponsors::ACTION_SEED . '_' . $B ), true );
 ck( 'and one with an offer does not', strpos( $screen, 'nonce-' . WPCPM_Sponsors::ACTION_SEED . '_' . $A ), false );
+// Scan release 2 (SPA-31): the Seed buttons sit under a heading of their own, above the offers' table.
+ck( 'the Seed buttons sit under the heading Sponsors with no offer yet, drawn once, after the card\'s description and before the first of them', array(
+	substr_count( $screen, '<h3>Sponsors with no offer yet</h3>' ),
+	false !== strpos( $screen, '</p><h3>Sponsors with no offer yet</h3><form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Seeding">' ),
+), array( 1, true ) );
+// Scan release 2 (SPA-31): a shared offer has no codes, so its counts are empty cells, not zeros.
+$a_offers = WPCPM_Sponsor_Offers::offers_of( $A );
+$a_offer  = reset( $a_offers );
+update_post_meta( (int) $a_offer['id'], WPCPM_Sponsor_Offers::META_KIND, WPCPM_Sponsor_Offers::KIND_SHARED );
+$shared_tab = render_tab( 'offers' );
+update_post_meta( (int) $a_offer['id'], WPCPM_Sponsor_Offers::META_KIND, WPCPM_Sponsor_Offers::KIND_CODES );
+ck( 'a shared offer\'s Available, Claimed, Void and Warns at are empty cells; a code offer\'s are its counts', array(
+	1 === preg_match( '#<td>Shared</td><td>[^<]+</td><td></td><td></td><td></td><td></td>#', $shared_tab ),
+	1 === preg_match( '#<td>Codes</td><td>[^<]+</td><td>\d+</td><td>\d+</td><td>\d+</td><td>\d+</td>#', $screen ),
+), array( true, true ) );
 // Seed is the tab's one form here (nobody has claimed yet), so the attribute is read on a tab that draws it.
 $seed_form = form_fields_of( $screen, WPCPM_Sponsors::ACTION_SEED );
 ck( 'Seed carries the once attribute, saying it is seeding, and names the tab its press comes back to', array(
@@ -1989,10 +2014,12 @@ ck( 'every form on it posts the Accounts tab and the sponsor beside its own fiel
 ck( 'each is an inline form posting to admin-post.php, with the once attribute and its busy word: Remove with its confirm, Attach account with the address it asks for, and the switch', array(
 	post_forms( $view_b ),
 	post_forms( $view_b, true ),
-	false !== strpos( $view_b, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Removing" data-wpcpm-confirm="Remove this account from the sponsor?">' ),
-	false !== strpos( $view_b, '<button type="submit" class="button-link-delete">Remove</button></form></li></ul>' ),
+	// Scan release 2 (SPA-19): the question names the account, its address and the sponsor, and the button the account.
+	1 === preg_match( '#<form method="post" action="https://example\.test/wp-admin/admin-post\.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Removing" data-wpcpm-confirm="Remove [^"(]+ \([^"@]+@[^")]+\) from [^"?]+\? The account stays on this site and no longer acts for the sponsor\.">#', $view_b ) && 1 === preg_match( '#<button type="submit" class="button-link-delete">Remove<span class="screen-reader-text"> [^<]+</span></button>#', $view_b ),
+	1 === preg_match( '#<button type="submit" class="button-link-delete">Remove<span class="screen-reader-text"> [^<]+</span></button></form></li></ul>#', $view_b ),
 	false !== strpos( $view_b, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Attaching">' ),
-	false !== strpos( $view_b, '<label class="screen-reader-text" for="wpcpm-attach-' . $B . '">Email address</label><input type="email" id="wpcpm-attach-' . $B . '" name="wpcpm_email" placeholder="name@company.example" required /> <button type="submit" class="button">Attach account</button></form>' ),
+	// Scan release 2 (SPA-11): the box's label is seen, not its placeholder alone.
+	false !== strpos( $view_b, '<label for="wpcpm-attach-' . $B . '">Email address</label> <input type="email" id="wpcpm-attach-' . $B . '" name="wpcpm_email" placeholder="name@company.example" required /> <button type="submit" class="button">Attach account</button></form>' ),
 	false !== strpos( $view_b, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Switching">' ),
 ), array( array( 'wpcpm_sponsor_members', 'wpcpm_sponsor_members', 'wpcpm_sponsor_flags' ), array(), true, true, true, true, true ) );
 ck( 'it reads the index and that sponsor\'s accounts alone: no list is built for it, the live accounts of every sponsor are not read, and nothing of the queue or the agreements', array( $view_b_read, $view_b_queries ), array(
@@ -2103,16 +2130,26 @@ $GLOBALS['users'][77] = $claimant;
 WPCPM_Sponsor_Codes::take( $offer_id, 77 );
 update_user_meta( 77, WPCPM_Sponsor_Claims::META_CLAIMS, array( $offer_id => array( 'i' => 0, 'at' => time() ) ) );
 $screen = render_tab( 'offers' );
+ck( 'with every sponsor holding an offer, no Seed heading is drawn', substr_count( $screen, 'Sponsors with no offer yet' ), 0 );
 ck( 'a claimant is listed to the manager with name, address, the last four characters and a Void button', array( false !== strpos( $screen, 'Student Seven' ), false !== strpos( $screen, 'administrator@example.test' ), false !== strpos( $screen, '>S-1<' ) || false !== strpos( $screen, 'S-1' ), false !== strpos( $screen, 'nonce-' . WPCPM_Sponsors::ACTION_CLAIM_VOID . '_' . $offer_id . '_77' ) ), array( true, true, true, true ) );
 $void_form = form_fields_of( $screen, WPCPM_Sponsors::ACTION_CLAIM_VOID );
 ck( 'Void carries the once attribute too, saying it is voiding, keeps its confirm, and names the tab its press comes back to', array(
 	post_forms( $screen, true ),
-	false !== strpos( $screen, '<form method="post" action="https://example.test/wp-admin/admin-post.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Voiding" data-wpcpm-confirm="Void this claim? The person may then claim again.">' ),
+	// Scan release 2 (SPA-19): the question names the person and the offer, and the button the person.
+	1 === preg_match( '#<form method="post" action="https://example\.test/wp-admin/admin-post\.php" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="Voiding" data-wpcpm-confirm="Void the claim of Student Seven on [^"?]+\? They may then claim again\.">#', $screen ) && false !== strpos( $screen, '>Void<span class="screen-reader-text"> the claim of Student Seven</span></button>' ),
 	isset( $void_form[0][ WPCPM_Sponsors::TAB_FIELD ] ) ? $void_form[0][ WPCPM_Sponsors::TAB_FIELD ] : '',
 ), array( array(), true, 'offers' ) );
+// Fix round, F6: the button's words and the person's name are one string, so a translator can put the name where the
+// language wants it.
+ck( 'Void and the claim it acts on are one translatable string under a translators comment, the screen-reader span inside it', 1 === preg_match( '#/\* translators: %s: the person whose claim it is\. \*/\s*__\( \'Void<span class="screen-reader-text"> the claim of %s</span>\', \'wpcredits-program-manager\' \)#', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors.php' ) ), true );
 $GLOBALS['uid'] = 1;
 // post()'s redirect outcome is array( 'redirect', <url>, <flashed status> ) (see post() below),
 // so $r[2] is what carries the flashed status.
+// Scan release 2 (SPA-26): with scripts off Void asks first, naming the person and the offer, and voids nothing.
+$GLOBALS['scripts_off'] = true;
+$r = post( isset( $void_form[0] ) ? $void_form[0] : array(), array( $module, 'handle_claim_void' ) );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off Void asks first, naming the person and the offer, and the claim stands', array( $r[0], 1 === preg_match( '/^asked: Void the claim of Student Seven on [^?]+\? They may then claim again\. \| Void the claim$/', $r[1] ), WPCPM_Sponsor_Claims::has_claimed( 77, $offer_id ) ), array( 'die', true, true ) );
 $r = post( isset( $void_form[0] ) ? $void_form[0] : array(), array( $module, 'handle_claim_void' ) );
 ck( 'a manager presses Void: the claim is voided, the manager is told, and the press comes back to the Offers and codes tab', array( $r[2], WPCPM_Sponsor_Claims::has_claimed( 77, $offer_id ), WPCPM_Sponsor_Codes::counts( $offer_id )['void'], $r[1] ), array( 'claim-voided', false, 1, $home . '&tab=offers' ) );
 WPCPM_Flash::set( WPCPM_Sponsors::FLASH, (string) $r[2] );
@@ -2352,6 +2389,8 @@ echo "\n=== The agreement review on the Sponsors screen ===\n";
 // already true) needs this stub to answer for those two as well, even though nothing below
 // exercises them directly.
 class WPCPM_Sponsor_Agreement {
+	// Take it out of force's question (Scan release 2), standing in for the real one, which bin/test-sponsor-agreement.php reads.
+	public static function revoke_question( $post_id ) { return 'Take the agreement of the sponsor out of force?'; }
 	const ACTION_ACCEPT = 'wpcpm_sponsor_agr_accept';
 	const ACTION_RETURN = 'wpcpm_sponsor_agr_return';
 	const ACTION_REVOKE = 'wpcpm_sponsor_agr_revoke';
@@ -2471,6 +2510,8 @@ ck( 'the on-file form takes the signed-on day too, and every required field says
 	false !== strpos( $screen, 'The link to the signed copy in the program&#039;s Drive folder. <span class="wpcpm-field__required">Required</span></label>' ),
 	1 === preg_match( '/name="wpcpm_sponsor_agr_drive"[^>]*required/', $screen ),
 ), array( true, true, true ) );
+// Scan release 2 (SPA-19): one Record it as on file per sponsor, each naming its sponsor for a screen reader.
+ck( 'Record it as on file names its sponsor for a screen reader', false !== strpos( $screen, '<button type="submit" class="button">Record it as on file<span class="screen-reader-text"> TEST Sponsor</span></button></form>' ), true );
 ck( 'and the on-file form, the one form the tab draws for it, carries the once attribute', array( post_forms( $screen ), post_forms( $screen, true ) ), array( array( 'wpcpm_sponsor_agr_on_file' ), array() ) );
 // The address each agreement form carries beside its nonce, which its handler goes back to
 // (`WPCPM_Sponsor_Agreement::bounce()` follows the referer). The agreement class here is a stand-in
@@ -2501,6 +2542,8 @@ ck( 'an accepted agreement is offered Take it out of force, keyed to it, and no 
 	false !== strpos( $screen, 'value="wpcpm_sponsor_agr_on_file"' ),
 	false !== strpos( $screen, '2026-09-06' ),
 ), array( true, true, true, false, true ) );
+// Scan release 2 (SPA-19): the tab holds one such button per sponsor, so each names its sponsor for a screen reader.
+ck( 'Take it out of force names its sponsor for a screen reader', 1 === preg_match( '#data-wpcpm-confirm="[^"]*">Take it out of force<span class="screen-reader-text"> TEST Sponsor</span></button></form>#', $screen ), true );
 ck( 'its note box carries the length the handler enforces', array( false !== strpos( $screen, 'minlength="20"' ), false !== strpos( $screen, 'maxlength="2000"' ) ), array( true, true ) );
 /** What Take it out of force's note box holds as a browser shows it: a CR LF is one LF, and the one line feed right after the opening tag is dropped. */
 $revoke_box = static function ( $html ) {
@@ -2926,9 +2969,9 @@ ck( 'the queue tab draws three cards in the Administrator Dashboard\'s order, ea
 	array( 'wpcpm-sponsor-agreements', 'Signed agreements', '1' ),
 ) );
 ck( 'the posts card says what it lists and where each post is decided', false !== strpos( $posts_card, '<p class="description">Posts that sponsors wrote and submitted for review, oldest first. A post is published or returned on the Administrator Dashboard.</p>' ), true );
-ck( 'a post\'s row: its title, its sponsor and its author, how long ago it was submitted, Preview, and the way to its own item on the Administrator Dashboard', false !== strpos( $posts_card, '<ol class="wpcpm-queue"><li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Ten tips</h3><p>From TEST Sponsor, by Member One. Submitted 4 hours ago.</p><p><a class="button" href="https://example.test/?p=905&preview=true">Preview</a></p><p><a href="' . $dashboard . '#wpcpm-sponsor-post-905">Open on the Administrator Dashboard</a></p></li>' ), true );
+ck( 'a post\'s row: its title, its sponsor and its author, how long ago it was submitted, Preview, and the way to its own item on the Administrator Dashboard', false !== strpos( $posts_card, '<ol class="wpcpm-queue"><li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Ten tips</h3><p>From TEST Sponsor, by Member One. Submitted 4 hours ago.</p><p><a class="button" href="https://example.test/?p=905&preview=true">Preview</a></p><p><a href="' . $dashboard . '#wpcpm-sponsor-post-905">Open on the Administrator Dashboard<span class="screen-reader-text"> Ten tips</span></a></p></li>' ), true );
 ck( 'a row with no preview prints no Preview, its title is escaped, and an author whose account is gone is said to be one', array(
-	false !== strpos( $posts_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Untitled thoughts &lt;b&gt;</h3><p>From TEST Sponsor, by somebody whose account is gone. Submitted 4 hours ago.</p><p><a href="' . $dashboard . '#wpcpm-sponsor-post-906">Open on the Administrator Dashboard</a></p></li>' ),
+	false !== strpos( $posts_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Untitled thoughts &lt;b&gt;</h3><p>From TEST Sponsor, by somebody whose account is gone. Submitted 4 hours ago.</p><p><a href="' . $dashboard . '#wpcpm-sponsor-post-906">Open on the Administrator Dashboard<span class="screen-reader-text"> Untitled thoughts &lt;b&gt;</span></a></p></li>' ),
 	substr_count( $posts_card, '>Preview</a>' ),
 ), array( true, 1 ) );
 ck( 'and a sponsor\'s name and an author\'s name are escaped as the title is', false !== strpos( $posts_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Notes from the field</h3><p>From &lt;b&gt;Co&lt;/b&gt;, by &lt;b&gt;Ann&lt;/b&gt;. Submitted 4 hours ago.</p>' ), true );
@@ -3102,9 +3145,9 @@ ck( 'the card carries exactly the id the Administrator Dashboard\'s Events card 
 	preg_match( '#<div class="wpcpm-card" id="([^"]*)"><h2>Events <span class="wpcpm-count">#', $events_tab, $drawn_card ) ? $drawn_card[1] : '',
 ), array( array( 'queue', 'wpcpm-sponsor-events' ), 'wpcpm-sponsor-events', 'wpcpm-sponsor-events' ) );
 ck( 'the card says what it lists and where each event is decided', false !== strpos( $events_card, '<p class="description">Events that sponsors planned and that wait for the program&#039;s OK, oldest first. An event is approved or returned on the Administrator Dashboard.</p>' ), true );
-ck( 'an event\'s row: its title, its sponsor and who planned it, how long ago it was planned, when it takes place, and the way to its own item on the Administrator Dashboard', false !== strpos( $events_card, '<ol class="wpcpm-queue"><li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Office hours</h3><p>From TEST Sponsor, by Rep One. ' . $event_said . '</p><p><a href="' . $dashboard . '#wpcpm-sponsor-event-701">Open on the Administrator Dashboard</a></p></li>' ), true );
+ck( 'an event\'s row: its title, its sponsor and who planned it, how long ago it was planned, when it takes place, and the way to its own item on the Administrator Dashboard', false !== strpos( $events_card, '<ol class="wpcpm-queue"><li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Office hours</h3><p>From TEST Sponsor, by Rep One. ' . $event_said . '</p><p><a href="' . $dashboard . '#wpcpm-sponsor-event-701">Open on the Administrator Dashboard<span class="screen-reader-text"> Office hours</span></a></p></li>' ), true );
 ck( 'its title, its sponsor\'s name and its planner\'s are escaped, and a planner whose account is gone is said to be one', array(
-	false !== strpos( $events_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Q&amp;A &lt;b&gt;live&lt;/b&gt;</h3><p>From &lt;b&gt;Co&lt;/b&gt;, by somebody whose account is gone. ' . $event_said . '</p><p><a href="' . $dashboard . '#wpcpm-sponsor-event-702">Open on the Administrator Dashboard</a></p></li>' ),
+	false !== strpos( $events_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Q&amp;A &lt;b&gt;live&lt;/b&gt;</h3><p>From &lt;b&gt;Co&lt;/b&gt;, by somebody whose account is gone. ' . $event_said . '</p><p><a href="' . $dashboard . '#wpcpm-sponsor-event-702">Open on the Administrator Dashboard<span class="screen-reader-text"> Q&amp;A &lt;b&gt;live&lt;/b&gt;</span></a></p></li>' ),
 	false !== strpos( $events_card, '<li class="wpcpm-queue-item"><h3 class="wpcpm-queue-title">Launch talk</h3><p>From TEST Sponsor, by &lt;b&gt;Ann&lt;/b&gt;. ' . $event_said . '</p>' ),
 ), array( true, true ) );
 ck( 'the rows keep the read\'s order, the oldest first, each linking once to its own item there; nothing here is a form, and no line says the list is cut', array(
@@ -6857,6 +6900,11 @@ ck( 'it says what it lists and where each is decided, and each row says whether 
 	false !== strpos( $offers_card, '#wpcpm-sponsor-offer-931' ) && false !== strpos( $offers_card, '#wpcpm-sponsor-offer-932' ),
 	strpos( $offers_card, '<b>' ),
 ), array( true, true, true, true, true, false ) );
+// Scan release 2 (SPA-19): every row's link reads the same, so each names its offer for a screen reader.
+ck( 'each row\'s Open on the Administrator Dashboard names its offer for a screen reader', array(
+	false !== strpos( $offers_card, '#wpcpm-sponsor-offer-931">Open on the Administrator Dashboard<span class="screen-reader-text"> A year &amp; &quot;more&quot;</span></a></p></li>' ),
+	false !== strpos( $offers_card, '#wpcpm-sponsor-offer-932">Open on the Administrator Dashboard<span class="screen-reader-text"> Hosting for students</span></a></p></li>' ),
+), array( true, true ) );
 WPCPM_Sponsors::forget_attention();
 ck( 'the menu bubble counts the offers and changes waiting for review', WPCPM_Sponsors::attention_count() - $bubble_without, 2 );
 $GLOBALS['offer_reviews'] = array();

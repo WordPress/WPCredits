@@ -1502,7 +1502,19 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			$this->redirect_back( self::mark_dashboard_account( $record, true ) ? 'attached' : 'record-unmarked' );
 		}
 
-		$user_id  = WPCPM_Request::posted_id( 'wpcpm_user' );
+		$user_id = WPCPM_Request::posted_id( 'wpcpm_user' );
+
+		// Scan release 2 (SPA-26): the browser's question, asked here when the script did not ask it.
+		if ( WPCPM_Sponsor_Members::is_member( $user_id, $record ) ) {
+			WPCPM_Request::ask_first(
+				array(
+					'question'     => self::remove_question( $user_id, $record ),
+					'button'       => __( 'Remove the account', 'wpcredits-program-manager' ),
+					'nonce_action' => self::ACTION_MEMBERS,
+				)
+			);
+		}
+
 		$detached = WPCPM_Sponsor_Members::is_member( $user_id, $record )
 			? WPCPM_Sponsor_Members::detach( $user_id, WPCPM_Sponsor_Members::REASON_REMOVED, get_current_user_id() )
 			: WPCPM_Sponsor_Policy::refusal();
@@ -2569,6 +2581,15 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			$this->redirect_back( 'refused' );
 		}
 
+		// Scan release 2 (SPA-26): the browser's question, asked here when the script did not ask it.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::void_question( $offer, $user_id ),
+				'button'       => __( 'Void the claim', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_CLAIM_VOID . '_' . $offer_id . '_' . $user_id,
+			)
+		);
+
 		// void_claim() answers true, false or a WP_Error (the pool's lock can be another
 		// request's for a moment), which is not the same "nothing to void" as a person
 		// holding no claim, so the busy answer gets its own status rather than folding into
@@ -2580,6 +2601,45 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		}
 
 		$this->redirect_back( $voided ? 'claim-voided' : 'claim-void-none' );
+	}
+
+	/**
+	 * Void's question, naming the person and the offer (Scan release 2, SPA-19, SPA-26).
+	 *
+	 * @param array $offer   The offer, as `WPCPM_Sponsor_Offers::read()` gives it.
+	 * @param int   $user_id The person whose claim it is.
+	 * @return string
+	 */
+	private static function void_question( array $offer, $user_id ) {
+		$user = get_userdata( (int) $user_id );
+		$name = $user instanceof WP_User && '' !== trim( (string) $user->display_name ) ? (string) $user->display_name : (string) (int) $user_id;
+
+		return sprintf(
+			/* translators: 1: the person's name, 2: the offer's title. */
+			__( 'Void the claim of %1$s on %2$s? They may then claim again.', 'wpcredits-program-manager' ),
+			$name,
+			isset( $offer['title'] ) && '' !== trim( (string) $offer['title'] ) ? (string) $offer['title'] : __( 'this offer', 'wpcredits-program-manager' )
+		);
+	}
+
+	/**
+	 * Remove's question, naming the account and the sponsor (Scan release 2, SPA-19, SPA-26).
+	 *
+	 * @param int    $user_id The account.
+	 * @param string $record  Sponsor key.
+	 * @return string
+	 */
+	private static function remove_question( $user_id, $record ) {
+		$user = get_userdata( (int) $user_id );
+		$row  = WPCPM_Sponsors_Index::row( $record );
+
+		return sprintf(
+			/* translators: 1: the account's display name, 2: its email address, 3: the sponsor's name. */
+			__( 'Remove %1$s (%2$s) from %3$s? The account stays on this site and no longer acts for the sponsor.', 'wpcredits-program-manager' ),
+			$user instanceof WP_User ? (string) $user->display_name : (string) (int) $user_id,
+			$user instanceof WP_User ? (string) $user->user_email : '',
+			is_array( $row ) && '' !== trim( (string) $row['name'] ) ? (string) $row['name'] : (string) $record
+		);
 	}
 
 	/**
@@ -2597,9 +2657,16 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		printf( '<h2>%1$s <span class="wpcpm-count">%2$s</span></h2>', esc_html__( 'Offers and codes', 'wpcredits-program-manager' ), esc_html( number_format_i18n( count( $offers ) ) ) );
 		echo '<p class="description">' . esc_html__( 'Every sponsor offer, its state and its codes, and who claimed one, for support. Sponsors see counts only. Voiding a claim lets the person claim again; the code stays void for the count.', 'wpcredits-program-manager' ) . '</p>';
 
+		$seeds = 0;
+
 		foreach ( $rows as $record => $row ) {
 			if ( empty( $accounts[ $record ] ) || ! empty( WPCPM_Sponsor_Offers::offers_of( $record ) ) ) {
 				continue;
+			}
+
+			// The Seed buttons sit under a heading of their own (Scan release 2, SPA-31), drawn once, above the first.
+			if ( 0 === $seeds++ ) {
+				echo '<h3>' . esc_html__( 'Sponsors with no offer yet', 'wpcredits-program-manager' ) . '</h3>';
 			}
 
 			printf( '<form method="post" action="%1$s" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="%2$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Seeding', 'wpcredits-program-manager' ) );
@@ -2634,10 +2701,12 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			echo '<td>' . esc_html( $offer['title'] ) . ( $offer['primary'] ? ' <span class="description">' . esc_html__( '(primary)', 'wpcredits-program-manager' ) . '</span>' : '' ) . '</td>';
 			echo '<td>' . esc_html( WPCPM_Sponsor_Offers::KIND_CODES === $offer['kind'] ? __( 'Codes', 'wpcredits-program-manager' ) : __( 'Shared', 'wpcredits-program-manager' ) ) . '</td>';
 			echo '<td>' . esc_html( WPCPM_Sponsor_Offers::state_label( $offer['state'] ) ) . '</td>';
-			echo '<td>' . esc_html( number_format_i18n( $counts['available'] ) ) . '</td>';
-			echo '<td>' . esc_html( number_format_i18n( $counts['claimed'] ) ) . '</td>';
-			echo '<td>' . esc_html( number_format_i18n( $counts['void'] ) ) . '</td>';
-			echo '<td>' . esc_html( number_format_i18n( (int) $offer['low'] ) ) . '</td>';
+			// A shared offer has no codes: its counts are empty cells, not zeros (Scan release 2, SPA-31).
+			$coded = WPCPM_Sponsor_Offers::KIND_CODES === $offer['kind'];
+			echo '<td>' . esc_html( $coded ? number_format_i18n( $counts['available'] ) : '' ) . '</td>';
+			echo '<td>' . esc_html( $coded ? number_format_i18n( $counts['claimed'] ) : '' ) . '</td>';
+			echo '<td>' . esc_html( $coded ? number_format_i18n( $counts['void'] ) : '' ) . '</td>';
+			echo '<td>' . esc_html( $coded ? number_format_i18n( (int) $offer['low'] ) : '' ) . '</td>';
 			echo '<td>' . esc_html( '' !== $offer['expires'] ? $offer['expires'] : '' ) . '</td>';
 			echo '<td>';
 
@@ -2658,13 +2727,25 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 						/* translators: %s: the code's last four characters. */
 						esc_html( sprintf( __( 'ending %s', 'wpcredits-program-manager' ), $who['last4'] ) )
 					);
-					printf( '<form method="post" action="%1$s" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-confirm="%3$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Voiding', 'wpcredits-program-manager' ), esc_attr__( 'Void this claim? The person may then claim again.', 'wpcredits-program-manager' ) );
+					// Scan release 2 (SPA-19): the question names the person and the offer, as the server's does.
+					printf( '<form method="post" action="%1$s" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-confirm="%3$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Voiding', 'wpcredits-program-manager' ), esc_attr( self::void_question( $offer, (int) $who['user_id'] ) ) );
 					wp_nonce_field( self::ACTION_CLAIM_VOID . '_' . $offer['id'] . '_' . $who['user_id'] );
 					printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_CLAIM_VOID ) );
 					printf( '<input type="hidden" name="wpcpm_offer" value="%d" />', (int) $offer['id'] );
 					printf( '<input type="hidden" name="wpcpm_user" value="%d" />', (int) $who['user_id'] );
 					printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::TAB_FIELD ), esc_attr( 'offers' ) );
-					printf( '<button type="submit" class="button button-small">%s</button>', esc_html__( 'Void', 'wpcredits-program-manager' ) );
+					// One string with its screen-reader span, so a translator places the name (Scan release 2, SPA-19).
+					printf(
+						'<button type="submit" class="button button-small">%s</button>',
+						wp_kses(
+							sprintf(
+								/* translators: %s: the person whose claim it is. */
+								__( 'Void<span class="screen-reader-text"> the claim of %s</span>', 'wpcredits-program-manager' ),
+								esc_html( '' !== $who['name'] ? $who['name'] : (string) $who['user_id'] )
+							),
+							array( 'span' => array( 'class' => array() ) )
+						)
+					);
 					echo '</form>';
 					echo '</li>';
 				}
@@ -3129,7 +3210,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 					'<form method="post" action="%1$s" class="wpcpm-inline-form" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-confirm="%3$s">',
 					esc_url( admin_url( 'admin-post.php' ) ),
 					esc_attr__( 'Removing', 'wpcredits-program-manager' ),
-					esc_attr__( 'Remove this account from the sponsor?', 'wpcredits-program-manager' )
+					// Scan release 2 (SPA-19): the question names the account and the sponsor, as the server's does.
+					esc_attr( self::remove_question( (int) $member->ID, $record ) )
 				);
 				wp_nonce_field( self::ACTION_MEMBERS );
 				printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_MEMBERS ) );
@@ -3137,7 +3219,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				echo '<input type="hidden" name="wpcpm_op" value="detach" />';
 				printf( '<input type="hidden" name="wpcpm_user" value="%d" />', (int) $member->ID );
 				printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::TAB_FIELD ), esc_attr( self::TAB_ACCOUNTS ) );
-				printf( '<button type="submit" class="button-link-delete">%s</button>', esc_html__( 'Remove', 'wpcredits-program-manager' ) );
+				printf( '<button type="submit" class="button-link-delete">%1$s<span class="screen-reader-text"> %2$s</span></button>', esc_html__( 'Remove', 'wpcredits-program-manager' ), esc_html( $member->display_name ) );
 				echo '</form></li>';
 			}
 
@@ -3160,7 +3242,8 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::ARG_SPONSOR ), esc_attr( $record ) );
 		echo '<input type="hidden" name="wpcpm_op" value="attach" />';
 		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::TAB_FIELD ), esc_attr( self::TAB_ACCOUNTS ) );
-		printf( '<label class="screen-reader-text" for="wpcpm-attach-%1$s">%2$s</label>', esc_attr( $record ), esc_html__( 'Email address', 'wpcredits-program-manager' ) );
+		// Seen, not read by a screen reader alone (Scan release 2, SPA-11): the placeholder is an example that goes once typing starts.
+		printf( '<label for="wpcpm-attach-%1$s">%2$s</label> ', esc_attr( $record ), esc_html__( 'Email address', 'wpcredits-program-manager' ) );
 		// A refused address comes back as it was typed, once.
 		$refused = WPCPM_Flash::kept( self::attach_form( $record ) );
 		$typed   = isset( $refused['values']['email'] ) && is_string( $refused['values']['email'] ) ? $refused['values']['email'] : '';
@@ -3430,7 +3513,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				);
 			}
 
-			WPCPM_Return::render_dashboard_link( 'sponsor-posts', 'wpcpm-sponsor-post-' . (int) $row['id'] );
+			WPCPM_Return::render_dashboard_link( 'sponsor-posts', 'wpcpm-sponsor-post-' . (int) $row['id'], '', (string) $row['title'] );
 			echo '</li>';
 		}
 
@@ -3491,7 +3574,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 						: sprintf( __( 'Changes to a live offer of %1$s, sent by %2$s %3$s ago.', 'wpcredits-program-manager' ), (string) $row['company'], $who, $ago )
 				)
 			);
-			WPCPM_Return::render_dashboard_link( 'sponsor-offers-review', 'wpcpm-sponsor-offer-' . (int) $row['id'] );
+			WPCPM_Return::render_dashboard_link( 'sponsor-offers-review', 'wpcpm-sponsor-offer-' . (int) $row['id'], '', (string) $row['title'] );
 			echo '</li>';
 		}
 
@@ -3566,7 +3649,7 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 					)
 				)
 			);
-			WPCPM_Return::render_dashboard_link( 'sponsor-events', 'wpcpm-sponsor-event-' . (int) $row['id'] );
+			WPCPM_Return::render_dashboard_link( 'sponsor-events', 'wpcpm-sponsor-event-' . (int) $row['id'], '', (string) $row['title'] );
 			echo '</li>';
 		}
 
@@ -5021,11 +5104,13 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 				__( 'Revoking', 'wpcredits-program-manager' ),
 				array( WPCPM_Sponsor_Agreement::FIELD_POST => (int) $summary['agreement_id'] ),
 				__( 'Take it out of force', 'wpcredits-program-manager' ),
-				'',
+				// Scan release 2 (SPA-13): it emails the whole company, so it asks first, naming them.
+				WPCPM_Sponsor_Agreement::revoke_question( (int) $summary['agreement_id'] ),
 				__( 'Why it is out of force, in your own words. This is emailed to everybody at the company exactly as you write it. Nothing about their dashboard changes.', 'wpcredits-program-manager' ),
 				'',
 				// A refused press comes back with the note as it was typed.
-				WPCPM_Sponsor_Agreement::kept_revoke_note( (int) $summary['agreement_id'] )
+				WPCPM_Sponsor_Agreement::kept_revoke_note( (int) $summary['agreement_id'] ),
+				$name
 			);
 
 			return;
@@ -5061,7 +5146,9 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 			__( 'Record it as on file', 'wpcredits-program-manager' ),
 			'',
 			'',
-			$record
+			$record,
+			null,
+			$name
 		);
 	}
 
@@ -5085,8 +5172,10 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 	 * @param string      $drive   A sponsor key when this form asks for a Drive link, else ''.
 	 * @param string|null $kept    What a refused press of this form typed into its note box, or
 	 *                             null.
+	 * @param string      $context The sponsor's name, which the button carries for a screen reader, or '' for none: the
+	 *                             tab draws one such button per sponsor (Scan release 2, SPA-19).
 	 */
-	private function render_agreement_form( $action, $nonce, $css, $busy, array $hidden, $label, $confirm, $note, $drive = '', $kept = null ) {
+	private function render_agreement_form( $action, $nonce, $css, $busy, array $hidden, $label, $confirm, $note, $drive = '', $kept = null, $context = '' ) {
 		printf(
 			'<form method="post" action="%1$s" class="%2$s" data-wpcpm-once data-wpcpm-busy="%3$s">',
 			esc_url( admin_url( 'admin-post.php' ) ),
@@ -5137,13 +5226,17 @@ class WPCPM_Sponsors extends WPCPM_Sync_Module {
 		}
 
 		if ( '' !== $confirm ) {
+			// Take it out of force asks too since Scan release 2, and keeps its plain button: the primary one is the
+			// reinstatement's, the card's one act that brings something back.
 			printf(
-				'<button type="submit" class="button button-primary" data-wpcpm-confirm="%1$s">%2$s</button>',
+				'<button type="submit" class="%1$s" data-wpcpm-confirm="%2$s">%3$s%4$s</button>',
+				esc_attr( WPCPM_Sponsor_Agreement::ACTION_REVOKE === $action ? 'button' : 'button button-primary' ),
 				esc_attr( $confirm ),
-				esc_html( $label )
+				esc_html( $label ),
+				'' !== $context ? '<span class="screen-reader-text"> ' . esc_html( $context ) . '</span>' : ''
 			);
 		} else {
-			printf( '<button type="submit" class="button">%s</button>', esc_html( $label ) );
+			printf( '<button type="submit" class="button">%1$s%2$s</button>', esc_html( $label ), '' !== $context ? '<span class="screen-reader-text"> ' . esc_html( $context ) . '</span>' : '' );
 		}
 
 		echo '</form>';

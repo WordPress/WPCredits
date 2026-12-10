@@ -193,6 +193,8 @@ function add_query_arg( ...$args ) {
 }
 function wp_safe_redirect( $to ) { throw new Exception( 'redirect: ' . $to ); }
 function wp_die( $m = '', $c = 0 ) { throw new Exception( 'wp_die: ' . $m ); }
+function wp_nonce_ays( $action ) { throw new Exception( 'wp_die: ays ' . $action ); }
+function wp_get_referer() { return 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors&tab=queue'; }
 
 function wp_hash( $data, $scheme = 'auth' ) { return md5( 'test-salt|' . (string) $data ); }
 function wp_create_nonce( $action = -1 ) { return 'nonce-' . $action; }
@@ -257,6 +259,8 @@ function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int)
 
 /** `get_posts()` as this class uses it: one type, one status, one IN clause, oldest first by default, or newest-by-meta for `decided_posts()` (1.98.1). */
 function get_posts( $a = array() ) {
+	// Every query is kept, so a check can count what a read asked for (Scan release 2, Task 8).
+	$GLOBALS['asked'][] = $a;
 	$out = array();
 	foreach ( $GLOBALS['posts'] as $post ) {
 		if ( isset( $a['post_type'] ) && $post->post_type !== $a['post_type'] ) { continue; }
@@ -881,10 +885,22 @@ ck( 'the first tier choice reads Friend and posts the key \'mentor\', and the fo
 ck( 'none of them ticked or required, the label without a mark, and the form\'s own required count unchanged', array(
 	count( $radios[2] ),
 	array_values( array_filter( array_map( 'trim', $radios[2] ) ) ),
-	false !== strpos( $support, '<span class="wpcpm-field__label">Which level are you considering?</span>' ),
+	false !== strpos( $support, '<span class="wpcpm-field__label" id="wpcpm-sponsor-application-' . $tier_key . '-label">Which level are you considering?</span>' ),
 	substr_count( $tier_on, ' required="required"' ),
 	substr_count( $tier_on, 'wpcpm-field__required' ),
 ), array( 6, array(), true, 5, 5 ) );
+// Scan release 2 (FORM-03): the six radios are one group a screen reader names by the question, with its hint, and the
+// summary's link to the question lands on the group.
+ck( 'the level question names a radio group that holds the six radios, its hint tied to the group', array(
+	1 === preg_match( '#<span class="wpcpm-field__label" id="wpcpm-sponsor-application-' . $tier_key . '-label">Which level are you considering\?</span><div role="radiogroup" id="wpcpm-sponsor-application-' . $tier_key . '" aria-labelledby="wpcpm-sponsor-application-' . $tier_key . '-label" aria-describedby="wpcpm-sponsor-application-' . $tier_key . '-help">((?:<label class="wpcpm-field__check">.*?</label>){6})</div>#', $support, $group ),
+	isset( $group[1] ) ? substr_count( $group[1], 'type="radio"' ) : 0,
+), array( true, 6 ) );
+// Scan release 2 (FORM-14): the two file inputs are one group the logo question names.
+$logo_id = 'wpcpm-sponsor-application-' . WPCPM_Sponsor_Application::form_key( 'Logo' );
+ck( 'the logo question names a group that holds its two file inputs', array(
+	1 === preg_match( '#<span class="wpcpm-field__label" id="' . $logo_id . '">Company logo</span><div role="group" aria-labelledby="' . $logo_id . '">(<p class="wpcpm-field__file">.*?</p><p class="wpcpm-field__file">.*?</p>)</div>#', $tier_on, $logo_group ),
+	isset( $logo_group[1] ) ? substr_count( $logo_group[1], 'type="file"' ) : 0,
+), array( true, 2 ) );
 // This world hooks no levels and has no Partners page, so the hint is its last sentence alone.
 ck( 'with the help under the radios, where every other question prints its own', false !== strpos( $support, '<span class="wpcpm-field__hint" id="wpcpm-sponsor-application-' . $tier_key . '-help">Not sure yet is a fine answer.</span>' ), true );
 
@@ -972,8 +988,11 @@ function level_question( $levels, $page = 'publish' ) {
 	$form  = WPCPM_Sponsor_Application::render();
 	$start = strpos( $form, '<div class="wpcpm-field wpcpm-field--tier">' );
 
-	// The question holds no div of its own, so the first one closed after it opens is its wrapper.
-	return false === $start ? '' : substr( $form, $start, strpos( $form, '</div>', $start ) + 6 - $start );
+	// The question holds one div of its own, the radios' group (Scan release 2), so the second one closed after it opens
+	// is its wrapper.
+	$end = false === $start ? false : strpos( $form, '</div>', (int) strpos( $form, '</div>', $start ) + 6 );
+
+	return false === $end ? '' : substr( $form, $start, $end + 6 - $start );
 }
 
 $tier_hint = '<span class="wpcpm-field__hint" id="wpcpm-sponsor-application-' . $tier_key . '-help">';
@@ -1092,6 +1111,18 @@ ck( 'and with the tiers not announced the form draws neither the question nor it
 // theme's own ring for a summary wins, the WPCredits theme's brand ring among them, at (0,1,0); with
 // no such theme the plugin's own still shows. No rule gives the summary a ring with weight.
 $application_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/application.css' );
+// The review's fix pass: the group's wrapper (FORM-03) must not change how the six choices look. They were the
+// field's own labels, drawn by `.wpcpm-field > label`, which outweighs `.wpcpm-field__check`; inside the group that
+// rule no longer reaches them, so it names the group's labels too, with the same declarations and more weight still.
+ck( 'the six choices keep the look they had as the field\'s own labels: the same rule names the labels of the group', array(
+	scroll_css_decls( $application_css, '.wpcpm-field > [role="radiogroup"] > label' ),
+	scroll_css_decls( $application_css, '.wpcpm-field > label' ),
+	1 === preg_match( '#<div role="radiogroup"[^>]*>(?:<label class="wpcpm-field__check">.*?</label>){6}</div>#', $support ),
+), array(
+	array( 'display' => 'block', 'font-weight' => '600', 'margin-bottom' => '0.3em' ),
+	array( 'display' => 'block', 'font-weight' => '600', 'margin-bottom' => '0.3em' ),
+	true,
+) );
 ck( 'the section is styled in application.css: the summary something to press, with a visible focus ring; the levels spaced as the form spaces its lines; nothing wider than the field', array(
 	scroll_css_decls( $application_css, '.wpcpm-field__levels' ),
 	scroll_css_decls( $application_css, '.wpcpm-field__levels > summary' ),
@@ -2404,7 +2435,19 @@ $id   = seed_application( array(), true );
 $ids  = WPCPM_Sponsor_Application::logos_of( $id );
 ck( 'an open application cannot be deleted by hand', array( flashed( decide( 'handle_purge', $id ) ), null !== get_post( $id ) ), array( 'sapp-state', true ) );
 decide( 'handle_reject', $id );
-$purged = decide( 'handle_purge', $id );
+// Scan release 2 (SPA-26): with scripts off the press posts no mark, and the server asks first.
+$company = WPCPM_Sponsor_Application::name_of_post( get_post( $id ) );
+$asked   = decide( 'handle_purge', $id, array( '_wpnonce' => wp_create_nonce( WPCPM_Sponsor_Application::ACTION_PURGE . '_' . $id ) ) );
+ck( 'Delete for good with no mark posted deletes nothing and asks on a page of its own, naming the company', array( null !== get_post( $id ), flashed( $asked ), false !== strpos( $asked['died'], '<p>Delete the application from ' . esc_html( $company ) . ' for good? Every answer on it goes and its logo files go with it; only its reference and the date are kept. This cannot be undone.</p>' ) ), array( true, '', true ) );
+ck( 'its one button is Delete for good, and it posts the application and its nonce again with the mark', array(
+	false !== strpos( $asked['died'], '>Delete for good</button>' ),
+	false !== strpos( $asked['died'], 'name="' . WPCPM_Sponsor_Application::FIELD_APPLICATION . '" value="' . $id . '"' ),
+	false !== strpos( $asked['died'], 'name="_wpnonce" value="' . wp_create_nonce( WPCPM_Sponsor_Application::ACTION_PURGE . '_' . $id ) . '"' ),
+	false !== strpos( $asked['died'], 'name="wpcpm_confirmed" value="1"' ),
+), array( true, true, true, true ) );
+$stale = decide( 'handle_purge', $id, array( '_wpnonce' => 'nonce-something-else' ) );
+ck( 'a first press whose nonce fails draws no question', array( $stale['died'], null !== get_post( $id ) ), array( 'ays ' . WPCPM_Sponsor_Application::ACTION_PURGE . '_' . $id, true ) );
+$purged = decide( 'handle_purge', $id, array( WPCPM_Request::CONFIRMED => '1' ) );
 ck( 'a rejected one goes for good, with both logo files', array( flashed( $purged ), get_post( $id ), $GLOBALS['deleted_attachments'] ), array( 'sapp-purged', null, array( $ids['colour'], $ids['white'] ) ) );
 $log = WPCPM_Sponsor_Application::application_log();
 ck( 'and one log row says what happened: the reference, the state, by hand, and who', array( count( $log ), $log[0]['reference'], $log[0]['state'], $log[0]['days'], $log[0]['actor'], isset( $log[0]['email'] ) ), array( 1, sprintf( 'SAPP-2026-%04d', $id ), 'rejected', 0, 3, false ) );
@@ -2412,7 +2455,7 @@ ck( 'and one log row says what happened: the reference, the state, by hand, and 
 $GLOBALS['deleted_attachments'] = array();
 $id = seed_application( array( 'Company Name' => 'Approved Co' ), true );
 update_post_meta( $id, WPCPM_Sponsor_Application::META_STATE, WPCPM_Sponsor_Application::STATE_APPROVED );
-$kept = decide( 'handle_purge', $id );
+$kept = decide( 'handle_purge', $id, array( WPCPM_Request::CONFIRMED => '1' ) );
 ck( 'an approved application goes, and its attachments stay: they are the sponsor\'s logo now', array( get_post( $id ), $GLOBALS['deleted_attachments'] ), array( null, array() ) );
 // Minor 3 of the S5 review: one sentence said the files went whatever the state was.
 ck( 'and the sentence says the files stayed, where the other says they went', array( flashed( $kept ), false !== strpos( WPCPM_Sponsor_Application::manager_messages()['sapp-purged-kept'][1], 'stay in the Media Library as the sponsor\'s logo' ), false !== strpos( WPCPM_Sponsor_Application::manager_messages()['sapp-purged'][1], 'its logo files went with it' ) ), array( 'sapp-purged-kept', true, true ) );
@@ -2714,6 +2757,22 @@ function seed_stored( $name, $state, $at ) {
 	return $id;
 }
 
+/**
+ * The reads of sponsor applications since `$GLOBALS['asked']` was emptied, each as array( 'ids' or 'all', the row limit,
+ * 0 or less for none ).
+ *
+ * @return array[]
+ */
+function application_reads() {
+	$reads = array();
+	foreach ( (array) ( $GLOBALS['asked'] ?? array() ) as $a ) {
+		if ( isset( $a['post_type'] ) && WPCPM_Sponsor_Application::POST_TYPE === $a['post_type'] ) {
+			$reads[] = array( isset( $a['fields'] ) && 'ids' === $a['fields'] ? 'ids' : 'all', isset( $a['numberposts'] ) ? (int) $a['numberposts'] : 0 );
+		}
+	}
+	return $reads;
+}
+
 /** One application opened, as the Sponsors screen draws it. */
 function opened( $id ) {
 	ob_start();
@@ -2781,7 +2840,13 @@ for ( $i = 1; $i < WPCPM_Administrators_Cards::LIMIT; $i++ ) {
 
 $last_listed = opened( $subject );
 seed_stored( 'Older last', WPCPM_Sponsor_Application::STATE_HELD, $older );
-$first_past = opened( $subject );
+$GLOBALS['asked'] = array();
+$first_past       = opened( $subject );
+// Scan release 2 (SPA-06): where an opened application stands is read off the card's window, never every open id.
+ck( 'an opened application\'s place is read off the card\'s own window of ids, and no read of applications asks for every one', array(
+	in_array( array( 'ids', WPCPM_Administrators_Cards::LIMIT ), application_reads(), true ),
+	array_values( array_filter( application_reads(), static function ( $read ) { return $read[1] < 1; } ) ),
+), array( true, array() ) );
 
 ck( 'with one open application fewer ahead of it than the card lists, decided ones aside, it is the last the card lists: read here, linked there, no form', array(
 	substr_count( $last_listed, '<form' ),
@@ -2931,7 +2996,18 @@ ck( 'with nothing waiting the card says so, and still ends with the way to its c
 for ( $i = 0; $i <= WPCPM_Sponsor_Application::QUEUE_MAX; $i++ ) {
 	seed_stored( 'Burst ' . $i, WPCPM_Sponsor_Application::STATE_NEW, 1788000000 + $i );
 }
-$card_full = queue_card();
+$GLOBALS['asked'] = array();
+$card_full        = queue_card();
+// Scan release 2 (SPA-06): the card reads as the institution queue does: the rows it draws as posts, the count as ids
+// that stop at a ceiling.
+ck( 'the queue card reads the QUEUE_MAX rows it draws as posts and counts the rest as ids, stopping at COUNT_MAX + 1, and no read asks for every application', array(
+	in_array( array( 'all', WPCPM_Sponsor_Application::QUEUE_MAX ), application_reads(), true ),
+	in_array( array( 'ids', WPCPM_Sponsor_Application::COUNT_MAX + 1 ), application_reads(), true ),
+	array_values( array_filter( application_reads(), static function ( $read ) { return $read[1] < 1; } ) ),
+), array( true, true, array() ) );
+$GLOBALS['asked'] = array();
+$facts            = WPCPM_Sponsor_Application::queue_facts( 5 );
+ck( 'and the Administrator Dashboard\'s facts read only the window they are asked for', array( count( $facts ), application_reads() ), array( 5, array( array( 'all', 5 ) ) ) );
 ck( 'past its own cap the card says how many it shows of how many, and that the next take their place as these are decided on the Administrator Dashboard', array(
 	false !== strpos( $card_full, '<p class="description">Showing the oldest ' . WPCPM_Sponsor_Application::QUEUE_MAX . ' of ' . ( WPCPM_Sponsor_Application::QUEUE_MAX + 1 ) . '. The list stops there so that a burst of applications cannot make this screen too slow to open; as these are decided on the Administrator Dashboard, the next of them take their place.</p>' ),
 	strpos( $card_full, 'decide these and the next' ),
@@ -3777,6 +3853,25 @@ for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
 $GLOBALS['mail'] = array();
 $fourth          = submit( answers( array( 'Contact Email' => 'often@example.org' ) ) );
 ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day', array( count( stored() ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_STATE, true ), in_array( 'mail-ceiling', (array) get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_SIGNALS, true ), true ), $fourth['outcome'], in_array( 'often@example.org', array_column( $GLOBALS['mail'], 'to' ), true ), WPCPM_Ceiling::count( WPCPM_Sponsor_Application::MAIL_KEY, DAY_IN_SECONDS ) ), array( 1, 'new', true, 'sent-quiet', false, 0 ) );
+
+echo "\n-- the duplicate check past a flood (Scan release 2) ---------------------\n";
+
+// Last but one in the suite, for the same reason: the flood takes post IDs the drawings above are pinned by.
+// Scan release 2 (FORM-21): the duplicate check asks the database for the address, one row at most, and compares the
+// name on the oldest QUEUE_MAX open applications, the ones the queue card shows; a flood cannot make a sender wait.
+reset_world();
+for ( $i = 0; $i < WPCPM_Sponsor_Application::QUEUE_MAX + 5; $i++ ) {
+	seed_stored( 'Flood ' . $i, WPCPM_Sponsor_Application::STATE_NEW, 1700000000 + $i );
+}
+submit( answers() );
+$GLOBALS['asked'] = array();
+submit( answers( array( 'Company Name' => 'A Different Name' ) ) );
+$flood_reads = application_reads();
+ck( 'past a flood, a second application from an address is still flagged, the address asked of the database for one row and the names read on the queue\'s window alone', array(
+	get_post_meta( stored()[ count( stored() ) - 1 ]->ID, WPCPM_Sponsor_Application::META_SIGNALS, true ),
+	in_array( array( 'ids', 1 ), $flood_reads, true ),
+	array_values( array_filter( $flood_reads, static function ( $read ) { return $read[1] < 1 || $read[1] > WPCPM_Sponsor_Application::QUEUE_MAX; } ) ),
+), array( array( 'duplicate' ), true, array() ) );
 
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

@@ -257,6 +257,9 @@ function wp_mail( $to, $subject, $body, $headers = array() ) { $GLOBALS['mailed_
 function nocache_headers() {}
 function wp_safe_redirect( $u ) { throw new WPCPM_Test_Redirect( $u ); }
 function wp_die( $m, $t = '', $a = array() ) { throw new WPCPM_Test_Redirect( 'die:' . ( is_int( $t ) ? $t : 0 ) . ':' . $m ); }
+// The server's own question (Scan release 2): the first press's nonce, held as check_admin_referer() holds it here.
+function wp_verify_nonce( $nonce, $action = -1 ) { return null === $GLOBALS['nonce_held'] || $GLOBALS['nonce_held'] === $action ? 1 : false; }
+function wp_nonce_ays( $action ) { throw new WPCPM_Test_Redirect( 'die:403:The link you followed has expired.' ); }
 
 /**
  * WordPress's own name-and-type map, over the real finfo.
@@ -488,6 +491,12 @@ function post_file( $path, $name = 'agreement.pdf', $size = null, $error = UPLOA
 function ran( $method ) {
 	// A press is a request of its own, and the page it goes back to another.
 	WPCPM_Flash::new_request();
+	// A press with the script on: its question answered yes (Scan release 2); `$GLOBALS['scripts_off']` is one without.
+	if ( empty( $GLOBALS['scripts_off'] ) ) {
+		$_POST[ WPCPM_Request::CONFIRMED ] = '1';
+	} else {
+		unset( $_POST[ WPCPM_Request::CONFIRMED ] );
+	}
 	try {
 		call_user_func( array( 'WPCPM_Sponsor_Agreement', $method ) );
 	} catch ( WPCPM_Test_Redirect $e ) {
@@ -643,8 +652,15 @@ post_file( temp_file( 'Just some text.', 'pdf' ) );
 ck( 'text named .pdf is refused by its bytes', ran( 'handle_upload' ), 'agreement-not-pdf|agreement|' . $S . '|' );
 post_file( $good, 'agreement.exe' );
 ck( 'and a PDF named .exe by its name', ran( 'handle_upload' ), 'agreement-not-pdf|agreement|' . $S . '|' );
+// Scan release 2 (IDB-01): the files are Apple's, written by bin/fixtures/pdf/make-protected-pdfs.swift.
+post_file( temp_file( (string) file_get_contents( __DIR__ . '/fixtures/pdf/user-aes-128.pdf' ) ) );
+ck( 'a PDF that needs a password to open is refused with the scan\'s own reason', ran( 'handle_upload' ), 'agreement-encrypted|agreement|' . $S . '|' );
 post_file( temp_file( pdf_bytes( "2 0 obj<</Encrypt 3 0 R>>endobj\n" ) ) );
-ck( 'a password-protected PDF is refused with the scan\'s own reason', ran( 'handle_upload' ), 'agreement-encrypted|agreement|' . $S . '|' );
+ck( 'one whose protection the scan cannot read is refused with its own', ran( 'handle_upload' ), 'agreement-protection-unread|agreement|' . $S . '|' );
+ck( 'and the two are said in two sentences, each true for its file', array( WPCPM_Sponsor_Agreement::messages()['agreement-encrypted'][1] ?? null, WPCPM_Sponsor_Agreement::messages()['agreement-protection-unread'][1] ?? null ), array(
+	'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.',
+	'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.',
+) );
 post_file( temp_file( pdf_bytes( "2 0 obj<</S/Launch/F(calc.exe)>>endobj\n" ) ) );
 ck( 'and one that asks to run a program', ran( 'handle_upload' ), 'agreement-launch|agreement|' . $S . '|' );
 ck( 'nothing reached the store through any of them', $GLOBALS['journal'], array() );
@@ -955,9 +971,35 @@ $GLOBALS['nonce_held'] = WPCPM_Sponsor_Agreement::ACTION_REINSTATE . '_' . $repl
 $stale_revoke          = ran( 'handle_revoke' );
 $GLOBALS['nonce_held'] = null;
 ck( 'Revoke with a nonce minted for Reinstate dies before the agreement leaves force or anybody is mailed', array( $stale_revoke, (string) get_post_meta( $replacement, WPCPM_Sponsor_Agreement::META_STATE, true ), WPCPM_Sponsors_Index::row( $S )['agreement']['status'], count( $GLOBALS['mail'] ) ), array( 'die:403:The link you followed has expired.', 'accepted', 'Accepted', 0 ) );
-$GLOBALS['nonce'] = array();
+// Scan release 2 (SPA-13): with scripts off Take it out of force asks first, naming the company and how many of its
+// accounts the note is emailed to, and nothing leaves force or is mailed.
+$GLOBALS['scripts_off'] = true;
+$revoke_asked           = ran( 'handle_revoke' );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off Take it out of force asks first, naming the company and how many are emailed, and the agreement stays in force', array(
+	1 === preg_match( '#^die:0:<h1>Check before you go on</h1><p>Take the agreement of [^?<]+ out of force\? Your note is emailed exactly as you wrote it to the company&\#039;s \d+ accounts?\.</p>#', $revoke_asked ),
+	false !== strpos( $revoke_asked, 'value="The company asked us to put this one out of force."' ),
+	(string) get_post_meta( $replacement, WPCPM_Sponsor_Agreement::META_STATE, true ),
+	count( $GLOBALS['mail'] ),
+), array( true, true, 'accepted', 0 ) );
+// The review's fix pass: "Go back without changing anything" leads to the Agreements tab, and the note is in its box
+// again, read as the tab reads it, once.
+$revoke_kept = WPCPM_Sponsor_Agreement::kept_revoke_note( $replacement );
+WPCPM_Flash::new_request();
+ck( 'the note typed before the question is in its box for the way back, once', array( $revoke_kept, WPCPM_Sponsor_Agreement::kept_revoke_note( $replacement ) ), array( 'The company asked us to put this one out of force.', null ) );
+// Fix round, F5: a company with no account has nobody the note can be emailed to, and the question says so.
+update_post_meta( 990001, WPCPM_Sponsor_Agreement::META_SPONSOR, 'recSPONNOBODY0001' );
+ck( 'with no account at the company, Take it out of force\'s question says nobody is emailed, and to tell the company yourself', WPCPM_Sponsor_Agreement::revoke_question( 990001 ), 'Take the agreement of recSPONNOBODY0001 out of force? The company has no account to email, so tell it yourself.' );
+// Asked once more, so the note waits again; then the yes, which leaves none waiting for the form.
+$GLOBALS['scripts_off'] = true;
+ran( 'handle_revoke' );
+$GLOBALS['scripts_off'] = false;
+$revoke_channel         = WPCPM_Typed_Text::KEPT_CHANNEL . WPCPM_Typed_Text::box_form( WPCPM_Sponsor_Agreement::TYPED_REVOKE, $replacement );
+$revoke_waits           = isset( $GLOBALS['kept_typing'][1][ $revoke_channel ] );
+$GLOBALS['nonce']       = array();
 ran( 'handle_revoke' );
 ck( 'the accepted document is revoked', array( end( $GLOBALS['flash'] )[1], (string) get_post_meta( $replacement, WPCPM_Sponsor_Agreement::META_STATE, true ) ), array( 'agreement-revoked', 'revoked' ) );
+ck( 'the note waits while the question is open, and a yes on the question page leaves none waiting', array( $revoke_waits, WPCPM_Sponsor_Agreement::kept_revoke_note( $replacement ) ), array( true, null ) );
 ck( 'Revoke checks the nonce keyed to the document', $GLOBALS['nonce'], array( 'wpcpm_sponsor_agr_revoke_' . $replacement ) );
 ck( 'the record says Revoked', WPCPM_Sponsors_Index::row( $S )['agreement']['status'], 'Revoked' );
 ck( 'no account is closed: a sponsor\'s dashboard was never gated on an agreement', array( count( WPCPM_Sponsor_Members::members_of( $S ) ), (int) get_user_meta( 20, WPCPM_Sponsor_Members::META_ACTIVE, true ) ), array( 1, 1 ) );

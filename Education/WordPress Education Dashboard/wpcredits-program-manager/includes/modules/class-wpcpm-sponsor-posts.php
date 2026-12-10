@@ -1896,6 +1896,9 @@ class WPCPM_Sponsor_Posts {
 			array(
 				'id'        => 'wpcpm-decide-post-' . $post_id,
 				'level'     => 'h5',
+				// Every waiting post's row reads the same, so its buttons name the post for a screen reader (Scan release 2,
+				// SDB-09).
+				'context'   => (string) $post->post_title,
 				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
 				'side'      => 'front',
 				'decisions' => array(

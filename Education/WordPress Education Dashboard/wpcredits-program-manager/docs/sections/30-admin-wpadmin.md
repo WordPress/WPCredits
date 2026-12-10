@@ -485,7 +485,7 @@ A line gives the row's country and the Administrator it is assigned to, for info
 |---|---|
 | *overdue* | An application or agreement waited longer than **Agreement review** (`WPCredits Program > Settings`, tab **Institutions**; 3 days by default). A request waited over 14 days. |
 | *held* | The anti-spam checks held the application. |
-| *possible duplicate* | Another application in the queue names the same institution or address. Nothing is merged. |
+| *possible duplicate* | Another open application has the same address, or one of the 50 oldest names the same institution. Nothing is merged. |
 | *approval stopped partway* | Approving stopped after the Airtable record was made. Press **Approve** again to finish. |
 
 - An application's row has **Open this application** and its state.
@@ -582,7 +582,7 @@ Pending invitations are on the school's Institution Dashboard, in **Representati
 All drafts, then the 60 most recently edited approved reports. The heading counts the drafts.
 
 - Each row: **Institution** (it opens the report), **Semester**, **State**, **Drafted** (*by the site* or *by an Administrator*) and **Last edited**.
-- **Ask the students** writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days.
+- **Ask the students** writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days. Since 1.123.112 it first asks whether to go on, with how many students it writes to.
 - **Due for drafting**: the semesters the nightly job would draft, each with **Draft now**.
 - **Draft any semester**: choose an **Institution** and a semester, then **Draft now**.
 - **Report log**: the last 20 things that happened to a report.
@@ -685,7 +685,7 @@ A card for each kind of item waiting, oldest first. You read them here and decid
 | Mark on an application | What it means |
 |---|---|
 | *held* | The anti-spam checks held it |
-| *possible duplicate* | Another one in the queue names the same company or address |
+| *possible duplicate* | Another open one has the same address, or one of the 50 oldest names the same company |
 | *already on the site* | A sponsor with this name or website exists |
 | *already an account* | The contact address belongs to an account here |
 | *approval half done* | An earlier **Approve** stopped. Press **Approve** again to finish |
@@ -781,10 +781,10 @@ Step by step: [[Give a sponsor an account, and manage its people]].
 
 Every sponsor offer, the oldest 100 at most, for support. Sponsors see counts only.
 
-- The columns: **Sponsor**, **Offer** (the sponsor's primary offer is marked **(primary)**), **Kind**, **State**, **Available**, **Claimed**, **Void**, **Warns at** and **Last day**.
+- The columns: **Sponsor**, **Offer** (the sponsor's primary offer is marked **(primary)**), **Kind**, **State**, **Available**, **Claimed**, **Void**, **Warns at** and **Last day**. A shared offer has no codes, so its **Available**, **Claimed**, **Void** and **Warns at** are left empty.
 - **Claimed by**: each person's name, address, date and the code's last four characters, with **Void**.
 - **Void** asks first, then lets the person claim again. The code stays void in the count.
-- A sponsor with an account and no offer gets **Create the first offer for** and its name. It makes a draft.
+- Under **Sponsors with no offer yet**, a sponsor with an account and no offer gets **Create the first offer for** and its name. It makes a draft.
 
 Step by step: [[Void a code claim]].
 

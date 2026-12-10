@@ -2707,7 +2707,7 @@ final class WPCPM_Sponsor_Offers {
 		// reveals the form; the state moves under a title of their own; the codes last.
 		self::render_details( $offer );
 		self::render_changes( $offer, $record, self::KIND_CODES === $offer['kind'] ? WPCPM_Sponsor_Codes::held_count( $offer['id'] ) : 0 );
-		printf( '<details class="wpcpm-offer__edit" id="wpcpm-offer-edit-%1$d"%3$s><summary class="wpcpm-button wpcpm-button--secondary wpcpm-offer__edit-toggle">%2$s</summary>', (int) $offer['id'], esc_html__( 'Edit this offer', 'wpcredits-program-manager' ), $came ? ' open' : '' );
+		printf( '<details class="wpcpm-offer__edit" id="wpcpm-offer-edit-%1$d"%3$s><summary class="wpcpm-button wpcpm-button--secondary wpcpm-offer__edit-toggle">%2$s%4$s</summary>', (int) $offer['id'], esc_html__( 'Edit this offer', 'wpcredits-program-manager' ), $came ? ' open' : '', self::named( $offer ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in named().
 		self::render_edit_form( self::as_drawn( $offer ), $record, $fixed, $kept, $problems );
 		echo '</details>';
 		self::render_state_block( $offer, $record, $staff );
@@ -3248,8 +3248,21 @@ final class WPCPM_Sponsor_Offers {
 		printf( '<input type="hidden" name="wpcpm_sponsor" value="%s" />', esc_attr( $record ) );
 		printf( '<input type="hidden" name="wpcpm_offer" value="%d" />', (int) $offer['id'] );
 		self::render_fields( $offer, $record, $fixed, $kept, $problems );
-		printf( '<p class="wpcpm-offer__actions"><button type="submit" class="wpcpm-button">%s</button></p>', esc_html__( 'Save offer', 'wpcredits-program-manager' ) );
+		printf( '<p class="wpcpm-offer__actions"><button type="submit" class="wpcpm-button">%1$s%2$s</button></p>', esc_html__( 'Save offer', 'wpcredits-program-manager' ), self::named( $offer ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in named().
 		echo '</form>';
+	}
+
+	/**
+	 * The offer's title for a screen reader, after a button's words: every offer's buttons read the same, so each names
+	 * its offer (Scan release 2, SDB-09). Nothing for an offer with no title.
+	 *
+	 * @param array $offer The offer.
+	 * @return string Escaped markup, or ''.
+	 */
+	private static function named( array $offer ) {
+		$title = isset( $offer['title'] ) ? trim( (string) $offer['title'] ) : '';
+
+		return '' === $title ? '' : '<span class="screen-reader-text"> ' . esc_html( $title ) . '</span>';
 	}
 
 	/**
@@ -3284,12 +3297,13 @@ final class WPCPM_Sponsor_Offers {
 
 		foreach ( $moves as $state ) {
 			printf(
-				'<button type="submit" class="wpcpm-button%1$s" name="wpcpm_state" value="%2$s"%3$s>%4$s</button>',
+				'<button type="submit" class="wpcpm-button%1$s" name="wpcpm_state" value="%2$s"%3$s>%4$s%5$s</button>',
 				self::STATE_LIVE === $state ? '' : ' wpcpm-button--secondary',
 				esc_attr( $state ),
 				// forms.js's guard yields to a prevented submit (1.92.0), so a No is not left "Switching".
 				self::STATE_ENDED === $state ? ' data-wpcpm-confirm="' . esc_attr__( 'End this offer for good? Codes already claimed stay with the people who hold them.', 'wpcredits-program-manager' ) . '"' : '',
-				esc_html( $labels[ $state ] )
+				esc_html( $labels[ $state ] ),
+				self::named( $offer ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in named().
 			);
 		}
 	}
@@ -3379,10 +3393,10 @@ final class WPCPM_Sponsor_Offers {
 		self::render_codes_box( (string) $offer['id'], __( 'Add codes', 'wpcredits-program-manager' ) );
 		// Add codes and Void unclaimed codes on one line (owner, 1.97.3): the void button belongs to
 		// the void form printed after this one, through its `form` attribute, as the state moves do.
-		printf( '<p class="wpcpm-offer__actions"><button type="submit" class="wpcpm-button">%s</button>', esc_html__( 'Add codes', 'wpcredits-program-manager' ) );
+		printf( '<p class="wpcpm-offer__actions"><button type="submit" class="wpcpm-button">%1$s%2$s</button>', esc_html__( 'Add codes', 'wpcredits-program-manager' ), self::named( $offer ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in named().
 
 		if ( $counts['available'] > 0 ) {
-			printf( '<button type="submit" form="wpcpm-offer-void-%1$d" class="wpcpm-button wpcpm-button--secondary">%2$s</button>', (int) $offer['id'], esc_html__( 'Void unclaimed codes', 'wpcredits-program-manager' ) );
+			printf( '<button type="submit" form="wpcpm-offer-void-%1$d" class="wpcpm-button wpcpm-button--secondary">%2$s%3$s</button>', (int) $offer['id'], esc_html__( 'Void unclaimed codes', 'wpcredits-program-manager' ), self::named( $offer ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in named().
 		}
 
 		echo '</p></form>';

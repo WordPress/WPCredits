@@ -113,11 +113,15 @@ final class WPCPM_Return {
 	 * missing: there is nowhere to link, and the caller says so in its own place, in the words
 	 * `WPCPM_Administrators_Dashboard::page_missing()` keeps for it.
 	 *
+	 * A list that prints the link on every row names the row's item (Scan release 2, SPA-19): the name follows the
+	 * link's words for a screen reader alone, so the rows do not all read the same.
+	 *
 	 * @param string $card      One of ANCHORS: the card that decides what the link is printed for.
 	 * @param string $item      The element id of one item on that card, or '' for the card itself.
 	 * @param string $css_class The paragraph's class, or '' for none.
+	 * @param string $context   The item's name, for a screen reader, or '' for none.
 	 */
-	public static function render_dashboard_link( $card, $item = '', $css_class = '' ) {
+	public static function render_dashboard_link( $card, $item = '', $css_class = '', $context = '' ) {
 		if ( ! in_array( (string) $card, self::ANCHORS, true ) || ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
 			return;
 		}
@@ -129,12 +133,14 @@ final class WPCPM_Return {
 		}
 
 		$css_class = sanitize_html_class( (string) $css_class );
+		$context   = trim( (string) $context );
 
 		printf(
-			'<p%1$s><a href="%2$s">%3$s</a></p>',
+			'<p%1$s><a href="%2$s">%3$s%4$s</a></p>',
 			'' !== $css_class ? ' class="' . esc_attr( $css_class ) . '"' : '',
 			esc_url( WPCPM_Administrators_Dashboard::card_url( (string) $card, (string) $item ) ),
-			esc_html__( 'Open on the Administrator Dashboard', 'wpcredits-program-manager' )
+			esc_html__( 'Open on the Administrator Dashboard', 'wpcredits-program-manager' ),
+			'' !== $context ? '<span class="screen-reader-text"> ' . esc_html( $context ) . '</span>' : ''
 		);
 	}
 }

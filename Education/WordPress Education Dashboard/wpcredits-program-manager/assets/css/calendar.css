@@ -125,11 +125,23 @@
 	min-width: 0;
 }
 
+/* The hint is a sentence and the one press it offers (Scan release 2): the sentence first, the
+   button under it from the same left edge, never hanging after the sentence's last word. */
 .wpcpm-calls__zone-hint {
+	align-items: flex-start;
 	color: inherit;
+	display: flex;
 	flex-basis: 100%;
+	flex-direction: column;
 	font-size: 0.9em;
+	gap: 0.5em;
 	opacity: 0.72;
+}
+
+/* An author `display` beats the browser's `[hidden]`, so the hidden state is said again: the hint
+   is drawn hidden and only the script opens it. */
+.wpcpm-calls__zone-hint[hidden] {
+	display: none;
 }
 
 /* --------------------------------------------------------------------------

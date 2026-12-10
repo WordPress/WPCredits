@@ -998,6 +998,14 @@ $block = (string) ob_get_clean();
 
 ck( 'former members are listed with a Re-add', array( has( $block, 'Grace Third' ), has( $block, 'name="action" value="wpcpm_readd_institution_member"' ) ), array( true, true ) );
 ck( 'and the read time is printed here too, in the site\'s formats', has( $block, 'were read on ' . gmdate( 'F j, Y g:i a', 1756000000 ) . ' (4 hours ago).' ), true );
+// Scan release 2 (INS-15): in wp-admin each Remove, Leave and Re-add names its member for a screen reader, as the
+// dashboard's controls do.
+preg_match_all( '#<button type="submit" class="button button-secondary wpcpm-people__remove" data-wpcpm-confirm="[^"]*">(?:Remove|Leave)(<span class="screen-reader-text"> [^<]+</span>)?</button>#', $block, $a_removes );
+ck( 'in wp-admin each Remove or Leave names its member for a screen reader, and Re-add the former member', array(
+	count( $a_removes[0] ) > 0,
+	count( array_filter( $a_removes[1] ) ) === count( $a_removes[0] ),
+	has( $block, '<button type="submit" class="button button-secondary">Re-add<span class="screen-reader-text"> Grace Third</span></button>' ),
+), array( true, true, true ) );
 
 // Each form, by the action it posts, with what its `wpcpm_from` says ('' for none): the flag
 // `finish()` rebuilds the way back from.
@@ -1317,20 +1325,23 @@ const T20_D    = 'recT20D0000000001';
 // The old branch's digests, taken from the classes at 6b0a7fdc (the base) with this suite: T20_PRINT=1 prints them.
 // Manage members on the Institutions screen, at the base: T20_PRINT=1 prints them too.
 const T20_MANAGER_BASE = array(
-	'five people, three invitations' => 'af6e8aa949c3ce13a0442e7ca5e6138a',
+	// Scan release 2, INS-15: each Remove, Leave and Re-add names its member for a screen reader; that span is the whole
+	// change of these four.
+	'five people, three invitations' => '500392c7c655e028223adf60407d5073',
 	'outcome: five people, three invitations' => 'd41d8cd98f00b204e9800998ecf8427e',
 	// 1.123.98, A9: the heading counts the members only, 0 here where the base counted the contact's row as 1; that digit is
 	// the whole change (held below: the drawing with the base's digit is the base's digest, 29361bc52f9fac89318ffc16c3653961).
 	'a named contact with no account' => 'c88b81580c16b34c0964bde6eb3fa198',
 	'outcome: a named contact with no account' => 'd41d8cd98f00b204e9800998ecf8427e',
-	'a removal said' => '21d9d27fb329231b32e62f671207ccc9',
+	'a removal said' => 'f820d5b650e8acacc24cabeb72f81ba2',
 	'outcome: a removal said' => 'cc119aae4a96197058e1898448700ff6',
-	'an address already in use' => '31d2961faa0798891fb0f35251a32aad',
+	'an address already in use' => '858209a3907ac539d6071a9178b56eae',
 	'outcome: an address already in use' => '3c167e566953f191b6faae4d22b6c1cc',
-	'an invitation resent' => 'db3ebd27b3c15d3f908e1cd829e03219',
+	'an invitation resent' => 'c46f5e0b16a8bcf771f9cc4917d0e8aa',
 	'outcome: an invitation resent' => '6231ab343e27a71ef3a32605fbe2b021',
 	// 1.123.98, A9: the hostile contact has no account either: the heading's count is one less than the base's (held below).
-	'hostile' => 'bd6eb44f6ce0492d5aafe35c110e5b1e',
+	// Scan release 2, INS-15: its Remove buttons name their members too.
+	'hostile' => '49b1662143f814cdd8c744a6887d2c80',
 	'outcome: hostile' => 'd41d8cd98f00b204e9800998ecf8427e',
 );
 // The shell's outcome and the parts' status tag as the Administrator Dashboard calls them, at the base.
@@ -1996,7 +2007,7 @@ ck( 'Manage members (render_manager(), render_outcome()) draws what the base dre
 $a9_base_count = static function ( $html ) {
 	return md5( t20_mask( (string) preg_replace_callback( '#<span class="wpcpm-people__count">(\d+)</span>#', static function ( $m ) { return '<span class="wpcpm-people__count">' . ( (int) $m[1] + 1 ) . '</span>'; }, $html, 1 ) ) );
 };
-ck( 'A9: and the two drawings with a contact who has no account differ from the base\'s by the heading\'s count alone, one less', array( $a9_base_count( $t20_manager_old['a named contact with no account'] ), $a9_base_count( $t20_manager_old['hostile'] ) ), array( '29361bc52f9fac89318ffc16c3653961', 'b5dddd7dfcffd4eff93a0189cbb4a499' ) );
+ck( 'A9: and the two drawings with a contact who has no account differ from the base\'s by the heading\'s count alone, one less', array( $a9_base_count( $t20_manager_old['a named contact with no account'] ), $a9_base_count( $t20_manager_old['hostile'] ) ), array( '29361bc52f9fac89318ffc16c3653961', 'b0a27c75c9d6a2c88e558739f56d21fb' ) ); // The second with its Remove buttons named (Scan release 2, INS-15).
 $t20_manager_moved = array();
 foreach ( $t20_manager_states as $t20_name => $t20_state ) {
 	foreach ( array( false, true ) as $t20_outcome ) {

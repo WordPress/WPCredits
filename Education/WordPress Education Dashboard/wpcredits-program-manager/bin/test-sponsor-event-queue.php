@@ -339,6 +339,12 @@ function wp_die( $message = '', $title = '', $args = array() ) {
 	throw new Queue_Test_Die( (string) $message );
 }
 function wp_safe_redirect( $location, $status = 302 ) { throw new Queue_Test_Left( (string) $location ); }
+// The server's own question (Scan release 2): the first press's nonce, checked as check_admin_referer() checks it here.
+function wp_verify_nonce( $nonce, $action = -1 ) { return $GLOBALS['nonce_ok'] ? 1 : false; }
+function wp_nonce_ays( $action ) { throw new Queue_Test_Die( 'The link you followed has expired.' ); }
+if ( ! function_exists( 'wp_get_referer' ) ) {
+	function wp_get_referer() { return 'https://site.example/administrator-dashboard/'; }
+}
 
 /** A value as the database hands it back: text, whatever went in, and an array whole. */
 function db_value( $value ) {
@@ -850,6 +856,11 @@ function press( $method, array $fields, $uid ) {
 	$GLOBALS['uid']       = (int) $uid;
 	$GLOBALS['died_code'] = null;
 	$_POST                = wp_slash( array_merge( array( 'wpcpm_return' => 'dashboard', 'wpcpm_return_to' => 'sponsor-events' ), $fields ) );
+
+	// A press with the script on: its question answered yes (Scan release 2); `$GLOBALS['scripts_off']` is one without.
+	if ( empty( $GLOBALS['scripts_off'] ) ) {
+		$_POST[ WPCPM_Request::CONFIRMED ] = '1';
+	}
 
 	unset( $GLOBALS['flash'][ (int) $uid ]['institutions'] );
 	WPCPM_Flash::new_request();
@@ -1453,13 +1464,28 @@ ck(
 	},
 	array( array( 'sevent-note-empty', $admin_card ), array( 'sevent-note-empty', $admin_card ), array( 'sevent-return-note-loss', $admin_card ), true )
 );
+// Scan release 2 (SPA-12): Return's panel, its required note and the button that names the act are the question, so a
+// press with scripts off asks nothing more; one with no note is refused all the same, with nothing written or mailed.
+$GLOBALS['scripts_off'] = true;
+ck(
+	'with scripts off Return with no note is refused as it is with them on, and no question page is drawn',
+	static function () use ( $old ) {
+		$before = store_state();
+		return array( press( 'handle_return', decision( $old ), MANAGER ), store_state() === $before );
+	},
+	array( array( 'sevent-note-empty', $admin_card ), true )
+);
+$GLOBALS['scripts_off'] = false;
 
 // A person put on the waiting event by hand, as before the approval: the return's mail is pinned whole.
 attempt( static function () use ( $old ) { add_post_meta( $old, '_wpcpm_sevent_person', JOINER ); } );
 
 $GLOBALS['sent'] = array();
 $return_note     = "Move it to a weekday & say who \"hosts\" it.\nThe slides are in C:\\shared.";
-$return_left     = attempt( static function () use ( $old, $return_note ) { return press( 'handle_return', decision( $old, $return_note ), MANAGER ); } );
+// Scan release 2 (SPA-12): pressed with scripts off, Return with its note acts at once; the checks below read what it did.
+$GLOBALS['scripts_off'] = true;
+$return_left            = attempt( static function () use ( $old, $return_note ) { return press( 'handle_return', decision( $old, $return_note ), MANAGER ); } );
+$GLOBALS['scripts_off'] = false;
 
 attempt( static function () use ( $old ) { delete_post_meta( $old, '_wpcpm_sevent_person', JOINER ); } );
 
@@ -1561,11 +1587,36 @@ ck(
 	array( array( 'sevent-busy', $admin_card ), true )
 );
 
+// Scan release 2 (SPA-26): with scripts off the cancel asks first, naming the event, and nothing is canceled or sent.
+$GLOBALS['sent']        = array();
+$before_ask             = store_state();
+$GLOBALS['scripts_off'] = true;
+$cancel_asked           = attempt( static function () use ( $new ) { return press( 'handle_cancel', decision( $new, 'The host is ill; we will plan another date with you.' ), MANAGER ); } );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off Cancel with a note asks first, naming the event, with its note posted again, and nothing is canceled or sent', array(
+	$cancel_asked[0],
+	false !== strpos( (string) $cancel_asked[1], '<p>Cancel ' . esc_html( get_post( $new )->post_title ) . ' for everyone? Everyone who joined is told, and this cannot be undone.</p>' ),
+	false !== strpos( (string) $cancel_asked[1], 'value="The host is ill; we will plan another date with you."' ),
+	store_state() === $before_ask,
+	$GLOBALS['sent'],
+), array( 'died', true, true, true, array() ) );
+
+// The review's fix pass: "Go back without changing anything" leads to the card, and the note is in its box again,
+// read as the card reads it (`note_state()`); a yes on the question page leaves none waiting for the form.
+$cancel_box = WPCPM_Typed_Text::box_form( WPCPM_Sponsor_Event_Queue::TYPED_CANCEL, $new );
+WPCPM_Flash::new_request();
+$cancel_kept            = WPCPM_Typed_Text::kept_box( $cancel_box, 'note' );
+$GLOBALS['scripts_off'] = true;
+attempt( static function () use ( $new ) { return press( 'handle_cancel', decision( $new, 'The host is ill; we will plan another date with you.' ), MANAGER ); } );
+$GLOBALS['scripts_off'] = false;
+
 $GLOBALS['sent'] = array();
 $cancel_note     = 'The host is ill; we will plan another date with you.';
 $cancel_left     = attempt( static function () use ( $new, $cancel_note ) { return press( 'handle_cancel', decision( $new, $cancel_note ), MANAGER ); } );
 
 ck( 'the manager cancels the Partner\'s approved event with a note: sevent-manager-canceled, back at the card', $cancel_left, array( 'sevent-manager-canceled', $admin_card ) );
+WPCPM_Flash::new_request();
+ck( 'the note typed before the question is in its box for the way back, and a yes on the question page leaves none waiting', array( $cancel_kept, WPCPM_Typed_Text::kept_box( $cancel_box, 'note' ) ), array( 'The host is ill; we will plan another date with you.', null ) );
 ck(
 	'the store canceled it and wrote its row on the manager ground, naming the manager; the people on it stay on the record',
 	static function () use ( $new ) {

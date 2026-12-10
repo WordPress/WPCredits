@@ -77,6 +77,12 @@ define( 'WPCPM_PLUGIN_URL', 'https://example.test/' );
 define( 'WPCPM_VERSION', 'test' );
 
 require_once __DIR__ . '/stubs/accounts-screen.php';
+// Create account's words are one string with their screen-reader span, passed through wp_kses() (Scan release 2).
+if ( ! function_exists( 'wp_kses' ) ) {
+	function wp_kses( $s, $a = array() ) {
+		return (string) $s;
+	}
+}
 require_once __DIR__ . '/stubs/caps.php';
 require_once __DIR__ . '/stubs/screen-helpers.php';
 
@@ -518,7 +524,8 @@ function back_of( $html ) {
  * @return array What run() kept.
  */
 function post_to( $method, $action, array $fields ) {
-	request( array( 'action' => $action ), array_merge( array( '_wpnonce' => wp_create_nonce( $action ) ), $fields ) );
+	// A press with the script on: its question answered yes (Scan release 2).
+	request( array( 'action' => $action ), array_merge( array( '_wpnonce' => wp_create_nonce( $action ), WPCPM_Request::CONFIRMED => '1' ), $fields ) );
 
 	return run(
 		function () use ( $method ) {
@@ -1666,7 +1673,7 @@ ck( 'Nova\'s row: its name as the index holds it over its key, its contact addre
 	array( '<strong>Nova Example Tools</strong><br /><code class="wpcpm-inst-record">recSPONNOVEM00004</code>', 'h***@nova.example', 'Ready' ) );
 ck( 'Opal\'s: its name trimmed; its contact address belongs to an account already, which a Create account attaches rather than duplicates, and the row says so',
 	array( cell( $opal, 'sponsor' ), cell( $opal, 'contact' ), cell( $opal, 'account' ) ),
-	array( '<strong>Opal Example Studio</strong><br /><code class="wpcpm-inst-record">recSPONOSCAR00005</code>', 'u***@example.test', 'Ready: the account that already uses this address will be attached' ) );
+	array( '<strong>Opal Example Studio</strong><br /><code class="wpcpm-inst-record">recSPONOSCAR00005</code>', 'u***@example.test', 'Ready: the account that already uses this address will be attached and can then open the Sponsor Dashboard' ) );
 ck( 'Ash\'s: no contact address, so the Account column says where to add one, and the row\'s actions are View page and Manage accounts, where an account at another address is attached by hand',
 	array( cell( $ash, 'contact' ), cell( $ash, 'account' ), array_keys( actions_in( $ash ) ), substr_count( $ash, 'toggle-row' ) ),
 	array( 'no email', 'No contact address on the sponsor&#039;s record. Add one on its Edit form.', array( 'view', 'accounts' ), 1 ) );
@@ -1675,7 +1682,13 @@ $create = actions_in( $nova );
 
 ck( 'a ready row\'s actions are Create account, View page, then Manage accounts, under its name',
 	array( array_keys( $create ), array_map( 'strip_tags', $create ), substr_count( $nova, 'toggle-row' ) ),
-	array( array( 'create', 'view', 'accounts' ), array( 'create' => 'Create account', 'view' => 'View page', 'accounts' => 'Manage accounts' ), 1 ) );
+	array( array( 'create', 'view', 'accounts' ), array( 'create' => 'Create account for Nova Example Tools', 'view' => 'View page', 'accounts' => 'Manage accounts' ), 1 ) );
+// Scan release 2 (SPA-14): every row's Create account reads the same, so a screen reader hears whose it is.
+ck( 'Create account names its sponsor for a screen reader, and only for one: the link reads Create account on the page',
+	array( 1 === preg_match( '#<span class=\'create\'><a href="[^"]+">Create account<span class="screen-reader-text"> for Nova Example Tools</span></a> \| </span>#', $nova ), isset( actions_in( $opal )['create'] ) ? strip_tags( actions_in( $opal )['create'] ) : '' ),
+	array( true, 'Create account for Opal Example Studio' ) );
+// Fix round, F6: one string, so a translator can put the sponsor's name where the language wants it.
+ck( 'Create account and its sponsor are one translatable string under a translators comment, the screen-reader span inside it', 1 === preg_match( '#/\* translators: %s: the sponsor\'s name\. \*/\s*__\( \'Create account<span class="screen-reader-text"> for %s</span>\', \'wpcredits-program-manager\' \)#', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsors-table.php' ) ), true );
 ck( 'Manage accounts opens the Accounts tab\'s view of the sponsor, with the view the list stood on, the address an account row\'s Manage accounts builds: on the ready row and on the one that is not',
 	array( link_of( isset( $create['accounts'] ) ? $create['accounts'] : '' ), link_of( isset( actions_in( $ash )['accounts'] ) ? actions_in( $ash )['accounts'] : '' ) ),
 	array(
@@ -1786,7 +1799,7 @@ $none_ready = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) )
 restore_index( $kept_index );
 
 ck( 'an address that belongs to an administrator is not ready either, and says why; with nothing ready the view draws no checkbox, no Create account and nothing of what a Create account sends, and still says where else an account comes from',
-	array( cell( record_row( $none_ready, OPAL ), 'account' ), cell( record_row( $none_ready, OPAL ), 'contact' ), substr_count( $none_ready, 'name="records[]"' ), has( $none_ready, '>Create account</a>' ), has( $none_ready, $warning ), has( $none_ready, $routes ) ),
+	array( cell( record_row( $none_ready, OPAL ), 'account' ), cell( record_row( $none_ready, OPAL ), 'contact' ), substr_count( $none_ready, 'name="records[]"' ), has( $none_ready, '>Create account<span' ), has( $none_ready, $warning ), has( $none_ready, $routes ) ),
 	array( 'That address belongs to an administrator, who already reaches every sponsor.', 'p***@example.test', 0, false, false, true ) );
 
 foreach ( array( NOVA, OPAL, ASH ) as $record ) {
@@ -1917,7 +1930,7 @@ $tick( array( NOVA, TEAL ) );
 
 ck( 'a sponsor the view lists as ready and the members class refuses is named with the reason, beside the one created: Teal\'s address is a student\'s account',
 	array( $teal_before, count( $GLOBALS['inserted'] ), $provisioned_in(), WPCPM_Sponsor_Members::sponsor_of( 30 ), notice_now( array( 'wpcpm_view' => 'no-account' ) ) ),
-	array( 'Ready: the account that already uses this address will be attached', 1, array( NOVA ), '', '<div class="notice notice-error is-dismissible"><p>1 account was created and its invitation queued. Not created: Teal Example Apps: That account belongs to a student. A student cannot represent a sponsor while in the program.</p></div>' ) );
+	array( 'Ready: the account that already uses this address will be attached and can then open the Sponsor Dashboard', 1, array( NOVA ), '', '<div class="notice notice-error is-dismissible"><p>1 account was created and its invitation queued. Not created: Teal Example Apps: That account belongs to a student. A student cannot represent a sponsor while in the program.</p></div>' ) );
 
 the_site();
 manager( 63 );

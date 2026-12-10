@@ -27,8 +27,9 @@
 .wpcpm-sponsor__state { color: #656a71; font-size: 14px; line-height: 20px; }
 .wpcpm-sponsor__card { position: relative; }
 .wpcpm-sponsor__card > .wpcpm-group__disclosure { margin-bottom: 0; }
-.wpcpm-sponsor__row-action { display: flex; margin: 0; position: absolute; right: calc( 1.25em + 1px ); top: calc( 2em + 8px ); }
-.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary { padding-right: calc( 1.25em + 136px ); }
+/* The action and the room kept for it sit at the row's end, whichever way the language runs (Scan release 2). */
+.wpcpm-sponsor__row-action { display: flex; margin: 0; position: absolute; inset-inline-end: calc( 1.25em + 1px ); top: calc( 2em + 8px ); }
+.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary { padding-inline-end: calc( 1.25em + 136px ); }
 
 /* The action shows only while its card is folded. The card prints it whether it is drawn open or
    folded, and this one rule, keyed on the disclosure's own state, hides it once the card is open,
@@ -42,7 +43,7 @@
    and the row takes its room back. */
 @media ( max-width: 600px ) {
 	.wpcpm-sponsor__row-action { margin-top: 8px; position: static; }
-	.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary { padding-right: 1.25em; }
+	.wpcpm-sponsor__card:has( > .wpcpm-sponsor__row-action ) > .wpcpm-group__disclosure:not([open]) > .wpcpm-group__summary { padding-inline-end: 1.25em; }
 }
 
 /* The forms. The text controls take the agreement panel's width (.wpcpm-agreement-panel__input),
@@ -153,10 +154,11 @@
    (.wpcpm-people__message). Scoped to this page because administrator.css draws the same class
    for its own page and both stylesheets load everywhere. */
 .wpcpm-sponsor .wpcpm-dashboard__message { border: 1px solid var( --wpcpm-border ); border-inline-start-width: 4px; border-radius: var( --wpcpm-radius ); margin: 0 0 1em; padding: 0.6em 0.9em; }
-.wpcpm-sponsor .wpcpm-dashboard__message--success { border-left-color: #1a7f37; }
-.wpcpm-sponsor .wpcpm-dashboard__message--error { border-left-color: #b32d2e; }
-.wpcpm-sponsor .wpcpm-dashboard__message--info { border-left-color: #2271b1; }
-.wpcpm-sponsor .wpcpm-dashboard__message--warning { border-left-color: #996800; }
+/* Each tone colors the edge the width above is set on, the line's start (Scan release 2). */
+.wpcpm-sponsor .wpcpm-dashboard__message--success { border-inline-start-color: #1a7f37; }
+.wpcpm-sponsor .wpcpm-dashboard__message--error { border-inline-start-color: #b32d2e; }
+.wpcpm-sponsor .wpcpm-dashboard__message--info { border-inline-start-color: #2271b1; }
+.wpcpm-sponsor .wpcpm-dashboard__message--warning { border-inline-start-color: #996800; }
 
 /* The profile card's two columns (1.96.7): the company's details on the left, its logo on the
    right, one column again on a narrow screen. The values of the student page's course columns. */

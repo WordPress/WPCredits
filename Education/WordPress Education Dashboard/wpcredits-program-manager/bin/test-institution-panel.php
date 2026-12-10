@@ -2722,6 +2722,7 @@ ck( 'messages() names every slug the contract lists',
 		'agreement-too-big',
 		'agreement-not-pdf',
 		'agreement-encrypted',
+		'agreement-protection-unread',
 		'agreement-launch',
 		'agreement-in-review',
 		'agreement-declare',
@@ -2736,6 +2737,16 @@ ck( 'messages() names every slug the contract lists',
 		'agreement-name',
 	), $named ) ),
 	array() );
+
+// Scan release 2 (IDB-01): a PDF whose protection the scan cannot read is refused in words of its own, true for it,
+// at the file box; one that needs a password keeps the sentence it had, which is true for it.
+ck( 'a PDF whose protection the scan cannot read is refused in its own sentence, at the file box, beside the password one', array(
+	WPCPM_Institution_Panel::messages()['agreement-protection-unread'] ?? null,
+	WPCPM_Institution_Panel::messages()['agreement-encrypted'][1] ?? null,
+), array(
+	array( 'error', 'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.' ),
+	'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.',
+) );
 
 // Site mode (release 2): an acceptance for a school the site's list no longer holds has words of its own,
 // not the ones of a document somebody else decided.
@@ -3671,8 +3682,8 @@ $t21_cases['accepted, representative, undated']   = array( 'accepted', 'represen
 // listed, a closed stage) came after it
 // (release 2, site mode), so the old branch has no drawing of them to hold the parts to; their words are pinned in the
 // outcomes block above.
-// `agreement-reinstate-left` (1.123.102) came after it too.
-foreach ( array_diff( array_keys( WPCPM_Institution_Panel::messages() ), array( 'agreement-unlisted', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam', 'agreement-reinstate-left', 'agreement-reinstate-unlisted' ) ) as $t21_slug ) {
+// `agreement-reinstate-left` (1.123.102) came after it too, and so did `agreement-protection-unread` (Scan release 2).
+foreach ( array_diff( array_keys( WPCPM_Institution_Panel::messages() ), array( 'agreement-unlisted', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam', 'agreement-reinstate-left', 'agreement-reinstate-unlisted', 'agreement-protection-unread' ) ) as $t21_slug ) {
 	$t21_cases[ 'message ' . $t21_slug . ', none, administrator' ] = array( 'none', 'administrator', $t21_slug, '' );
 }
 foreach ( array( 'agreement-not-pdf', 'agreement-declare', 'agreement-kind', 'agreement-name', 'agreement-name-brackets', 'agreement-too-big', 'agreement-uploaded' ) as $t21_slug ) {

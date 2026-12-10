@@ -39,13 +39,21 @@
  *   The institution combo sets its select and sends no `change`, so the
  *   select is read again after a click, a key or a blur in the form as well as on `change`;
  * - `data-wpcpm-confirm` on a form or on a submit control is a question asked with
- *   `window.confirm()` before the form posts, and a No posts nothing. It is read for any form on
- *   the page when that form is submitted, including one inserted after the page loaded;
+ *   `window.confirm()` before the form posts, and a No posts nothing. A yes adds the hidden field
+ *   `wpcpm_confirmed` to the form, so a handler guarded by `WPCPM_Request::ask_first()` does not ask
+ *   again on a page of its own (Scan release 2). It is read for any form on the page when that form
+ *   is submitted, including one inserted after the page loaded;
  * - `.wpcpm-errors`, a refused form's error summary, or else `data-wpcpm-card-message`, the outcome
  *   a card's handler left in its card, takes the focus when the page loads (1.123.58).
  */
 ( function () {
 	'use strict';
+
+	/*
+	 * The field a yes adds to its form: `WPCPM_Request::CONFIRMED`, the one name the server reads
+	 * (bin/test-confirm.php pins the two together).
+	 */
+	var CONFIRMED_FIELD = 'wpcpm_confirmed';
 
 	function ready( fn ) {
 		if ( 'loading' !== document.readyState ) {
@@ -537,7 +545,35 @@
 
 		if ( question && ! window.confirm( question ) ) {
 			event.preventDefault();
+			return;
 		}
+
+		if ( question ) {
+			markConfirmed( form );
+		}
+	}
+
+	/**
+	 * Leave the mark of a yes on the form, so the server does not ask again (Scan release 2): a hidden
+	 * `CONFIRMED_FIELD` of 1, added once. A handler that guards its press with `WPCPM_Request::ask_first()`
+	 * goes on when the mark is posted and asks on a page of its own when it is not, which is what a
+	 * press with scripts off gets. The mark is a yes, never a permission: the handler's capability and
+	 * nonce still decide.
+	 *
+	 * @param {HTMLFormElement} form The form the yes was for.
+	 */
+	function markConfirmed( form ) {
+		var input;
+
+		if ( form.querySelector( 'input[name="' + CONFIRMED_FIELD + '"]' ) ) {
+			return;
+		}
+
+		input = document.createElement( 'input' );
+		input.setAttribute( 'type', 'hidden' );
+		input.setAttribute( 'name', CONFIRMED_FIELD );
+		input.setAttribute( 'value', '1' );
+		form.appendChild( input );
 	}
 
 	/**

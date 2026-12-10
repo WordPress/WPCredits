@@ -69,7 +69,7 @@
 *When:* an *Approved* sponsor has no account yet, or someone at the company needs access or has left.
 
 1. Open `WPCredits Program > Sponsors`, tab **Accounts**, view **No account**.
-2. Find the sponsor. Its row says **Ready** when it can get an account.
+2. Find the sponsor. Its row says **Ready** when it can get an account, and, when an account already uses its address, that this account will be attached and can then open the Sponsor Dashboard.
 3. Press **Create account** under its name. For several, tick them, choose **Create account** under **Bulk actions** and press **Apply**.
 4. To add another person, press **Manage accounts** for the sponsor.
 5. Type the person's email address and press **Attach account**.
@@ -113,7 +113,7 @@
 
 1. Open `WPCredits Program > Sponsors`, tab **Agreements**, and find the sponsor.
 2. To record a copy the program already holds, paste its link from the program's Drive folder, add the signing day if you know it, and press **Record it as on file**.
-3. To end an agreement, write why in the box and press **Take it out of force**.
+3. To end an agreement, write why in the box and press **Take it out of force**. It asks first, naming the company and how many of its accounts get your note.
 4. To put one back, press **Reinstate** under **Out of force** on the **Sponsor Collaboration Agreements** row of `Administrator Dashboard > Overview`, and confirm. The row is shown only while an agreement waits for review.
 
 **What happens next**

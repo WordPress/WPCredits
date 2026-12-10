@@ -707,6 +707,8 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-sponsor-agreement-card.php'            => array( 'sponsor-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-agreement.php'                 => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-application.php'               => array( 'admin', 'administrator-dashboard' ),
+	// Approve this report, a button of the editor's own form on the Institution Dashboard (Scan release 2).
+	'includes/modules/class-wpcpm-semester-report-screen.php'            => array( 'institution-dashboard' ),
 	// Run anyway, on the Mentors and Students screens' Sync tabs (1.123.58).
 	'includes/modules/class-wpcpm-sync-module.php'                       => array( 'admin' ),
 	// Leave is drawn wherever the list or an event's actions are: the Administrator Dashboard's Events

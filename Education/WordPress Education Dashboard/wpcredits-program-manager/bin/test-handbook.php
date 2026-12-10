@@ -4955,6 +4955,11 @@ $GLOBALS['uid'] = 4;
 $_GET           = array( 'page' => 'wpcpm-handbook', 'wpcpm_ask' => $weekly_q );
 script( $weekly_words, $friday );
 $try_linked = $try_box();
+// Scan release 2 (BRW-04): the question box has a label bound to it, not its placeholder alone.
+ck( 'the Try a question box is named by a label bound to it, and its placeholder stays an example', array(
+	1 === preg_match( '#<label for="wpcpm-try-ask">Your question</label> <input type="search" id="wpcpm-try-ask" name="wpcpm_ask" value="[^"]*" class="regular-text" placeholder="How does a student get their certificate\?" />#', $try_linked ),
+	substr_count( $try_linked, 'id="wpcpm-try-ask"' ),
+), array( true, 1 ) );
 ck( 'the Try a question box is held the same way: a link without the nonce fills the box and asks nothing',
     array( $GLOBALS['model_calls'], false !== strpos( $try_linked, esc_html( $press_ask ) ), false !== strpos( $try_linked, $nonce_field ), false !== strpos( $try_linked, 'Every Friday.' ) ),
     array( array(), true, true, false ) );

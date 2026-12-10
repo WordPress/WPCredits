@@ -298,6 +298,13 @@ class WPCPM_Institution_Application {
 	 */
 	const META_EMAIL = '_wpcpm_app_email';
 
+	/**
+	 * How many open applications a new one's name is compared with, the oldest first (Scan release 2, FORM-21): the
+	 * Institutions screen's queue draws the same fifty, so the duplicate flagged is one a manager sees beside it. The
+	 * address is asked of the database instead, whatever the queue holds.
+	 */
+	const DUPLICATE_WINDOW = 50;
+
 	/** Post meta: when the applicant confirmed the address by following the link. */
 	const META_VERIFIED = '_wpcpm_app_verified';
 
@@ -2782,13 +2789,44 @@ class WPCPM_Institution_Application {
 			return false;
 		}
 
-		foreach ( self::applications( array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO ) ) as $application ) {
-			if ( '' !== $hash && (string) get_post_meta( $application->ID, self::META_EMAIL, true ) === $hash ) {
+		$open = array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO );
+
+		// The address is asked of the database, one row at most, as a student's registration asks by its hash (Scan
+		// release 2, FORM-21): a flood of open applications costs a sender nothing.
+		if ( '' !== $hash ) {
+			$same = get_posts(
+				array(
+					'post_type'   => self::POST_TYPE,
+					'post_status' => 'private',
+					'numberposts' => 1,
+					'fields'      => 'ids',
+					'meta_query'  => array(
+						array(
+							'key'     => self::META_STATE,
+							'value'   => $open,
+							'compare' => 'IN',
+						),
+						array(
+							'key'     => self::META_EMAIL,
+							'value'   => $hash,
+							'compare' => '=',
+						),
+					),
+				)
+			);
+
+			if ( ! empty( $same ) ) {
 				return true;
 			}
+		}
 
-			if ( '' !== $key && trim( mb_strtolower( (string) $application->post_title ) ) === $key ) {
-				return true;
+		// The name is compared as the live search compares it, lowercased and trimmed, which no query does, so on the
+		// oldest DUPLICATE_WINDOW open applications alone.
+		if ( '' !== $key ) {
+			foreach ( self::applications( $open, self::DUPLICATE_WINDOW ) as $application ) {
+				if ( trim( mb_strtolower( (string) $application->post_title ) ) === $key ) {
+					return true;
+				}
 			}
 		}
 

@@ -4248,7 +4248,7 @@
 <li>Open <code>WPCredits Program &gt; Sponsors</code>, tab <strong>Accounts</strong>, view <strong>No account</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>Find the sponsor. Its row says <strong>Ready</strong> when it can get an account.</li>
+<li>Find the sponsor. Its row says <strong>Ready</strong> when it can get an account, and, when an account already uses its address, that this account will be attached and can then open the Sponsor Dashboard.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Press <strong>Create account</strong> under its name. For several, tick them, choose <strong>Create account</strong> under <strong>Bulk actions</strong> and press <strong>Apply</strong>.</li>
@@ -4384,7 +4384,7 @@
 <li>To record a copy the program already holds, paste its link from the program's Drive folder, add the signing day if you know it, and press <strong>Record it as on file</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>To end an agreement, write why in the box and press <strong>Take it out of force</strong>.</li>
+<li>To end an agreement, write why in the box and press <strong>Take it out of force</strong>. It asks first, naming the company and how many of its accounts get your note.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>To put one back, press <strong>Reinstate</strong> under <strong>Out of force</strong> on the <strong>Sponsor Collaboration Agreements</strong> row of <code>Administrator Dashboard &gt; Overview</code>, and confirm. The row is shown only while an agreement waits for review.</li>
@@ -9168,7 +9168,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Mark</th><th>What it means</th></tr></thead><tbody><tr><td><em>overdue</em></td><td>An application or agreement waited longer than <strong>Agreement review</strong> (<code>WPCredits Program &gt; Settings</code>, tab <strong>Institutions</strong>; 3 days by default). A request waited over 14 days.</td></tr><tr><td><em>held</em></td><td>The anti-spam checks held the application.</td></tr><tr><td><em>possible duplicate</em></td><td>Another application in the queue names the same institution or address. Nothing is merged.</td></tr><tr><td><em>approval stopped partway</em></td><td>Approving stopped after the Airtable record was made. Press <strong>Approve</strong> again to finish.</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Mark</th><th>What it means</th></tr></thead><tbody><tr><td><em>overdue</em></td><td>An application or agreement waited longer than <strong>Agreement review</strong> (<code>WPCredits Program &gt; Settings</code>, tab <strong>Institutions</strong>; 3 days by default). A request waited over 14 days.</td></tr><tr><td><em>held</em></td><td>The anti-spam checks held the application.</td></tr><tr><td><em>possible duplicate</em></td><td>Another open application has the same address, or one of the 50 oldest names the same institution. Nothing is merged.</td></tr><tr><td><em>approval stopped partway</em></td><td>Approving stopped after the Airtable record was made. Press <strong>Approve</strong> again to finish.</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:list -->
@@ -9429,7 +9429,7 @@
 <li>Each row: <strong>Institution</strong> (it opens the report), <strong>Semester</strong>, <strong>State</strong>, <strong>Drafted</strong> (<em>by the site</em> or <em>by an Administrator</em>) and <strong>Last edited</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li><strong>Ask the students</strong> writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days.</li>
+<li><strong>Ask the students</strong> writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days. Since 1.123.112 it first asks whether to go on, with how many students it writes to.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li><strong>Due for drafting</strong>: the semesters the nightly job would draft, each with <strong>Draft now</strong>.</li>
@@ -9663,7 +9663,7 @@
 <!-- /wp:list -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Mark on an application</th><th>What it means</th></tr></thead><tbody><tr><td><em>held</em></td><td>The anti-spam checks held it</td></tr><tr><td><em>possible duplicate</em></td><td>Another one in the queue names the same company or address</td></tr><tr><td><em>already on the site</em></td><td>A sponsor with this name or website exists</td></tr><tr><td><em>already an account</em></td><td>The contact address belongs to an account here</td></tr><tr><td><em>approval half done</em></td><td>An earlier <strong>Approve</strong> stopped. Press <strong>Approve</strong> again to finish</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Mark on an application</th><th>What it means</th></tr></thead><tbody><tr><td><em>held</em></td><td>The anti-spam checks held it</td></tr><tr><td><em>possible duplicate</em></td><td>Another open one has the same address, or one of the 50 oldest names the same company</td></tr><tr><td><em>already on the site</em></td><td>A sponsor with this name or website exists</td></tr><tr><td><em>already an account</em></td><td>The contact address belongs to an account here</td></tr><tr><td><em>approval half done</em></td><td>An earlier <strong>Approve</strong> stopped. Press <strong>Approve</strong> again to finish</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -9879,7 +9879,7 @@
 <!-- wp:list -->
 <ul class="wp-block-list">
 <!-- wp:list-item -->
-<li>The columns: <strong>Sponsor</strong>, <strong>Offer</strong> (the sponsor's primary offer is marked <strong>(primary)</strong>), <strong>Kind</strong>, <strong>State</strong>, <strong>Available</strong>, <strong>Claimed</strong>, <strong>Void</strong>, <strong>Warns at</strong> and <strong>Last day</strong>.</li>
+<li>The columns: <strong>Sponsor</strong>, <strong>Offer</strong> (the sponsor's primary offer is marked <strong>(primary)</strong>), <strong>Kind</strong>, <strong>State</strong>, <strong>Available</strong>, <strong>Claimed</strong>, <strong>Void</strong>, <strong>Warns at</strong> and <strong>Last day</strong>. A shared offer has no codes, so its <strong>Available</strong>, <strong>Claimed</strong>, <strong>Void</strong> and <strong>Warns at</strong> are left empty.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li><strong>Claimed by</strong>: each person's name, address, date and the code's last four characters, with <strong>Void</strong>.</li>
@@ -9888,7 +9888,7 @@
 <li><strong>Void</strong> asks first, then lets the person claim again. The code stays void in the count.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>A sponsor with an account and no offer gets <strong>Create the first offer for</strong> and its name. It makes a draft.</li>
+<li>Under <strong>Sponsors with no offer yet</strong>, a sponsor with an account and no offer gets <strong>Create the first offer for</strong> and its name. It makes a draft.</li>
 <!-- /wp:list-item -->
 </ul>
 <!-- /wp:list -->

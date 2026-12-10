@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.111
+Stable tag: 1.123.112
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.112 =
+
+Scan release 2, part one.
+
+* A press that cannot be taken back asks first even with scripts off: a page names what it acts on and whom it reaches, with one button that does it and a way back. Deleting a sponsor application, withdrawing an uploaded agreement, canceling an event, removing a sponsor report's PDF, voiding a claim and removing a sponsor's account each ask.
+* The semester report's Approve saves what the editor holds before it approves, and asks first, naming the institution, the semester and how many accounts are emailed. Ask the students asks too, with how many it writes to.
+* The call calendar names the time zone its times are in, and offers the device's zone with one press.
+* A signed or edit-restricted PDF that opens without a password is accepted, with a note for the reviewer; one that needs a password, or whose protection cannot be checked, is refused in words true for it.
+* On the Sponsors screen, Take it out of force asks first, naming the company and how many of its accounts get the note. Void, Remove, Take it out of force, Record it as on file and each queue's Open on the Administrator Dashboard name what they act on for a screen reader, and so do Remove and Re-add on the Institutions screen. The No account view says when an address already has an account, which Create account then attaches; the Attach account box shows its label, the seed buttons have a heading, and a shared offer's counts are left empty.
+* On the Sponsor Dashboard, each offer's buttons, each waiting post's and the mentor tiles' name their item for a screen reader, a mentor's photo no longer repeats the name beside it, and a message's edge and a card's action follow the writing direction. The sponsor application form's level choices and logo files are named groups. The Need help? question box has a label.
+* The sponsor applications queue reads only the rows it shows and counts to 200, and the sponsor and institution application forms check for a second application from one address without reading every open application.
 
 = 1.123.111 =
 

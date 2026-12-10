@@ -328,6 +328,12 @@ class WPCPM_Sponsor_Application {
 	const QUEUE_MAX = 50;
 
 	/**
+	 * How far the queue card counts what is waiting (Scan release 2, SPA-06): past it the card says "more than", as the
+	 * institution queue's count does, so a flood on the form is never counted row by row on every load.
+	 */
+	const COUNT_MAX = 200;
+
+	/**
 	 * The daily retention run, which deletes what the three application settings say to.
 	 *
 	 * The institution queue's three settings, reused (spec 9.2): `application_spam_days`,
@@ -1412,9 +1418,18 @@ class WPCPM_Sponsor_Application {
 			// label, so what is stored never depends on how a label is worded. Optional in its
 			// spec, so no radio carries `required` and the label carries no mark.
 			printf(
-				'<span class="wpcpm-field__label">%1$s%2$s</span>',
+				'<span class="wpcpm-field__label" id="%1$s-label">%2$s%3$s</span>',
+				esc_attr( $id ),
 				esc_html( $spec['label'] ),
 				$required_mark // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from a literal and esc_html__() above.
+			);
+
+			// One group the question names, with its hint and problem (Scan release 2, FORM-03); it carries the
+			// question's id, so the summary's link to the question lands on it.
+			printf(
+				'<div role="radiogroup" id="%1$s" aria-labelledby="%1$s-label"%2$s>',
+				esc_attr( $id ),
+				$invalid . $describedby // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Literals and the escaped id above.
 			);
 
 			$picked = is_scalar( $value ) ? (string) $value : '';
@@ -1429,6 +1444,8 @@ class WPCPM_Sponsor_Application {
 					esc_html( $label )
 				);
 			}
+
+			echo '</div>';
 
 			// What each level includes, after the radios and before the hint (1.123.24), and the
 			// hint, which says less while the section says it.
@@ -1451,8 +1468,11 @@ class WPCPM_Sponsor_Application {
 			// The two file controls are named for the halves and not for the hashed column key:
 			// the logo question posts nothing under its own key, so the key would be a hash in
 			// an id that a support message has to be able to quote. The hint and the problem
-			// keep the hashed id above, which is what `aria-describedby` points at.
+			// keep the hashed id above, which is what `aria-describedby` points at. The two are one group the
+			// question names (Scan release 2, FORM-14).
+			printf( '<div role="group" aria-labelledby="%s">', esc_attr( $id ) );
 			self::render_logo_inputs( $says, $problems );
+			echo '</div>';
 		} else {
 			printf(
 				'<label for="%1$s">%2$s%3$s</label>',
@@ -2809,13 +2829,21 @@ class WPCPM_Sponsor_Application {
 			return false;
 		}
 
-		foreach ( self::applications( array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO ) ) as $application ) {
-			if ( '' !== $hash && (string) get_post_meta( $application->ID, self::META_EMAIL, true ) === $hash ) {
-				return true;
-			}
+		$open = array( self::STATE_NEW, self::STATE_HELD, self::STATE_INFO );
 
-			if ( '' !== $key && trim( mb_strtolower( self::name_of( self::fields_of( $application ) ) ) ) === $key ) {
-				return true;
+		// The address is asked of the database, one row at most, as a student's registration asks by its hash (Scan
+		// release 2, FORM-21): a flood of open applications costs a sender nothing.
+		if ( '' !== $hash && array() !== self::open_with_email( $open, $hash ) ) {
+			return true;
+		}
+
+		// The name sits inside the stored answers, which no query can compare, so it is compared on the open
+		// applications the queue card shows, the oldest QUEUE_MAX: the duplicate a manager can see beside it.
+		if ( '' !== $key ) {
+			foreach ( self::applications( $open, self::QUEUE_MAX ) as $application ) {
+				if ( trim( mb_strtolower( self::name_of( self::fields_of( $application ) ) ) ) === $key ) {
+					return true;
+				}
 			}
 		}
 
@@ -2904,15 +2932,50 @@ class WPCPM_Sponsor_Application {
 	}
 
 	/**
-	 * Every application in one of the given states, oldest first.
+	 * The open application with this hashed address, as an ID, or none: one row at most.
+	 *
+	 * @param array  $states The open states.
+	 * @param string $hash   `wp_hash()` of the lowercased address.
+	 * @return int[]
+	 */
+	private static function open_with_email( array $states, $hash ) {
+		return array_map(
+			'intval',
+			(array) get_posts(
+				array(
+					'post_type'   => self::POST_TYPE,
+					'post_status' => 'private',
+					'numberposts' => 1,
+					'fields'      => 'ids',
+					'meta_query'  => array(
+						array(
+							'key'     => self::META_STATE,
+							'value'   => $states,
+							'compare' => 'IN',
+						),
+						array(
+							'key'     => self::META_EMAIL,
+							'value'   => (string) $hash,
+							'compare' => '=',
+						),
+					),
+				)
+			)
+		);
+	}
+
+	/**
+	 * The applications in one of the given states, oldest first, as many as the limit allows (Scan release 2, SPA-06),
+	 * the institution queue's own reading.
 	 *
 	 * @param array $states States to include.
+	 * @param int   $limit  Most rows to read, or 0 for every one of them.
 	 * @return WP_Post[]
 	 */
-	public static function applications( $states ) {
+	public static function applications( $states, $limit = 0 ) {
 		$found = array();
 
-		foreach ( self::query( $states, 'all' ) as $post ) {
+		foreach ( self::query( $states, 'all', (int) $limit ) as $post ) {
 			if ( $post instanceof WP_Post ) {
 				$found[] = $post;
 			}
@@ -3861,6 +3924,33 @@ class WPCPM_Sponsor_Application {
 	}
 
 	/**
+	 * Delete for good's question, for its form and for the server's own page alike.
+	 *
+	 * Two sentences, chosen by the state: `forget()` deletes the logo files of an application nobody
+	 * approved and leaves an approved one's, because those are the sponsor's logo in the Media Library.
+	 *
+	 * @param WP_Post $post  The application.
+	 * @param string  $state Its state.
+	 * @return string
+	 */
+	private static function purge_question( WP_Post $post, $state ) {
+		$name = self::stored_name( $post );
+		$name = '' !== $name ? $name : self::reference_of( $post );
+
+		return self::STATE_APPROVED === $state
+			? sprintf(
+				/* translators: %s: company name. */
+				__( 'Delete the application from %s for good? Every answer on it goes and only its reference and the date are kept; its logo files stay in the Media Library as the sponsor\'s logo. This cannot be undone.', 'wpcredits-program-manager' ),
+				$name
+			)
+			: sprintf(
+				/* translators: %s: company name. */
+				__( 'Delete the application from %s for good? Every answer on it goes and its logo files go with it; only its reference and the date are kept. This cannot be undone.', 'wpcredits-program-manager' ),
+				$name
+			);
+	}
+
+	/**
 	 * Delete one decided application for good, and log that it happened.
 	 *
 	 * No half-done guard, and none is possible: `is_half_done()` is true only for a row in one
@@ -3873,6 +3963,16 @@ class WPCPM_Sponsor_Application {
 		if ( ! in_array( self::state_of( $post ), self::purgeable_states(), true ) ) {
 			self::leave( 'sapp-state' );
 		}
+
+		// Scan release 2 (SPA-26): the question forms.js asks, asked here when the press came
+		// without the script's yes. The capability and the nonce `begin()` checked stay the guards.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::purge_question( $post, self::state_of( $post ) ),
+				'button'       => __( 'Delete for good', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_PURGE . '_' . (int) $post->ID,
+			)
+		);
 
 		// Read before the row goes, because the sentence differs by it: an approved
 		// application's attachments are the sponsor's logo and `forget()` leaves them where
@@ -4219,20 +4319,7 @@ class WPCPM_Sponsor_Application {
 					'action'  => self::ACTION_PURGE,
 					'label'   => __( 'Delete for good', 'wpcredits-program-manager' ),
 					'kind'    => 'danger',
-					// Two sentences, chosen by the state: `forget()` deletes the logo files of
-					// an application nobody approved and leaves an approved one's, because
-					// those are the sponsor's logo in the Media Library.
-					'confirm' => self::STATE_APPROVED === $state
-						? sprintf(
-							/* translators: %s: company name. */
-							__( 'Delete the application from %s for good? Every answer on it goes and only its reference and the date are kept; its logo files stay in the Media Library as the sponsor\'s logo. This cannot be undone.', 'wpcredits-program-manager' ),
-							$name
-						)
-						: sprintf(
-							/* translators: %s: company name. */
-							__( 'Delete the application from %s for good? Every answer on it goes and its logo files go with it; only its reference and the date are kept. This cannot be undone.', 'wpcredits-program-manager' ),
-							$name
-						),
+					'confirm' => self::purge_question( $post, $state ),
 				)
 			);
 		}
@@ -4282,10 +4369,12 @@ class WPCPM_Sponsor_Application {
 			return;
 		}
 
-		$place  = array_search( (int) $post->ID, array_map( 'intval', (array) self::query( self::open_states(), 'ids' ) ), true );
+		// Read off the card's own window, never every open id (Scan release 2, SPA-06): an open application outside the
+		// oldest LIMIT is past it; one in a state no decision writes is in neither.
 		$window = (int) WPCPM_Administrators_Cards::LIMIT;
+		$place  = array_search( (int) $post->ID, array_map( 'intval', (array) self::query( self::open_states(), 'ids', $window ) ), true );
 
-		if ( false !== $place && $place >= $window ) {
+		if ( false === $place && in_array( $state, self::open_states(), true ) ) {
 			printf(
 				'<p>%s</p>',
 				esc_html(
@@ -4527,7 +4616,7 @@ class WPCPM_Sponsor_Application {
 	public static function queue_facts( $limit = self::QUEUE_MAX ) {
 		$rows = array();
 
-		foreach ( array_slice( self::applications( self::open_states() ), 0, max( 1, (int) $limit ) ) as $post ) {
+		foreach ( self::applications( self::open_states(), max( 1, (int) $limit ) ) as $post ) {
 			$fields  = self::fields_of( $post );
 			$email   = self::email_of( $fields );
 			$signals = self::signals_of( $post );
@@ -4587,22 +4676,36 @@ class WPCPM_Sponsor_Application {
 	 * @param string $screen_url The Sponsors screen's URL, which the Open links carry.
 	 */
 	public static function render_queue( $screen_url ) {
-		$open    = self::applications( self::open_states() );
-		$waiting = count( $open );
-		$rows    = array_slice( $open, 0, self::QUEUE_MAX );
+		// The rows drawn as posts, and the count as IDs that stop past COUNT_MAX (Scan release 2, SPA-06).
+		$rows    = self::applications( self::open_states(), self::QUEUE_MAX );
+		$waiting = self::pending_count( self::COUNT_MAX + 1 );
+		$beyond  = $waiting > self::COUNT_MAX;
 
 		echo '<div class="wpcpm-card" id="wpcpm-sponsor-applications">';
 		printf(
 			'<h2>%1$s <span class="wpcpm-count">%2$s</span></h2>',
 			esc_html__( 'Sponsor applications', 'wpcredits-program-manager' ),
-			esc_html( number_format_i18n( $waiting ) )
+			/* translators: %s: the largest number the queue counts to. */
+			esc_html( $beyond ? sprintf( __( '%s+', 'wpcredits-program-manager' ), number_format_i18n( self::COUNT_MAX ) ) : number_format_i18n( $waiting ) )
 		);
 		echo '<p class="description">' . esc_html__( 'Companies that applied through the form on the site, oldest first. Open one to read its answers, its logo files and what the site already holds. Applications are decided on the Administrator Dashboard, and one past the oldest it lists is decided here; approving creates the sponsor record, the account, the category, the logo record and the first offer in one press.', 'wpcredits-program-manager' ) . '</p>';
 
 		if ( empty( $rows ) ) {
 			echo '<p>' . esc_html__( 'Nothing is waiting. New applications appear here.', 'wpcredits-program-manager' ) . '</p>';
 		} else {
-			if ( count( $rows ) < $waiting ) {
+			if ( $beyond ) {
+				printf(
+					'<p class="description">%s</p>',
+					esc_html(
+						sprintf(
+							/* translators: 1: how many rows are drawn, 2: the largest number the queue counts to. */
+							__( 'Showing the oldest %1$s of more than %2$s. The list stops there so that a burst of applications cannot make this screen too slow to open; as these are decided on the Administrator Dashboard, the next of them take their place.', 'wpcredits-program-manager' ),
+							number_format_i18n( count( $rows ) ),
+							number_format_i18n( self::COUNT_MAX )
+						)
+					)
+				);
+			} elseif ( count( $rows ) < $waiting ) {
 				printf(
 					'<p class="description">%s</p>',
 					esc_html(

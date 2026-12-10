@@ -49,6 +49,12 @@ final class WPCPM_Semester_Report_Screen {
 
 	/** The `admin_post_` action that approves a draft, which is when the institution first sees it. */
 	const ACTION_APPROVE = 'wpcpm_report_approve';
+
+	/**
+	 * The editor form's field for the approve nonce (Scan release 2, INS-03): Approve is a button of the editor's own
+	 * form, whose `_wpnonce` is the save's, so the approve nonce travels beside it under a name of its own.
+	 */
+	const FIELD_APPROVE_NONCE = 'wpcpm_approve_nonce';
 	/** The `admin_post_` action a program manager presses to draft one institution's cohort now. */
 	const ACTION_DRAFT = 'wpcpm_report_draft';
 	/** The daily job that drafts every cohort that is due. Scheduled by `WPCPM_Institutions::schedule_cron()`. */
@@ -124,6 +130,15 @@ final class WPCPM_Semester_Report_Screen {
 
 	/** User meta holding one editor's refused save, so a race cannot eat their paragraph. */
 	const META_STASH = 'wpcpm_report_stash';
+
+	/** What the asking's lock puts before the cohort in its name, so it is never the generation's lock (Scan release 2). */
+	const ASK_LOCK = 'ask|';
+
+	/**
+	 * How long, in seconds, typing kept for the question page's link back is offered (Scan release 2): ten minutes,
+	 * as long as the plugin keeps a refused form's typing (`WPCPM_Typed_Text::KEPT_FOR`).
+	 */
+	const ASKED_FOR = 600;
 
 	/** The mail log's labels: the consent request, a draft landing, an approval. */
 	const MAIL_CONTEXT  = 'report-consent';
@@ -986,13 +1001,18 @@ final class WPCPM_Semester_Report_Screen {
 		);
 		echo '</div>';
 
-		echo '<select name="cohort">';
+		// Bound to its label (Scan release 2, INS-04): the institution's field beside it has one from render_combo().
+		// In the same wrapper as that field, so the label sits above its select as Institution sits above its box;
+		// a flex item of its own in the picker's row, it hung beside the select at the row's bottom (the trial).
+		echo '<div class="wpcpm-admin-combo">';
+		printf( '<label for="wpcpm-draft-cohort">%s</label> ', esc_html__( 'Semester', 'wpcredits-program-manager' ) );
+		echo '<select id="wpcpm-draft-cohort" name="cohort">';
 
 		foreach ( $cohort_keys as $key ) {
 			printf( '<option value="%1$s">%2$s</option>', esc_attr( $key ), esc_html( WPCPM_Cohort::label( $key ) ) );
 		}
 
-		echo '</select>';
+		echo '</select></div>';
 
 		printf( '<button type="submit" class="button">%s</button>', esc_html__( 'Draft now', 'wpcredits-program-manager' ) );
 
@@ -1022,10 +1042,19 @@ final class WPCPM_Semester_Report_Screen {
 		// refused save is the one moment somebody has words on this page that the site does
 		// not hold, and telling them so after the boxes had already been repainted from the
 		// stored copy would be telling them their paragraph is gone.
-		$stash = self::stash_for( $post );
+		//
+		// Read only where the boxes are drawn: on a report that cannot be edited (approved since, by a colleague)
+		// the sentence would stand over nothing, and typing kept for the question page's link back would be spent
+		// on a page that cannot show it.
+		$stash = $may_edit ? self::stash_for( $post ) : array();
 
 		if ( ! empty( $stash ) ) {
 			$kept = __( 'The words below are the ones you last sent, which were not saved because a colleague had saved this report in the meantime. Read what they wrote, above, then save again to keep yours.', 'wpcredits-program-manager' );
+
+			// Kept for the question page's link back (Scan release 2): nobody saved in the meantime, they are simply not saved yet.
+			if ( isset( $stash['why'] ) && 'asked' === $stash['why'] ) {
+				$kept = __( 'The words below are the ones you typed before you were asked about approving. They are not saved yet: save the report, or approve it, to keep them.', 'wpcredits-program-manager' );
+			}
 
 			// A control's hint, which the print sheet leaves off the paper (`wpcpm-report-hint`), as today's print does.
 			echo WPCPM_UI::intro( $kept, '', '', '', self::HINT ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
@@ -1201,9 +1230,18 @@ final class WPCPM_Semester_Report_Screen {
 		// several equal people on one institution, so two of them can be writing the same
 		// paragraph at once. The value is what the post said when this page was drawn; the
 		// handler compares it and refuses rather than overwriting a colleague's save.
+		//
+		// Typing handed back after the question page (Scan release 2) was made on a page drawn earlier: the form
+		// says that page's moment, not this one's, so a colleague's save in between still refuses a save from here.
+		$drawn = (string) $post->post_modified_gmt;
+
+		if ( isset( $stash['why'], $stash['modified'] ) && 'asked' === $stash['why'] && '' !== (string) $stash['modified'] ) {
+			$drawn = (string) $stash['modified'];
+		}
+
 		printf(
 			'<input type="hidden" name="modified" value="%s" />',
-			esc_attr( (string) $post->post_modified_gmt )
+			esc_attr( $drawn )
 		);
 
 		foreach ( $sections as $key => $section ) {
@@ -1223,7 +1261,30 @@ final class WPCPM_Semester_Report_Screen {
 			)
 		);
 
-		echo WPCPM_UI::actions( array( $button ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+		// **Approve is a button of this form** (Scan release 2, INS-03). As a form of its own beside the editor it
+		// posted the report's ID and nothing else, so every word typed since the last Save was dropped without a word.
+		// Named `action` and printed after the form's hidden `action`, its value is the one admin-post.php reads, so
+		// the press posts every field of the editor to `handle_approve()`, scripts or not, which saves them by the
+		// save's own rules and then approves. The approve nonce travels under a name of its own, the form's
+		// `_wpnonce` being the save's.
+		printf(
+			'<input type="hidden" name="%1$s" value="%2$s" />',
+			esc_attr( self::FIELD_APPROVE_NONCE ),
+			esc_attr( wp_create_nonce( self::ACTION_APPROVE . '_' . (int) $post->ID ) )
+		);
+
+		$approve = WPCPM_UI::button(
+			array(
+				'label'   => __( 'Approve this report', 'wpcredits-program-manager' ),
+				'kind'    => 'secondary',
+				'name'    => 'action',
+				'value'   => self::ACTION_APPROVE,
+				'confirm' => self::approve_question( $post, $record ),
+				'side'    => 'front',
+			)
+		);
+
+		echo WPCPM_UI::actions( array( $button, $approve ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
 
 		echo '</form>';
 	}
@@ -1402,12 +1463,12 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
-	 * The buttons beside the form: print, re-read consent, and approve or reopen depending
-	 * on the report's state.
+	 * The buttons beside the form: print, re-read consent, and reopen an approved report.
 	 *
 	 * On the parts (design 6.3): one row of Print this report and Check the students' answers again (secondary), today's
-	 * sentence about asking, then the Decide row: Approve this report (primary) on a draft, Reopen for editing
-	 * (secondary) on an approved report, each acting at once as today, with no question.
+	 * sentence about asking, then, on an approved report, the Decide row with Reopen for editing (secondary), acting at
+	 * once. A draft has no Decide row since Scan release 2: Approve this report is a button of the editor's own form,
+	 * which saves what the editor holds first and then asks (`render_editor()`, `handle_approve()`).
 	 *
 	 * @param WP_Post $post   The report.
 	 * @param string  $state  `draft` or `approved`.
@@ -1449,6 +1510,14 @@ final class WPCPM_Semester_Report_Screen {
 
 		$row[] = self::button_form_parts( $refresh[0], $post->ID, $refresh[1], $refresh[2], $record );
 
+		// A draft's Approve is the editor's own button (`render_form()`, Scan release 2), so its Decide row would hold
+		// nothing more: only an approved report's Reopen is drawn here.
+		if ( WPCPM_Semester_Report::STATE_APPROVED !== $state ) {
+			echo WPCPM_UI::actions( $row ) . WPCPM_UI::intro( $asking, 'muted', '', '', self::HINT ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts.
+
+			return;
+		}
+
 		$post_id = (int) $post->ID;
 		$hidden  = self::hidden_fields( $decide[0] . '_' . $post_id, self::report_fields( $decide[0], $post_id ), true );
 
@@ -1461,7 +1530,7 @@ final class WPCPM_Semester_Report_Screen {
 					array(
 						'key'        => $decide[0],
 						'label'      => $decide[2],
-						'kind'       => WPCPM_Semester_Report::STATE_APPROVED === $state ? 'secondary' : 'primary',
+						'kind'       => 'secondary',
 						'form_attrs' => array(
 							'method'          => 'post',
 							'action'          => self::post_url( $record ),
@@ -1492,6 +1561,57 @@ final class WPCPM_Semester_Report_Screen {
 	}
 
 	/**
+	 * Approve's question, for the browser and the server's page alike (Scan release 2, INS-16): the institution, the
+	 * semester and how many of its accounts are emailed.
+	 *
+	 * @param WP_Post $post   The report.
+	 * @param string  $record Its institution.
+	 * @return string
+	 */
+	private static function approve_question( WP_Post $post, $record ) {
+		$accounts = 0;
+
+		foreach ( WPCPM_Institution_Members::members_of( $record ) as $member ) {
+			if ( $member instanceof WP_User ) {
+				++$accounts;
+			}
+		}
+
+		$name     = self::institution_name( $record );
+		$semester = WPCPM_Cohort::label( self::cohort_of( $post ) );
+
+		if ( $accounts < 1 ) {
+			return sprintf(
+				/* translators: 1: the institution's name, 2: the semester, such as January to June 2026. */
+				__( 'Approve the report for %1$s, %2$s? The institution can then read and download it. It has no account to email, so send the PDF by hand.', 'wpcredits-program-manager' ),
+				$name,
+				$semester
+			);
+		}
+
+		return sprintf(
+			/* translators: 1: the institution's name, 2: the semester, such as January to June 2026, 3: a number of accounts. */
+			_n( 'Approve the report for %1$s, %2$s? The institution can then read and download it, and %3$s of its accounts is emailed.', 'Approve the report for %1$s, %2$s? The institution can then read and download it, and %3$s of its accounts are emailed.', $accounts, 'wpcredits-program-manager' ),
+			$name,
+			$semester,
+			number_format_i18n( $accounts )
+		);
+	}
+
+	/**
+	 * An institution's name as the index holds it, or its record ID when the index has none.
+	 *
+	 * @param string $record Institutions record ID.
+	 * @return string
+	 */
+	private static function institution_name( $record ) {
+		$row  = class_exists( 'WPCPM_Institutions_Index' ) ? WPCPM_Institutions_Index::row( $record ) : null;
+		$name = is_array( $row ) && isset( $row['name'] ) ? trim( (string) $row['name'] ) : '';
+
+		return '' !== $name ? $name : (string) $record;
+	}
+
+	/**
 	 * A one-button form posting to `admin-post.php` with a nonce keyed to the report.
 	 *
 	 * @param string $action  The `admin_post_` action.
@@ -1509,7 +1629,9 @@ final class WPCPM_Semester_Report_Screen {
 
 		echo self::hidden_fields( $action . '_' . (int) $post_id, self::report_fields( $action, $post_id ), false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in hidden_fields().
 
-		printf( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">%s</button>', esc_html( $label ) );
+		// Core's button: this form is drawn on the Institutions screen in wp-admin alone (`render_ask_form()`), where
+		// the front end's class has no rule (Scan release 2, BRW-03, INS-18).
+		printf( '<button type="submit" class="button">%s</button>', esc_html( $label ) );
 
 		echo '</form>';
 	}
@@ -2398,6 +2520,18 @@ final class WPCPM_Semester_Report_Screen {
 			self::bounce( 'is-approved', array(), self::cohort_of( $post ), $record );
 		}
 
+		self::write_values( $post, $record );
+		self::leave( 'saved', array(), self::cohort_of( $post ), $record );
+	}
+
+	/**
+	 * Write what the editor posted, by the save's rules: refused with the typing kept when a colleague saved since
+	 * the page was drawn. Shared by Save and by Approve, which saves the editor's fields first (Scan release 2, INS-03).
+	 *
+	 * @param WP_Post $post   The report, its nonce and its state checked by the caller.
+	 * @param string  $record Its institution.
+	 */
+	private static function write_values( WP_Post $post, $record ) {
 		$values = self::submitted_values( $post );
 
 		// **The stale-save fence.** Decision 13 puts several equal people on one institution.
@@ -2435,7 +2569,6 @@ final class WPCPM_Semester_Report_Screen {
 		);
 
 		self::clear_stash();
-		self::leave( 'saved', array(), self::cohort_of( $post ), $record );
 	}
 
 	/**
@@ -2641,7 +2774,10 @@ final class WPCPM_Semester_Report_Screen {
 	 * full must not be published on the strength of a draft that could.
 	 */
 	public static function handle_approve() {
-		$post   = self::state_target( self::ACTION_APPROVE );
+		// Pressed in the editor (Scan release 2, INS-03), the press carries the editor's fields: the stale-save fence's
+		// `modified` among them, and the approve nonce under its own name beside the save's.
+		$editor = '' !== WPCPM_Request::posted_text( 'modified' );
+		$post   = self::state_target( self::ACTION_APPROVE, $editor ? self::FIELD_APPROVE_NONCE : '_wpnonce' );
 		$cohort = self::cohort_of( $post );
 		$record = WPCPM_Semester_Report::institution_of( $post );
 
@@ -2649,10 +2785,35 @@ final class WPCPM_Semester_Report_Screen {
 			self::bounce( 'is-approved', array(), $cohort, $record );
 		}
 
+		if ( $editor ) {
+			check_admin_referer( self::ACTION_SAVE . '_' . $post->ID );
+		}
+
+		// INS-16: approving mails the institution's accounts, so it asks first; with scripts off on a page of its own.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::approve_question( $post, $record ),
+				'button'       => __( 'Approve this report', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_APPROVE . '_' . $post->ID,
+				'nonce_name'   => $editor ? self::FIELD_APPROVE_NONCE : '_wpnonce',
+				'to'           => self::post_url( $record ),
+				// The page's link back is a fresh load of the editor: what was typed is kept first, as a refused save's is.
+				'keep'         => $editor ? static function () use ( $post ) {
+					self::stash( $post, self::submitted_values( $post ), 'asked' );
+				} : null,
+			)
+		);
+
+		// What the editor held at the press is saved first, by the save's own rules: a colleague's save since the
+		// page was drawn refuses it with the typing kept, and nothing is approved.
+		if ( $editor ) {
+			self::write_values( $post, $record );
+		}
+
 		$consent = WPCPM_Semester_Report::consent_check( $post );
 
 		if ( is_wp_error( $consent ) ) {
-			self::bounce( 'approve-failed', array( 'why' => self::why_for_viewer( $consent ) ), $cohort, $record );
+			self::bounce( $editor ? 'saved-not-approved' : 'approve-failed', array( 'why' => self::why_for_viewer( $consent ) ), $cohort, $record );
 		}
 
 		WPCPM_Semester_Report::approve( $post, get_current_user_id() );
@@ -2707,10 +2868,12 @@ final class WPCPM_Semester_Report_Screen {
 	 * against that school and gets the one refusal. The decision is cheap and is made before
 	 * the nonce, and the nonce is keyed to the report.
 	 *
-	 * @param string $action The `admin_post_` action, for the nonce.
+	 * @param string $action     The `admin_post_` action, for the nonce.
+	 * @param string $nonce_name The field the nonce is posted in: `_wpnonce`, or the approve nonce's own field when
+	 *                           Approve is pressed in the editor (Scan release 2).
 	 * @return WP_Post The report; a refusal never returns.
 	 */
-	private static function state_target( $action ) {
+	private static function state_target( $action, $nonce_name = '_wpnonce' ) {
 		$post = self::posted_report();
 
 		if ( ! $post instanceof WP_Post ) {
@@ -2723,7 +2886,7 @@ final class WPCPM_Semester_Report_Screen {
 			self::bounce( 'refused' );
 		}
 
-		check_admin_referer( $action . '_' . $post->ID );
+		check_admin_referer( $action . '_' . $post->ID, $nonce_name );
 
 		return $post;
 	}
@@ -2915,21 +3078,54 @@ final class WPCPM_Semester_Report_Screen {
 		$record = WPCPM_Semester_Report::institution_of( $post );
 		$cohort = self::cohort_of( $post );
 
+		// **One asking at a time for a report.** The yes can be pressed twice (the question page shows nothing while
+		// the first press reads the records and writes to the students), and two requests would each build their
+		// list before either had stamped a student, and each write to all of them: `asked_recently()` reads a
+		// request's own copy of the stamps. So the press that sends takes a lock before the list is read, and a
+		// second one is told the students are being asked. The first press, which only counts for the question,
+		// takes none. The lock is the generation lock's kind, under a name of its own.
+		$sending = WPCPM_Request::confirmed();
+
+		if ( $sending && ! self::lock( $record, self::ASK_LOCK . $cohort ) ) {
+			self::bounce( 'ask-busy', array(), $cohort, $record );
+		}
+
 		$candidates = self::ask_list( $post );
 
 		if ( is_wp_error( $candidates ) ) {
+			self::ask_done( $sending, $record, $cohort );
 			self::bounce( 'ask-unread', array( 'why' => self::why_for_viewer( $candidates ) ), $cohort, $record );
 		}
 
 		if ( empty( $candidates ) ) {
+			self::ask_done( $sending, $record, $cohort );
 			self::bounce( 'ask-nobody', array(), $cohort, $record );
 		}
+
+		// INS-16: asking mails every student counted here, so it asks first, with the count only this read knows.
+		// Always on the server's page: the button carries no browser question, since drawing the count on every row
+		// of the Semester reports tab would read every report's answers for a question few presses ask.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => sprintf(
+					/* translators: 1: a number of students, 2: the institution's name, 3: the semester, such as January to June 2026. */
+					_n( 'Ask %1$s student of %2$s to answer for the %3$s report? Each is sent one email, and nobody is asked again for 30 days.', 'Ask %1$s students of %2$s to answer for the %3$s report? Each is sent one email, and nobody is asked again for 30 days.', count( $candidates ), 'wpcredits-program-manager' ),
+					number_format_i18n( count( $candidates ) ),
+					self::institution_name( $record ),
+					WPCPM_Cohort::label( $cohort )
+				),
+				'button'       => __( 'Ask the students', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_ASK . '_' . $post->ID,
+				'to'           => self::post_url( $record ),
+			)
+		);
 
 		$now  = array_slice( $candidates, 0, self::ASK_PER_RUN );
 		$rest = array_slice( $candidates, self::ASK_PER_RUN );
 		$sent = self::ask_send( $now, $post );
 
 		self::queue_ask( $post, $rest, get_current_user_id() );
+		self::ask_done( $sending, $record, $cohort );
 
 		// Back to this institution's own report screen, carrying the switcher argument. A
 		// manager presses this from the manager screen, where every institution's reports are
@@ -3252,12 +3448,25 @@ final class WPCPM_Semester_Report_Screen {
 	 *
 	 * @param WP_Post $post   The report.
 	 * @param array   $values What `submitted_values()` read.
+	 * @param string  $why    `asked` when the words are kept for the question page's link back (Scan release 2);
+	 *                        '' for a save refused as stale.
 	 */
-	private static function stash( WP_Post $post, array $values ) {
+	private static function stash( WP_Post $post, array $values, $why = '' ) {
 		$user_id = get_current_user_id();
 
 		if ( ! $user_id ) {
 			return;
+		}
+
+		// **Words a refused save is holding stay the refused save's.** Asked about approving from the page that
+		// shows them, they are not turned into typing that is handed back once: they wait until they are saved,
+		// under the sentence that says a colleague saved in the meantime.
+		if ( 'asked' === $why ) {
+			$held = get_user_meta( $user_id, self::META_STASH, true );
+
+			if ( is_array( $held ) && isset( $held['report'] ) && (int) $held['report'] === (int) $post->ID && ( ! isset( $held['why'] ) || '' === (string) $held['why'] ) ) {
+				$why = '';
+			}
 		}
 
 		update_user_meta(
@@ -3267,6 +3476,11 @@ final class WPCPM_Semester_Report_Screen {
 				array(
 					'report'   => (int) $post->ID,
 					'at'       => time(),
+					'why'      => (string) $why,
+					// For typing kept for the link back: the moment the page it was typed on was drawn, as that
+					// page's form said it. The editor that hands the typing back says the same moment, so a save
+					// from it meets the stale-save fence when a colleague saved since.
+					'modified' => 'asked' === $why ? WPCPM_Request::posted_text( 'modified' ) : '',
 					'sections' => isset( $values['sections'] ) ? (array) $values['sections'] : array(),
 					'choices'  => isset( $values['choices'] ) ? (array) $values['choices'] : array(),
 				)
@@ -3290,7 +3504,24 @@ final class WPCPM_Semester_Report_Screen {
 		// failures this whole mechanism exists to avoid.
 		$written_for = ( is_array( $stash ) && isset( $stash['report'] ) ) ? (int) $stash['report'] : 0;
 
-		return ( $written_for > 0 && $written_for === (int) $post->ID ) ? (array) $stash : array();
+		if ( $written_for <= 0 || $written_for !== (int) $post->ID ) {
+			return array();
+		}
+
+		// **Typing kept for the question page's link back is handed back once, and not for long** (Scan release 2).
+		// It was never refused: the person was asked, and went back. Left to wait as a refused save's words do, it
+		// would fill the editor on a later visit, over what a colleague saved since, and a Save from that page
+		// would replace theirs with no word about it. So the page the link leads to takes it, and a question left
+		// open past `ASKED_FOR` gives nothing back.
+		if ( isset( $stash['why'] ) && 'asked' === $stash['why'] ) {
+			self::clear_stash();
+
+			if ( ! isset( $stash['at'] ) || time() - (int) $stash['at'] > self::ASKED_FOR ) {
+				return array();
+			}
+		}
+
+		return (array) $stash;
 	}
 
 	/**
@@ -3308,6 +3539,19 @@ final class WPCPM_Semester_Report_Screen {
 	 * Asking for consent
 	 * --------------------------------------------------------------------
 	 */
+
+	/**
+	 * Let the asking's lock go, when this press took it.
+	 *
+	 * @param bool   $sending Whether this press took the lock: the one that sends, never the one that only asks.
+	 * @param string $record  Institutions record ID.
+	 * @param string $cohort  Cohort key.
+	 */
+	private static function ask_done( $sending, $record, $cohort ) {
+		if ( $sending ) {
+			self::unlock( $record, self::ASK_LOCK . $cohort );
+		}
+	}
 
 	/**
 	 * The students this press would write to, in roster order.
@@ -4015,7 +4259,7 @@ final class WPCPM_Semester_Report_Screen {
 	 */
 	public static function tone_for( $key ) {
 		$success = array( 'generated', 'saved', 'drafted', 'approved', 'reopened', 'restored', 'consent-refreshed', 'asked' );
-		$info    = array( 'already-generated', 'locked', 'draft-exists', 'not-approved', 'ask-nobody' );
+		$info    = array( 'already-generated', 'locked', 'draft-exists', 'not-approved', 'ask-nobody', 'ask-busy' );
 
 		if ( in_array( (string) $key, $success, true ) ) {
 			return 'success';
@@ -4096,6 +4340,17 @@ final class WPCPM_Semester_Report_Screen {
 			);
 		}
 
+		// Saved, then not approved (Scan release 2): the typing was kept, so the sentence still says so, and the
+		// read's reason follows it once, with the advice it gives. "That did not work" would tell somebody their
+		// words were lost.
+		if ( 'saved-not-approved' === $key && ! empty( $detail['why'] ) ) {
+			return sprintf(
+				/* translators: %s: the reason, from the program records. */
+				__( 'Your changes were saved, but the report was not approved: %s', 'wpcredits-program-manager' ),
+				(string) $detail['why']
+			);
+		}
+
 		// **The generation's own words, verbatim.** `WPCPM_Airtable` says which read failed
 		// and why, and a school looking at "the report could not be written" with no reason
 		// has nothing to tell the person they are about to ask for help.
@@ -4146,38 +4401,42 @@ final class WPCPM_Semester_Report_Screen {
 	 */
 	public static function messages() {
 		return array(
-			'generated'         => __( 'The first draft is ready. Nothing in it has been sent anywhere.', 'wpcredits-program-manager' ),
-			'generate-failed'   => __( 'The report could not be written, because the program records could not be read. Nothing was saved. Try again shortly.', 'wpcredits-program-manager' ),
-			'already-generated' => __( 'There is already a report for that semester.', 'wpcredits-program-manager' ),
-			'locked'            => __( 'That report is being written right now. Give it a moment and look again.', 'wpcredits-program-manager' ),
-			'saved'             => __( 'Saved.', 'wpcredits-program-manager' ),
+			'generated'          => __( 'The first draft is ready. Nothing in it has been sent anywhere.', 'wpcredits-program-manager' ),
+			'generate-failed'    => __( 'The report could not be written, because the program records could not be read. Nothing was saved. Try again shortly.', 'wpcredits-program-manager' ),
+			'already-generated'  => __( 'There is already a report for that semester.', 'wpcredits-program-manager' ),
+			'locked'             => __( 'That report is being written right now. Give it a moment and look again.', 'wpcredits-program-manager' ),
+			'saved'              => __( 'Saved.', 'wpcredits-program-manager' ),
 			// The one refusal that is not about permission, and the only one worth spelling
 			// out: the reader has words on screen that the site does not hold, and the next
 			// sentence they read has to be about getting them back.
-			'stale'             => __( 'Someone at your institution saved this report after you opened it. Nothing you sent was lost: your words are in the boxes below, above the version that was saved.', 'wpcredits-program-manager' ),
-			'drafted'           => __( 'The draft is ready for review. Nothing in it has been sent anywhere, and the institution cannot see it until it is approved.', 'wpcredits-program-manager' ),
-			'draft-exists'      => __( 'There is already a report for that semester. It is open below.', 'wpcredits-program-manager' ),
-			'no-rows'           => __( 'That institution has no students in that semester, so there is nothing to report on.', 'wpcredits-program-manager' ),
-			'draft-refused'     => __( 'That is enough drafts for one day. Try again tomorrow.', 'wpcredits-program-manager' ),
-			'is-approved'       => __( 'That report is approved. Reopen it before changing anything.', 'wpcredits-program-manager' ),
-			'approved'          => __( 'Approved. The institution can now read and download it.', 'wpcredits-program-manager' ),
-			'approve-failed'    => __( 'The report was not approved, because the students\' answers could not be read just now. Nothing changed. Try again shortly.', 'wpcredits-program-manager' ),
-			'not-approved'      => __( 'That report is a draft already, so there was nothing to reopen.', 'wpcredits-program-manager' ),
-			'reopened'          => __( 'This report is a draft again. The institution no longer sees it until it is approved once more.', 'wpcredits-program-manager' ),
-			'restored'          => __( 'That version is back.', 'wpcredits-program-manager' ),
-			'not-restored'      => __( 'That version could not be put back.', 'wpcredits-program-manager' ),
-			'consent-refreshed' => __( 'The students\' answers have been read again, and the report shows what they say now.', 'wpcredits-program-manager' ),
-			'consent-failed'    => __( 'The students\' answers could not be read just now. The report is unchanged. Try again shortly.', 'wpcredits-program-manager' ),
-			'asked'             => __( 'The students have been asked.', 'wpcredits-program-manager' ),
-			'ask-nobody'        => __( 'There is nobody to ask: everybody in this semester who has written something has either answered or been asked in the last thirty days.', 'wpcredits-program-manager' ),
+			'stale'              => __( 'Someone at your institution saved this report after you opened it. Nothing you sent was lost: your words are in the boxes below, above the version that was saved.', 'wpcredits-program-manager' ),
+			'drafted'            => __( 'The draft is ready for review. Nothing in it has been sent anywhere, and the institution cannot see it until it is approved.', 'wpcredits-program-manager' ),
+			'draft-exists'       => __( 'There is already a report for that semester. It is open below.', 'wpcredits-program-manager' ),
+			'no-rows'            => __( 'That institution has no students in that semester, so there is nothing to report on.', 'wpcredits-program-manager' ),
+			'draft-refused'      => __( 'That is enough drafts for one day. Try again tomorrow.', 'wpcredits-program-manager' ),
+			'is-approved'        => __( 'That report is approved. Reopen it before changing anything.', 'wpcredits-program-manager' ),
+			'approved'           => __( 'Approved. The institution can now read and download it.', 'wpcredits-program-manager' ),
+			'approve-failed'     => __( 'The report was not approved, because the students\' answers could not be read just now. Nothing changed. Try again shortly.', 'wpcredits-program-manager' ),
+			// Approve pressed in the editor saves first (Scan release 2): the typing is kept even when approving fails.
+			'saved-not-approved' => __( 'Your changes were saved, but the report was not approved, because the students\' answers could not be read just now. Try again shortly.', 'wpcredits-program-manager' ),
+			'not-approved'       => __( 'That report is a draft already, so there was nothing to reopen.', 'wpcredits-program-manager' ),
+			'reopened'           => __( 'This report is a draft again. The institution no longer sees it until it is approved once more.', 'wpcredits-program-manager' ),
+			'restored'           => __( 'That version is back.', 'wpcredits-program-manager' ),
+			'not-restored'       => __( 'That version could not be put back.', 'wpcredits-program-manager' ),
+			'consent-refreshed'  => __( 'The students\' answers have been read again, and the report shows what they say now.', 'wpcredits-program-manager' ),
+			'consent-failed'     => __( 'The students\' answers could not be read just now. The report is unchanged. Try again shortly.', 'wpcredits-program-manager' ),
+			'asked'              => __( 'The students have been asked.', 'wpcredits-program-manager' ),
+			// A second yes while the first is still writing to them (Scan release 2).
+			'ask-busy'           => __( 'These students are being asked right now. Nothing more was sent.', 'wpcredits-program-manager' ),
+			'ask-nobody'         => __( 'There is nobody to ask: everybody in this semester who has written something has either answered or been asked in the last thirty days.', 'wpcredits-program-manager' ),
 			// Said in the same words to a member as to a stranger. Naming the capability
 			// would tell whoever tried exactly which one to go looking for.
-			'ask-refused'       => __( 'Only an Administrator can send that request. The students who have not answered are counted below; ask an Administrator to write to them.', 'wpcredits-program-manager' ),
-			'ask-unread'        => __( 'Nobody was written to, because the program records could not be read and there is no way to tell who has already answered. Try again shortly.', 'wpcredits-program-manager' ),
-			'bad-cohort'        => __( 'Choose the semester the report is about.', 'wpcredits-program-manager' ),
-			'refused'           => __( 'That is not something you can do here.', 'wpcredits-program-manager' ),
-			'unavailable'       => __( 'Semester reports are not available on this site yet.', 'wpcredits-program-manager' ),
-			'unknown'           => __( 'Something about that report could not be read.', 'wpcredits-program-manager' ),
+			'ask-refused'        => __( 'Only an Administrator can send that request. The students who have not answered are counted below; ask an Administrator to write to them.', 'wpcredits-program-manager' ),
+			'ask-unread'         => __( 'Nobody was written to, because the program records could not be read and there is no way to tell who has already answered. Try again shortly.', 'wpcredits-program-manager' ),
+			'bad-cohort'         => __( 'Choose the semester the report is about.', 'wpcredits-program-manager' ),
+			'refused'            => __( 'That is not something you can do here.', 'wpcredits-program-manager' ),
+			'unavailable'        => __( 'Semester reports are not available on this site yet.', 'wpcredits-program-manager' ),
+			'unknown'            => __( 'Something about that report could not be read.', 'wpcredits-program-manager' ),
 		);
 	}
 }

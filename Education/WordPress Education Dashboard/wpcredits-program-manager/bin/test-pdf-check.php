@@ -241,13 +241,13 @@ ck( 'a missing file is not a PDF and does not warn', array( WPCPM_Pdf_Check::nam
 echo "\n=== inspect(): two refusals, five flags, and the two ways round a naive search ===\n";
 ck( 'a minimal PDF passes with nothing to report', WPCPM_Pdf_Check::inspect( pdf_bytes() ), array( 'ok' => true, 'reason' => '', 'flags' => array() ) );
 ck( 'an empty string is nothing to report rather than a crash', WPCPM_Pdf_Check::inspect( '' ), array( 'ok' => true, 'reason' => '', 'flags' => array() ) );
-ck( '/Encrypt refuses by name', WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</Encrypt 6 0 R>>endobj\n" ) ), array( 'ok' => false, 'reason' => 'agreement-encrypted', 'flags' => array() ) );
+ck( '/Encrypt refuses by name when its dictionary cannot be read (Scan release 2: the reason is that, not a password)', WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</Encrypt 6 0 R>>endobj\n" ) ), array( 'ok' => false, 'reason' => 'agreement-protection-unread', 'flags' => array() ) );
 ck( '/Launch refuses by name', WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</S/Launch/F(calc.exe)>>endobj\n" ) ), array( 'ok' => false, 'reason' => 'agreement-launch', 'flags' => array() ) );
 ck( 'a hash-escaped name is decoded first', WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</S/L#61unch/F(calc.exe)>>endobj\n" ) )['reason'], 'agreement-launch' );
 ck( 'and a fully escaped one', WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</S/#4C#61#75#6E#63#68>>endobj\n" ) )['reason'], 'agreement-launch' );
 ck( 'a name hidden in a deflated stream is inflated first', WPCPM_Pdf_Check::inspect( pdf_bytes( pdf_flate_object( '<</S/Launch/F(calc.exe)>>' ) ) )['reason'], 'agreement-launch' );
 ck( 'escaped and deflated at once', WPCPM_Pdf_Check::inspect( pdf_bytes( pdf_flate_object( '<</S/L#61unch>>' ) ) )['reason'], 'agreement-launch' );
-ck( '/Encrypt in a stream refuses as well', WPCPM_Pdf_Check::inspect( pdf_bytes( pdf_flate_object( '<</Encrypt 9 0 R>>' ) ) )['reason'], 'agreement-encrypted' );
+ck( '/Encrypt in a stream refuses as well', WPCPM_Pdf_Check::inspect( pdf_bytes( pdf_flate_object( '<</Encrypt 9 0 R>>' ) ) )['ok'], false );
 ck( 'a raw deflate stream with no zlib header is read too', WPCPM_Pdf_Check::inspect( pdf_bytes( "4 0 obj<</Filter/FlateDecode>>stream\n" . gzdeflate( '<</S/Launch>>' ) . "\nendstream endobj\n" ) )['reason'], 'agreement-launch' );
 
 $flagged = WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</OpenAction 6 0 R/AA 7 0 R>>endobj\n6 0 obj<</S/JavaScript/JS(app.alert\\(1\\))>>endobj\n8 0 obj<</Type/Filespec/EmbeddedFile 9 0 R>>endobj\n" ) );
@@ -287,6 +287,246 @@ ck(
 
 $lookalikes = WPCPM_Pdf_Check::inspect( pdf_bytes( "5 0 obj<</S/JScript/X/AArgh/Y/Launcher>>endobj\n" ) );
 ck( 'a name ends at a delimiter: /JSomething, /AArgh and /Launcher are not matches', array( $lookalikes['ok'], $lookalikes['flags'] ), array( true, array() ) );
+
+echo "\n=== A protected PDF that opens without a password (Scan release 2, IDB-01) ===\n";
+// The fixtures are Apple's: bin/fixtures/pdf/make-protected-pdfs.swift wrote them with CoreGraphics and PDFKit, so the
+// encryption read here is an implementation that is not the plugin's. Two revisions have a real file: /R 3 (RC4,
+// with a 40-bit key and with a 128-bit one) and /R 4 (AES-128). Each was written with an owner password only, which
+// opens with none and protects against changes, and with a user password too, which is needed to open the file.
+$fixture = static function ( $name ) {
+	return (string) file_get_contents( __DIR__ . '/fixtures/pdf/' . $name . '.pdf' );
+};
+$read    = static function ( $name ) use ( $fixture ) {
+	$found = WPCPM_Pdf_Check::protection( $fixture( $name ) );
+	return array( $found['handler'], $found['v'], $found['r'], $found['opens'] );
+};
+
+ck( 'a PDF with no protection has none to read', WPCPM_Pdf_Check::protection( $fixture( 'plain' ) ), array( 'handler' => '', 'v' => 0, 'r' => 0, 'opens' => true ) );
+ck( 'and passes the scan with nothing to report', WPCPM_Pdf_Check::inspect( $fixture( 'plain' ) ), array( 'ok' => true, 'reason' => '', 'flags' => array() ) );
+ck( 'each fixture\'s handler, /V and /R are read off its encryption dictionary, and an owner password alone opens with the empty one', array(
+	'owner-rc4-40'  => $read( 'owner-rc4-40' ),
+	'owner-rc4-128' => $read( 'owner-rc4-128' ),
+	'owner-aes-128' => $read( 'owner-aes-128' ),
+), array(
+	'owner-rc4-40'  => array( 'Standard', 2, 3, true ),
+	'owner-rc4-128' => array( 'Standard', 2, 3, true ),
+	'owner-aes-128' => array( 'Standard', 4, 4, true ),
+) );
+ck( 'a user password does not open with the empty one, at either revision', array( $read( 'user-rc4-40' ), $read( 'user-rc4-128' ), $read( 'user-aes-128' ) ), array( array( 'Standard', 2, 3, false ), array( 'Standard', 2, 3, false ), array( 'Standard', 4, 4, false ) ) );
+
+// The revisions Apple's writers do not write have real files too (4 December 2026), written by qpdf, another
+// implementation again (bin/fixtures/pdf/make-protected-pdfs-qpdf.sh): AES-256 at /R 6, the revision of PDF 2.0, and
+// at /R 5 before it (both /V 5), and RC4 with a 40-bit key at /R 2 (/V 1). Each with an owner password only, and with
+// a user password too.
+ck( 'qpdf\'s files are read the same way: AES-256 at /R 6 and at /R 5, RC4 with 40 bits at /R 2, an owner password alone opening with the empty one', array(
+	'owner-aes-256'    => $read( 'owner-aes-256' ),
+	'owner-aes-256-r5' => $read( 'owner-aes-256-r5' ),
+	'owner-rc4-40-r2'  => $read( 'owner-rc4-40-r2' ),
+), array(
+	'owner-aes-256'    => array( 'Standard', 5, 6, true ),
+	'owner-aes-256-r5' => array( 'Standard', 5, 5, true ),
+	'owner-rc4-40-r2'  => array( 'Standard', 1, 2, true ),
+) );
+ck( 'and a user password does not open with the empty one at those revisions either', array( $read( 'user-aes-256' ), $read( 'user-aes-256-r5' ), $read( 'user-rc4-40-r2' ) ), array( array( 'Standard', 5, 6, false ), array( 'Standard', 5, 5, false ), array( 'Standard', 1, 2, false ) ) );
+
+// Revision 6's hash runs until a round says stop: from round 64 on, once the last byte of a round is no more than the
+// round's number less 32 (ISO 32000-2, algorithm 2.B). A file whose hash stops well inside those limits reads right
+// under a rule that is off by one, so two more of qpdf's files were picked, out of 700 it wrote, for where theirs
+// stops. The rounds are worked out here again, apart from the check, and held to the file's own user string: the
+// numbers below are the files', as qpdf wrote them.
+$rounds = static function ( $name ) use ( $fixture ) {
+	preg_match( '#/U <([0-9a-f]{96})>#i', $fixture( $name ), $m );
+	$user = (string) hex2bin( $m[1] );
+	$hash = hash( 'sha256', substr( $user, 32, 8 ), true );
+	$last = array();
+	for ( $round = 1; $round <= 288; $round++ ) {
+		$out  = (string) openssl_encrypt( str_repeat( $hash, 64 ), 'aes-128-cbc', substr( $hash, 0, 16 ), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, substr( $hash, 16, 16 ) );
+		$hash = hash( array( 'sha256', 'sha384', 'sha512' )[ array_sum( unpack( 'C16', $out ) ) % 3 ], $out, true );
+		if ( $round >= 63 ) {
+			$last[ $round ] = ord( substr( $out, -1 ) );
+		}
+		if ( $round >= 64 && end( $last ) <= $round - 32 ) {
+			break;
+		}
+	}
+	return array( 'answers' => hash_equals( substr( $user, 0, 32 ), substr( $hash, 0, 32 ) ), 'last bytes' => $last );
+};
+ck( 'two of qpdf\'s revision 6 files sit on the stop rule\'s edges: one stops at round 64 on a byte of exactly 32, one at round 67 on exactly 35, a round after a byte one over its bound, with round 63 ending on a byte that would stop a later round', array(
+	'owner-aes-256-stops-64' => $rounds( 'owner-aes-256-stops-64' ),
+	'owner-aes-256-stops-67' => $rounds( 'owner-aes-256-stops-67' ),
+), array(
+	'owner-aes-256-stops-64' => array( 'answers' => true, 'last bytes' => array( 63 => 210, 64 => 32 ) ),
+	'owner-aes-256-stops-67' => array( 'answers' => true, 'last bytes' => array( 63 => 24, 64 => 36, 65 => 74, 66 => 35, 67 => 35 ) ),
+) );
+ck( 'and the check reads both as opening with the empty password: it looks from round 64 on, never from 63 or 65, and stops on the bound itself, never a byte before or after it', array( $read( 'owner-aes-256-stops-64' ), $read( 'owner-aes-256-stops-67' ) ), array( array( 'Standard', 5, 6, true ), array( 'Standard', 5, 6, true ) ) );
+
+// The answer is worked out from the user string, never read off the revision: one digit changed in the string's
+// hash, at its first byte or at its last, or in what the hash is made from (the validation salt at /R 5 and 6, the
+// permissions at /R 2), and the empty password no longer opens the file.
+$flip      = static function ( $hex ) {
+	return ( '0' === $hex[0] ? '1' : '0' ) . substr( $hex, 1 );
+};
+$flip_last = static function ( $hex ) {
+	return substr( $hex, 0, -1 ) . ( '0' === substr( $hex, -1 ) ? '1' : '0' );
+};
+$forged    = array();
+foreach ( array( 'owner-aes-256', 'owner-aes-256-r5' ) as $name ) {
+	$forged[ $name . ', the hash' ]             = preg_replace_callback( '#/U <([0-9a-f]{64})#i', static function ( $m ) use ( $flip ) { return '/U <' . $flip( $m[1] ); }, $fixture( $name ), 1 );
+	$forged[ $name . ', the hash\'s last byte' ] = preg_replace_callback( '#/U <([0-9a-f]{64})#i', static function ( $m ) use ( $flip_last ) { return '/U <' . $flip_last( $m[1] ); }, $fixture( $name ), 1 );
+	$forged[ $name . ', the salt' ]             = preg_replace_callback( '#/U <([0-9a-f]{64})([0-9a-f]{16})#i', static function ( $m ) use ( $flip ) { return '/U <' . $m[1] . $flip( $m[2] ); }, $fixture( $name ), 1 );
+}
+$forged['owner-rc4-40-r2, the string']             = preg_replace_callback( '#/U <([0-9a-f]{64})>#i', static function ( $m ) use ( $flip ) { return '/U <' . $flip( $m[1] ) . '>'; }, $fixture( 'owner-rc4-40-r2' ), 1 );
+$forged['owner-rc4-40-r2, the string\'s last byte'] = preg_replace_callback( '#/U <([0-9a-f]{64})>#i', static function ( $m ) use ( $flip_last ) { return '/U <' . $flip_last( $m[1] ) . '>'; }, $fixture( 'owner-rc4-40-r2' ), 1 );
+$forged['owner-rc4-40-r2, the permissions']        = str_replace( '/P -12 ', '/P -16 ', $fixture( 'owner-rc4-40-r2' ) );
+$told = array();
+foreach ( $forged as $case => $bytes ) {
+	$told[ $case ] = array( $bytes !== $fixture( explode( ',', $case )[0] ), WPCPM_Pdf_Check::protection( $bytes )['opens'], WPCPM_Pdf_Check::inspect( $bytes )['reason'] );
+}
+ck( 'a user string that does not answer to the empty password is a file that needs one, whatever its revision says', $told, array_fill_keys( array_keys( $forged ), array( true, false, 'agreement-encrypted' ) ) );
+ck( 'at /R 5 and 6 the file\'s ID plays no part, so a file without one is read all the same; at /R 2 it does, and there is nothing to read', array(
+	WPCPM_Pdf_Check::protection( preg_replace( '#/ID\s*\[[^\]]*\]#', '', $fixture( 'owner-aes-256' ) ) )['opens'],
+	WPCPM_Pdf_Check::protection( preg_replace( '#/ID\s*\[[^\]]*\]#', '', $fixture( 'owner-aes-256-r5' ) ) )['opens'],
+	WPCPM_Pdf_Check::protection( preg_replace( '#/ID\s*\[[^\]]*\]#', '', $fixture( 'owner-rc4-40-r2' ) ) )['opens'],
+), array( true, true, null ) );
+
+// Revision 4 with the metadata left unencrypted puts four more bytes into the key (ISO 32000-1, algorithm 2, step f).
+// qpdf wrote a file of that kind; Apple's writers do not. Read with those bytes it opens; the same file with the flag
+// taken away is a key made without them, which does not answer.
+ck( 'a revision 4 file whose metadata is left unencrypted is read with the four bytes that puts into the key', array(
+	$read( 'owner-aes-128-clear-metadata' ),
+	false !== strpos( $fixture( 'owner-aes-128-clear-metadata' ), '/EncryptMetadata false' ),
+	WPCPM_Pdf_Check::protection( str_replace( '/EncryptMetadata false', '/EncryptMetadata true ', $fixture( 'owner-aes-128-clear-metadata' ) ) )['opens'],
+), array( array( 'Standard', 4, 4, true ), true, false ) );
+
+// Revision 6's hash runs AES in a loop, which PHP has through OpenSSL. On a host without it the revision is unread,
+// as before; revision 5 needs one SHA-256 and is read anywhere. Tried in a PHP of its own with the function taken away.
+$without = static function ( $name ) {
+	$code = 'define( "ABSPATH", "/" ); function __( $t ) { return $t; } require $argv[1]; echo json_encode( array( function_exists( "openssl_encrypt" ), WPCPM_Pdf_Check::protection( (string) file_get_contents( $argv[2] ) )["opens"] ) );';
+	$out  = array();
+	exec( escapeshellarg( PHP_BINARY ) . ' -d disable_functions=openssl_encrypt -r ' . escapeshellarg( $code ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/includes/class-wpcpm-pdf-check.php' ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/pdf/' . $name . '.pdf' ) . ' 2>&1', $out );
+	return json_decode( (string) end( $out ), true );
+};
+ck( 'without OpenSSL a revision 6 file is unread, never guessed, and a revision 5 file is still read', array( $without( 'owner-aes-256' ), $without( 'owner-aes-256-r5' ) ), array( array( false, null ), array( false, true ) ) );
+
+$signed = array();
+$opened = array( 'owner-rc4-40', 'owner-rc4-128', 'owner-aes-128', 'owner-aes-256', 'owner-aes-256-r5', 'owner-rc4-40-r2' );
+foreach ( $opened as $name ) {
+	$signed[ $name ] = WPCPM_Pdf_Check::inspect( $fixture( $name ) );
+}
+ck( 'a PDF protected against changes, as a signed or restricted one is, is accepted with a flag for the reviewer', $signed, array_fill_keys( $opened, array( 'ok' => true, 'reason' => '', 'flags' => array( '/Encrypt' ) ) ) );
+ck( 'and the flag says, in words, that it is protected against changes and the scan could not read inside it', $in_words( array( '/Encrypt', '/OpenAction' ) ), 'protection against changes, so the scan could not read inside it (/Encrypt), an action that runs when the file is opened (/OpenAction)' );
+
+$locked = array();
+$closed = array( 'user-rc4-40', 'user-rc4-128', 'user-aes-128', 'user-aes-256', 'user-aes-256-r5', 'user-rc4-40-r2' );
+foreach ( $closed as $name ) {
+	$locked[ $name ] = WPCPM_Pdf_Check::inspect( $fixture( $name ) )['reason'];
+}
+ck( 'a PDF that needs a password to open is refused as one', $locked, array_fill_keys( $closed, 'agreement-encrypted' ) );
+
+// A user password with no owner password, which qpdf writes at /R 5 and 6 only when told it is insecure
+// (bin/fixtures/pdf/make-protected-pdfs-qpdf.sh). qpdf opens such a file with no password, as its owner, because the
+// empty password is the owner's; a reader that tries the empty password as the user's alone would ask for one. The
+// check tries it as the user's alone, so the file is refused: the Administrator who reviews an agreement may have a
+// reader of that kind.
+ck( 'a user password with no owner password is still a file that needs one: the empty password is tried as the user\'s, never as the owner\'s', array(
+	'user-aes-256-no-owner'    => array( $read( 'user-aes-256-no-owner' ), WPCPM_Pdf_Check::inspect( $fixture( 'user-aes-256-no-owner' ) )['reason'] ),
+	'user-aes-256-r5-no-owner' => array( $read( 'user-aes-256-r5-no-owner' ), WPCPM_Pdf_Check::inspect( $fixture( 'user-aes-256-r5-no-owner' ) )['reason'] ),
+), array(
+	'user-aes-256-no-owner'    => array( array( 'Standard', 5, 6, false ), 'agreement-encrypted' ),
+	'user-aes-256-r5-no-owner' => array( array( 'Standard', 5, 5, false ), 'agreement-encrypted' ),
+) );
+
+ck( 'a protected PDF that also holds /Launch outside its encrypted streams is still refused for it', WPCPM_Pdf_Check::inspect( $fixture( 'owner-rc4-128' ) . "\n99 0 obj<</S/Launch/F(calc.exe)>>endobj\n" )['reason'], 'agreement-launch' );
+
+// The same dictionary as a producer may write it: /O and /U as literal strings with their escapes, not hex.
+$literal = static function ( $hex ) {
+	$out = '';
+	foreach ( str_split( (string) hex2bin( $hex ) ) as $byte ) {
+		$code = ord( $byte );
+		$out .= in_array( $byte, array( '(', ')', '\\' ), true ) ? '\\' . $byte : ( $code < 32 || $code > 126 ? sprintf( '\\%03o', $code ) : $byte );
+	}
+	return '(' . $out . ')';
+};
+$as_literal = preg_replace_callback( '#/(O|U) <([0-9a-f]{64})>#', static function ( $m ) use ( $literal ) { return '/' . $m[1] . ' ' . $literal( $m[2] ); }, $fixture( 'owner-rc4-128' ) );
+ck( 'its /O and /U written as literal strings with escapes read the same', array( $as_literal !== $fixture( 'owner-rc4-128' ), WPCPM_Pdf_Check::protection( $as_literal )['opens'] ), array( true, true ) );
+
+// What the check cannot read is refused, with a sentence of its own: a revision past the ones it knows, a dictionary
+// whose parts do not fit its revision (a revision's number over another revision's strings, a key of another length,
+// another cipher), a handler that is not the standard one, a dictionary it cannot find, a file with no /ID where the
+// revision needs one.
+$swap = static function ( $from, $to ) use ( $fixture ) {
+	return str_replace( $from, $to, $fixture( 'owner-rc4-40' ) );
+};
+$six  = static function ( $from, $to ) use ( $fixture ) {
+	return str_replace( $from, $to, $fixture( 'owner-aes-256' ) );
+};
+$two  = static function ( $from, $to ) use ( $fixture ) {
+	return str_replace( $from, $to, $fixture( 'owner-rc4-40-r2' ) );
+};
+$unread = array(
+	'/R 5 over an older dictionary'          => $swap( '/V 2 /R 3', '/V 5 /R 5' ),
+	'/R 6 over an older dictionary'          => $swap( '/V 2 /R 3', '/V 5 /R 6' ),
+	'/R 7'                                   => $six( '/R 6 ', '/R 7 ' ),
+	'/R 6 at /V 4'                           => $six( '/V 5 ', '/V 4 ' ),
+	'/R 6 with a cipher that is not /AESV3'  => $six( '/CFM /AESV3', '/CFM /AESV2' ),
+	'/R 6 with a /U cut short'               => preg_replace( '#/U <([0-9a-f]{64})[0-9a-f]{32}>#i', '/U <$1>', $fixture( 'owner-aes-256' ) ),
+	'/R 6 with a /U one byte short'          => preg_replace( '#/U <([0-9a-f]{94})[0-9a-f]{2}>#i', '/U <$1>', $fixture( 'owner-aes-256' ) ),
+	'/R 5 with a /U one byte short'          => preg_replace( '#/U <([0-9a-f]{94})[0-9a-f]{2}>#i', '/U <$1>', $fixture( 'owner-aes-256-r5' ) ),
+	'/R 2 at /V 2'                           => $two( '/V 1 ', '/V 2 ' ),
+	'/R 2 with a longer key'                 => $two( '/Length 40 ', '/Length 128 ' ),
+	'another handler'         => $swap( '/Filter /Standard', '/Filter /Adobe.PubSec' ),
+	'no dictionary to be had' => pdf_bytes( "5 0 obj<</Encrypt 6 0 R>>endobj\n" ),
+	'no /ID'                  => preg_replace( '#/ID \[[^\]]*\]#', '', $fixture( 'owner-rc4-40' ) ),
+	'a /U of the wrong size'  => preg_replace( '#/U <([0-9a-f]{32})[0-9a-f]{32}>#', '/U <$1>', $fixture( 'owner-rc4-40' ) ),
+);
+$said = array();
+foreach ( $unread as $case => $bytes ) {
+	$said[ $case ] = array( WPCPM_Pdf_Check::protection( $bytes )['opens'], WPCPM_Pdf_Check::inspect( $bytes )['reason'] );
+}
+ck( 'protection the check cannot read is refused as that, never accepted and never called a password', $said, array_fill_keys( array_keys( $unread ), array( null, 'agreement-protection-unread' ) ) );
+ck( 'every changed file above differs from the file it was made of', array_keys( array_filter( $unread, static function ( $bytes ) use ( $fixture ) { return in_array( $bytes, array( $fixture( 'owner-rc4-40' ), $fixture( 'owner-aes-256' ), $fixture( 'owner-aes-256-r5' ), $fixture( 'owner-rc4-40-r2' ) ), true ); } ) ), array() );
+// A revision 3 file relabeled as revision 2 is a dictionary revision 2 can read, and its user string is not revision
+// 2's: the empty password does not open it, so it is refused as a file that needs one.
+ck( 'a revision 3 file relabeled /V 1 /R 2 no longer answers to the empty password', array( WPCPM_Pdf_Check::protection( $swap( '/V 2 /R 3', '/V 1 /R 2' ) )['opens'], WPCPM_Pdf_Check::inspect( $swap( '/V 2 /R 3', '/V 1 /R 2' ) )['reason'] ), array( false, 'agreement-encrypted' ) );
+// Scan release 2, fix round: at /V 4 the key's length is the crypt filter's, and the one filter proved is AES-128.
+ck( 'at /V 4, a standard crypt filter that is not /AESV2 is unread, never guessed', array(
+	WPCPM_Pdf_Check::protection( str_replace( '/CFM /AESV2', '/CFM /V2', $fixture( 'owner-aes-128' ) ) )['opens'],
+	WPCPM_Pdf_Check::protection( str_replace( '/CFM /AESV2', '/CFM /None', $fixture( 'owner-aes-128' ) ) )['opens'],
+	WPCPM_Pdf_Check::protection( $fixture( 'owner-aes-128' ) )['opens'],
+), array( null, null, true ) );
+
+// Scan release 2, fix round: the protection check reads no more of the file than it must, whatever the file repeats.
+// Each call is measured by the peak it adds, against a fixed budget, never against the suite's own memory limit.
+$peak_of = static function ( $bytes ) {
+	if ( ! function_exists( 'memory_reset_peak_usage' ) ) {
+		return array( WPCPM_Pdf_Check::protection( $bytes )['opens'], 0 );
+	}
+	memory_reset_peak_usage();
+	$before = memory_get_usage();
+	$opens  = WPCPM_Pdf_Check::protection( $bytes )['opens'];
+	return array( $opens, memory_get_peak_usage() - $before );
+};
+$budget  = 1048576;
+$floods  = array(
+	'4 MB of /Encrypt 1 0 R'                => "%PDF-1.4\n" . str_repeat( "/Encrypt 1 0 R\n", 280000 ),
+	'4 MB of 1 0 obj behind one trailer'    => "%PDF-1.4\n" . str_repeat( "1 0 obj\n", 520000 ) . "trailer<</Encrypt 1 0 R>>\n%%EOF",
+	'4 MB of /ID after a readable trailer'  => $fixture( 'owner-rc4-40' ) . str_repeat( "/ID [\n", 700000 ),
+);
+$flooded = array();
+foreach ( $floods as $case => $bytes ) {
+	$measured         = $peak_of( $bytes );
+	$flooded[ $case ] = array( $measured[0], $measured[1] < $budget );
+	if ( getenv( 'PDF_PEAK' ) ) {
+		echo '       ' . $case . ': ' . strlen( $bytes ) . ' bytes, peak added ' . $measured[1] . "\n";
+	}
+}
+if ( function_exists( 'memory_reset_peak_usage' ) ) {
+	memory_reset_peak_usage();
+}
+ck( 'a file that repeats /Encrypt, an object definition or /ID for megabytes comes back unread, and the call adds less than 1 MB at its peak', $flooded, array_fill_keys( array_keys( $floods ), array( null, true ) ) );
+
+ck( '/Encrypt named inside a stream, with no dictionary the check can read, is refused the same way', WPCPM_Pdf_Check::inspect( pdf_bytes( pdf_flate_object( '<</Encrypt 9 0 R>>' ) ) )['reason'], 'agreement-protection-unread' );
+ck( 'the slug is a constant beside the two refusals, which stay two', array( WPCPM_Pdf_Check::REFUSE_UNREAD, WPCPM_Pdf_Check::SCAN_REFUSALS ), array( 'agreement-protection-unread', array( '/Encrypt' => 'agreement-encrypted', '/Launch' => 'agreement-launch' ) ) );
 
 echo "\n=== The budget ===\n";
 $bomb = pdf_bytes( "4 0 obj<</Filter/FlateDecode>>stream\n" . gzcompress( str_repeat( 'A', WPCPM_Pdf_Check::SCAN_MAX_STREAM + 1024 ) . '/Launch' ) . "\nendstream endobj\n" );
@@ -426,6 +666,20 @@ ck( 'and never moves a file on the strength of its claimed type', preg_match( '/
 $agreement = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-agreement.php' );
 ck( 'the institution class holds no copy of the scan any more', preg_match( '/function (decode_names|names_contain|inflated_streams|inflate)\(/', $agreement ), 0 );
 ck( 'and reaches the scanner through the extraction', substr_count( $agreement, 'WPCPM_Pdf_Check::' ) >= 4, true );
+
+// The review's fix pass: the institutions' guide promised that every PDF protected only against changes is taken.
+// This check takes the ones whose protection it can read (`protection()`), and refuses the rest as unread
+// (`REFUSE_UNREAD`), so the guide says both, and what the page asks for after the refusal.
+echo "\n=== The guide says what the check does ===\n";
+$guide = (string) file_get_contents( __DIR__ . '/../docs/sections/50-institution-dashboard.md' );
+ck( 'the upload step says a PDF protected against changes is taken when the site can check that protection, and no longer that every such PDF is', array(
+	substr_count( $guide, 'One protected only against changes, as a signed PDF often is, is taken when the site can check that protection, and the Administrator reviewing it is told the check could not read inside it.' ),
+	substr_count( $guide, 'as a signed PDF often is, is taken, and' ),
+), array( 1, 0 ) );
+ck( 'and that when the site cannot, nothing is uploaded and the page asks for a copy saved without protection, as the refusal does', array(
+	substr_count( $guide, 'When the site cannot check it, nothing is uploaded and the page asks for a copy saved without protection.' ),
+	false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-panel.php' ), "'agreement-protection-unread'  => array( 'error', __( 'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.'" ),
+), array( 1, true ) );
 
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

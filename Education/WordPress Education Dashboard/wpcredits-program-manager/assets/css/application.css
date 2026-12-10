@@ -137,7 +137,10 @@
 	margin-bottom: 0;
 }
 
+/* The second selector is the sponsor form's level question: its six choices are labels of a radio
+   group inside the field, and read as they did when they were the field's own labels. */
 .wpcpm-field > label,
+.wpcpm-field > [role="radiogroup"] > label,
 .wpcpm-field__label {
 	display: block;
 	font-weight: 600;

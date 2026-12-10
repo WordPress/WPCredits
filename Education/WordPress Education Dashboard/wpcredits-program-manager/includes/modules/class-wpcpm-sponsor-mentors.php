@@ -464,12 +464,11 @@ final class WPCPM_Sponsor_Mentors {
 
 		if ( '' !== $username ) {
 			printf(
-				'<img class="wpcpm-mentor-tile__img" src="%1$s" srcset="%2$s 2x" width="%3$d" height="%3$d" alt="%4$s" loading="lazy" decoding="async" />',
+				// The name follows as the tile's heading, so the photo says nothing more (Scan release 2, SDB-30).
+				'<img class="wpcpm-mentor-tile__img" src="%1$s" srcset="%2$s 2x" width="%3$d" height="%3$d" alt="" loading="lazy" decoding="async" />',
 				esc_url( WPCPM_Mentors_Dashboard::avatar_url( $username, '', self::PHOTO_SIZE ) ),
 				esc_url( WPCPM_Mentors_Dashboard::avatar_url( $username, '', self::PHOTO_SIZE * 2 ) ),
-				(int) self::PHOTO_SIZE,
-				/* translators: %s: the mentor's name. */
-				esc_attr( sprintf( __( 'Profile photo of %s', 'wpcredits-program-manager' ), $name ) )
+				(int) self::PHOTO_SIZE
 			);
 		} else {
 			// No WordPress.org profile on record: the initials stand in, so the grid keeps its shape.
@@ -526,7 +525,8 @@ final class WPCPM_Sponsor_Mentors {
 			printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_INTEREST_MENTOR ) );
 			printf( '<input type="hidden" name="wpcpm_sponsor" value="%s" />', esc_attr( $record ) );
 			printf( '<input type="hidden" name="wpcpm_mentor" value="%s" />', esc_attr( $mentor['record'] ) );
-			printf( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">%s</button>', esc_html__( 'I would like to sponsor this mentor', 'wpcredits-program-manager' ) );
+			// Every tile's button reads the same, so it names its mentor for a screen reader (Scan release 2, SDB-09).
+			printf( '<button type="submit" class="wpcpm-button wpcpm-button--secondary">%1$s<span class="screen-reader-text"> %2$s</span></button>', esc_html__( 'I would like to sponsor this mentor', 'wpcredits-program-manager' ), esc_html( $name ) );
 			echo '</form>';
 		}
 

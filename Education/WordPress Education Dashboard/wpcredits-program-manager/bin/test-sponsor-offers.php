@@ -1394,7 +1394,7 @@ ck( 'the counts line is phrasing inside the summary, not a paragraph, and the en
 $first = substr( $card_html, (int) strpos( $card_html, '<div class="wpcpm-offer__body">' ) );
 $next  = strpos( $first, '<details class="wpcpm-offer wpcpm-offer--', 10 );
 $first = false !== $next ? substr( $first, 0, $next ) : $first;
-$needles = array( '<dl class="wpcpm-offer__details">', '<details class="wpcpm-offer__edit"', 'wpcpm-offer__edit-toggle">Edit this offer</summary>', 'class="wpcpm-sponsor__form wpcpm-offer__form"', '<div class="wpcpm-offer__moves">', '<h5 class="wpcpm-offer__subtitle">State</h5>', 'wpcpm-offer__state-note', 'name="wpcpm_state"' );
+$needles = array( '<dl class="wpcpm-offer__details">', '<details class="wpcpm-offer__edit"', 'wpcpm-offer__edit-toggle">Edit this offer<span class="screen-reader-text"> ', 'class="wpcpm-sponsor__form wpcpm-offer__form"', '<div class="wpcpm-offer__moves">', '<h5 class="wpcpm-offer__subtitle">State</h5>', 'wpcpm-offer__state-note', 'name="wpcpm_state"' );
 $found   = array_map( static function ( $n ) use ( $first ) { return strpos( $first, $n ); }, $needles );
 $ordered = ! in_array( false, $found, true );
 for ( $i = 1; $ordered && $i < count( $found ); $i++ ) { $ordered = $found[ $i ] > $found[ $i - 1 ]; }
@@ -1453,7 +1453,7 @@ $asking = WPCPM_Sponsor_Offers::create( $A, array( 'title' => 'Asking pool', 'ki
 WPCPM_Sponsor_Codes::add( $asking, "Q-1\nQ-2" );
 $html     = card( 'WPCPM_Sponsor_Offers', $A, $context );
 $end_mark = ' data-wpcpm-confirm="' . esc_attr( 'End this offer for good? Codes already claimed stay with the people who hold them.' ) . '"';
-$ends     = preg_match_all( '#<button\b[^>]*\bvalue="ended"[^>]*>End this offer</button>#', $html, $found ) ? $found[0] : array();
+$ends     = preg_match_all( '#<button\b[^>]*\bvalue="ended"[^>]*>End this offer<span class="screen-reader-text"> [^<]+</span></button>#', $html, $found ) ? $found[0] : array();
 $moves    = preg_match_all( '#<button\b[^>]*\bname="wpcpm_state"[^>]*\bvalue="(?:live|paused)"[^>]*>#', $html, $found ) ? $found[0] : array();
 ck( 'every End this offer button asks "End this offer for good?"', array(
 	count( $ends ) >= 1,
@@ -1467,7 +1467,15 @@ $void_form = preg_match( '#<form\b[^>]*\bid="wpcpm-offer-void-' . $asking . '"[^
 ck( 'the void form asks "Void every code nobody has claimed yet?" on its form tag',
     false !== strpos( $void_form, ' data-wpcpm-confirm="' . esc_attr( 'Void every code nobody has claimed yet? They cannot be brought back.' ) . '"' ), true );
 ck( 'and Void unclaimed codes is a submit button that names the void form in its form attribute and carries no mark of its own',
-    preg_match( '#<button type="submit" form="wpcpm-offer-void-' . $asking . '" class="[^"]*">Void unclaimed codes</button>#', $html ), 1 );
+    preg_match( '#<button type="submit" form="wpcpm-offer-void-' . $asking . '" class="[^"]*">Void unclaimed codes<span class="screen-reader-text"> Asking pool</span></button>#', $html ), 1 );
+// Scan release 2 (SDB-09): an offer's buttons read the same on every offer, so each names its offer for a screen reader.
+$asking_at   = strpos( $html, 'id="wpcpm-offer-' . $asking . '"' );
+$asking_body = false === $asking_at ? '' : substr( $html, $asking_at, (int) strpos( $html, '<details class="wpcpm-offer wpcpm-offer--', $asking_at + 10 ) - $asking_at );
+preg_match_all( '#>(Edit this offer|Save offer|Add codes|Void unclaimed codes|Switch on|Send for review|Resume|Pause|Take it back|End this offer)(<span class="screen-reader-text"> Asking pool</span>)?</(?:button|summary)>#', $asking_body, $asking_named );
+ck( 'every button of an offer names it for a screen reader: Edit this offer, Save offer, Add codes, Void unclaimed codes and each move', array(
+	count( $asking_named[0] ) >= 5,
+	count( array_filter( $asking_named[2] ) ) === count( $asking_named[0] ),
+), array( true, true ) );
 
 echo "\n=== Uninstall ===\n";
 // In the order uninstall uses: the offers and their pools first, then the claims meta. A lock
@@ -1968,7 +1976,7 @@ $rv1_o = WPCPM_Sponsor_Offers::read( $rv1 );
 ck( 'a member\'s new offer is a draft that is not approved, and the card says it is reviewed before anybody sees it', array( $r[0], $rv1_o['state'], $rv1_o['approved'], WPCPM_Sponsor_Offers::messages()['offer-created-review'] ), array( 'offer-created-review', 'draft', false, array( 'success', 'Your offer was created as a draft. Send it for review when it is ready: students and mentors see it once an Administrator approves it.' ) ) );
 $html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 $form = substr( $html, (int) strpos( $html, 'id="wpcpm-offer-state-' . $rv1 . '"' ), 900 );
-ck( 'its state says it goes to the program when it is sent, and its button says Send for review', array( false !== strpos( $html, 'A draft: nobody but you sees it. Send it for review when it is ready: students and mentors see it once an Administrator approves it.' ), false !== strpos( $form, 'name="wpcpm_state" value="live">Send for review</button>' ) ), array( true, true ) );
+ck( 'its state says it goes to the program when it is sent, and its button says Send for review', array( false !== strpos( $html, 'A draft: nobody but you sees it. Send it for review when it is ready: students and mentors see it once an Administrator approves it.' ), false !== strpos( $form, 'name="wpcpm_state" value="live">Send for review<span class="screen-reader-text"> ' ) ), array( true, true ) );
 ck( 'the New offer form says plainly that a new offer and a change wait for review, and names no tier while the switch is off', array( false !== strpos( $html, '<p class="wpcpm-student__note">A new offer, and every change to what students see of a live one, waits for an Administrator&#039;s review before students and mentors see it.</p>' ), preg_match( '/\btiers?\b/i', substr( $html, 0, (int) strpos( $html, '<form' ) ) ) ), array( true, 0 ) );
 
 $r     = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv1, 'wpcpm_state' => 'live' ), $k_state );
@@ -1977,7 +1985,7 @@ ck( 'Send for review puts it in Waiting for review, stamped with who sent it and
 ck( 'and it is in the queue, as a new offer', rv_waiting(), array( array( $rv1, 'new' ) ) );
 $html = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 $form = substr( $html, (int) strpos( $html, 'id="wpcpm-offer-state-' . $rv1 . '"' ), 900 );
-ck( 'the card shows it waiting, with Take it back and End this offer', array( false !== strpos( $html, '<span class="wpcpm-offer__state wpcpm-status wpcpm-status--amber">Waiting for review</span>' ), false !== strpos( $html, 'Waiting for review: nobody but you sees it until an Administrator approves it.' ), false !== strpos( $form, 'value="draft">Take it back</button>' ), false !== strpos( $form, 'value="ended"' ), strpos( $form, 'value="live"' ) ), array( true, true, true, true, false ) );
+ck( 'the card shows it waiting, with Take it back and End this offer', array( false !== strpos( $html, '<span class="wpcpm-offer__state wpcpm-status wpcpm-status--amber">Waiting for review</span>' ), false !== strpos( $html, 'Waiting for review: nobody but you sees it until an Administrator approves it.' ), false !== strpos( $form, 'value="draft">Take it back<span class="screen-reader-text"> ' ), false !== strpos( $form, 'value="ended"' ), strpos( $form, 'value="live"' ) ), array( true, true, true, true, false ) );
 
 /** The Offers card's line, as its fold shows it. */
 function rv_line( $html ) { return preg_match( '#<span class="wpcpm-sponsor__state">([^<]*)</span>#', $html, $m ) ? $m[1] : null; }
@@ -2370,7 +2378,7 @@ ck( 'the seeded first offer is a draft pool that carries the program\'s OK', arr
 $GLOBALS['uid'] = 9;
 $r = post( array( 'wpcpm_sponsor' => $K, 'wpcpm_offer' => $seeded, 'wpcpm_codes' => 'https://evil.example/checkout' ), $k_codes );
 $seed_form = substr( (string) card( 'WPCPM_Sponsor_Offers', $K, $ctx_9 ), (int) strpos( (string) card( 'WPCPM_Sponsor_Offers', $K, $ctx_9 ), 'id="wpcpm-offer-state-' . $seeded . '"' ), 900 );
-ck( 'a member\'s codes added to it go in, read with the offer, and take its OK away: the card offers Send for review, not Switch on', array( $r[0], WPCPM_Sponsor_Codes::counts( $seeded )['available'], WPCPM_Sponsor_Offers::read( $seeded )['approved'], false !== strpos( $seed_form, 'value="live">Send for review</button>' ), strpos( $seed_form, 'Switch on' ) ), array( 'codes-added', 1, false, true, false ) );
+ck( 'a member\'s codes added to it go in, read with the offer, and take its OK away: the card offers Send for review, not Switch on', array( $r[0], WPCPM_Sponsor_Codes::counts( $seeded )['available'], WPCPM_Sponsor_Offers::read( $seeded )['approved'], false !== strpos( $seed_form, 'value="live">Send for review<span class="screen-reader-text"> ' ), strpos( $seed_form, 'Switch on' ) ), array( 'codes-added', 1, false, true, false ) );
 $r = post( array( 'wpcpm_sponsor' => $K, 'wpcpm_offer' => $seeded, 'wpcpm_state' => 'live' ), $k_state );
 ck( 'the press sends it for review, and nobody can claim the link meanwhile', array( $r[0], WPCPM_Sponsor_Offers::read( $seeded )['state'], hc_claimed( $seeded, 20 ), in_array( array( $seeded, 'new' ), rv_waiting(), true ) ), array( 'offer-sent', 'review', 'wpcpm_claim_refused', true ) );
 $GLOBALS['uid'] = 1;

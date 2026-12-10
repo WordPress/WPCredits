@@ -106,10 +106,10 @@ final class WPCPM_Sponsor_Report_Files {
 		$max_mb = max( 1, (int) WPCPM_Settings::get_value( 'agreement_max_mb', 10 ) );
 
 		return array(
-			'sreport-pdf-attached'  => array( 'success', __( 'The PDF is attached to the report.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-replaced'  => array( 'success', __( 'The PDF is replaced, and the file it replaced is deleted.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-removed'   => array( 'success', __( 'The PDF is removed from the report and deleted.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-too-big'   => array(
+			'sreport-pdf-attached'          => array( 'success', __( 'The PDF is attached to the report.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-replaced'          => array( 'success', __( 'The PDF is replaced, and the file it replaced is deleted.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-removed'           => array( 'success', __( 'The PDF is removed from the report and deleted.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-too-big'           => array(
 				'error',
 				sprintf(
 					/* translators: %s: the largest upload the site accepts, in megabytes. */
@@ -117,13 +117,15 @@ final class WPCPM_Sponsor_Report_Files {
 					number_format_i18n( $max_mb )
 				),
 			),
-			'sreport-pdf-no-file'   => array( 'error', __( 'Nothing was attached. No file arrived with the form. Choose the PDF and press the button again.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-not-pdf'   => array( 'error', __( 'Nothing was attached. That file is not a PDF. Save or export the report as a PDF and attach it again.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-encrypted' => array( 'error', __( 'Nothing was attached. That PDF is password protected, so the sponsor could not open it. Save an unprotected copy and attach that instead.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-launch'    => array( 'error', __( 'Nothing was attached. That PDF asks to run a program when it is opened, which a report has no reason to do. Print it to a new PDF and attach that instead.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-file'      => array( 'error', __( 'Nothing was attached, and the report keeps what it had. The file passed every check and this site could not store it. Try again in a moment.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-none'      => array( 'info', __( 'Nothing was removed. That report has no PDF.', 'wpcredits-program-manager' ) ),
-			'sreport-pdf-gone'      => array( 'error', __( 'Nothing was changed. That report is not on this site anymore.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-no-file'           => array( 'error', __( 'Nothing was attached. No file arrived with the form. Choose the PDF and press the button again.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-not-pdf'           => array( 'error', __( 'Nothing was attached. That file is not a PDF. Save or export the report as a PDF and attach it again.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-encrypted'         => array( 'error', __( 'Nothing was attached. That PDF is password protected, so the sponsor could not open it. Save an unprotected copy and attach that instead.', 'wpcredits-program-manager' ) ),
+			// Scan release 2 (IDB-01): protection the scan cannot read, which may need a password.
+			'sreport-pdf-protection-unread' => array( 'error', __( 'Nothing was attached. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and attach that instead.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-launch'            => array( 'error', __( 'Nothing was attached. That PDF asks to run a program when it is opened, which a report has no reason to do. Print it to a new PDF and attach that instead.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-file'              => array( 'error', __( 'Nothing was attached, and the report keeps what it had. The file passed every check and this site could not store it. Try again in a moment.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-none'              => array( 'info', __( 'Nothing was removed. That report has no PDF.', 'wpcredits-program-manager' ) ),
+			'sreport-pdf-gone'              => array( 'error', __( 'Nothing was changed. That report is not on this site anymore.', 'wpcredits-program-manager' ) ),
 		);
 	}
 
@@ -258,6 +260,19 @@ final class WPCPM_Sponsor_Report_Files {
 		if ( null === $file ) {
 			self::bounce( 'sreport-pdf-none', $post_id );
 		}
+
+		// The file is deleted for good, so the press asks first (Scan release 2, SPA-26), naming the report.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => sprintf(
+					/* translators: %s: the last day of the sponsor's term, in the site's date format. */
+					__( 'Remove the PDF from the sponsor report for the term ending %s? The file is deleted from this site.', 'wpcredits-program-manager' ),
+					self::day( WPCPM_Sponsor_Report::until_of( $post ) )
+				),
+				'button'       => __( 'Remove the PDF', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_REMOVE . '_' . $post_id,
+			)
+		);
 
 		WPCPM_Private_Files::forget( $file['path'] );
 		delete_post_meta( $post_id, WPCPM_Sponsor_Report::META_FILE );
@@ -1111,6 +1126,11 @@ final class WPCPM_Sponsor_Report_Files {
 	 * @return string A key of `manager_messages()`.
 	 */
 	private static function scan_outcome( $reason ) {
+		// A protection the scan cannot read is a refusal beside the two, with words of its own (Scan release 2).
+		if ( WPCPM_Pdf_Check::REFUSE_UNREAD === $reason ) {
+			return 'sreport-pdf-protection-unread';
+		}
+
 		$outcomes = array(
 			'/Encrypt' => 'sreport-pdf-encrypted',
 			'/Launch'  => 'sreport-pdf-launch',

@@ -364,6 +364,8 @@ function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int)
  * window, applied here because the class asks the database for it rather than slicing after.
  */
 function get_posts( $a = array() ) {
+	// Every query is kept, so a check can count what a read asked for (Scan release 2, Task 8).
+	$GLOBALS['asked'][] = $a;
 	$out = array();
 	foreach ( $GLOBALS['posts'] as $post ) {
 		if ( isset( $a['post_type'] ) && $post->post_type !== $a['post_type'] ) { continue; }
@@ -3175,6 +3177,32 @@ WPCPM_Institution_Application::add_event( $row->ID, 'information requested', 3, 
 $events = get_post_meta( $row->ID, WPCPM_Institution_Application::META_EVENT );
 ck( 'a manager\'s note is kept in the history exactly as typed', end( $events )['note'], $typed );
 
+
+echo "\n-- the duplicate check past a flood (Scan release 2) ---------------------\n";
+
+// Scan release 2 (FORM-21): the address is asked of the database for one row at most, and the name compared on the
+// oldest DUPLICATE_WINDOW open applications, so a flood of open applications cannot make a sender wait. Last in the
+// suite, so the flood takes no post ID from anything above.
+reset_world();
+for ( $i = 0; $i < 60; $i++ ) {
+	$flood_id = wp_insert_post( array( 'post_type' => WPCPM_Institution_Application::POST_TYPE, 'post_status' => 'private', 'post_title' => 'Flood ' . $i ) );
+	update_post_meta( $flood_id, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_NEW );
+}
+submit( answers() );
+$GLOBALS['asked'] = array();
+submit( answers( array( 'Name' => 'A Different Name' ) ) );
+$flood_reads = array();
+foreach ( $GLOBALS['asked'] as $flood_ask ) {
+	if ( isset( $flood_ask['post_type'] ) && WPCPM_Institution_Application::POST_TYPE === $flood_ask['post_type'] ) {
+		$flood_reads[] = array( isset( $flood_ask['fields'] ) && 'ids' === $flood_ask['fields'] ? 'ids' : 'all', isset( $flood_ask['numberposts'] ) ? (int) $flood_ask['numberposts'] : 0 );
+	}
+}
+$flood_rows = stored();
+ck( 'past a flood, a second application from an address is still flagged, the address asked of the database for one row and the names read on a window alone', array(
+	get_post_meta( end( $flood_rows )->ID, WPCPM_Institution_Application::META_SIGNALS, true ),
+	in_array( array( 'ids', 1 ), $flood_reads, true ),
+	array_values( array_filter( $flood_reads, static function ( $read ) { return $read[1] < 1 || $read[1] > WPCPM_Institution_Application::DUPLICATE_WINDOW; } ) ),
+), array( array( 'duplicate' ), true, array() ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

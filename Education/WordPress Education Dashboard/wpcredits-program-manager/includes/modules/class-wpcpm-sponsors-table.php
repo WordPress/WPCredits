@@ -663,7 +663,8 @@ class WPCPM_Sponsors_Table extends WPCPM_Accounts_Table {
 		if ( ! empty( $row['ready'] ) ) {
 			return empty( $row['existing'] )
 				? esc_html__( 'Ready', 'wpcredits-program-manager' )
-				: esc_html__( 'Ready: the account that already uses this address will be attached', 'wpcredits-program-manager' );
+				// Scan release 2 (SPA-01): what the press does to that account, which approving an application never does.
+				: esc_html__( 'Ready: the account that already uses this address will be attached and can then open the Sponsor Dashboard', 'wpcredits-program-manager' );
 		}
 
 		$reason = isset( $row['reason'] ) ? (string) $row['reason'] : '';
@@ -738,7 +739,24 @@ class WPCPM_Sponsors_Table extends WPCPM_Accounts_Table {
 			$action . '_' . $record
 		);
 
-		return array( 'create' => sprintf( '<a href="%1$s">%2$s</a>', esc_url( $url ), esc_html__( 'Create account', 'wpcredits-program-manager' ) ) ) + $links;
+		// Every row's link reads the same, so a screen reader is told whose it is (Scan release 2, SPA-14).
+		$name = ( isset( $row['name'] ) && is_scalar( $row['name'] ) && '' !== (string) $row['name'] ) ? (string) $row['name'] : $record;
+
+		return array(
+			'create' => sprintf(
+				'<a href="%1$s">%2$s</a>',
+				esc_url( $url ),
+				// One string with its screen-reader span, so a translator places the name.
+				wp_kses(
+					sprintf(
+						/* translators: %s: the sponsor's name. */
+						__( 'Create account<span class="screen-reader-text"> for %s</span>', 'wpcredits-program-manager' ),
+						esc_html( $name )
+					),
+					array( 'span' => array( 'class' => array() ) )
+				)
+			),
+		) + $links;
 	}
 
 	/**

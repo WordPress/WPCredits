@@ -10,7 +10,8 @@
  * has never set one is otherwise shown the site's clock with nothing to suggest it is not
  * theirs - the one mistake in a booking calendar that cannot be undone by looking harder.
  * It only ever *offers*: silently switching would mean a student on holiday, or behind a
- * VPN, quietly booking against a clock they never chose.
+ * VPN, quietly booking against a clock they never chose. The select is not touched either: it
+ * names the zone the slots are drawn in, and the hint's own button saves the device's zone.
  *
  * **Copying hours between days**, in the mentor's availability editor. It writes into
  * inputs the form already posts, so there is no handler behind it - and nothing is saved
@@ -159,19 +160,30 @@
 		} );
 	}
 
-	ready( function () {
-		copyHours();
-
+	/**
+	 * Offer the device's timezone to a student who has never chosen one (Scan release 2, CARD-06).
+	 *
+	 * The select is left as it was drawn: it names the zone the slots below are in, and switching
+	 * it to the device's zone made the page name one zone over times in another until the student
+	 * pressed Use this timezone. The hint says both zones instead, and its one button posts the
+	 * zone form with the device's zone, so the page comes back with every time in it.
+	 */
+	function offerDeviceZone() {
 		var select = document.querySelector( '[data-wpcpm-zone]' );
 		var hint = document.querySelector( '[data-wpcpm-zone-hint]' );
+		var save = hint ? hint.querySelector( '[data-wpcpm-zone-save]' ) : null;
+		var words = hint ? hint.querySelector( '[data-wpcpm-zone-text]' ) : null;
+		var guess = '';
+		var guessLabel = '';
+		var shown = select ? select.getAttribute( 'data-wpcpm-zone' ) || '' : '';
+		var shownLabel = select ? select.getAttribute( 'data-wpcpm-zone-label' ) || shown : '';
+		var index;
 
 		// The hint is only rendered for somebody who has not chosen a timezone yet, so
 		// its absence is the signal to leave a deliberate choice alone.
-		if ( ! select || ! hint ) {
+		if ( ! select || ! hint || ! save ) {
 			return;
 		}
-
-		var guess = '';
 
 		try {
 			guess = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
@@ -179,29 +191,40 @@
 			return;
 		}
 
-		if ( ! guess || guess === select.value ) {
+		// The zone the times are in is the one the select says it shows, never its value: a site zone the list does
+		// not hold is shown as an option of its own, and a browser that drops it would show the list's first.
+		if ( ! guess || guess === shown ) {
 			return;
 		}
 
 		// Only worth offering if the server would accept it: the list is PHP's, and a
 		// browser can name a zone PHP has never heard of.
-		var offered = false;
-		var index;
-
 		for ( index = 0; index < select.options.length; index++ ) {
 			if ( select.options[ index ].value === guess ) {
-				offered = true;
-				break;
+				guessLabel = select.options[ index ].textContent;
 			}
 		}
 
-		if ( ! offered ) {
+		if ( ! guessLabel ) {
 			return;
 		}
 
-		// Pre-selected, not saved. The button is still the thing that commits it, so the
-		// student sees what they are agreeing to before the times on screen change.
-		select.value = guess;
+		save.value = guess;
+		// Its words are in `data-wpcpm-words`, never in `data-wpcpm-label`: forms.js keeps a pressed button's label
+		// there and writes it back after a Back, which would put the words' "%s" on this button.
+		save.textContent = ( save.getAttribute( 'data-wpcpm-words' ) || '%s' ).replace( '%s', guessLabel );
+
+		if ( words ) {
+			words.textContent = ( words.getAttribute( 'data-wpcpm-words' ) || '' )
+				.replace( '%1$s', guessLabel )
+				.replace( '%2$s', shownLabel );
+		}
+
 		hint.hidden = false;
+	}
+
+	ready( function () {
+		copyHours();
+		offerDeviceZone();
 	} );
 }() );

@@ -503,4 +503,212 @@ class WPCPM_Request {
 		// array_keys() hands back a key of decimal digits alone as an integer, so each is cast back to the string that was posted.
 		return array_map( 'strval', array_keys( $values ) );
 	}
+
+	/*
+	 * A question the server can ask (Scan release 2, SPA-26)
+	 * --------------------------------------------------------------------
+	 *
+	 * A press that cannot be taken back carries its question in `data-wpcpm-confirm`, and
+	 * assets/js/forms.js asks it with `window.confirm()` before the form posts. With the script not
+	 * loaded (scripts off, a script that failed, a page cached without it) nothing asked, and the press
+	 * acted at once. Now forms.js, on a yes, adds the hidden field `CONFIRMED` to the form before it
+	 * posts, and the handler of a guarded press calls `ask_first()` once its own checks have passed:
+	 *
+	 * - with the mark posted, `ask_first()` returns and the handler goes on, as it did before;
+	 * - without it, `ask_first()` checks the first request's nonce, then prints the question on a page
+	 *   of its own, the way WordPress asks "Do you really want to log out?": the question in words that
+	 *   name the thing, one button that names the act and posts every field of the first request again
+	 *   with the mark, and a link back. Nothing is done. The second request comes back to the same
+	 *   handler, which checks its capability, its nonce and its state as always, and this time
+	 *   `ask_first()` lets it through.
+	 *
+	 * **The mark is error prevention, not a permission.** Anybody can post it, so it proves only that
+	 * somebody said yes to a question, never that they may do the thing. The capability and the nonce
+	 * stay the guards, checked by the handler before `ask_first()` and again on the second request; a
+	 * handler never skips either because the mark is there. A file input is not posted again, so a
+	 * press that carries a file is not one to guard this way.
+	 *
+	 * Here rather than in a class of its own: the loader and uninstall.php keep one class list each,
+	 * held in step by bin/test-roles.php, and this class is on both. The field's name is written twice,
+	 * here and as `CONFIRMED_FIELD` in assets/js/forms.js: the script is registered in nine places,
+	 * several of them in files another release holds, so neither a localized value nor a data attribute
+	 * on every marked form could carry it. bin/test-confirm.php reads the script and pins the two to the
+	 * same name.
+	 */
+
+
+	/**
+	 * The hidden field forms.js adds on a yes to a press's question, and the question page posts (Scan release 2).
+	 */
+	const CONFIRMED = 'wpcpm_confirmed';
+
+	/**
+	 * Its value.
+	 */
+	const CONFIRMED_VALUE = '1';
+
+	/**
+	 * Whether this request says yes to its question: the mark is posted.
+	 *
+	 * @return bool
+	 */
+	public static function confirmed() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The caller has checked its nonce; the mark is a yes, never a permission.
+		return isset( $_POST[ self::CONFIRMED ] ) && self::CONFIRMED_VALUE === sanitize_key( wp_unslash( $_POST[ self::CONFIRMED ] ) );
+	}
+
+	/**
+	 * Go on when the mark is posted; else ask on a page of its own, and stop.
+	 *
+	 * Called by a handler after its capability, its nonce and its state are checked, and before it
+	 * acts. `$args`:
+	 * - `question` (required): the question, naming the thing and whom it reaches;
+	 * - `button` (required): the act, as the button names it ("Delete for good");
+	 * - `nonce_action` (required) and `nonce_name` (default `_wpnonce`): the first request's nonce,
+	 *   checked again before the page is drawn, so the page is never drawn for a request that would
+	 *   be refused;
+	 * - `back`: where the link back goes; the page the press came from when not given;
+	 * - `to`: where the button posts; admin-post.php when not given;
+	 * - `keep`: a callable that keeps what the person typed, called once, just before the page is drawn. The link
+	 *   back is a fresh load of the page the press came from, so a handler whose form carries typing keeps it
+	 *   here, the way it keeps it for a refusal; it is never called for a press that goes through or is refused.
+	 *
+	 * @param array $args The question and the act.
+	 */
+	public static function ask_first( array $args ) {
+		if ( self::confirmed() ) {
+			return;
+		}
+
+		$args = self::question_args( $args );
+
+		// The first nonce as the handlers' own nonce check reads it: the form's first, then the address's, so a
+		// press from a link is asked too. The mark is read from the form alone (`confirmed()`).
+		if ( isset( $_POST[ $args['nonce_name'] ] ) ) {
+			$nonce = sanitize_text_field( wp_unslash( $_POST[ $args['nonce_name'] ] ) );
+		} else {
+			$nonce = isset( $_GET[ $args['nonce_name'] ] ) ? sanitize_text_field( wp_unslash( $_GET[ $args['nonce_name'] ] ) ) : '';
+		}
+
+		if ( ! wp_verify_nonce( $nonce, $args['nonce_action'] ) ) {
+			wp_nonce_ays( $args['nonce_action'] );
+		}
+
+		// The address's fields and the form's, as WordPress reads a request: a press from a link carries its
+		// fields in the address, and the question page posts them again in its form.
+		$posted = array_merge( (array) wp_unslash( $_GET ), (array) wp_unslash( $_POST ) );
+
+		// Nothing is done, but the link back must find the typing: kept now, by the handler's own means.
+		if ( is_callable( $args['keep'] ) ) {
+			call_user_func( $args['keep'] );
+		}
+
+		wp_die(
+			self::question_page( $args, $posted ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- question_page() escapes every part it prints.
+			esc_html__( 'Check before you go on', 'wpcredits-program-manager' ),
+			array(
+				'response'  => 200,
+				'back_link' => false,
+			)
+		);
+	}
+
+	/**
+	 * The question page's markup: the heading, the question, the form that posts the first request
+	 * again with the mark, and the link back.
+	 *
+	 * The page loads none of the plugin's scripts, so the form brings its own once-guard: the few lines after it
+	 * stop a second press while the first is on its way (a press here can send mail, and the page shows nothing
+	 * while it does), and let the form go again when the page comes back from the browser's history. With scripts
+	 * off the handler's own state check and lock are what stand.
+	 *
+	 * @param array $args   The question and the act, as `ask_first()` takes them.
+	 * @param array $posted The first request's fields, unslashed.
+	 * @return string
+	 */
+	public static function question_page( array $args, array $posted ) {
+		$args = self::question_args( $args );
+
+		unset( $posted[ self::CONFIRMED ] );
+
+		return '<h1>' . esc_html__( 'Check before you go on', 'wpcredits-program-manager' ) . '</h1>'
+			. '<p>' . esc_html( $args['question'] ) . '</p>'
+			. '<form method="post" action="' . esc_url( $args['to'] ) . '">'
+			. self::repost_fields( $posted, '' )
+			. '<input type="hidden" name="' . esc_attr( self::CONFIRMED ) . '" value="' . esc_attr( self::CONFIRMED_VALUE ) . '" />'
+			. '<p><button type="submit" class="button button-primary">' . esc_html( $args['button'] ) . '</button> '
+			. '<a href="' . esc_url( $args['back'] ) . '">' . esc_html__( 'Go back without changing anything', 'wpcredits-program-manager' ) . '</a></p>'
+			. '</form>'
+			. "<script>( function () { var f = document.currentScript.previousElementSibling; if ( ! f || 'FORM' !== f.tagName ) { return; } f.addEventListener( 'submit', function ( e ) { if ( f.getAttribute( 'data-wpcpm-sent' ) ) { e.preventDefault(); return; } f.setAttribute( 'data-wpcpm-sent', '1' ); } ); window.addEventListener( 'pageshow', function () { f.removeAttribute( 'data-wpcpm-sent' ); } ); } )();</script>";
+	}
+
+	/**
+	 * The arguments with their defaults.
+	 *
+	 * @param array $args As given.
+	 * @return array
+	 */
+	private static function question_args( array $args ) {
+		$args = array_merge(
+			array(
+				'question'     => '',
+				'button'       => '',
+				'nonce_action' => -1,
+				'nonce_name'   => '_wpnonce',
+				'back'         => '',
+				'to'           => '',
+				'keep'         => null,
+			),
+			$args
+		);
+
+		if ( '' === (string) $args['back'] ) {
+			$referer      = wp_get_referer();
+			$args['back'] = false !== $referer ? $referer : admin_url();
+		}
+
+		if ( '' === (string) $args['to'] ) {
+			$args['to'] = admin_url( 'admin-post.php' );
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Every posted field as a hidden input, a list or a map under its name with its keys, so the
+	 * second request posts what the first did.
+	 *
+	 * Written with `repost_attr()`, not `esc_attr()`: core's leaves an existing character reference alone, so a
+	 * note typed as `R&amp;D` would be printed as it stands and come back from the browser as `R&D`.
+	 *
+	 * @param array  $values The fields.
+	 * @param string $prefix The name they sit under, '' at the top.
+	 * @return string
+	 */
+	private static function repost_fields( array $values, $prefix ) {
+		$out = '';
+
+		foreach ( $values as $key => $value ) {
+			$name = '' === $prefix ? (string) $key : $prefix . '[' . $key . ']';
+
+			if ( is_array( $value ) ) {
+				$out .= self::repost_fields( $value, $name );
+			} elseif ( is_scalar( $value ) ) {
+				$out .= '<input type="hidden" name="' . self::repost_attr( $name ) . '" value="' . self::repost_attr( (string) $value ) . '" />';
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * A posted name or value for an attribute, every special character encoded, an ampersand that already
+	 * starts a character reference included, so the browser hands back exactly what was posted.
+	 *
+	 * @param string $text The name or the value, unslashed.
+	 * @return string
+	 */
+	private static function repost_attr( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+	}
 }
