@@ -25,6 +25,10 @@
 	/* The control edge, as dashboard.css defines it: this form is drawn on pages without the
 	   dashboard root, so the token is declared here too (1.94.4). */
 	--wpcpm-control-border: color-mix( in srgb, currentColor 48%, transparent );
+	/* Text that is quieter than the text around it, as dashboard.css defines it and for its reason:
+	   65% of the ink is about 5:1 on a white page. Declared here too, this form being drawn on
+	   pages without the dashboard root. */
+	--wpcpm-ink-muted: color-mix( in srgb, currentColor 65%, transparent );
 }
 
 /* Fallback for anything without color-mix(): a mid gray reads acceptably on both light and
@@ -35,6 +39,9 @@
 		--wpcpm-border: rgba( 128, 128, 128, 0.4 );
 		--wpcpm-surface: rgba( 128, 128, 128, 0.08 );
 		--wpcpm-control-border: rgba( 128, 128, 128, 0.9 );
+		/* No fixed gray for this one, as in dashboard.css: a browser this old keeps the ink it
+		   would have had, which is only ever more readable than the muted one. */
+		--wpcpm-ink-muted: inherit;
 	}
 }
 
@@ -205,10 +212,14 @@
 	overflow-wrap: anywhere;
 }
 
+/* Quieter than the field it explains by its ink, never by `opacity`: opacity fades everything
+   inside the hint, and a link there (the policy line's, the institution note's) came out at
+   3.28:1 on white where WCAG 1.4.3 asks 4.5:1 (the accessibility gate of 4 December 2026). A
+   link inside a hint keeps its own color at full strength. */
 .wpcpm-field__hint {
 	display: block;
 	margin-top: 0.3em;
-	opacity: 0.72;
+	color: var( --wpcpm-ink-muted );
 }
 
 /*

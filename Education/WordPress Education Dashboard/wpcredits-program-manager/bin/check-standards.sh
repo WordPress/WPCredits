@@ -40,15 +40,17 @@ fi
 # The house rule: plain hyphens only. An em dash (U+2014) or an en dash (U+2013) anywhere in the
 # plugin fails the check, except in the two places where the characters are somebody else's,
 # bin/fixtures (Airtable's own field names and choices) and the Foundation's agreement text, and in
-# the two folders that are not this checkout's code: .superpowers (untracked scratch that never
-# ships) and .worktrees (other branches' linked worktrees, each checked from its own tree).
-if grep -rIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=fixtures --exclude-dir=.superpowers --exclude-dir=.worktrees --exclude=collaboration-agreement-en.php -e $'\xe2\x80\x94' -e $'\xe2\x80\x93' . >/tmp/wpcpm-dashes.txt 2>/dev/null; then
+# the folders that are not this checkout's code: .superpowers (untracked scratch that never
+# ships) and .worktrees (other branches' linked worktrees, each checked from its own tree), and
+# .claude, where a Claude Code session keeps its settings and, under .claude/worktrees, its worktree.
+# Nor is floorplan, the map of the code the floorplan skill draws, whose words are the map's.
+# What it finds is held here, not in a file: a fixed /tmp path was written and removed by every
+# run at once, a run in another worktree among them (6 December 2026).
+if dashes="$(grep -rIn --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=fixtures --exclude-dir=.superpowers --exclude-dir=.worktrees --exclude-dir=.claude --exclude-dir=floorplan --exclude=collaboration-agreement-en.php -e $'\xe2\x80\x94' -e $'\xe2\x80\x93' . 2>/dev/null)"; then
 	echo "Em or en dashes found (the house rule is plain hyphens only):" >&2
-	head -20 /tmp/wpcpm-dashes.txt >&2
-	rm -f /tmp/wpcpm-dashes.txt
+	printf '%s\n' "$dashes" | head -20 >&2
 	exit 1
 fi
-rm -f /tmp/wpcpm-dashes.txt
 
 # US English in the text people read, as the WordPress writing style guide asks.
 php bin/check-spelling.php

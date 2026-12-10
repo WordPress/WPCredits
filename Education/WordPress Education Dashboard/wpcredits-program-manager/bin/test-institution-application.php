@@ -1256,6 +1256,18 @@ ck( 'the policy line links a word inside the sentence', array(
 ck( 'and it points at WordPress.org\'s policy, not the page this site has set, opening where the form is', array( strpos( $form, 'href="' . get_privacy_policy_url() . '"' ), substr_count( $form, 'target=' ) ), array( false, 0 ) );
 ck( 'the consent box says which policy, in the words of 1.123.24', isset( WPCPM_Institution_Application::fields()['Privacy Policy Compliance']['label'] ) ? WPCPM_Institution_Application::fields()['Privacy Policy Compliance']['label'] : null, 'I confirm I have read the WordPress.org privacy policy and that this institution can share students\' details with the program under it.' );
 ck( 'the old shape, with the link trailing a colon, is gone', false !== strpos( $form, 'The policy is here:' ), false );
+
+// The hint that holds that link is quieter by its ink, never by `opacity`: opacity fades everything
+// inside the hint, and the link came out at 3.28:1 on white where WCAG 1.4.3 asks 4.5:1 (the
+// accessibility gate of 4 December 2026, on all four public forms it reads). The ink is the
+// dashboards' `--wpcpm-ink-muted`, declared on the form's root as `--wpcpm-control-border` is,
+// with the dashboards' fallback for a browser without color-mix().
+ck( 'a hint is muted by its ink, so the link inside it keeps its own color at full strength', array(
+	1 === preg_match( '#\n\.wpcpm-field__hint \{[^}]*\n\tcolor: var\( --wpcpm-ink-muted \);#', $application_css ),
+	preg_match( '#\n\.wpcpm-field__hint \{[^}]*opacity#', $application_css ),
+	1 === preg_match( '#\n\.wpcpm-application \{[^}]*\n\t--wpcpm-ink-muted: color-mix\( in srgb, currentColor 65%, transparent \);#', $application_css ),
+	1 === preg_match( '#@supports not [^{]*\{\s*\.wpcpm-application \{[^}]*\n\t\t--wpcpm-ink-muted: inherit;#', $application_css ),
+), array( true, 0, true, true ) );
 ck( 'the stylesheet, the submit guard and the script of the country field are enqueued', $GLOBALS['enqueued'], array( 'wpcpm-institution-application', 'wpcpm-forms', WPCPM_Dashboards::SWITCHER_SCRIPT ) );
 ck( 'the form is guarded against a second press', false !== strpos( $form, 'data-wpcpm-once' ), true );
 

@@ -1678,23 +1678,23 @@ ck( 'the registry holds the three, after the Mentor applications\' and before th
 ck( 'the subjects are the design\'s',
 	array( $all['student-registration-received']['subject'], $all['student-registration-account']['subject'], $all['student-registration-already']['subject'] ),
 	array( 'Registration received - WordPress Credits Program', 'You already have an account - WordPress Credits Program', 'You are already registered - WordPress Credits Program' ) );
-ck( 'the received email\'s body is the design\'s', $all['student-registration-received']['body'], implode( "\n\n", array(
+ck( 'the received email\'s body is the design\'s, with "An Administrator" where the design wrote "A program manager" (the owner, 4 December 2026)', $all['student-registration-received']['body'], implode( "\n\n", array(
 	'Hi {student_name},',
 	'Thank you for registering for the WordPress Credits Program. We have received your registration for {institution_name}.',
-	'A program manager will be in touch by email with the next steps, including your mentor and your course.',
+	'An Administrator will be in touch by email with the next steps, including your mentor and your course.',
 	'If you have any questions in the meantime, reply to this email.',
 ) ) );
-ck( 'the account email\'s body is the design\'s', $all['student-registration-account']['body'], implode( "\n\n", array(
+ck( 'the account email\'s body is the design\'s, with "an Administrator" where the design wrote "a program manager"', $all['student-registration-account']['body'], implode( "\n\n", array(
 	'Hi,',
 	'Someone, probably you, just registered for the WordPress Credits Program with this address. You already have an account on {site_name}, so there is nothing more to fill in: sign in here.',
 	'{login_link}',
 	'If you do not remember your password, set a new one here: {lost_password_link}',
-	'If you would like to join another course, reply to this email and a program manager will help.',
+	'If you would like to join another course, reply to this email and an Administrator will help.',
 	'If this was not you, you can ignore this email.',
 ) ) );
-ck( 'the already email\'s body is the design\'s', $all['student-registration-already']['body'], implode( "\n\n", array(
+ck( 'the already email\'s body is the design\'s, with "An Administrator" where the design wrote "A program manager"', $all['student-registration-already']['body'], implode( "\n\n", array(
 	'Hi,',
-	'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. A program manager will be in touch by email with the next steps.',
+	'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. An Administrator will be in touch by email with the next steps.',
 	'If you have any questions, reply to this email. If this was not you, you can ignore this email.',
 ) ) );
 ck( 'each is in the Student registrations area, for an applicant',

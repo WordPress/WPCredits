@@ -29,6 +29,11 @@
  * screens share their plumbing as a trait, and a check that read only classes flagged each module's
  * call to it and never checked the trait's own references.
  *
+ * The first section checks this suite's own runner. It read a command's stdout to the end before
+ * reading any of its stderr, so a command that wrote more to stderr than a pipe holds waited for a
+ * reader that was waiting for it: on 6 December 2026 the standards' dash scan matched a 3 MB line
+ * and the suite hung for two hours, twice.
+ *
  * The last checks that the suites can run on PHP 7.4, the oldest PHP the plugin supports. A suite
  * that reaches a private or protected method through reflection has to make it accessible first
  * before PHP 8.1, which refuses the call otherwise; since 8.1 the step does nothing, so a suite
@@ -48,6 +53,7 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 require_once __DIR__ . '/stubs/temp-dir.php';
+require_once __DIR__ . '/stubs/read-pipes.php';
 
 $root = dirname( __DIR__ );
 
@@ -94,12 +100,11 @@ function run( $command ) {
 		return array( 'status' => -1, 'out' => '', 'err' => 'could not start' );
 	}
 
-	$out = stream_get_contents( $pipes[1] );
-	$err = stream_get_contents( $pipes[2] );
-	fclose( $pipes[1] );
-	fclose( $pipes[2] );
+	// Both streams are read as they come (bin/stubs/read-pipes.php): read one to its end before the
+	// other, and the dash scan's 3 MB line hung this suite for two hours on 6 December 2026.
+	list( $out, $err ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
 
-	return array( 'status' => proc_close( $proc ), 'out' => (string) $out, 'err' => (string) $err );
+	return array( 'status' => proc_close( $proc ), 'out' => $out, 'err' => $err );
 }
 
 /**
@@ -117,9 +122,40 @@ function put( $path, $contents ) {
 
 mkdir( $scratch, 0777, true );
 
+/* ---- This suite's own runner ---------------------------------------------- */
+
+echo "=== This suite's own runner ===\n";
+
+// A command that writes 200,000 bytes to stderr, more than a pipe holds, and then one word to stdout.
+// A runner that waits for stdout to end before it reads stderr never gets that word, and the command
+// never ends, so a watchdog stops the command after 20 seconds and the check fails instead of hanging.
+// The shell around it sends its own words elsewhere (its notice of the stopped command would wait on
+// the same full pipe), and the watchdog holds neither stream, so a sound runner is not kept waiting.
+$writer = escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'fwrite( STDERR, str_repeat( "x", 200000 ) ); echo "out";' );
+$loud   = run( 'exec 3>&2 2>/dev/null; ' . $writer . ' 2>&3 3>&- & p=$!; ( sleep 20; kill $p ) >/dev/null 2>&1 3>&- & w=$!; wait $p; s=$?; kill $w; exit $s' );
+
+ck( 'the runner reads both streams as they come, so a command that writes more to stderr than a pipe holds still finishes, with all of both',
+	array( $loud['status'], strlen( $loud['err'] ), $loud['out'] ),
+	array( 0, 200000, 'out' ) );
+
+// And every script under bin/ that opens a pipe for stderr as well as stdout reads them through the one
+// reader in bin/stubs/read-pipes.php. On 6 December 2026 bin/test-ui-rig.php read them one after the
+// other as well. A script that opens a single pipe, its stderr sent along it with 2>&1, cannot wait this way.
+$one_after_other = array();
+foreach ( glob( $root . '/bin/*.php' ) as $script ) {
+	$source = (string) file_get_contents( $script );
+	if ( 1 === preg_match( "/1 => array\( 'pipe', 'w' \),\s*2 => array\( 'pipe', 'w' \)/", $source ) && 1 !== preg_match( "/(?<!')wpcpm_test_read_pipes\(/", $source ) ) {
+		$one_after_other[] = basename( $script );
+	}
+}
+
+ck( 'and every script under bin/ that opens a pipe for each stream, this suite among them, reads them through the shared reader',
+	$one_after_other,
+	array() );
+
 /* ---- bin/build ----------------------------------------------------------- */
 
-echo "=== bin/build ===\n";
+echo "\n=== bin/build ===\n";
 
 $zip     = $scratch . '/probe.zip';
 $built   = run( 'bash bin/build ' . escapeshellarg( $zip ) . ' 2>&1' );
@@ -193,6 +229,21 @@ put( $elsewhere . '/bin/build', $build_src );
 put( $elsewhere . '/.distignore', (string) file_get_contents( $root . '/.distignore' ) );
 put( $elsewhere . '/wpcredits-program-manager.php', "<?php\n/**\n * Plugin Name:       WPCredits Program Manager\n * Version:           9.9.9\n * Text Domain:       wpcredits-program-manager\n */\n" );
 put( $elsewhere . '/readme.txt', "=== WPCredits Program Manager ===\n" );
+// Claude Code keeps a session's worktree, a whole second copy of the plugin, under .claude/worktrees/,
+// git-ignored only through .git/info/exclude, and its settings beside it. On 6 December 2026 the build
+// of this checkout zipped another session's worktree that sat there, and nothing of .claude/ ships.
+put( $elsewhere . '/.claude/worktrees/some-session/wpcredits-program-manager.php', "<?php\n// Another session's copy of the plugin.\n" );
+put( $elsewhere . '/.claude/settings.local.json', "{}\n" );
+// The floorplan skill draws its map of the code into floorplan/ beside the code: one page of the whole
+// codebase, with the paths of the machine it was drawn on, kept out of git by its own .gitignore. On
+// 6 December 2026 a build of this checkout carried 106 of its files, and none of them ships.
+put( $elsewhere . '/floorplan/index.html', "<!DOCTYPE html>\n<title>Floorplan</title>\n" );
+put( $elsewhere . '/floorplan/descriptions/includes.md', "The includes folder.\n" );
+// The improve skill writes its plans into plans/ at the root of the checkout, git-ignored only through
+// .git/info/exclude. On 6 December 2026 a build of this checkout carried its README. Only that root
+// folder stays out: a folder of the plugin's own named plans, deeper in the tree, still ships.
+put( $elsewhere . '/plans/README.md', "# Improvement plans\n" );
+put( $elsewhere . '/includes/plans/class-wpcpm-plan.php', "<?php\n// A folder of the plugin's own that happens to be named plans.\n" );
 
 $renamed_zip = $scratch . '/renamed.zip';
 $renamed     = run( 'bash ' . escapeshellarg( $elsewhere . '/bin/build' ) . ' ' . escapeshellarg( $renamed_zip ) . ' 2>&1' );
@@ -208,7 +259,32 @@ ck( 'a tree in a folder of another name, a worktree\'s under .worktrees/ among t
 		false !== strpos( $renamed['out'], 'version inside: 9.9.9' ),
 		$entries,
 	),
-	array( 0, true, true, array( 'wpcredits-program-manager/', 'wpcredits-program-manager/readme.txt', 'wpcredits-program-manager/wpcredits-program-manager.php' ) ) );
+	array(
+		0,
+		true,
+		true,
+		array(
+			'wpcredits-program-manager/',
+			'wpcredits-program-manager/includes/',
+			'wpcredits-program-manager/includes/plans/',
+			'wpcredits-program-manager/includes/plans/class-wpcpm-plan.php',
+			'wpcredits-program-manager/readme.txt',
+			'wpcredits-program-manager/wpcredits-program-manager.php',
+		),
+	) );
+ck( 'and a .claude/ folder in the tree, with a session\'s worktree under it, stays out of the zip',
+	array( '' !== trim( $renamed_in['out'] ), array_values( preg_grep( '#/\.claude(/|$)#', $entries ) ) ),
+	array( true, array() ) );
+ck( 'and so does a floorplan/ folder, the map of the code the floorplan skill draws beside it',
+	array( '' !== trim( $renamed_in['out'] ), array_values( preg_grep( '#/floorplan(/|$)#', $entries ) ) ),
+	array( true, array() ) );
+ck( 'and so does the plans/ folder the improve skill writes at the root, while a folder of the plugin\'s own named plans still ships',
+	array(
+		'' !== trim( $renamed_in['out'] ),
+		array_values( preg_grep( '#^wpcredits-program-manager/plans(/|$)#', $entries ) ),
+		in_array( 'wpcredits-program-manager/includes/plans/class-wpcpm-plan.php', $entries, true ),
+	),
+	array( true, array(), true ) );
 
 /* ---- bin/check-standards.sh ---------------------------------------------- */
 
@@ -408,10 +484,14 @@ $tree = $scratch . '/worktrees';
 put( $tree . '/bin/check-references.php', (string) file_get_contents( $root . '/bin/check-references.php' ) );
 put( $tree . '/includes/class-wpcpm-probe.php', "<?php\nclass WPCPM_Probe {\n\tconst HERE = 1;\n\n\tpublic function here() {\n\t\treturn self::HERE;\n\t}\n}\n" );
 put( $tree . '/.worktrees/other-branch/includes/class-wpcpm-elsewhere.php', "<?php\nclass WPCPM_Elsewhere {\n\tpublic function gone() {\n\t\treturn self::GONE + WPCPM_Probe::GONE;\n\t}\n}\n" );
+// A Claude Code session keeps its worktree, another branch's copy of the plugin, under .claude/worktrees/.
+put( $tree . '/.claude/worktrees/some-session/includes/class-wpcpm-session.php', "<?php\nclass WPCPM_Session {\n\tpublic function gone() {\n\t\treturn self::GONE + WPCPM_Probe::GONE;\n\t}\n}\n" );
+// Nor is anything under floorplan/, the map of the code the floorplan skill draws, the plugin's code.
+put( $tree . '/floorplan/class-wpcpm-drawn.php', "<?php\nclass WPCPM_Drawn {\n\tpublic function gone() {\n\t\treturn self::GONE + WPCPM_Probe::GONE;\n\t}\n}\n" );
 
 $refs = run( 'php ' . escapeshellarg( $tree . '/bin/check-references.php' ) );
 
-ck( 'the references check reads this checkout\'s own classes and none under .worktrees/, where the other branches\' worktrees sit',
+ck( 'the references check reads this checkout\'s own classes and none under .worktrees/, where the other branches\' worktrees sit, under .claude/, where a session\'s sits, or under floorplan/, the map of the code',
     array( $refs['status'], trim( $refs['out'] ) ),
     array( 0, '1 classes, 1 references checked, 0 form handlers scanned - all resolve' ) );
 
@@ -475,6 +555,7 @@ function wpcpm_phpcs_leaves_out( array $patterns, $tree, $path, $is_dir ) {
 
 $checkout   = '/sites/wpcredits-program-manager';
 $worktree   = $checkout . '/.worktrees/one-branch';
+$session    = $checkout . '/.claude/worktrees/some-session';
 $left_out   = function ( $tree, $inside, $is_dir = false ) use ( $patterns ) {
 	return wpcpm_phpcs_leaves_out( $patterns, $tree, $tree . '/' . $inside, $is_dir );
 };
@@ -494,6 +575,24 @@ ck( 'the standards, and the dead annotations check through them, leave out a .wo
 		$left_out( $worktree, 'bin/test-tooling.php' ),
 	),
     array( true, false, true, true, true, true, false, false, false, true, true ) );
+ck( 'and leave out .claude/, where a Claude Code session keeps its worktree, and check every file of a tree that is itself a session\'s worktree under .claude/worktrees/',
+    array(
+		$left_out( $checkout, '.claude', true ),
+		$left_out( $checkout, '.claude/worktrees/some-session/includes/class-wpcpm-probe.php' ),
+		$left_out( $checkout, '.claude/settings.local.json' ),
+		$left_out( $session, 'includes/class-wpcpm-probe.php' ),
+		$left_out( $session, 'includes', true ),
+		$left_out( $session, 'wpcredits-program-manager.php' ),
+	),
+    array( true, true, true, false, false, false ) );
+ck( 'and leave out floorplan/, the map of the code the floorplan skill draws, while a file or folder of that name inside the plugin is still checked',
+    array(
+		$left_out( $checkout, 'floorplan', true ),
+		$left_out( $checkout, 'floorplan/drawn.php' ),
+		$left_out( $checkout, 'includes/floorplan', true ),
+		$left_out( $checkout, 'includes/floorplan.php' ),
+	),
+    array( true, true, false, false ) );
 
 // The dash scan in bin/check-standards.sh is grep over the tree it is run from, so it is run from a
 // scratch plugin tree whose one dash is in a worktree, with the stand-in phpcs reporting nothing.
@@ -502,12 +601,30 @@ put( $scratch . '/dashes/phpcs.xml.dist', "<?xml version=\"1.0\"?>\n<ruleset nam
 put( $scratch . '/dashes/readme.txt', "Nothing to see.\n" );
 put( $scratch . '/dashes/bin/check-spelling.php', (string) file_get_contents( $root . '/bin/check-spelling.php' ) );
 put( $scratch . '/dashes/.worktrees/other-branch/includes/probe.php', "<?php\n// The other branch's text, its dash and all: \xe2\x80\x94\n" );
+put( $scratch . '/dashes/.claude/worktrees/some-session/includes/probe.php', "<?php\n// A session's copy, its dash and all: \xe2\x80\x94\n" );
+put( $scratch . '/dashes/floorplan/descriptions/includes.md', "The map's own words, its dash and all: \xe2\x80\x94\n" );
 
 $dashes = run( 'cd ' . escapeshellarg( $scratch . '/dashes' ) . ' && PATH=' . escapeshellarg( $none_dir ) . ':$PATH bash ' . escapeshellarg( $root . '/bin/check-standards.sh' ) );
 
-ck( 'and so does the standards\' dash scan: a dash in another branch\'s worktree is that branch\'s to check',
+ck( 'and so does the standards\' dash scan: a dash in another branch\'s worktree, under .worktrees/ or a session\'s under .claude/, is that branch\'s to check, and one in floorplan/ is the map\'s',
     array( $dashes['status'], false !== strpos( $dashes['out'] . $dashes['err'], 'Em or en dashes found' ), false !== strpos( $dashes['out'], '0 warnings, no errors.' ) ),
     array( 0, false, true ) );
+
+// And a dash the scan does own is reported, with its file and line, and fails the check. What it found
+// is held in the script, not in a file: a fixed path under /tmp was written and removed by every run at
+// once, a run in another worktree among them.
+put( $scratch . '/dashes-found/phpcs.xml.dist', "<?xml version=\"1.0\"?>\n<ruleset name=\"Probe\"/>\n" );
+put( $scratch . '/dashes-found/includes/probe.php', "<?php\n// This tree's own text, its dash and all: \xe2\x80\x94\n" );
+
+$found     = run( 'cd ' . escapeshellarg( $scratch . '/dashes-found' ) . ' && PATH=' . escapeshellarg( $none_dir ) . ':$PATH bash ' . escapeshellarg( $root . '/bin/check-standards.sh' ) );
+$standards = (string) file_get_contents( $root . '/bin/check-standards.sh' );
+
+ck( 'a dash in the tree\'s own files is reported with its file and line, and fails the check',
+    array( $found['status'], false !== strpos( $found['err'], 'Em or en dashes found' ), false !== strpos( $found['err'], './includes/probe.php:2:' ) ),
+    array( 1, true, true ) );
+ck( 'and the scan keeps what it found to itself, in no file under /tmp that a run in another tree writes and removes at the same time',
+    preg_match_all( '#/tmp/#', $standards ),
+    0 );
 
 /* ---- Traits --------------------------------------------------------------- */
 
@@ -632,17 +749,26 @@ foreach ( $reference_lines[1] as $line ) {
 	}
 }
 
-ck( 'both of the script\'s paths skip one list, which holds bin/, docs/ and the hidden folders that hold copies of the plugin',
+ck( 'both of the script\'s paths skip one list, which holds bin/, docs/, the hidden folders that hold copies of the plugin, and floorplan/, the map of the code',
 	array(
-		array_values( array_intersect( array( 'bin', 'docs', '.superpowers', '.worktrees' ), $skip ) ),
+		array_values( array_intersect( array( 'bin', 'docs', '.superpowers', '.worktrees', '.claude', 'floorplan' ), $skip ) ),
 		1 === preg_match( '/wp i18n make-pot [^\n]*--exclude="\$\( echo \$SKIP \| tr \' \' \',\' \)"/', $make_pot ),
 		1 === preg_match( '/for dir in \$SKIP; do\s+PRUNE="\$PRUNE -not -path \.\/\$dir\/\*"/', $make_pot ),
 		1 === preg_match( '/find \. -name \'\*\.php\' \$PRUNE/', $make_pot ),
 	),
-	array( array( 'bin', 'docs', '.superpowers', '.worktrees' ), true, true, true ) );
-ck( 'the template names no file under bin/, docs/ or a hidden folder, and is read from the plugin\'s own files',
+	array( array( 'bin', 'docs', '.superpowers', '.worktrees', '.claude', 'floorplan' ), true, true, true ) );
+// The gettext path's lists and part templates went to five fixed paths under /tmp, the same five for
+// every run at once, a run in another worktree among them. Each run now has a folder of its own.
+ck( 'the gettext path works in a folder of its own, made with mktemp and removed when the script ends, and names no file under /tmp that two runs at once would share',
 	array(
-		array_values( array_unique( array_filter( $read_from, function ( $path ) { return 1 === preg_match( '#^(bin/|docs/|\.)#', $path ); } ) ) ),
+		preg_match_all( '#/tmp/#', $make_pot ),
+		1 === preg_match( '/^WORK="\$\(mktemp -d "\$\{TMPDIR:-\/tmp\}\/wpcpm-make-pot\.XXXXXX"\)"$/m', $make_pot ),
+		1 === preg_match( '/^trap \'rm -rf "\$WORK"\' EXIT$/m', $make_pot ),
+	),
+	array( 0, true, true ) );
+ck( 'the template names no file under bin/, docs/, floorplan/ or a hidden folder, and is read from the plugin\'s own files',
+	array(
+		array_values( array_unique( array_filter( $read_from, function ( $path ) { return 1 === preg_match( '#^(bin/|docs/|floorplan/|\.)#', $path ); } ) ) ),
 		count( $read_from ) > 1000,
 		in_array( 'wpcredits-program-manager.php', $read_from, true ),
 	),

@@ -7,8 +7,8 @@
  * each is sent once, when the registration's outcome is known: the registration was written to
  * Airtable, the address has an account on the site, or the address is already registered.
  *
- * The three are the design's words (design of 5 November 2026, section 5), kept as the design
- * fixes them, "a program manager" among them. The site's signature and footer end each.
+ * The three are the design's words (design of 5 November 2026, section 5), with "an Administrator"
+ * for its "a program manager" (the owner, 4 December 2026). The site's signature and footer end each.
  *
  * The student's name goes in a body alone, never in a subject, which the mail log keeps.
  *
@@ -92,7 +92,7 @@ return array(
 					__( 'Thank you for registering for the WordPress Credits Program. We have received your registration for %s.', 'wpcredits-program-manager' ),
 					'{institution_name}'
 				),
-				__( 'A program manager will be in touch by email with the next steps, including your mentor and your course.', 'wpcredits-program-manager' ),
+				__( 'An Administrator will be in touch by email with the next steps, including your mentor and your course.', 'wpcredits-program-manager' ),
 				__( 'If you have any questions in the meantime, reply to this email.', 'wpcredits-program-manager' ),
 			)
 		),
@@ -115,7 +115,7 @@ return array(
 					__( 'If you do not remember your password, set a new one here: %s', 'wpcredits-program-manager' ),
 					'{lost_password_link}'
 				),
-				__( 'If you would like to join another course, reply to this email and a program manager will help.', 'wpcredits-program-manager' ),
+				__( 'If you would like to join another course, reply to this email and an Administrator will help.', 'wpcredits-program-manager' ),
 				__( 'If this was not you, you can ignore this email.', 'wpcredits-program-manager' ),
 			)
 		),
@@ -127,7 +127,7 @@ return array(
 		'body'         => $wpcpm_body(
 			array(
 				__( 'Hi,', 'wpcredits-program-manager' ),
-				__( 'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. A program manager will be in touch by email with the next steps.', 'wpcredits-program-manager' ),
+				__( 'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. An Administrator will be in touch by email with the next steps.', 'wpcredits-program-manager' ),
 				__( 'If you have any questions, reply to this email. If this was not you, you can ignore this email.', 'wpcredits-program-manager' ),
 			)
 		),

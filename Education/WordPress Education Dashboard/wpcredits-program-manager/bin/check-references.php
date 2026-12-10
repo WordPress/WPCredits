@@ -31,9 +31,11 @@ foreach ( $rii as $file ) {
 	// read with this one's are checked against the wrong classes. Each is a folder of the tree being
 	// checked, so the path is read from the tree's own root: a tree that is itself a linked worktree
 	// sits under a `.worktrees/` of its checkout, and a skip read from the whole path skipped every
-	// file of it and went green over nothing.
+	// file of it and went green over nothing. `.claude/` is Claude Code's: a session's settings, and
+	// under `.claude/worktrees/` its worktree, another branch's copy of the plugin, the same way.
+	// `floorplan/` holds the map of the code the floorplan skill draws, which is no code of the plugin's.
 	$within = substr( $path, strlen( $root ) + 1 );
-	if ( preg_match( '#^(?:\.git|bin|\.superpowers|\.worktrees)/#', $within ) ) {
+	if ( preg_match( '#^(?:\.git|bin|\.superpowers|\.worktrees|\.claude|floorplan)/#', $within ) ) {
 		continue;
 	}
 	$files[] = $path;
