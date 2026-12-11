@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-10T22:49:02+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.114\n"
+"POT-Creation-Date: 2026-12-11T05:09:19+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.115\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -90,7 +90,7 @@ msgstr ""
 #: includes/class-wpcpm-dashboard-frame.php:278
 #: includes/tools/class-wpcpm-handbook-assistant.php:622
 #: includes/tools/class-wpcpm-handbook-assistant.php:1152
-#: includes/tools/class-wpcpm-handbook.php:783
+#: includes/tools/class-wpcpm-handbook.php:794
 msgid "Ask"
 msgstr ""
 
@@ -426,7 +426,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2206
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:94
 #: includes/modules/class-wpcpm-mentors-table.php:96
-#: includes/modules/class-wpcpm-people-fill.php:3289
+#: includes/modules/class-wpcpm-people-fill.php:3360
 #: includes/modules/class-wpcpm-people-move-card.php:371
 #: includes/modules/class-wpcpm-people-move-card.php:551
 #: includes/modules/class-wpcpm-people-parity.php:1577
@@ -448,7 +448,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-dashboard.php:803
 #: includes/modules/class-wpcpm-mentors-sync.php:796
 #: includes/modules/class-wpcpm-mentors.php:108
-#: includes/modules/class-wpcpm-people-fill.php:3292
+#: includes/modules/class-wpcpm-people-fill.php:3363
 #: includes/modules/class-wpcpm-people-move-card.php:373
 #: includes/modules/class-wpcpm-people-move-card.php:554
 #: includes/modules/class-wpcpm-people-parity.php:1580
@@ -542,7 +542,7 @@ msgid "Details"
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:1364
-#: includes/class-wpcpm-settings.php:1788
+#: includes/class-wpcpm-settings.php:1794
 #: includes/modules/class-wpcpm-mentors-dashboard.php:706
 msgid "Currently mentoring"
 msgstr ""
@@ -642,7 +642,7 @@ msgstr ""
 #: includes/class-wpcpm-ui.php:861
 #: includes/modules/class-wpcpm-call-calendar.php:961
 #: includes/modules/class-wpcpm-sponsors.php:4037
-#: includes/modules/class-wpcpm-tutor-card.php:302
+#: includes/modules/class-wpcpm-tutor-card.php:385
 #: includes/tools/class-wpcpm-handbook-assistant.php:156
 msgid "Cancel"
 msgstr ""
@@ -1675,7 +1675,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-announce.php:401
 #: includes/modules/class-wpcpm-institution-panel.php:1747
 #: includes/modules/class-wpcpm-institutions.php:5684
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:258
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:301
 #: includes/tools/class-wpcpm-emails.php:496
 #: includes/tools/class-wpcpm-track-history-screen.php:202
 #, php-format
@@ -2797,7 +2797,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-mentors.php:522
 #: includes/modules/class-wpcpm-sponsor-tier-card.php:677
 #: includes/modules/class-wpcpm-sponsor-tools.php:699
-#: includes/modules/class-wpcpm-tutor-card.php:303
+#: includes/modules/class-wpcpm-tutor-card.php:386
 #: includes/tools/class-wpcpm-handbook-assistant.php:157
 #: includes/tools/class-wpcpm-handbook-assistant.php:1401
 msgid "Sending"
@@ -3913,7 +3913,7 @@ msgid "This one needs JavaScript: the report is fetched when you open it, so tha
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1448
-#: includes/modules/class-wpcpm-people-fill.php:3290
+#: includes/modules/class-wpcpm-people-fill.php:3361
 #: includes/modules/class-wpcpm-people-move-card.php:552
 #: includes/modules/class-wpcpm-people-parity.php:1578
 #: includes/modules/class-wpcpm-students-sync.php:754
@@ -5253,10 +5253,10 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-students-dashboard.php:429
 #: includes/modules/class-wpcpm-tutor-card.php:50
-#: includes/modules/class-wpcpm-tutor-card.php:184
-#: includes/modules/class-wpcpm-tutor-card.php:293
+#: includes/modules/class-wpcpm-tutor-card.php:267
+#: includes/modules/class-wpcpm-tutor-card.php:376
 #: includes/modules/class-wpcpm-tutor-store.php:489
-#: includes/modules/class-wpcpm-tutor-transcripts-view.php:309
+#: includes/modules/class-wpcpm-tutor-transcripts-view.php:507
 #: includes/tools/class-wpcpm-handbook.php:277
 msgid "AI Mentor"
 msgstr ""
@@ -5314,45 +5314,45 @@ msgid "GitHub"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:69
-#: includes/modules/class-wpcpm-tutor-card.php:298
+#: includes/modules/class-wpcpm-tutor-card.php:381
 #: includes/tools/class-wpcpm-handbook-assistant.php:161
 msgid "That did not work. Try again in a moment."
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:74
 #: includes/tools/class-wpcpm-handbook-assistant.php:619
-#: includes/tools/class-wpcpm-handbook.php:781
+#: includes/tools/class-wpcpm-handbook.php:792
 msgid "Your question"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:76
-#: includes/modules/class-wpcpm-tutor-card.php:301
+#: includes/modules/class-wpcpm-tutor-card.php:384
 #: includes/tools/class-wpcpm-handbook-assistant.php:155
 #: includes/tools/class-wpcpm-handbook-assistant.php:1411
 msgid "Send"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:97
+#: includes/modules/class-wpcpm-tutor-card.php:98
 #: includes/tools/class-wpcpm-handbook-assistant.php:771
 msgid "an outside AI service"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:230
-#: includes/modules/class-wpcpm-tutor-card.php:294
+#: includes/modules/class-wpcpm-tutor-card.php:313
+#: includes/modules/class-wpcpm-tutor-card.php:377
 #: includes/tools/class-wpcpm-handbook-assistant.php:162
 #: includes/tools/class-wpcpm-handbook-assistant.php:1319
-#: includes/tools/class-wpcpm-handbook.php:644
-#: includes/tools/class-wpcpm-handbook.php:825
+#: includes/tools/class-wpcpm-handbook.php:655
+#: includes/tools/class-wpcpm-handbook.php:836
 msgid "Sources"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:299
+#: includes/modules/class-wpcpm-tutor-card.php:382
 #: includes/tools/class-wpcpm-handbook-assistant.php:153
 #: includes/tools/class-wpcpm-handbook-assistant.php:1407
 msgid "Send this to your mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-tutor-card.php:300
+#: includes/modules/class-wpcpm-tutor-card.php:383
 #: includes/tools/class-wpcpm-handbook-assistant.php:154
 #: includes/tools/class-wpcpm-handbook-assistant.php:1409
 msgid "Anything your mentor should know?"
@@ -5378,7 +5378,7 @@ msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:163
 #: includes/tools/class-wpcpm-handbook-assistant.php:1272
-#: includes/tools/class-wpcpm-handbook.php:809
+#: includes/tools/class-wpcpm-handbook.php:820
 msgid "This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed."
 msgstr ""
 
@@ -5468,7 +5468,7 @@ msgid "How do I approve a mentor application?"
 msgstr ""
 
 #: includes/tools/class-wpcpm-handbook-assistant.php:509
-#: includes/tools/class-wpcpm-handbook.php:780
+#: includes/tools/class-wpcpm-handbook.php:791
 msgid "How does a student get their certificate?"
 msgstr ""
 
