@@ -1,7 +1,7 @@
 {
-	"_comment": "Field names and select choices of the Airtable 'Mentors' table (tblJmEYgBWYxVuzUw), read from the base's metadata API on 2026-09-05 for the Sponsors module (design spec of 2026-09-04, sections 5.6 and 13). bin/test-students-sync.php checks the mentor_* keys of WPCPM_Mentors_Sync::fields() against this list, the way the student_* and report_* keys are checked against their own fixtures. 'Anything else you’d like us to know?' uses a right single quotation mark (U+2019), as the Institutions table's does. Refresh with a metadata read when the table changes.",
+	"_comment": "Field names, types and select choices of the Airtable 'Mentors' table (tblJmEYgBWYxVuzUw), read from the base's metadata API on 2026-11-26 (first read on 2026-09-05 for the Sponsors module, design spec of 2026-09-04, sections 5.6 and 13): every name byte for byte (kept in byte order), every field's type, and every select's choices in the base's order. bin/test-students-sync.php checks the mentor_* keys of WPCPM_Mentors_Sync::fields() against this list, the way the student_* and report_* keys are checked against their own fixtures. 'Anything else you’d like us to know?' uses a right single quotation mark (U+2019), as the Institutions table's does. The facts were written on 2026-09-05 and this read agrees with them: the expertise column still offers 25 choices. Refresh with a metadata read when the table changes.",
 	"mentors_table": "tblJmEYgBWYxVuzUw",
-	"read": "2026-09-05",
+	"read": "2026-11-26",
 	"fields": [
 		"Anything else you’d like us to know?",
 		"Available hours per week",
@@ -47,6 +47,33 @@
 			"Needs second opinion",
 			"Dropped out"
 		],
+		"Contribution Area - Expertise": [
+			"Accessibility",
+			"CLI",
+			"Community",
+			"Core",
+			"Core AI",
+			"Core Performance",
+			"Design",
+			"Documentation",
+			"Hosting",
+			"Marketing",
+			"Media Corps",
+			"Meta",
+			"Mobile",
+			"Openverse",
+			"Photos",
+			"Playground",
+			"Plugins",
+			"Polyglots",
+			"Support",
+			"Test",
+			"Themes",
+			"Tide",
+			"Training",
+			"TV",
+			"Comu"
+		],
 		"Sponsored": [
 			"Yes",
 			"No"
@@ -54,7 +81,45 @@
 		"Wants to be in the looking for sponsors list": [
 			"Yes",
 			"No"
+		],
+		"Teacher from a participating institution?": [
+			"Yes",
+			"No"
 		]
+	},
+	"types": {
+		"Anything else you’d like us to know?": "multilineText",
+		"Available hours per week": "number",
+		"Contribution Area - Expertise": "multipleSelects",
+		"Country": "multipleRecordLinks",
+		"Email": "email",
+		"Feedback 1": "multipleRecordLinks",
+		"Feedback 2": "multipleRecordLinks",
+		"Feedback 3": "multipleRecordLinks",
+		"Full Name": "singleLineText",
+		"GPL & Trademark": "checkbox",
+		"HelpScout": "url",
+		"Institutions Onboarding": "multipleRecordLinks",
+		"Interaction post-website": "multipleLookupValues",
+		"Interaction pre-website": "multipleLookupValues",
+		"Languages": "multipleRecordLinks",
+		"Lessons": "multipleRecordLinks",
+		"Linked Students": "multipleRecordLinks",
+		"Most helpful and room to improve from mentor's support": "multipleLookupValues",
+		"Notes": "multilineText",
+		"Password for Student Report personal table": "url",
+		"Privacy Policy Compliance": "checkbox",
+		"Rating": "multipleLookupValues",
+		"Sponsor Company Name": "multipleRecordLinks",
+		"Sponsor company": "singleLineText",
+		"Sponsored": "singleSelect",
+		"Status": "singleSelect",
+		"Student Report personal table": "url",
+		"Students Reports": "multipleRecordLinks",
+		"Students Reports copy": "singleLineText",
+		"Teacher from a participating institution?": "singleSelect",
+		"Wants to be in the looking for sponsors list": "singleSelect",
+		"WordPress profile": "url"
 	},
 	"facts": {
 		"expertise_field": "Contribution Area - Expertise",

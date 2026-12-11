@@ -151,6 +151,14 @@ const WPCPM_SAMPLE_ORGS = array(
 	// contact's fixture surname and, lower-cased, as the label of its mail domain.
 	'b2f873a6c9e41e214aa5aae3650b5dbc811da604' => 'Oscar Example',
 	'b0c3db424771337a658e778c06955a7ae645a793' => 'oscar-example',
+	// Added 26 November 2026, when the Students, Students Reports and Feedback fixtures were read
+	// again: the cohort choice of the Students Status, which the seed no longer names for the sweep
+	// to map, and a track's Status choice and its certificate code column, which carry a school's name.
+	// The column is held without its closing parenthesis, the form a quoted value is trimmed to, so the
+	// walk finds it inside quotes and the sweep's replacement keeps the parenthesis that follows.
+	'24eb7f6d9cff5bb8f812e6ecbb3e7dba1c7f9220' => 'Institution 84',
+	'77ac21c4efe99238351cb9151113618f745a3269' => 'Institution track',
+	'd05ca4b8a0740b83d059b8379519fa668761d702' => 'Certificate code (Institution track',
 );
 
 /**

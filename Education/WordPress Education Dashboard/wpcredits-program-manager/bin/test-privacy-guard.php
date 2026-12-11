@@ -56,6 +56,9 @@ class WPCPM_Institution_Audit { const POST_TYPE = 'wpcpm_audit_entry'; }
 class WPCPM_Institution_Record { const POST_TYPE = 'wpcpm_inst_record'; }
 class WPCPM_Institution_Talk_Notes { const POST_TYPE = 'wpcpm_inst_note'; }
 class WPCPM_Institution_Leads { const POST_TYPE = 'wpcpm_inst_lead'; }
+class WPCPM_Mentor_Records { const POST_TYPE = 'wpcpm_mentor_rec'; }
+class WPCPM_Person_Notes { const POST_TYPE = 'wpcpm_person_note'; }
+class WPCPM_Enrollments { const POST_TYPE = 'wpcpm_enrollment'; }
 class FakeDB {
 	public $posts = 'wp_posts';
 	public $updates = array();
@@ -246,12 +249,17 @@ $GLOBALS['db'] = array(
 	6 => array( 'type' => 'wpcpm_inst_record', 'status' => 'publish' ),
 	7 => array( 'type' => 'wpcpm_inst_note', 'status' => 'publish' ),
 	8 => array( 'type' => 'wpcpm_inst_lead', 'status' => 'publish' ),
+	9 => array( 'type' => 'wpcpm_mentor_rec', 'status' => 'publish' ),
+	10 => array( 'type' => 'wpcpm_person_note', 'status' => 'publish' ),
+	11 => array( 'type' => 'wpcpm_enrollment', 'status' => 'publish' ),
 );
 WPCPM_Privacy_Guard::maybe_upgrade();
 ck( 'the three private types are made private', array( $GLOBALS['db'][1]['status'], $GLOBALS['db'][2]['status'], $GLOBALS['db'][3]['status'] ), array( 'private', 'private', 'private' ) );
 ck( 'and so is the institution record, which names an institution\'s contact and who signs for it', $GLOBALS['db'][6]['status'], 'private' );
 ck( 'and a talks note, which names the people a school talks with (Institutions release 2)', $GLOBALS['db'][7]['status'], 'private' );
 ck( 'and a lead, which names a contact person and an address (Institutions release 2)', $GLOBALS['db'][8]['status'], 'private' );
+ck( 'and a mentor record and a person note, which name a mentor and the people a note is about (People release 1)', array( $GLOBALS['db'][9]['status'], $GLOBALS['db'][10]['status'] ), array( 'private', 'private' ) );
+ck( 'and an enrollment, which names a student and holds their report answers (People release 1)', $GLOBALS['db'][11]['status'], 'private' );
 ck( 'a real post is not', $GLOBALS['db'][4]['status'], 'publish' );
 ck( 'nor a trashed row', $GLOBALS['db'][5]['status'], 'trash' );
 ck( 'the schema version is recorded', (int) get_option( WPCPM_Privacy_Guard::OPT_VERSION ), WPCPM_Privacy_Guard::SCHEMA_VERSION );
@@ -262,14 +270,15 @@ ck( 'and a second load does nothing', count( $wpdb->updates ), $before );
 echo "\n=== Nothing the plugin keeps about people is published ===\n";
 
 $publish = array();
-foreach ( array( 'class-wpcpm-mentor-calls.php', 'class-wpcpm-mentor-notes.php', 'class-wpcpm-institution-audit.php', 'class-wpcpm-institution-record.php', 'class-wpcpm-institution-talk-notes.php', 'class-wpcpm-institution-leads.php', 'class-wpcpm-group-sessions.php' ) as $file ) {
+foreach ( array( 'class-wpcpm-mentor-calls.php', 'class-wpcpm-mentor-notes.php', 'class-wpcpm-institution-audit.php', 'class-wpcpm-institution-record.php', 'class-wpcpm-institution-talk-notes.php', 'class-wpcpm-institution-leads.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-mentor-records.php', 'class-wpcpm-person-notes.php', 'class-wpcpm-enrollments.php' ) as $file ) {
 	$src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/' . $file );
 	if ( preg_match( "/'post_status'\s*=>\s*'publish'/", $src ) ) {
 		$publish[] = $file;
 	}
 }
-ck( 'no call, note, session, audit row, institution record, talks note or lead is inserted as publish', $publish, array() );
-ck( 'the guard names the types it flips', WPCPM_Privacy_Guard::private_post_types(), array( 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_audit_entry', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead' ) );
+ck( 'no call, note, session, audit row, institution record, talks note, lead, mentor record, person note or enrollment is inserted as publish', $publish, array() );
+ck( 'the guard names the types it flips', WPCPM_Privacy_Guard::private_post_types(), array( 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_audit_entry', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead', 'wpcpm_mentor_rec', 'wpcpm_person_note', 'wpcpm_enrollment' ) );
+ck( 'nine types in all', count( WPCPM_Privacy_Guard::private_post_types() ), 9 );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

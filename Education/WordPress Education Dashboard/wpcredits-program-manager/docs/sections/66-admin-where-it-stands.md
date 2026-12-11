@@ -49,6 +49,9 @@ A student's state shows on the Students screen in wp-admin, in its **Registratio
 | "-" in the **Mentor** column of `Students > Accounts` | Airtable gives the student no mentor. | Give the student a mentor in Airtable. The site shows it after the next students sync. |
 | A track's name in the **Status** column of `Students > Accounts` | The student is on that track. | Nothing. |
 | The student's row on **Students gone quiet** (**Watch**) | Nothing on record from the student for the days set in **Days of quiet**. The card's **Days quiet** column says how long. | See [[Students who have gone quiet]]. |
+| A row on **Students and mentors move** (**Watch**), under **Case** | A row in Airtable stops the site's own record of students and mentors from matching what the site shows, or the site cannot place it yet. The row's **What to do** says what to correct. | See [[The site's own record of students and mentors]]. |
+| *Gone from Airtable*, under **Good to know** on **Students and mentors move** | A student or mentor row the site's record holds is no longer in Airtable. | Nothing. It stays on the site. |
+| "The last fill was not complete" on **Students and mentors move** | The last fill did not read every row of a table, so it wrote nothing of what it could not read. | See [[The site's own record of students and mentors]]. |
 | The student counted on **Duplicated students** (**Watch**) | The student has more than one row in Airtable. | See [[A student has duplicate rows]]. |
 | *Paused* in the **Status** column | The status comes from Airtable. The student is on no track, so **Students gone quiet** leaves them out. | Nothing on the site. The status is changed in Airtable. |
 | *Pending graduation* in the **Status** column, or the student on **Students waiting to graduate** (**Overview**) | The student finished and waits for an Administrator. **Students gone quiet** leaves them out. | See [[A student is waiting to graduate]]. |

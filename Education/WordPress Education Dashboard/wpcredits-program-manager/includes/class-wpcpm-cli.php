@@ -66,6 +66,9 @@ class WPCPM_CLI {
 		$guard = 0;
 		$seen  = '';
 
+		// A turn in which the run's fill waits (a refused read, or the fill's lock: People R1, A17b) returns at once with
+		// no error written; the command waits with it until the fill's time, and that turn is not counted against the
+		// 200, so the turns never run out while the run waits. The fill bounds its own waits.
 		while ( WPCPM_Mentors_Sync::is_running() && $guard < 200 ) {
 			$progress = WPCPM_Mentors_Sync::progress();
 
@@ -84,12 +87,23 @@ class WPCPM_CLI {
 			}
 
 			WPCPM_Mentors_Sync::run_tick();
-			++$guard;
 
 			$error = get_option( WPCPM_Mentors_Sync::OPT_ERROR );
 			if ( $error && ! WPCPM_Mentors_Sync::is_stopped() ) {
 				WP_CLI::error( $error );
 			}
+
+			$state = get_option( WPCPM_Mentors_Sync::OPT_STATE );
+			$wait  = is_array( $state ) && class_exists( 'WPCPM_People_Fill' ) ? WPCPM_People_Fill::waiting( $state ) : 0;
+
+			if ( $wait > 0 ) {
+				// One capped step (`pause_until()` sleeps 60 seconds at most, fix round 1); the next turn, uncounted, finds
+				// the fill still waiting until its time has come.
+				WPCPM_People_Fill::pause_until( $wait );
+				continue;
+			}
+
+			++$guard;
 		}
 
 		// The count check stopped the run before it took anyone's role: said in the command's own
@@ -100,7 +114,12 @@ class WPCPM_CLI {
 			WP_CLI::error( WPCPM_Sync_Guard::command_sentence( (int) $stop['read'], (int) $stop['linked'] ) );
 		}
 
-		WP_CLI::log( '[100%] ' . __( 'Finished.', 'wpcredits-program-manager' ) );
+		// The turns ran out with the run still going: it is not finished, and cron moves it on (People R1, A17b).
+		$going = WPCPM_Mentors_Sync::is_running();
+
+		if ( ! $going ) {
+			WP_CLI::log( '[100%] ' . __( 'Finished.', 'wpcredits-program-manager' ) );
+		}
 
 		$report = get_option( WPCPM_Mentors_Sync::OPT_REPORT );
 		$stats  = ( is_array( $report ) && isset( $report['stats'] ) ) ? $report['stats'] : array();
@@ -112,6 +131,12 @@ class WPCPM_CLI {
 		$notices = ( is_array( $report ) && ! empty( $report['notices'] ) ) ? $report['notices'] : array();
 		foreach ( $notices as $notice ) {
 			WP_CLI::warning( $notice );
+		}
+
+		if ( $going ) {
+			WP_CLI::warning( __( 'The sync is still running. Its next step runs by cron.', 'wpcredits-program-manager' ) );
+
+			return;
 		}
 
 		WP_CLI::success( __( 'Mentor sync complete.', 'wpcredits-program-manager' ) );
@@ -520,6 +545,143 @@ class WPCPM_CLI {
 		}
 
 		WP_CLI::success( $written );
+	}
+
+	/**
+	 * Read what the fill of the site's record does not carry of the students and mentors, and plan it.
+	 *
+	 * Reads every row of Students, Students Reports, Feedback and Mentors, with the columns the record takes and the
+	 * mentor application's answers, and plans an application for each Mentors row at Vetted - positive that has none
+	 * on the site. In this release nothing it plans is written on the live site: every run there is a dry run, and a
+	 * run that writes is for a rehearsal copy. It sends no email, makes no account and writes nothing to Airtable.
+	 * No held column, no certificate code and no record comment is read.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Print what would be written, and write nothing.
+	 *
+	 * [--since-last]
+	 * : Leave out the rows that have not changed since the last run that wrote.
+	 *
+	 * [--files]
+	 * : On a run that writes, list the Students Reports screenshots of the rows read, and fetch them where the site
+	 * may; on any other run, count them.
+	 *
+	 * [--save=<file>]
+	 * : Write what was read to this file, as JSON, for the rehearsal on a copy of the site. It holds personal data:
+	 * keep it under ~/Projects/wpcredits-airtable-exit/, never in a repository or on the site. With - it goes to
+	 * standard output, the summary to standard error, and nothing is written to the site.
+	 *
+	 * [--from=<file>]
+	 * : Read a file --save wrote, instead of Airtable.
+	 *
+	 * [--archive=<file>]
+	 * : A run of its own, with no other option: write the private archive of what does not come over, rows only and
+	 * no file's bytes. With - it goes to standard output, and nothing is left on the server's disk.
+	 *
+	 * [--yes]
+	 * : Write without asking first.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_import --dry-run
+	 *     wp wpcredits people_import --dry-run --save=-
+	 *     wp wpcredits people_import --from="$HOME/Projects/wpcredits-airtable-exit/people-read.json" --yes
+	 *     wp wpcredits people_import --archive=-
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_import( $args, $assoc_args ) {
+		WPCPM_People_Move::command( $args, $assoc_args, isset( $assoc_args['from'] ) ? null : $this->seed_client() );
+	}
+
+	/**
+	 * Print the report of differences the last fill of the site's record stored.
+	 *
+	 * The report lists what blocks the move of the students and mentors and what is good to know, and every
+	 * difference between what the site shows today and what the site's record would show. It builds nothing and
+	 * writes nothing: a fill builds the report when it finishes.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--counts]
+	 * : Print the counts alone, with no name, no address and no record ID.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_parity
+	 *     wp wpcredits people_parity --counts
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_parity( $args, $assoc_args ) {
+		WPCPM_People_Parity::command( $args, $assoc_args );
+	}
+
+	/**
+	 * Fill the site's own record of students and mentors from Airtable, both groups to the end, in one go.
+	 *
+	 * Reads every row of the Students, Students Reports, Feedback and Mentors tables, writes the site's own record of
+	 * students and mentors, and builds the report of differences. It lists the files of the Students Reports rows and
+	 * fetches none. It sends no email, makes no account, changes no role and writes nothing to Airtable. What a person sees on
+	 * the site does not read this record until the move. A table read short or failed writes nothing at all. It refuses
+	 * while another fill is running, and prints counts only: no name, no address and no record ID.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--remove=<key>]
+	 * : Remove one record from the site's record (an enrollment or a mentor record, by its key) instead of filling. It
+	 * is given the removed status; nothing is deleted. Without --yes it says what would be removed, and removes nothing.
+	 *
+	 * [--yes]
+	 * : With --remove: remove it. Run with --user, the account must be an Administrator's account.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_fill
+	 *     wp wpcredits people_fill --remove=<key> --yes
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_fill( $args, $assoc_args ) {
+		unset( $args );
+
+		// --remove given selects the removal whatever its value: an empty key is refused, never a fill (fix round 1).
+		$summary = isset( $assoc_args['remove'] )
+			? WPCPM_People_Fill::run(
+				null,
+				array(
+					'remove' => is_string( $assoc_args['remove'] ) ? $assoc_args['remove'] : '',
+					'yes'    => ! empty( $assoc_args['yes'] ),
+					'actor'  => get_current_user_id(),
+				)
+			)
+			: WPCPM_People_Fill::run( $this->seed_client() );
+
+		if ( is_wp_error( $summary ) ) {
+			WP_CLI::error( $summary->get_error_message() );
+		}
+
+		foreach ( (array) $summary['lines'] as $line ) {
+			WP_CLI::log( $line );
+		}
+
+		// A removal's preview did what was asked: its sentence, and exit code 0.
+		if ( ! empty( $summary['preview'] ) ) {
+			WP_CLI::log( (string) $summary['message'] );
+
+			return;
+		}
+
+		if ( empty( $summary['complete'] ) ) {
+			WP_CLI::error( (string) $summary['error'] );
+		}
+
+		WP_CLI::success( (string) $summary['message'] );
 	}
 
 	/**

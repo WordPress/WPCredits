@@ -2864,6 +2864,12 @@ WPCPM_Outcome_Figures::for_tests();
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-administrators-dashboard.php';
+// The Watch view's card Students and mentors move (People R1, task A20): its class, with the enrollment states' words
+// it counts by. The report's class, WPCPM_People_Parity, is not loaded here, so the card is drawn as before any fill.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+}
 
 echo "\n=== The page ===\n";
 
@@ -3493,7 +3499,7 @@ ck( 'the Overview is Waiting for you under the head and the figures, and Watch i
 ), array(
 	array(
 		'waiting' => array( 'applications', 'agreements', 'reports', 'requests', 'graduation', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-agreements', 'sponsor-reports' ),
-		'watch'   => array( 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
+		'watch'   => array( 'people-move', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
 	),
 	array(
 		'reference' => array( 'sponsors', 'programs', 'mentor-engagement' ),
@@ -3600,7 +3606,22 @@ ck( 'on the page the card is the Watch group\'s last, after Syncs and health; it
 	page_groups( $q_page )['watch'],
 	isset( $q_counts['quiet_students']['card'] ) ? $q_counts['quiet_students']['card'] : null,
 	menu_items( $q_page )['Watch']['badge'] ?? null,
-), array( array( 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ), 'quiet-students', '4' ) );
+), array( array( 'people-move', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ), 'quiet-students', '4' ) );
+// People R1, task A20: the card Students and mentors move is the Watch view's first, routed there by VIEW_CARDS, and
+// drawn as before any fill while the report's class is not loaded; the Watch badge above counts it nowhere.
+$pm_watch = page_groups( $out_watch );
+ck( 'People R1: VIEW_CARDS[\'watch\'] begins with people-move, and view_of( \'people-move\' ) is watch', array(
+	WPCPM_Administrators_Dashboard::VIEW_CARDS['watch'][0],
+	WPCPM_Administrators_Dashboard::view_of( 'people-move' ),
+), array( 'people-move', 'watch' ) );
+ck( 'People R1: the Watch view draws the card first, folded, with "No fill has run yet." while WPCPM_People_Parity is not loaded, and the Overview does not draw it', array(
+	class_exists( 'WPCPM_People_Parity' ),
+	isset( $pm_watch['watch'][0] ) ? $pm_watch['watch'][0] : null,
+	substr_count( $out_watch, 'id="wpcpm-people-move"' ),
+	has( $out_watch, '<section class="wpcpm-administrator__card" id="wpcpm-people-move"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure">' ),
+	has( $out_watch, '>No fill has run yet.</span>' ) && has( $out_watch, 'To run a fill now, use wp wpcredits people_fill.' ),
+	has( $out, 'wpcpm-people-move' ),
+), array( false, 'people-move', 1, true, true, false ) );
 $GLOBALS['flags_mode'] = 'off';
 $q_off                 = both_views();
 ck( 'with the switch off the page draws no such card, counts() gives it no count, and the Watch badge is one fewer', array(
@@ -3665,7 +3686,7 @@ $group_opening = static function ( $id, $title, $lead, $first ) {
 // after its last card, then its view's box, then the heading over the Tools section.
 ck( 'each group opens with its heading and its one sentence, its first card right after them, and closes right after its last card, the Waiting group after the sentence that names its empty queues', array(
 	has( $out, $group_opening( 'waiting', 'Waiting for you', 'What needs an Administrator&#039;s decision, oldest first in each.', 'applications' ) ),
-	has( $out_watch, $group_opening( 'watch', 'This week', 'Each card is one row, folded until you open it.', 'offers-low' ) ),
+	has( $out_watch, $group_opening( 'watch', 'This week', 'Each card is one row, folded until you open it.', 'people-move' ) ),
 	has( $out_ref, $group_opening( 'reference', 'The program&#039;s numbers', 'Read from the site and Airtable.', 'sponsors' ) ),
 	1 === preg_match( '#</section><p class="wpcpm-ui-group__note">(?:(?!</p>).)*</p></div></div></div>' . preg_quote( $frame_close, '#' ) . '$#s', $out ),
 	ends_with( $out_watch, '</section></div></div></div>' . $frame_close ),
@@ -4038,8 +4059,8 @@ ck( 'on every card of the two views the badge is the first number its phrase say
 	isset( $all_rows['mentor-engagement'] ) ? $all_rows['mentor-engagement'] : null,
 	card_badge( capture( static function () use ( $data ) { WPCPM_Administrators_Cards::render_programs( array( 'tracks' => array( '150h' => array( 'in_progress' => 4, 'signed_up' => 0 ), '50h' => array( 'in_progress' => 0, 'signed_up' => 2 ) ), 'finished' => 0, 'rows' => array( $data['programs']['rows'][0], $data['programs']['rows'][0] ), 'quiet' => 0, 'read' => 0, 'semester' => '' ) ); } ) ),
 ), array(
-	// 1.123.93: Students waiting to graduate's row among them.
-	18,
+	// 1.123.93: Students waiting to graduate's row among them; People R1: Students and mentors move's.
+	19,
 	array(),
 	array( 'badge' => 3, 'phrase' => '3 syncs need a look' ),
 	array( 'badge' => 3, 'phrase' => '3 programs running, 1 institution' ),
@@ -4896,11 +4917,11 @@ ck( 'its place is in Waiting for you, between Sponsor offers to review and the S
 ), array(
 	array(
 		'waiting' => array( 'applications', 'agreements', 'reports', 'requests', 'graduation', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-events', 'sponsor-agreements', 'sponsor-reports' ),
-		'watch'   => array( 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
+		'watch'   => array( 'people-move', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
 	),
 	array(
 		'waiting' => array( 'applications', 'agreements', 'reports', 'requests', 'graduation', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-agreements', 'sponsor-reports' ),
-		'watch'   => array( 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
+		'watch'   => array( 'people-move', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health' ),
 	),
 ) );
 // Switched on, with every queue holding something the Waiting group ends with its last card; with the

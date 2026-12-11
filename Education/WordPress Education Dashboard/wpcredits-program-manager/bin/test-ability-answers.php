@@ -424,6 +424,7 @@ $stub_file = __DIR__ . '/stubs/ability-readers.php';
 foreach ( array(
 	'find_mentor' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'get_mentees' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
+	'mentees_copy' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'logged_count' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'is_mentor'   => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'is_student'  => 'includes/modules/class-wpcpm-students-dashboard.php',
@@ -432,11 +433,20 @@ foreach ( array(
 	'teams'       => 'includes/modules/class-wpcpm-mentor-application-form.php',
 	'typed_username' => 'includes/modules/class-wpcpm-mentors-sync.php',
 	'user_for_record' => 'includes/modules/class-wpcpm-students-sync.php',
+	'record_copy_user' => 'includes/modules/class-wpcpm-students-sync.php',
 	'find_by_record_id' => 'includes/modules/class-wpcpm-students-sync.php',
 	'views'       => 'includes/modules/class-wpcpm-mentor-engagement.php',
 	'in_view'     => 'includes/modules/class-wpcpm-mentor-engagement.php',
 ) as $method => $file ) {
-	ck( "the stand-in's $method() is the real one, line for line", array( '' !== $method_body( WPCPM_PLUGIN_DIR . $file, $method ), $method_body( $stub_file, $method ) === $method_body( WPCPM_PLUGIN_DIR . $file, $method ) ), array( true, true ) );
+	// Since task A9, get_mentees() and user_for_record() are doors to WPCPM_People, and their old bodies are the copy
+	// readers mentees_copy() and record_copy_user(): the stand-in holds both, and each is pinned against its real twin.
+	$what = array(
+		'get_mentees'      => "the stand-in's get_mentees() door is the real door, line for line",
+		'mentees_copy'     => "the stand-in's mentees_copy() copy reader is the real copy reader, line for line",
+		'user_for_record'  => "the stand-in's user_for_record() door is the real door, line for line",
+		'record_copy_user' => "the stand-in's record_copy_user() copy reader is the real copy reader, line for line",
+	);
+	ck( isset( $what[ $method ] ) ? $what[ $method ] : "the stand-in's $method() is the real one, line for line", array( '' !== $method_body( WPCPM_PLUGIN_DIR . $file, $method ), $method_body( $stub_file, $method ) === $method_body( WPCPM_PLUGIN_DIR . $file, $method ) ), array( true, true ) );
 }
 
 // The addresses the three lookups give, on the real screens: each is the one an Administrator already opens.

@@ -342,7 +342,13 @@ function get_post_stati( $args = array() ) {
 		$GLOBALS['unmodeled'][] = 'get_post_stati: ' . wp_json( $args );
 	}
 	$stati = array( 'publish', 'future', 'draft', 'pending', 'private', 'trash', 'auto-draft', 'inherit', 'request-pending', 'request-confirmed', 'request-failed', 'request-completed' );
+	$stati = array_merge( $stati, array_keys( $GLOBALS['registered_stati'] ?? array() ) );
 	return array_combine( $stati, $stati );
+}
+// A status the request registered, as core keeps it: the uninstall request runs no init, so only what uninstall.php
+// itself registers is known to a query (the built-in statuses always are).
+function register_post_status( $status, $args = array() ) {
+	$GLOBALS['registered_stati'][ $status ] = $args;
 }
 function wp_json( $value ) { return (string) json_encode( $value ); }
 function get_post( $id ) { return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null; }
@@ -381,7 +387,10 @@ function get_posts( $args = array() ) {
 
 	$types    = (array) ( isset( $args['post_type'] ) ? $args['post_type'] : 'post' );
 	$statuses = isset( $args['post_status'] ) ? $args['post_status'] : 'publish';
-	$statuses = 'any' === $statuses ? array_values( array_diff( array_keys( get_post_stati() ), array( 'trash', 'auto-draft', 'request-pending', 'request-confirmed', 'request-failed', 'request-completed' ) ) ) : (array) $statuses;
+	$statuses = 'any' === $statuses ? array_values( array_diff( array_keys( get_post_stati() ), array( 'trash', 'auto-draft', 'request-pending', 'request-confirmed', 'request-failed', 'request-completed' ), array_keys( array_filter( $GLOBALS['registered_stati'] ?? array(), static function ( $a ) { return ! empty( $a['exclude_from_search'] ); } ) ) ) ) : (array) $statuses;
+	// As WP_Query reads a list of statuses: it keeps only the ones registered at that moment and drops the rest
+	// without a word, so a post at a status nobody registered is found by no list.
+	$statuses = array_values( array_intersect( $statuses, array_keys( get_post_stati() ) ) );
 	$limit    = isset( $args['posts_per_page'] ) ? (int) $args['posts_per_page'] : ( isset( $args['numberposts'] ) ? (int) $args['numberposts'] : 5 );
 	$found    = array();
 
@@ -735,10 +744,11 @@ $GLOBALS['opts']['wpcpm_tracks'] = array( array( 'key' => 'growth' ), array( 'ke
 
 // What the prefix loop sweeps: two institutions' module orders and two sponsors' (Institutions release
 // 3), a form neither a post nor the index knows of, written by a compile that never finished, and two
-// accounts' invitation locks, left by requests that died while they were sending (1.122.32).
+// accounts' invitation locks, left by requests that died while they were sending (1.122.32). And one option of each
+// of the People release 1 prefixes: the list view, a fill's staging page, a person's lock and the fill's lock.
 // The Institution Dashboard's saved module order is swept by its literal prefix: the constant that named it went in
 // Task 25, fix round 1, B4, with the only code that read it.
-$swept_options = array( 'wpcpm_institution_modules_recSEED0000000001', 'wpcpm_institution_modules_recSEED0000000002', 'wpcpm_sponsor_modules_recSEED0000000003', 'wpcpm_sponsor_modules_spoSEED0000000004', 'wpcpm_track_fields_orphan', 'wpcpm_invite_lock_7', 'wpcpm_invite_lock_8' );
+$swept_options = array( 'wpcpm_institution_modules_recSEED0000000001', 'wpcpm_institution_modules_recSEED0000000002', 'wpcpm_sponsor_modules_recSEED0000000003', 'wpcpm_sponsor_modules_spoSEED0000000004', 'wpcpm_track_fields_orphan', 'wpcpm_invite_lock_7', 'wpcpm_invite_lock_8', 'wpcpm_people_list', 'wpcpm_people_stage_reports_1', 'wpcpm_person_12', 'wpcpm_people_fill' );
 
 foreach ( $swept_options as $name ) {
 	$GLOBALS['opts'][ $name ] = array( 'seeded' => true );
@@ -841,7 +851,7 @@ set_transient( 'feed_example', 'kept', HOUR_IN_SECONDS );
 
 // One post of every type the clean-up removes, private as the modules keep them; an offer is found
 // through its sponsor, and every offer has one.
-$plugin_types = array( 'wpcpm_notice', 'wpcpm_dup_copy', 'wpcpm_track', 'wpcpm_inst_report', 'wpcpm_inst_request', 'wpcpm_inst_app', 'wpcpm_agreement', 'wpcpm_sponsor_app', 'wpcpm_audit_entry', 'wpcpm_import_batch', 'wpcpm_offer', 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_question', 'wpcpm_inst_invite', 'wpcpm_sponsor_agr', 'wpcpm_sponsor_co', 'wpcpm_handbook', 'wpcpm_sponsor_report', 'wpcpm_sponsor_event', 'wpcpm_ment_app', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead', 'wpcpm_stu_reg', 'wpcpm_student_int' );
+$plugin_types = array( 'wpcpm_notice', 'wpcpm_dup_copy', 'wpcpm_track', 'wpcpm_inst_report', 'wpcpm_inst_request', 'wpcpm_inst_app', 'wpcpm_agreement', 'wpcpm_sponsor_app', 'wpcpm_audit_entry', 'wpcpm_import_batch', 'wpcpm_offer', 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_question', 'wpcpm_inst_invite', 'wpcpm_sponsor_agr', 'wpcpm_sponsor_co', 'wpcpm_handbook', 'wpcpm_sponsor_report', 'wpcpm_sponsor_event', 'wpcpm_ment_app', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead', 'wpcpm_stu_reg', 'wpcpm_student_int', 'wpcpm_mentor_rec', 'wpcpm_person_note', 'wpcpm_enrollment' );
 
 foreach ( $plugin_types as $type ) {
 	a_post( $type, 'private', 'wpcpm_offer' === $type ? array( '_wpcpm_offer_sponsor' => 'recSEED0000000003' ) : array() );
@@ -868,6 +878,19 @@ $trashed_note  = a_post( 'wpcpm_inst_note', 'trash', array( '_wpcpm_inote_for' =
 // line trashed: nothing else ever removes a lead.
 $lead_post    = a_post( 'wpcpm_inst_lead', 'private', array( '_wpcpm_lead_fields' => array( 'name' => 'Example Polytechnic', 'contact_person' => 'Example Contact', 'contact_email' => 'contact@polytechnic.example' ), '_wpcpm_lead_source' => 'outreach:recSEED0000000009' ) );
 $trashed_lead = a_post( 'wpcpm_inst_lead', 'trash', array( '_wpcpm_lead_fields' => array( 'name' => 'Example Lyceum' ) ) );
+
+// A mentor record and a person note (People release 1), each with the meta it holds, and one of each an
+// Administrator removed (the status wpcpm_removed, which nothing in this file registers): each class's
+// delete_all() names both statuses, so the clean-up must take the removed one with it.
+$mentor_rec         = a_post( 'wpcpm_mentor_rec', 'private', array( '_wpcpm_mrec_key' => 'mntSEED0000000001', '_wpcpm_mrec_name' => 'Mentor A', '_wpcpm_mrec_email' => 'mentor-a@example.test', '_wpcpm_mrec_before' => array( 'author' => 0, 'meta' => array() ) ) );
+$removed_mentor_rec = a_post( 'wpcpm_mentor_rec', 'wpcpm_removed', array( '_wpcpm_mrec_key' => 'mntSEED0000000002', '_wpcpm_mrec_name' => 'Mentor B' ) );
+$person_note        = a_post( 'wpcpm_person_note', 'private', array( '_wpcpm_pnote_for' => 'enrSEED0000000001', '_wpcpm_pnote_author' => 1, '_wpcpm_pnote_text' => 'Asked about the next session.' ) );
+$removed_note       = a_post( 'wpcpm_person_note', 'wpcpm_removed', array( '_wpcpm_pnote_for' => 'mntSEED0000000002', '_wpcpm_pnote_author_name' => 'An imported name', '_wpcpm_pnote_text' => 'Moved to another track.' ) );
+
+// Two enrollments (People release 1), with the meta they hold, and one of them an Administrator removed: the class's
+// delete_all() names both statuses, so the clean-up must take the removed one with it.
+$enrollment         = a_post( 'wpcpm_enrollment', 'private', array( '_wpcpm_enr_key' => 'enrSEED0000000001', '_wpcpm_enr_name' => 'Student A', '_wpcpm_enr_email' => 'student-a@example.test', '_wpcpm_enr_answers' => array( 'Main Contribution Team' => 'Polyglots' ) ) );
+$removed_enrollment = a_post( 'wpcpm_enrollment', 'wpcpm_removed', array( '_wpcpm_enr_key' => 'recSEED0000000005', '_wpcpm_enr_name' => 'Student B' ) );
 
 // A sponsor's annual report, with a real file under the private files' own base, at a path in the
 // shape WPCPM_Private_Files::store() returns: WPCPM_Sponsor_Report::delete_all() reads this path
@@ -1171,6 +1194,8 @@ $sweep = array(
 	"SELECT option_name FROM wp_options WHERE option_name LIKE '\\_transient\\_wpcpm\\_learn\\_%'",
 	"SELECT option_name FROM wp_options WHERE option_name LIKE '\\_transient\\_timeout\\_wpcpm\\_learn\\_%'",
 	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_invite\\_lock\\_%'",
+	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_people\\_%'",
+	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_person\\_%'",
 );
 
 ck( 'it asks the options table once a prefix, through the site\'s own database object', array_values( array_intersect( $wpdb->queries, $sweep ) ), $sweep );
@@ -1184,6 +1209,9 @@ ck( 'every post of the plugin\'s goes, a trashed track, a trashed report, a tras
 ck( 'the institution records go with their answers, whatever their status', array( null === get_post( $institution_record ), null === get_post( $trashed_record ), isset( $GLOBALS['pmeta'][ $institution_record ] ), isset( $GLOBALS['pmeta'][ $trashed_record ] ) ), array( true, true, false, false ) );
 ck( 'the leads go with their meta, whatever their status, and so does the lock a promotion left', array( null === get_post( $lead_post ), null === get_post( $trashed_lead ), isset( $GLOBALS['pmeta'][ $lead_post ] ), isset( $GLOBALS['pmeta'][ $trashed_lead ] ), get_option( 'wpcpm_lead_lock_41', 'gone' ), get_option( 'wpcpm_lead_lock_add', 'gone' ) ), array( true, true, false, false, 'gone', 'gone' ) );
 ck( 'the talks notes go with their meta, whatever their status', array( null === get_post( $talks_note ), null === get_post( $trashed_note ), isset( $GLOBALS['pmeta'][ $talks_note ] ), isset( $GLOBALS['pmeta'][ $trashed_note ] ) ), array( true, true, false, false ) );
+ck( 'the mentor records and the person notes go with their meta, a removed one of each included (People release 1)', array( null === get_post( $mentor_rec ), null === get_post( $removed_mentor_rec ), null === get_post( $person_note ), null === get_post( $removed_note ), isset( $GLOBALS['pmeta'][ $mentor_rec ] ), isset( $GLOBALS['pmeta'][ $removed_mentor_rec ] ), isset( $GLOBALS['pmeta'][ $person_note ] ), isset( $GLOBALS['pmeta'][ $removed_note ] ) ), array( true, true, true, true, false, false, false, false ) );
+ck( 'the enrollments go with their meta, a removed one included (People release 1)', array( null === get_post( $enrollment ), null === get_post( $removed_enrollment ), isset( $GLOBALS['pmeta'][ $enrollment ] ), isset( $GLOBALS['pmeta'][ $removed_enrollment ] ) ), array( true, true, false, false ) );
+ck( 'and so do the list view, a fill\'s staging page, a person\'s lock and the fill\'s lock (People release 1)', array( get_option( 'wpcpm_people_list', 'gone' ), get_option( 'wpcpm_people_stage_reports_1', 'gone' ), get_option( 'wpcpm_person_12', 'gone' ), get_option( 'wpcpm_people_fill', 'gone' ) ), array( 'gone', 'gone', 'gone', 'gone' ) );
 ck( 'with the revisions of each track', left_of( array( 'revision' ) ), array() );
 ck( 'and a page of the site\'s own stays', null !== get_post( $page ), true );
 
@@ -1314,6 +1342,12 @@ $names = array(
 	'WPCPM_Institution_Talk_Notes::META_AUTHOR'     => '_wpcpm_inote_author',
 	'WPCPM_Institution_Talk_Notes::META_SOURCE'     => '_wpcpm_inote_source',
 	'WPCPM_Institution_Leads::POST_TYPE'            => 'wpcpm_inst_lead',
+	'WPCPM_Mentor_Records::POST_TYPE'               => 'wpcpm_mentor_rec',
+	'WPCPM_Person_Notes::POST_TYPE'                 => 'wpcpm_person_note',
+	'WPCPM_People_Keys::STATUS_REMOVED'             => 'wpcpm_removed',
+	'WPCPM_Enrollments::POST_TYPE'                  => 'wpcpm_enrollment',
+	'WPCPM_Enrollments::LOCK_PREFIX'                => 'wpcpm_person_',
+	'WPCPM_Enrollments::META_KEY'                   => '_wpcpm_enr_key',
 	'WPCPM_Institution_Leads::META_FIELDS'          => '_wpcpm_lead_fields',
 	'WPCPM_Institution_Leads::META_SOURCE'          => '_wpcpm_lead_source',
 	'WPCPM_Institution_Leads::META_PROMOTED'        => '_wpcpm_lead_promoted',

@@ -2184,7 +2184,7 @@ class WPCPM_Institutions_Move {
 	 * @param mixed $path Candidate.
 	 * @return string
 	 */
-	private static function expanded( $path ) {
+	public static function expanded( $path ) {
 		$path = is_string( $path ) ? trim( $path ) : '';
 		$home = (string) getenv( 'HOME' );
 
@@ -2194,13 +2194,40 @@ class WPCPM_Institutions_Move {
 	/**
 	 * Whether a folder is inside the plugin, inside WordPress or inside a git work tree.
 	 *
+	 * "Inside WordPress" is every folder the site serves or keeps files in, since a host may keep core apart from
+	 * the content folder (core under its own versioned folder, `wp-content` in a web root of its own): WordPress's
+	 * own folder (`ABSPATH`), the content folder (`WP_CONTENT_DIR`), the folder above it both as written and where the
+	 * content folder really is (the web root, which holds the content folder or a link to it), and the uploads
+	 * folder (`wp_upload_dir()`, asked without making it), wherever each one sits.
+	 *
 	 * @param string $folder A real path.
 	 * @return bool
 	 */
-	private static function in_repository_or_site( $folder ) {
+	public static function in_repository_or_site( $folder ) {
 		$folder = rtrim( $folder, '/' ) . '/';
+		$roots  = array( WPCPM_PLUGIN_DIR, ABSPATH );
 
-		foreach ( array( WPCPM_PLUGIN_DIR, ABSPATH ) as $root ) {
+		if ( defined( 'WP_CONTENT_DIR' ) ) {
+			$content = realpath( WP_CONTENT_DIR );
+			$roots[] = WP_CONTENT_DIR;
+			// The folder above the content folder as written: when the content folder is a link into another
+			// place, this is the web root that holds the link.
+			$roots[] = dirname( rtrim( WP_CONTENT_DIR, '/' ) );
+
+			if ( false !== $content ) {
+				$roots[] = dirname( $content );
+			}
+		}
+
+		if ( function_exists( 'wp_upload_dir' ) ) {
+			$uploads = wp_upload_dir( null, false );
+
+			if ( is_array( $uploads ) && isset( $uploads['basedir'] ) && is_string( $uploads['basedir'] ) && '' !== $uploads['basedir'] ) {
+				$roots[] = $uploads['basedir'];
+			}
+		}
+
+		foreach ( $roots as $root ) {
 			$real = realpath( $root );
 
 			if ( false !== $real && 0 === strpos( $folder, rtrim( $real, '/' ) . '/' ) ) {

@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Provisions role-based accounts from Airtable, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.113
+ * Version:           1.123.114
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.113' );
+define( 'WPCPM_VERSION', '1.123.114' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -88,10 +88,19 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-screen-tabs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-guard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-person-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-files.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
 // Before the modules that use it: PHP declares a class only once the traits it uses are declared.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
@@ -164,6 +173,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-seed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-history.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php';
@@ -313,6 +325,12 @@ function wpcpm_bootstrap() {
 	WPCPM_Mail_Log::init();
 	// The tutor's transcript (AI Mentor R3), booted here so it purges and erases whether or not Need help? is on.
 	WPCPM_Tutor_Store::init();
+	// The enrollments, the mentor records and the person notes (People release 1): three private post types, and the
+	// status wpcpm_removed, registered here rather than by a module, so the record stays whole whichever modules a site
+	// runs. Nothing writes them until the fill is switched on (the setting people_shadow, off as shipped).
+	WPCPM_Enrollments::init();
+	WPCPM_Mentor_Records::init();
+	WPCPM_Person_Notes::init();
 	// Need help?'s index of the guides, the FAQ and the handbook, booted here rather than by the tool, so the
 	// ability and the CLI find it whether or not the tool is switched on (AI Mentor R1).
 	WPCPM_Guide_Sources::init();

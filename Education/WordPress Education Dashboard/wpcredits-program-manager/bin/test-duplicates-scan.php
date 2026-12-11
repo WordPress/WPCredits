@@ -11,7 +11,8 @@
  *   addresses with more than one row in some table, each classified by the real rules. A row with
  *   no address is counted and left out: it cannot be grouped.
  * - What the site points at is read by value from user and post meta, so a row a site account uses
- *   is locked; the finder's own copies are not a reason to keep a row.
+ *   is locked; the finder's own copies are not a reason to keep a row, nor is the site's record of
+ *   students and mentors or its history rows (section 11, item 166).
  * - **A failed or an empty read ends the run and keeps the last good list** (spec decision 3.4),
  *   instead of the sync behavior of staying "running" with no next tick. So does a failed read
  *   of what the site points at, which is never "nothing points at these rows" (DUPLICATES-3).
@@ -423,6 +424,92 @@ run_to_end();
 $once = WPCPM_Duplicate_Rules::key( 'once@example.test' );
 $pad  = WPCPM_Duplicates_Scan::report();
 ck( 'is grouped with the student\'s other rows, and flagged as a second spelling (DUPLICATES-4)', isset( $pad['groups'][ $once ] ) ? array( $pad['groups'][ $once ]['counts'], $pad['groups'][ $once ]['flags'] ) : array(), array( array( 'students' => 1, 'reports' => 1, 'feedback' => 2 ), array( 'spelling' ) ) );
+base();
+
+/* ---- the site's record of students and mentors ---------------------------- */
+
+echo "\n=== The site's record is no reason to keep a row (section 11, item 166) ===\n";
+
+/**
+ * As the stand-in above, and it answers the third read `refs_for()` makes: which of the history rows found are the
+ * record's (an `_wpcpm_log_enrollment` or `_wpcpm_log_mentor_rec` row on the post). Every statement is kept.
+ */
+class Test_WPDB_Record extends Test_WPDB {
+	public $asked = array();
+	public function get_results( $prepared, $output = null ) {
+		list( $sql, $args ) = $prepared;
+		$this->asked[]      = $sql;
+		if ( false === strpos( $sql, 'SELECT post_id' ) ) {
+			return parent::get_results( $prepared, $output );
+		}
+		$this->last_error = '';
+		if ( ! empty( $GLOBALS['fail_history'] ) ) {
+			$this->last_error = 'Lock wait timeout exceeded; try restarting transaction';
+			return array();
+		}
+		$keys = array_slice( $args, 0, 2 );
+		$ids  = array_map( 'intval', array_slice( $args, 2 ) );
+		$rows = array();
+		foreach ( $GLOBALS['postmeta'] as $row ) {
+			if ( in_array( $row['meta_key'], $keys, true ) && in_array( (int) $row['ID'], $ids, true ) ) {
+				$rows[] = array( 'post_id' => (string) $row['ID'], 'meta_key' => $row['meta_key'] );
+			}
+		}
+		return $rows;
+	}
+}
+
+$plain_wpdb      = $GLOBALS['wpdb'];
+$GLOBALS['wpdb'] = new Test_WPDB_Record();
+$held_by_school  = array( 'kind' => 'wpcpm_audit_entry', 'key' => '_wpcpm_log_institution', 'object' => 607, 'status' => 'private' );
+$GLOBALS['usermeta'] = array();
+$GLOBALS['postmeta'] = array(
+	// The record: an enrollment's key, an enrollment's and a mentor record's history rows, a mentor record, a note.
+	array( 'ID' => 601, 'post_type' => 'wpcpm_enrollment', 'post_status' => 'private', 'meta_key' => '_wpcpm_enr_key', 'meta_value' => rid( 'repold' ) ),
+	array( 'ID' => 603, 'post_type' => 'wpcpm_audit_entry', 'post_status' => 'private', 'meta_key' => '_wpcpm_log_subject', 'meta_value' => rid( 'repold' ) ),
+	array( 'ID' => 603, 'post_type' => 'wpcpm_audit_entry', 'post_status' => 'private', 'meta_key' => '_wpcpm_log_enrollment', 'meta_value' => rid( 'repold' ) ),
+	array( 'ID' => 604, 'post_type' => 'wpcpm_mentor_rec', 'post_status' => 'wpcpm_removed', 'meta_key' => '_wpcpm_mrec_airtable', 'meta_value' => rid( 'fbold' ) ),
+	array( 'ID' => 605, 'post_type' => 'wpcpm_person_note', 'post_status' => 'private', 'meta_key' => '_wpcpm_pnote_subject', 'meta_value' => rid( 'fbold' ) ),
+	array( 'ID' => 606, 'post_type' => 'wpcpm_audit_entry', 'post_status' => 'private', 'meta_key' => '_wpcpm_log_subject', 'meta_value' => rid( 'fbold' ) ),
+	array( 'ID' => 606, 'post_type' => 'wpcpm_audit_entry', 'post_status' => 'private', 'meta_key' => '_wpcpm_log_mentor_rec', 'meta_value' => 'mntHISTORY0000001' ),
+	// Anything else: a school's history row and a mentor's note hold their rows, as today.
+	array( 'ID' => 607, 'post_type' => 'wpcpm_audit_entry', 'post_status' => 'private', 'meta_key' => '_wpcpm_log_institution', 'meta_value' => rid( 'stuold' ) ),
+	array( 'ID' => 501, 'post_type' => 'wpcpm_mentor_note', 'post_status' => 'private', 'meta_key' => '_wpcpm_student_record', 'meta_value' => rid( 'repnew' ) ),
+);
+$record_refs = WPCPM_Duplicates_Scan::refs_for( array( rid( 'repold' ), rid( 'fbold' ), rid( 'stuold' ), rid( 'repnew' ) ) );
+ck( 'refs_for(): an enrollment\'s key, its history rows, a mentor record, its history and a note are left out; a school\'s row and a note about the student are found as today', $record_refs, array( rid( 'stuold' ) => array( $held_by_school ), rid( 'repnew' ) => array( array( 'kind' => 'wpcpm_mentor_note', 'key' => '_wpcpm_student_record', 'object' => 501, 'status' => 'private' ) ) ) );
+
+base();
+WPCPM_Duplicates_Scan::start();
+run_to_end();
+$rec_report = WPCPM_Duplicates_Scan::report();
+$rec_by_id  = array();
+foreach ( $rec_report['groups'][ $key ]['rows'] as $rows ) {
+	foreach ( $rows as $row ) {
+		$rec_by_id[ $row['id'] ] = $row;
+	}
+}
+ck( 'a scan: the report row that is an enrollment\'s key and sits in its history is not held, nor the feedback row the record names', array( $rec_by_id[ rid( 'repold' ) ]['locked'], isset( $rec_report['groups'][ $key ]['refs'][ rid( 'repold' ) ] ), $rec_by_id[ rid( 'fbold' ) ]['locked'] ), array( false, false, false ) );
+ck( 'and a row a school\'s history row points at is held, with what points at it as today', array( $rec_by_id[ rid( 'stuold' ) ]['locked'], $rec_report['groups'][ $key ]['refs'][ rid( 'stuold' ) ] ?? null ), array( true, array( $held_by_school ) ) );
+
+$GLOBALS['fail_history'] = true;
+$history_refs            = WPCPM_Duplicates_Scan::refs_for( array( rid( 'repold' ), rid( 'stuold' ) ) );
+$GLOBALS['fail_history'] = false;
+ck( 'a failed read of which history rows are the record\'s fails closed, never a shorter list', is_wp_error( $history_refs ) ? $history_refs->get_error_code() : $history_refs, 'wpcpm_duplicates_refs' );
+
+$GLOBALS['wpdb']->asked = array();
+$GLOBALS['postmeta']    = array( array( 'ID' => 501, 'post_type' => 'wpcpm_mentor_note', 'post_status' => 'private', 'meta_key' => '_wpcpm_student_record', 'meta_value' => rid( 'repnew' ) ) );
+WPCPM_Duplicates_Scan::refs_for( array( rid( 'repnew' ) ) );
+ck( 'with no history row among what is found, the two reads of today are all that is asked', count( $GLOBALS['wpdb']->asked ), 2 );
+
+// Spelled out in the scan so it loads without them: pinned to the three classes' own constants and the audit's keys.
+$const_of = static function ( $file, $name ) {
+	return preg_match( "/const {$name} = '([a-z_]+)';/", (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ), $m ) ? $m[1] : null;
+};
+ck( 'the record\'s three types are the classes\' own POST_TYPE', WPCPM_Duplicates_Scan::RECORD_POST_TYPES, array( $const_of( 'includes/modules/class-wpcpm-enrollments.php', 'POST_TYPE' ), $const_of( 'includes/modules/class-wpcpm-mentor-records.php', 'POST_TYPE' ), $const_of( 'includes/modules/class-wpcpm-person-notes.php', 'POST_TYPE' ) ) );
+ck( 'and its history rows are told by the audit\'s own two keys', array( WPCPM_Duplicates_Scan::RECORD_HISTORY_TYPE, WPCPM_Duplicates_Scan::RECORD_HISTORY_KEYS ), array( $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'POST_TYPE' ), array( $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'META_ENROLLMENT' ), $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'META_MENTOR_REC' ) ) ) );
+
+$GLOBALS['wpdb'] = $plain_wpdb;
 base();
 
 /* ---- uninstall ------------------------------------------------------------ */

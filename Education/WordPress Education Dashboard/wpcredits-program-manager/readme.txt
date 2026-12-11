@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.113
+Stable tag: 1.123.114
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,12 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.114 =
+
+* People: the site begins keeping its own record of students and mentors in the background, behind a setting on Settings > Advanced that ships off. Nothing a person sees changes.
+* People: the Watch view gains a card, Students and mentors move, that shows what the last comparison found.
+* People: three WP-CLI commands, wp wpcredits people_fill, people_parity and people_import. The import writes nothing on the live site in this release.
 
 = 1.123.113 =
 

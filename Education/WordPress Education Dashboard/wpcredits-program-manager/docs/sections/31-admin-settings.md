@@ -551,7 +551,7 @@ Step by step: [[Change the words of an email and test it]].
 
 ### The Advanced tab
 
-Twelve rarely changed settings, at `WPCredits Program > Settings`, tab **Advanced**. Four sections: **Pipeline stages**, **Applications**, **Agreements** and **Invitations**. Each number box takes only its range.
+Thirteen rarely changed settings, at `WPCredits Program > Settings`, tab **Advanced**. Four sections: **Pipeline stages**, **Applications**, **Agreements** and **Invitations**. Each number box takes only its range.
 
 Step by step: [[Change how long applications and files are kept]].
 
@@ -560,6 +560,7 @@ Step by step: [[Change how long applications and files are kept]].
 The stages are chosen from the Institutions table's Current Stage options.
 
 - **Institutions' record**: one box, **The site keeps the record, and Airtable gets a copy**. Ticked, the sync stops reading the Institutions and Countries tables, and every change Airtable has a column for is copied to Airtable. Off, the sync reads Airtable again and rewrites the site's list. Default: off.
+- **Students' and mentors' record, filling**: one box, **Fill the site's record from Airtable at each sync**. Since 1.123.114. Ticked, each students sync and each mentors sync also copies what Airtable holds into the site's own record of students and mentors, and compares the two. The **Watch** view's card **Students and mentors move** shows what each fill found. Default: off.
 - **Institution starting stage**: the stage an approved application's institution is created at in Airtable. Default: *First Contact Made*.
 - **Institution pipeline stages**: an institution at a ticked stage is in the pipeline; any other has left it, and a school with no stage at all is left alone. Default: eight, *First Contact Made* to *Student*.
 
@@ -571,6 +572,16 @@ Rules for **Institutions' record**:
 - While it is ticked, the Talks view and the Talks card are shown, the Monday email of follow-ups due is sent, and a copy Airtable did not take is tried again by itself, less often after each refused try, and at least once a day.
 
 Step by step: [[Let the site keep the record of institutions]]; [[Give the record back to Airtable]].
+
+Rules for **Students' and mentors' record, filling**:
+- Nothing a person sees reads this record until the move. Ticked or not, no page, email, account or list on the site changes. Each sync does what it did before, and writes its own results first.
+- The fill sends no email, makes no account, changes no role and writes nothing to Airtable.
+- Ticked, each of the two syncs has one step more, **Filling the site's record**, and the run stays running until its fill ends. The next run waits for it.
+- A row that has gone from Airtable stays on the site's record. The fill never deletes.
+- A student's report images are fetched with the fill. They appear in the Media Library as private items, as the images a student uploads on the Student Report Card do.
+- Unticked, the syncs read Airtable as they did before and fill nothing. The save that unticks it also clears the answers the fill was holding between its steps. What the fill already wrote stays.
+
+See [[The site's own record of students and mentors]].
 
 #### Keeping applications
 

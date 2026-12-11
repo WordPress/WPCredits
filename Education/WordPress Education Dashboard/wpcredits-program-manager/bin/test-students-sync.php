@@ -41,7 +41,11 @@
  * - a mentor read refused for the run (a rate limit) stops the tick and is resumed, while a
  *   404 for one mentor is that one mentor's; and a refused page read is retried when the
  *   base said to come back, not when a stalled-run timer happens to fire, while a credential
- *   error stops the run for good.
+ *   error stops the run for good;
+ * - `people_shadow` (People R1, A16a): off, a whole run makes the requests and the writes it made before the
+ *   setting existed, pinned from a recording of the code as it stood; on, the run lists `record` after
+ *   `provision` and writes its outputs once, before it, through a setting turned either way mid-run and a tick
+ *   that dies on the way.
  *
  * Every address is under example.test and every name is invented.
  *
@@ -64,6 +68,37 @@ $GLOBALS['cron']     = array();
 $GLOBALS['airtable'] = array();
 $GLOBALS['fetches']  = array();
 $GLOBALS['states']   = array();
+
+/**
+ * The recording of the people_shadow pin (People R1, A16a): every request to Airtable and every write the sync
+ * makes, in the order made, with its values. Off while `$GLOBALS['rec']` is not an array, so every other check
+ * runs as before. The tick lock's statements reach the options table by `$wpdb`, not by `update_option()`: each
+ * entry first takes up the statements sent since the last one, so they stand in their place in the order.
+ *
+ * @param string $op   What was done.
+ * @param mixed  ...$args What it was done with.
+ */
+function rec( $op, ...$args ) {
+	if ( ! isset( $GLOBALS['rec'] ) || ! is_array( $GLOBALS['rec'] ) ) {
+		return;
+	}
+
+	rec_lock_statements();
+
+	$GLOBALS['rec'][] = array_merge( array( $op ), $args );
+}
+
+/** The tick lock's statements sent since the recording last looked, each as an entry of its own. */
+function rec_lock_statements() {
+	$sent = isset( $GLOBALS['wpdb']->statements ) ? $GLOBALS['wpdb']->statements : array();
+	$seen = isset( $GLOBALS['rec_lock_seen'] ) ? (int) $GLOBALS['rec_lock_seen'] : 0;
+
+	foreach ( array_slice( $sent, $seen ) as $sql ) {
+		$GLOBALS['rec'][] = array( 'lock_sql', $sql );
+	}
+
+	$GLOBALS['rec_lock_seen'] = count( $sent );
+}
 
 class WP_Error {
 	private $code, $message, $data;
@@ -95,7 +130,7 @@ class WP_User {
 	public function add_role( $r ) { $this->roles = array_values( array_unique( array_merge( $this->roles, array( $r ) ) ) ); $this->save(); }
 	public function remove_role( $r ) { $this->roles = array_values( array_diff( $this->roles, array( $r ) ) ); $this->save(); }
 	public function set_role( $r ) { $this->roles = array( $r ); $this->save(); }
-	private function save() { $GLOBALS['users'][ $this->ID ]['roles'] = $this->roles; }
+	private function save() { rec( 'roles', $this->ID, $this->roles ); $GLOBALS['users'][ $this->ID ]['roles'] = $this->roles; }
 }
 class WP_Post { public $ID = 0, $post_title = '', $post_type = '', $post_status = 'publish'; }
 
@@ -115,11 +150,11 @@ function is_email( $s ) { return false !== filter_var( (string) $s, FILTER_VALID
 function sanitize_user( $s, $strict = false ) { return preg_replace( $strict ? '/[^a-z0-9 _.\-@]/i' : '/[^a-z0-9 _.\-@]/i', '', (string) $s ); }
 function wp_generate_password() { return 'not-a-real-password'; }
 // A mail log: the sync sends nothing, and the checks below hold it to that.
-if ( ! function_exists( 'wp_mail' ) ) { function wp_mail() { $GLOBALS['mail_log'][] = func_get_args(); return true; } }
+if ( ! function_exists( 'wp_mail' ) ) { function wp_mail() { rec( 'wp_mail', func_get_args() ); $GLOBALS['mail_log'][] = func_get_args(); return true; } }
 function absint( $v ) { return abs( (int) $v ); }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function add_action() {} function remove_filter() { return true; }
-function do_action() {}
+function do_action() { rec( 'do_action', func_get_args() ); }
 function number_format_i18n( $n, $d = 0 ) { return (string) round( $n, $d ); }
 // Core's `remove_accents()`, as far as the names of the checks below reach it. The letters are
 // written as escapes, as the suites write every non-ASCII character.
@@ -135,6 +170,7 @@ function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['o
  * still read what one phase handed to the next.
  */
 function update_option( $k, $v, $a = null ) {
+	rec( 'update_option', $k, $v, $a );
 	$GLOBALS['opts'][ $k ] = $v;
 
 	if ( WPCPM_Students_Sync::OPT_STATE === $k ) {
@@ -150,21 +186,21 @@ function update_option( $k, $v, $a = null ) {
 
 	return true;
 }
-function add_option( $k, $v, $x = '', $a = null ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
-function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function add_option( $k, $v, $x = '', $a = null ) { rec( 'add_option', $k, $v, $a ); if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
+function delete_option( $k ) { rec( 'delete_option', $k ); unset( $GLOBALS['opts'][ $k ] ); return true; }
 function wp_next_scheduled( $h ) { return isset( $GLOBALS['cron'][ $h ] ) ? $GLOBALS['cron'][ $h ] : false; }
 function wp_get_scheduled_event( $h ) { return false; }
-function wp_schedule_event() { return true; }
-function wp_schedule_single_event( $when, $hook ) { $GLOBALS['cron'][ $hook ] = (int) $when; return true; }
-function wp_clear_scheduled_hook( $h = '' ) { unset( $GLOBALS['cron'][ $h ] ); return 1; }
+function wp_schedule_event() { rec( 'wp_schedule_event', func_get_args() ); return true; }
+function wp_schedule_single_event( $when, $hook ) { rec( 'wp_schedule_single_event', $when, $hook ); $GLOBALS['cron'][ $hook ] = (int) $when; return true; }
+function wp_clear_scheduled_hook( $h = '' ) { rec( 'wp_clear_scheduled_hook', $h ); unset( $GLOBALS['cron'][ $h ] ); return 1; }
 
 // As core's: an ID that is not a number, a row object among them, reads nothing (get_metadata_raw()).
 function get_user_meta( $id, $key, $single = false ) { return is_numeric( $id ) ? ( $GLOBALS['umeta'][ (int) $id ][ $key ] ?? '' ) : false; }
 // As core's: what is written is unslashed first, at any depth, so words reach it as slashed copies.
-function update_user_meta( $id, $key, $value ) { if ( ! empty( $GLOBALS['meta_throw'][ $key ] ) ) { throw new RuntimeException( 'The database refused the write.' ); } if ( ! empty( $GLOBALS['meta_false'][ $key ] ) ) { return false; } $GLOBALS['meta_writes'][] = array( 'update', (int) $id, $key ); $GLOBALS['umeta'][ (int) $id ][ $key ] = stripslashes_deep( $value ); return true; }
+function update_user_meta( $id, $key, $value ) { rec( 'update_user_meta', $id, $key, $value ); if ( ! empty( $GLOBALS['meta_throw'][ $key ] ) ) { throw new RuntimeException( 'The database refused the write.' ); } if ( ! empty( $GLOBALS['meta_false'][ $key ] ) ) { return false; } $GLOBALS['meta_writes'][] = array( 'update', (int) $id, $key ); $GLOBALS['umeta'][ (int) $id ][ $key ] = stripslashes_deep( $value ); return true; }
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
 function stripslashes_deep( $v ) { return is_array( $v ) ? array_map( 'stripslashes_deep', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
-function delete_user_meta( $id, $key ) { $GLOBALS['meta_writes'][] = array( 'delete', (int) $id, $key ); unset( $GLOBALS['umeta'][ (int) $id ][ $key ] ); return true; }
+function delete_user_meta( $id, $key ) { rec( 'delete_user_meta', $id, $key ); $GLOBALS['meta_writes'][] = array( 'delete', (int) $id, $key ); unset( $GLOBALS['umeta'][ (int) $id ][ $key ] ); return true; }
 function metadata_exists( $type, $id, $key ) { return 'user' === $type && isset( $GLOBALS['umeta'][ (int) $id ] ) && array_key_exists( $key, $GLOBALS['umeta'][ (int) $id ] ); }
 
 function get_user_by( $field, $value ) {
@@ -193,6 +229,7 @@ function username_exists( $login ) {
 // expects its input slashed (it slashes the stored user, merges, and the insert unslashes the row);
 // what it was handed is kept as well, for the check that it was handed a slashed copy.
 function wp_update_user( array $data ) {
+	rec( 'wp_update_user', $data );
 	$GLOBALS['user_updates'][] = $data;
 	if ( isset( $data['user_url'] ) ) { $GLOBALS['users'][ (int) $data['ID'] ]['url'] = stripslashes( (string) $data['user_url'] ); }
 	return (int) $data['ID'];
@@ -200,11 +237,15 @@ function wp_update_user( array $data ) {
 function wp_insert_user( array $data ) {
 	static $next = 500;
 
+	rec( 'wp_insert_user', $data );
+
 	if ( get_user_by( 'email', $data['user_email'] ) ) {
 		return new WP_Error( 'existing_user_email', 'Sorry, that email address is already used!' );
 	}
 
-	$id = ++$next;
+	// The people_shadow pin numbers the accounts its run makes from a base of its own, so a check added before it
+	// that makes accounts leaves its recording as it was.
+	$id = isset( $GLOBALS['next_user_id'] ) ? ++$GLOBALS['next_user_id'] : ++$next;
 
 	// Unslashed, as core's insert unslashes the row: the helper hands it a slashed copy.
 	$GLOBALS['users'][ $id ] = array(
@@ -294,6 +335,7 @@ class WPCPM_Airtable {
 	 * tells "this one record is gone" from "the base is refusing me" by.
 	 */
 	public function get_record( $table, $id ) {
+		rec( 'airtable_get_record', $table, $id, $this->timeout );
 		$GLOBALS['fetches'][] = array( 'table' => $table, 'get' => $id, 'timeout' => $this->timeout );
 		self::tick();
 
@@ -323,6 +365,7 @@ class WPCPM_Airtable {
 		$wanted = isset( $args['fields'] ) ? (array) $args['fields'] : array();
 		$filter = null;
 
+		rec( 'airtable_fetch_page', $table, $args );
 		$GLOBALS['fetches'][] = array( 'table' => $table, 'fields' => $wanted );
 
 		if ( isset( $GLOBALS['fetch_error'][ $table ] ) && $GLOBALS['fetch_error'][ $table ] instanceof WP_Error ) {
@@ -380,6 +423,7 @@ class WPCPM_Airtable {
 	 * accepted, so the next run reads what the base would hold (1.123.95: the status a finished Form 3 owes).
 	 */
 	public function update_records( $table, array $records ) {
+		rec( 'airtable_update_records', $table, $records, $this->timeout );
 		$GLOBALS['writes'][] = array( 'table' => $table, 'records' => $records, 'timeout' => $this->timeout );
 		self::tick();
 
@@ -463,6 +507,7 @@ if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 		const GROUND_SYSTEM = 'system';
 		const EVIDENCE_LIVE = 'live';
 		public static function record_program( array $entry ) {
+			rec( 'audit_record_program', $entry );
 			$GLOBALS['audit_rows'][] = $entry;
 			return 1;
 		}
@@ -492,10 +537,49 @@ wpcpm_seed_compiled_options( $GLOBALS['opts'] );
 if ( ! class_exists( 'WPCPM_Group_Sessions' ) ) {
 	class WPCPM_Group_Sessions {
 		public static function leave_former( $student_id ) {
+			rec( 'leave_former', $student_id );
 			$GLOBALS['left_former'][ (int) $student_id ] = get_user_meta( (int) $student_id, WPCPM_Students_Sync::META_MENTOR, true );
 
 			// What the real one answers: group sessions left plus one-to-one calls canceled.
 			return (int) ( $GLOBALS['leave_former_answer'] ?? 0 );
+		}
+	}
+}
+
+/*
+ * `WPCPM_People_Fill` (People R1, A16b), stood in whole: this suite pins the record phase's wiring in the sync, and
+ * bin/test-people-fill.php pins the fill's tick on the real class. Each call is kept; `$script`, when set, is the
+ * tick (it is handed the state by reference and answers as the real one does); unset, a tick ends the fill at once.
+ * `clear_stage()` deletes the staging names of the group it is given, as the real one does, so a check can see none
+ * remains. Nothing here records a write, so a recording of a run is the sync's own.
+ */
+if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
+	class WPCPM_People_Fill {
+		const LOCK      = 'wpcpm_people_fill';
+		const CLOSE_TTL = 600;
+		public static $calls  = array();
+		public static $script = null;
+		public static function tick( $group, array &$state, WPCPM_Airtable $airtable, $deadline ): bool {
+			self::$calls[] = array( 'tick', (string) $group, is_float( $deadline ) && $deadline > microtime( true ) );
+			if ( is_callable( self::$script ) ) {
+				$script = self::$script;
+				return (bool) $script( $state );
+			}
+			$state['record']['step'] = 'done';
+			return true;
+		}
+		public static function waiting( array $state ): int {
+			$until = isset( $state['record']['wait_until'] ) ? (int) $state['record']['wait_until'] : 0;
+			return $until > time() ? $until : 0;
+		}
+		public static function clear_stage( $group = '' ): void {
+			self::$calls[] = array( 'clear_stage', (string) $group );
+			$tables = array( 'students' => 'students|reports|feedback|plan_students', 'mentors' => 'mentors|plan_mentors' );
+			foreach ( array_keys( $GLOBALS['opts'] ) as $name ) {
+				if ( isset( $tables[ (string) $group ] ) && 1 === preg_match( '/\Awpcpm_people_stage_(?:' . $tables[ (string) $group ] . ')_\d+\z/', (string) $name ) ) {
+					unset( $GLOBALS['opts'][ $name ] );
+				}
+			}
 		}
 	}
 }
@@ -781,6 +865,9 @@ foreach ( $student_keys as $key ) {
 
 ck( 'the phase label says what it reads now',
 	WPCPM_Students_Sync::phases()['tutors']['label'], 'Reading the Students table' );
+
+// The world as the base and the site stand before any run: the people_shadow pin replays a run from here.
+$kept_before_runs = array( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] );
 
 echo "\n=== One run ===\n";
 
@@ -3515,6 +3602,1201 @@ ck( 'R6.2 fair_order: the step stops after the two the same refusal met, stamps 
 ) );
 
 $GLOBALS['meta_writes'] = array();
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
+
+echo "\n=== people_shadow (People R1, A16a): off, the run is today's, request for request and write for write ===\n";
+
+/**
+ * A value with every moment of the run in it read as one word, `~t`: an integer within a day of the recording's
+ * start, and ten digits of one inside a string (the tick lock's statements carry its time as text). Nothing else
+ * is touched, so a value that differs in anything but the clock differs here.
+ *
+ * @param mixed $value What was recorded.
+ * @param int   $t0    When the recording began.
+ * @return mixed
+ */
+function rec_normal( $value, $t0 ) {
+	if ( is_array( $value ) ) {
+		$out = array();
+
+		foreach ( $value as $key => $item ) {
+			$out[ $key ] = rec_normal( $item, $t0 );
+		}
+
+		return $out;
+	}
+
+	if ( is_int( $value ) && $value >= $t0 - 60 && $value <= $t0 + DAY_IN_SECONDS ) {
+		return '~t';
+	}
+
+	if ( is_string( $value ) ) {
+		return preg_replace_callback(
+			'/(?<!\d)\d{10}(?!\d)/',
+			static function ( $m ) use ( $t0 ) {
+				return ( (int) $m[0] >= $t0 - 60 && (int) $m[0] <= $t0 + DAY_IN_SECONDS ) ? '~t' : $m[0];
+			},
+			$value
+		);
+	}
+
+	return $value;
+}
+
+/**
+ * One line per entry of a recording: what was done, to what, and a fingerprint of everything it was done with
+ * (every argument, the values written among them, the clock read as `~t`).
+ *
+ * @param array $recording The entries, in order.
+ * @param int   $t0        When the recording began.
+ * @return string[]
+ */
+function rec_lines( array $recording, $t0 ) {
+	$lines = array();
+
+	foreach ( $recording as $entry ) {
+		$entry = rec_normal( $entry, $t0 );
+		$op    = (string) $entry[0];
+
+		switch ( $op ) {
+			case 'update_option':
+			case 'add_option':
+			case 'delete_option':
+				$what = (string) $entry[1];
+				break;
+			case 'update_user_meta':
+			case 'delete_user_meta':
+				$what = $entry[1] . ' ' . $entry[2];
+				break;
+			case 'airtable_fetch_page':
+				$what = $entry[1] . ( empty( $entry[2]['offset'] ) ? '' : ' ' . $entry[2]['offset'] );
+				break;
+			case 'airtable_get_record':
+				$what = $entry[1] . ' ' . $entry[2];
+				break;
+			case 'lock_sql':
+				$what = preg_match( "/^(\\w+)/", $entry[1], $m ) ? $m[1] : '';
+				break;
+			case 'wp_schedule_single_event':
+				$what = (string) $entry[2];
+				break;
+			case 'wp_clear_scheduled_hook':
+			case 'leave_former':
+				$what = (string) $entry[1];
+				break;
+			default:
+				$what = '';
+		}
+
+		$lines[] = trim( $op . ' ' . $what ) . ' #' . substr( sha1( serialize( $entry ) ), 0, 12 );
+	}
+
+	return $lines;
+}
+
+/**
+ * One whole run from the world before any run, recorded: `start()` and the ticks it takes, `people_shadow` set as
+ * given (null leaves it out of the stored settings, as on a site that never saved it).
+ *
+ * `$arrange` runs before `start()`, unrecorded; `$then` runs after the first tick, recorded, for a run that takes
+ * more than one tick (a refused read waited out, a tick that died and the one that resumes it).
+ *
+ * @param bool|null     $shadow  The setting.
+ * @param array         $world   The world to start from.
+ * @param callable|null $arrange What is set up before the run.
+ * @param callable|null $then    What happens after its first tick.
+ * @return array{0: string[], 1: array} The lines, and the raw recording.
+ */
+function recorded_run( $shadow, array $world, $arrange = null, $then = null ) {
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $world;
+
+	foreach ( array( 'fetch_error', 'get_record_error', 'after_read', 'after_write', 'pages_left', 'transport_on', 'throw_on', 'live', 'update_error', 'meta_throw', 'meta_false', 'users_as_rows', 'leave_former_answer' ) as $left ) {
+		unset( $GLOBALS[ $left ] );
+	}
+
+	$GLOBALS['g_step']                = 0;
+	WPCPM_Student_Graduation::$clock  = null;
+
+	if ( null !== $shadow ) {
+		$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = $shadow;
+	}
+
+	if ( is_callable( $arrange ) ) {
+		$arrange();
+	}
+
+	$GLOBALS['next_user_id']  = 900;
+	$t0                       = time();
+	$GLOBALS['rec_lock_seen'] = count( $GLOBALS['wpdb']->statements );
+	$GLOBALS['rec']           = array();
+
+	run_sync();
+
+	if ( is_callable( $then ) ) {
+		$then();
+	}
+
+	rec_lock_statements();
+
+	$recording      = $GLOBALS['rec'];
+	$GLOBALS['rec'] = null;
+	unset( $GLOBALS['next_user_id'] );
+
+	return array( rec_lines( $recording, $t0 ), $recording );
+}
+
+/** A refused read of the Students table (a rate limit), waited out: the tick that resumes it, called as cron would. */
+$rec_refused_arrange = static function () use ( $students_table ) {
+	$GLOBALS['fetch_error'][ $students_table ] = new WP_Error( 'wpcpm_airtable_rate_limited', 'Airtable rate limit hit.', array( 'status' => 429, 'retry_after' => 30 ) );
+};
+$rec_refused_then    = static function () use ( $students_table ) {
+	unset( $GLOBALS['fetch_error'][ $students_table ] );
+	WPCPM_Students_Sync::run_tick( 60 );
+};
+
+/**
+ * A tick that dies in the middle of provisioning, the moment after the state of its first slice was written (a
+ * fatal: nothing after it runs, the tick lock is not let go), and the tick that resumes the run once the lock ran out.
+ */
+$rec_died_arrange = static function () {
+	$watch = static function () use ( &$watch ) {
+		$state = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? array();
+
+		if ( 'provision' === ( $state['phase'] ?? '' ) && (int) ( $state['cursor'] ?? 0 ) > 0 ) {
+			throw new RuntimeException( 'The tick died.' );
+		}
+
+		$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+	};
+
+	$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+};
+$rec_died_then    = static function () {
+	unset( $GLOBALS['after_write'] );
+	// The lock's time ran out: a row whose time is long past, as the database holds one.
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_LOCK ] = '1';
+	WPCPM_Students_Sync::run_tick( 60 );
+};
+
+list( $rec_today )   = recorded_run( null, $kept_before_runs );
+list( $rec_refused ) = recorded_run( null, $kept_before_runs, $rec_refused_arrange, $rec_refused_then );
+list( $rec_died )    = recorded_run( null, $kept_before_runs, $rec_died_arrange, $rec_died_then );
+
+if ( getenv( 'WPCPM_PRINT_RECORDING' ) ) {
+	echo var_export( array( 'today' => $rec_today, 'refused' => $rec_refused, 'died' => $rec_died ), true ), "\n";
+	printf( "refused %d %s\ndied %d %s\n", count( $rec_refused ), sha1( implode( "\n", $rec_refused ) ), count( $rec_died ), sha1( implode( "\n", $rec_died ) ) );
+}
+
+// The lists pinned from the code as it stood before people_shadow existed (19b46c9a), recorded and kept before
+// the sync was changed: a whole run, in order. Each line is what was done, to what, and a fingerprint of every
+// value it was done with, the clock read as `~t`. Run with WPCPM_PRINT_RECORDING=1 to print them again. Retaken with
+// 1.123.108, in one line and the two fingerprints below: the roster's counts now hold the reconciliation's
+// `split_addresses`. With that key left out, every line is the one pinned.
+$rec_pinned_today = array(
+	'update_option wpcpm_students_state #8743eb5d03b9',
+	'delete_option wpcpm_students_last_error #1d6f2db20642',
+	'wp_schedule_single_event wpcpm_students_sync_tick #a10235c33dd9',
+	'lock_sql INSERT #7ded2c70fe18',
+	'airtable_fetch_page tbljYkkVGbeoaWEtY #68f995e8f2b2',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #976d8bf2dea2',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #9d6d31e7bb12',
+	'airtable_fetch_page tbla8GZg5x6NY7aWt #6d344dcf2b16',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #1cd6af2c3cbf',
+	'update_user_meta 100 wpcpm_student_record_id #0c87b146388e',
+	'update_user_meta 100 wpcpm_student_active #3dea0709aa15',
+	'update_user_meta 100 wpcpm_student_program #00a6944cfc24',
+	'update_user_meta 100 wpcpm_student_mentor #cc354f3f7a01',
+	'update_user_meta 100 wpcpm_student_updated #e734954f7ea8',
+	'update_user_meta 100 wpcpm_student_institution #729fd8025ce3',
+	'leave_former 100 #16e2cf9cd132',
+	'wp_insert_user #a01c7b97c57c',
+	'update_user_meta 901 wpcpm_student_record_id #ddbd8aad8651',
+	'update_user_meta 901 wpcpm_student_active #1f3c99eae3c6',
+	'update_user_meta 901 wpcpm_student_program #41f4acf081f2',
+	'update_user_meta 901 wpcpm_report_edited #cab9e1a8c51c',
+	'update_user_meta 901 wpcpm_student_mentor #994aaa2b0c38',
+	'update_user_meta 901 wpcpm_student_updated #185b402d4a81',
+	'update_user_meta 901 wpcpm_student_institution #91ef656f9943',
+	'update_user_meta 901 wpcpm_student_pending_since #ddc451c328b0',
+	'leave_former 901 #6233caf531f0',
+	'wp_insert_user #2d5787b94e19',
+	'update_user_meta 902 wpcpm_student_record_id #6afd63293a9b',
+	'update_user_meta 902 wpcpm_student_active #c4927b73e92f',
+	'update_user_meta 902 wpcpm_student_program #b0c1718a9358',
+	'update_user_meta 902 wpcpm_student_mentor #59dd460c9f6b',
+	'update_user_meta 902 wpcpm_student_updated #c0ad51cdda9c',
+	'update_user_meta 902 wpcpm_student_institution #4e8bcdc85cd3',
+	'update_user_meta 902 wpcpm_student_pending_since #3dae1254e4fd',
+	'leave_former 902 #b0dcecdcd955',
+	'wp_insert_user #8a89c46f8bde',
+	'update_user_meta 903 wpcpm_student_record_id #c9a6168dc603',
+	'update_user_meta 903 wpcpm_student_active #44c16f41af85',
+	'update_user_meta 903 wpcpm_student_program #d85922d9f088',
+	'update_user_meta 903 wpcpm_student_course #bf646c14adcd',
+	'update_user_meta 903 wpcpm_student_mentor #2e9719e54a86',
+	'update_user_meta 903 wpcpm_student_updated #59c175e66013',
+	'update_user_meta 903 wpcpm_student_institution #08d02b6e451d',
+	'leave_former 903 #6f6ad1d1091f',
+	'wp_insert_user #dd6d4a2c5c2d',
+	'update_user_meta 904 wpcpm_student_record_id #e18be0de17f0',
+	'update_user_meta 904 wpcpm_student_active #53d0ed5be504',
+	'update_user_meta 904 wpcpm_student_program #18dbc2deb975',
+	'update_user_meta 904 wpcpm_student_course #816831415536',
+	'update_user_meta 904 wpcpm_student_mentor #db043364e6a1',
+	'update_user_meta 904 wpcpm_student_updated #0f52e9e70404',
+	'update_user_meta 904 wpcpm_student_institution #4f00640c1fe8',
+	'leave_former 904 #21945df349f2',
+	'wp_insert_user #1640a08bc0a0',
+	'update_user_meta 905 wpcpm_student_record_id #bdec11bcbe9d',
+	'update_user_meta 905 wpcpm_student_active #eee8d8eeefc6',
+	'update_user_meta 905 wpcpm_student_program #23f3d1a4ff54',
+	'update_user_meta 905 wpcpm_student_course #d14c5ce6c8ce',
+	'update_user_meta 905 wpcpm_student_mentor #981b04de572c',
+	'update_user_meta 905 wpcpm_student_updated #9339f58edbe5',
+	'update_user_meta 905 wpcpm_student_institution #602f717994ec',
+	'leave_former 905 #9fff72aba6c0',
+	'wp_insert_user #9b4d559c99d1',
+	'update_user_meta 906 wpcpm_student_record_id #3cda1930e6f2',
+	'update_user_meta 906 wpcpm_student_active #ef03c9c47a77',
+	'update_user_meta 906 wpcpm_student_program #32e8b7912941',
+	'update_user_meta 906 wpcpm_student_course #7da4c59b5640',
+	'update_user_meta 906 wpcpm_student_mentor #08d192249c82',
+	'update_user_meta 906 wpcpm_student_updated #90c54947cae6',
+	'update_user_meta 906 wpcpm_student_institution #26f1b572c545',
+	'leave_former 906 #2adf5582511d',
+	'wp_insert_user #01e309fedb58',
+	'update_user_meta 907 wpcpm_student_record_id #990f5fda1683',
+	'update_user_meta 907 wpcpm_student_active #35c9cd804c0f',
+	'update_user_meta 907 wpcpm_student_program #e6425feb0d97',
+	'update_user_meta 907 wpcpm_student_course #fcf50c40c957',
+	'update_user_meta 907 wpcpm_student_mentor #dbb6f007430c',
+	'update_user_meta 907 wpcpm_student_updated #4019712e67c0',
+	'delete_user_meta 907 wpcpm_student_institution #67beaf6cf973',
+	'leave_former 907 #bc7a0654d854',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #b0fcc581e148',
+	'wp_insert_user #ae8a0209035c',
+	'update_user_meta 908 wpcpm_student_record_id #6bfc754689a3',
+	'update_user_meta 908 wpcpm_student_active #c1aa3194d3e3',
+	'update_user_meta 908 wpcpm_student_program #f626ae6401cc',
+	'update_user_meta 908 wpcpm_student_course #9483eec79c95',
+	'update_user_meta 908 wpcpm_student_mentor #ed914a7f0015',
+	'update_user_meta 908 wpcpm_student_updated #fc3c5f4e7839',
+	'update_user_meta 908 wpcpm_student_institution #e64323879d23',
+	'leave_former 908 #02bdb05daabd',
+	'wp_insert_user #871aaf570dff',
+	'update_user_meta 909 wpcpm_student_record_id #7f2a235d88ff',
+	'update_user_meta 909 wpcpm_student_active #d4cd6d30eab4',
+	'update_user_meta 909 wpcpm_student_program #7f454fd34529',
+	'update_user_meta 909 wpcpm_student_course #22d70de73a75',
+	'update_user_meta 909 wpcpm_student_mentor #32cc80c52e93',
+	'update_user_meta 909 wpcpm_student_updated #e109e4e174fc',
+	'update_user_meta 909 wpcpm_student_institution #bcce0f98e5cf',
+	'leave_former 909 #dd2865b475fe',
+	'wp_insert_user #5d5296d6426b',
+	'update_user_meta 910 wpcpm_student_record_id #c62cc16b161f',
+	'update_user_meta 910 wpcpm_student_active #1d957850a419',
+	'update_user_meta 910 wpcpm_student_program #9d6ce5d2fd4e',
+	'update_user_meta 910 wpcpm_student_course #556bde1ae7ad',
+	'update_user_meta 910 wpcpm_student_mentor #8617de7c6652',
+	'update_user_meta 910 wpcpm_student_updated #facc947c0d3c',
+	'update_user_meta 910 wpcpm_student_institution #e0d7ddd6d90d',
+	'leave_former 910 #f614f0d71797',
+	'wp_insert_user #7c338d807efc',
+	'update_user_meta 911 wpcpm_student_record_id #5d3d86eebc74',
+	'update_user_meta 911 wpcpm_student_active #33fc3a8c44cd',
+	'update_user_meta 911 wpcpm_student_program #c2f984d1fe5b',
+	'update_user_meta 911 wpcpm_student_course #a828d9d6e0b1',
+	'update_user_meta 911 wpcpm_student_mentor #ed8395aba20c',
+	'update_user_meta 911 wpcpm_student_updated #79982dd3668a',
+	'update_user_meta 911 wpcpm_student_institution #09781375a4a9',
+	'leave_former 911 #14dbcc801840',
+	'wp_insert_user #bb8db94d0e47',
+	'update_user_meta 912 wpcpm_student_record_id #c6ad722ae393',
+	'update_user_meta 912 wpcpm_student_active #01eb22a56cc0',
+	'update_user_meta 912 wpcpm_student_program #5b0b4c8e3833',
+	'update_user_meta 912 wpcpm_student_course #e44b2b004096',
+	'update_user_meta 912 wpcpm_student_mentor #151127027782',
+	'update_user_meta 912 wpcpm_student_updated #4ed8ba9fc8d8',
+	'update_user_meta 912 wpcpm_student_institution #2ee85e499ae5',
+	'leave_former 912 #6b723c7cd2dc',
+	'wp_insert_user #f8e99a4d413c',
+	'update_user_meta 913 wpcpm_student_record_id #19bfe1bb28e5',
+	'update_user_meta 913 wpcpm_student_active #4d4b3e76f143',
+	'update_user_meta 913 wpcpm_student_program #97dcb8ae5ed2',
+	'update_user_meta 913 wpcpm_student_course #8898ea4a5614',
+	'update_user_meta 913 wpcpm_student_mentor #c03c155746c8',
+	'update_user_meta 913 wpcpm_student_updated #85906bf68984',
+	'update_user_meta 913 wpcpm_student_institution #20502ccfe5e1',
+	'leave_former 913 #7cc81cf97a26',
+	'wp_insert_user #eec572aa87d7',
+	'update_user_meta 914 wpcpm_student_record_id #455ceae3c639',
+	'update_user_meta 914 wpcpm_student_active #0679a686a0f5',
+	'update_user_meta 914 wpcpm_student_program #d92120f2547a',
+	'update_user_meta 914 wpcpm_student_course #0a9acea96759',
+	'update_user_meta 914 wpcpm_student_mentor #2129085b76fc',
+	'update_user_meta 914 wpcpm_student_updated #321e5bc82edd',
+	'update_user_meta 914 wpcpm_student_institution #c6baf7f47363',
+	'leave_former 914 #cd3f3f6a2bbb',
+	'wp_insert_user #b6c24a8c0bea',
+	'update_user_meta 915 wpcpm_student_record_id #d104890fa0b6',
+	'update_user_meta 915 wpcpm_student_active #6d8c75d43963',
+	'update_user_meta 915 wpcpm_student_program #636fa13c2041',
+	'update_user_meta 915 wpcpm_student_course #0d64ffc2192a',
+	'update_user_meta 915 wpcpm_student_mentor #c1ef73a429bf',
+	'update_user_meta 915 wpcpm_student_updated #c1f5b80107ca',
+	'update_user_meta 915 wpcpm_student_institution #1f91617fb0c8',
+	'leave_former 915 #7634143b6477',
+	'wp_insert_user #c23673296876',
+	'update_user_meta 916 wpcpm_student_record_id #3018aba8e16d',
+	'update_user_meta 916 wpcpm_student_active #eda6f9a03de2',
+	'update_user_meta 916 wpcpm_student_program #e3fe36488bcd',
+	'update_user_meta 916 wpcpm_student_course #2e2fe239cb7e',
+	'update_user_meta 916 wpcpm_student_mentor #9822e2acddae',
+	'update_user_meta 916 wpcpm_student_updated #a7aadbafef5f',
+	'update_user_meta 916 wpcpm_student_institution #f836517aed98',
+	'leave_former 916 #705a2008e47d',
+	'wp_insert_user #d7a9f9d6ccc1',
+	'update_user_meta 917 wpcpm_student_record_id #3b7a0d84ea25',
+	'update_user_meta 917 wpcpm_student_active #60d300afce1d',
+	'update_user_meta 917 wpcpm_student_program #3b9d2f9a2900',
+	'update_user_meta 917 wpcpm_student_course #4c60fa78f713',
+	'update_user_meta 917 wpcpm_student_mentor #7e95297243a8',
+	'update_user_meta 917 wpcpm_student_updated #49e14ceb2dcf',
+	'update_user_meta 917 wpcpm_student_institution #f785be9e08c5',
+	'leave_former 917 #934908bf95fe',
+	'wp_insert_user #4b5fff099144',
+	'update_user_meta 918 wpcpm_student_record_id #2c39804726b5',
+	'update_user_meta 918 wpcpm_student_active #b0e773ba8baa',
+	'update_user_meta 918 wpcpm_student_program #e8cb06928aee',
+	'update_user_meta 918 wpcpm_student_course #fc8e2f9388d5',
+	'update_user_meta 918 wpcpm_student_mentor #024b74ecbac8',
+	'update_user_meta 918 wpcpm_student_updated #a0c76e8b5719',
+	'update_user_meta 918 wpcpm_student_institution #7f63030ca936',
+	'leave_former 918 #464c50b0261c',
+	'wp_insert_user #4628ace578e3',
+	'update_user_meta 919 wpcpm_student_record_id #6ba9a9f46cce',
+	'update_user_meta 919 wpcpm_student_active #09e0f07dafdf',
+	'update_user_meta 919 wpcpm_student_program #55641416e709',
+	'update_user_meta 919 wpcpm_student_course #aeb7e295e58b',
+	'update_user_meta 919 wpcpm_student_mentor #ca0ee8b8e3c3',
+	'update_user_meta 919 wpcpm_student_updated #b864c75e7eda',
+	'update_user_meta 919 wpcpm_student_institution #faca10e6ede1',
+	'leave_former 919 #a473c4e2b802',
+	'wp_insert_user #fd53dc35e210',
+	'update_user_meta 920 wpcpm_student_record_id #7623f71a9f91',
+	'update_user_meta 920 wpcpm_student_active #04052298f32d',
+	'update_user_meta 920 wpcpm_student_program #7f13f8641a12',
+	'update_user_meta 920 wpcpm_student_course #228c816849fa',
+	'update_user_meta 920 wpcpm_student_mentor #611379e8c341',
+	'update_user_meta 920 wpcpm_student_updated #3e0deba6bf77',
+	'update_user_meta 920 wpcpm_student_institution #948c48a66c47',
+	'leave_former 920 #fba39dedba91',
+	'wp_insert_user #d81c7135b26a',
+	'update_user_meta 921 wpcpm_student_record_id #63992534929e',
+	'update_user_meta 921 wpcpm_student_active #c58097a7c3ab',
+	'update_user_meta 921 wpcpm_student_program #1974aca19ec5',
+	'update_user_meta 921 wpcpm_student_course #76830e106f3e',
+	'update_user_meta 921 wpcpm_student_mentor #632be0bb6f33',
+	'update_user_meta 921 wpcpm_student_updated #1a65041dbc39',
+	'update_user_meta 921 wpcpm_student_institution #047e3d4722f9',
+	'leave_former 921 #1bb1ee3b95cc',
+	'wp_insert_user #ed5ba87eedf5',
+	'update_user_meta 922 wpcpm_student_record_id #6051b9db69b1',
+	'update_user_meta 922 wpcpm_student_active #57680c73e14d',
+	'update_user_meta 922 wpcpm_student_program #74d14ec9b584',
+	'update_user_meta 922 wpcpm_student_course #dc752771de4a',
+	'update_user_meta 922 wpcpm_student_mentor #bdc4480df1ee',
+	'update_user_meta 922 wpcpm_student_updated #e9873c669757',
+	'update_user_meta 922 wpcpm_student_institution #64e624544ca9',
+	'leave_former 922 #84211efa4008',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #3a0e1fab067a',
+	'wp_insert_user #3bb4728faeea',
+	'update_user_meta 923 wpcpm_student_record_id #bd109c7ab6aa',
+	'update_user_meta 923 wpcpm_student_active #00b9e0febe60',
+	'update_user_meta 923 wpcpm_student_program #fb35f6c623a7',
+	'update_user_meta 923 wpcpm_student_course #d0bf0896a1bd',
+	'update_user_meta 923 wpcpm_student_mentor #2db334e8df1e',
+	'update_user_meta 923 wpcpm_student_updated #6ab1eb517640',
+	'update_user_meta 923 wpcpm_student_institution #1b8cacf011fd',
+	'leave_former 923 #f2bc7cc001bf',
+	'wp_insert_user #558bbc470bd7',
+	'update_user_meta 924 wpcpm_student_record_id #a9fd89fbac42',
+	'update_user_meta 924 wpcpm_student_active #906a7e6934a1',
+	'update_user_meta 924 wpcpm_student_program #8872cfc09ee2',
+	'update_user_meta 924 wpcpm_student_course #797284085f25',
+	'update_user_meta 924 wpcpm_student_mentor #c7091e10d5df',
+	'update_user_meta 924 wpcpm_student_updated #bc41047975d7',
+	'update_user_meta 924 wpcpm_student_institution #d7b285b4a210',
+	'leave_former 924 #bb308babb455',
+	'wp_insert_user #2d6e8fe3288c',
+	'update_user_meta 925 wpcpm_student_record_id #1d9a476e2de5',
+	'update_user_meta 925 wpcpm_student_active #06970081c1c6',
+	'update_user_meta 925 wpcpm_student_program #6551fddb19e8',
+	'update_user_meta 925 wpcpm_student_course #973fa8665664',
+	'update_user_meta 925 wpcpm_student_mentor #594ec85a7e41',
+	'update_user_meta 925 wpcpm_student_updated #7da4eb870ec8',
+	'update_user_meta 925 wpcpm_student_institution #02e8ba6da6fd',
+	'leave_former 925 #0679cf99af0a',
+	'wp_insert_user #6b410271621b',
+	'update_user_meta 926 wpcpm_student_record_id #37785a231e1c',
+	'update_user_meta 926 wpcpm_student_active #6c2edfef5af4',
+	'update_user_meta 926 wpcpm_student_program #8a0f7a1c366e',
+	'update_user_meta 926 wpcpm_student_mentor #cf0cc15f42f5',
+	'update_user_meta 926 wpcpm_student_updated #7cf5d72f0509',
+	'update_user_meta 926 wpcpm_student_institution #053223cb2767',
+	'leave_former 926 #cddae2c7749b',
+	'wp_insert_user #7a4e9b3f5d90',
+	'update_user_meta 927 wpcpm_student_record_id #6c1aeacc3bb2',
+	'update_user_meta 927 wpcpm_student_active #7821da43a1d4',
+	'update_user_meta 927 wpcpm_student_program #5bf5ea6634f0',
+	'update_user_meta 927 wpcpm_student_mentor #269825e0f633',
+	'update_user_meta 927 wpcpm_student_updated #8fe5efbd851c',
+	'update_user_meta 927 wpcpm_student_institution #0d44318320ff',
+	'leave_former 927 #d12f43d1c9a8',
+	'wp_insert_user #28a4a6d89d89',
+	'update_user_meta 928 wpcpm_student_record_id #76d7bbe039dd',
+	'update_user_meta 928 wpcpm_student_active #db89c1076742',
+	'update_user_meta 928 wpcpm_student_program #8e375bf43776',
+	'update_user_meta 928 wpcpm_student_mentor #64b3e4e5908c',
+	'update_user_meta 928 wpcpm_student_updated #4df5f1b7fccf',
+	'update_user_meta 928 wpcpm_student_institution #b557c3ad9209',
+	'leave_former 928 #e5f819e67c1b',
+	'wp_insert_user #6d29a1322783',
+	'update_user_meta 929 wpcpm_student_record_id #0f2d965db042',
+	'update_user_meta 929 wpcpm_student_active #d74a2df2c434',
+	'update_user_meta 929 wpcpm_student_program #d8e0942307ac',
+	'update_user_meta 929 wpcpm_student_mentor #1a4839a6b2f8',
+	'update_user_meta 929 wpcpm_student_updated #35090b2da710',
+	'update_user_meta 929 wpcpm_student_institution #1e9ac0c185cf',
+	'leave_former 929 #d4c31bc245c6',
+	'wp_insert_user #0248e413d1e2',
+	'update_user_meta 930 wpcpm_student_record_id #df14312b0fc1',
+	'update_user_meta 930 wpcpm_student_active #be9fe1cfdddb',
+	'update_user_meta 930 wpcpm_student_program #4fee15233f7f',
+	'update_user_meta 930 wpcpm_student_course #77491a0bbcfa',
+	'update_user_meta 930 wpcpm_student_mentor #9ca5b8255b3e',
+	'update_user_meta 930 wpcpm_student_updated #eac02f3f622e',
+	'update_user_meta 930 wpcpm_student_institution #84f97e587495',
+	'leave_former 930 #4307a0962c91',
+	'wp_insert_user #0106dcc6a046',
+	'update_user_meta 931 wpcpm_student_record_id #ce15d8759a6c',
+	'update_user_meta 931 wpcpm_student_active #c6ff8dad7248',
+	'update_user_meta 931 wpcpm_student_program #eca25a8900d1',
+	'update_user_meta 931 wpcpm_student_mentor #a8d146128236',
+	'update_user_meta 931 wpcpm_student_updated #65ea962666cd',
+	'update_user_meta 931 wpcpm_student_institution #14062661d5f7',
+	'leave_former 931 #a64ad675e2f7',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #4414fa130f58',
+	'wp_insert_user #f4021798679b',
+	'update_user_meta 932 wpcpm_student_record_id #5b302d55bae8',
+	'update_user_meta 932 wpcpm_student_active #4f09886c3e9e',
+	'update_user_meta 932 wpcpm_student_program #6eea98e6d861',
+	'update_user_meta 932 wpcpm_student_course #808d7d99175d',
+	'update_user_meta 932 wpcpm_student_mentor #720ec09945fb',
+	'update_user_meta 932 wpcpm_student_updated #5699e2fd7f09',
+	'delete_user_meta 932 wpcpm_student_institution #2050f033d98d',
+	'leave_former 932 #48f9bdf1853f',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #12448273e901',
+	'airtable_fetch_page tblx3TH6fp4edQJDm #b85a29b5c91e',
+	'update_user_meta 901 wpcpm_student_course #b26e10416a2f',
+	'update_user_meta 902 wpcpm_student_course #c0b07eddb01e',
+	'update_user_meta 931 wpcpm_student_course #1c6d091cb70a',
+	'update_user_meta 100 wpcpm_student_active #3dea0709aa15',
+	'lock_sql UPDATE #36d5c1deee6d',
+	'update_option wpcpm_students_state #603bea4caae4',
+	'lock_sql DELETE #2362358c80d3',
+	'update_option wpcpm_students_report #f65ed430c1c3',
+	'update_option wpcpm_roster_recINSTREF0000001 #c585b45de380',
+	'update_option wpcpm_roster_recINSTBEE0000001 #5d189f866dfa',
+	'update_option wpcpm_roster_recINSTCEE0000001 #f8b1486c1bc9',
+	'update_option wpcpm_roster_recINSTEEE0000001 #983cb6780058',
+	'update_option wpcpm_roster_recINSTFFF0000001 #8bbd014b3d04',
+	'update_option wpcpm_roster_recINSTDEE0000001 #36fc741a0128',
+	'update_option wpcpm_roster_unlinked #2d2516677313',
+	'update_option wpcpm_roster_counts #8fca47f63d24',
+	'delete_option wpcpm_students_last_error #1d6f2db20642',
+	'update_option wpcpm_students_pending_from #c5daab69cc96',
+	'update_option wpcpm_students_last_sync #31f0b63b4f10',
+	'delete_option wpcpm_students_state #44ba557b1d43',
+	'wp_clear_scheduled_hook wpcpm_students_sync_tick #e2fd21b92bd7',
+);
+
+ck( 'off, a whole run makes the requests and the writes it made before people_shadow existed: the same 335, in the same order, with the same values',
+	$rec_today, $rec_pinned_today );
+
+// Two runs of more than one tick, pinned by their count and a fingerprint of their whole list.
+ck( 'off, a run whose Students read is refused and waited out is the run it was, tick for tick',
+	array( count( $rec_refused ), sha1( implode( "\n", $rec_refused ) ) ), array( 341, '7c4b08809da698c5915fb279e80f649911d89cd0' ) );
+ck( 'off, a run whose tick dies mid-provisioning and is resumed once its lock runs out is the run it was',
+	array( count( $rec_died ), sha1( implode( "\n", $rec_died ) ) ), array( 337, '9565eeff010771ee0069c6fbe730b28ee51fc963' ) );
+
+list( $rec_false ) = recorded_run( false, $kept_before_runs );
+ck( 'and stored as false, the setting makes the same run as a site that never saved it', $rec_false, $rec_pinned_today );
+
+/**
+ * A recording's lines less the run's own working state and the tick lock: what the run read and what it wrote for
+ * others to read, in order.
+ *
+ * @param string[] $lines The lines.
+ * @return string[]
+ */
+function rec_outward( array $lines ) {
+	return array_values(
+		array_filter(
+			$lines,
+			static function ( $line ) {
+				return 0 !== strpos( $line, 'update_option ' . WPCPM_Students_Sync::OPT_STATE . ' ' ) && 0 !== strpos( $line, 'lock_sql ' );
+			}
+		)
+	);
+}
+
+/**
+ * Whether a line writes one of the run's outputs: the report, a roster option, the last-run time, the cleared
+ * error, the first pending run's moment.
+ *
+ * @param string $line A line.
+ * @return bool
+ */
+function rec_is_output( $line ) {
+	return 1 === preg_match( '/^(update_option (wpcpm_students_report|wpcpm_roster_\S+|wpcpm_students_last_sync|wpcpm_students_pending_from)|delete_option wpcpm_students_last_error) /', $line );
+}
+
+/**
+ * The outputs a recording writes, in order: the lines `rec_is_output()` takes, from the first tick on (`start()`
+ * clears the last error too, and that is not an output).
+ *
+ * @param string[] $lines The lines.
+ * @return string[]
+ */
+function rec_outputs( array $lines ) {
+	$ticks = false;
+	$out   = array();
+
+	foreach ( $lines as $line ) {
+		$ticks = $ticks || 0 === strpos( $line, 'lock_sql ' );
+
+		if ( $ticks && rec_is_output( $line ) ) {
+			$out[] = $line;
+		}
+	}
+
+	return $out;
+}
+
+/**
+ * The phase of each state the run wrote, with whether its outputs were due or written by then, in order.
+ *
+ * @param array $raw A raw recording.
+ * @return string[] `phase`, `phase+due` or `phase+outputs`.
+ */
+function rec_phases( array $raw ) {
+	$phases = array();
+
+	foreach ( $raw as $entry ) {
+		if ( 'update_option' === $entry[0] && WPCPM_Students_Sync::OPT_STATE === $entry[1] ) {
+			$phase = (string) ( $entry[2]['phase'] ?? '' );
+			$phase = ! empty( $entry[2]['outputs'] ) ? $phase . '+outputs' : ( ! empty( $entry[2]['outputs_at'] ) ? $phase . '+due' : $phase );
+
+			if ( empty( $phases ) || end( $phases ) !== $phase ) {
+				$phases[] = $phase;
+			}
+		}
+	}
+
+	return $phases;
+}
+
+/**
+ * The index of the first state write at a phase, or -1.
+ *
+ * @param array  $raw   A raw recording.
+ * @param string $phase The phase.
+ * @return int
+ */
+function rec_first_at( array $raw, $phase ) {
+	foreach ( $raw as $i => $entry ) {
+		if ( 'update_option' === $entry[0] && WPCPM_Students_Sync::OPT_STATE === $entry[1] && $phase === ( $entry[2]['phase'] ?? '' ) ) {
+			return (int) $i;
+		}
+	}
+
+	return -1;
+}
+
+$rec_today_outward = rec_outward( $rec_today );
+$rec_today_outputs = rec_outputs( $rec_today );
+
+ck( 'off, phases() is today\'s four, in their order, with their labels',
+	array_map( static function ( $p ) { return $p['label']; }, WPCPM_Students_Sync::phases() ),
+	array( 'reports' => 'Reading student records', 'mentors' => 'Reading mentor contact details', 'tutors' => 'Reading the Students table', 'provision' => 'Creating and updating student accounts' ) );
+ck( 'off, the run ends done after provision, its outputs written once, by the end of the run', array( rec_phases( recorded_run( null, $kept_before_runs )[1] ), count( $rec_today_outputs ), count( array_unique( array_map( static function ( $l ) { return preg_replace( '/ #.*/', '', $l ); }, $rec_today_outputs ) ) ) ), array( array( 'reports', 'mentors', 'tutors', 'provision', 'done' ), 12, 12 ) );
+
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+$rec_phases_on = WPCPM_Students_Sync::phases();
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] );
+
+ck( 'on, phases() is five, record last, after provision, with its label, its weight and its steps',
+	array( array_keys( $rec_phases_on ), $rec_phases_on['record'] ?? null, array_slice( $rec_phases_on, 0, 4, true ) === WPCPM_Students_Sync::phases() ),
+	array( array( 'reports', 'mentors', 'tutors', 'provision', 'record' ), array( 'label' => "Filling the site's record", 'weight' => 15, 'steps' => 40 ), true ) );
+
+list( $rec_on, $raw_on ) = recorded_run( true, $kept_before_runs );
+$rec_on_record           = rec_first_at( $raw_on, 'record' );
+$rec_on_before           = rec_outputs( array_slice( $rec_on, 0, max( 0, $rec_on_record ) ) );
+$rec_on_after            = array_values( array_filter( array_slice( $rec_on, max( 0, $rec_on_record ) ), 'rec_is_output' ) );
+
+ck( 'on, the run goes through record to done: the last provision slice marks the outputs due, the next writes them and moves to record, and the state carries the mark from then on',
+	rec_phases( $raw_on ), array( 'reports', 'mentors', 'tutors', 'provision', 'provision+due', 'record+outputs', 'done+outputs' ) );
+ck( 'on, the report, the rosters, the last-run time and the cleared error are written before the phase is record, each once, with the values they had off; none at done',
+	array( $rec_on_record > 0, $rec_on_before, $rec_on_after ), array( true, $rec_today_outputs, array() ) );
+ck( 'on, what the run reads and writes for others is today\'s, request for request and write for write: only its own state and its lock differ',
+	rec_outward( $rec_on ), $rec_today_outward );
+ck( 'on, the run still ends as today: its state deleted and its tick unscheduled, last',
+	array_slice( $rec_on, -2 ), array_slice( $rec_today, -2 ) );
+
+// Turned off during a run: at record, the next slice ends the run done and writes nothing again; before provision
+// ends, the run is today's, write for write; turned on during a run, it is the run that started on, unless provision
+// had already ended, when finish() writes the outputs as today.
+$rec_switch_at = static function ( $phase, $to ) {
+	return static function () use ( $phase, $to ) {
+		$watch = static function () use ( &$watch, $phase, $to ) {
+			if ( $phase === ( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? '' ) ) {
+				$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = $to;
+
+				return;
+			}
+
+			$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+		};
+
+		$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+	};
+};
+
+list( $rec_off_at_record, $raw_off_at_record ) = recorded_run( true, $kept_before_runs, $rec_switch_at( 'record', false ) );
+list( $rec_off_in_provision )                   = recorded_run( true, $kept_before_runs, $rec_switch_at( 'provision', false ) );
+list( $rec_off_when_due, $raw_off_when_due )     = recorded_run(
+	true,
+	$kept_before_runs,
+	static function () {
+		$watch = static function () use ( &$watch ) {
+			if ( ! empty( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['outputs_at'] ) ) {
+				$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = false;
+
+				return;
+			}
+
+			$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+		};
+
+		$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+	}
+);
+list( $rec_on_in_provision )                    = recorded_run( false, $kept_before_runs, $rec_switch_at( 'provision', true ) );
+list( $rec_on_at_done )                         = recorded_run( false, $kept_before_runs, $rec_switch_at( 'done', true ) );
+unset( $GLOBALS['after_write'] );
+
+ck( 'turned off at record, the run ends done with its outputs written once, before record',
+	array( rec_phases( $raw_off_at_record ), rec_outputs( $rec_off_at_record ), rec_outward( $rec_off_at_record ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+	array( array( 'reports', 'mentors', 'tutors', 'provision', 'provision+due', 'record+outputs', 'done+outputs' ), $rec_today_outputs, $rec_today_outward, false ) );
+ck( 'turned off during provision, a run that started on is today\'s run, write for write', $rec_off_in_provision, $rec_pinned_today );
+ck( 'turned off once the outputs are due, the next slice still writes them, once, and the run ends done with no record phase',
+	array( rec_phases( $raw_off_when_due ), rec_outputs( $rec_off_when_due ), rec_outward( $rec_off_when_due ) ),
+	array( array( 'reports', 'mentors', 'tutors', 'provision', 'provision+due', 'done+outputs' ), $rec_today_outputs, $rec_today_outward ) );
+ck( 'turned on during provision, a run that started off is the run that started on', $rec_on_in_provision, $rec_on );
+ck( 'turned on once provision had ended, finish() writes the outputs as today, once', $rec_on_at_done, $rec_pinned_today );
+
+// The next tick of a run left at record (its outputs written) while the setting is off: done, the state deleted,
+// nothing of the outputs written again.
+$rec_record_state = null;
+
+foreach ( $raw_on as $entry ) {
+	if ( 'update_option' === $entry[0] && WPCPM_Students_Sync::OPT_STATE === $entry[1] && 'record' === ( $entry[2]['phase'] ?? '' ) ) {
+		$rec_record_state = $entry[2];
+		break;
+	}
+}
+
+foreach ( array( false, true ) as $rec_setting ) {
+	list( $rec_next ) = recorded_run(
+		$rec_setting,
+		$kept_before_runs,
+		null,
+		static function () use ( $rec_record_state ) {
+			$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = $rec_record_state;
+			$GLOBALS['rec']                                    = array();
+			$GLOBALS['rec_lock_seen']                          = count( $GLOBALS['wpdb']->statements );
+			WPCPM_Students_Sync::run_tick( 60 );
+		}
+	);
+
+	ck( sprintf( 'a tick of a run at record with the setting %s ends it done, writes none of its outputs again, and ends as today', $rec_setting ? 'on' : 'off' ),
+		array( is_array( $rec_record_state ) && ! empty( $rec_record_state['outputs'] ), array_values( array_filter( $rec_next, 'rec_is_output' ) ), array_slice( $rec_next, -2 ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+		array( true, array(), array_slice( $rec_today, -2 ), false ) );
+}
+
+// A tick that dies on the way, setting on, and the tick that resumes the run once its lock ran out: the outputs are
+// written, never skipped, and never twice with different values.
+$rec_die_when = static function ( callable $when ) {
+	return static function () use ( $when ) {
+		$watch = static function () use ( &$watch, $when ) {
+			if ( $when() ) {
+				throw new RuntimeException( 'The tick died.' );
+			}
+
+			$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+		};
+
+		$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_STATE ] = $watch;
+	};
+};
+$rec_resume   = static function () {
+	unset( $GLOBALS['after_write'] );
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_LOCK ] = '1';
+	WPCPM_Students_Sync::run_tick( 60 );
+};
+
+list( $rec_died_due ) = recorded_run(
+	true,
+	$kept_before_runs,
+	$rec_die_when( static function () { $state = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? array(); return ! empty( $state['outputs_at'] ) && empty( $state['outputs'] ); } ),
+	$rec_resume
+);
+list( $rec_died_record ) = recorded_run(
+	true,
+	$kept_before_runs,
+	$rec_die_when( static function () { return 'record' === ( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? '' ); } ),
+	$rec_resume
+);
+$rec_died_record_crash = $GLOBALS['run_crash'];
+
+ck( 'on, a tick that dies once the outputs are due and before they are written: the resumed run writes them once, and reads and writes for others what an unbroken run does',
+	array( rec_outputs( $rec_died_due ), rec_outward( $rec_died_due ), $GLOBALS['run_crash'] ),
+	array( $rec_today_outputs, $rec_today_outward, 'The tick died.' ) );
+// The same death, with the mark set two hours back before the resume (outside the recording's window for the
+// clock): the report's end and the last-run time are the mark's moment, read from what is stored, not the clock.
+$rec_mark_moment = 0;
+recorded_run(
+	true,
+	$kept_before_runs,
+	$rec_die_when( static function () { $state = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? array(); return ! empty( $state['outputs_at'] ) && empty( $state['outputs'] ); } ),
+	static function () use ( $rec_resume, &$rec_mark_moment ) {
+		$rec_mark_moment = time() - 2 * HOUR_IN_SECONDS;
+		$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['outputs_at'] = $rec_mark_moment;
+		$rec_resume();
+	}
+);
+
+ck( 'on, the resumed run stamps the report\'s end and the last-run time with the mark\'s moment, never the clock of the tick that writes them',
+	array( get_option( WPCPM_Students_Sync::OPT_REPORT )['finished'] ?? null, get_option( WPCPM_Students_Sync::OPT_LAST ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+	array( $rec_mark_moment, $rec_mark_moment, false ) );
+
+// A stored string that reads as off: "0" and "" list today's four phases, and the run ends done after provision.
+foreach ( array( '0', '' ) as $rec_text ) {
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = $rec_text;
+	$rec_text_phases = array_keys( WPCPM_Students_Sync::phases() );
+	list( , $rec_text_raw ) = recorded_run( $rec_text, $kept_before_runs );
+
+	ck( sprintf( 'stored as %s, the setting is off: phases() is four, and the run ends done after provision', var_export( $rec_text, true ) ),
+		array( $rec_text_phases, rec_phases( $rec_text_raw ) ),
+		array( array( 'reports', 'mentors', 'tutors', 'provision' ), array( 'reports', 'mentors', 'tutors', 'provision', 'done' ) ) );
+}
+
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] );
+
+ck( 'on, a tick that dies at record: the resumed run ends done and writes none of the outputs again',
+	array( $rec_died_record_crash, rec_outputs( $rec_died_record ), rec_outward( $rec_died_record ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+	array( 'The tick died.', $rec_today_outputs, $rec_today_outward, false ) );
+
+// A tick that dies in the middle of writing the outputs, after the report: the resumed run writes them all again,
+// from the first, each with the value it had the first time.
+list( $rec_died_writing ) = recorded_run(
+	true,
+	$kept_before_runs,
+	static function () {
+		$GLOBALS['after_write'][ WPCPM_Students_Sync::OPT_REPORT ] = static function () {
+			throw new RuntimeException( 'The tick died.' );
+		};
+	},
+	$rec_resume
+);
+$rec_written_twice = rec_outputs( $rec_died_writing );
+
+ck( 'on, a tick that dies after the report is written: the resumed run writes every output, the report again with the value it had, never one with another value',
+	array( $rec_written_twice, rec_outward( array_values( array_filter( $rec_died_writing, static function ( $l ) use ( $rec_written_twice ) { return $l !== $rec_written_twice[0]; } ) ) ) ),
+	array( array_merge( array( $rec_today_outputs[0] ), $rec_today_outputs ), array_values( array_filter( $rec_today_outward, static function ( $l ) use ( $rec_today_outputs ) { return $l !== $rec_today_outputs[0]; } ) ) ) );
+
+// The progress bar: the percent is the weights of the phases listed at that moment, scaled to their sum. Off, the sum
+// is 100 and every phase at every step gives what the formula before people_shadow gave.
+/**
+ * The progress of a run held at a phase and step, as the Sync tab reads it.
+ *
+ * @param string $phase The phase.
+ * @param int    $step  The slices that phase has taken.
+ * @return array
+ */
+function progress_at( $phase, $step ) {
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = array(
+		'phase'   => $phase,
+		'steps'   => array( $phase => $step ),
+		'started' => time(),
+		'touched' => time(),
+		'stats'   => WPCPM_Students_Sync::empty_stats(),
+	);
+
+	$progress = WPCPM_Students_Sync::progress();
+
+	unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] );
+
+	return $progress;
+}
+
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] );
+
+$pct_old  = array();
+$pct_now  = array();
+$pct_list = WPCPM_Students_Sync::phases();
+
+foreach ( $pct_list as $pct_phase => $pct_config ) {
+	for ( $pct_step = 0; $pct_step <= $pct_config['steps'] + 2; $pct_step++ ) {
+		// The formula as it stood: the weights before the phase, and the phase's own weight times its share of its
+		// steps, at most nine tenths, never past 99.
+		$pct_done = 0;
+
+		foreach ( $pct_list as $pct_slug => $pct_c ) {
+			if ( $pct_slug === $pct_phase ) {
+				break;
+			}
+			$pct_done += $pct_c['weight'];
+		}
+
+		$pct_old[ "$pct_phase:$pct_step" ] = (int) min( 99, round( $pct_done + ( $pct_config['weight'] * min( 0.9, $pct_step / max( 1, (int) $pct_config['steps'] ) ) ) ) );
+		$pct_now[ "$pct_phase:$pct_step" ] = progress_at( $pct_phase, $pct_step )['percent'];
+	}
+}
+
+ck( 'off, the weights add up to 100 and the percent at every step of every phase is the one the formula before people_shadow gave',
+	array( array_sum( array_column( $pct_list, 'weight' ) ), count( $pct_now ), $pct_now ),
+	array( 100, 54, $pct_old ) );
+
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+$pct_record = array();
+
+for ( $pct_step = 0; $pct_step <= 42; $pct_step++ ) {
+	$pct_record[ $pct_step ] = progress_at( 'record', $pct_step )['percent'];
+}
+
+$pct_grows = true;
+
+for ( $pct_step = 1; $pct_step <= 42; $pct_step++ ) {
+	$pct_grows = $pct_grows && $pct_record[ $pct_step ] >= $pct_record[ $pct_step - 1 ];
+}
+
+$pct_high = array_keys( array_filter( $pct_record, static function ( $p ) { return $p >= 99; } ) );
+
+ck( 'on, the percent at record starts below 90, never falls, and reaches 99 only at its end (its last tenth of steps), never 100 while running',
+	array( $pct_record[0] < 90, $pct_grows, $pct_record[0] < $pct_record[20], min( $pct_high ), max( $pct_record ), progress_at( 'provision', 0 )['percent'] < progress_at( 'record', 0 )['percent'] ),
+	array( true, true, true, 36, 99, true ) );
+
+// Turned off while a run sits at record: for the one tick that is left, the run shows as the last listed phase,
+// finishing, never as step 1 at 0 percent.
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] );
+$pct_left = progress_at( 'record', 3 );
+
+ck( 'turned off at record, the progress shows the last listed phase finishing: its label, step 4 of 4, 99 percent',
+	array( $pct_left['running'], $pct_left['label'], $pct_left['step'], $pct_left['step_total'], $pct_left['step_label'], $pct_left['percent'] ),
+	array( true, "Creating and updating student accounts\u{2026}", 4, 4, 'Step 4 of 4', 99 ) );
+
+echo "\n=== people_shadow (People R1, A16b): the record phase runs the fill's tick ===\n";
+
+/** The calls the stood-in fill was given since the list was emptied, by name. */
+function fill_calls( $name ) {
+	return array_values( array_filter( WPCPM_People_Fill::$calls, static function ( $c ) use ( $name ) { return $name === $c[0]; } ) );
+}
+
+/** Some of the fill's staging, the mentors' among it, as a fill between two ticks leaves it. */
+function stage_some() {
+	$GLOBALS['opts']['wpcpm_people_stage_students_0']      = array( array( 'id' => 'recSTAGED00000001' ) );
+	$GLOBALS['opts']['wpcpm_people_stage_reports_1']       = array( array( 'id' => 'recSTAGED00000002' ) );
+	$GLOBALS['opts']['wpcpm_people_stage_plan_students_0'] = array( 'chunks' => 0, 'plan' => array() );
+	$GLOBALS['opts']['wpcpm_people_stage_mentors_0']       = array( array( 'id' => 'recSTAGED00000003' ) );
+}
+
+/** The staging options' names, sorted. */
+function staged_names() {
+	$names = array_values( array_filter( array_map( 'strval', array_keys( $GLOBALS['opts'] ) ), static function ( $n ) { return 0 === strpos( $n, 'wpcpm_people_stage_' ); } ) );
+	sort( $names );
+	return $names;
+}
+
+// A fill of three slices, each answering true; the run's outputs, its stats and what it reads and writes for others
+// are those of a run with the setting off.
+WPCPM_People_Fill::$calls  = array();
+$fill_slices               = 0;
+WPCPM_People_Fill::$script = static function ( array &$state ) use ( &$fill_slices ) {
+	++$fill_slices;
+	$state['record']['step'] = 3 === $fill_slices ? 'done' : 'read';
+	return true;
+};
+recorded_run( null, $kept_before_runs );
+$stats_off                   = get_option( WPCPM_Students_Sync::OPT_REPORT )['stats'] ?? null;
+$notices_off                 = get_option( WPCPM_Students_Sync::OPT_REPORT )['notices'] ?? null;
+list( $rec_fill, $raw_fill ) = recorded_run( true, $kept_before_runs );
+$stats_on                    = get_option( WPCPM_Students_Sync::OPT_REPORT )['stats'] ?? null;
+$notices_on                  = get_option( WPCPM_Students_Sync::OPT_REPORT )['notices'] ?? null;
+WPCPM_People_Fill::$script   = null;
+
+ck( 'on, the record phase calls the fill\'s tick for the students, with the run\'s client and the tick\'s deadline, until it says the fill is over',
+	array( fill_calls( 'tick' ), $fill_slices, rec_phases( $raw_fill ) ),
+	array( array_fill( 0, 3, array( 'tick', 'students', true ) ), 3, array( 'reports', 'mentors', 'tutors', 'provision', 'provision+due', 'record+outputs', 'done+outputs' ) ) );
+ck( 'and the run\'s outputs, its stats, and what it reads and writes for others are a run\'s with the setting off',
+	array( rec_outputs( $rec_fill ), rec_outward( $rec_fill ), is_array( $stats_on ) && $stats_on === $stats_off, array_slice( $rec_fill, -2 ) ),
+	array( $rec_today_outputs, $rec_today_outward, true, array_slice( $rec_today, -2 ) ) );
+ck( 'no error, no notice of the fill, and the state gone at the end', array( get_option( WPCPM_Students_Sync::OPT_ERROR, '' ), is_array( $notices_on ) && $notices_on === $notices_off, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ), array( '', true, false ) );
+
+// The fill answers false (another fill holds its lock): the phase is done at once.
+WPCPM_People_Fill::$calls  = array();
+WPCPM_People_Fill::$script = static function ( array &$state ) {
+	return false;
+};
+list( , $raw_false )       = recorded_run( true, $kept_before_runs );
+WPCPM_People_Fill::$script = null;
+ck( 'a tick that answers false ends the phase done, no error written', array( count( fill_calls( 'tick' ) ), rec_phases( $raw_false ), get_option( WPCPM_Students_Sync::OPT_ERROR, '' ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ), array( 1, array( 'reports', 'mentors', 'tutors', 'provision', 'provision+due', 'record+outputs', 'done+outputs' ), '', false ) );
+
+// A fill that waits: the tick ends, the state is kept at record, the next tick is scheduled for then, no error and no
+// notice; a tick while it waits asks the fill once and waits again; once the time is past, the fill goes on.
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+WPCPM_People_Fill::$calls  = array();
+$fill_wait_at              = time() + 45;
+WPCPM_People_Fill::$script = static function ( array &$state ) use ( $fill_wait_at ) {
+	if ( empty( $state['record']['waited'] ) ) {
+		$state['record']['waited']     = true;
+		$state['record']['wait_until'] = $fill_wait_at;
+		return true;
+	}
+	if ( (int) ( $state['record']['wait_until'] ?? 0 ) > time() ) {
+		return true;
+	}
+	$state['record']['step'] = 'done';
+	return true;
+};
+WPCPM_Students_Sync::start();
+unset( $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] ); // As cron does once it runs the tick it held.
+WPCPM_Students_Sync::run_tick( 60 );
+$fill_state = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? array();
+ck( 'a waiting fill: the tick ends with the run kept at record, its state stored, the next tick scheduled for the time the fill resumes',
+	array( $fill_state['phase'] ?? null, (int) ( $fill_state['record']['wait_until'] ?? 0 ), $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] ?? null, count( fill_calls( 'tick' ) ) ),
+	array( 'record', $fill_wait_at, $fill_wait_at, 1 ) );
+ck( 'with no error written and no notice, and the tick lock let go',
+	array( get_option( WPCPM_Students_Sync::OPT_ERROR, '' ), array_values( array_filter( (array) ( $fill_state['notices'] ?? array() ), static function ( $n ) { return false !== strpos( (string) $n, 'refused' ); } ) ), isset( $fill_state['retried'] ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_LOCK ] ) ),
+	array( '', array(), false, false ) );
+unset( $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] );
+WPCPM_Students_Sync::run_tick( 60 );
+ck( 'a tick while the fill waits asks it once and waits again, scheduled for the same time', array( count( fill_calls( 'tick' ) ), $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] ?? null ), array( 2, 'record', $fill_wait_at ) );
+$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['record']['wait_until'] = time() - 1;
+WPCPM_Students_Sync::run_tick( 60 );
+ck( 'once the time is past, the fill goes on and the run ends', array( count( fill_calls( 'tick' ) ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), get_option( WPCPM_Students_Sync::OPT_ERROR, '' ) ), array( 3, false, '' ) );
+WPCPM_People_Fill::$script = null;
+
+// The setting turned off at record: the students' staging is cleared, the mentors' kept, the run done.
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+WPCPM_People_Fill::$calls  = array();
+WPCPM_People_Fill::$script = static function ( array &$state ) {
+	stage_some();
+	$state['record']['step'] = 'read';
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = false;
+	return true;
+};
+WPCPM_Students_Sync::start();
+WPCPM_Students_Sync::run_tick( 60 );
+WPCPM_People_Fill::$script = null;
+ck( 'turned off mid-fill: the next slice clears the students\' staging, keeps the mentors\', and ends the run done',
+	array( fill_calls( 'clear_stage' ), staged_names(), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), count( fill_calls( 'tick' ) ) ),
+	array( array( array( 'clear_stage', 'students' ) ), array( 'wpcpm_people_stage_mentors_0' ), false, 1 ) );
+
+// The sync canceled mid-fill: the students' staging is cleared, and the fill's lock let go when the run holds it.
+foreach ( array( 'held by the run' => true, 'held by another fill' => false ) as $fill_whose => $fill_ours ) {
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+	WPCPM_People_Fill::$calls = array();
+	stage_some();
+	$fill_token = (string) WPCPM_Lock::take( WPCPM_People_Fill::LOCK, 120 );
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = array( 'phase' => 'record', 'started' => time(), 'touched' => time(), 'steps' => array(), 'stats' => WPCPM_Students_Sync::empty_stats(), 'record' => array( 'step' => 'apply', 'lock' => $fill_ours ? $fill_token : (string) ( (int) $fill_token + 7 ) ) );
+	WPCPM_Students_Sync::cancel();
+	ck( "canceled at record, the fill's lock $fill_whose: the students' staging cleared, the mentors' kept, the lock " . ( $fill_ours ? 'let go' : 'kept' ),
+		array( fill_calls( 'clear_stage' ), staged_names(), (string) get_option( WPCPM_People_Fill::LOCK, '' ) === $fill_token, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+		array( array( array( 'clear_stage', 'students' ) ), array( 'wpcpm_people_stage_mentors_0' ), ! $fill_ours, false ) );
+	WPCPM_Lock::release( WPCPM_People_Fill::LOCK, $fill_token );
+}
+
+// A run stalled at record and started over lets go of its fill: no students' staging and no fill's lock of its own.
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+WPCPM_People_Fill::$calls = array();
+stage_some();
+$fill_token = (string) WPCPM_Lock::take( WPCPM_People_Fill::LOCK, 120 );
+$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = array( 'phase' => 'record', 'started' => time() - 4000, 'touched' => time() - 4000, 'steps' => array(), 'stats' => WPCPM_Students_Sync::empty_stats(), 'record' => array( 'step' => 'apply', 'lock' => $fill_token ) );
+WPCPM_Students_Sync::start( false, false, true );
+ck( 'a run stalled at record and started over: the students\' staging cleared, the mentors\' kept, the fill\'s lock let go, the new run at its first phase',
+	array( fill_calls( 'clear_stage' ), staged_names(), get_option( WPCPM_People_Fill::LOCK, '' ), $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['record'] ) ),
+	array( array( array( 'clear_stage', 'students' ) ), array( 'wpcpm_people_stage_mentors_0' ), '', 'reports', false ) );
+
+// With the setting off, start() and cancel() ask nothing of the fill: a state without record.
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+WPCPM_People_Fill::$calls = array();
+WPCPM_Students_Sync::start();
+WPCPM_Students_Sync::start( false, false, true );
+WPCPM_Students_Sync::cancel();
+WPCPM_Students_Sync::cancel();
+ck( 'with the setting off, start(), a start over and cancel() make no call of the fill', WPCPM_People_Fill::$calls, array() );
+
+// The Sync tab's line while the record phase runs.
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+foreach (
+	array(
+		array( array( 'step' => 'read', 'table' => 'reports', 'page' => 2 ), 'Reading Students Reports, page 3' ),
+		array( array( 'step' => 'read', 'table' => 'students', 'page' => 0 ), 'Reading Students, page 1' ),
+		array( array( 'step' => 'apply', 'counts' => array( 'written' => 1234, 'mentors_written' => 0 ) ), 'Writing the record: ' . number_format_i18n( 1234 ) . ' written' ),
+		array( array( 'step' => 'plan' ), '' ),
+	) as $fill_detail
+) {
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = array( 'phase' => 'record', 'steps' => array( 'record' => 1 ), 'started' => time(), 'touched' => time(), 'stats' => WPCPM_Students_Sync::empty_stats(), 'record' => $fill_detail[0] );
+	ck( 'the Sync tab says, at record: ' . var_export( $fill_detail[1], true ), WPCPM_Students_Sync::progress()['detail'] ?? null, $fill_detail[1] );
+}
+unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ], $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] );
+
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
+
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
+
+echo "\n=== The whole-branch review: the staging outlives no cancel, and a record slice holds the tick lock (items 160, 161) ===\n";
+
+/**
+ * A run at its record phase, the setting on, its outputs written: the state a tick finds, stored.
+ *
+ * @param array $record  The fill's progress.
+ * @param int   $touched When the run last moved on.
+ * @return array The state stored.
+ */
+function w1b_at_record( array $record = array( 'step' => 'read' ), $touched = null ) {
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $GLOBALS['kept_before_runs'];
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = true;
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['auto_sync']     = true;
+	WPCPM_People_Fill::$calls = array();
+	$touched = null === $touched ? time() : (int) $touched;
+	$state   = array( 'phase' => 'record', 'started' => time() - 900, 'touched' => $touched, 'steps' => array( 'record' => 2 ), 'stats' => WPCPM_Students_Sync::empty_stats(), 'notices' => array(), 'outputs' => true, 'record' => $record );
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = $state;
+	return $state;
+}
+
+// Item 160, the probe: a cancel lands while a record slice is in flight, and the slice stages its page after it.
+w1b_at_record();
+WPCPM_People_Fill::$script = static function ( array &$state ) {
+	WPCPM_Students_Sync::cancel();
+	stage_some();
+	$state['record']['step'] = 'read';
+	return true;
+};
+WPCPM_Students_Sync::run_tick( 60 );
+WPCPM_People_Fill::$script = null;
+ck( 'a cancel during a record slice: the tick, its lock gone, finds no run and clears the students\' staging the slice wrote; the mentors\' is kept, nothing is stored or scheduled',
+	array( staged_names(), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] ?? null ),
+	array( array( 'wpcpm_people_stage_mentors_0' ), false, null ) );
+
+// A restart lands during the slice: the new run is kept as it was started, and the old slice's staging cleared.
+w1b_at_record();
+WPCPM_People_Fill::$script = static function ( array &$state ) {
+	WPCPM_Students_Sync::start( false, false, true );
+	stage_some();
+	$state['record']['step'] = 'read';
+	return true;
+};
+WPCPM_Students_Sync::run_tick( 60 );
+WPCPM_People_Fill::$script = null;
+ck( 'a restart during a record slice: the new run is kept at its first phase, and the old slice\'s staging is cleared',
+	array( staged_names(), $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['record'] ) ),
+	array( array( 'wpcpm_people_stage_mentors_0' ), 'reports', false ) );
+
+// The lock lost while the run is still at record (another tick of the same run took it): its staging is that tick's.
+w1b_at_record();
+WPCPM_People_Fill::$script = static function ( array &$state ) {
+	stage_some();
+	delete_option( WPCPM_Students_Sync::OPT_LOCK );
+	WPCPM_Lock::take( WPCPM_Students_Sync::OPT_LOCK, 120 );
+	$state['record']['step'] = 'read';
+	return true;
+};
+WPCPM_Students_Sync::run_tick( 60 );
+WPCPM_People_Fill::$script = null;
+ck( 'a lock lost while the run is still at record: the tick writes nothing and leaves the staging to the tick that holds the run',
+	array( staged_names(), $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, fill_calls( 'clear_stage' ) ),
+	array( array( 'wpcpm_people_stage_mentors_0', 'wpcpm_people_stage_plan_students_0', 'wpcpm_people_stage_reports_1', 'wpcpm_people_stage_students_0' ), 'record', array() ) );
+delete_option( WPCPM_Students_Sync::OPT_LOCK );
+
+// Item 161, the probe: a slice that outlasts the tick's 120 seconds, the run read as stalled meanwhile.
+$w1b_seen = array();
+$w1b_old  = w1b_at_record( array( 'step' => 'read' ), time() - 3000 );
+WPCPM_People_Fill::$script = static function ( array &$state ) use ( &$w1b_seen ) {
+	$stored    = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ];
+	$w1b_seen  = array(
+		'lock_until' => WPCPM_Lock::until( WPCPM_Students_Sync::OPT_LOCK ),
+		'touched'    => (int) ( $stored['touched'] ?? 0 ),
+	);
+	// The slice runs on past the tick lock's 120 seconds: nothing has touched the stored state meanwhile.
+	$stored['touched'] = time() - 200;
+	$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = $stored;
+	$w1b_seen['stalled'] = WPCPM_Students_Sync::progress()['stalled'] ?? null;
+	$started             = WPCPM_Students_Sync::start();
+	$w1b_seen['start']   = $started instanceof WP_Error ? $started->get_error_code() : $started;
+	WPCPM_Students_Sync::cron_auto();
+	$w1b_seen['phase']   = $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null;
+	$state['record']['step']       = 'read';
+	$state['record']['wait_until'] = time() + 60;
+	return true;
+};
+WPCPM_Students_Sync::run_tick( 60 );
+WPCPM_People_Fill::$script = null;
+ck( 'before a record slice the tick lock is held for the closing time (the fill\'s and the tick\'s) and the run\'s touched is stored',
+	array( $w1b_seen['lock_until'] >= time() + 600 + 120 - 2, $w1b_seen['touched'] >= time() - 2 ),
+	array( true, true ) );
+ck( 'during the slice the run is not read as stalled: a start that is no restart and the recurring start are refused, the run left at record',
+	array( $w1b_seen['stalled'], $w1b_seen['start'], $w1b_seen['phase'] ),
+	array( false, 'wpcpm_sync_running', 'record' ) );
+ck( 'and the old run, back from its slice, stores its own state whole and books its next tick',
+	array( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['started'] ?? null, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['steps']['record'] ?? null, isset( $GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] ) ),
+	array( 'record', $w1b_old['started'], 3, true ) );
+
+// A run at record whose tick lock ran out and whose fill does not wait: stalled, started over as today, the fill let go.
+w1b_at_record( array( 'step' => 'apply', 'lock' => '' ), time() - 3000 );
+stage_some();
+$w1b_stalled = WPCPM_Students_Sync::progress()['stalled'] ?? null;
+WPCPM_Students_Sync::cron_auto();
+ck( 'a run at record, its tick lock run out and its fill not waiting: stalled, and the recurring start starts it over, the fill let go',
+	array( $w1b_stalled, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, staged_names(), fill_calls( 'clear_stage' ) ),
+	array( true, 'reports', array( 'wpcpm_people_stage_mentors_0' ), array( array( 'clear_stage', 'students' ) ) ) );
+
+// A run at record whose fill waits, no tick lock held: not stalled, not started over.
+$w1b_waiting = w1b_at_record( array( 'step' => 'read', 'wait_until' => time() + 200 ), time() - 3000 );
+$w1b_stalled = WPCPM_Students_Sync::progress()['stalled'] ?? null;
+$w1b_start   = WPCPM_Students_Sync::start();
+WPCPM_Students_Sync::cron_auto();
+ck( 'a run at record whose fill waits: not stalled; a start that is no restart and the recurring start are refused, the state untouched',
+	array( $w1b_stalled, $w1b_start instanceof WP_Error ? $w1b_start->get_error_code() : $w1b_start, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] === $w1b_waiting, fill_calls( 'clear_stage' ) ),
+	array( false, 'wpcpm_sync_running', true, array() ) );
+WPCPM_Students_Sync::start( false, false, true );
+ck( 'a restart asked for by a person still starts it over, letting go of the fill',
+	array( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['phase'] ?? null, fill_calls( 'clear_stage' ) ),
+	array( 'reports', array( array( 'clear_stage', 'students' ) ) ) );
+
 list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
 
 echo "\n=== One address whose Students row and report row name different schools ===\n";

@@ -66,7 +66,7 @@ final class WPCPM_Administrators_Dashboard {
 	 * that draws it (`card_url()`), and every other card is the Overview's.
 	 */
 	const VIEW_CARDS = array(
-		'watch'     => array( 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ),
+		'watch'     => array( 'people-move', 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ),
 		'reference' => array( 'sponsors', 'programs', 'mentor-engagement' ),
 		'talks'     => array( 'add-lead' ),
 	);
@@ -947,6 +947,13 @@ final class WPCPM_Administrators_Dashboard {
 					'lead'  => __( 'Each card is one row, folded until you open it.', 'wpcredits-program-manager' ),
 					'cards' => static function () use ( $data ) {
 						WPCPM_Dashboard_Card::fold( true );
+
+						// Students and mentors move (People R1), first: the report of differences before the site keeps the
+						// record of students and mentors. It adds nothing to the Watch menu's badge.
+						if ( class_exists( 'WPCPM_People_Move_Card' ) ) {
+							// The report of differences (plan task A19), as the last fill left it; drawn as before any fill while its class is not loaded.
+							WPCPM_People_Move_Card::render( class_exists( 'WPCPM_People_Parity' ) ? WPCPM_People_Parity::read() : array() );
+						}
 
 						if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
 							WPCPM_Cohort_Timeline_View::render_card( isset( $data['cohort_timeline'] ) ? (array) $data['cohort_timeline'] : array() );

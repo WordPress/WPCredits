@@ -419,7 +419,7 @@ class WPCPM_Roster_Index {
 					'username'       => isset( $program['username'] ) ? $program['username'] : '',
 					'field_of_study' => isset( $program['field_of_study'] ) ? $program['field_of_study'] : '',
 					'tutor'          => isset( $program['tutor'] ) ? $program['tutor'] : '',
-					'reports'        => WPCPM_Mentors_Sync::is_record_id( $report ) ? array( $report ) : array(),
+					'reports'        => self::is_student_key( $report ) ? array( $report ) : array(),
 					'user_id'        => $user->ID,
 				)
 			);
@@ -614,7 +614,7 @@ class WPCPM_Roster_Index {
 		$row['touched'] = time();
 		$row            = self::clean( $row );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+		if ( ! self::is_student_key( $row['record_id'] ) ) {
 			return;
 		}
 
@@ -660,7 +660,7 @@ class WPCPM_Roster_Index {
 		$record_id       = trim( (string) $record_id );
 		$students_record = trim( (string) $students_record );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) || ! WPCPM_Mentors_Sync::is_record_id( $students_record ) ) {
+		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) || ! self::is_student_key( $students_record ) ) {
 			return false;
 		}
 
@@ -696,7 +696,7 @@ class WPCPM_Roster_Index {
 		// `clean()` keeps whatever `record_id` the row carried, so this only fails if the
 		// stored row was already unfindable - in which case writing it back under a key it
 		// does not name would make the index disagree with itself.
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) || 0 !== strcmp( $row['record_id'], $students_record ) ) {
+		if ( ! self::is_student_key( $row['record_id'] ) || 0 !== strcmp( $row['record_id'], $students_record ) ) {
 			return false;
 		}
 
@@ -719,7 +719,7 @@ class WPCPM_Roster_Index {
 	public static function update_unlinked( $students_record, array $changes ) {
 		$students_record = trim( (string) $students_record );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $students_record ) ) {
+		if ( ! self::is_student_key( $students_record ) ) {
 			return false;
 		}
 
@@ -809,6 +809,33 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
+	 * Whether a value is a Students row's key: Airtable's `rec` and 14, or the site's own `enr` and 14.
+	 *
+	 * Only a student's key is tested here, a Students row ID or a report record ID; an
+	 * institution's key stays Airtable's alone and is tested by `is_record_id()`. A value is
+	 * tested as `is_record_id()` tests it, a scalar trimmed first, because
+	 * `WPCPM_People_Keys::is_enrollment_key()` does neither: so a rec key, padded or not,
+	 * answers exactly as it did before, and an `enr` key is taken beside it. When the keys class
+	 * is not loaded (a suite that loads this file alone), its own pattern stands in for it.
+	 *
+	 * @param mixed $value The value to test.
+	 * @return bool
+	 */
+	private static function is_student_key( $value ) {
+		if ( ! is_scalar( $value ) ) {
+			return false;
+		}
+
+		$value = trim( (string) $value );
+
+		if ( class_exists( 'WPCPM_People_Keys' ) ) {
+			return WPCPM_People_Keys::is_enrollment_key( $value );
+		}
+
+		return 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value );
+	}
+
+	/**
 	 * Clean a set of rows, re-keyed by Students record ID.
 	 *
 	 * @param array $rows Rows in any key order.
@@ -826,7 +853,7 @@ class WPCPM_Roster_Index {
 
 			// A row is keyed by its record ID; one that is not a record ID cannot be
 			// found again, joined, or inserted over, so it is not a row.
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+			if ( ! self::is_student_key( $row['record_id'] ) ) {
 				continue;
 			}
 
@@ -866,7 +893,7 @@ class WPCPM_Roster_Index {
 					$ids = array();
 
 					foreach ( is_array( $value ) ? $value : array() as $id ) {
-						if ( WPCPM_Mentors_Sync::is_record_id( $id ) ) {
+						if ( self::is_student_key( $id ) ) {
 							$ids[] = trim( (string) $id );
 						}
 					}

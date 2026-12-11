@@ -57,7 +57,7 @@ final class WPCPM_Image_Upload {
 	 * Check a file on disk and re-save it.
 	 *
 	 * @param string $path  A readable file.
-	 * @param array  $rules `max_kb` (int, else the setting), `name` (the name the file came with, or '') and `min_width` (int, a floor wider than `MIN_WIDTH`; a lower one is ignored).
+	 * @param array  $rules `max_kb` (int, else the setting), `name` (the name the file came with, or ''), `min_width` (int, a floor wider than `MIN_WIDTH`; a lower one is ignored), `max_side` (int, the longest side, else `MAX_SIDE`) and `max_pixels` (int, the most pixels in all, checked before the re-save; none when not given). No live upload asks for the last two: they are for an archive copy of a file that already exists elsewhere.
 	 * @return array|WP_Error `path` (the re-saved copy, the caller's to store or delete), `mime`, `ext`, `width`, `height`, `size`.
 	 */
 	public static function accept( $path, array $rules = array() ) {
@@ -96,17 +96,26 @@ final class WPCPM_Image_Upload {
 		$width     = (int) $info[0];
 		$height    = (int) $info[1];
 		$min_width = self::min_width( $rules );
+		$max_side  = isset( $rules['max_side'] ) && (int) $rules['max_side'] > 0 ? (int) $rules['max_side'] : self::MAX_SIDE;
 
-		if ( $width < $min_width || $width > self::MAX_SIDE || $height > self::MAX_SIDE || $height < 1 ) {
+		if ( $width < $min_width || $width > $max_side || $height > $max_side || $height < 1 ) {
 			return new WP_Error(
 				'wpcpm_image_dimensions',
 				sprintf(
 					/* translators: 1: the least width, 2: the longest side. */
 					__( 'The image must be at least %1$d pixels wide and no side may pass %2$d pixels.', 'wpcredits-program-manager' ),
 					$min_width,
-					self::MAX_SIDE
+					$max_side
 				)
 			);
+		}
+
+		// A large canvas costs memory when the editor re-saves it, so a caller that takes long sides can bound
+		// the whole picture too, before anything is decoded.
+		$max_pixels = isset( $rules['max_pixels'] ) ? (int) $rules['max_pixels'] : 0;
+
+		if ( $max_pixels > 0 && $width * $height > $max_pixels ) {
+			return new WP_Error( 'wpcpm_image_pixels', __( 'The image holds more pixels than the site re-saves.', 'wpcredits-program-manager' ) );
 		}
 
 		$editor = wp_get_image_editor( $path );

@@ -228,7 +228,22 @@ class WPCPM_Airtable {
 	public function formula_in( $field, array $values ) { return 'OR()'; }
 	public function fetch_page( $table, array $args = array() ) {
 		if ( 'Mentors' !== $table ) {
+			// A whole run (People R1, A17b): every other table answers with no rows.
+			if ( ! empty( $GLOBALS['serve_all'] ) ) {
+				return array( 'records' => array(), 'offset' => null );
+			}
 			return new WP_Error( 'wpcpm_no_table', 'The reports are not read here.' );
+		}
+		// A run that needs several turns (fix round 1 of People R1, A17b): one mentor a page, and at every second page
+		// read another tick's lock planted on the sync, expired ('turn': this slice is lost and the next turn takes the
+		// lock over and reads that page again, so each turn moves the run one page on) or not ('held': no turn moves it).
+		if ( ! empty( $GLOBALS['mentor_pages'] ) ) {
+			$at                        = isset( $args['offset'] ) && '' !== (string) $args['offset'] ? (int) substr( (string) $args['offset'], 1 ) : 0;
+			$GLOBALS['mentor_fetches'] = ( isset( $GLOBALS['mentor_fetches'] ) ? (int) $GLOBALS['mentor_fetches'] : 0 ) + 1;
+			if ( 0 === $GLOBALS['mentor_fetches'] % 2 ) {
+				$GLOBALS['options'][ WPCPM_Mentors_Sync::OPT_LOCK ] = 'held' === $GLOBALS['mentor_pages'] ? (string) ( time() + 600 ) : '1';
+			}
+			return array( 'records' => array_slice( $GLOBALS['mentor_rows'], $at, 1 ), 'offset' => $at + 1 < count( $GLOBALS['mentor_rows'] ) ? 'p' . ( $at + 1 ) : null );
 		}
 		return array( 'records' => $GLOBALS['mentor_rows'], 'offset' => null );
 	}
@@ -624,6 +639,52 @@ ck( 'a read Airtable refuses is the error, and nothing is planned',
     array( $exit, WP_CLI::$lines, in_array( 'plan 1', WPCPM_Institutions_Move::$calls, true ) ),
     array( 1, array( 'error: Airtable refused the record comments, so nothing was brought over.' ), false ) );
 WPCPM_Institutions_Move::$read = array( 'v' => 1, 'read' => 1 );
+
+echo "\n=== wp wpcredits people_import and people_parity ===\n";
+
+/**
+ * The import of the students and mentors and the report of differences, each stood in whole: the command's method is
+ * two lines, and what it hands on is read here (each class's own suite reads its body).
+ */
+class WPCPM_People_Move {
+	public static $calls = array();
+	public static function command( array $args, array $assoc_args, $client = null ): void { self::$calls[] = array( 'command', $args, $assoc_args, null === $client ? 'no client' : 'a client' ); }
+}
+
+class WPCPM_People_Parity {
+	public static $calls = array();
+	public static function command( array $args, array $assoc_args ): void { self::$calls[] = array( $args, $assoc_args ); }
+}
+
+/** The command with its client stood in. */
+class People_CLI extends WPCPM_CLI {
+	protected function seed_client() { WPCPM_People_Move::$calls[] = 'client'; return new stdClass(); }
+}
+
+WPCPM_People_Move::$calls = array();
+( new People_CLI() )->people_import( array(), array( 'dry-run' => true ) );
+ck( 'people_import asks for the client, then hands its options and the client to the import',
+    WPCPM_People_Move::$calls,
+    array( 'client', array( 'command', array(), array( 'dry-run' => true ), 'a client' ) ) );
+
+WPCPM_People_Move::$calls = array();
+( new People_CLI() )->people_import( array(), array( 'from' => '/some/where/read.json', 'yes' => true ) );
+ck( 'with --from it asks for no client: a saved read needs no Airtable',
+    WPCPM_People_Move::$calls,
+    array( array( 'command', array(), array( 'from' => '/some/where/read.json', 'yes' => true ), 'no client' ) ) );
+
+WPCPM_People_Move::$calls = array();
+( new People_CLI() )->people_import( array(), array( 'archive' => '-' ) );
+ck( 'the archive is read from Airtable, so it asks for the client',
+    WPCPM_People_Move::$calls,
+    array( 'client', array( 'command', array(), array( 'archive' => '-' ), 'a client' ) ) );
+
+WPCPM_People_Parity::$calls = array();
+( new People_CLI() )->people_parity( array(), array( 'counts' => true ) );
+( new People_CLI() )->people_parity( array(), array() );
+ck( 'people_parity hands its options to the report, and asks for no client',
+    array( WPCPM_People_Parity::$calls, WPCPM_People_Move::$calls ),
+    array( array( array( array(), array( 'counts' => true ) ), array( array(), array() ) ), array( 'client', array( 'command', array(), array( 'archive' => '-' ), 'a client' ) ) ) );
 
 echo "\n=== wp wpcredits check_mentors ===\n";
 
@@ -1045,6 +1106,297 @@ $GLOBALS['settings']      = array();
 $GLOBALS['options']       = array();
 $GLOBALS['cron']          = array();
 $GLOBALS['linked_active'] = 0;
+
+echo "\n=== wp wpcredits sync_mentors waits with the fill (People R1, A17b) ===\n";
+
+/**
+ * A whole run of the real mentors sync, from the command: the twelve mentors read, every other table answered with no
+ * rows, no account linked, so the run goes through every phase to its end; its lines.
+ *
+ * @param bool $shadow Whether `people_shadow` is on.
+ */
+function whole_run_lines( $shadow ) {
+	$GLOBALS['settings'] = array(
+		'mentor_status'           => 'Active',
+		'mentors_table'           => 'Mentors',
+		'reports_table'           => 'Reports',
+		'students_table'          => 'Students',
+		'institutions_table'      => 'Institutions',
+		'institutions_name_field' => 'Name',
+		'teams_table'             => 'Teams',
+		'teams_name_field'        => 'Name',
+		'on_inactive'             => 'revoke',
+		'people_shadow'           => $shadow,
+	);
+	$GLOBALS['mentor_rows'] = array();
+	for ( $i = 1; $i <= 12; $i++ ) {
+		$GLOBALS['mentor_rows'][] = array( 'id' => sprintf( 'recMENTOR%04d', $i ), 'fields' => array( 'Full Name' => 'Mentor ' . $i ) );
+	}
+	$GLOBALS['serve_all']     = true;
+	$GLOBALS['linked_active'] = 0;
+	$GLOBALS['options']       = array();
+	$GLOBALS['cron']          = array();
+
+	$lines = cli_lines( 'sync_mentors', array() );
+
+	$GLOBALS['serve_all'] = false;
+
+	return $lines;
+}
+
+// The lines of a whole run with the setting off, recorded on the command as it was before this task (People R1, A17b):
+// with the setting off the command prints them line for line.
+$off_lines = whole_run_lines( false );
+ck( 'with people_shadow off a whole run prints what the unchanged command printed, line for line',
+	$off_lines,
+	array(
+		'log: [100%] Finished.',
+		'log: described                0',
+		'log: lookups                  0',
+		'log: mentors_seen             12',
+		'log: created                  0',
+		'log: linked                   0',
+		'log: updated                  0',
+		'log: invited                  0',
+		'log: relinked_invited         0',
+		'log: revoked                  0',
+		'log: skipped                  0',
+		'log: conflicts                0',
+		'log: students_seen            0',
+		'log: past_seen                0',
+		'log: assigned                 0',
+		'log: unassigned               0',
+		'log: orphaned                 0',
+		'log: mentors_with_students    0',
+		'log: told                     0',
+		'warning: Could not read field descriptions from Airtable, so the built-in descriptions are being shown instead. Add the "schema.bases:read" scope to the token to use the descriptions written in Airtable. (No schema here.)',
+		'success: Mentor sync complete.',
+	) );
+ck( 'and the run is done', WPCPM_Mentors_Sync::is_running(), false );
+
+/** A whole run with the setting off whose mentors are read one page a turn ('turn'), or never past the second ('held'). */
+function paged_run_lines( $mode ) {
+	$GLOBALS['mentor_pages']   = $mode;
+	$GLOBALS['mentor_fetches'] = 0;
+	$lines                     = whole_run_lines( false );
+	$GLOBALS['mentor_pages']   = '';
+	return $lines;
+}
+
+$paged_lines = paged_run_lines( 'turn' );
+ck( 'with people_shadow off, a run that needs several turns prints what the unchanged command printed for it, line for line (fix round 1)',
+	$paged_lines,
+	array(
+		'log: [ 30%] Provisioning mentor accounts - 1 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 2 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 3 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 4 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 5 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 6 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 7 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 8 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 9 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 10 mentors read · 0 created · 0 linked',
+		'log: [ 30%] Provisioning mentor accounts - 11 mentors read · 0 created · 0 linked',
+		'log: [100%] Finished.',
+		'log: described                0',
+		'log: lookups                  0',
+		'log: mentors_seen             12',
+		'log: created                  0',
+		'log: linked                   0',
+		'log: updated                  0',
+		'log: invited                  0',
+		'log: relinked_invited         0',
+		'log: revoked                  0',
+		'log: skipped                  0',
+		'log: conflicts                0',
+		'log: students_seen            0',
+		'log: past_seen                0',
+		'log: assigned                 0',
+		'log: unassigned               0',
+		'log: orphaned                 0',
+		'log: mentors_with_students    0',
+		'log: told                     0',
+		'warning: Could not read field descriptions from Airtable, so the built-in descriptions are being shown instead. Add the "schema.bases:read" scope to the token to use the descriptions written in Airtable. (No schema here.)',
+		'success: Mentor sync complete.',
+	) );
+ck( 'and that run is done', WPCPM_Mentors_Sync::is_running(), false );
+$held_lines = paged_run_lines( 'held' );
+ck( 'with people_shadow off, a run still going after its 200 turns ends with the warning in place of the false "Finished." and success',
+	array( WPCPM_Mentors_Sync::is_running(), in_array( 'log: [100%] Finished.', $held_lines, true ), count( preg_grep( '/^success:/', $held_lines ) ), end( $held_lines ) ),
+	array( true, false, 0, 'warning: The sync is still running. Its next step runs by cron.' ) );
+
+/*
+ * The fill, stood in whole for the mentors sync's record phase and for the command (`WPCPM_People_Fill` is not loaded
+ * in this suite): `tick()` makes the fill wait `$waits` times, 30 seconds of the stand-in's clock each, then ends it;
+ * with `$hang` it plants another tick's lock on the sync, so each of the command's turns returns at once with the run
+ * still at its record phase. `waiting()` reads the stand-in's clock, which `pause_until()` moves on to the time it is
+ * asked to wait for, recording how long that was; nothing sleeps. `run()` keeps what it was asked and answers `$answer`.
+ */
+if ( true ) {
+	class WPCPM_People_Fill {
+		const LOCK = 'wpcpm_people_fill';
+		public static $clock  = 0;
+		public static $waits  = 0;
+		public static $hang   = false;
+		public static $ticks  = 0;
+		public static $paused = array();
+		public static $ran    = array();
+		public static $answer = null;
+		public static function now() { return time() + self::$clock; }
+		public static function tick( $group, array &$state, $airtable, $deadline ) {
+			++self::$ticks;
+			$record = isset( $state['record'] ) && is_array( $state['record'] ) ? $state['record'] : array( 'step' => 'read', 'wait_until' => 0 );
+			if ( (int) $record['wait_until'] > self::now() ) {
+				return true;
+			}
+			if ( self::$hang ) {
+				$GLOBALS['options'][ WPCPM_Mentors_Sync::OPT_LOCK ] = (string) ( time() + 600 );
+			} elseif ( self::$waits > 0 ) {
+				--self::$waits;
+				$record['wait_until'] = self::now() + self::$wait;
+			} else {
+				$record['step']       = 'done';
+				$record['wait_until'] = 0;
+			}
+			$state['record'] = $record;
+			return true;
+		}
+		public static function waiting( array $state ) {
+			$until = isset( $state['record']['wait_until'] ) ? (int) $state['record']['wait_until'] : 0;
+			return $until > self::now() ? $until : 0;
+		}
+		public static $wait   = 30;
+		/** As the real one: 60 seconds at most in one call, answering how long it paused. */
+		public static function pause_until( $until ) {
+			$seconds = min( 60, (int) $until - self::now() );
+			if ( $seconds <= 0 ) {
+				return 0;
+			}
+			self::$paused[] = $seconds;
+			self::$clock   += $seconds;
+			return $seconds;
+		}
+		public static function clear_stage( $group = '' ) {}
+		public static function run( $airtable, array $options = array() ) {
+			self::$ran[] = array( null === $airtable ? 'no client' : 'a client', $options );
+			return self::$answer;
+		}
+	}
+}
+
+/** A whole run with people_shadow on, the fill waiting this many times; its lines. */
+function shadow_run_lines( $waits, $hang = false, $wait = 30 ) {
+	WPCPM_People_Fill::$wait   = $wait;
+	WPCPM_People_Fill::$clock  = 0;
+	WPCPM_People_Fill::$waits  = $waits;
+	WPCPM_People_Fill::$hang   = $hang;
+	WPCPM_People_Fill::$ticks  = 0;
+	WPCPM_People_Fill::$paused = array();
+
+	return whole_run_lines( true );
+}
+
+$on_lines = shadow_run_lines( 3 );
+ck( 'with people_shadow on, a fill that waits three times: the command waits through the fill\'s wait each time, for the fill\'s time',
+	WPCPM_People_Fill::$paused,
+	array( 30, 30, 30 ) );
+ck( 'and ends "Finished." and "Mentor sync complete." only once the run is done',
+	array( WPCPM_Mentors_Sync::is_running(), in_array( 'log: [100%] Finished.', $on_lines, true ), end( $on_lines ) ),
+	array( false, true, 'success: Mentor sync complete.' ) );
+
+$capped_lines = shadow_run_lines( 1, false, 130 );
+ck( 'a fill that waits 130 seconds: the command pauses in steps of at most 60 until the time has come (fix round 1)',
+	array( WPCPM_People_Fill::$paused, end( $capped_lines ) ),
+	array( array( 60, 60, 10 ), 'success: Mentor sync complete.' ) );
+
+$many_lines = shadow_run_lines( 250 );
+ck( 'a waiting turn is not counted against the 200: a fill that waits 250 times still ends the run, and the command with it',
+	array( count( WPCPM_People_Fill::$paused ), WPCPM_Mentors_Sync::is_running(), end( $many_lines ) ),
+	array( 250, false, 'success: Mentor sync complete.' ) );
+
+$hung_lines = shadow_run_lines( 0, true );
+ck( 'a run still going after its 200 turns: neither "Finished." nor the success line, a warning last, after the report\'s lines',
+	array( WPCPM_Mentors_Sync::is_running(), in_array( 'log: [100%] Finished.', $hung_lines, true ), count( preg_grep( '/^success:/', $hung_lines ) ), end( $hung_lines ), count( preg_grep( '/^log: mentors_seen\s/', $hung_lines ) ) ),
+	array( true, false, 0, 'warning: The sync is still running. Its next step runs by cron.', 1 ) );
+WPCPM_People_Fill::$hang = false;
+
+ck( 'with the setting off, the fill loaded, the lines are still the unchanged command\'s', whole_run_lines( false ), $off_lines );
+
+$GLOBALS['settings']      = array();
+$GLOBALS['options']       = array();
+$GLOBALS['cron']          = array();
+$GLOBALS['linked_active'] = 0;
+
+echo "\n=== wp wpcredits people_fill ===\n";
+
+if ( true ) {
+	function get_current_user_id() { return isset( $GLOBALS['cli_user'] ) ? (int) $GLOBALS['cli_user'] : 0; }
+}
+
+/** The command with its client stood in, each ask of it kept. */
+class Fill_CLI extends WPCPM_CLI {
+	public static $asked = 0;
+	protected function seed_client() { ++self::$asked; return new stdClass(); }
+}
+
+/** Run people_fill; its lines, and whether it asked for the client. */
+function fill_lines( array $assoc, $answer ) {
+	WP_CLI::$lines              = array();
+	Fill_CLI::$asked            = 0;
+	WPCPM_People_Fill::$ran     = array();
+	WPCPM_People_Fill::$answer  = $answer;
+
+	try {
+		if ( ! method_exists( 'WPCPM_CLI', 'people_fill' ) ) {
+			return array( 'missing' );
+		}
+		( new Fill_CLI() )->people_fill( array(), $assoc );
+	} catch ( ExitSignal $e ) {
+		unset( $e );
+	}
+
+	return WP_CLI::$lines;
+}
+
+$complete = array( 'complete' => true, 'error' => '', 'message' => 'The fill of the site\'s record of students and mentors is complete.', 'lines' => array( 'Rows read from Students: 3', 'Persons: 3' ) );
+ck( 'people_fill asks for the client, calls run() with no option, prints run()\'s lines and ends with success',
+	array( fill_lines( array(), $complete ), Fill_CLI::$asked, WPCPM_People_Fill::$ran ),
+	array( array( 'log: Rows read from Students: 3', 'log: Persons: 3', 'success: The fill of the site\'s record of students and mentors is complete.' ), 1, array( array( 'a client', array() ) ) ) );
+
+$incomplete = array( 'complete' => false, 'error' => 'The fill read Mentors short, so nothing was written and nothing was marked gone. The next fill reads it again.', 'message' => '', 'lines' => array( 'Rows read from Mentors: 1' ) );
+ck( 'an incomplete fill: its lines, then an error with the run\'s error',
+	fill_lines( array(), $incomplete ),
+	array( 'log: Rows read from Mentors: 1', 'error: The fill read Mentors short, so nothing was written and nothing was marked gone. The next fill reads it again.' ) );
+
+ck( 'a refusal: an error with its sentence, nothing else',
+	fill_lines( array(), new WP_Error( 'wpcpm_fill_running', 'A fill is running. Wait until it finishes, then run the command again.' ) ),
+	array( 'error: A fill is running. Wait until it finishes, then run the command again.' ) );
+
+$GLOBALS['cli_user'] = 0;
+$preview             = array( 'complete' => false, 'preview' => true, 'error' => '', 'message' => 'Nothing was removed. Run the command again with --yes to remove it.', 'lines' => array( 'An enrollment would be removed.' ) );
+ck( '--remove without --yes: no client, run() asked for the key with yes false and the account WP-CLI runs as, its line, then its sentence logged, and no error (fix round 1: exit code 0)',
+	array( fill_lines( array( 'remove' => 'recRPREVIEW000001' ), $preview ), Fill_CLI::$asked, WPCPM_People_Fill::$ran ),
+	array( array( 'log: An enrollment would be removed.', 'log: Nothing was removed. Run the command again with --yes to remove it.' ), 0, array( array( 'no client', array( 'remove' => 'recRPREVIEW000001', 'yes' => false, 'actor' => 0 ) ) ) ) );
+foreach ( array( '', true ) as $empty ) {
+	ck( '--remove with ' . var_export( $empty, true ) . ' selects the removal all the same: no client, no fill, run() given an empty key, its refusal the error (fix round 1)',
+		array( fill_lines( array( 'remove' => $empty ), new WP_Error( 'wpcpm_fill_no_key', 'Give the key of the record to remove: --remove=<key>.' ) ), Fill_CLI::$asked, WPCPM_People_Fill::$ran ),
+		array( array( 'error: Give the key of the record to remove: --remove=<key>.' ), 0, array( array( 'no client', array( 'remove' => '', 'yes' => false, 'actor' => 0 ) ) ) ) );
+}
+$GLOBALS['cli_user'] = 12;
+$removed             = array( 'complete' => true, 'error' => '', 'message' => 'Removed.', 'lines' => array( 'The enrollment with the key recRPREVIEW000001 was removed.' ) );
+ck( '--remove with --yes passes yes and the account WP-CLI runs as',
+	array( fill_lines( array( 'remove' => 'recRPREVIEW000001', 'yes' => true ), $removed ), WPCPM_People_Fill::$ran ),
+	array( array( 'log: The enrollment with the key recRPREVIEW000001 was removed.', 'success: Removed.' ), array( array( 'no client', array( 'remove' => 'recRPREVIEW000001', 'yes' => true, 'actor' => 12 ) ) ) ) );
+unset( $GLOBALS['cli_user'] );
+
+$fill_doc = method_exists( 'WPCPM_CLI', 'people_fill' ) ? (string) ( new ReflectionMethod( 'WPCPM_CLI', 'people_fill' ) )->getDocComment() : '';
+ck( 'its examples run people_fill and people_fill --remove=<key> --yes, and name no other command',
+	array( preg_match_all( '/^\s*\*\s{5}(wp wpcredits .+)$/m', $fill_doc, $examples ) ? $examples[1] : array() ),
+	array( array( 'wp wpcredits people_fill', 'wp wpcredits people_fill --remove=<key> --yes' ) ) );
+ck( 'its help documents both options and says what it does not do',
+	array( false !== strpos( $fill_doc, '[--remove=<key>]' ), false !== strpos( $fill_doc, '[--yes]' ), false !== strpos( $fill_doc, 'sends no email' ), false !== strpos( $fill_doc, 'writes nothing to Airtable' ), false !== stripos( $fill_doc, 'screenshot' ), false !== strpos( $fill_doc, 'an Administrator\'s account' ), false !== strpos( $fill_doc, 'manages the program' ) ),
+	array( true, true, true, true, false, true, false ) );
 
 echo "\n=== The help names each command as WP-CLI registers it ===\n";
 

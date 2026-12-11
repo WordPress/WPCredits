@@ -1226,8 +1226,14 @@ class WPCPM_Mentors_Dashboard {
 		return $user instanceof WP_User ? $user : null;
 	}
 
-	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	// The real class's door, line for line: bin/test-ability-answers.php checks the two bodies are the same. WPCPM_People
+	// is not loaded here, so it answers through the copy reader below.
 	public static function get_mentees( $user_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::mentees_of( $user_id ) : self::mentees_copy( $user_id );
+	}
+
+	// The real class's copy reader, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function mentees_copy( $user_id ) {
 		$mentees = get_user_meta( (int) $user_id, WPCPM_Mentors_Sync::META_MENTEES, true );
 
 		return is_array( $mentees ) ? $mentees : array();
@@ -1347,8 +1353,14 @@ class WPCPM_Students_Sync {
 	const META_MENTOR    = 'wpcpm_student_mentor';
 	const META_COURSE    = 'wpcpm_student_course';
 
-	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	// The real class's door, line for line: bin/test-ability-answers.php checks the two bodies are the same. WPCPM_People
+	// is not loaded here, so it answers through the copy reader below.
 	public static function user_for_record( $record_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::user_for_key( $record_id ) : self::record_copy_user( $record_id );
+	}
+
+	// The real class's copy reader, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function record_copy_user( $record_id ) {
 		$record_id = is_string( $record_id ) ? trim( $record_id ) : '';
 
 		return '' === $record_id ? null : self::find_by_record_id( $record_id );

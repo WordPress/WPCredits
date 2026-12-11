@@ -55,7 +55,8 @@ $traits   = array();
 foreach ( $files as $path ) {
 	$src = file_get_contents( $path );
 
-	preg_match_all( '/^\s*const ([A-Z_][A-Z0-9_]*)/m', $src, $consts );
+	// A class may declare a constant private; the check still resolves its own self:: reads.
+	preg_match_all( '/^\s*(?:(?:private|protected|public)\s+)?const ([A-Z_][A-Z0-9_]*)/m', $src, $consts );
 	preg_match_all( '/function ([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/', $src, $methods );
 	preg_match_all( '/(?:public|protected|private)\s+static\s+\$([a-zA-Z_][a-zA-Z0-9_]*)/', $src, $props );
 

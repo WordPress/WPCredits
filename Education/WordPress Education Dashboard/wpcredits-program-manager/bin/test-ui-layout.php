@@ -753,7 +753,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'twenty-six suites keep cases for the harness: main\'s sixteen, and since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards', count( $suites ), 26 );
+ck( 'twenty-seven suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, and the Watch view\'s Students and mentors move', count( $suites ), 27 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";

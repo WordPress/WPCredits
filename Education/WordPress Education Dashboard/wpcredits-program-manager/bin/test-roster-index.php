@@ -84,6 +84,15 @@ define( 'WPCPM_VERSION', 'test' );
 // The record-ID check the Mentors sync aliases lives on the Airtable client now.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
+
+// A Students row key is tested by `WPCPM_People_Keys` when it is loaded, and by the same
+// pattern written into the index when it is not (the suites that load the index alone). The
+// suite runs both ways: loaded by default, and once more at the end without it, in a child
+// run given `--without-keys`.
+$without_keys = in_array( '--without-keys', isset( $argv ) ? (array) $argv : array(), true );
+if ( ! $without_keys ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+}
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
 
 $fail  = 0;
@@ -508,6 +517,185 @@ ck( 'neither a mentor nor a report record is waiting', WPCPM_Roster_Index::is_wa
 ck( 'a mentor on the Students row is not, though the join found no report', WPCPM_Roster_Index::is_waiting( array( 'has_mentor' => true, 'reports' => array() ) ), false );
 ck( 'a joined report record is not, though the Students row names no mentor', WPCPM_Roster_Index::is_waiting( array( 'has_mentor' => false, 'reports' => array( 'recR000000000001' ) ) ), false );
 ck( 'a row from before the key existed falls back to the report alone', WPCPM_Roster_Index::is_waiting( array( 'reports' => array() ) ), true );
+
+echo "\n=== A site key for a student: enr and 14, beside a rec key (A12b) ===\n";
+
+// A Students row's key is `rec` and 14 (Airtable's) or `enr` and 14 (the site's own, from
+// release 2). An institution's key is still Airtable's alone. A value is trimmed before it is
+// tested, as `is_record_id()` trims it, so a padded rec key answers exactly as it did before.
+ck( 'this run ' . ( $without_keys ? 'has no WPCPM_People_Keys (the fallback)' : 'has WPCPM_People_Keys loaded' ), class_exists( 'WPCPM_People_Keys', false ), ! $without_keys );
+$roster_code = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php' );
+ck( 'the fallback is the keys class\'s own enrollment pattern, written once', substr_count( $roster_code, "'/^(rec|enr)[A-Za-z0-9]{14}\\z/'" ), 1 );
+if ( ! $without_keys ) {
+	ck( 'and that is WPCPM_People_Keys::ENROLLMENT_PATTERN', false !== strpos( $roster_code, "'" . WPCPM_People_Keys::ENROLLMENT_PATTERN . "'" ), true );
+}
+
+$errors = array();
+set_error_handler(
+	static function ( $no, $str ) use ( &$errors ) {
+		$errors[] = $str;
+		return true;
+	}
+);
+
+$GLOBALS['opts'] = array();
+$enr_1           = 'enrSTUDENTA000001';
+$enr_2           = 'enrSTUDENTB000001';
+$enr_3           = 'enrSTUDENTC000001';
+$enr_r           = 'enrREPORTA0000001';
+$enr_inst        = 'enrSCHOOLA0000001';
+$rec_w           = 'recSTUDENT0000020';
+$malformed       = array( 'enrSTUDENTA00001', 'mntSTUDENTA000001', 'ENRSTUDENTA000001', 'enrSTUDENTA00000!', "enrSTUDENTA000001x" );
+$sa              = static function ( $record, array $extra = array() ) use ( $inst_a ) {
+	return row( $record, 'student-a@example.test', array_merge( array( 'name' => 'Student A', 'institution' => $inst_a ), $extra ) );
+};
+
+$roster_rows = array( $sa( $enr_1 ), $sa( $rec_1 ) );
+foreach ( $malformed as $bad ) {
+	$roster_rows[] = $sa( $bad );
+}
+
+WPCPM_Roster_Index::write_all(
+	array(
+		$inst_a   => $roster_rows,
+		$enr_inst => array( $sa( $enr_3, array( 'institution' => $enr_inst ) ) ),
+	),
+	array( $sa( $enr_2, array( 'institution' => '' ) ), $sa( $rec_w, array( 'institution' => '' ) ), $sa( 'enrSTUDENTB00001', array( 'institution' => '' ) ) ),
+	array( $inst_a => array() ),
+	array(),
+	1700000000
+);
+
+ck( 'write_all() keeps a row keyed enr and 14 beside a rec row (through clean_rows())', array_keys( WPCPM_Roster_Index::rows( $inst_a ) ), array( $enr_1, $rec_1 ) );
+ck( 'and drops a malformed key as before: 13 characters, a mentor key, a capital prefix, a stray character, 15 characters', count( WPCPM_Roster_Index::rows( $inst_a ) ), 2 );
+ck( 'write_all() keeps an enr row on the rows that name no institution too', array_keys( WPCPM_Roster_Index::unlinked() ), array( $enr_2, $rec_w ) );
+ck( 'an enr institution is still refused: no option is written for it', isset( $GLOBALS['opts'][ 'wpcpm_roster_' . $enr_inst ] ), false );
+ck( 'and reads as the empty shape', WPCPM_Roster_Index::read( $enr_inst ), $empty );
+ck( 'and unlinked_for() answers nothing for it', WPCPM_Roster_Index::unlinked_for( $enr_inst ), array() );
+
+// clean(): the report record IDs a row carries, by the same test.
+WPCPM_Roster_Index::insert(
+	$inst_a,
+	$sa( $enr_3, array( 'reports' => array( $enr_r, 'recREPORT00000001', ' recREPORT00000002 ', "recREPORT00000003\n", 'enrREPORTA000000', 12345, array( 'x' ), null, true, $enr_r ) ) )
+);
+ck( 'insert() keeps a row keyed enr and 14', array_keys( WPCPM_Roster_Index::rows( $inst_a ) ), array( $enr_1, $rec_1, $enr_3 ) );
+ck( 'clean() keeps an enr report ID beside rec ones, padded rec ones trimmed as before, the rest dropped, once each',
+	WPCPM_Roster_Index::rows( $inst_a )[ $enr_3 ]['reports'],
+	array( $enr_r, 'recREPORT00000001', 'recREPORT00000002', 'recREPORT00000003' ) );
+
+WPCPM_Roster_Index::insert( $inst_a, $sa( ' recSTUDENT0000040 ' ) );
+WPCPM_Roster_Index::insert( $inst_a, $sa( "recSTUDENT0000041\n" ) );
+WPCPM_Roster_Index::insert( $inst_a, $sa( " enrSTUDENTD000001\n" ) );
+ck( 'insert() takes a padded rec key, and a padded enr key, under the trimmed key, as before',
+	array_slice( array_keys( WPCPM_Roster_Index::rows( $inst_a ) ), 3 ),
+	array( 'recSTUDENT0000040', 'recSTUDENT0000041', 'enrSTUDENTD000001' ) );
+
+$snapshot = $GLOBALS['opts'];
+foreach ( $malformed as $bad ) {
+	WPCPM_Roster_Index::insert( $inst_a, $sa( $bad ) );
+}
+WPCPM_Roster_Index::insert( $enr_inst, $sa( $enr_2, array( 'institution' => $enr_inst ) ) );
+WPCPM_Roster_Index::insert( ' ' . $enr_inst, $sa( $enr_2 ) );
+ck( 'insert() writes nothing for a malformed key, or into an enr institution', $GLOBALS['opts'], $snapshot );
+
+ck( 'update() changes an enr row', array( WPCPM_Roster_Index::update( $inst_a, $enr_1, array( 'status' => 'Graduate' ) ), WPCPM_Roster_Index::rows( $inst_a )[ $enr_1 ]['status'] ), array( true, 'Graduate' ) );
+ck( 'update() takes a padded enr key and a padded rec key, as before', array(
+	WPCPM_Roster_Index::update( $inst_a, " $enr_1\n", array( 'end' => '2026-07-01' ) ),
+	WPCPM_Roster_Index::update( $inst_a, " $rec_1\n", array( 'end' => '2026-07-02' ) ),
+	WPCPM_Roster_Index::rows( $inst_a )[ $enr_1 ]['end'],
+	WPCPM_Roster_Index::rows( $inst_a )[ $rec_1 ]['end'],
+), array( true, true, '2026-07-01', '2026-07-02' ) );
+ck( 'update() refuses a malformed key, a key that is not a string, an enr institution, and a row it does not hold', array(
+	WPCPM_Roster_Index::update( $inst_a, 'enrSTUDENTA00001', array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update( $inst_a, 'mntSTUDENTA000001', array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update( $inst_a, 12345678901234567, array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update( $enr_inst, $enr_1, array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update( $inst_a, 'enrSTUDENTZ000001', array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::rows( $inst_a )[ $enr_1 ]['status'],
+), array( false, false, false, false, false, 'Graduate' ) );
+
+ck( 'update_unlinked() changes an enr row', array( WPCPM_Roster_Index::update_unlinked( $enr_2, array( 'status' => 'Pending graduation' ) ), WPCPM_Roster_Index::unlinked()[ $enr_2 ]['status'] ), array( true, 'Pending graduation' ) );
+ck( 'update_unlinked() takes a padded enr key and a padded rec key, as before', array(
+	WPCPM_Roster_Index::update_unlinked( " $enr_2\n", array( 'end' => '2026-07-01' ) ),
+	WPCPM_Roster_Index::update_unlinked( " $rec_w\n", array( 'end' => '2026-07-02' ) ),
+), array( true, true ) );
+ck( 'update_unlinked() refuses a malformed key and a key that is not a string', array(
+	WPCPM_Roster_Index::update_unlinked( 'enrSTUDENTB00001', array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update_unlinked( 'mntSTUDENTB000001', array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::update_unlinked( 12345678901234567, array( 'status' => 'Paused' ) ),
+	WPCPM_Roster_Index::unlinked()[ $enr_2 ]['status'],
+), array( false, false, false, 'Pending graduation' ) );
+
+// write_all() holds no Students key test of its own (plan 11, item 2): an enr row reaches it
+// through clean_rows() above, and a touched enr row is kept by keep_touched(), as a rec row is.
+WPCPM_Roster_Index::write_all( array( $inst_a => array( $sa( $rec_1 ) ) ), array(), array( $inst_a => array() ), array(), time() - 1 );
+ck( 'write_all() keeps an enr row written here since the run began, as it keeps a rec one',
+	array_keys( WPCPM_Roster_Index::rows( $inst_a ) ),
+	array( $rec_1, $enr_1, $enr_3, 'recSTUDENT0000040', 'recSTUDENT0000041', 'enrSTUDENTD000001' ) );
+
+// unlinked_for(): a student the sync placed from the reports side, whose report record ID is
+// the site's own key. Stand-ins for the accounts it walks: only the names it reads.
+if ( ! class_exists( 'WP_User', false ) ) {
+	class WP_User {
+		public $ID;
+		public $display_name;
+		public $user_email;
+		public function __construct( $id, $name, $email ) {
+			$this->ID           = $id;
+			$this->display_name = $name;
+			$this->user_email   = $email;
+		}
+		public function exists() { return $this->ID > 0; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Students_Sync', false ) ) {
+	class WPCPM_Students_Sync {
+		const META_PROGRAM     = 'wpcpm_student_program';
+		const META_MENTOR      = 'wpcpm_student_mentor';
+		const META_INSTITUTION = 'wpcpm_student_institution';
+	}
+}
+$GLOBALS['umeta'] = array();
+$GLOBALS['users'] = array();
+function get_user_meta( $id, $key, $single = false ) { return isset( $GLOBALS['umeta'][ $id ][ $key ] ) ? $GLOBALS['umeta'][ $id ][ $key ] : ''; }
+function get_users( $args ) {
+	return array_values( array_filter( $GLOBALS['users'], static function ( $user ) use ( $args ) {
+		return strtolower( (string) get_user_meta( $user->ID, $args['meta_key'], true ) ) === strtolower( (string) $args['meta_value'] );
+	} ) );
+}
+foreach ( array( 7 => array( 'Student A', $enr_r ), 8 => array( 'Student B', 'recREPORT00000009' ), 9 => array( 'Student C', 'enrREPORTA000000' ), 10 => array( 'Student D', " recREPORT00000010\n" ) ) as $id => $user ) {
+	$GLOBALS['users'][]  = new WP_User( $id, $user[0], 'student-' . $id . '@example.test' );
+	$GLOBALS['umeta'][ $id ] = array(
+		WPCPM_Students_Sync::META_INSTITUTION => $inst_a,
+		WPCPM_Students_Sync::META_PROGRAM     => array( 'institution_source' => 'reports', 'record_id' => $user[1], 'name' => $user[0] ),
+	);
+}
+$found = WPCPM_Roster_Index::unlinked_for( $inst_a );
+ck( 'unlinked_for() keeps an enr report ID and a rec one, drops a malformed one, and trims a padded one as before', array(
+	$found[7]['reports'],
+	$found[8]['reports'],
+	$found[9]['reports'],
+	$found[10]['reports'],
+), array( array( $enr_r ), array( 'recREPORT00000009' ), array(), array( 'recREPORT00000010' ) ) );
+ck( 'and its rows carry no Students record ID, as before', array_values( array_unique( array_column( $found, 'record_id' ) ) ), array( '' ) );
+
+restore_error_handler();
+ck( 'no warning on any of it: a report ID that is not a scalar is refused, never cast', $errors, array() );
+
+// The same suite without the keys class: every check above, on the fallback pattern.
+if ( ! $without_keys ) {
+	$child = array();
+	$code  = 1;
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' --without-keys 2>&1', $child, $code );
+	$last = (string) end( $child );
+	echo '       without the keys class: ' . $last . "\n";
+	foreach ( $child as $line ) {
+		if ( 0 === strpos( $line, 'FAIL' ) ) {
+			echo '       ' . $line . "\n";
+		}
+	}
+	ck( 'the whole suite passes without WPCPM_People_Keys loaded too (the fallback)', array( $code, 0 === strpos( $last, 'ALL PASS' ) ), array( 0, true ) );
+}
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

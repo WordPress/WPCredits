@@ -127,6 +127,60 @@ After an institutions sync, the site posts on Slack for each institution newly a
 - A **Confirmed on** date over 30 days ago is recorded silently. An empty date is announced.
 - Test institutions are never announced or counted. A refused message is sent again next run.
 
+#### The site's own record of students and mentors
+
+Since 1.123.114 the site can begin keeping its own record of students and mentors, in the background, beside Airtable. It is the first step of moving the two off Airtable. It is a **fill**, run by the students sync and the mentors sync, and it is off until someone ticks **Fill the site's record from Airtable at each sync** at `Settings > Advanced`. See [[The Advanced tab]].
+
+- Nothing a person sees reads this record until the move. A student, a mentor, a school or an Administrator sees the same pages, lists and emails with the box ticked as with it unticked.
+- A fill reads the Students, Students Reports, Feedback and Mentors tables to the last row. It writes the record only for rows that changed since the last fill, and then compares the record with what the site shows today.
+- It sends no email, makes no account, changes no role and writes nothing to Airtable.
+- Each sync does its own work first, and the fill follows as a last step, **Filling the site's record**. The run stays running until the fill ends.
+- A table that is read short, or that fails, writes nothing.
+- A row that has gone from Airtable stays on the site's record. The fill never deletes. It lists the row under *Gone from Airtable*, and leaves it.
+- With the box ticked, a student's report images are fetched into the site. They appear in the Media Library as private items, as the images a student uploads on the Student Report Card do.
+- A certificate code the fill finds is kept sealed. Nothing here prints one.
+
+##### The Students and mentors move card
+
+On the **Watch** view of the Administrator Dashboard. It reads the report the last fill stored, and builds nothing. It adds nothing to the **Watch** menu's count.
+
+- The number beside the title is how many rows block the move. The words after it say how many rows block it and how many are good to know. With none blocking: "Nothing blocks the move."
+- Before any fill has finished, the words are "No fill has run yet.", and the body says how to run one.
+- A blocking row is a table row with four columns. **Case** says what is wrong in words. **Who** is the student's or mentor's address, printed and never a link. **Airtable rows** are the record IDs of the rows involved. **What to do** says how to put it right.
+- Put a blocking row right in Airtable, as **What to do** says. The next fill compares again. The row leaves the card when the next complete fill finds it right.
+- **Good to know** is a closed fold under the table, with the same four columns. Its rows do not block the move. One kind is *Gone from Airtable*: the row stays on the site.
+- Under **Counts**: the students, the enrollments by state, the mentors by state, and the files listed and stored.
+- Under the counts, the last fill's facts. When it finished, whether it was complete and which tables it read, and the error it ended with when it ended with one.
+- Each table shows its first 50 rows. A line under it says how many more `wp wpcredits people_parity` lists.
+
+A fill that fails shows on this card, and not on the **Sync** tab. The sync's own run ends *done* all the same. Read the card's last lines when something looks wrong:
+
+- "The last fill was not complete: not every row of ... was read." The fill wrote nothing of what it could not read whole. The next complete fill of that group reads the rows again.
+- "The last fill was skipped: a fill was already running." Another fill held the lock. Nothing was written.
+- "The last fill ended with an error: ..." The sentence after it says why.
+- A row *Not compared yet* or *The last fill was not complete* in the table says the same of one group, until a complete fill of that group compares it.
+- The card shows the last fill that finished. While a fill is still running, the **Sync** tab shows its step, and the card still shows the one before, or "No fill has run yet."
+
+When a certificate code column was renamed in Airtable, the fill stops before it writes anything. The card says "A certificate code column read before is no longer in Airtable (...), so nothing was written.", with the column's name. Give the column its name back in Airtable. The next fill goes on. A column that is new does not stop a fill.
+
+##### The three commands
+
+All three print counts, and never a name, an address or a record ID. None sends an email, makes an account or writes to Airtable.
+
+- `wp wpcredits people_fill` runs both fills, students and mentors, to the end in one go, builds the report and prints the counts: the rows read from each table, the students, the enrollments and the mentor records by state, what was written and what was unchanged, the rows that block the move and the rows good to know, the files listed and stored, the certificate codes sealed and held, and the time taken. It runs whether or not the box is ticked. It lists the files of the Students Reports rows and fetches none. It refuses while another fill is running: "A fill is running. Wait until it finishes, then run the command again." A fill that did not complete prints only the rows read and the time, then the error.
+- `wp wpcredits people_fill --remove=<key>` takes one record off the site's record, by its key, which the card's **Airtable rows** column gives for a *Two records for one enrollment* row. Without `--yes` it says what would be removed, and removes nothing. With `--yes` the record is marked removed. Nothing is deleted. Run with `--user`, the account must be an Administrator's.
+- `wp wpcredits people_parity` prints the report the last fill stored, with the rows that block the move first, then those that are good to know, then every difference. `--counts` prints the counts alone. It builds nothing and writes nothing. With no report stored it says so.
+- `wp wpcredits people_import` reads the same four tables and plans what the record does not carry yet: a mentor application for each mentor at *Vetted - positive* who has none on the site. It asks for no fill, and prints counts only.
+
+`wp wpcredits people_import` in this release:
+
+- On the live site it writes nothing. Run it there with `--dry-run`. A run that writes is refused with "In this release the import writes only on a rehearsal copy. Run it with --dry-run here." A rehearsal copy is a copy of the site whose environment type is *local* or *development*. On a copy where **Make mentors from applications** is ticked, a run that writes is refused too.
+- A run that writes needs a fill complete within the last 30 minutes. Without `--yes` it prints what it would write and stops.
+- `--save=<file>` keeps what was read, as a file, for a rehearsal on a copy. The file holds personal data. Put it in a folder of your own that exists, outside the plugin's folder, WordPress's folder, the content and uploads folders and every repository. A folder inside a git work tree is refused. A name that is already there is refused, a link is refused, and nothing is written over. The file is made readable by your account alone.
+- On the live site a saved read goes to standard output only: `--save=-`, with `--dry-run`. It is not saved on the site, so nothing is left on the server's disk. Pipe it to a file on your own computer.
+- `--from=<file>` reads a saved file instead of Airtable. `--since-last` leaves out rows unchanged since the last run that wrote; it cannot be used with `--save`, because a saved read is whole. `--files` counts the report images of the rows read on any run that does not write, and fetches them on one that does, where the site may.
+- `--archive=<file>`, or `--archive=-` for standard output, is a run of its own with no other option. It writes the private archive of what does not come over, rows only. Keep it outside every repository too.
+
 #### Commands for the command line
 
 - `wp wpcredits sync_mentors` runs the mentors sync. Add `--dry-run` to change nothing, `--accept` to pass the count check once, `--restart` to start again during a run.
@@ -135,6 +189,7 @@ After an institutions sync, the site posts on Slack for each institution newly a
 - `wp wpcredits setting get <key>` prints a setting, a secret masked. `wp wpcredits setting set <key> <value>` changes it by the screen's rules; add `--dry-run` to only show the change. For a **Who is mailed** list, `everyone` means every Administrator.
 - Change a live setting one way at a time: an open settings tab saves its own copy.
 - `wp wpcredits setting set institutions_on_site on` (or `off`) asks the same questions as the **Advanced** tab's save. It is for the product owner: the screen is the way. See [[Let the site keep the record of institutions]].
+- `wp wpcredits people_fill`, `wp wpcredits people_parity` and `wp wpcredits people_import` work on the site's own record of students and mentors. See [[The site's own record of students and mentors]].
 - `wp wpcredits institutions_import` brings over what Airtable alone holds of the talks, once, before the switch. See [[Run the import from Airtable]].
 - `wp wpcredits start_pages` makes the Start here page (`/start-here/`) and the Team Matcher page (`/find-your-team/`), keeping pages that exist. The Team Matcher page needs the Find Your Team plugin active.
 
@@ -579,6 +634,7 @@ A card with a home in wp-admin ends its body with a link there. On **The program
 | **Sponsor terms ending** | Approved sponsors whose term ends in the next 60 days, soonest first |
 | **Syncs and health** | The syncs, each with an **Open** link to its screen; private storage; the last emails; **Locked accounts**, one account a line |
 | **Students gone quiet** | See below; shown only while **Daily list** is not *Off* |
+| **Students and mentors move** | Since 1.123.114. What the last fill of the site's own record of students and mentors found. See [[The site's own record of students and mentors]] |
 
 **Syncs and health** counts what needs a look:
 

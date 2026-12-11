@@ -2774,6 +2774,27 @@ class WPCPM_Settings_Screen {
 		);
 		WPCPM_Settings_Rows::close_row( $record, __( 'Off, the sync reads Airtable again and rewrites the site\'s list.', 'wpcredits-program-manager' ) );
 
+		// Whether each students and mentors sync also fills the site's own record of students and mentors (Students and
+		// mentors off Airtable, release 1), drawn as the row above is: the description's first sentence is the row's help,
+		// and its second goes in the row's Details fold before the off hint, as every row's help past its first sentence
+		// does. Release 2 puts the record's own switch beside it.
+		$filling = __( 'Students\' and mentors\' record, filling', 'wpcredits-program-manager' );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="people_shadow" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
+			esc_html( $filling ),
+			checked( ! empty( $settings['people_shadow'] ), true, false ),
+			esc_html__( 'Fill the site\'s record from Airtable at each sync', 'wpcredits-program-manager' ),
+			esc_html__( 'Each students and mentors sync also copies what Airtable holds into the site\'s own record of students and mentors, and compares the two.', 'wpcredits-program-manager' )
+		);
+		WPCPM_Settings_Rows::close_row(
+			$filling,
+			array(
+				__( 'No page reads that record until the move; the Watch view\'s card Students and mentors move shows what each fill found.', 'wpcredits-program-manager' ),
+				__( 'Off, the syncs read Airtable as they do now and fill nothing.', 'wpcredits-program-manager' ),
+			)
+		);
+
 		$stages = WPCPM_Settings_Choices::institution_stages( $settings );
 		$why    = WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings );
 

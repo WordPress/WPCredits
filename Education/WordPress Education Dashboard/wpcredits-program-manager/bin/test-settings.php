@@ -419,6 +419,7 @@ class WPCPM_Two_Factor {
  * settings, and which say where the Mentors table's statuses are.
  */
 class WPCPM_Mentors_Sync {
+	const OPT_STATE = 'wpcpm_mentors_state';
 	public static function is_record_id( $value ) { return (bool) preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $value ) ); }
 	public static function fields() {
 		return array( 'mentor_name' => 'Full Name', 'mentor_profile' => 'WordPress profile', 'mentor_status' => 'Status', 'report_status' => 'Status' );
@@ -2064,7 +2065,7 @@ $by_design = array(
 	'institutions'               => array( 'applications_enabled', 'import_enabled', 'institution_provision', 'institution_home', 'institution_on_inactive', 'agreement_review_days', 'agreement_notify', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days', 'report_notify', 'institution_areas', 'institution_regions' ),
 	'sponsors'                   => array( 'sponsor_applications_enabled', 'sponsor_home', 'sponsor_on_inactive', 'sponsor_notify', 'logo_max_kb', 'tools_students', 'tools_mentors', 'offer_low_stock', 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
-	'advanced'                   => array( 'institutions_on_site', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'advanced'                   => array( 'institutions_on_site', 'people_shadow', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'tool:mentor-status-checker' => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 	'tool:handbook'              => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'handbook_' ) || 0 === strpos( $key, 'tutor_' ); } ) ),
@@ -3619,14 +3620,15 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 
 ck( 'and no tab of the screen gives two of its elements one id', $twice, array() );
 
-// The Advanced tab: the eleven settings that had no control on any screen and the switch of the
-// institutions' record (R2), each drawn with the value stored, and each held by its Save to the rule
-// `WPCPM_Settings::save()` always held it to. The switch is ticked in the probe, off its default.
+// The Advanced tab: the eleven settings that had no control on any screen, the switch of the
+// institutions' record (R2) and the fill's (People R1), each drawn with the value stored, and each held
+// by its Save to the rule `WPCPM_Settings::save()` always held it to. The switches are ticked in the
+// probe, off their defaults.
 $advanced = WPCPM_Settings::scope_keys( 'advanced' );
 
 store_settings( $defaults );
 
-$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1' ) ), array_flip( $advanced ) ), 'advanced' );
+$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1' ) ), array_flip( $advanced ) ), 'advanced' );
 $advanced_html = draw_settings( 'advanced' );
 $drawn         = array();
 $want          = array();
@@ -3644,9 +3646,9 @@ foreach ( $advanced as $key ) {
 	}
 }
 
-ck( 'the Advanced tab draws each of its twelve settings with the value stored, none of them the default',
+ck( 'the Advanced tab draws each of its thirteen settings with the value stored, none of them the default',
     array( count( $drawn ), $drawn, $still_default ),
-    array( 12, $want, array() ) );
+    array( 13, $want, array() ) );
 
 store_settings( $defaults );
 
@@ -3676,6 +3678,7 @@ ck( 'Save on the Advanced tab holds each setting to its rule: a blank starting s
             'institution_new_stage'         => 'First Contact Made',
             'institution_active_stages'     => array( 'Confirmed', 'Student' ),
             'institutions_on_site'          => false,
+            'people_shadow'                 => false,
             'application_spam_days'         => 1,
             'application_rejected_days'     => 3650,
             'application_approved_days'     => 0,
@@ -3914,6 +3917,96 @@ $GLOBALS['move_answer']     = true;
 $GLOBALS['move_asked']      = 0;
 $GLOBALS['debts_forgotten'] = array();
 unset( $GLOBALS['signed_in'] );
+store_settings( $defaults );
+
+// The fill of the site's record of students and mentors (People R1, A16a): one switch, off by default and kept off
+// on the live site until the product owner turns it on, in the Advanced scope alone, right after the institutions'
+// record; drawn as one checkbox row in the Pipeline stages section, right after that row and the same way. A Save of
+// the tab turns it on or off; a save of another tab, a patch or a save of every scope that does not name it leaves it.
+$shadow_scopes = array();
+
+foreach ( $scopes as $scope => $keys ) {
+	if ( in_array( 'people_shadow', $keys, true ) ) {
+		$shadow_scopes[] = $scope;
+	}
+}
+
+$shadow_advanced = WPCPM_Settings::scope_keys( 'advanced' );
+
+ck( 'people_shadow is false by default, in the advanced scope alone, and listed right after institutions_on_site',
+    array(
+        array_key_exists( 'people_shadow', $defaults ) ? $defaults['people_shadow'] : null,
+        $shadow_scopes,
+        array_slice( $shadow_advanced, (int) array_search( 'institutions_on_site', $shadow_advanced, true ), 2 ),
+    ),
+    array( false, array( 'advanced' ), array( 'institutions_on_site', 'people_shadow' ) ) );
+
+store_settings( $defaults );
+
+$shadow_html  = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
+$shadow_label = 'Students\' and mentors\' record, filling';
+// The description's two sentences: the first is the row's one sentence of help, and the second is in its fold,
+// before the off hint, as the institutions' record row keeps its design's second sentence.
+$shadow_row   = '<tr><th scope="row">Students\' and mentors\' record, filling</th><td><label><input type="checkbox" name="people_shadow" value="1"> Fill the site\'s record from Airtable at each sync</label><p class="description">Each students and mentors sync also copies what Airtable holds into the site\'s own record of students and mentors, and compares the two.</p>';
+$shadow_at    = strpos( $shadow_html, $shadow_row );
+$record_at    = strpos( $shadow_html, '<tr><th scope="row">Institutions\' record</th>' );
+$stage_at     = strpos( $shadow_html, 'name="institution_new_stage"' );
+$pipeline_at  = strpos( $shadow_html, '>Pipeline stages<' );
+$rows_between = false !== $record_at && false !== $shadow_at ? substr_count( substr( $shadow_html, $record_at, $shadow_at - $record_at ), '<tr' ) : -1;
+
+ck( 'the Advanced tab draws one people_shadow row, its label, its box unticked, its description and its hint letter for letter',
+    array(
+        substr_count( $shadow_html, 'name="people_shadow"' ),
+        false !== $shadow_at,
+        1 === preg_match( '#name="people_shadow" value="1"> Fill the site\'s record from Airtable at each sync</label><p class="description">[^<]*</p><details[^>]*>.*?<p>No page reads that record until the move; the Watch view\'s card Students and mentors move shows what each fill found\.</p><p>Off, the syncs read Airtable as they do now and fill nothing\.</p></details>\s*</td></tr>#s', $shadow_html ),
+        false !== strpos( $shadow_html, 'about ' . $shadow_label ),
+    ),
+    array( 1, true, true, true ) );
+
+ck( 'in the Pipeline stages section, right after the Institutions\' record row and before the starting stage',
+    array( false !== $pipeline_at && $pipeline_at < $record_at, $record_at < $shadow_at, $shadow_at < $stage_at, $rows_between ),
+    array( true, true, true, 1 ) );
+
+press_tab( 'advanced', array( 'people_shadow' => '1' ) );
+$shadow_on = WPCPM_Settings::get()['people_shadow'];
+$shadow_drawn_on = 1 === preg_match( '#name="people_shadow" value="1" checked#', draw_settings( 'advanced' ) );
+WPCPM_Settings::save( array( 'base_id' => 'appPROBE0000000004' ) );
+$shadow_kept_save = WPCPM_Settings::get()['people_shadow'];
+WPCPM_Settings::patch( array( 'agreement_max_mb' => 21 ) );
+$shadow_kept_patch = WPCPM_Settings::get()['people_shadow'];
+$shadow_kept_tabs  = array();
+
+foreach ( array_keys( $scopes ) as $scope ) {
+	if ( 'advanced' !== $scope ) {
+		WPCPM_Settings::save( array(), $scope );
+		$shadow_kept_tabs[ $scope ] = WPCPM_Settings::get()['people_shadow'];
+	}
+}
+
+press_tab( 'institutions', array() );
+$shadow_kept_tab = WPCPM_Settings::get()['people_shadow'];
+press_tab( 'advanced', array() );
+$shadow_off = WPCPM_Settings::get()['people_shadow'];
+
+ck( 'a Save of the Advanced tab with the box ticked stores true and draws it ticked; a save of every scope, a patch, a save of each other scope and a Save of another tab leave it; a Save with the box unticked stores false',
+    array( $shadow_on, $shadow_drawn_on, $shadow_kept_save, $shadow_kept_patch, array_unique( array_values( $shadow_kept_tabs ) ), $shadow_kept_tab, $shadow_off ),
+    array( true, true, true, true, array( true ), true, false ) );
+
+WPCPM_Settings::save( array( 'people_shadow' => 'yes' ), 'advanced' );
+$shadow_text = WPCPM_Settings::get()['people_shadow'];
+WPCPM_Settings::save( array( 'people_shadow' => '' ), 'advanced' );
+$shadow_blank = WPCPM_Settings::get()['people_shadow'];
+WPCPM_Settings::patch( array( 'people_shadow' => 1 ) );
+$shadow_patched = WPCPM_Settings::get()['people_shadow'];
+
+ck( 'it saves as a boolean, whatever is posted for it, through a scope\'s save and through a patch',
+    array( $shadow_text, $shadow_blank, $shadow_patched ),
+    array( true, false, true ) );
+
+ck( 'turning it on asks nothing of the institutions\' record: the switch of the institutions\' record is not asked',
+    array( $GLOBALS['move_asked'], WPCPM_Settings::get()['institutions_on_site'] ),
+    array( 0, false ) );
+
 store_settings( $defaults );
 
 // Where each Save goes: back to the tab it was pressed on, and from a tool's Settings section to the
@@ -6081,6 +6174,62 @@ ck( 'the Institutions tab draws the Areas section after Applications and enrollm
     array( strpos( $drawn, 'Applications and enrollment' ) < strpos( $drawn, 'Areas of responsibility' ), strpos( $drawn, 'Areas of responsibility' ) < strpos( $drawn, 'Landing page' ) ),
     array( true, true ) );
 ck( 'in the settings form, with the areas\' own fields', array( false !== strpos( $drawn, 'name="institution_areas[regions][europe]"' ), false !== strpos( $drawn, 'name="institution_regions[move_region]"' ) ), array( true, true ) );
+
+echo "\n=== The whole-branch review: turning people_shadow off clears the fill's staging (item 160) ===\n";
+
+// The fill and the students sync, stood in only from here, inside a condition, so no save above meets them: the fill
+// records the groups whose staging it is asked to clear; the sync gives its state option's name.
+if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
+	class WPCPM_People_Fill {
+		public static $cleared = array();
+		public static function clear_stage( $group = '' ): void { self::$cleared[] = (string) $group; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Students_Sync' ) ) {
+	class WPCPM_Students_Sync {
+		const OPT_STATE = 'wpcpm_students_state';
+	}
+}
+
+/**
+ * The groups whose staging a change of people_shadow clears, with the two syncs' states as given.
+ *
+ * @param bool        $from     The setting before.
+ * @param bool        $to       The setting after.
+ * @param string|null $students The students sync's phase, or null for no run.
+ * @param string|null $mentors  The mentors sync's phase, or null for no run.
+ * @param string      $how      'tab' (the Advanced tab's Save), 'scope' (a save of the scope) or 'patch'.
+ * @return string[]
+ */
+function w1b_cleared( $from, $to, $students = null, $mentors = null, $how = 'tab' ) {
+	WPCPM_Settings::patch( array( 'people_shadow' => $from ) );
+	unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ], $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] );
+	foreach ( array( WPCPM_Students_Sync::OPT_STATE => $students, WPCPM_Mentors_Sync::OPT_STATE => $mentors ) as $option => $phase ) {
+		if ( null !== $phase ) {
+			$GLOBALS['opts'][ $option ] = array( 'phase' => $phase, 'started' => time(), 'touched' => time() );
+		}
+	}
+	WPCPM_People_Fill::$cleared = array();
+	if ( 'patch' === $how ) {
+		WPCPM_Settings::patch( array( 'people_shadow' => $to ) );
+	} elseif ( 'scope' === $how ) {
+		WPCPM_Settings::save( array( 'people_shadow' => $to ? '1' : '' ), 'advanced' );
+	} else {
+		press_tab( 'advanced', $to ? array( 'people_shadow' => '1' ) : array() );
+	}
+	$cleared = WPCPM_People_Fill::$cleared;
+	unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ], $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] );
+	return $cleared;
+}
+
+ck( 'turned off by the Advanced tab\'s Save with no sync at its record phase: both groups\' staging is cleared', w1b_cleared( true, false ), array( 'students', 'mentors' ) );
+ck( 'the same through a save of the scope and through a patch', array( w1b_cleared( true, false, null, null, 'scope' ), w1b_cleared( true, false, null, null, 'patch' ) ), array( array( 'students', 'mentors' ), array( 'students', 'mentors' ) ) );
+ck( 'a sync at another phase is no reason to keep its staging', w1b_cleared( true, false, 'provision', 'assign' ), array( 'students', 'mentors' ) );
+ck( 'the students sync at its record phase: its staging is left to that run, the mentors\' cleared', w1b_cleared( true, false, 'record' ), array( 'mentors' ) );
+ck( 'the mentors sync at its record phase: its staging is left to that run, the students\' cleared', w1b_cleared( true, false, null, 'record' ), array( 'students' ) );
+ck( 'both at their record phase: nothing is cleared', w1b_cleared( true, false, 'record', 'record' ), array() );
+ck( 'already off, turned on, or left on: a save clears nothing', array( w1b_cleared( false, false ), w1b_cleared( false, true ), w1b_cleared( true, true ), w1b_cleared( false, false, null, null, 'patch' ) ), array( array(), array(), array(), array() ) );
+WPCPM_Settings::patch( array( 'people_shadow' => false ) );
 
 /* ---- the persona's last change, under its field (1.123.110) ---------------------------------------- */
 

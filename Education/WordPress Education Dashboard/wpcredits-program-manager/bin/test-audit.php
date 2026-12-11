@@ -134,7 +134,7 @@ echo "\n=== The institution writer is unchanged ===\n";
 $inst = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'member_added', 'institution' => $I, 'message' => 'x' ) ) );
 ck( 'an institution row carries the institution key', get_post_meta( $inst, WPCPM_Institution_Audit::META_INSTITUTION, true ), $I );
 ck( 'and no sponsor key', isset( $GLOBALS['pmeta'][ $inst ][ WPCPM_Institution_Audit::META_SPONSOR ] ), false );
-ck( 'the grounds a row may carry, a tutor\'s among them since Institutions release 1', WPCPM_Institution_Audit::grounds(), array( 'manager', 'member', 'tutor', 'system' ) );
+ck( 'the grounds a row may carry, a tutor\'s among them since Institutions release 1, and a student\'s appended since People release 1', WPCPM_Institution_Audit::grounds(), array( 'manager', 'member', 'tutor', 'system', 'student' ) );
 $tutor_row = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'member_added', 'institution' => $I, 'message' => 'x', 'ground' => 'tutor' ) ) );
 ck( 'a row on the tutor ground is written, and keeps it', is_int( $tutor_row ) ? get_post_meta( $tutor_row, WPCPM_Institution_Audit::META_GROUND, true ) : 'no row', 'tutor' );
 $inst_bad = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'x', 'institution' => '' ) ) );
@@ -336,6 +336,131 @@ ck( 'no institution, sponsor, lead or call reader lists a read', array(
 	in_array( $t1, array_column( WPCPM_Institution_Audit::entries_for_lead( 'lead-41', 0 ), 'id' ), true ),
 ), array( false, false, false, false, false ) );
 ck( 'and the institution reader, asked for the same record ID, lists none of them', WPCPM_Institution_Audit::entries_for( $T, 0 ), array() );
+
+echo "\n=== An enrollment's and a mentor record's history (People release 1, task A6) ===\n";
+
+// The two new keys and the seven kinds. Asked through guards, so a missing constant or writer fails these checks
+// rather than ending the run. WPCPM_People_Keys is never loaded in this suite, so the key checks prove the fallback
+// patterns, a literal copy of 4.2's.
+$aud      = 'WPCPM_Institution_Audit';
+$constant = static function ( $name ) use ( $aud ) {
+	return defined( $aud . '::' . $name ) ? constant( $aud . '::' . $name ) : null;
+};
+ck(
+	'the two keys, the student ground and the seven kinds hold their strings (4.1)',
+	array(
+		$constant( 'META_ENROLLMENT' ),
+		$constant( 'META_MENTOR_REC' ),
+		$constant( 'GROUND_STUDENT' ),
+		$constant( 'KIND_ENROLLMENT_MOVED' ),
+		$constant( 'KIND_ENROLLMENT_CHANGED' ),
+		$constant( 'KIND_ENROLLMENT_FILLED' ),
+		$constant( 'KIND_ENROLLMENT_IMPORTED' ),
+		$constant( 'KIND_MENTOR_REC_CHANGED' ),
+		$constant( 'KIND_PEOPLE_FROZEN' ),
+		$constant( 'KIND_PEOPLE_MOVED' ),
+	),
+	array( '_wpcpm_log_enrollment', '_wpcpm_log_mentor_rec', 'student', 'enrollment_moved', 'enrollment_changed', 'enrollment_filled', 'enrollment_imported', 'mentor_rec_changed', 'people_frozen', 'people_moved' )
+);
+ck( 'class_exists( WPCPM_People_Keys ) is false here, so the fallback patterns answer', class_exists( 'WPCPM_People_Keys' ), false );
+
+$enr_write = static function ( array $entry ) use ( $aud ) {
+	return method_exists( $aud, 'record_enrollment' ) ? $aud::record_enrollment( $entry ) : new WP_Error( 'no_writer', 'record_enrollment() is not there' );
+};
+$enr_read  = static function ( $key, $limit = 50 ) use ( $aud ) {
+	return method_exists( $aud, 'entries_for_enrollment' ) ? $aud::entries_for_enrollment( $key, $limit ) : array();
+};
+$mrec_write = static function ( array $entry ) use ( $aud ) {
+	return method_exists( $aud, 'record_mentor_rec' ) ? $aud::record_mentor_rec( $entry ) : new WP_Error( 'no_writer', 'record_mentor_rec() is not there' );
+};
+$mrec_read  = static function ( $key, $limit = 50 ) use ( $aud ) {
+	return method_exists( $aud, 'entries_for_mentor_rec' ) ? $aud::entries_for_mentor_rec( $key, $limit ) : array();
+};
+$code_of    = static function ( $answer ) {
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
+};
+$keys_on    = static function ( $id ) {
+	$on = array();
+	foreach ( array( 'META_INSTITUTION', 'META_SPONSOR', 'META_PROGRAM', 'META_MCP', 'META_LEAD', 'META_TUTOR', 'META_ENROLLMENT', 'META_MENTOR_REC' ) as $name ) {
+		$meta = defined( 'WPCPM_Institution_Audit::' . $name ) ? constant( 'WPCPM_Institution_Audit::' . $name ) : '_none_' . $name;
+		if ( isset( $GLOBALS['pmeta'][ $id ][ $meta ] ) ) {
+			$on[] = $name;
+		}
+	}
+	return $on;
+};
+
+$E   = 'enrSITE00000000A1';
+$E2  = 'recSTUREPORT0000A';
+$M   = 'mntSITE00000000A1';
+$e1  = $enr_write( array( 'kind' => 'enrollment_moved', 'enrollment' => $E, 'subject' => $E, 'actor' => 3, 'ground' => 'manager', 'message' => 'Moved from Enrolled to Paused.', 'data' => array( 'from' => 'enrolled', 'to' => 'paused', 'reason' => '' ) ) );
+$e2  = $enr_write( array( 'kind' => 'enrollment_moved', 'enrollment' => $E, 'subject' => $E, 'actor' => 0, 'ground' => 'student', 'evidence' => 'index', 'message' => 'Moved from Enrolled to Pending graduation.' ) );
+$e3  = $enr_write( array( 'kind' => 'enrollment_changed', 'enrollment' => $E2, 'subject' => $E2, 'actor' => 3, 'ground' => 'manager', 'message' => 'Mentor changed.' ) );
+ck( 'record_enrollment() of an enr key writes a row, under the enrollment key alone', is_int( $e1 ) ? array( get_post_meta( $e1, '_wpcpm_log_enrollment', true ), $keys_on( $e1 ) ) : $code_of( $e1 ), array( $E, array( 'META_ENROLLMENT' ) ) );
+ck( 'and a key kept from Airtable, rec and 14 characters, too', is_int( $e3 ) ? get_post_meta( $e3, '_wpcpm_log_enrollment', true ) : $code_of( $e3 ), $E2 );
+ck( 'evidence is live when the entry gives none, and kept as given when it gives one', array( is_int( $e1 ) ? get_post_meta( $e1, WPCPM_Institution_Audit::META_EVIDENCE, true ) : 'no row', is_int( $e2 ) ? get_post_meta( $e2, WPCPM_Institution_Audit::META_EVIDENCE, true ) : 'no row' ), array( 'live', 'index' ) );
+ck( 'a row on the student ground is written, and keeps it', is_int( $e2 ) ? get_post_meta( $e2, WPCPM_Institution_Audit::META_GROUND, true ) : $code_of( $e2 ), 'student' );
+$read_e = $enr_read( $E );
+ck( 'entries_for_enrollment() reads that key\'s rows back, newest first, and no other key\'s', array_column( $read_e, 'id' ), array( $e2, $e1 ) );
+ck( 'each row in the shape entries_for() returns, with its kind, actor, ground, message and data', isset( $read_e[1] ) ? array( array_keys( $read_e[1] ) === array_keys( WPCPM_Institution_Audit::entries_for( $I )[0] ), $read_e[1]['kind'], $read_e[1]['actor'], $read_e[1]['ground'], $read_e[1]['evidence'], $read_e[1]['message'], $read_e[1]['data'] ) : 'no rows', array( true, 'enrollment_moved', 3, 'manager', 'live', 'Moved from Enrolled to Paused.', array( 'from' => 'enrolled', 'to' => 'paused', 'reason' => '' ) ) );
+ck( 'its limit caps it', array_column( $enr_read( $E, 1 ), 'id' ), array( $e2 ) );
+ck( 'a key in other letter case lists nothing, and a malformed key asks for nothing', array( $enr_read( strtolower( $E ) ), $enr_read( 'enr-not-a-key' ), $enr_read( array( $E ) ) ), array( array(), array(), array() ) );
+
+foreach (
+	array(
+		'none'              => null,
+		'a lead key'        => 'lead-41',
+		'a mentor key'      => $M,
+		'a short key'       => 'enrSITE0000000A1',
+		'a padded key'      => ' ' . $E,
+		'a trailing newline' => $E . "\n",
+		'not a string'      => array( $E ),
+	) as $why => $bad_key
+) {
+	ck( 'record_enrollment() refuses ' . $why . ', with its code and sentence', $code_of( $enr_write( array( 'kind' => 'enrollment_moved', 'enrollment' => $bad_key, 'ground' => 'manager' ) ) ), array( 'wpcpm_audit_enrollment', 'An audit row needs the enrollment it is about.' ) );
+}
+ck( 'and the ground is still checked', $code_of( $enr_write( array( 'kind' => 'enrollment_moved', 'enrollment' => $E, 'ground' => 'nobody' ) ) )[0] ?? null, 'wpcpm_audit_ground' );
+
+$m1 = $mrec_write( array( 'kind' => 'mentor_rec_changed', 'mentor_rec' => $M, 'subject' => $M, 'actor' => 0, 'ground' => 'system', 'message' => 'Filled.', 'data' => array( 'fields' => array( 'name' ) ) ) );
+$m2 = $mrec_write( array( 'kind' => 'mentor_rec_changed', 'mentor_rec' => 'recMENTOR00000001', 'subject' => 'recMENTOR00000001', 'actor' => 0, 'ground' => 'system', 'message' => 'Filled.' ) );
+ck( 'record_mentor_rec() of an mnt key writes a row under the mentor record key alone, evidence live', is_int( $m1 ) ? array( get_post_meta( $m1, '_wpcpm_log_mentor_rec', true ), $keys_on( $m1 ), get_post_meta( $m1, WPCPM_Institution_Audit::META_EVIDENCE, true ) ) : $code_of( $m1 ), array( $M, array( 'META_MENTOR_REC' ), 'live' ) );
+ck( 'entries_for_mentor_rec() reads it back, and only that key\'s rows', array( array_column( $mrec_read( $M ), 'id' ), array_column( $mrec_read( 'recMENTOR00000001' ), 'id' ) ), array( array( $m1 ), array( $m2 ) ) );
+foreach ( array( 'none' => null, 'an enrollment key' => $E, 'a sponsor key' => 'spoAAAA0000000001', 'not a string' => 7 ) as $why => $bad_key ) {
+	ck( 'record_mentor_rec() refuses ' . $why . ', with its code and sentence', $code_of( $mrec_write( array( 'kind' => 'mentor_rec_changed', 'mentor_rec' => $bad_key, 'ground' => 'system' ) ) ), array( 'wpcpm_audit_mentor_rec', 'An audit row needs the mentor record it is about.' ) );
+}
+
+ck( 'no reader of another key lists an enrollment\'s or a mentor record\'s row', array(
+	in_array( $e1, array_column( WPCPM_Institution_Audit::entries_for( $E, 0 ), 'id' ), true ),
+	in_array( $e3, array_column( WPCPM_Institution_Audit::entries_for( $E2, 0 ), 'id' ), true ),
+	in_array( $e1, array_column( WPCPM_Institution_Audit::entries_for( $I, 0 ), 'id' ), true ),
+	in_array( $m2, array_column( WPCPM_Institution_Audit::entries_for( 'recMENTOR00000001', 0 ), 'id' ), true ),
+	in_array( $m2, array_column( WPCPM_Institution_Audit::entries_for_sponsor( 'recMENTOR00000001', 0 ), 'id' ), true ),
+	in_array( $e1, array_column( WPCPM_Institution_Audit::sponsor_entries( '', 0 ), 'id' ), true ),
+	in_array( $e1, array_column( WPCPM_Institution_Audit::mcp_entries( 0 ), 'id' ), true ),
+	in_array( $e3, array_column( WPCPM_Institution_Audit::tutor_reads( $E2, 0 ), 'id' ), true ),
+	in_array( $m1, array_column( $enr_read( $E ), 'id' ), true ),
+	in_array( $e1, array_column( $mrec_read( $M ), 'id' ), true ),
+), array_fill( 0, 10, false ) );
+ck( 'and entries_for() of an institution lists none of them, and every one was written', array( array_values( array_intersect( array_filter( array( $e1, $e2, $e3, $m1, $m2 ), 'is_int' ), array_column( WPCPM_Institution_Audit::entries_for( $I, 0 ), 'id' ) ) ), count( array_filter( array( $e1, $e2, $e3, $m1, $m2 ), 'is_int' ) ) ), array( array(), 5 ) );
+
+// The student ground opens no institution door: the two callers that accept any listed ground take theirs from
+// WPCPM_Institution_Policy, which never gives `student`, and no institution file names it as a ground. Read off the
+// source with comments removed; `'student'` as a subject type (passed to subject()) is not a ground and not matched.
+// The audit file is one of them by its name and defines the constant: it is read apart, and may hold the token in
+// its definition and in grounds() alone.
+$named = array();
+foreach ( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ) as $file ) {
+	$code = (string) preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', (string) file_get_contents( $file ) );
+	if ( 'class-wpcpm-institution-audit.php' === basename( $file ) ) {
+		$code = str_replace( array( "const GROUND_STUDENT = 'student';", 'self::GROUND_STUDENT )' ), '', $code );
+	}
+	if ( false !== strpos( $code, 'GROUND_STUDENT' ) || 1 === preg_match( "/'ground'\s*=>\s*'student'/", $code ) ) {
+		$named[] = basename( $file );
+	}
+}
+ck( 'no file includes/modules/class-wpcpm-institution-*.php holds GROUND_STUDENT or a \'ground\' => \'student\' pair, but the audit\'s definition and its grounds()', $named, array() );
+ck( 'the source check reads files: the institution files are there, the audit among them', count( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ) ) > 20 && in_array( 'class-wpcpm-institution-audit.php', array_map( 'basename', glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ) ), true ), true );
+ck( 'and the check would see the pair: it matches a planted line', 1 === preg_match( "/'ground'\s*=>\s*'student'/", "array( 'ground'  =>  'student' )" ), true );
 
 echo "\n=== A save of the AI Mentor's persona ===\n";
 

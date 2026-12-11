@@ -96,10 +96,19 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-st
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-module.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sync-module.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-sync-guard.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-keys.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-records.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-person-notes.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-files.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-views.php';
 // Before the modules that use it: PHP declares a class only once the traits it uses are declared.
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-sync.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollments.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-fill.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-dashboard.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-feedback.php';
@@ -177,6 +186,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-seed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-move.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-history.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-student-form.php';
@@ -281,6 +293,14 @@ flush_rewrite_rules();
 // says which institution a student belongs to. Both are the plugin's own cache of a fact
 // Airtable holds; the accounts they describe are people and are left alone.
 WPCPM_Roster_Index::delete_all();
+// The enrollments, the mentor records and the person notes (People release 1), a removed one of each included:
+// each class's `delete_all()` names both its statuses, `private` and `wpcpm_removed`. The status is registered first:
+// a query keeps only the statuses registered when it runs and drops the rest without a word, and this request runs no
+// init, so without it every removed one would stay behind.
+WPCPM_Enrollments::register_post_status();
+WPCPM_Enrollments::delete_all();
+WPCPM_Mentor_Records::delete_all();
+WPCPM_Person_Notes::delete_all();
 delete_metadata( 'user', 0, WPCPM_Students_Sync::META_INSTITUTION, '', true );
 // The three keys an activation of a mentor application leaves on the account it made a mentor
 // (1.122.33): that its Mentors row is still to be written, when it was made, and why its invitation
@@ -376,6 +396,13 @@ delete_metadata( 'user', 0, 'wpcpm_student_modules', '', true );
 // wp-admin, where what else uses them is visible.
 delete_metadata( 'user', 0, WPCPM_Student_Report_Form::META_IMAGES, '', true );
 
+// The Students Reports files fetched from the base (People release 1): every stored file other than an image is
+// forgotten from the private store, which itself stays for the agreements' records, and then the class's option goes.
+// It runs before the option sweep below because that option, `WPCPM_People_Files::OPT`, is the only list of those
+// files: once the `wpcpm_people_` prefix has swept it, nothing would say which stored files are students'. The images
+// stay, private Media Library attachments like every other file this plugin put there.
+WPCPM_People_Files::delete_all();
+
 // Every institution's module order (1.96.4), and every Track Builder form (1.101.0), a form the
 // index lost track of included: `WPCPM_Track_Store::delete_all()` below finds forms through the
 // posts and the index only. And the copies of a Learn course and of a course's structure the
@@ -392,8 +419,10 @@ delete_metadata( 'user', 0, WPCPM_Student_Report_Form::META_IMAGES, '', true );
 // its Institution Dashboard's three in. And the lock a company's interest in a mentor is filed under
 // (1.123.58), one row per sponsor and mentor. And the locks the Airtable copy holds (Institutions release 2):
 // the one its list of pending copies is written under, and one per school while its copy is written. And the
-// lock a lead is promoted under (Institutions release 2), one row per lead.
-foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, WPCPM_Institution_Copy::LOCK, WPCPM_Institution_Leads::LOCK_PREFIX ) as $wpcpm_prefix ) {
+// lock a lead is promoted under (Institutions release 2), one row per lead. And People release 1's options, every one
+// named `wpcpm_people_` (the list view, the fill's staging pages, its runs and its lock, the parity report, the file
+// progress, the import's last read), and the person's lock, one row per account or address.
+foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, WPCPM_Institution_Copy::LOCK, WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX ) as $wpcpm_prefix ) {
 	foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $wpcpm_prefix ) . '%' ) ) as $wpcpm_swept_option ) {
 		delete_option( $wpcpm_swept_option );
 	}

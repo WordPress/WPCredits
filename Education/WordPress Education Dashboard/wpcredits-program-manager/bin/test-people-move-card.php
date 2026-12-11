@@ -1,0 +1,699 @@
+<?php
+/**
+ * WPCPM_People_Move_Card: the Watch view's card "Students and mentors move" (People R1, task A20; design 9.4, 6.2,
+ * 6.3 and 8.2).
+ *
+ * What each block pins, and why:
+ *
+ * - **The phrase is two counted parts**, each with its own singular and plural, joined by a comma and a space; before
+ *   any fill it says no fill has run yet.
+ * - **The blocking rows are a table of four columns** (Case, Who, Airtable rows, What to do), drawn first; the rows that
+ *   do not block are the same table inside a closed inner fold "Good to know". The "What to do" cell is the row's own
+ *   note when the fill wrote one, else the card's words for the case. A case the card does not know is "Something else"
+ *   with the row's note: no case code is ever printed.
+ * - **The counts and the last fill's facts** follow: students, enrollments by state (each state's one words), mentors
+ *   by state, files listed and stored; when the last fill finished, in UTC as design 8.2 writes a time, whether it was
+ *   complete, and its error or that it was skipped.
+ * - **With nothing blocking**, the card says so with the time of the last fill, and draws no table of blocking rows.
+ * - **Nothing links**: no `airtable.com`, no link at all; every value the report holds is escaped.
+ * - **The markup is the shared parts' only**: every class it prints is dressed by `assets/css/parts.css`, but for the
+ *   section's own page class, which the shell takes from the Administrator Dashboard's other cards.
+ * - **The words follow the copy rules**: no sentence starts with "Please", the role is named "Administrators" or not at
+ *   all, plain hyphens.
+ *
+ * The suite hands `render()` arrays: it needs no `WPCPM_People_Parity`.
+ *
+ * Run: php bin/test-people-move-card.php
+ *
+ * @package WPCreditsProgramManager
+ */
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit( 1 );
+}
+
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
+define( 'WPCPM_VERSION', 'test' );
+
+$GLOBALS['domains'] = array();
+
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_url( $url ) {
+	$url = str_replace( ' ', '%20', ltrim( (string) $url ) );
+	$url = (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\\x80-\\xff]|i', '', $url );
+	return str_replace( array( '&', "'" ), array( '&#038;', '&#039;' ), $url );
+}
+function sanitize_html_class( $c ) { return (string) preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $c ); }
+function number_format_i18n( $n, $d = 0 ) { return number_format( (float) $n, (int) $d ); }
+function is_admin() { return false; }
+// Every translated string records its domain, so a string without the plugin's shows.
+function __( $s, $d = null ) { $GLOBALS['domains'][] = $d; return $s; }
+function esc_html__( $s, $d = null ) { return esc_html( __( $s, $d ) ); }
+function _n( $single, $plural, $n, $d = null ) { $GLOBALS['domains'][] = $d; return 1 === (int) $n ? $single : $plural; }
+// Core's wp_sprintf() for its list, '%l', in English: "A and B", "A, B, and C".
+function wp_sprintf( $pattern, ...$args ) {
+	if ( '%l' !== $pattern ) {
+		return vsprintf( $pattern, $args );
+	}
+	$list = array_values( (array) $args[0] );
+	if ( count( $list ) < 3 ) {
+		return implode( ' and ', $list );
+	}
+	$last = array_pop( $list );
+	return implode( ', ', $list ) . ', and ' . $last;
+}
+// Core's wp_date() in English: the format on the zone given.
+function wp_date( $format, $time = null, $zone = null ) {
+	$date = new DateTime( '@' . (int) $time );
+	$date->setTimezone( $zone instanceof DateTimeZone ? $zone : new DateTimeZone( 'Europe/Warsaw' ) );
+	return $date->format( (string) $format );
+}
+
+require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-administrators-cards.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollment-states.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-fill.php';
+
+// Loaded only when it is there, so that before the class exists its checks fail as checks.
+$card_file = __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( $card_file ) ) {
+	require_once $card_file;
+}
+
+$fail   = 0;
+$checks = 0;
+function ck( $label, $actual, $expected ) {
+	global $fail, $checks;
+	++$checks;
+	$ok = $actual === $expected;
+	if ( ! $ok ) {
+		$fail++;
+	}
+	echo ( $ok ? 'ok   ' : 'FAIL ' ) . $label . "\n";
+	if ( ! $ok ) {
+		echo '     expected: ' . var_export( $expected, true ) . "\n     actual:   " . var_export( $actual, true ) . "\n";
+	}
+}
+function has( $html, $needle ) { return false !== strpos( (string) $html, (string) $needle ); }
+function before_in( $html, $a, $b ) {
+	$at = strpos( (string) $html, (string) $a );
+	$bt = strpos( (string) $html, (string) $b );
+	return false !== $at && false !== $bt && $at < $bt;
+}
+
+$loaded = class_exists( 'WPCPM_People_Move_Card' );
+ck( 'the class is there, with its card key people-move', array( $loaded, $loaded ? WPCPM_People_Move_Card::CARD : null ), array( true, 'people-move' ) );
+
+if ( ! $loaded ) {
+	echo "\n$fail of $checks checks FAILED\n";
+	exit( 1 );
+}
+
+/**
+ * The card as the Watch view draws it: on the shared parts (the Administrator Dashboard's surface), folded as every
+ * Watch card is.
+ *
+ * @param array $report The report.
+ * @param bool  $parts  Whether the surface is on the parts.
+ * @return string
+ */
+function card( array $report, $parts = true ) {
+	WPCPM_Dashboard_Card::forget();
+	WPCPM_UI::enter( $parts ? 'administrator' : 'nowhere' );
+	WPCPM_Dashboard_Card::fold( true );
+	ob_start();
+	WPCPM_People_Move_Card::render( $report );
+	$html = (string) ob_get_clean();
+	WPCPM_Dashboard_Card::fold( false );
+	WPCPM_UI::leave();
+	return $html;
+}
+
+function problem( $case, $blocks, $who, array $records, $note = '' ) {
+	return array(
+		'case'    => $case,
+		'blocks'  => $blocks,
+		'who'     => $who,
+		'records' => $records,
+		'note'    => $note,
+	);
+}
+
+// Friday 27 November 2026, 14:03 UTC: 15:03 on the site's clock in Warsaw, so a time on the site's zone shows. The hour
+// and "UTC" are held together by a no-break space, so "UTC." never falls alone on a line.
+$utc      = "Friday 27 November, 14:03\u{00A0}UTC";
+$finished = gmmktime( 14, 3, 0, 11, 27, 2026 );
+$fill     = array(
+	'started'   => $finished - 600,
+	'finished'  => $finished,
+	'groups'    => array( 'students', 'mentors' ),
+	'complete'  => true,
+	'short'     => array(),
+	'written'   => 40,
+	'unchanged' => 2,
+	'error'     => '',
+	'skipped'   => false,
+);
+$counts   = array(
+	'persons'          => 12,
+	'by_state'         => array(
+		'graduated' => 4,
+		'enrolled'  => 7,
+		'pending'   => 1,
+	),
+	'mentors_by_state' => array(
+		'inactive' => 1,
+		'active'   => 3,
+	),
+);
+$files    = array(
+	'Screenshot 1' => array(
+		'listed' => 5,
+		'stored' => 4,
+		'failed' => array( 'att1' => 'timeout' ),
+	),
+	'Screenshot 2' => array(
+		'listed' => 2,
+		'stored' => 2,
+		'failed' => array(),
+	),
+);
+$report   = static function ( array $problems, array $fill_over = array() ) use ( $fill, $counts, $files ) {
+	return array(
+		'built'    => $fill['finished'] + 5,
+		'fill'     => array_merge( $fill, $fill_over ),
+		'problems' => $problems,
+		'answers'  => array(),
+		'files'    => $files,
+		'counts'   => $counts,
+	);
+};
+
+$one_two = $report(
+	array(
+		problem( 'cannot_pair', true, 'student-a@example.org', array( 'recAAAAAAAAAAAAA1', 'recAAAAAAAAAAAAA2' ) ),
+		problem( 'past_take', false, 'student-b@example.org', array( 'recBBBBBBBBBBBBB1' ) ),
+		problem( 'two_usernames', false, 'student-c@example.org', array( 'recCCCCCCCCCCCCC1' ), 'The rows name two usernames, <b>one</b> and two.' ),
+	)
+);
+$two_one = $report(
+	array(
+		problem( 'two_current', true, 'student-d@example.org', array( 'recDDDDDDDDDDDDD1', 'recDDDDDDDDDDDDD2' ) ),
+		problem( 'adoption_blocked', true, 'student-e@example.org', array( 'recEEEEEEEEEEEEE1' ) ),
+		problem( 'gone', false, '', array( 'recFFFFFFFFFFFFF1' ) ),
+	)
+);
+$none    = $report(
+	array(
+		problem( 'broken_link', false, 'student-g@example.org', array( 'recGGGGGGGGGGGGG1' ) ),
+	)
+);
+
+echo "=== The phrase ===\n";
+ck( 'one blocking row and two good to know: "1 row blocks the move, 2 are good to know."', WPCPM_People_Move_Card::phrase( $one_two ), '1 row blocks the move, 2 are good to know.' );
+ck( 'two and one: "2 rows block the move, 1 is good to know."', WPCPM_People_Move_Card::phrase( $two_one ), '2 rows block the move, 1 is good to know.' );
+ck( 'before any fill: "No fill has run yet."', WPCPM_People_Move_Card::phrase( array() ), 'No fill has run yet.' );
+
+echo "\n=== The card, with one row blocking and two good to know ===\n";
+$out = card( $one_two );
+ck( 'the card is the parts\' card fold, its anchor on its section as the other Watch cards have it, folded, its title and phrase in the head', array(
+	has( $out, '<section class="wpcpm-administrator__card wpcpm-ui-fold-card" id="wpcpm-people-move"><details class="wpcpm-ui-fold">' ),
+	has( $out, '<h3 class="wpcpm-ui-fold__title" id="wpcpm-people-move-title">Students and mentors move</h3><span class="wpcpm-ui-fold__phrase">1 row blocks the move, 2 are good to know.</span>' ),
+	substr( $out, -strlen( '</div></details></section>' ) ) === '</div></details></section>',
+), array( true, true, true ) );
+// Case 17%, Who 25%, Airtable rows 27%, What to do 31%: at a main area of 800px a 17-character record ID and its comma
+// fit the Airtable rows column on one line, so no comma falls alone on a line.
+$family_cols = '<colgroup><col style="width:17%"><col style="width:25%"><col style="width:27%"><col style="width:31%"></colgroup>';
+$cols        = '<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">Case</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--token">Who</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--token">Airtable rows</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">What to do</th></tr></thead>';
+ck( 'the blocking rows are a table of the four columns, named by the card\'s title, and the good to know rows the same table', array(
+	substr_count( $out, $cols ),
+	has( $out, '<table class="wpcpm-ui-table wpcpm-ui-table--fixed wpcpm-ui-table--pairs-3" role="table" aria-labelledby="wpcpm-people-move-title">' . $family_cols ),
+), array( 2, true ) );
+// The two tables are a family (design 2.7): fixed, with the same four widths, so their columns start at the same places.
+preg_match_all( '#<table class="wpcpm-ui-table wpcpm-ui-table--fixed wpcpm-ui-table--pairs-3"[^>]*>(?:<caption[^>]*>[^<]*</caption>)?(<colgroup>.*?</colgroup>)#', $out, $fm );
+ck( 'the blocking table and the Good to know table are one family: both fixed, with the same four column widths', array( count( $fm[1] ), array_values( array_unique( $fm[1] ) ) ), array( 2, array( $family_cols ) ) );
+ck( 'each table has a name of its own: the blocking one the card\'s title, the Good to know one its caption (hidden, the fold\'s title already shows it), the counts the card\'s title and their heading', array(
+	substr_count( $out, 'role="table" aria-labelledby="wpcpm-people-move-title">' ),
+	has( $out, '<table class="wpcpm-ui-table wpcpm-ui-table--fixed wpcpm-ui-table--pairs-3" role="table"><caption class="screen-reader-text">Good to know</caption>' ),
+	has( $out, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-people-move-title wpcpm-people-move-counts">' ),
+), array( 1, true, true ) );
+ck( 'the blocking row: the case in words as the row\'s header, the address as text, the record IDs comma separated, the card\'s words for what to do', has( $out,
+	'<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">Rows that cannot be paired</th>'
+	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Who">student-a@example.org</td>'
+	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">recAAAAAAAAAAAAA1, recAAAAAAAAAAAAA2</td>'
+	. '<td class="wpcpm-ui-cell--text" role="cell" data-label="What to do">' . esc_html( 'Fill in the Students row\'s Students Reports link, or correct the status or start date of the wrong row.' ) . '</td></tr>' ), true );
+$fold_at = strpos( $out, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' );
+$fold    = false === $fold_at ? '' : substr( $out, $fold_at, strpos( $out, '</div></details>', $fold_at ) - $fold_at );
+ck( 'a closed inner fold "Good to know" holds the two rows that do not block, and the blocking row is not in it', array(
+	false !== $fold_at,
+	has( $fold, '<span class="wpcpm-ui-fold__title">Good to know</span>' ),
+	has( $fold, '>A past take of the same track</th>' ) && has( $fold, '>Kept as a past take.</td>' ),
+	has( $fold, '>Two WordPress.org usernames</th>' ),
+	has( $fold, 'Rows that cannot be paired' ),
+	has( $out, 'wpcpm-ui-fold--inner" open' ),
+), array( true, true, true, true, false, false ) );
+ck( 'a row with a note of its own shows the note in What to do, escaped, in place of the case\'s words', array(
+	has( $fold, '<td class="wpcpm-ui-cell--text" role="cell" data-label="What to do">The rows name two usernames, &lt;b&gt;one&lt;/b&gt; and two.</td>' ),
+	has( $out, 'Placed by the address.' ),
+), array( true, false ) );
+ck( 'the counts: students, enrollments by state in each state\'s one words and in the states\' order, mentors by state, files listed and stored', array(
+	has( $out, '>Students</th><td class="wpcpm-ui-cell--text" role="cell">12</td>' ),
+	has( $out, '>Enrollments</th><td class="wpcpm-ui-cell--text" role="cell">Enrolled: 7, Pending graduation: 1, Graduated: 4</td>' ),
+	has( $out, '>Mentors</th><td class="wpcpm-ui-cell--text" role="cell">Active: 3, Inactive: 1</td>' ),
+	has( $out, '>Files</th><td class="wpcpm-ui-cell--text" role="cell">7 files listed, 6 stored.</td>' ),
+	has( $out, 'Screenshot 1' ) || has( $out, 'att1' ),
+), array( true, true, true, true, false ) );
+ck( 'the counts are a key and value table under the heading Counts, which names it', array(
+	has( $out, '<h4 class="wpcpm-ui-h" id="wpcpm-people-move-counts">Counts</h4><table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table" aria-labelledby="wpcpm-people-move-title wpcpm-people-move-counts">' ),
+), array( true ) );
+ck( 'the last fill\'s facts: when it finished, written as design 8.2 writes a time (weekday, date, hour, UTC), and that it was complete', array(
+	has( $out, '<p class="wpcpm-ui-intro">The last fill finished ' . $utc . '.</p>' ),
+	has( $out, '<p class="wpcpm-ui-intro">The last fill was complete: every row of Students, Students Reports, Feedback, and Mentors was read.</p>' ),
+	has( $out, '15:03' ),
+), array( true, true, false ) );
+ck( 'in the task\'s order: the blocking table, the Good to know fold, the counts, the last fill\'s facts', array(
+	before_in( $out, 'Rows that cannot be paired', 'wpcpm-ui-fold--inner' ),
+	before_in( $out, 'wpcpm-ui-fold--inner', '>Counts</h4>' ),
+	before_in( $out, '>Counts</h4>', 'The last fill finished' ),
+), array( true, true, true ) );
+
+echo "\n=== Two blocking, one good to know ===\n";
+$out2 = card( $two_one );
+ck( 'two blocking rows in the first table, in the report\'s order, with the card\'s words; the row gone from Airtable in the fold, its empty Who blank', array(
+	before_in( $out2, '>Two current enrollments</th>', '>The account belongs to someone else</th>' ),
+	has( $out2, '>Close one of them in Airtable, or correct its status.</td>' ),
+	has( $out2, '>' . esc_html( 'Give the student\'s rows an address of their own.' ) . '</td>' ),
+	before_in( $out2, 'wpcpm-ui-fold--inner', '>Gone from Airtable</th>' ),
+	has( $out2, '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Who"></td>' ),
+	has( $out2, '>It stays on the site.</td>' ),
+), array( true, true, true, true, true, true ) );
+
+echo "\n=== Nothing blocking ===\n";
+$out3 = card( $none );
+ck( 'with nothing blocking: "Nothing blocks the move. The last fill finished" and the time in UTC, no blocking table, the one good to know row in its fold', array(
+	has( $out3, '<p class="wpcpm-ui-intro">Nothing blocks the move. The last fill finished ' . $utc . '.</p>' ),
+	substr_count( $out3, '<table class="wpcpm-ui-table wpcpm-ui-table--fixed wpcpm-ui-table--pairs-3"' ),
+	before_in( $out3, 'wpcpm-ui-fold--inner', '>A link to a row that is gone</th>' ),
+	has( $out3, '>The field is left empty.</td>' ),
+	substr_count( $out3, 'The last fill finished' ),
+	has( $out3, '<span class="wpcpm-ui-fold__phrase">Nothing blocks the move; one row is good to know.</span>' ),
+), array( true, 1, true, true, 1, true ) );
+$out4 = card( $report( array() ) );
+ck( 'with no row at all: the sentence, no table of rows and no Good to know fold', array(
+	has( $out4, 'Nothing blocks the move. The last fill finished ' . $utc . '.' ),
+	has( $out4, 'wpcpm-ui-table--pairs-3' ),
+	has( $out4, 'wpcpm-ui-fold--inner' ),
+	has( $out4, '<span class="wpcpm-ui-fold__phrase">Nothing blocks the move.</span>' ),
+	has( $out3 . $out4, 'rows block the move' ),
+), array( true, false, false, true, false ) );
+$nb_phrases = array(
+	WPCPM_People_Move_Card::phrase( $report( array() ) ),
+	WPCPM_People_Move_Card::phrase( $none ),
+	WPCPM_People_Move_Card::phrase( $report( array( problem( 'gone', false, '', array() ), problem( 'gone', false, '', array() ) ) ) ),
+);
+ck( 'the head when nothing blocks says no number, so the 0 beside the title is the only one: none, one and some rows good to know', array(
+	$nb_phrases,
+	preg_match( '/[0-9]/', implode( ' ', $nb_phrases ) ),
+	has( card( $report( array() ), false ), '<span class="wpcpm-group__count">0</span>' ),
+	has( card( $none, false ), '<span class="wpcpm-group__count">0</span>' ),
+), array( array( 'Nothing blocks the move.', 'Nothing blocks the move; one row is good to know.', 'Nothing blocks the move; some rows are good to know.' ), 0, true, true ) );
+
+echo "\n=== The last fill that was not complete, failed or was skipped ===\n";
+$short = card( $report( array(), array( 'complete' => false, 'short' => array( 'reports', 'feedback' ) ) ) );
+$error = card( $report( array(), array( 'complete' => false, 'error' => 'Airtable answered <b>429</b>.' ) ) );
+$skip  = card( $report( array(), array( 'complete' => false, 'skipped' => true ) ) );
+ck( 'a fill that read tables short names them, one that failed shows its error escaped, one skipped says so', array(
+	has( $short, '<p class="wpcpm-ui-intro">The last fill was not complete: not every row of Students Reports and Feedback was read.</p>' ),
+	has( $error, '<p class="wpcpm-ui-intro">The last fill was not complete.</p>' ) && has( $error, '<p class="wpcpm-ui-intro">The last fill ended with an error: Airtable answered &lt;b&gt;429&lt;/b&gt;.</p>' ),
+	has( $skip, '<p class="wpcpm-ui-intro">The last fill was skipped: a fill was already running.</p>' ),
+	has( $short . $error . $skip, 'was complete' ),
+	has( $short . $error . $skip, '<p class="wpcpm-ui-intro">It ' ),
+), array( true, true, true, false, false ) );
+$out_of_order = card( $report( array(), array( 'complete' => false, 'short' => array( 'mentors', 'feedback', 'students' ) ) ) );
+ck( 'the tables a fill read short are named in the tables\' own order, whatever order the report gives them', has( $out_of_order, '<p class="wpcpm-ui-intro">The last fill was not complete: not every row of Students, Feedback, and Mentors was read.</p>' ), true );
+$mentors_only = card( $report( array(), array( 'groups' => array( 'mentors' ) ) ) );
+ck( 'a complete fill names the tables of its own groups: a fill of the mentors group read Mentors only', has( $mentors_only, '<p class="wpcpm-ui-intro">The last fill was complete: every row of Mentors was read.</p>' ), true );
+$tables_of = new ReflectionClass( 'WPCPM_People_Move_Card' );
+ck( 'the card\'s map from a group to its tables is the fill\'s own groups, WPCPM_People_Fill::GROUPS', $tables_of->hasConstant( 'GROUP_TABLES' ) ? $tables_of->getConstant( 'GROUP_TABLES' ) : null, WPCPM_People_Fill::GROUPS );
+
+$web = card( $report( array(), array( 'complete' => false, 'error' => 'Airtable refused https://api.airtable.com/v0/appX/tblY?offset=1 with 422.' ) ) );
+ck( 'an error that holds a web address is printed with the address taken out, so no Airtable address is ever printed', array(
+	has( $web, 'airtable.com' ),
+	has( $web, 'https://' ),
+	has( $web, '<p class="wpcpm-ui-intro">The last fill ended with an error: Airtable refused with 422.</p>' ),
+), array( false, false, true ) );
+$curl    = card( $report( array(), array( 'complete' => false, 'error' => 'cURL error 6: Could not resolve host: api.AIRTABLE.com' ) ) );
+$bracket = card( $report( array(), array( 'complete' => false, 'error' => 'Refused (see https://example.org/help) and www.airtable.com/support and //airtable.com/x.' ) ) );
+$noted   = card(
+	$report(
+		array(
+			problem( 'cannot_pair', true, array( 'student-a@example.org', 'https://airtable.com/tblX', 'x@mail.Airtable.com.example' ), array( 'recAAAAAAAAAAAAA1' ), 'Fix the link at https://airtable.com/appX/tblY/recZ first.' ),
+		)
+	)
+);
+ck( 'no Airtable address prints from a report\'s text: an error without a scheme, a bracketed address that keeps its bracket, a note with an address, a who that holds one', array(
+	has( $curl, '<p class="wpcpm-ui-intro">The last fill ended with an error: cURL error 6: Could not resolve host</p>' ),
+	has( $bracket, '<p class="wpcpm-ui-intro">The last fill ended with an error: Refused (see) and and.</p>' ),
+	has( $noted, '>Fix the link at first.</td>' ),
+	has( $noted, '<td class="wpcpm-ui-cell--token" role="cell" data-label="Who">student-a@example.org</td>' ),
+	1 === preg_match( '/airtable\.com|https?:|www\./i', $curl . $bracket . $noted ),
+), array( true, true, true, true, false ) );
+$twice = card( $report( array( problem( 'same_person', false, 'a@example.org', array( 'recAAAAAAAAAAAAA1' ), 'Possibly the same person' ) ) ) );
+ck( 'a row never says the same thing twice: a note that is the case\'s own words gives way to the card\'s sentence', array(
+	substr_count( $twice, 'Possibly the same person' ),
+	has( $twice, '>Each account stays held by its own address.</td>' ),
+), array( 1, true ) );
+// The same words with one final full stop, in another letter case or with spaces around them say the case again too; a
+// note that says more is kept.
+$repeats = array();
+foreach ( array( 'Possibly the same person.', '  possibly THE same person.  ', 'Possibly the same person. Check both rows.' ) as $said ) {
+	$html      = card( $report( array( problem( 'same_person', false, 'a@example.org', array( 'recAAAAAAAAAAAAA1' ), $said ) ) ) );
+	$repeats[] = has( $html, '>Each account stays held by its own address.</td>' );
+}
+ck( 'a note that is the case\'s words with a final full stop or spaces around them gives way to the card\'s sentence too; one that says more stays', $repeats, array( true, true, false ) );
+
+// The cleaner every text of the report goes through before it is printed (a row's note, the fill's error).
+$clean_of = new ReflectionMethod( 'WPCPM_People_Move_Card', 'clean' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$clean_of->setAccessible( true );
+}
+$cleaned  = static function ( array $texts ) use ( $clean_of ) {
+	$out = array();
+	foreach ( $texts as $text ) {
+		$out[ $text ] = $clean_of->invoke( null, $text );
+	}
+	return $out;
+};
+ck( 'the cleaner takes out another site\'s address with a path and no scheme, a www. address, empty marks left behind, a colon left hanging, and an address hidden by an invisible or look-alike character', $cleaned( array(
+	'See wordpress.org/support/ for help',
+	'Read example.com/path now',
+	'see www.example.org/help',
+	'see www.example.org now',
+	'Failed (https://airtable.com/appX) and [https://airtable.com/z].',
+	'Failed <https://example.org/x> and "https://example.org/y" and \'//example.org/z\'.',
+	'Could not resolve host: https://api.example.org',
+	"Open air\u{200B}table.com/x now",
+	"Open airtable\u{FF0E}com now",
+	"Open example\u{FF0E}org/help now",
+) ), array(
+	'See wordpress.org/support/ for help'                                       => 'See for help',
+	'Read example.com/path now'                                                 => 'Read now',
+	'see www.example.org/help'                                                  => 'see',
+	'see www.example.org now'                                                   => 'see now',
+	'Failed (https://airtable.com/appX) and [https://airtable.com/z].'          => 'Failed and.',
+	'Failed <https://example.org/x> and "https://example.org/y" and \'//example.org/z\'.' => 'Failed and and.',
+	'Could not resolve host: https://api.example.org'                           => 'Could not resolve host',
+	"Open air\u{200B}table.com/x now"                                           => 'Open now',
+	"Open airtable\u{FF0E}com now"                                              => 'Open now',
+	"Open example\u{FF0E}org/help now"                                          => 'Open now',
+) );
+$plain = array(
+	'wordpress.org',
+	'See wordpress.org for help.',
+	'e.g.',
+	'Screenshot 1.png is missing.',
+	'At 14:03 UTC the read stopped.',
+	'student-a@example.org cannot be paired.',
+	'Ratio 3/4',
+	'Ratio 3/4 and path a//b ok',
+	'Error: HTTP 429 (Too Many Requests).',
+	'Correct the row in Airtable; the next fill compares again.',
+);
+ck( 'the cleaner keeps a text with no address as it is: a host alone, an abbreviation, a file name, a time, an address of mail, a ratio, a double slash inside a word, an error in brackets', $cleaned( $plain ), array_combine( $plain, $plain ) );
+
+echo "\n=== Before any fill ===\n";
+$empty = card( array() );
+ck( 'before any fill: the phrase, then the sentence that says how a fill runs, and no table', array(
+	has( $empty, '<span class="wpcpm-ui-fold__phrase">No fill has run yet.</span>' ),
+	has( $empty, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">' . esc_html( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.' ) . '</p>' ),
+	substr_count( $empty, 'No fill has run yet' ),
+	has( $empty, '<table' ),
+), array( true, true, 1, false ) );
+
+echo "\n=== Every case in words, never its code ===\n";
+$words = array(
+	'cannot_pair'         => array( 'Rows that cannot be paired', 'Fill in the Students row\'s Students Reports link, or correct the status or start date of the wrong row.' ),
+	'two_current'         => array( 'Two current enrollments', 'Close one of them in Airtable, or correct its status.' ),
+	'adoption_blocked'    => array( 'The account belongs to someone else', 'Give the student\'s rows an address of their own.' ),
+	'unknown_status'      => array( 'A status the site does not know', 'Give the row a status the site knows.' ),
+	'status_disagree'     => array( 'The two tables disagree', 'Make the two tables agree on the status.' ),
+	'link_disagrees'      => array( 'The link and the address disagree', 'Check the Students Reports link: it names another row than the address does.' ),
+	'answers_differ'      => array( 'The site and the record differ', 'Correct the row in Airtable; the next fill compares again.' ),
+	'same_person'         => array( 'Possibly the same person', 'Each account stays held by its own address.' ),
+	'two_usernames'       => array( 'Two WordPress.org usernames', 'Placed by the address.' ),
+	'past_take'           => array( 'A past take of the same track', 'Kept as a past take.' ),
+	'feedback_no_course'  => array( 'Feedback with no course', 'Placed on the earliest enrollment.' ),
+	'feedback_no_student' => array( 'Feedback with no student', 'Kept in the archive.' ),
+	'broken_link'         => array( 'A link to a row that is gone', 'The field is left empty.' ),
+	'gone'                => array( 'Gone from Airtable', 'It stays on the site.' ),
+	'application_exists'  => array( 'An application already on the site', 'The application on the site is left as it is.' ),
+	'no_track'            => array( 'No track recorded', 'Recorded as Not recorded.' ),
+	'several_rows'        => array( 'Several rows of one address', 'Each row is its own enrollment.' ),
+	'no_address'          => array( 'No address and no account', 'Add the student\'s address in Airtable.' ),
+	'two_codes'           => array( 'Two certificate codes', 'Clear one of the two in Airtable.' ),
+	'several_mentors'     => array( 'More than one mentor', 'Leave one mentor on the report row in Airtable.' ),
+	'no_account'          => array( 'No account yet', 'Held by the address until the student has an account.' ),
+	'duplicated'          => array( 'Marked as duplicated', 'Left out of the record.' ),
+	'code_differs'        => array( 'A certificate code that differs', 'Kept as it was recorded.' ),
+	// The report of differences' own cases and the fill's later ones (A19's first fix round, point 11).
+	'not_compared'          => array( 'Not compared yet', 'A complete fill of the same group compares it.' ),
+	'fill_incomplete'       => array( 'The last fill was not complete', 'A complete fill of the same group reads the rows again.' ),
+	'mentor_link_disagrees' => array( 'The two tables disagree on the mentor', 'Make the two rows agree in Airtable.' ),
+	'no_enrollment'         => array( 'An account with no enrollment in the record', 'Check that the student\'s rows in Airtable carry the account\'s address.' ),
+	'several_feedback'      => array( 'Two feedback rows on one enrollment', 'Leave one Feedback row in Airtable.' ),
+	'pending_not_shown'     => array( 'Waiting for graduation in Airtable only', 'After the move the site follows the Airtable row.' ),
+	'two_posts'             => array( 'Two records for one enrollment', 'Remove the stale one with wp wpcredits people_fill --remove=<key>.' ),
+	'not_written'           => array( 'Not written to the record', 'The next fill tries again.' ),
+	// The fill's two cases of the whole-branch review (items 162, 163 and 168).
+	'link_other_address'    => array( 'A link to a row with another address', 'Make the two addresses the same in Airtable, or correct the link.' ),
+	'duplicated_recorded'   => array( 'A record whose rows are marked duplicated', 'Remove the record with wp wpcredits people_fill --remove=<key>.' ),
+	// Two rows, two schools (section 11, item 179).
+	'institution_disagree'  => array( 'The two tables disagree on the school', 'Make the two rows agree in Airtable.' ),
+);
+$drawn = array();
+$codes = array();
+$kept  = array();
+foreach ( $words as $case => $pair ) {
+	$html           = card( $report( array( problem( $case, true, 'x@example.org', array( 'recXXXXXXXXXXXXX1' ) ) ) ) );
+	$drawn[ $case ] = array( has( $html, '>' . esc_html( $pair[0] ) . '</th>' ), has( $html, '>' . esc_html( $pair[1] ) . '</td>' ) );
+	$kept[] = $html;
+}
+// The card's own words taken out of the markup, what is left holds no case code anywhere: in a cell, an attribute or
+// a sentence ("duplicated" is also a word of its own case's words, "gone" of two).
+$left = implode( '', $kept );
+foreach ( array_merge( ...array_values( $words ) ) as $said ) {
+	$left = str_replace( esc_html( $said ), '', $left );
+}
+foreach ( array_keys( $words ) as $case ) {
+	if ( preg_match( '/(?<![a-z_])' . preg_quote( $case, '/' ) . '(?![a-z_])/i', $left ) ) {
+		$codes[] = $case;
+	}
+}
+ck( 'each case the card knows prints its words in Case and its sentence in What to do', $drawn, array_fill_keys( array_keys( $words ), array( true, true ) ) );
+ck( 'and no case code is printed', $codes, array() );
+$odd = card( $report( array( problem( 'something_new', true, 'x@example.org', array( 'recXXXXXXXXXXXXX1' ), 'The fill wrote this sentence.' ), problem( 'other_<b>', false, '', array(), '' ) ) ) );
+ck( 'a case the card does not know is "Something else", with the row\'s note, and its code is never printed', array(
+	has( $odd, '>Something else</th>' ),
+	has( $odd, '>The fill wrote this sentence.</td>' ),
+	has( $odd, 'something_new' ),
+	has( $odd, 'other_' ),
+	substr_count( $odd, '>Something else</th>' ),
+), array( true, true, false, false, 2 ) );
+
+// The report keeps a first sighting of a difference in its answers, counted seen_once, with no row: the card's head
+// counts rows only, so a first sighting is in no count of rows (A19's first fix round, point 2).
+$sighted = $report( array( problem( 'past_take', false, 'student-b@example.org', array( 'recBBBBBBBBBBBBB1' ) ) ) );
+$sighted['answers'] = array( array( 'subject' => 'student:15', 'field' => 'start', 'copies' => '2026-09-01', 'record' => '2026-09-15', 'first_seen' => $finished - 600 ) );
+$sighted['counts']  = array_merge( $sighted['counts'], array( 'seen_once' => 1, 'answers_differ' => 0 ) );
+$sighted_html       = card( $sighted );
+ck( 'the card\'s head counts follow the report\'s rows: a first sighting, in answers alone, blocks nothing and is in no count', array( WPCPM_People_Move_Card::phrase( $sighted ), has( $sighted_html, '2026-09-15' ) ), array( 'Nothing blocks the move; one row is good to know.', false ) );
+
+echo "\n=== Fifty rows a table, and how many more the command lists (item 168) ===\n";
+/**
+ * Rows of one case, numbered, each with an address and a record ID of its own.
+ *
+ * @param int  $count  How many.
+ * @param bool $blocks Whether they block.
+ * @return array[]
+ */
+function numbered_rows( $count, $blocks ) {
+	$rows = array();
+	for ( $n = 1; $n <= $count; $n++ ) {
+		$rows[] = problem( 'answers_differ', $blocks, sprintf( 'student-%03d@example.org', $n ), array( sprintf( 'recNUMBERED%06d', $n ) ) );
+	}
+	return $rows;
+}
+/** How many rows of the given table a card's markup holds: each row's address is its own. */
+function rows_drawn( $html ) {
+	return preg_match_all( '/student-\d{3}@example\.org/', (string) $html );
+}
+$fifty_one = card( $report( numbered_rows( 51, true ) ) );
+ck( 'with 51 blocking rows: the first 50 are drawn, in the report\'s order, and one sentence says the one left', array(
+	rows_drawn( $fifty_one ),
+	has( $fifty_one, 'student-050@example.org' ),
+	has( $fifty_one, 'student-051@example.org' ),
+	before_in( $fifty_one, 'student-001@example.org', 'student-050@example.org' ),
+	has( $fifty_one, '<p class="wpcpm-ui-intro">1 more row: wp wpcredits people_parity lists them all.</p>' ),
+	before_in( $fifty_one, '</table>', '1 more row: wp wpcredits people_parity lists them all.' ),
+), array( 50, true, false, true, true, true ) );
+$many = $report( array_merge( numbered_rows( 120, true ), array_map( static function ( $row ) { $row['who'] = str_replace( 'student-', 'mentor-', $row['who'] ); return $row; }, numbered_rows( 51, false ) ) ) );
+$many_html = card( $many );
+ck( 'with 120 blocking rows and 51 good to know: 50 of each table, each table with its own sentence', array(
+	rows_drawn( $many_html ),
+	preg_match_all( '/mentor-\d{3}@example\.org/', $many_html ),
+	has( $many_html, '>70 more rows: wp wpcredits people_parity lists them all.</p>' ),
+	has( $many_html, '>1 more row: wp wpcredits people_parity lists them all.</p>' ),
+	before_in( $many_html, '70 more rows', 'Good to know' ),
+), array( 50, 50, true, true, true ) );
+ck( 'the head\'s counts stay the report\'s whole counts', array( WPCPM_People_Move_Card::phrase( $many ), has( $many_html, '120 rows block the move, 51 are good to know.' ) ), array( '120 rows block the move, 51 are good to know.', true ) );
+$fifty = card( $report( numbered_rows( 50, true ) ) );
+ck( 'with 50 rows, every row is drawn and no sentence of more', array( rows_drawn( $fifty ), has( $fifty, 'more row' ) ), array( 50, false ) );
+
+echo "\n=== Nothing links, everything is escaped ===\n";
+$hostile = card(
+	$report(
+		array(
+			problem( 'cannot_pair', true, array( 'a<b>x@example.org', 'b@example.org' ), array( 'rec<i>1', 'https://airtable.com/tblX/rec2' ) ),
+		)
+	)
+);
+ck( 'no airtable.com, no link of any kind, the record IDs as plain text, a name with <b> printed as text', array(
+	has( $out . $out2 . $out3 . $empty . $short . $error . $skip, 'airtable.com' ),
+	has( $out . $out2 . $out3 . $empty . $short . $error . $skip . $hostile, '<a ' ) || has( $out . $out2 . $out3 . $empty . $hostile, '<a>' ),
+	has( $out, '<td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">recAAAAAAAAAAAAA1, recAAAAAAAAAAAAA2</td>' ),
+	has( $hostile, '>a&lt;b&gt;x@example.org, b@example.org</td>' ),
+	has( $hostile, 'rec&lt;i&gt;1' ),
+	has( $hostile, '<b>' ) || has( $hostile, '<i>' ),
+), array( false, false, true, true, true, false ) );
+ck( 'a record ID that is an address of Airtable\'s is left out, so the card never prints one', has( $hostile, 'airtable.com' ), false );
+
+echo "\n=== The shared parts only ===\n";
+/**
+ * Whether a stylesheet dresses a class: a modifier is dressed by its base.
+ *
+ * @param string $css  The stylesheet.
+ * @param string $name The class name.
+ * @return bool
+ */
+function dressed( $css, $name ) {
+	$at   = strpos( $name, '--' );
+	$base = false === $at ? $name : substr( $name, 0, $at );
+	foreach ( array( $name, $base ) as $one ) {
+		if ( preg_match( '/\.' . preg_quote( $one, '/' ) . '(?![\w-])/', $css ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+$parts_css = (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' );
+$all       = $out . $out2 . $out3 . $out4 . $empty . $short . $error . $skip . $odd . $hostile;
+preg_match_all( '/class="([^"]*)"/', $all, $m );
+$names = array();
+foreach ( $m[1] as $list ) {
+	foreach ( preg_split( '/\s+/', trim( $list ) ) as $name ) {
+		$names[ $name ] = true;
+	}
+}
+$names = array_keys( $names );
+sort( $names );
+// The section's own page class is the Administrator Dashboard's, which every card of the page wears (the shell's
+// `section_class`); the screen reader's text is WordPress's own; `wpcpm-ui-cell--text` is the table part's default
+// kind, which WPCPM_UI::cell() prints on every text cell and which needs no rule of its own.
+$undressed = array_values( array_filter( $names, static function ( $name ) use ( $parts_css ) {
+	return ! in_array( $name, array( 'wpcpm-administrator__card', 'screen-reader-text', 'wpcpm-ui-cell--text' ), true ) && ! dressed( $parts_css, $name );
+} ) );
+ck( 'every class the card prints is dressed by parts.css, but the section\'s page class and the screen reader\'s', $undressed, array() );
+$src = (string) file_get_contents( $card_file );
+ck( 'the card writes no class, style or markup of its own: no class="", no style, no CSS file', array(
+	preg_match_all( '/class=|style=|<(?:div|span|p|table|section|details|a)\b/', $src ),
+	has( $src, '.css' ),
+), array( 0, false ) );
+$off = card( $one_two, false );
+ck( 'off the parts, the card still draws, in today\'s shell, with its table and fold', array(
+	has( $off, '<section class="wpcpm-administrator__card" id="wpcpm-people-move"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure">' ),
+	has( $off, 'Rows that cannot be paired' ),
+	has( $off, 'Good to know' ),
+), array( true, true, true ) );
+
+echo "\n=== The words ===\n";
+$strings = array();
+preg_match_all( "/(?:__|_n|esc_html__)\(\s*'((?:[^'\\\\]|\\\\.)*)'/", $src, $sm );
+$strings = $sm[1];
+preg_match_all( "/_n\(\s*'(?:[^'\\\\]|\\\\.)*',\s*'((?:[^'\\\\]|\\\\.)*)'/", $src, $pm );
+$strings = array_merge( $strings, $pm[1] );
+ck( 'no sentence the card prints starts with "Please"', array_values( array_filter( $strings, static function ( $s ) { return 1 === preg_match( '/(?:^|[.!?]\s+)Please\b/', $s ); } ) ), array() );
+ck( 'the role has one name, Administrators: the class never writes "program manager" or "manager" (the text domain aside)', preg_match_all( '/(?<!program-)\bmanagers?\b/i', $src ), 0 );
+ck( 'plain hyphens: no em dash and no en dash in the class', preg_match( '/\x{2014}|\x{2013}/u', $src ), 0 );
+$GLOBALS['domains'] = array();
+card( $one_two );
+card( $report( array( problem( 'x', true, '', array() ) ) ) );
+card( array() );
+WPCPM_People_Move_Card::phrase( $two_one );
+ck( 'every string the card translates names the plugin\'s text domain', array_values( array_unique( $GLOBALS['domains'] ) ), array( 'wpcredits-program-manager' ) );
+ck( 'every count has its singular and plural: the phrase\'s two parts, the files\' line and the rows left out go through _n()', substr_count( $src, '_n(' ), 4 );
+// The head's words when nothing blocks say no number, so they are two plain strings chosen by 1 === $count: through _n()
+// a language whose first plural form also covers 21 would read "one row" for 21 rows.
+ck( 'the head\'s two phrases when nothing blocks are each a plain __() string, never _n()', array(
+	has( $src, "__( 'Nothing blocks the move; one row is good to know.', 'wpcredits-program-manager' )" ),
+	has( $src, "__( 'Nothing blocks the move; some rows are good to know.', 'wpcredits-program-manager' )" ),
+), array( true, true ) );
+
+// The layout harness's cases (bin/ui/layout/, bin/ui/README.md items 7 to 11): the card as the Watch view draws it, each
+// state closed and open, and with its Good to know fold open where it has one. The harness opens panels, not
+// disclosures, so the open states are the drawn markup with `open` added to the card's fold and to the inner fold's
+// opening tag, here in the suite; what the card prints is not touched. Drawn only when the harness's dump.php is loaded.
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	$lk_card  = '<details class="wpcpm-ui-fold">';
+	$lk_inner = '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">';
+	$lk_long  = $report(
+		array(
+			problem( 'cannot_pair', true, array( 'a-very-long-student-address-for-the-layout@example.org', 'another-equally-long-address-of-the-same-person@example.test' ), array( 'recAAAAAAAAAAAAA1', 'recAAAAAAAAAAAAA2', 'recAAAAAAAAAAAAA3', 'recAAAAAAAAAAAAA4' ), 'The Students row names a Students Reports row that belongs to another address, and the two other rows of this address have the same track and start date, so none of the four can be paired until one of them is corrected.' ),
+			problem( 'status_disagree', false, 'a-very-long-student-address-for-the-layout@example.org', array( 'recBBBBBBBBBBBBB1', 'recBBBBBBBBBBBBB2' ), 'The Students row still says Pending graduation, but the report row has moved on. The report row\'s status was used.' ),
+		),
+		array(
+			'complete' => false,
+			'short'    => array( 'reports', 'feedback' ),
+			'error'    => 'cURL error 28: Operation timed out after 30001 milliseconds with 0 bytes received',
+		)
+	);
+	$lk_states = array(
+		'before any fill'                           => array(),
+		'one row blocks and two are good to know'   => $one_two,
+		'nothing blocks and one is good to know'    => $none,
+		'nothing at all'                            => $report( array() ),
+		'long rows, a fill not complete'            => $lk_long,
+		'a row of each case of the report'          => $report(
+			array(
+				problem( 'not_compared', true, '', array(), 'The site was not compared with the record for the mentors: no complete fill has compared them yet. The next complete fill of the mentors compares them.' ),
+				problem( 'fill_incomplete', true, '', array(), 'The last fill of the students did not finish: it ended with an error, or did not read every row of Students Reports. The next complete fill of the students compares them again.' ),
+				problem( 'link_other_address', true, array( 'student-n@example.org', 'student-o@example.org' ), array( 'recNNNNNNNNNNNNN1', 'recOOOOOOOOOOOOO1' ) ),
+				problem( 'duplicated_recorded', true, 'student-p@example.org', array( 'recPPPPPPPPPPPPP1', 'recPPPPPPPPPPPPP2' ) ),
+				problem( 'institution_disagree', true, 'student-q@example.org', array( 'recQQQQQQQQQQQQQ1', 'recQQQQQQQQQQQQQ2' ), 'The Students row and the Students Reports row name different schools. The record follows the Students row; make the two rows agree in Airtable.' ),
+				problem( 'two_posts', true, 'student-h@example.org', array( 'recHHHHHHHHHHHHH1', 'recHHHHHHHHHHHHH2' ) ),
+				problem( 'not_written', true, 'student-i@example.org', array( 'recIIIIIIIIIIIII1' ) ),
+				problem( 'mentor_link_disagrees', false, 'student-j@example.org', array( 'recJJJJJJJJJJJJJ1', 'recJJJJJJJJJJJJJ2' ), 'The Students row\'s Mentor link and the Students Reports row disagree on whether a mentor is assigned. The record follows the Students Reports row; make the two rows agree in Airtable.' ),
+				problem( 'no_enrollment', false, 'student-k@example.org', array( 'recKKKKKKKKKKKKK1' ) ),
+				problem( 'several_feedback', false, 'student-l@example.org', array( 'recLLLLLLLLLLLLL1', 'recLLLLLLLLLLLLL2' ) ),
+				problem( 'pending_not_shown', false, 'student-m@example.org', array( 'recMMMMMMMMMMMMM1', 'recMMMMMMMMMMMMM2' ), 'Airtable says this student waits for graduation and the site does not show it yet. After the move the site follows the Airtable row.' ),
+			)
+		),
+		// Section 11, item 168: 120 blocking rows and 51 good to know, so each table prints fifty and its sentence.
+		'more rows than the card prints'            => $many,
+	);
+	foreach ( $lk_states as $lk_name => $lk_report ) {
+		$lk_html = card( $lk_report );
+		$lk_open = str_replace( $lk_card, '<details class="wpcpm-ui-fold" open>', $lk_html );
+		wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': closed', $lk_html, 'administrator/watch' );
+		wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': open', $lk_open, 'administrator/watch' );
+		if ( has( $lk_html, $lk_inner ) ) {
+			wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': open, Good to know open', str_replace( $lk_inner, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $lk_open ), 'administrator/watch' );
+		}
+	}
+}
+
+echo "\n" . ( 0 === $fail ? "ALL PASS ($checks checks)" : "$fail of $checks checks FAILED" ) . "\n";
+exit( 0 === $fail ? 0 : 1 );

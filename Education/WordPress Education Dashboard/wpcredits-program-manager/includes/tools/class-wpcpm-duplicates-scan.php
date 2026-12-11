@@ -71,6 +71,27 @@ final class WPCPM_Duplicates_Scan {
 	const OWN_POST_TYPES = array( 'wpcpm_dup_copy' );
 
 	/**
+	 * The site's record of students and mentors: `WPCPM_Enrollments::POST_TYPE`, `WPCPM_Mentor_Records::POST_TYPE`
+	 * and `WPCPM_Person_Notes::POST_TYPE` (plan section 11, item 166).
+	 *
+	 * The record is a shadow of Airtable in its first weeks: an enrollment keeps its Students Reports or Students ID
+	 * as its key, so read as a reference it would hold every row it was filled from, and the Finder would refuse to
+	 * delete either of two duplicates. Its meta is never a reason to keep a row. Spelled out, as `OWN_POST_TYPES`,
+	 * so this class loads without them; `bin/test-duplicates-scan.php` pins them to the classes' own constants.
+	 */
+	const RECORD_POST_TYPES = array( 'wpcpm_enrollment', 'wpcpm_mentor_rec', 'wpcpm_person_note' );
+
+	/** The audit log's rows (`WPCPM_Institution_Audit::POST_TYPE`), among them the record's history. */
+	const RECORD_HISTORY_TYPE = 'wpcpm_audit_entry';
+
+	/**
+	 * The keys that make an audit row the record's history (`WPCPM_Institution_Audit::META_ENROLLMENT` and
+	 * `META_MENTOR_REC`, written by `record_enrollment()` and `record_mentor_rec()`): such a row's meta is left out
+	 * as the record's is. Every other audit row, an institution's among them, is found as before.
+	 */
+	const RECORD_HISTORY_KEYS = array( '_wpcpm_log_enrollment', '_wpcpm_log_mentor_rec' );
+
+	/**
 	 * The phases, their progress-bar weights and the pages each is expected to take.
 	 *
 	 * Eleven pages a table: a hundred rows a page and a little over a thousand rows in each on
@@ -409,7 +430,9 @@ final class WPCPM_Duplicates_Scan {
 	 *
 	 * User meta and post meta both, matched on the value rather than on a list of keys, so a key a
 	 * later release adds is covered the day it lands. The finder's own copies are left out
-	 * (`OWN_POST_TYPES`). Asked twice: by the scan for the list, and by the delete handler just
+	 * (`OWN_POST_TYPES`), and so are the site's record of students and mentors and its history rows
+	 * (`RECORD_POST_TYPES`, `RECORD_HISTORY_KEYS`): a third read, made only when audit rows are among
+	 * what was found, says which of them are the record's. Asked twice: by the scan for the list, and by the delete handler just
 	 * before it deletes, because a note written in between is exactly what must stop a delete.
 	 *
 	 * A query that fails answers a WP_Error, never a shorter list (DUPLICATES-3): read as "nothing
@@ -455,8 +478,14 @@ final class WPCPM_Duplicates_Scan {
 				return self::refs_failed();
 			}
 
+			$history = self::record_history( $posts );
+
+			if ( is_wp_error( $history ) ) {
+				return $history;
+			}
+
 			foreach ( $posts as $row ) {
-				if ( in_array( (string) $row['post_type'], self::OWN_POST_TYPES, true ) ) {
+				if ( in_array( (string) $row['post_type'], self::OWN_POST_TYPES, true ) || in_array( (string) $row['post_type'], self::RECORD_POST_TYPES, true ) || isset( $history[ (int) $row['ID'] ] ) ) {
 					continue;
 				}
 
@@ -473,7 +502,51 @@ final class WPCPM_Duplicates_Scan {
 	}
 
 	/**
-	 * What `refs_for()` answers when either of its queries failed.
+	 * Which of the audit rows found are the record's history: those that carry one of `RECORD_HISTORY_KEYS`.
+	 *
+	 * Read whenever an audit row is among the rows found, whatever it is about (a school's, a lead's or a tutor's
+	 * too); a site with no audit row among them asks the two reads it asked before. A read that fails answers a WP_Error, as `refs_for()`'s own do: never "none is the record's", which would hold
+	 * a row, nor "all are", which would let a delete through.
+	 *
+	 * @param array[] $posts The post meta rows `refs_for()` found.
+	 * @return array<int, true>|WP_Error Post ID => true for each history row of the record.
+	 */
+	private static function record_history( array $posts ) {
+		global $wpdb;
+
+		$ids = array();
+
+		foreach ( $posts as $row ) {
+			if ( self::RECORD_HISTORY_TYPE === (string) $row['post_type'] ) {
+				$ids[ (int) $row['ID'] ] = true;
+			}
+		}
+
+		if ( array() === $ids ) {
+			return array();
+		}
+
+		$ids = array_keys( $ids );
+		$in  = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- One placeholder per ID, built above; a read that must be fresh.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key FROM {$wpdb->postmeta} WHERE meta_key IN (%s, %s) AND post_id IN ($in)", array_merge( self::RECORD_HISTORY_KEYS, $ids ) ), ARRAY_A );
+
+		if ( ! is_array( $rows ) || ! empty( $wpdb->last_error ) ) {
+			return self::refs_failed();
+		}
+
+		$history = array();
+
+		foreach ( $rows as $row ) {
+			$history[ (int) $row['post_id'] ] = true;
+		}
+
+		return $history;
+	}
+
+	/**
+	 * What `refs_for()` answers when any of its queries failed.
 	 *
 	 * @return WP_Error
 	 */

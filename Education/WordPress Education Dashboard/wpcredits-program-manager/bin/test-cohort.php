@@ -389,7 +389,7 @@ $rest   = array_values( array_diff( $statuses, $named, WPCPM_Cohort::NOT_SIGNED_
 ck( 'one row per choice: signed_up is the choices less NOT_SIGNED_UP', $counts['signed_up'], count( $statuses ) - count( WPCPM_Cohort::NOT_SIGNED_UP ) );
 ck( 'and the buckets sum to it', bucket_sum( $counts ), $counts['signed_up'] );
 ck( 'the choices no rule names are exactly what lands in other', $counts['other'], count( $rest ) );
-ck( 'which today is the self-onboarding and the one-institution status', $rest, array( 'In Sensei Self-onboarding', 'Institution 84' ) );
+ck( 'which today is the self-onboarding, the one-institution status and the five tracks the compiled seeds do not hold', $rest, array( 'In Sensei Self-onboarding', 'Institution 84', 'Translator Track', 'Foundations Track', 'Intro to Contribution', 'Institution track', 'Social Impact' ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

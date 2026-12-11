@@ -39,6 +39,16 @@ define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 require_once __DIR__ . '/stubs/temp-dir.php';
 
+// A layout like the live host's: WordPress core apart (ABSPATH, above), the content folder in a web root of its own,
+// and the uploads in a folder of their own, all in this run's temporary directory.
+define( 'WP_CONTENT_DIR', wpcpm_test_temp_dir() . 'htdocs/wp-content' );
+$GLOBALS['uploads_base'] = wpcpm_test_temp_dir() . 'media/uploads';
+/** The uploads folder, as core answers it; never made here. */
+function wp_upload_dir( $time = null, $create_dir = true, $refresh_cache = false ) {
+	$GLOBALS['uploads_asked'][] = $create_dir;
+	return array( 'basedir' => $GLOBALS['uploads_base'], 'error' => false );
+}
+
 $GLOBALS['posts']     = array();
 $GLOBALS['pmeta']     = array();
 $GLOBALS['opts']      = array();
@@ -1075,6 +1085,25 @@ mkdir( $dir . 'repo/.git', 0700, true );
 mkdir( $dir . 'repo/exports', 0700, true );
 ck( 'refused inside any git work tree', said( WPCPM_Institutions_Move::save( $read, $dir . 'repo/exports/read.json' ) ), array( 'wpcpm_import_save_place', $sentence ) );
 ck( 'refused in a folder that does not exist', said( WPCPM_Institutions_Move::save( $read, $dir . 'nowhere/read.json' ) )[0], 'wpcpm_import_save_folder' );
+// The content folder is a link into another place, as a host may make it: the web root holds the link.
+mkdir( $dir . 'store/wp-content', 0700, true );
+mkdir( $dir . 'htdocs', 0700 );
+symlink( $dir . 'store/wp-content', $dir . 'htdocs/wp-content' );
+foreach ( array( 'htdocs/wp-content/uploads/sites', 'media/uploads/2026', 'private' ) as $folder ) {
+	mkdir( $dir . $folder, 0700, true );
+}
+$GLOBALS['uploads_asked'] = array();
+foreach ( array( 'the web root, the folder above the content folder' => 'htdocs/', 'the content folder' => 'htdocs/wp-content/', 'the uploads folder' => 'media/uploads/2026/' ) as $where => $folder ) {
+	ck( "refused in {$where}, and nothing written", array( said( WPCPM_Institutions_Move::save( $read, $dir . $folder . 'read.json' ) ), file_exists( $dir . $folder . 'read.json' ) ), array( array( 'wpcpm_import_save_place', $sentence ), false ) );
+}
+$GLOBALS['uploads_base'] = $dir . 'htdocs/wp-content/uploads';
+foreach ( array( 'the content folder, by its link' => 'htdocs/wp-content/', 'the content folder, where it really is' => 'store/wp-content/', 'the uploads inside it' => 'htdocs/wp-content/uploads/sites/', 'the folder above where it really is' => 'store/' ) as $where => $folder ) {
+	ck( "with a linked content folder, refused in {$where}", said( WPCPM_Institutions_Move::save( $read, $dir . $folder . 'read.json' ) ), array( 'wpcpm_import_save_place', $sentence ) );
+}
+ck( 'and in the web root that holds the link (the folder above WP_CONTENT_DIR as written)', array( WPCPM_Institutions_Move::in_repository_or_site( realpath( $dir . 'htdocs' ) ), file_exists( $dir . 'htdocs/read.json' ) ), array( true, false ) );
+$GLOBALS['uploads_base'] = $dir . 'media/uploads';
+ck( 'the uploads folder is asked without being made', array_values( array_unique( $GLOBALS['uploads_asked'] ) ), array( false ) );
+ck( 'a folder beside them is allowed', array( WPCPM_Institutions_Move::save( $read, $dir . 'private/read.json' ), WPCPM_Institutions_Move::in_repository_or_site( realpath( $dir . 'private' ) ) ), array( true, false ) );
 file_put_contents( $dir . 'other.json', '{"v":1}' );
 ck( 'a file that is no saved read is refused', said( WPCPM_Institutions_Move::read_file( $dir . 'other.json' ) ), array( 'wpcpm_import_file', 'That file is not a read the import saved.' ) );
 

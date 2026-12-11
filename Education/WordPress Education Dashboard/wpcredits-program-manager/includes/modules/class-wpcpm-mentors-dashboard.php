@@ -1063,10 +1063,24 @@ class WPCPM_Mentors_Dashboard {
 	/**
 	 * The students assigned to a mentor.
 	 *
+	 * A door to the one reader (`WPCPM_People::mentees_of()`) when it is loaded; the copy reader
+	 * `mentees_copy()` otherwise, for the suites that load this file on its own.
+	 *
 	 * @param int $user_id Mentor user ID.
 	 * @return array[]
 	 */
 	public static function get_mentees( $user_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::mentees_of( $user_id ) : self::mentees_copy( $user_id );
+	}
+
+	/**
+	 * The students assigned to a mentor, as the copies hold them: the list the mentors sync wrote on the
+	 * mentor's account. `get_mentees()`'s body as it was before the door, unchanged.
+	 *
+	 * @param int $user_id Mentor user ID.
+	 * @return array[]
+	 */
+	public static function mentees_copy( $user_id ) {
 		$mentees = get_user_meta( (int) $user_id, WPCPM_Mentors_Sync::META_MENTEES, true );
 
 		return is_array( $mentees ) ? $mentees : array();

@@ -727,6 +727,29 @@ ck( 'a rule changing only the visibility still lets the class\'s method replace 
 	),
     array( 1, 2, false, true, true, false, false ) );
 
+/* ---- Constants with a visibility ------------------------------------------ */
+
+echo "\n=== The references check and constants with a visibility ===\n";
+
+// A class may declare a constant private (or protected, or public by keyword), and reads it through
+// `self::`; the check counts each as the class's own, and still finds one nobody declares.
+$visible = $scratch . '/consts-visible';
+
+put( $visible . '/bin/check-references.php', (string) file_get_contents( $root . '/bin/check-references.php' ) );
+put( $visible . '/includes/class-wpcpm-probe-private.php', "<?php\nclass WPCPM_Probe_Private {\n\tprivate const MOVES = array();\n\tprotected const KEPT = 1;\n\tpublic const SHOWN = 2;\n\n\tpublic static function here() {\n\t\treturn array( self::MOVES, self::KEPT, self::SHOWN, self::GONE );\n\t}\n}\n" );
+
+$visible_run  = run( 'php ' . escapeshellarg( $visible . '/bin/check-references.php' ) );
+$visible_line = trim( (string) substr( rtrim( $visible_run['out'] ), (int) strrpos( rtrim( $visible_run['out'] ), "\n" ) ) );
+
+ck( 'the references check reads a private, a protected and a keyword-public constant as the class\'s own, read through self::, and still finds the one nobody declares',
+    array(
+		$visible_run['status'],
+		substr_count( $visible_run['out'], 'UNDEFINED' ),
+		false !== strpos( $visible_run['out'], 'UNDEFINED  WPCPM_Probe_Private::GONE' ),
+		$visible_line,
+	),
+    array( 1, 1, true, '1 classes, 4 references checked, 0 form handlers scanned - 1 PROBLEM(S)' ) );
+
 /* ---- bin/make-pot.sh and the translation template ------------------------ */
 
 echo "\n=== bin/make-pot.sh and the translation template ===\n";
