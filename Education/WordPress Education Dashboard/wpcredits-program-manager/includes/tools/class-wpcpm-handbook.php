@@ -154,7 +154,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 	 * @return string[]
 	 */
 	public function settings_keys() {
-		return array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns' );
+		return array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns', 'tutor_memory' );
 	}
 
 	/**
@@ -282,7 +282,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			WPCPM_Tutor::accounts_as_typed(),
 			__( 'Logins of the student accounts that see the AI Mentor card, one a line.', 'wpcredits-program-manager' ),
 			'',
-			__( 'Empty: nobody.', 'wpcredits-program-manager' )
+			__( 'Empty: nobody. Taking an account off this list deletes its AI Mentor notes at the next nightly run.', 'wpcredits-program-manager' )
 		);
 
 		WPCPM_Settings_Rows::textarea_row(
@@ -307,6 +307,17 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			200,
 			__( 'How many messages one student may send a day.', 'wpcredits-program-manager' )
 		);
+
+		$memory = __( 'Remember earlier sessions', 'wpcredits-program-manager' );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="tutor_memory" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
+			esc_html( $memory ),
+			checked( ! empty( $settings['tutor_memory'] ), true, false ),
+			esc_html__( 'Remember what each student worked on between sessions', 'wpcredits-program-manager' ),
+			esc_html__( 'Off stops memory updates, leaves earlier sessions out of turns and hides the fold on the Student Report Card; nothing already stored is deleted.', 'wpcredits-program-manager' )
+		);
+		WPCPM_Settings_Rows::close_row( $memory );
 	}
 
 	/**
@@ -376,7 +387,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 		// Everything the versions that kept a local copy created. None of these classes
 		// exists now, so every name here is a literal - and every one of them is still on a
 		// site that upgraded through those versions.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Our own table, on uninstall; the name is built from the site prefix.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.NotPrepared -- Our own table, on uninstall; the name is built from the site prefix.
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . $wpdb->prefix . 'wpcpm_handbook' );
 
 		foreach ( array(

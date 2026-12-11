@@ -77,6 +77,7 @@ final class WPCPM_Tutor_Card {
 		$out .= '<span class="wpcpm-student__note wpcpm-tutor__left" data-wpcpm-tutor-left>' . esc_html( sprintf( self::left_template( $turns ), $left, $turns ) ) . '</span></p>';
 		$out .= '</form>';
 		$out .= '<p class="wpcpm-student__note wpcpm-tutor__footnote">' . esc_html( self::footnote() ) . '</p>';
+		$out .= self::memory_fold( $student );
 
 		return $out . '</section>';
 	}
@@ -129,6 +130,88 @@ final class WPCPM_Tutor_Card {
 			esc_url( $url ),
 			esc_html__( 'Read the transcript', 'wpcredits-program-manager' )
 		);
+	}
+
+	/**
+	 * The fold showing what the AI Mentor remembers about the student: the four lists and the latest
+	 * session summary, drawn only on the student's own panel. Each item has a plain HTML Forget form
+	 * posting its hash, and the fold ends with a Forget everything form. Empty when memory is
+	 * switched off or nothing is stored.
+	 *
+	 * @param WP_User $student The student whose memory is drawn.
+	 * @return string Escaped markup, or ''.
+	 */
+	private static function memory_fold( WP_User $student ): string {
+		if ( ! class_exists( 'WPCPM_Tutor_Memory' ) || ! WPCPM_Tutor_Memory::is_enabled() ) {
+			return '';
+		}
+
+		$uid = (int) $student->ID;
+
+		if ( ! WPCPM_Tutor_Memory::has_memory( $uid ) ) {
+			return '';
+		}
+
+		$profile  = WPCPM_Tutor_Memory::get_profile( $uid );
+		$summary  = WPCPM_Tutor_Memory::latest_summary( $uid );
+		$headings = WPCPM_Tutor_Memory::list_headings();
+		$post_url = esc_url( admin_url( 'admin-post.php' ) );
+		$referer  = wp_referer_field( false );
+		$nonce    = esc_attr( wp_create_nonce( WPCPM_Tutor_Memory::ACTION_FORGET . '_' . $uid ) );
+
+		$out  = '<details class="wpcpm-tutor__memory">';
+		$out .= '<summary class="wpcpm-tutor__memory-summary">' . esc_html__( 'What the AI Mentor remembers about you', 'wpcredits-program-manager' ) . '</summary>';
+		$out .= '<div class="wpcpm-tutor__memory-body">';
+		$out .= '<p class="wpcpm-student__note wpcpm-tutor__memory-note">' . esc_html__( 'The AI Mentor keeps these notes from your earlier chats to help next time. Forget removes a note at once, and any session summary that repeats it. Administrators can read these notes. Your messages themselves are kept for 90 days.', 'wpcredits-program-manager' ) . '</p>';
+
+		foreach ( $headings as $key => $heading ) {
+			if ( empty( $profile[ $key ] ) ) {
+				continue;
+			}
+
+			$out .= '<h4 class="wpcpm-tutor__memory-heading">' . esc_html( $heading ) . '</h4>';
+			$out .= '<ul class="wpcpm-tutor__memory-list">';
+
+			foreach ( $profile[ $key ] as $item ) {
+				$out .= '<li class="wpcpm-tutor__memory-item"><span class="wpcpm-tutor__memory-text">' . esc_html( $item ) . '</span>';
+				$out .= sprintf(
+					' <form class="wpcpm-tutor__memory-form" method="post" action="%1$s"><input type="hidden" name="action" value="%2$s" /><input type="hidden" name="_wpnonce" value="%3$s" />%4$s<input type="hidden" name="list" value="%5$s" /><input type="hidden" name="item" value="%6$s" /><button type="submit" class="wpcpm-tutor__forget">%7$s<span class="screen-reader-text"> %8$s</span></button></form>',
+					$post_url,
+					esc_attr( WPCPM_Tutor_Memory::ACTION_FORGET ),
+					$nonce,
+					$referer,
+					esc_attr( $key ),
+					esc_attr( WPCPM_Tutor_Memory::item_hash( $item ) ),
+					esc_html__( 'Forget', 'wpcredits-program-manager' ),
+					esc_html( $item )
+				);
+				$out .= '</li>';
+			}
+
+			$out .= '</ul>';
+		}
+
+		if ( is_array( $summary ) && '' !== $summary['body'] ) {
+			$out .= '<h4 class="wpcpm-tutor__memory-heading">' . esc_html(
+				sprintf(
+					/* translators: %s: date of the session summary in the site's date format. */
+					__( 'Latest session summary (%s)', 'wpcredits-program-manager' ),
+					WPCPM_Tutor_Memory::format_day( (string) $summary['day'] )
+				)
+			) . '</h4>';
+			$out .= '<p class="wpcpm-tutor__memory-text">' . esc_html( $summary['body'] ) . '</p>';
+		}
+
+		$out .= sprintf(
+			'<form class="wpcpm-tutor__memory-all" method="post" action="%1$s"><input type="hidden" name="action" value="%2$s" /><input type="hidden" name="_wpnonce" value="%3$s" />%4$s<button type="submit" class="wpcpm-tutor__forget-all">%5$s</button></form>',
+			$post_url,
+			esc_attr( WPCPM_Tutor_Memory::ACTION_FORGET_ALL ),
+			esc_attr( wp_create_nonce( WPCPM_Tutor_Memory::ACTION_FORGET_ALL . '_' . $uid ) ),
+			$referer,
+			esc_html__( 'Forget everything', 'wpcredits-program-manager' )
+		);
+
+		return $out . '</div></details>';
 	}
 
 	/**

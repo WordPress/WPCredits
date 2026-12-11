@@ -149,6 +149,7 @@ class WPCPM_Settings {
 			// may send a day. Its persona is long text and lives in its own option.
 			'tutor_accounts'                => '',
 			'tutor_turns'                   => 30,
+			'tutor_memory'                  => true,
 			// On by default: a mentor logging in otherwise lands on a wp-admin
 			// screen that shows them nothing they can use.
 			'mentor_home'                   => true,
@@ -494,6 +495,7 @@ class WPCPM_Settings {
 				'handbook_to_mentors',
 				'tutor_accounts',
 				'tutor_turns',
+				'tutor_memory',
 			),
 			'tool:emails'                => array(
 				'mail_contact',
@@ -964,6 +966,10 @@ class WPCPM_Settings {
 
 		if ( array_key_exists( 'handbook_to_mentors', $input ) ) {
 			$clean['handbook_to_mentors'] = ! empty( $input['handbook_to_mentors'] );
+		}
+
+		if ( array_key_exists( 'tutor_memory', $input ) ) {
+			$clean['tutor_memory'] = ! empty( $input['tutor_memory'] );
 		}
 
 		foreach ( array( 'send_welcome_email', 'auto_sync', 'mentor_home', 'student_home' ) as $flag ) {

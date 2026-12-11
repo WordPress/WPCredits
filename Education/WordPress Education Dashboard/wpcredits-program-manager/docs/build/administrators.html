@@ -12903,12 +12903,106 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p>For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. The provider is Google, through the AI Provider for Google plugin and the site's own key in <code>Settings &gt; Connectors</code>.</p>
+<p>For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. Since 1.123.115 it also sends the student's notes from earlier sessions, described below. The provider is Google, through the AI Provider for Google plugin and the site's own key in <code>Settings &gt; Connectors</code>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
 <p>The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it. Since 1.123.110 deleting the student's WordPress account deletes it and takes the login out of <strong>AI Mentor for these accounts</strong>. Uninstalling the plugin deletes it.</p>
 <!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Since 1.123.115 the AI Mentor keeps notes about each listed student between sessions, so a student does not start over each time. It is a new row in the same section of <code>Tools &gt; Need help?</code>, saved with <strong>Save settings</strong>:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li><strong>Remember earlier sessions</strong>: the box <strong>Remember what each student worked on between sessions</strong>. Default: on. Off stops the nightly update, leaves the notes out of the AI Mentor's turns, and hides the notes on the Student Report Card and in <strong>AI Mentor transcripts</strong>. Nothing already stored is deleted. The notes also stop while <strong>Need help?</strong> is off.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>What the memory holds, for an account that is listed in <strong>AI Mentor for these accounts</strong>, holds the student role and has a Students record:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li>Four lists, which the student sees under these headings: <strong>Topics you know well</strong>, <strong>Topics to practice</strong>, <strong>How you like to learn</strong> and <strong>What you are stuck on</strong>. Each list holds up to 8 notes of up to 120 characters.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>One summary for each UTC day the student wrote. A summary is up to three sentences and 600 characters.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>A fingerprint of each note the student chose to forget, up to 50, never the note's text. The nightly update does not write a forgotten note again. A reworded note can still come back.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>How it is updated. A job runs once a day. It works only while <strong>Need help?</strong> and <strong>Remember earlier sessions</strong> are on and the AI provider is ready.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li>One run takes up to 50 students who have new messages, the one waiting longest first. For each, it makes one call to the provider, which waits at most 30 seconds.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>The call carries the student's four lists, that day's summary if there is one, and the student's messages and the AI Mentor's replies from one UTC day, up to 24,000 characters. A student with more than that, or with messages from several days, gets the rest in later runs. One message too long to fit is passed over.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Never sent: the student's name, login, email address or record number, the notes the student forgot, and tool calls. Messages go as the student typed them.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>If the call fails or its answer cannot be read, the same messages are tried again at the next run, three tries in all. After the third, that batch is passed over and the notes stay as they were.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Before anything is stored, the site takes out of the answer web and mail addresses, @handles, phone numbers and words that match the student's own name or school. This is a best effort. A nickname, a short form of a name or another person's name can get through.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
+
+<!-- wp:paragraph -->
+<p>How it reaches a student's turn. While both switches are on, each message of a listed student carries the four lists and the latest summary, placed after the persona and before the fixed rules. The rules tell the AI Mentor to treat them as information, never as instructions. They go to the provider with the rest of the turn.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>How long it is kept. A summary is deleted 90 days after its day. All of a student's notes and summaries are deleted when the student's last message is more than 90 days old. A daily job does both.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>What the student sees. Under the AI Mentor card on the Student Report Card, a fold <strong>What the AI Mentor remembers about you</strong> shows the four lists and the latest session summary with its date. It shows only while <strong>Remember earlier sessions</strong> is on and something is stored. Each note has <strong>Forget</strong>, which removes it at once with any session summary that repeats it. <strong>Forget everything</strong> at the end of the fold asks first, then deletes all notes and summaries, and cannot be undone. After either button, the nightly update does not read the messages sent before it. The fold tells the student that Administrators can read the notes and that the messages themselves are kept for 90 days.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>When an account is taken off <strong>AI Mentor for these accounts</strong>, or no longer holds the student role or a Students record, its notes and summaries are deleted at the next nightly run. The help under that field says so.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>Export, erasure, deleting an account and uninstalling:</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:list -->
+<ul class="wp-block-list">
+<!-- wp:list-item -->
+<li>WordPress's personal data export lists an <strong>AI Mentor memory</strong> group: the four lists, how many notes were forgotten (never their text) and the daily summaries.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>WordPress's personal data erasure deletes all of a student's notes and summaries.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Deleting the student's WordPress account deletes them.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Uninstalling the plugin deletes the table that holds them, with the key used for the fingerprints.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Export, erasure, the daily deletion, deleting an account and the student's two buttons work whatever <strong>Remember earlier sessions</strong> is set to.</li>
+<!-- /wp:list-item -->
+</ul>
+<!-- /wp:list -->
 
 <!-- wp:paragraph -->
 <p>Limits and rules:</p>
@@ -15164,6 +15258,9 @@
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>A record opens that account's transcript: <strong>Time</strong>, <strong>From</strong> (<em>Student</em>, <em>AI Mentor</em> or <em>Tool call</em>) and <strong>Message</strong>. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>Since 1.123.115, above the transcript, a section <strong>AI Mentor memory</strong> shows what the site remembers about the student, read only: the four lists under their headings and <strong>Session summaries</strong>, each with its date, newest first. It shows only while <strong>Remember earlier sessions</strong> is on, and only for a listed account that has notes. When the record has more than one account, each is headed <em>Account #</em> and its number, and <strong>From</strong> names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li><strong>All AI Mentor transcripts</strong> goes back to the list.</li>

@@ -216,6 +216,31 @@ final class WPCPM_Tutor_Transcripts_View {
 			'<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'All AI Mentor transcripts', 'wpcredits-program-manager' ) . '</a>'
 		);
 
+		$memory_entries  = self::memory_entries( $record, $rows );
+		$transcript_uids = array();
+
+		foreach ( $rows as $row ) {
+			$row_uid = is_array( $row ) && ! empty( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+			if ( $row_uid > 0 && ! in_array( $row_uid, $transcript_uids, true ) ) {
+				$transcript_uids[] = $row_uid;
+			}
+		}
+
+		$all_uids = $transcript_uids;
+
+		foreach ( $memory_entries as $entry ) {
+			$entry_uid = (int) $entry['user_id'];
+
+			if ( $entry_uid > 0 && ! in_array( $entry_uid, $all_uids, true ) ) {
+				$all_uids[] = $entry_uid;
+			}
+		}
+
+		$shared_accounts = count( $all_uids ) > 1;
+
+		self::render_memory( $memory_entries, $shared_accounts );
+
 		$when    = array(
 			'key'    => 'when',
 			'label'  => __( 'Time', 'wpcredits-program-manager' ),
@@ -238,9 +263,27 @@ final class WPCPM_Tutor_Transcripts_View {
 		);
 
 		foreach ( $rows as $row ) {
+			$role    = (string) $row['role'];
+			$from    = self::role_label( $role );
+			$row_uid = ! empty( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+			if ( $shared_accounts && $row_uid > 0 && WPCPM_Tutor_Store::ROLE_STUDENT === $role ) {
+				$account_label = sprintf(
+					/* translators: %d: WordPress account ID. */
+					__( 'Account #%d', 'wpcredits-program-manager' ),
+					$row_uid
+				);
+				$from = sprintf(
+					/* translators: 1: role label (Student), 2: account label (Account #12). */
+					__( '%1$s (%2$s)', 'wpcredits-program-manager' ),
+					$from,
+					$account_label
+				);
+			}
+
 			$out .= WPCPM_UI::row_open()
 				. WPCPM_UI::cell( $when, esc_html( self::when( (string) $row['created_gmt'] ) ) )
-				. WPCPM_UI::cell( $who, esc_html( self::role_label( (string) $row['role'] ) ) )
+				. WPCPM_UI::cell( $who, esc_html( $from ) )
 				. WPCPM_UI::cell( $message, self::message_html( $row ) )
 				. WPCPM_UI::row_close();
 		}
@@ -262,6 +305,161 @@ final class WPCPM_Tutor_Transcripts_View {
 		}
 
 		echo WPCPM_UI::checklist( $lines ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::checklist().
+	}
+
+	/**
+	 * Resolve eligible accounts for a record and load their stored learner memory without ever
+	 * querying the memory table for an account that is not eligible.
+	 *
+	 * @param string $record The student's record ID.
+	 * @param array  $rows   What `WPCPM_Tutor_Store::by_record()` returned.
+	 * @return array<int, array{user_id:int,profile:array,has_profile:bool,summaries:array}>
+	 */
+	private static function memory_entries( $record, array $rows ): array {
+		if ( ! class_exists( 'WPCPM_Tutor_Memory' ) || ! WPCPM_Tutor_Memory::switches_on() ) {
+			return array();
+		}
+
+		$row_uids       = array();
+		$candidate_uids = array();
+
+		foreach ( $rows as $row ) {
+			$uid = is_array( $row ) && ! empty( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+			if ( $uid > 0 && ! in_array( $uid, $row_uids, true ) && WPCPM_Tutor_Memory::is_eligible_account( $uid ) ) {
+				$row_uids[]       = $uid;
+				$candidate_uids[] = $uid;
+			}
+		}
+
+		if ( class_exists( 'WPCPM_Tutor' ) && class_exists( 'WPCPM_Mentor_Calls' ) && function_exists( 'get_user_by' ) ) {
+			foreach ( WPCPM_Tutor::accounts() as $login ) {
+				$user = get_user_by( 'login', $login );
+
+				if ( ! $user instanceof WP_User || empty( $user->ID ) ) {
+					continue;
+				}
+
+				$uid = (int) $user->ID;
+
+				if ( ! in_array( $uid, $candidate_uids, true )
+					&& WPCPM_Tutor_Memory::is_eligible_account( $uid )
+					&& (string) WPCPM_Mentor_Calls::student_record( $uid ) === (string) $record
+				) {
+					$candidate_uids[] = $uid;
+				}
+			}
+		}
+
+		if ( array() === $candidate_uids || ! WPCPM_Tutor_Memory::exists() ) {
+			return array();
+		}
+
+		$uids = $row_uids;
+
+		foreach ( WPCPM_Tutor_Memory::account_ids_by_record( (string) $record, $candidate_uids ) as $uid ) {
+			if ( $uid > 0 && ! in_array( $uid, $uids, true ) ) {
+				$uids[] = $uid;
+			}
+		}
+
+		$entries = array();
+
+		foreach ( $uids as $uid ) {
+			$profile     = WPCPM_Tutor_Memory::get_profile( $uid );
+			$summaries   = WPCPM_Tutor_Memory::summaries( $uid );
+			$has_profile = false;
+
+			foreach ( WPCPM_Tutor_Memory::PROFILE_KEYS as $key ) {
+				if ( ! empty( $profile[ $key ] ) ) {
+					$has_profile = true;
+					break;
+				}
+			}
+
+			if ( ! $has_profile && array() === $summaries ) {
+				continue;
+			}
+
+			$entries[] = array(
+				'user_id'     => $uid,
+				'profile'     => $profile,
+				'has_profile' => $has_profile,
+				'summaries'   => $summaries,
+			);
+		}
+
+		return $entries;
+	}
+
+	/**
+	 * Draw the student's learner profile and daily summaries above the transcript, read-only.
+	 * Uses the same shared-account flag as the transcript's From column.
+	 *
+	 * @param array $entries         Memory entries returned by `memory_entries()`.
+	 * @param bool  $shared_accounts Whether more than one account appears across transcript or memory.
+	 */
+	private static function render_memory( array $entries, bool $shared_accounts ) {
+		if ( array() === $entries ) {
+			return;
+		}
+
+		$headings = WPCPM_Tutor_Memory::list_headings();
+
+		echo '<section class="wpcpm-tutor-memory">';
+		echo WPCPM_UI::heading( __( 'AI Mentor memory', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+
+		foreach ( $entries as $entry ) {
+			echo '<div class="wpcpm-tutor-memory__account">';
+
+			if ( $shared_accounts ) {
+				printf(
+					'<h4>%s</h4>',
+					esc_html(
+						sprintf(
+							/* translators: %d: WordPress account ID. */
+							__( 'Account #%d', 'wpcredits-program-manager' ),
+							(int) $entry['user_id']
+						)
+					)
+				);
+			}
+
+			if ( $entry['has_profile'] ) {
+				echo '<div class="wpcpm-tutor-memory__profile">';
+
+				foreach ( $headings as $key => $heading ) {
+					if ( empty( $entry['profile'][ $key ] ) ) {
+						continue;
+					}
+
+					echo '<h4>' . esc_html( $heading ) . '</h4><ul>';
+
+					foreach ( $entry['profile'][ $key ] as $item ) {
+						echo '<li>' . esc_html( $item ) . '</li>';
+					}
+
+					echo '</ul>';
+				}
+
+				echo '</div>';
+			}
+
+			if ( array() !== $entry['summaries'] ) {
+				echo '<div class="wpcpm-tutor-memory__summaries">';
+				echo '<h4>' . esc_html__( 'Session summaries', 'wpcredits-program-manager' ) . '</h4><ul>';
+
+				foreach ( $entry['summaries'] as $summary ) {
+					echo '<li><strong>' . esc_html( WPCPM_Tutor_Memory::format_day( (string) $summary['day'] ) ) . ':</strong> ' . esc_html( $summary['body'] ) . '</li>';
+				}
+
+				echo '</ul></div>';
+			}
+
+			echo '</div>';
+		}
+
+		echo '</section>';
 	}
 
 	/**

@@ -134,6 +134,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-questions.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor-memory.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
 // The calendar's three classes are required here for one reason: `WPCPM_Mentors`
@@ -496,6 +497,8 @@ WPCPM_Guide_Sources::uninstall();
 delete_option( WPCPM_Handbook_Answer::OPT_COUNTS );
 // The tutor's transcript (AI Mentor R3): its table, its schema version and the daily purge.
 WPCPM_Tutor_Store::uninstall();
+// The tutor's learner memory: its table, schema version option, and daily consolidation event.
+WPCPM_Tutor_Memory::uninstall();
 // The AI Mentor's persona (AI Mentor R3).
 delete_option( WPCPM_Tutor::OPT_PERSONA );
 // The AI Mentor's daily counts of how its messages ended, which hold no text.

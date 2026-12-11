@@ -1846,9 +1846,9 @@ ck( 'the tool reports itself off rather than unsynced',
     array( $tool->status_line(), $tool->is_ready() ), array( 'Switched off.', false ) );
 
 // Its settings are drawn and saved on its own screen, in its Settings section, under its own scope.
-ck( 'it keeps seven settings of its own, the switch among them, saved under its own scope: the provider and its key are Settings > Connectors\'',
+ck( 'it keeps eight settings of its own, the switch among them, saved under its own scope: the provider and its key are Settings > Connectors\'',
     array( method_exists( $tool, 'settings_keys' ) ? $tool->settings_keys() : null, method_exists( $tool, 'settings_scope' ) ? $tool->settings_scope() : null ),
-    array( array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns' ), 'tool:handbook' ) );
+    array( array( 'handbook_enabled', 'handbook_model', 'handbook_access', 'handbook_limit', 'handbook_to_mentors', 'tutor_accounts', 'tutor_turns', 'tutor_memory' ), 'tool:handbook' ) );
 
 // A page announcing a switched-off feature is worse than a blank one; a manager still needs
 // to know why the page they are looking at is empty.

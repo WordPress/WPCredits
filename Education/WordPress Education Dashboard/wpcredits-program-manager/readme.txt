@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.114
+Stable tag: 1.123.115
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,18 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.115 =
+
+AI Mentor R4: learner memory.
+
+* AI Mentor: it now keeps notes about each listed student between sessions: four lists (topics the student knows well, topics to practice, how the student likes to learn, what the student is stuck on) and one short summary for each day. A daily job updates them from the student's messages and the AI Mentor's replies, up to 50 students a run, with three tries for a batch.
+* AI Mentor: the notes and the latest summary go with the student's turn, after the persona and before the fixed rules, as information and never as instructions. The fixed rules now say so for notes from earlier sessions.
+* AI Mentor: a new setting on Tools > Need help?, Remember earlier sessions, on by default. Off stops the updates, leaves the notes out of turns and hides them; nothing stored is deleted.
+* AI Mentor: the student's Student Report Card gets a fold, What the AI Mentor remembers about you, with Forget for each note and Forget everything. A forgotten note is not written again.
+* AI Mentor transcripts: an Administrator sees the student's notes and session summaries above the transcript, read only.
+* AI Mentor: before a note is stored, web and mail addresses, @handles, phone numbers and words that match the student's own name or school are taken out. It is a best effort.
+* AI Mentor: a summary is kept 90 days, and all of a student's notes go 90 days after the last message. They are included in WordPress's personal data export and erasure, deleted with the account or when the account is taken off AI Mentor for these accounts, and removed on uninstall.
 
 = 1.123.114 =
 

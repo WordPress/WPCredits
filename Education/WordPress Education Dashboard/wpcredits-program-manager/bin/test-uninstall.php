@@ -833,6 +833,11 @@ $GLOBALS['opts']['wpcpm_guide_handbook_state'] = array( 'synced_at' => time(), '
 $GLOBALS['opts']['wpcpm_guide_index_lock']     = (string) ( time() + 300 );
 // The tutor transcript's schema version (AI Mentor R3); its table is dropped.
 $GLOBALS['opts']['wpcpm_tutor_store_version'] = 1;
+// The tutor learner memory's schema version, fingerprint key, run lock, and a per-account lock; its table is dropped.
+$GLOBALS['opts']['wpcpm_tutor_memory_version'] = 1;
+$GLOBALS['opts']['wpcpm_tutor_memory_key']     = str_repeat( 'a', 64 );
+$GLOBALS['opts']['wpcpm_tutor_memory_lock']    = (string) ( time() + 600 );
+$GLOBALS['opts']['wpcpm_tutor_memory_lock_7']  = (string) ( time() + 15 );
 // The Administrators' edits of the emails and the footer (1.122.19), with who saved each.
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.'; // WPCPM_Tutor::OPT_PERSONA.
 $GLOBALS['opts']['wpcpm_tutor_counts']  = array( '2026-12-03' => array( 'answered' => 2 ) ); // WPCPM_Tutor::OPT_COUNTS.
@@ -1042,7 +1047,7 @@ $file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_s
 // move onto the site completes, and the Sponsors module's uninstall clears them through the names
 // the migration keeps (1.111.0).
 $sync_hooks  = array( 'wpcpm_sponsors_daily', 'wpcpm_sponsors_sync_tick' );
-$other_hooks = array_merge( array( 'wpcpm_ceiling_sweep', 'wpcpm_purge_applications', 'wpcpm_agreement_discard', 'wpcpm_agreement_reminders', 'wpcpm_invite_expire', 'wpcpm_report_ask_queue', 'wpcpm_report_autodraft', 'wpcpm_sponsor_agreement_discard', 'wpcpm_purge_sponsor_applications', 'wpcpm_sponsor_tiers_daily', 'wpcpm_sevent_drain', 'wpcpm_sevent_remind_retry', 'wpcpm_checker_weekly_check', 'wpcpm_checker_slack_retry', 'wpcpm_duplicates_scan', 'wpcpm_duplicates_tick', 'wpcpm_duplicates_purge', 'wpcpm_mail_log_purge', 'wpcpm_mentor_applications_daily', 'wpcpm_student_registrations_hourly', 'wpcpm_student_interests_daily', 'wpcpm_student_flags_daily', 'wpcpm_guide_daily', 'wpcpm_guide_rebuild', 'wpcpm_tutor_purge' ), $sync_hooks );
+$other_hooks = array_merge( array( 'wpcpm_ceiling_sweep', 'wpcpm_purge_applications', 'wpcpm_agreement_discard', 'wpcpm_agreement_reminders', 'wpcpm_invite_expire', 'wpcpm_report_ask_queue', 'wpcpm_report_autodraft', 'wpcpm_sponsor_agreement_discard', 'wpcpm_purge_sponsor_applications', 'wpcpm_sponsor_tiers_daily', 'wpcpm_sevent_drain', 'wpcpm_sevent_remind_retry', 'wpcpm_checker_weekly_check', 'wpcpm_checker_slack_retry', 'wpcpm_duplicates_scan', 'wpcpm_duplicates_tick', 'wpcpm_duplicates_purge', 'wpcpm_mail_log_purge', 'wpcpm_mentor_applications_daily', 'wpcpm_student_registrations_hourly', 'wpcpm_student_interests_daily', 'wpcpm_student_flags_daily', 'wpcpm_guide_daily', 'wpcpm_guide_rebuild', 'wpcpm_tutor_purge', 'wpcpm_tutor_memory_consolidate' ), $sync_hooks );
 
 foreach ( array_merge( $file_hooks, $other_hooks, array( 'wp_version_check' ) ) as $hook ) {
 	$GLOBALS['cron'][] = array(
@@ -1255,6 +1260,7 @@ ck( 'and so do the email log\'s table, its schema version and the time of its la
 ck( 'and so do Need help?\'s two tables', array( in_array( 'DROP TABLE IF EXISTS wp_wpcpm_guide_terms', $wpdb->queries, true ), in_array( 'DROP TABLE IF EXISTS wp_wpcpm_guide_chunks', $wpdb->queries, true ) ), array( true, true ) );
 ck( 'and its three options and the lock a request that died holding it left', array( get_option( 'wpcpm_guide_index_version', 'gone' ), get_option( 'wpcpm_guide_index_state', 'gone' ), get_option( 'wpcpm_guide_handbook_state', 'gone' ), get_option( 'wpcpm_guide_index_lock', 'gone' ) ), array( 'gone', 'gone', 'gone', 'gone' ) );
 ck( 'and so do the tutor transcript\'s table and its schema version (AI Mentor R3)', array( in_array( 'DROP TABLE IF EXISTS wp_wpcpm_tutor_turns', $wpdb->queries, true ), get_option( 'wpcpm_tutor_store_version', 'gone' ) ), array( true, 'gone' ) );
+ck( 'and so do the tutor memory\'s table, schema version, fingerprint key, run lock, and per-account locks', array( in_array( 'DROP TABLE IF EXISTS wp_wpcpm_tutor_memory', $wpdb->queries, true ), get_option( 'wpcpm_tutor_memory_version', 'gone' ), get_option( 'wpcpm_tutor_memory_key', 'gone' ), get_option( 'wpcpm_tutor_memory_lock', 'gone' ), get_option( 'wpcpm_tutor_memory_lock_7', 'gone' ) ), array( true, 'gone', 'gone', 'gone', 'gone' ) );
 ck( 'and the AI Mentor\'s persona (AI Mentor R3)', get_option( 'wpcpm_tutor_persona', 'gone' ), 'gone' );
 ck( 'and the AI Mentor\'s daily counts of how its messages ended', get_option( 'wpcpm_tutor_counts', 'gone' ), 'gone' );
 ck( 'and so do the Administrators\' edits of the emails and the footer', get_option( 'wpcpm_mail_templates', 'gone' ), 'gone' );
@@ -1316,6 +1322,11 @@ $names = array(
 	'WPCPM_Mail_Log::PURGE_HOOK'                    => 'wpcpm_mail_log_purge',
 	'WPCPM_Tutor_Store::OPT_VERSION'                => 'wpcpm_tutor_store_version',
 	'WPCPM_Tutor_Store::PURGE_HOOK'                 => 'wpcpm_tutor_purge',
+	'WPCPM_Tutor_Memory::OPT_VERSION'               => 'wpcpm_tutor_memory_version',
+	'WPCPM_Tutor_Memory::OPT_KEY'                   => 'wpcpm_tutor_memory_key',
+	'WPCPM_Tutor_Memory::LOCK'                      => 'wpcpm_tutor_memory_lock',
+	'WPCPM_Tutor_Memory::ACCOUNT_LOCK_PREFIX'       => 'wpcpm_tutor_memory_lock_',
+	'WPCPM_Tutor_Memory::CONSOLIDATE_HOOK'          => 'wpcpm_tutor_memory_consolidate',
 	'WPCPM_Tutor::OPT_PERSONA'                      => 'wpcpm_tutor_persona',
 	'WPCPM_Tutor::OPT_COUNTS'                       => 'wpcpm_tutor_counts',
 	'WPCPM_Guide_Index::OPT_VERSION'                => 'wpcpm_guide_index_version',

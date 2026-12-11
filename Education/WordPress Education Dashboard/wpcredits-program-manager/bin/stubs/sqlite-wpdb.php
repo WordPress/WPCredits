@@ -71,6 +71,21 @@ class WPCPM_Test_Wpdb {
 		$this->pdo->exec( "DROP TABLE IF EXISTS {$this->prefix}wpcpm_tutor_turns" );
 	}
 
+	/** The tutor memory's table, in SQLite's dialect (`WPCPM_Tutor_Memory::schema()` is MySQL's). */
+	public function create_tutor_memory() {
+		$this->pdo->exec(
+			"CREATE TABLE IF NOT EXISTS {$this->prefix}wpcpm_tutor_memory ( id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL DEFAULT 0, student_record TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, last_turn_id INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, failed_turn_id INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL )"
+		);
+		$this->pdo->exec( "CREATE INDEX IF NOT EXISTS {$this->prefix}wpcpm_tutor_memory_user_kind ON {$this->prefix}wpcpm_tutor_memory ( user_id, kind )" );
+		$this->pdo->exec( "CREATE UNIQUE INDEX IF NOT EXISTS {$this->prefix}wpcpm_tutor_memory_uniq_user_kind_day ON {$this->prefix}wpcpm_tutor_memory ( user_id, kind, day )" );
+		$this->pdo->exec( "CREATE INDEX IF NOT EXISTS {$this->prefix}wpcpm_tutor_memory_record_kind ON {$this->prefix}wpcpm_tutor_memory ( student_record, kind )" );
+	}
+
+	/** Take the tutor memory's table away, as a site whose upgrade has not run has none. */
+	public function drop_tutor_memory() {
+		$this->pdo->exec( "DROP TABLE IF EXISTS {$this->prefix}wpcpm_tutor_memory" );
+	}
+
 	/** Take the mail log's table away, as a site whose upgrade has not run has none. */
 	public function drop_mail_log() {
 		$this->pdo->exec( "DROP TABLE IF EXISTS {$this->prefix}wpcpm_mail_log" );
@@ -132,6 +147,10 @@ class WPCPM_Test_Wpdb {
 		if ( preg_match( "/^\s*SHOW TABLES LIKE '([^']+)'\s*$/i", $sql, $m ) ) {
 			// The name as LIKE reads it once its escapes are read: `wp\_x` is `wp_x`.
 			return "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '" . preg_replace( '/\\\\(.)/', '$1', $m[1] ) . "'";
+		}
+
+		if ( preg_match( '/^\s*START\s+TRANSACTION\s*$/i', $sql ) ) {
+			return 'BEGIN TRANSACTION';
 		}
 
 		// As the SQLite integration 3.x does: every LIKE escapes with a backslash.

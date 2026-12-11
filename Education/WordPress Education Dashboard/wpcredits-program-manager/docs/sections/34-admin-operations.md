@@ -711,6 +711,7 @@ The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administra
 
 - The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
 - A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
+- Since 1.123.115, above the transcript, a section **AI Mentor memory** shows what the site remembers about the student, read only: the four lists under their headings and **Session summaries**, each with its date, newest first. It shows only while **Remember earlier sessions** is on, and only for a listed account that has notes. When the record has more than one account, each is headed *Account #* and its number, and **From** names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.
 - If the row cannot be written, the transcript does not open. The list shows *This transcript could not be opened just now. Try again in a moment.*

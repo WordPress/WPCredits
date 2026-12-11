@@ -2081,9 +2081,9 @@ $sorted = static function ( array $map ) {
 	return $map;
 };
 
-ck( 'each scope holds the settings the design gives its tab or tool, fifteen for the Mentor Status Checker (its Slack webhook and channel since 1.122.4, Stop checking mentors in Airtable since 1.122.33) and seven for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts and turns since 1.123.105)',
+ck( 'each scope holds the settings the design gives its tab or tool, fifteen for the Mentor Status Checker (its Slack webhook and channel since 1.122.4, Stop checking mentors in Airtable since 1.122.33) and eight for Need help? (its provider and key are in Settings > Connectors since version 4; Send to mentors since 1.123.103; the AI Mentor accounts, turns and memory)',
     array( $sorted( $scopes ), count( $by_design['tool:mentor-status-checker'] ), count( $by_design['tool:handbook'] ) ),
-    array( $sorted( $by_design ), 15, 7 ) );
+    array( $sorted( $by_design ), 15, 8 ) );
 
 // Every setting stored at its default with every switch on, and a save handed the round-trip probe
 // with every switch off: every setting the save may write shows as a change.
@@ -2297,7 +2297,7 @@ $queued = $GLOBALS['umeta'][1][ WPCPM_Flash::META ] ?? array();
 // screen has no tab for them.
 ck( 'a tool\'s settings save under the tool\'s scope the same way, and go back to the tool\'s own screen, where its Settings section is',
     array( settings_changed_since( $switched_on ), $queued['settings-scope'] ?? null, $GLOBALS['redirected_to'] ),
-    array( array( 'handbook_enabled', 'handbook_model', 'handbook_to_mentors' ), 'tool:handbook', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' ) );
+    array( array( 'handbook_enabled', 'handbook_model', 'handbook_to_mentors', 'tutor_memory' ), 'tool:handbook', 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-handbook' ) );
 
 // A tab this version does not have is refused whole: the save does not guess which settings the
 // form held, and writes none of them.
@@ -4325,13 +4325,15 @@ ck( 'Need help? draws an AI Mentor section after Send to mentors, with its three
     ),
     array( true, true, true, true, true ) );
 ck( 'the accounts are a box named tutor_accounts, its help the plan\'s',
-    array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, false ) );
+    array( false !== strpos( $row, 'name="tutor_accounts"' ), false !== strpos( $row, 'Logins of the student accounts that see the AI Mentor card, one a line.</p>' ), false !== strpos( $row, 'Empty: nobody.' ), false !== strpos( $row, 'Taking an account off this list deletes its AI Mentor notes at the next nightly run.' ), false !== strpos( $row, 'AI Mentor card, one a line. Empty' ) ), array( true, true, true, true, false ) );
 ck( 'the persona is a box named tutor_persona, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_persona"' ), false !== strpos( $row, 'How the AI Mentor speaks.</p>' ), false !== strpos( $row, 'The program\'s rules are fixed and added after it.' ), false !== strpos( $row, 'speaks. The program' ) ), array( true, true, true, false ) );
 ck( 'and under its help, outside the fold, the warning that students can make the AI Mentor repeat it (finding 4 of the OWASP review of 27 Nov 2026)',
     array( false !== strpos( $row, 'How the AI Mentor speaks.</p><p class="description wpcpm-warning">Students can make the AI Mentor repeat this text, so keep anything private out of it.</p>' ) ), array( true ) );
 ck( 'the turns are a number from 1 to 200 named tutor_turns, holding 30, its help the plan\'s',
     array( false !== strpos( $row, 'name="tutor_turns" value="30" min="1" max="200"' ), false !== strpos( $row, 'How many messages one student may send a day.' ) ), array( true, true ) );
+ck( 'Remember earlier sessions is a checkbox named tutor_memory, on by default, noting nothing stored is deleted when off',
+    array( false !== strpos( $row, 'Remember earlier sessions' ), false !== strpos( $row, 'name="tutor_memory" value="1"' ), false !== strpos( $row, 'nothing already stored is deleted.' ) ), array( true, true, true ) );
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.';
 ck( 'the persona box holds what is saved, and is empty when nothing is',
     array( false !== strpos( draw_tool_settings( 'handbook' ), '>Speak like a coach.</textarea>' ), false !== strpos( $row, '></textarea>' ) ), array( true, true ) );

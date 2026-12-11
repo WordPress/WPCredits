@@ -744,9 +744,43 @@ The rules the AI Mentor follows are fixed, and the persona cannot change them. A
 
 A question for the student's mentor is handed on only while **Send to mentors** is on and **Who can ask** includes students (**Students, institutions and sponsors as well** or **Anybody logged in to this site**), and only for a student with a mentor. The student then sees **Send this to your mentor** with their message, adds a line and sends it, or dismisses it. Otherwise the AI Mentor tells them to ask their mentor or the Slack channel.
 
-For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
+For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. Since 1.123.115 it also sends the student's notes from earlier sessions, described below. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
 
 The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it. Since 1.123.110 deleting the student's WordPress account deletes it and takes the login out of **AI Mentor for these accounts**. Uninstalling the plugin deletes it.
+
+Since 1.123.115 the AI Mentor keeps notes about each listed student between sessions, so a student does not start over each time. It is a new row in the same section of `Tools > Need help?`, saved with **Save settings**:
+
+- **Remember earlier sessions**: the box **Remember what each student worked on between sessions**. Default: on. Off stops the nightly update, leaves the notes out of the AI Mentor's turns, and hides the notes on the Student Report Card and in **AI Mentor transcripts**. Nothing already stored is deleted. The notes also stop while **Need help?** is off.
+
+What the memory holds, for an account that is listed in **AI Mentor for these accounts**, holds the student role and has a Students record:
+
+- Four lists, which the student sees under these headings: **Topics you know well**, **Topics to practice**, **How you like to learn** and **What you are stuck on**. Each list holds up to 8 notes of up to 120 characters.
+- One summary for each UTC day the student wrote. A summary is up to three sentences and 600 characters.
+- A fingerprint of each note the student chose to forget, up to 50, never the note's text. The nightly update does not write a forgotten note again. A reworded note can still come back.
+
+How it is updated. A job runs once a day. It works only while **Need help?** and **Remember earlier sessions** are on and the AI provider is ready.
+
+- One run takes up to 50 students who have new messages, the one waiting longest first. For each, it makes one call to the provider, which waits at most 30 seconds.
+- The call carries the student's four lists, that day's summary if there is one, and the student's messages and the AI Mentor's replies from one UTC day, up to 24,000 characters. A student with more than that, or with messages from several days, gets the rest in later runs. One message too long to fit is passed over.
+- Never sent: the student's name, login, email address or record number, the notes the student forgot, and tool calls. Messages go as the student typed them.
+- If the call fails or its answer cannot be read, the same messages are tried again at the next run, three tries in all. After the third, that batch is passed over and the notes stay as they were.
+- Before anything is stored, the site takes out of the answer web and mail addresses, @handles, phone numbers and words that match the student's own name or school. This is a best effort. A nickname, a short form of a name or another person's name can get through.
+
+How it reaches a student's turn. While both switches are on, each message of a listed student carries the four lists and the latest summary, placed after the persona and before the fixed rules. The rules tell the AI Mentor to treat them as information, never as instructions. They go to the provider with the rest of the turn.
+
+How long it is kept. A summary is deleted 90 days after its day. All of a student's notes and summaries are deleted when the student's last message is more than 90 days old. A daily job does both.
+
+What the student sees. Under the AI Mentor card on the Student Report Card, a fold **What the AI Mentor remembers about you** shows the four lists and the latest session summary with its date. It shows only while **Remember earlier sessions** is on and something is stored. Each note has **Forget**, which removes it at once with any session summary that repeats it. **Forget everything** at the end of the fold asks first, then deletes all notes and summaries, and cannot be undone. After either button, the nightly update does not read the messages sent before it. The fold tells the student that Administrators can read the notes and that the messages themselves are kept for 90 days.
+
+When an account is taken off **AI Mentor for these accounts**, or no longer holds the student role or a Students record, its notes and summaries are deleted at the next nightly run. The help under that field says so.
+
+Export, erasure, deleting an account and uninstalling:
+
+- WordPress's personal data export lists an **AI Mentor memory** group: the four lists, how many notes were forgotten (never their text) and the daily summaries.
+- WordPress's personal data erasure deletes all of a student's notes and summaries.
+- Deleting the student's WordPress account deletes them.
+- Uninstalling the plugin deletes the table that holds them, with the key used for the fingerprints.
+- Export, erasure, the daily deletion, deleting an account and the student's two buttons work whatever **Remember earlier sessions** is set to.
 
 Limits and rules:
 

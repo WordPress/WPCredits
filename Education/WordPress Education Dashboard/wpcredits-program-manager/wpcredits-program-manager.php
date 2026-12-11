@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Provisions role-based accounts from Airtable, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.114
+ * Version:           1.123.115
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.114' );
+define( 'WPCPM_VERSION', '1.123.115' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -126,6 +126,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-availability.php';
@@ -325,6 +326,8 @@ function wpcpm_bootstrap() {
 	WPCPM_Mail_Log::init();
 	// The tutor's transcript (AI Mentor R3), booted here so it purges and erases whether or not Need help? is on.
 	WPCPM_Tutor_Store::init();
+	// The tutor's learner memory, booted beside the store for upgrades, purges, privacy tools, and forget actions.
+	WPCPM_Tutor_Memory::init();
 	// The enrollments, the mentor records and the person notes (People release 1): three private post types, and the
 	// status wpcpm_removed, registered here rather than by a module, so the record stays whole whichever modules a site
 	// runs. Nothing writes them until the fill is switched on (the setting people_shadow, off as shipped).
@@ -398,6 +401,7 @@ function wpcpm_deactivate() {
 	WPCPM_Tools::deactivate();
 	WPCPM_Mail_Log::deactivate();
 	WPCPM_Tutor_Store::deactivate();
+	WPCPM_Tutor_Memory::deactivate();
 	WPCPM_Guide_Sources::deactivate();
 	WPCPM_Mail::deactivate();
 	WPCPM_Outcome_Figures::deactivate();
