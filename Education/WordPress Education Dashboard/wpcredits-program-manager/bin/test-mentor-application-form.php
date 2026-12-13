@@ -395,7 +395,7 @@ ck(
 );
 ck( 'the countries are the site\'s own list, by name, A to Z', WPCPM_Mentor_Application_Form::countries(), array( 'Costa Rica', 'Poland' ) );
 ck( 'and so are the contribution teams', WPCPM_Mentor_Application_Form::teams(), array( 'Core', 'Polyglots', 'Training' ) );
-ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 38, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
+ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 39, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
 
 echo "\n=== Each answer, cleaned ===\n";
 
@@ -847,7 +847,7 @@ ck(
 ck(
 	'the languages and the teams are boxes in a named group, the contribution areas not marked Required, the teacher question two radios',
 	array( substr_count( $page, 'name="wpcpm_mentor_application[languages][]"' ), substr_count( $page, 'name="wpcpm_mentor_application[expertise][]"' ), false !== strpos( $page, 'id="wpcpm-mentor-application-expertise-label">In which WordPress contribution areas do you have expertise?</span>' ), substr_count( $page, 'type="radio" name="wpcpm_mentor_application[teacher]"' ), false !== strpos( $page, 'role="group" aria-labelledby="wpcpm-mentor-application-languages-label"' ) ),
-	array( 38, 3, true, 2, true )
+	array( 39, 3, true, 2, true )
 );
 ck(
 	'the hours take a decimal to one place, in steps of a tenth, between 1 and 40, as the site keeps them',

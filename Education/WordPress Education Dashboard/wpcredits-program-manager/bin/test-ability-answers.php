@@ -544,7 +544,7 @@ ck( 'the states, in the real class, are the nine the stand-in lists, and the que
 // The languages an application may hold are the form's fixed list, in the code: the stand-in's list is the real one.
 preg_match( '/public static function languages\(\) \{\s*return array\((.*?)\n\t\t\);/s', $form_source, $real_languages );
 preg_match_all( "/'([^']+)',/", isset( $real_languages[1] ) ? $real_languages[1] : '', $real_languages );
-ck( 'the form still has the stand-in\'s 38 languages, name for name, in the same order, and they do not read an option', array( count( $real_languages[1] ), $real_languages[1] === WPCPM_Mentor_Application_Form::languages(), false !== strpos( $method_body( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php', 'languages' ), 'get_option' ) ), array( 38, true, false ) );
+ck( 'the form still has the stand-in\'s 39 languages, name for name, in the same order, and they do not read an option', array( count( $real_languages[1] ), $real_languages[1] === WPCPM_Mentor_Application_Form::languages(), false !== strpos( $method_body( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php', 'languages' ), 'get_option' ) ), array( 39, true, false ) );
 
 // Each accessor the answer calls reads the one post meta key the stand-in says it does, and the list query
 // selects by the state alone, among the private posts of the application type, oldest first.
