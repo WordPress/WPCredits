@@ -703,14 +703,17 @@ The **Cohort timeline** view shows the next twelve months, the current one first
 
 Under each month of the timeline's chart, a plus sign gives the students starting and a minus sign those finishing. A short or tight month carries a flag with how many students are over. In **Month by month**, **Balance** compares the places with every student, in review included.
 
+Since 1.123.116 a half-year over only one or two of the chart's months shows its year; point at it for the half-year's name. The places line's value stands just past its end, clear of the flags. A month's column is never narrower than its flag, so on a narrow screen the chart scrolls sideways.
+
 Step by step: [[Read the cohort timeline: do we need more mentors?]].
 
 ### AI Mentor transcripts
 
 The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administrators. It shows while `Tools > Need help?`, **AI Mentor for these accounts**, lists a login, or while the site keeps a conversation.
 
-- The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
-- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
+- The list holds each account with messages in the last 90 days: **Student**, **Messages** and **Last message**, newest first.
+- Since 1.123.116 **Student** and a transcript's heading name the student by their account's name. The record ID stands in when the account is no longer there. When more than one account shares a record, the list names each account on its own row, and the transcript's heading shows the record ID.
+- A student's name opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
 - Since 1.123.115, above the transcript, a section **AI Mentor memory** shows what the site remembers about the student, read only: the four lists under their headings and **Session summaries**, each with its date, newest first. It shows only while **Remember earlier sessions** is on, and only for a listed account that has notes. When the record has more than one account, each is headed *Account #* and its number, and **From** names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.

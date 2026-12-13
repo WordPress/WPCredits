@@ -414,6 +414,11 @@ $updates = substr( $html, strpos( $html, 'id="wpcpm-module-updates">' ) );
 $updates = substr( $updates, 0, strpos( $updates, '<div class="wpcpm-module ' ) );
 ck( 'the updates module holds the resources and nothing else', array( substr_count( $updates, '<!-- resources -->' ), substr_count( $updates, '<!-- tools' ), substr_count( $html, '<!-- tools -->' ) ), array( 1, 0, 0 ) );
 ck( 'on a manager\'s view the tools module is the count line', 1 === preg_match( '/id="wpcpm-module-tools">.*?<!-- tools-count -->/s', $html ), true );
+// A manager's one line sits in the box and under the heading every other module has, so it keeps the card's
+// inset and the arrows stand beside the heading, not under the line (13 December 2026).
+ck( 'and the line is in a section headed Tools from our sponsors, like every other module',
+	1 === preg_match( '#id="wpcpm-module-tools">.*?<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">Tools from our sponsors</h3><p class="wpcpm-tools__count"><!-- tools-count --></p></section></div>#s', $html ),
+	true );
 ck( 'the forms module holds the report and the feedback forms', 1 === preg_match( '/id="wpcpm-module-forms">.*?<!-- report-form -->.*?<!-- feedback -->/s', $html ), true );
 ck( 'the "last updated" line stays after the modules', strpos( $html, 'wpcpm-dashboard__updated' ) > strrpos( $html, 'id="wpcpm-module-' ), true );
 $calls = substr( $html, strpos( $html, 'id="wpcpm-module-calls">' ) );
@@ -521,12 +526,23 @@ $GLOBALS['tutor_asked'] = array();
 page_for( 1, true );
 ck( 'on a manager\'s view the card is asked about the student, by the manager, who manages the program',
 	$GLOBALS['tutor_asked'], array( array( 30, 1, true ) ) );
+$GLOBALS['tutor_card'] = '<p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p>';
+$out                   = page_for( 1, true );
+ck( 'on a manager\'s view the count line sits in a section headed AI Mentor, like every other module, not bare on the card',
+	1 === preg_match( '#<div class="wpcpm-module wpcpm-module--tutor" id="wpcpm-module-tutor">.*?<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">AI Mentor</h3><p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p></section></div>#s', $out ),
+	true );
+$GLOBALS['tutor_card'] = '';
+$out                   = page_for( 1, true );
+ck( 'and with no line for the manager the module is still left out, with no empty section',
+	array( in_array( 'tutor', module_ids( $out ), true ), substr_count( $out, '<h3 class="wpcpm-student__heading">AI Mentor</h3>' ) ),
+	array( false, 0 ) );
+$GLOBALS['tutor_card'] = '<section class="wpcpm-student__section wpcpm-tutor"><!-- tutor --></section>';
 $GLOBALS['tutor_card']  = '';
 $GLOBALS['tutor_asked'] = array();
 $_GET                   = array();
 $tutor_page_src         = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
 ck( 'the page asks WPCPM_Tutor behind class_exists(), so it draws without the module',
-	1 === preg_match( "/case self::MODULE_TUTOR:.*?if \\( class_exists\\( 'WPCPM_Tutor' \\) \\) \\{\\s*echo WPCPM_Tutor::render_card\\( \\\$student, \\\$viewer, \\(bool\\) \\\$can_manage \\);/s", $tutor_page_src ),
+	1 === preg_match( "/case self::MODULE_TUTOR:.*?if \\( class_exists\\( 'WPCPM_Tutor' \\) \\) \\{\\s*\\\$tutor = WPCPM_Tutor::render_card\\( \\\$student, \\\$viewer, \\(bool\\) \\\$can_manage \\);/s", $tutor_page_src ),
 	true );
 
 echo "\n=== The hours box on a track with no course (TRACKS-3) ===\n";

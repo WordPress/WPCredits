@@ -4972,7 +4972,7 @@ Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to men
 - **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording. Students can make the AI Mentor repeat this text, so keep anything private out of it. Since 1.123.110 each save that changes it is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom.
 - **AI Mentor turns a day**: how many messages one student may send a day. 1 to 200. Default: 30.
 
-The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
+The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept. Since 1.123.116, with no message kept, it says *No AI Mentor messages in the last 90 days.* and has no link.
 
 The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. Since 1.123.110 a web address starting with http://, https:// or www., or a mail address, that none of the guides it searched holds is taken out of an answer, and the student sees (link removed) or (email removed). The Slack channel's link stays. A bare name such as example.org is not caught. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
@@ -6018,14 +6018,17 @@ The **Cohort timeline** view shows the next twelve months, the current one first
 
 Under each month of the timeline's chart, a plus sign gives the students starting and a minus sign those finishing. A short or tight month carries a flag with how many students are over. In **Month by month**, **Balance** compares the places with every student, in review included.
 
+Since 1.123.116 a half-year over only one or two of the chart's months shows its year; point at it for the half-year's name. The places line's value stands just past its end, clear of the flags. A month's column is never narrower than its flag, so on a narrow screen the chart scrolls sideways.
+
 Step by step: [Read the cohort timeline: do we need more mentors?](#read-the-cohort-timeline-do-we-need-more-mentors).
 
 ### AI Mentor transcripts
 
 The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administrators. It shows while `Tools > Need help?`, **AI Mentor for these accounts**, lists a login, or while the site keeps a conversation.
 
-- The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
-- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
+- The list holds each account with messages in the last 90 days: **Student**, **Messages** and **Last message**, newest first.
+- Since 1.123.116 **Student** and a transcript's heading name the student by their account's name. The record ID stands in when the account is no longer there. When more than one account shares a record, the list names each account on its own row, and the transcript's heading shows the record ID.
+- A student's name opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
 - Since 1.123.115, above the transcript, a section **AI Mentor memory** shows what the site remembers about the student, read only: the four lists under their headings and **Session summaries**, each with its date, newest first. It shows only while **Remember earlier sessions** is on, and only for a listed account that has notes. When the record has more than one account, each is headed *Account #* and its number, and **From** names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.

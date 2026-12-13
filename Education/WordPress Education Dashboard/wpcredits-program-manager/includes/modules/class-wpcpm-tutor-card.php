@@ -102,13 +102,18 @@ final class WPCPM_Tutor_Card {
 	/**
 	 * The one line a manager reads on a student's card: how many messages the student sent in the last
 	 * 90 days, and **Read the transcript**, the link to the Administrators' view of that student's record;
-	 * while the Administrator Dashboard has no page to link to, the count alone. Never a turn's text.
+	 * while the Administrator Dashboard has no page to link to, the count alone. With none kept there is
+	 * no transcript to read, so the line says so and offers no link (13 December 2026). Never a turn's text.
 	 *
 	 * @param WP_User $student The student whose card it is.
 	 * @param int     $kept    How many of their messages the last 90 days keep.
 	 * @return string Escaped markup.
 	 */
 	public static function count_line( WP_User $student, int $kept ): string {
+		if ( $kept < 1 ) {
+			return '<p class="wpcpm-student__note wpcpm-tutor__count">' . esc_html__( 'No AI Mentor messages in the last 90 days.', 'wpcredits-program-manager' ) . '</p>';
+		}
+
 		/* translators: %d: how many messages the student sent the AI Mentor in the last 90 days. */
 		$count = esc_html( sprintf( _n( '%d AI Mentor message in the last 90 days.', '%d AI Mentor messages in the last 90 days.', $kept, 'wpcredits-program-manager' ), $kept ) );
 		$url   = WPCPM_Administrators_Dashboard::view_url( 'ai-mentor' );

@@ -2066,12 +2066,13 @@ WPCPM_Tutor_Store::add( 2, 'rec0000000000000B', WPCPM_Tutor_Store::ROLE_STUDENT,
 ck( 'an unlisted student with a message kept: the line, in the singular, linking their own record',
     card( 2, 4, true ), '<p class="wpcpm-student__note wpcpm-tutor__count">1 AI Mentor message in the last 90 days. <a href="https://example.test/administrator-dashboard/?wpcpm_view=ai-mentor&#038;wpcpm_tutor_record=rec0000000000000B">Read the transcript</a></p>' );
 ck( 'an unlisted student with nothing kept: nothing', card( 6, 4, true ), '' );
-ck( 'a listed student with nothing kept and no record yet: the count, and the link to the list of accounts',
-    card( 5, 4, true ), '<p class="wpcpm-student__note wpcpm-tutor__count">0 AI Mentor messages in the last 90 days. <a href="https://example.test/administrator-dashboard/?wpcpm_view=ai-mentor">Read the transcript</a></p>' );
+// 13 Dec 2026: with nothing kept there is no transcript to read, so the line offers none.
+ck( 'a listed student with nothing kept: the line says so, and offers no transcript to read',
+    card( 5, 4, true ), '<p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p>' );
 $GLOBALS['no_dashboard'] = true;
 ck( 'while the Administrator Dashboard has no page, the count alone, with no link',
     array( card( 1, 4, true ), card( 5, 4, true ) ),
-    array( '<p class="wpcpm-student__note wpcpm-tutor__count">32 AI Mentor messages in the last 90 days.</p>', '<p class="wpcpm-student__note wpcpm-tutor__count">0 AI Mentor messages in the last 90 days.</p>' ) );
+    array( '<p class="wpcpm-student__note wpcpm-tutor__count">32 AI Mentor messages in the last 90 days.</p>', '<p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p>' ) );
 $GLOBALS['no_dashboard'] = false;
 $GLOBALS['state'] = 'unreachable';
 ck( 'the line does not wait on the provider', false !== strpos( card( 1, 4, true ), '32 AI Mentor messages' ), true );

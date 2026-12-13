@@ -450,19 +450,34 @@ final class WPCPM_Cohort_Timeline_View {
 		$places = (int) $report['places'];
 		$peak   = $places;
 
+		// The longest flag's characters: no column is narrower than its flag (cohort-timeline.css), so a flag
+		// never spills over the next month's.
+		$flag = 0;
+
 		foreach ( $months as $month ) {
 			$peak = max( $peak, (int) $month['total'] );
+			$flag = max( $flag, mb_strlen( self::flag_text( $month ) ) );
 		}
 
 		$scale = self::scale( $peak );
 		$top   = $scale['top'];
 		$id    = $compact ? 'wpcpm-timeline-mini' : 'wpcpm-timeline-chart';
 
+		$places_label = sprintf(
+			/* translators: %s: the mentor places. */
+			_n( '%s place', '%s places', $places, 'wpcredits-program-manager' ),
+			number_format_i18n( $places )
+		);
+
+		// The longest flag's characters and the places label's: the columns are never narrower than the flag
+		// over them, and the room past the last month holds the label (cohort-timeline.css).
 		printf(
-			'<figure class="wpcpm-timeline%1$s" style="--wpcpm-timeline-months: %2$d;" aria-labelledby="%3$s-caption">',
+			'<figure class="wpcpm-timeline%1$s" style="--wpcpm-timeline-months: %2$d; --wpcpm-timeline-flag: %4$d; --wpcpm-timeline-places: %5$d;" aria-labelledby="%3$s-caption">',
 			$compact ? ' wpcpm-timeline--compact' : '',
 			count( $months ),
-			esc_attr( $id )
+			esc_attr( $id ),
+			(int) $flag,
+			(int) mb_strlen( $places_label )
 		);
 
 		printf(
@@ -500,16 +515,23 @@ final class WPCPM_Cohort_Timeline_View {
 				$taken  += $span;
 				$bands[] = array(
 					'label' => WPCPM_Cohort::label( $band['key'] ),
+					'year'  => WPCPM_Cohort::year( $band['key'] ),
 					'span'  => $span,
 				);
 			}
 
+			// A band of one or two months is too narrow for "July to December 2026" at any width, and cut it
+			// read "July to ...": it shows its year, the half-year's name on hover. From three months the
+			// name fits, the columns being at least 60px wide (cohort-timeline.css).
 			foreach ( $bands as $i => $band ) {
+				$short = $band['span'] < 3 && '' !== $band['year'];
+
 				printf(
-					'<span class="wpcpm-timeline__band wpcpm-timeline__band--%1$s" style="grid-column: span %2$d;">%3$s</span>',
+					'<span class="wpcpm-timeline__band wpcpm-timeline__band--%1$s" style="grid-column: span %2$d;"%4$s>%3$s</span>',
 					0 === $i % 2 ? 'odd' : 'even',
 					(int) $band['span'],
-					esc_html( $band['label'] )
+					esc_html( $short ? $band['year'] : $band['label'] ),
+					$short ? ' title="' . esc_attr( $band['label'] ) . '"' : ''
 				);
 			}
 
@@ -539,13 +561,7 @@ final class WPCPM_Cohort_Timeline_View {
 		printf(
 			'<div class="wpcpm-timeline__places" style="bottom: %1$s%%;" aria-hidden="true"><span class="wpcpm-timeline__places-label">%2$s</span></div>',
 			esc_attr( self::pct( $places, $top ) ),
-			esc_html(
-				sprintf(
-					/* translators: %s: the mentor places. */
-					_n( '%s place', '%s places', $places, 'wpcredits-program-manager' ),
-					number_format_i18n( $places )
-				)
-			)
+			esc_html( $places_label )
 		);
 
 		echo '</div><ol class="wpcpm-timeline__months">';
@@ -555,6 +571,26 @@ final class WPCPM_Cohort_Timeline_View {
 		}
 
 		echo '</ol></div></div></div></figure>';
+	}
+
+	/**
+	 * The flag's words over a month that is short or tight: the students over the places, as "+675";
+	 * '' for a month the places cover.
+	 *
+	 * @param array $month One month of the report.
+	 * @return string
+	 */
+	private static function flag_text( array $month ) {
+		$state = (string) $month['state'];
+
+		if ( WPCPM_Cohort_Timeline::STATE_OK === $state ) {
+			return '';
+		}
+
+		$over = WPCPM_Cohort_Timeline::STATE_SHORT === $state ? - (int) $month['balance_confirmed'] : - (int) $month['balance_total'];
+
+		/* translators: %s: students over the places. */
+		return sprintf( __( '+%s', 'wpcredits-program-manager' ), number_format_i18n( $over ) );
 	}
 
 	/**
@@ -584,13 +620,11 @@ final class WPCPM_Cohort_Timeline_View {
 		echo '<span class="wpcpm-timeline__bar" aria-hidden="true">';
 
 		if ( WPCPM_Cohort_Timeline::STATE_OK !== $state ) {
-			$over = WPCPM_Cohort_Timeline::STATE_SHORT === $state ? - (int) $month['balance_confirmed'] : - (int) $month['balance_total'];
-
 			printf(
 				'<span class="wpcpm-timeline__flag" style="bottom: %1$s%%;">%2$s<span>%3$s</span></span>',
 				esc_attr( self::pct( (int) $month['total'], $top ) ),
 				self::icon( $state, 12 ), // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed inline SVG.
-				esc_html( sprintf( /* translators: %s: students over the places. */ __( '+%s', 'wpcredits-program-manager' ), number_format_i18n( $over ) ) )
+				esc_html( self::flag_text( $month ) )
 			);
 		}
 

@@ -164,9 +164,9 @@ final class WPCPM_Tutor_Transcripts_View {
 			return;
 		}
 
-		$record   = array(
-			'key'    => 'record',
-			'label'  => __( 'Record', 'wpcredits-program-manager' ),
+		$student  = array(
+			'key'    => 'student',
+			'label'  => __( 'Student', 'wpcredits-program-manager' ),
 			'kind'   => 'text',
 			'header' => 'row',
 		);
@@ -181,21 +181,44 @@ final class WPCPM_Tutor_Transcripts_View {
 			'kind'  => 'date',
 		);
 		$out      = WPCPM_UI::table_open(
-			array( $record, $messages, $last ),
+			array( $student, $messages, $last ),
 			array( 'caption' => __( 'AI Mentor transcripts', 'wpcredits-program-manager' ) )
 		);
 
 		foreach ( $accounts as $account ) {
 			$id   = (string) $account['student_record'];
-			$name = esc_html( $id );
+			$name = esc_html( self::student_name( array( (int) $account['user_id'] ), $id ) );
 			$out .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $record, WPCPM_Mentors_Sync::is_record_id( $id ) ? '<a href="' . esc_url( self::url( $id ) ) . '">' . $name . '</a>' : $name )
+				. WPCPM_UI::cell( $student, WPCPM_Mentors_Sync::is_record_id( $id ) ? '<a href="' . esc_url( self::url( $id ) ) . '">' . $name . '</a>' : $name )
 				. WPCPM_UI::cell( $messages, esc_html( number_format_i18n( (int) $account['turns'] ) ) )
 				. WPCPM_UI::cell( $last, esc_html( self::when( (string) $account['last'] ) ) )
 				. WPCPM_UI::row_close();
 		}
 
 		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() above, the link through esc_url().
+	}
+
+	/**
+	 * The words that name a student in the list and a transcript's heading: their account's name. The record
+	 * ID stands in when no account of the record is there any more, or when several accounts share it (the
+	 * transcript then labels each one's turns).
+	 *
+	 * @param int[]  $user_ids The accounts behind the record.
+	 * @param string $record   The student's record ID.
+	 * @return string Unescaped.
+	 */
+	private static function student_name( array $user_ids, $record ) {
+		$user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ) ) ) );
+
+		if ( 1 === count( $user_ids ) ) {
+			$user = get_userdata( $user_ids[0] );
+
+			if ( $user && '' !== trim( (string) $user->display_name ) ) {
+				return (string) $user->display_name;
+			}
+		}
+
+		return (string) $record;
 	}
 
 	/**
@@ -206,17 +229,6 @@ final class WPCPM_Tutor_Transcripts_View {
 	 * @param array  $rows    What `WPCPM_Tutor_Store::by_record()` returned.
 	 */
 	private static function render_transcript( $eyebrow, $record, array $rows ) {
-		self::render_head(
-			$eyebrow,
-			sprintf(
-				/* translators: %s: a student's record ID. */
-				__( 'Transcript of %s', 'wpcredits-program-manager' ),
-				$record
-			),
-			'<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'All AI Mentor transcripts', 'wpcredits-program-manager' ) . '</a>'
-		);
-
-		$memory_entries  = self::memory_entries( $record, $rows );
 		$transcript_uids = array();
 
 		foreach ( $rows as $row ) {
@@ -226,6 +238,18 @@ final class WPCPM_Tutor_Transcripts_View {
 				$transcript_uids[] = $row_uid;
 			}
 		}
+
+		self::render_head(
+			$eyebrow,
+			sprintf(
+				/* translators: %s: the student's name, or their record ID when their account is no longer there. */
+				__( 'Transcript of %s', 'wpcredits-program-manager' ),
+				self::student_name( $transcript_uids, $record )
+			),
+			'<a href="' . esc_url( self::url() ) . '">' . esc_html__( 'All AI Mentor transcripts', 'wpcredits-program-manager' ) . '</a>'
+		);
+
+		$memory_entries = self::memory_entries( $record, $rows );
 
 		$all_uids = $transcript_uids;
 

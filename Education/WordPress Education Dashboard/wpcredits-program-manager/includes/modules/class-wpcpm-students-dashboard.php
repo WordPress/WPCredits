@@ -553,6 +553,29 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
+	 * A manager's one line on somebody else's card (the AI Mentor's count, the sponsors' tools count) in the
+	 * section and under the heading every other module has, so the line keeps the card's inset and the
+	 * module's arrows stand beside the heading instead of under the line (13 December 2026).
+	 *
+	 * @param string $key  The module's key.
+	 * @param string $line The line's markup, already escaped; '' when there is none.
+	 * @return string The section, or '' when there is no line, so the module is left out.
+	 */
+	private static function manager_line( $key, $line ) {
+		if ( '' === trim( (string) $line ) ) {
+			return '';
+		}
+
+		$names = self::modules();
+
+		return sprintf(
+			'<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">%1$s</h3>%2$s</section>',
+			esc_html( isset( $names[ $key ] ) ? $names[ $key ] : '' ),
+			$line
+		);
+	}
+
+	/**
 	 * What each module holds.
 	 *
 	 * @param string  $key        Module key.
@@ -630,7 +653,9 @@ class WPCPM_Students_Dashboard {
 					if ( $viewer->ID === $student->ID ) {
 						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
 					} elseif ( $can_manage ) {
+						ob_start();
 						WPCPM_Sponsor_Tools::render_count_line( $student );
+						echo self::manager_line( self::MODULE_TOOLS, (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_count_line() escapes its line; manager_line() escapes the heading.
 					}
 				}
 				break;
@@ -639,9 +664,11 @@ class WPCPM_Students_Dashboard {
 				// The AI Mentor (AI Mentor R3): the chat on the student's own card while they may chat; on a
 				// manager's view of a student who is listed or has a message kept, one line with the count and
 				// the link to the transcript, never the conversation; for anybody else, and while Need help? is
-				// off, nothing, so the module is left out. Guarded as the sponsors' tools are.
+				// off, nothing, so the module is left out. Guarded as the sponsors' tools are. The chat is its own
+				// section; a manager's line is put in one.
 				if ( class_exists( 'WPCPM_Tutor' ) ) {
-					echo WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints.
+					$tutor = WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage );
+					echo $viewer->ID === $student->ID ? $tutor : self::manager_line( self::MODULE_TUTOR, $tutor ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints; manager_line() escapes the heading.
 				}
 				break;
 		}

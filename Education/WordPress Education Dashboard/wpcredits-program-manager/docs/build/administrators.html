@@ -12870,7 +12870,7 @@
 <!-- /wp:list -->
 
 <!-- wp:paragraph -->
-<p>The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while <strong>Need help?</strong> is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and <strong>Read the transcript</strong>, which opens <strong>AI Mentor transcripts</strong> on the Administrator Dashboard. The line shows while the student is listed in <strong>AI Mentor for these accounts</strong> or has a message kept.</p>
+<p>The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while <strong>Need help?</strong> is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and <strong>Read the transcript</strong>, which opens <strong>AI Mentor transcripts</strong> on the Administrator Dashboard. The line shows while the student is listed in <strong>AI Mentor for these accounts</strong> or has a message kept. Since 1.123.116, with no message kept, it says <em>No AI Mentor messages in the last 90 days.</em> and has no link.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
@@ -15240,6 +15240,10 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
+<p>Since 1.123.116 a half-year over only one or two of the chart's months shows its year; point at it for the half-year's name. The places line's value stands just past its end, clear of the flags. A month's column is never narrower than its flag, so on a narrow screen the chart scrolls sideways.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
 <p>Step by step: <a href="#read-the-cohort-timeline-do-we-need-more-mentors">Read the cohort timeline: do we need more mentors?</a>.</p>
 <!-- /wp:paragraph -->
 
@@ -15254,10 +15258,13 @@
 <!-- wp:list -->
 <ul class="wp-block-list">
 <!-- wp:list-item -->
-<li>The list holds each account with messages in the last 90 days: <strong>Record</strong>, <strong>Messages</strong> and <strong>Last message</strong>, newest first.</li>
+<li>The list holds each account with messages in the last 90 days: <strong>Student</strong>, <strong>Messages</strong> and <strong>Last message</strong>, newest first.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>A record opens that account's transcript: <strong>Time</strong>, <strong>From</strong> (<em>Student</em>, <em>AI Mentor</em> or <em>Tool call</em>) and <strong>Message</strong>. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.</li>
+<li>Since 1.123.116 <strong>Student</strong> and a transcript's heading name the student by their account's name. The record ID stands in when the account is no longer there. When more than one account shares a record, the list names each account on its own row, and the transcript's heading shows the record ID.</li>
+<!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>A student's name opens that account's transcript: <strong>Time</strong>, <strong>From</strong> (<em>Student</em>, <em>AI Mentor</em> or <em>Tool call</em>) and <strong>Message</strong>. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Since 1.123.115, above the transcript, a section <strong>AI Mentor memory</strong> shows what the site remembers about the student, read only: the four lists under their headings and <strong>Session summaries</strong>, each with its date, newest first. It shows only while <strong>Remember earlier sessions</strong> is on, and only for a listed account that has notes. When the record has more than one account, each is headed <em>Account #</em> and its number, and <strong>From</strong> names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.</li>

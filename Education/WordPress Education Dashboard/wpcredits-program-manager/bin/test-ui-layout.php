@@ -283,6 +283,8 @@ let chromium = null;
 try { ({ chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href)); } catch (e) { chromium = null; }
 let browser = null;
 if (chromium && html) { try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] }); } catch (e) { browser = null; } }
+// No page of this script asks the network for anything (run.mjs, refuseNetwork()).
+if (browser) (await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 if (!browser) {
 	console.log('skip the theme button was not drawn: Playwright or Chrome is not there');
 } else {
@@ -793,6 +795,7 @@ const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).h
 const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
 const cases = Object.entries(JSON.parse(readFileSync(join(dir, 'ticks.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'institution' }));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 const gaps = {};
 for (const [w, win] of [[960, 1280], [358, 390]]) {
 	const f = join(dir, `ticks-${w}.html`);
@@ -848,6 +851,7 @@ const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).h
 const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
 const all = Object.entries(JSON.parse(readFileSync(join(dir, 'desk.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'institution' }));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 const seen = [];
 for (const surface of [...new Set(all.map(c => c.surface))]) {
 	const cases = all.filter(c => c.surface === surface);
@@ -915,6 +919,7 @@ const ICON = 'https://www.example.org/icon.png';
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#3858e9"/></svg>';
 const got = { answered: {}, refused: {}, none: {}, iconAsked: { answered: 0, refused: 0, none: 0 }, asked: [] };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 try {
 	for (const [w, win] of [[960, 1280], [358, 390]]) {
 		for (const [state, which] of [['answered', 'icon'], ['refused', 'icon'], ['none', 'plain']]) {
@@ -1006,9 +1011,91 @@ JS;
 		ck( 'the icon\'s address was asked for once a drawing, and answered by the check', $head_got['iconAsked'] ?? null, array( 'answered' => 2, 'refused' => 2, 'none' => 0 ) );
 		ck( 'and the pages asked for nothing else that is not a file of this machine', $head_got['asked'] ?? null, array() );
 	}
+	// The harness asks nothing of the network (11 Dec 2026). A kept case is a dashboard's own markup, and that markup
+	// names addresses that are not files of this machine: a school's site icon, a logo, a picture. Every Chrome the
+	// harness opens (run.mjs, launch()) and every Chrome this suite opens stops a request for such an address before it
+	// is sent (run.mjs, refuseNetwork()), and a run says which it stopped in a note. The network's stand-in here is a
+	// server of this machine on a free port that counts what reaches it: nothing may. The run's case holds a picture
+	// from the server and one the page carries in itself (a data address, which is no request and is not refused); the
+	// suite's own Chrome also asks for a lazy picture and a background, in a tab of the browser and in a tab of a
+	// context of the browser, the two ways a script opens a page.
+	$net_js = <<<'JS'
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin] = process.argv.slice(2);
+const run = await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href);
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#3858e9"/></svg>';
+const reached = [];
+const server = createServer((req, res) => { reached.push(req.url); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(PICTURE); });
+// A connection opened and never used counts too.
+server.on('connection', () => reached.push('a connection'));
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const at = 'http://127.0.0.1:' + server.address().port;
+const named = v => String(v).split(at).join('http://server');
+const own = '<img src="data:image/svg+xml,' + encodeURIComponent(PICTURE) + '" alt="" width="48" height="48" />';
+const got = { reached };
+// The run, as a suite's cases are measured: one case at one width, in its two windows.
+try {
+	const ran = await run.measureCases([{ name: 'network', html: `<div class="wpcpm-card"><p>A picture from an address that is not a file.</p><img src="${at}/run/picture.svg" alt="" width="48" height="48" />${own}</div>`, surface: 'institution' }], [960], { pluginDir: plugin });
+	got.run = { drawn: ran.results.map(r => r.w), refused: Array.isArray(ran.refused) ? ran.refused.map(named).sort() : null, note: ran.notes.filter(n => n.includes('/run/')).map(named) };
+} catch (e) {
+	got.run = { error: String(e && e.message || e) };
+}
+// A Chrome of this suite's own.
+try {
+	const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+	const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+	try {
+		const refused = run.refuseNetwork(browser);
+		const markup = part => `<!doctype html><title>network</title><img src="${at}/${part}/picture.svg" alt="" width="48" height="48" /><img src="${at}/${part}/lazy.svg" alt="" width="48" height="48" loading="lazy" /><p style="background-image:url(${at}/${part}/background.svg)">A background.</p>${own}`;
+		const drawn = () => [...document.images].map(i => i.complete && i.naturalWidth > 0);
+		const all = async part => { const until = Date.now() + 5000; while (refused.filter(u => u.includes(`/${part}/`)).length < 3 && Date.now() < until) await new Promise(wait => setTimeout(wait, 50)); };
+		const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		await tab.setContent(markup('tab'), { waitUntil: 'load' });
+		await all('tab');
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const other = await context.newPage();
+		await other.setContent(markup('context'), { waitUntil: 'load' });
+		await all('context');
+		got.own = { refused: refused.map(named).sort(), pictures: { tab: await tab.evaluate(drawn), context: await other.evaluate(drawn) } };
+	} finally {
+		await browser.close();
+	}
+} catch (e) {
+	got.own = { error: String(e && e.message || e) };
+}
+await new Promise(wait => setTimeout(wait, 200));
+server.close();
+console.log(JSON.stringify(got));
+JS;
+	file_put_contents( $census_dir . 'network.mjs', $net_js );
+	$net_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'network.mjs' ) . ' ' . escapeshellarg( $root ) . ' 2>&1' ) );
+	$net_got = json_decode( $net_out, true );
+	if ( ! is_array( $net_got ) || isset( $net_got['run']['error'] ) && false !== strpos( (string) $net_got['run']['error'], 'playwright' ) ) {
+		echo 'skip the network\'s stand-in was not asked: ' . $net_out . "\n";
+	} else {
+		ck( 'a run refuses a picture from an address that is not a file, draws the case in both its windows, and lists the address', $net_got['run'] ?? null, array( 'drawn' => array( '960 folded', '960 open' ), 'refused' => array( 'http://server/run/picture.svg' ), 'note' => array( '1 address that is not a file was refused, not asked of the network: http://server/run/picture.svg' ) ) );
+		$net_parts = static function ( $part ) {
+			return array( "http://server/$part/background.svg", "http://server/$part/lazy.svg", "http://server/$part/picture.svg" );
+		};
+		ck( 'a Chrome of this suite refuses a picture, a lazy picture and a background, in a tab of the browser and in a tab of a context; the picture the page carries in itself is the only one drawn', $net_got['own'] ?? null, array( 'refused' => array_merge( $net_parts( 'context' ), $net_parts( 'tab' ) ), 'pictures' => array( 'tab' => array( false, false, true ), 'context' => array( false, false, true ) ) ) );
+		ck( 'and nothing reached the server, not a request and not a connection', $net_got['reached'] ?? null, array() );
+	}
+	// Every Chrome this suite's scripts open is told to refuse, before the next one opens. The two needles are joined
+	// here so that this check's own lines hold neither.
+	$net_launch = explode( 'chromium.' . 'launch(', (string) file_get_contents( __FILE__ ) );
+	array_shift( $net_launch );
+	$net_refuse = '.refuse' . 'Network(browser)';
+	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (five scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 5, 0 ) );
 	$run_lines  = array();
 	$run_status = 0;
 	exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/run.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' --out ' . escapeshellarg( $census_dir . 'result.json' ) . ' --census ' . escapeshellarg( $census_dir . 'census.json' ) . ' 2>&1', $run_lines, $run_status );
+	// What the run refused, when a case that came into view named an address that is not a file: told, not failed.
+	foreach ( preg_grep( '/^\d+ address(es)? that (is|are) not (a file|files) (was|were) refused, not asked of the network: /', $run_lines ) as $run_refused ) {
+		echo '     ' . $run_refused . "\n";
+	}
 	$result = json_decode( read_layout( $census_dir . 'result.json' ), true );
 	if ( 2 === $run_status || ! is_array( $result ) ) {
 		echo 'skip the suites were not drawn: ' . implode( ' ', array_slice( $run_lines, -1 ) ) . "\n";
@@ -1095,13 +1182,9 @@ JS;
 		// The CELL findings still to fix, held here with the discipline of $known: each is its suite, the words of the
 		// cell its line names and the main-area width it fires under, and the run fails on a CELL line that is no entry's and on an entry that no longer fires.
 		// OVERFLOW and H-SCROLL have no such list.
-		$known_cells = array(
-			// The cohort timeline's half-year band label (.wpcpm-timeline__band, cohort-timeline.css: one line, an ellipsis):
-			// a half-year band over fewer months than its label needs is cut with an ellipsis ("July to Dec..."). Held for
-			// the product owner's decision of 20 November 2026; remove this entry when it is fixed.
-			// Held at the main-area widths where it fires today (under 960); a line at 960 or wider is not this entry's.
-			array( 'cohort-timeline', '/^CELL (January to June|July to December) \d{4} \(\d+ > \d+\)$/', 960 ),
-		);
+		// None left: the last, the cohort timeline's half-year band label cut with an ellipsis ("July to Dec..."), was
+		// fixed on 13 December 2026 (a band of one or two months shows its year, the name on hover).
+		$known_cells = array();
 		$cell_hits = array_fill( 0, count( $known_cells ), 0 );
 		$unlisted  = array();
 		foreach ( $other as $other_line ) {

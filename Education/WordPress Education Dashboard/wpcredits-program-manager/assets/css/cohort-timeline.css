@@ -229,6 +229,9 @@
 .wpcpm-timeline {
 	--wpcpm-tl-height: 240px;
 	--wpcpm-tl-gutter: 36px;
+	/* Past the last month, the places line's label: its characters (`--wpcpm-timeline-places`, set by the view) at
+	   7.5px each, its 4px each side and the 6px before it. */
+	--wpcpm-tl-room: calc( var( --wpcpm-timeline-places, 10 ) * 7.5px + 14px );
 	background: var( --wpcpm-tl-surface );
 	border: 1px solid var( --wpcpm-tl-line );
 	border-radius: var( --wpcpm-tl-radius );
@@ -239,6 +242,7 @@
 .wpcpm-timeline--compact {
 	--wpcpm-tl-height: 110px;
 	--wpcpm-tl-gutter: 0px;
+	--wpcpm-tl-room: 0px;
 	margin-bottom: 12px;
 	padding: 12px 12px 8px;
 }
@@ -288,9 +292,15 @@
 	outline-offset: 2px;
 }
 
+/* A month's column is never narrower than 60px, so a half-year band of three months holds its name, nor than
+   the longest flag over it (`--wpcpm-timeline-flag`, its characters, set by the view) with its 4px each side,
+   so no flag spills over the next month's. Past the last month, the room (`--wpcpm-tl-room`) holds the places
+   line's label, where no flag ever stands (13 December 2026: at 44px a "+675" flag spilled on a phone, and the
+   label sat on November's flag). The plot scrolls sideways when the screen is narrower than that. */
 .wpcpm-timeline__plot {
-	min-width: calc( var( --wpcpm-timeline-months, 12 ) * 44px + var( --wpcpm-tl-gutter ) );
+	min-width: calc( var( --wpcpm-timeline-months, 12 ) * max( 60px, var( --wpcpm-timeline-flag, 0 ) * 8.5px + 26px ) + var( --wpcpm-tl-gutter ) + var( --wpcpm-tl-room ) );
 	padding-left: var( --wpcpm-tl-gutter );
+	padding-right: var( --wpcpm-tl-room );
 	position: relative;
 }
 
@@ -329,7 +339,11 @@
 	border-bottom-color: var( --wpcpm-tl-ink-60 );
 }
 
+/* The area reaches into the room past the last month (its margin and padding cancel, so the columns keep their
+   width): the places label stands inside every box it belongs to. */
 .wpcpm-timeline__area {
+	margin-right: calc( -1 * var( --wpcpm-tl-room ) );
+	padding-right: var( --wpcpm-tl-room );
 	position: relative;
 }
 
@@ -345,6 +359,7 @@
 
 /* Behind the columns: the gridlines. In front of them: the places line. */
 .wpcpm-timeline__overlay--grid {
+	right: var( --wpcpm-tl-room );
 	z-index: 0;
 }
 
@@ -380,9 +395,10 @@
 	width: calc( var( --wpcpm-tl-gutter ) - 8px );
 }
 
-/* The places: one 2px line across the plot, its value at the right end. */
+/* The places: one 2px line across the months, its value just past the line's end, in the room. */
 .wpcpm-timeline__places {
-	border-top: 2px solid var( --wpcpm-tl-ink );
+	background: linear-gradient( var( --wpcpm-tl-ink ), var( --wpcpm-tl-ink ) ) no-repeat left top / calc( 100% - var( --wpcpm-tl-room ) ) 2px;
+	height: 2px;
 	left: 0;
 	margin-bottom: -1px;
 	position: absolute;
@@ -395,11 +411,12 @@
 	color: var( --wpcpm-tl-ink );
 	font-size: 12px;
 	font-weight: 600;
+	left: calc( 100% - var( --wpcpm-tl-room ) + 6px );
 	line-height: 1;
 	padding: 2px 4px;
 	position: absolute;
-	right: 0;
-	top: -18px;
+	top: -8px;
+	white-space: nowrap;
 }
 
 /* The card's columns are too close for the label beside a flag; its legend says the places. */

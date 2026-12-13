@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.115
+Stable tag: 1.123.116
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,17 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.116 =
+
+Cohort timeline and AI Mentor transcripts: small fixes.
+
+* Cohort timeline: a half-year over only one or two of the chart's months showed its name cut short ("July to ..."). It now shows its year, with the half-year's name when you point at it.
+* Cohort timeline: on a narrow screen a flag such as +675 was wider than its month and ran over the next one. A month's column is now never narrower than its flag, and the chart scrolls sideways when the screen is narrower than that.
+* Cohort timeline: the places line's value sat over the last months' flags. It now stands just past the line's end.
+* AI Mentor transcripts: the list and a transcript's heading name the student by their account's name instead of the record ID. The record ID stands in when the account is no longer there, and in the heading of a record that more than one account shares.
+* AI Mentor: on a student's Student Report Card, an Administrator now reads "No AI Mentor messages in the last 90 days." with no link when nothing is kept, instead of a count of 0 and Read the transcript.
+* Student Report Card: on a student's card, an Administrator's AI Mentor line and Tools from our sponsors line sat bare at the card's edge, with the module's arrows under them. Each now has its own section and heading, like every other module.
 
 = 1.123.115 =
 
