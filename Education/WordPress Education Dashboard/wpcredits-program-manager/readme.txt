@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.116
+Stable tag: 1.123.117
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,12 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.117 =
+
+Mentor application and institution application: Greek joins the language list.
+
+* Become a mentor: "Languages in which you could mentor students" now lists Greek, between German and Gujarati. The institution application asks which languages its students study from the same list, so Greek shows there too.
 
 = 1.123.116 =
 
