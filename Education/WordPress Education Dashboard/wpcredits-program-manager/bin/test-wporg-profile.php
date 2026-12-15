@@ -329,13 +329,13 @@ ck( 'CACHE_TTL constant is 12 hours in seconds', WPCPM_WPorg_Profile::CACHE_TTL,
 
 $no_hero_html = '<html><body>'
 	. '<div class="wp-p2-hero-name">Outside Name</div>'
-	. '<span class="wp-p2-handle">@outside</span>'
-	. '<div class="wp-p2-links"><a href="https://github.com/outside">GitHub</a></div>'
+	. '<span class="wp-p2-handle">@outside-example</span>'
+	. '<div class="wp-p2-links"><a href="https://github.com/outside-example">GitHub</a></div>'
 	. '<img src="https://secure.gravatar.com/avatar/outside" />'
 	. '</body></html>';
 
-ck( 'parse() returns null when no wp-p2-hero header exists', WPCPM_WPorg_Profile::parse( 'nobody', $no_hero_html ), null );
-ck( 'parse() returns null on empty HTML', WPCPM_WPorg_Profile::parse( 'nobody', '' ), null );
+ck( 'parse() returns null when no wp-p2-hero header exists', WPCPM_WPorg_Profile::parse( 'nobody-example', $no_hero_html ), null );
+ck( 'parse() returns null on empty HTML', WPCPM_WPorg_Profile::parse( 'nobody-example', '' ), null );
 
 echo "\n=== parse() isolates hero, handles tags, entities, links, chips, and avatar ===\n";
 
@@ -347,19 +347,19 @@ $rich_html = '<html><body>'
 	. '    <img alt="" src="https://secure.gravatar.com/avatar/abc123?s=224&#038;d=mm&#038;r=g" width="224" />'
 	. '  </div>'
 	. '  <div class="wp-p2-hero-identity">'
-	. '    <h2 class="wp-p2-hero-name"><span>Jane</span><strong>O&#039;Brien</strong></h2>'
-	. '    <span class="wp-p2-handle">@jane.doe</span>'
+	. '    <h2 class="wp-p2-hero-name"><span>Alex</span><strong>O&#039;Example</strong></h2>'
+	. '    <span class="wp-p2-handle">@student-one</span>'
 	. "    <p class=\"wp-p2-jobline\">Lead\xC2\xA0<b>Developer</b>&nbsp;at&nbsp;Acme &amp; Co</p>"
-	. '    <span class="wp-p2-loc">Dhaka, &quot;BD&quot;</span>'
+	. '    <span class="wp-p2-loc">City One, &quot;EX&quot;</span>'
 	. '    <span class="wp-p2-joined">joined Sep 2020</span>'
 	. '  </div>'
 	. '  <div class="wp-p2-links">'
-	. '    <a class="wp-p2-link" href="">Slack: @empty-href</a>'
-	. '    <a class="wp-p2-link">Slack: @no-href</a>'
-	. '    <a class="wp-p2-link" href="https://make.wordpress.org/chat/">sLaCk:  jane.slack  </a>'
-	. '    <a class="wp-p2-link" href="https://GITHUB.COM/janedoe">GitHub</a>'
-	. '    <a class="wp-p2-link" href="https://profiles.wordpress.org/website-redirect/?url=https%3A%2F%2Fjane.example.test&#038;v=1"><span>jane</span><span>.example.test</span></a>'
-	. '    <a class="wp-p2-link" href="https://profiles.wordpress.org/website-redirect/?url=https%3A%2F%2Fsecond.example.test">second.example.test</a>'
+	. '    <a class="wp-p2-link" href="">Slack: @empty-example</a>'
+	. '    <a class="wp-p2-link">Slack: @nohref-example</a>'
+	. '    <a class="wp-p2-link" href="https://make.wordpress.org/chat/">sLaCk:  student.slack  </a>'
+	. '    <a class="wp-p2-link" href="https://GITHUB.COM/student-example">GitHub</a>'
+	. '    <a class="wp-p2-link" href="https://wordpress.org/website-redirect/?url=https%3A%2F%2Ffirst.example.test&#038;v=1"><span>first</span><span>.example.test</span></a>'
+	. '    <a class="wp-p2-link" href="https://wordpress.org/website-redirect/?url=https%3A%2F%2Fsecond.example.test">second.example.test</a>'
 	. '  </div>'
 	. '  <div class="wp-p2-chip-row">'
 	. '    <span class="wp-p2-chip-label">Languages</span>'
@@ -377,23 +377,23 @@ $rich_html = '<html><body>'
 	. '<img src="https://secure.gravatar.com/avatar/footer" />'
 	. '</body></html>';
 
-$parsed = WPCPM_WPorg_Profile::parse( 'jane doe', $rich_html );
+$parsed = WPCPM_WPorg_Profile::parse( 'student-one example', $rich_html );
 
 ck(
 	'parse() extracts every profile field within the hero and ignores decoy markup outside it',
 	$parsed,
 	array(
-		'username'      => 'jane doe',
-		'url'           => 'https://profiles.wordpress.org/jane%20doe/',
-		'name'          => "Jane O'Brien",
-		'handle'        => '@jane.doe',
+		'username'      => 'student-one example',
+		'url'           => 'https://profiles.wordpress.org/student-one%20example/',
+		'name'          => "Alex O'Example",
+		'handle'        => '@student-one',
 		'jobline'       => 'Lead Developer at Acme & Co',
-		'location'      => 'Dhaka, "BD"',
+		'location'      => 'City One, "EX"',
 		'joined'        => 'joined Sep 2020',
-		'slack'         => 'jane.slack',
-		'website'       => 'https://profiles.wordpress.org/website-redirect/?url=https%3A%2F%2Fjane.example.test&v=1',
-		'website_label' => 'jane .example.test',
-		'github'        => 'https://GITHUB.COM/janedoe',
+		'slack'         => 'student.slack',
+		'website'       => 'https://wordpress.org/website-redirect/?url=https%3A%2F%2Ffirst.example.test&v=1',
+		'website_label' => 'first .example.test',
+		'github'        => 'https://GITHUB.COM/student-example',
 		'teams'         => array( 'Core', 'Core Performance', 'Design & UX' ),
 		'avatar'        => 'https://secure.gravatar.com/avatar/abc123?s=224&d=mm&r=g',
 	)
