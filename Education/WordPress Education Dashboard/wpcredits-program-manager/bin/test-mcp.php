@@ -642,7 +642,7 @@ $EXPECTED = array(
 	array( 'WP\MCP\Transport\HttpTransport' ),
 	'WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler',
 	null,
-	array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary', 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications', 'wpcpm/search-guides' ),
+	array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary', 'wpcpm/assigned-institutions', 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications', 'wpcpm/search-guides' ),
 	array(),
 	array(),
 	array( 'WPCPM_MCP', 'permit' ),
@@ -652,7 +652,7 @@ WPCPM_Settings::patch( array( 'mcp_enabled' => true ) );
 $adapter = new Stub_Adapter();
 WPCPM_MCP::create_server( $adapter );
 ck( 'with the switch on, create_server() is called once', count( $adapter->calls ), 1 );
-ck( 'with the id, route, name, description, version, the HTTP transport only, the error log handler, no observability, the plugin\'s abilities as tools (the four, the three that look people up, then the guide search: eight), no resources, no prompts and permit(), the strict-bool form of the door', isset( $adapter->calls[0] ) ? $adapter->calls[0] : null, $EXPECTED );
+ck( 'with the id, route, name, description, version, the HTTP transport only, the error log handler, no observability, the plugin\'s abilities as tools (the four, the three that look people up, assigned institutions, then the guide search: nine), no resources, no prompts and permit(), the strict-bool form of the door', isset( $adapter->calls[0] ) ? $adapter->calls[0] : null, $EXPECTED );
 ck( 'the tools are the plugin\'s abilities and nothing else: the list is the abilities\' own', $adapter->calls[0][9], WPCPM_Abilities::NAMES );
 ck( 'the two writes a student made for themselves (1.123.103) are not among the tools: no account the door lets in could call them (OWASP review finding 5)', array_values( array_intersect( $adapter->calls[0][9], array( 'wpcpm/post-student-message', 'wpcpm/add-mentor-note' ) ) ), array() );
 ck( 'the permission callback the adapter is given can be called, and is not door(), which answers with an error that is truthy in PHP', array( is_callable( $adapter->calls[0][12] ), $adapter->calls[0][12] !== array( 'WPCPM_MCP', 'door' ) ), array( true, true ) );

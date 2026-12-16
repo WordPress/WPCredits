@@ -418,6 +418,7 @@ $still = array(
 // institution's key, and so does the roster view's hidden_fields() (the switcher's argument).
 $institution = array(
 	array( $ab, 'institutions', 'institution', 1 ),
+	array( $ab, 'application_of', 'institution', 1 ),
 	array( $ab, 'roster_pool', 'institution', 1 ),
 	array( $ri, 'read', 'institution', 1 ),
 	array( $ri, 'groups', 'institution', 1 ),
@@ -632,7 +633,7 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 // Pinned on 27 November 2026. Each task of 3.9 that moves a caller removes its rows and
 // lowers these numbers in the same commit; a new call raises them only with its row.
 ck( 'count( $still ) is 35', count( $still ), 35 );
-ck( 'count( $institution ) is 34', count( $institution ), 34 );
+ck( 'count( $institution ) is 35', count( $institution ), 35 );
 ck( 'count( $not_a_key ) is 7', count( $not_a_key ), 7 );
 
 /**
@@ -649,9 +650,9 @@ function owned_calls( array $rows ) {
 	return $sum;
 }
 ck( 'the calls of $still: 38', owned_calls( $still ), 38 );
-ck( 'the calls of $institution: 40', owned_calls( $institution ), 40 );
+ck( 'the calls of $institution: 41', owned_calls( $institution ), 41 );
 ck( 'the calls of $not_a_key: 7', owned_calls( $not_a_key ), 7 );
-ck( 'the calls the scan finds in the files read: 85', array_sum( $found ), 85 );
+ck( 'the calls the scan finds in the files read: 86', array_sum( $found ), 86 );
 ck(
 	'the rows of $still by task',
 	$by_task,
@@ -685,6 +686,7 @@ $literal_reasons = array(
 	$tool . 'duplicate-rules.php::reduce'                => $retired,
 	$mod . 'mentor-directory.php::listed'                => 'a link ID the design excludes',
 	$mod . 'mentor-assigned.php::line'                   => 'an institution\'s key',
+	$ab . '::masked'                                     => 'a record ID in a note\'s text stays visible, not a key',
 );
 $literals = array();
 foreach ( $keys_files as $rel ) {
@@ -699,7 +701,7 @@ ksort( $literals );
 $pinned_literals = array_keys( $literal_reasons );
 sort( $pinned_literals );
 ck( 'every function holding a literal record-ID pattern is pinned, and every pinned one holds one', array_keys( $literals ), $pinned_literals );
-ck( 'the literal record-ID patterns: 4', array_sum( $literals ), 4 );
+ck( 'the literal record-ID patterns: 5', array_sum( $literals ), 5 );
 $literal_shapes = literal_record_patterns( "<?php\nfunction one( \$a ) { return preg_match( '/^rec[A-Za-z0-9]{14}\$/', \$a ); }\n// '/^rec[A-Za-z0-9]{14}\$/' in a comment is no test.\n" );
 ck( 'the literal scan sees a pattern in a function and none in a comment', $literal_shapes, array( 'one' => 1 ) );
 

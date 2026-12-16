@@ -495,14 +495,15 @@ Rules for the log:
 - One run deletes at most 10,000 calls, and the next day's run deletes the rest.
 - `wp wpcredits mcp_log` lists up to 1,000 calls, newest first: `--limit` (1 to 1,000, default 100) and `--format` (`table`, `json` or `csv`). JSON and CSV also give what was asked and the IDs of the records that went out.
 
-Claude can ask eight questions, the ones below, and since 1.123.110 the site registers no other ability. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
+Claude can ask nine questions, the ones below, and since 1.123.110 the site registers no other ability. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
 
 | Question | What it gives |
 | --- | --- |
 | **Program counts** | The Administrator Dashboard's figures for the current semester: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures. |
 | **What waits for an Administrator** | What the Administrator Dashboard lists as waiting, how many, and where to open it. Also when each sync last ran and runs next. |
 | **Mentor engagement** | How many active mentors signed in, were seen, acted or stayed idle, as the **Engagement** tab counts them, as of a day. |
-| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, students per group, and since 1.123.110 the address of its page on the Institution Dashboard. |
+| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, students per group, and since 1.123.110 the address of its page on the Institution Dashboard. Since 1.123.118 also its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has. Also its ten newest talks notes, and the answers it gave on the sign-up form without its contact or signer, all with email addresses and phone numbers hidden. Names stay as written. |
+| **Schools assigned to you** | Since 1.123.118. Every institution assigned to you on its Talks card, 25 a page, the soonest follow-up first: stage, place, next step, the Talks card's dates, estimated students, how many talks notes it has and the day of the newest, and the address of its page. Open leads assigned to you are counted, not listed. |
 | **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, since 1.123.110 the address of their Student Report Card, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
 | **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, since 1.123.110 the address of their Mentor Report Card, and up to 25 students as the Mentor Report Card lists them, each with the address of their Student Report Card. |
 | **Mentor applications** | Up to 25 applications in one state, newest first: open, selected or lapsed. For each: the day received, days in the state, country, languages, hours, areas, the teacher answer, whether the address is confirmed, and a *duplicate* and a *held* flag. Also how many are open, selected and lapsed. |
@@ -512,10 +513,12 @@ Claude can ask eight questions, the ones below, and since 1.123.110 the site reg
 
 Rules for what an answer holds:
 - A person comes back as an ID, never by name. A student is the Students record ID of each track, a mentor their Mentors record ID, an applicant their application's reference.
-- No answer holds a person's name, login, email address or WordPress.org username, or an applicant's free-text answer or a note.
+- No answer holds a person's name, login, email address or WordPress.org username, or an applicant's free-text answer. The one place typed text comes back is **One institution** (since 1.123.118): its talks notes, its next step and its sign-up form answers. Every email address in them shows as `[email hidden]` and every phone number as `[phone hidden]`. Names in them stay as written.
 - An institution's contact and members are never named.
-- Every name and label in an answer is cut to one line of at most 120 characters.
+- Every name and label in an answer is cut to one line of at most 120 characters. A note or a sign-up answer is cut at 1,500 characters, and the next step at 200.
+- Hiding goes by how a number or an address is written, so a few rare forms stay visible: groups of digits joined by a symbol such as a bar when each group reads as a year or a time (`2033 | 2034`), comments nested inside an email address, and digits typed as web codes (`%36`). A date or a time written inside a phone number is hidden with it.
 - A Students row marked *Duplicated* or *SPAM* is never a track.
+- Since 1.123.118, an institution marked *SPAM* is never a match of **One institution** and never listed in **Schools assigned to you**. It stays on the site as before.
 - An application filed as spam, declined or made a mentor is never listed.
 
 Since 1.123.110 an answer gives the address of each student's, mentor's or school's page, so you can open it from there. To put a name to an ID, search for it on the site:

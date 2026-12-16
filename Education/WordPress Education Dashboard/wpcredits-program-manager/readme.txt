@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.117
+Stable tag: 1.123.118
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.118 =
+
+Claude access: the talks with schools.
+
+* One institution now gives each school's talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has. It also gives its ten newest talks notes and the answers the school gave on the sign-up form, without its contact or signer. Email addresses and phone numbers in them show as [email hidden] and [phone hidden]; names stay as written. Every account ticked under Who may connect gets them.
+* A new question, Schools assigned to you: every institution assigned to you on its Talks card, 25 a page, the soonest follow-up first. Open leads assigned to you are counted, not listed.
+* An institution marked SPAM is never a match of One institution and never listed in Schools assigned to you.
 
 = 1.123.117 =
 

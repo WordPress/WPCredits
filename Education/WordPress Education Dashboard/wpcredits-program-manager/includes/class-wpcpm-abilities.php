@@ -60,7 +60,7 @@ class WPCPM_Abilities {
 	 * The abilities, named by the plugin's prefix as its REST namespace `wpcpm/v1` is. The adapter turns
 	 * `wpcpm/program-counts` into the tool name `wpcpm-program-counts`.
 	 *
-	 * All eight read, and only an Administrator may call them. The two writes a signed-in student made for
+	 * All nine read, and only an Administrator may call them. The two writes a signed-in student made for
 	 * themselves (1.123.103) are not registered: they needed a student, and the MCP address lets in only
 	 * Administrators, so nobody could call them (OWASP review of 27 November 2026, finding 5). Their
 	 * builders stay in `WPCPM_Ability_Answers` for a server a student can reach.
@@ -70,6 +70,7 @@ class WPCPM_Abilities {
 		'wpcpm/waiting-for-decision',
 		'wpcpm/mentor-engagement-summary',
 		'wpcpm/institution-summary',
+		'wpcpm/assigned-institutions',
 		'wpcpm/find-student',
 		'wpcpm/mentor-students',
 		'wpcpm/mentor-applications',
@@ -77,9 +78,10 @@ class WPCPM_Abilities {
 	);
 
 	/**
-	 * The abilities that look people up: three of the eight in `NAMES`, after Phase A's four and before
-	 * `wpcpm/search-guides`. They answer by record id and never by name, and they share a third ceiling,
-	 * `mcp_people_per_hour`, claimed in `answer()` after the answers' hour and day. Their log row keeps no
+	 * The abilities that look people up: three of the nine in `NAMES`, after Phase A's four and
+	 * `wpcpm/assigned-institutions`, before `wpcpm/search-guides`. They answer by record id and never by
+	 * name, and they share a third ceiling, `mcp_people_per_hour`, claimed in `answer()` after the answers'
+	 * hour and day. Their log row keeps no
 	 * text they were given, only its short form (`short_form()`), since that text can be a person's email
 	 * address or name (OWASP review of 27 November 2026, finding 8).
 	 */
@@ -100,18 +102,21 @@ class WPCPM_Abilities {
 	 * records, as `typed_text()` lists them: `a.b` for a key inside a key, `a[].b` for a key of each item of
 	 * a list, and "keys of a" for a map whose keys are such text. Labels the plugin writes itself are listed
 	 * too where they sit beside such text, since one list that says too much costs nothing. An ability not
-	 * here answers in numbers, dates, record ids and fixed words alone. The mentor applications' country and
-	 * areas are checked against lists synced from the records, as an institution's stage is, so they are
-	 * listed; their languages are the form's own fixed choices.
+	 * here answers in numbers, dates, record ids and fixed words alone. Institution next steps and talks
+	 * notes and permitted sign-up questions and answers are typed text too. Email addresses and phone
+	 * numbers in answers, notes and next steps are hidden before cleaning and cutting.
+	 * The mentor applications' country and areas are checked against lists synced from the records, as an
+	 * institution's stage is, so they are listed; their languages are the form's own fixed choices.
 	 */
 	const TYPED = array(
-		'wpcpm/program-counts'       => array( 'keys of students.tracks', 'keys of institutions.by_stage', 'keys of sponsors.tiers' ),
-		'wpcpm/waiting-for-decision' => array( 'tiles[].label', 'syncs[].label' ),
-		'wpcpm/institution-summary'  => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind' ),
-		'wpcpm/find-student'         => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course' ),
-		'wpcpm/mentor-students'      => array( 'students[].status' ),
-		'wpcpm/mentor-applications'  => array( 'applications[].country', 'applications[].areas[]' ),
-		'wpcpm/search-guides'        => array( 'passages[].title', 'passages[].section', 'passages[].url', 'passages[].text' ),
+		'wpcpm/program-counts'        => array( 'keys of students.tracks', 'keys of institutions.by_stage', 'keys of sponsors.tiers' ),
+		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
+		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer' ),
+		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step' ),
+		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course' ),
+		'wpcpm/mentor-students'       => array( 'students[].status' ),
+		'wpcpm/mentor-applications'   => array( 'applications[].country', 'applications[].areas[]' ),
+		'wpcpm/search-guides'         => array( 'passages[].title', 'passages[].section', 'passages[].url', 'passages[].text' ),
 	);
 
 	/**
@@ -222,9 +227,11 @@ class WPCPM_Abilities {
 	 * its schemas are that class's too: an `input_schema` for an ability that takes input, and for every one
 	 * an `output_schema` that names every key the answer can hold and carries the same sentence.
 	 *
+	 * Assigned schools count open leads only and clean next steps before masking and cutting; their
+	 * pages accept whole strings and floats, with follow-up and name ties ordered by record ID.
 	 * The abilities come in the order of `NAMES`. A name that has no words here, or whose builder
 	 * `WPCPM_Ability_Answers` does not have, is left out, so that an ability is registered only once all of
-	 * it exists; all eight have both, and the suite checks that `definitions()` holds every name of `NAMES`
+	 * it exists; all nine have both, and the suite checks that `definitions()` holds every name of `NAMES`
 	 * in its order, so a name can never be left out unseen.
 	 *
 	 * @return array[] Name => the arguments.
@@ -256,8 +263,13 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/institution-summary'       => array(
 				__( 'One institution', 'wpcredits-program-manager' ),
-				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site.', 'wpcredits-program-manager' ),
+				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its contact or signer, with email addresses and phone numbers hidden. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
 				'institutions',
+			),
+			'wpcpm/assigned-institutions'     => array(
+				__( 'Schools assigned to you', 'wpcredits-program-manager' ),
+				__( 'Every institution whose Talks card is assigned to you, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many talks notes it has and the day of the newest, with the address of its page on the site. Open leads assigned to you are counted, not listed. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.', 'wpcredits-program-manager' ),
+				'assigned',
 			),
 			'wpcpm/find-student'              => array(
 				__( 'A student\'s tracks', 'wpcredits-program-manager' ),
@@ -398,7 +410,8 @@ class WPCPM_Abilities {
 	 * `LIST_MAX`), the time taken and the name and id of the application password. A lookup of people
 	 * (`PEOPLE`) keeps each string of its input only in its short form (`short_form()`), on every path that
 	 * logs: answered, refused at a ceiling and failed. A row that cannot be written does not take the answer
-	 * with it.
+	 * with it. A call returning institution talks notes also logs how many notes went out, across all
+	 * matches; one returning none has no notes key.
 	 *
 	 * @param string     $ability The ability's name.
 	 * @param mixed      $input   What the call was given.
@@ -504,7 +517,15 @@ class WPCPM_Abilities {
 			return new WP_Error( 'wpcpm_mcp_failed', __( 'The site could not answer this time.', 'wpcredits-program-manager' ) );
 		}
 
-		self::log( $ability, $input, 'answered', '', $begin, isset( $built['records'] ) ? $built['records'] : array() );
+		$notes = 0;
+
+		if ( 'wpcpm/institution-summary' === $ability && isset( $built['answer']['matches'] ) && is_array( $built['answer']['matches'] ) ) {
+			foreach ( $built['answer']['matches'] as $match ) {
+				$notes += isset( $match['notes'] ) && is_array( $match['notes'] ) ? count( $match['notes'] ) : 0;
+			}
+		}
+
+		self::log( $ability, $input, 'answered', '', $begin, isset( $built['records'] ) ? $built['records'] : array(), '', $notes );
 
 		return $built['answer'];
 	}
@@ -647,7 +668,8 @@ class WPCPM_Abilities {
 	 * instead: never the bytes and never a fatal. The fence reaches this whatever the switch says.
 	 *
 	 * @param mixed $value What was typed.
-	 * @param int   $max   The most characters kept; `TEXT_MAX` for a short text, more for a passage of a guide.
+	 * @param int   $max   The most characters kept; `TEXT_MAX` for a short text, more for a guide passage,
+	 *                    institution next step or talks note.
 	 * @return string
 	 */
 	public static function text( $value, $max = self::TEXT_MAX ) {
@@ -734,7 +756,8 @@ class WPCPM_Abilities {
 	}
 
 	/**
-	 * Write the row of one call. A failure to write it is not the call's failure.
+	 * Write the row of one call, with a notes count only when notes went out.
+	 * A failure to write it is not the call's failure.
 	 *
 	 * @param string     $ability The ability's name.
 	 * @param mixed      $input   What the call was given.
@@ -745,8 +768,9 @@ class WPCPM_Abilities {
 	 * @param mixed      $records The record ids of the rows that went out.
 	 * @param string     $route   The REST route a fenced request asked for; the row has a `route` only when
 	 *                            this is not empty.
+	 * @param int        $notes   How many institution talks notes went out; zero adds no key.
 	 */
-	private static function log( $ability, $input, $outcome, $reason, $begin, $records = array(), $route = '' ) {
+	private static function log( $ability, $input, $outcome, $reason, $begin, $records = array(), $route = '', $notes = 0 ) {
 		$ids = array();
 
 		foreach ( (array) $records as $id ) {
@@ -771,6 +795,10 @@ class WPCPM_Abilities {
 			'password'    => self::text( isset( $password['name'] ) ? $password['name'] : '' ),
 			'password_id' => isset( $password['uuid'] ) ? (string) $password['uuid'] : '',
 		);
+
+		if ( $notes > 0 ) {
+			$data['notes'] = (int) $notes;
+		}
 
 		// Only the fence has a route to say; a call or a refusal of the door has the same keys as ever.
 		$route = self::text( $route );
