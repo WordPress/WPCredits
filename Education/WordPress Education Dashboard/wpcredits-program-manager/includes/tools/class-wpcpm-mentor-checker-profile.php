@@ -150,7 +150,9 @@ class WPCPM_Mentor_Checker_Profile {
 		$body = $this->get( $profile_url );
 
 		if ( is_wp_error( $body ) ) {
-			$state = ( 404 === (int) $body->get_error_data( 'status' ) ) ? 'not_found' : 'error';
+			$error_data = $body->get_error_data();
+			$status     = is_array( $error_data ) && isset( $error_data['status'] ) ? (int) $error_data['status'] : 0;
+			$state      = ( 404 === $status ) ? 'not_found' : 'error';
 			return $this->result(
 				false,
 				$state,
