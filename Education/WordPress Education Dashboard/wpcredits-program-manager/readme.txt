@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.119
+Stable tag: 1.123.120
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.120 =
+
+Students and mentors: the privacy tools and the saved comparison of the move.
+
+* Export Personal Data and Erase Personal Data judge whose a mentor's name is in the last comparison by the mentor it was saved with, not by today's mentor cards and lists. A mentor change made after the comparison, or two mentors who share a name, no longer hands a value to the wrong mentor.
+* A mentor's name in that comparison counts as theirs only when the comparison proves it. A name it cannot place is left out of an export and kept by an erasure.
+* A comparison saved by 1.123.119 still exports and erases a mentor's own addresses and username, and leaves the names it cannot place.
 
 = 1.123.119 =
 

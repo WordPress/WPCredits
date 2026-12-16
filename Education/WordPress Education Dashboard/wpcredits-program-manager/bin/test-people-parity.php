@@ -1352,6 +1352,96 @@ try {
 }
 ck( 'an option it does not have stops the command', array( $stopped, $GLOBALS['cli'] ), array( true, array( array( 'error', 'people_parity has no option --yes.' ) ) ) );
 
+echo "\n=== Fix 11: the keys the privacy tools read, kept as this fill read them ===\n";
+
+/** The keys each answer of one subject carries, field => keys, null for an answer that carries none. */
+function keys_of( array $report, $subject ) {
+	$out = array();
+	foreach ( $report['answers'] as $answer ) {
+		if ( $answer['subject'] === $subject ) {
+			$out[ $answer['field'] ] = isset( $answer['keys'] ) ? $answer['keys'] : null;
+		}
+	}
+	return $out;
+}
+
+$ids = fresh_site();
+fill_ran( $both );
+$f11_roster = WPCPM_Roster_Index::option_name( SCHOOL_B );
+$f11_e      = 'recMENTORE0000001';
+$f11_f      = 'recMENTORF0000001';
+
+// Mentor E's record renamed: the two cards that name E, and Student E's roster row, differ on the name alone.
+rec_set( $ids['mr_e'], WPCPM_Mentor_Records::FIELDS['name'], 'Mentor E Renamed' );
+$report = probe();
+ck(
+	'F11 ruling 1: a card whose two sides name one mentor record keeps both record IDs on each of its mentor answers',
+	array( keys_of( $report, 'student:15' ), keys_of( $report, 'student:17' ) ),
+	array( array( 'mentor.name' => array( 'copies' => $f11_e, 'record' => $f11_e ) ), array( 'mentor.name' => array( 'copies' => $f11_e, 'record' => $f11_e ) ) )
+);
+ck(
+	'F11 ruling 1: a roster row\'s mentor_name keeps today\'s row\'s mentor key (by the account\'s card and Mentor E\'s list), the paired enrollment\'s mentor key and that enrollment\'s key',
+	keys_of( $report, 'institution:' . SCHOOL_B ),
+	array( 'mentor_name:recSTUDENTE000001' => array( 'copies' => $f11_e, 'record' => $f11_e, 'enrollment' => 'recREPORTE0000001' ) )
+);
+// Student E's Students Reports row on Mentor F's list too: two mentors' keys tie it, so today's row is tied to neither.
+$GLOBALS['umeta'][26]['wpcpm_mentees'][] = $mentee_of( $program_e );
+ck(
+	'F11 ruling 1: a Students Reports row that two mentors\' keys tie leaves today\'s row with no key',
+	keys_of( probe(), 'institution:' . SCHOOL_B ),
+	array( 'mentor_name:recSTUDENTE000001' => array( 'copies' => '', 'record' => $f11_e, 'enrollment' => 'recREPORTE0000001' ) )
+);
+$ids = fresh_site();
+fill_ran( $both );
+
+// Student G's mentor and start moved in the record: the card's sides name two mentor records.
+rec_set( $ids['e_g'], WPCPM_Enrollments::META_MENTOR, $f11_f );
+rec_set( $ids['e_g'], WPCPM_Enrollments::META_START, '2025-10-01' );
+$f11_two = array( 'copies' => $f11_e, 'record' => $f11_f );
+ck(
+	'F11 ruling 1: a card whose sides name two mentor records keeps the two IDs on each mentor answer, and no other answer carries keys',
+	keys_of( probe(), 'student:17' ),
+	array( 'start' => null, 'mentor.record_id' => $f11_two, 'mentor.name' => $f11_two, 'mentor.email' => $f11_two, 'mentor.username' => $f11_two )
+);
+$ids = fresh_site();
+fill_ran( $both );
+
+// Two mentors of one name: Mentor F's record named as Mentor E's is.
+rec_set( $ids['mr_f'], WPCPM_Mentor_Records::FIELDS['name'], 'Mentor E' );
+ck(
+	'F11 ruling 4: when two mentors share one name, the record side\'s key is the paired enrollment\'s mentor, not the mentor the name matches',
+	keys_of( probe(), 'institution:' . SCHOOL_B ),
+	array( 'mentor_name:recSTUDENTF000001' => array( 'copies' => $f11_f, 'record' => $f11_f, 'enrollment' => 'enrSTUDENTF000001' ) )
+);
+$ids = fresh_site();
+fill_ran( $both );
+
+// Student H, with no account: one Students row, graduated with Mentor E and now enrolled with Mentor F. Today's row
+// names the second Students Reports row, which Mentor F's list names; no card names a key.
+$GLOBALS['opts'][ $f11_roster ]['rows']['recSTUDENTH000001'] = array_replace( $roster_of( $program_f, 'recSTUDENTH000001', 0, 'Mentor F on Airtable' ), array( 'name' => 'Student H', 'email' => 'student.h@example.test', 'email_key' => 'student.h@example.test', 'username' => 'studenth', 'reports' => array( 'recREPORTH0000002' ) ) );
+$f11_h1 = rec_enrollment( 0, array( 'key' => 'recREPORTH0000001', 'name' => 'Student H', 'email' => 'student.h@example.test', 'username' => 'studenth', 'track' => 'design', 'status' => 'Graduate', 'state' => 'graduated', 'closed_from' => 'enrolled', 'institution' => SCHOOL_B, 'mentor' => $f11_e, 'start' => '2025-10-01' ), array( 'students' => 'recSTUDENTH000001', 'reports' => 'recREPORTH0000001' ) );
+rec_enrollment( 0, array( 'key' => 'recREPORTH0000002', 'name' => 'Student H', 'email' => 'student.h@example.test', 'username' => 'studenth', 'track' => 'design', 'status' => 'Designer Track', 'state' => 'enrolled', 'current' => '1', 'institution' => SCHOOL_B, 'mentor' => $f11_f, 'start' => '2026-10-01' ), array( 'students' => 'recSTUDENTH000001', 'reports' => 'recREPORTH0000002' ) );
+$GLOBALS['umeta'][26]['wpcpm_mentees'][] = array_replace( $mentee_of( $program_f ), array( 'record_id' => 'recREPORTH0000002', 'name' => 'Student H', 'email' => 'student.h@example.test' ) );
+$f11_two_mentors = keys_of( probe(), 'institution:' . SCHOOL_B );
+rec_set( $f11_h1, WPCPM_Enrollments::META_MENTOR, $f11_f );
+$f11_one_mentor = keys_of( probe(), 'institution:' . SCHOOL_B );
+// The students sync writes a card's mentor name and a roster row's from one read of the mentor: Student F's card names
+// Mentor F as Student H's roster row does.
+$GLOBALS['umeta'][16]['wpcpm_student_mentor']['name'] = 'Mentor F on Airtable';
+$f11_carded = keys_of( probe(), 'institution:' . SCHOOL_B );
+ck(
+	'F11 ruling 2: today\'s row tied by a mentors list alone keeps no key while the Students row\'s enrollments name two mentors, and the list\'s mentor once they name one and a card of that mentor carries the row\'s name',
+	array( array_key_exists( 'mentor_name:recSTUDENTH000001', $f11_two_mentors ) ? $f11_two_mentors['mentor_name:recSTUDENTH000001'] : 'no answer', array_key_exists( 'mentor_name:recSTUDENTH000001', $f11_carded ) ? $f11_carded['mentor_name:recSTUDENTH000001'] : 'no answer' ),
+	array( array( 'copies' => '', 'record' => $f11_f, 'enrollment' => 'recREPORTH0000002' ), array( 'copies' => $f11_f, 'record' => $f11_f, 'enrollment' => 'recREPORTH0000002' ) )
+);
+ck(
+	'F11 look N1: a key a mentors list alone ties stands only when a card of that key carries the row\'s mentor name: with no such card, today\'s row keeps no key',
+	array_key_exists( 'mentor_name:recSTUDENTH000001', $f11_one_mentor ) ? $f11_one_mentor['mentor_name:recSTUDENTH000001'] : 'no answer',
+	array( 'copies' => '', 'record' => $f11_f, 'enrollment' => 'recREPORTH0000002' )
+);
+$ids = fresh_site();
+fill_ran( $both );
+
 echo "\n=== Its queries (item 113) ===\n";
 
 ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 25 ) );

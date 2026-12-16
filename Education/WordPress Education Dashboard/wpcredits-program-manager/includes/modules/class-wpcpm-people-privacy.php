@@ -161,15 +161,6 @@ final class WPCPM_People_Privacy {
 	/** The status a mentor's note is kept at. */
 	private const NOTE_STATUS = 'private';
 
-	/** The students sync's mentor card on a student's account (`WPCPM_Students_Sync::META_MENTOR`). */
-	private const COPIES_MENTOR_CARD = 'wpcpm_student_mentor';
-
-	/** The mentors sync's list of a mentor's students on their account (`WPCPM_Mentors_Sync::META_MENTEES`). */
-	private const COPIES_MENTEES = 'wpcpm_mentees';
-
-	/** The enrollment an account's keys follow, by its key (`WPCPM_Students_Sync::META_RECORD_ID`). */
-	private const ACCOUNT_RECORD_ID = 'wpcpm_student_record_id';
-
 	/** The statuses a mentor's call is kept at: `private`, and the trash for a call that was cancelled. */
 	private const CALL_STATUSES = array( 'private', 'trash' );
 
@@ -3759,12 +3750,14 @@ final class WPCPM_People_Privacy {
 	 * The person's own addresses are the address asked for and each address their records store that the site does not
 	 * hold as another person's (`parity_foreign_address()`). Their own usernames are the usernames and profiles their
 	 * records store, as stored and as typed, that the site does not hold as another person's
-	 * (`parity_foreign_username()`). A name alone never establishes ownership.
+	 * (`parity_foreign_username()`). A name alone never establishes ownership. Their mentor keys are their mentor
+	 * records' keys, which a mentor's side of an answer is theirs by only through the key the fill stored with it
+	 * (`parity_keyed()`).
 	 *
 	 * @param array $person The person.
 	 * @param array $report The saved parity report.
 	 * @return array The person with `parity_posts`, `parity_schools`, `parity_keys`, `parity_emails`,
-	 *               `parity_usernames`, `parity_mentor_subjects`, `parity_mentor_rows` and `parity_unheld`.
+	 *               `parity_usernames`, `parity_mentor_keys` and `parity_unheld`.
 	 */
 	private static function parity_person( array $person, array $report ): array {
 		$records   = array_merge( $person['enrollments'], $person['mentors'] );
@@ -3819,11 +3812,12 @@ final class WPCPM_People_Privacy {
 
 		// Only the person's own rows: a row of another person's that holds one of their values is not theirs whole
 		// (`parity_side_claim()`).
-		$person['parity_keys']      = self::row_keys_of( $records );
-		$person['parity_emails']    = array_map( 'strval', array_keys( $emails ) );
-		$person['parity_usernames'] = array_map( 'strval', array_keys( $usernames ) );
+		$person['parity_keys']        = self::row_keys_of( $records );
+		$person['parity_emails']      = array_map( 'strval', array_keys( $emails ) );
+		$person['parity_usernames']   = array_map( 'strval', array_keys( $usernames ) );
+		$person['parity_mentor_keys'] = self::row_keys_of( $person['mentors'] );
 
-		return self::parity_unheld( self::parity_mentor_sides( $person, $report ), $report );
+		return self::parity_unheld( $person, $report );
 	}
 
 	/**
@@ -3953,7 +3947,7 @@ final class WPCPM_People_Privacy {
 	 * @return int[]
 	 */
 	private static function parity_posts_by( array $store, array $clause ): array {
-		return array_map(
+		$ids = array_map(
 			'intval',
 			(array) get_posts(
 				array(
@@ -3968,316 +3962,32 @@ final class WPCPM_People_Privacy {
 				)
 			)
 		);
+
+		// Each post's meta is read next: in one go, not one query a post (third look, finding 5).
+		if ( array() !== $ids ) {
+			update_meta_cache( 'post', $ids );
+		}
+
+		return $ids;
 	}
 
 	/**
-	 * The mentor answers of the saved report that are a mentor person's by a key: the sides of a card's `mentor.*`
-	 * answers and of a roster row's `mentor_name:<Students ID>`.
+	 * Whether a mentor's side of a saved answer is the person's by the key the fill stored with it (fix 11): the
+	 * mentor record a card's side named (`keys` of a card's `mentor.*` answer: `copies`, `record`), or the mentor of a
+	 * roster row's side (`keys` of a `mentor_name:<Students ID>` answer: `copies` for today's row's mentor, `record`
+	 * for the paired enrollment's, which `enrollment` names). The keys are the fill's reading, and today's cards and
+	 * lists, which the syncs and the record rewrite after the fill, decide nothing; an answer with no stored key (a
+	 * report from before the keys were kept) is nobody's by this.
 	 *
-	 * **A card** (`student:<ID>`): while its two sides named two mentor records the report holds them in
-	 * `mentor.record_id`, and each side is the mentor's whose key that side names. While both named one record the
-	 * report holds no key answer, and the card's own key decides both sides: the key the account's card of the copies
-	 * names (`parity_copies_mentor()`), else the one its card of the record follows (`parity_record_mentor()`). Only
-	 * when neither card names a key is a side the mentor's by that side's own address or username.
-	 *
-	 * **A roster row**: the record's side is the mentor's when an enrollment kept under that Students ID names one of
-	 * their keys and the side is that mentor record's name, the name the roster reads for the enrollment it was paired
-	 * with. Today's side is the mentor's by today's keys: the cards of the copies of those enrollments' accounts when
-	 * any names a key, all of them the mentor's, else the mentors sync's list on the mentor's account
-	 * (`wpcpm_mentees`), by an enrollment's key or its Students or Students Reports ID. With no such key a side is not
-	 * the mentor's here.
-	 *
-	 * @param array $person The person, with `parity_emails` and `parity_usernames`.
-	 * @param array $report The saved parity report.
-	 * @return array The person with `parity_mentor_subjects` (subject => sides) and `parity_mentor_rows` (Students ID
-	 *               => `names`, the mentor's names the record's side may hold, and `today`, whether today's side is
-	 *               theirs).
+	 * @param array  $row    A saved answer row.
+	 * @param array  $person The person, with `parity_mentor_keys`.
+	 * @param string $side   `copies` or `record`.
+	 * @return bool
 	 */
-	private static function parity_mentor_sides( array $person, array $report ): array {
-		$person['parity_mentor_subjects'] = array();
-		$person['parity_mentor_rows']     = array();
-		$mentors                          = self::row_keys_of( $person['mentors'] );
-		$names                            = array();
-		$accounts                         = array( (int) $person['user_id'] );
+	private static function parity_keyed( array $row, array $person, $side ): bool {
+		$key = isset( $row['keys'] ) && is_array( $row['keys'] ) && isset( $row['keys'][ $side ] ) ? self::text( $row['keys'][ $side ] ) : '';
 
-		if ( array() === $mentors ) {
-			return $person;
-		}
-
-		foreach ( $person['mentors'] as $record ) {
-			$key = isset( $record['key'] ) ? self::text( $record['key'] ) : '';
-
-			if ( '' !== $key ) {
-				$names[ $key ] = isset( $record['name'] ) ? self::text( $record['name'] ) : '';
-			}
-
-			$accounts[] = isset( $record['user_id'] ) ? (int) $record['user_id'] : 0;
-		}
-
-		$cards = array();
-		$rows  = array();
-
-		foreach ( isset( $report['parts'] ) && is_array( $report['parts'] ) ? $report['parts'] : array() as $part ) {
-			foreach ( is_array( $part ) && isset( $part['answers'] ) && is_array( $part['answers'] ) ? $part['answers'] : array() as $row ) {
-				if ( ! is_array( $row ) ) {
-					continue;
-				}
-
-				$subject = isset( $row['subject'] ) ? (string) $row['subject'] : '';
-				$raw_key = isset( $row['field'] ) ? (string) $row['field'] : '';
-				$field   = explode( ':', $raw_key, 2 );
-
-				if ( 2 === count( $field ) && 'mentor_name' === $field[0] && self::is_record_id( $field[1] ) ) {
-					$rows[ $field[1] ] = $field[1];
-					continue;
-				}
-
-				if ( 0 !== strpos( $subject, 'student:' ) || 0 !== strpos( $raw_key, 'mentor.' ) ) {
-					continue;
-				}
-
-				if ( ! isset( $cards[ $subject ] ) ) {
-					$cards[ $subject ] = array(
-						'keys'   => null,
-						'copies' => false,
-						'record' => false,
-					);
-				}
-
-				if ( 'mentor.record_id' === $raw_key ) {
-					$cards[ $subject ]['keys'] = array(
-						'copies' => isset( $row['copies'] ) ? self::text( $row['copies'] ) : '',
-						'record' => isset( $row['record'] ) ? self::text( $row['record'] ) : '',
-					);
-					continue;
-				}
-
-				foreach ( array( 'copies', 'record' ) as $side ) {
-					$val = isset( $row[ $side ] ) && is_string( $row[ $side ] ) ? trim( $row[ $side ] ) : '';
-
-					if ( '' !== $val && ( ( 'mentor.email' === $raw_key && self::parity_holds_address( $person, $val ) ) || ( 'mentor.username' === $raw_key && self::parity_holds_username( $person, $val ) ) ) ) {
-						$cards[ $subject ][ $side ] = true;
-					}
-				}
-			}
-		}
-
-		if ( array() === $cards && array() === $rows ) {
-			return $person;
-		}
-
-		$under = array() !== $rows ? self::parity_row_enrollments( array_values( $rows ) ) : array();
-		$users = $accounts;
-
-		foreach ( array_keys( $cards ) as $subject ) {
-			$users[] = (int) substr( $subject, strlen( 'student:' ) );
-		}
-
-		foreach ( $under as $records ) {
-			foreach ( $records as $record ) {
-				$users[] = (int) $record['user_id'];
-			}
-		}
-
-		$users = array_values( array_unique( array_filter( $users ) ) );
-
-		if ( array() !== $users ) {
-			update_meta_cache( 'user', $users );
-		}
-
-		foreach ( $cards as $subject => $card ) {
-			$user_id = (int) substr( $subject, strlen( 'student:' ) );
-
-			if ( null !== $card['keys'] ) {
-				$copies = in_array( $card['keys']['copies'], $mentors, true );
-				$record = in_array( $card['keys']['record'], $mentors, true );
-			} else {
-				$key = $user_id > 0 ? self::parity_copies_mentor( $user_id ) : '';
-				$key = '' === $key && $user_id > 0 ? self::parity_record_mentor( $user_id ) : $key;
-
-				if ( '' !== $key ) {
-					$copies = in_array( $key, $mentors, true );
-					$record = $copies;
-				} else {
-					$copies = $card['copies'];
-					$record = $card['record'];
-				}
-			}
-
-			$sides = self::parity_sides( $copies, $record );
-
-			if ( array() !== $sides ) {
-				$person['parity_mentor_subjects'][ $subject ] = $sides;
-			}
-		}
-
-		if ( array() === $rows ) {
-			return $person;
-		}
-
-		// The mentors sync's list on the mentor's account names its students by their Students Reports ID, and the
-		// list the site writes by the enrollment's key.
-		$listed = array();
-
-		foreach ( array_values( array_unique( array_filter( $accounts ) ) ) as $account ) {
-			foreach ( (array) get_user_meta( $account, self::COPIES_MENTEES, true ) as $item ) {
-				$id = is_array( $item ) && isset( $item['record_id'] ) ? self::text( $item['record_id'] ) : '';
-
-				if ( '' !== $id ) {
-					$listed[ $id ] = $id;
-				}
-			}
-		}
-
-		foreach ( $rows as $rid ) {
-			$records = isset( $under[ $rid ] ) ? $under[ $rid ] : array();
-			$named   = array();
-			$carded  = array();
-
-			foreach ( $records as $record ) {
-				$key = is_string( $record['mentor'] ) ? trim( $record['mentor'] ) : '';
-
-				if ( '' !== $key && isset( $names[ $key ] ) && '' !== $names[ $key ] ) {
-					$named[] = $names[ $key ];
-				}
-
-				$card = (int) $record['user_id'] > 0 ? self::parity_copies_mentor( (int) $record['user_id'] ) : '';
-
-				if ( '' !== $card ) {
-					$carded[ $card ] = $card;
-				}
-			}
-
-			$today = array() !== $carded ? array() === array_diff( array_values( $carded ), $mentors ) : array() !== array_intersect( self::row_keys_of( $records ), array_values( $listed ) );
-
-			if ( array() !== $named || $today ) {
-				$person['parity_mentor_rows'][ (string) $rid ] = array(
-					'names' => array_values( array_unique( $named ) ),
-					'today' => $today,
-				);
-			}
-		}
-
-		return $person;
-	}
-
-	/**
-	 * The enrollments kept under some Students IDs, at every status: each under the Students row its record follows,
-	 * or, for an enrollment the site made, under its own key.
-	 *
-	 * @param string[] $rids Students IDs.
-	 * @return array[] Students ID => enrollments, as `WPCPM_Enrollments::get()` reads them, in post ID order.
-	 */
-	private static function parity_row_enrollments( array $rids ): array {
-		$under = array();
-
-		foreach ( array_chunk( array_values( array_unique( array_map( 'strval', $rids ) ) ), 100 ) as $chunk ) {
-			$ids = array_map(
-				'intval',
-				(array) get_posts(
-					array(
-						'post_type'        => WPCPM_Enrollments::POST_TYPE,
-						'post_status'      => WPCPM_Enrollments::ALL_STATUSES,
-						'fields'           => 'ids',
-						'numberposts'      => -1,
-						'orderby'          => 'ID',
-						'order'            => 'ASC',
-						'suppress_filters' => true,
-						'meta_query'       => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- an export or an erasure of a mentor, once a page of their roster rows.
-							'relation' => 'OR',
-							array(
-								'key'     => WPCPM_Enrollments::META_AIRTABLE,
-								'value'   => array_map(
-									static function ( $rid ) {
-										return 'students:' . $rid;
-									},
-									$chunk
-								),
-								'compare' => 'IN',
-							),
-							array(
-								'key'     => WPCPM_Enrollments::META_KEY,
-								'value'   => $chunk,
-								'compare' => 'IN',
-							),
-						),
-					)
-				)
-			);
-
-			if ( array() !== $ids ) {
-				_prime_post_caches( $ids, false, true );
-			}
-
-			foreach ( $ids as $post_id ) {
-				$record = WPCPM_Enrollments::get( $post_id );
-
-				if ( null === $record ) {
-					continue;
-				}
-
-				$airtable = isset( $record['airtable'] ) && is_array( $record['airtable'] ) ? $record['airtable'] : array();
-
-				// The database compares a meta value without regard to letter case; an ID is compared exactly.
-				foreach ( array_unique( array( isset( $airtable['students'] ) ? self::text( $airtable['students'] ) : '', self::text( $record['key'] ) ) ) as $rid ) {
-					if ( '' !== $rid && in_array( $rid, $chunk, true ) ) {
-						$under[ $rid ][ $post_id ] = $record;
-					}
-				}
-			}
-		}
-
-		return array_map( 'array_values', $under );
-	}
-
-	/**
-	 * The sides named by two flags, in the report's order.
-	 *
-	 * @param bool $copies Whether today's side is named.
-	 * @param bool $record Whether the record's side is named.
-	 * @return string[]
-	 */
-	private static function parity_sides( $copies, $record ): array {
-		return array_keys(
-			array_filter(
-				array(
-					'copies' => (bool) $copies,
-					'record' => (bool) $record,
-				)
-			)
-		);
-	}
-
-	/**
-	 * The mentor key an account's card of the copies names (`WPCPM_Students_Sync::META_MENTOR`), '' for none.
-	 *
-	 * @param int $user_id The account.
-	 * @return string
-	 */
-	private static function parity_copies_mentor( int $user_id ): string {
-		$card = get_user_meta( $user_id, self::COPIES_MENTOR_CARD, true );
-
-		return is_array( $card ) && isset( $card['record_id'] ) && is_scalar( $card['record_id'] ) ? trim( (string) $card['record_id'] ) : '';
-	}
-
-	/**
-	 * The mentor key of the enrollment an account's card of the record follows (`WPCPM_People_Views::account_keys_for()`,
-	 * without the profiles, which writes nothing), '' for none.
-	 *
-	 * @param int $user_id The account.
-	 * @return string
-	 */
-	private static function parity_record_mentor( int $user_id ): string {
-		if ( ! class_exists( 'WPCPM_People_Views' ) ) {
-			return '';
-		}
-
-		$keys    = WPCPM_People_Views::account_keys_for( $user_id, false );
-		$key     = isset( $keys[ self::ACCOUNT_RECORD_ID ] ) && is_string( $keys[ self::ACCOUNT_RECORD_ID ] ) ? $keys[ self::ACCOUNT_RECORD_ID ] : '';
-		$post_id = '' !== $key ? WPCPM_Enrollments::find_by_key( $key, true ) : 0;
-		$record  = $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
-
-		return null !== $record && is_string( $record['mentor'] ) ? trim( $record['mentor'] ) : '';
+		return '' !== $key && in_array( $key, $person['parity_mentor_keys'], true );
 	}
 
 	/**
@@ -4325,9 +4035,9 @@ final class WPCPM_People_Privacy {
 	 *
 	 * A username or address side is theirs when it is one of their own usernames or addresses. On their own row (a
 	 * subject of their account, or a Students ID or an enrollment key of their records) it is theirs unless the site
-	 * holds it as another person's, and so is it on a mentor's side of a card that the mentor's key ties to them. A
-	 * name side is theirs only through a key: their own row, or a mentor's side that a key ties to them
-	 * (`parity_mentor_sides()`). Airtable carrying a value on the wrong row is what the report records, and the row's
+	 * holds it as another person's, and so is it on a mentor's side of a card that the key the fill stored ties to
+	 * them. A name side is theirs only through a key: their own row, or a mentor's side that the stored key ties to
+	 * them (`parity_keyed()`). Airtable carrying a value on the wrong row is what the report records, and the row's
 	 * other values are still the other person's.
 	 *
 	 * @param array  $row    A saved answer row.
@@ -4377,17 +4087,11 @@ final class WPCPM_People_Privacy {
 		}
 
 		if ( 2 === count( $field ) && 'mentor_name' === $field[0] ) {
-			if ( ! isset( $person['parity_mentor_rows'][ $field[1] ] ) ) {
-				return false;
-			}
-
-			$tie = $person['parity_mentor_rows'][ $field[1] ];
-
-			return 'copies' === $side ? (bool) $tie['today'] : in_array( $val, $tie['names'], true );
+			return self::parity_keyed( $row, $person, $side );
 		}
 
 		if ( 0 === strpos( $subject, 'student:' ) && in_array( $raw_key, array( 'mentor.name', 'mentor.email', 'mentor.username' ), true ) ) {
-			$keyed = isset( $person['parity_mentor_subjects'][ $subject ] ) && in_array( $side, $person['parity_mentor_subjects'][ $subject ], true );
+			$keyed = self::parity_keyed( $row, $person, $side );
 
 			if ( 'mentor.name' === $raw_key ) {
 				return $keyed;

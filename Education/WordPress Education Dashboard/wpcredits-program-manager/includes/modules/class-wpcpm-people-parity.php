@@ -493,8 +493,17 @@ final class WPCPM_People_Parity {
 			$airtable = isset( $index['airtable'][ self::cell( $record, 'record_id' ) ] ) ? $index['airtable'][ self::cell( $record, 'record_id' ) ] : array();
 			$two_rows = '' !== self::cell( $airtable, 'students' ) && '' !== self::cell( $airtable, 'reports' );
 
+			// Whose each side of the card is, as this fill read it: the privacy tools go by these keys alone, since the
+			// card is rewritten after the fill (fix 11).
+			$card_keys = array(
+				'copies' => self::cell( $card, 'record_id' ),
+				'record' => self::cell( $mine, 'record_id' ),
+			);
+
 			foreach ( $diffs as $field => $pair ) {
-				self::diff( $work, 'student:' . $id, $field, $pair[0], $pair[1], true, $field, 'student', $who, $records, $two_rows );
+				$sides_of = 0 === strpos( (string) $field, 'mentor.' ) ? $card_keys : array();
+
+				self::diff( $work, 'student:' . $id, $field, $pair[0], $pair[1], true, $field, 'student', $who, $records, $two_rows, $sides_of );
 			}
 		}
 
@@ -696,6 +705,11 @@ final class WPCPM_People_Parity {
 
 		$work['counts']['answers_compared'] += count( $schools );
 
+		// Which mentor each Students Reports row is on the copies' lists of, read once, for the first row whose
+		// mentor's name differs.
+		$listed = null;
+		$names  = null;
+
 		foreach ( array_keys( $copies + $record ) as $rid ) {
 			$rid  = (string) $rid;
 			$copy = isset( $copies[ $rid ] ) ? $copies[ $rid ] : null;
@@ -715,6 +729,15 @@ final class WPCPM_People_Parity {
 				++$work['counts'][ null === $rec ? 'rows_copies_only' : 'rows_record_only' ];
 				self::diff( $work, 'institution:' . $school, 'row:' . $rid, null === $copy ? '' : $rid, null === $rec ? '' : $rid, true, 'row', 'school', '', $records, false );
 				continue;
+			}
+
+			if ( self::mentor_name_differs( $copy['row'], $rec['row'] ) ) {
+				if ( null === $listed ) {
+					$listed = self::copies_listed();
+					$names  = self::copies_card_names();
+				}
+
+				$copy['mentor'] = self::copies_mentor( $copy['row'], $found[ $rid ], $listed, $names );
 			}
 
 			self::pair_diffs( $work, $copy, $rec, $rid, isset( $disagreeing[ $rid ] ), $tracks, $school, $records );
@@ -758,8 +781,9 @@ final class WPCPM_People_Parity {
 	 * One roster pair's differences.
 	 *
 	 * @param array    $work     The comparison being built.
-	 * @param array    $copy     Today's side: `school` and `row`.
-	 * @param array    $rec      The record's side.
+	 * @param array    $copy     Today's side: `school`, `row`, and `mentor` (`copies_mentor()`) when the mentor's
+	 *                           name differs.
+	 * @param array    $rec      The record's side: `school`, `row`, `key` and `mentor` (`file_record_row()`).
 	 * @param string   $rid      The Students record ID.
 	 * @param bool     $disagree Whether the plan lists the pair as `status_disagree`.
 	 * @param string[] $tracks   The live tracks' statuses.
@@ -771,8 +795,8 @@ final class WPCPM_People_Parity {
 		$r       = $rec['row'];
 		$subject = 'institution:' . $school;
 		$two     = count( $records ) > 2; // The school, the Students row, and a Students Reports row.
-		$add     = static function ( $field, $copies, $record, $blocks, $word ) use ( &$work, $subject, $rid, $records, $two ) {
-			self::diff( $work, $subject, $field . ':' . $rid, $copies, $record, $blocks, $word, 'school', '', $records, $two );
+		$add     = static function ( $field, $copies, $record, $blocks, $word, array $keys = array() ) use ( &$work, $subject, $rid, $records, $two ) {
+			self::diff( $work, $subject, $field . ':' . $rid, $copies, $record, $blocks, $word, 'school', '', $records, $two, $keys );
 		};
 
 		if ( $copy['school'] !== $rec['school'] ) {
@@ -826,10 +850,22 @@ final class WPCPM_People_Parity {
 			$add( 'email_key', self::cell( $c, 'email_key' ), self::cell( $r, 'email_key' ), false, 'email' );
 		}
 
-		// The record names a mentor only when the mentor has a live record.
-		if ( '' !== self::cell( $r, 'mentor_name' ) && self::cell( $c, 'mentor_name' ) !== self::cell( $r, 'mentor_name' ) ) {
+		// Whose each side is, as this fill read it (fix 11): today's row's mentor, the paired enrollment's mentor, and
+		// that enrollment's key. The privacy tools go by these alone, never by a name or by today's lists.
+		if ( self::mentor_name_differs( $c, $r ) ) {
 			++$work['counts']['mentor_name_differs'];
-			$add( 'mentor_name', self::cell( $c, 'mentor_name' ), self::cell( $r, 'mentor_name' ), false, 'mentor_name' );
+			$add(
+				'mentor_name',
+				self::cell( $c, 'mentor_name' ),
+				self::cell( $r, 'mentor_name' ),
+				false,
+				'mentor_name',
+				array(
+					'copies'     => self::cell( $copy, 'mentor' ),
+					'record'     => self::cell( $rec, 'mentor' ),
+					'enrollment' => self::cell( $rec, 'key' ),
+				)
+			);
 		}
 
 		if ( self::first( $c, 'reports' ) !== self::first( $r, 'reports' ) ) {
@@ -1014,9 +1050,11 @@ final class WPCPM_People_Parity {
 	 * @param string[] $records  The subject's Airtable rows for this field.
 	 * @param bool     $two_rows Whether the subject holds both a Students row and a Students Reports row, so a
 	 *                           difference of the start, the end, the school or the tutor is the two rows disagreeing.
+	 * @param string[] $keys     Whose each side is, as this fill read it, for a mentor's answer; array() for others.
 	 */
-	private static function diff( array &$work, $subject, $field, $copies, $record, $blocks, $word, $kind, $who, array $records, $two_rows ) {
+	private static function diff( array &$work, $subject, $field, $copies, $record, $blocks, $word, $kind, $who, array $records, $two_rows, array $keys = array() ) {
 		$work['diffs'][] = array(
+			'keys'     => $keys,
 			'two_rows' => (bool) $two_rows,
 			'subject'  => $subject,
 			'field'    => $field,
@@ -1061,13 +1099,19 @@ final class WPCPM_People_Parity {
 			$key   = $diff['subject'] . "\n" . $diff['field'];
 			$first = isset( $seen[ $key ] ) ? $seen[ $key ] : (int) $started;
 
-			$answers[] = array(
+			$answer = array(
 				'subject'    => $diff['subject'],
 				'field'      => $diff['field'],
 				'copies'     => $diff['copies'],
 				'record'     => $diff['record'],
 				'first_seen' => $first,
 			);
+
+			if ( ! empty( $diff['keys'] ) ) {
+				$answer['keys'] = $diff['keys'];
+			}
+
+			$answers[] = $answer;
 
 			if ( ! $diff['blocks'] ) {
 				continue;
@@ -1392,10 +1436,10 @@ final class WPCPM_People_Parity {
 
 	/**
 	 * A record row filed by the Students ID its enrollment stores, read from the enrollment (`index()`), by its own
-	 * key for an enrollment with no Students row; with the school whose roster shows it and the enrollment's key.
-	 * Every row of one Students ID is kept, in the order met.
+	 * key for an enrollment with no Students row; with the school whose roster shows it, the enrollment's key and the
+	 * enrollment's mentor key. Every row of one Students ID is kept, in the order met.
 	 *
-	 * @param array  $found  Students record ID => list of `school`, `row`, `key`, by reference.
+	 * @param array  $found  Students record ID => list of `school`, `row`, `key`, `mentor`, by reference.
 	 * @param array  $index  `index()`.
 	 * @param string $school The school, '' for the rows with none.
 	 * @param mixed  $key    The row's key: its enrollment's key.
@@ -1419,7 +1463,172 @@ final class WPCPM_People_Parity {
 			'school' => $school,
 			'row'    => $row,
 			'key'    => $own,
+			'mentor' => isset( $index['rows'][ $own ] ) ? self::cell( $index['rows'][ $own ], 'mentor' ) : '',
 		);
+	}
+
+	/**
+	 * Whether a roster pair's mentor names differ. The record names a mentor only when the mentor has a live record.
+	 *
+	 * @param array $c Today's row.
+	 * @param array $r The record's row.
+	 * @return bool
+	 */
+	private static function mentor_name_differs( array $c, array $r ): bool {
+		return '' !== self::cell( $r, 'mentor_name' ) && self::cell( $c, 'mentor_name' ) !== self::cell( $r, 'mentor_name' );
+	}
+
+	/**
+	 * Each Students Reports row the copies' mentors lists name, with the key of each mentor whose list names it: the
+	 * lists the mentors sync wrote (`WPCPM_People::mentees_of()` from the copies) on the account that carries a mentor
+	 * key, the first account of a key alone, and none the sync has not read (as `compare_mentors()` reads them).
+	 *
+	 * @return array Students Reports ID => mentor key => true.
+	 */
+	private static function copies_listed(): array {
+		$listed = array();
+		$seen   = array();
+
+		foreach ( WPCPM_People::mentors( '', WPCPM_People::SOURCE_COPIES ) as $mentor ) {
+			$key     = self::cell( $mentor, 'key' );
+			$user_id = isset( $mentor['user_id'] ) ? (int) $mentor['user_id'] : 0;
+
+			if ( '' === $key || $user_id <= 0 || isset( $seen[ $key ] ) ) {
+				continue;
+			}
+
+			$seen[ $key ] = true;
+
+			if ( '' === self::text( get_user_meta( $user_id, WPCPM_Mentors_Sync::META_ACTIVE, true ) ) ) {
+				continue;
+			}
+
+			foreach ( WPCPM_People::mentees_of( $user_id, WPCPM_People::SOURCE_COPIES ) as $item ) {
+				$report = self::cell( $item, 'record_id' );
+
+				if ( '' !== $report ) {
+					$listed[ $report ][ $key ] = true;
+				}
+			}
+		}
+
+		return $listed;
+	}
+
+	/**
+	 * The mentor names the copies' cards carry, by mentor key. The students sync writes a card's mentor name and a
+	 * roster row's mentor name from one read of the mentor, so a key that a mentors list alone ties to a roster row
+	 * stands only when a card of that key carries the row's name: the lists come from the mentors sync, which may
+	 * have read a later assignment than the roster's (fix 11 look, N1). One query, and the meta `compare_students()`
+	 * has primed already.
+	 *
+	 * @return array Mentor key => mentor name => true.
+	 */
+	private static function copies_card_names(): array {
+		$ids   = array();
+		$names = array();
+		$found = get_users(
+			array(
+				'number'     => -1,
+				'fields'     => 'ID',
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One query, once a fill, and only when a roster row's mentor name differs.
+					array(
+						'key'     => self::KEY_MENTOR,
+						'compare' => 'EXISTS',
+					),
+				),
+			)
+		);
+
+		foreach ( (array) $found as $row ) {
+			$id = WPCPM_Roles::id_of( $row );
+
+			if ( $id > 0 ) {
+				$ids[] = $id;
+			}
+		}
+
+		if ( ! empty( $ids ) ) {
+			update_meta_cache( 'user', $ids );
+		}
+
+		foreach ( $ids as $id ) {
+			$card = get_user_meta( $id, self::KEY_MENTOR, true );
+			$key  = self::cell( $card, 'record_id' );
+			$name = self::cell( $card, 'name' );
+
+			if ( '' !== $key && '' !== $name ) {
+				$names[ $key ][ $name ] = true;
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * The mentor key today's roster row's mentor name is of, as this fill reads the copies, or '' when nothing proves
+	 * one. The name is the mentor of a Students Reports row the row joins (the students sync names it so), so each of
+	 * the row's Students Reports IDs is tied to the mentor of the account's card, when the account's program row is
+	 * that report, and to every mentor whose list names it. One key must tie every report, and nothing else; a report
+	 * tied only through a list counts for nothing while the Students row's enrollments name more than one mentor, as a
+	 * list then may name an enrollment other than the one the name is of (third look, finding 2), and a key a list alone
+	 * ties stands only when a card of that key carries the row's mentor name (fix 11 look, N1).
+	 *
+	 * @param array   $row    Today's roster row.
+	 * @param array[] $found  The record's rows of the Students ID, each with its enrollment's `mentor`.
+	 * @param array   $listed `copies_listed()`.
+	 * @param array   $names  `copies_card_names()`.
+	 * @return string
+	 */
+	private static function copies_mentor( array $row, array $found, array $listed, array $names ): string {
+		$reports = array();
+
+		foreach ( isset( $row['reports'] ) && is_array( $row['reports'] ) ? $row['reports'] : array() as $report ) {
+			if ( '' !== self::text( $report ) ) {
+				$reports[ self::text( $report ) ] = true;
+			}
+		}
+
+		if ( array() === $reports ) {
+			return '';
+		}
+
+		$mentors = array();
+
+		foreach ( $found as $rec ) {
+			if ( '' !== self::cell( $rec, 'mentor' ) ) {
+				$mentors[ self::cell( $rec, 'mentor' ) ] = true;
+			}
+		}
+
+		$user_id = (int) self::cell( $row, 'user_id' );
+		$card    = $user_id > 0 ? get_user_meta( $user_id, self::KEY_MENTOR, true ) : array();
+		$program = $user_id > 0 ? get_user_meta( $user_id, self::KEY_PROGRAM, true ) : array();
+		$keys    = array();
+
+		foreach ( array_keys( $reports ) as $report ) {
+			$tie = array();
+
+			if ( self::cell( $program, 'record_id' ) === (string) $report && '' !== self::cell( $card, 'record_id' ) ) {
+				$tie[ self::cell( $card, 'record_id' ) ] = 'card';
+			}
+
+			foreach ( isset( $listed[ $report ] ) ? array_keys( $listed[ $report ] ) : array() as $key ) {
+				$tie[ (string) $key ] = isset( $tie[ (string) $key ] ) ? $tie[ (string) $key ] : 'list';
+			}
+
+			if ( 1 !== count( $tie ) || ( 'list' === current( $tie ) && count( $mentors ) > 1 ) ) {
+				return '';
+			}
+
+			if ( 'list' === current( $tie ) && ! isset( $names[ (string) array_keys( $tie )[0] ][ self::cell( $row, 'mentor_name' ) ] ) ) {
+				return '';
+			}
+
+			$keys[ (string) array_keys( $tie )[0] ] = true;
+		}
+
+		return 1 === count( $keys ) ? (string) array_keys( $keys )[0] : '';
 	}
 
 	/**

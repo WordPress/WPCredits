@@ -12682,7 +12682,11 @@ ck(
 // Fix 9: the Opus whole-branch review's findings 1 to 5 (8 and 9 are the snapshots', in bin/test-grad-snapshots.php).
 $GLOBALS['current_user'] = 199;
 
-/** A students part from roster pairs, as the fill's comparison builds one: Students ID => array( today's row, the record's row ). */
+/**
+ * A students part from roster pairs, as the fill's comparison builds one: Students ID => array( today's row, the
+ * record's row ), and from fix 11 on a third entry, the keys the fill read for the pair: `copies` (today's row's
+ * mentor key), `record` (the paired enrollment's mentor key) and `enrollment` (that enrollment's key).
+ */
 function wpcpm_fix9_part( array $pairs, array $answers = array(), array $problems = array() ) {
 	$work   = array(
 		'diffs'  => array(),
@@ -12702,7 +12706,20 @@ function wpcpm_fix9_part( array $pairs, array $answers = array(), array $problem
 		$finish->setAccessible( true );
 	}
 	foreach ( $pairs as $rid => $sides ) {
-		$args = array( &$work, array( 'school' => 'recSCH00000000001', 'row' => $sides[0] ), array( 'school' => 'recSCH00000000001', 'row' => $sides[1] ), (string) $rid, false, array(), 'recSCH00000000001', array( 'recSCH00000000001', (string) $rid ) );
+		$copy = array(
+			'school' => 'recSCH00000000001',
+			'row'    => $sides[0],
+		);
+		$rec  = array(
+			'school' => 'recSCH00000000001',
+			'row'    => $sides[1],
+		);
+		if ( isset( $sides[2] ) ) {
+			$copy['mentor'] = $sides[2]['copies'];
+			$rec['mentor']  = $sides[2]['record'];
+			$rec['key']     = $sides[2]['enrollment'];
+		}
+		$args = array( &$work, $copy, $rec, (string) $rid, false, array(), 'recSCH00000000001', array( 'recSCH00000000001', (string) $rid ) );
 		$pair->invokeArgs( null, $args );
 	}
 	$part = $finish->invoke( null, $work, array(), time(), true, 'students' );
@@ -12713,6 +12730,16 @@ function wpcpm_fix9_part( array $pairs, array $answers = array(), array $problem
 		$part['problems'][] = $problem;
 	}
 	WPCPM_People_Parity::save( array( 'built' => time(), 'parts' => array( 'students' => $part ) ) );
+}
+
+/** The keys a fill from fix 11 on keeps on each mentor answer of a card: the card's two mentor record IDs. */
+function wpcpm_fix9_card_keys( $copies, $record ) {
+	return array(
+		'keys' => array(
+			'copies' => $copies,
+			'record' => $record,
+		),
+	);
 }
 
 /** Which of some texts the stored comparison holds. */
@@ -12800,22 +12827,24 @@ update_user_meta( 165, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXNINE
 update_user_meta( 166, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXNINEMNTR002', 'name' => 'FIX9-OTHER-OLD-SPELLING' ) );
 update_user_meta( 167, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXNINEMNTR001', 'name' => 'FIX9-M1-ON-S3' ) );
 // Fix 10: today's side of a row is tied only by today's keys. The student with no account holds no card, so the
-// first mentor's list (`wpcpm_mentees`, which the site writes by enrollment key) is what names them today.
+// first mentor's list (`wpcpm_mentees`, which the site writes by enrollment key) is what names them today. Fix 11:
+// the fill keeps the keys it read with each answer (each pair's third entry, each card answer's `keys`), and the
+// privacy tools read those alone.
 update_user_meta( 163, 'wpcpm_mentees', array( array( 'record_id' => 'enrFIXNINESTUD004', 'name' => 'Invented Mentee 004', 'is_past' => false ) ) );
 wpcpm_fix9_part(
 	array(
-		'recFIXNINESTUD001' => array( array( 'mentor_name' => 'FIX9-MENTOR-OLD-SPELLING' ), array( 'mentor_name' => 'FIX9-MENTOR-NAME' ) ),
-		'recFIXNINESTUD002' => array( array( 'mentor_name' => 'FIX9-OTHER-OLD-SPELLING' ), array( 'mentor_name' => 'FIX9-OTHER-MENTOR-NAME' ) ),
-		// A student with no account: no card of the copies names a key, so the enrollment's mentor key decides.
-		'recFIXNINESTUD004' => array( array( 'mentor_name' => 'FIX9-NO-ACCOUNT-SPELLING' ), array( 'mentor_name' => 'FIX9-MENTOR-NAME' ) ),
+		'recFIXNINESTUD001' => array( array( 'mentor_name' => 'FIX9-MENTOR-OLD-SPELLING' ), array( 'mentor_name' => 'FIX9-MENTOR-NAME' ), array( 'copies' => 'recFIXNINEMNTR001', 'record' => 'recFIXNINEMNTR001', 'enrollment' => 'enrFIXNINESTUD001' ) ),
+		'recFIXNINESTUD002' => array( array( 'mentor_name' => 'FIX9-OTHER-OLD-SPELLING' ), array( 'mentor_name' => 'FIX9-OTHER-MENTOR-NAME' ), array( 'copies' => 'recFIXNINEMNTR002', 'record' => 'recFIXNINEMNTR002', 'enrollment' => 'enrFIXNINESTUD002' ) ),
+		// A student with no account: no card of the copies names a key; the first mentor's list did at the fill.
+		'recFIXNINESTUD004' => array( array( 'mentor_name' => 'FIX9-NO-ACCOUNT-SPELLING' ), array( 'mentor_name' => 'FIX9-MENTOR-NAME' ), array( 'copies' => 'recFIXNINEMNTR001', 'record' => 'recFIXNINEMNTR001', 'enrollment' => 'enrFIXNINESTUD004' ) ),
 	),
 	array(
-		array( 'subject' => 'student:165', 'field' => 'mentor.name', 'copies' => 'FIX9-MENTOR-OLD-SPELLING', 'record' => 'FIX9-MENTOR-NAME' ),
-		array( 'subject' => 'student:166', 'field' => 'mentor.name', 'copies' => 'FIX9-OTHER-OLD-SPELLING', 'record' => 'FIX9-OTHER-MENTOR-NAME' ),
+		array( 'subject' => 'student:165', 'field' => 'mentor.name', 'copies' => 'FIX9-MENTOR-OLD-SPELLING', 'record' => 'FIX9-MENTOR-NAME' ) + wpcpm_fix9_card_keys( 'recFIXNINEMNTR001', 'recFIXNINEMNTR001' ),
+		array( 'subject' => 'student:166', 'field' => 'mentor.name', 'copies' => 'FIX9-OTHER-OLD-SPELLING', 'record' => 'FIX9-OTHER-MENTOR-NAME' ) + wpcpm_fix9_card_keys( 'recFIXNINEMNTR002', 'recFIXNINEMNTR002' ),
 		// The card moved from the first mentor to the other: each side is its own mentor's.
-		array( 'subject' => 'student:167', 'field' => 'mentor.record_id', 'copies' => 'recFIXNINEMNTR001', 'record' => 'recFIXNINEMNTR002' ),
-		array( 'subject' => 'student:167', 'field' => 'mentor.name', 'copies' => 'FIX9-M1-ON-S3', 'record' => 'FIX9-M2-ON-S3' ),
-		array( 'subject' => 'student:167', 'field' => 'mentor.email', 'copies' => 'fix9.mentor@example.org', 'record' => 'fix9.other.mentor@example.org' ),
+		array( 'subject' => 'student:167', 'field' => 'mentor.record_id', 'copies' => 'recFIXNINEMNTR001', 'record' => 'recFIXNINEMNTR002' ) + wpcpm_fix9_card_keys( 'recFIXNINEMNTR001', 'recFIXNINEMNTR002' ),
+		array( 'subject' => 'student:167', 'field' => 'mentor.name', 'copies' => 'FIX9-M1-ON-S3', 'record' => 'FIX9-M2-ON-S3' ) + wpcpm_fix9_card_keys( 'recFIXNINEMNTR001', 'recFIXNINEMNTR002' ),
+		array( 'subject' => 'student:167', 'field' => 'mentor.email', 'copies' => 'fix9.mentor@example.org', 'record' => 'fix9.other.mentor@example.org' ) + wpcpm_fix9_card_keys( 'recFIXNINEMNTR001', 'recFIXNINEMNTR002' ),
 	)
 );
 $f9_mine   = array( 'FIX9-MENTOR-OLD-SPELLING', 'FIX9-MENTOR-NAME', 'FIX9-NO-ACCOUNT-SPELLING', 'FIX9-M1-ON-S3' );
@@ -12991,10 +13020,10 @@ update_user_meta( 1008, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXTEN
 wpcpm_fix9_part(
 	array(),
 	array(
-		array( 'subject' => 'student:1008', 'field' => 'mentor.record_id', 'copies' => 'recFIXTENP5MNTRX1', 'record' => 'recFIXTENP5MNTRM1' ),
-		array( 'subject' => 'student:1008', 'field' => 'mentor.name', 'copies' => 'FIX10-P5-X-NAME', 'record' => 'FIX10-P5-M-NAME' ),
-		array( 'subject' => 'student:1008', 'field' => 'mentor.email', 'copies' => 'fix10.p5.m@example.org', 'record' => 'fix10.p5.m2@example.org' ),
-		array( 'subject' => 'student:1008', 'field' => 'mentor.username', 'copies' => 'fix10-p5-x-user', 'record' => 'fix10-p5-m-user' ),
+		array( 'subject' => 'student:1008', 'field' => 'mentor.record_id', 'copies' => 'recFIXTENP5MNTRX1', 'record' => 'recFIXTENP5MNTRM1' ) + wpcpm_fix9_card_keys( 'recFIXTENP5MNTRX1', 'recFIXTENP5MNTRM1' ),
+		array( 'subject' => 'student:1008', 'field' => 'mentor.name', 'copies' => 'FIX10-P5-X-NAME', 'record' => 'FIX10-P5-M-NAME' ) + wpcpm_fix9_card_keys( 'recFIXTENP5MNTRX1', 'recFIXTENP5MNTRM1' ),
+		array( 'subject' => 'student:1008', 'field' => 'mentor.email', 'copies' => 'fix10.p5.m@example.org', 'record' => 'fix10.p5.m2@example.org' ) + wpcpm_fix9_card_keys( 'recFIXTENP5MNTRX1', 'recFIXTENP5MNTRM1' ),
+		array( 'subject' => 'student:1008', 'field' => 'mentor.username', 'copies' => 'fix10-p5-x-user', 'record' => 'fix10-p5-m-user' ) + wpcpm_fix9_card_keys( 'recFIXTENP5MNTRX1', 'recFIXTENP5MNTRM1' ),
 	)
 );
 $f10_p5 = array( 'FIX10-P5-X-NAME', 'fix10-p5-x-user', 'FIX10-P5-M-NAME', 'fix10.p5.m@example.org', 'fix10.p5.m2@example.org', 'fix10-p5-m-user' );
@@ -13015,8 +13044,8 @@ update_user_meta( 1011, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXTEN
 wpcpm_fix9_part(
 	array(),
 	array(
-		array( 'subject' => 'student:1011', 'field' => 'mentor.name', 'copies' => 'FIX10-P6-K-OLD', 'record' => 'FIX10-P6-K-NEW' ),
-		array( 'subject' => 'student:1011', 'field' => 'mentor.email', 'copies' => 'fix10.p6.m@example.org', 'record' => 'fix10.p6.k@example.org' ),
+		array( 'subject' => 'student:1011', 'field' => 'mentor.name', 'copies' => 'FIX10-P6-K-OLD', 'record' => 'FIX10-P6-K-NEW' ) + wpcpm_fix9_card_keys( 'recFIXTENP6MNTRK1', 'recFIXTENP6MNTRK1' ),
+		array( 'subject' => 'student:1011', 'field' => 'mentor.email', 'copies' => 'fix10.p6.m@example.org', 'record' => 'fix10.p6.k@example.org' ) + wpcpm_fix9_card_keys( 'recFIXTENP6MNTRK1', 'recFIXTENP6MNTRK1' ),
 	)
 );
 $f10_p6 = array( 'FIX10-P6-K-OLD', 'FIX10-P6-K-NEW', 'fix10.p6.m@example.org', 'fix10.p6.k@example.org' );
@@ -13041,7 +13070,7 @@ mentor( 'recFIXTENP9MNTR02', 1013, 'fix10.p9.m2@example.org', 'FIX10-P9-M2-NAME'
 enroll( 'enrFIXTENWONE0001', 1014, 'fix10.p9.w@example.org', 'Invented Fix10 P9 W', array( 'state' => 'graduated', 'mentor' => 'recFIXTENP9MNTR01', 'airtable' => array( 'students' => 'recFIXTENW0000001', 'reports' => '', 'feedback' => '' ) ) );
 enroll( 'enrFIXTENWTWO0001', 1014, 'fix10.p9.w@example.org', 'Invented Fix10 P9 W', array( 'state' => 'enrolled', 'track' => 'track-b', 'mentor' => 'recFIXTENP9MNTR02', 'airtable' => array( 'students' => 'recFIXTENW0000001', 'reports' => '', 'feedback' => '' ) ) );
 update_user_meta( 1014, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXTENP9MNTR02', 'name' => 'FIX10-P9-M2-OLD' ) );
-wpcpm_fix9_part( array( 'recFIXTENW0000001' => array( array( 'mentor_name' => 'FIX10-P9-M2-OLD' ), array( 'mentor_name' => 'FIX10-P9-M2-NAME' ) ) ) );
+wpcpm_fix9_part( array( 'recFIXTENW0000001' => array( array( 'mentor_name' => 'FIX10-P9-M2-OLD' ), array( 'mentor_name' => 'FIX10-P9-M2-NAME' ), array( 'copies' => 'recFIXTENP9MNTR02', 'record' => 'recFIXTENP9MNTR02', 'enrollment' => 'enrFIXTENWTWO0001' ) ) ) );
 $f10_p9 = array( 'FIX10-P9-M2-OLD', 'FIX10-P9-M2-NAME' );
 ck(
 	'F10 new finding 3: the record\'s side of a roster row is the mentor of the enrollment it was paired with; the first mentor gets none of the second\'s',
@@ -13051,6 +13080,7 @@ ck(
 
 // New finding 3, today's side: the record names M1 for three students; today's keys name M2 for two of them, one by
 // the student's card and one by M2's list; the third has no account and is on no list, so no key ties today's side.
+// From fix 11 those are the keys the fill read and stored with each answer.
 wpcpm_test_user( 1015, 'fix10.p7.m1@example.org', 'Invented Fix10 P7 Mentor One' );
 wpcpm_test_user( 1016, 'fix10.p7.m2@example.org', 'Invented Fix10 P7 Mentor Two' );
 wpcpm_test_user( 1017, 'fix10.p8.u@example.org', 'Invented Fix10 P8 U' );
@@ -13064,9 +13094,9 @@ update_user_meta( 1017, 'wpcpm_student_mentor', array( 'record_id' => 'recFIXTEN
 update_user_meta( 1016, 'wpcpm_mentees', array( array( 'record_id' => 'recFIXTENVRP00001', 'name' => 'Invented Fix10 P8 V', 'is_past' => false ) ) );
 wpcpm_fix9_part(
 	array(
-		'recFIXTENT0000001' => array( array( 'mentor_name' => 'FIX10-P7-M2-ON-T' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ) ),
-		'recFIXTENU0000001' => array( array( 'mentor_name' => 'FIX10-P8-M2-ON-U' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ) ),
-		'recFIXTENV0000001' => array( array( 'mentor_name' => 'FIX10-P8-M2-ON-V' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ) ),
+		'recFIXTENT0000001' => array( array( 'mentor_name' => 'FIX10-P7-M2-ON-T' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ), array( 'copies' => '', 'record' => 'recFIXTENP7MNTR01', 'enrollment' => 'enrFIXTENTSTUD001' ) ),
+		'recFIXTENU0000001' => array( array( 'mentor_name' => 'FIX10-P8-M2-ON-U' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ), array( 'copies' => 'recFIXTENP7MNTR02', 'record' => 'recFIXTENP7MNTR01', 'enrollment' => 'enrFIXTENUSTUD001' ) ),
+		'recFIXTENV0000001' => array( array( 'mentor_name' => 'FIX10-P8-M2-ON-V' ), array( 'mentor_name' => 'FIX10-P7-M1-NAME' ), array( 'copies' => 'recFIXTENP7MNTR02', 'record' => 'recFIXTENP7MNTR01', 'enrollment' => 'enrFIXTENVSTUD001' ) ),
 	)
 );
 $f10_p7 = array( 'FIX10-P7-M2-ON-T', 'FIX10-P8-M2-ON-U', 'FIX10-P8-M2-ON-V', 'FIX10-P7-M1-NAME' );
@@ -13080,6 +13110,219 @@ ck(
 	'F10 new finding 3: M2\'s erasure blanks her name where today\'s keys name her, and leaves the first mentor\'s and the unkeyed one',
 	array( $f10_p7_erased['items_retained'], wpcpm_fix9_stored( $f10_p7 ) ),
 	array( false, array( 'FIX10-P7-M2-ON-T', 'FIX10-P7-M1-NAME' ) )
+);
+
+// Fix 11: the third look at fix 10. A mentor's sides are the keys the fill stored with each answer, read as the fill
+// read them; today's cards and lists, which move on after the fill, decide nothing.
+$GLOBALS['current_user'] = 199;
+
+/** What an export and an erasure do, with every warning an error. */
+function wpcpm_fix11_strict( callable $run ) {
+	set_error_handler(
+		static function ( $number, $message ) {
+			throw new ErrorException( $message, 0, $number );
+		}
+	);
+	try {
+		return $run();
+	} catch ( \Throwable $fault ) {
+		return get_class( $fault ) . ': ' . $fault->getMessage();
+	} finally {
+		restore_error_handler();
+	}
+}
+
+// Third look finding 1, a card: both sides named K at the fill (so no `mentor.record_id` answer), then the card names X.
+wpcpm_test_user( 1101, 'f11.k@example.org', 'Invented F11 Mentor K' );
+wpcpm_test_user( 1102, 'f11.x@example.org', 'Invented F11 Mentor X' );
+wpcpm_test_user( 1103, 'f11.q5.s@example.org', 'Invented F11 Q5 Student' );
+mentor( 'recFELEVENKMNTR01', 1101, 'f11.k@example.org', 'F11-K-NEW' );
+mentor( 'recFELEVENXMNTR01', 1102, 'f11.x@example.org', 'F11-X-NAME' );
+enroll( 'enrFELEVENQ5STUD1', 1103, 'f11.q5.s@example.org', 'Invented F11 Q5 Student', array( 'state' => 'enrolled', 'mentor' => 'recFELEVENKMNTR01', 'airtable' => array( 'students' => 'recFELEVENQ5STUD1', 'reports' => '', 'feedback' => '' ) ) );
+update_user_meta( 1103, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENKMNTR01', 'name' => 'F11-K-OLD', 'email' => 'f11.k.old@example.org' ) );
+wpcpm_fix9_part(
+	array(),
+	array(
+		array( 'subject' => 'student:1103', 'field' => 'mentor.name', 'copies' => 'F11-K-OLD', 'record' => 'F11-K-NEW' ) + wpcpm_fix9_card_keys( 'recFELEVENKMNTR01', 'recFELEVENKMNTR01' ),
+		array( 'subject' => 'student:1103', 'field' => 'mentor.email', 'copies' => 'f11.k.old@example.org', 'record' => 'f11.k@example.org' ) + wpcpm_fix9_card_keys( 'recFELEVENKMNTR01', 'recFELEVENKMNTR01' ),
+	)
+);
+update_user_meta( 1103, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENXMNTR01', 'name' => 'F11-X-NAME' ) );
+$f11_q5 = array( 'F11-K-OLD', 'F11-K-NEW', 'f11.k.old@example.org', 'f11.k@example.org' );
+ck(
+	'F11 ruling 1: a card that named K on both sides at the fill stays K\'s after the card moves to X; X gets none of it',
+	array( wpcpm_fix10_export( 'f11.k@example.org', $f11_q5 ), wpcpm_fix10_export( 'f11.x@example.org', $f11_q5 ) ),
+	array( $f11_q5, array() )
+);
+$f11_x_erased = WPCPM_People_Privacy::erase( 'f11.x@example.org' );
+ck(
+	'F11 ruling 1: X\'s erasure keeps K\'s card values',
+	array( $f11_x_erased['items_retained'], wpcpm_fix9_stored( $f11_q5 ) ),
+	array( false, $f11_q5 )
+);
+
+// Third look finding 1, a roster row and a keyed card: a mid-term swap (M1 today, M2 in the record), then the card
+// names M3.
+wpcpm_test_user( 1104, 'f11.q4.m1@example.org', 'Invented F11 Q4 Mentor One' );
+wpcpm_test_user( 1105, 'f11.q4.m2@example.org', 'Invented F11 Q4 Mentor Two' );
+wpcpm_test_user( 1106, 'f11.q4.m3@example.org', 'Invented F11 Q4 Mentor Three' );
+wpcpm_test_user( 1107, 'f11.q4.s@example.org', 'Invented F11 Q4 Student' );
+mentor( 'recFELEVENQ4MNTR1', 1104, 'f11.q4.m1@example.org', 'F11-Q4-M1-NAME' );
+mentor( 'recFELEVENQ4MNTR2', 1105, 'f11.q4.m2@example.org', 'F11-Q4-M2-NAME' );
+mentor( 'recFELEVENQ4MNTR3', 1106, 'f11.q4.m3@example.org', 'F11-Q4-M3-NAME' );
+enroll( 'enrFELEVENQ4STUD1', 1107, 'f11.q4.s@example.org', 'Invented F11 Q4 Student', array( 'state' => 'enrolled', 'mentor' => 'recFELEVENQ4MNTR2', 'airtable' => array( 'students' => 'recFELEVENQ4STUD1', 'reports' => '', 'feedback' => '' ) ) );
+update_user_meta( 1107, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENQ4MNTR1', 'name' => 'F11-Q4-M1-ON-AIRTABLE', 'email' => 'f11.q4.m1.old@example.org' ) );
+wpcpm_fix9_part(
+	array( 'recFELEVENQ4STUD1' => array( array( 'mentor_name' => 'F11-Q4-M1-ON-AIRTABLE' ), array( 'mentor_name' => 'F11-Q4-M2-NAME' ), array( 'copies' => 'recFELEVENQ4MNTR1', 'record' => 'recFELEVENQ4MNTR2', 'enrollment' => 'enrFELEVENQ4STUD1' ) ) ),
+	array(
+		array( 'subject' => 'student:1107', 'field' => 'mentor.record_id', 'copies' => 'recFELEVENQ4MNTR1', 'record' => 'recFELEVENQ4MNTR2' ) + wpcpm_fix9_card_keys( 'recFELEVENQ4MNTR1', 'recFELEVENQ4MNTR2' ),
+		array( 'subject' => 'student:1107', 'field' => 'mentor.name', 'copies' => 'F11-Q4-M1-ON-AIRTABLE', 'record' => 'F11-Q4-M2-NAME' ) + wpcpm_fix9_card_keys( 'recFELEVENQ4MNTR1', 'recFELEVENQ4MNTR2' ),
+		array( 'subject' => 'student:1107', 'field' => 'mentor.email', 'copies' => 'f11.q4.m1.old@example.org', 'record' => 'f11.q4.m2@example.org' ) + wpcpm_fix9_card_keys( 'recFELEVENQ4MNTR1', 'recFELEVENQ4MNTR2' ),
+	)
+);
+update_user_meta( 1107, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENQ4MNTR3', 'name' => 'F11-Q4-M3-NAME' ) );
+$f11_q4 = array( 'F11-Q4-M1-ON-AIRTABLE', 'f11.q4.m1.old@example.org', 'F11-Q4-M2-NAME', 'f11.q4.m2@example.org', 'F11-Q4-M3-NAME' );
+ck(
+	'F11 ruling 1: after the card moves to M3, the roster row and the card stay as the fill keyed them: M1 today\'s side, M2 the record\'s, M3 nothing',
+	array( wpcpm_fix10_export( 'f11.q4.m1@example.org', $f11_q4 ), wpcpm_fix10_export( 'f11.q4.m2@example.org', $f11_q4 ), wpcpm_fix10_export( 'f11.q4.m3@example.org', $f11_q4 ) ),
+	array( array( 'F11-Q4-M1-ON-AIRTABLE', 'f11.q4.m1.old@example.org' ), array( 'F11-Q4-M2-NAME', 'f11.q4.m2@example.org' ), array() )
+);
+
+// Third look finding 1, a roster row of a student with no account: Airtable named M2 at the fill, and the list the
+// site writes after the switch names M1, the record's mentor.
+wpcpm_test_user( 1108, 'f11.l2.m1@example.org', 'Invented F11 L2 Mentor One' );
+wpcpm_test_user( 1109, 'f11.l2.m2@example.org', 'Invented F11 L2 Mentor Two' );
+mentor( 'recFELEVENL2MNTR1', 1108, 'f11.l2.m1@example.org', 'F11-L2-M1-NAME' );
+mentor( 'recFELEVENL2MNTR2', 1109, 'f11.l2.m2@example.org', 'F11-L2-M2-NAME' );
+enroll( 'enrFELEVENL2STUD1', 0, 'f11.l2.t@example.org', 'Invented F11 L2 T', array( 'state' => 'enrolled', 'mentor' => 'recFELEVENL2MNTR1', 'airtable' => array( 'students' => 'recFELEVENL2STUD1', 'reports' => '', 'feedback' => '' ) ) );
+wpcpm_fix9_part( array( 'recFELEVENL2STUD1' => array( array( 'mentor_name' => 'F11-L2-M2-ON-AIRTABLE' ), array( 'mentor_name' => 'F11-L2-M1-NAME' ), array( 'copies' => 'recFELEVENL2MNTR2', 'record' => 'recFELEVENL2MNTR1', 'enrollment' => 'enrFELEVENL2STUD1' ) ) ) );
+update_user_meta( 1108, 'wpcpm_mentees', array( array( 'record_id' => 'enrFELEVENL2STUD1', 'name' => 'Invented F11 L2 T', 'is_past' => false ) ) );
+$f11_l2 = array( 'F11-L2-M2-ON-AIRTABLE', 'F11-L2-M1-NAME' );
+ck(
+	'F11 ruling 1: a roster row of a student with no account stays as the fill keyed it when M1\'s list names the student later',
+	array( wpcpm_fix10_export( 'f11.l2.m1@example.org', $f11_l2 ), wpcpm_fix10_export( 'f11.l2.m2@example.org', $f11_l2 ) ),
+	array( array( 'F11-L2-M1-NAME' ), array( 'F11-L2-M2-ON-AIRTABLE' ) )
+);
+$f11_l2_erased = WPCPM_People_Privacy::erase( 'f11.l2.m1@example.org' );
+ck(
+	'F11 ruling 1: M1\'s erasure blanks only the record\'s side',
+	array( $f11_l2_erased['items_retained'], wpcpm_fix9_stored( $f11_l2 ) ),
+	array( false, array( 'F11-L2-M2-ON-AIRTABLE' ) )
+);
+
+// Third look finding 2: a student with no account, graduated with M1 and now enrolled with M2 under one Students row;
+// each mentor's list names their own Students Reports row. The fill keeps no key for today's side.
+wpcpm_test_user( 1110, 'f11.q3.m1@example.org', 'Invented F11 Q3 Mentor One' );
+wpcpm_test_user( 1111, 'f11.q3.m2@example.org', 'Invented F11 Q3 Mentor Two' );
+mentor( 'recFELEVENQ3MNTR1', 1110, 'f11.q3.m1@example.org', 'F11-Q3-M1-NAME' );
+mentor( 'recFELEVENQ3MNTR2', 1111, 'f11.q3.m2@example.org', 'F11-Q3-M2-NAME' );
+enroll( 'enrFELEVENQ3TONE1', 0, 'f11.q3.t@example.org', 'Invented F11 Q3 T', array( 'state' => 'graduated', 'mentor' => 'recFELEVENQ3MNTR1', 'airtable' => array( 'students' => 'recFELEVENQ3STUD1', 'reports' => 'recFELEVENQ3REP01', 'feedback' => '' ) ) );
+enroll( 'enrFELEVENQ3TTWO1', 0, 'f11.q3.t@example.org', 'Invented F11 Q3 T', array( 'state' => 'enrolled', 'track' => 'track-b', 'mentor' => 'recFELEVENQ3MNTR2', 'airtable' => array( 'students' => 'recFELEVENQ3STUD1', 'reports' => 'recFELEVENQ3REP02', 'feedback' => '' ) ) );
+update_user_meta( 1110, 'wpcpm_mentees', array( array( 'record_id' => 'recFELEVENQ3REP01', 'is_past' => true ) ) );
+update_user_meta( 1111, 'wpcpm_mentees', array( array( 'record_id' => 'recFELEVENQ3REP02', 'is_past' => false ) ) );
+wpcpm_fix9_part( array( 'recFELEVENQ3STUD1' => array( array( 'mentor_name' => 'F11-Q3-M2-ON-AIRTABLE' ), array( 'mentor_name' => 'F11-Q3-M2-NAME' ), array( 'copies' => '', 'record' => 'recFELEVENQ3MNTR2', 'enrollment' => 'enrFELEVENQ3TTWO1' ) ) ) );
+$f11_q3 = array( 'F11-Q3-M2-ON-AIRTABLE', 'F11-Q3-M2-NAME' );
+ck(
+	'F11 ruling 2: no mentors list ties today\'s side of a Students row whose enrollments name two mentors: M1 gets nothing, M2 the record\'s side',
+	array( wpcpm_fix10_export( 'f11.q3.m1@example.org', $f11_q3 ), wpcpm_fix10_export( 'f11.q3.m2@example.org', $f11_q3 ) ),
+	array( array(), array( 'F11-Q3-M2-NAME' ) )
+);
+$f11_q3_erased = WPCPM_People_Privacy::erase( 'f11.q3.m1@example.org' );
+ck(
+	'F11 ruling 2: M1\'s erasure keeps both sides',
+	array( $f11_q3_erased['items_retained'], wpcpm_fix9_stored( $f11_q3 ) ),
+	array( false, $f11_q3 )
+);
+
+// Third look finding 6: two mentors who share one name; the record's side of the row is the second's enrollment.
+wpcpm_test_user( 1112, 'f11.q7.m1@example.org', 'Invented F11 Q7 Mentor One' );
+wpcpm_test_user( 1113, 'f11.q7.m2@example.org', 'Invented F11 Q7 Mentor Two' );
+wpcpm_test_user( 1114, 'f11.q7.w@example.org', 'Invented F11 Q7 W' );
+mentor( 'recFELEVENQ7MNTR1', 1112, 'f11.q7.m1@example.org', 'F11-Q7-SAME-NAME' );
+mentor( 'recFELEVENQ7MNTR2', 1113, 'f11.q7.m2@example.org', 'F11-Q7-SAME-NAME' );
+enroll( 'enrFELEVENQ7WONE1', 1114, 'f11.q7.w@example.org', 'Invented F11 Q7 W', array( 'state' => 'graduated', 'mentor' => 'recFELEVENQ7MNTR1', 'airtable' => array( 'students' => 'recFELEVENQ7STUD1', 'reports' => '', 'feedback' => '' ) ) );
+enroll( 'enrFELEVENQ7WTWO1', 1114, 'f11.q7.w@example.org', 'Invented F11 Q7 W', array( 'state' => 'enrolled', 'track' => 'track-b', 'mentor' => 'recFELEVENQ7MNTR2', 'airtable' => array( 'students' => 'recFELEVENQ7STUD1', 'reports' => '', 'feedback' => '' ) ) );
+update_user_meta( 1114, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENQ7MNTR2', 'name' => 'F11-Q7-M2-OLD' ) );
+wpcpm_fix9_part( array( 'recFELEVENQ7STUD1' => array( array( 'mentor_name' => 'F11-Q7-M2-OLD' ), array( 'mentor_name' => 'F11-Q7-SAME-NAME' ), array( 'copies' => 'recFELEVENQ7MNTR2', 'record' => 'recFELEVENQ7MNTR2', 'enrollment' => 'enrFELEVENQ7WTWO1' ) ) ) );
+$f11_q7 = array( 'F11-Q7-M2-OLD', 'F11-Q7-SAME-NAME' );
+ck(
+	'F11 ruling 4: the record\'s side is the paired enrollment\'s mentor\'s, not every mentor of that name: M1 gets nothing, M2 both sides',
+	array( wpcpm_fix10_export( 'f11.q7.m1@example.org', $f11_q7 ), wpcpm_fix10_export( 'f11.q7.m2@example.org', $f11_q7 ) ),
+	array( array(), $f11_q7 )
+);
+$f11_q7_erased = WPCPM_People_Privacy::erase( 'f11.q7.m1@example.org' );
+ck(
+	'F11 ruling 4: M1\'s erasure keeps M2\'s values',
+	array( $f11_q7_erased['items_retained'], wpcpm_fix9_stored( $f11_q7 ) ),
+	array( false, $f11_q7 )
+);
+
+// A report saved by e24a7c4d: no answer carries keys. Its mentor values are missed, read without an error or a warning.
+wpcpm_test_user( 1115, 'f11.old.m@example.org', 'Invented F11 Old Report Mentor' );
+wpcpm_test_user( 1116, 'f11.old.s@example.org', 'Invented F11 Old Report Student' );
+mentor( 'recFELEVENOLDMNT1', 1115, 'f11.old.m@example.org', 'F11-OLD-M-NAME' );
+enroll( 'enrFELEVENOLDSTD1', 1116, 'f11.old.s@example.org', 'Invented F11 Old Report Student', array( 'state' => 'enrolled', 'mentor' => 'recFELEVENOLDMNT1', 'airtable' => array( 'students' => 'recFELEVENOLDSTD1', 'reports' => '', 'feedback' => '' ) ) );
+update_user_meta( 1116, 'wpcpm_student_mentor', array( 'record_id' => 'recFELEVENOLDMNT1', 'name' => 'F11-OLD-M-AIRTABLE', 'email' => 'f11.old.m@example.org' ) );
+WPCPM_People_Parity::save(
+	array(
+		'built' => time(),
+		'parts' => array(
+			'students' => array(
+				'answers'  => array(
+					array( 'subject' => 'student:1116', 'field' => 'mentor.name', 'copies' => 'F11-OLD-M-AIRTABLE', 'record' => 'F11-OLD-M-NAME', 'first_seen' => time() ),
+					array( 'subject' => 'student:1116', 'field' => 'mentor.email', 'copies' => 'f11.old.m@example.org', 'record' => 'f11.old.m.new@example.org', 'first_seen' => time() ),
+					array( 'subject' => 'institution:recSCH00000000001', 'field' => 'mentor_name:recFELEVENOLDSTD1', 'copies' => 'F11-OLD-ROSTER-AIRTABLE', 'record' => 'F11-OLD-M-NAME', 'first_seen' => time() ),
+				),
+				'rows'     => array(),
+				'problems' => array(),
+			),
+		),
+	)
+);
+$f11_old = array( 'F11-OLD-M-AIRTABLE', 'F11-OLD-M-NAME', 'f11.old.m@example.org', 'f11.old.m.new@example.org', 'F11-OLD-ROSTER-AIRTABLE' );
+ck(
+	'F11 an e24a7c4d report: the mentor\'s export holds her own address and none of the names, with no error or warning',
+	wpcpm_fix11_strict(
+		static function () use ( $f11_old ) {
+			return wpcpm_fix10_export( 'f11.old.m@example.org', $f11_old );
+		}
+	),
+	array( 'f11.old.m@example.org' )
+);
+ck(
+	'F11 an e24a7c4d report: the mentor\'s erasure blanks her own address and keeps the names, with no error or warning',
+	wpcpm_fix11_strict(
+		static function () use ( $f11_old ) {
+			return array( WPCPM_People_Privacy::erase( 'f11.old.m@example.org' )['items_retained'], wpcpm_fix9_stored( $f11_old ) );
+		}
+	),
+	array( false, array( 'F11-OLD-M-AIRTABLE', 'F11-OLD-M-NAME', 'f11.old.m.new@example.org', 'F11-OLD-ROSTER-AIRTABLE' ) )
+);
+
+// Third look finding 5: a short profile matches many enrollments' usernames by LIKE; their meta is read in one go.
+wpcpm_test_user( 1117, 'f11.short@example.org', 'Invented F11 Short Profile Mentor' );
+mentor( 'recFELEVENSHORTM1', 1117, 'f11.short@example.org', 'F11-SHORT-NAME', array( 'profile' => 'https://profiles.wordpress.org/short-one/' ) );
+$f11_hits = array();
+for ( $f11_i = 1; $f11_i <= 3; $f11_i++ ) {
+	$f11_hits[] = (int) enroll( 'enrFELEVENANNA00' . $f11_i, 0, 'f11.anna.' . $f11_i . '@example.org', 'Invented F11 Anna ' . $f11_i, array( 'username' => 'short-one-' . $f11_i, 'airtable' => array( 'students' => 'recFELEVENANNA00' . $f11_i, 'reports' => '', 'feedback' => '' ) ) );
+}
+wpcpm_fix9_part( array( 'recFELEVENANNA001' => array( array( 'name' => 'F11-ANNA-OLD' ), array( 'name' => 'F11-ANNA' ) ) ) );
+$GLOBALS['primed']      = array();
+$GLOBALS['unprimed']    = array();
+$GLOBALS['watch_reads'] = true;
+WPCPM_People_Privacy::export( 'f11.short@example.org' );
+$GLOBALS['watch_reads'] = false;
+ck(
+	'F11 ruling 3: the enrollments a short profile\'s LIKE finds are read in one go, none by itself',
+	array_values(
+		array_filter(
+			$f11_hits,
+			static function ( $id ) {
+				return isset( $GLOBALS['unprimed'][ 'wpcpm_enrollment:' . $id ] );
+			}
+		)
+	),
+	array()
 );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
