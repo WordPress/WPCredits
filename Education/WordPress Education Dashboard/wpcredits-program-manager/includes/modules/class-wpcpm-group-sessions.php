@@ -1233,7 +1233,14 @@ class WPCPM_Group_Sessions {
 			self::bounce( 'session-full' );
 		}
 
-		WPCPM_Mentor_Calls::add_attendee( $call->ID, $student_id, WPCPM_Mentor_Calls::student_record( $student_id ) );
+		// The attendance is written under the student's record's lock (`add_attendee()`): a record
+		// being erased, or erased, is not added, and the student is told why.
+		$why = '';
+
+		if ( ! WPCPM_Mentor_Calls::add_attendee( $call->ID, $student_id, WPCPM_Mentor_Calls::student_record( $student_id ), $why ) && '' !== $why ) {
+			WPCPM_Mentor_Calls::unlock_for( $mentor->ID );
+			self::bounce( $why );
+		}
 
 		// Raised with the join, so the invitation outranks a cancellation the student was sent for
 		// this session before, and the mentor's copy outranks the last join's (SESSIONS-3).
@@ -1366,16 +1373,31 @@ class WPCPM_Group_Sessions {
 		// review of 1.108.0): it refuses a student already on the session, and a message naming a
 		// place that was not taken would send a calendar file that does not match the list. Each
 		// session taken has its own version raised, which its event in the file carries (SESSIONS-3).
+		// A session refused under the student's record's lock (a record being erased, or erased, or
+		// a lock held elsewhere) ends the press there: the sessions taken before it stand and are
+		// sent, and the student is told why.
+		$why = '';
+
 		foreach ( $plan['take'] as $session ) {
-			if ( WPCPM_Mentor_Calls::add_attendee( $session->ID, $student_id, $record ) ) {
+			if ( WPCPM_Mentor_Calls::add_attendee( $session->ID, $student_id, $record, $why ) ) {
 				$taken[]                         = (int) $session->ID;
 				$revisions[ (int) $session->ID ] = self::next_revision( $session->ID );
+			}
+
+			if ( '' !== $why ) {
+				break;
 			}
 		}
 
 		WPCPM_Mentor_Calls::unlock_for( $mentor->ID );
 
-		WPCPM_Mentor_Calls::notify_joined_series( $taken, $mentor, get_user_by( 'id', $student_id ), $revisions );
+		if ( array() !== $taken || '' === $why ) {
+			WPCPM_Mentor_Calls::notify_joined_series( $taken, $mentor, get_user_by( 'id', $student_id ), $revisions );
+		}
+
+		if ( '' !== $why ) {
+			self::bounce( $why );
+		}
 
 		if ( $plan['full'] > 0 ) {
 			self::bounce( 'series-joined-some', array( count( $taken ) + $plan['on'], $standing, $plan['full'] ) );

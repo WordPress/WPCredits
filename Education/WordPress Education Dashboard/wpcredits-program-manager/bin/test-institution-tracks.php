@@ -85,7 +85,19 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 
 	return $id;
 }
-function wp_update_post( $postarr, $wp_error = false ) { return (int) $postarr['ID']; }
+// As core's update: the fields given set on the post already there, unslashed as the insert unslashes them. Since
+// eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$postarr = wp_unslash( $postarr );
+
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $GLOBALS['posts'][ (int) $postarr['ID'] ], $postarr[ $field ] ) ) {
+			$GLOBALS['posts'][ (int) $postarr['ID'] ]->$field = $postarr[ $field ];
+		}
+	}
+
+	return (int) $postarr['ID'];
+}
 function get_post( $id ) { return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null; }
 function get_post_meta( $id, $key = '', $single = false ) { return isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : ''; }
 function update_post_meta( $id, $key, $value ) {

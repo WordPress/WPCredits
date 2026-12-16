@@ -84,6 +84,37 @@ if ( file_exists( $card_file ) ) {
 	require_once $card_file;
 }
 
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static $on = false;
+		public static function on_site() { return self::$on; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollment_Emails' ) ) {
+	class WPCPM_Enrollment_Emails {
+		public static $doubtful = array();
+		public static $unsent = array();
+		public static $reads = 0;
+		public static $doubtful_reads = 0;
+		public static $unsent_reads = 0;
+		public static function doubtful() { ++self::$reads; ++self::$doubtful_reads; return self::$doubtful; }
+		public static function unsent() { ++self::$reads; ++self::$unsent_reads; return self::$unsent; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
+	class WPCPM_Enrollments {
+		public static $rows = array();
+		public static $gets = 0;
+		public static function find_by_key( $key ) { ++self::$gets; return $key; }
+		public static function get( $id ) { ++self::$gets; return self::$rows[ $id ] ?? null; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Mail_Catalog' ) ) {
+	class WPCPM_Mail_Catalog {
+		public static function get( $id ) { return array( 'label' => 'enrollment-certificate' === $id ? 'Certificate, to the student' : 'Withdrawal, to the student' ); }
+	}
+}
+
 $fail   = 0;
 $checks = 0;
 function ck( $label, $actual, $expected ) {
@@ -131,6 +162,11 @@ function card( array $report, $parts = true ) {
 	WPCPM_Dashboard_Card::fold( false );
 	WPCPM_UI::leave();
 	return $html;
+}
+
+// A sentence as the card prints it: the plugin's commands in <code>, where WordPress's wptexturize leaves them alone.
+function as_code( $escaped ) {
+	return str_replace( 'wp wpcredits people_fill --remove=&lt;key&gt;', '<code class="wpcpm-ui-command">wp wpcredits people_fill --remove=&lt;key&gt;</code>', $escaped );
 }
 
 function problem( $case, $blocks, $who, array $records, $note = '' ) {
@@ -473,13 +509,15 @@ $words = array(
 	'duplicated_recorded'   => array( 'A record whose rows are marked duplicated', 'Remove the record with wp wpcredits people_fill --remove=<key>.' ),
 	// Two rows, two schools (section 11, item 179).
 	'institution_disagree'  => array( 'The two tables disagree on the school', 'Make the two rows agree in Airtable.' ),
+	// A second enrollment of one Students row, which the report of differences names as good to know.
+	'second_enrollment'     => array( 'A second enrollment of one Students row', 'Nothing needs correcting.' ),
 );
 $drawn = array();
 $codes = array();
 $kept  = array();
 foreach ( $words as $case => $pair ) {
 	$html           = card( $report( array( problem( $case, true, 'x@example.org', array( 'recXXXXXXXXXXXXX1' ) ) ) ) );
-	$drawn[ $case ] = array( has( $html, '>' . esc_html( $pair[0] ) . '</th>' ), has( $html, '>' . esc_html( $pair[1] ) . '</td>' ) );
+	$drawn[ $case ] = array( has( $html, '>' . esc_html( $pair[0] ) . '</th>' ), has( $html, '>' . as_code( esc_html( $pair[1] ) ) . '</td>' ) );
 	$kept[] = $html;
 }
 // The card's own words taken out of the markup, what is left holds no case code anywhere: in a cell, an attribute or
@@ -495,6 +533,18 @@ foreach ( array_keys( $words ) as $case ) {
 }
 ck( 'each case the card knows prints its words in Case and its sentence in What to do', $drawn, array_fill_keys( array_keys( $words ), array( true, true ) ) );
 ck( 'and no case code is printed', $codes, array() );
+
+// WordPress's wptexturize runs over the page after the card and turns a double hyphen into a dash, so a command printed
+// as plain text would show a dash in place of "--remove" and fail when pasted. Inside <code> it is left alone.
+$command_rows = card( $report( array(
+	problem( 'two_posts', true, 'x@example.org', array( 'recXXXXXXXXXXXXX1' ) ),
+	problem( 'not_written', true, 'y@example.org', array( 'recYYYYYYYYYYYYY1' ), 'Two records on the site hold these rows, so neither was written. Remove the stale one with wp wpcredits people_fill --remove=<key>.' ),
+) ) );
+ck( 'a command in What to do, from the card\'s words or a row\'s note, sits in <code> with its full stop outside', array(
+	has( $command_rows, '>Remove the stale one with <code class="wpcpm-ui-command">wp wpcredits people_fill --remove=&lt;key&gt;</code>.</td>' ),
+	has( $command_rows, 'so neither was written. Remove the stale one with <code class="wpcpm-ui-command">wp wpcredits people_fill --remove=&lt;key&gt;</code>.</td>' ),
+	substr_count( $command_rows, '--remove' ) === substr_count( $command_rows, '<code class="wpcpm-ui-command">wp wpcredits people_fill --remove' ),
+), array( true, true, true ) );
 $odd = card( $report( array( problem( 'something_new', true, 'x@example.org', array( 'recXXXXXXXXXXXXX1' ), 'The fill wrote this sentence.' ), problem( 'other_<b>', false, '', array(), '' ) ) ) );
 ck( 'a case the card does not know is "Something else", with the row\'s note, and its code is never printed', array(
 	has( $odd, '>Something else</th>' ),
@@ -503,6 +553,14 @@ ck( 'a case the card does not know is "Something else", with the row\'s note, an
 	has( $odd, 'other_' ),
 	substr_count( $odd, '>Something else</th>' ),
 ), array( true, true, false, false, 2 ) );
+$second_note = 'This Students row has a second enrollment at this school on the site, so the roster shows one more row than Airtable. Nothing needs correcting.';
+$second      = card( $report( array( problem( 'second_enrollment', false, '', array( 'recSCHOOLC0000001', 'recSTUDENTE000001', 'recREPORTE0000002' ), $second_note ) ) ) );
+ck( 'a second enrollment row as the report of differences writes it, good to know with its own sentence: the card names its case in its own words, not "Something else"', array(
+	has( $second, '>A second enrollment of one Students row</th>' ),
+	has( $second, '>' . esc_html( $second_note ) . '</td>' ),
+	has( $second, '>Something else</th>' ),
+	has( $second, 'second_enrollment' ),
+), array( true, true, false, false ) );
 
 // The report keeps a first sighting of a difference in its answers, counted seen_once, with no row: the card's head
 // counts rows only, so a first sighting is in no count of rows (A19's first fix round, point 2).
@@ -619,6 +677,99 @@ ck( 'off the parts, the card still draws, in today\'s shell, with its table and 
 	has( $off, 'Good to know' ),
 ), array( true, true, true ) );
 
+echo "\n=== The freeze and the switch's steps (People release 2) ===\n";
+// The card reads the freeze's option and the switch's steps' option, each through its own class: both are loaded here,
+// on an options table of the suite's own.
+$GLOBALS['opts'] = array();
+if ( ! function_exists( 'get_option' ) ) {
+	function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+}
+foreach ( array( 'people-switch', 'people-freeze' ) as $people_file ) {
+	if ( file_exists( __DIR__ . '/../includes/modules/class-wpcpm-' . $people_file . '.php' ) ) {
+		require_once __DIR__ . '/../includes/modules/class-wpcpm-' . $people_file . '.php';
+	}
+}
+// Each drawing the suite makes, with neither option there, is the drawing of the card before release 2, byte for byte:
+// the md5 of each was taken on the code before the freeze's lines were added.
+$neither = array(
+	'before any fill'                         => md5( card( array() ) ),
+	'one row blocks and two are good to know' => md5( card( $one_two ) ),
+	'two block and one is good to know'       => md5( card( $two_one ) ),
+	'nothing blocks and one is good to know'  => md5( card( $none ) ),
+	'nothing at all'                          => md5( card( $report( array() ) ) ),
+	'more rows than the card prints'          => md5( card( $many ) ),
+	'off the parts'                           => md5( card( $one_two, false ) ),
+);
+ck( 'with neither option, each drawing is the card\'s drawing before release 2, byte for byte', $neither, array(
+	'before any fill'                         => 'c927962418203bc473df317afe8976e5',
+	'one row blocks and two are good to know' => '41644ee5bd670ce74a4d637b82eb4377',
+	'two block and one is good to know'       => 'cef2e29898ddedc6cf4b77a9fc92040c',
+	'nothing blocks and one is good to know'  => '8c3380552d3e52405efbb1c5a266f562',
+	'nothing at all'                          => '11da7bfa91ee6a4ea1c8d6a6b317b2eb',
+	'more rows than the card prints'          => '6118986d88616ea788cf80eaa9efae14',
+	'off the parts'                           => '4aef3303bde14154bfd64e200dcf18da',
+) );
+
+$frozen_line = 'The record is frozen for the move since Monday 28 December, 00:05' . "\u{00A0}" . 'UTC, until Monday 28 December, 02:00' . "\u{00A0}" . 'UTC.';
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$frozen_card = card( $one_two );
+$frozen_none = card( array() );
+ck( 'frozen since 00:05 until 02:00: the line, in the card\'s intro, before the first table of the body', array(
+	substr_count( $frozen_card, '<p class="wpcpm-ui-intro">' . $frozen_line . '</p>' ),
+	before_in( $frozen_card, $frozen_line, '<table' ),
+	before_in( $frozen_card, '<span class="wpcpm-ui-fold__phrase">', $frozen_line ),
+), array( 1, true, true ) );
+ck( 'and before the first sentence of a body with no table: the sentence of how a fill runs', array(
+	substr_count( $frozen_none, $frozen_line ),
+	before_in( $frozen_none, $frozen_line, 'To run a fill now' ),
+), array( 1, true ) );
+ck( 'the rest of the card is as it was: the drawing less the line and the head\'s tag is the drawing with no freeze', str_replace( array( '<p class="wpcpm-ui-intro">' . $frozen_line . '</p>', '<span class="wpcpm-status wpcpm-status--amber">Frozen</span>' ), '', $frozen_card ), ( function () use ( $one_two ) { $kept = $GLOBALS['opts']; $GLOBALS['opts'] = array(); $html = card( $one_two ); $GLOBALS['opts'] = $kept; return $html; } )() );
+// Folded, the head still says the record is frozen: the tag part, in amber (what waits and is no fault, as the Watch
+// menu's count and the state Waiting for a decision are), in the head's end place before the help slot.
+$frozen_tag = '<span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--amber">Frozen</span><span class="wpcpm-ui-fold__help-slot" aria-hidden="true"></span></span>';
+$head_of    = static function ( $html ) { return 1 === preg_match( '#<summary class="wpcpm-ui-fold__head">.*?</summary>#s', $html, $m ) ? $m[0] : ''; };
+ck( 'frozen, the folded head holds the tag "Frozen" once, in the tag part\'s markup, in the head\'s end place; the body does not', array(
+	substr_count( $head_of( $frozen_card ), $frozen_tag ),
+	substr_count( $frozen_card, '>Frozen<' ),
+	substr_count( $head_of( $frozen_none ), $frozen_tag ),
+	has( $frozen_card, '<details class="wpcpm-ui-fold">' ),
+), array( 1, 1, 1, true ) );
+ck( 'not frozen, no tag: the head as before', ( function () use ( $one_two ) { $kept = $GLOBALS['opts']; $GLOBALS['opts'] = array(); $html = card( $one_two ); $GLOBALS['opts'] = $kept; return has( $html, 'Frozen' ); } )(), false );
+$GLOBALS['opts']['wpcpm_people_freeze']['moved'] = 1;
+ck( 'with the time moved once, the line ends " The time was moved once."', has( card( $one_two ), '<p class="wpcpm-ui-intro">' . substr( $frozen_line, 0, -1 ) . '. The time was moved once.</p>' ), true );
+
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = array(
+	2      => array( 'at' => 1798419480, 'by' => 3, 'facts' => array() ),
+	1      => array( 'at' => 1798419120, 'by' => 3, 'facts' => array() ),
+	3      => array( 'at' => 1798419540, 'by' => 3, 'facts' => array( 'stamped' => 4 ) ),
+	'kept' => array( 'checker_skip_airtable' => false, 'scan' => 1798420000 ),
+);
+$steps_card = card( $one_two );
+$step_lines = array(
+	'Step 1, comparing with Airtable: done Monday 28 December, 00:52' . "\u{00A0}" . 'UTC.',
+	'Step 2, the registrations of the freeze: done Monday 28 December, 00:58' . "\u{00A0}" . 'UTC.',
+	'Step 3, the emails marked as sent: done Monday 28 December, 00:59' . "\u{00A0}" . 'UTC.',
+);
+preg_match_all( '#<p class="wpcpm-ui-intro">(Step [^<]*)</p>#', $steps_card, $drawn_steps );
+ck( 'steps 1 to 3 stamped: three lines, in step order, and none for 4 to 8', $drawn_steps[1], $step_lines );
+ck( 'the steps follow the freeze\'s line and come before the first table', array( before_in( $steps_card, 'The time was moved once.', $step_lines[0] ), before_in( $steps_card, $step_lines[2], '<table' ) ), array( true, true ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$all_steps = array();
+foreach ( range( 1, 8 ) as $n ) {
+	$all_steps[ $n ] = array( 'at' => 1798419120 + $n * 60, 'by' => 3, 'facts' => array() );
+}
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $all_steps;
+$eight = card( array() );
+preg_match_all( '#<p class="wpcpm-ui-intro">Step (\d), ([^:]*): done#', $eight, $eight_steps );
+ck( 'every step stamped and no freeze: no freeze line, and the eight steps with their words, in order', array( has( $eight, 'frozen for the move' ), $eight_steps[1], array_map( static function ( $words ) { return html_entity_decode( $words, ENT_QUOTES ); }, $eight_steps[2] ) ), array(
+	false,
+	array( '1', '2', '3', '4', '5', '6', '7', '8' ),
+	array( 'comparing with Airtable', 'the registrations of the freeze', 'the emails marked as sent', 'the views rebuilt', 'the accounts\' keys', 'the Airtable tools retired', 'the setting turned on', 'the freeze lifted' ),
+) );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = array( 'kept' => array( 'checker_skip_airtable' => true ), 4 => array( 'at' => 0 ) );
+ck( 'a steps option with no stamped step draws nothing: the card as with neither option', md5( card( $one_two ) ), $neither['one row blocks and two are good to know'] );
+$GLOBALS['opts'] = array();
+
 echo "\n=== The words ===\n";
 $strings = array();
 preg_match_all( "/(?:__|_n|esc_html__)\(\s*'((?:[^'\\\\]|\\\\.)*)'/", $src, $sm );
@@ -634,7 +785,7 @@ card( $report( array( problem( 'x', true, '', array() ) ) ) );
 card( array() );
 WPCPM_People_Move_Card::phrase( $two_one );
 ck( 'every string the card translates names the plugin\'s text domain', array_values( array_unique( $GLOBALS['domains'] ) ), array( 'wpcredits-program-manager' ) );
-ck( 'every count has its singular and plural: the phrase\'s two parts, the files\' line and the rows left out go through _n()', substr_count( $src, '_n(' ), 4 );
+ck( 'every count has its singular and plural: the phrase\'s two parts, the files\' line and the rows left out go through _n()', substr_count( $src, '_n(' ), 6 );
 // The head's words when nothing blocks say no number, so they are two plain strings chosen by 1 === $count: through _n()
 // a language whose first plural form also covers 21 would read "one row" for 21 rows.
 ck( 'the head\'s two phrases when nothing blocks are each a plain __() string, never _n()', array(
@@ -693,7 +844,355 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 			wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': open, Good to know open', str_replace( $lk_inner, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $lk_open ), 'administrator/watch' );
 		}
 	}
+	// Once the site keeps the record: the empty drawing, and one with both lists filled (names of the longest kinds, the
+	// longest email's label).
+	WPCPM_People::$on = true;
+	foreach ( array( 'site mode, both lists empty' => array( array(), array() ), 'site mode, both lists filled' => array( array( 'enrSITE0000000001' => array( 'name' => '架空 花子' ), 'enrSITE0000000002' => array( 'name' => 'الواحة الخضراء' ), 'enrSITE0000000003' => array( 'name' => 'Źdźbło Łąkowe-Przybyszewska-Nowakowska-Wiśniewska' ) ), array( 'enrSITE0000000004' => array( 'name' => 'Pădure Înaltă', 'email' => 'enrollment-certificate' ), 'enrSITE0000000005' => array( 'name' => 'Student A', 'email' => 'enrollment-withdrawn' ) ) ) ) as $lk_name => $lk_lists ) {
+		WPCPM_Enrollment_Emails::$doubtful = $lk_lists[0];
+		WPCPM_Enrollment_Emails::$unsent   = $lk_lists[1];
+		$lk_html = card( $one_two );
+		$lk_open = str_replace( $lk_card, '<details class="wpcpm-ui-fold" open>', $lk_html );
+		wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': closed', $lk_html, 'administrator/watch' );
+		wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': open', $lk_open, 'administrator/watch' );
+		wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ': open, Good to know open', str_replace( $lk_inner, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $lk_open ), 'administrator/watch' );
+	}
+	WPCPM_Enrollment_Emails::$doubtful = array();
+	WPCPM_Enrollment_Emails::$unsent   = array();
+	WPCPM_People::$on                  = false;
+	// During the sitting (People release 2): frozen, the time moved once, and the switch's first three steps done; then
+	// every step done and the freeze lifted.
+	$lk_steps = array();
+	foreach ( range( 1, 8 ) as $lk_n ) {
+		$lk_steps[ $lk_n ] = array( 'at' => 1798419120 + $lk_n * 60, 'by' => 3, 'facts' => array() );
+	}
+	$lk_sitting = array(
+		'frozen, moved once, three steps done' => array(
+			'wpcpm_people_freeze'       => array( 'since' => 1798416300, 'until' => 1798425000, 'by' => 3, 'moved' => 1 ),
+			'wpcpm_people_switch_steps' => array_slice( $lk_steps, 0, 3, true ),
+		),
+		'every step done'                      => array( 'wpcpm_people_switch_steps' => $lk_steps ),
+	);
+	foreach ( $lk_sitting as $lk_name => $lk_opts ) {
+		$GLOBALS['opts'] = $lk_opts;
+		foreach ( array( 'one row blocks and two are good to know' => $one_two, 'before any fill' => array() ) as $lk_what => $lk_report ) {
+			$lk_html = card( $lk_report );
+			// Folded as the Watch view draws it, so the head's tag "Frozen" is measured beside the title and the phrase.
+			wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ', ' . $lk_what . ': closed', $lk_html, 'administrator/watch' );
+			wpcpm_layout_keep( 'Students and mentors move, ' . $lk_name . ', ' . $lk_what . ': open', str_replace( $lk_card, '<details class="wpcpm-ui-fold" open>', $lk_html ), 'administrator/watch' );
+		}
+	}
+	$GLOBALS['opts'] = array();
 }
+
+// The empty drawing was recorded before adding either list.
+$off_picture = card( $report( array() ) );
+$off_one_two = card( $one_two );
+ck( 'the off drawing keeps its recorded bytes', md5( $off_picture ), '11da7bfa91ee6a4ea1c8d6a6b317b2eb' );
+WPCPM_People::$on = true;
+ck( 'site mode without owed rows keeps the off drawing', array( card( $report( array() ) ), card( $one_two ) ), array( $off_picture, $off_one_two ) );
+$welcome_intro = 'Enrolled before the move with no mentor: no welcome was sent. Send it from the card if it is still owed.';
+$unsent_intro = 'Left or graduated on the site, and the email that says so is not recorded as sent. Check the Log in Tools > Emails first. If it is not there, nothing on the site sends it again: write to the student yourself, with the words in Tools > Emails, and copy the people the email copies.';
+// The lists hand back each row's name, and the unsent list the email's id, as the sender read them.
+WPCPM_Enrollment_Emails::$doubtful = array( 'enrSITE0000000001' => array( 'name' => '架空 花子' ), 'enrSITE0000000002' => array( 'name' => 'الواحة الخضراء' ) );
+WPCPM_Enrollments::$gets = 0;
+WPCPM_Enrollment_Emails::$doubtful_reads = 0; WPCPM_Enrollment_Emails::$unsent_reads = 0;
+$owed_html = card( $one_two );
+$render_reads = array( WPCPM_Enrollment_Emails::$doubtful_reads, WPCPM_Enrollment_Emails::$unsent_reads );
+ck( 'owed welcomes follow the report table within Good to know with both names and columns', array( before_in( $owed_html, 'The rows name two usernames', $welcome_intro ), has( $owed_html, esc_html( $welcome_intro ) ), has( $owed_html, '架空 花子' ), has( $owed_html, 'الواحة الخضراء' ), has( $owed_html, 'enrSITE0000000001' ), has( $owed_html, 'enrSITE0000000002' ), has( $owed_html, 'Student' ), has( $owed_html, 'Reference' ), has( $owed_html, '<a ' ) ), array( true, true, true, true, true, true, true, true, false ) );
+ck( 'owed welcomes count in the phrase and render reads each list once', array( WPCPM_People_Move_Card::phrase( $one_two ), has( $owed_html, '1 row blocks the move, 4 are good to know.' ), $render_reads ), array( '1 row blocks the move, 4 are good to know.', true, array( 1, 1 ) ) );
+ck( 'the owed welcome drawing is recorded', md5( $owed_html ), 'bb70d62165ebc4393d8a4220923d14c8' );
+ck( 'the welcome list has its own caption for screen readers, and Good to know keeps its own', array( has( $owed_html, '<caption class="screen-reader-text">Welcomes that may be owed</caption>' ), substr_count( $owed_html, '<caption class="screen-reader-text">Good to know</caption>' ), has( $owed_html, 'Student</th>' ) ), array( true, 1, true ) );
+ck( 'drawing two owed rows reads no enrollment', WPCPM_Enrollments::$gets, 0 );
+WPCPM_Enrollment_Emails::$doubtful = array();
+foreach ( range( 1, 50 ) as $i ) {
+	$key = sprintf( 'enrSITE%010d', $i );
+	WPCPM_Enrollment_Emails::$doubtful[ $key ] = array( 'name' => 'Źdźbło Łąkowe <b>' . $i . '</b>' );
+}
+$fifty_owed = card( $report( array() ) );
+ck( 'fifty owed rows print all fifty with no remainder line', array( substr_count( $fifty_owed, 'Źdźbło Łąkowe' ), has( $fifty_owed, 'more enrollment' ) ), array( 50, false ) );
+WPCPM_Enrollment_Emails::$doubtful['enrSITE0000000051'] = array( 'name' => 'Źdźbło Łąkowe <b>51</b>' );
+$many_owed = card( $report( array() ) );
+ck( 'fifty-one owed rows are escaped and the singular remainder is exact', array( substr_count( $many_owed, 'Źdźbło Łąkowe' ), has( $many_owed, '1 more enrollment is on this list.' ), has( $many_owed, '&lt;b&gt;1&lt;/b&gt;' ), has( $many_owed, 'enrSITE0000000051' ) ), array( 50, true, true, false ) );
+WPCPM_Enrollment_Emails::$doubtful['enrSITE0000000052'] = array( 'name' => 'Źdźbło Łąkowe <b>52</b>' );
+ck( 'fifty-two owed rows use the plural remainder', has( card( $report( array() ) ), '2 more enrollments are on this list.' ), true );
+WPCPM_Enrollment_Emails::$doubtful = array();
+WPCPM_Enrollment_Emails::$unsent = array( 'enrSITE0000000052' => array( 'name' => 'Pădure Înaltă', 'email' => 'enrollment-certificate' ) );
+$unsent_html = card( $report( array() ) );
+ck( 'an unsent certificate opens Good to know with its exact sentence name reference and catalog label', array( has( $unsent_html, esc_html( $unsent_intro ) ), has( $unsent_html, 'Good to know' ), has( $unsent_html, 'Pădure Înaltă' ), has( $unsent_html, 'enrSITE0000000052' ), has( $unsent_html, 'Certificate, to the student' ), has( $unsent_html, 'Email' ), has( $unsent_html, '<a ' ) ), array( true, true, true, true, true, true, false ) );
+ck( 'the unsent certificate counts in the phrase', WPCPM_People_Move_Card::phrase( $report( array() ) ), 'Nothing blocks the move; one row is good to know.' );
+ck( 'the unsent drawing is recorded', md5( $unsent_html ), '89615e0d760fcec23d77aa06660d1645' );
+ck( 'the unsent list has its own caption for screen readers, and the sentence does not tell of a send that was refused', array( has( $unsent_html, '<caption class="screen-reader-text">Emails not recorded as sent</caption>' ), has( $unsent_html, 'Good to know</caption>' ), has( $unsent_html, 'was not sent' ) ), array( true, false, false ) );
+WPCPM_Enrollment_Emails::$unsent = array();
+foreach ( range( 1, 51 ) as $i ) {
+	$key = sprintf( 'enrSITE%010d', $i );
+	WPCPM_Enrollment_Emails::$unsent[ $key ] = array( 'name' => 'Pădure Înaltă <i>' . $i . '</i>', 'email' => 'enrollment-certificate' );
+}
+$many_unsent = card( $report( array() ) );
+ck( 'fifty-one unsent rows are escaped and the singular remainder is exact', array( substr_count( $many_unsent, 'Pădure Înaltă' ), has( $many_unsent, '1 more enrollment is on this list.' ), has( $many_unsent, '&lt;i&gt;1&lt;/i&gt;' ), has( $many_unsent, 'enrSITE0000000051' ) ), array( 50, true, true, false ) );
+WPCPM_Enrollment_Emails::$unsent['enrSITE0000000052'] = array( 'name' => 'Pădure Înaltă <i>52</i>', 'email' => 'enrollment-withdrawn' );
+ck( 'fifty-two unsent rows use the plural remainder', has( card( $report( array() ) ), '2 more enrollments are on this list.' ), true );
+// Fifty rows in each list: the card draws them from what the lists handed back and reads no enrollment again.
+WPCPM_Enrollment_Emails::$doubtful = array();
+foreach ( range( 1, 50 ) as $i ) {
+	WPCPM_Enrollment_Emails::$doubtful[ sprintf( 'enrSITE%010d', $i ) ] = array( 'name' => 'Źdźbło Łąkowe ' . $i );
+}
+WPCPM_Enrollments::$gets = 0;
+$fifty_each = card( $report( array() ) );
+ck( 'drawing fifty owed and fifty unsent rows reads no enrollment again', array( WPCPM_Enrollments::$gets, substr_count( $fifty_each, 'Źdźbło Łąkowe' ), substr_count( $fifty_each, 'Certificate, to the student' ) ), array( 0, 50, 50 ) );
+WPCPM_Enrollment_Emails::$unsent = array( 'enrSITE0000000052' => array( 'name' => 'Pădure Înaltă', 'email' => 'enrollment-certificate' ) );
+WPCPM_Enrollment_Emails::$doubtful = array( 'enrSITE0000000001' => array( 'name' => 'Ada A' ) );
+$both_html = card( $one_two );
+preg_match_all( '/class="([^"]*)"/', $both_html, $bm );
+$both_classes = array();
+foreach ( $bm[1] as $list ) {
+	foreach ( preg_split( '/\s+/', trim( $list ) ) as $name ) {
+		$both_classes[ $name ] = true;
+	}
+}
+$both_undressed = array_values( array_filter( array_keys( $both_classes ), static function ( $name ) use ( $parts_css ) {
+	return ! in_array( $name, array( 'wpcpm-administrator__card', 'screen-reader-text', 'wpcpm-ui-cell--text' ), true ) && ! dressed( $parts_css, $name );
+} ) );
+ck( 'the unsent list follows the welcome list both count and every printed class is dressed by parts.css', array( before_in( $both_html, $welcome_intro, esc_html( $unsent_intro ) ), WPCPM_People_Move_Card::phrase( $one_two ), $both_undressed ), array( true, '1 row blocks the move, 4 are good to know.', array() ) );
+WPCPM_Enrollment_Emails::$reads = 0;
+card( array() );
+WPCPM_People_Move_Card::phrase( array() );
+ck( 'before any fill in site mode the card does not ask the lists', WPCPM_Enrollment_Emails::$reads, 0 );
+WPCPM_People::$on = false; WPCPM_Enrollment_Emails::$reads = 0;
+ck( 'off with both lists populated keeps its exact drawing and phrase without asking the lists', array( card( $report( array() ) ), WPCPM_People_Move_Card::phrase( $one_two ), WPCPM_Enrollment_Emails::$reads ), array( $off_picture, '1 row blocks the move, 2 are good to know.', 0 ) );
+WPCPM_Enrollment_Emails::$doubtful = array(); WPCPM_Enrollment_Emails::$unsent = array();
+
+echo "\n=== The imported codes that differ, once the site keeps the record ===\n";
+// The class that answers the rows is stood in whole, answering a list and counting its calls; this suite does not load
+// it. The people list view, the tracks and the program's names are stood in the same way. Writes are recorded: the
+// card draws from reads and writes nothing.
+$GLOBALS['writes'] = array();
+foreach ( array( 'update_option', 'add_option', 'delete_option', 'update_post_meta', 'add_post_meta', 'delete_post_meta', 'wp_insert_post', 'wp_update_post', 'wp_delete_post', 'set_transient' ) as $writer ) {
+	if ( ! function_exists( $writer ) ) {
+		eval( 'function ' . $writer . '() { $GLOBALS["writes"][] = __FUNCTION__; return true; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- A recorder of the writes, in a suite.
+	}
+}
+if ( ! class_exists( 'WPCPM_Certificate_Codes' ) ) {
+	class WPCPM_Certificate_Codes {
+		public static $rows = array();
+		public static $compare_calls = 0;
+		public static $settle_calls = 0;
+		public static function compare_imported() { ++self::$compare_calls; return self::$rows; }
+		public static function settle_imported() { ++self::$settle_calls; return array( 'dropped' => 0, 'differs' => 0, 'left' => 0 ); }
+	}
+}
+if ( ! class_exists( 'WPCPM_People_Views' ) ) {
+	class WPCPM_People_Views {
+		public static $enrollments = array();
+		public static $reads = 0;
+		public static function list_view() { ++self::$reads; return array( 'enrollments' => self::$enrollments, 'mentors' => array() ); }
+
+		public static function account_keys_for( $user_id, $profiles = true ) {
+			return array();
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	class WPCPM_Tracks {
+		public static $live = array();
+		public static function live() { return self::$live; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Program' ) ) {
+	class WPCPM_Program {
+		public static $labels = array();
+		public static function labels() { return self::$labels; }
+	}
+}
+$differs_key = 'recREP0000000081C';
+$differs_row = array( 'key' => $differs_key, 'track' => 'track-a' );
+$set_codes   = static function ( array $rows ) {
+	WPCPM_Certificate_Codes::$rows          = $rows;
+	WPCPM_Certificate_Codes::$compare_calls = 0;
+	WPCPM_Certificate_Codes::$settle_calls  = 0;
+	WPCPM_People_Views::$reads              = 0;
+	$GLOBALS['writes']                      = array();
+};
+$track_live                        = array(
+	'Track B status' => array( 'key' => 'track-b', 'label' => 'Track B (row)' ),
+	'Track A status' => array( 'key' => 'track-a', 'label' => 'Track A (row)' ),
+);
+$track_names                       = array( 'Track B status' => 'Track B', 'Track A status' => 'Track A' );
+WPCPM_Tracks::$live                = $track_live;
+WPCPM_Program::$labels             = $track_names;
+WPCPM_People_Views::$enrollments   = array( $differs_key => array( 'email' => 'zdzblo@example.org', 'name' => 'Student A' ) );
+
+// Off: the drawing is the drawing taken on the unchanged code, and the class is not asked.
+WPCPM_People::$on = false;
+$set_codes( array( $differs_row, array( 'key' => 'recREP0000000082C', 'track' => 'track-a' ) ) );
+ck( 'off, with two rows answerable: the drawings are the card\'s drawings of before, byte for byte, and compare_imported() is called 0 times', array(
+	md5( card( $none ) ),
+	md5( card( $one_two ) ),
+	md5( card( $report( array() ) ) ),
+	WPCPM_Certificate_Codes::$compare_calls,
+	WPCPM_People_Views::$reads,
+	$GLOBALS['writes'],
+), array( $neither['nothing blocks and one is good to know'], $neither['one row blocks and two are good to know'], $neither['nothing at all'], 0, 0, array() ) );
+
+// Site mode, a filled report with one good-to-know row and one imported code that differs.
+WPCPM_People::$on = true;
+$set_codes( array( $differs_row ) );
+$code_html = card( $none );
+$code_fold_at = strpos( $code_html, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' );
+$code_fold    = false === $code_fold_at ? '' : substr( $code_html, $code_fold_at, strpos( $code_html, '</div></details>', $code_fold_at ) - $code_fold_at );
+$code_note    = 'Its own code differs from the one kept for Track A, and stays the one shown on the Student Report Card.';
+$code_tr      = '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">A certificate code that differs</th>'
+	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Who">zdzblo@example.org</td>'
+	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">' . $differs_key . '</td>'
+	. '<td class="wpcpm-ui-cell--text" role="cell" data-label="What to do">' . esc_html( $code_note ) . '</td></tr>';
+$fold_rows = array();
+preg_match_all( '#<tr role="row"><th scope="row".*?</tr>#', $code_fold, $fold_rows );
+ck( 'site mode: the Good to know fold holds two rows, the first the fill\'s, the second the differing code, with the address, the key and the note', array(
+	count( $fold_rows[0] ),
+	has( $fold_rows[0][0] ?? '', 'A link to a row that is gone' ),
+	has( $fold_rows[0][1] ?? '', $code_tr ),
+	before_in( $code_fold, '>A link to a row that is gone</th>', '>A certificate code that differs</th>' ),
+), array( 2, true, true, true ) );
+ck( 'site mode: the head says "Nothing blocks the move; some rows are good to know.", and the body that nothing blocks', array(
+	has( $code_html, '<span class="wpcpm-ui-fold__phrase">Nothing blocks the move; some rows are good to know.</span>' ),
+	has( $code_html, '<p class="wpcpm-ui-intro">Nothing blocks the move. The last fill finished ' . $utc . '.</p>' ),
+	substr_count( $code_html, 'role="table" aria-labelledby="wpcpm-people-move-title">' ),
+), array( true, true, 0 ) );
+ck( 'site mode: compare_imported() was asked once for the drawing, the list view once, nothing written, no settle', array(
+	WPCPM_Certificate_Codes::$compare_calls,
+	WPCPM_People_Views::$reads,
+	$GLOBALS['writes'],
+	WPCPM_Certificate_Codes::$settle_calls,
+), array( 1, 1, array(), 0 ) );
+ck( 'the drawing of a differing code is pinned as a picture', md5( $code_html ), 'ea7ad8fb54fb1348bedd0359174efa82' );
+// The track's name: the program's name of the live row, else that row's label, else the key.
+WPCPM_Program::$labels = array( 'Track B status' => 'Track B' );
+$set_codes( array( $differs_row ) );
+ck( 'the track\'s name with no program name: the live row\'s label', has( card( $none ), 'kept for Track A (row), and stays' ), true );
+WPCPM_Tracks::$live = array();
+$set_codes( array( $differs_row ) );
+ck( 'the track\'s name with no live row: the track\'s key', has( card( $none ), 'kept for track-a, and stays' ), true );
+WPCPM_Tracks::$live    = $track_live;
+WPCPM_Program::$labels = $track_names;
+$set_codes( array( array( 'key' => $differs_key, 'track' => 'track-b' ) ) );
+ck( 'the note names the track the row differs from: the second track\'s name, not the first live row\'s', array( has( card( $none ), 'kept for Track B, and stays' ), has( card( $none ), 'kept for Track A' ) ), array( true, false ) );
+
+// No address on the list view: the cell is blank. No row at all in the list view: the same.
+WPCPM_People_Views::$enrollments = array();
+$set_codes( array( $differs_row ) );
+ck( 'an enrollment the list view does not hold: the address is blank, the row is drawn', array(
+	has( card( $none ), '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Who"></td><td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">' . $differs_key . '</td>' ),
+), array( true ) );
+WPCPM_People_Views::$enrollments = array( $differs_key => array( 'email' => 'zdzblo@example.org', 'name' => 'Student A' ) );
+
+// An empty answer: the drawing is the site-mode drawing with no such row.
+$set_codes( array() );
+$plain_site = array( card( $none ), card( $report( array() ) ) );
+ck( 'an empty answer: the drawings equal the off drawings, and the class was asked once for each', array(
+	md5( $plain_site[0] ),
+	md5( $plain_site[1] ),
+	WPCPM_Certificate_Codes::$compare_calls,
+	WPCPM_People_Views::$reads,
+), array( $neither['nothing blocks and one is good to know'], $neither['nothing at all'], 2, 0 ) );
+$set_codes( array( $differs_row ) );
+ck( 'with the row, the drawing is not the empty one', card( $none ) !== $plain_site[0], true );
+
+// Before any fill, nothing is read.
+$set_codes( array( $differs_row ) );
+card( array() );
+ck( 'before any fill in site mode: the report as given, compare_imported() not asked', array( WPCPM_Certificate_Codes::$compare_calls, md5( card( array() ) ) ), array( 0, $neither['before any fill'] ) );
+
+// Fifty rows a table, and the card's own sentence for the rest.
+$many_codes = array();
+$many_views = array();
+for ( $n = 1; $n <= 51; $n++ ) {
+	$many_key              = sprintf( 'recREPMANY%07dC', $n );
+	$many_codes[]          = array( 'key' => $many_key, 'track' => 'track-a' );
+	$many_views[ $many_key ] = array( 'email' => sprintf( 'student-%03d@example.org', $n ), 'name' => 'Student A' );
+}
+WPCPM_People_Views::$enrollments = $many_views;
+$set_codes( $many_codes );
+$fifty_one_codes = card( $report( array() ) );
+ck( 'with 51 rows: 50 are drawn, in the answer\'s order, and the card\'s own sentence says the one left', array(
+	rows_drawn( $fifty_one_codes ),
+	has( $fifty_one_codes, 'student-050@example.org' ),
+	has( $fifty_one_codes, 'student-051@example.org' ),
+	before_in( $fifty_one_codes, 'student-001@example.org', 'student-050@example.org' ),
+	has( $fifty_one_codes, '<p class="wpcpm-ui-intro">1 more row: wp wpcredits people_parity lists them all.</p>' ),
+	WPCPM_Certificate_Codes::$compare_calls,
+	has( $fifty_one_codes, 'Nothing blocks the move; some rows are good to know.' ),
+), array( 50, true, false, true, true, 1, true ) );
+$set_codes( array_slice( $many_codes, 0, 50 ) );
+ck( 'with 50 rows, every row is drawn and no sentence of more', array( rows_drawn( card( $report( array() ) ) ), has( card( $report( array() ) ), 'more row' ) ), array( 50, false ) );
+
+// The record frozen for the move, in site mode: the card is drawn from reads, so the code row is still drawn, the
+// head says "Frozen", the class is asked once and nothing is written.
+$kept_opts = $GLOBALS['opts'];
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+WPCPM_People_Views::$enrollments = array( $differs_key => array( 'email' => 'zdzblo@example.org', 'name' => 'Student A' ) );
+$set_codes( array( $differs_row ) );
+$held_html = card( $none );
+ck( 'frozen, in site mode: the code row is drawn, the "Frozen" tag is there, compare_imported() was asked once and nothing was written', array(
+	has( $held_html, '>A certificate code that differs</th>' ),
+	has( $held_html, '<span class="wpcpm-status wpcpm-status--amber">Frozen</span>' ),
+	WPCPM_Certificate_Codes::$compare_calls,
+	WPCPM_Certificate_Codes::$settle_calls,
+	$GLOBALS['writes'],
+), array( true, true, 1, 0, array() ) );
+$GLOBALS['opts'] = $kept_opts;
+
+// A malformed row in the answer: skipped, with no warning or notice, and the good row is drawn.
+$raised = array();
+set_error_handler( static function ( $no, $str ) use ( &$raised ) { $raised[] = $no . ': ' . $str; return true; } ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.prevent_path_disclosure_error_reporting, WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Catches a warning, in a suite.
+$set_codes( array( 'x', array( 'key' => $differs_key ), $differs_row ) );
+$malformed_html = card( $none );
+restore_error_handler();
+ck( 'a malformed row in the answer: exactly one code row is drawn and no warning or notice is raised', array(
+	substr_count( $malformed_html, '>A certificate code that differs</th>' ),
+	$raised,
+	WPCPM_Certificate_Codes::$compare_calls,
+), array( 1, array(), 1 ) );
+
+// The report is not changed by the card's reading: the rows the fill wrote stay first.
+WPCPM_People_Views::$enrollments = array( $differs_key => array( 'email' => 'zdzblo@example.org', 'name' => 'Student A' ) );
+$set_codes( array( $differs_row ) );
+$mixed = card( $one_two );
+ck( 'the fill\'s own rows stay first, the differing code after them, and the head counts it: "1 row blocks the move, 3 are good to know."', array(
+	before_in( $mixed, '>Two WordPress.org usernames</th>', '>A certificate code that differs</th>' ),
+	before_in( $mixed, '>A past take of the same track</th>', '>Two WordPress.org usernames</th>' ),
+	has( $mixed, '1 row blocks the move, 3 are good to know.' ),
+), array( true, true, true ) );
+
+// Nothing a person reads holds a code, a part of one or a 64-character hex string.
+WPCPM_Certificate_Codes::$rows = array( array( 'key' => $differs_key, 'track' => 'track-a', 'code' => 'CODE-MARKER-Z', 'hash' => str_repeat( 'ab', 32 ) ) );
+WPCPM_People_Views::$enrollments[ $differs_key ]['code'] = 'CODE-MARKER-Y';
+$clear = card( $none ) . card( $report( array() ) ) . card( $one_two );
+ck( 'no row, attribute or text of the drawing holds a code or a 64-character hex string', array(
+	has( $clear, 'CODE-MARKER' ),
+	preg_match( '/[0-9a-f]{64}/i', $clear ),
+	has( $clear, str_repeat( 'ab', 8 ) ),
+	substr_count( $clear, 'A certificate code that differs' ),
+), array( false, 0, false, 3 ) );
+WPCPM_Certificate_Codes::$rows = array();
+
+// The card asks for the imported codes and nothing else of the class.
+preg_match_all( "/WPCPM_Certificate_Codes(?:::(\\w+)|'\\s*,\\s*'(\\w+)')/", $src, $named_calls );
+ck( 'the card names compare_imported() alone of WPCPM_Certificate_Codes: no settle_imported(), no other method', array(
+	array_values( array_unique( array_filter( array_merge( $named_calls[1], $named_calls[2] ) ) ) ),
+	has( $src, 'settle_imported' ),
+), array( array( 'compare_imported' ), false ) );
+
+// The layout harness: the card once the site keeps the record, one differing code among the others, with its Good to
+// know fold open, so the note's words are read where they are drawn.
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	$set_codes( array( $differs_row ) );
+	$lk_code_html = card( $one_two );
+	$lk_code_open = str_replace( '<details class="wpcpm-ui-fold">', '<details class="wpcpm-ui-fold" open>', $lk_code_html );
+	wpcpm_layout_keep( 'Students and mentors move, site mode, a differing code: closed', $lk_code_html, 'administrator/watch' );
+	wpcpm_layout_keep( 'Students and mentors move, site mode, a differing code: open', $lk_code_open, 'administrator/watch' );
+	wpcpm_layout_keep( 'Students and mentors move, site mode, a differing code: open, Good to know open', str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $lk_code_open ), 'administrator/watch' );
+}
+WPCPM_Certificate_Codes::$rows = array();
+WPCPM_People::$on              = false;
 
 echo "\n" . ( 0 === $fail ? "ALL PASS ($checks checks)" : "$fail of $checks checks FAILED" ) . "\n";
 exit( 0 === $fail ? 0 : 1 );

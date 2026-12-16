@@ -65,6 +65,17 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-guard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-feed.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+
+if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
+	/** The time the switch turned the setting on, as a check sets it. */
+	final class WPCPM_People_Switch {
+		public static function switched_at(): int {
+			return isset( $GLOBALS['switched_at'] ) ? (int) $GLOBALS['switched_at'] : 0;
+		}
+	}
+}
 
 $fails = 0;
 $total = 0;
@@ -297,6 +308,69 @@ $answer = wp_json_encode( WPCPM_Mentor_Application_Feed::build( $GLOBALS['now'] 
 ck( 'every sentinel is planted where a person\'s words are kept, so the walk cannot pass by planting nothing', substr_count( $stored, 'SENTINEL' ), 8 );
 ck( 'and none of them, nor anything of the reference, reaches the answer', array( substr_count( $answer, 'SENTINEL' ), substr_count( $answer, 'MAPP-' ), substr_count( $answer, '@' ) ), array( 0, 0, 0 ) );
 ck( 'whose keys are the months, today and when it was built, and nothing else', array_keys( WPCPM_Mentor_Application_Feed::build( $GLOBALS['now'] ) ), array( 'months', 'today', 'generated' ) );
+
+echo "\n=== Applications the import brought wait for the switch ===\n";
+
+/**
+ * 801 made by the site and selected on 1 December 2026; 802 and 803 brought by the import, selected by it in
+ * March and April 2025 (803 with a padded key); all stored on 17 December 2026, the import's day.
+ */
+function feed_imported_world( $with_imported = true, $site = false ) {
+	fresh();
+	$GLOBALS['settings']    = $site ? array( 'people_on_site' => true ) : array();
+	$GLOBALS['switched_at'] = 0;
+	$GLOBALS['site_offset'] = 0;
+	$GLOBALS['next_id']     = 801;
+	a_row( gmmktime( 10, 0, 0, 12, 17, 2026 ), 'selected', array( array( 'selected', 'selected', gmmktime( 10, 0, 0, 12, 1, 2026 ) ) ) );
+
+	if ( $with_imported ) {
+		$one = a_row( gmmktime( 10, 0, 0, 12, 17, 2026 ), 'selected', array( array( 'selected', 'selected', gmmktime( 10, 0, 0, 3, 1, 2025 ) ) ) );
+		$two = a_row( gmmktime( 10, 0, 0, 12, 17, 2026 ), 'selected', array( array( 'selected', 'selected', gmmktime( 10, 0, 0, 4, 1, 2025 ) ) ) );
+		update_post_meta( $one, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+		update_post_meta( $two, WPCPM_People_Move::META_IMPORTED, ' recMNT00000000003 ' );
+	}
+
+	$GLOBALS['now'] = gmmktime( 10, 0, 0, 12, 17, 2026 );
+}
+
+/** What a call answers, or the error it raised. */
+function feed_answer_of( callable $call ) {
+	try {
+		return $call();
+	} catch ( Throwable $thrown ) {
+		return 'ERROR ' . get_class( $thrown ) . ': ' . $thrown->getMessage();
+	}
+}
+
+$thursday = gmmktime( 10, 0, 0, 12, 17, 2026 );
+
+feed_imported_world();
+$with = feed_answer_of( function () use ( $thursday ) { return WPCPM_Mentor_Application_Feed::build( $thursday ); } );
+feed_imported_world( false );
+$without = WPCPM_Mentor_Application_Feed::build( $thursday );
+ck( 'with the setting off the feed is as it is with 802 and 803 absent: the same months, no month of 2025 and one received', array( $with['months'] ?? $with, $with['today'] ?? null ), array( $without['months'], $without['today'] ) );
+ck( 'and today says one selected, not three', $without['today'], array( 'open' => 0, 'selected' => 1 ) );
+feed_imported_world();
+ck( 'today() counts one selected with the setting off', feed_answer_of( function () { return WPCPM_Mentor_Application_Feed::today(); } ), array( 'open' => 0, 'selected' => 1 ) );
+
+// The first night after the switch: the feed's past months do not change.
+$night = gmmktime( 0, 15, 0, 12, 29, 2026 );
+feed_imported_world( true, true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$site_with = feed_answer_of( function () use ( $night ) { return WPCPM_Mentor_Application_Feed::build( $night ); } );
+feed_imported_world( false, true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$site_without = WPCPM_Mentor_Application_Feed::build( $night );
+ck( 'the first night after the switch the months hold nothing of either: no month of 2025 and none received', $site_with['months'] ?? $site_with, $site_without['months'] );
+ck( 'while today counts all three as selected, applications like any other', $site_with['today'] ?? null, array( 'open' => 0, 'selected' => 3 ) );
+
+feed_imported_world( true, true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$later = gmmktime( 10, 0, 0, 3, 29, 2027 );
+WPCPM_Mentor_Application::decide( 802, 'lapsed', 'lapsed', 0, '', $later );
+WPCPM_Mentor_Application::decide( 803, 'lapsed', 'lapsed', 0, '', $later );
+$lapsed_feed = feed_answer_of( function () use ( $later ) { return WPCPM_Mentor_Application_Feed::build( $later ); } );
+ck( 'after 802 and 803 lapse on 29 March the months hold their lapse in March and nothing of theirs before December 2026', array( $lapsed_feed['months']['2027-03']['lapsed'] ?? null, $lapsed_feed['months']['2027-03']['selected'] ?? null, isset( $lapsed_feed['months']['2025-03'] ), array_keys( $lapsed_feed['months'] )[0] ?? null ), array( 2, 0, false, '2026-12' ) );
 
 echo "\n=== Cached and metered ===\n";
 

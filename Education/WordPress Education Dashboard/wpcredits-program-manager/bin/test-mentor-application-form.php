@@ -1228,6 +1228,17 @@ ck( 'an institution the form no longer offers, left behind a No, blocks nothing'
 	array( isset( $stale['stash']['problems']['institution'] ), count( rows() ) ),
 	array( false, 1 ) );
 
+echo "\n=== A person the import brought is still a duplicate ===\n";
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+
+reset_world();
+submit( answers() );
+WPCPM_Mentor_Application::decide( rows()[0]->ID, 'selected', 'selected', 0 );
+update_post_meta( rows()[0]->ID, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+submit( answers( array( 'profile' => 'someone-else' ) ) );
+ck( 'the same address again, with the first selected and brought by the import, is held and marked as a duplicate', array( WPCPM_Mentor_Application::state_of( rows()[1] ), WPCPM_Mentor_Application::signals_of( rows()[1] ) ), array( 'held', array( 'duplicate' ) ) );
+
 reset_world();
 ck( 'nothing was asked of WordPress that the stand-ins do not model', isset( $GLOBALS['unmodeled'] ) ? $GLOBALS['unmodeled'] : array(), array() );
 

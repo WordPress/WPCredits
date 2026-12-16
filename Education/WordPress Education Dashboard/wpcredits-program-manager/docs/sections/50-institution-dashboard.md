@@ -4,6 +4,8 @@ Your institution's page on the Education Directory is the Institution Dashboard,
 
 What you read about your students comes from the program's records, which this site reads at intervals and not each time you open the page. A line says when: "Read from the program records on" a date, and how long ago that was. It sits under the figures on the **Overview** and at the foot of the roster on **Students**. A change an Administrator makes in the program's records can take a while to reach the page.
 
+Since 1.123.119, once the site keeps the record, the semester report reads the students' reports and answers from the site's record.
+
 ### The menu
 
 The page is drawn in a frame. A bar across the top holds the site's name, **Homepage**, and your photo and first name, with **Log out** behind them. A menu runs down the side, and the view you are reading sits beside it. Each item in the menu is a view of its own, at its own address, in this order:

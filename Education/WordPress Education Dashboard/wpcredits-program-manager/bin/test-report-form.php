@@ -29,10 +29,11 @@ $GLOBALS['opts']  = array();
 $GLOBALS['umeta'] = array();
 
 class WP_Error {
-	private $code, $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = '' ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_message() { return $this->message; }
 	public function get_error_code() { return $this->code; }
+	public function get_error_data( $c = '' ) { return $this->data; }
 }
 class WP_User {
 	public $ID = 0, $display_name = '';
@@ -40,7 +41,7 @@ class WP_User {
 	public function exists() { return $this->ID > 0; }
 }
 class WP_Post {
-	public $ID = 0, $post_type = '', $post_status = 'publish';
+	public $ID = 0, $post_type = '', $post_status = 'publish', $post_author = '0', $post_title = '', $post_name = '', $post_content = '';
 }
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
@@ -62,7 +63,9 @@ function sanitize_textarea_field( $s ) { return trim( (string) $s ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function wp_strip_all_tags( $s ) { return strip_tags( (string) $s ); }
 function absint( $v ) { return abs( (int) $v ); }
-function add_action() {}
+// Kept, so the listeners a class hooks run when an action is fired (`do_action()`, below); nothing fires one but the
+// enrollments' store, which the checks of the site's own record load.
+function add_action( $hook = '', $callback = null, $priority = 10, $accepted = 1 ) { $GLOBALS['wp_hooks'][ (string) $hook ][] = array( $callback, (int) $accepted ); }
 function trailingslashit( $s ) { return rtrim( (string) $s, '/\\' ) . '/'; }
 function untrailingslashit( $s ) { return rtrim( (string) $s, '/' ); }
 function home_url( $p = '' ) { return 'https://example.test' . $p; }
@@ -77,8 +80,10 @@ function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function get_transient( $k ) { return $GLOBALS['opts'][ 'T_' . $k ] ?? false; }
 function set_transient( $k, $v, $e = 0 ) { $GLOBALS['opts'][ 'T_' . $k ] = $v; return true; }
 function delete_transient( $k ) { unset( $GLOBALS['opts'][ 'T_' . $k ] ); return true; }
-function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
-function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
+// Each key read is kept in `$GLOBALS['meta_reads']` while it is an array, so a check can say what a save read.
+function get_user_meta( $id, $k, $single = false ) { if ( isset( $GLOBALS['meta_reads'] ) && is_array( $GLOBALS['meta_reads'] ) ) { $GLOBALS['meta_reads'][] = $k; } return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
+// Each write is kept in `$GLOBALS['meta_log']` while it is an array, so a check can compare what a save wrote.
+function update_user_meta( $id, $k, $v ) { if ( isset( $GLOBALS['meta_log'] ) && is_array( $GLOBALS['meta_log'] ) ) { $GLOBALS['meta_log'][] = array( (int) $id, $k, $v ); } $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
 // The flash slashes what it writes for core's user meta, which unslashes it; this one keeps what it
 // is handed, so the slash is the identity here (bin/test-flash.php holds the flash to core's).
 function wp_slash( $v ) { return $v; }
@@ -88,9 +93,43 @@ function get_current_user_id() { return $GLOBALS['uid'] ?? 0; }
 function is_user_logged_in() { return ! empty( $GLOBALS['uid'] ); }
 require_once __DIR__ . '/stubs/caps.php';
 function is_admin() { return false; }
-function get_post( $id = null ) { return null; }
-function get_posts( $a = array() ) { return array(); }
-function get_post_meta( $id, $k = '', $single = false ) { return $single ? '' : array(); }
+// The posts and their meta, as the checks of the site's own record store them (`$GLOBALS['posts']`, and one row per
+// value in `$GLOBALS['pmeta']`): empty until then, so every check before them reads no post, as it always did.
+$GLOBALS['posts'] = array();
+$GLOBALS['pmeta'] = array();
+function get_post( $id = null ) { return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null ); }
+function get_post_meta( $id, $k = '', $single = false ) { $rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array(); return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows; }
+/**
+ * The query, as far as the record's readers ask it: by type, status, author or `author__in`, and one meta pair or a
+ * meta key that exists, in post ID order, IDs when asked.
+ */
+function get_posts( $a = array() ) {
+	$GLOBALS['get_posts_asked'][] = $a;
+	$out = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( isset( $a['post_type'] ) && ! in_array( $post->post_type, (array) $a['post_type'], true ) ) {
+			continue;
+		}
+		if ( isset( $a['post_status'] ) && 'any' !== $a['post_status'] && ! in_array( $post->post_status, (array) $a['post_status'], true ) ) {
+			continue;
+		}
+		if ( isset( $a['author'] ) && (int) $post->post_author !== (int) $a['author'] ) {
+			continue;
+		}
+		if ( isset( $a['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $a['author__in'] ), true ) ) {
+			continue;
+		}
+		if ( isset( $a['meta_key'] ) ) {
+			$rows = $GLOBALS['pmeta'][ $post->ID ][ $a['meta_key'] ] ?? array();
+			if ( array() === $rows || ( isset( $a['meta_value'] ) && ! in_array( strtolower( (string) $a['meta_value'] ), array_map( static function ( $r ) { return is_scalar( $r ) ? strtolower( (string) $r ) : ''; }, $rows ), true ) ) ) {
+				continue;
+			}
+		}
+		$out[] = $post;
+	}
+	usort( $out, static function ( $x, $y ) { return $x->ID - $y->ID; } );
+	return 'ids' === ( $a['fields'] ?? '' ) ? array_map( static function ( $p ) { return $p->ID; }, $out ) : $out;
+}
 function wp_next_scheduled( $h ) { return false; }
 function wp_schedule_single_event() {} function wp_clear_scheduled_hook() {}
 function wp_json_encode( $v ) { return json_encode( $v ); }
@@ -144,6 +183,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-wporg-profile.php';
 require_once __DIR__ . '/../includes/class-wpcpm-mail.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentors-sync.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-students-sync.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-notes.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-calls.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php';
@@ -2105,6 +2145,1887 @@ $f5_view = add_query_arg( 'wpcpm_student_view', $rf_sid, '' !== $f5_page ? $f5_p
 ck( 'F5: an Administrator\'s report save, hours save, empty save and image removal carry the student they were viewing, anchors as they were', $f5_admin, array( $f5_view . '#wpcpm-report-form', $f5_view . '#wpcpm-module-course', $f5_view . '#wpcpm-report-form', $f5_view . '#wpcpm-report-form' ) );
 ck( 'F5: the student saving their own form is sent exactly where they were before', $f5_own, array( ( '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-report-form', ( '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-module-course' ) );
 echo '     the page: ' . $f5_page . "\n";
+
+echo "\n=== With no freeze, a refused save keeps its typing as before (People R2) ===\n";
+
+/**
+ * The writes of the flash's user meta a refused save made, each moment read as `T`, as a fingerprint.
+ *
+ * @param array $log The writes, as `$GLOBALS['meta_log']` keeps them.
+ * @return string
+ */
+function flash_writes( array $log ) {
+	$out = array();
+	foreach ( $log as $write ) {
+		if ( WPCPM_Flash::META !== $write[1] ) {
+			continue;
+		}
+		$value = $write[2];
+		foreach ( (array) $value as $channel => $entry ) {
+			if ( is_array( $entry ) && isset( $entry['at'] ) ) {
+				$value[ $channel ]['at'] = 'T';
+			}
+		}
+		$out[] = array( $write[0], $value );
+	}
+	return sha1( serialize( $out ) ) . ' ' . count( $out );
+}
+
+// Pinned on the flash and the report form as they stood before the freeze kept typing longer: a save Airtable refused,
+// as the student, writes the flash's meta the same way, value for value.
+$GLOBALS['meta_log'] = array();
+report_post( array( $rf_slack => 'refused-slack', $rf_summ => "Line one.\nLine two.", $rf_grade => '77' ), '', 422 );
+$rf_refused_writes   = flash_writes( $GLOBALS['meta_log'] );
+unset( $GLOBALS['meta_log'] );
+ck( 'a save Airtable refused writes the flash\'s meta as before, value for value', $rf_refused_writes, 'b5b5268e0eddb9aac034fe5170be622e5bffc182 3' );
+
+echo "\n=== While the record is frozen for the move, a save waits with what was typed (People R2) ===\n";
+
+// Loaded here and not before: every check above ran with no freeze class, as the code ran before the freeze existed.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+$went = report_post( array( $rf_slack => 'loaded-slack' ) );
+ck( 'not frozen, with the freeze loaded: a save is one PATCH and lands on report-saved, as before',
+	array( substr( $went, -strlen( '#wpcpm-report-form' ) ), count( $GLOBALS['report_sent'] ), report_next( static function () { return WPCPM_Student_Report_Form::status(); } ) ),
+	array( '#wpcpm-report-form', 1, 'report-saved' ) );
+
+// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_frozen_sentence                     = "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then.";
+$rf_frozen_typed                        = array(
+	$rf_slack => "P\u{0103}dure \u{00CE}nalt\u{0103}",
+	$rf_summ  => "I fixed the docs.\nThen I fixed more.",
+	$rf_grade => '91',
+);
+
+$GLOBALS['meta_reads'] = array();
+$went                  = report_post( $rf_frozen_typed, '', 0 );
+$rf_frozen_reads       = $GLOBALS['meta_reads'];
+unset( $GLOBALS['meta_reads'] );
+$rf_frozen_status = report_next( static function () { return WPCPM_Student_Report_Form::status(); } );
+$rf_frozen_kept   = report_next( static function () use ( $rf_record ) { return WPCPM_Flash::kept( 'report-form:' . $rf_record ); } );
+ck( 'frozen, a save of three answers asks Airtable nothing, reads no program row, lands on the form with report-frozen and keeps the three answers as posted, byte for byte',
+	array( substr( $went, -strlen( '#wpcpm-report-form' ) ), $GLOBALS['report_sent'], in_array( WPCPM_Students_Sync::META_PROGRAM, $rf_frozen_reads, true ), $rf_frozen_status, $rf_frozen_kept ),
+	array( '#wpcpm-report-form', array(), false, 'report-frozen', array( 'values' => $rf_frozen_typed, 'problems' => array() ) ) );
+ck( 'report-frozen is said in the error tone with the freeze\'s sentence', WPCPM_Student_Report_Form::message( 'report-frozen' ), array( 'error', $rf_frozen_sentence ) );
+
+report_post( $rf_frozen_typed, '', 0 );
+$page = report_page();
+ck( 'the page drawn after it: the freeze\'s sentence as an alert over the form, open, drawn from the answers typed',
+	array(
+		false !== strpos( $page, '<p class="wpcpm-calls__message wpcpm-calls__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( $rf_frozen_sentence ) . '</p>' ),
+		false !== strpos( report_control( $page, $rf_slack ), 'value="' . esc_attr( "P\u{0103}dure \u{00CE}nalt\u{0103}" ) . '"' ),
+		false !== strpos( $page, '>I fixed the docs.' . "\n" . 'Then I fixed more.</textarea>' ),
+		false !== strpos( report_control( $page, $rf_grade ), 'value="91"' ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $page ),
+		strpos( $page, 'stored-slack' ),
+	),
+	array( true, true, true, true, true, false ) );
+$GLOBALS['freeze_report_page'] = $page;
+
+$went = report_post( array( $rf_hours => '14' ), 'hours', 0 );
+$page = report_page();
+$box  = substr( $page, 0, (int) strpos( $page, '<details' ) );
+ck( 'frozen, a save from the hours box asks Airtable nothing and lands on the hours box, saying the freeze\'s sentence there with the count still in the box, the form left shut',
+	array(
+		substr( $went, -strlen( '#wpcpm-module-course' ) ),
+		$GLOBALS['report_sent'],
+		false !== strpos( $box, 'role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( $rf_frozen_sentence ) . '</p>' ),
+		false !== strpos( report_control( $box, $rf_hours ), 'value="14"' ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure">/', $page ),
+	),
+	array( '#wpcpm-module-course', array(), true, true, true ) );
+$GLOBALS['freeze_hours_page'] = $page;
+
+// A student whose record cannot be found is told so first: nothing is kept under an empty record.
+$GLOBALS['umeta'][ $rf_sid ][ WPCPM_Students_Sync::META_RECORD_ID ] = '';
+$GLOBALS['uid']  = $rf_sid;
+$GLOBALS['caps'] = false;
+$_POST           = array( 'student' => (string) $rf_sid, 'report' => $rf_frozen_typed );
+try {
+	WPCPM_Student_Report_Form::handle_save();
+} catch ( WPCPM_Test_Report_Left $left ) {
+	unset( $left );
+}
+ck( 'frozen, a student with no record is still told report-no-record', report_next( static function () { return WPCPM_Student_Report_Form::status(); } ), 'report-no-record' );
+
+$freeze_src  = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php' );
+$freeze_body = preg_match( '/public static function handle_save\(\) \{(.*?)\n\t\}/s', $freeze_src, $freeze_m ) ? $freeze_m[1] : '';
+ck( 'the freeze is asked behind class_exists(), so a suite that loads the form alone runs as before',
+	false !== strpos( $freeze_body, "class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds()" ), true );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+echo "\n=== What was typed under the freeze is kept until it can be saved (People R2) ===\n";
+
+/**
+ * A new request: what the flash read in the last one is forgotten, as it is between two pages.
+ */
+function rf_new_request() {
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+}
+
+/**
+ * The student's own page, drawn by the student on a new request: the hours box, then the report form. The record is
+ * read from the cache, seeded as Airtable holds it.
+ *
+ * @param int $as Who draws it: the student unless another account is named.
+ * @return string
+ */
+function rf_page_as( $as = 0 ) {
+	global $rf_sid, $rf_prog, $rf_record;
+
+	rf_new_request();
+	set_transient( 'wpcpm_report_' . md5( $rf_record ), array( 'Slack Name' => 'stored-slack', 'Hours' => 5, 'Open source basics and WordPress - final grade' => 70 ) );
+	$GLOBALS['uid']  = $as ? $as : $rf_sid;
+	$GLOBALS['caps'] = (bool) $as;
+	ob_start();
+	echo '<div id="hours-box">';
+	WPCPM_Student_Report_Form::render_hours( new WP_User( $rf_sid ), $rf_prog );
+	echo '</div>';
+	WPCPM_Student_Report_Form::render( new WP_User( $rf_sid ), $rf_prog );
+	$html            = (string) ob_get_clean();
+	$GLOBALS['uid']  = $rf_sid;
+	$GLOBALS['caps'] = false;
+
+	return $html;
+}
+
+/** The kept entry of the student's report form, as stored, or null. */
+function rf_kept_entry() {
+	global $rf_sid, $rf_record;
+	$pending = isset( $GLOBALS['umeta'][ $rf_sid ][ WPCPM_Flash::META ] ) ? $GLOBALS['umeta'][ $rf_sid ][ WPCPM_Flash::META ] : array();
+	return isset( $pending[ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_record ] ) ? $pending[ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_record ] : null;
+}
+
+/** What a drawing shows of the form: the typing in two boxes, the freeze's sentence, the form open, the stored value. */
+function rf_shows( $page ) {
+	global $rf_slack, $rf_grade, $rf_frozen_sentence;
+	return array(
+		false !== strpos( report_control( $page, $rf_slack ), 'value="' . esc_attr( "P\u{0103}dure \u{00CE}nalt\u{0103}" ) . '"' ),
+		false !== strpos( report_control( $page, $rf_grade ), 'value="91"' ),
+		false !== strpos( $page, esc_html( $rf_frozen_sentence ) ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $page ),
+		false !== strpos( report_control( $page, $rf_slack ), 'value="stored-slack"' ),
+	);
+}
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+report_post( $rf_frozen_typed, '', 0 );
+$rf_entry = rf_kept_entry();
+ck( 'frozen, the typing is kept until the freeze\'s until time and a day more, by the clock it was kept at',
+	is_array( $rf_entry ) && isset( $rf_entry['at'], $rf_entry['for'] ) ? abs( ( (int) $rf_entry['at'] + (int) $rf_entry['for'] ) - ( 1798423200 + 86400 ) ) <= 1 : $rf_entry,
+	true );
+
+// Kept eleven minutes ago: past what a refusal is kept for today, well inside the freeze's.
+$GLOBALS['umeta'][ $rf_sid ][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_record ]['at'] -= 660;
+ck( 'frozen, the page drawn three times, the third eleven minutes after the save: each shows the typing, the freeze\'s sentence and the form open',
+	array( rf_shows( rf_page_as() ), rf_shows( rf_page_as() ), rf_shows( rf_page_as() ) ),
+	array_fill( 0, 3, array( true, true, true, true, false ) ) );
+ck( 'and another account drawing the student\'s card reads none of it: the typing is the student\'s own',
+	array_slice( rf_shows( rf_page_as( 905 ) ), 0, 2 ),
+	array( false, false ) );
+
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'lifted: the first drawing shows the typing in its boxes with the form open, and no freeze sentence; the second shows what is stored',
+	array( rf_shows( rf_page_as() ), rf_shows( rf_page_as() ), rf_kept_entry() ),
+	array( array( true, true, false, true, false ), array( false, false, false, false, true ), null ) );
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+report_post( $rf_frozen_typed, '', 0 );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+rf_page_as();
+rf_new_request();
+$went = report_post( $rf_frozen_typed, '', 200 );
+$rf_sent_body = isset( $GLOBALS['report_sent'][0]['args']['body'] ) ? json_decode( $GLOBALS['report_sent'][0]['args']['body'], true ) : array();
+ck( 'a save after the lift stores the typing, and nothing is left kept',
+	array( report_next( static function () { return WPCPM_Student_Report_Form::status(); } ), $rf_sent_body['records'][0]['fields']['Slack Name'] ?? null, rf_kept_entry() ),
+	array( 'report-saved', "P\u{0103}dure \u{00CE}nalt\u{0103}", null ) );
+
+// The hours box: the count kept, drawn in the box at every drawing while frozen, the form left shut.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+rf_new_request();
+report_post( array( $rf_hours => '14' ), 'hours', 0 );
+$rf_box = static function ( $page ) use ( $rf_hours ) {
+	global $rf_frozen_sentence;
+	$box = substr( $page, 0, (int) strpos( $page, '<details' ) );
+	return array(
+		false !== strpos( report_control( $box, $rf_hours ), 'value="14"' ),
+		false !== strpos( $box, esc_html( $rf_frozen_sentence ) ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure">/', $page ),
+	);
+};
+ck( 'frozen, the hours box drawn three times shows the count kept and the freeze\'s sentence each time, the form shut',
+	array( $rf_box( rf_page_as() ), $rf_box( rf_page_as() ), $rf_box( rf_page_as() ) ),
+	array_fill( 0, 3, array( true, true, true ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'lifted: the first drawing shows the count in the box, with no sentence; the second shows what is stored',
+	array( $rf_box( rf_page_as() ), $rf_box( rf_page_as() ) ),
+	array( array( true, false, true ), array( false, false, true ) ) );
+
+// A save refused for a plain reason while nothing is frozen keeps its typing the plain way, for one drawing. The freeze
+// starts before the student opens the page again: the first drawing shows the typing and takes it, as after any
+// refusal; the second shows what is stored. Read and left under the freeze, it would come back at every drawing until
+// the freeze ends, and be saved over a correction made in between.
+rf_new_request();
+report_post( $rf_frozen_typed, '', 422 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_plain_first                         = rf_shows( rf_page_as() );
+$rf_plain_left                          = rf_kept_entry();
+ck( 'a plain refusal, then the freeze: the first drawing shows the typing, the form open, and lets it go; the second shows what is stored',
+	array( $rf_plain_first, $rf_plain_left, rf_shows( rf_page_as() ) ),
+	array( array( true, true, false, true, false ), null, array( false, false, false, false, true ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// The same for the hours box alone: a count refused as unreadable keeps the box's value, and only it, the plain way.
+rf_new_request();
+report_post( array( $rf_hours => 'twelve' ), 'hours', 0 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_plain_box = static function ( $page ) use ( $rf_hours ) {
+	$box = substr( $page, 0, (int) strpos( $page, '<details' ) );
+	return array( false !== strpos( report_control( $box, $rf_hours ), 'value="twelve"' ), false !== strpos( report_control( $box, $rf_hours ), 'value="5"' ) );
+};
+$rf_plain_box_first = $rf_plain_box( rf_page_as() );
+$rf_plain_box_left  = rf_kept_entry();
+ck( 'a plain refusal of the hours box, then the freeze: the first drawing shows the count typed and lets it go; the second shows what is stored',
+	array( $rf_plain_box_first, $rf_plain_box_left, $rf_plain_box( rf_page_as() ) ),
+	array( array( true, false ), null, array( false, true ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+echo "\n=== With the record's setting off, the form reads, saves and draws as before (People R2) ===\n";
+
+/**
+ * A value with every time of this run read as `T`, so two recordings of one run compare.
+ *
+ * @param mixed $value A value.
+ * @return mixed
+ */
+function rf_timeless( $value ) {
+	if ( is_array( $value ) ) {
+		return array_map( 'rf_timeless', $value );
+	}
+
+	return is_int( $value ) && $value > 1700000000 && $value <= time() + 5 ? 'T' : $value;
+}
+
+/** Each request sent to Airtable: its method, its address and its body. */
+function rf_requests() {
+	$out = array();
+	foreach ( $GLOBALS['report_sent'] as $sent ) {
+		$out[] = array( $sent['args']['method'] ?? 'GET', $sent['url'], $sent['args']['body'] ?? '' );
+	}
+	return $out;
+}
+
+/**
+ * What the form does with the setting off, as one recording: `values()` from the cache and from Airtable (the
+ * request, the cache written), `handle_save()` of three answers and the hours (the requests, every meta write, the
+ * redirect, the cache after), and the drawing of the hours box and the form for the student.
+ *
+ * @return array
+ */
+function rf_off_recording() {
+	global $rf_sid, $rf_record, $rf_slack, $rf_summ, $rf_grade, $rf_hours;
+
+	$out = array();
+
+	rf_new_request();
+	$GLOBALS['uid']          = $rf_sid;
+	$GLOBALS['caps']         = false;
+	$GLOBALS['report_sent']  = array();
+	$GLOBALS['report_queue'] = array();
+	set_transient( 'wpcpm_report_' . md5( $rf_record ), array( 'Slack Name' => 'cached-slack', 'Hours' => 5 ) );
+	$out['values_cached'] = array( WPCPM_Student_Report_Form::values( ' ' . $rf_record . ' ' ), rf_requests() );
+
+	delete_transient( 'wpcpm_report_' . md5( $rf_record ) );
+	$GLOBALS['report_queue'] = array( array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => json_encode( array( 'id' => $rf_record, 'fields' => array( 'Slack Name' => 'read-slack', 'Hours' => 9 ) ) ) ) );
+	$out['values_read']      = array( WPCPM_Student_Report_Form::values( $rf_record ), rf_requests(), get_transient( 'wpcpm_report_' . md5( $rf_record ) ) );
+
+	$GLOBALS['meta_log'] = array();
+	$went                = report_post( array( $rf_slack => 'off-slack', $rf_summ => "Off one.\nOff two.", $rf_grade => '88', $rf_hours => '21' ), '', 200 );
+	$out['save']         = array( $went, rf_requests(), rf_timeless( $GLOBALS['meta_log'] ), get_transient( 'wpcpm_report_' . md5( $rf_record ) ) );
+	unset( $GLOBALS['meta_log'] );
+
+	unset( $GLOBALS['umeta'][ $rf_sid ][ WPCPM_Flash::META ] );
+	$out['page'] = rf_page_as();
+
+	return $out;
+}
+
+$rf_off = rf_off_recording();
+ck( 'off: values() reads the cache and asks nothing, or asks Airtable once and caches what it read',
+	array( $rf_off['values_cached'], count( $rf_off['values_read'][1] ), $rf_off['values_read'][1][0][0] ?? '', $rf_off['values_read'][2] ),
+	array( array( array( 'Slack Name' => 'cached-slack', 'Hours' => 5 ), array() ), 1, 'GET', array( 'Slack Name' => 'read-slack', 'Hours' => 9 ) ) );
+ck( 'off: a save of three answers and the hours is one PATCH, the stamp and the program row, and lands on report-saved',
+	array( count( $rf_off['save'][1] ), $rf_off['save'][1][0][0] ?? '', substr( $rf_off['save'][0], -strlen( '#wpcpm-report-form' ) ), array_column( $rf_off['save'][2], 1 ) ),
+	array( 1, 'PATCH', '#wpcpm-report-form', array( 'wpcpm_last_report_save', 'wpcpm_student_program', 'wpcpm_flash', 'wpcpm_flash' ) ) );
+// Taken on the form as it stood before the site kept the record, and pinned: the recording, request for request and
+// write for write, and the student's page, byte for byte.
+ck( 'off: the recording of values(), handle_save() and the drawing is the one taken before the record could be kept on the site',
+	array( sha1( serialize( array( $rf_off['values_cached'], $rf_off['values_read'], $rf_off['save'] ) ) ), sha1( $rf_off['page'] ) ),
+	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
+
+echo "\n=== The site's own record: the stores, the reader and the views, loaded (People R2) ===\n";
+
+/*
+ * From here the enrollments' store, the keys, the reader, the history and the views are the real classes, on the
+ * post stand-ins above and the writers below, the person's lock the real `WPCPM_Lock` on the options table. Airtable
+ * is the real client over `wp_remote_request()`, which records every request: in site mode a check expects none.
+ */
+
+/** A scalar as post meta gives it back: a string, false and null empty; an array as it is. */
+function rf_as_meta( $value ) {
+	if ( is_array( $value ) ) {
+		return $value;
+	}
+	if ( is_bool( $value ) ) {
+		return $value ? '1' : '';
+	}
+	return null === $value ? '' : (string) $value;
+}
+
+/** Each write of a post or its meta, while `$GLOBALS['post_writes']` is an array. */
+function rf_post_write( $what, $id, $key = '' ) {
+	if ( isset( $GLOBALS['post_writes'] ) && is_array( $GLOBALS['post_writes'] ) ) {
+		$GLOBALS['post_writes'][] = array( $what, (int) $id, (string) $key );
+	}
+}
+
+function do_action( $hook, ...$args ) {
+	$GLOBALS['fired'][] = array_merge( array( $hook ), $args );
+	foreach ( $GLOBALS['wp_hooks'][ (string) $hook ] ?? array() as $hooked ) {
+		call_user_func_array( $hooked[0], array_slice( $args, 0, $hooked[1] ) );
+	}
+}
+function register_post_type( $type, $args = array() ) {}
+function register_post_status( $status, $args = array() ) {}
+function update_meta_cache( $type, $ids ) {}
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+function wp_cache_get_last_changed( $group ) { return '0.1'; }
+function wp_cache_supports( $feature ) { return false; }
+function wp_cache_flush_runtime() { return false; }
+function add_option( $k, $v = '', $d = '', $a = 'yes' ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
+function wp_insert_post( $postarr, $wp_error = false ) {
+	if ( ! empty( $GLOBALS['audit_refuses'] ) && 'wpcpm_audit_entry' === ( $postarr['post_type'] ?? '' ) ) {
+		return $wp_error ? new WP_Error( 'db_insert_error', 'refused' ) : 0;
+	}
+	$GLOBALS['posts_next_id'] = ( $GLOBALS['posts_next_id'] ?? 500 ) + 1;
+	$post                     = new WP_Post();
+	foreach ( array( 'post_type', 'post_status', 'post_title', 'post_name', 'post_content' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) {
+			$post->$field = (string) $postarr[ $field ];
+		}
+	}
+	$post->ID          = $GLOBALS['posts_next_id'];
+	$post->post_author = (string) (int) ( $postarr['post_author'] ?? 0 );
+	$GLOBALS['posts'][ $post->ID ] = $post;
+	rf_post_write( 'insert ' . $post->post_type, $post->ID );
+	return $post->ID;
+}
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) {
+		return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0;
+	}
+	foreach ( array( 'post_title', 'post_status', 'post_name', 'post_author' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) {
+			$GLOBALS['posts'][ $id ]->$field = (string) $postarr[ $field ];
+		}
+	}
+	rf_post_write( 'update', $id );
+	return $id;
+}
+function update_post_meta( $id, $key, $value ) {
+	rf_post_write( 'meta', $id, $key );
+	if ( ( $GLOBALS['meta_refuses'] ?? '' ) === $key ) {
+		return false;
+	}
+	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
+	$set  = array_fill( 0, max( 1, count( $rows ) ), rf_as_meta( $value ) );
+	if ( serialize( $rows ) === serialize( $set ) ) {
+		return false;
+	}
+	$GLOBALS['pmeta'][ (int) $id ][ $key ] = $set;
+	return true;
+}
+function add_post_meta( $id, $key, $value, $unique = false ) {
+	rf_post_write( 'meta', $id, $key );
+	if ( $unique && ! empty( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ) {
+		return false;
+	}
+	$GLOBALS['pmeta'][ (int) $id ][ $key ][] = rf_as_meta( $value );
+	return true;
+}
+function delete_post_meta( $id, $key, $value = '' ) {
+	rf_post_write( 'delete meta', $id, $key );
+	$had = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
+	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
+	return $had;
+}
+function get_post_time( $format, $gmt = false, $post = null, $translate = false ) { return time(); }
+function get_userdata( $id ) { return (int) $id > 0 ? new WP_User( (int) $id ) : false; }
+
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+if ( ! isset( $GLOBALS['wpdb'] ) ) {
+	$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
+}
+foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-cohort.php', 'includes/class-wpcpm-roster-index.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-institution-audit.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-mentor-directory.php', 'includes/modules/class-wpcpm-countries.php', 'includes/tools/class-wpcpm-mentor-checker-profile.php', 'includes/modules/class-wpcpm-people-views.php' ) as $rf_file ) {
+	require_once __DIR__ . '/../' . $rf_file;
+}
+WPCPM_People_Views::init();
+
+/**
+ * An enrollment as the fill leaves it: its fields by name, the Airtable rows it came from one meta row each.
+ *
+ * @param string $key      The key, also the post's title.
+ * @param int    $author   The account, 0 for none.
+ * @param array  $fields   Field names of `WPCPM_Enrollments::FIELDS`.
+ * @param array  $airtable Table => record ID.
+ * @return int The post ID.
+ */
+function rf_enrollment( $key, $author, array $fields, array $airtable = array() ) {
+	$GLOBALS['posts_next_id'] = ( $GLOBALS['posts_next_id'] ?? 500 ) + 1;
+	$post                     = new WP_Post();
+	$post->ID                 = $GLOBALS['posts_next_id'];
+	$post->post_type          = WPCPM_Enrollments::POST_TYPE;
+	$post->post_status        = 'private';
+	$post->post_title         = $key;
+	$post->post_author        = (string) (int) $author;
+	$GLOBALS['posts'][ $post->ID ] = $post;
+	foreach ( array_merge( array( 'key' => $key ), $fields ) as $field => $value ) {
+		$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( rf_as_meta( $value ) );
+	}
+	foreach ( $airtable as $table => $record ) {
+		$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Enrollments::META_AIRTABLE ][] = $table . ':' . $record;
+	}
+	return $post->ID;
+}
+
+/** The setting that puts the site's record in charge, on or off. */
+function rf_on_site( $on ) {
+	$settings                    = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ?? array();
+	$settings['people_on_site']  = (bool) $on;
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
+}
+
+/**
+ * A new request posting the report form for a student, by the student or by another account.
+ *
+ * @param int    $sid    The student whose card the form is on.
+ * @param array  $report The answers, form key => value.
+ * @param string $from   The posted `wpcpm_from`, or '' for none.
+ * @param array  $extra  More fields posted beside the form's own.
+ * @param int    $as     Who posts it: the student when 0, else an Administrator's account.
+ * @return string Where the handler sent them.
+ */
+function rf_site_post( $sid, array $report, $from = '', array $extra = array(), $as = 0 ) {
+	rf_new_request();
+	$GLOBALS['uid']          = $as ? $as : $sid;
+	$GLOBALS['caps']         = (bool) $as;
+	$GLOBALS['report_sent']  = array();
+	$GLOBALS['report_queue'] = array();
+	$GLOBALS['fired']        = array();
+	$_POST                   = array_merge( $extra, array( 'student' => (string) $sid, 'report' => $report ) );
+	$_FILES                  = array();
+	if ( '' !== $from ) {
+		$_POST['wpcpm_from'] = $from;
+	}
+	try {
+		WPCPM_Student_Report_Form::handle_save();
+		$went = '';
+	} catch ( WPCPM_Test_Report_Left $left ) {
+		$went = $left->getMessage();
+	}
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $went;
+}
+
+/** The outcome a save left for the account that posted it, read on its next request. */
+function rf_site_status( $as ) {
+	rf_new_request();
+	$GLOBALS['uid'] = $as;
+	$status         = WPCPM_Student_Report_Form::status();
+	$GLOBALS['uid'] = 0;
+	return $status;
+}
+
+/**
+ * A student's card as a new request draws it: the hours box, then the report form, from the program row the card
+ * reads.
+ *
+ * @param int $sid The student.
+ * @param int $as  Who draws it: the student when 0, else an Administrator's account.
+ * @return string
+ */
+function rf_site_page( $sid, $as = 0 ) {
+	rf_new_request();
+	$GLOBALS['uid']          = $as ? $as : $sid;
+	$GLOBALS['caps']         = (bool) $as;
+	$GLOBALS['report_sent']  = array();
+	$GLOBALS['report_queue'] = array();
+	$program                 = WPCPM_Students_Sync::get_program( $sid );
+	ob_start();
+	echo '<div id="hours-box">';
+	WPCPM_Student_Report_Form::render_hours( new WP_User( $sid ), $program );
+	echo '</div>';
+	WPCPM_Student_Report_Form::render( new WP_User( $sid ), $program );
+	$html            = (string) ob_get_clean();
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $html;
+}
+
+/** The hours box of a drawn card. */
+function rf_box_of( $page ) {
+	return substr( $page, 0, (int) strpos( $page, '<details' ) );
+}
+
+/** The history rows about one enrollment: kind, ground, actor, data and message, oldest first. */
+function rf_rows( $key ) {
+	$rows = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		$meta = $GLOBALS['pmeta'][ $post->ID ] ?? array();
+		if ( WPCPM_Institution_Audit::POST_TYPE !== $post->post_type || ( $meta[ WPCPM_Institution_Audit::META_ENROLLMENT ][0] ?? '' ) !== $key ) {
+			continue;
+		}
+		$rows[] = array(
+			'kind'    => $meta[ WPCPM_Institution_Audit::META_KIND ][0] ?? '',
+			'ground'  => $meta[ WPCPM_Institution_Audit::META_GROUND ][0] ?? '',
+			'actor'   => (int) ( $meta[ WPCPM_Institution_Audit::META_ACTOR ][0] ?? -1 ),
+			'data'    => $meta[ WPCPM_Institution_Audit::META_DATA ][0] ?? array(),
+			'message' => $post->post_content,
+		);
+	}
+	return $rows;
+}
+
+/**
+ * Whether a text is anywhere but an enrollment's answers and a form's kept typing: a history row (its post and its
+ * meta), an outcome's flash, the view rows, an account's meta, or an option.
+ */
+function rf_leaked( $text ) {
+	$where = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( WPCPM_Institution_Audit::POST_TYPE === $post->post_type ) {
+			$where[] = array( $post, $GLOBALS['pmeta'][ $post->ID ] ?? array() );
+		}
+	}
+	foreach ( $GLOBALS['umeta'] as $meta ) {
+		foreach ( $meta as $meta_key => $value ) {
+			if ( WPCPM_Flash::META === $meta_key ) {
+				foreach ( (array) $value as $channel => $entry ) {
+					if ( 0 !== strpos( (string) $channel, WPCPM_Flash::KEPT_CHANNEL ) ) {
+						$where[] = $entry;
+					}
+				}
+				continue;
+			}
+			// The program row and the cards hold the four answers a card shows, as the copies did; none of them is the
+			// answer a check writes here.
+			$where[] = $value;
+		}
+	}
+	$where[] = $GLOBALS['opts'];
+	return false !== strpos( serialize( $where ), $text );
+}
+
+$rf_k_slack = WPCPM_Student_Report_Form::key( 'Slack Name' );
+$rf_k_summ  = WPCPM_Student_Report_Form::key( 'Contribution Project Summary' );
+$rf_k_hours = WPCPM_Student_Report_Form::key( 'Hours' );
+$rf_k_team  = WPCPM_Student_Report_Form::key( 'Main Contribution Team' );
+$rf_k_web   = WPCPM_Student_Report_Form::key( 'Personal Website URL' );
+$rf_wrote   = "Am scris primul meu patch \u{0219}i \u{67B6}\u{7A7A} \u{82B1}\u{5B50} l-a revizuit.";
+$rf_refused = 'Your report was not saved just now. Your answers are still in the form below: save it again in a moment.';
+$rf_h_refus = 'Your hours were not saved just now. They are still in the box: save them again in a moment.';
+
+// Student A of a school, on the 150-hour track, two answers and a third the track no longer asks, and hours of 12.
+$rf_pa      = 61;
+$rf_pa_key  = 'enrABCDEFGHIJKLMN';
+$rf_pa_post = rf_enrollment( $rf_pa_key, $rf_pa, array( 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}", 'email' => 'padure.inalta@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '12', 'answers' => array( 'Slack Name' => 'padure', 'Contribution Project Summary' => 'Started on the docs.', 'Legacy Question' => 'Kept from an older form.' ) ) );
+
+rf_on_site( false );
+ck( 'off: enrollment_key() is empty, whatever the record holds', WPCPM_Student_Report_Form::enrollment_key( $rf_pa ), '' );
+$rf_off_again = rf_off_recording();
+ck( 'off, with the record, the reader and the views loaded: the recording and the drawing are the same, byte for byte',
+	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
+	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
+
+echo "\n=== In site mode the Student Report Card reads and saves the answers and hours on the enrollment (People R2) ===\n";
+
+// Three teams of the program, as the mentors sync keeps their names.
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, array( 'v' => WPCPM_Mentors_Sync::LOOKUPS_VERSION, 'teams' => array( 'recTEAMPOLYGLOTS1' => 'Polyglots', 'recTEAMTRAINING01' => 'Training', 'recTEAMDOCS000001' => 'Documentation' ) ) );
+
+rf_on_site( true );
+$rf_transients = array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( (string) $k, 'T_' ); } );
+ck( 'enrollment_key() is the key of the enrollment the card draws', WPCPM_Student_Report_Form::enrollment_key( $rf_pa ), $rf_pa_key );
+
+$GLOBALS['report_sent']  = array();
+$GLOBALS['report_queue'] = array();
+ck( 'values() answers the enrollment\'s answers and its hours, padded key or not, asking Airtable nothing and caching nothing',
+	array(
+		WPCPM_Student_Report_Form::values( $rf_pa_key ),
+		WPCPM_Student_Report_Form::values( ' ' . $rf_pa_key . "\n" ),
+		$GLOBALS['report_sent'],
+		array_values( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( (string) $k, 'T_' ); } ) ) === array_values( $rf_transients ),
+	),
+	array(
+		array( 'Slack Name' => 'padure', 'Contribution Project Summary' => 'Started on the docs.', 'Legacy Question' => 'Kept from an older form.', 'Hours' => '12' ),
+		array( 'Slack Name' => 'padure', 'Contribution Project Summary' => 'Started on the docs.', 'Legacy Question' => 'Kept from an older form.', 'Hours' => '12' ),
+		array(),
+		true,
+	) );
+$rf_none = array( WPCPM_Student_Report_Form::values( '' ), WPCPM_Student_Report_Form::values( 'recSTUDENT000000' ), WPCPM_Student_Report_Form::values( 'enrNOSUCHENROLL01' ) );
+ck( 'values() of no key, of what is no key, or of a key no enrollment holds is today\'s wpcpm_no_record, and asks Airtable nothing',
+	array( array_map( static function ( $e ) { return is_wp_error( $e ) ? $e->get_error_code() : $e; }, $rf_none ), $GLOBALS['report_sent'] ),
+	array( array( 'wpcpm_no_record', 'wpcpm_no_record', 'wpcpm_no_record' ), array() ) );
+
+$rf_page = rf_site_page( $rf_pa );
+ck( 'the card draws the form and the hours box from the enrollment: the answers, the hours, the track\'s questions, and no request',
+	array(
+		false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="padure"' ),
+		false !== strpos( $rf_page, '>Started on the docs.</textarea>' ),
+		false !== strpos( report_control( rf_box_of( $rf_page ), $rf_k_hours ), 'value="12"' ),
+		false !== strpos( report_control( $rf_page, $rf_k_web ), 'value=""' ),
+		strpos( $rf_page, 'Kept from an older form.' ),
+		$GLOBALS['report_sent'],
+	),
+	array( true, true, true, true, false, array() ) );
+
+echo "\n=== A student's save writes the enrollment, with one history row and no Airtable request (People R2) ===\n";
+
+$GLOBALS['meta_log']    = array();
+$GLOBALS['post_writes'] = array();
+$went                   = rf_site_post( $rf_pa, array( $rf_k_slack => 'padure', $rf_k_summ => $rf_wrote, $rf_k_web => '', $rf_k_hours => '14' ) );
+$rf_save_meta           = $GLOBALS['meta_log'];
+$rf_save_posts          = $GLOBALS['post_writes'];
+$rf_save_fired          = $GLOBALS['fired'];
+unset( $GLOBALS['meta_log'], $GLOBALS['post_writes'] );
+$rf_after = WPCPM_Enrollments::get( $rf_pa_post );
+$rf_rows  = rf_rows( $rf_pa_key );
+ck( 'the save lands on the form with report-saved and asks Airtable nothing',
+	array( substr( $went, -strlen( '#wpcpm-report-form' ) ), $GLOBALS['report_sent'], rf_site_status( $rf_pa ) ),
+	array( '#wpcpm-report-form', array(), 'report-saved' ) );
+ck( 'the changed answer replaced, the others kept, the one the track does not ask kept, the hours 14, and the time edited in Airtable\'s form',
+	array( $rf_after['answers'], $rf_after['hours'], 1 === preg_match( '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z\z/', (string) $rf_after['edited'] ), abs( strtotime( (string) $rf_after['edited'] ) - time() ) <= 2 ),
+	array( array( 'Slack Name' => 'padure', 'Contribution Project Summary' => $rf_wrote, 'Legacy Question' => 'Kept from an older form.' ), '14', true, true ) );
+ck( 'one history row, enrollment_changed on the student ground by the student, naming the answers and the hours and holding no answer',
+	array( count( $rf_rows ), $rf_rows[0]['kind'] ?? '', $rf_rows[0]['ground'] ?? '', $rf_rows[0]['actor'] ?? -1, array_keys( (array) ( $rf_rows[0]['data'] ?? array() ) ), $rf_rows[0]['data']['answers'] ?? null, $rf_rows[0]['data']['hours'] ?? null, rf_leaked( 'Am scris' ) ),
+	array( 1, 'enrollment_changed', 'student', $rf_pa, array( 'hours', 'answers', 'edited' ), array( 'changed' => true ), array( 'from' => '12', 'to' => '14' ), false ) );
+ck( 'the save stamps the report save and the edit on the account, and writes no copy of the answers to the program row itself',
+	array( isset( $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ] ), abs( (int) ( $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_EDITED ] ?? 0 ) - time() ) <= 2, count( array_filter( $rf_save_meta, static function ( $w ) { return WPCPM_Students_Sync::META_PROGRAM === $w[1]; } ) ) ),
+	array( true, true, 1 ) );
+ck( 'the store fires wpcpm_enrollment_changed once, with the key, the three fields and the student as actor',
+	array( count( $rf_save_fired ), $rf_save_fired[0][0] ?? '', $rf_save_fired[0][1] ?? '', array_keys( (array) ( $rf_save_fired[0][2] ?? array() ) ), $rf_save_fired[0][3] ?? null ),
+	array( 1, 'wpcpm_enrollment_changed', $rf_pa_key, array( 'hours', 'answers', 'edited' ), $rf_pa ) );
+$rf_list = get_option( WPCPM_People_Views::OPT_LIST );
+$rf_list_row = array();
+foreach ( (array) ( $rf_list['enrollments'] ?? array() ) as $rf_row ) {
+	if ( is_array( $rf_row ) && ( $rf_row['key'] ?? '' ) === $rf_pa_key ) {
+		$rf_list_row = $rf_row;
+	}
+}
+ck( 'the views\' listener, run by the store\'s action, rewrote the account\'s program row and the list view\'s row with the new hours',
+	array( $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Students_Sync::META_PROGRAM ]['hours'] ?? null, $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Students_Sync::META_PROGRAM ]['record_id'] ?? null, $rf_list_row['hours'] ?? null, WPCPM_Students_Sync::get_program( $rf_pa )['hours'] ?? null ),
+	array( '14', $rf_pa_key, '14', '14' ) );
+
+$rf_rows_before = count( rf_rows( $rf_pa_key ) );
+$rf_stamp_was   = $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ];
+$GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ] = 1;
+$rf_edited_was  = $rf_after['edited'];
+$went           = rf_site_post( $rf_pa, array( $rf_k_slack => 'padure', $rf_k_summ => $rf_wrote, $rf_k_web => '', $rf_k_hours => '14' ) );
+ck( 'the same save again, in the same second: report-saved, no row, no stamp, no action, the edited time as it was',
+	array( rf_site_status( $rf_pa ), count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ], $GLOBALS['fired'], WPCPM_Enrollments::get( $rf_pa_post )['edited'] ),
+	array( 'report-saved', 0, 1, array(), $rf_edited_was ) );
+// The same save on another day: what is stored is posted again, and the time edited stays the earlier one.
+$GLOBALS['pmeta'][ $rf_pa_post ][ WPCPM_Enrollments::META_EDITED ] = array( '2026-12-01T10:00:00.000Z' );
+$went = rf_site_post( $rf_pa, array( $rf_k_slack => 'padure', $rf_k_summ => $rf_wrote, $rf_k_web => '', $rf_k_hours => '14' ) );
+ck( 'the same save on a later day: report-saved, no row, no stamp, no action, and the time edited left as it was',
+	array( rf_site_status( $rf_pa ), count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ], $GLOBALS['fired'], WPCPM_Enrollments::get( $rf_pa_post )['edited'] ),
+	array( 'report-saved', 0, 1, array(), '2026-12-01T10:00:00.000Z' ) );
+$GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_REPORT ] = $rf_stamp_was;
+
+$went = rf_site_post( $rf_pa, array( $rf_k_summ => '', $rf_k_hours => '14' ) );
+ck( 'an answer cleared leaves answers, and the answer the track does not ask stays',
+	WPCPM_Enrollments::get( $rf_pa_post )['answers'],
+	array( 'Slack Name' => 'padure', 'Legacy Question' => 'Kept from an older form.' ) );
+
+$went = rf_site_post( $rf_pa, array( WPCPM_Student_Report_Form::key( 'Legacy Question' ) => 'Written over by hand.', $rf_k_slack => 'padure-two' ) );
+ck( 'a posted answer to a question the track does not ask is not written: only the track\'s posted columns are',
+	WPCPM_Enrollments::get( $rf_pa_post )['answers'],
+	array( 'Slack Name' => 'padure-two', 'Legacy Question' => 'Kept from an older form.' ) );
+
+echo "\n=== An Administrator saving on the student's card (People R2) ===\n";
+
+$went = rf_site_post( $rf_pa, array( $rf_k_slack => 'padure-three' ), '', array(), 7 );
+$rf_rows = rf_rows( $rf_pa_key );
+$rf_last = end( $rf_rows );
+ck( 'an Administrator\'s save writes the student\'s enrollment, its row on the manager ground with the Administrator as actor, and lands on their card',
+	array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'], $rf_last['ground'], $rf_last['actor'], rf_site_status( 7 ), false !== strpos( $went, 'wpcpm_student_view=' . $rf_pa ) ),
+	array( 'padure-three', 'manager', 7, 'report-saved', true ) );
+
+echo "\n=== The teams, kept as their names (People R2) ===\n";
+
+$went = rf_site_post( $rf_pa, array( $rf_k_team => array( 'recTEAMTRAINING01', 'recTEAMPOLYGLOTS1', '' ) ) );
+$rf_page = rf_site_page( $rf_pa );
+$rf_team_box = static function ( $page, $id ) {
+	return preg_match( '/<input type="checkbox" name="report\[[a-z0-9]+\]\[\]" value="' . $id . '"[^>]*>/', $page, $m ) ? false !== strpos( $m[0], 'checked' ) : null;
+};
+ck( 'two teams ticked are stored as their names, joined, and drawn ticked by name on the next read',
+	array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Main Contribution Team'] ?? null, $rf_team_box( $rf_page, 'recTEAMPOLYGLOTS1' ), $rf_team_box( $rf_page, 'recTEAMTRAINING01' ), $rf_team_box( $rf_page, 'recTEAMDOCS000001' ) ),
+	array( 'Polyglots, Training', true, true, false ) );
+$GLOBALS['pmeta'][ $rf_pa_post ][ WPCPM_Enrollments::META_ANSWERS ][0]['Main Contribution Team'] = 'Polyglots, Retired Team';
+$rf_page = rf_site_page( $rf_pa );
+$rf_rows_before = count( rf_rows( $rf_pa_key ) );
+$went    = rf_site_post( $rf_pa, array( $rf_k_team => array( 'recTEAMPOLYGLOTS1', 'Retired Team', '' ) ) );
+ck( 'a team the list no longer holds is drawn as a ticked box under its stored name, and a save that leaves it ticked keeps it and writes nothing',
+	array( $rf_team_box( $rf_page, 'recTEAMPOLYGLOTS1' ), $rf_team_box( $rf_page, 'Retired Team' ), WPCPM_Enrollments::get( $rf_pa_post )['answers']['Main Contribution Team'] ?? null, count( rf_rows( $rf_pa_key ) ) - $rf_rows_before ),
+	array( true, true, 'Polyglots, Retired Team', 0 ) );
+$went    = rf_site_post( $rf_pa, array( $rf_k_team => array( 'recTEAMPOLYGLOTS1', '' ) ) );
+ck( 'unticked, it goes', WPCPM_Enrollments::get( $rf_pa_post )['answers']['Main Contribution Team'] ?? null, 'Polyglots' );
+$went = rf_site_post( $rf_pa, array( $rf_k_team => array( '' ) ) );
+ck( 'every team unticked takes the answer out', isset( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Main Contribution Team'] ), false );
+
+echo "\n=== What a student types, in any script and at any length, is stored as the form cleans it (People R2) ===\n";
+
+$rf_long = str_repeat( "\u{0219}", 4990 ) . '0123456789';
+$went    = rf_site_post( $rf_pa, array( $rf_k_summ => $rf_long ) );
+ck( 'an answer of 5,000 characters is stored whole', WPCPM_Enrollments::get( $rf_pa_post )['answers']['Contribution Project Summary'] === $rf_long, true );
+$went = rf_site_post( $rf_pa, array( $rf_k_summ => $rf_long . 'X' ) );
+ck( 'and one longer is cut at 5,000, as the form cuts it today', WPCPM_Enrollments::get( $rf_pa_post )['answers']['Contribution Project Summary'] === $rf_long, true );
+$went    = rf_site_post( $rf_pa, array( $rf_k_summ => 'I wrote <script>alert(1)</script> and <b>bold</b>.' ) );
+$rf_page = rf_site_page( $rf_pa );
+ck( 'an answer with markup is stored as the form cleans it and drawn escaped, never as markup',
+	array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Contribution Project Summary'], strpos( $rf_page, '<script>alert(1)' ), false !== strpos( $rf_page, '&lt;script&gt;alert(1)&lt;/script&gt;' ) ),
+	array( 'I wrote <script>alert(1)</script> and <b>bold</b>.', false, true ) );
+foreach ( array( "P\u{0103}dure \u{00CE}nalt\u{0103}, \u{0219}i \u{021B}", "\u{67B6}\u{7A7A} \u{82B1}\u{5B50}", "\u{0645}\u{0631}\u{062D}\u{0628}\u{0627}", "\u{0417}\u{0434}\u{0440}\u{0430}\u{0432}\u{0441}\u{0442}\u{0432}\u{0443}\u{0439}" ) as $rf_script ) {
+	rf_site_post( $rf_pa, array( $rf_k_summ => $rf_script, $rf_k_slack => $rf_script ) );
+	$rf_page = rf_site_page( $rf_pa );
+	ck( 'an answer in its own script comes back byte for byte, stored and drawn: ' . $rf_script,
+		array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Contribution Project Summary'], false !== strpos( $rf_page, '>' . esc_html( $rf_script ) . '</textarea>' ) ),
+		array( $rf_script, true ) );
+}
+
+echo "\n=== The hours, as a student types them (People R2) ===\n";
+
+$went = rf_site_post( $rf_pa, array( $rf_k_hours => '12,5' ), 'hours' );
+ck( 'hours typed "12,5" are read as the box reads them today, a whole number of hours, and land on the hours box',
+	array( WPCPM_Enrollments::get( $rf_pa_post )['hours'], substr( $went, -strlen( '#wpcpm-module-course' ) ) ),
+	array( '13', '#wpcpm-module-course' ) );
+$rf_rows_before = count( rf_rows( $rf_pa_key ) );
+foreach ( array( 'twelve', '-3' ) as $rf_typed ) {
+	rf_site_post( $rf_pa, array( $rf_k_hours => $rf_typed ), 'hours' );
+	$rf_box = rf_box_of( rf_site_page( $rf_pa ) );
+	ck( 'hours typed "' . $rf_typed . '" are refused in the box with the count still in it, and nothing is written',
+		array( WPCPM_Enrollments::get( $rf_pa_post )['hours'], count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, false !== strpos( report_control( $rf_box, $rf_k_hours ), 'value="' . $rf_typed . '"' ), false !== strpos( $rf_box, 'The hours were not saved. Write the number of hours only, such as 12.' ) ),
+		array( '13', 0, true, true ) );
+}
+rf_site_post( $rf_pa, array( $rf_k_hours => '' ), 'hours' );
+ck( 'hours emptied are emptied, as the box empties them today', array( WPCPM_Enrollments::get( $rf_pa_post )['hours'], array_key_exists( 'Hours', (array) WPCPM_Student_Report_Form::values( $rf_pa_key ) ) ), array( '', false ) );
+rf_site_post( $rf_pa, array( $rf_k_hours => '14' ), 'hours' );
+$rf_box = rf_box_of( rf_site_page( $rf_pa ) );
+ck( 'a count saved from the hours box says Hours saved in the box', false !== strpos( $rf_box, '>Hours saved.</p>' ), true );
+
+echo "\n=== A save the site does not take keeps what was typed and says so (People R2) ===\n";
+
+$rf_lock  = WPCPM_Enrollments::lock_name( $rf_pa );
+$rf_token = WPCPM_Lock::take( $rf_lock, 30 );
+$rf_held  = serialize( $GLOBALS['pmeta'][ $rf_pa_post ] );
+$rf_rows_before = count( rf_rows( $rf_pa_key ) );
+$went     = rf_site_post( $rf_pa, array( $rf_k_slack => 'locked-slack', $rf_k_summ => $rf_wrote, $rf_k_hours => '15' ) );
+$rf_page  = rf_site_page( $rf_pa );
+ck( 'the person\'s lock held: nothing written, no row, no action, and the form drawn open from the typing with the site\'s sentence as an alert',
+	array(
+		serialize( $GLOBALS['pmeta'][ $rf_pa_post ] ) === $rf_held,
+		count( rf_rows( $rf_pa_key ) ) - $rf_rows_before,
+		false !== strpos( $rf_page, 'role="alert" tabindex="-1" data-wpcpm-card-message>' . $rf_refused . '</p>' ),
+		false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="locked-slack"' ),
+		false !== strpos( $rf_page, '>' . esc_html( $rf_wrote ) . '</textarea>' ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $rf_page ),
+		rf_leaked( 'Am scris' ),
+	),
+	array( true, 0, true, true, true, true, false ) );
+ck( 'the site\'s two sentences are said letter for letter, and neither names Airtable',
+	array( WPCPM_Student_Report_Form::message( 'report-site-refused' ), false !== strpos( $rf_refused . $rf_h_refus, 'Airtable' ) ),
+	array( array( 'error', $rf_refused ), false ) );
+rf_site_post( $rf_pa, array( $rf_k_hours => '15' ), 'hours' );
+$rf_page = rf_site_page( $rf_pa );
+ck( 'from the hours box: the box says the hours sentence with the count still in it, and the form stays shut',
+	array( false !== strpos( rf_box_of( $rf_page ), 'data-wpcpm-card-message>' . $rf_h_refus . '</p>' ), false !== strpos( report_control( rf_box_of( $rf_page ), $rf_k_hours ), 'value="15"' ), 1 === preg_match( '/<details class="wpcpm-report__disclosure">/', $rf_page ), strpos( $rf_page, $rf_refused ) ),
+	array( true, true, true, false ) );
+rf_site_post( $rf_pa, array( $rf_k_slack => 'locked-slack', $rf_k_summ => $rf_wrote, $rf_k_hours => '15' ) );
+WPCPM_Lock::release( $rf_lock, $rf_token );
+$rf_page = rf_site_page( $rf_pa );
+$went    = rf_site_post( $rf_pa, array( $rf_k_slack => 'locked-slack', $rf_k_summ => $rf_wrote, $rf_k_hours => '15' ) );
+ck( 'the lock let go, the next press saves what was kept',
+	array( rf_site_status( $rf_pa ), WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'], WPCPM_Enrollments::get( $rf_pa_post )['hours'] ),
+	array( 'report-saved', 'locked-slack', '15' ) );
+
+$GLOBALS['audit_refuses'] = true;
+$rf_held                  = serialize( $GLOBALS['pmeta'][ $rf_pa_post ] );
+rf_site_post( $rf_pa, array( $rf_k_slack => 'unlogged-slack', $rf_k_hours => '16' ) );
+unset( $GLOBALS['audit_refuses'] );
+ck( 'a history row refused: the store puts the fields back, and the student is told the site\'s sentence with the typing kept',
+	array( serialize( $GLOBALS['pmeta'][ $rf_pa_post ] ) === $rf_held, false !== strpos( report_control( rf_site_page( $rf_pa ), $rf_k_slack ), 'value="unlogged-slack"' ) ),
+	array( true, true ) );
+
+$GLOBALS['meta_refuses'] = WPCPM_Enrollments::META_ANSWERS;
+$GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_EDITED ] = 1;
+rf_site_post( $rf_pa, array( $rf_k_slack => 'half-slack', $rf_k_hours => '17' ) );
+unset( $GLOBALS['meta_refuses'] );
+$rf_half = WPCPM_Enrollments::get( $rf_pa_post );
+$rf_page = rf_site_page( $rf_pa );
+ck( 'a write refused part way: the hours that stayed written count as an edit, the answers are not written, and the student is told to save again with the typing kept',
+	array( $rf_half['hours'], $rf_half['answers']['Slack Name'], (int) $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Student_Activity::META_EDITED ] > 1, false !== strpos( $rf_page, $rf_refused ), false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="half-slack"' ) ),
+	array( '17', 'locked-slack', true, true, true ) );
+rf_site_post( $rf_pa, array( $rf_k_slack => 'half-slack', $rf_k_hours => '17' ) );
+ck( 'and the next press saves the rest', WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'], 'half-slack' );
+
+echo "\n=== The enrollment the card draws, and no other (People R2) ===\n";
+
+// Student B: an older enrollment that ended, and the current one.
+$rf_pb      = 62;
+$rf_pb_old  = rf_enrollment( 'enrOLDDROPPED0001', $rf_pb, array( 'name' => 'Student B', 'email' => 'student.b@example.edu', 'track' => '50h', 'status' => 'Dropped out', 'state' => 'dropped_out', 'closed_from' => 'enrolled', 'start' => '2025-09-01', 'hours' => '3', 'answers' => array( 'Slack Name' => 'b-old' ) ) );
+$rf_pb_new  = rf_enrollment( 'enrNEWENROLLED001', $rf_pb, array( 'name' => 'Student B', 'email' => 'student.b@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '5', 'answers' => array( 'Slack Name' => 'b-new' ) ) );
+$rf_pb_was  = serialize( $GLOBALS['pmeta'][ $rf_pb_old ] );
+$went       = rf_site_post( $rf_pb, array( $rf_k_slack => 'b-saved', $rf_k_hours => '6' ) );
+ck( 'two enrollments, one ended: the key is the current one\'s, the save writes it, and the ended one is left byte for byte',
+	array( WPCPM_Student_Report_Form::enrollment_key( $rf_pb ), WPCPM_Enrollments::get( $rf_pb_new )['answers']['Slack Name'], WPCPM_Enrollments::get( $rf_pb_new )['hours'], serialize( $GLOBALS['pmeta'][ $rf_pb_old ] ) === $rf_pb_was ),
+	array( 'enrNEWENROLLED001', 'b-saved', '6', true ) );
+
+// A key posted by hand beside the form's own fields, naming Student B's enrollment, from Student A.
+$rf_pb_was = serialize( $GLOBALS['pmeta'][ $rf_pb_new ] );
+$went      = rf_site_post( $rf_pa, array( $rf_k_slack => 'by-hand' ), '', array( 'record' => 'enrNEWENROLLED001', 'key' => 'enrNEWENROLLED001', 'enrollment' => 'enrNEWENROLLED001', 'record_id' => 'enrNEWENROLLED001' ) );
+ck( 'a key posted by hand is not read: the save writes the card\'s own enrollment and leaves the named one byte for byte',
+	array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'], serialize( $GLOBALS['pmeta'][ $rf_pb_new ] ) === $rf_pb_was ),
+	array( 'by-hand', true ) );
+$went = rf_site_post( $rf_pb, array( $rf_k_slack => 'not-mine' ), '', array(), 0 );
+$GLOBALS['uid'] = $rf_pa;
+$_POST          = array( 'student' => (string) $rf_pb, 'report' => array( $rf_k_slack => 'not-mine' ) );
+try {
+	WPCPM_Student_Report_Form::handle_save();
+	$rf_died = '';
+} catch ( WPCPM_Test_Report_Left $left ) {
+	$rf_died = $left->getMessage();
+}
+$GLOBALS['uid'] = 0;
+ck( 'a student posting for another student\'s card is refused before anything is read', array( $rf_died, WPCPM_Enrollments::get( $rf_pb_new )['answers']['Slack Name'] ), array( 'died: You cannot fill in that report form.', 'not-mine' ) );
+
+// Two posts of one key, as a doubled post would leave them: the reader finds the lower one first, and that one is
+// another account's, so the program row of the account that holds the higher one names an enrollment of somebody else.
+$rf_pc = 63;
+$rf_pd = 64;
+$rf_pd_post = rf_enrollment( 'enrDOUBLEDKEY0001', $rf_pd, array( 'name' => 'Student D', 'email' => 'student.d@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '1', 'answers' => array( 'Slack Name' => 'd' ) ) );
+$rf_pc_post = rf_enrollment( 'enrDOUBLEDKEY0001', $rf_pc, array( 'name' => 'Student C', 'email' => 'student.c@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '2', 'answers' => array( 'Slack Name' => 'c' ) ) );
+$rf_cd_was  = serialize( array( $GLOBALS['pmeta'][ $rf_pc_post ], $GLOBALS['pmeta'][ $rf_pd_post ] ) );
+$went       = rf_site_post( $rf_pc, array( $rf_k_slack => 'c-typed' ) );
+ck( 'a program row naming an enrollment that is another account\'s: no key, the form says there is no record, and the save writes neither',
+	array( WPCPM_Students_Sync::get_program( $rf_pc )['record_id'] ?? '', WPCPM_Student_Report_Form::enrollment_key( $rf_pc ), rf_site_status( $rf_pc ), serialize( array( $GLOBALS['pmeta'][ $rf_pc_post ], $GLOBALS['pmeta'][ $rf_pd_post ] ) ) === $rf_cd_was, false !== strpos( rf_site_page( $rf_pc ), 'Your record could not be found in the program data.' ) ),
+	array( 'enrDOUBLEDKEY0001', '', 'report-no-record', true, true ) );
+
+echo "\n=== The track the enrollment names (People R2) ===\n";
+
+$rf_pe      = 65;
+$rf_pe_post = rf_enrollment( 'enrRETIREDTRACK01', $rf_pe, array( 'name' => 'Student E', 'email' => 'student.e@example.edu', 'track' => 'retired-track', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '4', 'answers' => array( 'Slack Name' => 'e' ) ) );
+$rf_page    = rf_site_page( $rf_pe );
+$went       = rf_site_post( $rf_pe, array( $rf_k_slack => 'e-saved', $rf_k_hours => '5' ) );
+ck( 'a track key that is no longer a live track reads the 150-hour track\'s form, and a save of it writes the enrollment',
+	array( false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="e"' ), WPCPM_Enrollments::get( $rf_pe_post )['answers']['Slack Name'], WPCPM_Enrollments::get( $rf_pe_post )['hours'], WPCPM_Enrollments::get( $rf_pe_post )['track'] ),
+	array( true, 'e-saved', '5', 'retired-track' ) );
+
+// The 50-hour track's form, for an enrollment on it: a question only the 150-hour track asks is not written.
+$rf_pf      = 66;
+$rf_pf_post = rf_enrollment( 'enrFIFTYHOURS0001', $rf_pf, array( 'name' => 'Student F', 'email' => 'student.f@example.edu', 'track' => '50h', 'status' => 'In Sensei 50h', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '4', 'answers' => array() ) );
+$rf_only150 = '';
+foreach ( array_keys( WPCPM_Student_Report_Form::fields( '150h' ) ) as $rf_name ) {
+	if ( ! isset( WPCPM_Student_Report_Form::fields( '50h' )[ $rf_name ] ) && 'image' !== ( WPCPM_Student_Report_Form::fields( '150h' )[ $rf_name ]['type'] ?? '' ) && empty( WPCPM_Student_Report_Form::fields( '150h' )[ $rf_name ]['read_only'] ) ) {
+		$rf_only150 = $rf_name;
+		break;
+	}
+}
+rf_site_post( $rf_pf, array( WPCPM_Student_Report_Form::key( $rf_only150 ) => '7', $rf_k_slack => 'f' ) );
+ck( 'the form is the enrollment\'s track\'s: an answer to a question only another track asks is not written',
+	array( '' !== $rf_only150, WPCPM_Enrollments::get( $rf_pf_post )['answers'] ),
+	array( true, array( 'Slack Name' => 'f' ) ) );
+
+echo "\n=== A question the program fills in is never written from the form (People R2) ===\n";
+
+$rf_code_name = 'Certificate code';
+add_filter(
+	'wpcpm_report_form_fields',
+	static function ( $fields, $track ) use ( $rf_code_name ) {
+		if ( '150h' === $track && ! empty( $GLOBALS['rf_with_code'] ) ) {
+			$fields[ $rf_code_name ] = array( 'label' => 'Certificate code', 'type' => 'text', 'group' => 'wrapup', 'read_only' => true );
+		}
+		return $fields;
+	},
+	99,
+	2
+);
+$GLOBALS['rf_with_code'] = true;
+rf_site_post( $rf_pa, array( WPCPM_Student_Report_Form::key( $rf_code_name ) => 'TYPED-BY-HAND', $rf_k_slack => 'with-code' ) );
+unset( $GLOBALS['rf_with_code'] );
+ck( 'a hand-made post naming a read-only question writes nothing to it, and the rest is saved',
+	array( array_key_exists( $rf_code_name, WPCPM_Enrollments::get( $rf_pa_post )['answers'] ), WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'] ),
+	array( false, 'with-code' ) );
+
+echo "\n=== Frozen with the setting on, a save waits as it does with the setting off (People R2) ===\n";
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_held = serialize( $GLOBALS['pmeta'][ $rf_pa_post ] );
+$rf_rows_before = count( rf_rows( $rf_pa_key ) );
+$went    = rf_site_post( $rf_pa, array( $rf_k_slack => 'frozen-slack', $rf_k_summ => $rf_wrote ) );
+$rf_kept = $GLOBALS['umeta'][ $rf_pa ][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pa_key ] ?? array();
+ck( 'frozen in site mode: nothing written, no row, no action, no request, report-frozen, and the typing kept for the freeze\'s length and a day',
+	array( serialize( $GLOBALS['pmeta'][ $rf_pa_post ] ) === $rf_held, count( rf_rows( $rf_pa_key ) ) - $rf_rows_before, $GLOBALS['fired'], $GLOBALS['report_sent'], abs( ( (int) ( $rf_kept['at'] ?? 0 ) + (int) ( $rf_kept['for'] ?? 0 ) ) - ( 1798423200 + 86400 ) ) <= 1 ),
+	array( true, 0, array(), array(), true ) );
+$rf_frozen_pages = array( rf_site_page( $rf_pa ), rf_site_page( $rf_pa ) );
+ck( 'and each drawing while frozen shows the typing and the freeze\'s sentence, the form open',
+	array_map( static function ( $page ) use ( $rf_k_slack, $rf_frozen_sentence ) { return array( false !== strpos( report_control( $page, $rf_k_slack ), 'value="frozen-slack"' ), false !== strpos( $page, esc_html( $rf_frozen_sentence ) ), 1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $page ) ); }, $rf_frozen_pages ),
+	array_fill( 0, 2, array( true, true, true ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+rf_site_page( $rf_pa );
+
+echo "\n=== Typing kept under the freeze before the switch is found after it (People R2) ===\n";
+
+/**
+ * Typing kept under the freeze with the setting off, for a student whose copies name a report record; then the
+ * setting on and the freeze lifted, as the switch leaves them.
+ *
+ * @param int    $sid     The student.
+ * @param string $stamp   The Students Reports ID the copies name.
+ * @param array  $report  What was typed.
+ * @param string $from    The box it was typed in.
+ */
+function rf_keep_across_switch( $sid, $stamp, array $report, $from = '' ) {
+	rf_on_site( false );
+	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_RECORD_ID ] = $stamp;
+	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => $stamp );
+	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	rf_site_post( $sid, $report, $from );
+	rf_on_site( true );
+	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+}
+
+// An imported enrollment whose key is its Students Reports ID: the channel the copies kept the typing under is the
+// one the record's form reads.
+$rf_pg      = 67;
+$rf_pg_post = rf_enrollment( 'recREPORTSAME0001', $rf_pg, array( 'name' => 'Student G', 'email' => 'student.g@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'g-stored' ) ), array( 'students' => 'recSTUDENTSG00001', 'reports' => 'recREPORTSAME0001' ) );
+rf_keep_across_switch( $rf_pg, 'recREPORTSAME0001', array( $rf_k_slack => 'g-typed', $rf_k_summ => $rf_wrote ) );
+$rf_pages = array( rf_site_page( $rf_pg ), rf_site_page( $rf_pg ) );
+ck( 'kept under the freeze with the setting off, the setting on, the freeze lifted: the first drawing shows the typing, the form open; the second what is stored',
+	array(
+		false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="g-typed"' ),
+		1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $rf_pages[0] ),
+		strpos( $rf_pages[0], esc_html( $rf_frozen_sentence ) ),
+		false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="g-stored"' ),
+	),
+	array( true, true, false, true ) );
+rf_site_post( $rf_pg, array( $rf_k_slack => 'g-typed', $rf_k_summ => $rf_wrote ) );
+ck( 'and the save then stores it on the enrollment', array( rf_site_status( $rf_pg ), WPCPM_Enrollments::get( $rf_pg_post )['answers'] ), array( 'report-saved', array( 'Slack Name' => 'g-typed', 'Contribution Project Summary' => $rf_wrote ) ) );
+
+// An imported enrollment first filled from its Students row, so its key is the Students ID, its Students Reports row
+// coming later: the copies kept the typing under the report record, which is not the key. The form reads that
+// channel once.
+$rf_ph      = 68;
+$rf_ph_post = rf_enrollment( 'recSTUDENTSROW001', $rf_ph, array( 'name' => 'Student H', 'email' => 'student.h@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'h-stored' ) ), array( 'students' => 'recSTUDENTSROW001', 'reports' => 'recREPORTSROW0001' ) );
+rf_keep_across_switch( $rf_ph, 'recREPORTSROW0001', array( $rf_k_slack => 'h-typed', $rf_k_summ => $rf_wrote ) );
+$rf_pages = array( rf_site_page( $rf_ph ), rf_site_page( $rf_ph ) );
+ck( 'the two keys differ (the enrollment\'s key is its Students ID): the form reads the old channel once, the second drawing shows what is stored',
+	array( WPCPM_Student_Report_Form::enrollment_key( $rf_ph ), false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="h-typed"' ), 1 === preg_match( '/<details class="wpcpm-report__disclosure" open>/', $rf_pages[0] ), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="h-stored"' ) ),
+	array( 'recSTUDENTSROW001', true, true, true ) );
+rf_site_post( $rf_ph, array( $rf_k_slack => 'h-typed', $rf_k_summ => $rf_wrote ) );
+ck( 'and the save stores it on the enrollment', WPCPM_Enrollments::get( $rf_ph_post )['answers']['Slack Name'], 'h-typed' );
+
+// The hours box alone, the same way.
+rf_keep_across_switch( $rf_ph, 'recREPORTSROW0001', array( $rf_k_hours => '31' ), 'hours' );
+$rf_pages = array( rf_site_page( $rf_ph ), rf_site_page( $rf_ph ) );
+ck( 'the hours box alone: the first drawing shows the count kept in the box, the form shut; the second the stored count',
+	array( false !== strpos( report_control( rf_box_of( $rf_pages[0] ), $rf_k_hours ), 'value="31"' ), 1 === preg_match( '/<details class="wpcpm-report__disclosure">/', $rf_pages[0] ), false !== strpos( report_control( rf_box_of( $rf_pages[1] ), $rf_k_hours ), 'value="8"' ) ),
+	array( true, true, true ) );
+rf_keep_across_switch( $rf_ph, 'recREPORTSROW0001', array( $rf_k_hours => '31' ), 'hours' );
+rf_site_page( $rf_ph );
+rf_site_post( $rf_ph, array( $rf_k_hours => '31' ), 'hours' );
+ck( 'and a save of the box stores the count on the enrollment', WPCPM_Enrollments::get( $rf_ph_post )['hours'], '31' );
+
+// Typing kept under both channels: a save refused under the freeze with the setting off, under the Students Reports
+// ID; another with the setting on and the record still frozen, under the key. After the lift the newer is drawn once,
+// then what is stored, never the older.
+$rf_pi      = 69;
+$rf_pi_post = rf_enrollment( 'recSTUDENTSROW002', $rf_pi, array( 'name' => 'Student I', 'email' => 'student.i@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'i-stored' ) ), array( 'students' => 'recSTUDENTSROW002', 'reports' => 'recREPORTSROW0002' ) );
+
+/**
+ * Typing kept under the freeze with the setting off, then more with the setting on and the record still frozen, then
+ * the freeze lifted.
+ *
+ * @param int    $sid    The student.
+ * @param string $stamp  The Students Reports ID the copies name.
+ * @param array  $older  What was typed before the switch.
+ * @param array  $newer  What was typed after it, still frozen.
+ * @param string $from   The box the newer was typed in.
+ */
+function rf_keep_twice( $sid, $stamp, array $older, array $newer, $from = '' ) {
+	rf_on_site( false );
+	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_RECORD_ID ] = $stamp;
+	$GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => $stamp );
+	$GLOBALS['opts']['wpcpm_people_freeze']                          = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	rf_site_post( $sid, $older );
+	rf_on_site( true );
+	rf_site_post( $sid, $newer, $from );
+	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+}
+
+rf_keep_twice( $rf_pi, 'recREPORTSROW0002', array( $rf_k_slack => 'i-older' ), array( $rf_k_slack => 'i-newer' ) );
+$rf_pages = array( rf_site_page( $rf_pi ), rf_site_page( $rf_pi ), rf_site_page( $rf_pi ) );
+ck( 'typing kept under both channels: the first drawing after the lift shows the newer, the next ones what is stored, never the older',
+	array( false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="i-newer"' ), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="i-stored"' ), false !== strpos( report_control( $rf_pages[2], $rf_k_slack ), 'value="i-stored"' ), strpos( $rf_pages[1] . $rf_pages[2], 'i-older' ) ),
+	array( true, true, true, false ) );
+rf_keep_twice( $rf_pi, 'recREPORTSROW0002', array( $rf_k_slack => 'i-older-two' ), array( $rf_k_hours => '41' ), 'hours' );
+$rf_pages = array( rf_site_page( $rf_pi ), rf_site_page( $rf_pi ) );
+ck( 'the same when the newer is the hours box\'s alone: the count once, then what is stored, never the older form',
+	array( false !== strpos( report_control( rf_box_of( $rf_pages[0] ), $rf_k_hours ), 'value="41"' ), strpos( $rf_pages[0] . $rf_pages[1], 'i-older-two' ), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="i-stored"' ) ),
+	array( true, false, true ) );
+
+// The page drawn while frozen after the switch shows the typing kept under the old channel and leaves it; the freeze is
+// lifted and the student presses Save on that open page: what they sent is stored, and the next drawing shows it.
+$rf_pj      = 70;
+$rf_pj_post = rf_enrollment( 'recSTUDENTSROW003', $rf_pj, array( 'name' => 'Student J', 'email' => 'student.j@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'j-stored' ) ), array( 'students' => 'recSTUDENTSROW003', 'reports' => 'recREPORTSROW0003' ) );
+rf_on_site( false );
+$GLOBALS['umeta'][ $rf_pj ][ WPCPM_Students_Sync::META_RECORD_ID ] = 'recREPORTSROW0003';
+$GLOBALS['umeta'][ $rf_pj ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => 'recREPORTSROW0003' );
+$GLOBALS['opts']['wpcpm_people_freeze']                            = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+rf_site_post( $rf_pj, array( $rf_k_slack => 'j-frozen' ) );
+rf_on_site( true );
+$rf_frozen_page = rf_site_page( $rf_pj );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+rf_site_post( $rf_pj, array( $rf_k_slack => 'j-sent' ) );
+$rf_page = rf_site_page( $rf_pj );
+ck( 'drawn while frozen, saved after the lift: what was sent is stored and drawn, and the typing of the freeze is gone',
+	array( false !== strpos( report_control( $rf_frozen_page, $rf_k_slack ), 'value="j-frozen"' ), WPCPM_Enrollments::get( $rf_pj_post )['answers']['Slack Name'], false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="j-sent"' ), strpos( $rf_page, 'j-frozen' ) ),
+	array( true, 'j-sent', true, false ) );
+
+echo "\n=== Typing kept under the enrollment's key is found after a way back (People R2) ===\n";
+
+// The switch's steps, which say whether a switch once turned the setting on, so a way back has been made.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
+
+// With no switch ever, the form with the setting off is today's: the recording and the drawing as pinned above.
+rf_on_site( false );
+unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+$rf_off_again = rf_off_recording();
+// The recording is the one pinned above; the drawing, whose team list the checks since have set, is pinned as taken
+// here on the form as it stood before the copies' form could read the enrollment's channel.
+ck( 'off with no switch ever, the switch\'s class loaded: the recording of values(), handle_save() and the drawing are today\'s',
+	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
+	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', '9e8005866a5744a5c868f85c1934d969cf0e2904' ) );
+
+// An enrollment whose key is its Students ID, its Students Reports row the one the copies name.
+$rf_pp        = 73;
+$rf_pp_key    = 'recSTU0000000073B';
+$rf_pp_report = 'recREP0000000073C';
+$rf_pp_post   = rf_enrollment( $rf_pp_key, $rf_pp, array( 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}", 'email' => 'padure@example.org', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '8', 'answers' => array( 'Slack Name' => 'p-site-stored' ) ), array( 'students' => $rf_pp_key, 'reports' => $rf_pp_report ) );
+$rf_pp_frozen = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_pp_steps  = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
+
+/** The kept channels of the student's form, as stored: the enrollment's key's, then the Students Reports ID's. */
+function rf_pp_channels() {
+	global $rf_pp, $rf_pp_key, $rf_pp_report;
+	$pending = $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Flash::META ] ?? array();
+	return array( isset( $pending[ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pp_key ] ), isset( $pending[ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pp_report ] ) );
+}
+
+/**
+ * The setting on and the record frozen, a save refused and its typing kept under the enrollment's key; then the
+ * setting off, the copies naming the Students Reports row, the record still frozen, and the switch's seventh step
+ * stamped when `$switched`.
+ *
+ * @param bool  $switched Whether a switch once turned the setting on.
+ * @param array $report   What was typed.
+ */
+function rf_pp_way_back( $switched, array $report ) {
+	global $rf_pp, $rf_pp_report, $rf_pp_frozen, $rf_pp_steps;
+	unset( $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Flash::META ], $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Students_Sync::META_RECORD_ID ], $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Students_Sync::META_PROGRAM ] );
+	rf_on_site( true );
+	$GLOBALS['opts']['wpcpm_people_freeze']           = $rf_pp_frozen;
+	$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $rf_pp_steps;
+	rf_site_post( $rf_pp, $report );
+	rf_on_site( false );
+	if ( ! $switched ) {
+		unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+	}
+	$GLOBALS['umeta'][ $rf_pp ][ WPCPM_Students_Sync::META_RECORD_ID ] = $rf_pp_report;
+	$GLOBALS['umeta'][ $rf_pp ][ WPCPM_Students_Sync::META_PROGRAM ]   = array( 'program' => WPCPM_Program::STATUS_150H, 'record_id' => $rf_pp_report );
+	set_transient( 'wpcpm_report_' . md5( $rf_pp_report ), array( 'Slack Name' => 'p-stored' ) );
+}
+
+/** How many times the enrollments' store was queried since the last call. */
+function rf_pp_queries() {
+	$asked                      = array_filter( $GLOBALS['get_posts_asked'] ?? array(), static function ( $a ) { return WPCPM_Enrollments::POST_TYPE === ( $a['post_type'] ?? '' ); } );
+	$GLOBALS['get_posts_asked'] = array();
+	return count( $asked );
+}
+
+rf_pp_way_back( true, array( $rf_k_slack => 'p-typed', $rf_k_summ => $rf_wrote ) );
+$rf_pp_kept = $GLOBALS['umeta'][ $rf_pp ][ WPCPM_Flash::META ][ WPCPM_Flash::KEPT_CHANNEL . 'report-form:' . $rf_pp_key ] ?? array();
+ck( 'setting on and frozen: the save is refused and its typing kept under the enrollment\'s key, for the freeze\'s length and a day',
+	array( rf_pp_channels(), abs( ( (int) ( $rf_pp_kept['at'] ?? 0 ) + (int) ( $rf_pp_kept['for'] ?? 0 ) ) - ( 1798423200 + 86400 ) ) <= 1 ),
+	array( array( true, false ), true ) );
+$rf_pages = array( rf_site_page( $rf_pp ), rf_site_page( $rf_pp ) );
+ck( 'after a way back, the record still frozen: the copies\' form draws the typing in its boxes at each drawing, with the freeze\'s sentence, and keeps it',
+	array_merge(
+		array_map( static function ( $page ) use ( $rf_k_slack, $rf_frozen_sentence ) { return array( false !== strpos( report_control( $page, $rf_k_slack ), 'value="p-typed"' ), false !== strpos( $page, esc_html( $rf_frozen_sentence ) ) ); }, $rf_pages ),
+		array( rf_pp_channels() )
+	),
+	array( array( true, true ), array( true, true ), array( true, false ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$rf_pages = array( rf_site_page( $rf_pp ), rf_site_page( $rf_pp ) );
+ck( 'the freeze lifted: the first drawing draws the typing and lets it go, the second draws what is stored',
+	array( false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="p-typed"' ), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="p-stored"' ), strpos( $rf_pages[1], 'p-typed' ), rf_pp_channels() ),
+	array( true, true, false, array( false, false ) ) );
+
+// A save of the copies' form, with typing kept under both channels: both are let go.
+rf_new_request();
+$GLOBALS['uid'] = $rf_pp;
+WPCPM_Flash::keep( 'report-form:' . $rf_pp_key, array( $rf_k_slack => 'p-older' ), array(), 86400 );
+WPCPM_Flash::keep( 'report-form:' . $rf_pp_report, array( $rf_k_slack => 'p-own' ), array() );
+$GLOBALS['uid'] = 0;
+rf_new_request();
+$GLOBALS['uid']          = $rf_pp;
+$GLOBALS['caps']         = false;
+$GLOBALS['report_sent']  = array();
+$GLOBALS['report_queue'] = array( array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => json_encode( array( 'records' => array( array( 'id' => $rf_pp_report, 'fields' => array() ) ) ) ) ) );
+$_POST                   = array( 'student' => (string) $rf_pp, 'report' => array( $rf_k_slack => 'p-saved' ) );
+$_FILES                  = array();
+try {
+	WPCPM_Student_Report_Form::handle_save();
+	$went = '';
+} catch ( WPCPM_Test_Report_Left $left ) {
+	$went = $left->getMessage();
+}
+$GLOBALS['uid'] = 0;
+ck( 'a save of the copies\' form goes to Airtable and lets go of both channels', array( count( $GLOBALS['report_sent'] ), rf_site_status( $rf_pp ), rf_pp_channels() ), array( 1, 'report-saved', array( false, false ) ) );
+
+// No switch ever stamped: the typing kept under the enrollment's key is not looked for, and the record not read.
+rf_pp_way_back( false, array( $rf_k_slack => 'p-unswitched' ) );
+rf_pp_queries();
+$rf_page = rf_site_page( $rf_pp );
+ck( 'with no switch ever stamped: nothing found, the stored answers drawn, and the enrollments\' store not queried',
+	array( strpos( $rf_page, 'p-unswitched' ), false !== strpos( report_control( $rf_page, $rf_k_slack ), 'value="p-stored"' ), rf_pp_queries(), rf_pp_channels() ),
+	array( false, true, 0, array( true, false ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// The form's own channel holding typing: its own is drawn, and the older under the enrollment's key let go.
+rf_pp_way_back( true, array( $rf_k_slack => 'p-older' ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+rf_new_request();
+$GLOBALS['uid'] = $rf_pp;
+WPCPM_Flash::keep( 'report-form:' . $rf_pp_report, array( $rf_k_slack => 'p-own' ), array() );
+$GLOBALS['uid'] = 0;
+$rf_pages       = array( rf_site_page( $rf_pp ), rf_site_page( $rf_pp ) );
+ck( 'the form\'s own channel holding typing: its own drawn, the enrollment\'s let go, and the next drawing what is stored, never the older',
+	array( false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="p-own"' ), rf_pp_channels(), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="p-stored"' ), strpos( $rf_pages[0] . $rf_pages[1], 'p-older' ) ),
+	array( true, array( false, false ), true, false ) );
+
+// The enrollment's channel for a Students Reports ID read with spaces around it, and the store read once a request for
+// one record however often the form asks, padded or not. A record no check above has asked for.
+$rf_pr_key    = 'recSTU0000000076B';
+$rf_pr_report = 'recREP0000000076C';
+rf_enrollment( $rf_pr_key, 76, array( 'name' => 'Student R', 'email' => 'student.r@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '2', 'answers' => array() ), array( 'students' => $rf_pr_key, 'reports' => $rf_pr_report ) );
+$rf_channel_of = Closure::bind(
+	static function ( $record ) {
+		return self::enrollment_channel( $record );
+	},
+	null,
+	'WPCPM_Student_Report_Form'
+);
+rf_on_site( false );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $rf_pp_steps;
+rf_pp_queries();
+$rf_pr_first  = $rf_channel_of( "  {$rf_pr_report} \t" );
+$rf_pr_asked  = rf_pp_queries();
+$rf_pr_again  = array( $rf_channel_of( $rf_pr_report ), $rf_channel_of( " {$rf_pr_report}" ), $rf_channel_of( $rf_pr_report ) );
+ck( 'a record read with spaces around it finds the enrollment\'s channel; the store is read for it once, and not again however often the form asks, padded or not',
+	array( $rf_pr_first, $rf_pr_asked > 0, $rf_pr_again, rf_pp_queries() ),
+	array( WPCPM_Student_Report_Form::KEPT_FORM . $rf_pr_key, true, array_fill( 0, 3, WPCPM_Student_Report_Form::KEPT_FORM . $rf_pr_key ), 0 ) );
+// A completed way back sets its sitting aside: no step reads stamped, the stamps kept under `earlier`.
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 'earlier' => array( array( 'at' => 1798425005, 'by' => 3, 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 0 ), 'steps' => $rf_pp_steps ) ) );
+ck( 'after a completed way back, its sitting set aside: the enrollment\'s channel is still found',
+	array( WPCPM_People_Switch::switched_at(), $rf_channel_of( $rf_pr_report ) ),
+	array( 0, WPCPM_Student_Report_Form::KEPT_FORM . $rf_pr_key ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+
+// In site mode the copies' channel is never read: a drawing queries the store as often with the switch stamped as
+// with none. A student whose card nothing has drawn or saved yet, so nothing of theirs is read already.
+$rf_pq = 74;
+rf_enrollment( 'recSTU0000000074B', $rf_pq, array( 'name' => "\u{67B6}\u{7A7A} \u{82B1}\u{5B50}", 'email' => 'kakuu@example.org', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '3', 'answers' => array( 'Slack Name' => 'q-stored' ) ), array( 'students' => 'recSTU0000000074B', 'reports' => 'recREP0000000074C' ) );
+rf_on_site( true );
+unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+rf_site_page( $rf_pq );
+rf_pp_queries();
+// Drawn once already, so what a drawing reads once a request for good is read: the counts compare.
+$rf_page_unstamped = rf_site_page( $rf_pq );
+$rf_unstamped      = rf_pp_queries();
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $rf_pp_steps;
+$rf_page_stamped   = rf_site_page( $rf_pq );
+ck( 'in site mode a drawing is the same, and queries the enrollments\' store as often, with the switch stamped as with none',
+	array( $rf_page_stamped === $rf_page_unstamped, false !== strpos( report_control( $rf_page_stamped, $rf_k_slack ), 'value="q-stored"' ), rf_pp_queries() === $rf_unstamped ),
+	array( true, true, true ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+// Site mode again, as the checks below take it.
+rf_on_site( true );
+
+echo "\n=== An untouched save of a form as the fill left it writes nothing (People R2) ===\n";
+
+// A fourth team whose name holds a comma, as a team's name may.
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, array( 'v' => WPCPM_Mentors_Sync::LOOKUPS_VERSION, 'teams' => array( 'recTEAMPOLYGLOTS1' => 'Polyglots', 'recTEAMTRAINING01' => 'Training', 'recTEAMDOCS000001' => 'Documentation', 'recTEAMCOMMA00001' => 'Docs, Handbook' ) ) );
+$rf_k_grade  = WPCPM_Student_Report_Form::key( 'Open source basics and WordPress - final grade' );
+$rf_pk       = 71;
+$rf_pk_key   = 'enrFILLEDFORM0001';
+$rf_pk_fill  = array( 'Personal Website URL' => 'example.com', 'Main Contribution Team' => 'Training, Docs, Handbook, Polyglots', 'Contribution Project Summary' => "Line one.\nLine two.", 'Open source basics and WordPress - final grade' => '0', 'Slack Name' => 'k' );
+$rf_pk_post  = rf_enrollment( $rf_pk_key, $rf_pk, array( 'name' => 'Student K', 'email' => 'student.k@example.edu', 'track' => '150h', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '12.5', 'answers' => $rf_pk_fill ) );
+$rf_page     = rf_site_page( $rf_pk );
+ck( 'the fill\'s teams in Airtable\'s order, one name holding a comma, are drawn ticked by name',
+	array( $rf_team_box( $rf_page, 'recTEAMPOLYGLOTS1' ), $rf_team_box( $rf_page, 'recTEAMTRAINING01' ), $rf_team_box( $rf_page, 'recTEAMCOMMA00001' ), $rf_team_box( $rf_page, 'recTEAMDOCS000001' ), substr_count( $rf_page, 'type="checkbox" name="report[' . $rf_k_team . '][]"' ) ),
+	array( true, true, true, false, 4 ) );
+$rf_was = serialize( $GLOBALS['pmeta'][ $rf_pk_post ] );
+$GLOBALS['umeta'][ $rf_pk ][ WPCPM_Student_Activity::META_REPORT ] = 1;
+// As the browser posts the form drawn: the link as shown, the teams ticked, the text with the line break a browser
+// sends, the grade of 0; and the hours from the box, as shown.
+rf_site_post( $rf_pk, array( $rf_k_web => 'example.com', $rf_k_team => array( 'recTEAMPOLYGLOTS1', 'recTEAMTRAINING01', 'recTEAMCOMMA00001', '' ), $rf_k_summ => "Line one.\r\nLine two.", $rf_k_grade => '0', $rf_k_slack => 'k' ) );
+rf_site_post( $rf_pk, array( $rf_k_hours => '12.5' ), 'hours' );
+ck( 'an untouched save of the form and of the hours box: no row, no stamp, no action, and the enrollment byte for byte',
+	array( count( rf_rows( $rf_pk_key ) ), $GLOBALS['umeta'][ $rf_pk ][ WPCPM_Student_Activity::META_REPORT ], $GLOBALS['fired'], serialize( $GLOBALS['pmeta'][ $rf_pk_post ] ) === $rf_was ),
+	array( 0, 1, array(), true ) );
+rf_site_post( $rf_pk, array( $rf_k_web => 'example.org', $rf_k_team => array( 'recTEAMPOLYGLOTS1', 'recTEAMTRAINING01', '' ) ) );
+ck( 'a real change is written as the form cleans it, and the teams as the list orders them',
+	array( WPCPM_Enrollments::get( $rf_pk_post )['answers']['Personal Website URL'], WPCPM_Enrollments::get( $rf_pk_post )['answers']['Main Contribution Team'], count( rf_rows( $rf_pk_key ) ) ),
+	array( 'https://example.org', 'Polyglots, Training', 1 ) );
+
+echo "\n=== A stored choice the list no longer has stays selected until the student picks another (People R2) ===\n";
+
+// The Designer Track asks for a tool from a list kept by hand; the fill kept a choice the list no longer has.
+$rf_tool     = 'Practical: Local WordPress Environment for Design Testing - Tool used';
+$rf_k_tool   = WPCPM_Student_Report_Form::key( $rf_tool );
+$rf_old_tool = 'Local by Flywheel (old name) & <co>';
+$rf_pl       = 72;
+$rf_pl_key   = 'enrDESIGNTRACK001';
+$rf_pl_post  = rf_enrollment( $rf_pl_key, $rf_pl, array( 'name' => 'Student L', 'email' => 'student.l@example.edu', 'track' => 'design', 'status' => 'Designer Track', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '3', 'answers' => array( $rf_tool => $rf_old_tool ) ) );
+$rf_page     = rf_site_page( $rf_pl );
+ck( 'the stored choice is drawn as an option of its own, selected, under its stored text, escaped',
+	array( false !== strpos( $rf_page, '<option value="' . esc_attr( $rf_old_tool ) . '" selected=\'selected\'>' . esc_html( $rf_old_tool ) . '</option>' ), strpos( $rf_page, '<co>' ) ),
+	array( true, false ) );
+$rf_was = serialize( $GLOBALS['pmeta'][ $rf_pl_post ] );
+rf_site_post( $rf_pl, array( $rf_k_tool => $rf_old_tool ) );
+ck( 'an untouched save keeps it: report-saved, no row, the enrollment byte for byte',
+	array( rf_site_status( $rf_pl ), count( rf_rows( $rf_pl_key ) ), serialize( $GLOBALS['pmeta'][ $rf_pl_post ] ) === $rf_was ),
+	array( 'report-saved', 0, true ) );
+rf_site_post( $rf_pl, array( $rf_k_tool => 'Something typed by hand' ) );
+ck( 'a value that is neither a choice of the list nor the stored text is refused, as today, and the answer stays',
+	array( rf_site_status( $rf_pl ), WPCPM_Enrollments::get( $rf_pl_post )['answers'][ $rf_tool ] ?? null ),
+	array( 'report-rejected', $rf_old_tool ) );
+rf_site_post( $rf_pl, array( $rf_k_tool => 'DevKinsta' ) );
+$rf_page = rf_site_page( $rf_pl );
+ck( 'another choice picked replaces it, and the old choice is drawn no more',
+	array( WPCPM_Enrollments::get( $rf_pl_post )['answers'][ $rf_tool ] ?? null, strpos( $rf_page, 'Local by Flywheel' ) ),
+	array( 'DevKinsta', false ) );
+
+echo "\n=== The form's refusal is drawn as the hours box's is, and the empty team list says nothing of Airtable (People R2) ===\n";
+
+$rf_token = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $rf_pk ), 30 );
+rf_site_post( $rf_pk, array( $rf_k_slack => 'k-locked' ) );
+WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $rf_pk ), $rf_token );
+$rf_page = rf_site_page( $rf_pk );
+ck( 'the site\'s refusal over the form carries the hours box\'s alert class, in the error tone, as an alert',
+	false !== strpos( $rf_page, '<p class="wpcpm-hours__message wpcpm-calls__message wpcpm-calls__message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . $rf_refused . '</p>' ),
+	true );
+$rf_teams_were = get_option( WPCPM_Mentors_Sync::OPT_LOOKUPS );
+delete_option( WPCPM_Mentors_Sync::OPT_LOOKUPS );
+$rf_page = rf_site_page( $rf_pk );
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, $rf_teams_were );
+ck( 'with no team list in site mode the team question says the list is not available yet, and names no Airtable',
+	array( false !== strpos( $rf_page, '>The list of teams is not available yet.</span>' ), strpos( $rf_page, 'read from Airtable' ) ),
+	array( true, false ) );
+
+// A plain refusal kept for one drawing stays plain when the freeze starts before the page is opened again.
+$rf_token = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $rf_ph ), 30 );
+rf_site_post( $rf_ph, array( $rf_k_slack => 'h-plain' ) );
+WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $rf_ph ), $rf_token );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$rf_pages = array( rf_site_page( $rf_ph ), rf_site_page( $rf_ph ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'a refusal of the site\'s, then the freeze: the first drawing shows the typing and lets it go; the second shows what is stored',
+	array( false !== strpos( report_control( $rf_pages[0], $rf_k_slack ), 'value="h-plain"' ), false !== strpos( report_control( $rf_pages[1], $rf_k_slack ), 'value="h-typed"' ) ),
+	array( true, true ) );
+
+echo "\n=== The route draws the enrollment its key names, and the card opens an earlier track read-only (People R2) ===\n";
+
+if ( ! class_exists( 'WP_REST_Response' ) ) {
+	/** Core's answer of a route, as far as the report route builds one. */
+	class WP_REST_Response {
+		public $data;
+		public $status;
+		public function __construct( $data = null, $status = 200 ) {
+			$this->data   = $data;
+			$this->status = $status;
+		}
+		public function get_data() {
+			return $this->data;
+		}
+	}
+}
+// The Institutions module's three classes as the route asks them, declared here and not above, so every check before
+// this one ran with the module not loaded, as it did before: the claim passes or refuses as the suite says, and a
+// member's school is the suite's map.
+if ( ! class_exists( 'WPCPM_Institution_Policy' ) ) {
+	class WPCPM_Institution_Policy {
+		const ACT_VIEW_REPORT = 'view_report';
+	}
+}
+if ( ! class_exists( 'WPCPM_Institution_Roster' ) ) {
+	class WPCPM_Institution_Roster {
+		public static function claim( $record, $action, $type = 'student', $user = null ) {
+			$GLOBALS['rf_claims'][] = $record;
+			return empty( $GLOBALS['rf_claim_passes'] ) ? new WP_Error( 'wpcpm_institution_refused', 'refused' ) : array( 'record' => array(), 'decision' => array() );
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
+	class WPCPM_Institution_Members {
+		public static function institution_of( $user = null ) {
+			$id = null === $user ? get_current_user_id() : ( $user instanceof WP_User ? $user->ID : (int) $user );
+			return $GLOBALS['rf_member_of'][ (int) $id ] ?? '';
+		}
+	}
+}
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+if ( ! function_exists( 'get_avatar_url' ) ) {
+	// Core's, for the portrait of a student whose record names no WordPress.org username.
+	function get_avatar_url( $id_or_email, $args = array() ) {
+		return 'https://example.test/avatar.png';
+	}
+}
+if ( ! function_exists( 'date_i18n' ) ) {
+	// Core's, in English, for the dates the card's Internship duration row writes.
+	function date_i18n( $format, $timestamp = false, $gmt = false ) {
+		return gmdate( '' !== (string) $format ? (string) $format : 'F j, Y', false === $timestamp ? time() : (int) $timestamp );
+	}
+}
+
+/** A mentor record as the fill leaves one: its key, its state, the account its author. */
+function rf_mentor_record( $key, $author, $state ) {
+	$GLOBALS['posts_next_id'] = ( $GLOBALS['posts_next_id'] ?? 500 ) + 1;
+	$post                     = new WP_Post();
+	$post->ID                 = $GLOBALS['posts_next_id'];
+	$post->post_type          = WPCPM_Mentor_Records::POST_TYPE;
+	$post->post_status        = 'private';
+	$post->post_title         = $key;
+	$post->post_author        = (string) (int) $author;
+	$GLOBALS['posts'][ $post->ID ] = $post;
+	$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Mentor_Records::META_KEY ]   = array( $key );
+	$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Mentor_Records::META_STATE ] = array( $state );
+	$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Mentor_Records::META_NAME ]  = array( 'Mentor M' );
+	return $post->ID;
+}
+
+/** The first question a track's form asks that a student types a line into, its column name. */
+function rf_text_column( $track ) {
+	foreach ( WPCPM_Student_Report_Form::fields( $track ) as $name => $spec ) {
+		if ( 'text' === ( $spec['type'] ?? 'text' ) && empty( $spec['read_only'] ) && 'hours' !== ( $spec['group'] ?? '' ) ) {
+			return $name;
+		}
+	}
+	return '';
+}
+
+/** The card's program table and what sits under the identity block, as the card draws it for a student. */
+function rf_profile_of( $sid, $as = 0 ) {
+	rf_new_request();
+	$GLOBALS['uid']  = $as ? $as : $sid;
+	$GLOBALS['caps'] = (bool) $as;
+	$method          = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_program' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+	ob_start();
+	$method->invoke( null, WPCPM_Students_Sync::get_program( $sid ), new WPCPM_Test_Card_Student( $sid ) );
+	$html            = (string) ob_get_clean();
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $html;
+}
+
+/** The route, as an account asks it: the permission, the audience and the body drawn. */
+function rf_route( $record, $as, $manager = false ) {
+	rf_new_request();
+	$GLOBALS['uid']  = $as;
+	$GLOBALS['caps'] = $manager;
+	$allowed         = WPCPM_Student_Report_Form::rest_permission( array( 'record' => $record ) );
+	$audience        = WPCPM_Student_Report_Form::audience_for( $record );
+	$html            = '';
+	if ( $allowed ) {
+		$response = WPCPM_Student_Report_Form::rest_report( array( 'record' => $record ) );
+		$html     = (string) ( $response->get_data()['html'] ?? '' );
+	}
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return array( 'allowed' => $allowed, 'audience' => $audience, 'html' => $html );
+}
+
+// Student E (account 81) holds three enrollments: the current one on the 150-hour track, one dropped out of the 50-hour
+// track, and one graduated from the Developer Track, whose key is the Students Reports ID it was imported from and
+// whose mentor was mentor M (account 85). Each holds its own answer to its own track's first line.
+$rf_e       = 81;
+$rf_e_cur   = 'enrEARLIERCUR0081';
+$rf_e_drp   = 'enrEARLIERDRP0081';
+$rf_e_grd   = 'recREPa000000000A';
+$rf_mkey    = 'mntSITE00000000M1';
+$rf_m       = 85;
+$rf_e_name  = "\u{67B6}\u{7A7A} \u{82B1}\u{5B50}";
+$rf_col_cur = rf_text_column( '150h' );
+$rf_col_drp = rf_text_column( '50h' );
+$rf_col_grd = rf_text_column( 'dev' );
+$rf_e_cur_post = rf_enrollment( $rf_e_cur, $rf_e, array( 'name' => $rf_e_name, 'email' => 'kakuu.hanako@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '5', 'answers' => array( $rf_col_cur => 'cur-answer' ) ) );
+$rf_e_drp_post = rf_enrollment( $rf_e_drp, $rf_e, array( 'name' => $rf_e_name, 'email' => 'kakuu.hanako@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30', 'hours' => '7', 'answers' => array( $rf_col_drp => 'drop-answer' ) ) );
+$rf_e_grd_post = rf_enrollment( $rf_e_grd, $rf_e, array( 'name' => $rf_e_name, 'email' => 'kakuu.hanako@example.org', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'graduated', 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '40', 'mentor' => $rf_mkey, 'institution' => 'recINSTSCHOOLA001', 'answers' => array( $rf_col_grd => 'grad-answer' ) ), array( 'reports' => $rf_e_grd ) );
+$rf_m_post     = rf_mentor_record( $rf_mkey, $rf_m, WPCPM_Mentor_Records::ACTIVE );
+
+ck( 'the three tracks each ask a line of their own, and the Developer Track a question the 150-hour track does not',
+	array( '' !== $rf_col_cur && '' !== $rf_col_drp && '' !== $rf_col_grd, array() !== array_diff_key( WPCPM_Student_Report_Form::fields( 'dev' ), WPCPM_Student_Report_Form::fields( '150h' ) ) ),
+	array( true, true ) );
+$rf_dev_only = (string) ( array_values( array_diff_key( WPCPM_Student_Report_Form::fields( 'dev' ), WPCPM_Student_Report_Form::fields( '150h' ) ) )[0]['label'] ?? '' );
+
+// Off: the card's profile and the route as the copies have them, whatever the record holds. The copies name the
+// graduated track's Students Reports row, as a sync wrote it.
+$GLOBALS['umeta'][ $rf_e ][ WPCPM_Students_Sync::META_PROGRAM ] = array( 'record_id' => $rf_e_grd, 'program' => WPCPM_Program::STATUS_DEV, 'username' => 'kakuuhanako', 'start' => '2025-09-01', 'end' => '2026-01-31' );
+rf_on_site( false );
+ck( 'off, a student with three enrollments on the record: shown_key() is empty and the profile is its drawing before release 2, byte for byte (no fold)',
+	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), sha1( rf_profile_of( $rf_e ) ), sha1( rf_profile_of( $rf_e, 7 ) ) ),
+	array( '', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa' ) );
+$_GET = array( 'wpcpm_enrollment' => $rf_e_drp );
+ck( 'off, with an earlier key asked in the address: shown_key() is still empty and the profile the same',
+	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), sha1( rf_profile_of( $rf_e ) ) ),
+	array( '', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa' ) );
+$_GET = array();
+
+rf_on_site( true );
+
+echo "\n--- shown_key(): the key asked in the address, only when it is one of the student's own ---\n";
+
+ck( 'with nothing asked, shown_key() is enrollment_key(), the current one',
+	array( WPCPM_Student_Report_Form::enrollment_key( $rf_e ), WPCPM_Student_Report_Form::shown_key( $rf_e ) ),
+	array( $rf_e_cur, $rf_e_cur ) );
+$rf_shown = static function ( $asked, $where = 'get' ) use ( $rf_e ) {
+	$_GET  = 'get' === $where ? array( 'wpcpm_enrollment' => $asked ) : array();
+	$_POST = 'post' === $where ? array( 'wpcpm_enrollment' => $asked ) : array();
+	$out   = array( WPCPM_Student_Report_Form::shown_key( $rf_e ), WPCPM_Student_Report_Form::enrollment_key( $rf_e ) );
+	$_GET  = array();
+	$_POST = array();
+	return $out;
+};
+ck( 'an earlier enrollment of the student\'s own asked, padded or not: shown; enrollment_key() stays the server\'s choice',
+	array( $rf_shown( $rf_e_drp ), $rf_shown( " {$rf_e_grd}\n" ) ),
+	array( array( $rf_e_drp, $rf_e_cur ), array( $rf_e_grd, $rf_e_cur ) ) );
+ck( 'another student\'s enrollment, a mentor key, no key at all or a key no enrollment holds: the drawn one',
+	array( $rf_shown( $rf_pa_key )[0], $rf_shown( $rf_mkey )[0], $rf_shown( 'not a key' )[0], $rf_shown( 'enrNOSUCHENROLL01' )[0], $rf_shown( array( $rf_e_drp ) )[0] ),
+	array_fill( 0, 5, $rf_e_cur ) );
+ck( 'the key in the posted fields alone opens nothing', $rf_shown( $rf_e_drp, 'post' )[0], $rf_e_cur );
+
+echo "\n--- The card draws an opened earlier enrollment read-only for everybody ---\n";
+
+$rf_drawn_as = static function ( $asked, $as = 0, $where = 'get' ) use ( $rf_e ) {
+	$_GET  = 'get' === $where && '' !== $asked ? array( 'wpcpm_enrollment' => $asked ) : array();
+	$_POST = 'post' === $where ? array( 'wpcpm_enrollment' => $asked ) : array();
+	$page  = rf_site_page( $rf_e, $as );
+	$_GET  = array();
+	$_POST = array();
+	return $page;
+};
+$rf_cur_page = $rf_drawn_as( '' );
+ck( 'the current enrollment, as before: the form, Save, the hours box, its own answer',
+	array( substr_count( $rf_cur_page, '<form' ) >= 2, false !== strpos( $rf_cur_page, 'Save my report' ), false !== strpos( rf_box_of( $rf_cur_page ), 'Save hours' ), false !== strpos( $rf_cur_page, 'cur-answer' ) ),
+	array( true, true, true, true ) );
+foreach ( array( 'the student' => 0, 'an Administrator' => 7 ) as $rf_who => $rf_as ) {
+	$rf_old_page = $rf_drawn_as( $rf_e_drp, $rf_as );
+	ck( "the dropped one opened, by {$rf_who}: no form, no Save, no hours box, no file input; its own answer and its own hours, read-only, and the disclosure open",
+		array( strpos( $rf_old_page, '<form' ), strpos( $rf_old_page, 'Save my report' ), rf_box_of( $rf_old_page ), strpos( $rf_old_page, 'type="file"' ), false !== strpos( $rf_old_page, 'drop-answer' ), strpos( $rf_old_page, 'cur-answer' ), false !== strpos( $rf_old_page, '<span class="wpcpm-field__value">7</span>' ), false !== strpos( $rf_old_page, '<details class="wpcpm-report__disclosure" open>' ) ),
+		array( false, false, '<div id="hours-box"></div>', false, true, false, true, true ) );
+}
+$rf_grd_page = $rf_drawn_as( $rf_e_grd );
+ck( 'the graduated one opened: its own track\'s questions, its own answer, no form',
+	array( false !== strpos( $rf_grd_page, esc_html( $rf_dev_only ) ), false !== strpos( $rf_grd_page, 'grad-answer' ), strpos( $rf_grd_page, '<form' ) ),
+	array( true, true, false ) );
+ck( 'another student\'s key asked draws the student\'s own current enrollment, as a form',
+	array( false !== strpos( $rf_drawn_as( $rf_pa_key ), 'cur-answer' ), false !== strpos( $rf_drawn_as( $rf_pa_key ), 'Save my report' ) ),
+	array( true, true ) );
+ck( 'an earlier key in the posted fields alone draws the current one, as a form',
+	array( false !== strpos( $rf_drawn_as( $rf_e_drp, 0, 'post' ), 'cur-answer' ), false !== strpos( $rf_drawn_as( $rf_e_drp, 0, 'post' ), 'Save my report' ) ),
+	array( true, true ) );
+
+echo "\n--- No handler reads the asked key ---\n";
+
+$rf_k_cur  = WPCPM_Student_Report_Form::key( $rf_col_cur );
+$rf_before = array( serialize( $GLOBALS['pmeta'][ $rf_e_drp_post ] ), serialize( $GLOBALS['pmeta'][ $rf_e_grd_post ] ) );
+$_GET      = array( 'wpcpm_enrollment' => $rf_e_drp );
+$rf_went   = rf_site_post( $rf_e, array( $rf_k_cur => 'cur-saved' ), '', array( 'wpcpm_enrollment' => $rf_e_drp ) );
+$rf_status = rf_site_status( $rf_e );
+$_GET      = array( 'wpcpm_enrollment' => $rf_e_drp );
+rf_site_post( $rf_e, array( $rf_k_hours => '9' ), 'hours', array( 'wpcpm_enrollment' => $rf_e_drp ) );
+$_GET      = array();
+ck( 'a save and an hours save as the student, the earlier key in the address and in the posted fields: each writes the current enrollment, and the earlier two are byte for byte as they were',
+	array( $rf_status, WPCPM_Enrollments::get( $rf_e_cur_post )['answers'][ $rf_col_cur ] ?? null, WPCPM_Enrollments::get( $rf_e_cur_post )['hours'], array( serialize( $GLOBALS['pmeta'][ $rf_e_drp_post ] ), serialize( $GLOBALS['pmeta'][ $rf_e_grd_post ] ) ) === $rf_before ),
+	array( 'report-saved', 'cur-saved', '9', true ) );
+
+// A refused save's typing is drawn only on the enrollment it was typed for.
+$rf_token = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $rf_e ), 30 );
+rf_site_post( $rf_e, array( $rf_k_cur => 'cur-kept-typing' ) );
+WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $rf_e ), $rf_token );
+$rf_kept_pages = array( $rf_drawn_as( $rf_e_drp ), $rf_drawn_as( '' ) );
+ck( 'typing kept after a refused save: never drawn on an opened earlier enrollment, which leaves it for the current one\'s next drawing',
+	array( strpos( $rf_kept_pages[0], 'cur-kept-typing' ), strpos( $rf_kept_pages[0], $rf_refused ), false !== strpos( report_control( $rf_kept_pages[1], $rf_k_cur ), 'value="cur-kept-typing"' ) ),
+	array( false, false, true ) );
+
+/**
+ * A function's body in a class's source: from its declaration to the closing brace at its indent.
+ *
+ * @param string $source The file.
+ * @param string $name   The function's name.
+ * @return string '' when the file holds no such function.
+ */
+function rf_body_of( $source, $name ) {
+	if ( ! preg_match( '/\n\t(?:public |private |protected )?(?:static )?function ' . preg_quote( $name, '/' ) . '\(/', $source, $m, PREG_OFFSET_CAPTURE ) ) {
+		return '';
+	}
+	$from = $m[0][1];
+	$to   = strpos( $source, "\n\t}\n", $from );
+	return substr( $source, $from, false === $to ? null : $to - $from );
+}
+$rf_source  = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php' );
+$rf_reached = array();
+$rf_queue   = array( 'handle_save', 'handle_image_remove' );
+while ( $rf_queue ) {
+	$rf_fn = array_shift( $rf_queue );
+	if ( isset( $rf_reached[ $rf_fn ] ) ) {
+		continue;
+	}
+	$rf_reached[ $rf_fn ] = rf_body_of( $rf_source, $rf_fn );
+	preg_match_all( '/self::([a-z_]+)\(/', $rf_reached[ $rf_fn ], $rf_calls );
+	foreach ( $rf_calls[1] as $rf_call ) {
+		$rf_queue[] = $rf_call;
+	}
+}
+ck( 'the source: the two handlers and every function of the class they call name neither shown_key() nor the asked key',
+	array(
+		count( $rf_reached ) > 10,
+		isset( $rf_reached['record_of'], $rf_reached['save_on_site'], $rf_reached['remove_on_site'], $rf_reached['track_of'] ),
+		array_keys( array_filter( $rf_reached, static function ( $body ) { return false !== strpos( $body, 'shown_key(' ) || false !== strpos( $body, 'shown_of(' ) || false !== strpos( $body, 'wpcpm_enrollment' ) || false !== strpos( $body, 'ARG_ENROLLMENT' ); } ) ),
+		false !== strpos( $rf_source, 'public static function shown_key(' ),
+	),
+	array( true, true, array(), true ) );
+
+echo "\n--- Earlier tracks, under the identity block of My profile ---\n";
+
+// Student F (account 82) holds one enrollment.
+$rf_f = 82;
+rf_enrollment( 'enrONLYONETRACK82', $rf_f, array( 'name' => 'Student F', 'email' => 'student.f@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01' ) );
+ck( 'one enrollment: no Earlier tracks', strpos( rf_profile_of( $rf_f ), 'Earlier tracks' ), false );
+
+$rf_names   = WPCPM_Program::labels();
+$rf_profile = rf_profile_of( $rf_e );
+$rf_fold    = substr( $rf_profile, (int) strpos( $rf_profile, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ) );
+$rf_fold    = substr( $rf_fold, 0, (int) strpos( $rf_fold, '</details>' ) + 10 );
+$rf_open_of = static function ( $key ) use ( $rf_e ) {
+	return add_query_arg( 'wpcpm_enrollment', $key, WPCPM_Students_Dashboard::card_url( $rf_e ) ) . '#wpcpm-report-form';
+};
+$rf_open_link = static function ( $key, $name, $dates ) use ( $rf_open_of ) {
+	return '<a href="' . $rf_open_of( $key ) . '">Open<span class="screen-reader-text"> ' . esc_html( $name . ', ' . $dates ) . '</span></a>';
+};
+ck( 'three enrollments: one fold, Earlier tracks, after the identity block and before the table, listing the two not drawn',
+	array(
+		substr_count( $rf_profile, 'Earlier tracks' ),
+		strpos( $rf_profile, '<p class="wpcpm-student__name">' ) < strpos( $rf_profile, 'Earlier tracks' ) && strpos( $rf_profile, 'Earlier tracks' ) < strpos( $rf_profile, '<table class="wpcpm-student__table">' ),
+		substr_count( $rf_fold, '<li class="wpcpm-ui-folds__item">' ),
+		strpos( $rf_fold, $rf_e_cur ),
+	),
+	array( 1, true, 2, false ) );
+ck( 'each row, newest first after the current one: the track\'s name, the state\'s word as a tag in its tone, the dates as the Internship duration row writes them, and Open, a link of the card\'s own naming the track and its dates for a screen reader',
+	array(
+		false !== strpos( $rf_fold, esc_html( $rf_names[ WPCPM_Program::STATUS_50H ] ?? WPCPM_Program::STATUS_50H ) ),
+		false !== strpos( $rf_fold, WPCPM_UI::tag( WPCPM_Enrollment_States::words( 'dropped_out' ), WPCPM_Enrollment_States::tone( 'dropped_out' ) ) ),
+		false !== strpos( $rf_fold, esc_html( WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ) ),
+		false !== strpos( $rf_fold, $rf_open_link( $rf_e_drp, $rf_names[ WPCPM_Program::STATUS_50H ] ?? WPCPM_Program::STATUS_50H, WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ) ),
+		false !== strpos( $rf_fold, esc_html( $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV ) ),
+		false !== strpos( $rf_fold, WPCPM_UI::tag( WPCPM_Enrollment_States::words( 'graduated' ), WPCPM_Enrollment_States::tone( 'graduated' ) ) ),
+		false !== strpos( $rf_fold, esc_html( WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
+		false !== strpos( $rf_fold, $rf_open_link( $rf_e_grd, $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV, WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
+		array( WPCPM_Enrollment_States::words( 'dropped_out' ), WPCPM_Enrollment_States::words( 'graduated' ) ),
+		strpos( $rf_fold, $rf_e_drp ) < strpos( $rf_fold, $rf_e_grd ),
+		substr_count( $rf_fold, '<p class="wpcpm-student__earlier">' ),
+	),
+	array( true, true, true, true, true, true, true, true, array( 'Dropped out', 'Graduated' ), true, 2 ) );
+ck( 'an Administrator viewing the card sees the same fold, its Open links keeping the student viewed',
+	array( substr_count( rf_profile_of( $rf_e, 7 ), 'Earlier tracks' ), false !== strpos( rf_profile_of( $rf_e, 7 ), 'wpcpm_student_view=' . $rf_e ) ),
+	array( 1, true ) );
+
+echo "\n--- The route by key ---\n";
+
+$GLOBALS['rf_claims']       = array();
+$GLOBALS['rf_claim_passes'] = false;
+$GLOBALS['rf_member_of']    = array();
+$rf_list = static function () use ( $rf_m ) {
+	$GLOBALS['uid'] = $rf_m;
+	$keys           = array_column( WPCPM_Mentors_Dashboard::get_mentees( $rf_m ), 'record_id' );
+	$GLOBALS['uid'] = 0;
+	return $keys;
+};
+$rf_settings_were = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
+// The past statuses left out of the mentors' lists, so the graduated track is on no list and only the mentor record
+// can open it.
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['past_statuses'] = array();
+$rf_route_m = rf_route( $rf_e_grd, $rf_m );
+ck( 'mentor M, active, of the graduated track and not on M\'s list: the route answers it, audience mentor, its own track\'s questions, no form',
+	array( in_array( $rf_e_grd, $rf_list(), true ), $rf_route_m['allowed'], $rf_route_m['audience'], false !== strpos( $rf_route_m['html'], 'grad-answer' ), false !== strpos( $rf_route_m['html'], esc_html( $rf_dev_only ) ), strpos( $rf_route_m['html'], '<form' ) ),
+	array( false, true, 'mentor', true, true, false ) );
+ck( 'padded, the same', rf_route( " {$rf_e_grd}\t", $rf_m ), $rf_route_m );
+ck( 'mentor M of the earlier track asking the current one, whose mentor M is not: false', rf_route( $rf_e_cur, $rf_m )['allowed'], false );
+$GLOBALS['pmeta'][ $rf_m_post ][ WPCPM_Mentor_Records::META_STATE ] = array( WPCPM_Mentor_Records::INACTIVE );
+ck( 'M\'s record inactive: false, and never read as a mentor', array( rf_route( $rf_e_grd, $rf_m )['allowed'], rf_route( $rf_e_grd, $rf_m )['audience'] ), array( false, 'institution' ) );
+$GLOBALS['pmeta'][ $rf_m_post ][ WPCPM_Mentor_Records::META_STATE ] = array( WPCPM_Mentor_Records::ACTIVE );
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $rf_settings_were;
+
+$rf_route_mk = rf_route( $rf_mkey, $rf_m );
+$rf_route_ak = rf_route( $rf_mkey, 7, true );
+ck( 'M\'s own mentor key on the route: false for M; an Administrator is let in and the route draws no student',
+	array( $rf_route_mk['allowed'], $rf_route_ak['allowed'], false !== strpos( $rf_route_ak['html'], 'That student has no account on this site yet, so there is no report to show.' ), strpos( $rf_route_ak['html'], 'grad-answer' ), strpos( $rf_route_ak['html'], 'wpcpm-report__body' ) ),
+	array( false, true, true, false, false ) );
+
+$rf_route_ad = rf_route( $rf_e_drp, 7, true );
+ck( 'an Administrator reading the dropped one: read-only, its own track\'s questions and answer and hours, no form; padded the same',
+	array( $rf_route_ad['allowed'], $rf_route_ad['audience'], false !== strpos( $rf_route_ad['html'], 'drop-answer' ), strpos( $rf_route_ad['html'], 'cur-answer' ), strpos( $rf_route_ad['html'], '<form' ), false !== strpos( $rf_route_ad['html'], '<span class="wpcpm-field__value">7</span>' ), rf_route( "  {$rf_e_drp} ", 7, true ) === $rf_route_ad ),
+	array( true, 'manager', true, false, false, true, true ) );
+
+// Student G (account 83) is at School B now; the old Students ID the claim is made on is the one their enrollment came
+// from. A member of School A (account 86) and one of School B (account 87); the claim passes for both.
+$rf_g       = 83;
+$rf_g_stu   = 'recSTUb000000000B';
+rf_enrollment( 'enrSCHOOLB0000083', $rf_g, array( 'name' => 'Student G', 'email' => 'student.g@example.edu', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'institution' => 'recINSTSCHOOLB001', 'answers' => array( $rf_col_cur => 'g-answer' ) ), array( 'students' => $rf_g_stu ) );
+$GLOBALS['rf_member_of']    = array( 86 => 'recINSTSCHOOLA001', 87 => 'recINSTSCHOOLB001' );
+$GLOBALS['rf_claim_passes'] = true;
+$rf_route_a = rf_route( $rf_g_stu, 86 );
+$rf_route_b = rf_route( $rf_g_stu, 87 );
+ck( 'a member of School A with the old Students ID of a student now at School B: false, though the claim passes; a member of School B reads it, as an institution',
+	array( $rf_route_a['allowed'], $rf_route_b['allowed'], $rf_route_b['audience'], false !== strpos( $rf_route_b['html'], 'g-answer' ) ),
+	array( false, true, 'institution', true ) );
+$GLOBALS['rf_member_of'][86] = '';
+ck( 'a member with no school: false', rf_route( $rf_g_stu, 86 )['allowed'], false );
+$GLOBALS['rf_claim_passes'] = false;
+ck( 'the claim refused: false for School B\'s member too', rf_route( $rf_g_stu, 87 )['allowed'], false );
+$GLOBALS['rf_member_of'] = array();
+
+echo "\n--- A mentor reads over the route only as the enrollment's own mentor, by an active record ---\n";
+
+// Mentor N (account 88, active record mntSITE00000000N1) mentors students 101 and 102 now; student 101's earlier track
+// was mentor M's; student 103's track is mentor M's and on nobody's list of N's.
+$rf_n     = 88;
+$rf_nkey  = 'mntSITE00000000N1';
+$rf_n_post = rf_mentor_record( $rf_nkey, $rf_n, WPCPM_Mentor_Records::ACTIVE );
+rf_enrollment( 'enrMENTEENOW00101', 101, array( 'name' => 'Student P', 'email' => 'student.p@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'mentor' => $rf_nkey, 'answers' => array( $rf_col_cur => 'p-now-answer' ) ) );
+rf_enrollment( 'enrMENTEEOLD00101', 101, array( 'name' => 'Student P', 'email' => 'student.p@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30', 'mentor' => $rf_mkey, 'answers' => array( $rf_col_drp => 'p-old-answer' ) ) );
+rf_enrollment( 'enrMENTEENOW00102', 102, array( 'name' => 'Student Q', 'email' => 'student.q@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'mentor' => $rf_nkey ) );
+rf_enrollment( 'enrNOTMENTEE00103', 103, array( 'name' => 'Student R', 'email' => 'student.r3@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'mentor' => $rf_mkey, 'answers' => array( $rf_col_cur => 'r-secret-answer' ) ) );
+// The 150-hour track's status on the mentors' current list, so N's list holds the two.
+$rf_settings_were = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['student_statuses'] = array( WPCPM_Program::STATUS_150H );
+// The views keep one scan of the record a request while nothing is written, and the post stand-ins above move no
+// last-changed mark: the scan is let go here, as a write would let it go.
+$rf_scans = new ReflectionProperty( 'WPCPM_People_Views', 'scans' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$rf_scans->setAccessible( true );
+}
+$rf_scans->setValue( null, array() );
+$GLOBALS['uid'] = $rf_n;
+$rf_n_list      = array_column( WPCPM_Mentors_Dashboard::get_mentees( $rf_n ), 'record_id' );
+$GLOBALS['uid'] = 0;
+sort( $rf_n_list );
+$rf_route_r = rf_route( 'enrNOTMENTEE00103', $rf_n );
+ck( 'N with a list of two asks for a third student\'s enrollment: refused, and none of that student\'s answers comes back',
+	array( $rf_n_list, $rf_route_r['allowed'], $rf_route_r['audience'], strpos( serialize( $rf_route_r ), 'r-secret-answer' ) ),
+	array( array( 'enrMENTEENOW00101', 'enrMENTEENOW00102' ), false, 'institution', false ) );
+ck( 'N asks for the earlier track of their own student 101, which M mentored: refused; 101\'s track N mentors: allowed, as mentor',
+	array( rf_route( 'enrMENTEEOLD00101', $rf_n )['allowed'], rf_route( 'enrMENTEENOW00101', $rf_n )['allowed'], rf_route( 'enrMENTEENOW00101', $rf_n )['audience'], false !== strpos( rf_route( 'enrMENTEENOW00101', $rf_n )['html'], 'p-now-answer' ) ),
+	array( false, true, 'mentor', true ) );
+$GLOBALS['pmeta'][ $rf_n_post ][ WPCPM_Mentor_Records::META_STATE ] = array( WPCPM_Mentor_Records::INACTIVE );
+ck( 'N\'s record inactive: N\'s own student\'s track is refused too', rf_route( 'enrMENTEENOW00101', $rf_n )['allowed'], false );
+$GLOBALS['pmeta'][ $rf_n_post ][ WPCPM_Mentor_Records::META_STATE ] = array( WPCPM_Mentor_Records::ACTIVE );
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $rf_settings_were;
+
+echo "\n--- Typing a freeze kept is not taken by opening another track ---\n";
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+rf_site_post( $rf_e, array( $rf_k_cur => 'freeze-kept-typing' ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$rf_after_freeze = array( $rf_drawn_as( $rf_e_drp ), $rf_drawn_as( '' ), $rf_drawn_as( '' ) );
+ck( 'kept by a freeze, the freeze lifted: an earlier track opened and drawn shows none of it and takes none; the current card then draws it once',
+	array( strpos( $rf_after_freeze[0], 'freeze-kept-typing' ), false !== strpos( report_control( $rf_after_freeze[1], $rf_k_cur ), 'value="freeze-kept-typing"' ), strpos( $rf_after_freeze[2], 'freeze-kept-typing' ) ),
+	array( false, true, false ) );
+
+echo "\n--- An opened track says what it is, and how to close it ---\n";
+
+$rf_note      = 'This is the student&#039;s own report, so it is shown here but not editable.';
+$rf_close_of  = static function ( $as ) use ( $rf_e ) {
+	$GLOBALS['uid']  = $as ? $as : $rf_e;
+	$GLOBALS['caps'] = (bool) $as;
+	$url             = WPCPM_Students_Dashboard::card_url( $rf_e ) . '#wpcpm-report-form';
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $url;
+};
+$rf_drp_name  = $rf_names[ WPCPM_Program::STATUS_50H ] ?? WPCPM_Program::STATUS_50H;
+$rf_shown_line = static function ( $as ) use ( $rf_drp_name, $rf_close_of ) {
+	return '<p class="wpcpm-student__note">' . esc_html( 'This is the report for ' . $rf_drp_name . ' (Dropped out). It is shown for reading and cannot be changed.' ) . ' <a href="' . $rf_close_of( $as ) . '">Close<span class="screen-reader-text"> ' . esc_html( $rf_drp_name ) . '</span></a></p>';
+};
+foreach ( array( 'the student' => 0, 'an Administrator' => 7 ) as $rf_who => $rf_as ) {
+	$rf_opened = $rf_drawn_as( $rf_e_drp, $rf_as );
+	ck( "the dropped one opened, by {$rf_who}: the line naming the track and its state, with Close to the card without the argument, at the form; the old note not drawn",
+		array( substr_count( $rf_opened, $rf_shown_line( $rf_as ) ), strpos( $rf_opened, $rf_note ), strpos( $rf_shown_line( $rf_as ), 'wpcpm_enrollment' ), false !== strpos( $rf_shown_line( $rf_as ), '#wpcpm-report-form' ) ),
+		array( 1, false, false, true ) );
+}
+ck( 'the line\'s words, letter for letter, for a track whose name is a label: "This is the report for <track> (Dropped out). It is shown for reading and cannot be changed."',
+	false !== strpos( $rf_drawn_as( $rf_e_drp ), esc_html( 'This is the report for ' . $rf_drp_name . ' (Dropped out). It is shown for reading and cannot be changed.' ) ), true );
+ck( 'the old note stays where it is drawn today: over the route for a mentor and for an Administrator reading the current report, and on no current card',
+	array( false !== strpos( rf_route( 'enrMENTEENOW00101', $rf_n )['html'], $rf_note ), false !== strpos( rf_route( $rf_e_cur, 7, true )['html'], $rf_note ), strpos( rf_route( $rf_e_cur, 7, true )['html'], 'This is the report for' ), strpos( $rf_drawn_as( '' ), $rf_note ), strpos( $rf_drawn_as( '' ), 'This is the report for' ) ),
+	array( true, true, false, false, false ) );
+
+$_GET        = array( 'wpcpm_enrollment' => $rf_e_drp );
+$rf_open_now = rf_profile_of( $rf_e );
+$_GET        = array();
+ck( 'in the fold the open track\'s row draws no Open and is the current item; the other row keeps its Open',
+	array(
+		1 === preg_match( '#<li class="wpcpm-ui-folds__item" aria-current="true"><p class="wpcpm-student__earlier">[^<]*<span class="wpcpm-student__earlier-name">' . preg_quote( esc_html( $rf_drp_name ), '#' ) . '</span>(?:(?!</li>).)*</li>#s', $rf_open_now, $rf_open_row ),
+		false !== strpos( $rf_open_row[0] ?? '', '<a ' ),
+		substr_count( $rf_open_now, 'aria-current' ),
+		false !== strpos( $rf_open_now, $rf_open_link( $rf_e_grd, $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV, WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
+	),
+	array( true, false, 1, true ) );
+
+// Student W (account 104): enrolled now, a registration waiting for a decision, one marked Spam and one dropped out.
+$rf_w = 104;
+rf_enrollment( 'enrWAITINGCUR0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'answers' => array( $rf_col_cur => 'w-cur-answer' ) ) );
+rf_enrollment( 'enrWAITINGREG0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'registered', 'current' => '', 'start' => '2026-08-01', 'answers' => array( $rf_col_drp => 'w-reg-answer' ) ) );
+rf_enrollment( 'enrWAITINGSPM0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'spam', 'start' => '2026-07-01', 'answers' => array( $rf_col_grd => 'w-spam-answer' ) ) );
+rf_enrollment( 'enrWAITINGDRP0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
+$rf_w_fold = rf_profile_of( $rf_w );
+$rf_w_page = static function ( $asked ) use ( $rf_w ) {
+	$_GET = array( 'wpcpm_enrollment' => $asked );
+	$out  = array( WPCPM_Student_Report_Form::shown_key( $rf_w ), rf_site_page( $rf_w ) );
+	$_GET = array();
+	return $out;
+};
+ck( 'a registration waiting for a decision and a spam one: neither in the fold (the dropped one is), and neither opened by its key, which draws the current card',
+	array(
+		WPCPM_Student_Report_Form::enrollment_key( $rf_w ),
+		substr_count( $rf_w_fold, '<li class="wpcpm-ui-folds__item"' ),
+		strpos( $rf_w_fold, 'enrWAITINGREG0104' ), strpos( $rf_w_fold, 'enrWAITINGSPM0104' ), false !== strpos( $rf_w_fold, 'enrWAITINGDRP0104' ),
+		$rf_w_page( 'enrWAITINGREG0104' )[0], false !== strpos( $rf_w_page( 'enrWAITINGREG0104' )[1], 'Save my report' ), strpos( $rf_w_page( 'enrWAITINGREG0104' )[1], 'w-reg-answer' ),
+		$rf_w_page( 'enrWAITINGSPM0104' )[0], strpos( $rf_w_page( 'enrWAITINGSPM0104' )[1], 'w-spam-answer' ),
+		$rf_w_page( 'enrWAITINGDRP0104' )[0],
+	),
+	array( 'enrWAITINGCUR0104', 1, false, false, true, 'enrWAITINGCUR0104', true, false, 'enrWAITINGCUR0104', false, 'enrWAITINGDRP0104' ) );
+
+// Student T (account 105): two earlier enrollments on one track, told apart by their dates.
+$rf_t = 105;
+rf_enrollment( 'enrSAMETRACKC0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01' ) );
+rf_enrollment( 'enrSAMETRACKA0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
+rf_enrollment( 'enrSAMETRACKB0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2025-02-01', 'end' => '2025-04-30' ) );
+preg_match_all( '#>Open<span class="screen-reader-text">([^<]*)</span></a>#', rf_profile_of( $rf_t ), $rf_t_names );
+ck( 'two enrollments on one track: each Open has its own accessible name, the track\'s name and its dates',
+	array( count( $rf_t_names[1] ), count( array_unique( $rf_t_names[1] ) ), $rf_t_names[1][0] ?? '', $rf_t_names[1][1] ?? '' ),
+	array( 2, 2, ' ' . esc_html( $rf_drp_name . ', ' . WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ), ' ' . esc_html( $rf_drp_name . ', ' . WPCPM_Mentors_Dashboard::format_dates( '2025-02-01', '2025-04-30' ) ) ) );
+
+echo "\n--- A member with no school, an enrollment with none ---\n";
+
+rf_enrollment( 'enrNOSCHOOL000106', 106, array( 'name' => 'Student U', 'email' => 'student.u@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'institution' => '' ) );
+$GLOBALS['rf_member_of']    = array( 86 => '' );
+$GLOBALS['rf_claim_passes'] = true;
+ck( 'a member whose school is unknown never matches an enrollment that names no school, though the claim passes', rf_route( 'enrNOSCHOOL000106', 86 )['allowed'], false );
+$GLOBALS['rf_claim_passes'] = false;
+$GLOBALS['rf_member_of']    = array();
+
+echo "\n--- Not continuing from the registration, and a state nobody knows ---\n";
+
+// Student V (account 107): enrolled now; one Not continuing closed straight from Waiting for a decision (declined), one
+// closed from Enrolled (a track begun), and one at a state the states class does not hold.
+$rf_v = 107;
+rf_enrollment( 'enrSTATESCUR00107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'answers' => array( $rf_col_cur => 'v-cur-answer' ) ) );
+rf_enrollment( 'enrDECLINEDNMF107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'not_moving_forward', 'closed_from' => 'registered', 'start' => '2026-06-01', 'answers' => array( $rf_col_drp => 'v-declined-answer' ) ) );
+rf_enrollment( 'enrBEGUNNMF000107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'not_moving_forward', 'closed_from' => 'enrolled', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
+rf_enrollment( 'enrMADEUPSTATE107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'on_a_long_holiday', 'start' => '2025-09-01', 'answers' => array( $rf_col_grd => 'v-madeup-answer' ) ) );
+$rf_v_fold   = rf_profile_of( $rf_v );
+$rf_v_shown  = static function ( $asked ) use ( $rf_v ) {
+	$_GET = array( 'wpcpm_enrollment' => $asked );
+	$out  = array( WPCPM_Student_Report_Form::shown_key( $rf_v ), rf_site_page( $rf_v ) );
+	$_GET = array();
+	return $out;
+};
+ck( 'Not continuing closed straight from Waiting for a decision: neither listed nor opened by its key (the current card is drawn); one closed from Enrolled beside it is listed and opened',
+	array(
+		strpos( $rf_v_fold, 'enrDECLINEDNMF107' ), $rf_v_shown( 'enrDECLINEDNMF107' )[0], strpos( $rf_v_shown( 'enrDECLINEDNMF107' )[1], 'v-declined-answer' ),
+		false !== strpos( $rf_v_fold, 'enrBEGUNNMF000107' ), $rf_v_shown( 'enrBEGUNNMF000107' )[0],
+	),
+	array( false, 'enrSTATESCUR00107', false, true, 'enrBEGUNNMF000107' ) );
+ck( 'a state the states class does not hold: not listed, and not opened by its key',
+	array( strpos( $rf_v_fold, 'enrMADEUPSTATE107' ), $rf_v_shown( 'enrMADEUPSTATE107' )[0], strpos( $rf_v_shown( 'enrMADEUPSTATE107' )[1], 'v-madeup-answer' ), substr_count( $rf_v_fold, '<li class="wpcpm-ui-folds__item"' ) ),
+	array( false, 'enrSTATESCUR00107', false, 1 ) );
+
+echo "\n--- Over the route an earlier track keeps the old note ---\n";
+
+$rf_route_note = rf_route( $rf_e_grd, $rf_m );
+ck( 'mentor M reading the earlier track they mentored: the old note, and neither the opened track\'s line nor Close',
+	array( $rf_route_note['allowed'], false !== strpos( $rf_route_note['html'], $rf_note ), strpos( $rf_route_note['html'], 'This is the report for' ), strpos( $rf_route_note['html'], '>Close<' ) ),
+	array( true, true, false, false ) );
+
+echo "\n--- The Administrators' link waits for the view it names ---\n";
+
+require_once __DIR__ . '/../includes/modules/class-wpcpm-administrators-dashboard.php';
+$rf_link_of = static function ( $sid ) {
+	rf_new_request();
+	$GLOBALS['uid']  = 7;
+	$GLOBALS['caps'] = true;
+	$method          = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_enrollment_link' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+	// What the call throws is caught and answered as the check's value, so a failure is named by the check and the
+	// suite runs on.
+	ob_start();
+	try {
+		$method->invoke( null, new WP_User( $sid ) );
+		$html = (string) ob_get_clean();
+	} catch ( Throwable $thrown ) {
+		ob_end_clean();
+		$html = 'threw: ' . get_class( $thrown ) . ': ' . $thrown->getMessage();
+	}
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $html;
+};
+// The Administrator Dashboard's page published (page 77, the one page the stand-ins above publish), so its address
+// is not what holds the link back.
+$GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] = 77;
+// The Students view exists (People release 2): the card's link to the enrollment is drawn, at the view's address.
+ck( 'the real Administrator Dashboard, with an address of its own and its Students view: the link to the enrollment card is drawn, at the view\'s address',
+	array( '' !== WPCPM_Administrators_Dashboard::page_url(), defined( 'WPCPM_Administrators_Dashboard::VIEW_STUDENTS' ), $rf_link_of( $rf_e ) ),
+	array( true, true, '<p class="wpcpm-student__note"><a href="https://example.test/student-report-card/?wpcpm_view=students&wpcpm_enrollment=enrEARLIERCUR0081">Open the enrollment card</a></p>' ) );
+unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
+
+ck( 'after every save, refusal and kept typing above, the answer typed is in no history row, outcome, view or option', rf_leaked( 'Am scris' ), false );
+rf_on_site( false );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

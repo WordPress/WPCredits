@@ -14,6 +14,10 @@ defined( 'ABSPATH' ) || exit;
  * makes, so the two can never give different answers (T2b's decision 2). What is added here is
  * everything only Airtable can answer: whether a column exists and what type it is, how many
  * columns the table would hold afterward, and whether the track's status is a `Status` choice.
+ *
+ * Once the site keeps the students' and mentors' record (`WPCPM_People::on_site()`), a track's answers are kept on
+ * the enrollment by column name, so a question needs no column: the preflight, the run and the check ask Airtable
+ * nothing, and the store's rules and the Learn course are asked as before.
  */
 final class WPCPM_Track_Publish {
 
@@ -152,6 +156,11 @@ final class WPCPM_Track_Publish {
 			);
 		}
 
+		// The site keeps the record: no client is made and no schema read. Every question is ready as it stands.
+		if ( self::site_mode() ) {
+			return self::site_answer( $definition, $refusals, $warnings );
+		}
+
 		$settings = WPCPM_Settings::get();
 		$client   = new WPCPM_Airtable();
 		$schema   = $client->fetch_schema();
@@ -265,26 +274,7 @@ final class WPCPM_Track_Publish {
 			}
 		}
 
-		// Whether the link resolves to a course, asked of the Learn client, which keeps its own
-		// day's cache (decision 30). A warning at worst: the link is shown to students and publishing
-		// never depends on it, so a private or moved course must not stop a track going live (7.1).
-		$course_url = isset( $definition['course_url'] ) ? (string) $definition['course_url'] : '';
-
-		if ( '' !== $course_url ) {
-			$course = WPCPM_Learn::resolve( $course_url );
-
-			if ( is_wp_error( $course ) ) {
-				$warnings[] = self::finding(
-					'course_unreachable',
-					'',
-					sprintf(
-						/* translators: %s: why the link did not resolve. */
-						__( 'The Learn course link did not resolve to a course: %s The link still publishes: it is shown to students, and a course that is private or moved is worth checking.', 'wpcredits-program-manager' ),
-						$course->get_error_message()
-					)
-				);
-			}
-		}
+		$warnings = array_merge( $warnings, self::course_warnings( $definition ) );
 
 		return self::answer(
 			$refusals,
@@ -303,6 +293,90 @@ final class WPCPM_Track_Publish {
 				'definition' => $definition,
 			)
 		);
+	}
+
+	/**
+	 * Whether the Learn course link resolves to a course, asked of the Learn client, which keeps its own day's cache
+	 * (decision 30). A warning at worst: the link is shown to students and publishing never depends on it, so a
+	 * private or moved course must not stop a track going live (7.1).
+	 *
+	 * @param array $definition The track definition.
+	 * @return array The warning, or none.
+	 */
+	private static function course_warnings( array $definition ) {
+		$course_url = isset( $definition['course_url'] ) ? (string) $definition['course_url'] : '';
+
+		if ( '' === $course_url ) {
+			return array();
+		}
+
+		$course = WPCPM_Learn::resolve( $course_url );
+
+		if ( ! is_wp_error( $course ) ) {
+			return array();
+		}
+
+		return array(
+			self::finding(
+				'course_unreachable',
+				'',
+				sprintf(
+					/* translators: %s: why the link did not resolve. */
+					__( 'The Learn course link did not resolve to a course: %s The link still publishes: it is shown to students, and a course that is private or moved is worth checking.', 'wpcredits-program-manager' ),
+					$course->get_error_message()
+				)
+			),
+		);
+	}
+
+	/**
+	 * The preflight's answer once the site keeps the record: the keys the publish screen reads, with no Airtable
+	 * finding. No column to create, every question ready in the definition's order, no column count (so the screen
+	 * prints none), both `Status` choices `ok`, since the site holds the track's status itself.
+	 *
+	 * @param array $definition The track definition.
+	 * @param array $refusals   The store's refusals.
+	 * @param array $warnings   The warnings so far.
+	 * @return array
+	 */
+	private static function site_answer( array $definition, array $refusals, array $warnings ) {
+		$ready = array();
+
+		foreach ( array_keys( isset( $definition['questions'] ) ? (array) $definition['questions'] : array() ) as $column ) {
+			$ready[] = (string) $column;
+		}
+
+		return self::answer(
+			$refusals,
+			array_merge( $warnings, self::course_warnings( $definition ) ),
+			array(
+				'columns'    => array(
+					'create' => array(),
+					'ready'  => $ready,
+					'detail' => array(),
+				),
+				'choices'    => array(
+					'reports'  => 'ok',
+					'students' => 'ok',
+				),
+				'fields'     => array(
+					'now'   => 0,
+					'after' => 0,
+				),
+				'definition' => $definition,
+			)
+		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`, release 2): publishing
+	 * then makes and reads no Airtable column. False when the reader is not loaded, for the suites that load this
+	 * file on its own.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -326,6 +400,9 @@ final class WPCPM_Track_Publish {
 	 * PUBLISH-LEARN-3). Only a preflight read in this request may be handed over: one kept or
 	 * posted would judge a base and a draft that are no longer there. With none, it is read here.
 	 *
+	 * Once the site keeps the record a run creates no column, whatever the preflight it is handed lists, and reads no
+	 * schema: it puts the judged draft live under the same lock (`publish_on_site()`).
+	 *
 	 * @param int        $post_id The track.
 	 * @param int        $user_id Who pressed Publish, for the log; 0 for the current user.
 	 * @param array|null $flight  A preflight of this track read in this request, as `preflight()`
@@ -340,6 +417,10 @@ final class WPCPM_Track_Publish {
 			$first = isset( $flight['refusals'][0]['message'] ) ? (string) $flight['refusals'][0]['message'] : '';
 
 			return new WP_Error( 'wpcpm_track_preflight', $first, array( 'refusals' => isset( $flight['refusals'] ) ? (array) $flight['refusals'] : array() ) );
+		}
+
+		if ( self::site_mode() ) {
+			return self::publish_on_site( $post_id, $user_id, $flight );
 		}
 
 		// Not a diff against `$landed`: `create` already reflects a schema read taken moments ago,
@@ -450,6 +531,39 @@ final class WPCPM_Track_Publish {
 
 		return array(
 			'created'   => $landed,
+			'published' => true,
+		);
+	}
+
+	/**
+	 * Put a track live once the site keeps the record: the judged draft handed to the store under the publish lock,
+	 * and no column. The record of columns an earlier run made (`META_RUN`) is left as it is, for a run after the way
+	 * back to carry into its log.
+	 *
+	 * @param int   $post_id The track.
+	 * @param int   $user_id Who pressed Publish, for the log; 0 for the current user.
+	 * @param array $flight  The preflight the run was judged on.
+	 * @return array|WP_Error `created` (none) and `published`, or why nothing was published.
+	 */
+	private static function publish_on_site( $post_id, $user_id, array $flight ) {
+		if ( ! self::acquire_lock() ) {
+			return new WP_Error( 'wpcpm_track_publish_running', __( 'Another track is being published right now. Wait for that to finish and try again.', 'wpcredits-program-manager' ) );
+		}
+
+		$definition = isset( $flight['definition'] ) && is_array( $flight['definition'] ) ? $flight['definition'] : null;
+
+		try {
+			$published = WPCPM_Track_Store::publish( $post_id, $user_id, $definition );
+		} finally {
+			delete_option( self::OPT_LOCK );
+		}
+
+		if ( is_wp_error( $published ) ) {
+			return $published;
+		}
+
+		return array(
+			'created'   => array(),
 			'published' => true,
 		);
 	}
@@ -601,21 +715,24 @@ final class WPCPM_Track_Publish {
 		$held = WPCPM_Students_Sync::count_on_status( $status );
 
 		if ( $held > 0 ) {
-			return new WP_Error(
-				'wpcpm_track_in_use',
-				sprintf(
-					/* translators: 1: how many students, 2: the track's status. */
-					_n(
-						'%1$d student is on this track in Airtable, and unpublishing it would leave their Student Report Card with no form on it. Move them off "%2$s" first.',
-						'%1$d students are on this track in Airtable, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "%2$s" first.',
-						$held,
-						'wpcredits-program-manager'
-					),
+			// Once the site keeps the record the students are on the track on the site, not in Airtable.
+			$sentence = self::site_mode()
+				/* translators: 1: how many students, 2: the track's status. */
+				? _n(
+					'%1$d student is on this track, and unpublishing it would leave their Student Report Card with no form on it. Move them off "%2$s" first.',
+					'%1$d students are on this track, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "%2$s" first.',
 					$held,
-					$status
-				),
-				array( 'students' => $held )
-			);
+					'wpcredits-program-manager'
+				)
+				/* translators: 1: how many students, 2: the track's status. */
+				: _n(
+					'%1$d student is on this track in Airtable, and unpublishing it would leave their Student Report Card with no form on it. Move them off "%2$s" first.',
+					'%1$d students are on this track in Airtable, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "%2$s" first.',
+					$held,
+					'wpcredits-program-manager'
+				);
+
+			return new WP_Error( 'wpcpm_track_in_use', sprintf( $sentence, $held, $status ), array( 'students' => $held ) );
 		}
 
 		return WPCPM_Track_Store::unpublish( $post_id, $user_id );
@@ -627,11 +744,18 @@ final class WPCPM_Track_Publish {
 	 * A column renamed in the base otherwise surfaces as a silently empty answer: the form keeps
 	 * writing to a name nothing reads any more (7.4).
 	 *
+	 * Once the site keeps the record there is nothing to check: a track's answers are kept on the site, and the
+	 * answer is `wpcpm_track_site_mode`, which the builder prints as it prints any error of the check.
+	 *
 	 * @param int $post_id The track.
 	 * @return array|WP_Error `columns` with `missing` and `wrong`, and `choices`; or why nothing
 	 *                        could be checked.
 	 */
 	public static function verify( $post_id ) {
+		if ( self::site_mode() ) {
+			return new WP_Error( 'wpcpm_track_site_mode', __( 'The site keeps the students\' and mentors\' record, so there is nothing to check in Airtable: a track\'s answers are kept on the site.', 'wpcredits-program-manager' ) );
+		}
+
 		$post_id    = (int) $post_id;
 		$definition = WPCPM_Track_Store::published( $post_id );
 

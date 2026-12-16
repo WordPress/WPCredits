@@ -21,6 +21,8 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/temp-dir.php';
+
 require_once __DIR__ . '/stubs/read-pipes.php';
 
 $root = dirname( __DIR__ );
@@ -39,13 +41,19 @@ function read_rig( $path ) {
 
 /**
  * Runs PHP code in a process of its own and answers what it printed and its exit status.
+ *
+ * The code is run from a file in this run's temporary directory, not read from standard input: PHP
+ * 7.4 defines no STDERR for code it reads from standard input, and the rig's tools write their
+ * refusals there, as they do under `wp eval-file`.
  */
 function run_php( $code ) {
-	$proc = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr' ), array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+	static $runs = 0;
+	$file = wpcpm_test_temp_dir() . 'run-' . ( ++$runs ) . '.php';
+	file_put_contents( $file, $code );
+	$proc = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr', $file ), array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
 	if ( ! is_resource( $proc ) ) {
 		return array( '', -1, 'no process' );
 	}
-	fwrite( $pipes[0], $code );
 	fclose( $pipes[0] );
 	// Both streams are read as they come (bin/stubs/read-pipes.php): read one to its end first, and a
 	// process that fills the other pipe waits for ever.

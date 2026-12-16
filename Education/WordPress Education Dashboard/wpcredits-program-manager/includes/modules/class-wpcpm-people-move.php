@@ -21,8 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * columns, so a rehearsal fill served from a saved read has the answers and the files to count. The read records
  * the columns it asked for, per table (`fields`), and the names of the rows the Mentors Languages and Country
  * columns link to (`links`), since neither the read nor the site holds those tables. Every request names its
- * fields; none names a `HELD` column or a certificate code column, no record comment is read, and a cell the
- * client gives that was not asked for is left out of the read.
+ * fields; none names a `HELD` column or a certificate code column, and a cell the client gives that was not asked
+ * for is left out of the read. A record's comments are not part of a read: a run that writes asks for them
+ * separately, row by row, and only while the site's privacy tools are loaded (`read_comments()`).
  *
  * **What a saved read holds.** What the read holds, except that each attachment, in any column of any table, is
  * kept as its ID, file name, size and type alone: no file holds a working link to a student's screenshot.
@@ -38,13 +39,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **When it may run.** A run that writes needs a complete fill no older than `FRESH` (`ready()`); a saved read on
  * a rehearsal copy is taken whatever its age. A dry run, with or without a save, asks nothing: a saved read has no
- * freshness rule, since it carries its own time (design 7). In release 1 nothing it plans is applied on a live
- * site: `apply()` asks `may_write()` first, which answers true on a rehearsal copy alone, so every run there is a
- * dry run. A selected application is acted on by existing jobs at once (the daily lapse, retention, the Mentor
- * Status Checker, the queue and the feed: plan section 5, item 14), and keeping them off imported rows is a task of
- * release 2, which lifts `may_write()`.
+ * freshness rule, since it carries its own time (design 7), and a saved read that holds no time is refused. The
+ * import writes on the live site as on a copy: `apply()` asks `may_write()` first, which refuses in site mode
+ * alone. The applications it writes are selected ones, dated by their rows, which the daily lapse, retention, the
+ * Mentor Status Checker, the queue and the feed would act on at once. So they are dormant while the setting is off
+ * (`is_dormant()`): those jobs and views leave them out, and from the switch they are applications like any other,
+ * their lapse counted from the switch.
  *
- * **What it writes, on a rehearsal copy.** Each planned application once: through
+ * **What it writes.** Each planned application once: through
  * `WPCPM_Mentor_Application::store()` at new, then the import's own key `META_IMPORTED` (the Mentors record ID; the
  * activation's `META_AIRTABLE` is never written), then `decide()` to selected, dated by the row's created time,
  * actor 0. Every answer goes through the application form's own cleaner, so an imported application holds what the
@@ -52,9 +54,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * run asks the site again, never the plan: an application is found by its import key, then by the record its
  * consent evidence names, then by its address, each compared exactly in PHP, so a run stopped after `store()` is
  * finished by the next (a stop inside `store()` is not: see `apply()`). An address `sanitize_email()` would change
- * beyond case and spaces counts as none. While mentor activation is on, nothing is written, on a copy too. After a
- * write run with no failure, each row's hash goes to `OPT_SEEN`, for `--since-last`. With `--files` a write run
- * lists the Students Reports screenshots of the rows it read, and fetches them where `WPCPM_People_Files` fetches.
+ * beyond case and spaces counts as none. Mentor activation on refuses nothing: the checker never reaches a dormant
+ * application. After a write run with no failure, each row's hash goes to `OPT_SEEN`, for `--since-last`. With
+ * `--files` a write run lists the Students Reports screenshots of the rows it read, and fetches them where
+ * `WPCPM_People_Files` fetches.
  * No email, no account, no Airtable write, ever.
  *
  * **The private archive** (`archive()`, `--archive`): what does not come over, read from Airtable and written
@@ -62,7 +65,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and grade columns of Students Reports, the mentors' four feedback lookups, the Tutors' two phone columns, the
  * archived Mentors rows, the Duplicated Students and Students Reports rows, the Feedback rows no student row holds,
  * and every Post-Grad Snapshots row. No `HELD` column, no free text of Feedback or Lessons by its type, no
- * certificate code column, no password column, no form link and no lookup of held text is asked for or kept; an
+ * certificate code column, no password column, no form link and no lookup of held text is asked for or kept, except
+ * with `--archive=- --held` (the held columns only; the others never); an
  * attachment is kept as its ID, file name, size and type, and no file is fetched (the base has no Lessons file
  * column). It asks neither `ready()` nor `may_write()`: it writes nothing on the site, and it is written from the
  * live site on the product owner's word. Its files are refused inside a repository or the site, never written over,
@@ -77,6 +81,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * only, never a name, an address, a file's name or a record ID.
  */
 final class WPCPM_People_Move {
+
+	/**
+	 * Rows with Notes cells whose records were unavailable in the latest pass.
+	 *
+	 * @var array
+	 */
+	private static $notes_unmatched = array();
 
 	/** How old, in seconds, the last complete fill may be beside a read that writes. */
 	const FRESH = 1800;
@@ -160,6 +171,9 @@ final class WPCPM_People_Move {
 	/** The line every manifest of the archive carries. */
 	private const ARCHIVE_HELD_LINE = 'Held columns are not in this archive; they come with release 2.';
 
+	/** The line of the manifest of an archive that keeps the held columns (`--held`). */
+	private const ARCHIVE_HELD_IN_LINE = 'Held columns are in this archive.';
+
 	/** The documents of the archive, in the order they are built and written. */
 	private const ARCHIVE_TABLES = array( 'lessons', 'reports_columns', 'mentors_feedback', 'tutors_phones', 'mentors_archived', 'students_duplicated', 'reports_duplicated', 'feedback_unmatched', 'snapshots' );
 
@@ -169,8 +183,18 @@ final class WPCPM_People_Move {
 	 */
 	private const OPT_SEEN = 'wpcpm_people_import_seen';
 
+	/** Completion times only, never held text; autoload off. */
+	private const OPT_LAST = 'wpcpm_people_import_last';
+
+	/** The held cells brought as notes only while the privacy tools are loaded. */
+	private const NOTES = array(
+		'students' => 'Notes',
+		'mentors'  => 'Notes',
+	);
+
+
 	/** The options of `wp wpcredits people_import` in this release; any other is refused. */
-	private const OPTIONS = array( 'dry-run', 'since-last', 'files', 'save', 'from', 'yes', 'archive' );
+	private const OPTIONS = array( 'dry-run', 'since-last', 'files', 'save', 'from', 'yes', 'archive', 'held', 'skip-comments', 'comments-only' );
 
 	/**
 	 * How the archive closes a file to others: `chmod` but for a suite, which sets a stand-in here to prove that a
@@ -282,16 +306,21 @@ final class WPCPM_People_Move {
 	/**
 	 * Whether a run that writes may go on with a read made at this time.
 	 *
-	 * The read and the last complete fill of both groups (`WPCPM_People_Fill::last_complete()`) must be within
+	 * A saved read that holds no time is refused first, whatever the copy: the site cannot tell how old it is. The
+	 * read and the last complete fill of both groups (`WPCPM_People_Fill::last_complete()`) must be within
 	 * `FRESH` of each other, either way. On a rehearsal copy (`WPCPM_Institutions_Move::rehearsal()`) a saved read
 	 * with a time is taken whatever its age, since such a copy has no fresh fill to give. A dry run never asks.
 	 *
 	 * @param int  $read_at When the read was made (now, for a read about to be made).
 	 * @param bool $saved   Whether the read came from a file `save()` wrote.
-	 * @return true|WP_Error `wpcpm_people_stale`.
+	 * @return true|WP_Error `wpcpm_people_read_time` for a saved read with no time; `wpcpm_people_stale`.
 	 */
 	public static function ready( $read_at, $saved = false ) {
 		$read_at = (int) $read_at;
+
+		if ( $saved && $read_at <= 0 ) {
+			return new WP_Error( 'wpcpm_people_read_time', __( 'This saved read holds no time, so the site cannot tell how old it is. Save a new one.', 'wpcredits-program-manager' ) );
+		}
 
 		if ( $saved && $read_at > 0 && WPCPM_Institutions_Move::rehearsal() ) {
 			return true;
@@ -307,30 +336,800 @@ final class WPCPM_People_Move {
 	}
 
 	/**
-	 * Whether this copy of the site may be written by the import. In release 1, only a copy (`on_copy()`: the
-	 * environment and the constant `WP_ENVIRONMENT_TYPE` both `local` or `development`), and there only while mentor
-	 * activation is off.
+	 * Whether the import may write: on any site, the live one included, while the setting is off.
 	 *
-	 * Why: the applications the import writes are selected ones, dated by their rows, so existing jobs act on them
-	 * at once (plan section 5, item 14). The daily job lapses them, and the Mentor Status Checker reads every
-	 * selected application. With mentor activation on (`mentor_activation_enabled`, read as
-	 * `WPCPM_Mentor_Activation::enabled()` reads it), the checker would call the activation, which writes to
-	 * Airtable, makes an account and sends an invitation. Release 2 keeps those jobs off imported applications
-	 * and lifts the first refusal.
+	 * The applications the import writes are selected ones, dated by their rows, so the daily lapse, retention, the
+	 * Mentor Status Checker, the queue and the feed would act on them at once. They do not: while the setting is off
+	 * each of those leaves an imported application alone (`is_dormant()`), so there is nothing to refuse on a live
+	 * site or with mentor activation on. In site mode the site keeps the record and the import writes nothing.
 	 *
-	 * @return true|WP_Error `wpcpm_people_import_live` on any other copy, before anything else;
-	 *                       `wpcpm_people_import_activation` while mentor activation is on.
+	 * @return true|WP_Error `wpcpm_people_on_site` in site mode.
 	 */
 	public static function may_write() {
-		if ( ! self::on_copy() ) {
-			return new WP_Error( 'wpcpm_people_import_live', __( 'In this release the import writes only on a rehearsal copy. Run it with --dry-run here.', 'wpcredits-program-manager' ) );
-		}
-
-		if ( (bool) WPCPM_Settings::get_value( 'mentor_activation_enabled', false ) ) {
-			return new WP_Error( 'wpcpm_people_import_activation', __( 'Turn off mentor activation on this copy first: with it on, the Mentor Status Checker would act on the applications the import writes.', 'wpcredits-program-manager' ) );
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return self::site_refusal();
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether an application is one the import brought that still waits for the switch.
+	 *
+	 * False in site mode, where it is an application like any other. Otherwise true when the post is a mentor
+	 * application whose `META_IMPORTED`, trimmed, is not empty. The jobs and views that must leave such an
+	 * application alone ask this, or list through `WPCPM_Mentor_Application::listed()`.
+	 *
+	 * @param int $post_id The application's post ID.
+	 * @return bool
+	 */
+	public static function is_dormant( $post_id ): bool {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return false;
+		}
+
+		$post = get_post( (int) $post_id );
+
+		if ( ! $post || WPCPM_Mentor_Application::POST_TYPE !== $post->post_type ) {
+			return false;
+		}
+
+		$key = get_post_meta( (int) $post_id, self::META_IMPORTED, true );
+
+		return is_string( $key ) && '' !== trim( $key );
+	}
+
+	/**
+	 * The refusal shared by the writer and every nonarchive command in site mode.
+	 *
+	 * @return WP_Error
+	 */
+	private static function site_refusal() {
+		return new WP_Error( 'wpcpm_people_on_site', __( 'The site keeps the students\' and mentors\' record now, so the import writes nothing. To read the record comments once more, use --comments-only.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The refusal of the notes and record comments while the site's privacy tools are not loaded: nothing is read.
+	 *
+	 * @return WP_Error `wpcpm_people_import_held`.
+	 */
+	private static function import_held_refusal() {
+		return new WP_Error( 'wpcpm_people_import_held', __( 'The notes and record comments come with the site\'s privacy tools, which are not loaded here, so none was read.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The refusal of the record comments by Airtable, said so the operator can act on it.
+	 *
+	 * @return WP_Error `wpcpm_people_import_comments`.
+	 */
+	private static function comments_refusal() {
+		return new WP_Error( 'wpcpm_people_import_comments', __( 'Airtable refused the record comments, so nothing was brought over. Give the token the scope data.recordComments:read, or run with --skip-comments and bring the comments over later.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * When a write run last finished; record comments have their own completion time.
+	 *
+	 * @return array Integers `finished` and `comments`, zero for an absent or malformed value.
+	 */
+	public static function last_run(): array {
+		$stored = get_option( self::OPT_LAST, array() );
+		$last   = array(
+			'finished' => 0,
+			'comments' => 0,
+		);
+
+		foreach ( $last as $key => $zero ) {
+			if ( is_array( $stored ) && isset( $stored[ $key ] ) && is_int( $stored[ $key ] ) && $stored[ $key ] >= 0 ) {
+				$last[ $key ] = $stored[ $key ];
+			}
+		}
+
+		return $last;
+	}
+
+	/**
+	 * The live record of each Airtable row, built once for a pass over its notes and comments.
+	 *
+	 * @return array Table and record ID => record key and history subject.
+	 */
+	private static function record_map(): array {
+		$map = array();
+		$ids = get_posts(
+			array(
+				'post_type'        => WPCPM_Enrollments::POST_TYPE,
+				'post_status'      => WPCPM_Enrollments::ALL_STATUSES,
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'suppress_filters' => true,
+			)
+		);
+		$ids = array_map( 'intval', (array) $ids );
+		sort( $ids, SORT_NUMERIC );
+		update_meta_cache( 'post', $ids );
+
+		foreach ( $ids as $id ) {
+			$key    = get_post_meta( $id, WPCPM_Enrollments::META_KEY, true );
+			$record = WPCPM_Enrollments::get( $id );
+
+			if ( null === $record ) {
+				continue;
+			}
+
+			// An erased enrollment, or one an erasure has begun on, still holds its rows here, so a newer one does not hand its row to the older.
+			$erased = class_exists( 'WPCPM_People_Privacy' ) && ( WPCPM_People_Privacy::is_erased( $record ) || WPCPM_People_Privacy::erasing( $id ) );
+
+			// A removed enrollment is no candidate for a row, unless it is erased: then it is the newer one that holds it.
+			if ( $record['removed'] && ! $erased ) {
+				continue;
+			}
+
+			if ( ! WPCPM_People_Keys::is_enrollment_key( $key ) ) {
+				continue;
+			}
+
+			foreach ( get_post_meta( $id, WPCPM_Enrollments::META_AIRTABLE, false ) as $row ) {
+				if ( ! is_string( $row ) ) {
+					continue;
+				}
+
+				$parts = explode( ':', $row, 2 );
+
+				if ( 2 === count( $parts ) && in_array( $parts[0], self::TABLES, true ) && WPCPM_Airtable::is_record_id( $parts[1] ) ) {
+					// Ascending IDs make the newer enrollment win when a Students row occurs twice.
+					$map[ $row ] = array(
+						'key'     => $key,
+						'type'    => 'enrollment',
+						'post_id' => $id,
+						'erased'  => $erased,
+					);
+				}
+			}
+		}
+
+		$mentors = get_posts(
+			array(
+				'post_type'        => WPCPM_Mentor_Records::POST_TYPE,
+				'post_status'      => WPCPM_Mentor_Records::READ_STATUSES,
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'suppress_filters' => true,
+			)
+		);
+		update_meta_cache( 'post', (array) $mentors );
+
+		foreach ( (array) $mentors as $id ) {
+			$key    = get_post_meta( (int) $id, WPCPM_Mentor_Records::META_KEY, true );
+			$record = WPCPM_Mentor_Records::get( $id );
+
+			if ( null === $record || ( class_exists( 'WPCPM_People_Privacy' ) && ( WPCPM_People_Privacy::is_erased( $record, true ) || WPCPM_People_Privacy::erasing( (int) $id ) ) ) ) {
+				continue;
+			}
+
+			if ( WPCPM_Airtable::is_record_id( $key ) && WPCPM_Mentor_Records::find_by_key( $key ) > 0 ) {
+				$map[ 'mentors:' . $key ] = array(
+					'key'     => $key,
+					'type'    => 'mentor_rec',
+					'post_id' => (int) $id,
+				);
+			}
+
+			// A record the site keyed when it made one from an imported application still names its Mentors row.
+			$row = isset( $record['airtable'] ) && is_string( $record['airtable'] ) ? $record['airtable'] : '';
+
+			if ( WPCPM_People_Keys::is_mentor_key( $key ) && ! WPCPM_Airtable::is_record_id( $key ) && WPCPM_Airtable::is_record_id( $row ) && ! isset( $map[ 'mentors:' . $row ] ) ) {
+				$map[ 'mentors:' . $row ] = array(
+					'key'     => $key,
+					'type'    => 'mentor_rec',
+					'post_id' => (int) $id,
+				);
+			}
+		}
+
+		return $map;
+	}
+
+	/**
+	 * The rows whose comments a run asks for from a read: each row of the read that maps to a live record that is
+	 * not being erased, tables in the read's order. A row that maps to nothing is never asked.
+	 *
+	 * @param array $read The run's read.
+	 * @param array $map  `record_map()`.
+	 * @return array[] Each `array( table key, record ID )`.
+	 */
+	private static function rows_of_read( array $read, array $map ): array {
+		$rows = array();
+
+		foreach ( self::TABLES as $table ) {
+			foreach ( array_keys( isset( $read['tables'][ $table ] ) && is_array( $read['tables'][ $table ] ) ? $read['tables'][ $table ] : array() ) as $record_id ) {
+				$cell = $table . ':' . $record_id;
+
+				if ( isset( $map[ $cell ] ) && empty( $map[ $cell ]['erased'] ) ) {
+					$rows[] = array( $table, (string) $record_id );
+				}
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * The rows whose comments the site's own records hold: each live enrollment's Students, Students Reports and
+	 * Feedback rows and each live mentor record's Mentors row, none of a record being erased.
+	 *
+	 * @param array $map `record_map()`.
+	 * @return array[] Each `array( table key, record ID )`.
+	 */
+	private static function rows_of_map( array $map ): array {
+		$rows = array();
+
+		foreach ( $map as $cell => $subject ) {
+			if ( ! empty( $subject['erased'] ) ) {
+				continue;
+			}
+
+			$parts  = explode( ':', (string) $cell, 2 );
+			$rows[] = array( $parts[0], $parts[1] );
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Read the comments of some rows, one record at a time. A row Airtable no longer has (a 404) is counted and
+	 * passed over. A 401 or 403 stops the read with the scope sentence, since it is the token that is refused; any
+	 * other error is the client's own and stops the read as it came. After a stop nothing is brought over.
+	 *
+	 * @param WPCPM_Airtable $airtable The client.
+	 * @param array[]        $rows     Each `array( table key, record ID )`.
+	 * @return array|WP_Error `comments` (record ID => comments, the rows with none left out) and `gone` (how many
+	 *                        rows Airtable answered 404); `wpcpm_people_import_comments` for a 401 or 403; any
+	 *                        other error of the client, unchanged.
+	 */
+	private static function read_comments( WPCPM_Airtable $airtable, array $rows ) {
+		$found = array();
+		$gone  = 0;
+
+		foreach ( $rows as $row ) {
+			$comments = $airtable->fetch_comments( (string) WPCPM_Settings::get_value( WPCPM_People_Fill::TABLES[ $row[0] ], '' ), $row[1] );
+
+			if ( is_wp_error( $comments ) ) {
+				$data = $comments->get_error_data();
+
+				if ( is_array( $data ) && isset( $data['status'] ) && 404 === (int) $data['status'] ) {
+					++$gone;
+					continue;
+				}
+
+				// The scope sentence is for a refusal of the token; any other error is Airtable's own.
+				return is_array( $data ) && isset( $data['status'] ) && in_array( (int) $data['status'], array( 401, 403 ), true ) ? self::comments_refusal() : $comments;
+			}
+
+			if ( array() !== $comments ) {
+				$found[ $row[1] ] = $comments;
+			}
+		}
+
+		return array(
+			'comments' => $found,
+			'gone'     => $gone,
+		);
+	}
+
+	/**
+	 * Read once more every record comment of the records the site holds, and bring over the ones not here yet.
+	 *
+	 * Reads no table, so it runs with the setting off, under the freeze and in site mode alike: the one Airtable
+	 * request about people that site mode allows. Each comment is keyed by its own ID, so nothing is added twice,
+	 * and a comment cut into parts that a run stopped between is finished while every part kept still reads as its
+	 * piece of the text.
+	 *
+	 * @param WPCPM_Airtable $airtable The client.
+	 * @return array|WP_Error The counts of `bring()` with `comments_gone`; `wpcpm_people_import_held` without the
+	 *                        privacy tools; `wpcpm_people_import_comments` when Airtable answers 401 or 403; any
+	 *                        other error of the client, unchanged.
+	 */
+	public static function comments_only( WPCPM_Airtable $airtable ) {
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			return self::import_held_refusal();
+		}
+
+		$got = self::read_comments( $airtable, self::rows_of_map( self::record_map() ) );
+
+		if ( is_wp_error( $got ) ) {
+			return $got;
+		}
+
+		$done                  = self::bring( array(), $got['comments'] );
+		$done['comments_gone'] = $got['gone'];
+
+		return $done;
+	}
+
+	/**
+	 * Bring the Notes cells and the record comments over, once per source, with one count-only history row per
+	 * record that gained notes.
+	 *
+	 * @param array $read     The in-memory read; a saved read holds no Notes cells.
+	 * @param array $comments Record ID => the row's comments, as `WPCPM_Airtable::fetch_comments()` gives them.
+	 * @return array Counts `written` (notes from cells), `comments` (notes from comments), `changed`, `present`, `no_record`, `comments_gone`, `failed`, `people`.
+	 */
+	public static function bring( array $read, array $comments = array() ): array {
+		$plan   = self::notes_plan( $read, $comments );
+		$done   = $plan['counts'];
+		$groups = array();
+		$date   = gmdate( 'Y-m-d H:i:s' );
+
+		foreach ( $plan['notes'] as $note ) {
+			$groups[ $note['record']['key'] ][] = $note;
+		}
+
+		foreach ( $groups as $notes ) {
+			$subject = $notes[0]['record'];
+			$mentor  = 'mentor_rec' === $subject['type'];
+			$record  = $mentor ? WPCPM_Mentor_Records::get( $subject['post_id'] ) : WPCPM_Enrollments::get( $subject['post_id'] );
+
+			if ( null === $record ) {
+				$done['failed'] += count( $notes );
+				continue;
+			}
+
+			$email = is_string( $record['email'] ) ? $record['email'] : '';
+			$lock  = WPCPM_Enrollments::lock_name( $record['user_id'], $email );
+			$work  = static function () use ( $subject, $mentor, $lock, $notes, $date, &$done ) {
+				// An erasure or change of owner between the plan and the lock must not receive notes.
+				wp_cache_delete( $subject['post_id'], 'posts' );
+				wp_cache_delete( $subject['post_id'], 'post_meta' );
+				$fresh = $mentor ? WPCPM_Mentor_Records::get( $subject['post_id'] ) : WPCPM_Enrollments::get( $subject['post_id'] );
+
+				if ( null === $fresh || $fresh['removed'] || ( class_exists( 'WPCPM_People_Privacy' ) && ( WPCPM_People_Privacy::is_erased( $fresh, $mentor ) || WPCPM_People_Privacy::erasing( $subject['post_id'] ) ) ) ) {
+					$cells              = array_unique( array_column( $notes, 'cell' ) );
+					$done['no_record'] += count( $cells );
+
+					foreach ( $cells as $cell ) {
+						self::$notes_unmatched[ $cell ] = true;
+					}
+
+					return true;
+				}
+
+				// A mentor record is held by its key alone; an enrollment by the person it belongs to.
+				if ( $fresh['key'] !== $subject['key'] || ( ! $mentor && WPCPM_Enrollments::lock_name( $fresh['user_id'], is_string( $fresh['email'] ) ? $fresh['email'] : '' ) !== $lock ) ) {
+					return false;
+				}
+
+				self::bring_notes( $notes, $date, $done );
+				return true;
+			};
+
+			// The lock every other writer of the record and its eraser take: a mentor record's own, an enrollment's person's.
+			$wrote = $mentor ? WPCPM_Mentor_Records::with_lock( $subject['key'], $work ) : WPCPM_Enrollments::with_lock( $record['user_id'], $email, $work );
+
+			if ( is_wp_error( $wrote ) || ! $wrote ) {
+				$done['failed'] += count( $notes );
+			}
+		}
+
+		return $done;
+	}
+
+	/**
+	 * Write one record's notes and history while its lock is held.
+	 *
+	 * @param array  $notes Pending notes for the record.
+	 * @param string $date  UTC date for this run.
+	 * @param array  $done  Counts for the run, updated in place.
+	 */
+	private static function bring_notes( array $notes, $date, array &$done ) {
+		$got     = array();
+		$stopped = array();
+
+		foreach ( $notes as $note ) {
+			// A part refused ends its text for this run, so the parts kept never have a gap between them.
+			if ( isset( $stopped[ $note['group'] ] ) ) {
+				continue;
+			}
+
+			// Check again at the write, so a source already kept is never edited or added twice.
+			if ( WPCPM_Person_Notes::has_source( $note['source'] ) ) {
+				++$done['present'];
+				continue;
+			}
+
+			$added = WPCPM_Person_Notes::add(
+				$note['record']['key'],
+				$note['text'],
+				0,
+				array(
+					'author_name' => $note['author_name'],
+					'date'        => '' !== $note['date'] ? $note['date'] : $date,
+					'source'      => $note['source'],
+				)
+			);
+
+			if ( is_wp_error( $added ) || ! $added ) {
+				$stopped[ $note['group'] ] = true;
+				++$done['failed'];
+				continue;
+			}
+
+			$kind = $note['comment'] ? 'comments' : 'notes';
+			$key  = $note['record']['key'];
+
+			// A comment cut into parts is one comment: its first part counts it.
+			if ( $note['counted'] ) {
+				++$done[ $note['comment'] ? 'comments' : 'written' ];
+			}
+
+			if ( ! isset( $got[ $key ] ) ) {
+				$got[ $key ] = array(
+					'record'   => $note['record'],
+					'notes'    => 0,
+					'comments' => 0,
+					'changed'  => array(),
+					'ids'      => array(),
+				);
+			}
+
+			if ( $note['counted'] ) {
+				++$got[ $key ][ $kind ];
+			}
+
+			$got[ $key ]['ids'][ (int) $added ] = $note['source'];
+
+			if ( $note['changed'] ) {
+				$got[ $key ]['changed'][ $note['cell'] ] = true;
+			}
+		}
+
+		$actor = get_current_user_id();
+
+		foreach ( $got as $key => $part ) {
+			$count = $part['notes'] + $part['comments'];
+
+			// Parts that complete a comment already counted make no history row of their own.
+			if ( 0 === $count ) {
+				unset( $got[ $key ] );
+				continue;
+			}
+
+			$type    = $part['record']['type'];
+			$phrases = array();
+
+			if ( $part['notes'] > 0 ) {
+				/* translators: %d: how many notes. */
+				$phrases[] = sprintf( _n( '%d note', '%d notes', $part['notes'], 'wpcredits-program-manager' ), $part['notes'] );
+			}
+
+			if ( $part['comments'] > 0 ) {
+				/* translators: %d: how many record comments. */
+				$phrases[] = sprintf( _n( '%d record comment', '%d record comments', $part['comments'], 'wpcredits-program-manager' ), $part['comments'] );
+			}
+
+			/* translators: 1: a count of notes, 2: a count of record comments. */
+			$phrase = 2 === count( $phrases ) ? sprintf( __( '%1$s and %2$s', 'wpcredits-program-manager' ), $phrases[0], $phrases[1] ) : $phrases[0];
+			$entry  = array(
+				$type     => $key,
+				'kind'    => 'enrollment' === $type ? 'enrollment_imported' : 'mentor_rec_changed',
+				'subject' => $key,
+				'actor'   => $actor,
+				'ground'  => $actor > 0 ? 'manager' : 'system',
+				/* translators: %s: a count of notes and record comments. */
+				'message' => sprintf( __( '%s brought over from Airtable.', 'wpcredits-program-manager' ), $phrase ),
+				'data'    => array(
+					'notes'    => $part['notes'],
+					'comments' => $part['comments'],
+				),
+			);
+
+			if ( 'enrollment' === $type ) {
+				$recorded = WPCPM_Institution_Audit::record_enrollment( $entry );
+			} else {
+				$recorded = WPCPM_Institution_Audit::record_mentor_rec( $entry );
+			}
+
+			if ( is_wp_error( $recorded ) || ! $recorded ) {
+				// A change is in the history or it did not happen: the notes written for it go again, so the next run writes them with their row.
+				// Each note is counted once, as failed, whether it could be taken away or not.
+				foreach ( $part['ids'] as $id => $source ) {
+					WPCPM_Person_Notes::delete_imported( $key, $id, $source );
+				}
+
+				$done['written']  -= $part['notes'];
+				$done['comments'] -= $part['comments'];
+				$done['failed']   += count( $part['ids'] );
+				unset( $got[ $key ] );
+				continue;
+			}
+
+			$done['changed'] += count( $part['changed'] );
+		}
+
+		$done['people'] += count( $got );
+	}
+
+	/**
+	 * Plan only notes not yet present. The same plan counts the dry run without writing anything.
+	 *
+	 * @param array $read     The in-memory read.
+	 * @param array $comments Record ID => the row's comments.
+	 * @return array Pending notes and counts.
+	 */
+	private static function notes_plan( array $read, array $comments = array() ): array {
+		self::$notes_unmatched = array();
+		$plan                  = array(
+			'notes'  => array(),
+			'counts' => array(
+				'written'       => 0,
+				'comments'      => 0,
+				'changed'       => 0,
+				'present'       => 0,
+				'no_record'     => 0,
+				'comments_gone' => 0,
+				'failed'        => 0,
+				'people'        => 0,
+			),
+		);
+
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			return $plan;
+		}
+
+		$map = self::record_map();
+
+		foreach ( self::NOTES as $table => $column ) {
+			foreach ( isset( $read['tables'][ $table ] ) ? $read['tables'][ $table ] : array() as $id => $row ) {
+				$text = isset( $row['fields'][ $column ] ) && is_string( $row['fields'][ $column ] ) ? $row['fields'][ $column ] : '';
+
+				if ( '' === trim( $text ) ) {
+					continue;
+				}
+
+				$cell = $table . ':' . $id;
+
+				if ( ! isset( $map[ $cell ] ) || ! empty( $map[ $cell ]['erased'] ) ) {
+					++$plan['counts']['no_record'];
+					self::$notes_unmatched[ $cell ] = true;
+					continue;
+				}
+
+				$pieces = WPCPM_Institutions_Move::pieces( $text );
+				$source = 'airtable-notes:' . $id;
+				$kept   = self::kept_notes( $source );
+				$prior  = $kept['texts'];
+
+				if ( array() !== $prior && self::notes_squeezed( implode( '', $prior ) ) === self::notes_squeezed( $text ) ) {
+					$plan['counts']['present'] += count( $prior );
+					continue;
+				}
+
+				// A pass stopped between parts resumes the same sources when each kept part still matches.
+				$partial = ! $kept['whole'] && count( $prior ) < count( $pieces );
+
+				foreach ( $prior as $at => $kept_text ) {
+					$partial = $partial && isset( $pieces[ $at ] ) && self::notes_squeezed( $kept_text ) === self::notes_squeezed( $pieces[ $at ] );
+				}
+
+				$changed = array() !== $prior && ! $partial;
+
+				if ( $changed ) {
+					$source .= ':v' . substr( hash( 'sha256', self::notes_squeezed( $text ) ), 0, 12 );
+					$version = self::kept_notes( $source );
+
+					if ( array() !== $version['texts'] && self::notes_squeezed( implode( '', $version['texts'] ) ) === self::notes_squeezed( $text ) ) {
+						$plan['counts']['present'] += count( $version['texts'] );
+						continue;
+					}
+				}
+
+				$many = count( $pieces ) > 1;
+
+				foreach ( $pieces as $at => $piece ) {
+					$from = $many ? $source . ':' . ( $at + 1 ) : $source;
+
+					if ( WPCPM_Person_Notes::has_source( $from ) ) {
+						++$plan['counts']['present'];
+						continue;
+					}
+
+					$plan['notes'][] = array(
+						'record'      => $map[ $cell ],
+						'text'        => $piece,
+						'source'      => $from,
+						'author_name' => $changed ? __( 'Changed in Airtable', 'wpcredits-program-manager' ) : __( 'Imported from Airtable', 'wpcredits-program-manager' ),
+						'changed'     => $changed,
+						'cell'        => $cell,
+						'comment'     => false,
+						'group'       => $source,
+						'counted'     => true,
+						'date'        => '',
+					);
+				}
+			}
+		}
+
+		self::plan_comments( $plan, $map, $comments );
+
+		return $plan;
+	}
+
+	/**
+	 * Add the pending record comments to a plan: each comment of a row that maps to a record not being erased, as
+	 * one note (or ordered parts) under the comment's own ID, signed with its author's name, dated its own time.
+	 * A comment whose source is on the site already is counted present, whatever it says now, with one exception:
+	 * a comment cut into parts and kept only in its first parts, from a run that stopped between them, is finished
+	 * when every part kept still reads as its piece of the text now. A comment cut to fewer parts than are kept, or
+	 * edited in a kept part, adds nothing.
+	 *
+	 * @param array $plan     The plan, changed in place.
+	 * @param array $map      `record_map()`.
+	 * @param array $comments Record ID => the row's comments.
+	 */
+	private static function plan_comments( array &$plan, array $map, array $comments ) {
+		$cells = array();
+
+		foreach ( array_keys( $map ) as $cell ) {
+			$cells[ substr( (string) $cell, (int) strpos( (string) $cell, ':' ) + 1 ) ] = (string) $cell;
+		}
+
+		foreach ( $comments as $record_id => $list ) {
+			if ( ! is_array( $list ) || array() === $list ) {
+				continue;
+			}
+
+			$cell = isset( $cells[ $record_id ] ) ? $cells[ $record_id ] : '?:' . $record_id;
+
+			if ( ! isset( $map[ $cell ] ) || ! empty( $map[ $cell ]['erased'] ) ) {
+				if ( ! isset( self::$notes_unmatched[ $cell ] ) ) {
+					++$plan['counts']['no_record'];
+					self::$notes_unmatched[ $cell ] = true;
+				}
+
+				continue;
+			}
+
+			foreach ( $list as $comment ) {
+				$id     = is_array( $comment ) && isset( $comment['id'] ) && is_scalar( $comment['id'] ) ? trim( (string) $comment['id'] ) : '';
+				$pieces = '' !== $id && isset( $comment['text'] ) && is_string( $comment['text'] ) ? WPCPM_Institutions_Move::pieces( $comment['text'] ) : array();
+
+				if ( array() === $pieces ) {
+					continue;
+				}
+
+				$source = 'airtable-comment:' . $id;
+				$many   = count( $pieces ) > 1;
+				$kept   = self::kept_notes( $source );
+				$prior  = $kept['texts'];
+
+				// What is kept stands: a comment brought whole, or edited since, or brought in parts and short now, adds nothing.
+				// Parts a pass stopped between are finished only while every one kept still reads as its piece of the text.
+				if ( array() !== $prior ) {
+					$resume = $many && ! $kept['whole'] && count( $prior ) <= count( $pieces );
+
+					foreach ( $prior as $at => $kept_text ) {
+						$resume = $resume && self::notes_squeezed( $kept_text ) === self::notes_squeezed( $pieces[ $at ] );
+					}
+
+					if ( ! $resume ) {
+						$plan['counts']['present'] += count( $prior );
+						continue;
+					}
+				}
+
+				// Signed with the author's name, never their address: a comment with no name, or a name that holds an address, gets the generic signature.
+				$author  = isset( $comment['author_name'] ) && is_string( $comment['author_name'] ) ? trim( $comment['author_name'] ) : '';
+				$author  = 1 === preg_match( '/\S+@\S+/', $author ) ? '' : $author;
+				$created = isset( $comment['created'] ) && is_string( $comment['created'] ) ? strtotime( $comment['created'] ) : false;
+
+				foreach ( $pieces as $at => $piece ) {
+					$from = $many ? $source . ':' . ( $at + 1 ) : $source;
+
+					if ( WPCPM_Person_Notes::has_source( $from ) ) {
+						++$plan['counts']['present'];
+						continue;
+					}
+
+					$plan['notes'][] = array(
+						'record'      => $map[ $cell ],
+						'text'        => $piece,
+						'source'      => $from,
+						'author_name' => '' !== $author ? $author : __( 'Imported from Airtable (a record comment)', 'wpcredits-program-manager' ),
+						'changed'     => false,
+						'cell'        => $cell,
+						'comment'     => true,
+						'group'       => $source,
+						'counted'     => 0 === $at,
+						'date'        => false !== $created && $created > 0 ? gmdate( 'Y-m-d H:i:s', $created ) : '',
+					);
+				}
+			}
+		}
+	}
+
+	/**
+	 * The whole note or the consecutive parts previously kept with a cell's source.
+	 *
+	 * @param string $source The cell's source, including its version when changed.
+	 * @return array Whether it was unsplit, and its texts in order.
+	 */
+	private static function kept_notes( $source ): array {
+		$whole = WPCPM_Person_Notes::text_of_source( $source );
+		$texts = null === $whole ? array() : array( $whole );
+
+		if ( null === $whole ) {
+			for ( $at = 1; $at <= 1000; ++$at ) {
+				$text = WPCPM_Person_Notes::text_of_source( $source . ':' . $at );
+
+				if ( null === $text ) {
+					break;
+				}
+
+				$texts[] = $text;
+			}
+		}
+
+		return array(
+			'whole' => null !== $whole,
+			'texts' => $texts,
+		);
+	}
+
+	/**
+	 * Compare cells across the whitespace trimmed at note cuts.
+	 *
+	 * @param string $text A cell or note text.
+	 * @return string
+	 */
+	private static function notes_squeezed( $text ): string {
+		return (string) preg_replace( '/\s+/u', '', $text );
+	}
+
+	/**
+	 * The count-only lines after a note pass.
+	 *
+	 * @param array $done The counts.
+	 * @return string[]
+	 */
+	private static function notes_lines( array $done ): array {
+		return array(
+			/* translators: %d: how many note parts. */
+			sprintf( _n( '%d note written from the Notes cells.', '%d notes written from the Notes cells.', $done['written'], 'wpcredits-program-manager' ), $done['written'] ),
+			/* translators: %d: how many changed Notes cells. */
+			sprintf( _n( '%d Notes cell changed in Airtable, brought again as a new note.', '%d Notes cells changed in Airtable, brought again as new notes.', $done['changed'], 'wpcredits-program-manager' ), $done['changed'] ),
+			/* translators: %d: how many notes and comments. */
+			sprintf( _n( '%d note or comment already on the site.', '%d notes or comments already on the site.', $done['present'], 'wpcredits-program-manager' ), $done['present'] ),
+			/* translators: %d: how many unmatched rows. */
+			sprintf( _n( '%d row with notes or comments has no record on the site, so they were not brought.', '%d rows with notes or comments have no record on the site, so they were not brought.', $done['no_record'], 'wpcredits-program-manager' ), $done['no_record'] ),
+		);
+	}
+
+	/**
+	 * The count-only lines after a pass that read the record comments.
+	 *
+	 * @param array $done The counts.
+	 * @return string[]
+	 */
+	private static function comment_lines( array $done ): array {
+		return array(
+			/* translators: %d: how many record comments. */
+			sprintf( _n( '%d record comment written.', '%d record comments written.', $done['comments'], 'wpcredits-program-manager' ), $done['comments'] ),
+			/* translators: %d: how many records. */
+			sprintf( _n( '%d record was deleted in Airtable before its comments were read.', '%d records were deleted in Airtable before their comments were read.', $done['comments_gone'], 'wpcredits-program-manager' ), $done['comments_gone'] ),
+		);
+	}
+
+	/**
+	 * The error a pass that could not write every note ends with.
+	 *
+	 * @param int $count How many notes could not be written.
+	 * @return string
+	 */
+	private static function notes_failed_sentence( $count ): string {
+		return sprintf(
+			/* translators: %s: how many notes could not be written, as a sentence. */
+			__( 'Not everything was written: run the command again to write the rest. %s', 'wpcredits-program-manager' ),
+			/* translators: %d: how many notes. */
+			sprintf( _n( '%d note could not be written.', '%d notes could not be written.', $count, 'wpcredits-program-manager' ), $count )
+		);
 	}
 
 	/**
@@ -368,6 +1167,12 @@ final class WPCPM_People_Move {
 
 		if ( is_wp_error( $asked ) ) {
 			return $asked;
+		}
+
+		if ( class_exists( 'WPCPM_People_Privacy' ) ) {
+			foreach ( self::NOTES as $table => $column ) {
+				$asked[ $table ][] = $column;
+			}
 		}
 
 		$read = array(
@@ -658,7 +1463,7 @@ final class WPCPM_People_Move {
 	}
 
 	/**
-	 * Write the planned applications, each once, however often it runs: on a rehearsal copy only (`may_write()`).
+	 * Write the planned applications, each once, however often it runs: on any site while the setting is off (`may_write()`).
 	 *
 	 * The site is asked again, once, never the plan (`applications_by_address()`). A planned row is found by its
 	 * record ID in `META_IMPORTED`, then by the record its consent evidence names, then by its address (`address()`'s
@@ -928,13 +1733,20 @@ final class WPCPM_People_Move {
 	 *
 	 * @param WPCPM_Airtable $airtable The client.
 	 * @param string         $path     The manifest's file. `-` is refused here: the command pipes a whole archive.
-	 * @param array          $options  `part_bytes` (int, default `PART_BYTES`).
+	 * @param array          $options  `part_bytes` (int, default `PART_BYTES`). `held` is refused: the held columns go
+	 *                                 to standard output only, through the command.
 	 * @return array|WP_Error The manifest (`archive_build()`'s, each table also naming its `files`, each `name`,
 	 *                        `sha256`, `bytes`), or `wpcpm_import_save_folder`, `wpcpm_import_save_place`,
 	 *                        `wpcpm_people_archive_exists`, `wpcpm_people_archive_private`, `wpcpm_import_save_write`,
+	 *                        `wpcpm_people_archive_held_place` (the `held` option),
 	 *                        `archive_build()`'s refusal, or the client's.
 	 */
 	public static function archive( WPCPM_Airtable $airtable, $path, array $options = array() ) {
+		// Held text is never left in a file the site can reach: only the command's standard output carries it.
+		if ( ! empty( $options['held'] ) ) {
+			return self::held_place_refusal();
+		}
+
 		$path  = WPCPM_Institutions_Move::expanded( $path );
 		$bytes = isset( $options['part_bytes'] ) && is_numeric( $options['part_bytes'] ) && (int) $options['part_bytes'] > 0 ? (int) $options['part_bytes'] : self::PART_BYTES;
 
@@ -1065,14 +1877,21 @@ final class WPCPM_People_Move {
 	 * read and the archive is refused; a table left with no column to ask (the Tutors with no phone column) is not
 	 * asked at all. Every text that is not valid UTF-8 is replaced and counted per document (`repaired`).
 	 *
+	 * With `$held` true the held columns are left in, for each table: the `HELD` ones, Feedback's and Lessons' free text,
+	 * the Mentors lookup of held text and every column `held_sources()` or `derived_held()` marks. A certificate code
+	 * column, a column whose name holds "password", a form link and the shared view's link are never left in. The
+	 * manifest's `held` is then its other line, and each table names `held_columns`: how many of its columns it asks
+	 * that it would not ask without `$held`, a count and no name.
+	 *
 	 * @param WPCPM_Airtable $airtable The client.
+	 * @param bool           $held     Whether the held columns are left in.
 	 * @return array|WP_Error `manifest` (`v`, `read`: when the reading began, `held`: the line, `tables`: table =>
 	 *                        `rows`, `attachments` (attachment cells), `columns` (how many asked), `repaired`,
 	 *                        `sha256` and `bytes` of the document as encoded), `pieces` (table => one encoded
 	 *                        `"record":row` piece per row, joined by `parts()`), or `wpcpm_people_archive_columns`, or
 	 *                        the client's refusal.
 	 */
-	private static function archive_build( WPCPM_Airtable $airtable ) {
+	private static function archive_build( WPCPM_Airtable $airtable, $held = false ) {
 		$began  = time();
 		$fresh  = $airtable->fetch_schema();
 		$schema = is_array( $fresh ) ? $fresh : array();
@@ -1086,6 +1905,7 @@ final class WPCPM_People_Move {
 			'snapshots' => self::SNAPSHOTS_TABLE,
 		);
 		$asked  = array();
+		$plain  = array();
 
 		foreach ( $ids as $key => $id ) {
 			if ( '' === $id || ! isset( $schema[ $id ]['columns'] ) || ! is_array( $schema[ $id ]['columns'] ) ) {
@@ -1096,7 +1916,10 @@ final class WPCPM_People_Move {
 		$held_sources = self::held_sources( $schema, $ids );
 
 		foreach ( $ids as $key => $id ) {
-			$asked[ $key ] = self::archived_columns( $key, $schema[ $id ]['columns'], isset( $schema[ $id ]['ids'] ) && is_array( $schema[ $id ]['ids'] ) ? $schema[ $id ]['ids'] : array(), $held_sources, $id );
+			$names = isset( $schema[ $id ]['ids'] ) && is_array( $schema[ $id ]['ids'] ) ? $schema[ $id ]['ids'] : array();
+
+			$plain[ $key ] = self::archived_columns( $key, $schema[ $id ]['columns'], $names, $held_sources, $id );
+			$asked[ $key ] = $held ? self::archived_columns( $key, $schema[ $id ]['columns'], $names, $held_sources, $id, true ) : $plain[ $key ];
 		}
 
 		$read = array();
@@ -1146,8 +1969,8 @@ final class WPCPM_People_Move {
 
 		// The named columns the base still has: a part of the whole read, never a request of their own.
 		$named = array(
-			'reports_columns'  => array( 'reports', array_values( array_intersect( self::REPORTS_GONE, $asked['reports'] ) ) ),
-			'mentors_feedback' => array( 'mentors', array_values( array_intersect( self::MENTORS_FEEDBACK, $asked['mentors'] ) ) ),
+			'reports_columns'  => array( 'reports', array_values( array_intersect( self::REPORTS_GONE, $asked['reports'] ) ), array_values( array_intersect( self::REPORTS_GONE, $plain['reports'] ) ) ),
+			'mentors_feedback' => array( 'mentors', array_values( array_intersect( self::MENTORS_FEEDBACK, $asked['mentors'] ) ), array_values( array_intersect( self::MENTORS_FEEDBACK, $plain['mentors'] ) ) ),
 		);
 
 		foreach ( $named as $doc => $source ) {
@@ -1192,7 +2015,7 @@ final class WPCPM_People_Move {
 		$manifest = array(
 			'v'      => self::VERSION,
 			'read'   => $began,
-			'held'   => self::ARCHIVE_HELD_LINE,
+			'held'   => $held ? self::ARCHIVE_HELD_IN_LINE : self::ARCHIVE_HELD_LINE,
 			'tables' => array(),
 		);
 		$pieces   = array();
@@ -1229,13 +2052,22 @@ final class WPCPM_People_Move {
 
 			$whole = '{' . implode( ',', $pieces[ $table ] ) . '}';
 
+			$columns_asked = count( isset( $named[ $table ] ) ? $named[ $table ][1] : $asked[ $sources[ $table ] ] );
+
 			$manifest['tables'][ $table ] = array(
 				'rows'        => count( $pieces[ $table ] ),
 				'attachments' => $cells_kept,
-				'columns'     => count( isset( $named[ $table ] ) ? $named[ $table ][1] : $asked[ $sources[ $table ] ] ),
-				'repaired'    => $repaired,
-				'sha256'      => hash( 'sha256', $whole ),
-				'bytes'       => strlen( $whole ),
+				'columns'     => $columns_asked,
+			);
+
+			if ( $held ) {
+				$manifest['tables'][ $table ]['held_columns'] = $columns_asked - count( isset( $named[ $table ] ) ? $named[ $table ][2] : $plain[ $sources[ $table ] ] );
+			}
+
+			$manifest['tables'][ $table ] += array(
+				'repaired' => $repaired,
+				'sha256'   => hash( 'sha256', $whole ),
+				'bytes'    => strlen( $whole ),
 			);
 			unset( $whole );
 		}
@@ -1261,9 +2093,11 @@ final class WPCPM_People_Move {
 	 * @param array  $field_names  The table's field ID => name, from the schema.
 	 * @param array  $held_sources `held_sources()`'s answer.
 	 * @param string $table_id     The table's ID in the base.
+	 * @param bool   $held         Whether the held columns are left in: then only a certificate code column, a column
+	 *                             whose name holds "password", a form link and the shared view's link are left out.
 	 * @return string[]
 	 */
-	private static function archived_columns( $key, array $columns, array $field_names = array(), array $held_sources = array(), $table_id = '' ) {
+	private static function archived_columns( $key, array $columns, array $field_names = array(), array $held_sources = array(), $table_id = '', $held = false ) {
 		$names    = array_map( 'strval', array_keys( $columns ) );
 		$held_ids = array();
 
@@ -1277,18 +2111,18 @@ final class WPCPM_People_Move {
 
 		$out = array();
 
-		foreach ( self::allowed( $key, $names ) as $name ) {
+		foreach ( self::allowed( $key, $names, $held ) as $name ) {
 			$type = isset( $columns[ $name ]['type'] ) ? (string) $columns[ $name ]['type'] : '';
 
-			if ( isset( self::HELD_BY_TYPE[ $key ] ) && in_array( $type, self::HELD_BY_TYPE[ $key ], true ) ) {
+			if ( ! $held && isset( self::HELD_BY_TYPE[ $key ] ) && in_array( $type, self::HELD_BY_TYPE[ $key ], true ) ) {
 				continue;
 			}
 
-			if ( false !== stripos( $name, self::PASSWORD_WORD ) || ( 'reports' === $key && in_array( $name, self::FORM_LINKS, true ) ) || ( 'mentors' === $key && in_array( $name, array( self::HELD_LOOKUP, self::VIEW_LINK ), true ) ) ) {
+			if ( false !== stripos( $name, self::PASSWORD_WORD ) || ( 'reports' === $key && in_array( $name, self::FORM_LINKS, true ) ) || ( 'mentors' === $key && self::VIEW_LINK === $name ) || ( ! $held && 'mentors' === $key && self::HELD_LOOKUP === $name ) ) {
 				continue;
 			}
 
-			if ( isset( $held_ids[ $name ], $held_sources[ (string) $table_id ][ $held_ids[ $name ] ] ) || ( isset( $columns[ $name ] ) && is_array( $columns[ $name ] ) && self::derived_held( $columns[ $name ], $columns, $field_names, $held_sources, $table_id ) ) ) {
+			if ( ! $held && ( isset( $held_ids[ $name ], $held_sources[ (string) $table_id ][ $held_ids[ $name ] ] ) || ( isset( $columns[ $name ] ) && is_array( $columns[ $name ] ) && self::derived_held( $columns[ $name ], $columns, $field_names, $held_sources, $table_id ) ) ) ) {
 				continue;
 			}
 
@@ -1653,6 +2487,24 @@ final class WPCPM_People_Move {
 	}
 
 	/**
+	 * The refusal of the held columns while the site's privacy tools are not loaded: nothing is read.
+	 *
+	 * @return WP_Error `wpcpm_people_archive_held`.
+	 */
+	private static function held_refusal() {
+		return new WP_Error( 'wpcpm_people_archive_held', __( 'The held columns come with the site\'s privacy tools, which are not loaded here, so nothing was read.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The refusal of the held columns for any file: held text is never left on a disk the site can reach.
+	 *
+	 * @return WP_Error `wpcpm_people_archive_held_place`.
+	 */
+	private static function held_place_refusal() {
+		return new WP_Error( 'wpcpm_people_archive_held_place', __( 'The held columns go to standard output only: use --archive=- --held.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
 	 * Whether a Mentors row of this Status goes to the archive: any Status but Vetted - positive, which becomes an
 	 * application, and Active and Inactive, which the fill carries. The one rule of `plan()`'s `archived_mentors`
 	 * and of the archive's `mentors_archived`, so the archive holds exactly the rows the plan archives.
@@ -1669,9 +2521,10 @@ final class WPCPM_People_Move {
 	 * row's content, a name, an address or a file's name.
 	 *
 	 * @param array $manifest What `archive()` or `archive_build()` answered.
+	 * @param bool  $held     Whether the archive keeps the held columns.
 	 * @return string[]
 	 */
-	private static function archive_lines( array $manifest ) {
+	private static function archive_lines( array $manifest, $held = false ) {
 		$lines = array();
 
 		foreach ( isset( $manifest['tables'] ) && is_array( $manifest['tables'] ) ? $manifest['tables'] : array() as $table => $facts ) {
@@ -1686,7 +2539,7 @@ final class WPCPM_People_Move {
 			);
 		}
 
-		$lines[] = __( 'Held columns are not in this archive; they come with release 2.', 'wpcredits-program-manager' );
+		$lines[] = $held ? __( 'Held columns are in this archive.', 'wpcredits-program-manager' ) : __( 'Held columns are not in this archive; they come with release 2.', 'wpcredits-program-manager' );
 
 		return $lines;
 	}
@@ -1695,14 +2548,24 @@ final class WPCPM_People_Move {
 	 * The body of `wp wpcredits people_import`: its whole logic, the `WPCPM_CLI` method being two lines.
 	 *
 	 * Options: `--dry-run`, `--since-last`, `--files`, `--save=<file>` (`-` for standard output), `--from=<file>`,
-	 * `--yes` and `--archive=<file>` (`-` for standard output); any other is refused before anything is read. `--archive` is a run of its own (`archive_command()`): every other option is refused beside it, and
-	 * it asks neither `ready()` nor `may_write()`, since it writes nothing on the site and is written from the live
-	 * site on the product owner's word. A dry run, and a run piped with `--save=-`, read
-	 * and plan, ask for no fill and write nothing. A write run asks `may_write()` first (on a live site in release 1
-	 * it stops there, before any read), then `ready()`: before the read for a read of Airtable, after it for a saved
-	 * read. Without `--yes` a write run prints the summary and stops. `--save=-` is handled before `save()`: the read
-	 * goes to standard output and every line to standard error. Only `summary()` and counts are printed, never the
+	 * `--yes`, `--archive=<file>` (`-` for standard output), `--held` (with `--archive=-` alone), `--skip-comments`
+	 * and `--comments-only`; any other is refused before anything is read. `--archive` is a run of its own
+	 * (`archive_command()`): every other option is refused beside it, and it asks neither `ready()` nor
+	 * `may_write()`, since it writes nothing on the site, so it runs in site mode too. A dry run, and a run piped
+	 * with `--save=-`, read and plan, ask for no fill and write nothing. A write run asks `may_write()` first (in
+	 * site mode it stops there, before any read; elsewhere, the live site included, it goes on), then `ready()`:
+	 * before the read for a read of Airtable, after it for a saved read. Without `--yes` a write run prints the
+	 * summary and stops. `--save=-` is handled before `save()`: the read goes to standard output and every line to
+	 * standard error. Only `summary()` and counts are printed, never the
 	 * plan itself, a name, an address, a file's name or a record ID.
+	 *
+	 * **Record comments.** A run that writes with `--yes` and the privacy tools loaded reads, after the summary and
+	 * before anything is written, the comments of each row of its read that maps to a record (so `--since-last`
+	 * reads those of the changed rows alone), unless `--skip-comments`, and a read from a saved file reads none. A
+	 * 404 is counted; a 401 or 403 stops the run with the scope sentence and any other error of the client stops it
+	 * as it came, with nothing written. `--comments-only` is a run of its own,
+	 * with `--yes` alone: it reads no table, takes every row the site's records hold, and is the one run allowed in
+	 * site mode, under the freeze or with the setting off.
 	 *
 	 * @param array               $args       Positional arguments; none is read.
 	 * @param array               $assoc_args The options.
@@ -1719,11 +2582,34 @@ final class WPCPM_People_Move {
 			}
 		}
 
+		if ( array_key_exists( 'held', $assoc_args ) && false !== $assoc_args['held'] && ! array_key_exists( 'archive', $assoc_args ) ) {
+			WP_CLI::error( __( '--held is for an archive. Run it with --archive=-.', 'wpcredits-program-manager' ) );
+		}
+
 		// An archive is a run of its own: it shares no step with a read, a plan or a write.
 		if ( array_key_exists( 'archive', $assoc_args ) ) {
 			self::archive_command( $assoc_args, $client );
 
 			return;
+		}
+
+		// The record comments alone: a run of its own, the one run allowed in site mode.
+		if ( ! empty( $assoc_args['comments-only'] ) ) {
+			$done = self::comments_only_command( $assoc_args, $client );
+
+			if ( null !== $done ) {
+				$last             = self::last_run();
+				$last['comments'] = time();
+				update_option( self::OPT_LAST, $last, false );
+
+				WP_CLI::success( self::comment_lines( $done )[0] );
+			}
+
+			return;
+		}
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			self::stop_on( self::site_refusal() );
 		}
 
 		if ( isset( $assoc_args['save'] ) && ( ! is_string( $assoc_args['save'] ) || '' === trim( $assoc_args['save'] ) ) ) {
@@ -1756,8 +2642,9 @@ final class WPCPM_People_Move {
 			self::stop_on( self::save_target( $save ) );
 		}
 
-		$files = ! empty( $assoc_args['files'] );
-		$say   = static function ( $line ) use ( $piped ) {
+		$files    = ! empty( $assoc_args['files'] );
+		$airtable = null;
+		$say      = static function ( $line ) use ( $piped ) {
 			if ( $piped ) {
 				self::to( 'err', $line );
 			} else {
@@ -1782,7 +2669,8 @@ final class WPCPM_People_Move {
 			$read = self::read_file( $from );
 			$read = ! is_wp_error( $read ) && $since ? self::since_last( $read ) : $read;
 		} else {
-			$read = self::read( $client instanceof WPCPM_Airtable ? $client : new WPCPM_Airtable( WPCPM_Settings::get() ), array( 'since' => $since ) );
+			$airtable = $client instanceof WPCPM_Airtable ? $client : new WPCPM_Airtable( WPCPM_Settings::get() );
+			$read     = self::read( $airtable, array( 'since' => $since ) );
 		}
 
 		self::stop_on( $read );
@@ -1811,6 +2699,13 @@ final class WPCPM_People_Move {
 			WP_CLI::error( self::links_refusal()->get_error_message() );
 		}
 
+		if ( $dry && class_exists( 'WPCPM_People_Privacy' ) ) {
+			$notes = self::notes_plan( $read );
+			$count = count( $notes['notes'] );
+			/* translators: %d: how many note parts. */
+			$say( sprintf( _n( '%d note to bring over from the Notes cells.', '%d notes to bring over from the Notes cells.', $count, 'wpcredits-program-manager' ), $count ) );
+		}
+
 		if ( ! $write || empty( $assoc_args['yes'] ) ) {
 			if ( $files ) {
 				$say( self::files_counted( $read ) );
@@ -1827,6 +2722,20 @@ final class WPCPM_People_Move {
 			}
 
 			return;
+		}
+
+		// The record comments, read before anything is written: a refusal leaves the site as it was.
+		$comments = array(
+			'comments' => array(),
+			'gone'     => 0,
+		);
+		$skip     = ! empty( $assoc_args['skip-comments'] );
+		$asked    = class_exists( 'WPCPM_People_Privacy' ) && ! $skip && $airtable instanceof WPCPM_Airtable;
+
+		if ( $asked ) {
+			$comments = self::read_comments( $airtable, self::rows_of_read( $read, self::record_map() ) );
+
+			self::stop_on( $comments );
 		}
 
 		$done = self::apply( $plan );
@@ -1855,20 +2764,99 @@ final class WPCPM_People_Move {
 			);
 		}
 
+		$brought                  = self::bring( $read, $comments['comments'] );
+		$brought['comments_gone'] = $comments['gone'];
+
+		if ( class_exists( 'WPCPM_People_Privacy' ) ) {
+			foreach ( self::notes_lines( $brought ) as $line ) {
+				WP_CLI::log( $line );
+			}
+
+			foreach ( $asked ? self::comment_lines( $brought ) : array() as $line ) {
+				WP_CLI::log( $line );
+			}
+
+			if ( $skip ) {
+				WP_CLI::log( __( 'The record comments were not read (--skip-comments). A later run without it brings them over, and nothing else twice.', 'wpcredits-program-manager' ) );
+			}
+		}
+
+		if ( $brought['failed'] > 0 ) {
+			WP_CLI::error( self::notes_failed_sentence( $brought['failed'] ) );
+		}
+
+		// Both stamps are the run's end; the comments' only when every row's comments were read.
+		$last             = self::last_run();
+		$last['finished'] = time();
+
+		if ( $asked && ! $since ) {
+			$last['comments'] = $last['finished'];
+		}
+
+		update_option( self::OPT_LAST, $last, false );
+
 		self::remember_seen( $read );
 
 		WP_CLI::success( self::written_sentence( $done ) );
+
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			WP_CLI::log( self::import_held_refusal()->get_error_message() );
+		}
+	}
+
+	/**
+	 * `--comments-only`: the record comments of every row the site's records hold, read once more and brought over
+	 * where they are not here yet. A run of its own with `--yes` alone; it asks neither `ready()` nor `may_write()`
+	 * and reads no table, so it is allowed in site mode, under the freeze and with the setting off. It stamps
+	 * nothing: the command does, once this has answered.
+	 *
+	 * @param array               $assoc_args The options.
+	 * @param WPCPM_Airtable|null $client     The client; a new one from the settings when none is given.
+	 * @return array|null The counts of the run, or null when it only said what it would read.
+	 */
+	private static function comments_only_command( array $assoc_args, $client ) {
+		foreach ( $assoc_args as $option => $value ) {
+			if ( ! in_array( (string) $option, array( 'comments-only', 'yes' ), true ) && false !== $value ) {
+				WP_CLI::error( __( '--comments-only reads the record comments alone. Run it with --yes only.', 'wpcredits-program-manager' ) );
+			}
+		}
+
+		self::stop_on( class_exists( 'WPCPM_People_Privacy' ) ? true : self::import_held_refusal() );
+
+		if ( empty( $assoc_args['yes'] ) ) {
+			WP_CLI::log( __( 'This reads every record comment of the students and mentors the site holds, about an hour, and brings over the ones not here yet. Run it again with --yes.', 'wpcredits-program-manager' ) );
+
+			return null;
+		}
+
+		$done = self::comments_only( $client instanceof WPCPM_Airtable ? $client : new WPCPM_Airtable( WPCPM_Settings::get() ) );
+
+		self::stop_on( $done );
+
+		$lines = self::notes_lines( $done );
+
+		foreach ( array( self::comment_lines( $done )[1], $lines[2], $lines[3] ) as $line ) {
+			WP_CLI::log( $line );
+		}
+
+		if ( $done['failed'] > 0 ) {
+			WP_CLI::error( self::notes_failed_sentence( $done['failed'] ) );
+		}
+
+		return $done;
 	}
 
 	/**
 	 * `--archive=<file>` and `--archive=-`: a run of its own, which reads Airtable and writes the archive outside
 	 * the site, and nothing on it. It asks neither `ready()` nor `may_write()`: it writes nothing on the site, so no
-	 * fill need be fresh, and it is written from the live site, on the product owner's word, where `may_write()`
-	 * refuses in release 1. Every other option of the import is refused beside it, one sentence each.
+	 * fill need be fresh, and it runs in site mode too, which `may_write()` refuses for a write run. Every other option of the import is refused beside it, one sentence each.
 	 *
 	 * With `-` the whole archive is one JSON document on standard output, `{"manifest":...,"tables":{<table>:
 	 * <rows>}}`, each table's rows byte for byte as the manifest hashed them, and every line on standard error:
 	 * nothing is written to any file, so nothing is left on the server's disk. Lines are counts only.
+	 *
+	 * With `--held` the archive keeps the held columns (`archive_build()`), and only to standard output, only while the
+	 * site's privacy tools are loaded; both are refused before Airtable is read, on a copy as on the live site.
 	 *
 	 * @param array               $assoc_args The options.
 	 * @param WPCPM_Airtable|null $client     The client; a new one from the settings when none is given.
@@ -1893,8 +2881,23 @@ final class WPCPM_People_Move {
 			}
 		}
 
+		foreach ( array( 'skip-comments', 'comments-only' ) as $option ) {
+			if ( ! empty( $assoc_args[ $option ] ) ) {
+				WP_CLI::error( __( 'An archive reads no record comment. Run --archive without them.', 'wpcredits-program-manager' ) );
+			}
+		}
+
 		$path  = trim( $assoc_args['archive'] );
 		$piped = '-' === $path;
+		$held  = array_key_exists( 'held', $assoc_args ) && false !== $assoc_args['held'];
+
+		if ( $held && ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			WP_CLI::error( self::held_refusal()->get_error_message() );
+		}
+
+		if ( $held && ! $piped ) {
+			WP_CLI::error( self::held_place_refusal()->get_error_message() );
+		}
 
 		// On the live site the archive leaves nothing on the server's disk (section 11, items 125 and 167).
 		if ( ! $piped && ! self::on_copy() ) {
@@ -1904,7 +2907,7 @@ final class WPCPM_People_Move {
 		$airtable = $client instanceof WPCPM_Airtable ? $client : new WPCPM_Airtable( WPCPM_Settings::get() );
 
 		if ( $piped ) {
-			$built = self::archive_build( $airtable );
+			$built = self::archive_build( $airtable, $held );
 
 			self::stop_on( $built );
 
@@ -1917,7 +2920,7 @@ final class WPCPM_People_Move {
 
 			self::to( 'out', '{"manifest":' . wp_json_encode( $built['manifest'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . ',"tables":{' . implode( ',', $tables ) . '}}' );
 
-			foreach ( self::archive_lines( $built['manifest'] ) as $line ) {
+			foreach ( self::archive_lines( $built['manifest'], $held ) as $line ) {
 				self::to( 'err', $line );
 			}
 
@@ -1957,7 +2960,7 @@ final class WPCPM_People_Move {
 		$asked = array();
 
 		foreach ( self::TABLES as $table ) {
-			$fields = isset( $columns[ $table ] ) && is_array( $columns[ $table ] ) && array() !== $columns[ $table ] ? self::fields_of( $table, $columns[ $table ] ) : array();
+			$fields = isset( $columns[ $table ] ) && is_array( $columns[ $table ] ) && array() !== $columns[ $table ] ? self::fields_of( $table ) : array();
 
 			if ( array() === $fields ) {
 				return new WP_Error( 'wpcpm_people_import_columns', __( 'The import has no columns to ask for in one of its tables, so nothing was read.', 'wpcredits-program-manager' ) );
@@ -1975,12 +2978,10 @@ final class WPCPM_People_Move {
 	 * import's own second guard: no `HELD` column and no certificate code column is asked, should the fill's list
 	 * ever name one.
 	 *
-	 * @param string $table   A table key.
-	 * @param array  $columns The fill's columns of that table, field key => column. `columns_asked()` refuses a table
-	 *                        missing or empty here; the list itself is the fill's.
+	 * @param string $table A table key.
 	 * @return string[]
 	 */
-	private static function fields_of( $table, array $columns ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed, VariableAnalysis.CodeAnalysis.VariableAnalysis.UnusedVariable -- The caller validates these columns; read_fields() supplies the names.
+	private static function fields_of( $table ) {
 		$fields = WPCPM_People_Fill::read_fields( $table );
 
 		if ( 'mentors' === $table ) {
@@ -1992,18 +2993,20 @@ final class WPCPM_People_Move {
 
 	/**
 	 * Column names as a read may name them: texts, each once, in their order, never a `HELD` column of the table
-	 * and never a column that starts with `WPCPM_People_Fill::CODE_PREFIX`, compared without regard to case.
+	 * (unless the archive keeps the held columns) and never a column that starts with
+	 * `WPCPM_People_Fill::CODE_PREFIX`, compared without regard to case.
 	 *
 	 * @param string $table  A table key.
 	 * @param mixed  $fields Candidate names.
+	 * @param bool   $held   Whether `HELD` columns may be named: only the archive that keeps them says so.
 	 * @return string[]
 	 */
-	private static function allowed( $table, $fields ) {
-		$held = isset( WPCPM_People_Fill::HELD[ $table ] ) ? WPCPM_People_Fill::HELD[ $table ] : array();
-		$out  = array();
+	private static function allowed( $table, $fields, $held = false ) {
+		$never = ! $held && isset( WPCPM_People_Fill::HELD[ $table ] ) ? WPCPM_People_Fill::HELD[ $table ] : array();
+		$out   = array();
 
 		foreach ( is_array( $fields ) ? $fields : array() as $field ) {
-			if ( ! is_string( $field ) || '' === $field || in_array( $field, $out, true ) || in_array( $field, $held, true ) ) {
+			if ( ! is_string( $field ) || '' === $field || in_array( $field, $out, true ) || in_array( $field, $never, true ) ) {
 				continue;
 			}
 
@@ -2509,6 +3512,11 @@ final class WPCPM_People_Move {
 
 		foreach ( self::TABLES as $table ) {
 			foreach ( isset( $read['tables'][ $table ] ) && is_array( $read['tables'][ $table ] ) ? $read['tables'][ $table ] : array() as $record_id => $row ) {
+				if ( isset( self::$notes_unmatched[ $table . ':' . $record_id ] ) ) {
+					unset( $seen[ $table ][ (string) $record_id ] );
+					continue;
+				}
+
 				$seen[ $table ][ (string) $record_id ] = self::row_hash( $row );
 			}
 		}
@@ -2570,8 +3578,14 @@ final class WPCPM_People_Move {
 			return array( self::files_counted( $read ) );
 		}
 
-		$rows    = isset( $read['tables']['reports'] ) && is_array( $read['tables']['reports'] ) ? array_values( $read['tables']['reports'] ) : array();
-		$new     = WPCPM_People_Files::list_page( $rows );
+		$rows = isset( $read['tables']['reports'] ) && is_array( $read['tables']['reports'] ) ? array_values( $read['tables']['reports'] ) : array();
+		$new  = WPCPM_People_Files::list_page( $rows );
+
+		// A listing the file list's lock refused lists nothing: said, not counted as a listing of none.
+		if ( false === $new ) {
+			return array( __( 'The list of stored files is busy. Wait until it finishes, then run the command again.', 'wpcredits-program-manager' ) );
+		}
+
 		$fetched = WPCPM_People_Files::fetch_listed( 0 );
 		$lines   = array(
 			sprintf(
@@ -2644,6 +3658,19 @@ final class WPCPM_People_Move {
 	 * @return string
 	 */
 	private static function encoded( array $read ) {
+		foreach ( isset( $read['fields'] ) ? $read['fields'] : array() as $table => $fields ) {
+			$read['fields'][ $table ] = self::allowed( $table, $fields );
+		}
+
+		foreach ( isset( $read['tables'] ) ? $read['tables'] : array() as $table => $rows ) {
+			foreach ( $rows as $id => $row ) {
+				if ( isset( $row['fields'] ) && is_array( $row['fields'] ) ) {
+					$fields                                    = self::allowed( $table, array_keys( $row['fields'] ) );
+					$read['tables'][ $table ][ $id ]['fields'] = array_intersect_key( $row['fields'], array_flip( $fields ) );
+				}
+			}
+		}
+
 		return WPCPM_Institutions_Move::encode( self::without_attachment_links( $read ) );
 	}
 

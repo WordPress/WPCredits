@@ -55,7 +55,15 @@ final class WPCPM_Track_Definition {
 	const RESERVED_KEYS = array( '150h', '50h', 'dev', 'design', 'sensei', 'paused', 'pending' );
 
 	/** Every property a track may have. */
-	const TRACK_PROPERTIES = array( 'schema_version', 'status', 'key', 'label', 'course_url', 'learn_course_id', 'hours_target', 'hue', 'questions', 'sponsors', 'partners_narrative' );
+	const TRACK_PROPERTIES = array( 'schema_version', 'status', 'key', 'label', 'course_url', 'learn_course_id', 'hours_target', 'hue', 'questions', 'sponsors', 'partners_narrative', 'certificate' );
+
+	/**
+	 * The properties of a track's certificate rule: the columns a student must have answered and the
+	 * hours they must have reached before the track's certificate code is shown to them. Both are
+	 * optional; with no `questions` the rule asks for the questions the track marks required
+	 * (`certificate_questions()`), and with no `hours` it asks for none.
+	 */
+	const CERTIFICATE_PROPERTIES = array( 'questions', 'hours' );
 
 	/**
 	 * The most sponsors one track names as partners. A track is one program's course of study and a
@@ -184,6 +192,40 @@ final class WPCPM_Track_Definition {
 			}
 		}
 
+		// The certificate rule keeps its two properties only when they say something: an emptied
+		// list of questions reads as none given, so the default applies, and empty hours as none, the
+		// way an empty hours target does. A column given twice is kept once, as a partner is, so a
+		// rule of repeats cannot grow the stored copies, and the two properties are kept in one order,
+		// so two rules that say the same thing are the same bytes. Anything that is not a rule, a
+		// list of questions written as an object among it, is left for `validate()`.
+		if ( isset( $definition['certificate'] ) && is_array( $definition['certificate'] ) ) {
+			$certificate = $definition['certificate'];
+
+			if ( array_key_exists( 'questions', $certificate ) && is_array( $certificate['questions'] ) ) {
+				$columns = $certificate['questions'];
+
+				if ( array() === $columns ) {
+					unset( $certificate['questions'] );
+				} elseif ( array_values( $columns ) === $columns && count( array_filter( $columns, 'is_string' ) ) === count( $columns ) ) {
+					$certificate['questions'] = array_values( array_unique( $columns ) );
+				}
+			}
+
+			if ( array_key_exists( 'hours', $certificate ) && ( null === $certificate['hours'] || '' === $certificate['hours'] ) ) {
+				unset( $certificate['hours'] );
+			}
+
+			$ordered = array();
+
+			foreach ( self::CERTIFICATE_PROPERTIES as $property ) {
+				if ( array_key_exists( $property, $certificate ) ) {
+					$ordered[ $property ] = $certificate[ $property ];
+				}
+			}
+
+			$definition['certificate'] = $ordered + $certificate;
+		}
+
 		if ( isset( $definition['questions'] ) && is_array( $definition['questions'] ) ) {
 			foreach ( $definition['questions'] as $column => $spec ) {
 				if ( ! is_array( $spec ) ) {
@@ -272,6 +314,10 @@ final class WPCPM_Track_Definition {
 
 		if ( isset( $definition['sponsors'] ) ) {
 			$errors = array_merge( $errors, self::validate_sponsors( $definition['sponsors'] ) );
+		}
+
+		if ( isset( $definition['certificate'] ) ) {
+			$errors = array_merge( $errors, self::validate_certificate( $definition ) );
 		}
 
 		if ( ! isset( $definition['questions'] ) || ! is_array( $definition['questions'] ) ) {
@@ -541,6 +587,110 @@ final class WPCPM_Track_Definition {
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * The certificate rule: a list of `questions` and `hours`, each optional; every question one the
+	 * track asks; the hours a whole number, and only on a track with an hours target.
+	 *
+	 * A track with no hours target, or a target of 0, counts no hours toward anything, so an hours
+	 * condition on its certificate could never be read against what its students report (the design's
+	 * 11.2).
+	 *
+	 * @param array $definition Track definition, holding a `certificate`.
+	 * @return array[] Errors, `error()`-shaped.
+	 */
+	private static function validate_certificate( array $definition ) {
+		$certificate = $definition['certificate'];
+		$shape       = array( self::error( 'certificate_shape', '', __( 'The certificate rule could not be read.', 'wpcredits-program-manager' ) ) );
+
+		if ( ! is_array( $certificate ) || array() !== array_diff( array_map( 'strval', array_keys( $certificate ) ), self::CERTIFICATE_PROPERTIES ) ) {
+			return $shape;
+		}
+
+		$columns = array();
+
+		if ( array_key_exists( 'questions', $certificate ) ) {
+			if ( ! is_array( $certificate['questions'] ) || array_values( $certificate['questions'] ) !== $certificate['questions'] ) {
+				return $shape;
+			}
+
+			foreach ( $certificate['questions'] as $column ) {
+				if ( ! is_string( $column ) ) {
+					return $shape;
+				}
+
+				$columns[] = $column;
+			}
+		}
+
+		$errors    = array();
+		$questions = isset( $definition['questions'] ) && is_array( $definition['questions'] ) ? $definition['questions'] : array();
+
+		foreach ( $columns as $column ) {
+			if ( ! array_key_exists( $column, $questions ) ) {
+				$errors[] = self::error(
+					'certificate_question',
+					$column,
+					sprintf(
+						/* translators: %s: a column name. */
+						__( 'The certificate asks for a question this track does not have: %s.', 'wpcredits-program-manager' ),
+						$column
+					)
+				);
+			}
+		}
+
+		if ( array_key_exists( 'hours', $certificate ) ) {
+			$target = isset( $definition['hours_target'] ) && is_int( $definition['hours_target'] ) ? $definition['hours_target'] : 0;
+
+			if ( ! is_int( $certificate['hours'] ) || $certificate['hours'] < 0 ) {
+				$errors[] = self::error( 'certificate_hours_number', '', __( 'The certificate\'s hours must be a whole number of hours, or empty for none.', 'wpcredits-program-manager' ) );
+			} elseif ( $target <= 0 ) {
+				$errors[] = self::error( 'certificate_hours', '', __( 'A track with no hours target has no hours condition for its certificate.', 'wpcredits-program-manager' ) );
+			}
+		}
+
+		// A rule that asks for nothing is met by every enrollment, which would give every student the
+		// code: an empty rule is the default only on a track that marks a question required. So a Save
+		// that takes away the last required mark of a track relying on the default is refused too.
+		// Hours of 0 are no hours at all: every enrollment has reached them.
+		$no_hours = ! array_key_exists( 'hours', $certificate ) || 0 === $certificate['hours'];
+
+		if ( $no_hours && array() === self::certificate_questions( $definition ) ) {
+			$errors[] = self::error( 'certificate_empty', '', __( 'The certificate rule asks for nothing: give at least one question or the hours.', 'wpcredits-program-manager' ) );
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * The columns a track's certificate asks to be answered.
+	 *
+	 * The rule's own `questions` when it gives them; else every column whose question is marked
+	 * `required`, in the order the track asks them, which is the design's default (11.2). A track
+	 * with no rule answers that default too, for a reader that asks before a rule is written.
+	 *
+	 * @param array $definition Track definition.
+	 * @return string[]
+	 */
+	public static function certificate_questions( array $definition ): array {
+		$certificate = isset( $definition['certificate'] ) && is_array( $definition['certificate'] ) ? $definition['certificate'] : array();
+
+		if ( isset( $certificate['questions'] ) && is_array( $certificate['questions'] ) && array() !== $certificate['questions'] ) {
+			return array_values( array_map( 'strval', $certificate['questions'] ) );
+		}
+
+		$required  = array();
+		$questions = isset( $definition['questions'] ) && is_array( $definition['questions'] ) ? $definition['questions'] : array();
+
+		foreach ( $questions as $column => $spec ) {
+			if ( is_array( $spec ) && ! empty( $spec['required'] ) ) {
+				$required[] = (string) $column;
+			}
+		}
+
+		return $required;
 	}
 
 	/**

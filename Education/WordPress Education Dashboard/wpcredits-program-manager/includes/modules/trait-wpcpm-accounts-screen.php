@@ -495,7 +495,7 @@ trait WPCPM_Accounts_Screen {
 			array( 'error' => array( 'error', WPCPM_Mail::invite_failed_message() ) ),
 			WPCPM_Mail::invite_notices(),
 			array(
-				'invites-queued'    => array( 'success', __( 'Invitations queued. They go out in the background - the progress is shown below.', 'wpcredits-program-manager' ) ),
+				'invites-queued'    => array( 'success', __( 'Invitations queued. They go out in the background, and the progress is shown below.', 'wpcredits-program-manager' ) ),
 				'invites-none'      => array( 'info', __( 'Nobody was waiting for an invitation.', 'wpcredits-program-manager' ) ),
 				// The queue's lock was taken by another request, so the press queued nothing (the fix
 				// wave of 1.123.58, `WPCPM_Mail::queue_was_busy()`).

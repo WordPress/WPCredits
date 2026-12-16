@@ -720,6 +720,10 @@ if ( ! class_exists( 'WPCPM_Institution_Request' ) ) {
 		public static function init() {
 			$GLOBALS['calls'][] = array( 'create_init' );
 		}
+
+		public static function running() {
+			return false;
+		}
 	}
 
 	/** A student's invitation, sent again from their card: started by `boot()` and nothing more here. */
@@ -8087,6 +8091,52 @@ ck( 'the pending-copy notice is drawn after the not-connected notice and before 
 	false !== strpos( $copy_tabs, 'copy marker' ) && strpos( $copy_tabs, 'copy marker' ) < strpos( $copy_tabs, 'nav-tab-wrapper' ),
 	false !== strpos( body_of_method( $module_src, 'render_admin_page' ), "\$this->render_not_connected();\n\t\t\tWPCPM_Institution_Copy::render_pending_notice();" ),
 ), array( true, true, true ) );
+
+echo "\n--- the freeze of the students' and mentors' record leaves the Institutions sync alone (People R2)\n";
+
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php';
+}
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['caps']                        = true;
+$frozen_sync_tab                        = render_tab( 'sync' );
+$GLOBALS['calls']                       = array();
+$_POST                                  = form_fields( $frozen_sync_tab, 'wpcpm_institutions_sync' );
+ck( 'frozen, the Institutions Sync and storage tab still draws its Sync now form, and a press still starts its run and comes back there',
+	array(
+		WPCPM_People_Freeze::holds(),
+		form_fields( $frozen_sync_tab, 'wpcpm_institutions_sync' ),
+		outcome( array( $module, 'handle_sync' ) ),
+		in_array( array( 'WPCPM_Institutions_Sync::start' ), $GLOBALS['calls'], true ),
+		get_user_meta( 1, WPCPM_Flash::META ),
+		false !== strpos( $frozen_sync_tab, 'frozen for the move' ),
+	),
+	array( true, array( 'action' => 'wpcpm_institutions_sync', 'wpcpm_tab' => 'sync' ), $back_sync, true, array( 'institutions' => 'started' ), false ) );
+delete_user_meta( 1, WPCPM_Flash::META );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+echo "\n--- the site keeping the students' and mentors' record leaves the Institutions sync alone (People R2)\n";
+
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = true;
+$GLOBALS['caps']                                               = true;
+$site_sync_tab                                                 = render_tab( 'sync' );
+$GLOBALS['calls']                                              = array();
+$_POST                                                         = form_fields( $site_sync_tab, 'wpcpm_institutions_sync' );
+ck( 'in site mode, the Institutions Sync and storage tab still draws its Sync now form, and a press still starts its run and comes back there',
+	array(
+		WPCPM_People::on_site(),
+		form_fields( $site_sync_tab, 'wpcpm_institutions_sync' ),
+		outcome( array( $module, 'handle_sync' ) ),
+		in_array( array( 'WPCPM_Institutions_Sync::start' ), $GLOBALS['calls'], true ),
+		get_user_meta( 1, WPCPM_Flash::META ),
+		false !== strpos( $site_sync_tab, 'so this sync reads nothing' ),
+	),
+	array( true, array( 'action' => 'wpcpm_institutions_sync', 'wpcpm_tab' => 'sync' ), $back_sync, true, array( 'institutions' => 'started' ), false ) );
+delete_user_meta( 1, WPCPM_Flash::META );
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

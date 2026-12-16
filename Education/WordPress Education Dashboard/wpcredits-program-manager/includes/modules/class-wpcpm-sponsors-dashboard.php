@@ -409,7 +409,7 @@ final class WPCPM_Sponsors_Dashboard {
 			return false;
 		}
 
-		if ( WPCPM_Mentors_Dashboard::is_mentor( $user ) ) {
+		if ( WPCPM_Mentors_Dashboard::mentor_gate( 'M4', $user ) ) {
 			return false;
 		}
 

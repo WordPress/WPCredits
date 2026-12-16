@@ -133,7 +133,7 @@ ck( 'a lock whose time has passed is taken over', array( '' !== $taken, $GLOBALS
 ck( 'and the take-over writes a later value than the row it replaced, now and the lifetime, so the two holders\' tokens differ', (int) $taken > (int) $dead, true );
 ck( 'with one UPDATE that matches only a row whose time has passed',
 	end( $GLOBALS['wpdb']->statements ),
-	"UPDATE wp_options SET option_value = '" . $taken . "' WHERE option_name = '" . $N . "' AND CAST( option_value AS UNSIGNED ) <= " . WPCPM_Test_Options_Wpdb::leading_number( $taken ) - 600 );
+	"UPDATE wp_options SET option_value = '" . $taken . "' WHERE option_name = '" . $N . "' AND CAST( option_value AS UNSIGNED ) <= " . ( WPCPM_Test_Options_Wpdb::leading_number( $taken ) - 600 ) );
 ck( 'a holder whose lock ran out and was taken over lets go of nothing: the new holder\'s row stays', array( WPCPM_Lock::release( $N, $dead ), $GLOBALS['opts'][ $N ] ?? null ), array( false, $taken ) );
 
 // A session left in one of MySQL's strict modes, by a db.php drop-in or the incompatible_sql_modes

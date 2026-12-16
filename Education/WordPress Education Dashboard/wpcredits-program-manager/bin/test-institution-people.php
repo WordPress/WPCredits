@@ -179,6 +179,17 @@ function wp_insert_post( $a, $error = false ) {
 	$GLOBALS['posts'][ $post->ID ] = $post;
 	return $post->ID;
 }
+
+// As core's update: the fields given set on the post already there, kept as the insert keeps them; its ID, or 0 for
+// none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = $postarr[ $field ]; }
+	}
+	return $id;
+}
 function get_post_time( $f, $gmt = false, $post = null, $translate = false ) { return strtotime( $post->post_date_gmt . ' UTC' ); }
 function get_post_meta( $id, $key = '', $single = false ) {
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();

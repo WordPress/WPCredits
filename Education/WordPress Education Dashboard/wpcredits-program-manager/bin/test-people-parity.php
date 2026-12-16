@@ -92,6 +92,10 @@ class WP_CLI {
 		$GLOBALS['cli'][] = array( 'error', (string) $text );
 		throw new Parity_CLI_Stop( (string) $text );
 	}
+
+	public static function get_config( $key = null ) {
+		return false;
+	}
 }
 
 function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
@@ -432,6 +436,9 @@ function fresh_site() {
 	posts_changed();
 
 	$counts_cache = new ReflectionProperty( 'WPCPM_Students_Sync', 'counts' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$counts_cache->setAccessible( true );
+	}
 	$counts_cache->setValue( null, null );
 
 	$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ] = array(
@@ -554,6 +561,17 @@ function answers_of( array $report, $subject ) {
 	foreach ( $report['answers'] as $answer ) {
 		if ( $answer['subject'] === $subject ) {
 			$out[ $answer['field'] ] = array( $answer['copies'], $answer['record'] );
+		}
+	}
+	return $out;
+}
+
+/** The rows only the record shows, over every school, by their answers' field (`row:<enrollment key>`). */
+function record_only_rows( array $report ) {
+	$out = array();
+	foreach ( $report['answers'] as $answer ) {
+		if ( 0 === strpos( $answer['field'], 'row:' ) && '' === $answer['copies'] ) {
+			$out[] = $answer['field'];
 		}
 	}
 	return $out;
@@ -799,6 +817,135 @@ $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions']['recSCHOOLC0
 $report = WPCPM_People_Parity::build( a_plan( $both ) );
 ck( 'a pair whose school differs is paired across the schools, counted school_differs once, under today\'s school', array( $report['counts']['school_differs'], answers_of( $report, 'institution:' . SCHOOL_B ), answers_of( $report, 'institution:recSCHOOLC0000001' ), answers_of( $report, 'student:15' ) ), array( 1, array( 'institution:recSTUDENTE000001' => array( SCHOOL_B, 'recSCHOOLC0000001' ) ), array(), array( 'institution' => array( 'School B', 'School C' ) ) ) );
 ck( 'and the other school is compared too', $report['counts']['answers_compared'], 7 );
+$ids = fresh_site();
+fill_ran( $both );
+
+echo "\n=== Two programs of one Students row ===\n";
+
+// Student E took a program before the current one, made in the base by switching the same Students row: both
+// enrollments carry recSTUDENTE000001, and the base's row shows the current one, at School B and enrolled.
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions']['recSCHOOLC0000001'] = 'School C';
+$ids['e_e2'] = rec_enrollment(
+	15,
+	array( 'key' => 'recREPORTE0000002', 'name' => 'Student E', 'email' => 'student.e@example.test', 'username' => 'studente', 'track' => 'dev', 'status' => 'Graduate', 'state' => 'graduated', 'closed_from' => 'enrolled', 'institution' => 'recSCHOOLC0000001', 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '40' ),
+	array( 'students' => 'recSTUDENTE000001', 'reports' => 'recREPORTE0000002' )
+);
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+$row    = rows_of( $report, 'second_enrollment' );
+ck( 'at two schools: the base\'s row is paired with the enrollment on its school and in its state, and they agree', array( answers_of( $report, 'institution:' . SCHOOL_B ), $report['counts']['school_differs'], $report['counts']['status_differs'], $report['counts']['dates_differ'] ), array( array(), 0, 0, 0 ) );
+ck( 'the other enrollment\'s row is a row only the record shows, on its own school, named by its enrollment\'s key', array( answers_of( $report, 'institution:recSCHOOLC0000001' ), $report['counts']['rows_record_only'], $report['counts']['rows_copies_only'] ), array( array( 'row:recREPORTE0000002' => array( '', 'recREPORTE0000002' ) ), 1, 0 ) );
+ck( 'it is good to know, not blocking: one second_enrollment row for that school, byte for byte, with the school, the Students row and the enrollment\'s Students Reports row, and the sentence that nothing needs correcting',
+	$row,
+	array( array( 'case' => 'second_enrollment', 'blocks' => false, 'who' => '', 'records' => array( 'recSCHOOLC0000001', 'recSTUDENTE000001', 'recREPORTE0000002' ), 'note' => 'This Students row has a second enrollment at this school on the site, so the roster shows one more row than Airtable. Nothing needs correcting.' ) ) );
+ck( 'nothing blocks, so the guard is not held by it: no answers_differ row, no blocking row, and the counts-only lines say so under the case\'s own name',
+	array( rows_of( $report, 'answers_differ' ), WPCPM_People_Parity::blocking( $report ), in_array( 'Blocking rows: 0.', WPCPM_People_Parity::lines( $report, true ), true ), in_array( 'by_case second_enrollment: 0 blocking, 1 good to know', WPCPM_People_Parity::lines( $report, true ), true ) ),
+	array( array(), array(), true, true ) );
+
+// The base's row names a school but a state neither enrollment is in: paired with the enrollment on its school.
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Paused';
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+ck( 'a base row whose state neither enrollment is in is paired by its school: the status differs, and the other is a row only the record shows', array( answers_of( $report, 'institution:' . SCHOOL_B ), answers_of( $report, 'institution:recSCHOOLC0000001' ) ), array( array( 'status:recSTUDENTE000001' => array( 'paused', 'enrolled' ) ), array( 'row:recREPORTE0000002' => array( '', 'recREPORTE0000002' ) ) ) );
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Developer Track';
+
+// Both programs at one school, a cohort apart: the school is the same, so the state decides.
+rec_set( $ids['e_e2'], WPCPM_Enrollments::META_INSTITUTION, SCHOOL_B );
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+ck( 'at one school: the base\'s row is paired with the enrollment in its state; the other is a row only the record shows', array( answers_of( $report, 'institution:' . SCHOOL_B ), $report['counts']['rows_record_only'], $report['counts']['status_differs'], $report['counts']['dates_differ'] ), array( array( 'row:recREPORTE0000002' => array( '', 'recREPORTE0000002' ) ), 1, 0, 0 ) );
+
+// The base's row on a school neither enrollment is on and in a state neither is in: the current enrollment is
+// paired, though the closed one started later and was made later, so neither the start nor the post would take it.
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_INSTITUTION, 'recSCHOOLC0000001' );
+rec_set( $ids['e_e2'], WPCPM_Enrollments::META_INSTITUTION, 'recSCHOOLC0000001' );
+rec_set( $ids['e_e2'], WPCPM_Enrollments::META_START, '2026-10-01' );
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Paused';
+ck( 'a base row whose school and state both miss: the current enrollment is paired, and the closed one is the second enrollment', record_only_rows( WPCPM_People_Parity::build( a_plan( $both ) ) ), array( 'row:recREPORTE0000002' ) );
+
+// Both closed: the later start is paired, though it was made first.
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_STATUS, 'Graduate' );
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_STATE, 'graduated' );
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_CURRENT, '' );
+rec_set( $ids['e_e2'], WPCPM_Enrollments::META_START, '2025-09-01' );
+ck( 'two closed enrollments, the base row\'s school and state both missing: the later start is paired, though it is the older post', record_only_rows( WPCPM_People_Parity::build( a_plan( $both ) ) ), array( 'row:recREPORTE0000002' ) );
+
+// Alike in all but their post: the newer post is paired.
+rec_set( $ids['e_e2'], WPCPM_Enrollments::META_START, '2026-09-01' );
+ck( 'two closed enrollments with one start: the newer post is paired', record_only_rows( WPCPM_People_Parity::build( a_plan( $both ) ) ), array( 'row:recREPORTE0000001' ) );
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Developer Track';
+$ids = fresh_site();
+fill_ran( $both );
+
+// The base's row shows the closed program: Graduate, at School B. The current enrollment is at School C, so the
+// current one first would take it; the school and the state pair the closed one.
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions']['recSCHOOLC0000001'] = 'School C';
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_INSTITUTION, 'recSCHOOLC0000001' );
+$ids['e_e2'] = rec_enrollment(
+	15,
+	array( 'key' => 'recREPORTE0000002', 'name' => 'Student E', 'email' => 'student.e@example.test', 'username' => 'studente', 'track' => 'dev', 'status' => 'Graduate', 'state' => 'graduated', 'closed_from' => 'enrolled', 'institution' => SCHOOL_B, 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '40' ),
+	array( 'students' => 'recSTUDENTE000001', 'reports' => 'recREPORTE0000002' )
+);
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001'] = array_replace( $GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001'], array( 'status' => 'Graduate', 'start' => '2025-09-01', 'end' => '2026-01-31' ) );
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+ck( 'the base row shows the closed program at School B and the current enrollment is at School C: the closed one is paired by its school and state, and the current one is the second enrollment',
+	array( record_only_rows( $report ), array_column( rows_of( $report, 'second_enrollment' ), 'records' ) ),
+	array( array( 'row:recREPORTE0000001' ), array( array( 'recSCHOOLC0000001', 'recSTUDENTE000001', 'recREPORTE0000001' ) ) ) );
+
+// The base's row in a state neither enrollment is in: the school alone pairs the closed one at School B.
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Paused';
+ck( 'the base row at School B in a state neither enrollment is in: the school alone pairs the closed enrollment there over the current one at School C', record_only_rows( WPCPM_People_Parity::build( a_plan( $both ) ) ), array( 'row:recREPORTE0000001' ) );
+
+// Both at School B: the state alone pairs the closed one, which the base's row shows.
+rec_set( $ids['e_e'], WPCPM_Enrollments::META_INSTITUTION, SCHOOL_B );
+$GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001']['status'] = 'Graduate';
+ck( 'both at School B and the base row Graduate: the state alone pairs the closed enrollment over the current one', record_only_rows( WPCPM_People_Parity::build( a_plan( $both ) ) ), array( 'row:recREPORTE0000001' ) );
+$ids = fresh_site();
+fill_ran( $both );
+
+// The base holds no row of this Students row at all: no row of Airtable is shown, so there is no "one more row".
+// Each record row keeps the blocking row of a row on one side only.
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions']['recSCHOOLC0000001'] = 'School C';
+$ids['e_e2'] = rec_enrollment(
+	15,
+	array( 'key' => 'recREPORTE0000002', 'name' => 'Student E', 'email' => 'student.e@example.test', 'username' => 'studente', 'track' => 'dev', 'status' => 'Graduate', 'state' => 'graduated', 'closed_from' => 'enrolled', 'institution' => 'recSCHOOLC0000001', 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '40' ),
+	array( 'students' => 'recSTUDENTE000001', 'reports' => 'recREPORTE0000002' )
+);
+unset( $GLOBALS['opts'][ $roster ]['rows']['recSTUDENTE000001'] );
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+$row    = rows_of( $report, 'answers_differ' );
+ck( 'a Students row with no base row and two enrollments: no second_enrollment row; each record row blocks with today\'s sentence, one row a school',
+	array( rows_of( $report, 'second_enrollment' ), array_column( $row, 'blocks' ), array_column( $row, 'records' ), array_unique( array_column( $row, 'note' ) ), record_only_rows( $report ) ),
+	array( array(), array( true, true ), array( array( SCHOOL_B, 'recSTUDENTE000001', 'recREPORTE0000001' ), array( 'recSCHOOLC0000001', 'recSTUDENTE000001', 'recREPORTE0000002' ) ), array( 'What this school sees today and what the record holds differ on a row on one side only. Correct the row in Airtable; the next fill compares again.' ), array( 'row:recSTUDENTE000001', 'row:recREPORTE0000002' ) ) );
+$ids = fresh_site();
+fill_ran( $both );
+
+// A stale second record of one enrollment, which the fill names in a two_posts row with its own remedy: that row
+// alone carries it. No second_enrollment row saying nothing needs correcting, and no row on one side only sending an
+// Administrator to Airtable, which is right.
+$ids['e_e2'] = rec_enrollment(
+	15,
+	array( 'key' => 'recREPORTE0000002', 'name' => 'Student E', 'email' => 'student.e@example.test', 'username' => 'studente', 'track' => 'dev', 'status' => 'Developer Track', 'state' => 'enrolled', 'current' => '1', 'institution' => SCHOOL_B, 'start' => '2026-08-01', 'end' => '2027-01-31', 'hours' => '20' ),
+	array( 'students' => 'recSTUDENTE000001', 'reports' => 'recREPORTE0000002' )
+);
+$stale  = a_problem( 'two_posts', true, 'student.e@example.test', array( 'recREPORTE0000001', 'recREPORTE0000002' ), 'Two records hold this enrollment\'s rows.' );
+$report = WPCPM_People_Parity::build( a_plan( $both, array( $stale ) ) );
+ck( 'a stale record the fill names in a two_posts row: the two_posts row alone, which is the only blocking row; no answers_differ or second_enrollment row, no answer and no count of a row on one side only',
+	array( rows_of( $report, 'second_enrollment' ), rows_of( $report, 'answers_differ' ), record_only_rows( $report ), $report['counts']['rows_record_only'], array_column( WPCPM_People_Parity::blocking( $report ), 'case' ), array_column( rows_of( $report, 'two_posts' ), 'records' ) ),
+	array( array(), array(), array(), 0, array( 'two_posts' ), array( array( 'recREPORTE0000001', 'recREPORTE0000002' ) ) ) );
+$ids = fresh_site();
+fill_ran( $both );
+
+// A row only the record shows for any other reason still blocks: an enrollment from a Students row of its own that
+// the base has no row of.
+$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ]['institutions']['recSCHOOLC0000001'] = 'School C';
+rec_enrollment(
+	15,
+	array( 'key' => 'recREPORTV0000001', 'name' => 'Student E', 'email' => 'student.e@example.test', 'username' => 'studente', 'track' => 'dev', 'status' => 'Graduate', 'state' => 'graduated', 'closed_from' => 'enrolled', 'institution' => 'recSCHOOLC0000001', 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '40' ),
+	array( 'students' => 'recSTUDENTV000001', 'reports' => 'recREPORTV0000001' )
+);
+$report = WPCPM_People_Parity::build( a_plan( $both ) );
+$row    = rows_of( $report, 'answers_differ' );
+ck( 'a record row with no base row of its own, and no other enrollment of its Students row: still one blocking row, with today\'s sentence, and no second_enrollment row',
+	array( count( $row ), isset( $row[0] ) ? $row[0]['blocks'] : null, isset( $row[0] ) ? $row[0]['records'] : null, isset( $row[0] ) ? $row[0]['note'] : null, rows_of( $report, 'second_enrollment' ), count( WPCPM_People_Parity::blocking( $report ) ) ),
+	array( 1, true, array( 'recSCHOOLC0000001', 'recSTUDENTV000001', 'recREPORTV0000001' ), 'What this school sees today and what the record holds differ on a row on one side only. Correct the row in Airtable; the next fill compares again.', array(), 1 ) );
 $ids = fresh_site();
 fill_ran( $both );
 
@@ -1207,7 +1354,7 @@ ck( 'an option it does not have stops the command', array( $stopped, $GLOBALS['c
 
 echo "\n=== Its queries (item 113) ===\n";
 
-ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 24 ) );
+ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 25 ) );
 
 echo "\n=== The source ===\n";
 

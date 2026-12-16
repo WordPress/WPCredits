@@ -311,7 +311,8 @@ class WPCPM_Notices {
 	/**
 	 * Whether a user belongs to one audience.
 	 *
-	 * Deliberately delegating: `is_student()` and `is_mentor()` each count somebody matched
+	 * Deliberately delegating, to `card_gate()` and `mentor_gate()`: in site mode the record
+	 * answers; otherwise `is_student()` and `is_mentor()` each count somebody matched
 	 * to an Airtable record without holding the role, which is how an administrator who
 	 * mentors is recognized - the sync never gives an administrator the Mentor role.
 	 * Testing roles here instead would miss exactly those people.
@@ -329,10 +330,10 @@ class WPCPM_Notices {
 
 		switch ( $slug ) {
 			case 'student':
-				return WPCPM_Students_Dashboard::is_student( $user );
+				return WPCPM_Students_Dashboard::card_gate( 'S1', $user );
 
 			case 'mentor':
-				return WPCPM_Mentors_Dashboard::is_mentor( $user );
+				return WPCPM_Mentors_Dashboard::mentor_gate( 'M1', $user );
 
 			case 'institution':
 				// Membership, not the role: an account keeps the role until a manager takes it

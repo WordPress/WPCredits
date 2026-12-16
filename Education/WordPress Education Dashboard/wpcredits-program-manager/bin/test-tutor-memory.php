@@ -460,6 +460,7 @@ class WPCPM_Administrators_Dashboard {
 }
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';

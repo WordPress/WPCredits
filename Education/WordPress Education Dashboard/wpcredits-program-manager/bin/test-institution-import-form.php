@@ -115,7 +115,7 @@ function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function wp_next_scheduled( $hook, $args = array() ) { return isset( $GLOBALS['cron'][ $hook . ':' . json_encode( $args ) ] ) ? $GLOBALS['cron'][ $hook . ':' . json_encode( $args ) ] : false; }
 function wp_schedule_single_event( $when, $hook, $args = array() ) { $GLOBALS['cron'][ $hook . ':' . json_encode( $args ) ] = (int) $when; return true; }
-function wp_date( $f ) { return gmdate( $f ); }
+function wp_date( $f, $t = null, $z = null ) { return gmdate( $f, null === $t ? time() : (int) $t ); }
 function add_action() {}
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 function wp_hash( $v ) { return md5( (string) $v ); }
@@ -183,7 +183,7 @@ class WPCPM_Mentors_Sync {
 	}
 }
 class WPCPM_Airtable {
-	public function __construct( $s = null ) {}
+	public function __construct( $s = null ) { $GLOBALS['clients'][] = 'airtable'; }
 	public function formula_in( $f, array $v, $l = false ) { return empty( $v ) ? '' : 'in'; }
 	public function formula_contains( $f, array $v, $l = true ) { return empty( $v ) ? '' : 'has'; }
 	public function fetch_all( $t, array $a = array() ) { $GLOBALS['fetched'][] = $t; return array(); }
@@ -192,6 +192,9 @@ class WPCPM_Airtable {
 		$ids = array();
 		foreach ( $records as $record ) {
 			$GLOBALS['created'][] = $record['fields'];
+			if ( isset( $GLOBALS['on_create'] ) && is_callable( $GLOBALS['on_create'] ) ) {
+				call_user_func( $GLOBALS['on_create'] );
+			}
 			$ids[]                = sprintf( 'rec%014d', count( $GLOBALS['created'] ) );
 		}
 		return $ids;
@@ -215,8 +218,12 @@ class WPCPM_Institution_Audit {
 	public static function record( array $entry ) { $GLOBALS['audit'][] = $entry; return 1; }
 }
 class WPCPM_Institution_Request {
-	const KIND_ADD = 'add';
+	const KIND_ADD  = 'add';
+	const KIND_HELD = 'held';
 	public static function raise( $k, $i, $s, $a, $g = '' ) { $GLOBALS['requests'][] = array( $k, $i, $s, $a, $g ); return 1; }
+	// A request about a list a slice held or failed rows of, kept as asked; the real class's rules are bin/test-institution-request.php's.
+	public static function raise_held( $i, $b, $c, $a, $g = '' ) { $GLOBALS['held_asked'][] = array( $i, $b, $c, $a, $g ); return 1; }
+	public static function held_for_batch( $b, $open_only = false ) { return 0; }
 }
 class WPCPM_Roles { const CAP_MANAGE = 'wpcpm_manage_program'; }
 class WPCPM_Settings {
@@ -315,6 +322,10 @@ function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] 
 function wp_slash( $v ) { return $v; }
 function get_post_meta( $id, $k, $s = false ) { return isset( $GLOBALS['pmeta'][ (int) $id ][ $k ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $k ] : ''; }
 function get_posts( $args ) {
+	// The record's enrollments are rows of their stand-in, found as the database would find them.
+	if ( 'wpcpm_enrollment' === $args['post_type'] ) {
+		return WPCPM_Enrollments::query( $args );
+	}
 	$out = array();
 	foreach ( $GLOBALS['posts'] as $id => $post ) {
 		if ( $post->post_type !== $args['post_type'] ) { continue; }
@@ -330,7 +341,16 @@ function register_post_type( $t, $a ) { return true; }
 class WP_Error { public $c; public $m; public function __construct( $c = '', $m = '' ) { $this->c = $c; $this->m = $m; } public function get_error_code() { return $this->c; } public function get_error_message() { return $this->m; } }
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 // An address in `$GLOBALS['site_accounts']` is an account on this site, which the check cannot import.
-function get_user_by( $by, $v ) { return isset( $GLOBALS['site_accounts'][ strtolower( (string) $v ) ] ) ? (object) array( 'ID' => 1 ) : false; }
+/** The accounts query, as far as the check asks it: one account's ID and address by its address. */
+function get_users( $args ) {
+	$address = strtolower( (string) $args['search'] );
+	return isset( $GLOBALS['accounts'][ $address ] ) ? array( (object) array( 'ID' => $GLOBALS['accounts'][ $address ], 'user_email' => $address ) ) : array();
+}
+function get_user_by( $by, $v ) {
+	if ( isset( $GLOBALS['accounts'][ strtolower( (string) $v ) ] ) ) {
+		return (object) array( 'ID' => $GLOBALS['accounts'][ strtolower( (string) $v ) ] );
+	}
+	return isset( $GLOBALS['site_accounts'][ strtolower( (string) $v ) ] ) ? (object) array( 'ID' => 1 ) : false; }
 
 /**
  * The institution's record, as far as the tutor list asks it: the answers kept for a school, `$GLOBALS['kept']`.
@@ -339,8 +359,137 @@ function get_user_by( $by, $v ) { return isset( $GLOBALS['site_accounts'][ strto
 class WPCPM_Institution_Record {
 	public static function get( $record_id ) { return isset( $GLOBALS['kept'][ $record_id ] ) ? $GLOBALS['kept'][ $record_id ] : array(); }
 }
-$GLOBALS['kept']    = array();
-$GLOBALS['fetched'] = array();
+$GLOBALS['kept']     = array();
+$GLOBALS['fetched']  = array();
+$GLOBALS['clients']  = array();
+$GLOBALS['accounts'] = array();
+$GLOBALS['reg_held'] = array();
+
+/**
+ * The record and its readers, stood in whole while the suite loads none of them: the enrollments and the mentor
+ * records as rows in memory, the roster computed from those rows, and a registration's hold on an address read from
+ * `$GLOBALS['reg_held']` (the real rule is `bin/test-institution-import.php`'s). The state's words are the real class's.
+ */
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		const SOURCE_RECORD = 'record';
+		public static $site = false;
+		public static function on_site(): bool { return self::$site; }
+		public static function roster_rows( $institution, $source = '' ): array {
+			$rows = array();
+			foreach ( WPCPM_Enrollments::$records as $record ) {
+				// What the real `roster_row()` leaves out: one shown to no school (Spam, and Duplicated, archived),
+				// and one with no Students row that the site did not make (its key not the site's own).
+				if ( $record['institution'] !== $institution || in_array( $record['state'], array( 'spam', 'archived' ), true ) || 0 !== strpos( $record['key'], 'enr' ) ) {
+					continue;
+				}
+				$rows[ $record['key'] ] = array(
+					'record_id'   => $record['key'],
+					'name'        => $record['name'],
+					'email'       => $record['email'],
+					'email_key'   => strtolower( $record['email'] ),
+					'status'      => '',
+					'institution' => $record['institution'],
+					'start'       => $record['start'],
+				);
+			}
+			return $rows;
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
+	class WPCPM_Enrollments {
+		const POST_TYPE        = 'wpcpm_enrollment';
+		const META_EMAIL       = '_wpcpm_enr_email';
+		const META_USERNAME    = '_wpcpm_enr_username';
+		const META_STATE       = '_wpcpm_enr_state';
+		const META_REASON      = '_wpcpm_enr_reason';
+		const META_CURRENT     = '_wpcpm_enr_current';
+		const META_CLOSED_FROM = '_wpcpm_enr_closed_from';
+		const READ_STATUSES    = array( 'private' );
+		public static $records = array();
+		public static function get( $post_id ) { return isset( self::$records[ (int) $post_id ] ) ? self::$records[ (int) $post_id ] : null; }
+		/** The import's writer, as far as a confirmed list reaches it: a key once held is never taken again. */
+		public static function find_by_key( $key, $with_removed = false ): int {
+			foreach ( self::$records as $id => $record ) {
+				if ( $record['key'] === $key && ( $with_removed || empty( $record['removed'] ) ) ) {
+					return (int) $id;
+				}
+			}
+			return 0;
+		}
+		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
+			if ( 0 !== self::find_by_key( $fields['key'], true ) ) {
+				return new WP_Error( 'wpcpm_enr_exists', 'That key is already in use.' );
+			}
+			$id                   = 8000 + count( self::$records ) + 1;
+			self::$records[ $id ] = array_merge( array( 'username' => '', 'start' => '', 'airtable' => array(), 'removed' => false ), $fields );
+			return $id;
+		}
+		public static function query( array $args ) {
+			$found = array();
+			foreach ( self::$records as $id => $record ) {
+				if ( isset( $args['post__in'] ) && ! in_array( $id, array_map( 'intval', $args['post__in'] ), true ) ) {
+					continue;
+				}
+				if ( isset( $args['author__in'] ) && ! in_array( (int) $record['user_id'], array_map( 'intval', $args['author__in'] ), true ) ) {
+					continue;
+				}
+				if ( isset( $args['meta_query'] ) ) {
+					$hit = false;
+					foreach ( $args['meta_query'] as $name => $clause ) {
+						if ( 'relation' !== $name ) {
+							$column = self::META_EMAIL === $clause['key'] ? 'email' : 'username';
+							$hit    = $hit || in_array( strtolower( (string) $record[ $column ] ), array_map( 'strtolower', (array) $clause['value'] ), true );
+						}
+					}
+					if ( ! $hit ) {
+						continue;
+					}
+				}
+				$found[] = $id;
+			}
+			return $found;
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_People_Keys' ) ) {
+	class WPCPM_People_Keys {
+		public static $minted = 0;
+		public static function is_enrollment_key( $value ): bool { return is_string( $value ) && 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value ); }
+		public static function mint_enrollment(): string { return sprintf( 'enrMINT%010d', ++self::$minted ); }
+	}
+}
+if ( ! class_exists( 'WPCPM_People_Views' ) ) {
+	class WPCPM_People_Views {
+		public static function batch( callable $work ) { return $work(); }
+
+		public static function account_keys_for( $user_id, $profiles = true ) {
+			return array();
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Mentor_Records' ) ) {
+	class WPCPM_Mentor_Records {
+		public static $rows = array();
+		public static function all( $state = '' ): array { return self::$rows; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Student_Registration' ) ) {
+	class WPCPM_Student_Registration {
+		public static function email_hash( $email ) { return md5( strtolower( trim( (string) $email ) ) ); }
+		public static function held_for( $hash, $exclude_id ) { return isset( $GLOBALS['reg_held'][ $hash ] ) ? (object) array( 'ID' => 1 ) : null; }
+	}
+}
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+// The freeze is the real class, kept in its option as the site keeps it; with no option stored nothing is frozen. A
+// slice asks the freeze's own row before each row it writes, which `$wpdb` answers from the same options.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-import.php';
@@ -634,7 +783,15 @@ ck( 'cancelling a batch that is gone says so', post_cancel( $batch_id ), 'no-bat
 echo "\n=== Confirm: the order, the nonce, and what a second press does ===\n";
 
 /** Press a batch control as somebody, and report what the screen said. */
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
 function post_batch( $handler, $batch_id ) {
+	freeze_new_request();
 	$GLOBALS['referer']  = array();
 	$GLOBALS['calls']    = array();
 	$GLOBALS['flash']    = array();
@@ -763,6 +920,8 @@ $code = '';
 
 foreach ( token_get_all( '<?php ' . $source ) as $token ) {
 	if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+		$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 		continue;
 	}
 
@@ -1554,6 +1713,14 @@ function long_list() {
 	) . "\n";
 }
 
+/**
+ * The keys of the sentences the old card could say. The two the freeze words are said only while the record is frozen
+ * for the move, and are pinned with the freeze, at the end of this suite.
+ */
+function card_message_keys() {
+	return array_values( array_diff( array_keys( WPCPM_Institution_Import_Form::messages() ), array( 'frozen', 'frozen-continue' ) ) );
+}
+
 /** A world for one case: fresh, the batch numbers from the same start, nothing recorded yet. */
 function case_world() {
 	fresh_world();
@@ -1696,7 +1863,7 @@ function import_cases() {
 	$calls['outcome, hostile words'] = $one;
 
 	// Each sentence the card can say, over the form it says it on.
-	foreach ( array_keys( WPCPM_Institution_Import_Form::messages() ) as $key ) {
+	foreach ( card_message_keys() as $key ) {
 		case_world();
 		$GLOBALS['flash']['institution_import'] = array( 'status' => $key, 'detail' => array( 'created' => 2, 'blocked' => 1, 'failed' => 0, 'remaining' => 3 ) );
 		$html[ 'message: ' . $key ] = draw_case( $HERE, $one );
@@ -2255,7 +2422,7 @@ ck( 'the outcome: the shared message, polite, today\'s tally, the rows not creat
 // Rule 6: every outcome is the shared message in the module's own class, its tone the class's own: a refusal alerts, the
 // rest is polite; and it is the paragraph the old card printed.
 $messages = array();
-foreach ( array_keys( WPCPM_Institution_Import_Form::messages() ) as $key ) {
+foreach ( card_message_keys() as $key ) {
 	$found_new = preg_match( '#<p class="wpcpm-import__message[^>]*>.*?</p>#', $nh[ 'message: ' . $key ], $mn ) ? $mn[0] : '';
 	// Gate B round 2, F2: a refusal drawn with the form is said at the form, after its intro and directly over it.
 	$at_form          = false !== strpos( $nh[ 'message: ' . $key ], 'role="alert"' ) && false !== strpos( $nh[ 'message: ' . $key ], '<form ' );
@@ -2264,7 +2431,7 @@ foreach ( array_keys( WPCPM_Institution_Import_Form::messages() ) as $key ) {
 		: 0 === strpos( $nh[ 'message: ' . $key ], '<section class="wpcpm-ui-block" id="wpcpm-import">' . $found_new );
 	$messages[ $key ] = array( '' !== $found_new && t23_pin( $found_new ) === $t23_old['messages'][ $key ], $place );
 }
-ck( 'every message is the old card\'s paragraph, first in the block, or, a refusal drawn with the form, directly over the form after its intro', $messages, array_fill_keys( array_keys( WPCPM_Institution_Import_Form::messages() ), array( true, true ) ) );
+ck( 'every message is the old card\'s paragraph, first in the block, or, a refusal drawn with the form, directly over the form after its intro', $messages, array_fill_keys( card_message_keys(), array( true, true ) ) );
 ck( 'a refusal alerts and a success is polite', array(
 	has( $nh['message: bad-start'], 'is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' ),
 	has( $nh['message: checked'], 'is-success" role="status" tabindex="-1" data-wpcpm-card-message>' ),
@@ -2460,6 +2627,385 @@ ck( 'a later list the same day writes no second row', count( $GLOBALS['audit'] )
 $GLOBALS['uid']           = 7;
 $GLOBALS['site_accounts'] = array();
 
+echo "\n=== With the setting off, a preview of every verdict is drawn as it was ===\n";
+
+/** A checked row of the list, with its verdict and what the verdict carries. */
+function judged_row( $line, $name, $email, $verdict, array $more = array() ) {
+	$row = WPCPM_Institution_Import::clean_row( array( 'line' => $line, 'name' => $name, 'email' => $email ) );
+	return array_merge( $row, array( 'verdict' => $verdict ), $more );
+}
+
+/** A staged list of one row of each verdict, drawn as a member meets it. */
+function every_verdict_drawing() {
+	global $HERE;
+	case_world();
+	$GLOBALS['uid'] = 7;
+	$rows           = array(
+		judged_row( 2, 'Źdźbło Łąkowe', 'zdzblo@example.edu', WPCPM_Institution_Import::OK ),
+		judged_row( 3, 'Pădure Înaltă', 'not-an-address', WPCPM_Institution_Import::INVALID, array( 'problems' => array( 'email_invalid' ) ) ),
+		judged_row( 4, 'الواحة الخضراء', 'twice@example.edu', WPCPM_Institution_Import::DUPLICATE_FILE, array( 'duplicate_of' => 5 ) ),
+		judged_row( 5, 'الواحة الخضراء', 'twice@example.edu', WPCPM_Institution_Import::DUPLICATE_FILE, array( 'duplicate_of' => 4 ) ),
+		judged_row( 6, '架空 花子', 'kaku@example.edu', WPCPM_Institution_Import::EXISTS_HERE, array( 'detail' => array( 'name' => '架空 花子', 'status' => 'In Sensei', 'start' => '2026-02-01', 'record' => 'recEXAMPLE000001' ) ) ),
+		judged_row( 7, 'Invented Blocked', 'blocked@example.edu', WPCPM_Institution_Import::BLOCKED, array( 'manager_reason' => 'account on this site' ) ),
+		judged_row( 8, 'Invented Near', 'near@example.edu', WPCPM_Institution_Import::NEAR_NAME, array( 'detail' => array( 'near' => 'Invented Neer' ) ) ),
+	);
+	WPCPM_Institution_Import::stage( $HERE, 7, array( 'status' => 'In Sensei', 'start' => '2026-09-07', 'end' => '', 'confirmed' => true ), $rows, array() );
+	return draw_section( $HERE );
+}
+
+// Taken on the code before the check against the record was written.
+ck( 'a preview of one row of each verdict is drawn byte for byte as before', md5( every_verdict_drawing() ), 'a183d085ae36fd0e0e228686d83acb0d' );
+
+// What the check asked with the setting off, as it asked before: one client, the two tables by address.
+case_world();
+$GLOBALS['fetched'] = array();
+$GLOBALS['clients'] = array();
+post_check( batch_fields() );
+ck( 'with the setting off a check builds one client and asks the two tables, as before', array( $GLOBALS['clients'], $GLOBALS['fetched'] ), array( array( 'airtable' ), array( 'tblS', 'tblR' ) ) );
+
+echo "\n=== Once the site keeps the record, a member learns nothing of anyone outside their roster ===\n";
+
+/** A world with the setting on, an empty record, and nothing asked or written yet. */
+function site_world() {
+	freeze_new_request();
+	global $HERE;
+	case_world();
+	WPCPM_Enrollments::$records = array();
+	WPCPM_Mentor_Records::$rows = array();
+	WPCPM_People::$site         = true;
+	$GLOBALS['accounts']        = array();
+	$GLOBALS['reg_held']        = array();
+	$GLOBALS['site_accounts']   = array();
+	$GLOBALS['fetched']         = array();
+	$GLOBALS['clients']         = array();
+	$GLOBALS['audit']           = array();
+	$GLOBALS['uid']             = 7;
+	$GLOBALS['resolved']        = $HERE;
+}
+
+/** One enrollment of the record. */
+function form_enr( array $fields ) {
+	$id = 8000 + count( WPCPM_Enrollments::$records ) + 1;
+	WPCPM_Enrollments::$records[ $id ] = array_merge(
+		array(
+			'key'         => sprintf( 'enrFORM%010d', $id ),
+			'user_id'     => 0,
+			'name'        => 'Invented Person',
+			'email'       => '',
+			'username'    => '',
+			'state'       => 'enrolled',
+			'institution' => '',
+			'start'       => '2026-09-07',
+			'airtable'    => array( 'students' => '', 'reports' => '' ),
+			'removed'     => false,
+		),
+		$fields
+	);
+}
+
+/** Each drawn row of the check table with its line, name and address taken out: what is left is how it is drawn. */
+function row_shapes( $html ) {
+	preg_match_all( '#<tr role="row">(.*?)</tr>#s', (string) $html, $found );
+	$out = array();
+	foreach ( $found[1] as $row ) {
+		if ( false !== strpos( $row, '<th ' ) ) {
+			continue;
+		}
+		$out[] = preg_replace( '#(data-label="(?:Line|Name|Email address)"[^>]*>).*?(</td>)#s', '$1{}$2', $row );
+	}
+	return $out;
+}
+
+$ELSE_SCHOOL = 'recELSE000000001';
+
+site_world();
+$five = post_check( batch_fields( array( 'paste' => "Name,Email\nInvented One,one@example.edu\nInvented Two,two@example.edu\nInvented Three,three@example.edu\nInvented Four,four@example.edu\nInvented Five,five@example.edu\n" ) ) );
+ck( 'a list of five is checked with no client built and nothing asked of Airtable', array( $five, $GLOBALS['clients'], $GLOBALS['fetched'] ), array( 'checked', array(), array() ) );
+
+site_world();
+form_enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.edu', 'institution' => $HERE ) );
+form_enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure@example.edu', 'institution' => $HERE ) );
+post_check( batch_fields( array( 'paste' => "Name,Email\nŹdźbło Łąkowe,zdzblo@example.edu\nPădure  Înaltă,other@example.edu\n" ) ) );
+$own = draw_section( $HERE );
+ck( 'a row on this roster says so with the state\'s word, and a resemblance warns, as today', array( has( $own, 'Already on your roster: Źdźbło Łąkowe, Enrolled.' ), has( $own, 'Similar name on your roster: Pădure Înaltă. This one will still be created.' ) ), array( true, true ) );
+
+// Six ways the site knows a person from outside this school, and one row nobody knows.
+site_world();
+form_enr( array( 'email' => 'at-another@example.edu', 'institution' => $ELSE_SCHOOL ) );
+form_enr( array( 'email' => 'at-none@example.edu', 'state' => 'registered' ) );
+form_enr( array( 'email' => 'someone@example.org', 'username' => 'padure-example', 'institution' => $ELSE_SCHOOL ) );
+$GLOBALS['reg_held'][ WPCPM_Student_Registration::email_hash( 'waiting@example.edu' ) ] = true;
+WPCPM_Mentor_Records::$rows[]                    = array( 'key' => 'mntFORM0000000001', 'email' => 'mentor@example.org', 'state' => 'active' );
+$GLOBALS['accounts']['subscriber@example.edu']   = 41;
+$seven_list = "Name,Email,Profile\n"
+				. "Invented One,at-another@example.edu,\n"
+				. "Invented Two,at-none@example.edu,\n"
+				. 'Invented Three,pad@example.org,' . chr( 64 ) . "padure-example\n"
+				. "Invented Four,waiting@example.edu,\n"
+				. "Invented Five,mentor@example.org,\n"
+				. "Invented Six,subscriber@example.edu,\n"
+				. "Invented Seven,nobody@example.edu,\n";
+$seven      = post_check( batch_fields( array( 'paste' => $seven_list ) ) );
+$known_batch = WPCPM_Institution_Import::batch( WPCPM_Institution_Import::active_for( $HERE ) );
+$known_page  = draw_section( $HERE );
+$shapes      = row_shapes( $known_page );
+ck( 'the list is checked, and nothing asked of Airtable', array( $seven, $GLOBALS['clients'], $GLOBALS['fetched'] ), array( 'checked', array(), array() ) );
+ck( 'each of the seven rows says "Ready to create."', array_map( static function ( $cells ) { return $cells[3]; }, new_rows( $known_page ) ), array_fill( 0, 7, 'Ready to create.' ) );
+ck( 'and the six known rows are drawn in the very markup of the unknown one, line, name and address apart', array( count( $shapes ), count( array_unique( $shapes ) ) ), array( 7, 1 ) );
+ck( 'counted as rows that can be created, all seven', WPCPM_Institution_Import_Form::counts( $known_batch['rows'] ), array( 'ok' => 7, 'blocked' => 0, 'other' => 0 ) );
+ck( 'the staged batch alone holds the mark and the reason of each', array_map( static function ( $row ) { return array( $row['held'], $row['manager_reason'] ); }, $known_batch['rows'] ), array(
+	array( true, 'enrollment elsewhere' ),
+	array( true, 'enrollment elsewhere' ),
+	array( true, 'username on a record' ),
+	array( true, 'registration' ),
+	array( true, 'mentor record' ),
+	array( true, 'account on this site' ),
+	array( false, '' ),
+) );
+$said_on_page = array();
+foreach ( array( 'held', 'blocked', 'enrollment here, not on the roster', 'not on the roster', 'enrollment elsewhere', 'username on a record', 'mentor record', 'account on this site' ) as $word ) {
+	$said_on_page[ $word ] = false !== stripos( $known_page, $word );
+}
+ck( 'the page says no "held", no reason and no "blocked"', $said_on_page, array_fill_keys( array_keys( $said_on_page ), false ) );
+// The same list checked against a record that knows nobody: the page the member reads is the same page.
+site_world();
+post_check( batch_fields( array( 'paste' => $seven_list ) ) );
+ck( 'the whole page is byte for byte the page the same list draws when the record knows nobody', $known_page === draw_section( $HERE ), true );
+
+// A held row whose name resembles a name on this roster, and a student of this school the roster does not show: the
+// page is the page of a record that holds the roster's student alone.
+$resembling_list = "Name,Email\nPădure Înaltă,known@example.edu\nInvented Hidden,hidden@example.edu\nPădure Înaltă,unknown@example.edu\n";
+site_world();
+form_enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure-here@example.edu', 'institution' => $HERE ) );
+form_enr( array( 'email' => 'known@example.edu', 'institution' => $ELSE_SCHOOL ) );
+form_enr( array( 'key' => 'recREPORTSONLY01', 'email' => 'hidden@example.edu', 'institution' => $HERE ) );
+post_check( batch_fields( array( 'paste' => $resembling_list ) ) );
+$resembling_batch = WPCPM_Institution_Import::batch( WPCPM_Institution_Import::active_for( $HERE ) );
+$resembling_page  = draw_section( $HERE );
+ck( 'the held row of a resembling name is warned of it and held, and the student the roster does not show is held as here', array_map( static function ( $row ) { return array( $row['verdict'], $row['held'], $row['manager_reason'] ); }, $resembling_batch['rows'] ), array( array( 'near-name', true, 'enrollment elsewhere' ), array( 'ok', true, 'enrollment here, not on the roster' ), array( 'near-name', false, '' ) ) );
+ck( 'and no reason reaches the page', array( stripos( $resembling_page, 'not on the roster' ), stripos( $resembling_page, 'elsewhere' ), stripos( $resembling_page, 'held' ) ), array( false, false, false ) );
+site_world();
+form_enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure-here@example.edu', 'institution' => $HERE ) );
+post_check( batch_fields( array( 'paste' => $resembling_list ) ) );
+ck( 'the whole page is byte for byte the page the same list draws when the record holds the roster\'s student alone', $resembling_page === draw_section( $HERE ), true );
+
+// The one-student boxes reach the same check.
+site_world();
+WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntFORM0000000001', 'email' => 'mentor@example.org', 'state' => 'active' );
+$single = post_check( batch_fields( array( 'paste' => '', 'name' => 'Invented Single', 'email' => 'Mentor@Example.org' ) ) );
+$single_batch = WPCPM_Institution_Import::batch( WPCPM_Institution_Import::active_for( $HERE ) );
+$single_page  = draw_section( $HERE );
+ck( 'one student from the boxes is checked against the record, nothing asked of Airtable, held and drawn as a row nobody knows', array( $single, $GLOBALS['clients'], $GLOBALS['fetched'], $single_batch['rows'][0]['held'], $single_batch['rows'][0]['manager_reason'], array_map( static function ( $cells ) { return $cells[3]; }, new_rows( $single_page ) ) ), array( 'checked', array(), array(), true, 'mentor record', array( 'Ready to create.' ) ) );
+
+// A member of two schools, in site mode.
+site_world();
+$two_schools = array();
+foreach ( array( $HERE, $HERE, $HERE, $HERE, $HERE, $THERE ) as $school ) {
+	$two_schools[] = check_for( $school, 7 );
+}
+ck( 'five checks at one school and the sixth at the other: the sixth is refused under the member\'s hour', $two_schools, array( 'checked', 'checked', 'checked', 'checked', 'checked', 'member_too_often' ) );
+site_world();
+$rows_two = array(
+	check_for( $HERE, 7, array( 'paste' => site_list( 300, false, 'sitea' ) ) ),
+	check_for( $HERE, 7, array( 'paste' => site_list( 300, false, 'siteb' ) ) ),
+	check_for( $THERE, 7 ),
+);
+ck( 'six hundred rows at one school, then one at the other: refused under the member\'s full day, and the other school\'s day untouched', array( $rows_two, WPCPM_Institution_Import::rows_used( $THERE ) ), array( array( 'checked', 'checked', 'member_rows_full' ), 0 ) );
+
+// Past ten held rows in a day.
+site_world();
+WPCPM_Institution_Import::claim_held( 7, 11 );
+$held_status = check_for( $HERE, 7 );
+ck( 'a member whose lists held eleven rows today is refused in the hour\'s words, and nothing is staged or asked', array( $held_status, $said[ $held_status ] ?? null, WPCPM_Institution_Import::active_for( $HERE ), $GLOBALS['clients'] ), array( 'too_often', 'That is several checks in a short time. Try again in an hour.', 0, array() ) );
+ck( 'and Administrators find one row of it in the school\'s history', array( count( $GLOBALS['audit'] ), $GLOBALS['audit'][0]['kind'] ?? null, $GLOBALS['audit'][0]['actor'] ?? null, $GLOBALS['audit'][0]['message'] ?? null ), array( 1, 'import_refused', 7, 'A list check was refused: this member\'s lists held more than 10 students known elsewhere today.' ) );
+
+WPCPM_People::$site       = false;
+$GLOBALS['uid']           = 7;
+$GLOBALS['resolved']      = $HERE;
+$GLOBALS['site_accounts'] = array();
+
+echo "\n=== With the setting off and nothing frozen, the outcome of a list is drawn as it always was ===\n";
+
+/** The batch of three the creation suite records, as it ends: two created, one refused by the base. */
+function off_outcome_page() {
+	global $HERE;
+	case_world();
+	$rows = array(
+		array( 'line' => 2, 'name' => 'Anna Kowalska', 'email' => 'anna@institution-3.example', 'email_key' => 'anna@institution-3.example', 'verdict' => 'ok', 'detail' => array(), 'manager_reason' => '', 'state' => 'created', 'record_id' => 'rec00000000000001', 'import_key' => 'imp-901-0' ),
+		array( 'line' => 3, 'name' => 'Bartek Zielinski', 'email' => 'bartek@institution-3.example', 'email_key' => 'bartek@institution-3.example', 'verdict' => 'ok', 'detail' => array(), 'manager_reason' => '', 'state' => 'failed', 'record_id' => '', 'error' => 'INVALID_MULTIPLE_CHOICE_OPTIONS: Your field of study' ),
+		array( 'line' => 4, 'name' => 'Cecylia Nowak', 'email' => 'cecylia@institution-3.example', 'email_key' => 'cecylia@institution-3.example', 'verdict' => 'ok', 'detail' => array(), 'manager_reason' => '', 'state' => 'created', 'record_id' => 'rec00000000000002', 'import_key' => 'imp-901-2' ),
+	);
+	$id   = WPCPM_Institution_Import::stage( $HERE, 7, array( 'status' => 'In Sensei', 'start' => '2026-09-07', 'end' => '' ), $rows );
+	update_post_meta( $id, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_DONE );
+	$GLOBALS['flash']['institution_import'] = array(
+		'status' => 'created',
+		'detail' => array( 'batch' => $id, 'created' => 2, 'blocked' => 0, 'failed' => 1, 'remaining' => 0 ),
+	);
+	return draw_section( $HERE );
+}
+
+// Drawn on the code before the site could keep the record, and pinned here whole.
+$off_outcome = <<<'PINNED'
+<section class="wpcpm-ui-block" id="wpcpm-import"><p class="wpcpm-import__message wpcpm-import__message--success is-success" role="status" tabindex="-1" data-wpcpm-card-message>Done: 2 students created, 0 blocked, 1 failed. Nobody has been emailed.</p><p class="wpcpm-ui-intro">2 created, 0 blocked, 1 failed.</p><table class="wpcpm-ui-table wpcpm-ui-table--pairs-4" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" class="wpcpm-ui-cell--num">Line</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">Name</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--token">Email address</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">What happens</th></tr></thead><tbody role="rowgroup"><tr role="row"><td class="wpcpm-ui-cell--num" role="cell" data-label="Line">3</td><td class="wpcpm-ui-cell--text" role="cell" data-label="Name">Bartek Zielinski</td><td class="wpcpm-ui-cell--token" role="cell" data-label="Email address">bartek@institution-3.example</td><td class="wpcpm-ui-cell--text" role="cell" data-label="What happens">The program records refused this row: INVALID_MULTIPLE_CHOICE_OPTIONS: Your field of study</td></tr></tbody></table></section>
+PINNED;
+
+ck( 'the outcome of a batch of three, one row refused, is drawn byte for byte as it was', off_outcome_page(), $off_outcome );
+
+echo "\n=== While the record is frozen for the move, no list is started, and a checked list waits ===\n";
+
+/** The freeze as the site keeps it, until an hour from now. */
+function form_freeze() {
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array(
+		'since' => time() - 60,
+		'until' => time() + HOUR_IN_SECONDS,
+		'by'    => 0,
+		'moved' => 0,
+	);
+}
+
+/** The block's message paragraph, or '' for none. */
+function message_of( $html ) {
+	return preg_match( '#<p class="wpcpm-import__message[^>]*>(.*?)</p>#', (string) $html, $m ) ? $m[1] : '';
+}
+
+case_world();
+$GLOBALS['created'] = array();
+$GLOBALS['resolved'] = $HERE;
+post_check( batch_fields() );
+$frozen_batch = WPCPM_Institution_Import::active_for( $HERE );
+$before_meta  = get_post_meta( $frozen_batch, WPCPM_Institution_Import::META_SETTLED_AT, true );
+form_freeze();
+$GLOBALS['allowed'] = false;
+ck( 'frozen, somebody the policy refuses is refused as before, before the nonce', array( post_batch( 'handle_confirm', $frozen_batch ), $GLOBALS['referer'] ), array( 'refused', array() ) );
+$GLOBALS['allowed'] = true;
+$frozen_status      = post_batch( 'handle_confirm', $frozen_batch );
+$frozen_page        = draw_section( $HERE );
+ck( 'frozen, a confirm checks the nonce, then leaves frozen, and nothing is created or claimed', array( $frozen_status, $GLOBALS['referer'], count( $GLOBALS['created'] ), WPCPM_Institution_Create::actor_of( $frozen_batch ) ), array( 'frozen', array( WPCPM_Institution_Create::confirm_action( $frozen_batch ) ), 0, 0 ) );
+ck( 'the list stays checked and waiting, as the member left it', array( WPCPM_Institution_Import::batch( $frozen_batch )['state'], WPCPM_Institution_Import::active_for( $HERE ) ), array( WPCPM_Institution_Import::STATE_STAGED, $frozen_batch ) );
+$settled = (int) get_post_meta( $frozen_batch, WPCPM_Institution_Import::META_SETTLED_AT, true );
+ck( 'and it is kept for the whole freeze and the day after it: its retention clock starts again, and outlasts what the freeze keeps typing for', array( '' === $before_meta, $settled + WPCPM_Institution_Import::KEEP_STAGED_DAYS * DAY_IN_SECONDS >= time() + WPCPM_People_Freeze::kept_for( 0 ) ), array( true, true ) );
+ck( 'the member reads the freeze\'s sentence, which promises the list is kept, once, over the list and its Create button', array( message_of( $frozen_page ), substr_count( $frozen_page, 'Saving is paused until' ), has( $frozen_page, 'Create these student records' ) ), array( htmlspecialchars( WPCPM_People_Freeze::sentence(), ENT_QUOTES ), 1, true ) );
+ck( 'the sentence is the freeze\'s own', WPCPM_People_Freeze::sentence(), 'The program\'s records are being moved to this site. Saving is paused until ' . WPCPM_People_Move_Card::utc( time() + HOUR_IN_SECONDS ) . '. What you typed is kept, so you can save it then.' );
+
+// The freeze lifted before the page is drawn: the sentence it worded is not drawn, and the list is confirmed as ever.
+post_batch( 'handle_confirm', $frozen_batch );
+$waiting_flash = $GLOBALS['flash']['institution_import'];
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+$GLOBALS['flash']['institution_import'] = $waiting_flash;
+$lifted_page                            = draw_section( $HERE );
+ck( 'once the freeze is lifted its sentence is not drawn, and nothing in its place', array( $waiting_flash['status'], message_of( $lifted_page ), has( $lifted_page, 'wpcpm-import__message' ) ), array( 'frozen', '', false ) );
+ck( 'and the list is confirmed then', array( post_batch( 'handle_confirm', $frozen_batch ), count( $GLOBALS['created'] ) ), array( 'created', 1 ) );
+
+// Continue while frozen: nothing was typed, so the card's line, which promises nothing kept.
+case_world();
+$GLOBALS['created'] = array();
+post_check( batch_fields( array( 'paste' => long_list() ) ) );
+$running = WPCPM_Institution_Import::active_for( $HERE );
+WPCPM_Institution_Create::claim( $running, 7, 'member' );
+update_post_meta( $running, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
+form_freeze();
+$continue_status = post_batch( 'handle_continue', $running );
+$continue_page   = draw_section( $HERE );
+ck( 'frozen, Continue checks the nonce, leaves in the card\'s line and creates nothing', array( $continue_status, $GLOBALS['referer'], count( $GLOBALS['created'] ), message_of( $continue_page ) ), array( 'frozen-continue', array( WPCPM_Institution_Create::continue_action( $running ) ), 0, htmlspecialchars( WPCPM_People_Freeze::card_line(), ENT_QUOTES ) ) );
+ck( 'and promises nothing typed is kept', has( $continue_page, 'What you typed is kept' ), false );
+ck( 'and books the batch\'s next tick, so it goes on by itself once the freeze is lifted', false !== wp_next_scheduled( WPCPM_Institution_Import::CRON_TICK, array( (int) $running ) ), true );
+
+// A frozen Confirm of a batch already being created (the browser's back button): nothing was typed.
+ck( 'frozen, a Confirm of a batch already being created is told in the card\'s line', array( post_batch( 'handle_confirm', $running ), message_of( draw_section( $HERE ) ) ), array( 'frozen-continue', htmlspecialchars( WPCPM_People_Freeze::card_line(), ENT_QUOTES ) ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+
+// The freeze begins during the slice a Confirm runs, and during the slice a Continue runs: the batch is being created and
+// nothing was typed, so the card's line, letter for letter.
+case_world();
+$GLOBALS['created'] = array();
+post_check( batch_fields( array( 'paste' => long_list() ) ) );
+$mid                  = WPCPM_Institution_Import::active_for( $HERE );
+$GLOBALS['on_create'] = static function () { $GLOBALS['on_create'] = null; form_freeze(); };
+$mid_status           = post_batch( 'handle_confirm', $mid );
+$mid_said             = message_of( draw_section( $HERE ) );
+ck( 'a freeze begun in the slice a Confirm ran is told in the card\'s line', array( $mid_status, $mid_said, count( $GLOBALS['created'] ) ), array( 'frozen-continue', htmlspecialchars( 'The program\'s records are being moved to this site. You can read everything; saving comes back by ' . WPCPM_People_Move_Card::utc( time() + HOUR_IN_SECONDS ) . '.', ENT_QUOTES ), 1 ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+$GLOBALS['on_create'] = static function () { $GLOBALS['on_create'] = null; form_freeze(); };
+$mid_continue         = post_batch( 'handle_continue', $mid );
+ck( 'and in the slice a Continue ran, the same', array( $mid_continue, message_of( draw_section( $HERE ) ) ), array( 'frozen-continue', htmlspecialchars( 'The program\'s records are being moved to this site. You can read everything; saving comes back by ' . WPCPM_People_Move_Card::utc( time() + HOUR_IN_SECONDS ) . '.', ENT_QUOTES ) ) );
+$GLOBALS['on_create'] = null;
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+
+echo "\n=== Once the site keeps the record, a held row is told in one count and nothing else ===\n";
+
+/** The six reasons the check keeps for Administrators, and the word that marks a row. */
+function held_words() {
+	return array( 'held', 'enrollment elsewhere', 'enrollment here', 'not on the roster', 'username on a record', 'registration', 'mentor record', 'account on this site' );
+}
+
+/** Which of the held words, and which of the given names and addresses, a drawing holds. */
+function said_of_held( $html, array $people ) {
+	$found = array();
+	foreach ( array_merge( held_words(), $people ) as $word ) {
+		if ( false !== stripos( (string) $html, $word ) ) {
+			$found[] = $word;
+		}
+	}
+	return $found;
+}
+
+site_world();
+WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntFORM0000000009', 'email' => 'mentor-held@example.org', 'state' => 'active' );
+form_enr( array( 'email' => 'elsewhere-held@example.edu', 'institution' => $ELSE_SCHOOL ) );
+post_check( batch_fields( array( 'paste' => "Name,Email\nInvented Free,free@example.edu\nInvented Mentor,mentor-held@example.org\nInvented Elsewhere,elsewhere-held@example.edu\n" ) ) );
+$site_batch = WPCPM_Institution_Import::active_for( $HERE );
+$held_status = post_batch( 'handle_confirm', $site_batch );
+$held_flash  = $GLOBALS['flash']['institution_import'];
+$held_page   = draw_section( $HERE );
+$held_people = array( 'Invented Mentor', 'mentor-held@example.org', 'Invented Elsewhere', 'elsewhere-held@example.edu' );
+ck( 'one enrolled, two held, nothing asked of Airtable', array( $held_status, $held_flash['detail']['created'], $held_flash['detail']['held'], $GLOBALS['clients'], $GLOBALS['fetched'] ), array( 'created', 1, 2, array(), array() ) );
+ck( 'the summary gives the held rows one sentence after today\'s line', message_of( $held_page ), 'Done: 1 students created, 0 blocked, 0 failed. Nobody has been emailed. 2 students were not enrolled from here. An Administrator has been told and will write to you.' );
+ck( 'the outcome page lists no held row, says no reason and never "held", and names no held student', array( count( new_rows( $held_page ) ), said_of_held( $held_page, $held_people ) ), array( 0, array() ) );
+ck( 'the member\'s day counts the two held rows', WPCPM_Institution_Import::held_used_by( 7 ), 2 );
+$records_once = count( WPCPM_Enrollments::$records );
+ck( 'a second press of Create, or the back button, makes nothing and counts nothing again', array( post_batch( 'handle_confirm', $site_batch ), count( WPCPM_Enrollments::$records ) - $records_once, WPCPM_Institution_Import::held_used_by( 7 ) ), array( 'not-staged-now', 0, 2 ) );
+
+// A list part way through, with a held row among it: the progress page draws it no more than the outcome.
+site_world();
+WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntFORM0000000009', 'email' => 'mentor-held@example.org', 'state' => 'active' );
+post_check( batch_fields( array( 'paste' => "Name,Email\nInvented Free,free@example.edu\nInvented Mentor,mentor-held@example.org\nInvented Later,later@example.edu\n" ) ) );
+$part = WPCPM_Institution_Import::active_for( $HERE );
+WPCPM_Institution_Create::claim( $part, 7, 'member' );
+$rows = get_post_meta( $part, WPCPM_Institution_Import::META_ROWS, true );
+$rows[0]['state'] = 'created';
+$rows[0]['record_id'] = 'enrMINT0000000099';
+$rows[1]['state'] = WPCPM_Institution_Create::ROW_HELD;
+$rows[2]['state'] = 'pending';
+update_post_meta( $part, WPCPM_Institution_Import::META_ROWS, $rows );
+update_post_meta( $part, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
+$GLOBALS['flash']['institution_import'] = array( 'status' => 'progress', 'detail' => array( 'batch' => $part, 'created' => 1, 'remaining' => 1 ) );
+$progress_page = draw_section( $HERE );
+ck( 'a list part way through says one created and one still to create, and draws nothing of the held row', array( has( $progress_page, '1 created so far. 1 still to create.' ), count( new_rows( $progress_page ) ), said_of_held( $progress_page, array( 'Invented Mentor', 'mentor-held@example.org' ) ) ), array( true, 0, array() ) );
+
+// Every sentence this card can say, searched for the held words.
+$all_said = implode( ' ', WPCPM_Institution_Import_Form::messages() ) . ' ' . WPCPM_Institution_Import_Form::outcome_sentence( 'created', array( 'created' => 1, 'held' => 3 ) );
+ck( 'no sentence of the card says "held" or a reason', said_of_held( $all_said, array() ), array() );
+
+echo "\n=== A program no longer offered, said without naming Airtable once the site keeps the record ===\n";
+
+WPCPM_People::$site = false;
+$ungated_off        = WPCPM_Institution_Import_Form::messages()['program-ungated'];
+WPCPM_People::$site = true;
+$ungated_on         = WPCPM_Institution_Import_Form::messages()['program-ungated'];
+ck( 'with the setting off, today\'s sentence, letter for letter', $ungated_off, 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.' );
+ck( 'once the site keeps the record, the site\'s sentence, which names no automation and no Airtable', array( $ungated_on, false !== stripos( $ungated_on, 'automation' ), false !== stripos( $ungated_on, 'Airtable' ) ), array( 'The program you chose is no longer being offered. Choose another and try again.', false, false ) );
+
+echo "\n=== A paused import is said as news ===\n";
+
+// The pause on the site is told in the information tone, as a list under way is, and never as a refusal.
+site_world();
+$GLOBALS['flash']['institution_import'] = array( 'status' => 'create-waiting', 'detail' => array( 'created' => 2 ) );
+$waiting_page                           = draw_section( $HERE );
+ck( 'create-waiting is drawn in the information tone, as a status, with its sentence', has( $waiting_page, '<p class="wpcpm-import__message wpcpm-import__message--info is-info" role="status" tabindex="-1" data-wpcpm-card-message>The import paused partway. 2 student records were created, and the rest are created by themselves in a moment. Nothing needs to be sent again.</p>' ), true );
+
+WPCPM_People::$site  = false;
+$GLOBALS['uid']      = 7;
+$GLOBALS['resolved'] = $HERE;
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

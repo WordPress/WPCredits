@@ -343,6 +343,7 @@ class WPCPM_Mentors_Dashboard {
 	const STYLE = 'wpcpm-mentor-dashboard';
 	public static function register_assets() { if ( ! wp_style_is( self::STYLE, 'registered' ) ) { wp_register_style( self::STYLE, 'x/dashboard.css', array(), '1' ); } }
 	public static function is_mentor( $user = null ) { return false; }
+	public static function mentor_gate( $gate, $user = null ) { return self::is_mentor( $user ); }
 	public static function get_mentees( $id ) { return array(); }
 	public static function page_url() { return ''; }
 }
@@ -359,6 +360,7 @@ class WPCPM_Administrators_Dashboard {
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return ''; }
 	public static function is_student() { return false; }
+	public static function card_gate( $gate, $user = null ) { return self::is_student( $user ); }
 }
 /**
  * The real is_record_id() trims what it is given and refuses what is not a scalar; the stand-in does

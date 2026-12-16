@@ -165,11 +165,47 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	}
 
 	/**
+	 * Whether the students' and mentors' record is frozen for the move and this module's sync is one of the two it
+	 * stops (`WPCPM_People_Freeze`): the Students and Mentors syncs, never the Institutions sync. False when the freeze
+	 * is not loaded.
+	 *
+	 * @return bool
+	 */
+	protected function people_frozen() {
+		return in_array( $this->sync_class(), array( 'WPCPM_Students_Sync', 'WPCPM_Mentors_Sync' ), true )
+			&& class_exists( 'WPCPM_People_Freeze' )
+			&& WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record and this module's sync is one of the two that then read
+	 * nothing (`WPCPM_Students_Sync::site_mode()`): the Students and Mentors syncs, never the Institutions sync. Asked
+	 * before the freeze, as each sync asks it. False when the students sync is not loaded.
+	 *
+	 * @return bool
+	 */
+	protected function people_site() {
+		return in_array( $this->sync_class(), array( 'WPCPM_Students_Sync', 'WPCPM_Mentors_Sync' ), true )
+			&& class_exists( 'WPCPM_Students_Sync' )
+			&& WPCPM_Students_Sync::site_mode();
+	}
+
+	/**
 	 * Start a run. A run already going is not started over (1.123.58): the press comes back with
-	 * `running`, above the progress of the run that is.
+	 * `running`, above the progress of the run that is. Once the site keeps the record the press comes back with
+	 * `people-site`, the site's line, and while the record is frozen for the move with `people-frozen`, the freeze's
+	 * line; either way nothing is started.
 	 */
 	public function handle_sync() {
 		$this->verify( static::ACTION_SYNC );
+
+		if ( $this->people_site() ) {
+			$this->redirect_back( 'people-site' );
+		}
+
+		if ( $this->people_frozen() ) {
+			$this->redirect_back( 'people-frozen' );
+		}
 
 		$sync   = $this->sync_class();
 		$result = $sync::start();
@@ -185,10 +221,20 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	 * Run anyway: let the run the count check stopped go on from where it stopped (1.123.58).
 	 *
 	 * The capability, then the nonce, then the state: a run the guard did not stop, or no run at all,
-	 * has nothing to accept, and the press comes back saying so.
+	 * has nothing to accept, and the press comes back saying so. Once the site keeps the record the press comes back
+	 * with `people-site`, and while the record is frozen for the move with `people-frozen`; either way the stopped run
+	 * keeps its stop.
 	 */
 	public function handle_accept() {
 		$this->verify( static::ACTION_ACCEPT );
+
+		if ( $this->people_site() ) {
+			$this->redirect_back( 'people-site' );
+		}
+
+		if ( $this->people_frozen() ) {
+			$this->redirect_back( 'people-frozen' );
+		}
 
 		$sync = $this->sync_class();
 
@@ -254,20 +300,26 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	 * The outcomes every sync screen can flash, in one wording: the three every sync has, `running`
 	 * and `finished` (1.123.58), and Run anyway's two (1.123.58), which only a screen whose sync the
 	 * count check can stop flashes. `finished` carries its two counts on the flash, and is worded
-	 * from them where it is printed (`notice_sentence()`).
+	 * from them where it is printed (`notice_sentence()`). `people-frozen`, a press refused while the record is frozen
+	 * for the move, is worded where it is printed too, as the freeze's line for the Sync tabs, and so is `people-site`,
+	 * a press refused once the site keeps the record, as the site's line.
 	 *
 	 * @return array<string, array{0: string, 1: string}> Status => notice type and sentence.
 	 */
 	public static function sync_messages() {
 		return array(
-			'started'     => array( 'success', __( 'Sync started. Progress is shown below and updates as it runs.', 'wpcredits-program-manager' ) ),
-			'running'     => array( 'info', __( 'A sync is already running. Its progress is shown below.', 'wpcredits-program-manager' ) ),
+			'started'       => array( 'success', __( 'Sync started. Progress is shown below and updates as it runs.', 'wpcredits-program-manager' ) ),
+			'running'       => array( 'info', __( 'A sync is already running. Its progress is shown below.', 'wpcredits-program-manager' ) ),
 			/* translators: 1: how many accounts the sync created, 2: how many it refreshed. */
-			'finished'    => array( 'success', __( 'Sync finished. Accounts created: %1$s. Accounts refreshed: %2$s.', 'wpcredits-program-manager' ) ),
-			'cancelled'   => array( 'info', __( 'Sync canceled.', 'wpcredits-program-manager' ) ),
-			'error'       => array( 'error', __( 'That action could not be completed. See the error below.', 'wpcredits-program-manager' ) ),
-			'accepted'    => array( 'success', __( 'The sync goes on from where it stopped, with the counts it read.', 'wpcredits-program-manager' ) ),
-			'not-stopped' => array( 'info', __( 'That sync was not stopped by its count check, so there was nothing to run anyway.', 'wpcredits-program-manager' ) ),
+			'finished'      => array( 'success', __( 'Sync finished. Accounts created: %1$s. Accounts refreshed: %2$s.', 'wpcredits-program-manager' ) ),
+			'cancelled'     => array( 'info', __( 'Sync canceled.', 'wpcredits-program-manager' ) ),
+			'error'         => array( 'error', __( 'That action could not be completed. See the error below.', 'wpcredits-program-manager' ) ),
+			'accepted'      => array( 'success', __( 'The sync goes on from where it stopped, with the counts it read.', 'wpcredits-program-manager' ) ),
+			'not-stopped'   => array( 'info', __( 'That sync was not stopped by its count check, so there was nothing to run anyway.', 'wpcredits-program-manager' ) ),
+			// Worded where it is printed (`notice_sentence()`), by `WPCPM_People_Freeze::sync_line()`.
+			'people-frozen' => array( 'info', '' ),
+			// Worded where it is printed (`notice_sentence()`), by `WPCPM_Students_Sync::site_line()`.
+			'people-site'   => array( 'info', '' ),
 		);
 	}
 
@@ -290,6 +342,10 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	/**
 	 * The outcome the last press left, taken (so it shows once), or '': the `finished` a tick left is
 	 * an array that carries its counts (1.123.58), whose status is read here (`take_finished()`).
+	 * A status worded by the freeze (`freeze_statuses()`) is '' once the record is no longer frozen: lifted
+	 * between the press and this drawing, its line would be empty, so no notice is drawn. So is `people-site` once the
+	 * site no longer keeps the record: gone back to Airtable between the press and this drawing, its line would say
+	 * what no longer holds.
 	 *
 	 * @return string
 	 */
@@ -300,7 +356,22 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 			return $this->take_finished( $value );
 		}
 
-		return sanitize_key( (string) $value );
+		$status = sanitize_key( (string) $value );
+
+		if ( 'people-site' === $status && ! $this->people_site() ) {
+			return '';
+		}
+
+		return in_array( $status, $this->freeze_statuses(), true ) && ! $this->people_frozen() ? '' : $status;
+	}
+
+	/**
+	 * The statuses a press refused under the freeze leaves, each worded by the freeze where it is printed.
+	 *
+	 * @return string[]
+	 */
+	protected function freeze_statuses() {
+		return array( 'people-frozen' );
 	}
 
 	/**
@@ -324,13 +395,22 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 
 	/**
 	 * The sentence one status prints: `finished` worded from the counts its flash carried (1.123.58),
-	 * every other status as the base words it.
+	 * `people-frozen` as the freeze's line for the Sync tabs, `people-site` as the site's line, every other status as
+	 * the base words it.
 	 *
 	 * @param string $status   The status being printed.
 	 * @param string $sentence Its sentence from the map.
 	 * @return string
 	 */
 	protected function notice_sentence( $status, $sentence ) {
+		if ( 'people-frozen' === (string) $status && class_exists( 'WPCPM_People_Freeze' ) ) {
+			return WPCPM_People_Freeze::sync_line();
+		}
+
+		if ( 'people-site' === (string) $status && class_exists( 'WPCPM_Students_Sync' ) ) {
+			return WPCPM_Students_Sync::site_line();
+		}
+
 		if ( 'finished' !== (string) $status ) {
 			return parent::notice_sentence( $status, $sentence );
 		}

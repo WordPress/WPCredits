@@ -217,6 +217,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	const LINK_NO_CHOICE      = 'link-no-institution';
 	const LINK_READ_FAILED    = 'read-failed';
 	const LINK_WRITE_FAILED   = 'write-failed';
+	const LINK_FROZEN         = 'frozen';
 
 	/** The audit kind a link writes, in the shape `WPCPM_Institution_Agreement::LOG_ON_FILE` uses. */
 	const LOG_LINKED = 'student_linked';
@@ -1000,13 +1001,24 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		$this->verify( self::ACTION_LINK . '_' . $students_record );
 
+		// While the record is frozen for the move nothing is read or written, and the manager is told until when
+		// (`WPCPM_People_Freeze::card_line()`). The control posts a pick and no typing, so there is nothing to keep.
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			$this->finish_link( self::LINK_FROZEN, '' );
+		}
+
 		$institution = WPCPM_Request::posted_text( self::ARG_INSTITUTION );
 
 		// Shape, then the policy, then the state of the record, in the order
 		// `WPCPM_Institution_People::handle_add_account()` explains: a value that is not a
 		// record ID at all is a forged or a broken form, and deciding after it keeps the
-		// decision the log reads about a well-formed institution.
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $students_record ) ) {
+		// decision the log reads about a well-formed institution. Once the site keeps the record,
+		// the shape is an enrollment key's, a key the site made and an Airtable ID alike.
+		$shaped = self::on_site()
+			? class_exists( 'WPCPM_People_Keys' ) && WPCPM_People_Keys::is_enrollment_key( $students_record )
+			: WPCPM_Mentors_Sync::is_record_id( $students_record );
+
+		if ( ! $shaped ) {
 			$this->finish_link( self::LINK_BAD_RECORD, '' );
 		}
 
@@ -1033,6 +1045,12 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// would go into Airtable unchecked, and a mistyped one links the student to nothing.
 		if ( ! WPCPM_Institutions_Index::has( $institution ) ) {
 			$this->finish_link( self::LINK_NO_INSTITUTION, '' );
+		}
+
+		// Once the site keeps the record, the school is the enrollment's to hold (`link_on_site()`), and nothing below is
+		// asked.
+		if ( self::on_site() ) {
+			$this->link_on_site( $students_record, $institution, $decision );
 		}
 
 		$settings = WPCPM_Settings::get();
@@ -1110,6 +1128,78 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		);
 
 		$this->finish_link( self::LINK_DONE, self::institution_name( $institution ) );
+	}
+
+	/**
+	 * The link once the site keeps the record: the enrollment's school written through the store.
+	 *
+	 * The enrollment is the one the key names, read from the record as the school's claim reads it
+	 * (`WPCPM_Institution_Roster::enrollment_for()`): a Students ID answered by its current enrollment, and a key no live
+	 * enrollment holds refused as a control that named nothing this site can act on. One that names a school already is
+	 * refused, so a link never writes a school over another. Otherwise one patch of `institution`, by the account that
+	 * pressed Link, on the ground the decision was allowed on: the store takes the person's lock, writes the field and its
+	 * history row, or refuses and writes nothing. One refusal leaves the school written all the same: the history row
+	 * refused and the school not put back (`wpcpm_enr_write`, its data's `changes` holding `institution`). The student is
+	 * then at that school, so the link is done, and says so. Then the institution's row, as with the setting off, about the
+	 * enrollment's key. No request is made, so no Airtable automation can follow from it and no Students Reports row can be
+	 * made twice: `link_block()` has nothing to ask. The views rewrite the school's roster and the list of students with no
+	 * school from the record, so nothing is inserted here.
+	 *
+	 * **This does not return.**
+	 *
+	 * @param string $students_record The key, as posted.
+	 * @param string $institution     The institution chosen, checked against the index.
+	 * @param array  $decision        The decision that allowed the link.
+	 */
+	private function link_on_site( $students_record, $institution, array $decision ) {
+		$enrollment = WPCPM_Institution_Roster::enrollment_for( $students_record, WPCPM_Institution_Roster::TYPE_STUDENT );
+
+		if ( null === $enrollment ) {
+			$this->finish_link( self::LINK_BAD_RECORD, '' );
+		}
+
+		if ( '' !== ( is_scalar( $enrollment['institution'] ) ? trim( (string) $enrollment['institution'] ) : '' ) ) {
+			$this->finish_link( self::LINK_ALREADY, '' );
+		}
+
+		$ground  = isset( $decision['ground'] ) ? (string) $decision['ground'] : WPCPM_Institution_Audit::GROUND_MANAGER;
+		$written = WPCPM_Enrollments::patch( (int) $enrollment['post_id'], array( 'institution' => $institution ), get_current_user_id(), $ground );
+
+		if ( is_wp_error( $written ) ) {
+			$stayed = $written->get_error_data();
+
+			if ( 'wpcpm_enr_write' !== $written->get_error_code() || ! is_array( $stayed ) || ! isset( $stayed['changes'] ) || ! is_array( $stayed['changes'] ) || ! array_key_exists( 'institution', $stayed['changes'] ) ) {
+				$this->finish_link( self::LINK_WRITE_FAILED, '' );
+			}
+		}
+
+		WPCPM_Institution_Audit::record(
+			array(
+				'kind'        => self::LOG_LINKED,
+				'institution' => $institution,
+				'subject'     => (string) $enrollment['key'],
+				'actor'       => get_current_user_id(),
+				'ground'      => $ground,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'message'     => '',
+				'data'        => array(
+					'to'     => $institution,
+					'status' => is_scalar( $enrollment['status'] ) ? (string) $enrollment['status'] : '',
+				),
+			)
+		);
+
+		$this->finish_link( self::LINK_DONE, '' );
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this class without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -1209,9 +1299,23 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * and 2.4 for the automation itself). The four original tracks' statuses are in the pinned
 	 * list, so they are unaffected.
 	 *
+	 * Once the site keeps the students' and mentors' record it makes a student's record itself, so the reason is
+	 * gone and every live track is offered; the automation's list and its ticks are kept for the way back and for
+	 * `link_block()`.
+	 *
 	 * @return array<string,string> Status to label, in the order `labels()` gives them.
 	 */
 	public static function offered_programs() {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$out = array();
+
+			foreach ( WPCPM_Program::labels() as $status => $label ) {
+				$out[ (string) $status ] = (string) $label;
+			}
+
+			return $out;
+		}
+
 		$offered = self::automation_statuses();
 		$out     = array();
 
@@ -6705,7 +6809,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$status = ( is_array( $flash ) && isset( $flash['status'] ) ) ? (string) $flash['status'] : '';
 		$detail = ( is_array( $flash ) && isset( $flash['detail'] ) ) ? (string) $flash['detail'] : '';
 
-		if ( '' === $status ) {
+		// A sentence worded by the freeze is empty once the freeze is lifted, and is then not printed at all.
+		if ( '' === $status || ( self::LINK_FROZEN === $status && '' === self::link_message( $status ) ) ) {
 			return;
 		}
 
@@ -6775,10 +6880,25 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * it is not offered a control and the refusal that follows pressing Link anyway say it in
 	 * the same words.
 	 *
+	 * Once the site keeps the record, three outcomes are the record's and say so in its words: no sync rebuilds the list,
+	 * and nothing is written to Airtable.
+	 *
 	 * @param string $status A `LINK_` constant.
 	 * @return string The sentence, or '' for a status this map does not know.
 	 */
 	private static function link_message( $status ) {
+		if ( self::on_site() ) {
+			$record = array(
+				self::LINK_DONE         => __( 'The student is linked. They are on the roster of the institution you chose.', 'wpcredits-program-manager' ),
+				self::LINK_ALREADY      => __( 'This student\'s record already names an institution.', 'wpcredits-program-manager' ),
+				self::LINK_WRITE_FAILED => __( 'The site could not save the change, so the student is where they were.', 'wpcredits-program-manager' ),
+			);
+
+			if ( isset( $record[ $status ] ) ) {
+				return $record[ $status ];
+			}
+		}
+
 		$messages = array(
 			self::LINK_DONE           => __( 'The row is linked. It is on that institution\'s roster now, and it stays on this list until the next sync rebuilds it.', 'wpcredits-program-manager' ),
 			self::LINK_AUTOMATION     => __( 'This row carries a mentor and a status the Airtable automation watches, so writing an institution onto it now would create a second Students Reports row. Deal with the mentor or the status in the base first.', 'wpcredits-program-manager' ),
@@ -6790,6 +6910,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			self::LINK_NO_CHOICE      => __( 'Choose an institution first. Nothing was written.', 'wpcredits-program-manager' ),
 			self::LINK_READ_FAILED    => __( 'Airtable would not answer, so the checks that keep this control from creating a second Students Reports row could not be run.', 'wpcredits-program-manager' ),
 			self::LINK_WRITE_FAILED   => __( 'Airtable refused the change, so the row is exactly where it was.', 'wpcredits-program-manager' ),
+			// Filled when it is printed, in the reader's own time; empty once the freeze is lifted. Nothing was typed, so it
+			// is the freeze's card line, not the sentence that promises the typing is kept.
+			self::LINK_FROZEN         => class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : '',
 		);
 
 		return isset( $messages[ $status ] ) ? $messages[ $status ] : '';

@@ -208,12 +208,26 @@ final class WPCPM_Settings_Rows {
 	 * @param array           $choices     Value => label, or a group's label => array( value => label ),
 	 *                                     drawn as an option group.
 	 * @param string          $description Optional help text, one sentence; may contain <code> tags.
-	 * @param string          $fallback    The sentence the text input says when there is no list; may
-	 *                                     contain <code> tags.
+	 * @param string|array    $fallback    The sentence or typed-input options when there is no list;
+	 *                                     `fixed => true` draws the saved value as plain text.
 	 * @param string|string[] $details     Optional text for the row's Details fold (`details_after()`).
 	 */
 	public static function select_row( $name, $label, $value, array $choices, $description = '', $fallback = '', $details = '' ) {
 		$value = (string) $value;
+
+		if ( is_array( $fallback ) && ! empty( $fallback['fixed'] ) ) {
+			printf(
+				'<tr><th scope="row">%1$s</th><td><span id="wpcpm-%2$s">%3$s</span>',
+				esc_html( $label ),
+				esc_attr( $name ),
+				esc_html( $value )
+			);
+
+			self::row_notes( $description );
+			self::close_row( $label, $details );
+
+			return;
+		}
 
 		if ( array() === $choices ) {
 			self::text_row( $name, $label, $value, $description, 'text', $fallback, '', $details );

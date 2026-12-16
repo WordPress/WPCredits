@@ -32,6 +32,9 @@ class WPCPM_Roles {
 	const CAP_VIEW_SPONSOR     = 'wpcpm_view_sponsor_content';
 	const CAP_MANAGE           = 'wpcpm_manage_program';
 
+	/** The capability the graduates' snapshots' two routes answer; no role is given it, an account is. */
+	const CAP_SNAPSHOTS = 'wpcpm_snapshots';
+
 	/** Option holding the role schema version, so upgrades can re-apply caps. */
 	const OPT_VERSION = 'wpcpm_roles_version';
 

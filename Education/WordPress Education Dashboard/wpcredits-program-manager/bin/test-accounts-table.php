@@ -1282,7 +1282,8 @@ function code_of( $src ) {
 					return $token;
 				}
 
-				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1];
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $token[1], -1 ) ? "\n" : '' ) : $token[1];
 			},
 			token_get_all( (string) $src )
 		)
@@ -2496,7 +2497,7 @@ function worded( array $detail ) {
 
 ck( 'Send invite says how many it queued, one or more, and that they go out in the background',
 	array( worded( array( 'resend' => false, 'queued' => 1 ) ), worded( array( 'resend' => false, 'queued' => 2 ) ) ),
-	array( '1 invitation queued. It goes out in the background - the progress is shown below.', '2 invitations queued. They go out in the background - the progress is shown below.' ) );
+	array( '1 invitation queued. It goes out in the background, and the progress is shown below.', '2 invitations queued. They go out in the background, and the progress is shown below.' ) );
 ck( 'Resend invite says how many, and that each replaces the link in any earlier invitation',
 	array( worded( array( 'resend' => true, 'queued' => 1 ) ), worded( array( 'resend' => true, 'queued' => 3 ) ) ),
 	array( '1 invitation queued. It goes out with the next batch and replaces the link in any earlier invitation.', '3 invitations queued. They go out with the next batch, and each replaces the link in any earlier invitation.' ) );
@@ -2537,7 +2538,7 @@ ck( 'an invitation an activation held is said to wait for an Administrator to co
 	array(
 		'Nothing to send: the invitation of each selected account never invited waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
 		'Nothing to send: the invitation of each selected account invited before waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
-		'1 invitation queued. It goes out in the background - the progress is shown below. 1 selected account was left out: its invitation waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
+		'1 invitation queued. It goes out in the background, and the progress is shown below. 1 selected account was left out: its invitation waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
 		'1 invitation queued. It goes out with the next batch and replaces the link in any earlier invitation. 2 selected accounts were left out: each one\'s invitation waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
 		'Nothing to send. 2 selected accounts were left out: 1 that was sent an invitation less than 15 minutes ago, whose link another one now would cancel, and 1 whose invitation waits for an Administrator to confirm the account is the person\'s, and then its own row sends it.',
 		'1 invitation queued. It goes out with the next batch and replaces the link in any earlier invitation. 5 selected accounts were left out: 2 that were each sent an invitation less than 15 minutes ago, whose links another one now would cancel, and 3 whose invitations wait for an Administrator to confirm each account is the person\'s, and then each account\'s own row sends it.',
@@ -3037,7 +3038,7 @@ ck( 'an outcome the map does not hold prints nothing, and the table is not asked
 ck( 'the invitations\' two outcomes are worded by the base, as on every audience\'s list, and the table is never asked for words for them',
 	array( $sent['printed'], $nobody['printed'], $sent['events'], $nobody['events'] ),
 	array(
-		'<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background - the progress is shown below.</p></div>',
+		'<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background, and the progress is shown below.</p></div>',
 		'<div class="notice notice-info is-dismissible"><p>Nothing to send: no accounts were selected.</p></div>',
 		array(),
 		array(),

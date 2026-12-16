@@ -959,5 +959,19 @@ ck( 'and it says what it is, and how to make it again', array(
 	false !== strpos( (string) $seed['_comment'], 'no real record' ),
 ), array( true, true, true ) );
 
+ck( 'without the privacy tools the held fields stay out of every read', WPCPM_People_Fill::held_on(), false );
+foreach ( WPCPM_People_Fill::TABLES as $table => $setting ) {
+	ck( 'without the privacy tools no held column is requested from ' . $table, array_values( array_intersect( WPCPM_People_Fill::read_fields( $table ), WPCPM_People_Fill::HELD[ $table ] ) ), array() );
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+ck( 'loading the privacy tools enables held fields', WPCPM_People_Fill::held_on(), true );
+foreach ( WPCPM_People_Fill::TABLES as $table => $setting ) {
+	$extra = 'students' === $table ? array( 'Accessibility needs' ) : ( 'feedback' === $table ? WPCPM_People_Fill::HELD['feedback'] : array() );
+	$fields = WPCPM_People_Fill::read_fields( $table );
+	ck( 'with the privacy tools the permitted held columns are requested from ' . $table, array_values( array_intersect( $fields, WPCPM_People_Fill::HELD[ $table ] ) ), $extra );
+	ck( 'every requested column exists in ' . $table, not_offered( $fields, $fill_fixtures[ $table ] ), array() );
+	ck( 'every requested column is unique in ' . $table, count( $fields ), count( array_unique( $fields ) ) );
+}
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

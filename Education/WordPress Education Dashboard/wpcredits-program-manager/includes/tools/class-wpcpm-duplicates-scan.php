@@ -22,6 +22,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * later (spec decision 3.4).
  *
  * It writes nothing to Airtable, and the report it keeps holds duplicates only (decision 3.5).
+ *
+ * Once the site keeps the students' and mentors' record (`WPCPM_People::on_site()`) the finder is retired: no entry
+ * reads Airtable, Scan now is refused with the retired sentence, and nothing books the recurring run again. The
+ * switch clears the event that is on the clock; this gate holds a run that fires meanwhile.
  */
 final class WPCPM_Duplicates_Scan {
 
@@ -140,8 +144,19 @@ final class WPCPM_Duplicates_Scan {
 	 * The recurrence is checked and not only the event's existence, as `WPCPM_Mentors_Sync` does,
 	 * and the interval is the students sync's, never one of this class's own: an event on a schedule
 	 * WordPress cannot find is dropped without a word.
+	 *
+	 * The one place the recurring run is booked, for `register_cron()` on every request and for activation alike.
+	 * While the site keeps the record, or the record is frozen for the move, nothing is booked, so the switch's
+	 * clearing of the event lasts: the switch clears it with the setting still off and turns the setting on a step
+	 * later, and a request between the two would book it again. An event already on the clock is left as it is,
+	 * since the switch is what clears it; with the setting off and the freeze lifted the next request books it as
+	 * before.
 	 */
 	public static function schedule() {
+		if ( self::site_mode() || ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) ) {
+			return;
+		}
+
 		WPCPM_Students_Sync::register_interval();
 
 		$event = wp_get_scheduled_event( self::CRON_SCAN );
@@ -190,9 +205,33 @@ final class WPCPM_Duplicates_Scan {
 	}
 
 	/**
-	 * The recurring run.
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`, release 2): the finder is
+	 * then retired and no entry reads Airtable. False when the reader is not loaded, for the suites that load this
+	 * file on its own.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * What the finder says once the site keeps the record, on its screen, for a scan and for a delete.
+	 *
+	 * @return string
+	 */
+	public static function retired_sentence() {
+		return __( 'The Student Duplicate Finder is retired: the site keeps the students\' and mentors\' record, and Airtable is no longer read for them.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The recurring run. Nothing once the site keeps the record.
 	 */
 	public static function cron_scan() {
+		if ( self::site_mode() ) {
+			return;
+		}
+
 		if ( self::is_running() ) {
 			return;
 		}
@@ -203,10 +242,17 @@ final class WPCPM_Duplicates_Scan {
 	/**
 	 * Begin a run.
 	 *
+	 * Refused with `wpcpm_sync_site_mode` and the retired sentence once the site keeps the record, before anything
+	 * is written: no error kept, no state, no tick.
+	 *
 	 * @param bool $run_first_tick Process one slice before returning, for WP-CLI.
 	 * @return true|WP_Error
 	 */
 	public static function start( $run_first_tick = false ) {
+		if ( self::site_mode() ) {
+			return new WP_Error( 'wpcpm_sync_site_mode', self::retired_sentence() );
+		}
+
 		if ( ! WPCPM_Settings::is_connected() ) {
 			$error = new WP_Error( 'wpcpm_not_connected', __( 'Add an Airtable Personal Access Token and Base ID before scanning.', 'wpcredits-program-manager' ) );
 			update_option( self::OPT_ERROR, $error->get_error_message(), false );
@@ -289,9 +335,20 @@ final class WPCPM_Duplicates_Scan {
 	/**
 	 * Process one slice of work.
 	 *
+	 * Once the site keeps the record a tick reads nothing and books nothing; a run still going ends as a cancel ends
+	 * it, as the two syncs end theirs, so it is not left "running" for the way back. The last list stays.
+	 *
 	 * @param int|null $budget Seconds of work to attempt.
 	 */
 	public static function run_tick( $budget = null ) {
+		if ( self::site_mode() ) {
+			if ( self::is_running() ) {
+				self::cancel();
+			}
+
+			return;
+		}
+
 		$state = get_option( self::OPT_STATE );
 
 		if ( ! is_array( $state ) || empty( $state['phase'] ) || 'done' === $state['phase'] ) {

@@ -222,23 +222,28 @@ class WPCPM_Flash {
 	 * is an item of a list over it, so a form drawn again never shows a box holding part of what was
 	 * typed as if it were the whole; the rest of the form is kept. A string that is not valid UTF-8,
 	 * and anything that is neither, is not kept. A problem is a field and one sentence. When nothing
-	 * is left to keep, nothing is stored. Every keep first clears the person's kept entries older than `KEPT_FOR`, for
+	 * is left to keep, nothing is stored. Every keep first clears the person's kept entries past their lifetime, for
 	 * whatever form, and any value on such a channel that is not a kept entry (`sweep()`), so a form
 	 * that is never drawn again does not leave what was typed in user meta for good.
+	 *
+	 * An entry lives `KEPT_FOR` unless a lifetime of its own is given: a save refused while the students' and
+	 * mentors' record is frozen for the move keeps what was typed until it can be saved, hours later. An entry with
+	 * such a lifetime carries it (`for`); one kept for `KEPT_FOR` is stored as it always was.
 	 *
 	 * @param string $form     The form, by what it does and the record it edits, such as
 	 *                         `sponsor-edit:42`.
 	 * @param array  $values   Each field and what was posted for it, unslashed and not cleaned.
 	 * @param array  $problems Each refused field and the one sentence that says why.
+	 * @param int    $lifetime How long the entry waits, in seconds; `KEPT_FOR` at the least, and by default.
 	 */
-	public static function keep( $form, array $values, array $problems = array() ) {
+	public static function keep( $form, array $values, array $problems = array(), $lifetime = self::KEPT_FOR ) {
 		self::sweep(
 			static function ( $channel, $entry ) {
 				if ( 0 !== strpos( $channel, self::KEPT_CHANNEL ) ) {
 					return false;
 				}
 
-				return ! is_array( $entry ) || ! isset( $entry['at'] ) || time() - (int) $entry['at'] > self::KEPT_FOR;
+				return self::stale( $entry );
 			}
 		);
 
@@ -284,41 +289,87 @@ class WPCPM_Flash {
 			return;
 		}
 
-		self::set(
-			self::KEPT_CHANNEL . $form,
-			array(
-				'at'       => time(),
-				'values'   => $kept,
-				'problems' => $why,
-			)
+		$entry = array(
+			'at'       => time(),
+			'values'   => $kept,
+			'problems' => $why,
 		);
+
+		if ( (int) $lifetime > self::KEPT_FOR ) {
+			$entry['for'] = (int) $lifetime;
+		}
+
+		self::set( self::KEPT_CHANNEL . $form, $entry );
 	}
 
 	/**
 	 * What a refused form kept for its redraw, handed back once and cleared (1.123.58).
 	 *
 	 * Both keys are always there, so a form reads `$kept['values']` and `$kept['problems']` without a
-	 * test. An entry older than `KEPT_FOR` hands back nothing and is cleared all the same: one still
+	 * test. An entry past its lifetime hands back nothing and is cleared all the same: one still
 	 * waiting is from a page that never drew the form, and it must not turn up on a later visit.
 	 *
 	 * @param string $form The form, named as `keep()` was given it.
 	 * @return array{values: array, problems: array<string, string>}
 	 */
 	public static function kept( $form ) {
-		$none  = array(
-			'values'   => array(),
-			'problems' => array(),
-		);
 		$entry = self::take( self::KEPT_CHANNEL . $form );
 
-		if ( ! is_array( $entry ) || ! isset( $entry['at'] ) || time() - (int) $entry['at'] > self::KEPT_FOR ) {
-			return $none;
+		if ( self::stale( $entry ) ) {
+			return array(
+				'values'   => array(),
+				'problems' => array(),
+			);
 		}
 
 		return array(
 			'values'   => isset( $entry['values'] ) && is_array( $entry['values'] ) ? $entry['values'] : array(),
 			'problems' => isset( $entry['problems'] ) && is_array( $entry['problems'] ) ? $entry['problems'] : array(),
 		);
+	}
+
+	/**
+	 * What a refused form kept, read and left: what `kept()` would hand back now, with nothing cleared, and whether the
+	 * entry was kept with a lifetime of its own (`lasting`), as a save refused while the record is frozen keeps it.
+	 *
+	 * For a form drawn again and again while it cannot be saved: each drawing shows what was typed, and the drawing
+	 * after the freeze lets it go through `kept()`.
+	 *
+	 * @param string $form The form, named as `keep()` was given it.
+	 * @return array{values: array, problems: array<string, string>, lasting: bool}
+	 */
+	public static function peek_kept( $form ) {
+		$entry = self::peek( self::KEPT_CHANNEL . $form );
+
+		if ( self::stale( $entry ) ) {
+			return array(
+				'values'   => array(),
+				'problems' => array(),
+				'lasting'  => false,
+			);
+		}
+
+		return array(
+			'values'   => isset( $entry['values'] ) && is_array( $entry['values'] ) ? $entry['values'] : array(),
+			'problems' => isset( $entry['problems'] ) && is_array( $entry['problems'] ) ? $entry['problems'] : array(),
+			'lasting'  => isset( $entry['for'] ),
+		);
+	}
+
+	/**
+	 * Whether a kept entry is no entry, or past its lifetime: `KEPT_FOR`, or the longer one it was kept with.
+	 *
+	 * @param mixed $entry What a kept channel holds.
+	 * @return bool
+	 */
+	private static function stale( $entry ) {
+		if ( ! is_array( $entry ) || ! isset( $entry['at'] ) ) {
+			return true;
+		}
+
+		$lifetime = isset( $entry['for'] ) ? max( self::KEPT_FOR, (int) $entry['for'] ) : self::KEPT_FOR;
+
+		return time() - (int) $entry['at'] > $lifetime;
 	}
 
 	/**

@@ -62,6 +62,27 @@ class WPCPM_Track_Editor_Screen {
 	}
 
 	/**
+	 * Whether the site keeps the students' and mentors' record (release 2). False when the reader is not loaded,
+	 * for the suites that load this screen without it.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * What the box for a question's column is called: the base's column, or just the column once the site keeps the record.
+	 *
+	 * @return string
+	 */
+	private static function column_label() {
+		return self::site_mode()
+			? __( 'Column', 'wpcredits-program-manager' )
+			: __( 'Airtable column', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Every question property, in the words the question screen uses for it.
 	 *
 	 * One map, so History's diff lines read as the rows they point at (the design's decision 28),
@@ -211,16 +232,20 @@ class WPCPM_Track_Editor_Screen {
 			printf( '<input type="hidden" name="wpcpm_type" value="%s" />', esc_attr( $type ) );
 			printf(
 				'<p><strong>%1$s</strong> <code>%2$s</code><br /><strong>%3$s</strong> %4$s</p>',
-				esc_html__( 'Airtable column', 'wpcredits-program-manager' ),
+				esc_html( self::column_label() ),
 				esc_html( $column ),
 				esc_html( $labels['type'] ),
 				esc_html( isset( $controls[ $type ] ) ? $controls[ $type ] : $type )
 			);
-			echo '<p class="wpcpm-question__locked">' . esc_html__( 'This question has been published, so its column, its control and its choices are fixed: the column in Airtable holds what students have written, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' ) . '</p>';
+			// Once the site keeps the record, the answers are kept on the site and no column in a base holds them.
+			$notice = self::site_mode()
+				? __( 'This question has been published, so its column, its control and its choices are fixed: the answers students saved are kept under it, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' )
+				: __( 'This question has been published, so its column, its control and its choices are fixed: the column in Airtable holds what students have written, in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' );
+			echo '<p class="wpcpm-question__locked">' . esc_html( $notice ) . '</p>';
 		} else {
 			printf(
 				'<p><label for="wpcpm_column">%1$s</label><br /><input type="text" class="regular-text" id="wpcpm_column" name="wpcpm_column" value="%2$s" /></p>',
-				esc_html__( 'Airtable column', 'wpcredits-program-manager' ),
+				esc_html( self::column_label() ),
 				esc_attr( (string) $value( 'column', $column ) )
 			);
 			printf( '<p><label for="wpcpm_type">%s</label><br /><select id="wpcpm_type" name="wpcpm_type">', esc_html( $labels['type'] ) );
@@ -269,7 +294,11 @@ class WPCPM_Track_Editor_Screen {
 		if ( 'number' === $type ) {
 			self::render_text_row( 'min', $labels['min'], (string) $value( 'min' ) );
 			self::render_text_row( 'max', $labels['max'], (string) $value( 'max' ) );
-			self::render_text_row( 'step', $labels['step'], (string) $value( 'step' ), __( 'The step also sets how many decimal places a new Airtable column keeps: 1 for whole numbers, 0.01 for a grade.', 'wpcredits-program-manager' ) );
+			$step_help = self::site_mode()
+				? __( 'The step also sets how many decimal places an answer keeps: 1 for whole numbers, 0.01 for a grade.', 'wpcredits-program-manager' )
+				: __( 'The step also sets how many decimal places a new Airtable column keeps: 1 for whole numbers, 0.01 for a grade.', 'wpcredits-program-manager' );
+
+			self::render_text_row( 'step', $labels['step'], (string) $value( 'step' ), $step_help );
 		}
 
 		if ( 'text' === $type ) {
@@ -288,7 +317,9 @@ class WPCPM_Track_Editor_Screen {
 			// (the whole-branch review, against decision 23).
 			$choices = $locked
 				? __( 'The choices are fixed: this question has been published.', 'wpcredits-program-manager' )
-				: __( 'A column that already exists in Airtable must offer every one of these; a new column is created with them.', 'wpcredits-program-manager' );
+				: ( self::site_mode()
+					? __( 'Students choose one of these.', 'wpcredits-program-manager' )
+					: __( 'A column that already exists in Airtable must offer every one of these; a new column is created with them.', 'wpcredits-program-manager' ) );
 
 			printf(
 				'<tr><th scope="row"><label for="wpcpm_options">%1$s</label></th><td><textarea id="wpcpm_options" name="wpcpm_options" rows="6" class="large-text code"%4$s>%2$s</textarea><p class="description">%3$s</p></td></tr>',
@@ -764,16 +795,20 @@ class WPCPM_Track_Editor_Screen {
 	}
 
 	/**
-	 * Remove, with the confirmation saying what stays in Airtable (decision 9).
+	 * Remove, with the confirmation saying what stays: in Airtable's words, or the site's once it keeps the record.
 	 *
 	 * @param int    $track  The post ID.
 	 * @param string $column The column.
 	 */
 	private static function render_remover( $track, $column ) {
+		$confirm = self::site_mode()
+			? __( 'Remove this question from the track? What students wrote in it stays on their enrollments.', 'wpcredits-program-manager' )
+			: __( 'Remove this question from the track? Its column, and whatever students wrote in it, stay in Airtable.', 'wpcredits-program-manager' );
+
 		printf(
 			'<form method="post" action="%1$s" class="wpcpm-question__remover" data-wpcpm-confirm="%2$s">',
 			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr__( 'Remove this question from the track? Its column, and whatever students wrote in it, stay in Airtable.', 'wpcredits-program-manager' )
+			esc_attr( $confirm )
 		);
 		wp_nonce_field( WPCPM_Track_Editor::ACTION_REMOVE );
 		echo '<input type="hidden" name="action" value="' . esc_attr( WPCPM_Track_Editor::ACTION_REMOVE ) . '" />';
@@ -814,7 +849,7 @@ class WPCPM_Track_Editor_Screen {
 		printf(
 			'<label for="wpcpm_add_column_%1$s">%2$s</label> <input type="text" class="regular-text" id="wpcpm_add_column_%1$s" name="wpcpm_column" value="%3$s" /> ',
 			esc_attr( $group ),
-			esc_html__( 'Airtable column', 'wpcredits-program-manager' ),
+			esc_html( self::column_label() ),
 			esc_attr( $column )
 		);
 		printf(

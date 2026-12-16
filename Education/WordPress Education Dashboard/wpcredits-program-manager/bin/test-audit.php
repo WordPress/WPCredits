@@ -17,7 +17,7 @@ class WP_Error {
 }
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 class WP_Post {
-	public $ID; public $post_type; public $post_status; public $post_author; public $post_content; public $post_title; public $post_date_gmt;
+	public $ID; public $post_type; public $post_status; public $post_author; public $post_content; public $post_title; public $post_date_gmt; public $post_date;
 	public function __construct( array $a ) { foreach ( $a as $k => $v ) { $this->$k = $v; } }
 }
 class WPCPM_Mentors_Sync {
@@ -53,6 +53,8 @@ function wp_insert_post( array $a, $wp_error = false ) {
 class Killed extends Exception {}
 function update_post_meta( $id, $k, $v ) {
 	if ( isset( $GLOBALS['kill_before'] ) && $GLOBALS['kill_before'] === $k ) { $GLOBALS['kill_before'] = null; throw new Killed( $k ); }
+	// A write the database refuses, once (`$GLOBALS['meta_refuse']`): false, nothing written.
+	if ( isset( $GLOBALS['meta_refuse'] ) && $GLOBALS['meta_refuse'] === $k ) { $GLOBALS['meta_refuse'] = null; return false; }
 	$GLOBALS['meta_order'][] = $k;
 	$GLOBALS['pmeta'][ $id ][ $k ] = stripslashes_deep( $v );
 	return true;
@@ -61,6 +63,20 @@ function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', 
 function stripslashes_deep( $v ) { return is_array( $v ) ? array_map( 'stripslashes_deep', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
 function get_post_meta( $id, $k, $single = false ) { return isset( $GLOBALS['pmeta'][ $id ][ $k ] ) ? $GLOBALS['pmeta'][ $id ][ $k ] : ''; }
 function delete_post_meta( $id, $k ) { unset( $GLOBALS['pmeta'][ $id ][ $k ] ); return true; }
+function get_post( $id ) { return is_numeric( $id ) && isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null; }
+// As core's: the fields given are unslashed and set on the post, the rest kept; recorded, and refused once on asking
+// (`$GLOBALS['update_refuse']`).
+function wp_update_post( $a, $wp_error = false ) {
+	$GLOBALS['updates'][] = $a;
+	if ( ! empty( $GLOBALS['update_refuse'] ) ) { $GLOBALS['update_refuse'] = false; return $wp_error ? new WP_Error( 'db_update_error', 'refused' ) : 0; }
+	// The words written, kept in the order of the meta writes too.
+	if ( isset( $a['post_content'] ) ) { $GLOBALS['meta_order'][] = 'post_content'; }
+	$a  = stripslashes_deep( $a );
+	$id = isset( $a['ID'] ) ? (int) $a['ID'] : 0;
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( $a as $k => $v ) { if ( 'ID' !== $k ) { $GLOBALS['posts'][ $id ]->$k = $v; } }
+	return $id;
+}
 // As core's: the post it deleted, or false.
 function wp_delete_post( $id, $force = false ) {
 	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return false; }
@@ -295,15 +311,24 @@ ck( 'they are the record\'s now, about it, and the lead\'s key is gone from them
 ck( 'the other lead\'s row stayed where it was', array_column( $lead_read( 'lead-42' ), 'id' ), array( $lc ) );
 ck( 'a move between keys of the wrong shape moves nothing', array( $lead_move( 'lead-42', 'not-a-record' ), $lead_move( $I, $N ), count( $lead_read( 'lead-42' ) ) ), array( 0, 0, 1 ) );
 
-echo "\n=== The key that lists a row is written last (Task 18 fix round 2) ===\n";
+echo "\n=== The key that lists a row is written first, its words last (eraser fix 7) ===\n";
+
+/** The history rows on the site, by ID. */
+function audit_rows() {
+	return array_keys( array_filter( $GLOBALS['posts'], static function ( $post ) { return WPCPM_Institution_Audit::POST_TYPE === $post->post_type; } ) );
+}
 
 $GLOBALS['meta_order'] = array();
-WPCPM_Institution_Audit::record( array( 'kind' => 'member_added', 'institution' => 'recKEY00000000001', 'subject' => '5', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => 'A row.', 'data' => array( 'from' => 'airtable' ) ) );
-ck( 'every meta before the institution\'s key, the data among them, so a row killed half way is never listed without them', $GLOBALS['meta_order'], array( '_wpcpm_log_kind', '_wpcpm_log_subject', '_wpcpm_log_actor', '_wpcpm_log_ground', '_wpcpm_log_evidence', '_wpcpm_log_data', '_wpcpm_log_institution' ) );
+$first_row             = WPCPM_Institution_Audit::record( array( 'kind' => 'member_added', 'institution' => 'recKEY00000000001', 'subject' => '5', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => 'A row.', 'data' => array( 'from' => 'airtable' ) ) );
+ck( 'the institution\'s key right after the post, then every other meta, the data among them, and the words last, so a row cut short is listed with nothing of a person in it; read back whole', array( $GLOBALS['meta_order'], array_map( static function ( $e ) { return array( $e['message'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for( 'recKEY00000000001', 0 ) ) ), array( array( '_wpcpm_log_institution', '_wpcpm_log_kind', '_wpcpm_log_subject', '_wpcpm_log_actor', '_wpcpm_log_ground', '_wpcpm_log_evidence', '_wpcpm_log_data', 'post_content' ), array( array( 'A row.', array( 'from' => 'airtable' ) ) ) ) );
 $GLOBALS['meta_order'] = array();
 WPCPM_Institution_Audit::record_lead( array( 'kind' => 'talks_saved', 'lead' => 'lead-77', 'subject' => 'lead-77', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => 'A row.' ) );
-ck( 'a lead\'s key last too', end( $GLOBALS['meta_order'] ), '_wpcpm_log_lead' );
+ck( 'a lead\'s key first too', reset( $GLOBALS['meta_order'] ), '_wpcpm_log_lead' );
+$GLOBALS['meta_order'] = array();
+WPCPM_Institution_Audit::record( array( 'kind' => 'member_added', 'institution' => 'recKEY00000000003', 'subject' => '5', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => '' ) );
+ck( 'a row with no words writes no words', in_array( 'post_content', $GLOBALS['meta_order'], true ), false );
 
+$rows_before            = audit_rows();
 $GLOBALS['kill_before'] = '_wpcpm_log_institution';
 try {
 	WPCPM_Institution_Audit::record( array( 'kind' => 'member_added', 'institution' => 'recKEY00000000002', 'subject' => '5', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => 'Killed.', 'data' => array( 'from' => 'airtable' ) ) );
@@ -311,9 +336,106 @@ try {
 } catch ( Killed $e ) {
 	$died = true;
 }
+$killed_posts      = array_values( array_diff( audit_rows(), $rows_before ) );
 $listed_after_kill = count( WPCPM_Institution_Audit::entries_for( 'recKEY00000000002', 0 ) );
 WPCPM_Institution_Audit::record( array( 'kind' => 'member_added', 'institution' => 'recKEY00000000002', 'subject' => '5', 'actor' => 0, 'ground' => 'system', 'evidence' => 'index', 'message' => 'Again.', 'data' => array( 'from' => 'airtable' ) ) );
-ck( 'a kill before the key leaves nothing listed, and the rerun writes one row with its data', array( $died, $listed_after_kill, array_map( static function ( $e ) { return array( $e['message'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for( 'recKEY00000000002', 0 ) ) ), array( true, 0, array( array( 'Again.', array( 'from' => 'airtable' ) ) ) ) );
+ck( 'a kill before the key leaves a post with no words and no meta, nothing listed, and the rerun writes one row with its data', array( $died, array_map( static function ( $id ) { return array( $GLOBALS['posts'][ $id ]->post_content, $GLOBALS['pmeta'][ $id ] ?? array() ); }, $killed_posts ), $listed_after_kill, array_map( static function ( $e ) { return array( $e['message'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for( 'recKEY00000000002', 0 ) ) ), array( true, array( array( '', array() ) ), 0, array( array( 'Again.', array( 'from' => 'airtable' ) ) ) ) );
+
+$GLOBALS['kill_before'] = '_wpcpm_log_kind';
+try {
+	WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_changed', 'enrollment' => 'enrSITE0000000K01', 'subject' => 'enrSITE0000000K01', 'actor' => 3, 'ground' => 'manager', 'message' => 'A note: the words of Ada Example.', 'data' => array( 'note' => 'The words of Ada Example' ) ) );
+	$died = false;
+} catch ( Killed $e ) {
+	$died = true;
+}
+ck( 'a kill right after the key leaves a row that holds no words and no data, for an erasure to find by the key, and the history passes it over (eraser fix 7b)', array( $died, array_map( static function ( $e ) { return array( $e['kind'], $e['message'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for_enrollment( 'enrSITE0000000K01', 0, true ) ), WPCPM_Institution_Audit::entries_for_enrollment( 'enrSITE0000000K01', 0 ) ), array( true, array( array( '', '', array() ) ), array() ) );
+
+$write_refused = array( 'wpcpm_audit_write', 'The history row could not be changed.' );
+$refusals      = array();
+
+foreach ( array( 'the key' => WPCPM_Institution_Audit::META_ENROLLMENT, 'the data' => WPCPM_Institution_Audit::META_DATA, 'the words' => '' ) as $refused_what => $refused_key ) {
+	$rows_before = audit_rows();
+
+	if ( '' === $refused_key ) {
+		$GLOBALS['update_refuse'] = true;
+	} else {
+		$GLOBALS['meta_refuse'] = $refused_key;
+	}
+
+	$refused_answer            = WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_changed', 'enrollment' => 'enrSITE0000000K02', 'subject' => 'enrSITE0000000K02', 'actor' => 3, 'ground' => 'manager', 'message' => 'A note was kept.', 'data' => array( 'note' => 'Kept words' ) ) );
+	$GLOBALS['update_refuse']  = false;
+	$GLOBALS['meta_refuse']    = null;
+	$refusals[ $refused_what ] = array( is_wp_error( $refused_answer ) ? array( $refused_answer->get_error_code(), $refused_answer->get_error_message() ) : $refused_answer, array_values( array_diff( audit_rows(), $rows_before ) ), WPCPM_Institution_Audit::entries_for_enrollment( 'enrSITE0000000K02', 0 ) );
+}
+
+ck( 'a write the database refuses, the key, the data or the words: wpcpm_audit_write, the post deleted, nothing listed', $refusals, array( 'the key' => array( $write_refused, array(), array() ), 'the data' => array( $write_refused, array(), array() ), 'the words' => array( $write_refused, array(), array() ) ) );
+
+echo "\n=== A row its writer did not finish is passed over by the readers (eraser fix 7b) ===\n";
+
+// A row with no kind or no data is unfinished: every finished row has both, the data written always, so one without
+// is a request stopped on its way. The readers pass it over, a limited one reading on to the finished rows; the
+// erasure's lookup (`$every`) lists every row by its key. The row is left where it is.
+$cut_rows = audit_rows();
+$cut_at   = static function ( $before, callable $write ) {
+	$GLOBALS['kill_before'] = $before;
+	try {
+		$write();
+	} catch ( Killed $e ) {
+		unset( $e );
+	}
+	$GLOBALS['kill_before'] = null;
+};
+$cut_enr  = 'enrSITE0000000K03';
+$cut_mnt  = 'mntSITE0000000K01';
+$cut_spo  = 'recSPONSOR0000009';
+$cut_inst = 'recINSTITUTION009';
+$cut_base = array( 'actor' => 3, 'ground' => 'manager', 'evidence' => 'live', 'message' => 'A row.', 'data' => array( 'note' => 'Words' ) );
+WPCPM_Institution_Audit::record_enrollment( array_merge( $cut_base, array( 'kind' => 'enrollment_changed', 'enrollment' => $cut_enr, 'subject' => $cut_enr, 'message' => 'The finished one.' ) ) );
+$cut_at( WPCPM_Institution_Audit::META_KIND, static function () use ( $cut_base, $cut_enr ) { WPCPM_Institution_Audit::record_enrollment( array_merge( $cut_base, array( 'kind' => 'enrollment_changed', 'enrollment' => $cut_enr, 'subject' => $cut_enr ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_DATA, static function () use ( $cut_base, $cut_enr ) { WPCPM_Institution_Audit::record_enrollment( array_merge( $cut_base, array( 'kind' => 'enrollment_moved', 'enrollment' => $cut_enr, 'subject' => $cut_enr ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_KIND, static function () use ( $cut_base, $cut_mnt ) { WPCPM_Institution_Audit::record_mentor_rec( array_merge( $cut_base, array( 'kind' => 'mentor_rec_changed', 'mentor_rec' => $cut_mnt, 'subject' => $cut_mnt ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_DATA, static function () use ( $cut_base, $cut_inst ) { WPCPM_Institution_Audit::record( array_merge( $cut_base, array( 'kind' => 'member_added', 'institution' => $cut_inst, 'subject' => '5' ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_KIND, static function () use ( $cut_base, $cut_spo ) { WPCPM_Institution_Audit::record_sponsor( array_merge( $cut_base, array( 'kind' => 'sponsor_interest', 'sponsor' => $cut_spo, 'subject' => '5' ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_DATA, static function () use ( $cut_base, $cut_spo ) { WPCPM_Institution_Audit::record_sponsor( array_merge( $cut_base, array( 'kind' => 'sponsor_interest', 'sponsor' => $cut_spo, 'subject' => '5' ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_DATA, static function () use ( $cut_base ) { WPCPM_Institution_Audit::record_mcp( array_merge( $cut_base, array( 'subject' => 'wpcpm/a-call' ) ) ); } );
+$cut_at( WPCPM_Institution_Audit::META_KIND, static function () { WPCPM_Institution_Audit::record_tutor_persona( 4, array( 'length' => 1, 'hash' => 'aa' ), array( 'length' => 2, 'hash' => 'bb' ) ); } );
+$cut_new  = array_values( array_diff( audit_rows(), $cut_rows ) );
+$cut_mine = static function ( array $entries ) use ( $cut_new ) {
+	return array_values( array_intersect( array_column( $entries, 'id' ), $cut_new ) );
+};
+ck( 'the fixture: one finished row and eight a request stopped before their kind or their data',
+	count( $cut_new ), 9 );
+ck( 'every reader passes over a row with no kind or no data: an enrollment\'s, a mentor record\'s, an institution\'s and a sponsor\'s history, every sponsor\'s rows by kind and in all, the calls\' log and the persona\'s saves list none of the eight',
+	array(
+		array_column( WPCPM_Institution_Audit::entries_for_enrollment( $cut_enr, 0 ), 'message' ),
+		$cut_mine( WPCPM_Institution_Audit::entries_for_mentor_rec( $cut_mnt, 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::entries_for( $cut_inst, 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::entries_for_sponsor( $cut_spo, 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::sponsor_entries( 'sponsor_interest', 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::sponsor_entries( '', 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::mcp_entries( 0 ) ),
+		$cut_mine( WPCPM_Institution_Audit::tutor_persona_saves( 0 ) ),
+	),
+	array( array( 'The finished one.' ), array(), array(), array(), array(), array(), array(), array() ) );
+ck( 'a limited read passes over the newest rows when they are unfinished and answers the finished one below them; past the rows there are, the same',
+	array( array_column( WPCPM_Institution_Audit::entries_for_enrollment( $cut_enr, 1 ), 'message' ), array_column( WPCPM_Institution_Audit::entries_for_enrollment( $cut_enr, 2 ), 'message' ), WPCPM_Institution_Audit::entries_for_mentor_rec( $cut_mnt, 1 ) ),
+	array( array( 'The finished one.' ), array( 'The finished one.' ), array() ) );
+ck( 'the erasure\'s lookup lists every row by its key, the unfinished ones as the reader reads them (no kind, or a kind and no data), newest first, and leaves them where they are',
+	array(
+		array_map( static function ( $e ) { return array( $e['kind'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for_enrollment( $cut_enr, 0, true ) ),
+		array_map( static function ( $e ) { return array( $e['kind'], $e['data'] ); }, WPCPM_Institution_Audit::entries_for_mentor_rec( $cut_mnt, 0, true ) ),
+		count( array_diff( audit_rows(), $cut_rows ) ),
+	),
+	array(
+		array( array( 'enrollment_moved', array() ), array( '', array() ), array( 'enrollment_changed', array( 'note' => 'Words' ) ) ),
+		array( array( '', array() ) ),
+		9,
+	) );
+
+// The rows put here go, so the counts below are the readers' own.
+foreach ( $cut_new as $cut_id ) {
+	unset( $GLOBALS['posts'][ $cut_id ], $GLOBALS['pmeta'][ $cut_id ] );
+}
 
 echo "\n=== A read of a tutor transcript (AI Mentor R3) ===\n";
 
@@ -483,6 +605,64 @@ ck( 'and no other reader lists a save', array(
 	in_array( $p1, array_column( WPCPM_Institution_Audit::mcp_entries( 0 ), 'id' ), true ),
 	in_array( $t1, array_column( WPCPM_Institution_Audit::tutor_persona_saves( 0 ), 'id' ), true ),
 ), array( false, false, false, false ) );
+
+echo "\n=== erase_values(): named values of one enrollment's or mentor record's row blanked, for the eraser ===\n";
+
+// Asked through a guard, so a writer that is not there fails these checks rather than ending the run.
+$erase_values = static function ( $id, array $blank, $message = null ) {
+	if ( ! method_exists( 'WPCPM_Institution_Audit', 'erase_values' ) ) { return array( 'none', 'erase_values() is not there' ); }
+	$answer = WPCPM_Institution_Audit::erase_values( $id, $blank, $message );
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
+};
+// A row as it is kept, but for what erase_values() may change: every meta key but the data, and the post but its message.
+$kept_of = static function ( $id ) {
+	$meta = $GLOBALS['pmeta'][ $id ];
+	unset( $meta[ WPCPM_Institution_Audit::META_DATA ] );
+	$post = (array) $GLOBALS['posts'][ $id ];
+	unset( $post['post_content'] );
+	return array( $meta, $post );
+};
+$EK = 'enrSITE0000000001';
+$moved_row = WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_moved', 'enrollment' => $EK, 'subject' => $EK, 'actor' => 3, 'ground' => 'manager', 'message' => 'Moved from Enrolled to Dropped out: Moved away.', 'data' => array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Moved away' ) ) );
+$GLOBALS['posts'][ $moved_row ]->post_date_gmt = '2026-11-30 08:00:00';
+$GLOBALS['posts'][ $moved_row ]->post_date     = '2026-11-30 09:00:00';
+$moved_kept        = $kept_of( $moved_row );
+$GLOBALS['updates'] = array();
+ck( 'an enrollment_moved row with a reason: erase_values( $id, array( \'reason\', \'note\' ), \'Moved from Enrolled to Dropped out.\' ) is true', $erase_values( $moved_row, array( 'reason', 'note' ), 'Moved from Enrolled to Dropped out.' ), true );
+ck( 'the data\'s reason is \'\', no note key is added, and the message is replaced', array( get_post_meta( $moved_row, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $moved_row ]->post_content ), array( array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => '' ), 'Moved from Enrolled to Dropped out.' ) );
+ck( 'every other meta, the kind, the subject, the actor, the ground, the evidence, the key and the time, is unchanged', $kept_of( $moved_row ), $moved_kept );
+ck( 'the message is written by wp_update_post() of the message alone', $GLOBALS['updates'], array( array( 'ID' => $moved_row, 'post_content' => 'Moved from Enrolled to Dropped out.' ) ) );
+$moved_read = WPCPM_Institution_Audit::entries_for_enrollment( $EK );
+ck( 'and entries_for_enrollment() reads it so', array( $moved_read[0]['id'], $moved_read[0]['message'], $moved_read[0]['data'], $moved_read[0]['time'] ), array( $moved_row, 'Moved from Enrolled to Dropped out.', array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => '' ), strtotime( '2026-11-30 08:00:00 UTC' ) ) );
+
+$MK       = 'mntSITE0000000001';
+$note_row = WPCPM_Institution_Audit::record_mentor_rec( array( 'kind' => 'mentor_rec_changed', 'mentor_rec' => $MK, 'subject' => $MK, 'actor' => 3, 'ground' => 'manager', 'message' => 'Hours changed.', 'data' => array( 'hours' => array( 'from' => 4, 'to' => 6 ), 'note' => 'Called on Monday' ) ) );
+$note_kept = $kept_of( $note_row );
+$GLOBALS['updates'] = array();
+ck( 'a mentor record\'s row with its note blanked, the message kept when none is given', array( $erase_values( $note_row, array( 'note' ) ), get_post_meta( $note_row, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $note_row ]->post_content, $kept_of( $note_row ) === $note_kept, $GLOBALS['updates'] ), array( true, array( 'hours' => array( 'from' => 4, 'to' => 6 ), 'note' => '' ), 'Hours changed.', true, array() ) );
+
+$GLOBALS['meta_order'] = array();
+$GLOBALS['updates']    = array();
+ck( 'the same calls again: false, no write', array( $erase_values( $moved_row, array( 'reason', 'note' ), 'Moved from Enrolled to Dropped out.' ), $erase_values( $note_row, array( 'note' ) ), $GLOBALS['meta_order'], $GLOBALS['updates'] ), array( false, false, array(), array() ) );
+ck( 'a key the data does not hold is passed over, and a message given as it is stored changes nothing: false', array( $erase_values( $note_row, array( 'reason' ), 'Hours changed.' ), array_keys( get_post_meta( $note_row, WPCPM_Institution_Audit::META_DATA, true ) ) ), array( false, array( 'hours', 'note' ) ) );
+
+$inst_row  = WPCPM_Institution_Audit::record( array_merge( $base, array( 'kind' => 'note_added', 'institution' => $I, 'message' => 'A note: called on Monday.', 'data' => array( 'note' => 'Called on Monday' ) ) ) );
+$inst_kept = array( $GLOBALS['pmeta'][ $inst_row ], (array) $GLOBALS['posts'][ $inst_row ] );
+$row_gone  = array( 'wpcpm_audit_row', 'That history row is not here any more.' );
+ck( 'an institution\'s row is refused wpcpm_audit_row and left unchanged', array( $erase_values( $inst_row, array( 'note' ), 'Blanked.' ), array( $GLOBALS['pmeta'][ $inst_row ], (array) $GLOBALS['posts'][ $inst_row ] ) === $inst_kept ), array( $row_gone, true ) );
+$program_row = WPCPM_Institution_Audit::record_program( array_merge( $base, array( 'kind' => 'people_moved', 'message' => 'Moved.', 'data' => array( 'note' => 'x' ) ) ) );
+$not_a_row   = wp_insert_post( array( 'post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Not a row', 'post_content' => 'x' ) );
+ck( 'and so are the program\'s row, an unknown ID, a post that is no row, and an ID that is no number', array( $erase_values( $program_row, array( 'note' ) ), $erase_values( 999999, array( 'note' ) ), $erase_values( $not_a_row, array( 'note' ) ), $erase_values( 'x', array( 'note' ) ) ), array( $row_gone, $row_gone, $row_gone, $row_gone ) );
+
+$refused_row = WPCPM_Institution_Audit::record_enrollment( array( 'kind' => 'enrollment_moved', 'enrollment' => $EK, 'subject' => $EK, 'actor' => 3, 'ground' => 'manager', 'message' => 'Moved from Enrolled to Dropped out: Gone.', 'data' => array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Gone' ) ) );
+$write_gone  = array( 'wpcpm_audit_write', 'The history row could not be changed.' );
+$GLOBALS['update_refuse'] = true;
+ck( 'the database refusing the message: wpcpm_audit_write, the data put back, the message kept', array( $erase_values( $refused_row, array( 'reason' ), 'Moved from Enrolled to Dropped out.' ), get_post_meta( $refused_row, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $refused_row ]->post_content ), array( $write_gone, array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Gone' ), 'Moved from Enrolled to Dropped out: Gone.' ) );
+$GLOBALS['meta_refuse'] = WPCPM_Institution_Audit::META_DATA;
+$GLOBALS['updates']     = array();
+ck( 'the database refusing the data: wpcpm_audit_write, nothing changed, the message never asked', array( $erase_values( $refused_row, array( 'reason' ), 'Moved from Enrolled to Dropped out.' ), get_post_meta( $refused_row, WPCPM_Institution_Audit::META_DATA, true ), $GLOBALS['posts'][ $refused_row ]->post_content, $GLOBALS['updates'] ), array( $write_gone, array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Gone' ), 'Moved from Enrolled to Dropped out: Gone.', array() ) );
+ck( 'a new message is cleaned and cut as a written one is', array( $erase_values( $refused_row, array(), '<b>Moved</b> ' . str_repeat( 'a', 2100 ) ), mb_strlen( $GLOBALS['posts'][ $refused_row ]->post_content ), substr( $GLOBALS['posts'][ $refused_row ]->post_content, 0, 6 ) ), array( true, 2000, 'Moved ' ) );
+ck( 'a row\'s words keep their backslashes', array( $erase_values( $refused_row, array(), 'Kept in C:\drafts\log.' ), array_column( WPCPM_Institution_Audit::entries_for_enrollment( $EK ), 'message', 'id' )[ $refused_row ] ?? 'no row' ), array( true, 'Kept in C:\drafts\log.' ) );
 
 echo "\n=== House rules ===\n";
 ck( 'no em or en dash in the class', preg_match( '/\x{2013}|\x{2014}/u', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php' ) ), 0 );

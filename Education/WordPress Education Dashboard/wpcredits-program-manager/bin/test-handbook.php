@@ -4307,7 +4307,7 @@ ck( 'the same question within a day: the repeat\'s sentence',
 $r_none = $post_send( array( 'question' => 'When is the weekly report due?' ), new WP_Error( 'wpcpm_no_mentor', 'This student has no mentor yet.' ) );
 ck( 'a refusal of who may send: refused, the one sentence (not the rule\'s own words), 403',
     array( $r_none->get_data(), $r_none->get_status() ), array( array( 'state' => 'refused', 'message' => $sentence['refused'] ), 403 ) );
-$r_short = $post_send( array( 'question' => 'Hi' ), new WP_Error( 'wpcpm_question_short', 'Nothing was sent - the question was too short.' ) );
+$r_short = $post_send( array( 'question' => 'Hi' ), new WP_Error( 'wpcpm_question_short', 'Nothing was sent: the question was too short.' ) );
 ck( 'a question too short: refused, the same sentence, 400',
     array( $r_short->get_data(), $r_short->get_status() ), array( array( 'state' => 'refused', 'message' => $sentence['refused'] ), 400 ) );
 $r_bare = $post_send( array( 'question' => 'When is the weekly report due?', 'links' => 'not-a-list' ) );

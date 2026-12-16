@@ -27,17 +27,18 @@ define( 'MONTH_IN_SECONDS', 2592000 );
 $GLOBALS['opts'] = array();
 
 class WP_Error {
-	private $code, $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = null ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_code() { return $this->code; }
 	public function get_error_message() { return $this->message; }
+	public function get_error_data() { return $this->data; }
 }
 class WP_User {
 	public $ID = 0, $roles = array(), $display_name = '', $user_login = '';
 	public function __construct( $id = 0 ) { $this->ID = $id; }
 	public function exists() { return $this->ID > 0; }
 }
-class WP_Post { public $ID = 0, $post_content = '', $post_status = 'publish', $post_title = '', $post_name = ''; }
+class WP_Post { public $ID = 0, $post_content = '', $post_status = 'publish', $post_title = '', $post_name = '', $post_type = 'post', $post_author = 0, $post_date_gmt = ''; }
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
@@ -243,7 +244,31 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
 // The guide index, as the plugin loads it, over the SQLite stand-in of the database: the tool's screen
 // reads what it holds.
 require_once __DIR__ . '/stubs/sqlite-wpdb.php';
-$GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
+/**
+ * The SQLite stand-in, with the options table this suite keeps in `$GLOBALS['opts']`: a read of one option's row
+ * straight from the table, as the switch of the students' and mentors' record makes under its lock, is answered from
+ * it, as the column holds it (an array serialized). Every other statement goes to SQLite.
+ */
+class Settings_Suite_Wpdb extends WPCPM_Test_Wpdb {
+	public $options = 'wp_options';
+	public function get_var( $sql ) {
+		if ( 1 !== preg_match( "/^SELECT option_value FROM wp_options WHERE option_name = '([a-z0-9_]+)'$/", (string) $sql, $m ) ) {
+			return parent::get_var( $sql );
+		}
+		$this->last_error = '';
+		// A check can make the read of one row fail (`$GLOBALS['wpdb_fail_read']`, its name), as a lock wait does.
+		if ( ( $GLOBALS['wpdb_fail_read'] ?? '' ) === $m[1] ) {
+			$this->last_error = 'Lock wait timeout exceeded; try restarting transaction';
+			return null;
+		}
+		if ( ! array_key_exists( $m[1], $GLOBALS['opts'] ) ) {
+			return null;
+		}
+		$value = $GLOBALS['opts'][ $m[1] ];
+		return is_array( $value ) || is_object( $value ) ? serialize( $value ) : (string) $value;
+	}
+}
+$GLOBALS['wpdb'] = new Settings_Suite_Wpdb();
 $GLOBALS['wpdb']->create_guide_tables();
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-text.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-guide-index.php';
@@ -270,6 +295,8 @@ class WPCPM_Institutions_Index {
 	}
 	public static function may_turn_on() {
 		$GLOBALS['move_asked'] = ( $GLOBALS['move_asked'] ?? 0 ) + 1;
+		// What the other record's switch was at that moment, and how many rows the program's history held.
+		$GLOBALS['move_asked_with'][] = array( ! empty( WPCPM_Settings::get_value( 'people_on_site', false ) ), count( $GLOBALS['program_rows'] ?? array() ) );
 		return $GLOBALS['move_answer'] ?? true;
 	}
 }
@@ -302,6 +329,32 @@ if ( ! function_exists( 'wp_sprintf_l' ) ) {
 
 // The module's one way of changing the switch, the real one, over the three stand-ins above (round 2, point 5).
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
+// The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+// The object cache, empty: every option is read from `$GLOBALS['opts']`, so there is no copy for the switch to let go
+// or to set when it reads its rows afresh under its lock.
+if ( ! function_exists( 'wp_cache_get' ) ) {
+	function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { $found = false; return false; }
+}
+if ( ! function_exists( 'wp_cache_set' ) ) {
+	function wp_cache_set( $key, $value, $group = '', $expire = 0 ) { return true; }
+}
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) { return true; }
+}
+// The switch's lock, which its way back takes: stood in, free unless a check says another process holds it until a
+// time (`$GLOBALS['switch_lock_until']`), since this suite holds the screen, not the lock. A check can say another
+// request holds a named lock (`$GLOBALS['locks_held']`, a registration's address among them), or that the switch's
+// lock was taken over while the way back held it, until a time (`$GLOBALS['switch_lock_lost']`).
+if ( ! class_exists( 'WPCPM_Lock' ) ) {
+	class WPCPM_Lock {
+		public static function take( $name, $ttl ) { return empty( $GLOBALS['switch_lock_until'] ) && ! in_array( (string) $name, (array) ( $GLOBALS['locks_held'] ?? array() ), true ) ? 'settings-suite' : ''; }
+		public static function extend( $name, $token, $ttl ) { return empty( $GLOBALS['switch_lock_lost'] ) ? (string) $token : ''; }
+		public static function release( $name, $token ) { return true; }
+		public static function until( $name ) { return (int) ( $GLOBALS['switch_lock_until'] ?? 0 ) + (int) ( $GLOBALS['switch_lock_lost'] ?? 0 ); }
+	}
+}
 
 // The track rules, whose comparison of a status with the past statuses the "Past students" section
 // below holds the save to: the real one, since a stand-in would only agree with itself.
@@ -335,8 +388,36 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-mcp.php';
 require_once __DIR__ . '/stubs/scroll-regions.php';
 
 class WPCPM_Institution_Audit {
+	const KIND_PEOPLE_MOVED  = 'people_moved';
+	const KIND_PEOPLE_FROZEN = 'people_frozen';
+	const GROUND_MANAGER    = 'manager';
+	const GROUND_SYSTEM     = 'system';
+	const EVIDENCE_LIVE     = 'live';
+	// The keys a way back cut short reads its own row back by; this stand-in keeps its rows in `program_rows`, so none
+	// is found and the row is written.
+	const POST_TYPE    = 'wpcpm_audit_entry';
+	const META_PROGRAM = '_wpcpm_log_program';
+	const META_KIND    = '_wpcpm_log_kind';
+	const META_DATA    = '_wpcpm_log_data';
+
 	public static $entries = array();
 	public static $asked   = array();
+
+	/**
+	 * The rows about the program's own work, kept in `$GLOBALS['program_rows']`; refused while `refuse_program_row` is
+	 * set, or, when it is a function, for each row it answers true for.
+	 */
+	public static function record_program( array $entry ) {
+		$refuse = $GLOBALS['refuse_program_row'] ?? false;
+
+		if ( $refuse instanceof Closure ? $refuse( $entry ) : ! empty( $refuse ) ) {
+			return new WP_Error( 'db_insert_error', 'Could not insert post into the database.' );
+		}
+
+		$GLOBALS['program_rows'][] = $entry;
+
+		return count( $GLOBALS['program_rows'] );
+	}
 
 	public static function mcp_entries( $limit = 100 ) {
 		self::$asked[] = $limit;
@@ -440,12 +521,18 @@ class WPCPM_Dashboards {
 }
 function remove_accents( $s ) { return (string) $s; }
 
-/** The mail layer, for the Mail tab: what is queued. */
+/** The mail layer, for the Mail tab: what is queued; and every email the way back sends, kept in `$GLOBALS['mailed']`. */
 class WPCPM_Mail {
 	public static $queued = 0;
 
 	public static function queued() {
 		return self::$queued;
+	}
+
+	public static function send_to( $address, $mail_id, $build ) {
+		$GLOBALS['mailed'][] = array( $address, $mail_id );
+
+		return true;
 	}
 }
 
@@ -2065,7 +2152,7 @@ $by_design = array(
 	'institutions'               => array( 'applications_enabled', 'import_enabled', 'institution_provision', 'institution_home', 'institution_on_inactive', 'agreement_review_days', 'agreement_notify', 'agreement_doc_url', 'report_autodraft', 'report_autodraft_grace_days', 'report_notify', 'institution_areas', 'institution_regions' ),
 	'sponsors'                   => array( 'sponsor_applications_enabled', 'sponsor_home', 'sponsor_on_inactive', 'sponsor_notify', 'logo_max_kb', 'tools_students', 'tools_mentors', 'offer_low_stock', 'sponsor_tiers_live', 'sponsor_tier_grace_until' ),
 	'security'                   => array( 'two_factor_roles', 'mcp_enabled', 'mcp_users', 'mcp_calls_per_hour', 'mcp_calls_per_day', 'mcp_people_per_hour', 'mcp_log_days' ),
-	'advanced'                   => array( 'institutions_on_site', 'people_shadow', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
+	'advanced'                   => array( 'institutions_on_site', 'people_shadow', 'people_on_site', 'institution_new_stage', 'institution_active_stages', 'application_spam_days', 'application_rejected_days', 'application_approved_days', 'application_trusted_proxy', 'agreement_max_mb', 'agreement_uploads_per_day', 'agreement_generations_per_day', 'agreement_discard_days', 'invite_retention_days' ),
 	'tool:mentor-status-checker' => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'checker_' ); } ) ),
 	'tool:duplicate-finder'      => array( 'duplicate_delete_enabled' ),
 	'tool:handbook'              => array_values( array_filter( array_keys( $defaults ), static function ( $key ) { return 0 === strpos( $key, 'handbook_' ) || 0 === strpos( $key, 'tutor_' ); } ) ),
@@ -3621,14 +3708,14 @@ foreach ( array_keys( $want_tabs ) as $slug ) {
 ck( 'and no tab of the screen gives two of its elements one id', $twice, array() );
 
 // The Advanced tab: the eleven settings that had no control on any screen, the switch of the
-// institutions' record (R2) and the fill's (People R1), each drawn with the value stored, and each held
-// by its Save to the rule `WPCPM_Settings::save()` always held it to. The switches are ticked in the
-// probe, off their defaults.
+// institutions' record (R2), the fill's (People R1) and the students' and mentors' record's (People R2),
+// each drawn with the value stored, and each held by its Save to the rule `WPCPM_Settings::save()` always
+// held it to. The switches are ticked in the probe, off their defaults.
 $advanced = WPCPM_Settings::scope_keys( 'advanced' );
 
 store_settings( $defaults );
 
-$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1' ) ), array_flip( $advanced ) ), 'advanced' );
+$stored        = WPCPM_Settings::save( array_intersect_key( array_merge( $probe, array( 'institutions_on_site' => '1', 'people_shadow' => '1', 'people_on_site' => '1' ) ), array_flip( $advanced ) ), 'advanced' );
 $advanced_html = draw_settings( 'advanced' );
 $drawn         = array();
 $want          = array();
@@ -3646,9 +3733,9 @@ foreach ( $advanced as $key ) {
 	}
 }
 
-ck( 'the Advanced tab draws each of its thirteen settings with the value stored, none of them the default',
+ck( 'the Advanced tab draws each of its fourteen settings with the value stored, none of them the default',
     array( count( $drawn ), $drawn, $still_default ),
-    array( 13, $want, array() ) );
+    array( 14, $want, array() ) );
 
 store_settings( $defaults );
 
@@ -3679,6 +3766,7 @@ ck( 'Save on the Advanced tab holds each setting to its rule: a blank starting s
             'institution_active_stages'     => array( 'Confirmed', 'Student' ),
             'institutions_on_site'          => false,
             'people_shadow'                 => false,
+            'people_on_site'                => false,
             'application_spam_days'         => 1,
             'application_rejected_days'     => 3650,
             'application_approved_days'     => 0,
@@ -4007,6 +4095,935 @@ ck( 'turning it on asks nothing of the institutions\' record: the switch of the 
     array( $GLOBALS['move_asked'], WPCPM_Settings::get()['institutions_on_site'] ),
     array( 0, false ) );
 
+store_settings( $defaults );
+
+/**
+ * The Advanced tab as drawn, without the people_on_site row and the fingerprint the form carries for it: what the tab
+ * drew before the row was added.
+ *
+ * @param string $html The tab's markup.
+ * @return string
+ */
+function tab_without_record_row( $html ) {
+	$html = preg_replace( '#<tr><th scope="row">[^<]*</th><td><label><input type="checkbox" name="people_on_site".*?</td></tr>#s', '', $html, 1 );
+
+	return preg_replace( '#<input type="hidden" name="wpcpm_drawn\[people_on_site\]" value="[a-f0-9]{32}" />#', '', $html, 1 );
+}
+
+// The students' and mentors' record (People R2): the setting `people_on_site`, off by default, in the Advanced scope
+// alone right after `people_shadow`, and drawn in the row right after that one, the same way. It is never turned on by
+// a Save: the switch's command does that, so a ticked box is refused with the command's sentence while the rest of the
+// tab is saved. A Save that unticks it runs the way back (`WPCPM_People_Switch::off()`).
+$on_site_scopes = array();
+
+foreach ( $scopes as $scope => $keys ) {
+	if ( in_array( 'people_on_site', $keys, true ) ) {
+		$on_site_scopes[] = $scope;
+	}
+}
+
+$on_site_advanced = WPCPM_Settings::scope_keys( 'advanced' );
+
+ck( 'people_on_site is false by default, in the advanced scope alone, and listed right after people_shadow',
+    array(
+        array_key_exists( 'people_on_site', $defaults ) ? $defaults['people_on_site'] : null,
+        $on_site_scopes,
+        array_slice( $on_site_advanced, (int) array_search( 'people_shadow', $on_site_advanced, true ), 2 ),
+    ),
+    array( false, array( 'advanced' ), array( 'people_shadow', 'people_on_site' ) ) );
+
+$on_site_saved = array();
+
+foreach ( array( 'one' => '1', 'yes' => 'yes', 'int' => 1, 'list' => array( 1 ), 'blank' => '' ) as $how => $posted ) {
+	store_settings( $defaults );
+	WPCPM_Settings::save( array( 'people_on_site' => $posted ), 'advanced' );
+	$on_site_saved[ $how ] = WPCPM_Settings::get()['people_on_site'];
+}
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+WPCPM_Settings::save( array(), 'advanced' );
+$on_site_saved['absent'] = WPCPM_Settings::get()['people_on_site'];
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+WPCPM_Settings::save( array( 'people_on_site' => '' ), 'people' );
+$on_site_saved['other scope'] = WPCPM_Settings::get()['people_on_site'];
+
+ck( 'a save of the advanced scope stores it as a boolean, true for 1, yes and a list and false for a blank or an absent box; a save of another scope leaves it',
+    $on_site_saved,
+    array( 'one' => true, 'yes' => true, 'int' => true, 'list' => true, 'blank' => false, 'absent' => false, 'other scope' => true ) );
+
+store_settings( $defaults );
+
+$on_site_html = html_entity_decode( draw_settings( 'advanced' ), ENT_QUOTES );
+$on_site_row  = '<tr><th scope="row">Students\' and mentors\' record</th><td><label><input type="checkbox" name="people_on_site" value="1"> The site keeps the record</label><p class="description">Turned on with wp wpcredits people_switch on the day of the move.</p>';
+$on_site_at   = strpos( $on_site_html, $on_site_row );
+$filling_at   = strpos( $on_site_html, '<tr><th scope="row">Students\' and mentors\' record, filling</th>' );
+$stage_row_at = strpos( $on_site_html, 'name="institution_new_stage"' );
+
+ck( 'the Advanced tab draws one people_on_site row, its label, its box unticked, its description, its fold\'s sentence and its hint letter for letter, and no On since',
+    array(
+        substr_count( $on_site_html, 'name="people_on_site"' ),
+        false !== $on_site_at,
+        1 === preg_match( '#name="people_on_site" value="1"> The site keeps the record</label><p class="description">[^<]*</p><details[^>]*>.*?<p>From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails\.</p><p>Off, the syncs read Airtable again and rewrite the site\'s copies\.</p></details>\s*</td></tr>#s', $on_site_html ),
+        false !== strpos( $on_site_html, 'about Students\' and mentors\' record' ),
+        false !== strpos( $on_site_html, 'On since' ),
+    ),
+    array( 1, true, true, true, false ) );
+
+ck( 'right after the people_shadow row and before the starting stage',
+    array(
+        false !== $filling_at && $filling_at < $on_site_at,
+        $on_site_at < $stage_row_at,
+        false !== $filling_at && false !== $on_site_at ? substr_count( substr( $on_site_html, $filling_at, $on_site_at - $filling_at ), '<tr' ) : -1,
+    ),
+    array( true, true, 1 ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
+$on_since_no_card = array( class_exists( 'WPCPM_People_Move_Card' ), 1 === preg_match( '#<p class="description">On since the switch\.</p><details#', draw_settings( 'advanced' ) ) );
+
+ck( 'on, with step 7 stamped, where the Watch card that writes a time in UTC is not loaded: On since says the switch, and no time',
+    $on_since_no_card,
+    array( false, true ) );
+
+// The Watch card's form of a time has one home: its own class, loaded from here on.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+
+$screen_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings-screen.php' );
+
+ck( 'the screen keeps no form of a time of its own, and the On since line asks the one reader of the mode, not the tab\'s drawn values',
+    array( method_exists( 'WPCPM_Settings_Screen', 'utc_time' ), substr_count( $screen_source, 'l j F, H:i' ), 1 === preg_match( '/\$since\s*=\s*class_exists\( \'WPCPM_People\' \)\s*&&\s*WPCPM_People::on_site\(\)\s*\?\s*WPCPM_People_Switch::switched_at\(\)\s*:\s*0;/', $screen_source ) ),
+    array( false, 0, true ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
+$on_since_html = draw_settings( 'advanced' );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$on_no_stamp_html = draw_settings( 'advanced' );
+
+ck( 'on, with step 7 stamped, the box is ticked and On since says the time in the Watch card\'s UTC form, right after the description; on with no stamp, no On since',
+    array(
+        1 === preg_match( '#name="people_on_site" value="1" checked#', $on_since_html ),
+        1 === preg_match( '#name="people_on_site"[^>]*>[^<]*</label><p class="description">[^<]*</p><p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC\.</p><details#', $on_since_html ),
+        1 === preg_match( '#name="people_on_site" value="1" checked#', $on_no_stamp_html ),
+        false !== strpos( $on_no_stamp_html, 'On since' ),
+    ),
+    array( true, true, true, false ) );
+
+// What a way back did, said at the row while the record is off: one cut short and how to finish it, or, once one is
+// finished, when the record went back to Airtable and how many accounts it kept, read from the sitting set aside.
+// The history's stand-in keeps its rows in `$GLOBALS['program_rows']`, so the way back's own read of the history finds
+// none, as the command's suite has it.
+//
+// From here on the registrations' own classes and the freeze are the real ones, as the switch's suite loads them, on
+// post stand-ins of its shape (`$GLOBALS['posts']`, `$GLOBALS['pmeta']`), so a Save made between the switch's steps 7
+// and 8 tells the sitting's registered already registrations and lifts its freeze as the way back does. The
+// enrollments' store, the guard and the email templates are stood in as far as the way back reaches them. Nothing
+// drawn or saved above reads either class.
+$GLOBALS['posts']      = array();
+$GLOBALS['pmeta']      = array();
+$GLOBALS['posts_next'] = 500;
+$GLOBALS['mailed']     = array();
+if ( ! function_exists( 'wp_insert_post' ) ) {
+	function wp_insert_post( array $a, $wp_error = false ) {
+		$id   = $GLOBALS['posts_next']++;
+		$post = new WP_Post();
+		foreach ( array_merge( $a, array( 'ID' => $id, 'post_date_gmt' => $a['post_date_gmt'] ?? gmdate( 'Y-m-d H:i:s' ) ) ) as $k => $v ) {
+			if ( property_exists( $post, $k ) ) {
+				$post->$k = $v;
+			}
+		}
+		$GLOBALS['posts'][ $id ] = $post;
+		return $id;
+	}
+}
+if ( ! function_exists( 'wp_update_post' ) ) {
+	function wp_update_post( $a, $wp_error = false ) {
+		$a = (array) $a;
+		if ( ! isset( $GLOBALS['posts'][ (int) $a['ID'] ] ) ) {
+			return 0;
+		}
+		foreach ( $a as $k => $v ) {
+			if ( property_exists( $GLOBALS['posts'][ (int) $a['ID'] ], $k ) ) {
+				$GLOBALS['posts'][ (int) $a['ID'] ]->$k = $v;
+			}
+		}
+		return (int) $a['ID'];
+	}
+}
+if ( ! function_exists( 'get_post' ) ) {
+	function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
+}
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $id, $k, $single = false ) { return isset( $GLOBALS['pmeta'][ $id ][ $k ] ) ? $GLOBALS['pmeta'][ $id ][ $k ] : ''; }
+}
+if ( ! function_exists( 'update_post_meta' ) ) {
+	function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ $id ][ $k ] = $v; return true; }
+}
+if ( ! function_exists( 'delete_post_meta' ) ) {
+	function delete_post_meta( $id, $k ) { unset( $GLOBALS['pmeta'][ $id ][ $k ] ); return true; }
+}
+if ( ! function_exists( 'wp_hash' ) ) {
+	function wp_hash( $data ) { return md5( 'suite-salt|' . $data ); }
+}
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) { return true; }
+}
+if ( ! function_exists( 'register_post_type' ) ) {
+	function register_post_type( $type, $args = array() ) {}
+}
+if ( ! function_exists( 'get_user_by' ) ) {
+	function get_user_by( $field, $value ) { return false; }
+}
+/**
+ * The posts of a type whose meta match every clause given (a key that exists, a key and its value, a value `IN` a list,
+ * or a list whose stored form is `NOT LIKE` a text), newest first, or oldest first when `orderby` is a list asking ASC.
+ */
+if ( ! function_exists( 'get_posts' ) ) {
+	function get_posts( $args = array() ) {
+		$out   = array();
+		$order = isset( $args['orderby'] ) && is_array( $args['orderby'] ) ? strtoupper( (string) reset( $args['orderby'] ) ) : 'DESC';
+		$posts = 'ASC' === $order ? $GLOBALS['posts'] : array_reverse( $GLOBALS['posts'], true );
+		foreach ( $posts as $id => $post ) {
+			if ( ( $args['post_type'] ?? '' ) !== $post->post_type ) {
+				continue;
+			}
+			foreach ( (array) ( $args['meta_query'] ?? array() ) as $clause ) {
+				if ( ! is_array( $clause ) || ! isset( $clause['key'] ) ) {
+					continue;
+				}
+				$has     = isset( $GLOBALS['pmeta'][ $id ][ $clause['key'] ] );
+				$stored  = $has ? $GLOBALS['pmeta'][ $id ][ $clause['key'] ] : '';
+				$compare = strtoupper( (string) ( $clause['compare'] ?? '=' ) );
+				if ( 'NOT LIKE' === $compare ) {
+					if ( false !== strpos( is_array( $stored ) ? serialize( $stored ) : (string) $stored, (string) $clause['value'] ) ) {
+						continue 2;
+					}
+					continue;
+				}
+				if ( ! $has ) {
+					continue 2;
+				}
+				if ( 'IN' === $compare ) {
+					if ( ! in_array( (string) $stored, array_map( 'strval', (array) $clause['value'] ), true ) ) {
+						continue 2;
+					}
+				} elseif ( array_key_exists( 'value', $clause ) && (string) $stored !== (string) $clause['value'] ) {
+					continue 2;
+				}
+			}
+			$out[] = 'ids' === ( $args['fields'] ?? '' ) ? $id : $post;
+		}
+		$limit = (int) ( $args['numberposts'] ?? -1 );
+		return $limit > 0 ? array_slice( $out, 0, $limit ) : $out;
+	}
+}
+if ( ! class_exists( 'WPCPM_Form_Guard' ) ) {
+	class WPCPM_Form_Guard {
+		const MAIL_PER_DAY = 3;
+		public static function claim_mail( $key, $limit, $address ) { return true; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Mail_Templates' ) ) {
+	class WPCPM_Mail_Templates {
+		public static function program_contact() { return ''; }
+		public static function mail( $id, array $values, array $args = array() ) { return array(); }
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
+	/** What the way back reads of the enrollments' store: its post type, both statuses and the key's meta. It holds none. */
+	class WPCPM_Enrollments {
+		const POST_TYPE    = 'wpcpm_enrollment';
+		const ALL_STATUSES = array( 'private', 'wpcpm_removed' );
+		const META_KEY     = '_wpcpm_enr_key';
+
+		public static function find_by_key( $key, $with_removed = false ) {
+			return 0;
+		}
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+
+/** The eight stamps of a switch that ended, step 7 at 02:05 UTC on 28 December. */
+function record_steps() {
+	$steps = array();
+	for ( $step = 1; $step <= 8; $step++ ) {
+		$steps[ $step ] = array( 'at' => 1798423200 + 60 * $step, 'by' => 3, 'facts' => array() );
+	}
+	$steps[7]['at'] = 1798423500;
+	return $steps;
+}
+
+/** A sitting set aside, the way back that set it aside begun at a time, with the accounts it kept. */
+function record_set_aside( $at, $kept ) {
+	return array( 'at' => $at + 5, 'by' => 3, 'back' => array( 'at' => $at, 'by' => 3, 'kept' => $kept ), 'steps' => record_steps() );
+}
+
+/** The record's row as the Advanced tab draws it: from its box to the end of its description lines, before the fold. */
+function record_row_lines( $html ) {
+	return 1 === preg_match( '#name="people_on_site"[^>]*>[^<]*</label>(.*?)<details#s', $html, $m ) ? $m[1] : '';
+}
+
+$cut_line  = '<p class="description">Turned on with wp wpcredits people_switch on the day of the move.</p><p class="description">A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.</p>';
+$went_line = static function ( $when, $kept ) {
+	return '<p class="description">Turned on with wp wpcredits people_switch on the day of the move.</p><p class="description">The record went back to Airtable on ' . $when . "\u{00A0}" . 'UTC. ' . ( 1 === $kept ? 'Account kept' : 'Accounts kept' ) . ': ' . $kept . '.</p>';
+};
+$plain_line = '<p class="description">Turned on with wp wpcredits people_switch on the day of the move.</p>';
+$outside_line = $plain_line . '<p class="description">The setting was turned off outside the switch, so the way back is not finished. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.</p>';
+
+store_settings( $defaults );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
+$cut_html = draw_settings( 'advanced' );
+store_settings( $defaults );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 'earlier' => array( record_set_aside( 1798425000, 2 ) ) );
+$went_html = draw_settings( 'advanced' );
+store_settings( $defaults );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 'earlier' => array( record_set_aside( 1798000000, 5 ), record_set_aside( 1798425000, 1 ) ) );
+$went_one_html = draw_settings( 'advanced' );
+store_settings( $defaults );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 'earlier' => array( record_set_aside( 1798000000, 5 ) ), 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
+$cut_and_went_html = draw_settings( 'advanced' );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 'earlier' => array( record_set_aside( 1798000000, 5 ) ), 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
+$on_again_html = draw_settings( 'advanced' );
+store_settings( $defaults );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps();
+$stamps_only_html = draw_settings( 'advanced' );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
+$cut_on_html = draw_settings( 'advanced' );
+
+ck( 'off with a way back cut short: the row says so and how to finish it, on a line of its own right after the description',
+	record_row_lines( $cut_html ),
+	$cut_line );
+ck( 'off after a completed way back: when the record went back to Airtable, in the Watch card\'s UTC form, and how many accounts were kept, read from the sitting set aside',
+	record_row_lines( $went_html ),
+	$went_line( 'Monday 28 December, 02:30', 2 ) );
+ck( 'two sittings set aside: the newest is said, one account in the singular',
+	record_row_lines( $went_one_html ),
+	$went_line( 'Monday 28 December, 02:30', 1 ) );
+ck( 'a way back cut short after an earlier one was finished: the one cut short is said, and not the earlier',
+	record_row_lines( $cut_and_went_html ),
+	$cut_line );
+ck( 'on again after a sitting was set aside: On since alone, nothing of the earlier sitting',
+	record_row_lines( $on_again_html ),
+	$plain_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p>' );
+ck( 'off with stamps and nothing set aside or cut short: the setting was turned off outside the switch, and the row says how to finish the way back, on a line of its own right after the description',
+	record_row_lines( $stamps_only_html ),
+	$outside_line );
+ck( 'on with a way back cut short before its setting was written: On since, then the way back cut short and how to finish it',
+	record_row_lines( $cut_on_html ),
+	$plain_line . '<p class="description">On since Monday 28 December, 02:05' . "\u{00A0}" . 'UTC.</p><p class="description">A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.</p>' );
+
+// A Save with the box unticked while a way back is cut short finishes it, as the command does.
+store_settings( $defaults );
+$GLOBALS['signed_in']                              = 64;
+$GLOBALS['program_rows']                           = array();
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
+press_tab( 'advanced', array( 'agreement_max_mb' => '23', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$finished_saved = array(
+	WPCPM_Settings::get()['people_on_site'],
+	WPCPM_Settings::get()['agreement_max_mb'],
+	array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'] ); }, $GLOBALS['program_rows'] ),
+	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ),
+	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+);
+$finished_drawn = next_request( static function () { return draw_settings( 'advanced' ); } );
+
+ck( 'a Save of the tab with the box unticked while a way back is cut short: the way back is finished (its row, by the one who began it), the sitting set aside, the setting off, the rest of the tab saved, nothing refused',
+	$finished_saved,
+	array( false, 23, array( array( 'people_moved', array( 'to' => 'airtable' ), 3 ) ), array( 'earlier' ), 'saved', array() ) );
+ck( 'and the tab it goes back to says when the record went back and how many accounts were kept, then to run the students sync now',
+	record_row_lines( $finished_drawn ),
+	$went_line( 'Monday 28 December, 02:30', 2 ) . '<ul class="description"><li>Run the students sync now, so that the schools&#039; rosters follow Airtable again.</li></ul>' );
+
+store_settings( $defaults );
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'agreement_max_mb' => '24' ) );
+ck( 'off with nothing cut short: a Save asks nothing of the way back and writes no row', array( $GLOBALS['program_rows'], array_key_exists( WPCPM_People_Switch::OPT_STEPS, $GLOBALS['opts'] ), WPCPM_Settings::get()['agreement_max_mb'] ), array( array(), false, 24 ) );
+unset( $GLOBALS['signed_in'] );
+
+// A Save made between the switch's steps 7 and 8, with the freeze and the registrations as the switch leaves them: what
+// the way back said after its two counts is drawn as a short list under the record's row on the tab the Save goes back
+// to, and why it stopped, when it did, as the row's warning. The notice at the top says the tab was saved.
+$busy_sentence      = '1 registration was being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
+$lift_sentence      = 'The freeze could not be lifted, because the change could not be written to the history, so the way back is not finished. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
+$lost_sentence      = 'The switch is running in another process, or one that stopped still holds its place until Monday 28 December, 02:05' . "\u{00A0}" . 'UTC. Wait, then save again.';
+$told_lines         = '<ul class="description"><li>Registered already email sent: 1.</li><li>The freeze is lifted.</li><li>Run the students sync now, so that the schools\' rosters follow Airtable again.</li></ul>';
+$stop_at_row        = static function ( $sentence ) {
+	return '<p class="wpcpm-field__problem" id="wpcpm-people_on_site-problem">' . $sentence . '</p>';
+};
+$stop_box           = '<input type="checkbox" id="wpcpm-people_on_site" aria-invalid="true" aria-describedby="wpcpm-people_on_site-problem" name="people_on_site" value="1"> The site keeps the record</label>';
+// The record's stop as the top of the tab says it: a summary of its own, headed in the stops' own words, the record's
+// label leading to its box, which the warning describes, then the sentence.
+$stop_summary       = static function ( $sentence ) {
+	return '<div class="wpcpm-errors notice notice-error inline" role="alert" tabindex="-1"><h2 class="wpcpm-errors__title">The way back is not finished</h2><ul class="wpcpm-errors__list"><li><a href="#wpcpm-people_on_site">Students\' and mentors\' record</a>: ' . $sentence . '</li></ul></div>';
+};
+// Each summary at the top of a tab: its heading, and what it lists.
+$summaries          = static function ( $html ) {
+	preg_match_all( '#<div class="wpcpm-errors[^"]*"[^>]*><h2 class="wpcpm-errors__title">(.*?)</h2><ul class="wpcpm-errors__list">(.*?)</ul></div>#s', $html, $m, PREG_SET_ORDER );
+	return array_map( static function ( $one ) { return array( $one[1], $one[2] ); }, $m );
+};
+$clause             = 'Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
+$went_now           = static function ( $kept ) use ( $went_line ) {
+	$earlier = WPCPM_People_Switch::earlier();
+	$at      = (int) ( end( $earlier )['back']['at'] ?? 0 );
+	return $went_line( str_replace( "\u{00A0}UTC", '', WPCPM_People_Move_Card::utc( $at ) ), $kept );
+};
+
+/**
+ * The site between the switch's steps 7 and 8: steps 1 to 7 stamped, step 6's value of the Mentor Status Checker kept,
+ * the sitting's freeze holding since the time step 1 kept, and three registrations of the sitting, two made into
+ * enrollments and one filed as registered already with nothing sent to it. The record on, or written off by hand.
+ *
+ * @param bool $on Whether the record is on.
+ * @return int[] The registrations' post IDs: the two made into enrollments, then the one filed already.
+ */
+function record_between_seven_and_eight( $on = true ) {
+	store_settings( array_merge( $GLOBALS['defaults'], array( 'people_on_site' => $on, 'checker_skip_airtable' => true ) ) );
+	$GLOBALS['posts']        = array();
+	$GLOBALS['pmeta']        = array();
+	$GLOBALS['program_rows'] = array();
+	$GLOBALS['mailed']       = array();
+	$GLOBALS['locks_held']   = array();
+	$ids                     = array();
+	foreach ( array( 'Źdźbło Łąkowe' => 'zdzblo@example.org', 'Wahat Kawa' => 'wahat@example.org', 'Pădure Înaltă' => 'padure@example.org' ) as $name => $address ) {
+		$ids[] = WPCPM_Student_Registration::store( array( 'name' => $name, 'email' => $address, 'track' => 'Developer Track' ), 'waiting', array(), array() );
+	}
+	WPCPM_Student_Registration::set_state( $ids[0], 'written', array( 'enrollment' => 'enrSITE00000REG01' ) );
+	WPCPM_Student_Registration::set_state( $ids[1], 'written', array( 'enrollment' => 'enrSITE00000REG02' ) );
+	WPCPM_Student_Registration::set_state( $ids[2], 'already' );
+	$steps = array();
+	for ( $step = 1; $step <= 7; $step++ ) {
+		$steps[ $step ] = array( 'at' => 1798423200 + 60 * $step, 'by' => 3, 'facts' => array() );
+	}
+	$steps[7]['at']    = 1798423500;
+	$steps[1]['facts'] = array( 'since' => 1798416300 );
+	$steps[2]['facts'] = array( 'registrations' => array( $ids[0] => 'enrSITE00000REG01', $ids[1] => 'enrSITE00000REG02', $ids[2] => 'already' ) );
+	$steps['kept']     = array( 'checker_skip_airtable' => false );
+	$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $steps;
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ]       = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	return $ids;
+}
+
+/** The registrations' states now, in the order given. */
+function reg_states( array $ids ) {
+	return array_map( static function ( $id ) { return get_post_meta( $id, WPCPM_Student_Registration::META_STATE, true ); }, $ids );
+}
+
+$GLOBALS['signed_in'] = 64;
+$between              = record_between_seven_and_eight();
+press_tab( 'advanced', array( 'agreement_max_mb' => '31', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$between_saved = array(
+	WPCPM_Settings::get()['people_on_site'],
+	WPCPM_Settings::get()['agreement_max_mb'],
+	WPCPM_Settings::get()['checker_skip_airtable'],
+	reg_states( $between ),
+	$GLOBALS['mailed'],
+	WPCPM_People_Freeze::holds(),
+	array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'] ); }, $GLOBALS['program_rows'] ),
+	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ),
+	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+);
+$between_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+// The same person's next page: drawn by a request that starts from what the first drawing left.
+$between_again = html_entity_decode(
+	next_request(
+		static function () {
+			draw_settings( 'advanced' );
+			return next_request( static function () { return draw_settings( 'advanced' ); } );
+		}
+	),
+	ENT_QUOTES
+);
+
+ck( 'a Save with the box unticked between steps 7 and 8: the record off, the rest of the tab saved, step 6\'s value put back, both registrations back, the one filed already told, the freeze lifted, the way back\'s row and the lift\'s, the sitting set aside, and the notice says saved',
+	$between_saved,
+	array( false, 31, false, array( 'waiting', 'waiting', 'already' ), array( array( 'padure@example.org', 'student-registration-already' ) ), false, array( array( 'people_moved', array( 'to' => 'airtable' ), 64 ), array( 'people_frozen', array( 'state' => 'off', 'until' => 1798423200, 'why' => 'back' ), 64 ) ), array( 'earlier' ), 'saved' ) );
+ck( '   the tab it goes back to: when the record went back, then what the way back said after its counts, as a short list under the row; no warning at the row or at the top',
+	array( record_row_lines( $between_drawn ), substr_count( $between_drawn, 'wpcpm-field__problem' ), substr_count( $between_drawn, 'changed since you opened this page' ), substr_count( $between_drawn, 'wpcpm-errors' ) ),
+	array( $went_now( 0 ) . $told_lines, 0, 0, 0 ) );
+ck( '   drawn once: the next drawing has no list',
+	record_row_lines( $between_again ),
+	$went_now( 0 ) );
+
+// Stopped by an address another request holds at both askings: the setting off and saved, the list, and the way back's
+// busy sentence as the row's warning, with the way back cut short drawn under it.
+$between = record_between_seven_and_eight();
+$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
+press_tab( 'advanced', array( 'agreement_max_mb' => '32', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['locks_held'] = array();
+$busy_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+$busy_drawn            = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'stopped by an address held elsewhere: the record off, the rest saved, both registrations back, nobody told, the freeze holding, the way back cut short, and the notice says saved',
+	$busy_saved,
+	array( false, 32, array( 'waiting', 'waiting', 'already' ), array(), true, true, 'saved' ) );
+ck( '   the tab it goes back to: the busy sentence as the row\'s warning, the box pointing to it, then the line it said; the warning says how to finish it, so the way back cut short is not said again under it',
+	array( false !== strpos( $busy_drawn, $stop_box ), record_row_lines( $busy_drawn ) ),
+	array( true, $stop_at_row( $busy_sentence ) . $plain_line . '<ul class="description"><li>Registered already emails sent: 0.</li></ul>' ) );
+ck( '   the top of the tab: a summary of the stop\'s own, headed that the way back is not finished, names the record, its label leading to the box the warning describes, with the busy sentence; no summary asks for an answer to change',
+	array( substr_count( $busy_drawn, $stop_summary( $busy_sentence ) ), substr_count( $busy_drawn, 'needs a change' ), count( $summaries( $busy_drawn ) ) ),
+	array( 1, 0, 1 ) );
+// The same person's next page, before the way back is finished: nothing kept for it, so the row says the way back was
+// cut short and how to finish it, once.
+$busy_later = html_entity_decode(
+	next_request(
+		static function () {
+			draw_settings( 'advanced' );
+			return next_request( static function () { return draw_settings( 'advanced' ); } );
+		}
+	),
+	ENT_QUOTES
+);
+ck( '   how to finish it is said twice on that tab, in the summary and at the row; on a tab drawn later, the way back still cut short and nothing kept, once, in the line under the row, with no summary',
+	array( substr_count( $busy_drawn, $clause ), substr_count( $busy_later, $clause ), record_row_lines( $busy_later ), count( $summaries( $busy_later ) ), WPCPM_People_Switch::cut_short() ),
+	array( 2, 1, $cut_line, 0, true ) );
+
+// Then a Save with the box unticked as drawn finishes it, and says so the same way.
+press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$busy_finished = array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ) );
+$busy_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( '   a Save then finishes it: the one filed already told, the freeze lifted, the sitting set aside; the tab says when the record went back and what the way back said',
+	array( $busy_finished, record_row_lines( $busy_end_html ) ),
+	array( array( array( 'waiting', 'waiting', 'already' ), array( array( 'padure@example.org', 'student-registration-already' ) ), false, array( 'earlier' ) ), $went_now( 0 ) . $told_lines ) );
+
+// Stopped by the lift's row, refused: the way back's own sentence as the row's warning.
+$between                       = record_between_seven_and_eight();
+$GLOBALS['refuse_program_row'] = static function ( $entry ) { return 'people_frozen' === $entry['kind']; };
+press_tab( 'advanced', array( 'agreement_max_mb' => '33', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['refuse_program_row'] = false;
+$lift_saved                    = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+$lift_drawn                    = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'stopped by the lift\'s row, refused: the record off, the rest saved, the one filed already told, the freeze holding, the way back cut short, and the notice says saved',
+	$lift_saved,
+	array( false, 33, array( array( 'padure@example.org', 'student-registration-already' ) ), true, true, 'saved' ) );
+ck( '   the tab it goes back to: the freeze not lifted and the way back not finished, as the row\'s warning, then the line it said',
+	array( false !== strpos( $lift_drawn, $stop_box ), record_row_lines( $lift_drawn ) ),
+	array( true, $stop_at_row( $lift_sentence ) . $plain_line . '<ul class="description"><li>Registered already email sent: 1.</li></ul>' ) );
+ck( '   the top of the tab: the stop\'s own summary, headed that the way back is not finished, names the record, with the freeze not lifted; no summary asks for an answer to change',
+	array( substr_count( $lift_drawn, $stop_summary( $lift_sentence ) ), substr_count( $lift_drawn, 'needs a change' ), count( $summaries( $lift_drawn ) ) ),
+	array( 1, 0, 1 ) );
+
+// Stopped by the switch's lock taken over while the way back held it: a Save's own words, which end with saving again.
+$between                     = record_between_seven_and_eight();
+$GLOBALS['switch_lock_lost'] = 1798423500;
+press_tab( 'advanced', array( 'agreement_max_mb' => '34', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$lost_drawn                  = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+$GLOBALS['switch_lock_lost'] = 0;
+
+ck( 'stopped by the switch\'s lock taken over: the record off, the rest saved, the way back cut short; at the row the running sentence a Save reads, and no list',
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_People_Switch::cut_short(), record_row_lines( $lost_drawn ) ),
+	array( false, 34, true, $stop_at_row( $lost_sentence ) . $plain_line ) );
+ck( '   the top of the tab: the stop\'s own summary, headed that the way back is not finished, names the record, with the running sentence; no summary asks for an answer to change',
+	array( substr_count( $lost_drawn, $stop_summary( $lost_sentence ) ), substr_count( $lost_drawn, 'needs a change' ), count( $summaries( $lost_drawn ) ) ),
+	array( 1, 0, 1 ) );
+
+// Stopped by two addresses held elsewhere, on a Save whose ticked Institutions' record box is refused: the count is said
+// at the row and in the stop's summary, and the refused box keeps a summary of its own under its own heading.
+$between = record_between_seven_and_eight();
+$fourth  = WPCPM_Student_Registration::store( array( 'name' => 'Brzoza Wysoka', 'email' => 'brzoza@example.org', 'track' => 'Developer Track' ), 'waiting', array(), array() );
+WPCPM_Student_Registration::set_state( $fourth, 'already' );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][2]['facts']['registrations'][ $fourth ] = 'already';
+$GLOBALS['locks_held']  = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ), WPCPM_Student_Registration::lock_name( 'brzoza@example.org' ) );
+$GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $move_sentence );
+press_tab( 'advanced', array( 'agreement_max_mb' => '38', 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['locks_held']  = array();
+$GLOBALS['move_answer'] = true;
+$two_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+$busy_two               = '2 registrations were being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.';
+$two_summaries          = $summaries( $two_drawn );
+
+ck( 'stopped by two addresses held elsewhere: the record off, the rest saved, the Institutions\' record left off, nobody told, the freeze holding, the way back cut short; at the row the busy sentence with its count of two, then the line it said',
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_Settings::get()['institutions_on_site'], $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), WPCPM_People_Switch::cut_short(), record_row_lines( $two_drawn ) ),
+	array( false, 38, false, array(), true, true, $stop_at_row( $busy_two ) . $plain_line . '<ul class="description"><li>Registered already emails sent: 0.</li></ul>' ) );
+ck( '   the top of the tab: the refused box\'s summary under its own heading with its sentence and not the stop, then the stop\'s own summary with the busy sentence and its count of two',
+	array( count( $two_summaries ), $two_summaries[0][0] ?? null, false !== strpos( $two_summaries[0][1] ?? '', $move_sentence ), false !== strpos( $two_summaries[0][1] ?? '', 'way back' ), substr_count( $two_drawn, $stop_summary( $busy_two ) ) ),
+	array( 2, 'One answer needs a change', true, false, 1 ) );
+
+// A Save stopped short, then the way back finished elsewhere before the tab it goes back to was drawn: the stop is no
+// longer so, and neither the row nor the top of the tab says it; what the Save's way back said is still listed.
+$between               = record_between_seven_and_eight();
+$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
+press_tab( 'advanced', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['locks_held'] = array();
+$stale_cut_short       = WPCPM_People_Switch::cut_short();
+WPCPM_People_Switch::off( 3 );
+$stale_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'a Save stopped short, then the way back finished elsewhere before its tab was drawn: no warning at the row, the box not marked, no summary at the top; when the record went back, then the line the Save\'s way back said',
+	array( $stale_cut_short, WPCPM_People_Switch::cut_short(), record_row_lines( $stale_drawn ), substr_count( $stale_drawn, 'wpcpm-field__problem' ), substr_count( $stale_drawn, 'aria-invalid' ), substr_count( $stale_drawn, 'wpcpm-errors' ) ),
+	array( true, false, $went_now( 0 ) . '<ul class="description"><li>Registered already emails sent: 0.</li></ul>', 0, 0, 0 ) );
+
+// The record on with a way back cut short before its setting's write, and a tab drawn before the switch turned it on,
+// posted with the box unticked as drawn: the Save leaves the record on and runs nothing of the way back.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows']                           = array();
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = record_steps() + array( 'back' => array( 'at' => 1798425000, 'by' => 3, 'kept' => 2 ) );
+$on_cut_steps                                      = get_option( WPCPM_People_Switch::OPT_STEPS );
+unset( $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced' ) ] );
+press_tab( 'advanced', array( 'agreement_max_mb' => '37', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+
+ck( 'the record on with a way back cut short, and a tab drawn before the switch posted with the box unticked: the record left on, the rest saved, no row, the steps as they were, nothing kept for the tab of a way back',
+	array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], get_option( WPCPM_People_Switch::OPT_STEPS ) === $on_cut_steps, $GLOBALS['umeta'][64][ WPCPM_Flash::META ][ WPCPM_Settings_Screen::way_back_channel( 'advanced' ) ] ?? null ),
+	array( true, 37, array(), true, null ) );
+
+// The record written off by hand after step 7: the row says so, and a Save with the box unticked finishes it as a way
+// back, told and lifted as between steps 7 and 8.
+$between      = record_between_seven_and_eight( false );
+$outside_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+press_tab( 'advanced', array( 'agreement_max_mb' => '35', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$outside_saved = array(
+	WPCPM_Settings::get()['people_on_site'],
+	WPCPM_Settings::get()['agreement_max_mb'],
+	WPCPM_Settings::get()['checker_skip_airtable'],
+	reg_states( $between ),
+	$GLOBALS['mailed'],
+	WPCPM_People_Freeze::holds(),
+	array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'] ); }, $GLOBALS['program_rows'] ),
+	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ),
+	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+);
+$outside_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'the record written off by hand after step 7: the row says the setting was turned off outside the switch and how to finish the way back',
+	record_row_lines( $outside_html ),
+	$outside_line );
+ck( '   a Save with the box unticked finishes it as a way back: the rest saved, step 6\'s value put back, both registrations back, the one filed already told, the freeze lifted, the two rows, the sitting set aside, and the notice says saved',
+	$outside_saved,
+	array( false, 35, false, array( 'waiting', 'waiting', 'already' ), array( array( 'padure@example.org', 'student-registration-already' ) ), false, array( array( 'people_moved', array( 'to' => 'airtable' ), 64 ), array( 'people_frozen', array( 'state' => 'off', 'until' => 1798423200, 'why' => 'back' ), 64 ) ), array( 'earlier' ), 'saved' ) );
+ck( '   the tab it goes back to: when the record went back, then what the way back said after its counts',
+	record_row_lines( $outside_end_html ),
+	$went_now( 0 ) . $told_lines );
+
+// Written off by hand after step 7, a Save with the box unticked finishing its way back is refused: a read under the
+// switch's lock that fails, or the lock held elsewhere. Nothing of the way back is written and it is still owed, so the
+// refusal is the way back's stop, under the stop's own heading with the item's own sentence, and no answer is asked to
+// change; the row says the sentence, then how to finish the way back.
+$unread_sentence = 'The setting could not be read just now, so the switch wrote nothing. Try again in a while.';
+foreach ( array( WPCPM_People_Switch::OPT_STEPS => 'the steps\' row', WPCPM_Settings::OPT_NAME => 'the setting\'s row' ) as $row => $named ) {
+	$between                   = record_between_seven_and_eight( false );
+	$GLOBALS['wpdb_fail_read'] = $row;
+	press_tab( 'advanced', array( 'agreement_max_mb' => '39', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	$GLOBALS['wpdb_fail_read'] = '';
+	$unread_saved              = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+	$unread_drawn              = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+	ck( 'written off by hand after step 7, a Save with the box unticked, a read of ' . $named . ' that fails under the switch\'s lock: the record off, the rest saved, the registrations as they were, no row, the steps as they were, the way back still owed, and the notice says saved',
+		$unread_saved,
+		array( false, 39, array( 'written', 'written', 'already' ), array(), array( 1, 2, 3, 4, 5, 6, 7, 'kept' ), true, 'saved' ) );
+	ck( '   the top of the tab: the stop\'s own summary, once, headed that the way back is not finished, with the item\'s own sentence; no summary asks for an answer to change; at the row the sentence, the box pointing to it, then the line that says how to finish the way back',
+		array( substr_count( $unread_drawn, $stop_summary( $unread_sentence ) ), substr_count( $unread_drawn, '>The way back is not finished<' ), substr_count( $unread_drawn, 'needs a change' ), count( $summaries( $unread_drawn ) ), false !== strpos( $unread_drawn, $stop_box ), record_row_lines( $unread_drawn ) ),
+		array( 1, 1, 0, 1, true, $stop_at_row( $unread_sentence ) . $outside_line ) );
+}
+
+// Then a Save that reads the rows finishes it, and the tab says what that way back said, to the students sync. The tab
+// drawn in between took what the refused Save left.
+$GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
+press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$unread_end_html = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+ck( '   a Save then finishes it: both registrations back, the one filed already told, the freeze lifted, the sitting set aside; the tab says when the record went back and what the way back said, with no summary',
+	array( reg_states( $between ), $GLOBALS['mailed'], WPCPM_People_Freeze::holds(), array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS, array() ) ), record_row_lines( $unread_end_html ), count( $summaries( $unread_end_html ) ) ),
+	array( array( 'waiting', 'waiting', 'already' ), array( array( 'padure@example.org', 'student-registration-already' ) ), false, array( 'earlier' ), $went_now( 0 ) . $told_lines, 0 ) );
+
+$between                      = record_between_seven_and_eight( false );
+$GLOBALS['switch_lock_until'] = 1798423500;
+press_tab( 'advanced', array( 'agreement_max_mb' => '40', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$GLOBALS['switch_lock_until'] = 0;
+$held_saved                   = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], reg_states( $between ), $GLOBALS['program_rows'], WPCPM_People_Switch::turned_off_outside(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+$held_drawn                   = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'written off by hand after step 7, a Save with the box unticked while another process holds the switch\'s lock: the record off, the rest saved, the registrations as they were, no row, the way back still owed, and the notice says saved',
+	$held_saved,
+	array( false, 40, array( 'written', 'written', 'already' ), array(), true, 'saved' ) );
+ck( '   the top of the tab: the stop\'s own summary, once, headed that the way back is not finished, with the running sentence a Save reads; no summary asks for an answer to change; at the row the sentence, then the line that says how to finish the way back',
+	array( substr_count( $held_drawn, $stop_summary( $lost_sentence ) ), substr_count( $held_drawn, '>The way back is not finished<' ), substr_count( $held_drawn, 'needs a change' ), count( $summaries( $held_drawn ) ), record_row_lines( $held_drawn ) ),
+	array( 1, 1, 0, 1, $stop_at_row( $lost_sentence ) . $outside_line ) );
+
+// A way back cut short by a busy stop, then a Save with the box unticked refused the same two ways: the refusal says
+// only why this Save did nothing, so the row still says the way back was cut short and how to finish it, as it says the
+// setting was turned off outside the switch.
+foreach ( array( 'read' => $unread_sentence, 'lock' => $lost_sentence ) as $kind => $refusal ) {
+	record_between_seven_and_eight();
+	$GLOBALS['locks_held'] = array( WPCPM_Student_Registration::lock_name( 'padure@example.org' ) );
+	press_tab( 'advanced', array( 'agreement_max_mb' => '36', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+	$GLOBALS['locks_held'] = array();
+	// The tab drawn in between took what the busy Save left.
+	$GLOBALS['umeta'][64][ WPCPM_Flash::META ] = array();
+	if ( 'read' === $kind ) {
+		$GLOBALS['wpdb_fail_read'] = WPCPM_Settings::OPT_NAME;
+	} else {
+		$GLOBALS['switch_lock_until'] = 1798423500;
+	}
+	press_tab( 'advanced', array( 'agreement_max_mb' => '41', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+	$GLOBALS['wpdb_fail_read']    = '';
+	$GLOBALS['switch_lock_until'] = 0;
+	$cut_refused_saved            = array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], WPCPM_People_Switch::cut_short(), $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null );
+	$cut_refused_drawn            = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+	ck( 'a way back cut short by a busy stop, then a Save with the box unticked refused by ' . ( 'read' === $kind ? 'a read of the setting\'s row that fails under the switch\'s lock' : 'another process holding the switch\'s lock' ) . ': the record off, the rest saved, the way back still cut short, and the notice says saved; the stop\'s own summary once with the refusal\'s sentence, no summary asks for an answer to change; at the row the sentence, then the line that says the way back was cut short and how to finish it',
+		array( $cut_refused_saved, substr_count( $cut_refused_drawn, $stop_summary( $refusal ) ), substr_count( $cut_refused_drawn, 'needs a change' ), count( $summaries( $cut_refused_drawn ) ), record_row_lines( $cut_refused_drawn ) ),
+		array( array( false, 41, true, 'saved' ), 1, 0, 1, $stop_at_row( $refusal ) . $cut_line ) );
+}
+
+// The registrations and the freeze as the rest of the suite found them.
+$GLOBALS['posts']  = array();
+$GLOBALS['pmeta']  = array();
+$GLOBALS['mailed'] = array();
+unset( $GLOBALS['signed_in'] );
+
+$on_site_command = 'Turn the students\' and mentors\' record on with wp wpcredits people_switch: it runs in steps that must be able to resume.';
+
+store_settings( $defaults );
+$GLOBALS['signed_in']   = 64;
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'people_on_site' => '1', 'agreement_max_mb' => '20' ) );
+
+ck( 'a Save with the box ticked while stored off leaves it off, saves the tab\'s other settings, keeps the command\'s sentence for the row, and writes no history',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['agreement_max_mb'],
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+        $GLOBALS['program_rows'],
+    ),
+    array( false, 20, array( 'people_on_site' => $on_site_command ), 'saved-except', array() ) );
+
+store_settings( $defaults );
+press_tab( 'advanced', array( 'people_on_site' => '1' ) );
+$on_site_refused_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'and the tab it goes back to says the sentence, with the box drawn unticked',
+    array( false !== strpos( $on_site_refused_drawn, $on_site_command ), 1 === preg_match( '#name="people_on_site" value="1"> #', $on_site_refused_drawn ) ),
+    array( true, true ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'agreement_max_mb' => '25', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+
+ck( 'a Save with the box unticked while stored on runs the way back: one people_moved row, data to airtable; the setting off and the rest saved',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['agreement_max_mb'],
+        array_map( static function ( $row ) { return array( $row['kind'], $row['data'], $row['actor'], $row['ground'] ); }, $GLOBALS['program_rows'] ),
+        $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+        WPCPM_Settings::last_kept(),
+    ),
+    array( false, 25, array( array( 'people_moved', array( 'to' => 'airtable' ), 64, 'manager' ) ), 'saved', array() ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows'] = array();
+$GLOBALS['refuse_program_row'] = true;
+press_tab( 'advanced', array( 'agreement_max_mb' => '26' ) );
+$GLOBALS['refuse_program_row'] = false;
+
+ck( 'the way back\'s row refused: the setting stays on with the history\'s sentence for the row, and the rest is saved',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['agreement_max_mb'],
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        $GLOBALS['program_rows'],
+    ),
+    array( true, 26, array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), array() ) );
+
+// A box posted as the page drew it is no change, whatever the stored value is now: nothing is asked or written.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$as_drawn = array( WPCPM_Settings::get()['people_on_site'], $GLOBALS['program_rows'] );
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$as_drawn[] = WPCPM_Settings::get()['people_on_site'];
+$as_drawn[] = $GLOBALS['program_rows'];
+store_settings( $defaults );
+press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$as_drawn[] = WPCPM_Settings::get()['people_on_site'];
+$as_drawn[] = $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null;
+
+ck( 'a box posted as drawn changes nothing: on and ticked, or drawn off while stored on, or drawn on while stored off, writes no row and keeps the stored value',
+    $as_drawn,
+    array( true, array(), true, array(), false, 'saved' ) );
+
+// A tab drawn before the switch turned the record on, saved after it: the box comes back unticked, as it was drawn.
+// The record stays on, the rest of the tab is saved, the way back is not run, and the tab says why in the setting's
+// own words, at the row and in the warning at its top.
+$stale_sentence   = 'The students\' and mentors\' record was turned on after this page was drawn, so it was left on. To turn it off, open the tab again.';
+$changed_sentence = 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.';
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'agreement_max_mb' => '27', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$stale_saved = array(
+	WPCPM_Settings::get()['people_on_site'],
+	WPCPM_Settings::get()['agreement_max_mb'],
+	$GLOBALS['program_rows'],
+	$GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+	next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+);
+$stale_drawn = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'a tab drawn while the record was off, saved with the box unticked once it is on: the record stays on, the rest of the tab is saved, the way back is not run, no row is written, and nothing is refused',
+    $stale_saved,
+    array( true, 27, array(), 'saved', array() ) );
+
+ck( 'the tab it goes back to says why in the warning at its top, the row\'s name leading to the box, and at the row, with the box drawn ticked; the sentence letter for letter, twice, and not the one of a setting changed elsewhere',
+    array(
+        false !== strpos( $stale_drawn, '<div class="wpcpm-errors notice notice-warning inline" role="alert" tabindex="-1"><h2 class="wpcpm-errors__title">One setting changed since you opened this page</h2><ul class="wpcpm-errors__list"><li><a href="#wpcpm-people_on_site">Students\' and mentors\' record</a>: ' . $stale_sentence . '</li></ul></div>' ),
+        1 === preg_match( '#<input type="checkbox" id="wpcpm-people_on_site" aria-invalid="true" aria-describedby="wpcpm-people_on_site-problem" name="people_on_site" value="1"[^>]*checked[^>]*> The site keeps the record</label><p class="wpcpm-field__problem" id="wpcpm-people_on_site-problem">' . preg_quote( $stale_sentence, '#' ) . '</p><p class="description">#', $stale_drawn ),
+        substr_count( $stale_drawn, $stale_sentence ),
+        substr_count( $stale_drawn, $changed_sentence ),
+    ),
+    array( true, true, 2, 0 ) );
+
+// Another setting of the tab changed elsewhere in the same Save keeps its own sentence beside the record's.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'agreement_max_mb' => 14 ) ) );
+press_tab( 'advanced', array( 'agreement_max_mb' => '28', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ), 'agreement_max_mb' => WPCPM_Settings::fingerprint( 10 ) ) ) );
+$stale_both = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'with another setting of the tab changed elsewhere in the same Save: two settings in the warning, each with its own sentence, and both stored values kept',
+    array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], false !== strpos( $stale_both, 'Two settings changed since you opened this page' ), substr_count( $stale_both, $stale_sentence ), substr_count( $stale_both, $changed_sentence ) ),
+    array( true, 14, true, 2, 2 ) );
+
+// The box ticked on a tab drawn before the switch, and a box left unticked while the record is off, say nothing.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+press_tab( 'advanced', array( 'people_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$not_stale = array( WPCPM_Settings::get()['people_on_site'], substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' ) );
+store_settings( $defaults );
+press_tab( 'advanced', array( WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( false ) ) ) );
+$not_stale[] = WPCPM_Settings::get()['people_on_site'];
+$not_stale[] = substr_count( next_request( static function () { return draw_settings( 'advanced' ); } ), 'was turned on after this page was drawn' );
+
+ck( 'ticked on a tab drawn before the switch, the record stays on and nothing is said; unticked as drawn while the record is off, it stays off and nothing is said',
+    $not_stale,
+    array( true, 0, false, 0 ) );
+
+// The switch's lock held by another process when the box is unticked: the refusal at the row is a Save's, not a
+// command's. It ends with what a person who pressed Save does next, and the command's own sentence is as it was.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows']      = array();
+$GLOBALS['switch_lock_until'] = 1798423500;
+press_tab( 'advanced', array( 'agreement_max_mb' => '29', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$running_at_row               = next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } );
+$running_command              = WPCPM_People_Switch::off( 3 );
+$GLOBALS['switch_lock_until'] = 0;
+
+ck( 'the box unticked while another process holds the switch\'s lock: the record stays on, the rest of the tab is saved, no row, and the sentence kept for the row ends "Wait, then save again."; the command\'s own ends "run the command again"',
+    array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], $running_at_row, $running_command instanceof WP_Error ? array( $running_command->get_error_code(), $running_command->get_error_message() ) : $running_command ),
+    array(
+        true,
+        29,
+        array(),
+        array( 'people_on_site' => 'The switch is running in another process, or one that stopped still holds its place until Monday 28 December, 02:05' . "\u{00A0}" . 'UTC. Wait, then save again.' ),
+        array( 'wpcpm_people_switch_running', 'The switch is running in another process, or one that stopped still holds its place until Monday 28 December, 02:05' . "\u{00A0}" . 'UTC. Wait, then run the command again.' ),
+    ) );
+
+// A Save of another tab while the record is on carries no box of it, and says nothing of it.
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+press_tab( 'institutions', array() );
+
+ck( 'a Save of another tab while the record is on leaves it on and keeps no warning for that tab',
+    array( WPCPM_Settings::get()['people_on_site'], next_request( static function () { return WPCPM_Flash::take( WPCPM_Settings_Screen::kept_channel( 'institutions' ) ); } ) ),
+    array( true, '' ) );
+
+// A box refused, ticked while the record is off, says its sentence at the row too, the row's name in the summary
+// leading to the box.
+store_settings( $defaults );
+press_tab( 'advanced', array( 'people_on_site' => '1' ) );
+$refused_at_row = html_entity_decode( next_request( static function () { return draw_settings( 'advanced' ); } ), ENT_QUOTES );
+
+ck( 'a ticked box refused says the command\'s sentence at the row as well, and the summary\'s line leads to the box',
+    array(
+        1 === preg_match( '#<input type="checkbox" id="wpcpm-people_on_site" aria-invalid="true" aria-describedby="wpcpm-people_on_site-problem" name="people_on_site" value="1"> The site keeps the record</label><p class="wpcpm-field__problem" id="wpcpm-people_on_site-problem">' . preg_quote( $on_site_command, '#' ) . '</p>#', $refused_at_row ),
+        false !== strpos( $refused_at_row, '<a href="#wpcpm-people_on_site">Students\' and mentors\' record</a>: ' . $on_site_command ),
+    ),
+    array( true, true ) );
+ck( '   under the answers\' own heading, not the way back\'s: the box was ticked, so no way back was asked',
+    array( count( $summaries( $refused_at_row ) ), $summaries( $refused_at_row )[0][0] ?? null, substr_count( $refused_at_row, '>The way back is not finished<' ) ),
+    array( 1, 'One answer needs a change', 0 ) );
+
+// Both records' switches changed in one Save of the tab.
+store_settings( $defaults );
+$GLOBALS['program_rows'] = array();
+$GLOBALS['move_asked']   = 0;
+$GLOBALS['move_answer']  = new WP_Error( 'wpcpm_move_running', $move_sentence );
+press_tab( 'advanced', array( 'people_on_site' => '1', 'institutions_on_site' => '1', 'agreement_max_mb' => '21' ) );
+
+ck( 'both boxes ticked, the institutions\' change refused: both stay off, each keeps its own sentence, the rest of the tab is saved, no row',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['institutions_on_site'],
+        WPCPM_Settings::get()['agreement_max_mb'],
+        $GLOBALS['move_asked'],
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        $GLOBALS['program_rows'],
+    ),
+    array( false, false, 21, 1, array( 'institutions_on_site' => $move_sentence, 'people_on_site' => $on_site_command ), array() ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true ) ) );
+$GLOBALS['program_rows']    = array();
+$GLOBALS['move_asked']      = 0;
+$GLOBALS['move_asked_with'] = array();
+$GLOBALS['move_answer']     = true;
+press_tab( 'advanced', array( 'institutions_on_site' => '1', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+
+ck( 'the people box unticked while the institutions\' is ticked: the way back runs first, so the institutions\' record is asked with the students\' and mentors\' already off and its row written; then the institutions\' record turns on',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['institutions_on_site'],
+        $GLOBALS['move_asked_with'],
+        array_map( static function ( $row ) { return array( $row['kind'], $row['data'] ); }, $GLOBALS['program_rows'] ),
+        $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+    ),
+    array( false, true, array( array( false, 1 ) ), array( array( 'people_moved', array( 'to' => 'airtable' ) ) ), 'saved' ) );
+
+store_settings( array_merge( $defaults, array( 'people_on_site' => true, 'institutions_on_site' => true ) ) );
+$GLOBALS['program_rows']       = array();
+$GLOBALS['debts_forgotten']    = array();
+$GLOBALS['refuse_program_row'] = true;
+press_tab( 'advanced', array( 'agreement_max_mb' => '22', WPCPM_Settings::FIELD_DRAWN => array( 'people_on_site' => WPCPM_Settings::fingerprint( true ), 'institutions_on_site' => WPCPM_Settings::fingerprint( true ) ) ) );
+$GLOBALS['refuse_program_row'] = false;
+
+ck( 'both boxes unticked, the way back refused: the students\' and mentors\' record stays on with the history\'s sentence, and the institutions\' change still runs, with the rest of the tab saved',
+    array(
+        WPCPM_Settings::get()['people_on_site'],
+        WPCPM_Settings::get()['institutions_on_site'],
+        WPCPM_Settings::get()['agreement_max_mb'],
+        count( $GLOBALS['debts_forgotten'] ),
+        next_request( static function () { return WPCPM_Flash::kept( WPCPM_Settings_Screen::kept_form( 'advanced' ) )['problems']; } ),
+        $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null,
+    ),
+    array( true, false, 22, 1, array( 'people_on_site' => 'The change could not be written to the history, so it was not made. Try again in a while.' ), 'saved-except' ) );
+
+$GLOBALS['move_answer'] = true;
+
+// Off: the tab as it ships draws what it drew before the row was added, but for the row and its fingerprint.
+store_settings( $defaults );
+$GLOBALS['program_rows'] = array();
+press_tab( 'advanced', array( 'agreement_max_mb' => '12' ) );
+
+ck( 'off: a Save with the box as drawn asks nothing and writes no row, and saves the rest',
+    array( WPCPM_Settings::get()['people_on_site'], WPCPM_Settings::get()['agreement_max_mb'], $GLOBALS['program_rows'], $GLOBALS['umeta'][64][ WPCPM_Flash::META ]['settings'] ?? null ),
+    array( false, 12, array(), 'saved' ) );
+
+store_settings( $defaults );
+
+ck( 'off: the Advanced tab with every setting as it ships is the drawing before the row was added, but for the row and its fingerprint',
+    md5( tab_without_record_row( draw_settings( 'advanced' ) ) ),
+    '762353de21b93849f3d3f916c593b8ee' );
+
+// And with the row left in: the whole tab, the record's row and its fingerprint included, is byte for byte the drawing
+// taken before the row could carry a sentence kept for it.
+ck( 'off: the whole Advanced tab with every setting as it ships, the record\'s row included, is byte for byte the drawing taken before the row drew a kept sentence',
+    md5( draw_settings( 'advanced' ) ),
+    '4622274ee9fb2e470543c93bcaf41fa2' );
+
+unset( $GLOBALS['signed_in'] );
 store_settings( $defaults );
 
 // Where each Save goes: back to the tab it was pressed on, and from a tool's Settings section to the
@@ -5826,7 +6843,7 @@ ck( 'a name is escaped where it is drawn, and an ID saved for an account that is
 ck( 'and says under the boxes how each person makes the password, in one sentence, and in the fold what a password named otherwise and a password named so can do',
     help_of( $claude_tab, 'Who may connect' ),
     array(
-        array( 'Each person creates their own application password on their profile, with a name that begins with Claude, for example "Claude - laptop".' ),
+        array( 'Each person creates their own application password on their profile, with a name that begins with Claude, for example "Claude laptop".' ),
         array( 'A password with any other name does not open this address, and a password named this way opens nothing else.' ),
     ) );
 

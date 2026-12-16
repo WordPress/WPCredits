@@ -38,8 +38,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * school's, so they are found at run time by `CODE_PREFIX`, compared without regard to case, and a
  * code found is sealed by the sealer the caller hands in, never kept in the clear.
  *
- * **Release 1 reads no `HELD` column**: accessibility needs, the Notes cells and the Feedback free
- * text answers. No column of `COLUMNS` is one of them.
+ * **Without the privacy tools no `HELD` column is read.** With them loaded, accessibility needs
+ * and Feedback free text answers are read; Notes cells remain the import's.
  *
  * **Writing** (plan task A15a). `apply()` writes the plan by hash, each enrollment through
  * `WPCPM_Enrollments::fill()` under its person's lock and every unit under the fill's own lock, so an
@@ -274,6 +274,15 @@ final class WPCPM_People_Fill {
 	const LOCK = 'wpcpm_people_fill';
 
 	/**
+	 * A mentor record's lock, this prefix and the mentor key: the name the mentor record's writers lock by
+	 * (`WPCPM_Mentor_Records::LOCK_PREFIX`), written here as a string so the fill does not wait for that constant.
+	 */
+	private const MENTOR_LOCK_PREFIX = 'wpcpm_mrec_';
+
+	/** How long a mentor record's lock is held, in seconds. */
+	private const MENTOR_LOCK_TTL = 30;
+
+	/**
 	 * The Status words of the one onboarding status that is no track's own: it is placed on the
 	 * 150-hour track, `WPCPM_Program::STATUS_150H` (design 3.3, section 11 item 9).
 	 */
@@ -466,8 +475,8 @@ final class WPCPM_People_Fill {
 	private const OTHER_FORMS = array( 'f50h', 'older' );
 
 	/**
-	 * The question types of a form whose answers join the record in release 1: the choices, the
-	 * ratings and the consent box (design 3.4). A free text answer never does.
+	 * The question types kept without the privacy tools: choices, ratings and consent (design 3.4).
+	 * With the tools loaded, text questions join them.
 	 *
 	 * @var string[]
 	 */
@@ -1037,7 +1046,9 @@ final class WPCPM_People_Fill {
 	 * round). A unit is unchanged, and costs no write at all, not even a lock, when the
 	 * stored hash is the plan's, the stored files' digest is the digest of the files it would be given now, and the
 	 * stored author is the planned account (items 16, 34 and 117); a removed one is counted `removed` and not written
-	 * (item 14). Every other unit is written by `WPCPM_Enrollments::fill()`, which takes no lock, inside the person's
+	 * (item 14). An enrollment erased on the site (`WPCPM_Enrollments::is_erased()`) is read under the person's lock
+	 * like any changed unit, and `fill()` writes nothing to it, whatever the base's row still holds: it is counted
+	 * `unchanged`. Every other unit is written by `WPCPM_Enrollments::fill()`, which guards its authors, inside the person's
 	 * lock (`WPCPM_Enrollments::with_lock()`): the account's, else the address's. A unit whose account or address
 	 * differs from the post's is two persons' change: the address's lock first, then the account's, neither waiting
 	 * (item 42); when one is held both are let go, and the unit is refused with `wpcpm_person_locked` for the next run.
@@ -1072,9 +1083,9 @@ final class WPCPM_People_Fill {
 	 * @param array     $plan     What `plan()` answered.
 	 * @param float|int $deadline A `microtime( true )` to stop at; 0 to run to the end.
 	 * @param array     $cursor   What the last call answered as its cursor, and the caller's `lock`; array() to start.
-	 * @return array `done`, `cursor`, `written` (enrollments), `unchanged` (enrollments and mentor records),
-	 *               `removed` (units whose record was removed: not written), `mentors_written`, `refused` (key =>
-	 *               error code).
+	 * @return array `done`, `cursor`, `written` (enrollments), `unchanged` (enrollments, an erased one among them, and
+	 *               mentor records), `removed` (units whose record was removed: not written), `mentors_written`,
+	 *               `refused` (key => error code).
 	 */
 	public static function apply( array $plan, $deadline = 0, array $cursor = array() ): array {
 		$answer = array(
@@ -1693,15 +1704,24 @@ final class WPCPM_People_Fill {
 
 		$held  = ! empty( $unit['held'] );
 		$locks = self::lock_order( null !== $stored ? array( $stored['author'], $stored['email'] ) : null, array( $user, $email ) );
+		$names = array_map(
+			static function ( array $person ) {
+				return WPCPM_Enrollments::lock_name( $person[0], $person[1] );
+			},
+			$locks
+		);
 
 		$result = self::under_locks(
 			$locks,
-			static function () use ( $fields, $hash, $post_id, $held, $cells, $user ) {
+			static function () use ( $fields, $hash, $post_id, $held, $cells, $user, $names ) {
 				$fields = self::stored_code( $fields, $post_id, $held );
-				$filled = WPCPM_Enrollments::fill( $fields, $hash, $post_id );
+				// The locks are named, so a post whose person changed since the walk read it is refused.
+				$filled = WPCPM_Enrollments::fill( $fields, $hash, $post_id, $names );
 
-				// Once the fill succeeded, the report row's images no account owns are given the student's.
-				if ( ! is_wp_error( $filled ) && $user > 0 && ! empty( $cells ) ) {
+				// Once the fill wrote, the report row's images no account owns are given the student's. A fill that wrote
+				// nothing gives no image an author: an enrollment removed or erased, which the fill answers unwritten,
+				// keeps its images as they are. One being erased is its erasure's alone: its images are given to nobody.
+				if ( ! is_wp_error( $filled ) && ! empty( $filled['written'] ) && $user > 0 && ! empty( $cells ) && ! ( self::held_on() && WPCPM_People_Privacy::erasing( (int) $filled['post_id'] ) ) ) {
 					WPCPM_People_Files::for_cells( $cells, $user );
 				}
 
@@ -1761,7 +1781,10 @@ final class WPCPM_People_Fill {
 
 	/**
 	 * Write one planned mentor record, with its history row, and count it. Made under the fill's lock, which the
-	 * walk holds; a mentor record has no person's lock of its own in release 1.
+	 * walk holds, and under the mentor's own lock (`wpcpm_mrec_<key>`, the name `WPCPM_Mentor_Records` writes under),
+	 * taken before the record is read and let go after its history row and any put-back, so no writer of the site
+	 * changes the record between them. A mentor's lock held elsewhere refuses the unit (`wpcpm_mrec_locked`) for the
+	 * next run, and nothing of it is written.
 	 *
 	 * @param string $key    The mentor key.
 	 * @param array  $unit   The planned unit: fields, hash, user_id.
@@ -1789,15 +1812,58 @@ final class WPCPM_People_Fill {
 			return false;
 		}
 
+		$lock  = self::MENTOR_LOCK_PREFIX . $key;
+		$token = WPCPM_Lock::take( $lock, self::MENTOR_LOCK_TTL );
+
+		if ( '' === $token ) {
+			$answer['refused'][ $key ] = 'wpcpm_mrec_locked';
+			return true;
+		}
+
+		try {
+			self::apply_mentor_locked( $key, $fields, $hash, $known, $answer );
+		} finally {
+			WPCPM_Lock::release( $lock, $token );
+		}
+
+		return true;
+	}
+
+	/**
+	 * The part of `apply_mentor()` made under the mentor's lock: the record read, filled, its history row, and the
+	 * put-back of a write or a row refused. A copy a fill cut short left (`WPCPM_Mentor_Records::META_BEFORE`) is what
+	 * the history row compares against and a put-back writes, but for a record being erased or erased, which is put
+	 * back from no copy; otherwise the store keeps the record as read before its first write, until the history row
+	 * holds the change. A record being erased takes no write of the fill (`WPCPM_Mentor_Records::fill()` answers it
+	 * unwritten), and counts as unchanged.
+	 *
+	 * @param string     $key    The mentor key.
+	 * @param array      $fields The planned fields.
+	 * @param string     $hash   The unit's hash.
+	 * @param array|null $known  What the call's map knows of the record, null for a new one.
+	 * @param array      $answer The answer, counted into.
+	 */
+	private static function apply_mentor_locked( $key, array $fields, $hash, $known, array &$answer ): void {
 		$post_id = null !== $known ? (int) $known['post'] : 0;
+
+		if ( $post_id > 0 && function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $post_id, 'posts' );
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+
 		$rows    = 0 !== $post_id ? self::mentor_rows( $post_id ) : null;
 		$before  = $rows;
 		$restore = $rows;
-		$made    = false;
+		$keep    = null;
 
 		if ( null !== $rows ) {
 			$stamped = array() !== $rows['meta'][ WPCPM_Mentor_Records::META_SOURCE ];
-			$kept    = $stamped ? '' : get_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE, true );
+			$record  = WPCPM_Mentor_Records::get( $post_id );
+
+			// A record being erased or erased is put back from no copy, and keeps none for this fill: what a copy holds
+			// is the erasure's to delete, and a record being erased takes no write but its erasure's.
+			$frozen = null !== $record && self::held_on() && ( WPCPM_People_Privacy::erasing( $post_id ) || WPCPM_People_Privacy::is_erased( $record, true ) );
+			$kept   = $stamped || $frozen ? '' : get_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE, true );
 
 			if ( is_array( $kept ) && isset( $kept['author'], $kept['meta'] ) ) {
 				// A fill cut short left this copy: the record as it was before that fill changed it.
@@ -1806,43 +1872,74 @@ final class WPCPM_People_Fill {
 			} elseif ( ! $stamped && array() === WPCPM_Institution_Audit::entries_for_mentor_rec( $key, 1 ) ) {
 				// Made by a fill that stopped before its first history row: recorded as made, as a new record is.
 				$before = null;
-			} else {
-				$copy = $rows;
-
-				if ( false === update_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE, wp_slash( $copy ) ) && get_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE, true ) !== $copy ) {
-					$answer['refused'][ $key ] = 'wpcpm_mrec_write';
-					return true;
-				}
-
-				$made = true;
+			} elseif ( ! $frozen ) {
+				// The record as read, which the store keeps under the guards before its first write.
+				$keep = $rows;
 			}
 		}
 
-		$result = WPCPM_Mentor_Records::fill( $fields, $hash, $post_id, false );
+		// The guard is the author a put-back writes: the record's, or the one the copy a fill cut short kept.
+		$author = isset( $fields['user_id'] ) ? max( 0, (int) $fields['user_id'] ) : 0;
+		$write  = static function ( $rollback_author = null ) use ( $key, $fields, $hash, $post_id, $rows, $before, $restore, $keep, &$answer ) {
+			if ( null !== $restore && null !== $rollback_author ) {
+				$restore['rollback_author'] = $rollback_author;
+			}
+
+			self::apply_mentor_write( $key, $fields, $hash, $post_id, $rows, $before, $restore, $keep, $answer );
+			return true;
+		};
+		$result = null !== $restore && $restore['author'] !== $author
+			? WPCPM_Mentor_Records::with_account_guard( $restore['author'], $write, true ) : $write();
+
+		if ( is_wp_error( $result ) ) {
+			$answer['refused'][ $key ] = $result->get_error_code();
+		}
+	}
+
+	/**
+	 * Write and, if refused, put back while the mentor and original author's guards remain held.
+	 *
+	 * @param string     $key     The mentor key.
+	 * @param array      $fields  The planned fields.
+	 * @param string     $hash    The unit's hash.
+	 * @param int        $post_id The existing post, or zero.
+	 * @param array|null $rows    Its author and meta rows as read under the mentor's lock, null for a new record.
+	 * @param array|null $before  What its history row compares against: those rows, the copy a fill cut short kept,
+	 *                            or null for a record made by a fill that stopped before its first history row.
+	 * @param array|null $restore What a put-back writes: those rows or that copy, with a safe rollback author when
+	 *                            needed.
+	 * @param array|null $keep    The copy the store keeps before its first write, null for none.
+	 * @param array      $answer  The answer, counted into.
+	 */
+	private static function apply_mentor_write( $key, array $fields, $hash, $post_id, $rows, $before, $restore, $keep, array &$answer ): void {
+		$result = WPCPM_Mentor_Records::fill( $fields, $hash, $post_id, false, $keep );
 
 		if ( is_wp_error( $result ) ) {
 			// A write refused part way left the fields written before it: put back as for a refused row (item 121).
 			if ( 'wpcpm_mrec_write' === $result->get_error_code() ) {
 				$written_to = 0 !== $post_id ? $post_id : self::mentor_post_by_title( $key );
 
-				if ( 0 !== $written_to ) {
+				if ( 0 !== $written_to && self::mentor_touched( $written_to, $rows ) ) {
 					self::mentor_put_back( $written_to, $restore );
+				} elseif ( null !== $keep ) {
+					// The record reads as it did: the copy kept for this fill goes with it.
+					delete_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE );
 				}
-			} elseif ( $made ) {
+			} elseif ( null !== $keep ) {
 				delete_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE );
 			}
 
 			$answer['refused'][ $key ] = $result->get_error_code();
-			return true;
+			return;
 		}
 
 		if ( empty( $result['written'] ) ) {
-			if ( $made ) {
+			if ( null !== $keep ) {
 				delete_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE );
 			}
 
 			++$answer['unchanged'];
-			return true;
+			return;
 		}
 
 		$after     = self::mentor_rows( (int) $result['post_id'] );
@@ -1881,7 +1978,7 @@ final class WPCPM_People_Fill {
 		if ( is_wp_error( $row ) ) {
 			self::mentor_put_back( (int) $result['post_id'], $restore );
 			$answer['refused'][ $key ] = 'wpcpm_mrec_write';
-			return true;
+			return;
 		}
 
 		// The history holds the change now: the copy has done its work before the stamp is written.
@@ -1894,12 +1991,10 @@ final class WPCPM_People_Fill {
 
 		if ( false === update_post_meta( (int) $result['post_id'], WPCPM_Mentor_Records::META_SOURCE, $stamp ) && get_post_meta( (int) $result['post_id'], WPCPM_Mentor_Records::META_SOURCE, true ) !== $stamp ) {
 			$answer['refused'][ $key ] = 'wpcpm_mrec_write';
-			return true;
+			return;
 		}
 
 		++$answer['mentors_written'];
-
-		return true;
 	}
 
 	/**
@@ -1958,6 +2053,7 @@ final class WPCPM_People_Fill {
 	 * @param array|null $before  The rows before, null for a new record.
 	 */
 	private static function mentor_put_back( $post_id, $before ): void {
+		$author = null !== $before ? ( $before['rollback_author'] ?? $before['author'] ) : 0;
 		$source = WPCPM_Mentor_Records::META_SOURCE;
 		$whole  = true;
 
@@ -1976,21 +2072,23 @@ final class WPCPM_People_Fill {
 				add_post_meta( $post_id, $meta_key, wp_slash( $row ), false );
 			}
 
-			$whole = $whole && (array) get_post_meta( $post_id, $meta_key, false ) === $rows;
+			if ( (array) get_post_meta( $post_id, $meta_key, false ) !== $rows ) {
+				$whole = false;
+			}
 		}
 
 		$post = get_post( $post_id );
 
-		if ( null !== $before && $post && (int) $post->post_author !== $before['author'] ) {
+		if ( null !== $before && $post && (int) $post->post_author !== $author ) {
 			wp_update_post(
 				array(
 					'ID'          => $post_id,
-					'post_author' => $before['author'],
+					'post_author' => $author,
 				)
 			);
 
 			$post  = get_post( $post_id );
-			$whole = $whole && $post && (int) $post->post_author === $before['author'];
+			$whole = $whole && $post && (int) $post->post_author === $author;
 		}
 
 		if ( $whole && null !== $before ) {
@@ -2003,6 +2101,30 @@ final class WPCPM_People_Fill {
 		if ( $whole ) {
 			delete_post_meta( $post_id, WPCPM_Mentor_Records::META_BEFORE );
 		}
+	}
+
+	/**
+	 * Whether a refused fill changed a mentor record: its author or its meta read now differ from those read before.
+	 *
+	 * A refusal made before any write leaves the record as it was, so nothing is put back and a dead author stays.
+	 *
+	 * @param int        $post_id The record's post.
+	 * @param array|null $before  The rows before, null for a record this call's map did not know.
+	 * @return bool
+	 */
+	private static function mentor_touched( $post_id, $before ): bool {
+		if ( null === $before ) {
+			return true;
+		}
+
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $post_id, 'posts' );
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+
+		$now = self::mentor_rows( $post_id );
+
+		return $now['author'] !== $before['author'] || serialize( $now['meta'] ) !== serialize( $before['meta'] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Compares two lists of rows exactly, types and order kept.
 	}
 
 	/**
@@ -2577,7 +2699,7 @@ final class WPCPM_People_Fill {
 
 			$stored = true;
 
-			// Build the report from the stored run.
+			// Build the comparison report from the stored run.
 			$report = self::report_plan( $plan, $run, $refused );
 
 			if ( class_exists( 'WPCPM_People_Parity' ) ) {
@@ -2613,11 +2735,21 @@ final class WPCPM_People_Fill {
 	}
 
 	/**
+	 * Whether the privacy tools that handle the held fields are loaded.
+	 *
+	 * @return bool
+	 */
+	public static function held_on(): bool {
+		return class_exists( 'WPCPM_People_Privacy' );
+	}
+
+	/**
 	 * The columns one read of a table names (section 11, item 54): for `students`, `feedback` and `mentors` the names of
 	 * `COLUMNS[ $table ]`; for `reports` `COLUMNS['reports']`, then the questions of every live track
 	 * (`WPCPM_Student_Report_Form::fields()` of each `WPCPM_Tracks::live()` row's key), then the 13 file columns of
-	 * `WPCPM_People_Files::file_columns()`. Each once, in that order; never a `HELD` column of the table, and never a
-	 * column whose name, its leading spaces aside, starts with `CODE_PREFIX` in any letter case. The fill adds
+	 * `WPCPM_People_Files::file_columns()`. Each once, in that order; with the privacy tools, also the
+	 * Students accessibility needs and Feedback free text columns, never Notes. Never a column whose name, its
+	 * leading spaces aside, starts with `CODE_PREFIX` in any letter case. The fill adds
 	 * `code_columns()` to a Students Reports read itself; the import's read asks this list as it is.
 	 *
 	 * A table the fill does not read names nothing: a caller must never send a read with no fields, since Airtable
@@ -2646,7 +2778,13 @@ final class WPCPM_People_Fill {
 		}
 
 		$held = self::held_columns( $table );
-		$out  = array();
+		if ( self::held_on() ) {
+			$extra  = 'students' === $table ? array( 'Accessibility needs' ) : ( 'feedback' === $table ? $held : array() );
+			$fields = array_merge( $fields, $extra );
+			$held   = array_values( array_diff( $held, $extra ) );
+		}
+
+		$out = array();
 
 		foreach ( $fields as $field ) {
 			if ( ! is_string( $field ) || '' === $field || in_array( $field, $out, true ) || in_array( $field, $held, true ) || self::is_code_column( ltrim( $field ) ) ) {
@@ -2922,19 +3060,31 @@ final class WPCPM_People_Fill {
 	 *
 	 * No email, no Airtable write, no account made or changed.
 	 *
+	 * **`compare`** (true): the switch's first step (`run_compare()`), which reads and plans as a fill does, writes
+	 * nothing, and answers what it found in place of the summary; `hold`, a callable it asks at each hold of the fill's
+	 * lock, lets the caller keep a lock of its own held while it waits.
+	 *
 	 * @param WPCPM_Airtable|null $airtable The client; null only with `remove`, which reads nothing of Airtable.
-	 * @param array               $options  `remove` (a key), `yes` (bool), `actor` (an account ID, 0 for the system).
+	 * @param array               $options  `remove` (a key), `yes` (bool), `actor` (an account ID, 0 for the system);
+	 *                                      or `compare` (true) with `hold` (callable(): bool, optional).
 	 * @return array|WP_Error The summary: `complete`, `error`, `message`, `lines` (counts only, the lines the command
 	 *                        prints), `run` (the run row), `reads` (table => rows read), `persons`, `by_state`,
 	 *                        `mentors_by_state`, `written`, `unchanged`, `blocking`, `good_to_know`, `files_listed`,
 	 *                        `files_stored`, `codes_sealed`, `codes_held`, `seconds`, `stale` (sync => seconds since its
 	 *                        last run, past 30 minutes); an incomplete run's `lines` are the rows read and the time
 	 *                        taken alone. A removal's `complete`, `error`, `message`, `lines` and, for the preview,
-	 *                        `preview` true (its sentence the message, no error). Or the refusal: `wpcpm_fill_running`,
+	 *                        `preview` true (its sentence the message, no error). Or the refusal: `wpcpm_fill_site_mode`
+	 *                        once the site keeps the record, for a fill and a removal alike; `wpcpm_fill_running`,
 	 *                        `wpcpm_fill_no_key`, `wpcpm_fill_unknown`, `wpcpm_fill_removed`, `wpcpm_fill_not_allowed`,
 	 *                        or `remove()`'s own.
 	 */
 	public static function run( ?WPCPM_Airtable $airtable, array $options = array() ) {
+		// Once the site keeps the record the command reads nothing and writes nothing, a removal as much as a fill: the
+		// mentors sync's command's words (design 8.7). Asked first, before a client, a lock or a key is looked at.
+		if ( class_exists( 'WPCPM_Students_Sync' ) && WPCPM_Students_Sync::site_mode() ) {
+			return new WP_Error( 'wpcpm_fill_site_mode', WPCPM_Students_Sync::site_read_line() );
+		}
+
 		// `remove` given selects the removal whatever its value: an empty key never runs a fill (fix round 1).
 		if ( array_key_exists( 'remove', $options ) ) {
 			$key = is_string( $options['remove'] ) || is_int( $options['remove'] ) ? (string) $options['remove'] : '';
@@ -2948,6 +3098,10 @@ final class WPCPM_People_Fill {
 
 		if ( null === $airtable ) {
 			return new WP_Error( 'wpcpm_not_connected', __( 'Airtable is not configured.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( ! empty( $options['compare'] ) ) {
+			return self::run_compare( $airtable, isset( $options['hold'] ) && is_callable( $options['hold'] ) ? $options['hold'] : null );
 		}
 
 		$began = microtime( true );
@@ -3053,15 +3207,197 @@ final class WPCPM_People_Fill {
 	}
 
 	/**
+	 * The comparing fill, the switch's first step (design 8.4): one more read of both groups by the command's rules,
+	 * planned as a fill plans it, then each planned unit compared with what the record stores, where `apply()` would
+	 * write it. It writes nothing at all: no record, no files' list (listing the files writes), no list view, no run
+	 * row, no report of differences, no code columns' names. The only row it touches is the fill's own lock, taken
+	 * and let go as the command's fill takes it, so no fill and no sync tick reads or writes beside it.
+	 *
+	 * A unit is `changed` when its planned hash or its files' digest differs from the stored one, or the planned
+	 * account from the stored author (the test `apply()` makes before it writes), or when one of its file cells names
+	 * an attachment the files' list does not hold yet: a screenshot added in Airtable since the last fill is in no hash
+	 * and in no digest (those cover stored files), and the next fill would list it. `new` when no post holds it. A
+	 * removed record is neither: the fill does not write it. A unit `apply()` would refuse (two live posts, or a post
+	 * another unit owns) is in no count: it is a blocking row of the last fill's report of differences, which the
+	 * guard asks about by its own condition, and filling again would not change it. `gone` is the plan's own list.
+	 *
+	 * A read that ends short or fails, a lock lost, the caller's `hold` answering false, or anything thrown, answers
+	 * `complete` false and the rest zero, the lock let go: an incomplete compare must never read as a clean one.
+	 *
+	 * @param WPCPM_Airtable $airtable The client.
+	 * @param callable|null  $hold     Asked after each hold of the fill's lock; false ends the compare incomplete.
+	 * @return array|WP_Error `complete` (bool), `changed`, `new`, `gone` (counts), `keys` (the first 50 keys of the
+	 *                        changed units then the new ones, each in key order), `seconds`; or `wpcpm_fill_running`
+	 *                        while another fill holds the lock, with nothing read.
+	 */
+	private static function run_compare( WPCPM_Airtable $airtable, $hold ) {
+		$began = microtime( true );
+		$none  = array(
+			'complete' => false,
+			'changed'  => 0,
+			'new'      => 0,
+			'gone'     => 0,
+			'keys'     => array(),
+			'seconds'  => 0,
+		);
+		$token = (string) WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+
+		if ( '' === $token ) {
+			return new WP_Error( 'wpcpm_fill_running', __( 'A fill is running. Wait until it finishes, then run the command again.', 'wpcredits-program-manager' ) );
+		}
+
+		$unread = array(
+			'rows'   => 0,
+			'pages'  => 0,
+			'failed' => false,
+			'ended'  => false,
+		);
+		$fill   = array(
+			'lock'       => $token,
+			'lost'       => false,
+			'waits'      => 0,
+			'wait_until' => 0,
+			'reads'      => array_fill_keys( array_keys( self::TABLES ), $unread ),
+			'codes'      => array(),
+			'hold'       => $hold,
+		);
+		$plan   = array();
+
+		try {
+			$facts = self::command_fill( $fill, $airtable, $plan, true );
+
+			if ( empty( $facts['done'] ) ) {
+				return $none;
+			}
+
+			$answer            = self::compare_plan( $plan );
+			$answer['seconds'] = max( 0, (int) round( microtime( true ) - (float) $began ) );
+
+			return $answer;
+		} catch ( Throwable $thrown ) {
+			// Never the throwable's message: it could hold a value of a row.
+			unset( $thrown );
+
+			return $none;
+		} finally {
+			if ( '' !== (string) $fill['lock'] ) {
+				try {
+					WPCPM_Lock::release( self::LOCK, (string) $fill['lock'] );
+				} catch ( Throwable $thrown ) {
+					// The lock runs out on its own.
+					unset( $thrown );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Compare a complete plan with the record, as `apply()` finds each unit's post, and write nothing.
+	 *
+	 * @param array $plan What `plan()` answered after a complete read.
+	 * @return array `complete` true, `changed`, `new`, `gone`, `keys`.
+	 */
+	private static function compare_plan( array $plan ): array {
+		$enrollments = isset( $plan['enrollments'] ) && is_array( $plan['enrollments'] ) ? $plan['enrollments'] : array();
+		$mentors     = isset( $plan['mentors'] ) && is_array( $plan['mentors'] ) ? $plan['mentors'] : array();
+		$changed     = array();
+		$new         = array();
+
+		ksort( $enrollments, SORT_STRING );
+		ksort( $mentors, SORT_STRING );
+
+		// The files' list, read and never written: an attachment it does not hold is one no fill has listed yet.
+		$listed = class_exists( 'WPCPM_People_Files' ) ? get_option( WPCPM_People_Files::OPT, array() ) : array();
+		$listed = is_array( $listed ) ? $listed : array();
+
+		self::$map = self::record_map();
+
+		try {
+			$refusals = self::refusals( $enrollments );
+
+			foreach ( $enrollments as $key => $unit ) {
+				$key  = (string) $key;
+				$unit = (array) $unit;
+
+				if ( isset( $refusals[ $key ] ) ) {
+					continue;
+				}
+
+				$post_id = self::locate( $key, $unit )['post'];
+
+				if ( 0 === $post_id ) {
+					$new[] = $key;
+					continue;
+				}
+
+				$stored = self::post_facts( $post_id );
+
+				if ( $stored['removed'] ) {
+					continue;
+				}
+
+				$fields = isset( $unit['fields'] ) && is_array( $unit['fields'] ) ? $unit['fields'] : array();
+				$user   = isset( $fields['user_id'] ) && is_numeric( $fields['user_id'] ) ? max( 0, (int) $fields['user_id'] ) : 0;
+				$open   = isset( $fields['state'] ) && WPCPM_Enrollment_States::is_current( $fields['state'] );
+				$cells  = self::file_cells_of( $unit );
+				$files  = self::files_for( $cells, $user, $open );
+				$hash   = isset( $unit['hash'] ) ? (string) $unit['hash'] : '';
+				$unlist = false;
+
+				foreach ( $cells as $entries ) {
+					foreach ( $entries as $entry ) {
+						$unlist = $unlist || ! isset( $listed[ $entry['id'] ] );
+					}
+				}
+
+				if ( '' === $stored['key'] || $user !== $stored['author'] || $hash !== $stored['hash'] || self::files_digest( $files ) !== $stored['files'] || $unlist ) {
+					$changed[] = $key;
+				}
+			}
+
+			foreach ( $mentors as $key => $unit ) {
+				$key    = (string) $key;
+				$fields = isset( $unit['fields'] ) && is_array( $unit['fields'] ) ? $unit['fields'] : array();
+				$user   = isset( $fields['user_id'] ) && is_numeric( $fields['user_id'] ) ? max( 0, (int) $fields['user_id'] ) : 0;
+				$hash   = isset( $unit['hash'] ) ? (string) $unit['hash'] : '';
+				$known  = isset( self::$map['mentors'][ $key ] ) ? self::$map['mentors'][ $key ] : null;
+
+				if ( null === $known ) {
+					$new[] = $key;
+				} elseif ( ! $known['removed'] && ( $hash !== $known['hash'] || $user !== $known['author'] ) ) {
+					$changed[] = $key;
+				}
+			}
+		} finally {
+			self::$map = array();
+		}
+
+		sort( $changed, SORT_STRING );
+		sort( $new, SORT_STRING );
+
+		return array(
+			'complete' => true,
+			'changed'  => count( $changed ),
+			'new'      => count( $new ),
+			'gone'     => isset( $plan['gone'] ) && is_array( $plan['gone'] ) ? count( $plan['gone'] ) : 0,
+			'keys'     => array_slice( array_merge( $changed, $new ), 0, 50 ),
+		);
+	}
+
+	/**
 	 * The command's fill from the schema read to the last apply slice, in memory (plan task A17b).
 	 *
+	 * With `$compare` (the switch's comparing fill) the files are not listed during the read, since that listing
+	 * writes, and it ends once the plan is made, `done` true, with nothing applied.
+	 *
 	 * @param array          $fill     The run's progress, by reference: `lock`, `lost`, `waits`, `wait_until`, `reads`,
-	 *                                 `codes`, `counts`.
+	 *                                 `codes`, `counts`, and `hold` for a compare.
 	 * @param WPCPM_Airtable $airtable The client.
 	 * @param array          $plan     The plan, by reference, once planned.
+	 * @param bool           $compare  Whether this is the comparing fill.
 	 * @return array What `close()` is told beyond the counts (`short`, `error`), or `done` true after the last slice.
 	 */
-	private static function command_fill( array &$fill, WPCPM_Airtable $airtable, array &$plan ): array {
+	private static function command_fill( array &$fill, WPCPM_Airtable $airtable, array &$plan, $compare = false ): array {
 		$lost = array( 'error' => __( 'A fill was running.', 'wpcredits-program-manager' ) );
 
 		// The schema, once: the code columns and the link targets of both groups.
@@ -3141,17 +3477,20 @@ final class WPCPM_People_Fill {
 					return self::command_short( $fill, $page->get_error_message() );
 				}
 
+				// The files are listed; the syncs' ticks and the import's --files fetch them. A compare lists none. A page the
+				// file list's lock refused is said, and the run ends short: its files would be lost to this run.
+				if ( ! $compare && 'reports' === $table && class_exists( 'WPCPM_People_Files' ) && false === WPCPM_People_Files::list_page( $page['rows'] ) ) {
+					$fill['reads'][ $table ]['failed'] = true;
+
+					return self::command_short( $fill, __( 'The list of stored files is busy. Wait until it finishes, then run the command again.', 'wpcredits-program-manager' ) );
+				}
+
 				foreach ( $page['rows'] as $id => $record ) {
 					$rows[ $table ][ $id ] = $record;
 				}
 
 				$fill['reads'][ $table ]['rows']  += count( $page['rows'] );
 				$fill['reads'][ $table ]['pages'] += 1;
-
-				// The files are listed; the syncs' ticks and the import's --files fetch them.
-				if ( 'reports' === $table && class_exists( 'WPCPM_People_Files' ) ) {
-					WPCPM_People_Files::list_page( $page['rows'] );
-				}
 
 				if ( ! self::command_hold( $fill ) ) {
 					return $lost;
@@ -3211,7 +3550,13 @@ final class WPCPM_People_Fill {
 			return $lost;
 		}
 
-		$plan   = self::plan( $rows, $context, array( 'WPCPM_Secret', 'seal_for_option' ) );
+		$plan = self::plan( $rows, $context, array( 'WPCPM_Secret', 'seal_for_option' ) );
+
+		// A compare stops at the plan: it is compared with the record where the fill would apply it.
+		if ( $compare ) {
+			return array( 'done' => true );
+		}
+
 		$cursor = array();
 
 		while ( true ) {
@@ -3303,7 +3648,9 @@ final class WPCPM_People_Fill {
 
 	/**
 	 * Hold the fill's lock one more `LOCK_TTL` (or the time given); false, `lost` set and the token dropped, when
-	 * another holds it now.
+	 * another holds it now. A compare's `hold` is asked after each such hold, so its caller (the switch) keeps its own
+	 * lock through a long read; false from it ends the run as a lost lock does, the fill's lock still this run's to
+	 * let go.
 	 *
 	 * @param array $fill The run's progress, by reference.
 	 * @param int   $ttl  How long, in seconds.
@@ -3322,6 +3669,12 @@ final class WPCPM_People_Fill {
 		}
 
 		$fill['lock'] = $next;
+
+		if ( isset( $fill['hold'] ) && is_callable( $fill['hold'] ) && ! call_user_func( $fill['hold'] ) ) {
+			$fill['lost'] = true;
+
+			return false;
+		}
 
 		return true;
 	}
@@ -3999,17 +4352,22 @@ final class WPCPM_People_Fill {
 			return true;
 		}
 
+		// Item 41: the files of a Students Reports page are listed first. A page the file list's lock refused (answered
+		// false) is not counted, staged or passed: the offset stays and the next tick reads that page again.
+		if ( 'reports' === $table && class_exists( 'WPCPM_People_Files' ) && false === WPCPM_People_Files::list_page( $page['rows'] ) ) {
+			return true;
+		}
+
 		// The wave's review: each attachment item is staged as its ID, file name, size and type alone, never its link or
-		// its thumbnails'. The files list below is handed the page as Airtable sent it.
+		// its thumbnails'. The files list is handed the page as Airtable sent it.
 		self::stage( $table, (int) $record['page'], self::attachments_cut( $staged ) );
 
 		$record['reads'][ $table ]['rows']  += count( $page['rows'] );
 		$record['reads'][ $table ]['pages'] += 1;
 
-		// Item 41: the files of a Students Reports page are listed, and the listed ones fetched while the tick has three
-		// seconds left, the margin one file's save may take past the deadline. The fill does not wait for them.
+		// The listed files are fetched while the tick has three seconds left, the margin one file's save may take past the
+		// deadline. The fill does not wait for them.
 		if ( 'reports' === $table && class_exists( 'WPCPM_People_Files' ) ) {
-			WPCPM_People_Files::list_page( $page['rows'] );
 			WPCPM_People_Files::fetch_listed( $deadline > 0 ? $deadline - self::FILES_MARGIN : 0 );
 		}
 
@@ -5429,8 +5787,9 @@ final class WPCPM_People_Fill {
 	 * question's choices, a rating only when it is a whole number from 1 to 5, a consent only when
 	 * it is ticked, a mentor only as a record ID of Airtable's shape. Every other value of a cell
 	 * that is not empty is dropped and counted, cell by cell, and kept nowhere; an unticked box is an
-	 * empty cell, not a dropped one. Only a column of `COLUMNS['feedback']` that is not `HELD` is
-	 * read, and never the address or the Course (`not_answers()`), whatever the context names.
+	 * empty cell, not a dropped one. Only a column of `read_fields( 'feedback' )` is read, and never
+	 * the address or the Course (`not_answers()`), whatever the context names. With the privacy tools
+	 * loaded, a held text answer is kept as written.
 	 *
 	 * Called for the rows placed only, so `feedback_dropped` counts the cells of the rows placed: a
 	 * row that waits or is left out drops nothing until it is placed.
@@ -5442,11 +5801,11 @@ final class WPCPM_People_Fill {
 	 */
 	private static function feedback_entries( array $cells, array $context, &$dropped ) {
 		$forms = isset( $context['feedback_forms'] ) ? (array) $context['feedback_forms'] : array();
-		$read  = array_values( self::COLUMNS['feedback'] );
+		$read  = self::read_fields( 'feedback' );
 		$out   = array();
 
 		$readable = static function ( $column ) use ( $read ) {
-			return in_array( $column, $read, true ) && ! in_array( $column, self::held_columns( 'feedback' ), true ) && ! in_array( $column, self::not_answers(), true );
+			return in_array( $column, $read, true ) && ! in_array( $column, self::not_answers(), true );
 		};
 
 		foreach ( $forms as $key => $form ) {
@@ -5459,7 +5818,9 @@ final class WPCPM_People_Fill {
 					continue;
 				}
 
-				$kept = self::allowed_answer( $cells[ $column ], is_array( $question ) ? $question : array() );
+				$kept = self::held_on() && in_array( $column, self::HELD['feedback'], true )
+					? ( is_string( $cells[ $column ] ) ? $cells[ $column ] : null )
+					: self::allowed_answer( $cells[ $column ], is_array( $question ) ? $question : array() );
 
 				if ( null === $kept ) {
 					++$dropped;
@@ -6583,9 +6944,9 @@ final class WPCPM_People_Fill {
 	 * **The fields** (rule 6, items 69 and 84): the name, the address and the username from the
 	 * report row first; the start, the end, the school and the tutor from the Students row first;
 	 * `answers`, `registration` and `alumni` map each column name to its text, non-empty cells
-	 * only. No `HELD` column is read, and `access`, `files`, `graduates_on`, `mailed` and `source`
-	 * are not planned here. The certificate code is sealed by `$seal` into `graduation`; with no
-	 * sealer, or one that fails, it is left out and `held` says so.
+	 * only. With the privacy tools loaded, `access` comes from the Students row. `files`,
+	 * `graduates_on`, `mailed` and `source` are not planned here. The certificate code is sealed by
+	 * `$seal` into `graduation`; with no sealer, or one that fails, it is left out and `held` says so.
 	 *
 	 * **A link that is gone** (rule 7, item 80): a school the site's list does not hold, and a
 	 * Students Reports link to a row the read does not hold, leave the field empty and keep the old
@@ -6819,6 +7180,10 @@ final class WPCPM_People_Fill {
 				'feedback' => '',
 			),
 		);
+
+		if ( self::held_on() ) {
+			$out['fields']['access'] = null !== $s ? self::text( $s['cells'], 'Accessibility needs' ) : '';
+		}
 
 		return $out;
 	}
@@ -7401,17 +7766,18 @@ final class WPCPM_People_Fill {
 	 * column; then the two entries no form of the site asks, `f50h` and `older`, from
 	 * `COLUMNS['feedback']` by the prefix of their field keys, a select's choices from
 	 * `OTHER_CHOICES` and every other column a rating. Only a column the read names
-	 * (`COLUMNS['feedback']`), never a `HELD` one, and never the address or the Course
-	 * (`not_answers()`), whatever a filter of the forms names.
+	 * (`read_fields( 'feedback' )`), and never the address or the Course
+	 * (`not_answers()`), whatever a filter of the forms names. With the privacy tools, text questions
+	 * join their forms, the F50H text joins `f50h`, and the unprefixed text joins `older`.
 	 *
 	 * @return array<string, array> Form key => array( 'mentor' => column or '', 'questions' => column => array( 'type' => string, 'choices' => string[] ) ).
 	 */
 	private static function feedback_forms() {
-		$read = array_values( self::COLUMNS['feedback'] );
+		$read = self::read_fields( 'feedback' );
 		$out  = array();
 
 		$usable = static function ( $column ) use ( $read ) {
-			return in_array( $column, $read, true ) && ! in_array( $column, self::held_columns( 'feedback' ), true ) && ! in_array( $column, self::not_answers(), true );
+			return in_array( $column, $read, true ) && ! in_array( $column, self::not_answers(), true );
 		};
 
 		$forms = class_exists( 'WPCPM_Student_Feedback' ) ? (array) WPCPM_Student_Feedback::forms() : array();
@@ -7422,7 +7788,7 @@ final class WPCPM_People_Fill {
 			foreach ( isset( $form['fields'] ) ? (array) $form['fields'] : array() as $name => $spec ) {
 				$name = (string) $name;
 
-				if ( is_array( $spec ) && isset( $spec['type'] ) && in_array( $spec['type'], self::FORM_TYPES, true ) && $usable( $name ) ) {
+				if ( is_array( $spec ) && isset( $spec['type'] ) && in_array( $spec['type'], self::held_on() ? array_merge( self::FORM_TYPES, array( 'textarea' ) ) : self::FORM_TYPES, true ) && $usable( $name ) ) {
 					$questions[ $name ] = array(
 						'type'    => (string) $spec['type'],
 						'choices' => 'select' === $spec['type'] && isset( $spec['choices'] ) ? array_values( array_map( 'strval', (array) $spec['choices'] ) ) : array(),
@@ -7456,6 +7822,19 @@ final class WPCPM_People_Fill {
 							'type'    => 'rating',
 							'choices' => array(),
 						);
+				}
+			}
+
+			if ( self::held_on() ) {
+				foreach ( self::HELD['feedback'] as $column ) {
+					$owner = 0 === strpos( $column, 'F50H' ) ? 'f50h' : ( 1 === preg_match( '/^F[1-4]/', $column ) ? '' : 'older' );
+
+					if ( $key === $owner ) {
+						$questions[ $column ] = array(
+							'type'    => 'textarea',
+							'choices' => array(),
+						);
+					}
 				}
 			}
 

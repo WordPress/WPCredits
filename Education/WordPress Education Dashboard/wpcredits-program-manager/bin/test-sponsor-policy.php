@@ -188,7 +188,9 @@ foreach ( $names[1] as $method ) {
 }
 ck( 'and exactly four name it: the lookup that promises it, the two that move it, and the repair', $naming, array( 'former_members_of', 'attach', 'detach', 'maybe_repair_detached' ) );
 $elsewhere = array();
-foreach ( (array) glob( __DIR__ . '/../includes/{,*/,*/*/}*.php', GLOB_BRACE ) as $path ) {
+// The files in includes/ and in the folders one and two levels below it, asked for a level at a time:
+// GLOB_BRACE is not there on every C library (Alpine's has none).
+foreach ( array_merge( (array) glob( __DIR__ . '/../includes/*.php' ), (array) glob( __DIR__ . '/../includes/*/*.php' ), (array) glob( __DIR__ . '/../includes/*/*/*.php' ) ) as $path ) {
 	if ( false !== strpos( (string) file_get_contents( $path ), 'WPCPM_Sponsor_Members::META_RECORD_ID_WAS' ) ) { $elsewhere[] = basename( $path ); }
 }
 ck( 'and no other class names it at all but the module\'s uninstall list', $elsewhere, array( 'class-wpcpm-sponsors.php' ) );

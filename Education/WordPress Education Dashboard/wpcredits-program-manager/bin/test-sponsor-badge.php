@@ -319,6 +319,16 @@ class WPCPM_MCP {
 	public static function deactivate() {
 	}
 }
+/** And the enrollments' daily run, whose two events the deactivation clears through the class. */
+class WPCPM_Student_Graduation {
+	public static function unschedule() {
+	}
+}
+
+/** The cron calls the plugin's deactivation makes itself: the single events kept per person, cleared by their hook. */
+function wp_unschedule_hook( $hook ) {
+	return 0;
+}
 
 /** Refuses a key's (limit + 1)th claim, as bin/test-sponsors-feed.php's does, and records each claim asked for. */
 class WPCPM_Ceiling {

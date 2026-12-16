@@ -658,6 +658,7 @@ function readers_application( $id, $who, $state, $days, array $facts = array() )
 		'state'     => $state,
 		'reference' => sprintf( 'MAPP-2026-%04d', $id ),
 		'verified'  => ! empty( $facts['verified'] ),
+		'imported'  => ! empty( $facts['imported'] ),
 		'signals'   => isset( $facts['signals'] ) ? $facts['signals'] : array(),
 		'events'    => $events,
 		'fields'    => array_merge(
@@ -1273,6 +1274,13 @@ class WPCPM_Mentors_Dashboard {
 		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) );
 	}
 
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function mentor_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::mentor( $gate, $user )
+			: self::is_mentor( $user );
+	}
+
 	/** The Mentor Report Card's permalink, '' while it is not published, as the real one gives it. */
 	public static function page_url() { return $GLOBALS['readers']['mentor_page']; }
 }
@@ -1298,6 +1306,13 @@ class WPCPM_Students_Dashboard {
 		}
 
 		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Students_Sync::META_RECORD_ID, true ) );
+	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function card_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::student( $gate, $user )
+			: self::is_student( $user );
 	}
 
 	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
@@ -1623,6 +1638,25 @@ class WPCPM_Mentor_Application {
 		);
 	}
 
+	/** As `applications()`, less the ones the import brought while the setting is off (an `imported` fact), which are dormant. */
+	public static function listed( array $states, $limit = 0 ) {
+		$dormant = array_column( array_filter( $GLOBALS['readers']['applications'], static function ( $row ) { return ! empty( $row['imported'] ) && empty( $GLOBALS['readers']['on_site'] ); } ), 'ID' );
+
+		return array_values(
+			array_filter(
+				self::applications( $states, 0 ),
+				static function ( $post ) use ( $dormant ) {
+					return ! in_array( $post->ID, $dormant, true );
+				}
+			)
+		);
+	}
+
+	/** As `count_in()`, less the dormant ones. */
+	public static function count_listed( array $states ) {
+		return count( self::listed( $states ) );
+	}
+
 	public static function count_in( array $states ) {
 		readers_note( 'post_query', array( self::META_STATE ) );
 		$wanted = array_values( array_intersect( self::states(), array_map( 'strval', $states ) ) );
@@ -1820,7 +1854,7 @@ class WPCPM_Student_Questions {
 		}
 
 		if ( mb_strlen( trim( (string) $question ) ) < 3 ) {
-			return new WP_Error( self::ERROR_SHORT, 'Nothing was sent - the question was too short.' );
+			return new WP_Error( self::ERROR_SHORT, 'Nothing was sent: the question was too short.' );
 		}
 
 		return array_merge(
@@ -1844,7 +1878,7 @@ class WPCPM_Mentor_Notes {
 		}
 
 		if ( mb_strlen( trim( (string) $text ) ) < 3 ) {
-			return new WP_Error( 'wpcpm_note_short', 'Nothing was saved - the note was too short.' );
+			return new WP_Error( 'wpcpm_note_short', 'Nothing was saved: the note was too short.' );
 		}
 
 		return array_merge( array( 'student_record_id' => $who['student_record'] ), $GLOBALS['readers']['written'] );

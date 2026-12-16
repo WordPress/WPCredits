@@ -51,11 +51,13 @@ A student's state shows on the Students screen in wp-admin, in its **Registratio
 | The student's row on **Students gone quiet** (**Watch**) | Nothing on record from the student for the days set in **Days of quiet**. The card's **Days quiet** column says how long. | See [[Students who have gone quiet]]. |
 | A row on **Students and mentors move** (**Watch**), under **Case** | A row in Airtable stops the site's own record of students and mentors from matching what the site shows, or the site cannot place it yet. The row's **What to do** says what to correct. | See [[The site's own record of students and mentors]]. |
 | *Gone from Airtable*, under **Good to know** on **Students and mentors move** | A student or mentor row the site's record holds is no longer in Airtable. | Nothing. It stays on the site. |
+| **Welcomes that may be owed**, **Emails not recorded as sent** or **A certificate code that differs**, under **Good to know** on **Students and mentors move** | Since 1.123.119, once the site keeps the record. The first lists students enrolled before the move with no mentor and no welcome. The second lists a student who left or graduated whose notice is not recorded as sent. The third is a student whose own certificate code differs from the track's, which is kept as it was recorded. | Send the welcome from the card if it is still owed. For the second, check the **Log** in **Tools > Emails** first, and if the email is not there, write to the student yourself. The third needs nothing. |
 | "The last fill was not complete" on **Students and mentors move** | The last fill did not read every row of a table, so it wrote nothing of what it could not read. | See [[The site's own record of students and mentors]]. |
 | The student counted on **Duplicated students** (**Watch**) | The student has more than one row in Airtable. | See [[A student has duplicate rows]]. |
 | *Paused* in the **Status** column | The status comes from Airtable. The student is on no track, so **Students gone quiet** leaves them out. | Nothing on the site. The status is changed in Airtable. |
 | *Pending graduation* in the **Status** column, or the student on **Students waiting to graduate** (**Overview**) | The student finished and waits for an Administrator. **Students gone quiet** leaves them out. | See [[A student is waiting to graduate]]. |
 | *Graduated* or *Dropped out* in the **Status** column | The student finished or left the program. | Nothing. |
+| A row in the **Students** view, `Administrator Dashboard > Students` | Since 1.123.119: every enrollment, with **Student**, **Track**, **State**, **Mentor**, **Started** and **Hours**. Once the site keeps the record, **Download as CSV** writes Reference, Student, Track, State, Institution, Mentor, Start date and End date, with no answers, notes or accessibility needs. | See [[Find a student]] and [[Open an enrollment's card]]. |
 
 ### Where a mentor stands
 
@@ -81,6 +83,7 @@ An applicant's state shows on `Mentors > Waiting for review`, in its views. A me
 | *Active* in the **Status** column of `Mentors > Accounts`, in the **No students** view | The mentor is active and has no students. | Students are given a mentor in Airtable. See [[Read the cohort timeline: do we need more mentors?]]. |
 | *Not set* or *Saved, no hours* in the **Schedule** column of `Mentors > Engagement` | The mentor has no weekly hours, so students cannot book a call. | See [[Find mentors who have gone quiet or have no hours]]. |
 | *Not in Airtable* in the **Status** column of `Mentors > Accounts` | Airtable does not hold the mentor as Active. The mentor's student list is empty. | Nothing on the site. A mentor's status is changed in Airtable. |
+| A row in the **Mentors** view, `Administrator Dashboard > Mentors` | Since 1.123.119: every mentor, with **Mentor**, **Country**, **Current students**, **Since** and **State**. | See [[Open a mentor's card]]. |
 
 ### Where a sponsor stands
 

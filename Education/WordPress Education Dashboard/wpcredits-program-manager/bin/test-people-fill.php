@@ -46,6 +46,24 @@ function wp_called( $name ) {
 	$GLOBALS['all_calls'][ $name ] = true; // Never cleared by a check: what the writing's section asked, read at its end.
 }
 
+/**
+ * One entry of a recording, kept only while `$GLOBALS['recording']` is a list: every meta write, post write and lock
+ * take or release, with its values, in order. A stamp's write time is read as 0, so two runs compare.
+ *
+ * @param array $entry The entry.
+ */
+function wpcpm_record( array $entry ) {
+	if ( ! isset( $GLOBALS['recording'] ) || ! is_array( $GLOBALS['recording'] ) ) {
+		return;
+	}
+
+	if ( isset( $entry[3] ) && is_array( $entry[3] ) && isset( $entry[3]['at'] ) && is_string( $entry[2] ) && '_source' === substr( $entry[2], -7 ) ) {
+		$entry[3]['at'] = 0;
+	}
+
+	$GLOBALS['recording'][] = $entry;
+}
+
 class WP_Error {
 	private $code, $message, $data;
 	public function __construct( $c = '', $m = '', $d = '' ) { $this->code = $c; $this->message = $m; $this->data = $d; }
@@ -209,7 +227,7 @@ function get_posts( $args = array() ) {
 	return isset( $args['numberposts'] ) && (int) $args['numberposts'] > 0 ? array_slice( $out, 0, (int) $args['numberposts'] ) : $out;
 }
 
-function get_post( $id ) { wp_called( 'get_post' ); return is_object( $id ) ? $id : ( isset( $GLOBALS['posts'][ (int) $id ] ) ? new WP_Post( (int) $id ) : null ); }
+function get_post( $id ) { wp_called( 'get_post' ); if ( ! is_object( $id ) && isset( $GLOBALS['stale_posts'][ (int) $id ] ) ) { return clone $GLOBALS['stale_posts'][ (int) $id ]; } return is_object( $id ) ? $id : ( isset( $GLOBALS['posts'][ (int) $id ] ) ? new WP_Post( (int) $id ) : null ); }
 function get_post_status( $id ) { wp_called( 'get_post_status' ); return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ]['status'] : false; }
 function get_post_time( $format, $gmt = false, $post = null ) { return 1764000000 + (int) ( is_object( $post ) ? $post->ID : $post ); }
 function update_meta_cache( $type, $ids ) { count_query( 'update_meta_cache ' . $type ); }
@@ -228,17 +246,22 @@ function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
 function wp_slash( $v ) { return is_array( $v ) ? array_map( 'wp_slash', $v ) : ( is_string( $v ) ? addslashes( $v ) : $v ); }
 function wp_unslash( $v ) { return is_array( $v ) ? array_map( 'wp_unslash', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
 
-// A scalar comes back from post meta as a string, as core gives it (section 11, item 18); an array keeps its types.
-function as_meta( $v ) { return is_array( $v ) ? $v : ( is_bool( $v ) ? ( $v ? '1' : '' ) : ( null === $v ? '' : (string) $v ) ); }
+// A scalar comes back from post meta as a string, as core gives it (section 11, item 18); an array or object keeps its types.
+function as_meta( $v ) { return ( is_array( $v ) || is_object( $v ) ) ? $v : ( is_bool( $v ) ? ( $v ? '1' : '' ) : ( null === $v ? '' : (string) $v ) ); }
 
 /**
  * Post meta: the writers' rows when the key has any, else the plan checks' one value.
  */
 function get_post_meta( $id, $key = '', $single = false ) {
 	wp_called( 'get_post_meta' );
+	if ( isset( $GLOBALS['stale_meta'][ (int) $id ] ) ) {
+		$cached = $GLOBALS['stale_meta'][ (int) $id ][ $key ] ?? array();
+		return $single ? ( $cached[0] ?? '' ) : $cached;
+	}
 
 	if ( isset( $GLOBALS['rows'][ (int) $id ][ $key ] ) ) {
-		$rows = $GLOBALS['rows'][ (int) $id ][ $key ];
+		// Core unserializes each row on read, giving objects fresh identities.
+		$rows = unserialize( serialize( $GLOBALS['rows'][ (int) $id ][ $key ] ) );
 		return $single ? ( $rows[0] ?? '' ) : $rows;
 	}
 
@@ -266,6 +289,7 @@ function update_post_meta( $id, $key, $value ) {
 	}
 
 	$GLOBALS['writes'][]                     = array( 'update_post_meta', (int) $id, $key );
+	wpcpm_record( array( 'update_post_meta', (int) $id, $key, $value ) );
 	$GLOBALS['rows'][ (int) $id ][ $key ]    = array( $value );
 	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
 	if ( isset( $GLOBALS['after_meta_update'] ) && is_callable( $GLOBALS['after_meta_update'] ) ) {
@@ -283,6 +307,7 @@ function add_post_meta( $id, $key, $value, $unique = false ) {
 	}
 
 	$GLOBALS['writes'][]                    = array( 'add_post_meta', (int) $id, $key );
+	wpcpm_record( array( 'add_post_meta', (int) $id, $key, as_meta( wp_unslash( $value ) ) ) );
 	$GLOBALS['rows'][ (int) $id ][ $key ]   = array_merge( get_post_meta( $id, $key, false ), array( as_meta( wp_unslash( $value ) ) ) );
 	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
 
@@ -300,6 +325,7 @@ function delete_post_meta( $id, $key, $value = '' ) {
 	}
 
 	$GLOBALS['writes'][] = array( 'delete_post_meta', (int) $id, $key );
+	wpcpm_record( array( 'delete_post_meta', (int) $id, $key, $value ) );
 	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
 
 	if ( array() === $kept ) {
@@ -328,6 +354,7 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 
 	$id                        = empty( $GLOBALS['posts'] ) ? 5000 : max( 5000, max( array_keys( $GLOBALS['posts'] ) ) + 1 );
 	$GLOBALS['writes'][]       = array( 'wp_insert_post', $id, $postarr['post_type'] ?? '' );
+	wpcpm_record( array( 'wp_insert_post', $id, $postarr['post_type'] ?? '', $postarr ) );
 	$GLOBALS['posts'][ $id ]   = array(
 		'type'    => $postarr['post_type'] ?? 'post',
 		'status'  => $postarr['post_status'] ?? 'draft',
@@ -349,6 +376,7 @@ function wp_update_post( $postarr, $wp_error = false ) {
 	}
 
 	$GLOBALS['writes'][] = array( 'wp_update_post', $id, implode( ',', array_keys( $postarr ) ), class_exists( 'WPCPM_Lock', false ) ? array_keys( WPCPM_Lock::$held ) : array() );
+	wpcpm_record( array( 'wp_update_post', $id, '', $postarr ) );
 
 	// Another request, played once at the moment a post is updated.
 	if ( isset( $GLOBALS['on_update_post'] ) && is_callable( $GLOBALS['on_update_post'] ) ) {
@@ -365,13 +393,30 @@ function wp_update_post( $postarr, $wp_error = false ) {
 		$GLOBALS['posts'][ $id ]['author'] = (int) $postarr['post_author'];
 	}
 
+	// The words, unslashed as the insert unslashes them: since eraser fix 7 a history row's are written by an update,
+	// after the key that lists the row and the rest of its meta.
+	if ( isset( $postarr['post_content'] ) ) {
+		$GLOBALS['posts'][ $id ]['content'] = wp_unslash( $postarr['post_content'] );
+	}
+
+	// Another request, asked right after each post update while it is set.
+	if ( isset( $GLOBALS['after_post_update'] ) && is_callable( $GLOBALS['after_post_update'] ) ) {
+		call_user_func( $GLOBALS['after_post_update'], $id, $postarr );
+	}
+
 	return $id;
 }
 
 function wp_delete_post( $id, $force = false ) { wp_called( 'wp_delete_post' ); $GLOBALS['writes'][] = array( 'wp_delete_post', (int) $id, '' ); return false; }
 function wp_trash_post( $id ) { wp_called( 'wp_trash_post' ); $GLOBALS['writes'][] = array( 'wp_trash_post', (int) $id, '' ); return false; }
 function get_attached_file( $id ) { wp_called( 'get_attached_file' ); return '/uploads/private/image-' . (int) $id . '.png'; }
-function get_userdata( $id ) { wp_called( 'get_userdata' ); return isset( $GLOBALS['users'][ (int) $id ] ) ? new WP_User( $id ) : false; }
+function wp_cache_delete( $key, $group = '' ) {
+	if ( 'posts' === $group ) { unset( $GLOBALS['stale_posts'][ (int) $key ] ); }
+	if ( 'post_meta' === $group ) { unset( $GLOBALS['stale_meta'][ (int) $key ] ); }
+	if ( 'users' === $group ) { unset( $GLOBALS['stale_users'][ (int) $key ] ); }
+	return true;
+}
+function get_userdata( $id ) { wp_called( 'get_userdata' ); if ( isset( $GLOBALS['stale_users'][ (int) $id ] ) ) { return $GLOBALS['stale_users'][ (int) $id ]; } return isset( $GLOBALS['users'][ (int) $id ] ) ? new WP_User( $id ) : false; }
 function get_date_from_gmt( $date ) { return $date; }
 function current_time( $type, $gmt = 0 ) { return '2026-11-27 10:00:00'; }
 function number_format_i18n( $n ) { return number_format( $n ); }
@@ -403,10 +448,18 @@ class WPCPM_Lock {
 	private static $next      = 1900000000;
 
 	public static function take( $name, $ttl ) {
+		// Another request, played once at the moment one lock is taken: `$GLOBALS['on_take']` = array( name, callable ).
+		if ( isset( $GLOBALS['on_take'] ) && is_array( $GLOBALS['on_take'] ) && (string) $name === $GLOBALS['on_take'][0] ) {
+			$hook               = $GLOBALS['on_take'][1];
+			$GLOBALS['on_take'] = null;
+			$hook();
+		}
+
 		$row             = isset( self::$held[ (string) $name ] ) ? self::$held[ (string) $name ] : null;
 		$had             = null === $row || (int) $row <= time();
 		self::$takes[]   = array( 'name' => (string) $name, 'had' => $had, 'holding' => array_keys( self::$held ) );
 		self::$take_ttls[] = array( (string) $name, (int) $ttl );
+		wpcpm_record( array( 'take', (string) $name, $had ) );
 
 		if ( ! $had ) {
 			return '';
@@ -437,6 +490,8 @@ class WPCPM_Lock {
 	}
 
 	public static function release( $name, $token ) {
+		wpcpm_record( array( 'release', (string) $name ) );
+
 		if ( isset( self::$held[ (string) $name ] ) && self::$held[ (string) $name ] === (string) $token ) {
 			unset( self::$held[ (string) $name ] );
 			return true;
@@ -589,6 +644,13 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-person-notes.php';
+// The object cache stood in, empty: the file list reads its option past it (the delete is declared above).
+if ( ! function_exists( 'wp_cache_get' ) ) {
+	function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { $found = false; return false; }
+}
+if ( ! function_exists( 'wp_cache_set' ) ) {
+	function wp_cache_set( $key, $data, $group = '', $expire = 0 ) { return true; }
+}
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-files.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
 
@@ -1335,6 +1397,10 @@ echo "\n=== The sealer and the code columns ===\n";
 
 $sealed = new ReflectionMethod( $f, 'sealed' );
 $prefix = new ReflectionMethod( $f, 'is_code_column' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$sealed->setAccessible( true );
+	$prefix->setAccessible( true );
+}
 
 $GLOBALS['calls'] = array();
 ck( 'a code is handed to the sealer and its answer kept', $sealed->invoke( null, 'CODE-MARKER', 'seal_stand_in' ), 'sealed:' . strrev( 'CODE-MARKER' ) );
@@ -2595,8 +2661,9 @@ echo "\n=== apply(): the record written by hash, under each person's lock ===\n"
 // code's marker is nowhere in the sealed value. Declared here, inside a condition, so the checks above never see it.
 if ( ! class_exists( 'WPCPM_Secret' ) ) {
 	class WPCPM_Secret {
-		// `$GLOBALS['seal_refuses']` makes it answer as the real one does with no key or no cipher (item 159's checks).
-		public static function seal_for_option( $code ) { return ! empty( $GLOBALS['seal_refuses'] ) ? new WP_Error( 'wpcpm_private_cipher', 'This site cannot encrypt stored values.' ) : 'sealed-v1:' . base64_encode( strrev( (string) $code ) ); }
+		// `$GLOBALS['seal_refuses']` makes it answer as the real one does with no key or no cipher (item 159's checks);
+		// `$GLOBALS['seal_random']` makes it seal as the real one does, to another value each call.
+		public static function seal_for_option( $code ) { return ! empty( $GLOBALS['seal_refuses'] ) ? new WP_Error( 'wpcpm_private_cipher', 'This site cannot encrypt stored values.' ) : ( ! empty( $GLOBALS['seal_random'] ) ? seal_salted( $code ) : 'sealed-v1:' . base64_encode( strrev( (string) $code ) ) ); }
 		public static function unseal_from_option( $sealed ) { return 0 === strpos( (string) $sealed, 'sealed-v1:' ) ? strrev( explode( '|', (string) base64_decode( substr( (string) $sealed, 10 ) ) )[0] ) : ''; }
 		public static function fingerprint( $code ) { return hash( 'sha256', 'key:' . (string) $code ); }
 	}
@@ -2648,7 +2715,64 @@ function person_takes() {
 	return array_values( array_map( static function ( $t ) { return $t['name']; }, array_filter( WPCPM_Lock::$takes, static function ( $t ) { return 0 === strpos( $t['name'], 'wpcpm_person_' ); } ) ) );
 }
 
-/** The site's posts and meta with every write time taken out, to compare two runs. */
+/**
+ * A log of writes (the recording, or the writes list) with each history row's writes put back in the order they had
+ * before eraser fix 7: since then a row is made with no words, the key that lists it is written right after, then the
+ * rest of its meta, then its words by an update of their own; before, the words came with the post and the key last.
+ * The digests pinned on the older order are read through this, so they show that nothing else moved.
+ *
+ * @param array $log Recording entries, or writes.
+ * @return array
+ */
+function fix7_rows_as_before( array $log ) {
+	$log = array_values( $log );
+	$out = array();
+	$n   = count( $log );
+
+	for ( $i = 0; $i < $n; ) {
+		$entry = $log[ $i ];
+
+		if ( ! is_array( $entry ) || 'wp_insert_post' !== ( $entry[0] ?? '' ) || 'wpcpm_audit_entry' !== ( $entry[2] ?? '' ) ) {
+			$out[] = $entry;
+			++$i;
+			continue;
+		}
+
+		$id    = (int) $entry[1];
+		$metas = array();
+		$words = null;
+
+		for ( $j = $i + 1; $j < $n && is_array( $log[ $j ] ) && in_array( $log[ $j ][0] ?? '', array( 'update_post_meta', 'wp_update_post' ), true ) && $id === (int) ( $log[ $j ][1] ?? 0 ); $j++ ) {
+			if ( 'wp_update_post' === $log[ $j ][0] ) {
+				$words = $log[ $j ];
+			} else {
+				$metas[] = $log[ $j ];
+			}
+		}
+
+		if ( null !== $words && isset( $entry[3], $words[3]['post_content'] ) && is_array( $entry[3] ) ) {
+			$entry[3]['post_content'] = wp_unslash( $words[3]['post_content'] );
+		}
+
+		$out[] = $entry;
+
+		if ( array() !== $metas ) {
+			$listing = array_shift( $metas );
+
+			foreach ( $metas as $meta ) {
+				$out[] = $meta;
+			}
+
+			$out[] = $listing;
+		}
+
+		$i = $j;
+	}
+
+	return $out;
+}
+
+/** The site's posts and meta with every write time taken out, to compare two runs; each history row's meta in the order it had before eraser fix 7 (its listing key last). */
 function record_state() {
 	$rows = $GLOBALS['rows'];
 	foreach ( $rows as $id => $meta ) {
@@ -2656,6 +2780,12 @@ function record_state() {
 			if ( isset( $meta[ $key ][0]['at'] ) ) {
 				$rows[ $id ][ $key ][0]['at'] = 0;
 			}
+		}
+		if ( 'wpcpm_audit_entry' === ( $GLOBALS['posts'][ $id ]['type'] ?? '' ) && array() !== $rows[ $id ] ) {
+			$listing = array_key_first( $rows[ $id ] );
+			$value   = $rows[ $id ][ $listing ];
+			unset( $rows[ $id ][ $listing ] );
+			$rows[ $id ][ $listing ] = $value;
 		}
 	}
 	return array( $GLOBALS['posts'], $rows );
@@ -2719,12 +2849,63 @@ ck( 'the plan places five enrollments and two mentor records, the report row wit
 	array( 'fields', 'hash', 'user_id' ),
 ) );
 
-$GLOBALS['calls'] = array();
-$first_apply      = WPCPM_People_Fill::apply( $fill_plan );
-$first_calls      = $GLOBALS['calls'];
+$GLOBALS['calls']     = array();
+$GLOBALS['recording'] = array();
+$first_apply          = WPCPM_People_Fill::apply( $fill_plan );
+$first_recording      = $GLOBALS['recording'];
+$GLOBALS['recording'] = null;
+$first_calls          = $GLOBALS['calls'];
 ck( 'a first apply writes every enrollment and every mentor record, and is done', array( $first_apply['done'], $first_apply['written'], $first_apply['unchanged'], $first_apply['mentors_written'], $first_apply['refused'] ), array( true, 5, 0, 2, array() ) );
 ck( 'one enrollment_filled row each', array_map( 'filled_rows', $enrollment_keys ), array_fill( 0, 5, array( 'enrollment_filled' ) ) );
 ck( 'one mentor_rec_changed row each, actor 0 on the system ground', array_map( static function ( $key ) { $rows = WPCPM_Institution_Audit::entries_for_mentor_rec( $key, 0 ); return array( count( $rows ), $rows[0]['kind'] ?? '', $rows[0]['actor'] ?? -1, $rows[0]['ground'] ?? '' ); }, array( rid( 'M', 911 ), rid( 'M', 912 ) ) ), array_fill( 0, 2, array( 1, 'mentor_rec_changed', 0, 'system' ) ) );
+
+// The recording of this apply (every meta write, post write and history row in order, with its values, and every take
+// and release of a lock) was taken on the code that took no mentor's lock, and is pinned by its length and its digest:
+// with the mentor's lock, it is the same but for the takes and releases of `wpcpm_mrec_<key>`. The digest was taken
+// again when each mentor's completion stamp moved after its history row: the recording differs from the one before
+// only in that stamp's place and in the row's `fill_hash`, and its length is the same.
+$is_mrec_lock     = static function ( $entry ) {
+	return in_array( $entry[0], array( 'take', 'release' ), true ) && ( 0 === strpos( $entry[1], 'wpcpm_mrec_' ) || 0 === strpos( $entry[1], 'wpcpm_account_delete_' ) );
+};
+$without_mrec     = array_values( array_filter( fix7_rows_as_before( $first_recording ), static function ( $entry ) use ( $is_mrec_lock ) { return ! $is_mrec_lock( $entry ); } ) );
+ck( 'the first apply writes what it wrote before the mentor\'s lock, value for value and in the same order, but for the wpcpm_mrec_ takes and releases', array( count( $without_mrec ), md5( serialize( $without_mrec ) ) ), array( 164, '5e22cb6172adc88a0b7a29be8fbfa7e3' ) );
+
+/**
+ * Where a mentor key's lock is taken and let go in a recording, where the first and the last write of its record are,
+ * where its history row is finished (the row's key written last), and where its completion stamp is written: the
+ * fill writes the stamp after the row, so the stamp is not counted as the record's last write.
+ */
+function mrec_span( array $recording, $key ) {
+	$span = array( 'take' => -1, 'release' => -1, 'first' => -1, 'last' => -1, 'row' => -1, 'stamp' => -1 );
+	$post = 0;
+
+	foreach ( $recording as $i => $entry ) {
+		if ( 'take' === $entry[0] && 'wpcpm_mrec_' . $key === $entry[1] && $entry[2] ) {
+			$span['take'] = $i;
+		} elseif ( 'release' === $entry[0] && 'wpcpm_mrec_' . $key === $entry[1] ) {
+			$span['release'] = $i;
+		} elseif ( 'wp_insert_post' === $entry[0] && WPCPM_Mentor_Records::POST_TYPE === $entry[2] && $key === ( $entry[3]['post_title'] ?? '' ) ) {
+			$post          = $entry[1];
+			$span['first'] = -1 === $span['first'] ? $i : $span['first'];
+			$span['last']  = $i;
+		} elseif ( 0 !== $post && $post === $entry[1] && 'update_post_meta' === $entry[0] && WPCPM_Mentor_Records::META_SOURCE === $entry[2] ) {
+			$span['stamp'] = $i;
+		} elseif ( 0 !== $post && $post === $entry[1] && 'take' !== $entry[0] && 'release' !== $entry[0] ) {
+			$span['last'] = $i;
+		} elseif ( 'update_post_meta' === $entry[0] && WPCPM_Institution_Audit::META_MENTOR_REC === $entry[2] && $key === $entry[3] ) {
+			$span['row'] = $i;
+		}
+	}
+
+	return $span;
+}
+$spans = array();
+foreach ( array( rid( 'M', 911 ), rid( 'M', 912 ) ) as $mrec_key ) {
+	$span               = mrec_span( $first_recording, $mrec_key );
+	$spans[ $mrec_key ] = array( $span['take'] >= 0 && $span['take'] < $span['first'], $span['last'] < $span['row'] && $span['row'] < $span['stamp'], $span['stamp'] < $span['release'] );
+}
+ck( 'each mentor record is written whole while wpcpm_mrec_<its key> is held: taken before its first write, its history row finished after its last and before its completion stamp, the lock let go after that stamp', $spans, array( rid( 'M', 911 ) => array( true, true, true ), rid( 'M', 912 ) => array( true, true, true ) ) );
+ck( 'each mentor\'s lock taken once, for 30 seconds, while the fill\'s lock was held, and let go', array( array_values( array_filter( WPCPM_Lock::$take_ttls, static function ( $t ) { return 0 === strpos( $t[0], 'wpcpm_mrec_' ); } ) ), array_values( array_unique( array_map( static function ( $t ) { return in_array( 'wpcpm_people_fill', $t['holding'], true ); }, array_filter( WPCPM_Lock::$takes, static function ( $t ) { return 0 === strpos( $t['name'], 'wpcpm_mrec_' ); } ) ) ) ), count( array_filter( $first_recording, static function ( $e ) { return 'release' === $e[0] && 0 === strpos( $e[1], 'wpcpm_mrec_' ); } ) ) ), array( array( array( 'wpcpm_mrec_' . rid( 'M', 911 ), 30 ), array( 'wpcpm_mrec_' . rid( 'M', 912 ), 30 ) ), array( true ), 2 ) );
 ck( 'the mentor records are written as planned, the account by its stamp', array( WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::find_by_key( rid( 'M', 911 ) ) )['user_id'] ?? null, WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::find_by_key( rid( 'M', 912 ) ) )['state'] ?? null ), array( 911, 'inactive' ) );
 
 ck( 'apply() took the fill\'s lock once, and one person\'s lock per enrollment written', array( count( array_filter( WPCPM_Lock::$takes, static function ( $t ) { return 'wpcpm_people_fill' === $t['name']; } ) ), person_takes() ), array( 1, array( 'wpcpm_person_901', 'wpcpm_person_902', WPCPM_Enrollments::lock_name( 0, 'fill.three@example.org' ), 'wpcpm_person_905', WPCPM_Enrollments::lock_name( 0, 'fill.four@example.org' ) ) ) );
@@ -2847,6 +3028,35 @@ ck( 'a person\'s lock held elsewhere: that unit is refused wpcpm_person_locked a
 WPCPM_Lock::release( 'wpcpm_person_901', $person_token );
 ck( 'and the next apply writes it', array( WPCPM_People_Fill::apply( $hours_plan )['written'], enrollment_of( rid( 'R', 901 ) )['hours'] ?? null ), array( 1, '14' ) );
 
+// The post's person changed between the walk's read and the lock (another request gave the enrollment another account
+// while the fill was planning): the lock held is no longer that person's, so the unit is refused and nothing written.
+$moved_rows = $changed_rows;
+$moved_rows['reports'][ rid( 'R', 901 ) ]['fields']['Hours'] = 16;
+list( $moved_plan ) = planned( $moved_rows, $sealer, $fp_extra );
+$moved_post         = WPCPM_Enrollments::find_by_key( rid( 'R', 901 ) );
+$GLOBALS['on_take'] = array(
+	'wpcpm_person_901',
+	static function () use ( $moved_post ) {
+		$GLOBALS['posts'][ $moved_post ]['author'] = 950;
+	},
+);
+$GLOBALS['writes'] = array();
+$moved_apply       = WPCPM_People_Fill::apply( $moved_plan );
+$GLOBALS['on_take'] = null;
+ck( 'a unit whose post changed person between the read and the lock is refused wpcpm_person_locked, and nothing of it is written', array( $moved_apply['refused'], enrollment_of( rid( 'R', 901 ) )['hours'] ?? null, array_values( array_filter( $GLOBALS['writes'], static function ( $w ) use ( $moved_post ) { return $moved_post === $w[1]; } ) ), WPCPM_Lock::$held ), array( array( rid( 'R', 901 ) => 'wpcpm_person_locked' ), '14', array(), array() ) );
+$GLOBALS['posts'][ $moved_post ]['author'] = 901;
+ck( 'the same person unchanged: filled as before', array( WPCPM_People_Fill::apply( $moved_plan )['written'], enrollment_of( rid( 'R', 901 ) )['hours'] ?? null ), array( 1, '16' ) );
+
+// A direct fill still checks the account's guard without a supplied person lock.
+account( 970, 'direct.two@example.org' );
+account( 971, 'direct.previous@example.org' );
+$direct_two = WPCPM_Enrollments::fill( array( 'key' => 'recDIRECT00000002', 'user_id' => 970, 'state' => 'graduated', 'email' => 'direct.two@example.org' ), 'direct-1' );
+$direct_two = is_array( $direct_two ) ? $direct_two['post_id'] : 0;
+$GLOBALS['posts'][ $direct_two ]['author'] = 971;
+$direct_again = WPCPM_Enrollments::fill( array( 'key' => 'recDIRECT00000002', 'user_id' => 970, 'state' => 'graduated', 'email' => 'direct.two@example.org' ), 'direct-2' );
+ck( 'fill() with no fourth argument on a post whose author differs from the account given writes the account, as before', array( $direct_again['written'] ?? ( $direct_again instanceof WP_Error ? $direct_again->get_error_code() : null ), $GLOBALS['posts'][ $direct_two ]['author'] ), array( true, 970 ) );
+unset( $GLOBALS['posts'][ $direct_two ], $GLOBALS['rows'][ $direct_two ] );
+
 // A second current enrollment for the account: refused by fill() and counted.
 WPCPM_Enrollments::insert( array( 'key' => 'enrSITE000000S901', 'user_id' => 902, 'state' => 'enrolled', 'email' => 'fill.two@example.org' ) );
 $two_rows = $changed_rows;
@@ -2877,6 +3087,23 @@ list( $paired_plan ) = planned( $paired_rows, $sealer, $fp_extra );
 $posts_before = count( $GLOBALS['posts'] );
 WPCPM_People_Fill::apply( $paired_plan );
 ck( 'a Students row alone that gains its report row fills the post its Students ID found, which keeps its key (item 33)', array( WPCPM_Enrollments::find_by_key( rid( 'R', 931 ) ), enrollment_of( rid( 'R', 931 ) )['key'] ?? null, enrollment_of( rid( 'R', 931 ) )['hours'] ?? null, count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_enrollment' === $p['type']; } ) ) - count( array_filter( array_slice( $GLOBALS['posts'], 0, $posts_before, true ), static function ( $p ) { return 'wpcpm_enrollment' === $p['type']; } ) ) ), array( $alone_post, rid( 'S', 931 ), '3', 0 ) );
+
+// A mentor's lock held by another writer: that unit is refused for the next run, the rest are written.
+$held_rows = array(
+	'mentors' => array(
+		'recMNTA000000000A' => array( 'id' => 'recMNTA000000000A', 'createdTime' => '2026-01-05T10:00:00.000Z', 'fields' => array( 'Full Name' => 'Mentor H', 'Email' => 'held.lock@example.org', 'Status' => 'Active' ) ),
+		rid( 'M', 945 )     => mrow( 945, array( 'Full Name' => 'Mentor J', 'Email' => 'other.lock@example.org', 'Status' => 'Active' ) ),
+	),
+);
+list( $held_plan )  = planned( $held_rows, $sealer, $fp_extra );
+$mrec_token         = WPCPM_Lock::take( 'wpcpm_mrec_recMNTA000000000A', 30 );
+$GLOBALS['writes']  = array();
+$held_apply         = WPCPM_People_Fill::apply( $held_plan );
+$held_mentor_writes = array_values( array_filter( $GLOBALS['writes'], static function ( $w ) { return 'wp_insert_post' === $w[0] && WPCPM_Mentor_Records::POST_TYPE === $w[2]; } ) );
+ck( 'a mentor\'s lock held elsewhere: that unit is refused wpcpm_mrec_locked, nothing of it is written, and the other unit is', array( $held_apply['refused'], $held_apply['mentors_written'], WPCPM_Mentor_Records::find_by_key( 'recMNTA000000000A', true ), count( $held_mentor_writes ), WPCPM_Mentor_Records::find_by_key( rid( 'M', 945 ) ) > 0, count( WPCPM_Institution_Audit::entries_for_mentor_rec( 'recMNTA000000000A', 0 ) ) ), array( array( 'recMNTA000000000A' => 'wpcpm_mrec_locked' ), 1, 0, 1, true, 0 ) );
+ck( 'and the holder\'s lock is left as it was', WPCPM_Lock::$held, array( 'wpcpm_mrec_recMNTA000000000A' => $mrec_token ) );
+WPCPM_Lock::release( 'wpcpm_mrec_recMNTA000000000A', $mrec_token );
+ck( 'once it is let go, the next apply writes it', array( WPCPM_People_Fill::apply( $held_plan )['mentors_written'], WPCPM_Mentor_Records::find_by_key( 'recMNTA000000000A' ) > 0 ), array( 1, true ) );
 
 // A mentor record whose history row the log refuses is put back (item 47).
 $m_rows = array( 'mentors' => array( rid( 'M', 941 ) => mrow( 941, array( 'Full Name' => 'Mentor C', 'Email' => 'put.back@example.org', 'Status' => 'Active' ) ) ) );
@@ -2965,6 +3192,32 @@ ksort( $pm_after );
 ck( 'a mentor write the database refuses part way: refused, and the field written before it is put back', array( $pm_apply['refused'], $pm_after === $pm_before, get_post_meta( $pm_post, '_wpcpm_mrec_name', true ) ), array( array( rid( 'M', 961 ) => 'wpcpm_mrec_write' ), true, 'Mentor P' ) );
 ck( 'with no history row', count( WPCPM_Institution_Audit::entries_for_mentor_rec( rid( 'M', 961 ), 0 ) ) - $pm_rows_before, 0 );
 ck( 'and the next apply writes it, with its row', array( WPCPM_People_Fill::apply( $pm_plan_two )['mentors_written'], get_post_meta( $pm_post, '_wpcpm_mrec_name', true ), count( WPCPM_Institution_Audit::entries_for_mentor_rec( rid( 'M', 961 ), 0 ) ) - $pm_rows_before ), array( 1, 'Mentor Q', 1 ) );
+
+// The store's last write is the key: a new mentor whose key write is refused is put back to no meta.
+fresh_site();
+$ns_key = rid( 'M', 9962 );
+list( $ns_plan ) = planned( array( 'mentors' => array( $ns_key => mrow( 9962, array( 'Full Name' => 'Mentor S', 'Email' => 'new.stamp@example.org', 'Status' => 'Active' ) ) ) ), $sealer, $fp_extra );
+$GLOBALS['meta_fails_key'] = '_wpcpm_mrec_key';
+$ns_apply = WPCPM_People_Fill::apply( $ns_plan );
+$GLOBALS['meta_fails_key'] = '';
+$ns_posts = get_posts( array( 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => WPCPM_Mentor_Records::ALL_STATUSES, 'title' => $ns_key, 'fields' => 'ids', 'numberposts' => -1 ) );
+$ns_post = $ns_posts[0] ?? 0;
+ck( 'a new mentor whose last write, its key, is refused leaves its post with no meta and no readable record', array( $ns_apply['refused'], 0 !== $ns_post, $GLOBALS['rows'][ $ns_post ] ?? array(), WPCPM_Mentor_Records::get( $ns_post ) ), array( array( $ns_key => 'wpcpm_mrec_write' ), true, array(), null ) );
+
+// The completion stamp is the fill's own, written after the history row. Refused, nothing is put back: the record
+// reads as made, with no stamp, and the next fill finishes it by that row rather than writing a second one.
+fresh_site();
+$nt_key = rid( 'M', 9963 );
+list( $nt_plan ) = planned( array( 'mentors' => array( $nt_key => mrow( 9963, array( 'Full Name' => 'Mentor T', 'Email' => 'refused.stamp@example.org', 'Status' => 'Active' ) ) ) ), $sealer, $fp_extra );
+$GLOBALS['meta_fails_key'] = '_wpcpm_mrec_source';
+$nt_apply = WPCPM_People_Fill::apply( $nt_plan );
+$GLOBALS['meta_fails_key'] = '';
+$nt_post = WPCPM_Mentor_Records::find_by_key( $nt_key );
+$nt_rows = WPCPM_Institution_Audit::entries_for_mentor_rec( $nt_key, 0 );
+ck( 'a new mentor whose stamp write is refused stays readable and unstamped, with its one "made" row naming every field but the stamp', array( $nt_apply['refused'], $nt_apply['mentors_written'], WPCPM_Mentor_Records::get( (int) $nt_post )['name'] ?? null, get_post_meta( (int) $nt_post, '_wpcpm_mrec_source', true ), count( $nt_rows ), $nt_rows[0]['data']['fields'] ?? null ), array( array( $nt_key => 'wpcpm_mrec_write' ), 0, 'Mentor T', '', 1, array_values( array_diff( array_keys( WPCPM_Mentor_Records::FIELDS ), array( 'source' ) ) ) ) );
+$nt_retry = WPCPM_People_Fill::apply( $nt_plan );
+$nt_posts = get_posts( array( 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => WPCPM_Mentor_Records::ALL_STATUSES, 'title' => $nt_key, 'fields' => 'ids', 'numberposts' => -1 ) );
+ck( 'and a retry finishes it on the same post, stamped, with no second row', array( $nt_retry['mentors_written'], $nt_retry['refused'], $nt_posts, get_post_meta( (int) $nt_post, '_wpcpm_mrec_source', true )['hash'] ?? null, count( WPCPM_Institution_Audit::entries_for_mentor_rec( $nt_key, 0 ) ) ), array( 1, array(), array( $nt_post ), $nt_plan['mentors'][ $nt_key ]['hash'], 1 ) );
 
 echo "\n=== Fix round 1: two units, one post, and the post's own unit keeps it (item 119) ===\n";
 
@@ -3155,6 +3408,29 @@ WPCPM_Enrollments::remove( rid( 'R', 903 ), 0 );
 WPCPM_Lock::$takes = array();
 $removed_apply     = WPCPM_People_Fill::apply( $fill_plan );
 ck( 'a removed unit is counted removed, not unchanged, and costs no lock', array( $removed_apply['removed'] ?? null, $removed_apply['unchanged'], person_takes() ), array( 1, 6, array() ) );
+
+// An enrollment erased on the site: its base row still holds the person and has changed, yet the fill passes over it
+// under the person's lock, counts it unchanged, and writes nothing of it back.
+files_site( $files_option );
+WPCPM_People_Fill::apply( $fill_plan );
+$erased_post = WPCPM_Enrollments::find_by_key( rid( 'R', 901 ) );
+// The store erases only under an erasure's mark, which the privacy tools read, and this part of the suite runs
+// without them: the enrollment is erased by what the store's erase writes under its lock (`erase_locked()`).
+$erased_by   = new ReflectionMethod( 'WPCPM_Enrollments', 'erase_locked' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$erased_by->setAccessible( true );
+}
+$erased_said = $erased_by->invoke( null, WPCPM_Enrollments::get( $erased_post ), 0 );
+$erased_rows = $fill_rows;
+$erased_rows['reports'][ rid( 'R', 901 ) ]['fields']['Hours'] = 18;
+list( $erased_plan ) = planned( $erased_rows, $sealer, $fp_extra );
+$erased_meta       = $GLOBALS['rows'][ $erased_post ];
+$GLOBALS['writes'] = array();
+WPCPM_Lock::$takes = array();
+$erased_apply      = WPCPM_People_Fill::apply( $erased_plan );
+ck( 'an enrollment erased on the site, its base row changed and still holding the person: passed over under the person\'s lock, counted unchanged, nothing of it written back',
+	array( is_array( $erased_said ), $erased_apply['written'], $erased_apply['unchanged'], $erased_apply['removed'], $erased_apply['refused'], person_takes(), $GLOBALS['rows'][ $erased_post ] === $erased_meta, enrollment_of( rid( 'R', 901 ) )['name'] ?? null ),
+	array( true, 0, 7, 0, array(), array( 'wpcpm_person_901' ), true, 'Erased' ) );
 
 // The lock order when the post's account comes first: the account is gone from the plan, the address remains.
 files_site( $files_option );
@@ -3883,7 +4159,7 @@ if ( ! class_exists( 'WPCPM_People_Move' ) ) {
 // (`local` is a rehearsal copy, where nothing is fetched), the temporary folder and the fetch itself, recorded.
 if ( true ) {
 	function wp_get_environment_type() { return isset( $GLOBALS['a16_env'] ) ? $GLOBALS['a16_env'] : 'local'; }
-	function get_temp_dir() { return rtrim( sys_get_temp_dir(), '/' ) . '/'; }
+	function get_temp_dir() { return rtrim( sys_get_temp_dir(), '/\\' ) . '/'; }
 	function wp_delete_file( $path ) { if ( 0 === strpos( (string) $path, get_temp_dir() ) && is_file( $path ) ) { unlink( $path ); } }
 	function wp_safe_remote_get( $url, $args = array() ) { wp_called( 'wp_safe_remote_get' ); return new WP_Error( 'no_network', 'No network in a suite.' ); }
 	function wp_remote_retrieve_response_code( $response ) { return 0; }
@@ -5837,6 +6113,47 @@ $wr_state = array( 'phase' => 'record' );
 a16_run( $wr_state );
 ck( 'a file stored before the fill reaches its enrollment through the staged page: the enrollment of the report row holds it, under its column', array( a16_over( $wr_state ), WPCPM_People_Fill::runs()[0]['complete'] ?? null, enrollment_of( rid( 'R', 7703 ) )['files'] ?? null ), array( true, true, array( $a16_file => array( array( 'airtable' => 'attA16FILE0000001', 'attachment' => 91, 'name' => 'style.png' ) ) ) ) );
 
+echo "\n=== A page the file list's lock refused is read again ===\n";
+
+// A tick lists the files of the Students Reports page it read: with the list's lock held by another request, the page is
+// neither counted nor passed. The offset stays, and the next tick reads that page again and lists its file.
+a16_world();
+$busy_file = 'attA16BUSY0000001';
+$GLOBALS['a16_tables']['tblA16REPORTS001'][0]['fields'][ $a16_file ] = array( wr_attachment( $busy_file, 'busy' ) );
+$busy_state = array( 'phase' => 'record' );
+$busy_lock  = WPCPM_Lock::take( WPCPM_People_Files::LOCK, 120 );
+
+for ( $busy_i = 0; $busy_i < 12 && ( ! isset( $busy_state['record']['table'] ) || 'reports' !== $busy_state['record']['table'] ); $busy_i++ ) {
+	a16_tick( $busy_state );
+}
+
+$busy_before = array( $busy_state['record']['table'], $busy_state['record']['offset'], $busy_state['record']['page'], $busy_state['record']['reads']['reports'] ?? null );
+$busy_answer = a16_tick( $busy_state );
+$busy_after  = array( $busy_state['record']['table'], $busy_state['record']['offset'], $busy_state['record']['page'], $busy_state['record']['reads']['reports'] ?? null );
+$busy_listed = array_keys( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? array() );
+WPCPM_Lock::release( WPCPM_People_Files::LOCK, $busy_lock );
+$busy_next = a16_tick( $busy_state );
+
+ck(
+	'a Students Reports page whose files the list\'s busy lock refused is not counted or passed: the table, offset and page stay, nothing is listed, and the next tick reads that page again and lists its file',
+	array( $busy_answer, $busy_after === $busy_before, $busy_listed, $busy_next, $busy_state['record']['offset'], $busy_state['record']['page'], array_keys( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? array() ), array_values( array_filter( array_map( static function ( $r ) { return $r[0] . ' ' . $r[1]; }, a16_reads( $GLOBALS['a16_at'] ) ), static function ( $r ) { return 0 === strpos( $r, 'tblA16REPORTS001' ); } ) ) ),
+	array( true, true, array(), true, 'off2', 1, array( $busy_file ), array( 'tblA16REPORTS001 ', 'tblA16REPORTS001 ' ) )
+);
+ck( 'and the tick\'s read went to Airtable twice for that page: the files list holds it once', count( array_keys( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? array() ) ), 1 );
+
+// The command's reader: the same refusal ends the run short, with the sentence for a fill that holds the lock, nothing written.
+a17b_world();
+$GLOBALS['a16_tables']['tblA16REPORTS001'][0]['fields'][ $a16_file ] = array( wr_attachment( $busy_file, 'busy' ) );
+$busy_lock = WPCPM_Lock::take( WPCPM_People_Files::LOCK, 120 );
+$busy_run  = a17b_run();
+WPCPM_Lock::release( WPCPM_People_Files::LOCK, $busy_lock );
+
+ck(
+	'the command, its Students Reports page refused by the list\'s busy lock, ends short and says a fill is running; nothing of it is written',
+	array( a17b_of( $busy_run, 'complete' ), a17b_of( $busy_run, 'error' ), array_key_exists( WPCPM_People_Files::OPT, $GLOBALS['opts'] ), in_array( 'reports', (array) ( a17b_of( $busy_run, 'run' )['short'] ?? array() ), true ) ),
+	array( false, 'The list of stored files is busy. Wait until it finishes, then run the command again.', false, true )
+);
+
 echo "\n=== The wave's review: an address trimmed of zero-width characters (B2) ===\n";
 
 fresh_site();
@@ -6065,8 +6382,9 @@ foreach ( array( 'before history', 'after history' ) as $stop_at ) {
 	if ( 'before history' === $stop_at ) {
 		$GLOBALS['on_audit_insert'] = $stop_fill;
 	} else {
-		$GLOBALS['after_meta_update'] = static function ( $id, $key ) use ( $stop_fill ) {
-			if ( WPCPM_Institution_Audit::META_MENTOR_REC === $key ) {
+		// After the history row's last write: since eraser fix 7 its words, written after the key that lists it.
+		$GLOBALS['after_post_update'] = static function ( $id ) use ( $stop_fill ) {
+			if ( '' !== (string) get_post_meta( $id, WPCPM_Institution_Audit::META_MENTOR_REC, true ) ) {
 				$stop_fill();
 			}
 		};
@@ -6077,12 +6395,85 @@ foreach ( array( 'before history', 'after history' ) as $stop_at ) {
 	} catch ( RuntimeException $e ) {
 		$stopped = true;
 	}
-	unset( $GLOBALS['after_meta_update'], $GLOBALS['on_audit_insert'] );
+	unset( $GLOBALS['after_meta_update'], $GLOBALS['after_post_update'], $GLOBALS['on_audit_insert'] );
 	ck( $stop_at . ': changed fields have no completion stamp', array( $stopped, get_post_meta( $interrupted_post, WPCPM_Mentor_Records::META_NAME, true ), get_post_meta( $interrupted_post, WPCPM_Mentor_Records::META_SOURCE, true ), count( WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0 ) ) - $history_before ), array( true, 'Mentor Cedar', '', 'after history' === $stop_at ? 1 : 0 ) );
 	$retried = WPCPM_People_Fill::apply( $interrupted_plan );
 	ck( $stop_at . ': retry finishes the same record with exactly one history row', array( $retried['mentors_written'], $retried['unchanged'], WPCPM_Mentor_Records::find_by_key( 'recFILL0000000001' ), get_post_meta( $interrupted_post, WPCPM_Mentor_Records::META_SOURCE, true )['hash'] ?? null, count( WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0 ) ) - $history_before ), array( 1, 0, $interrupted_post, $interrupted_plan['mentors']['recFILL0000000001']['hash'], 1 ) );
 	ck( $stop_at . ': a completed retry is unchanged on the next fill', WPCPM_People_Fill::apply( $interrupted_plan )['unchanged'], 1 );
 }
+
+// Eraser fix 7: a request stopped right after the key that lists the history row, before the rest of the row, leaves a
+// row listed that holds no kind, no words and no data; the retry writes the whole row beside it and finishes the record.
+fresh_site();
+$cut_rows = array( 'mentors' => array( 'recFILL0000000001' => array( 'id' => 'recFILL0000000001', 'fields' => array( 'Full Name' => 'Mentor Willow', 'Email' => 'willow@example.org', 'Status' => 'Active' ) ) ) );
+list( $cut_first ) = planned( $cut_rows, $sealer, $fp_extra );
+WPCPM_People_Fill::apply( $cut_first );
+$cut_post = WPCPM_Mentor_Records::find_by_key( 'recFILL0000000001' );
+$cut_rows['mentors']['recFILL0000000001']['fields']['Full Name'] = 'Mentor Cedar';
+list( $cut_plan ) = planned( $cut_rows, $sealer, $fp_extra );
+$cut_before = count( WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0 ) );
+$GLOBALS['after_meta_update'] = static function ( $id, $key ) {
+	if ( WPCPM_Institution_Audit::META_MENTOR_REC === $key ) {
+		throw new RuntimeException( 'The request stopped.' );
+	}
+};
+$cut_stopped = false;
+try {
+	WPCPM_People_Fill::apply( $cut_plan );
+} catch ( RuntimeException $e ) {
+	$cut_stopped = true;
+}
+unset( $GLOBALS['after_meta_update'] );
+// Since eraser fix 7b the history passes over a row with no kind or no data; the erasure's lookup (`$every`) lists it.
+$cut_every = static function () {
+	return WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0, true );
+};
+$cut_listed = static function () {
+	return WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0 );
+};
+$cut_left = array_slice( $cut_every(), 0, count( $cut_every() ) - $cut_before );
+ck( 'stopped right after the history key: one row left, holding no kind, no words and no data, found by its key by the erasure\'s lookup and passed over by the history, and the record not stamped', array( $cut_stopped, array_map( static function ( $e ) { return array( $e['kind'], $e['message'], $e['data'] ); }, $cut_left ), count( $cut_listed() ) - $cut_before, get_post_meta( $cut_post, WPCPM_Mentor_Records::META_SOURCE, true ) ), array( true, array( array( '', '', array() ) ), 0, '' ) );
+$cut_retried = WPCPM_People_Fill::apply( $cut_plan );
+$cut_new     = array_slice( $cut_every(), 0, count( $cut_every() ) - $cut_before );
+ck( 'and the retry finishes the record with one whole row beside the cut one, listing the name the stopped fill changed; the history lists the whole row alone', array( $cut_retried['mentors_written'], get_post_meta( $cut_post, WPCPM_Mentor_Records::META_SOURCE, true )['hash'] ?? null, array_map( static function ( $e ) { return array( $e['kind'], $e['data']['fields'] ?? null ); }, $cut_new ), array_map( static function ( $e ) { return array( $e['kind'], $e['data']['fields'] ?? null ); }, array_slice( $cut_listed(), 0, count( $cut_listed() ) - $cut_before ) ) ), array( 1, $cut_plan['mentors']['recFILL0000000001']['hash'], array( array( 'mentor_rec_changed', array( 'name' ) ), array( '', null ) ), array( array( 'mentor_rec_changed', array( 'name' ) ) ) ) );
+
+// Eraser fix 7b (the review's finding 2): a new mentor record whose first history row was cut right after its key is
+// recorded as made on the retry, as one whose fill stopped before the row is: the cut row is no history.
+$made_after = array();
+foreach ( array( 'after the key', 'before the row' ) as $made_case ) {
+	fresh_site();
+	$made_rows = array( 'mentors' => array( 'recFILL0000000001' => array( 'id' => 'recFILL0000000001', 'fields' => array( 'Full Name' => 'Mentor Rowan', 'Email' => 'rowan@example.org', 'Status' => 'Active' ) ) ) );
+	list( $made_plan ) = planned( $made_rows, $sealer, $fp_extra );
+	if ( 'after the key' === $made_case ) {
+		$GLOBALS['after_meta_update'] = static function ( $id, $key ) {
+			if ( WPCPM_Institution_Audit::META_MENTOR_REC === $key ) {
+				throw new RuntimeException( 'The request stopped.' );
+			}
+		};
+	} else {
+		$GLOBALS['on_audit_insert'] = static function () {
+			throw new RuntimeException( 'The request stopped.' );
+		};
+	}
+	try {
+		WPCPM_People_Fill::apply( $made_plan );
+	} catch ( RuntimeException $e ) {
+		unset( $e );
+	}
+	unset( $GLOBALS['after_meta_update'], $GLOBALS['on_audit_insert'] );
+	$made_retry               = WPCPM_People_Fill::apply( $made_plan );
+	$made_after[ $made_case ] = array(
+		$made_retry['mentors_written'],
+		array_map( static function ( $e ) { return array( $e['kind'], $e['data']['fields'] ?? null ); }, WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0 ) ),
+		count( WPCPM_Institution_Audit::entries_for_mentor_rec( 'recFILL0000000001', 0, true ) ),
+	);
+}
+ck( 'a new mentor record whose first history row was cut right after its key: the retry writes the made row, every field listed, as for one stopped before the row; the cut row is left, found by the erasure\'s lookup alone',
+	array( $made_after['after the key'][0], $made_after['after the key'][1], $made_after['after the key'][1] === $made_after['before the row'][1], $made_after['after the key'][2], $made_after['before the row'][2] ),
+	array( 1, $made_after['before the row'][1], true, 2, 1 ) );
+ck( 'and that made row is one row of the changing kind, listing more fields than the name',
+	array( count( $made_after['before the row'][1] ), $made_after['before the row'][1][0][0] ?? null, count( (array) ( $made_after['before the row'][1][0][1] ?? array() ) ) > 1 ),
+	array( 1, 'mentor_rec_changed', true ) );
 
 echo "\n=== A retried mentor fill names what the stopped fill changed ===\n";
 
@@ -6092,8 +6483,9 @@ $kept_stops = static function ( $stop_at ) {
 	if ( 'before history' === $stop_at ) {
 		$GLOBALS['on_audit_insert'] = $stop_fill;
 	} else {
-		$GLOBALS['after_meta_update'] = static function ( $id, $key ) use ( $stop_fill ) {
-			if ( WPCPM_Institution_Audit::META_MENTOR_REC === $key ) {
+		// After the history row's last write: since eraser fix 7 its words, written after the key that lists it.
+		$GLOBALS['after_post_update'] = static function ( $id ) use ( $stop_fill ) {
+			if ( '' !== (string) get_post_meta( $id, WPCPM_Institution_Audit::META_MENTOR_REC, true ) ) {
 				$stop_fill();
 			}
 		};
@@ -6105,7 +6497,7 @@ $kept_apply = static function ( array $plan ) {
 	} catch ( RuntimeException $e ) {
 		$GLOBALS['kept_stopped'] = true;
 	}
-	unset( $GLOBALS['after_meta_update'], $GLOBALS['on_audit_insert'] );
+	unset( $GLOBALS['after_meta_update'], $GLOBALS['after_post_update'], $GLOBALS['on_audit_insert'] );
 };
 
 foreach ( array( 'before history', 'after history' ) as $stop_at ) {
@@ -6274,6 +6666,553 @@ foreach ( array( 'retry', 'refused retry' ) as $copy_how ) {
 		ck( 'a copy short of a field, retry: finished with one row naming the name, no copy left', array( $copy_answer['mentors_written'], in_array( 'name', (array) end( $copy_all ), true ), count( $copy_all ), $copy_kept( $copy_post ) ), array( 1, true, 2, '' ) );
 	}
 }
+
+echo "\n=== The site keeps the record: the fill refuses (People R2) ===\n";
+
+// The reader and the switch's stamp, loaded here and not before: every check above ran without them.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+
+a17b_world();
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = true;
+$site_runs_before = $GLOBALS['opts'][ WPCPM_People_Fill::OPT_RUNS ] ?? null;
+$site_opts_before = $GLOBALS['opts'];
+WPCPM_Lock::$takes = array();
+$site_line         = "The site keeps the students' and mentors' record since the switch. Nothing was read.";
+$site_fill         = a17b_run();
+$site_remove       = a17b_run( array( 'remove' => rid( 'R', 7701 ), 'yes' => true, 'actor' => 0 ), null );
+ck( 'in site mode run() with a client answers wpcpm_fill_site_mode with the site\'s sentence, asks the client nothing, takes no lock and writes nothing',
+	array( $site_fill instanceof WP_Error ? array( $site_fill->get_error_code(), $site_fill->get_error_message() ) : $site_fill, $GLOBALS['a16_at']->requests, WPCPM_Lock::$takes, $GLOBALS['opts'][ WPCPM_People_Fill::OPT_RUNS ] ?? null, $GLOBALS['opts'] === $site_opts_before ),
+	array( array( 'wpcpm_fill_site_mode', $site_line ), array(), array(), $site_runs_before, true ) );
+ck( 'in site mode a removal answers the same, and removes nothing',
+	array( $site_remove instanceof WP_Error ? array( $site_remove->get_error_code(), $site_remove->get_error_message() ) : $site_remove, WPCPM_Lock::$takes, $GLOBALS['opts'] === $site_opts_before ),
+	array( array( 'wpcpm_fill_site_mode', $site_line ), array(), true ) );
+// With the seventh step stamped and the UTC form's class not loaded, the sentence says the switch in place of a time:
+// the UTC form is written in one place only.
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) );
+$site_stamped = a17b_run();
+ck( 'in site mode with the step stamped and the UTC form\'s class not loaded, the sentence says the switch in place of a time',
+	array( class_exists( 'WPCPM_People_Move_Card', false ), $site_stamped instanceof WP_Error ? $site_stamped->get_error_message() : $site_stamped ),
+	array( false, $site_line ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] );
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] );
+
+echo "\n=== The fill with no compare option writes what it wrote before (People R2) ===\n";
+
+/** Start a recording of every write: posts, meta and the lock's takes and releases, options, and the accounts. */
+function cmp_record_start() {
+	$GLOBALS['recording'] = array();
+	$GLOBALS['opt_log']   = array();
+	$GLOBALS['writes']    = array();
+	$GLOBALS['cmp_umeta'] = $GLOBALS['umeta'];
+	WPCPM_Lock::$takes    = array();
+	WPCPM_Lock::$extends  = array();
+	WPCPM_Lock::$ttls     = array();
+}
+
+/** End the recording: what was written, in order, and whether any account's meta changed. */
+function cmp_record_stop() {
+	$recorded = array(
+		'recording' => $GLOBALS['recording'],
+		'options'   => (array) $GLOBALS['opt_log'],
+		'writes'    => $GLOBALS['writes'],
+		'umeta'     => $GLOBALS['umeta'] === $GLOBALS['cmp_umeta'],
+	);
+	unset( $GLOBALS['recording'] );
+	return $recorded;
+}
+
+// One whole fill of both groups, recorded: every post and meta write with its values, each lock taken and let go,
+// each option written, the lines printed, the requests made and the lock's lifetimes. Its digest was taken on the
+// code as it stood before run() learned to compare, so a fill with no compare option is pinned to make the same writes
+// in the same order. It was taken again when each mentor's completion stamp moved after its history row: the recording
+// differs from the one before only in that stamp's place and in the row's `fill_hash`.
+a17b_world();
+cmp_record_start();
+$off_one                  = a17b_run();
+$off_recorded             = cmp_record_stop();
+$off_recorded['lines']    = preg_replace( '/^Time taken: \d+ seconds?$/', 'Time taken: N seconds', (array) a17b_of( $off_one, 'lines' ) );
+$off_recorded['reads']    = a16_reads( $GLOBALS['a16_at'] );
+$off_recorded['ttls']     = WPCPM_Lock::$ttls;
+$off_recorded['extends']  = WPCPM_Lock::$extends;
+$off_recorded['handed']   = count( WPCPM_People_Parity::$handed );
+$off_recorded['complete'] = a17b_of( $off_one, 'complete' );
+// The file list's own lock, taken, moved on and let go around each write of the list, is the one line the old recording
+// lacks: the recording is compared without it, and the lock is pinned apart.
+$without_files_lock = static function ( $value ) use ( &$without_files_lock ) {
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+
+	$kept = array();
+
+	foreach ( $value as $key => $item ) {
+		if ( WPCPM_People_Files::LOCK === $key || WPCPM_People_Files::LOCK === $item || ( is_array( $item ) && ( ( isset( $item[1] ) && WPCPM_People_Files::LOCK === $item[1] ) || ( isset( $item[0] ) && WPCPM_People_Files::LOCK === $item[0] ) ) ) ) {
+			continue;
+		}
+
+		$kept[ $key ] = $without_files_lock( $item );
+	}
+
+	return array() !== $value && array_keys( $value ) === range( 0, count( $value ) - 1 ) ? array_values( $kept ) : $kept;
+};
+ck( 'a whole fill with no compare option makes the writes, reads and lines it made before the comparing fill was added, in the same order, bar the file list\'s own lock',
+	hash( 'sha256', (string) json_encode( $without_files_lock( array_merge( $off_recorded, array( 'recording' => fix7_rows_as_before( $off_recorded['recording'] ), 'writes' => fix7_rows_as_before( $off_recorded['writes'] ) ) ) ) ) ),
+	'350629a87b5050d462b8caf1336acc6b034e4cb0e4a21a8f2ca3d5c320a98a71' );
+ck( 'and the file list\'s lock is taken and let go in that recording, once each',
+	array(
+		count( array_filter( $off_recorded['recording'], static function ( $e ) { return is_array( $e ) && 'take' === $e[0] && WPCPM_People_Files::LOCK === $e[1]; } ) ),
+		count( array_filter( $off_recorded['recording'], static function ( $e ) { return is_array( $e ) && 'release' === $e[0] && WPCPM_People_Files::LOCK === $e[1]; } ) ),
+	),
+	array( 1, 1 ) );
+ck( 'and that recording is of a fill that wrote: posts, meta, the run row, the list view and the files\' list',
+	array( $off_recorded['complete'], count( $off_recorded['recording'] ) > 20, in_array( array( 'update', WPCPM_People_Fill::OPT_RUNS ), $off_recorded['options'], true ), in_array( array( 'update', WPCPM_People_Views::OPT_LIST ), $off_recorded['options'], true ), in_array( array( 'update', WPCPM_People_Files::OPT ), $off_recorded['options'], true ) ),
+	array( true, true, true, true, true ) );
+
+echo "\n=== The comparing fill: it reads and plans as a fill does, and writes nothing (People R2) ===\n";
+
+/** One comparing run with the suite's client; what it answered. */
+function cmp_run( array $extra = array() ) {
+	return a17b_run( array_merge( array( 'compare' => true ), $extra ) );
+}
+
+/** The counts of a compare, or what it was when it is not one. */
+function cmp_counts( $answer ) {
+	return is_array( $answer ) ? array( $answer['complete'] ?? null, $answer['changed'] ?? null, $answer['new'] ?? null, $answer['gone'] ?? null, $answer['keys'] ?? null ) : a17b_of( $answer, 'complete' );
+}
+
+// A whole fill first, so the record holds what Airtable holds and the files' list every attachment it names; then the
+// syncs' staging planted, so a touch of it would show.
+a17b_world();
+a17b_run();
+$cmp_staged   = $a17b_plant();
+$cmp_runs     = WPCPM_People_Fill::runs();
+$cmp_record   = record_state();
+$cmp_opts     = $GLOBALS['opts'];
+$cmp_reads_at = count( $GLOBALS['a16_at']->requests );
+WPCPM_People_Parity::$handed = array();
+cmp_record_start();
+$cmp_same     = cmp_run();
+$cmp_recorded = cmp_record_stop();
+ck( 'rows equal to the stored record: complete, nothing changed, nothing new, nothing gone, no keys', cmp_counts( $cmp_same ), array( true, 0, 0, 0, array() ) );
+ck( 'the answer holds complete, changed, new, gone, keys and seconds, and nothing else; seconds a whole number',
+	array( is_array( $cmp_same ) ? array_keys( $cmp_same ) : $cmp_same, is_int( $cmp_same['seconds'] ?? null ) && $cmp_same['seconds'] >= 0 ),
+	array( array( 'complete', 'changed', 'new', 'gone', 'keys', 'seconds' ), true ) );
+ck( 'the recording of its writes holds the fill\'s lock, taken and let go, and nothing else: no post, no meta, no option, no account',
+	array( $cmp_recorded['recording'], $cmp_recorded['options'], $cmp_recorded['writes'], $cmp_recorded['umeta'] ),
+	array( array( array( 'take', 'wpcpm_people_fill', true ), array( 'release', 'wpcpm_people_fill' ) ), array(), array(), true ) );
+ck( 'no run row, no report of differences, no files listed, no list view or code columns stored: every option, the staging among them, and the record as they were',
+	array( WPCPM_People_Fill::runs() === $cmp_runs, WPCPM_People_Parity::$handed, ( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? null ) === ( $cmp_opts[ WPCPM_People_Files::OPT ] ?? 'none' ), $GLOBALS['opts'] === $cmp_opts, array_intersect_key( $GLOBALS['opts'], array_flip( stage_names() ) ) === $cmp_staged, record_state() == $cmp_record, WPCPM_Lock::$held ),
+	array( true, array(), true, true, true, true, array() ) );
+ck( 'it reads what a fill reads: every page of the four tables, the linked names once each, the schema once, and nothing but reads',
+	array( array_map( static function ( $r ) { return $r[0] . ' ' . $r[1]; }, array_slice( a16_reads( $GLOBALS['a16_at'] ), -9 ) ), count( $GLOBALS['a16_at']->requests ) - $cmp_reads_at, array_values( array_diff( array_unique( array_column( $GLOBALS['a16_at']->requests, 0 ) ), array( 'fetch_page' ) ) ) ),
+	array( array( 'tblA16STUDENTS01 ', 'tblA16STUDENTS01 off2', 'tblA16REPORTS001 ', 'tblA16REPORTS001 off2', 'tblA16FEEDBACK01 ', 'tblA16MENTORS001 ', 'tblA16MENTORS001 off2', 'tblA16LANGUAGES1 ', 'tblA17COUNTRIES1 ' ), 9, array() ) );
+ck( 'its lock is the fill\'s, taken for the fill\'s two minutes and extended as a fill\'s, never for the closing ten',
+	array( array_values( array_filter( WPCPM_Lock::$take_ttls, static function ( $t ) { return 'wpcpm_people_fill' === $t[0]; } ) )[ count( array_filter( WPCPM_Lock::$take_ttls, static function ( $t ) { return 'wpcpm_people_fill' === $t[0]; } ) ) - 1 ] ?? null, array_values( array_unique( array_column( WPCPM_Lock::$ttls, 1 ) ) ) ),
+	array( array( 'wpcpm_people_fill', 120 ), array( 120 ) ) );
+
+// One cell changed in Airtable, then a mentor's, then a new Students row.
+$GLOBALS['a16_tables']['tblA16REPORTS001'][0]['fields']['Hours'] = 40;
+$cmp_one = cmp_run();
+ck( 'one cell of a Students Reports row changed: changed 1, its unit\'s key in keys', cmp_counts( $cmp_one ), array( true, 1, 0, 0, array( rid( 'R', 7701 ) ) ) );
+$GLOBALS['a16_tables']['tblA16MENTORS001'][0]['fields']["Anything else you\xE2\x80\x99d like us to know?"] = 'Glad to help again.';
+$cmp_two = cmp_run();
+ck( 'and a mentor\'s cell: changed 2, the keys in key order', cmp_counts( $cmp_two ), array( true, 2, 0, 0, array( rid( 'M', 8801 ), rid( 'R', 7701 ) ) ) );
+$GLOBALS['a16_tables']['tblA16STUDENTS01'][] = srow( 7704, array( 'Email' => 'tick.four@example.org', 'Status' => 'Developer Track', 'Full Name' => 'Student D' ) );
+$cmp_new     = cmp_run();
+$cmp_new_key = is_array( $cmp_new ) ? (string) ( $cmp_new['keys'][2] ?? '' ) : '';
+ck( 'and a new Students row: new 1, its key after the changed ones', array( cmp_counts( $cmp_new ), 1 === preg_match( '/^rec[A-Z0-9]{14}$/', $cmp_new_key ), in_array( $cmp_new_key, array( rid( 'S', 7704 ), rid( 'R', 7704 ) ), true ) ), array( array( true, 2, 1, 0, array( rid( 'M', 8801 ), rid( 'R', 7701 ), $cmp_new_key ) ), true, true ) );
+ck( 'and still nothing written: the record, the runs and every option as they were', array( record_state() == $cmp_record, WPCPM_People_Fill::runs() === $cmp_runs, $GLOBALS['opts'] === $cmp_opts ), array( true, true, true ) );
+
+// The stored author is not the planned account: changed, though the hash is the same.
+a17b_world();
+a17b_run();
+$cmp_post                                 = WPCPM_Enrollments::find_by_key( rid( 'R', 7702 ) );
+$GLOBALS['posts'][ $cmp_post ]['author'] = 4242;
+ck( 'a unit whose stored author is not the planned account counts changed', cmp_counts( cmp_run() ), array( true, 1, 0, 0, array( rid( 'R', 7702 ) ) ) );
+
+// A file stored since the fill wrote the unit: the files' digest differs, so the unit counts changed.
+a17b_world();
+a17b_run();
+$cmp_files = $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? array();
+$cmp_files['attA16FILE0000001']['stored'] = array( 'airtable' => 'attA16FILE0000001', 'attachment' => 91, 'name' => 'style.png' );
+$GLOBALS['opts'][ WPCPM_People_Files::OPT ] = $cmp_files;
+ck( 'a file stored since the unit was written counts changed: the files\' digest is compared too', cmp_counts( cmp_run() ), array( true, 1, 0, 0, array( rid( 'R', 7703 ) ) ) );
+
+// A screenshot added in Airtable since the last fill: not in the hash, not stored, not listed; the compare sees it by
+// its attachment, which the files' list does not hold, and lists nothing itself. A real fill then lists it.
+a17b_world();
+a17b_run();
+$GLOBALS['a16_tables']['tblA16REPORTS001'][0]['fields']['Practical: Style Book - Screenshot'] = array( array( 'id' => 'attA16FILE0000002', 'url' => 'https://v5.airtableusercontent.com/file/a16b', 'filename' => 'added.png', 'type' => 'image/png', 'size' => 10 ) );
+$cmp_files_opt = $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? null;
+$cmp_added     = cmp_run();
+ck( 'an attachment added to a Students Reports cell since the last fill counts changed, and the compare lists nothing',
+	array( cmp_counts( $cmp_added ), ( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? null ) === $cmp_files_opt ),
+	array( array( true, 1, 0, 0, array( rid( 'R', 7701 ) ) ), true ) );
+a17b_run();
+ck( 'and a real fill on the same rows then lists it', array_key_exists( 'attA16FILE0000002', (array) ( $GLOBALS['opts'][ WPCPM_People_Files::OPT ] ?? array() ) ), true );
+
+// A unit the fill would refuse (two live posts) is the report's blocking row, not a change: it is in no count.
+a17b_world();
+WPCPM_Enrollments::insert( array( 'key' => rid( 'R', 7702 ), 'user_id' => 0, 'state' => 'graduated', 'email' => 'tick.two@example.org', 'airtable' => array( 'reports' => rid( 'R', 7702 ) ) ) );
+WPCPM_Enrollments::insert( array( 'key' => rid( 'S', 7702 ), 'user_id' => 0, 'state' => 'enrolled', 'email' => 'second.post@example.org', 'airtable' => array( 'students' => rid( 'S', 7702 ) ) ) );
+ck( 'a unit with two live posts, which the fill refuses: counted neither changed nor new; the units no post holds (two enrollments, three mentors) are new',
+	cmp_counts( cmp_run() ),
+	array( true, 0, 5, 0, array( rid( 'M', 8801 ), rid( 'M', 8802 ), rid( 'M', 8804 ), rid( 'R', 7701 ), rid( 'R', 7703 ) ) ) );
+
+// A row gone from Airtable.
+a17b_world();
+a17b_run();
+$GLOBALS['a16_tables']['tblA16STUDENTS01'] = array_slice( $GLOBALS['a16_tables']['tblA16STUDENTS01'], 0, 2 );
+$GLOBALS['a16_tables']['tblA16REPORTS001'] = array_slice( $GLOBALS['a16_tables']['tblA16REPORTS001'], 0, 2 );
+ck( 'a row gone from Airtable: gone 1, nothing changed or new', cmp_counts( cmp_run() ), array( true, 0, 0, 1, array() ) );
+
+// A short read: incomplete, the rest zero, nothing written.
+a17b_world();
+a17b_run();
+$cmp_opts = $GLOBALS['opts'];
+$GLOBALS['a16_fail']['tblA16REPORTS001@off2'] = array( new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 403): no access', array( 'status' => 403 ) ) );
+$GLOBALS['a16_tables']['tblA16REPORTS001'][0]['fields']['Hours'] = 40;
+$cmp_short = cmp_run();
+ck( 'a short read answers complete false and the rest zero, and writes nothing',
+	array( $cmp_short, $GLOBALS['opts'] === $cmp_opts, WPCPM_Lock::$held ),
+	array( array( 'complete' => false, 'changed' => 0, 'new' => 0, 'gone' => 0, 'keys' => array(), 'seconds' => 0 ), true, array() ) );
+
+// The real sealer seals a code to another value each time; the hash is of the plain code, so nothing moved.
+a17b_world();
+a17b_run();
+$GLOBALS['seal_random'] = true;
+$cmp_salted             = array( cmp_counts( cmp_run() ), cmp_counts( cmp_run() ) );
+unset( $GLOBALS['seal_random'] );
+ck( 'two compares with a sealer that seals the certificate code to another value each time: nothing changed either time',
+	$cmp_salted,
+	array( array( true, 0, 0, 0, array() ), array( true, 0, 0, 0, array() ) ) );
+
+// The first 50 keys only, in key order.
+a17b_world();
+a17b_run();
+for ( $i = 1; $i <= 55; $i++ ) {
+	$GLOBALS['a16_tables']['tblA16STUDENTS01'][] = srow( 7800 + $i, array( 'Email' => 'many.new.' . $i . '@example.org', 'Status' => 'Developer Track', 'Full Name' => 'Student N' ) );
+}
+$cmp_many = cmp_run();
+$cmp_keys = is_array( $cmp_many ) ? (array) $cmp_many['keys'] : array();
+$cmp_sort = $cmp_keys;
+sort( $cmp_sort, SORT_STRING );
+ck( '55 new rows: new 55, and keys holds the first 50 of them, in key order', array( $cmp_many['new'] ?? null, count( $cmp_keys ), $cmp_keys === $cmp_sort ), array( 55, 50, true ) );
+
+// Held by another fill, or the site keeping the record: refused as a fill is, nothing read.
+a17b_world();
+WPCPM_Lock::$held['wpcpm_people_fill'] = $a17b_other;
+$cmp_busy = cmp_run();
+ck( 'the fill\'s lock held elsewhere: wpcpm_fill_running, nothing read', array( a17b_of( $cmp_busy, 'complete' ), $GLOBALS['a16_at']->requests ), array( 'WP_Error wpcpm_fill_running', array() ) );
+WPCPM_Lock::$held = array();
+a17b_world();
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = true;
+$cmp_site = cmp_run();
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] );
+ck( 'in site mode: wpcpm_fill_site_mode, nothing read', array( a17b_of( $cmp_site, 'complete' ), $GLOBALS['a16_at']->requests ), array( 'WP_Error wpcpm_fill_site_mode', array() ) );
+
+// The caller's own lock is held on at each hold of the fill's; a caller that lost it ends the compare.
+a17b_world();
+a17b_run();
+$GLOBALS['cmp_holds'] = 0;
+WPCPM_Lock::$extends  = array();
+$cmp_held             = cmp_run( array( 'hold' => static function () { ++$GLOBALS['cmp_holds']; return true; } ) );
+ck( 'a caller\'s hold is asked at each extend of the fill\'s lock, and the compare ends complete', array( $GLOBALS['cmp_holds'], $GLOBALS['cmp_holds'] === count( array_keys( WPCPM_Lock::$extends, 'wpcpm_people_fill', true ) ), cmp_counts( $cmp_held ) ), array( 9, true, array( true, 0, 0, 0, array() ) ) );
+$GLOBALS['cmp_holds'] = 0;
+$cmp_reads_at         = count( $GLOBALS['a16_at']->requests );
+$cmp_lost             = cmp_run( array( 'hold' => static function () { return ++$GLOBALS['cmp_holds'] < 3; } ) );
+ck( 'a hold that answers false at its third ask: the compare stops there, incomplete, the fill\'s lock let go',
+	array( $cmp_lost, count( $GLOBALS['a16_at']->requests ) - $cmp_reads_at, WPCPM_Lock::$held ),
+	array( array( 'complete' => false, 'changed' => 0, 'new' => 0, 'gone' => 0, 'keys' => array(), 'seconds' => 0 ), 3, array() ) );
+
+$guard_apply = new ReflectionMethod( 'WPCPM_People_Fill', 'apply_mentor_locked' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$guard_apply->setAccessible( true );
+}
+foreach ( array( 'old held', 'new held', 'new missing', 'both missing', 'object row', 'row refused' ) as $case ) {
+	account( 9903, 'original.guard@example.org' );
+	account( 9904, 'target.guard@example.org' );
+	$key = 'mntGUARD000000001';
+	$post = WPCPM_Mentor_Records::fill( array( 'key' => $key, 'state' => 'active', 'user_id' => 9903, 'name' => 'Original Mentor' ), 'original' );
+	$post = $post['post_id'];
+	if ( 'object row' === $case ) {
+		$GLOBALS['rows'][ $post ]['_wpcpm_mrec_answers'] = array( (object) array( 'question' => 'Why', 'answer' => 'Because' ) );
+	}
+	$before = serialize( array( $GLOBALS['posts'], $GLOBALS['rows'] ) );
+	$held = '';
+	if ( false !== strpos( $case, 'held' ) ) {
+		$name = 'wpcpm_account_delete_' . ( 'old held' === $case ? 9903 : 9904 );
+		$held = WPCPM_Lock::take( $name, 30 );
+	} elseif ( false !== strpos( $case, 'missing' ) || 'object row' === $case ) {
+		unset( $GLOBALS['users'][9904] );
+
+		if ( 'both missing' === $case || 'object row' === $case ) {
+			unset( $GLOBALS['users'][9903] );
+		}
+	}
+	if ( 'row refused' === $case ) {
+		$GLOBALS['insert_fails_type'] = WPCPM_Institution_Audit::POST_TYPE;
+	}
+	$GLOBALS['recording'] = array();
+	$answer = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+	WPCPM_Mentor_Records::with_lock( $key, static function () use ( $guard_apply, $key, $post, &$answer ) {
+		$guard_apply->invokeArgs( null, array( $key, array( 'key' => $key, 'state' => 'active', 'user_id' => 9904, 'name' => 'Target Mentor' ), 'changed', array( 'post' => $post ), &$answer ) );
+	} );
+	$GLOBALS['insert_fails_type'] = '';
+	if ( '' !== $held ) {
+		WPCPM_Lock::release( $name, $held );
+	}
+	ck( 'a mentor fill protects both authors and its rollback: ' . $case, array( $answer['refused'], $answer['mentors_written'], array( $GLOBALS['posts'], $GLOBALS['rows'] ) == unserialize( $before ), WPCPM_Lock::$held ), array( array( $key => false !== strpos( $case, 'held' ) ? 'wpcpm_mrec_locked' : 'wpcpm_mrec_write' ), 0, true, array() ) );
+	if ( 'row refused' !== $case ) {
+		ck( 'a mentor fill refused before any write makes no post or meta write and leaves its author: ' . $case, array( array_values( array_filter( $GLOBALS['recording'], static function ( $entry ) { return in_array( $entry[0], array( 'add_post_meta', 'update_post_meta', 'delete_post_meta', 'wp_update_post' ), true ); } ) ), (int) get_post( $post )->post_author ), array( array(), 9903 ) );
+	}
+	$GLOBALS['recording'] = null;
+	unset( $GLOBALS['posts'][$post], $GLOBALS['rows'][$post] );
+}
+
+foreach ( array( 0, 9904 ) as $target ) {
+	foreach ( array( false, true ) as $refuse_row ) {
+		account( 9903, 'departed.mentor@example.org' );
+		account( 9904, 'target.mentor@example.org' );
+		$key = 'mntORPHAN00000001';
+		$made = WPCPM_Mentor_Records::fill( array( 'key' => $key, 'state' => 'active', 'user_id' => 9903, 'name' => 'Original Mentor' ), 'original' );
+		$post = $made['post_id'];
+		$GLOBALS['stale_users'][9903] = get_userdata( 9903 );
+		unset( $GLOBALS['users'][9903] );
+		$guard = WPCPM_Lock::take( 'wpcpm_account_delete_9903', 30 );
+		$saved = serialize( array( $GLOBALS['posts'], $GLOBALS['rows'] ) );
+		$busy = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+		WPCPM_Mentor_Records::with_lock( $key, static function () use ( $guard_apply, $key, $post, $target, &$busy ) {
+			$guard_apply->invokeArgs( null, array( $key, array( 'key' => $key, 'state' => 'active', 'user_id' => $target, 'name' => 'Changed Mentor' ), 'changed', array( 'post' => $post ), &$busy ) );
+		} );
+		ck( 'a dead mentor author still requires its guard: ' . $target . ' ' . (int) $refuse_row, array( $busy['refused'], serialize( array( $GLOBALS['posts'], $GLOBALS['rows'] ) ) === $saved ), array( array( $key => 'wpcpm_mrec_locked' ), true ) );
+		WPCPM_Lock::release( 'wpcpm_account_delete_9903', $guard );
+		$GLOBALS['insert_fails_type'] = $refuse_row ? WPCPM_Institution_Audit::POST_TYPE : '';
+		$GLOBALS['recording'] = array();
+		$answer = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+		WPCPM_Mentor_Records::with_lock( $key, static function () use ( $guard_apply, $key, $post, $target, &$answer ) {
+			$guard_apply->invokeArgs( null, array( $key, array( 'key' => $key, 'state' => 'active', 'user_id' => $target, 'name' => 'Changed Mentor' ), 'changed', array( 'post' => $post ), &$answer ) );
+		} );
+		$GLOBALS['insert_fails_type'] = '';
+		$dead_writes = array_filter( $GLOBALS['recording'], static function ( $entry ) { return 'wp_update_post' === $entry[0] && 9903 === ( $entry[3]['post_author'] ?? null ); } );
+		ck( 'a mentor moves off a dead author with a safe rollback: ' . $target . ' ' . (int) $refuse_row, array( $answer['refused'], $answer['mentors_written'], (int) get_post( $post )->post_author, get_post_meta( $post, WPCPM_Mentor_Records::FIELDS['name'], true ), count( $dead_writes ), isset( $GLOBALS['stale_users'][9903] ), WPCPM_Lock::$held ), array( $refuse_row ? array( $key => 'wpcpm_mrec_write' ) : array(), $refuse_row ? 0 : 1, $refuse_row ? 0 : $target, $refuse_row ? 'Original Mentor' : 'Changed Mentor', 0, false, array() ) );
+		if ( ! $refuse_row ) {
+			ck( 'moving a dead mentor author is recorded as an account change: ' . $target, in_array( 'user_id', WPCPM_Institution_Audit::entries_for_mentor_rec( $key, 1 )[0]['data']['fields'] ?? array(), true ), true );
+		}
+		$GLOBALS['recording'] = null;
+		unset( $GLOBALS['posts'][$post], $GLOBALS['rows'][$post] );
+	}
+}
+
+foreach ( array( false, true ) as $refuse_row ) {
+	account( 9903, 'cached.mentor@example.org' );
+	$key = 'mntCACHED00000001';
+	$made = WPCPM_Mentor_Records::fill( array( 'key' => $key, 'state' => 'active', 'user_id' => 9903, 'name' => 'Cached Mentor' ), 'original' );
+	$post = $made['post_id'];
+	$GLOBALS['stale_posts'][$post] = get_post( $post );
+	$GLOBALS['stale_meta'][$post] = $GLOBALS['rows'][$post];
+	$GLOBALS['posts'][$post]['author'] = 0;
+	$GLOBALS['rows'][$post][ WPCPM_Mentor_Records::FIELDS['name'] ] = array( 'Fresh Mentor' );
+	unset( $GLOBALS['users'][9903] );
+	$name = 'wpcpm_account_delete_9903';
+	$held = WPCPM_Lock::take( $name, 30 );
+	$GLOBALS['insert_fails_type'] = $refuse_row ? WPCPM_Institution_Audit::POST_TYPE : '';
+	$answer = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+	WPCPM_Mentor_Records::with_lock( $key, static function () use ( $guard_apply, $key, $post, &$answer ) {
+		$guard_apply->invokeArgs( null, array( $key, array( 'key' => $key, 'state' => 'active', 'user_id' => 0, 'name' => 'Changed Mentor' ), 'changed', array( 'post' => $post ), &$answer ) );
+	} );
+	$GLOBALS['insert_fails_type'] = '';
+	WPCPM_Lock::release( $name, $held );
+	ck( 'a mentor fill reads past a cached author and cached meta: ' . (int) $refuse_row, array( $answer['refused'], $answer['mentors_written'], (int) get_post( $post )->post_author, get_post_meta( $post, WPCPM_Mentor_Records::FIELDS['name'], true ), isset( $GLOBALS['stale_posts'][$post] ), isset( $GLOBALS['stale_meta'][$post] ) ), array( $refuse_row ? array( $key => 'wpcpm_mrec_write' ) : array(), $refuse_row ? 0 : 1, 0, $refuse_row ? 'Fresh Mentor' : 'Changed Mentor', false, false ) );
+	unset( $GLOBALS['posts'][$post], $GLOBALS['rows'][$post], $GLOBALS['stale_posts'][$post], $GLOBALS['stale_meta'][$post] );
+}
+
+ck( 'without the privacy tools the fill keeps held fields off', WPCPM_People_Fill::held_on(), false );
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+ck( 'with the privacy tools loaded the fill enables held fields', WPCPM_People_Fill::held_on(), true );
+fresh_site();
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] );
+$GLOBALS['users'] = array();
+$GLOBALS['umeta'] = array();
+$needs = "  Captioning & extra time.\nKeep these words.  ";
+$held_cells = array( 'Email' => 'held.fields@example.org', 'Course' => 'Developer Track' );
+$expected_text = array();
+foreach ( WPCPM_People_Fill::HELD['feedback'] as $index => $column ) {
+	$text = 'DISCLOSURE-' . $index . "\nExact answer & details.";
+	$held_cells[ $column ] = $text;
+	$owner = preg_match( '/^F([1-4])/', $column, $found ) ? 'f' . $found[1] : ( 0 === strpos( $column, 'F50H' ) ? 'f50h' : 'older' );
+	$expected_text[ $owner ][ $column ] = $text;
+}
+$held_input = rows(
+	array( srow( 99001, array( 'Email' => 'held.fields@example.org', 'Full Name' => 'Student Needs', 'Status' => 'Developer Track', 'Accessibility needs' => $needs, 'Notes' => 'IMPORT-NOTES-ONLY', 'Students Reports' => array( rid( 'R', 99001 ) ) ) ) ),
+	array( rrow( 99001, array( 'Email' => 'held.fields@example.org', 'Name' => 'Student Needs', 'Status' => 'Developer Track', 'Mentor' => array( rid( 'M', 99001 ) ) ) ) )
+);
+$held_input['feedback'] = array( rid( 'F', 99001 ) => array( 'id' => rid( 'F', 99001 ), 'createdTime' => '2026-01-05T10:00:00.000Z', 'fields' => $held_cells ) );
+list( $held_plan, $held_calls, $held_context ) = planned( $held_input );
+$held_key = rid( 'R', 99001 );
+$held_fields = enr( $held_plan, $held_key );
+ck( 'the enabled plan remains pure', $held_calls, array() );
+ck( 'the enabled plan keeps the Students disclosure byte for byte', $held_fields['access'] ?? null, $needs );
+foreach ( $expected_text as $form => $answers ) {
+	$actual_answers = array_intersect_key( $held_fields['feedback'][ $form ]['answers'] ?? array(), $answers );
+	ksort( $actual_answers );
+	ksort( $answers );
+	ck( 'the enabled plan keeps each free text answer in its form: ' . $form, $actual_answers, $answers );
+	ck( 'the imported text has no invented submission time: ' . $form, $held_fields['feedback'][ $form ]['time'] ?? null, 0 );
+}
+ck( 'the enabled plan leaves Notes to the import', strpos( json_encode( $held_plan ), 'IMPORT-NOTES-ONLY' ), false );
+$changed_input = $held_input;
+$changed_input['students'][ rid( 'S', 99001 ) ]['fields']['Accessibility needs'] = 'Changed disclosure';
+list( $changed_plan ) = planned( $changed_input );
+ck( 'a changed disclosure changes its enrollment hash', $changed( $held_plan, $changed_plan ), array( $held_key ) );
+$changed_input = $held_input;
+$changed_input['feedback'][ rid( 'F', 99001 ) ]['fields']['Review'] = 'Changed feedback';
+list( $changed_plan ) = planned( $changed_input );
+ck( 'changed free text changes its enrollment hash', $changed( $held_plan, $changed_plan ), array( $held_key ) );
+$changed_input = $held_input;
+$changed_input['students'][ rid( 'S', 99001 ) ]['fields']['Notes'] = 'Changed import note';
+list( $changed_plan ) = planned( $changed_input );
+ck( 'a changed Notes cell still changes no hash', $changed( $held_plan, $changed_plan ), array() );
+$report_only = $held_input;
+$report_only['students'] = array();
+list( $report_plan ) = planned( $report_only );
+ck( 'an enrollment without a Students row has empty needs', enr( $report_plan, $held_key )['access'] ?? null, '' );
+
+$held_result = WPCPM_People_Fill::apply( $held_plan );
+ck( 'the enabled fill writes the enrollment', array( $held_result['written'], $held_result['refused'] ), array( 1, array() ) );
+ck( 'the enabled fill writes needs and feedback on the record', array( enrollment_of( $held_key )['access'] ?? null, enrollment_of( $held_key )['feedback'] ?? null ), array( $needs, $held_fields['feedback'] ) );
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
+$views = array( WPCPM_People_Views::build_list(), WPCPM_People_Views::rosters(), WPCPM_People_Views::mentees_for( rid( 'M', 99001 ) ) );
+ck( 'access is never a list view field', array_key_exists( 'access', $views[0]['enrollments'][ $held_key ] ?? array() ), false );
+ck( 'no disclosure or free text reaches a list or roster', array( strpos( json_encode( $views ), 'Captioning' ), strpos( json_encode( $views ), 'DISCLOSURE-' ) ), array( false, false ) );
+ck( 'the mentee list holds no needs', $views[2][0]['accessibility'] ?? null, '' );
+ck( 'the same held fields filled again write nothing', WPCPM_People_Fill::apply( $held_plan )['written'], 0 );
+$cleared_input = $held_input;
+unset( $cleared_input['students'][ rid( 'S', 99001 ) ]['fields']['Accessibility needs'] );
+list( $cleared_plan ) = planned( $cleared_input );
+ck( 'a cleared disclosure is written as empty', array( WPCPM_People_Fill::apply( $cleared_plan )['written'], enrollment_of( $held_key )['access'] ?? null ), array( 1, '' ) );
+
+// A record being erased (it carries an erasure's mark) is its erasure's alone: a fill that would change it writes
+// nothing of it and counts it unchanged, as it counts a record its store answers unwritten.
+require_once __DIR__ . '/stubs/erasure-mark.php';
+$frozen_post    = WPCPM_Enrollments::find_by_key( $held_key );
+$GLOBALS['rows'][ $frozen_post ]['_wpcpm_erasing'] = array( 'mark-of-an-erased-address' );
+$frozen_rows    = $GLOBALS['rows'][ $frozen_post ];
+$frozen_history = count( WPCPM_Institution_Audit::entries_for_enrollment( $held_key, 0 ) );
+$frozen_apply   = WPCPM_People_Fill::apply( $held_plan );
+ck( 'a fill of an enrollment being erased writes nothing of it: counted unchanged, its fields, its mark and its history as they were',
+	array( $frozen_apply['written'], $frozen_apply['unchanged'] > 0, $frozen_apply['refused'], $GLOBALS['rows'][ $frozen_post ] === $frozen_rows, count( WPCPM_Institution_Audit::entries_for_enrollment( $held_key, 0 ) ) ),
+	array( 0, true, array(), true, $frozen_history ) );
+unset( $GLOBALS['rows'][ $frozen_post ]['_wpcpm_erasing'] );
+ck( 'and the same fill writes the record that carries no mark', array( WPCPM_People_Fill::apply( $held_plan )['written'], enrollment_of( $held_key )['access'] ?? null ), array( 1, $needs ) );
+
+// A mentor record being erased, with the copy a fill cut short kept on it: the fill writes nothing of it, the copy
+// included, which is the erasure's to delete.
+account( 9905, 'frozen.mentor@example.org' );
+$frozen_key  = 'mntFROZEN00000001';
+$frozen_mpid = WPCPM_Mentor_Records::fill( array( 'key' => $frozen_key, 'state' => 'active', 'user_id' => 9905, 'name' => 'Frozen Mentor' ), 'original' )['post_id'];
+WPCPM_Institution_Audit::record_mentor_rec( array( 'kind' => WPCPM_Institution_Audit::KIND_MENTOR_REC_CHANGED, 'mentor_rec' => $frozen_key, 'subject' => $frozen_key, 'actor' => 0, 'ground' => WPCPM_Institution_Audit::GROUND_SYSTEM, 'evidence' => WPCPM_Institution_Audit::EVIDENCE_LIVE, 'message' => 'Filled from Airtable.', 'data' => array() ) );
+$GLOBALS['rows'][ $frozen_mpid ][ WPCPM_Mentor_Records::META_BEFORE ] = array( array( 'author' => 9905, 'meta' => array( WPCPM_Mentor_Records::FIELDS['name'] => array( 'Frozen Mentor' ) ) ) );
+$GLOBALS['rows'][ $frozen_mpid ]['_wpcpm_erasing']                     = array( 'mark-of-an-erased-address' );
+$frozen_before = serialize( array( $GLOBALS['posts'][ $frozen_mpid ], $GLOBALS['rows'][ $frozen_mpid ] ) );
+$frozen_answer = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+WPCPM_Mentor_Records::with_lock( $frozen_key, static function () use ( $guard_apply, $frozen_key, $frozen_mpid, &$frozen_answer ) {
+	$guard_apply->invokeArgs( null, array( $frozen_key, array( 'key' => $frozen_key, 'state' => 'active', 'user_id' => 9905, 'name' => 'Changed Mentor' ), 'changed', array( 'post' => $frozen_mpid ), &$frozen_answer ) );
+} );
+ck( 'a fill of a mentor record being erased writes nothing of it: counted unchanged, its fields, its mark and the copy a fill kept on it as they were',
+	array( $frozen_answer, serialize( array( $GLOBALS['posts'][ $frozen_mpid ], $GLOBALS['rows'][ $frozen_mpid ] ) ) === $frozen_before ),
+	array( array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 1 ), true ) );
+
+// A mentor record erased whole, with a copy an earlier fill cut short kept before the erasure (holding the mentor as
+// they were), and so no stamp of a fill. Since fix 6 the mentor store's fill writes nothing of a record that reads
+// erased, as the enrollments' fill keeps an erased enrollment: the fill, its history row refused or not, never reaches
+// a write, so nothing is put back, from that copy or otherwise.
+unset( $GLOBALS['rows'][ $frozen_mpid ]['_wpcpm_erasing'], $GLOBALS['rows'][ $frozen_mpid ][ WPCPM_Mentor_Records::META_BEFORE ] );
+$frozen_kept = array( 'author' => 9905, 'meta' => array() );
+foreach ( WPCPM_Mentor_Records::FIELDS as $frozen_meta_key ) {
+	$frozen_kept['meta'][ $frozen_meta_key ] = (array) get_post_meta( $frozen_mpid, $frozen_meta_key, false );
+}
+$frozen_erased = wpcpm_test_erase_marked( 'WPCPM_Mentor_Records', $frozen_mpid, 0 );
+unset( $GLOBALS['rows'][ $frozen_mpid ][ WPCPM_Mentor_Records::META_SOURCE ] );
+$GLOBALS['rows'][ $frozen_mpid ][ WPCPM_Mentor_Records::META_BEFORE ] = array( $frozen_kept );
+$frozen_answer                = array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 0 );
+$frozen_before                = serialize( array( $GLOBALS['posts'][ $frozen_mpid ], $GLOBALS['rows'][ $frozen_mpid ] ) );
+$frozen_history               = count( WPCPM_Institution_Audit::entries_for_mentor_rec( $frozen_key, 0 ) );
+$GLOBALS['insert_fails_type'] = WPCPM_Institution_Audit::POST_TYPE;
+WPCPM_Mentor_Records::with_lock( $frozen_key, static function () use ( $guard_apply, $frozen_key, $frozen_mpid, &$frozen_answer ) {
+	$guard_apply->invokeArgs( null, array( $frozen_key, array( 'key' => $frozen_key, 'state' => 'active', 'user_id' => 0, 'name' => 'Changed Mentor' ), 'changed', array( 'post' => $frozen_mpid ), &$frozen_answer ) );
+} );
+$GLOBALS['insert_fails_type'] = '';
+ck( 'a fill of a mentor record erased whole, under the mentor\'s lock, writes nothing of it, as the enrollments\' fill keeps an erased enrollment: counted unchanged, its post, fields and kept copy as they read, no history row, and no name of the mentor comes back',
+	array( is_array( $frozen_erased ), $frozen_answer, serialize( array( $GLOBALS['posts'][ $frozen_mpid ], $GLOBALS['rows'][ $frozen_mpid ] ) ) === $frozen_before, count( WPCPM_Institution_Audit::entries_for_mentor_rec( $frozen_key, 0 ) ), get_post_meta( $frozen_mpid, WPCPM_Mentor_Records::FIELDS['name'], true ), (int) get_post( $frozen_mpid )->post_author ),
+	array( true, array( 'refused' => array(), 'mentors_written' => 0, 'unchanged' => 1 ), true, $frozen_history, 'Erased', 9905 ) );
+unset( $GLOBALS['users'][9905] );
+$history = WPCPM_Institution_Audit::entries_for_enrollment( $held_key, 0 );
+ck( 'the fill history keeps no needs or free text value', array( strpos( json_encode( $history ), 'Captioning' ), strpos( json_encode( $history ), 'DISCLOSURE-' ) ), array( false, false ) );
+
+echo "\n=== Eraser fix 7: the images of a fill that wrote nothing, and of a record marked during the fill ===\n";
+
+// A5. The report row's images no account owns are given the student's only when the fill wrote the enrollment: an
+// enrollment erased whole (its mark gone, so no erasure is under way) whose base row changed since, which the fill
+// answers unwritten, gives no image an author; nor does one the walk finds unchanged.
+$a5_authors = static function () {
+	return array( $GLOBALS['posts'][81]['author'], $GLOBALS['posts'][82]['author'] );
+};
+// The accounts of the first checks, as they were made there; the ones of this point are put back after it.
+$a5_users = array( $GLOBALS['users'], $GLOBALS['umeta'] );
+account( 901, 'fill.one@example.org', array( 'wpcpm_student' ), array( $fill_stamp => rid( 'R', 901 ) ) );
+account( 902, 'fill.two@example.org', array( 'wpcpm_student' ), array( $fill_stamp => rid( 'R', 902 ) ) );
+account( 905, 'fill.five@example.org', array( 'wpcpm_student' ), array( $fill_stamp => rid( 'R', 905 ), WPCPM_Student_Report_Form::META_IMAGES => array( $style_col => 77 ) ) );
+account( 911, 'fill.mentor@example.org', array( 'wpcpm_mentor' ), array( $m_stamp => rid( 'M', 911 ) ) );
+files_site( $files_option );
+WPCPM_People_Fill::apply( $fill_plan );
+$a5_post = WPCPM_Enrollments::find_by_key( rid( 'R', 905 ) );
+$a5_seen = array( 'written' => $a5_authors() );
+$GLOBALS['posts'][81]['author'] = 0;
+$GLOBALS['posts'][82]['author'] = 0;
+$a5_same = WPCPM_People_Fill::apply( $fill_plan );
+$a5_seen['unchanged'] = array( $a5_same['written'], $a5_authors() );
+$a5_erased = wpcpm_test_erase_marked( 'WPCPM_Enrollments', $a5_post, 0 );
+$GLOBALS['posts'][81]['author'] = 0;
+$GLOBALS['posts'][82]['author'] = 0;
+$a5_plan  = $fill_plan;
+$a5_plan['enrollments'][ rid( 'R', 905 ) ]['hash'] = hash( 'sha256', 'the base row changed after the erasure' );
+WPCPM_Lock::$takes = array();
+$a5_after = WPCPM_People_Fill::apply( $a5_plan );
+$a5_seen['erased'] = array( is_array( $a5_erased ), '' === (string) get_post_meta( $a5_post, '_wpcpm_erasing', true ), $a5_after['written'], in_array( 'wpcpm_person_905', person_takes(), true ), $a5_authors() );
+ck( 'a fill that wrote nothing gives no image an author: an enrollment erased whole and no longer marked, its base row changed since, is handed to the fill under the person\'s lock, the fill writes nothing, and its images are left at author 0; one the walk finds unchanged likewise (A5)', $a5_seen, array( 'written' => array( 905, 905 ), 'unchanged' => array( 0, array( 0, 0 ) ), 'erased' => array( true, true, 0, true, array( 0, 0 ) ) ) );
+
+// A4 (L4). An enrollment marked for erasure in the moment after the fill wrote it, before its images are looked at: the
+// fill wrote, and still no image of its report row is given the student's account.
+files_site( $files_option );
+$GLOBALS['after_meta_update'] = static function ( $id, $key ) {
+	if ( '_wpcpm_enr_source' === $key && rid( 'R', 905 ) === get_post_meta( $id, '_wpcpm_enr_key', true ) ) {
+		$GLOBALS['rows'][ (int) $id ]['_wpcpm_erasing'] = array( 'mark-of-an-erased-address' );
+		unset( $GLOBALS['pmeta'][ (int) $id ]['_wpcpm_erasing'] );
+	}
+};
+$l4_apply = WPCPM_People_Fill::apply( $fill_plan );
+unset( $GLOBALS['after_meta_update'] );
+$l4_post = WPCPM_Enrollments::find_by_key( rid( 'R', 905 ) );
+ck( 'an enrollment marked for erasure right after the fill wrote it: the fill wrote, its mark is on, and its authorless images are left at author 0', array( $l4_apply['written'] >= 1, is_array( enrollment_of( rid( 'R', 905 ) )['source'] ?? null ), get_post_meta( $l4_post, '_wpcpm_erasing', true ), $a5_authors() ), array( true, true, 'mark-of-an-erased-address', array( 0, 0 ) ) );
+unset( $GLOBALS['rows'][ $l4_post ]['_wpcpm_erasing'], $GLOBALS['pmeta'][ $l4_post ]['_wpcpm_erasing'] );
+list( $GLOBALS['users'], $GLOBALS['umeta'] ) = $a5_users;
+
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['students_table'] = 'tblHELDSTUDENTS1';
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['feedback_table'] = 'tblHELDFEEDBACK1';
+$GLOBALS['a16_tables'] = array( 'tblHELDSTUDENTS1' => array_values( $held_input['students'] ), 'tblHELDFEEDBACK1' => array_values( $held_input['feedback'] ) );
+$held_client = new A16_Airtable();
+foreach ( array( 'students', 'feedback' ) as $table ) {
+	$page = WPCPM_People_Fill::read_page( $held_client, $table );
+	ck( 'the enabled page names exactly the permitted columns: ' . $table, end( $held_client->requests )[2]['fields'], WPCPM_People_Fill::read_fields( $table ) );
+	ck( 'the enabled page stages and reads back whole: ' . $table, array( WPCPM_People_Fill::stage( $table, 0, $page['rows'] ), WPCPM_People_Fill::staged( $table ) ), array( true, $page['rows'] ) );
+}
+ck( 'the enabled read never requests Notes', array_values( array_filter( $held_client->requests, static function ( $request ) { return in_array( 'Notes', $request[2]['fields'] ?? array(), true ); } ) ), array() );
+ck( 'the enabled plan stages and reads back whole', array( WPCPM_People_Fill::stage_plan( 'students', $held_plan ), WPCPM_People_Fill::staged_plan( 'students' ) ), array( true, $held_plan ) );
+WPCPM_People_Fill::clear_stage( 'students' );
+ck( 'the enabled staging is cleared by the same cleanup', array( WPCPM_People_Fill::staged( 'students' ), WPCPM_People_Fill::staged( 'feedback' ), WPCPM_People_Fill::staged_plan( 'students' ) ), array( array(), array(), array() ) );
 
 printf( "\n%s (%d checks)\n", $fails ? $fails . ' FAILED' : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

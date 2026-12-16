@@ -167,7 +167,7 @@ final class WPCPM_Student_Flags {
 	public static function is_followed( $user_id ) {
 		$user_id = (int) $user_id;
 
-		if ( $user_id <= 0 || ! WPCPM_Students_Dashboard::is_student( $user_id ) ) {
+		if ( $user_id <= 0 || ! WPCPM_Students_Dashboard::card_gate( 'S8', $user_id ) ) {
 			return false;
 		}
 
@@ -223,12 +223,32 @@ final class WPCPM_Student_Flags {
 		$preview   = self::MODE_PREVIEW === self::mode();
 		$out       = array();
 
-		$ids = get_users(
-			array(
-				'role'   => WPCPM_Roles::ROLE_STUDENT,
-				'fields' => 'ID',
-			)
-		);
+		if ( class_exists( 'WPCPM_People' ) && class_exists( 'WPCPM_People_Views' ) && WPCPM_People::on_site() ) {
+			// The accounts that are the author of a current enrollment of the list view, each once.
+			$list = WPCPM_People_Views::list_view();
+			$ids  = array();
+
+			foreach ( isset( $list['enrollments'] ) && is_array( $list['enrollments'] ) ? $list['enrollments'] : array() as $row ) {
+				$id = is_array( $row ) && isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+				if ( $id > 0 && isset( $row['state'] ) && WPCPM_Enrollment_States::is_current( $row['state'] ) ) {
+					$ids[ $id ] = $id;
+				}
+			}
+
+			$ids = array_values( $ids );
+
+			if ( ! empty( $ids ) ) {
+				cache_users( $ids );
+			}
+		} else {
+			$ids = get_users(
+				array(
+					'role'   => WPCPM_Roles::ROLE_STUDENT,
+					'fields' => 'ID',
+				)
+			);
+		}
 
 		foreach ( (array) $ids as $entry ) {
 			$user_id = WPCPM_Roles::id_of( $entry );
@@ -1038,7 +1058,7 @@ final class WPCPM_Student_Flags {
 		$student_id = (int) $student_id;
 		$me         = (int) get_current_user_id();
 
-		if ( $student_id <= 0 || $me <= 0 || ! WPCPM_Students_Dashboard::is_student( $student_id ) ) {
+		if ( $student_id <= 0 || $me <= 0 || ! WPCPM_Students_Dashboard::card_gate( 'S9', $student_id ) ) {
 			return false;
 		}
 

@@ -35,13 +35,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   (`WPCPM_Mentor_Activation::activate()`), by who pressed and with the note, and the Mentor Status
  *   Checker's Slack message names them; the row moves to `active`, listed under Activated.
  * - Write the Airtable row again, on an Activated row whose Mentors row is still to be written
- *   (1.122.33): the row is written as the activation writes it (`retry_airtable()`).
+ *   (1.122.33): the row is written as the activation writes it (`retry_airtable()`). Once the site
+ *   keeps the mentors' record no row is owed, and the press is not drawn.
  * - Send the acknowledgement, on an open row whose acknowledgement never went (1.122.33): it goes
  *   now, once, with the link that confirms the address, and the row stays where it is.
  * - Send the confirmation link again (1.123.77), on an open row that was acknowledged and whose
  *   address is not confirmed: drawn first on the row and carried by the notice of a decision refused
  *   for the unconfirmed address; the same sender and signed link, counted against the day's limit on
  *   acknowledgements, recorded in the history, under the application's lock.
+ *
+ * While the students' and mentors' record is frozen for the move, The course is completed and Write
+ * the Airtable row again make nothing (`mapp-frozen`): the note typed with the first is kept for its
+ * box until the freeze has ended (`keep_frozen()`, `kept_note()`). Once the site keeps the record,
+ * the activation's notices say the mentor's record is made, and nothing of an Airtable row.
  *
  * A decision that emails the applicant refuses an address nobody has confirmed through the
  * acknowledgement's link, as the institution approval does, and Select refuses while no course
@@ -249,6 +255,10 @@ final class WPCPM_Mentor_Application_Queue {
 	private static function found( $reference ) {
 		$post = WPCPM_Mentor_Application::by_reference( $reference );
 
+		if ( $post instanceof WP_Post && class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( (int) $post->ID ) ) {
+			return null;
+		}
+
 		return $post instanceof WP_Post && in_array( WPCPM_Mentor_Application::state_of( $post ), self::findable_states(), true ) ? $post : null;
 	}
 
@@ -299,7 +309,7 @@ final class WPCPM_Mentor_Application_Queue {
 
 		$post = WPCPM_Mentor_Application::application( $post_id );
 
-		if ( null === $post ) {
+		if ( null === $post || ( class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( $post_id ) ) ) {
 			self::leave( 'mapp-unknown' );
 		}
 
@@ -679,7 +689,14 @@ final class WPCPM_Mentor_Application_Queue {
 	 * step's own sentence is carried beside the outcome for the notice.
 	 */
 	public static function handle_complete() {
-		$post   = self::begin( self::ACTION_COMPLETE, array( WPCPM_Mentor_Application::STATE_SELECTED ) );
+		$post = self::begin( self::ACTION_COMPLETE, array( WPCPM_Mentor_Application::STATE_SELECTED ) );
+
+		// While the record is frozen for the move nobody is made a mentor, and the note typed is kept for
+		// its box until the press can be made again; with none typed, the freeze's line keeps no promise.
+		if ( self::frozen() ) {
+			self::leave( 'mapp-frozen', self::keep_frozen( $post, 'complete' ) ? '' : WPCPM_People_Freeze::card_line() );
+		}
+
 		$note   = self::note( $post, 'complete', false );
 		$answer = WPCPM_Mentor_Activation::activate( (int) $post->ID, get_current_user_id(), $note );
 		$answer = is_array( $answer ) ? $answer : array();
@@ -699,9 +716,74 @@ final class WPCPM_Mentor_Application_Queue {
 			'busy'           => 'mapp-busy',
 			'no-account'     => 'mapp-no-account',
 			'not-selected'   => 'mapp-state',
+			'frozen'         => 'mapp-frozen',
 		);
 
 		self::leave( isset( $statuses[ $outcome ] ) ? $statuses[ $outcome ] : 'mapp-unknown', isset( $answer['message'] ) ? (string) $answer['message'] : '' );
+	}
+
+	/**
+	 * Keep the note a press refused under the freeze posted, as it was typed, for its box, until the freeze's until
+	 * time and a day more (`WPCPM_People_Freeze::kept_for()`), drawn at every drawing while the record is frozen and
+	 * let go at the first one after (`kept_note()`). What an earlier refusal kept is stale once the row's form is
+	 * posted again, as `note()` has it.
+	 *
+	 * @param WP_Post $post The row.
+	 * @param string  $key  The decision's box.
+	 * @return bool Whether a note was kept: false for a box left empty, or one that is not text.
+	 */
+	private static function keep_frozen( WP_Post $post, $key ) {
+		$form  = WPCPM_Typed_Text::box_form( self::TYPED, (int) $post->ID );
+		$typed = (string) WPCPM_Request::posted_raw( self::FIELD_NOTE );
+
+		WPCPM_Typed_Text::forget( $form );
+
+		if ( '' === trim( $typed ) || ! mb_check_encoding( $typed, 'UTF-8' ) ) {
+			return false;
+		}
+
+		WPCPM_Typed_Text::keep( $form, array( $key => $typed ), array( $key => WPCPM_Typed_Text::typed_room( $typed, self::MAX_NOTE ) ), WPCPM_People_Freeze::kept_for( WPCPM_Typed_Text::KEPT_FOR ) );
+
+		return true;
+	}
+
+	/**
+	 * What a refused press kept for a row's box: while the record is frozen, the note a press refused under the freeze
+	 * kept, read and left, so every drawing gives it back (and no other box takes it); otherwise what
+	 * `WPCPM_Typed_Text::kept_box()` hands back once, the freeze's note among it at the first drawing after the freeze.
+	 *
+	 * @param string $form The row's form, as `WPCPM_Typed_Text::box_form()` names it.
+	 * @param string $key  The decision's box.
+	 * @return string|null
+	 */
+	private static function kept_note( $form, $key ) {
+		if ( self::frozen() ) {
+			$entry = WPCPM_Typed_Text::peek_kept( $form );
+
+			if ( $entry['lasting'] ) {
+				return isset( $entry['typed'][ $key ] ) && is_string( $entry['typed'][ $key ] ) ? $entry['typed'][ $key ] : null;
+			}
+		}
+
+		return WPCPM_Typed_Text::kept_box( $form, $key );
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move. Asked only while the freeze is loaded.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -739,7 +821,17 @@ final class WPCPM_Mentor_Application_Queue {
 	 * notice, since a row with nothing more to write may be one whose account is gone.
 	 */
 	public static function handle_airtable() {
-		$post   = self::begin( self::ACTION_AIRTABLE, array( WPCPM_Mentor_Application::STATE_ACTIVE ) );
+		$post = self::begin( self::ACTION_AIRTABLE, array( WPCPM_Mentor_Application::STATE_ACTIVE ) );
+
+		// Nothing typed here: under the freeze, the freeze's line. Once the site keeps the record, no row is owed.
+		if ( self::frozen() ) {
+			self::leave( 'mapp-frozen', WPCPM_People_Freeze::card_line() );
+		}
+
+		if ( self::on_site() ) {
+			self::leave( 'mapp-airtable-not-needed' );
+		}
+
 		$answer = WPCPM_Mentor_Activation::retry_airtable( (int) $post->ID, get_current_user_id() );
 		$answer = is_array( $answer ) ? $answer : array();
 
@@ -750,6 +842,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'gone'       => 'mapp-airtable-gone',
 			'busy'       => 'mapp-busy',
 			'not-active' => 'mapp-state',
+			'frozen'     => 'mapp-frozen',
 		);
 		$outcome  = isset( $answer['outcome'] ) ? (string) $answer['outcome'] : '';
 
@@ -999,7 +1092,7 @@ final class WPCPM_Mentor_Application_Queue {
 	private static function listed_ids( $view ) {
 		$rows = 'active' === $view
 			? WPCPM_Mentor_Activation::activated_posts( self::QUEUE_MAX )
-			: WPCPM_Mentor_Application::applications( self::views()[ $view ]['states'], self::QUEUE_MAX );
+			: WPCPM_Mentor_Application::listed( self::views()[ $view ]['states'], self::QUEUE_MAX );
 
 		return array_values(
 			array_map(
@@ -1058,7 +1151,9 @@ final class WPCPM_Mentor_Application_Queue {
 		$message = trim( (string) $message );
 		$id      = WPCPM_Request::posted_id( self::FIELD_APPLICATION );
 		$post    = $id > 0 ? WPCPM_Mentor_Application::application( $id ) : null;
-		$land    = $land > 0 ? (int) $land : ( $id > 0 ? self::landing( $id, $view ) : 0 );
+		$dormant = $post instanceof WP_Post && class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( $id );
+		$post    = $dormant ? null : $post;
+		$land    = $land > 0 ? (int) $land : ( $id > 0 && ! $dormant ? self::landing( $id, $view ) : 0 );
 		$detail  = array(
 			'status'  => (string) $status,
 			'message' => $message,
@@ -1142,7 +1237,15 @@ final class WPCPM_Mentor_Application_Queue {
 	 * @return array<string, array{0: string, 1: string}> Status => notice class and sentence.
 	 */
 	public static function messages() {
-		return array_merge( self::decision_messages(), self::activation_messages() );
+		$messages = array_merge( self::decision_messages(), self::activation_messages() );
+
+		// Worded by the freeze where it is printed, in the reader's own time, and only while the record is frozen: a
+		// notice of a press refused under the freeze is not drawn once the freeze is lifted.
+		if ( self::frozen() ) {
+			$messages['mapp-frozen'] = array( 'error', WPCPM_People_Freeze::sentence() );
+		}
+
+		return $messages;
 	}
 
 	/**
@@ -1155,16 +1258,18 @@ final class WPCPM_Mentor_Application_Queue {
 	 * @return array<string, array{0: string, 1: string}> Status => notice class and sentence.
 	 */
 	private static function activation_messages() {
-		$written = __( 'The Airtable row is written.', 'wpcredits-program-manager' );
+		// Once the site keeps the mentors' record an activation writes no Airtable row: its notices say the record is made.
+		$site    = self::on_site();
+		$written = $site ? __( 'The mentor\'s record is made.', 'wpcredits-program-manager' ) : __( 'The Airtable row is written.', 'wpcredits-program-manager' );
 		$refused = __( 'Airtable refused the row, so Write the Airtable row again waits on it under Activated.', 'wpcredits-program-manager' );
 		$login   = __( 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
 		$record  = __( 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab.', 'wpcredits-program-manager' );
 		$admin   = __( 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already.', 'wpcredits-program-manager' );
 
 		return array(
-			'mapp-activated'                => array( 'success', __( 'The applicant is a mentor now: their account is made, the Airtable row written, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) ),
+			'mapp-activated'                => array( 'success', $site ? __( 'The applicant is a mentor now: their account is made, their record is made, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) : __( 'The applicant is a mentor now: their account is made, the Airtable row written, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) ),
 			'mapp-activated-refused'        => array( 'warning', __( 'The applicant is a mentor now: their account is made and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) . ' ' . $refused ),
-			'mapp-activated-linked'         => array( 'success', __( 'The applicant is a mentor now: their existing account is linked, the Airtable row written, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) ),
+			'mapp-activated-linked'         => array( 'success', $site ? __( 'The applicant is a mentor now: their existing account is linked, their record is made, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) : __( 'The applicant is a mentor now: their existing account is linked, the Airtable row written, and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) ),
 			'mapp-activated-linked-refused' => array( 'warning', __( 'The applicant is a mentor now: their existing account is linked and the invitation with the welcome is on its way.', 'wpcredits-program-manager' ) . ' ' . $refused ),
 			'mapp-activated-login'          => array( 'warning', $login . ' ' . $written ),
 			'mapp-activated-login-refused'  => array( 'warning', $login . ' ' . $refused ),
@@ -1173,13 +1278,13 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-activated-admin'          => array( 'success', $admin . ' ' . $written ),
 			'mapp-activated-admin-refused'  => array( 'warning', $admin . ' ' . $refused ),
 			'mapp-already'                  => array( 'warning', __( 'That application was made a mentor already. Nothing was changed.', 'wpcredits-program-manager' ) ),
-			'mapp-already-mentor'           => array( 'success', __( 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' ) ),
+			'mapp-already-mentor'           => array( 'success', $site ? __( 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or changed.', 'wpcredits-program-manager' ) : __( 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' ) ),
 			'mapp-off'                      => array( 'error', __( 'Nothing was done: Make mentors from applications is off, under Mentor applications on the Students and mentors tab of Settings.', 'wpcredits-program-manager' ) ),
 			'mapp-busy'                     => array( 'warning', __( 'Another request is making that applicant a mentor at this moment. Reload the page in a minute to see where it got to.', 'wpcredits-program-manager' ) ),
 			'mapp-no-account'               => array( 'error', __( 'The account could not be made, so the application waits under Selected (course pending), with the reason on it.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-written'         => array( 'success', __( 'The Airtable row is written, and the mentor\'s account holds its record.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-refused'         => array( 'error', __( 'Airtable refused the row again. The reason is on the application; nothing else changed.', 'wpcredits-program-manager' ) ),
-			'mapp-airtable-not-needed'      => array( 'success', __( 'Nothing was written: the mentor\'s account holds its Airtable record already.', 'wpcredits-program-manager' ) ),
+			'mapp-airtable-not-needed'      => array( 'success', $site ? __( 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.', 'wpcredits-program-manager' ) : __( 'Nothing was written: the mentor\'s account holds its Airtable record already.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-gone'            => array( 'warning', __( 'The account made for this mentor no longer exists; nothing more is written for it.', 'wpcredits-program-manager' ) ),
 			'mapp-acknowledged'             => array( 'success', __( 'The acknowledgement is sent, with the link that confirms the address. The application stays where it was.', 'wpcredits-program-manager' ) ),
 		);
@@ -1250,14 +1355,14 @@ final class WPCPM_Mentor_Application_Queue {
 
 		$view  = self::current_view();
 		$views = self::views();
-		$total = WPCPM_Mentor_Application::count_in( $views[ $view ]['states'] );
+		$total = WPCPM_Mentor_Application::count_listed( $views[ $view ]['states'] );
 
 		if ( 'active' === $view ) {
 			$rows = WPCPM_Mentor_Activation::activated_posts( self::QUEUE_MAX + 1 );
 			$cut  = count( $rows ) > self::QUEUE_MAX;
 			$rows = array_slice( $rows, 0, self::QUEUE_MAX );
 		} else {
-			$rows = WPCPM_Mentor_Application::applications( $views[ $view ]['states'], self::QUEUE_MAX );
+			$rows = WPCPM_Mentor_Application::listed( $views[ $view ]['states'], self::QUEUE_MAX );
 			$cut  = count( $rows ) < $total;
 		}
 
@@ -1280,7 +1385,7 @@ final class WPCPM_Mentor_Application_Queue {
 				esc_url( self::view_url( $slug ) ),
 				$slug === $view ? ' class="current" aria-current="page"' : '',
 				esc_html( $about['label'] ),
-				esc_html( number_format_i18n( WPCPM_Mentor_Application::count_in( $about['states'] ) ) )
+				esc_html( number_format_i18n( WPCPM_Mentor_Application::count_listed( $about['states'] ) ) )
 			);
 		}
 
@@ -1300,8 +1405,11 @@ final class WPCPM_Mentor_Application_Queue {
 				'<p class="description">%s</p>',
 				esc_html(
 					sprintf(
-						/* translators: 1: how many rows are drawn, 2: how many there are. */
-						__( 'Showing %1$s of %2$s: those still waiting for their Airtable row first, then the most recently made mentors.', 'wpcredits-program-manager' ),
+						self::on_site()
+							/* translators: 1: how many rows are drawn, 2: how many there are. */
+							? __( 'Showing %1$s of %2$s, the most recently made mentors first.', 'wpcredits-program-manager' )
+							/* translators: 1: how many rows are drawn, 2: how many there are. */
+							: __( 'Showing %1$s of %2$s: those still waiting for their Airtable row first, then the most recently made mentors.', 'wpcredits-program-manager' ),
 						number_format_i18n( count( $rows ) ),
 						number_format_i18n( $total )
 					)
@@ -1496,14 +1604,16 @@ final class WPCPM_Mentor_Application_Queue {
 		$format = (string) get_option( 'date_format', 'F j, Y' );
 
 		if ( WPCPM_Mentor_Application::STATE_SELECTED === $state ) {
-			$selected = WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED );
-			$days     = max( WPCPM_Mentor_Application::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
+			$selected   = WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED );
+			$days       = max( WPCPM_Mentor_Application::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
+			$lapse_from = WPCPM_Mentor_Application::lapse_from( $post );
+			$lapse_from = $lapse_from > 0 ? $lapse_from : $selected;
 
 			return sprintf(
 				/* translators: 1: the day the applicant was selected, 2: the day the application lapses. */
 				__( 'Selected on %1$s. It lapses from %2$s if the course has not shown by then.', 'wpcredits-program-manager' ),
 				wp_date( $format, $selected ),
-				wp_date( $format, $selected + $days * DAY_IN_SECONDS )
+				wp_date( $format, $lapse_from + $days * DAY_IN_SECONDS )
 			);
 		}
 
@@ -1833,7 +1943,8 @@ final class WPCPM_Mentor_Application_Queue {
 	private static function airtable_line( WP_Post $post ) {
 		$row = WPCPM_Mentor_Application::airtable_of( $post );
 
-		if ( array() === $row ) {
+		// Made on the site's record, which owes Airtable no row: nothing to say of one.
+		if ( array() === $row || 'site' === $row['state'] ) {
 			return '';
 		}
 
@@ -1908,7 +2019,8 @@ final class WPCPM_Mentor_Application_Queue {
 	 * @return bool
 	 */
 	private static function retry_offered( WP_Post $post ) {
-		if ( ! WPCPM_Mentor_Application::row_unwritten( $post ) ) {
+		// The site keeps the mentors' record: no row is owed, whatever an activation before the switch kept.
+		if ( self::on_site() || ! WPCPM_Mentor_Application::row_unwritten( $post ) ) {
 			return false;
 		}
 
@@ -2092,7 +2204,7 @@ final class WPCPM_Mentor_Application_Queue {
 					'label'   => __( 'Select', 'wpcredits-program-manager' ),
 					'class'   => 'button button-primary',
 					'note'    => __( 'A note for the next Administrator, optional. It is never sent.', 'wpcredits-program-manager' ),
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'select' ),
+					'kept'    => self::kept_note( $kept, 'select' ),
 					'refused' => self::refusal( $post, 'select' ),
 					'confirm' => sprintf(
 						/* translators: %s: the applicant's name. */
@@ -2112,7 +2224,7 @@ final class WPCPM_Mentor_Application_Queue {
 					'drawn'   => $state,
 					'label'   => __( 'Ask for more information', 'wpcredits-program-manager' ),
 					'note'    => __( 'What you are asking about, for the next Administrator, optional. The email is the template\'s; this is never sent.', 'wpcredits-program-manager' ),
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'info' ),
+					'kept'    => self::kept_note( $kept, 'info' ),
 					'refused' => self::refusal( $post, 'info' ),
 				)
 			);
@@ -2124,7 +2236,7 @@ final class WPCPM_Mentor_Application_Queue {
 					'label'   => __( 'Second opinion', 'wpcredits-program-manager' ),
 					'note'    => __( 'What a colleague should look at. Needed; nothing is sent to the applicant.', 'wpcredits-program-manager' ),
 					'needed'  => true,
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'second' ),
+					'kept'    => self::kept_note( $kept, 'second' ),
 					'refused' => self::refusal( $post, 'second' ),
 				)
 			);
@@ -2136,7 +2248,7 @@ final class WPCPM_Mentor_Application_Queue {
 					'drawn'   => $state,
 					'label'   => __( 'Decline', 'wpcredits-program-manager' ),
 					'note'    => __( 'Why, for the next Administrator, optional. It is never sent.', 'wpcredits-program-manager' ),
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'decline' ),
+					'kept'    => self::kept_note( $kept, 'decline' ),
 					'refused' => self::refusal( $post, 'decline' ),
 					'confirm' => sprintf(
 						/* translators: %s: the applicant's name. */
@@ -2182,11 +2294,14 @@ final class WPCPM_Mentor_Application_Queue {
 					'label'   => __( 'The course is completed', 'wpcredits-program-manager' ),
 					'class'   => 'button button-primary',
 					'note'    => __( 'How you know, for the next Administrator, optional. It is never sent.', 'wpcredits-program-manager' ),
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'complete' ),
+					'kept'    => self::kept_note( $kept, 'complete' ),
 					'refused' => self::refusal( $post, 'complete' ),
 					'confirm' => sprintf(
-						/* translators: %s: the applicant's name. */
-						__( 'Make %s a mentor now? It makes or links their account, writes or reactivates their Airtable row, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator\'s. If Airtable refuses the row, they are a mentor all the same. An applicant who is a mentor already is only filed as one.', 'wpcredits-program-manager' ),
+						self::on_site()
+							/* translators: %s: the applicant's name. */
+							? __( 'Make %s a mentor now? It makes or links their account, makes or reactivates their record, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator\'s. An applicant who is a mentor already is only filed as one.', 'wpcredits-program-manager' )
+							/* translators: %s: the applicant's name. */
+							: __( 'Make %s a mentor now? It makes or links their account, writes or reactivates their Airtable row, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator\'s. If Airtable refuses the row, they are a mentor all the same. An applicant who is a mentor already is only filed as one.', 'wpcredits-program-manager' ),
 						$name
 					),
 				)
@@ -2213,7 +2328,7 @@ final class WPCPM_Mentor_Application_Queue {
 					'label'   => __( 'Withdraw', 'wpcredits-program-manager' ),
 					'note'    => __( 'Why: what the applicant wrote. Needed; nothing is sent to them.', 'wpcredits-program-manager' ),
 					'needed'  => true,
-					'kept'    => WPCPM_Typed_Text::kept_box( $kept, 'withdraw' ),
+					'kept'    => self::kept_note( $kept, 'withdraw' ),
 					'refused' => self::refusal( $post, 'withdraw' ),
 					'confirm' => sprintf(
 						/* translators: %s: the applicant's name. */

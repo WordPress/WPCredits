@@ -141,7 +141,90 @@ function get_post_time( $format, $gmt = false, $post = null, $translate = false 
 
 function update_meta_cache( $type, $ids ) {}
 
-function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {}
+function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		foreach ( (array) $ids as $id ) {
+			wpcpm_test_copy_post( $id );
+
+			if ( $update_meta_cache ) {
+				wpcpm_test_copy_meta( $id );
+			}
+		}
+	}
+}
+
+/** This request's copy of a post's row, taken from the table when it holds none: a clone, so the table's later writes stay out of it. */
+function wpcpm_test_copy_post( $id ) {
+	if ( ! array_key_exists( (int) $id, $GLOBALS['pcopies'] ) ) {
+		$GLOBALS['post_loads'][]         = (int) $id;
+		$GLOBALS['pcopies'][ (int) $id ] = isset( $GLOBALS['posts'][ (int) $id ] ) ? clone $GLOBALS['posts'][ (int) $id ] : null;
+	}
+}
+
+/** This request's copy of a post's meta, taken whole from the table when it holds none. */
+function wpcpm_test_copy_meta( $id ) {
+	if ( ! array_key_exists( (int) $id, $GLOBALS['mcopies'] ) ) {
+		$GLOBALS['meta_loads'][]         = (int) $id;
+		$GLOBALS['mcopies'][ (int) $id ] = isset( $GLOBALS['pmeta'][ (int) $id ] ) ? $GLOBALS['pmeta'][ (int) $id ] : array();
+	}
+}
+
+/** A post's meta rows as the table holds them, past this request's copy: what a query reads. */
+function wpcpm_test_table_meta( $id, $key ) {
+	return isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
+}
+
+// Core's wp_cache_delete(), as far as the copies kept here: a post's row or its meta. Every call is kept.
+function wp_cache_delete( $key, $group = '' ) {
+	$GLOBALS['cache_deletes'][] = array( $key, $group );
+
+	if ( 'posts' === $group ) {
+		unset( $GLOBALS['pcopies'][ (int) $key ] );
+	}
+
+	if ( 'post_meta' === $group ) {
+		unset( $GLOBALS['mcopies'][ (int) $key ] );
+	}
+
+	return true;
+}
+
+/** A new request: no copy kept, nothing loaded or let go yet; the copies kept from here on when `$copies`. */
+function wpcpm_test_new_request( $copies ) {
+	$GLOBALS['request_copies'] = (bool) $copies;
+	$GLOBALS['pcopies']        = array();
+	$GLOBALS['mcopies']        = array();
+	$GLOBALS['post_loads']     = array();
+	$GLOBALS['meta_loads']     = array();
+	$GLOBALS['cache_deletes']  = array();
+	$GLOBALS['actions']        = array();
+}
+
+/**
+ * Another request, played in the middle of this one: it keeps copies of its own, and what it loads, lets go of and
+ * fires is not counted among this request's. What it wrote is in the tables; this request's copies know nothing of it.
+ *
+ * @param callable $work The other request.
+ * @return mixed What it answered.
+ */
+function wpcpm_test_other_request( callable $work ) {
+	$mine = array();
+
+	foreach ( array( 'pcopies', 'mcopies', 'post_loads', 'meta_loads', 'cache_deletes', 'actions' ) as $kept ) {
+		$mine[ $kept ]     = $GLOBALS[ $kept ];
+		$GLOBALS[ $kept ] = array();
+	}
+
+	try {
+		return $work();
+	} finally {
+		foreach ( $mine as $kept => $value ) {
+			$GLOBALS[ $kept ] = $value;
+		}
+	}
+}
+
+wpcpm_test_new_request( false );
 
 function wp_insert_post( $postarr, $wp_error = false ) {
 	wpcpm_test_wp( 'wp_insert_post', array( $postarr['post_type'] ?? '' ) );
@@ -178,10 +261,25 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 
 function wp_update_post( $postarr, $wp_error = false ) {
 	wpcpm_test_wp( 'wp_update_post', array( $postarr['ID'] ?? 0 ) );
+
+	// The words set as the insert sets them: since eraser fix 7 a history row's are written by an update, after the
+	// key that lists the row.
+	$postarr = wp_unslash( $postarr );
+
+	if ( isset( $postarr['post_content'], $GLOBALS['posts'][ (int) ( $postarr['ID'] ?? 0 ) ] ) ) {
+		$GLOBALS['posts'][ (int) $postarr['ID'] ]->post_content = $postarr['post_content'];
+	}
+
 	return (int) ( $postarr['ID'] ?? 0 );
 }
 
 function get_post( $id ) {
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		wpcpm_test_copy_post( $id );
+
+		return null === $GLOBALS['pcopies'][ (int) $id ] ? null : clone $GLOBALS['pcopies'][ (int) $id ];
+	}
+
 	return isset( $GLOBALS['posts'][ (int) $id ] ) ? $GLOBALS['posts'][ (int) $id ] : null;
 }
 
@@ -200,7 +298,13 @@ function wpcpm_test_as_meta( $value ) {
 }
 
 function get_post_meta( $id, $key = '', $single = false ) {
-	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		wpcpm_test_copy_meta( $id );
+		$rows = isset( $GLOBALS['mcopies'][ (int) $id ][ $key ] ) ? $GLOBALS['mcopies'][ (int) $id ][ $key ] : array();
+	} else {
+		$rows = wpcpm_test_table_meta( $id, $key );
+	}
+
 	return $single ? ( empty( $rows ) ? '' : $rows[0] ) : $rows;
 }
 
@@ -220,6 +324,7 @@ function update_post_meta( $id, $key, $value ) {
 	}
 
 	$GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value );
+	unset( $GLOBALS['mcopies'][ (int) $id ] );
 
 	return true;
 }
@@ -227,6 +332,7 @@ function update_post_meta( $id, $key, $value ) {
 function add_post_meta( $id, $key, $value, $unique = false ) {
 	wpcpm_test_wp( 'add_post_meta', array( (int) $id, $key ) );
 	$GLOBALS['pmeta'][ (int) $id ][ $key ][] = wpcpm_test_as_meta( wp_unslash( $value ) );
+	unset( $GLOBALS['mcopies'][ (int) $id ] );
 	return true;
 }
 
@@ -238,7 +344,7 @@ function delete_post_meta( $id, $key, $value = '' ) {
 	}
 
 	$had = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
-	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
+	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ], $GLOBALS['mcopies'][ (int) $id ] );
 
 	return $had;
 }
@@ -287,7 +393,7 @@ function get_posts( $args = array() ) {
 		foreach ( $pairs as $pair ) {
 			$found = false;
 
-			foreach ( get_post_meta( $post->ID, $pair['key'], false ) as $have ) {
+			foreach ( wpcpm_test_table_meta( $post->ID, $pair['key'] ) as $have ) {
 				if ( is_scalar( $have ) && '' !== (string) $have && 0 === strcasecmp( (string) $have, (string) ( $pair['value'] ?? '' ) ) ) {
 					$found = true;
 				}
@@ -495,7 +601,9 @@ foreach ( ( new ReflectionClass( $s ) )->getReflectionConstants() as $constant )
 		$public[] = $constant->getName();
 	}
 }
-ck( 'the class\'s public constants are 4.3\'s ten and no more', $public, array( 'REGISTERED', 'ENROLLED', 'PAUSED', 'PENDING', 'GRADUATED', 'DROPPED_OUT', 'NOT_MOVING_FORWARD', 'FAILED', 'SPAM', 'ARCHIVED' ) );
+ck( 'the class\'s public constants are 4.3\'s ten and the reasons for Dropped out, and no more', $public, array( 'REGISTERED', 'ENROLLED', 'PAUSED', 'PENDING', 'GRADUATED', 'DROPPED_OUT', 'NOT_MOVING_FORWARD', 'FAILED', 'SPAM', 'ARCHIVED', 'DROPPED_OUT_REASONS' ) );
+// The reasons a move to Dropped out is filed under are the Students table's own choices, as stored and in its order.
+ck( 'the reasons for Dropped out are the fixture\'s "Dropped out reason" choices, in order', defined( 'WPCPM_Enrollment_States::DROPPED_OUT_REASONS' ) ? constant( 'WPCPM_Enrollment_States::DROPPED_OUT_REASONS' ) : null, isset( $fixture['choices']['Dropped out reason'] ) ? $fixture['choices']['Dropped out reason'] : 'no such choices' );
 
 $wrong = array();
 foreach ( $s::current_states() as $from ) {
@@ -618,10 +726,23 @@ class WPCPM_Test_Move_Wpdb extends WPCPM_Test_Options_Wpdb {
 
 $GLOBALS['wpdb'] = new WPCPM_Test_Move_Wpdb();
 
+// The store reads an account's own address, and finds an account by an address, when it asks whether a person holds
+// a current enrollment. No account here holds an address, so the persons of these checks are their accounts or their
+// addresses alone, as before.
+function get_userdata( $id ) {
+	return $GLOBALS['fixture_accounts'][ (int) $id ] ?? false;
+}
+
+function get_user_by( $field, $value ) {
+	return false;
+}
+
 require_once __DIR__ . '/../includes/class-wpcpm-lock.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollments.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institution-audit.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-privacy.php';
+require_once __DIR__ . '/stubs/erasure-mark.php';
 
 WPCPM_Enrollments::register_post_status();
 
@@ -640,8 +761,11 @@ $next_key = static function () {
 
 /** An enrollment of one person, at a state, made through the real insert(). */
 $make = static function ( $user_id, $state, $closed_from = '', array $over = array() ) use ( $next_key ) {
+	$GLOBALS['fixture_accounts'][ $user_id ] = (object) array( 'ID' => $user_id, 'user_email' => '' );
 	$key = $next_key();
 	$id  = WPCPM_Enrollments::insert( array_merge( array( 'user_id' => $user_id, 'key' => $key, 'state' => $state, 'closed_from' => $closed_from, 'name' => 'Student A' ), $over ) );
+	// Each enrollment made fires wpcpm_enrollment_made once (release 2): counted here, for the count of actions below.
+	$GLOBALS['made_count'] = ( $GLOBALS['made_count'] ?? 0 ) + ( is_int( $id ) ? 1 : 0 );
 	return array( $key, is_int( $id ) ? $id : 0 );
 };
 
@@ -655,11 +779,20 @@ $stored = static function ( $id ) {
 	);
 };
 
+// The rows a move or its refusal left, oldest first: the row insert() writes when $make() makes the enrollment (its data
+// `made`) is left out, so each check counts the rows of the moves alone, as it did before insert() wrote one.
 $history = static function ( $key ) {
-	return method_exists( 'WPCPM_Institution_Audit', 'entries_for_enrollment' ) ? array_reverse( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) ) : array();
+	$rows = method_exists( 'WPCPM_Institution_Audit', 'entries_for_enrollment' ) ? array_reverse( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) ) : array();
+
+	return array_values( array_filter( $rows, static function ( $row ) { return ! array_key_exists( 'made', $row['data'] ); } ) );
 };
+// The rows of the log less the ones insert() writes when $make() makes an enrollment, as $history() reads them.
 $audit_rows = static function () {
-	return count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type; } ) );
+	return count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type && ! array_key_exists( 'made', (array) ( $GLOBALS['pmeta'][ $p->ID ]['_wpcpm_log_data'][0] ?? array() ) ); } ) );
+};
+// The actions fired since the list was emptied, less the wpcpm_enrollment_made of each $make().
+$moves_fired = static function () {
+	return array_values( array_filter( $GLOBALS['actions'], static function ( $action ) { return 'wpcpm_enrollment_made' !== $action[0]; } ) );
 };
 $lock_rows = static function () {
 	return array_values( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $name ) { return 0 === strpos( $name, 'wpcpm_person_' ); } ) );
@@ -737,7 +870,7 @@ ck( 'Reopen while the person holds another current enrollment is refused with wp
 list( $pa_key, $pa_id ) = $make( 0, 'dropped_out', 'enrolled', array( 'email' => 'student.r@example.test', 'reason' => 'Moved abroad.' ) );
 $make( 0, 'registered', '', array( 'email' => ' Student.R@Example.test' ) );
 ck( 'and the same for a person held by address, whatever its letter case', $said( $move( $pa_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager' ) ) ), array( 'wpcpm_move_reopen', 'This student already has a current enrollment. Close it first, or change its track.' ) );
-ck( 'none of them wrote anything, wrote a row or fired anything', array( $stored( $g_id ) === $g_before, $stored( $e_id ), $audit_rows() - $rows_before, $GLOBALS['actions'] ), array( true, array( 'state' => 'failed', 'current' => array(), 'closed_from' => array( '' ), 'reason' => '' ), 0, array() ) );
+ck( 'none of them wrote anything, wrote a row or fired anything', array( $stored( $g_id ) === $g_before, $stored( $e_id ), $audit_rows() - $rows_before, $moves_fired() ), array( true, array( 'state' => 'failed', 'current' => array(), 'closed_from' => array( '' ), 'reason' => '' ), 0, array() ) );
 
 // The state is read again under the lock: a caller that read Enrolled moves what the record holds there.
 list( $r_key, $r_id ) = $make( 403, 'enrolled' );
@@ -896,14 +1029,163 @@ ck( 'and the record left moved agrees with itself: the current flag, closed-from
 $GLOBALS['posts'][ $q_id ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
 
 // Eleven moves made by the checks above outside the counted loops, and the one left moved by a refused put-back.
-ck( 'the actions fired by every move are wpcpm_enrollment_moved alone, once per move made', array( array_values( array_unique( $GLOBALS['fired'] ) ), count( $GLOBALS['fired'] ) ), array( array( 'wpcpm_enrollment_moved' ), $moves + 12 ) );
+ck( 'the actions fired by every move are wpcpm_enrollment_moved alone, once per move made, beside wpcpm_enrollment_made once per $make()', array( array_values( array_unique( array_diff( $GLOBALS['fired'], array( 'wpcpm_enrollment_made' ) ) ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_moved', true ) ), count( array_keys( $GLOBALS['fired'], 'wpcpm_enrollment_made', true ) ) ), array( array( 'wpcpm_enrollment_moved' ), $moves + 12, $GLOBALS['made_count'] ) );
+ck( 'exactly one made row was written for each enrollment $make() made', count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type && array_key_exists( 'made', (array) ( $GLOBALS['pmeta'][ $p->ID ]['_wpcpm_log_data'][0] ?? array() ) ); } ) ), $GLOBALS['made_count'] );
 ck( 'no option was written but the lock\'s rows, and none is left', $lock_rows(), array() );
+
+// Each request keeps its own post row and meta until it lets them go.
+list( $fresh_key, $fresh_id ) = $make( 701, 'enrolled' );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $fresh_id ) {
+	wpcpm_test_other_request( static function () use ( $fresh_id ) {
+		update_post_meta( $fresh_id, WPCPM_Enrollments::META_STATE, 'paused' );
+	} );
+};
+$fresh_answer = $move( $fresh_key, 'pending', array( 'actor' => 3, 'ground' => 'manager' ) );
+ck( 'a cached Enrolled record changed to Paused before the lock refuses Pending graduation, with no move row or action',
+	array( $said( $fresh_answer ), $stored( $fresh_id )['state'], $history( $fresh_key ), $GLOBALS['actions'], $lock_rows() ),
+	array( $refused( 'paused', 'pending' ), 'paused', array(), array(), array() ) );
+wpcpm_test_new_request( false );
+
+list( $fresh_key, $fresh_id ) = $make( 702, 'registered' );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $fresh_id ) {
+	wpcpm_test_other_request( static function () use ( $fresh_id ) {
+		update_post_meta( $fresh_id, WPCPM_Enrollments::META_STATE, 'enrolled' );
+	} );
+};
+$fresh_answer = $move( $fresh_key, 'paused', array( 'actor' => 3, 'ground' => 'manager' ) );
+$fresh_rows   = $history( $fresh_key );
+ck( 'a cached Waiting record changed to Enrolled before the lock moves to Paused and records the fresh starting state',
+	array( $said( $fresh_answer ), $stored( $fresh_id )['state'], array_column( $fresh_rows, 'message' ), array_column( $fresh_rows, 'data' ), $GLOBALS['actions'], $lock_rows() ),
+	array( true, 'paused', array( 'Moved from Enrolled to Paused.' ), array( array( 'from' => 'enrolled', 'to' => 'paused', 'reason' => '' ) ), array( array( 'wpcpm_enrollment_moved', $fresh_key, 'enrolled', 'paused', 3 ) ), array() ) );
+wpcpm_test_new_request( false );
+
+list( $fresh_key, $fresh_id ) = $make( 703, 'enrolled' );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $fresh_id ) {
+	wpcpm_test_other_request( static function () use ( $fresh_id ) {
+		$GLOBALS['posts'][ $fresh_id ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+	} );
+};
+$fresh_answer = $move( $fresh_key, 'paused', array( 'actor' => 3, 'ground' => 'manager' ) );
+ck( 'a cached post removed before the lock is not moved, recorded or announced',
+	array( $said( $fresh_answer ), $GLOBALS['pmeta'][ $fresh_id ][ WPCPM_Enrollments::META_STATE ], $history( $fresh_key ), $GLOBALS['actions'], $lock_rows() ),
+	array( $unknown, array( 'enrolled' ), array(), array(), array() ) );
+wpcpm_test_new_request( false );
+
+list( $fresh_key, $fresh_id ) = $make( 0, 'enrolled', '', array( 'email' => 'student.fresh@example.test' ) );
+wpcpm_test_new_request( true );
+WPCPM_Enrollments::get( $fresh_id );
+wpcpm_test_other_request( static function () use ( $fresh_id ) {
+	$GLOBALS['posts'][ $fresh_id ]->post_author = '704';
+} );
+$fresh_from   = count( $GLOBALS['wpdb']->statements );
+$fresh_answer = $move( $fresh_key, 'paused', array( 'actor' => 3, 'ground' => 'manager' ) );
+ck( 'the first read lets go of a cached post without an account and takes the account lock another request gave it',
+	array( $said( $fresh_answer ), 1 === preg_match( "/VALUES \('wpcpm_person_704'/", implode( "\n", array_slice( $GLOBALS['wpdb']->statements, $fresh_from ) ) ), $stored( $fresh_id )['state'], $lock_rows() ),
+	array( true, true, 'paused', array() ) );
+wpcpm_test_new_request( false );
+
+list( $fresh_key, $fresh_id ) = $make( 0, 'enrolled', '', array( 'email' => 'student.before@example.test' ) );
+wpcpm_test_new_request( true );
+WPCPM_Enrollments::get( $fresh_id );
+wpcpm_test_other_request( static function () use ( $fresh_id ) {
+	update_post_meta( $fresh_id, WPCPM_Enrollments::META_EMAIL, 'student.after@example.test' );
+} );
+$fresh_from   = count( $GLOBALS['wpdb']->statements );
+$fresh_answer = $move( $fresh_key, 'paused', array( 'actor' => 3, 'ground' => 'manager' ) );
+ck( 'the first read lets go of cached meta and takes the address lock another request changed it to',
+	array( $said( $fresh_answer ), false !== strpos( implode( "\n", array_slice( $GLOBALS['wpdb']->statements, $fresh_from ) ), "VALUES ('" . WPCPM_Enrollments::lock_name( 0, 'student.after@example.test' ) . "'" ), $stored( $fresh_id )['state'], $lock_rows() ),
+	array( true, true, 'paused', array() ) );
+wpcpm_test_new_request( false );
+
+// Erasure keeps the state for counts, and moves keep personal text out of the record and history.
+list( $erased_key, $erased_id ) = $make( 705, 'enrolled' );
+wpcpm_test_erase_marked( 'WPCPM_Enrollments', $erased_id, 3 );
+wpcpm_test_new_request( true );
+$GLOBALS['wp'] = array();
+$erased_answer = $move( $erased_key, 'dropped_out', array( 'actor' => 3, 'ground' => 'manager', 'reason' => 'Took a job.', 'note' => 'Private details.' ) );
+$erased_rows   = array_values( array_filter( $history( $erased_key ), static function ( $row ) { return 'enrollment_moved' === $row['kind']; } ) );
+$reason_writes = array_values( array_filter( $GLOBALS['wp'], static function ( $call ) use ( $erased_id ) {
+	return in_array( $call[0], array( 'update_post_meta', 'add_post_meta', 'delete_post_meta' ), true ) && array( $erased_id, WPCPM_Enrollments::META_REASON ) === $call[1];
+} ) );
+ck( 'an erased enrollment moves to Dropped out without writing a reason or keeping the reason or note in its history',
+	array( $said( $erased_answer ), $stored( $erased_id ), $reason_writes, array_column( $erased_rows, 'message' ), array_column( $erased_rows, 'data' ), $GLOBALS['actions'], $lock_rows() ),
+	array( true, array( 'state' => 'dropped_out', 'current' => array(), 'closed_from' => array( 'enrolled' ), 'reason' => '' ), array(), array( 'Moved from Enrolled to Dropped out.' ), array( array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => '' ) ), array( array( 'wpcpm_enrollment_moved', $erased_key, 'enrolled', 'dropped_out', 3 ) ), array() ) );
+wpcpm_test_new_request( false );
+
+list( $erased_key, $erased_id ) = $make( 706, 'enrolled' );
+wpcpm_test_erase_marked( 'WPCPM_Enrollments', $erased_id, 3 );
+wpcpm_test_new_request( true );
+$erased_answer = $move( $erased_key, 'paused', array( 'actor' => 3, 'ground' => 'manager', 'note' => 'Private details.' ) );
+$erased_rows   = array_values( array_filter( $history( $erased_key ), static function ( $row ) { return 'enrollment_moved' === $row['kind']; } ) );
+ck( 'an erased enrollment moves to Paused without keeping a note in its history',
+	array( $said( $erased_answer ), array_column( $erased_rows, 'message' ), array_column( $erased_rows, 'data' ) ),
+	array( true, array( 'Moved from Enrolled to Paused.' ), array( array( 'from' => 'enrolled', 'to' => 'paused', 'reason' => '' ) ) ) );
+wpcpm_test_new_request( false );
+
+list( $erased_key, $erased_id ) = $make( 707, 'enrolled' );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $erased_id ) {
+	wpcpm_test_other_request( static function () use ( $erased_id ) {
+		wpcpm_test_erase_marked( 'WPCPM_Enrollments', $erased_id, 3 );
+	} );
+};
+$erased_answer = $move( $erased_key, 'dropped_out', array( 'actor' => 3, 'ground' => 'manager', 'reason' => 'Took a job.', 'note' => 'Private details.' ) );
+$erased_rows   = array_values( array_filter( $history( $erased_key ), static function ( $row ) { return 'enrollment_moved' === $row['kind']; } ) );
+ck( 'an enrollment erased by another request before the lock moves without restoring personal text',
+	array( $said( $erased_answer ), get_post_meta( $erased_id, WPCPM_Enrollments::META_NAME, true ), $stored( $erased_id )['reason'], array_column( $erased_rows, 'message' ), array_column( $erased_rows, 'data' ) ),
+	array( true, 'Erased', '', array( 'Moved from Enrolled to Dropped out.' ), array( array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => '' ) ) ) );
+wpcpm_test_new_request( false );
+
+// A person named "Erased" whose record still holds an address is no erased enrollment: a move keeps the reason.
+list( $named_key, $named_id ) = $make( 708, 'enrolled', '', array( 'name' => 'Erased', 'email' => 'named.erased@example.test' ) );
+$named_answer = $move( $named_key, 'dropped_out', array( 'actor' => 3, 'ground' => 'manager', 'reason' => 'Took a job.', 'note' => 'Asked by phone.' ) );
+$named_rows   = array_values( array_filter( $history( $named_key ), static function ( $row ) { return 'enrollment_moved' === $row['kind']; } ) );
+ck( 'a person named "Erased" whose record holds an address moves to Dropped out with the reason written, and the reason and the note kept in the history',
+	array( $said( $named_answer ), $stored( $named_id )['reason'], array_column( $named_rows, 'message' ), array_column( $named_rows, 'data' ) ),
+	array( true, 'Took a job.', array( 'Moved from Enrolled to Dropped out: Took a job.' ), array( array( 'from' => 'enrolled', 'to' => 'dropped_out', 'reason' => 'Took a job.', 'note' => 'Asked by phone.' ) ) ) );
+
+// A move answers to the state its page showed: `from`, when given, is compared with the state read under the lock.
+$changed = array( 'wpcpm_move_changed', 'This enrollment was changed while the page was open, so nothing was saved. Here it is as it is now.' );
+list( $page_key, $page_id ) = $make( 709, 'dropped_out', 'enrolled', array( 'reason' => 'Left for work.' ) );
+$move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager' ) );
+$move( $page_key, 'graduated', array( 'actor' => 4, 'ground' => 'manager' ) );
+$GLOBALS['actions'] = array();
+$page_rows          = count( $history( $page_key ) );
+$page_answer        = $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager', 'from' => 'dropped_out' ) );
+ck( 'a Reopen pressed on a page drawn at Dropped out, after others reopened and graduated the enrollment: wpcpm_move_changed, the state kept, no row, no action, no lock left',
+	array( $said( $page_answer ), $stored( $page_id ), count( $history( $page_key ) ) - $page_rows, $GLOBALS['actions'], $lock_rows() ),
+	array( $changed, array( 'state' => 'graduated', 'current' => array(), 'closed_from' => array( 'enrolled' ), 'reason' => 'Left for work.' ), 0, array(), array() ) );
+$page_answer = $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager', 'from' => 'graduated' ) );
+$page_last   = $history( $page_key );
+ck( 'the same Reopen from a page drawn at Graduated is taken', array( $said( $page_answer ), $stored( $page_id )['state'], end( $page_last )['message'] ), array( true, 'enrolled', 'Moved from Graduated to Enrolled.' ) );
+
+list( $page_key, $page_id ) = $make( 710, 'dropped_out', 'enrolled', array( 'reason' => 'Left for work.' ) );
+$move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager' ) );
+$move( $page_key, 'graduated', array( 'actor' => 4, 'ground' => 'manager' ) );
+$page_answer = $move( $page_key, 'enrolled', array( 'actor' => 3, 'ground' => 'manager' ) );
+ck( 'with no from, a move answers as before: the Reopen of a Graduated enrollment is taken', array( $said( $page_answer ), $stored( $page_id )['state'] ), array( true, 'enrolled' ) );
+
+list( $page_key, $page_id ) = $make( 711, 'enrolled' );
+wpcpm_test_new_request( true );
+$GLOBALS['wpdb']->take_hook = static function () use ( $page_id ) {
+	wpcpm_test_other_request( static function () use ( $page_id ) {
+		update_post_meta( $page_id, WPCPM_Enrollments::META_STATE, 'paused' );
+	} );
+};
+$page_answer = $move( $page_key, 'dropped_out', array( 'actor' => 3, 'ground' => 'manager', 'reason' => 'Left for work.', 'from' => 'enrolled' ) );
+ck( 'the state compared is the one read under the lock: a page drawn at Enrolled, the enrollment paused at the moment the lock is taken, wpcpm_move_changed and nothing written',
+	array( $said( $page_answer ), $stored( $page_id ), $history( $page_key ), $lock_rows() ),
+	array( $changed, array( 'state' => 'paused', 'current' => array( '1' ), 'closed_from' => array( '' ), 'reason' => '' ), array(), array() ) );
+wpcpm_test_new_request( false );
 
 $code = preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $src );
 preg_match_all( '/\b(get_[a-z_]+|update_[a-z_]+|add_[a-z_]+|delete_[a-z_]+|wp_[a-z_]+|apply_filters|do_action|esc_[a-z_]+|_n|_x)\s*\(/', $code, $called );
 $called = array_values( array_unique( $called[1] ) );
 sort( $called );
-ck( 'its source calls no WordPress function but __() and the meta, slash and action calls of move()', $called, array( 'delete_post_meta', 'do_action', 'get_post_meta', 'update_post_meta', 'wp_slash' ) );
+ck( 'its source calls no WordPress function but __() and the cache, meta, slash and action calls of move()', $called, array( 'delete_post_meta', 'do_action', 'get_post_meta', 'update_post_meta', 'wp_cache_delete', 'wp_slash' ) );
 ck( 'no move answers that it was made with no history: the code wpcpm_move_history is gone', false !== strpos( $code, 'wpcpm_move_history' ), false );
 ck( 'do_action() is called once, for 4.1\'s wpcpm_enrollment_moved; the lock is taken through with_lock() alone', array( substr_count( $code, 'do_action(' ), preg_match_all( "/do_action\(\s*'wpcpm_enrollment_moved',/", $code ), substr_count( $code, 'WPCPM_Enrollments::with_lock(' ), substr_count( $code, 'WPCPM_Lock::' ), substr_count( $code, 'WPCPM_Institution_Audit::record_enrollment(' ) ), array( 1, 1, 1, 0, 1 ) );
 ck( 'and holds no dash a copy rule refuses', (bool) preg_match( '/\x{2014}|\x{2013}/u', $src ), false );

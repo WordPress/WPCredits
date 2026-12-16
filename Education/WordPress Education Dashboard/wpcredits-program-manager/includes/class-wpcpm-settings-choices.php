@@ -689,6 +689,13 @@ final class WPCPM_Settings_Choices {
 	 * @return array|WP_Error
 	 */
 	private static function from_airtable( $key, callable $read ) {
+		$settings = WPCPM_Settings::get();
+
+		// Once both records are kept here, settings lists use no Airtable client.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && ! empty( $settings['institutions_on_site'] ) ) {
+			return array();
+		}
+
 		if ( ! array_key_exists( $key, self::$read ) ) {
 			$answer             = class_exists( 'WPCPM_Airtable' ) ? call_user_func( $read ) : array();
 			self::$read[ $key ] = is_array( $answer ) || is_wp_error( $answer ) ? $answer : array();

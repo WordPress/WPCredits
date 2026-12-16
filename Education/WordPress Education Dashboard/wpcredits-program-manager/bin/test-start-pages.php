@@ -79,9 +79,10 @@ function wp_insert_post( $args, $wp_error = false ) {
 	return $post->ID;
 }
 function __( $s ) { return $s; }
-function esc_html__( $s ) { return htmlspecialchars( $s ); }
-function esc_html( $s ) { return htmlspecialchars( (string) $s ); }
-function esc_attr( $s ) { return htmlspecialchars( (string) $s ); }
+// The flags are PHP 8.1's defaults, written out: before 8.1 a single quote was left as it is.
+function esc_html__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_url( $s ) { return (string) $s; }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-start-pages.php';

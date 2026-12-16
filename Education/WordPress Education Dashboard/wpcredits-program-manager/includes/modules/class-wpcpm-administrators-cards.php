@@ -56,6 +56,12 @@ final class WPCPM_Administrators_Cards {
 	const LIMIT = 50;
 	/** Closed requests shown under the open ones. */
 	const CLOSED_SHOWN = 20;
+	/** The state a registration waits for a decision in, as the list view keeps it. */
+	private const STATE_REGISTERED = 'registered';
+	/** The states an enrollment may graduate from, as the list view keeps them. */
+	private const GRADUATES_FROM = array( 'pending', 'enrolled' );
+	/** The Students view's filter argument, and its two values the cards open: the registrations and the pending graduations. */
+	private const ARG_SHOW = 'wpcpm_students_show';
 	/**
 	 * How long a sync may go without a finished run, while the syncs run by themselves, before the
 	 * Syncs and health card counts it among the syncs that need a look: two turns of the three-hour
@@ -172,7 +178,7 @@ final class WPCPM_Administrators_Cards {
 		$sponsor_agreements   = self::sponsor_agreements();
 		$sponsor_applications = class_exists( 'WPCPM_Sponsor_Application' ) ? WPCPM_Sponsor_Application::queue_facts( self::LIMIT ) : array();
 
-		return array(
+		$collected = array(
 			// Only self::LIMIT of each list is drawn: the wp-admin queue caps its own list at
 			// WPCPM_Institutions::QUEUE_MAX, which is the same number, and a page reading the
 			// same rows must never draw a "complete" list the queue would call partial. The
@@ -252,6 +258,23 @@ final class WPCPM_Administrators_Cards {
 			// read, never worked out here. Empty while the switch is off.
 			'quiet_students'       => class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::snapshot() : array(),
 		);
+
+		// Once the site keeps the record, the registrations waiting for a decision, oldest first. With the setting off the
+		// key is not there and no list view is read.
+		if ( self::site_keeps_record() ) {
+			$collected['enrollment_queue'] = self::enrollment_queue();
+		}
+
+		return $collected;
+	}
+
+	/**
+	 * Whether the site keeps the record of students and mentors.
+	 *
+	 * @return bool
+	 */
+	public static function site_keeps_record() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -463,6 +486,19 @@ final class WPCPM_Administrators_Cards {
 				'card'  => 'quiet-students',
 			),
 		);
+
+		// The registrations waiting for a decision, once the site keeps the record: right after the institutions' requests and
+		// before the students waiting to graduate, as their cards stand.
+		if ( self::site_keeps_record() ) {
+			$at    = (int) array_search( 'graduation', array_keys( $tiles ), true );
+			$tiles = array_slice( $tiles, 0, $at, true ) + array(
+				'enrollments' => array(
+					'label' => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
+					'n'     => WPCPM_Test_Institutions::count_real_rows( isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array(), 'institution' ),
+					'card'  => 'enrollments',
+				),
+			) + array_slice( $tiles, $at, null, true );
+		}
 
 		$drawn = array();
 
@@ -1151,11 +1187,17 @@ final class WPCPM_Administrators_Cards {
 
 	/**
 	 * Duplicated students: how many the Student Duplicate Finder lists, how many of them are
-	 * Ready, as of when, and the way to the finder, where the names are (1.102.0).
+	 * Ready, as of when, and the way to the finder, where the names are (1.102.0). Nothing once the site keeps the
+	 * students' record, when the finder is retired.
 	 *
 	 * @param array $facts duplicates()'s answer.
 	 */
 	public static function render_duplicates( array $facts ) {
+		// Not drawn once the site keeps the students' record: its home, the Student Duplicate Finder, is retired.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return;
+		}
+
 		$facts = array_merge(
 			array(
 				'addresses' => 0,
@@ -2044,6 +2086,17 @@ final class WPCPM_Administrators_Cards {
 	 * @return array{addresses: int, ready: int, read: int, url: string}
 	 */
 	public static function duplicates() {
+		// Once the site keeps the students' record the finder is retired: the card would send an Administrator to a
+		// tool that no longer runs, so it counts nothing, links nowhere and reads no report.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return array(
+				'addresses' => 0,
+				'ready'     => 0,
+				'read'      => 0,
+				'url'       => '',
+			);
+		}
+
 		$report = class_exists( 'WPCPM_Duplicates_Scan' ) ? WPCPM_Duplicates_Scan::report() : array();
 
 		return array(
@@ -2503,6 +2556,181 @@ final class WPCPM_Administrators_Cards {
 	 */
 	private static function graduation_real( array $rows ) {
 		return WPCPM_Test_Institutions::count_real_rows( $rows, 'institution' );
+	}
+
+	/**
+	 * The registrations waiting for a decision, from the list view of the record (site mode only; never called
+	 * otherwise): every enrollment at Registered, oldest first by the day its post was made, then by its key. The posts
+	 * are primed in one query, and the history is read for the rows the card draws alone, to tell a registration
+	 * made from the registration form or by the switch (whose address the site has not confirmed) from one an
+	 * Administrator made. A row the switch made has no day: its post's day is the switch's. No address, email or username is kept.
+	 *
+	 * @return array[] Each `key`, `name`, `track` (the track's name, else the key as kept), `institution` (the record
+	 *                 ID), `test` (whether it is a test institution's), `at` (Unix time, 0 for none) and
+	 *                 `registered_from` (bool).
+	 */
+	private static function enrollment_queue() {
+		$list   = WPCPM_People_Views::list_view();
+		$waits  = array();
+		$posts  = array();
+		$tests  = array_fill_keys( WPCPM_Test_Institutions::test_ids(), true );
+		$tracks = self::enrollment_tracks();
+
+		foreach ( isset( $list['enrollments'] ) && is_array( $list['enrollments'] ) ? $list['enrollments'] : array() as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['key'] ) || ! is_scalar( $row['key'] ) || self::STATE_REGISTERED !== trim( isset( $row['state'] ) && is_scalar( $row['state'] ) ? (string) $row['state'] : '' ) ) {
+				continue;
+			}
+
+			$post_id = isset( $row['post_id'] ) && is_numeric( $row['post_id'] ) ? (int) $row['post_id'] : 0;
+
+			if ( $post_id > 0 ) {
+				$posts[] = $post_id;
+			}
+
+			$waits[] = array(
+				'key'         => trim( (string) $row['key'] ),
+				'name'        => isset( $row['name'] ) && is_scalar( $row['name'] ) ? trim( (string) $row['name'] ) : '',
+				'track'       => isset( $row['track'] ) && is_scalar( $row['track'] ) ? trim( (string) $row['track'] ) : '',
+				'institution' => isset( $row['institution'] ) && is_scalar( $row['institution'] ) ? trim( (string) $row['institution'] ) : '',
+				'post'        => $post_id,
+			);
+		}
+
+		if ( ! empty( $posts ) && function_exists( '_prime_post_caches' ) ) {
+			_prime_post_caches( $posts, false, false );
+		}
+
+		$queue = array();
+
+		foreach ( $waits as $wait ) {
+			$post = $wait['post'] > 0 ? get_post( $wait['post'] ) : null;
+
+			$queue[] = array(
+				'key'             => $wait['key'],
+				'name'            => $wait['name'],
+				'track'           => isset( $tracks[ $wait['track'] ] ) ? $tracks[ $wait['track'] ] : $wait['track'],
+				'institution'     => $wait['institution'],
+				'test'            => '' !== $wait['institution'] && isset( $tests[ $wait['institution'] ] ),
+				'at'              => $post instanceof WP_Post ? max( 0, (int) get_post_time( 'U', true, $post ) ) : 0,
+				'registered_from' => false,
+			);
+		}
+
+		usort(
+			$queue,
+			static function ( array $a, array $b ) {
+				// A registration whose day is not known waits last.
+				$order = array(
+					array( 0 === $a['at'] ? 1 : 0, $a['at'], $a['key'] ),
+					array( 0 === $b['at'] ? 1 : 0, $b['at'], $b['key'] ),
+				);
+
+				return $order[0] <=> $order[1];
+			}
+		);
+
+		// The history is read for the rows the card draws alone. A row the switch made has the switch's day, not the
+		// day the person registered, so it keeps no day.
+		foreach ( array_slice( array_keys( $queue ), 0, self::LIMIT ) as $at ) {
+			$made = self::enrollment_made( $queue[ $at ]['key'] );
+
+			$queue[ $at ]['registered_from'] = '' !== $made;
+
+			if ( 'switch' === $made ) {
+				$queue[ $at ]['at'] = 0;
+			}
+		}
+
+		return $queue;
+	}
+
+	/**
+	 * The live tracks' names by their key, as the enrollment card names them: the track's name the program map gives,
+	 * else the track's own label.
+	 *
+	 * @return string[]
+	 */
+	private static function enrollment_tracks() {
+		$names = array();
+
+		if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+			return $names;
+		}
+
+		$labels = WPCPM_Program::labels();
+
+		foreach ( WPCPM_Tracks::live() as $status => $track ) {
+			if ( ! is_array( $track ) || ! isset( $track['key'] ) || '' === trim( (string) $track['key'] ) ) {
+				continue;
+			}
+
+			$name = isset( $labels[ $status ] ) ? trim( (string) $labels[ $status ] ) : '';
+
+			if ( '' === $name ) {
+				$name = isset( $track['label'] ) && is_scalar( $track['label'] ) ? trim( (string) $track['label'] ) : '';
+			}
+
+			$names[ trim( (string) $track['key'] ) ] = $name;
+		}
+
+		return $names;
+	}
+
+	/**
+	 * How an enrollment's history says it was made, when it was made from the registration form or by the switch (whose
+	 * address the site has not confirmed). The whole history is read, as the Students view reads it, so the two
+	 * answer alike.
+	 *
+	 * @param string $key An enrollment's key.
+	 * @return string `registration`, `switch` (the switch wins where both are there) or '' for neither.
+	 */
+	private static function enrollment_made( $key ) {
+		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
+			return '';
+		}
+
+		$found = '';
+
+		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
+			$made = is_array( $entry ) && isset( $entry['data']['made'] ) && is_scalar( $entry['data']['made'] ) ? (string) $entry['data']['made'] : '';
+
+			if ( 'switch' === $made ) {
+				return 'switch';
+			}
+
+			if ( 'registration' === $made ) {
+				$found = 'registration';
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The phrase on the row of the registrations' card: how many registrations wait.
+	 *
+	 * @param int $n How many, which chooses the singular or the plural.
+	 * @return string
+	 */
+	private static function enrollment_queue_phrase( $n ) {
+		return sprintf(
+			/* translators: %s: how many registrations wait for an Administrator's decision. */
+			_n( '%s registration', '%s registrations', (int) $n, 'wpcredits-program-manager' ),
+			number_format_i18n( (int) $n )
+		);
+	}
+
+	/**
+	 * The Students view of the dashboard at one of its filters, the address the registrations' card and the graduation
+	 * card end on.
+	 *
+	 * @param string $show The filter's key: `registered` or `pending`.
+	 * @return string Not escaped; '' when the page has no address.
+	 */
+	private static function students_view( $show ) {
+		$page = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
+
+		return '' === $page ? '' : (string) add_query_arg( self::ARG_SHOW, (string) $show, $page );
 	}
 
 	/**
@@ -3682,6 +3910,114 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
+	 * The students waiting for a decision (site mode only), a queue of the Overview's Waiting for you after Requests
+	 * from institutions: the registrations, oldest first, each name linked to the enrollment's card, with its track, its
+	 * institution with its Test mark, the day it was registered and, for a registration made from the form or by the
+	 * switch, a line that its address is not confirmed. No row has an action: the decisions are the card's. A test
+	 * institution's registration is listed, marked, and left out of the number. The card ends with the way to the
+	 * Students view, filtered by Waiting for a decision.
+	 *
+	 * @param array[] $rows What `enrollment_queue()` returned, in its order.
+	 */
+	public static function render_enrollment_queue( array $rows ) {
+		$count  = WPCPM_Test_Institutions::count_real_rows( $rows, 'institution' );
+		$title  = __( 'Students waiting for a decision', 'wpcredits-program-manager' );
+		$screen = array(
+			'label'   => __( 'Open on the Students view', 'wpcredits-program-manager' ),
+			'href'    => self::students_view( 'registered' ),
+			'context' => sprintf(
+				/* translators: %s: the card's title. */
+				__( 'for the %s card', 'wpcredits-program-manager' ),
+				$title
+			),
+		);
+
+		WPCPM_Dashboard_Card::open(
+			array_merge(
+				self::SHELL,
+				array(
+					'key'    => 'enrollments',
+					'title'  => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
+					'count'  => $count,
+					'open'   => $count > 0,
+					'state'  => self::enrollment_queue_phrase( $count ),
+					'action' => $screen,
+				)
+			)
+		);
+
+		if ( empty( $rows ) ) {
+			self::empty_line( __( 'No registration waits for a decision.', 'wpcredits-program-manager' ) );
+		} else {
+			$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+
+			foreach ( array_slice( $rows, 0, self::LIMIT ) as $row ) {
+				$list .= self::enrollment_queue_row( $row );
+			}
+
+			echo $list . WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::row(); each value through esc_html(), esc_url() or WPCPM_UI::breakable() in enrollment_queue_row().
+
+			if ( count( $rows ) > self::LIMIT ) {
+				self::render_more_line( count( $rows ) - self::LIMIT );
+			}
+		}
+
+		if ( '' !== $screen['href'] ) {
+			self::render_screen_line( $screen );
+		}
+
+		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * One registration waiting for a decision, a list row on the shared parts: the name linked to the enrollment's card,
+	 * its facts under it, and the line that its address is not confirmed where that is so.
+	 *
+	 * @param array $row One of `enrollment_queue()`'s rows.
+	 * @return string Escaped markup.
+	 */
+	private static function enrollment_queue_row( array $row ) {
+		$name  = '' !== (string) $row['name'] ? (string) $row['name'] : (string) $row['key'];
+		$facts = array();
+
+		if ( '' !== (string) $row['track'] ) {
+			$facts[] = (string) $row['track'];
+		}
+
+		$record = (string) $row['institution'];
+		$school = '';
+
+		if ( '' !== $record && ! is_null( WPCPM_Institutions_Index::row( $record ) ) ) {
+			$school = self::graduation_school( $record );
+		} elseif ( ! empty( $row['test'] ) ) {
+			$school = trim( WPCPM_Test_Institutions::badge( WPCPM_Test_Institutions::MARK_DASHBOARD ) );
+		}
+
+		if ( '' !== $school ) {
+			$facts[] = array( 'html' => $school );
+		}
+
+		if ( (int) $row['at'] > 0 ) {
+			$facts[] = sprintf(
+				/* translators: %s: the day a student registered. */
+				__( 'Registered %s', 'wpcredits-program-manager' ),
+				self::whole_text( self::site_day( (int) $row['at'] ) )
+			);
+		}
+
+		$page = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
+
+		return WPCPM_UI::row(
+			array(
+				'name_html' => WPCPM_UI::breakable( $name ),
+				'href'      => '' === $page ? '' : add_query_arg( WPCPM_Administrators_Dashboard::ARG_ENROLLMENT, (string) $row['key'], $page ),
+				'facts'     => $facts,
+				'note'      => ! empty( $row['registered_from'] ) ? __( 'Address not confirmed', 'wpcredits-program-manager' ) : '',
+			)
+		);
+	}
+
+	/**
 	 * The students waiting to graduate (1.123.93), a queue of the Overview's Waiting for you, after Requests from
 	 * institutions: what an Administrator does about them in one muted line, then one table on the shared parts, oldest
 	 * first (`graduation()`). The student is each row's header, linked to their Student Report Card when the account
@@ -3690,7 +4026,10 @@ final class WPCPM_Administrators_Cards {
 	 * of the internship; and when the students sync first saw them pending, or "Before" the date of the first run that
 	 * kept the stamps for a student already pending then. An empty value keeps its words, muted. No row has a button:
 	 * nothing about a graduation is changed on this site (the status is the program's records', the quiz Learn's). The
-	 * card ends with the way to the Students screen, filtered by the status.
+	 * card ends with the way to the Students screen, filtered by the status. Once the site keeps the record, the card has
+	 * its own intro, a quiet Graduate on each row whose enrollment is at Pending graduation or Enrolled (a link to that
+	 * enrollment's card with its Graduate panel open), and ends with the way to the Students view at its Pending
+	 * graduation filter.
 	 *
 	 * A test institution's student is listed, marked, and left out of the card's number and the tile's.
 	 *
@@ -3698,9 +4037,10 @@ final class WPCPM_Administrators_Cards {
 	 */
 	public static function render_graduation( array $rows ) {
 		$count  = self::graduation_real( $rows );
+		$site   = self::site_keeps_record();
 		$screen = array(
-			'label'   => __( 'Open on the Students screen', 'wpcredits-program-manager' ),
-			'href'    => admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
+			'label'   => $site ? __( 'Open on the Students view', 'wpcredits-program-manager' ) : __( 'Open on the Students screen', 'wpcredits-program-manager' ),
+			'href'    => $site ? self::students_view( 'pending' ) : admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
 			'context' => sprintf(
 				/* translators: %s: the card's title. */
 				__( 'for the %s card', 'wpcredits-program-manager' ),
@@ -3729,7 +4069,10 @@ final class WPCPM_Administrators_Cards {
 			self::render_graduation_parts( $rows );
 		}
 
-		self::render_screen_line( $screen );
+		if ( '' !== $screen['href'] ) {
+			self::render_screen_line( $screen );
+		}
+
 		WPCPM_Dashboard_Card::close();
 	}
 
@@ -3762,9 +4105,16 @@ final class WPCPM_Administrators_Cards {
 		$since   = $column( 'since', __( 'Waiting since', 'wpcredits-program-manager' ), 'date' );
 		$page    = (string) WPCPM_Students_Dashboard::page_url();
 		$none    = __( 'Not recorded', 'wpcredits-program-manager' );
-		$out     = WPCPM_UI::intro( __( 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn so the certificate goes out. Then set the graduation date in Airtable: the student leaves this list at the first students sync after that date.', 'wpcredits-program-manager' ), 'muted' )
+		$site    = self::site_keeps_record();
+		// The last column of the site's own card holds the Graduate action, with no label of its own.
+		$action  = $column( 'action', '', 'action' );
+		$columns = $site ? array( $student, $track, $mentor, $hours, $since, $action ) : array( $student, $track, $mentor, $hours, $since );
+		$intro   = $site
+			? __( 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn. Then press Graduate and choose the day.', 'wpcredits-program-manager' )
+			: __( 'These students have finished and wait for an Administrator: read their Student Report Card, ask the mentor if something is unclear, and approve the quiz on Learn so the certificate goes out. Then set the graduation date in Airtable: the student leaves this list at the first students sync after that date.', 'wpcredits-program-manager' );
+		$out     = WPCPM_UI::intro( $intro, 'muted' )
 			. WPCPM_UI::table_open(
-				array( $student, $track, $mentor, $hours, $since ),
+				$columns,
 				array(
 					'labelledby' => self::title_id( 'graduation' ),
 					'wide'       => true,
@@ -3820,10 +4170,59 @@ final class WPCPM_Administrators_Cards {
 					? WPCPM_UI::cell( $hours, esc_html( $logged ) )
 					: WPCPM_UI::cell( $hours, esc_html( $none ), 'empty' ) )
 				. WPCPM_UI::cell( $since, esc_html( $waited ) )
+				. ( $site ? WPCPM_UI::cell( $action, self::graduate_action( (string) $row['record_id'], $name ) ) : '' )
 				. WPCPM_UI::row_close();
 		}
 
-		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; each value through esc_html(), esc_url() or WPCPM_UI::breakable() above, the school in graduation_school().
+		echo $out . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the parts; each value through esc_html(), esc_url() or WPCPM_UI::breakable() above, the school in graduation_school(), the action in WPCPM_UI::button().
+	}
+
+	/**
+	 * The quiet Graduate on a row of the Students waiting to graduate table (site mode): a link to the enrollment's own
+	 * card with its Graduate panel open, drawn when the Students row's ID, or the enrollment's own key, finds a live
+	 * enrollment at Pending graduation or Enrolled. No row form: the panel's form is the card's.
+	 *
+	 * @param string $record The row's Students ID, or the key of an enrollment made on the site.
+	 * @param string $name   The student's name, which the link carries for a screen reader.
+	 * @return string Escaped markup, '' when no enrollment can graduate.
+	 */
+	private static function graduate_action( $record, $name ) {
+		$record = trim( (string) $record );
+
+		if ( '' === $record || ! class_exists( 'WPCPM_Enrollments' ) || ! class_exists( 'WPCPM_Enrollment_Card' ) ) {
+			return '';
+		}
+
+		$found = WPCPM_Enrollments::find_by_key( $record );
+		$found = $found > 0 ? WPCPM_Enrollments::get( $found ) : null;
+
+		if ( ! is_array( $found ) || ! empty( $found['removed'] ) || ! isset( $found['key'], $found['state'] ) || ! in_array( trim( (string) $found['state'] ), self::GRADUATES_FROM, true ) ) {
+			return '';
+		}
+
+		$key  = trim( (string) $found['key'] );
+		$page = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
+
+		if ( '' === $page ) {
+			return '';
+		}
+
+		return WPCPM_UI::button(
+			array(
+				'label'   => __( 'Graduate', 'wpcredits-program-manager' ),
+				'kind'    => 'quiet',
+				'context' => $name,
+				'href'    => add_query_arg(
+					array(
+						WPCPM_Administrators_Dashboard::ARG_ENROLLMENT => $key,
+						WPCPM_Enrollment_Card::ARG_DECIDE => 'graduate',
+					),
+					$page
+				) . '#wpcpm-decide-enr-' . $key,
+				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
+				'side'    => 'front',
+			)
+		);
 	}
 
 	/**

@@ -1,0 +1,83 @@
+{
+  "connection flags=00 WPCPM_Settings_Screen::render_settings": {
+    "html_hash": "6219a3e93340d824aba3c5adc52950ae6155916348e32268b4c99f376a1d58d7",
+    "http": [
+      {
+        "url": "https://api.airtable.com/v0/meta/bases",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      },
+      {
+        "url": "https://api.airtable.com/v0/meta/bases/appSITEFIXTURE0001/tables",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      }
+    ]
+  },
+  "connection flags=01 WPCPM_Settings_Screen::render_settings": {
+    "html_hash": "6219a3e93340d824aba3c5adc52950ae6155916348e32268b4c99f376a1d58d7",
+    "http": [
+      {
+        "url": "https://api.airtable.com/v0/meta/bases",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      },
+      {
+        "url": "https://api.airtable.com/v0/meta/bases/appSITEFIXTURE0001/tables",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      }
+    ]
+  },
+  "connection flags=10 WPCPM_Settings_Screen::render_settings": {
+    "html_hash": "6219a3e93340d824aba3c5adc52950ae6155916348e32268b4c99f376a1d58d7",
+    "http": [
+      {
+        "url": "https://api.airtable.com/v0/meta/bases",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      },
+      {
+        "url": "https://api.airtable.com/v0/meta/bases/appSITEFIXTURE0001/tables",
+        "args": {
+          "method": "GET",
+          "timeout": 20,
+          "headers": {
+            "Authorization": "Bearer patSITEFIXTURE",
+            "Accept": "application/json"
+          }
+        }
+      }
+    ]
+  }
+}

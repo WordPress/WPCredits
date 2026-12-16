@@ -109,7 +109,9 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // record ID is linked to, which a search that is a record ID takes.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-provision.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-engagement.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-sign-ins.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-calls.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
@@ -301,6 +303,24 @@ $asked_before = $GLOBALS['asked_users'];
 ck( 'words, an address and nothing are held by nobody, and ask the site for nothing',
 	array( WPCPM_Mentor_Engagement::holder_of( 'MENTOR 3' ), WPCPM_Mentor_Engagement::holder_of( 'mentor1@example.test' ), WPCPM_Mentor_Engagement::holder_of( '' ), WPCPM_Mentor_Engagement::holder_of( null ), $GLOBALS['asked_users'] - $asked_before ),
 	array( 0, 0, 0, 0, 0 ) );
+
+// A mentor key the site made is a Mentors record ID here: the account stamped with it holds it. A student's
+// enrollment key is no mentor's, even on an account stamped with it, and a key in another case or of another
+// length is held by nobody.
+$GLOBALS['umeta'][3] = array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001' );
+ck( 'a mentor key the site made is held by the account stamped with it, with white space around it too',
+	array( WPCPM_Mentor_Engagement::holder_of( 'mntSITE0000000001' ), WPCPM_Mentor_Engagement::holder_of( " mntSITE0000000001\n" ) ),
+	array( 3, 3 ) );
+ck( 'a mentor key in another case, one character short or long, or one nobody holds, is held by nobody',
+	array( WPCPM_Mentor_Engagement::holder_of( 'MNTSITE0000000001' ), WPCPM_Mentor_Engagement::holder_of( 'mntsite0000000001' ), WPCPM_Mentor_Engagement::holder_of( 'mntSITE000000001' ), WPCPM_Mentor_Engagement::holder_of( 'mntSITE00000000011' ), WPCPM_Mentor_Engagement::holder_of( 'mntSITE0000000009' ) ),
+	array( 0, 0, 0, 0, 0 ) );
+$GLOBALS['umeta'][3] = array( 'wpcpm_mentor_record_id' => 'enrSITE0000000001' );
+$asked_before        = $GLOBALS['asked_users'];
+ck( 'an enrollment key is no mentor\'s, even on an account stamped with it, and is not looked up',
+	array( WPCPM_Mentor_Engagement::holder_of( 'enrSITE0000000001' ), $GLOBALS['asked_users'] - $asked_before ),
+	array( 0, 0 ) );
+$GLOBALS['umeta'][3] = array();
+
 ck( 'a row is found by the holder, and only the holder\'s row, with the words searched left as they were',
 	array( $who( $out['rows'], $ID_ONE, 1 ), $who( $out['rows'], $ID_TWO, 2 ), $who( $out['rows'], 'MENTOR 3', 0 ), $who( $out['rows'], 'MENTOR 3', 1 ) ),
 	array( array( 1 ), array( 2 ), array( 3 ), array( 1, 3 ) ) );
@@ -372,6 +392,62 @@ ck( 'two statements through the site\'s database object, neither a GROUP_CONCAT 
 WPCPM_Mentor_Engagement::for_tests( array( 'accounts' => array( account( 1 ) ), 'notes' => array(), 'calls' => array() ) );
 ck( 'report() runs compute() on what read() returns', WPCPM_Mentor_Engagement::report( $NOW )['summary']['active'], 1 );
 WPCPM_Mentor_Engagement::for_tests( null );
+
+echo "\n=== The site keeps the record: the mentor accounts ===\n";
+
+// The reader's doors read_accounts() asks, stood in only when the real class is not loaded: the setting and the
+// live mentor records, each counted when read.
+if ( ! class_exists( 'WPCPM_People', false ) ) {
+	// No state constants here: the real class keeps its own private, so a stand-in that offered them would
+	// let a reader pass here that fails on the site (the Mentor engagement card did, in site mode).
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['site_on'] ); }
+		public static function mentors( $state = '' ) { $GLOBALS['record_reads'] = isset( $GLOBALS['record_reads'] ) ? $GLOBALS['record_reads'] + 1 : 1; return $GLOBALS['site_mentors']; }
+	}
+}
+$GLOBALS['site_on']      = false;
+$GLOBALS['record_reads'] = 0;
+$GLOBALS['site_mentors'] = array(
+	array( 'key' => 'mntSITE0000000001', 'post_id' => 1, 'user_id' => 61, 'name' => 'Ada', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+	array( 'key' => 'mntSITE0000000002', 'post_id' => 2, 'user_id' => 62, 'name' => 'Bo', 'email' => '', 'state' => 'inactive', 'country' => '', 'since' => '' ),
+	array( 'key' => 'mntSITE0000000003', 'post_id' => 3, 'user_id' => 0, 'name' => 'Nobody', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+	array( 'key' => 'mntSITE0000000004', 'post_id' => 4, 'user_id' => 64, 'name' => 'Di', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+);
+// 61 is stamped inactive and 62 active (the record decides), 63 holds the role and no record, 64 is an Administrator.
+$GLOBALS['users'] = array(
+	61 => new WP_User( 61, 'Ada', array( 'wpcpm_mentor' ) ),
+	62 => new WP_User( 62, 'Bo', array( 'wpcpm_mentor' ) ),
+	63 => new WP_User( 63, 'Cy', array( 'wpcpm_mentor' ) ),
+	64 => new WP_User( 64, 'Di', array( 'administrator' ) ),
+);
+$GLOBALS['umeta'] = array(
+	61 => array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001', 'wpcpm_mentor_active' => '0' ),
+	62 => array( 'wpcpm_mentor_record_id' => 'mntSITE0000000002', 'wpcpm_mentor_active' => '1' ),
+	64 => array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004' ),
+);
+$GLOBALS['cached'] = array();
+
+$off = WPCPM_Mentor_Engagement::read()['accounts'];
+ck( 'the setting off: the Mentor role and the stamp decide, as before (61, 62, 63, 64) and their active flags are the stamps\', and no record is read',
+	array( array_map( function ( $a ) { return array( $a['id'], $a['active'] ); }, $off ), $GLOBALS['record_reads'] ),
+	array( array( array( 61, false ), array( 62, true ), array( 63, false ), array( 64, false ) ), 0 ) );
+
+$GLOBALS['site_on'] = true;
+$GLOBALS['cached']  = array();
+$site               = WPCPM_Mentor_Engagement::read()['accounts'];
+ck( 'in site mode the accounts are those of the live mentor records, 61, 62 and 64, never 63 who holds the role and no record, and never a record with no account',
+	array_map( function ( $a ) { return $a['id']; }, $site ),
+	array( 61, 62, 64 ) );
+ck( 'and active is the record\'s state, whatever wpcpm_mentor_active holds: true, false, true',
+	array_map( function ( $a ) { return $a['active']; }, $site ),
+	array( true, false, true ) );
+ck( 'the other fields are read as before, and the accounts are primed once, for those three',
+	array( $site[0]['name'], $site[0]['login'], $site[0]['roles'], $site[2]['roles'], $site[0]['students_now'], $GLOBALS['cached'] ),
+	array( 'Ada', 'u61', array( 'wpcpm_mentor' ), array( 'administrator' ), 0, array( 61, 62, 64 ) ) );
+ck( 'the record is read once', $GLOBALS['record_reads'], 1 );
+$GLOBALS['site_mentors'] = array();
+ck( 'a site with no mentor record has no mentor accounts, whoever holds the role', WPCPM_Mentor_Engagement::read()['accounts'], array() );
+$GLOBALS['site_on'] = false;
 
 echo "\n=== The run ===\n";
 

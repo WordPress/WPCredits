@@ -173,11 +173,13 @@ $GLOBALS['own'] = array( 'student' => false, 'mentor' => false, 'institution' =>
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return $GLOBALS['pages']['student']; }
 	public static function is_student( $user = null ) { return $GLOBALS['own']['student']; }
+	public static function card_gate( $gate, $user = null ) { return self::is_student( $user ); }
 }
 /** Stands in for the mentor dashboard. */
 class WPCPM_Mentors_Dashboard {
 	public static function page_url() { return $GLOBALS['pages']['mentor']; }
 	public static function is_mentor( $user = null ) { return $GLOBALS['own']['mentor']; }
+	public static function mentor_gate( $gate, $user = null ) { return self::is_mentor( $user ); }
 }
 
 require_once __DIR__ . '/../includes/class-wpcpm-dashboards.php';

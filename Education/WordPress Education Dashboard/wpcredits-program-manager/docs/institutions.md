@@ -89,6 +89,8 @@ Your institution's page on the Education Directory is the Institution Dashboard,
 
 What you read about your students comes from the program's records, which this site reads at intervals and not each time you open the page. A line says when: "Read from the program records on" a date, and how long ago that was. It sits under the figures on the **Overview** and at the foot of the roster on **Students**. A change an Administrator makes in the program's records can take a while to reach the page.
 
+Since 1.123.119, once the site keeps the record, the semester report reads the students' reports and answers from the site's record.
+
 ### The menu
 
 The page is drawn in a frame. A bar across the top holds the site's name, **Homepage**, and your photo and first name, with **Log out** behind them. A menu runs down the side, and the view you are reading sits beside it. Each item in the menu is a view of its own, at its own address, in this order:
@@ -204,6 +206,8 @@ The students are filed in four groups. Each group is a card of its own, with its
 
 A fifth list, **Enrollment not recorded yet**, appears only when students are reporting their progress and the program's records hold no enrollment for them. They are not counted in the groups, and the list says an Administrator needs to complete the record.
 
+Since 1.123.119, once the site keeps the record, each row is one enrollment. A student with two programs at your institution appears twice, once in each cohort, and the cohort counts count enrollments. Each row shows that enrollment's own team, website, hours, mentor, program and status. A student waiting for a decision reads **Waiting for a decision**. A student whose only record is a report has no row.
+
 Each student is a row that opens. The closed row shows the student's photo, or the first letter of their name, the name, the program they are on as a tag, their dates and the name of their mentor when the page has one. A group that holds one student shows that row open. For a student who has an account on this site the name is a link that opens the student's own card, described below. For a student who has none the name is not a link and there is no card of their own; their row in the roster still opens like any other. Opened, a row lists **Program**, **Dates**, **Days left**, **Mentor**, **WordPress.org**, **Team**, **Website**, **Field of study**, **Tutor** and **Hours**. A row with nothing in it reads "Not recorded". The **Mentor** row reads "No mentor yet." for a student with none on record. When the program's records name a mentor and the name has not reached the page, the row says so in a sentence of its own instead.
 
 ### A narrowed list from the Overview
@@ -232,9 +236,13 @@ A tutor reads the card and changes nothing: a tutor's card has no sign-in line, 
 
 Press **Save changes**. A date is written as YYYY-MM-DD, an end date has to be after the start date, a placement cannot run longer than a year, and the field of study has to be one of the program's own choices; **Not set** clears it. The program's records are written at once and the change is on your roster. The page says "Saved. The change is in the program records and on your roster." and adds a line to your institution's history, which the Administrators read. When a value is refused the form names what was refused and says whether the rest was saved, what you typed and was not saved stays in the form, and the section opens by itself so the sentence is not hidden. If the program's records hold two entries for one student, the dates and the field of study wait until an Administrator has merged them, and the name on the Student Report Card can still be corrected. A student with no progress record yet has no Student Report Card, and so has no correction section.
 
+Since 1.123.119, while the program's records are being moved to this site, **Save changes**, **Mark as dropped out** and **Mark as graduated** say so and when saving comes back, and what you typed stays in the boxes. Press again when saving is back.
+
 ### Finishing a placement
 
 Under the student's card, **Finishing this placement** is a card of its own, where you record how a placement ended. The card offers **Mark as dropped out**. **Mark as graduated** is there only if the program switches it on; until it does, an Administrator records a graduation. Either one asks you to confirm first, because it sends the student a letter from the program straight away, and it cannot be undone from this page: an Administrator changes it back in the program's records. The card says why when it offers nothing, for example when the placement is already recorded as finished or the student is paused, and in that case your contact at the program is the one to ask.
+
+Since 1.123.119, once the site keeps the record, **Mark as dropped out** asks a reason, **Withdrew** or **No participation**, and the site emails the student, with your contacts and the tutor in copy.
 
 ### Enrolling students
 
@@ -245,6 +253,8 @@ Under the student's card, **Finishing this placement** is a card of its own, whe
 3. **Download a sample list**, beside the file box, shows the format. The site makes it when you press: a CSV file with the four headings `name`, `email`, `field_of_study` and `tutor` and one example student. Keep the heading row and replace the example with your own students before you send it back: the example's address is one the import refuses on purpose, so a sample sent back unchanged creates nobody. The sample holds nothing about your institution or your students.
 4. Press **Check the list**. The page says how many rows can be created and gives every row a sentence: "Ready to create.", "Already on your roster", "Similar name on your roster" (that one is still created), "This student cannot be imported from here. Ask an Administrator.", "The same person as line" another line of the same list (neither is created), "This is the sample list's example student. Replace it with one of your students, or delete the row." (the example row of the sample list, which is never created, while the rest of your list is checked as usual), or what could not be read in the name or the address.
 5. Press **Create these student records** and confirm. The page repeats what is about to happen: how many records, on which program, from which start date. No email is sent when the records are created, and a student receives their login from the program when their account is created. Do not send these students to the registration form; it would create a second record. **Throw this list away** discards a list that has not been created. A long list is created in steps; the page says how many are done and how many are left, and **Continue** picks it up at once if you do not want to wait. When it ends it says how many were created, how many were blocked and how many the program's records refused.
+
+Since 1.123.119, once the site keeps the record, a confirmed list enrolls each student on the site, at Enrolled. A student known elsewhere is not enrolled: the summary counts them in one sentence, and Administrators see why on the list. A member whose lists held more than ten such students in a day is asked to wait, and the school's History says so once a day. While the record is frozen for the move a checked list waits and can be confirmed later. A program that is no longer offered is told to you: "The program you chose is no longer being offered. Choose another and try again."
 
 ### Downloading lists
 

@@ -33,7 +33,7 @@
  *   queries does not grow with the rows. Every query names its statuses, never `any` (item 32).
  * - **`write_list()`** writes `wpcpm_people_list` with autoload off; `list_view()` reads the stored one, and with
  *   none stored builds one and writes nothing.
- * - **A school's roster rows** hold exactly `WPCPM_Roster_Index::KEYS`, keyed by the enrollment's Students row ID;
+ * - **A school's roster rows** hold exactly `WPCPM_Roster_Index::KEYS`, one per enrollment, keyed by the enrollment's key;
  *   the status is `airtable_words()` of the state with the stored track status (item 10); an enrollment made from a
  *   report row alone has no row (item 2), and a Spam one is kept out as `NEVER_SHOWN` keeps it out.
  * - **`rosters()`** groups the rows by school, the rows with no school apart, and counts each school's cohorts
@@ -124,6 +124,7 @@ class WP_Post {
 	public $post_status = 'draft';
 	public $post_title  = '';
 	public $post_author = '0';
+	public $post_date_gmt = '';
 }
 
 // The two status lists the mentors sync reads, as shipped, with a blank, a padded and a doubled entry the sync's
@@ -169,7 +170,21 @@ function __( $text, $domain = null ) {
 	return $text;
 }
 
-function add_action() {}
+// Every hook added is kept, so a check can read what `init()` hooked and fire it as WordPress would.
+function add_action( $hook = '', $callback = null, $priority = 10, $accepted_args = 1 ) {
+	$GLOBALS['hooks'][] = array( $hook, $callback, $priority, $accepted_args );
+	return true;
+}
+// As WordPress answers it: the priority of a callback hooked to a hook, or false.
+function has_action( $hook, $callback = false ) {
+	foreach ( $GLOBALS['hooks'] as $added ) {
+		if ( $added[0] === $hook && ( false === $callback || $added[1] === $callback ) ) {
+			return $added[2];
+		}
+	}
+
+	return false;
+}
 function add_filter() {}
 
 // The tracks the Track Builder compiles, as `WPCPM_Program::labels()` reads them: one track, for the participation
@@ -297,6 +312,7 @@ function get_option( $name, $fallback = false ) {
 }
 
 function update_option( $name, $value, $autoload = null ) {
+	wpcpm_test_wrote( 'option', $name, 0 );
 	$GLOBALS['opt_writes'][] = array( $name, $autoload );
 	$GLOBALS['opts'][ $name ] = $value;
 	return true;
@@ -309,9 +325,29 @@ function add_option( $name, $value = '', $deprecated = '', $autoload = 'yes' ) {
 }
 
 function delete_option( $name ) {
+	wpcpm_test_wrote( 'option deleted', $name, 0 );
 	$GLOBALS['writes'][] = 'delete_option ' . $name;
 	unset( $GLOBALS['opts'][ $name ] );
 	return true;
+}
+
+/**
+ * Every write of an option or of user meta, in order, kept in `$GLOBALS['write_log']` while it is an array; and a
+ * check's way to stop a run before a write, as a timeout or a fatal stops it (`$GLOBALS['kill']`, a callable that
+ * throws). Nothing else changes in the writers above.
+ *
+ * @param string $kind What is written: an option or user meta, written or deleted.
+ * @param string $name The option's name or the meta key.
+ * @param int    $id   The account, 0 for an option.
+ */
+function wpcpm_test_wrote( $kind, $name, $id ) {
+	if ( isset( $GLOBALS['kill'] ) && is_callable( $GLOBALS['kill'] ) ) {
+		call_user_func( $GLOBALS['kill'], $kind, $name, $id );
+	}
+
+	if ( isset( $GLOBALS['write_log'] ) && is_array( $GLOBALS['write_log'] ) ) {
+		$GLOBALS['write_log'][] = array( $kind, $name, $id );
+	}
 }
 
 function wp_mail( $to, $subject, $message, $headers = '', $attachments = array() ) {
@@ -371,6 +407,7 @@ function wp_unslash( $value ) {
 // As core does, the user meta writer unslashes what it is handed: a value written without wp_slash() loses its
 // backslashes. Every write is recorded.
 function update_user_meta( $id, $key, $value ) {
+	wpcpm_test_wrote( 'user meta', $key, (int) $id );
 	$GLOBALS['umeta_writes'][]               = array( (int) $id, $key );
 	$GLOBALS['umeta'][ (int) $id ][ $key ] = wp_unslash( $value );
 	return true;
@@ -383,6 +420,7 @@ function add_user_meta( $id, $key, $value, $unique = false ) {
 
 // Every delete is recorded apart: the institution stamp is the one key a writer may delete (item 72).
 function delete_user_meta( $id, $key, $value = '' ) {
+	wpcpm_test_wrote( 'user meta deleted', $key, (int) $id );
 	$GLOBALS['umeta_deletes'][]    = array( (int) $id, $key );
 	$GLOBALS['deleted_user_keys'][] = $key;
 	unset( $GLOBALS['umeta'][ (int) $id ][ $key ] );
@@ -454,6 +492,42 @@ function get_users( $args = array() ) {
 		return $found ? array( $found ) : array();
 	}
 
+	// The accounts that hold one meta key, whatever its value, as WP_User_Query answers `meta_key` alone; IDs only
+	// when `fields` asks for them.
+	if ( isset( $args['meta_key'] ) && ! isset( $args['meta_query'] ) ) {
+		foreach ( $GLOBALS['umeta'] as $id => $meta ) {
+			if ( array_key_exists( $args['meta_key'], $meta ) ) {
+				$out[] = 'ID' === ( isset( $args['fields'] ) ? $args['fields'] : '' ) ? (string) $id : new WP_User( $id );
+			}
+		}
+
+		$GLOBALS['user_queries'][] = $args;
+
+		return $out;
+	}
+
+	// The accounts that hold any one of several meta keys (`relation` OR, each clause `compare` EXISTS), IDs only
+	// when `fields` asks for them, as WP_User_Query answers it.
+	if ( isset( $args['meta_query']['relation'] ) && 'OR' === $args['meta_query']['relation'] ) {
+		$keys = array();
+
+		foreach ( $args['meta_query'] as $clause ) {
+			if ( is_array( $clause ) && isset( $clause['key'] ) && 'EXISTS' === ( isset( $clause['compare'] ) ? $clause['compare'] : '' ) ) {
+				$keys[] = $clause['key'];
+			}
+		}
+
+		foreach ( $GLOBALS['umeta'] as $id => $meta ) {
+			if ( array() !== array_intersect( $keys, array_keys( $meta ) ) ) {
+				$out[] = 'ID' === ( isset( $args['fields'] ) ? $args['fields'] : '' ) ? (string) $id : new WP_User( $id );
+			}
+		}
+
+		$GLOBALS['user_queries'][] = $args;
+
+		return $out;
+	}
+
 	$query = isset( $args['meta_query'][0] ) ? $args['meta_query'][0] : array();
 
 	if ( ! isset( $query['key'], $query['value'] ) || 'IN' !== ( isset( $query['compare'] ) ? $query['compare'] : '' ) ) {
@@ -483,6 +557,11 @@ function get_user_meta( $id, $key = '', $single = false ) {
 function get_posts( $args = array() ) {
 	$GLOBALS['queries'][] = $args;
 
+	// A check's way to play another request at the moment a query is made.
+	if ( isset( $GLOBALS['on_query'] ) && is_callable( $GLOBALS['on_query'] ) ) {
+		call_user_func( $GLOBALS['on_query'], $args );
+	}
+
 	$out = array();
 
 	foreach ( $GLOBALS['posts'] as $post ) {
@@ -502,6 +581,15 @@ function get_posts( $args = array() ) {
 
 		if ( isset( $args['author'] ) && (int) $post->post_author !== (int) $args['author'] ) {
 			continue;
+		}
+
+		// A date query of one column from a time on, inclusive, as WP_Query compares the stored date as text.
+		if ( isset( $args['date_query'][0]['column'], $args['date_query'][0]['after'] ) ) {
+			$column = $args['date_query'][0]['column'];
+
+			if ( '' === (string) $post->$column || strcmp( (string) $post->$column, (string) $args['date_query'][0]['after'] ) < 0 ) {
+				continue;
+			}
 		}
 
 		if ( isset( $args['meta_key'] ) ) {
@@ -916,7 +1004,42 @@ foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 	$methods[] = $method->getName() . ( $method->isStatic() ? '' : ' (not static)' );
 }
 sort( $methods );
-ck( 'the public methods are 4.8\'s fourteen: A11\'s six and A12a\'s eight', $methods, array( 'account_keys_for', 'build_list', 'directory', 'list_view', 'mentees_for', 'mentor_card_for', 'roster_rows_for', 'rosters', 'sponsorship', 'write_account_keys', 'write_directory', 'write_list', 'write_mentees', 'write_rosters' ) );
+ck( 'the public methods are 4.8\'s fourteen, 4.9\'s six, the clearing of an account that holds no record, the batch of many changes, the whole rebuild with its pass, the count of the accounts a whole rebuild would clear, and the five listeners and the shutdown try that WordPress calls', $methods, array( 'account_keys_for', 'batch', 'build_list', 'catch_up', 'clear_account_keys', 'command', 'directory', 'init', 'list_view', 'mentees_for', 'mentor_card_for', 'on_enrollment_changed', 'on_enrollment_made', 'on_enrollment_moved', 'on_mentor_rec_changed', 'rebuild_all', 'rebuild_person', 'rebuild_whole', 'retry_at_shutdown', 'roster_rows_for', 'rosters', 'sponsorship', 'to_clear', 'update_list_row', 'write_account_keys', 'write_directory', 'write_list', 'write_mentees', 'write_rosters', 'write_stamps' ) );
+/**
+ * A reflected type as PHP 8 writes it, '' for none. Its own string form is deprecated on PHP 7.4,
+ * where it also leaves out the "?" of a type that takes null.
+ */
+function type_text( $type ) {
+	if ( null === $type ) {
+		return '';
+	}
+	$name = $type->getName();
+	return ( $type->allowsNull() && 'null' !== $name && 'mixed' !== $name ? '?' : '' ) . $name;
+}
+
+$person_signatures = array();
+foreach ( array( 'init', 'rebuild_person', 'update_list_row' ) as $name ) {
+	$params = array();
+	foreach ( $class->hasMethod( $name ) ? $class->getMethod( $name )->getParameters() : array() as $param ) {
+		$params[] = ( $param->getType() ? type_text( $param->getType() ) . ' ' : '' ) . '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
+	}
+	$person_signatures[ $name ] = array( $params, $class->hasMethod( $name ) ? type_text( $class->getMethod( $name )->getReturnType() ) : 'no such method' );
+}
+ck( '4.9\'s init(), rebuild_person() and update_list_row() take 4.9\'s parameters', $person_signatures, array( 'init' => array( array(), 'void' ), 'rebuild_person' => array( array( '$key', "array \$before = array (\n)" ), '' ), 'update_list_row' => array( array( '$key' ), 'bool' ) ) );
+foreach ( array( 'rebuild_all', 'write_stamps' ) as $name ) {
+	$params = $class->hasMethod( $name ) ? $class->getMethod( $name )->getParameters() : array();
+	ck( $name . '() takes one token that defaults to empty', count( $params ) === 1 && 'token' === $params[0]->getName() && $params[0]->isDefaultValueAvailable() ? $params[0]->getDefaultValue() : 'not so', '' );
+}
+$command_params = array();
+foreach ( $class->hasMethod( 'command' ) ? $class->getMethod( 'command' )->getParameters() : array() as $param ) {
+	$command_params[] = type_text( $param->getType() ) . ' $' . $param->getName();
+}
+$clear_params = array();
+foreach ( $class->hasMethod( 'clear_account_keys' ) ? $class->getMethod( 'clear_account_keys' )->getParameters() : array() as $param ) {
+	$clear_params[] = $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
+}
+ck( 'clear_account_keys() takes an account and a token that defaults to empty', $clear_params, array( 'user_id', 'token = \'\'' ) );
+ck( 'command() takes the arguments and the flags, and answers nothing', array( $command_params, $class->hasMethod( 'command' ) ? type_text( $class->getMethod( 'command' )->getReturnType() ) : '' ), array( array( 'array $args', 'array $assoc_args' ), 'void' ) );
 
 $constants = array();
 foreach ( $class->getReflectionConstants() as $constant ) {
@@ -930,7 +1053,7 @@ ck( 'write_rosters() takes a token that defaults to empty', $class->getMethod( '
 ck( 'roster_rows_for() takes one institution', $class->getMethod( 'roster_rows_for' )->getNumberOfParameters(), 1 );
 
 foreach ( array( 'build_list', 'list_view', 'rosters', 'roster_rows_for', 'mentees_for', 'mentor_card_for', 'account_keys_for', 'directory', 'sponsorship' ) as $name ) {
-	ck( $name . '() answers an array', $class->hasMethod( $name ) ? (string) $class->getMethod( $name )->getReturnType() : 'no such method', 'array' );
+	ck( $name . '() answers an array', $class->hasMethod( $name ) ? type_text( $class->getMethod( $name )->getReturnType() ) : 'no such method', 'array' );
 }
 
 // 4.8's signatures of A12a: one argument each for the three builders of one subject, none for the two lists, and
@@ -947,7 +1070,7 @@ foreach ( array( 'write_mentees', 'write_account_keys', 'write_directory' ) as $
 	$params = $class->hasMethod( $name ) ? $class->getMethod( $name )->getParameters() : array();
 	ck( $name . '()\'s token defaults to empty', $params && end( $params )->isDefaultValueAvailable() ? end( $params )->getDefaultValue() : 'none', '' );
 }
-ck( 'write_list() answers a bool', (string) $class->getMethod( 'write_list' )->getReturnType(), 'bool' );
+ck( 'write_list() answers a bool', type_text( $class->getMethod( 'write_list' )->getReturnType() ), 'bool' );
 
 // The columns the roster row reads off the record are the fill's own column names (WPCPM_People_Fill::COLUMNS).
 $columns = WPCPM_People_Fill::COLUMNS;
@@ -1128,14 +1251,15 @@ posts_changed();
 
 $source = (string) file_get_contents( $views_file );
 // Item 44: the lists are built from the two queries alone. The lookups of one person are called by
-// account_keys_for() only, which is for one person, and by no other method, by_email() by none.
+// records_of() only, which is for one person (behind account_keys_for() and the waiting-to-graduate stamp of one
+// person's rebuild), and by no other method, by_email() by none.
 $per_person = array();
 foreach ( preg_split( '/\n\t(?=(?:public|private) static function )/', $source ) as $chunk ) {
 	if ( preg_match( '/^(?:public|private) static function (\w+)/', $chunk, $m ) && preg_match( '/::(by_person|by_email|current_of)\s*\(/', $chunk ) ) {
 		$per_person[] = $m[1];
 	}
 }
-ck( 'only account_keys_for() calls a per-person lookup (by_person, current_of), and nothing calls by_email', $per_person, array( 'account_keys_for' ) );
+ck( 'only records_of() calls a per-person lookup (by_person, current_of), and nothing calls by_email', $per_person, array( 'records_of' ) );
 ck( 'by_email() is called nowhere', preg_match( '/::by_email\s*\(/', $source ), 0 );
 ck( 'the source counts no notes per row (item 22)', preg_match( '/count_for\s*\(/', $source ), 0 );
 ck( 'the source never names the status any', preg_match( "/'any'/", $source ), 0 );
@@ -1175,21 +1299,21 @@ echo "\n-- roster_rows_for(): School A\n";
 
 $rows_a = WPCPM_People_Views::roster_rows_for( $school_a );
 
-ck( 'one row per enrollment with a Students row, keyed by that Students ID: Spam, the report row alone and the removed one have none', array_keys( $rows_a ), array( 'recSTUDENTSROWA01', 'recSTUDENTSROWB01' ) );
+ck( 'one row per enrollment with a Students row, keyed by the enrollment\'s key: Spam, the report row alone and the removed one have none', array_keys( $rows_a ), array( 'recREPORTSROWA001', 'recREPORTSROWB001' ) );
 
 foreach ( $rows_a as $key => $row ) {
 	ck( 'row ' . $key . ' holds exactly WPCPM_Roster_Index::KEYS, in order', array_keys( $row ), WPCPM_Roster_Index::KEYS );
 	ck( 'row ' . $key . '\'s record_id is its key', $row['record_id'], $key );
 }
 
-ck( 'the enrolled one says its track, the stored track status (item 10)', $rows_a['recSTUDENTSROWA01']['status'], 'Developer Track' );
-ck( 'the graduated one says Graduate', $rows_a['recSTUDENTSROWB01']['status'], 'Graduate' );
+ck( 'the enrolled one says its track, the stored track status (item 10)', $rows_a['recREPORTSROWA001']['status'], 'Developer Track' );
+ck( 'the graduated one says Graduate', $rows_a['recREPORTSROWB001']['status'], 'Graduate' );
 
 ck(
 	'Student A\'s row is computed from the record, field for field',
-	$rows_a['recSTUDENTSROWA01'],
+	$rows_a['recREPORTSROWA001'],
 	array(
-		'record_id'      => 'recSTUDENTSROWA01',
+		'record_id'      => 'recREPORTSROWA001',
 		'name'           => 'Student A',
 		'email'          => 'student.a@example.test',
 		'email_key'      => 'student.a@example.test',
@@ -1214,15 +1338,15 @@ ck(
 
 $flat_rows = serialize( $rows_a );
 ck( 'no free text answer, disclosure, file name, reason or feedback in the roster rows', false === strpos( $flat_rows, $free_text ) && false === strpos( $flat_rows, $access_text ) && false === strpos( $flat_rows, $file_name ) && false === strpos( $flat_rows, $reason_text ) && false === strpos( $flat_rows, $note_text ), true );
-ck( 'the roster rows go through the index\'s clean() unchanged', WPCPM_Roster_Index::KEYS === array_keys( $rows_a['recSTUDENTSROWB01'] ) && is_bool( $rows_a['recSTUDENTSROWB01']['has_mentor'] ) && is_int( $rows_a['recSTUDENTSROWB01']['user_id'] ), true );
-ck( 'Student B\'s mentor is named from Mentor B\'s record', $rows_a['recSTUDENTSROWB01']['mentor_name'], 'Mentor B' );
+ck( 'the roster rows go through the index\'s clean() unchanged', WPCPM_Roster_Index::KEYS === array_keys( $rows_a['recREPORTSROWB001'] ) && is_bool( $rows_a['recREPORTSROWB001']['has_mentor'] ) && is_int( $rows_a['recREPORTSROWB001']['user_id'] ), true );
+ck( 'Student B\'s mentor is named from Mentor B\'s record', $rows_a['recREPORTSROWB001']['mentor_name'], 'Mentor B' );
 
 $rows_b = WPCPM_People_Views::roster_rows_for( $school_b );
-ck( 'School B has Student E', array_keys( $rows_b ), array( 'recSTUDENTSROWE01' ) );
-ck( 'a paused enrollment says Paused', $rows_b['recSTUDENTSROWE01']['status'], 'Paused' );
+ck( 'School B has Student E', array_keys( $rows_b ), array( 'recREPORTSROWE001' ) );
+ck( 'a paused enrollment says Paused', $rows_b['recREPORTSROWE001']['status'], 'Paused' );
 ck(
 	'fields never written read as \'\', no mentor as false, the report row\'s ID kept (item 36)',
-	array_intersect_key( $rows_b['recSTUDENTSROWE01'], array_flip( array( 'end', 'has_mentor', 'field_of_study', 'tutor', 'mentor_name', 'team', 'website', 'hours', 'import_key', 'reports' ) ) ),
+	array_intersect_key( $rows_b['recREPORTSROWE001'], array_flip( array( 'end', 'has_mentor', 'field_of_study', 'tutor', 'mentor_name', 'team', 'website', 'hours', 'import_key', 'reports' ) ) ),
 	array(
 		'end'            => '',
 		'has_mentor'     => false,
@@ -1243,7 +1367,7 @@ ck( 'a value that is no record ID has none', WPCPM_People_Views::roster_rows_for
 // The words come from the states: an enrolled enrollment with no stored track status says '' honestly (item 10).
 $GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_STATUS ] = array( '' );
 posts_changed();
-ck( 'an enrolled one with no stored track status says \'\', inventing no track', WPCPM_People_Views::roster_rows_for( $school_a )['recSTUDENTSROWA01']['status'], '' );
+ck( 'an enrolled one with no stored track status says \'\', inventing no track', WPCPM_People_Views::roster_rows_for( $school_a )['recREPORTSROWA001']['status'], '' );
 $GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_STATUS ] = array( 'Developer Track' );
 posts_changed();
 
@@ -1282,8 +1406,8 @@ ck( 'rosters() gives by_institution, unlinked and counts', array_keys( $rosters 
 ck( 'by_institution holds the two schools', array_keys( $rosters['by_institution'] ), array( $school_a, $school_b ) );
 ck( 'School A\'s rows are roster_rows_for()\'s', $rosters['by_institution'][ $school_a ], WPCPM_People_Views::roster_rows_for( $school_a ) );
 ck( 'School B\'s rows are roster_rows_for()\'s', $rosters['by_institution'][ $school_b ], WPCPM_People_Views::roster_rows_for( $school_b ) );
-ck( 'the row with no school is apart, keyed by its Students ID', array_keys( $rosters['unlinked'] ), array( 'recSTUDENTSROWE00' ) );
-ck( 'it says Dropped out, under the author ID it carries', array( $rosters['unlinked']['recSTUDENTSROWE00']['status'], $rosters['unlinked']['recSTUDENTSROWE00']['user_id'], $rosters['unlinked']['recSTUDENTSROWE00']['institution'] ), array( 'Dropped out', 999, '' ) );
+ck( 'the row with no school is apart, keyed by its enrollment\'s key', array_keys( $rosters['unlinked'] ), array( 'recREPORTSROWE000' ) );
+ck( 'it says Dropped out, under the author ID it carries', array( $rosters['unlinked']['recREPORTSROWE000']['status'], $rosters['unlinked']['recREPORTSROWE000']['user_id'], $rosters['unlinked']['recREPORTSROWE000']['institution'] ), array( 'Dropped out', 999, '' ) );
 
 $expected_counts = array();
 foreach ( $rosters['by_institution'] as $institution => $rows ) {
@@ -1426,7 +1550,7 @@ foreach ( $by_choice as $students => $choice ) {
 	ck( 'a row from "' . ( '' === $choice ? 'an empty cell' : $choice ) . '" says it as written', isset( $rows_d[ $students ] ) ? $rows_d[ $students ]['status'] : null, $choice );
 }
 
-ck( 'an enrollment stored as "Developer Track" and since moved to paused says Paused', WPCPM_People_Views::roster_rows_for( $school_b )['recSTUDENTSROWE01']['status'], 'Paused' );
+ck( 'an enrollment stored as "Developer Track" and since moved to paused says Paused', WPCPM_People_Views::roster_rows_for( $school_b )['recREPORTSROWE001']['status'], 'Paused' );
 
 $school_e = 'recSCHOOLE0000001';
 $three    = array(
@@ -2496,9 +2620,9 @@ $agree_tutor_text = implode( ', ', $agree_tutors );
 
 ck(
 	'the roster row of Student G, from the planned record, field for field',
-	WPCPM_People_Views::roster_rows_for( $school_a )[ $agree_s ],
+	WPCPM_People_Views::roster_rows_for( $school_a )[ $agree_r ],
 	array(
-		'record_id'      => $agree_s,
+		'record_id'      => $agree_r,
 		'name'           => 'Student G',
 		'email'          => 'student.g@example.test',
 		'email_key'      => 'student.g@example.test',
@@ -2651,7 +2775,2423 @@ $agree_rows['students'][ $agree_s ]['fields'][ $agree_columns['students']['tutor
 $agree_named = WPCPM_People_Fill::plan( $agree_rows, $agree_context );
 $GLOBALS['pmeta'][ $agree_e_post ][ WPCPM_Enrollments::META_TUTOR ] = array( $agree_named['enrollments'][ $agree_r ]['fields']['tutor'] );
 posts_changed();
-ck( 'with the tutor cell filled the roster row says the name', WPCPM_People_Views::roster_rows_for( $school_a )[ $agree_s ]['tutor'], 'Tutor G' );
+ck( 'with the tutor cell filled the roster row says the name', WPCPM_People_Views::roster_rows_for( $school_a )[ $agree_r ]['tutor'], 'Tutor G' );
+
+echo "\n-- the whole rebuild: rebuild_all() and write_stamps()\n";
+
+/**
+ * Empty the site and seed one of the size asked: students on the schools in turn, each its own account, each
+ * enrolled on a track with a mentor taken in turn; the first `$active` mentors active, the rest inactive. Every
+ * other option but the tracks is taken away.
+ *
+ * @param int $students How many students.
+ * @param int $schools  How many schools.
+ * @param int $active   Active mentors.
+ * @param int $inactive Inactive mentors.
+ * @return array `schools` (record IDs), `mentors` (account => key) and `students` (account => key).
+ */
+function rebuild_site( $students, $schools, $active, $inactive ) {
+	$GLOBALS['posts'] = array();
+	$GLOBALS['pmeta'] = array();
+	$GLOBALS['umeta'] = array();
+	$GLOBALS['users'] = array();
+
+	foreach ( array_keys( $GLOBALS['opts'] ) as $name ) {
+		if ( 'wpcpm_tracks' !== $name ) {
+			unset( $GLOBALS['opts'][ $name ] );
+		}
+	}
+
+	posts_changed();
+
+	$site = array(
+		'schools'  => array(),
+		'mentors'  => array(),
+		'students' => array(),
+	);
+
+	for ( $s = 1; $s <= $schools; $s++ ) {
+		$site['schools'][] = sprintf( 'recRUNSCHOOL%05d', $s );
+	}
+
+	for ( $m = 1; $m <= $active + $inactive; $m++ ) {
+		$account = 200000 + $m;
+		$key     = sprintf( 'recRUNMENTOR%05d', $m );
+
+		mentor(
+			'private',
+			$account,
+			array(
+				'key'     => $key,
+				'state'   => $m <= $active ? WPCPM_Mentor_Records::ACTIVE : WPCPM_Mentor_Records::INACTIVE,
+				'name'    => sprintf( 'Mentor %03d', $m ),
+				'email'   => sprintf( 'mentor%03d@example.org', $m ),
+				'profile' => sprintf( 'mentor-%03d', $m ),
+			)
+		);
+
+		$GLOBALS['users'][]          = $account;
+		$site['mentors'][ $account ] = $key;
+	}
+
+	$mentor_keys = array_values( $site['mentors'] );
+
+	for ( $i = 1; $i <= $students; $i++ ) {
+		$account = 100000 + $i;
+		$key     = sprintf( 'recRUNREPORT%05d', $i );
+
+		enrollment(
+			'private',
+			$account,
+			array(
+				'key'         => $key,
+				'name'        => sprintf( 'Student %04d', $i ),
+				'email'       => sprintf( 'student%04d@example.edu', $i ),
+				'username'    => sprintf( 'student%04d', $i ),
+				'track'       => 'developer',
+				'status'      => 'Developer Track',
+				'state'       => WPCPM_Enrollment_States::ENROLLED,
+				'current'     => '1',
+				'institution' => $site['schools'][ ( $i - 1 ) % $schools ],
+				'mentor'      => $mentor_keys ? $mentor_keys[ ( $i - 1 ) % count( $mentor_keys ) ] : '',
+				'start'       => '2026-09-01',
+				'hours'       => '3',
+			),
+			array(
+				'students' => sprintf( 'recRUNSTUDNT%05d', $i ),
+				'reports'  => $key,
+			)
+		);
+
+		$GLOBALS['users'][]           = $account;
+		$site['students'][ $account ] = $key;
+	}
+
+	return $site;
+}
+
+/** Set one field of a seeded post, as the fill would have stored it. */
+function rebuild_field( $post_id, $meta_key, $value ) {
+	$GLOBALS['pmeta'][ $post_id ][ $meta_key ] = array( $value );
+	posts_changed();
+}
+
+/** The post of a seeded key. */
+function rebuild_post( $key ) {
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( $post->post_title === $key ) {
+			return $post->ID;
+		}
+	}
+
+	return 0;
+}
+
+/** An answer as a check reads it: a refusal as its code and sentence. */
+function rebuild_answer( $answer ) {
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
+}
+
+/**
+ * The kind of view a recorded write is of, or '' for none of the five: the list view, the rosters, the directory and
+ * the sponsorship index, the mentors' lists (the list and its time; the two counts are written with the keys too),
+ * and the accounts' keys (by the two record IDs, which every account's keys hold).
+ */
+function rebuild_kind( array $write ) {
+	list( $kind, $name ) = $write;
+
+	if ( 0 === strpos( $kind, 'option' ) ) {
+		if ( WPCPM_People_Views::OPT_LIST === $name ) {
+			return 'list';
+		}
+
+		if ( 0 === strpos( $name, 'wpcpm_roster_' ) ) {
+			return 'rosters';
+		}
+
+		return in_array( $name, array( WPCPM_Mentor_Directory::OPTION, WPCPM_Mentors_Sync::OPT_SPONSORSHIP ), true ) ? 'directory' : '';
+	}
+
+	if ( in_array( $name, array( 'wpcpm_mentees', 'wpcpm_mentees_updated' ), true ) ) {
+		return 'mentors';
+	}
+
+	return in_array( $name, array( 'wpcpm_student_record_id', 'wpcpm_mentor_record_id' ), true ) ? 'keys' : '';
+}
+
+/**
+ * One kind of view as the site holds it now, its times set to 0 so two runs a second apart compare byte for byte:
+ * the options' `built` and `read`, and the two user meta times.
+ *
+ * @param string $kind `list`, `rosters`, `directory`, `mentors`, `keys`, or `all` for every option but the tracks
+ *                     and every user meta row.
+ * @return string The serialized view.
+ */
+function rebuild_view( $kind ) {
+	$times = array( 'wpcpm_mentees_updated', 'wpcpm_student_updated' );
+	$held  = array(
+		'opts'  => array(),
+		'umeta' => array(),
+	);
+
+	foreach ( $GLOBALS['opts'] as $name => $value ) {
+		if ( 'wpcpm_tracks' === $name || ( 'all' !== $kind && rebuild_kind( array( 'option', $name ) ) !== $kind ) ) {
+			continue;
+		}
+
+		if ( is_array( $value ) ) {
+			foreach ( array( 'built', 'read' ) as $time ) {
+				if ( isset( $value[ $time ] ) ) {
+					$value[ $time ] = 0;
+				}
+			}
+		}
+
+		$held['opts'][ $name ] = $value;
+	}
+
+	$mine = array(
+		'mentors' => array( 'wpcpm_mentees', 'wpcpm_mentees_updated' ),
+		'keys'    => array( 'wpcpm_student_record_id', 'wpcpm_student_program', 'wpcpm_student_mentor', 'wpcpm_student_course', 'wpcpm_student_institution', 'wpcpm_student_active', 'wpcpm_student_updated', 'wpcpm_mentor_record_id', 'wpcpm_mentor_profile', 'wpcpm_mentor_active' ),
+	);
+
+	foreach ( $GLOBALS['umeta'] as $account => $meta ) {
+		foreach ( $meta as $key => $value ) {
+			if ( 'all' !== $kind && ( ! isset( $mine[ $kind ] ) || ! in_array( $key, $mine[ $kind ], true ) ) ) {
+				continue;
+			}
+
+			$held['umeta'][ $account ][ $key ] = in_array( $key, $times, true ) ? 0 : $value;
+		}
+	}
+
+	ksort( $held['opts'] );
+	ksort( $held['umeta'] );
+
+	foreach ( $held['umeta'] as $account => $meta ) {
+		ksort( $held['umeta'][ $account ] );
+	}
+
+	return serialize( $held );
+}
+
+/** Reset the recordings a run is read by. */
+function rebuild_record() {
+	queries_since();
+	$GLOBALS['write_log']       = array();
+	$GLOBALS['umeta_writes']    = array();
+	$GLOBALS['umeta_deletes']   = array();
+	$GLOBALS['opt_writes']      = array();
+	$GLOBALS['transient_reads'] = array();
+	$GLOBALS['user_queries']    = array();
+}
+
+$off_sentence = 'The site does not keep the students\' and mentors\' record yet, so the views were not written.';
+
+// Off: with the setting off and no switch, nothing is written, whatever the token.
+rebuild_site( 6, 2, 2, 1 );
+$GLOBALS['people_on_site'] = false;
+$GLOBALS['umeta'][100001]['wpcpm_mentees'] = array( array( 'record_id' => 'recRUNREPORT00001' ) );
+$off_before                = rebuild_view( 'all' );
+rebuild_record();
+$off_answers = array();
+foreach ( array( 'rebuild_all', 'write_stamps' ) as $off_method ) {
+	foreach ( array( 'no token' => null, '\'yes\'' => 'yes', '\'Switch\'' => 'Switch' ) as $off_label => $off_token ) {
+		$off_answers[ $off_method . ' with ' . $off_label ] = rebuild_answer( null === $off_token ? call_user_func( array( 'WPCPM_People_Views', $off_method ) ) : call_user_func( array( 'WPCPM_People_Views', $off_method ), $off_token ) );
+	}
+}
+ck( 'with the setting off, rebuild_all() and write_stamps() with no token, \'yes\' or a near miss answer wpcpm_people_views_off and its sentence', $off_answers, array_fill_keys( array_keys( $off_answers ), array( 'wpcpm_people_views_off', $off_sentence ) ) );
+ck( 'and the recording of writes is empty: no option, no user meta written or deleted', array( $GLOBALS['write_log'], $GLOBALS['opt_writes'], $GLOBALS['umeta_writes'], $GLOBALS['umeta_deletes'] ), array( array(), array(), array(), array() ) );
+ck( 'and nothing is read to refuse: no post query, no account query', array( count( queries_since() ), $GLOBALS['user_queries'] ), array( 0, array() ) );
+ck( 'the site holds what it held', rebuild_view( 'all' ), $off_before );
+
+// The live site's size: 1,250 enrollments at 40 schools, 110 mentor records of which 10 inactive. Four names in four
+// scripts, on four students and four mentors.
+$big     = rebuild_site( 1250, 40, 100, 10 );
+$scripts = array( 'Źdźbło Łąkowe', 'Pădure Înaltă', 'الواحة الخضراء', '架空 花子' );
+foreach ( $scripts as $n => $script ) {
+	rebuild_field( rebuild_post( sprintf( 'recRUNREPORT%05d', $n + 1 ) ), WPCPM_Enrollments::META_NAME, $script );
+	rebuild_field( rebuild_post( sprintf( 'recRUNMENTOR%05d', $n + 1 ) ), WPCPM_Mentor_Records::META_NAME, $script );
+}
+// Each mentor's profile cached, as the students sync left it.
+foreach ( range( 1, 110 ) as $m ) {
+	$GLOBALS['transients'][ WPCPM_WPorg_Profile::CACHE_PREFIX . md5( sprintf( 'mentor-%03d', $m ) ) ] = array( 'name' => 'Cached', 'slack' => sprintf( 'chat-%03d', $m ) );
+}
+$GLOBALS['writes'] = array();
+$GLOBALS['mails']  = array();
+$GLOBALS['fetches'] = array();
+rebuild_record();
+$big_memory = memory_get_usage();
+$big_start  = microtime( true );
+$big_answer = WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+$big_took   = microtime( true ) - $big_start;
+$big_peak   = memory_get_peak_usage();
+$big_log    = $GLOBALS['write_log'];
+$big_scans  = array();
+foreach ( queries_since() as $query ) {
+	if ( ! isset( $query['author'] ) && ! isset( $query['meta_key'] ) ) {
+		$big_scans[ $query['post_type'] ] = ( isset( $big_scans[ $query['post_type'] ] ) ? $big_scans[ $query['post_type'] ] : 0 ) + 1;
+	}
+}
+echo '     rebuild_all() on 1,250 enrollments, 110 mentor records and 40 schools: ' . ( is_array( $big_answer ) && isset( $big_answer['seconds'] ) ? $big_answer['seconds'] : 'no answer' ) . ' seconds by its own answer, ' . round( $big_took, 3 ) . ' measured; peak memory ' . round( $big_peak / 1048576, 1 ) . ' MB (' . round( ( $big_peak - $big_memory ) / 1048576, 1 ) . " MB above the suite's own)\n";
+
+$big_shape = is_array( $big_answer ) ? $big_answer : array();
+unset( $big_shape['seconds'] );
+ck(
+	'it answers the list, the schools written, the lists written (the 100 active mentors\', not the 10 inactive ones deleted), the accounts written, the refusals and the accounts cleared, then seconds',
+	array( is_array( $big_answer ) ? array_keys( $big_answer ) : rebuild_answer( $big_answer ), $big_shape ),
+	array(
+		array( 'list', 'rosters', 'mentors', 'accounts', 'refused', 'cleared', 'seconds' ),
+		array(
+			'list'     => true,
+			'rosters'  => 40,
+			'mentors'  => 100,
+			'accounts' => 1360,
+			'refused'  => array(),
+			'cleared'  => 0,
+		),
+	)
+);
+ck( 'its seconds are a number', is_array( $big_answer ) && ( is_float( $big_answer['seconds'] ) || is_int( $big_answer['seconds'] ) ), true );
+
+$big_firsts = array();
+$big_keyed  = false;
+$big_after  = 0;
+foreach ( $big_log as $write ) {
+	$kind = rebuild_kind( $write );
+	if ( '' !== $kind && ! in_array( $kind, $big_firsts, true ) ) {
+		$big_firsts[] = $kind;
+	}
+	$big_keyed = $big_keyed || 'keys' === $kind;
+	if ( $big_keyed && 'mentors' === $kind && 'user meta' === $write[0] ) {
+		++$big_after;
+	}
+}
+ck( 'the writes come in 4.9\'s order: the list view, the rosters, the directory and the sponsorship index, the mentors\' lists, the accounts\' keys', $big_firsts, array( 'list', 'rosters', 'directory', 'mentors', 'keys' ) );
+ck( 'and no mentor\'s list is written after the first account\'s keys', $big_after, 0 );
+$big_rosters = array();
+foreach ( $big_log as $write ) {
+	if ( 'rosters' === rebuild_kind( $write ) ) {
+		$big_rosters[ $write[1] ] = true;
+	}
+}
+ck( 'the 40 roster options, the rows with no school and the counts are written', array( count( $big_rosters ), isset( $big_rosters[ WPCPM_Roster_Index::OPT_COUNTS ], $big_rosters[ WPCPM_Roster_Index::OPT_UNLINKED ] ) ), array( 42, true ) );
+ck( 'each post type is read whole once for the whole run (one scan per process), never once per mentor or per account', $big_scans, array( WPCPM_Enrollments::POST_TYPE => 1, WPCPM_Mentor_Records::POST_TYPE => 1 ) );
+ck( 'the profile cache is read once per mentor at most, never once per student', array( count( $GLOBALS['transient_reads'] ) <= 110, count( $GLOBALS['transient_reads'] ), count( array_unique( $GLOBALS['transient_reads'] ) ) ), array( true, count( array_unique( $GLOBALS['transient_reads'] ) ), count( array_unique( $GLOBALS['transient_reads'] ) ) ) );
+ck(
+	'the accounts that hold a mentor\'s list, a student\'s stamp or a mentor\'s stamp are asked once, in one query, IDs only',
+	$GLOBALS['user_queries'],
+	array(
+		array(
+			'meta_query'  => array(
+				'relation' => 'OR',
+				array(
+					'key'     => 'wpcpm_mentees',
+					'compare' => 'EXISTS',
+				),
+				array(
+					'key'     => 'wpcpm_student_record_id',
+					'compare' => 'EXISTS',
+				),
+				array(
+					'key'     => 'wpcpm_mentor_record_id',
+					'compare' => 'EXISTS',
+				),
+			),
+			'fields'      => 'ID',
+			'count_total' => false,
+		),
+	)
+);
+
+$big_directory = get_option( WPCPM_Mentor_Directory::OPTION );
+$big_list      = get_option( WPCPM_People_Views::OPT_LIST );
+$big_names     = array();
+foreach ( $scripts as $n => $script ) {
+	$mentor_account  = 200001 + $n;
+	$student_account = 100001 + $n;
+	$on_list         = array();
+	foreach ( $GLOBALS['umeta'][ $mentor_account ]['wpcpm_mentees'] as $row ) {
+		if ( $row['record_id'] === sprintf( 'recRUNREPORT%05d', $n + 1 ) ) {
+			$on_list = $row;
+		}
+	}
+	$big_names[ $script ] = array(
+		$big_directory['rows'][ sprintf( 'recRUNMENTOR%05d', $n + 1 ) ]['name'],
+		isset( $on_list['name'] ) ? $on_list['name'] : null,
+		$GLOBALS['umeta'][ $student_account ]['wpcpm_student_program']['name'],
+		$GLOBALS['umeta'][ $student_account ]['wpcpm_student_mentor']['name'],
+		$big_list['enrollments'][ sprintf( 'recRUNREPORT%05d', $n + 1 ) ]['name'],
+	);
+}
+ck( 'names in four scripts reach the directory, the mentor\'s list, the program row, the mentor card and the list view byte for byte', $big_names, array_combine( $scripts, array_map( static function ( $script ) { return array_fill( 0, 5, $script ); }, $scripts ) ) );
+ck( 'no request, no email, no post, post meta, role or account written', array( $GLOBALS['fetches'], $GLOBALS['mails'], $GLOBALS['writes'] ), array( array(), array(), array() ) );
+ck( 'the source asks for no client and no network, and sends no mail', preg_match( '/WPCPM_Airtable|wp_remote_|wp_safe_remote_|wp_mail\s*\(|WPCPM_WPorg_Profile::get\s*\(/', (string) file_get_contents( $views_file ) ), 0 );
+
+rebuild_record();
+ck( 'write_stamps() after rebuild_all() on the same site: every student looked at, none changed, nothing written (step 4 left none behind)', array( rebuild_answer( WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH ) ), $GLOBALS['write_log'] ), array( array( 'accounts' => 1250, 'changed' => 0 ), array() ) );
+
+// A small site with what a run meets on the live one.
+$small = rebuild_site( 12, 3, 3, 1 );
+// An account that is a student and a mentor at once: Mentor 001 takes a track, with Mentor 002.
+enrollment( 'private', 200001, array( 'key' => 'recRUNREPORT90001', 'name' => 'Mentor 001', 'email' => 'mentor001@example.org', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 'recRUNSCHOOL00001', 'mentor' => 'recRUNMENTOR00002', 'start' => '2026-10-01' ), array( 'students' => 'recRUNSTUDNT90001', 'reports' => 'recRUNREPORT90001' ) );
+// A mentor record whose account was deleted.
+mentor( 'private', 299999, array( 'key' => 'recRUNMENTOR90001', 'state' => WPCPM_Mentor_Records::ACTIVE, 'name' => 'Mentor 099', 'email' => 'mentor099@example.org' ) );
+// An enrollment held by an address with no account.
+enrollment( 'private', 0, array( 'key' => 'recRUNREPORT90002', 'name' => 'Student 9002', 'email' => 'student9002@example.edu', 'status' => '', 'state' => WPCPM_Enrollment_States::REGISTERED, 'current' => '1', 'institution' => 'recRUNSCHOOL00002' ), array( 'students' => 'recRUNSTUDNT90002', 'reports' => '' ) );
+// Student 0005's earlier take, closed, at another school with another mentor.
+enrollment( 'private', 100005, array( 'key' => 'recRUNREPORT90003', 'name' => 'Student 0005', 'email' => 'student0005@example.edu', 'track' => 'developer', 'status' => 'Dropped out', 'state' => WPCPM_Enrollment_States::DROPPED_OUT, 'institution' => 'recRUNSCHOOL00003', 'mentor' => 'recRUNMENTOR00003', 'start' => '2025-02-01' ), array( 'students' => 'recRUNSTUDNT90003', 'reports' => 'recRUNREPORT90003' ) );
+// An enrollment whose account was deleted.
+enrollment( 'private', 199999, array( 'key' => 'recRUNREPORT90004', 'name' => 'Student 9004', 'email' => 'student9004@example.edu', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 'recRUNSCHOOL00001', 'mentor' => 'recRUNMENTOR00001', 'start' => '2026-09-01' ), array( 'students' => 'recRUNSTUDNT90004', 'reports' => 'recRUNREPORT90004' ) );
+// Student 0007's enrollment names no school now, and the account still holds the old stamp.
+rebuild_field( rebuild_post( 'recRUNREPORT00007' ), WPCPM_Enrollments::META_INSTITUTION, '' );
+$GLOBALS['umeta'][100007]['wpcpm_student_institution'] = 'recRUNSCHOOL00001';
+// Student 0006 holds a mentor's list and no mentor record; inactive Mentor 004 still holds its list.
+$GLOBALS['umeta'][100006]['wpcpm_mentees'] = array( array( 'record_id' => 'recRUNREPORT00001' ) );
+$GLOBALS['umeta'][200004]['wpcpm_mentees'] = array( array( 'record_id' => 'recRUNREPORT00004' ) );
+// The stamps: Student 0002 stamped with the Students row ID, Student 0003 with its key already.
+$GLOBALS['umeta'][100002]['wpcpm_student_record_id'] = 'recRUNSTUDNT00002';
+$GLOBALS['umeta'][100003]['wpcpm_student_record_id'] = 'recRUNREPORT00003';
+// Student 0004's stamp is its key with spaces around it, and Student 0011's its key in an array: neither is the key.
+$GLOBALS['umeta'][100004]['wpcpm_student_record_id'] = ' recRUNREPORT00004 ';
+$GLOBALS['umeta'][100011]['wpcpm_student_record_id'] = array( 'recRUNREPORT00011' );
+// A school whose last student left: the last sync wrote it a roster, and nobody is on it now.
+$empty_school = 'recRUNSCHOOL00009';
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $empty_school ) ] = array(
+	'v'    => WPCPM_Roster_Index::VERSION,
+	'read' => 1,
+	'rows' => array(
+		'recRUNSTUDNT99999' => array(
+			'record_id' => 'recRUNSTUDNT99999',
+			'name'      => 'Student 9999',
+			'touched'   => 0,
+		),
+	),
+);
+$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ] = array(
+	'v'              => WPCPM_Roster_Index::VERSION,
+	'read'           => 1,
+	'institutions'   => array( $empty_school => array() ),
+	'reconciliation' => array(),
+);
+$start = array(
+	'opts'  => $GLOBALS['opts'],
+	'umeta' => $GLOBALS['umeta'],
+);
+
+/** Put the small site's views back as they were before any run. */
+function rebuild_restore( array $start ) {
+	$GLOBALS['opts']  = $start['opts'];
+	$GLOBALS['umeta'] = $start['umeta'];
+}
+
+rebuild_record();
+$stamps = WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH );
+$stamped = array();
+foreach ( $GLOBALS['umeta_writes'] as $write ) {
+	$stamped[] = $write[1];
+}
+ck( 'write_stamps() looks at each existing author of a live enrollment once (the deleted account and the address with no account passed over) and changes all but the one stamped already', rebuild_answer( $stamps ), array( 'accounts' => 13, 'changed' => 12 ) );
+ck( 'the account stamped with its Students row ID gets its enrollment\'s key, its Students Reports ID', $GLOBALS['umeta'][100002]['wpcpm_student_record_id'], 'recRUNREPORT00002' );
+ck( 'the account stamped with its key already is not written', in_array( array( 100003, 'wpcpm_student_record_id' ), $GLOBALS['umeta_writes'], true ), false );
+ck( 'a stamp of the key with spaces around it, or of the key in an array, is rewritten as the key itself', array( $GLOBALS['umeta'][100004]['wpcpm_student_record_id'], $GLOBALS['umeta'][100011]['wpcpm_student_record_id'] ), array( 'recRUNREPORT00004', 'recRUNREPORT00011' ) );
+ck( 'the student whose earlier take closed is stamped with the current one', $GLOBALS['umeta'][100005]['wpcpm_student_record_id'], 'recRUNREPORT00005' );
+ck( 'only the stamp is written: no other key, nothing deleted, no option', array( array_values( array_unique( $stamped ) ), $GLOBALS['umeta_deletes'], $GLOBALS['opt_writes'] ), array( array( 'wpcpm_student_record_id' ), array(), array() ) );
+ck( 'nothing is written for the deleted account or for account 0', array( isset( $GLOBALS['umeta'][199999] ), isset( $GLOBALS['umeta'][0] ) ), array( false, false ) );
+rebuild_record();
+ck( 'a second write_stamps() changes none and writes nothing', array( rebuild_answer( WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH ) ), $GLOBALS['umeta_writes'] ), array( array( 'accounts' => 13, 'changed' => 0 ), array() ) );
+
+rebuild_restore( $start );
+rebuild_record();
+$small_answer = WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+$small_shape  = is_array( $small_answer ) ? $small_answer : rebuild_answer( $small_answer );
+unset( $small_shape['seconds'] );
+ck(
+	'on the small site: three schools, the three active mentors\' lists, sixteen accounts; refused the deleted mentor\'s and the deleted student\'s accounts, in the order met; the list holder with no record cleared',
+	$small_shape,
+	array(
+		'list'     => true,
+		'rosters'  => 3,
+		'mentors'  => 3,
+		'accounts' => 16,
+		'refused'  => array(
+			299999 => 'wpcpm_people_views_account',
+			199999 => 'wpcpm_people_views_account',
+		),
+		'cleared'  => 1,
+	)
+);
+ck( 'the list held with no mentor record is deleted and the mark written 0, and that student\'s keys are written all the same', array( isset( $GLOBALS['umeta'][100006]['wpcpm_mentees'] ), $GLOBALS['umeta'][100006]['wpcpm_mentor_active'], $GLOBALS['umeta'][100006]['wpcpm_student_record_id'] ), array( false, 0, 'recRUNREPORT00006' ) );
+ck( 'the inactive mentor\'s list is deleted and its two counts written', array( isset( $GLOBALS['umeta'][200004]['wpcpm_mentees'] ), isset( $GLOBALS['umeta'][200004]['wpcpm_mentee_count'], $GLOBALS['umeta'][200004]['wpcpm_mentee_past_count'] ), $GLOBALS['umeta'][200004]['wpcpm_mentor_active'] ), array( false, true, 0 ) );
+ck( 'the student whose enrollment names no school has the stamp deleted, never written empty', array( isset( $GLOBALS['umeta'][100007]['wpcpm_student_institution'] ), in_array( array( 100007, 'wpcpm_student_institution' ), $GLOBALS['umeta_writes'], true ), in_array( array( 100007, 'wpcpm_student_institution' ), $GLOBALS['umeta_deletes'], true ) ), array( false, false, true ) );
+ck( 'nothing is written for the deleted accounts, student or mentor, or for account 0', array( isset( $GLOBALS['umeta'][199999] ), isset( $GLOBALS['umeta'][299999] ), isset( $GLOBALS['umeta'][0] ) ), array( false, false, false ) );
+ck( 'the account that is a student and a mentor holds both keys and its list', array( $GLOBALS['umeta'][200001]['wpcpm_student_record_id'], $GLOBALS['umeta'][200001]['wpcpm_mentor_record_id'], is_array( $GLOBALS['umeta'][200001]['wpcpm_mentees'] ) ), array( 'recRUNREPORT90001', 'recRUNMENTOR00001', true ) );
+ck( 'and its keys were written once, not once as a student and once as a mentor', count( array_keys( $GLOBALS['umeta_writes'], array( 200001, 'wpcpm_student_record_id' ), true ) ), 1 );
+ck( 'the student with two enrollments follows the current one', array( $GLOBALS['umeta'][100005]['wpcpm_student_record_id'], $GLOBALS['umeta'][100005]['wpcpm_student_program']['record_id'], $GLOBALS['umeta'][100005]['wpcpm_student_institution'] ), array( 'recRUNREPORT00005', 'recRUNREPORT00005', 'recRUNSCHOOL00002' ) );
+$empty_roster = get_option( WPCPM_Roster_Index::option_name( $empty_school ) );
+$counts_after = get_option( WPCPM_Roster_Index::OPT_COUNTS );
+ck( 'the school with no students left: its roster written empty, as the sync\'s write_all() empties a stale one, and no counts entry', array( $empty_roster['rows'], array_key_exists( $empty_school, $counts_after['institutions'] ) ), array( array(), false ) );
+rebuild_record();
+ck( 'write_stamps() after rebuild_all() changes none', rebuild_answer( WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH ) ), array( 'accounts' => 13, 'changed' => 0 ) );
+
+$once = rebuild_view( 'all' );
+rebuild_record();
+WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+ck( 'a second run leaves every option and every user meta row as one run left them, byte for byte (the times aside)', rebuild_view( 'all' ), $once );
+
+// A run killed between two kinds of write, then run again.
+$kinds = array( 'list', 'rosters', 'directory', 'mentors', 'keys' );
+rebuild_restore( $start );
+$start_views = array();
+foreach ( $kinds as $kind ) {
+	$start_views[ $kind ] = rebuild_view( $kind );
+}
+rebuild_restore( $start );
+WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+$once_views = array();
+foreach ( $kinds as $kind ) {
+	$once_views[ $kind ] = rebuild_view( $kind );
+}
+
+foreach ( array( 'rosters', 'directory', 'mentors', 'keys', 'the fifth account\'s keys', 'the clearing' ) as $at => $kill_at ) {
+	rebuild_restore( $start );
+	$GLOBALS['kill_seen'] = 0;
+	$GLOBALS['kill']      = static function ( $kind, $name, $id ) use ( $kill_at ) {
+		$reached = rebuild_kind( array( $kind, $name ) );
+		if ( 'keys' === $reached ) {
+			++$GLOBALS['kill_seen'];
+		}
+		// The clearing comes after the keys: its first write is the stale list's deletion.
+		$clearing = 'the clearing' === $kill_at && 'mentors' === $reached && 'user meta deleted' === $kind && $GLOBALS['kill_seen'] > 0;
+		if ( $reached === $kill_at || $clearing || ( 'the fifth account\'s keys' === $kill_at && 'keys' === $reached && 5 === $GLOBALS['kill_seen'] ) ) {
+			throw new RuntimeException( 'killed' );
+		}
+	};
+	$killed = false;
+	try {
+		WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+	} catch ( RuntimeException $e ) {
+		$killed = 'killed' === $e->getMessage();
+	}
+	unset( $GLOBALS['kill'] );
+
+	$held = array();
+	foreach ( $kinds as $n => $kind ) {
+		$now = rebuild_view( $kind );
+		if ( $now === $once_views[ $kind ] ) {
+			$held[ $kind ] = 'rebuilt';
+		} elseif ( $now === $start_views[ $kind ] ) {
+			$held[ $kind ] = 'as before';
+		} else {
+			$held[ $kind ] = 'part';
+		}
+	}
+	// Killed at the first write of the kind at `$at + 1`, every kind before it is rebuilt and the rest as before;
+	// killed inside the accounts' keys, the kinds before them are rebuilt and the keys are part old, part new. The
+	// stale list of the account with no mentor record goes at the clearing, after the keys, so from the keys on the
+	// lists are part rebuilt; killed at the clearing, that account's mark of 0 is not written yet either.
+	$want = array();
+	foreach ( $kinds as $n => $kind ) {
+		$want[ $kind ] = $n <= $at ? 'rebuilt' : 'as before';
+	}
+	if ( $at >= 3 ) {
+		$want['mentors'] = 'part';
+	}
+	if ( $at >= 4 ) {
+		$want['keys'] = 'part';
+	}
+	ck( 'killed at ' . ( $at >= 4 ? '' : 'the first write of ' ) . $kill_at . ': ' . implode( ', ', array_map( static function ( $kind, $held ) { return $kind . ' ' . $held; }, array_keys( $want ), $want ) ), array( $killed, $held ), array( true, $want ) );
+	WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+	ck( 'and run again, every option and user meta row is what one clean run leaves', rebuild_view( 'all' ), $once );
+}
+
+$GLOBALS['people_on_site'] = true;
+rebuild_restore( $start );
+rebuild_record();
+$on_answer = WPCPM_People_Views::rebuild_all();
+ck( 'with the setting on and no token it runs', array( is_array( $on_answer ), rebuild_view( 'all' ) ), array( true, $once ) );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- one person's views rebuilt on each change\n";
+
+/**
+ * The lock, stood in as `WPCPM_Lock` keeps it: one holder a name, not re-entrant, every take and release logged. A
+ * check holds a person's lock by writing the name into `$GLOBALS['locks']` itself, as another request would.
+ */
+class WPCPM_Lock {
+	public static function take( $name, $ttl ) {
+		$GLOBALS['lock_log'][] = array( 'take', $name );
+
+		// What another request does in the moment before a lock is taken, when a check asks for it.
+		if ( isset( $GLOBALS['on_take'] ) && is_callable( $GLOBALS['on_take'] ) ) {
+			call_user_func( $GLOBALS['on_take'], $name );
+		}
+
+		if ( isset( $GLOBALS['locks'][ $name ] ) ) {
+			return '';
+		}
+
+		$GLOBALS['locks'][ $name ] = 'token-' . count( $GLOBALS['lock_log'] );
+
+		return $GLOBALS['locks'][ $name ];
+	}
+
+	// As WPCPM_Lock::extend(): a new token while the caller's token still holds the row, '' once another holds it.
+	public static function extend( $name, $token, $ttl ) {
+		$GLOBALS['lock_log'][] = array( 'extend', $name );
+
+		if ( '' === (string) $token || ! isset( $GLOBALS['locks'][ $name ] ) || $GLOBALS['locks'][ $name ] !== $token ) {
+			return '';
+		}
+
+		$GLOBALS['locks'][ $name ] = $token . '+';
+
+		return $GLOBALS['locks'][ $name ];
+	}
+
+	public static function release( $name, $token ) {
+		$GLOBALS['lock_log'][] = array( 'release', $name );
+
+		if ( isset( $GLOBALS['locks'][ $name ] ) && $GLOBALS['locks'][ $name ] === $token ) {
+			unset( $GLOBALS['locks'][ $name ] );
+			return true;
+		}
+
+		return false;
+	}
+}
+
+// The object cache's runtime flush, as core keeps it: `wp_cache_supports()` says whether the cache offers it, and
+// `wp_cache_flush_runtime()` without it is core's compatibility version, which calls `_doing_it_wrong()` and flushes
+// nothing. Offered only when a check says so.
+function wp_cache_supports( $feature ) {
+	return 'flush_runtime' === $feature && ! empty( $GLOBALS['cache_supports'] );
+}
+
+function wp_cache_flush_runtime() {
+	$GLOBALS['runtime_flushes'][] = empty( $GLOBALS['cache_supports'] ) ? 'doing it wrong' : 'flushed';
+	return ! empty( $GLOBALS['cache_supports'] );
+}
+
+// The single events, as WP-Cron keeps them: by hook, time and arguments.
+$GLOBALS['cron']     = array();
+$GLOBALS['locks']    = array();
+$GLOBALS['lock_log'] = array();
+
+function wp_next_scheduled( $hook, $args = array() ) {
+	foreach ( $GLOBALS['cron'] as $event ) {
+		if ( $event['hook'] === $hook && $event['args'] === $args ) {
+			return $event['time'];
+		}
+	}
+
+	return false;
+}
+
+function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error = false ) {
+	$GLOBALS['cron'][] = array(
+		'time' => $timestamp,
+		'hook' => $hook,
+		'args' => $args,
+	);
+
+	return true;
+}
+
+/** Fire a hook as WordPress does: each callback hooked to it, handed as many arguments as it accepts. */
+function person_fire( $hook, ...$args ) {
+	foreach ( $GLOBALS['hooks'] as $added ) {
+		if ( $added[0] === $hook ) {
+			call_user_func_array( $added[1], array_slice( $args, 0, (int) $added[3] ) );
+		}
+	}
+}
+
+/** How many callbacks are hooked to a hook. */
+function person_hooked( $hook ) {
+	return count(
+		array_filter(
+			$GLOBALS['hooks'],
+			static function ( $added ) use ( $hook ) {
+				return $added[0] === $hook;
+			}
+		)
+	);
+}
+
+/** Fire WP-Cron's due event of a hook as WordPress runs it: taken off the schedule first, then run. */
+function person_run_event( $hook ) {
+	foreach ( $GLOBALS['cron'] as $n => $event ) {
+		if ( $event['hook'] === $hook ) {
+			unset( $GLOBALS['cron'][ $n ] );
+			$GLOBALS['cron'] = array_values( $GLOBALS['cron'] );
+			person_fire( $hook, ...$event['args'] );
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/** Set one field of a seeded enrollment or mentor record by its key. */
+function person_set( $key, $meta_key, $value ) {
+	rebuild_field( rebuild_post( $key ), $meta_key, $value );
+}
+
+/** The names of the options and the (account, key) pairs of the user meta written since the recording was reset. */
+function person_written() {
+	$options = array();
+	$meta    = array();
+
+	foreach ( $GLOBALS['write_log'] as $write ) {
+		if ( 0 === strpos( $write[0], 'option' ) ) {
+			$options[] = $write[1];
+		} else {
+			$meta[] = array( $write[2], $write[1], $write[0] );
+		}
+	}
+
+	return array(
+		'options' => $options,
+		'meta'    => $meta,
+	);
+}
+
+/** The keys of the rows on one school's stored roster. */
+function person_roster( $school ) {
+	return array_keys( WPCPM_Roster_Index::rows( $school ) );
+}
+
+/** The enrollment keys on a mentor account's stored list. */
+function person_mentees( $account ) {
+	$keys = array();
+
+	foreach ( isset( $GLOBALS['umeta'][ $account ]['wpcpm_mentees'] ) && is_array( $GLOBALS['umeta'][ $account ]['wpcpm_mentees'] ) ? $GLOBALS['umeta'][ $account ]['wpcpm_mentees'] : array() as $row ) {
+		$keys[] = $row['record_id'];
+	}
+
+	return $keys;
+}
+
+/** The locks taken and let go, without the views lock's extensions, which every shared write makes. */
+function person_locks() {
+	return array_values(
+		array_filter(
+			$GLOBALS['lock_log'],
+			static function ( $entry ) {
+				return 'extend' !== $entry[0];
+			}
+		)
+	);
+}
+
+/** Reset the recordings a rebuild is read by: the writes, the queries, the reads, the locks taken, the events. */
+function person_record() {
+	rebuild_record();
+	$GLOBALS['user_reads'] = array();
+	$GLOBALS['lock_log']   = array();
+	$GLOBALS['writes']     = array();
+	$GLOBALS['fetches']    = array();
+	$GLOBALS['mails']      = array();
+}
+
+/** The scans of a post type made since the last reset: the queries of every post, by no author and no meta. */
+function person_scans( array $queries, $post_type ) {
+	$scans = 0;
+
+	foreach ( $queries as $query ) {
+		if ( $post_type === $query['post_type'] && ! isset( $query['author'] ) && ! isset( $query['meta_key'] ) && ! isset( $query['author__in'] ) ) {
+			++$scans;
+		}
+	}
+
+	return $scans;
+}
+
+$school_one = 'recRUNSCHOOL00001';
+$school_two = 'recRUNSCHOOL00002';
+
+// Six students, alternately at School 1 and School 2, with Mentor 001, 002 and 003 in turn (003 inactive); every
+// view written once, as the switch's whole rebuild leaves the site.
+$GLOBALS['people_on_site'] = true;
+rebuild_site( 6, 2, 2, 1 );
+WPCPM_People_Views::rebuild_all();
+$GLOBALS['hooks'] = array();
+WPCPM_People_Views::init();
+
+$person_hooks = array();
+foreach ( $GLOBALS['hooks'] as $added ) {
+	$person_hooks[] = array( $added[0], $added[3], is_callable( $added[1] ) );
+}
+ck(
+	'init() hooks the four actions with the arguments each fires, and the catch-up event with its one key',
+	$person_hooks,
+	array(
+		array( 'wpcpm_enrollment_made', 4, true ),
+		array( 'wpcpm_enrollment_moved', 4, true ),
+		array( 'wpcpm_enrollment_changed', 3, true ),
+		array( 'wpcpm_mentor_rec_changed', 3, true ),
+		array( 'wpcpm_people_views_catchup', 1, true ),
+	)
+);
+$person_listeners = array();
+foreach ( $GLOBALS['hooks'] as $added ) {
+	$person_listeners[] = $added[1];
+}
+
+// Each listener's first act is the one test of the mode, and nothing is read or called before it.
+$person_firsts = array();
+foreach ( $person_listeners as $listener ) {
+	$method = new ReflectionMethod( $listener[0], $listener[1] );
+	$lines  = array_slice( file( $method->getFileName() ), $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1 );
+	$body   = implode( '', $lines );
+	$body   = substr( $body, strpos( $body, '{' ) + 1 );
+	$body   = preg_replace( '#//[^\n]*|/\*.*?\*/#s', '', $body );
+	$body   = preg_replace( '/\s+/', '', $body );
+
+	$person_firsts[ $listener[1] ] = 0 === strpos( $body, 'if(!WPCPM_People::on_site()){return;}' );
+}
+ck( 'each listener\'s first act is to return unless WPCPM_People::on_site(), with nothing read before it', $person_firsts, array_fill_keys( array_keys( $person_firsts ), true ) );
+
+$person_loader = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' );
+$person_boot   = preg_match( '/function wpcpm_bootstrap\(\) \{(.*?)\n\}/s', $person_loader, $person_match ) ? preg_replace( '#\s*//[^\n]*#', '', $person_match[1] ) : '';
+ck( 'the plugin boots the listeners on every request, right after the person notes', false !== strpos( $person_boot, "WPCPM_Person_Notes::init();\n\tWPCPM_People_Views::init();" ), true );
+ck( 'the catch-up event is the one the plugin clears at deactivation and at uninstall', array( substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' ), "wp_unschedule_hook( 'wpcpm_people_views_catchup' )" ), substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'uninstall.php' ), "wp_unschedule_hook( 'wpcpm_people_views_catchup' )" ), substr_count( (string) file_get_contents( $views_file ), "'wpcpm_people_views_catchup'" ) ), array( 1, 1, 1 ) );
+$person_pending = ( new ReflectionClass( 'WPCPM_People_Views' ) )->getReflectionConstant( 'META_STUDENT_PENDING' );
+ck( 'the waiting-to-graduate stamp is the students sync\'s own key', $person_pending && $person_pending->isPrivate() ? $person_pending->getValue() : null, WPCPM_Students_Sync::META_PENDING );
+
+// Off: each of the four actions, and the catch-up event, fired with the setting off.
+$GLOBALS['people_on_site'] = false;
+$person_before             = rebuild_view( 'all' );
+$person_hooks_before       = count( $GLOBALS['hooks'] );
+person_record();
+person_fire( 'wpcpm_enrollment_made', 'recRUNREPORT00001', 'enrolled', 0, 'administrator' );
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00001', 'enrolled', 'paused', 0 );
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00001',
+	array(
+		'institution' => array(
+			'from' => $school_one,
+			'to'   => $school_two,
+		),
+	),
+	0
+);
+person_fire(
+	'wpcpm_mentor_rec_changed',
+	'recRUNMENTOR00001',
+	array(
+		'state' => array(
+			'from' => 'active',
+			'to'   => 'inactive',
+		),
+	),
+	0
+);
+person_fire( 'wpcpm_people_views_catchup', 'recRUNREPORT00001' );
+ck( 'with the setting off the four actions and the catch-up event write no option and no user meta', array( $GLOBALS['write_log'], $GLOBALS['opt_writes'], $GLOBALS['umeta_writes'], $GLOBALS['umeta_deletes'] ), array( array(), array(), array(), array() ) );
+ck( 'and schedule nothing, hook nothing, take no lock', array( $GLOBALS['cron'], count( $GLOBALS['hooks'] ) - $person_hooks_before, $GLOBALS['lock_log'] ), array( array(), 0, array() ) );
+ck( 'and read nothing: no post query, no account, no profile', array( count( queries_since() ), $GLOBALS['user_reads'], $GLOBALS['transient_reads'] ), array( 0, array(), array() ) );
+ck( 'rebuild_person() itself refuses with the setting off and writes nothing', array( rebuild_answer( WPCPM_People_Views::rebuild_person( 'recRUNREPORT00001' ) ), $GLOBALS['write_log'] ), array( array( 'wpcpm_people_views_off', $off_sentence ), array() ) );
+ck( 'the site holds what it held', rebuild_view( 'all' ), $person_before );
+
+$GLOBALS['people_on_site'] = true;
+
+// A move of a School 1 student to Paused.
+$person_list          = get_option( WPCPM_People_Views::OPT_LIST );
+$person_list['built'] = 12345;
+$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = $person_list;
+$person_two_before    = get_option( WPCPM_Roster_Index::option_name( $school_two ) );
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::PAUSED );
+person_record();
+$person_held     = array();
+$GLOBALS['kill'] = static function ( $kind, $name, $id ) use ( &$person_held ) {
+	$person_held[] = isset( $GLOBALS['locks']['wpcpm_person_100001'] );
+};
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00001', 'enrolled', 'paused', 0 );
+unset( $GLOBALS['kill'] );
+$person_queries = queries_since();
+$person_written = person_written();
+$person_after   = get_option( WPCPM_People_Views::OPT_LIST );
+
+ck( 'a move to Paused rewrites that enrollment\'s row of the list view: state paused', $person_after['enrollments']['recRUNREPORT00001']['state'], 'paused' );
+$person_rest_before = $person_list;
+$person_rest_after  = $person_after;
+unset( $person_rest_before['enrollments']['recRUNREPORT00001'], $person_rest_after['enrollments']['recRUNREPORT00001'] );
+ck( 'and leaves every other row byte for byte, and the list\'s built time: no whole build', array( serialize( $person_rest_after ) === serialize( $person_rest_before ), $person_after['built'] ), array( true, 12345 ) );
+ck( 'School 1\'s roster is written, and says the state\'s words; School 2\'s is not written', array( in_array( WPCPM_Roster_Index::option_name( $school_one ), $person_written['options'], true ), WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00001']['status'], in_array( WPCPM_Roster_Index::option_name( $school_two ), $person_written['options'], true ), get_option( WPCPM_Roster_Index::option_name( $school_two ) ) === $person_two_before ), array( true, WPCPM_Enrollment_States::airtable_words( 'paused', 'Developer Track' ), false, true ) );
+ck( 'the mentor\'s list and the account\'s keys are written', array( in_array( array( 200001, 'wpcpm_mentees', 'user meta' ), $person_written['meta'], true ), in_array( array( 100001, 'wpcpm_student_record_id', 'user meta' ), $person_written['meta'], true ), $GLOBALS['umeta'][100001]['wpcpm_student_program']['program'] ), array( true, true, WPCPM_Enrollment_States::airtable_words( 'paused', 'Developer Track' ) ) );
+ck( 'one scan of every enrollment and one of every mentor record, no more', array( person_scans( $person_queries, WPCPM_Enrollments::POST_TYPE ), person_scans( $person_queries, WPCPM_Mentor_Records::POST_TYPE ) ), array( 1, 1 ) );
+ck( 'every write is made while the person\'s lock wpcpm_person_100001 is held, the views lock taken after it, and both let go after', array( count( $person_held ) > 0, array_unique( $person_held ), $GLOBALS['locks'], person_locks() ), array( true, array( true ), array(), array( array( 'take', 'wpcpm_person_100001' ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'release', 'wpcpm_person_100001' ) ) ) );
+ck( 'no list view row is built whole, no roster of every school written, no request, no email, no post written', array( in_array( WPCPM_Roster_Index::OPT_UNLINKED, $person_written['options'], true ), $GLOBALS['fetches'], $GLOBALS['mails'], $GLOBALS['writes'] ), array( false, array(), array(), array() ) );
+
+// A change of school, from School 1 to School 2.
+person_set( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00003',
+	array(
+		'institution' => array(
+			'from' => $school_one,
+			'to'   => $school_two,
+		),
+	),
+	0
+);
+$person_written = person_written();
+ck( 'a change of school from School 1 to School 2 writes both schools\' rosters', array( in_array( WPCPM_Roster_Index::option_name( $school_one ), $person_written['options'], true ), in_array( WPCPM_Roster_Index::option_name( $school_two ), $person_written['options'], true ) ), array( true, true ) );
+ck( 'the row leaves School 1 and is on School 2, and the stamp follows', array( in_array( 'recRUNREPORT00003', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00003', person_roster( $school_two ), true ), $GLOBALS['umeta'][100003]['wpcpm_student_institution'], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00003']['institution'] ), array( false, true, $school_two, $school_two ) );
+ck( 'both schools\' counts entries follow the rows', array( WPCPM_Roster_Index::counts()['institutions'][ $school_one ]['2026-H2']['signed_up'], WPCPM_Roster_Index::counts()['institutions'][ $school_two ]['2026-H2']['signed_up'] ), array( 2, 4 ) );
+
+// The school it left is told by the action alone when no list view is stored: the list is then built whole once.
+unset( $GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] );
+person_set( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00003',
+	array(
+		'institution' => array(
+			'from' => $school_two,
+			'to'   => $school_one,
+		),
+	),
+	0
+);
+ck( 'with no list view stored, the school left is read from the action, and the list view is built once', array( in_array( 'recRUNREPORT00003', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00003', person_roster( $school_two ), true ), get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00003']['institution'], person_scans( queries_since(), WPCPM_Enrollments::POST_TYPE ) ), array( true, false, $school_one, 1 ) );
+
+// A change of mentor, from Mentor 001 to Mentor 002.
+person_set( 'recRUNREPORT00004', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00002' );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00004',
+	array(
+		'mentor' => array(
+			'from' => 'recRUNMENTOR00001',
+			'to'   => 'recRUNMENTOR00002',
+		),
+	),
+	0
+);
+$person_written = person_written();
+ck( 'a change of mentor writes both mentors\' lists', array( in_array( array( 200001, 'wpcpm_mentees', 'user meta' ), $person_written['meta'], true ), in_array( array( 200002, 'wpcpm_mentees', 'user meta' ), $person_written['meta'], true ) ), array( true, true ) );
+ck( 'the student is on Mentor 002\'s list and not on Mentor 001\'s, the counts follow, and the card names the new mentor', array( in_array( 'recRUNREPORT00004', person_mentees( 200002 ), true ), in_array( 'recRUNREPORT00004', person_mentees( 200001 ), true ), $GLOBALS['umeta'][100004]['wpcpm_student_mentor']['record_id'], $GLOBALS['umeta'][200001]['wpcpm_mentee_count'], $GLOBALS['umeta'][200002]['wpcpm_mentee_count'] ), array( true, false, 'recRUNMENTOR00002', 1, 3 ) );
+
+// One change of both: School 1 to School 2 and Mentor 002 to Mentor 001 at once.
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00001' );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00005',
+	array(
+		'mentor'      => array(
+			'from' => 'recRUNMENTOR00002',
+			'to'   => 'recRUNMENTOR00001',
+		),
+		'institution' => array(
+			'from' => $school_one,
+			'to'   => $school_two,
+		),
+	),
+	0
+);
+$person_written = person_written();
+ck( 'one change of school and mentor at once: both schools\' rosters and both mentors\' lists written, from one scan', array( count( array_intersect( array( WPCPM_Roster_Index::option_name( $school_one ), WPCPM_Roster_Index::option_name( $school_two ) ), $person_written['options'] ) ), in_array( array( 200001, 'wpcpm_mentees', 'user meta' ), $person_written['meta'], true ), in_array( array( 200002, 'wpcpm_mentees', 'user meta' ), $person_written['meta'], true ), person_scans( queries_since(), WPCPM_Enrollments::POST_TYPE ) ), array( 2, true, true, 1 ) );
+ck( 'and the student is on School 2 and Mentor 001 alone', array( in_array( 'recRUNREPORT00005', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00005', person_roster( $school_two ), true ), in_array( 'recRUNREPORT00005', person_mentees( 200001 ), true ), in_array( 'recRUNREPORT00005', person_mentees( 200002 ), true ) ), array( false, true, true, false ) );
+
+// A move to Pending graduation, and back.
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::PENDING );
+$person_now = time();
+person_record();
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00005', 'enrolled', 'pending', 0 );
+$person_stamp = isset( $GLOBALS['umeta'][100005][ WPCPM_Students_Sync::META_PENDING ] ) ? $GLOBALS['umeta'][100005][ WPCPM_Students_Sync::META_PENDING ] : null;
+ck( 'a move to Pending graduation stamps the account as the students sync does: the time, and not before', array( is_array( $person_stamp ) ? array_keys( $person_stamp ) : $person_stamp, is_array( $person_stamp ) && $person_stamp['at'] >= $person_now, is_array( $person_stamp ) ? $person_stamp['before'] : null ), array( array( 'at', 'before' ), true, false ) );
+$GLOBALS['umeta'][100005][ WPCPM_Students_Sync::META_PENDING ] = array(
+	'at'     => 1700000000,
+	'before' => false,
+);
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00005', array( 'hours' => array( 'from' => '3', 'to' => '3' ) ), 0 );
+ck( 'a later change while still pending keeps the stamp it found, and writes none', array( $GLOBALS['umeta'][100005][ WPCPM_Students_Sync::META_PENDING ]['at'], in_array( array( 100005, WPCPM_Students_Sync::META_PENDING, 'user meta' ), person_written()['meta'], true ) ), array( 1700000000, false ) );
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::ENROLLED );
+person_record();
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00005', 'pending', 'enrolled', 0 );
+ck( 'a move back to Enrolled deletes the stamp', array( isset( $GLOBALS['umeta'][100005][ WPCPM_Students_Sync::META_PENDING ] ), in_array( array( 100005, WPCPM_Students_Sync::META_PENDING, 'user meta deleted' ), person_written()['meta'], true ) ), array( false, true ) );
+
+// An enrollment that names no school now.
+person_set( 'recRUNREPORT00002', WPCPM_Enrollments::META_INSTITUTION, '' );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00002',
+	array(
+		'institution' => array(
+			'from' => $school_two,
+			'to'   => '',
+		),
+	),
+	0
+);
+$person_written = person_written();
+ck( 'an enrollment that names no school: the institution stamp is deleted, never written empty', array( isset( $GLOBALS['umeta'][100002]['wpcpm_student_institution'] ), in_array( array( 100002, 'wpcpm_student_institution', 'user meta' ), $person_written['meta'], true ), in_array( array( 100002, 'wpcpm_student_institution', 'user meta deleted' ), $person_written['meta'], true ) ), array( false, false, true ) );
+ck( 'and its row leaves School 2 for the rows that name no school, both written', array( in_array( 'recRUNREPORT00002', person_roster( $school_two ), true ), array_keys( WPCPM_Roster_Index::unlinked() ), in_array( WPCPM_Roster_Index::OPT_UNLINKED, $person_written['options'], true ), in_array( WPCPM_Roster_Index::option_name( $school_two ), $person_written['options'], true ) ), array( false, array( 'recRUNREPORT00002' ), true, true ) );
+
+// An enrollment made on the site, with a site key and no Students row, for an account of its own.
+$GLOBALS['users'][] = 100099;
+enrollment( 'private', 100099, array( 'key' => 'enrABCDEFGHIJKLMN', 'name' => 'Student 0099', 'email' => 'student0099@example.edu', 'track' => 'developer', 'status' => '', 'state' => WPCPM_Enrollment_States::REGISTERED, 'current' => '1', 'institution' => $school_one, 'mentor' => '', 'start' => '2026-09-01' ), array() );
+// And one imported from a Students Reports row alone, with no Students row either.
+enrollment( 'private', 0, array( 'key' => 'recRUNREPORT77777', 'name' => 'Student 7777', 'email' => 'student7777@example.edu', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_one, 'start' => '2026-09-01' ), array( 'reports' => 'recRUNREPORT77777' ) );
+person_record();
+person_fire( 'wpcpm_enrollment_made', 'enrABCDEFGHIJKLMN', 'registered', 0, 'registration' );
+$person_rows = WPCPM_Roster_Index::rows( $school_one );
+ck( 'an enrollment made on the site with no Students row is on its school\'s roster, keyed and named by its own key', array( isset( $person_rows['enrABCDEFGHIJKLMN'] ), isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['record_id'] : null, isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['reports'] : null ), array( true, 'enrABCDEFGHIJKLMN', array() ) );
+ck( 'and on the list view, and its account holds its key', array( isset( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['enrABCDEFGHIJKLMN'] ), $GLOBALS['umeta'][100099]['wpcpm_student_record_id'] ), array( true, 'enrABCDEFGHIJKLMN' ) );
+ck( 'an imported enrollment with no Students row still has no roster row', array( in_array( 'recRUNREPORT77777', array_column( WPCPM_People_Views::roster_rows_for( $school_one ), 'record_id' ), true ), in_array( 'recRUNREPORT77777', array_column( $person_rows, 'record_id' ), true ) ), array( false, false ) );
+
+// An enrollment held by an address with no account: the list view, the roster and the mentor's list, under the
+// address's lock; no account key and no stamp, since there is no account to hold one.
+person_set( 'recRUNREPORT77777', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00001' );
+person_set( 'recRUNREPORT77777', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::PENDING );
+person_record();
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT77777', 'enrolled', 'pending', 0 );
+$person_written = person_written();
+$person_address = WPCPM_Enrollments::lock_name( 0, 'student7777@example.edu' );
+ck( 'an enrollment held by an address: its list view row, its school\'s roster and its mentor\'s list, under the address\'s lock', array( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT77777']['state'], in_array( WPCPM_Roster_Index::option_name( $school_one ), $person_written['options'], true ), in_array( 'recRUNREPORT77777', person_mentees( 200001 ), true ), person_locks() ), array( 'pending', true, true, array( array( 'take', $person_address ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'release', $person_address ) ) ) );
+ck( 'and no account key, no stamp: only the mentor\'s account is written to', array_values( array_unique( array_column( $person_written['meta'], 0 ) ) ), array( 200001 ) );
+
+// Two changes of two people in one request, and two of the same person: each rebuild reads the record again.
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '10' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '10' ) ), 0 );
+person_set( 'recRUNREPORT00004', WPCPM_Enrollments::META_HOURS, '20' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00004', array( 'hours' => array( 'from' => '3', 'to' => '20' ) ), 0 );
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '30' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '10', 'to' => '30' ) ), 0 );
+$person_list  = get_option( WPCPM_People_Views::OPT_LIST );
+$person_hours = array();
+foreach ( array( 200001, 200002 ) as $account ) {
+	foreach ( $GLOBALS['umeta'][ $account ]['wpcpm_mentees'] as $row ) {
+		$person_hours[ $row['record_id'] ] = $row['hours'];
+	}
+}
+ck(
+	'two changes of two people and a second change of the first, in one request: the list view, the program rows, the mentors\' lists and the rosters hold the last values',
+	array( $person_list['enrollments']['recRUNREPORT00001']['hours'], $person_list['enrollments']['recRUNREPORT00004']['hours'], $GLOBALS['umeta'][100001]['wpcpm_student_program']['hours'], $GLOBALS['umeta'][100004]['wpcpm_student_program']['hours'], $person_hours['recRUNREPORT00001'], $person_hours['recRUNREPORT00004'], WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00001']['hours'], WPCPM_Roster_Index::rows( $school_two )['recRUNREPORT00004']['hours'] ),
+	array( '30', '20', '30', '20', '30', '20', '30', '20' )
+);
+
+// The list view row and every option a rebuild writes keep no answer, note, reason, tutor or accessibility need.
+foreach ( array( WPCPM_Enrollments::META_ACCESS => 'Rampă de acces', WPCPM_Enrollments::META_REASON => 'A reason kept', WPCPM_Enrollments::META_HELP_DESK => 'https://example.org/desk' ) as $meta_key => $value ) {
+	person_set( 'recRUNREPORT00001', $meta_key, $value );
+}
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_ANSWERS, array( 'Why are you joining?' => 'An answer kept' ) );
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'reason' => array( 'changed' => true ) ), 0 );
+$person_dump = '';
+foreach ( array_unique( person_written()['options'] ) as $name ) {
+	$person_dump .= serialize( get_option( $name ) );
+}
+foreach ( person_written()['meta'] as $write ) {
+	$person_dump .= isset( $GLOBALS['umeta'][ $write[0] ][ $write[1] ] ) ? serialize( $GLOBALS['umeta'][ $write[0] ][ $write[1] ] ) : '';
+}
+ck( 'the list view row keeps exactly its twelve fields', array_keys( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001'] ), array( 'key', 'post_id', 'user_id', 'name', 'email', 'username', 'track', 'state', 'institution', 'mentor', 'start', 'hours' ) );
+ck( 'the accessibility need, the reason, the help desk link and the answer are in nothing the rebuild wrote', array( strpos( $person_dump, 'Rampă de acces' ), strpos( $person_dump, 'A reason kept' ), strpos( $person_dump, 'example.org/desk' ), strpos( $person_dump, 'An answer kept' ) ), array( false, false, false, false ) );
+
+// An enrollment removed: its rows leave the list view, its school's roster and its mentor's list.
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00004' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00004', array( 'name' => array( 'changed' => true ) ), 0 );
+ck( 'an enrollment removed leaves the list view, its school\'s roster and its mentor\'s list', array( isset( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00004'] ), in_array( 'recRUNREPORT00004', person_roster( $school_two ), true ), in_array( 'recRUNREPORT00004', person_mentees( 200002 ), true ) ), array( false, false, false ) );
+
+// A listener that throws: the change it follows stays made, nothing is thrown at the writer that fired it, and the
+// catch-up event is booked for the key.
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '40' );
+person_record();
+$GLOBALS['cron'] = array();
+$GLOBALS['kill'] = static function () {
+	throw new RuntimeException( 'the database went away' );
+};
+$person_thrown = null;
+try {
+	person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '30', 'to' => '40' ) ), 0 );
+} catch ( Throwable $e ) {
+	$person_thrown = $e->getMessage();
+}
+unset( $GLOBALS['kill'] );
+ck( 'a rebuild that throws throws nothing at the writer that fired it, lets the lock go and books one catch-up event for the key', array( $person_thrown, $GLOBALS['locks'], $GLOBALS['cron'] ), array( null, array(), array( array( 'time' => $GLOBALS['cron'][0]['time'], 'hook' => 'wpcpm_people_views_catchup', 'args' => array( 'recRUNREPORT00001' ) ) ) ) );
+person_run_event( 'wpcpm_people_views_catchup' );
+ck( 'and the catch-up puts the views right', array( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001']['hours'], $GLOBALS['umeta'][100001]['wpcpm_student_program']['hours'], $GLOBALS['cron'] ), array( '40', '40', array() ) );
+
+// The person's lock held by another request.
+$GLOBALS['locks']['wpcpm_person_100006'] = 'another request';
+person_set( 'recRUNREPORT00006', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+$person_shutdowns = person_hooked( 'shutdown' );
+person_record();
+person_fire(
+	'wpcpm_enrollment_changed',
+	'recRUNREPORT00006',
+	array(
+		'institution' => array(
+			'from' => $school_two,
+			'to'   => $school_one,
+		),
+	),
+	0
+);
+person_set( 'recRUNREPORT00006', WPCPM_Enrollments::META_HOURS, '9' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00006', array( 'hours' => array( 'from' => '3', 'to' => '9' ) ), 0 );
+ck( 'with the person\'s lock held elsewhere nothing is written in the action, and the key waits for shutdown, hooked once', array( $GLOBALS['write_log'], person_hooked( 'shutdown' ) - $person_shutdowns, $GLOBALS['cron'] ), array( array(), 1, array() ) );
+$person_now = time();
+person_fire( 'shutdown' );
+ck( 'refused again at shutdown, one catch-up event is booked a minute on, with the key as its one argument', array( count( $GLOBALS['cron'] ), $GLOBALS['cron'][0]['hook'], $GLOBALS['cron'][0]['args'], $GLOBALS['cron'][0]['time'] >= $person_now + 60 && $GLOBALS['cron'][0]['time'] <= time() + 60, $GLOBALS['write_log'] ), array( 1, 'wpcpm_people_views_catchup', array( 'recRUNREPORT00006' ), true, array() ) );
+ck( 'the event holds no name and no address', array( strpos( serialize( $GLOBALS['cron'] ), 'Student' ), strpos( serialize( $GLOBALS['cron'] ), chr( 64 ) ), strpos( serialize( $GLOBALS['cron'] ), 'example' ) ), array( false, false, false ) );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00006', array( 'hours' => array( 'from' => '9', 'to' => '9' ) ), 0 );
+person_fire( 'shutdown' );
+ck( 'a second refusal of the same key books nothing more', array( count( $GLOBALS['cron'] ), person_hooked( 'shutdown' ) - $person_shutdowns ), array( 1, 1 ) );
+person_fire( 'shutdown' );
+ck( 'and a shutdown with nothing waiting does nothing', count( $GLOBALS['cron'] ), 1 );
+
+unset( $GLOBALS['locks']['wpcpm_person_100006'] );
+person_record();
+$person_held     = array();
+$GLOBALS['kill'] = static function ( $kind, $name, $id ) use ( &$person_held ) {
+	$person_held[] = isset( $GLOBALS['locks']['wpcpm_person_100006'] );
+};
+person_run_event( 'wpcpm_people_views_catchup' );
+unset( $GLOBALS['kill'] );
+ck( 'the catch-up event, run with the lock free, writes what the change would have: the row leaves School 2 for School 1', array( in_array( 'recRUNREPORT00006', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00006', person_roster( $school_two ), true ), $GLOBALS['umeta'][100006]['wpcpm_student_institution'], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00006']['institution'], $GLOBALS['umeta'][100006]['wpcpm_student_program']['hours'] ), array( true, false, $school_one, $school_one, '9' ) );
+ck( 'under the person\'s lock, and nothing is left booked', array( array_unique( $person_held ), $GLOBALS['cron'] ), array( array( true ), array() ) );
+
+// A catch-up event that meets the lock held again books one more, and only one.
+$GLOBALS['locks']['wpcpm_person_100006'] = 'another request';
+wp_schedule_single_event( time(), 'wpcpm_people_views_catchup', array( 'recRUNREPORT00006' ) );
+person_run_event( 'wpcpm_people_views_catchup' );
+ck( 'a catch-up event that meets the lock held books the next one, a minute on', array( count( $GLOBALS['cron'] ), $GLOBALS['cron'][0]['args'] ), array( 1, array( 'recRUNREPORT00006' ) ) );
+unset( $GLOBALS['locks']['wpcpm_person_100006'] );
+$GLOBALS['cron'] = array();
+
+// A mentor made inactive.
+person_set( 'recRUNMENTOR00002', WPCPM_Mentor_Records::META_STATE, WPCPM_Mentor_Records::INACTIVE );
+person_record();
+person_fire(
+	'wpcpm_mentor_rec_changed',
+	'recRUNMENTOR00002',
+	array(
+		'state' => array(
+			'from' => WPCPM_Mentor_Records::ACTIVE,
+			'to'   => WPCPM_Mentor_Records::INACTIVE,
+		),
+	),
+	0
+);
+$person_written = person_written();
+ck( 'a mentor made inactive: the list deleted, the two counts written, and the account\'s keys say inactive', array( isset( $GLOBALS['umeta'][200002]['wpcpm_mentees'] ), in_array( array( 200002, 'wpcpm_mentees', 'user meta deleted' ), $person_written['meta'], true ), in_array( array( 200002, 'wpcpm_mentee_count', 'user meta' ), $person_written['meta'], true ), in_array( array( 200002, 'wpcpm_mentee_past_count', 'user meta' ), $person_written['meta'], true ), $GLOBALS['umeta'][200002]['wpcpm_mentor_active'] ), array( false, true, true, true, 0 ) );
+ck( 'the directory and the sponsorship index without that mentor, the other active one still in both', array( array_keys( get_option( WPCPM_Mentor_Directory::OPTION )['rows'] ), array_keys( get_option( WPCPM_Mentors_Sync::OPT_SPONSORSHIP )['rows'] ) ), array( array( 'recRUNMENTOR00001' ), array( 'recRUNMENTOR00001' ) ) );
+ck( 'and the list view\'s mentor row says inactive', get_option( WPCPM_People_Views::OPT_LIST )['mentors']['recRUNMENTOR00002']['state'], WPCPM_Mentor_Records::INACTIVE );
+ck( 'under the mentor\'s account\'s lock and the views lock, then its one student\'s lock alone for its keys; the rows of that student\'s school (none: the rows with no school) rewritten', array( person_locks(), array_values( preg_grep( '/^wpcpm_roster_/', $person_written['options'] ) ) ), array( array( array( 'take', 'wpcpm_person_200002' ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'take', 'wpcpm_person_100002' ), array( 'release', 'wpcpm_person_100002' ), array( 'release', 'wpcpm_person_200002' ) ), array( WPCPM_Roster_Index::OPT_UNLINKED ) ) );
+
+// After all of it, the views are what a whole rebuild of the same record writes.
+$person_each = rebuild_view( 'all' );
+WPCPM_People_Views::rebuild_all();
+ck( 'after every change above, each rebuilt for its person, the site holds what one whole rebuild writes', $person_each, rebuild_view( 'all' ) );
+
+// The cost of one change on a site of the live site's size.
+rebuild_site( 1250, 40, 100, 10 );
+WPCPM_People_Views::rebuild_all();
+person_set( 'recRUNREPORT00640', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::PAUSED );
+person_record();
+$person_start = microtime( true );
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00640', 'enrolled', 'paused', 0 );
+$person_took    = microtime( true ) - $person_start;
+$person_queries = queries_since();
+echo '     one move rebuilt on 1,250 enrollments, 110 mentor records and 40 schools: ' . round( $person_took, 3 ) . ' seconds, ' . count( $person_queries ) . " queries\n";
+ck( 'one move on the live site\'s size: one scan of each post type, the student\'s school and no other roster', array( person_scans( $person_queries, WPCPM_Enrollments::POST_TYPE ), person_scans( $person_queries, WPCPM_Mentor_Records::POST_TYPE ), array_values( array_unique( preg_grep( '/^wpcpm_roster_/', person_written()['options'] ) ) ) ), array( 1, 1, array( WPCPM_Roster_Index::option_name( 'recRUNSCHOOL00040' ), WPCPM_Roster_Index::OPT_COUNTS ) ) );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- a whole rebuild clears the keys of an account that holds no record any more\n";
+
+/** One account's keys as a check reads them, key by key, the times left out. */
+function cleared_keys( $account ) {
+	$held = isset( $GLOBALS['umeta'][ $account ] ) ? $GLOBALS['umeta'][ $account ] : array();
+	unset( $held['wpcpm_student_updated'], $held['wpcpm_mentees_updated'] );
+	ksort( $held );
+
+	return array_keys( $held );
+}
+
+$GLOBALS['people_on_site'] = false;
+rebuild_site( 12, 3, 3, 1 );
+// Mentor 001 and Mentor 002 are students too; account 100099 exists and holds nothing yet; Student 0010's one
+// enrollment is closed.
+enrollment( 'private', 200001, array( 'key' => 'recRUNREPORT90001', 'name' => 'Mentor 001', 'email' => 'mentor001@example.org', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 'recRUNSCHOOL00001', 'mentor' => 'recRUNMENTOR00002', 'start' => '2026-10-01' ), array( 'students' => 'recRUNSTUDNT90001', 'reports' => 'recRUNREPORT90001' ) );
+enrollment( 'private', 200002, array( 'key' => 'recRUNREPORT90005', 'name' => 'Mentor 002', 'email' => 'mentor002@example.org', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 'recRUNSCHOOL00002', 'mentor' => 'recRUNMENTOR00001', 'start' => '2026-10-01' ), array( 'students' => 'recRUNSTUDNT90005', 'reports' => 'recRUNREPORT90005' ) );
+$GLOBALS['users'][] = 100099;
+person_set( 'recRUNREPORT00010', WPCPM_Enrollments::META_STATUS, 'Dropped out' );
+person_set( 'recRUNREPORT00010', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::DROPPED_OUT );
+unset( $GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00010' ) ][ WPCPM_Enrollments::META_CURRENT ] );
+posts_changed();
+WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+ck( 'after a first run, the accounts the checks below change hold their keys', array( cleared_keys( 100008 ) !== array(), cleared_keys( 200003 ) !== array(), isset( $GLOBALS['umeta'][100009]['wpcpm_student_record_id'] ) ), array( true, true, true ) );
+
+// What changes before the second run: Student 0008's enrollment removed; Student 0009's given to account 100099;
+// Mentor 003's record removed; Mentor 001's enrollment removed (still a mentor); Mentor 002's record removed (still
+// a student).
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00008' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00009' ) ]->post_author = '100099';
+$GLOBALS['posts'][ rebuild_post( 'recRUNMENTOR00003' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT90001' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+$GLOBALS['posts'][ rebuild_post( 'recRUNMENTOR00002' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+
+rebuild_record();
+$cleared_would = WPCPM_People_Views::to_clear( WPCPM_People_Views::FOR_SWITCH );
+ck( 'to_clear() before the second run says how many accounts it would clear, and writes nothing', array( rebuild_answer( $cleared_would ), $GLOBALS['write_log'] ), array( 5, array() ) );
+rebuild_record();
+$cleared_answer = WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+ck( 'the second run clears five accounts: two students with no enrollment, the one whose enrollment went to another account, and two mentors with no record', is_array( $cleared_answer ) ? $cleared_answer['cleared'] : rebuild_answer( $cleared_answer ), 5 );
+ck( 'the removed enrollment\'s account, key by key: every student key gone, the stamp too, and the active mark written 0', array( cleared_keys( 100008 ), $GLOBALS['umeta'][100008]['wpcpm_student_active'] ), array( array( 'wpcpm_student_active' ), 0 ) );
+ck( 'the account whose enrollment went to another: no stamp, no program row, no mentor card, active 0', array( cleared_keys( 100009 ), $GLOBALS['umeta'][100009]['wpcpm_student_active'] ), array( array( 'wpcpm_student_active' ), 0 ) );
+ck( 'and the new holder holds them: its stamp, its program row and its card, of that enrollment', array( $GLOBALS['umeta'][100099]['wpcpm_student_record_id'], $GLOBALS['umeta'][100099]['wpcpm_student_program']['record_id'], $GLOBALS['umeta'][100099]['wpcpm_student_mentor']['record_id'], $GLOBALS['umeta'][100099]['wpcpm_student_active'] ), array( 'recRUNREPORT00009', 'recRUNREPORT00009', 'recRUNMENTOR00001', 1 ) );
+ck( 'the removed mentor record\'s account, key by key: no list, no stamp, no profile, no counts, the mark written 0', array( cleared_keys( 200003 ), $GLOBALS['umeta'][200003]['wpcpm_mentor_active'] ), array( array( 'wpcpm_mentor_active' ), 0 ) );
+ck( 'the account that holds a closed enrollment is an author: written, not cleared', array( $GLOBALS['umeta'][100010]['wpcpm_student_record_id'], $GLOBALS['umeta'][100010]['wpcpm_student_program']['record_id'], $GLOBALS['umeta'][100010]['wpcpm_student_active'] ), array( 'recRUNREPORT00010', 'recRUNREPORT00010', 0 ) );
+ck( 'a student no more and still a mentor keeps the mentor\'s keys and loses the student\'s', array( $GLOBALS['umeta'][200001]['wpcpm_mentor_record_id'], is_array( $GLOBALS['umeta'][200001]['wpcpm_mentees'] ), isset( $GLOBALS['umeta'][200001]['wpcpm_student_record_id'] ), isset( $GLOBALS['umeta'][200001]['wpcpm_student_program'] ), $GLOBALS['umeta'][200001]['wpcpm_student_active'] ), array( 'recRUNMENTOR00001', true, false, false, 0 ) );
+ck( 'a mentor no more and still a student keeps the student\'s keys and loses the mentor\'s', array( $GLOBALS['umeta'][200002]['wpcpm_student_record_id'], isset( $GLOBALS['umeta'][200002]['wpcpm_mentor_record_id'] ), isset( $GLOBALS['umeta'][200002]['wpcpm_mentees'] ), isset( $GLOBALS['umeta'][200002]['wpcpm_mentee_count'] ), $GLOBALS['umeta'][200002]['wpcpm_mentor_active'] ), array( 'recRUNREPORT90005', false, false, false, 0 ) );
+ck( 'no role is changed', $GLOBALS['writes'], array() );
+rebuild_record();
+ck( 'write_stamps() after it changes none: no stale stamp is left', rebuild_answer( WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH ) ), array( 'accounts' => 12, 'changed' => 0 ) );
+$cleared_once = rebuild_view( 'all' );
+rebuild_record();
+ck( 'on a site with none to clear, to_clear() says 0', rebuild_answer( WPCPM_People_Views::to_clear( WPCPM_People_Views::FOR_SWITCH ) ), 0 );
+$cleared_again = WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+ck( 'a third run clears none and leaves the same bytes', array( is_array( $cleared_again ) ? $cleared_again['cleared'] : null, rebuild_view( 'all' ) ), array( 0, $cleared_once ) );
+
+$GLOBALS['umeta'][100008]['wpcpm_student_record_id'] = 'recRUNREPORT00008';
+rebuild_record();
+ck( 'write_stamps() deletes a stamp held by an account that holds no live enrollment, and counts it', array( rebuild_answer( WPCPM_People_Views::write_stamps( WPCPM_People_Views::FOR_SWITCH ) ), isset( $GLOBALS['umeta'][100008]['wpcpm_student_record_id'] ), $GLOBALS['umeta_deletes'] ), array( array( 'accounts' => 13, 'changed' => 1 ), false, array( array( 100008, 'wpcpm_student_record_id' ) ) ) );
+
+$GLOBALS['umeta'][100008]['wpcpm_student_record_id'] = 'recRUNREPORT00008';
+rebuild_record();
+$cleared_off = array( rebuild_answer( WPCPM_People_Views::clear_account_keys( 100008 ) ), rebuild_answer( WPCPM_People_Views::rebuild_all() ), rebuild_answer( WPCPM_People_Views::write_stamps() ), rebuild_answer( WPCPM_People_Views::to_clear() ) );
+ck( 'with the setting off nothing is cleared and nothing read: the clearing, the rebuild, the stamps and the count refuse', array( $cleared_off, $GLOBALS['write_log'], $GLOBALS['user_queries'], count( queries_since() ) ), array( array_fill( 0, 4, array( 'wpcpm_people_views_off', $off_sentence ) ), array(), array(), 0 ) );
+ck( 'clear_account_keys() for one account, with the switch\'s token: the student\'s keys only', array( rebuild_answer( WPCPM_People_Views::clear_account_keys( 100008, WPCPM_People_Views::FOR_SWITCH ) ), cleared_keys( 100008 ) ), array( array( 'student' => true, 'mentor' => false ), array( 'wpcpm_student_active' ) ) );
+ck( 'clear_account_keys() for an account that does not exist refuses', rebuild_answer( WPCPM_People_Views::clear_account_keys( 299998, WPCPM_People_Views::FOR_SWITCH ) ), array( 'wpcpm_people_views_account', 'That account does not exist, so nothing was written to it.' ) );
+
+// An account that holds a student's stamp and a mentor's list and no record of either kind is one account to clear.
+$GLOBALS['umeta'][100008]['wpcpm_student_record_id'] = 'recRUNREPORT00008';
+$GLOBALS['umeta'][100008]['wpcpm_mentees']           = array( array( 'record_id' => 'recRUNREPORT00001' ) );
+rebuild_record();
+$both_would = WPCPM_People_Views::to_clear( WPCPM_People_Views::FOR_SWITCH );
+$both_done  = WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+ck( 'an account cleared of both kinds counts once, in to_clear() as in the run that follows', array( rebuild_answer( $both_would ), is_array( $both_done ) ? $both_done['cleared'] : null ), array( 1, 1 ) );
+
+echo "\n-- the command puts right what changed while it ran\n";
+
+if ( ! class_exists( 'WP_CLI' ) ) {
+	/** What WP_CLI::error() does, as something a check can catch. */
+	class Views_Exit extends Exception {}
+
+	/** WP-CLI's output, kept as lines. */
+	class WP_CLI {
+		public static $lines = array();
+		public static function log( $message ) { self::$lines[] = 'log: ' . $message; }
+		public static function success( $message ) { self::$lines[] = 'success: ' . $message; }
+		public static function error( $message ) { self::$lines[] = 'error: ' . $message; throw new Views_Exit( $message ); }
+
+		public static function get_config( $key = null ) {
+			return false;
+		}
+	}
+}
+if ( ! function_exists( '_n' ) ) {
+	function _n( $single, $plural, $number, $domain = null ) {
+		return 1 === (int) $number ? $single : $plural;
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
+
+/**
+ * A history row as another request writes it: the post and its key, with nothing this request's caches would see,
+ * so the posts' last-changed value does not move.
+ */
+function views_history_row( $key, $meta_key ) {
+	$GLOBALS['next_id'] = $GLOBALS['next_id'] + 1;
+
+	$post              = new WP_Post();
+	$post->ID          = $GLOBALS['next_id'];
+	$post->post_type   = WPCPM_Institution_Audit::POST_TYPE;
+	$post->post_status = 'private';
+	// Dated by the writing server's clock, now.
+	$post->post_date_gmt = gmdate( 'Y-m-d H:i:s' );
+
+	$GLOBALS['posts'][ $post->ID ]                = $post;
+	$GLOBALS['pmeta'][ $post->ID ][ $meta_key ] = array( $key );
+}
+
+/** A change another request saves: one enrollment field, and its history row, unseen by this request's caches. */
+function views_change( $key, $meta_key, $value ) {
+	$GLOBALS['pmeta'][ rebuild_post( $key ) ][ $meta_key ] = array( $value );
+	views_history_row( $key, WPCPM_Institution_Audit::META_ENROLLMENT );
+}
+
+/** Run the command on the site as it is; its lines, the time made a pattern, and whether it ended in an error. */
+function views_command( array $assoc = array( 'rebuild' => true, 'yes' => true ) ) {
+	WP_CLI::$lines = array();
+
+	try {
+		WPCPM_People_Views::command( array(), $assoc );
+	} catch ( Views_Exit $e ) {
+		unset( $e );
+	}
+
+	return array_map(
+		static function ( $line ) {
+			return preg_replace( '/^log: Took \d+\.\d\d seconds\.$/', 'log: Took N seconds.', $line );
+		},
+		WP_CLI::$lines
+	);
+}
+
+/** Who the stored lists of a mentor's account hold, by enrollment key. */
+function views_mentees( $account ) {
+	return isset( $GLOBALS['umeta'][ $account ]['wpcpm_mentees'] ) ? array_column( $GLOBALS['umeta'][ $account ]['wpcpm_mentees'], 'record_id' ) : array();
+}
+
+rebuild_site( 12, 3, 3, 1 );
+$GLOBALS['umeta'][100006]['wpcpm_mentees'] = array( array( 'record_id' => 'recRUNREPORT00001' ) );
+// A history row written before the command, in the same second: not a change made while it ran.
+views_history_row( 'recRUNREPORT00012', WPCPM_Institution_Audit::META_ENROLLMENT );
+$command_site = array(
+	'posts' => array_map(
+		static function ( $post ) {
+			return clone $post;
+		},
+		$GLOBALS['posts']
+	),
+	'pmeta' => $GLOBALS['pmeta'],
+	'opts'  => $GLOBALS['opts'],
+	'umeta' => $GLOBALS['umeta'],
+	'next'  => $GLOBALS['next_id'],
+	'users' => $GLOBALS['users'],
+);
+
+/** Put the command's site back as it was before any run. */
+function views_command_site( array $site ) {
+	$GLOBALS['posts']   = array_map(
+		static function ( $post ) {
+			return clone $post;
+		},
+		$site['posts']
+	);
+	$GLOBALS['pmeta']   = $site['pmeta'];
+	$GLOBALS['opts']    = $site['opts'];
+	$GLOBALS['umeta']   = $site['umeta'];
+	$GLOBALS['next_id'] = $site['next'];
+	$GLOBALS['users']   = $site['users'];
+	$GLOBALS['locks']   = array();
+	posts_changed();
+	rebuild_record();
+}
+
+$GLOBALS['people_on_site'] = true;
+views_command_site( $command_site );
+$command_plain = views_command();
+echo "     the command's whole output on the small site:\n       " . implode( "\n       ", $command_plain ) . "\n";
+ck(
+	'with no change meanwhile: the lines in order, the cleared account in its singular, no pass line',
+	$command_plain,
+	array( 'log: List view: written.', 'log: Rosters: 3 schools.', 'log: Mentors\' lists: 3.', 'log: Accounts\' keys: 16.', 'log: Refused: 0 accounts.', 'log: Cleared: 1 account.', 'log: Took N seconds.', 'success: The views were rebuilt.' )
+);
+
+views_command_site( $command_site );
+$GLOBALS['changed_once'] = false;
+$GLOBALS['kill']         = static function ( $kind, $name, $id ) {
+	// After Student 0002's and Student 0003's keys are written, another request moves Student 0002 to Mentor 003 and
+	// Student 0003 to School 001.
+	if ( ! $GLOBALS['changed_once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+		$GLOBALS['changed_once'] = true;
+		views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+		views_change( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, 'recRUNSCHOOL00001' );
+	}
+};
+$command_moved = views_command();
+unset( $GLOBALS['kill'] );
+$moved_list = get_option( WPCPM_People_Views::OPT_LIST );
+ck( 'a change saved meanwhile adds the pass line, two people', array_slice( $command_moved, -2 ), array( 'log: Put right after a change made meanwhile: 2 people.', 'success: The views were rebuilt.' ) );
+ck( 'the student moved between two mentors: on the new mentor\'s list and off the old one\'s, in the list view, on the roster and in the keys', array( in_array( 'recRUNREPORT00002', views_mentees( 200003 ), true ), in_array( 'recRUNREPORT00002', views_mentees( 200002 ), true ), $moved_list['enrollments']['recRUNREPORT00002']['mentor'], get_option( WPCPM_Roster_Index::option_name( 'recRUNSCHOOL00002' ) )['rows']['recRUNREPORT00002']['mentor_name'], $GLOBALS['umeta'][100002]['wpcpm_student_mentor']['record_id'] ), array( true, false, 'recRUNMENTOR00003', 'Mentor 003', 'recRUNMENTOR00003' ) );
+ck( 'the student moved between two schools: on the new school\'s roster and off the old one\'s, in the list view and in the keys', array( isset( get_option( WPCPM_Roster_Index::option_name( 'recRUNSCHOOL00001' ) )['rows']['recRUNREPORT00003'] ), isset( get_option( WPCPM_Roster_Index::option_name( 'recRUNSCHOOL00003' ) )['rows']['recRUNREPORT00003'] ), $moved_list['enrollments']['recRUNREPORT00003']['institution'], $GLOBALS['umeta'][100003]['wpcpm_student_institution'] ), array( true, false, 'recRUNSCHOOL00001', 'recRUNSCHOOL00001' ) );
+
+views_command_site( $command_site );
+$GLOBALS['changed_once'] = false;
+$GLOBALS['kill']         = static function ( $kind, $name, $id ) {
+	if ( ! $GLOBALS['changed_once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+		$GLOBALS['changed_once'] = true;
+		views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+	}
+};
+$GLOBALS['locks'][ WPCPM_Enrollments::lock_name( 100002, 'student0002@example.edu' ) ] = 'another request';
+$command_locked = views_command();
+unset( $GLOBALS['kill'] );
+ck( 'a person whose lock is held is left to the listener\'s catch-up and not counted: no pass line', $command_locked[ count( $command_locked ) - 2 ], 'log: Took N seconds.' );
+
+views_command_site( $command_site );
+$GLOBALS['list_writes'] = 0;
+$GLOBALS['kill']        = static function ( $kind, $name, $id ) {
+	// Each write of the list view after the whole one is a rebuilt person's; at each, another request changes the
+	// next student, so every pass finds a change the one before it did not.
+	if ( 'option' === $kind && WPCPM_People_Views::OPT_LIST === $name ) {
+		++$GLOBALS['list_writes'];
+		if ( $GLOBALS['list_writes'] > 1 ) {
+			views_change( sprintf( 'recRUNREPORT%05d', $GLOBALS['list_writes'] ), WPCPM_Enrollments::META_HOURS, '9' );
+		}
+	}
+	if ( 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id && 1 === $GLOBALS['list_writes'] && ! isset( $GLOBALS['first_change'] ) ) {
+		$GLOBALS['first_change'] = true;
+		views_change( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '9' );
+	}
+};
+$command_chain = views_command();
+unset( $GLOBALS['kill'], $GLOBALS['first_change'] );
+ck( 'a change made during a pass is taken by the next, three passes at most: three people put right, the fourth change left to its listener', array( $GLOBALS['list_writes'], $command_chain[ count( $command_chain ) - 2 ], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00003']['hours'], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00004']['hours'] ), array( 4, 'log: Put right after a change made meanwhile: 3 people.', '9', '3' ) );
+
+views_command_site( $command_site );
+$GLOBALS['changed_once'] = false;
+$GLOBALS['kill']         = static function ( $kind, $name, $id ) {
+	if ( ! $GLOBALS['changed_once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+		$GLOBALS['changed_once'] = true;
+		views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+	}
+};
+WPCPM_People_Views::rebuild_all( WPCPM_People_Views::FOR_SWITCH );
+unset( $GLOBALS['kill'] );
+$switch_history = 0;
+foreach ( queries_since() as $query ) {
+	if ( WPCPM_Institution_Audit::POST_TYPE === $query['post_type'] ) {
+		++$switch_history;
+	}
+}
+ck( 'rebuild_all( FOR_SWITCH ) called directly makes no pass: no history read, the old mentor\'s list as the scan read it', array( $switch_history, in_array( 'recRUNREPORT00002', views_mentees( 200002 ), true ) ), array( 0, true ) );
+
+views_command_site( $command_site );
+$GLOBALS['kill'] = static function ( $kind, $name, $id ) {
+	if ( 'option' === $kind && 0 === strpos( $name, 'wpcpm_roster_' ) ) {
+		$GLOBALS['people_on_site'] = false;
+	}
+};
+$command_stopped = views_command();
+unset( $GLOBALS['kill'] );
+ck( 'the setting turned off between two writers stops the run, and the command says what is true', array( $command_stopped, isset( $GLOBALS['opts'][ WPCPM_Mentor_Directory::OPTION ] ) ), array( array( 'error: The site stopped keeping the students\' and mentors\' record while the views were being written. Run it again once the site keeps it.' ), false ) );
+$GLOBALS['people_on_site'] = true;
+
+views_command_site( $command_site );
+WPCPM_People_Views::rebuild_all();
+$GLOBALS['transient_reads'] = array();
+WPCPM_People_Views::mentor_card_for( 'recRUNREPORT00001' );
+ck( 'the profile cache\'s memo is let go after a run: a read after it reaches the cache', count( $GLOBALS['transient_reads'] ), 1 );
+
+ck( 'a missing --rebuild names the dry run first', views_command( array( 'yes' => true ) ), array( 'error: Say what to do: wp wpcredits people_views --rebuild.' ) );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- the shared views under one lock, a mentor's change reaches their students, many changes rebuild once\n";
+
+/** A change another request saves: one field of a seeded post, unseen by this request's caches. */
+function shared_elsewhere( $key, $meta_key, $value ) {
+	$GLOBALS['pmeta'][ rebuild_post( $key ) ][ $meta_key ] = array( $value );
+}
+
+/**
+ * Run the first request's change; at the moment its rebuild is about to store its first shared view, run the second
+ * request's (its change and its listener, in this process); then the `shutdown` try and any catch-up event due, as
+ * the two requests' ends would run them.
+ *
+ * @param callable $first  The first request's change and its action.
+ * @param callable $second The second request's change and its action.
+ * @return bool Whether the second ran inside the first.
+ */
+function shared_overlap( callable $first, callable $second ) {
+	$GLOBALS['cron']   = array();
+	$GLOBALS['locks']  = array();
+	$GLOBALS['second'] = $second;
+	$GLOBALS['kill']   = static function ( $kind, $name, $id ) {
+		$shared = ( 'option' === $kind && ( WPCPM_People_Views::OPT_LIST === $name || 0 === strpos( $name, 'wpcpm_roster_' ) || WPCPM_Mentor_Directory::OPTION === $name ) ) || 'wpcpm_mentees' === $name;
+		if ( $shared && isset( $GLOBALS['second'] ) ) {
+			$run = $GLOBALS['second'];
+			unset( $GLOBALS['second'] );
+			call_user_func( $run );
+		}
+	};
+	call_user_func( $first );
+	unset( $GLOBALS['kill'] );
+	$ran = ! isset( $GLOBALS['second'] );
+	unset( $GLOBALS['second'] );
+	person_fire( 'shutdown' );
+	while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+		// Each catch-up due runs once; one refused again books the next, run here too.
+	}
+
+	return $ran;
+}
+
+/**
+ * The site as the per-person rebuilds left it, and as one whole rebuild of the same record writes it. The counts'
+ * schools are compared by school: a whole rebuild lists them in the order it meets them, a per-person rebuild keeps
+ * each in its place, and every reader looks a school up by its ID.
+ */
+function shared_against_whole() {
+	$view = static function () {
+		$held = unserialize( rebuild_view( 'all' ) );
+		if ( isset( $held['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['institutions'] ) ) {
+			ksort( $held['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['institutions'] );
+		}
+		return serialize( $held );
+	};
+	posts_changed();
+	$each = $view();
+	WPCPM_People_Views::rebuild_all();
+
+	return array( $each, $view() );
+}
+
+/** Seed the overlap site: eight students at two schools, with Mentor 001, 002 and 003 (inactive) in turn. */
+function shared_site() {
+	rebuild_site( 8, 2, 2, 1 );
+	$GLOBALS['people_on_site'] = true;
+	WPCPM_People_Views::rebuild_all();
+	$GLOBALS['cron']  = array();
+	$GLOBALS['locks'] = array();
+	person_record();
+}
+
+$school_one = 'recRUNSCHOOL00001';
+$school_two = 'recRUNSCHOOL00002';
+
+// Feedback is held on the enrollment, but no view reads it.
+shared_site();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'feedback' => array( 'changed' => true ) ), 0 );
+$feedback_written = person_written();
+$feedback_counts = array(
+	'listings'       => count( $GLOBALS['queries'] ),
+	'meta primings'  => count( $GLOBALS['meta_primed'] ),
+	'account reads'  => count( $GLOBALS['user_reads'] ),
+	'profile reads'  => count( $GLOBALS['transient_reads'] ),
+	'locks'          => count( array_filter( $GLOBALS['lock_log'], static function ( $entry ) { return 'take' === $entry[0]; } ) ),
+	'account writes' => count( $feedback_written['meta'] ),
+	'option writes'  => count( $feedback_written['options'] ),
+	'post writes'    => count( $GLOBALS['writes'] ),
+	'events'         => count( $GLOBALS['cron'] ),
+);
+ck( 'a feedback-only change does no view work: no reads, locks, writes or events', $feedback_counts, array_fill_keys( array_keys( $feedback_counts ), 0 ) );
+
+// A field used by the views still rebuilds them, with feedback beside it in either order or on its own.
+foreach ( array( 'hours alone', 'feedback then hours', 'hours then feedback' ) as $feedback_order ) {
+	shared_site();
+	person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '27' );
+	$feedback_changes = array( 'hours' => array( 'from' => '3', 'to' => '27' ) );
+	if ( 'feedback then hours' === $feedback_order ) {
+		$feedback_changes = array( 'feedback' => array( 'changed' => true ) ) + $feedback_changes;
+	} elseif ( 'hours then feedback' === $feedback_order ) {
+		$feedback_changes['feedback'] = array( 'changed' => true );
+	}
+	person_record();
+	person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', $feedback_changes, 0 );
+	$feedback_written = person_written();
+	ck( 'an enrollment change of ' . $feedback_order . ' rebuilds the program and list view, with reads, locks and writes',
+		array( $GLOBALS['umeta'][100001]['wpcpm_student_program']['hours'], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001']['hours'], count( $GLOBALS['queries'] ) > 0, count( person_locks() ) > 0, count( $feedback_written['meta'] ) > 0, count( $feedback_written['options'] ) > 0 ),
+		array( '27', '27', true, true, true, true ) );
+}
+
+// Two students of one school changed at once.
+shared_site();
+$shared_ran = shared_overlap(
+	static function () {
+		person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '11' );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '11' ) ), 0 );
+	},
+	static function () {
+		shared_elsewhere( 'recRUNREPORT00003', WPCPM_Enrollments::META_HOURS, '33' );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'hours' => array( 'from' => '3', 'to' => '33' ) ), 0 );
+	}
+);
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'two students of one school changed at once: every view equals a whole rebuild\'s', array( $shared_ran, $shared_each === $shared_whole, WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00003']['hours'] ), array( true, true, '33' ) );
+
+// Two students moved into one school at once.
+shared_site();
+$shared_ran = shared_overlap(
+	static function () use ( $school_one, $school_two ) {
+		person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ) ), 0 );
+	},
+	static function () use ( $school_one, $school_two ) {
+		shared_elsewhere( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ) ), 0 );
+	}
+);
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'two students moved into one school at once: both on its roster, neither on the old one, every view a whole rebuild\'s', array( $shared_ran, $shared_each === $shared_whole, array_values( array_intersect( array( 'recRUNREPORT00001', 'recRUNREPORT00003' ), person_roster( $school_two ) ) ), array_values( array_intersect( array( 'recRUNREPORT00001', 'recRUNREPORT00003' ), person_roster( $school_one ) ) ) ), array( true, true, array( 'recRUNREPORT00001', 'recRUNREPORT00003' ), array() ) );
+
+// One student moved from Mentor 001 to Mentor 002 while another of Mentor 001's students changes.
+shared_site();
+$shared_ran = shared_overlap(
+	static function () {
+		person_set( 'recRUNREPORT00004', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00002' );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00004', array( 'mentor' => array( 'from' => 'recRUNMENTOR00001', 'to' => 'recRUNMENTOR00002' ) ), 0 );
+	},
+	static function () {
+		shared_elsewhere( 'recRUNREPORT00007', WPCPM_Enrollments::META_HOURS, '77' );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00007', array( 'hours' => array( 'from' => '3', 'to' => '77' ) ), 0 );
+	}
+);
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'a student moved between two mentors while another of the first mentor\'s students changes: off the first list for good, every view a whole rebuild\'s', array( $shared_ran, $shared_each === $shared_whole, in_array( 'recRUNREPORT00004', person_mentees( 200001 ), true ) ), array( true, true, false ) );
+
+// A mentor made inactive while another mentor's record changes.
+shared_site();
+$shared_ran = shared_overlap(
+	static function () {
+		person_set( 'recRUNMENTOR00002', WPCPM_Mentor_Records::META_STATE, WPCPM_Mentor_Records::INACTIVE );
+		person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00002', array( 'state' => array( 'from' => 'active', 'to' => 'inactive' ) ), 0 );
+	},
+	static function () {
+		shared_elsewhere( 'recRUNMENTOR00001', WPCPM_Mentor_Records::META_NAME, 'Mentor Renamed' );
+		person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'name' => array( 'changed' => true ) ), 0 );
+	}
+);
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'a mentor made inactive while another mentor\'s record changes: out of the public directory, every view a whole rebuild\'s', array( $shared_ran, $shared_each === $shared_whole, array_keys( get_option( WPCPM_Mentor_Directory::OPTION )['rows'] ) ), array( true, true, array( 'recRUNMENTOR00001' ) ) );
+
+// The views lock held by another request: the keys are written in the action, nothing shared; one shutdown try, then
+// one catch-up event, which writes it all.
+shared_site();
+$GLOBALS['locks']['wpcpm_people_views'] = 'another request';
+$shared_shutdowns                        = person_hooked( 'shutdown' );
+person_set( 'recRUNREPORT00002', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00002', array( 'institution' => array( 'from' => $school_two, 'to' => $school_one ) ), 0 );
+$shared_written = person_written();
+ck( 'the views lock held elsewhere: no shared view written in the action, the account\'s keys are, under the person\'s lock', array( $shared_written['options'], in_array( 'wpcpm_mentees', array_column( $shared_written['meta'], 1 ), true ), in_array( array( 100002, 'wpcpm_student_record_id', 'user meta' ), $shared_written['meta'], true ), $GLOBALS['umeta'][100002]['wpcpm_student_institution'] ), array( array(), false, true, $school_one ) );
+person_fire( 'shutdown' );
+ck( 'one shutdown try, refused again, books one catch-up event', array( person_hooked( 'shutdown' ) - $shared_shutdowns <= 1, count( $GLOBALS['cron'] ), $GLOBALS['cron'][0]['args'] ), array( true, 1, array( 'recRUNREPORT00002' ) ) );
+unset( $GLOBALS['locks']['wpcpm_people_views'] );
+person_run_event( 'wpcpm_people_views_catchup' );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and the catch-up writes every shared view as a whole rebuild would', array( $shared_each === $shared_whole, in_array( 'recRUNREPORT00002', person_roster( $school_one ), true ), $GLOBALS['cron'] ), array( true, true, array() ) );
+
+// The order of the two locks, by the log and in the source.
+shared_site();
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '12' );
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '12' ) ), 0 );
+ck( 'the person\'s lock is taken first, the views lock after it and let go before it', person_locks(), array( array( 'take', 'wpcpm_person_100001' ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'release', 'wpcpm_person_100001' ) ) );
+$shared_source = (string) file_get_contents( $views_file );
+$shared_takes  = array();
+foreach ( preg_split( '/\n\t(?=(?:public|private) static function )/', $shared_source ) as $chunk ) {
+	if ( preg_match( '/^(?:public|private) static function (\w+)/', $chunk, $m ) && false !== strpos( $chunk, 'WPCPM_Lock::take( self::VIEWS_LOCK' ) ) {
+		$person_take            = strpos( $chunk, 'WPCPM_Lock::take( $name' );
+		$shared_takes[ $m[1] ] = false === $person_take ? 'no person\'s lock' : ( $person_take < strpos( $chunk, 'WPCPM_Lock::take( self::VIEWS_LOCK' ) ? 'after the person\'s lock' : 'before the person\'s lock' );
+	}
+}
+ck( 'in the source the views lock is taken in two places: the whole rebuild, which takes no person\'s lock, and the per-person rebuild, after the person\'s', $shared_takes, array( 'rebuild_all' => 'no person\'s lock', 'rebuild_set' => 'after the person\'s lock' ) );
+
+// The list view's row is written last: a throw at the roster write leaves the stored row naming the school and the
+// mentor the student left, and the catch-up puts both right.
+shared_site();
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+person_set( 'recRUNREPORT00005', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00001' );
+$GLOBALS['kill'] = static function ( $kind, $name ) {
+	if ( 'option' === $kind && 0 === strpos( $name, 'wpcpm_roster_' ) ) {
+		throw new RuntimeException( 'the database went away' );
+	}
+};
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00005', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ), 'mentor' => array( 'from' => 'recRUNMENTOR00002', 'to' => 'recRUNMENTOR00001' ) ), 0 );
+unset( $GLOBALS['kill'] );
+ck( 'a throw at the roster write leaves the list view\'s row as it was, and books the catch-up', array( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00005']['institution'], get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00005']['mentor'], count( $GLOBALS['cron'] ), $GLOBALS['locks'] ), array( $school_one, 'recRUNMENTOR00002', 1, array() ) );
+person_run_event( 'wpcpm_people_views_catchup' );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'the catch-up takes the student off the old school\'s roster and the old mentor\'s list, the counts right', array( in_array( 'recRUNREPORT00005', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00005', person_mentees( 200002 ), true ), $shared_each === $shared_whole ), array( false, false, true ) );
+
+// A mentor's change reaches their students: a name in another script, then an erasure.
+shared_site();
+person_set( 'recRUNMENTOR00001', WPCPM_Mentor_Records::META_NAME, '架空 花子' );
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'name' => array( 'changed' => true ) ), 0 );
+$shared_cards = array();
+foreach ( array( 100001, 100004, 100007 ) as $account ) {
+	$shared_cards[] = $GLOBALS['umeta'][ $account ]['wpcpm_student_mentor']['name'];
+}
+$shared_rows = array( WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00001']['mentor_name'], WPCPM_Roster_Index::rows( $school_two )['recRUNREPORT00004']['mentor_name'], WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00007']['mentor_name'] );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'a mentor\'s new name reaches each student\'s card and each roster row, byte for byte, as a whole rebuild writes them', array( $shared_cards, $shared_rows, $shared_each === $shared_whole ), array( array_fill( 0, 3, '架空 花子' ), array_fill( 0, 3, '架空 花子' ), true ) );
+
+shared_site();
+foreach ( array( WPCPM_Mentor_Records::META_NAME => 'Erased', WPCPM_Mentor_Records::META_EMAIL => '', WPCPM_Mentor_Records::META_PROFILE => '' ) as $meta_key => $value ) {
+	person_set( 'recRUNMENTOR00002', $meta_key, $value );
+}
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00002', array( 'name' => array( 'changed' => true ), 'email' => array( 'changed' => true ), 'profile' => array( 'changed' => true ) ), 0 );
+$shared_dump = '';
+foreach ( array( 100002, 100005, 100008 ) as $account ) {
+	$shared_dump .= serialize( $GLOBALS['umeta'][ $account ]['wpcpm_student_mentor'] );
+}
+$shared_dump .= serialize( get_option( WPCPM_Roster_Index::option_name( $school_one ) ) ) . serialize( get_option( WPCPM_Roster_Index::option_name( $school_two ) ) );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'a mentor erased: no student\'s card and no roster row keeps the old name, address or profile', array( strpos( $shared_dump, 'Mentor 002' ), strpos( $shared_dump, 'mentor002@example.org' ), strpos( $shared_dump, 'mentor-002' ), $shared_each === $shared_whole ), array( false, false, false, true ) );
+
+shared_site();
+$GLOBALS['locks']['wpcpm_person_100004'] = 'another request';
+person_set( 'recRUNMENTOR00001', WPCPM_Mentor_Records::META_NAME, 'Mentor Renamed' );
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'name' => array( 'changed' => true ) ), 0 );
+ck( 'a student whose lock is held waits: the other students\' cards are written, that one\'s is not', array( $GLOBALS['umeta'][100001]['wpcpm_student_mentor']['name'], $GLOBALS['umeta'][100004]['wpcpm_student_mentor']['name'] ), array( 'Mentor Renamed', 'Mentor 001' ) );
+person_fire( 'shutdown' );
+unset( $GLOBALS['locks']['wpcpm_person_100004'] );
+person_run_event( 'wpcpm_people_views_catchup' );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and is put right by the catch-up', array( $GLOBALS['umeta'][100004]['wpcpm_student_mentor']['name'], $shared_each === $shared_whole, $GLOBALS['cron'] ), array( 'Mentor Renamed', true, array() ) );
+
+shared_site();
+$GLOBALS['users'][] = 200009;
+mentor( 'private', 200009, array( 'key' => 'recRUNMENTOR00009', 'state' => WPCPM_Mentor_Records::ACTIVE, 'name' => 'Mentor 009', 'email' => 'mentor009@example.org', 'profile' => 'mentor-009' ) );
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00009', array( 'made' => array( 'from' => false, 'to' => true ) ), 0 );
+ck( 'a mentor with no students costs nothing more: no roster written, no other person\'s lock taken', array( array_values( preg_grep( '/^wpcpm_roster_/', person_written()['options'] ) ), person_locks() ), array( array(), array( array( 'take', 'wpcpm_person_200009' ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'release', 'wpcpm_person_200009' ) ) ) );
+
+// Many changes in one request rebuild once.
+shared_site();
+$shared_answer = WPCPM_People_Views::batch(
+	static function () {
+		for ( $n = 1; $n <= 60; $n++ ) {
+			$account            = 150000 + $n;
+			$GLOBALS['users'][] = $account;
+			$key                = sprintf( 'enrBATCHSTUDENT%02d', $n );
+			enrollment( 'private', $account, array( 'key' => $key, 'name' => sprintf( 'Student B%02d', $n ), 'email' => sprintf( 'batch%02d@example.edu', $n ), 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 0 === $n % 2 ? 'recRUNSCHOOL00002' : 'recRUNSCHOOL00001', 'mentor' => 'recRUNMENTOR00001', 'start' => '2026-09-01', 'hours' => '1' ), array() );
+			person_fire( 'wpcpm_enrollment_made', $key, 'enrolled', 0, 'import' );
+		}
+		return 'imported';
+	}
+);
+$shared_queries = queries_since();
+$shared_writes  = array_count_values( person_written()['options'] );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'batch() answers what its work answered, and 60 enrollments made in it are rebuilt in one pass: one scan of each post type', array( $shared_answer, person_scans( $shared_queries, WPCPM_Enrollments::POST_TYPE ), person_scans( $shared_queries, WPCPM_Mentor_Records::POST_TYPE ) ), array( 'imported', 1, 1 ) );
+ck( 'one write of the list view, one of each touched roster, and the counts with each', array( $shared_writes[ WPCPM_People_Views::OPT_LIST ], $shared_writes[ WPCPM_Roster_Index::option_name( $school_one ) ], $shared_writes[ WPCPM_Roster_Index::option_name( $school_two ) ], $shared_writes[ WPCPM_Roster_Index::OPT_COUNTS ] ), array( 1, 1, 1, 2 ) );
+ck( 'and every view equals a whole rebuild\'s', $shared_each === $shared_whole, true );
+
+shared_site();
+$shared_thrown = null;
+try {
+	WPCPM_People_Views::batch(
+		static function () {
+			person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '44' );
+			person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '44' ) ), 0 );
+			throw new RuntimeException( 'the import stopped' );
+		}
+	);
+} catch ( RuntimeException $e ) {
+	$shared_thrown = $e->getMessage();
+}
+ck( 'a throw inside the work still rebuilds what was queued, and is thrown on', array( $shared_thrown, get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001']['hours'] ), array( 'the import stopped', '44' ) );
+
+shared_site();
+$shared_inner = null;
+WPCPM_People_Views::batch(
+	static function () use ( &$shared_inner ) {
+		WPCPM_People_Views::batch(
+			static function () {
+				person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '55' );
+				person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '55' ) ), 0 );
+			}
+		);
+		$shared_inner = $GLOBALS['write_log'];
+	}
+);
+ck( 'nested batches rebuild once, at the outermost', array( $shared_inner, get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001']['hours'] ), array( array(), '55' ) );
+
+shared_site();
+$GLOBALS['people_on_site'] = false;
+person_record();
+$shared_off = WPCPM_People_Views::batch(
+	static function () {
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '3' ) ), 0 );
+		return 7;
+	}
+);
+ck( 'with the setting off batch() runs its work and nothing else', array( $shared_off, $GLOBALS['write_log'], count( queries_since() ), $GLOBALS['lock_log'] ), array( 7, array(), 0, array() ) );
+$GLOBALS['people_on_site'] = true;
+
+// An account the record left: its keys are cleared, from the change's before and from the stored row alone.
+shared_site();
+$GLOBALS['users'][]                                         = 100088;
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00008' ) ]->post_author = '100088';
+posts_changed();
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00008', array( 'user_id' => array( 'from' => 100008, 'to' => 100088 ) ), 0 );
+ck( 'the account a record left is cleared, and the new one written', array( isset( $GLOBALS['umeta'][100008]['wpcpm_student_record_id'] ), $GLOBALS['umeta'][100008]['wpcpm_student_active'], $GLOBALS['umeta'][100088]['wpcpm_student_record_id'] ), array( false, 0, 'recRUNREPORT00008' ) );
+shared_site();
+$GLOBALS['users'][]                                         = 100088;
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00008' ) ]->post_author = '100088';
+posts_changed();
+person_fire( 'wpcpm_people_views_catchup', 'recRUNREPORT00008' );
+ck( 'and from the stored row alone, as the catch-up knows it', array( isset( $GLOBALS['umeta'][100008]['wpcpm_student_record_id'] ), $GLOBALS['umeta'][100088]['wpcpm_student_record_id'] ), array( false, 'recRUNREPORT00008' ) );
+
+// The mentor's path clears too: a mentor record removed leaves its account with no mentor's keys.
+shared_site();
+$GLOBALS['posts'][ rebuild_post( 'recRUNMENTOR00002' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00002', array( 'name' => array( 'changed' => true ) ), 0 );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'a mentor record removed: its account\'s mentor\'s keys cleared, as a whole rebuild clears them', array( isset( $GLOBALS['umeta'][200002]['wpcpm_mentor_record_id'] ), $GLOBALS['umeta'][200002]['wpcpm_mentor_active'], $shared_each === $shared_whole ), array( false, 0, true ) );
+
+// The mentor the student left, from the change's before alone (the stored row already naming the new one), and from
+// the stored row alone (no before).
+shared_site();
+$shared_list = get_option( WPCPM_People_Views::OPT_LIST );
+$shared_list['enrollments']['recRUNREPORT00004']['mentor'] = 'recRUNMENTOR00002';
+$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]           = $shared_list;
+person_set( 'recRUNREPORT00004', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00002' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00004', array( 'mentor' => array( 'from' => 'recRUNMENTOR00001', 'to' => 'recRUNMENTOR00002' ) ), 0 );
+ck( 'the mentor left, from the change\'s before alone, loses the student', in_array( 'recRUNREPORT00004', person_mentees( 200001 ), true ), false );
+shared_site();
+person_set( 'recRUNREPORT00004', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00002' );
+person_fire( 'wpcpm_people_views_catchup', 'recRUNREPORT00004' );
+ck( 'and from the stored row alone', in_array( 'recRUNREPORT00004', person_mentees( 200001 ), true ), false );
+
+// The pending stamp follows the enrollment the account follows, not the one that changed.
+shared_site();
+enrollment( 'private', 100002, array( 'key' => 'recRUNREPORT90020', 'name' => 'Student 0002', 'email' => 'student0002@example.edu', 'status' => 'Dropped out', 'state' => WPCPM_Enrollment_States::DROPPED_OUT, 'institution' => $school_two, 'start' => '2025-02-01' ), array( 'students' => 'recRUNSTUDNT90020', 'reports' => 'recRUNREPORT90020' ) );
+person_set( 'recRUNREPORT00002', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::PENDING );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT90020', array( 'hours' => array( 'from' => '', 'to' => '' ) ), 0 );
+ck( 'a change of a closed earlier enrollment stamps the account, whose current one waits to graduate', is_array( isset( $GLOBALS['umeta'][100002][ WPCPM_Students_Sync::META_PENDING ] ) ? $GLOBALS['umeta'][100002][ WPCPM_Students_Sync::META_PENDING ] : null ), true );
+
+// The before is kept for the shutdown try, the stored row disagreeing.
+shared_site();
+$shared_list = get_option( WPCPM_People_Views::OPT_LIST );
+$shared_list['enrollments']['recRUNREPORT00003']['institution'] = $school_two;
+$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ]                = $shared_list;
+$GLOBALS['locks']['wpcpm_person_100003']                       = 'another request';
+person_set( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ) ), 0 );
+unset( $GLOBALS['locks']['wpcpm_person_100003'] );
+person_fire( 'shutdown' );
+ck( 'the school left, carried by the before to the shutdown try, loses the student', array( in_array( 'recRUNREPORT00003', person_roster( $school_one ), true ), in_array( 'recRUNREPORT00003', person_roster( $school_two ), true ), $GLOBALS['cron'] ), array( false, true, array() ) );
+
+// An account given between the read and the lock: the lock held is not the person's, so the rebuild waits.
+shared_site();
+enrollment( 'private', 0, array( 'key' => 'recRUNREPORT90030', 'name' => 'Student 9030', 'email' => 'student9030@example.edu', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_one, 'start' => '2026-09-01' ), array( 'students' => 'recRUNSTUDNT90030', 'reports' => 'recRUNREPORT90030' ) );
+$GLOBALS['users'][] = 100030;
+$GLOBALS['on_take'] = static function ( $name ) {
+	unset( $GLOBALS['on_take'] );
+	$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT90030' ) ]->post_author = '100030';
+	posts_changed();
+};
+person_record();
+$shared_shutdowns = person_hooked( 'shutdown' );
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT90030', 'enrolled', 'paused', 0 );
+ck( 'an account given between the read and the lock: nothing written in the action', array( $GLOBALS['write_log'], isset( $GLOBALS['umeta'][100030] ) ), array( array(), false ) );
+person_fire( 'shutdown' );
+ck( 'and the shutdown try writes it under the account\'s lock', array( $GLOBALS['umeta'][100030]['wpcpm_student_record_id'], in_array( array( 'take', 'wpcpm_person_100030' ), $GLOBALS['lock_log'], true ) ), array( 'recRUNREPORT90030', true ) );
+
+// A catch-up that throws stays quiet and books nothing.
+shared_site();
+$GLOBALS['kill'] = static function () {
+	throw new RuntimeException( 'the database went away' );
+};
+$shared_thrown = null;
+try {
+	person_fire( 'wpcpm_people_views_catchup', 'recRUNREPORT00001' );
+} catch ( Throwable $e ) {
+	$shared_thrown = $e->getMessage();
+}
+unset( $GLOBALS['kill'] );
+ck( 'a catch-up that throws stays quiet, books nothing and lets every lock go', array( $shared_thrown, $GLOBALS['cron'], $GLOBALS['locks'] ), array( null, array(), array() ) );
+
+// The whole rebuild holds the views lock for its shared writes and lets it go before the accounts' keys.
+shared_site();
+$GLOBALS['held_at'] = array();
+$GLOBALS['kill']    = static function ( $kind, $name ) {
+	$GLOBALS['held_at'][ rebuild_kind( array( $kind, $name ) ) ][] = isset( $GLOBALS['locks']['wpcpm_people_views'] );
+};
+WPCPM_People_Views::rebuild_all();
+unset( $GLOBALS['kill'] );
+$shared_held = array();
+foreach ( array( 'list', 'rosters', 'directory', 'mentors', 'keys' ) as $kind ) {
+	$shared_held[ $kind ] = array_values( array_unique( $GLOBALS['held_at'][ $kind ] ) );
+}
+ck( 'the whole rebuild writes the list view, the rosters, the directory and the lists under the views lock, the keys after it', $shared_held, array( 'list' => array( true ), 'rosters' => array( true ), 'directory' => array( true ), 'mentors' => array( true ), 'keys' => array( false ) ) );
+$GLOBALS['locks']['wpcpm_people_views'] = 'another request';
+person_record();
+ck( 'and with the views lock held elsewhere it writes nothing and says so', array( rebuild_answer( WPCPM_People_Views::rebuild_all() ), $GLOBALS['write_log'] ), array( array( 'wpcpm_people_views_busy', 'Another change is being written to the students\' and mentors\' views. Try again in a minute.' ), array() ) );
+$GLOBALS['locks'] = array();
+
+// The whole rebuild with its pass is one public method; the command calls it.
+$whole_method = new ReflectionMethod( 'WPCPM_People_Views', 'rebuild_whole' );
+ck( 'rebuild_whole( $token ) is public and static, the token defaulting to empty', array( $whole_method->isPublic(), $whole_method->isStatic(), $whole_method->getParameters()[0]->getName(), $whole_method->getParameters()[0]->getDefaultValue() ), array( true, true, 'token', '' ) );
+shared_site();
+$whole_answer = WPCPM_People_Views::rebuild_whole();
+ck( 'it answers rebuild_all()\'s counts and the number put right', is_array( $whole_answer ) ? array_keys( $whole_answer ) : rebuild_answer( $whole_answer ), array( 'list', 'rosters', 'mentors', 'accounts', 'refused', 'cleared', 'seconds', 'put_right' ) );
+ck( 'the command calls it, and calls neither rebuild_all() nor the pass itself', ( static function () use ( $shared_source ) {
+	$command = substr( $shared_source, (int) strpos( $shared_source, 'public static function command(' ) );
+	$command = substr( $command, 0, (int) strpos( $command, "\n\t}\n" ) );
+	return array( substr_count( $command, 'self::rebuild_whole()' ), substr_count( $command, 'self::rebuild_all(' ), substr_count( $command, 'self::put_right(' ) );
+} )(), array( 1, 0, 0 ) );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- the second pass names what a person left; the account a record left is cleared\n";
+
+/**
+ * Play another request inside this one: its change and its listener. The run's views lock is let go for it, as it is
+ * once the lock has run out on a run that took longer than its time, and comes back afterwards.
+ */
+function second_elsewhere( callable $other ) {
+	$lock = isset( $GLOBALS['locks']['wpcpm_people_views'] ) ? $GLOBALS['locks']['wpcpm_people_views'] : null;
+	$kill = isset( $GLOBALS['kill'] ) ? $GLOBALS['kill'] : null;
+
+	unset( $GLOBALS['locks']['wpcpm_people_views'], $GLOBALS['kill'] );
+	call_user_func( $other );
+
+	if ( null !== $lock ) {
+		$GLOBALS['locks']['wpcpm_people_views'] = $lock;
+	}
+
+	if ( null !== $kill ) {
+		$GLOBALS['kill'] = $kill;
+	}
+}
+
+/** Run the command on the command site with a hook, and the views as it left them and as a whole rebuild writes them. */
+function second_command( callable $hook ) {
+	global $command_site;
+
+	views_command_site( $command_site );
+	$GLOBALS['people_on_site'] = true;
+	$GLOBALS['once']           = false;
+	$GLOBALS['kill']           = $hook;
+	$lines                     = views_command();
+	unset( $GLOBALS['kill'] );
+
+	return $lines;
+}
+
+// Another request moves Student 0002 from Mentor 002 to Mentor 003 and Student 0003 from School 003 to School 001, and
+// its own listeners run while this run writes the rosters, after its list view: they store the new rows, and this run
+// then writes the old mentor's list and the old school's roster from its older scan. One process plays both: the two
+// fields are put back to what this run's scan holds once the other request is done, and the change stands again
+// before this run writes the accounts' keys, as the record holds it from the other request's save on.
+$second_lines = second_command(
+	static function ( $kind, $name, $id ) {
+		if ( ! $GLOBALS['once'] && 'option' === $kind && 0 === strpos( $name, 'wpcpm_roster_' ) ) {
+			$GLOBALS['once'] = true;
+			second_elsewhere(
+				static function () {
+					views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+					person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00002', array( 'mentor' => array( 'from' => 'recRUNMENTOR00002', 'to' => 'recRUNMENTOR00003' ) ), 0 );
+					views_change( 'recRUNREPORT00003', WPCPM_Enrollments::META_INSTITUTION, 'recRUNSCHOOL00001' );
+					person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'institution' => array( 'from' => 'recRUNSCHOOL00003', 'to' => 'recRUNSCHOOL00001' ) ), 0 );
+				}
+			);
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00002' ) ][ WPCPM_Enrollments::META_MENTOR ]      = array( 'recRUNMENTOR00002' );
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00003' ) ][ WPCPM_Enrollments::META_INSTITUTION ] = array( 'recRUNSCHOOL00003' );
+			// This run reads its own older scan again, not the one the other request's listener left in this process.
+			posts_changed();
+			$GLOBALS['stands_again'] = true;
+		}
+		if ( isset( $GLOBALS['stands_again'] ) && 'user meta' === $kind && 'wpcpm_student_record_id' === $name ) {
+			unset( $GLOBALS['stands_again'] );
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00002' ) ][ WPCPM_Enrollments::META_MENTOR ]      = array( 'recRUNMENTOR00003' );
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00003' ) ][ WPCPM_Enrollments::META_INSTITUTION ] = array( 'recRUNSCHOOL00001' );
+		}
+	}
+);
+ck( 'the other request\'s listeners ran in the middle of the run, and the pass put both right', array( $GLOBALS['once'], $second_lines[ count( $second_lines ) - 2 ] ), array( true, 'log: Put right after a change made meanwhile: 2 people.' ) );
+ck( 'the old mentor\'s list no longer holds the student, and the new one\'s does', array( in_array( 'recRUNREPORT00002', views_mentees( 200002 ), true ), in_array( 'recRUNREPORT00002', views_mentees( 200003 ), true ) ), array( false, true ) );
+ck( 'the old school\'s roster no longer holds the student, and the new one\'s does', array( in_array( 'recRUNREPORT00003', person_roster( 'recRUNSCHOOL00003' ), true ), in_array( 'recRUNREPORT00003', person_roster( 'recRUNSCHOOL00001' ), true ) ), array( false, true ) );
+$second_views = shared_against_whole();
+ck( 'and every view is what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+// A history row whose key is not written yet when the first pass reads it: its key lands during that pass.
+$second_lines = second_command(
+	static function ( $kind, $name, $id ) {
+		if ( ! $GLOBALS['once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+			$GLOBALS['once'] = true;
+			views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+			// Student 0003's change and its row, the row's key not written yet.
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00003' ) ][ WPCPM_Enrollments::META_INSTITUTION ] = array( 'recRUNSCHOOL00001' );
+			views_history_row( WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED, WPCPM_Institution_Audit::META_KIND );
+			$GLOBALS['half_row']    = $GLOBALS['next_id'];
+			$GLOBALS['list_writes'] = 0;
+		}
+		// The first list view write after the run's is the first pass's: the half row's key lands then.
+		if ( isset( $GLOBALS['half_row'] ) && 'option' === $kind && WPCPM_People_Views::OPT_LIST === $name && 1 === ++$GLOBALS['list_writes'] ) {
+			$GLOBALS['pmeta'][ $GLOBALS['half_row'] ][ WPCPM_Institution_Audit::META_ENROLLMENT ] = array( 'recRUNREPORT00003' );
+		}
+	}
+);
+unset( $GLOBALS['half_row'] );
+ck( 'a row with no key at the first pass and its key at the second is put right by the second', array( $second_lines[ count( $second_lines ) - 2 ], in_array( 'recRUNREPORT00003', person_roster( 'recRUNSCHOOL00001' ), true ), in_array( 'recRUNREPORT00003', person_roster( 'recRUNSCHOOL00003' ), true ) ), array( 'log: Put right after a change made meanwhile: 2 people.', true, false ) );
+
+// The run's only change: its row is written during the run with its kind and no key yet, and the key lands after the
+// first pass read the history (at the second pass's read), so only a pass that waits for it puts it right.
+$GLOBALS['audit_reads'] = 0;
+$GLOBALS['on_query']    = static function ( $args ) {
+	if ( isset( $GLOBALS['only_row'], $args['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $args['post_type'] && 2 === ++$GLOBALS['audit_reads'] ) {
+		$GLOBALS['pmeta'][ $GLOBALS['only_row'] ][ WPCPM_Institution_Audit::META_ENROLLMENT ] = array( 'recRUNREPORT00002' );
+	}
+};
+$second_lines = second_command(
+	static function ( $kind, $name, $id ) {
+		if ( ! $GLOBALS['once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+			$GLOBALS['once'] = true;
+			$GLOBALS['pmeta'][ rebuild_post( 'recRUNREPORT00002' ) ][ WPCPM_Enrollments::META_MENTOR ] = array( 'recRUNMENTOR00003' );
+			views_history_row( WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED, WPCPM_Institution_Audit::META_KIND );
+			$GLOBALS['only_row']    = $GLOBALS['next_id'];
+			$GLOBALS['audit_reads'] = 0;
+		}
+	}
+);
+unset( $GLOBALS['on_query'], $GLOBALS['only_row'] );
+ck( 'the run\'s only change, its row\'s key written after the first pass: the second pass puts it right', array( $second_lines[ count( $second_lines ) - 2 ], in_array( 'recRUNREPORT00002', views_mentees( 200003 ), true ), in_array( 'recRUNREPORT00002', views_mentees( 200002 ), true ) ), array( 'log: Put right after a change made meanwhile: 1 person.', true, false ) );
+
+// A row written during the run by a server whose clock is two seconds behind.
+$second_lines = second_command(
+	static function ( $kind, $name, $id ) {
+		if ( ! $GLOBALS['once'] && 'user meta' === $kind && 'wpcpm_student_record_id' === $name && 100005 === $id ) {
+			$GLOBALS['once'] = true;
+			views_change( 'recRUNREPORT00002', WPCPM_Enrollments::META_MENTOR, 'recRUNMENTOR00003' );
+			$GLOBALS['posts'][ $GLOBALS['next_id'] ]->post_date_gmt = gmdate( 'Y-m-d H:i:s', time() - 2 );
+		}
+	}
+);
+ck( 'a row dated two seconds before the start, written after it, is put right', array( $second_lines[ count( $second_lines ) - 2 ], in_array( 'recRUNREPORT00002', views_mentees( 200003 ), true ) ), array( 'log: Put right after a change made meanwhile: 1 person.', true ) );
+
+// The account a record left, rebuilt per person through the real listeners.
+/** The keys an account holds, the times left out, key => value. */
+function second_keys( $account ) {
+	$held = isset( $GLOBALS['umeta'][ $account ] ) ? $GLOBALS['umeta'][ $account ] : array();
+	unset( $held['wpcpm_student_updated'], $held['wpcpm_mentees_updated'] );
+	ksort( $held );
+
+	return $held;
+}
+
+/** Seed the small site, whole rebuilt, with three more accounts and a second enrollment for Student 0010. */
+function second_site() {
+	rebuild_site( 12, 3, 3, 1 );
+	enrollment( 'private', 100010, array( 'key' => 'recRUNREPORT90010', 'name' => 'Student 0010', 'email' => 'student0010@example.edu', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => 'recRUNSCHOOL00002', 'mentor' => 'recRUNMENTOR00001', 'start' => '2026-11-01' ), array( 'students' => 'recRUNSTUDNT90010', 'reports' => 'recRUNREPORT90010' ) );
+	$GLOBALS['users']          = array_merge( $GLOBALS['users'], array( 100096, 100097, 100099, 200098 ) );
+	$GLOBALS['people_on_site'] = true;
+	WPCPM_People_Views::rebuild_all();
+	$GLOBALS['cron']  = array();
+	$GLOBALS['locks'] = array();
+	person_record();
+}
+
+/** Give a record to another account, as core moves posts on an account's deletion, and say so through the action. */
+function second_give( $key, $to, $hook ) {
+	$post = rebuild_post( $key );
+	$from = (int) $GLOBALS['posts'][ $post ]->post_author;
+
+	$GLOBALS['posts'][ $post ]->post_author = (string) $to;
+	posts_changed();
+	person_fire( $hook, $key, array( 'user_id' => array( 'from' => $from, 'to' => $to ) ), 0 );
+}
+
+second_site();
+second_give( 'recRUNREPORT00009', 100099, 'wpcpm_enrollment_changed' );
+ck( 'an enrollment given to another account: the old one holds no stamp, no school, no program row and active 0', second_keys( 100009 ), array( 'wpcpm_student_active' => 0 ) );
+ck( 'and the new one holds them', array( $GLOBALS['umeta'][100099]['wpcpm_student_record_id'], $GLOBALS['umeta'][100099]['wpcpm_student_institution'], $GLOBALS['umeta'][100099]['wpcpm_student_active'] ), array( 'recRUNREPORT00009', 'recRUNSCHOOL00003', 1 ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+second_site();
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT00008' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00008', array( 'name' => array( 'changed' => true ) ), 0 );
+ck( 'an enrollment removed: its account holds no student key and active 0', second_keys( 100008 ), array( 'wpcpm_student_active' => 0 ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+second_site();
+$GLOBALS['posts'][ rebuild_post( 'recRUNMENTOR00003' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00003', array( 'name' => array( 'changed' => true ) ), 0 );
+ck( 'a mentor record removed: its account holds no list, no mentor stamp and active 0', second_keys( 200003 ), array( 'wpcpm_mentor_active' => 0 ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+second_site();
+second_give( 'recRUNMENTOR00002', 200098, 'wpcpm_mentor_rec_changed' );
+ck( 'a mentor record given to another account: the old one holds no list, no stamp and active 0', second_keys( 200002 ), array( 'wpcpm_mentor_active' => 0 ) );
+ck( 'and the new one holds the list and the stamp', array( $GLOBALS['umeta'][200098]['wpcpm_mentor_record_id'], person_mentees( 200098 ) === array( 'recRUNREPORT00002', 'recRUNREPORT00006', 'recRUNREPORT00010' ) ), array( 'recRUNMENTOR00002', true ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+second_site();
+$second_before = second_keys( 100010 );
+second_give( 'recRUNREPORT00010', 100097, 'wpcpm_enrollment_changed' );
+ck( 'an account that left one enrollment and holds another keeps its keys, of the other', array( $GLOBALS['umeta'][100010]['wpcpm_student_record_id'], $GLOBALS['umeta'][100010]['wpcpm_student_active'], $GLOBALS['umeta'][100097]['wpcpm_student_record_id'] ), array( 'recRUNREPORT90010', 1, 'recRUNREPORT00010' ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+
+// The stored list view row names the new account already, as a rebuild run between the move and its action leaves
+// it: the old account is known from the action alone.
+second_site();
+foreach ( array( 'recRUNREPORT00012' => 100096, 'recRUNMENTOR00001' => 200098 ) as $second_key => $second_to ) {
+	$second_list = get_option( WPCPM_People_Views::OPT_LIST );
+	$second_list[ 0 === strpos( $second_key, 'recRUNMENTOR' ) ? 'mentors' : 'enrollments' ][ $second_key ]['user_id'] = $second_to;
+	$GLOBALS['opts'][ WPCPM_People_Views::OPT_LIST ] = $second_list;
+	second_give( $second_key, $second_to, 0 === strpos( $second_key, 'recRUNMENTOR' ) ? 'wpcpm_mentor_rec_changed' : 'wpcpm_enrollment_changed' );
+}
+ck( 'the account a record left, known from the action\'s user_id alone, is cleared: an enrollment\'s and a mentor record\'s', array( second_keys( 100012 ), array_keys( second_keys( 200001 ) ) ), array( array( 'wpcpm_student_active' => 0 ), array( 'wpcpm_mentor_active' ) ) );
+
+second_site();
+$GLOBALS['locks'][ WPCPM_Enrollments::lock_name( 100011, '' ) ] = 'another request';
+second_give( 'recRUNREPORT00011', 100096, 'wpcpm_enrollment_changed' );
+ck( 'the old account\'s lock held: its keys are not touched yet', $GLOBALS['umeta'][100011]['wpcpm_student_record_id'], 'recRUNREPORT00011' );
+person_fire( 'shutdown' );
+// The catch-up has the key alone: the old account is known from the stored list view's row, and its lock is still held.
+person_run_event( 'wpcpm_people_views_catchup' );
+ck( 'the catch-up, knowing the old account from the stored list view alone, waits for its lock: untouched, booked again', array( $GLOBALS['umeta'][100011]['wpcpm_student_record_id'], count( $GLOBALS['cron'] ) ), array( 'recRUNREPORT00011', 1 ) );
+unset( $GLOBALS['locks'][ WPCPM_Enrollments::lock_name( 100011, '' ) ] );
+while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+	// Each catch-up due runs once.
+}
+ck( 'put right by the catch-up: the old account cleared, the new one written', array( second_keys( 100011 ), $GLOBALS['umeta'][100096]['wpcpm_student_record_id'] ), array( array( 'wpcpm_student_active' => 0 ), 'recRUNREPORT00011' ) );
+$second_views = shared_against_whole();
+ck( 'key by key what a whole rebuild writes', $second_views[0], $second_views[1] );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- a batch that dies, the runtime cache, the views lock kept while it writes, a mentor's students locked one at a time\n";
+
+// A batch whose work ends the request: PHP runs no `finally` after a fatal error, but it runs the `shutdown`
+// callbacks. Played here by running `shutdown` from inside the work, while the batch is still open and its queue
+// still held, as a fatal leaves them; the work then returns, as nothing would after a real fatal.
+shared_site();
+$GLOBALS['cache_supports'] = false;
+$dies_at_shutdown          = null;
+// A request of its own: nothing is hooked to its shutdown yet.
+$GLOBALS['hooks'] = array_values(
+	array_filter(
+		$GLOBALS['hooks'],
+		static function ( $added ) {
+			return 'shutdown' !== $added[0];
+		}
+	)
+);
+WPCPM_People_Views::batch(
+	static function () use ( &$dies_at_shutdown, $school_one, $school_two ) {
+		person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ) ), 0 );
+		person_set( 'recRUNREPORT00003', WPCPM_Enrollments::META_HOURS, '13' );
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'hours' => array( 'from' => '3', 'to' => '13' ) ), 0 );
+		$GLOBALS['locks']['wpcpm_person_100003'] = 'another request';
+		person_fire( 'shutdown' );
+		unset( $GLOBALS['locks']['wpcpm_person_100003'] );
+		$dies_at_shutdown = array( in_array( 'recRUNREPORT00001', person_roster( $school_two ), true ), in_array( 'recRUNREPORT00001', person_roster( $school_one ), true ), array_column( $GLOBALS['cron'], 'args' ) );
+	}
+);
+ck( 'a batch whose work dies: at shutdown its people are rebuilt, and one whose lock is held is booked', $dies_at_shutdown, array( true, false, array( array( 'recRUNREPORT00003' ) ) ) );
+while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+	// The catch-up booked at shutdown.
+}
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and the catch-up leaves what a whole rebuild writes', $shared_each === $shared_whole, true );
+
+// The views lock held when a batch ends: the keys are written, nothing shared; each person booked once.
+shared_site();
+$GLOBALS['locks']['wpcpm_people_views'] = 'another request';
+person_record();
+WPCPM_People_Views::batch(
+	static function () {
+		foreach ( array( 1, 3, 5 ) as $n ) {
+			person_set( sprintf( 'recRUNREPORT%05d', $n ), WPCPM_Enrollments::META_HOURS, '21' );
+			person_fire( 'wpcpm_enrollment_changed', sprintf( 'recRUNREPORT%05d', $n ), array( 'hours' => array( 'from' => '3', 'to' => '21' ) ), 0 );
+		}
+	}
+);
+$batch_written = person_written();
+ck( 'the views lock held when a batch ends: nothing shared written, the keys are', array( $batch_written['options'], in_array( 'wpcpm_mentees', array_column( $batch_written['meta'], 1 ), true ), $GLOBALS['umeta'][100003]['wpcpm_student_program']['hours'] ), array( array(), false, '21' ) );
+person_fire( 'shutdown' );
+$batch_booked = array_column( $GLOBALS['cron'], 'args' );
+sort( $batch_booked );
+ck( 'each person booked once, after the shutdown try', $batch_booked, array( array( 'recRUNREPORT00001' ), array( 'recRUNREPORT00003' ), array( 'recRUNREPORT00005' ) ) );
+unset( $GLOBALS['locks']['wpcpm_people_views'] );
+while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+	// Each catch-up due runs once.
+}
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'with the lock free the catch-ups write what a whole rebuild writes', array( $shared_each === $shared_whole, $GLOBALS['cron'] ), array( true, array() ) );
+
+// The runtime cache is flushed only where the cache offers it.
+shared_site();
+$GLOBALS['cache_supports']  = false;
+$GLOBALS['runtime_flushes'] = array();
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '7' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '7' ) ), 0 );
+WPCPM_People_Views::rebuild_whole();
+ck( 'a cache that offers no runtime flush: a rebuild and a whole rebuild call nothing, so nothing is done wrong', $GLOBALS['runtime_flushes'], array() );
+$GLOBALS['cache_supports'] = true;
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '8' );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '7', 'to' => '8' ) ), 0 );
+ck( 'a cache that offers it: flushed once per set', $GLOBALS['runtime_flushes'], array( 'flushed' ) );
+$GLOBALS['runtime_flushes'] = array();
+WPCPM_People_Views::rebuild_all();
+ck( 'and once by the whole rebuild, right after it takes the views lock', $GLOBALS['runtime_flushes'], array( 'flushed' ) );
+$GLOBALS['cache_supports'] = false;
+
+// The whole rebuild reads the record again once it holds the views lock: a scan taken earlier in the process, and a
+// change another request committed since, then the whole rebuild.
+shared_site();
+WPCPM_People_Views::roster_rows_for( $school_one );
+shared_elsewhere( 'recRUNREPORT00003', WPCPM_Enrollments::META_HOURS, '66' );
+WPCPM_People_Views::rebuild_all();
+ck( 'a whole rebuild after another request\'s change holds the change, not the scan taken before', array( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00003']['hours'], WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00003']['hours'] ), array( '66', '66' ) );
+
+// The views lock is kept while it writes: its time ran out between two shared writes, another request took it and
+// wrote School 1's roster from the record; the first writes nothing more, and waits.
+shared_site();
+person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+$GLOBALS['expired'] = false;
+$GLOBALS['kill']    = static function ( $kind, $name ) use ( $school_one, $school_two ) {
+	if ( ! $GLOBALS['expired'] && 'option' === $kind && WPCPM_Roster_Index::option_name( $school_two ) === $name ) {
+		$GLOBALS['expired']                     = true;
+		$GLOBALS['locks']['wpcpm_people_views'] = 'another request';
+		shared_elsewhere( 'recRUNREPORT00003', WPCPM_Enrollments::META_HOURS, '35' );
+		posts_changed();
+		WPCPM_Roster_Index::write_one( $school_one, WPCPM_People_Views::roster_rows_for( $school_one ) );
+		// That request's own listener, which finds the views lock held by its own request and waits like any other.
+		person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00003', array( 'hours' => array( 'from' => '3', 'to' => '35' ) ), 0 );
+	}
+};
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'institution' => array( 'from' => $school_one, 'to' => $school_two ) ), 0 );
+unset( $GLOBALS['kill'] );
+ck( 'the views lock lost mid-write: the later state wins on School 1\'s roster and the first set waits', array( WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00003']['hours'], isset( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001'] ) ? get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['recRUNREPORT00001']['institution'] : null ), array( '35', $school_one ) );
+unset( $GLOBALS['locks']['wpcpm_people_views'] );
+person_fire( 'shutdown' );
+while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+	// Each catch-up due runs once.
+}
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and its people are rebuilt after: off School 1, every view a whole rebuild\'s', array( in_array( 'recRUNREPORT00001', person_roster( $school_one ), true ), $shared_each === $shared_whole ), array( false, true ) );
+
+// A mentor's students are locked one at a time, for their own keys only, after the shared writes.
+shared_site();
+person_set( 'recRUNMENTOR00001', WPCPM_Mentor_Records::META_NAME, 'Mentor Renamed' );
+$GLOBALS['saved_meanwhile'] = null;
+$GLOBALS['kill']            = static function ( $kind, $name ) {
+	if ( null === $GLOBALS['saved_meanwhile'] && 'option' === $kind && 0 === strpos( $name, 'wpcpm_roster_' ) ) {
+		$token                      = WPCPM_Lock::take( 'wpcpm_person_100004', 30 );
+		$GLOBALS['saved_meanwhile'] = '' !== $token;
+		WPCPM_Lock::release( 'wpcpm_person_100004', $token );
+	}
+};
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'name' => array( 'changed' => true ) ), 0 );
+unset( $GLOBALS['kill'] );
+$mentor_takes = array();
+foreach ( $GLOBALS['lock_log'] as $entry ) {
+	if ( 'extend' !== $entry[0] ) {
+		$mentor_takes[] = $entry[0] . ' ' . $entry[1];
+	}
+}
+ck( 'a student who saves during a mentor\'s set is not refused', $GLOBALS['saved_meanwhile'], true );
+ck( 'the mentor\'s lock and the views lock for the shared writes; then each student\'s lock alone, for its keys, let go at once', $mentor_takes, array( 'take wpcpm_person_200001', 'take wpcpm_people_views', 'take wpcpm_person_100004', 'release wpcpm_person_100004', 'release wpcpm_people_views', 'take wpcpm_person_100001', 'release wpcpm_person_100001', 'take wpcpm_person_100004', 'release wpcpm_person_100004', 'take wpcpm_person_100007', 'release wpcpm_person_100007', 'release wpcpm_person_200001' ) );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and every view is a whole rebuild\'s', $shared_each === $shared_whole, true );
+$GLOBALS['people_on_site'] = true;
+// An account that is a person of the set whose lock is refused, and also a student of the mentor whose change it is:
+// Mentor 001's own account takes a track with Mentor 001. Its keys wait for its lock, then the catch-up writes them.
+shared_site();
+enrollment( 'private', 200001, array( 'key' => 'recRUNREPORT90040', 'name' => 'Mentor 001', 'email' => 'mentor001@example.org', 'track' => 'developer', 'status' => 'Developer Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_one, 'mentor' => 'recRUNMENTOR00001', 'start' => '2026-09-01' ), array( 'students' => 'recRUNSTUDNT90040', 'reports' => 'recRUNREPORT90040' ) );
+WPCPM_People_Views::rebuild_all();
+$GLOBALS['cron']                         = array();
+$GLOBALS['locks']['wpcpm_person_200001'] = 'another request';
+person_set( 'recRUNMENTOR00001', WPCPM_Mentor_Records::META_NAME, 'Mentor Renamed' );
+person_record();
+person_fire( 'wpcpm_mentor_rec_changed', 'recRUNMENTOR00001', array( 'name' => array( 'changed' => true ) ), 0 );
+ck( 'a student of the changed mentor whose lock the set was refused: no student key of its account is written without the lock (its mentor\'s list, a shared view, is)', array( array_values( array_filter( person_written()['meta'], static function ( $write ) { return 200001 === $write[0] && 0 === strpos( $write[1], 'wpcpm_student_' ); } ) ), $GLOBALS['umeta'][200001]['wpcpm_student_mentor']['name'], $GLOBALS['umeta'][100001]['wpcpm_student_mentor']['name'] ), array( array(), 'Mentor 001', 'Mentor Renamed' ) );
+person_fire( 'shutdown' );
+$refused_booked = array_column( $GLOBALS['cron'], 'args' );
+sort( $refused_booked );
+ck( 'it is deferred: booked by the shutdown try with the mentor', $refused_booked, array( array( 'recRUNMENTOR00001' ), array( 'recRUNREPORT90040' ) ) );
+unset( $GLOBALS['locks']['wpcpm_person_200001'] );
+while ( person_run_event( 'wpcpm_people_views_catchup' ) ) {
+	// Each catch-up due runs once.
+}
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and the catch-up writes its keys once the lock is free: every view a whole rebuild\'s', array( $GLOBALS['umeta'][200001]['wpcpm_student_mentor']['name'], $shared_each === $shared_whole ), array( 'Mentor Renamed', true ) );
+$GLOBALS['people_on_site'] = false;
+
+echo "\n-- one roster row per enrollment: two programs that came from one Students row\n";
+
+/**
+ * The facts a school reads of a roster row, null for a row the roster does not hold.
+ *
+ * @param array  $rows Rows keyed as the roster files them.
+ * @param string $key  The key looked up.
+ * @return array|null
+ */
+function per_enrollment_facts( array $rows, $key ) {
+	if ( ! isset( $rows[ $key ] ) || ! is_array( $rows[ $key ] ) ) {
+		return null;
+	}
+
+	return array_intersect_key( $rows[ $key ], array_flip( array( 'record_id', 'status', 'institution', 'start', 'end', 'mentor_name', 'team', 'hours', 'reports', 'user_id' ) ) );
+}
+
+/** The signed-up count of each cohort on one school's stored counts. */
+function per_enrollment_signed_up( $school ) {
+	$counts = WPCPM_Roster_Index::counts()['institutions'];
+	$out    = array();
+
+	foreach ( isset( $counts[ $school ] ) ? $counts[ $school ] : array() as $cohort => $entry ) {
+		$out[ $cohort ] = $entry['signed_up'];
+	}
+
+	ksort( $out );
+
+	return $out;
+}
+
+/**
+ * Seed the second-program site: four students at two schools, with Mentor 001, 002 and 003 (inactive) in turn.
+ * Student 0001 took a second program after the first, made in the base by switching the same Students row, so both
+ * enrollments carry recRUNSTUDNT00001: the current one at School 1, the closed one at School 2, apart in every fact
+ * a school reads. Student 0002 took two programs at School 2, a cohort apart. Student 0003 has a second program made
+ * on the site, at School 1.
+ */
+function per_enrollment_site() {
+	rebuild_site( 4, 2, 2, 1 );
+	person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_ANSWERS, array( 'Main Contribution Team' => 'Polyglots' ) );
+	enrollment( 'private', 100001, array( 'key' => 'recRUNREPORT80001', 'name' => 'Student 0001', 'email' => 'student0001@example.edu', 'username' => 'student0001', 'track' => 'designer', 'status' => 'Designer Track', 'state' => WPCPM_Enrollment_States::GRADUATED, 'closed_from' => WPCPM_Enrollment_States::ENROLLED, 'institution' => 'recRUNSCHOOL00002', 'mentor' => 'recRUNMENTOR00002', 'start' => '2026-02-01', 'end' => '2026-06-30', 'hours' => '88', 'answers' => array( 'Main Contribution Team' => 'Training' ) ), array( 'students' => 'recRUNSTUDNT00001', 'reports' => 'recRUNREPORT80001' ) );
+	enrollment( 'private', 100002, array( 'key' => 'recRUNREPORT80002', 'name' => 'Student 0002', 'email' => 'student0002@example.edu', 'username' => 'student0002', 'track' => 'designer', 'status' => 'Designer Track', 'state' => WPCPM_Enrollment_States::GRADUATED, 'closed_from' => WPCPM_Enrollment_States::ENROLLED, 'institution' => 'recRUNSCHOOL00002', 'mentor' => 'recRUNMENTOR00001', 'start' => '2025-09-01', 'end' => '2026-01-31', 'hours' => '60' ), array( 'students' => 'recRUNSTUDNT00002', 'reports' => 'recRUNREPORT80002' ) );
+	enrollment( 'private', 100003, array( 'key' => 'enrSITEMADEROW003', 'name' => 'Student 0003', 'email' => 'student0003@example.edu', 'username' => 'student0003', 'track' => 'developer', 'status' => '', 'state' => WPCPM_Enrollment_States::REGISTERED, 'current' => '', 'institution' => 'recRUNSCHOOL00001', 'mentor' => '', 'start' => '2027-02-01' ), array() );
+	$GLOBALS['cron']  = array();
+	$GLOBALS['locks'] = array();
+}
+
+$school_one = 'recRUNSCHOOL00001';
+$school_two = 'recRUNSCHOOL00002';
+
+$GLOBALS['people_on_site'] = true;
+per_enrollment_site();
+
+$two_one = WPCPM_People_Views::roster_rows_for( $school_one );
+$two_two = WPCPM_People_Views::roster_rows_for( $school_two );
+
+ck( 'two programs of one Students row at two schools: each school\'s roster holds one row per enrollment, filed by the enrollment\'s key', array( array_keys( $two_one ), array_keys( $two_two ) ), array( array( 'recRUNREPORT00001', 'recRUNREPORT00003', 'enrSITEMADEROW003' ), array( 'recRUNREPORT00002', 'recRUNREPORT00004', 'recRUNREPORT80001', 'recRUNREPORT80002' ) ) );
+ck( 'School 1 holds the current program\'s row, with its own facts', per_enrollment_facts( $two_one, 'recRUNREPORT00001' ), array( 'record_id' => 'recRUNREPORT00001', 'status' => 'Developer Track', 'institution' => $school_one, 'start' => '2026-09-01', 'end' => '', 'mentor_name' => 'Mentor 001', 'team' => 'Polyglots', 'hours' => '3', 'reports' => array( 'recRUNREPORT00001' ), 'user_id' => 100001 ) );
+ck( 'School 2 holds the closed program\'s row, with its own facts', per_enrollment_facts( $two_two, 'recRUNREPORT80001' ), array( 'record_id' => 'recRUNREPORT80001', 'status' => 'Graduate', 'institution' => $school_two, 'start' => '2026-02-01', 'end' => '2026-06-30', 'mentor_name' => 'Mentor 002', 'team' => 'Training', 'hours' => '88', 'reports' => array( 'recRUNREPORT80001' ), 'user_id' => 100001 ) );
+ck( 'and neither holds the other\'s: no row of School 1 says Training or 88 hours, no row of School 2 is the current program\'s', array( in_array( 'Training', array_column( $two_one, 'team' ), true ), in_array( '88', array_column( $two_one, 'hours' ), true ), in_array( 'recRUNREPORT00001', array_column( $two_two, 'record_id' ), true ), in_array( 'recRUNSTUDNT00001', array_column( $two_one + $two_two, 'record_id' ), true ) ), array( false, false, false, false ) );
+ck(
+	'two programs of one Students row at one school: two rows, each in its own cohort with its own facts',
+	array( per_enrollment_facts( $two_two, 'recRUNREPORT00002' ), per_enrollment_facts( $two_two, 'recRUNREPORT80002' ), isset( $two_two['recRUNREPORT00002'], $two_two['recRUNREPORT80002'] ) ? array( WPCPM_Cohort::key( $two_two['recRUNREPORT00002']['start'] ), WPCPM_Cohort::key( $two_two['recRUNREPORT80002']['start'] ) ) : null ),
+	array(
+		array( 'record_id' => 'recRUNREPORT00002', 'status' => 'Developer Track', 'institution' => $school_two, 'start' => '2026-09-01', 'end' => '', 'mentor_name' => 'Mentor 002', 'team' => '', 'hours' => '3', 'reports' => array( 'recRUNREPORT00002' ), 'user_id' => 100002 ),
+		array( 'record_id' => 'recRUNREPORT80002', 'status' => 'Graduate', 'institution' => $school_two, 'start' => '2025-09-01', 'end' => '2026-01-31', 'mentor_name' => 'Mentor 001', 'team' => '', 'hours' => '60', 'reports' => array( 'recRUNREPORT80002' ), 'user_id' => 100002 ),
+		array( '2026-H2', '2025-H2' ),
+	)
+);
+ck(
+	'a site-made enrollment\'s row is as before: filed and named by its own key, no Students Reports row',
+	isset( $two_one['enrSITEMADEROW003'] ) ? $two_one['enrSITEMADEROW003'] : null,
+	array(
+		'record_id'      => 'enrSITEMADEROW003',
+		'name'           => 'Student 0003',
+		'email'          => 'student0003@example.edu',
+		'email_key'      => 'student0003@example.edu',
+		'status'         => '',
+		'institution'    => $school_one,
+		'start'          => '2027-02-01',
+		'end'            => '',
+		'has_mentor'     => false,
+		'username'       => 'student0003',
+		'field_of_study' => '',
+		'tutor'          => '',
+		'mentor_name'    => '',
+		'team'           => '',
+		'website'        => '',
+		'hours'          => '',
+		'import_key'     => '',
+		'reports'        => array(),
+		'user_id'        => 100003,
+		'touched'        => 0,
+	)
+);
+
+WPCPM_People_Views::rebuild_all();
+ck( 'the whole rebuild stores each school\'s roster with those rows', array( person_roster( $school_one ), person_roster( $school_two ), per_enrollment_facts( WPCPM_Roster_Index::rows( $school_one ), 'recRUNREPORT00001' ) === per_enrollment_facts( $two_one, 'recRUNREPORT00001' ), per_enrollment_facts( WPCPM_Roster_Index::rows( $school_two ), 'recRUNREPORT80001' ) === per_enrollment_facts( $two_two, 'recRUNREPORT80001' ) ), array( array( 'recRUNREPORT00001', 'recRUNREPORT00003', 'enrSITEMADEROW003' ), array( 'recRUNREPORT00002', 'recRUNREPORT00004', 'recRUNREPORT80001', 'recRUNREPORT80002' ), true, true ) );
+ck( 'and each school\'s counts count its enrollments, cohort by cohort', array( per_enrollment_signed_up( $school_one ), per_enrollment_signed_up( $school_two ) ), array( array( '2026-H2' => 2, '2027-H1' => 1 ), array( '2025-H2' => 1, '2026-H1' => 1, '2026-H2' => 2 ) ) );
+
+// One person's rebuild: the closed program moves from School 2 to School 1, where the current program is.
+$two_kept = WPCPM_Roster_Index::rows( $school_one );
+$two_kept = isset( $two_kept['recRUNREPORT00001'] ) ? serialize( $two_kept['recRUNREPORT00001'] ) : null;
+person_set( 'recRUNREPORT80001', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT80001', array( 'institution' => array( 'from' => $school_two, 'to' => $school_one ) ), 0 );
+$two_rows = WPCPM_Roster_Index::rows( $school_one );
+ck( 'one enrollment moved to another school: its row leaves the old school with no copy left, and joins the new one', array( person_roster( $school_one ), person_roster( $school_two ) ), array( array( 'recRUNREPORT00001', 'recRUNREPORT00003', 'recRUNREPORT80001', 'enrSITEMADEROW003' ), array( 'recRUNREPORT00002', 'recRUNREPORT00004', 'recRUNREPORT80002' ) ) );
+ck( 'the moved row keeps its own facts on its new school', per_enrollment_facts( $two_rows, 'recRUNREPORT80001' ), array( 'record_id' => 'recRUNREPORT80001', 'status' => 'Graduate', 'institution' => $school_one, 'start' => '2026-02-01', 'end' => '2026-06-30', 'mentor_name' => 'Mentor 002', 'team' => 'Training', 'hours' => '88', 'reports' => array( 'recRUNREPORT80001' ), 'user_id' => 100001 ) );
+ck( 'and the other enrollment of the same Students row keeps its row untouched, byte for byte', null !== $two_kept && isset( $two_rows['recRUNREPORT00001'] ) && serialize( $two_rows['recRUNREPORT00001'] ) === $two_kept, true );
+ck( 'and each school\'s counts follow', array( per_enrollment_signed_up( $school_one ), per_enrollment_signed_up( $school_two ) ), array( array( '2026-H1' => 1, '2026-H2' => 2, '2027-H1' => 1 ), array( '2025-H2' => 1, '2026-H2' => 2 ) ) );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and every view is a whole rebuild\'s', $shared_each === $shared_whole, true );
+
+// One person's rebuild: the closed program is removed.
+$two_kept = WPCPM_Roster_Index::rows( $school_one );
+$two_kept = isset( $two_kept['recRUNREPORT00001'] ) ? serialize( $two_kept['recRUNREPORT00001'] ) : null;
+$GLOBALS['posts'][ rebuild_post( 'recRUNREPORT80001' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+posts_changed();
+person_record();
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT80001', array( 'name' => array( 'changed' => true ) ), 0 );
+$two_rows = WPCPM_Roster_Index::rows( $school_one );
+ck( 'one enrollment removed: its row goes, and the other enrollment of the same Students row keeps its row untouched', array( person_roster( $school_one ), null !== $two_kept && isset( $two_rows['recRUNREPORT00001'] ) && serialize( $two_rows['recRUNREPORT00001'] ) === $two_kept ), array( array( 'recRUNREPORT00001', 'recRUNREPORT00003', 'enrSITEMADEROW003' ), true ) );
+list( $shared_each, $shared_whole ) = shared_against_whole();
+ck( 'and every view is a whole rebuild\'s', $shared_each === $shared_whole, true );
+
+echo "\n-- one roster row per enrollment: with the setting off, nothing changes\n";
+
+// The sync's rows, filed by Students ID, as it writes them today; the record holds two programs of one Students row.
+$GLOBALS['people_on_site'] = false;
+per_enrollment_site();
+$GLOBALS['hooks'] = array();
+WPCPM_People_Views::init();
+$off_sync = static function ( $students, $school, $hours ) {
+	return array_combine( WPCPM_Roster_Index::KEYS, array( $students, 'Student', 'student@example.edu', 'student@example.edu', 'Developer Track', $school, '2026-09-01', '', true, 'student', '', '', 'Mentor 001', '', '', $hours, '', array(), 100001, 0 ) );
+};
+WPCPM_Roster_Index::write_all(
+	array(
+		$school_one => array( 'recRUNSTUDNT00001' => $off_sync( 'recRUNSTUDNT00001', $school_one, '3' ), 'recRUNSTUDNT00003' => $off_sync( 'recRUNSTUDNT00003', $school_one, '3' ) ),
+		$school_two => array( 'recRUNSTUDNT00002' => $off_sync( 'recRUNSTUDNT00002', $school_two, '3' ), 'recRUNSTUDNT00004' => $off_sync( 'recRUNSTUDNT00004', $school_two, '3' ) ),
+	),
+	array(),
+	array(),
+	array(),
+	1764000000
+);
+$off_options = static function () {
+	$held = array();
+	foreach ( $GLOBALS['opts'] as $name => $value ) {
+		if ( 0 === strpos( $name, WPCPM_Roster_Index::OPT_PREFIX ) ) {
+			$held[ $name ] = $value;
+		}
+	}
+	ksort( $held );
+	return serialize( $held );
+};
+$off_before = $off_options();
+person_record();
+$off_answers = array( WPCPM_People_Views::rebuild_all(), WPCPM_People_Views::write_rosters() );
+person_set( 'recRUNREPORT80001', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT80001', array( 'institution' => array( 'from' => $school_two, 'to' => $school_one ) ), 0 );
+person_fire( 'wpcpm_enrollment_moved', 'recRUNREPORT00001', 'enrolled', 'paused', 0 );
+person_fire( 'wpcpm_enrollment_made', 'enrSITEMADEROW003', 'registered', 0, 'registration' );
+$off_roster_writes = array_values( array_filter( person_written()['options'], static function ( $name ) { return 0 === strpos( $name, WPCPM_Roster_Index::OPT_PREFIX ); } ) );
+ck( 'with the setting off, the whole rebuild and write_rosters() are refused and the listeners write no roster', array( is_wp_error( $off_answers[0] ) ? $off_answers[0]->get_error_code() : $off_answers[0], is_wp_error( $off_answers[1] ) ? $off_answers[1]->get_error_code() : $off_answers[1], $off_roster_writes ), array( 'wpcpm_people_views_off', 'wpcpm_people_views_off', array() ) );
+ck( 'and every stored roster option, the sync\'s rows filed by Students ID, is byte for byte as before', $off_options() === $off_before, true );
+ck( 'the sync\'s rows are still filed by Students ID', array( person_roster( $school_one ), person_roster( $school_two ) ), array( array( 'recRUNSTUDNT00001', 'recRUNSTUDNT00003' ), array( 'recRUNSTUDNT00002', 'recRUNSTUDNT00004' ) ) );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 

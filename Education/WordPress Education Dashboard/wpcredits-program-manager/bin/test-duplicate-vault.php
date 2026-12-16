@@ -130,11 +130,24 @@ class Test_WPDB {
 }
 $GLOBALS['wpdb'] = new Test_WPDB();
 
+/**
+ * The settings, as far as the daily job's own question to Airtable asks them: no table named, so a question asked
+ * with the setting off answers "cannot say" before any client is made, and each read counted, so a question that
+ * never reached the settings shows; and the reader's one setting, `people_on_site`, from `$GLOBALS['on_site']`.
+ */
+class WPCPM_Settings {
+	public static $reads = 0;
+	public static function get() { ++self::$reads; return array(); }
+	public static function get_value( $key, $fallback = null ) { return 'people_on_site' === $key ? ! empty( $GLOBALS['on_site'] ) : $fallback; }
+}
+
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-secret.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicates-scan.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php';
+// The reader the daily job asks whether the site keeps the record: off in every block but its own.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 
 $fails = 0;
 $total = 0;
@@ -310,6 +323,24 @@ $writing = wp_insert_post( array( 'post_type' => WPCPM_Duplicate_Vault::POST_TYP
 WPCPM_Duplicate_Vault::purge( $ask( null ), time() + 31 * DAY_IN_SECONDS );
 ck( 'a copy still being written, with no state yet, keeps its cells', get_post( $writing )->post_content, 'c2VhbGVk' );
 wp_delete_post( $writing, true );
+
+echo "\n=== Once the site keeps the record, the daily job asks Airtable nothing ===\n";
+
+$GLOBALS['on_site']      = true;
+WPCPM_Settings::$reads   = 0;
+$site_copy               = WPCPM_Duplicate_Vault::keep( 'students', array( 'id' => 'rec' . str_pad( 'SITEMODE', 14, '0' ), 'createdTime' => '2026-01-27T10:00:00.000Z', 'fields' => array( 'Email' => 'student@example.test' ) ), 7 );
+ck( 'in site mode the question the daily job asks answers that it cannot say, and reaches neither the settings nor a client',
+	array( WPCPM_Duplicate_Vault::still_in_airtable( 'students', 'rec' . str_pad( 'SITEMODE', 14, '0' ) ), WPCPM_Settings::$reads ), array( null, 0 ) );
+$counts = WPCPM_Duplicate_Vault::purge( null, time() + 2 * HOUR_IN_SECONDS );
+ck( 'so a pending copy older than an hour stays pending, asked of nobody', array( $counts['unsettled'], WPCPM_Settings::$reads, get_post_meta( $site_copy, WPCPM_Duplicate_Vault::META_STATE ) ), array( 1, 0, 'pending' ) );
+$counts = WPCPM_Duplicate_Vault::purge( null, time() + 31 * DAY_IN_SECONDS );
+ck( 'and at its thirty days it is erased, its delete marked unconfirmed, still asked of nobody',
+	array( get_post_meta( $site_copy, WPCPM_Duplicate_Vault::META_STATE ), get_post( $site_copy )->post_content, get_post_meta( $site_copy, WPCPM_Duplicate_Vault::META_UNCONFIRMED ), WPCPM_Settings::$reads ),
+	array( 'erased', '', 1, 0 ) );
+$GLOBALS['on_site'] = false;
+ck( 'with the setting off the question reads the settings as before (here none names a table, so it cannot say)',
+	array( WPCPM_Duplicate_Vault::still_in_airtable( 'students', 'rec' . str_pad( 'SITEMODE', 14, '0' ) ), WPCPM_Settings::$reads ), array( null, 1 ) );
+wp_delete_post( $site_copy, true );
 
 echo "\n=== Schedule and uninstall ===\n";
 

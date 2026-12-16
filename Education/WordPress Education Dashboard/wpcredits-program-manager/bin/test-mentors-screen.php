@@ -134,6 +134,8 @@ class WPCPM_Student_Questions {
 }
 class WPCPM_Mentor_Availability {
 	public static function init() {}
+	// Asked by the freeze's lines for a reader's own zone: no account here has one.
+	public static function has_timezone( $user_id ) { return false; }
 }
 class WPCPM_Mentor_Calls {
 	public static function init() {}
@@ -189,7 +191,16 @@ class WPCPM_Mentor_Application_Queue {
  */
 class WPCPM_Mentor_Activation {
 	public static $unwritten = 0;
-	public static function unwritten_count() { return self::$unwritten; }
+	public static $counted   = 0;
+	/** What counting settles, as the real count may settle a row whose account was linked meanwhile; null for nothing. */
+	public static $settles = null;
+	public static function unwritten_count() {
+		++self::$counted;
+		if ( is_callable( self::$settles ) ) {
+			call_user_func( self::$settles );
+		}
+		return self::$unwritten;
+	}
 }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
@@ -221,6 +232,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-sign-ins.php';
 // The moment a waiting match was found is printed in the site's own formats.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-engagement.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 
 // The Engagement table prints no checkbox, so `row_ids()` (which reads the Accounts list's) cannot read it.
 function engagement_ids( $html ) {
@@ -799,7 +811,7 @@ $notice_run = (array) json_decode( implode( "\n", $notice_out ), true );
 
 ck( 'a press on the ticked accounts is worded on a tab drawn without the screen\'s load hook too: its sentence is the accounts base\'s, loaded for it',
 	array( $notice_status, isset( $notice_run['before'] ) ? $notice_run['before'] : implode( "\n", $notice_out ), isset( $notice_run['error'] ) ? $notice_run['error'] : null, isset( $notice_run['notices'] ) ? $notice_run['notices'] : null ),
-	array( 0, false, '', '<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( 0, false, '', '<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 three_mentors();
 $sync_load = press( screen( array( 'tab' => 'sync' ) ) );
@@ -1592,7 +1604,7 @@ ck( 'the ticked accounts are read in one go, with their meta, before any of them
 	array( 'cache 12,13', 1 ) );
 ck( 'and the screen says how many were queued, in the words every audience\'s list uses',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 manager( 3 );
 $again = press( screen( array_merge( $applied, array( 'action' => 'reinvite', 'users' => array( '11', '12' ) ) ) ) );
@@ -1622,7 +1634,7 @@ press( screen( array_merge( $applied, array( 'action' => 'invite', 'users' => ar
 
 ck( 'every ticked ID is checked against the Mentor role: the student and an ID nobody holds are skipped, a repeat counts once',
 	array( WPCPM_Mail::queue(), html_of( notice_now() ) ),
-	array( array( 12 ), '<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 12 ), '<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background, and the progress is shown below.</p></div>' ) );
 
 manager( 6 );
 $kept = press(
@@ -1949,7 +1961,8 @@ $code_of     = function ( $file ) {
 					return $token;
 				}
 
-				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1];
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $token[1], -1 ) ? "\n" : '' ) : $token[1];
 			},
 			token_get_all( (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) )
 		)
@@ -2023,7 +2036,7 @@ WPCPM_Flash::set( 'mentors_admin', 'invites-queued' );
 
 ck( 'the invitations card\'s button keeps its sentence',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 manager( 51 );
 WPCPM_Flash::set( 'mentors_admin', 'invites-queued' );
@@ -2038,7 +2051,7 @@ WPCPM_Flash::set(
 
 ck( 'a count carried for another outcome is not printed under this one',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 three_mentors();
 manager( 52 );
@@ -2059,7 +2072,7 @@ run(
 
 ck( 'a count a press on the ticked accounts left unprinted is not shown under the card\'s own button, which queues its two',
 	array( WPCPM_Mail::queue(), html_of( notice_now() ) ),
-	array( array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 echo "\n=== The screen in four tabs, Waiting for review, Accounts, Engagement and Sync, in the bar every audience screen prints ===\n";
 
@@ -2545,7 +2558,7 @@ $landing = link_of( $card['redirect'] );
 
 ck( 'the invitations card\'s button, pressed on the Accounts tab, queues the two never invited and comes back to the Accounts tab, which says so',
 	array( $landing, WPCPM_Mail::queue(), notices_in( html_of( page_for( $landing[1] ) ) ) ),
-	array( $to_accounts, array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( $to_accounts, array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 $elsewhere = array();
 foreach ( array(
@@ -3187,6 +3200,508 @@ ck( 'a mentor Airtable no longer holds as active says so, and has no Administrat
 	array( 'Not active', 'Saved, no hours', 'Not recorded yet', 'Not recorded yet' ) );
 
 WPCPM_Mentor_Engagement::for_tests( null );
+
+echo "\n=== The freeze of the record for the move (People R2) ===\n";
+
+/**
+ * The Mentors screen's Sync tab for a fresh Administrator, from a known site: the three students, no run, unless a
+ * check sets the state of one.
+ *
+ * @param int   $uid   The Administrator.
+ * @param array $state The run's state; none when empty.
+ * @return string The markup.
+ */
+function m_freeze_sync_tab( $uid, array $state = array() ) {
+	three_mentors();
+	manager( $uid );
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Mentors_Sync::OPT_STATE, $state );
+	}
+
+	if ( isset( $GLOBALS['freeze_opt'] ) ) {
+		update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+	}
+
+	return html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+}
+
+// Pinned on the code as it stood before the freeze reached the Sync tab: the tab byte for byte, with no run and with a
+// run the count check stopped.
+$freeze_plain_md5   = 'ffbc665cad00cc93bb7623c4c12190f1';
+$freeze_stopped_md5 = 'eafccb02dfc0e2282d62344fd24fac66';
+$freeze_stopped     = array( 'phase' => 'revoke', 'started' => time(), 'touched' => time(), 'guard' => array( 'read' => 0, 'linked' => 140 ) );
+ck( 'not frozen and the freeze not loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( m_freeze_sync_tab( 950 ) ), md5( m_freeze_sync_tab( 951, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+if ( ! function_exists( 'wp_date' ) ) {
+	// Core's wp_date() in English: the format on the zone given, else on the site's (UTC here).
+	function wp_date( $format, $time = null, $zone = null ) {
+		$date = new DateTime( '@' . ( null === $time ? time() : (int) $time ) );
+		$date->setTimezone( $zone instanceof DateTimeZone ? $zone : new DateTimeZone( 'UTC' ) );
+		return $date->format( (string) $format );
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+ck( 'not frozen, with the freeze loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( m_freeze_sync_tab( 952 ) ), md5( m_freeze_sync_tab( 953, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+// Frozen since Monday 28 December 2026, 00:05 UTC.
+$GLOBALS['freeze_opt'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$freeze_line           = "The record is frozen for the move since Monday 28 December, 00:05\u{00A0}UTC, so this sync does not run.";
+$frozen_tab            = m_freeze_sync_tab( 954 );
+$frozen_stopped_tab    = m_freeze_sync_tab( 955, $freeze_stopped );
+ck( 'frozen: the Sync tab\'s card says the sync line in a paragraph where Sync mentors now was, and posts nothing',
+	array( has( $frozen_tab, '<p>' . esc_html( $freeze_line ) . '</p>' ), isset( forms_by_action( $frozen_tab )[ WPCPM_Mentors::ACTION_SYNC ] ), has( $frozen_tab, 'Sync mentors now' ), has( $frozen_tab, '<p>No sync has run yet.</p>' ) ),
+	array( true, false, false, true ) );
+ck( 'frozen, a stopped run: no Run anyway, and the card says the sync line',
+	array( has( $frozen_stopped_tab, 'Run anyway' ), isset( forms_by_action( $frozen_stopped_tab )[ WPCPM_Mentors::ACTION_ACCEPT ] ), has( $frozen_stopped_tab, esc_html( $freeze_line ) ) ),
+	array( false, false, true ) );
+$GLOBALS['freeze_sync_tabs']['mentors'] = $frozen_tab;
+
+// A hand-made post to Sync mentors now while frozen lands on the Sync tab with the sync line, and no run is started.
+three_mentors();
+manager( 976 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+$freeze_started = post_to( 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array( 'wpcpm_tab' => 'sync' ) );
+$freeze_landing = link_of( $freeze_started['redirect'] );
+$freeze_wrote   = isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] );
+$freeze_landed  = html_of( page_for( $freeze_landing[1] ) );
+ck( 'frozen, a hand-made post to Sync mentors now lands on the Sync tab with the sync line, and no run was started',
+	array( $freeze_landing, notices_in( $freeze_landed ), $freeze_wrote, WPCPM_Mentors_Sync::is_running() ),
+	array( $to_sync, '<div class="notice notice-info is-dismissible"><p>' . esc_html( $freeze_line ) . '</p></div>', false, false ) );
+
+three_mentors();
+manager( 977 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+update_option( WPCPM_Mentors_Sync::OPT_STATE, $freeze_stopped );
+$freeze_accepted = post_to( 'handle_accept', WPCPM_Mentors::ACTION_ACCEPT, array( 'wpcpm_tab' => 'sync' ) );
+$freeze_landing  = link_of( $freeze_accepted['redirect'] );
+$freeze_state    = get_option( WPCPM_Mentors_Sync::OPT_STATE );
+$freeze_landed   = html_of( page_for( $freeze_landing[1] ) );
+ck( 'frozen, a hand-made post to Run anyway on a stopped run lands on the Sync tab with the sync line, and the run keeps its guard',
+	array( $freeze_landing, notices_in( $freeze_landed ), $freeze_state ),
+	array( $to_sync, '<div class="notice notice-info is-dismissible"><p>' . esc_html( $freeze_line ) . '</p></div>', $freeze_stopped ) );
+// The freeze lifted between the press and the drawing of the page it lands on: no notice is drawn, rather than one with
+// nothing in it.
+three_mentors();
+manager( 978 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+$freeze_lifted_press = post_to( 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array( 'wpcpm_tab' => 'sync' ) );
+delete_option( 'wpcpm_people_freeze' );
+$freeze_lifted_page = html_of( page_for( link_of( $freeze_lifted_press['redirect'] )[1] ) );
+ck( 'a press refused under the freeze, the freeze lifted before the page is drawn: the Sync tab draws no notice, and none empty',
+	array( notices_in( $freeze_lifted_page ), has( $freeze_lifted_page, '<p></p>' ), isset( forms_by_action( $freeze_lifted_page )[ WPCPM_Mentors::ACTION_SYNC ] ) ),
+	array( '', false, true ) );
+
+// Confirm on a waiting match writes a mentor's account (the record ID, the role, the waiting entry, an invitation):
+// under the freeze it does nothing, and lands with the Student Report Card's own line of the freeze.
+$freeze_card_line = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+$freeze_waiting   = array( 'recMENTOR0006' => array( 'name' => 'Rae Mentor', 'profile' => '', 'user_id' => 46, 'at' => 1700000000 ) );
+$freeze_confirm   = static function ( $uid, $lift ) use ( $freeze_waiting ) {
+	three_mentors();
+	mentor( 46, 'Rae Login', 'rae-example', array( WPCPM_Roles::ROLE_STUDENT ) );
+	WPCPM_Settings::$values = array( 'send_welcome_email' => true );
+	manager( $uid );
+	update_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED, $freeze_waiting );
+	update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+	$meta_before = isset( $GLOBALS['umeta'][46] ) ? $GLOBALS['umeta'][46] : array();
+	$out         = post_to( 'handle_confirm_match', WPCPM_Mentors::confirm_action( 'recMENTOR0006' ), array( 'record' => 'recMENTOR0006', 'wpcpm_tab' => 'sync' ) );
+	$wrote       = array(
+		( isset( $GLOBALS['umeta'][46] ) ? $GLOBALS['umeta'][46] : array() ) === $meta_before,
+		$GLOBALS['users'][46]->roles,
+		get_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED ),
+		WPCPM_Mail::queue(),
+	);
+	WPCPM_Settings::$values = array();
+	if ( $lift ) {
+		delete_option( 'wpcpm_people_freeze' );
+	}
+	$landing = link_of( $out['redirect'] );
+	return array( $landing, $wrote, notices_in( html_of( page_for( $landing[1] ) ) ) );
+};
+ck( 'frozen, a hand-made post to Confirm changes no meta, no role, no waiting entry, queues nothing, and lands on the Sync tab with the freeze\'s card line',
+	$freeze_confirm( 979, false ),
+	array( $to_sync, array( true, array( WPCPM_Roles::ROLE_STUDENT ), $freeze_waiting, array() ), '<div class="notice notice-info is-dismissible"><p>' . esc_html( $freeze_card_line ) . '</p></div>' ) );
+ck( 'and with the freeze lifted before the page is drawn, no notice is drawn',
+	$freeze_confirm( 980, true )[2],
+	'' );
+delete_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED );
+unset( $GLOBALS['freeze_opt'] );
+delete_option( 'wpcpm_people_freeze' );
+delete_option( WPCPM_Mentors_Sync::OPT_STATE );
+
+echo "\n=== The site keeps the record (People R2) ===\n";
+
+// The reader and the switch's stamp, loaded here and not before: every check above ran without them.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+
+/**
+ * Put the site in the state a site-mode check reads: the setting as `$on` says and the switch's seventh step stamped
+ * at Monday 28 December 2026, 02:05 UTC. Called after `manager()`, which empties the options.
+ *
+ * @param bool $on Whether the site keeps the record.
+ */
+function m_site( $on ) {
+	WPCPM_Settings::$values = array( 'people_on_site' => $on );
+	update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+}
+
+/**
+ * The Mentors screen's Sync tab for a fresh Administrator, the setting as `$on` says, and a run's state and a last
+ * error when given.
+ *
+ * @param int    $uid   The Administrator.
+ * @param bool   $on    Whether the site keeps the record.
+ * @param array  $state The run's state; none when empty.
+ * @param string $error The last run's error; none when empty.
+ * @return string The markup.
+ */
+function m_site_sync_tab( $uid, $on, array $state = array(), $error = '' ) {
+	three_mentors();
+	manager( $uid );
+	m_site( $on );
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Mentors_Sync::OPT_STATE, $state );
+	}
+
+	if ( '' !== $error ) {
+		update_option( WPCPM_Mentors_Sync::OPT_ERROR, $error );
+	}
+
+	$html                   = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	WPCPM_Settings::$values = array();
+
+	return $html;
+}
+
+ck( 'the setting off, with the reader and the switch loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( m_site_sync_tab( 990, false ) ), md5( m_site_sync_tab( 991, false, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+$site_line        = "The site keeps the students' and mentors' record since Monday 28 December, 02:05\u{00A0}UTC, so this sync reads nothing.";
+$site_notice      = '<div class="notice notice-info is-dismissible"><p>' . esc_html( $site_line ) . '</p></div>';
+$site_tab         = m_site_sync_tab( 992, true );
+$site_stopped_tab = m_site_sync_tab( 993, true, $freeze_stopped, $stop_sentence );
+ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync mentors now was, and posts nothing',
+	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Mentors::ACTION_SYNC ] ), has( $site_tab, 'Sync mentors now' ), has( $site_tab, '<p>No sync has run yet.</p>' ) ),
+	array( true, false, false, true ) );
+ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
+	array( has( $site_stopped_tab, 'Run anyway' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Mentors::ACTION_ACCEPT ] ), has( $site_stopped_tab, 'Last sync error:' ), has( $site_stopped_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Mentors::ACTION_SYNC ] ) ),
+	array( false, false, false, true, false ) );
+
+// The names still unread ask for a sync, which no longer runs: in site mode that warning is not drawn; a last error
+// that is not a stop is.
+three_mentors();
+manager( 994 );
+m_site( true );
+$GLOBALS['umeta'][11][ WPCPM_Mentors_Sync::META_MENTEES ] = array( array( 'name' => 'Sam Student', 'institution' => 'recINST0000000001' ) );
+update_option( WPCPM_Mentors_Sync::OPT_ERROR, 'Airtable answered 401.' );
+$site_names_tab = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+WPCPM_Settings::$values = array();
+ck( 'in site mode the warning that names are still unread, which asks for a sync, is not drawn, and a last error that is not a stop is',
+	array( has( $site_names_tab, 'have not been read yet' ), has( $site_names_tab, '<strong>Last sync error:</strong> Airtable answered 401.' ) ),
+	array( false, true ) );
+$GLOBALS['site_sync_tabs']['mentors']         = $site_tab;
+$GLOBALS['site_sync_tabs']['mentors-stopped'] = $site_stopped_tab;
+
+/**
+ * A hand-made post to one of the Sync tab's handlers in site mode, the page it lands on drawn with the setting as
+ * `$on_after` says.
+ *
+ * @param int    $uid      The Administrator.
+ * @param string $method   The handler.
+ * @param string $action   Its action.
+ * @param array  $state    The run's state; none when empty.
+ * @param bool   $on_after Whether the setting is on when the page is drawn.
+ * @param bool   $frozen   Whether the record is frozen too.
+ * @return array{0: array, 1: string, 2: mixed, 3: string} Where it landed, its notice, the run's state after, the page.
+ */
+function m_site_press( $uid, $method, $action, array $state = array(), $on_after = true, $frozen = false ) {
+	three_mentors();
+	manager( $uid );
+	m_site( true );
+
+	if ( $frozen ) {
+		update_option( 'wpcpm_people_freeze', array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 ) );
+	}
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Mentors_Sync::OPT_STATE, $state );
+	}
+
+	$pressed = post_to( $method, $action, array( 'wpcpm_tab' => 'sync' ) );
+	$landing = link_of( $pressed['redirect'] );
+	$after   = get_option( WPCPM_Mentors_Sync::OPT_STATE );
+
+	WPCPM_Settings::$values = array( 'people_on_site' => $on_after );
+	$page                   = html_of( page_for( $landing[1] ) );
+	WPCPM_Settings::$values = array();
+	delete_option( 'wpcpm_people_freeze' );
+
+	return array( $landing, notices_in( $page ), $after, $page );
+}
+
+$site_pressed = m_site_press( 995, 'handle_sync', WPCPM_Mentors::ACTION_SYNC );
+ck( 'in site mode a hand-made post to Sync mentors now lands on the Sync tab with the site\'s line, and no run was started',
+	array( $site_pressed[0], $site_pressed[1], $site_pressed[2], WPCPM_Mentors_Sync::is_running() ),
+	array( $to_sync, $site_notice, false, false ) );
+$site_pressed = m_site_press( 996, 'handle_accept', WPCPM_Mentors::ACTION_ACCEPT, $freeze_stopped );
+ck( 'in site mode a hand-made post to Run anyway on a stopped run lands on the Sync tab with the site\'s line, and the run keeps its guard',
+	array( $site_pressed[0], $site_pressed[1], $site_pressed[2] ),
+	array( $to_sync, $site_notice, $freeze_stopped ) );
+$site_pressed = m_site_press( 997, 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array(), true, true );
+ck( 'frozen and in site mode at once, a post to Sync mentors now lands on the site\'s line, not the freeze\'s',
+	array( $site_pressed[1], has( $site_pressed[3], 'frozen for the move' ) ),
+	array( $site_notice, false ) );
+$site_pressed = m_site_press( 998, 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array(), false );
+ck( 'a press refused in site mode, the setting off again before the page is drawn: the Sync tab draws no notice, and none empty',
+	array( $site_pressed[1], has( $site_pressed[3], '<p></p>' ), isset( forms_by_action( $site_pressed[3] )[ WPCPM_Mentors::ACTION_SYNC ] ) ),
+	array( '', false, true ) );
+
+// The poll's tick in site mode runs no slice: a run left going ends itself as a cancel ends it, and nothing is flashed.
+three_mentors();
+manager( 999 );
+m_site( true );
+update_option( WPCPM_Mentors_Sync::OPT_STATE, $going_state );
+$site_ticked = tick_now();
+WPCPM_Settings::$values = array();
+ck( 'in site mode the poll\'s tick runs no slice: the run going is ended, nothing is flashed, and the answer says it is not running',
+	array( $site_ticked['data']['running'] ?? null, get_option( WPCPM_Mentors_Sync::OPT_STATE ), get_user_meta( 999, WPCPM_Flash::META, true ) ),
+	array( false, false, '' ) );
+
+// A waiting match came from Airtable's Mentors table: once the site keeps the record, Confirm would give the account
+// the Mentor role and an Airtable record ID as its key with no mentor record behind them. In site mode a hand-made post
+// does nothing and lands on the site's line, asked before the freeze; the Needs confirming card is not drawn, and the
+// waiting matches are kept for the way back.
+$site_confirm = static function ( $uid, $on, $frozen ) use ( $freeze_waiting ) {
+	three_mentors();
+	mentor( 46, 'Rae Login', 'rae-example', array( WPCPM_Roles::ROLE_STUDENT ) );
+	manager( $uid );
+	m_site( $on );
+	WPCPM_Settings::$values['send_welcome_email'] = true;
+	update_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED, $freeze_waiting );
+	if ( $frozen ) {
+		update_option( 'wpcpm_people_freeze', array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 ) );
+	}
+	$meta_before = isset( $GLOBALS['umeta'][46] ) ? $GLOBALS['umeta'][46] : array();
+	$out         = post_to( 'handle_confirm_match', WPCPM_Mentors::confirm_action( 'recMENTOR0006' ), array( 'record' => 'recMENTOR0006', 'wpcpm_tab' => 'sync' ) );
+	$wrote       = array(
+		( isset( $GLOBALS['umeta'][46] ) ? $GLOBALS['umeta'][46] : array() ) === $meta_before,
+		$GLOBALS['users'][46]->roles,
+		get_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED ),
+		WPCPM_Mail::queue(),
+	);
+	$landing = link_of( $out['redirect'] );
+	$page    = html_of( page_for( $landing[1] ) );
+	WPCPM_Settings::$values = array();
+	delete_option( 'wpcpm_people_freeze' );
+	return array( $landing, $wrote, notices_in( $page ) );
+};
+$site_untouched = array( true, array( WPCPM_Roles::ROLE_STUDENT ), $freeze_waiting, array() );
+ck( 'in site mode a hand-made post to Confirm changes no meta, no role, no waiting entry, queues nothing, and lands on the Sync tab with the site\'s line',
+	$site_confirm( 1001, true, false ),
+	array( $to_sync, $site_untouched, $site_notice ) );
+ck( 'frozen and in site mode at once, Confirm lands on the site\'s line, not the freeze\'s',
+	$site_confirm( 1002, true, true ),
+	array( $to_sync, $site_untouched, $site_notice ) );
+$site_confirmed_off = $site_confirm( 1003, false, false );
+ck( 'with the setting off, Confirm links the account as before: the Mentor role given and the match no longer waiting',
+	array( in_array( WPCPM_Roles::ROLE_MENTOR, $site_confirmed_off[1][1], true ), $site_confirmed_off[1][2] ),
+	array( true, array() ) );
+
+$site_card = static function ( $uid, $on ) use ( $freeze_waiting ) {
+	three_mentors();
+	mentor( 46, 'Rae Login', 'rae-example', array( WPCPM_Roles::ROLE_STUDENT ) );
+	manager( $uid );
+	m_site( $on );
+	update_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED, $freeze_waiting );
+	$html = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	WPCPM_Settings::$values = array();
+	return array( $html, get_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED ) );
+};
+list( $site_card_on, $site_kept ) = $site_card( 1004, true );
+list( $site_card_off )            = $site_card( 1005, false );
+ck( 'in site mode the Needs confirming card is not drawn and posts nothing, and the waiting matches are kept',
+	array( has( $site_card_on, 'Needs confirming' ), has( $site_card_on, '<input type="hidden" name="action" value="' . WPCPM_Mentors::ACTION_CONFIRM_MATCH . '" />' ), $site_kept ),
+	array( false, false, $freeze_waiting ) );
+ck( 'with the setting off the Needs confirming card is drawn as before, with its Confirm',
+	array( has( $site_card_off, '<h2>Needs confirming</h2>' ), has( $site_card_off, '<input type="hidden" name="action" value="' . WPCPM_Mentors::ACTION_CONFIRM_MATCH . '" />' ) ),
+	array( true, true ) );
+$GLOBALS['site_sync_tabs']['mentors-waiting'] = $site_card_on;
+delete_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED );
+
+// The count of mentors made from applications whose Mentors row is not written yet: once the site keeps the record
+// nothing is owed to Airtable, and the button the warning points to is not offered, so it is neither drawn nor
+// counted, and counting settles no row from this screen. An active application of Źdźbło Łąkowe, account 41, whose
+// row is unwritten and whose account is stamped as waiting for it; counting settles it, as the real count may.
+$unwritten_tab = static function ( $uid, $on, $frozen, $count = 1 ) {
+	three_mentors();
+	mentor( 41, 'Źdźbło Łąkowe', 'zdzblo-example', array( WPCPM_Roles::ROLE_MENTOR ) );
+	$GLOBALS['users'][41]->user_email                                 = 'zdzblo@example.org';
+	$GLOBALS['umeta'][41][ WPCPM_Mentor_Provision::USER_ROW_PENDING ] = 1798400000;
+	manager( $uid );
+	m_site( $on );
+	if ( $frozen ) {
+		update_option( 'wpcpm_people_freeze', array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 ) );
+	}
+	$GLOBALS['application_events']      = array( 'activated' );
+	WPCPM_Mentor_Activation::$unwritten = $count;
+	WPCPM_Mentor_Activation::$counted   = 0;
+	WPCPM_Mentor_Activation::$settles   = static function () {
+		unset( $GLOBALS['umeta'][41][ WPCPM_Mentor_Provision::USER_ROW_PENDING ] );
+		$GLOBALS['application_events'][] = 'settled';
+	};
+	$meta_before = $GLOBALS['umeta'][41];
+	$html        = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	$after       = array( $GLOBALS['umeta'][41] === $meta_before, $GLOBALS['application_events'], WPCPM_Mentor_Activation::$counted );
+
+	WPCPM_Mentor_Activation::$unwritten = 0;
+	WPCPM_Mentor_Activation::$settles   = null;
+	WPCPM_Settings::$values             = array();
+	delete_option( 'wpcpm_people_freeze' );
+
+	return array( $html, $after );
+};
+$unwritten_warning = static function ( $html ) {
+	preg_match_all( '#<div class="notice notice-warning"><p>[^<]*no Airtable row yet\..*?</p></div>#s', (string) $html, $found );
+	return $found[0];
+};
+$unwritten_line = '<div class="notice notice-warning"><p>1 mentor made from an application has no Airtable row yet. <a href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&#038;tab=queue&#038;mapp_view=active">Write the Airtable row again is on each, under Activated on the Waiting for review tab.</a></p></div>';
+
+list( $unwritten_off, $unwritten_off_after ) = $unwritten_tab( 1006, false, false );
+ck( 'with the setting off the Sync tab says how many mentors made from applications have no Airtable row yet, and links the Activated view, as before',
+	array( $unwritten_warning( $unwritten_off ), $unwritten_off_after[2] ),
+	array( array( $unwritten_line ), 1 ) );
+// Taken on the code as it stood before site mode reached this count, and pinned.
+ck( 'and the tab is the one drawn before site mode reached the count, byte for byte', md5( $unwritten_off ), '90dd4813ce1c8d02cdce9b9d5601f894' );
+
+list( $unwritten_site, $unwritten_site_after ) = $unwritten_tab( 1007, true, false );
+list( $unwritten_none )                        = $unwritten_tab( 1007, true, false, 0 );
+ck( 'in site mode the Sync tab draws neither the sentence nor its link, counts nothing, and settles nothing: the account\'s stamp and the application\'s events as before',
+	array( has( $unwritten_site, 'no Airtable row yet' ), has( $unwritten_site, 'Write the Airtable row again' ), $unwritten_site_after ),
+	array( false, false, array( true, array( 'activated' ), 0 ) ) );
+ck( 'and the rest of the tab is its site-mode drawing, byte for byte', $unwritten_site === $unwritten_none, true );
+
+list( $unwritten_frozen ) = $unwritten_tab( 1008, false, true );
+ck( 'frozen with the setting off, the warning is drawn as with the setting off', $unwritten_warning( $unwritten_frozen ), array( $unwritten_line ) );
+// The whole tab: frozen with the setting off, it is the setting-off drawing with the freeze's line, once, in place of
+// the Sync mentors now form, and nothing else changed.
+preg_match_all( '#<form method="post" action="[^"]*admin-post\.php">(?:(?!</form>).)*name="action" value="' . preg_quote( WPCPM_Mentors::ACTION_SYNC, '#' ) . '".*?</form>#s', $unwritten_off, $unwritten_sync_form );
+ck( 'frozen with the setting off, the whole Sync tab is the setting-off drawing, the freeze\'s line in place of Sync mentors now and nothing else changed',
+	array( count( $unwritten_sync_form[0] ), substr_count( $unwritten_frozen, '<p>' . esc_html( $freeze_line ) . '</p>' ), str_replace( '<p>' . esc_html( $freeze_line ) . '</p>', $unwritten_sync_form[0][0] ?? '', $unwritten_frozen ) === $unwritten_off ),
+	array( 1, 1, true ) );
+delete_option( WPCPM_Mentors_Sync::OPT_STATE );
+delete_option( WPCPM_Mentors_Sync::OPT_ERROR );
+delete_option( WPCPM_People_Switch::OPT_STEPS );
+
+echo "\n=== The site keeps the record: the accounts a mentor list is read from ===\n";
+
+// What this section changes, put back at its end.
+$kept_site = array( $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['reads'], $GLOBALS['queries'], WPCPM_Settings::$values );
+
+// The views' one scan of the mentor records, stood in only when the real class is not loaded; each read is counted.
+if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
+	class WPCPM_People_Views {
+		public static function build_list() {
+			$GLOBALS['site_reads'][] = 'build_list';
+			return array( 'built' => 0, 'enrollments' => array(), 'mentors' => $GLOBALS['site_mentors'] );
+		}
+		public static function list_view() {
+			$GLOBALS['site_reads'][] = 'list_view';
+			return array( 'built' => 0, 'enrollments' => array(), 'mentors' => $GLOBALS['site_mentors'] );
+		}
+		public static function account_keys_for( $user_id ) { return array(); }
+	}
+}
+
+/**
+ * One mentor record's row, as the list view holds it.
+ *
+ * @param string $key   The key.
+ * @param int    $user  The account, 0 for none.
+ * @param string $state `active` or `inactive`.
+ * @return array
+ */
+function mentor_list_row( $key, $user, $state ) {
+	return array( 'key' => $key, 'post_id' => 1, 'user_id' => $user, 'name' => '', 'email' => '', 'state' => $state, 'country' => '', 'since' => '' );
+}
+
+/**
+ * The real mentors dashboard's `all_mentors()`, which this suite stands in for: the file's own class, read from the
+ * plugin and declared once under another name, so the answer is the product's.
+ *
+ * @return int[] The accounts' IDs, in the order given.
+ */
+function real_all_mentors() {
+	if ( ! class_exists( 'WPCPM_Mentors_Dashboard_Real', false ) ) {
+		$source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-dashboard.php' );
+		$source = (string) preg_replace( '/^<\?php/', '', $source, 1 );
+		eval( str_replace( 'class WPCPM_Mentors_Dashboard {', 'class WPCPM_Mentors_Dashboard_Real {', $source ) );
+	}
+
+	return array_map(
+		static function ( $user ) {
+			return $user->ID;
+		},
+		WPCPM_Mentors_Dashboard_Real::all_mentors()
+	);
+}
+
+$GLOBALS['site_reads']   = array();
+$GLOBALS['users']        = isset( $GLOBALS['users'][ $GLOBALS['uid'] ] ) ? array( $GLOBALS['uid'] => $GLOBALS['users'][ $GLOBALS['uid'] ] ) : array();
+$GLOBALS['umeta']        = array();
+$GLOBALS['site_mentors'] = array(
+	'mntSITE0000000001' => mentor_list_row( 'mntSITE0000000001', 61, 'active' ),
+	'mntSITE0000000002' => mentor_list_row( 'mntSITE0000000002', 62, 'inactive' ),
+	'mntSITE0000000004' => mentor_list_row( 'mntSITE0000000004', 64, 'active' ),
+	'mntSITE0000000005' => mentor_list_row( 'mntSITE0000000005', 0, 'active' ),
+	'mntSITE0000000006' => mentor_list_row( 'mntSITE0000000006', 99, 'active' ),
+);
+// 61 and 62 hold records and the stamp, 63 holds the Mentor role and no record, 64 is an Administrator holding a record.
+$GLOBALS['users'][61] = new WP_User( 61, 'Ana Site', array( WPCPM_Roles::ROLE_MENTOR ) );
+$GLOBALS['users'][62] = new WP_User( 62, 'Bo Site', array( WPCPM_Roles::ROLE_MENTOR ) );
+$GLOBALS['users'][63] = new WP_User( 63, 'Cal Site', array( WPCPM_Roles::ROLE_MENTOR ) );
+$GLOBALS['users'][64] = new WP_User( 64, 'Dee Site', array( 'administrator' ) );
+$GLOBALS['umeta'][61][ WPCPM_Mentors_Sync::META_RECORD_ID ] = 'recSTALE000000061';
+$GLOBALS['umeta'][64][ WPCPM_Mentors_Sync::META_RECORD_ID ] = 'mntSITE0000000004';
+$GLOBALS['umeta'][65][ WPCPM_Mentors_Sync::META_RECORD_ID ] = 'mntSITE0000000007';
+$GLOBALS['users'][65] = new WP_User( 65, 'Eli Site', array( 'subscriber' ) );
+
+WPCPM_Settings::$values = array();
+ck( 'the setting off: the accounts with the Mentor role or a stamp, by display name, as before (61, 62, 63, 64, 65), and no record is read',
+	array( real_all_mentors(), $GLOBALS['site_reads'] ),
+	array( array( 61, 62, 63, 64, 65 ), array() ) );
+
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$GLOBALS['site_reads']  = array();
+ck( 'in site mode the accounts are those of the live mentor records, active or not (61, 62, 64), and neither 63 who holds the role and no record, 65 who holds a stamp and no record, a record with no account, nor an account that is gone',
+	real_all_mentors(),
+	array( 61, 62, 64 ) );
+ck( 'the mentor records are read once, and the accounts are primed with one cache_users(), for the accounts the records name',
+	array( $GLOBALS['site_reads'], array_values( array_filter( $GLOBALS['reads'], static function ( $read ) { return 0 === strpos( $read, 'cache ' ); } ) ) ),
+	array( array( 'build_list' ), array( 'cache 61,62,64,99' ) ) );
+$GLOBALS['users'][64]->display_name = 'Abe Site';
+$GLOBALS['users'][62]->display_name = 'Ana Site';
+ck( 'by display name, then by ID: 64, then the two named alike by their IDs, 61 and 62', real_all_mentors(), array( 64, 61, 62 ) );
+$GLOBALS['site_mentors'] = array();
+ck( 'a site with no mentor record lists nobody, whoever holds the role', real_all_mentors(), array() );
+
+$GLOBALS['users']       = $kept_site[0];
+$GLOBALS['umeta']       = $kept_site[1];
+$GLOBALS['opts']        = $kept_site[2];
+$GLOBALS['reads']       = $kept_site[3];
+$GLOBALS['queries']     = $kept_site[4];
+WPCPM_Settings::$values = $kept_site[5];
 
 echo "\n";
 ck( 'and nothing asked a stand-in for anything it does not model', $GLOBALS['unmodeled'], array() );

@@ -459,6 +459,12 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 *               be read, so the line is left off rather than guessed.
 	 */
 	public static function schema_line( array $definition ) {
+		// Once the site keeps the students' and mentors' record a question needs no column, and the line is not drawn:
+		// no client is made and Airtable is not asked.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return array();
+		}
+
 		$settings = WPCPM_Settings::get();
 		$reports  = isset( $settings['reports_table'] ) ? (string) $settings['reports_table'] : '';
 		$client   = new WPCPM_Airtable();
@@ -640,6 +646,8 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 					'preflight' => WPCPM_Track_Publish::preflight( $publish ),
 					'checklist' => WPCPM_Track_Publish::checklist( $publish ),
 					'can_make'  => WPCPM_Settings::has_schema_token(),
+					// The saved definition's key, which the commands the screen names in site mode take.
+					'key'       => isset( $held['key'] ) ? (string) $held['key'] : '',
 					'url'       => $this->admin_url(),
 					'flash'     => $flash,
 				)
@@ -801,7 +809,9 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		// lessons, which point at no course until the copy has one; the question's screen says so.
 		// No partners either, for the same reason: a partner co-brands the track it chose, not
 		// every copy made of it; and so no partners' narrative, which is written to those partners.
-		unset( $definition['course_url'], $definition['learn_course_id'], $definition['hours_target'], $definition['sponsors'], $definition['partners_narrative'] );
+		// No certificate rule: its hours would be refused on a copy with no hours target, and the
+		// rule is for the original's own code.
+		unset( $definition['course_url'], $definition['learn_course_id'], $definition['hours_target'], $definition['sponsors'], $definition['partners_narrative'], $definition['certificate'] );
 
 		// Checked as a track with nothing locked to it, which is what a copy is, so a status
 		// another track already holds is refused before a draft nobody asked for exists.
@@ -1662,6 +1672,17 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 			);
 		}
 
+		// Once the site keeps the record nothing is made in Airtable, so the flash says the track is live and no more.
+		if ( self::site_mode() ) {
+			$this->redirect_back(
+				array(
+					'status'  => 'success',
+					'message' => __( 'The track is live.', 'wpcredits-program-manager' ),
+				),
+				array( 'wpcpm_publish' => $track )
+			);
+		}
+
 		$made = count( $done['created'] );
 
 		$this->redirect_back(
@@ -1696,9 +1717,20 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 		// the screen shows the state the press changed.
 		$this->report(
 			WPCPM_Track_Publish::take_down( $track, get_current_user_id() ),
-			__( 'The track is a draft again. Nothing was changed in Airtable, and its status is still in "Currently mentoring".', 'wpcredits-program-manager' ),
+			self::site_mode()
+				? __( 'The track is a draft again, and its status is still in "Currently mentoring".', 'wpcredits-program-manager' )
+				: __( 'The track is a draft again. Nothing was changed in Airtable, and its status is still in "Currently mentoring".', 'wpcredits-program-manager' ),
 			array( 'wpcpm_publish' => $track )
 		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (release 2). False when the reader is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -1761,6 +1793,7 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 */
 	public function handle_tick() {
 		$this->verify( self::ACTION_TICK );
+		$this->refuse_ticks_on_site();
 
 		$this->ticked( true );
 	}
@@ -1770,8 +1803,30 @@ class WPCPM_Track_Builder extends WPCPM_Tool {
 	 */
 	public function handle_untick() {
 		$this->verify( self::ACTION_UNTICK );
+		$this->refuse_ticks_on_site();
 
 		$this->ticked( false );
+	}
+
+	/**
+	 * Once the site keeps the record the checklist is not drawn, so a tick or its Undo can only come from a page
+	 * drawn before the switch: it is refused before anything is written, as the check against Airtable is. A tick
+	 * taken then could be neither seen nor taken back, and an Undo would delete a flag the way back reads.
+	 *
+	 * @return void
+	 */
+	private function refuse_ticks_on_site() {
+		if ( ! self::site_mode() ) {
+			return;
+		}
+
+		$this->redirect_back(
+			array(
+				'status'  => 'error',
+				'message' => __( 'The site keeps the students\' and mentors\' record now, so this list is no longer used. Nothing was changed.', 'wpcredits-program-manager' ),
+			),
+			array( 'wpcpm_publish' => WPCPM_Request::posted_id( 'track' ) )
+		);
 	}
 
 	/**

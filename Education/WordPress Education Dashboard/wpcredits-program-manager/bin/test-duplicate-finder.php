@@ -207,7 +207,9 @@ class WPCPM_Roles {
 }
 /** Airtable, as the suite holds it in $GLOBALS['base']. The scan reads whole tables. */
 class WPCPM_Airtable {
-	public function __construct( $settings = null ) {}
+	/** How many clients were made: the retired page and a copy opened in site mode make none. */
+	public static $made = 0;
+	public function __construct( $settings = null ) { ++self::$made; }
 	public function fetch_page( $table, array $args = array() ) {
 		return array( 'records' => isset( $GLOBALS['base'][ $table ] ) ? $GLOBALS['base'][ $table ] : array(), 'offset' => null );
 	}
@@ -218,6 +220,8 @@ class WPCPM_Settings {
 	public static function is_connected() { return $GLOBALS['connected']; }
 	// The fingerprints a settings form carries (1.123.58): none here, the screen's own suite reads them.
 	public static function drawn_fields( $scope ) { return ''; }
+	/** The reader's one setting, `people_on_site`, from `$GLOBALS['on_site']`: off unless a check turns it on. */
+	public static function get_value( $key, $fallback = null ) { return 'people_on_site' === $key ? ! empty( $GLOBALS['on_site'] ) : $fallback; }
 }
 class WPCPM_Students_Sync {
 	const EVERY_THREE_HOURS = 'wpcpm_three_hours';
@@ -271,6 +275,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-delete.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
+// The reader, the freeze and the UTC form the freeze's line writes its time in: the setting off and nothing frozen in
+// every block but the one about them.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 
 $fails = 0;
 $total = 0;
@@ -687,11 +696,126 @@ $GLOBALS['uid'] = 25;
 WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'delete-running' ) );
 ck( 'a Delete pressed while another delete ran: nothing was deleted, and what to do (DUPLICATES-1)', has( page(), '<div class="notice notice-warning is-dismissible"><p>Nothing was deleted: another delete was running. Review the selection again once it has finished.</p>' ), true );
 
+$GLOBALS['uid'] = 27;
+WPCPM_Flash::set(
+	WPCPM_Duplicate_Finder::FLASH,
+	array(
+		'status'  => 'deleted',
+		'deleted' => array( 'students' => 0, 'reports' => 0, 'feedback' => 1 ),
+		'refused' => array( array( 'key' => $ada, 'table' => 'reports', 'id' => rid( 'repold' ), 'code' => 'frozen' ) ),
+		'detail'  => '',
+		'until'   => gmmktime( 12, 0, 0, 10, 11, 2026 ),
+	)
+);
+ck( 'a delete the freeze stopped between batches: what went, and each row not sent with its reason, letter for letter',
+	has( page(), '<li>Students Reports ' . rid( 'repold' ) . ': Not deleted: the students&#039; and mentors&#039; record was frozen for the move before this row&#039;s turn.</li>' ), true );
+
 $GLOBALS['uid'] = 26;
 WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'refs-failed' ) );
 ck( 'a Delete whose read of the site\'s references failed: nothing was deleted, and why (DUPLICATES-3)', has( page(), '<div class="notice notice-error is-dismissible"><p>Nothing was deleted: the site could not read which of its records point at these rows, so they could not be checked again.</p>' ), true );
 $GLOBALS['uid']    = 1;
 $GLOBALS['switch'] = true;
+
+/* ---- frozen, and once the site keeps the record --------------------------------------------- */
+
+echo "\n=== While the record is frozen, and once the site keeps it ===\n";
+
+$frozen_line = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+$retired     = "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them.";
+$freeze      = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+
+// A user of their own for each press, because a flash is read once per user and request.
+$GLOBALS['uid']                              = 31;
+$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = $freeze;
+$_POST                                       = array( 'wpcpm_students' => array( $ada ) );
+$out                                         = door( array( $finder, 'handle_delete' ) );
+$_POST                                       = array();
+$html                                        = page();
+ck( 'a Delete pressed while the record is frozen comes back to the screen, whose notice is the freeze\'s line for a press that typed nothing, letter for letter',
+	array( $out, has( $html, '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $frozen_line ) . '</p></div>' ), substr_count( $html, 'saving comes back by' ) ),
+	array( 'redirect ' . $url, true, 1 ) );
+ck( 'and nothing was deleted: the student is still on the list', has( $html, '<input type="checkbox" name="wpcpm_students[]" value="' . $ada . '"' ), true );
+
+$GLOBALS['uid'] = 32;
+WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'frozen' ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+ck( 'a frozen notice whose freeze was lifted before the page is drawn is not drawn, empty or otherwise', has( page(), 'is-dismissible' ), false );
+
+$GLOBALS['uid']     = 33;
+$GLOBALS['on_site'] = true;
+$site_list          = page();
+ck( 'in site mode the tool draws its heading and the retired sentence, letter for letter, and nothing else: no Settings section, no Scan now, no list, no log',
+	$site_list,
+	'<div class="wrap wpcpm-wrap wpcpm-duplicates"><h1>Student Duplicate Finder</h1><p>' . esc_html( $retired ) . '</p></div>' );
+$GLOBALS['site_pictures']['duplicate-finder'] = $site_list;
+
+$GLOBALS['uid']                              = 34;
+$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = $freeze;
+$_POST                                       = array( 'wpcpm_students' => array( $ada ) );
+$out                                         = door( array( $finder, 'handle_delete' ) );
+$_POST                                       = array();
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+$html = page();
+ck( 'a Delete pressed in site mode, frozen or not, comes back to the screen, which says the retired sentence once and nothing else',
+	array( $out, $html, WPCPM_Duplicates_Scan::report()['counts']['addresses'] ),
+	array( 'redirect ' . $url, $site_list, 3 ) );
+
+$GLOBALS['uid'] = 35;
+$out            = door( array( $finder, 'handle_scan' ) );
+$scan_flash     = WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH );
+ck( 'Scan now pressed in site mode starts nothing, leaves the outcome retired and not an error, and comes back to the retired sentence',
+	array( $out, $scan_flash, WPCPM_Duplicates_Scan::is_running(), page() ), array( 'redirect ' . $url, array( 'status' => 'retired' ), false, $site_list ) );
+
+ck( 'the Tools screen\'s line for the tool says it is retired, before it asks whether Airtable is connected',
+	array( $finder->status_line(), ( static function () { $GLOBALS['connected'] = false; $line = $GLOBALS['finder']->status_line(); $GLOBALS['connected'] = true; return $line; } )() ),
+	array( 'Retired.', 'Retired.' ) );
+
+// The log of deletes and its copies stay readable under the retired sentence for their thirty days.
+$GLOBALS['uid']        = 37;
+$site_copies           = array(
+	WPCPM_Duplicate_Vault::keep( 'students', record( 'sitelogone', '2026-01-07T10:00:00.000Z', array( 'Email' => 'one@example.test', 'Full Name' => 'One Example', 'Status' => 'Not moving forward' ) ), 7, time() ),
+	WPCPM_Duplicate_Vault::keep( 'reports', record( 'sitelogtwo', '2026-01-08T10:00:00.000Z', array( 'Email' => 'two@example.test', 'Name' => 'Two Example', 'Status' => 'Not moving forward' ) ), 7, time() ),
+);
+WPCPM_Duplicate_Vault::confirm( $site_copies );
+WPCPM_Airtable::$made = 0;
+$site_logged          = page();
+ck( 'with a log of two deletes the retired page draws the heading, the retired sentence, then both entries and their copy links, as the page draws them with the setting off',
+	array(
+		0 === strpos( $site_logged, '<div class="wrap wpcpm-wrap wpcpm-duplicates"><h1>Student Duplicate Finder</h1><p>' . esc_html( $retired ) . '</p><div class="wpcpm-card"><h2 id="wpcpm-dup-log-title">Deleted rows</h2>' ),
+		has( $site_logged, '<td><code>' . rid( 'sitelogone' ) . '</code></td><td>2026-01-07</td><td>Not moving forward</td>' ),
+		has( $site_logged, '<td><code>' . rid( 'sitelogtwo' ) . '</code></td><td>2026-01-08</td><td>Not moving forward</td>' ),
+		has( $site_logged, 'href="' . $url . '&wpcpm_copy=' . $site_copies[0] . '&_wpnonce=n-wpcpm_duplicates_view_' . $site_copies[0] . '"' ),
+		has( $site_logged, 'href="' . $url . '&wpcpm_copy=' . $site_copies[1] . '&_wpnonce=n-wpcpm_duplicates_view_' . $site_copies[1] . '"' ),
+	),
+	array( true, true, true, true, true ) );
+ck( 'and no form: nothing posts a scan, a review or a delete, and no Settings section, scan panel or list',
+	array( substr_count( $site_logged, '<form' ), has( $site_logged, 'wpcpm_duplicates_scan_now' ), has( $site_logged, 'wpcpm_review' ), has( $site_logged, 'wpcpm_duplicates_delete' ), has( $site_logged, 'id="settings"' ), has( $site_logged, '<h2>Scan</h2>' ), has( $site_logged, 'name="wpcpm_students[]"' ), WPCPM_Airtable::$made ),
+	array( 0, false, false, false, false, false, false, 0 ) );
+$GLOBALS['site_pictures']['duplicate-finder-log'] = $site_logged;
+
+$site_review = page( array(), array( 'wpcpm_review' => '1', 'wpcpm_students' => array( $ada ) ) );
+ck( 'a review posted from a page drawn before the switch draws the retired page, with no confirmation and no Delete button',
+	array( $site_review, has( $site_review, 'Confirm the delete' ), has( $site_review, 'wpcpm-duplicates__delete' ) ),
+	array( $site_logged, false, false ) );
+
+$site_view = page( array( 'wpcpm_copy' => (string) $site_copies[0] ) );
+ck( 'a copy opens in site mode as before, from the site\'s own sealed copy, Airtable asked nothing',
+	array( $GLOBALS['nonces'], has( $site_view, '<th scope="row">Email</th><td>one@example.test</td>' ), WPCPM_Airtable::$made ),
+	array( array( 'wpcpm_duplicates_view_' . $site_copies[0] ), true, 0 ) );
+
+foreach ( $site_copies as $site_copy ) {
+	wp_delete_post( $site_copy, true );
+}
+
+$GLOBALS['uid'] = 36;
+WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'retired' ) );
+$GLOBALS['on_site'] = false;
+ck( 'with the setting off the Tools screen\'s line is as before', 0 === strpos( $finder->status_line(), '3 duplicated students, read ' ), true );
+$html               = page();
+ck( 'a retired notice left from a press in site mode is not drawn once the setting is off again, and the tool is back whole',
+	array( has( $html, 'is-dismissible' ), has( $html, $retired ), has( $html, '<h2>Scan</h2>' ), has( $html, 'id="settings"' ) ),
+	array( false, false, true, true ) );
+$GLOBALS['uid'] = 1;
 
 /* ---- the log and View copy ------------------------------------------------------------------ */
 
@@ -816,6 +940,65 @@ ck( 'in the source, the four tables each open right after their box, which scrol
 $dup_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/duplicate-finder.css' );
 ck( 'the box scrolls sideways, positioned, as before', scroll_css_decls( $dup_css, '.wpcpm-duplicates__scroll' ), array( 'overflow-x' => 'auto', 'position' => 'relative' ) );
 ck( 'and draws wp-admin\'s focus ring when the keyboard reaches it, outside the box', scroll_css_decls( $dup_css, '.wpcpm-duplicates__scroll:focus-visible' ), array( 'border-radius' => '2px', 'box-shadow' => '0 0 0 var( --wp-admin-border-width-focus, 1.5px ) var( --wp-admin-theme-color, #3858e9 )', 'outline' => '2px solid transparent' ) );
+
+
+/* ---- the log's pending row and a copy, once the site keeps the record ---------------------- */
+
+echo "\n=== The log's pending row and a copy, once the site keeps the record ===\n";
+
+// The log as the screen draws it, from entries of fixed times, so the drawing is the same on every run: one delete
+// Airtable confirmed, with its copy, and one it did not.
+$dl_entries = array(
+	array( 'when' => 1790000000, 'by' => 7, 'table' => 'students', 'record' => rid( 'logkept' ), 'created' => '2026-01-05', 'status' => 'Not moving forward', 'state' => WPCPM_Duplicate_Vault::STATE_DELETED, 'expires' => 1792592000, 'copy' => 4401 ),
+	array( 'when' => 1790000060, 'by' => 7, 'table' => 'feedback', 'record' => rid( 'logwait' ), 'created' => '2026-01-06', 'status' => '', 'state' => WPCPM_Duplicate_Vault::STATE_PENDING, 'expires' => 1792592060, 'copy' => 4402 ),
+);
+$dl_record  = array(
+	'id'          => rid( 'logkept' ),
+	'createdTime' => '2026-01-05T10:00:00.000Z',
+	'fields'      => array( 'Email' => 'kept@example.test', 'Full Name' => 'Źdźbło Łąkowe', 'Status' => 'Not moving forward' ),
+);
+$dl_log     = new ReflectionMethod( 'WPCPM_Duplicate_Finder_Screen', 'render_log' );
+// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+if ( PHP_VERSION_ID < 80100 ) {
+	$dl_log->setAccessible( true );
+}
+$dl_draw    = static function ( $on ) use ( $dl_log, $dl_entries, $dl_record, $url ) {
+	$GLOBALS['on_site'] = $on;
+	ob_start();
+	$dl_log->invoke( null, $dl_entries, $url );
+	$log = ob_get_clean();
+	ob_start();
+	WPCPM_Duplicate_Finder_Screen::render_copy( 4401, $dl_record, $url );
+	$copy               = ob_get_clean();
+	$GLOBALS['on_site'] = false;
+
+	return array( $log, $copy );
+};
+
+list( $dl_off_log, $dl_off_copy ) = $dl_draw( false );
+ck( 'off: the log with one pending and one deleted entry, and a copy, are today\'s drawings, byte for byte',
+	array( md5( $dl_off_log ), md5( $dl_off_copy ), has( $dl_off_log, 'Airtable did not confirm this delete; the daily run checks it again.' ), has( $dl_off_copy, 'the Airtable automation' ) ),
+	array( '160300455123f9bb64232f370ebb4c29', '44c2c061e5cb3c633badbb43a540187f', true, true ) );
+
+list( $dl_site_log, $dl_site_copy ) = $dl_draw( true );
+$GLOBALS['site_pictures']['duplicate-finder-pending'] = $dl_site_log;
+$GLOBALS['site_pictures']['duplicate-finder-copy']    = $dl_site_copy;
+ck( 'site mode: the pending row\'s cell says the site no longer asks and the copy is erased after its 30 days, letter for letter, and the deleted row is drawn as before',
+	array(
+		has( $dl_site_log, '<td><code>' . rid( 'logwait' ) . '</code></td><td>2026-01-06</td><td></td><td>Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.</td>' ),
+		has( $dl_site_log, 'the daily run checks it again' ),
+		str_replace( 'Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.', 'Airtable did not confirm this delete; the daily run checks it again.', $dl_site_log ) === $dl_off_log,
+	),
+	array( true, false, true ) );
+ck( 'site mode: a copy says it is for reading only, letter for letter, and names no Airtable automation; the row is drawn as before',
+	array(
+		has( $dl_site_copy, '<p>Record ' . rid( 'logkept' ) . ', created 2026-01-05, as it was when it was deleted. The site keeps the students&#039; and mentors&#039; record now, so this copy is for reading only.</p>' ),
+		has( $dl_site_copy, 'the Airtable automation' ),
+		has( $dl_site_copy, '<th scope="row">Full Name</th><td>Źdźbło Łąkowe</td>' ),
+	),
+	array( true, false, true ) );
+ck( 'both site-mode drawings, pinned', array( md5( $dl_site_log ), md5( $dl_site_copy ) ), array( 'd1a8940cc2fd0f1c43dc70d1ed6e0488', '842303219d3ef1c0d6021e0d07ce2f09' ) );
+ck( 'and with the setting off again both are today\'s', $dl_draw( false ), array( $dl_off_log, $dl_off_copy ) );
 
 echo "\n=== Uninstall ===\n";
 

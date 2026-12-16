@@ -161,6 +161,14 @@ The **Student registrations** card: students who registered through the form on 
 
 Views: **All** (all but spam), **Waiting to be written**, **Could not be written**, **Spam**.
 
+Since 1.123.119, a view **Not confirmed yet** is added while the site keeps the record, while the record is frozen, or while an unconfirmed registration is still held. It lists registrations whose student has not followed the link in the email **Confirm the address of a student registration, to the student**. The link works for three days, and a registration never confirmed is deleted seven days after its link ends. Each row says one of these:
+- "The link works until" a time.
+- "Its link is not sent yet; the hourly run tries again until" a time.
+- "A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on" a day.
+- "It was not confirmed by" a time, then "this registration is deleted on" a day.
+- "The link ended on" a time, then "this registration is deleted on" a day.
+- "Its link could not be sent, so this registration cannot be confirmed. It is deleted on" a day. The student can send the form again.
+
 Rules:
 - Each registration shows its date, name, email address, institution and outcome.
 - Past 40 a day, the rest wait for the hourly job. A waiting one shows its tries and reason.
@@ -215,6 +223,7 @@ Step by step: [[A student is interested in a school that is not in the program]]
 
 - **Sync** warns while a mentor made from an application has no Airtable row. **Write the Airtable row again** is under **Activated**.
 - **Needs confirming** lists accounts matched to a mentor by username alone, each with **Confirm**.
+- Since 1.123.119, while the record is frozen for the move the **Sync** tab says "The record is frozen for the move since" a time "so this sync does not run.", and once the site keeps the record it says "The site keeps the students' and mentors' record since" a time "so this sync reads nothing." The students' **Sync** tab says the same.
 - The applications are described under Applications to mentor, below.
 
 Step by step: [[A mentor applied]]; [[A mentor's account waits under Needs confirming]]; [[Run a sync by hand and read its report]].

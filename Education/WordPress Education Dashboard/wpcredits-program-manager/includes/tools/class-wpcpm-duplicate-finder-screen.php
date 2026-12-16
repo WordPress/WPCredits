@@ -13,7 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Everything the finder prints: the list, the confirmation, a copy and the log.
  *
  * Kept apart from `WPCPM_Duplicate_Finder`, which decides what happens, so that each file does one
- * thing: every method here takes the facts it prints as arguments and reads nothing else.
+ * thing: every method here takes the facts it prints as arguments and reads nothing else, but for two states of
+ * release 2 read when the page is drawn, so that a notice worded by a state is never drawn once that state has gone:
+ * whether the site keeps the students' and mentors' record, and whether the record is frozen for the move.
  *
  * The rules speak in codes (`WPCPM_Duplicate_Rules`); the sentences are here, translated, and one
  * sentence serves a code wherever it is printed, so the list, the confirmation and the notice after
@@ -111,6 +113,7 @@ final class WPCPM_Duplicate_Finder_Screen {
 			'site'           => __( 'The site points at it now.', 'wpcredits-program-manager' ),
 			'changed'        => __( 'It changed since the scan.', 'wpcredits-program-manager' ),
 			'last-row'       => __( 'It is the last row this address has in the table.', 'wpcredits-program-manager' ),
+			'frozen'         => __( 'Not deleted: the students\' and mentors\' record was frozen for the move before this row\'s turn.', 'wpcredits-program-manager' ),
 		);
 
 		return isset( $sentences[ $code ] ) ? $sentences[ $code ] : '';
@@ -155,6 +158,22 @@ final class WPCPM_Duplicate_Finder_Screen {
 
 		echo '<div class="wrap wpcpm-wrap wpcpm-duplicates">';
 		printf( '<h1>%s</h1>', esc_html__( 'Student Duplicate Finder', 'wpcredits-program-manager' ) );
+
+		// Once the site keeps the record the tool is retired: its sentence in place of the scan and the list, then the
+		// log of deletes as it is drawn today, its copies readable for their thirty days, when it holds anything; nothing
+		// else of the tool. It is also what a press of Scan now or Delete comes back to, so the outcome of that press,
+		// `retired`, is drawn here once and not again as a notice above it.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			printf( '<p>%s</p>', esc_html( WPCPM_Duplicates_Scan::retired_sentence() ) );
+
+			if ( ! empty( $args['log'] ) ) {
+				self::render_log( (array) $args['log'], (string) $args['url'] );
+			}
+
+			echo '</div>';
+
+			return;
+		}
 
 		self::render_notice( is_array( $args['flash'] ) ? $args['flash'] : array() );
 
@@ -333,12 +352,19 @@ final class WPCPM_Duplicate_Finder_Screen {
 		if ( is_wp_error( $record ) ) {
 			printf( '<div class="notice notice-warning inline"><p>%s</p></div>', esc_html( $record->get_error_message() ) );
 		} else {
+			// Once the site keeps the students' and mentors' record nothing is typed back into Airtable, so the advice
+			// about its automation gives way to what the copy is for.
+			$said = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				/* translators: 1: record ID, 2: when the row was created. */
+				? __( 'Record %1$s, created %2$s, as it was when it was deleted. The site keeps the students\' and mentors\' record now, so this copy is for reading only.', 'wpcredits-program-manager' )
+				/* translators: 1: record ID, 2: when the row was created. */
+				: __( 'Record %1$s, created %2$s, as it was when it was deleted. There is no automatic restore: re-creating a Students row can make the Airtable automation build a new report and feedback pair, so type back only what is needed.', 'wpcredits-program-manager' );
+
 			printf(
 				'<p>%s</p>',
 				esc_html(
 					sprintf(
-						/* translators: 1: record ID, 2: when the row was created. */
-						__( 'Record %1$s, created %2$s, as it was when it was deleted. There is no automatic restore: re-creating a Students row can make the Airtable automation build a new report and feedback pair, so type back only what is needed.', 'wpcredits-program-manager' ),
+						$said,
 						(string) $record['id'],
 						substr( (string) $record['createdTime'], 0, 10 )
 					)
@@ -403,6 +429,17 @@ final class WPCPM_Duplicate_Finder_Screen {
 			case 'delete-running':
 				$type     = 'warning';
 				$sentence = __( 'Nothing was deleted: another delete was running. Review the selection again once it has finished.', 'wpcredits-program-manager' );
+				break;
+			case 'frozen':
+				// The freeze's line for a press that typed nothing, and '' once the freeze has been lifted before
+				// this drawing, when no notice is drawn. A `retired` outcome has no case: the retired page says it
+				// in site mode, and once the setting is off again it would say what no longer holds.
+				$type     = 'warning';
+				$sentence = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : '';
+
+				if ( '' === $sentence ) {
+					return;
+				}
 				break;
 			case 'nothing':
 				$type     = 'warning';
@@ -806,6 +843,9 @@ final class WPCPM_Duplicate_Finder_Screen {
 	 */
 	private static function render_log( array $entries, $url ) {
 		$names = self::table_names();
+		// Once the site keeps the record the daily purge asks Airtable nothing, so a delete it did not confirm stays
+		// unconfirmed and its copy is erased at its 30 days.
+		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
 		echo '<div class="wpcpm-card">';
 		printf( '<h2 id="wpcpm-dup-log-title">%s</h2>', esc_html__( 'Deleted rows', 'wpcredits-program-manager' ) );
@@ -839,7 +879,9 @@ final class WPCPM_Duplicate_Finder_Screen {
 					esc_html__( 'View copy', 'wpcredits-program-manager' )
 				);
 			} elseif ( WPCPM_Duplicate_Vault::STATE_PENDING === $entry['state'] ) {
-				$copy = esc_html__( 'Airtable did not confirm this delete; the daily run checks it again.', 'wpcredits-program-manager' );
+				$copy = $site
+					? esc_html__( 'Airtable did not confirm this delete. The site no longer asks, so the copy is erased after its 30 days.', 'wpcredits-program-manager' )
+					: esc_html__( 'Airtable did not confirm this delete; the daily run checks it again.', 'wpcredits-program-manager' );
 			} elseif ( ! empty( $entry['unconfirmed'] ) ) {
 				$copy = esc_html__( 'Erased after 30 days. Airtable never confirmed this delete, so the row may still be there.', 'wpcredits-program-manager' );
 			} else {

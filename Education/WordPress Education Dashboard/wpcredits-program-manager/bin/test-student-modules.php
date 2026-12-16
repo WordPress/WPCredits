@@ -128,7 +128,7 @@ class WPCPM_Students_Sync {
 // asked it to draw.
 class WPCPM_Dashboards {
 	public static function nothing_to_show( $a, $m ) { return 'nothing'; }
-	public static function render_switcher( array $args ) { $GLOBALS['switcher'] = $args; }
+	public static function render_switcher( array $args ) { $GLOBALS['switcher'] = $args; echo empty( $GLOBALS['switcher_marker'] ) ? '' : '<!-- switcher -->'; }
 }
 class WPCPM_Two_Factor { public static function prompt( $u ) {} }
 // The language switcher has its own suite (bin/test-language.php); here it prints nothing.
@@ -177,6 +177,10 @@ class WPCPM_Student_Report_Form {
 	// Nothing for a row the check marks `no_hours`, as the real box draws nothing for a form with no
 	// Hours question or a record it cannot read.
 	public static function render_hours( $s, $p ) { echo empty( $p['no_hours'] ) ? '<!-- hours -->' : ''; }
+	// The enrollment the card draws and the one it shows, as the suite says them; '' with the record not in charge.
+	public static function enrollment_key( $id ) { return $GLOBALS['drawn_key'][ (int) $id ] ?? ''; }
+	public static function shown_key( $id ) { return $GLOBALS['shown_key'][ (int) $id ] ?? self::enrollment_key( $id ); }
+	public static function tracks_of( $id ) { return $GLOBALS['enrollments'][ (int) $id ] ?? array(); }
 }
 class WPCPM_Student_Feedback { public static function render( $s, $p ) { echo '<!-- feedback -->'; } }
 // The calls section as the real one draws its head: the heading, then what it is handed to say first.
@@ -890,6 +894,124 @@ ck( 'and focus goes back to the arrow that was pressed, not to the one it fell t
 	false !== strpos( $script, 'function arrange( order, pressed ) {' ),
 	false !== strpos( $script, 'focused = pressed;' ),
 ), array( true, true ) );
+
+echo "\n=== The freeze's line (People release 2) ===\n";
+// While the record is frozen for the move the card says so once, under the switcher and above the two columns. Not
+// frozen, and with the freeze's class not loaded at all (as in the files that load the card alone), the card is its
+// drawing before release 2, byte for byte: the md5 of each page was taken on the code before the line was added. The
+// switcher prints a mark here, so where the line sits against it shows.
+$GLOBALS['switcher_marker']                    = true;
+$GLOBALS['program']                            = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example/form' );
+$GLOBALS['umeta'][30]['wpcpm_student_modules'] = array( 'course', 'forms', 'updates', 'calls', 'tools' );
+$GLOBALS['tutor_card']                         = '';
+$GLOBALS['tiers_live']                         = false;
+/** The page as an Administrator views student 30, and as student 30 views it. */
+function freeze_pages() {
+	$GLOBALS['uid']  = 1;
+	$GLOBALS['caps'] = true;
+	$_GET            = array( 'wpcpm_student_view' => '30' );
+	$manager         = WPCPM_Students_Dashboard::render();
+	$GLOBALS['uid']  = 30;
+	$GLOBALS['caps'] = false;
+	$_GET            = array();
+	$student         = WPCPM_Students_Dashboard::render();
+	return array( 'manager' => $manager, 'student' => $student );
+}
+// The manager's page moved once since: 1.123.116 put a manager's one-line module (here the tools count) in a
+// section under its heading. That page with the section undone is 953558d399a24387a2f043dd149224f5, the drawing
+// taken before the line (checked 13 Dec 2026).
+$before_freeze = array(
+	'manager' => '42165287d01664256b527ccc529207b1',
+	'student' => '4c55989310baa9cb3b2949b9be6ec979',
+);
+$pages = freeze_pages();
+ck( 'the freeze\'s class not loaded: both pages are their drawings before release 2, byte for byte', array( class_exists( 'WPCPM_People_Freeze', false ), array_map( 'md5', $pages ) ), array( false, $before_freeze ) );
+
+if ( ! function_exists( 'wp_date' ) ) {
+	// Core's wp_date() in English, for the UTC form of a time the freeze's line writes.
+	function wp_date( $format, $time = null, $zone = null ) {
+		$date = new DateTime( '@' . (int) $time );
+		$date->setTimezone( $zone instanceof DateTimeZone ? $zone : new DateTimeZone( 'UTC' ) );
+		return $date->format( (string) $format );
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'loaded and not frozen: both pages the same, byte for byte', array( class_exists( 'WPCPM_People_Freeze', false ), array_map( 'md5', freeze_pages() ) ), array( true, $before_freeze ) );
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416000, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+// The line is a block of the card's own, a section in its note voice, so it takes the card's inset at every width and the
+// hairline the card draws between its blocks; the one rule of its own takes the note's top margin away.
+$card_line                              = '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">The program&#039;s records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00' . "\u{00A0}" . 'UTC.</p></div>';
+$frozen                                 = freeze_pages();
+ck( 'frozen, an Administrator\'s view holds the line once, right after the switcher and right before the two columns', array(
+	substr_count( $frozen['manager'], 'saving comes back by' ),
+	substr_count( $frozen['manager'], '<!-- switcher -->' . $card_line . '<div class="wpcpm-student__grid">' ),
+), array( 1, 1 ) );
+ck( 'and the student\'s own view holds it once, right before the two columns', array(
+	substr_count( $frozen['student'], 'saving comes back by' ),
+	substr_count( $frozen['student'], $card_line . '<div class="wpcpm-student__grid">' ),
+), array( 1, 1 ) );
+ck( 'the rest of each page is as it was: less the line, each page is its drawing not frozen', array_map( 'md5', str_replace( $card_line, '', $frozen ) ), $before_freeze );
+$student_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/student.css' );
+ck( 'the line\'s own class has its rule in the card\'s sheet: the note in it takes no top margin, and nothing else is set', 1 === preg_match( '/\.wpcpm-student__section--frozen > \.wpcpm-student__note \{\s*margin: 0;\s*\}/', $student_css ), true );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'], $GLOBALS['switcher_marker'] );
+
+echo "\n=== Earlier tracks and the Administrators' link to the enrollment card (People R2) ===\n";
+// The record's reader and the Administrator Dashboard's address as the card asks them, declared here so every check
+// above ran without them, as before: the reader answers the suite's enrollments, and is in charge only when the suite
+// says so. bin/test-report-form.php draws the fold itself from the real record.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		const SOURCE_RECORD = 'record';
+		public static function on_site() { return ! empty( $GLOBALS['people_on_site'] ); }
+		public static function enrollments_of( $user_id, $source = '' ) { return $GLOBALS['enrollments'][ (int) $user_id ] ?? array(); }
+	}
+}
+if ( ! class_exists( 'WPCPM_Administrators_Dashboard' ) ) {
+	class WPCPM_Administrators_Dashboard {
+		// The Students view, as the task that builds it names it; the page's address is the suite's.
+		const VIEW_STUDENTS = 'students';
+		public static function page_url() { return $GLOBALS['admin_page'] ?? ''; }
+		public static function view_url( $view = 'overview' ) { return 'https://example.test/administrator-dashboard/' . ( 'overview' === $view ? '' : '?wpcpm_view=' . $view ); }
+	}
+}
+$GLOBALS['switcher_marker'] = true;
+$GLOBALS['enrollments'][30] = array(
+	array( 'key' => 'enrLUEXAMPLECUR30', 'user_id' => 30, 'state' => 'enrolled', 'status' => 'WordPress Credits Program 150h', 'start' => '2026-09-01', 'end' => '' ),
+	array( 'key' => 'enrLUEXAMPLEOLD30', 'user_id' => 30, 'state' => 'dropped_out', 'status' => 'Marketing Track', 'start' => '2026-02-01', 'end' => '2026-04-30' ),
+);
+$GLOBALS['people_on_site'] = false;
+ck( 'off, the reader loaded and two enrollments on the record: both pages are their drawings before release 2, byte for byte (no fold, no link)', array_map( 'md5', freeze_pages() ), $before_freeze );
+
+$GLOBALS['people_on_site']  = true;
+$GLOBALS['drawn_key'][30]   = 'enrLUEXAMPLECUR30';
+$GLOBALS['enrollments'][30] = array_slice( $GLOBALS['enrollments'][30], 0, 1 );
+$GLOBALS['admin_page']      = 'https://example.test/administrator-dashboard/';
+$pages                      = freeze_pages();
+$link                       = '<p class="wpcpm-student__note"><a href="https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrLUEXAMPLECUR30">Open the enrollment card</a></p>';
+ck( 'in site mode, one enrollment: no Earlier tracks on either page',
+	array( strpos( $pages['manager'], 'Earlier tracks' ), strpos( $pages['student'], 'Earlier tracks' ) ), array( false, false ) );
+ck( 'an Administrator sees Open the enrollment card, a link of the card\'s own right after the switcher, once the Administrator Dashboard knows the Students view and has an address, to the Students view with the enrollment\'s key; the student does not',
+	array( substr_count( $pages['manager'], '<!-- switcher -->' . $link ), strpos( $pages['student'], 'Open the enrollment card' ), strpos( $pages['student'], 'wpcpm_enrollment' ) ),
+	array( 1, false, false ) );
+ck( 'less the link, the Administrator\'s page is its drawing before release 2, and the student\'s is that drawing too',
+	array( md5( str_replace( $link, '', $pages['manager'] ) ), md5( $pages['student'] ) ), array( $before_freeze['manager'], $before_freeze['student'] ) );
+$GLOBALS['shown_key'][30] = 'enrLUEXAMPLEOLD30';
+ck( 'an earlier enrollment opened: the link is to the one shown',
+	substr_count( freeze_pages()['manager'], 'wpcpm_view=students&amp;wpcpm_enrollment=enrLUEXAMPLEOLD30' ) + substr_count( freeze_pages()['manager'], 'wpcpm_view=students&wpcpm_enrollment=enrLUEXAMPLEOLD30' ), 1 );
+unset( $GLOBALS['shown_key'][30] );
+$GLOBALS['admin_page'] = '';
+ck( 'the Administrator Dashboard with no address of its own: no link', strpos( freeze_pages()['manager'], 'Open the enrollment card' ), false );
+$GLOBALS['admin_page']    = 'https://example.test/administrator-dashboard/';
+$GLOBALS['drawn_key'][30] = '';
+$GLOBALS['enrollments'][30] = array();
+ck( 'no enrollment drawn: no link', strpos( freeze_pages()['manager'], 'Open the enrollment card' ), false );
+$GLOBALS['people_on_site'] = false;
+unset( $GLOBALS['switcher_marker'], $GLOBALS['enrollments'], $GLOBALS['drawn_key'], $GLOBALS['admin_page'] );
 
 printf( "\n%s (%d checks)\n", $fail ? "FAILED ($fail)" : 'ALL PASS', $n );
 exit( $fail ? 1 : 0 );

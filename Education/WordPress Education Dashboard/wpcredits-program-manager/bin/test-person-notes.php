@@ -25,6 +25,11 @@
  * - **The words survive the round trip,** in every script, a quote and a backslash, byte for byte.
  * - **Every query names its statuses**; none asks for `any`.
  * - **`delete_all()`** removes every note at both statuses, a removed one included. Uninstall only.
+ * - **`delete_for()`**, for the eraser of WordPress's privacy tools, deletes for good every note of one key, the key
+ *   trimmed and compared exactly: at both statuses, and a note half written under it (its title the key, no key
+ *   written). Another key's notes stay, one a letter case apart among them, whole or half written. It answers how
+ *   many it deleted and how many it could not: a delete the database refused, or a note still there when read
+ *   again after it.
  * - **Nothing calls `add()`** outside this class and this suite in release 1 (read off `includes/`).
  * - **Nothing leaves the site:** no email, no option.
  *
@@ -299,8 +304,15 @@ function delete_post_meta( $id, $key, $value = '' ) {
 	return true;
 }
 
+// As core's: the post deleted, and true. A delete the suite plants to fail answers false and deletes nothing, as one
+// the database refuses; one planted to stay answers true and deletes nothing, as one a filter stopped would.
 function wp_delete_post( $id, $force = false ) {
 	wpcpm_test_call( 'wp_delete_post', array( $id, $force ) );
+
+	if ( isset( $GLOBALS['delete_fails'][ (int) $id ] ) ) {
+		return 'refused' === $GLOBALS['delete_fails'][ (int) $id ] ? false : true;
+	}
+
 	unset( $GLOBALS['posts'][ (int) $id ], $GLOBALS['pmeta'][ (int) $id ] );
 	return true;
 }
@@ -578,7 +590,7 @@ $methods = array_map(
 	)
 );
 sort( $methods );
-ck( 'the public methods are 4.6\'s eight, every one static', array( $methods, count( array_filter( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return ! $m->isStatic(); } ) ) ), array( array( 'add', 'count_for', 'delete_all', 'for_key', 'has_source', 'init', 'register_post_type', 'remove_for' ), 0 ) );
+ck( 'the public methods include the source text reader, every one static', array( $methods, count( array_filter( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return ! $m->isStatic(); } ) ) ), array( array( 'add', 'count_for', 'delete_all', 'delete_for', 'delete_imported', 'for_key', 'has_source', 'held_for', 'init', 'register_post_type', 'remove_for', 'text_of_source' ), 0 ) );
 ck( 'the class is final', $reflection->isFinal(), true );
 
 echo "\n=== add() keeps what it is given ===\n";
@@ -697,6 +709,20 @@ $sourced = WPCPM_Person_Notes::add( $student_a, 'Imported: switched tracks once.
 ck( 'and true after it', WPCPM_Person_Notes::has_source( 'airtable-notes:recSTUA000000000A' ), true );
 ck( 'an empty source and one never written are never found', array( WPCPM_Person_Notes::has_source( '' ), WPCPM_Person_Notes::has_source( 'airtable-notes:recNEVER00000000' ), WPCPM_Person_Notes::has_source( array( 'x' ) ) ), array( false, false, false ) );
 
+
+/** Missing reader answers a sentinel so every check can fail before the reader is built. */
+function source_text( $source ) { return is_callable( array( 'WPCPM_Person_Notes', 'text_of_source' ) ) ? WPCPM_Person_Notes::text_of_source( $source ) : 'missing source reader'; }
+ck( 'text_of_source is a public static nullable string reader', method_exists( 'WPCPM_Person_Notes', 'text_of_source' ) ? array( $reflection->getMethod( 'text_of_source' )->isPublic(), $reflection->getMethod( 'text_of_source' )->isStatic(), ( $reflection->getMethod( 'text_of_source' )->getReturnType()->allowsNull() ? '?' : '' ) . $reflection->getMethod( 'text_of_source' )->getReturnType()->getName() ) : null, array( true, true, '?string' ) ); // getName() and allowsNull(): PHP 7.4 casts ?string to plain string.
+ck( 'the source reader answers the whole note exactly', source_text( 'airtable-notes:recSTUA000000000A' ), 'Imported: switched tracks once.' );
+ck( 'an empty, unknown or nonscalar source has no text', array( source_text( '' ), source_text( 'never-written' ), source_text( array( 'x' ) ) ), array( null, null, null ) );
+$GLOBALS['posts'][990] = new WP_Post();
+$GLOBALS['posts'][990]->ID = 990;
+$GLOBALS['posts'][990]->post_type = WPCPM_Person_Notes::POST_TYPE;
+$GLOBALS['posts'][990]->post_status = 'private';
+$GLOBALS['pmeta'][990] = array( WPCPM_Person_Notes::META_SOURCE => 'unfinished-source', WPCPM_Person_Notes::META_TEXT => 'Unfinished.' );
+ck( 'the unfinished source fixture is reachable by its source', get_posts( array( 'post_type' => WPCPM_Person_Notes::POST_TYPE, 'post_status' => array( 'private' ), 'meta_key' => WPCPM_Person_Notes::META_SOURCE, 'meta_value' => 'unfinished-source', 'fields' => 'ids' ) ), array( 990 ) );
+ck( 'a source without its final key has no text', source_text( 'unfinished-source' ), null );
+
 echo "\n=== A note given an old ID is kept under its person's own key ===\n";
 
 $by_old = WPCPM_Person_Notes::add( $student_c_old, 'Imported: asked about the evening group.', 0, array( 'author_name' => 'A former Administrator', 'date' => '2026-09-15 08:00:00', 'source' => 'airtable-notes:' . $student_c_old ) );
@@ -725,6 +751,7 @@ ck(
 	array( array( $lower_two, $lower_one ), 2, array( $upper_one ), 1 )
 );
 ck( 'has_source() of a source that differs from a stored one by letter case alone is false', array( WPCPM_Person_Notes::has_source( 'case-source:abc' ), WPCPM_Person_Notes::has_source( 'case-source:ABC' ), WPCPM_Person_Notes::has_source( 'CASE-SOURCE:abc' ) ), array( true, false, false ) );
+ck( 'source text compares letter case exactly', array( source_text( 'case-source:abc' ), source_text( 'case-source:ABC' ), source_text( 'CASE-SOURCE:abc' ) ), array( 'Lower case, first.', null, null ) );
 ck(
 	'remove_for() of one key removes its notes alone; the other key\'s stay read',
 	array( WPCPM_Person_Notes::remove_for( $case_lower ), get_post_status( $lower_one ), get_post_status( $lower_two ), get_post_status( $upper_one ), note_ids( WPCPM_Person_Notes::for_key( $case_upper ) ), WPCPM_Person_Notes::count_for( $case_lower ) ),
@@ -816,6 +843,7 @@ $removed          = WPCPM_Person_Notes::remove_for( $student_a );
 ck( 'every note of the key gets wpcpm_removed, and the count is said', array( $removed, $a_before ), array( 4, 4 ) );
 ck( 'they leave for_key() and count_for(); another key\'s stay', array( WPCPM_Person_Notes::for_key( $student_a ), WPCPM_Person_Notes::count_for( $student_a ), WPCPM_Person_Notes::count_for( $mentor_a ) ), array( array(), 0, $m_before ) );
 ck( 'a removed note counts as gone for has_source() too', WPCPM_Person_Notes::has_source( 'airtable-notes:recSTUA000000000A' ), false );
+ck( 'a removed source has no text', source_text( 'airtable-notes:recSTUA000000000A' ), null );
 ck( 'the posts are kept, at wpcpm_removed, with their text', array( get_post_status( $first ), get_post_status( $sourced ), get_post_meta( $first, '_wpcpm_pnote_text', true ) ), array( 'wpcpm_removed', 'wpcpm_removed', 'Asked for a later start date.' ) );
 ck( 'only the status is written: no meta write, nothing deleted or trashed', array( wpcpm_test_calls( 'wp_update_post' ), wpcpm_test_calls( 'update_post_meta' ), wpcpm_test_calls( 'add_post_meta' ), wpcpm_test_calls( 'delete_post_meta' ), wpcpm_test_calls( 'wp_delete_post' ), wpcpm_test_calls( 'wp_trash_post' ) ), array( 4, 0, 0, 0, 0, 0 ) );
 ck( 'each update names the status alone', array_values( array_unique( array_map( static function ( $c ) { $k = array_keys( $c[1] ); sort( $k ); return implode( ',', $k ); }, array_filter( $GLOBALS['calls'], static function ( $c ) { return 'wp_update_post' === $c[0]; } ) ) ) ), array( 'ID,post_status' ) );
@@ -869,7 +897,7 @@ ck( 'the source names no any', 1 === preg_match( "/'any'/", $src ), false );
 echo "\n=== A note is never edited ===\n";
 
 ck( 'the class calls no update_post_meta() and no delete_post_meta(), and wp_update_post() once', array( substr_count( $src, 'update_post_meta(' ), substr_count( $src, 'delete_post_meta(' ), substr_count( $src, 'wp_update_post(' ) ), array( 0, 0, 1 ) );
-ck( 'wp_delete_post() only in delete_all(), and no wp_trash_post()', array( substr_count( $src, 'wp_delete_post(' ), 1 === preg_match( '/function delete_all\(\)[^{]*\{(?:(?!function ).)*wp_delete_post\(/s', $src ), substr_count( $src, 'wp_trash_post(' ) ), array( 1, true, 0 ) );
+ck( 'wp_delete_post() only in delete_all(), delete_for() and delete_imported(), and no wp_trash_post()', array( substr_count( $src, 'wp_delete_post(' ), 1 === preg_match( '/function delete_all\(\)[^{]*\{(?:(?!function ).)*wp_delete_post\(/s', $src ), 1 === preg_match( '/function delete_for\([^)]*\)[^{]*\{(?:(?!function ).)*wp_delete_post\(/s', $src ), 1 === preg_match( '/function delete_imported\([^)]*\)[^{]*\{(?:(?!function ).)*wp_delete_post\(/s', $src ), substr_count( $src, 'wp_trash_post(' ) ), array( 3, true, true, true, 0 ) );
 ck( 'no internal constant is public: every other one is private const', preg_match_all( '/^\s*const\s+(?!POST_TYPE|MAX_LENGTH|META_FOR|META_AUTHOR|META_AUTHOR_NAME|META_SOURCE|META_TEXT|READ_STATUSES|ALL_STATUSES)\w+/m', $src ), 0 );
 
 echo "\n=== Nothing calls add() outside this class and its suite in release 1 ===\n";
@@ -897,8 +925,10 @@ foreach ( $rii as $file ) {
 	}
 }
 
+sort( $callers );
+
 ck( 'includes/ was read (more than a hundred files)', $read > 100, true );
-ck( 'no file under includes/ but the class calls add()', $callers, array() );
+ck( 'the enrollment card, the import and the mentor card are the callers under includes/', $callers, array( 'includes/modules/class-wpcpm-enrollment-card.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-people-move.php' ) );
 ck( 'inside the class, add() is not called either', preg_match_all( '/(?:self|static|WPCPM_Person_Notes)\s*::\s*add\s*\(/', $src ), 0 );
 
 echo "\n=== delete_all() ===\n";
@@ -929,12 +959,150 @@ $GLOBALS['post_statuses'][ WPCPM_People_Keys::STATUS_REMOVED ] = $held_status;
 ck( 'with wpcpm_removed not registered, delete_all() deletes the read note alone and the removed one stays, as on a site', array( is_int( $late_kept ), $unregistered, $left ), array( true, 1, 'wpcpm_removed' ) );
 ck( 'registered again, delete_all() takes the removed one too', WPCPM_Person_Notes::delete_all(), 1 );
 
+echo "\n=== delete_for(): a person's notes deleted for good, for the eraser ===\n";
+
+// Two people, and a third whose key is the first's one letter case apart: the database finds a title and a meta
+// value without regard to letter case, so only the key itself is the person's.
+$erased_key = 'enrSITE0000000001';
+$other_key  = 'enrSITE0000000002';
+$cased_key  = 'enrsite0000000001';
+enrollment_post( 701, $erased_key );
+enrollment_post( 702, $other_key );
+enrollment_post( 703, $cased_key );
+
+$gone_removed = WPCPM_Person_Notes::add( $erased_key, 'Removed before the erasure.', 7, array( 'date' => '2026-11-05 08:00:00' ) );
+WPCPM_Person_Notes::remove_for( $erased_key );
+$gone_live = WPCPM_Person_Notes::add( $erased_key, 'Called on Monday', 7, array( 'date' => '2026-11-06 08:00:00' ) );
+// Half written: its post and its words, and no key, as a request killed before the last write leaves it.
+$gone_half = wp_insert_post( array( 'post_type' => 'wpcpm_person_note', 'post_status' => 'private', 'post_title' => $erased_key, 'post_author' => 0 ) );
+add_post_meta( $gone_half, '_wpcpm_pnote_text', 'Half written about the person', true );
+$kept_other      = WPCPM_Person_Notes::add( $other_key, 'About somebody else.', 7, array( 'date' => '2026-11-06 09:00:00' ) );
+$kept_cased      = WPCPM_Person_Notes::add( $cased_key, 'About the key one letter case apart.', 7, array( 'date' => '2026-11-06 10:00:00' ) );
+$kept_cased_half = wp_insert_post( array( 'post_type' => 'wpcpm_person_note', 'post_status' => 'private', 'post_title' => $cased_key, 'post_author' => 0 ) );
+add_post_meta( $kept_cased_half, '_wpcpm_pnote_text', 'Half written about the key one letter case apart', true );
+
+ck(
+	'the fixture: a removed note, a live note and a half-written note of the key, and notes of two other keys, one of them half written',
+	array( get_post_status( $gone_removed ), get_post_status( $gone_live ), get_post_meta( $gone_half, '_wpcpm_pnote_for', true ), code_of( $kept_other ), code_of( $kept_cased ), get_post_status( $kept_cased_half ) ),
+	array( 'wpcpm_removed', 'private', '', 'kept', 'kept', 'private' )
+);
+
+$GLOBALS['calls'] = array();
+ck(
+	'held_for() finds the removed, the live and the half-written note of the key alike, and writes nothing',
+	array( WPCPM_Person_Notes::held_for( ' ' . $erased_key . ' ' ), wpcpm_test_calls( 'wp_delete_post' ), wpcpm_test_calls( 'update_post_meta' ), wpcpm_test_calls( 'add_post_meta' ), wpcpm_test_calls( 'delete_post_meta' ) ),
+	array( true, 0, 0, 0, 0 )
+);
+
+$GLOBALS['calls']   = array();
+$GLOBALS['queries'] = array();
+$deleted_for        = WPCPM_Person_Notes::delete_for( ' ' . $erased_key . ' ' );
+
+ck( 'the key trimmed: its three notes are deleted, the removed and the half-written one among them, and the count is said, none left', $deleted_for, array( 'deleted' => 3, 'left' => 0 ) );
+ck( 'none of them is left, nor any of their meta', array( get_post( $gone_removed ), get_post( $gone_live ), get_post( $gone_half ), isset( $GLOBALS['pmeta'][ $gone_removed ] ) || isset( $GLOBALS['pmeta'][ $gone_live ] ) || isset( $GLOBALS['pmeta'][ $gone_half ] ) ), array( null, null, null, false ) );
+ck( 'deleted for good, by wp_delete_post( $id, true ), never trashed, and nothing else written', array( count( array_filter( $GLOBALS['calls'], static function ( $c ) { return 'wp_delete_post' === $c[0] && true === $c[1][1]; } ) ), wpcpm_test_calls( 'wp_trash_post' ), wpcpm_test_calls( 'wp_update_post' ), wpcpm_test_calls( 'update_post_meta' ), wpcpm_test_calls( 'add_post_meta' ), wpcpm_test_calls( 'delete_post_meta' ) ), array( 3, 0, 0, 0, 0, 0 ) );
+ck(
+	'the other keys\' notes stay, with their words: another person\'s, and the key one letter case apart, whole or half written',
+	array( get_post_status( $kept_other ), get_post_meta( $kept_other, '_wpcpm_pnote_text', true ), get_post_status( $kept_cased ), get_post_meta( $kept_cased, '_wpcpm_pnote_text', true ), get_post_status( $kept_cased_half ), get_post_meta( $kept_cased_half, '_wpcpm_pnote_text', true ) ),
+	array( 'private', 'About somebody else.', 'private', 'About the key one letter case apart.', 'private', 'Half written about the key one letter case apart' )
+);
+ck(
+	'found at both statuses by name, by the key under its meta key and by the title of a half-written one, never any',
+	array_map(
+		static function ( $q ) {
+			return array( $q['post_type'] ?? '', $q['post_status'] ?? null, isset( $q['meta_key'] ) ? $q['meta_key'] . '=' . $q['meta_value'] : '', $q['title'] ?? '' );
+		},
+		array_values(
+			array_filter(
+				$GLOBALS['queries'],
+				static function ( $q ) {
+					return 'wpcpm_person_note' === ( $q['post_type'] ?? '' );
+				}
+			)
+		)
+	),
+	array(
+		array( 'wpcpm_person_note', array( 'private', 'wpcpm_removed' ), '_wpcpm_pnote_for=' . $erased_key, '' ),
+		array( 'wpcpm_person_note', array( 'private', 'wpcpm_removed' ), '', $erased_key ),
+	)
+);
+ck( 'a second delete_for() finds nothing left', WPCPM_Person_Notes::delete_for( $erased_key ), array( 'deleted' => 0, 'left' => 0 ) );
+ck( 'and held_for() holds none of the key, while the key one letter case apart still holds its own', array( WPCPM_Person_Notes::held_for( $erased_key ), WPCPM_Person_Notes::held_for( $cased_key ), WPCPM_Person_Notes::held_for( '' ), WPCPM_Person_Notes::held_for( 'anything' ) ), array( false, true, false, false ) );
+
+$GLOBALS['queries'] = array();
+ck( 'a key of neither shape, an institution\'s record ID and nothing at all delete nothing', array( WPCPM_Person_Notes::delete_for( 'anything' ), WPCPM_Person_Notes::delete_for( '' ), WPCPM_Person_Notes::delete_for( null ), WPCPM_Person_Notes::delete_for( array( $other_key ) ) ), array_fill( 0, 4, array( 'deleted' => 0, 'left' => 0 ) ) );
+ck( 'and a value that is no key asks no note query', count( array_filter( $GLOBALS['queries'], static function ( $q ) { return 'wpcpm_person_note' === ( $q['post_type'] ?? '' ); } ) ), 0 );
+
+// A note kept under a mentor key goes the same way.
+$mentor_note = WPCPM_Person_Notes::add( $mentor_a, 'Good with beginners', 7, array( 'date' => '2026-11-06 11:00:00' ) );
+ck( 'a mentor key\'s notes are deleted too', array( WPCPM_Person_Notes::delete_for( $mentor_a ), get_post( $mentor_note ) ), array( array( 'deleted' => 1, 'left' => 0 ), null ) );
+
+// A delete the database refuses, and one that answers yes while the note is still there.
+$stay_refused = WPCPM_Person_Notes::add( $erased_key, 'Refused delete.', 7, array( 'date' => '2026-11-07 08:00:00' ) );
+$stay_kept    = WPCPM_Person_Notes::add( $erased_key, 'Delete that answers yes.', 7, array( 'date' => '2026-11-07 09:00:00' ) );
+$stay_gone    = WPCPM_Person_Notes::add( $erased_key, 'Deleted.', 7, array( 'date' => '2026-11-07 10:00:00' ) );
+$GLOBALS['delete_fails'] = array(
+	$stay_refused => 'refused',
+	$stay_kept    => 'kept',
+);
+
+ck( 'a delete refused, and one whose note is still there when read again, are each said as left; the third is deleted', array( WPCPM_Person_Notes::delete_for( $erased_key ), null !== get_post( $stay_refused ), null !== get_post( $stay_kept ), get_post( $stay_gone ) ), array( array( 'deleted' => 1, 'left' => 2 ), true, true, null ) );
+ck( 'the notes left are held still', WPCPM_Person_Notes::held_for( $erased_key ), true );
+
+$GLOBALS['delete_fails'] = array();
+
+ck( 'once the deletes go through, the next call deletes both', array( WPCPM_Person_Notes::delete_for( $erased_key ), get_post( $stay_refused ), get_post( $stay_kept ) ), array( array( 'deleted' => 2, 'left' => 0 ), null, null ) );
+
 echo "\n=== Nothing leaves the site ===\n";
 
 ck( 'no email, no option, no action fired', array( $GLOBALS['mails'], wpcpm_test_calls( 'update_option' ) + wpcpm_test_calls( 'add_option' ), wpcpm_test_calls( 'do_action' ) ), array( array(), 0, 0 ) );
 ck( 'the enrollments are asked directly, WPCPM_Enrollments::find_by_key(), through no call_user_func() (plan section 11, hand-overs)', array( preg_match( '/WPCPM_Enrollments::find_by_key\(\s*\$key\s*\)/', $src ), preg_match( '/call_user_func\(\s*array\(\s*(?:\$enrollments|\'WPCPM_Enrollments\')/', $src ) ), array( 1, 0 ) );
 ck( 'the suite runs on the real WPCPM_Enrollments, no stand-in of the class', str_replace( '\\', '/', (string) ( new ReflectionClass( 'WPCPM_Enrollments' ) )->getFileName() ), WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php' );
 ck( 'the class names no option writer and no Airtable client', array( 1 === preg_match( '/\b(update|add)_option\s*\(/', $src ), false !== strpos( $src, 'WPCPM_Airtable' ) ), array( false, false ) );
+
+$order_key = $mentor_a;
+$order_sources = array();
+foreach ( array( 1, 2, 10 ) as $part ) {
+	$order_sources[] = WPCPM_Person_Notes::add( $order_key, 'Part ' . $part, 0, array( 'author_name' => 'Imported from Airtable', 'source' => 'airtable-notes:recORDER000000001:' . $part, 'date' => '2026-12-01 10:00:00' ) );
+}
+$other_source = WPCPM_Person_Notes::add( $order_key, 'Another source.', 0, array( 'author_name' => 'Imported from Airtable', 'source' => 'airtable-notes:recOTHER000000001:1', 'date' => '2026-12-01 10:00:00' ) );
+$newer_note = WPCPM_Person_Notes::add( $order_key, 'Newer.', 0, array( 'author_name' => 'Imported from Airtable', 'date' => '2026-12-02 10:00:00' ) );
+ck( 'same-second source parts read in numeric order while other notes keep their date and ID order', array_slice( note_ids( WPCPM_Person_Notes::for_key( $order_key ) ), 0, 5 ), array_merge( array( $newer_note, $other_source ), $order_sources ) );
+
+// A pass that resumes writes the later parts of a source at a later second: the parts of one second read in part order, and a later one stays where its date puts it.
+$resume = array();
+foreach ( array( array( 1, '2026-11-20 10:00:00' ), array( 2, '2026-11-20 10:00:00' ), array( 3, '2026-11-21 10:00:00' ) ) as list( $part, $date ) ) {
+	$resume[ $part ] = WPCPM_Person_Notes::add( $order_key, 'Resumed ' . $part, 0, array( 'author_name' => 'Imported from Airtable', 'source' => 'airtable-notes:recRESUME00000001:' . $part, 'date' => $date ) );
+}
+ck( 'parts of one source written at different seconds read by date first, and by part number within a second', note_ids( array_values( array_filter( WPCPM_Person_Notes::for_key( $order_key ), static function ( $n ) { return 0 === strpos( $n['source'], 'airtable-notes:recRESUME00000001' ); } ) ) ), array( $resume[3], $resume[1], $resume[2] ) );
+
+echo "\n=== delete_imported(): one imported note taken away again ===\n";
+
+$gone_source = 'airtable-notes:recGONE000000001';
+$gone_note   = WPCPM_Person_Notes::add( $student_b, 'Imported once.', 0, array( 'author_name' => 'Imported from Airtable', 'source' => $gone_source, 'date' => '2026-12-03 10:00:00' ) );
+$typed_note  = WPCPM_Person_Notes::add( $student_b, 'Written by hand.', 0, array( 'author_name' => 'An Administrator', 'date' => '2026-12-03 11:00:00' ) );
+$other_note  = WPCPM_Person_Notes::add( $student_a, 'Imported for another.', 0, array( 'author_name' => 'Imported from Airtable', 'source' => $gone_source . 'x', 'date' => '2026-12-03 12:00:00' ) );
+$refused     = array(
+	'another source'   => WPCPM_Person_Notes::delete_imported( $student_b, $gone_note, 'airtable-notes:recOTHER000000009' ),
+	'another key'      => WPCPM_Person_Notes::delete_imported( $student_a, $gone_note, $gone_source ),
+	'no source at all' => WPCPM_Person_Notes::delete_imported( $student_b, $typed_note, '' ),
+	'a note by hand'   => WPCPM_Person_Notes::delete_imported( $student_b, $typed_note, $gone_source ),
+	'no such note'     => WPCPM_Person_Notes::delete_imported( $student_b, 987654, $gone_source ),
+	'a key unknown'    => WPCPM_Person_Notes::delete_imported( 'nobody', $gone_note, $gone_source ),
+);
+ck( 'a note is taken away only by its own key and its own source: every other ask is refused and deletes nothing', array( $refused, null !== get_post( $gone_note ), null !== get_post( $typed_note ), null !== get_post( $other_note ) ), array( array_fill_keys( array_keys( $refused ), false ), true, true, true ) );
+ck( 'the note of its key and source is deleted for good, and the others stay', array( WPCPM_Person_Notes::delete_imported( ' ' . $student_b . ' ', $gone_note, $gone_source ), get_post( $gone_note ), null !== get_post( $typed_note ), null !== get_post( $other_note ), WPCPM_Person_Notes::has_source( $gone_source ) ), array( true, null, true, true, false ) );
+$GLOBALS['delete_fails'] = array( $other_note => 'refused' );
+ck( 'a delete the database refuses is said as false and the note stays', array( WPCPM_Person_Notes::delete_imported( $student_a, $other_note, $gone_source . 'x' ), null !== get_post( $other_note ) ), array( false, true ) );
+$GLOBALS['delete_fails'] = array();
+$GLOBALS['delete_fails'] = array( $other_note => 'stays' );
+ck( 'a delete that answers true but leaves the note is not believed: false, and the note stays', array( WPCPM_Person_Notes::delete_imported( $student_a, $other_note, $gone_source . 'x' ), null !== get_post( $other_note ) ), array( false, true ) );
+$GLOBALS['delete_fails'] = array();
+$page_id = max( array_keys( $GLOBALS['posts'] ) ) + 1;
+$GLOBALS['posts'][ $page_id ] = clone $GLOBALS['posts'][ $other_note ];
+$GLOBALS['posts'][ $page_id ]->post_type = 'page';
+$GLOBALS['pmeta'][ $page_id ] = $GLOBALS['pmeta'][ $other_note ];
+ck( 'a post of another type with the same key and source is never deleted', array( WPCPM_Person_Notes::delete_imported( $student_a, $page_id, $gone_source . 'x' ), null !== get_post( $page_id ) ), array( false, true ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

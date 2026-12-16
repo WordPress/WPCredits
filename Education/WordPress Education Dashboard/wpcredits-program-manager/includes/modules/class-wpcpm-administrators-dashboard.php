@@ -62,6 +62,19 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_AI_MENTOR = 'ai-mentor';
 	/**
+	 * The Students view (People release 2): every enrollment from the site's record, at `?wpcpm_view=students`, read only
+	 * until the site keeps the record. Drawn by `WPCPM_Students_View`.
+	 */
+	const VIEW_STUDENTS = 'students';
+	/**
+	 * The Mentors view (People release 2), at `?wpcpm_view=mentors`, drawn by `WPCPM_Mentors_View` once that class is loaded.
+	 */
+	const VIEW_MENTORS = 'mentors';
+	/** The argument that opens an enrollment's card inside the Students view. */
+	const ARG_ENROLLMENT = 'wpcpm_enrollment';
+	/** The argument that opens a mentor's card inside the Mentors view. */
+	const ARG_MENTOR = 'wpcpm_mentor';
+	/**
 	 * The cards each view but the Overview holds, by their anchor's key: a link to a card goes to the view
 	 * that draws it (`card_url()`), and every other card is the Overview's.
 	 */
@@ -376,6 +389,10 @@ final class WPCPM_Administrators_Dashboard {
 				self::render_watch( $data );
 			} elseif ( self::VIEW_TALKS === $view ) {
 				self::render_talks( $viewer );
+			} elseif ( self::VIEW_STUDENTS === $view ) {
+				WPCPM_Students_View::render( self::people_frame() );
+			} elseif ( self::VIEW_MENTORS === $view && class_exists( 'WPCPM_Mentors_View' ) ) {
+				call_user_func( array( 'WPCPM_Mentors_View', 'render' ), self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -394,7 +411,8 @@ final class WPCPM_Administrators_Dashboard {
 	 * Which of the page's views this request asks for: the Overview, the cohort timeline (1.123.68) or the
 	 * Reference view (1.123.69), each at the page's own address with `?wpcpm_view=`.
 	 *
-	 * @return string `overview`, `cohort-timeline`, `ai-mentor` or `reference`.
+	 * @return string `overview`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`; the Students view is
+	 *                always answered, the Mentors view only while its class is loaded.
 	 */
 	private static function view() {
 		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) && WPCPM_Cohort_Timeline_View::is_requested() ) {
@@ -409,6 +427,10 @@ final class WPCPM_Administrators_Dashboard {
 		$asked = isset( $_GET[ self::VIEW_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::VIEW_ARG ] ) ) : '';
 
 		if ( self::VIEW_TALKS === $asked && self::talks_shown() ) {
+			return $asked;
+		}
+
+		if ( self::VIEW_STUDENTS === $asked || ( self::VIEW_MENTORS === $asked && class_exists( 'WPCPM_Mentors_View' ) ) ) {
 			return $asked;
 		}
 
@@ -428,7 +450,7 @@ final class WPCPM_Administrators_Dashboard {
 	/**
 	 * A view's address: the page's own, with `?wpcpm_view=` for any view but the Overview.
 	 *
-	 * @param string $view `overview`, `watch`, `cohort-timeline`, `ai-mentor` or `reference`.
+	 * @param string $view `overview`, `watch`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`.
 	 * @return string '' while the page has no address.
 	 */
 	public static function view_url( $view = 'overview' ) {
@@ -489,6 +511,7 @@ final class WPCPM_Administrators_Dashboard {
 	private static function queues( array $data ) {
 		$institutions = admin_url( 'admin.php?page=wpcpm-institutions' );
 		$sponsors     = admin_url( 'admin.php?page=wpcpm-sponsors' );
+		$site         = WPCPM_Administrators_Cards::site_keeps_record();
 
 		$queues = array(
 			'applications'         => array(
@@ -529,11 +552,11 @@ final class WPCPM_Administrators_Dashboard {
 			),
 			// The students waiting to graduate (1.123.93): people first, the program's own students, before the mentor
 			// applications. Their status is recorded in the program's records, so the screen is the Students screen
-			// filtered by it.
+			// filtered by it; once the site keeps the record, the Students view at its Pending graduation filter.
 			'graduation'           => array(
 				'card'   => 'graduation',
 				'title'  => __( 'Students waiting to graduate', 'wpcredits-program-manager' ),
-				'screen' => admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
+				'screen' => $site ? add_query_arg( 'wpcpm_students_show', 'pending', self::view_url( self::VIEW_STUDENTS ) ) : admin_url( 'admin.php?page=wpcpm-students&wpcpm_student_status=' . rawurlencode( WPCPM_Program::STATUS_PENDING ) ),
 				'rows'   => isset( $data['graduation'] ) ? (array) $data['graduation'] : array(),
 				'draw'   => static function () use ( $data ) {
 					WPCPM_Administrators_Cards::render_graduation( isset( $data['graduation'] ) ? (array) $data['graduation'] : array() );
@@ -603,6 +626,22 @@ final class WPCPM_Administrators_Dashboard {
 				},
 			),
 		);
+
+		// Once the site keeps the record, the students waiting for a decision are a queue of their own, right after the
+		// institutions' requests: decided on the enrollment's card, so the screen is the Students view at its filter.
+		if ( $site ) {
+			$queues = array_slice( $queues, 0, (int) array_search( 'graduation', array_keys( $queues ), true ), true ) + array(
+				'enrollments' => array(
+					'card'   => 'enrollments',
+					'title'  => __( 'Students waiting for a decision', 'wpcredits-program-manager' ),
+					'screen' => add_query_arg( 'wpcpm_students_show', 'registered', self::view_url( self::VIEW_STUDENTS ) ),
+					'rows'   => isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array(),
+					'draw'   => static function () use ( $data ) {
+						WPCPM_Administrators_Cards::render_enrollment_queue( isset( $data['enrollment_queue'] ) ? (array) $data['enrollment_queue'] : array() );
+					},
+				),
+			) + array_slice( $queues, (int) array_search( 'graduation', array_keys( $queues ), true ), null, true );
+		}
 
 		// The Events card draws nothing while Sponsor tiers is switched off, so the queue is not one; its data
 		// still holds two empty lists then, so the switch is asked itself.
@@ -774,6 +813,13 @@ final class WPCPM_Administrators_Dashboard {
 					'tone'    => 'amber',
 				)
 			);
+		}
+
+		// Students and Mentors (People release 2), after Talks: no badge. Mentors only while its view is loaded.
+		$items[] = WPCPM_Dashboard_Frame::item( __( 'Students', 'wpcredits-program-manager' ), self::view_url( self::VIEW_STUDENTS ), 'people', array( 'current' => self::VIEW_STUDENTS === $view ) );
+
+		if ( class_exists( 'WPCPM_Mentors_View' ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentors', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTORS ), 'award', array( 'current' => self::VIEW_MENTORS === $view ) );
 		}
 
 		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
@@ -995,6 +1041,22 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
+	 * What the Students and Mentors views are given: the page's name for their head, and a callable that prints this page's
+	 * outcomes and card slot after the head, as the Talks view's does.
+	 *
+	 * @return array `page_name` and `messages`.
+	 */
+	private static function people_frame() {
+		return array(
+			'page_name' => self::page_name(),
+			'messages'  => static function () {
+				self::render_messages();
+				echo WPCPM_Dashboard_Card::SLOT; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed comment.
+			},
+		);
+	}
+
+	/**
 	 * The head: the page's name, how many decisions wait in the serif, the oldest in words, and the one
 	 * action that opens it.
 	 *
@@ -1212,16 +1274,25 @@ final class WPCPM_Administrators_Dashboard {
 
 		$count = count( $empty );
 
-		// The sentence is the group's note, 22px under the last row (parts.css); its words and links are today's.
+		// The sentence is the group's note, 22px under the last row (parts.css); its words and links are today's. Once the
+		// site keeps the record two of the screens are views of this page, so the sentence does not say wp-admin.
+		$site = WPCPM_Administrators_Cards::site_keeps_record();
+
 		printf(
 			'<p class="wpcpm-ui-group__note">%s</p>',
 			wp_kses(
 				sprintf(
 					count( $wait['queues'] ) === $count
-						/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
-						? _n( 'Nothing waits in the %1$s queue: %2$s. Its name opens its screen in wp-admin.', 'Nothing waits in any of the %1$s queues: %2$s. Each name opens its screen in wp-admin.', $count, 'wpcredits-program-manager' )
-						/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
-						: _n( 'Nothing waits in the %1$s other queue: %2$s. Its name opens its screen in wp-admin.', 'Nothing waits in the %1$s other queues: %2$s. Each name opens its screen in wp-admin.', $count, 'wpcredits-program-manager' ),
+						? ( $site
+							/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
+							? _n( 'Nothing waits in the %1$s queue: %2$s. Its name opens its screen.', 'Nothing waits in any of the %1$s queues: %2$s. Each name opens its screen.', $count, 'wpcredits-program-manager' )
+							/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
+							: _n( 'Nothing waits in the %1$s queue: %2$s. Its name opens its screen in wp-admin.', 'Nothing waits in any of the %1$s queues: %2$s. Each name opens its screen in wp-admin.', $count, 'wpcredits-program-manager' ) )
+						: ( $site
+							/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
+							? _n( 'Nothing waits in the %1$s other queue: %2$s. Its name opens its screen.', 'Nothing waits in the %1$s other queues: %2$s. Each name opens its screen.', $count, 'wpcredits-program-manager' )
+							/* translators: 1: a number of queues, 2: their names, each a link, as a list. */
+							: _n( 'Nothing waits in the %1$s other queue: %2$s. Its name opens its screen in wp-admin.', 'Nothing waits in the %1$s other queues: %2$s. Each name opens its screen in wp-admin.', $count, 'wpcredits-program-manager' ) ),
 					number_format_i18n( $count ),
 					wp_sprintf( '%l', $empty )
 				),

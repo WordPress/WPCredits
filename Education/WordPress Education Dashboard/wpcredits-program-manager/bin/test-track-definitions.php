@@ -107,6 +107,9 @@ foreach ( wpcpm_seed_tracks() as $key => $track ) {
 		array( $seed['course_url'], $seed['learn_course_id'], $seed['hours_target'], $seed['hue'] ),
 		array_merge( $as_run[ $key ], array( $track['hue'] ) ) );
 	ck( 'it is stored normalized: normalizing it changes nothing', WPCPM_Track_Definition::normalize( $seed ), $seed );
+	// A certificate rule is given to a live track by `wp wpcredits track_certificate`, never shipped:
+	// none of the four original tracks gives a code.
+	ck( 'it carries no certificate rule', array_key_exists( 'certificate', $seed ), false );
 
 	// The others as `WPCPM_Tracks::validation_context()` holds them with nothing compiled, and the
 	// lock the store gives a definition holding one of the four statuses (`locked()`).

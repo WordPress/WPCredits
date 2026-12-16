@@ -722,10 +722,12 @@ $named_options = array(
 	'wpcpm_mentor_application_counts',     // WPCPM_Mentor_Application::OPT_KEPT, through delete_all().
 	'wpcpm_mentor_application_page_id',    // WPCPM_Mentor_Application_Form::OPT_PAGE.
 	'wpcpm_mentors_unconfirmed',           // WPCPM_Mentor_Provision::OPT_UNCONFIRMED, the matches waiting under Needs confirming (1.123.58).
+	'wpcpm_sreg_unconfirmed',              // WPCPM_Student_Registration::OPT_UNCONFIRMED, the marker that unconfirmed registrations are still held (People release 2).
 	'wpcpm_mentees_told',                  // WPCPM_Mentor_Assigned::OPT_TOLD, the students each mentor has been told about.
 	'wpcpm_student_languages',             // WPCPM_Student_Airtable_Row::LANGUAGES_OPTION, through WPCPM_Students::uninstall().
 	'wpcpm_student_interest_page_id',      // WPCPM_Student_Interest_Form::OPT_PAGE (1.123.64), through WPCPM_Students::uninstall().
 	'wpcpm_students_pending_from',         // WPCPM_Students_Sync::OPT_PENDING_FROM (1.123.93), through WPCPM_Students::uninstall().
+	'wpcpm_certificate_codes',             // WPCPM_Certificate_Codes::OPT, the tracks' certificate codes sealed (People release 2), through delete_all().
 	// Three rows a site may still hold from code that is gone (1.123.27), deleted by name: the
 	// stored check against the agreement Doc, the import's check log and the report vocabulary's
 	// version, through WPCPM_Institutions::uninstall(), WPCPM_Institution_Import::delete_all() and
@@ -742,13 +744,19 @@ foreach ( $named_options as $name ) {
 
 $GLOBALS['opts']['wpcpm_tracks'] = array( array( 'key' => 'growth' ), array( 'key' => 'listed' ) );
 
+// The tracks' certificate codes as the site keeps them: track key => a sealed code. An invented value of the sealed
+// form, no code in the clear.
+$GLOBALS['opts']['wpcpm_certificate_codes'] = array( 'track-a' => 'AUlOVkVOVEVELVNFQUxFRC1WQUxVRQ==' );
+
 // What the prefix loop sweeps: two institutions' module orders and two sponsors' (Institutions release
 // 3), a form neither a post nor the index knows of, written by a compile that never finished, and two
 // accounts' invitation locks, left by requests that died while they were sending (1.122.32). And one option of each
-// of the People release 1 prefixes: the list view, a fill's staging page, a person's lock and the fill's lock.
+// of the People release 1 prefixes: the list view, a fill's staging page, a person's lock and the fill's lock. And a
+// mentor record's lock, which the fill takes from People release 2, and the freeze of the record for the move. And a
+// pair of a mentor and a student still to be told, a row of its own named after the enrollment (People release 2).
 // The Institution Dashboard's saved module order is swept by its literal prefix: the constant that named it went in
 // Task 25, fix round 1, B4, with the only code that read it.
-$swept_options = array( 'wpcpm_institution_modules_recSEED0000000001', 'wpcpm_institution_modules_recSEED0000000002', 'wpcpm_sponsor_modules_recSEED0000000003', 'wpcpm_sponsor_modules_spoSEED0000000004', 'wpcpm_track_fields_orphan', 'wpcpm_invite_lock_7', 'wpcpm_invite_lock_8', 'wpcpm_people_list', 'wpcpm_people_stage_reports_1', 'wpcpm_person_12', 'wpcpm_people_fill' );
+$swept_options = array( 'wpcpm_institution_modules_recSEED0000000001', 'wpcpm_institution_modules_recSEED0000000002', 'wpcpm_sponsor_modules_recSEED0000000003', 'wpcpm_sponsor_modules_spoSEED0000000004', 'wpcpm_track_fields_orphan', 'wpcpm_invite_lock_7', 'wpcpm_invite_lock_8', 'wpcpm_people_list', 'wpcpm_people_stage_reports_1', 'wpcpm_person_12', 'wpcpm_account_delete_12', 'wpcpm_people_fill', 'wpcpm_mrec_recMNTa000000000A', 'wpcpm_people_freeze', 'wpcpm_people_views', 'wpcpm_people_mentee_owed_enrSITE0000000001' );
 
 foreach ( $swept_options as $name ) {
 	$GLOBALS['opts'][ $name ] = array( 'seeded' => true );
@@ -760,8 +768,9 @@ foreach ( $swept_options as $name ) {
 $GLOBALS['opts']['wpcpm_mapp_lock_501'] = (string) ( time() + 600 );
 
 // The lock a student's registration is worked on under, one row per address, left by a request that died.
-$GLOBALS['opts']['wpcpm_sreg_lock_x']   = (string) ( time() + 300 );
-$GLOBALS['opts']['wpcpm_sreg_lock_run'] = (string) ( time() + 900 );
+$GLOBALS['opts']['wpcpm_sreg_lock_x']           = (string) ( time() + 300 );
+$GLOBALS['opts']['wpcpm_sreg_lock_run']         = (string) ( time() + 900 );
+$GLOBALS['opts']['wpcpm_sreg_lock_restore_501'] = (string) ( time() + 300 );
 
 // The lock a company's interest in a mentor is filed under (1.123.58), one row per sponsor and mentor,
 // left by a request that died holding it.
@@ -976,12 +985,15 @@ $student = a_user(
 		'wpcpm_student_pending_since' => array( 'at' => 1792000000, 'before' => true ), // WPCPM_Students_Sync::META_PENDING.
 		'wpcpm_student_pending_set'   => array( 'at' => 1792000000, 'by' => 7, 'as' => 'student' ), // WPCPM_Student_Graduation::META_SET.
 		'wpcpm_student_pending_owed'  => array( 'at' => 1792000000, 'by' => 7, 'as' => 'student' ), // WPCPM_Student_Graduation::META_OWED.
+		'wpcpm_student_pending_sent'  => 1792000000, // WPCPM_Student_Graduation::META_SENT.
 		'wpcpm_flash'               => array( 'Saved.' ),   // WPCPM_Flash::META.
 		'wpcpm_student_modules'     => array( 'hours' ),
 		'_wpcpm_report_images'      => array( 12 ),         // WPCPM_Student_Report_Form::META_IMAGES.
 		'wpcpm_last_sign_in'        => 1792000000,          // WPCPM_Sign_Ins::META_SIGN_IN.
 		'wpcpm_last_visit'          => 1792000000,          // WPCPM_Sign_Ins::META_VISIT.
 		'wpcpm_student_reminded'    => array( 'for' => 1792000000, 'at' => 1792100000 ), // WPCPM_Student_Flags::META_REMINDED.
+		'wpcpm_people_kept'         => 1798420500,          // WPCPM_People_Switch::META_KEPT.
+		'wpcpm_people_invite_owed'  => 1,                   // The accounts' class keeps the name to itself: an invitation still owed.
 		'nickname'                  => 'student-one',
 	)
 );
@@ -1040,9 +1052,9 @@ $program_event = a_post( 'wpcpm_sponsor_event', 'private', array( '_wpcpm_sevent
 $GLOBALS['opts']['wpcpm_sevent_lock_spoAAAA0000000001'] = time() - HOUR_IN_SECONDS;
 $GLOBALS['opts']['wpcpm_sevent_lock_program']           = time() - HOUR_IN_SECONDS;
 
-// The cron schedule: the fifteen hooks the file clears itself, the Claude access log's daily sweep
+// The cron schedule: the seventeen hooks the file clears itself, the Claude access log's daily sweep
 // among them (1.123.30), the Airtable copy's hourly retry and the Monday email of follow-ups due (Institutions release 2), every hook the modules and the tools clear, and one of core's.
-$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily' );
+$file_hooks  = array( 'wpcpm_mentors_daily', 'wpcpm_mentors_sync_tick', 'wpcpm_students_daily', 'wpcpm_students_sync_tick', 'wpcpm_send_call_reminders', 'wpcpm_drain_invite_queue', 'wpcpm_institutions_sync_daily', 'wpcpm_institutions_sync_tick', 'wpcpm_handbook_sync_daily', 'wpcpm_handbook_sync_tick', 'wpcpm_outcome_figures_weekly', 'wpcpm_outcome_figures_retry', 'wpcpm_mcp_log_sweep', 'wpcpm_institution_copy_hourly', 'wpcpm_institution_talks_daily', 'wpcpm_enrollments_daily', 'wpcpm_enrollments_rebuild' );
 // The old sponsors sync's two hooks stay on the list: a site that upgrades holds them until the
 // move onto the site completes, and the Sponsors module's uninstall clears them through the names
 // the migration keeps (1.111.0).
@@ -1073,6 +1085,21 @@ $GLOBALS['cron'][] = array(
 $GLOBALS['cron'][] = array(
 	'hook' => 'wpcpm_import_tick',
 	'args' => array( 7 ),
+);
+// One person's views tried again a minute on (People release 2): a single event per key, named after the key.
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_people_views_catchup',
+	'args' => array( 'enrABCDEFGHIJKLMN' ),
+);
+// One person's account tried again a minute after a refusal (People release 2): a single event per key too.
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_people_account_retry',
+	'args' => array( 'enrABCDEFGHIJKLMN' ),
+);
+// The mentors set on a student on the site, told a minute on (People release 2): one single event, with no key.
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_people_mentees_tell',
+	'args' => array(),
 );
 
 /** The hooks still scheduled. */
@@ -1201,6 +1228,7 @@ $sweep = array(
 	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_invite\\_lock\\_%'",
 	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_people\\_%'",
 	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_person\\_%'",
+	"SELECT option_name FROM wp_options WHERE option_name LIKE 'wpcpm\\_mrec\\_%'",
 );
 
 ck( 'it asks the options table once a prefix, through the site\'s own database object', array_values( array_intersect( $wpdb->queries, $sweep ) ), $sweep );
@@ -1217,6 +1245,12 @@ ck( 'the talks notes go with their meta, whatever their status', array( null ===
 ck( 'the mentor records and the person notes go with their meta, a removed one of each included (People release 1)', array( null === get_post( $mentor_rec ), null === get_post( $removed_mentor_rec ), null === get_post( $person_note ), null === get_post( $removed_note ), isset( $GLOBALS['pmeta'][ $mentor_rec ] ), isset( $GLOBALS['pmeta'][ $removed_mentor_rec ] ), isset( $GLOBALS['pmeta'][ $person_note ] ), isset( $GLOBALS['pmeta'][ $removed_note ] ) ), array( true, true, true, true, false, false, false, false ) );
 ck( 'the enrollments go with their meta, a removed one included (People release 1)', array( null === get_post( $enrollment ), null === get_post( $removed_enrollment ), isset( $GLOBALS['pmeta'][ $enrollment ] ), isset( $GLOBALS['pmeta'][ $removed_enrollment ] ) ), array( true, true, false, false ) );
 ck( 'and so do the list view, a fill\'s staging page, a person\'s lock and the fill\'s lock (People release 1)', array( get_option( 'wpcpm_people_list', 'gone' ), get_option( 'wpcpm_people_stage_reports_1', 'gone' ), get_option( 'wpcpm_person_12', 'gone' ), get_option( 'wpcpm_people_fill', 'gone' ) ), array( 'gone', 'gone', 'gone', 'gone' ) );
+ck( 'an abandoned account deletion guard is swept', get_option( 'wpcpm_account_delete_12', 'gone' ), 'gone' );
+ck( 'and a mentor record\'s lock (People release 2)', get_option( 'wpcpm_mrec_recMNTa000000000A', 'gone' ), 'gone' );
+ck( 'and the freeze of the record for the move (People release 2)', get_option( 'wpcpm_people_freeze', 'gone' ), 'gone' );
+ck( 'and a pair of a mentor and a student still to be told (People release 2)', get_option( 'wpcpm_people_mentee_owed_enrSITE0000000001', 'gone' ), 'gone' );
+ck( 'and the tracks\' certificate codes, sealed (People release 2)', get_option( 'wpcpm_certificate_codes', 'gone' ), 'gone' );
+ck( 'and the lock of the shared views, left by a request that died holding it (People release 2)', get_option( 'wpcpm_people_views', 'gone' ), 'gone' );
 ck( 'with the revisions of each track', left_of( array( 'revision' ) ), array() );
 ck( 'and a page of the site\'s own stays', null !== get_post( $page ), true );
 
@@ -1229,9 +1263,12 @@ ck( 'a sponsor account gives back the posting capabilities its membership grante
 
 echo "\n=== The cron hooks ===\n";
 
-ck( 'the fifteen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry and the Monday email of follow-ups due among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
+ck( 'the seventeen hooks the file clears itself are cleared, the outcome figures\' weekly event and its retry, the Claude access log\'s daily sweep, the Airtable copy\'s hourly retry, the Monday email of follow-ups due and the enrollments\' daily run with the rebuild it books among them', array_values( array_intersect( $file_hooks, scheduled() ) ), array() );
 ck( 'and so is every hook the modules and the tools clear', array_values( array_intersect( $other_hooks, scheduled() ) ), array() );
 ck( 'and so are the two single events scheduled with an ID, whatever it is', array_values( array_intersect( $single_hooks, scheduled() ) ), array() );
+ck( 'and so is the catch-up event of one person\'s views, whatever key it carries (People release 2)', in_array( 'wpcpm_people_views_catchup', scheduled(), true ), false );
+ck( 'and the event that tries one person\'s account again, whatever key it carries (People release 2)', in_array( 'wpcpm_people_account_retry', scheduled(), true ), false );
+ck( 'and the event that tells the mentors set on the site a minute on (People release 2)', in_array( 'wpcpm_people_mentees_tell', scheduled(), true ), false );
 ck( 'a hook of core\'s is left alone', scheduled(), array( 'wp_version_check' ) );
 
 echo "\n=== The meta ===\n";
@@ -1247,7 +1284,7 @@ ck( 'and the list of copies Airtable has not taken, with the copy\'s locks', arr
 ck( 'and the Monday email\'s week and the lock a run left', array( get_option( 'wpcpm_institution_talks_week', 'gone' ), get_option( 'wpcpm_institution_talks_lock', 'gone' ) ), array( 'gone', 'gone' ) );
 ck( 'and the index changes the agreement path owes, with their list\'s lock', array( get_option( 'wpcpm_agreement_index_owed', 'gone' ), get_option( 'wpcpm_agreement_index_owed_lock', 'gone' ) ), array( 'gone', 'gone' ) );
 ck( 'a lock an application left behind goes with the rest, and the two account keys of an activation', array( get_option( 'wpcpm_mapp_lock_501', 'gone' ), array_intersect_key( $GLOBALS['umeta'][ $mentor ], array_flip( array( 'wpcpm_mentor_row_pending', 'wpcpm_mentor_activated_at' ) ) ) ), array( 'gone', array() ) );
-ck( 'a lock a student registration left behind goes with the rest, and so does the hourly run\'s', array( get_option( 'wpcpm_sreg_lock_x', 'gone' ), get_option( 'wpcpm_sreg_lock_run', 'gone' ) ), array( 'gone', 'gone' ) );
+ck( 'a lock a student registration left behind goes with the rest, and so does the hourly run\'s', array( get_option( 'wpcpm_sreg_lock_x', 'gone' ), get_option( 'wpcpm_sreg_lock_run', 'gone' ), get_option( 'wpcpm_sreg_lock_restore_501', 'gone' ) ), array( 'gone', 'gone', 'gone' ) );
 ck( 'a lock an interest in a mentor left behind goes with the rest', get_option( 'wpcpm_interest_lock_recSEED0000000003_recSEED0000000004', 'gone' ), 'gone' );
 ck( 'an Administrator\'s booking link and rows-per-page choices for the Student, Mentor, Institution, Sponsor and Administrator accounts and for the Mentor engagement list go too, and the account\'s own row stays', $GLOBALS['umeta'][ $admin ], array( 'nickname' => 'manager-one' ) );
 ck( 'the access level goes from the site\'s own page, and core\'s row stays', $GLOBALS['pmeta'][ $page ], array( '_edit_last' => '1' ) );
@@ -1388,6 +1425,7 @@ $names = array(
 	'WPCPM_Students_Sync::META_PENDING'             => 'wpcpm_student_pending_since',
 	'WPCPM_Student_Graduation::META_SET'            => 'wpcpm_student_pending_set',
 	'WPCPM_Student_Graduation::META_OWED'           => 'wpcpm_student_pending_owed',
+	'WPCPM_Student_Graduation::META_SENT'           => 'wpcpm_student_pending_sent',
 	'WPCPM_Students_Sync::OPT_PENDING_FROM'         => 'wpcpm_students_pending_from',
 	'WPCPM_Students::PER_PAGE_OPTION'               => 'wpcpm_students_per_page',
 	'WPCPM_Mentors::PER_PAGE_OPTION'                => 'wpcpm_mentors_per_page',
@@ -1410,6 +1448,8 @@ $names = array(
 	'WPCPM_Roles::CAP_VIEW_SPONSOR'                 => 'wpcpm_view_sponsor_content',
 	'WPCPM_Roles::CAP_MANAGE'                       => 'wpcpm_manage_program',
 	'WPCPM_Mentors_Sync::CRON_DAILY'                => 'wpcpm_mentors_daily',
+	'WPCPM_Student_Graduation::CRON_DAILY'          => 'wpcpm_enrollments_daily',
+	'WPCPM_Student_Graduation::CRON_REBUILD'        => 'wpcpm_enrollments_rebuild',
 	'WPCPM_Mentors_Sync::CRON_TICK'                 => 'wpcpm_mentors_sync_tick',
 	'WPCPM_Students_Sync::CRON_AUTO'                => 'wpcpm_students_daily',
 	'WPCPM_Students_Sync::CRON_TICK'                => 'wpcpm_students_sync_tick',
@@ -1484,6 +1524,7 @@ $names = array(
 	'WPCPM_Student_Airtable_Row::LANGUAGES_OPTION'  => 'wpcpm_student_languages',
 	'WPCPM_Student_Registration::POST_TYPE'         => 'wpcpm_stu_reg',
 	'WPCPM_Student_Registration::LOCK_PREFIX'       => 'wpcpm_sreg_lock_',
+	'WPCPM_Student_Registration::OPT_UNCONFIRMED'   => 'wpcpm_sreg_unconfirmed',
 	'WPCPM_Sponsor_Mentors::INTEREST_LOCK'          => 'wpcpm_interest_lock_',
 	'WPCPM_Student_Registration_Process::CRON_HOURLY' => 'wpcpm_student_registrations_hourly',
 	'WPCPM_Student_Interest::POST_TYPE'             => 'wpcpm_student_int',

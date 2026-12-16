@@ -153,6 +153,17 @@ function wp_insert_post( array $a, $wp_error = false ) {
 	$GLOBALS['posts'][ $id ] = new WP_Post( $a );
 	return $id;
 }
+
+// As core's update: the fields given set on the post already there, unslashed as the insert unslashes them; its ID,
+// or 0 for none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $postarr[ $field ] ); }
+	}
+	return $id;
+}
 function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ $id ][ $k ] = stripslashes_deep( $v ); return true; }
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
 function stripslashes_deep( $v ) { return is_array( $v ) ? array_map( 'stripslashes_deep', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
@@ -740,7 +751,9 @@ $anonymous = new class() {
 	public function create_server( ...$args ) { throw new class( 'Token patXXXXXXXX' ) extends RuntimeException {}; }
 };
 $lines = $lines_after( static function () use ( $anonymous ) { WPCPM_MCP::create_server( $anonymous ); } );
-ck( 'an exception of an anonymous class is named for what it extends, without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-mcp' ) ), array( array( 'WPCredits MCP: the server could not be created (RuntimeException@anonymous).' ), false ) );
+// PHP 8 names an anonymous class for what it extends; PHP 7.4 names every one class@anonymous.
+$anonymous_name = PHP_VERSION_ID >= 80000 ? 'RuntimeException@anonymous' : 'class@anonymous';
+ck( 'an exception of an anonymous class is named for what it extends (from PHP 8; class@anonymous before), without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-mcp' ) ), array( array( 'WPCredits MCP: the server could not be created (' . $anonymous_name . ').' ), false ) );
 
 // The switch is read inside the guard too: a settings read that throws is a server not created.
 $GLOBALS['throw_option'] = WPCPM_Settings::OPT_NAME;
@@ -1305,6 +1318,8 @@ ck( 'and the transport and the error handler are named in it', array( false !== 
 $code = '';
 foreach ( token_get_all( $source ) as $token ) {
 	if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+		$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 		continue;
 	}
 	$code .= is_array( $token ) ? $token[1] : $token;

@@ -30,6 +30,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  * second opinion. And a live row leaves this class cut down to `disclosed_fields()`,
  * because a class that reads whole Students rows on an institution's behalf is the worst
  * place in the plugin to let `Accessibility needs` through.
+ *
+ * **Once the site keeps the students' and mentors' record** (`WPCPM_People::on_site()`),
+ * Airtable is asked nothing here. A key is an enrollment's (`WPCPM_People_Keys`), so a key
+ * the site made itself passes the shape test as an Airtable ID does; the enrollment is read
+ * from the record (`enrollment_for()`), and the claim and the cheap subject are decided on
+ * the school that enrollment names, never on an account's stamp or a roster option, which
+ * the views write after the record and can lag it. What leaves is narrowed the same way the
+ * live row is: an enrollment cut down to the facts a school's roster already shows, never
+ * its accessibility needs, answers, files, feedback or anything else the record holds back.
  */
 class WPCPM_Institution_Roster {
 
@@ -85,6 +94,23 @@ class WPCPM_Institution_Roster {
 	 * somebody would forget.
 	 */
 	const KEY_WITHHELD = 'student_access';
+
+	/**
+	 * The fields of an enrollment a claim may carry once the site keeps the record, in the order they are handed over.
+	 *
+	 * Written out one at a time, as `disclosed_keys()` is, for the same reason: a field added to the record later must
+	 * not reach a school without somebody deciding it should. Every one is a fact the school's roster index and its
+	 * student card already hold, or what the school's own screens need to find and change the enrollment it claimed.
+	 * The tutor is handed by name and by the official names alone (`narrowed()`), as the roster row and this class's
+	 * door to a live Students row give it: never the tutor's own address, which the record keeps beside the name. The
+	 * accessibility needs, the answers, the files, the rest of the registration, the alumni answers, the feedback, the
+	 * graduation and its code, the reason, the help desk link, the mail stamps, the Airtable rows and the fill's stamp
+	 * are not among them.
+	 */
+	private const ENROLLMENT_FIELDS = array( 'key', 'post_id', 'user_id', 'name', 'email', 'username', 'track', 'status', 'state', 'institution', 'mentor', 'tutor', 'start', 'end', 'hours' );
+
+	/** The registration answer an enrollment's field of study is read from, as the views read it (`WPCPM_People_Fill::COLUMNS`). */
+	private const COLUMN_FIELD_OF_STUDY = 'Your field of study';
 
 	/**
 	 * The record types `claim()` knows how to resolve to a Students row.
@@ -300,7 +326,13 @@ class WPCPM_Institution_Roster {
 	 * from the row the import wrote rather than from a list a sync has yet to refresh. The
 	 * institution still comes from the row's own value, never from the argument.
 	 *
-	 * @param string $record      Airtable record ID.
+	 * Once the site keeps the record, the subject is the enrollment's own (`enrollment_for()`),
+	 * placed by the school it names, and neither the account's stamp nor a roster option is
+	 * read: both are written from the record after it, and a stamp left naming the school a
+	 * student was at before would open that school's card. A key no live enrollment holds is
+	 * the institution-less subject, as here.
+	 *
+	 * @param string $record      Airtable record ID; once the site keeps the record, an enrollment key.
 	 * @param string $type        `student` (a Students row) or `report` (a Students Reports row).
 	 * @param string $institution The institution the caller acts for, whose roster is opened first; '' for none.
 	 * @return array A subject.
@@ -308,6 +340,12 @@ class WPCPM_Institution_Roster {
 	public static function cached_subject( $record, $type, $institution = '' ) {
 		$record = trim( (string) $record );
 		$type   = (string) $type;
+
+		if ( self::on_site() ) {
+			$enrollment = self::enrollment_for( $record, $type );
+
+			return null === $enrollment ? WPCPM_Institution_Policy::subject_index_row( '', $record ) : self::enrollment_subject( $type, $enrollment );
+		}
 
 		// An institution-less cached subject, built through the index-row builder with no
 		// institution to open: the builder shape-checks both IDs before it reads anything,
@@ -356,11 +394,17 @@ class WPCPM_Institution_Roster {
 	 * screen lists it. Managers are not metered, because the manager ground passes step 2 by
 	 * construction and a lock on a manager would be a lock on the program.
 	 *
-	 * @param string           $record Airtable record ID being claimed.
+	 * Once the site keeps the record, the claim is `claim_on_site()`'s after step 0: decided on
+	 * the enrollment's school, read from the record, with no request to Airtable. Its answer is
+	 * a snapshot read outside the person's lock, as the live read is with the setting off: a
+	 * writer that acts on it reads the enrollment's school again under the lock before it writes.
+	 *
+	 * @param string           $record Airtable record ID being claimed; once the site keeps the record, an enrollment key.
 	 * @param string           $action One of the policy's ACT_* constants.
 	 * @param string           $type   `student` (a Students row) or `report` (a Students Reports row).
 	 * @param int|WP_User|null $user   The acting user; null for the current one.
-	 * @return array{record: array, decision: array}|WP_Error
+	 * @return array{record: array, decision: array}|WP_Error Once the site keeps the record, the answer also carries
+	 *                                                       `enrollment`, as `enrollment_for()` gives it.
 	 */
 	public static function claim( $record, $action, $type = self::TYPE_STUDENT, $user = null ) {
 		$record = trim( (string) $record );
@@ -372,6 +416,10 @@ class WPCPM_Institution_Roster {
 		// what keeps "nothing per request" from adding up to a day of walking record IDs.
 		if ( self::is_locked( $actor ) ) {
 			return WPCPM_Institution_Policy::refusal();
+		}
+
+		if ( self::on_site() ) {
+			return self::claim_on_site( $record, $action, $type, $user, $actor );
 		}
 
 		// 1. Shape first, before anything reaches the network. A 4KB paste must not become a
@@ -440,6 +488,224 @@ class WPCPM_Institution_Roster {
 			'record'   => self::disclosed_row( $row ),
 			'decision' => $decision,
 		);
+	}
+
+	/**
+	 * The enrollment a key names, narrowed to what a school may be handed, once the site keeps the record.
+	 *
+	 * The key is trimmed and taken only as an enrollment key (`WPCPM_People_Keys::is_enrollment_key()`), so a key the
+	 * site made and an Airtable ID are taken alike, and nothing else is. It is found as the record finds any key
+	 * (`WPCPM_Enrollments::find_by_key()`): by its own key, a Students Reports ID it came from or a Students ID it came
+	 * from, and a removed enrollment never. A Students ID is shared by every track one Students row became, and the
+	 * store answers the oldest of them; so when the key is the found enrollment's Students ID and that enrollment is
+	 * not current, the person's enrollment of that Students ID that is current is answered, else the last of them, as
+	 * a school's import tells a row of one student the current enrollment's state, else the last one's. A Students
+	 * Reports ID, and an own key that is not also the enrollment's Students ID, name that one enrollment, current or
+	 * not. An imported enrollment whose Students row never reached a report keeps its Students ID as its key, so that
+	 * key is read as the Students ID it is and can be answered by the current enrollment of that Students row: this
+	 * fails closed, since the decision is made on the enrollment answered and on nothing the key alone says.
+	 *
+	 * @param string $record An enrollment key, or an Airtable ID an enrollment came from.
+	 * @param string $type   `student` or `report`, the types `claim()` takes.
+	 * @return array|null `ENROLLMENT_FIELDS` as the record holds them, the tutor by name and official names alone, then
+	 *                    `field_of_study`; null while the copies are in charge, without the record's classes, for a
+	 *                    value that is no enrollment key or a type `types()` does not list, and for a key no live
+	 *                    enrollment holds.
+	 */
+	public static function enrollment_for( $record, $type ): ?array {
+		if ( ! self::on_site() || ! self::record_loaded() ) {
+			return null;
+		}
+
+		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
+
+		if ( ! WPCPM_People_Keys::is_enrollment_key( $record ) || ! in_array( $type, self::types(), true ) ) {
+			return null;
+		}
+
+		$enrollment = WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( $record ) );
+
+		if ( null === $enrollment || ! empty( $enrollment['removed'] ) ) {
+			return null;
+		}
+
+		if ( self::students_id( $enrollment ) === $record && ! WPCPM_Enrollment_States::is_current( $enrollment['state'] ) ) {
+			$enrollment = self::of_students_row( $enrollment, $record );
+		}
+
+		return self::narrowed( $enrollment );
+	}
+
+	/**
+	 * `claim()` once the site keeps the record, after step 0.
+	 *
+	 * 1. The shape: an enrollment key and a type `types()` lists, refused and counted as step 1 is.
+	 * 2. The enrollment, read from the record (`enrollment_for()`). A key no live enrollment holds is refused and
+	 *    counted, as a record the site holds nothing about is at step 2.
+	 * 3. One decision, on the school the enrollment names. Refused, it is counted and not logged: there is one read
+	 *    here, so no cached answer for the record to contradict, which is what the logged refusal of the live read
+	 *    records.
+	 *
+	 * Nothing is asked of Airtable. Without the record's classes nothing can be read, and the claim refuses rather than
+	 * ask Airtable in the record's place; that refusal is not counted, since the fault is the site's and not the
+	 * member's.
+	 *
+	 * @param string           $record The key asked, trimmed.
+	 * @param string           $action One of the policy's ACT_* constants.
+	 * @param string           $type   `student` or `report`.
+	 * @param int|WP_User|null $user   The acting user; null for the current one.
+	 * @param WP_User|null     $actor  The acting account, already resolved.
+	 * @return array|WP_Error `record` (`id` the enrollment's key, `fields` empty: no Students column is read, so a
+	 *                        caller that reads one finds none), `decision`, and `enrollment` (`enrollment_for()`'s).
+	 */
+	private static function claim_on_site( $record, $action, $type, $user, $actor ) {
+		if ( ! self::record_loaded() ) {
+			return WPCPM_Institution_Policy::refusal();
+		}
+
+		// 1. An enrollment key, so a key the site made is taken as an Airtable ID is.
+		if ( ! WPCPM_People_Keys::is_enrollment_key( $record ) || ! in_array( $type, self::types(), true ) ) {
+			self::meter_refusal( $actor );
+
+			return WPCPM_Institution_Policy::refusal();
+		}
+
+		// 2. The enrollment, from the record and from nothing else.
+		$enrollment = self::enrollment_for( $record, $type );
+
+		if ( null === $enrollment ) {
+			self::meter_refusal( $actor );
+
+			return WPCPM_Institution_Policy::refusal();
+		}
+
+		// 3. The one decision, on the school the enrollment names.
+		$decision = WPCPM_Institution_Policy::decide( $action, self::enrollment_subject( $type, $enrollment ), $user );
+
+		if ( empty( $decision['allowed'] ) ) {
+			self::meter_refusal( $actor );
+
+			return WPCPM_Institution_Policy::refusal();
+		}
+
+		return array(
+			'record'     => array(
+				'id'     => (string) $enrollment['key'],
+				'fields' => array(),
+			),
+			'decision'   => $decision,
+			'enrollment' => $enrollment,
+		);
+	}
+
+	/**
+	 * An enrollment's subject, placed by the school it names.
+	 *
+	 * An institution's key stays Airtable's, as every institution's does: the stored school, trimmed, places the
+	 * enrollment when `is_record_id()` takes it, and anything else places it with no school, which only an
+	 * Administrator passes. A live subject, since it is read from the record itself and from nothing a sync or a view
+	 * wrote.
+	 *
+	 * @param string $type       `student` or `report`.
+	 * @param array  $enrollment An enrollment as `enrollment_for()` gives it.
+	 * @return array A subject.
+	 */
+	private static function enrollment_subject( $type, array $enrollment ) {
+		$institution = is_scalar( $enrollment['institution'] ) ? trim( (string) $enrollment['institution'] ) : '';
+
+		return WPCPM_Institution_Policy::subject_live(
+			$type,
+			(string) $enrollment['key'],
+			WPCPM_Mentors_Sync::is_record_id( $institution ) ? array( $institution ) : array()
+		);
+	}
+
+	/**
+	 * Of a person's enrollments from one Students row, the current one, else the last.
+	 *
+	 * Read from the person's own enrollments (`by_person()`, or `by_email()` for one held by an address), in their
+	 * order: by start date, then by post ID. The account's enrollments or the address's, never both, as
+	 * `WPCPM_Enrollments::current_of()` reads them: an enrollment of the row held by the address beside one held by the
+	 * account is not seen from the other, and the found one is answered then. That fails closed, since the decision is
+	 * made on the enrollment answered.
+	 *
+	 * @param array  $found       The enrollment the Students ID found, as `WPCPM_Enrollments::get()` gives it.
+	 * @param string $students_id The Students ID.
+	 * @return array An enrollment as `WPCPM_Enrollments::get()` gives it; `$found` when none of the person's is of it.
+	 */
+	private static function of_students_row( array $found, $students_id ) {
+		$ids  = $found['user_id'] > 0 ? WPCPM_Enrollments::by_person( $found['user_id'] ) : WPCPM_Enrollments::by_email( is_string( $found['email'] ) ? $found['email'] : '' );
+		$last = null;
+
+		foreach ( $ids as $id ) {
+			$candidate = WPCPM_Enrollments::get( $id );
+
+			if ( null === $candidate || ! empty( $candidate['removed'] ) || self::students_id( $candidate ) !== $students_id ) {
+				continue;
+			}
+
+			if ( WPCPM_Enrollment_States::is_current( $candidate['state'] ) ) {
+				return $candidate;
+			}
+
+			$last = $candidate;
+		}
+
+		return null === $last ? $found : $last;
+	}
+
+	/**
+	 * The Students ID an enrollment came from, or ''.
+	 *
+	 * @param array $enrollment An enrollment as `WPCPM_Enrollments::get()` gives it.
+	 * @return string
+	 */
+	private static function students_id( array $enrollment ) {
+		return isset( $enrollment['airtable']['students'] ) && is_string( $enrollment['airtable']['students'] ) ? $enrollment['airtable']['students'] : '';
+	}
+
+	/**
+	 * An enrollment cut down to what a school may be handed: `ENROLLMENT_FIELDS` as the record holds them, the tutor
+	 * by name and official names alone, then the field of study, read from the registration as the views read it.
+	 *
+	 * @param array $enrollment An enrollment as `WPCPM_Enrollments::get()` gives it.
+	 * @return array
+	 */
+	private static function narrowed( array $enrollment ) {
+		$narrowed = array();
+
+		foreach ( self::ENROLLMENT_FIELDS as $field ) {
+			$narrowed[ $field ] = isset( $enrollment[ $field ] ) ? $enrollment[ $field ] : '';
+		}
+
+		// The tutor by name and by the official names: the tutor's own address, stored beside them, stays on the site.
+		$tutor             = is_array( $narrowed['tutor'] ) ? $narrowed['tutor'] : array();
+		$narrowed['tutor'] = array_intersect_key( $tutor, array_flip( array( 'name', 'official' ) ) );
+
+		$registration               = isset( $enrollment['registration'] ) && is_array( $enrollment['registration'] ) ? $enrollment['registration'] : array();
+		$study                      = isset( $registration[ self::COLUMN_FIELD_OF_STUDY ] ) ? $registration[ self::COLUMN_FIELD_OF_STUDY ] : '';
+		$narrowed['field_of_study'] = is_scalar( $study ) ? trim( (string) $study ) : '';
+
+		return $narrowed;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this class without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Whether the record's classes this class reads are loaded: the keys, the store and the states.
+	 *
+	 * @return bool
+	 */
+	private static function record_loaded() {
+		return class_exists( 'WPCPM_People_Keys' ) && class_exists( 'WPCPM_Enrollments' ) && class_exists( 'WPCPM_Enrollment_States' );
 	}
 
 	/**

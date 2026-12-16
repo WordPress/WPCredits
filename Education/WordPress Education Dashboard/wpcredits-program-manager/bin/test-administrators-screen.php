@@ -637,7 +637,8 @@ $view_code = function ( $file ) {
 		'',
 		array_map(
 			function ( $token ) {
-				return is_array( $token ) ? ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1] ) : $token;
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				return is_array( $token ) ? ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $token[1], -1 ) ? "\n" : '' ) : $token[1] ) : $token;
 			},
 			token_get_all( (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) )
 		)
@@ -964,7 +965,8 @@ $code_of     = function ( $file ) {
 					return $token;
 				}
 
-				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1];
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				return in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $token[1], -1 ) ? "\n" : '' ) : $token[1];
 			},
 			token_get_all( (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) )
 		)
@@ -1000,7 +1002,8 @@ $kept = run(
 			$code   = '';
 
 			foreach ( token_get_all( "<?php\n" . implode( '', array_slice( $lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1 ) ) ) as $token ) {
-				$code .= ! is_array( $token ) ? $token : ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $token[1] );
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				$code .= ! is_array( $token ) ? $token : ( in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $token[1], -1 ) ? "\n" : '' ) : $token[1] );
 			}
 
 			preg_match_all( '/\$this->(\w+)\s*\(/', $code, $calls );

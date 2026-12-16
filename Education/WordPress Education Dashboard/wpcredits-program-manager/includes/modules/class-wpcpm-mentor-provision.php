@@ -114,7 +114,7 @@ class WPCPM_Mentor_Provision {
 		if ( '' === $login ) {
 			$report['notices'][] = sprintf(
 				/* translators: 1: mentor name, 2: raw profile value from Airtable. */
-				__( 'Skipped %1$s - no WordPress.org username could be read from "%2$s".', 'wpcredits-program-manager' ),
+				__( 'Skipped %1$s: no WordPress.org username could be read from "%2$s".', 'wpcredits-program-manager' ),
 				$mentor['name'] ? $mentor['name'] : $mentor['record_id'],
 				$mentor['profile']
 			);
@@ -124,9 +124,13 @@ class WPCPM_Mentor_Provision {
 		}
 
 		if ( ! is_email( $email ) ) {
+			// Once the site keeps the mentors' record the address is the application's, not Airtable's.
 			$report['notices'][] = sprintf(
-				/* translators: %s: mentor name. */
-				__( 'Skipped %s - Airtable has no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' ),
+				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+					/* translators: %s: mentor name. */
+					? __( 'Skipped %s: there is no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' )
+					/* translators: %s: mentor name. */
+					: __( 'Skipped %s: Airtable has no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' ),
 				$mentor['name'] ? $mentor['name'] : $login
 			);
 			++$report['stats']['skipped'];
@@ -158,7 +162,7 @@ class WPCPM_Mentor_Provision {
 			if ( '' !== $claimed && $claimed !== $mentor['record_id'] ) {
 				$report['notices'][] = sprintf(
 					/* translators: 1: mentor name, 2: WordPress username. */
-					__( 'Skipped %1$s - the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
+					__( 'Skipped %1$s: the account "%2$s" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.', 'wpcredits-program-manager' ),
 					$mentor['name'] ? $mentor['name'] : $login,
 					$user->user_login
 				);

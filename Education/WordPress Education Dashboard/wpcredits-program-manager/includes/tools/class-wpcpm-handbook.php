@@ -210,7 +210,7 @@ class WPCPM_Handbook extends WPCPM_Tool {
 			$models,
 			__( 'The model\'s name as the provider lists it.', 'wpcredits-program-manager' ),
 			'',
-			__( 'Leave it as gemini-flash-latest unless you have a reason not to. It is an alias that always points at the current Gemini Flash, so it cannot be retired out from under this site - which has already happened twice to specific version numbers.', 'wpcredits-program-manager' )
+			__( 'Leave it as gemini-flash-latest unless you have a reason not to. It is an alias that always points at the current Gemini Flash, so it cannot be retired out from under this site, which has already happened twice to specific version numbers.', 'wpcredits-program-manager' )
 		);
 
 		// The people who manage the program are called Administrators, the name every screen gives

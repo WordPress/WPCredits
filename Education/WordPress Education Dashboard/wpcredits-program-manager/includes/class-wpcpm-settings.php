@@ -226,6 +226,11 @@ class WPCPM_Settings {
 			// record of students and mentors from Airtable, in a phase of its own after its last one; no page reads that
 			// record yet. Off by default, and off on the live site until the product owner turns it on.
 			'people_shadow'                 => false,
+			// Students and mentors off Airtable, release 2: on, the site keeps the record of students and mentors, both
+			// syncs stop reading Airtable for them and the site sends their emails. Read only through
+			// `WPCPM_People::on_site()`; turned on only by `wp wpcredits people_switch`, in its seventh step, and off only
+			// through `WPCPM_People_Switch::off()`. Off by default: the move is a day the program chooses.
+			'people_on_site'                => false,
 			// The Sponsors module (design spec of 4 September 2026, section 5).
 			'sponsor_home'                  => true,
 			'sponsor_on_inactive'           => 'keep',
@@ -455,6 +460,7 @@ class WPCPM_Settings {
 			'advanced'                   => array(
 				'institutions_on_site',
 				'people_shadow',
+				'people_on_site',
 				'institution_new_stage',
 				'institution_active_stages',
 				'application_spam_days',
@@ -1099,7 +1105,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}

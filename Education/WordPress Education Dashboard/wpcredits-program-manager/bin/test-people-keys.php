@@ -167,6 +167,8 @@ $src  = (string) file_get_contents( $file );
 $code = '';
 foreach ( token_get_all( $src ) as $tok ) {
 	if ( is_array( $tok ) && in_array( $tok[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+		$code .= "\n" === substr( $tok[1], -1 ) ? "\n" : '';
 		continue;
 	}
 	$code .= is_array( $tok ) ? $tok[1] : $tok;
@@ -352,6 +354,14 @@ $keys_files = array(
 	// row writer (design 14 gives it to A41) and the Student Duplicate Finder's scan.
 	'includes/modules/class-wpcpm-student-airtable-row.php',
 	'includes/tools/class-wpcpm-duplicates-scan.php',
+	// Read because it tests a student's key: the audit log's test of the student an AI Mentor
+	// transcript's opening is about.
+	'includes/modules/class-wpcpm-institution-audit.php',
+	// Read because a registration becomes a student's record: the registration, its process and the
+	// Registrations tab, so a call of the old test added there is seen.
+	'includes/modules/class-wpcpm-student-registration.php',
+	'includes/modules/class-wpcpm-student-registration-process.php',
+	'includes/modules/class-wpcpm-student-registrations-tab.php',
 );
 
 // The files of the Student Duplicate Finder that 3.9 retires with it: its four, and its scan.
@@ -367,50 +377,17 @@ $retired = 'retired with the Student Duplicate Finder';
 // Each row: file, function, reason, and how many of the function's calls the row owns.
 //
 // A student's or a mentor's key, each row with the task that moves it. Each task of 3.9
-// removes its rows and lowers the count pinned below. Rows the design does not list, found
-// in the code: students sync phase_tutors() (a Students row ID, under the file's A29) and
-// the mentor row's rows_by_email() (a Mentors row ID, under the file's A42).
+// removes its rows and lowers the count pinned below.
+// The students sync's phase_tutors() tested a Students row ID here too, and now asks
+// WPCPM_People_Keys::is_enrollment_key(); its institution's test stays below.
 $ab   = 'includes/class-wpcpm-ability-answers.php';
 $ri   = 'includes/class-wpcpm-roster-index.php';
 $mod  = 'includes/modules/class-wpcpm-';
 $tool = 'includes/tools/class-wpcpm-';
 
 $still = array(
-	array( $ab, 'mentor', 'B9', 2 ),
-	array( $ab, 'mentor_account', 'B9', 1 ),
-	array( $ab, 'roster_pool', 'B9', 2 ),
-	array( $ab, 'people_matching', 'B9', 1 ),
-	array( $ab, 'mentor_tracks', 'B9', 1 ),
-	array( $ab, 'tracks_holding', 'B9', 1 ),
-	array( $mod . 'students-sync.php', 'phase_tutors', 'A29', 1 ),
-	array( $mod . 'students-table.php', 'search_ids', 'B9', 1 ),
-	array( $mod . 'student-feedback.php', 'handle_save', 'A36', 1 ),
-	array( $mod . 'student-graduation.php', 'rows_of', 'A44', 1 ),
-	array( $mod . 'mentor-calls.php', 'student_record', 'A37', 1 ),
-	array( $mod . 'mentor-calls.php', 'for_record', 'A37', 1 ),
-	array( $mod . 'mentor-notes.php', 'user_can_access', 'A37', 1 ),
-	array( $mod . 'mentor-notes.php', 'get_notes', 'A37', 1 ),
-	array( $mod . 'mentor-notes.php', 'attended', 'A37', 1 ),
-	array( $mod . 'mentor-notes.php', 'focused_student', 'A37', 1 ),
-	array( $mod . 'tutor-transcripts-view.php', 'render_view', 'A37', 1 ),
-	array( $mod . 'tutor-transcripts-view.php', 'render_list', 'A37', 1 ),
-	array( $mod . 'institution-roster.php', 'cached_subject', 'A38', 1 ),
-	array( $mod . 'institution-roster.php', 'claim', 'A38', 1 ),
-	array( $mod . 'institution-roster.php', 'live_students_row', 'A38', 1 ),
-	array( $mod . 'institution-students.php', 'render_form', 'A39', 1 ),
-	array( $mod . 'institution-students.php', 'handle_change', 'A39', 1 ),
-	array( $mod . 'institution-students.php', 'forget', 'A39', 1 ),
-	array( $mod . 'institution-student-form.php', 'render_form', 'A39', 1 ),
-	array( $mod . 'institution-student-form.php', 'diff_cells', 'A39', 1 ),
-	array( $mod . 'institution-student-form.php', 'students_row_for', 'A39', 2 ),
 	array( $tool . 'duplicate-vault.php', 'keep', $retired, 1 ),
 	array( $tool . 'duplicates-scan.php', 'refs_for', $retired, 1 ),
-	array( $mod . 'student-airtable-row.php', 'ids_holding', 'A41', 1 ),
-	array( $mod . 'student-airtable-row.php', 'create', 'A41', 1 ),
-	array( $mod . 'mentor-engagement.php', 'holder_of', 'B9', 1 ),
-	array( $mod . 'mentor-airtable-row.php', 'rows_by_email', 'A42', 1 ),
-	array( $mod . 'mentor-airtable-row.php', 'first_record_id', 'A42', 1 ),
-	array( $tool . 'mentor-checker.php', 'ajax_promote', 'A42', 1 ),
 );
 
 // An institution's key, left on is_record_id( by design 3.9. Read in the code, not in the
@@ -419,11 +396,12 @@ $still = array(
 $institution = array(
 	array( $ab, 'institutions', 'institution', 1 ),
 	array( $ab, 'application_of', 'institution', 1 ),
-	array( $ab, 'roster_pool', 'institution', 1 ),
+	array( $ab, 'roster_pool', 'institution', 2 ),
 	array( $ri, 'read', 'institution', 1 ),
 	array( $ri, 'groups', 'institution', 1 ),
 	array( $ri, 'unlinked_for', 'institution', 1 ),
 	array( $ri, 'write_all', 'institution', 2 ),
+	array( $ri, 'write_one', 'institution', 2 ),
 	array( $ri, 'insert', 'institution', 1 ),
 	array( $ri, 'update', 'institution', 1 ),
 	array( $ri, 'same_record', 'institution', 2 ),
@@ -439,6 +417,7 @@ $institution = array(
 	array( $mod . 'institution-roster.php', 'resolve_institution', 'institution', 1 ),
 	array( $mod . 'institution-roster.php', 'switcher_options', 'institution', 1 ),
 	array( $mod . 'institution-roster.php', 'index_subject', 'institution', 2 ),
+	array( $mod . 'institution-roster.php', 'enrollment_subject', 'institution', 1 ),
 	array( $mod . 'institution-roster-view.php', 'render', 'institution', 1 ),
 	array( $mod . 'institution-roster-view.php', 'hidden_fields', 'institution', 1 ),
 	array( $mod . 'institution-students.php', 'index_row', 'institution', 1 ),
@@ -452,11 +431,30 @@ $institution = array(
 	array( $mod . 'institution-members.php', 'same', 'institution', 2 ),
 	array( $mod . 'mentors-sync.php', 'first_link', 'institution', 1 ),
 	array( $mod . 'mentors-sync.php', 'schools_conflict', 'institution', 2 ),
+	array( $mod . 'institution-audit.php', 'record', 'institution', 1 ),
+	array( $mod . 'institution-audit.php', 'move_lead_rows', 'institution', 1 ),
+	array( $mod . 'student-registration.php', 'is_test_registration', 'institution', 1 ),
 );
 
 // Not a key test, not counted: link IDs resolved to names (design 3.9 names resolve_stored();
 // site_names() feeds it, and the mentor row's link_names() and site_country_names() do the
-// same for a linked table), and the alias itself.
+// same for a linked table), and the alias itself. Nor a key test still to move: the audit
+// log's is_student_record() and the graduation's rows_of() are student key tests that ask
+// WPCPM_People_Keys::is_enrollment_key(), and the one remaining call of the old test in each is
+// the fallback for a process that did not load the keys class; and the Students row writer's
+// ids_holding() and create() test the row IDs Airtable sends back, which a registration asks for
+// only with the setting off; and so do the mentor row's rows_by_email() and first_record_id() and the
+// checker's ajax_promote(), whose Mentors row IDs are read, and promoted, with the setting off only; and
+// the feedback forms' handle_save() tests the Mentors row ID of the copies' mentor card with the setting
+// off only, since once the site keeps the record its save leaves before that test and asks
+// WPCPM_People_Keys::is_mentor_key(); and the Institution Dashboard's claim, its cheap subject and its live read
+// test a Students or Students Reports row ID with the setting off only, since once the site keeps the record the
+// claim and the cheap subject leave before that test and ask WPCPM_People_Keys::is_enrollment_key(); and so do the
+// school's correction form's drawing, its diff and its proof of the Students row, since once the site keeps the
+// record the form is drawn from the enrollment the claim's reader answers and the save writes that enrollment; and so
+// do the school's status change's drawing, its proof of the Students row and its forgetting of the report rows, since
+// once the site keeps the record the card is drawn from the enrollment the claim's reader answers, the change moves
+// the enrollment the claim decided on, and the roster follows the record.
 $not_a_key = array(
 	array( $mod . 'mentors-sync.php', 'is_record_id', 'the alias itself', 1 ),
 	array( $mod . 'mentors-sync.php', 'resolve_stored', 'link IDs resolved to names', 1 ),
@@ -465,6 +463,23 @@ $not_a_key = array(
 	array( $mod . 'mentor-airtable-row.php', 'site_country_names', 'link IDs resolved to names', 1 ),
 	array( $mod . 'student-airtable-row.php', 'refresh_languages', 'link IDs resolved to names', 1 ),
 	array( $mod . 'student-airtable-row.php', 'copy', 'link IDs resolved to names', 1 ),
+	array( $mod . 'institution-audit.php', 'is_student_record', 'the fallback when the keys class is not loaded', 1 ),
+	array( $mod . 'student-graduation.php', 'rows_of', 'the fallback when the keys class is not loaded', 1 ),
+	array( $mod . 'student-airtable-row.php', 'ids_holding', 'they test a row ID Airtable sends back and run with the setting off only', 1 ),
+	array( $mod . 'student-airtable-row.php', 'create', 'they test a row ID Airtable sends back and run with the setting off only', 1 ),
+	array( $mod . 'mentor-airtable-row.php', 'rows_by_email', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
+	array( $mod . 'mentor-airtable-row.php', 'first_record_id', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
+	array( $tool . 'mentor-checker.php', 'ajax_promote', 'a Mentors row ID Airtable sends back, read with the setting off only', 1 ),
+	array( $mod . 'student-feedback.php', 'handle_save', 'a Mentors row ID read from the copies\' mentor card, with the setting off only', 1 ),
+	array( $mod . 'institution-roster.php', 'cached_subject', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-roster.php', 'claim', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-roster.php', 'live_students_row', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-students.php', 'render_form', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-students.php', 'claimed_students_id', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-students.php', 'forget', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-student-form.php', 'render_form', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-student-form.php', 'diff_cells', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 1 ),
+	array( $mod . 'institution-student-form.php', 'students_row_for', 'a Students or Students Reports row ID, tested with the setting off only; site mode asks WPCPM_People_Keys', 2 ),
 );
 
 $callers = array();
@@ -575,15 +590,11 @@ foreach ( $still as $row ) {
 ck(
 	'the functions in both lists, each list\'s calls',
 	$split,
-	array(
-		$ab . '::roster_pool'                         => array( 'still' => 2, 'institution' => 1 ),
-		$mod . 'students-sync.php::phase_tutors'      => array( 'still' => 1, 'institution' => 1 ),
-		$mod . 'institution-students.php::handle_change' => array( 'still' => 1, 'institution' => 1 ),
-	)
+	array()
 );
 ck( 'no row of $not_a_key is also in $still or $institution', array_keys( array_intersect_key( $not_a_key_keyed, $still_keyed + $institution_keyed ) ), array() );
 
-$tasks     = array( 'A29', 'A34', 'A35', 'A36', 'A37', 'A38', 'A39', 'A41', 'A42', 'A44', 'B9', 'B23', $retired );
+$tasks     = array( 'A34', 'A35', 'A36', 'A37', 'A38', 'A39', 'A41', 'A42', 'A44', 'B9', 'B23', $retired );
 $bad_tasks = array();
 $by_task   = array();
 foreach ( $still_keyed as $key => $task ) {
@@ -632,9 +643,9 @@ ck( 'the five functions of plan 5, item 18 call no is_record_id(', $five_calls, 
 
 // Pinned on 27 November 2026. Each task of 3.9 that moves a caller removes its rows and
 // lowers these numbers in the same commit; a new call raises them only with its row.
-ck( 'count( $still ) is 35', count( $still ), 35 );
-ck( 'count( $institution ) is 35', count( $institution ), 35 );
-ck( 'count( $not_a_key ) is 7', count( $not_a_key ), 7 );
+ck( 'count( $still ) is 2', count( $still ), 2 );
+ck( 'count( $institution ) is 40', count( $institution ), 40 );
+ck( 'count( $not_a_key ) is 24', count( $not_a_key ), 24 );
 
 /**
  * The calls a list's rows own, added up.
@@ -649,23 +660,14 @@ function owned_calls( array $rows ) {
 	}
 	return $sum;
 }
-ck( 'the calls of $still: 38', owned_calls( $still ), 38 );
-ck( 'the calls of $institution: 41', owned_calls( $institution ), 41 );
-ck( 'the calls of $not_a_key: 7', owned_calls( $not_a_key ), 7 );
-ck( 'the calls the scan finds in the files read: 86', array_sum( $found ), 86 );
+ck( 'the calls of $still: 2', owned_calls( $still ), 2 );
+ck( 'the calls of $institution: 48', owned_calls( $institution ), 48 );
+ck( 'the calls of $not_a_key: 25', owned_calls( $not_a_key ), 25 );
+ck( 'the calls the scan finds in the files read: 75', array_sum( $found ), 75 );
 ck(
 	'the rows of $still by task',
 	$by_task,
 	array(
-		'A29'    => 1,
-		'A36'    => 1,
-		'A37'    => 8,
-		'A38'    => 3,
-		'A39'    => 6,
-		'A41'    => 2,
-		'A42'    => 3,
-		'A44'    => 1,
-		'B9'     => 8,
 		$retired => 2,
 	)
 );
@@ -686,6 +688,7 @@ $literal_reasons = array(
 	$tool . 'duplicate-rules.php::reduce'                => $retired,
 	$mod . 'mentor-directory.php::listed'                => 'a link ID the design excludes',
 	$mod . 'mentor-assigned.php::line'                   => 'an institution\'s key',
+	$mod . 'institution-audit.php::is_student_record'    => 'the fallback when the keys class is not loaded',
 	$ab . '::masked'                                     => 'a record ID in a note\'s text stays visible, not a key',
 );
 $literals = array();
@@ -701,7 +704,7 @@ ksort( $literals );
 $pinned_literals = array_keys( $literal_reasons );
 sort( $pinned_literals );
 ck( 'every function holding a literal record-ID pattern is pinned, and every pinned one holds one', array_keys( $literals ), $pinned_literals );
-ck( 'the literal record-ID patterns: 5', array_sum( $literals ), 5 );
+ck( 'the literal record-ID patterns: 6', array_sum( $literals ), 6 );
 $literal_shapes = literal_record_patterns( "<?php\nfunction one( \$a ) { return preg_match( '/^rec[A-Za-z0-9]{14}\$/', \$a ); }\n// '/^rec[A-Za-z0-9]{14}\$/' in a comment is no test.\n" );
 ck( 'the literal scan sees a pattern in a function and none in a comment', $literal_shapes, array( 'one' => 1 ) );
 

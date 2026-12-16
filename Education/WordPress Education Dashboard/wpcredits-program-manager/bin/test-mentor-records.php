@@ -19,7 +19,14 @@
  * - **`remove()` only moves a record to `wpcpm_removed`**: nothing is deleted or trashed.
  * - **Names in every script come back byte for byte.**
  * - **`delete_all()`** removes every post of the type at both statuses, with its meta. Uninstall only.
- * - **Nothing leaves the site:** no email, no Airtable request, no lock, no history row.
+ * - **Nothing leaves the site:** no email, no Airtable request, no option but the lock's row. `fill()` and
+ *   `remove()` take no lock, write no history row and fire no action (read off their bodies).
+ * - **The site's writers** (`insert()`, `patch()`, `set_state()`, `erase()`) each take the mentor's own lock
+ *   (`WPCPM_Lock` on the options stand-in of `bin/stubs/options-lock-wpdb.php`), refuse before it what they can,
+ *   write one `mentor_rec_changed` row through the real audit log while the lock is held, and fire
+ *   `wpcpm_mentor_rec_changed` once after it is let go. A row the log refuses (`insert_fails_type`) puts back what
+ *   was written and fires nothing. No row holds a personal value. No file under includes/ calls them but the
+ *   activation.
  *
  * The status `wpcpm_removed` is registered by `WPCPM_Enrollments` (task A3), through its real
  * `register_post_status()` here, as `init` does; the class only writes the status. The query stand-in drops a
@@ -45,14 +52,23 @@ $GLOBALS['calls']         = array();
 $GLOBALS['queries']       = array();
 $GLOBALS['mails']         = array();
 $GLOBALS['remote']        = array();
+$GLOBALS['actions']       = array(); // Each action fired, with its arguments and the mentor locks held as it fired.
+$GLOBALS['opts']          = array(); // The options table, as far as the mentor's lock (WPCPM_Lock) reaches it.
+$GLOBALS['events']        = array(); // The order of the lock's statements, the history rows and the actions.
 
 class WP_Error {
 	private $code;
 	private $message;
+	private $data;
 
-	public function __construct( $code = '', $message = '' ) {
+	public function __construct( $code = '', $message = '', $data = '' ) {
 		$this->code    = $code;
 		$this->message = $message;
+		$this->data    = $data;
+	}
+
+	public function get_error_data() {
+		return $this->data;
 	}
 
 	public function get_error_code() {
@@ -70,7 +86,8 @@ class WP_Post {
 	public $post_status = 'draft';
 	public $post_title  = '';
 	public $post_name   = '';
-	public $post_author = '0';
+	public $post_author  = '0';
+	public $post_content = '';
 }
 
 /** Every call the class makes to a writer, by name, so a check can say none was made. */
@@ -103,6 +120,30 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 
 function do_action( $hook, ...$args ) {
 	wpcpm_test_call( 'do_action', array( $hook ) );
+	$held = array_values( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $name ) { return 0 === strpos( (string) $name, 'wpcpm_mrec_' ); } ) );
+	$GLOBALS['actions'][] = array( 'hook' => $hook, 'args' => $args, 'locks' => $held );
+	$GLOBALS['events'][]  = 'action ' . $hook;
+}
+
+// What the audit log's writer calls, as core's do for the values the suite gives them.
+function sanitize_key( $key ) {
+	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+}
+
+function sanitize_text_field( $text ) {
+	return trim( strip_tags( (string) $text ) );
+}
+
+function sanitize_textarea_field( $text ) {
+	return trim( strip_tags( (string) $text ) );
+}
+
+function absint( $number ) {
+	return abs( (int) $number );
+}
+
+function wp_date( $format, $timestamp = null ) {
+	return '2026-12-01 10:00';
 }
 
 function register_post_type( $type, $args ) {
@@ -166,14 +207,35 @@ function wp_unslash( $value ) {
 	return is_string( $value ) ? stripslashes( $value ) : $value;
 }
 
+/** Core's `wp_cache_delete()` as far as this suite reads it: a user's copy and a post's meta copy are dropped. */
+function wp_cache_delete( $key, $group = '' ) {
+	if ( 'users' === $group ) {
+		unset( $GLOBALS['guard_user_copies'][ (int) $key ] );
+	}
+
+	if ( 'post_meta' === $group ) {
+		unset( $GLOBALS['meta_copy'][ (int) $key ] );
+	}
+
+	return true;
+}
+
 function get_userdata( $id ) {
+	if ( isset( $GLOBALS['guard_user_copies'][ (int) $id ] ) ) {
+		return $GLOBALS['guard_user_copies'][ (int) $id ];
+	}
 	return isset( $GLOBALS['users'][ (int) $id ] ) ? $GLOBALS['users'][ (int) $id ] : false;
 }
 
 function wp_insert_post( $postarr, $wp_error = false ) {
 	wpcpm_test_call( 'wp_insert_post', $postarr );
 
-	if ( ! empty( $GLOBALS['insert_fails'] ) ) {
+	// A history row is marked among the events, so a check can say it was written under the lock, before the action.
+	if ( 'wpcpm_audit_entry' === ( $postarr['post_type'] ?? '' ) ) {
+		$GLOBALS['events'][] = 'history row';
+	}
+
+	if ( ! empty( $GLOBALS['insert_fails'] ) || ( isset( $GLOBALS['insert_fails_type'] ) && $GLOBALS['insert_fails_type'] === ( $postarr['post_type'] ?? '' ) ) ) {
 		return $wp_error ? new WP_Error( 'db_insert_error', 'refused' ) : 0;
 	}
 
@@ -182,7 +244,7 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 	$id                       = $GLOBALS['posts_next_id']++;
 	$post                     = new WP_Post();
 
-	foreach ( array( 'post_type', 'post_status', 'post_title', 'post_name' ) as $field ) {
+	foreach ( array( 'post_type', 'post_status', 'post_title', 'post_name', 'post_content' ) as $field ) {
 		if ( isset( $postarr[ $field ] ) ) {
 			$post->$field = $postarr[ $field ];
 		}
@@ -206,7 +268,8 @@ function wp_update_post( $postarr, $wp_error = false ) {
 		return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0;
 	}
 
-	foreach ( array( 'post_title', 'post_status', 'post_name' ) as $field ) {
+	// The words too: since eraser fix 7 a history row's are written by an update, after the key that lists it.
+	foreach ( array( 'post_title', 'post_status', 'post_name', 'post_content' ) as $field ) {
 		if ( isset( $postarr[ $field ] ) ) {
 			$GLOBALS['posts'][ $id ]->$field = $postarr[ $field ];
 		}
@@ -247,8 +310,17 @@ function get_post_status( $id ) {
 	return $post ? $post->post_status : false;
 }
 
+// One row per key, as the class keeps it: read single, the value or ''; read whole, a list of its one row or none.
+// A request's own copy of a post's meta, when a scenario plants one, answers before the table until the request drops it.
 function get_post_meta( $id, $key = '', $single = false ) {
-	return isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : '';
+	$from = isset( $GLOBALS['meta_copy'][ (int) $id ] ) && array_key_exists( $key, $GLOBALS['meta_copy'][ (int) $id ] ) ? $GLOBALS['meta_copy'][ (int) $id ] : ( isset( $GLOBALS['pmeta'][ (int) $id ] ) ? $GLOBALS['pmeta'][ (int) $id ] : array() );
+	$has  = array_key_exists( $key, $from );
+
+	if ( ! $single ) {
+		return $has ? array( $from[ $key ] ) : array();
+	}
+
+	return $has ? $from[ $key ] : '';
 }
 
 // A scalar comes back from post meta as a string, as core gives it (false and null as ''); an array is
@@ -274,6 +346,11 @@ function update_post_meta( $id, $key, $value ) {
 		throw new RuntimeException( 'The request was cut short.' );
 	}
 	if ( ( $GLOBALS['meta_fails_key'] ?? '' ) === $key ) {
+		return false;
+	}
+	// The Nth write of one key refused, the writes before it taken: a put-back's write, for one.
+	if ( isset( $GLOBALS['meta_fails_nth'] ) && $GLOBALS['meta_fails_nth'][0] === $key && 0 === --$GLOBALS['meta_fails_nth'][1] ) {
+		unset( $GLOBALS['meta_fails_nth'] );
 		return false;
 	}
 	$value = wpcpm_test_as_meta( wp_unslash( $value ) );
@@ -432,7 +509,10 @@ class WPCPM_Airtable {
 	}
 }
 
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
@@ -470,6 +550,39 @@ if ( ! file_exists( $class_file ) ) {
 
 require_once $class_file;
 
+// The mark an erasure writes on a record first (`WPCPM_People_Privacy::mark()`), as `wp_hash()` of an address.
+const WPCPM_TEST_MARK = 'a-hash-of-the-address';
+
+/**
+ * The store's erase as the eraser calls it: the record marked first, unless it carries a mark already, erased under
+ * that mark, and the mark the call put on it taken off again, as the eraser's read-back takes it off.
+ *
+ * @param int $post_id The mentor record's post ID.
+ * @param int $actor   Who erases.
+ * @return array|WP_Error What the store answers.
+ */
+function wpcpm_test_mrec_erase( $post_id, $actor ) {
+	$marked = isset( $GLOBALS['pmeta'][ (int) $post_id ]['_wpcpm_erasing'] );
+
+	if ( ! $marked ) {
+		$GLOBALS['pmeta'][ (int) $post_id ]['_wpcpm_erasing'] = WPCPM_TEST_MARK;
+	}
+
+	$answer = WPCPM_Mentor_Records::erase( $post_id, $actor, WPCPM_TEST_MARK );
+
+	if ( ! $marked ) {
+		unset( $GLOBALS['pmeta'][ (int) $post_id ]['_wpcpm_erasing'] );
+	}
+
+	return $answer;
+}
+
+// The accounts used by the store fixtures exist independently of the records they hold.
+foreach ( range( 1, 1500 ) as $fixture_account ) {
+	$GLOBALS['users'][ $fixture_account ] = (object) array( 'ID' => $fixture_account, 'user_email' => '' );
+}
+
+
 foreach ( array( 7, 8, 9, 10, 11, 12 ) as $uid ) {
 	$user               = new stdClass();
 	$user->ID           = $uid;
@@ -492,6 +605,9 @@ const MENTOR_ANYTHING_ELSE = "Anything else you\xE2\x80\x99d like us to know?";
  * ticked "1", a linked record its record ID); the hours as text; `since` a Unix time (1 March 2026, 10:00 UTC).
  */
 function mentor_fields( $key, $user_id, $state = 'active', array $over = array() ) {
+	if ( is_int( $user_id ) && $user_id > 0 && ! isset( $GLOBALS['users'][ $user_id ] ) ) {
+		$GLOBALS['users'][ $user_id ] = (object) array( 'ID' => $user_id, 'user_email' => 'account.' . $user_id . '@example.org' );
+	}
 	return array_merge(
 		array(
 			'user_id'     => $user_id,
@@ -926,32 +1042,100 @@ ck( 'no option was written', wpcpm_test_calls( 'update_option' ), 0 );
 $src  = (string) file_get_contents( $class_file );
 $code = (string) preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $src );
 ck(
-	'the class names no mail, no Airtable, no HTTP, no lock, no audit, no action, no option, no status registration, no trash, and never any',
+	'the class names no mail, no Airtable, no HTTP, no option, no status registration, no trash, and never any',
 	array(
-		'wp_mail'                 => false !== strpos( $code, 'wp_mail' ),
-		'WPCPM_Airtable'          => false !== strpos( $code, 'WPCPM_Airtable' ),
-		'wp_remote_'              => false !== strpos( $code, 'wp_remote_' ),
-		'WPCPM_Lock'              => false !== strpos( $code, 'WPCPM_Lock' ),
-		'WPCPM_Institution_Audit' => false !== strpos( $code, 'WPCPM_Institution_Audit' ),
-		'do_action'               => false !== strpos( $code, 'do_action' ),
-		'option'                  => 1 === preg_match( '/\b(update|add|delete)_option\s*\(/', $code ),
-		'register_post_status'    => false !== strpos( $code, 'register_post_status' ),
-		'wp_trash_post'           => false !== strpos( $code, 'wp_trash_post' ),
-		'any'                     => false !== strpos( $code, "'any'" ),
+		'wp_mail'              => false !== strpos( $code, 'wp_mail' ),
+		'WPCPM_Airtable'       => false !== strpos( $code, 'WPCPM_Airtable' ),
+		'wp_remote_'           => false !== strpos( $code, 'wp_remote_' ),
+		'option'               => 1 === preg_match( '/\b(update|add|delete)_option\s*\(/', $code ),
+		'register_post_status' => false !== strpos( $code, 'register_post_status' ),
+		'wp_trash_post'        => false !== strpos( $code, 'wp_trash_post' ),
+		'any'                  => false !== strpos( $code, "'any'" ),
 	),
 	array(
-		'wp_mail'                 => false,
-		'WPCPM_Airtable'          => false,
-		'wp_remote_'              => false,
-		'WPCPM_Lock'              => false,
-		'WPCPM_Institution_Audit' => false,
-		'do_action'               => false,
-		'option'                  => false,
-		'register_post_status'    => false,
-		'wp_trash_post'           => false,
-		'any'                     => false,
+		'wp_mail'              => false,
+		'WPCPM_Airtable'       => false,
+		'wp_remote_'           => false,
+		'option'               => false,
+		'register_post_status' => false,
+		'wp_trash_post'        => false,
+		'any'                  => false,
 	)
 );
+
+/**
+ * The code of one method of the class, comments left out, read off the file's tokens: from its name to the brace that
+ * closes its body. '' when the class has no such method.
+ */
+function wpcpm_test_method_code( $src, $name ) {
+	$tokens = token_get_all( $src );
+	$count  = count( $tokens );
+
+	for ( $i = 0; $i < $count; $i++ ) {
+		if ( ! is_array( $tokens[ $i ] ) || T_FUNCTION !== $tokens[ $i ][0] ) {
+			continue;
+		}
+
+		$j = $i + 1;
+		while ( $j < $count && is_array( $tokens[ $j ] ) && T_WHITESPACE === $tokens[ $j ][0] ) {
+			++$j;
+		}
+
+		if ( ! is_array( $tokens[ $j ] ) || T_STRING !== $tokens[ $j ][0] || $name !== $tokens[ $j ][1] ) {
+			continue;
+		}
+
+		$code  = '';
+		$depth = 0;
+		$open  = false;
+
+		for ( $k = $j; $k < $count; $k++ ) {
+			$text = is_array( $tokens[ $k ] ) ? $tokens[ $k ][1] : $tokens[ $k ];
+
+			if ( is_array( $tokens[ $k ] ) && in_array( $tokens[ $k ][0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				$code .= "\n" === substr( $tokens[ $k ][1], -1 ) ? "\n" : '';
+				continue;
+			}
+
+			$code .= $text;
+
+			if ( '{' === $text || ( is_array( $tokens[ $k ] ) && in_array( $tokens[ $k ][0], array( T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ), true ) ) ) {
+				++$depth;
+				$open = true;
+			} elseif ( '}' === $text ) {
+				--$depth;
+
+				if ( $open && 0 === $depth ) {
+					return $code;
+				}
+			}
+		}
+	}
+
+	return '';
+}
+
+// The fill's writer and remove() stay as release 1 built them: no lock (the fill's caller holds the mentor's), no
+// history row (the fill's caller writes it), no action (a fill is not a change made on the site).
+$fill_code   = wpcpm_test_method_code( $src, 'fill' );
+$remove_code = wpcpm_test_method_code( $src, 'remove' );
+ck( 'fill() and remove() are found in the file, each with its body', array( 0 === strpos( $fill_code, 'fill(' ) && false !== strpos( $fill_code, 'wp_insert_post' ), 0 === strpos( $remove_code, 'remove(' ) && false !== strpos( $remove_code, 'wp_update_post' ) ), array( true, true ) );
+foreach ( array( 'fill()' => $fill_code, 'remove()' => $remove_code ) as $method => $body ) {
+	ck(
+		$method . ' names no lock, no audit and no action',
+		array(
+			'WPCPM_Lock'              => false !== strpos( $body, 'WPCPM_Lock' ),
+			'WPCPM_Institution_Audit' => false !== strpos( $body, 'WPCPM_Institution_Audit' ),
+			'do_action'               => false !== strpos( $body, 'do_action' ),
+		),
+		array(
+			'WPCPM_Lock'              => false,
+			'WPCPM_Institution_Audit' => false,
+			'do_action'               => false,
+		)
+	);
+}
 ck( 'wp_delete_post() is called in one place only, delete_all()', substr_count( $code, 'wp_delete_post(' ), 1 );
 ck( 'the class is final', 1 === preg_match( '/\bfinal\s+class\s+WPCPM_Mentor_Records\b/', $src ), true );
 
@@ -969,6 +1153,754 @@ ck( 'deleted for good, by wp_delete_post( $id, true ), not trashed', array( wpcp
 ck( 'found at both statuses by name', array_column( $GLOBALS['queries'], 'post_status' ), array( array( 'private', 'wpcpm_removed' ) ) );
 ck( 'a post of another type stays, with its meta', array( null !== get_post( $keep ), get_post_meta( $keep, '_other', true ) ), array( true, 'kept' ) );
 ck( 'a second delete_all() finds nothing', WPCPM_Mentor_Records::delete_all(), 0 );
+
+echo "\n=== The writers: the mentor's lock ===\n";
+
+/** The mentor record posts the suite holds now. */
+function wpcpm_test_mrec_posts() {
+	return array_keys( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_mentor_rec' === $p->post_type; } ) );
+}
+
+/** The history rows about a mentor key, oldest first: message and data. */
+function wpcpm_test_mrec_rows( $key ) {
+	$rows = array();
+	foreach ( $GLOBALS['posts'] as $id => $post ) {
+		if ( 'wpcpm_audit_entry' === $post->post_type && ( $GLOBALS['pmeta'][ $id ]['_wpcpm_log_mentor_rec'] ?? null ) === $key ) {
+			$rows[] = array(
+				'kind'    => $GLOBALS['pmeta'][ $id ]['_wpcpm_log_kind'] ?? null,
+				'subject' => $GLOBALS['pmeta'][ $id ]['_wpcpm_log_subject'] ?? null,
+				'actor'   => (int) $post->post_author,
+				'ground'  => $GLOBALS['pmeta'][ $id ]['_wpcpm_log_ground'] ?? null,
+				'message' => $post->post_content,
+				'data'    => $GLOBALS['pmeta'][ $id ]['_wpcpm_log_data'] ?? null,
+			);
+		}
+	}
+	return $rows;
+}
+
+/** The last of a list, null for none. */
+function wpcpm_test_last( array $list ) {
+	return array() === $list ? null : $list[ count( $list ) - 1 ];
+}
+
+/** Every audit row the suite holds. */
+function wpcpm_test_audit_count() {
+	return count( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type; } ) );
+}
+
+/** The writes the class made to a mentor record since the calls were cleared: its posts and its meta. */
+function wpcpm_test_mrec_writes() {
+	return count(
+		array_filter(
+			$GLOBALS['calls'],
+			static function ( $c ) {
+				if ( in_array( $c[0], array( 'update_post_meta', 'add_post_meta', 'delete_post_meta' ), true ) ) {
+					return 0 === strpos( (string) $c[1][1], '_wpcpm_mrec_' );
+				}
+				if ( 'wp_insert_post' === $c[0] ) {
+					return 'wpcpm_mentor_rec' === ( $c[1]['post_type'] ?? '' );
+				}
+				return 'wp_update_post' === $c[0];
+			}
+		)
+	);
+}
+
+/** The mentor locks held now. */
+function wpcpm_test_mrec_locks() {
+	return array_values( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $name ) { return 0 === strpos( (string) $name, 'wpcpm_mrec_' ); } ) );
+}
+
+/** Start a check afresh: no calls, no actions, no events. */
+function wpcpm_test_fresh() {
+	$GLOBALS['calls']   = array();
+	$GLOBALS['actions'] = array();
+	$GLOBALS['events']  = array();
+}
+
+ck( 'LOCK_PREFIX is wpcpm_mrec_, the name the fill locks by', WPCPM_Mentor_Records::LOCK_PREFIX, 'wpcpm_mrec_' );
+
+$w_key  = 'mntSITE00000000A1';
+$w_lock = 'wpcpm_mrec_' . $w_key;
+$seen   = array();
+$GLOBALS['wpdb']->statements = array();
+$answer = WPCPM_Mentor_Records::with_lock(
+	$w_key,
+	static function () use ( &$seen, $w_lock ) {
+		$seen = array( $GLOBALS['opts'][ $w_lock ] ?? null, $GLOBALS['wpdb']->autoload[ $w_lock ] ?? null );
+		return 'the work';
+	}
+);
+ck( 'with_lock() answers what the work returns, and lets the lock go', array( $answer, array_key_exists( $w_lock, $GLOBALS['opts'] ) ), array( 'the work', false ) );
+ck( 'the row is taken with autoload off and a time 30 seconds on', array( $seen[1], abs( (int) $seen[0] - ( time() + 30 ) ) <= 1, 1 === preg_match( "/^INSERT IGNORE INTO wp_options .* VALUES \\('" . $w_lock . "', '\\d+', 'off'\\)$/", (string) ( $GLOBALS['wpdb']->statements[0] ?? '' ) ) ), array( 'off', true, true ) );
+
+$GLOBALS['opts'][ $w_lock ] = (string) ( time() + 600 );
+$ran                        = false;
+$held                       = WPCPM_Mentor_Records::with_lock(
+	$w_key,
+	static function () use ( &$ran ) {
+		$ran = true;
+		return 'ran';
+	}
+);
+ck( 'held by another: wpcpm_mrec_locked with its sentence, and the work never runs', array( said( $held ), $ran ), array( array( 'wpcpm_mrec_locked', 'Somebody else is changing this mentor\'s record. Try again in a minute.' ), false ) );
+unset( $GLOBALS['opts'][ $w_lock ] );
+
+$thrown = null;
+try {
+	WPCPM_Mentor_Records::with_lock(
+		$w_key,
+		static function () {
+			throw new RuntimeException( 'thrown in the work' );
+		}
+	);
+} catch ( RuntimeException $e ) {
+	$thrown = $e->getMessage();
+}
+ck( 'a work that throws lets the lock go, and the exception reaches the caller', array( $thrown, wpcpm_test_mrec_locks() ), array( 'thrown in the work', array() ) );
+$GLOBALS['wpdb']->statements = array();
+ck( 'a key that is no mentor key: wpcpm_mrec_key, before any lock', array( said( WPCPM_Mentor_Records::with_lock( ' ' . $w_key, static function () { return 'x'; } ) ), $GLOBALS['wpdb']->statements ), array( array( 'wpcpm_mrec_key', 'That is not a mentor key.' ), array() ) );
+
+echo "\n=== insert() ===\n";
+
+wpcpm_test_fresh();
+$GLOBALS['users'][41] = (object) array( 'ID' => 41 );
+$w_id = WPCPM_Mentor_Records::insert(
+	array(
+		'key'     => $w_key,
+		'user_id' => 41,
+		'state'   => 'active',
+		'name'    => 'Źdźbło Łąkowe',
+		'email'   => ' Ada@Example.ORG ',
+		'hours'   => '3',
+		'country' => 'Poland',
+	),
+	7,
+	'manager',
+	'activation'
+);
+$w_post = is_int( $w_id ) ? get_post( $w_id ) : null;
+ck( 'answers an integer: a private post, author 41, the key its title', $w_post ? array( $w_post->post_type, $w_post->post_status, $w_post->post_author, $w_post->post_title ) : said( $w_id ), array( 'wpcpm_mentor_rec', 'private', '41', $w_key ) );
+ck(
+	'the meta holds every field given, the address trimmed and lowercased, and no source row',
+	array( get_post_meta( $w_id, '_wpcpm_mrec_key', true ), get_post_meta( $w_id, '_wpcpm_mrec_state', true ), get_post_meta( $w_id, '_wpcpm_mrec_name', true ), get_post_meta( $w_id, '_wpcpm_mrec_email', true ), get_post_meta( $w_id, '_wpcpm_mrec_hours', true ), get_post_meta( $w_id, '_wpcpm_mrec_country', true ), array_key_exists( '_wpcpm_mrec_source', $GLOBALS['pmeta'][ $w_id ] ?? array() ) ),
+	array( $w_key, 'active', 'Źdźbło Łąkowe', 'ada@example.org', '3', 'Poland', false )
+);
+$w_meta_order = array_keys( $GLOBALS['pmeta'][ $w_id ] ?? array() );
+ck( 'the key is written last of the record', end( $w_meta_order ), '_wpcpm_mrec_key' );
+ck( 'the readers answer it', array( WPCPM_Mentor_Records::find_by_key( $w_key ), WPCPM_Mentor_Records::for_user( 41 ) ), array( $w_id, $w_id ) );
+$w_rows = wpcpm_test_mrec_rows( $w_key );
+ck( 'one mentor_rec_changed row keyed by the key, its subject the key, actor 7 on the manager ground', $w_rows, array( array( 'kind' => 'mentor_rec_changed', 'subject' => $w_key, 'actor' => 7, 'ground' => 'manager', 'message' => 'Made on the site.', 'data' => array( 'made' => 'activation' ) ) ) );
+ck( 'one action, with made, for actor 7', array_map( static function ( $a ) { return array_merge( array( $a['hook'] ), $a['args'] ); }, $GLOBALS['actions'] ), array( array( 'wpcpm_mentor_rec_changed', $w_key, array( 'made' => array( 'from' => false, 'to' => true ) ), 7 ) ) );
+ck( 'the action is fired after the lock row is gone, the history row written while it was held', array( $GLOBALS['actions'][0]['locks'] ?? null, $GLOBALS['events'] ), array( array(), array( 'lock insert', 'lock insert', 'history row', 'lock delete', 'lock delete', 'action wpcpm_mentor_rec_changed' ) ) );
+
+foreach ( array( 'Pădure Înaltă', 'الواحة الخضراء', '架空 花子', 'Mentor \\ with a backslash' ) as $i => $name ) {
+	$n_key = sprintf( 'mntWRITE000000%03d', $i );
+	$n_id  = WPCPM_Mentor_Records::insert( array( 'key' => $n_key, 'state' => 'active', 'name' => $name ), 7, 'manager' );
+	$n_row = array_values( array_filter( WPCPM_Mentor_Records::all(), static function ( $r ) use ( $n_key ) { return $r['key'] === $n_key; } ) );
+	ck( 'byte for byte through get() and all(): ' . bin2hex( substr( $name, 0, 6 ) ), array( bin2hex( (string) ( WPCPM_Mentor_Records::get( $n_id )['name'] ?? '' ) ), bin2hex( (string) ( $n_row[0]['name'] ?? '' ) ) ), array( bin2hex( $name ), bin2hex( $name ) ) );
+}
+
+$removed_key = 'mntSITE00000000R1';
+WPCPM_Mentor_Records::insert( array( 'key' => $removed_key, 'state' => 'active', 'user_id' => 51 ), 7, 'manager' );
+WPCPM_Mentor_Records::remove( $removed_key );
+
+$refusals = array(
+	'a malformed key'                => array( array( 'key' => 'mntSHORT', 'state' => 'active' ), 7, 'manager', 'wpcpm_mrec_key' ),
+	'state paused'                   => array( array( 'key' => 'mntSITE00000000A2', 'state' => 'paused' ), 7, 'manager', 'wpcpm_mrec_state' ),
+	'field colour'                   => array( array( 'key' => 'mntSITE00000000A2', 'state' => 'active', 'colour' => 'blue' ), 7, 'manager', 'wpcpm_mrec_field' ),
+	'a key held by a live record'    => array( array( 'key' => $w_key, 'state' => 'active' ), 7, 'manager', 'wpcpm_mrec_exists' ),
+	'a key held by a removed record' => array( array( 'key' => $removed_key, 'state' => 'active' ), 7, 'manager', 'wpcpm_mrec_exists' ),
+	'user 41 again, under a second key' => array( array( 'key' => 'mntSITE00000000A2', 'state' => 'active', 'user_id' => 41 ), 7, 'manager', 'wpcpm_mrec_twice' ),
+	'actor -1'                       => array( array( 'key' => 'mntSITE00000000A2', 'state' => 'active' ), -1, 'manager', 'wpcpm_move_ground' ),
+	'ground nobody'                  => array( array( 'key' => 'mntSITE00000000A2', 'state' => 'active' ), 7, 'nobody', 'wpcpm_audit_ground' ),
+);
+foreach ( $refusals as $why => $case ) {
+	wpcpm_test_fresh();
+	$posts_before = wpcpm_test_mrec_posts();
+	$rows_before  = wpcpm_test_audit_count();
+	$refused      = WPCPM_Mentor_Records::insert( $case[0], $case[1], $case[2] );
+	ck( 'insert() refuses ' . $why . ': ' . $case[3] . ', writing nothing (no post, no meta, no row, no action)', array( said( $refused )[0] ?? $refused, wpcpm_test_mrec_posts() === $posts_before, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ) ), array( $case[3], true, 0, 0, 0 ) );
+}
+ck(
+	'the sentences of the new refusals',
+	array( said( WPCPM_Mentor_Records::insert( array( 'key' => $w_key, 'state' => 'active' ), 7, 'manager' ) ), said( WPCPM_Mentor_Records::insert( array( 'key' => 'mntSITE00000000A2', 'state' => 'active', 'user_id' => 41 ), 7, 'manager' ) ), said( WPCPM_Mentor_Records::insert( array( 'key' => 'mntSITE00000000A2', 'state' => 'active' ), -1, 'manager' ) ) ),
+	array( array( 'wpcpm_mrec_exists', 'This mentor key is already in use.' ), array( 'wpcpm_mrec_twice', 'This account already has a mentor record.' ), array( 'wpcpm_move_ground', 'That change is not yours to make.' ) )
+);
+$half_key = 'mntHALF0000000001';
+$half_id  = wp_insert_post( array( 'post_type' => 'wpcpm_mentor_rec', 'post_status' => 'private', 'post_title' => $half_key, 'post_author' => 0 ) );
+ck( 'a half-written post of that title: wpcpm_mrec_exists, the post left to the fill', array( said( WPCPM_Mentor_Records::insert( array( 'key' => $half_key, 'state' => 'active' ), 7, 'manager' ) )[0] ?? null, $GLOBALS['pmeta'][ $half_id ] ?? array() ), array( 'wpcpm_mrec_exists', array() ) );
+ck( 'user 51, whose record was removed, takes a new record', is_int( WPCPM_Mentor_Records::insert( array( 'key' => 'mntSITE00000000R2', 'state' => 'inactive', 'user_id' => 51 ), 7, 'manager' ) ), true );
+ck( 'a source given is not written', array_key_exists( '_wpcpm_mrec_source', $GLOBALS['pmeta'][ WPCPM_Mentor_Records::insert( array( 'key' => 'mntSOURCE00000001', 'state' => 'active', 'source' => array( 'hash' => 'forged' ) ), 7, 'manager' ) ] ?? array() ), false );
+
+$made = array();
+foreach ( array( 'activation' => 'mntMADE0000000001', '' => 'mntMADE0000000002', 'Bad Source' => 'mntMADE0000000003' ) as $source => $m_key ) {
+	WPCPM_Mentor_Records::insert( array( 'key' => $m_key, 'state' => 'active' ), 0, 'system', $source );
+	$made[] = wpcpm_test_mrec_rows( $m_key )[0]['data'] ?? null;
+}
+ck( 'made is the source given, of lowercase letters and underscores, else system', $made, array( array( 'made' => 'activation' ), array( 'made' => 'system' ), array( 'made' => 'system' ) ) );
+
+echo "\n=== patch() ===\n";
+
+wpcpm_test_fresh();
+$patched = WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 5, 'country' => 'Polska' ), 7, 'manager' );
+ck( 'answers the fields changed, in FIELDS order', $patched, array( 'country' => array( 'from' => 'Poland', 'to' => 'Polska' ), 'hours' => array( 'from' => '3', 'to' => 5 ) ) );
+ck( 'and writes them', array( get_post_meta( $w_id, '_wpcpm_mrec_country', true ), get_post_meta( $w_id, '_wpcpm_mrec_hours', true ) ), array( 'Polska', '5' ) );
+$p_rows = wpcpm_test_mrec_rows( $w_key );
+ck( 'one row: the hours from and to, the country only changed', array( count( $p_rows ), end( $p_rows )['message'], end( $p_rows )['data'] ), array( 2, 'Country changed. Available hours per week changed.', array( 'country' => array( 'changed' => true ), 'hours' => array( 'from' => '3', 'to' => 5 ) ) ) );
+ck( 'one action with those changes, after the lock', array_map( static function ( $a ) { return array( $a['hook'], $a['args'], $a['locks'] ); }, $GLOBALS['actions'] ), array( array( 'wpcpm_mentor_rec_changed', array( $w_key, $patched, 7 ), array() ) ) );
+wpcpm_test_fresh();
+ck( 'a second identical patch answers array(), with no write, no row and no action', array( WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 5, 'country' => 'Polska' ), 7, 'manager' ), wpcpm_test_mrec_writes(), count( wpcpm_test_mrec_rows( $w_key ) ), count( $GLOBALS['actions'] ) ), array( array(), 0, 2, 0 ) );
+
+wpcpm_test_fresh();
+WPCPM_Mentor_Records::patch( $w_id, array( 'name' => 'Pădure Înaltă' ), 7, 'manager' );
+$name_row = wpcpm_test_last( wpcpm_test_mrec_rows( $w_key ) );
+ck( 'a patch of the name keeps only changed, and says "Name changed."', array( $name_row['data'], $name_row['message'] ), array( array( 'name' => array( 'changed' => true ) ), 'Name changed.' ) );
+
+foreach ( array( 'key' => 'mntSITE00000000Z9', 'state' => 'inactive', 'airtable' => 'recMNTZ000000000Z', 'source' => 'x', 'user_id' => 99, 'colour' => 'blue' ) as $field => $value ) {
+	wpcpm_test_fresh();
+	ck( 'patch() refuses ' . $field . ' with wpcpm_mrec_field, writing nothing', array( said( WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 9, $field => $value ), 7, 'manager' ) )[0] ?? null, wpcpm_test_mrec_writes(), get_post_meta( $w_id, '_wpcpm_mrec_hours', true ), count( $GLOBALS['actions'] ) ), array( 'wpcpm_mrec_field', 0, '5', 0 ) );
+}
+$removed_id = WPCPM_Mentor_Records::find_by_key( $removed_key, true );
+ck( 'an unknown post and a removed record: wpcpm_mrec_unknown', array( said( WPCPM_Mentor_Records::patch( 99999, array( 'hours' => 1 ), 7, 'manager' ) ), said( WPCPM_Mentor_Records::patch( $removed_id, array( 'hours' => 1 ), 7, 'manager' ) )[0] ?? null ), array( array( 'wpcpm_mrec_unknown', 'The mentor record was not found.' ), 'wpcpm_mrec_unknown' ) );
+
+echo "\n=== set_state() ===\n";
+
+wpcpm_test_fresh();
+$moved = WPCPM_Mentor_Records::set_state( $w_key, 'inactive', array( 'actor' => 7, 'ground' => 'manager', 'note' => '  Away until March  ' ) );
+$s_row = wpcpm_test_last( wpcpm_test_mrec_rows( $w_key ) );
+ck( 'answers true, and the state is inactive', array( $moved, get_post_meta( $w_id, '_wpcpm_mrec_state', true ) ), array( true, 'inactive' ) );
+ck( 'one row: "Moved from Active to Inactive.", the state from and to, the note trimmed', array( $s_row['message'], $s_row['data'] ), array( 'Moved from Active to Inactive.', array( 'state' => array( 'from' => 'active', 'to' => 'inactive' ), 'note' => 'Away until March' ) ) );
+ck( 'one action with the state', array_map( static function ( $a ) { return $a['args']; }, $GLOBALS['actions'] ), array( array( $w_key, array( 'state' => array( 'from' => 'active', 'to' => 'inactive' ) ), 7 ) ) );
+wpcpm_test_fresh();
+$rows_before = count( wpcpm_test_mrec_rows( $w_key ) );
+ck( 'to the state held: true, with no write, no row and no action', array( WPCPM_Mentor_Records::set_state( $w_key, 'inactive', array( 'actor' => 7, 'ground' => 'manager' ) ), wpcpm_test_mrec_writes(), count( wpcpm_test_mrec_rows( $w_key ) ) - $rows_before, count( $GLOBALS['actions'] ) ), array( true, 0, 0, 0 ) );
+WPCPM_Mentor_Records::set_state( $w_key, 'active', array( 'actor' => 7, 'ground' => 'manager', 'note' => '   ' ) );
+$blank_note = wpcpm_test_last( wpcpm_test_mrec_rows( $w_key ) );
+WPCPM_Mentor_Records::set_state( $w_key, 'inactive', array( 'actor' => 7, 'ground' => 'manager' ) );
+ck( 'a note of spaces alone is no note: the row\'s data holds the state alone', $blank_note['data'], array( 'state' => array( 'from' => 'inactive', 'to' => 'active' ) ) );
+ck( 'a state other than the two: wpcpm_mrec_state; an unknown or removed key: wpcpm_mrec_unknown', array( said( WPCPM_Mentor_Records::set_state( $w_key, 'paused' ) )[0] ?? null, said( WPCPM_Mentor_Records::set_state( 'mntNONE0000000001', 'active' ) )[0] ?? null, said( WPCPM_Mentor_Records::set_state( $removed_key, 'inactive' ) )[0] ?? null ), array( 'wpcpm_mrec_state', 'wpcpm_mrec_unknown', 'wpcpm_mrec_unknown' ) );
+ck( 'set_state() checks the actor and the ground', array( said( WPCPM_Mentor_Records::set_state( $w_key, 'active', array( 'actor' => 'x' ) ) )[0] ?? null, said( WPCPM_Mentor_Records::set_state( $w_key, 'active', array( 'ground' => 'nobody' ) ) )[0] ?? null, get_post_meta( $w_id, '_wpcpm_mrec_state', true ) ), array( 'wpcpm_move_ground', 'wpcpm_audit_ground', 'inactive' ) );
+
+// A record whose erasure has begun, or that is erased, takes no new state: the privacy tools' own answers are asked.
+if ( ! class_exists( 'WPCPM_People_Privacy', false ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+}
+
+$held_state = get_post_meta( $w_id, '_wpcpm_mrec_state', true );
+$was_name   = get_post_meta( $w_id, '_wpcpm_mrec_name', true );
+$was_email  = get_post_meta( $w_id, '_wpcpm_mrec_email', true );
+$the_other  = 'inactive' === $held_state ? 'active' : 'inactive';
+$GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing'] = 'a-hash-of-the-address';
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+$to_other    = said( WPCPM_Mentor_Records::set_state( $w_key, $the_other, array( 'actor' => 7, 'ground' => 'manager', 'note' => 'Away' ) ) );
+$to_held     = said( WPCPM_Mentor_Records::set_state( $w_key, $held_state, array( 'actor' => 7, 'ground' => 'manager' ) ) );
+ck( 'a record marked for erasure: wpcpm_mrec_erased for a new state and for the state held, no write, no row, no action, the lock let go', array( $to_other[0] ?? null, $to_held[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), get_post_meta( $w_id, '_wpcpm_mrec_state', true ), wpcpm_test_mrec_locks() ), array( 'wpcpm_mrec_erased', 'wpcpm_mrec_erased', 0, 0, 0, $held_state, array() ) );
+$was_hours   = get_post_meta( $w_id, '_wpcpm_mrec_hours', true );
+$rows_before = wpcpm_test_audit_count();
+$patched_marked = said( WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 97 ), 7, 'manager' ) );
+ck( 'patch() of a record marked for erasure: wpcpm_mrec_erased, no write, no row, no action, the lock let go', array( $patched_marked[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), get_post_meta( $w_id, '_wpcpm_mrec_hours', true ), wpcpm_test_mrec_locks() ), array( 'wpcpm_mrec_erased', 0, 0, 0, $was_hours, array() ) );
+unset( $GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing'] );
+
+// The mark is read past this request's copy of the record's meta: a request whose copy holds none, since the eraser
+// marked the record after the request read it, is refused all the same.
+$GLOBALS['meta_copy'][ $w_id ]['_wpcpm_erasing'] = '';
+$GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing']     = 'a-hash-of-the-address';
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+$stale_mark  = said( WPCPM_Mentor_Records::set_state( $w_key, $the_other, array( 'actor' => 7, 'ground' => 'manager' ) ) );
+ck( 'a request whose copy of the record\'s meta holds no mark is refused a new state once the record is marked: wpcpm_mrec_erased, no write, no row', array( $stale_mark[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, get_post_meta( $w_id, '_wpcpm_mrec_state', true ) ), array( 'wpcpm_mrec_erased', 0, 0, $held_state ) );
+$rows_before   = wpcpm_test_audit_count();
+$patched_stale = said( WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 96 ), 7, 'manager' ) );
+ck( 'patch() with a copy of the record\'s meta that holds no mark, once the record is marked: wpcpm_mrec_erased, no write, no row', array( $patched_stale[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, get_post_meta( $w_id, '_wpcpm_mrec_hours', true ) ), array( 'wpcpm_mrec_erased', 0, 0, $was_hours ) );
+unset( $GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing'], $GLOBALS['meta_copy'] );
+
+// What the store's erase() blanks, as the privacy tools read it.
+$blanked_was = array();
+
+foreach ( array( 'name' => 'Erased', 'email' => '', 'profile' => '', 'sponsorship' => array(), 'answers' => array(), 'help_desk' => '' ) as $field => $blank ) {
+	$blanked_was[ $field ] = get_post_meta( $w_id, WPCPM_Mentor_Records::FIELDS[ $field ], true );
+	update_post_meta( $w_id, WPCPM_Mentor_Records::FIELDS[ $field ], $blank );
+}
+
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+$to_other    = said( WPCPM_Mentor_Records::set_state( $w_key, $the_other, array( 'actor' => 7, 'ground' => 'manager' ) ) );
+ck( 'an erased record: wpcpm_mrec_erased, no write, no row, no action', array( $to_other[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), get_post_meta( $w_id, '_wpcpm_mrec_state', true ) ), array( 'wpcpm_mrec_erased', 0, 0, 0, $held_state ) );
+$rows_before    = wpcpm_test_audit_count();
+$patched_erased = said( WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 95 ), 7, 'manager' ) );
+ck( 'patch() of an erased record: wpcpm_mrec_erased, no write, no row, no action', array( $patched_erased[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), get_post_meta( $w_id, '_wpcpm_mrec_hours', true ) ), array( 'wpcpm_mrec_erased', 0, 0, 0, $was_hours ) );
+foreach ( $blanked_was as $field => $was ) {
+	update_post_meta( $w_id, WPCPM_Mentor_Records::FIELDS[ $field ], $was );
+}
+
+wpcpm_test_fresh();
+ck( 'the record put back takes a state again', array( WPCPM_Mentor_Records::set_state( $w_key, $the_other, array( 'actor' => 7, 'ground' => 'manager' ) ), get_post_meta( $w_id, '_wpcpm_mrec_state', true ) ), array( true, $the_other ) );
+WPCPM_Mentor_Records::set_state( $w_key, $held_state, array( 'actor' => 7, 'ground' => 'manager' ) );
+
+echo "\n=== blank_address() ===\n";
+
+if ( ! class_exists( 'WPCPM_People_Privacy', false ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+}
+
+wpcpm_test_fresh();
+$b_email = get_post_meta( $w_id, '_wpcpm_mrec_email', true );
+$b_other = array_map(
+	static function ( $field ) use ( $w_id ) {
+		return get_post_meta( $w_id, WPCPM_Mentor_Records::FIELDS[ $field ], true );
+	},
+	array( 'name', 'country', 'hours', 'profile', 'state' )
+);
+$b_rows  = count( wpcpm_test_mrec_rows( $w_key ) );
+$blanked = WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 7, 'manager' );
+$b_row   = wpcpm_test_last( wpcpm_test_mrec_rows( $w_key ) );
+ck( 'blank_address() answers the address taken off, from what it was to nothing', array( '' !== $b_email, $blanked ), array( true, array( 'email' => array( 'from' => $b_email, 'to' => '' ) ) ) );
+ck( 'it blanks only the address: the record\'s name, country, hours, profile and state are as they were',
+	array( get_post_meta( $w_id, '_wpcpm_mrec_email', true ), array_map( static function ( $field ) use ( $w_id ) { return get_post_meta( $w_id, WPCPM_Mentor_Records::FIELDS[ $field ], true ); }, array( 'name', 'country', 'hours', 'profile', 'state' ) ) ),
+	array( '', $b_other ) );
+ck( 'one history row, as patch() writes it: "Email address changed.", the field marked changed and the address itself not kept, by the actor and the ground given',
+	array( count( wpcpm_test_mrec_rows( $w_key ) ) - $b_rows, $b_row['message'], $b_row['data'], $b_row['actor'], $b_row['ground'] ),
+	array( 1, 'Email address changed.', array( 'email' => array( 'changed' => true ) ), 7, 'manager' ) );
+ck( 'one action with that change, after the lock', array_map( static function ( $a ) { return array( $a['hook'], $a['args'], $a['locks'] ); }, $GLOBALS['actions'] ), array( array( 'wpcpm_mentor_rec_changed', array( $w_key, $blanked, 7 ), array() ) ) );
+ck( 'the lock is taken before the history row is written and let go before the action: lock, row, unlock, action', $GLOBALS['events'], array( 'lock insert', 'history row', 'lock delete', 'action wpcpm_mentor_rec_changed' ) );
+wpcpm_test_fresh();
+ck( 'a second call, the address being blank: array(), no write, no row, no action, the lock let go', array( WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 7, 'manager' ), wpcpm_test_mrec_writes(), count( wpcpm_test_mrec_rows( $w_key ) ) - $b_rows - 1, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( array(), 0, 0, 0, array() ) );
+
+// A record whose erasure has begun is that erasure's alone: the address stays for its erase, as every other value does.
+update_post_meta( $w_id, '_wpcpm_mrec_email', $b_email );
+$GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing'] = 'a-hash-of-the-address';
+wpcpm_test_fresh();
+$b_rows  = count( wpcpm_test_mrec_rows( $w_key ) );
+$marked  = said( WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 0, 'system' ) );
+ck( 'blank_address() refuses a record marked for erasure, as every writer but the erase does: wpcpm_mrec_erased, the address and the mark kept, no write, no row, the lock let go',
+	array( $marked, get_post_meta( $w_id, '_wpcpm_mrec_email', true ), WPCPM_People_Privacy::erasing( $w_id ), wpcpm_test_mrec_writes(), count( wpcpm_test_mrec_rows( $w_key ) ) - $b_rows, wpcpm_test_mrec_locks() ),
+	array( array( 'wpcpm_mrec_erased', 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.' ), $b_email, true, 0, 0, array() ) );
+ck( 'and patch() refuses that record too: wpcpm_mrec_erased, nothing written', array( said( WPCPM_Mentor_Records::patch( $w_id, array( 'email' => 'back@example.org' ), 7, 'manager' ) )[0] ?? null, get_post_meta( $w_id, '_wpcpm_mrec_email', true ) ), array( 'wpcpm_mrec_erased', $b_email ) );
+unset( $GLOBALS['pmeta'][ $w_id ]['_wpcpm_erasing'] );
+update_post_meta( $w_id, '_wpcpm_mrec_email', $b_email );
+
+// An unknown or a removed record: wpcpm_mrec_unknown, as patch() answers, and nothing written.
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+ck( 'an unknown post and a removed record: wpcpm_mrec_unknown, no write, no row, no action',
+	array( said( WPCPM_Mentor_Records::blank_address( 99999, $b_email, 7, 'manager' ) ), said( WPCPM_Mentor_Records::blank_address( $removed_id, $b_email, 7, 'manager' ) )[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ) ),
+	array( array( 'wpcpm_mrec_unknown', 'The mentor record was not found.' ), 'wpcpm_mrec_unknown', 0, 0, 0 ) );
+ck( 'it checks the actor and the ground', array( said( WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 'x', 'manager' ) )[0] ?? null, said( WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 7, 'nobody' ) )[0] ?? null, get_post_meta( $w_id, '_wpcpm_mrec_email', true ) ), array( 'wpcpm_move_ground', 'wpcpm_audit_ground', $b_email ) );
+
+// Only the address it is given: a record at another address, or given none, is left as it is.
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+$other_calls = array(
+	WPCPM_Mentor_Records::blank_address( $w_id, 'someone.else@example.org', 7, 'manager' ),
+	WPCPM_Mentor_Records::blank_address( $w_id, '', 7, 'manager' ),
+	WPCPM_Mentor_Records::blank_address( $w_id, null, 7, 'manager' ),
+);
+ck( 'an address the record does not hold, an empty one and one that is no string: array() each, the record\'s address kept, no write, no row, no action, the lock let go',
+	array( $other_calls, get_post_meta( $w_id, '_wpcpm_mrec_email', true ), wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ),
+	array( array( array(), array(), array() ), $b_email, 0, 0, 0, array() ) );
+
+// An empty address on a record that holds none is no match: nothing is written.
+update_post_meta( $w_id, '_wpcpm_mrec_email', '' );
+wpcpm_test_fresh();
+$rows_before = wpcpm_test_audit_count();
+$none_call   = WPCPM_Mentor_Records::blank_address( $w_id, '', 7, 'manager' );
+ck( 'an empty address on a record with no address: array(), no write, no history row, no action, the lock let go',
+	array( $none_call, get_post_meta( $w_id, '_wpcpm_mrec_email', true ), wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ),
+	array( array(), '', 0, 0, 0, array() ) );
+
+// The address is compared as the eraser cleans one: trimmed and in lower case, on both sides.
+update_post_meta( $w_id, '_wpcpm_mrec_email', '  Ada.Cased@Example.org ' );
+wpcpm_test_fresh();
+$cased = WPCPM_Mentor_Records::blank_address( $w_id, ' ADA.cased@example.org', 7, 'manager' );
+ck( 'an address in other letters and with spaces about it is the same address: it is taken off, from what the record held',
+	array( $cased, get_post_meta( $w_id, '_wpcpm_mrec_email', true ) ),
+	array( array( 'email' => array( 'from' => '  Ada.Cased@Example.org ', 'to' => '' ) ), '' ) );
+update_post_meta( $w_id, '_wpcpm_mrec_email', $b_email );
+
+echo "\n=== erase() ===\n";
+
+$e_key    = 'mntERASE000000001';
+$e_fields = mentor_fields( $e_key, 0, 'active', array( 'name' => 'Erasable Mentor', 'email' => 'erasable@example.org', 'profile' => 'erasable-profile', 'help_desk' => 'https://example.org/help/erasable', 'application' => 12 ) );
+$e_fields['answers'][ MENTOR_ANYTHING_ELSE ] = 'Erasable answer.';
+$e_id     = WPCPM_Mentor_Records::insert( $e_fields, 0, 'system' );
+$e_before = WPCPM_Mentor_Records::get( $e_id );
+wpcpm_test_fresh();
+$erased   = wpcpm_test_mrec_erase( $e_id, 7 );
+$e_after  = WPCPM_Mentor_Records::get( $e_id );
+ck( 'answers the fields blanked, in FIELDS order', $erased, array( 'name', 'email', 'profile', 'sponsorship', 'answers', 'help_desk' ) );
+ck( 'the name reads Erased; the address, the profile and the help desk link are empty; the sponsorship and the answers are empty lists', array( $e_after['name'], $e_after['email'], $e_after['profile'], $e_after['help_desk'], $e_after['sponsorship'], $e_after['answers'] ), array( 'Erased', '', '', '', array(), array() ) );
+$kept = array();
+foreach ( array( 'key', 'state', 'country', 'since', 'languages', 'expertise', 'hours', 'application', 'airtable' ) as $field ) {
+	$kept[ $field ] = $e_after[ $field ] === $e_before[ $field ];
+}
+ck( 'the key, the state, the country, since, the languages, the expertise, the hours, the application and the Airtable ID are kept', $kept, array_fill_keys( array_keys( $kept ), true ) );
+$e_row = wpcpm_test_last( wpcpm_test_mrec_rows( $e_key ) );
+ck( 'one row, "Erased.", data erased true, actor 7 on the manager ground', array( count( wpcpm_test_mrec_rows( $e_key ) ), $e_row['message'], $e_row['data'], $e_row['actor'], $e_row['ground'] ), array( 2, 'Erased.', array( 'erased' => true ), 7, 'manager' ) );
+ck( 'one action carrying each field blanked', array( count( $GLOBALS['actions'] ), array_keys( $GLOBALS['actions'][0]['args'][1] ?? array() ), $GLOBALS['actions'][0]['args'][1]['name'] ?? null ), array( 1, $erased, array( 'from' => 'Erasable Mentor', 'to' => 'Erased' ) ) );
+$e2_id = WPCPM_Mentor_Records::insert( array( 'key' => 'mntERASE000000002', 'state' => 'active', 'name' => 'Second Erasable' ), 0, 'system' );
+wpcpm_test_mrec_erase( $e2_id, 0 );
+ck( 'erase() by the system writes its row on the system ground', wpcpm_test_last( wpcpm_test_mrec_rows( 'mntERASE000000002' ) )['ground'], 'system' );
+ck( 'erase() refuses an actor that is no whole number, and an unknown post', array( said( wpcpm_test_mrec_erase( $e_id, -3 ) )[0] ?? null, said( wpcpm_test_mrec_erase( 99999, 7 ) )[0] ?? null ), array( 'wpcpm_move_ground', 'wpcpm_mrec_unknown' ) );
+
+$er_key = 'mntERASE000000009';
+$er_id  = WPCPM_Mentor_Records::insert( array( 'key' => $er_key, 'state' => 'inactive', 'name' => 'Removed Erasable', 'email' => 'removed@example.org', 'profile' => 'removed-profile', 'sponsorship' => array( 'Sponsored' => 'Yes' ), 'answers' => array( 'Question' => 'Removed answer' ), 'help_desk' => 'https://example.org/removed' ), 0, 'system' );
+WPCPM_Mentor_Records::remove( $er_key );
+wpcpm_test_fresh();
+$er_rows   = count( wpcpm_test_mrec_rows( $er_key ) );
+$er_answer = wpcpm_test_mrec_erase( $er_id, 7 );
+ck( 'erase() of a removed record: its fields blanked, the name Erased, still removed, one row, one action', array( $er_answer, WPCPM_Mentor_Records::get( $er_id )['name'] ?? null, get_post_status( $er_id ), count( wpcpm_test_mrec_rows( $er_key ) ) - $er_rows, count( $GLOBALS['actions'] ) ), array( array( 'name', 'email', 'profile', 'sponsorship', 'answers', 'help_desk' ), 'Erased', 'wpcpm_removed', 1, 1 ) );
+wpcpm_test_fresh();
+ck( 'and a second erase() answers array(), with no row and no action', array( wpcpm_test_mrec_erase( $er_id, 7 ), count( wpcpm_test_mrec_rows( $er_key ) ) - $er_rows, count( $GLOBALS['actions'] ) ), array( array(), 1, 0 ) );
+
+// The address is written last: a request cut short at any write before it leaves the address the record is found by.
+$ml_make  = static function ( $n ) {
+	$fields                                     = mentor_fields( sprintf( 'mntERASELAST%05d', $n ), 0, 'active', array( 'name' => 'Cut Mentor', 'email' => sprintf( 'cut.mentor.%d@example.org', $n ), 'profile' => 'cut-mentor', 'help_desk' => 'https://example.org/help/cut' ) );
+	$fields['answers'][ MENTOR_ANYTHING_ELSE ] = 'Cut answer.';
+
+	return WPCPM_Mentor_Records::insert( $fields, 0, 'system' );
+};
+$ml_part  = static function ( $record ) {
+	return array_intersect_key( (array) $record, array_flip( array( 'name', 'email', 'profile', 'sponsorship', 'answers', 'help_desk' ) ) );
+};
+$ml_twin  = $ml_make( 1 );
+$ml_from  = count( $GLOBALS['calls'] );
+$ml_order = wpcpm_test_mrec_erase( $ml_twin, 7 );
+$ml_keys  = array();
+foreach ( array_slice( $GLOBALS['calls'], $ml_from ) as $ml_call ) {
+	if ( 'update_post_meta' === $ml_call[0] && (int) $ml_call[1][0] === $ml_twin ) {
+		$ml_keys[] = $ml_call[1][1];
+	}
+}
+$ml_done = $ml_part( WPCPM_Mentor_Records::get( $ml_twin ) );
+ck( 'erase() writes the record\'s address last of its fields, and still answers them in FIELDS order',
+	array( count( $ml_keys ), end( $ml_keys ), $ml_order ),
+	array( 6, '_wpcpm_mrec_email', array( 'name', 'email', 'profile', 'sponsorship', 'answers', 'help_desk' ) ) );
+$ml_got    = array();
+$ml_wanted = array();
+foreach ( $ml_keys as $ml_i => $ml_key ) {
+	$ml_id                  = $ml_make( 2 + $ml_i );
+	$GLOBALS['dies_at_key'] = $ml_key;
+	$ml_cut                 = false;
+	try {
+		wpcpm_test_mrec_erase( $ml_id, 7 );
+	} catch ( RuntimeException $ml_stop ) {
+		$ml_cut = true;
+	}
+	$GLOBALS['dies_at_key'] = '';
+	$ml_got[ $ml_key ]      = array( $ml_cut, WPCPM_Mentor_Records::get( $ml_id )['email'] ?? null );
+	$ml_wanted[ $ml_key ]   = array( true, sprintf( 'cut.mentor.%d@example.org', 2 + $ml_i ) );
+}
+ck( 'a request cut short at each of erase()\'s writes, up to the address\'s own: the address kept, so the record is found again by it', $ml_got, $ml_wanted );
+$ml_id                  = $ml_make( 2 + count( $ml_keys ) );
+$GLOBALS['dies_at_key'] = '_wpcpm_log_kind';
+$ml_cut                 = false;
+try {
+	wpcpm_test_mrec_erase( $ml_id, 7 );
+} catch ( RuntimeException $ml_stop ) {
+	$ml_cut = true;
+}
+$GLOBALS['dies_at_key'] = '';
+ck( 'a request cut short at erase()\'s history row, after the address: every field blank as a whole erasure leaves it', array( $ml_cut, $ml_part( WPCPM_Mentor_Records::get( $ml_id ) ) === $ml_done ), array( true, true ) );
+
+// Every other field first, then the name and the address last: a mentor record stored with no address reads "Erased"
+// only once every other field is blank.
+ck( 'erase() writes the mentor\'s name and address as its last two fields, in that order',
+	array_slice( $ml_keys, -2 ),
+	array( WPCPM_Mentor_Records::META_NAME, WPCPM_Mentor_Records::META_EMAIL ) );
+
+$mn_make = static function ( $n ) {
+	$fields                                     = mentor_fields( sprintf( 'mntNOADDR%08d', $n ), 0, 'active', array( 'name' => 'No Address Mentor', 'email' => '', 'profile' => 'noaddr-mentor', 'help_desk' => 'https://example.org/help/noaddr' ) );
+	$fields['answers'][ MENTOR_ANYTHING_ELSE ] = 'No address answer.';
+
+	return WPCPM_Mentor_Records::insert( $fields, 0, 'system' );
+};
+$mn_twin = $mn_make( 1 );
+$mn_from = count( $GLOBALS['calls'] );
+$mn_ans  = wpcpm_test_mrec_erase( $mn_twin, 7 );
+$mn_keys = array();
+foreach ( array_slice( $GLOBALS['calls'], $mn_from ) as $mn_call ) {
+	if ( 'update_post_meta' === $mn_call[0] && (int) $mn_call[1][0] === $mn_twin ) {
+		$mn_keys[] = $mn_call[1][1];
+	}
+}
+$mn_done = $ml_part( WPCPM_Mentor_Records::get( $mn_twin ) );
+ck( 'erase() of a mentor record stored with no address writes the name last, with no address write, and still answers in FIELDS order',
+	array( count( $mn_keys ), in_array( WPCPM_Mentor_Records::META_EMAIL, $mn_keys, true ), end( $mn_keys ), $mn_ans ),
+	array( 5, false, WPCPM_Mentor_Records::META_NAME, array( 'name', 'profile', 'sponsorship', 'answers', 'help_desk' ) ) );
+
+$mn_got    = array();
+$mn_wanted = array();
+foreach ( $mn_keys as $mn_i => $mn_key ) {
+	$mn_id                  = $mn_make( 2 + $mn_i );
+	$GLOBALS['dies_at_key'] = $mn_key;
+	$mn_cut                 = false;
+	try {
+		wpcpm_test_mrec_erase( $mn_id, 7 );
+	} catch ( RuntimeException $mn_stop ) {
+		$mn_cut = true;
+	}
+	$GLOBALS['dies_at_key'] = '';
+	$mn_record              = WPCPM_Mentor_Records::get( $mn_id );
+	$mn_got[ $mn_key ]      = array( $mn_cut, 'Erased' === ( $mn_record['name'] ?? '' ) );
+	$mn_wanted[ $mn_key ]   = array( true, false );
+}
+ck( 'a mentor record stored with no address, cut short at each of erase()\'s writes: the name is not Erased before the last write finishes',
+	$mn_got, $mn_wanted );
+
+$mn_id                  = $mn_make( 2 + count( $mn_keys ) );
+$GLOBALS['dies_at_key'] = '_wpcpm_log_kind';
+$mn_cut                 = false;
+try {
+	wpcpm_test_mrec_erase( $mn_id, 7 );
+} catch ( RuntimeException $mn_stop ) {
+	$mn_cut = true;
+}
+$GLOBALS['dies_at_key'] = '';
+$mn_record              = WPCPM_Mentor_Records::get( $mn_id );
+ck( 'the same mentor record cut short at erase()\'s history row, after the last write: every field blank as a whole erasure leaves it',
+	array( $mn_cut, $ml_part( $mn_record ) === $mn_done, $mn_record['name'] ?? null ),
+	array( true, true, 'Erased' ) );
+
+echo "\n=== A history row nobody's personal value is in ===\n";
+
+$pv_key = 'mntPRIVATE0000001';
+$pv_id  = WPCPM_Mentor_Records::insert( array( 'key' => $pv_key, 'state' => 'active', 'name' => 'Marker Name Before', 'email' => 'marker.before@example.org', 'profile' => 'marker-profile-before', 'help_desk' => 'https://example.org/marker-desk-before', 'answers' => array( 'Question' => 'Marker answer before' ) ), 7, 'manager' );
+WPCPM_Mentor_Records::patch( $pv_id, array( 'name' => 'Marker Name After', 'email' => 'marker.after@example.org', 'profile' => 'marker-profile-after', 'help_desk' => 'https://example.org/marker-desk-after', 'answers' => array( 'Question' => 'Marker answer after' ) ), 7, 'manager' );
+wpcpm_test_mrec_erase( $pv_id, 7 );
+$pv_text = serialize( wpcpm_test_mrec_rows( $pv_key ) );
+ck( 'three rows, and none holds a value written or blanked', array( count( wpcpm_test_mrec_rows( $pv_key ) ), preg_match_all( '/[Mm]arker/', $pv_text ) ), array( 3, 0 ) );
+
+echo "\n=== A change the history cannot hold did not happen ===\n";
+
+$refuse_row = static function ( callable $write ) {
+	wpcpm_test_fresh();
+	$GLOBALS['insert_fails_type'] = 'wpcpm_audit_entry';
+	try {
+		$answer = $write();
+	} finally {
+		$GLOBALS['insert_fails_type'] = '';
+	}
+	return $answer;
+};
+$sentence = array( 'wpcpm_mrec_write', 'The mentor record could not be written. Try again in a while.' );
+
+$f_answer = $refuse_row( static function () { return WPCPM_Mentor_Records::insert( array( 'key' => 'mntREFUSED0000001', 'state' => 'active', 'user_id' => 61, 'name' => 'Refused Mentor' ), 7, 'manager' ); } );
+$f_posts  = array_values( array_filter( wpcpm_test_mrec_posts(), static function ( $id ) { return 'mntREFUSED0000001' === $GLOBALS['posts'][ $id ]->post_title; } ) );
+ck( 'insert(): wpcpm_mrec_write, a post with no meta that no reader answers, no action, the lock let go', array( said( $f_answer ), count( $f_posts ), $GLOBALS['pmeta'][ $f_posts[0] ?? 0 ] ?? array(), WPCPM_Mentor_Records::find_by_key( 'mntREFUSED0000001', true ), WPCPM_Mentor_Records::for_user( 61 ), count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( $sentence, 1, array(), 0, 0, 0, array() ) );
+
+$before_meta = $GLOBALS['pmeta'][ $w_id ];
+$before_auth = get_post( $w_id )->post_author;
+$p_answer    = $refuse_row( static function () use ( $w_id ) { return WPCPM_Mentor_Records::patch( $w_id, array( 'name' => 'Refused Name', 'hours' => 8, 'answers' => array( 'New' => 'answer' ) ), 7, 'manager' ); } );
+ck( 'patch(): wpcpm_mrec_write, every meta row and the author as before, no action, the lock let go', array( said( $p_answer ), $GLOBALS['pmeta'][ $w_id ] === $before_meta, get_post( $w_id )->post_author, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( $sentence, true, $before_auth, 0, array() ) );
+
+$s_answer = $refuse_row( static function () use ( $w_key ) { return WPCPM_Mentor_Records::set_state( $w_key, 'active', array( 'actor' => 7, 'ground' => 'manager' ) ); } );
+ck( 'set_state(): wpcpm_mrec_write, every meta row as before, no action, the lock let go', array( said( $s_answer ), $GLOBALS['pmeta'][ $w_id ] === $before_meta, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( $sentence, true, 0, array() ) );
+
+$e3_id     = WPCPM_Mentor_Records::insert( mentor_fields( 'mntERASE000000003', 0, 'active', array( 'name' => 'Third Erasable' ) ), 0, 'system' );
+$e3_before = $GLOBALS['pmeta'][ $e3_id ];
+$e_answer  = $refuse_row( static function () use ( $e3_id ) { return wpcpm_test_mrec_erase( $e3_id, 7 ); } );
+ck( 'erase(): wpcpm_mrec_write, every meta row as before, no action, the lock let go', array( said( $e_answer ), $GLOBALS['pmeta'][ $e3_id ] === $e3_before, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( $sentence, true, 0, array() ) );
+
+// A meta write refused part way: what was written before it is put back, and nothing is announced.
+wpcpm_test_fresh();
+$part_meta = $GLOBALS['pmeta'][ $w_id ];
+$part_rows = count( wpcpm_test_mrec_rows( $w_key ) );
+$GLOBALS['meta_fails_key'] = '_wpcpm_mrec_hours';
+$part      = WPCPM_Mentor_Records::patch( $w_id, array( 'name' => 'Part Written Name', 'hours' => 13 ), 7, 'manager' );
+$GLOBALS['meta_fails_key'] = '';
+ck( 'a write refused part way: wpcpm_mrec_write, the meta as before, no row, no action, no lock left', array( said( $part ), $GLOBALS['pmeta'][ $w_id ] === $part_meta, count( wpcpm_test_mrec_rows( $w_key ) ) - $part_rows, count( $GLOBALS['actions'] ), wpcpm_test_mrec_locks() ), array( $sentence, true, 0, 0, array() ) );
+
+// The row refused and a put-back write refused too: the field that stayed changed is the refusal's data, and the
+// action announces it, as WPCPM_Enrollments announces a partial write.
+$stay_meta = $GLOBALS['pmeta'][ $w_id ];
+$stay_rows = count( wpcpm_test_mrec_rows( $w_key ) );
+$stay      = $refuse_row(
+	static function () use ( $w_id ) {
+		$GLOBALS['meta_fails_nth'] = array( '_wpcpm_mrec_hours', 2 );
+		try {
+			return WPCPM_Mentor_Records::patch( $w_id, array( 'name' => 'Stayed Name', 'hours' => 14 ), 7, 'manager' );
+		} finally {
+			unset( $GLOBALS['meta_fails_nth'] );
+		}
+	}
+);
+$stay_pair = array( 'hours' => array( 'from' => $stay_meta['_wpcpm_mrec_hours'], 'to' => 14 ) );
+ck( 'a put-back refused: wpcpm_mrec_write carrying the field that stayed changed', array( said( $stay ), $stay instanceof WP_Error ? $stay->get_error_data() : null ), array( $sentence, array( 'changes' => $stay_pair ) ) );
+ck( 'the name put back, the hours stayed, no row, one action announcing the hours, after the lock', array( get_post_meta( $w_id, '_wpcpm_mrec_name', true ) === $stay_meta['_wpcpm_mrec_name'], get_post_meta( $w_id, '_wpcpm_mrec_hours', true ), count( wpcpm_test_mrec_rows( $w_key ) ) - $stay_rows, array_map( static function ( $a ) { return array( $a['hook'], $a['args'], $a['locks'] ); }, $GLOBALS['actions'] ) ), array( true, '14', 0, array( array( 'wpcpm_mentor_rec_changed', array( $w_key, $stay_pair, 7 ), array() ) ) ) );
+update_post_meta( $w_id, '_wpcpm_mrec_hours', $stay_meta['_wpcpm_mrec_hours'] );
+
+echo "\n=== Two writers at once ===\n";
+
+$GLOBALS['opts'][ $w_lock ] = (string) ( time() + 600 );
+foreach (
+	array(
+		'patch()'     => static function () use ( $w_id ) { return WPCPM_Mentor_Records::patch( $w_id, array( 'hours' => 11 ), 7, 'manager' ); },
+		'set_state()' => static function () use ( $w_key ) { return WPCPM_Mentor_Records::set_state( $w_key, 'active', array( 'actor' => 7, 'ground' => 'manager' ) ); },
+		'blank_address()' => static function () use ( $w_id, $b_email ) { return WPCPM_Mentor_Records::blank_address( $w_id, $b_email, 7, 'manager' ); },
+		'erase()'     => static function () use ( $w_id ) { return wpcpm_test_mrec_erase( $w_id, 7 ); },
+	) as $writer => $write
+) {
+	wpcpm_test_fresh();
+	$rows_before = wpcpm_test_audit_count();
+	ck( $writer . ' of a key whose lock another holds: wpcpm_mrec_locked, writing nothing', array( said( $write() )[0] ?? null, wpcpm_test_mrec_writes(), wpcpm_test_audit_count() - $rows_before, count( $GLOBALS['actions'] ) ), array( 'wpcpm_mrec_locked', 0, 0, 0 ) );
+}
+unset( $GLOBALS['opts'][ $w_lock ] );
+
+echo "\n=== An account deleted: release_account() ===\n";
+
+// The method is called through this, so a site without it fails each check below rather than stopping the suite.
+$release = static function ( ...$args ) {
+	return is_callable( array( 'WPCPM_Mentor_Records', 'release_account' ) ) ? WPCPM_Mentor_Records::release_account( ...$args ) : new WP_Error( 'wpcpm_test_missing', 'release_account() is not there' );
+};
+$r_said  = 'The mentor\'s account was deleted, so nobody holds this mentor record now.';
+
+$r_live      = WPCPM_Mentor_Records::insert( mentor_fields( 'mntRELEASE0000001', 471, 'active', array( 'since' => 1772359200 ) ), 0, 'system' );
+$r_before    = WPCPM_Mentor_Records::get( $r_live );
+$r_rows      = count( wpcpm_test_mrec_rows( 'mntRELEASE0000001' ) );
+wpcpm_test_fresh();
+$r_answer    = $release( $r_live, 7, 'manager' );
+$r_after     = WPCPM_Mentor_Records::get( $r_live );
+$r_order     = array();
+foreach ( $GLOBALS['calls'] as $r_call ) {
+	if ( 'wp_insert_post' === $r_call[0] && 'wpcpm_audit_entry' === ( $r_call[1]['post_type'] ?? '' ) ) {
+		$r_order[] = 'row';
+	} elseif ( 'wp_update_post' === $r_call[0] && (int) ( $r_call[1]['ID'] ?? 0 ) === $r_live ) {
+		$r_order[] = 'author ' . ( $r_call[1]['post_author'] ?? '?' );
+	}
+}
+ck( 'a live record: true, the author 0, every field and the state as they were', array( $r_answer, $r_after['user_id'] ?? null, array_diff_key( (array) $r_after, array( 'user_id' => 1 ) ) === array_diff_key( (array) $r_before, array( 'user_id' => 1 ) ) ), array( true, 0, true ) );
+ck( 'one row, the row before the author: mentor_rec_changed, the sentence, data exactly the account taken off, actor 7 on the manager ground', array( count( wpcpm_test_mrec_rows( 'mntRELEASE0000001' ) ) - $r_rows, wpcpm_test_last( wpcpm_test_mrec_rows( 'mntRELEASE0000001' ) ), $r_order ), array( 1, array( 'kind' => 'mentor_rec_changed', 'subject' => 'mntRELEASE0000001', 'actor' => 7, 'ground' => 'manager', 'message' => $r_said, 'data' => array( 'account' => false ) ), array( 'row', 'author 0' ) ) );
+ck( 'one wpcpm_mentor_rec_changed, user_id from the account to 0, after the lock is let go', array_map( static function ( $a ) { return array( $a['hook'], $a['args'], $a['locks'] ); }, $GLOBALS['actions'] ), array( array( 'wpcpm_mentor_rec_changed', array( 'mntRELEASE0000001', array( 'user_id' => array( 'from' => 471, 'to' => 0 ) ), 7 ), array() ) ) );
+ck( 'for_user() of the account finds it no more', WPCPM_Mentor_Records::for_user( 471 ), 0 );
+
+wpcpm_test_fresh();
+ck( 'an author already 0: true, with no write, no row and no action', array( $release( $r_live, 7, 'manager' ), wpcpm_test_mrec_writes(), count( wpcpm_test_mrec_rows( 'mntRELEASE0000001' ) ) - $r_rows, $GLOBALS['actions'] ), array( true, 0, 1, array() ) );
+
+$r_removed = WPCPM_Mentor_Records::insert( mentor_fields( 'mntRELEASE0000003', 473, 'inactive' ), 0, 'system' );
+WPCPM_Mentor_Records::remove( 'mntRELEASE0000003' );
+$r_rows = count( wpcpm_test_mrec_rows( 'mntRELEASE0000003' ) );
+wpcpm_test_fresh();
+ck( 'a removed record: true, the author 0, still removed, no row and no action', array( $release( $r_removed, 0, 'system' ), WPCPM_Mentor_Records::get( $r_removed )['user_id'] ?? null, get_post_status( $r_removed ), count( wpcpm_test_mrec_rows( 'mntRELEASE0000003' ) ) - $r_rows, $GLOBALS['actions'] ), array( true, 0, 'wpcpm_removed', 0, array() ) );
+
+$r_refused = WPCPM_Mentor_Records::insert( mentor_fields( 'mntRELEASE0000004', 474 ), 0, 'system' );
+$r_rows    = count( wpcpm_test_mrec_rows( 'mntRELEASE0000004' ) );
+$r_answer  = $refuse_row( static function () use ( $release, $r_refused ) { return $release( $r_refused, 7, 'manager' ); } );
+ck( 'a row the log refuses: wpcpm_mrec_write, nothing written, the author as it was, no action, no lock left', array( said( $r_answer ), wpcpm_test_mrec_writes(), get_post( $r_refused )->post_author, count( wpcpm_test_mrec_rows( 'mntRELEASE0000004' ) ) - $r_rows, $GLOBALS['actions'], wpcpm_test_mrec_locks() ), array( array( 'wpcpm_mrec_write', 'The mentor record could not be written. Try again in a while.' ), 0, '474', 0, array(), array() ) );
+
+$r_held = WPCPM_Mentor_Records::insert( mentor_fields( 'mntRELEASE0000005', 475 ), 0, 'system' );
+$GLOBALS['opts']['wpcpm_mrec_mntRELEASE0000005'] = (string) ( time() + 600 );
+wpcpm_test_fresh();
+ck( 'a lock another request holds: wpcpm_mrec_locked, nothing written, no action', array( said( $release( $r_held, 7, 'manager' ) )[0] ?? null, wpcpm_test_mrec_writes(), get_post( $r_held )->post_author, $GLOBALS['actions'] ), array( 'wpcpm_mrec_locked', 0, '475', array() ) );
+unset( $GLOBALS['opts']['wpcpm_mrec_mntRELEASE0000005'] );
+
+wpcpm_test_fresh();
+ck(
+	'an unknown record, a post of another type, an actor that is no whole number, a ground no row can carry: each refused, nothing written',
+	array(
+		said( $release( 999999, 7, 'manager' ) )[0] ?? null,
+		said( $release( wpcpm_test_last( array_keys( array_filter( $GLOBALS['posts'], static function ( $p ) { return 'wpcpm_audit_entry' === $p->post_type; } ) ) ), 7, 'manager' ) )[0] ?? null,
+		said( $release( $r_held, 'x', 'manager' ) )[0] ?? null,
+		said( $release( $r_held, 7, 'nobody' ) )[0] ?? null,
+		wpcpm_test_mrec_writes(),
+		get_post( $r_held )->post_author,
+	),
+	array( 'wpcpm_mrec_unknown', 'wpcpm_mrec_unknown', 'wpcpm_move_ground', 'wpcpm_audit_ground', 0, '475' )
+);
+
+ck( 'the writer documentation names the account release', false !== strpos( (string) file_get_contents( $class_file ), '`set_state()`, `erase()`, `release_account()`' ), true );
+ck( 'the mentor lock name is supplied by its store', is_callable( array( 'WPCPM_Mentor_Records', 'lock_name' ) ) ? WPCPM_Mentor_Records::lock_name( 'mntRELEASE0000005' ) : null, 'wpcpm_mrec_mntRELEASE0000005' );
+$r_locked = WPCPM_Mentor_Records::insert( mentor_fields( 'mntRELEASE0000006', 476 ), 0, 'system' );
+$r_rows = count( wpcpm_test_mrec_rows( 'mntRELEASE0000006' ) );
+wpcpm_test_fresh();
+$r_result = WPCPM_Mentor_Records::with_lock( 'mntRELEASE0000006', static function () use ( $r_locked ) {
+    return is_callable( array( 'WPCPM_Mentor_Records', 'release_account_locked' ) ) ? WPCPM_Mentor_Records::release_account_locked( $r_locked, 7, 'manager' ) : null;
+} );
+ck( 'release under a caller held lock takes no second lock and defers its action', array( $r_result, get_post( $r_locked )->post_author, count( wpcpm_test_mrec_rows( 'mntRELEASE0000006' ) ) - $r_rows, $GLOBALS['actions'], wpcpm_test_mrec_locks() ), array( array( 'key' => 'mntRELEASE0000006', 'from' => 476 ), '0', 1, array(), array() ) );
+
+$r_callers = array();
+foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $r_file ) {
+	if ( 'php' === $r_file->getExtension() && realpath( (string) $r_file ) !== realpath( $class_file ) && 1 === preg_match( '/WPCPM_Mentor_Records::release_account_locked\s*\(/', (string) file_get_contents( (string) $r_file ) ) ) {
+		$r_callers[] = substr( (string) $r_file, strlen( WPCPM_PLUGIN_DIR ) );
+	}
+}
+ck( 'release_account_locked() is called by the coordinated account release alone', $r_callers, array( 'includes/modules/class-wpcpm-enrollments.php' ) );
+
+echo "\n=== Off: who calls the writers ===\n";
+
+$callers = array();
+$it      = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) );
+foreach ( $it as $file ) {
+	if ( 'php' !== $file->getExtension() || realpath( (string) $file ) === realpath( $class_file ) ) {
+		continue;
+	}
+	if ( 1 === preg_match( '/WPCPM_Mentor_Records::(insert|patch|set_state|blank_address|erase)\s*\(/', (string) file_get_contents( (string) $file ) ) ) {
+		$callers[] = substr( (string) $file, strlen( WPCPM_PLUGIN_DIR ) );
+	}
+}
+sort( $callers );
+// Widened by each task that calls a writer, naming itself.
+ck( 'no file under includes/ but this class, the activation, the mentor card and the eraser of WordPress\'s privacy tools call insert(), patch(), set_state(), blank_address() or erase()', $callers, array( 'includes/modules/class-wpcpm-mentor-activation.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
+
+$blankers = array();
+$it       = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) );
+foreach ( $it as $file ) {
+	if ( 'php' === $file->getExtension() && 1 === preg_match( '/blank_address\s*\(/', (string) file_get_contents( (string) $file ) ) ) {
+		$blankers[] = substr( (string) $file, strlen( WPCPM_PLUGIN_DIR ) );
+	}
+}
+sort( $blankers );
+ck( 'blank_address() is named by its class and the eraser of WordPress\'s privacy tools only', $blankers, array( 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
+
+ck( 'and still no email, no Airtable request, no HTTP request, no option write', array( $GLOBALS['mails'], WPCPM_Airtable::$asked, $GLOBALS['remote'], wpcpm_test_calls( 'update_option' ), $GLOBALS['wpdb']->unmodeled ), array( array(), array(), array(), 0, array() ) );
+
+
+$guard_fields = mentor_fields( 'mntGUARD000000000', 9901 );
+foreach ( array( true, false ) as $held ) {
+	$GLOBALS['users'][9901] = (object) array( 'ID' => 9901, 'user_email' => 'guard@example.org' );
+	if ( $held ) {
+		$guard_token = WPCPM_Lock::take( 'wpcpm_account_delete_9901', 30 );
+	} else {
+		unset( $GLOBALS['users'][9901] );
+		$GLOBALS['guard_user_copies'][9901] = (object) array( 'ID' => 9901 );
+	}
+	$guard_saved = array( $GLOBALS['posts'], $GLOBALS['pmeta'] );
+	$guard_before = serialize( $guard_saved );
+	$guard_result = WPCPM_Mentor_Records::insert( $guard_fields );
+	ck( 'insert refuses a held guard or a missing account before any write', array( is_wp_error( $guard_result ) ? $guard_result->get_error_code() : null, serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) === $guard_before ), array( $held ? 'wpcpm_mrec_locked' : 'wpcpm_mrec_write', true ) );
+	if ( $held ) {
+		WPCPM_Lock::release( 'wpcpm_account_delete_9901', $guard_token );
+	}
+	unset( $GLOBALS['guard_user_copies'][9901] );
+	list( $GLOBALS['posts'], $GLOBALS['pmeta'] ) = unserialize( $guard_before );
+	$GLOBALS['pcopies'] = array();
+	$GLOBALS['mcopies'] = array();
+	$GLOBALS['qcopies'] = array();
+}
+$guard_fields = mentor_fields( 'mntGUARD000000001', 9901 );
+foreach ( array( true, false ) as $held ) {
+	$GLOBALS['users'][9901] = (object) array( 'ID' => 9901, 'user_email' => 'guard@example.org' );
+	if ( $held ) {
+		$guard_token = WPCPM_Lock::take( 'wpcpm_account_delete_9901', 30 );
+	} else {
+		unset( $GLOBALS['users'][9901] );
+		$GLOBALS['guard_user_copies'][9901] = (object) array( 'ID' => 9901 );
+	}
+	$guard_saved = array( $GLOBALS['posts'], $GLOBALS['pmeta'] );
+	$guard_before = serialize( $guard_saved );
+	$guard_result = WPCPM_Mentor_Records::fill( $guard_fields, 'guard' );
+	ck( 'fill refuses a held guard or a missing account before any write', array( is_wp_error( $guard_result ) ? $guard_result->get_error_code() : null, serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) === $guard_before ), array( $held ? 'wpcpm_mrec_locked' : 'wpcpm_mrec_write', true ) );
+	if ( $held ) {
+		WPCPM_Lock::release( 'wpcpm_account_delete_9901', $guard_token );
+	}
+	unset( $GLOBALS['guard_user_copies'][9901] );
+	list( $GLOBALS['posts'], $GLOBALS['pmeta'] ) = unserialize( $guard_before );
+	$GLOBALS['pcopies'] = array();
+	$GLOBALS['mcopies'] = array();
+	$GLOBALS['qcopies'] = array();
+}
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

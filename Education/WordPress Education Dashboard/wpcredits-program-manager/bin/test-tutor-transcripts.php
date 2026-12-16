@@ -155,6 +155,7 @@ require __DIR__ . '/stubs/sqlite-wpdb.php';
 $GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
@@ -297,7 +298,7 @@ $before = all_audit_rows();
 $GLOBALS['uid'] = 11;
 $bad = draw( 'not-a-record' );
 ck( 'a malformed record ID shows the list and writes nothing', array( has( $bad, '<h2 class="wpcpm-head__title">AI Mentor transcripts</h2>' ), has( $bad, 'Transcript of' ), all_audit_rows() ), array( true, false, $before ) );
-$none = draw( 'recNOROWS0000001' );
+$none = draw( 'recNOROWS00000001' );
 ck( 'a valid record ID with no rows shows the list and writes nothing', array( has( $none, 'Transcript of' ), has( $none, '>Student<' ), all_audit_rows() ), array( false, true, $before ) );
 $GLOBALS['fail_insert'] = true;
 $failed = draw( $A );
@@ -392,6 +393,58 @@ unset( $GLOBALS['names'][7] );
 $nameless = draw( $A );
 $GLOBALS['names'][7] = 'Student Seven';
 ck( 'a transcript whose account is no longer there is headed by its record, as before', has( $nameless, '<h2 class="wpcpm-head__title">Transcript of ' . $A . '</h2>' ), true );
+unset( $_GET['wpcpm_tutor_record'] );
+
+echo "\n=== An enrollment made on the site ===\n";
+
+// A student enrolled on the site holds a key of the site's own, `enr` and 14, where an Airtable student holds a
+// Students record ID. The view takes it as it takes a record ID, and the audit row is written under it; a mentor's
+// key, `mnt` and 14, is no student's and is never drawn.
+$E = 'enrSITE0000000001';
+$M = 'mntSITE0000000001';
+fresh_table();
+$e1 = WPCPM_Tutor_Store::add( 21, $E, 'student', 'Where do I send my report?' );
+$e2 = WPCPM_Tutor_Store::add( 21, $E, 'mentor_ai', 'On your Student Report Card.' );
+$m1 = WPCPM_Tutor_Store::add( 22, $M, 'student', 'A turn under a mentor key' );
+age( $e1, ago( 900 ) );
+age( $e2, ago( 800 ) );
+age( $m1, ago( 700 ) );
+ck( 'the store reads an enrollment key\'s rows back, in order', array_column( WPCPM_Tutor_Store::by_record( $E ), 'body' ), array( 'Where do I send my report?', 'On your Student Report Card.' ) );
+
+$before   = all_audit_rows();
+$GLOBALS['uid'] = 11;
+$on_site  = draw( $E );
+$site_log = WPCPM_Institution_Audit::tutor_reads( $E, 0 );
+ck( 'a transcript under an enrollment key is drawn, with its rows',
+	array( has( $on_site, '<h2 class="wpcpm-head__title">Transcript of ' . $E . '</h2>' ), has( $on_site, 'Where do I send my report?' ), has( $on_site, 'On your Student Report Card.' ), has( $on_site, 'could not be opened' ) ),
+	array( true, true, true, false ) );
+ck( 'and its opening is one audit row about that key, by the reader, under the AI Mentor\'s own key',
+	array( all_audit_rows() - $before, array_map( static function ( $e ) { return array( $e['kind'], $e['subject'], $e['actor'] ); }, $site_log ), isset( $site_log[0] ) ? get_post_meta( $site_log[0]['id'], '_wpcpm_log_tutor', true ) : null ),
+	array( 1, array( array( 'tutor_transcript_read', $E, 11 ) ), $E ) );
+
+$before  = all_audit_rows();
+$as_mnt  = draw( $M );
+ck( 'a mentor key with rows draws the list, no transcript, and writes nothing',
+	array( has( $as_mnt, 'Transcript of' ), has( $as_mnt, '>Student<' ), has( $as_mnt, 'A turn under a mentor key' ), all_audit_rows() - $before, WPCPM_Institution_Audit::tutor_reads( $M, 0 ) ),
+	array( false, true, false, 0, array() ) );
+ck( 'the audit refuses a mentor key on its own',
+	( static function () use ( $M ) { $r = WPCPM_Institution_Audit::record_tutor_read( $M, 11 ); return is_wp_error( $r ) ? $r->get_error_code() : 'written'; } )(),
+	'wpcpm_audit_tutor' );
+$before = all_audit_rows();
+ck( 'the audit refuses an enrollment key and a record ID of 13 or 15 characters after the prefix, and writes nothing',
+	array_merge(
+		array_map(
+			static function ( $key ) { $r = WPCPM_Institution_Audit::record_tutor_read( $key, 11 ); return is_wp_error( $r ) ? $r->get_error_code() : 'written'; },
+			array( 'enrSITE000000001', 'enrSITE00000000001', 'recSTUDENT000001', 'recSTUDENT00000001' )
+		),
+		array( all_audit_rows() - $before )
+	),
+	array( 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 0 ) );
+
+$list = draw();
+ck( 'the list links an enrollment key to its transcript and prints a mentor key as text',
+	array( has( $list, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor&amp;wpcpm_tutor_record=' . $E . '">' . $E . '</a>' ), has( $list, '>' . $M . '<' ), has( $list, 'wpcpm_tutor_record=' . $M ) ),
+	array( true, true, false ) );
 unset( $_GET['wpcpm_tutor_record'] );
 
 echo "\n=== House rules ===\n";

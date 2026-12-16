@@ -21,6 +21,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * box so that a save of the checker's screen from a page that does not draw it, which posts no box,
  * leaves Airtable's mentors checked rather than dropping them. A site row's key is `app-` and the
  * application's ID (`APP_KEY`), where an Airtable row's is its record ID.
+ *
+ * **Once the site keeps the students' and mentors' record** (`WPCPM_People::on_site()`) Airtable's mentors are
+ * not read, so a run checks the site's applications alone, and a Promote by any key but an application's is
+ * refused with the site's sentence before anything is read. **While the record is frozen for the move**
+ * (`WPCPM_People_Freeze::holds()`) nothing promotes: the daily check does nothing, `promote()` and
+ * `verify_and_promote()` refuse with the freeze's line, and the activation refuses on its own side. A run already
+ * going when the freeze begins reports each row it could not finish as failed, with that line.
  */
 class WPCPM_Mentor_Checker_Runner {
 
@@ -56,6 +63,21 @@ class WPCPM_Mentor_Checker_Runner {
 	private $checker;
 
 	/**
+	 * Whether this runner is inside a batch's loop (`process_batch()`), which writes one mentor after another and so
+	 * asks the freeze's own row before each write (`freeze_met()`).
+	 *
+	 * @var bool
+	 */
+	private $in_loop = false;
+
+	/**
+	 * Whether a batch's loop has met the freeze: once it has, every write after it is refused without asking again.
+	 *
+	 * @var bool
+	 */
+	private $met_freeze = false;
+
+	/**
 	 * Constructor.
 	 *
 	 * @param array|null $settings Optional settings override.
@@ -73,7 +95,104 @@ class WPCPM_Mentor_Checker_Runner {
 	 * @return bool
 	 */
 	private function reads_airtable() {
-		return WPCPM_Mentor_Checker::is_configured() && empty( $this->settings['skip_airtable'] );
+		return ! self::on_site() && WPCPM_Mentor_Checker::is_configured() && empty( $this->settings['skip_airtable'] );
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`), so Airtable's mentors are
+	 * neither read nor moved. Asked only while the class is loaded, so a site or a suite without it checks as before.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move (`WPCPM_People_Freeze::holds()`), so nothing
+	 * promotes. Asked only while the class is loaded.
+	 *
+	 * @return bool
+	 */
+	public static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * Whether the record is frozen for the move, read from the freeze's own row (`WPCPM_People_Freeze::holds_fresh()`):
+	 * asked before each mentor a run or a press of Promote all writes, since a request answers `frozen()` from the copy
+	 * it read first, and one that began before the freeze would otherwise go on writing after it. Asked only while the class is loaded.
+	 *
+	 * @return bool
+	 */
+	public static function frozen_fresh() {
+		if ( ! class_exists( 'WPCPM_People_Freeze' ) ) {
+			return false;
+		}
+
+		return WPCPM_People_Freeze::holds_fresh();
+	}
+
+	/**
+	 * Whether a write is refused by the freeze: inside a batch's loop, the freeze's own row, asked until it answers
+	 * frozen and then not again; else `frozen()`, as a single press asks it.
+	 *
+	 * @return bool
+	 */
+	private function freeze_met() {
+		if ( ! $this->in_loop ) {
+			return self::frozen();
+		}
+
+		if ( ! $this->met_freeze ) {
+			$this->met_freeze = self::frozen_fresh();
+		}
+
+		return $this->met_freeze;
+	}
+
+	/**
+	 * What a promote refused by the freeze answers: `wpcpm_people_frozen` with the freeze's line. A press of Promote
+	 * or a run types nothing, so it is the line that says saving comes back, never the sentence that promises what
+	 * was typed is kept.
+	 *
+	 * A read of the freeze's row that failed answers "frozen" with no freeze to draw a line from: the row then says
+	 * the checker's own sentence, so a mentor refused is never shown failed with nothing under it.
+	 *
+	 * @return WP_Error
+	 */
+	public static function frozen_refusal() {
+		$line = WPCPM_People_Freeze::card_line();
+
+		if ( '' === $line ) {
+			$line = __( 'Not changed: the site could not check whether the record is frozen for the move. The next run tries again.', 'wpcredits-program-manager' );
+		}
+
+		return new WP_Error( 'wpcpm_people_frozen', $line );
+	}
+
+	/**
+	 * Run work that may make many mentors inside `WPCPM_People_Views::batch()`, so that once the site keeps the
+	 * record the views are rebuilt once after it, not once a mentor; a call inside another rebuilds at the
+	 * outermost, and what the work throws comes out after that rebuild. With the setting off `batch()` runs the
+	 * work and nothing else, and where the views class is not loaded the work runs alone. No caller holds a
+	 * person's lock around it: `batch()` takes those itself.
+	 *
+	 * @param callable $work Called with no arguments.
+	 * @return mixed What `$work` answers.
+	 */
+	public static function rebuilt_once( callable $work ) {
+		return class_exists( 'WPCPM_People_Views' ) ? WPCPM_People_Views::batch( $work ) : $work();
+	}
+
+	/**
+	 * What a promote of an Airtable mentor answers once the site keeps the record: the site's sentence, worded in its
+	 * one home (`WPCPM_Students_Sync::site_read_line()`).
+	 *
+	 * @return WP_Error `wpcpm_sync_site_mode`.
+	 */
+	private static function site_refusal() {
+		return new WP_Error( 'wpcpm_sync_site_mode', WPCPM_Students_Sync::site_read_line() );
 	}
 
 	/**
@@ -89,7 +208,7 @@ class WPCPM_Mentor_Checker_Runner {
 		$at   = array();
 		$ids  = array();
 
-		foreach ( WPCPM_Mentor_Application::applications( array( WPCPM_Mentor_Application::STATE_SELECTED ) ) as $post ) {
+		foreach ( WPCPM_Mentor_Application::listed( array( WPCPM_Mentor_Application::STATE_SELECTED ) ) as $post ) {
 			$rows[] = $this->application_row( $post );
 			$at[]   = WPCPM_Mentor_Application::last_at( (int) $post->ID, WPCPM_Mentor_Application::EVENT_SELECTED );
 			$ids[]  = (int) $post->ID;
@@ -193,7 +312,7 @@ class WPCPM_Mentor_Checker_Runner {
 	private function read_application( $application ) {
 		$post = WPCPM_Mentor_Application::application( $application );
 
-		if ( null === $post || WPCPM_Mentor_Application::STATE_SELECTED !== WPCPM_Mentor_Application::state_of( $post ) ) {
+		if ( null === $post || WPCPM_Mentor_Application::STATE_SELECTED !== WPCPM_Mentor_Application::state_of( $post ) || ( class_exists( 'WPCPM_People_Move' ) && WPCPM_People_Move::is_dormant( (int) $post->ID ) ) ) {
 			return new WP_Error( 'wpcpm_checker_not_selected', __( 'That application is no longer waiting for the course.', 'wpcredits-program-manager' ) );
 		}
 
@@ -336,11 +455,25 @@ class WPCPM_Mentor_Checker_Runner {
 		$offset  = max( 0, (int) $offset );
 		$size    = max( 1, (int) $this->settings['batch_size'] );
 		$batch   = array_slice( $mentors, $offset, $size );
-		$rows    = array();
+		$rows    = self::rebuilt_once(
+			function () use ( $batch, $apply ) {
+				$rows = array();
 
-		foreach ( $batch as $mentor ) {
-			$rows[] = $this->check_mentor( $mentor, $apply );
-		}
+				// Each mentor written asks the freeze's own row first: a freeze met part way refuses that mentor and
+				// every one after it, as `promote()` and the activation refuse one while the record is frozen.
+				$this->in_loop = true;
+
+				try {
+					foreach ( $batch as $mentor ) {
+						$rows[] = $this->check_mentor( $mentor, $apply );
+					}
+				} finally {
+					$this->in_loop = false;
+				}
+
+				return $rows;
+			}
+		);
 
 		$this->append_rows( $run_id, $rows );
 
@@ -455,6 +588,15 @@ class WPCPM_Mentor_Checker_Runner {
 			return $row;
 		}
 
+		// Inside a batch's loop the freeze's own row is asked first (`freeze_met()`); the row is the one the activation's
+		// own refusal under the freeze gives. Outside it, the activation asks the freeze itself.
+		if ( $this->in_loop && $this->freeze_met() ) {
+			$row['action']      = 'failed';
+			$row['action_note'] = self::frozen_refusal()->get_error_message();
+
+			return $row;
+		}
+
 		$answer  = WPCPM_Mentor_Activation::activate( $application, self::actor() );
 		$outcome = isset( $answer['outcome'] ) ? (string) $answer['outcome'] : '';
 		$message = isset( $answer['message'] ) ? trim( (string) $answer['message'] ) : '';
@@ -497,10 +639,21 @@ class WPCPM_Mentor_Checker_Runner {
 	 * The re-read guards against promoting a record that someone changed in Airtable
 	 * after the queue was built.
 	 *
+	 * Refused before Airtable is read: while the record is frozen, with the freeze's line (`frozen_refusal()`); once
+	 * the site keeps the record, with the site's sentence.
+	 *
 	 * @param string $record_id Airtable record ID.
 	 * @return array|WP_Error Array with promoted, status and message keys.
 	 */
 	public function promote( $record_id ) {
+		if ( $this->freeze_met() ) {
+			return self::frozen_refusal();
+		}
+
+		if ( self::on_site() ) {
+			return self::site_refusal();
+		}
+
 		$record = $this->read_mentor( $record_id );
 
 		if ( is_wp_error( $record ) ) {
@@ -560,12 +713,25 @@ class WPCPM_Mentor_Checker_Runner {
 	 * claim that a mentor passed the check. An application is read fresh, never from the
 	 * profile cache, and one that is no longer selected is refused.
 	 *
+	 * Before anything is read: while the record is frozen, whatever the key, the freeze's line
+	 * (`frozen_refusal()`); once the site keeps the record, any key but an application's (an Airtable ID, a mentor
+	 * record's key, nonsense) is refused with the site's sentence.
+	 *
 	 * @param string $record_id Airtable record ID, or an application's key (`app-` and its ID).
 	 * @return array|WP_Error Result row.
 	 */
 	public function verify_and_promote( $record_id ) {
+		if ( self::frozen() ) {
+			return self::frozen_refusal();
+		}
+
 		$application = self::application_of( $record_id );
-		$record      = $application > 0 ? $this->read_application( $application ) : $this->read_mentor( $record_id );
+
+		if ( 0 === $application && self::on_site() ) {
+			return self::site_refusal();
+		}
+
+		$record = $application > 0 ? $this->read_application( $application ) : $this->read_mentor( $record_id );
 
 		if ( is_wp_error( $record ) ) {
 			return $record;
@@ -783,30 +949,41 @@ class WPCPM_Mentor_Checker_Runner {
 			return $start;
 		}
 
-		$offset = 0;
-		$rows   = array();
+		// The whole loop in one batch, so the views are rebuilt once for the run (`rebuilt_once()`).
+		$rows = self::rebuilt_once(
+			function () use ( $start, $progress ) {
+				$offset = 0;
+				$rows   = array();
 
-		do {
-			$batch = $this->process_batch( $start['run_id'], $offset );
+				do {
+					$batch = $this->process_batch( $start['run_id'], $offset );
 
-			if ( is_wp_error( $batch ) ) {
-				return $batch;
+					if ( is_wp_error( $batch ) ) {
+						return $batch;
+					}
+
+					foreach ( $batch['rows'] as $row ) {
+						$rows[] = $row;
+						if ( is_callable( $progress ) ) {
+							call_user_func( $progress, $row );
+						}
+					}
+
+					// Guard against an empty batch stalling the loop.
+					if ( $batch['next_offset'] <= $offset && ! $batch['done'] ) {
+						break;
+					}
+
+					$offset = $batch['next_offset'];
+				} while ( ! $batch['done'] );
+
+				return $rows;
 			}
+		);
 
-			foreach ( $batch['rows'] as $row ) {
-				$rows[] = $row;
-				if ( is_callable( $progress ) ) {
-					call_user_func( $progress, $row );
-				}
-			}
-
-			// Guard against an empty batch stalling the loop.
-			if ( $batch['next_offset'] <= $offset && ! $batch['done'] ) {
-				break;
-			}
-
-			$offset = $batch['next_offset'];
-		} while ( ! $batch['done'] );
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
 
 		return array(
 			'rows'           => $rows,
@@ -870,9 +1047,14 @@ class WPCPM_Mentor_Checker_Runner {
 	}
 
 	/**
-	 * The daily cron callback.
+	 * The daily cron callback. While the record is frozen for the move it does nothing at all and fires neither
+	 * action, so nothing that listens to them says a run happened; the schedule stays.
 	 */
 	public static function run_cron() {
+		if ( self::frozen() ) {
+			return;
+		}
+
 		$settings = WPCPM_Mentor_Checker::config();
 
 		// With or without the Airtable connection: the site's applications are checked either way, and

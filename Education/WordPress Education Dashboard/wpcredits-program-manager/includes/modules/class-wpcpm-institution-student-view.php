@@ -16,7 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the two about the controls hanging off the card are in `bin/test-student-view-controls.php`.
  *
  * **The fence is asked here, not taken from the caller.** `decide( ACT_VIEW_STUDENT )` on the
- * student's own account stamp, every render, whoever called it and whatever they passed in the
+ * student's own account stamp (once the site keeps the record, on the school the record names for
+ * the account's enrollment), every render, whoever called it and whatever they passed in the
  * context. A reader who may not see this student is not shown an error either: the argument is
  * dropped and the roster is drawn instead, because "no such student" and "not your student"
  * must read the same way from outside, and a card that answered differently would be a
@@ -132,9 +133,10 @@ class WPCPM_Institution_Student_View {
 			return;
 		}
 
-		$program = WPCPM_Students_Sync::get_program( $user_id );
-		$row     = self::index_row( $record_id, $user_id );
-		$mentor  = WPCPM_Students_Sync::get_mentor( $user_id );
+		$drawn   = self::drawn( $record_id, $user_id );
+		$program = $drawn['program'];
+		$row     = $drawn['row'];
+		$mentor  = $drawn['mentor'];
 
 		// `fields` is null for every ground this module ships, so this narrows nothing today.
 		// It is here because a field-scoped ground added later has to narrow every renderer
@@ -159,8 +161,8 @@ class WPCPM_Institution_Student_View {
 
 		self::render_table_parts( $cells, $caption );
 
-		self::render_report( $student );
-		self::render_correction( $record_id, $student );
+		self::render_report( $drawn['record'] );
+		self::render_correction( $record_id, $student, $drawn['record'] );
 		self::render_export( $user_id );
 		self::render_footer( $record_id, $user_id, $context );
 
@@ -187,6 +189,12 @@ class WPCPM_Institution_Student_View {
 	 * `ACT_EXPORT` when the link is followed, and a ground that one day allows reading a card
 	 * without allowing it to be carried away has to close the link and the handler together.
 	 *
+	 * Once the site keeps the record, the subject is the enrollment the account's key names, placed by the school the
+	 * record says (`WPCPM_Institution_Roster::cached_subject()`), and the stamp is not read: it is written from the
+	 * record after it, so a stamp left naming the school a student was at before opens no card there. A key the record
+	 * does not hold places the student at no school, which only an Administrator passes; no card is drawn for it,
+	 * though, for any reader (`student()`).
+	 *
 	 * @param int              $user_id The student's account.
 	 * @param int|WP_User|null $user    The reader; null for the current one.
 	 * @param string           $action  One of the policy's ACT_* constants; viewing the card by default.
@@ -195,9 +203,39 @@ class WPCPM_Institution_Student_View {
 	private static function decision( $user_id, $user = null, $action = WPCPM_Institution_Policy::ACT_VIEW_STUDENT ) {
 		return WPCPM_Institution_Policy::decide(
 			$action,
-			WPCPM_Institution_Policy::subject_student_account( $user_id ),
+			self::subject( $user_id ),
 			$user
 		);
+	}
+
+	/**
+	 * The subject the card is decided on: the account's stamp while the copies are in charge, and once the site keeps
+	 * the record the enrollment its key names. Without the roster's class nothing places the student, and the subject
+	 * is one with no school.
+	 *
+	 * @param int $user_id The student's account.
+	 * @return array A subject.
+	 */
+	private static function subject( $user_id ) {
+		if ( ! self::on_site() ) {
+			return WPCPM_Institution_Policy::subject_student_account( $user_id );
+		}
+
+		if ( ! class_exists( 'WPCPM_Institution_Roster' ) ) {
+			return WPCPM_Institution_Policy::subject_index_row( '', '' );
+		}
+
+		return WPCPM_Institution_Roster::cached_subject( WPCPM_Mentor_Calls::student_record( $user_id ), WPCPM_Institution_Roster::TYPE_REPORT );
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this card without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -209,6 +247,14 @@ class WPCPM_Institution_Student_View {
 	 * answer. Either mark is enough - the role is what the sync grants, the record stamp is
 	 * what it writes - because an account can lose one and keep the other.
 	 *
+	 * **Once the site keeps the record, the mark is an enrollment of the record.** The account's
+	 * key must name one (`WPCPM_Institution_Roster::enrollment_for()`): a key that is empty, is no
+	 * key, or is held by no live enrollment, a removed one included, opens no card for any reader,
+	 * an Administrator included, whatever the role. The file the card's link sends is refused for
+	 * such a key, since no file is sent without the claim passing on an enrollment, so a card drawn
+	 * for it would offer a link that is then refused. The roster is drawn instead, as for any
+	 * student the card cannot show.
+	 *
 	 * @param int $user_id The account.
 	 * @return WP_User|null
 	 */
@@ -219,6 +265,10 @@ class WPCPM_Institution_Student_View {
 			return null;
 		}
 
+		if ( self::on_site() ) {
+			return class_exists( 'WPCPM_Institution_Roster' ) && null !== WPCPM_Institution_Roster::enrollment_for( WPCPM_Mentor_Calls::student_record( $user->ID ), WPCPM_Institution_Roster::TYPE_REPORT ) ? $user : null;
+		}
+
 		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_STUDENT ) ) {
 			return $user;
 		}
@@ -227,12 +277,13 @@ class WPCPM_Institution_Student_View {
 	}
 
 	/**
-	 * This student's row on that institution's roster index, or an empty row.
+	 * This student's row on that institution's roster index, or an empty row, while the copies are in charge.
 	 *
 	 * Matched on the account, which is the one identifier both sides carry: the index is keyed
 	 * by Students record ID and the card was reached by user ID. An institution whose index has
 	 * no row for this account still gets a card - the account's own cached row draws it - and
-	 * the footer says when each of the two was last read.
+	 * the footer says when each of the two was last read. Once the site keeps the record the row
+	 * is the enrollment's own (`enrollment_row()`).
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param int    $user_id   The student's account.
@@ -248,6 +299,129 @@ class WPCPM_Institution_Student_View {
 		}
 
 		return array();
+	}
+
+	/**
+	 * What the card draws: the program row, the roster row, the mentor card, and the record the Student Report Card and the
+	 * correction form are keyed to.
+	 *
+	 * While the copies are in charge: the account's cached program row and mentor card, its first row on the roster the
+	 * reader came from (`index_row()`) and its report record, as before.
+	 *
+	 * **Once the site keeps the record, one enrollment and nothing else**: the one the account's key names
+	 * (`WPCPM_Institution_Roster::enrollment_for()`), which is the enrollment the card is decided on (`subject()`), and the
+	 * one the claim behind the report, the correction form and the file decides on. Its row is its own
+	 * (`enrollment_row()`), never the account's first row, since an account holds a row per enrollment. The program is the
+	 * enrollment's and its row's (`enrollment_program()`), the mentor the one the enrollment names
+	 * (`WPCPM_People_Views::mentor_card_for()`), and the report and the form are keyed to the enrollment's own key. The
+	 * account's cached program row and mentor card are not read: the views write them from the enrollment the account
+	 * follows, which need not be this one, and a Students ID that two enrollments share does not tell which one a block
+	 * came from.
+	 *
+	 * @param string $record_id Institutions record ID whose roster the reader came from.
+	 * @param int    $user_id   The student's account.
+	 * @return array{program: array, row: array, mentor: array, record: string}
+	 */
+	private static function drawn( $record_id, $user_id ) {
+		if ( ! self::on_site() ) {
+			return array(
+				'program' => WPCPM_Students_Sync::get_program( $user_id ),
+				'row'     => self::index_row( $record_id, $user_id ),
+				'mentor'  => WPCPM_Students_Sync::get_mentor( $user_id ),
+				'record'  => WPCPM_Mentor_Calls::student_record( $user_id ),
+			);
+		}
+
+		$enrollment = class_exists( 'WPCPM_Institution_Roster' ) ? WPCPM_Institution_Roster::enrollment_for( WPCPM_Mentor_Calls::student_record( $user_id ), WPCPM_Institution_Roster::TYPE_REPORT ) : null;
+		$enrollment = is_array( $enrollment ) ? $enrollment : array();
+		$key        = self::field( $enrollment, 'key' );
+		$row        = self::enrollment_row( $enrollment );
+
+		return array(
+			'program' => self::enrollment_program( $enrollment, $row ),
+			'row'     => $row,
+			'mentor'  => '' !== $key && class_exists( 'WPCPM_People_Views' ) ? WPCPM_People_Views::mentor_card_for( $key ) : array(),
+			'record'  => $key,
+		);
+	}
+
+	/**
+	 * An enrollment's own row, on the roster of the school it names, or an empty row.
+	 *
+	 * Found by the enrollment's own key, compared exactly, as the views write a row: among the row's report keys (an
+	 * imported enrollment keyed by the Students Reports ID it came from), or, for a row with none, as its `record_id` (an
+	 * enrollment made on the site, or an imported one whose Students row reached no report and is keyed by that row's
+	 * Students ID). A `record_id` beside a report key is a Students ID naming that report's enrollment, and is no other
+	 * enrollment's row, though another may be keyed by the same Students ID. The roster keeps one row for a Students ID
+	 * two enrollments share, the one made later, so the other enrollment has no row, and its row is empty.
+	 *
+	 * @param array $enrollment An enrollment as `WPCPM_Institution_Roster::enrollment_for()` gives it, or an empty array.
+	 * @return array
+	 */
+	private static function enrollment_row( array $enrollment ) {
+		$key         = self::field( $enrollment, 'key' );
+		$institution = self::field( $enrollment, 'institution' );
+
+		if ( '' === $key || ! WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
+			return array();
+		}
+
+		foreach ( WPCPM_Roster_Index::rows( $institution ) as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$reports = isset( $row['reports'] ) && is_array( $row['reports'] ) ? $row['reports'] : array();
+
+			foreach ( $reports as $report ) {
+				if ( is_scalar( $report ) && trim( (string) $report ) === $key ) {
+					return $row;
+				}
+			}
+
+			if ( array() === $reports && self::field( $row, 'record_id' ) === $key ) {
+				return $row;
+			}
+		}
+
+		return array();
+	}
+
+	/**
+	 * The program row the card draws for an enrollment, in the keys the table reads from the account's cached one: its
+	 * name, dates, username, field of study and tutor, by name, as the record holds them; and its program, team and
+	 * website as its own row says them, which the views compute from it (the record keeps the status the base sent and
+	 * the answers, and a school is handed neither). With no row of its own, those three are empty.
+	 *
+	 * @param array $enrollment An enrollment as `WPCPM_Institution_Roster::enrollment_for()` gives it, or an empty array.
+	 * @param array $row        Its own row (`enrollment_row()`), or an empty array.
+	 * @return array
+	 */
+	private static function enrollment_program( array $enrollment, array $row ) {
+		$tutor = isset( $enrollment['tutor'] ) && is_array( $enrollment['tutor'] ) ? $enrollment['tutor'] : array();
+
+		return array(
+			'name'           => self::field( $enrollment, 'name' ),
+			'program'        => self::field( $row, 'status' ),
+			'start'          => self::field( $enrollment, 'start' ),
+			'end'            => self::field( $enrollment, 'end' ),
+			'username'       => self::field( $enrollment, 'username' ),
+			'team'           => self::field( $row, 'team' ),
+			'website'        => self::field( $row, 'website' ),
+			'field_of_study' => self::field( $enrollment, 'field_of_study' ),
+			'tutor'          => self::field( $tutor, 'name' ),
+		);
+	}
+
+	/**
+	 * One stored value, trimmed, or '' when it is not there or not text.
+	 *
+	 * @param array  $values Stored values.
+	 * @param string $key    The one to read.
+	 * @return string
+	 */
+	private static function field( array $values, $key ) {
+		return isset( $values[ $key ] ) && is_scalar( $values[ $key ] ) ? trim( (string) $values[ $key ] ) : '';
 	}
 
 	/**
@@ -559,7 +733,9 @@ class WPCPM_Institution_Student_View {
 		// change for the Mentor Report Card and the Student Report Card. A row with markup of its
 		// own (a student waiting to graduate, with the course they took and its badge) is left as
 		// it is; its badge says "Pending graduation", a status with no plainer word.
-		$program_field = WPCPM_Program::program_field( $status, $student->ID );
+		// Once the site keeps the record, no course from the account: the one a student waiting to graduate took is kept
+		// on the account alone, from the enrollment it follows, and on no row of the record.
+		$program_field = WPCPM_Program::program_field( $status, self::on_site() ? 0 : $student->ID );
 
 		if ( empty( $program_field['html'] ) ) {
 			$program_field['value'] = WPCPM_Program::status_words( $status );
@@ -670,10 +846,11 @@ class WPCPM_Institution_Student_View {
 	 * The disclosure is the parts' inner fold titled "Student Report Card", with the fetch hook, and the body the script
 	 * replaces is a block inside the fold's body, so the fold keeps its own.
 	 *
-	 * @param WP_User $student The student.
+	 * @param string $record What the report is fetched by (`drawn()`): the account's report record, or once the site keeps
+	 *                       the record the key of the enrollment the card draws.
 	 */
-	private static function render_report( WP_User $student ) {
-		$record = WPCPM_Mentor_Calls::student_record( $student->ID );
+	private static function render_report( $record ) {
+		$record = (string) $record;
 
 		if ( '' === $record ) {
 			$none = __( 'This student has no progress record yet, so there is no Student Report Card to show.', 'wpcredits-program-manager' );
@@ -743,16 +920,21 @@ class WPCPM_Institution_Student_View {
 	 * disclosure opens when the form drew one. The form is given no flag for it: the buffer already
 	 * carries the one class that outcome is printed with, which the form names as a constant
 	 * (`CLASS_MESSAGE`) and `bin/test-institution-student-form.php` pins on the real form, and that class
-	 * is what is looked for.
+	 * is what is looked for. It also opens when the form is drawn from what a post refused under the freeze kept
+	 * (`HELD_ATTR`): after the freeze is lifted that typing comes back once, with no sentence beside it.
 	 *
 	 * Guarded, as the other controls are, so a site that has not loaded the class draws the card without it.
 	 *
 	 * The disclosure is the parts' inner fold, under the form's own anchor (`ANCHOR`, where its handler's way back lands).
 	 *
+	 * Once the site keeps the record the form is keyed to the enrollment the card draws, by its own key (`drawn()`), so
+	 * the form beside the card is the same enrollment's.
+	 *
 	 * @param string  $record_id Institutions record ID whose roster the reader came from.
 	 * @param WP_User $student   The student.
+	 * @param string  $record    What the form is keyed to: the account's report record, or the enrollment's key.
 	 */
-	private static function render_correction( $record_id, WP_User $student ) {
+	private static function render_correction( $record_id, WP_User $student, $record ) {
 		if ( ! class_exists( 'WPCPM_Institution_Student_Form' ) ) {
 			return;
 		}
@@ -760,7 +942,7 @@ class WPCPM_Institution_Student_View {
 		ob_start();
 
 		WPCPM_Institution_Student_Form::render_form(
-			WPCPM_Mentor_Calls::student_record( $student->ID ),
+			(string) $record,
 			array(
 				'institution' => (string) $record_id,
 				'user_id'     => (int) $student->ID,
@@ -773,7 +955,10 @@ class WPCPM_Institution_Student_View {
 			return;
 		}
 
-		$open  = false !== strpos( $form, WPCPM_Institution_Student_Form::CLASS_MESSAGE );
+		// Open on an outcome, and on the typing a post refused under the freeze kept, which comes back once the freeze is
+		// lifted with no sentence beside it: the form's own mark, as its tag prints it last (`HELD_ATTR`), and not a value
+		// that holds the mark's name.
+		$open  = false !== strpos( $form, WPCPM_Institution_Student_Form::CLASS_MESSAGE ) || false !== strpos( $form, ' ' . WPCPM_Institution_Student_Form::HELD_ATTR . '>' );
 		$title = __( 'Correct this student\'s details', 'wpcredits-program-manager' );
 
 		$html = WPCPM_UI::inner_open(
@@ -889,6 +1074,9 @@ class WPCPM_Institution_Student_View {
 	 *
 	 * The line is the parts' muted intro, the card's last line.
 	 *
+	 * Once the site keeps the record no sync runs: the account's time is when the site last wrote the student's details
+	 * from the record, and the second fact says they were last changed then.
+	 *
 	 * @param string $record_id Institutions record ID whose roster this is.
 	 * @param int    $user_id   The student's account.
 	 * @param array  $context   What the dashboard passed in.
@@ -912,7 +1100,13 @@ class WPCPM_Institution_Student_View {
 			);
 		}
 
-		if ( $synced > 0 ) {
+		if ( $synced > 0 && self::on_site() ) {
+			$facts[] = sprintf(
+				/* translators: %s: human-readable time difference, e.g. "2 hours". */
+				__( 'Their own details were last changed %s ago.', 'wpcredits-program-manager' ),
+				human_time_diff( $synced, time() )
+			);
+		} elseif ( $synced > 0 ) {
 			$facts[] = sprintf(
 				/* translators: %s: human-readable time difference, e.g. "2 hours". */
 				__( 'Their own details were synced %s ago.', 'wpcredits-program-manager' ),

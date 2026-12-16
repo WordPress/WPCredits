@@ -1314,7 +1314,7 @@ final class WPCPM_Student_Interest_Form {
 
 		$said = array(
 			'required'    => __( 'Fill this in.', 'wpcredits-program-manager' ),
-			'formula'     => __( 'This cannot start with =, +, - or @.', 'wpcredits-program-manager' ),
+			'formula'     => __( 'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.', 'wpcredits-program-manager' ),
 			'control'     => __( 'This cannot hold a tab, a line break or a "|".', 'wpcredits-program-manager' ),
 			'name_length' => __( 'Give your full name, from 2 to 200 characters.', 'wpcredits-program-manager' ),
 			'bad_email'   => __( 'That does not look like an email address.', 'wpcredits-program-manager' ),

@@ -1041,6 +1041,52 @@ ck( 'a linked table that cannot be read stops the check as it stops a write, wit
 fresh_client();
 ck( 'an address that is not one writes nothing', array( WPCPM_Mentor_Airtable_Row::check_row( 'not-an-address', new WPCPM_Airtable() )['error'], $GLOBALS['created'] ), array( 'The check needs an email address.', array() ) );
 
+echo "\n=== The check row while the record is frozen, and once the site keeps it ===\n";
+
+// The mode, the freeze and the site-mode sentence are the plugin's own: the setting is read from the
+// suite's settings, the freeze from its option, and the sentence from its one home in the students sync.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
+
+// The shared stand-in's wp_date() writes the site's clock whatever zone it is given; the UTC form wants UTC's.
+$offset_kept            = $GLOBALS['site_offset'];
+$GLOBALS['site_offset'] = 0;
+
+$frozen_line ="The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+$site_line   = 'The site keeps the students\' and mentors\' record since the switch. Nothing was read.';
+$states      = array(
+	'frozen, the setting off' => array( true, false, $frozen_line ),
+	'frozen, the setting on'  => array( true, true, $frozen_line ),
+	'the site keeps it'       => array( false, true, $site_line ),
+);
+$checked     = array();
+
+foreach ( $states as $which => $state ) {
+	fresh_client();
+	$GLOBALS['settings']['people_on_site'] = $state[1];
+
+	if ( $state[0] ) {
+		update_option( WPCPM_People_Freeze::OPT, array( 'since' => gmmktime( 0, 5, 0, 12, 28, 2026 ), 'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ), 'by' => 0, 'moved' => 0 ) );
+	}
+
+	$answer            = WPCPM_Mentor_Airtable_Row::check_row( 'check@example.org', new WPCPM_Airtable() );
+	$checked[ $which ] = array( $answer['error'], $answer['record'], $answer['written'], $answer['deleted'], $GLOBALS['schema_fetches'], $GLOBALS['reads'], $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['updated'], $GLOBALS['deleted'] );
+	$want[ $which ]    = array( $state[2], '', array(), false, 0, array(), array(), array(), array(), array() );
+
+	delete_option( WPCPM_People_Freeze::OPT );
+}
+
+ck( 'the check row asks Airtable nothing and writes nothing while the record is frozen, whatever the setting, and once the site keeps it: its error is the freeze\'s line, the freeze asked first, or the site\'s sentence, and it holds no record',
+	$checked,
+	$want );
+update_option( WPCPM_People_Freeze::OPT, array( 'since' => gmmktime( 0, 5, 0, 12, 28, 2026 ), 'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ), 'by' => 0, 'moved' => 0 ) );
+ck( 'the two sentences are read from their homes', array( $frozen_line, $site_line ), array( WPCPM_People_Freeze::card_line(), WPCPM_Students_Sync::site_read_line() ) );
+delete_option( WPCPM_People_Freeze::OPT );
+$GLOBALS['site_offset'] = $offset_kept;
+
 echo "\n=== Nothing else ===\n";
 
 restore_error_handler();

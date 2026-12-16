@@ -34,19 +34,81 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `WPCPM_Institutions_Move::rehearsal()` answers true; there every listed file stays listed and none is stored.
  *
  * **The account's own screenshots** (`WPCPM_Student_Report_Form::META_IMAGES`) are read and answered by column by
- * `copy_account_images()`, and left in place on the account (I12): nothing here writes an account's meta.
+ * `copy_account_images()`, and left in place on the account (I12): nothing here writes an account's meta. One
+ * enrollment's screenshots are read from its `files` by `images_of()`, for the Student Report Card once the site keeps
+ * the record.
  *
  * **An archive copy keeps long sides:** up to 8000 pixels a side and 16,000,000 in all, where a student's live
  * upload is held to 4000. A stale temporary file of this class's own is swept at the start of each fetch.
  *
+ * **One writer, never from an old copy.** Every change to `OPT` is made under the lock `LOCK`, entry by entry, on
+ * the option read afresh from the table once the lock is held (`modify()`), then written, and the lock let go in
+ * `finally`: nothing is written from a copy read before the lock was taken, so a sync that ran across an erasure
+ * cannot put back an entry the erasure forgot. `list_page()` and `fetch_listed()` are two of its callers and the
+ * privacy eraser (`WPCPM_People_Privacy`) the third, through `with_lock()` and `forget_entries()`. The lock is taken
+ * with a short wait (`LOCK_WAIT`); still held, `list_page()` writes nothing and answers false, so its caller lists
+ * that page again (the sync keeps its offset and reads it on its next tick), and `fetch_listed()` deletes the file it has just stored and stops, so the entry waits for the next run.
+ * The lock is the innermost one of the plugin: nothing in this class, and nothing run under `with_lock()`, takes a
+ * person's, an address's or a mentor's lock while it is held.
+ *
+ * **A lease, kept or lost.** The lock holds for `LOCK_TTL` seconds, and a request that works longer would lose it to
+ * the next. So the holder's token is kept and moved on (`renew()`, by the lock's own `extend`) right before every write of
+ * the list, and by the eraser between its file deletions; a row that no longer holds the token means the lock is
+ * another request's, and nothing is written: the caller is answered as for a lock held by another. Being inside
+ * `with_lock()` is never taken for holding the lock.
+ *
+ * **Nothing of an erased record is listed or fetched again.** Under the lock, `list_page()` adds or refreshes no
+ * entry whose Students Reports row is held by an enrollment erased whole or carrying an erasure mark
+ * (`WPCPM_People_Privacy::erased_rows()`, one query a page), and `fetch_listed()` deletes the file it has just stored,
+ * and writes nothing, when its fresh read no longer holds the entry or holds it for such a row.
+ *
  * Storage is the one option `OPT`, written with autoload off; it holds no answer and no note. No email, no
- * Airtable request, no account changed; nothing is deleted while it works. `delete_all()`, for uninstall only,
- * forgets the stored files other than images and removes the option; the images stay in the Media Library.
+ * Airtable request, no account changed; nothing is deleted while it works but a file fetched for an entry that was
+ * forgotten meanwhile. `delete_all()`, for uninstall only, forgets the stored files other than images and removes the
+ * option; the images stay in the Media Library.
  */
 final class WPCPM_People_Files {
 
 	/** The files listed and stored: Airtable attachment ID => entry. */
 	const OPT = 'wpcpm_people_files';
+
+	/**
+	 * The lock the list is written under. Its name starts with `wpcpm_people_`, the prefix `uninstall.php` sweeps, so a
+	 * row a request left behind goes with the option.
+	 */
+	const LOCK = 'wpcpm_people_files_lock';
+
+	/**
+	 * How long the lock holds at most, in seconds: a holder's work is a read and a write of one option, or one
+	 * enrollment's files deleted, and a request that dies holding it must not block the list for long.
+	 */
+	private const LOCK_TTL = 60;
+
+	/**
+	 * How long a request waits for the lock, in seconds. A holder's work is milliseconds, so two seconds rides out
+	 * a normal hold; it is no longer because the sync runs in a tick with a deadline and an Administrator's erasure
+	 * in a page request, and neither may be held up for a slow one. A request that still finds it held does not write
+	 * and says so, and the work waits for the next run.
+	 */
+	private const LOCK_WAIT = 2;
+
+	/** The pause between two tries for the lock, in microseconds. */
+	private const LOCK_STEP = 50000;
+
+	/**
+	 * How many `with_lock()` calls of this request are open: above 0, this request holds the lock.
+	 *
+	 * @var int
+	 */
+	private static $depth = 0;
+
+	/**
+	 * The token of the lock this request holds while `$depth` is above 0: what the lock's own `take` answered, moved on
+	 * by each `renew()`.
+	 *
+	 * @var string
+	 */
+	private static $token = '';
 
 	/**
 	 * The Students Reports attachment columns, byte for byte as Airtable names them (the refreshed
@@ -127,13 +189,17 @@ final class WPCPM_People_Files {
 	 * carried is cleared, so the next `fetch_listed()` tries it again. A stored one is left as it is. Only the
 	 * columns of `file_columns()` are read; an attachment with no attachment ID of Airtable's shape is skipped.
 	 *
+	 * The page is applied to the list read afresh under the lock (`modify()`), and an attachment of a row held by an
+	 * enrollment erased whole or carrying an erasure mark (`WPCPM_People_Privacy::erased_rows()`, one query for the
+	 * page) is neither added nor refreshed. With the lock still held after its wait, or lost before the write, nothing is
+	 * written and `false` is answered, which no page ever answers otherwise: the caller lists that page again.
+	 *
 	 * @param array $rows A page of Students Reports records, each `id` and `fields`.
-	 * @return int How many attachments were new.
+	 * @return int|false How many attachments were new, or false when the lock was not this request's and nothing was
+	 *                   written.
 	 */
-	public static function list_page( array $rows ): int {
-		$all     = self::all();
-		$new     = 0;
-		$changed = false;
+	public static function list_page( array $rows ) {
+		$found = array();
 
 		foreach ( $rows as $index => $record ) {
 			if ( ! is_array( $record ) || ! isset( $record['fields'] ) || ! is_array( $record['fields'] ) ) {
@@ -154,20 +220,47 @@ final class WPCPM_People_Files {
 						continue;
 					}
 
-					$link = isset( $attachment['url'] ) && is_string( $attachment['url'] ) ? $attachment['url'] : '';
+					$found[] = array(
+						'id'     => $id,
+						'row'    => $row,
+						'column' => $column,
+						'link'   => isset( $attachment['url'] ) && is_string( $attachment['url'] ) ? $attachment['url'] : '',
+						'name'   => isset( $attachment['filename'] ) && is_scalar( $attachment['filename'] ) ? (string) $attachment['filename'] : '',
+						'type'   => isset( $attachment['type'] ) && is_scalar( $attachment['type'] ) ? strtolower( (string) $attachment['type'] ) : '',
+						'size'   => isset( $attachment['size'] ) ? (int) $attachment['size'] : 0,
+					);
+				}
+			}
+		}
+
+		if ( array() === $found ) {
+			return 0;
+		}
+
+		$done = self::modify(
+			static function ( array &$all ) use ( $found ) {
+				$held = self::held_rows( array_values( array_unique( array_column( $found, 'row' ) ) ) );
+				$new  = 0;
+
+				foreach ( $found as $item ) {
+					if ( in_array( $item['row'], $held, true ) ) {
+						continue;
+					}
+
+					$id   = $item['id'];
+					$link = $item['link'];
 
 					if ( ! isset( $all[ $id ] ) ) {
 						$all[ $id ] = array(
-							'row'    => $row,
-							'column' => $column,
+							'row'    => $item['row'],
+							'column' => $item['column'],
 							'link'   => $link,
-							'name'   => isset( $attachment['filename'] ) && is_scalar( $attachment['filename'] ) ? (string) $attachment['filename'] : '',
-							'type'   => isset( $attachment['type'] ) && is_scalar( $attachment['type'] ) ? strtolower( (string) $attachment['type'] ) : '',
-							'size'   => isset( $attachment['size'] ) ? (int) $attachment['size'] : 0,
+							'name'   => $item['name'],
+							'type'   => $item['type'],
+							'size'   => $item['size'],
 						);
 
 						++$new;
-						$changed = true;
 						continue;
 					}
 
@@ -178,23 +271,26 @@ final class WPCPM_People_Files {
 
 					$all[ $id ]['link'] = $link;
 					unset( $all[ $id ]['failed'], $all[ $id ]['tried'] );
-					$changed = true;
 				}
+
+				return $new;
 			}
-		}
+		);
 
-		if ( $changed ) {
-			self::save( $all );
-		}
-
-		return $new;
+		return $done['held'] ? (int) $done['value'] : false;
 	}
 
 	/**
 	 * Fetch and store each listed file that is neither stored nor refused, while the deadline holds.
 	 *
-	 * Nothing is fetched when `may_fetch()` is false. The option is written after each file, so a tick stopped
-	 * part way keeps what it stored.
+	 * Nothing is fetched when `may_fetch()` is false. Each file is fetched outside the lock and its result applied
+	 * right after, entry by entry, to the list read afresh under the lock (`modify()`), so a tick stopped part way
+	 * keeps what it stored. An entry that read afresh is gone, is stored already, or is held by an enrollment erased whole
+	 * or carrying an erasure mark (`WPCPM_People_Privacy::erased_rows()`) takes nothing: the file just stored is deleted
+	 * (an image attachment for good, a private file through `WPCPM_Private_Files::forget()`) and nothing is written. A
+	 * refusal is applied only to the entry that still holds the link it was refused at; one a listing gave a fresher
+	 * link meanwhile waits for it. The lock still held after its wait, the file just stored is deleted and the call
+	 * stops: the entry waits for the next run.
 	 *
 	 * @param float|int $deadline A `microtime( true )` to stop at; 0 for none.
 	 * @return array `fetched`, `failed` (this call's) and `left` (listed files still waiting for a fetch).
@@ -217,27 +313,31 @@ final class WPCPM_People_Files {
 					break;
 				}
 
+				$link   = isset( $all[ $id ]['link'] ) ? (string) $all[ $id ]['link'] : '';
 				$stored = self::fetch( (string) $id, $all[ $id ], $deadline );
 
-				if ( is_array( $stored ) ) {
-					$all[ $id ]['stored'] = $stored;
-					unset( $all[ $id ]['link'], $all[ $id ]['failed'], $all[ $id ]['tried'] );
-					++$fetched;
-				} else {
-					// The signed link is dropped: a later listing gives a fresh one (item 167).
-					$all[ $id ]['failed'] = $stored;
-					$all[ $id ]['tried']  = hash( 'sha256', isset( $all[ $id ]['link'] ) ? (string) $all[ $id ]['link'] : '' );
-					unset( $all[ $id ]['link'] );
-					++$failed;
+				$done = self::modify(
+					static function ( array &$fresh ) use ( $id, $link, $stored ) {
+						return self::apply_fetched( $fresh, (string) $id, $link, $stored );
+					}
+				);
+
+				if ( ! $done['held'] ) {
+					self::discard( $stored );
+					break;
 				}
 
-				self::save( $all );
+				if ( 'stored' === $done['value'] ) {
+					++$fetched;
+				} elseif ( 'failed' === $done['value'] ) {
+					++$failed;
+				}
 			}
 		}
 
 		$left = 0;
 
-		foreach ( $all as $entry ) {
+		foreach ( self::listed() as $entry ) {
 			if ( self::waiting( $entry ) ) {
 				++$left;
 			}
@@ -248,6 +348,137 @@ final class WPCPM_People_Files {
 			'failed'  => $failed,
 			'left'    => $left,
 		);
+	}
+
+	/**
+	 * Run a piece of work with the files lock held, taken with a short wait and let go in `finally`.
+	 *
+	 * Whatever the work writes to `OPT` is the writer's own (`forget_entries()`), which takes no second lock when
+	 * called inside: this request already holds it, and it is asked again each time that the row still holds this
+	 * request's token (`renew()`), the lease moved on. The work may read and delete files, but takes no person's,
+	 * address's or mentor's lock: this one is the innermost.
+	 *
+	 * @param callable $work What to run.
+	 * @return array `held` (false when the lock stayed held by another request, or was lost to one inside, the work not
+	 *               run) and `value`, what the work returned.
+	 */
+	public static function with_lock( callable $work ): array {
+		if ( self::$depth > 0 ) {
+			// Holding the lock is not a count of calls: the row must still be this request's.
+			if ( ! self::renew() ) {
+				return array(
+					'held'  => false,
+					'value' => null,
+				);
+			}
+
+			return array(
+				'held'  => true,
+				'value' => $work(),
+			);
+		}
+
+		$token = self::take();
+
+		if ( '' === $token ) {
+			return array(
+				'held'  => false,
+				'value' => null,
+			);
+		}
+
+		self::$token = $token;
+		++self::$depth;
+
+		try {
+			$value = $work();
+		} finally {
+			--self::$depth;
+			WPCPM_Lock::release( self::LOCK, self::$token );
+			self::$token = '';
+		}
+
+		return array(
+			'held'  => true,
+			'value' => $value,
+		);
+	}
+
+	/**
+	 * Whether this request holds the lock inside a `with_lock()`, and holds it for another `LOCK_TTL`: the row is moved
+	 * on only while it still holds this request's token. False once the lock ran out and another request took it, or
+	 * outside `with_lock()`; whoever is told so writes nothing more of the list.
+	 *
+	 * @return bool
+	 */
+	public static function renew(): bool {
+		if ( self::$depth <= 0 || '' === self::$token ) {
+			return false;
+		}
+
+		$next = WPCPM_Lock::extend( self::LOCK, self::$token, self::LOCK_TTL );
+
+		if ( '' === $next ) {
+			return false;
+		}
+
+		self::$token = $next;
+
+		return true;
+	}
+
+	/**
+	 * Whether a `with_lock()` of this request is open.
+	 *
+	 * @return bool
+	 */
+	public static function holding(): bool {
+		return self::$depth > 0;
+	}
+
+	/**
+	 * Entries forgotten by their IDs, on a fresh read of the list under the lock, then written and read again.
+	 *
+	 * @param string[] $ids The attachment IDs of the entries.
+	 * @return bool True when none of them is still listed afterwards; false when one is, or the lock stayed held by
+	 *              another request and nothing was written.
+	 */
+	public static function forget_entries( array $ids ): bool {
+		if ( array() === $ids ) {
+			return true;
+		}
+
+		$flip = array_flip( $ids );
+		$done = self::modify(
+			static function ( array &$all ) use ( $flip ) {
+				$all = array_diff_key( $all, $flip );
+
+				return true;
+			}
+		);
+
+		return $done['held'] && array() === array_intersect_key( self::listed(), $flip );
+	}
+
+	/**
+	 * The list as the table holds it, past every copy this request holds: its entry in the object cache, and its place
+	 * in WordPress's lists of options known absent and of options loaded at the start.
+	 *
+	 * @return array Attachment ID => entry.
+	 */
+	public static function listed(): array {
+		wp_cache_delete( self::OPT, 'options' );
+
+		foreach ( array( 'notoptions', 'alloptions' ) as $group ) {
+			$cached = wp_cache_get( $group, 'options', true );
+
+			if ( is_array( $cached ) && array_key_exists( self::OPT, $cached ) ) {
+				unset( $cached[ self::OPT ] );
+				wp_cache_set( $group, $cached, 'options' );
+			}
+		}
+
+		return self::all();
 	}
 
 	/**
@@ -315,6 +546,34 @@ final class WPCPM_People_Files {
 				'attachment' => $attachment,
 				'name'       => is_string( $file ) && '' !== $file ? basename( $file ) : '',
 			);
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One enrollment's screenshots, by column, for the Student Report Card once the site keeps the record.
+	 *
+	 * Of each column's list of entries, the last that holds an attachment above 0: a column the fill filled from a
+	 * cell of several files shows the last of them. A stored private file (`path`) is no image, so it is left out,
+	 * and so is a column with no image. Nothing is read but what is handed over, and nothing is written.
+	 *
+	 * @param array $files An enrollment's `files`: column => list of entries.
+	 * @return array<string, int> Column => attachment ID.
+	 */
+	public static function images_of( array $files ): array {
+		$out = array();
+
+		foreach ( $files as $column => $entries ) {
+			if ( ! is_string( $column ) || ! is_array( $entries ) ) {
+				continue;
+			}
+
+			foreach ( $entries as $entry ) {
+				if ( is_array( $entry ) && ! isset( $entry['path'] ) && isset( $entry['attachment'] ) && is_numeric( $entry['attachment'] ) && (int) $entry['attachment'] > 0 ) {
+					$out[ $column ] = (int) $entry['attachment'];
+				}
+			}
 		}
 
 		return $out;
@@ -694,11 +953,137 @@ final class WPCPM_People_Files {
 	}
 
 	/**
-	 * Write the listed entries, autoload off.
+	 * The one writer of `OPT`: the list read afresh under the lock, the change applied to it, and the list written,
+	 * autoload off, only when the change altered it. Nothing is ever written from a copy read before the lock.
 	 *
-	 * @param array $all Attachment ID => entry.
+	 * @param callable $change Called with the fresh list by reference; its answer is handed back.
+	 * @return array `held` (false when the lock stayed held by another request, nothing done) and `value`, the change's
+	 *               answer.
 	 */
-	private static function save( array $all ) {
-		update_option( self::OPT, $all, false );
+	private static function modify( callable $change ): array {
+		$lost = false;
+		$done = self::with_lock(
+			static function () use ( $change, &$lost ) {
+				$all    = self::listed();
+				$before = $all;
+				$value  = $change( $all );
+
+				if ( $all === $before ) {
+					return $value;
+				}
+
+				// Right before the write: the lock is still this request's, or nothing is written.
+				if ( ! self::renew() ) {
+					$lost = true;
+
+					return null;
+				}
+
+				update_option( self::OPT, $all, false );
+
+				return $value;
+			}
+		);
+
+		if ( $lost ) {
+			return array(
+				'held'  => false,
+				'value' => null,
+			);
+		}
+
+		return $done;
+	}
+
+	/**
+	 * Which of these rows an enrollment erased whole or carrying an erasure mark holds. With the eraser not loaded
+	 * nothing can have been erased, so no row is held.
+	 *
+	 * @param string[] $rows Students Reports row IDs or local keys.
+	 * @return string[]
+	 */
+	private static function held_rows( array $rows ): array {
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			return array();
+		}
+
+		return WPCPM_People_Privacy::erased_rows( $rows );
+	}
+
+	/**
+	 * A fetch's result applied to the fresh list: stored, or refused, or discarded.
+	 *
+	 * @param array        $fresh  The list read afresh, by reference.
+	 * @param string       $id     The attachment ID.
+	 * @param string       $link   The link the fetch used.
+	 * @param array|string $stored The stored entry, or why it was not stored.
+	 * @return string `stored`, `failed` or `discarded` (nothing written, a file stored deleted).
+	 */
+	private static function apply_fetched( array &$fresh, $id, $link, $stored ): string {
+		$entry = isset( $fresh[ $id ] ) ? $fresh[ $id ] : null;
+
+		if ( ! self::waiting( $entry ) || array() !== self::held_rows( array( isset( $entry['row'] ) ? (string) $entry['row'] : '' ) ) ) {
+			self::discard( $stored );
+
+			return 'discarded';
+		}
+
+		if ( is_array( $stored ) ) {
+			$fresh[ $id ]['stored'] = $stored;
+			unset( $fresh[ $id ]['link'], $fresh[ $id ]['failed'], $fresh[ $id ]['tried'] );
+
+			return 'stored';
+		}
+
+		// A listing that gave a fresher link meanwhile keeps its entry waiting for it.
+		if ( ( isset( $entry['link'] ) ? (string) $entry['link'] : '' ) !== $link ) {
+			return 'discarded';
+		}
+
+		// The signed link is dropped: a later listing gives a fresh one (item 167).
+		$fresh[ $id ]['failed'] = $stored;
+		$fresh[ $id ]['tried']  = hash( 'sha256', $link );
+		unset( $fresh[ $id ]['link'] );
+
+		return 'failed';
+	}
+
+	/**
+	 * Delete a file this class has just stored for an entry that took none: an image attachment for good, a private
+	 * file through `WPCPM_Private_Files::forget()`. A refusal (a string) holds no file.
+	 *
+	 * @param array|string $stored What `fetch()` answered.
+	 */
+	private static function discard( $stored ): void {
+		if ( ! is_array( $stored ) ) {
+			return;
+		}
+
+		if ( isset( $stored['attachment'] ) && (int) $stored['attachment'] > 0 ) {
+			wp_delete_attachment( (int) $stored['attachment'], true );
+		} elseif ( isset( $stored['path'] ) && is_string( $stored['path'] ) && '' !== $stored['path'] ) {
+			WPCPM_Private_Files::forget( $stored['path'] );
+		}
+	}
+
+	/**
+	 * Take the lock, waiting up to `LOCK_WAIT` seconds for another request to let it go.
+	 *
+	 * @return string The token, or '' while another request still holds it.
+	 */
+	private static function take(): string {
+		$until = microtime( true ) + self::LOCK_WAIT;
+
+		do {
+			$token = WPCPM_Lock::take( self::LOCK, self::LOCK_TTL );
+
+			if ( '' !== $token ) {
+				return $token;
+			}
+
+			usleep( self::LOCK_STEP );
+		} while ( microtime( true ) < $until );
+
+		return '';
 	}
 }

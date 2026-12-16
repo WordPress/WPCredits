@@ -167,6 +167,32 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-roster.php';
 // And the Mentor applications' (1.122.31): the confirming link's handler.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-application.php';
 
+// Two live tracks for the Enrollments area, which names and ships a welcome for each live track, stood in
+// before the registry or the catalog is first read, as bin/test-mail-catalog.php stands them in. The third
+// row has no key, a compiled track the site no longer runs, which `live()` leaves out; the fourth holds an
+// empty key, which `live()` keeps and which names no welcome.
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	final class WPCPM_Tracks {
+		public static function live() {
+			return array(
+				'In Track A'    => array( 'key' => 'track-a', 'label' => 'Track A as compiled' ),
+				'Pădure Înaltă' => array( 'key' => 'track-b', 'label' => 'Pădure Înaltă' ),
+				'Blank Track'   => array( 'key' => '', 'label' => 'Blank Track' ),
+			);
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Program' ) ) {
+	final class WPCPM_Program {
+		public static function labels() {
+			return array(
+				'In Track A'    => 'Track A',
+				'Pădure Înaltă' => 'Pădure Înaltă',
+			);
+		}
+	}
+}
+
 /**
  * The settings the footer and the emails' examples read, as a check sets them: Contact address in
  * emails, the mentors' course link, and the course's title, which stays unset (so an email's own
@@ -244,7 +270,7 @@ echo "=== The registry ===\n";
 $all = WPCPM_Mail_Templates::all();
 
 ck(
-	'the registry holds the Invitations, the four invitations and the institution\'s second one, then the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103), in that order',
+	'the registry holds the Invitations, the four invitations and the institution\'s second one, then the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Enrollments, a welcome for each live track and the area\'s five others, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103), in that order',
 	array_keys( $all ),
 	array(
 		'invite-student',
@@ -355,6 +381,14 @@ ck(
 		'student-registration-received',
 		'student-registration-account',
 		'student-registration-already',
+		'student-registration-confirm',
+		'enrollment-welcome-track-a',
+		'enrollment-welcome-track-b',
+		'enrollment-not-moving-forward',
+		'enrollment-dropped-out',
+		'enrollment-withdrawn',
+		'enrollment-certificate',
+		'enrollment-registered',
 		'student-interest-received',
 		'student-interest-notice',
 		'student-quiet-student',
@@ -370,6 +404,38 @@ foreach ( $all as $id => $entry ) {
 	$named[ $id ] = null !== $catalog && $catalog['label'] === $entry['label'] && $catalog['module'] === $entry['module'] && $catalog['audience'] === $entry['audience'];
 }
 ck( 'every template is a catalog id, and its name, area and audience are the catalog\'s', $named, array_fill_keys( array_keys( $all ), true ) );
+
+// Every other area is as it was: the registry with the Enrollments area left out is, template for
+// template and in its order, the registry as it stood before the area's texts came, its subject, body,
+// line ending, trigger and each placeholder's meaning, flags and written example byte for byte. An
+// example a function works out when it is asked (a day, an address of the site) is counted as one, not
+// by its value, which follows the clock.
+$fingerprint = static function ( array $entries ) {
+	$out = array();
+
+	foreach ( $entries as $id => $entry ) {
+		$placeholders = array();
+
+		foreach ( $entry['placeholders'] as $name => $about ) {
+			$placeholders[ $name ] = array(
+				'means'     => $about['means'] ?? null,
+				'example'   => ( $about['example'] ?? '' ) instanceof Closure ? 'worked out' : ( $about['example'] ?? null ),
+				'required'  => $about['required'] ?? null,
+				'body_only' => $about['body_only'] ?? null,
+				'one_of'    => $about['one_of'] ?? null,
+			);
+		}
+
+		$out[ $id ] = array( $entry['label'], $entry['module'], $entry['audience'], $entry['trigger'], $entry['subject'], $entry['body'], $entry['eol'], $placeholders );
+	}
+
+	return $out;
+};
+// The confirmation of a registration's address is new in the Student registrations area, and is read on its own
+// below; every template beside it is as it was, but for one sentence in each of three: the received, the account and
+// the already registered emails say "an Administrator" where they said "a program manager".
+$others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
+ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'de2f4818e1d21c37a6d4694249142efa' ) );
 
 // Each area's file read alone, in a scope of its own, as the registry reads it: a file that leaned on a
 // variable another file set would find it unset here, and say so.
@@ -617,6 +683,19 @@ $shape = array(
 	'student-registration-received' => array( "\n", array(), array( 'student_name' ) ),
 	'student-registration-account'  => array( "\n", array( 'login_link', 'lost_password_link' ), array() ),
 	'student-registration-already'  => array( "\n", array(), array() ),
+	// The confirmation of a registration's address: its link carries a secret, so it is needed, in the body alone.
+	'student-registration-confirm'  => array( "\n", array( 'confirm_link' ), array( 'confirm_link' ) ),
+	// The Enrollments: the student's first name, the student's name and the mentor's address in the body
+	// alone; each welcome needs its first name, its track, its course and its Student Report Card, the
+	// leaving notices their first name and their track, the certificate its first name, its track, its day
+	// and its Student Report Card, and the Administrators' notice the student's name and the registration.
+	'enrollment-welcome-track-a'    => array( "\n", array( 'first_name', 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
+	'enrollment-welcome-track-b'    => array( "\n", array( 'first_name', 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
+	'enrollment-not-moving-forward' => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
+	'enrollment-dropped-out'        => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
+	'enrollment-withdrawn'          => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
+	'enrollment-certificate'        => array( "\n", array( 'first_name', 'track_name', 'graduation_date' ), array( 'first_name' ) ),
+	'enrollment-registered'         => array( "\n", array( 'student_name', 'queue_link' ), array( 'student_name' ) ),
 	// The Student interests (1.123.64): the student's name in the body alone, and the notice with
 	// nothing needed, as the mentor applications' notice has nothing.
 	'student-interest-received'     => array( "\n", array(), array( 'student_name' ) ),
@@ -640,6 +719,42 @@ foreach ( $shape as $id => $want ) {
 $want_whole['agreement-template']['unused'] = array( 'institution_record' );
 $want_whole['member-last']['unused']        = array( 'institution_record' );
 ck( 'every template says what sends it, uses only the placeholders it declares and every one it declares, holds its required ones in its body and none that goes in the body in its subject, says what each means with an example, and leaves none unfilled; every invitation needs its set-password link, in its body, every email about a call its time, every link with a secret is needed, in the body alone, and a meeting link and what somebody typed go in the body alone', $whole, $want_whole );
+
+// The confirmation of a registration's address, sent once the site keeps the students' record or while it is frozen for
+// the move: the plan's starting words, its trigger, and exactly its three placeholders, the link needed in the body alone.
+$confirm_email = isset( $all['student-registration-confirm'] ) ? $all['student-registration-confirm'] : array( 'placeholders' => array(), 'trigger' => '', 'subject' => '', 'body' => '', 'label' => '', 'module' => '', 'audience' => '' );
+ck(
+	'the confirmation of a registration\'s address: its name, area and audience, its trigger, its subject and its body, character for character',
+	array( $confirm_email['label'], $confirm_email['module'], $confirm_email['audience'], $confirm_email['trigger'], $confirm_email['subject'], $confirm_email['body'] ),
+	array(
+		'Confirm the address of a student registration, to the student',
+		'student-registrations',
+		'applicant',
+		'When a student registers on the site while the site keeps, or is moving to, the students\' record: to the address the registration gives.',
+		'Confirm your address - WordPress Credits Program',
+		"Hi,\n\nSomeone, probably you, registered for the WordPress Credits Program on {site_name} with this address. Confirm it here to send your registration:\n\n{confirm_link}\n\nThe link works until {expires}. If this was not you, you can ignore this email: nothing is kept after that.",
+	)
+);
+ck(
+	'   its placeholders are exactly the site\'s name, the link and when the link ends; the link needed and in the body alone, the other two neither',
+	array_map(
+		static function ( $about ) {
+			return array( $about['required'], ! empty( $about['body_only'] ) );
+		},
+		$confirm_email['placeholders']
+	),
+	array(
+		'site_name'    => array( false, false ),
+		'confirm_link' => array( true, true ),
+		'expires'      => array( false, false ),
+	)
+);
+parse_str( (string) parse_url( (string) ( WPCPM_Mail_Templates::example_values( 'student-registration-confirm' )['confirm_link'] ?? '' ), PHP_URL_QUERY ), $confirm_query );
+ck(
+	'   and its example link opens the registration form\'s page with an invented registration and a fake token',
+	$confirm_query,
+	array( 'wpcpm_sreg' => '7', 'wpcpm_sreg_token' => 'EXAMPLE-NOT-A-REAL-TOKEN' )
+);
 
 // The Institutions' and the Semester reports' emails (1.123.27): true about what the site does, the
 // site called by its name, no Airtable record in front of a school or an Administrator, and a
@@ -1220,7 +1335,7 @@ foreach ( array_keys( $all ) as $id ) {
 		}
 	}
 }
-ck( 'every example link is the site\'s own, example.test\'s or a WordPress.org profile of an invented handle, and every example name is an invented one', array( array_values( array_unique( $links ) ), array_values( array_unique( $names ) ) ), array( array( 'https://example.test', 'https://meet.example.test', 'https://calendly.example.test', 'https://hosting.example.test', 'https://profiles.wordpress.org' ), array( 'Ada Okonjo', 'Ben Lindqvist', 'Example University', 'Cleo Marsh', 'Example Hosting' ) ) );
+ck( 'every example link is the site\'s own, example.test\'s, a WordPress.org profile of an invented handle, or, in the Enrollments, an invented course on Learn WordPress, and every example name is an invented one', array( array_values( array_unique( $links ) ), array_values( array_unique( $names ) ) ), array( array( 'https://example.test', 'https://meet.example.test', 'https://calendly.example.test', 'https://hosting.example.test', 'https://profiles.wordpress.org', 'https://learn.wordpress.org' ), array( 'Ada Okonjo', 'Ben Lindqvist', 'Example University', 'Cleo Marsh', 'Example Hosting', 'Mentor A', 'School A', 'Student A' ) ) );
 ck(
 	'a semester report\'s examples name the semester running now and its report on the Institution Dashboard, and how many students were still in progress, with their verb',
 	array_intersect_key( WPCPM_Mail_Templates::example_values( 'report-drafted' ), array_flip( array( 'semester', 'students_in_progress', 'review_link' ) ) ),
@@ -2008,6 +2123,284 @@ ck( 'a form drawn with no edit saves when there is still none, so a first edit i
 WPCPM_Mail_Templates::restore( 'invite-student' );
 ck( 'save() with no base writes as before', array( WPCPM_Mail_Templates::save( 'invite-student', 'Plain subject', "Hello.\n\n{set_password_link}", 7 ), WPCPM_Mail_Templates::edit( 'invite-student' )['subject'] ), array( true, 'Plain subject' ) );
 WPCPM_Mail_Templates::restore( 'invite-student' );
+
+// The Enrollments area: the emails the site sends about a student's enrollment once it keeps the
+// students' record. Their texts are the plugin's starting words, which their owner edits in
+// Tools > Emails: a welcome for each live track, every one in the same words, the three leaving
+// notices, the certificate and the Administrators' notice of a registration. Each is kept here as
+// written, and compared character for character.
+echo "\n=== The Enrollments emails ===\n";
+
+$enrollment_ids = array_keys( array_filter( WPCPM_Mail_Catalog::emails(), function ( $e ) { return 'enrollments' === $e['module']; } ) );
+$enrollments    = array_filter( WPCPM_Mail_Templates::all(), function ( $entry ) { return 'enrollments' === $entry['module']; } );
+ck(
+	'the registry holds the area\'s seven emails, in the catalog\'s order, each saying what sends it, with a subject and a body',
+	array( array_keys( $enrollments ), array_map( function ( $entry ) { return '' !== $entry['trigger'] && '' !== $entry['subject'] && '' !== $entry['body']; }, array_values( $enrollments ) ) ),
+	array( $enrollment_ids, array_fill( 0, 7, true ) )
+);
+ck( 'which are a welcome for each live track with a key, and the five others', $enrollment_ids, array( 'enrollment-welcome-track-a', 'enrollment-welcome-track-b', 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' ) );
+
+// What each placeholder means, as the texts' owner reads it in the editor, and its example.
+$means = array(
+	'first_name'       => 'The student\'s first name, as the enrollment holds it. It goes in the body, never in the subject, which the mail log keeps.',
+	'track_name'       => 'The track\'s name.',
+	'course_link'      => 'The track\'s course on Learn WordPress. It is the email\'s point, so the email needs it.',
+	'report_card_link' => 'The student\'s Student Report Card.',
+	'mentor_name'      => 'The mentor\'s name. Left out, with its sentence, when there is no mentor.',
+	'mentor_email'     => 'The mentor\'s email address. Left out, with its sentence, when there is no mentor.',
+	'private_links'    => 'The private links an Administrator adds here in Tools > Emails. Empty as the plugin ships it.',
+	'institution_name' => 'The institution of the enrollment. Left out, with its sentence, when there is none.',
+	'graduation_date'  => 'The day the student graduated.',
+	'student_name'     => 'The student\'s name, as they typed it on the form. It goes in the body, never in the subject, which the mail log keeps.',
+	'queue_link'       => 'The registration on the Students view of the Administrator Dashboard. It is the email\'s point, so the email needs it.',
+);
+$examples_of_area = array(
+	'first_name'       => 'Ada',
+	'track_name'       => 'Track A',
+	'course_link'      => 'https://learn.wordpress.org/course/example/',
+	'report_card_link' => 'https://example.test/student-report-card/',
+	'mentor_name'      => 'Mentor A',
+	'mentor_email'     => 'mentor-a' . chr( 64 ) . 'example.org',
+	'private_links'    => '',
+	'institution_name' => 'School A',
+	'graduation_date'  => 'December 20, 2026',
+	'student_name'     => 'Student A',
+	'queue_link'       => 'https://example.test/administrator-dashboard/',
+);
+// Each email's placeholders, in their order; a name followed by "*" is required, and "^" goes in the
+// body alone.
+$welcome_list = 'first_name*^ track_name* course_link* report_card_link* mentor_name mentor_email^ private_links';
+$leaving_list = 'first_name*^ track_name* institution_name';
+$lists        = array(
+	'enrollment-welcome-track-a'    => $welcome_list,
+	'enrollment-welcome-track-b'    => $welcome_list,
+	'enrollment-not-moving-forward' => $leaving_list,
+	'enrollment-dropped-out'        => $leaving_list,
+	'enrollment-withdrawn'          => $leaving_list,
+	'enrollment-certificate'        => 'first_name*^ track_name* graduation_date* report_card_link mentor_name',
+	'enrollment-registered'         => 'student_name*^ institution_name track_name queue_link*',
+);
+$got_lists  = array();
+$want_lists = array();
+foreach ( $lists as $id => $list ) {
+	$entry            = $enrollments[ $id ] ?? array( 'placeholders' => array() );
+	$got_lists[ $id ] = array();
+
+	$worked_out = WPCPM_Mail_Templates::examples_of( $entry['placeholders'] );
+
+	foreach ( $entry['placeholders'] as $name => $about ) {
+		$got_lists[ $id ][ $name ] = array( $about['means'], $worked_out[ $name ], ! empty( $about['required'] ), ! empty( $about['body_only'] ) );
+	}
+
+	foreach ( explode( ' ', $list ) as $word ) {
+		$name                         = rtrim( $word, '*^' );
+		$want_lists[ $id ][ $name ] = array( $means[ $name ], $examples_of_area[ $name ], false !== strpos( $word, '*' ), false !== strpos( $word, '^' ) );
+	}
+}
+ck( 'each email\'s placeholders are the ones the senders fill and no other, in their order, the required ones those not marked optional, each meaning as written, each example as written or, for the Student Report Card and the registration, the site\'s own page, and the first name, the student\'s name and the mentor\'s address in the body alone', $got_lists, $want_lists );
+
+// The two links' examples are the site's own pages while they are published, so a preview or a test of a
+// welcome names the Student Report Card once and its footer leaves its dashboard line out. On a site
+// with neither page, read in a process of its own with no dashboard loaded, each is an invented address.
+$no_pages_script = <<<'PHP'
+define( 'ABSPATH', '/' );
+function __( $s, $d = null ) { return $s; }
+function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
+function apply_filters( $h, $v ) { return $v; }
+require CATALOG_FILE;
+require TEMPLATES_FILE;
+echo json_encode( array( WPCPM_Mail_Templates::example_values( 'enrollment-certificate' )['report_card_link'] ?? null, WPCPM_Mail_Templates::example_values( 'enrollment-registered' )['queue_link'] ?? null ) );
+PHP;
+$no_pages_script = strtr(
+	$no_pages_script,
+	array(
+		'CATALOG_FILE'   => var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php' ), true ),
+		'TEMPLATES_FILE' => var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php' ), true ),
+	)
+);
+ck(
+	'with the pages published, the Student Report Card\'s and the Administrator Dashboard\'s addresses are the examples; with neither, the invented ones on example.org',
+	array( WPCPM_Mail_Templates::example_values( 'enrollment-welcome-track-a' )['report_card_link'] ?? null, WPCPM_Mail_Templates::example_values( 'enrollment-registered' )['queue_link'] ?? null, json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=stderr -r ' . escapeshellarg( $no_pages_script ) . ' 2>/dev/null' ), true ) ),
+	array( 'https://example.test/student-report-card/', 'https://example.test/administrator-dashboard/', array( 'https://example.org/student-report-card/', 'https://example.org/administrator-dashboard/' ) )
+);
+
+// Each text as written, every paragraph one of the body, a blank line between two.
+$welcome_text = array(
+	'trigger' => 'When an enrollment made or enrolled after the move is first Enrolled with a mentor, or when an Administrator sends it: to the student.',
+	'subject' => 'Welcome to {track_name} - WordPress Credits Program',
+	'body'    => "Hi {first_name},\n\nWelcome to the WordPress Credits Program. You are enrolled in {track_name}, and your course is ready: {course_link}\n\nYour mentor is {mentor_name}. You can write to them at {mentor_email}.\n\nKeep your Student Report Card up to date as you go: {report_card_link}\n\n{private_links}\n\nIf you have any questions, reply to this email.",
+);
+$texts        = array(
+	'enrollment-welcome-track-a'    => $welcome_text,
+	'enrollment-welcome-track-b'    => $welcome_text,
+	'enrollment-not-moving-forward' => array(
+		'trigger' => 'When an enrollment moves to Not continuing: to the student, with the institution\'s contacts and the tutor in copy.',
+		'subject' => 'Your place in {track_name} - WordPress Credits Program',
+		'body'    => "Hi {first_name},\n\nYou are not continuing in {track_name} this time. We have let {institution_name} know.\n\nIf you think this is a mistake, or would like to join again later, reply to this email.",
+	),
+	'enrollment-dropped-out'        => array(
+		'trigger' => 'When an enrollment moves to Dropped out for any reason but a withdrawal: to the student, with the institution\'s contacts and the tutor in copy.',
+		'subject' => 'You have left {track_name} - WordPress Credits Program',
+		'body'    => "Hi {first_name},\n\nWe have recorded that you left {track_name}. We have let {institution_name} know.\n\nIf you would like to come back, reply to this email.",
+	),
+	'enrollment-withdrawn'          => array(
+		'trigger' => 'When an enrollment moves to Dropped out with the reason Withdrew: to the student, with the institution\'s contacts and the tutor in copy.',
+		'subject' => 'Your withdrawal from {track_name} - WordPress Credits Program',
+		'body'    => "Hi {first_name},\n\nWe have recorded your withdrawal from {track_name}. We have let {institution_name} know.\n\nIf you change your mind, reply to this email.",
+	),
+	'enrollment-certificate'        => array(
+		'trigger' => 'When an enrollment becomes Graduated on its day: to the student, with the mentor in copy.',
+		'subject' => 'Your certificate for {track_name} - WordPress Credits Program',
+		'body'    => "Hi {first_name},\n\nCongratulations: you graduated from {track_name} on {graduation_date}.\n\nYour certificate code is on your Student Report Card: {report_card_link}\n\nYour mentor, {mentor_name}, is copied on this email.",
+	),
+	'enrollment-registered'         => array(
+		'trigger' => 'When a registration made on the site waits for a decision: to the Administrator of the institution\'s area, else to every Administrator.',
+		'subject' => 'New student registered - WordPress Credits Program',
+		'body'    => "A student registered and waits for a decision: {student_name}.\n\nInstitution: {institution_name}.\n\nTrack: {track_name}.\n\nOpen the registration: {queue_link}",
+	),
+);
+ck(
+	'each email\'s trigger, subject and body are the texts as written, character for character, with the default line ending',
+	array_map( function ( $entry ) { return array( 'trigger' => $entry['trigger'], 'subject' => $entry['subject'], 'body' => $entry['body'], 'eol' => $entry['eol'] ); }, $enrollments ),
+	array_map( function ( $text ) { return $text + array( 'eol' => "\n" ); }, $texts )
+);
+ck(
+	'every welcome ships the same words: the two tracks\' subjects and bodies are byte for byte one',
+	array( ( $enrollments['enrollment-welcome-track-a']['subject'] ?? 'a' ) === ( $enrollments['enrollment-welcome-track-b']['subject'] ?? 'b' ), ( $enrollments['enrollment-welcome-track-a']['body'] ?? 'a' ) === ( $enrollments['enrollment-welcome-track-b']['body'] ?? 'b' ) ),
+	array( true, true )
+);
+ck(
+	'the notice of a registration no longer says the address was not confirmed, since a registration counts once its address is confirmed, and no body names the program after the track',
+	array( false !== strpos( $enrollments['enrollment-registered']['body'] ?? '', 'The address was not confirmed' ), array_keys( array_filter( $enrollments, function ( $entry ) { return 1 === preg_match( '/\{track_name\}[^\n]*of the WordPress Credits Program/', $entry['body'] ); } ) ) ),
+	array( false, array() )
+);
+
+// What the texts never hold: a link but the ones their placeholders fill, a sentence that starts
+// with "Please", Airtable, a long dash, or a placeholder for a reason, a note or answers.
+$link_names = array( 'course_link', 'report_card_link', 'queue_link' );
+$holds      = array();
+foreach ( $enrollments as $id => $entry ) {
+	$values  = WPCPM_Mail_Templates::example_values( $id );
+	$filled  = WPCPM_Mail_Templates::render( $id, $values );
+	$filled  = $filled['subject'] . "\n" . $filled['body'];
+	$shipped = $entry['subject'] . "\n" . $entry['body'];
+
+	foreach ( $link_names as $name ) {
+		if ( isset( $values[ $name ] ) && '' !== $values[ $name ] ) {
+			$filled = str_replace( $values[ $name ], '', $filled );
+		}
+	}
+
+	$holds[ $id ] = array(
+		'http'         => array( false !== stripos( $shipped, 'http' ), false !== stripos( $filled, 'http' ) ),
+		'please'       => 1 === preg_match( '/(?:^|[.?!:]\s|\n)\s*Please\b/', $shipped . "\n" . $entry['trigger'] ),
+		'airtable'     => false !== stripos( $shipped . "\n" . $entry['trigger'], 'Airtable' ),
+		'dash'         => 1 === preg_match( '/\x{2013}|\x{2014}/u', $shipped . "\n" . $entry['trigger'] . "\n" . var_export( $entry['placeholders'], true ) ),
+		'placeholders' => array_values( array_intersect( array( 'reason', 'note', 'answers' ), array_merge( array_keys( $entry['placeholders'] ), WPCPM_Mail_Templates::placeholders_in( $shipped ) ) ) ),
+	);
+}
+ck(
+	'no text holds a link but its link placeholders\' examples once filled, a sentence that starts with "Please", Airtable, an em or an en dash, or a placeholder for a reason, a note or answers',
+	$holds,
+	array_fill_keys( array_keys( $texts ), array( 'http' => array( false, false ), 'please' => false, 'airtable' => false, 'dash' => false, 'placeholders' => array() ) )
+);
+
+// A welcome with no mentor and no private links: the mentor's line and the empty links' line go, and
+// the blank lines around them are not left doubled. Filled with names in other scripts, each arrives
+// byte for byte.
+$welcome = WPCPM_Mail_Templates::get( 'enrollment-welcome-track-a' );
+$plain   = array(
+	'first_name'       => 'Ada',
+	'track_name'       => 'Track A',
+	'course_link'      => 'https://learn.wordpress.org/course/example/',
+	'report_card_link' => 'https://example.org/student-report-card/',
+	'mentor_name'      => '',
+	'mentor_email'     => '',
+	'private_links'    => '',
+);
+$alone   = null === $welcome ? '' : WPCPM_Mail_Templates::fill( $welcome['body'], $plain, $welcome['placeholders'] );
+ck(
+	'a welcome with no mentor and no private links leaves out the mentor\'s sentences and the links\' line, with no empty line left and no blank line doubled',
+	array( $alone, false !== stripos( $alone, 'mentor' ), false !== strpos( $alone, "\n\n\n" ), "\n" === substr( $alone, 0, 1 ) || "\n" === substr( $alone, -1 ) ),
+	array( "Hi Ada,\n\nWelcome to the WordPress Credits Program. You are enrolled in Track A, and your course is ready: https://learn.wordpress.org/course/example/\n\nKeep your Student Report Card up to date as you go: https://example.org/student-report-card/\n\nIf you have any questions, reply to this email.", false, false, false )
+);
+$scripts = null === $welcome ? '' : WPCPM_Mail_Templates::fill( $welcome['body'], array_merge( $plain, array( 'first_name' => 'الواحة', 'mentor_name' => 'Pădure Înaltă' ) ), $welcome['placeholders'] );
+ck(
+	'and with a mentor named "Pădure Înaltă" and a first name "الواحة", both arrive byte for byte, and the mentor\'s sentence stays',
+	array( false !== strpos( $scripts, "Hi الواحة,\n" ), false !== strpos( $scripts, "\n\nYour mentor is Pădure Înaltă.\n\n" ) ),
+	array( true, true )
+);
+
+// Previewed with their examples, and the registry built again: nothing is sent, and each is shipped text.
+$mail_before = count( $GLOBALS['mail'] );
+$rendered    = array();
+foreach ( array_keys( $texts ) as $id ) {
+	$rendered[ $id ] = is_array( WPCPM_Mail_Templates::render( $id, WPCPM_Mail_Templates::example_values( $id ) ) );
+}
+$GLOBALS['locale'] = 'de_DE';
+WPCPM_Mail_Templates::all();
+unset( $GLOBALS['locale'] );
+WPCPM_Mail_Templates::all();
+ck(
+	'each of the seven renders with its examples, the registry is built twice, and no email is sent; each is shipped text',
+	array( $rendered, count( $GLOBALS['mail'] ) - $mail_before, array_map( function ( $id ) { return WPCPM_Mail_Templates::state( $id )['state']; }, array_combine( array_keys( $texts ), array_keys( $texts ) ) ) ),
+	array( array_fill_keys( array_keys( $texts ), true ), 0, array_fill_keys( array_keys( $texts ), 'shipped' ) )
+);
+
+// The registry keeps what it built for the request, and forgets it when the tracks forget theirs: a
+// request that publishes a track and then welcomes a student finds the track's welcome in the registry
+// as the catalog finds it there. Read in a process of its own, with the real tracks, program, catalog
+// and registry over a stood-in option: the registry read, the tracks changed, read again (the kept
+// list stands), then the tracks flushed and read again.
+$flushed_script = <<<'PHP'
+define( 'ABSPATH', '/' );
+function __( $s, $d = null ) { return $s; }
+function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
+function apply_filters( $h, $v ) { return $v; }
+function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+function determine_locale() { return $GLOBALS['locale'] ?? 'en_US'; }
+require PROGRAM_FILE;
+require TRACKS_FILE;
+require CATALOG_FILE;
+require TEMPLATES_FILE;
+// The welcomes as the registry holds them, in the language of the moment and in a second one, Polish.
+$welcomes = function () {
+	$out = array();
+	foreach ( array( 'en_US', 'pl_PL' ) as $locale ) {
+		$GLOBALS['locale'] = $locale;
+		$out[]             = implode( ',', array_values( array_filter( array_keys( WPCPM_Mail_Templates::all() ), function ( $id ) { return 0 === strpos( $id, 'enrollment-welcome-' ); } ) ) );
+	}
+	$GLOBALS['locale'] = 'en_US';
+	return $out;
+};
+$GLOBALS['opts'] = array( WPCPM_Tracks::OPT_TRACKS => array( 'In Track A' => array( 'key' => 'track-a', 'label' => 'Track A' ), 'In Track B' => array( 'key' => 'track-b', 'label' => 'Track B' ) ) );
+$out = array( $welcomes() );
+$GLOBALS['opts'][ WPCPM_Tracks::OPT_TRACKS ] = array( 'In Track C' => array( 'key' => 'track-c', 'label' => 'Track C' ) );
+$out[] = $welcomes();
+WPCPM_Tracks::flush();
+$out[] = $welcomes();
+$out[] = null !== WPCPM_Mail_Templates::get( 'enrollment-welcome-track-c' ) && null !== WPCPM_Mail_Catalog::get( 'enrollment-welcome-track-c' );
+echo json_encode( $out );
+PHP;
+$flushed_script = strtr(
+	$flushed_script,
+	array(
+		'PROGRAM_FILE'   => var_export( realpath( __DIR__ . '/../includes/class-wpcpm-program.php' ), true ),
+		'TRACKS_FILE'    => var_export( realpath( __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php' ), true ),
+		'CATALOG_FILE'   => var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php' ), true ),
+		'TEMPLATES_FILE' => var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php' ), true ),
+	)
+);
+ck(
+	'the registry keeps its templates through a change of the tracks, in both languages it was built in, and forgets them in both when the tracks are flushed: the new track\'s welcome is a template and a catalog email, and the old ones are gone',
+	json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=stderr -r ' . escapeshellarg( $flushed_script ) . ' 2>/dev/null' ), true ),
+	array(
+		array( 'enrollment-welcome-track-a,enrollment-welcome-track-b', 'enrollment-welcome-track-a,enrollment-welcome-track-b' ),
+		array( 'enrollment-welcome-track-a,enrollment-welcome-track-b', 'enrollment-welcome-track-a,enrollment-welcome-track-b' ),
+		array( 'enrollment-welcome-track-c', 'enrollment-welcome-track-c' ),
+		true,
+	)
+);
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

@@ -263,6 +263,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 function remove_accents( $text ) { return $text; }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ability-answers.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/stubs/ability-readers.php';
 
 // The guide index, over the SQLite stand-in, for `wpcpm/search-guides`: a small real index of four passages.
@@ -1460,7 +1461,9 @@ $lines = $lines_after( static function () use ( $schema ) { WPCPM_Abilities::ans
 ck( 'an answer that does not fit its schema says invalid_output', $lines, array( 'WPCredits MCP: wpcpm/program-counts could not answer (invalid_output).' ) );
 
 $lines = $lines_after( static function () { WPCPM_Abilities::answer( 'wpcpm/program-counts', null, function ( $input = null ) { throw new class( 'Token patXXXXXXXX' ) extends RuntimeException {}; } ); } );
-ck( 'an anonymous class is named for what it extends, without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-abilities' ), false !== strpos( (string) file_get_contents( $log_file ), 'bin' ) ), array( array( 'WPCredits MCP: wpcpm/program-counts could not answer (RuntimeException@anonymous).' ), false, false ) );
+// PHP 8 names an anonymous class for what it extends; PHP 7.4 names every one class@anonymous.
+$anonymous_name = PHP_VERSION_ID >= 80000 ? 'RuntimeException@anonymous' : 'class@anonymous';
+ck( 'an anonymous class is named for what it extends (from PHP 8; class@anonymous before), without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-abilities' ), false !== strpos( (string) file_get_contents( $log_file ), 'bin' ) ), array( array( 'WPCredits MCP: wpcpm/program-counts could not answer (' . $anonymous_name . ').' ), false, false ) );
 
 $ran   = 0;
 $lines = $lines_after( static function () use ( &$ran ) { WPCPM_Abilities::answer( 'wpcpm/program-counts', null, counting_build( $ran ) ); } );

@@ -54,9 +54,23 @@ if ( ! defined( 'ABSPATH' ) ) {
  * state but Dropped out, and the fill's stamp. A program row and a mentor's list carry no accessibility
  * disclosure: the views build them with ''.
  *
- * Reads only: no write, no email, no Airtable request.
+ * **Two answers of release 2.** `has_card()` says who has a Student Report Card, and `access_of()` is the one fenced
+ * reader of an enrollment's accessibility needs, for the viewers who may read them.
+ *
+ * **One listener** (release 2). When an account is deleted while the site keeps the record, `on_account_deleted()`
+ * hands it to the two stores' `release_account()`, so the enrollments it held are held by their addresses again and
+ * its mentor record by nobody, before WordPress moves anything.
+ *
+ * Reads only, but for that listener: no email, no Airtable request.
  */
 final class WPCPM_People {
+
+	/**
+	 * Tokens held until each account's deleted_user action.
+	 *
+	 * @var array
+	 */
+	private static $deletion_guards = array();
 
 	/** The setting that puts the site's record in charge (release 2's; nothing writes it in release 1). */
 	const SETTING = 'people_on_site';
@@ -81,6 +95,8 @@ final class WPCPM_People {
 
 	/**
 	 * Whether the site's record is in charge of students and mentors.
+	 *
+	 * @phpstan-impure It reads the setting, which a request can change (the way back turns it off, and reads it back).
 	 *
 	 * @return bool
 	 */
@@ -192,9 +208,10 @@ final class WPCPM_People {
 	 * The account behind a student's key.
 	 *
 	 * From the record: the author of the live enrollment the key finds (`find_by_key()`, by its key or an old
-	 * Airtable ID), else of the live mentor record of that key. Null for one held by address (author 0), for an
-	 * author that is no account any more (item 38), and for a key nothing live holds. A string key is trimmed first,
-	 * as the copies trim it.
+	 * Airtable ID), and nothing else: a mentor's key answers null, since this is the door of the
+	 * report route, which draws a student's card. Null too for one held by address (author 0), for an author that is
+	 * no account any more, and for a key no live enrollment holds. A string key is trimmed first, as the
+	 * copies trim it.
 	 *
 	 * @param string $key    A Students record ID (an enrollment key on the record).
 	 * @param string $source A source, '' to follow the setting.
@@ -203,12 +220,7 @@ final class WPCPM_People {
 	public static function user_for_key( $key, $source = '' ): ?WP_User {
 		if ( self::SOURCE_RECORD === self::source( $source ) ) {
 			$record = self::record_enrollment( $key );
-
-			if ( null === $record ) {
-				$record = self::record_mentor( is_string( $key ) ? trim( $key ) : '' );
-			}
-
-			$user = null !== $record && $record['user_id'] > 0 ? get_user_by( 'id', $record['user_id'] ) : false;
+			$user   = null !== $record && $record['user_id'] > 0 ? get_user_by( 'id', $record['user_id'] ) : false;
 
 			return $user instanceof WP_User ? $user : null;
 		}
@@ -495,6 +507,250 @@ final class WPCPM_People {
 		}
 
 		return WPCPM_Students_Sync::counts_copy();
+	}
+
+	/**
+	 * Whether an account has a Student Report Card.
+	 *
+	 * The copies: `WPCPM_Students_Dashboard::is_student()`, the Student role or a student record ID on the account. From
+	 * the record: an existing account that is the author of a live enrollment at any state but Waiting for a decision
+	 * and Spam, read from the state, never the current flag: a past student keeps the card, read-only, and a registrant has none
+	 * before being enrolled.
+	 *
+	 * @param int|WP_User|null $user   An account; null for the current one.
+	 * @param string           $source A source, '' to follow the setting.
+	 * @return bool
+	 */
+	public static function has_card( $user, $source = '' ): bool {
+		if ( self::SOURCE_RECORD !== self::source( $source ) ) {
+			return WPCPM_Students_Dashboard::is_student( $user );
+		}
+
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		foreach ( WPCPM_Enrollments::by_person( $user->ID ) as $post_id ) {
+			$record = WPCPM_Enrollments::get( $post_id );
+			$state  = null === $record || $record['removed'] ? '' : (string) $record['state'];
+
+			if ( '' !== $state && ! in_array( $state, array( WPCPM_Enrollment_States::REGISTERED, WPCPM_Enrollment_States::SPAM ), true ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * An enrollment's accessibility needs, for the one viewer who may read them: the enrollment's
+	 * own account, the account of its mentor's active record, or an account that may manage the program. Never a
+	 * school's member: an account that acts for a school (it holds an institution's record ID) reads '' before any
+	 * of the three is asked, whatever else it may do. The fenced reader: the reader's other answers keep the needs
+	 * back (`held_back()`).
+	 *
+	 * From the copies it answers '': the copies hold no accessibility needs of an enrollment.
+	 *
+	 * @param string           $key    An enrollment key, or an old Airtable ID it came from.
+	 * @param int|WP_User|null $viewer The account that reads; null for the current one.
+	 * @return string The needs as written, or ''.
+	 */
+	public static function access_of( $key, $viewer = null ): string {
+		if ( self::SOURCE_RECORD !== self::source() ) {
+			return '';
+		}
+
+		$record = self::record_enrollment( $key );
+		$access = null !== $record && is_string( $record['access'] ) ? $record['access'] : '';
+
+		if ( '' === $access ) {
+			return '';
+		}
+
+		if ( null === $viewer ) {
+			$viewer = wp_get_current_user();
+		} elseif ( ! $viewer instanceof WP_User ) {
+			$viewer = is_numeric( $viewer ) && (int) $viewer > 0 ? get_user_by( 'id', (int) $viewer ) : null;
+		}
+
+		if ( ! $viewer instanceof WP_User || ! $viewer->exists() ) {
+			return '';
+		}
+
+		// A school's member reads no student's needs, whatever capability the account holds.
+		if ( class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( $viewer->ID, WPCPM_Institution_Members::META_RECORD_ID, true ) ) ) {
+			return '';
+		}
+
+		if ( $record['user_id'] > 0 && $record['user_id'] === (int) $viewer->ID ) {
+			return $access;
+		}
+
+		$mentor = is_string( $record['mentor'] ) && '' !== $record['mentor'] ? self::record_mentor( $record['mentor'] ) : null;
+
+		if ( null !== $mentor && self::MENTOR_ACTIVE === $mentor['state'] && (int) $mentor['user_id'] > 0 && (int) $mentor['user_id'] === (int) $viewer->ID ) {
+			return $access;
+		}
+
+		return user_can( $viewer, WPCPM_Roles::CAP_MANAGE ) ? $access : '';
+	}
+
+	/**
+	 * Whether the students' and mentors' record may move to the site now (design 8.3): the guard's twelve
+	 * conditions, read from the site and judged in their order, the first that refuses answered. Only the switch's
+	 * command asks it.
+	 *
+	 * @param array $options `yes` (bool): the Airtable steps of the day are confirmed; `compared` (array): the
+	 *                       answer of the switch's comparing fill.
+	 * @return true|WP_Error
+	 */
+	public static function may_turn_on( array $options = array() ) {
+		return WPCPM_People_Guard::judge( WPCPM_People_Guard::facts( $options ) );
+	}
+
+	/**
+	 * Hook the listener of an account's deletion (release 2), at priority 5, before any other listener of
+	 * `delete_user`.
+	 *
+	 * @return void
+	 */
+	public static function init(): void {
+		add_action( 'delete_user', array( __CLASS__, 'on_account_deleted' ), 5, 3 );
+		add_action( 'deleted_user', array( __CLASS__, 'after_account_deleted' ), 5, 1 );
+		add_action( 'shutdown', array( __CLASS__, 'release_deletion_guards' ), 5 );
+	}
+
+	/**
+	 * `delete_user`: an account about to be deleted is taken off the students' and mentors' record first. WordPress
+	 * fires it while the account and its posts are untouched, then moves the posts to the account "Attribute all
+	 * content to" names, or leaves them with an author that no longer exists; taken off before that, every enrollment
+	 * the account held is held by its address again and its mentor record by nobody, so none follows another account and
+	 * each can be given an account again. Nothing is deleted.
+	 *
+	 * In either mode a freeze stops deletion of an account holding any enrollment or mentor post; an account holding
+	 * none can still be deleted. Otherwise, inside the views' batch, release all authored enrollments and mentor
+	 * records, including removed and half-written posts, under their locks before WordPress can move them. The actor is the
+	 * account signed in, on the `manager` ground when it holds the program's capability and `system` otherwise.
+	 * Either refused stops the deletion before WordPress moves anything, with a sentence and 409: in a bulk deletion the
+	 * accounts before this one are deleted, and this one and those after it stay as they were.
+	 *
+	 * @throws Throwable Any release failure, after letting go of the deletion guard.
+	 * @param mixed $user_id  The account being deleted.
+	 * @param mixed $reassign The account WordPress gives its posts to, or null: not read, since nothing it would move is
+	 *                        the account's by then.
+	 * @param mixed $user     The account, as WordPress passes it: not read.
+	 * @return void
+	 */
+	public static function on_account_deleted( $user_id, $reassign = null, $user = null ): void {
+		unset( $reassign, $user );
+
+		$user_id = is_numeric( $user_id ) ? (int) $user_id : 0;
+
+		if ( $user_id <= 0 ) {
+			return;
+		}
+
+		$name  = WPCPM_Enrollments::account_guard_name( $user_id );
+		$token = WPCPM_Lock::take( $name, WPCPM_Enrollments::LOCK_TTL );
+
+		if ( '' === $token ) {
+			wp_die( wp_kses_post( __( 'The account was not deleted: the site could not take it off the students\' and mentors\' record just now. Try again in a minute.', 'wpcredits-program-manager' ) ), '', array( 'response' => 409 ) );
+		}
+
+		try {
+			self::$deletion_guards[ $user_id ] = $token;
+
+			if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+				$held = get_posts(
+					array(
+						'cache_results'    => false,
+						'post_type'        => array( WPCPM_Enrollments::POST_TYPE, WPCPM_Mentor_Records::POST_TYPE ),
+						'post_status'      => array_values( get_post_stati() ),
+						'author'           => $user_id,
+						'fields'           => 'ids',
+						'numberposts'      => 1,
+						'suppress_filters' => true,
+					)
+				);
+
+				if ( array() !== $held ) {
+					self::after_account_deleted( $user_id );
+					wp_die( wp_kses_post( __( 'The account was not deleted: it holds an enrollment or a mentor record, and the students\' and mentors\' record is frozen for the move. Try again once the freeze is lifted.', 'wpcredits-program-manager' ) ), '', array( 'response' => 409 ) );
+				}
+
+				return;
+			}
+
+			$actor  = get_current_user_id();
+			$ground = $actor > 0 && user_can( $actor, WPCPM_Roles::CAP_MANAGE ) ? WPCPM_Institution_Audit::GROUND_MANAGER : WPCPM_Institution_Audit::GROUND_SYSTEM;
+			$work   = static function () use ( $user_id, $actor, $ground ) {
+				$mentors = array();
+				$posts   = get_posts(
+					array(
+						'cache_results'    => false,
+						'post_type'        => WPCPM_Mentor_Records::POST_TYPE,
+						'post_status'      => WPCPM_Mentor_Records::ALL_STATUSES,
+						'author'           => $user_id,
+						'fields'           => 'ids',
+						'numberposts'      => -1,
+						'orderby'          => 'ID',
+						'order'            => 'ASC',
+						'suppress_filters' => true,
+					)
+				);
+
+				foreach ( $posts as $post_id ) {
+					$record = WPCPM_Mentor_Records::get( $post_id );
+
+					if ( null !== $record ) {
+						$mentors[ $record['key'] ][] = $post_id;
+					} else {
+						$post              = get_post( $post_id );
+						$key               = $post && WPCPM_People_Keys::is_mentor_key( $post->post_title ) ? $post->post_title : (string) $post_id;
+						$mentors[ $key ][] = $post_id;
+					}
+				}
+
+				return WPCPM_Enrollments::release_account( $user_id, $actor, $ground, $mentors );
+			};
+
+			$answer = class_exists( 'WPCPM_People_Views' ) ? WPCPM_People_Views::batch( $work ) : $work();
+
+			// After the batch, so the views of what was released are rebuilt first: wp_die() ends the request.
+			if ( is_wp_error( $answer ) ) {
+				self::after_account_deleted( $user_id );
+				wp_die( wp_kses_post( __( 'The account was not deleted: the site could not take it off the students\' and mentors\' record just now. Try again in a minute.', 'wpcredits-program-manager' ) ), '', array( 'response' => 409 ) );
+			}
+		} catch ( Throwable $error ) {
+			self::after_account_deleted( $user_id );
+			throw $error;
+		}
+	}
+
+	/**
+	 * Let go only this account's deletion guard after core deletes it, or before a deliberate stop.
+	 *
+	 * @param int $user_id The account.
+	 * @return void
+	 */
+	public static function after_account_deleted( $user_id ): void {
+		if ( isset( self::$deletion_guards[ $user_id ] ) ) {
+			WPCPM_Lock::release( WPCPM_Enrollments::account_guard_name( $user_id ), self::$deletion_guards[ $user_id ] );
+			unset( self::$deletion_guards[ $user_id ] );
+		}
+	}
+
+	/**
+	 * Release guards left by deletions that stopped before deleted_user could run.
+	 *
+	 * @return void
+	 */
+	public static function release_deletion_guards(): void {
+		foreach ( array_keys( self::$deletion_guards ) as $user_id ) {
+			self::after_account_deleted( $user_id );
+		}
 	}
 
 	/**

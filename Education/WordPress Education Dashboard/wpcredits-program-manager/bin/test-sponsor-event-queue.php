@@ -3116,7 +3116,11 @@ ck(
 			'event-returned-no-events' => array( WPCPM_Sponsor_Event_Queue::MAIL_RETURNED, false ),
 			'event-canceled-with-note' => array( WPCPM_Sponsor_Event_Queue::MAIL_CANCELED, true ),
 		) as $id => $kind ) {
-			$mail       = ( new ReflectionMethod( 'WPCPM_Sponsor_Event_Queue', 'member_mail' ) )->invoke( null, $events[0], array( 'what' => $kind[0], 'offered' => $kind[1] ) + $said, $id, $GLOBALS['users'][ PARTNER_REP ] );
+			$mailer = new ReflectionMethod( 'WPCPM_Sponsor_Event_Queue', 'member_mail' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$mailer->setAccessible( true );
+			}
+			$mail       = $mailer->invoke( null, $events[0], array( 'what' => $kind[0], 'offered' => $kind[1] ) + $said, $id, $GLOBALS['users'][ PARTNER_REP ] );
 			$out[ $id ] = array( 0 === strpos( $mail['subject'], '[Arts & Sciences Dashboard] ' ), false === strpos( $mail['subject'] . $mail['body'], '&amp;' ) );
 		}
 		return $out;

@@ -139,7 +139,7 @@ final class WPCPM_Mentor_Application_Feed {
 	public static function today() {
 		return array(
 			'open'     => WPCPM_Mentor_Application::waiting_count(),
-			'selected' => WPCPM_Mentor_Application::count_in( array( WPCPM_Mentor_Application::STATE_SELECTED ) ),
+			'selected' => WPCPM_Mentor_Application::count_listed( array( WPCPM_Mentor_Application::STATE_SELECTED ) ),
 		);
 	}
 
@@ -157,7 +157,7 @@ final class WPCPM_Mentor_Application_Feed {
 		// when a live row counts in the same month.
 		$counted = array_filter( WPCPM_Mentor_Application::kept_counts(), 'is_array' );
 
-		foreach ( WPCPM_Mentor_Application::applications( WPCPM_Mentor_Application::states() ) as $post ) {
+		foreach ( WPCPM_Mentor_Application::listed( WPCPM_Mentor_Application::states() ) as $post ) {
 			foreach ( WPCPM_Mentor_Application::month_counts_of( $post ) as $month => $row ) {
 				foreach ( $row as $key => $count ) {
 					$counted[ $month ][ $key ] = ( isset( $counted[ $month ][ $key ] ) ? (int) $counted[ $month ][ $key ] : 0 ) + (int) $count;

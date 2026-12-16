@@ -171,6 +171,10 @@ report form. Type the new total, press **Save hours**, and that is the whole err
 If your track has no Learn course, or you are not on a track at the moment (paused, for example),
 there is no course to open, and the hours box is a section of its own, **My hours**.
 
+### Earlier tracks
+
+Since 1.123.119, once the site keeps the record, a student who has had more than one track sees **Earlier tracks**, a closed fold under the identity block, with each other track of the student, its state and its dates, and an **Open** link for each. An opened track is the student's report for that enrollment.
+
 ### When your graduation is pending
 
 Once you have finished the work and your graduation has not been recorded yet, the program records
@@ -234,10 +238,14 @@ Since 1.123.58 a report that could not be saved comes back with every answer you
 answer that needs a change is marked, with a list of them at the top. Saving your hours keeps you in
 My course and says "Hours saved." there.
 
+Since 1.123.119, once the site keeps the record, a report save is kept on the site, on the enrollment the card shows. If a save cannot be made just then, the card comes back with every answer you typed. While the program's records are being moved, the card says "The program's records are being moved to this site. You can read everything; saving comes back by" a time, and what you typed is kept.
+
 ### Feedback forms
 
 Under your report, and nothing to do with it: three short forms asking how the program is going for
 you. See *Telling us how it is going* below.
+
+Since 1.123.119, once the site keeps the record, your answers are kept on the site, on your enrollment. A form that could not be saved comes back with your answers.
 
 ### Tools from our sponsors
 

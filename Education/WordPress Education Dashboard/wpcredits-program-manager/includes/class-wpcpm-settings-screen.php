@@ -437,12 +437,16 @@ class WPCPM_Settings_Screen {
 		// refuses; a change either way empties the index changes owed first; turned off with copies owed to Airtable it
 		// stands, and a warning names the schools. Left as it is, nothing is asked.
 		$not_moved = '';
-		$switch_to = self::record_switch( $input, $current );
 		$saved     = null;
+		$save_tab  = static function () use ( &$input, &$saved, &$not_moved, $scope, $current ) {
+			$switch_to = self::record_switch( $input, $current );
 
-		if ( null === $switch_to ) {
-			$saved = WPCPM_Settings::save( $input, $scope );
-		} else {
+			if ( null === $switch_to ) {
+				$saved = WPCPM_Settings::save( $input, $scope );
+
+				return;
+			}
+
 			$switched = WPCPM_Institutions_Switch::change(
 				$switch_to,
 				static function ( $allowed ) use ( &$input, &$saved, $scope ) {
@@ -469,6 +473,91 @@ class WPCPM_Settings_Screen {
 					)
 				);
 			}
+		};
+
+		// The switch of the students' and mentors' record, changed through its one way (`WPCPM_People_Switch::change()`),
+		// which the command line takes too: a box ticked to turn it on is refused with the command's sentence, since the
+		// switch's command turns it on, and the rest of the tab is saved as a setting its rule refuses; unticked to turn it
+		// off, the way back runs first, and refused it stays on with its sentence. Left as it is, nothing is asked, and
+		// the tab is saved as before. A box that comes back unticked as the page drew it, while the record is on now, is
+		// a tab drawn before the switch turned it on: the save leaves it on, as it leaves every setting posted as drawn,
+		// and the tab it goes back to says so in the setting's own words (`draw_marked()`). Unticked while the record is
+		// off and a way back was cut short, or the setting was turned off outside the switch, the save finishes that way
+		// back, as the setting's command does. What a way back said after its counts, and why it stopped before its end or
+		// why a Save finishing it was refused, are kept for the tab the save goes back to, which draws them at the
+		// record's row.
+		$people_not_moved = '';
+		$people_to        = self::record_switch( $input, $current, 'people_on_site' );
+		$finishing        = null === $people_to && self::finishes_way_back( $input, $current, 'people_on_site' );
+		$people_to        = $finishing ? false : $people_to;
+		$people_left_on   = null === $people_to && self::left_on( $input, $current, 'people_on_site' );
+
+		if ( null === $people_to ) {
+			$save_tab();
+		} else {
+			$people = WPCPM_People_Switch::change(
+				$people_to,
+				static function ( $allowed ) use ( &$input, &$saved, $save_tab, $current ) {
+					if ( ! $allowed ) {
+						$input['people_on_site'] = ! empty( $current['people_on_site'] );
+					}
+
+					$save_tab();
+
+					return ! empty( $saved['people_on_site'] );
+				}
+			);
+
+			// A way back that stopped before its end is read the same way, in a Save's words: saved again with the box
+			// unticked, it is finished, as the command finishes it. The lock taken over, a registration changed
+			// elsewhere (its count is the error's data), the lift's row refused (the one history refusal a way back
+			// that turned the setting off stops with); anything else in its own words.
+			$stopped = '';
+			$routed  = false;
+
+			if ( $people['refusal'] instanceof WP_Error ) {
+				// The switch's lock held by another process: here the refusal is read by a person who pressed Save, at
+				// the setting's row, so it ends with saving again and names no command.
+				$refusal = 'wpcpm_people_switch_running' === $people['refusal']->get_error_code()
+					? WPCPM_People_Switch::running_sentence( true )
+					: $people['refusal']->get_error_message();
+
+				// A Save finishing a way back owed (the setting already off) was asked no answer to change: the way back
+				// is still owed, so the refusal is its stop, drawn under the stop's own heading. Any other refusal is
+				// the box's, under the answers' heading.
+				if ( $finishing ) {
+					$stopped = $refusal;
+					$routed  = true;
+				} else {
+					$people_not_moved = $refusal;
+				}
+			}
+
+			if ( $people['stopped'] instanceof WP_Error ) {
+				$code = $people['stopped']->get_error_code();
+				$data = $people['stopped']->get_error_data();
+
+				if ( 'wpcpm_people_switch_running' === $code ) {
+					$stopped = WPCPM_People_Switch::running_sentence( true );
+				} elseif ( 'wpcpm_people_switch_busy' === $code && is_array( $data ) && isset( $data['count'] ) ) {
+					$stopped = WPCPM_People_Switch::busy_sentence( (int) $data['count'], true );
+				} elseif ( 'wpcpm_people_history' === $code ) {
+					$stopped = WPCPM_People_Switch::lift_refused_sentence( true );
+				} else {
+					$stopped = $people['stopped']->get_error_message();
+				}
+			}
+
+			if ( array() !== $people['lines'] || '' !== $stopped ) {
+				WPCPM_Flash::set(
+					self::way_back_channel( $scope ),
+					array(
+						'lines'   => array_values( array_filter( $people['lines'], 'is_string' ) ),
+						'stopped' => $stopped,
+						'refused' => $routed,
+					)
+				);
+			}
 		}
 
 		// The AI Mentor's persona is long text in its own option, drawn on the Need help? screen and saved by
@@ -487,6 +576,10 @@ class WPCPM_Settings_Screen {
 			$refused['institutions_on_site'] = $not_moved;
 		}
 
+		if ( '' !== $people_not_moved ) {
+			$refused['people_on_site'] = $people_not_moved;
+		}
+
 		if ( array() !== $refused ) {
 			// A secret refused is never kept to be drawn again: the row shows its mask, as always.
 			$secrets = array( 'api_token', 'schema_token', 'checker_slack_webhook' );
@@ -494,8 +587,14 @@ class WPCPM_Settings_Screen {
 			WPCPM_Flash::keep( self::kept_form( $scope ), array_diff_key( array_intersect_key( $input, $refused ), array_flip( $secrets ) ), $refused );
 		}
 
-		if ( array() !== WPCPM_Settings::last_kept() ) {
-			WPCPM_Flash::set( self::kept_channel( $scope ), WPCPM_Settings::last_kept() );
+		$kept_as_stored = WPCPM_Settings::last_kept();
+
+		if ( $people_left_on ) {
+			$kept_as_stored[] = 'people_on_site';
+		}
+
+		if ( array() !== $kept_as_stored ) {
+			WPCPM_Flash::set( self::kept_channel( $scope ), $kept_as_stored );
 		}
 
 		// "Currently mentoring" and the past statuses are rules every published track was compiled
@@ -529,28 +628,114 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * What a save will make of the switch of the institutions' record: the new value when it changes it, or null when
-	 * it leaves it as stored. A box posted as the page drew it is no change, since the save then keeps the stored
-	 * value (`WPCPM_Settings::save()`, 1.123.58), whatever another tab or the command line made it since.
+	 * What a save will make of the switch of a record, the institutions' (`institutions_on_site`) or the students' and
+	 * mentors' (`people_on_site`): the new value when it changes it, or null when it leaves it as stored. A box posted
+	 * as the page drew it is no change, since the save then keeps the stored value (`WPCPM_Settings::save()`,
+	 * 1.123.58), whatever another tab or the command line made it since.
 	 *
-	 * @param array $input   The save's input, the fingerprints of the drawn page included.
-	 * @param array $current The settings as stored.
+	 * @param array  $input   The save's input, the fingerprints of the drawn page included.
+	 * @param array  $current The settings as stored.
+	 * @param string $key     The switch: `institutions_on_site` or `people_on_site`.
 	 * @return bool|null
 	 */
-	private static function record_switch( array $input, array $current ) {
-		if ( ! array_key_exists( 'institutions_on_site', $input ) ) {
+	private static function record_switch( array $input, array $current, $key = 'institutions_on_site' ) {
+		if ( ! array_key_exists( $key, $input ) ) {
 			return null;
 		}
 
-		$mine = ! empty( $input['institutions_on_site'] );
+		$mine = ! empty( $input[ $key ] );
 
-		if ( ! empty( $current['institutions_on_site'] ) === $mine ) {
+		if ( ! empty( $current[ $key ] ) === $mine ) {
 			return null;
 		}
 
-		$drawn = isset( $input[ WPCPM_Settings::FIELD_DRAWN ]['institutions_on_site'] ) ? (string) $input[ WPCPM_Settings::FIELD_DRAWN ]['institutions_on_site'] : '';
+		$drawn = isset( $input[ WPCPM_Settings::FIELD_DRAWN ][ $key ] ) ? (string) $input[ WPCPM_Settings::FIELD_DRAWN ][ $key ] : '';
 
 		return '' !== $drawn && WPCPM_Settings::fingerprint( $mine ) === $drawn ? null : $mine;
+	}
+
+	/**
+	 * Whether a save that `record_switch()` says changes nothing leaves a record's switch on though its box was posted
+	 * unticked: the form carries the box, unticked, and the stored value is on. `record_switch()` answers null for that
+	 * pair only when the box came back as the page drew it, so the page was drawn before the record was turned on.
+	 *
+	 * @param array  $input   The save's input.
+	 * @param array  $current The settings as stored.
+	 * @param string $key     The switch.
+	 * @return bool
+	 */
+	private static function left_on( array $input, array $current, $key ) {
+		return array_key_exists( $key, $input ) && empty( $input[ $key ] ) && ! empty( $current[ $key ] );
+	}
+
+	/**
+	 * Whether a save that `record_switch()` says changes nothing is to finish a way back: the form carries the box
+	 * unticked, the stored value is off, and the switch says a way back that turned it off was cut short, or the setting
+	 * was turned off outside it once it had turned it on. Asked only then, so a save with no way back owed is as it was.
+	 *
+	 * @param array  $input   The save's input.
+	 * @param array  $current The settings as stored.
+	 * @param string $key     The switch.
+	 * @return bool
+	 */
+	private static function finishes_way_back( array $input, array $current, $key ) {
+		return array_key_exists( $key, $input ) && empty( $input[ $key ] ) && empty( $current[ $key ] ) && self::way_back_owed();
+	}
+
+	/**
+	 * Whether a way back is owed: one was cut short, or the setting was turned off outside the switch once it had turned
+	 * it on. false where the switch is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function way_back_owed() {
+		return class_exists( 'WPCPM_People_Switch' ) && ( WPCPM_People_Switch::cut_short() || WPCPM_People_Switch::turned_off_outside() );
+	}
+
+	/**
+	 * The flash channel a Save's way back leaves what it said on, keyed by the scope it saved: the lines it said after
+	 * its two counts, and why it stopped before its end ('' when it did not). Set by that Save, taken by the tab it goes
+	 * back to, at the record's row.
+	 *
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
+	 * @return string
+	 */
+	public static function way_back_channel( $scope ) {
+		return 'settings-way-back:' . (string) $scope;
+	}
+
+	/**
+	 * What the last Save's way back left for a scope's tab (`way_back_channel()`): taken once a request, so the row's
+	 * warning and its list read the same. `refused` says the stop is a Save's refusal routed there (a failed read, or
+	 * the switch's lock held), whose sentence says only why the Save did nothing, not how to finish the way back.
+	 *
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
+	 * @return array{lines: string[], stopped: string, refused: bool}
+	 */
+	private static function way_back_said( $scope ) {
+		$said = WPCPM_Flash::take( self::way_back_channel( $scope ) );
+		$said = is_array( $said ) ? $said : array();
+
+		return array(
+			'lines'   => isset( $said['lines'] ) && is_array( $said['lines'] ) ? array_values( array_filter( $said['lines'], 'is_string' ) ) : array(),
+			'stopped' => isset( $said['stopped'] ) && is_string( $said['stopped'] ) ? $said['stopped'] : '',
+			'refused' => ! empty( $said['refused'] ),
+		);
+	}
+
+	/**
+	 * Why the last Save's way back stopped before its end, or why a Save finishing a way back owed was refused, while
+	 * that way back is still owed: drawn as the record's warning at its box and in a summary of its own at the top of
+	 * the tab. '' when it did not stop, or when the way back is finished since (by the command, or another Save), when
+	 * the sentence would no longer be so. The switch is asked only when a stop was kept.
+	 *
+	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
+	 * @return string
+	 */
+	private static function way_back_stop( $scope ) {
+		$stopped = self::way_back_said( $scope )['stopped'];
+
+		return '' !== $stopped && self::way_back_owed() ? $stopped : '';
 	}
 
 	/**
@@ -992,8 +1177,9 @@ class WPCPM_Settings_Screen {
 	 * Draw the sections of a settings form with what its last Save did not write marked on them
 	 * (1.123.58): the refused settings, drawn again from what was typed with their sentence at the
 	 * field, and the settings kept as stored because they changed elsewhere since the page was drawn,
-	 * with theirs. The summaries go first, inside the form (`WPCPM_Form_Errors::summary()`), the
-	 * refusals as an error and the kept settings as a warning, and the sections after them.
+	 * with theirs, the students' and mentors' record with its own. The summaries go first, inside the
+	 * form (`WPCPM_Form_Errors::summary()`), the refusals as an error and the kept settings as a
+	 * warning, and the sections after them.
 	 *
 	 * @param string   $scope     A key of `WPCPM_Settings::scopes()`.
 	 * @param callable $draw      Prints the form's sections.
@@ -1006,9 +1192,27 @@ class WPCPM_Settings_Screen {
 		$sentence = __( 'Changed elsewhere after this page was opened, so the value saved then is shown and yours was not saved. Check it, and save again if yours should win.', 'wpcredits-program-manager' );
 		$warnings = array_fill_keys( $changed, $sentence );
 
+		// The students' and mentors' record is kept as stored for one reason, which has words of its own: its box was
+		// drawn before the switch turned it on, and came back unticked.
+		if ( isset( $warnings['people_on_site'] ) ) {
+			$warnings['people_on_site'] = __( 'The students\' and mentors\' record was turned on after this page was drawn, so it was left on. To turn it off, open the tab again.', 'wpcredits-program-manager' );
+		}
+
+		// A way back the last Save ran that stopped before its end, while it is still owed (`way_back_stop()`): why, as
+		// the record's warning at its box, and in an error summary of its own whose link leads to that box, headed in
+		// the stops' own words. The box is already unticked, so the summary of answers that need a change does not
+		// count it; the record was saved off, so it is no setting kept as stored, and the summary of those does not
+		// either.
+		$stopped = self::way_back_stop( $scope );
+		$stop    = '' !== $stopped ? array( 'people_on_site' => $stopped ) : array();
+
 		WPCPM_Settings_Rows::reset_marks();
 		WPCPM_Settings_Rows::mark( $kept['problems'], $kept['values'] );
 		WPCPM_Settings_Rows::mark( $warnings, array() );
+
+		if ( array() !== $stop ) {
+			WPCPM_Settings_Rows::mark( $stop, array() );
+		}
 
 		ob_start();
 		call_user_func_array( $draw, $draw_args );
@@ -1016,6 +1220,14 @@ class WPCPM_Settings_Screen {
 
 		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::summary().
 		echo WPCPM_Form_Errors::summary( $kept['problems'], WPCPM_Settings_Rows::drawn_labels(), array( 'class' => WPCPM_Form_Errors::ADMIN_CLASS ) );
+		echo WPCPM_Form_Errors::summary(
+			$stop,
+			WPCPM_Settings_Rows::drawn_labels(),
+			array(
+				'class'   => WPCPM_Form_Errors::ADMIN_CLASS,
+				'heading' => __( 'The way back is not finished', 'wpcredits-program-manager' ),
+			)
+		);
 		echo WPCPM_Form_Errors::summary(
 			$warnings,
 			WPCPM_Settings_Rows::drawn_labels(),
@@ -1166,7 +1378,7 @@ class WPCPM_Settings_Screen {
 			'api_token',
 			__( 'Personal Access Token', 'wpcredits-program-manager' ),
 			WPCPM_Settings::masked_token(),
-			__( 'Stored in the database and never sent to the browser - leave blank to keep the current token.', 'wpcredits-program-manager' ),
+			__( 'Stored in the database and never sent to the browser; leave blank to keep the current token.', 'wpcredits-program-manager' ),
 			'password'
 		);
 
@@ -1183,7 +1395,9 @@ class WPCPM_Settings_Screen {
 
 		$this->render_scopes_row();
 
-		WPCPM_Settings_Rows::select_row( 'base_id', __( 'Base ID', 'wpcredits-program-manager' ), $settings['base_id'], WPCPM_Settings_Choices::named_ids( WPCPM_Settings_Choices::bases() ), '', WPCPM_Settings_Rows::typed( 'id', WPCPM_Settings_Choices::why_empty( 'bases' ) ) );
+		$fixed = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && ! empty( $settings['institutions_on_site'] );
+
+		WPCPM_Settings_Rows::select_row( 'base_id', __( 'Base ID', 'wpcredits-program-manager' ), $settings['base_id'], $fixed ? array() : WPCPM_Settings_Choices::named_ids( WPCPM_Settings_Choices::bases() ), '', $fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'id', WPCPM_Settings_Choices::why_empty( 'bases' ) ) );
 
 		$this->close_section();
 
@@ -1195,8 +1409,8 @@ class WPCPM_Settings_Screen {
 
 		// Each table is chosen from the base's own, its ID beside its name, and each name column from
 		// its own table's columns: the values posted are the IDs and names that were typed here before.
-		$tables = WPCPM_Settings_Choices::named_ids( WPCPM_Settings_Choices::tables() );
-		$by_id  = WPCPM_Settings_Rows::typed( 'id', WPCPM_Settings_Choices::why_empty( 'tables' ) );
+		$tables = $fixed ? array() : WPCPM_Settings_Choices::named_ids( WPCPM_Settings_Choices::tables() );
+		$by_id  = $fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'id', WPCPM_Settings_Choices::why_empty( 'tables' ) );
 
 		WPCPM_Settings_Rows::select_row( 'mentors_table', __( 'Mentors table', 'wpcredits-program-manager' ), $settings['mentors_table'], $tables, '', $by_id );
 		WPCPM_Settings_Rows::select_row( 'reports_table', __( 'Students Reports table', 'wpcredits-program-manager' ), $settings['reports_table'], $tables, __( 'Holds the internship dates, links and contribution team shown on the mentor page.', 'wpcredits-program-manager' ), $by_id );
@@ -1206,16 +1420,16 @@ class WPCPM_Settings_Screen {
 			'institutions_name_field',
 			__( 'Institutions name column', 'wpcredits-program-manager' ),
 			$settings['institutions_name_field'],
-			self::name_columns( $settings['institutions_table'] ),
+			$fixed ? array() : self::name_columns( $settings['institutions_table'] ),
 			__( 'The institutions sync reads each institution\'s name from it; the mentors sync uses it only when the token lacks <code>schema.bases:read</code>.', 'wpcredits-program-manager' ),
-			WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['institutions_table'] ) )
+			$fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['institutions_table'] ) )
 		);
 		WPCPM_Settings_Rows::select_row( 'teams_table', __( 'Contribution areas table', 'wpcredits-program-manager' ), $settings['teams_table'], $tables, '', $by_id );
-		WPCPM_Settings_Rows::select_row( 'teams_name_field', __( 'Contribution areas name column', 'wpcredits-program-manager' ), $settings['teams_name_field'], WPCPM_Settings_Choices::columns( $settings['teams_table'] ), '', WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['teams_table'] ) ) );
+		WPCPM_Settings_Rows::select_row( 'teams_name_field', __( 'Contribution areas name column', 'wpcredits-program-manager' ), $settings['teams_name_field'], $fixed ? array() : WPCPM_Settings_Choices::columns( $settings['teams_table'] ), '', $fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['teams_table'] ) ) );
 		WPCPM_Settings_Rows::select_row( 'tutors_table', __( 'Tutors table', 'wpcredits-program-manager' ), $settings['tutors_table'], $tables, __( 'Read only by the seed command, which copies each school\'s tutors to this site; schools keep their tutors here.', 'wpcredits-program-manager' ), $by_id );
 		WPCPM_Settings_Rows::select_row( 'feedback_table', __( 'Feedback table', 'wpcredits-program-manager' ), $settings['feedback_table'], $tables, __( 'Where the students\' survey answers are written: one row per student, with a column per question.', 'wpcredits-program-manager' ), $by_id );
 		WPCPM_Settings_Rows::select_row( 'countries_table', __( 'Countries table', 'wpcredits-program-manager' ), $settings['countries_table'], $tables, __( 'Read for the name of each institution\'s country, and for its contact until any area is set under Areas of responsibility.', 'wpcredits-program-manager' ), $by_id );
-		WPCPM_Settings_Rows::select_row( 'countries_name_field', __( 'Countries name column', 'wpcredits-program-manager' ), $settings['countries_name_field'], self::name_columns( $settings['countries_table'] ), __( 'The column of the Countries table that holds each country\'s name.', 'wpcredits-program-manager' ), WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['countries_table'] ) ) );
+		WPCPM_Settings_Rows::select_row( 'countries_name_field', __( 'Countries name column', 'wpcredits-program-manager' ), $settings['countries_name_field'], $fixed ? array() : self::name_columns( $settings['countries_table'] ), __( 'The column of the Countries table that holds each country\'s name.', 'wpcredits-program-manager' ), $fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['countries_table'] ) ) );
 
 		$this->close_section();
 	}
@@ -2217,7 +2431,7 @@ class WPCPM_Settings_Screen {
 	 * @param array $settings Current settings.
 	 */
 	private function render_tab_security( array $settings ) {
-		$this->render_two_factor_settings( $settings );
+		$this->render_two_factor_settings();
 		$this->render_mcp_settings( $settings );
 	}
 
@@ -2232,10 +2446,8 @@ class WPCPM_Settings_Screen {
 	 * every box still sends the key. Without it an all-unticked save would look like "the form
 	 * did not render this" and `WPCPM_Settings::save()` would leave the old policy in place,
 	 * which is the one shape a security setting must not have.
-	 *
-	 * @param array $settings Current settings.
 	 */
-	private function render_two_factor_settings( array $settings ) {
+	private function render_two_factor_settings() {
 		$status   = WPCPM_Two_Factor::status();
 		$required = WPCPM_Two_Factor::required_roles();
 
@@ -2417,7 +2629,7 @@ class WPCPM_Settings_Screen {
 		echo '</fieldset>';
 		printf(
 			'<p class="description">%s</p>',
-			esc_html__( 'Each person creates their own application password on their profile, with a name that begins with Claude, for example "Claude - laptop".', 'wpcredits-program-manager' )
+			esc_html__( 'Each person creates their own application password on their profile, with a name that begins with Claude, for example "Claude laptop".', 'wpcredits-program-manager' )
 		);
 		WPCPM_Settings_Rows::close_row( $who, __( 'A password with any other name does not open this address, and a password named this way opens nothing else.', 'wpcredits-program-manager' ) );
 
@@ -2745,6 +2957,55 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
+	 * What the record's row says of the way back: that one was cut short and how to finish it (a Save with the box
+	 * unticked, or the setting's command), the record on or off, since one killed before its setting's write leaves it
+	 * on; nothing while the last Save's stop proper is drawn at the row, which says how to finish it (a Save's refusal
+	 * drawn there says only why it did nothing, so the line follows it). While the record is off,
+	 * else, that the setting was turned off outside the switch and how to finish the way back it is owed; else, after a
+	 * completed one, when the record went back to Airtable and how many accounts it kept, read from the newest sitting
+	 * it set aside, in the Watch card's UTC form. '' when there is nothing to say, or where the switch or that card is
+	 * not loaded.
+	 *
+	 * @param bool $on      Whether the record is on.
+	 * @param bool $stopped Whether the last Save's stop proper is drawn at the row (`way_back_stop()`), whose sentence
+	 *                      says how to finish the way back; false for a Save's refusal routed there.
+	 * @return string
+	 */
+	private static function way_back_line( $on, $stopped = false ) {
+		if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
+			return '';
+		}
+
+		if ( WPCPM_People_Switch::cut_short() ) {
+			return $stopped ? '' : __( 'A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.', 'wpcredits-program-manager' );
+		}
+
+		if ( $on ) {
+			return '';
+		}
+
+		if ( WPCPM_People_Switch::turned_off_outside() ) {
+			return __( 'The setting was turned off outside the switch, so the way back is not finished. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it.', 'wpcredits-program-manager' );
+		}
+
+		$earlier = WPCPM_People_Switch::earlier();
+		$newest  = array() === $earlier ? array() : end( $earlier );
+		$at      = isset( $newest['back']['at'] ) ? (int) $newest['back']['at'] : 0;
+		$kept    = isset( $newest['back']['kept'] ) ? (int) $newest['back']['kept'] : 0;
+
+		if ( $at <= 0 || ! class_exists( 'WPCPM_People_Move_Card' ) ) {
+			return '';
+		}
+
+		return sprintf(
+			/* translators: 1: when the record went back to Airtable, as "Monday 28 December, 02:30 UTC", 2: how many accounts the way back kept. */
+			_n( 'The record went back to Airtable on %1$s. Account kept: %2$d.', 'The record went back to Airtable on %1$s. Accounts kept: %2$d.', $kept, 'wpcredits-program-manager' ),
+			WPCPM_People_Move_Card::utc( $at ),
+			$kept
+		);
+	}
+
+	/**
 	 * The Advanced tab: the settings that had no control on any screen, which change rarely and
 	 * whose defaults suit almost every site.
 	 *
@@ -2792,6 +3053,72 @@ class WPCPM_Settings_Screen {
 			array(
 				__( 'No page reads that record until the move; the Watch view\'s card Students and mentors move shows what each fill found.', 'wpcredits-program-manager' ),
 				__( 'Off, the syncs read Airtable as they do now and fill nothing.', 'wpcredits-program-manager' ),
+			)
+		);
+
+		// Which side keeps the record of students and mentors (Students and mentors off Airtable, release 2), drawn as the
+		// two rows above are. It is turned on by the switch's command on the day of the move and never by this box, so a
+		// Save that ticks it is refused with the command's sentence; unticked, it is the way back. A sentence the last
+		// Save kept for it (that refusal, or that it was left on) is drawn at the box, which then carries the id the
+		// summary leads to; with none, the row is as it always was. While the site keeps the record, the time the switch
+		// turned it on, once the switch has stamped it, in the Watch card's UTC form, or "the switch" where that card is
+		// not loaded. Then what a way back did or is owed (`way_back_line()`), when there is anything to say, and what
+		// the last Save's way back said after its counts, as a short list.
+		$people = __( 'Students\' and mentors\' record', 'wpcredits-program-manager' );
+		$notes  = WPCPM_Settings_Rows::control_notes( 'people_on_site', $people );
+
+		printf(
+			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox"%5$s name="people_on_site" value="1"%2$s> %3$s</label>%6$s<p class="description">%4$s</p>',
+			esc_html( $people ),
+			checked( ! empty( $settings['people_on_site'] ), true, false ),
+			esc_html__( 'The site keeps the record', 'wpcredits-program-manager' ),
+			esc_html__( 'Turned on with wp wpcredits people_switch on the day of the move.', 'wpcredits-program-manager' ),
+			$notes['marked'] ? ' id="wpcpm-people_on_site"' . $notes['attrs'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
+			$notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
+		);
+
+		// The mode is asked of its one reader, which a suite that loads this screen alone does not load.
+		$since = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People_Switch::switched_at() : 0;
+
+		if ( $since > 0 ) {
+			printf(
+				'<p class="description">%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: the time the record was turned on, as "Monday 28 December, 02:05 UTC", or "the switch". */
+						__( 'On since %s.', 'wpcredits-program-manager' ),
+						class_exists( 'WPCPM_People_Move_Card' ) ? WPCPM_People_Move_Card::utc( $since ) : __( 'the switch', 'wpcredits-program-manager' )
+					)
+				)
+			);
+		}
+
+		// A stop proper says how to finish the way back, so the cut-short line would say it again; a Save's refusal routed
+		// to the stop says only why that Save did nothing, so the line follows it.
+		$stop_says_how = '' !== self::way_back_stop( 'advanced' ) && ! self::way_back_said( 'advanced' )['refused'];
+		$went_back     = class_exists( 'WPCPM_People' ) ? self::way_back_line( WPCPM_People::on_site(), $stop_says_how ) : '';
+
+		if ( '' !== $went_back ) {
+			printf( '<p class="description">%s</p>', esc_html( $went_back ) );
+		}
+
+		$way_back = self::way_back_said( 'advanced' );
+
+		if ( array() !== $way_back['lines'] ) {
+			echo '<ul class="description">';
+
+			foreach ( $way_back['lines'] as $line ) {
+				printf( '<li>%s</li>', esc_html( $line ) );
+			}
+
+			echo '</ul>';
+		}
+
+		WPCPM_Settings_Rows::close_row(
+			$people,
+			array(
+				__( 'From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails.', 'wpcredits-program-manager' ),
+				__( 'Off, the syncs read Airtable again and rewrite the site\'s copies.', 'wpcredits-program-manager' ),
 			)
 		);
 

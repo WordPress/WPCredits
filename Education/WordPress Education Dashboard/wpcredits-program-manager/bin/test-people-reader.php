@@ -759,7 +759,6 @@ $asked = array(
 	'program_row( 11 )'       => array( 'program_row', 11 ),
 	'enrollments_of( 17 )'    => array( 'enrollments_of', 17 ),
 	'enrollment( A\'s key )'  => array( 'enrollment', 'recREPORTA0000001' ),
-	'user_for_key( M\'s key )' => array( 'user_for_key', 'recMENTORA0000001' ),
 	'mentor_card( 12 )'       => array( 'mentor_card', 12 ),
 	'mentees_of( 21 )'        => array( 'mentees_of', 21 ),
 	'roster_rows( School A )' => array( 'roster_rows', $school_a ),
@@ -781,6 +780,9 @@ $asked = array(
 	'is_mentor( 32 )'           => array( 'is_mentor', 32 ),
 	'mentor( Mentor N )'        => array( 'mentor', 'recMENTORN0000001' ),
 );
+// A mentor's key: the copies know no student by it, and from release 2 the record answers no mentor's account for it
+// either, so the two agree on null and the check is made here, not in the loop.
+ck( 'user_for_key( M\'s key ) given no source is the copies\' answer, null, and so is the record\'s: a mentor key answers no account', array( user_id_of( WPCPM_People::user_for_key( 'recMENTORA0000001' ) ), user_id_of( WPCPM_People::user_for_key( 'recMENTORA0000001', 'copies' ) ), user_id_of( WPCPM_People::user_for_key( 'recMENTORA0000001', 'record' ) ) ), array( null, null, null ) );
 foreach ( $asked as $label => $call ) {
 	$method = array_shift( $call );
 	$plain  = call_user_func_array( array( 'WPCPM_People', $method ), $call );
@@ -812,7 +814,7 @@ ck( 'mentees_of( record ) of an inactive mentor is array(), though mentees_for()
 ck( 'mentees_of( record ) is array() for a removed record, a role with no record, a student and nobody', array( WPCPM_People::mentees_of( 31, 'record' ), WPCPM_People::mentees_of( 30, 'record' ), WPCPM_People::mentees_of( 11, 'record' ), WPCPM_People::mentees_of( 0, 'record' ) ), array( array(), array(), array(), array() ) );
 
 // roster_rows(): the views' rows for the school.
-ck( 'roster_rows( record ) is roster_rows_for(): School A\'s one row, keyed by the Students ID', array( WPCPM_People::roster_rows( $school_a, 'record' ) === WPCPM_People_Views::roster_rows_for( $school_a ), array_keys( WPCPM_People::roster_rows( $school_a, 'record' ) ), WPCPM_People::roster_rows( 'not an ID', 'record' ) ), array( true, array( 'recSTUDENTA000001' ), array() ) );
+ck( 'roster_rows( record ) is roster_rows_for(): School A\'s one row, keyed by the enrollment\'s key', array( WPCPM_People::roster_rows( $school_a, 'record' ) === WPCPM_People_Views::roster_rows_for( $school_a ), array_keys( WPCPM_People::roster_rows( $school_a, 'record' ) ), WPCPM_People::roster_rows( 'not an ID', 'record' ) ), array( true, array( 'recREPORTA0000001' ), array() ) );
 
 // enrollments_of() and enrollment(): get()'s fields, with what release 1 holds back taken out.
 $keys_of = static function ( $rows ) {
@@ -834,16 +836,16 @@ ck( 'every other field is get()\'s value', array_diff_key( (array) WPCPM_People:
 ck( 'enrollment( record ) by an old Students ID answers the enrollment (A3\'s lookup); by its key; a key with spaces is trimmed, as the copies trim', array( WPCPM_People::enrollment( 'recSTUDENTA000001', 'record' )['post_id'], WPCPM_People::enrollment( 'recREPORTA0000001', 'record' )['post_id'], WPCPM_People::enrollment( ' recREPORTA0000001 ', 'record' )['post_id'] ), array( $e_a, $e_a, $e_a ) );
 ck( 'enrollment( record ) is null for a removed one, a key nobody holds, \'\', a number and null', array( WPCPM_People::enrollment( 'recREPORTR0000001', 'record' ), WPCPM_People::enrollment( 'recNOBODY00000001', 'record' ), WPCPM_People::enrollment( '', 'record' ), WPCPM_People::enrollment( 5, 'record' ), WPCPM_People::enrollment( null, 'record' ) ), array( null, null, null, null, null ) );
 
-// user_for_key(): the enrollment's author, else the mentor record's.
+// user_for_key(): the enrollment's author, and nothing else: a mentor key answers null.
 ck(
-	'user_for_key( record ): the author of the enrollment by a Students ID or its key (trimmed, as the copies trim), of a mentor record by its key; null for an enrollment held by address, an author that is gone, a removed one, nothing',
+	'user_for_key( record ): the author of the enrollment by a Students ID or its key (trimmed, as the copies trim); null for a live mentor record\'s key, an enrollment held by address, an author that is gone, a removed one, nothing',
 	array_map(
 		static function ( $key ) {
 			return user_id_of( WPCPM_People::user_for_key( $key, 'record' ) );
 		},
 		array( 'recSTUDENTA000001', 'recREPORTA0000001', ' recSTUDENTA000001 ', 'recMENTORA0000001', 'recREPORTK0000001', 'recSTUDENTK000001', 'recREPORTL0000001', 'recREPORTR0000001', 'recMENTORR0000001', 'recNOBODY00000001', '', 5, null )
 	),
-	array( 11, 11, 11, 21, null, null, null, null, null, null, null, null, null )
+	array( 11, 11, 11, null, null, null, null, null, null, null, null, null, null )
 );
 
 // is_student() and is_mentor(): who the record says reaches each dashboard.
@@ -937,9 +939,9 @@ foreach ( array( array( 'program_row', 11 ), array( 'mentor_card', 11 ), array( 
 	$made[] = $method . ' ' . $fresh . '/' . post_queries_since();
 }
 ck(
-	'the queries of each record answer, first and again: by_person() and the two lookups of the card for a program row or a card, one by_person() for a list of enrollments or a yes or no, up to three find_by_key() for an old ID (and one more for a mentor key), one for_user() and the enrollments\' scan once for a list of mentees (none for an inactive mentor), the two scans once for a roster, the mentors or a count',
+	'the queries of each record answer, first and again: by_person() and the two lookups of the card for a program row or a card, one by_person() for a list of enrollments or a yes or no, up to three find_by_key() for an old ID or a mentor key (no mentor record looked up), one for_user() and the enrollments\' scan once for a list of mentees (none for an inactive mentor), the two scans once for a roster, the mentors or a count',
 	$made,
-	array( 'program_row 3/3', 'mentor_card 3/3', 'enrollments_of 1/1', 'enrollment 1/1', 'enrollment 3/3', 'user_for_key 3/3', 'user_for_key 4/4', 'mentees_of 2/1', 'mentees_of 1/1', 'roster_rows 2/0', 'is_student 1/1', 'is_mentor 1/1', 'mentor 1/1', 'mentors 2/0', 'counts_by_state 2/0', 'counts_by_status 2/0' )
+	array( 'program_row 3/3', 'mentor_card 3/3', 'enrollments_of 1/1', 'enrollment 1/1', 'enrollment 3/3', 'user_for_key 3/3', 'user_for_key 3/3', 'mentees_of 2/1', 'mentees_of 1/1', 'roster_rows 2/0', 'is_student 1/1', 'is_mentor 1/1', 'mentor 1/1', 'mentors 2/0', 'counts_by_state 2/0', 'counts_by_status 2/0' )
 );
 
 // The doors ask the reader first: with the setting on, which nothing does in release 1, they answer the record's.
@@ -1051,6 +1053,9 @@ $e_f  = rec_enrollment(
 
 // The copies' counts are read once a request; this case adds two program rows, so the cache is emptied first.
 $counts_cache = new ReflectionProperty( 'WPCPM_Students_Sync', 'counts' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$counts_cache->setAccessible( true );
+}
 $counts_cache->setValue( null, null );
 
 $both = static function ( $method, array $args ) {
@@ -1068,7 +1073,10 @@ $agree( 'mentor_card(): Student E\'s', 'mentor_card', array( 15 ), $card_e );
 $agree( 'mentor_card(): Student F\'s', 'mentor_card', array( 16 ), $card_f );
 $agree( 'mentees_of(): Mentor E\'s', 'mentees_of', array( 25 ), array( $row_e ) );
 $agree( 'mentees_of(): Mentor F\'s', 'mentees_of', array( 26 ), array( $row_f ) );
-$agree( 'roster_rows(): School B\'s', 'roster_rows', array( $school_b ), array( 'recSTUDENTE000001' => $roster_e, 'recSTUDENTF000001' => $roster_f ) );
+// The record files a row by its enrollment's key, the copies by the Students ID it came from: else the same rows.
+$roster_e_record = array_replace( $roster_e, array( 'record_id' => 'recREPORTE0000001' ) );
+$roster_f_record = array_replace( $roster_f, array( 'record_id' => 'recREPORTF0000001' ) );
+ck( 'roster_rows(): School B\'s, the copies\' rows, each filed and named by its enrollment\'s key in the record', $both( 'roster_rows', array( $school_b ) ), array( array( 'recSTUDENTE000001' => $roster_e, 'recSTUDENTF000001' => $roster_f ), array( 'recREPORTE0000001' => $roster_e_record, 'recREPORTF0000001' => $roster_f_record ) ) );
 $agree( 'user_for_key(): Student E\'s key', 'user_for_key', array( 'recREPORTE0000001' ), 15 );
 $agree( 'user_for_key(): Student F\'s key', 'user_for_key', array( 'recREPORTF0000001' ), 16 );
 foreach ( array( 15, 16 ) as $user ) {
@@ -1109,7 +1117,7 @@ ck( 'mentees_of( record ) of Mentor E is its copy less Student E', array( $both(
 ck( 'mentees_of( record ) of Mentor F is its copy and Student E, in the sync\'s order', array( $both( 'mentees_of', array( 26 ) ) ), array( array( array( $row_f ), $moved ) ) );
 ck( 'program_row( record ) of Student E still equals its copy: the program row holds no mentor', $both( 'program_row', array( 15 ) ), array( $program_e, $program_e ) );
 ck( 'mentor_card( record ) of Student E is Mentor F\'s card, the copy still Mentor E\'s: the one place the student\'s side shows the mentor', $both( 'mentor_card', array( 15 ) ), array( $card_e, $card_f ) );
-ck( 'roster_rows( record ) differs on Student E\'s mentor name alone', $both( 'roster_rows', array( $school_b ) ), array( array( 'recSTUDENTE000001' => $roster_e, 'recSTUDENTF000001' => $roster_f ), array( 'recSTUDENTE000001' => array_replace( $roster_e, array( 'mentor_name' => 'Mentor F' ) ),'recSTUDENTF000001' => $roster_f ) ) );
+ck( 'roster_rows( record ) differs on Student E\'s mentor name alone', $both( 'roster_rows', array( $school_b ) ), array( array( 'recSTUDENTE000001' => $roster_e, 'recSTUDENTF000001' => $roster_f ), array( 'recREPORTE0000001' => array_replace( $roster_e_record, array( 'mentor_name' => 'Mentor F' ) ),'recREPORTF0000001' => $roster_f_record ) ) );
 rec_set( $e_e, WPCPM_Enrollments::META_MENTOR, 'recMENTORE0000001' );
 
 unset( $GLOBALS['users'][15], $GLOBALS['users'][16], $GLOBALS['users'][25], $GLOBALS['users'][26], $GLOBALS['umeta'][15], $GLOBALS['umeta'][16], $GLOBALS['umeta'][25], $GLOBALS['umeta'][26] );
@@ -1120,7 +1128,7 @@ echo "\n=== The public face (4.7) ===\n";
 $class = new ReflectionClass( 'WPCPM_People' );
 ck( 'a final class', $class->isFinal(), true );
 ck( 'its public constants are 4.7\'s three, and any other is private', array_values( array_map( static function ( $c ) { return $c->getName(); }, array_filter( $class->getReflectionConstants(), static function ( $c ) { return $c->isPublic(); } ) ) ), array( 'SETTING', 'SOURCE_COPIES', 'SOURCE_RECORD' ) );
-ck( 'it has no property', $class->getProperties(), array() );
+ck( 'only private static deletion tokens are stored', array_map( static function ( $property ) { return array( $property->getName(), $property->isPrivate(), $property->isStatic() ); }, $class->getProperties() ), array( array( 'deletion_guards', true, true ) ) );
 $face = array();
 foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 	$params = array();
@@ -1128,10 +1136,10 @@ foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 		$params[] = '$' . $param->getName() . ( $param->isDefaultValueAvailable() ? ' = ' . var_export( $param->getDefaultValue(), true ) : '' );
 	}
 	$type   = $method->getReturnType();
-	$face[] = ( $method->isStatic() ? 'static ' : '' ) . $method->getName() . '( ' . implode( ', ', $params ) . ' ): ' . ( null === $type ? 'none' : ( $type->allowsNull() && 'null' !== (string) $type && 0 !== strpos( (string) $type, '?' ) ? '?' : '' ) . (string) $type );
+	$face[] = ( $method->isStatic() ? 'static ' : '' ) . $method->getName() . '( ' . implode( ', ', $params ) . ' ): ' . ( null === $type ? 'none' : ( $type->allowsNull() && 'null' !== $type->getName() ? '?' : '' ) . $type->getName() );
 }
 ck(
-	'its public methods are 4.7\'s, with their parameters and return types, in its order',
+	'its public methods are 4.7\'s and the listener of an account\'s deletion, with their parameters and return types, in its order',
 	$face,
 	array(
 		'static on_site(  ): bool',
@@ -1149,6 +1157,14 @@ ck(
 		'static mentors( $state = \'\', $source = \'\' ): array',
 		'static counts_by_state( $source = \'\' ): array',
 		'static counts_by_status( $source = \'\' ): array',
+		'static has_card( $user, $source = \'\' ): bool',
+		'static access_of( $key, $viewer = NULL ): string',
+		'static may_turn_on( $options = array (
+) ): none',
+		'static init(  ): void',
+		'static on_account_deleted( $user_id, $reassign = NULL, $user = NULL ): void',
+		'static after_account_deleted( $user_id ): void',
+		'static release_deletion_guards(  ): void',
 	)
 );
 ck(
@@ -1209,6 +1225,30 @@ foreach ( $doors as $door ) {
 	ck( $copy . '() holds a body, and names neither WPCPM_People nor a door', array( '' !== $body, false !== strpos( $body, 'WPCPM_People' ), (bool) preg_match( '/::(get_program|get_mentor|user_for_record|counts_by_status|get_mentees)\s*\(/', $body ) ), array( true, false, false ) );
 }
 $people_code = preg_replace( '#/\*.*?\*/|//[^\n]*#s', '', $people_src );
+
+// The one listener, read apart: it hands an account's deletion to the stores' writers, so the reader's pins below are
+// of the class without it, and its own calls are pinned here.
+$listener_code = '';
+foreach ( array( 'init', 'on_account_deleted', 'after_account_deleted', 'release_deletion_guards' ) as $listener ) {
+	if ( preg_match( '/public static function ' . $listener . '\s*\([^)]*\)[^{]*\{/', $people_code, $m, PREG_OFFSET_CAPTURE ) ) {
+		$from = $m[0][1];
+		$body = body_of( substr( $people_code, $from ), $listener );
+		$to   = strpos( $people_code, $body, $from ) + strlen( $body );
+		$to   = strpos( $people_code, '}', $to ) + 1;
+
+		$listener_code .= substr( $people_code, $from, $to - $from ) . "\n";
+		$people_code    = substr( $people_code, 0, $from ) . substr( $people_code, $to );
+	}
+}
+preg_match_all( '/(WPCPM_[A-Za-z_]+)::([a-z_]+)\s*\(/', $listener_code, $listener_called, PREG_SET_ORDER );
+$listener_calls = array();
+foreach ( $listener_called as $call ) {
+	$listener_calls[ $call[1] . '::' . $call[2] ] = true;
+}
+$listener_calls = array_keys( $listener_calls );
+sort( $listener_calls );
+ck( 'the listener of an account\'s deletion asks the freeze and the views\' batch, and reads each mentor record and calls the coordinated release, and nothing else of the plugin', $listener_calls, array( 'WPCPM_Enrollments::account_guard_name', 'WPCPM_Enrollments::release_account', 'WPCPM_Lock::release', 'WPCPM_Lock::take', 'WPCPM_Mentor_Records::get', 'WPCPM_People_Freeze::holds', 'WPCPM_People_Keys::is_mentor_key', 'WPCPM_People_Views::batch' ) );
+ck( 'init() hooks deletion and its cleanup', body_of( $listener_code, 'init' ), "add_action( 'delete_user', array( __CLASS__, 'on_account_deleted' ), 5, 3 );\n\t\tadd_action( 'deleted_user', array( __CLASS__, 'after_account_deleted' ), 5, 1 );\n\t\tadd_action( 'shutdown', array( __CLASS__, 'release_deletion_guards' ), 5 );" );
 preg_match_all( '/(WPCPM_[A-Za-z_]+)::([a-z_]+)\s*\(/', $people_code, $called, PREG_SET_ORDER );
 $calls = array();
 foreach ( $called as $call ) {
@@ -1219,12 +1259,82 @@ sort( $calls );
 ck(
 	'the reader calls the copy readers and the copies\' own readers, the record\'s readers and the views\' builders, never a door or a writer',
 	$calls,
-	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::build_list', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
+	array( 'WPCPM_Enrollment_States::airtable_words', 'WPCPM_Enrollment_States::from_airtable', 'WPCPM_Enrollment_States::is_current', 'WPCPM_Enrollment_States::states', 'WPCPM_Enrollments::by_person', 'WPCPM_Enrollments::find_by_key', 'WPCPM_Enrollments::get', 'WPCPM_Mentor_Records::find_by_key', 'WPCPM_Mentor_Records::for_user', 'WPCPM_Mentor_Records::get', 'WPCPM_Mentors_Dashboard::all_mentors', 'WPCPM_Mentors_Dashboard::is_mentor', 'WPCPM_Mentors_Dashboard::mentees_copy', 'WPCPM_People_Guard::facts', 'WPCPM_People_Guard::judge', 'WPCPM_People_Views::account_keys_for', 'WPCPM_People_Views::build_list', 'WPCPM_People_Views::list_view', 'WPCPM_People_Views::mentees_for', 'WPCPM_People_Views::roster_rows_for', 'WPCPM_Roles::resolve_user', 'WPCPM_Roster_Index::rows', 'WPCPM_Settings::get_value', 'WPCPM_Students_Dashboard::is_student', 'WPCPM_Students_Sync::counts_copy', 'WPCPM_Students_Sync::mentor_copy', 'WPCPM_Students_Sync::program_copy', 'WPCPM_Students_Sync::record_copy_user', 'WPCPM_Tracks::live' )
 );
 ck( 'and none of those is a door, a view\'s writer, the stored list\'s writer, or a lookup by address', (bool) preg_match( '/::(get_program|get_mentor|user_for_record|counts_by_status|get_mentees|write_[a-z_]+|by_email|current_of)\s*\(/', $people_code ), false );
 ck( 'and it writes nothing: no update, add or delete call, no mail, no Airtable request', (bool) preg_match( '/\b(update_|add_|delete_|wp_mail|wp_insert|wp_update|WPCPM_Airtable)/', $people_code ), false );
 ck( 'its source declares three constants without a visibility, 4.7\'s, and every other one private const', array( preg_match_all( '/^\s*const\s/m', $people_code ), preg_match_all( '/^\s*(public|protected)\s+const\s/m', $people_code ) ), array( 3, 0 ) );
 ck( 'no dash a copy rule refuses, in the class or this suite', (bool) preg_match( '/\x{2014}|\x{2013}/u', $people_src . file_get_contents( __FILE__ ) ), false );
+
+echo "\n=== has_card() and access_of() (release 2) ===\n";
+
+// A school's member is told apart by the record ID on the account; the class is stood in when this suite has not
+// loaded it, declared here so nothing before this point sees it.
+if ( ! class_exists( 'WPCPM_Institution_Members' ) ) {
+	class WPCPM_Institution_Members {
+		const META_RECORD_ID = 'wpcpm_institution_record_id';
+	}
+}
+
+/** Whether an account holds a capability: the suite's own grants, by account. */
+function user_can( $user, $capability ) {
+	$id = is_object( $user ) ? (int) $user->ID : (int) $user;
+	return in_array( $capability, $GLOBALS['caps'][ $id ] ?? array(), true );
+}
+
+$has_card = static function ( $user, $source = '' ) {
+	return method_exists( 'WPCPM_People', 'has_card' ) ? WPCPM_People::has_card( $user, $source ) : 'no has_card()';
+};
+$access_of = static function ( $key, $viewer = null ) {
+	return method_exists( 'WPCPM_People', 'access_of' ) ? WPCPM_People::access_of( $key, $viewer ) : 'no access_of()';
+};
+
+// The accounts of the record's states: one enrollment each.
+$GLOBALS['opts'][ $opt ] = array( 'people_on_site' => false );
+$card_states = array( 'registered', 'enrolled', 'paused', 'pending', 'graduated', 'dropped_out', 'not_moving_forward', 'failed', 'spam' );
+$card_users  = array();
+foreach ( $card_states as $i => $card_state ) {
+	$card_user                      = 60 + $i;
+	$GLOBALS['users'][ $card_user ] = new WP_User( $card_user, 'Student S' . $i, 'student.s' . $i . '@example.test', array( 'subscriber' ) );
+	$card_users[ $card_state ]      = $card_user;
+	rec_enrollment( $card_user, array( 'key' => sprintf( 'recREPORTS%07d', $i ), 'name' => 'Student S' . $i, 'email' => 'student.s' . $i . '@example.test', 'state' => $card_state ) );
+}
+$GLOBALS['users'][70] = new WP_User( 70, 'Student V', 'student.v@example.test', array( 'subscriber' ) );
+rec_enrollment( 70, array( 'key' => 'recREPORTV0000001', 'name' => 'Student V', 'email' => 'student.v@example.test', 'state' => 'enrolled' ), array(), WPCPM_People_Keys::STATUS_REMOVED );
+
+ck( 'has_card() from the copies is is_student() for Student A, B and C', array( $has_card( 11, 'copies' ), $has_card( 12, 'copies' ), $has_card( 13, 'copies' ) ), array( WPCPM_Students_Dashboard::is_student( 11 ), WPCPM_Students_Dashboard::is_student( 12 ), WPCPM_Students_Dashboard::is_student( 13 ) ) );
+ck( 'and with the setting off and no source, the same', array( $has_card( 11 ), $has_card( 13 ), $has_card( 60 ) ), array( WPCPM_Students_Dashboard::is_student( 11 ), WPCPM_Students_Dashboard::is_student( 13 ), WPCPM_Students_Dashboard::is_student( 60 ) ) );
+$card_answers = array();
+foreach ( $card_users as $card_state => $card_user ) {
+	$card_answers[ $card_state ] = $has_card( $card_user, 'record' );
+}
+ck( 'has_card() from the record: true for the author of an enrollment at every state but Waiting for a decision and Spam', $card_answers, array( 'registered' => false, 'enrolled' => true, 'paused' => true, 'pending' => true, 'graduated' => true, 'dropped_out' => true, 'not_moving_forward' => true, 'failed' => true, 'spam' => false ) );
+ck( 'false for the author of a removed one alone, and for an account that does not exist (an author that is gone, nobody)', array( $has_card( 70, 'record' ), $has_card( 98, 'record' ), $has_card( 99, 'record' ) ), array( false, false, false ) );
+
+// access_of(): one enrollment of Student W with an accessibility need, Mentor A's.
+$access_text          = 'Rampă de acces';
+$GLOBALS['users'][71] = new WP_User( 71, 'Student W', 'student.w@example.test', array( 'subscriber' ) );
+$GLOBALS['users'][72] = new WP_User( 72, 'Administrator A', 'administrator.a@example.test', array( 'administrator' ) );
+$GLOBALS['users'][73] = new WP_User( 73, 'School Member A', 'member.a@example.test', array( 'wpcpm_institution' ) );
+$GLOBALS['caps'][72]  = array( WPCPM_Roles::CAP_MANAGE );
+$GLOBALS['caps'][73]  = array( WPCPM_Roles::CAP_MANAGE );
+$GLOBALS['umeta'][73] = array( WPCPM_Institution_Members::META_RECORD_ID => 'recSCHOOLA0000001' );
+$access_key           = 'recREPORTW0000001';
+rec_enrollment( 71, array( 'key' => $access_key, 'name' => 'Student W', 'email' => 'student.w@example.test', 'state' => 'enrolled', 'mentor' => 'recMENTORA0000001', 'access' => $access_text ) );
+ck( 'from the copies (the setting off), \'\' for every viewer, the enrollment\'s own account and an Administrator among them', array( $access_of( $access_key, 71 ), $access_of( $access_key, 72 ) ), array( '', '' ) );
+$GLOBALS['opts'][ $opt ] = array( 'people_on_site' => true );
+ck( 'access_of() from the record is read by the enrollment\'s own account, by the account of its mentor\'s active record and by an account that may manage the program', array( $access_of( $access_key, 71 ), $access_of( $access_key, 21 ), $access_of( $access_key, $GLOBALS['users'][72] ) ), array( $access_text, $access_text, $access_text ) );
+$GLOBALS['current'] = $GLOBALS['users'][71];
+ck( 'with no viewer given, the current account is the viewer', $access_of( $access_key ), $access_text );
+$GLOBALS['current'] = new WP_User( 0 );
+ck( 'and with nobody signed in, \'\'', $access_of( $access_key ), '' );
+ck( 'another student, a school\'s member who may manage the program, and an account that does not exist read \'\'', array( $access_of( $access_key, 12 ), $access_of( $access_key, 73 ), $access_of( $access_key, 99 ) ), array( '', '', '' ) );
+rec_set( $mr_a, WPCPM_Mentor_Records::FIELDS['state'], 'inactive' );
+ck( 'the mentor of an inactive record reads \'\'', $access_of( $access_key, 21 ), '' );
+rec_set( $mr_a, WPCPM_Mentor_Records::FIELDS['state'], 'active' );
+ck( 'a key no live enrollment holds reads \'\'', array( $access_of( 'recNOBODY00000001', 72 ), $access_of( 'recREPORTV0000001', 72 ) ), array( '', '' ) );
+ck( 'the answers of enrollment() and enrollments_of() still hold access \'\'', array( WPCPM_People::enrollment( $access_key, 'record' )['access'] ?? 'none', WPCPM_People::enrollments_of( 71, 'record' )[0]['access'] ?? 'none' ), array( '', '' ) );
+$GLOBALS['opts'][ $opt ] = array( 'people_on_site' => false );
 
 echo "\n=== The second process: the doors with the class left out ===\n";
 

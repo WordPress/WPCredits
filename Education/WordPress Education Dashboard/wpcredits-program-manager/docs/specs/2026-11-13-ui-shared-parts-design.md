@@ -231,11 +231,11 @@ The Sponsors Agreements tab, the member and invitation rows, and the same kind o
   `#c7d1ff` border, ink words, 600.
 - **Search field:** the field part, label over the box, 320px wide; a button beside it, 12px away, only where
   the search needs a submit.
-- **The bar:** the filter and the search on one row, the search at the right, bottoms aligned, gap 12px 24px,
-  16px above and 12px under. A filter keeps to one line: when it does not fit beside its search, the search
-  goes under it rather than the filter wrapping into two lines beside it (late rule; this replaces the
-  prototype's correction that let the filter wrap beside the search). A filter wider than the whole bar wraps
-  on its own lines. At 782px and under the search is under the filter at full width.
+- **The bar:** the filter on a line of its own and the search under it, 12px under, at the start of its line,
+  16px above and 12px under the bar, in every view and at every width (owner, 12 Dec 2026: this replaces the
+  first rule, the filter and the search on one row with the search at the right, which put the Mentors view's
+  search beside its three items and the Students view's under its seven). A filter wider than the whole bar
+  wraps on its own lines. At 782px and under the search is under the filter at full width.
 
 ### 2.10 Item header
 

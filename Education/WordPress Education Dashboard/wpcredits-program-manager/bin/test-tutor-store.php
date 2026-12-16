@@ -142,7 +142,7 @@ fresh_table();
 
 ck( 'a role outside the three is refused', WPCPM_Tutor_Store::add( 7, 'recA', 'system', 'x' ), 0 );
 ck( 'a user ID of 0 is refused', WPCPM_Tutor_Store::add( 0, 'recA', 'student', 'x' ), 0 );
-ck( 'and nothing was written', $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_turns' ), 0 );
+ck( 'and nothing was written', (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_turns' ), 0 );
 
 $a1 = WPCPM_Tutor_Store::add( 7, 'recA', 'student', 'What is a pull request?' );
 $a2 = WPCPM_Tutor_Store::add( 7, 'recA', 'tool', 'found 2 steps', array(), 'find_steps' );

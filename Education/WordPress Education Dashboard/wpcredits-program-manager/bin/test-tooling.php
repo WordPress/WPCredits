@@ -35,10 +35,12 @@
  * and the suite hung for two hours, twice.
  *
  * The last checks that the suites can run on PHP 7.4, the oldest PHP the plugin supports. A suite
- * that reaches a private or protected method through reflection has to make it accessible first
+ * that reaches a private or protected member through reflection has to make it accessible first
  * before PHP 8.1, which refuses the call otherwise; since 8.1 the step does nothing, so a suite
- * missing it passes on the PHP here and throws on 7.4, as three did until September 2026. There is
- * no PHP 7.4 here to run them on, so the suites' source is read for it.
+ * missing it passes on the PHP here and throws on 7.4, as three did until September 2026. The PHP
+ * here is newer, so the suites' source is read for it, by their tokens; a first reading by patterns
+ * let fourteen such calls through until December 2026, in four shapes it did not follow, so where
+ * the source cannot settle what a call reaches the reading now names the place.
  *
  * phpcs is stood in for rather than run: the real thing takes twelve seconds over this plugin
  * and is not installed everywhere, while what is under test is the script's arithmetic on the
@@ -802,95 +804,303 @@ ck( 'the template names no file under bin/, docs/, floorplan/ or a hidden folder
 echo "\n=== The suites on PHP 7.4 ===\n";
 
 /**
- * The private and protected members a plugin tree's suites reach through reflection without making
- * them accessible first, as "suite: Class::member".
+ * A file's tokens without whitespace and comments, as three lists: each token's kind, its text and
+ * its line.
  *
- * Read from the source: each `$name = new ReflectionMethod( 'Class', 'member' )`, or
- * `ReflectionProperty`, with the names written out; the member's visibility where the plugin
- * declares it, in the class's own file or, for a member the class takes from a trait, in the file
- * of a trait the class uses; and whether the suite invokes it, reads it or writes it through
- * `$name`, and calls `$name->setAccessible( true )`. A class the plugin does not declare is a
- * suite's own stand-in, and a public member needs no step.
+ * @param string $source PHP source.
+ * @return array{0:array,1:string[],2:int[]}
+ */
+function wpcpm_reflection_tokens( $source ) {
+	$ids   = array();
+	$texts = array();
+	$lines = array();
+	$line  = 1;
+
+	foreach ( token_get_all( $source ) as $token ) {
+		$id   = is_array( $token ) ? $token[0] : $token;
+		$line = is_array( $token ) ? $token[2] : $line;
+
+		if ( ! in_array( $id, array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_OPEN_TAG ), true ) ) {
+			$ids[]   = $id;
+			$texts[] = is_array( $token ) ? $token[1] : $token;
+			$lines[] = $line;
+		}
+	}
+
+	return array( $ids, $texts, $lines );
+}
+
+/**
+ * The classes and traits a plugin tree declares under includes/, read from their tokens: for each,
+ * its methods and properties ("method name" or "property name" => "public" or "hidden"), the traits
+ * it uses and the class it extends. Only what stands in the body itself counts, so a method's local
+ * variable is never taken for a property of the same name.
  *
  * @param string $plugin The plugin tree's root.
- * @return string[]
+ * @return array<string,array{members:array<string,string>,uses:string[],parent:string}>
  */
-function wpcpm_reflection_reaches( $plugin ) {
-	$declared = array();
-	$traits   = array();
-	$uses     = array();
-	$files    = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $plugin . '/includes', FilesystemIterator::SKIP_DOTS ) );
+function wpcpm_reflection_types( $plugin ) {
+	$types = array();
+	$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $plugin . '/includes', FilesystemIterator::SKIP_DOTS ) );
 
 	foreach ( $files as $file ) {
 		if ( '.php' !== substr( (string) $file, -4 ) ) {
 			continue;
 		}
 
-		$source = (string) file_get_contents( (string) $file );
+		list( $ids, $texts ) = wpcpm_reflection_tokens( (string) file_get_contents( (string) $file ) );
 
-		if ( preg_match_all( '/^trait (\w+)/m', $source, $found ) ) {
-			foreach ( $found[1] as $trait ) {
-				$traits[ $trait ] = (string) $file;
-			}
-		}
+		// Each open brace, with the class or trait whose body it opens, or '' for any other.
+		$braces    = array();
+		$pending   = '';
+		$modifiers = array();
 
-		if ( preg_match_all( '/^(?:abstract |final )?class (\w+)/m', $source, $classes ) ) {
-			// The traits each `use` line names, in any of its forms (bin/check-references.php reads them so).
-			preg_match_all( '/^\tuse ([^;{]+)[;{]/m', $source, $used );
+		foreach ( $ids as $at => $id ) {
+			$body = $braces ? end( $braces ) : '';
 
-			foreach ( $classes[1] as $class ) {
-				$declared[ $class ] = (string) $file;
-				$uses[ $class ]     = array_filter( array_map( 'trim', explode( ',', implode( ',', $used[1] ) ) ) );
+			if ( ( T_CLASS === $id || T_TRAIT === $id ) && ( 0 === $at || ! in_array( $ids[ $at - 1 ], array( T_NEW, T_DOUBLE_COLON ), true ) ) && T_STRING === $ids[ $at + 1 ] ) {
+				$pending           = $texts[ $at + 1 ];
+				$types[ $pending ] = array(
+					'members' => array(),
+					'uses'    => array(),
+					'parent'  => T_EXTENDS === $ids[ $at + 2 ] ? $texts[ $at + 3 ] : '',
+				);
+			} elseif ( '{' === $id || T_CURLY_OPEN === $id || T_DOLLAR_OPEN_CURLY_BRACES === $id ) {
+				$braces[] = '{' === $id ? $pending : '';
+				$pending  = '';
+			} elseif ( '}' === $id ) {
+				array_pop( $braces );
+			} elseif ( '' === $body ) {
+				continue;
+			} elseif ( in_array( $id, array( T_PUBLIC, T_PROTECTED, T_PRIVATE, T_STATIC, T_VAR, T_ABSTRACT, T_FINAL ), true ) ) {
+				$modifiers[] = $id;
+			} elseif ( T_FUNCTION === $id ) {
+				$name = '&' === $ids[ $at + 1 ] ? $texts[ $at + 2 ] : $texts[ $at + 1 ];
+
+				$types[ $body ]['members'][ 'method ' . $name ] = array_intersect( array( T_PROTECTED, T_PRIVATE ), $modifiers ) ? 'hidden' : 'public';
+				$modifiers = array();
+			} elseif ( T_VARIABLE === $id && $modifiers ) {
+				$types[ $body ]['members'][ 'property ' . substr( $texts[ $at ], 1 ) ] = array_intersect( array( T_PROTECTED, T_PRIVATE ), $modifiers ) ? 'hidden' : 'public';
+			} elseif ( T_USE === $id ) {
+				for ( $k = $at + 1; isset( $ids[ $k ] ) && ';' !== $ids[ $k ] && '{' !== $ids[ $k ]; ++$k ) {
+					if ( T_STRING === $ids[ $k ] ) {
+						$types[ $body ]['uses'][] = $texts[ $k ];
+					}
+				}
+			} elseif ( ';' === $id ) {
+				$modifiers = array();
 			}
 		}
 	}
 
+	return $types;
+}
+
+/**
+ * A member's visibility as the plugin declares it, looked for in the class, then in the traits it
+ * uses, then in the class it extends and so on up, as PHP finds it: "public", "hidden", or null
+ * where the plugin's source does not declare it.
+ *
+ * @param array  $types  As wpcpm_reflection_types() hands them.
+ * @param string $class  The class.
+ * @param string $member "method name" or "property name".
+ * @return string|null
+ */
+function wpcpm_reflection_visibility( array $types, $class, $member ) {
+	for ( $seen = array(); '' !== $class && isset( $types[ $class ] ) && ! isset( $seen[ $class ] ); $class = $types[ $class ]['parent'] ) {
+		$seen[ $class ] = true;
+
+		foreach ( array_merge( array( $class ), $types[ $class ]['uses'] ) as $holder ) {
+			if ( isset( $types[ $holder ]['members'][ $member ] ) ) {
+				return $types[ $holder ]['members'][ $member ];
+			}
+		}
+	}
+
+	return null;
+}
+
+/**
+ * The places where a plugin tree's suites reach a private or protected member through reflection
+ * without making it accessible first, each as "suite:line: Class::member", or, where the source
+ * cannot settle what is reached, as "suite:line: new ReflectionMethod( ... ) cannot be read for what
+ * it reaches; make it accessible below PHP 8.1".
+ *
+ * Read from each suite's tokens: every `new ReflectionMethod` or `new ReflectionProperty`; the class
+ * and the member it names, where both are written out; the member's visibility where the plugin
+ * declares it (wpcpm_reflection_visibility()); and what the suite does with the object. Built and
+ * called in one expression, it is invoked, read or written there or not at all. Kept in a variable,
+ * it is followed from there to the end of the function or file it is made in, or to where the
+ * variable is given another value: a call of `setAccessible( true )` on it must come before it is
+ * invoked, read, written or handed on (to a call, a list or a return), since where it goes then is
+ * not read. Kept anywhere else than a plain variable, it must be made accessible there. A class the
+ * plugin does not declare is a suite's own stand-in, and a public member needs no step; anything
+ * else that cannot be settled is named, so the step is taken there rather than the reading trusted.
+ *
+ * @param string $plugin The plugin tree's root.
+ * @return string[]
+ */
+function wpcpm_reflection_reaches( $plugin ) {
+	$types    = wpcpm_reflection_types( $plugin );
+	$reaching = array( 'invoke', 'invokeArgs', 'getValue', 'setValue', 'isInitialized' );
+	$compared = array( T_IS_IDENTICAL, T_IS_NOT_IDENTICAL, T_IS_EQUAL, T_IS_NOT_EQUAL, T_INSTANCEOF );
+	$callers  = array( T_STRING, T_VARIABLE, ')', ']', '}', T_ARRAY, T_ISSET, T_EMPTY, T_LIST, T_UNSET, T_EXIT, T_EVAL, T_IF, T_ELSEIF, T_WHILE, T_FOR, T_FOREACH, T_SWITCH, T_CATCH, T_DECLARE, T_FUNCTION, T_FN, T_USE, T_STATIC );
 	$problems = array();
 
 	foreach ( glob( $plugin . '/bin/test-*.php' ) as $suite ) {
-		$source = (string) file_get_contents( $suite );
+		list( $ids, $texts, $lines ) = wpcpm_reflection_tokens( (string) file_get_contents( $suite ) );
 
-		preg_match_all( '/\$(\w+)\s*=\s*\(?\s*new Reflection(Method|Property)\(\s*\'(\w+)\'\s*,\s*\'(\w+)\'\s*\)/', $source, $reaches, PREG_SET_ORDER );
+		// The function body each token is in (0 for the file's own code), and the token that ends it.
+		$scope  = array();
+		$ends   = array( 0 => count( $ids ) );
+		$braces = array();
+		$opens  = false;
+		$bodies = 0;
 
-		foreach ( $reaches as $reach ) {
-			list( , $variable, $kind, $class, $member ) = $reach;
+		foreach ( $ids as $at => $id ) {
+			$scope[ $at ] = $braces ? end( $braces ) : 0;
 
-			if ( ! isset( $declared[ $class ] ) ) {
+			if ( T_FUNCTION === $id ) {
+				$opens = true;
+			} elseif ( ';' === $id ) {
+				$opens = false;
+			} elseif ( '{' === $id || T_CURLY_OPEN === $id || T_DOLLAR_OPEN_CURLY_BRACES === $id ) {
+				$braces[] = $opens ? ++$bodies : $scope[ $at ];
+				$opens    = false;
+			} elseif ( '}' === $id ) {
+				$closed = array_pop( $braces );
+
+				if ( $closed !== ( $braces ? end( $braces ) : 0 ) ) {
+					$ends[ $closed ] = $at;
+				}
+			}
+		}
+
+		foreach ( $ids as $at => $id ) {
+			if ( T_NEW !== $id || ! in_array( $texts[ $at + 1 ], array( 'ReflectionMethod', 'ReflectionProperty' ), true ) || '(' !== $ids[ $at + 2 ] ) {
 				continue;
 			}
 
-			$declaration = 'Method' === $kind
-				? '/^\s*((?:(?:public|protected|private|static|abstract|final)\s+)*)function\s+' . $member . '\s*\(/m'
-				: '/^\s*((?:(?:public|protected|private|static|var)\s+)*)\$' . $member . '\b/m';
+			// The arguments, as written, and each one's name where it is a string or a ::class.
+			$written = array();
+			$named   = array();
+			$arg     = array();
+			$depth   = 0;
 
-			// The class's own file first, then the files of the traits it uses: a member the class
-			// declares itself replaces a trait's.
-			$holders = array( $declared[ $class ] );
+			for ( $k = $at + 2; ; ++$k ) {
+				if ( '(' === $ids[ $k ] || '[' === $ids[ $k ] ) {
+					++$depth;
+				} elseif ( ')' === $ids[ $k ] || ']' === $ids[ $k ] ) {
+					--$depth;
+				}
 
-			foreach ( $uses[ $class ] as $trait ) {
-				if ( isset( $traits[ $trait ] ) ) {
-					$holders[] = $traits[ $trait ];
+				if ( 0 === $depth || ( 1 === $depth && ',' === $ids[ $k ] ) ) {
+					$written[] = $arg ? implode( '', array_slice( $texts, $arg[0], count( $arg ) ) ) : '';
+					$named[]   = 1 === count( $arg ) && T_CONSTANT_ENCAPSED_STRING === $ids[ $arg[0] ]
+						? stripslashes( substr( $texts[ $arg[0] ], 1, -1 ) )
+						: ( 3 === count( $arg ) && T_STRING === $ids[ $arg[0] ] && T_CLASS === $ids[ $arg[2] ] ? $texts[ $arg[0] ] : null );
+					$arg       = array();
+
+					if ( 0 === $depth ) {
+						break;
+					}
+				} elseif ( $k > $at + 2 ) {
+					$arg[] = $k;
 				}
 			}
 
-			$visibility = null;
+			$close = $k;
 
-			foreach ( $holders as $holder ) {
-				if ( preg_match( $declaration, (string) file_get_contents( $holder ), $found ) ) {
-					$visibility = $found[1];
+			if ( 1 === count( $named ) && null !== $named[0] && false !== strpos( $named[0], '::' ) ) {
+				$named = explode( '::', $named[0], 2 );
+			}
+
+			$class  = $named[0];
+			$member = isset( $named[1] ) ? $named[1] : null;
+
+			if ( null !== $class && ! isset( $types[ $class ] ) ) {
+				continue;
+			}
+
+			$kind       = 'ReflectionMethod' === $texts[ $at + 1 ] ? 'method ' : 'property ';
+			$visibility = null !== $class && null !== $member ? wpcpm_reflection_visibility( $types, $class, $kind . $member ) : null;
+
+			if ( 'public' === $visibility ) {
+				continue;
+			}
+
+			$place = basename( $suite ) . ':' . $lines[ $at ] . ': ' . ( 'hidden' === $visibility
+				? $class . '::' . $member
+				: 'new ' . $texts[ $at + 1 ] . '( ' . implode( ', ', $written ) . ' ) cannot be read for what it reaches; make it accessible below PHP 8.1' );
+
+			// The parentheses around the object, if any (not a call's or a construct's), and what
+			// comes after them.
+			for ( $before = $at - 1, $after = $close + 1; '(' === $ids[ $before ] && ')' === $ids[ $after ] && ! in_array( $ids[ $before - 1 ], $callers, true ); --$before, ++$after ) {
+				continue;
+			}
+
+			if ( T_OBJECT_OPERATOR === $ids[ $after ] ) {
+				if ( in_array( $texts[ $after + 1 ], $reaching, true ) ) {
+					$problems[] = $place;
+				}
+				continue;
+			}
+
+			// The assignment it is the value of, through a condition's branch if it is one.
+			for ( $depth = 0, $k = $before; $k >= 0; --$k ) {
+				if ( 0 === $depth && ( '=' === $ids[ $k ] || in_array( $ids[ $k ], array( ';', '{', '}', ',', '(', '[', T_RETURN, T_DOUBLE_ARROW ), true ) ) ) {
 					break;
 				}
+
+				$depth += ( ')' === $ids[ $k ] || ']' === $ids[ $k ] ) ? 1 : ( ( '(' === $ids[ $k ] || '[' === $ids[ $k ] ) ? -1 : 0 );
 			}
 
-			if ( null === $visibility || ! preg_match( '/\b(private|protected)\b/', $visibility ) ) {
+			if ( $k < 0 || '=' !== $ids[ $k ] ) {
+				$problems[] = $place;
 				continue;
 			}
 
-			$used       = preg_match( '/\$' . $variable . '->(invoke|invokeArgs|getValue|setValue)\(/', $source );
-			$accessible = preg_match( '/\$' . $variable . '->setAccessible\(\s*true\s*\)/', $source );
+			// The variable it is kept in, as written: a plain one, or an element or a property.
+			$assigned = $k;
 
-			if ( $used && ! $accessible ) {
-				$problems[] = basename( $suite ) . ': ' . $class . '::' . $member;
+			for ( $depth = 0, $k = $assigned - 1; $k >= 0; --$k ) {
+				if ( 0 === $depth && ! in_array( $ids[ $k ], array( T_VARIABLE, T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_STRING, T_STATIC, ']' ), true ) ) {
+					break;
+				}
+
+				$depth += ']' === $ids[ $k ] ? 1 : ( '[' === $ids[ $k ] ? -1 : 0 );
+			}
+
+			$held   = array_slice( $texts, $k + 1, $assigned - $k - 1 );
+			$size   = count( $held );
+			$plain  = 1 === $size && T_VARIABLE === $ids[ $k + 1 ];
+			$reach  = null;
+			$opened = null;
+
+			for ( $k = $after; $k < $ends[ $scope[ $at ] ]; ++$k ) {
+				if ( array_slice( $texts, $k, $size ) !== $held ) {
+					continue;
+				}
+
+				$next = $k + $size;
+
+				if ( '=' === $ids[ $next ] || T_AS === $ids[ $k - 1 ] || ( T_DOUBLE_ARROW === $ids[ $k - 1 ] && T_AS === $ids[ $k - 3 ] ) ) {
+					break;
+				}
+
+				if ( T_OBJECT_OPERATOR === $ids[ $next ] ) {
+					if ( 'setAccessible' === $texts[ $next + 1 ] && 'true' === strtolower( $texts[ $next + 3 ] ) && null === $opened ) {
+						$opened = $k;
+					} elseif ( '(' === $ids[ $next + 2 ] && in_array( $texts[ $next + 1 ], $reaching, true ) && null === $reach ) {
+						$reach = $k;
+					}
+				} elseif ( ! array_intersect( array( $ids[ $k - 1 ], $ids[ $next ] ), $compared ) && null === $reach ) {
+					$reach = $k;
+				}
+			}
+
+			if ( null === $opened ? ( null !== $reach || ! $plain ) : ( null !== $reach && $reach < $opened ) ) {
+				$problems[] = $place;
 			}
 		}
 	}
@@ -913,7 +1123,7 @@ put( $reflected . '/bin/test-public.php', sprintf( $reach, 'shown', '' ) );
 
 ck( 'a suite invoking a private method through reflection without making it accessible is found, one that makes it accessible is not, and a public method needs nothing',
     wpcpm_reflection_reaches( $reflected ),
-    array( 'test-bare.php: WPCPM_Probe::hidden' ) );
+    array( 'test-bare.php:2: WPCPM_Probe::hidden' ) );
 
 // The screens' plumbing is a trait, so a module's private methods are declared in the trait's file,
 // not the module's: the member is looked for in the traits a class uses when its own file does not
@@ -927,7 +1137,174 @@ put( $traited_suites . '/bin/test-guarded.php', "<?php\n\$m = new ReflectionMeth
 
 ck( 'a private method a class takes from a trait, reached through the class without making it accessible, is found as well, and one made accessible is not',
     wpcpm_reflection_reaches( $traited_suites ),
-    array( 'test-bare.php: WPCPM_Probe_Module::kept' ) );
+    array( 'test-bare.php:2: WPCPM_Probe_Module::kept' ) );
+
+// Four more shapes, one tree each, every one of which the reading once let through: a class or a
+// member given as a variable, which the source cannot settle, so the step is asked for there; an
+// object built and invoked in one expression; a name made accessible in one place and used bare in
+// another of the same file; and a property whose name a method of its class gives a local variable.
+$shapes = $scratch . '/reflection-shapes';
+$probe  = <<<'PHP'
+<?php
+class WPCPM_Probe {
+	public static function total() {
+		$counts = 2;
+		return $counts;
+	}
+
+	private static $counts = null;
+
+	public static function reset() {
+		$counts = 0;
+		return $counts;
+	}
+
+	private function hidden() {
+		return 1;
+	}
+
+	public function shown() {
+		return 2;
+	}
+}
+
+PHP;
+
+foreach ( array( 'variable', 'one-expression', 'elsewhere', 'property' ) as $shape ) {
+	put( $shapes . '/' . $shape . '/includes/class-wpcpm-probe.php', $probe );
+}
+
+put(
+	$shapes . '/variable/bin/test-bare.php',
+	<<<'PHP'
+<?php
+function call( $class, $method ) {
+	$m = new ReflectionMethod( $class, $method );
+	return $m->invoke( new $class() );
+}
+call( 'WPCPM_Probe', 'hidden' );
+
+PHP
+);
+put(
+	$shapes . '/variable/bin/test-guarded.php',
+	<<<'PHP'
+<?php
+function call( $class, $method ) {
+	$m = new ReflectionMethod( $class, $method );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$m->setAccessible( true );
+	}
+	return $m->invoke( new $class() );
+}
+function lines( $class, $method ) {
+	$m = new ReflectionMethod( $class, $method );
+	return $m->getEndLine() - $m->getStartLine();
+}
+
+PHP
+);
+put(
+	$shapes . '/one-expression/bin/test-bare.php',
+	<<<'PHP'
+<?php
+echo ( new ReflectionMethod( 'WPCPM_Probe', 'hidden' ) )->invoke( new WPCPM_Probe() );
+
+PHP
+);
+put(
+	$shapes . '/one-expression/bin/test-guarded.php',
+	<<<'PHP'
+<?php
+echo ( new ReflectionMethod( 'WPCPM_Probe', 'shown' ) )->invoke( new WPCPM_Probe() );
+$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$m->setAccessible( true );
+}
+echo $m->invoke( new WPCPM_Probe() );
+
+PHP
+);
+put(
+	$shapes . '/elsewhere/bin/test-bare.php',
+	<<<'PHP'
+<?php
+function first() {
+	$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$m->setAccessible( true );
+	}
+	return $m->invoke( new WPCPM_Probe() );
+}
+function second() {
+	$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+	return $m->invoke( new WPCPM_Probe() );
+}
+$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$m->setAccessible( true );
+}
+$m->invoke( new WPCPM_Probe() );
+$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+$m->invoke( new WPCPM_Probe() );
+
+PHP
+);
+put(
+	$shapes . '/elsewhere/bin/test-guarded.php',
+	<<<'PHP'
+<?php
+function first() {
+	$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$m->setAccessible( true );
+	}
+	return $m->invoke( new WPCPM_Probe() );
+}
+function second() {
+	$m = new ReflectionMethod( 'WPCPM_Probe', 'hidden' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$m->setAccessible( true );
+	}
+	return $m->invoke( new WPCPM_Probe() );
+}
+
+PHP
+);
+put(
+	$shapes . '/property/bin/test-bare.php',
+	<<<'PHP'
+<?php
+$p = new ReflectionProperty( 'WPCPM_Probe', 'counts' );
+$p->setValue( null, null );
+
+PHP
+);
+put(
+	$shapes . '/property/bin/test-guarded.php',
+	<<<'PHP'
+<?php
+$p = new ReflectionProperty( 'WPCPM_Probe', 'counts' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$p->setAccessible( true );
+}
+$p->setValue( null, null );
+
+PHP
+);
+
+ck( 'a class or a member given as a variable cannot be settled from the source, so that place is named and the step asked for there, and one that takes the step, or only reads the method\'s lines, is not named',
+	wpcpm_reflection_reaches( $shapes . '/variable' ),
+	array( 'test-bare.php:3: new ReflectionMethod( $class, $method ) cannot be read for what it reaches; make it accessible below PHP 8.1' ) );
+ck( 'an object built and invoked in one expression is found, one held in a variable made accessible is not, and a public method so invoked needs nothing',
+	wpcpm_reflection_reaches( $shapes . '/one-expression' ),
+	array( 'test-bare.php:2: WPCPM_Probe::hidden' ) );
+ck( 'a name made accessible in one function and used bare in another, or made accessible and then given a new object, is found at the bare one only',
+	wpcpm_reflection_reaches( $shapes . '/elsewhere' ),
+	array( 'test-bare.php:10: WPCPM_Probe::hidden', 'test-bare.php:18: WPCPM_Probe::hidden' ) );
+ck( 'a private property is found though methods of its class give a local variable the same name, before it and after it',
+	wpcpm_reflection_reaches( $shapes . '/property' ),
+	array( 'test-bare.php:2: WPCPM_Probe::counts' ) );
 ck( 'and no suite here reaches a private or protected member that way, so each can run on PHP 7.4',
     wpcpm_reflection_reaches( $root ),
     array() );

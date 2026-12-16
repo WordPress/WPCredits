@@ -82,6 +82,19 @@ The area **Invitations** holds the first email of each new account, and the emai
 - A reply to the mentor's invitation goes to **Contact address in emails**, while it holds an address.
 - **Student assigned, to the mentor**: see [[Emailing a mentor about a student assigned to them]].
 
+Since 1.123.119, once the site keeps the record, the area **Enrollments** covers a student's enrollment.
+
+| Email | Who gets it | When |
+|---|---|---|
+| **Track welcome: (track), to the student** | The student | An enrollment is first Enrolled with a mentor, it is due after **Resume**, **Back to the track** or **Reopen**, or an Administrator presses **Send the welcome email**. There is one for each live track. |
+| **Not continuing, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Not continuing |
+| **Dropped out, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Dropped out for any reason but Withdrew |
+| **Withdrawal, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Dropped out with the reason Withdrew |
+| **Certificate, to the student** | The student, with the mentor in copy | An enrollment becomes Graduated on its day |
+| **New student registered, to Administrators** | The Administrator of the school's area; with none, everyone who can manage the program | A registration made on the site waits for a decision |
+
+The five fixed emails and each live track's welcome are read and saved here before the move, because the switch asks for them. The welcome has an empty `{private_links}` line, where Administrators add the program's private links.
+
 The area **Mentor calls** covers one-to-one calls, group sessions and series of sessions. A mentor with no meeting link set gets a second version of each confirmation, which says so.
 
 | Email | Who gets it | When |
@@ -219,6 +232,7 @@ The area **Student registrations** covers the student registration form.
 | **Student registration received, to the student** | The student | The registration is written to Airtable |
 | **Student registration from an address with an account** | That address | The address already has an account on the site. It carries the sign-in and password reset links. |
 | **Student registration from an address already registered** | That address | The address is already registered |
+| **Confirm the address of a student registration, to the student** | The address on the form | A student registers while the site keeps the record or while the record is frozen. Its link works for three days. Since 1.123.119. |
 
 The area **Student interests** covers the student interest form.
 
@@ -423,6 +437,8 @@ It does not stop duplicates being made. Stopping them at source is a change to t
 
 Step by step: [[A student has duplicate rows]].
 
+Since 1.123.119, once the site keeps the record, the finder is retired: its screen says "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them." and it no longer scans.
+
 #### Delete duplicates here, not by hand in Airtable
 
 The site stores Airtable record IDs, and Airtable cannot warn you that a row is one of them:
@@ -551,6 +567,8 @@ For both:
 - The chip color is the first one no other track holds.
 
 Step by step: [[Start a new track]].
+
+Since 1.123.119, once the site keeps the record, the box is called **Status**. It was **Airtable status**. Publishing makes no Airtable column and shows no Airtable checklist. In their place the publish screen shows **What a new track still needs on the site**: its welcome email, read and saved in **Tools > Emails** under "Track welcome" and the track's name, and its certificate, set from the command line with `wp wpcredits track_certificate <key>` and `wp wpcredits certificate_code <key>`.
 
 #### The track's page
 

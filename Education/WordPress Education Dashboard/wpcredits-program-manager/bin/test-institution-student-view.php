@@ -328,6 +328,20 @@ class WPCPM_Institution_Roster {
 	const TYPE_REPORT  = 'report';
 
 	public static function cached_subject( $record, $type ) {
+		// Once the site keeps the record, the enrollment the key names, placed by the school the record says, and never
+		// the account's stamp; a key no enrollment holds belongs to no school (`WPCPM_Institution_Roster::cached_subject()`).
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$record = trim( (string) $record );
+
+			foreach ( isset( $GLOBALS['enrollments'] ) ? $GLOBALS['enrollments'] : array() as $enrollment ) {
+				if ( '' !== $record && in_array( $record, $enrollment['keys'], true ) ) {
+					return WPCPM_Institution_Policy::subject_live( $type, $enrollment['keys'][0], WPCPM_Mentors_Sync::is_record_id( $enrollment['institution'] ) ? array( $enrollment['institution'] ) : array() );
+				}
+			}
+
+			return WPCPM_Institution_Policy::subject_index_row( '', $record );
+		}
+
 		foreach ( $GLOBALS['umeta'] as $id => $meta ) {
 			if ( isset( $meta[ WPCPM_Students_Sync::META_RECORD_ID ] ) && (string) $meta[ WPCPM_Students_Sync::META_RECORD_ID ] === (string) $record ) {
 				return WPCPM_Institution_Policy::subject_student_account( $id );
@@ -342,6 +356,47 @@ class WPCPM_Institution_Roster {
 		}
 
 		return WPCPM_Institution_Policy::subject_student_account( 0 );
+	}
+
+	/**
+	 * Once the site keeps the record, the enrollment a key names, as the real one finds it: by any key it holds, the
+	 * key trimmed. Null for a key no enrollment holds, and while the copies are in charge.
+	 */
+	public static function enrollment_for( $record, $type ) {
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return null;
+		}
+
+		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
+
+		foreach ( isset( $GLOBALS['enrollments'] ) ? $GLOBALS['enrollments'] : array() as $enrollment ) {
+			if ( '' !== $record && in_array( $record, $enrollment['keys'], true ) ) {
+				return $enrollment;
+			}
+		}
+
+		return null;
+	}
+}
+
+/**
+ * Stands in for the views, for the one answer the card asks of them once the site keeps the record: an enrollment's
+ * mentor card, by the enrollment's own key, from the mentor record its mentor key names (`mentor_records`), as the real
+ * `WPCPM_People_Views::mentor_card_for()` builds it from the live record.
+ */
+class WPCPM_People_Views {
+	public static function mentor_card_for( $enrollment_key ) {
+		foreach ( isset( $GLOBALS['enrollments'] ) ? $GLOBALS['enrollments'] : array() as $enrollment ) {
+			if ( isset( $enrollment['key'] ) && $enrollment['key'] === $enrollment_key ) {
+				$mentor = isset( $enrollment['mentor'] ) ? (string) $enrollment['mentor'] : '';
+				return isset( $GLOBALS['mentor_records'][ $mentor ] ) ? array( 'record_id' => $mentor ) + (array) $GLOBALS['mentor_records'][ $mentor ] : array();
+			}
+		}
+		return array();
+	}
+
+	public static function account_keys_for( $user_id, $profiles = true ) {
+		return array();
 	}
 }
 
@@ -367,6 +422,8 @@ function is_admin() { return false; }
 function date_i18n( $f, $t = false ) { return gmdate( 'Y-m-d', false === $t ? time() : (int) $t ); }
 function _doing_it_wrong( $f, $m, $v ) { $GLOBALS['wrong'][] = $f; }
 function wp_script_is( $h, $l = 'enqueued' ) { return false; }
+function wp_style_is( $h, $l = 'enqueued' ) { return false; }
+function wp_register_style() {}
 function wp_register_script() {}
 function wp_referer_field( $display = true ) {
 	$field = '<input type="hidden" name="_wp_http_referer" value="/institution-dashboard/?wpcpm_view=students&amp;wpcpm_institution_student=10" />';
@@ -391,6 +448,8 @@ if ( ! class_exists( 'WPCPM_Typed_Text' ) ) {
 	/** What a refused post typed, from `$GLOBALS['kept_typing']`, and the box's value as the real one writes it. */
 	class WPCPM_Typed_Text {
 		public static function kept( $form ) { return $GLOBALS['kept_typing']; }
+		/** What a post refused under the freeze kept, from `$GLOBALS['held_typing']`, read and left. */
+		public static function peek_kept( $form ) { $held = $GLOBALS['held_typing'] ?? array(); return array( 'typed' => $held, 'lasting' => array() !== $held ); }
 		public static function kept_attr( $value ) { return str_replace( '&', '&amp;', (string) $value ); }
 	}
 }
@@ -429,6 +488,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-resend.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-students.php';
+// Once the site keeps the record, the status card takes an enrollment key and is decided on the enrollment's state, in
+// the states' own rules.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
 
 // The program map and the report forms are the compiled tracks' (bin/stubs/compiled-seeds.php).
 WPCPM_Tracks::init();
@@ -1414,7 +1477,7 @@ foreach ( array( array( '2026-02-16', '2026-09-30' ), array( '2026-02-16', '' ),
 	$GLOBALS['roster'][ $inst_a ][ $row_a ]['end']                      = $pair[1];
 	$dates_html = card_as( 20, $inst_a, 10 );
 	preg_match( '#>Internship duration</th><td[^>]*>(.*?)</td>#', $dates_html, $dm );
-	$dates_seen[] = array( html_entity_decode( strip_tags( $dm[1] ?? '' ) ), substr_count( $dm[1] ?? '', 'wpcpm-ui-whole' ) );
+	$dates_seen[] = array( html_entity_decode( strip_tags( $dm[1] ?? '' ), ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ), substr_count( $dm[1] ?? '', 'wpcpm-ui-whole' ) );
 }
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
@@ -1451,6 +1514,466 @@ ck( 'on the parts the card\'s outcomes are the shared message: the save and the 
 // three messages, under the Students view's own head (`bin/stubs/view-faults.php`).
 ck( 'the whole Students view on a student\'s real card, every reader and state: one H1, the headings in order, no id twice, the lede once, no title again', wpcpm_view_faults_of( 'Students', $new_student + array( 'three messages at once' => $said_card ) ), array() );
 
+echo "\n=== While the record is frozen for the move (People R2) ===\n";
+
+// Loaded here: every card above was drawn with no freeze class, as the card was drawn before the freeze existed.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+$frozen_name = "\u{0179}d\u{017A}b\u{0142}o \u{0141}\u{0105}kowe";
+forget_case();
+$GLOBALS['opts']['wpcpm_people_freeze']     = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$GLOBALS['flash']['institution_student']    = array( 'status' => 'student-frozen', 'detail' => '', 'record' => $report_l );
+$GLOBALS['flash']['institution_student_status'] = array( 'outcome' => 'status-frozen', 'detail' => '', 'record' => $row_l );
+$GLOBALS['held_typing']                     = array( 'students|Full Name' => $frozen_name, 'students|Start Date' => '2026-03-15' );
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'institution' );
+$frozen_card = card_as( 20, $inst_a, $long );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( null );
+$frozen_fold                                = (string) substr( $frozen_card, (int) strpos( $frozen_card, 'id="wpcpm-student-form"' ) );
+ck( 'frozen, a correction and a status press refused: the fold is open, the freeze\'s sentence over the form once, the typing in its boxes, and the card line once, in Finishing this placement', array(
+	has( $frozen_card, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-student-form">' ),
+	has( $frozen_fold, '<p class="wpcpm-institution__edit-message wpcpm-institution__edit-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) . '</p>' ),
+	has( $frozen_fold, 'value="' . esc_attr( $frozen_name ) . '"' ),
+	has( $frozen_fold, 'value="2026-03-15"' ),
+	has( $frozen_card, '<p class="wpcpm-institution__status-message wpcpm-institution__status-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) . '</p>' ),
+	substr_count( $frozen_card, esc_html( "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) ),
+	substr_count( $frozen_card, esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) ),
+	(int) strpos( $frozen_card, esc_html( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) ) > (int) strpos( $frozen_card, 'id="wpcpm-student-status"' ),
+), array( true, true, true, true, true, 1, 1, true ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+// After the lift the form takes what was kept, as the real store hands it back once.
+$GLOBALS['kept_typing'] = $GLOBALS['held_typing'];
+$lifted_card            = card_as( 20, $inst_a, $long );
+ck( 'lifted before the card is drawn: no sentence of the freeze on either, and the fold open on the typing', array(
+	has( $lifted_card, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-student-form">' ),
+	has( $lifted_card, WPCPM_Institution_Student_Form::CLASS_MESSAGE ),
+	has( $lifted_card, 'wpcpm-institution__status-message' ),
+	has( $lifted_card, 'value="' . esc_attr( $frozen_name ) . '"' ),
+), array( true, false, false, true ) );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$frozen_cases                           = array( 'frozen' => $frozen_card );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+forget_case();
+unset( $GLOBALS['held_typing'] );
+$closed_card = card_as( 20, $inst_a, $long );
+ck( 'with nothing kept and no outcome, the fold stays closed, as before', has( $closed_card, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-student-form">' ), true );
+// A value that holds the mark's name is no mark: a refusal's typing of "data-wpcpm-held", with no outcome and nothing held.
+$GLOBALS['kept_typing'] = array( 'students|Full Name' => 'data-wpcpm-held' );
+$named_card             = card_as( 20, $inst_a, $long );
+ck( 'a Full name of "data-wpcpm-held" with nothing held leaves the fold closed', array( has( $named_card, 'value="data-wpcpm-held"' ), has( $named_card, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-student-form">' ) ), array( true, true ) );
+forget_case();
+
+echo "\n=== Once the site keeps the record ===\n";
+
+// Two invented schools and their two members. Account 61 was imported from Airtable: the record places her enrollment
+// at School A, while her account's stamp still names School B, a stamp written before. Her program row and mentor
+// card are as the views write them from the record (the student's address, the tutor's name only, the mentor's name
+// and address). Account 66 holds a key no enrollment of the record holds, and a stamp naming School B.
+$school_a = 'recSCHOOLA0000001';
+$school_b = 'recSCHOOLB0000001';
+
+$GLOBALS['users'][61] = new WP_User( 61, '架空 花子', 'hanako.kakuu@example.edu', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['users'][66] = new WP_User( 66, 'Pădure Înaltă', 'padure.inalta@example.edu', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['users'][70] = new WP_User( 70, 'Member Example A', 'member.a@example.org', array( WPCPM_Roles::ROLE_INSTITUTION ) );
+$GLOBALS['users'][71] = new WP_User( 71, 'Member Example B', 'member.b@example.org', array( WPCPM_Roles::ROLE_INSTITUTION ) );
+$GLOBALS['memberships'][70] = array( $school_a );
+$GLOBALS['memberships'][71] = array( $school_b );
+$GLOBALS['settled'][]       = $school_a;
+$GLOBALS['settled'][]       = $school_b;
+
+$GLOBALS['umeta'][61] = array(
+	WPCPM_Students_Sync::META_RECORD_ID   => 'recREP0000000061A',
+	WPCPM_Students_Sync::META_INSTITUTION => $school_b,
+	WPCPM_Students_Sync::META_UPDATED     => 1756800000,
+	WPCPM_Students_Sync::META_PROGRAM     => array(
+		'record_id'          => 'recREP0000000061A',
+		'name'               => '架空 花子',
+		'email'              => 'hanako.kakuu@example.edu',
+		'program'            => 'In Sensei',
+		'is_past'            => false,
+		'start'              => '2026-07-01',
+		'end'                => '2026-12-31',
+		'institution'        => $school_a,
+		'profile'            => '',
+		'username'           => 'kakuuhanako',
+		'slack'              => '',
+		'team'               => 'Polyglots',
+		'website'            => '',
+		'hours'              => '12',
+		'link'               => '',
+		'tutor'              => 'Tutor Example',
+		'field_of_study'     => 'Design & Creative Media',
+		'accessibility'      => '',
+		'report_files'       => array(),
+		'institution_source' => 'students',
+	),
+	WPCPM_Students_Sync::META_MENTOR      => array( 'record_id' => 'recMEN0000000071C', 'name' => 'Mentor Example', 'email' => 'mentor.example@example.org' ),
+);
+$GLOBALS['umeta'][66] = array(
+	WPCPM_Students_Sync::META_RECORD_ID   => 'recREP0000000066A',
+	WPCPM_Students_Sync::META_INSTITUTION => $school_b,
+	WPCPM_Students_Sync::META_UPDATED     => 1756800000,
+	WPCPM_Students_Sync::META_PROGRAM     => array( 'name' => 'Pădure Înaltă', 'email' => 'padure.inalta@example.edu', 'program' => 'In Sensei' ),
+);
+$GLOBALS['roster'][ $school_a ] = array(
+	'recSTU0000000061B' => array(
+		'record_id'      => 'recSTU0000000061B',
+		'name'           => '架空 花子',
+		'email'          => 'hanako.kakuu@example.edu',
+		'email_key'      => 'hanako.kakuu@example.edu',
+		'status'         => 'In Sensei',
+		'institution'    => $school_a,
+		'start'          => '2026-07-01',
+		'end'            => '2026-12-31',
+		'has_mentor'     => true,
+		'username'       => 'kakuuhanako',
+		'field_of_study' => 'Design & Creative Media',
+		'tutor'          => 'Tutor Example',
+		'mentor_name'    => 'Mentor Example',
+		'team'           => 'Polyglots',
+		'website'        => '',
+		'hours'          => '12',
+		'import_key'     => '',
+		'reports'        => array( 'recREP0000000061A' ),
+		'user_id'        => 61,
+		'touched'        => 0,
+	),
+);
+$GLOBALS['roster'][ $school_b ] = array();
+// The record, as the roster's stand-in reads it in site mode: account 61's enrollment, by its key and its Students ID,
+// with the fields the real reader answers, and her mentor's record.
+$GLOBALS['enrollments']    = array(
+	array(
+		'keys'           => array( 'recREP0000000061A', 'recSTU0000000061B' ),
+		'key'            => 'recREP0000000061A',
+		'post_id'        => 610,
+		'user_id'        => 61,
+		'name'           => '架空 花子',
+		'email'          => 'hanako.kakuu@example.edu',
+		'username'       => 'kakuuhanako',
+		'track'          => 'track-150',
+		'status'         => 'In Sensei',
+		'state'          => 'enrolled',
+		'institution'    => $school_a,
+		'mentor'         => 'recMEN0000000071C',
+		// The record holds the tutor's own address beside the name; the card is to print the name alone.
+		'tutor'          => array( 'name' => 'Tutor Example', 'email' => 'tutor.example@example.edu', 'official' => array() ),
+		'start'          => '2026-07-01',
+		'end'            => '2026-12-31',
+		'hours'          => '12',
+		'field_of_study' => 'Design & Creative Media',
+	),
+);
+$GLOBALS['mentor_records'] = array( 'recMEN0000000071C' => array( 'name' => 'Mentor Example', 'email' => 'mentor.example@example.org' ) );
+
+/**
+ * The cards the setting leaves as they were while it is off: account 61's to School B's member and to an
+ * Administrator, and account 66's to School B's member.
+ *
+ * @param string $school_a School A's record ID.
+ * @param string $school_b School B's record ID.
+ * @return string[] By case.
+ */
+function site_cards( $school_a, $school_b ) {
+	forget_case();
+
+	return array(
+		'61 to School B'        => card_as( 71, $school_b, 61 ),
+		'61 to School A'        => card_as( 70, $school_a, 61 ),
+		'61 to an Administrator' => card_as( 30, $school_a, 61 ),
+		'66 to School B'        => card_as( 71, $school_b, 66 ),
+	);
+}
+
+$off_absent = site_cards( $school_a, $school_b );
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The reader's one test of the mode, from the suite's global. */
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
+	}
+}
+
+$GLOBALS['on_site'] = false;
+$off                = site_cards( $school_a, $school_b );
+
+ck( 'with the setting off the cards are those of the code before', array_map( 'sha1', $off ), array(
+	'61 to School B'        => '086846de94d9cee5d37f18f4117f3ef372882a70',
+	'61 to School A'        => 'da39a3ee5e6b4b0d3255bfef95601890afd80709',
+	'61 to an Administrator' => '4a333d35755b800c44e20c5b64c8ef710b3180da',
+	'66 to School B'        => '7fb028ecf2ac4907445de347c326fc22b030bdc7',
+) );
+ck( 'and the same with the reader not loaded at all', array_map( 'sha1', $off_absent ), array_map( 'sha1', $off ) );
+ck( 'with the setting off the card is decided on the account\'s stamp, as before, and its footer says the details were synced', array(
+	'' !== $off['61 to School B'],
+	$off['61 to School A'],
+	'' !== $off['66 to School B'],
+	has( $off['61 to School B'], 'Their own details were synced 2 hours ago.' ),
+), array( true, '', true, true ) );
+
+$GLOBALS['on_site'] = true;
+$GLOBALS['uid']     = 70;
+$site_a             = card_as( 70, $school_a, 61 );
+$shows_a            = WPCPM_Institution_Student_View::shows( 61 );
+$GLOBALS['uid']     = 71;
+$site_b             = card_as( 71, $school_b, 61 );
+$shows_b            = WPCPM_Institution_Student_View::shows( 61 );
+
+ck( 'account 61\'s card is drawn for School A\'s member, the school the record says, whatever the stamp names', array( $shows_a, has( $site_a, '架空 花子' ) ), array( true, true ) );
+ck( 'and not for School B\'s, whose roster is drawn instead: the stamp opens no card', array( $shows_b, $site_b ), array( false, '' ) );
+ck( 'an Administrator opens it, as before', '' !== card_as( 30, $school_a, 61 ), true );
+// An account whose key no enrollment of the record holds: well shaped (account 66's), empty (account 67's) or no key
+// once read (account 68's), each with the student role and a stamp naming School B. No reader is drawn its card, an
+// Administrator included, so no export link either: the roster is drawn in its place, as for any student the card
+// cannot show. Nothing is read for it.
+$GLOBALS['users'][67] = new WP_User( 67, 'Ţărmul Mării', 'tarmul.marii@example.edu', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['users'][68] = new WP_User( 68, 'Ostrov Pustiu', 'ostrov.pustiu@example.edu', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['umeta'][67] = array( WPCPM_Students_Sync::META_RECORD_ID => '', WPCPM_Students_Sync::META_INSTITUTION => $school_b );
+$GLOBALS['umeta'][68] = array( WPCPM_Students_Sync::META_RECORD_ID => 'not a key', WPCPM_Students_Sync::META_INSTITUTION => $school_b );
+$GLOBALS['live_reads'] = 0;
+$no_card               = array();
+foreach ( array( 66, 67, 68 ) as $account ) {
+	foreach ( array( 'an Administrator' => 30, 'School B' => 71 ) as $reader => $viewer ) {
+		$GLOBALS['uid'] = $viewer;
+		$no_card[ $account . ' to ' . $reader ] = array( WPCPM_Institution_Student_View::shows( $account ), card_as( $viewer, $school_b, $account ) );
+	}
+}
+ck( 'a key the record does not hold, empty or no key at all opens no card for any reader, an Administrator included, and reads nothing', array(
+	$no_card,
+	$GLOBALS['live_reads'],
+), array(
+	array_fill_keys( array( '66 to an Administrator', '66 to School B', '67 to an Administrator', '67 to School B', '68 to an Administrator', '68 to School B' ), array( false, '' ) ),
+	0,
+) );
+// An enrollment the record holds but places at no school (account 69's), its account's stamp naming School B: no
+// school's member is drawn its card, the stamp opening none, while an Administrator still is.
+$GLOBALS['users'][69] = new WP_User( 69, 'Câmpie Largă', 'campie.larga@example.edu', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['umeta'][69] = array(
+	WPCPM_Students_Sync::META_RECORD_ID   => 'recREP0000000069A',
+	WPCPM_Students_Sync::META_INSTITUTION => $school_b,
+	WPCPM_Students_Sync::META_UPDATED     => 1756800000,
+	WPCPM_Students_Sync::META_PROGRAM     => array( 'name' => 'Câmpie Largă', 'email' => 'campie.larga@example.edu', 'program' => 'In Sensei' ),
+);
+$GLOBALS['enrollments'][] = array( 'keys' => array( 'recREP0000000069A' ), 'key' => 'recREP0000000069A', 'user_id' => 69, 'institution' => '', 'tutor' => array() );
+$GLOBALS['uid']           = 71;
+$unplaced_b               = array( WPCPM_Institution_Student_View::shows( 69 ), card_as( 71, $school_b, 69 ) );
+ck( 'an enrollment the record places at no school opens no card for a school\'s member, whatever the stamp names, and an Administrator\'s still', array(
+	$unplaced_b,
+	'' !== card_as( 30, $school_b, 69 ),
+), array( array( false, '' ), true ) );
+array_pop( $GLOBALS['enrollments'] );
+ck( 'the footer says when her own details were last changed, since no sync runs', array(
+	has( $site_a, 'Their own details were last changed 2 hours ago.' ),
+	has( $site_a, 'synced' ),
+	has( $site_a, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The roster this student is on was read 2 hours ago. Their own details were last changed 2 hours ago. The Student Report Card is read when you open it.</p>' ),
+), array( true, false, true ) );
+ck( 'the card holds neither the student\'s address nor the tutor\'s: the tutor by name, the mentor\'s address alone', array(
+	has( $site_a, 'example.edu' ) || has( card_as( 30, $school_a, 61 ), 'tutor.example@' ) || has( $off['61 to School B'], 'tutor.example@' ),
+	has( row_of( $site_a, 'Tutor' ), 'Tutor Example' ),
+	has( $site_a, 'mentor.example@example.org' ),
+), array( false, true, true ) );
+ck( 'the export link is drawn for School A\'s member, on the same decision as the card', has( $site_a, 'action=wpcpm_export_student&user=61' ), true );
+
+// A student waiting to graduate: her row says Pending graduation and her account keeps the course she took. The course is
+// the account's alone, on no row of the record, so once the site keeps the record her Program row names no course.
+$GLOBALS['roster'][ $school_a ]['recSTU0000000061B']['status'] = 'Pending graduation';
+$GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ]       = 'In Sensei';
+$pending_program = row_of( card_as( 70, $school_a, 61 ), 'Program' );
+$GLOBALS['roster'][ $school_a ]['recSTU0000000061B']['status'] = 'In Sensei';
+unset( $GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ] );
+ck( 'a student waiting to graduate: her Program row is her row\'s status alone, with no course from her account', array(
+	has( $pending_program, WPCPM_Program::status_words( 'Pending graduation' ) ),
+	has( $pending_program, '<a ' ),
+	has( $pending_program, WPCPM_Program::label( 'In Sensei' ) ),
+), array( true, false, false ) );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Student card, parts, once the site keeps the record: the footer\'s last change', $site_a );
+}
+
+echo "\n=== Two enrollments that share one Students ID, through the real views and the real claim ===\n";
+
+// Account 61 again, now Źdźbło Łąkowe, made in a run of the roster's suite (`export-child <case>`,
+// bin/test-institution-roster.php) in the real store: an enrollment at School A keyed by the Students ID
+// `recSTU0000000076S` (Alpha's facts) and one at School B keyed by its report ID `recREP0000000076B` and holding the
+// same Students ID (Bravo's facts). Her account is stamped with the Students ID, and the real views write her
+// account's blocks from School A's. The run prints those blocks and the schools' rows, as the views write them, and
+// what the real reader answers each key; the card's stand-ins hold them here. One row stands for a Students ID on the
+// roster, the one made later.
+
+/**
+ * One case of the roster's suite, held by the card's stand-ins.
+ *
+ * @param string $variant  The case.
+ * @param string $school_a School A's record ID.
+ * @param string $school_b School B's record ID.
+ */
+function shared_case( $variant, $school_a, $school_b ) {
+	$run  = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( __DIR__ . '/test-institution-roster.php' ) . ' export-child ' . escapeshellarg( $variant ) . ' admin on 2>&1' ), true );
+	$data = is_array( $run ) && isset( $run['data']['keys'], $run['data']['rows'], $run['data']['enrollments'], $run['data']['mentors'] ) ? $run['data'] : array( 'keys' => array(), 'rows' => array(), 'enrollments' => array(), 'mentors' => array() );
+
+	$GLOBALS['users'][61] = new WP_User( 61, 'Źdźbło Łąkowe', 'zdzblo.lakowe@example.org', array( WPCPM_Roles::ROLE_STUDENT ) );
+	$GLOBALS['umeta'][61] = (array) $data['keys'] + array( WPCPM_Students_Sync::META_UPDATED => 1756800000 );
+	foreach ( array( $school_a, $school_b ) as $school ) {
+		$GLOBALS['roster'][ $school ] = isset( $data['rows'][ $school ] ) ? (array) $data['rows'][ $school ] : array();
+	}
+	$GLOBALS['enrollments'] = array();
+	foreach ( (array) $data['enrollments'] as $key => $enrollment ) {
+		if ( is_array( $enrollment ) ) {
+			$GLOBALS['enrollments'][] = array( 'keys' => array( (string) $key ) ) + $enrollment;
+		}
+	}
+	$GLOBALS['mentor_records'] = (array) $data['mentors'];
+}
+
+/**
+ * Her card to each reader, from the roster the reader comes from.
+ *
+ * @param string $school_a School A's record ID.
+ * @param string $school_b School B's record ID.
+ * @return string[] By reader.
+ */
+function shared_cards( $school_a, $school_b ) {
+	forget_case();
+	return array(
+		'School A'                       => card_as( 70, $school_a, 61 ),
+		'School B'                       => card_as( 71, $school_b, 61 ),
+		'an Administrator from School A' => card_as( 30, $school_a, 61 ),
+		'an Administrator from School B' => card_as( 30, $school_b, 61 ),
+	);
+}
+
+/**
+ * What a card draws of the two enrollments: each fact's words found (the mentor, the mentor's address, the team, the
+ * website, the tutor, the field of study), the Program row, the dates, whether the Graduated tag is drawn, the report
+ * the card fetches, the correction form's record and the facts it holds, and whether the status card is drawn.
+ *
+ * @param string $html A card.
+ * @return array
+ */
+function shared_card( $html ) {
+	$words = array();
+	foreach ( array( 'Alpha', 'Bravo' ) as $word ) {
+		foreach ( array( 'Mentor ' . $word, 'mentor.' . strtolower( $word ) . '@', $word . ' Team', strtolower( $word ) . '.example.org', 'Tutor ' . $word, $word . ' Studies' ) as $fact ) {
+			if ( has( $html, $fact ) ) {
+				$words[] = $fact;
+			}
+		}
+	}
+	$facts = card_facts( $html );
+	$form  = between( $html, 'id="' . WPCPM_Institution_Student_Form::ANCHOR . '"', '</details>' );
+	preg_match( '#name="record" value="([^"]*)"#', $form, $record );
+
+	return array(
+		'words'       => $words,
+		'program'     => isset( $facts['Program'] ) ? $facts['Program'] : null,
+		'dates'       => isset( $facts['Internship duration'] ) ? $facts['Internship duration'] : null,
+		'graduated'   => 1 === preg_match( '#<span class="wpcpm-status[^"]*">' . preg_quote( WPCPM_Program::status_words( 'Graduate' ), '#' ) . '</span>#', $html ),
+		'report'      => card_actions( $html )[2],
+		'form'        => isset( $record[1] ) ? $record[1] : '',
+		'form facts'  => array_values( array_filter( array( 'Alpha Studies', '2026-07-06', 'Bravo Studies', '2026-08-03' ), static function ( $fact ) use ( $form ) { return has( $form, $fact ); } ) ),
+		'status card' => has( $html, 'id="wpcpm-student-status"' ),
+	);
+}
+
+$alpha_card   = array( 'Mentor Alpha', 'mentor.alpha@', 'Alpha Team', 'alpha.example.org', 'Tutor Alpha', 'Alpha Studies' );
+$bravo_card   = array( 'Mentor Bravo', 'mentor.bravo@', 'Bravo Team', 'bravo.example.org', 'Tutor Bravo', 'Bravo Studies' );
+$readers_of_b = array( 'School B', 'an Administrator from School A', 'an Administrator from School B' );
+$readers_of_a = array( 'School A', 'an Administrator from School A', 'an Administrator from School B' );
+$GLOBALS['on_site'] = true;
+
+shared_case( 'shared-closed-a-first', $school_a, $school_b );
+$a_first_cards = shared_cards( $school_a, $school_b );
+shared_case( 'shared-closed-b-first', $school_a, $school_b );
+$b_first_cards = shared_cards( $school_a, $school_b );
+shared_case( 'shared-a-current-b-first', $school_a, $school_b );
+$a_current_cards = shared_cards( $school_a, $school_b );
+shared_case( 'shared-same-school', $school_a, $school_b );
+$one_place_cards = shared_cards( $school_a, $school_b );
+
+// Both closed, School A's made first: the claim decides on School B's, the last. School B's member and an Administrator,
+// from either roster, are drawn School B's enrollment: its program, its mentor and their address, its team, its
+// website, its tutor and field of study and its dates, from its own row and its own record, never School A's, whose
+// blocks her account holds. The report and the correction form beside it are School B's, by its own key.
+$b_card = array(
+	'words'       => $bravo_card,
+	'program'     => WPCPM_Program::status_words( 'Dropped out' ),
+	'dates'       => '2026-08-03 to 2026-12-18',
+	'graduated'   => false,
+	'report'      => 'recREP0000000076B',
+	'form'        => 'recREP0000000076B',
+	'form facts'  => array( 'Bravo Studies', '2026-08-03' ),
+	'status card' => true,
+);
+ck( 'one Students ID, both closed, School A\'s made first: her card is School B\'s enrollment\'s alone, to School B\'s member and to an Administrator from either roster, and School A\'s member is drawn none', array(
+	array_map( 'shared_card', array_intersect_key( $a_first_cards, array_flip( $readers_of_b ) ) ),
+	$a_first_cards['School A'],
+), array( array_fill_keys( $readers_of_b, $b_card ), '' ) );
+// School B's made first: School B's enrollment has no row (the one made later stands for both), so its program, team
+// and website are drawn from none; what its record holds is drawn, and nothing is School A's.
+$b_from_record = array();
+foreach ( $readers_of_b as $reader ) {
+	$drawn                    = shared_card( $b_first_cards[ $reader ] );
+	$b_from_record[ $reader ] = array(
+		array_values( array_intersect( $drawn['words'], $alpha_card ) ),
+		array_values( array_intersect( $drawn['words'], array( 'Mentor Bravo', 'mentor.bravo@', 'Tutor Bravo', 'Bravo Studies' ) ) ),
+		$drawn['dates'],
+		$drawn['graduated'],
+		$drawn['report'],
+		$drawn['form'],
+		$drawn['form facts'],
+	);
+}
+ck( 'one Students ID, both closed, School B\'s made first: her card holds nothing of School A\'s enrollment, to School B\'s member and to an Administrator from either roster, School A\'s roster included', array(
+	$b_from_record,
+	$b_first_cards['School A'],
+), array(
+	array_fill_keys( $readers_of_b, array( array(), array( 'Mentor Bravo', 'mentor.bravo@', 'Tutor Bravo', 'Bravo Studies' ), '2026-08-03 to 2026-12-18', false, 'recREP0000000076B', 'recREP0000000076B', array( 'Bravo Studies', '2026-08-03' ) ) ),
+	'',
+) );
+// School A's current: the claim decides on it, and its school's member and an Administrator are drawn it alone.
+ck( 'one Students ID, School A\'s current: her card is School A\'s enrollment\'s alone, to School A\'s member and to an Administrator, and School B\'s member is drawn none', array(
+	array_map( 'shared_card', array_intersect_key( $a_current_cards, array_flip( $readers_of_a ) ) ),
+	$a_current_cards['School B'],
+), array(
+	array_fill_keys( $readers_of_a, array(
+		'words'       => $alpha_card,
+		'program'     => WPCPM_Program::status_words( 'In Sensei' ),
+		'dates'       => '2026-07-06 to 2026-12-18',
+		'graduated'   => false,
+		'report'      => 'recSTU0000000076S',
+		'form'        => 'recSTU0000000076S',
+		'form facts'  => array( 'Alpha Studies', '2026-07-06' ),
+		'status card' => true,
+	) ),
+	'',
+) );
+// Both at School A, School A's current and decided on, School B's made last: School B's enrollment has a row at School A
+// of its own, though it holds the Students ID School A's is keyed by. Her card draws none of it: not its program, team,
+// website or facts, and its status card is keyed to School A's own row.
+$one_place = array();
+foreach ( array( 'School A', 'an Administrator from School A' ) as $reader ) {
+	$drawn                = shared_card( $one_place_cards[ $reader ] );
+	$one_place[ $reader ] = array(
+		array_values( array_intersect( $drawn['words'], $bravo_card ) ),
+		array_values( array_intersect( $drawn['words'], array( 'Mentor Alpha', 'mentor.alpha@', 'Tutor Alpha', 'Alpha Studies' ) ) ),
+		has( (string) $drawn['program'], WPCPM_Program::status_words( 'Dropped out' ) ),
+		$drawn['dates'],
+		$drawn['report'],
+		$drawn['form'],
+		$drawn['form facts'],
+		$drawn['status card'],
+	);
+}
+ck( 'both at one school: her card is the decided enrollment\'s, with nothing of the row of the other one, which shares its Students ID, and its status card keyed to its own row', $one_place, array_fill_keys(
+	array( 'School A', 'an Administrator from School A' ),
+	array( array(), array( 'Mentor Alpha', 'mentor.alpha@', 'Tutor Alpha', 'Alpha Studies' ), false, '2026-07-06 to 2026-12-18', 'recSTU0000000076S', 'recSTU0000000076S', array( 'Alpha Studies', '2026-07-06' ), true )
+) );
+ck( 'no card of the four cases holds her address or a tutor\'s', count( array_filter( array_merge( $a_first_cards, $b_first_cards, $a_current_cards, $one_place_cards ), static function ( $html ) { return has( $html, 'zdzblo.lakowe@' ) || has( $html, 'example.edu' ); } ) ), 0 );
+$GLOBALS['on_site'] = false;
+forget_case();
+
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	$status_of = static function ( $html ) {
 		return between( $html, '<section class="wpcpm-ui-fold-card" id="wpcpm-student-status">' );
@@ -1461,6 +1984,7 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Finishing this placement, parts: Mark as graduated switched off', $status_of( $nc ) );
 	wpcpm_layout_keep( 'Student card, parts: a tutor', $new_student['a tutor'] );
 	wpcpm_layout_keep( 'Student card, parts: a saved correction, a sent invitation and a refused press, as the shared message', $said_card );
+	wpcpm_layout_keep( 'Student card, parts: the correction and a status press refused while the record is frozen, the typing kept', $frozen_cases['frozen'] );
 }
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );

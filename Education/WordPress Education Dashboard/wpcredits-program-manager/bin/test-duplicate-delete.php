@@ -67,16 +67,41 @@ function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function add_action() {}
-function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+/**
+ * An option as the request reads it. For the checks that turn them on (`$GLOBALS['request_copies']`), the request keeps
+ * a copy of each option it reads, present or absent, as WordPress's object cache does, and answers from it; another
+ * request's write is a write straight into `$GLOBALS['opts']`, which this request's copy does not see. This request's
+ * own writes keep its copy.
+ */
+function get_option( $k, $d = false ) {
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		if ( ! array_key_exists( $k, $GLOBALS['copies'] ) ) {
+			$GLOBALS['copies'][ $k ] = array_key_exists( $k, $GLOBALS['opts'] ) ? array( $GLOBALS['opts'][ $k ] ) : null;
+		}
+		return null === $GLOBALS['copies'][ $k ] ? $d : $GLOBALS['copies'][ $k ][0];
+	}
+	return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d;
+}
+$GLOBALS['request_copies'] = false;
+$GLOBALS['copies']         = array();
+// Core's `maybe_unserialize()`, for the freeze's row as `$wpdb` reads it.
+function maybe_unserialize( $v ) {
+	if ( ! is_string( $v ) || 1 !== preg_match( '/^(a|O|s|i|b|d|N)[:;]/', $v ) ) {
+		return $v;
+	}
+	$read = @unserialize( $v ); // phpcs:ignore
+	return false === $read && 'b:0;' !== $v ? $v : $read;
+}
 function add_option( $k, $v, $dep = '', $a = null ) {
 	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) {
 		return false;
 	}
 	$GLOBALS['opts'][ $k ] = $v;
+	unset( $GLOBALS['copies'][ $k ] );
 	return true;
 }
-function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
-function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; unset( $GLOBALS['copies'][ $k ] ); return true; }
+function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['copies'][ $k ] ); return true; }
 function wp_next_scheduled( $hook ) { return isset( $GLOBALS['cron'][ $hook ] ) ? $GLOBALS['cron'][ $hook ] : false; }
 function wp_schedule_single_event( $ts, $hook ) { $GLOBALS['cron'][ $hook ] = $ts; return true; }
 function wp_clear_scheduled_hook( $hook ) { unset( $GLOBALS['cron'][ $hook ] ); return 0; }
@@ -257,6 +282,8 @@ class WPCPM_Airtable {
 class WPCPM_Settings {
 	public static function get() { return array( 'base_id' => 'appTEST', 'students_table' => 'tblSTUDENTS', 'reports_table' => 'tblREPORTS', 'feedback_table' => 'tblFEEDBACK', 'duplicate_delete_enabled' => $GLOBALS['switch'] ); }
 	public static function is_connected() { return true; }
+	/** The reader's one setting, `people_on_site`, from `$GLOBALS['on_site']`: off unless a check turns it on. */
+	public static function get_value( $key, $fallback = null ) { return 'people_on_site' === $key ? ! empty( $GLOBALS['on_site'] ) : $fallback; }
 }
 class WPCPM_Mentors_Sync {
 	public static function tracked_statuses( $settings = null ) {
@@ -276,8 +303,30 @@ class WPCPM_Student_Report_Form {
  * wpdb's does: an empty list, with the reason in `last_error`, which every query resets first.
  */
 class Test_WPDB {
-	public $usermeta = 'wp_usermeta', $postmeta = 'wp_postmeta', $posts = 'wp_posts', $last_error = '';
+	public $usermeta = 'wp_usermeta', $postmeta = 'wp_postmeta', $posts = 'wp_posts', $options = 'wp_options', $last_error = '';
+	/** @var string[] The options read by their row, by name, in order. */
+	public $rows_read = array();
 	public function prepare( $sql, $args ) { return array( $sql, (array) $args ); }
+	/** One option's row, as the column holds it: an array serialized, as WordPress stores one; null when absent. */
+	public function get_var( $prepared ) {
+		$this->last_error   = '';
+		list( $sql, $args ) = $prepared;
+		if ( 'SELECT option_value FROM wp_options WHERE option_name = %s' !== $sql ) {
+			return null;
+		}
+		$name              = (string) $args[0];
+		$this->rows_read[] = $name;
+		// A read planted to fail, as a lock wait does: no value, the reason in `last_error`.
+		if ( ! empty( $GLOBALS['fail_query'] ) && false !== strpos( $sql, $GLOBALS['fail_query'] ) ) {
+			$this->last_error = 'Lock wait timeout exceeded; try restarting transaction';
+			return null;
+		}
+		if ( ! array_key_exists( $name, $GLOBALS['opts'] ) ) {
+			return null;
+		}
+		$value = $GLOBALS['opts'][ $name ];
+		return is_array( $value ) || is_object( $value ) ? serialize( $value ) : (string) $value;
+	}
 	public function get_results( $prepared, $output = null ) {
 		$this->last_error = '';
 		list( $sql, $ids ) = $prepared;
@@ -301,6 +350,10 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicates-scan.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-delete.php';
+// The reader and the freeze, which the delete asks first: the setting off and nothing frozen in every block but the
+// one about them.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 
 $fails = 0;
 $total = 0;
@@ -375,12 +428,20 @@ function base() {
 	);
 }
 
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
 /**
  * A fresh base, a fresh scan of it, and nothing recorded yet.
  *
  * @param callable|null $before Changes the base before the scan reads it.
  */
 function fresh( $before = null ) {
+	freeze_new_request();
 	base();
 	if ( is_callable( $before ) ) {
 		$before();
@@ -472,6 +533,106 @@ WPCPM_Duplicates_Scan::cancel();
 $outcome = WPCPM_Duplicate_Delete::run( array( 'ffffffffffffffff' ), array( 'students:' . rid( 'stunew' ) ), 7 );
 ck( 'a selection that stands for nothing: nothing, with why', array( $outcome['status'], array_column( $outcome['refused'], 'code' ) ), array( 'nothing', array( 'unknown', 'not-selectable' ) ) );
 ck( 'and still nothing asked of Airtable', array( $GLOBALS['calls'], copies() ), array( array(), array() ) );
+
+/* ---- frozen, and once the site keeps the record ----------------------------- */
+
+echo "\n=== While the record is frozen, and once the site keeps it, a delete is refused before anything ===\n";
+
+fresh();
+$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$opts_before                                 = $GLOBALS['opts'];
+ck( 'frozen, with deleting on: refused as frozen', WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 ), array( 'status' => 'frozen' ) );
+ck( 'and it took no lock, read and deleted nothing and kept no copy', array( $GLOBALS['calls'], copies(), $GLOBALS['opts'] === $opts_before ), array( array(), array(), true ) );
+
+$GLOBALS['switch'] = false;
+ck( 'frozen with deleting off: refused as frozen still, the freeze asked before the switch is read', WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 ), array( 'status' => 'frozen' ) );
+$GLOBALS['switch'] = true;
+
+$GLOBALS['on_site'] = true;
+ck( 'frozen and in site mode at once: refused as retired, site mode being asked first', WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 ), array( 'status' => 'retired' ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+
+$opts_before = $GLOBALS['opts'];
+ck( 'in site mode, with deleting on: refused as retired', WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 ), array( 'status' => 'retired' ) );
+ck( 'and it took no lock, read and deleted nothing and kept no copy', array( $GLOBALS['calls'], copies(), $GLOBALS['opts'] === $opts_before ), array( array(), array(), true ) );
+$GLOBALS['on_site'] = false;
+
+$outcome = WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 );
+ck( 'with the setting off and nothing frozen, the same press deletes as before', array( $outcome['status'], $outcome['deleted'] ), array( 'deleted', array( 'students' => 1, 'reports' => 1, 'feedback' => 1 ) ) );
+
+// A delete going when the freeze begins: Ada's three rows go one table a batch, Feedback first. The freeze is written
+// while the first batch is being sent, so the next two are not sent, their rows left out under a reason of their own.
+foreach ( array( 'the freeze' => 'freeze', 'site mode' => 'site' ) as $what => $how ) {
+	fresh();
+	$GLOBALS['during_delete'] = static function () use ( $how ) {
+		if ( 'freeze' === $how ) {
+			$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		} else {
+			$GLOBALS['on_site'] = true;
+		}
+	};
+	$outcome = WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 );
+	unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+	$GLOBALS['on_site'] = false;
+	ck( "{$what} begun during the first batch: the next two are not sent",
+		asked( 'delete' ), array( array( 'tblFEEDBACK', array( rid( 'fbold' ) ) ) ) );
+	ck( "{$what}: the first batch's row is reported deleted and logged, the rows not sent are left out as frozen, their copies gone, and the lock let go",
+		array( $outcome['status'], $outcome['deleted'], array_map( static function ( $one ) { return array( $one['table'], $one['id'], $one['code'] ); }, $outcome['refused'] ), copies(), get_option( WPCPM_Duplicate_Delete::OPT_LOCK, 'none' ) ),
+		array( 'deleted', array( 'students' => 0, 'reports' => 0, 'feedback' => 1 ), array( array( 'reports', rid( 'repold' ), 'frozen' ), array( 'students', rid( 'stuold' ), 'frozen' ) ), array( rid( 'fbold' ) => 'deleted' ), 'none' ) );
+}
+
+// The same, in a request that keeps copies of what it read, as a real one does: it read "not frozen" before the first
+// batch, and the freeze another request writes during that batch is in the table and not in this request's copy. The
+// delete asks the freeze's row afresh before each batch, so the second table's batch is not sent.
+fresh();
+$GLOBALS['request_copies'] = true;
+$GLOBALS['copies']         = array();
+$GLOBALS['during_delete']  = static function () {
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+};
+$outcome                   = WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 );
+$GLOBALS['request_copies'] = false;
+$copy_read                 = array_key_exists( WPCPM_People_Freeze::OPT, $GLOBALS['copies'] ) ? $GLOBALS['copies'][ WPCPM_People_Freeze::OPT ] : 'never read';
+$GLOBALS['copies']         = array();
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+// The words of the freeze, for the check below: they write a time as the move's card does, with core's wp_date() in
+// English, the format on the zone given, else UTC.
+if ( ! function_exists( 'wp_date' ) ) {
+	function wp_date( $format, $time = null, $zone = null ) {
+		$date = new DateTime( '@' . ( null === $time ? time() : (int) $time ) );
+		$date->setTimezone( $zone instanceof DateTimeZone ? $zone : new DateTimeZone( 'UTC' ) );
+		return $date->format( (string) $format );
+	}
+}
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $n ) { return abs( (int) $n ); }
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+$card_line_after = WPCPM_People_Freeze::card_line( 0 );
+ck( 'the freeze begun behind the request\'s back during the first table\'s batch, the request having read "not frozen": the second table\'s batch is not sent, and the answer leaves both other tables\' rows out as frozen',
+	array( $copy_read, asked( 'delete' ), $outcome['status'], $outcome['deleted'], array_map( static function ( $one ) { return array( $one['table'], $one['id'], $one['code'] ); }, $outcome['refused'] ) ),
+	array( null, array( array( 'tblFEEDBACK', array( rid( 'fbold' ) ) ) ), 'deleted', array( 'students' => 0, 'reports' => 0, 'feedback' => 1 ), array( array( 'reports', rid( 'repold' ), 'frozen' ), array( 'students', rid( 'stuold' ), 'frozen' ) ) ) );
+// The delete stores codes only (`frozen` on each row left out); the words for them are the freeze's card line, which the
+// screen draws (`WPCPM_Duplicate_Finder_Screen`, its `frozen` case): read in the request that met the freeze through
+// its fresh read, it is the freeze's own.
+ck( 'and in that request the freeze\'s card line is the freeze\'s own, not empty',
+	$card_line_after,
+	"The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." );
+
+// The read of the freeze's row failing during the first table's batch (a lock wait): the delete stops as under a
+// freeze, the second table's batch not sent.
+fresh();
+$GLOBALS['during_delete'] = static function () {
+	$GLOBALS['fail_query'] = 'wp_options';
+};
+$outcome               = WPCPM_Duplicate_Delete::run( array( $ready ), array(), 7 );
+$GLOBALS['fail_query'] = '';
+ck( 'the read of the freeze\'s row failing during the first table\'s batch: the second table\'s batch is not sent, its rows left out as frozen',
+	array( asked( 'delete' ), $outcome['status'], $outcome['deleted'], array_map( static function ( $one ) { return array( $one['table'], $one['id'], $one['code'] ); }, $outcome['refused'] ) ),
+	array( array( array( 'tblFEEDBACK', array( rid( 'fbold' ) ) ) ), 'deleted', array( 'students' => 0, 'reports' => 0, 'feedback' => 1 ), array( array( 'reports', rid( 'repold' ), 'frozen' ), array( 'students', rid( 'stuold' ), 'frozen' ) ) ) );
+
+// The base and the list as the next block expects them.
+fresh();
 
 /* ---- the Slack example ---------------------------------------------------- */
 

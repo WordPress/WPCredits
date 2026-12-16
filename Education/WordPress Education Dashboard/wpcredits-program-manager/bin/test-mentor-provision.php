@@ -273,7 +273,7 @@ account( 45, 'ada-example', 'ada@example.test', array( 'wpcpm_mentor' ), array( 
 $report = array();
 ck( 'an account linked to another mentor record is refused, counted as a conflict and named',
 	array( WPCPM_Mentor_Provision::provision( mentor( 'recNEWMENTOR00001' ), $report ), $report['stats']['conflicts'], $report['notices'] ),
-	array( 0, 1, array( 'Skipped Ada Example - the account "ada-example" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.' ) ) );
+	array( 0, 1, array( 'Skipped Ada Example: the account "ada-example" is already linked to a different Airtable mentor record. Resolve the duplicate in Airtable.' ) ) );
 
 fresh();
 account( 50, 'renamed-example', 'renamed@example.test', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'recRENAMED0000001' ) );
@@ -372,10 +372,27 @@ echo "\n=== What is refused ===\n";
 fresh();
 $report = array();
 WPCPM_Mentor_Provision::provision( array_merge( mentor( 'recNEWMENTOR00001' ), array( 'profile' => 'https://example.test/' ) ), $report );
-ck( 'a profile with no WordPress.org username in it is skipped, quoted', array( $report['stats']['skipped'], $report['notices'] ), array( 1, array( 'Skipped Ada Example - no WordPress.org username could be read from "https://example.test/".' ) ) );
+ck( 'a profile with no WordPress.org username in it is skipped, quoted', array( $report['stats']['skipped'], $report['notices'] ), array( 1, array( 'Skipped Ada Example: no WordPress.org username could be read from "https://example.test/".' ) ) );
 $report = array();
 WPCPM_Mentor_Provision::provision( array_merge( mentor( 'recNEWMENTOR00001' ), array( 'email' => 'not-an-address' ) ), $report );
-ck( 'no valid address is skipped', $report['notices'], array( 'Skipped Ada Example - Airtable has no valid email address, and WordPress cannot create an account without one.' ) );
+ck( 'no valid address is skipped', $report['notices'], array( 'Skipped Ada Example: Airtable has no valid email address, and WordPress cannot create an account without one.' ) );
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode, read from the suite's settings. */
+	final class WPCPM_People {
+		public static function on_site(): bool {
+			return ! empty( $GLOBALS['settings']['people_on_site'] );
+		}
+	}
+}
+$GLOBALS['settings']['people_on_site'] = true;
+$report                                = array();
+WPCPM_Mentor_Provision::provision( array_merge( mentor( 'mntSITE0000000001' ), array( 'email' => 'not-an-address' ) ), $report );
+ck( 'once the site keeps the record, the address refused names no Airtable', $report['notices'], array( 'Skipped Ada Example: there is no valid email address, and WordPress cannot create an account without one.' ) );
+$GLOBALS['settings']['people_on_site'] = false;
+$report                                = array();
+WPCPM_Mentor_Provision::provision( array_merge( mentor( 'recNEWMENTOR00001' ), array( 'email' => 'not-an-address' ) ), $report );
+ck( 'and with the setting off it reads as before, the mode class loaded', $report['notices'], array( 'Skipped Ada Example: Airtable has no valid email address, and WordPress cannot create an account without one.' ) );
+unset( $GLOBALS['settings']['people_on_site'] );
 $GLOBALS['insert_error'] = new WP_Error( 'existing_user_login', 'Sorry, that username already exists!' );
 $report                  = array();
 ck( 'WordPress refusing the account is skipped with its words', array( WPCPM_Mentor_Provision::provision( mentor( 'recNEWMENTOR00001' ), $report ), $report['notices'] ), array( 0, array( 'Could not create the account "ada-example": Sorry, that username already exists!' ) ) );
@@ -411,6 +428,26 @@ ck( 'find_account() takes the address, then the username, then the stored profil
 ck( 'and a username typed in capitals finds the stored profile all the same, and a profile nobody holds finds nobody',
 	array( WPCPM_Mentor_Provision::find_account( 'none@example.test', 'nobody', 'Zoe-Example' )['how'], WPCPM_Mentor_Provision::find_account( 'none@example.test', 'nobody', 'yan-example' )['how'] ),
 	array( 'profile', '' ) );
+
+echo "\n=== A mentor record's key from the site ===\n";
+// Once the site keeps the record, the activation passes the key it made for the mentor's record in place of
+// a Mentors row ID: the step stamps it and links by it as it does a row ID.
+fresh( array( 'send_welcome_email' => false ) );
+$report = array();
+$id     = WPCPM_Mentor_Provision::provision( mentor( 'mntSITE0000000001' ), $report );
+ck( 'a new account made for a site key holds the key, with the Mentor role', array( meta( $id, 'wpcpm_mentor_record_id' ), roles( $id ), $report['stats']['created'] ), array( 'mntSITE0000000001', array( 'wpcpm_mentor' ), 1 ) );
+fresh();
+account( 45, 'someone-else', 'ada@example.test', array( 'subscriber' ) );
+$report = array();
+ck( 'an account found by its address is linked to the site key and gains the Mentor role, as for a row ID',
+	array( WPCPM_Mentor_Provision::provision( mentor( 'mntSITE0000000001' ), $report ), meta( 45, 'wpcpm_mentor_record_id' ), roles( 45 ), $report['stats']['linked'] ),
+	array( 45, 'mntSITE0000000001', array( 'subscriber', 'wpcpm_mentor' ), 1 ) );
+fresh();
+account( 46, 'ada-example', 'old@example.test', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001' ) );
+$report = array();
+ck( 'and an account already holding the site key is found by it and updated, not linked again',
+	array( WPCPM_Mentor_Provision::provision( mentor( 'mntSITE0000000001' ), $report ), $report['stats']['updated'], $report['stats']['linked'] ),
+	array( 46, 1, 0 ) );
 
 echo "\n=== One way to make a mentor ===\n";
 $sync = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php' );

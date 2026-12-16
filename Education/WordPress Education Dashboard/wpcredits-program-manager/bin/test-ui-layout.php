@@ -25,6 +25,9 @@
  *   it, at main 960 and 358: the icon drawn (the icon in the first column, the copy in the second), the icon refused
  *   (it takes itself off the page, and the copy, alone in a head that keeps the logo's two columns, is as wide as the
  *   head) and no icon at all. The check answers the icon's address itself.
+ * - **The search field of the bar**, on the filter suite's kept bars, measured at main 960, 800, 358 and 288: the button
+ *   beside the box with their bottoms level and 12px between them, or 12px under it at its own width where the words
+ *   are long; the label 6px over the box; the box 320px from main 800 up and filling its line under it.
  *
  * Nothing here touches a site, Docker or the network.
  *
@@ -104,7 +107,8 @@ ck( 'and refuses a persistent object cache', false !== strpos( $php, 'if ( wp_us
 // Its code without its comments, which name the functions it does not call.
 $php_code = '';
 foreach ( token_get_all( $php ) as $tok ) {
-	$php_code .= is_array( $tok ) ? ( in_array( $tok[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $tok[1] ) : $tok;
+	// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+	$php_code .= is_array( $tok ) ? ( in_array( $tok[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $tok[1], -1 ) ? "\n" : '' ) : $tok[1] ) : $tok;
 }
 ck( 'and its code sets no transient, theme mod or option, writes no post and opens no file for writing', 0 === preg_match( '/\b(set_transient|set_site_transient|set_theme_mod|update_option|add_option|wp_insert_post|wp_update_post|file_put_contents|fopen|gutenberg_add_global_styles_for_blocks|wp_get_custom_css_post|wp_get_custom_css)\s*\(/', $php_code ) );
 ck( 'refresh-global-styles.mjs pipes it to eval-file - with the copy\'s theme and every plugin but Gutenberg left out', false !== strpos( $refresh, "['eval-file', '-', '--skip-themes', '--skip-plugins=' + plugins.join(',')]" ) && false !== strpos( $refresh, "n !== 'gutenberg'" ) );
@@ -180,6 +184,58 @@ if ( '' === $node ) {
 	);
 	$folds_markup = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $folds_php ) . ' 2>&1' );
 
+	// The gap under a Decide area: an area (one primary, one danger opener with its panel) drawn by WPCPM_UI in a PHP of its
+	// own, with what can follow it, and a table with a bare inner fold after it, for the room that stays 16px.
+	$decide_php = $tmp . 'decide.php';
+	$decide_src = <<<'DECIDE'
+<?php
+define( 'ABSPATH', '/' );
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_url( $s ) { return (string) $s; }
+function __( $s ) { return $s; }
+function esc_html__( $s ) { return esc_html( $s ); }
+function esc_attr__( $s ) { return esc_html( $s ); }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function is_admin() { return false; }
+function wp_enqueue_script() {}
+function wp_style_is() { return true; }
+function wp_script_is() { return true; }
+function wp_register_script() {}
+function wp_register_style() {}
+function wp_enqueue_style() {}
+require 'ROOT/includes/class-wpcpm-icons.php';
+require 'ROOT/includes/class-wpcpm-form-errors.php';
+require 'ROOT/includes/class-wpcpm-ui.php';
+$area = static function ( $id ) {
+	return WPCPM_UI::decide(
+		array(
+			'id'        => $id,
+			'decisions' => array(
+				array( 'key' => 'save', 'label' => 'Save it', 'kind' => 'primary', 'form_attrs' => array( 'method' => 'post', 'action' => '#' ) ),
+				array( 'key' => 'remove', 'label' => 'Remove it', 'kind' => 'danger', 'fields' => '<p class="wpcpm-ui-intro">Say why.</p>', 'form_attrs' => array( 'method' => 'post', 'action' => '#' ) ),
+			),
+		)
+	);
+};
+$fold = static function ( $name, $id ) {
+	return str_replace( '<details class=', '<details id="' . $id . '" class=', WPCPM_UI::inner_open( array( 'title' => $name ) ) ) . '<p>x</p>' . WPCPM_UI::inner_close();
+};
+$item = static function ( $name, $id ) use ( $fold ) {
+	return WPCPM_UI::inner_item() . $fold( $name, $id ) . WPCPM_UI::inner_item_close();
+};
+echo json_encode(
+	array(
+		'list'  => $area( 'g1' ) . WPCPM_UI::inner_list() . $item( 'Ada Example', 'g1-a' ) . $item( 'Bo Example', 'g1-b' ) . WPCPM_UI::inner_list_close(),
+		'bare'  => $area( 'g2' ) . $fold( 'Ada Example', 'g2-a' ),
+		'run'   => $fold( 'Ada Example', 'g3-a' ) . $fold( 'Bo Example', 'g3-b' ),
+		'table' => '<table class="wpcpm-ui-table" id="g4-table"><tbody><tr><th scope="row">Name</th><td>Ada</td></tr></tbody></table>' . $fold( 'Ada Example', 'g4-a' ),
+	)
+);
+DECIDE;
+	file_put_contents( $decide_php, str_replace( 'ROOT', $root, $decide_src ) );
+	$decide_markup = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $decide_php ) . ' 2>&1' ), true );
+
 	// Task 28 fix round 2, X10: a field's label, a choice group's legend, a tick and a file box, each with "Required" and
 	// without it, as WPCPM_UI prints them, for a short label and for one whose need word wraps at main 358.
 	$needs_php = $tmp . 'needs.php';
@@ -220,6 +276,7 @@ NEEDS;
 	$expect = array(
 		'needs'      => $needs_markup,
 		'folds'      => $folds_markup,
+		'decide'     => $decide_markup,
 		'background' => rgb_of( $preset_color( $decl( $button, 'background-color' ) ) ),
 		'color'      => rgb_of( $preset_color( $decl( $button, 'color' ) ) ),
 		'radius'     => $decl( $button, 'border-radius' ),
@@ -693,6 +750,30 @@ if (!browser) {
 		}
 		const x1want = { list: true, meet: 0, lines: ['1px', '0px'], bullet: 'none', inset: [0, 0, 0], under: 16, firstUnder: 16, margins: ['16px', '0px', '0px'], inBlock: [16, '16px'] };
 		out([960, 358].every(w => JSON.stringify(x1[w]) === JSON.stringify(x1want)), 'a run of inner folds as a list (WPCPM_UI::inner_list()): the second fold starts where the first ends with one line between them, no bullet and no inset, the list 16px under the intro by its own margin, in a fold\'s body and in a block, and none below it, at 960 and 358', x1);
+		// The folds of a card under its Decide area start 24px below it, whether they come as a list or as one bare fold, at 1280
+		// and 390; the room under a table stays 16px and two folds of a run keep none between them. Measured from the
+		// area's last box to the first fold's top hairline (the fold's own top edge).
+		const gap = {};
+		for (const w of [1280, 390]) {
+			const gf = join(tmp, 'gap-' + w + '.html');
+			writeFileSync(gf, mod.page([{ name: 'gap', html: '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.list + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.bare + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.run + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.table + '</div>' }], [w], fresh));
+			const gt = await browser.newPage({ viewport: { width: w < 800 ? w + 32 : w + 300, height: 900 } });
+			await gt.goto(pathToFileURL(gf).href, { waitUntil: 'load' });
+			gap[w] = await gt.evaluate(() => {
+				const r = el => el.getBoundingClientRect();
+				const area = id => document.getElementById(id);
+				return {
+					list: Math.round(r(document.getElementById('g1-a')).top - r(area('g1')).bottom),
+					bare: Math.round(r(document.getElementById('g2-a')).top - r(area('g2')).bottom),
+					between: Math.round(r(document.getElementById('g3-b')).top - r(document.getElementById('g3-a')).bottom),
+					afterTable: Math.round(r(document.getElementById('g4-a')).top - r(document.getElementById('g4-table')).bottom),
+					listFolds: document.querySelectorAll('#g1 + .wpcpm-ui-folds .wpcpm-ui-fold--inner').length,
+				};
+			});
+			await gt.close();
+		}
+		const gapWant = { list: 24, bare: 24, between: 0, afterTable: 16, listFolds: 2 };
+		out([1280, 390].every(w => JSON.stringify(gap[w]) === JSON.stringify(gapWant)), 'the folds under a Decide area stand 24px below it, as a list and as one bare fold, and the room under a table stays 16px with none between two folds of a run, at 1280 and 390', gap);
 		// Task 28, W8: printing the Semester reports view prints the report. With the report's document on the page the
 		// frame's bar, its side menu and the view's head have no box in print media, and the document has; on a page with
 		// no document (the reports' index, any other view) the frame prints as before.
@@ -755,7 +836,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'twenty-seven suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, and the Watch view\'s Students and mentors move', count( $suites ), 27 );
+ck( 'thirty-two suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view and the mentor card', count( $suites ), 32 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";
@@ -881,6 +962,78 @@ JS;
 	file_put_contents( $census_dir . 'desk.mjs', $desk_js );
 	$desk_out = json_decode( trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'desk.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) ), true );
 	ck( 'Open the help desk link starts on its box\'s edge and stands a hint\'s distance under it, a school\'s and a lead\'s, at 960 and 358 (' . count( $desk_cases ) . ' cases)', array( count( $desk_cases ) >= 2, is_array( $desk_out ) ? $desk_out['kinds'] : $desk_out ), array( true, array( 'edge 0 gap 0' ) ) );
+	// The search field of the bar (WPCPM_UI::search(), parts design 2.9), on the filter suite's kept bars, measured where it
+	// sits rather than read from the sheet: at main 960 and 800 (windows 1280 and 928, the menu folded), 358 (window 390)
+	// and 288 (a window of 320). Beside its box, the button's bottom is the box's bottom and its left 12px after the box's
+	// right; the label stands 6px over the box; the box is 320px from main 800 up and fills its line, less the button and
+	// the gap, under 800, never under 200px beside its button. A button too long to stand beside a 200px box goes under it, 12px under, on the box's left
+	// edge, at its own width, the box filling the line.
+	$search_cases = array();
+	foreach ( $all_cases as $case_name => $case ) {
+		if ( 0 === strpos( $case_name, 'ui-filter-search | ' ) && false !== strpos( (string) $case['html'], '<div class="wpcpm-ui-search">' ) ) {
+			$search_cases[ $case_name ] = $case;
+		}
+	}
+	file_put_contents( $census_dir . 'search.json', json_encode( (object) $search_cases ) );
+	$search_js = <<<'JS'
+import { pathToFileURL } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin, dir] = process.argv.slice(2);
+const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).href);
+const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+const cases = Object.entries(JSON.parse(readFileSync(join(dir, 'search.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'administrator' }));
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
+const got = {};
+for (const [w, win] of [[960, 1280], [800, 928], [358, 390], [288, 320]]) {
+	const f = join(dir, `search-${w}.html`);
+	writeFileSync(f, mod.page(cases, [w], { pluginDir: plugin, surface: 'administrator' }));
+	const r = await browser.newPage({ viewport: { width: win, height: 1000 } });
+	await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+	await r.evaluate(() => document.fonts.ready);
+	Object.assign(got, await r.evaluate(w => Object.fromEntries([...document.querySelectorAll('.h-case')].map(h => {
+		const s = h.querySelector('.wpcpm-ui-search');
+		const label = s.querySelector('label'), box = s.querySelector('input'), btn = s.querySelector('button');
+		const R = e => e.getBoundingClientRect(), n = v => Math.round(v);
+		const [S, L, B, U] = [R(s), R(label), R(box), R(btn)];
+		// The button's own width: what it draws at max-content, taken with the sheet's rules as they are.
+		const own = (() => { const c = btn.cloneNode(true); c.style.width = 'max-content'; c.style.position = 'absolute'; s.appendChild(c); const v = R(c).width; c.remove(); return v; })();
+		const beside = U.left > B.right;
+		const width = w >= 800 ? `box ${n(B.width)}` : (beside ? (n(B.left - S.left) === 0 && n(S.right - U.right) === 0 && n(B.width) >= 200 ? 'box fills its line' : `box ${n(B.width)} in ${n(S.width)}`) : (n(B.width) === n(S.width) ? 'box fills its line' : `box ${n(B.width)} in ${n(S.width)}`));
+		const where = beside
+			? `beside: bottoms ${n(U.bottom - B.bottom)}, apart ${n(U.left - B.right)}`
+			: `under: ${n(U.top - B.bottom)} under, edge ${n(U.left - B.left)}, ${n(U.width) === n(own) ? 'its own width' : `width ${n(U.width)} of ${n(own)}`}`;
+		// A hint stands under the box and its button, 6px under the box, at the search's own width and from its left edge.
+		const hint = s.querySelector('.wpcpm-ui-field__hint');
+		const H = hint ? R(hint) : null;
+		const under = hint ? `, hint ${n(H.top - B.bottom)} under, ${n(H.left - S.left) === 0 && n(H.width) === n(S.width) ? "at the search's width" : `at ${n(H.left - S.left)} width ${n(H.width)} of ${n(S.width)}`}` : '';
+		// The search against the filter in the bar: on a line of its own under it, at the bar's start, however short the filter.
+		const F = h.querySelector('.wpcpm-ui-bar > .wpcpm-ui-filter');
+		const bar = F ? `; in the bar ${n(S.top - R(F).bottom)} under the filter, edge ${n(S.left - R(F.parentElement).left)}` : '; no bar';
+		return [`${h.dataset.name} @ ${w}`, `${where}, label ${n(B.top - L.bottom)}, ${width}${under}${bar}`];
+	})), w));
+	await r.close();
+}
+await browser.close();
+console.log(JSON.stringify(got));
+JS;
+	file_put_contents( $census_dir . 'search.mjs', $search_js );
+	$search_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'search.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) );
+	$search_got = json_decode( $search_out, true );
+	$search_want = array();
+	foreach ( array( 'Bar: filter and search', 'Bar: two items and search', 'Bar: long words', 'Bar: with a hint' ) as $search_name ) {
+		foreach ( array( 960, 800, 358, 288 ) as $search_w ) {
+			$search_under = 'Bar: long words' === $search_name && $search_w < 800;
+			$search_want[ 'ui-filter-search | ' . $search_name . ' @ ' . $search_w ] = ( $search_under ? 'under: 12 under, edge 0, its own width' : 'beside: bottoms 0, apart 12' ) . ', label 6, ' . ( $search_w >= 800 ? 'box 320' : 'box fills its line' ) . ( 'Bar: with a hint' === $search_name ? ", hint 6 under, at the search's width" : '' ) . '; in the bar 12 under the filter, edge 0';
+		}
+	}
+	if ( is_array( $search_got ) ) {
+		ksort( $search_got );
+	}
+	ksort( $search_want );
+	ck( 'the search sits as measured at main 960, 800, 358 and 288: its button beside the box, bottoms level and 12px apart, or 12px under it at its own width when too long; the label 6px over the box, a hint 6px under it at the search\'s width; the box 320px from 800 up, filling its line under it; the search 12px under the filter at the bar\'s start, however few the filter\'s items (' . count( $search_cases ) . ' cases)', is_array( $search_got ) ? $search_got : $search_out, $search_want );
 	// 1.123.97: the head beside a school's site icon. The markup is `render_head()`'s own, kept by the dashboard suite
 	// for a school with a short name: once with its site icon and once with none (the same school, its site cached as
 	// offering no icon). The first is drawn twice: with the icon's address answered by a picture, and with it answered
@@ -1088,7 +1241,7 @@ JS;
 	$net_launch = explode( 'chromium.' . 'launch(', (string) file_get_contents( __FILE__ ) );
 	array_shift( $net_launch );
 	$net_refuse = '.refuse' . 'Network(browser)';
-	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (five scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 5, 0 ) );
+	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (six scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 6, 0 ) );
 	$run_lines  = array();
 	$run_status = 0;
 	exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/run.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' --out ' . escapeshellarg( $census_dir . 'result.json' ) . ' --census ' . escapeshellarg( $census_dir . 'census.json' ) . ' 2>&1', $run_lines, $run_status );

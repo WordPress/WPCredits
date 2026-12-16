@@ -93,6 +93,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-abilities.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ability-answers.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/stubs/ability-readers.php';
 
 $fail = 0;
@@ -345,8 +346,8 @@ $readers = array(
 	'includes/modules/class-wpcpm-administrators-cards.php'     => array( 'WPCPM_Administrators_Cards', array( 'tracks', 'programs', 'sponsors', 'collect', 'counts', 'health', 'sync_needs_look', 'figures_need_look' ) ),
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => array( 'WPCPM_Administrators_Dashboard', array( 'page_url' ) ),
 	'includes/modules/class-wpcpm-mentor-engagement.php'        => array( 'WPCPM_Mentor_Engagement', array( 'report', 'views', 'in_view' ) ),
-	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'WPCPM_Mentors_Dashboard', array( 'find_mentor', 'get_mentees', 'logged_count', 'is_mentor', 'page_url' ) ),
-	'includes/modules/class-wpcpm-students-dashboard.php'       => array( 'WPCPM_Students_Dashboard', array( 'is_student', 'page_url', 'card_url' ) ),
+	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'WPCPM_Mentors_Dashboard', array( 'find_mentor', 'get_mentees', 'logged_count', 'is_mentor', 'mentor_gate', 'page_url' ) ),
+	'includes/modules/class-wpcpm-students-dashboard.php'       => array( 'WPCPM_Students_Dashboard', array( 'is_student', 'card_gate', 'page_url', 'card_url' ) ),
 	'includes/modules/class-wpcpm-institutions-dashboard.php'   => array( 'WPCPM_Institutions_Dashboard', array( 'view_url', 'page_url' ) ),
 	'includes/class-wpcpm-roles.php'                            => array( 'WPCPM_Roles', array( 'id_of' ) ),
 	'includes/modules/class-wpcpm-institutions-index.php'       => array( 'WPCPM_Institutions_Index', array( 'read', 'rows', 'row', 'by_stage' ) ),
@@ -358,7 +359,7 @@ $readers = array(
 	'includes/modules/class-wpcpm-institution-members.php'      => array( 'WPCPM_Institution_Members', array( 'members_of' ) ),
 	'includes/modules/class-wpcpm-sponsors-index.php'           => array( 'WPCPM_Sponsors_Index', array( 'rows', 'is_test', 'is_test_name' ) ),
 	'includes/modules/class-wpcpm-mentor-application-feed.php'  => array( 'WPCPM_Mentor_Application_Feed', array( 'build', 'today' ) ),
-	'includes/modules/class-wpcpm-mentor-application.php'       => array( 'WPCPM_Mentor_Application', array( 'states', 'open_states', 'applications', 'count_in', 'state_of', 'fields_of', 'reference_of', 'is_confirmed', 'signals_of', 'events', 'last_at', 'decided_at' ) ),
+	'includes/modules/class-wpcpm-mentor-application.php'       => array( 'WPCPM_Mentor_Application', array( 'states', 'open_states', 'applications', 'count_in', 'listed', 'count_listed', 'state_of', 'fields_of', 'reference_of', 'is_confirmed', 'signals_of', 'events', 'last_at', 'decided_at' ) ),
 	'includes/class-wpcpm-outcome-figures.php'                  => array( 'WPCPM_Outcome_Figures', array( 'published' ) ),
 	'includes/class-wpcpm-cohort.php'                           => array( 'WPCPM_Cohort', array( 'is_key' ) ),
 	'includes/modules/class-wpcpm-mentors-sync.php'             => array( 'WPCPM_Mentors_Sync', array( 'is_record_id', 'wporg_username', 'typed_username' ) ),
@@ -429,7 +430,7 @@ ck( 'the stand-in\'s wporg_username() is the real one, line for line', array( ''
 // What `wpcpm/mentor-students` reads: the lookup of a mentor, the list of students, the Engagement tab's views
 // and rule, and the keys the mentors sync keeps, each on the real class.
 $method_body = static function ( $file, $method ) {
-	preg_match( '/\n\t(?:public|private) static function ' . preg_quote( $method, '/' ) . '\([^)]*\) \{\n(.*?)\n\t\}\n/s', (string) file_get_contents( $file ), $body );
+	preg_match( '/\n\t(?:public|private) static function ' . preg_quote( $method, '/' ) . '\([^)]*\)(?:: \w+)? \{\n(.*?)\n\t\}\n/s', (string) file_get_contents( $file ), $body );
 	return isset( $body[1] ) ? $body[1] : '';
 };
 $stub_file = __DIR__ . '/stubs/ability-readers.php';
@@ -439,7 +440,9 @@ foreach ( array(
 	'mentees_copy' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'logged_count' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'is_mentor'   => 'includes/modules/class-wpcpm-mentors-dashboard.php',
+	'mentor_gate' => 'includes/modules/class-wpcpm-mentors-dashboard.php',
 	'is_student'  => 'includes/modules/class-wpcpm-students-dashboard.php',
+	'card_gate'   => 'includes/modules/class-wpcpm-students-dashboard.php',
 	'card_url'    => 'includes/modules/class-wpcpm-students-dashboard.php',
 	'countries'   => 'includes/modules/class-wpcpm-mentor-application-form.php',
 	'teams'       => 'includes/modules/class-wpcpm-mentor-application-form.php',
@@ -466,7 +469,7 @@ $source_of = static function ( $file ) { return (string) file_get_contents( WPCP
 ck( 'the Student Report Card shows an Administrator the account wpcpm_student_view names, only when it is a student\'s, and the Administrator Dashboard links a student\'s name to that address',
 	array(
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_student_view' ) : 0;" ),
-		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$candidate instanceof WP_User && self::is_student( $candidate )' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$candidate instanceof WP_User && self::card_gate( \'S4\', $candidate )' ),
 		substr_count( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$page )" ) >= 2,
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), '$page    = (string) WPCPM_Students_Dashboard::page_url();' ),
 	),
@@ -474,7 +477,7 @@ ck( 'the Student Report Card shows an Administrator the account wpcpm_student_vi
 ck( 'the Mentor Report Card shows an Administrator the account wpcpm_mentor names, only when it is a mentor\'s, and the Engagement tab\'s View page link opens that address',
 	array(
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_mentor' ) : 0;" ),
-		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), '$candidate instanceof WP_User && self::is_mentor( $candidate )' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), '$candidate instanceof WP_User && self::mentor_gate( \'M8\', $candidate )' ),
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentor-engagement-table.php' ), "add_query_arg( 'wpcpm_mentor', (int) \$item['id'], \$this->mentor_page )" ),
 	),
 	array( true, true, true ) );
@@ -1434,6 +1437,98 @@ $half = $PUPILS;
 unset( $half['beta']['tutor'] );
 ck( 'and a walk given half a person says so', people_found( build( 'students', array( 'who' => 'pupil name' ) ), $half ), array( 'the person beta was given without a tutor' ) );
 
+echo "\n--- The keys the site makes: a track keyed as an enrollment, a mentor card keyed as a mentor ---\n";
+// Once the site keeps the record, an enrollment is keyed `enr` where a Students record ID stood, and a mentor
+// `mnt` where a Mentors record ID stood. Each is taken where its kind is asked for and nowhere else; with the
+// setting off no such key is on the site, and every check above on a `rec` key holds as it did.
+readers_reset();
+$GLOBALS['readers']['unlinked']['enrSITE0000000001'] = readers_track( 'beta', 'enrSITE0000000001', '', array( 'status' => 'In Sensei', 'start' => '2026-11-02' ) );
+$GLOBALS['readers']['unlinked']['mntSITE0000000003'] = readers_track( 'gamma', 'mntSITE0000000003', '', array( 'status' => 'In Sensei', 'start' => '2026-11-03' ) );
+ck( 'a track keyed with an enrollment key the site made is found by that key, with the person\'s other track, and with white space around the key too',
+	array( tracks_of( build( 'students', array( 'who' => 'enrSITE0000000001' ) ) ), tracks_of( build( 'students', array( 'who' => " enrSITE0000000001\n" ) ) ) ),
+	array( array( array( 'enrSITE0000000001', 'recPUPB0000000001' ) ), array( array( 'enrSITE0000000001', 'recPUPB0000000001' ) ) ) );
+ck( 'and the person\'s other track finds it too',
+	tracks_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ) ),
+	array( array( 'enrSITE0000000001', 'recPUPB0000000001' ) ) );
+ck( 'the enrollment key in capitals, in lower case, a character short or a character long finds nobody',
+	array( tracks_of( build( 'students', array( 'who' => 'ENRSITE0000000001' ) ) ), tracks_of( build( 'students', array( 'who' => 'enrsite0000000001' ) ) ), tracks_of( build( 'students', array( 'who' => 'enrSITE000000001' ) ) ), tracks_of( build( 'students', array( 'who' => 'enrSITE00000000011' ) ) ) ),
+	array( array(), array(), array(), array() ) );
+ck( 'a row keyed as a mentor is no track: its key finds nobody, and the name on it lists the person\'s other tracks only',
+	array( tracks_of( build( 'students', array( 'who' => 'mntSITE0000000003' ) ) ), tracks_of( build( 'students', array( 'who' => 'name gamma' ) ) ) ),
+	array( array(), array( array( 'recPUPC0000000001' ), array( 'recPUPC0000000002' ) ) ) );
+ck( 'an institution asked by its record ID narrows as before, and one asked as an enrollment key reads no roster',
+	array( tracks_of( build( 'students', array( 'who' => 'pupil name', 'institution' => 'recINST0000000006' ) ) ), tracks_of( build( 'students', array( 'who' => 'pupil name', 'institution' => 'enrSITE0000000001' ) ) ) ),
+	array( array( array( 'recPUPE0000000001' ) ), array() ) );
+readers_reset();
+$GLOBALS['readers']['roster']['recINST0000000006']['recPUPE0000000001']['username'] = 'mntpupilusername1';
+ck( 'a WordPress.org username shaped like a mentor key is no enrollment key, so typing it finds the student by username',
+	tracks_of( build( 'students', array( 'who' => 'mntpupilusername1' ) ) ),
+	array( array( 'recPUPE0000000001' ) ) );
+
+/**
+ * A step run with PHP's warnings and notices caught rather than printed, and anything it throws caught too, so
+ * a check can say that a value was passed over quietly.
+ *
+ * @param callable $step The step.
+ * @return array The step's value, or what it threw as "class: message", and every warning or notice it raised.
+ */
+function quietly( callable $step ) {
+	$noticed = array();
+	set_error_handler(
+		static function ( $level, $message ) use ( &$noticed ) {
+			$noticed[] = $message;
+			return true;
+		}
+	);
+	try {
+		$value = $step();
+	} catch ( Throwable $thrown ) {
+		$value = get_class( $thrown ) . ': ' . $thrown->getMessage();
+	} finally {
+		restore_error_handler();
+	}
+	return array( $value, $noticed );
+}
+
+$everyone_but_beta = array( array( 'recPUPA0000000002', 'recPUPA0000000001' ), array( 'recPUPC0000000001' ), array( 'recPUPC0000000002' ), array( 'recPUPE0000000001' ) );
+foreach ( array( 'an array' => array( 'recPUPB0000000001' ), 'an object' => (object) array( 'id' => 'recPUPB0000000001' ) ) as $label => $stored ) {
+	readers_reset();
+	$GLOBALS['readers']['unlinked']['recPUPB0000000001']['record_id'] = $stored;
+	ck( "a roster row whose stored record ID is $label is passed over, with no warning and nothing thrown",
+		quietly( static function () { return tracks_of( build( 'students', array( 'who' => 'pupil name' ) ) ); } ),
+		array( $everyone_but_beta, array() ) );
+	readers_reset();
+	$GLOBALS['readers']['user_meta'][501]['wpcpm_student_mentor'] = readers_mentor_card( 'recMENT0000000001' );
+	$GLOBALS['readers']['user_meta'][501]['wpcpm_student_mentor']['record_id'] = $stored;
+	ck( "a mentor card whose stored record ID is $label is no mentor's, with no warning and nothing thrown",
+		quietly( static function () use ( $mentors_of ) { return $mentors_of( 'recPUPA0000000002' ); } ),
+		array( array( 'recPUPA0000000002' => null, 'recPUPA0000000001' => null ), array() ) );
+}
+
+readers_reset();
+$GLOBALS['readers']['unlinked']['recPUPB0000000001']['record_id'] = " recPUPB0000000001\n";
+ck( 'a roster row whose record ID is stored with white space around it is the track it was',
+	tracks_of( build( 'students', array( 'who' => 'recPUPB0000000001' ) ) ),
+	array( array( 'recPUPB0000000001' ) ) );
+readers_reset();
+$GLOBALS['readers']['user_meta'][501]['wpcpm_student_mentor'] = readers_mentor_card( 'mntSITE0000000001' );
+ck( 'a mentor card keyed with a mentor key the site made gives that key to the track the account follows', $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => 'mntSITE0000000001', 'recPUPA0000000001' => null ) );
+$GLOBALS['readers']['user_meta'][501]['wpcpm_student_mentor'] = readers_mentor_card( " recMENT0000000001\n" );
+ck( 'one whose record ID is stored with white space around it gives the record ID as before', $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => 'recMENT0000000001', 'recPUPA0000000001' => null ) );
+foreach ( array( 'enrSITE0000000001', 'MNTSITE0000000001', 'mntSITE000000001' ) as $card ) {
+	$GLOBALS['readers']['user_meta'][501]['wpcpm_student_mentor'] = readers_mentor_card( $card );
+	ck( "a mentor card keyed \"$card\" is no mentor's: no track has a mentor", $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => null, 'recPUPA0000000001' => null ) );
+}
+readers_reset();
+$GLOBALS['readers']['user_meta'][501]['wpcpm_student_record_id']                    = 'enrSITE0000000002';
+$GLOBALS['readers']['roster']['recINST0000000002']['recPUPA0000000002']['reports']  = array( 'enrSITE0000000002' );
+$GLOBALS['readers']['roster']['recINST0000000001']['recPUPA0000000001']['has_mentor'] = true;
+ck( 'an account that follows an enrollment key a track holds: that track has the mentor, though another track names one too', $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => 'recMENT0000000001', 'recPUPA0000000001' => null ) );
+$GLOBALS['readers']['user_meta'][501]['wpcpm_student_record_id']                   = 'mntSITE0000000002';
+$GLOBALS['readers']['roster']['recINST0000000002']['recPUPA0000000002']['reports'] = array( 'mntSITE0000000002' );
+ck( 'one that follows a mentor key tells nothing, as a followed report that is no record ID does: two tracks name a mentor, so none has it', $mentors_of( 'recPUPA0000000002' ), array( 'recPUPA0000000002' => null, 'recPUPA0000000001' => null ) );
+readers_reset();
+
 echo "\n--- The account meta a lookup of a student reads ---\n";
 $expected_meta = array( 'wpcpm_student_course', 'wpcpm_student_mentor', 'wpcpm_student_record_id' );
 $meta_read     = array_values( array_unique( $GLOBALS['students_meta_read'] ) );
@@ -1861,6 +1956,55 @@ $half = $MENTOR_PEOPLE;
 unset( $half['mentor omicron']['accessibility'] );
 ck( 'and a walk given half a person says so', people_found( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) ), $half ), array( 'the person mentor omicron was given without a accessibility' ) );
 
+echo "\n--- The keys the site makes: a mentor keyed as a mentor, a student's report row keyed as an enrollment ---\n";
+// Once the site keeps the record, a mentor is keyed `mnt` where a Mentors record ID stood, and a student's row
+// on the mentor's list `enr` where a Students Reports record ID stood. Each is taken where its kind is asked for
+// and nowhere else; with the setting off no such key is on the site, and every check above holds as it did.
+$found_by = static function ( $who ) {
+	return plain( build( 'mentor', array( 'mentor' => $who ) )['answer'] )['found'];
+};
+readers_reset();
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentor_record_id'] = 'mntSITE0000000001';
+$site_good                        = $GOOD;
+$site_good['mentor']['record_id'] = 'mntSITE0000000001';
+$site_built                       = build( 'mentor', array( 'mentor' => 'mntSITE0000000001' ) );
+ck( 'a mentor found by the mentor key the account is stamped with: the same mentor and the same students, under that key', plain( $site_built['answer'] ), $site_good );
+ck( 'and its records begin with that key', $site_built['records'], array( 'mntSITE0000000001', 'recPUPA0000000002', 'recPUPE0000000001' ) );
+ck( 'the mentor key with white space around it finds the mentor; in capitals, in lower case, a character short or a character long, nobody',
+	array( $found_by( "  mntSITE0000000001\n" ), $found_by( 'MNTSITE0000000001' ), $found_by( 'mntsite0000000001' ), $found_by( 'mntSITE000000001' ), $found_by( 'mntSITE00000000011' ) ),
+	array( true, false, false, false, false ) );
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentor_record_id'] = " mntSITE0000000001\n";
+ck( 'a mentor key stored with white space around it is given trimmed', plain( build( 'mentor', array( 'mentor' => 'mentor-gamma-example' ) )['answer'] )['mentor']['record_id'], 'mntSITE0000000001' );
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentor_record_id'] = " recMENT0000000001\n";
+ck( 'and so is a Mentors record ID, as before', plain( build( 'mentor', array( 'mentor' => 'mentor-gamma-example' ) )['answer'] )['mentor']['record_id'], 'recMENT0000000001' );
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentor_record_id'] = 'enrSITE0000000001';
+$enr_built = build( 'mentor', array( 'mentor' => 'enrSITE0000000001' ) );
+ck( 'an enrollment key is no mentor\'s, even on a mentor\'s account stamped with it: nobody by it, and the mentor found by login has no record ID to give',
+	array( plain( $enr_built['answer'] ), $enr_built['records'], plain( build( 'mentor', array( 'mentor' => 'mentor-gamma-example' ) )['answer'] )['mentor']['record_id'] ),
+	array( $NOBODY, array(), null ) );
+
+readers_reset();
+// Alpha's report row on the list is keyed as an enrollment the site made, both times it is listed, and the track
+// that held it holds that key; Beta's row is keyed as a mentor, which no student's row is.
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentees'][1]['record_id']              = 'enrSITE0000000001';
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentees'][5]['record_id']              = 'enrSITE0000000001';
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentees'][2]['record_id']              = 'mntSITE0000000002';
+$GLOBALS['readers']['roster']['recINST0000000002']['recPUPA0000000002']['reports'] = array( 'enrSITE0000000001', 'recREPT0000000002' );
+$keyed = build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) );
+ck( 'a student\'s row keyed with an enrollment key is listed, once, under the track that holds the key; a row keyed as a mentor is not',
+	array_map(
+		static function ( $student ) {
+			return array( $student['record_id'], $student['status'] );
+		},
+		plain( $keyed['answer'] )['students']
+	),
+	array( array( 'recPUPA0000000002', 'In Sensei' ), array( null, 'Paused' ), array( 'recPUPE0000000001', 'Graduate' ) ) );
+ck( 'and the records are the mentor\'s and the tracks\'', $keyed['records'], array( 'recMENT0000000001', 'recPUPA0000000002', 'recPUPE0000000001' ) );
+readers_reset();
+$GLOBALS['readers']['user_meta'][91]['wpcpm_mentees'][1]['record_id'] = " recREPT0000000001\n";
+ck( 'a report row whose record ID is stored with white space around it is listed as before', plain( build( 'mentor', array( 'mentor' => 'recMENT0000000001' ) )['answer'] ), $GOOD );
+readers_reset();
+
 echo "\n--- The account meta a lookup of a mentor reads ---\n";
 $expected_meta = array( 'wpcpm_mentees', 'wpcpm_mentees_updated', 'wpcpm_mentor_record_id', 'wpcpm_student_program', 'wpcpm_student_record_id' );
 $meta_read     = array_values( array_unique( $GLOBALS['mentor_meta_read'] ) );
@@ -1991,6 +2135,25 @@ $GLOBALS['readers']['feed_today']['open'] = 25;
 ck( 'exactly 25 open applications are all listed and more is false', array( count( plain( build( 'applications' )['answer'] )['applications'] ), plain( build( 'applications' )['answer'] )['more'] ), array( 25, false ) );
 many_applications( 22 );
 ck( 'and a 26th makes more true', plain( build( 'applications' )['answer'] )['more'], true );
+readers_reset();
+
+echo "\n--- An application the import brought is listed from the switch ---\n";
+readers_reset();
+$GLOBALS['readers']['applications'][811] = readers_application( 811, 'alpha', WPCPM_Mentor_Application::STATE_SELECTED, 40, array( 'events' => array( array( WPCPM_Mentor_Application::EVENT_SELECTED, 30 ) ), 'imported' => true ) );
+$answer_of = static function ( callable $call ) {
+	try {
+		return $call();
+	} catch ( Throwable $thrown ) {
+		return 'ERROR ' . get_class( $thrown ) . ': ' . $thrown->getMessage();
+	}
+};
+ck( 'with the setting off the selected list is the two the site holds: the one the import brought is not in it, as the feed\'s count says', $answer_of( static function () { return array( listed( build( 'applications', array( 'state' => 'selected' ) ) ), WPCPM_Mentor_Application::count_listed( array( WPCPM_Mentor_Application::STATE_SELECTED ) ) ); } ), array( array( 706, 705 ), 2 ) );
+ck( 'and the open list is as ever', $answer_of( static function () { return listed( build( 'applications' ) ); } ), array( 701, 702, 703, 704 ) );
+$GLOBALS['readers']['on_site'] = true;
+ck( 'once the site keeps the record it is listed with the others, the newest received first', $answer_of( static function () { return listed( build( 'applications', array( 'state' => 'selected' ) ) ); } ), array( 706, 811, 705 ) );
+$GLOBALS['readers']['on_site'] = false;
+$answers_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ability-answers.php' );
+ck( 'the answers class reads its list of applications through listed(), where the stand-in drops the dormant ones', array( false !== strpos( $answers_source, 'WPCPM_Mentor_Application::listed( $states )' ), false !== strpos( $answers_source, 'array_reverse( WPCPM_Mentor_Application::applications(' ) ), array( true, false ) );
 readers_reset();
 
 echo "\n--- The totals are the feed's ---\n";
@@ -2255,7 +2418,7 @@ ck( 'of the answers an application keeps it names the country, the teacher quest
 ck( 'its strings are the keys of the answer, the five answers it takes and the words it gives back', array_values( array_diff( $app_strings, array( 'state', 'limit', 'open', 'selected', 'lapsed', 'country', 'teacher', 'languages', 'expertise', 'hours', 'duplicate', 'held', 'yes', 'no', 'applications', 'totals', 'more', 'answer', 'records', 'reference', 'received', 'days_in_state', 'hours_per_week', 'areas', 'confirmed', 'flags', 'U', 'strlen', 'today', '', '/^\\d{1,3}$/' ) ) ), array() );
 $calls = array_values( array_unique( $called[1] ) );
 sort( $calls );
-ck( 'it calls only these accessors of the application class: the list, the count, the state, the answers, the reference, the confirmation, the signals and the history\'s times', $calls, array( 'applications', 'count_in', 'decided_at', 'fields_of', 'is_confirmed', 'last_at', 'open_states', 'reference_of', 'signals_of', 'state_of' ) );
+ck( 'it calls only these accessors of the application class: the lists, the count, the state, the answers, the reference, the confirmation, the signals and the history\'s times', $calls, array( 'count_in', 'decided_at', 'fields_of', 'is_confirmed', 'last_at', 'listed', 'open_states', 'reference_of', 'signals_of', 'state_of' ) );
 ck( 'it never reads the name, address, handle, profile, account, Airtable row, problem, check or history rows themselves, or the consent evidence', array_values( array_intersect( array_unique( $called[1] ), array( 'name_of', 'email_of', 'handle_of', 'profile_url', 'user_of', 'airtable_of', 'problem_of', 'linked_by_of', 'last_check', 'events', 'application', 'by_reference' ) ) ), array() );
 ck( 'and names none of the meta keys itself, the consent evidence and the address\'s hash among them', array( false !== strpos( $apps_body, 'META_' ), false !== strpos( $apps_body, 'get_post_meta' ), false !== strpos( $apps_body, 'get_posts' ), false !== strpos( $apps_body, 'consent' ) ), array( false, false, false, false ) );
 ck( 'the totals come from the feed\'s today() and not from its build(), and from the count of the lapsed', array( false !== strpos( $apps_body, 'WPCPM_Mentor_Application_Feed::today()' ), false !== strpos( $apps_body, 'WPCPM_Mentor_Application_Feed::build' ), false !== strpos( $apps_body, 'count_in( array( WPCPM_Mentor_Application::STATE_LAPSED ) )' ) ), array( true, false, true ) );
@@ -3913,6 +4076,60 @@ foreach ( array(
 ) as $label => $case ) {
 	ck( 'round 9 rule ' . $label, WPCPM_Ability_Answers::masked( $case[0] ), $case[1] );
 }
+
+echo "\n=== A mentor asked for by key, once the site keeps the record ===\n";
+
+// The reader's doors `mentor_account()` asks, stood in only when the real class is not loaded: the setting, and the live
+// mentor record of a key, each counted when read. Placed after every build above, which read mentors the copies' way.
+if ( ! class_exists( 'WPCPM_People', false ) ) {
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['site_on'] ); }
+		public static function mentor( $key ) { $GLOBALS['record_reads'][] = $key; return isset( $GLOBALS['site_mentors'][ $key ] ) ? $GLOBALS['site_mentors'][ $key ] : null; }
+	}
+}
+$GLOBALS['site_on']      = false;
+$GLOBALS['record_reads'] = array();
+$GLOBALS['site_mentors'] = array(
+	'mntSITE0000000001' => array( 'key' => 'mntSITE0000000001', 'post_id' => 1, 'user_id' => 61, 'name' => 'Ada', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+	'mntSITE0000000002' => array( 'key' => 'mntSITE0000000002', 'post_id' => 2, 'user_id' => 0, 'name' => 'No account', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+	'mntSITE0000000003' => array( 'key' => 'mntSITE0000000003', 'post_id' => 3, 'user_id' => 69, 'name' => 'Gone', 'email' => '', 'state' => 'active', 'country' => '', 'since' => '' ),
+);
+readers_reset();
+// Account 61 is stamped with another key altogether, and account 62 with the key the record gives 61: a stamp is no way in.
+$GLOBALS['readers']['accounts'][61]                         = new WP_User( 61, array( 'user_login' => 'ada_example', 'user_email' => 'ada@example.org', 'display_name' => 'Ada' ) );
+$GLOBALS['readers']['accounts'][62]                         = new WP_User( 62, array( 'user_login' => 'bo_example', 'user_email' => 'bo@example.org', 'display_name' => 'Bo' ) );
+$GLOBALS['readers']['user_meta'][61]                        = array( 'wpcpm_mentor_record_id' => 'mntSITE0000000009' );
+$GLOBALS['readers']['user_meta'][62]                        = array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001' );
+$account_of = static function ( $who ) {
+	$method = new ReflectionMethod( 'WPCPM_Ability_Answers', 'mentor_account' );
+
+	// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+
+	$user = $method->invoke( null, $who );
+
+	return $user instanceof WP_User ? $user->ID : $user;
+};
+
+$GLOBALS['readers']['accounts'][63] = new WP_User( 63, array( 'user_login' => 'mntSITE0000000009', 'user_email' => 'nine@example.org' ) );
+$GLOBALS['reader_calls']            = array();
+ck( 'the setting off: a key finds the account stamped with it (62), a login finds its account, and no record is read',
+	array( $account_of( 'mntSITE0000000001' ), $account_of( 'ada_example' ), $GLOBALS['record_reads'] ),
+	array( 62, 61, array() ) );
+
+$GLOBALS['site_on']      = true;
+$GLOBALS['reader_calls'] = array();
+ck( 'in site mode a key finds the account of its record (61), whatever the stamps hold, and the record was asked with the key trimmed',
+	array( $account_of( 'mntSITE0000000001' ), $account_of( " mntSITE0000000001\n" ), $GLOBALS['record_reads'] ),
+	array( 61, 61, array( 'mntSITE0000000001', 'mntSITE0000000001' ) ) );
+ck( 'a key with no record is no mentor, though an account is stamped with it or holds it as a login: null, and a record with no account or a gone one the same',
+	array( $account_of( 'mntSITE0000000009' ), $account_of( 'mntSITE0000000002' ), $account_of( 'mntSITE0000000003' ) ),
+	array( null, null, null ) );
+ck( 'and the site\'s accounts are not queried by their stamp for a key in site mode', array_values( array_filter( $GLOBALS['reader_calls'], static function ( $call ) { return 'get_users' === $call[0]; } ) ), array() );
+ck( 'a value that is no mentor key goes to find_mentor() as before: a login, an address, and a student\'s key', array( $account_of( 'ada_example' ), $account_of( 'bo@example.org' ), $account_of( 'enrSITE0000000001' ) ), array( 61, 62, null ) );
+$GLOBALS['site_on'] = false;
 
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

@@ -57,6 +57,11 @@ if ( 'cli' !== PHP_SAPI ) {
 }
 
 define( 'ABSPATH', __DIR__ . '/' );
+// Run again by bin/test-people-way-back.php with the switch's class loaded from the start: every check below then
+// passes with it loaded, the recordings of the off branch among them.
+if ( getenv( 'WPCPM_LOAD_PEOPLE_SWITCH' ) ) {
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
+}
 define( 'HOUR_IN_SECONDS', 3600 );
 define( 'MINUTE_IN_SECONDS', 60 );
 define( 'DAY_IN_SECONDS', 86400 );
@@ -94,6 +99,12 @@ function rec_lock_statements() {
 	$seen = isset( $GLOBALS['rec_lock_seen'] ) ? (int) $GLOBALS['rec_lock_seen'] : 0;
 
 	foreach ( array_slice( $sent, $seen ) as $sql ) {
+		// A read of the freeze's row (`WPCPM_People_Freeze::holds_fresh()`) is a read, counted on its own
+		// (`$GLOBALS['freeze_row_reads']`), so the recordings keep what a run writes and sends.
+		if ( "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freeze'" === $sql ) {
+			$GLOBALS['freeze_row_reads'] = ( $GLOBALS['freeze_row_reads'] ?? 0 ) + 1;
+			continue;
+		}
 		$GLOBALS['rec'][] = array( 'lock_sql', $sql );
 	}
 
@@ -160,7 +171,88 @@ function number_format_i18n( $n, $d = 0 ) { return (string) round( $n, $d ); }
 // written as escapes, as the suites write every non-ASCII character.
 function remove_accents( $text, $locale = '' ) { return strtr( (string) $text, array( "\u{00C1}" => 'A', "\u{00E1}" => 'a', "\u{00C9}" => 'E', "\u{00E9}" => 'e', "\u{0141}" => 'L', "\u{0142}" => 'l', "\u{00D6}" => 'O', "\u{00F6}" => 'o' ) ); }
 function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : $t ); }
-function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+/**
+ * `get_option()`, with what another request does the moment before a read: `$GLOBALS['on_read'][ key ]`, fired once
+ * and forgotten (the freeze written between a start's own check and its write of the state).
+ */
+function get_option( $k, $d = false ) {
+	if ( isset( $GLOBALS['on_read'][ $k ] ) && is_callable( $GLOBALS['on_read'][ $k ] ) ) {
+		$then = $GLOBALS['on_read'][ $k ];
+		unset( $GLOBALS['on_read'][ $k ] );
+		$then();
+	}
+
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		return copied_option( $k, $d );
+	}
+
+	return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d;
+}
+/**
+ * The request's own copies of the options, as WordPress keeps them in its object cache, for the checks that turn them
+ * on (`$GLOBALS['request_copies']`): an option once read is answered from its copy, and one read while absent from the
+ * list of options known absent (`notoptions`), until this request writes it. Another request's write is a write
+ * straight into `$GLOBALS['opts']`, so this request's copy stays as it was. Each read that reaches the table is
+ * counted (`$GLOBALS['option_reads']`).
+ */
+$GLOBALS['ocache']       = array();
+$GLOBALS['option_reads'] = array();
+if ( ! function_exists( 'wp_cache_get' ) ) {
+	function wp_cache_get( $k, $g = '', $force = false, &$found = null ) {
+		$found = isset( $GLOBALS['ocache'][ $g ] ) && array_key_exists( $k, $GLOBALS['ocache'][ $g ] );
+		return $found ? $GLOBALS['ocache'][ $g ][ $k ] : false;
+	}
+	function wp_cache_set( $k, $v, $g = '', $e = 0 ) { $GLOBALS['ocache'][ $g ][ $k ] = $v; return true; }
+	function wp_cache_delete( $k, $g = '' ) { unset( $GLOBALS['ocache'][ $g ][ $k ] ); return true; }
+}
+/**
+ * An option read through the request's copies.
+ *
+ * @param string $k The option.
+ * @param mixed  $d What an absent option answers.
+ * @return mixed
+ */
+function copied_option( $k, $d ) {
+	$absent = wp_cache_get( 'notoptions', 'options' );
+	if ( is_array( $absent ) && isset( $absent[ $k ] ) ) {
+		return $d;
+	}
+	$copy = wp_cache_get( $k, 'options', false, $found );
+	if ( $found ) {
+		return $copy;
+	}
+	$GLOBALS['option_reads'][ $k ] = ( $GLOBALS['option_reads'][ $k ] ?? 0 ) + 1;
+	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) {
+		wp_cache_set( $k, $GLOBALS['opts'][ $k ], 'options' );
+		return $GLOBALS['opts'][ $k ];
+	}
+	$absent       = is_array( $absent ) ? $absent : array();
+	$absent[ $k ] = true;
+	wp_cache_set( 'notoptions', $absent, 'options' );
+	return $d;
+}
+/**
+ * This request's own write of an option, as core keeps its copies: the value copied, its name known present.
+ *
+ * @param string $k       The option.
+ * @param mixed  $v       Its value.
+ * @param bool   $deleted Whether it was deleted.
+ */
+function copied_write( $k, $v, $deleted = false ) {
+	if ( empty( $GLOBALS['request_copies'] ) ) {
+		return;
+	}
+	$absent = wp_cache_get( 'notoptions', 'options' );
+	$absent = is_array( $absent ) ? $absent : array();
+	if ( $deleted ) {
+		wp_cache_delete( $k, 'options' );
+		$absent[ $k ] = true;
+	} else {
+		wp_cache_set( $k, $v, 'options' );
+		unset( $absent[ $k ] );
+	}
+	wp_cache_set( 'notoptions', $absent, 'options' );
+}
 /**
  * `update_option()`, keeping every version of the sync's own state.
  *
@@ -172,6 +264,7 @@ function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['o
 function update_option( $k, $v, $a = null ) {
 	rec( 'update_option', $k, $v, $a );
 	$GLOBALS['opts'][ $k ] = $v;
+	copied_write( $k, $v );
 
 	if ( WPCPM_Students_Sync::OPT_STATE === $k ) {
 		$GLOBALS['states'][] = $v;
@@ -186,8 +279,8 @@ function update_option( $k, $v, $a = null ) {
 
 	return true;
 }
-function add_option( $k, $v, $x = '', $a = null ) { rec( 'add_option', $k, $v, $a ); if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
-function delete_option( $k ) { rec( 'delete_option', $k ); unset( $GLOBALS['opts'][ $k ] ); return true; }
+function add_option( $k, $v, $x = '', $a = null ) { rec( 'add_option', $k, $v, $a ); if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; copied_write( $k, $v ); return true; }
+function delete_option( $k ) { rec( 'delete_option', $k ); unset( $GLOBALS['opts'][ $k ] ); copied_write( $k, null, true ); return true; }
 function wp_next_scheduled( $h ) { return isset( $GLOBALS['cron'][ $h ] ) ? $GLOBALS['cron'][ $h ] : false; }
 function wp_get_scheduled_event( $h ) { return false; }
 function wp_schedule_event() { rec( 'wp_schedule_event', func_get_args() ); return true; }
@@ -195,7 +288,16 @@ function wp_schedule_single_event( $when, $hook ) { rec( 'wp_schedule_single_eve
 function wp_clear_scheduled_hook( $h = '' ) { rec( 'wp_clear_scheduled_hook', $h ); unset( $GLOBALS['cron'][ $h ] ); return 1; }
 
 // As core's: an ID that is not a number, a row object among them, reads nothing (get_metadata_raw()).
-function get_user_meta( $id, $key, $single = false ) { return is_numeric( $id ) ? ( $GLOBALS['umeta'][ (int) $id ][ $key ] ?? '' ) : false; }
+// Each read is counted by account and key (`$GLOBALS['meta_reads']`), and a check may act on one (`$GLOBALS['on_meta_read']`).
+function get_user_meta( $id, $key, $single = false ) {
+	if ( is_numeric( $id ) ) {
+		$GLOBALS['meta_reads'][ (int) $id ][ $key ] = ( $GLOBALS['meta_reads'][ (int) $id ][ $key ] ?? 0 ) + 1;
+		if ( isset( $GLOBALS['on_meta_read'] ) && is_callable( $GLOBALS['on_meta_read'] ) ) {
+			call_user_func( $GLOBALS['on_meta_read'], (int) $id, $key );
+		}
+	}
+	return is_numeric( $id ) ? ( $GLOBALS['umeta'][ (int) $id ][ $key ] ?? '' ) : false;
+}
 // As core's: what is written is unslashed first, at any depth, so words reach it as slashed copies.
 function update_user_meta( $id, $key, $value ) { rec( 'update_user_meta', $id, $key, $value ); if ( ! empty( $GLOBALS['meta_throw'][ $key ] ) ) { throw new RuntimeException( 'The database refused the write.' ); } if ( ! empty( $GLOBALS['meta_false'][ $key ] ) ) { return false; } $GLOBALS['meta_writes'][] = array( 'update', (int) $id, $key ); $GLOBALS['umeta'][ (int) $id ][ $key ] = stripslashes_deep( $value ); return true; }
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
@@ -492,6 +594,8 @@ require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-provision.php';
+// The Students pass tests a row's key as an enrollment's, through the keys class the plugin loads before the sync.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
 // The report form owns the list of screenshot columns; the sync asks Airtable for them.
@@ -635,6 +739,10 @@ function ck( $label, $actual, $expected ) {
 		echo "       expected: " . var_export( $expected, true ) . "\n";
 		echo "       actual:   " . var_export( $actual, true ) . "\n";
 	}
+}
+
+if ( getenv( 'WPCPM_LOAD_PEOPLE_SWITCH' ) ) {
+	ck( 'the switch\'s class is loaded from the start', class_exists( 'WPCPM_People_Switch', false ), true );
 }
 
 $defaults       = WPCPM_Settings::defaults();
@@ -3601,6 +3709,10 @@ ck( 'R6.2 fair_order: the step stops after the two the same refusal met, stamps 
 	array( $step_rows['Cal'], $step_rows['Dot'] ),
 ) );
 
+// The four owing again, kept for the step under the freeze, which is loaded further down.
+$step_reset();
+$step_world_owing = array( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] );
+
 $GLOBALS['meta_writes'] = array();
 list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_step;
 
@@ -4906,6 +5018,481 @@ $GLOBALS['split_recon'] = WPCPM_Roster_Index::counts()['reconciliation'];
 
 $GLOBALS['meta_writes'] = array();
 list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_for_split;
+
+echo "\n=== The freeze of the record for the move (People R2) ===\n";
+
+// Loaded here and not before: every check above ran with no freeze class, as the code ran before the freeze existed.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+list( $rec_freeze_loaded ) = recorded_run( null, $kept_before_runs );
+ck( 'off and not frozen, with the freeze loaded: a whole run is today\'s run, write for write', $rec_freeze_loaded, $rec_pinned_today );
+
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
+/**
+ * Run one entry of the sync with the recording on, from the world before the runs, the record frozen since
+ * Monday 28 December 2026, 00:05 UTC unless `$frozen` is false.
+ *
+ * @param callable $what   The entry.
+ * @param array    $state  The run's state to start from; none when empty.
+ * @param bool     $frozen Whether the freeze's option is there.
+ * @return array{0: mixed, 1: string[]} What the entry answered, and each recorded entry as its op and first word.
+ */
+function freeze_rec( callable $what, array $state = array(), $frozen = true ) {
+	freeze_new_request();
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $GLOBALS['kept_before_runs'];
+	unset( $GLOBALS['on_read'], $GLOBALS['after_read'], $GLOBALS['after_write'] );
+
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['auto_sync'] = true;
+	$GLOBALS['cron'][ WPCPM_Students_Sync::CRON_AUTO ]       = 1798420000;
+
+	if ( $frozen ) {
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	}
+
+	if ( array() !== $state ) {
+		$GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] = $state;
+		$GLOBALS['cron'][ WPCPM_Students_Sync::CRON_TICK ] = time() + 10;
+	}
+
+	$GLOBALS['rec_lock_seen'] = count( $GLOBALS['wpdb']->statements );
+	$GLOBALS['rec']           = array();
+	$answer                   = $what();
+
+	rec_lock_statements();
+
+	$recording      = $GLOBALS['rec'];
+	$GLOBALS['rec'] = null;
+
+	return array(
+		$answer,
+		array_map(
+			static function ( $entry ) {
+				return $entry[0] . ( isset( $entry[1] ) && is_string( $entry[1] ) ? ' ' . $entry[1] : '' );
+			},
+			$recording
+		),
+	);
+}
+
+/** Whether a recorded line is a request to Airtable or a write of what a run leaves for others to read. */
+function freeze_outward( $line ) {
+	return 0 === strpos( $line, 'airtable_' ) || 1 === preg_match( '/^update_option (wpcpm_students_report|wpcpm_students_last_sync|wpcpm_students_pending_from|wpcpm_roster_)/', $line );
+}
+
+$GLOBALS['kept_before_runs'] = $kept_before_runs;
+$frozen_line                 = "The record is frozen for the move since Monday 28 December, 00:05\u{00A0}UTC, so this sync does not run.";
+$ended_run                   = array(
+	'delete_option ' . WPCPM_Students_Sync::OPT_STATE,
+	'delete_option ' . WPCPM_Students_Sync::OPT_ERROR,
+	'delete_option ' . WPCPM_Students_Sync::OPT_LOCK,
+	'wp_clear_scheduled_hook ' . WPCPM_Students_Sync::CRON_TICK,
+);
+$going_state                 = array( 'phase' => 'reports', 'offset' => null, 'cursor' => 0, 'started' => time(), 'touched' => time(), 'steps' => array(), 'students' => array(), 'stats' => WPCPM_Students_Sync::empty_stats(), 'notices' => array() );
+$stopped_state               = array_merge( $going_state, array( 'phase' => 'provision', 'guard' => array( 'read' => 0, 'linked' => 140 ) ) );
+
+foreach ( array( 'start()' => array( false, false, false ), 'start() for the command line, accepted, as a restart' => array( true, true, true ) ) as $label => $args ) {
+	list( $answer, $lines ) = freeze_rec( static function () use ( $args ) { return WPCPM_Students_Sync::start( ...$args ); } );
+	ck( "frozen, {$label} answers wpcpm_people_frozen with the Sync tab's line, and the recording holds nothing: no request, no option, no cron, no lock",
+		array( is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer, $lines, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+		array( array( 'wpcpm_people_frozen', $frozen_line ), array(), false ) );
+}
+
+list( , $lines ) = freeze_rec( static function () { WPCPM_Students_Sync::run_tick( 60 ); } );
+ck( 'frozen with no run, run_tick() records nothing', $lines, array() );
+list( , $lines ) = freeze_rec( static function () { WPCPM_Students_Sync::cron_auto(); } );
+ck( 'frozen with no run, cron_auto() records nothing and leaves the recurring event where it was', array( $lines, wp_next_scheduled( WPCPM_Students_Sync::CRON_AUTO ) ), array( array(), 1798420000 ) );
+
+list( $answer, $lines ) = freeze_rec( static function () { return WPCPM_Students_Sync::accept(); }, $stopped_state );
+ck( 'frozen, Run anyway on a stopped run answers false, writes nothing, and the run keeps its guard', array( $answer, $lines, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? null ), array( false, array(), $stopped_state ) );
+list( , $lines ) = freeze_rec( static function () { WPCPM_Students_Sync::run_tick( 60 ); WPCPM_Students_Sync::cron_auto(); }, $stopped_state );
+ck( 'frozen, a stopped run is left as it is by a tick and by the recurring start: nothing recorded, its guard kept', array( $lines, $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ?? null ), array( array(), $stopped_state ) );
+list( $answer, $lines ) = freeze_rec( static function () { return WPCPM_Students_Sync::accept(); }, $stopped_state, false );
+ck( 'not frozen, Run anyway on a stopped run goes on as before', array( $answer, empty( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ]['guard'] ) ), array( true, true ) );
+
+foreach ( array( 'a tick' => static function () { WPCPM_Students_Sync::run_tick( 60 ); }, 'the recurring start' => static function () { WPCPM_Students_Sync::cron_auto(); } ) as $label => $entry ) {
+	list( , $lines ) = freeze_rec( $entry, $going_state );
+	ck( "frozen, a run going when {$label} comes ends itself as a cancel ends it: its state, error, lock and tick gone, nothing read, nothing else written",
+		array( $lines, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Students_Sync::CRON_TICK ), WPCPM_Students_Sync::is_running() ),
+		array( $ended_run, false, false, false ) );
+}
+
+// The freeze written in the moment between start()'s own check and its write of the state: the start goes on, and
+// the tick it booked meets the freeze, ends the run and writes nothing.
+list( $answer, $lines ) = freeze_rec(
+	static function () {
+		$GLOBALS['on_read'][ WPCPM_Students_Sync::OPT_STATE ] = static function () {
+			$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		};
+		$started = WPCPM_Students_Sync::start();
+		WPCPM_Students_Sync::run_tick( 60 );
+		return $started;
+	},
+	array(),
+	false
+);
+ck( 'the freeze written between start()\'s check and its state: the start was taken, its tick read nothing, wrote no output and left no run',
+	array( $answer, array_values( array_filter( $lines, 'freeze_outward' ) ), isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Students_Sync::CRON_TICK ), WPCPM_Students_Sync::is_running(), array_slice( $lines, -4 ) ),
+	array( true, array(), false, false, false, $ended_run ) );
+
+// The freeze written while a run reads the Students table: the run is past every check at the top of an entry, and
+// meets the freeze again before it writes its outputs, with people_shadow off (at its end) and on (at the end of
+// provision): it ends itself and writes none of them.
+foreach ( array( 'off' => false, 'on' => true ) as $label => $shadow ) {
+	list( , $lines ) = freeze_rec(
+		static function () use ( $shadow, $students_table ) {
+			$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_shadow'] = $shadow;
+			$GLOBALS['after_read'][ $students_table ] = static function () {
+				$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+			};
+			run_sync();
+		},
+		array(),
+		false
+	);
+	ck( "people_shadow {$label}: the freeze written in the middle of a run: no output written, and no run left",
+		array(
+			array_values( array_filter( $lines, static function ( $l ) { return 1 === preg_match( '/^update_option (wpcpm_students_report|wpcpm_students_last_sync|wpcpm_students_pending_from|wpcpm_roster_)/', $l ); } ) ),
+			isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ),
+			wp_next_scheduled( WPCPM_Students_Sync::CRON_TICK ),
+			WPCPM_Students_Sync::is_running(),
+			$GLOBALS['run_crash'],
+		),
+		array( array(), false, false, false, '' ) );
+}
+
+// The same, in a request that keeps copies of the options, as a cron request running several events does: it read
+// "not frozen" before the freeze another request wrote straight into the table. The tick and the recurring start read
+// the freeze's row, so they meet it and end the run as they do under a freeze begun before the request.
+$behind_back = static function ( callable $entry ) {
+	return static function () use ( $entry ) {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['ocache']         = array();
+		WPCPM_People_Freeze::holds();
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		try {
+			$entry();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['ocache']         = array();
+		}
+	};
+};
+foreach ( array( 'a tick' => static function () { WPCPM_Students_Sync::run_tick( 60 ); }, 'the recurring start' => static function () { WPCPM_Students_Sync::cron_auto(); } ) as $label => $entry ) {
+	list( , $lines ) = freeze_rec( $behind_back( $entry ), $going_state, false );
+	ck( "the freeze begun behind the back of a request that read \"not frozen\": a run going when {$label} comes ends itself as under a freeze begun before",
+		array( $lines, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Students_Sync::CRON_TICK ), WPCPM_Students_Sync::is_running() ),
+		array( $ended_run, false, false, false ) );
+}
+// A tick that met the freeze through its fresh read, in a request that had read "not frozen": the request believes the
+// freeze from then on, so the start that follows in it (what the command line runs and prints) refuses with the Sync
+// tab's line, the freeze's own, and starts no run.
+list( $answer, $lines ) = freeze_rec(
+	static function () {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['ocache']         = array();
+		WPCPM_People_Freeze::holds();
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		try {
+			WPCPM_Students_Sync::run_tick( 60 );
+			return WPCPM_Students_Sync::start();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['ocache']         = array();
+		}
+	},
+	$going_state,
+	false
+);
+ck( 'after a tick met the freeze through its fresh read, the start in the same request answers the freeze\'s own line and starts nothing',
+	array( is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer, $lines, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ) ),
+	array( array( 'wpcpm_people_frozen', $frozen_line ), $ended_run, false ) );
+
+// The read of the freeze's row failing (a lock wait) when a tick comes to a run going: the tick ends the run as under a
+// freeze, nothing read or written.
+list( , $lines ) = freeze_rec(
+	static function () {
+		$GLOBALS['wpdb_fail_read'] = 'wpcpm_people_freeze';
+		try {
+			WPCPM_Students_Sync::run_tick( 60 );
+		} finally {
+			unset( $GLOBALS['wpdb_fail_read'] );
+		}
+	},
+	$going_state,
+	false
+);
+ck( 'the read of the freeze\'s row failing when a tick comes to a run going: the run ends itself as under a freeze, nothing read, nothing else written',
+	array( $lines, isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ), WPCPM_Students_Sync::is_running() ),
+	array( $ended_run, false, false ) );
+
+// And while a run reads the Students table, in a request that read "not frozen" first: the run meets the freeze's row
+// before it writes its outputs, ends itself and writes none of them.
+list( , $lines ) = freeze_rec(
+	static function () use ( $students_table ) {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['ocache']         = array();
+		WPCPM_People_Freeze::holds();
+		$GLOBALS['after_read'][ $students_table ] = static function () {
+			$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		};
+		try {
+			run_sync();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['ocache']         = array();
+		}
+	},
+	array(),
+	false
+);
+ck( 'the freeze written behind the back of a request in the middle of a run: no output written, and no run left',
+	array(
+		array_values( array_filter( $lines, static function ( $l ) { return 1 === preg_match( '/^update_option (wpcpm_students_report|wpcpm_students_last_sync|wpcpm_students_pending_from|wpcpm_roster_)/', $l ); } ) ),
+		isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] ),
+		WPCPM_Students_Sync::is_running(),
+		$GLOBALS['run_crash'],
+	),
+	array( array(), false, false, '' ) );
+
+// The owed step of a run already going when the freeze is written: a run meets the freeze at its tick and never
+// reaches the step, so the step is run alone, on the four owing students of the retry step's checks and a state
+// holding their rows. Every account's retry answers the freeze's refusal: the step stops at the first, with no
+// notice, reads no row and leaves every debt as it was, for the first run after the freeze.
+if ( ! function_exists( 'get_current_user_id' ) ) {
+	// The freeze's sentence is written for the signed-in account: a run has none.
+	function get_current_user_id() { return 0; }
+}
+$owed_step = new ReflectionMethod( 'WPCPM_Students_Sync', 'settle_owed_step' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$owed_step->setAccessible( true );
+}
+$owed_step_run = static function ( $frozen ) use ( $owed_step, $step_world_owing, $step_ids, $step_rows ) {
+	freeze_new_request();
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $step_world_owing;
+	unset( $GLOBALS['on_read'], $GLOBALS['after_read'], $GLOBALS['after_write'], $GLOBALS['transport_on'], $GLOBALS['throw_on'] );
+	if ( $frozen ) {
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	}
+	$state = array( 'students' => array(), 'rows' => array(), 'notices' => array() );
+	$debts = array();
+	foreach ( $step_ids as $name => $id ) {
+		$state['students'][]                  = array( 'record_id' => (string) $GLOBALS['umeta'][ $id ][ WPCPM_Students_Sync::META_RECORD_ID ], 'name' => "$name Stepper" );
+		$state['rows'][ $step_rows[ $name ] ] = array( 'user_id' => $id, 'status' => 'In Sensei' );
+		$debts[ $name ]                       = $GLOBALS['umeta'][ $id ][ WPCPM_Student_Graduation::META_OWED ];
+	}
+	// One row refused, so a step that goes on writes that row's notice.
+	$GLOBALS['transport_on'] = array( $step_rows['Abe'] => new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed (HTTP 422): INVALID_VALUE_FOR_COLUMN', array( 'status' => 422, 'error_type' => 'INVALID_VALUE_FOR_COLUMN' ) ) );
+	$GLOBALS['fetches']      = array();
+	$owed_step->invokeArgs( null, array( &$state ) );
+	unset( $GLOBALS['transport_on'] );
+	$after = array();
+	foreach ( $step_ids as $name => $id ) {
+		$after[ $name ] = $GLOBALS['umeta'][ $id ][ WPCPM_Student_Graduation::META_OWED ] ?? '(absent)';
+	}
+	return array( $state['notices'], $GLOBALS['fetches'], $after === $debts, $after );
+};
+$owed_frozen = $owed_step_run( true );
+ck( 'frozen, the owed step stops at the freeze\'s answer: no notice, no row read, and every debt as it was, its tried time with it',
+	array( $owed_frozen[0], $owed_frozen[1], $owed_frozen[2] ),
+	array( array(), array(), true ) );
+$owed_free = $owed_step_run( false );
+ck( 'and not frozen, the same step reads the rows, writes the refused row\'s notice, and settles the others',
+	array( count( $owed_free[0] ), count( $owed_free[1] ) > 0, is_array( $owed_free[3]['Abe'] ), array( $owed_free[3]['Bea'], $owed_free[3]['Cal'], $owed_free[3]['Dot'] ) ),
+	array( 1, true, true, array( '(absent)', '(absent)', '(absent)' ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// The step in a request that keeps copies of the options, as a real one does: it read "not frozen" once, and the freeze
+// begun by another request is a write straight into the table. The step asks the freeze afresh before each account,
+// so it stops at the first account after the freeze began. Each account's stamp (its Students Reports ID, the first
+// thing the step reads of it) is counted, and the reads of the freeze's option.
+$owed_order = array_values( $step_ids );
+sort( $owed_order );
+/**
+ * Run the step, the freeze written behind the request's back when the step reads the stamp of the account `$at` (1 for
+ * the first), 0 for a freeze held from the start, null for none.
+ *
+ * @return array{0: string[], 1: int[], 2: string[], 3: int, 4: array, 5: bool}
+ *         The notices, the stamp's reads per account in the step's order, the records written, the reads of the
+ *         freeze's row,
+ *         each account's debt after in the step's order, and whether the request read "not frozen" first.
+ */
+$owed_fresh_run = static function ( $at ) use ( $owed_step, $step_world_owing, $owed_order, $step_ids, $step_rows ) {
+	freeze_new_request();
+	list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $step_world_owing;
+	unset( $GLOBALS['on_read'], $GLOBALS['after_read'], $GLOBALS['after_write'], $GLOBALS['transport_on'], $GLOBALS['throw_on'] );
+	$GLOBALS['request_copies'] = true;
+	$GLOBALS['ocache']         = array();
+	if ( 0 === $at ) {
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	}
+	// The request read the freeze once already, as a run's tick does at its top.
+	$read_first                = WPCPM_People_Freeze::holds();
+	$GLOBALS['option_reads']   = array();
+	$sent_before               = count( $GLOBALS['wpdb']->statements );
+	$GLOBALS['meta_reads']     = array();
+	$GLOBALS['writes']         = array();
+	$GLOBALS['fetches']        = array();
+	$GLOBALS['on_meta_read']   = null;
+	if ( null !== $at && $at > 0 ) {
+		$behind                  = $owed_order[ $at - 1 ];
+		$GLOBALS['on_meta_read'] = static function ( $id, $key ) use ( $behind ) {
+			if ( $behind === $id && WPCPM_Students_Sync::META_RECORD_ID === $key ) {
+				$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+				$GLOBALS['on_meta_read']                = null;
+			}
+		};
+	}
+	$state = array( 'students' => array(), 'rows' => array(), 'notices' => array() );
+	foreach ( $step_ids as $name => $id ) {
+		$state['students'][]                  = array( 'record_id' => (string) $GLOBALS['umeta'][ $id ][ WPCPM_Students_Sync::META_RECORD_ID ], 'name' => "$name Stepper" );
+		$state['rows'][ $step_rows[ $name ] ] = array( 'user_id' => $id, 'status' => 'In Sensei' );
+	}
+	$owed_step->invokeArgs( null, array( &$state ) );
+	$GLOBALS['on_meta_read']   = null;
+	$GLOBALS['request_copies'] = false;
+	$stamps                    = array();
+	$debts                     = array();
+	foreach ( $owed_order as $id ) {
+		$stamps[] = $GLOBALS['meta_reads'][ $id ][ WPCPM_Students_Sync::META_RECORD_ID ] ?? 0;
+		$debts[]  = $GLOBALS['umeta'][ $id ][ WPCPM_Student_Graduation::META_OWED ] ?? '(absent)';
+	}
+	$written = array();
+	foreach ( $GLOBALS['writes'] as $w ) {
+		foreach ( $w['records'] as $r ) {
+			$written[] = $r['id'];
+		}
+	}
+	$freeze_reads = count( array_keys( array_slice( $GLOBALS['wpdb']->statements, $sent_before ), "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freeze'", true ) );
+	return array( $state['notices'], $stamps, $written, $freeze_reads, $debts, $read_first );
+};
+$owed_rows_in_order  = array();
+$owed_debts_as_were  = array();
+foreach ( $owed_order as $owed_id ) {
+	$owed_rows_in_order[] = $step_rows[ array_search( $owed_id, $step_ids, true ) ];
+	$owed_debts_as_were[] = $step_world_owing[2][ $owed_id ][ WPCPM_Student_Graduation::META_OWED ];
+}
+$owed_none = $owed_fresh_run( null );
+ck( 'never frozen, the step asks the freeze once an account, reads each account\'s stamp, writes every row and settles every debt, with no notice',
+	array( $owed_none[0], min( $owed_none[1] ) > 0, $owed_none[2], $owed_none[3], $owed_none[4], $owed_none[5] ),
+	array( array(), true, $owed_rows_in_order, 4, array( '(absent)', '(absent)', '(absent)', '(absent)' ), false ) );
+$owed_behind = $owed_fresh_run( 2 );
+ck( 'the freeze begun behind the request\'s back while it settled the second account: the third and later are not read, nothing is written for them, no notice, and their debts stay as they were',
+	array( $owed_behind[0], $owed_behind[1], $owed_behind[2], $owed_behind[3], $owed_behind[4], $owed_behind[5] ),
+	array( array(), array( $owed_none[1][0], $owed_none[1][1], 0, 0 ), array_slice( $owed_rows_in_order, 0, 2 ), 3, array( '(absent)', '(absent)', $owed_debts_as_were[2], $owed_debts_as_were[3] ), false ) );
+$owed_start = $owed_fresh_run( 0 );
+ck( 'a freeze held from the start: the step asks once and stops, before any account\'s stamp is read; nothing written, no notice, every debt as it was',
+	array( $owed_start[0], $owed_start[1], $owed_start[2], $owed_start[3], $owed_start[4], $owed_start[5] ),
+	array( array(), array( 0, 0, 0, 0 ), array(), 1, $owed_debts_as_were, true ) );
+$GLOBALS['wpdb_fail_read'] = 'wpcpm_people_freeze';
+$owed_failing              = $owed_fresh_run( null );
+unset( $GLOBALS['wpdb_fail_read'] );
+ck( 'the read of the freeze\'s row failing (a lock wait): the step stops as under a freeze, before any account\'s stamp is read; nothing written, no notice, every debt as it was',
+	array( $owed_failing[0], $owed_failing[1], $owed_failing[2], $owed_failing[3], $owed_failing[4] ),
+	array( array(), array( 0, 0, 0, 0 ), array(), 1, $owed_debts_as_were ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$GLOBALS['ocache']     = array();
+$GLOBALS['meta_reads'] = array();
+
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+freeze_new_request();
+
+echo "\n=== A Students row's key, tested as an enrollment's key ===\n";
+
+// The Students pass places a row by its record ID read through WPCPM_People_Keys::is_enrollment_key(): a padded ID is
+// placed under the ID itself, as before, and an `enr` key, which the Students table never sends, is placed too, where
+// the record-ID test placed none.
+unset( $GLOBALS['on_read'], $GLOBALS['after_read'], $GLOBALS['after_write'] );
+$GLOBALS['airtable'][ $students_table ][] = array( 'id' => 'recSTU0000000001A ', 'fields' => array( $fields['student_record_name'] => 'Padded Key', $fields['student_email'] => 'padded-key@example.org', $fields['student_status'] => 'Graduate' ) );
+$GLOBALS['airtable'][ $students_table ][] = array( 'id' => 'enrSTU0000000001A', 'fields' => array( $fields['student_record_name'] => 'Site Key', $fields['student_email'] => 'site-key@example.org', $fields['student_status'] => 'Graduate' ) );
+run_sync();
+$keyed_rows = array();
+foreach ( $GLOBALS['states'] as $state ) {
+	if ( 'provision' === ( $state['phase'] ?? '' ) && ! empty( $state['rows'] ) ) {
+		$keyed_rows = $state['rows'];
+		break;
+	}
+}
+ck( 'a Students row whose ID carries a trailing space is placed under the ID, as before',
+	array( isset( $keyed_rows['recSTU0000000001A'] ), $keyed_rows['recSTU0000000001A']['record_id'] ?? null, isset( $keyed_rows['recSTU0000000001A '] ) ),
+	array( true, 'recSTU0000000001A', false ) );
+ck( 'a Students row whose ID is an enrollment key is placed, where the record-ID test placed none', array( isset( $keyed_rows['enrSTU0000000001A'] ), $keyed_rows['enrSTU0000000001A']['name'] ?? null ), array( true, 'Site Key' ) );
+
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+freeze_new_request();
+
+echo "\n=== The way back: an account kept by its stamp ===\n";
+
+/**
+ * Two departed students, linked to records this read does not hold: account 72, stamped by the way back
+ * (`wpcpm_people_kept`), and account 75, not stamped. The revoke step run alone, as the tick runs it.
+ */
+function way_back_world() {
+	$GLOBALS['users'] = array(
+		72 => array( 'login' => 'student-seventytwo', 'email' => 'seventytwo@example.org', 'name' => 'Student Seventytwo', 'roles' => array( WPCPM_Roles::ROLE_STUDENT ) ),
+		75 => array( 'login' => 'student-seventyfive', 'email' => 'seventyfive@example.org', 'name' => 'Student Seventyfive', 'roles' => array( WPCPM_Roles::ROLE_STUDENT ) ),
+	);
+	$GLOBALS['umeta'] = array(
+		72 => array(
+			WPCPM_Students_Sync::META_RECORD_ID   => 'recIMPORTED000072',
+			WPCPM_Students_Sync::META_ACTIVE      => 1,
+			WPCPM_Students_Sync::META_INSTITUTION => 'recINSTLICEO00001',
+			'wpcpm_people_kept'                   => 1798420500,
+		),
+		75 => array(
+			WPCPM_Students_Sync::META_RECORD_ID   => 'recIMPORTED000075',
+			WPCPM_Students_Sync::META_ACTIVE      => 1,
+			WPCPM_Students_Sync::META_INSTITUTION => 'recINSTLICEO00001',
+		),
+	);
+	$GLOBALS['meta_writes'] = array();
+}
+
+/** The revoke step over a read that holds neither account; its state after. */
+function way_back_revoke() {
+	$revoke = Closure::bind(
+		static function ( array $state, array $settings ) {
+			self::revoke_departed( $state, $settings );
+
+			return $state;
+		},
+		null,
+		'WPCPM_Students_Sync'
+	);
+
+	return $revoke( array( 'students' => array( array( 'record_id' => 'recSTILLHERE00001' ) ), 'stats' => array( 'revoked' => 0 ), 'notices' => array() ), array( 'student_on_inactive' => 'revoke' ) );
+}
+
+if ( ! class_exists( 'WPCPM_People_Switch', false ) ) {
+	way_back_world();
+	$unloaded = way_back_revoke();
+	ck( 'with the switch\'s class not loaded no account is kept: the stamped one loses its role, its flag and its school as any other, and no notice',
+		array( $GLOBALS['users'][72]['roles'], (int) get_user_meta( 72, WPCPM_Students_Sync::META_ACTIVE, true ), get_user_meta( 72, WPCPM_Students_Sync::META_INSTITUTION, true ), $unloaded['notices'], $unloaded['stats']['revoked'] ),
+		array( array( 'subscriber' ), 0, '', array(), 2 ) );
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php';
+}
+
+way_back_world();
+$kept_run = way_back_revoke();
+ck( 'stamped and not in the read set: the Student role, the active flag and the school stay, and nothing is written for it',
+	array( $GLOBALS['users'][72]['roles'], (int) get_user_meta( 72, WPCPM_Students_Sync::META_ACTIVE, true ), get_user_meta( 72, WPCPM_Students_Sync::META_INSTITUTION, true ), array_values( array_filter( $GLOBALS['meta_writes'], static function ( $w ) { return 72 === $w[1]; } ) ) ),
+	array( array( WPCPM_Roles::ROLE_STUDENT ), 1, 'recINSTLICEO00001', array() ) );
+ck( 'one notice names it by its login, and no count is added to the report',
+	array( $kept_run['notices'], $kept_run['stats'] ),
+	array( array( '"student-seventytwo" kept: changed on the site after the move.' ), array( 'revoked' => 1 ) ) );
+ck( 'not stamped and not in the read set: the role goes as today', array( $GLOBALS['users'][75]['roles'], (int) get_user_meta( 75, WPCPM_Students_Sync::META_ACTIVE, true ), get_user_meta( 75, WPCPM_Students_Sync::META_INSTITUTION, true ) ), array( array( 'subscriber' ), 0, '' ) );
+
+list( $GLOBALS['airtable'], $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['cron'] ) = $kept_before_runs;
+freeze_new_request();
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

@@ -692,8 +692,8 @@ class WPCPM_Handbook_Assistant {
 			// Everybody the program is for. Deliberately the same recognition the dashboards
 			// use, so somebody linked to an Airtable record without holding the role is not
 			// turned away from the handbook when they can see everything else.
-			return WPCPM_Students_Dashboard::is_student( $user )
-				|| WPCPM_Mentors_Dashboard::is_mentor( $user )
+			return WPCPM_Students_Dashboard::card_gate( 'S3', $user )
+				|| WPCPM_Mentors_Dashboard::mentor_gate( 'M3', $user )
 				|| WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_INSTITUTION )
 				|| WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_SPONSOR )
 				|| user_can( $user->ID, WPCPM_Roles::CAP_MANAGE );
@@ -703,7 +703,7 @@ class WPCPM_Handbook_Assistant {
 		// deliberately. Whoever may ask is answered only from the guides their own access level
 		// reads (`WPCPM_Guide_Sources::audiences_for()`), so widening it widens who asks, never
 		// what any one person is shown.
-		return WPCPM_Mentors_Dashboard::is_mentor( $user )
+		return WPCPM_Mentors_Dashboard::mentor_gate( 'M3', $user )
 			|| user_can( $user->ID, WPCPM_Roles::CAP_MANAGE );
 	}
 

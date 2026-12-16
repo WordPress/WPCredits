@@ -93,6 +93,15 @@ final class WPCPM_Institution_Student_Form {
 	/** The posted array every allowlisted value arrives in. Nothing else in it is read. */
 	const FIELD_GROUP = 'student';
 
+	/**
+	 * Once the site keeps the record, the posted array the form carries back the values its boxes were drawn with in,
+	 * by the same keys: the save holds them against the enrollment as it is then (`as_it_is_now()`). Never written.
+	 */
+	const DRAWN_GROUP = 'student_drawn';
+
+	/** The registration answer the field of study is, on the site's record (`WPCPM_Institution_Roster` reads the same one). */
+	const COLUMN_FIELD_OF_STUDY = 'Your field of study';
+
 	/** Audit kind: one or more cells corrected. */
 	const KIND_EDIT = 'student_edited';
 
@@ -110,6 +119,14 @@ final class WPCPM_Institution_Student_Form {
 	 * of the program's choices well under this. A name is kept with the room its box was drawn with.
 	 */
 	const TYPED_ROOM = 100;
+
+	/**
+	 * The attribute the form carries when it is drawn from what a post refused under the freeze kept: the student card
+	 * opens the form's fold on it, as it does on an outcome (`CLASS_MESSAGE`), since after the freeze is lifted the
+	 * typing comes back with no sentence beside it. Printed last in the form's tag, so the card reads it as ` HELD_ATTR>`
+	 * and never mistakes a value that holds the name for it.
+	 */
+	const HELD_ATTR = 'data-wpcpm-held';
 
 	/**
 	 * Hooks.
@@ -176,6 +193,48 @@ final class WPCPM_Institution_Student_Form {
 				),
 			),
 		);
+	}
+
+	/**
+	 * The allowlist this request walks: `fields()`, and once the site keeps the record `fields()` without
+	 * `students|Full Name`. The record holds one name, the one on the Student Report Card (design 3.2), so a school
+	 * corrects four details there, and the Full Name key is neither drawn nor read, posted or not.
+	 *
+	 * @return array<string, array<string, array>> Table key to column name to field spec.
+	 */
+	private static function allowlist() {
+		$fields = self::fields();
+
+		if ( self::on_site() ) {
+			unset( $fields['students']['Full Name'] );
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * Once the site keeps the record, the enrollment's field each of the four slots is: the name, the two dates, and the
+	 * registration whose answer the field of study is.
+	 *
+	 * @return array<string, string> Slot to the enrollment's field.
+	 */
+	private static function record_fields() {
+		return array(
+			'reports|Name'                 => 'name',
+			'students|Start Date'          => 'start',
+			'students|End Date'            => 'end',
+			'students|Your field of study' => 'registration',
+		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this class without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -284,6 +343,13 @@ final class WPCPM_Institution_Student_Form {
 		$record  = trim( (string) $record );
 		$user_id = isset( $context['user_id'] ) ? (int) $context['user_id'] : 0;
 
+		// Once the site keeps the record, the form is the enrollment's, drawn from the record (`render_site_form()`).
+		if ( self::on_site() ) {
+			self::render_site_form( $record, $user_id );
+
+			return;
+		}
+
 		// A student with no report record has nothing to key the nonce to and nothing to
 		// claim. The card already says so above this point, so this adds no second sentence.
 		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
@@ -313,10 +379,63 @@ final class WPCPM_Institution_Student_Form {
 		$values  = self::current( $user_id, $rows );
 		$settled = count( $rows ) < 2;
 
+		self::draw_form( $record, $decision, $values, $settled );
+	}
+
+	/**
+	 * The form once the site keeps the record: drawn from the enrollment the key names, read from the record as the claim
+	 * reads it (`WPCPM_Institution_Roster::enrollment_for()`: the key trimmed and taken only as an enrollment key, a
+	 * Students ID answered by its current enrollment), and only when that enrollment is the account's whose card this is.
+	 * Decided as the card decides (`WPCPM_Institution_Roster::cached_subject()`), on the school the enrollment names. The
+	 * claim names one enrollment, so the site can always tell which entry a change belongs to and the note that says
+	 * otherwise is never drawn. Nothing is asked of Airtable and no copy is read.
+	 *
+	 * @param string $record  The key, trimmed.
+	 * @param int    $user_id The student's account, as the card knows it.
+	 */
+	private static function render_site_form( $record, $user_id ) {
+		$enrollment = WPCPM_Institution_Roster::enrollment_for( $record, WPCPM_Institution_Roster::TYPE_REPORT );
+
+		if ( null === $enrollment || (int) $enrollment['user_id'] !== (int) $user_id ) {
+			return;
+		}
+
+		$decision = WPCPM_Institution_Policy::decide(
+			WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+			WPCPM_Institution_Roster::cached_subject( $record, WPCPM_Institution_Roster::TYPE_REPORT )
+		);
+
+		if ( empty( $decision['allowed'] ) ) {
+			return;
+		}
+
+		self::draw_form( $record, $decision, self::current_from_record( $enrollment ), true );
+	}
+
+	/**
+	 * The form, drawn from what it shows: the boxes the decision lets this reader see, each with its value, a refused
+	 * post's typing and its refusal; and once the site keeps the record, the values the boxes were drawn with beside them,
+	 * for the save to hold against the record as it is then.
+	 *
+	 * @param string $record   The record the form edits.
+	 * @param array  $decision The decision that allowed the form.
+	 * @param array  $values   Slot to the value each box starts out holding.
+	 * @param bool   $settled  Whether the site can tell which entry a change belongs to.
+	 */
+	private static function draw_form( $record, array $decision, array $values, $settled ) {
 		// What the account's last post of this form typed and did not save, given back once and taken
 		// whether or not a box is drawn for it, so none of it waits in the account's meta to surprise a
-		// later visit.
-		$kept = WPCPM_Typed_Text::kept( self::typed_form( $record ) );
+		// later visit; what a post refused under the freeze kept is given back at every drawing while the
+		// record is frozen, and taken by the first drawing after (`held()`).
+		$held = self::held( $record );
+		$kept = null === $held ? WPCPM_Typed_Text::kept( self::typed_form( $record ) ) : $held;
+
+		// A post the freeze refused with the setting off kept a corrected name under the Students table's `Full Name`, by
+		// the record the form is keyed to, which an imported enrollment's key is. The record holds one name, so that typing
+		// comes back in the Name box when the box kept none of its own, and its Save writes it.
+		if ( self::on_site() && isset( $kept['students|Full Name'] ) && ! isset( $kept['reports|Name'] ) ) {
+			$kept['reports|Name'] = $kept['students|Full Name'];
+		}
 
 		// Why each refused box was refused, kept apart from the typing, which waits in the store
 		// above (1.123.58, IDB-13): each sentence at its own control, and the summary over the form.
@@ -341,7 +460,43 @@ final class WPCPM_Institution_Student_Form {
 			);
 		}
 
-		self::render_form_parts( $record, $controls, $problems, $map, $settled );
+		self::render_form_parts( $record, $controls, $problems, $map, $settled, null !== $held, self::on_site() ? $drawn : array() );
+	}
+
+	/**
+	 * What a post refused under the freeze kept for this student's form, or null when there is none: while the record
+	 * is frozen it is read and left, so every drawing shows it; once the freeze is lifted the first drawing takes it, as
+	 * any refusal's typing is taken, and a save then stores it.
+	 *
+	 * Asked only while the freeze is loaded, so a site or a suite without it reads the typing as before.
+	 *
+	 * @param string $record Students Reports record ID.
+	 * @return array|null Slot to typing.
+	 */
+	private static function held( $record ) {
+		if ( ! class_exists( 'WPCPM_People_Freeze' ) ) {
+			return null;
+		}
+
+		$form  = self::typed_form( $record );
+		$entry = WPCPM_Typed_Text::peek_kept( $form );
+
+		if ( ! $entry['lasting'] || array() === $entry['typed'] ) {
+			return null;
+		}
+
+		$typed = self::frozen() ? $entry['typed'] : WPCPM_Typed_Text::kept( $form );
+
+		return array() === $typed ? null : $typed;
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
 	}
 
 	/**
@@ -358,20 +513,26 @@ final class WPCPM_Institution_Student_Form {
 	 * @param array  $problems Why each refused box was refused, by its id.
 	 * @param array  $map      The summary's boxes, by id.
 	 * @param bool   $settled  Whether the site can tell which Students row this student is.
+	 * @param bool   $held     Whether the boxes are drawn from what a post refused under the freeze kept: the form
+	 *                         then carries `HELD_ATTR`, and while the record is frozen the freeze's sentence is said
+	 *                         over it at every drawing.
+	 * @param array  $drawn    Once the site keeps the record, slot to the value each box was drawn with, carried beside
+	 *                         the boxes (`render_hidden()`); none with the setting off.
 	 */
-	private static function render_form_parts( $record, array $controls, array $problems, array $map, $settled ) {
+	private static function render_form_parts( $record, array $controls, array $problems, array $map, $settled, $held = false, array $drawn = array() ) {
 		echo WPCPM_UI::intro( self::lede() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
-		self::render_message( $record );
+		self::render_message( $record, $held );
 
 		printf(
-			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
+			'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s"%3$s>',
 			esc_url( admin_url( 'admin-post.php' ) ),
-			esc_attr__( 'Saving...', 'wpcredits-program-manager' )
+			esc_attr__( 'Saving...', 'wpcredits-program-manager' ),
+			$held ? ' ' . esc_attr( self::HELD_ATTR ) : ''
 		);
 
 		echo WPCPM_UI::nonce( self::nonce_action( $record ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
-		self::render_hidden( $record );
+		self::render_hidden( $record, $drawn );
 
 		echo WPCPM_Form_Errors::summary( $problems, $map, array( 'level' => 3 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
 
@@ -512,19 +673,36 @@ final class WPCPM_Institution_Student_Form {
 	 * record rather than from anything the form says about it. The nonce before them has core's name and value with no id
 	 * (`WPCPM_UI::nonce()`), since the student's card holds other forms' nonces too.
 	 *
+	 * Once the site keeps the record, the values the boxes were drawn with follow, one per box under the box's own key,
+	 * so a save can tell a change made since the page was drawn from one the reader made (`as_it_is_now()`).
+	 *
 	 * @param string $record Students Reports record ID.
+	 * @param array  $drawn  Slot to the value its box was drawn with; none with the setting off.
 	 */
-	private static function render_hidden( $record ) {
+	private static function render_hidden( $record, array $drawn = array() ) {
 		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_SAVE ) );
 		printf( '<input type="hidden" name="record" value="%s" />', esc_attr( $record ) );
+
+		foreach ( $drawn as $slot => $value ) {
+			$parts = explode( '|', (string) $slot, 2 );
+
+			if ( isset( $parts[1] ) ) {
+				printf( '<input type="hidden" name="%1$s[%2$s]" value="%3$s" />', esc_attr( self::DRAWN_GROUP ), esc_attr( self::key( $parts[0], $parts[1] ) ), esc_attr( (string) $value ) );
+			}
+		}
 	}
 
 	/**
-	 * The line over the form: what is the school's to correct and what is not. Both branches print it.
+	 * The line over the form: what is the school's to correct and what is not. Both branches print it. Once the site
+	 * keeps the record there are four, since the record holds one name.
 	 *
 	 * @return string
 	 */
 	private static function lede() {
+		if ( self::on_site() ) {
+			return __( 'These four details are yours to correct. Everything else on this card is written by the program or by the student: the program, the status, the hours, the mentor and the grades. A change to any of them goes through your program contact.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'These five details are yours to correct. Everything else on this card is written by the program or by the student: the program, the status, the hours, the mentor and the grades. A change to any of them goes through your program contact.', 'wpcredits-program-manager' );
 	}
 
@@ -543,13 +721,24 @@ final class WPCPM_Institution_Student_Form {
 	 * Administrator Dashboard draws its outcomes. The class is
 	 * still `CLASS_MESSAGE`, so the card still opens its fold on it.
 	 *
+	 * While the record is frozen, a drawing of what a post refused under the freeze kept says the freeze's sentence
+	 * whether or not an outcome is waiting; a sentence worded by the freeze is filled as it is printed, so once the
+	 * freeze is lifted it is not printed at all.
+	 *
 	 * @param string $record The Students Reports record this card is about.
+	 * @param bool   $held   Whether the form is drawn from what a post refused under the freeze kept.
 	 */
-	private static function render_message( $record ) {
+	private static function render_message( $record, $held = false ) {
 		$flash  = WPCPM_Flash::take( self::FLASH );
 		$status = is_array( $flash ) && isset( $flash['status'] ) ? sanitize_key( (string) $flash['status'] ) : '';
 		$detail = is_array( $flash ) && isset( $flash['detail'] ) ? (string) $flash['detail'] : '';
 		$about  = is_array( $flash ) && isset( $flash['record'] ) ? trim( (string) $flash['record'] ) : '';
+
+		if ( $held && self::frozen() && ( '' === $status || 0 !== strcmp( trim( (string) $record ), $about ) ) ) {
+			$status = 'student-frozen';
+			$detail = '';
+			$about  = trim( (string) $record );
+		}
 
 		// Routing, not authorization: which card prints a sentence, never who may read one.
 		if ( '' === $status || 0 !== strcmp( trim( (string) $record ), $about ) ) {
@@ -558,7 +747,7 @@ final class WPCPM_Institution_Student_Form {
 
 		$messages = self::messages();
 
-		if ( ! isset( $messages[ $status ] ) ) {
+		if ( ! isset( $messages[ $status ] ) || '' === $messages[ $status ][1] ) {
 			return;
 		}
 
@@ -596,6 +785,10 @@ final class WPCPM_Institution_Student_Form {
 			'student-part-airtable' => array( 'error', __( 'Part of this change was saved and part was not: the program records refused the rest. Reload this card to see what stands, and tell your program contact if it happens twice.', 'wpcredits-program-manager' ) ),
 			'student-unfiled'       => array( 'error', __( 'Nothing was saved: this student\'s entry in the program\'s records is not linked to any institution, so there is nothing to record the change against and this form does not make a change it cannot record. An Administrator links the entry first.', 'wpcredits-program-manager' ) ),
 			'student-unlogged'      => array( 'error', __( 'The change reached the program records, but the entry saying who made it could not be written, so it is not in this institution\'s history. Tell your program contact, and do not save again until they have looked.', 'wpcredits-program-manager' ) ),
+			// Once the site keeps the record: the record changed after the page was drawn, so the form is drawn again from it.
+			'student-changed'       => array( 'error', __( 'This student\'s details were changed while the page was open, so nothing was saved. Here they are as they are now.', 'wpcredits-program-manager' ) ),
+			// Filled when it is printed, in the reader's own time; empty once the freeze is lifted.
+			'student-frozen'        => array( 'error', class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::sentence() : '' ),
 		);
 	}
 
@@ -626,6 +819,14 @@ final class WPCPM_Institution_Student_Form {
 
 		check_admin_referer( self::ACTION_SAVE . '_' . $record );
 
+		// While the record is frozen for the move nothing is read or written, the claim included, which reads the live
+		// Students row: every box posted is kept as it was typed until it can be saved, and the member is told until when
+		// (`WPCPM_People_Freeze::sentence()`).
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			self::keep_frozen( $record );
+			self::bounce( 'student-frozen', '', $record );
+		}
+
 		// Four steps, each returning either what the next one needs or the one word the
 		// reader is told. Split this way so a suite can drive each step and read its answer:
 		// the 215-line handler this replaces had twelve exits woven through one body, and the
@@ -654,8 +855,18 @@ final class WPCPM_Institution_Student_Form {
 		// which institution this is, here as everywhere else in this handler. The two are the
 		// same roster whenever the index and the live link agree, and when they do not the
 		// card the reader is looking at is itself about to be corrected by a sync.
-		$shown = self::current( $claim['user_id'], self::index_rows( $claim['institution'], $claim['user_id'] ) );
-		$diff  = self::diff_cells( $record, $claim, $shown );
+		//
+		// Once the site keeps the record, the record changes the moment somebody else saves, so a value worked out again
+		// here is not what the page drew: what the form was drawn from is what it carried back, held against the
+		// enrollment read afresh (`as_it_is_now()`), which refuses a save made on values changed since.
+		if ( self::on_site() ) {
+			$claim = self::as_it_is_now( $record, $claim );
+			$shown = $claim['shown'];
+		} else {
+			$shown = self::current( $claim['user_id'], self::index_rows( $claim['institution'], $claim['user_id'] ) );
+		}
+
+		$diff = self::diff_cells( $record, $claim, $shown );
 
 		if ( isset( $diff['outcome'] ) ) {
 			self::keep_typing( $record, $shown, array() );
@@ -682,7 +893,8 @@ final class WPCPM_Institution_Student_Form {
 	 *
 	 * @param string $record Students Reports record ID, as posted.
 	 * @return array Either `outcome` (a slug to bounce with) or `decision`, `before`,
-	 *               `students_id`, `institution` and `user_id`.
+	 *               `students_id`, `institution` and `user_id`; once the site keeps the record, also
+	 *               `enrollment`, the claim's.
 	 */
 	private static function resolve_claim( $record ) {
 		$claim = WPCPM_Institution_Roster::claim(
@@ -702,6 +914,17 @@ final class WPCPM_Institution_Student_Form {
 		}
 
 		$decision = isset( $claim['decision'] ) && is_array( $claim['decision'] ) ? $claim['decision'] : array();
+
+		// Once the site keeps the record, the claim answers the enrollment it decided on, and that enrollment is the one
+		// written: none is the one refusal.
+		$enrollment = isset( $claim['enrollment'] ) && is_array( $claim['enrollment'] ) ? $claim['enrollment'] : null;
+
+		// The setting is read once, so the whole request follows one answer even if the switch turns it while Airtable is asked.
+		$on_site = self::on_site();
+
+		if ( $on_site && null === $enrollment ) {
+			return array( 'outcome' => 'student-refused' );
+		}
 
 		// **The identity of what is about to be written.** `claim()` read this Students row
 		// live and allowed the action on the `Educational Institutions` link that row carries,
@@ -726,6 +949,19 @@ final class WPCPM_Institution_Student_Form {
 			return array( 'outcome' => 'student-unfiled' );
 		}
 
+		// Once the site keeps the record: no Students row is written, so none is named, and the account is the
+		// enrollment's own.
+		if ( $on_site ) {
+			return array(
+				'decision'    => $decision,
+				'before'      => array(),
+				'students_id' => '',
+				'institution' => $institution,
+				'user_id'     => (int) $enrollment['user_id'],
+				'enrollment'  => $enrollment,
+			);
+		}
+
 		// The student's account, resolved once: it names the two caches the form was drawn
 		// from, and it is what `forget()` writes them back through.
 		$user = WPCPM_Students_Sync::user_for_record( $record );
@@ -740,6 +976,121 @@ final class WPCPM_Institution_Student_Form {
 	}
 
 	/**
+	 * Once the site keeps the record, the enrollment as it is now, held against what the page drew.
+	 *
+	 * Read afresh, the store's copies of the post and its meta let go first, so a change saved by somebody else since the
+	 * claim is seen. An enrollment gone, removed, or at another school than the one the claim allowed is the one
+	 * refusal. Then the values the form carried back (`DRAWN_GROUP`) are held against the four as they are now: any of
+	 * them changed since the page was drawn, or carried back missing or malformed, refuses the save with
+	 * `student-changed`, nothing written and no typing kept, and the form is drawn again from the record. With nothing
+	 * changed, what the page drew is what the save compares against, and the record as it is now is what a change
+	 * replaces.
+	 *
+	 * Read outside the person's lock, just before the write: the window between this read and the write is the store's
+	 * to close.
+	 *
+	 * @param string $record The key, as posted.
+	 * @param array  $claim  Step one's answer.
+	 * @return array Step one's answer with `before` (the four by their column names, as they are now), `shown` (slot to
+	 *               value, as the page drew them) and `enrollment` (the record as it is now, whole); or does not return.
+	 */
+	private static function as_it_is_now( $record, array $claim ) {
+		$post_id = isset( $claim['enrollment']['post_id'] ) ? (int) $claim['enrollment']['post_id'] : 0;
+
+		wp_cache_delete( $post_id, 'posts' );
+		wp_cache_delete( $post_id, 'post_meta' );
+
+		$now    = $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
+		$school = null !== $now && is_scalar( $now['institution'] ) ? trim( (string) $now['institution'] ) : '';
+
+		if ( null === $now || ! empty( $now['removed'] ) || 0 !== strcmp( $school, (string) $claim['institution'] ) ) {
+			self::bounce( 'student-refused', '', $record );
+		}
+
+		$values = WPCPM_Institution_Policy::scope( $claim['decision'], self::current_from_record( $now ) );
+
+		if ( ! self::drawn_as( $values ) ) {
+			self::bounce( 'student-changed', '', $record );
+		}
+
+		$before = array();
+
+		foreach ( $values as $slot => $value ) {
+			$parts = explode( '|', $slot, 2 );
+
+			$before[ $parts[1] ] = $value;
+		}
+
+		$claim['before']     = $before;
+		$claim['shown']      = $values;
+		$claim['enrollment'] = $now;
+
+		return $claim;
+	}
+
+	/**
+	 * Whether the form carried back exactly the values given, each under its box's key: as many as there are, each a
+	 * string and each equal. A post that carries none, more, fewer, or anything but a string is not a page drawn from
+	 * these values.
+	 *
+	 * Each value is compared as the browser sends it back, not as it is stored (`as_sent_back()`): a stored `&lt;` comes
+	 * back as `<`, and a stored line break as CRLF, so both sides read every line break as one before the compare.
+	 *
+	 * A known limit: a value holding a literal numeric reference to a C1 control, DEL or a noncharacter (`&#128;`) never
+	 * matches, and blocks every save of that student until it is corrected. The page keeps the reference, the browser
+	 * decodes it by its own table, and `html_entity_decode()` leaves it as it is. Only a reference typed as text holds one.
+	 *
+	 * @param array $values Slot to the value as it is now.
+	 * @return bool
+	 */
+	private static function drawn_as( array $values ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- handle_save() verified the nonce before anything reached here.
+		if ( ! isset( $_POST[ self::DRAWN_GROUP ] ) || ! is_array( $_POST[ self::DRAWN_GROUP ] ) ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; each value is only compared, and never written.
+		$drawn = (array) wp_unslash( $_POST[ self::DRAWN_GROUP ] );
+
+		if ( count( $drawn ) !== count( $values ) ) {
+			return false;
+		}
+
+		foreach ( $values as $slot => $value ) {
+			$parts = explode( '|', $slot, 2 );
+			$key   = self::key( $parts[0], isset( $parts[1] ) ? $parts[1] : '' );
+
+			if ( ! isset( $drawn[ $key ] ) || ! is_string( $drawn[ $key ] ) || 0 !== strcmp( self::line_breaks( $drawn[ $key ] ), self::as_sent_back( $value ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * A value as the browser sends it back from the page that printed it: through `esc_attr()`, which leaves an entity
+	 * the value already holds as it is, then every entity decoded, as the browser does before it posts, and every line
+	 * break read as one, since the browser sends each as CRLF.
+	 *
+	 * @param mixed $value A value the page printed in a control.
+	 * @return string
+	 */
+	private static function as_sent_back( $value ) {
+		return self::line_breaks( html_entity_decode( esc_attr( (string) $value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	}
+
+	/**
+	 * Every line break, CRLF or a lone CR, read as one "\n".
+	 *
+	 * @param string $value Text.
+	 * @return string
+	 */
+	private static function line_breaks( $value ) {
+		return (string) preg_replace( '/\r\n?/', "\n", (string) $value );
+	}
+
+	/**
 	 * Step two: what the person changed, split by table, with the Students half proved.
 	 *
 	 * @param string $record Students Reports record ID.
@@ -749,6 +1100,11 @@ final class WPCPM_Institution_Student_Form {
 	 *               `reports_cells`, `blocked` and `students_id` (emptied when blocked).
 	 */
 	private static function diff_cells( $record, array $claim, array $shown ) {
+		// Once the site keeps the record, the enrollment is the one thing read (`diff_on_site()`).
+		if ( self::on_site() ) {
+			return self::diff_on_site( $claim, $shown );
+		}
+
 		$decision    = $claim['decision'];
 		$before      = $claim['before'];
 		$students_id = $claim['students_id'];
@@ -848,6 +1204,43 @@ final class WPCPM_Institution_Student_Form {
 	}
 
 	/**
+	 * Step two once the site keeps the record: the four boxes walked, their rules and the scope applied against the
+	 * enrollment as it is now, and the changes worked out as with the setting off, both halves' stored value being the
+	 * record's. No copy is read and no Students row proved: the claim named the one enrollment written.
+	 *
+	 * @param array $claim Step one's answer, as `as_it_is_now()` left it.
+	 * @param array $shown What the form was drawn from, slot to value.
+	 * @return array Either `outcome` and `rejected`, or `changes`, `rejected`, the two halves' cells empty, `blocked`
+	 *               and `students_id` '', `enrollment` (the record as it is now) and `ground` (the decision's).
+	 */
+	private static function diff_on_site( array $claim, array $shown ) {
+		$before   = $claim['before'];
+		$rejected = array();
+		$accepted = self::walk( self::posted(), $rejected );
+		$accepted = self::apply_rules( $accepted, $before, $rejected );
+		$accepted = WPCPM_Institution_Policy::scope( $claim['decision'], $accepted );
+		$changes  = self::changes( $accepted, $shown, $before, $before );
+
+		if ( empty( $changes ) ) {
+			return array(
+				'outcome'  => empty( $rejected ) ? 'student-nothing' : 'student-rejected',
+				'rejected' => $rejected,
+			);
+		}
+
+		return array(
+			'changes'        => $changes,
+			'rejected'       => $rejected,
+			'students_cells' => array(),
+			'reports_cells'  => array(),
+			'blocked'        => '',
+			'students_id'    => '',
+			'enrollment'     => $claim['enrollment'],
+			'ground'         => isset( $claim['decision']['ground'] ) ? (string) $claim['decision']['ground'] : '',
+		);
+	}
+
+	/**
 	 * Step three: the writes, reports half first.
 	 *
 	 * @param string $record Students Reports record ID.
@@ -856,6 +1249,11 @@ final class WPCPM_Institution_Student_Form {
 	 *               half dropped where it did not land.
 	 */
 	private static function write_cells( $record, array $diff ) {
+		// Once the site keeps the record, one write to the enrollment and none to Airtable (`write_on_site()`).
+		if ( self::on_site() ) {
+			return self::write_on_site( $diff );
+		}
+
 		$settings = WPCPM_Settings::get();
 		$airtable = new WPCPM_Airtable( $settings );
 
@@ -908,6 +1306,76 @@ final class WPCPM_Institution_Student_Form {
 				$diff['changes']        = array_diff_key( $diff['changes'], self::slots( 'students' ) );
 			}
 		}
+
+		return $diff;
+	}
+
+	/**
+	 * Step three once the site keeps the record: one patch of the enrollment the claim named, by the account that pressed
+	 * Save, on the ground the decision was allowed on, through the store, which takes the person's lock, reads the
+	 * enrollment again under it, writes only what changes and writes the history row with it.
+	 *
+	 * The fields are the changed ones among the name, the two dates and the registration. The registration is the map as
+	 * the record holds it now, its field-of-study answer replaced, or removed when the box was cleared, and every other
+	 * answer kept. A refusal that wrote nothing is `student-airtable`, whose sentence names no Airtable; one that wrote
+	 * part of the change before it stopped carries what it wrote, and only those slots are said to have landed. The
+	 * changes are narrowed to what the store says it wrote, so the institution's row names nothing that did not land.
+	 *
+	 * @param array $diff Step two's answer.
+	 * @return array Either `outcome`, or step two's answer with `partial` set and `changes` narrowed to what landed.
+	 */
+	private static function write_on_site( array $diff ) {
+		$map          = self::record_fields();
+		$enrollment   = $diff['enrollment'];
+		$registration = isset( $enrollment['registration'] ) && is_array( $enrollment['registration'] ) ? $enrollment['registration'] : array();
+		$fields       = array();
+
+		foreach ( $diff['changes'] as $slot => $change ) {
+			$field = $map[ $slot ];
+
+			if ( 'registration' !== $field ) {
+				$fields[ $field ] = $change['to'];
+
+				continue;
+			}
+
+			if ( '' === $change['to'] ) {
+				unset( $registration[ self::COLUMN_FIELD_OF_STUDY ] );
+			} else {
+				$registration[ self::COLUMN_FIELD_OF_STUDY ] = $change['to'];
+			}
+
+			$fields['registration'] = $registration;
+		}
+
+		$diff['partial'] = false;
+
+		$written = WPCPM_Enrollments::patch( (int) $enrollment['post_id'], $fields, get_current_user_id(), $diff['ground'] );
+
+		if ( is_wp_error( $written ) ) {
+			$data    = $written->get_error_data();
+			$written = 'wpcpm_enr_write' === $written->get_error_code() && is_array( $data ) && isset( $data['changes'] ) && is_array( $data['changes'] ) ? $data['changes'] : array();
+
+			if ( array() === $written ) {
+				return array( 'outcome' => 'student-airtable' );
+			}
+
+			$diff['partial'] = true;
+		}
+
+		$landed = array();
+
+		foreach ( $diff['changes'] as $slot => $change ) {
+			if ( isset( $written[ $map[ $slot ] ] ) ) {
+				$landed[ $slot ] = $change;
+			}
+		}
+
+		if ( array() === $landed ) {
+			return array( 'outcome' => 'student-nothing' );
+		}
+
+		$diff['changes'] = $landed;
 
 		return $diff;
 	}
@@ -1071,7 +1539,7 @@ final class WPCPM_Institution_Student_Form {
 	private static function walk( array $posted, array &$rejected ) {
 		$accepted = array();
 
-		foreach ( self::fields() as $table => $columns ) {
+		foreach ( self::allowlist() as $table => $columns ) {
 			foreach ( $columns as $name => $spec ) {
 				$key = self::key( $table, $name );
 
@@ -1261,6 +1729,12 @@ final class WPCPM_Institution_Student_Form {
 	 * pressed twice is not two edits, and an audit log full of rows saying a value was
 	 * changed to itself is a log nobody reads.
 	 *
+	 * A box posted as drawn is no change either, compared as the browser sends it back
+	 * (`as_sent_back()`): a stored `Tom &amp; Jerry` is drawn as it is, posted as `Tom & Jerry`,
+	 * and is not rewritten by a save that changes only a date. A one-line box drops a line
+	 * break the page drew in it, as the HTML standard has a text box do, so both sides are read
+	 * without one; a select sends its value as it is.
+	 *
 	 * @param array $accepted Cells that passed their type, their rules and the scope.
 	 * @param array $shown    What the form was drawn from, slot to value.
 	 * @param array $before   The live Students row's fields, from the claim.
@@ -1269,6 +1743,7 @@ final class WPCPM_Institution_Student_Form {
 	 */
 	private static function changes( array $accepted, array $shown, array $before, array $report ) {
 		$changes = array();
+		$fields  = self::fields();
 
 		foreach ( $accepted as $slot => $value ) {
 			$parts  = explode( '|', $slot, 2 );
@@ -1277,6 +1752,18 @@ final class WPCPM_Institution_Student_Form {
 			$was    = trim( (string) WPCPM_Airtable::flatten( isset( $stored[ $name ] ) ? $stored[ $name ] : '' ) );
 			$had    = isset( $shown[ $slot ] ) ? trim( (string) $shown[ $slot ] ) : '';
 			$now    = null === $value ? '' : trim( (string) $value );
+			$sent   = self::as_sent_back( $had );
+			$posted = self::line_breaks( $now );
+
+			if ( ! isset( $fields[ $parts[0] ][ $name ]['type'] ) || 'select' !== $fields[ $parts[0] ][ $name ]['type'] ) {
+				$sent   = str_replace( "\n", '', $sent );
+				$posted = str_replace( "\n", '', $posted );
+			}
+
+			// A box that came back as the browser sends back what it was drawn with was not touched.
+			if ( 0 === strcmp( $sent, $posted ) ) {
+				continue;
+			}
 
 			// Nothing to do when the control came back holding what it was drawn with, and
 			// nothing to do when the value typed is already what the base says either: the
@@ -1430,6 +1917,12 @@ final class WPCPM_Institution_Student_Form {
 	 */
 	private static function forget( $record, $students_id, array $changes, $institution, $user_id ) {
 		WPCPM_Student_Report_Form::forget( $record );
+
+		// Once the site keeps the record, the store announces the change (`wpcpm_enrollment_changed`) and the views
+		// rewrite the roster and the account's program row from the record: nothing else here is the form's to write.
+		if ( self::on_site() ) {
+			return;
+		}
 
 		$names   = WPCPM_Mentors_Sync::fields();
 		$mirror  = array();
@@ -1639,6 +2132,35 @@ final class WPCPM_Institution_Student_Form {
 	}
 
 	/**
+	 * Once the site keeps the record, what each of the four boxes holds, read from one enrollment: the name, the two
+	 * dates and the field of study, trimmed. The field of study is the narrowed enrollment's when the claim's reader gave
+	 * one, else the registration's answer, as the views read it. The form, the save and the freeze's keeping read their
+	 * values here, as they read `current()` with the setting off.
+	 *
+	 * @param array $enrollment An enrollment, narrowed by the roster or whole from the store.
+	 * @return array<string, string> Slot to value, the four slots.
+	 */
+	private static function current_from_record( array $enrollment ) {
+		$read = static function ( $value ) {
+			return is_scalar( $value ) ? trim( (string) $value ) : '';
+		};
+
+		if ( array_key_exists( 'field_of_study', $enrollment ) ) {
+			$study = $enrollment['field_of_study'];
+		} else {
+			$registration = isset( $enrollment['registration'] ) && is_array( $enrollment['registration'] ) ? $enrollment['registration'] : array();
+			$study        = isset( $registration[ self::COLUMN_FIELD_OF_STUDY ] ) ? $registration[ self::COLUMN_FIELD_OF_STUDY ] : '';
+		}
+
+		return array(
+			'reports|Name'                 => $read( isset( $enrollment['name'] ) ? $enrollment['name'] : '' ),
+			'students|Start Date'          => $read( isset( $enrollment['start'] ) ? $enrollment['start'] : '' ),
+			'students|End Date'            => $read( isset( $enrollment['end'] ) ? $enrollment['end'] : '' ),
+			'students|Your field of study' => $read( $study ),
+		);
+	}
+
+	/**
 	 * The form, as `WPCPM_Typed_Text::keep()` names it: the correction of one student's report.
 	 *
 	 * The account is the flash's, so the name needs only the record: what one account typed for one
@@ -1712,7 +2234,7 @@ final class WPCPM_Institution_Student_Form {
 		$typed  = array();
 		$room   = array();
 
-		foreach ( self::fields() as $table => $columns ) {
+		foreach ( self::allowlist() as $table => $columns ) {
 			foreach ( $columns as $name => $spec ) {
 				$slot = $table . '|' . $name;
 				$key  = self::key( $table, $name );
@@ -1736,6 +2258,102 @@ final class WPCPM_Institution_Student_Form {
 		if ( array() !== $typed ) {
 			WPCPM_Typed_Text::keep( self::typed_form( $record ), $typed, $room );
 		}
+	}
+
+	/**
+	 * Keep the boxes a post refused under the freeze changed, as they were typed, until they can be saved
+	 * (`WPCPM_People_Freeze::kept_for()`).
+	 *
+	 * A box is told changed against what the form was drawn from, worked out as `render_form()` works it out, from the
+	 * site's own caches (`shown_from_caches()`): no claim and no request. So a box the member did not touch is drawn from
+	 * the record at every drawing, and a Save after the freeze cannot write it back over a correction made meanwhile.
+	 * Where the caches cannot name the student, nothing can be compared, and every box posted is kept. Each is kept with
+	 * the room its value needs (`WPCPM_Typed_Text::typed_room()`), so a stored name longer than its box comes back whole.
+	 * Nothing is kept under no record. The name is the account's own (the flash), so a record posted by hand keeps
+	 * typing only for the one who posted it.
+	 *
+	 * @param string $record Students Reports record ID, as posted.
+	 */
+	private static function keep_frozen( $record ) {
+		if ( '' === trim( (string) $record ) ) {
+			return;
+		}
+
+		$posted = self::posted();
+		$shown  = self::shown_from_caches( $record );
+		$typed  = array();
+		$room   = array();
+
+		foreach ( self::allowlist() as $table => $columns ) {
+			foreach ( $columns as $name => $spec ) {
+				$slot = $table . '|' . $name;
+				$key  = self::key( $table, $name );
+
+				if ( ! isset( $posted[ $key ] ) || ! is_scalar( $posted[ $key ] ) ) {
+					continue;
+				}
+
+				$value = (string) $posted[ $key ];
+
+				if ( null !== $shown && 0 === strcmp( trim( $value ), trim( isset( $shown[ $slot ] ) ? (string) $shown[ $slot ] : '' ) ) ) {
+					continue;
+				}
+
+				$typed[ $slot ] = $value;
+				$room[ $slot ]  = WPCPM_Typed_Text::typed_room( $value, isset( $spec['maxlength'] ) ? (int) $spec['maxlength'] : self::TYPED_ROOM );
+			}
+		}
+
+		if ( array() !== $typed ) {
+			WPCPM_Typed_Text::keep( self::typed_form( $record ), $typed, $room, WPCPM_People_Freeze::kept_for( WPCPM_Typed_Text::KEPT_FOR ) );
+		}
+	}
+
+	/**
+	 * What the form was drawn from for this record, worked out from the site's own caches alone, as `render_form()` works
+	 * it out: the account the record names, the institution the decision names for it, that roster's rows and the account's
+	 * program row. No claim and no request: under the freeze nothing reaches the program records.
+	 *
+	 * Once the site keeps the record, worked out as `render_site_form()` works it out: the enrollment the key names,
+	 * decided on its school, its four values read from the record.
+	 *
+	 * @param string $record Students Reports record ID, as posted.
+	 * @return array|null Slot to value, or null when the caches cannot name the student.
+	 */
+	private static function shown_from_caches( $record ) {
+		if ( self::on_site() ) {
+			$enrollment = WPCPM_Institution_Roster::enrollment_for( $record, WPCPM_Institution_Roster::TYPE_REPORT );
+
+			if ( null === $enrollment ) {
+				return null;
+			}
+
+			$decision = WPCPM_Institution_Policy::decide(
+				WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+				WPCPM_Institution_Roster::cached_subject( $record, WPCPM_Institution_Roster::TYPE_REPORT )
+			);
+
+			return empty( $decision['allowed'] ) ? null : self::current_from_record( $enrollment );
+		}
+
+		$user = WPCPM_Students_Sync::user_for_record( $record );
+
+		if ( ! $user instanceof WP_User || (int) $user->ID <= 0 ) {
+			return null;
+		}
+
+		$decision = WPCPM_Institution_Policy::decide(
+			WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+			WPCPM_Institution_Policy::subject_student_account( (int) $user->ID )
+		);
+
+		if ( empty( $decision['allowed'] ) ) {
+			return null;
+		}
+
+		$institution = isset( $decision['institution'] ) ? trim( (string) $decision['institution'] ) : '';
+
+		return self::current( (int) $user->ID, self::index_rows( $institution, (int) $user->ID ) );
 	}
 
 	/**

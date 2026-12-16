@@ -198,10 +198,11 @@ function wp_create_nonce( $action ) { return 'nonce-' . $action; }
 function wp_referer_field( $display = true ) { $field = '<input type="hidden" name="_wp_http_referer" value="/here/" />'; if ( $display ) { echo $field; } return $field; }
 function sanitize_html_class( $s ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $s ); }
 function __( $s ) { return $s; }
-function esc_html__( $s ) { return htmlspecialchars( $s ); }
-function esc_attr__( $s ) { return htmlspecialchars( $s ); }
-function esc_html( $s ) { return htmlspecialchars( (string) $s ); }
-function esc_attr( $s ) { return htmlspecialchars( (string) $s ); }
+// The flags are PHP 8.1's defaults, written out: before 8.1 a single quote was left as it is.
+function esc_html__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_url( $s ) { return (string) $s; }
 function wp_mail() { $GLOBALS['mails'][] = func_get_args(); return true; }
 
@@ -229,6 +230,7 @@ class WPCPM_Return {
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student/'; }
 	public static function is_student( $id ) { return isset( $GLOBALS['users'][ $id ] ) && in_array( WPCPM_Roles::ROLE_STUDENT, $GLOBALS['users'][ $id ]->roles, true ); }
+	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
 class WPCPM_Students_Sync {
 	const META_RECORD_ID   = 'wpcpm_student_record_id';

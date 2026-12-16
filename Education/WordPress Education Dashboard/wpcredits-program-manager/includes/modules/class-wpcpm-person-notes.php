@@ -28,13 +28,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **Written whole or read by nobody.** The key is the last meta written: a note whose write was refused, or
  * whose request died half way, has no key, so no reader answers it and `has_source()` does not find it, and the
- * next add writes a whole one. Nothing is deleted for it; `delete_all()` takes it at uninstall.
+ * next add writes a whole one. Nothing is deleted for it then; `delete_all()` takes it at uninstall, and
+ * `delete_for()` with the other notes of its key.
  *
  * **Removal is a status, never a delete.** `remove_for()` moves a key's notes to
- * `WPCPM_People_Keys::STATUS_REMOVED`, and a removed note counts as gone for every reader. Only `delete_all()`,
- * for uninstall, deletes.
+ * `WPCPM_People_Keys::STATUS_REMOVED`, and a removed note counts as gone for every reader. Two writers delete:
+ * `delete_all()`, for uninstall, and `delete_for()`, for the eraser of WordPress's privacy tools.
  *
- * **Every query names its statuses**: `READ_STATUSES` for the readers, `ALL_STATUSES` for `delete_all()`. Never
+ * **Every query names its statuses**: `READ_STATUSES` for the readers, `ALL_STATUSES` for the two deletes. Never
  * `any`, which leaves out a status registered with `exclude_from_search` true.
  *
  * Nothing calls `add()` in release 1 but its suite: notes wait for release 2 (design 6.1, I11). Private
@@ -127,8 +128,10 @@ final class WPCPM_Person_Notes {
 	 *                          now when not given) and `source` (where an imported note came from).
 	 * @return int|WP_Error The note's post ID, or why it was refused: `wpcpm_pnote_key`, `wpcpm_pnote_empty`,
 	 *                      `wpcpm_pnote_long`, `wpcpm_pnote_author` (no account and no name),
-	 *                      `wpcpm_pnote_date` (a date that is not one), or `wpcpm_pnote_write` when the database
-	 *                      refuses a write.
+	 *                      `wpcpm_pnote_date` (a date that is not one), `wpcpm_pnote_erasing` (the record carries
+	 *                      an erasure's mark), `wpcpm_pnote_erased` (the record reads erased), both read afresh
+	 *                      before the first write, or `wpcpm_pnote_write` when the database refuses a write. The
+	 *                      callers hold the record's lock; this takes none.
 	 */
 	public static function add( $key, $text, $author_id, array $extra = array() ) {
 		// Kept under the person's own key, never an old ID it was found by, so every reader finds it there.
@@ -171,6 +174,14 @@ final class WPCPM_Person_Notes {
 		}
 
 		$source = isset( $extra['source'] ) && is_scalar( $extra['source'] ) ? trim( (string) $extra['source'] ) : '';
+
+		// The record read afresh before the first write: a record an erasure has marked, or that reads erased, takes
+		// no note, whatever this request's copy of it says.
+		$frozen = self::frozen_refusal( $key );
+
+		if ( null !== $frozen ) {
+			return $frozen;
+		}
 
 		$post_id = wp_insert_post(
 			wp_slash(
@@ -221,8 +232,8 @@ final class WPCPM_Person_Notes {
 	}
 
 	/**
-	 * A person's notes, newest first; of two written at the same second, the later added first. Removed notes
-	 * are left out.
+	 * A person's notes, newest first; of two written at the same second, the later added first, except
+	 * parts of one source, which read in part order. Removed notes are left out.
 	 *
 	 * @param string $key An enrollment key or a mentor key.
 	 * @return array[] Each `id` (int), `text`, `author_id` (int, 0 for none), `author_name` (the name the note was
@@ -273,6 +284,33 @@ final class WPCPM_Person_Notes {
 			}
 		);
 
+		// Reorder only the slots of one source's same-second parts, leaving every other note in its place.
+		$parts = array();
+
+		foreach ( $notes as $at => $note ) {
+			if ( preg_match( '/^(.+):([1-9][0-9]*)$/D', $note['source'], $match ) ) {
+				$group                      = $note['date'] . ':' . $match[1];
+				$parts[ $group ]['slots'][] = $at;
+				$parts[ $group ]['notes'][] = array(
+					'number' => (int) $match[2],
+					'note'   => $note,
+				);
+			}
+		}
+
+		foreach ( $parts as $part ) {
+			usort(
+				$part['notes'],
+				static function ( $a, $b ) {
+					return $a['number'] === $b['number'] ? $b['note']['id'] - $a['note']['id'] : $a['number'] <=> $b['number'];
+				}
+			);
+
+			foreach ( $part['slots'] as $at => $slot ) {
+				$notes[ $slot ] = $part['notes'][ $at ]['note'];
+			}
+		}
+
 		return $notes;
 	}
 
@@ -321,6 +359,43 @@ final class WPCPM_Person_Notes {
 	}
 
 	/**
+	 * The text of a whole, live note with this exact source.
+	 *
+	 * @param mixed $source A source as `add()` was given it.
+	 * @return string|null The kept text, or null for no finished note.
+	 */
+	public static function text_of_source( $source ): ?string {
+		$source = is_scalar( $source ) ? trim( (string) $source ) : '';
+
+		if ( '' === $source ) {
+			return null;
+		}
+
+		$ids = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::READ_STATUSES,
+				'meta_key'         => self::META_SOURCE,
+				'meta_value'       => $source,
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'suppress_filters' => true,
+			)
+		);
+
+		$ids = array_map( 'intval', (array) $ids );
+		update_meta_cache( 'post', $ids );
+
+		foreach ( $ids as $id ) {
+			if ( get_post_meta( $id, self::META_SOURCE, true ) === $source && '' !== self::clean_key( get_post_meta( $id, self::META_FOR, true ) ) ) {
+				return (string) get_post_meta( $id, self::META_TEXT, true );
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * How many notes a person has, removed ones left out.
 	 *
 	 * @param string $key An enrollment key or a mentor key.
@@ -363,6 +438,153 @@ final class WPCPM_Person_Notes {
 		}
 
 		return $removed;
+	}
+
+	/**
+	 * Delete every note about one person for good, with its meta: the eraser of WordPress's privacy tools (design 13.2).
+	 *
+	 * The key is read as `for_key()` reads it, trimmed. Every note kept under it is deleted, a removed one too, and so
+	 * is a note half written for it, which no reader answers but which may hold the words: its title is the key and it
+	 * holds no key meta. The database finds a meta value and a title without regard to letter case, so each post found
+	 * is kept only when its key, or a half-written one's title, is the key exactly: another person's notes, under a key
+	 * one letter case apart, stay.
+	 *
+	 * It answers how many it deleted and how many it could not: a delete the database refused, or a note still there
+	 * when read again after it. The eraser leaves the person's record as it is while any is left, and the next call
+	 * deletes it.
+	 *
+	 * @param mixed $key An enrollment key or a mentor key.
+	 * @return array{deleted: int, left: int}
+	 */
+	public static function delete_for( $key ): array {
+		$answer = array(
+			'deleted' => 0,
+			'left'    => 0,
+		);
+
+		foreach ( self::all_of( self::reader_key( $key ) ) as $id ) {
+			// A delete is believed only once the note is read again and is not there.
+			if ( wp_delete_post( $id, true ) && ! get_post( $id ) ) {
+				++$answer['deleted'];
+			} else {
+				++$answer['left'];
+			}
+		}
+
+		return $answer;
+	}
+
+	/**
+	 * Whether any note about one person is kept: one `delete_for()` would delete, a removed one or one half written
+	 * among them. Reads only; the eraser asks it once a record is erased, before it calls the erasure finished.
+	 *
+	 * @param mixed $key An enrollment key or a mentor key.
+	 * @return bool
+	 */
+	public static function held_for( $key ): bool {
+		return array() !== self::all_of( self::reader_key( $key ) );
+	}
+
+	/**
+	 * Every note about one person, as `delete_for()` finds them: kept under the key at any status, or half written for
+	 * it (its title the key and no key meta), each kept only when its key, or a half-written one's title, is the key
+	 * exactly, in post ID order.
+	 *
+	 * @param string $key The key, as `reader_key()` reads it; '' finds none.
+	 * @return int[]
+	 */
+	private static function all_of( $key ): array {
+		if ( '' === $key ) {
+			return array();
+		}
+
+		$ids = array();
+
+		// A whole note by its key, a half-written one by its title: `add()` titles every note with the key it keeps.
+		$lookups = array(
+			array(
+				'meta_key'   => self::META_FOR,
+				'meta_value' => $key,
+			),
+			array( 'title' => $key ),
+		);
+
+		foreach ( $lookups as $lookup ) {
+			$found = get_posts(
+				array_merge(
+					array(
+						'post_type'        => self::POST_TYPE,
+						'post_status'      => self::ALL_STATUSES,
+						'fields'           => 'ids',
+						'numberposts'      => -1,
+						'orderby'          => 'ID',
+						'order'            => 'ASC',
+						'suppress_filters' => true,
+					),
+					$lookup
+				)
+			);
+
+			foreach ( (array) $found as $id ) {
+				$ids[ (int) $id ] = (int) $id;
+			}
+		}
+
+		ksort( $ids );
+
+		$notes = array();
+
+		foreach ( $ids as $id ) {
+			$post = get_post( $id );
+			$for  = get_post_meta( $id, self::META_FOR, true );
+
+			if ( ! $post || self::POST_TYPE !== $post->post_type ) {
+				continue;
+			}
+
+			// Its own key exactly, or no key at all and the key exactly as its title.
+			if ( $for !== $key && ( '' !== $for || $post->post_title !== $key ) ) {
+				continue;
+			}
+
+			$notes[] = $id;
+		}
+
+		return $notes;
+	}
+
+	/**
+	 * Delete one note an import wrote, for good, so the import can write it again whole.
+	 *
+	 * The note is found by its ID and deleted only when it is kept under this key and holds exactly this source: a
+	 * note typed by hand, one of another source and one of another person's are never touched. A delete is believed
+	 * only once the note is read again and is not there.
+	 *
+	 * @param mixed  $key    The person's key, as `for_key()` reads it.
+	 * @param int    $id     The note's post ID, as `add()` answered it.
+	 * @param string $source The source the import gave the note.
+	 * @return bool True once the note is gone; false for any other ask, or a delete that did not hold.
+	 */
+	public static function delete_imported( $key, $id, $source ): bool {
+		$key    = self::reader_key( $key );
+		$id     = is_numeric( $id ) ? (int) $id : 0;
+		$source = is_scalar( $source ) ? trim( (string) $source ) : '';
+
+		if ( '' === $key || $id <= 0 || '' === $source ) {
+			return false;
+		}
+
+		$post = get_post( $id );
+
+		if ( ! $post || self::POST_TYPE !== $post->post_type ) {
+			return false;
+		}
+
+		if ( get_post_meta( $id, self::META_FOR, true ) !== $key || get_post_meta( $id, self::META_SOURCE, true ) !== $source ) {
+			return false;
+		}
+
+		return wp_delete_post( $id, true ) && ! get_post( $id );
 	}
 
 	/**
@@ -546,6 +768,50 @@ final class WPCPM_Person_Notes {
 		$mentor = WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::find_by_key( $key, true ) );
 
 		return is_array( $mentor ) && isset( $mentor['key'] ) && $mentor['key'] === $key;
+	}
+
+	/**
+	 * Why a note may not be written for a record, read past this request's copies of its post and meta: it carries an
+	 * erasure's mark (`wpcpm_pnote_erasing`, the stores' words for a record being erased), or it reads erased
+	 * (`wpcpm_pnote_erased`, its store's words for an erased record). Null when neither, or on a site without the
+	 * eraser.
+	 *
+	 * @param string $key A key the site holds a live record for, already its own.
+	 * @return WP_Error|null
+	 */
+	private static function frozen_refusal( $key ): ?WP_Error {
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			return null;
+		}
+
+		$found = self::lookup( $key );
+
+		if ( $found['post_id'] <= 0 ) {
+			return null;
+		}
+
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $found['post_id'], 'posts' );
+			wp_cache_delete( $found['post_id'], 'post_meta' );
+		}
+
+		if ( WPCPM_People_Privacy::erasing( $found['post_id'] ) ) {
+			return new WP_Error( 'wpcpm_pnote_erasing', __( 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.', 'wpcredits-program-manager' ) );
+		}
+
+		$mentor = 'WPCPM_Mentor_Records' === $found['class'];
+		$record = call_user_func( array( $found['class'], 'get' ), $found['post_id'] );
+
+		if ( ! is_array( $record ) || ! WPCPM_People_Privacy::is_erased( $record, $mentor ) ) {
+			return null;
+		}
+
+		return new WP_Error(
+			'wpcpm_pnote_erased',
+			$mentor
+				? __( 'The mentor record is erased.', 'wpcredits-program-manager' )
+				: __( 'This enrollment was erased at the person\'s request: what was erased is not written again.', 'wpcredits-program-manager' )
+		);
 	}
 
 	/**

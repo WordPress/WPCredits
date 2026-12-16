@@ -52,7 +52,7 @@ class WPCPM_Header_Notices extends WPCPM_Tool {
 	 * @return string
 	 */
 	public function description() {
-		return __( 'Write a notice for one audience - students, mentors, institutions, sponsors or administrators. Each one appears at the top of the page for the people it is addressed to, and for nobody else.', 'wpcredits-program-manager' );
+		return __( 'Write a notice for one audience: students, mentors, institutions, sponsors or administrators. Each one appears at the top of the page for the people it is addressed to, and for nobody else.', 'wpcredits-program-manager' );
 	}
 
 	/**

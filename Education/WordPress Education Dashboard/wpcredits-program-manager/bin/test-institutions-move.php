@@ -232,7 +232,9 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 	return $id;
 }
 function wp_update_post( $postarr, $wp_error = false ) {
-	$id = (int) $postarr['ID'];
+	// Unslashed, as the insert unslashes: since eraser fix 7 a history row's words are written by an update.
+	$postarr = stripslashes_deep( $postarr );
+	$id      = (int) $postarr['ID'];
 	foreach ( $postarr as $k => $v ) {
 		$GLOBALS['posts'][ $id ]->$k = $v;
 	}

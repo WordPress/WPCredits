@@ -223,7 +223,7 @@ class WPCPM_Call_Calendar {
 		if ( empty( $slots ) ) {
 			printf(
 				'<p class="wpcpm-calls__empty">%s</p>',
-				esc_html__( 'Your mentor has availability set but nothing is open at the moment - every slot in the current window is taken. Check back in a few days.', 'wpcredits-program-manager' )
+				esc_html__( 'Your mentor has availability set but nothing is open at the moment: every slot in the current window is taken. Check back in a few days.', 'wpcredits-program-manager' )
 			);
 			self::close_student( $student, $viewer_is_student, $can_manage );
 
@@ -621,7 +621,7 @@ class WPCPM_Call_Calendar {
 			'<form class="wpcpm-slots__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-status="%3$s">',
 			esc_url( admin_url( 'admin-post.php' ) ),
 			esc_attr__( 'Booking…', 'wpcredits-program-manager' ),
-			esc_attr__( 'Booking your call - one moment.', 'wpcredits-program-manager' )
+			esc_attr__( 'Booking your call. One moment.', 'wpcredits-program-manager' )
 		);
 		wp_nonce_field( WPCPM_Mentor_Calls::ACTION_BOOK );
 		echo '<input type="hidden" name="action" value="' . esc_attr( WPCPM_Mentor_Calls::ACTION_BOOK ) . '" />';
@@ -811,7 +811,7 @@ class WPCPM_Call_Calendar {
 				esc_html(
 					WPCPM_Mentor_Availability::is_published( $mentor->ID )
 						? __( 'Nothing booked yet. Students pick from the hours you set beside this.', 'wpcredits-program-manager' )
-						: __( 'Nothing booked yet - set your availability beside this and your students can start picking times.', 'wpcredits-program-manager' )
+						: __( 'Nothing booked yet. Set your availability beside this and your students can start picking times.', 'wpcredits-program-manager' )
 				)
 			);
 		} else {

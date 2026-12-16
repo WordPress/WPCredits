@@ -277,6 +277,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 // stamp keys through the class that writes them, and a suite that stubbed them would go on
 // passing after a rename that broke the real thing.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-members.php';
+// The Students pass tests a row's key as an enrollment's, through the keys class the plugin loads before the sync.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
 // The reconciliation the run ends with leaves a test institution's rows out of its numbers: the real index,
 // the real rule for a test name and the one helper that asks it.

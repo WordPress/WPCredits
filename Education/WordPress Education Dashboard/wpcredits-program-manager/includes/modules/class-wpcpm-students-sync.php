@@ -190,7 +190,8 @@ class WPCPM_Students_Sync {
 	 * the site.
 	 *
 	 * `record` (Students and mentors off Airtable, release 1) follows `provision` only while
-	 * `people_shadow` is on: with it off the list is the four it always was.
+	 * `people_shadow` is on and the site does not keep the record yet (`site_mode()`): otherwise the list is the four it
+	 * always was.
 	 *
 	 * @return array<string, array{label: string, weight: int, steps: int}>
 	 */
@@ -220,7 +221,7 @@ class WPCPM_Students_Sync {
 			),
 		);
 
-		if ( self::shadow_on() ) {
+		if ( self::shadow_on() && ! self::site_mode() ) {
 			$phases['record'] = array(
 				'label'  => __( 'Filling the site\'s record', 'wpcredits-program-manager' ),
 				'weight' => 15,
@@ -359,6 +360,12 @@ class WPCPM_Students_Sync {
 	 * Recurring entry point.
 	 */
 	public static function cron_auto() {
+		// Once the site keeps the record, and while it is frozen for the move, nothing starts, and a run going ends here
+		// (`meets_site_mode()`, `meets_freeze()`). The schedule stays, so going back needs no rescheduling.
+		if ( self::meets_site_mode() || self::meets_freeze() ) {
+			return;
+		}
+
 		if ( ! WPCPM_Settings::get_value( 'auto_sync' ) ) {
 			return;
 		}
@@ -399,9 +406,19 @@ class WPCPM_Students_Sync {
 	 * @param bool $accept         Start the run with its counts accepted, so the count check lets it
 	 *                             take roles whatever it reads. The acceptance is this run's alone.
 	 * @param bool $restart        Start again from the beginning even while a run is going.
-	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted.
+	 * @return true|WP_Error `wpcpm_sync_site_mode` once the site keeps the record, and `wpcpm_people_frozen` while the
+	 *                       record is frozen for the move, each before anything is read or written;
+	 *                       `wpcpm_sync_running` while a run is going and not restarted.
 	 */
 	public static function start( $run_first_tick = false, $accept = false, $restart = false ) {
+		if ( self::site_mode() ) {
+			return new WP_Error( 'wpcpm_sync_site_mode', self::site_line() );
+		}
+
+		if ( self::frozen() ) {
+			return new WP_Error( 'wpcpm_people_frozen', WPCPM_People_Freeze::sync_line() );
+		}
+
 		if ( ! $restart && self::is_going() ) {
 			return new WP_Error( 'wpcpm_sync_running', __( 'A sync is already running.', 'wpcredits-program-manager' ) );
 		}
@@ -507,9 +524,17 @@ class WPCPM_Students_Sync {
 	 * read (1.123.58). The acceptance is the run's, written on its state, so the next run is checked
 	 * again. The stop's error goes, and the tick that carries the run on is booked.
 	 *
-	 * @return bool False when no stopped run was there to accept.
+	 * Once the site keeps the record, and while it is frozen for the move, it answers false and writes nothing: a
+	 * stopped run is not running, and once its guard was cleared it would read as running with no tick to move it,
+	 * holding the switch's guard for good.
+	 *
+	 * @return bool False when no stopped run was there to accept, or the site keeps the record, or it is frozen.
 	 */
 	public static function accept() {
+		if ( self::site_mode() || self::frozen() ) {
+			return false;
+		}
+
 		$state = get_option( self::OPT_STATE );
 
 		if ( ! is_array( $state ) || empty( $state['guard'] ) ) {
@@ -589,6 +614,122 @@ class WPCPM_Students_Sync {
 		if ( is_array( $state ) && isset( $state['record'] ) ) {
 			self::let_go_of_fill( $state );
 		}
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move (`WPCPM_People_Freeze`): nothing of a run reads
+	 * or writes while it is. False when the freeze is not loaded, for the suites that load this file on its own.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * `frozen()`, read from the freeze's row itself (`WPCPM_People_Freeze::holds_fresh()`): a cron request runs several
+	 * events in a row, and one that read "not frozen" before the freeze began would otherwise go on being told so. Asked
+	 * where a run begins a tick or writes its outputs.
+	 *
+	 * @return bool
+	 */
+	private static function frozen_fresh() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh();
+	}
+
+	/**
+	 * Asked at the top of the tick and the recurring start: while the record is frozen, a run that is going ends
+	 * itself as a cancel ends it, so a run that started in the moment the freeze was written is not left "running"
+	 * for good (the freeze never begins over a running sync, and the switch waits for none). A run the count check
+	 * stopped is left as it is: it is not running, and it waits for an Administrator after the move.
+	 *
+	 * Asked afresh, from the freeze's row. After a lift behind a request that had read "frozen", the start that follows
+	 * in that request still reads the request's copy (`frozen()`), and waits for the next event.
+	 *
+	 * @return bool Whether the record is frozen, so the caller does nothing more.
+	 */
+	private static function meets_freeze() {
+		if ( ! self::frozen_fresh() ) {
+			return false;
+		}
+
+		if ( self::is_running() ) {
+			self::cancel();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`, release 2): neither sync then
+	 * reads Airtable at any entry, and the Sync tabs, the command and the fill say so. False when the reader is not
+	 * loaded, for the suites that load this file on its own.
+	 *
+	 * @return bool
+	 */
+	public static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Asked at the top of the tick and the recurring start, before the freeze, in the freeze's manner: once the site
+	 * keeps the record a run that is going ends itself as a cancel ends it, and a run the count check stopped is left as
+	 * it is, for the way back.
+	 *
+	 * @return bool Whether the site keeps the record, so the caller does nothing more.
+	 */
+	private static function meets_site_mode() {
+		if ( ! self::site_mode() ) {
+			return false;
+		}
+
+		if ( self::is_running() ) {
+			self::cancel();
+		}
+
+		return true;
+	}
+
+	/**
+	 * The Sync tabs' line once the site keeps the record, and the sentence both syncs' `start()` answer then.
+	 *
+	 * @return string
+	 */
+	public static function site_line() {
+		return sprintf(
+			/* translators: %s: when the site began keeping the record, as "Monday 28 December, 02:05 UTC", or "the switch". */
+			__( 'The site keeps the students\' and mentors\' record since %s, so this sync reads nothing.', 'wpcredits-program-manager' ),
+			self::site_since()
+		);
+	}
+
+	/**
+	 * What `wp wpcredits sync_mentors` and `wp wpcredits people_fill` answer once the site keeps the record.
+	 *
+	 * @return string
+	 */
+	public static function site_read_line() {
+		return sprintf(
+			/* translators: %s: when the site began keeping the record, as "Monday 28 December, 02:05 UTC", or "the switch". */
+			__( 'The site keeps the students\' and mentors\' record since %s. Nothing was read.', 'wpcredits-program-manager' ),
+			self::site_since()
+		);
+	}
+
+	/**
+	 * When the site began keeping the record: the switch's seventh step, in the UTC form, which has one home
+	 * (`WPCPM_People_Move_Card::utc()`); "the switch" while no step is stamped, and where that class is not loaded.
+	 *
+	 * @return string
+	 */
+	private static function site_since() {
+		$at = class_exists( 'WPCPM_People_Switch' ) ? WPCPM_People_Switch::switched_at() : 0;
+
+		if ( $at <= 0 || ! class_exists( 'WPCPM_People_Move_Card' ) ) {
+			return __( 'the switch', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_People_Move_Card::utc( $at );
 	}
 
 	/**
@@ -899,6 +1040,12 @@ class WPCPM_Students_Sync {
 	 * @param int|null $budget Seconds of work to attempt.
 	 */
 	public static function run_tick( $budget = null ) {
+		// Once the site keeps the record, and while it is frozen, no slice runs, and a run going ends here
+		// (`meets_site_mode()`, `meets_freeze()`).
+		if ( self::meets_site_mode() || self::meets_freeze() ) {
+			return;
+		}
+
 		$state = get_option( self::OPT_STATE );
 
 		// A run the count check stopped waits for Run anyway, Sync now or Cancel, untouched.
@@ -1530,7 +1677,7 @@ class WPCPM_Students_Sync {
 
 			$record_id = isset( $record['id'] ) ? trim( (string) $record['id'] ) : '';
 
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
+			if ( ! WPCPM_People_Keys::is_enrollment_key( $record_id ) ) {
 				continue;
 			}
 
@@ -1636,7 +1783,11 @@ class WPCPM_Students_Sync {
 		if ( empty( $slice ) ) {
 			// The outputs the last slice marked due: written now, whether the setting is still on or not.
 			if ( ! empty( $state['outputs_at'] ) ) {
-				self::write_outputs( $state );
+				// Refused while the record is frozen: the run was ended, its lock let go, so the tick stops at its next
+				// hold of the lock and writes nothing.
+				if ( ! self::write_outputs( $state ) ) {
+					return true;
+				}
 
 				$state['phase'] = self::shadow_on() ? 'record' : 'done';
 
@@ -1847,7 +1998,8 @@ class WPCPM_Students_Sync {
 	}
 
 	/**
-	 * The work of `settle_owed()`, every account in its own catch.
+	 * The work of `settle_owed()`, every account in its own catch. The freeze, asked afresh before each account
+	 * (`WPCPM_People_Freeze::holds_fresh()`), or its refusal stops it at once, with no notice, every debt left as it was.
 	 *
 	 * @param array $state Sync state, by reference.
 	 */
@@ -1893,6 +2045,13 @@ class WPCPM_Students_Sync {
 		$last = '';
 
 		foreach ( $ids as $n => $user_id ) {
+			// The record frozen for the move since the run's last ask: this request's copy of the freeze's option would
+			// still say "not frozen", so it is read afresh before each account, and the step stops at the first frozen
+			// answer with no notice, the debts left owed for the first run after the freeze.
+			if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh() ) {
+				return;
+			}
+
 			// Under a second of the step left: this account and every one after it wait for the next run.
 			if ( $deadline - WPCPM_Student_Graduation::now() < 1 ) {
 				$left = count( $ids ) - $n;
@@ -1914,6 +2073,13 @@ class WPCPM_Students_Sync {
 				} catch ( \Throwable $also ) {
 					$written = new WP_Error( 'wpcpm_pending_fault', $fault->getMessage() . ' ' . $also->getMessage() );
 				}
+			}
+
+			// The record frozen for the move meanwhile: every account would get the same answer, and a run that meets the
+			// freeze ends itself at its outputs and writes no report, so the step stops here with no notice. The debts
+			// stay owed, untouched, for the first run after the freeze.
+			if ( is_wp_error( $written ) && 'wpcpm_people_frozen' === $written->get_error_code() ) {
+				return;
 			}
 
 			if ( ! is_wp_error( $written ) ) {
@@ -2673,7 +2839,7 @@ class WPCPM_Students_Sync {
 				if ( ! self::may_follow( $claimed, $student, $fetched ) ) {
 					$state['notices'][] = sprintf(
 						/* translators: 1: student name, 2: WordPress username. */
-						__( 'Skipped %1$s - the account "%2$s" is already linked to a different student record.', 'wpcredits-program-manager' ),
+						__( 'Skipped %1$s: the account "%2$s" is already linked to a different student record.', 'wpcredits-program-manager' ),
 						$student['name'] ? $student['name'] : $student['record_id'],
 						$user->user_login
 					);
@@ -2745,7 +2911,7 @@ class WPCPM_Students_Sync {
 		if ( ! is_email( $email ) ) {
 			$state['notices'][] = sprintf(
 				/* translators: %s: student name. */
-				__( 'Skipped %s - Airtable has no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' ),
+				__( 'Skipped %s: Airtable has no valid email address, and WordPress cannot create an account without one.', 'wpcredits-program-manager' ),
 				$student['name'] ? $student['name'] : $student['record_id']
 			);
 			++$state['stats']['skipped'];
@@ -2994,6 +3160,12 @@ class WPCPM_Students_Sync {
 				continue;
 			}
 
+			// An account changed on the site after the move, stamped by the way back, is kept whole until its stamp is
+			// cleared: its active flag, its institution stamp and its role stay, and one notice names it.
+			if ( self::kept_on_way_back( $user_id, $state ) ) {
+				continue;
+			}
+
 			// An identity that outlives the link is a fence that fails open (design decision
 			// 1), so this goes whatever `student_on_inactive` says about the role.
 			if ( ! in_array( $record, $synced, true ) ) {
@@ -3023,6 +3195,31 @@ class WPCPM_Students_Sync {
 
 			++$state['stats']['revoked'];
 		}
+	}
+
+	/**
+	 * Whether the way back stamped an account as changed on the site after the move (`WPCPM_People_Switch::META_KEPT`):
+	 * then this run leaves it whole, and says so in one notice, by its login. No count is added to the report. When
+	 * the switch's class is not loaded, no account is kept.
+	 *
+	 * @param int   $user_id The account.
+	 * @param array $state   Sync state, by reference: its notices.
+	 * @return bool
+	 */
+	private static function kept_on_way_back( $user_id, array &$state ) {
+		if ( ! class_exists( 'WPCPM_People_Switch' ) || '' === (string) get_user_meta( $user_id, WPCPM_People_Switch::META_KEPT, true ) ) {
+			return false;
+		}
+
+		$user = new WP_User( $user_id );
+
+		$state['notices'][] = sprintf(
+			/* translators: %s: the account's login. */
+			__( '"%s" kept: changed on the site after the move.', 'wpcredits-program-manager' ),
+			'' !== (string) $user->user_login ? (string) $user->user_login : (string) $user_id
+		);
+
+		return true;
 	}
 
 	/**
@@ -3080,8 +3277,9 @@ class WPCPM_Students_Sync {
 	 * @param array $state Final state.
 	 */
 	private static function finish( array $state ) {
-		if ( empty( $state['outputs'] ) ) {
-			self::write_outputs( $state );
+		// A run the freeze or the site mode ended at its outputs has nothing left to clear.
+		if ( empty( $state['outputs'] ) && ! self::write_outputs( $state ) ) {
+			return;
 		}
 
 		delete_option( self::OPT_STATE );
@@ -3107,12 +3305,24 @@ class WPCPM_Students_Sync {
 	 * institutions, and the first pending run's moment is written only while it is absent); and it
 	 * never runs the guard, the course seed, the debts or the revoke a second time to reach them.
 	 *
+	 * **While the record is frozen, or once the site keeps it, they are not written**: a run that reaches them then
+	 * started past the check at the top of its entries, and it ends itself here as a cancel ends it.
+	 *
 	 * @param array $state Sync state, by reference.
+	 * @return bool False when the record is frozen or the site keeps it, and the run was ended with nothing written.
 	 */
 	private static function write_outputs( array &$state ) {
+		if ( self::site_mode() || self::frozen_fresh() ) {
+			self::cancel();
+
+			return false;
+		}
+
 		self::write_outputs_of( $state, ! empty( $state['outputs_at'] ) ? (int) $state['outputs_at'] : null );
 
 		$state['outputs'] = true;
+
+		return true;
 	}
 
 	/**

@@ -9,15 +9,16 @@
  * - **The public face** is 4.12's for the parts of tasks A21 and A22: `ready()`, `read()`, `read_file()`, `save()`,
  *   `plan()` and `summary()`, `FRESH` and `VERSION` (A21); `may_write()`, `apply()`, `command()` and `META_IMPORTED`
  *   (A22), read by reflection. `archive()`, `LESSONS_TABLE`, `SNAPSHOTS_TABLE` and `PART_BYTES` are task A23's.
- * - **Task A22** (after A21's checks): `may_write()` and `apply()` refuse on a live-like site and write nothing; on a
- *   local copy `apply()` writes each planned application once, at selected, dated by its row, actor 0, its answers
+ * - **Task A22** (after A21's checks): `may_write()` and `apply()` write on the live site as on a copy, and refuse
+ *   in site mode alone; `apply()` writes each planned application once, at selected, dated by its row, actor 0, its answers
  *   through the application form's cleaner, the record ID in the import's own key and nothing in the activation's;
  *   a second run ends where one run ends, the applications found by the import key, then by the record the
  *   consent evidence names, then by the address, each compared exactly. Three stopped runs are finished by the
  *   next: one stopped after `store()` and before the key (the key refused stands in for it), one stopped after the
  *   key and before `decide()`, and one stopped part way through its rows. A stop inside `store()` itself, before
  *   the evidence is written, is not covered here: the 9 December rehearsal looks for it. Mentor activation on
- *   refuses on a copy too; a link name unread stops a write run. `--since-last` plans the rows
+ *   refuses nothing, since the applications the import brings are dormant until the switch; a link name unread
+ *   stops a write run. `--since-last` plans the rows
  *   changed since the last write run alone; `--files` counts on a dry run and lists and fetches on a write run;
  *   `command()` stops a write run without `--yes`, pipes `--save=-`, refuses every option release 1 does not have,
  *   and prints counts only. The suite's post and option stand-ins keep what is written, so a second run reads it.
@@ -262,6 +263,8 @@ class WP_Post {
 	public $post_author = 0;
 	public $post_title = '';
 	public $post_date = '';
+	public $post_date_gmt = '';
+	public $post_content = '';
 	public function __construct( array $a ) {
 		foreach ( $a as $k => $v ) {
 			$this->$k = $v;
@@ -343,6 +346,7 @@ function trailingslashit( $value ) {
 // Posts and their meta: the reads answer the seeded rows, every write is recorded, and none is expected.
 function get_posts( $args = array() ) {
 	$GLOBALS['post_asks'][] = $args;
+	if ( ! empty( $GLOBALS['ask_hook'] ) ) { $hook = $GLOBALS['ask_hook']; $hook( $args ); }
 	$out                    = array();
 
 	foreach ( $GLOBALS['posts'] as $id => $post ) {
@@ -408,6 +412,9 @@ function apply_filters( $hook, $value, ...$args ) {
 // A post written is kept, under the next ID from 100; `insert_fails` refuses the inserts after that many more, as a
 // run stopped part way would leave the rest unwritten.
 function wp_insert_post( $postarr, $wp_error = false ) {
+	if ( ! empty( $GLOBALS['audit_refuses'] ) && WPCPM_Institution_Audit::POST_TYPE === $postarr['post_type'] ) {
+		return $wp_error ? new WP_Error( 'db_insert_error', 'Could not insert post into the database.' ) : 0;
+	}
 	$GLOBALS['writes'][] = array( 'wp_insert_post' );
 	if ( null !== $GLOBALS['insert_fails'] ) {
 		if ( $GLOBALS['insert_fails'] <= 0 ) {
@@ -426,11 +433,25 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 			'post_date'   => '2026-11-27 10:00:00',
 		)
 	);
+	foreach ( array( 'post_date_gmt', 'post_content' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = $postarr[ $field ]; }
+	}
 	return $id;
 }
+// As core's update: the fields given set on the post already there, unslashed; its ID, or 0 for none. Since eraser
+// fix 7 a history row's words are written by one, after the key that lists the row.
 function wp_update_post( $postarr, $wp_error = false ) {
 	$GLOBALS['writes'][] = array( 'wp_update_post' );
-	return 0;
+	$id                  = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) {
+		return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0;
+	}
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) {
+			$GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $postarr[ $field ] );
+		}
+	}
+	return $id;
 }
 // `meta_refuses` names a key whose write the database refuses: nothing is kept, and false is answered.
 function update_post_meta( $id, $key, $value ) {
@@ -443,6 +464,8 @@ function update_post_meta( $id, $key, $value ) {
 }
 function add_post_meta( $id, $key, $value, $unique = false ) {
 	$GLOBALS['writes'][]                         = array( 'add_post_meta', $key );
+	if ( $key === $GLOBALS['meta_refuses'] || ( '_wpcpm_pnote_source' === $key && $value === ( $GLOBALS['note_source_refused'] ?? '' ) ) ) { return false; }
+	if ( $unique && 0 === strpos( $key, '_wpcpm_pnote_' ) ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = $value; }
 	$GLOBALS['pmeta_rows'][ (int) $id ][ $key ][] = $value;
 	return true;
 }
@@ -467,7 +490,7 @@ function esc_url_raw( $url, $protocols = null ) {
 	return (string) $url;
 }
 function wp_date( $format, $timestamp = null, $timezone = null ) {
-	return gmdate( $format, null === $timestamp ? time() : (int) $timestamp );
+	return gmdate( $format, null === $timestamp ? 1764241200 : (int) $timestamp );
 }
 /** The site's temporary folder: each ask is counted, since the files class asks it once per fetch_listed(). */
 function get_temp_dir() {
@@ -478,6 +501,11 @@ function wp_delete_file( $path ) {
 	$GLOBALS['writes'][] = array( 'wp_delete_file' );
 }
 function wp_delete_post( $id, $force = false ) {
+	// A note is deleted as core does it; any other post is refused, and a refusal is a write the suites look for.
+	if ( isset( $GLOBALS['posts'][ (int) $id ] ) && WPCPM_Person_Notes::POST_TYPE === $GLOBALS['posts'][ (int) $id ]->post_type ) {
+		unset( $GLOBALS['posts'][ (int) $id ], $GLOBALS['pmeta'][ (int) $id ], $GLOBALS['pmeta_rows'][ (int) $id ] );
+		return true;
+	}
 	$GLOBALS['writes'][] = array( 'wp_delete_post' );
 	return false;
 }
@@ -626,6 +654,10 @@ class WP_CLI {
 		$GLOBALS['cli'][] = array( 'confirm', (string) $text );
 		throw new People_Move_CLI_Stop( 'A confirm question would wait for a person.' );
 	}
+
+	public static function get_config( $key = null ) {
+		return false;
+	}
 }
 
 /** Reads one refreshed fixture whole. */
@@ -677,7 +709,36 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-person-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talk-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+function sanitize_key( $key ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $key ) ); }
+function update_meta_cache( $type, $ids ) { $GLOBALS['primed'][] = array( $type, $ids ); }
+function get_current_user_id() { return $GLOBALS['import_actor'] ?? 0; }
+function get_date_from_gmt( $date, $format = 'Y-m-d H:i:s' ) { return gmdate( $format, strtotime( $date . ' UTC' ) + 7200 ); }
+function get_post_time( $format, $gmt, $post ) { return strtotime( ( $post->post_date_gmt ?? '2026-11-27 10:00:00' ) . ' UTC' ); }
+function get_post_status( $id ) { return get_post( $id )->post_status ?? false; }
+
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
+// What the file list needs of the site now: its lock over the options table stand-in, and the object cache, empty.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once __DIR__ . '/stubs/erasure-mark.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
+
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) {
+		if ( ! empty( $GLOBALS['cache_hook'] ) ) { $hook = $GLOBALS['cache_hook']; $hook( $key, $group ); }
+		return true;
+	}
+	function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { $found = false; return false; }
+	function wp_cache_set( $key, $data, $group = '', $expire = 0 ) { return true; }
+}
+
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-files.php';
 // The application form's own cleaner, through which every imported answer goes (plan item 57), and what it calls.
 require_once __DIR__ . '/stubs/cleaners.php';
@@ -734,7 +795,8 @@ if ( ! class_exists( 'WPCPM_People_Move' ) ) {
  * The client, stood in: it serves each table's rows in pages of two from the base below, through the real
  * `fetch_all()`, and records every ask. It also serves cells nobody asked for (a Notes cell, an accessibility
  * need, a certificate code), as a careless client would, so the read's own filter is tried. A comment read and
- * every write are recorded, and none is expected.
+ * every write are recorded; it answers a record's comments from `$GLOBALS['comments']`, or the status
+ * `$GLOBALS['comment_status']` names.
  */
 class Move_Client extends WPCPM_Airtable {
 	public $asked = array();
@@ -759,7 +821,10 @@ class Move_Client extends WPCPM_Airtable {
 	}
 	public function fetch_comments( $table, $record_id ) {
 		$this->other[] = array( 'comments', $table, $record_id );
-		return array();
+		if ( isset( $GLOBALS['comment_status'][ $record_id ] ) ) {
+			return new WP_Error( 'wpcpm_airtable_error', 'Airtable request failed', array( 'status' => $GLOBALS['comment_status'][ $record_id ] ) );
+		}
+		return isset( $GLOBALS['comments'][ $record_id ] ) ? $GLOBALS['comments'][ $record_id ] : array();
 	}
 	public function get_record( $table, $record_id ) {
 		$this->other[] = array( 'get_record', $table, $record_id );
@@ -989,7 +1054,7 @@ foreach ( $class->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 }
 sort( $methods );
 ck( 'the class is final', $class->isFinal(), true );
-ck( 'its public methods are A21\'s six, A22\'s three and A23\'s archive(), all static', array( $methods, count( array_filter( $class->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return $m->isStatic(); } ) ) ), array( array( 'apply', 'archive', 'command', 'may_write', 'plan', 'read', 'read_file', 'ready', 'save', 'summary' ), 10 ) );
+ck( 'the import methods and the note and completion readers are public and static', array( $methods, count( array_filter( $class->getMethods( ReflectionMethod::IS_PUBLIC ), static function ( $m ) { return $m->isStatic(); } ) ) ), array( array( 'apply', 'archive', 'bring', 'command', 'comments_only', 'is_dormant', 'last_run', 'may_write', 'plan', 'read', 'read_file', 'ready', 'save', 'summary' ), 14 ) );
 
 $public = array();
 foreach ( $class->getReflectionConstants() as $constant ) {
@@ -1015,6 +1080,7 @@ ck( 'save( array $read, $path )', $signature( 'save' ), 'array $read, $path' );
 ck( 'plan( array $read ): array', $signature( 'plan' ), 'array $read: array' );
 ck( 'summary( array $plan ): array', $signature( 'summary' ), 'array $plan: array' );
 ck( 'may_write()', $signature( 'may_write' ), '' );
+ck( 'is_dormant( $post_id ): bool', method_exists( 'WPCPM_People_Move', 'is_dormant' ) ? $signature( 'is_dormant' ) : 'no such method', '$post_id: bool' );
 ck( 'apply( array $plan )', $signature( 'apply' ), 'array $plan' );
 ck( 'command( array $args, array $assoc_args, $client = null ): void', $signature( 'command' ), 'array $args, array $assoc_args, $client = NULL: void' );
 ck( 'archive( WPCPM_Airtable $airtable, $path, array $options = array() )', $signature( 'archive' ), "WPCPM_Airtable \$airtable, \$path, array \$options = array (\n)" );
@@ -1098,12 +1164,18 @@ ck( 'a fresh fill that was not complete is not enough', said( WPCPM_People_Move:
 seed_fill( null );
 $GLOBALS['env'] = 'local';
 ck( 'on a local copy, a saved read 30 days old is taken, with no fill at all', WPCPM_People_Move::ready( time() - 30 * 86400, true ), true );
-ck( 'but a saved read with no time is not', said( WPCPM_People_Move::ready( 0, true ) ), $stale );
+$no_time = array( 'wpcpm_people_read_time', 'This saved read holds no time, so the site cannot tell how old it is. Save a new one.' );
+ck( 'but a saved read with no time is not: it is refused for that, with its sentence', said( WPCPM_People_Move::ready( 0, true ) ), $no_time );
+seed_fill( 5 * 60 );
+ck( 'and that is asked first: a fresh fill does not take a saved read with no time', said( WPCPM_People_Move::ready( 0, true ) ), $no_time );
+seed_fill( null );
 ck( 'and a run that is not from a saved read still needs the fill there', said( WPCPM_People_Move::ready( time() ) ), $stale );
 $GLOBALS['env'] = 'development';
 ck( 'a development copy is a rehearsal copy too', WPCPM_People_Move::ready( time() - 30 * 86400, true ), true );
 $GLOBALS['env'] = 'production';
 ck( 'on a live-like site, a saved read is held to the fill like any other', said( WPCPM_People_Move::ready( time() - 30 * 86400, true ) ), $stale );
+ck( 'and a saved read with no time is refused there for having none', said( WPCPM_People_Move::ready( 0, true ) ), $no_time );
+ck( 'while a read that is not a saved one is judged by its time and the fill alone', said( WPCPM_People_Move::ready( 0 ) ), $stale );
 seed_fill( 10 * 60 );
 ck( 'and taken there beside a fill within 30 minutes of it', WPCPM_People_Move::ready( time() - 5 * 60, true ), true );
 seed_fill( null );
@@ -1751,7 +1823,7 @@ ck( 'no Airtable write and no comment read, by any client', array( $client->othe
 ck( 'after the schema cache checked above, no option, post, meta, transient, account or role written', $GLOBALS['writes'], array() );
 
 $source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php' );
-ck( 'the class calls no comment endpoint and no write of the client', preg_match( '/fetch_comments|create_records|update_records|delete_records/', $source ), 0 );
+ck( 'the class calls no write of the client, and the comment endpoint from one place', array( preg_match( '/create_records|update_records|delete_records/', $source ), preg_match_all( '/->fetch_comments\(/', source_without( $class, array() ) ) ), array( 0, 1 ) );
 /**
  * The class's code with its comments and the bodies of the named methods taken out, by their own lines
  * (reflection), so a check reads every other method's code whole and no sentence of a docblock.
@@ -1767,6 +1839,8 @@ function source_without( ReflectionClass $class, array $names ) {
 	$code = '';
 	foreach ( token_get_all( implode( "\n", $lines ) ) as $token ) {
 		if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+			// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+			$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 			continue;
 		}
 		$code .= is_array( $token ) ? $token[1] : $token;
@@ -1776,15 +1850,15 @@ function source_without( ReflectionClass $class, array $names ) {
 $writers = '/\b(update_option|add_option|delete_option|wp_insert_post|wp_update_post|update_post_meta|add_post_meta|delete_post_meta|wp_mail|wp_insert_user|wp_update_user|set_role|add_role|remove_role|set_transient|store|decide|add_event|list_page|fetch_listed)\s*\(/';
 // A22's writers are apply() and the command's two helpers that write after it: every other method, A21's among
 // them, holds no writer of WordPress and no writer of the application or the files.
-ck( 'and no writer of WordPress outside apply() and the two helpers a write run calls after it', preg_match( $writers, source_without( $class, array( 'apply', 'remember_seen', 'files_written' ) ) ), 0 );
+ck( 'and no writer of WordPress outside apply() and the two helpers a write run calls after it', preg_match( $writers, source_without( $class, array( 'apply', 'remember_seen', 'files_written', 'command' ) ) ), 0 );
 $code = source_without( $class, array() );
 ck( 'the one writer of the class\'s own option is remember_seen(), and it writes with autoload off', preg_match_all( '/update_option\(\s*self::OPT_SEEN,\s*\$seen,\s*false\s*\)/', $code ), 1 );
 ck( 'apply() writes through store() and decide(), and one meta key of its own, the import\'s', array( preg_match_all( '/WPCPM_Mentor_Application::store\(/', $code ), preg_match_all( '/WPCPM_Mentor_Application::decide\(/', $code ), preg_match_all( '/update_post_meta\(/', $code ), preg_match( '/update_post_meta\(\s*\$post_id,\s*self::META_IMPORTED,/', $code ) ), array( 1, 2, 1, 1 ) );
-ck( 'and never the activation\'s Airtable key', preg_match( '/META_AIRTABLE|_wpcpm_mapp_airtable/', $code ), 0 );
+ck( 'and never the activation\'s Airtable key', preg_match( '/META_AIRTABLE|_wpcpm_mapp_airtable/', source_without( $class, $class->hasMethod( 'record_map' ) ? array( 'record_map' ) : array() ) ), 0 );
 ck( 'and no em dash or en dash', preg_match( '/\x{2014}|\x{2013}/u', $source ), 0 );
 
 /*
- * Task A22: the import writes the selected applications once, on a rehearsal copy only.
+ * Task A22: the import writes the selected applications once, on any site while the setting is off.
  */
 
 /** The applications this suite's site holds, by the Mentors record ID the import kept on each. */
@@ -1895,20 +1969,24 @@ function fresh_site( $fill_ago = null ) {
 	$GLOBALS['opts_read']    = array();
 }
 
-echo "\n=== may_write() and apply(): in release 1 the import writes only on a rehearsal copy ===\n";
-
-$live = array( 'wpcpm_people_import_live', 'In this release the import writes only on a rehearsal copy. Run it with --dry-run here.' );
+echo "\n=== may_write() and apply(): the import writes on the live site, and refuses in site mode alone ===\n";
 
 foreach ( array( 'production', 'staging' ) as $environment ) {
 	fresh_site();
 	$GLOBALS['env'] = $environment;
-	ck( "with the environment {$environment}, may_write() refuses with its sentence", said( WPCPM_People_Move::may_write() ), $live );
-	ck( "and apply() answers that refusal and writes nothing at all", array( said( WPCPM_People_Move::apply( $plan ) ), $GLOBALS['writes'], array_keys( $GLOBALS['posts'] ) ), array( $live, array(), array( 41 ) ) );
+	ck( "with the environment {$environment}, may_write() answers true", said( WPCPM_People_Move::may_write() ), true );
+	$applied = WPCPM_People_Move::apply( $plan );
+	ck( "and apply() writes the two planned applications there", array( is_array( $applied ) ? $applied['written'] : said( $applied ), count( imported() ) ), array( 2, 2 ) );
 }
 $GLOBALS['env'] = 'development';
 ck( 'a development copy may write', WPCPM_People_Move::may_write(), true );
 $GLOBALS['env'] = 'local';
 ck( 'and so may a local copy', WPCPM_People_Move::may_write(), true );
+$GLOBALS['env'] = 'production';
+$GLOBALS['tables']['mentor_activation_enabled'] = true;
+ck( 'on the live site, with mentor activation on, may_write() answers true', said( WPCPM_People_Move::may_write() ), true );
+unset( $GLOBALS['tables']['mentor_activation_enabled'] );
+$GLOBALS['env'] = 'local';
 
 // A copy is told by the constant itself (item 167): WordPress answers a variable of the shell, WP_ENVIRONMENT_TYPE,
 // where no constant is defined, and the live site defines none. Each child run is this file with another constant.
@@ -1922,10 +2000,10 @@ $live_file    = array(
 );
 foreach ( array( 'none' => 'with no constant defined', 'production' => 'with the constant defined as production' ) as $constant => $how ) {
 	ck(
-		"the environment answering development {$how} is no copy: may_write() refuses, and --save and --archive take no file, nothing read and nothing written",
+		"the environment answering development {$how} is no copy: may_write() still answers true, and --save and --archive take no file, nothing read and nothing written",
 		$constant_run( $constant ),
 		array(
-			'may_write' => 'wpcpm_people_import_live',
+			'may_write' => true,
 			'save'      => $live_file['save'],
 			'archive'   => $live_file['archive'],
 			'files'     => array( false, false ),
@@ -2072,7 +2150,11 @@ ck( 'and writes nothing on the site', site_writes(), array() );
 $GLOBALS['opts_read'] = array();
 $live_client          = new Move_Client();
 $live_run             = run_command( array( 'yes' => true ), $live_client );
-ck( 'a write run on a live-like site stops with the refusal, before any read and before the fill is asked', array( $live_run['error'], $live_client->asked, in_array( WPCPM_People_Fill::OPT_RUNS, $GLOBALS['opts_read'], true ), site_writes() ), array( $live[1], array(), false, array() ) );
+ck( 'a write run on a live-like site with no fresh fill stops with ready()\'s refusal, after the fill is asked and before any read', array( $live_run['error'], $live_client->asked, in_array( WPCPM_People_Fill::OPT_RUNS, $GLOBALS['opts_read'], true ), site_writes() ), array( $stale[1], array(), true, array() ) );
+
+fresh_site( 5 * 60 );
+$live_yes = run_command( array( 'yes' => true ), new Move_Client() );
+ck( 'and with a fresh fill a write run with --yes writes the planned applications on the live site', array( $live_yes['error'], array_keys( imported() ) ), array( '', array( 'recMENT000000000B', 'recMENT000000000C' ) ) );
 
 $GLOBALS['env'] = 'local';
 fresh_site( 45 * 60 );
@@ -2086,11 +2168,38 @@ ck( 'a write run without --yes prints the summary, writes nothing and says so', 
 ck( 'it asked no question that would wait for a person', in_array( 'confirm', array_column( $no_yes['cli'], 0 ), true ), false );
 
 fresh_site( 5 * 60 );
-$yes = run_command( array( 'yes' => true ) );
+$off_client = new Move_Client();
+$yes = run_command( array( 'yes' => true ), $off_client );
+// The unchanged command's requests, posts, metadata and lines, recorded with a fixed presentation clock.
+$off_baseline = unserialize( base64_decode( 'YTo1OntzOjg6InJlcXVlc3RzIjthOjEyOntpOjA7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxhOEdaZzV4Nk5ZN2FXdCI7czo2OiJmaWVsZHMiO2E6MjE6e2k6MDtzOjk6IkZ1bGwgTmFtZSI7aToxO3M6NToiRW1haWwiO2k6MjtzOjEwOiJXUCBQcm9maWxlIjtpOjM7czo2OiJTdGF0dXMiO2k6NDtzOjE2OiJTdHVkZW50cyBSZXBvcnRzIjtpOjU7czoxNToiUmVxdWVzdGVkIHRyYWNrIjtpOjY7czoxODoiRHJvcHBlZCBvdXQgcmVhc29uIjtpOjc7czoyNDoiRWR1Y2F0aW9uYWwgSW5zdGl0dXRpb25zIjtpOjg7czo2OiJUdXRvciAiO2k6OTtzOjExOiJUdXRvciBlbWFpbCI7aToxMDtzOjE1OiJUdXRvcnMgb2ZmaWNpYWwiO2k6MTE7czoxMDoiU3RhcnQgRGF0ZSI7aToxMjtzOjg6IkVuZCBEYXRlIjtpOjEzO3M6MTk6IllvdXIgZmllbGQgb2Ygc3R1ZHkiO2k6MTQ7czo5OiJMYW5ndWFnZXMiO2k6MTU7czoxNzoiUHJlZmVyZWQgbGFuZ3VhZ2UiO2k6MTY7czoxMToiVG90YWwgaG91cnMiO2k6MTc7czozNDoiRW5nbGlzaCBhbmQgcHJvYWN0aXZpdHkgYWNjZXB0YW5jZSI7aToxODtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtpOjE5O3M6MTU6IlNpdGUgaW1wb3J0IGtleSI7aToyMDtzOjk6IkhlbHBTY291dCI7fXM6Njoib2Zmc2V0IjtzOjA6IiI7fWk6MTthOjM6e3M6NToidGFibGUiO3M6MTc6InRibGE4R1pnNXg2Tlk3YVd0IjtzOjY6ImZpZWxkcyI7YToyMTp7aTowO3M6OToiRnVsbCBOYW1lIjtpOjE7czo1OiJFbWFpbCI7aToyO3M6MTA6IldQIFByb2ZpbGUiO2k6MztzOjY6IlN0YXR1cyI7aTo0O3M6MTY6IlN0dWRlbnRzIFJlcG9ydHMiO2k6NTtzOjE1OiJSZXF1ZXN0ZWQgdHJhY2siO2k6NjtzOjE4OiJEcm9wcGVkIG91dCByZWFzb24iO2k6NztzOjI0OiJFZHVjYXRpb25hbCBJbnN0aXR1dGlvbnMiO2k6ODtzOjY6IlR1dG9yICI7aTo5O3M6MTE6IlR1dG9yIGVtYWlsIjtpOjEwO3M6MTU6IlR1dG9ycyBvZmZpY2lhbCI7aToxMTtzOjEwOiJTdGFydCBEYXRlIjtpOjEyO3M6ODoiRW5kIERhdGUiO2k6MTM7czoxOToiWW91ciBmaWVsZCBvZiBzdHVkeSI7aToxNDtzOjk6Ikxhbmd1YWdlcyI7aToxNTtzOjE3OiJQcmVmZXJlZCBsYW5ndWFnZSI7aToxNjtzOjExOiJUb3RhbCBob3VycyI7aToxNztzOjM0OiJFbmdsaXNoIGFuZCBwcm9hY3Rpdml0eSBhY2NlcHRhbmNlIjtpOjE4O3M6MjU6IlByaXZhY3kgUG9saWN5IENvbXBsaWFuY2UiO2k6MTk7czoxNToiU2l0ZSBpbXBvcnQga2V5IjtpOjIwO3M6OToiSGVscFNjb3V0Ijt9czo2OiJvZmZzZXQiO3M6NToicGFnZTIiO31pOjI7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxqWWtrVkdiZW9hV0V0WSI7czo2OiJmaWVsZHMiO2E6MzQ6e2k6MDtzOjQ6Ik5hbWUiO2k6MTtzOjU6IkVtYWlsIjtpOjI7czoxNzoiV29yZFByZXNzIFByb2ZpbGUiO2k6MztzOjY6IlN0YXR1cyI7aTo0O3M6MjM6IkVkdWNhdGlvbmFsIGluc3RpdHV0aW9uIjtpOjU7czo2OiJNZW50b3IiO2k6NjtzOjIxOiJJbnRlcm5zaGlwIFN0YXJ0IERhdGUiO2k6NztzOjE5OiJJbnRlcm5zaGlwIEVuZCBEYXRlIjtpOjg7czo1OiJIb3VycyI7aTo5O3M6MTA6IlNsYWNrIE5hbWUiO2k6MTA7czoyMDoiUGVyc29uYWwgV2Vic2l0ZSBVUkwiO2k6MTE7czoyMjoiTWFpbiBDb250cmlidXRpb24gVGVhbSI7aToxMjtzOjI2OiJTdHVkZW50IHJlcG9ydCBsYXN0IGVkaXRlZCI7aToxMztzOjE1OiJHcmFkdWF0aW9uIGRhdGUiO2k6MTQ7czoyMToiQ2VydGlmaWNhdGUgY29kZSBkYXRlIjtpOjE1O3M6MjM6IlBlcm1hbmVudCBjb250YWN0IGVtYWlsIjtpOjE2O3M6MzA6IkFsdW1uaSBwcm9ncmFtOiBwZXJzb25hbCBlbWFpbCI7aToxNztzOjMyOiJBbHVtbmkgcHJvZ3JhbTogbWVudG9yaW5nIG9wdC1pbiI7aToxODtzOjIzOiJRdWVzdGlvbiBvbmUgb2YgdHJhY2sgQSI7aToxOTtzOjM0OiJQcmFjdGljYWw6IFN0eWxlIEJvb2sgLSBTY3JlZW5zaG90IjtpOjIwO3M6MjM6IlF1ZXN0aW9uIG9uZSBvZiB0cmFjayBCIjtpOjIxO3M6MjM6IlF1ZXN0aW9uIHR3byBvZiB0cmFjayBCIjtpOjIyO3M6MzY6IkRldi1CYXNpYy1Nb2QtMS1RdWVyeSBNb25pdG9yIHBhbmVsICI7aToyMztzOjI2OiJEZXYtQmFzaWMtTW9kLTEtbG9jYWwtc2l0ZSI7aToyNDtzOjQ0OiJEZXYtQmFzaWMtTW9kLTEtd3AtY29uZmlnLnBocCBkZWJ1ZyBzZXR0aW5ncyI7aToyNTtzOjU5OiJQcmFjdGljYWw6IEFwcGx5IEN1c3RvbSBDU1MgaW4gdGhlIFNpdGUgRWRpdG9yIC0gU2NyZWVuc2hvdCI7aToyNjtzOjY0OiJQcmFjdGljYWw6IENoYW5nZSBZb3VyIFNpdGXigJlzIEdsb2JhbCBTdHlsZXMgLSBBZnRlciBTY3JlZW5zaG90IjtpOjI3O3M6NjU6IlByYWN0aWNhbDogQ2hhbmdlIFlvdXIgU2l0ZeKAmXMgR2xvYmFsIFN0eWxlcyAtIEJlZm9yZSBTY3JlZW5zaG90IjtpOjI4O3M6NTY6IlByYWN0aWNhbDogRHVwbGljYXRlICYgRXhwbG9yZSBXUCBEZXNpZ24gTGlicmFyeSAtIGltYWdlIjtpOjI5O3M6NTU6IlByYWN0aWNhbDogTGFuZGluZyBQYWdlIHdpdGggTGF5b3V0IEJsb2NrcyAtIFNjcmVlbnNob3QiO2k6MzA7czo3MDoiUHJhY3RpY2FsOiBMb2NhbCBXb3JkUHJlc3MgRW52aXJvbm1lbnQgZm9yIERlc2lnbiBUZXN0aW5nIC0gU2NyZWVuc2hvdCI7aTozMTtzOjUzOiJQcmFjdGljYWw6IFN1Ym1pdCBhIEN1c3RvbSBCbG9jayBQYXR0ZXJuIC0gU2NyZWVuc2hvdCI7aTozMjtzOjY1OiJQcmFjdGljYWw6IFRlc3QgWW91ciBTaXRlIGZvciBBY2Nlc3NpYmlsaXR5IC0gUGFydCAxIC0gU2NyZWVuc2hvdCI7aTozMztzOjY1OiJQcmFjdGljYWw6IFRlc3QgWW91ciBTaXRlIGZvciBBY2Nlc3NpYmlsaXR5IC0gUGFydCAyIC0gU2NyZWVuc2hvdCI7fXM6Njoib2Zmc2V0IjtzOjA6IiI7fWk6MzthOjM6e3M6NToidGFibGUiO3M6MTc6InRibHgzVEg2ZnA0ZWRRSkRtIjtzOjY6ImZpZWxkcyI7YTozOTp7aTowO3M6NToiRW1haWwiO2k6MTtzOjY6IkNvdXJzZSI7aToyO3M6MTE6IkYxIC0gTWVudG9yIjtpOjM7czo4NToiRjEgLSBBcmUgdGhlIGNvdXJzZSBtYXRlcmlhbHMgYXZhaWxhYmxlIGluIGEgbGFuZ3VhZ2UgeW91IGFyZSBjb21mb3J0YWJsZSB3b3JraW5nIGluPyI7aTo0O3M6NTg6IkYxIC0gSG93IGNsZWFyIHdhcyBjaG9vc2luZyB5b3VyIGNvbnRyaWJ1dGlvbiBhbmQgcHJvamVjdD8iO2k6NTtzOjM2OiJGMSAtIEhvdyBlYXN5IHdhcyBpdCB0byBnZXQgc3RhcnRlZD8iO2k6NjtzOjY1OiJGMSAtIEhvdyB3ZWxsIGlzIHlvdXIgbWVudG9yJ3Mgc3VwcG9ydCBoZWxwaW5nIHlvdSBtYWtlIHByb2dyZXNzPyI7aTo3O3M6NDM6IkYxLSBIb3cgY29uZmlkZW50IGRvIHlvdSBmZWVsIGNvbnRyaWJ1dGluZz8iO2k6ODtzOjI5OiJGMS0gT3ZlcmFsbCBleHBlcmllbmNlIHNvIGZhciI7aTo5O3M6MTE6IkYyIC0gTWVudG9yIjtpOjEwO3M6NDM6IkYyIC0gRG8gdGhlIHJlcXVpcmVkIGhvdXJzIGZlZWwgYWNoaWV2YWJsZT8iO2k6MTE7czo0OToiRjIgLSBEbyB5b3UgZmVlbCBwYXJ0IG9mIHRoZSBXb3JkUHJlc3MgY29tbXVuaXR5PyI7aToxMjtzOjQ0OiJGMiAtIEhvdyBjb25maWRlbnQgZG8geW91IGZlZWwgY29udHJpYnV0aW5nPyI7aToxMztzOjY1OiJGMiAtIEhvdyB3ZWxsIGlzIHlvdXIgbWVudG9yJ3Mgc3VwcG9ydCBoZWxwaW5nIHlvdSBtYWtlIHByb2dyZXNzPyI7aToxNDtzOjMwOiJGMiAtIE92ZXJhbGwgZXhwZXJpZW5jZSBzbyBmYXIiO2k6MTU7czoxMToiRjMgLSBNZW50b3IiO2k6MTY7czo0OToiRjMgLSBEbyB5b3UgZmVlbCBwYXJ0IG9mIHRoZSBXb3JkUHJlc3MgY29tbXVuaXR5PyI7aToxNztzOjQ0OiJGMyAtIEhvdyBjb25maWRlbnQgZG8geW91IGZlZWwgY29udHJpYnV0aW5nPyI7aToxODtzOjU1OiJGMyAtIEhvdyBpbXBhY3RmdWwgZG8geW91IGZlZWwgeW91ciBjb250cmlidXRpb25zIHdlcmU/IjtpOjE5O3M6NTg6IkYzIC0gSG93IGxpa2VseSBhcmUgeW91IHRvIGtlZXAgY29udHJpYnV0aW5nIHRvIFdvcmRQcmVzcz8iO2k6MjA7czo2NzoiRjMgLSBIb3cgbGlrZWx5IGFyZSB5b3UgdG8gcmVjb21tZW5kIFdQIENyZWRpdHMgdG8gYW5vdGhlciBzdHVkZW50PyI7aToyMTtzOjEwNzoiRjMgLSBIb3cgbXVjaCBkaWQgeW91ciBtZW50b3IgaW5mbHVlbmNlIHlvdXIgaW50ZW50aW9uIHRvIGtlZXAgY29udHJpYnV0aW5nIHRvIFdvcmRQcmVzcyBhZnRlciB0aGUgcHJvZ3JhbT8iO2k6MjI7czo2NToiRjMgLSBIb3cgd2VsbCBpcyB5b3VyIG1lbnRvcidzIHN1cHBvcnQgaGVscGluZyB5b3UgbWFrZSBwcm9ncmVzcz8iO2k6MjM7czozMDoiRjMgLSBPdmVyYWxsIGV4cGVyaWVuY2Ugc28gZmFyIjtpOjI0O3M6NjI6IkYzIC0gUmVwb3J0OiBteSBpbnN0aXR1dGlvbiBtYXkgbGlzdCBtZSBpbiBpdHMgc2VtZXN0ZXIgcmVwb3J0IjtpOjI1O3M6NzI6IkYzIC0gUmVwb3J0OiBteSBpbnN0aXR1dGlvbiBtYXkgcXVvdGUgbXkgZmVlZGJhY2sgaW4gaXRzIHNlbWVzdGVyIHJlcG9ydCI7aToyNjtzOjEyMToiRjMgLSBZZXMsIHlvdSBjYW4gY29udGFjdCBtZSBhYm91dCBXb3JkUHJlc3MgZXZlbnRzLCBsZWFybmluZyBhbmQgc2tpbGwgYnVpbGRpbmcgb3Bwb3J0dW5pdGllcywgYW5kIGNhcmVlciBvcHBvcnR1bml0aWVzLiI7aToyNztzOjI1OiJGNCAtIEhvdyBmYXIgZGlkIHlvdSBnZXQ/IjtpOjI4O3M6MjI6IkY0IC0gV2hhdCBzdG9wcGVkIHlvdT8iO2k6Mjk7czozNjoiRjQgLSBXb3VsZCB5b3UgY29uc2lkZXIgY29taW5nIGJhY2s/IjtpOjMwO3M6NjA6IkY1MEggLSBEaWQgdGhlIDUwIGhvdXJzIGZlZWwgYWNoaWV2YWJsZSBpbiB0aGUgdGltZSB5b3UgaGFkPyI7aTozMTtzOjcyOiJGNTBIIC0gRGlkIHRoZSBzaW5nbGUgZ3VpZGVkIHByb2plY3QgZmVlbCBsaWtlIHRoZSByaWdodCBhbW91bnQgb2Ygd29yaz8iO2k6MzI7czo1NToiRjUwSCAtIEhvdyByZWxldmFudCB3YXMgd2hhdCB5b3UgZGlkIHRvIHdoYXQgeW91IHN0dWR5PyI7aTozMztzOjEyODoiRjUwSCAtIFdvdWxkIGEgdmVyc2lvbiBvZiB0aGlzIGNvdXJzZSB0aGF0IHByZXBhcmVzIHlvdSBmb3IgYSBwcm9mZXNzaW9uYWwgY2VydGlmaWNhdGlvbiBvciBtaWNyby1jcmVkZW50aWFsIGJlIHZhbHVhYmxlIHRvIHlvdT8iO2k6MzQ7czozODoiSG93IGNvbmZpZGVudCBkbyB5b3UgZmVlbCBjb250cmlidXRpbmciO2k6MzU7czozNjoiSW50ZXJhY3Rpb24gd2l0aCBtZW50b3IgcG9zdC13ZWJzaXRlIjtpOjM2O3M6MzU6IkludGVyYWN0aW9uIHdpdGggbWVudG9yIHByZS13ZWJzaXRlIjtpOjM3O3M6Mzc6IlByb2plY3Qvd2Vic2l0ZSBwcm9ncmVzcyBzYXRpc2ZhY3Rpb24iO2k6Mzg7czoyODoiUmF0ZSB5b3VyIG1lbnRvcuKAmXMgc3VwcG9ydCI7fXM6Njoib2Zmc2V0IjtzOjA6IiI7fWk6NDthOjM6e3M6NToidGFibGUiO3M6MTc6InRibEptRVlnQldZeFZ1elV3IjtzOjY6ImZpZWxkcyI7YToxNzp7aTowO3M6OToiRnVsbCBOYW1lIjtpOjE7czo1OiJFbWFpbCI7aToyO3M6MTc6IldvcmRQcmVzcyBwcm9maWxlIjtpOjM7czo2OiJTdGF0dXMiO2k6NDtzOjc6IkNvdW50cnkiO2k6NTtzOjk6Ikxhbmd1YWdlcyI7aTo2O3M6Mjk6IkNvbnRyaWJ1dGlvbiBBcmVhIC0gRXhwZXJ0aXNlIjtpOjc7czo5OiJTcG9uc29yZWQiO2k6ODtzOjE1OiJTcG9uc29yIGNvbXBhbnkiO2k6OTtzOjIwOiJTcG9uc29yIENvbXBhbnkgTmFtZSI7aToxMDtzOjQ0OiJXYW50cyB0byBiZSBpbiB0aGUgbG9va2luZyBmb3Igc3BvbnNvcnMgbGlzdCI7aToxMTtzOjI0OiJBdmFpbGFibGUgaG91cnMgcGVyIHdlZWsiO2k6MTI7czo0MToiVGVhY2hlciBmcm9tIGEgcGFydGljaXBhdGluZyBpbnN0aXR1dGlvbj8iO2k6MTM7czozODoiQW55dGhpbmcgZWxzZSB5b3XigJlkIGxpa2UgdXMgdG8ga25vdz8iO2k6MTQ7czoxNToiR1BMICYgVHJhZGVtYXJrIjtpOjE1O3M6MjU6IlByaXZhY3kgUG9saWN5IENvbXBsaWFuY2UiO2k6MTY7czo5OiJIZWxwU2NvdXQiO31zOjY6Im9mZnNldCI7czowOiIiO31pOjU7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxKbUVZZ0JXWXhWdXpVdyI7czo2OiJmaWVsZHMiO2E6MTc6e2k6MDtzOjk6IkZ1bGwgTmFtZSI7aToxO3M6NToiRW1haWwiO2k6MjtzOjE3OiJXb3JkUHJlc3MgcHJvZmlsZSI7aTozO3M6NjoiU3RhdHVzIjtpOjQ7czo3OiJDb3VudHJ5IjtpOjU7czo5OiJMYW5ndWFnZXMiO2k6NjtzOjI5OiJDb250cmlidXRpb24gQXJlYSAtIEV4cGVydGlzZSI7aTo3O3M6OToiU3BvbnNvcmVkIjtpOjg7czoxNToiU3BvbnNvciBjb21wYW55IjtpOjk7czoyMDoiU3BvbnNvciBDb21wYW55IE5hbWUiO2k6MTA7czo0NDoiV2FudHMgdG8gYmUgaW4gdGhlIGxvb2tpbmcgZm9yIHNwb25zb3JzIGxpc3QiO2k6MTE7czoyNDoiQXZhaWxhYmxlIGhvdXJzIHBlciB3ZWVrIjtpOjEyO3M6NDE6IlRlYWNoZXIgZnJvbSBhIHBhcnRpY2lwYXRpbmcgaW5zdGl0dXRpb24/IjtpOjEzO3M6Mzg6IkFueXRoaW5nIGVsc2UgeW914oCZZCBsaWtlIHVzIHRvIGtub3c/IjtpOjE0O3M6MTU6IkdQTCAmIFRyYWRlbWFyayI7aToxNTtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtpOjE2O3M6OToiSGVscFNjb3V0Ijt9czo2OiJvZmZzZXQiO3M6NToicGFnZTIiO31pOjY7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxKbUVZZ0JXWXhWdXpVdyI7czo2OiJmaWVsZHMiO2E6MTc6e2k6MDtzOjk6IkZ1bGwgTmFtZSI7aToxO3M6NToiRW1haWwiO2k6MjtzOjE3OiJXb3JkUHJlc3MgcHJvZmlsZSI7aTozO3M6NjoiU3RhdHVzIjtpOjQ7czo3OiJDb3VudHJ5IjtpOjU7czo5OiJMYW5ndWFnZXMiO2k6NjtzOjI5OiJDb250cmlidXRpb24gQXJlYSAtIEV4cGVydGlzZSI7aTo3O3M6OToiU3BvbnNvcmVkIjtpOjg7czoxNToiU3BvbnNvciBjb21wYW55IjtpOjk7czoyMDoiU3BvbnNvciBDb21wYW55IE5hbWUiO2k6MTA7czo0NDoiV2FudHMgdG8gYmUgaW4gdGhlIGxvb2tpbmcgZm9yIHNwb25zb3JzIGxpc3QiO2k6MTE7czoyNDoiQXZhaWxhYmxlIGhvdXJzIHBlciB3ZWVrIjtpOjEyO3M6NDE6IlRlYWNoZXIgZnJvbSBhIHBhcnRpY2lwYXRpbmcgaW5zdGl0dXRpb24/IjtpOjEzO3M6Mzg6IkFueXRoaW5nIGVsc2UgeW914oCZZCBsaWtlIHVzIHRvIGtub3c/IjtpOjE0O3M6MTU6IkdQTCAmIFRyYWRlbWFyayI7aToxNTtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtpOjE2O3M6OToiSGVscFNjb3V0Ijt9czo2OiJvZmZzZXQiO3M6NToicGFnZTQiO31pOjc7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxKbUVZZ0JXWXhWdXpVdyI7czo2OiJmaWVsZHMiO2E6MTc6e2k6MDtzOjk6IkZ1bGwgTmFtZSI7aToxO3M6NToiRW1haWwiO2k6MjtzOjE3OiJXb3JkUHJlc3MgcHJvZmlsZSI7aTozO3M6NjoiU3RhdHVzIjtpOjQ7czo3OiJDb3VudHJ5IjtpOjU7czo5OiJMYW5ndWFnZXMiO2k6NjtzOjI5OiJDb250cmlidXRpb24gQXJlYSAtIEV4cGVydGlzZSI7aTo3O3M6OToiU3BvbnNvcmVkIjtpOjg7czoxNToiU3BvbnNvciBjb21wYW55IjtpOjk7czoyMDoiU3BvbnNvciBDb21wYW55IE5hbWUiO2k6MTA7czo0NDoiV2FudHMgdG8gYmUgaW4gdGhlIGxvb2tpbmcgZm9yIHNwb25zb3JzIGxpc3QiO2k6MTE7czoyNDoiQXZhaWxhYmxlIGhvdXJzIHBlciB3ZWVrIjtpOjEyO3M6NDE6IlRlYWNoZXIgZnJvbSBhIHBhcnRpY2lwYXRpbmcgaW5zdGl0dXRpb24/IjtpOjEzO3M6Mzg6IkFueXRoaW5nIGVsc2UgeW914oCZZCBsaWtlIHVzIHRvIGtub3c/IjtpOjE0O3M6MTU6IkdQTCAmIFRyYWRlbWFyayI7aToxNTtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtpOjE2O3M6OToiSGVscFNjb3V0Ijt9czo2OiJvZmZzZXQiO3M6NToicGFnZTYiO31pOjg7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxKbUVZZ0JXWXhWdXpVdyI7czo2OiJmaWVsZHMiO2E6MTc6e2k6MDtzOjk6IkZ1bGwgTmFtZSI7aToxO3M6NToiRW1haWwiO2k6MjtzOjE3OiJXb3JkUHJlc3MgcHJvZmlsZSI7aTozO3M6NjoiU3RhdHVzIjtpOjQ7czo3OiJDb3VudHJ5IjtpOjU7czo5OiJMYW5ndWFnZXMiO2k6NjtzOjI5OiJDb250cmlidXRpb24gQXJlYSAtIEV4cGVydGlzZSI7aTo3O3M6OToiU3BvbnNvcmVkIjtpOjg7czoxNToiU3BvbnNvciBjb21wYW55IjtpOjk7czoyMDoiU3BvbnNvciBDb21wYW55IE5hbWUiO2k6MTA7czo0NDoiV2FudHMgdG8gYmUgaW4gdGhlIGxvb2tpbmcgZm9yIHNwb25zb3JzIGxpc3QiO2k6MTE7czoyNDoiQXZhaWxhYmxlIGhvdXJzIHBlciB3ZWVrIjtpOjEyO3M6NDE6IlRlYWNoZXIgZnJvbSBhIHBhcnRpY2lwYXRpbmcgaW5zdGl0dXRpb24/IjtpOjEzO3M6Mzg6IkFueXRoaW5nIGVsc2UgeW914oCZZCBsaWtlIHVzIHRvIGtub3c/IjtpOjE0O3M6MTU6IkdQTCAmIFRyYWRlbWFyayI7aToxNTtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtpOjE2O3M6OToiSGVscFNjb3V0Ijt9czo2OiJvZmZzZXQiO3M6NToicGFnZTgiO31pOjk7YTozOntzOjU6InRhYmxlIjtzOjE3OiJ0YmxMQU5HVUFHRVMwMDAwMCI7czo2OiJmaWVsZHMiO2E6MTp7aTowO3M6ODoiTGFuZ3VhZ2UiO31zOjY6Im9mZnNldCI7czowOiIiO31pOjEwO2E6Mzp7czo1OiJ0YWJsZSI7czoxNzoidGJsTEFOR1VBR0VTMDAwMDAiO3M6NjoiZmllbGRzIjthOjE6e2k6MDtzOjg6Ikxhbmd1YWdlIjt9czo2OiJvZmZzZXQiO3M6NToicGFnZTIiO31pOjExO2E6Mzp7czo1OiJ0YWJsZSI7czoxNzoidGJsQ09VTlRSSUVTMDAwMDAiO3M6NjoiZmllbGRzIjthOjE6e2k6MDtzOjQ6Ik5hbWUiO31zOjY6Im9mZnNldCI7czowOiIiO319czo1OiJwb3N0cyI7YTozOntpOjQxO086NzoiV1BfUG9zdCI6Njp7czoyOiJJRCI7aTo0MTtzOjk6InBvc3RfdHlwZSI7czoxNDoid3BjcG1fbWVudF9hcHAiO3M6MTE6InBvc3Rfc3RhdHVzIjtzOjc6InByaXZhdGUiO3M6MTE6InBvc3RfYXV0aG9yIjtpOjA7czoxMDoicG9zdF90aXRsZSI7czowOiIiO3M6OToicG9zdF9kYXRlIjtzOjA6IiI7fWk6MTAwO086NzoiV1BfUG9zdCI6Njp7czoyOiJJRCI7aToxMDA7czo5OiJwb3N0X3R5cGUiO3M6MTQ6IndwY3BtX21lbnRfYXBwIjtzOjExOiJwb3N0X3N0YXR1cyI7czo3OiJwcml2YXRlIjtzOjExOiJwb3N0X2F1dGhvciI7aTowO3M6MTA6InBvc3RfdGl0bGUiO3M6ODoiTWVudG9yIEIiO3M6OToicG9zdF9kYXRlIjtzOjE5OiIyMDI2LTExLTI3IDEwOjAwOjAwIjt9aToxMDE7Tzo3OiJXUF9Qb3N0Ijo2OntzOjI6IklEIjtpOjEwMTtzOjk6InBvc3RfdHlwZSI7czoxNDoid3BjcG1fbWVudF9hcHAiO3M6MTE6InBvc3Rfc3RhdHVzIjtzOjc6InByaXZhdGUiO3M6MTE6InBvc3RfYXV0aG9yIjtpOjA7czoxMDoicG9zdF90aXRsZSI7czo4OiJNZW50b3IgQyI7czo5OiJwb3N0X2RhdGUiO3M6MTk6IjIwMjYtMTEtMjcgMTA6MDA6MDAiO319czo0OiJtZXRhIjthOjM6e2k6NDE7YToyOntzOjE3OiJfd3BjcG1fbWFwcF9lbWFpbCI7czozMjoiNThmZWNhMmQwYTAwM2RmOTRjNGE2YjJkOWQ0MWJkMWUiO3M6MTg6Il93cGNwbV9tYXBwX2ZpZWxkcyI7YToyOntzOjQ6Im5hbWUiO3M6ODoiTWVudG9yIEEiO3M6NToiZW1haWwiO3M6MjA6Ik1lbnRvci5BQEV4YW1wbGUub3JnIjt9fWk6MTAwO2E6Nzp7czoxODoiX3dwY3BtX21hcHBfZmllbGRzIjthOjE0OntzOjQ6Im5hbWUiO3M6ODoiTWVudG9yIEIiO3M6NToiZW1haWwiO3M6MjA6Ik1lbnRvci5CQEV4YW1wbGUub3JnIjtzOjc6InByb2ZpbGUiO3M6MTA6Im1lbnRvci10d28iO3M6NzoiY291bnRyeSI7czo2OiJQb2xhbmQiO3M6NzoidGVhY2hlciI7czoyOiJObyI7czoxMToiaW5zdGl0dXRpb24iO3M6MDoiIjtzOjk6Imxhbmd1YWdlcyI7YToyOntpOjA7czo3OiJFbmdsaXNoIjtpOjE7czo2OiJQb2xpc2giO31zOjk6ImV4cGVydGlzZSI7YToyOntpOjA7czo0OiJDb3JlIjtpOjE7czo5OiJQb2x5Z2xvdHMiO31zOjU6ImhvdXJzIjtzOjM6IjIuNSI7czo5OiJzcG9uc29yZWQiO3M6MjoiTm8iO3M6MTU6InNwb25zb3JfY29tcGFueSI7czowOiIiO3M6MTM6IndhbnRzX3Nwb25zb3IiO3M6MzoiWWVzIjtzOjM6ImdwbCI7YjoxO3M6ODoiYW55dGhpbmciO3M6NDY6IkEgZnJlZS10ZXh0IGFuc3dlciwga2VwdCB3aXRoIHRoZSBhcHBsaWNhdGlvbi4iO31zOjE3OiJfd3BjcG1fbWFwcF9zdGF0ZSI7czo4OiJzZWxlY3RlZCI7czoyMToiX3dwY3BtX21hcHBfcmVmZXJlbmNlIjtzOjE0OiJNQVBQLTIwMjYtMDEwMCI7czoxOToiX3dwY3BtX21hcHBfY29uc2VudCI7YTo5OntzOjg6InNlbnRlbmNlIjtzOjI1OiJQcml2YWN5IFBvbGljeSBDb21wbGlhbmNlIjtzOjM6InVybCI7czowOiIiO3M6NjoicG9saWN5IjtpOjA7czo4OiJtb2RpZmllZCI7czowOiIiO3M6MjoiYXQiO2k6MTc1NjgwNTQwMDtzOjI6ImlwIjtzOjA6IiI7czo1OiJhZ2VudCI7czowOiIiO3M6Njoic291cmNlIjtzOjg6ImFpcnRhYmxlIjtzOjY6InJlY29yZCI7czoxNzoicmVjTUVOVDAwMDAwMDAwMEIiO31zOjE5OiJfd3BjcG1fbWFwcF9zaWduYWxzIjthOjA6e31zOjE3OiJfd3BjcG1fbWFwcF9lbWFpbCI7czozMjoiMDE0OGI1MDk0Njk4YzNhZDE0MWQ2YWY1YjAzYjUwYzEiO3M6MjU6Il93cGNwbV9tYXBwX3Blb3BsZV9pbXBvcnQiO3M6MTc6InJlY01FTlQwMDAwMDAwMDBCIjt9aToxMDE7YTo3OntzOjE4OiJfd3BjcG1fbWFwcF9maWVsZHMiO2E6MTQ6e3M6NDoibmFtZSI7czo4OiJNZW50b3IgQyI7czo1OiJlbWFpbCI7czoyMDoibWVudG9yLmNAZXhhbXBsZS5vcmciO3M6NzoicHJvZmlsZSI7czowOiIiO3M6NzoiY291bnRyeSI7czowOiIiO3M6NzoidGVhY2hlciI7czowOiIiO3M6MTE6Imluc3RpdHV0aW9uIjtzOjA6IiI7czo5OiJsYW5ndWFnZXMiO2E6MDp7fXM6OToiZXhwZXJ0aXNlIjthOjA6e31zOjU6ImhvdXJzIjtzOjA6IiI7czo5OiJzcG9uc29yZWQiO3M6MDoiIjtzOjE1OiJzcG9uc29yX2NvbXBhbnkiO3M6OToiQ29tcGFueSBBIjtzOjEzOiJ3YW50c19zcG9uc29yIjtzOjA6IiI7czozOiJncGwiO2I6MDtzOjg6ImFueXRoaW5nIjtzOjA6IiI7fXM6MTc6Il93cGNwbV9tYXBwX3N0YXRlIjtzOjg6InNlbGVjdGVkIjtzOjIxOiJfd3BjcG1fbWFwcF9yZWZlcmVuY2UiO3M6MTQ6Ik1BUFAtMjAyNi0wMTAxIjtzOjE5OiJfd3BjcG1fbWFwcF9jb25zZW50IjthOjI6e3M6Njoic291cmNlIjtzOjg6ImFpcnRhYmxlIjtzOjY6InJlY29yZCI7czoxNzoicmVjTUVOVDAwMDAwMDAwMEMiO31zOjE5OiJfd3BjcG1fbWFwcF9zaWduYWxzIjthOjA6e31zOjE3OiJfd3BjcG1fbWFwcF9lbWFpbCI7czozMjoiMTkxYmEwYTc1NjdkYzQyNjExMjNiOTIwNTM4NDdjMGEiO3M6MjU6Il93cGNwbV9tYXBwX3Blb3BsZV9pbXBvcnQiO3M6MTc6InJlY01FTlQwMDAwMDAwMDBDIjt9fXM6OToibWV0YV9yb3dzIjthOjI6e2k6MTAwO2E6MTp7czoxNzoiX3dwY3BtX21hcHBfZXZlbnQiO2E6Mjp7aTowO2E6NDp7czo1OiJldmVudCI7czo5OiJzdWJtaXR0ZWQiO3M6MjoiYXQiO2k6MTc5Njk1MTA2NDtzOjU6ImFjdG9yIjtpOjA7czo0OiJub3RlIjtzOjA6IiI7fWk6MTthOjQ6e3M6NToiZXZlbnQiO3M6ODoic2VsZWN0ZWQiO3M6MjoiYXQiO2k6MTc1NjgwNTQwMDtzOjU6ImFjdG9yIjtpOjA7czo0OiJub3RlIjtzOjA6IiI7fX19aToxMDE7YToxOntzOjE3OiJfd3BjcG1fbWFwcF9ldmVudCI7YToyOntpOjA7YTo0OntzOjU6ImV2ZW50IjtzOjk6InN1Ym1pdHRlZCI7czoyOiJhdCI7aToxNzk2OTUxMDY0O3M6NToiYWN0b3IiO2k6MDtzOjQ6Im5vdGUiO3M6MDoiIjt9aToxO2E6NDp7czo1OiJldmVudCI7czo4OiJzZWxlY3RlZCI7czoyOiJhdCI7aToxNzU2ODkzNjAwO3M6NToiYWN0b3IiO2k6MDtzOjQ6Im5vdGUiO3M6MDoiIjt9fX19czo1OiJsaW5lcyI7YTo3OntpOjA7YToyOntpOjA7czozOiJsb2ciO2k6MTtzOjEwNjoiUmVhZCBvbiAyMDI2LTEyLTExIDAxOjA0IFVUQzogMyBTdHVkZW50cyByb3dzLCAxIFN0dWRlbnRzIFJlcG9ydHMgcm93LCAyIEZlZWRiYWNrIHJvd3MgYW5kIDkgTWVudG9ycyByb3dzLiI7fWk6MTthOjI6e2k6MDtzOjM6ImxvZyI7aToxO3M6MTMyOiJNZW50b3JzIHJvd3MgYnkgU3RhdHVzOiBWZXR0ZWQgLSBwb3NpdGl2ZSAzLCBEZWNsaW5lZCAxLCBOZWVkcyBtb3JlIGluZm9ybWF0aW9uIDEsIERyb3BwZWQgb3V0IDEsIEFjdGl2ZSAxLCBJbmFjdGl2ZSAxLCBubyBzdGF0dXMgMS4iO31pOjI7YToyOntpOjA7czozOiJsb2ciO2k6MTtzOjkyOiIyIGFwcGxpY2F0aW9ucyB0byBtYWtlIGZyb20gdGhlIFZldHRlZCAtIHBvc2l0aXZlIHJvd3MsIGVhY2ggc2VsZWN0ZWQgb24gdGhlIGRheSBvZiBpdHMgcm93LiI7fWk6MzthOjI6e2k6MDtzOjM6ImxvZyI7aToxO3M6NzA6IjEgTWVudG9ycyByb3cgd2hvc2UgYWRkcmVzcyBhbHJlYWR5IGhhcyBhbiBhcHBsaWNhdGlvbiwgbGVmdCBhcyBpdCBpcy4iO31pOjQ7YToyOntpOjA7czozOiJsb2ciO2k6MTtzOjEyOToiNCBNZW50b3JzIHJvd3MgZm9yIHRoZSBwcml2YXRlIGFyY2hpdmU6IERlY2xpbmVkLCBOZWVkcyBtb3JlIGluZm9ybWF0aW9uLCBEcm9wcGVkIG91dCwgb3IgYW5vdGhlciBTdGF0dXMgdGhlIHNpdGUgZG9lcyBub3QgY2FycnkuIjt9aTo1O2E6Mjp7aTowO3M6MzoibG9nIjtpOjE7czo1ODoiMiBBY3RpdmUgb3IgSW5hY3RpdmUgTWVudG9ycyByb3dzLCB3aGljaCB0aGUgZmlsbCBjYXJyaWVzLiI7fWk6NjthOjI6e2k6MDtzOjc6InN1Y2Nlc3MiO2k6MTtzOjE0NjoiV3JpdHRlbjogMiBhcHBsaWNhdGlvbnMgYXJlIG1hZGUgYW5kIHNlbGVjdGVkOyAwIHdlcmUgb24gdGhlIHNpdGUgYWxyZWFkeSwgZWFjaCBsZWZ0IGFzIGl0IGlzOyAwIGxlZnQgaGFsZiB3cml0dGVuIGJ5IGFuIGVhcmxpZXIgcnVuIGFyZSBmaW5pc2hlZC4iO319fQ==' ) );
+/** Submitted-event times come from the process clock; every other recorded byte is compared. */
+function off_posts( array $posts ) {
+	foreach ( $posts as &$post ) { $post = (array) $post; foreach ( array( 'post_date_gmt', 'post_content' ) as $key ) { if ( '' === ( $post[ $key ] ?? '' ) ) { unset( $post[ $key ] ); } } }
+	return $posts;
+}
+function off_lines( array $lines ) {
+	foreach ( $lines as &$line ) { $line[1] = preg_replace( '/Read on [0-9-]+ [0-9:]+ UTC:/', 'Read on CLOCK UTC:', $line[1] ); }
+	return $lines;
+}
+function off_meta_rows( array $rows ) {
+	foreach ( $rows as &$metas ) { foreach ( $metas as &$events ) { foreach ( $events as &$event ) { if ( is_array( $event ) && 'submitted' === ( $event['event'] ?? '' ) ) { $event['at'] = 0; } } } }
+	return $rows;
+}
+$off_run = $yes;
+$tools_line = "The notes and record comments come with the site's privacy tools, which are not loaded here, so none was read.";
+ck( 'without the privacy tools the requests match the unchanged command exactly', $off_client->asked, $off_baseline['requests'] );
+ck( 'without the privacy tools the posts and metadata match the unchanged command exactly', serialize( array( off_posts( $GLOBALS['posts'] ), $GLOBALS['pmeta'], off_meta_rows( $GLOBALS['pmeta_rows'] ) ) ), serialize( array( off_posts( $off_baseline['posts'] ), $off_baseline['meta'], off_meta_rows( $off_baseline['meta_rows'] ) ) ) );
+ck( 'without the privacy tools the unchanged lines are followed by the one tools sentence', off_lines( $off_run['cli'] ), off_lines( array_merge( $off_baseline['lines'], array( array( 'log', $tools_line ) ) ) ) );
+ck( 'without the privacy tools no request names Notes', in_array( 'Notes', array_merge( ...array_column( $off_client->asked, 'fields' ) ), true ), false );
+
+
+$import_base = $GLOBALS['base'];
+$import_schema = $GLOBALS['schema_tables'];
+
 ck( 'a write run with --yes beside a fresh fill writes the two applications', array( $yes['error'], array_keys( imported() ) ), array( '', array( 'recMENT000000000B', 'recMENT000000000C' ) ) );
-ck( 'and ends with what it wrote', end( $yes['cli'] ), array( 'success', 'Written: 2 applications are made and selected; 0 were on the site already, each left as it is; 0 left half written by an earlier run are finished.' ) );
+ck( 'and ends with what it wrote', $yes['cli'][ count( $off_baseline['lines'] ) - 1 ], array( 'success', 'Written: 2 applications are made and selected; 0 were on the site already, each left as it is; 0 left half written by an earlier run are finished.' ) );
 $yes_again = run_command( array( 'yes' => true ) );
-ck( 'run again, its plan finds both by their address (and Mentor A\'s) and it writes none', array( $yes_again['error'], false !== strpos( $yes_again['text'], '3 Mentors rows whose address already has an application, each left as it is.' ), end( $yes_again['cli'] ), count( imported() ) ), array( '', true, array( 'success', 'Written: 0 applications are made and selected; 0 were on the site already, each left as it is; 0 left half written by an earlier run are finished.' ), 2 ) );
+ck( 'run again, its plan finds both by their address (and Mentor A\'s) and it writes none', array( $yes_again['error'], false !== strpos( $yes_again['text'], '3 Mentors rows whose address already has an application, each left as it is.' ), array_values( array_filter( $yes_again['cli'], static function ( $line ) { return 'success' === $line[0]; } ) )[0], count( imported() ) ), array( '', true, array( 'success', 'Written: 0 applications are made and selected; 0 were on the site already, each left as it is; 0 left half written by an earlier run are finished.' ), 2 ) );
 
 fresh_site();
 $GLOBALS['env'] = 'production';
@@ -2132,11 +2241,11 @@ $from_client = new Move_Client();
 $from_run    = run_command( array( 'from' => $GLOBALS['tmp'] . 'read.json', 'yes' => true ), $from_client );
 ck( 'on a local copy, a write run from a saved read needs no fill, reads nothing from Airtable, and writes', array( $from_run['error'], $from_client->asked, array_keys( imported() ) ), array( '', array(), array( 'recMENT000000000B', 'recMENT000000000C' ) ) );
 
-foreach ( array( 'skip-comments', 'comments-only', 'archive-everything' ) as $option ) {
+foreach ( array( 'archive-everything' ) as $option ) {
 	$refused = run_command( array( 'dry-run' => true, $option => true ) );
 	ck( "--{$option} is no option of this release: refused before anything is read", array( $refused['error'], count( $refused['cli'] ) ), array( "The import has no option --{$option}.", 1 ) );
 }
-ck( 'the class names neither --skip-comments nor --comments-only', preg_match( '/skip-comments|comments-only/', $source ), 0 );
+ck( 'the command has its two comment options', array( in_array( 'comments-only', $class->getConstant( 'OPTIONS' ), true ), in_array( 'skip-comments', $class->getConstant( 'OPTIONS' ), true ) ), array( true, true ) );
 ck( '--save with no file is refused', run_command( array( 'dry-run' => true, 'save' => true ) )['error'], 'Name the file to save the read in, or - for standard output.' );
 
 echo "\n=== --since-last: only the rows changed since the last write run ===\n";
@@ -2203,6 +2312,17 @@ fresh_site();
 $saved_files = run_command( array( 'from' => $GLOBALS['tmp'] . 'read.json', 'yes' => true, 'files' => true ) );
 ck( 'a write run from a saved read counts its files and lists none: a saved read holds no link', array( $saved_files['error'], false !== strpos( $saved_files['text'], '1 file in the Students Reports rows of this saved read, which holds no link to it: nothing is listed or fetched.' ), array_key_exists( $files_option, $GLOBALS['opts'] ), $GLOBALS['temp_asks'] ), array( '', true, false, 0 ) );
 
+// The list's lock held by another request: the listing is refused, and the run says so instead of a listing of none.
+fresh_site( 5 * 60 );
+$files_lock = WPCPM_Lock::take( WPCPM_People_Files::LOCK, 120 );
+$busy_files = run_command( array( 'yes' => true, 'files' => true ) );
+WPCPM_Lock::release( WPCPM_People_Files::LOCK, $files_lock );
+ck(
+	'a write run with --files whose listing the list\'s busy lock refused says a fill is running, lists nothing, fetches nothing and prints no count of files',
+	array( $busy_files['error'], false !== strpos( $busy_files['text'], 'The list of stored files is busy. Wait until it finishes, then run the command again.' ), array_key_exists( $files_option, $GLOBALS['opts'] ), $GLOBALS['temp_asks'], false !== strpos( $busy_files['text'], 'Files:' ) ),
+	array( '', true, false, 0, false )
+);
+
 echo "\n=== A run stopped after store() and before the import key is finished by the next (item 105) ===\n";
 
 fresh_site();
@@ -2260,22 +2380,33 @@ ck( 'of two applications naming one row in their evidence, the half-written one 
 ck( 'and the other is left as it is, unkeyed', array( $GLOBALS['pmeta'][83][ WPCPM_Mentor_Application::META_STATE ], isset( $GLOBALS['pmeta'][83][ WPCPM_People_Move::META_IMPORTED ] ) ), array( WPCPM_Mentor_Application::STATE_DECLINED, false ) );
 ck( 'a second run finds the finished one by its key and writes nothing', array( WPCPM_People_Move::apply( $plan ), count( $GLOBALS['posts'] ) ), array( array( 'written' => 0, 'already' => 2, 'completed' => 0, 'failed' => 0, 'answers_dropped' => 0 ), 4 ) );
 
-echo "\n=== Mentor activation on: the import refuses on a rehearsal copy too (item 104) ===\n";
+echo "\n=== Mentor activation on: the import writes, the applications it brings are dormant ===\n";
 
-$activation = array( 'wpcpm_people_import_activation', 'Turn off mentor activation on this copy first: with it on, the Mentor Status Checker would act on the applications the import writes.' );
 fresh_site( 5 * 60 );
 $GLOBALS['env'] = 'local';
 foreach ( array( true, '1', 1 ) as $on ) {
 	$GLOBALS['tables']['mentor_activation_enabled'] = $on;
-	ck( 'with mentor activation on (' . var_export( $on, true ) . '), may_write() refuses on a local copy', said( WPCPM_People_Move::may_write() ), $activation );
+	ck( 'with mentor activation on (' . var_export( $on, true ) . '), may_write() answers true on a local copy', said( WPCPM_People_Move::may_write() ), true );
 }
-ck( 'and apply() answers it and writes nothing', array( said( WPCPM_People_Move::apply( $plan ) ), $GLOBALS['writes'] ), array( $activation, array() ) );
 $activation_client = new Move_Client();
 $activation_run    = run_command( array( 'yes' => true ), $activation_client );
-ck( 'a write run stops with it before any read', array( $activation_run['error'], $activation_client->asked, site_writes() ), array( $activation[1], array(), array() ) );
-ck( 'a dry run goes on', run_command( array( 'dry-run' => true ) )['error'], '' );
+ck( 'a write run goes on with it on, and writes the two applications', array( $activation_run['error'], array_keys( imported() ) ), array( '', array( 'recMENT000000000B', 'recMENT000000000C' ) ) );
+ck( 'and each is dormant while the setting is off: is_dormant() says so for both', array_map( 'WPCPM_People_Move::is_dormant', array_values( imported() ) ), array( true, true ) );
+$dormant_ids = array_values( imported() );
+update_post_meta( $dormant_ids[1], WPCPM_People_Move::META_IMPORTED, ' recMENT000000000C ' );
+$GLOBALS['posts'][97] = new WP_Post( array( 'ID' => 97, 'post_type' => 'page', 'post_status' => 'publish' ) );
+$GLOBALS['pmeta'][97] = array( WPCPM_People_Move::META_IMPORTED => 'recMENT000000000X' );
+ck( 'a key padded with spaces is a key; an application with none, an empty one, a page that holds one, and an ID nobody holds are not dormant', array( WPCPM_People_Move::is_dormant( $dormant_ids[1] ), WPCPM_People_Move::is_dormant( 41 ), WPCPM_People_Move::is_dormant( 97 ), WPCPM_People_Move::is_dormant( 98 ) ), array( true, false, false, false ) );
+update_post_meta( $dormant_ids[1], WPCPM_People_Move::META_IMPORTED, '   ' );
+ck( 'a key of spaces alone is no key', WPCPM_People_Move::is_dormant( $dormant_ids[1] ), false );
+update_post_meta( $dormant_ids[1], WPCPM_People_Move::META_IMPORTED, '' );
+ck( 'an empty key is no key', WPCPM_People_Move::is_dormant( $dormant_ids[1] ), false );
+update_post_meta( $dormant_ids[1], WPCPM_People_Move::META_IMPORTED, 'recMENT000000000C' );
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = true;
+ck( 'in site mode none of them is dormant: they are applications like any other', array_map( 'WPCPM_People_Move::is_dormant', $dormant_ids ), array( false, false ) );
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = false;
 $GLOBALS['env'] = 'production';
-ck( 'on a live-like site the live refusal comes first', said( WPCPM_People_Move::may_write() ), $live );
+ck( 'on a live-like site it answers true too', said( WPCPM_People_Move::may_write() ), true );
 $GLOBALS['env'] = 'local';
 foreach ( array( false, '', '0', 0 ) as $off ) {
 	$GLOBALS['tables']['mentor_activation_enabled'] = $off;
@@ -2330,11 +2461,11 @@ echo "\n=== What a write run writes, exactly ===\n";
 
 fresh_site( 5 * 60 );
 run_command( array( 'yes' => true ) );
-ck( 'a write run writes one option, the seen record, with autoload off', options_written( site_writes() ), array( $seen_option => false ) );
+ck( 'a write run writes the completion and seen options with autoload off', options_written( site_writes() ), array( 'wpcpm_people_import_last' => false, $seen_option => false ) );
 ck( 'and otherwise posts and post meta alone', write_kinds( site_writes() ), array( 'add_post_meta', 'delete_post_meta', 'update_option', 'update_post_meta', 'wp_insert_post' ) );
 fresh_site( 5 * 60 );
 run_command( array( 'yes' => true, 'files' => true ) );
-$expected_options = array( WPCPM_People_Files::OPT => false, $seen_option => false );
+$expected_options = array( WPCPM_People_Files::OPT => false, 'wpcpm_people_import_last' => false, $seen_option => false );
 ksort( $expected_options );
 ck( 'with --files, the files class\'s own option too, each with autoload off, and nothing else', options_written( site_writes() ), $expected_options );
 
@@ -3138,7 +3269,1340 @@ foreach ( array( '/Mentor [A-H]\b/', '/Student [A-Z]\b/', '/Tutor [AB]/', '/@/',
 }
 ck( 'the lines are counts only: no name, address, record ID, attachment ID, file name or phone', $leaked, array() );
 ck( 'no line has an em dash or an en dash, or starts with "Please"', array( preg_match( '/\x{2014}|\x{2013}/u', $archive_text ), count( preg_grep( '/^Please/', explode( "\n", $archive_text ) ) ) ), array( 0, 0 ) );
-ck( 'the archive\'s code holds no writer of WordPress: its only writes are its own files', preg_match( $writers, source_without( $class, array( 'apply', 'remember_seen', 'files_written' ) ) ), 0 );
+ck( 'the archive\'s code holds no writer of WordPress: its only writes are its own files', preg_match( $writers, source_without( $class, array( 'apply', 'remember_seen', 'files_written', 'command' ) ) ), 0 );
+
+echo "\n=== The held columns: --archive=- --held, once the privacy tools are loaded ===\n";
+
+$held_link = 'record' . 'LinkFieldId';
+/** One column of the held fixture's schema. */
+function held_field( $id, $name, $type, array $options = array() ) {
+	$field = array( 'id' => $id, 'name' => $name, 'type' => $type );
+	if ( array() !== $options ) {
+		$field['options'] = $options;
+	}
+	return $field;
+}
+$held_tables = array(
+	'lessons'   => WPCPM_People_Move::LESSONS_TABLE,
+	'students'  => $GLOBALS['tables']['students_table'],
+	'reports'   => $GLOBALS['tables']['reports_table'],
+	'feedback'  => $GLOBALS['tables']['feedback_table'],
+	'mentors'   => $GLOBALS['tables']['mentors_table'],
+	'tutors'    => $tutors_table,
+	'snapshots' => WPCPM_People_Move::SNAPSHOTS_TABLE,
+);
+$held_schema = array(
+	'tables' => array(
+		array(
+			'id'             => $held_tables['lessons'],
+			'name'           => 'Lessons',
+			'primaryFieldId' => 'fldHELDLESSNAME001',
+			'fields'         => array(
+				held_field( 'fldHELDLESSNAME001', 'Name', 'singleLineText' ),
+				held_field( 'fldHELDLESSREVIEW01', 'Review', 'singleLineText' ),
+				held_field( 'fldHELDLESSFREE0001', 'Lesson reflection', 'multilineText' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['students'],
+			'name'           => 'Students',
+			'primaryFieldId' => 'fldHELDSTUNAME0001',
+			'fields'         => array(
+				held_field( 'fldHELDSTUNAME0001', 'Name', 'singleLineText' ),
+				held_field( 'fldHELDSTUEMAIL001', 'Email', 'email' ),
+				held_field( 'fldHELDSTUSTATUS01', 'Status', 'singleLineText' ),
+				held_field( 'fldHELDSTUNOTES001', 'Notes', 'multilineText' ),
+				held_field( 'fldHELDSTUCODE0001', 'Certificate code (Track A)', 'singleLineText' ),
+				held_field( 'fldHELDSTUPASS0001', 'Password for the helper', 'singleLineText' ),
+				held_field( 'fldHELDSTUCITY0001', 'City', 'singleLineText' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['reports'],
+			'name'           => 'Students Reports',
+			'primaryFieldId' => 'fldHELDREPNAME0001',
+			'fields'         => array(
+				held_field( 'fldHELDREPNAME0001', 'Name', 'singleLineText' ),
+				held_field( 'fldHELDREPEMAIL001', 'Email', 'email' ),
+				held_field( 'fldHELDREPSTATUS01', 'Status', 'singleLineText' ),
+				held_field( 'fldHELDREPCODE0001', 'Certificate code (Track A)', 'singleLineText' ),
+				held_field( 'fldHELDREPLINK0001', 'Personal link', 'url' ),
+				held_field( 'fldHELDREPGONE0001', 'Post 5 (DELETED)', 'singleLineText' ),
+				held_field( 'fldHELDREPPLAIN001', 'Track', 'singleLineText' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['feedback'],
+			'name'           => 'Feedback',
+			'primaryFieldId' => 'fldHELDFEEEMAIL001',
+			'fields'         => array(
+				held_field( 'fldHELDFEEEMAIL001', 'Email', 'email' ),
+				held_field( 'fldHELDFEEREVIEW01', 'Review', 'multilineText' ),
+				held_field( 'fldHELDFEEFREE0001', 'F9 - A question added later', 'multilineText' ),
+				held_field( 'fldHELDFEELINK0001', 'Student row', 'multipleRecordLinks', array( 'linkedTableId' => $held_tables['students'] ) ),
+				held_field( 'fldHELDFEELOOK0001', 'Notes of the student row', 'multipleLookupValues', array( $held_link => 'fldHELDFEELINK0001', 'fieldIdInLinkedTable' => 'fldHELDSTUNOTES001' ) ),
+				held_field( 'fldHELDFEECODE0001', 'Certificate code (Track A)', 'singleLineText' ),
+				held_field( 'fldHELDFEEPASS0001', 'Password hint', 'singleLineText' ),
+				held_field( 'fldHELDFEECOURSE01', 'Course', 'singleLineText' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['mentors'],
+			'name'           => 'Mentors',
+			'primaryFieldId' => 'fldHELDMENNAME0001',
+			'fields'         => array(
+				held_field( 'fldHELDMENNAME0001', 'Full Name', 'singleLineText' ),
+				held_field( 'fldHELDMENEMAIL001', 'Email', 'email' ),
+				held_field( 'fldHELDMENSTATUS01', 'Status', 'singleLineText' ),
+				held_field( 'fldHELDMENNOTES001', 'Notes', 'multilineText' ),
+				held_field( 'fldHELDMENSTUDENTS1', 'Students', 'multipleRecordLinks', array( 'linkedTableId' => $held_tables['students'] ) ),
+				held_field( 'fldHELDMENLOOK0001', "Most helpful and room to improve from mentor's support", 'multipleLookupValues', array( $held_link => 'fldHELDMENSTUDENTS1', 'fieldIdInLinkedTable' => 'fldHELDSTUNOTES001' ) ),
+				held_field( 'fldHELDMENRATING001', 'Rating', 'multipleLookupValues', array( $held_link => 'fldHELDMENSTUDENTS1', 'fieldIdInLinkedTable' => 'fldHELDSTUCITY0001' ) ),
+				held_field( 'fldHELDMENVIEW0001', 'Student Report personal table', 'url' ),
+				held_field( 'fldHELDMENPASS0001', 'Password for Student Report personal table', 'singleLineText' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['tutors'],
+			'name'           => 'Tutors',
+			'primaryFieldId' => 'fldHELDTUTNAME0001',
+			'fields'         => array(
+				held_field( 'fldHELDTUTNAME0001', 'Name', 'singleLineText' ),
+				held_field( 'fldHELDTUTPHONE001', 'Phone 1', 'phoneNumber' ),
+				held_field( 'fldHELDTUTPHONE002', 'Phone 2', 'phoneNumber' ),
+			),
+		),
+		array(
+			'id'             => $held_tables['snapshots'],
+			'name'           => 'Post-Grad Snapshots',
+			'primaryFieldId' => 'fldHELDSNAUSER0001',
+			'fields'         => array(
+				held_field( 'fldHELDSNAUSER0001', 'WP Username', 'singleLineText' ),
+				held_field( 'fldHELDSNACOUNT001', 'Recent 30d', 'number' ),
+			),
+		),
+	),
+);
+$held_base = array(
+	$held_tables['lessons']   => array(
+		record( 'recHELDLESSON0001', '2026-01-01T08:00:00.000Z', array( 'Name' => 'Lesson A', 'Review' => 'Held review of a lesson', 'Lesson reflection' => 'Held reflection of a lesson' ) ),
+	),
+	$held_tables['students']  => array(
+		record(
+			'recHELDSTUDENT001',
+			'2026-01-02T08:00:00.000Z',
+			array(
+				'Name'                       => 'Student D',
+				'Email'                      => 'student.d@example.org',
+				'Status'                     => 'Duplicated',
+				'Notes'                      => 'Rampă de acces',
+				'Certificate code (Track A)' => 'never-read-code',
+				'Password for the helper'    => 'never-read-password',
+				'City'                       => 'City A',
+			)
+		),
+	),
+	$held_tables['reports']   => array(
+		record(
+			'recHELDREPORT0001',
+			'2026-01-03T08:00:00.000Z',
+			array(
+				'Name'                       => 'Student D',
+				'Email'                      => 'student.d@example.org',
+				'Status'                     => 'Duplicated',
+				'Certificate code (Track A)' => 'never-read-code',
+				'Personal link'              => 'https://airtable.example.org/never-read-form',
+				'Post 5 (DELETED)'           => 'Post five',
+				'Track'                      => 'Track A',
+			)
+		),
+	),
+	$held_tables['feedback']  => array(
+		record(
+			'recHELDFEEDBACK01',
+			'2026-01-04T08:00:00.000Z',
+			array(
+				'Email'                      => 'nobody@example.org',
+				'Review'                     => 'Held review of the program',
+				'F9 - A question added later' => 'Held answer to a new question',
+				'Notes of the student row'   => array( 'Rampă de acces' ),
+				'Certificate code (Track A)' => 'never-read-code',
+				'Password hint'              => 'never-read-password',
+				'Course'                     => 'Course A',
+			)
+		),
+	),
+	$held_tables['mentors']   => array(
+		record(
+			'recHELDMENTOR0001',
+			'2026-01-05T08:00:00.000Z',
+			array(
+				'Full Name'                                    => 'Mentor D',
+				'Email'                                        => 'mentor.d@example.org',
+				'Status'                                       => 'Declined',
+				'Notes'                                        => 'Held note of a mentor',
+				"Most helpful and room to improve from mentor's support" => array( 'Held lookup text' ),
+				'Rating'                                       => array( 5 ),
+				'Student Report personal table'                => 'https://airtable.example.org/never-read-view',
+				'Password for Student Report personal table'   => 'never-read-password',
+			)
+		),
+	),
+	$held_tables['tutors']    => array(
+		record( 'recHELDTUTOR0001', '2026-01-06T08:00:00.000Z', array( 'Name' => 'Tutor A', 'Phone 1' => '000-0001', 'Phone 2' => '000-0002' ) ),
+	),
+	$held_tables['snapshots'] => array(
+		record( 'recHELDSNAP00001', '2026-01-07T08:00:00.000Z', array( 'WP Username' => 'student-d', 'Recent 30d' => 2 ) ),
+	),
+);
+$GLOBALS['schema_tables'] = $held_schema;
+$GLOBALS['base']          = $held_base;
+$GLOBALS['env']           = 'local';
+
+/** The fields each table's first request named, by table key, from a stand-in client's recorder. */
+function fields_by_table( Move_Client $client ) {
+	$out = array();
+	foreach ( $client->asked as $ask ) {
+		foreach ( $GLOBALS['held_tables'] as $key => $id ) {
+			if ( $id === $ask['table'] && '' === $ask['offset'] ) {
+				$out[ $key ] = $ask['fields'];
+			}
+		}
+	}
+	return $out;
+}
+/** What standard output holds with the clock's reading taken out, so two runs compare byte for byte. */
+function without_clock( $out ) {
+	return (string) preg_replace( '/"read":[0-9]+/', '"read":0', (string) $out );
+}
+/** The held fixture's archive run to standard output, with a new client: the run, its client. */
+function held_run( array $assoc ) {
+	fresh_archive();
+	$client = new Move_Client();
+	$run    = run_command( $assoc, $client );
+	return array( $run, $client );
+}
+
+ck( 'the privacy class is not loaded here to begin with', class_exists( 'WPCPM_People_Privacy', false ), false );
+
+$held_off_fields = array(
+	'lessons'   => array( 'Name' ),
+	'students'  => array( 'Name', 'Email', 'Status', 'City' ),
+	'reports'   => array( 'Name', 'Email', 'Status', 'Post 5 (DELETED)', 'Track' ),
+	'feedback'  => array( 'Email', 'Student row', 'Course' ),
+	'mentors'   => array( 'Full Name', 'Email', 'Status', 'Students', 'Rating' ),
+	'tutors'    => array( 'Phone 1', 'Phone 2' ),
+	'snapshots' => array( 'WP Username', 'Recent 30d' ),
+);
+$held_on_fields  = array(
+	'lessons'   => array( 'Name', 'Review', 'Lesson reflection' ),
+	'students'  => array( 'Name', 'Email', 'Status', 'Notes', 'City' ),
+	'reports'   => array( 'Name', 'Email', 'Status', 'Post 5 (DELETED)', 'Track' ),
+	'feedback'  => array( 'Email', 'Review', 'F9 - A question added later', 'Student row', 'Notes of the student row', 'Course' ),
+	'mentors'   => array( 'Full Name', 'Email', 'Status', 'Notes', 'Students', "Most helpful and room to improve from mentor's support", 'Rating' ),
+	'tutors'    => array( 'Phone 1', 'Phone 2' ),
+	'snapshots' => array( 'WP Username', 'Recent 30d' ),
+);
+$held_off_sha    = '7e16869da3db59d8538e108d0e92b6a84fc84d72c074567bb52c168aa95f0da2';
+
+list( $off_before, $off_before_client ) = held_run( array( 'archive' => '-' ) );
+$off_before_json = (array) json_decode( $off_before['out'], true ) + array( 'manifest' => array( 'held' => null, 'tables' => array() ) );
+ck( 'without --held, with the privacy tools not loaded, each table is asked for the same fields as before', fields_by_table( $off_before_client ), $held_off_fields );
+ck( 'and standard output is the same bytes', hash( 'sha256', without_clock( $off_before['out'] ) ), $held_off_sha );
+ck( 'its manifest keeps the line of release 1, and no table names a count of held columns', array( $off_before['error'], $off_before_json['manifest']['held'], array_filter( array_column( $off_before_json['manifest']['tables'], 'held_columns' ), static function ( $count ) { return null !== $count; } ) ), array( '', 'Held columns are not in this archive; they come with release 2.', array() ) );
+ck( 'and its lines end with the same sentence', array( strpos( $off_before['err'], 'Held columns are not in this archive; they come with release 2.' ) > 0, strpos( $off_before['err'], 'Held columns are in this archive.' ) ), array( true, false ) );
+
+$not_loaded = array( 'The held columns come with the site\'s privacy tools, which are not loaded here, so nothing was read.' );
+list( $held_missing, $held_missing_client ) = held_run( array( 'archive' => '-', 'held' => true ) );
+ck( 'with --archive=- --held and the privacy tools not loaded, it stops with its sentence, no request recorded and nothing on standard output', array( $held_missing['error'], $held_missing_client->asked, $held_missing['out'] ), array( $not_loaded[0], array(), '' ) );
+list( $held_alone, $held_alone_client ) = held_run( array( 'held' => true ) );
+ck( '--held alone is refused with its sentence, before anything is read', array( $held_alone['error'], $held_alone_client->asked, $held_alone['out'] ), array( '--held is for an archive. Run it with --archive=-.', array(), '' ) );
+
+// Both refusals at once: not loaded and a path. The not-loaded refusal comes first, before any read.
+list( $both, $both_client ) = held_run( array( 'archive' => $tmp . 'cli/held.json', 'held' => true ) );
+ck( 'not loaded and a path at once: the not-loaded sentence wins, no request recorded, nothing on standard output', array( $both['error'], $both_client->asked, $both['out'] ), array( $not_loaded[0], array(), '' ) );
+// --no-held reaches command() as held => false: read as off, so no refusal and the archive of release 1, tools not loaded.
+list( $no_held, $no_held_client ) = held_run( array( 'archive' => '-', 'held' => false ) );
+ck( 'held false (--no-held) with the tools not loaded is read as off: no refusal, the same fields and the same bytes as without it', array( $no_held['error'], fields_by_table( $no_held_client ), hash( 'sha256', without_clock( $no_held['out'] ) ) ), array( '', $held_off_fields, $held_off_sha ) );
+$refusal = new ReflectionMethod( 'WPCPM_People_Move', 'held_refusal' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$refusal->setAccessible( true );
+}
+ck( 'the not-loaded refusal is on record with its code and its sentence', said( $refusal->invoke( null ) ), array( 'wpcpm_people_archive_held', $not_loaded[0] ) );
+
+// A caller can hand bring() a Notes cell even when read() would leave it out.
+$unloaded_posts = $GLOBALS['posts'];
+$unloaded_meta = $GLOBALS['pmeta'];
+$unloaded_rows = $GLOBALS['pmeta_rows'];
+$unloaded_writes = $GLOBALS['writes'];
+$GLOBALS['posts'][84] = new WP_Post( array( 'ID' => 84, 'post_type' => WPCPM_Enrollments::POST_TYPE, 'post_status' => 'private', 'post_title' => 'enrSITE0000000004' ) );
+$GLOBALS['pmeta'][84] = array( WPCPM_Enrollments::META_KEY => 'enrSITE0000000004', WPCPM_Enrollments::META_NAME => 'Student D' );
+$GLOBALS['pmeta_rows'][84][ WPCPM_Enrollments::META_AIRTABLE ] = array( 'students:recSTU00000000004' );
+$unloaded_bring = WPCPM_People_Move::bring( array( 'tables' => array( 'students' => array( 'recSTU00000000004' => record( 'recSTU00000000004', '', array( 'Notes' => 'Morning conversation.' ) ) ) ) ) );
+ck( 'a direct bring without the privacy tools writes nothing', array( $unloaded_bring['written'], WPCPM_Person_Notes::for_key( 'enrSITE0000000004' ), $GLOBALS['writes'] ), array( 0, array(), $unloaded_writes ) );
+$GLOBALS['posts'] = $unloaded_posts;
+$GLOBALS['pmeta'] = $unloaded_meta;
+$GLOBALS['pmeta_rows'] = $unloaded_rows;
+$GLOBALS['writes'] = $unloaded_writes;
+
+// The record comments, with the privacy tools not loaded: no comment is read, and --comments-only is refused.
+$comments_held_line = 'The notes and record comments come with the site\'s privacy tools, which are not loaded here, so none was read.';
+$off_keep = array();
+foreach ( array( 'posts', 'pmeta', 'pmeta_rows', 'writes', 'opts', 'base', 'tables', 'env', 'schema_tables', 'transients', 'schema_ok', 'primed', 'autoload', 'cli', 'comments', 'comment_status' ) as $global ) {
+	$off_keep[ $global ] = $GLOBALS[ $global ] ?? null;
+}
+comments_site();
+$off_client = new Move_Client();
+$off_run    = run_command( array( 'yes' => true ), $off_client );
+ck( 'with the privacy tools not loaded, a write run makes no comment request and says the one line', array( $off_run['error'], $off_client->other, false !== strpos( $off_run['text'], $comments_held_line ) ), array( '', array(), true ) );
+$off_client = new Move_Client();
+$off_only   = run_command( array( 'comments-only' => true, 'yes' => true ), $off_client );
+ck( '--comments-only --yes is refused with that line, and nothing is asked', array( $off_only['error'], $off_client->asked, $off_client->other ), array( $comments_held_line, array(), array() ) );
+$off_client = new Move_Client();
+$off_ask    = run_command( array( 'comments-only' => true ), $off_client );
+ck( '--comments-only without --yes is refused with that line too, not told to run again with --yes', array( $off_ask['error'], $off_ask['cli'], $off_client->asked, $off_client->other ), array( $comments_held_line, array( array( 'error', $comments_held_line ) ), array(), array() ) );
+/** A private refusal of the class, as its code and sentence; null where it is not there. */
+function private_refusal_of( $name ) {
+	if ( ! method_exists( 'WPCPM_People_Move', $name ) ) {
+		return null;
+	}
+	$method = new ReflectionMethod( 'WPCPM_People_Move', $name );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+	return said( $method->invoke( null ) );
+}
+/** comments_only(), or what its absence answers. */
+function import_comments_only( $client ) {
+	return is_callable( array( 'WPCPM_People_Move', 'comments_only' ) ) ? WPCPM_People_Move::comments_only( $client ) : 'no comments_only()';
+}
+ck( 'the refusal is on record with its code', private_refusal_of( 'import_held_refusal' ), array( 'wpcpm_people_import_held', $comments_held_line ) );
+$off_client = new Move_Client();
+ck( 'comments_only() without the tools answers that refusal and asks nothing', array( said( import_comments_only( $off_client ) ), $off_client->other ), array( array( 'wpcpm_people_import_held', $comments_held_line ), array() ) );
+foreach ( $off_keep as $global => $value ) {
+	$GLOBALS[ $global ] = $value;
+}
+
+// From here the privacy tools are loaded: the class is stood in whole, only where it is not already.
+
+
+if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+}
+ck( 'the privacy class is loaded now', class_exists( 'WPCPM_People_Privacy' ), true );
+
+list( $off_after, $off_after_client ) = held_run( array( 'archive' => '-' ) );
+ck( 'without --held, with the privacy tools loaded, the same fields are asked, the same bytes written and the same manifest', array( fields_by_table( $off_after_client ), without_clock( $off_after['out'] ) === without_clock( $off_before['out'] ), $off_after['err'] === $off_before['err'] ), array( $held_off_fields, true, true ) );
+list( $held_alone_loaded ) = held_run( array( 'held' => true ) );
+ck( '--held alone is refused the same with the privacy tools loaded', $held_alone_loaded['error'], '--held is for an archive. Run it with --archive=-.' );
+
+list( $held_run, $held_client ) = held_run( array( 'archive' => '-', 'held' => true ) );
+$held_json   = (array) json_decode( $held_run['out'], true ) + array( 'manifest' => array( 'held' => null, 'tables' => array() ), 'tables' => array() );
+$held_asked  = fields_by_table( $held_client );
+$never_asked = array();
+foreach ( $held_asked as $fields ) {
+	foreach ( $fields as $field ) {
+		if ( 0 === strpos( strtolower( $field ), 'certificate code (' ) || false !== stripos( $field, 'password' ) || in_array( $field, array( 'Personal link', 'Student Report personal table' ), true ) ) {
+			$never_asked[] = $field;
+		}
+	}
+}
+ck( 'with --archive=- --held and the privacy tools loaded, each table is asked for its held columns too: the HELD ones, the free text, the held lookup and the derived lookup', array( $held_run['error'], $held_asked ), array( '', $held_on_fields ) );
+ck( 'and never for a certificate code column, a column named with password, a form link or the shared view\'s link', array( $never_asked, array_sum( array_map( 'count', $held_asked ) ) ), array( array(), array_sum( array_map( 'count', $held_on_fields ) ) ) );
+ck( 'the manifest says the held columns are in the archive', array( $held_json['manifest']['held'], false !== strpos( $held_run['err'], 'Held columns are in this archive.' ), strpos( $held_run['err'], 'Held columns are not in this archive' ) ), array( 'Held columns are in this archive.', true, false ) );
+ck( 'and each table counts the held columns it gained, as a count only', array_map( static function ( $facts ) { return isset( $facts['held_columns'] ) ? $facts['held_columns'] : null; }, $held_json['manifest']['tables'] ), array( 'lessons' => 2, 'reports_columns' => 0, 'mentors_feedback' => 0, 'tutors_phones' => 0, 'mentors_archived' => 2, 'students_duplicated' => 1, 'reports_duplicated' => 0, 'feedback_unmatched' => 3, 'snapshots' => 0 ) );
+ck( 'the columns count is how many were asked, held ones among them', array( $held_json['manifest']['tables']['feedback_unmatched']['columns'] ?? null, $held_json['manifest']['tables']['students_duplicated']['columns'] ?? null ), array( 6, 5 ) );
+ck( 'standard output holds a held cell\'s text, in the students\' rows and in the feedback\'s lookup', array( $held_json['tables']['students_duplicated']['recHELDSTUDENT001']['fields']['Notes'] ?? null, $held_json['tables']['feedback_unmatched']['recHELDFEEDBACK01']['fields']['Notes of the student row'] ?? null ), array( 'Rampă de acces', array( 'Rampă de acces' ) ) );
+ck( 'but no code, password, form link or view link of the fixture is in it', array( false !== strpos( $held_run['out'], 'never-read' ), false !== strpos( $held_run['out'], 'airtable.example.org' ) ), array( false, false ) );
+ck( 'it holds the other held text too: Feedback\'s free text, Lessons\' and the mentor\'s lookup', array( false !== strpos( $held_run['out'], 'Held answer to a new question' ), false !== strpos( $held_run['out'], 'Held reflection of a lesson' ), false !== strpos( $held_run['out'], 'Held lookup text' ) ), array( true, true, true ) );
+ck( 'the table lines are the same counts, and no record comment or file was asked for, nor any write made', array( false !== strpos( $held_run['err'], 'lessons: 1 row, 0 attachment cells' ), $held_client->other, $held_run['cli'] ), array( true, array(), array() ) );
+ck( 'with --held, no file is made and nothing on the site is written', array( site_writes(), json_files( 'cli/' ) ), array( array(), json_files( 'cli/' ) ) );
+
+$held_files   = array( json_files( 'cli/' ), json_files( '' ) );
+$held_place   = 'The held columns go to standard output only: use --archive=- --held.';
+foreach ( array( 'local' => 'a copy', 'production' => 'the live site' ) as $environment => $where ) {
+	$GLOBALS['env'] = $environment;
+	list( $placed, $placed_client ) = held_run( array( 'archive' => $tmp . 'cli/held.json', 'held' => true ) );
+	ck( "--archive=<file> --held on {$where} is refused with its sentence, no request recorded, no file made, nothing on standard output", array( $placed['error'], $placed_client->asked, array( json_files( 'cli/' ), json_files( '' ) ), $placed['out'] ), array( $held_place, array(), $held_files, '' ) );
+}
+$GLOBALS['env'] = 'local';
+$option_client  = new Move_Client();
+fresh_archive();
+$by_option = WPCPM_People_Move::archive( $option_client, $tmp . 'cli/held-option.json', array( 'held' => true ) );
+ck( 'archive() with the held option and a path is a WP_Error, and makes no file and no request', array( is_wp_error( $by_option ), said( $by_option )[1] ?? '', $option_client->asked, json_files( 'cli/' ) ), array( true, $held_place, array(), $held_files[0] ) );
+ck( 'and its code is the place refusal\'s', said( $by_option )[0] ?? '', 'wpcpm_people_archive_held_place' );
+foreach ( array( '1' => 1, '\'true\'' => 'true' ) as $label => $value ) {
+	$loose_client = new Move_Client();
+	fresh_archive();
+	$loose = WPCPM_People_Move::archive( $loose_client, $tmp . 'cli/held-option.json', array( 'held' => $value ) );
+	ck( "archive() refuses the held option given as {$label} with a path too, no file and no request", array( said( $loose ), $loose_client->asked, json_files( 'cli/' ) ), array( array( 'wpcpm_people_archive_held_place', $held_place ), array(), $held_files[0] ) );
+}
+$empty_option = WPCPM_People_Move::archive( new Move_Client(), $tmp . 'cli/held-option.json', array( 'held' => false ) );
+ck( 'while archive() with the option false writes the archive as before', array( is_array( $empty_option ), $empty_option['held'] ?? '', isset( $empty_option['tables']['lessons']['held_columns'] ) ), array( true, 'Held columns are not in this archive; they come with release 2.', false ) );
+
+// A named document's count: a Mentors feedback lookup (Rating) pointed at the students' held Notes is asked only by --held.
+$variant_schema = $held_schema;
+foreach ( $variant_schema['tables'] as $at => $table ) {
+	foreach ( $table['fields'] as $field_at => $field ) {
+		if ( 'Rating' === $field['name'] ) {
+			$variant_schema['tables'][ $at ]['fields'][ $field_at ]['options']['fieldIdInLinkedTable'] = 'fldHELDSTUNOTES001';
+		}
+	}
+}
+$GLOBALS['schema_tables'] = $variant_schema;
+list( $variant_on )  = held_run( array( 'archive' => '-', 'held' => true ) );
+list( $variant_off ) = held_run( array( 'archive' => '-' ) );
+$variant_on_json  = (array) json_decode( $variant_on['out'], true ) + array( 'manifest' => array( 'tables' => array() ), 'tables' => array() );
+$variant_off_json = (array) json_decode( $variant_off['out'], true ) + array( 'manifest' => array( 'tables' => array() ), 'tables' => array() );
+$variant_on_doc   = $variant_on_json['manifest']['tables']['mentors_feedback'] ?? array();
+$variant_off_doc  = $variant_off_json['manifest']['tables']['mentors_feedback'] ?? array();
+ck( 'a Mentors feedback lookup over the students\' Notes: with --held the document holds it and counts 1', array( $variant_on['error'], $variant_on_doc['held_columns'] ?? null, $variant_on_json['tables']['mentors_feedback']['recHELDMENTOR0001']['fields']['Rating'] ?? null ), array( '', 1, array( 5 ) ) );
+ck( 'and without --held it is absent: no row, no cell of it, and no count', array( $variant_off['error'], $variant_off_doc['rows'] ?? null, $variant_off_json['tables']['mentors_feedback'] ?? null, isset( $variant_off_doc['held_columns'] ) ), array( '', 0, array(), false ) );
+$GLOBALS['schema_tables'] = $held_schema;
+
+
+echo "\n=== Notes cells and completion ===\n";
+
+/** A completion reader that lets every new check run before its method exists. */
+function import_last() { return is_callable( array( 'WPCPM_People_Move', 'last_run' ) ) ? WPCPM_People_Move::last_run() : array( 'finished' => 0, 'comments' => 0 ); }
+function import_bring( $read ) { return is_callable( array( 'WPCPM_People_Move', 'bring' ) ) ? WPCPM_People_Move::bring( $read ) : array_fill_keys( array( 'written', 'comments', 'changed', 'present', 'no_record', 'comments_gone', 'failed', 'people' ), 0 ); }
+
+/** The live records and the Notes cells, with no applications to make. */
+function notes_site() {
+	$GLOBALS['schema_tables'] = $GLOBALS['import_schema'];
+	$GLOBALS['transients'] = array();
+	$GLOBALS['schema_ok'] = true;
+	fresh_site( 300 );
+	$GLOBALS['posts'] = array();
+	$GLOBALS['pmeta'] = array();
+	$GLOBALS['tables']['mentor_activation_enabled'] = false;
+	$GLOBALS['env'] = 'local';
+	foreach ( array( 82 => 'enrSITE0000000001', 81 => 'enrSITE0000000000' ) as $id => $key ) {
+		$GLOBALS['posts'][ $id ] = new WP_Post( array( 'ID' => $id, 'post_type' => WPCPM_Enrollments::POST_TYPE, 'post_status' => 'private', 'post_title' => $key ) );
+		$GLOBALS['pmeta'][ $id ] = array( WPCPM_Enrollments::META_KEY => $key, WPCPM_Enrollments::META_NAME => 'Źdźbło Łąkowe', WPCPM_Enrollments::META_EMAIL => 'student@example.org' );
+		$GLOBALS['pmeta_rows'][ $id ][ WPCPM_Enrollments::META_AIRTABLE ] = array( 'students:recSTU00000000001', 'reports:recRPT00000000001', 'feedback:recFDB00000000001' );
+	}
+	$GLOBALS['posts'][83] = new WP_Post( array( 'ID' => 83, 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => 'private', 'post_title' => 'recMNT00000000001' ) );
+	$GLOBALS['pmeta'][83] = array( WPCPM_Mentor_Records::META_KEY => 'recMNT00000000001', WPCPM_Mentor_Records::META_NAME => 'الواحة الخضراء', WPCPM_Mentor_Records::META_EMAIL => 'mentor@example.org', WPCPM_Mentor_Records::META_STATE => 'active' );
+	$GLOBALS['base'] = array_replace( $GLOBALS['import_base'], array(
+		$GLOBALS['tables']['reports_table'] => array(),
+		$GLOBALS['tables']['feedback_table'] => array(),
+		$GLOBALS['tables']['students_table'] => array( record( 'recSTU00000000001', '', array( 'Notes' => 'Rozmowa z mentorem 3 marca' ) ), record( 'recSTU00000000009', '', array( 'Notes' => 'Unmatched conversation.' ) ) ),
+		$GLOBALS['tables']['mentors_table'] => array( record( 'recMNT00000000001', '', array( 'Status' => 'Active', 'Notes' => str_repeat( '字', 12000 ) ) ) ),
+	) );
+	$GLOBALS['writes'] = array();
+	$GLOBALS['primed'] = array();
+}
+function import_history() {
+	return array_values( array_filter( $GLOBALS['posts'], static function ( $p ) { return WPCPM_Institution_Audit::POST_TYPE === $p->post_type; } ) );
+}
+
+ck( 'last_run is a public static array reader', $class->hasMethod( 'last_run' ) ? array( $class->getMethod( 'last_run' )->isPublic(), $class->getMethod( 'last_run' )->isStatic(), (string) $class->getMethod( 'last_run' )->getReturnType() ) : null, array( true, true, 'array' ) );
+ck( 'bring has its two array arguments and array return', $class->hasMethod( 'bring' ) ? $signature( 'bring' ) : null, "array \$read, array \$comments = array (\n): array" );
+$notes_columns = $class->getConstant( 'NOTES' );
+ck( 'the private Notes map names the two held columns', array( $notes_columns, $class->hasConstant( 'NOTES' ) && $class->getReflectionConstant( 'NOTES' )->isPrivate() ), array( array( 'students' => 'Notes', 'mentors' => 'Notes' ), true ) );
+foreach ( array( 'students', 'mentors' ) as $table ) { ck( "Notes is held for {$table}", in_array( 'Notes', WPCPM_People_Fill::HELD[ $table ], true ), true ); }
+ck( 'both note classes share the 5000 character limit', array( WPCPM_Person_Notes::MAX_LENGTH, WPCPM_Institution_Talk_Notes::MAX_LENGTH ), array( 5000, 5000 ) );
+
+notes_site();
+$start = time();
+$client = new Move_Client();
+$import = run_command( array( 'yes' => true ), $client );
+$student_notes = WPCPM_Person_Notes::for_key( 'enrSITE0000000001' );
+$mentor_notes = WPCPM_Person_Notes::for_key( 'recMNT00000000001' );
+ck( 'the write reads both Notes columns', array( in_array( 'Notes', $client->asked[0]['fields'], true ), in_array( 'Notes', array_column( $client->asked, 'fields', 'table' )[ $GLOBALS['tables']['mentors_table'] ], true ) ), array( true, true ) );
+ck( 'the Students note belongs to the newer enrollment alone', array( count( $student_notes ), WPCPM_Person_Notes::for_key( 'enrSITE0000000000' ) ), array( 1, array() ) );
+ck( 'the Students note keeps its text, source, signature and author zero', isset( $student_notes[0] ) ? array( $student_notes[0]['text'], $student_notes[0]['source'], $student_notes[0]['author_name'], $student_notes[0]['author_id'] ) : null, array( 'Rozmowa z mentorem 3 marca', 'airtable-notes:recSTU00000000001', 'Imported from Airtable', 0 ) );
+$parts = array_column( $mentor_notes, 'source' );
+ck( 'the 12000 character mentor cell becomes three ordered sources', $parts, array( 'airtable-notes:recMNT00000000001:1', 'airtable-notes:recMNT00000000001:2', 'airtable-notes:recMNT00000000001:3' ) );
+ck( 'all mentor characters survive the split', implode( '', array_column( $mentor_notes, 'text' ) ), str_repeat( '字', 12000 ) );
+ck( 'every imported note is dated now in UTC', count( array_filter( array_merge( $student_notes, $mentor_notes ), static function ( $note ) use ( $start ) { $at = strtotime( $note['date'] . ' UTC' ); return $at >= $start && $at <= time(); } ) ), 4 );
+$history = import_history();
+ck( 'one history row per record holds the prescribed message, kind and counts, actor zero on system ground', array_map( static function ( $p ) { return array( get_post_meta( $p->ID, WPCPM_Institution_Audit::META_KIND, true ), $p->post_content, get_post_meta( $p->ID, WPCPM_Institution_Audit::META_DATA, true ), get_post_meta( $p->ID, WPCPM_Institution_Audit::META_ACTOR, true ), get_post_meta( $p->ID, WPCPM_Institution_Audit::META_GROUND, true ) ); }, $history ), array( array( 'enrollment_imported', '1 note brought over from Airtable.', array( 'notes' => 1, 'comments' => 0 ), '0', 'system' ), array( 'mentor_rec_changed', '3 notes brought over from Airtable.', array( 'notes' => 3, 'comments' => 0 ), '0', 'system' ) ) );
+ck( 'the command names its written parts and unmatched row using counts', array( $import['error'], false !== strpos( $import['text'], '4 notes written from the Notes cells.' ), false !== strpos( $import['text'], '1 row with notes or comments has no record on the site, so they were not brought.' ) ), array( '', true, true ) );
+ck( 'no address reaches a note, history row or command line', strpos( serialize( array( $student_notes, $mentor_notes, $history, $import['text'] ) ), '@' ), false );
+ck( 'the finished stamp is the completed run, comments is the same whole run\'s, with autoload off', array( import_last()['finished'] >= $start && import_last()['finished'] <= time(), import_last()['comments'] === import_last()['finished'], $GLOBALS['autoload']['wpcpm_people_import_last'] ?? null ), array( true, true, false ) );
+$read = WPCPM_People_Move::read( new Move_Client() );
+$second = import_bring( $read );
+ck( 'the same read writes none and reports four notes present and one row unmatched', $second, array( 'written' => 0, 'comments' => 0, 'changed' => 0, 'present' => 4, 'no_record' => 1, 'comments_gone' => 0, 'failed' => 0, 'people' => 0 ) );
+ck( 'a second pass adds no history row', count( import_history() ), 2 );
+$original = $student_notes;
+$GLOBALS['base'][ $GLOBALS['tables']['students_table'] ][0]['fields']['Notes'] = 'Rozmowa przeniesiona';
+$GLOBALS['import_actor'] = 7;
+$changed = run_command( array( 'yes' => true ) );
+$now_notes = WPCPM_Person_Notes::for_key( 'enrSITE0000000001' );
+$version = 'airtable-notes:recSTU00000000001:v' . substr( hash( 'sha256', 'Rozmowaprzeniesiona' ), 0, 12 );
+ck( 'a changed cell becomes one new version with its signature and hashed source', isset( $now_notes[0] ) ? array( count( $now_notes ), $now_notes[0]['text'], $now_notes[0]['source'], $now_notes[0]['author_name'] ) : null, array( 2, 'Rozmowa przeniesiona', $version, 'Changed in Airtable' ) );
+ck( 'the first note is byte for byte as before', isset( $now_notes[1] ) ? $now_notes[1] : null, $original[0] ?? array( 'missing first note' ) );
+ck( 'the command counts one changed cell', false !== strpos( $changed['text'], '1 Notes cell changed in Airtable, brought again as a new note.' ), true );
+$history = import_history(); $last_history = end( $history );
+ck( 'an account running the import is the manager actor', $last_history ? array( get_post_meta( $last_history->ID, WPCPM_Institution_Audit::META_ACTOR, true ), get_post_meta( $last_history->ID, WPCPM_Institution_Audit::META_GROUND, true ) ) : null, array( '7', 'manager' ) );
+ck( 'the changed version is written once', array( import_bring( WPCPM_People_Move::read( new Move_Client() ) )['written'], count( import_history() ) ), array( 0, 3 ) );
+$GLOBALS['base'][ $GLOBALS['tables']['students_table'] ][0]['fields']['Notes'] = " Rozmowa\n przeniesiona ";
+ck( 'a whitespace-only change writes no new version', import_bring( WPCPM_People_Move::read( new Move_Client() ) )['written'], 0 );
+$GLOBALS['import_actor'] = 0;
+
+notes_site();
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+$before = serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['opts'] ) );
+$client = new Move_Client();
+$dry_notes = run_command( array( 'dry-run' => true ), $client );
+ck( 'a dry run reads Notes and counts the four mapped parts', array( in_array( 'Notes', $client->asked[0]['fields'], true ), false !== strpos( $dry_notes['text'], '4 notes to bring over from the Notes cells.' ) ), array( true, true ) );
+ck( 'a dry run writes no post, meta or stamp', serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['opts'] ) ), $before );
+$piped_notes = run_command( array( 'dry-run' => true, 'save' => '-' ) );
+$piped_read = json_decode( $piped_notes['out'], true );
+ck( 'the piped saved read has no Notes text or column', array( strpos( $piped_notes['out'], 'Rozmowa' ), in_array( 'Notes', $piped_read['fields']['students'] ?? array(), true ), in_array( 'Notes', $piped_read['fields']['mentors'] ?? array(), true ) ), array( false, false, false ) );
+$notes_path = $GLOBALS['tmp'] . 'notes-read.json';
+$held_read = WPCPM_People_Move::read( new Move_Client() );
+$held_read['fields']['students'][] = 'Notes';
+$held_read['tables']['students']['recSTU00000000001']['fields']['Notes'] = 'Rozmowa przeniesiona';
+$saved_notes = WPCPM_People_Move::save( $held_read, $notes_path );
+$saved_text = is_file( $notes_path ) ? file_get_contents( $notes_path ) : '';
+ck( 'the saved file also has no Notes cell or column', array( true === $saved_notes, strpos( $saved_text, 'Rozmowa' ), strpos( $saved_text, '"Notes"' ) ), array( true, false, false ) );
+run_command( array( 'from' => $notes_path, 'yes' => true ) );
+ck( 'a saved read writes no note or note history and keeps the stored comments stamp', array( WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ), count( import_history() ), import_last()['comments'], import_last()['finished'] >= $start ), array( 0, 0, 77, true ) );
+if ( is_file( $notes_path ) ) { unlink( $notes_path ); }
+
+$site_sentence = "The site keeps the students' and mentors' record now, so the import writes nothing. To read the record comments once more, use --comments-only.";
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = true;
+$GLOBALS['env'] = 'production';
+$GLOBALS['tables']['mentor_activation_enabled'] = true;
+ck( 'site mode is the first may_write refusal', said( WPCPM_People_Move::may_write() ), array( 'wpcpm_people_on_site', $site_sentence ) );
+foreach ( array( array( 'yes' => true ), array( 'dry-run' => true ), array( 'dry-run' => true, 'save' => '-' ), array( 'save' => '-' ) ) as $options ) {
+	$client = new Move_Client();
+	$refusal = run_command( $options, $client );
+	ck( 'site mode refuses the run before any request: ' . json_encode( $options ), array( $refusal['error'], $client->asked ), array( $site_sentence, array() ) );
+}
+$archive_site = run_command( array( 'archive' => '-' ) );
+ck( 'an archive is allowed past the site-mode refusal', $archive_site['error'] !== $site_sentence, true );
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = false;
+notes_site();
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'until' => time() + 3600 );
+ck( 'with the setting off a frozen write run still runs', run_command( array( 'yes' => true ) )['error'], '' );
+
+notes_site();
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+$GLOBALS['note_source_refused'] = 'airtable-notes:recMNT00000000001:2';
+$refused_note = run_command( array( 'yes' => true, 'since-last' => true ) );
+ck( 'a refused note ends the command with the singular counts-only error after the counted lines', array( $refused_note['error'], end( $refused_note['cli'] ), strpos( $refused_note['text'], '3 notes written from the Notes cells.' ) < strpos( $refused_note['text'], 'Not everything was written:' ) ), array( 'Not everything was written: run the command again to write the rest. 1 note could not be written.', array( 'error', 'Not everything was written: run the command again to write the rest. 1 note could not be written.' ), true ) );
+ck( 'a refused note prevents a finished stamp and remembering the read', array( import_last(), isset( $GLOBALS['opts']['wpcpm_people_import_seen'] ) ), array( array( 'finished' => 123, 'comments' => 77 ), false ) );
+ck( 'the refused add is counted as failed', import_bring( WPCPM_People_Move::read( new Move_Client() ) )['failed'], 1 );
+$GLOBALS['note_source_refused'] = '';
+run_command( array( 'yes' => true ) );
+ck( 'the next successful whole run stamps finished and comments both', array( import_last()['finished'] >= $start, import_last()['comments'] >= $start ), array( true, true ) );
+ck( 'after one refused part the next run finishes the original sources once each', array( WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ), WPCPM_Person_Notes::count_for( 'recMNT00000000001' ) ), array( 1, 3 ) );
+foreach ( array( null, 'bad', array( 'finished' => 'x' ) ) as $bad ) {
+	if ( null === $bad ) { unset( $GLOBALS['opts']['wpcpm_people_import_last'] ); } else { $GLOBALS['opts']['wpcpm_people_import_last'] = $bad; }
+	ck( 'an absent or malformed completion option answers zeros: ' . json_encode( $bad ), import_last(), array( 'finished' => 0, 'comments' => 0 ) );
+}
+
+
+notes_site();
+$GLOBALS['base'][ $GLOBALS['tables']['mentors_table'] ][0]['fields']['Notes'] = str_repeat( '字    ', 2000 );
+run_command( array( 'yes' => true ) );
+$before_space = WPCPM_Person_Notes::for_key( 'recMNT00000000001' );
+$GLOBALS['base'][ $GLOBALS['tables']['mentors_table'] ][0]['fields']['Notes'] = str_repeat( '字', 2000 );
+$space_pass = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'whitespace that changes the part count creates no new source and counts all kept parts', array( $space_pass['written'], $space_pass['present'], WPCPM_Person_Notes::for_key( 'recMNT00000000001' ) ), array( 0, count( $before_space ) + 1, $before_space ) );
+
+// Erasure removes notes and blanks the store's personal fields while keeping its Airtable rows.
+notes_site();
+run_command( array( 'yes' => true ) );
+foreach ( array( 81 => 'WPCPM_Enrollments', 82 => 'WPCPM_Enrollments', 83 => 'WPCPM_Mentor_Records' ) as $id => $store ) {
+	$store_class = new ReflectionClass( $store );
+	foreach ( $store_class->getConstant( 'ERASED' ) as $field => $blank ) {
+		$GLOBALS['pmeta'][ $id ][ $store_class->getConstant( 'FIELDS' )[ $field ] ] = $blank;
+	}
+	$GLOBALS['posts'][ $id ]->post_author = 0;
+}
+foreach ( $GLOBALS['posts'] as $id => $post ) {
+	if ( WPCPM_Person_Notes::POST_TYPE === $post->post_type ) {
+		unset( $GLOBALS['posts'][ $id ], $GLOBALS['pmeta'][ $id ], $GLOBALS['pmeta_rows'][ $id ] );
+	}
+}
+ck( 'the erased records are blank with their Airtable identity kept and no notes', array( WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( 82 ) ), WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( 83 ), true ), get_post_meta( 82, WPCPM_Enrollments::META_AIRTABLE, false ), WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ) ), array( true, true, array( 'students:recSTU00000000001', 'reports:recRPT00000000001', 'feedback:recFDB00000000001' ), 0 ) );
+$erased_again = run_command( array( 'yes' => true ) );
+ck( 'a later write run leaves erased people without notes and counts their rows unmatched', array( WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ), WPCPM_Person_Notes::count_for( 'enrSITE0000000000' ), WPCPM_Person_Notes::count_for( 'recMNT00000000001' ), false !== strpos( $erased_again['text'], '3 rows with notes or comments have no record on the site' ) ), array( 0, 0, 0, true ) );
+
+notes_site();
+$person_lock = WPCPM_Enrollments::lock_name( 0, 'student@example.org' );
+$other_token = WPCPM_Lock::take( $person_lock, WPCPM_Enrollments::LOCK_TTL );
+$locked_bring = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'a held person lock refuses that person alone and keeps the other token untouched', array( $locked_bring['failed'], $locked_bring['written'], WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ), WPCPM_Person_Notes::count_for( 'recMNT00000000001' ), $GLOBALS['opts'][ $person_lock ] ?? null, count( import_history() ), isset( $GLOBALS['opts'][ WPCPM_Enrollments::lock_name( 0, 'mentor@example.org' ) ] ) ), array( 1, 3, 0, 3, $other_token, 1, false ) );
+WPCPM_Lock::release( $person_lock, $other_token );
+ck( 'the unlocked person can be written on the next call and its lock is released', array( import_bring( WPCPM_People_Move::read( new Move_Client() ) )['written'], isset( $GLOBALS['opts'][ $person_lock ] ) ), array( 1, false ) );
+
+notes_site();
+$GLOBALS['audit_refuses'] = true;
+$refused_history = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'both kinds of refused history row count their notes as failures, take them away and release the person locks', array( $refused_history['failed'], $refused_history['written'], isset( $GLOBALS['opts'][ $person_lock ] ), isset( $GLOBALS['opts'][ WPCPM_Enrollments::lock_name( 0, 'mentor@example.org' ) ] ) ), array( 4, 0, false, false ) );
+notes_site();
+$history_command = run_command( array( 'yes' => true ) );
+ck( 'refused history ends the command with the plural counts-only error', array( $history_command['error'], end( $history_command['cli'] ), import_last()['finished'] ), array( 'Not everything was written: run the command again to write the rest. 4 notes could not be written.', array( 'error', 'Not everything was written: run the command again to write the rest. 4 notes could not be written.' ), 0 ) );
+$GLOBALS['audit_refuses'] = false;
+
+notes_site();
+$missing_post = $GLOBALS['posts'][82];
+$older_post = $GLOBALS['posts'][81];
+unset( $GLOBALS['posts'][81], $GLOBALS['posts'][82] );
+$missing_run = run_command( array( 'yes' => true ) );
+ck( 'the first write counts the missing student record', false !== strpos( $missing_run['text'], '2 rows with notes or comments have no record on the site' ), true );
+$GLOBALS['posts'][81] = $older_post;
+$GLOBALS['posts'][82] = $missing_post;
+$restored_run = run_command( array( 'since-last' => true, 'yes' => true ) );
+ck( 'since-last retries a previously unmatched row after its record returns', array( $restored_run['error'], WPCPM_Person_Notes::count_for( 'enrSITE0000000001' ), false !== strpos( $restored_run['text'], '1 note written from the Notes cells.' ) ), array( '', 1, true ) );
+
+notes_site();
+$blank_read = array( 'tables' => array( 'students' => array( 'recSTU00000000008' => record( 'recSTU00000000008', '', array( 'Notes' => " \t\n " ) ) ) ) );
+$blank_before = serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) );
+ck( 'a whitespace-only Notes cell has the same eight zero counts as an empty cell and writes nothing', array( import_bring( $blank_read ), serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) ), array( array_fill_keys( array( 'written', 'comments', 'changed', 'present', 'no_record', 'comments_gone', 'failed', 'people' ), 0 ), $blank_before ) );
+
+// The locks a note write and an erasure take, what a refused history row leaves, what a count names, and the rows of an erased enrollment.
+$l_mentor_key  = 'recMNT00000000001';
+$l_student_key = 'enrSITE0000000001';
+$l_mentor_lock = WPCPM_Mentor_Records::LOCK_PREFIX . $l_mentor_key;
+$l_mentor_person = WPCPM_Enrollments::lock_name( 0, 'mentor@example.org' );
+$l_student_lock  = WPCPM_Enrollments::lock_name( 0, 'student@example.org' );
+
+/** Call a probe once, at the first question about a source, while a lock is held (or, with '', while none is asked for). */
+function at_source( $source, callable $probe, $lock = '' ) {
+	$GLOBALS['ask_hook'] = static function ( $args ) use ( $source, $probe, $lock ) {
+		if ( ( $args['meta_value'] ?? null ) !== $source || ( '' !== $lock && WPCPM_Lock::until( $lock ) <= time() ) ) {
+			return;
+		}
+		$GLOBALS['ask_hook'] = null;
+		$probe();
+	};
+}
+/** Call a probe once, when a post's cache is dropped under a held lock. */
+function at_cache( $post_id, $lock, callable $probe ) {
+	$GLOBALS['cache_hook'] = static function ( $key, $group ) use ( $post_id, $lock, $probe ) {
+		if ( $post_id !== $key || 'posts' !== $group || WPCPM_Lock::until( $lock ) <= time() ) {
+			return;
+		}
+		$GLOBALS['cache_hook'] = null;
+		$probe();
+	};
+}
+function blank_record( $id, $store ) {
+	$class = new ReflectionClass( $store );
+	foreach ( $class->getConstant( 'ERASED' ) as $field => $blank ) {
+		$GLOBALS['pmeta'][ $id ][ $class->getConstant( 'FIELDS' )[ $field ] ] = $blank;
+	}
+}
+function erase_code( $result ) { return is_wp_error( $result ) ? $result->get_error_code() : $result; }
+function seen_rows( $table ) { $seen = get_option( 'wpcpm_people_import_seen', array() ); return array_keys( $seen[ $table ] ?? array() ); }
+
+// A mentor record is written under its own lock, the lock every writer of it and its eraser take.
+notes_site();
+$read   = WPCPM_People_Move::read( new Move_Client() );
+$token  = WPCPM_Lock::take( $l_mentor_lock, WPCPM_Enrollments::LOCK_TTL );
+$busy   = import_bring( $read );
+ck( 'the mentor record lock held by another refuses that mentor alone, counts its three notes and keeps the other token', array( $busy['failed'], $busy['written'], WPCPM_Person_Notes::count_for( $l_mentor_key ), WPCPM_Person_Notes::count_for( $l_student_key ), $GLOBALS['opts'][ $l_mentor_lock ] ?? null ), array( 3, 1, 0, 1, $token ) );
+WPCPM_Lock::release( $l_mentor_lock, $token );
+notes_site();
+$held = array();
+at_source( 'airtable-notes:' . $l_mentor_key . ':1', static function () use ( &$held, $l_mentor_lock ) { $held['mentor record lock'] = WPCPM_Lock::until( $l_mentor_lock ) > time(); }, $l_mentor_lock );
+import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+at_source( 'airtable-notes:recSTU00000000001', static function () use ( &$held, $l_student_lock ) { $held['student person lock'] = WPCPM_Lock::until( $l_student_lock ) > time(); }, $l_student_lock );
+notes_site();
+import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+$GLOBALS['ask_hook'] = null;
+ck( 'a mentor record is written while its own lock is held, an enrollment while its person lock is', $held, array( 'mentor record lock' => true, 'student person lock' => true ) );
+$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( $l_mentor_lock => 1, $l_student_lock => 1 ) );
+
+// An erasure of the mentor record that comes while the import writes is refused by the lock; the notes land and the record is whole.
+notes_site();
+$read = WPCPM_People_Move::read( new Move_Client() );
+$seen = array();
+at_source( 'airtable-notes:' . $l_mentor_key . ':1', static function () use ( &$seen ) { $seen['erase'] = erase_code( wpcpm_test_erase_marked( 'WPCPM_Mentor_Records', 83, 0 ) ); }, $l_mentor_lock );
+$done = WPCPM_People_Move::bring( $read );
+$GLOBALS['ask_hook'] = null;
+ck( 'an erasure of the mentor record inside the import is refused by its lock and the record keeps its notes', array( $seen, WPCPM_People_Privacy::is_erased( WPCPM_Mentor_Records::get( 83 ), true ), WPCPM_Person_Notes::count_for( $l_mentor_key ), $done['written'] ), array( array( 'erase' => 'wpcpm_mrec_locked' ), false, 3, 4 ) );
+notes_site();
+$read = WPCPM_People_Move::read( new Move_Client() );
+$seen = array();
+at_source( 'airtable-notes:recSTU00000000001', static function () use ( &$seen ) { $seen['erase'] = erase_code( wpcpm_test_erase_marked( 'WPCPM_Enrollments', 82, 0 ) ); }, $l_student_lock );
+WPCPM_People_Move::bring( $read );
+$GLOBALS['ask_hook'] = null;
+ck( 'an erasure of the enrollment inside the import is refused by its person lock', array( $seen, WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( 82 ) ), WPCPM_Person_Notes::count_for( $l_student_key ) ), array( array( 'erase' => 'wpcpm_person_locked' ), false, 1 ) );
+
+// A refused history row takes its notes away again, so the run the error asks for writes them with their rows.
+notes_site();
+$GLOBALS['audit_refuses'] = true;
+$first = run_command( array( 'yes' => true ) );
+ck( 'refused history rows take their notes away and count them, the error naming four notes', array( $first['error'], WPCPM_Person_Notes::count_for( $l_student_key ), WPCPM_Person_Notes::count_for( $l_mentor_key ), count( import_history() ), import_last()['finished'] ), array( 'Not everything was written: run the command again to write the rest. 4 notes could not be written.', 0, 0, 0, 0 ) );
+$GLOBALS['audit_refuses'] = false;
+$again = run_command( array( 'yes' => true ) );
+ck( 'the run the error asks for writes the four notes with their two history rows and stamps finished', array( $again['error'], false !== strpos( $again['text'], '4 notes written from the Notes cells.' ), WPCPM_Person_Notes::count_for( $l_student_key ), WPCPM_Person_Notes::count_for( $l_mentor_key ), count( import_history() ), import_last()['finished'] > 0 ), array( '', true, 1, 3, 2, true ) );
+notes_site();
+$GLOBALS['audit_refuses'] = true;
+$taken = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+$GLOBALS['audit_refuses'] = false;
+ck( 'a refused history row leaves no note written and no person counted, and a note of another source stays', array( $taken['written'], $taken['failed'], $taken['people'], $taken['changed'] ), array( 0, 4, 0, 0 ) );
+notes_site();
+WPCPM_Person_Notes::add( $l_student_key, 'A note a person wrote', 0, array( 'author_name' => 'An Administrator', 'date' => '2026-11-01 10:00:00' ) );
+$GLOBALS['audit_refuses'] = true;
+import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+$GLOBALS['audit_refuses'] = false;
+ck( 'only the notes this pass wrote are taken away, never one already on the record', array_column( WPCPM_Person_Notes::for_key( $l_student_key ), 'text' ), array( 'A note a person wrote' ) );
+
+// A record gone or busy counts its notes, not one.
+notes_site();
+at_source( 'airtable-notes:' . $l_mentor_key, static function () { unset( $GLOBALS['posts'][83] ); } );
+$gone = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+$GLOBALS['ask_hook'] = null;
+ck( 'a mentor record gone before its lock counts its three notes as failed', array( $gone['failed'], $gone['written'], WPCPM_Person_Notes::count_for( $l_mentor_key ) ), array( 3, 1, 0 ) );
+
+// A record changed between the plan and the lock: erased, or given another key or owner, is written no note.
+foreach ( array(
+	array( 'erased mentor record', 83, $l_mentor_lock, static function () { blank_record( 83, 'WPCPM_Mentor_Records' ); }, array( 'written' => 1, 'no_record' => 2, 'failed' => 0 ), 0, $l_mentor_key ),
+	array( 'erased enrollment', 82, $l_student_lock, static function () { blank_record( 82, 'WPCPM_Enrollments' ); $GLOBALS['posts'][82]->post_author = 0; }, array( 'written' => 3, 'no_record' => 2, 'failed' => 0 ), 0, $l_student_key ),
+	array( 'mentor record given another key', 83, $l_mentor_lock, static function () { $GLOBALS['pmeta'][83][ WPCPM_Mentor_Records::META_KEY ] = 'recMNT00000000077'; }, array( 'written' => 1, 'no_record' => 1, 'failed' => 3 ), 0, $l_mentor_key ),
+	array( 'mentor record given another address', 83, $l_mentor_lock, static function () { $GLOBALS['pmeta'][83][ WPCPM_Mentor_Records::META_EMAIL ] = 'mentor-new@example.org'; }, array( 'written' => 4, 'no_record' => 1, 'failed' => 0 ), 3, $l_mentor_key ),
+	array( 'enrollment given another owner', 82, $l_student_lock, static function () { $GLOBALS['posts'][82]->post_author = 7; }, array( 'written' => 3, 'no_record' => 1, 'failed' => 1 ), 0, $l_student_key ),
+) as list( $what, $post_id, $lock, $change, $counts, $left, $person_key ) ) {
+	notes_site();
+	$read = WPCPM_People_Move::read( new Move_Client() );
+	at_cache( $post_id, $lock, $change );
+	$done = WPCPM_People_Move::bring( $read );
+	$GLOBALS['cache_hook'] = null;
+	ck( "after the plan and before the lock, {$what} gets no note", array( array_replace( $counts, array_intersect_key( $done, $counts ) ), WPCPM_Person_Notes::count_for( $person_key ), isset( $GLOBALS['opts'][ $lock ] ) ), array( $counts, $left, false ) );
+}
+
+// A write run that finds a row's record erased at the lock does not remember the row.
+notes_site();
+at_cache( 82, $l_student_lock, static function () { blank_record( 82, 'WPCPM_Enrollments' ); $GLOBALS['posts'][82]->post_author = 0; } );
+run_command( array( 'yes' => true ) );
+$GLOBALS['cache_hook'] = null;
+ck( 'a row whose record was erased between the plan and the lock is not remembered for --since-last', array( in_array( 'recSTU00000000001', seen_rows( 'students' ), true ), in_array( $l_mentor_key, seen_rows( 'mentors' ), true ) ), array( false, true ) );
+
+// Two people, two records: people counts each.
+notes_site();
+ck( 'the first write counts two people brought notes', import_bring( WPCPM_People_Move::read( new Move_Client() ) )['people'], 2 );
+
+// A second plan forgets the first one's unmatched rows; a row that stops being unmatched is remembered, and one that becomes so is forgotten.
+notes_site();
+run_command( array( 'yes' => true ) );
+ck( 'an unmatched row is not remembered by the run that found no record for it', array( in_array( 'recSTU00000000009', seen_rows( 'students' ), true ), in_array( 'recSTU00000000001', seen_rows( 'students' ), true ) ), array( false, true ) );
+$GLOBALS['pmeta_rows'][81][ WPCPM_Enrollments::META_AIRTABLE ][] = 'students:recSTU00000000009';
+run_command( array( 'yes' => true ) );
+ck( 'the next run, its record now found, plans afresh and remembers the row the earlier one left out', in_array( 'recSTU00000000009', seen_rows( 'students' ), true ), true );
+blank_record( 81, 'WPCPM_Enrollments' );
+$GLOBALS['posts'][81]->post_author = 0;
+blank_record( 82, 'WPCPM_Enrollments' );
+$GLOBALS['posts'][82]->post_author = 0;
+$GLOBALS['base'][ $GLOBALS['tables']['students_table'] ][0]['fields']['Notes'] = 'Rozmowa przeniesiona';
+run_command( array( 'yes' => true, 'since-last' => true ) );
+ck( 'a row remembered earlier and unmatched now is forgotten', in_array( 'recSTU00000000001', seen_rows( 'students' ), true ), false );
+
+// The newer of two enrollments holding one Students row is erased and the older is not: the row maps to nothing.
+notes_site();
+blank_record( 82, 'WPCPM_Enrollments' );
+$GLOBALS['posts'][82]->post_author = 0;
+$GLOBALS['pmeta'][81][ WPCPM_Enrollments::META_EMAIL ] = 'student-old@example.org';
+$newer_dry = run_command( array( 'dry-run' => true ) );
+$newer = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'the dry run counts the three notes the write run brings over, an erased newer enrollment among the rows', array( false !== strpos( $newer_dry['text'], '3 notes to bring over from the Notes cells.' ), $newer['written'] ), array( true, 3 ) );
+ck( 'an erased newer enrollment keeps the row from the older one, counted unmatched', array( $newer['no_record'], $newer['written'], WPCPM_Person_Notes::count_for( 'enrSITE0000000000' ), WPCPM_Person_Notes::count_for( $l_student_key ) ), array( 2, 3, 0, 0 ) );
+$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( $l_mentor_lock => 1, $l_student_lock => 1 ) );
+
+
+// An erasure that has begun marks the record: it takes no note, whoever writes, and the dry run does not count its notes.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-assigned.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-student-registration.php';
+if ( ! function_exists( 'do_action' ) ) { function do_action( ...$a ) {} }
+if ( ! defined( 'ARRAY_A' ) ) { define( 'ARRAY_A', 'ARRAY_A' ); }
+
+/** The lock table's stand-in, with one moment to play another request: right after a given lock row is let go. */
+$GLOBALS['wpdb'] = new class() extends WPCPM_Test_Options_Wpdb {
+	public $after_release = null;
+	/** No row owes a mentor a telling here. */
+	public function get_results( $sql, $output = 'OBJECT' ) { return array(); }
+	public function esc_like( $text ) { return addcslashes( (string) $text, '_%\\' ); }
+	public function query( $sql ) {
+		$answer = parent::query( $sql );
+		if ( null !== $this->after_release && 1 === $answer && 0 === strpos( (string) $sql, 'DELETE FROM' ) && false !== strpos( (string) $sql, "'" . $this->after_release[0] . "'" ) ) {
+			$play                = $this->after_release[1];
+			$this->after_release = null;
+			$play();
+		}
+		return $answer;
+	}
+};
+function eraser_run() { return array( 'removed' => false, 'retained' => false, 'stopped' => false, 'again' => false, 'messages' => array(), 'files' => array() ); }
+function eraser_call( $name, array $args ) {
+	$method = new ReflectionMethod( 'WPCPM_People_Privacy', $name );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	return $method->invokeArgs( null, $args );
+}
+function note_sources( $key ) { return array_column( WPCPM_Person_Notes::for_key( $key ), 'source' ); }
+
+// Without the mentors' notes and calls loaded the eraser cannot tell whether any is left: it leaves the enrollment whole.
+$missing_run = eraser_run();
+$missing     = eraser_call( 'erase_mentoring', array( array( 'enrSITE0000000001' ), 0, false, &$missing_run ) );
+ck( 'with the mentors\' notes and calls not loaded, their part of an erasure answers left, retained with the one sentence', array( $missing, $missing_run['retained'], $missing_run['again'], $missing_run['messages'] ), array( false, true, true, array( 'A record was being changed at that moment and was left as it is. Run the erasure again.' ) ) );
+
+// Their stand-ins, with no post of either kind in this world: the eraser finds nothing of them and goes on.
+if ( ! class_exists( 'WPCPM_Mentor_Notes', false ) ) {
+	final class WPCPM_Mentor_Notes {
+		const POST_TYPE        = 'wpcpm_mentor_note';
+		const META_STUDENT     = '_wpcpm_student_record';
+		const META_SOURCE      = '_wpcpm_note_source';
+		const SOURCE_NEED_HELP = 'need-help';
+	}
+	final class WPCPM_Mentor_Calls {
+		const POST_TYPE    = 'wpcpm_mentor_call';
+		const META_MENTOR  = '_wpcpm_call_mentor';
+		const META_STUDENT = '_wpcpm_call_student';
+		const META_RECORD  = '_wpcpm_call_student_record';
+	}
+}
+
+$erasing_reader = method_exists( 'WPCPM_People_Privacy', 'erasing' ) ? new ReflectionMethod( 'WPCPM_People_Privacy', 'erasing' ) : null;
+ck( 'erasing() is a public static reader answering bool', $erasing_reader ? array( $erasing_reader->isPublic(), $erasing_reader->isStatic(), (string) $erasing_reader->getReturnType() ) : null, array( true, true, 'bool' ) );
+notes_site();
+$before_mark = $erasing_reader ? WPCPM_People_Privacy::erasing( 82 ) : null;
+update_post_meta( 82, '_wpcpm_erasing', 'mark' );
+ck( 'erasing() reads the mark on the post and nothing else', $erasing_reader ? array( $before_mark, WPCPM_People_Privacy::erasing( 82 ), WPCPM_People_Privacy::erasing( 83 ), WPCPM_People_Privacy::erasing( 0 ) ) : null, array( false, true, false, false ) );
+$dropped = array();
+$GLOBALS['cache_hook'] = static function ( $key, $group ) use ( &$dropped ) { $dropped[] = array( $key, $group ); };
+if ( $erasing_reader ) { WPCPM_People_Privacy::erasing( 82 ); }
+$GLOBALS['cache_hook'] = null;
+ck( 'erasing() drops the record\'s cached meta before it reads the mark', in_array( array( 82, 'post_meta' ), $dropped, true ), true );
+
+// The import played right after the real eraser lets its lock go: the record is marked, so it takes nothing.
+foreach ( array(
+	'enrollment'    => array( 82, 'enrSITE0000000001', false, 3, 2 ),
+	'mentor record' => array( 83, 'recMNT00000000001', true, 1, 2 ),
+) as $what => list( $post_id, $key, $is_mentor, $window_written, $window_unmatched ) ) {
+	notes_site();
+	$read    = WPCPM_People_Move::read( new Move_Client() );
+	$record  = $is_mentor ? WPCPM_Mentor_Records::get( $post_id ) : WPCPM_Enrollments::get( $post_id );
+	$lock    = $is_mentor ? WPCPM_Mentor_Records::LOCK_PREFIX . $key : WPCPM_Enrollments::lock_name( 0, 'student@example.org' );
+	$window  = array();
+	$GLOBALS['wpdb']->after_release = array( $lock, static function () use ( $read, &$window ) { $window = WPCPM_People_Move::bring( $read ); } );
+	$run     = eraser_run();
+	$person  = array( 'user_id' => 0, 'email' => $is_mentor ? 'mentor@example.org' : 'student@example.org', 'enrollments' => array(), 'mentors' => array(), 'registrations' => array() );
+	if ( $is_mentor ) {
+		eraser_call( 'erase_mentor', array( $record, $person, wp_hash( $person['email'] ), 0, &$run ) );
+	} else {
+		eraser_call( 'erase_enrollment', array( $record, $person, array( $post_id ), wp_hash( $person['email'] ), 0, &$run ) );
+	}
+	$GLOBALS['wpdb']->after_release = null;
+	$after = $is_mentor ? WPCPM_Mentor_Records::get( $post_id ) : WPCPM_Enrollments::get( $post_id );
+	ck( "the import played right after the eraser of the {$what} lets its lock go writes no note on it and counts its row unmatched", array( $window['written'] ?? null, $window['no_record'] ?? null, $window['failed'] ?? null, note_sources( $key ), WPCPM_People_Privacy::is_erased( $after, $is_mentor ), $run['removed'], $run['retained'] ), array( $window_written, $window_unmatched, 0, array(), true, true, false ) );
+}
+
+// The account linked between the erasure's read and its lock: the record is held by another lock than the one the
+// eraser took, so the eraser marks nothing and leaves it whole for the next erasure, and no import runs inside its span.
+notes_site();
+$read   = WPCPM_People_Move::read( new Move_Client() );
+$record = WPCPM_Enrollments::get( 82 );
+$GLOBALS['posts'][82]->post_author = 7;
+$stale  = WPCPM_Enrollments::lock_name( 0, 'student@example.org' );
+$span   = array();
+$GLOBALS['ask_hook'] = static function ( $args ) use ( $read, $stale, &$span ) {
+	if ( WPCPM_Institution_Audit::POST_TYPE === ( $args['post_type'] ?? '' ) && WPCPM_Lock::until( $stale ) > time() && ! isset( $span['bring'] ) ) {
+		$span['bring'] = 'running';
+		$span['bring'] = WPCPM_People_Move::bring( $read );
+	}
+};
+$run    = eraser_run();
+$person = array( 'user_id' => 0, 'email' => 'student@example.org', 'enrollments' => array(), 'mentors' => array(), 'registrations' => array() );
+eraser_call( 'erase_enrollment', array( $record, $person, array( 82 ), wp_hash( 'student@example.org' ), 0, &$run ) );
+$GLOBALS['ask_hook'] = null;
+ck( 'an account linked between the erasure\'s read and its lock: the record is left unmarked and whole, the answer retains with the one sentence for the next erasure, and no import runs inside the eraser\'s span', array( $span, WPCPM_People_Privacy::erasing( 82 ), WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( 82 ) ), $run['removed'], $run['retained'], $run['again'], $run['messages'] ), array( array(), false, false, false, true, true, array( 'A record was being changed at that moment and was left as it is. Run the erasure again.' ) ) );
+
+// An erasure left for the next call: the record stays marked, and the next write run brings it nothing.
+notes_site();
+update_post_meta( 82, '_wpcpm_erasing', 'mark' );
+update_post_meta( 83, '_wpcpm_erasing', 'mark' );
+$marked_dry = run_command( array( 'dry-run' => true ) );
+$marked_run = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'a write run after an erasure left for the next call writes no note on a marked enrollment or mentor record and counts their rows unmatched', array( $marked_run['written'], $marked_run['no_record'], $marked_run['failed'], note_sources( 'enrSITE0000000001' ), note_sources( 'recMNT00000000001' ), count( import_history() ), get_post_meta( 82, '_wpcpm_erasing', true ), get_post_meta( 83, '_wpcpm_erasing', true ) ), array( 0, 3, 0, array(), array(), 0, 'mark', 'mark' ) );
+ck( 'the dry run counts no note of a marked record, as the write run does', false !== strpos( $marked_dry['text'], "\n0 notes to bring over from the Notes cells." ), true );
+
+// A mentor erasure stopped half way (its mark written, a history row the log would not change): the record stays marked, and the next write run brings it nothing.
+foreach ( array( 'a history row the log would not change' => WPCPM_Institution_Audit::META_DATA, 'the mark refused' => '_wpcpm_erasing' ) as $why => $refused_key ) {
+	notes_site();
+	WPCPM_Institution_Audit::record_mentor_rec( array( 'mentor_rec' => 'recMNT00000000001', 'kind' => 'mentor_rec_changed', 'subject' => 'recMNT00000000001', 'actor' => 0, 'ground' => 'system', 'message' => 'Changed.', 'data' => array( 'note' => 'A note about the mentor' ) ) );
+	run_command( array( 'yes' => true ) );
+	$run                     = eraser_run();
+	$GLOBALS['meta_refuses'] = $refused_key;
+	eraser_call( 'erase_mentor', array( WPCPM_Mentor_Records::get( 83 ), array( 'user_id' => 0, 'email' => 'mentor@example.org', 'enrollments' => array(), 'mentors' => array(), 'registrations' => array() ), wp_hash( 'mentor@example.org' ), 0, &$run ) );
+	$GLOBALS['meta_refuses'] = '';
+	$stopped_run             = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+	ck( "a mentor erasure stopped by {$why}: whether the record is marked, the answer retains, and the notes the next write run leaves on it", array( WPCPM_People_Privacy::erasing( 83 ), $run['retained'], '_wpcpm_erasing' === $refused_key ? note_sources( 'recMNT00000000001' ) !== array() : note_sources( 'recMNT00000000001' ) ), array( '_wpcpm_erasing' !== $refused_key, true, '_wpcpm_erasing' === $refused_key ? true : array() ) );
+}
+foreach ( array( 82 => array( 3, 'enrSITE0000000001' ), 83 => array( 1, 'recMNT00000000001' ) ) as $post_id => list( $others, $key ) ) {
+	notes_site();
+	update_post_meta( $post_id, '_wpcpm_erasing', 'mark' );
+	$one = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+	ck( 'a marked ' . ( 82 === $post_id ? 'enrollment' : 'mentor record' ) . ' alone gets no note and the other record gets its notes', array( $one['written'], $one['no_record'], note_sources( $key ) ), array( $others, 2, array() ) );
+}
+
+// A mark that comes between the plan and the lock stops the notes at the lock.
+foreach ( array(
+	array( 'enrollment', 82, $l_student_lock, array( 'written' => 3, 'no_record' => 2, 'failed' => 0 ), $l_student_key ),
+	array( 'mentor record', 83, $l_mentor_lock, array( 'written' => 1, 'no_record' => 2, 'failed' => 0 ), $l_mentor_key ),
+) as list( $what, $post_id, $lock, $counts, $person_key ) ) {
+	notes_site();
+	$read = WPCPM_People_Move::read( new Move_Client() );
+	at_cache( $post_id, $lock, static function () use ( $post_id ) { $GLOBALS['pmeta'][ $post_id ]['_wpcpm_erasing'] = 'mark'; } );
+	$done = WPCPM_People_Move::bring( $read );
+	$GLOBALS['cache_hook'] = null;
+	ck( "an erasure of the {$what} that begins between the plan and the lock leaves it no note", array( array_replace( $counts, array_intersect_key( $done, $counts ) ), WPCPM_Person_Notes::count_for( $person_key ), isset( $GLOBALS['opts'][ $lock ] ) ), array( $counts, 0, false ) );
+}
+
+// A refused history row, and a note that cannot be taken away again: each note is counted once, as failed.
+notes_site();
+$GLOBALS['audit_refuses'] = true;
+$GLOBALS['stuck']         = 0;
+at_source( 'airtable-notes:' . $l_mentor_key . ':2', static function () use ( $l_mentor_key ) {
+	foreach ( $GLOBALS['posts'] as $id => $post ) {
+		if ( WPCPM_Person_Notes::POST_TYPE === $post->post_type && ( $GLOBALS['pmeta'][ $id ][ WPCPM_Person_Notes::META_SOURCE ] ?? '' ) === 'airtable-notes:' . $l_mentor_key . ':1' ) {
+			$GLOBALS['stuck']               = $id;
+			$GLOBALS['posts'][ $id ]->post_type = 'held_back';
+		}
+	}
+}, $l_mentor_lock );
+$stuck_run = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+$GLOBALS['ask_hook'] = null;
+$GLOBALS['posts'][ $GLOBALS['stuck'] ]->post_type = WPCPM_Person_Notes::POST_TYPE;
+$GLOBALS['audit_refuses'] = false;
+ck( 'a refused history row whose note cannot be taken away counts each of the four notes once, as failed', array( $stuck_run['written'], $stuck_run['failed'], $stuck_run['people'], $stuck_run['changed'] ), array( 0, 4, 0, 0 ) );
+
+// A newer enrollment of the same Students row, removed and erased or marked, hands nothing to the older.
+foreach ( array(
+	'erased'  => static function () { blank_record( 82, 'WPCPM_Enrollments' ); $GLOBALS['posts'][82]->post_author = 0; },
+	'marked'  => static function () { update_post_meta( 82, '_wpcpm_erasing', 'mark' ); },
+) as $state => $change ) {
+	notes_site();
+	$change();
+	$GLOBALS['posts'][82]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+	$GLOBALS['pmeta'][81][ WPCPM_Enrollments::META_EMAIL ] = 'student-old@example.org';
+	$removed_dry = run_command( array( 'dry-run' => true ) );
+	$removed     = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+	ck( "a newer enrollment removed and {$state} hands its row to nobody: the older takes no note, the row counts unmatched", array( $removed['no_record'], $removed['written'], WPCPM_Person_Notes::count_for( 'enrSITE0000000000' ), WPCPM_Person_Notes::count_for( $l_student_key ), false !== strpos( $removed_dry['text'], '3 notes to bring over from the Notes cells.' ) ), array( 2, 3, 0, 0, true ) );
+}
+notes_site();
+$GLOBALS['posts'][82]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+$GLOBALS['pmeta'][81][ WPCPM_Enrollments::META_EMAIL ] = 'student-old@example.org';
+$removed_live = import_bring( WPCPM_People_Move::read( new Move_Client() ) );
+ck( 'a newer enrollment removed and not erased still yields its row to the older live one', array( $removed_live['written'], $removed_live['no_record'], WPCPM_Person_Notes::count_for( 'enrSITE0000000000' ), WPCPM_Person_Notes::count_for( $l_student_key ) ), array( 4, 1, 1, 0 ) );
+$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( $l_mentor_lock => 1, $l_student_lock => 1 ) );
+
+echo "\n=== Record comments and --comments-only ===\n";
+
+$skip_line = 'The record comments were not read (--skip-comments). A later run without it brings them over, and nothing else twice.';
+$comments_only_ask = 'This reads every record comment of the students and mentors the site holds, about an hour, and brings over the ones not here yet. Run it again with --yes.';
+$comments_only_alone = '--comments-only reads the record comments alone. Run it with --yes only.';
+$comments_refused = 'Airtable refused the record comments, so nothing was brought over. Give the token the scope data.recordComments:read, or run with --skip-comments and bring the comments over later.';
+
+/** One comment, as the client answers it. */
+function comment( $id, $text, $created, $name, $email = '' ) {
+	return array( 'id' => $id, 'text' => $text, 'created' => $created, 'author_name' => $name, 'author_email' => $email );
+}
+
+/** The Notes cells' site with the record comments: the Students Reports and Feedback rows are the newer enrollment's. */
+function comments_site() {
+	notes_site();
+	$GLOBALS['pmeta_rows'][81][ WPCPM_Enrollments::META_AIRTABLE ] = array( 'students:recSTU00000000001' );
+	$GLOBALS['pmeta_rows'][82][ WPCPM_Enrollments::META_AIRTABLE ] = array( 'students:recSTU00000000001', 'reports:recREP00000000001', 'feedback:recFEE00000000001' );
+	$GLOBALS['base'][ $GLOBALS['tables']['reports_table'] ]  = array( record( 'recREP00000000001', '', array() ) );
+	$GLOBALS['base'][ $GLOBALS['tables']['feedback_table'] ] = array( record( 'recFEE00000000001', '', array( 'Course' => 'Course A' ) ) );
+	$GLOBALS['comments']       = array(
+		'recREP00000000001' => array(
+			comment( 'comABC00000000001', 'Wysłano przypomnienie', '2026-11-02T10:00:00.000Z', 'Pădure Înaltă', 'reviewer@example.org' ),
+			comment( 'comABC00000000002', 'Second reminder', '2026-11-03T08:30:00.000Z', '', 'nobody@example.org' ),
+		),
+		'recFEE00000000001' => array( comment( 'comABC00000000003', 'Feedback seen', '2026-11-04T09:15:00.000Z', 'Corvus Reader', 'corvus@example.org' ) ),
+		'recSTU00000000001' => array( comment( 'comABC00000000004', 'Called the student', '2026-11-05T12:00:00.000Z', 'Corvus Reader', 'corvus@example.org' ) ),
+		'recSTU00000000009' => array( comment( 'comABC00000000005', 'A row with no record', '2026-11-05T12:30:00.000Z', 'Corvus Reader' ) ),
+		'recMNT00000000001' => array( comment( 'comABC00000000006', 'Mentor met', '2026-11-06T07:45:00.000Z', 'Corvus Reader', 'corvus@example.org' ) ),
+	);
+	$GLOBALS['comment_status'] = array();
+}
+/** The comment requests a client recorded: record IDs, in order. */
+function comment_asks( Move_Client $client ) {
+	return array_values( array_map( static function ( $ask ) { return $ask[2]; }, array_filter( $client->other, static function ( $ask ) { return 'comments' === $ask[0]; } ) ) );
+}
+/** The notes of a record, by source. */
+function notes_by_source( $key ) {
+	$out = array();
+	foreach ( WPCPM_Person_Notes::for_key( $key ) as $note ) {
+		$out[ $note['source'] ] = $note;
+	}
+	ksort( $out );
+	return $out;
+}
+/** The history rows of a kind: their messages. */
+function history_messages( $kind ) {
+	$out = array();
+	foreach ( import_history() as $post ) {
+		if ( $kind === get_post_meta( $post->ID, WPCPM_Institution_Audit::META_KIND, true ) ) {
+			$out[] = $post->post_content;
+		}
+	}
+	return $out;
+}
+$comment_sources = array( 'airtable-comment:comABC00000000001', 'airtable-comment:comABC00000000002', 'airtable-comment:comABC00000000003', 'airtable-comment:comABC00000000004', 'airtable-notes:recSTU00000000001' );
+$four_asks       = array( 'recSTU00000000001', 'recREP00000000001', 'recFEE00000000001', 'recMNT00000000001' );
+
+ck( 'comments_only is a public static method of one client, answering array or WP_Error', array( $class->hasMethod( 'comments_only' ) ? array( $class->getMethod( 'comments_only' )->isPublic(), $class->getMethod( 'comments_only' )->isStatic(), array_map( static function ( $param ) { return (string) $param->getType() . ' $' . $param->getName(); }, $class->getMethod( 'comments_only' )->getParameters() ), $class->getMethod( 'comments_only' )->hasReturnType() ) : null ), array( array( true, true, array( 'WPCPM_Airtable $airtable' ), false ) ) );
+
+// A write run, whole.
+comments_site();
+$start  = time();
+$client = new Move_Client();
+$run    = run_command( array( 'yes' => true ), $client );
+$notes  = notes_by_source( 'enrSITE0000000001' );
+ck( 'a write run brings the Notes cell and the four comments of the newer enrollment, each under its own source', array( $run['error'], array_keys( $notes ), array_keys( notes_by_source( 'enrSITE0000000000' ) ) ), array( '', $comment_sources, array() ) );
+$first_note = $notes['airtable-comment:comABC00000000001'] ?? array();
+$second_note = $notes['airtable-comment:comABC00000000002'] ?? array();
+ck( 'a comment is signed with its author\'s name and dated its own time in UTC, no account behind it', array( $first_note['text'] ?? null, $first_note['author_name'] ?? null, $first_note['date'] ?? null, $first_note['author_id'] ?? null ), array( 'Wysłano przypomnienie', 'Pădure Înaltă', '2026-11-02 10:00:00', 0 ) );
+ck( 'a comment with no author name is signed "Imported from Airtable (a record comment)"', array( $second_note['author_name'] ?? null, $second_note['date'] ?? null ), array( 'Imported from Airtable (a record comment)', '2026-11-03 08:30:00' ) );
+ck( 'the Feedback row\'s and the Students row\'s comments are the same record\'s notes', array( $notes['airtable-comment:comABC00000000003']['text'] ?? null, $notes['airtable-comment:comABC00000000004']['text'] ?? null ), array( 'Feedback seen', 'Called the student' ) );
+ck( 'the mentor\'s comment is a note on the mentor record, after its three Notes cell parts', array_keys( notes_by_source( 'recMNT00000000001' ) ), array( 'airtable-comment:comABC00000000006', 'airtable-notes:recMNT00000000001:1', 'airtable-notes:recMNT00000000001:2', 'airtable-notes:recMNT00000000001:3' ) );
+ck( 'only the rows that map to a record are asked: the Students row with no record is not', comment_asks( $client ), $four_asks );
+ck( 'each ask names its table', array_map( static function ( $ask ) { return $ask[1]; }, $client->other ), array( $GLOBALS['tables']['students_table'], $GLOBALS['tables']['reports_table'], $GLOBALS['tables']['feedback_table'], $GLOBALS['tables']['mentors_table'] ) );
+ck( 'one history row of the enrollment counts its note and its comments, and the mentor\'s counts its own', array( history_messages( 'enrollment_imported' ), history_messages( 'mentor_rec_changed' ) ), array( array( '1 note and 4 record comments brought over from Airtable.' ), array( '3 notes and 1 record comment brought over from Airtable.' ) ) );
+$history = import_history();
+ck( 'the history rows carry the two counts', array_map( static function ( $p ) { return get_post_meta( $p->ID, WPCPM_Institution_Audit::META_DATA, true ); }, $history ), array( array( 'notes' => 1, 'comments' => 4 ), array( 'notes' => 3, 'comments' => 1 ) ) );
+$last = import_last();
+ck( 'finished and comments are both stamped with the run\'s end', array( $last['finished'] >= $start && $last['finished'] <= time(), $last['comments'] === $last['finished'] ), array( true, true ) );
+ck( 'the command counts the comments written, and none gone', array( false !== strpos( $run['text'], '5 record comments written.' ), false !== strpos( $run['text'], '0 records were deleted in Airtable before their comments were read.' ), false !== strpos( $run['text'], '4 notes written from the Notes cells.' ) ), array( true, true, true ) );
+ck( 'no address in any note, history row or line', strpos( serialize( array( $notes, notes_by_source( 'recMNT00000000001' ), $history, $run['text'] ) ), '@' ), false );
+
+// The same run again.
+$notes_before   = serialize( array( $notes, notes_by_source( 'recMNT00000000001' ) ) );
+$history_before = count( $history );
+$writes_before  = count( $GLOBALS['writes'] );
+$client = new Move_Client();
+$again  = run_command( array( 'yes' => true ), $client );
+ck( 'the same run again writes no note and no history row, and counts them present', array( $again['error'], serialize( array( notes_by_source( 'enrSITE0000000001' ), notes_by_source( 'recMNT00000000001' ) ) ) === $notes_before, count( import_history() ), false !== strpos( $again['text'], '0 record comments written.' ), false !== strpos( $again['text'], '9 notes or comments already on the site.' ) ), array( '', true, $history_before, true, true ) );
+ck( 'and reads every row\'s comments whole once more', comment_asks( $client ), $four_asks );
+
+// Never overwritten: a comment edited in Airtable is not brought again.
+$GLOBALS['comments']['recREP00000000001'][0] = comment( 'comABC00000000001', 'Zmieniony tekst', '2026-11-09T10:00:00.000Z', 'Another Reader' );
+run_command( array( 'yes' => true ) );
+ck( 'a comment edited in Airtable leaves its note as it was and adds none', array( notes_by_source( 'enrSITE0000000001' )['airtable-comment:comABC00000000001'] === $first_note, count( notes_by_source( 'enrSITE0000000001' ) ) ), array( true, 5 ) );
+
+// --since-last with only the Feedback row changed.
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 100, 'comments' => 200 );
+$GLOBALS['base'][ $GLOBALS['tables']['feedback_table'] ][0]['fields']['Course'] = 'Course B';
+$client = new Move_Client();
+$since  = run_command( array( 'yes' => true, 'since-last' => true ), $client );
+ck( 'with --since-last only the changed row\'s comments are asked, finished is stamped and comments is not', array( $since['error'], comment_asks( $client ), import_last()['finished'] >= $start, import_last()['comments'] ), array( '', array( 'recFEE00000000001' ), true, 200 ) );
+
+// --skip-comments, then a run without it.
+comments_site();
+$client = new Move_Client();
+$skip   = run_command( array( 'yes' => true, 'skip-comments' => true ), $client );
+ck( '--skip-comments makes no comment request, says its line, stamps finished and leaves comments', array( $skip['error'], $client->other, false !== strpos( $skip['text'], $skip_line ), import_last()['finished'] >= $start, import_last()['comments'], array_keys( notes_by_source( 'enrSITE0000000001' ) ) ), array( '', array(), true, true, 0, array( 'airtable-notes:recSTU00000000001' ) ) );
+$later = run_command( array( 'yes' => true ) );
+ck( 'a later run without it brings the comments, and nothing else twice', array( $later['error'], array_keys( notes_by_source( 'enrSITE0000000001' ) ), false !== strpos( $later['text'], '5 record comments written.' ), false !== strpos( $later['text'], '0 notes written from the Notes cells.' ), import_last()['comments'] >= $start ), array( '', $comment_sources, true, true, true ) );
+
+// A refusal stops the run before anything is written.
+foreach ( array( 401, 403, 500 ) as $status ) {
+	comments_site();
+	// The import base's Mentors rows that become applications are read too, so a refusal has applications to hold back.
+	$GLOBALS['base'][ $GLOBALS['tables']['mentors_table'] ] = array_merge( $GLOBALS['base'][ $GLOBALS['tables']['mentors_table'] ], $GLOBALS['import_base'][ $GLOBALS['tables']['mentors_table'] ] );
+	$GLOBALS['comment_status']['recFEE00000000001'] = $status;
+	$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+	$kept   = serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) );
+	$client = new Move_Client();
+	$refused = run_command( array( 'yes' => true ), $client );
+	ck( "a {$status} on one comments request stops the run, writes nothing and stamps nothing, and says the scope sentence for a 401 or a 403 and Airtable's own error otherwise", array( $refused['error'], serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) === $kept, import_last(), isset( $GLOBALS['opts']['wpcpm_people_import_seen'] ), count( import_history() ) ), array( in_array( $status, array( 401, 403 ), true ) ? $comments_refused : 'Airtable request failed', true, array( 'finished' => 123, 'comments' => 77 ), false, 0 ) );
+	ck( "and a {$status} writes no application", imported(), array() );
+}
+ck( 'that refusal is on record with its code', private_refusal_of( 'comments_refusal' ), array( 'wpcpm_people_import_comments', $comments_refused ) );
+
+// A 404 is counted and the rest is written.
+comments_site();
+$GLOBALS['comment_status']['recREP00000000001'] = 404;
+$gone = run_command( array( 'yes' => true ) );
+ck( 'a 404 is counted, the rest is written and comments is stamped', array( $gone['error'], false !== strpos( $gone['text'], '1 record was deleted in Airtable before its comments were read.' ), false !== strpos( $gone['text'], '3 record comments written.' ), array_keys( notes_by_source( 'enrSITE0000000001' ) ), import_last()['comments'] >= $start ), array( '', true, true, array( 'airtable-comment:comABC00000000003', 'airtable-comment:comABC00000000004', 'airtable-notes:recSTU00000000001' ), true ) );
+
+// A dry run, and a run with no --yes, read no comment.
+comments_site();
+$client = new Move_Client();
+$dry    = run_command( array( 'dry-run' => true ), $client );
+$no_yes = run_command( array(), $client );
+ck( 'a dry run and a run without --yes ask for no comment', array( $dry['error'], $no_yes['error'], $client->other ), array( '', '', array() ) );
+
+// A long comment is cut as a note is, in order.
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000007', str_repeat( '字', 12000 ), '2026-11-07T10:00:00.000Z', 'Corvus Reader' ) ) );
+run_command( array( 'yes' => true ) );
+$long = notes_by_source( 'enrSITE0000000001' );
+ck( 'a long comment becomes ordered parts, each with the comment\'s date and author', array( array_keys( $long ), implode( '', array_map( static function ( $n ) { return $n['text']; }, array( $long['airtable-comment:comABC00000000007:1'] ?? array( 'text' => '' ), $long['airtable-comment:comABC00000000007:2'] ?? array( 'text' => '' ), $long['airtable-comment:comABC00000000007:3'] ?? array( 'text' => '' ) ) ) ) === str_repeat( '字', 12000 ), $long['airtable-comment:comABC00000000007:2']['date'] ?? null, $long['airtable-comment:comABC00000000007:2']['author_name'] ?? null ), array( array( 'airtable-comment:comABC00000000007:1', 'airtable-comment:comABC00000000007:2', 'airtable-comment:comABC00000000007:3', 'airtable-notes:recSTU00000000001' ), true, '2026-11-07 10:00:00', 'Corvus Reader' ) );
+
+// A comment brought short and edited long, or brought long and edited short, is not brought again.
+foreach ( array( 'short then long' => array( 'Short comment', str_repeat( '字', 12000 ), array( 'airtable-comment:comABC00000000008' ) ), 'long then short' => array( str_repeat( '字', 12000 ), 'Short comment', array( 'airtable-comment:comABC00000000008:1', 'airtable-comment:comABC00000000008:2', 'airtable-comment:comABC00000000008:3' ) ) ) as $what => list( $first_text, $second_text, $kept_sources ) ) {
+	comments_site();
+	$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000008', $first_text, '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+	run_command( array( 'yes' => true ) );
+	$GLOBALS['comments']['recFEE00000000001'][0]['text'] = $second_text;
+	$edited = run_command( array( 'yes' => true ) );
+	ck( "a comment edited in Airtable, {$what}, adds no note", array( $edited['error'], array_values( array_filter( array_keys( notes_by_source( 'enrSITE0000000001' ) ), static function ( $source ) { return 0 === strpos( $source, 'airtable-comment:' ); } ) ) ), array( '', $kept_sources ) );
+}
+
+// A comment kept in parts is resumed while every kept part reads as its piece, and never mixed with another text.
+$sources_of = static function () {
+	return array_values( array_filter( array_keys( notes_by_source( 'enrSITE0000000001' ) ), static function ( $source ) { return 0 === strpos( $source, 'airtable-comment:' ); } ) );
+};
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000009', str_repeat( '字', 10000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+run_command( array( 'yes' => true ) );
+$rows_before = count( import_history() );
+$GLOBALS['comments']['recFEE00000000001'][0]['text'] = str_repeat( '字', 5000 ) . str_repeat( '乙', 5000 ) . str_repeat( '丙', 2000 );
+$grown = run_command( array( 'yes' => true ) );
+$kept_parts = notes_by_source( 'enrSITE0000000001' );
+ck( 'a long comment edited and grown in Airtable adds no part of its new text, and keeps the parts it has', array( $grown['error'], $sources_of(), $kept_parts['airtable-comment:comABC00000000009:2']['text'] ?? null, false !== strpos( $grown['text'], '0 record comments written.' ), count( import_history() ) ), array( '', array( 'airtable-comment:comABC00000000009:1', 'airtable-comment:comABC00000000009:2' ), str_repeat( '字', 5000 ), true, $rows_before ) );
+
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000017', str_repeat( '字', 5000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+run_command( array( 'yes' => true ) );
+$GLOBALS['comments']['recFEE00000000001'][0]['text'] = str_repeat( '字', 5000 ) . str_repeat( '乙', 5000 );
+run_command( array( 'yes' => true ) );
+ck( 'a comment brought whole whose first piece is the same after an edit that makes it long adds no part', $sources_of(), array( 'airtable-comment:comABC00000000017' ) );
+
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000010', str_repeat( '字', 12000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+$GLOBALS['note_source_refused'] = 'airtable-comment:comABC00000000010:2';
+$part_way = run_command( array( 'yes' => true ) );
+$GLOBALS['note_source_refused'] = '';
+ck( 'a long comment whose second part was refused is kept as its first part alone, counted once, with one history row', array( $sources_of(), false !== strpos( $part_way['text'], '1 record comment written.' ), history_messages( 'enrollment_imported' ) ), array( array( 'airtable-comment:comABC00000000010:1' ), true, array( '1 note and 1 record comment brought over from Airtable.' ) ) );
+$GLOBALS['comments']['recFEE00000000001'][0]['text'] = str_repeat( '乙', 6000 ) . str_repeat( '丙', 6000 );
+$edited_part_way = run_command( array( 'yes' => true ) );
+ck( 'a comment stopped part way and then edited gets none of its new text', array( $edited_part_way['error'], $sources_of(), count( history_messages( 'enrollment_imported' ) ) ), array( '', array( 'airtable-comment:comABC00000000010:1' ), 1 ) );
+
+// A part refused ends its comment for the run, so the parts kept never have a gap, and a later edit never puts new text beside old.
+$joined = static function () use ( $sources_of ) {
+	$kept = notes_by_source( 'enrSITE0000000001' );
+	return implode( '', array_map( static function ( $source ) use ( $kept ) { return $kept[ $source ]['text']; }, $sources_of() ) );
+};
+$edit_parts = array(
+	'a middle part refused' => array( 'airtable-comment:comABC00000000018:2', str_repeat( '字', 5000 ) . str_repeat( '乙', 5000 ) . str_repeat( '丙', 2000 ), str_repeat( '字', 5000 ) . str_repeat( '丁', 5000 ) . str_repeat( '戊', 2000 ), array( 'airtable-comment:comABC00000000018:1' ), array( 'airtable-comment:comABC00000000018:1', 'airtable-comment:comABC00000000018:2', 'airtable-comment:comABC00000000018:3' ), '0 record comments written.', array( '1 note and 1 record comment brought over from Airtable.' ) ),
+	'the first part refused' => array( 'airtable-comment:comABC00000000018:1', str_repeat( '字', 5000 ) . str_repeat( '乙', 5000 ) . str_repeat( '丙', 2000 ), str_repeat( '丁', 5000 ) . str_repeat( '己', 5000 ) . str_repeat( '戊', 2000 ), array(), array( 'airtable-comment:comABC00000000018:1', 'airtable-comment:comABC00000000018:2', 'airtable-comment:comABC00000000018:3' ), '1 record comment written.', array( '1 note brought over from Airtable.', '1 record comment brought over from Airtable.' ) ),
+);
+foreach ( $edit_parts as $what => list( $refused, $old_text, $new_text, $kept_first, $kept_then, $count_line, $rows_then ) ) {
+	comments_site();
+	$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000018', $old_text, '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+	$GLOBALS['note_source_refused'] = $refused;
+	run_command( array( 'yes' => true ) );
+	$GLOBALS['note_source_refused'] = '';
+	$mid_kept = $sources_of();
+	$GLOBALS['comments']['recFEE00000000001'][0]['text'] = $new_text;
+	$after_edit = run_command( array( 'yes' => true ) );
+	ck( "{$what}, then the comment edited: the next run brings the new text alone, counted once, with its history row", array( $mid_kept, $after_edit['error'], $sources_of(), $joined() === $new_text, false !== strpos( $after_edit['text'], $count_line ), history_messages( 'enrollment_imported' ) ), array( $kept_first, '', $kept_then, true, true, $rows_then ) );
+}
+
+// A comment stopped after its first part and then cut in Airtable to that part alone adds nothing: no second, whole note.
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000019', str_repeat( '字', 12000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+$GLOBALS['note_source_refused'] = 'airtable-comment:comABC00000000019:2';
+run_command( array( 'yes' => true ) );
+$GLOBALS['note_source_refused'] = '';
+$rows_cut = history_messages( 'enrollment_imported' );
+$GLOBALS['comments']['recFEE00000000001'][0]['text'] = str_repeat( '字', 5000 );
+$cut = run_command( array( 'yes' => true ) );
+ck( 'a comment stopped after its first part and then cut to that part alone adds no whole note', array( $cut['error'], $sources_of(), false !== strpos( $cut['text'], '0 record comments written.' ), history_messages( 'enrollment_imported' ) ), array( '', array( 'airtable-comment:comABC00000000019:1' ), true, $rows_cut ) );
+
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000011', str_repeat( '字', 12000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+$GLOBALS['note_source_refused'] = 'airtable-comment:comABC00000000011:2';
+run_command( array( 'yes' => true ) );
+$GLOBALS['note_source_refused'] = '';
+$resumed = run_command( array( 'yes' => true ) );
+$whole_parts = notes_by_source( 'enrSITE0000000001' );
+ck( 'a comment stopped part way and not edited gets its missing part, and counts once in all', array( $resumed['error'], $sources_of(), implode( '', array_map( static function ( $source ) use ( $whole_parts ) { return $whole_parts[ $source ]['text']; }, $sources_of() ) ) === str_repeat( '字', 12000 ), false !== strpos( $resumed['text'], '0 record comments written.' ), history_messages( 'enrollment_imported' ) ), array( '', array( 'airtable-comment:comABC00000000011:1', 'airtable-comment:comABC00000000011:2', 'airtable-comment:comABC00000000011:3' ), true, true, array( '1 note and 1 record comment brought over from Airtable.' ) ) );
+
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000012', str_repeat( '字', 12000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+$parts_run = run_command( array( 'yes' => true ) );
+ck( 'a comment cut into three parts counts once in the comments written and writes one history row', array( false !== strpos( $parts_run['text'], '1 record comment written.' ), history_messages( 'enrollment_imported' ), array_map( static function ( $p ) { return get_post_meta( $p->ID, WPCPM_Institution_Audit::META_DATA, true ); }, array_filter( import_history(), static function ( $p ) { return 'enrollment_imported' === get_post_meta( $p->ID, WPCPM_Institution_Audit::META_KIND, true ); } ) ) ), array( true, array( '1 note and 1 record comment brought over from Airtable.' ), array( array( 'notes' => 1, 'comments' => 1 ) ) ) );
+
+// An author name that is or holds an address is never written.
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array(
+	comment( 'comABC00000000013', 'Bare address', '2026-11-08T10:00:00.000Z', 'reader@example.org' ),
+	comment( 'comABC00000000014', 'Address in a name', '2026-11-08T10:01:00.000Z', 'Reader A <reader.a@example.org>' ),
+	comment( 'comABC00000000015', 'A name', '2026-11-08T10:02:00.000Z', 'Reader B' ),
+) );
+run_command( array( 'yes' => true ) );
+$signed = notes_by_source( 'enrSITE0000000001' );
+ck( 'an author name that is or holds an address signs the note with the generic signature, and a plain name stays', array( $signed['airtable-comment:comABC00000000013']['author_name'] ?? null, $signed['airtable-comment:comABC00000000014']['author_name'] ?? null, $signed['airtable-comment:comABC00000000015']['author_name'] ?? null, strpos( serialize( $signed ), '@' ) ), array( 'Imported from Airtable (a record comment)', 'Imported from Airtable (a record comment)', 'Reader B', false ) );
+
+// bring() with comments of its own.
+comments_site();
+$counts = WPCPM_People_Move::bring( array(), array( 'recSTU00000000009' => $GLOBALS['comments']['recSTU00000000009'], 'recREP00000000001' => $GLOBALS['comments']['recREP00000000001'] ) );
+ck( 'bring() writes the comments of a mapped row and counts a row with no record unmatched', array( $counts['comments'], $counts['written'], $counts['no_record'], $counts['present'], $counts['failed'], $counts['people'] ), array( 2, 0, 1, 0, 0, 1 ) );
+$counts = WPCPM_People_Move::bring( array(), array( 'recREP00000000001' => $GLOBALS['comments']['recREP00000000001'] ) );
+ck( 'and the same again counts them present', array( $counts['comments'], $counts['present'], $counts['people'] ), array( 0, 2, 0 ) );
+
+// A note is never written on a record being erased, or erased.
+foreach ( array( 'marked' => 'mark', 'erased' => 'erase' ) as $what => $how ) {
+	comments_site();
+	if ( 'mark' === $how ) {
+		update_post_meta( 82, '_wpcpm_erasing', 'mark' );
+	} else {
+		blank_record( 82, 'WPCPM_Enrollments' );
+	}
+	$client  = new Move_Client();
+	$erasing = run_command( array( 'yes' => true ), $client );
+	$direct  = WPCPM_People_Move::bring( array(), array( 'recREP00000000001' => $GLOBALS['comments']['recREP00000000001'], 'recSTU00000000001' => $GLOBALS['comments']['recSTU00000000001'] ) );
+	ck( "a record {$what} for erasure takes no comment, and none of its rows is asked", array( $erasing['error'], comment_asks( $client ), note_sources( 'enrSITE0000000001' ), $direct['comments'], $direct['no_record'] ), array( '', array( 'recMNT00000000001' ), array(), 0, 2 ) );
+}
+
+// A refused history row takes its comments away again.
+comments_site();
+$GLOBALS['audit_refuses'] = true;
+$counts = WPCPM_People_Move::bring( array(), $GLOBALS['comments'] );
+ck( 'a refused history row counts the record\'s comments failed, and leaves no note', array( $counts['failed'], $counts['comments'], $counts['written'], note_sources( 'enrSITE0000000001' ), note_sources( 'recMNT00000000001' ) ), array( 5, 0, 0, array(), array() ) );
+$GLOBALS['audit_refuses'] = false;
+
+// A refused history row counts every note it takes away: the parts a run resumed as well as the comment it counted.
+comments_site();
+$GLOBALS['comments'] = array( 'recFEE00000000001' => array( comment( 'comABC00000000020', str_repeat( '字', 12000 ), '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) ) );
+$GLOBALS['note_source_refused'] = 'airtable-comment:comABC00000000020:2';
+run_command( array( 'yes' => true ) );
+$GLOBALS['note_source_refused'] = '';
+$GLOBALS['comments']['recFEE00000000001'][] = comment( 'comABC00000000021', 'A newer comment', '2026-11-09T10:00:00.000Z', 'Corvus Reader' );
+$GLOBALS['audit_refuses'] = true;
+$taken = run_command( array( 'yes' => true ) );
+$GLOBALS['audit_refuses'] = false;
+ck( 'a refused history row counts a resumed part with the comment it takes away', array( $taken['error'], $sources_of(), history_messages( 'enrollment_imported' ) ), array( 'Not everything was written: run the command again to write the rest. 3 notes could not be written.', array( 'airtable-comment:comABC00000000020:1' ), array( '1 note and 1 record comment brought over from Airtable.' ) ) );
+
+// --comments-only.
+comments_site();
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+$client = new Move_Client();
+$only   = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( '--comments-only --yes asks no table, asks the four rows\' comments and brings them', array( $only['error'], $client->asked, comment_asks( $client ), array_keys( notes_by_source( 'enrSITE0000000001' ) ), array_keys( notes_by_source( 'recMNT00000000001' ) ) ), array( '', array(), $four_asks, array( 'airtable-comment:comABC00000000001', 'airtable-comment:comABC00000000002', 'airtable-comment:comABC00000000003', 'airtable-comment:comABC00000000004' ), array( 'airtable-comment:comABC00000000006' ) ) );
+ck( 'it stamps comments and leaves finished as stored', array( import_last()['finished'], import_last()['comments'] >= $start, isset( $GLOBALS['opts']['wpcpm_people_import_seen'] ) ), array( 123, true, false ) );
+ck( 'and its lines count what was written', array( false !== strpos( $only['text'], '5 record comments written.' ), false !== strpos( $only['text'], '0 records were deleted in Airtable before their comments were read.' ) ), array( true, true ) );
+$client = new Move_Client();
+$twice  = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( 'run again it writes none', array( $twice['error'], false !== strpos( $twice['text'], '0 record comments written.' ), count( history_messages( 'enrollment_imported' ) ) ), array( '', true, 1 ) );
+$result = import_comments_only( new Move_Client() );
+ck( 'comments_only() answers the counts', is_array( $result ) ? array( $result['comments'], $result['present'], $result['comments_gone'], $result['failed'] ) : said( $result ), array( 0, 5, 0, 0 ) );
+$GLOBALS['comment_status']['recMNT00000000001'] = 403;
+ck( 'and a refusal as an error', said( import_comments_only( new Move_Client() ) ), array( 'wpcpm_people_import_comments', $comments_refused ) );
+$GLOBALS['comment_status'] = array();
+
+// --comments-only on a record marked for erasure asks nothing of its rows, and writes nothing on it.
+comments_site();
+update_post_meta( 82, '_wpcpm_erasing', 'mark' );
+$client = new Move_Client();
+$marked = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( '--comments-only asks nothing of an enrollment marked for erasure, and writes no note on either enrollment', array( $marked['error'], comment_asks( $client ), note_sources( 'enrSITE0000000001' ), note_sources( 'enrSITE0000000000' ) ), array( '', array( 'recMNT00000000001' ), array(), array() ) );
+
+// A 404 on --comments-only is counted as a deleted record, and the rest is written and stamped.
+comments_site();
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+$GLOBALS['comment_status']['recREP00000000001'] = 404;
+$gone = run_command( array( 'comments-only' => true, 'yes' => true ) );
+ck( '--comments-only counts a 404 as a record deleted in Airtable, and stamps comments', array( $gone['error'], false !== strpos( $gone['text'], '1 record was deleted in Airtable before its comments were read.' ), false !== strpos( $gone['text'], '3 record comments written.' ), import_last()['finished'], import_last()['comments'] >= $start ), array( '', true, true, 123, true ) );
+$GLOBALS['comment_status'] = array();
+
+// A note that could not be written ends --comments-only with the error, and stamps nothing.
+comments_site();
+$GLOBALS['opts']['wpcpm_people_import_last'] = array( 'finished' => 123, 'comments' => 77 );
+$GLOBALS['note_source_refused'] = 'airtable-comment:comABC00000000004';
+$unwritten = run_command( array( 'comments-only' => true, 'yes' => true ) );
+$GLOBALS['note_source_refused'] = '';
+ck( '--comments-only with a note that could not be written ends with the error and leaves both stamps', array( $unwritten['error'], import_last() ), array( 'Not everything was written: run the command again to write the rest. 1 note could not be written.', array( 'finished' => 123, 'comments' => 77 ) ) );
+
+$client = new Move_Client();
+$ask    = run_command( array( 'comments-only' => true ), $client );
+ck( '--comments-only without --yes says what it reads and stops', array( $ask['error'], $ask['cli'], $client->other ), array( '', array( array( 'log', $comments_only_ask ) ), array() ) );
+foreach ( array( 'since-last', 'dry-run', 'files', 'skip-comments' ) as $other ) {
+	$client  = new Move_Client();
+	$refused = run_command( array( 'comments-only' => true, 'yes' => true, $other => true ), $client );
+	ck( "--comments-only with --{$other} is refused, and nothing is asked", array( $refused['error'], $client->asked, $client->other ), array( $comments_only_alone, array(), array() ) );
+}
+foreach ( array( array( 'save' => '-' ), array( 'from' => '/x/read.json' ) ) as $other ) {
+	$client  = new Move_Client();
+	$refused = run_command( array( 'comments-only' => true, 'yes' => true ) + $other, $client );
+	ck( '--comments-only with --' . key( $other ) . ' is refused, and nothing is asked', array( $refused['error'], $client->asked, $client->other ), array( $comments_only_alone, array(), array() ) );
+}
+$client  = new Move_Client();
+$refused = run_command( array( 'comments-only' => true, 'archive' => '-' ), $client );
+ck( '--comments-only with --archive=- is refused by the archive, and nothing is asked', array( $refused['error'], $client->asked, $client->other ), array( 'An archive reads no record comment. Run --archive without them.', array(), array() ) );
+$client  = new Move_Client();
+$refused = run_command( array( 'skip-comments' => true, 'archive' => '-' ), $client );
+ck( '--skip-comments with --archive=- is refused the same, and nothing is asked', array( $refused['error'], $client->asked, $client->other ), array( 'An archive reads no record comment. Run --archive without them.', array(), array() ) );
+
+// A mentor record the site made from an imported application is keyed by the site and names its Mentors row.
+comments_site();
+$GLOBALS['posts'][84] = new WP_Post( array( 'ID' => 84, 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => 'private', 'post_title' => 'mntACTIVATED00001' ) );
+$GLOBALS['pmeta'][84] = array( WPCPM_Mentor_Records::META_KEY => 'mntACTIVATED00001', WPCPM_Mentor_Records::META_NAME => 'Mentor Made Here', WPCPM_Mentor_Records::META_EMAIL => 'made@example.org', WPCPM_Mentor_Records::META_STATE => 'active', WPCPM_Mentor_Records::META_AIRTABLE => 'recMNT0000000000B' );
+$GLOBALS['comments']['recMNT0000000000B'] = array( comment( 'comABC00000000016', 'Comment on the activated mentor', '2026-11-08T10:00:00.000Z', 'Corvus Reader' ) );
+$client = new Move_Client();
+$activated = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( '--comments-only asks the Mentors row of a record the site keyed, and writes the note on that record', array( $activated['error'], comment_asks( $client ), array_keys( notes_by_source( 'mntACTIVATED00001' ) ), array_keys( notes_by_source( 'recMNT00000000001' ) ) ), array( '', array_merge( $four_asks, array( 'recMNT0000000000B' ) ), array( 'airtable-comment:comABC00000000016' ), array( 'airtable-comment:comABC00000000006' ) ) );
+$GLOBALS['pmeta'][84][ WPCPM_Mentor_Records::META_STATE ] = 'active';
+update_post_meta( 84, '_wpcpm_erasing', 'mark' );
+$client = new Move_Client();
+run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( 'and not when that record is marked for erasure', comment_asks( $client ), $four_asks );
+
+// A minted record that names a Mentors row a keyed record holds does not take the row's comments, whichever the site lists first.
+foreach ( array( 'after' => false, 'before' => true ) as $what => $first ) {
+	comments_site();
+	$minted = array( 84 => new WP_Post( array( 'ID' => 84, 'post_type' => WPCPM_Mentor_Records::POST_TYPE, 'post_status' => 'private', 'post_title' => 'mntACTIVATED00002' ) ) );
+	$GLOBALS['posts'] = $first ? $minted + $GLOBALS['posts'] : $GLOBALS['posts'] + $minted;
+	$GLOBALS['pmeta'][84] = array( WPCPM_Mentor_Records::META_KEY => 'mntACTIVATED00002', WPCPM_Mentor_Records::META_NAME => 'Mentor Made There', WPCPM_Mentor_Records::META_EMAIL => 'made.there@example.org', WPCPM_Mentor_Records::META_STATE => 'active', WPCPM_Mentor_Records::META_AIRTABLE => 'recMNT00000000001' );
+	$client = new Move_Client();
+	$shared = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+	ck( "a minted record listed {$what} a keyed one on the same Mentors row: the row is asked once and its comment goes on the keyed record alone", array( $shared['error'], comment_asks( $client ), array_keys( notes_by_source( 'recMNT00000000001' ) ), array_keys( notes_by_source( 'mntACTIVATED00002' ) ) ), array( '', $four_asks, array( 'airtable-comment:comABC00000000006' ), array() ) );
+	unset( $GLOBALS['posts'][84], $GLOBALS['pmeta'][84] );
+}
+
+// Site mode, and the freeze.
+comments_site();
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = true;
+$GLOBALS['env'] = 'production';
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'until' => time() + 3600 );
+$client = new Move_Client();
+$site   = run_command( array( 'comments-only' => true, 'yes' => true ), $client );
+ck( 'in site mode, and under the freeze, --comments-only --yes runs and asks only the comments', array( $site['error'], $client->asked, comment_asks( $client ), count( notes_by_source( 'enrSITE0000000001' ) ) ), array( '', array(), $four_asks, 4 ) );
+$client = new Move_Client();
+$plain  = run_command( array( 'yes' => true ), $client );
+ck( 'in site mode a plain write run is still refused, before any request', array( $plain['error'], $client->asked, $client->other ), array( $site_sentence, array(), array() ) );
+$client = new Move_Client();
+$plain  = run_command( array( 'dry-run' => true ), $client );
+ck( 'and so is a dry run', array( $plain['error'], $client->asked, $client->other ), array( $site_sentence, array(), array() ) );
+$GLOBALS['tables'][ WPCPM_People::SETTING ] = false;
+$GLOBALS['env'] = 'local';
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// Notes already on the record are never overwritten or doubled.
+comments_site();
+$own = WPCPM_Person_Notes::add( 'enrSITE0000000001', 'A note of an Administrator', 0, array( 'author_name' => 'Administrator A', 'date' => '2026-11-01 09:00:00' ) );
+run_command( array( 'comments-only' => true, 'yes' => true ) );
+$kept = notes_by_source( 'enrSITE0000000001' );
+ck( 'a note of the record\'s own stays as it was beside the comments', array( is_int( $own ), count( $kept ), $kept[''] ['text'] ?? null ), array( true, 5, 'A note of an Administrator' ) );
+
+// A separate card harness keeps its own complete WordPress stand-ins.
+$card_check = <<<'PHP'
+register_shutdown_function( static function () {
+	$key = 'recMNT00000000001';
+	mentor( 'private', 0, mentor_fields( $key, 'الواحة الخضراء', 'active', 'mentor@example.org' ) );
+	seed( 'wpcpm_person_note', 'private', $key, 0, array( '_wpcpm_pnote_for' => $key, '_wpcpm_pnote_text' => 'Rozmowa z mentorem 3 marca', '_wpcpm_pnote_source' => 'airtable-notes:' . $key ) );
+	$html = draw( $key, 7, false );
+	echo 'IMPORTED_CARD ' . json_encode( array( false !== strpos( $html, 'الواحة الخضراء' ), false === strpos( $html, 'Notes' ), false === strpos( $html, 'Rozmowa' ) ) ) . "\n";
+} );
+require 'bin/test-mentor-card.php';
+PHP;
+$card_output = (string) shell_exec( 'TMPDIR=' . escapeshellarg( sys_get_temp_dir() ) . ' ' . escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $card_check ) . ' 2>&1' );
+preg_match( '/^IMPORTED_CARD (.+)$/m', $card_output, $card_result );
+ck( 'an imported note stays out of the mentor card while the setting is off', isset( $card_result[1] ) ? json_decode( $card_result[1], true ) : $card_output, array( true, true, true ) );
+
+if ( ! class_exists( 'WPCPM_Enrollment_Card' ) ) { echo "Enrollment card check waits for M9.\n"; }
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

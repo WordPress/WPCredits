@@ -564,6 +564,7 @@ Once the site keeps the record, the sync no longer reads the Institutions table,
 
 - A mentor assigned in Airtable reaches the site at the next students sync.
 - Closing the row does nothing in Airtable. It only says the request is dealt with.
+- Since 1.123.119, once the site keeps the record, a school's list that held students back or could not enroll them raises one request on the **Requests from institutions** card, about the list and no student. The list's rows give each student's line, name, address and why, for the Administrator who writes to the school. Close it with **Mark as handled** or **Decline**. A new request comes only when the list holds back or fails more students than the closed ones kept.
 
 ### Open a school's Institution Dashboard
 

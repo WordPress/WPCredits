@@ -45,6 +45,17 @@ class WPCPM_CLI {
 	public function sync_mentors( $args, $assoc_args ) {
 		unset( $args );
 
+		// Once the site keeps the record the sync reads nothing, its dry run included: the site's sentence, asked before
+		// the freeze as the sync asks it.
+		if ( class_exists( 'WPCPM_Students_Sync' ) && WPCPM_Students_Sync::site_mode() ) {
+			WP_CLI::error( WPCPM_Students_Sync::site_read_line() );
+		}
+
+		// While the record is frozen for the move the sync reads nothing, its dry run included: the Sync tab's line.
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			WP_CLI::error( WPCPM_People_Freeze::sync_line() );
+		}
+
 		if ( ! empty( $assoc_args['dry-run'] ) ) {
 			$this->dry_run();
 
@@ -552,9 +563,13 @@ class WPCPM_CLI {
 	 *
 	 * Reads every row of Students, Students Reports, Feedback and Mentors, with the columns the record takes and the
 	 * mentor application's answers, and plans an application for each Mentors row at Vetted - positive that has none
-	 * on the site. In this release nothing it plans is written on the live site: every run there is a dry run, and a
-	 * run that writes is for a rehearsal copy. It sends no email, makes no account and writes nothing to Airtable.
-	 * No held column, no certificate code and no record comment is read.
+	 * on the site. While the site does not yet keep the record, a run that writes puts each planned application on the
+	 * site once, on the live site as on a copy, and, from a read of Airtable rather than of a saved file, the records'
+	 * Notes cells and, unless --skip-comments, the record comments. A written application waits: no queue, feed,
+	 * checker or lapse reaches it until the switch. The Notes cells and the record comments come with the site's
+	 * privacy tools, and none is read without them. Once the site keeps the record, only --comments-only writes, and
+	 * only the record comments. The held columns are read only by --archive=- --held. No certificate code is read, no
+	 * email is sent, no account is made and nothing is written to Airtable.
 	 *
 	 * ## OPTIONS
 	 *
@@ -577,8 +592,21 @@ class WPCPM_CLI {
 	 * : Read a file --save wrote, instead of Airtable.
 	 *
 	 * [--archive=<file>]
-	 * : A run of its own, with no other option: write the private archive of what does not come over, rows only and
-	 * no file's bytes. With - it goes to standard output, and nothing is left on the server's disk.
+	 * : A run of its own, with no other option but --held: write the private archive of what does not come over, rows
+	 * only and no file's bytes. With - it goes to standard output, and nothing is left on the server's disk.
+	 *
+	 * [--held]
+	 * : With --archive=- alone, keep the held columns in the archive, on standard output only, while the site's
+	 * privacy tools are loaded.
+	 *
+	 * [--skip-comments]
+	 * : Leave the record comments unread, for a token without the data.recordComments:read scope. A later run
+	 * without it brings them over.
+	 *
+	 * [--comments-only]
+	 * : A run of its own, with --yes alone: read the record comments of every record the site holds once more, and
+	 * bring over the ones not here yet. It reads no table, and it is the one run that works once the site keeps the
+	 * record.
 	 *
 	 * [--yes]
 	 * : Write without asking first.
@@ -589,6 +617,7 @@ class WPCPM_CLI {
 	 *     wp wpcredits people_import --dry-run --save=-
 	 *     wp wpcredits people_import --from="$HOME/Projects/wpcredits-airtable-exit/people-read.json" --yes
 	 *     wp wpcredits people_import --archive=-
+	 *     wp wpcredits people_import --comments-only --yes
 	 *
 	 * @param array $args       Positional arguments.
 	 * @param array $assoc_args Associative arguments.
@@ -622,6 +651,227 @@ class WPCPM_CLI {
 	}
 
 	/**
+	 * Print what the site still owes Airtable before the freeze, and with --write write every waiting or failed registration now.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--write]
+	 * : Write every waiting or failed registration to Airtable now.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_owed
+	 *     wp wpcredits people_owed --write
+	 *
+	 * @subcommand people_owed
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_owed( $args, $assoc_args ) {
+		WPCPM_People_Owed::command( $args, $assoc_args );
+	}
+
+	/**
+	 * Freeze the students' and mentors' record for the move, move the time the freeze ends, or lift it.
+	 *
+	 * While the record is frozen, every save of a student's or a mentor's row waits, with what was typed kept, and
+	 * neither sync runs; everything can still be read. The freeze never lifts by itself at its time: only off, the
+	 * switch's last step or its abandon ends it. It is refused while a sync is running. Its time can be moved once, by
+	 * 30 minutes at most. Run it with --user, so the history names who froze the record.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <on|off>
+	 * : on freezes the record, or moves the time a freeze ends; off lifts it.
+	 *
+	 * [--until=<datetime>]
+	 * : With on: the time the freeze is planned to end, in UTC, as "2026-12-28 02:00".
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_freeze on --until="2026-12-28 02:00"
+	 *     wp wpcredits people_freeze off
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_freeze( $args, $assoc_args ) {
+		WPCPM_People_Freeze::command( (array) $args, (array) $assoc_args );
+	}
+
+	/**
+	 * Print every change the site made to the students' and mentors' record since a time, as CSV, for typing into Airtable after a way back.
+	 *
+	 * ## OPTIONS
+	 *
+	 * --since=<time>
+	 * : The time to list from, in UTC, as "2026-12-28 02:00", or a Unix time.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_changes --since="2026-12-28 02:00" > changes.csv
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_changes( $args, $assoc_args ) {
+		WPCPM_People_Changes::command( (array) $args, (array) $assoc_args );
+	}
+
+	/**
+	 * Write a track's certificate rule into its stored definition and its published copy, or take it away. The rule is read from standard input as JSON. Nothing is published or compiled.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <track>
+	 * : The track's key.
+	 *
+	 * [--remove]
+	 * : Take the track's rule away. Nothing is read from standard input.
+	 *
+	 * [--dry-run]
+	 * : Check the rule and print what would be written or removed, writing nothing.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits track_certificate track-a < rule.json
+	 *     wp wpcredits track_certificate track-a --dry-run < rule.json
+	 *     wp wpcredits track_certificate track-a --remove
+	 *     wp wpcredits track_certificate track-a --remove --dry-run
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function track_certificate( $args, $assoc_args ) {
+		WPCPM_Track_Store::certificate_command( $args, $assoc_args );
+	}
+
+	/**
+	 * Keep a track's certificate code, sealed.
+	 *
+	 * Give the track's key as the one argument and the code on standard input, for example: wp wpcredits certificate_code track-a < code.txt. The code is never taken from an argument or an option, so it stays out of the shell's history, and nothing typed after the track's key is printed back. This command declares no options on purpose: WP-CLI then checks none and prompts for none, so it cannot print what was typed.
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function certificate_code( $args, $assoc_args ) {
+		WPCPM_Certificate_Codes::command( $args, $assoc_args );
+	}
+
+	/**
+	 * Rebuild every view of the students' and mentors' record from the record, once the site keeps it.
+	 *
+	 * Writes again, from the record, the list the Students and Mentors views read, every school's roster, the mentor
+	 * directory and the sponsorship list, every mentor's list of students, and each student's and mentor's account
+	 * keys. Run it when a view says something the record does not. It changes no record and no role, sends no email,
+	 * asks Airtable nothing and fetches no profile. It prints counts only: no name, no address and no key.
+	 * Cleared counts the accounts that held a student's or a mentor's keys and hold no record of that kind any more:
+	 * their keys are taken away and they are marked inactive. A change saved while it runs is put right at its end, for each
+	 * person the history names: that reads the record afresh only where the site's object cache lets this run forget
+	 * what it read (`wp_cache_flush_runtime()`). On the live site one run makes some 20,000 to 36,000 database queries
+	 * and takes some 10 to 40 seconds. Before the site keeps the record it writes nothing.
+	 *
+	 * ## OPTIONS
+	 *
+	 * --rebuild
+	 * : Rebuild every view. Without --yes it says what it would do and writes nothing.
+	 *
+	 * [--yes]
+	 * : Write the views.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_views --rebuild
+	 *     wp wpcredits people_views --rebuild --yes
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_views( $args, $assoc_args ) {
+		WPCPM_People_Views::command( (array) $args, (array) $assoc_args );
+	}
+
+	/**
+	 * Move the students' and mentors' record from Airtable to the site, on the day of the move, with the record frozen.
+	 *
+	 * Prints the Airtable steps of the day first. Then it runs the move in eight steps, in order: it compares the site's
+	 * record with Airtable once more, writing nothing, and asks every condition of the move; it rebuilds the views and
+	 * the accounts' keys from the record; it retires the Airtable tools; and in its seventh step the site starts keeping
+	 * the record. Each step is stamped when it ends. When a step is refused, or the run is stopped, nothing after it
+	 * runs: run the command again and it goes on from the first step not stamped, never doing a stamped step twice. It
+	 * prints one line a step, counts only: no name, no address and no key. It writes nothing to Airtable. Only its last
+	 * step sends email: it lifts the freeze and, once for each registration made during it, emails Administrators that a
+	 * student registered and the student that the registration arrived (or was registered already). Run it with --user,
+	 * so the steps and the history name who made the move.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Print every condition of the move as it stands now, met or not, and how many accounts' keys the move would
+	 * clear. Nothing is compared with Airtable and nothing is written.
+	 *
+	 * [--abandon]
+	 * : Give the sitting up before the site keeps the record: it undoes the steps made so far, lifts the freeze, and
+	 * sends the registered already email to each student the sitting filed so with nothing sent. It prints counts and
+	 * post IDs only. Run it with --user. Given with --dry-run, nothing is abandoned: it says what an abandon would do,
+	 * and writes nothing.
+	 *
+	 * [--yes]
+	 * : Confirm that the Airtable steps it prints first are done. Without it the move does not go past its first step.
+	 *
+	 * [--stop-after=<step>]
+	 * : On a rehearsal copy only: stop once this step (1 to 8) is done, to run the command again from the next one.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_switch --dry-run
+	 *     wp wpcredits people_switch --yes --user=<login>
+	 *     wp wpcredits people_switch --abandon --user=<login>
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_switch( $args, $assoc_args ) {
+		// An option it does not take is said before the client is built, so a site without Airtable hears the same.
+		$refused = WPCPM_People_Switch::options_refusal( (array) $args, (array) $assoc_args );
+
+		if ( '' !== $refused ) {
+			WP_CLI::error( $refused );
+		}
+
+		WPCPM_People_Switch::command( (array) $args, (array) $assoc_args, isset( $assoc_args['dry-run'] ) || isset( $assoc_args['abandon'] ) ? null : $this->seed_client() );
+	}
+
+	/**
+	 * List the accounts kept on the way back, or clear their stamp.
+	 *
+	 * When the students' and mentors' record is turned back to Airtable, every account changed on the site after the
+	 * move is stamped as kept: neither sync takes its role, its school or its list of students. This prints one account
+	 * ID a line, then how many. It prints IDs only: no login, no name and no address.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--clear]
+	 * : Clear the stamp of every kept account, so the next sync treats each as any other and may take a role away.
+	 * Without --yes it says what it would do, and clears nothing.
+	 *
+	 * [--yes]
+	 * : With --clear: clear the stamps.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp wpcredits people_kept
+	 *     wp wpcredits people_kept --clear --yes
+	 *
+	 * @param array $args       Positional arguments.
+	 * @param array $assoc_args Associative arguments.
+	 */
+	public function people_kept( $args, $assoc_args ) {
+		WPCPM_People_Switch::kept_command( (array) $args, (array) $assoc_args );
+	}
+
+	/**
 	 * Fill the site's own record of students and mentors from Airtable, both groups to the end, in one go.
 	 *
 	 * Reads every row of the Students, Students Reports, Feedback and Mentors tables, writes the site's own record of
@@ -649,6 +899,13 @@ class WPCPM_CLI {
 	 */
 	public function people_fill( $args, $assoc_args ) {
 		unset( $args );
+
+		// Once the site keeps the record the command reads nothing, a removal as much as a fill: the site's sentence,
+		// before a client is built, so it comes before "Airtable is not configured." (`WPCPM_People_Fill::run()` refuses
+		// the same for any other caller).
+		if ( class_exists( 'WPCPM_Students_Sync' ) && WPCPM_Students_Sync::site_mode() ) {
+			WP_CLI::error( WPCPM_Students_Sync::site_read_line() );
+		}
 
 		// --remove given selects the removal whatever its value: an empty key is refused, never a fill (fix round 1).
 		$summary = isset( $assoc_args['remove'] )
@@ -1166,6 +1423,27 @@ class WPCPM_CLI {
 			$changes = array( $key => $value );
 		}
 
+		// A way back to Airtable cut short after it turned the setting off, or the setting turned off outside the switch
+		// once the switch turned it on, is finished from here: the setting is already off, and only the switch's `off()`
+		// writes the way back's row and puts its registrations back. A dry run says which, and that it would be finished.
+		if ( 'people_on_site' === $key && false === $value && $value === $before && ( WPCPM_People_Switch::cut_short() || WPCPM_People_Switch::turned_off_outside() ) ) {
+			if ( $dry ) {
+				$outside = ! WPCPM_People_Switch::cut_short();
+
+				WP_CLI::log(
+					$outside
+						? __( 'Dry run: the setting was turned off outside the switch; the way back would be finished. Nothing was written.', 'wpcredits-program-manager' )
+						: __( 'Dry run: an earlier way back was cut short; it would be finished. Nothing was written.', 'wpcredits-program-manager' )
+				);
+
+				return;
+			}
+
+			$this->finish_people_way_back( $key, $was );
+
+			return;
+		}
+
 		if ( $value === $before ) {
 			WP_CLI::log( sprintf( '%1$s is already %2$s. Nothing was written.', $key, $was ) );
 
@@ -1177,6 +1455,15 @@ class WPCPM_CLI {
 		// guard's own sentence; a change empties the index changes owed first; back to Airtable with copies owed warns.
 		if ( 'institutions_on_site' === $key ) {
 			$this->set_record_switch( (bool) $value, $was, $dry );
+
+			return;
+		}
+
+		// The switch of the students' and mentors' record goes through its one way of changing it, as the settings
+		// screen's save does (`WPCPM_People_Switch::change()`): on is refused with the sentence that names the switch's
+		// command, and off runs the way back.
+		if ( 'people_on_site' === $key ) {
+			$this->set_people_switch( (bool) $value, $was, $dry );
 
 			return;
 		}
@@ -1253,6 +1540,142 @@ class WPCPM_CLI {
 		if ( '' !== $out['warning'] ) {
 			WP_CLI::warning( $out['warning'] );
 		}
+	}
+
+	/**
+	 * `setting set people_on_site`, the value already known to differ from the one stored. A turn off runs the way back,
+	 * `WPCPM_People_Switch::off()`, and says after the change how many accounts it kept and how many registrations it
+	 * put back to waiting, then what else it said (made between the switch's steps 7 and 8: the registered already
+	 * emails and the freeze), and, when the setting went off but the way back is not finished, why, as the error. When
+	 * the switch marks its answer as nothing owed (`owed` false: another request's way back ended since this one read
+	 * the setting on), it says the setting is already off and that nothing was written, as `finish_people_way_back()`
+	 * does. A turn on goes through `WPCPM_People_Switch::change()`, which always refuses it, since
+	 * `wp wpcredits people_switch` does that: its sentence is the error, nothing stored. A dry run of a turn off says what
+	 * would change and runs nothing.
+	 *
+	 * @param bool   $to  The value typed.
+	 * @param string $was The stored value, as `setting_shown()` says it.
+	 * @param bool   $dry Whether this is a dry run.
+	 */
+	private function set_people_switch( $to, $was, $dry ) {
+		// The way back itself, through the switch's one way off, so what it did is said after the change.
+		if ( ! $to && ! $dry ) {
+			$back = WPCPM_People_Switch::off( get_current_user_id() );
+
+			if ( is_wp_error( $back ) ) {
+				WP_CLI::error( $back->get_error_message() );
+			}
+
+			// Another request's way back ended since this one read the setting on: the switch found nothing owed under
+			// its lock and did nothing, so this call claims no change.
+			if ( isset( $back['owed'] ) && false === $back['owed'] ) {
+				WP_CLI::log( sprintf( '%1$s is already %2$s. Nothing was written.', 'people_on_site', 'off' ) );
+
+				return;
+			}
+
+			WP_CLI::success( sprintf( 'Changed %1$s from %2$s to %3$s.', 'people_on_site', $was, $this->setting_shown( 'people_on_site', WPCPM_People::on_site() ) ) );
+			/* translators: %d: how many accounts the way back stamped as kept. */
+			WP_CLI::log( sprintf( _n( 'Account kept by this way back: %d.', 'Accounts kept by this way back: %d.', (int) $back['kept'], 'wpcredits-program-manager' ), (int) $back['kept'] ) );
+			$this->say_registrations_back( (int) $back['registrations'] );
+			$this->say_way_back_rest( $back );
+
+			return;
+		}
+
+		// The way back has turned the setting off by the time the store is called, and the command stores nothing else:
+		// the store reads the setting as it is.
+		$out = WPCPM_People_Switch::change(
+			$to,
+			static function () {
+				return WPCPM_People::on_site();
+			},
+			$dry
+		);
+
+		if ( $out['refusal'] instanceof WP_Error ) {
+			WP_CLI::error( $out['refusal']->get_error_message() );
+		}
+
+		if ( $dry ) {
+			WP_CLI::log( sprintf( 'Dry run: %1$s would change from %2$s to %3$s. Nothing was written.', 'people_on_site', $was, $this->setting_shown( 'people_on_site', $to ) ) );
+
+			return;
+		}
+
+		WP_CLI::success( sprintf( 'Changed %1$s from %2$s to %3$s.', 'people_on_site', $was, $this->setting_shown( 'people_on_site', (bool) $out['stored'] ) ) );
+	}
+
+	/**
+	 * `setting set people_on_site off` while the setting is off and a way back was cut short after turning it off, or
+	 * the setting was turned off outside the switch once the switch turned it on: the switch's `off()` finishes it (its
+	 * row, its registrations, and between the switch's steps 7 and 8 its emails and the freeze), and the command says
+	 * so; a setting turned off outside the switch was given no way back before, so this call kept its accounts, and
+	 * says how many. Stopped again before the end, it says what it did and then why, as the error.
+	 *
+	 * Whether one is still owed is the switch's to say, from what it reads under its lock: another request may have
+	 * finished the way back since the command's check. The switch then marks its answer (`owed` false), and the command
+	 * says what it says of any setting already off, claiming nothing. Zeros alone cannot tell this apart, since a way
+	 * back that kept no account and put none back answers zeros too.
+	 *
+	 * @param string $key The setting, as typed.
+	 * @param string $was The stored value, as `setting_shown()` says it.
+	 */
+	private function finish_people_way_back( $key, $was ) {
+		$outside = ! WPCPM_People_Switch::cut_short();
+		$back    = WPCPM_People_Switch::off( get_current_user_id() );
+
+		if ( is_wp_error( $back ) ) {
+			WP_CLI::error( $back->get_error_message() );
+		}
+
+		if ( isset( $back['owed'] ) && false === $back['owed'] ) {
+			WP_CLI::log( sprintf( '%1$s is already %2$s. Nothing was written.', $key, $was ) );
+
+			return;
+		}
+
+		if ( ! $back['stopped'] instanceof WP_Error ) {
+			WP_CLI::log(
+				$outside
+					? __( 'The setting was turned off outside the switch. The way back is finished now.', 'wpcredits-program-manager' )
+					: __( 'An earlier way back was cut short. It is finished now.', 'wpcredits-program-manager' )
+			);
+		}
+
+		if ( $outside ) {
+			/* translators: %d: how many accounts the way back stamped as kept. */
+			WP_CLI::log( sprintf( _n( 'Account kept by this way back: %d.', 'Accounts kept by this way back: %d.', (int) $back['kept'], 'wpcredits-program-manager' ), (int) $back['kept'] ) );
+		}
+
+		$this->say_registrations_back( (int) $back['registrations'] );
+		$this->say_way_back_rest( $back );
+	}
+
+	/**
+	 * What a way back said after its two counts, each on a line, then why it is not finished, as the error, when it
+	 * stopped before its end.
+	 *
+	 * @param array $back `WPCPM_People_Switch::off()`'s answer.
+	 */
+	private function say_way_back_rest( array $back ) {
+		foreach ( $back['lines'] as $line ) {
+			WP_CLI::log( $line );
+		}
+
+		if ( $back['stopped'] instanceof WP_Error ) {
+			WP_CLI::error( $back['stopped']->get_error_message() );
+		}
+	}
+
+	/**
+	 * How many registrations a way back put back to waiting, said whatever the number.
+	 *
+	 * @param int $count The registrations.
+	 */
+	private function say_registrations_back( $count ) {
+		/* translators: %d: how many registrations went back to waiting. */
+		WP_CLI::log( sprintf( _n( 'Registration put back to waiting: %d.', 'Registrations put back to waiting: %d.', $count, 'wpcredits-program-manager' ), $count ) );
 	}
 
 	/**

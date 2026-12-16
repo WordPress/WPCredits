@@ -32,12 +32,16 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   address, username). A record waiting for graduation against a copy still on its track, with no stamp, is a case
  *   of its own (`pending_not_shown`, not blocking). Not compared, and counted: `not_read_today` (the followed status
  *   is on neither of the mentors sync's two lists), `no_enrollment` (listed, not blocking, item 101), `record_only`
- *   (accounts only the record would give a program row, item 114). The roster: rows paired by `record_id` across the
- *   schools, today's side filtered through `WPCPM_Roster_Index::NEVER_SHOWN`; blocking a row on one side only and the
- *   pair's school, tutor and dates; counted the name, the username, the status by its state (not for a pair the plan
- *   lists as `status_disagree`), `email_key`, `mentor_name` (only when the record's mentor has a live record) and
- *   `reports` by its first row; `has_mentor` is `mentor_link_disagrees`, not blocking. The counts by state, like with
- *   like (item 113).
+ *   (accounts only the record would give a program row, item 114). The roster: rows paired by the Students row they
+ *   came from across the schools (a record row, filed by its enrollment's key, by its enrollment's Students ID; of
+ *   two enrollments from one Students row, the one on the base row's school and in its state, else the current one,
+ *   and, when a base row is paired, the other a row only the record shows, `second_enrollment`, not blocking; one
+ *   the plan names in a `two_posts` row is left to that row), today's side filtered through
+ *   `WPCPM_Roster_Index::NEVER_SHOWN`; blocking any other row on one side only and the pair's school, tutor and
+ *   dates; counted the name, the username, the status by its state (not for a pair the plan lists as
+ *   `status_disagree`), `email_key`, `mentor_name` (only when the record's mentor has a live record) and `reports` by
+ *   its first row; `has_mentor` is `mentor_link_disagrees`, not blocking. The counts by state, like with like (item
+ *   113).
  * - **The mentors group:** each mentor account, paired by key: the key, the account, the state, the address, the
  *   list student by student (a key on one side only or a past flag that differs is one difference, `mentees:<key>`,
  *   a copy's key through `find_by_key()`'s rule), and the two counts as whole numbers, compared only while the two
@@ -93,6 +97,12 @@ final class WPCPM_People_Parity {
 	/** The record waits for graduation and the site does not show it yet (no pending stamp on the account). */
 	private const CASE_PENDING = 'pending_not_shown';
 
+	/**
+	 * A roster row only the record shows because it is a second enrollment of a Students row whose base row shows
+	 * the other: the Students table holds one program per row, so nothing in Airtable can be corrected.
+	 */
+	private const CASE_SECOND_ENROLLMENT = 'second_enrollment';
+
 	/** The account keys the comparison reads (`WPCPM_Students_Sync::META_PROGRAM`, `META_MENTOR`, `META_INSTITUTION`). */
 	private const KEY_PROGRAM     = 'wpcpm_student_program';
 	private const KEY_MENTOR      = 'wpcpm_student_mentor';
@@ -109,7 +119,7 @@ final class WPCPM_People_Parity {
 	private const ROW_FIELDS = array( 'start', 'end', 'institution', 'tutor', 'dates' );
 
 	/** The cases whose key the counts-only lines may print: the fill's (4.9, section 11) and this class's. */
-	private const KNOWN_CASES = array( 'several_rows', 'cannot_pair', 'past_take', 'two_current', 'adoption_blocked', 'same_person', 'two_usernames', 'no_account', 'feedback_no_course', 'feedback_no_student', 'broken_link', 'status_disagree', 'unknown_status', 'duplicated', 'no_track', 'application_exists', 'gone', 'code_differs', 'link_disagrees', 'answers_differ', 'several_mentors', 'several_feedback', 'no_address', 'two_codes', 'two_posts', 'not_written', 'no_enrollment', 'mentor_link_disagrees', 'not_compared', 'fill_incomplete', 'pending_not_shown', 'link_other_address', 'duplicated_recorded', 'institution_disagree' );
+	private const KNOWN_CASES = array( 'several_rows', 'cannot_pair', 'past_take', 'two_current', 'adoption_blocked', 'same_person', 'two_usernames', 'no_account', 'feedback_no_course', 'feedback_no_student', 'broken_link', 'status_disagree', 'unknown_status', 'duplicated', 'no_track', 'application_exists', 'gone', 'code_differs', 'link_disagrees', 'answers_differ', 'several_mentors', 'several_feedback', 'no_address', 'two_codes', 'two_posts', 'not_written', 'no_enrollment', 'mentor_link_disagrees', 'not_compared', 'fill_incomplete', 'pending_not_shown', 'link_other_address', 'duplicated_recorded', 'institution_disagree', 'second_enrollment' );
 
 	/** The comparison's counts of each group, in their order. */
 	private const COUNTS = array(
@@ -186,7 +196,7 @@ final class WPCPM_People_Parity {
 
 				if ( 'students' === $group ) {
 					self::compare_students( $work, $index );
-					self::compare_rosters( $work, self::disagreeing( $problems ) );
+					self::compare_rosters( $work, $index, self::disagreeing( $problems ), self::stale( $problems ) );
 				} else {
 					self::compare_mentors( $work, $index );
 				}
@@ -610,16 +620,33 @@ final class WPCPM_People_Parity {
 	}
 
 	/**
-	 * Every school's roster: rows paired by `record_id` across the schools, the copies filtered as every reader
-	 * filters them today.
+	 * Every school's roster: rows paired by the Students row they came from, across the schools, the copies filtered
+	 * as every reader filters them today.
 	 *
 	 * The schools are those the copies' counts name (`write_all()` keeps one entry for every school it wrote rows
 	 * for) and those the record files rows under; each school's copy is one option read.
 	 *
+	 * **A pair is named by its Students ID.** The copies file a row by its Students record ID; the record files one
+	 * row per enrollment, by the enrollment's key. A record row is paired by the Students ID its enrollment stores,
+	 * read from the enrollment and not from the row (by its own key for an enrollment with no Students row), so a
+	 * pair and its differences are named as they were while the record filed its rows by Students ID too.
+	 *
+	 * **Two enrollments from one Students row** (a second program the base made by switching that row): the base's
+	 * row shows one of them, at one school and in one state. It is paired with the record row on that school and in
+	 * that state, else on that school, else in that state; of rows alike, and with no base row, the current one, then
+	 * the later start, then the newer post (`paired_row()`). When the base's row is paired with one of them, every
+	 * other row of that Students row is a row only the record shows, named by its enrollment's key, and good to know
+	 * (`second_enrollment`), not blocking: the Students table holds one program per row, so nothing in Airtable can be
+	 * corrected. A record the plan names in a `two_posts` row (a stale post, which an Administrator removes) is carried
+	 * by that row alone: no row, no answer and no count here. A row only the record shows for any other reason still
+	 * blocks, each row of a Students row the base holds no row of among them.
+	 *
 	 * @param array $work        The comparison being built.
+	 * @param array $index       `index()`: each live enrollment's Airtable IDs and list view row.
 	 * @param array $disagreeing Students record IDs the plan lists as `status_disagree` => true.
+	 * @param array $stale       The records' keys the plan names in its `two_posts` rows => true.
 	 */
-	private static function compare_rosters( array &$work, array $disagreeing ) {
+	private static function compare_rosters( array &$work, array $index, array $disagreeing, array $stale = array() ) {
 		$tracks  = self::track_statuses();
 		$rosters = WPCPM_People_Views::rosters();
 		$schools = array();
@@ -631,7 +658,7 @@ final class WPCPM_People_Parity {
 		}
 
 		$copies = array();
-		$record = array();
+		$found  = array();
 
 		foreach ( array_keys( $schools ) as $school ) {
 			foreach ( WPCPM_Roster_Index::rows( $school ) as $key => $row ) {
@@ -639,7 +666,7 @@ final class WPCPM_People_Parity {
 			}
 
 			foreach ( isset( $rosters['by_institution'][ $school ] ) ? $rosters['by_institution'][ $school ] : array() as $key => $row ) {
-				self::file_row( $record, $school, $key, $row, false );
+				self::file_record_row( $found, $index, $school, $key, $row );
 			}
 		}
 
@@ -648,7 +675,23 @@ final class WPCPM_People_Parity {
 		}
 
 		foreach ( $rosters['unlinked'] as $key => $row ) {
-			self::file_row( $record, '', $key, $row, false );
+			self::file_record_row( $found, $index, '', $key, $row );
+		}
+
+		// One record row per Students ID is paired; the others are rows only the record shows.
+		$record = array();
+		$extra  = array();
+
+		foreach ( $found as $rid => $rows ) {
+			$rid  = (string) $rid;
+			$pick = self::paired_row( $rows, isset( $copies[ $rid ] ) ? $copies[ $rid ] : null, $index, $tracks );
+
+			$record[ $rid ] = $rows[ $pick ];
+			unset( $rows[ $pick ] );
+
+			foreach ( $rows as $rec ) {
+				$extra[] = array( $rid, $rec, isset( $copies[ $rid ] ) );
+			}
 		}
 
 		$work['counts']['answers_compared'] += count( $schools );
@@ -675,6 +718,39 @@ final class WPCPM_People_Parity {
 			}
 
 			self::pair_diffs( $work, $copy, $rec, $rid, isset( $disagreeing[ $rid ] ), $tracks, $school, $records );
+		}
+
+		// Another enrollment of a Students row: a row only the record shows, named by its enrollment's key, with the
+		// Students row and its own Students Reports row among its records. When the base's row is paired with one of
+		// that Students row's enrollments, the others are second enrollments: the Students table holds one program per
+		// row, so nothing in Airtable can be corrected, and each is good to know, never blocking. With no base row
+		// there is no row of Airtable to be one more than: each blocks as any row on one side only. A stale post the
+		// plan names in a `two_posts` row is that row's alone, which blocks with its own remedy: Airtable is right.
+		foreach ( $extra as $pair ) {
+			list( $rid, $rec, $based ) = $pair;
+
+			if ( isset( $stale[ $rec['key'] ] ) ) {
+				continue;
+			}
+
+			if ( '' === $rec['school'] ) {
+				++$work['counts']['unlinked_not_compared'];
+				continue;
+			}
+
+			$not_empty = static function ( $piece ) {
+				return '' !== (string) $piece;
+			};
+
+			$own     = $rec['key'];
+			$records = array_values( array_unique( array_filter( array( $rec['school'], $rid, self::first( $rec['row'], 'reports' ) ), $not_empty ) ) );
+
+			++$work['counts']['rows_record_only'];
+			self::diff( $work, 'institution:' . $rec['school'], 'row:' . $own, '', $own, ! $based, 'row', 'school', '', $records, false );
+
+			if ( $based ) {
+				$work['rows'][] = self::row( self::CASE_SECOND_ENROLLMENT, false, '', $records, __( 'This Students row has a second enrollment at this school on the site, so the roster shows one more row than Airtable. Nothing needs correcting.', 'wpcredits-program-manager' ) );
+			}
 		}
 	}
 
@@ -1315,6 +1391,101 @@ final class WPCPM_People_Parity {
 	}
 
 	/**
+	 * A record row filed by the Students ID its enrollment stores, read from the enrollment (`index()`), by its own
+	 * key for an enrollment with no Students row; with the school whose roster shows it and the enrollment's key.
+	 * Every row of one Students ID is kept, in the order met.
+	 *
+	 * @param array  $found  Students record ID => list of `school`, `row`, `key`, by reference.
+	 * @param array  $index  `index()`.
+	 * @param string $school The school, '' for the rows with none.
+	 * @param mixed  $key    The row's key: its enrollment's key.
+	 * @param mixed  $row    The row.
+	 */
+	private static function file_record_row( array &$found, array $index, $school, $key, $row ) {
+		if ( ! is_array( $row ) ) {
+			return;
+		}
+
+		$own = self::text( isset( $row['record_id'] ) ? $row['record_id'] : $key );
+
+		if ( '' === $own ) {
+			return;
+		}
+
+		$students = isset( $index['airtable'][ $own ] ) ? self::cell( $index['airtable'][ $own ], 'students' ) : '';
+		$rid      = '' !== $students ? $students : $own;
+
+		$found[ $rid ][] = array(
+			'school' => $school,
+			'row'    => $row,
+			'key'    => $own,
+		);
+	}
+
+	/**
+	 * Which of the record rows from one Students row is paired with the base's row: the base's row shows one program,
+	 * at one school and in one state. The row on that school and in that state first, then the one on that school,
+	 * then the one in that state; of rows alike (the base row's school and state both missing among them), and with no
+	 * base row, the current enrollment first, since the base's row shows the program its Students row was last
+	 * switched to, then the later start, then the newer post.
+	 *
+	 * @param array      $rows   The record's rows from that Students row, each `school`, `row`, `key`.
+	 * @param array|null $copy   The base's row, `school` and `row`, or null for none.
+	 * @param array      $index  `index()`: the list view rows give each enrollment's post.
+	 * @param string[]   $tracks The live tracks' statuses.
+	 * @return int The index in `$rows` of the row to pair.
+	 */
+	private static function paired_row( array $rows, $copy, array $index, array $tracks ): int {
+		$state = null !== $copy ? self::state( self::cell( $copy['row'], 'status' ), $tracks ) : '';
+		$pick  = 0;
+		$best  = null;
+
+		foreach ( array_values( $rows ) as $n => $rec ) {
+			$own   = self::state( self::cell( $rec['row'], 'status' ), $tracks );
+			$rank  = null === $copy ? 0 : ( $rec['school'] === $copy['school'] ? 2 : 0 ) + ( $own === $state ? 1 : 0 );
+			$ranks = array(
+				$rank,
+				WPCPM_Enrollment_States::is_current( $own ) ? 1 : 0,
+				self::cell( $rec['row'], 'start' ),
+				isset( $index['rows'][ $rec['key'] ]['post_id'] ) ? (int) $index['rows'][ $rec['key'] ]['post_id'] : 0,
+			);
+
+			if ( null === $best || self::outranks( $ranks, $best ) ) {
+				$best = $ranks;
+				$pick = $n;
+			}
+		}
+
+		return $pick;
+	}
+
+	/**
+	 * Whether one row's ranking comes before another's, part by part: the rank by the base row's school and state, the
+	 * current enrollment, the start (as `Y-m-d`, so the later sorts after), the post.
+	 *
+	 * @param array $one   `array( rank, current, start, post )`.
+	 * @param array $other The same.
+	 * @return bool
+	 */
+	private static function outranks( array $one, array $other ): bool {
+		if ( $one[0] !== $other[0] ) {
+			return $one[0] > $other[0];
+		}
+
+		if ( $one[1] !== $other[1] ) {
+			return $one[1] > $other[1];
+		}
+
+		$start = strcmp( $one[2], $other[2] );
+
+		if ( 0 !== $start ) {
+			return $start > 0;
+		}
+
+		return $one[3] > $other[3];
+	}
+
+	/**
 	 * The plan's problems of one group. A row the fill tagged with its `group` is that group's, whatever its records
 	 * name. Without one, and with both groups planned, a row whose every record ID is a Mentors row the plan holds is
 	 * the mentors group's and any other the students group's: a fallback only, since a mentors row can name a row the
@@ -1384,6 +1555,27 @@ final class WPCPM_People_Parity {
 			if ( isset( $row['case'], $row['records'] ) && 'status_disagree' === $row['case'] && is_array( $row['records'] ) ) {
 				foreach ( $row['records'] as $id ) {
 					$out[ (string) $id ] = true;
+				}
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The records' keys the plan names in its `two_posts` rows: two live records that hold one enrollment's rows, one
+	 * of them stale, which an Administrator removes.
+	 *
+	 * @param array[] $problems The plan's problems.
+	 * @return array<string, true>
+	 */
+	private static function stale( array $problems ): array {
+		$out = array();
+
+		foreach ( $problems as $row ) {
+			if ( isset( $row['case'], $row['records'] ) && 'two_posts' === $row['case'] && is_array( $row['records'] ) ) {
+				foreach ( $row['records'] as $key ) {
+					$out[ (string) $key ] = true;
 				}
 			}
 		}

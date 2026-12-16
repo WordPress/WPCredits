@@ -754,6 +754,7 @@ class WPCPM_Institution_History {
 			'claim_refused'         => __( 'A change to a student record was refused because a live read placed that student with another institution.', 'wpcredits-program-manager' ),
 			'claim_locked'          => __( 'An account was refused too many changes in one day and cannot change the roster again until tomorrow.', 'wpcredits-program-manager' ),
 			'import_created'        => __( 'An import of students finished.', 'wpcredits-program-manager' ),
+			'import_refused'        => __( 'A member\'s list check was refused for the students known elsewhere that their lists held that day.', 'wpcredits-program-manager' ),
 			'invite_sent'           => __( 'An invitation to act for this institution was sent.', 'wpcredits-program-manager' ),
 			'invite_resent'         => __( 'An invitation to act for this institution was sent again.', 'wpcredits-program-manager' ),
 			'invite_accepted'       => __( 'An invitation to act for this institution was accepted.', 'wpcredits-program-manager' ),

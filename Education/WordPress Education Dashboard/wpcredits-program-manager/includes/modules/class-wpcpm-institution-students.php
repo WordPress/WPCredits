@@ -59,6 +59,16 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is not written here even though it carries a `Status` of its own: one authority per field is
  * the rule the whole module is built on, decision 19 makes the Students table the institution
  * side's authority, and a site that wrote both would be racing the automation for the second one.
+ *
+ * **Once the site keeps the record** (`WPCPM_People::on_site()`), nothing here asks Airtable anything. The card is
+ * drawn from the enrollment the claim's reader answers (`WPCPM_Institution_Roster::enrollment_for()`), and a press moves
+ * the enrollment the claim decided on through the record's own writers: Dropped out by
+ * `WPCPM_Enrollment_States::move()`, with one of `WPCPM_Enrollment_States::DROPPED_OUT_REASONS` chosen in the card's
+ * panel, and Graduated by `WPCPM_Student_Graduation::graduate()`, today. A school moves a student only from Enrolled,
+ * which is the store's own rule for the `member` ground, so Paused and Pending graduation are refused as the program's
+ * calls rather than by the view's reason, which is Airtable's. The card carries the state it was drawn from, and a press
+ * on an enrollment that has moved since is refused before anything is written. Nothing here sends: the move's
+ * listeners do. No roster row is written: the roster follows the record (`WPCPM_People_Views` rebuilds it on the move).
  */
 final class WPCPM_Institution_Students {
 
@@ -71,8 +81,17 @@ final class WPCPM_Institution_Students {
 	/** The card's anchor, so a press lands back on the card it came from. */
 	const ANCHOR = 'wpcpm-student-status';
 
-	/** The posted field naming which of `states()` was pressed. Nothing else in the form is read. */
+	/** The posted field naming which of `states()` was pressed. With the setting off nothing else in the form is read. */
 	const FIELD_STATE = 'state';
+
+	/** Once the site keeps the record, the posted field naming why a student dropped out. */
+	const FIELD_REASON = 'reason';
+
+	/** Once the site keeps the record, the posted field carrying the state the card was drawn from. */
+	const FIELD_DRAWN = 'drawn_state';
+
+	/** Once the site keeps the record, the posted field carrying the key of the enrollment the card was drawn for. */
+	const FIELD_DRAWN_KEY = 'drawn_enrollment';
 
 	/** The state key for `Graduate`. */
 	const STATE_GRADUATED = 'graduated';
@@ -110,6 +129,27 @@ final class WPCPM_Institution_Students {
 	/** Outcome: the row is not on a tracked active status, so its status is the program's to set. */
 	const OUT_UNTRACKED = 'status-untracked';
 
+	/** Outcome, once the site keeps the record: the enrollment is paused or waiting to graduate, which are the program's. */
+	const OUT_PROGRAM = 'status-program';
+
+	/** Outcome, once the site keeps the record: the enrollment moved after the card was drawn, so nothing was written. */
+	const OUT_CHANGED = 'status-changed';
+
+	/** Outcome, once the site keeps the record: the page was drawn before its card said what it was drawn from, so nothing was written. */
+	const OUT_STALE = 'status-stale';
+
+	/** Outcome, once the site keeps the record: recorded as dropped out, with no tutor's address on the record to email. */
+	const OUT_WITHDRAWN_NO_TUTOR = 'status-withdrawn-no-tutor';
+
+	/** Outcome, once the site keeps the record: recorded as dropped out, with no contact address on the school's record. */
+	const OUT_WITHDRAWN_NO_CONTACTS = 'status-withdrawn-no-contacts';
+
+	/** Outcome, once the site keeps the record: recorded as dropped out, with neither a contact nor a tutor address to email. */
+	const OUT_WITHDRAWN_STUDENT_ONLY = 'status-withdrawn-student-only';
+
+	/** Outcome, once the site keeps the record: recorded as graduated, with no mentor on the record to email. */
+	const OUT_GRADUATED_NO_MENTOR = 'status-graduated-no-mentor';
+
 	/** Audit kind: a school recorded one of its students as graduated. */
 	const KIND_GRADUATED = 'student_graduated';
 
@@ -127,6 +167,15 @@ final class WPCPM_Institution_Students {
 	 * Guard 1: the list
 	 * --------------------------------------------------------------------
 	 */
+
+	/**
+	 * Whether the site keeps the record (`WPCPM_People::on_site()`), asked the same way everywhere in this class.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
 
 	/**
 	 * Whether a school may mark one of its own students as graduated.
@@ -297,6 +346,23 @@ final class WPCPM_Institution_Students {
 			return self::verdict( false, self::OUT_UNTRACKED, $status );
 		}
 
+		// Once the site keeps the record, `$status` is the enrollment's state key, and the store's rule is the rule: a
+		// school moves a student only from Enrolled. A finished enrollment, the target among them, is already recorded;
+		// Paused and Pending graduation are the program's; Waiting for a decision, or no state, is not on the program.
+		if ( self::on_site() ) {
+			if ( in_array( $status, WPCPM_Enrollment_States::closed_states(), true ) ) {
+				return self::verdict( false, self::OUT_ALREADY, $status );
+			}
+
+			if ( WPCPM_Enrollment_States::ENROLLED === $status ) {
+				return self::verdict( true, 'status-' . $state, $status );
+			}
+
+			$program = in_array( $status, array( WPCPM_Enrollment_States::PAUSED, WPCPM_Enrollment_States::PENDING ), true );
+
+			return self::verdict( false, $program ? self::OUT_PROGRAM : self::OUT_UNTRACKED, $status );
+		}
+
 		if ( 0 === strcmp( $status, $states[ $state ] ) ) {
 			return self::verdict( false, self::OUT_ALREADY, $status );
 		}
@@ -359,9 +425,14 @@ final class WPCPM_Institution_Students {
 			return self::OUT_PAUSED;
 		}
 
+		if ( in_array( self::OUT_PROGRAM, $outcomes, true ) ) {
+			return self::OUT_PROGRAM;
+		}
+
 		// Compared as `check()` compares, trimmed and exact, so the two readings of a `Graduate`
-		// row cannot drift apart.
-		$graduate = 0 === strcmp( trim( (string) $status ), self::all_states()[ self::STATE_GRADUATED ] );
+		// row cannot drift apart; once the site keeps the record, the state key.
+		$graduated = self::on_site() ? WPCPM_Enrollment_States::GRADUATED : self::all_states()[ self::STATE_GRADUATED ];
+		$graduate  = 0 === strcmp( trim( (string) $status ), $graduated );
 
 		if ( $graduate || in_array( self::OUT_ALREADY, $outcomes, true ) ) {
 			return self::OUT_ALREADY;
@@ -388,13 +459,69 @@ final class WPCPM_Institution_Students {
 	 * "them" rather than "her" or "him": the program's records hold no pronoun, and a dialog that
 	 * guessed one would be wrong for somebody on every roster.
 	 *
-	 * @param string $state One of `states()`' keys.
-	 * @param string $name  The student's name as the card knows it.
+	 * Once the site keeps the record, the question says what the site sends, since the site is what sends it, and names
+	 * only who it emails: the institution's contacts, the tutor and the mentor are named only when the records hold an
+	 * address the notice will reach (`copies()`).
+	 *
+	 * @param string $state  One of `states()`' keys.
+	 * @param string $name   The student's name as the card knows it.
+	 * @param array  $copies Once the site keeps the record, who else is emailed, as `copies()` answers; missing is nobody.
 	 * @return string The dialog text, or '' for a state that is neither of the two.
 	 */
-	public static function confirm( $state, $name ) {
+	public static function confirm( $state, $name, array $copies = array() ) {
 		$name = trim( (string) $name );
 		$name = '' !== $name ? $name : __( 'this student', 'wpcredits-program-manager' );
+
+		if ( self::on_site() && self::STATE_GRADUATED === $state && empty( $copies['mentor'] ) ) {
+			return sprintf(
+				/* translators: %s: the student's name. */
+				__( 'Mark %s as graduated? The site emails them their certificate notice now, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+				$name
+			);
+		}
+
+		if ( self::on_site() && self::STATE_GRADUATED === $state ) {
+			return sprintf(
+				/* translators: %s: the student's name. */
+				__( 'Mark %s as graduated? The site emails them their certificate notice now, with their mentor in copy, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+				$name
+			);
+		}
+
+		if ( self::on_site() && self::STATE_WITHDRAWN === $state ) {
+			$contacts = ! empty( $copies['contacts'] );
+			$tutor    = ! empty( $copies['tutor'] );
+
+			if ( $contacts && $tutor ) {
+				return sprintf(
+					/* translators: %s: the student's name. */
+					__( 'Mark %s as dropped out? The site emails the student, the institution\'s contacts and the tutor now, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+					$name
+				);
+			}
+
+			if ( $contacts ) {
+				return sprintf(
+					/* translators: %s: the student's name. */
+					__( 'Mark %s as dropped out? The site emails the student and the institution\'s contacts now, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+					$name
+				);
+			}
+
+			if ( $tutor ) {
+				return sprintf(
+					/* translators: %s: the student's name. */
+					__( 'Mark %s as dropped out? The site emails the student and the tutor now, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+					$name
+				);
+			}
+
+			return sprintf(
+				/* translators: %s: the student's name. */
+				__( 'Mark %s as dropped out? The site emails the student now, and the email cannot be recalled. The change is logged under your name.', 'wpcredits-program-manager' ),
+				$name
+			);
+		}
 
 		if ( self::STATE_GRADUATED === $state ) {
 			return sprintf(
@@ -434,7 +561,11 @@ final class WPCPM_Institution_Students {
 	 * why `handle_change()` asks `check()` again against the live row: this is a card, not a
 	 * fence.
 	 *
-	 * @param string $record  The student's Students record ID.
+	 * Once the site keeps the record, the card is drawn from the enrollment the claim's reader answers for the key
+	 * (`WPCPM_Institution_Roster::enrollment_for()`), the one `handle_change()`'s claim decides on, so a Students ID two
+	 * enrollments share draws the enrollment the press would move. A key no live enrollment holds draws nothing.
+	 *
+	 * @param string $record  The student's Students record ID; once the site keeps the record, an enrollment key.
 	 * @param array  $context {
 	 *     What the card already knows.
 	 *
@@ -443,10 +574,12 @@ final class WPCPM_Institution_Students {
 	 */
 	public static function render_form( $record, array $context ) {
 		$record = trim( (string) $record );
+		$site   = self::on_site();
 
 		// A row with no Students record has nothing to key the nonce to and nothing to claim.
-		// The card already says the program's records are incomplete for this student.
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+		// The card already says the program's records are incomplete for this student. Once the site keeps the record,
+		// the key is taken only as an enrollment key: a Students ID, a Students Reports ID or a key the site made.
+		if ( $site ? ! WPCPM_People_Keys::is_enrollment_key( $record ) : ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
 			return;
 		}
 
@@ -469,14 +602,31 @@ final class WPCPM_Institution_Students {
 			return;
 		}
 
-		// **Not a value from the caller.** The handler files its audit row under the institution
-		// the DECISION names and reads the roster of that institution; this draws from the same
-		// one, so the status the button was decided from and the status the handler compares
-		// against are the same table's.
-		$institution = isset( $decision['institution'] ) ? trim( (string) $decision['institution'] ) : '';
-		$row         = self::index_row( $institution, $record );
-		$status      = isset( $row['status'] ) ? trim( (string) $row['status'] ) : '';
-		$name        = self::name( $context, $row );
+		$drawn_for = array();
+
+		if ( $site ) {
+			// The enrollment the press would move, whose state and key the card carries back as what it was drawn from. A
+			// key no live enrollment holds draws nothing.
+			$enrollment = WPCPM_Institution_Roster::enrollment_for( $record, WPCPM_Institution_Roster::TYPE_STUDENT );
+
+			if ( null === $enrollment ) {
+				return;
+			}
+
+			$status = isset( $enrollment['state'] ) && is_string( $enrollment['state'] ) ? trim( $enrollment['state'] ) : '';
+			$name   = self::name( $context, array( 'name' => isset( $enrollment['name'] ) ? $enrollment['name'] : '' ) );
+			// Who else the site emails, so each question names only them.
+			$drawn_for = array( 'key' => isset( $enrollment['key'] ) && is_string( $enrollment['key'] ) ? $enrollment['key'] : '' ) + self::copies( $enrollment );
+		} else {
+			// **Not a value from the caller.** The handler files its audit row under the institution
+			// the DECISION names and reads the roster of that institution; this draws from the same
+			// one, so the status the button was decided from and the status the handler compares
+			// against are the same table's.
+			$institution = isset( $decision['institution'] ) ? trim( (string) $decision['institution'] ) : '';
+			$row         = self::index_row( $institution, $record );
+			$status      = isset( $row['status'] ) ? trim( (string) $row['status'] ) : '';
+			$name        = self::name( $context, $row );
+		}
 
 		$offered  = array();
 		$outcomes = array();
@@ -493,7 +643,7 @@ final class WPCPM_Institution_Students {
 
 		// Everything above is asked once: who may see the controls, the status they are decided from and which states are
 		// offered. The card is drawn with the shared parts.
-		self::render_card_parts( $record, $offered, $outcomes, $status, $name );
+		self::render_card_parts( $record, $offered, $outcomes, $status, $name, $drawn_for );
 	}
 
 	/**
@@ -503,13 +653,19 @@ final class WPCPM_Institution_Students {
 	 * (only while `graduation_offered()` says so) and Mark as dropped out is danger, each its own form that posts at once
 	 * with today's browser question, the same fields and the same nonce (`nonce_action()`, `render_hidden()`).
 	 *
+	 * Once the site keeps the record, each form also carries the state the card was drawn from and the key of the
+	 * enrollment it was drawn for, each question names only who the site emails, and Mark as dropped out opens a panel
+	 * that asks the reason, one of `WPCPM_Enrollment_States::DROPPED_OUT_REASONS` as stored, before its own button posts.
+	 *
 	 * @param string   $record   The student's Students record ID.
 	 * @param string[] $offered  The states offered, as `render_form()` worked them out.
 	 * @param string[] $outcomes What `check()` answered for each state.
-	 * @param string   $status   What the roster row says.
+	 * @param string   $status   What the roster row says; once the site keeps the record, the enrollment's state.
 	 * @param string   $name     The student's name, for the browser question.
+	 * @param array    $drawn_for Once the site keeps the record, the enrollment the card is drawn for: `key`, and `tutor`
+	 *                            and `mentor` as `copies()` answers them. Empty with the setting off.
 	 */
-	private static function render_card_parts( $record, array $offered, array $outcomes, $status, $name ) {
+	private static function render_card_parts( $record, array $offered, array $outcomes, $status, $name, array $drawn_for = array() ) {
 		WPCPM_Dashboard_Card::open(
 			array(
 				'key'           => 'student-status',
@@ -537,9 +693,11 @@ final class WPCPM_Institution_Students {
 
 		$labels    = self::labels();
 		$decisions = array();
+		$drawn     = self::on_site() ? (string) $status : null;
+		$drawn_key = isset( $drawn_for['key'] ) ? (string) $drawn_for['key'] : '';
 
 		foreach ( $offered as $state ) {
-			$decisions[] = array(
+			$decision = array(
 				'key'        => $state,
 				'label'      => isset( $labels[ $state ] ) ? $labels[ $state ] : $state,
 				'kind'       => self::STATE_GRADUATED === $state ? 'primary' : 'danger',
@@ -549,12 +707,28 @@ final class WPCPM_Institution_Students {
 					'data-wpcpm-once' => true,
 					'data-wpcpm-busy' => __( 'Saving...', 'wpcredits-program-manager' ),
 				),
-				'hidden'     => static function () use ( $record, $state ) {
+				'hidden'     => static function () use ( $record, $state, $drawn, $drawn_key ) {
 					echo WPCPM_UI::nonce( self::nonce_action( $record, $state ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
-					self::render_hidden( $record, $state );
+					self::render_hidden( $record, $state, $drawn, $drawn_key );
 				},
-				'confirm'    => self::confirm( $state, $name ),
+				'confirm'    => self::confirm( $state, $name, $drawn_for ),
 			);
+
+			// A decision with fields is an opener in the row and a panel holding the form (`WPCPM_UI::decide()`).
+			if ( null !== $drawn && self::STATE_WITHDRAWN === $state ) {
+				$decision['fields'] = WPCPM_UI::field(
+					array(
+						'type'    => 'select',
+						'id'      => 'wpcpm-reason-' . $record,
+						'name'    => self::FIELD_REASON,
+						'label'   => __( 'Reason', 'wpcredits-program-manager' ),
+						'need'    => 'required',
+						'options' => array( '' => __( 'Choose a reason', 'wpcredits-program-manager' ) ) + array_combine( WPCPM_Enrollment_States::DROPPED_OUT_REASONS, WPCPM_Enrollment_States::DROPPED_OUT_REASONS ),
+					)
+				);
+			}
+
+			$decisions[] = $decision;
 		}
 
 		echo WPCPM_UI::intro( self::lede( count( $offered ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
@@ -565,7 +739,7 @@ final class WPCPM_Institution_Students {
 			)
 		);
 
-		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide(); the hidden inputs in render_hidden().
+		echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide() and WPCPM_UI::field(); the hidden inputs in render_hidden().
 		echo WPCPM_UI::intro( self::way_back_sentence(), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 		WPCPM_Dashboard_Card::close();
@@ -573,12 +747,19 @@ final class WPCPM_Institution_Students {
 
 	/**
 	 * The card's lede: one sentence for one control, so the card never speaks of two while it draws one; while graduating is
-	 * not offered, one is all a card can draw. Both branches print it.
+	 * not offered, one is all a card can draw. Both branches print it, and once the site keeps the record it says the site
+	 * emails the student, since the site is what sends it.
 	 *
 	 * @param int $offered How many controls the card draws.
 	 * @return string
 	 */
 	private static function lede( $offered ) {
+		if ( self::on_site() ) {
+			return 1 === (int) $offered
+				? __( 'This one is yours to record when a placement ends. The site emails the student straight away, and it cannot be undone from here.', 'wpcredits-program-manager' )
+				: __( 'These two are yours to record when a placement ends. Both email the student straight away, and neither can be undone from here.', 'wpcredits-program-manager' );
+		}
+
 		return 1 === (int) $offered
 			? __( 'This one is yours to record when a placement ends. It sends the student a letter from the program records straight away, and it cannot be undone from here.', 'wpcredits-program-manager' )
 			: __( 'These two are yours to record when a placement ends. Both send the student a letter from the program records straight away, and neither can be undone from here.', 'wpcredits-program-manager' );
@@ -606,16 +787,28 @@ final class WPCPM_Institution_Students {
 	}
 
 	/**
-	 * One control's hidden fields after its nonce: the action, the record and the state. The Decide row prints the nonce
-	 * with core's name and value and no id (`WPCPM_UI::nonce()`), since its forms share a page.
+	 * One control's hidden fields after its nonce: the action, the record and the state, and once the site keeps the
+	 * record the state the card was drawn from and the key of the enrollment it was drawn for. The Decide row prints the
+	 * nonce with core's name and value and no id (`WPCPM_UI::nonce()`), since its forms share a page.
 	 *
-	 * @param string $record The student's Students record ID.
-	 * @param string $state  One of `states()`' keys.
+	 * @param string      $record    The student's Students record ID; once the site keeps the record, an enrollment key.
+	 * @param string      $state     One of `states()`' keys.
+	 * @param string|null $drawn     The enrollment's state as the card was drawn from it; null with the setting off.
+	 * @param string      $drawn_key The key of the enrollment the card was drawn for; unused with the setting off.
 	 */
-	private static function render_hidden( $record, $state ) {
+	private static function render_hidden( $record, $state, $drawn = null, $drawn_key = '' ) {
 		printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_CHANGE ) );
 		printf( '<input type="hidden" name="record" value="%s" />', esc_attr( $record ) );
-		printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_STATE ), esc_attr( $state ) );
+
+		$fields = null === $drawn ? array( self::FIELD_STATE => $state ) : array(
+			self::FIELD_STATE     => $state,
+			self::FIELD_DRAWN     => $drawn,
+			self::FIELD_DRAWN_KEY => (string) $drawn_key,
+		);
+
+		foreach ( $fields as $field => $value ) {
+			printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( $field ), esc_attr( $value ) );
+		}
 	}
 
 	/**
@@ -641,10 +834,12 @@ final class WPCPM_Institution_Students {
 	 *
 	 * The quote is in the words the roster prints the same status in (`WPCPM_Program::status_words()`),
 	 * so a card cannot say "Graduate" under a roster row that says "Graduated". It is the words
-	 * only: the outcome was decided on the status as the records spell it.
+	 * only: the outcome was decided on the status as the records spell it. Once the site keeps the record, the status
+	 * is the enrollment's state and the words are the state's own (`WPCPM_Enrollment_States::words()`); a state with no
+	 * words is quoted not at all.
 	 *
 	 * @param string $outcome One of the OUT_* slugs.
-	 * @param string $status  What the row says, as the records spell it.
+	 * @param string $status  What the row says, as the records spell it; once the site keeps the record, a state key.
 	 * @return string
 	 */
 	private static function says( $outcome, $status ) {
@@ -654,10 +849,16 @@ final class WPCPM_Institution_Students {
 			return '';
 		}
 
+		$words = self::on_site() ? WPCPM_Enrollment_States::words( $status ) : WPCPM_Program::status_words( $status );
+
+		if ( self::on_site() && '' === $words ) {
+			return '';
+		}
+
 		return ' ' . sprintf(
 			/* translators: %s: the status stored in the program records, in the words the roster shows it in. */
 			__( 'They say: %s.', 'wpcredits-program-manager' ),
-			WPCPM_Program::status_words( $status )
+			$words
 		);
 	}
 
@@ -720,7 +921,8 @@ final class WPCPM_Institution_Students {
 
 		$messages = self::messages();
 
-		if ( ! isset( $messages[ $outcome ] ) ) {
+		// A sentence worded by the freeze is empty once the freeze is lifted, and is then not printed at all.
+		if ( ! isset( $messages[ $outcome ] ) || '' === $messages[ $outcome ][1] ) {
 			return;
 		}
 
@@ -746,6 +948,7 @@ final class WPCPM_Institution_Students {
 			self::OUT_ALREADY   => __( 'This placement is already recorded as finished, so there is nothing to record here. An Administrator changes it in the program records.', 'wpcredits-program-manager' ),
 			self::OUT_PAUSED    => self::paused_sentence(),
 			self::OUT_UNTRACKED => __( 'This student is not on the program right now, so how their placement ended is an Administrator\'s to record.', 'wpcredits-program-manager' ),
+			self::OUT_PROGRAM   => __( 'This student\'s placement is paused or waiting to graduate, so how it ends is an Administrator\'s to record.', 'wpcredits-program-manager' ),
 		);
 	}
 
@@ -755,19 +958,34 @@ final class WPCPM_Institution_Students {
 	 * Every refusal opens by saying what did and did not happen, because the reader has just
 	 * pressed a button and cannot see the server. The two successes are separate sentences rather
 	 * than one with the value filled in, because "recorded as graduated" and "recorded as dropped
-	 * out" are the two things somebody will read to check they pressed the right one.
+	 * out" are the two things somebody will read to check they pressed the right one. Once the site keeps the record,
+	 * the two say what the site sends, since the site is what sends it, and each has other forms for records with no
+	 * mentor, or no contact or tutor address, to email, so a sentence names only who is emailed.
 	 *
 	 * @return array<string, array{0:string,1:string}>
 	 */
 	public static function messages() {
 		$manager = __( 'An Administrator changes it in the program records.', 'wpcredits-program-manager' );
+		$site    = self::on_site();
 
-		return array(
-			'status-' . self::STATE_GRADUATED => array( 'success', __( 'Saved. This student is recorded as graduated, and their certificate notice is on its way from the program records. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager ),
-			'status-' . self::STATE_WITHDRAWN => array( 'success', __( 'Saved. This student is recorded as dropped out, and the program records have sent them their own notice. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager ),
+		if ( $site ) {
+			$graduated = __( 'Saved. This student is recorded as graduated, and the site emails them their certificate notice, with their mentor in copy. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' );
+			$withdrawn = __( 'Saved. This student is recorded as dropped out, and the site emails them, the institution\'s contacts and their tutor. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' );
+		} else {
+			$graduated = __( 'Saved. This student is recorded as graduated, and their certificate notice is on its way from the program records. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' );
+			$withdrawn = __( 'Saved. This student is recorded as dropped out, and the program records have sent them their own notice. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' );
+		}
+
+		$messages = array(
+			'status-' . self::STATE_GRADUATED => array( 'success', $graduated . ' ' . $manager ),
+			'status-' . self::STATE_WITHDRAWN => array( 'success', $withdrawn . ' ' . $manager ),
 			self::OUT_ALREADY                 => array( 'info', __( 'Nothing was changed: the program records already say this.', 'wpcredits-program-manager' ) ),
 			self::OUT_PAUSED                  => array( 'error', __( 'Nothing was changed.', 'wpcredits-program-manager' ) . ' ' . self::paused_sentence() ),
 			self::OUT_UNTRACKED               => array( 'error', __( 'Nothing was changed: this student is not on the program right now, so how their placement ended is an Administrator\'s to record.', 'wpcredits-program-manager' ) ),
+			self::OUT_PROGRAM                 => array( 'error', __( 'Nothing was changed: this student\'s placement is paused or waiting to graduate, so how it ends is an Administrator\'s to record.', 'wpcredits-program-manager' ) ),
+			self::OUT_CHANGED                 => array( 'error', __( 'This enrollment was changed while the page was open, so nothing was saved. Here it is as it is now.', 'wpcredits-program-manager' ) ),
+			'status-reason'                   => array( 'error', __( 'Nothing was changed: choose a reason.', 'wpcredits-program-manager' ) ),
+			'status-busy'                     => array( 'error', __( 'Nothing was changed: somebody else was changing this student\'s record at that moment. Try again in a minute.', 'wpcredits-program-manager' ) ),
 			'status-unknown'                  => array( 'error', __( 'Nothing was changed: that is not a change this screen makes. Graduated and dropped out are the two it records; everything else about a student\'s status is the program\'s.', 'wpcredits-program-manager' ) ),
 			'status-graduation-off'           => array( 'error', __( 'Nothing was changed: marking a student as graduated is switched off on this screen for now. Administrators record graduations in the program records.', 'wpcredits-program-manager' ) ),
 			'status-refused'                  => array( 'error', WPCPM_Institution_Policy::refusal()->get_error_message() ),
@@ -777,7 +995,20 @@ final class WPCPM_Institution_Students {
 			'status-column'                   => array( 'error', __( 'Nothing was changed: this site cannot tell which column in the program records holds a student\'s status, so it did not guess. Tell your program contact.', 'wpcredits-program-manager' ) ),
 			'status-unfiled'                  => array( 'error', __( 'Nothing was changed: this student\'s row in the program records is not linked to any institution, so there is nothing to record the change against and this screen does not make a change it cannot record. An Administrator links the row first.', 'wpcredits-program-manager' ) ),
 			'status-unlogged'                 => array( 'error', __( 'The change reached the program records, but the entry saying who made it could not be written, so it is not in this institution\'s history. Tell your program contact, and do not press this again until they have looked.', 'wpcredits-program-manager' ) ),
+			// Filled when it is printed, in the reader's own time; empty once the freeze is lifted. Nothing was typed, so it
+			// is the freeze's card line, not the sentence that promises the typing is kept.
+			'status-frozen'                   => array( 'error', class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : '' ),
 		);
+
+		if ( $site ) {
+			$messages[ self::OUT_GRADUATED_NO_MENTOR ]    = array( 'success', __( 'Saved. This student is recorded as graduated, and the site emails them their certificate notice. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager );
+			$messages[ self::OUT_WITHDRAWN_NO_TUTOR ]     = array( 'success', __( 'Saved. This student is recorded as dropped out, and the site emails them and the institution\'s contacts. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager );
+			$messages[ self::OUT_WITHDRAWN_NO_CONTACTS ]  = array( 'success', __( 'Saved. This student is recorded as dropped out, and the site emails them and their tutor. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager );
+			$messages[ self::OUT_WITHDRAWN_STUDENT_ONLY ] = array( 'success', __( 'Saved. This student is recorded as dropped out, and the site emails them. It cannot be recalled from here, and neither can the change.', 'wpcredits-program-manager' ) . ' ' . $manager );
+			$messages[ self::OUT_STALE ]                  = array( 'error', __( 'The page was out of date, so nothing was saved. Here it is as it is now.', 'wpcredits-program-manager' ) );
+		}
+
+		return $messages;
 	}
 
 	/**
@@ -815,6 +1046,15 @@ final class WPCPM_Institution_Students {
 	 * The claim settles two things at once and both are taken from it and from nowhere else:
 	 * **which Students record** may be written, and **which institution** the audit row is filed
 	 * under.
+	 *
+	 * Once the site keeps the record, the claim reads the site's own record and settles **which enrollment** is moved.
+	 * Before it, a withdrawal's reason must be one of `WPCPM_Enrollment_States::DROPPED_OUT_REASONS` as stored, and the
+	 * page must say what it was drawn from: a page that posts no drawn state or no drawn enrollment was drawn before the
+	 * card carried them and is answered as out of date, and one that posts something other than a state and an
+	 * enrollment key posts nothing this card draws. Neither costs a read. After the claim, a press whose enrollment is
+	 * already at the state it asks for is answered that the records already say so: the same press made twice. Then the
+	 * enrollment the claim decided on must be the one the page was drawn for, still in the state it was drawn from, or
+	 * nothing is written: somebody changed it while the page was open. Then `change_on_site()`.
 	 */
 	public static function handle_change() {
 		// Read to key the token and for nothing else. Whether this record is real, whose it is
@@ -836,12 +1076,50 @@ final class WPCPM_Institution_Students {
 			self::bounce( self::STATE_GRADUATED === $state ? 'status-graduation-off' : 'status-unknown', '', $record );
 		}
 
-		$column = self::column();
+		// While the record is frozen for the move nothing is read or written, the claim included, which reads the live
+		// Students row, and the member is told until when (`WPCPM_People_Freeze::card_line()`). The form posts the
+		// state's button, and once the site keeps the record a reason picked from a list, so there is no typing to keep.
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			self::bounce( 'status-frozen', '', $record );
+		}
 
-		// Fails closed before the network, for the reason `column()` gives: a write naming no
-		// column is a write this class does not make.
-		if ( '' === $column ) {
-			self::bounce( 'status-column', '', $record );
+		$site      = self::on_site();
+		$reason    = '';
+		$drawn     = '';
+		$drawn_key = '';
+		$column    = '';
+
+		if ( $site ) {
+			// The reason as the list stores it, letter for letter: the record files it as given.
+			if ( self::STATE_WITHDRAWN === $state ) {
+				$reason = WPCPM_Request::posted_text( self::FIELD_REASON );
+
+				if ( ! in_array( $reason, WPCPM_Enrollment_States::DROPPED_OUT_REASONS, true ) ) {
+					self::bounce( 'status-reason', '', $record );
+				}
+			}
+
+			// What the card was drawn from: the enrollment's state and its key. A page drawn before the card carried them
+			// posts neither, and is only out of date.
+			if ( ! isset( $_POST[ self::FIELD_DRAWN ], $_POST[ self::FIELD_DRAWN_KEY ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked by check_admin_referer() above.
+				self::bounce( self::OUT_STALE, '', $record );
+			}
+
+			// A state key and an enrollment key, or nothing this card posts.
+			$drawn     = WPCPM_Request::posted_text( self::FIELD_DRAWN );
+			$drawn_key = WPCPM_Request::posted_text( self::FIELD_DRAWN_KEY );
+
+			if ( '' === WPCPM_Enrollment_States::words( $drawn ) || ! WPCPM_People_Keys::is_enrollment_key( $drawn_key ) ) {
+				self::bounce( 'status-unknown', '', $record );
+			}
+		} else {
+			$column = self::column();
+
+			// Fails closed before the network, for the reason `column()` gives: a write naming no
+			// column is a write this class does not make.
+			if ( '' === $column ) {
+				self::bounce( 'status-column', '', $record );
+			}
 		}
 
 		$claim = WPCPM_Institution_Roster::claim(
@@ -865,14 +1143,20 @@ final class WPCPM_Institution_Students {
 		$decision = isset( $claim['decision'] ) && is_array( $claim['decision'] ) ? $claim['decision'] : array();
 		$fields   = isset( $claim['record']['fields'] ) && is_array( $claim['record']['fields'] ) ? $claim['record']['fields'] : array();
 
-		// **The identity of what is about to be written.** `claim()` read this row live and
-		// allowed the action on the `Educational Institutions` link that row carries, so this
-		// record ID is the only Students record this request holds an authorization for. Taken
-		// from the claim and not from the request, which named the record but proved nothing.
-		$students_id = isset( $claim['record']['id'] ) ? trim( (string) $claim['record']['id'] ) : '';
+		if ( $site ) {
+			// The enrollment the claim decided on, and only that one: a Students ID two enrollments share names the one
+			// the claim allowed, never the other.
+			$enrollment = isset( $claim['enrollment'] ) && is_array( $claim['enrollment'] ) ? $claim['enrollment'] : array();
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $students_id ) ) {
-			self::bounce( 'status-no-row', '', $record );
+			if ( ! isset( $enrollment['key'], $enrollment['state'] ) || ! is_string( $enrollment['key'] ) || '' === $enrollment['key'] ) {
+				self::bounce( 'status-no-row', '', $record );
+			}
+		} else {
+			$students_id = self::claimed_students_id( $claim );
+
+			if ( '' === $students_id ) {
+				self::bounce( 'status-no-row', '', $record );
+			}
 		}
 
 		$institution = isset( $decision['institution'] ) ? trim( (string) $decision['institution'] ) : '';
@@ -890,6 +1174,30 @@ final class WPCPM_Institution_Students {
 		// the handler as well as the card.
 		if ( empty( WPCPM_Institution_Policy::scope( $decision, array( self::SLOT => true ) ) ) ) {
 			self::bounce( 'status-refused', '', $record );
+		}
+
+		if ( $site ) {
+			$target = self::STATE_GRADUATED === $state ? WPCPM_Enrollment_States::GRADUATED : WPCPM_Enrollment_States::DROPPED_OUT;
+
+			// The enrollment the page was drawn for is already at the state this press asks for: the same press made
+			// twice. Nothing is written, and the card says the records already say so.
+			if ( $drawn_key === $enrollment['key'] && $target === $enrollment['state'] ) {
+				self::bounce( self::OUT_ALREADY, $enrollment['state'], $record );
+			}
+
+			// Moved by somebody else since the page was drawn, or the claim now decides on another enrollment than the one
+			// the page was drawn for: nothing is written, and the card drawn next shows the enrollment as it is now.
+			if ( $drawn_key !== $enrollment['key'] || $drawn !== $enrollment['state'] ) {
+				self::bounce( self::OUT_CHANGED, '', $record );
+			}
+
+			$verdict = self::check( $state, $enrollment['state'] );
+
+			if ( empty( $verdict['write'] ) ) {
+				self::bounce( $verdict['outcome'], $verdict['detail'], $record );
+			}
+
+			self::change_on_site( $record, $state, $enrollment, $decision, $reason, $drawn );
 		}
 
 		// **Guard 2**, on the row the claim just read rather than on the roster index the button
@@ -937,6 +1245,186 @@ final class WPCPM_Institution_Students {
 	}
 
 	/**
+	 * The Students record the claim proves, or ''.
+	 *
+	 * **The identity of what is about to be written.** `claim()` read this row live and allowed the action on the
+	 * `Educational Institutions` link that row carries, so this record ID is the only Students record this request
+	 * holds an authorization for. Taken from the claim and not from the request, which named the record but proved
+	 * nothing.
+	 *
+	 * @param array $claim What `WPCPM_Institution_Roster::claim()` answered.
+	 * @return string
+	 */
+	private static function claimed_students_id( array $claim ) {
+		$students_id = isset( $claim['record']['id'] ) ? trim( (string) $claim['record']['id'] ) : '';
+
+		return WPCPM_Mentors_Sync::is_record_id( $students_id ) ? $students_id : '';
+	}
+
+	/**
+	 * The change once the site keeps the record: the claimed enrollment moved by the record's own writers, one row in
+	 * the school's history, and back to the card. **This does not return.**
+	 *
+	 * Dropped out is `WPCPM_Enrollment_States::move()`, with the reason chosen and the state the page was drawn from as
+	 * the state it moves from. Graduated is `WPCPM_Student_Graduation::graduate()`, today, which allows a member only
+	 * while graduating is offered. Either writes the enrollment's own history row and announces the move
+	 * (`wpcpm_enrollment_moved`), and the emails and the school's roster follow from that announcement: nothing here
+	 * sends, asks Airtable or writes a roster row.
+	 *
+	 * A refusal says which: the person's record busy, the freeze, or the enrollment changed meanwhile, each with its own
+	 * sentence, and anything else as the record refusing the change. A move left made whose own row was refused is
+	 * still a move made: the move is announced, the school's row is written, and the card says it is saved, since the
+	 * history the school reads is that row. Only that row refused makes the school's history short.
+	 *
+	 * @param string $record     What the press named, for the card the outcome is printed on.
+	 * @param string $state      One of `states()`' keys.
+	 * @param array  $enrollment The enrollment the claim decided on.
+	 * @param array  $decision   The claim's decision.
+	 * @param string $reason     One of `WPCPM_Enrollment_States::DROPPED_OUT_REASONS`, for a withdrawal.
+	 * @param string $drawn      The state the page was drawn from.
+	 * @return never
+	 */
+	private static function change_on_site( $record, $state, array $enrollment, array $decision, $reason, $drawn ) {
+		$key    = $enrollment['key'];
+		$actor  = get_current_user_id();
+		$ground = isset( $decision['ground'] ) ? (string) $decision['ground'] : '';
+
+		if ( self::STATE_GRADUATED === $state ) {
+			$result = WPCPM_Student_Graduation::graduate(
+				$key,
+				gmdate( 'Y-m-d' ),
+				array(
+					'actor'  => $actor,
+					'ground' => $ground,
+				)
+			);
+		} elseif ( self::STATE_WITHDRAWN === $state ) {
+			$result = WPCPM_Enrollment_States::move(
+				$key,
+				WPCPM_Enrollment_States::DROPPED_OUT,
+				array(
+					'actor'  => $actor,
+					'ground' => $ground,
+					'reason' => $reason,
+					'from'   => $drawn,
+				)
+			);
+		} else {
+			// Not a change this card makes: guard 1 keeps any other state out, and this keeps it out again.
+			self::bounce( 'status-unknown', '', $record );
+		}
+
+		$data  = is_wp_error( $result ) ? $result->get_error_data() : null;
+		$moved = is_wp_error( $result ) ? 'wpcpm_enr_write' === $result->get_error_code() && is_array( $data ) && ! empty( $data['moved'] ) : ( true === $result || 'graduated' === $result );
+
+		if ( ! $moved ) {
+			$refusals = array(
+				'wpcpm_person_locked' => 'status-busy',
+				'wpcpm_people_frozen' => 'status-frozen',
+				'wpcpm_move_changed'  => self::OUT_CHANGED,
+			);
+			$code     = is_wp_error( $result ) ? $result->get_error_code() : '';
+
+			self::bounce( isset( $refusals[ $code ] ) ? $refusals[ $code ] : 'status-airtable', '', $record );
+		}
+
+		$institution = isset( $decision['institution'] ) ? trim( (string) $decision['institution'] ) : '';
+		$logged      = self::log( $key, $state, $enrollment['state'], '', $decision );
+
+		self::forget( $institution, $key, '' );
+
+		if ( is_wp_error( $logged ) ) {
+			self::bounce( 'status-unlogged', '', $record );
+		}
+
+		// Saved, in the sentence that names only who the site emails.
+		$copies = self::copies( $enrollment );
+
+		if ( self::STATE_WITHDRAWN === $state && empty( $copies['contacts'] ) ) {
+			self::bounce( empty( $copies['tutor'] ) ? self::OUT_WITHDRAWN_STUDENT_ONLY : self::OUT_WITHDRAWN_NO_CONTACTS, '', $record );
+		}
+
+		if ( self::STATE_WITHDRAWN === $state && empty( $copies['tutor'] ) ) {
+			self::bounce( self::OUT_WITHDRAWN_NO_TUTOR, '', $record );
+		}
+
+		if ( self::STATE_GRADUATED === $state && empty( $copies['mentor'] ) ) {
+			self::bounce( self::OUT_GRADUATED_NO_MENTOR, '', $record );
+		}
+
+		self::bounce( 'status-' . $state, '', $record );
+	}
+
+	/**
+	 * Who else the site emails about an enrollment, as the records hold them, so a sentence names nobody the notice does
+	 * not reach. Each is yes only for an address `is_email()` takes, as the notices copy them:
+	 *
+	 * - `tutor`: the tutor's address on the enrollment, which a leaving notice copies. Read from the store, since the
+	 *   claim's reader keeps it on the site, and answered as yes or no only; no when the store cannot say.
+	 * - `contacts`: the contact address on the school's record (`WPCPM_Institutions_Index::row()`), which a leaving
+	 *   notice copies; no when the index cannot say.
+	 * - `mentor`: the mentor the certificate notice copies (`mentor_reached()`).
+	 *
+	 * @param array $enrollment The enrollment as the claim's reader answers it.
+	 * @return array{tutor: bool, contacts: bool, mentor: bool}
+	 */
+	private static function copies( array $enrollment ) {
+		$stored  = class_exists( 'WPCPM_Enrollments' ) && isset( $enrollment['post_id'] ) ? WPCPM_Enrollments::get( $enrollment['post_id'] ) : null;
+		$tutor   = is_array( $stored ) && isset( $stored['tutor']['email'] ) ? $stored['tutor']['email'] : '';
+		$school  = class_exists( 'WPCPM_Institutions_Index' ) && isset( $enrollment['institution'] ) && is_string( $enrollment['institution'] ) ? WPCPM_Institutions_Index::row( $enrollment['institution'] ) : null;
+		$contact = is_array( $school ) && isset( $school['contact_email'] ) ? $school['contact_email'] : '';
+
+		return array(
+			'tutor'    => self::is_address( $tutor ),
+			'contacts' => self::is_address( $contact ),
+			'mentor'   => self::mentor_reached( $enrollment ),
+		);
+	}
+
+	/**
+	 * Whether the certificate notice reaches the enrollment's mentor: the live mentor record of the enrollment's mentor
+	 * key, read from the record (`WPCPM_People::mentor()`), with an address of its own, or else an account whose address
+	 * is one. A key with no record, a record an Administrator removed, and a record and account with no address reach
+	 * nobody; so does any key while the mentor records are not loaded.
+	 *
+	 * @param array $enrollment The enrollment as the claim's reader answers it.
+	 * @return bool
+	 */
+	private static function mentor_reached( array $enrollment ) {
+		$key = isset( $enrollment['mentor'] ) && is_string( $enrollment['mentor'] ) ? trim( $enrollment['mentor'] ) : '';
+
+		if ( '' === $key || ! class_exists( 'WPCPM_Mentor_Records' ) ) {
+			return false;
+		}
+
+		$mentor = WPCPM_People::mentor( $key, WPCPM_People::SOURCE_RECORD );
+
+		if ( null === $mentor ) {
+			return false;
+		}
+
+		if ( self::is_address( $mentor['email'] ) ) {
+			return true;
+		}
+
+		$account = $mentor['user_id'] > 0 ? get_user_by( 'id', $mentor['user_id'] ) : false;
+
+		return $account instanceof WP_User && self::is_address( $account->user_email );
+	}
+
+	/**
+	 * Whether a value is an address a notice would copy: a string that, trimmed, `is_email()` takes.
+	 *
+	 * @param mixed $value The value as stored.
+	 * @return bool
+	 */
+	private static function is_address( $value ) {
+		$value = is_string( $value ) ? trim( $value ) : '';
+
+		return '' !== $value && (bool) is_email( $value );
+	}
+
+	/**
 	 * One audit row, naming the actor, both values and the ground.
 	 *
 	 * What this row cannot say is whether the student got the letter. The mail is Airtable's, the
@@ -944,37 +1432,52 @@ final class WPCPM_Institution_Students {
 	 * of nothing that happened afterwards. That is worth knowing before somebody reads a graduate
 	 * row as proof a certificate went out.
 	 *
-	 * @param string $students_id The Students record that was written.
-	 * @param string $state       One of `states()`' keys.
-	 * @param string $from        What the cell said before the write.
-	 * @param string $column      The column that was written.
-	 * @param array  $decision    The claim's decision.
+	 * Once the site keeps the record, the row names the enrollment's key and its two states, in the states' words in the
+	 * message, and nothing about the person: the reason is on the enrollment's own row.
+	 *
+	 * @param string $subject  The Students record that was written; once the site keeps the record, the enrollment's key.
+	 * @param string $state    One of `states()`' keys.
+	 * @param string $from     What the cell said before the write; once the site keeps the record, the state left.
+	 * @param string $column   The column that was written; '' once the site keeps the record.
+	 * @param array  $decision The claim's decision.
 	 * @return int|WP_Error The audit row's post ID, or why there is not one.
 	 */
-	private static function log( $students_id, $state, $from, $column, array $decision ) {
+	private static function log( $subject, $state, $from, $column, array $decision ) {
 		$states = self::states();
 		$kinds  = self::kinds();
+
+		/* translators: 1: the status before the change, 2: the status after it. */
+		$format = __( 'Status: %1$s to %2$s.', 'wpcredits-program-manager' );
+
+		if ( self::on_site() ) {
+			$to      = self::STATE_GRADUATED === $state ? WPCPM_Enrollment_States::GRADUATED : WPCPM_Enrollment_States::DROPPED_OUT;
+			$message = sprintf( $format, WPCPM_Enrollment_States::words( $from ), WPCPM_Enrollment_States::words( $to ) );
+			$data    = array(
+				'field'      => 'state',
+				'from'       => $from,
+				'to'         => $to,
+				'enrollment' => $subject,
+			);
+		} else {
+			$message = sprintf( $format, '' === $from ? __( 'empty', 'wpcredits-program-manager' ) : $from, $states[ $state ] );
+			$data    = array(
+				'field'           => $column,
+				'from'            => $from,
+				'to'              => $states[ $state ],
+				'students_record' => $subject,
+			);
+		}
 
 		return WPCPM_Institution_Audit::record(
 			array(
 				'kind'        => isset( $kinds[ $state ] ) ? $kinds[ $state ] : '',
 				'institution' => isset( $decision['institution'] ) ? $decision['institution'] : '',
-				'subject'     => $students_id,
+				'subject'     => $subject,
 				'actor'       => get_current_user_id(),
 				'ground'      => isset( $decision['ground'] ) ? $decision['ground'] : '',
 				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
-				'message'     => sprintf(
-					/* translators: 1: the status before the change, 2: the status after it. */
-					__( 'Status: %1$s to %2$s.', 'wpcredits-program-manager' ),
-					'' === $from ? __( 'empty', 'wpcredits-program-manager' ) : $from,
-					$states[ $state ]
-				),
-				'data'        => array(
-					'field'           => $column,
-					'from'            => $from,
-					'to'              => $states[ $state ],
-					'students_record' => $students_id,
-				),
+				'message'     => $message,
+				'data'        => $data,
 			)
 		);
 	}
@@ -997,11 +1500,21 @@ final class WPCPM_Institution_Students {
 	 * value on a student's own card that no table may ever carry, and it is the one cache a
 	 * student reads about themselves.
 	 *
+	 * Once the site keeps the record, no roster row is written here: the roster follows the record, rebuilt for each
+	 * school the person's enrollments name when the move is announced (`WPCPM_People_Views`). The Student Report Card's
+	 * transient is dropped for the enrollment's key.
+	 *
 	 * @param string $institution Institutions record ID the decision named.
-	 * @param string $students_id The Students record that was written.
-	 * @param string $to          The value that was written.
+	 * @param string $students_id The Students record that was written; once the site keeps the record, the enrollment's
+	 *                            key.
+	 * @param string $to          The value that was written; unused once the site keeps the record.
 	 */
 	private static function forget( $institution, $students_id, $to ) {
+		if ( self::on_site() ) {
+			WPCPM_Student_Report_Form::forget( $students_id );
+			return;
+		}
+
 		$row = self::index_row( $institution, $students_id );
 
 		WPCPM_Roster_Index::update( $institution, $students_id, array( 'status' => $to ) );
@@ -1027,6 +1540,7 @@ final class WPCPM_Institution_Students {
 	 * @param string $outcome Outcome slug, one of `messages()`' keys.
 	 * @param string $detail  What the message quotes: the status the row carries.
 	 * @param string $record  The Students record the outcome is about.
+	 * @return never
 	 */
 	private static function bounce( $outcome, $detail, $record ) {
 		WPCPM_Flash::set(

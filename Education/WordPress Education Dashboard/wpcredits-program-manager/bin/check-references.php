@@ -59,8 +59,16 @@ foreach ( $files as $path ) {
 	preg_match_all( '/^\s*(?:(?:private|protected|public)\s+)?const ([A-Z_][A-Z0-9_]*)/m', $src, $consts );
 	preg_match_all( '/function ([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/', $src, $methods );
 	preg_match_all( '/(?:public|protected|private)\s+static\s+\$([a-zA-Z_][a-zA-Z0-9_]*)/', $src, $props );
+	// What only the class itself may read: another class reading one is a fatal at runtime, as
+	// `WPCPM_People::MENTOR_ACTIVE` was in the Mentor engagement card's site-mode reader.
+	preg_match_all( '/^\s*(?:private|protected)\s+const ([A-Z_][A-Z0-9_]*)/m', $src, $closed_consts );
+	preg_match_all( '/^\s*(?:private|protected)\s+static\s+function\s+&?([a-zA-Z_][a-zA-Z0-9_]*)\s*\(/m', $src, $closed_methods );
 
 	$members = array(
+		'closed'  => array(
+			'consts'  => $closed_consts[1],
+			'methods' => $closed_methods[1],
+		),
 		'consts'  => $consts[1],
 		'methods' => $methods[1],
 		'props'   => $props[1],
@@ -264,9 +272,31 @@ foreach ( $declared as $cls => $class ) {
 	}
 }
 
-// 2. WPCPM_X::member anywhere, skipping comment lines so prose references are not flagged.
+/**
+ * A file's source with its comments blanked and its line breaks kept, so a reference named in a
+ * comment, a trailing one included, is never read as code and every line keeps its number.
+ *
+ * @param string $src PHP source.
+ * @return string
+ */
+function wpcpm_without_comments( $src ) {
+	$kept = '';
+
+	foreach ( token_get_all( $src ) as $token ) {
+		if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+			$kept .= str_repeat( "\n", substr_count( $token[1], "\n" ) );
+			continue;
+		}
+
+		$kept .= is_array( $token ) ? $token[1] : $token;
+	}
+
+	return $kept;
+}
+
+// 2. WPCPM_X::member anywhere, comments left out so prose references are not flagged.
 foreach ( $files as $path ) {
-	foreach ( explode( "\n", file_get_contents( $path ) ) as $n => $line ) {
+	foreach ( explode( "\n", wpcpm_without_comments( file_get_contents( $path ) ) ) as $n => $line ) {
 		$trimmed = ltrim( $line );
 
 		if ( '' === $trimmed || 0 === strpos( $trimmed, '*' ) || 0 === strpos( $trimmed, '//' ) || 0 === strpos( $trimmed, '/*' ) ) {
@@ -291,6 +321,14 @@ foreach ( $files as $path ) {
 			++$checked;
 
 			if ( 'class' === $name || wpcpm_has_member( $declared[ $cls ], $name, $isCall, $declared ) ) {
+				// Found; read from outside the class's own file, it must not be private or protected.
+				$closed = isset( $declared[ $cls ]['closed'] ) ? $declared[ $cls ]['closed'][ $isCall ? 'methods' : 'consts' ] : array();
+
+				if ( 'class' !== $name && $path !== $declared[ $cls ]['file'] && in_array( $name, $closed, true ) ) {
+					printf( "NOT PUBLIC  %s::%s%s\n            %s:%d\n", $cls, $name, $isCall ? '()' : '', $path, $n + 1 );
+					++$problems;
+				}
+
 				continue;
 			}
 

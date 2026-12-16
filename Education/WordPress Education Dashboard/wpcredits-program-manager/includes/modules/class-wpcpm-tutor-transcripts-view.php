@@ -103,7 +103,7 @@ final class WPCPM_Tutor_Transcripts_View {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view to read; what it records is the opening itself.
 		$record = isset( $_GET[ self::RECORD_ARG ] ) ? trim( sanitize_text_field( wp_unslash( $_GET[ self::RECORD_ARG ] ) ) ) : '';
-		$rows   = WPCPM_Mentors_Sync::is_record_id( $record ) ? WPCPM_Tutor_Store::by_record( $record ) : array();
+		$rows   = WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ? WPCPM_Tutor_Store::by_record( $record ) : array();
 
 		echo '<div class="wpcpm-tutor-transcripts-view">';
 
@@ -189,7 +189,7 @@ final class WPCPM_Tutor_Transcripts_View {
 			$id   = (string) $account['student_record'];
 			$name = esc_html( self::student_name( array( (int) $account['user_id'] ), $id ) );
 			$out .= WPCPM_UI::row_open()
-				. WPCPM_UI::cell( $student, WPCPM_Mentors_Sync::is_record_id( $id ) ? '<a href="' . esc_url( self::url( $id ) ) . '">' . $name . '</a>' : $name )
+				. WPCPM_UI::cell( $student, WPCPM_People_Keys::is_enrollment_key( trim( (string) $id ) ) ? '<a href="' . esc_url( self::url( $id ) ) . '">' . $name . '</a>' : $name )
 				. WPCPM_UI::cell( $messages, esc_html( number_format_i18n( (int) $account['turns'] ) ) )
 				. WPCPM_UI::cell( $last, esc_html( self::when( (string) $account['last'] ) ) )
 				. WPCPM_UI::row_close();

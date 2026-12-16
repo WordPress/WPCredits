@@ -58,6 +58,12 @@ final class WPCPM_Enrollment_States {
 	const ARCHIVED = 'archived';
 
 	/**
+	 * The reasons a move to Dropped out is filed under, as stored and in this order: the Students table's "Dropped out
+	 * reason" choices.
+	 */
+	const DROPPED_OUT_REASONS = array( 'Withdrew', 'No participation' );
+
+	/**
 	 * The Students table's Status words for "Waiting for a decision", besides the empty cell.
 	 */
 	private const AIRTABLE_INTERESTED = 'Interested';
@@ -354,8 +360,12 @@ final class WPCPM_Enrollment_States {
 	 * - a move the table has, on a ground that does not make it: `wpcpm_move_ground`;
 	 * - Reopen to any state but the enrollment's closed-from, and from a closed state with no
 	 *   closed-from (it can never be reopened): `wpcpm_move_refused`;
-	 * - Reopen while the person holds another current enrollment: `wpcpm_move_reopen`;
-	 * - a move to Dropped out with no reason: `wpcpm_move_reason`.
+	 * - Reopen while the person holds another current enrollment, the person seen both ways
+	 *   (`WPCPM_Enrollments::current_of_person()`): `wpcpm_move_reopen`;
+	 * - a move to Dropped out with no reason: `wpcpm_move_reason`;
+	 * - a `from` given, the state the caller's page showed, that is not the state read under the lock: the
+	 *   enrollment was changed while the page was open, `wpcpm_move_changed`, and nothing is written, so the page
+	 *   shows it as it is now. With no `from`, the state read under the lock is the one moved from, as before.
 	 *
 	 * Then writes the reason (to Dropped out), closed-from (the state left, when the move closes the
 	 * enrollment; deleted on Reopen), the current flag (`1` at a current state, deleted at a closed one),
@@ -375,6 +385,8 @@ final class WPCPM_Enrollment_States {
 	 * (`is_current( $record['state'] )`), never from the `current` flag alone: between two of a move's
 	 * writes the flag can lag the state for a moment. The reason is shown only at Dropped out: it is kept
 	 * on the record through a Reopen, and the history holds it.
+	 * An erased enrollment (`WPCPM_Enrollments::is_erased()`) keeps neither a supplied reason nor a note in the move's
+	 * writes or history.
 	 *
 	 * **The actor** is a whole number of zero or more, as an integer or its digits; one left out is 0, the
 	 * system. Any other value would be read as the system's, so it is refused before the lock with
@@ -384,10 +396,12 @@ final class WPCPM_Enrollment_States {
 	 * @param mixed $to   The state to move to.
 	 * @param array $args `actor` (int, 0 for the system), `ground` (one of the audit's grounds), `reason`
 	 *                    (string, required to Dropped out; trimmed), `note` (string, kept in the history
-	 *                    row's data only).
+	 *                    row's data only), `from` (the state the page that asked for the move showed, a key of
+	 *                    `states()`; left out or null, none is compared).
 	 * @return true|WP_Error True once moved, its row written and announced; or why it was not moved: `wpcpm_enr_unknown`, `wpcpm_enr_state`, `wpcpm_move_refused`,
-	 *                       `wpcpm_move_ground`, `wpcpm_move_reopen`, `wpcpm_move_reason`,
-	 *                       `wpcpm_person_locked`, `wpcpm_enr_write`. A `wpcpm_enr_write` whose data is
+	 *                       `wpcpm_move_ground`, `wpcpm_move_reopen`, `wpcpm_move_reason`, `wpcpm_move_changed`,
+	 *                       `wpcpm_person_locked`, `wpcpm_enr_erasing` (an enrollment being erased,
+	 *                       `WPCPM_Enrollments::erasing_refusal()`), `wpcpm_enr_write`. A `wpcpm_enr_write` whose data is
 	 *                       `array( 'moved' => true )` is a move left made: its row was refused and the database
 	 *                       would not put the state back, so it was announced with no history row.
 	 */
@@ -401,9 +415,17 @@ final class WPCPM_Enrollment_States {
 		$ground = isset( $args['ground'] ) && is_string( $args['ground'] ) ? $args['ground'] : '';
 		$reason = isset( $args['reason'] ) && is_string( $args['reason'] ) ? trim( $args['reason'] ) : '';
 		$note   = isset( $args['note'] ) && is_string( $args['note'] ) ? trim( $args['note'] ) : '';
+		$shown  = isset( $args['from'] ) ? $args['from'] : null;
 
 		$post_id = WPCPM_Enrollments::find_by_key( $key );
-		$record  = 0 !== $post_id ? WPCPM_Enrollments::get( $post_id ) : null;
+
+		// The enrollment as the database holds it now, not this request's copy of it.
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $post_id, 'posts' );
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+
+		$record = 0 !== $post_id ? WPCPM_Enrollments::get( $post_id ) : null;
 
 		if ( null === $record || $record['removed'] ) {
 			return self::unknown();
@@ -418,8 +440,8 @@ final class WPCPM_Enrollment_States {
 		$result = WPCPM_Enrollments::with_lock(
 			$record['user_id'],
 			$email,
-			static function () use ( $post_id, $to, $lock, $actor, $ground, $reason, $note ) {
-				return self::move_locked( $post_id, $to, $lock, $actor, $ground, $reason, $note );
+			static function () use ( $post_id, $to, $lock, $actor, $ground, $reason, $note, $shown ) {
+				return self::move_locked( $post_id, $to, $lock, $actor, $ground, $reason, $note, $shown );
 			}
 		);
 
@@ -445,11 +467,18 @@ final class WPCPM_Enrollment_States {
 	 * @param string $ground  The ground it is moved on.
 	 * @param string $reason  Why, trimmed.
 	 * @param string $note    A note for the history row, trimmed.
+	 * @param mixed  $shown   The state the caller's page showed, or null for none to compare.
 	 * @return array|WP_Error `array( 'key', 'from', 'to' )` once moved and recorded, with `error` beside them for a
 	 *                        move left made because its state would not go back after its row was refused; or why
 	 *                        not.
 	 */
-	private static function move_locked( $post_id, $to, $lock, $actor, $ground, $reason, $note ) {
+	private static function move_locked( $post_id, $to, $lock, $actor, $ground, $reason, $note, $shown = null ) {
+		// The enrollment as the database holds it now, not this request's copy of it.
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $post_id, 'posts' );
+			wp_cache_delete( $post_id, 'post_meta' );
+		}
+
 		$record = WPCPM_Enrollments::get( $post_id );
 
 		if ( null === $record || $record['removed'] ) {
@@ -463,7 +492,19 @@ final class WPCPM_Enrollment_States {
 			return new WP_Error( 'wpcpm_person_locked', __( 'Somebody else is changing this student\'s record. Try again in a minute.', 'wpcredits-program-manager' ) );
 		}
 
+		// An enrollment being erased is its erasure's alone: nothing of it moves until the erasure finishes.
+		$erasing = WPCPM_Enrollments::erasing_refusal( $post_id );
+
+		if ( null !== $erasing ) {
+			return $erasing;
+		}
+
 		$from = is_string( $record['state'] ) ? $record['state'] : '';
+
+		// A page drawn before somebody else moved the enrollment: nothing is saved, and the page shows it as it is now.
+		if ( null !== $shown && $shown !== $from ) {
+			return new WP_Error( 'wpcpm_move_changed', __( 'This enrollment was changed while the page was open, so nothing was saved. Here it is as it is now.', 'wpcredits-program-manager' ) );
+		}
 
 		if ( ! self::allowed( $from, $to, self::FULL_GROUNDS[0] ) ) {
 			return self::refused( $from, $to );
@@ -481,7 +522,8 @@ final class WPCPM_Enrollment_States {
 				return self::refused( $from, $to );
 			}
 
-			if ( 0 !== WPCPM_Enrollments::current_of( $record['user_id'], $email ) ) {
+			// The person seen both ways, as the store's writers see them (`current_of_person()`).
+			if ( 0 !== WPCPM_Enrollments::current_of_person( $record['user_id'], $email, $post_id ) ) {
 				return new WP_Error( 'wpcpm_move_reopen', __( 'This student already has a current enrollment. Close it first, or change its track.', 'wpcredits-program-manager' ) );
 			}
 		}
@@ -490,13 +532,18 @@ final class WPCPM_Enrollment_States {
 			return new WP_Error( 'wpcpm_move_reason', __( 'Choose a reason.', 'wpcredits-program-manager' ) );
 		}
 
+		if ( WPCPM_Enrollments::is_erased( $record ) ) {
+			$reason = '';
+			$note   = '';
+		}
+
 		$closes = ! self::is_current( $to );
 		$writes = array(
 			WPCPM_Enrollments::META_CURRENT => $closes ? null : '1',
 			WPCPM_Enrollments::META_STATE   => $to,
 		);
 
-		if ( self::DROPPED_OUT === $to ) {
+		if ( self::DROPPED_OUT === $to && '' !== $reason ) {
 			$writes[ WPCPM_Enrollments::META_REASON ] = $reason;
 		}
 
@@ -530,7 +577,7 @@ final class WPCPM_Enrollment_States {
 				'actor'      => $actor,
 				'ground'     => $ground,
 				'evidence'   => WPCPM_Institution_Audit::EVIDENCE_LIVE,
-				'message'    => self::DROPPED_OUT === $to
+				'message'    => self::DROPPED_OUT === $to && '' !== $reason
 					? self::dropped_out_message( $from, $reason )
 					/* translators: 1: the state the enrollment left, 2: the state it moved to, each in its words. */
 					: sprintf( __( 'Moved from %1$s to %2$s.', 'wpcredits-program-manager' ), self::words( $from ), self::words( $to ) ),
@@ -548,7 +595,9 @@ final class WPCPM_Enrollment_States {
 		// will not go back is the record left moved with no row: announced, and the refusal carries `moved` (as
 		// `WPCPM_Enrollments::patch()` carries what stayed written).
 		if ( is_wp_error( $row ) ) {
-			if ( self::put_back( $post_id, $before ) ) {
+			$back = self::put_back( $post_id, $before );
+
+			if ( $back ) {
 				return self::write_refused();
 			}
 

@@ -682,6 +682,120 @@ ck( 'and its rows carry no Students record ID, as before', array_values( array_u
 restore_error_handler();
 ck( 'no warning on any of it: a report ID that is not a scalar is refused, never cast', $errors, array() );
 
+echo "\n=== write_one(): one school's rows written whole, from the site's record ===\n";
+
+// The counts entry is each cohort's participation, as the views' rosters() and the students sync count it.
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
+
+/**
+ * A reflected type as PHP 8 writes it, '' for none. Its own string form is deprecated on PHP 7.4,
+ * where it also leaves out the "?" of a type that takes null.
+ */
+function type_text( $type ) {
+	if ( null === $type ) {
+		return '';
+	}
+	$name = $type->getName();
+	return ( $type->allowsNull() && 'null' !== $name && 'mixed' !== $name ? '?' : '' ) . $name;
+}
+
+ck( 'write_one() is public and static, and takes the school and the rows', ( static function () {
+	$method = new ReflectionMethod( 'WPCPM_Roster_Index', 'write_one' );
+	$names  = array();
+	foreach ( $method->getParameters() as $param ) {
+		$names[] = ( $param->getType() ? type_text( $param->getType() ) . ' ' : '' ) . '$' . $param->getName();
+	}
+	return array( $method->isPublic(), $method->isStatic(), $names, type_text( $method->getReturnType() ) );
+} )(), array( true, true, array( '$institution', 'array $rows' ), 'bool' ) );
+
+$GLOBALS['opts']     = array();
+$GLOBALS['autoload'] = array();
+$one_read            = 1700000000;
+$one_recon           = array( 'students_without_reports' => array( 'Graduate' => 2 ), 'no_institution' => 1 );
+$one_a1              = 'recSTUDENT0000051';
+$one_a2              = 'recSTUDENT0000052';
+$one_a3              = 'recSTUDENT0000053';
+$one_b1              = 'recSTUDENT0000061';
+$one_u1              = 'recSTUDENT0000071';
+$one_enr             = 'enrABCDEFGHIJKLMN';
+$one_row             = static function ( $record, $institution, array $extra = array() ) {
+	return row( $record, strtolower( $record ) . '@example.edu', array_merge( array( 'institution' => $institution, 'start' => '2026-09-01', 'status' => 'Developer Track' ), $extra ) );
+};
+
+WPCPM_Roster_Index::write_all(
+	array(
+		$inst_a => array( $one_row( $one_a1, $inst_a ), $one_row( $one_a2, $inst_a ) ),
+		$inst_b => array( $one_row( $one_b1, $inst_b ) ),
+	),
+	array( $one_row( $one_u1, '' ) ),
+	array(
+		$inst_a => array( '2026-H2' => array( 'signed_up' => 2 ) ),
+		$inst_b => array( '2026-H2' => array( 'signed_up' => 1 ) ),
+	),
+	$one_recon,
+	$one_read
+);
+// A row a school's edit touched since that read, which the sync's write_all() would keep over its own copy.
+WPCPM_Roster_Index::update( $inst_a, $one_a2, array( 'status' => 'Paused' ) );
+ck( 'the row of School A is marked touched by the edit', WPCPM_Roster_Index::rows( $inst_a )[ $one_a2 ]['touched'] > 0, true );
+
+$one_b_before       = get_option( WPCPM_Roster_Index::option_name( $inst_b ) );
+$one_unlinked       = get_option( WPCPM_Roster_Index::OPT_UNLINKED );
+$one_counts         = WPCPM_Roster_Index::counts();
+$GLOBALS['autoload'] = array();
+$one_given          = array(
+	$one_row( $one_a1, $inst_a, array( 'status' => 'Paused' ) ),
+	$one_row( $one_a3, $inst_a, array( 'start' => '2027-02-15' ) ),
+	$one_row( $one_enr, $inst_a, array( 'reports' => array() ) ),
+	$one_row( 'bogus', $inst_a ),
+);
+$one_now            = time();
+$one_answer         = WPCPM_Roster_Index::write_one( $inst_a, $one_given );
+$one_a              = get_option( WPCPM_Roster_Index::option_name( $inst_a ) );
+
+ck( 'write_one() of School A answers true', $one_answer, true );
+ck( 'School A\'s rows are the rows given, cleaned and keyed by record ID, and nothing else: the touched row the rows leave out is dropped', array_keys( $one_a['rows'] ), array( $one_a1, $one_a3, $one_enr ) );
+$one_cleaned = $one_a['rows'][ $one_a1 ];
+ck( 'each row is cleaned as every row of the index is: trimmed, typed, its reports kept once, the stamp it came with', array( $one_cleaned['name'], $one_cleaned['email_key'], $one_cleaned['hours'], $one_cleaned['has_mentor'], $one_cleaned['user_id'], $one_cleaned['reports'], $one_cleaned['touched'], $one_a['rows'][ $one_enr ]['reports'] ), array( 'Ada Example', strtolower( $one_a1 ) . '@example.edu', '135.5', true, 42, array( 'recREPORT00000001' ), 0, array() ) );
+ck( 'the row holds the index keys in order, the disclosure and the free text left out', array( array_keys( $one_a['rows'][ $one_a1 ] ) === WPCPM_Roster_Index::KEYS, isset( $one_a['rows'][ $one_a1 ]['accessibility'] ), isset( $one_a['rows'][ $one_a1 ]['notes'] ), $one_a['rows'][ $one_a1 ]['status'] ), array( true, false, false, 'Paused' ) );
+ck( 'its read time is the time of the write, and the option is written with autoload off', array( $one_a['v'], $one_a['read'] >= $one_now ), array( WPCPM_Roster_Index::VERSION, true ) );
+ck( 'a site key with no Students row survives clean_rows() and is found by read() of School A', array( isset( WPCPM_Roster_Index::read( $inst_a )['rows'][ $one_enr ] ), WPCPM_Roster_Index::read( $inst_a )['rows'][ $one_enr ]['record_id'] ), array( true, $one_enr ) );
+
+$one_counts_after = WPCPM_Roster_Index::counts();
+$one_want         = array();
+foreach ( array( '2026-H2', '2027-H1' ) as $cohort ) {
+	$one_want[ $cohort ] = WPCPM_Cohort::participation( $one_a['rows'], $cohort );
+}
+ck( 'School A\'s counts entry is each cohort\'s participation of the rows written, in cohort order', $one_counts_after['institutions'][ $inst_a ], $one_want );
+ck( 'School A\'s cohorts are the two its rows start in', array_keys( $one_counts_after['institutions'][ $inst_a ] ), array( '2026-H2', '2027-H1' ) );
+ck( 'School B\'s counts entry and the reconciliation are left byte for byte', array( $one_counts_after['institutions'][ $inst_b ], $one_counts_after['reconciliation'] ), array( $one_counts['institutions'][ $inst_b ], $one_recon ) );
+ck( 'and the counts\' read time moves to the time of the write, the time the rosters were read from the record', $one_counts_after['read'] >= $one_now, true );
+ck( 'School B\'s option and the rows that name no school are left byte for byte', array( get_option( WPCPM_Roster_Index::option_name( $inst_b ) ), get_option( WPCPM_Roster_Index::OPT_UNLINKED ) ), array( $one_b_before, $one_unlinked ) );
+ck( 'two options written (the school\'s and the counts), each with autoload off', $GLOBALS['autoload'], array( false, false ) );
+
+// A row of another school handed over is not this school's to hold: the fence `update()` keeps on `institution`.
+$GLOBALS['autoload'] = array();
+WPCPM_Roster_Index::write_one( $inst_a, array( $one_row( $one_a1, $inst_a ), $one_row( $one_b1, $inst_b ), $one_row( $one_u1, '' ) ) );
+ck( 'a row that names another school, or none, is not written onto School A', array_keys( WPCPM_Roster_Index::rows( $inst_a ) ), array( $one_a1 ) );
+
+// The rows that name no school.
+$one_a_before       = get_option( WPCPM_Roster_Index::option_name( $inst_a ) );
+$one_counts         = WPCPM_Roster_Index::counts();
+$GLOBALS['autoload'] = array();
+$one_now            = time();
+$one_answer         = WPCPM_Roster_Index::write_one( '', array( $one_row( 'recSTUDENT0000072', '' ), $one_row( $one_enr, '', array( 'reports' => array() ) ), $one_row( $one_a1, $inst_a ) ) );
+ck( 'write_one( \'\' ) answers true and rewrites the rows of no school whole', array( $one_answer, array_keys( WPCPM_Roster_Index::unlinked() ), get_option( WPCPM_Roster_Index::OPT_UNLINKED )['read'] >= $one_now ), array( true, array( 'recSTUDENT0000072', $one_enr ), true ) );
+ck( 'and writes no school\'s option and no counts', array( get_option( WPCPM_Roster_Index::option_name( $inst_a ) ), get_option( WPCPM_Roster_Index::option_name( $inst_b ) ), WPCPM_Roster_Index::counts(), $GLOBALS['autoload'] ), array( $one_a_before, $one_b_before, $one_counts, array( false ) ) );
+
+// A school whose last student left: its roster written empty and its counts entry taken out, as the views' rosters()
+// leave it out and the sync's write_all() empties a stale roster.
+$one_answer = WPCPM_Roster_Index::write_one( $inst_a, array() );
+ck( 'write_one() of a school with no rows writes it empty and takes its counts entry out', array( $one_answer, WPCPM_Roster_Index::rows( $inst_a ), array_key_exists( $inst_a, WPCPM_Roster_Index::counts()['institutions'] ), array_key_exists( $inst_b, WPCPM_Roster_Index::counts()['institutions'] ) ), array( true, array(), false, true ) );
+
+$one_snapshot = $GLOBALS['opts'];
+ck( 'a value that is no school\'s record ID writes nothing and answers false', array( WPCPM_Roster_Index::write_one( 'krakow', array( $one_row( $one_a1, $inst_a ) ) ), WPCPM_Roster_Index::write_one( 'enrSCHOOLA0000001', array() ), WPCPM_Roster_Index::write_one( array( $inst_a ), array() ), $GLOBALS['opts'] ), array( false, false, false, $one_snapshot ) );
+
 // The same suite without the keys class: every check above, on the fallback pattern.
 if ( ! $without_keys ) {
 	$child = array();

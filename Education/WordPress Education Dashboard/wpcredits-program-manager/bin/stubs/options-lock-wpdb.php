@@ -15,8 +15,9 @@
  *   a held lock's time on, rewriting the row only while it holds that value; answers 1, or 0.
  * - `DELETE FROM wp_options WHERE option_name = ... AND option_value = ...`: deletes the row only
  *   while it holds that value; answers 1, or 0.
- * - `SELECT option_value FROM wp_options WHERE option_name = ...`, through `get_var()`: the value, or
- *   null.
+ * - `SELECT option_value FROM wp_options WHERE option_name = ...`, through `get_var()`: the value as
+ *   the column holds it (an array or an object serialized, as WordPress stores one), or null. The lock reads its own
+ *   rows this way, and `WPCPM_People_Freeze::holds_fresh()` reads the freeze's.
  *
  * Each statement is kept as it was sent (`$statements`), with the autoload each row was written with
  * (`$autoload`); any other statement is kept in `$unmodeled` and answers false, so nothing passes by
@@ -41,6 +42,12 @@ class WPCPM_Test_Options_Wpdb {
 
 	/** @var string[] What a statement failed with, as the database would say it. */
 	public $errors = array();
+
+	/**
+	 * @var string The error the last statement left, '' for none, as wpdb's own: each statement clears it first. A
+	 *             read of one option planted to fail (`$GLOBALS['wpdb_fail_read']`, its name) leaves one here.
+	 */
+	public $last_error = '';
 
 	/** @var array<string, string> Option name => the autoload its row was written with. */
 	public $autoload = array();
@@ -90,7 +97,8 @@ class WPCPM_Test_Options_Wpdb {
 	 * @return int|false Rows affected, or false for a statement not modeled.
 	 */
 	public function query( $sql ) {
-		$sql = (string) $sql;
+		$this->last_error = '';
+		$sql              = (string) $sql;
 		$q   = "'((?:[^'\\\\]|\\\\.)*)'";
 
 		if ( preg_match( '/^INSERT IGNORE INTO ' . $this->options . ' \(option_name, option_value, autoload\) VALUES \(' . $q . ', ' . $q . ', ' . $q . '\)$/', $sql, $m ) ) {
@@ -166,9 +174,23 @@ class WPCPM_Test_Options_Wpdb {
 	public function get_var( $sql ) {
 		if ( preg_match( "/^SELECT option_value FROM " . $this->options . " WHERE option_name = '((?:[^'\\\\]|\\\\.)*)'$/", (string) $sql, $m ) ) {
 			$this->sent( 'select', $sql );
-			$name = stripslashes( $m[1] );
+			$this->last_error = '';
+			$name             = stripslashes( $m[1] );
 
-			return array_key_exists( $name, $GLOBALS['opts'] ) ? (string) $GLOBALS['opts'][ $name ] : null;
+			// A read that fails, as a lock wait or a deadlock does: no value, and the reason left in `last_error`.
+			if ( isset( $GLOBALS['wpdb_fail_read'] ) && $GLOBALS['wpdb_fail_read'] === $name ) {
+				$this->last_error = 'Lock wait timeout exceeded; try restarting transaction';
+				return null;
+			}
+
+			if ( ! array_key_exists( $name, $GLOBALS['opts'] ) ) {
+				return null;
+			}
+
+			// The column holds what WordPress stored: an array or an object serialized, as `maybe_serialize()` writes it.
+			$value = $GLOBALS['opts'][ $name ];
+
+			return is_array( $value ) || is_object( $value ) ? serialize( $value ) : (string) $value;
 		}
 
 		$this->unmodeled[] = (string) $sql;
@@ -211,6 +233,21 @@ class WPCPM_Test_Options_Wpdb {
 		}
 
 		$this->insert_missed = false;
+	}
+}
+
+// Core's `maybe_unserialize()`, for what a read of a row answers: it stands in for WordPress's own only as far as these
+// suites need, so it does not trim, and answers a malformed serialized string as the string. A suite with its own
+// `maybe_unserialize()` declares it before it loads this stand-in.
+if ( ! function_exists( 'maybe_unserialize' ) ) {
+	function maybe_unserialize( $value ) {
+		if ( ! is_string( $value ) || 1 !== preg_match( '/^(a|O|s|i|b|d|N)[:;]/', $value ) ) {
+			return $value;
+		}
+
+		$read = @unserialize( $value ); // phpcs:ignore
+
+		return false === $read && 'b:0;' !== $value ? $value : $read;
 	}
 }
 

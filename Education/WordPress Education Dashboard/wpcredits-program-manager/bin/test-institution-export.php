@@ -125,9 +125,14 @@ class WPCPM_Mentors_Sync {
 			'all'    => array( 'In Sensei', 'In Sensei 50h', 'Developer Track', 'Paused', 'Pending graduation', 'Graduate', 'Dropped out' ),
 		);
 	}
+	/** A stored link as text, as the real one reads a value that names no record (the views' program row asks it). */
+	public static function resolve_stored( $value, $type ) { return is_scalar( $value ) ? trim( (string) $value ) : ''; }
+	/** The username a WordPress.org profile address names, '' for none (the views' mentor card asks it). */
+	public static function wporg_username( $profile ) { return preg_match( '#profiles\.wordpress\.org/([^/]+)#', (string) $profile, $m ) ? $m[1] : ''; }
 }
 
 class WPCPM_Students_Sync {
+	const META_INSTITUTION = 'wpcpm_student_institution';
 	const META_PROGRAM = 'wpcpm_student_program';
 	const META_MENTOR  = 'wpcpm_student_mentor';
 	const META_COURSE  = 'wpcpm_student_course';
@@ -144,16 +149,23 @@ class WPCPM_Institution_Policy {
 	public static function subject_institution( $record_id ) {
 		return array( 'type' => 'institution', 'id' => (string) $record_id, 'institution_ids' => array( (string) $record_id ), 'evidence' => 'index' );
 	}
+	/** Placed by the account's stamp, as the real builder places it. */
 	public static function subject_student_account( $user_id ) {
-		return array( 'type' => 'student', 'id' => (int) $user_id, 'institution_ids' => array(), 'evidence' => 'cache' );
+		$stamp = (string) ( $GLOBALS['umeta'][ (int) $user_id ][ WPCPM_Students_Sync::META_INSTITUTION ] ?? '' );
+		return array( 'type' => 'student', 'id' => (int) $user_id, 'institution_ids' => '' === $stamp ? array() : array( $stamp ), 'evidence' => 'cache' );
 	}
+	/**
+	 * `$GLOBALS['allowed']`'s answer, and where a check asks for it (`$GLOBALS['decide_by_school']`) the policy's own
+	 * rule beside it: a subject is allowed only when it is placed at the school the reader acts for.
+	 */
 	public static function decide( $action, array $subject, $user = null ) {
 		$GLOBALS['asked'][] = array( $action, $subject['id'] );
+		$allowed            = (bool) $GLOBALS['allowed'] && ( empty( $GLOBALS['decide_by_school'] ) || in_array( $GLOBALS['acting_school'] ?? '', $subject['institution_ids'], true ) );
 		return array(
-			'allowed'     => (bool) $GLOBALS['allowed'],
-			'ground'      => $GLOBALS['allowed'] ? 'member' : '',
-			'institution' => $GLOBALS['allowed'] ? (string) $subject['id'] : '',
-			'fields'      => $GLOBALS['allowed'] ? $GLOBALS['fields'] : array(),
+			'allowed'     => $allowed,
+			'ground'      => $allowed ? 'member' : '',
+			'institution' => $allowed ? (string) $subject['id'] : '',
+			'fields'      => $allowed ? $GLOBALS['fields'] : array(),
 			'why'         => '',
 		);
 	}
@@ -217,13 +229,44 @@ class WPCPM_Institution_Roster {
 	const TYPE_REPORT = 'report';
 	const ARG_VIEW    = 'wpcpm_institution_view';
 	public static function resolve_institution( $viewer, $can_manage ) { return $GLOBALS['acting'] ?? ''; }
+	/**
+	 * Once the site keeps the record, as the real one answers: the enrollment the key names, placed by the school it
+	 * names; a key it does not name is a subject of no school. While the copies are in charge nothing here calls it.
+	 */
+	public static function cached_subject( $record, $type, $institution = '' ) {
+		$enrollment = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People::enrollment( $record, WPCPM_People::SOURCE_RECORD ) : null;
+		if ( null === $enrollment ) {
+			return array( 'type' => 'student', 'id' => trim( (string) $record ), 'institution_ids' => array(), 'evidence' => 'cache' );
+		}
+		return array( 'type' => (string) $type, 'id' => $enrollment['key'], 'institution_ids' => array( $enrollment['institution'] ), 'evidence' => 'live' );
+	}
 	public static function claim( $record, $action, $type = 'student', $user = null ) {
+		// Once the site keeps the record, as the real claim answers: the enrollment the key names, decided on the school
+		// it names against the school the reader acts for, or for an Administrator (`$GLOBALS['acting_admin']`) on any
+		// school, and `record.fields` empty. The enrollment is handed with it whole, the tutor's own address among it,
+		// though the real claim hands the tutor by name alone: a file that printed what a claim handed would show it here.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$enrollment = WPCPM_People::enrollment( $record, WPCPM_People::SOURCE_RECORD );
+			$admin      = ! empty( $GLOBALS['acting_admin'] );
+
+			if ( null === $enrollment || ( ! $admin && $enrollment['institution'] !== ( $GLOBALS['acting_school'] ?? '' ) ) ) {
+				return WPCPM_Institution_Policy::refusal();
+			}
+
+			return array(
+				'record'     => array( 'id' => $enrollment['key'], 'fields' => array() ),
+				'decision'   => array( 'allowed' => true, 'ground' => $admin ? 'manager' : 'member', 'institution' => $enrollment['institution'], 'fields' => $admin ? null : $GLOBALS['fields'], 'why' => '' ),
+				'enrollment' => $enrollment,
+			);
+		}
+
 		return WPCPM_Institution_Policy::refusal();
 	}
 }
 
+/** The account's key: none, but where the record's cases give one (`$GLOBALS['student_records']`). */
 class WPCPM_Mentor_Calls {
-	public static function student_record( $user_id ) { return ''; }
+	public static function student_record( $user_id ) { return (string) ( $GLOBALS['student_records'][ (int) $user_id ] ?? '' ); }
 }
 
 /** The one question the sample list asks of the import form: whether this site takes imports at all. */
@@ -252,6 +295,24 @@ if ( isset( $argv[1] ) && 'sample-child' === $argv[1] ) {
 // The program map and the report forms are the compiled tracks' (bin/stubs/compiled-seeds.php).
 WPCPM_Tracks::init();
 wpcpm_seed_compiled_options( $GLOBALS['opts'] );
+
+// The single-student file once the site keeps the record, read from a further run of the suite for the same reason:
+// `school-a` as School A's member, whose claim the record allows; `school-b` as School B's, whose student's account
+// stamp is stale and whose claim the record refuses.
+if ( isset( $argv[1] ) && 'site-child' === $argv[1] ) {
+	site_child( isset( $argv[2] ) ? (string) $argv[2] : '' );
+	exit( 3 );
+}
+
+// Account 61's enrollments at two schools, read through the real store and the real views in a run of their own, since
+// the views load the record's classes this suite otherwise stands in for: `data` prints what the views write (both
+// schools' roster rows and the account's keys), which this suite's roster files and the roster view's suite
+// (bin/test-institution-roster-view.php) are drawn from; `student-a` and `student-b` send account 61's single-student
+// file to School A's member and to School B's.
+if ( isset( $argv[1] ) && 'views-child' === $argv[1] ) {
+	views_child( isset( $argv[2] ) ? (string) $argv[2] : '' );
+	exit( 3 );
+}
 
 $fail  = 0;
 $total = 0;
@@ -859,6 +920,832 @@ ck( 'each asked the policy for its own action: export, export, add_student', arr
 $GLOBALS['allowed'] = true;
 $_GET               = array();
 $GLOBALS['acting']  = $A;
+
+echo "\n=== Once the site keeps the record ===\n";
+
+/**
+ * What a run in site mode needs and the suite above did not: the reader (its one test of the mode, and an enrollment
+ * by any key it holds), the record's keys, and an Airtable client that records whatever is asked of it, so that "asked
+ * nothing" is a fact of the run and not of a missing class. Declared once, when first asked for, so every check above
+ * ran with none of them.
+ */
+function declare_site_stand_ins() {
+	if ( ! class_exists( 'WPCPM_People' ) ) {
+		/** The reader, from the suite's globals. */
+		class WPCPM_People {
+			const SOURCE_RECORD = 'record';
+			public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
+			public static function enrollment( $key, $source = '' ) {
+				foreach ( $GLOBALS['site_enrollments'] ?? array() as $enrollment ) {
+					if ( in_array( trim( (string) $key ), $enrollment['keys'], true ) ) {
+						return $enrollment;
+					}
+				}
+				return null;
+			}
+		}
+	}
+	if ( ! class_exists( 'WPCPM_Settings' ) ) {
+		/** The settings the copies' read of a report takes its table from. */
+		class WPCPM_Settings {
+			public static function get() { return array( 'reports_table' => 'tblReports' ); }
+		}
+	}
+	if ( ! class_exists( 'WPCPM_Airtable' ) ) {
+		/** A client that records every request and answers none. */
+		class WPCPM_Airtable {
+			public function __construct( $settings = array() ) { $GLOBALS['airtable_asked'][] = 'client'; }
+			public function get_record( $table, $id ) {
+				$GLOBALS['airtable_asked'][] = 'get_record ' . $table . ' ' . $id;
+				return new WP_Error( 'wpcpm_test_no_network', 'No request is answered here.' );
+			}
+		}
+	}
+	if ( ! function_exists( 'get_transient' ) ) {
+		function get_transient( $key ) { return false; }
+		function set_transient( $key, $value, $ttl = 0 ) { return true; }
+	}
+	if ( ! function_exists( 'sanitize_title' ) ) {
+		function sanitize_title( $text ) { return trim( strtolower( (string) preg_replace( '/[^A-Za-z0-9]+/', '-', (string) $text ) ), '-' ); }
+		function sanitize_file_name( $name ) { return (string) $name; }
+	}
+	if ( ! function_exists( 'get_userdata' ) ) {
+		function get_userdata( $id ) { return $GLOBALS['site_users'][ (int) $id ] ?? false; }
+	}
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+}
+
+/**
+ * Two invented schools and account 61, imported from Airtable and placed by the record at School A, as the views write
+ * her roster row and program row and as the record holds her enrollment: her answers to two course marks, one of them
+ * kept off everything a school reads, her address, and a tutor whose own address the record holds beside the name.
+ * School A's roster also holds a student registered on the site, who waits for a decision, and a graduate.
+ */
+function site_fixture() {
+	$school_a = 'recSCHOOLA0000001';
+	$row      = static function ( $key, $name, $status, array $extra ) use ( $school_a ) {
+		return array_merge(
+			array(
+				'record_id' => $key, 'name' => $name, 'email' => '', 'email_key' => '', 'status' => $status, 'institution' => $school_a,
+				'start' => '', 'end' => '', 'has_mentor' => false, 'username' => '', 'field_of_study' => '', 'tutor' => '',
+				'mentor_name' => '', 'team' => '', 'website' => '', 'hours' => '', 'import_key' => '', 'reports' => array(),
+				'user_id' => 0, 'touched' => 0,
+			),
+			$extra
+		);
+	};
+
+	$GLOBALS['index'][ $school_a ] = array(
+		'read' => 1788336000,
+		'rows' => array(
+			'recSTU0000000061B' => $row( 'recSTU0000000061B', '架空 花子', 'In Sensei', array(
+				'email' => 'hanako.kakuu@example.edu', 'email_key' => 'hanako.kakuu@example.edu', 'start' => '2026-07-01', 'end' => '2026-12-31',
+				'has_mentor' => true, 'username' => 'kakuuhanako', 'field_of_study' => 'Design & Creative Media', 'tutor' => 'Tutor Example',
+				'mentor_name' => 'Mentor Example', 'team' => 'Polyglots', 'hours' => '12', 'reports' => array( 'recREP0000000061A' ), 'user_id' => 61,
+			) ),
+			'enrSITE0000000062' => $row( 'enrSITE0000000062', 'Źdźbło Łąkowe', '', array(
+				'email' => 'zdzblo.lakowe@example.edu', 'email_key' => 'zdzblo.lakowe@example.edu', 'start' => '2026-10-01', 'end' => '2027-03-31',
+				'field_of_study' => 'Technology & Engineering', 'tutor' => 'Tutor Example',
+			) ),
+			'recSTU0000000063B' => $row( 'recSTU0000000063B', 'Pădure Înaltă', 'Graduate', array(
+				'email' => 'padure.inalta@example.edu', 'email_key' => 'padure.inalta@example.edu', 'start' => '2026-07-01', 'end' => '2026-08-31',
+				'has_mentor' => true, 'tutor' => 'Tutor Example', 'mentor_name' => 'Mentor Example', 'hours' => '150', 'reports' => array( 'recREP0000000063A' ),
+			) ),
+		),
+	);
+
+	$GLOBALS['umeta'][61] = array(
+		WPCPM_Students_Sync::META_PROGRAM => array(
+			'record_id' => 'recREP0000000061A', 'name' => '架空 花子', 'email' => 'hanako.kakuu@example.edu', 'program' => 'In Sensei',
+			'is_past' => false, 'start' => '2026-07-01', 'end' => '2026-12-31', 'institution' => $school_a, 'profile' => '',
+			'username' => 'kakuuhanako', 'slack' => '', 'team' => 'Polyglots', 'website' => '', 'hours' => '12', 'link' => '',
+			'tutor' => 'Tutor Example', 'field_of_study' => 'Design & Creative Media', 'accessibility' => '', 'report_files' => array(),
+			'institution_source' => 'students',
+		),
+		WPCPM_Students_Sync::META_MENTOR  => array( 'record_id' => 'recMEN0000000071C', 'name' => 'Mentor Example', 'email' => 'mentor.example@example.org' ),
+	);
+
+	$GLOBALS['student_records'][61] = 'recREP0000000061A';
+	$GLOBALS['site_users'][61]      = new WP_User( 61, '架空 花子', 'hanako.kakuu@example.edu' );
+	$GLOBALS['site_enrollments']    = array(
+		array(
+			'keys'        => array( 'recREP0000000061A', 'recSTU0000000061B' ),
+			'key'         => 'recREP0000000061A',
+			'post_id'     => 9061,
+			'user_id'     => 61,
+			'name'        => '架空 花子',
+			'email'       => 'hanako.kakuu@example.edu',
+			'track'       => 'In Sensei',
+			'status'      => 'In Sensei',
+			'state'       => 'enrolled',
+			'institution' => $school_a,
+			'mentor'      => 'recMEN0000000071C',
+			'tutor'       => array( 'name' => 'Tutor Example', 'email' => 'tutor.example@example.edu', 'official' => array() ),
+			'start'       => '2026-07-01',
+			'end'         => '2026-12-31',
+			'hours'       => '12',
+			'answers'     => array( 'Course mark A' => '71', 'Course mark B' => '88' ),
+		),
+	);
+
+	// The track's two course marks: "Course mark A" kept off everything an institution reads, "Course mark B" not.
+	$GLOBALS['form_fields'] = array(
+		'Course mark A' => array( 'label' => 'Course mark A', 'type' => 'number', 'group' => 'onboarding', 'hide_from_institution' => true ),
+		'Course mark B' => array( 'label' => 'Course mark B', 'type' => 'number', 'group' => 'onboarding' ),
+	);
+}
+
+/**
+ * The single-student export in site mode, as the child run sends it: the file, then what the Airtable client was asked.
+ *
+ * `stale-a` and `stale-b` are School A's and School B's members once more, with account 61's stamp left naming School
+ * B while the record places her at School A, and the policy's rule that a subject is allowed only at the school it is
+ * placed at; `stale-off-a` is School A's member so, with the setting off. Those runs print after the file whether the
+ * student card draws the download link, asked as the card asks it (`ACT_EXPORT` on `cached_subject()` of the account's
+ * key, and on the account's stamp with the setting off), and the subject of the handler's first decision.
+ *
+ * @param string $who `school-a`, `school-b`, `stale-a`, `stale-b` or `stale-off-a`.
+ */
+function site_child( $who ) {
+	declare_site_stand_ins();
+	site_fixture();
+
+	$GLOBALS['on_site']        = 'stale-off-a' !== $who;
+	$GLOBALS['allowed']        = true;
+	$GLOBALS['airtable_asked'] = array();
+	$GLOBALS['acting_school']  = in_array( $who, array( 'school-b', 'stale-b' ), true ) ? 'recSCHOOLB0000001' : 'recSCHOOLA0000001';
+	$_GET                      = array( WPCPM_Institution_Export::ARG_STUDENT => '61' );
+
+	if ( in_array( $who, array( 'stale-a', 'stale-b', 'stale-off-a' ), true ) ) {
+		$GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_INSTITUTION ] = 'recSCHOOLB0000001';
+		$GLOBALS['decide_by_school']                                   = true;
+
+		$link = WPCPM_Institution_Policy::decide(
+			WPCPM_Institution_Policy::ACT_EXPORT,
+			$GLOBALS['on_site'] ? WPCPM_Institution_Roster::cached_subject( WPCPM_Mentor_Calls::student_record( 61 ), WPCPM_Institution_Roster::TYPE_REPORT ) : WPCPM_Institution_Policy::subject_student_account( 61 )
+		);
+		$first = count( $GLOBALS['asked'] );
+		register_shutdown_function(
+			static function () use ( $link, $first ) {
+				echo "\n--link--" . json_encode( $link['allowed'] ) . "\n--first--" . json_encode( $GLOBALS['asked'][ $first ] ?? null );
+			}
+		);
+	}
+
+	register_shutdown_function(
+		static function () {
+			echo "\n--asked--" . json_encode( $GLOBALS['airtable_asked'] );
+		}
+	);
+
+	try {
+		WPCPM_Institution_Export::handle_student();
+	} catch ( Exception $e ) {
+		echo $e->getMessage();
+	}
+}
+
+/**
+ * One child run: the file or the refusal it ended with, and what the Airtable client was asked.
+ *
+ * @param string $who `school-a` or `school-b`.
+ * @return array{0: string, 1: mixed}
+ */
+function site_child_run( $who ) {
+	$out   = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' site-child ' . escapeshellarg( $who ) . ' 2>/dev/null' );
+	$parts = explode( "\n--asked--", $out, 2 );
+
+	return array( $parts[0], isset( $parts[1] ) ? json_decode( $parts[1], true ) : null );
+}
+
+/**
+ * One child run with account 61's stamp left stale: whether the card draws the link, the file or the refusal, the
+ * subject of the handler's first decision, and what the Airtable client was asked.
+ *
+ * @param string $who `stale-a`, `stale-b` or `stale-off-a`.
+ * @return array{link: mixed, file: string, first: mixed, asked: mixed}
+ */
+function stale_child_run( $who ) {
+	$out   = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' site-child ' . escapeshellarg( $who ) . ' 2>/dev/null' );
+	$parts = explode( "\n--asked--", $out, 2 );
+	$file  = explode( "\n--link--", $parts[0], 2 );
+	$rest  = explode( "\n--first--", isset( $file[1] ) ? $file[1] : '', 2 );
+
+	return array(
+		'link'  => isset( $file[1] ) ? json_decode( $rest[0], true ) : null,
+		'file'  => $file[0],
+		'first' => isset( $rest[1] ) ? json_decode( $rest[1], true ) : null,
+		'asked' => isset( $parts[1] ) ? json_decode( $parts[1], true ) : null,
+	);
+}
+
+$school_a = 'recSCHOOLA0000001';
+
+/**
+ * Both files the setting leaves as they were while it is off: School A's roster and account 61's, with the record's
+ * answers handed in as the claim's read would hand them.
+ *
+ * @return string[] By file.
+ */
+function site_files() {
+	$decision = array( 'allowed' => true, 'ground' => 'member', 'institution' => 'recSCHOOLA0000001', 'fields' => null, 'why' => '' );
+
+	return array(
+		'roster'  => WPCPM_Institution_Export::csv( WPCPM_Institution_Export::roster_matrix( 'recSCHOOLA0000001', '', $decision ) ),
+		'student' => WPCPM_Institution_Export::csv( WPCPM_Institution_Export::student_matrix( 61, $decision, array( 'Course mark A' => '71', 'Course mark B' => '88', 'Hours' => '12' ), new WP_User( 61, '架空 花子', 'hanako.kakuu@example.edu' ) ) ),
+	);
+}
+
+site_fixture();
+$off_absent = site_files();
+declare_site_stand_ins();
+$GLOBALS['on_site'] = false;
+$off                = site_files();
+
+ck( 'with the setting off both files are those of the code before', array_map( 'sha1', $off ), array(
+	'roster'  => 'b3c1842541b6dc96fe816f2f7d78fd0de784d33e',
+	'student' => 'f8c17aae17f45bc7513ce403ed25d7cfaef9db18',
+) );
+ck( 'and the same with the reader not loaded at all', array_map( 'sha1', $off_absent ), array_map( 'sha1', $off ) );
+
+$GLOBALS['on_site'] = true;
+$site_roster        = rows_of( site_files()['roster'] );
+$site_roster_raw    = site_files()['roster'];
+
+ck( 'School A\'s roster file holds the student registered on the site, under "Not on the program now", with the other two', array(
+	column_of( $site_roster, 1 ),
+	column_of( $site_roster, 0 ),
+), array( array( '架空 花子', 'Pădure Înaltă', 'Źdźbło Łąkowe' ), array( 'Current', 'Finished', 'Not on the program now' ) ) );
+ck( 'and no email column, and no address: the students\', the tutor\'s or the mentor\'s', array(
+	heading_at( $site_roster, 'Email' ),
+	has( $site_roster_raw, '@' ),
+), array( -1, false ) );
+
+list( $site_file, $site_asked ) = site_child_run( 'school-a' );
+$site_card                      = rows_of( $site_file );
+
+ck( 'School A\'s member is sent account 61\'s file, its grade columns read by name from the enrollment\'s answers', array(
+	count( $site_card ),
+	$site_card[1][1] ?? null,
+	$site_card[1][0] ?? null,
+	$site_card[1][ heading_at( $site_card, 'Course mark B' ) ] ?? null,
+), array( 2, '架空 花子', 'Current', '88' ) );
+ck( 'the mark kept off everything a school reads is no column and no cell of the file', array(
+	heading_at( $site_card, 'Course mark A' ),
+	in_array( '71', $site_card[1] ?? array(), true ),
+), array( -1, false ) );
+ck( 'no email column, and no address in the file: hers, her tutor\'s, though the claim handed the tutor\'s, or her mentor\'s', array(
+	heading_at( $site_card, 'Email' ),
+	has( $site_file, '@' ),
+	has( $site_file, 'tutor.example' ),
+), array( -1, false, false ) );
+ck( 'and Airtable was asked nothing: no client was made', $site_asked, array() );
+
+list( $refused_file, $refused_asked ) = site_child_run( 'school-b' );
+
+ck( 'School B\'s member, whose student\'s stale stamp names School B, is refused: the record places her at School A', array( $refused_file, $refused_asked ), array( 'wp_die:403:That record is not on your roster.', array() ) );
+
+// The first, cheap decision of the export is the card's: a stamp left naming School B would otherwise draw School A's
+// member a link the export then refused, and send School B's to the claim.
+// With the setting off the first decision is the account's stamp's, as before, and the card's link with it.
+$stale_a   = stale_child_run( 'stale-a' );
+$stale_b   = stale_child_run( 'stale-b' );
+$stale_off = stale_child_run( 'stale-off-a' );
+ck( 'a stamp left naming School B while the record places her at School A: the card\'s link and the file agree, School A\'s member is given both and School B\'s neither, Airtable is asked nothing, and with the setting off the first decision is the stamp\'s as before', array(
+	$stale_a['link'],
+	count( rows_of( $stale_a['file'] ) ),
+	rows_of( $stale_a['file'] )[1][1] ?? null,
+	$stale_a['first'],
+	$stale_b['link'],
+	$stale_b['file'],
+	$stale_b['first'],
+	$stale_a['asked'],
+	$stale_b['asked'],
+	array( $stale_off['link'], $stale_off['file'], $stale_off['first'] ),
+), array(
+	true,
+	2,
+	'架空 花子',
+	array( 'export', 'recREP0000000061A' ),
+	false,
+	'wp_die:403:That record is not on your roster.',
+	array( 'export', 'recREP0000000061A' ),
+	array(),
+	array(),
+	array( false, 'wp_die:403:That record is not on your roster.', array( 'export', 61 ) ),
+) );
+
+unset( $GLOBALS['form_fields'] );
+
+// A student waiting to graduate, once the site keeps the record. Her status names no track, so her file's grade columns
+// are the form of the track her enrollment holds, the form its report is drawn with, handed in from the claim's
+// enrollment; the course her account keeps is the account's, kept from the enrollment it follows, and is not read.
+$site_decision = array( 'allowed' => true, 'ground' => 'member', 'institution' => $school_a, 'fields' => null, 'why' => '' );
+$site_pending  = static function ( $key, $track, array $values = array() ) use ( $site_decision ) {
+	return rows_of( WPCPM_Institution_Export::csv( WPCPM_Institution_Export::student_matrix( 61, $site_decision, $values, new WP_User( 61, '架空 花子', 'hanako.kakuu@example.edu' ), $key, $track ) ) );
+};
+$long_grades   = array_values( WPCPM_Institution_Export::grade_columns( '150h' ) );
+$fifty_grades  = array_values( WPCPM_Institution_Export::grade_columns( '50h' ) );
+$fifty_answers = array();
+foreach ( array_keys( WPCPM_Institution_Export::grade_columns( '50h' ) ) as $column ) {
+	$fifty_answers[ substr( $column, strlen( 'reports|' ) ) ] = 'FIFTY-87';
+}
+
+$GLOBALS['index'][ $school_a ]['rows']['recSTU0000000061B']['status'] = 'Pending graduation';
+$GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ]             = 'In Sensei 50h';
+$long_with_course = $site_pending( 'recREP0000000061A', '150h' );
+unset( $GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ] );
+$long_no_course = $site_pending( 'recREP0000000061A', '150h' );
+
+ck( 'a student waiting to graduate on the 150-hour track: her file carries its eleven grades, and the 50-hour course her account keeps changes nothing', array(
+	array_slice( $long_with_course[0] ?? array(), 13 ),
+	count( array_slice( $long_with_course[0] ?? array(), 13 ) ),
+	$long_with_course[1][ heading_at( $long_with_course, 'Program' ) ] ?? null,
+	$long_with_course[0] ?? null,
+), array( $long_grades, 11, 'Pending graduation', $long_no_course[0] ?? null ) );
+
+$GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ] = 'In Sensei';
+$fifty_row    = $site_pending( 'recREP0000000061A', '50h', $fifty_answers );
+$fifty_no_row = $site_pending( 'recREP0000000099Z', '50h', $fifty_answers );
+unset( $GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ] );
+
+ck( 'and on the 50-hour track: the three grades its form asks, each her answer, and no column for a course she was never asked to take, with her row or with none, whatever course her account keeps', array(
+	array_slice( $fifty_row[0] ?? array(), 13 ),
+	array_slice( $fifty_row[1] ?? array(), 13 ),
+	count( $fifty_row[0] ?? array() ),
+	$fifty_row[1][ heading_at( $fifty_row, 'Program' ) ] ?? null,
+	array_slice( $fifty_no_row[0] ?? array(), 13 ),
+	array_slice( $fifty_no_row[1] ?? array(), 13 ),
+	$fifty_no_row[1][ heading_at( $fifty_no_row, 'Program' ) ] ?? null,
+), array( $fifty_grades, array( 'FIFTY-87', 'FIFTY-87', 'FIFTY-87' ), 16, 'Pending graduation', $fifty_grades, array( 'FIFTY-87', 'FIFTY-87', 'FIFTY-87' ), '' ) );
+
+$GLOBALS['index'][ $school_a ]['rows']['recSTU0000000061B']['status'] = 'In Sensei';
+$GLOBALS['on_site'] = false;
+
+echo "\n=== One account at two schools, through the real views ===\n";
+
+/**
+ * The record's posts as the store and the views read them, on stand-ins: the posts in `$GLOBALS['posts']`, their meta
+ * one row per value in `$GLOBALS['pmeta']`, as core keeps it, and the one query they ask, by type, status, author or
+ * `author__in` and one meta pair compared without regard to letter case, as the database compares it, in post ID
+ * order, IDs when asked. Declared when a run of the views first asks for them, so nothing above read a post.
+ */
+function declare_post_stand_ins() {
+	if ( ! class_exists( 'WP_Post' ) ) {
+		/** A post, as far as the record reads one. */
+		class WP_Post {
+			public $ID = 0, $post_type = '', $post_status = 'private', $post_author = '0', $post_title = '';
+			public function __construct( $id = 0, $type = '' ) { $this->ID = $id; $this->post_type = $type; }
+		}
+	}
+	if ( ! function_exists( 'get_post_meta' ) ) {
+		function get_post_meta( $id, $k = '', $single = false ) {
+			$rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array();
+			return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows;
+		}
+		function get_post( $id = null ) { return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null ); }
+		function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+		function get_posts( $a = array() ) {
+			$out = array();
+			foreach ( $GLOBALS['posts'] ?? array() as $post ) {
+				if ( isset( $a['post_type'] ) && ! in_array( $post->post_type, (array) $a['post_type'], true ) ) { continue; }
+				if ( isset( $a['post_status'] ) && ! in_array( $post->post_status, (array) $a['post_status'], true ) ) { continue; }
+				if ( isset( $a['author'] ) && (int) $post->post_author !== (int) $a['author'] ) { continue; }
+				if ( isset( $a['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $a['author__in'] ), true ) ) { continue; }
+				if ( isset( $a['meta_key'] ) ) {
+					$rows = $GLOBALS['pmeta'][ $post->ID ][ $a['meta_key'] ] ?? array();
+					$low  = array_map( static function ( $r ) { return is_scalar( $r ) ? strtolower( (string) $r ) : ''; }, $rows );
+					if ( array() === $rows || ( isset( $a['meta_value'] ) && ! in_array( strtolower( (string) $a['meta_value'] ), $low, true ) ) ) { continue; }
+				}
+				$out[] = $post;
+			}
+			usort( $out, static function ( $x, $y ) { return $x->ID - $y->ID; } );
+			return ( isset( $a['fields'] ) && 'ids' === $a['fields'] ) ? array_map( static function ( $p ) { return $p->ID; }, $out ) : $out;
+		}
+	}
+}
+
+/**
+ * One post of the record, written as the store writes it: a meta row per field, and a row per Airtable ID it came from.
+ *
+ * @param string $type     The post type.
+ * @param array  $map      The store's `FIELDS`, field => meta key.
+ * @param int    $author   The account that holds it.
+ * @param array  $fields   Field => value.
+ * @param string $from_key The store's meta key of the Airtable IDs.
+ * @param array  $airtable Table => record ID.
+ * @return int The post ID.
+ */
+function store_post( $type, array $map, $author, array $fields, $from_key, array $airtable = array() ) {
+	$id                      = 9100 + count( $GLOBALS['posts'] ?? array() );
+	$post                    = new WP_Post( $id, $type );
+	$post->post_author       = (string) (int) $author;
+	$GLOBALS['posts'][ $id ] = $post;
+
+	foreach ( $fields as $field => $value ) {
+		$GLOBALS['pmeta'][ $id ][ $map[ $field ] ] = array( $value );
+	}
+	foreach ( $airtable as $table => $record ) {
+		$GLOBALS['pmeta'][ $id ][ $from_key ][] = $table . ':' . $record;
+	}
+
+	return $id;
+}
+
+/**
+ * Account 61, Ilinca Exemplu, as the record keeps her, read by the real store and the real views: three enrollments,
+ * each with facts of its own and a tutor whose own address the record holds beside the name. At School A, imported from
+ * Airtable, one she dropped out of (Mentor Alpha, Alpha Team, 12 hours, Tutor Alpha). At School B, one imported she
+ * dropped out of before (Mentor Charlie, Charlie Team, 77 hours, Tutor Charlie), and the one she is on, made on the
+ * site (Mentor Bravo, Bravo Team, 999 hours, Tutor Bravo), which her account follows. The views write both schools'
+ * roster rows and the account's keys from them, and the reader is handed those: the index, the account's blocks, her
+ * key, and the enrollments by every key they hold.
+ *
+ * @return array `rows` (school => the views' roster rows) and `keys` (the account's keys, as the views write them).
+ */
+function views_fixture() {
+	declare_site_stand_ins();
+	declare_post_stand_ins();
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
+
+	$school_a = 'recSCHOOLA0000001';
+	$school_b = 'recSCHOOLB0000001';
+	$person   = array( 'name' => 'Ilinca Exemplu', 'email' => 'ilinca.exemplu@example.edu', 'username' => 'ilincaexemplu', 'track' => 'In Sensei' );
+
+	$GLOBALS['posts'] = array();
+	$GLOBALS['pmeta'] = array();
+
+	$enrollment = static function ( $key, array $fields, array $airtable ) use ( $person ) {
+		store_post( WPCPM_Enrollments::POST_TYPE, WPCPM_Enrollments::FIELDS, 61, array_merge( array( 'key' => $key ), $person, $fields ), WPCPM_Enrollments::META_AIRTABLE, $airtable );
+	};
+	$facts = static function ( $word, $field_of_study, $mark ) {
+		return array(
+			'tutor'        => array( 'name' => 'Tutor ' . ucfirst( $word ), 'email' => 'tutor.' . $word . '@example.edu', 'official' => array() ),
+			'answers'      => array( 'Main Contribution Team' => ucfirst( $word ) . ' Team', 'Personal Website URL' => 'https://' . $word . '.example.org/', 'Course mark B' => $mark ),
+			'registration' => array( 'Your field of study' => $field_of_study ),
+		);
+	};
+
+	$enrollment(
+		'recREP0000000061A',
+		array_merge( $facts( 'alpha', 'Design & Creative Media', '41' ), array( 'institution' => $school_a, 'state' => 'dropped_out', 'status' => 'Dropped out', 'current' => '0', 'start' => '2026-07-06', 'end' => '2026-08-14', 'hours' => '12', 'mentor' => 'mntMENTORALPHA001' ) ),
+		array( 'students' => 'recSTU0000000061A', 'reports' => 'recREP0000000061A' )
+	);
+	$enrollment(
+		'recREP0000000061C',
+		array_merge( $facts( 'charlie', 'Humanities', '17' ), array( 'institution' => $school_b, 'state' => 'dropped_out', 'status' => 'Dropped out', 'current' => '0', 'start' => '2026-07-01', 'end' => '2026-07-31', 'hours' => '77', 'mentor' => 'mntMENTORCHARL001' ) ),
+		array( 'students' => 'recSTU0000000061C', 'reports' => 'recREP0000000061C' )
+	);
+	$enrollment(
+		'enrILINCAEXEMP061',
+		array_merge( $facts( 'bravo', 'Technology & Engineering', '93' ), array( 'institution' => $school_b, 'state' => 'enrolled', 'status' => 'In Sensei', 'current' => '1', 'start' => '2026-08-03', 'end' => '2026-12-18', 'hours' => '999', 'mentor' => 'mntMENTORBRAVO001' ) ),
+		array()
+	);
+
+	foreach ( array(
+		'mntMENTORALPHA001' => array( 81, 'Mentor Alpha', 'mentor.alpha@example.org' ),
+		'mntMENTORCHARL001' => array( 82, 'Mentor Charlie', 'mentor.charlie@example.org' ),
+		'mntMENTORBRAVO001' => array( 83, 'Mentor Bravo', 'mentor.bravo@example.org' ),
+	) as $key => $mentor ) {
+		store_post( WPCPM_Mentor_Records::POST_TYPE, WPCPM_Mentor_Records::FIELDS, $mentor[0], array( 'key' => $key, 'state' => WPCPM_Mentor_Records::ACTIVE, 'name' => $mentor[1], 'email' => $mentor[2] ), WPCPM_Mentor_Records::META_AIRTABLE );
+	}
+
+	$data = views_written( new WP_User( 61, 'Ilinca Exemplu', 'ilinca.exemplu@example.edu' ) );
+
+	// The track's one course mark, which the single-student file carries.
+	$GLOBALS['form_fields'] = array( 'Course mark B' => array( 'label' => 'Course mark B', 'type' => 'number', 'group' => 'onboarding' ) );
+
+	return $data;
+}
+
+/**
+ * What the real views write of account 61's enrollments in the record, handed to the reader: both schools' roster rows,
+ * held by the index, the account's keys and its key, and the enrollments by every key they hold.
+ *
+ * @param WP_User $student Account 61.
+ * @return array `rows` (school => the views' roster rows) and `keys` (the account's keys, as the views write them).
+ */
+function views_written( WP_User $student ) {
+	$school_a = 'recSCHOOLA0000001';
+	$school_b = 'recSCHOOLB0000001';
+
+	$GLOBALS['umeta'][61] = array();
+
+	$keys = WPCPM_People_Views::account_keys_for( 61, false );
+	$rows = array(
+		$school_a => WPCPM_People_Views::roster_rows_for( $school_a ),
+		$school_b => WPCPM_People_Views::roster_rows_for( $school_b ),
+	);
+
+	$GLOBALS['umeta'][61]           = $keys;
+	$GLOBALS['student_records'][61] = isset( $keys['wpcpm_student_record_id'] ) ? (string) $keys['wpcpm_student_record_id'] : '';
+	$GLOBALS['site_users'][61]      = $student;
+	$GLOBALS['site_enrollments']    = array();
+
+	foreach ( $rows as $school => $school_rows ) {
+		$GLOBALS['index'][ $school ] = array( 'read' => 1788336000, 'rows' => $school_rows );
+	}
+	foreach ( array_keys( $GLOBALS['posts'] ) as $post_id ) {
+		$record = WPCPM_Enrollments::get( $post_id );
+
+		if ( null !== $record ) {
+			$record['keys']                = array_values( array_filter( array( $record['key'], $record['airtable']['reports'], $record['airtable']['students'] ), 'strlen' ) );
+			$GLOBALS['site_enrollments'][] = $record;
+		}
+	}
+
+	return array( 'rows' => $rows, 'keys' => $keys );
+}
+
+/**
+ * Account 61 as another student, Oriana Proba, read by the real store and the real views with the real report forms:
+ * one enrollment at School A she dropped out of, on the 150-hour track, and the one at School B she has finished and is
+ * waiting to graduate from, on the 50-hour track, or for `150h` on the 150-hour one. Each answers every grade its own
+ * track's form asks, School A's `ALPHA-41`, School B's `FIFTY-87` (50-hour) or `LONG-87` (150-hour). Her account follows
+ * School B's and keeps as its course the other track's, so a file that read it would show.
+ *
+ * @param string $track School B's enrollment's track: `50h` or `150h`.
+ * @return array As `views_written()`.
+ */
+function pending_fixture( $track ) {
+	declare_site_stand_ins();
+	declare_post_stand_ins();
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
+
+	unset( $GLOBALS['form_fields'] );
+
+	$GLOBALS['posts'] = array();
+	$GLOBALS['pmeta'] = array();
+
+	$grades = static function ( $form, $mark ) {
+		$answers = array();
+		foreach ( array_keys( WPCPM_Institution_Export::grade_columns( $form ) ) as $column ) {
+			$answers[ substr( $column, strlen( 'reports|' ) ) ] = $mark;
+		}
+		return $answers;
+	};
+	$enrollment = static function ( $key, $word, array $fields, array $grades, array $airtable ) {
+		$facts = array(
+			'key'          => $key,
+			'name'         => 'Oriana Proba',
+			'email'        => 'oriana.proba@example.edu',
+			'username'     => 'orianaproba',
+			'mentor'       => 'mntMENTOR' . strtoupper( $word ) . '001',
+			'tutor'        => array( 'name' => 'Tutor ' . $word, 'email' => 'tutor.' . strtolower( $word ) . '@example.edu', 'official' => array() ),
+			'answers'      => array_merge( array( 'Main Contribution Team' => $word . ' Team', 'Personal Website URL' => 'https://' . strtolower( $word ) . '.example.org/' ), $grades ),
+			'registration' => array( 'Your field of study' => $word . ' Studies' ),
+		);
+		store_post( WPCPM_Enrollments::POST_TYPE, WPCPM_Enrollments::FIELDS, 61, array_merge( $facts, $fields ), WPCPM_Enrollments::META_AIRTABLE, $airtable );
+	};
+
+	$enrollment(
+		'recREP0000000062A',
+		'Alpha',
+		array( 'track' => '150h', 'institution' => 'recSCHOOLA0000001', 'state' => 'dropped_out', 'status' => 'Dropped out', 'current' => '0', 'start' => '2026-07-06', 'end' => '2026-08-14', 'hours' => '12' ),
+		$grades( '150h', 'ALPHA-41' ),
+		array( 'students' => 'recSTU0000000062A', 'reports' => 'recREP0000000062A' )
+	);
+	$enrollment(
+		'recREP0000000062B',
+		'Bravo',
+		array( 'track' => $track, 'institution' => 'recSCHOOLB0000001', 'state' => 'pending', 'status' => 'Pending graduation', 'current' => '1', 'start' => '2026-08-03', 'end' => '2026-12-18', 'hours' => '999' ),
+		$grades( $track, '50h' === $track ? 'FIFTY-87' : 'LONG-87' ),
+		array( 'students' => 'recSTU0000000062B', 'reports' => 'recREP0000000062B' )
+	);
+
+	foreach ( array(
+		'mntMENTORALPHA001' => array( 81, 'Mentor Alpha', 'mentor.alpha@example.org' ),
+		'mntMENTORBRAVO001' => array( 83, 'Mentor Bravo', 'mentor.bravo@example.org' ),
+	) as $key => $mentor ) {
+		store_post( WPCPM_Mentor_Records::POST_TYPE, WPCPM_Mentor_Records::FIELDS, $mentor[0], array( 'key' => $key, 'state' => WPCPM_Mentor_Records::ACTIVE, 'name' => $mentor[1], 'email' => $mentor[2] ), WPCPM_Mentor_Records::META_AIRTABLE );
+	}
+
+	$data = views_written( new WP_User( 61, 'Oriana Proba', 'oriana.proba@example.edu' ) );
+
+	$GLOBALS['umeta'][61][ WPCPM_Students_Sync::META_COURSE ] = '50h' === $track ? 'In Sensei' : 'In Sensei 50h';
+
+	return $data;
+}
+
+/**
+ * A run of the views (`views-child`): `data` prints what the views wrote, as JSON; `student-a` and `student-b` send
+ * account 61's single-student file to School A's member and to School B's, on the policy's rule that a subject is
+ * allowed only at the school it is placed at, then print what the Airtable client was asked.
+ *
+ * `pending50-<reader>` and `pending150-<reader>` send the file of `pending_fixture()`'s student, whose enrollment at
+ * School B waits to graduate on the 50-hour or the 150-hour track, to School A's member (`a`), School B's (`b`) or an
+ * Administrator (`admin`); `pending50-norow-<reader>` does so with that enrollment's row taken off School B's roster, as
+ * the roster leaves an enrollment whose Students ID another enrollment's row holds.
+ *
+ * @param string $what `data`, `student-a`, `student-b`, or a pending run.
+ */
+function views_child( $what ) {
+	$pending = preg_match( '/^pending(50|150)(-norow)?-(a|b|admin)$/', $what, $match ) ? $match : null;
+	$data    = null === $pending ? views_fixture() : pending_fixture( $pending[1] . 'h' );
+
+	if ( 'data' === $what ) {
+		echo json_encode( $data, JSON_UNESCAPED_UNICODE );
+		return;
+	}
+
+	if ( null !== $pending && '' !== $pending[2] ) {
+		foreach ( $GLOBALS['index']['recSCHOOLB0000001']['rows'] as $id => $row ) {
+			if ( in_array( 'recREP0000000062B', (array) ( $row['reports'] ?? array() ), true ) ) {
+				unset( $GLOBALS['index']['recSCHOOLB0000001']['rows'][ $id ] );
+			}
+		}
+	}
+
+	$reader = null === $pending ? ( 'student-b' === $what ? 'b' : 'a' ) : $pending[3];
+
+	$GLOBALS['on_site']          = true;
+	$GLOBALS['allowed']          = true;
+	$GLOBALS['decide_by_school'] = 'admin' !== $reader;
+	$GLOBALS['acting_admin']     = 'admin' === $reader;
+	$GLOBALS['airtable_asked']   = array();
+	$GLOBALS['acting_school']    = array( 'a' => 'recSCHOOLA0000001', 'b' => 'recSCHOOLB0000001', 'admin' => '' )[ $reader ];
+	$_GET                        = array( WPCPM_Institution_Export::ARG_STUDENT => '61' );
+
+	register_shutdown_function(
+		static function () {
+			echo "\n--asked--" . json_encode( $GLOBALS['airtable_asked'] );
+		}
+	);
+
+	try {
+		WPCPM_Institution_Export::handle_student();
+	} catch ( Exception $e ) {
+		echo $e->getMessage();
+	}
+}
+
+/**
+ * One run of the views, as it printed.
+ *
+ * @param string $what `data`, `student-a` or `student-b`.
+ * @return string
+ */
+function views_child_run( $what ) {
+	return (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( __FILE__ ) . ' views-child ' . escapeshellarg( $what ) . ' 2>&1' );
+}
+
+/**
+ * A file's lines as heading => cell.
+ *
+ * @param string $csv The file.
+ * @return array[]
+ */
+function lines_of( $csv ) {
+	$rows  = rows_of( $csv );
+	$heads = isset( $rows[0] ) ? $rows[0] : array();
+	$lines = array();
+
+	foreach ( array_slice( $rows, 1 ) as $row ) {
+		$lines[] = count( $heads ) === count( $row ) ? array_combine( $heads, $row ) : array();
+	}
+
+	return $lines;
+}
+
+/**
+ * What a line says of one enrollment: its group, program, dates, mentor, team, website, field of study, tutor, hours.
+ *
+ * @param array $line A line of `lines_of()`.
+ * @return string[]
+ */
+function facts_of( array $line ) {
+	$facts = array();
+
+	foreach ( array( 'Roster group', 'Program', 'Start date', 'End date', 'Mentor', 'Team', 'Website', 'Field of study', 'Tutor', 'Hours' ) as $heading ) {
+		$facts[] = isset( $line[ $heading ] ) ? $line[ $heading ] : null;
+	}
+
+	return $facts;
+}
+
+/**
+ * The words of a list that a text holds.
+ *
+ * @param string   $text  The text.
+ * @param string[] $words The words looked for.
+ * @return string[]
+ */
+function words_in( $text, array $words ) {
+	return array_values( array_filter( $words, static function ( $word ) use ( $text ) { return has( $text, $word ); } ) );
+}
+
+$views    = json_decode( views_child_run( 'data' ), true );
+$views    = is_array( $views ) ? $views : array( 'rows' => array(), 'keys' => array() );
+$school_b = 'recSCHOOLB0000001';
+
+ck( 'the views write School A one row of account 61\'s and School B two, and the account follows the enrollment she is on at School B', array(
+	array_keys( $views['rows'][ $school_a ] ?? array() ),
+	array_keys( $views['rows'][ $school_b ] ?? array() ),
+	$views['keys']['wpcpm_student_record_id'] ?? null,
+	$views['keys']['wpcpm_student_program']['team'] ?? null,
+), array( array( 'recREP0000000061A' ), array( 'recREP0000000061C', 'enrILINCAEXEMP061' ), 'enrILINCAEXEMP061', 'Bravo Team' ) );
+
+foreach ( array( $school_a, $school_b ) as $school ) {
+	$GLOBALS['index'][ $school ] = array( 'read' => 1788336000, 'rows' => $views['rows'][ $school ] ?? array() );
+}
+$GLOBALS['umeta'][61] = $views['keys'];
+$GLOBALS['on_site']   = true;
+
+$member_of  = static function ( $school ) {
+	return array( 'allowed' => true, 'ground' => 'member', 'institution' => $school, 'fields' => null, 'why' => '' );
+};
+$views_a    = WPCPM_Institution_Export::csv( WPCPM_Institution_Export::roster_matrix( $school_a, '', $member_of( $school_a ) ) );
+$views_b    = WPCPM_Institution_Export::csv( WPCPM_Institution_Export::roster_matrix( $school_b, '', $member_of( $school_b ) ) );
+$alpha      = array( 'Finished', 'Dropped out', '2026-07-06', '2026-08-14', 'Mentor Alpha', 'Alpha Team', 'https://alpha.example.org/', 'Design & Creative Media', 'Tutor Alpha', '12' );
+$charlie    = array( 'Finished', 'Dropped out', '2026-07-01', '2026-07-31', 'Mentor Charlie', 'Charlie Team', 'https://charlie.example.org/', 'Humanities', 'Tutor Charlie', '77' );
+$bravo      = array( 'Current', WPCPM_Program::label( 'In Sensei' ), '2026-08-03', '2026-12-18', 'Mentor Bravo', 'Bravo Team', 'https://bravo.example.org/', 'Technology & Engineering', 'Tutor Bravo', '999' );
+$not_school = array(
+	'a' => array( 'Bravo', 'bravo', 'Charlie', 'charlie', '999', '77' ),
+	'b' => array( 'Alpha', 'alpha' ),
+);
+
+ck( 'School A\'s roster file holds her enrollment at School A with its own facts, and nothing of the two at School B', array(
+	array_map( 'facts_of', lines_of( $views_a ) ),
+	words_in( $views_a, $not_school['a'] ),
+), array( array( $alpha ), array() ) );
+ck( 'School B\'s holds each of her two enrollments there with its own facts, and nothing of the one at School A', array(
+	array_map( 'facts_of', lines_of( $views_b ) ),
+	words_in( $views_b, $not_school['b'] ),
+), array( array( $bravo, $charlie ), array() ) );
+
+$views_student = explode( "\n--asked--", views_child_run( 'student-b' ), 2 );
+$views_refused = explode( "\n--asked--", views_child_run( 'student-a' ), 2 );
+$student_lines = lines_of( $views_student[0] );
+
+ck( 'School B\'s member is sent her file of the enrollment she is on there: its own facts and course mark, nothing of her other two', array(
+	array_map( 'facts_of', $student_lines ),
+	$student_lines[0]['Student'] ?? null,
+	$student_lines[0]['Course mark B'] ?? null,
+	words_in( $views_student[0], array( 'Alpha', 'alpha', 'Charlie', 'charlie' ) ),
+	isset( $views_student[1] ) ? json_decode( $views_student[1], true ) : null,
+), array( array( $bravo ), 'Ilinca Exemplu', '93', array(), array() ) );
+ck( 'and School A\'s member is refused it: the record places the enrollment she is on at School B', array(
+	$views_refused[0],
+	isset( $views_refused[1] ) ? json_decode( $views_refused[1], true ) : null,
+), array( 'wp_die:403:That record is not on your roster.', array() ) );
+
+// Every row and block the views wrote carries her address, and the record holds each tutor's beside the name.
+$addresses = array( 'ilinca.exemplu@example.edu', 'tutor.alpha@example.edu', 'tutor.charlie@example.edu', 'tutor.bravo@example.edu', 'mentor.bravo@example.org' );
+ck( 'no address in either roster file or in her file: hers, a tutor\'s or a mentor\'s', array(
+	words_in( $views_a . $views_b . $views_student[0], $addresses ),
+	has( $views_a, '@' ) || has( $views_b, '@' ) || has( $views_student[0], '@' ),
+	words_in( (string) json_encode( $views ), $addresses ),
+), array( array(), false, array( 'ilinca.exemplu@example.edu', 'mentor.bravo@example.org' ) ) );
+
+// A student waiting to graduate on the 50-hour track at School B, her other enrollment at School A on the 150-hour one,
+// through the real views, the real report forms and the handler, her account keeping the other track's course. The file
+// is her enrollment's: the thirteen columns every file has and the grades of the track it holds, each her answer, and no
+// column for a course her form never asked, which her status alone, naming no track, would draw.
+$pending_runs = array();
+foreach ( array( 'pending50-b', 'pending50-admin', 'pending50-a', 'pending50-norow-b', 'pending50-norow-admin', 'pending150-b', 'pending150-admin' ) as $run ) {
+	$pending_runs[ $run ] = explode( "\n--asked--", views_child_run( $run ), 2 );
+}
+$file_shape = static function ( array $run ) {
+	$rows = rows_of( $run[0] );
+
+	return array(
+		count( $rows ),
+		array_slice( $rows[0] ?? array(), 0, 13 ),
+		array_slice( $rows[0] ?? array(), 13 ),
+		array_slice( $rows[1] ?? array(), 13 ),
+		$rows[1][ heading_at( $rows, 'Program' ) ] ?? null,
+		isset( $run[1] ) ? json_decode( $run[1], true ) : null,
+	);
+};
+$identity = array( 'Roster group', 'Student', 'Program', 'Start date', 'End date', 'Cohort', 'Mentor', 'WordPress.org', 'Team', 'Website', 'Field of study', 'Tutor', 'Hours' );
+$fifty    = array( 2, $identity, $fifty_grades, array_fill( 0, 3, 'FIFTY-87' ), 'Pending graduation', array() );
+
+ck( 'a student waiting to graduate on the 50-hour track: School B\'s member and an Administrator are sent the thirteen columns every file has and the three grades her form asks, each her answer, and School A\'s member nothing', array(
+	$file_shape( $pending_runs['pending50-b'] ),
+	$file_shape( $pending_runs['pending50-admin'] ),
+	$pending_runs['pending50-a'][0],
+	isset( $pending_runs['pending50-a'][1] ) ? json_decode( $pending_runs['pending50-a'][1], true ) : null,
+), array( $fifty, $fifty, 'wp_die:403:That record is not on your roster.', array() ) );
+ck( 'with her enrollment\'s row off School B\'s roster the grades are still the three of her track, and on the 150-hour track they are its eleven: the course her account keeps is borrowed by neither', array(
+	$file_shape( $pending_runs['pending50-norow-b'] ),
+	$file_shape( $pending_runs['pending50-norow-admin'] ),
+	$file_shape( $pending_runs['pending150-b'] ),
+	$file_shape( $pending_runs['pending150-admin'] ),
+), array(
+	array_replace( $fifty, array( 4 => '' ) ),
+	array_replace( $fifty, array( 4 => '' ) ),
+	array( 2, $identity, $long_grades, array_fill( 0, 11, 'LONG-87' ), 'Pending graduation', array() ),
+	array( 2, $identity, $long_grades, array_fill( 0, 11, 'LONG-87' ), 'Pending graduation', array() ),
+) );
+
+$GLOBALS['on_site'] = false;
+unset( $GLOBALS['umeta'][61] );
 
 echo "\n=== House rules ===\n";
 

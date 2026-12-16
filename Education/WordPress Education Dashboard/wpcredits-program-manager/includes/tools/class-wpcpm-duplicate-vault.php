@@ -417,6 +417,12 @@ final class WPCPM_Duplicate_Vault {
 	 * @return bool|null
 	 */
 	public static function still_in_airtable( $table, $record ) {
+		// Once the site keeps the students' and mentors' record Airtable is not asked: the copy cannot be settled, so it
+		// is erased at its thirty days and its delete marked unconfirmed, as when Airtable will not answer.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return null;
+		}
+
 		$settings = WPCPM_Settings::get();
 		$key      = isset( WPCPM_Duplicates_Scan::TABLE_SETTINGS[ $table ] ) ? WPCPM_Duplicates_Scan::TABLE_SETTINGS[ $table ] : '';
 		$source   = ( '' !== $key && isset( $settings[ $key ] ) ) ? (string) $settings[ $key ] : '';

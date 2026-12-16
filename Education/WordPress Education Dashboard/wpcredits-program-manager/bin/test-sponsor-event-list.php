@@ -2822,7 +2822,11 @@ ck(
 	static function () use ( $partner ) {
 		$out = array();
 		foreach ( array( 'joined_mail' => 'event-joined', 'left_mail' => 'event-left' ) as $method => $id ) {
-			$mail       = ( new ReflectionMethod( 'WPCPM_Sponsor_Event_List', $method ) )->invoke( null, get_post( $partner ), 'Partner Example', $id, $GLOBALS['users'][ STUDENT ] );
+			$mailer = new ReflectionMethod( 'WPCPM_Sponsor_Event_List', $method );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$mailer->setAccessible( true );
+			}
+			$mail       = $mailer->invoke( null, get_post( $partner ), 'Partner Example', $id, $GLOBALS['users'][ STUDENT ] );
 			$out[ $id ] = array( 0 === strpos( $mail['subject'], '[Arts & Sciences Dashboard] ' ), false === strpos( $mail['subject'] . $mail['body'], '&amp;' ) );
 		}
 		return $out;

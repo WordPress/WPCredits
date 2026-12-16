@@ -72,10 +72,11 @@ $GLOBALS['at'] = array(
 );
 
 class WP_Error {
-	private $code, $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = array() ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_code() { return $this->code; }
 	public function get_error_message() { return $this->message; }
+	public function get_error_data() { return $this->data; }
 }
 class WP_User {
 	public $ID = 0, $display_name = '', $user_email = '', $user_login = '', $roles = array();
@@ -137,6 +138,11 @@ function get_user_by( $field, $value ) {
 }
 function wp_insert_post( $a, $error = false ) {
 	static $next = 500;
+	// The database refusing the next inserts, as many as a check asks for.
+	if ( ! empty( $GLOBALS['insert_fails'] ) ) {
+		--$GLOBALS['insert_fails'];
+		return new WP_Error( 'db_insert_error', 'Could not insert post into the database.' );
+	}
 	$post                          = new WP_Post();
 	$post->ID                      = ++$next;
 	$post->post_title              = $a['post_title'] ?? '';
@@ -147,12 +153,50 @@ function wp_insert_post( $a, $error = false ) {
 	$GLOBALS['posts'][ $post->ID ] = $post;
 	return $post->ID;
 }
+
+// As core's update: the fields given set on the post already there, kept as the insert keeps them; its ID, or 0 for
+// none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = $postarr[ $field ]; }
+	}
+	return $id;
+}
 function get_post_meta( $id, $key = '', $single = false ) {
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 	return $single ? ( $rows ? $rows[0] : '' ) : $rows;
 }
-function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value ); return true; }
-function get_posts( $a = array() ) { return array(); }
+// A meta key a check lets the database write only so many more times, then refuses.
+function update_post_meta( $id, $key, $value ) {
+	if ( isset( $GLOBALS['meta_writes_left'][ $key ] ) ) {
+		if ( $GLOBALS['meta_writes_left'][ $key ] <= 0 ) { return false; }
+		--$GLOBALS['meta_writes_left'][ $key ];
+	}
+	$GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value );
+	return true;
+}
+// The record's own store asks for its posts by type, status, author and one meta pair, in post ID order, IDs when asked:
+// answered from `$GLOBALS['posts']` for that type alone, so every other query answers nothing, as before.
+function get_posts( $a = array() ) {
+	if ( 'wpcpm_enrollment' !== ( $a['post_type'] ?? '' ) ) { return array(); }
+	$out = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( $post->post_type !== $a['post_type'] ) { continue; }
+		if ( isset( $a['post_status'] ) && ! in_array( $post->post_status, (array) $a['post_status'], true ) ) { continue; }
+		if ( isset( $a['author'] ) && (int) $post->post_author !== (int) $a['author'] ) { continue; }
+		if ( isset( $a['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $a['author__in'] ), true ) ) { continue; }
+		if ( isset( $a['meta_key'] ) ) {
+			$rows = $GLOBALS['pmeta'][ $post->ID ][ $a['meta_key'] ] ?? array();
+			$low  = array_map( static function ( $r ) { return is_scalar( $r ) ? strtolower( (string) $r ) : ''; }, $rows );
+			if ( array() === $rows || ( isset( $a['meta_value'] ) && ! in_array( strtolower( (string) $a['meta_value'] ), $low, true ) ) ) { continue; }
+		}
+		$out[] = $post;
+	}
+	usort( $out, static function ( $x, $y ) { return $x->ID - $y->ID; } );
+	return ( isset( $a['fields'] ) && 'ids' === $a['fields'] ) ? array_map( static function ( $p ) { return $p->ID; }, $out ) : $out;
+}
 /** Records what the nonce was keyed to, which is half of what the order assertions read. */
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) {
 	$GLOBALS['nonces'][] = $a;
@@ -373,6 +417,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 // Before the Institutions module, which uses it: PHP declares a class only once its traits are.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
+// Run again by its own check below with the freeze loaded and no freeze stored, so every case answers as it did before
+// the freeze existed both with the class and without it.
+if ( in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
 // The real rule for a test name, which the one helper asks (Ruling 21), and the helper itself.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
@@ -509,13 +559,19 @@ function press_link( $viewer, array $post ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing
 	$_POST = $post;
 
+	$went = '';
+
 	try {
 		( new WPCPM_Institutions() )->handle_link();
 	} catch ( Exception $e ) {
-		return $e->getMessage();
+		$went = $e->getMessage();
 	}
 
-	return '';
+	// Every press of the run, kept and never cleared: how it ended, what it read, wrote and inserted, its outcome and
+	// its rows. With the setting off the whole run's presses are pinned to what the code before the site's record answered.
+	$GLOBALS['press_log'][] = array( $went, $GLOBALS['at']['reads'], $GLOBALS['at']['pages'], $GLOBALS['at']['writes'], $GLOBALS['inserted'], outcome( $viewer ), audit_rows() );
+
+	return $went;
 }
 
 /** The queued outcome for one user, read without consuming it. */
@@ -933,7 +989,20 @@ ck( 'Link with no institution chosen is refused at the field, and nothing is wri
 	audit_rows(),
 	$GLOBALS['at']['records'][ $CLEAN ] === $students_before,
 ), array( array( 'status' => 'link-no-institution', 'detail' => $CLEAN ), array(), array(), array(), array(), true ) );
-ck( 'and its sentence says to choose first and that nothing was written', ( new ReflectionMethod( 'WPCPM_Institutions', 'link_message' ) )->invoke( null, 'link-no-institution' ), 'Choose an institution first. Nothing was written.' );
+$link_message = new ReflectionMethod( 'WPCPM_Institutions', 'link_message' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$link_message->setAccessible( true );
+}
+ck( 'and its sentence says to choose first and that nothing was written', $link_message->invoke( null, 'link-no-institution' ), 'Choose an institution first. Nothing was written.' );
+ck( 'off: the done, already-linked and write-failed sentences are the copies\' own, byte for byte', array(
+	$link_message->invoke( null, WPCPM_Institutions::LINK_DONE ),
+	$link_message->invoke( null, WPCPM_Institutions::LINK_ALREADY ),
+	$link_message->invoke( null, WPCPM_Institutions::LINK_WRITE_FAILED ),
+), array(
+	'The row is linked. It is on that institution\'s roster now, and it stays on this list until the next sync rebuilds it.',
+	'This row already names an institution. This list is as old as the last sync; run one to rebuild it.',
+	'Airtable refused the change, so the row is exactly where it was.',
+) );
 
 /** The next page the same person reads: the flash handed to a person of their own, who has read nothing yet. */
 function next_page( $from, $to ) {
@@ -1026,6 +1095,71 @@ ck( 'both stay in the card, as notices core\'s script leaves where they are prin
 	has( $refused, '<div class="notice notice-error inline is-dismissible"><p>Nothing was written.' ),
 ), array( true, true ) );
 
+echo "\n=== While the record is frozen for the move, a link waits (People R2) ===\n";
+
+// Loaded here when the run did not load it first: every check above ran with no freeze class.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+if ( ! class_exists( 'WPCPM_Mentor_Availability' ) ) {
+	/** No account here has a zone of its own. */
+	class WPCPM_Mentor_Availability {
+		public static function has_timezone( $user_id ) { return false; }
+	}
+}
+
+/**
+ * A new request: what the flash read in the last one is forgotten, as it is between two pages.
+ */
+function frozen_new_request() {
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+}
+
+$frozen_state    = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$frozen_sentence = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+
+$GLOBALS['at']['page'] = array();
+press_link( 2, array( 'wpcpm_student' => $CLEAN, 'wpcpm_institution' => $B ) );
+ck( 'not frozen, with the freeze loaded: the link reads, writes and lands as before', array( outcome_status( 2 ), count( $GLOBALS['at']['reads'] ), count( $GLOBALS['at']['writes'] ) ), array( 'linked', 1, 1 ) );
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+$went                                    = press_link( 2, array( 'wpcpm_student' => $CLEAN, 'wpcpm_institution' => $B ) );
+ck( 'frozen, a link asks Airtable nothing, writes nothing, puts no one on a roster, writes no history row, and lands on frozen',
+	array( $GLOBALS['at']['reads'], $GLOBALS['at']['pages'], $GLOBALS['at']['writes'], $GLOBALS['inserted'], audit_rows(), outcome( 2 ), has( $went, '#wpcpm-unlinked' ) ),
+	array( array(), array(), array(), array(), array(), array( 'status' => 'frozen', 'detail' => '' ), true ) );
+ck( 'and the constant names it', WPCPM_Institutions::LINK_FROZEN, 'frozen' );
+$GLOBALS['nonce_fails'] = true;
+$went                   = press_link( 2, array( 'wpcpm_student' => $CLEAN, 'wpcpm_institution' => $B ) );
+$GLOBALS['nonce_fails'] = false;
+ck( 'frozen, a post with a bad nonce is still refused by the nonce', array( $went, outcome( 2 ) ), array( 'nonce:' . WPCPM_Institutions::ACTION_LINK . '_' . $CLEAN, null ) );
+
+press_link( 2, array( 'wpcpm_student' => $CLEAN, 'wpcpm_institution' => $B ) );
+frozen_new_request();
+$frozen_card = render_card( 2 );
+ck( 'the card says nothing was written, then the freeze\'s card line, in the notice every refusal is drawn in',
+	has( $frozen_card, '<div class="notice notice-error inline is-dismissible"><p>Nothing was written. ' . esc_html( $frozen_sentence ) . '</p></div>' ),
+	true );
+
+press_link( 2, array( 'wpcpm_student' => $CLEAN, 'wpcpm_institution' => $B ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+frozen_new_request();
+$lifted_card = render_card( 2 );
+ck( 'lifted before the card is drawn: no notice is printed, and the outcome is gone',
+	array( has( $lifted_card, 'Nothing was written.' ), has( $lifted_card, 'notice-error' ), outcome( 2 ) ),
+	array( false, false, null ) );
+
+// With the setting off, every press of this run reads, writes and ends as the code did before the site kept the record:
+// the presses recorded above, pinned to that code's answer.
+ck( 'off: every press of the run, what it read, wrote and inserted, its outcome and its rows, as the code before the site kept the record', array( count( $GLOBALS['press_log'] ), sha1( serialize( $GLOBALS['press_log'] ) ) ), array( 20, 'a6154669aae66744ce37d5ff560a8e6da73ff92a' ) );
+
+if ( ! in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' loaded 2>&1', $loaded_out, $loaded_status );
+	ck( 'the whole suite again with the freeze loaded first and no freeze stored: every case answers as before', array( $loaded_status, 0 === strpos( (string) end( $loaded_out ), 'ALL PASS (' ) ), array( 0, true ) );
+}
+
 /* ---- prose --------------------------------------------------------------- */
 
 echo "\n=== Prose ===\n";
@@ -1114,6 +1248,218 @@ ck( 'offered_programs preserves the order that labels() gives',
     array_filter( array_keys( $labels ), function ( $s ) use ( $automation ) {
         return in_array( (string) $s, $automation, true );
     } ) );
+
+
+echo "\n=== Once the site keeps the record, every live track is offered ===\n";
+
+// The reader of the mode, stood in: the real one reads the setting, which this suite's settings do not hold. Closed
+// until a check opens it, so every check above ran as it did before the class existed.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['people_on_site'] ); }
+	}
+}
+
+// A fifth live track whose reports automation item nobody ticked, after the four original tracks.
+$GLOBALS['opts'][ WPCPM_Tracks::OPT_TRACKS ]['Traducteurs Track'] = array( 'key' => 'traducteurs', 'label' => 'Traducteurs Track', 'course_url' => '', 'course_id' => 0, 'hours' => null, 'hue' => 'cyan', 'source' => 'definition', 'automation' => false, 'post' => 21 );
+WPCPM_Tracks::flush();
+
+$GLOBALS['people_on_site'] = false;
+$gate_labels               = WPCPM_Program::labels();
+$gate_automation           = WPCPM_Institutions::automation_statuses();
+$gate_off                  = WPCPM_Institutions::offered_programs();
+
+ck( 'off: a fifth live track whose automation item is not ticked is not offered, and what is offered is still labels() and automation_statuses() together, in labels()\' order',
+    array( isset( $gate_labels['Traducteurs Track'] ), isset( $gate_off['Traducteurs Track'] ), $gate_off, array_keys( $gate_off ) ),
+    array( true, false, $expected_built_in, array_values( array_intersect( array_keys( $gate_labels ), $gate_automation ) ) ) );
+
+$GLOBALS['people_on_site'] = true;
+$gate_on                   = WPCPM_Institutions::offered_programs();
+$gate_on_automation        = WPCPM_Institutions::automation_statuses();
+$GLOBALS['people_on_site'] = false;
+
+ck( 'site mode: every live track is offered, labels() whole and in its order, the unticked fifth track among them',
+    array( $gate_on, isset( $gate_on['Traducteurs Track'] ), $gate_on['Traducteurs Track'] ?? '' ),
+    array( $gate_labels, true, 'Traducteurs Track' ) );
+ck( 'and the automation\'s list, which the link guard reads, is the same in both modes, the unticked track not in it',
+    array( $gate_on_automation === $gate_automation, in_array( 'Traducteurs Track', $gate_on_automation, true ) ),
+    array( true, false ) );
+ck( 'and with the setting off again the gate is as before', WPCPM_Institutions::offered_programs(), $gate_off );
+
+unset( $GLOBALS['opts'][ WPCPM_Tracks::OPT_TRACKS ]['Traducteurs Track'] );
+WPCPM_Tracks::flush();
+
+echo "\n=== Once the site keeps the record, an Administrator's link writes the enrollment's school ===\n";
+
+// The site's own record, real, read through the real roster: the keys, the states, the store under the lock's real
+// statements, and the reader of the mode stood in above. Loaded here, after every check of the copies.
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster.php';
+if ( ! function_exists( 'get_post' ) ) {
+	function get_post( $id = null ) { return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null ); }
+}
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+}
+if ( ! function_exists( 'delete_post_meta' ) ) {
+	function delete_post_meta( $id, $key, $value = '' ) { $had = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return $had; }
+}
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) { return true; }
+}
+if ( ! function_exists( 'do_action' ) ) {
+	function do_action( $hook, ...$args ) { $GLOBALS['actions'][] = array_merge( array( $hook ), $args ); }
+}
+
+$E63 = 'recSTU0000000063B';
+$E64 = 'recSTU0000000064B';
+
+/**
+ * The record with two enrollments of Students rows: 63's, enrolled with a mentor and no school, and 64's, at B.
+ */
+function site_link_world() {
+	global $B, $E63, $E64;
+	$GLOBALS['people_on_site'] = true;
+	$GLOBALS['posts']          = array();
+	$GLOBALS['pmeta']          = array();
+	$GLOBALS['actions']        = array();
+	$GLOBALS['inserted']       = array();
+	$GLOBALS['at']['reads']    = array();
+	$GLOBALS['at']['pages']    = array();
+	$GLOBALS['at']['writes']   = array();
+	unset( $GLOBALS['opts']['wpcpm_person_63'] );
+	foreach ( array(
+		930 => array( $E63, 63, array( 'name' => 'Enrolled Example', 'email' => 'enrolled.example@example.org', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'institution' => '', 'mentor' => 'recMENTOR00000063' ) ),
+		931 => array( $E64, 64, array( 'name' => 'Placed Example', 'email' => 'placed.example@example.org', 'status' => 'In Sensei', 'state' => 'enrolled', 'current' => '1', 'institution' => $B ) ),
+	) as $id => $made ) {
+		$post                    = new WP_Post();
+		$post->ID                = $id;
+		$post->post_type         = WPCPM_Enrollments::POST_TYPE;
+		$post->post_status       = 'private';
+		$post->post_title        = $made[0];
+		$post->post_author       = (string) $made[1];
+		$GLOBALS['posts'][ $id ] = $post;
+		foreach ( array_merge( array( 'key' => $made[0] ), $made[2] ) as $field => $value ) {
+			$GLOBALS['pmeta'][ $id ][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( $value );
+		}
+		$GLOBALS['pmeta'][ $id ][ WPCPM_Enrollments::META_AIRTABLE ][] = 'students:' . $made[0];
+	}
+}
+
+/** Press Link once the site keeps the record, the record left in place; how the handler ended. */
+function press_on_site( $viewer, array $post ) {
+	$GLOBALS['uid'] = (int) $viewer;
+	unset( $GLOBALS['umeta'][ (int) $viewer ]['wpcpm_flash'] );
+	frozen_new_request();
+	$_POST = $post;
+	try {
+		( new WPCPM_Institutions() )->handle_link();
+	} catch ( Exception $e ) {
+		return $e->getMessage();
+	}
+	return '';
+}
+
+/** The rows the institution keeps, and the enrollment's history: kind, institution, ground, evidence, subject. */
+function site_audit( $kind ) {
+	return array_values( array_filter( audit_rows(), static function ( $row ) use ( $kind ) { return $kind === $row[0]; } ) );
+}
+
+/** The store's announcements of a change: the key, the fields changed and who changed them. */
+function site_link_changes() {
+	$out = array();
+	foreach ( $GLOBALS['actions'] as $action ) {
+		if ( 'wpcpm_enrollment_changed' === $action[0] ) {
+			$out[] = array( $action[1], $action[2], $action[3] );
+		}
+	}
+	return $out;
+}
+
+$nothing_asked = array( array(), array(), array(), array() );
+$asked         = static function () {
+	return array( $GLOBALS['at']['reads'], $GLOBALS['at']['pages'], $GLOBALS['at']['writes'], $GLOBALS['inserted'] );
+};
+
+site_link_world();
+$went = press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+ck( 'site: a student enrolled with no school, linked to A: linked, with no detail, back on the card', array( outcome( 2 ), substr( $went, -strlen( '#' . WPCPM_Institutions::ANCHOR_UNLINKED ) ) ), array( array( 'status' => WPCPM_Institutions::LINK_DONE, 'detail' => '' ), '#' . WPCPM_Institutions::ANCHOR_UNLINKED ) );
+ck( 'site: the enrollment names A now, written through the store on the manager ground', array( WPCPM_Enrollments::get( 930 )['institution'], site_link_changes() ), array( $A, array( array( $E63, array( 'institution' => array( 'from' => '', 'to' => $A ) ), 2 ) ) ) );
+ck( 'site: one row in A\'s history, the link, on the manager ground, and one on the enrollment\'s', array( site_audit( WPCPM_Institutions::LOG_LINKED ), count( site_audit( 'enrollment_changed' ) ), site_audit( 'enrollment_changed' )[0][2] ?? null ), array( array( array( WPCPM_Institutions::LOG_LINKED, $A, 'manager', 'live', $E63 ) ), 1, 'manager' ) );
+ck( 'site: nothing is asked of Airtable or written to the roster index, and the mentor and the status are not asked about', $asked(), $nothing_asked );
+$site_done = 'The student is linked. They are on the roster of the institution you chose.';
+ck( 'site: the done sentence, letter for letter', has( render_card( 2 ), '<div class="notice notice-success inline is-dismissible"><p>' . esc_html( $site_done ) . '</p></div>' ), true );
+
+site_link_world();
+press_on_site( 2, array( 'wpcpm_student' => ' ' . $E63 . ' ', 'wpcpm_institution' => $A ) );
+ck( 'site: a key padded with spaces links the same enrollment', array( outcome_status( 2 ), WPCPM_Enrollments::get( 930 )['institution'] ), array( WPCPM_Institutions::LINK_DONE, $A ) );
+
+site_link_world();
+press_on_site( 2, array( 'wpcpm_student' => $E64, 'wpcpm_institution' => $A ) );
+ck( 'site: an enrollment that names B already: refused, nothing written, nothing asked', array( outcome( 2 ), WPCPM_Enrollments::get( 931 )['institution'], site_link_changes(), audit_rows(), $asked() ), array( array( 'status' => WPCPM_Institutions::LINK_ALREADY, 'detail' => '' ), $B, array(), array(), $nothing_asked ) );
+ck( 'site: and says so, letter for letter', has( render_card( 2 ), '<p>Nothing was written. ' . esc_html( 'This student\'s record already names an institution.' ) . '</p>' ), true );
+
+site_link_world();
+press_on_site( 2, array( 'wpcpm_student' => 'recNOSUCH00000063', 'wpcpm_institution' => $A ) );
+$no_such = outcome_status( 2 );
+site_link_world();
+press_on_site( 2, array( 'wpcpm_student' => 'not a key', 'wpcpm_institution' => $A ) );
+ck( 'site: a key no enrollment holds, and a value that is no key: refused, nothing written or asked', array( $no_such, outcome_status( 2 ), site_link_changes(), audit_rows(), $asked() ), array( WPCPM_Institutions::LINK_BAD_RECORD, WPCPM_Institutions::LINK_BAD_RECORD, array(), array(), $nothing_asked ) );
+
+site_link_world();
+$GLOBALS['opts']['wpcpm_person_63'] = (string) ( time() + 600 );
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+unset( $GLOBALS['opts']['wpcpm_person_63'] );
+ck( 'site: the person\'s lock held: write-failed with no detail, nothing written, no row', array( outcome( 2 ), WPCPM_Enrollments::get( 930 )['institution'], audit_rows(), $asked() ), array( array( 'status' => WPCPM_Institutions::LINK_WRITE_FAILED, 'detail' => '' ), '', array(), $nothing_asked ) );
+ck( 'site: and says so, letter for letter', has( render_card( 2 ), '<p>Nothing was written. ' . esc_html( 'The site could not save the change, so the student is where they were.' ) . '</p>' ), true );
+
+site_link_world();
+$GLOBALS['insert_fails']     = 1;
+$GLOBALS['meta_writes_left'] = array( WPCPM_Enrollments::META_INSTITUTION => 1 );
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+$GLOBALS['insert_fails']     = 0;
+$GLOBALS['meta_writes_left'] = array();
+ck( 'site: the history row refused and the school not put back: the school stands, so the link is done and the institution\'s row written', array( outcome( 2 ), WPCPM_Enrollments::get( 930 )['institution'], site_audit( WPCPM_Institutions::LOG_LINKED ), count( site_audit( 'enrollment_changed' ) ) ), array( array( 'status' => WPCPM_Institutions::LINK_DONE, 'detail' => '' ), $A, array( array( WPCPM_Institutions::LOG_LINKED, $A, 'manager', 'live', $E63 ) ), 0 ) );
+ck( 'site: and the notice says the student is linked', has( render_card( 2 ), '<div class="notice notice-success inline is-dismissible"><p>' . esc_html( $site_done ) . '</p></div>' ), true );
+
+site_link_world();
+$GLOBALS['insert_fails'] = 1;
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+$GLOBALS['insert_fails'] = 0;
+ck( 'site: the history row refused and the school put back: write-failed, the student where they were, no row', array( outcome( 2 ), WPCPM_Enrollments::get( 930 )['institution'], audit_rows() ), array( array( 'status' => WPCPM_Institutions::LINK_WRITE_FAILED, 'detail' => '' ), '', array() ) );
+
+// Two enrollments of Students row 63: the current one keeps a Students Reports ID as its key, and an older one, closed,
+// has no school either.
+site_link_world();
+$GLOBALS['pmeta'][930][ WPCPM_Enrollments::META_KEY ]       = array( 'recREP0000000063A' );
+$GLOBALS['pmeta'][930][ WPCPM_Enrollments::META_START ]     = array( '2026-10-01' );
+$GLOBALS['pmeta'][930][ WPCPM_Enrollments::META_AIRTABLE ][] = 'reports:recREP0000000063A';
+$older              = new WP_Post();
+$older->ID          = 929;
+$older->post_type   = WPCPM_Enrollments::POST_TYPE;
+$older->post_status = 'private';
+$older->post_title  = 'enrOLDTRACK000063';
+$older->post_author = '63';
+$GLOBALS['posts'][929] = $older;
+foreach ( array( 'key' => 'enrOLDTRACK000063', 'name' => 'Enrolled Example', 'email' => 'enrolled.example@example.org', 'status' => 'In Sensei', 'state' => 'graduated', 'institution' => '', 'start' => '2025-10-01' ) as $field => $value ) {
+	$GLOBALS['pmeta'][929][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( $value );
+}
+$GLOBALS['pmeta'][929][ WPCPM_Enrollments::META_AIRTABLE ][] = 'students:' . $E63;
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+ck( 'site: by a Students ID two enrollments share, the link writes the current one, as the school\'s claim reads it, and not the older', array( outcome_status( 2 ), WPCPM_Enrollments::get( 930 )['institution'], WPCPM_Enrollments::get( 929 )['institution'] ), array( WPCPM_Institutions::LINK_DONE, $A, '' ) );
+ck( 'site: the institution\'s row is about the enrollment\'s own key, not the Students ID posted', site_audit( WPCPM_Institutions::LOG_LINKED ), array( array( WPCPM_Institutions::LOG_LINKED, $A, 'manager', 'live', 'recREP0000000063A' ) ) );
+
+site_link_world();
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+press_on_site( 2, array( 'wpcpm_student' => $E63, 'wpcpm_institution' => $A ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'site and frozen: the link waits, nothing written or asked', array( outcome_status( 2 ), WPCPM_Enrollments::get( 930 )['institution'], audit_rows(), $asked() ), array( WPCPM_Institutions::LINK_FROZEN, '', array(), $nothing_asked ) );
+
+$GLOBALS['people_on_site'] = false;
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

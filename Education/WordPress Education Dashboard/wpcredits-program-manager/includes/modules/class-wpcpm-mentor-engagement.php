@@ -145,31 +145,53 @@ final class WPCPM_Mentor_Engagement {
 	 * their users and meta read in one go. The IDs go through `WPCPM_Roles::id_of()`: on this
 	 * program's site `get_users()` hands back row objects whatever `fields` asks for.
 	 *
+	 * In site mode the accounts are those of every live mentor record (`WPCPM_People::mentors()`), and `active` is
+	 * the record's state; each row's other fields are read as before.
+	 *
 	 * @return array[]
 	 */
 	private static function read_accounts() {
-		$ids = array_merge(
-			(array) get_users(
-				array(
-					'role'   => WPCPM_Roles::ROLE_MENTOR,
-					'fields' => 'ID',
-					'number' => -1,
-				)
-			),
-			(array) get_users(
-				array(
-					'meta_query' => array(
-						array(
-							'key'     => WPCPM_Mentors_Sync::META_RECORD_ID,
-							'value'   => '',
-							'compare' => '!=',
+		$record_active = null;
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			// The accounts of every live mentor record, as `all_mentors()` takes them: an account is active
+			// when its record's state says so, whatever the stamp holds.
+			$record_active = array();
+
+			foreach ( WPCPM_People::mentors() as $row ) {
+				$id = (int) $row['user_id'];
+
+				if ( $id > 0 ) {
+					$record_active[ $id ] = ! empty( $record_active[ $id ] ) || WPCPM_Mentor_Records::ACTIVE === $row['state'];
+				}
+			}
+
+			$ids = array_keys( $record_active );
+		} else {
+			$ids = array_merge(
+				(array) get_users(
+					array(
+						'role'   => WPCPM_Roles::ROLE_MENTOR,
+						'fields' => 'ID',
+						'number' => -1,
+					)
+				),
+				(array) get_users(
+					array(
+						'meta_query' => array(
+							array(
+								'key'     => WPCPM_Mentors_Sync::META_RECORD_ID,
+								'value'   => '',
+								'compare' => '!=',
+							),
 						),
-					),
-					'fields'     => 'ID',
-					'number'     => -1,
+						'fields'     => 'ID',
+						'number'     => -1,
+					)
 				)
-			)
-		);
+			);
+		}
+
 		$ids = array_values( array_unique( array_filter( array_map( array( 'WPCPM_Roles', 'id_of' ), $ids ) ) ) );
 		sort( $ids );
 
@@ -197,7 +219,7 @@ final class WPCPM_Mentor_Engagement {
 				'login'          => (string) $user->user_login,
 				'email'          => (string) $user->user_email,
 				'roles'          => array_values( (array) $user->roles ),
-				'active'         => 1 === self::int( get_user_meta( $id, WPCPM_Mentors_Sync::META_ACTIVE, true ) ),
+				'active'         => null === $record_active ? 1 === self::int( get_user_meta( $id, WPCPM_Mentors_Sync::META_ACTIVE, true ) ) : ! empty( $record_active[ $id ] ),
 				'students_now'   => self::int( get_user_meta( $id, WPCPM_Mentors_Sync::META_COUNT, true ) ),
 				'students_past'  => self::int( get_user_meta( $id, WPCPM_Mentors_Sync::META_PAST_COUNT, true ) ),
 				'last_sign_in'   => self::int( get_user_meta( $id, WPCPM_Sign_Ins::META_SIGN_IN, true ) ),
@@ -407,8 +429,8 @@ final class WPCPM_Mentor_Engagement {
 	}
 
 	/**
-	 * The account that holds the Mentors record ID a search is, or 0 when the search is no record ID or
-	 * no account holds it.
+	 * The account that holds the mentor key a search is (a Mentors record ID, or a key the site made with
+	 * `mnt`), or 0 when the search is no mentor key or no account holds it. A student's key is none.
 	 *
 	 * The lookup the mentors sync and the activation of an application take
 	 * (`WPCPM_Mentor_Provision::find_by_record_id()`), made only for a search that is a record ID. The
@@ -421,7 +443,7 @@ final class WPCPM_Mentor_Engagement {
 	public static function holder_of( $search ) {
 		$search = trim( (string) $search );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $search ) ) {
+		if ( ! WPCPM_People_Keys::is_mentor_key( trim( (string) $search ) ) ) {
 			return 0;
 		}
 

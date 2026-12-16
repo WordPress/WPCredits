@@ -71,6 +71,12 @@ function rec_lock_statements() {
 	$seen = isset( $GLOBALS['rec_lock_seen'] ) ? (int) $GLOBALS['rec_lock_seen'] : 0;
 
 	foreach ( array_slice( $sent, $seen ) as $sql ) {
+		// A read of the freeze's row (`WPCPM_People_Freeze::holds_fresh()`) is a read, counted on its own
+		// (`$GLOBALS['freeze_row_reads']`), so the recordings keep what a run writes and sends.
+		if ( "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freeze'" === $sql ) {
+			$GLOBALS['freeze_row_reads'] = ( $GLOBALS['freeze_row_reads'] ?? 0 ) + 1;
+			continue;
+		}
 		$GLOBALS['rec'][] = array( 'lock_sql', $sql );
 	}
 
@@ -92,7 +98,7 @@ function rec_lock_statements() {
  * with `function update_option(` read as `function wpcpm_stub_update_option(` and so on, and its account class as
  * `WPCPM_Stub_User`, which `WP_User` below extends. With the recording off, every one of them only hands its call on.
  */
-$wpcpm_stub_writers = array( 'update_option', 'add_option', 'delete_option', 'update_user_meta', 'delete_user_meta', 'add_post_meta', 'update_post_meta', 'delete_post_meta', 'wp_insert_post', 'wp_delete_post', 'wp_insert_user', 'wp_update_user', 'wp_schedule_event', 'wp_clear_scheduled_hook', 'do_action', 'set_transient', 'delete_transient', 'apply_filters', 'wp_cache_delete', 'wp_cache_set' );
+$wpcpm_stub_writers = array( 'update_option', 'add_option', 'delete_option', 'update_user_meta', 'delete_user_meta', 'add_post_meta', 'update_post_meta', 'delete_post_meta', 'wp_insert_post', 'wp_delete_post', 'wp_insert_user', 'wp_update_user', 'wp_schedule_event', 'wp_clear_scheduled_hook', 'do_action', 'set_transient', 'delete_transient', 'apply_filters', 'wp_cache_delete', 'wp_cache_set', 'get_option' );
 $wpcpm_stub_text    = (string) file_get_contents( __DIR__ . '/stubs/mentor-applications.php' );
 $wpcpm_stub_text    = str_replace( '__DIR__', var_export( __DIR__ . '/stubs', true ), preg_replace( '/\A<\?php/', '', $wpcpm_stub_text ) );
 foreach ( $wpcpm_stub_writers as $wpcpm_writer ) {
@@ -118,16 +124,36 @@ class WP_User extends WPCPM_Stub_User {
 	}
 }
 
+/**
+ * The stand-in's `get_option()`. For the checks that turn them on (`$GLOBALS['request_copies']`), the request keeps a
+ * copy of each option it reads, present or absent, as WordPress's object cache does, and answers from it; another
+ * request's write is a write straight into `$GLOBALS['opts']`, which this request's copy does not see. This request's
+ * own writes keep its copy.
+ */
+function get_option( $key, $default = false ) {
+	if ( empty( $GLOBALS['request_copies'] ) ) {
+		return wpcpm_stub_get_option( $key, $default );
+	}
+	if ( ! array_key_exists( $key, $GLOBALS['copies'] ) ) {
+		$GLOBALS['copies'][ $key ] = array_key_exists( $key, $GLOBALS['opts'] ) ? array( wpcpm_stub_get_option( $key, $default ) ) : null;
+	}
+	return null === $GLOBALS['copies'][ $key ] ? $default : $GLOBALS['copies'][ $key ][0];
+}
+$GLOBALS['request_copies'] = false;
+$GLOBALS['copies']         = array();
 function update_option( $key, $value, $autoload = null ) {
 	rec( 'update_option', $key, $value, $autoload );
+	unset( $GLOBALS['copies'][ $key ] );
 	return wpcpm_stub_update_option( $key, $value, $autoload );
 }
 function add_option( $key, $value, $deprecated = '', $autoload = null ) {
 	rec( 'add_option', $key, $value, $autoload );
+	unset( $GLOBALS['copies'][ $key ] );
 	return wpcpm_stub_add_option( $key, $value, $deprecated, $autoload );
 }
 function delete_option( $key ) {
 	rec( 'delete_option', $key );
+	unset( $GLOBALS['copies'][ $key ] );
 	return wpcpm_stub_delete_option( $key );
 }
 function update_user_meta( $id, $key, $value ) {
@@ -237,6 +263,14 @@ if ( ! function_exists( 'wp_get_scheduled_event' ) ) {
 
 class WPCPM_Settings {
 	public static function is_connected() {
+		// What another request does the moment this is asked, fired once and forgotten: the freeze written between a
+		// start's own check and its write of the state.
+		if ( isset( $GLOBALS['on_connected'] ) && is_callable( $GLOBALS['on_connected'] ) ) {
+			$then = $GLOBALS['on_connected'];
+			unset( $GLOBALS['on_connected'] );
+			$then();
+		}
+
 		return ! array_key_exists( 'connected', $GLOBALS ) || $GLOBALS['connected'];
 	}
 	public static function get() {
@@ -442,6 +476,13 @@ function ck( $label, $got, $want ) {
 
 	++$fails;
 	printf( "FAIL %s\n     got:  %s\n     want: %s\n", $label, var_export( $got, true ), var_export( $want, true ) );
+}
+
+// Run again by bin/test-people-way-back.php with the switch's class loaded from the start: every check below then
+// passes with it loaded, the recordings of the off branch among them.
+if ( getenv( 'WPCPM_LOAD_PEOPLE_SWITCH' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+	ck( 'the switch\'s class is loaded from the start', class_exists( 'WPCPM_People_Switch', false ), true );
 }
 
 function fresh() {
@@ -873,10 +914,16 @@ function through_assign( array $reports, array $students ) {
 	$client          = new Rows_Airtable( array( 'Reports' => $reports, 'Students' => $students ) );
 	$GLOBALS['opts'] = array_diff_key( $GLOBALS['opts'], array( WPCPM_Mentors_Sync::OPT_LOCK => 1 ) );
 	$take            = new ReflectionMethod( 'WPCPM_Mentors_Sync', 'acquire_lock' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$take->setAccessible( true );
+	}
 	$take->invoke( null );
 
 	foreach ( array( 'phase_reports', 'phase_students' ) as $phase ) {
 		$step = new ReflectionMethod( 'WPCPM_Mentors_Sync', $phase );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$step->setAccessible( true );
+		}
 		$step->invokeArgs( null, array( &$state, $client, WPCPM_Settings::get() ) );
 	}
 
@@ -2115,6 +2162,296 @@ ck( 'a run at another phase than record, idle past the timeout with its tick loc
 delete_option( WPCPM_Mentors_Sync::OPT_LOCK );
 WPCPM_Mentors_Sync::cancel();
 a17_restore( $a17_world );
+$GLOBALS['settings'] = array();
+
+echo "\n=== The freeze of the record for the move (People R2) ===\n";
+
+// Loaded here and not before: every check above ran with no freeze class, as the code ran before the freeze existed.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+list( $a17_freeze_loaded ) = a17_recorded_run( null, $a17_world );
+ck( 'off and not frozen, with the freeze loaded: a whole run is today\'s run, write for write', $a17_freeze_loaded, $a17_pinned_today );
+
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
+/**
+ * Run one entry of the mentors sync with the recording on, from the recorded run's world, the record frozen since
+ * Monday 28 December 2026, 00:05 UTC unless `$frozen` is false.
+ *
+ * @param callable $what   The entry.
+ * @param array    $state  The run's state to start from; none when empty.
+ * @param bool     $frozen Whether the freeze's option is there.
+ * @return array{0: mixed, 1: string[]} What the entry answered, and each recorded entry as its op and first word.
+ */
+function m_freeze_rec( callable $what, array $state = array(), $frozen = true ) {
+	freeze_new_request();
+	a17_restore( $GLOBALS['a17_world'] );
+	unset( $GLOBALS['on_connected'], $GLOBALS['after_write'], $GLOBALS['base_fail'] );
+
+	$GLOBALS['settings']                              = array_merge( a17_settings(), array( 'auto_sync' => true ) );
+	$GLOBALS['cron'][ WPCPM_Mentors_Sync::CRON_DAILY ] = array( 'at' => 1798420000, 'every' => 'daily' );
+	$GLOBALS['take']                                  = true;
+	$GLOBALS['steal']                                 = false;
+	$GLOBALS['cron_now']                              = false;
+
+	if ( $frozen ) {
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	}
+
+	if ( array() !== $state ) {
+		$GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] = $state;
+		$GLOBALS['cron'][ WPCPM_Mentors_Sync::CRON_TICK ] = array( 'at' => time() + 10, 'every' => '' );
+	}
+
+	$GLOBALS['rec_lock_seen'] = count( $GLOBALS['wpdb']->statements );
+	$GLOBALS['rec_odd_seen']  = count( $GLOBALS['wpdb']->unmodeled );
+	$GLOBALS['rec']           = array();
+	$GLOBALS['run_crash']     = '';
+
+	try {
+		$answer = $what();
+	} catch ( RuntimeException $died ) {
+		$answer               = null;
+		$GLOBALS['run_crash'] = $died->getMessage();
+	}
+
+	rec_lock_statements();
+
+	$recording      = $GLOBALS['rec'];
+	$GLOBALS['rec'] = null;
+
+	return array(
+		$answer,
+		array_map(
+			static function ( $entry ) {
+				return $entry[0] . ( isset( $entry[1] ) && is_string( $entry[1] ) ? ' ' . $entry[1] : '' );
+			},
+			$recording
+		),
+	);
+}
+
+/** The recorded lines that write what a run leaves for others to read: its report and its last-run time. */
+function m_freeze_outputs( array $lines ) {
+	return array_values( array_filter( $lines, static function ( $l ) { return 1 === preg_match( '/^update_option (wpcpm_mentors_report|wpcpm_mentors_last_sync)/', $l ); } ) );
+}
+
+$GLOBALS['a17_world'] = $a17_world;
+// The shared stand-in's wp_date() moves every time by the site's offset whatever zone it is given; the freeze's line
+// is written in UTC by a zone given, which the real wp_date() honors, so the offset is put at nothing here.
+$m_site_offset          = $GLOBALS['site_offset'];
+$GLOBALS['site_offset'] = 0;
+$m_frozen_line        = "The record is frozen for the move since Monday 28 December, 00:05\u{00A0}UTC, so this sync does not run.";
+$m_ended_run          = array(
+	'delete_option ' . WPCPM_Mentors_Sync::OPT_STATE,
+	'delete_option ' . WPCPM_Mentors_Sync::OPT_ERROR,
+	'delete_option ' . WPCPM_Mentors_Sync::OPT_LOCK,
+	'wp_clear_scheduled_hook ' . WPCPM_Mentors_Sync::CRON_TICK,
+);
+$m_going_state        = array( 'phase' => 'mentors', 'offset' => null, 'started' => time(), 'touched' => time(), 'steps' => array(), 'mentors' => array(), 'stats' => WPCPM_Mentors_Sync::empty_stats(), 'notices' => array(), 'by_hand' => true );
+$m_stopped_state      = array_merge( $m_going_state, array( 'phase' => 'revoke', 'guard' => array( 'read' => 0, 'linked' => 140 ) ) );
+
+foreach ( array( 'start()' => array( false, false, false ), 'start() for the command line, accepted, as a restart' => array( true, true, true ) ) as $m_label => $m_args ) {
+	list( $m_answer, $m_lines ) = m_freeze_rec( static function () use ( $m_args ) { return WPCPM_Mentors_Sync::start( ...$m_args ); } );
+	ck( "frozen, {$m_label} answers wpcpm_people_frozen with the Sync tab's line, and the recording holds nothing: no request, no option, no cron, no lock",
+		array( $m_answer instanceof WP_Error ? array( $m_answer->get_error_code(), $m_answer->get_error_message() ) : $m_answer, $m_lines, isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ) ),
+		array( array( 'wpcpm_people_frozen', $m_frozen_line ), array(), false ) );
+}
+
+list( , $m_lines ) = m_freeze_rec( static function () { WPCPM_Mentors_Sync::run_tick( 60 ); } );
+ck( 'frozen with no run, run_tick() records nothing', $m_lines, array() );
+list( , $m_lines ) = m_freeze_rec( static function () { WPCPM_Mentors_Sync::cron_daily(); } );
+ck( 'frozen with no run, cron_daily() records nothing and leaves the daily event where it was', array( $m_lines, wp_next_scheduled( WPCPM_Mentors_Sync::CRON_DAILY ) ), array( array(), 1798420000 ) );
+
+list( $m_answer, $m_lines ) = m_freeze_rec( static function () { return WPCPM_Mentors_Sync::accept(); }, $m_stopped_state );
+ck( 'frozen, Run anyway on a stopped run answers false, writes nothing, and the run keeps its guard', array( $m_answer, $m_lines, $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ?? null ), array( false, array(), $m_stopped_state ) );
+list( , $m_lines ) = m_freeze_rec( static function () { WPCPM_Mentors_Sync::run_tick( 60 ); WPCPM_Mentors_Sync::cron_daily(); }, $m_stopped_state );
+ck( 'frozen, a stopped run is left as it is by a tick and by the daily start: nothing recorded, its guard kept', array( $m_lines, $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ?? null ), array( array(), $m_stopped_state ) );
+list( $m_answer ) = m_freeze_rec( static function () { return WPCPM_Mentors_Sync::accept(); }, $m_stopped_state, false );
+ck( 'not frozen, Run anyway on a stopped run goes on as before', array( $m_answer, empty( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ]['guard'] ) ), array( true, true ) );
+
+foreach ( array( 'a tick' => static function () { WPCPM_Mentors_Sync::run_tick( 60 ); }, 'the daily start' => static function () { WPCPM_Mentors_Sync::cron_daily(); } ) as $m_label => $m_entry ) {
+	list( , $m_lines ) = m_freeze_rec( $m_entry, $m_going_state );
+	ck( "frozen, a run going when {$m_label} comes ends itself as a cancel ends it: its state, error, lock and tick gone, nothing read, nothing else written",
+		array( $m_lines, isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Mentors_Sync::CRON_TICK ), WPCPM_Mentors_Sync::is_running() ),
+		array( $m_ended_run, false, false, false ) );
+}
+
+// The freeze written in the moment between start()'s own check and its write of the state: the start goes on, and
+// the tick it booked meets the freeze, ends the run and writes nothing.
+list( $m_answer, $m_lines ) = m_freeze_rec(
+	static function () {
+		$GLOBALS['on_connected'] = static function () {
+			$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		};
+		$started = WPCPM_Mentors_Sync::start();
+		WPCPM_Mentors_Sync::run_tick( 60 );
+		return $started;
+	},
+	array(),
+	false
+);
+ck( 'the freeze written between start()\'s check and its state: the start was taken, its tick read nothing, wrote no output and left no run',
+	array( $m_answer, array_values( array_filter( $m_lines, static function ( $l ) { return 0 === strpos( $l, 'airtable_' ); } ) ), m_freeze_outputs( $m_lines ), isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Mentors_Sync::CRON_TICK ), WPCPM_Mentors_Sync::is_running(), array_slice( $m_lines, -4 ) ),
+	array( true, array(), array(), false, false, false, $m_ended_run ) );
+
+// The freeze written while a run is at its assign step: the run is past every check at the top of an entry, and meets
+// the freeze again before it writes its outputs, with people_shadow off (at its end) and on (at the end of assign):
+// it ends itself and writes none of them.
+foreach ( array( 'off' => false, 'on' => true ) as $m_label => $m_shadow ) {
+	list( , $m_lines ) = m_freeze_rec(
+		static function () use ( $m_shadow ) {
+			$GLOBALS['settings']['people_shadow'] = $m_shadow;
+			$watch                                = static function () use ( &$watch ) {
+				if ( 'assign' === ( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ]['phase'] ?? '' ) ) {
+					$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+					return;
+				}
+				$GLOBALS['after_write'][ WPCPM_Mentors_Sync::OPT_STATE ] = $watch;
+			};
+			$GLOBALS['after_write'][ WPCPM_Mentors_Sync::OPT_STATE ] = $watch;
+			a17_run_sync();
+		},
+		array(),
+		false
+	);
+	ck( "people_shadow {$m_label}: the freeze written at the assign step: no output written, and no run left",
+		array( m_freeze_outputs( $m_lines ), isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Mentors_Sync::CRON_TICK ), WPCPM_Mentors_Sync::is_running(), $GLOBALS['run_crash'], isset( $GLOBALS['opts']['wpcpm_people_freeze'] ) ),
+		array( array(), false, false, false, '', true ) );
+}
+
+// The same, in a request that keeps copies of the options, as a cron request running several events does: it read
+// "not frozen" before the freeze another request wrote straight into the table. The tick and the daily start read the
+// freeze's row, so they meet it and end the run as they do under a freeze begun before the request; and a run in the
+// middle of its steps meets it before its outputs.
+$m_behind_back = static function ( callable $entry ) {
+	return static function () use ( $entry ) {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['copies']         = array();
+		WPCPM_People_Freeze::holds();
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		try {
+			$entry();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['copies']         = array();
+		}
+	};
+};
+foreach ( array( 'a tick' => static function () { WPCPM_Mentors_Sync::run_tick( 60 ); }, 'the daily start' => static function () { WPCPM_Mentors_Sync::cron_daily(); } ) as $m_label => $m_entry ) {
+	list( , $m_lines ) = m_freeze_rec( $m_behind_back( $m_entry ), $m_going_state, false );
+	ck( "the freeze begun behind the back of a request that read \"not frozen\": a run going when {$m_label} comes ends itself as under a freeze begun before",
+		array( $m_lines, isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ), wp_next_scheduled( WPCPM_Mentors_Sync::CRON_TICK ), WPCPM_Mentors_Sync::is_running() ),
+		array( $m_ended_run, false, false, false ) );
+}
+// A tick that met the freeze through its fresh read, in a request that had read "not frozen": the start that follows in
+// the same request (what the command line runs and prints) refuses with the Sync tab's line, the freeze's own.
+list( $m_answer, $m_lines ) = m_freeze_rec(
+	static function () {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['copies']         = array();
+		WPCPM_People_Freeze::holds();
+		$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+		try {
+			WPCPM_Mentors_Sync::run_tick( 60 );
+			return WPCPM_Mentors_Sync::start();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['copies']         = array();
+		}
+	},
+	$m_going_state,
+	false
+);
+ck( 'after a tick met the freeze through its fresh read, the start in the same request answers the freeze\'s own line and starts nothing',
+	array( $m_answer instanceof WP_Error ? array( $m_answer->get_error_code(), $m_answer->get_error_message() ) : $m_answer, $m_lines, isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ) ),
+	array( array( 'wpcpm_people_frozen', $m_frozen_line ), $m_ended_run, false ) );
+list( , $m_lines ) = m_freeze_rec(
+	static function () {
+		$GLOBALS['request_copies'] = true;
+		$GLOBALS['copies']         = array();
+		WPCPM_People_Freeze::holds();
+		$watch = static function () use ( &$watch ) {
+			if ( 'assign' === ( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ]['phase'] ?? '' ) ) {
+				$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+				return;
+			}
+			$GLOBALS['after_write'][ WPCPM_Mentors_Sync::OPT_STATE ] = $watch;
+		};
+		$GLOBALS['after_write'][ WPCPM_Mentors_Sync::OPT_STATE ] = $watch;
+		try {
+			a17_run_sync();
+		} finally {
+			$GLOBALS['request_copies'] = false;
+			$GLOBALS['copies']         = array();
+		}
+	},
+	array(),
+	false
+);
+ck( 'the freeze written behind the back of a request at the assign step: no output written, and no run left',
+	array( m_freeze_outputs( $m_lines ), isset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_STATE ] ), WPCPM_Mentors_Sync::is_running(), $GLOBALS['run_crash'] ),
+	array( array(), false, false, '' ) );
+
+unset( $GLOBALS['after_write'], $GLOBALS['on_connected'] );
+freeze_new_request();
+$GLOBALS['site_offset'] = $m_site_offset;
+a17_restore( $a17_world );
+$GLOBALS['settings'] = array();
+
+echo "\n=== The way back: a mentor kept by the stamp ===\n";
+
+/**
+ * Three mentors read Active (1001 to 1003), and two linked to records this read does not hold: 1071, stamped by the
+ * way back (`wpcpm_people_kept`), and 1075, not stamped. The revoke step run alone, as the tick runs it.
+ */
+function way_back_mentors() {
+	fresh();
+	$GLOBALS['settings'] = array( 'on_inactive' => 'revoke' );
+	$ids                 = array( 1001 => 1, 1002 => 2, 1003 => 3, 1071 => 71, 1075 => 75 );
+	foreach ( $ids as $uid => $n ) {
+		$GLOBALS['users'][ $uid ] = new WP_User( $uid, 'Mentor ' . ( 71 === $n ? 'Seventyone' : ( 75 === $n ? 'Seventyfive' : 'Number' ) ), 'm' . $n . '@example.org', array( 'wpcpm_mentor' ) );
+		$GLOBALS['umeta'][ $uid ] = array(
+			WPCPM_Mentors_Sync::META_RECORD_ID => record( $n ),
+			WPCPM_Mentors_Sync::META_ACTIVE    => 1,
+			WPCPM_Mentors_Sync::META_MENTEES   => array( array( 'record_id' => 'recKNOWN' . sprintf( '%04d', $n ) ) ),
+		);
+	}
+	$GLOBALS['umeta'][1071]['wpcpm_people_kept'] = 1798420500;
+	$state          = assign_state( 3, known( 3 ), true );
+	$state['phase'] = 'revoke';
+	return $state;
+}
+
+if ( ! class_exists( 'WPCPM_People_Switch', false ) ) {
+	$m_state = way_back_mentors();
+	revoke( $m_state );
+	ck( 'with the switch\'s class not loaded no account is kept: the stamped mentor loses the role and the list as any other, and no notice',
+		array( $GLOBALS['users'][1071]->roles, get_user_meta( 1071, WPCPM_Mentors_Sync::META_MENTEES, true ), $m_state['notices'], $m_state['stats']['revoked'] ),
+		array( array( 'subscriber' ), '', array(), 2 ) );
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+}
+
+$m_state  = way_back_mentors();
+$m_passed = revoke( $m_state );
+ck( 'stamped and not in the read set: the Mentor role, the active flag and the list of students stay',
+	array( $m_passed, $GLOBALS['users'][1071]->roles, (int) get_user_meta( 1071, WPCPM_Mentors_Sync::META_ACTIVE, true ), get_user_meta( 1071, WPCPM_Mentors_Sync::META_MENTEES, true ) ),
+	array( true, array( 'wpcpm_mentor' ), 1, array( array( 'record_id' => 'recKNOWN0071' ) ) ) );
+ck( 'one notice names it by its login, and no count is added to the report',
+	array( $m_state['notices'], $m_state['stats']['revoked'] ),
+	array( array( '"mentorseventyone" kept: changed on the site after the move.' ), 1 ) );
+ck( 'not stamped and not in the read set: the role and the list go as today',
+	array( $GLOBALS['users'][1075]->roles, (int) get_user_meta( 1075, WPCPM_Mentors_Sync::META_ACTIVE, true ), get_user_meta( 1075, WPCPM_Mentors_Sync::META_MENTEES, true ) ),
+	array( array( 'subscriber' ), 0, '' ) );
 $GLOBALS['settings'] = array();
 
 echo $fails ? "\n$fails FAILED\n" : "\nAll passed\n";

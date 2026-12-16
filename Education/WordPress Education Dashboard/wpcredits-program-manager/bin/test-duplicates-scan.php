@@ -118,6 +118,8 @@ class WPCPM_Airtable {
 class WPCPM_Settings {
 	public static function get() { return array( 'students_table' => 'tblSTUDENTS', 'reports_table' => 'tblREPORTS', 'feedback_table' => 'tblFEEDBACK' ); }
 	public static function is_connected() { return $GLOBALS['connected']; }
+	/** The reader's one setting, `people_on_site`, from `$GLOBALS['on_site']`: off unless a check turns it on. */
+	public static function get_value( $key, $fallback = null ) { return 'people_on_site' === $key ? ! empty( $GLOBALS['on_site'] ) : $fallback; }
 }
 /** The three-hour recurrence is the students sync's; this stand-in only records that it was asked for. */
 class WPCPM_Students_Sync {
@@ -178,6 +180,10 @@ $GLOBALS['wpdb'] = new Test_WPDB();
 
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-rules.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicates-scan.php';
+// The reader the scan asks whether the site keeps the record: off in every block but the one about it.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+// The freeze, under which nothing books the scan either: not frozen in every block but its own.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 
 $fails = 0;
 $total = 0;
@@ -510,6 +516,89 @@ ck( 'the record\'s three types are the classes\' own POST_TYPE', WPCPM_Duplicate
 ck( 'and its history rows are told by the audit\'s own two keys', array( WPCPM_Duplicates_Scan::RECORD_HISTORY_TYPE, WPCPM_Duplicates_Scan::RECORD_HISTORY_KEYS ), array( $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'POST_TYPE' ), array( $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'META_ENROLLMENT' ), $const_of( 'includes/modules/class-wpcpm-institution-audit.php', 'META_MENTOR_REC' ) ) ) );
 
 $GLOBALS['wpdb'] = $plain_wpdb;
+base();
+
+/* ---- once the site keeps the record ---------------------------------------- */
+
+echo "\n=== Once the site keeps the record, the scan does not run ===\n";
+
+$retired = "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them.";
+
+WPCPM_Duplicates_Scan::cancel();
+delete_option( WPCPM_Duplicates_Scan::OPT_ERROR );
+$GLOBALS['on_site'] = true;
+$GLOBALS['fetched'] = array();
+
+foreach ( array( 'Scan now' => false, 'the command line' => true ) as $who => $first_tick ) {
+	$opts_before = $GLOBALS['opts'];
+	$cron_before = $GLOBALS['cron'];
+	$started     = WPCPM_Duplicates_Scan::start( $first_tick );
+	ck( "start() from {$who} answers wpcpm_sync_site_mode with the retired sentence, letter for letter, and writes no option, books no tick and reads nothing",
+		array( is_wp_error( $started ) ? array( $started->get_error_code(), $started->get_error_message() ) : $started, $GLOBALS['opts'] === $opts_before, $GLOBALS['cron'] === $cron_before, $GLOBALS['fetched'], WPCPM_Duplicates_Scan::is_running() ),
+		array( array( 'wpcpm_sync_site_mode', $retired ), true, true, array(), false ) );
+}
+
+$opts_before = $GLOBALS['opts'];
+$cron_before = $GLOBALS['cron'];
+WPCPM_Duplicates_Scan::cron_scan();
+WPCPM_Duplicates_Scan::run_tick();
+ck( 'the recurring run and a tick, fired in site mode, read nothing, write nothing and book no tick',
+	array( $GLOBALS['fetched'], $GLOBALS['opts'] === $opts_before, $GLOBALS['cron'] === $cron_before ), array( array(), true, true ) );
+
+// A run started while the setting was off, met by a tick once it is on: it ends as a cancel ends it, its list kept.
+$GLOBALS['on_site'] = false;
+WPCPM_Duplicates_Scan::start();
+$list_before        = WPCPM_Duplicates_Scan::report();
+$GLOBALS['on_site'] = true;
+WPCPM_Duplicates_Scan::run_tick();
+ck( 'a run going when the site began keeping the record ends at its next tick, reading nothing, with no tick booked and the last list kept',
+	array( $GLOBALS['fetched'], WPCPM_Duplicates_Scan::is_running(), get_option( WPCPM_Duplicates_Scan::OPT_STATE, 'none' ), wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_TICK ), WPCPM_Duplicates_Scan::report() === $list_before ),
+	array( array(), false, 'none', false, true ) );
+
+// The recurring event: nothing books it again while the site keeps the record, so the switch's clearing of it lasts.
+wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
+WPCPM_Duplicates_Scan::register_cron();
+WPCPM_Duplicates_Scan::activate();
+WPCPM_Duplicates_Scan::schedule();
+ck( 'a request in site mode that finds no recurring event books none: not register_cron(), not activation, not schedule()',
+	wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), false );
+ck( 'and both events are still hooked, so an event that fires meets the gate', array( isset( $GLOBALS['actions'][ WPCPM_Duplicates_Scan::CRON_SCAN ] ), isset( $GLOBALS['actions'][ WPCPM_Duplicates_Scan::CRON_TICK ] ) ), array( true, true ) );
+
+$GLOBALS['cron'][ WPCPM_Duplicates_Scan::CRON_SCAN ]       = 1789009000;
+$GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] = 'daily';
+WPCPM_Duplicates_Scan::register_cron();
+ck( 'an event already on the clock is left as it is in site mode, not moved and not cleared',
+	array( wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), $GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] ), array( 1789009000, 'daily' ) );
+
+// The way back: with the setting off again, the first request books the scan as it does today.
+wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
+$GLOBALS['on_site'] = false;
+WPCPM_Duplicates_Scan::register_cron();
+ck( 'with the setting off again, register_cron() books the scan on the three-hour recurrence, 150 minutes into the cycle',
+	array( wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), $GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] ), array( 1789000000 + 150 * 60, 'wpcpm_three_hours' ) );
+ck( 'and Scan now starts a run again', array( WPCPM_Duplicates_Scan::start(), WPCPM_Duplicates_Scan::is_running() ), array( true, true ) );
+WPCPM_Duplicates_Scan::cancel();
+
+// The switch clears the event with the setting still off and turns it on a step later: while the record is frozen
+// nothing books the scan either, so a request between the two steps does not put it back.
+$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
+WPCPM_Duplicates_Scan::register_cron();
+WPCPM_Duplicates_Scan::activate();
+WPCPM_Duplicates_Scan::schedule();
+ck( 'frozen with the setting off and no event: register_cron(), activation and schedule() book nothing', wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), false );
+
+$GLOBALS['cron'][ WPCPM_Duplicates_Scan::CRON_SCAN ]       = 1789009000;
+$GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] = 'daily';
+WPCPM_Duplicates_Scan::register_cron();
+ck( 'frozen with an event on the clock: left as it is, not moved and not cleared',
+	array( wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), $GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] ), array( 1789009000, 'daily' ) );
+
+wp_clear_scheduled_hook( WPCPM_Duplicates_Scan::CRON_SCAN );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+WPCPM_Duplicates_Scan::register_cron();
+ck( 'the freeze lifted: the next register_cron() books the scan on its recurrence, 150 minutes into the cycle',
+	array( wp_next_scheduled( WPCPM_Duplicates_Scan::CRON_SCAN ), $GLOBALS['recurrence'][ WPCPM_Duplicates_Scan::CRON_SCAN ] ), array( 1789000000 + 150 * 60, 'wpcpm_three_hours' ) );
 base();
 
 /* ---- uninstall ------------------------------------------------------------ */

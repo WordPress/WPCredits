@@ -36,6 +36,12 @@ require_once dirname( __DIR__ ) . '/class-wpcpm-form-errors.php';
  * same bare `sent` answer and reads the same sentence: the page never says whether an address belongs
  * to a student. The email to the address is where the difference is told.
  *
+ * **Once the site keeps the students' record, and while it is frozen for the move**
+ * (`WPCPM_Student_Registration_Process::confirms()`), a registration counts only once its address is confirmed:
+ * the form stores it unconfirmed, sends the address one link once the answer has gone, and answers every sender,
+ * spam included, with the one sentence that says to look for it (`check-email`). The link comes back to this
+ * page, where the server reads it (`read_link()`) and answers with a sentence of its own; no script is involved.
+ *
  * **Nothing here reads Airtable.** The page is drawn from the site's copies: the institutions the
  * institutions sync holds, at the stages the setting names (never a test institution, by the site's
  * rule, `WPCPM_Test_Institutions::is_test()`, except to an Administrator), and the Languages table's
@@ -56,6 +62,12 @@ final class WPCPM_Student_Registration_Form {
 
 	/** The `admin_post_` action the form posts to, registered for logged-out visitors too. */
 	const ACTION_SUBMIT = 'wpcpm_student_register';
+
+	/** The press on the page a link opens, which confirms the address (`handle_confirm()`). */
+	const ACTION_CONFIRM = 'wpcpm_student_register_confirm';
+
+	/** The press's field naming the registration whose answers its page showed. */
+	const FIELD_SHOWN = 'wpcpm_sreg_shown';
 
 	/** The dwell token's scope: a token minted for another form is a forgery here. */
 	const DWELL_SCOPE = 'wpcpm-student-registration-dwell';
@@ -93,6 +105,13 @@ final class WPCPM_Student_Registration_Form {
 
 	/** The redirect's argument when there is no stash: the outcome, as itself. */
 	const QUERY_OUTCOME = 'wpcpm_sreg_said';
+
+	/**
+	 * The link that confirms a registration's address carries its token under this argument, and the registration's
+	 * ID under `QUERY_STASH`: a stash's id never comes with a token, so a request that carries one is a link. The
+	 * press on the link's page posts the two under the same names.
+	 */
+	const QUERY_TOKEN = 'wpcpm_sreg_token';
 
 	/** The posted array holding the answers, keyed by question key. */
 	const FIELD_ANSWERS = 'wpcpm_student_registration';
@@ -164,7 +183,10 @@ final class WPCPM_Student_Registration_Form {
 		add_action( 'init', array( __CLASS__, 'register' ) );
 		add_action( 'admin_post_' . self::ACTION_SUBMIT, array( __CLASS__, 'handle_submit' ) );
 		add_action( 'admin_post_nopriv_' . self::ACTION_SUBMIT, array( __CLASS__, 'handle_submit' ) );
+		add_action( 'admin_post_' . self::ACTION_CONFIRM, array( __CLASS__, 'handle_confirm' ) );
+		add_action( 'admin_post_nopriv_' . self::ACTION_CONFIRM, array( __CLASS__, 'handle_confirm' ) );
 		add_action( 'template_redirect', array( __CLASS__, 'no_cache' ) );
+		add_action( 'template_redirect', array( __CLASS__, 'read_link' ) );
 	}
 
 	/**
@@ -288,6 +310,201 @@ final class WPCPM_Student_Registration_Form {
 		}
 
 		return (string) get_permalink( $page_id );
+	}
+
+	/**
+	 * The link that confirms a registration's address: the form's own page, with the registration's ID and the token.
+	 * Where the page is not published, the site's front page, as every answer of the form goes there: `read_link()`
+	 * answers a link that does not work there as on the form's page, and a link that works opens its page wherever the
+	 * form is drawn.
+	 *
+	 * @param int    $post_id The registration.
+	 * @param string $token   The token.
+	 * @return string
+	 */
+	public static function confirm_url( $post_id, $token ) {
+		$page = self::page_url();
+
+		return add_query_arg(
+			array(
+				self::QUERY_STASH => (int) $post_id,
+				self::QUERY_TOKEN => (string) $token,
+			),
+			'' !== $page ? $page : home_url( '/' )
+		);
+	}
+
+	/**
+	 * Read the link that confirms a registration's address, by the server, before the page is drawn: a request that
+	 * carries a token (`QUERY_TOKEN`) and the registration's ID (`QUERY_STASH`). Nothing of it is cached. Opening the
+	 * link changes nothing and takes no lock, since a mail scanner opens every link of an email: a link that works is
+	 * left to the page, which shows the answers of the registration it would confirm and one button
+	 * (`render_link_page()`), and only the press confirms (`handle_confirm()`). A link used already, until its end, is
+	 * answered as its press was, `confirmed` (`WPCPM_Student_Registration::link_used()`); a link that does not work,
+	 * whatever the reason, and a token that is not 64 lowercase hexadecimal characters as sent, `link-ended`; each
+	 * through a redirect to the form's page with the outcome bare, so the token leaves the address bar. A request with
+	 * no token is left as it was.
+	 */
+	public static function read_link() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The token is the link's own proof, checked against its hash; nothing is written here.
+		$token = self::token_in( $_GET );
+
+		if ( null === $token ) {
+			return;
+		}
+
+		self::send_no_cache();
+
+		$id = WPCPM_Request::id( self::QUERY_STASH );
+
+		if ( null === WPCPM_Student_Registration::link_registration( $id, $token ) ) {
+			self::bounce( WPCPM_Student_Registration::link_used( $id, $token ) ? 'confirmed' : 'link-ended' );
+		}
+	}
+
+	/**
+	 * The press on the link's page: the registration the page showed is confirmed
+	 * (`WPCPM_Student_Registration::confirm()`), and the page answered with one sentence through a redirect to the form's
+	 * page with the outcome bare, so a reload says it again without pressing twice: `confirmed`, for a link used already
+	 * too (a second press, a double click), `link-busy` when another request held the address past the press's wait,
+	 * and `link-ended` for any link that does not work, a token not as sent among them. Where another registration of the address arrived after the page was drawn, the press confirms nothing
+	 * and goes back to the link, whose page shows the newer answers. Nothing of it is cached.
+	 */
+	public static function handle_confirm() {
+		self::send_no_cache();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The token is the press's own proof, checked against its hash before anything is written.
+		$token = self::token_in( $_POST );
+		$id    = WPCPM_Request::posted_id( self::QUERY_STASH );
+
+		if ( null === $token || '' === $token ) {
+			self::bounce( 'link-ended' );
+		}
+
+		$answer = WPCPM_Student_Registration::confirm( $id, $token, 0, WPCPM_Request::posted_id( self::FIELD_SHOWN ) );
+
+		if ( true === $answer ) {
+			self::bounce( 'confirmed' );
+		}
+
+		$code = is_wp_error( $answer ) ? $answer->get_error_code() : '';
+
+		if ( 'wpcpm_sreg_newer' === $code ) {
+			wp_safe_redirect( self::confirm_url( $id, $token ) );
+			exit;
+		}
+
+		self::bounce( 'wpcpm_sreg_busy' === $code ? 'link-busy' : 'link-ended' );
+	}
+
+	/**
+	 * The token a request carries under `QUERY_TOKEN`, read as it was sent: no case folded and nothing stripped.
+	 *
+	 * @param array $source `$_GET` or `$_POST`.
+	 * @return string|null Null when there is none; '' when it is anything but 64 lowercase hexadecimal characters; else
+	 *                     the token.
+	 */
+	private static function token_in( array $source ) {
+		if ( ! array_key_exists( self::QUERY_TOKEN, $source ) ) {
+			return null;
+		}
+
+		$raw = is_string( $source[ self::QUERY_TOKEN ] ) ? wp_unslash( $source[ self::QUERY_TOKEN ] ) : '';
+
+		return WPCPM_Student_Registration::is_token( $raw ) ? $raw : '';
+	}
+
+	/**
+	 * The link the address bar carries, once it works: the link's registration, the one its page shows, and the token;
+	 * null with no token, or one that does not work.
+	 *
+	 * @return array{0: int, 1: WP_Post, 2: string}|null
+	 */
+	private static function link_shown() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read only: the token is the link's own proof.
+		$token = self::token_in( $_GET );
+
+		if ( null === $token || '' === $token ) {
+			return null;
+		}
+
+		$id    = WPCPM_Request::id( self::QUERY_STASH );
+		$shown = WPCPM_Student_Registration::link_registration( $id, $token );
+
+		return null === $shown ? null : array( $id, $shown, $token );
+	}
+
+	/**
+	 * The page a link that works opens, in the form's place: the answers of the registration it would confirm, under
+	 * the form's own labels (the privacy tick no answer; a question left blank, and the track where none was asked,
+	 * not listed); the one line that says what to do if something is wrong; and one button, in a form that posts the
+	 * link and the registration shown. No script: the page works as it is drawn.
+	 *
+	 * @param int     $link_id The link's registration.
+	 * @param WP_Post $shown   The registration shown.
+	 * @param string  $token   The token.
+	 * @return string
+	 */
+	private static function render_link_page( $link_id, WP_Post $shown, $token ) {
+		$fields = WPCPM_Student_Registration::fields_of( $shown );
+		$rows   = '';
+
+		foreach ( self::fields() as $key => $spec ) {
+			$answer = isset( $fields[ $key ] ) ? $fields[ $key ] : '';
+
+			if ( 'consent' === $spec['type'] ) {
+				continue;
+			} elseif ( 'statement' === $spec['type'] ) {
+				$text = true === $answer ? __( 'Agreed', 'wpcredits-program-manager' ) : '';
+			} elseif ( 'institution' === $spec['type'] ) {
+				$text = self::institution_shown( $fields );
+			} elseif ( 'track' === $spec['type'] ) {
+				// The track's name as the student saw it, never the posted key (a status).
+				$text = isset( $fields['track_name'] ) && is_scalar( $fields['track_name'] ) ? (string) $fields['track_name'] : '';
+			} elseif ( is_array( $answer ) ) {
+				$text = implode( ', ', array_map( 'strval', array_filter( $answer, 'is_scalar' ) ) );
+			} else {
+				$text = is_scalar( $answer ) ? (string) $answer : '';
+			}
+
+			if ( '' === trim( $text ) ) {
+				continue;
+			}
+
+			$rows .= sprintf( '<tr><th scope="row">%1$s</th><td>%2$s</td></tr>', esc_html( $spec['label'] ), nl2br( esc_html( $text ) ) );
+		}
+
+		$out  = '<div class="wpcpm-application">';
+		$out .= '<table class="wpcpm-application__answers"><tbody>' . $rows . '</tbody></table>';
+		$out .= '<p>' . esc_html__( 'If something here is wrong, send the form again with the right answers, then open this link again.', 'wpcredits-program-manager' ) . '</p>';
+		$out .= sprintf( '<form class="wpcpm-application__form" method="post" action="%s">', esc_url( admin_url( 'admin-post.php' ) ) );
+		$out .= sprintf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_CONFIRM ) );
+		$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::QUERY_STASH ), esc_attr( (string) (int) $link_id ) );
+		$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::FIELD_SHOWN ), esc_attr( (string) (int) $shown->ID ) );
+		$out .= sprintf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::QUERY_TOKEN ), esc_attr( $token ) );
+		$out .= sprintf( '<p class="wpcpm-application__send"><button type="submit" class="wpcpm-button">%s</button></p>', esc_html__( 'Confirm my registration', 'wpcredits-program-manager' ) );
+
+		return $out . '</form></div>';
+	}
+
+	/**
+	 * The school of a registration as the student picked it: the name kept beside it, or the name the index holds for
+	 * it, or what is stored.
+	 *
+	 * @param array $fields The answers.
+	 * @return string
+	 */
+	private static function institution_shown( array $fields ) {
+		$kept = isset( $fields['institution_name'] ) && is_scalar( $fields['institution_name'] ) ? trim( (string) $fields['institution_name'] ) : '';
+
+		if ( '' !== $kept ) {
+			return $kept;
+		}
+
+		$value = isset( $fields['institution'] ) && is_scalar( $fields['institution'] ) ? trim( (string) $fields['institution'] ) : '';
+		$names = '' !== $value && class_exists( 'WPCPM_Student_Airtable_Row' ) ? WPCPM_Student_Airtable_Row::institution_links() : array();
+
+		return isset( $names[ $value ] ) && '' !== (string) $names[ $value ] ? (string) $names[ $value ] : $value;
 	}
 
 	/**
@@ -481,7 +698,7 @@ final class WPCPM_Student_Registration_Form {
 			),
 			'tutor'       => array(
 				'group'    => 'institution',
-				'label'     => __( 'Tutor Name - The professor or main contact person at your educational institution', 'wpcredits-program-manager' ),
+				'label'     => __( 'Tutor Name: the professor or main contact person at your educational institution', 'wpcredits-program-manager' ),
 				'type'      => 'text',
 				// A whole row of the form (1.123.64): its label is two lines long in half of one, which
 				// would set its box lower than the one beside it. The tutor's address follows it so.
@@ -538,7 +755,7 @@ final class WPCPM_Student_Registration_Form {
 				'label'    => __( 'Do you have any accessibility needs we should be aware of?', 'wpcredits-program-manager' ),
 				'type'     => 'textarea',
 				'required' => false,
-				'help'     => __( 'Optional - Leave blank if none.', 'wpcredits-program-manager' ),
+				'help'     => __( 'Optional. Leave blank if none.', 'wpcredits-program-manager' ),
 			),
 			'english'     => array(
 				'group'    => 'last',
@@ -1033,6 +1250,16 @@ final class WPCPM_Student_Registration_Form {
 		);
 
 		wp_enqueue_style( WPCPM_Mentor_Application_Form::STYLE );
+
+		// A link that works opens its page in the form's place, open or closed: no form, no script, never cached.
+		$link = defined( 'REST_REQUEST' ) && REST_REQUEST ? null : self::link_shown();
+
+		if ( null !== $link ) {
+			self::send_no_cache();
+
+			return self::render_link_page( $link[0], $link[1], $link[2] );
+		}
+
 		wp_enqueue_script( 'wpcpm-forms' );
 
 		$closed = self::closed_reason();
@@ -1049,13 +1276,17 @@ final class WPCPM_Student_Registration_Form {
 
 		ob_start();
 
+		$done = self::done_sentences();
+
 		if ( 'sent' === $outcome ) {
 			self::render_confirmation( (string) $atts['thanks'] );
+		} elseif ( isset( $done[ $outcome ] ) ) {
+			self::render_done( $done[ $outcome ] );
 		} else {
 			self::render_message( $outcome );
 		}
 
-		$draws = ! in_array( $outcome, array( 'sent', 'busy', 'busy-unkept' ), true );
+		$draws = ! in_array( $outcome, array( 'sent', 'busy', 'busy-unkept', 'check-email', 'confirmed', 'link-busy' ), true );
 
 		if ( '' !== $closed ) {
 			if ( $draws && 'closed' !== $outcome ) {
@@ -1141,8 +1372,31 @@ final class WPCPM_Student_Registration_Form {
 	private static function render_confirmation( $thanks = '' ) {
 		$thanks = trim( (string) $thanks );
 
+		self::render_done( '' !== $thanks ? $thanks : __( 'Thank you. We have received your registration and will email you at the address you gave.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The two sentences drawn where the thank-you is while an address is confirmed: what every sender reads once the
+	 * form is sent, and what the link's page says once the address is confirmed.
+	 *
+	 * @return array<string, string> Outcome slug => sentence.
+	 */
+	private static function done_sentences() {
+		return array(
+			'check-email' => __( 'Check your email: we sent a link to confirm your address. It works for three days.', 'wpcredits-program-manager' ),
+			'confirmed'   => __( 'Your address is confirmed. Your registration is sent, and you will hear from us by email.', 'wpcredits-program-manager' ),
+		);
+	}
+
+	/**
+	 * One sentence in the thank-you's place, in one heading, and the Team Matcher's line under it when its page is
+	 * published.
+	 *
+	 * @param string $sentence What to say.
+	 */
+	private static function render_done( $sentence ) {
 		echo '<div class="wpcpm-application__done">';
-		echo '<h3>' . esc_html( '' !== $thanks ? $thanks : __( 'Thank you. We have received your registration and will email you at the address you gave.', 'wpcredits-program-manager' ) ) . '</h3>';
+		echo '<h3>' . esc_html( $sentence ) . '</h3>';
 
 		// While you wait: the Team Matcher page, when it is published.
 		$matcher = WPCPM_Start_Pages::matcher_url();
@@ -1171,10 +1425,13 @@ final class WPCPM_Student_Registration_Form {
 		return array_merge(
 			WPCPM_Form_Stash::outcomes(),
 			array(
-				'stale'   => array( 'error', __( 'This form had been open for a long time, so it was not sent. Your answers are still here: please send it again.', 'wpcredits-program-manager' ) ),
-				'expired' => array( 'error', __( 'This form had been open for a while and could not be sent. Your answers are still here: please send it again.', 'wpcredits-program-manager' ) ),
-				'lost'    => array( 'error', __( 'Something went wrong at our end and the registration was not saved. Try once more.', 'wpcredits-program-manager' ) ),
-				'closed'  => array( 'info', __( 'Student registrations through this form are closed for now.', 'wpcredits-program-manager' ) ),
+				'stale'      => array( 'error', __( 'This form had been open for a long time, so it was not sent. Your answers are still here: please send it again.', 'wpcredits-program-manager' ) ),
+				'expired'    => array( 'error', __( 'This form had been open for a while and could not be sent. Your answers are still here: please send it again.', 'wpcredits-program-manager' ) ),
+				'lost'       => array( 'error', __( 'Something went wrong at our end and the registration was not saved. Try once more.', 'wpcredits-program-manager' ) ),
+				'closed'     => array( 'info', __( 'Student registrations through this form are closed for now.', 'wpcredits-program-manager' ) ),
+				// The link that confirms an address, read on this page: one that does not work draws the form under it.
+				'link-ended' => array( 'error', __( 'This link does not work any more. Register again and use the new link within three days.', 'wpcredits-program-manager' ) ),
+				'link-busy'  => array( 'info', __( 'This link could not be used at this moment. Open it again in a minute.', 'wpcredits-program-manager' ) ),
 			)
 		);
 	}
@@ -1604,7 +1861,7 @@ final class WPCPM_Student_Registration_Form {
 
 		$said = array(
 			'required'             => __( 'Fill this in.', 'wpcredits-program-manager' ),
-			'formula'              => __( 'This cannot start with =, +, - or @.', 'wpcredits-program-manager' ),
+			'formula'              => __( 'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.', 'wpcredits-program-manager' ),
 			'control'              => __( 'This cannot hold a tab, a line break or a "|".', 'wpcredits-program-manager' ),
 			'name_length'          => __( 'Give your full name, from 2 to 200 characters.', 'wpcredits-program-manager' ),
 			'too_long'             => __( 'Keep this to 120 characters.', 'wpcredits-program-manager' ),
@@ -1779,10 +2036,13 @@ final class WPCPM_Student_Registration_Form {
 			$signals[] = WPCPM_Student_Registration_Process::SIGNAL_SITE_CEILING;
 		}
 
-		// 10. Storage. The privacy tick is the consent's evidence and no answer.
-		$fields  = self::fields();
-		$state   = $spam ? WPCPM_Student_Registration::STATE_SPAM : WPCPM_Student_Registration::STATE_WAITING;
-		$post_id = WPCPM_Student_Registration::store( $values, $state, $signals, WPCPM_Form_Guard::consent_evidence( wp_strip_all_tags( (string) $fields['consent']['box'] ) ) );
+		// 10. Storage. The privacy tick is the consent's evidence and no answer. While an address is confirmed
+		// (the site keeps the students' record, or the record is frozen for the move, as this request reads each), a
+		// registration that is not spam is stored unconfirmed: nobody's, until its address follows the link it is sent.
+		$fields      = self::fields();
+		$unconfirmed = ! $spam && WPCPM_Student_Registration_Process::confirms();
+		$state       = $spam ? WPCPM_Student_Registration::STATE_SPAM : ( $unconfirmed ? WPCPM_Student_Registration::STATE_UNCONFIRMED : WPCPM_Student_Registration::STATE_WAITING );
+		$post_id     = WPCPM_Student_Registration::store( $values, $state, $signals, WPCPM_Form_Guard::consent_evidence( wp_strip_all_tags( (string) $fields['consent']['box'] ) ) );
 
 		if ( ! $post_id ) {
 			self::bounce( 'lost', array( 'values' => $values ) );
@@ -1797,8 +2057,9 @@ final class WPCPM_Student_Registration_Form {
 		// exits after the redirect, so the answer never waits for Airtable and takes the same time for
 		// every address. No lock is held here: the process takes the address's own, and only a real
 		// concurrent one comes back busy, to be settled by the hourly run. Not for spam, which goes
-		// nowhere, nor past either limit, which waits.
-		if ( ! $spam && ! $over && ! $held ) {
+		// nowhere, nor past either limit, which waits. An unconfirmed registration is sent its link the same way,
+		// past either limit too: the link writes nothing of the record, and the site's mail ceiling bounds it.
+		if ( ! $spam && ( $unconfirmed || ( ! $over && ! $held ) ) ) {
 			add_action(
 				'shutdown',
 				static function () use ( $post_id ) {
@@ -1807,7 +2068,17 @@ final class WPCPM_Student_Registration_Form {
 			);
 		}
 
-		self::bounce( 'sent' );
+		self::bounce( self::sent_outcome() );
+	}
+
+	/**
+	 * What every sender of a stored registration is told, spam included and whatever the address holds: the thank-you,
+	 * or, while an address is confirmed, the sentence that says to look for the link (`check-email`).
+	 *
+	 * @return string The outcome's slug.
+	 */
+	private static function sent_outcome() {
+		return WPCPM_Student_Registration_Process::confirms() ? 'check-email' : 'sent';
 	}
 
 	/**
@@ -1832,6 +2103,15 @@ final class WPCPM_Student_Registration_Form {
 		ignore_user_abort( true );
 		call_user_func( $finish );
 
+		// An unconfirmed registration is sent the link that confirms its address; nothing else is done with it.
+		$post = WPCPM_Student_Registration::registration( (int) $post_id );
+
+		if ( null !== $post && WPCPM_Student_Registration::STATE_UNCONFIRMED === WPCPM_Student_Registration::state_of( $post ) ) {
+			WPCPM_Student_Registration_Process::send_confirmation( (int) $post_id );
+
+			return;
+		}
+
 		WPCPM_Student_Registration_Process::process( (int) $post_id );
 	}
 
@@ -1855,14 +2135,14 @@ final class WPCPM_Student_Registration_Form {
 
 	/**
 	 * The form as `WPCPM_Form_Stash` needs it described. `sent` travels bare, as an outcome of its own:
-	 * the thank-you holds nothing a student typed.
+	 * the thank-you holds nothing a student typed; so do the two sentences of an address confirmed.
 	 *
 	 * @return array
 	 */
 	private static function stash_form() {
 		return array(
 			'url'           => self::page_url(),
-			'outcomes'      => array_merge( array_keys( self::outcomes() ), array( 'sent' ) ),
+			'outcomes'      => array_merge( array_keys( self::outcomes() ), array( 'sent' ), array_keys( self::done_sentences() ) ),
 			'query_outcome' => self::QUERY_OUTCOME,
 			'query_stash'   => self::QUERY_STASH,
 			'prefix'        => self::TRANSIENT_PREFIX,
@@ -1928,7 +2208,7 @@ final class WPCPM_Student_Registration_Form {
 		$post = $row ? get_post( $row ) : null;
 
 		if ( $post instanceof WP_Post && WPCPM_Student_Registration::POST_TYPE === $post->post_type ) {
-			self::bounce( 'sent' );
+			self::bounce( self::sent_outcome() );
 		}
 
 		$cleaned = self::clean_all( $posted );

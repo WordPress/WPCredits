@@ -81,6 +81,13 @@ class WPCPM_Settings {
 /** The invitation queue, at its contract: an account is queued once. */
 class WPCPM_Mail {
 	public static function queue_invite( $user_id ) {
+		// What another request does in the moment an account is queued, as a check plants it: run once.
+		if ( isset( $GLOBALS['on_queue'] ) && is_callable( $GLOBALS['on_queue'] ) ) {
+			$then = $GLOBALS['on_queue'];
+			unset( $GLOBALS['on_queue'] );
+			$then();
+		}
+
 		if ( ! in_array( (int) $user_id, $GLOBALS['queue'], true ) ) {
 			$GLOBALS['queue'][] = (int) $user_id;
 		}
@@ -983,6 +990,816 @@ update_post_meta( $newer_wait, WPCPM_Mentor_Application::META_ACTIVATED_AT, 2000
 update_post_meta( $tied, WPCPM_Mentor_Application::META_ACTIVATED_AT, 2000 );
 ck( 'the rows waiting for their row are oldest first, a tie by the ID', array_map( function ( $p ) { return $p->ID; }, WPCPM_Mentor_Activation::unwritten() ), array( $older_wait, $newer_wait, $tied ) );
 ck( 'and a bound of none still draws one', count( WPCPM_Mentor_Activation::activated_posts( 0 ) ), 1 );
+
+echo "\n=== The record kept on the site ===\n";
+
+/*
+ * From the day the site keeps the mentors' record, the activation makes the mentor's record on the
+ * site and writes no Airtable row; while the record is frozen for the move it does nothing. The
+ * freeze is the plugin's own class; the mode, the keys, the imported application's key and the
+ * mentor records are stood in whole, each only where the plugin's own is not loaded. The records'
+ * stand-in keeps every write it is asked for, and the action the store fires after its lock, since
+ * the shared stand-in's `do_action()` keeps nothing.
+ */
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode, read from the suite's settings. */
+	final class WPCPM_People {
+		public static function on_site(): bool {
+			return ! empty( $GLOBALS['settings']['people_on_site'] );
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_People_Keys' ) ) {
+	/** The keys: the plugin's shapes, and a mint that counts up, or throws while the suite says so. */
+	final class WPCPM_People_Keys {
+		public static function is_mentor_key( $value ): bool {
+			return is_string( $value ) && 1 === preg_match( '/^(rec|mnt)[A-Za-z0-9]{14}\z/', $value );
+		}
+		public static function mint_mentor(): string {
+			if ( ! empty( $GLOBALS['mint_throws'] ) ) {
+				throw new Exception( 'There is no source of randomness.' );
+			}
+
+			$GLOBALS['minted'] = isset( $GLOBALS['minted'] ) ? $GLOBALS['minted'] + 1 : 1;
+
+			return 'mntMINT' . sprintf( '%010d', $GLOBALS['minted'] );
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_People_Move' ) ) {
+	/** The import of the applications: the key it stamps an application it made with, the real one's name. */
+	final class WPCPM_People_Move {
+		const META_IMPORTED = '_wpcpm_mapp_people_import';
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Mentor_Records' ) ) {
+	/**
+	 * The mentor records, at the store's contract as far as the activation reaches it: an account's one
+	 * live record, a record by key or post, and the three writers, each kept in `$log` with what it was
+	 * given. `insert()` refuses a key any record holds (`wpcpm_mrec_exists`) and an account that holds a
+	 * live record (`wpcpm_mrec_twice`), as the store does under the key's lock; a refusal the suite plants
+	 * in `$refuse` answers first and writes nothing. A callable in `$between` runs once inside `insert()`,
+	 * after its checks and before its write, as another request would while this one holds a different
+	 * key's lock. Every write that changed something fires `wpcpm_mentor_rec_changed`, kept in `$actions`.
+	 */
+	final class WPCPM_Mentor_Records {
+		const ACTIVE   = 'active';
+		const INACTIVE = 'inactive';
+
+		public static $log     = array();
+		public static $actions = array();
+		public static $records = array();
+		public static $refuse  = array();
+		public static $between = null;
+		public static $next    = 9000;
+
+		public static function reset() {
+			self::$log     = array();
+			self::$actions = array();
+			self::$records = array();
+			self::$refuse  = array();
+			self::$between = null;
+			self::$next    = 9000;
+		}
+
+		/** A record the suite puts there, as a fill or an earlier activation left it: its post ID. */
+		public static function plant( array $fields ) {
+			$id                   = self::$next++;
+			self::$records[ $id ] = array_merge(
+				array(
+					'key'         => '',
+					'user_id'     => 0,
+					'state'       => self::ACTIVE,
+					'application' => 0,
+					'removed'     => false,
+				),
+				$fields
+			);
+
+			return $id;
+		}
+
+		public static function for_user( $user_id ): int {
+			foreach ( self::$records as $id => $record ) {
+				if ( (int) $user_id > 0 && (int) $record['user_id'] === (int) $user_id && ! $record['removed'] && '' !== $record['key'] ) {
+					return $id;
+				}
+			}
+
+			return 0;
+		}
+
+		public static function find_by_key( $key, $with_removed = false ): int {
+			foreach ( self::$records as $id => $record ) {
+				if ( $record['key'] === $key && ( $with_removed || ! $record['removed'] ) ) {
+					return $id;
+				}
+			}
+
+			return 0;
+		}
+
+		public static function get( $post_id ): ?array {
+			return isset( self::$records[ (int) $post_id ] ) ? array_merge( self::$records[ (int) $post_id ], array( 'post_id' => (int) $post_id ) ) : null;
+		}
+
+		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
+			self::$log[] = array( 'insert', $fields, $actor, $ground, $source );
+
+			if ( isset( self::$refuse['insert'] ) ) {
+				return self::$refuse['insert'];
+			}
+
+			if ( ! WPCPM_People_Keys::is_mentor_key( isset( $fields['key'] ) ? $fields['key'] : null ) ) {
+				return new WP_Error( 'wpcpm_mrec_key', 'That is not a mentor key.' );
+			}
+
+			if ( 0 !== self::find_by_key( $fields['key'], true ) ) {
+				return new WP_Error( 'wpcpm_mrec_exists', 'This mentor key is already in use.' );
+			}
+
+			$user_id = isset( $fields['user_id'] ) ? $fields['user_id'] : 0;
+
+			if ( ! is_int( $user_id ) ) {
+				return new WP_Error( 'wpcpm_mrec_field', 'The mentor record has no field user_id.' );
+			}
+
+			if ( $user_id > 0 && 0 !== self::for_user( $user_id ) ) {
+				return new WP_Error( 'wpcpm_mrec_twice', 'This account already has a mentor record.' );
+			}
+
+			if ( is_callable( self::$between ) ) {
+				$between       = self::$between;
+				self::$between = null;
+				$between();
+			}
+
+			$id = self::plant( array_merge( $fields, array( 'removed' => false ) ) );
+
+			self::$actions[] = array( 'wpcpm_mentor_rec_changed', $fields['key'], array( 'made' => array( 'from' => false, 'to' => true ) ), $actor );
+
+			return $id;
+		}
+
+		public static function set_state( $key, $state, array $args = array() ) {
+			self::$log[] = array( 'set_state', $key, $state, $args );
+
+			if ( isset( self::$refuse['set_state'] ) ) {
+				return self::$refuse['set_state'];
+			}
+
+			$id = self::find_by_key( $key );
+
+			if ( 0 === $id ) {
+				return new WP_Error( 'wpcpm_mrec_unknown', 'The mentor record was not found.' );
+			}
+
+			if ( self::$records[ $id ]['state'] !== $state ) {
+				self::$actions[]                = array( 'wpcpm_mentor_rec_changed', $key, array( 'state' => array( 'from' => self::$records[ $id ]['state'], 'to' => $state ) ), isset( $args['actor'] ) ? $args['actor'] : 0 );
+				self::$records[ $id ]['state'] = $state;
+			}
+
+			return true;
+		}
+
+		public static function patch( $post_id, array $changes, $actor, $ground ) {
+			self::$log[] = array( 'patch', $post_id, $changes, $actor, $ground );
+
+			if ( isset( self::$refuse['patch'] ) ) {
+				return self::$refuse['patch'];
+			}
+
+			if ( ! isset( self::$records[ (int) $post_id ] ) || self::$records[ (int) $post_id ]['removed'] ) {
+				return new WP_Error( 'wpcpm_mrec_unknown', 'The mentor record was not found.' );
+			}
+
+			$diff = array();
+
+			foreach ( $changes as $field => $to ) {
+				if ( in_array( $field, array( 'key', 'state', 'airtable', 'source' ), true ) ) {
+					return new WP_Error( 'wpcpm_mrec_field', 'The mentor record has no field ' . $field . '.' );
+				}
+
+				$from = isset( self::$records[ (int) $post_id ][ $field ] ) ? self::$records[ (int) $post_id ][ $field ] : '';
+
+				if ( $from !== $to ) {
+					$diff[ $field ]                          = array( 'from' => $from, 'to' => $to );
+					self::$records[ (int) $post_id ][ $field ] = $to;
+				}
+			}
+
+			if ( array() !== $diff ) {
+				self::$actions[] = array( 'wpcpm_mentor_rec_changed', self::$records[ (int) $post_id ]['key'], $diff, $actor );
+			}
+
+			return $diff;
+		}
+	}
+}
+
+/** A value with every Unix time of this run written `T`, so a recording reads the same on every run. */
+function untimed( $value ) {
+	if ( is_array( $value ) ) {
+		return array_map( 'untimed', $value );
+	}
+
+	if ( is_int( $value ) && abs( $value - time() ) < DAY_IN_SECONDS ) {
+		return 'T';
+	}
+
+	if ( is_string( $value ) ) {
+		return preg_replace_callback(
+			'/\b\d{10}\b/',
+			static function ( $digits ) {
+				return abs( (int) $digits[0] - time() ) < DAY_IN_SECONDS ? 'T' : $digits[0];
+			},
+			$value
+		);
+	}
+
+	return $value;
+}
+
+/**
+ * What `activate()` does with the setting off and no freeze, for each of four outcomes: the answer,
+ * every request to Airtable, every account and its meta, the application's meta and its history,
+ * the order of the writes, the lock's statements, the invitations and the Slack lines.
+ */
+function off_recording() {
+	$out = array();
+
+	foreach ( array( 'activated', 'activated, the row refused', 'already-mentor', 'no-account' ) as $case ) {
+		fresh();
+		WPCPM_Mentor_Records::reset();
+
+		if ( 'activated, the row refused' === $case ) {
+			$GLOBALS['refuse_create'] = new WP_Error( 'airtable', 'Airtable refused the write.' );
+		} elseif ( 'already-mentor' === $case ) {
+			an_account( 64, 'Eli Example', 'eli@example.org', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'recCURRENT0000001', 'wpcpm_mentor_active' => 1 ) );
+		} elseif ( 'no-account' === $case ) {
+			$GLOBALS['insert_error'] = new WP_Error( 'existing_user_login', 'Sorry, that username already exists!' );
+		}
+
+		$id                          = selected_app( array( 'email' => 'eli@example.org' ) );
+		$GLOBALS['write_log']        = array();
+		$GLOBALS['events']           = array();
+		$GLOBALS['wpdb']->statements = array();
+		$answer                      = WPCPM_Mentor_Activation::activate( $id, 7, 'Wrote in on Monday.' );
+
+		$out[ $case ] = untimed(
+			array(
+				'answer'     => $answer,
+				'searched'   => $GLOBALS['searched'],
+				'created'    => $GLOBALS['created'],
+				'updated'    => $GLOBALS['updated'],
+				'accounts'   => array_map(
+					static function ( $user ) {
+						return array( $user->ID, $user->user_login, $user->user_email, $user->roles );
+					},
+					$GLOBALS['users']
+				),
+				'umeta'      => $GLOBALS['umeta'],
+				'pmeta'      => $GLOBALS['pmeta'][ $id ],
+				'writes'     => $GLOBALS['write_log'],
+				'events'     => $GLOBALS['events'],
+				'statements' => $GLOBALS['wpdb']->statements,
+				'queue'      => $GLOBALS['queue'],
+				'slack'      => $GLOBALS['slack'],
+				'records'    => WPCPM_Mentor_Records::$log,
+			)
+		);
+	}
+
+	unset( $GLOBALS['write_log'], $GLOBALS['events'] );
+
+	return $out;
+}
+
+$recording = off_recording();
+
+ck( 'the recording holds each of the four, with the answer today\'s code gives, and no mentor record is asked for',
+	array_map( static function ( $one ) { return array( $one['answer']['outcome'], $one['answer']['airtable'], count( $one['created'] ), count( $one['writes'] ), $one['records'] ); }, $recording ),
+	array(
+		'activated'                  => array( 'activated', 'created', 1, 12, array() ),
+		'activated, the row refused' => array( 'activated', 'refused', 0, 10, array() ),
+		'already-mentor'             => array( 'already-mentor', '', 0, 5, array() ),
+		'no-account'                 => array( 'no-account', '', 0, 1, array() ),
+	) );
+ck( 'and, request for request and write for write, it is the recording taken on the code before the record was kept on the site',
+	md5( serialize( $recording ) ),
+	'6bd9ab037356a30ac3cdb09b812e66f8' );
+
+/** A site whose record is kept on the site, or not, with no mentor record and no key minted yet. */
+function site_world( $on_site = true, array $more = array() ) {
+	fresh( array_merge( $on_site ? array( 'people_on_site' => true ) : array(), $more ) );
+	WPCPM_Mentor_Records::reset();
+	$GLOBALS['minted']      = 0;
+	$GLOBALS['mint_throws'] = false;
+	$GLOBALS['site_offset'] = 0;
+}
+
+/** The record frozen for the move until Monday 28 December, 02:00 UTC. */
+function freeze_on() {
+	update_option(
+		WPCPM_People_Freeze::OPT,
+		array(
+			'since' => time() - 60,
+			'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ),
+			'by'    => 1,
+			'moved' => 0,
+		)
+	);
+}
+
+/** A selected applicant with a name in another script, a country, two languages and the sponsor answers. */
+function zdzblo_app( array $more = array() ) {
+	return selected_app(
+		array_merge(
+			array(
+				'name'            => 'Źdźbło Łąkowe',
+				'email'           => 'zdzblo@example.org',
+				'profile'         => 'zdzblo-example',
+				'country'         => 'Polska',
+				'languages'       => array( 'Polski', 'English' ),
+				'expertise'       => array( 'Polyglots' ),
+				'hours'           => '4',
+				'teacher'         => 'No',
+				'anything'        => 'Weekends only',
+				'sponsored'       => 'Yes',
+				'sponsor_company' => 'Example Co',
+			),
+			$more
+		)
+	);
+}
+
+/** The writes the mentor records were asked for, by name. */
+function record_writes() {
+	return array_column( WPCPM_Mentor_Records::$log, 0 );
+}
+
+/** Whether any of the texts is anywhere in what the site kept: every post's meta, every account's meta, the options. */
+function kept_anywhere( array $texts ) {
+	$kept = serialize( array( $GLOBALS['pmeta'], $GLOBALS['umeta'], $GLOBALS['opts'] ) );
+
+	foreach ( $texts as $text ) {
+		if ( false !== strpos( $kept, $text ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+$frozen_line = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+
+site_world( false );
+$fz = selected_app();
+freeze_on();
+$GLOBALS['wpdb']->statements = array();
+$r                           = WPCPM_Mentor_Activation::activate( $fz, 7, 'Wrote in on Monday.' );
+ck( 'while the record is frozen, with the setting off, The course is completed makes nothing: no lock row taken, nothing asked of Airtable, no account, no record, the application selected',
+	array( $r['outcome'], $GLOBALS['wpdb']->statements, $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['updated'], $GLOBALS['users'], $GLOBALS['umeta'], WPCPM_Mentor_Records::$log, WPCPM_Mentor_Application::state_of( get_post( $fz ) ), last_events( $fz, 1 ), $GLOBALS['queue'], $GLOBALS['slack'] ),
+	array( 'frozen', array(), array(), array(), array(), array(), array(), array(), 'selected', array( 'selected' ), array(), array() ) );
+ck( 'and it says what is true while nothing typed is kept: the freeze\'s line, read from the freeze', array( $r['message'], $r['message'] === WPCPM_People_Freeze::card_line() ), array( $frozen_line, true ) );
+$GLOBALS['settings']['people_on_site'] = true;
+ck( 'in site mode too, the freeze is asked first', array( WPCPM_Mentor_Activation::activate( $fz, 0 )['outcome'], WPCPM_Mentor_Records::$log, $GLOBALS['wpdb']->statements ), array( 'frozen', array(), array() ) );
+
+site_world( false );
+$GLOBALS['refuse_create'] = new WP_Error( 'airtable', 'Airtable refused the write.' );
+$fzr                      = selected_app();
+WPCPM_Mentor_Activation::activate( $fzr, 0 );
+$GLOBALS['refuse_create']    = null;
+$GLOBALS['searched']         = array();
+$GLOBALS['wpdb']->statements = array();
+$umeta_before                = $GLOBALS['umeta'];
+freeze_on();
+$r = WPCPM_Mentor_Activation::retry_airtable( $fzr, 7 );
+ck( 'and Write the Airtable row again on an active one answers the same, asking nothing of Airtable and taking no lock',
+	array( $r, $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['wpdb']->statements, $GLOBALS['umeta'] === $umeta_before, WPCPM_Mentor_Application::airtable_of( get_post( $fzr ) )['state'] ),
+	array( array( 'outcome' => 'frozen', 'message' => $frozen_line ), array(), array(), array(), true, 'refused' ) );
+
+site_world();
+$z = zdzblo_app();
+$r = WPCPM_Mentor_Activation::activate( $z, 0 );
+$made = isset( WPCPM_Mentor_Records::$log[0] ) ? WPCPM_Mentor_Records::$log[0] : array( '', array(), null, null, null );
+$key  = isset( $made[1]['key'] ) ? $made[1]['key'] : '';
+ck( 'in site mode an applicant is made a mentor on the site\'s record: one insert, from the activation, by the site, active, of this application and the account made, under a new mentor key',
+	array( record_writes(), $made[4], $made[2], $made[3], $made[1]['state'] ?? null, $made[1]['application'] ?? null, $made[1]['user_id'] ?? null, 1 === preg_match( '/^mnt[A-Za-z0-9]{14}\z/', $key ), abs( (int) ( $made[1]['since'] ?? 0 ) - time() ) <= 2 ),
+	array( array( 'insert' ), 'activation', 0, 'system', 'active', $z, $r['user_id'], true, true ) );
+ck( 'the record holds the answers as the fill keeps a mentor\'s: the name as typed, the address, the profile, the country and the hours as text, the languages and expertise as names, the answers and the sponsorship by their Mentors columns, non-empty ones only',
+	array_diff_key( $made[1], array_flip( array( 'key', 'user_id', 'state', 'since', 'application' ) ) ),
+	array(
+		'name'        => 'Źdźbło Łąkowe',
+		'email'       => 'zdzblo@example.org',
+		'profile'     => 'https://profiles.wordpress.org/zdzblo-example/',
+		'country'     => 'Polska',
+		'languages'   => array( 'Polski', 'English' ),
+		'expertise'   => array( 'Polyglots' ),
+		'hours'       => '4',
+		'answers'     => array(
+			'Teacher from a participating institution?'   => 'No',
+			"Anything else you\u{2019}d like us to know?" => 'Weekends only',
+		),
+		'sponsorship' => array(
+			'Sponsored'       => 'Yes',
+			'Sponsor company' => 'Example Co',
+		),
+	) );
+ck( 'the account made holds the key, is a Mentor, waits for no Airtable row and is stamped as made a mentor now',
+	array( get_user_meta( $r['user_id'], 'wpcpm_mentor_record_id', true ), get_userdata( $r['user_id'] )->roles, isset( $GLOBALS['umeta'][ $r['user_id'] ][ WPCPM_Mentor_Provision::USER_ROW_PENDING ] ), abs( (int) get_user_meta( $r['user_id'], WPCPM_Mentor_Provision::USER_ACTIVATED_AT, true ) - time() ) <= 2 ),
+	array( $key, array( 'wpcpm_mentor' ), false, true ) );
+ck( 'and nothing is asked of Airtable: no search, no row, no link names',
+	array( $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['updated'] ),
+	array( array(), array(), array() ) );
+ck( 'the answer: made a mentor, no Airtable row, invited, nothing more to say',
+	array( $r['outcome'], $r['airtable'], $r['invited'], $r['held'], $r['linked'], $r['message'], $GLOBALS['queue'], count( $GLOBALS['slack'] ) ),
+	array( 'activated', '', true, '', false, '', array( $r['user_id'] ), 1 ) );
+ck( 'the application is active, its row kept as the site\'s record, which waits for nothing: its history gains no Airtable event, and Write the Airtable row again has nothing to do',
+	array( WPCPM_Mentor_Application::state_of( get_post( $z ) ), array_intersect_key( WPCPM_Mentor_Application::airtable_of( get_post( $z ) ), array_flip( array( 'state', 'how', 'record', 'error' ) ) ), WPCPM_Mentor_Application::row_unwritten( get_post( $z ) ), WPCPM_Mentor_Activation::unwritten_count(), last_events( $z, 1 ), WPCPM_Mentor_Activation::retry_airtable( $z, 7 )['outcome'] ),
+	array( 'active', array( 'state' => 'site', 'how' => 'create', 'record' => $key, 'error' => '' ), false, 0, array( 'activated' ), 'not-needed' ) );
+ck( 'the store fires its action once, for the record made',
+	WPCPM_Mentor_Records::$actions,
+	array( array( 'wpcpm_mentor_rec_changed', $key, array( 'made' => array( 'from' => false, 'to' => true ) ), 0 ) ) );
+ck( 'an Administrator\'s press makes it on the manager ground, by who pressed',
+	( function () {
+		site_world();
+		WPCPM_Mentor_Activation::activate( zdzblo_app(), 7 );
+		return array( WPCPM_Mentor_Records::$log[0][2] ?? null, WPCPM_Mentor_Records::$log[0][3] ?? null );
+	} )(),
+	array( 7, 'manager' ) );
+
+site_world();
+$padded = zdzblo_app();
+update_post_meta( $padded, WPCPM_People_Move::META_IMPORTED, ' recMNT00000000001 ' );
+WPCPM_Mentor_Activation::activate( $padded, 0 );
+$with_id = WPCPM_Mentor_Records::$log[0][1] ?? array();
+site_world();
+$nonsense = zdzblo_app();
+update_post_meta( $nonsense, WPCPM_People_Move::META_IMPORTED, 'nonsense' );
+WPCPM_Mentor_Activation::activate( $nonsense, 0 );
+ck( 'an application the import made gives the record its Mentors row ID, trimmed; one that holds no such ID gives none',
+	array( $with_id['airtable'] ?? null, array_key_exists( 'airtable', WPCPM_Mentor_Records::$log[0][1] ?? array( 'airtable' => null ) ) ),
+	array( 'recMNT00000000001', false ) );
+ck( 'the stand-in\'s name for the import\'s key is the plugin\'s',
+	1 === preg_match( "/const META_IMPORTED = '" . preg_quote( WPCPM_People_Move::META_IMPORTED, '/' ) . "';/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php' ) ),
+	true );
+
+$scripts = array();
+foreach ( array( 'one' => 'Pădure Înaltă', 'two' => 'الواحة الخضراء', 'three' => '架空 花子' ) as $n => $script_name ) {
+	site_world();
+	$r                       = WPCPM_Mentor_Activation::activate( zdzblo_app( array( 'name' => $script_name, 'profile' => 'script-' . $n, 'email' => 'script' . $n . '@example.org' ) ), 0 );
+	$scripts[ $script_name ] = WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::for_user( $r['user_id'] ) )['name'] ?? null;
+}
+ck( 'names in other scripts are stored byte for byte', $scripts, array( 'Pădure Înaltă' => 'Pădure Înaltă', 'الواحة الخضراء' => 'الواحة الخضراء', '架空 花子' => '架空 花子' ) );
+
+site_world();
+an_account( 64, 'Eli Example', 'zdzblo@example.org', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001', 'wpcpm_mentor_active' => 1 ) );
+WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000001', 'user_id' => 64, 'application' => 77 ) );
+$al = zdzblo_app();
+$r  = WPCPM_Mentor_Activation::activate( $al, 0 );
+ck( 'an account holding an active record and the Mentor role is filed as already a mentor, with its key: no record made, nothing sent, nothing asked of Airtable',
+	array( $r['outcome'], $r['user_id'], record_writes(), $GLOBALS['queue'], $GLOBALS['slack'], $GLOBALS['searched'], array_intersect_key( WPCPM_Mentor_Application::airtable_of( get_post( $al ) ), array_flip( array( 'state', 'record' ) ) ), last_events( $al, 1 ) ),
+	array( 'already-mentor', 64, array(), array(), array(), array(), array( 'state' => 'already', 'record' => 'mntSITE0000000001' ), array( 'already a mentor' ) ) );
+
+site_world();
+an_account( 66, 'Ida Example', 'zdzblo@example.org', array( 'administrator' ) );
+WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000003', 'user_id' => 66 ) );
+ck( 'and so is an Administrator\'s account holding an active record', array( WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 )['outcome'], record_writes() ), array( 'already-mentor', array() ) );
+
+site_world();
+an_account( 65, 'Old Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000002', 'wpcpm_mentor_active' => 0 ) );
+$old = WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000002', 'user_id' => 65, 'state' => 'inactive', 'application' => 12 ) );
+$in  = zdzblo_app();
+$r   = WPCPM_Mentor_Activation::activate( $in, 7 );
+ck( 'an account holding an inactive record is set back to active on that record, and the record names this application: no second record',
+	array( WPCPM_Mentor_Records::$log, WPCPM_Mentor_Records::get( $old )['state'], WPCPM_Mentor_Records::get( $old )['application'], count( WPCPM_Mentor_Records::$records ) ),
+	array(
+		array(
+			array( 'set_state', 'mntSITE0000000002', 'active', array( 'actor' => 7, 'ground' => 'manager' ) ),
+			array( 'patch', $old, array( 'application' => $in ), 7, 'manager' ),
+		),
+		'active',
+		$in,
+		1,
+	) );
+ck( 'the mentor made again on their own account: linked, a Mentor, the key on it, invited, the application active',
+	array( $r['outcome'], $r['user_id'], $r['linked'], $r['airtable'], get_userdata( 65 )->roles, get_user_meta( 65, 'wpcpm_mentor_record_id', true ), $GLOBALS['queue'], WPCPM_Mentor_Application::state_of( get_post( $in ) ), WPCPM_Mentor_Application::airtable_of( get_post( $in ) )['record'] ),
+	array( 'activated', 65, true, '', array( 'subscriber', 'wpcpm_mentor' ), 'mntSITE0000000002', array( 65 ), 'active', 'mntSITE0000000002' ) );
+
+$roles = array();
+foreach ( array(
+	'student'       => array( 'wpcpm_student' ),
+	'Administrator' => array( 'administrator' ),
+	'school member' => array( 'wpcpm_institution' ),
+) as $kind => $held_roles ) {
+	site_world();
+	an_account( 90, 'Kept Example', 'zdzblo@example.org', $held_roles, 'student' === $kind ? array( 'wpcpm_student_record_id' => 'enrSITE0000000001' ) : array() );
+	$r              = WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 );
+	$roles[ $kind ] = array( $r['outcome'], $r['user_id'], count( $GLOBALS['users'] ), get_userdata( 90 )->roles, get_user_meta( 90, 'wpcpm_mentor_record_id', true ), get_user_meta( 90, 'wpcpm_student_record_id', true ), WPCPM_Mentor_Records::$log[0][1]['user_id'] ?? null, $r['invited'] );
+}
+ck( 'an address whose account is a student\'s, an Administrator\'s or a school member\'s: that account is the mentor, no second one; it keeps its roles and keys, gains the Mentor role but for an Administrator, holds the new key, and is invited but for an Administrator',
+	$roles,
+	array(
+		'student'       => array( 'activated', 90, 1, array( 'wpcpm_student', 'wpcpm_mentor' ), 'mntMINT0000000001', 'enrSITE0000000001', 90, true ),
+		'Administrator' => array( 'activated', 90, 1, array( 'administrator' ), 'mntMINT0000000001', '', 90, false ),
+		'school member' => array( 'activated', 90, 1, array( 'wpcpm_institution', 'wpcpm_mentor' ), 'mntMINT0000000001', '', 90, true ),
+	) );
+
+$erased_words = 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected.';
+foreach ( array( 'set_state', 'patch' ) as $where ) {
+	site_world();
+	an_account( 67, 'Erased Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004', 'wpcpm_mentor_active' => 0 ) );
+	WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000004', 'user_id' => 67, 'state' => 'inactive', 'application' => 12 ) );
+	WPCPM_Mentor_Records::$refuse[ $where ] = new WP_Error( 'wpcpm_mrec_erased', 'The mentor record is erased.' );
+	$re = zdzblo_app();
+	$r  = WPCPM_Mentor_Activation::activate( $re, 0 );
+	ck( 'a record whose erasure has begun, met while the mentor is made again (' . $where . '), says so and leaves the application selected, never "Try again"',
+		array( $r['outcome'], $r['message'], WPCPM_Mentor_Application::state_of( get_post( $re ) ), WPCPM_Mentor_Application::problem_of( get_post( $re ) )['message'] ?? null ),
+		array( 'no-account', $erased_words, 'selected', $erased_words ) );
+}
+WPCPM_Mentor_Records::$refuse = array();
+
+// Every other refusal of the record's own store, met while the mentor is made again, keeps the old sentence: a record
+// whose lock another request holds, a write the database refused.
+$try_words = 'The mentor record could not be made, so the application stays selected. Try again in a minute.';
+foreach ( array( 'set_state' => 'wpcpm_mrec_locked', 'patch' => 'wpcpm_mrec_write' ) as $where => $code ) {
+	site_world();
+	an_account( 67, 'Erased Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000004', 'wpcpm_mentor_active' => 0 ) );
+	WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000004', 'user_id' => 67, 'state' => 'inactive', 'application' => 12 ) );
+	WPCPM_Mentor_Records::$refuse[ $where ] = new WP_Error( $code, 'Refused.' );
+	$re = zdzblo_app();
+	$r  = WPCPM_Mentor_Activation::activate( $re, 0 );
+	ck( 'a record the store refuses with ' . $code . ', met while the mentor is made again (' . $where . '), says "Try again in a minute" and leaves the application selected, not the erased sentence',
+		array( $r['outcome'], $r['message'], WPCPM_Mentor_Application::problem_of( get_post( $re ) )['message'] ?? null ),
+		array( 'no-account', $try_words, $try_words ) );
+}
+WPCPM_Mentor_Records::$refuse = array();
+
+$refused_words = array( 'This account already has a mentor record.', 'wpcpm_mrec_twice' );
+site_world();
+WPCPM_Mentor_Records::$refuse['insert'] = new WP_Error( 'wpcpm_mrec_twice', 'This account already has a mentor record.' );
+$ri                                     = zdzblo_app();
+$r                                      = WPCPM_Mentor_Activation::activate( $ri, 0 );
+$account                                = WPCPM_Mentor_Application::user_of( get_post( $ri ) );
+$made_by                                = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'a record the store refuses leaves the application selected, with the record\'s sentence, never the store\'s words',
+	array( $r['outcome'], $r['message'], WPCPM_Mentor_Application::state_of( get_post( $ri ) ), WPCPM_Mentor_Application::problem_of( get_post( $ri ) )['message'] ?? null, kept_anywhere( $refused_words ), $GLOBALS['queue'], $GLOBALS['slack'], $account ),
+	array( 'no-account', 'The mentor record could not be made, so the application stays selected. Try again in a minute.', 'selected', 'The mentor record could not be made, so the application stays selected. Try again in a minute.', false, array(), array(), 0 ) );
+ck( 'the account made is kept, a Mentor whose key names no record, so the Mentor Dashboard would open on no students; no invitation went',
+	array( count( $GLOBALS['users'] ), get_userdata( $made_by )->roles, get_user_meta( $made_by, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Records::find_by_key( 'mntMINT0000000001', true ), get_user_meta( $made_by, 'wpcpm_mentees', true ) ),
+	array( 1, array( 'wpcpm_mentor' ), 'mntMINT0000000001', 0, '' ) );
+WPCPM_Mentor_Records::$refuse = array();
+$r                            = WPCPM_Mentor_Activation::activate( $ri, 0 );
+ck( 'the next try takes the same account and a new key, which replaces the stamp that named no record: one account, one record, the application active',
+	array( $r['outcome'], $r['user_id'], count( $GLOBALS['users'] ), count( WPCPM_Mentor_Records::$records ), get_user_meta( $made_by, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Records::find_by_key( get_user_meta( $made_by, 'wpcpm_mentor_record_id', true ) ) > 0, WPCPM_Mentor_Application::state_of( get_post( $ri ) ), WPCPM_Mentor_Application::problem_of( get_post( $ri ) ) ),
+	array( 'activated', $made_by, 1, 1, 'mntMINT0000000002', true, 'active', array() ) );
+
+site_world();
+$GLOBALS['mint_throws'] = true;
+$mt                     = zdzblo_app();
+$r                      = WPCPM_Mentor_Activation::activate( $mt, 0 );
+ck( 'a key the site cannot make: nothing is written, no account, no record, the application selected, in its sentence',
+	array( $r['outcome'], $r['message'], $GLOBALS['users'], WPCPM_Mentor_Records::$log, WPCPM_Mentor_Application::state_of( get_post( $mt ) ), WPCPM_Mentor_Application::problem_of( get_post( $mt ) ), $GLOBALS['umeta'] ),
+	array( 'no-account', 'The site could not make a key for the mentor, so the application stays selected. Try again in a minute.', array(), array(), 'selected', array(), array() ) );
+
+echo "\n=== The record kept on the site: a request that dies, and two at once ===\n";
+
+site_world();
+$kd                              = zdzblo_app();
+WPCPM_Mentor_Records::$between   = static function () {
+	throw new RuntimeException( 'the request died' );
+};
+$caught = '';
+try {
+	WPCPM_Mentor_Activation::activate( $kd, 0 );
+} catch ( RuntimeException $e ) {
+	$caught = $e->getMessage();
+}
+$first_account = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'a request that dies between the account and the record lets the application\'s lock go and leaves the account holding a key no record holds',
+	array( $caught, lock_row( $kd ), count( WPCPM_Mentor_Records::$records ), get_user_meta( $first_account, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Application::state_of( get_post( $kd ) ) ),
+	array( 'the request died', null, 0, 'mntMINT0000000001', 'selected' ) );
+$r = WPCPM_Mentor_Activation::activate( $kd, 0 );
+ck( 'the next try makes the same person a mentor once: the same account, one record under a new key, which the account holds, and one invitation',
+	array( $r['outcome'], $r['user_id'], count( $GLOBALS['users'] ), count( WPCPM_Mentor_Records::$records ), get_user_meta( $first_account, 'wpcpm_mentor_record_id', true ), $GLOBALS['queue'] ),
+	array( 'activated', $first_account, 1, 1, 'mntMINT0000000002', array( $first_account ) ) );
+
+site_world();
+$kr                        = zdzblo_app();
+$GLOBALS['throw_on_write'] = WPCPM_Mentor_Application::META_USER;
+$caught                    = '';
+try {
+	WPCPM_Mentor_Activation::activate( $kr, 0 );
+} catch ( RuntimeException $e ) {
+	$caught = $e->getMessage();
+}
+unset( $GLOBALS['throw_on_write'] );
+$second_account = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'a request that dies between the record and the application\'s own mark leaves the record made and the application selected',
+	array( $caught, lock_row( $kr ), count( WPCPM_Mentor_Records::$records ), WPCPM_Mentor_Application::state_of( get_post( $kr ) ), $GLOBALS['queue'] ),
+	array( 'write refused: _wpcpm_mapp_user', null, 1, 'selected', array() ) );
+$r = WPCPM_Mentor_Activation::activate( $kr, 0 );
+ck( 'the next try finishes it on that record: made a mentor, not filed as one already, no second record or account, the invitation sent once',
+	array( $r['outcome'], $r['user_id'], record_writes(), count( WPCPM_Mentor_Records::$records ), count( $GLOBALS['users'] ), $GLOBALS['queue'], last_events( $kr, 1 ), WPCPM_Mentor_Application::airtable_of( get_post( $kr ) )['record'] ),
+	array( 'activated', $second_account, array( 'insert' ), 1, 1, array( $second_account ), array( 'activated' ), 'mntMINT0000000001' ) );
+
+site_world();
+$twice                         = zdzblo_app();
+$inner                         = array();
+WPCPM_Mentor_Records::$between = static function () use ( $twice, &$inner ) {
+	$inner[] = WPCPM_Mentor_Activation::activate( $twice, 0 )['outcome'];
+};
+$r = WPCPM_Mentor_Activation::activate( $twice, 7 );
+ck( 'a press and the daily check at the same moment, or two presses in one second: the second waits on the application\'s lock, and there is one record, one account and one invitation',
+	array( $r['outcome'], $inner, count( WPCPM_Mentor_Records::$records ), count( $GLOBALS['users'] ), $GLOBALS['queue'], WPCPM_Mentor_Activation::activate( $twice, 0 )['outcome'] ),
+	array( 'activated', array( 'busy' ), 1, 1, array( $r['user_id'] ), 'already' ) );
+
+// Two applications from one address, activated in the same moment, hold two applications' locks; the
+// account's own lock, taken around reading its record and making one, keeps them to one record. The
+// second, meeting the lock, waits like a held application, and is filed as already a mentor after.
+site_world();
+$one                           = zdzblo_app();
+$other                         = zdzblo_app();
+$inner                         = array();
+WPCPM_Mentor_Records::$between = static function () use ( $other, &$inner ) {
+	$inner[] = WPCPM_Mentor_Activation::activate( $other, 0 )['outcome'];
+};
+$r = WPCPM_Mentor_Activation::activate( $one, 0 );
+ck( 'two applications of one address activated in the same moment: the second meets the account\'s lock and makes nothing, so one account holds one record',
+	array( $r['outcome'], $inner, count( $GLOBALS['users'] ), count( WPCPM_Mentor_Records::$records ), WPCPM_Mentor_Application::state_of( get_post( $other ) ), lock_row( $other ) ),
+	array( 'activated', array( 'busy' ), 1, 1, 'selected', null ) );
+$second = WPCPM_Mentor_Activation::activate( $other, 0 );
+ck( 'and its next try finds the first\'s record and files it as already a mentor: one record, one invitation',
+	array( $second['outcome'], count( WPCPM_Mentor_Records::$records ), $GLOBALS['queue'] ),
+	array( 'already-mentor', 1, array( $r['user_id'] ) ) );
+ck( 'the account\'s lock is named beside the application\'s, under the prefix the uninstaller sweeps, and by the account',
+	array( WPCPM_Mentor_Activation::ACCOUNT_LOCK, 0 === strpos( WPCPM_Mentor_Activation::ACCOUNT_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX ), WPCPM_Mentor_Activation::account_lock_name( 42 ) ),
+	array( 'wpcpm_mapp_lock_account_', true, 'wpcpm_mapp_lock_account_42' ) );
+site_world();
+an_account( 91, 'Held Example', 'zdzblo@example.org', array( 'wpcpm_student' ) );
+$GLOBALS['opts'][ WPCPM_Mentor_Activation::account_lock_name( 91 ) ] = (string) ( time() + 600 );
+$lk = zdzblo_app();
+$r  = WPCPM_Mentor_Activation::activate( $lk, 0 );
+ck( 'while another request holds the account\'s lock, nothing is written: busy, in its sentence, the application selected, the account as it was',
+	array( $r['outcome'], $r['message'], WPCPM_Mentor_Records::$log, get_userdata( 91 )->roles, isset( $GLOBALS['umeta'][91] ) ? $GLOBALS['umeta'][91] : array(), WPCPM_Mentor_Application::state_of( get_post( $lk ) ), lock_row( $lk ), $GLOBALS['queue'] ),
+	array( 'busy', 'Another request is making this applicant a mentor at this moment, so nothing was done.', array(), array( 'wpcpm_student' ), array(), 'selected', null, array() ) );
+site_world();
+$one = zdzblo_app();
+WPCPM_Mentor_Activation::activate( $one, 0 );
+ck( 'one after the other, the second application of a mentor is filed as already a mentor', array( WPCPM_Mentor_Activation::activate( zdzblo_app(), 0 )['outcome'], count( WPCPM_Mentor_Records::$records ) ), array( 'already-mentor', 1 ) );
+
+echo "\n=== The record kept on the site: the invitation, another's record, the old rows, the words ===\n";
+
+/** The accounts the invitation queue would send to: queued, and not held. */
+function sendable() {
+	return array_values(
+		array_filter(
+			$GLOBALS['queue'],
+			static function ( $id ) {
+				return ! isset( $GLOBALS['umeta'][ $id ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] );
+			}
+		)
+	);
+}
+
+site_world( true, array( 'send_welcome_email' => true ) );
+WPCPM_Mentor_Records::$refuse['insert'] = new WP_Error( 'wpcpm_mrec_write', 'The mentor record could not be written. Try again in a while.' );
+$iv                                     = zdzblo_app();
+$r                                      = WPCPM_Mentor_Activation::activate( $iv, 0 );
+$made_by                                = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'with invitation emails on, a record the store refuses sends nothing: the account made is held, so the queue passes it over',
+	array( $r['outcome'], sendable(), isset( $GLOBALS['umeta'][ $made_by ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] ) ),
+	array( 'no-account', array(), true ) );
+WPCPM_Mentor_Records::$refuse = array();
+$r                            = WPCPM_Mentor_Activation::activate( $iv, 0 );
+ck( 'the next try lets the hold go and the invitation is queued once, and it answers as the account its own try made, not one linked',
+	array( $r['outcome'], $r['user_id'], sendable(), $r['invited'], $r['linked'], WPCPM_Mentor_Application::linked_by_of( get_post( $iv ) ) ),
+	array( 'activated', $made_by, array( $made_by ), true, false, 'created' ) );
+
+site_world( true, array( 'send_welcome_email' => true ) );
+$kv                            = zdzblo_app();
+WPCPM_Mentor_Records::$between = static function () {
+	throw new RuntimeException( 'the request died' );
+};
+try {
+	WPCPM_Mentor_Activation::activate( $kv, 0 );
+} catch ( RuntimeException $e ) {
+	unset( $e );
+}
+$made_by = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'a request that dies between the account and the record has already held the account: nothing will be sent',
+	array( sendable(), isset( $GLOBALS['umeta'][ $made_by ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] ) ),
+	array( array(), true ) );
+$r = WPCPM_Mentor_Activation::activate( $kv, 0 );
+ck( 'and the next try sends one invitation, as to an account made',
+	array( $r['outcome'], sendable(), $r['linked'] ),
+	array( 'activated', array( $made_by ), false ) );
+
+site_world();
+an_account( 92, 'Other Person', 'someone-else@example.org', array( 'subscriber' ) );
+$GLOBALS['users'][92]->user_login = 'zdzblo-example';
+$theirs                           = WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000005', 'user_id' => 92, 'application' => 31 ) );
+$by_login                         = zdzblo_app();
+$r                                = WPCPM_Mentor_Activation::activate( $by_login, 0 );
+ck( 'an account found by its username alone that holds another application\'s active record is a mentor already, whatever its roles: nothing patched, no role given, nothing sent',
+	array( $r['outcome'], $r['user_id'], WPCPM_Mentor_Records::$log, WPCPM_Mentor_Records::get( $theirs )['application'], get_userdata( 92 )->roles, $GLOBALS['queue'] ),
+	array( 'already-mentor', 92, array(), 31, array( 'subscriber' ), array() ) );
+
+// The earlier window of the race: a second application of the same address runs in the moment right
+// after the shared step made the account for the first, before the first locks it. The second links
+// that account and makes the one record; the first then finds it and is filed as already a mentor.
+site_world( true, array( 'send_welcome_email' => true ) );
+$early_one          = zdzblo_app();
+$early_two          = zdzblo_app();
+$early_inner        = array();
+$GLOBALS['on_queue'] = static function () use ( $early_two, &$early_inner ) {
+	$early_inner[] = WPCPM_Mentor_Activation::activate( $early_two, 0 )['outcome'];
+};
+$r       = WPCPM_Mentor_Activation::activate( $early_one, 0 );
+$made_by = $GLOBALS['users'] ? max( array_keys( $GLOBALS['users'] ) ) : 0;
+ck( 'a second application of the address activated right after the account is made: it makes the one record, the first is filed as already a mentor, and one invitation goes, the account held no longer',
+	array( $early_inner, $r['outcome'], count( $GLOBALS['users'] ), count( WPCPM_Mentor_Records::$records ), sendable(), isset( $GLOBALS['umeta'][ $made_by ][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] ), get_user_meta( $made_by, 'wpcpm_mentor_record_id', true ) === ( array_values( WPCPM_Mentor_Records::$records )[0]['key'] ?? null ), lock_row( $early_one ), $GLOBALS['opts'][ WPCPM_Mentor_Activation::account_lock_name( $made_by ) ] ?? null ),
+	array( array( 'activated' ), 'already-mentor', 1, 1, array( $made_by ), false, true, null, null ) );
+
+// A new account whose lock another request holds by the time it is made: busy, with the account kept
+// for the next try, which finishes on it as the account made.
+site_world( true, array( 'send_welcome_email' => true ) );
+$GLOBALS['opts'][ WPCPM_Mentor_Activation::account_lock_name( 1000 ) ] = (string) ( time() + 600 );
+$bz = zdzblo_app();
+$r  = WPCPM_Mentor_Activation::activate( $bz, 0 );
+ck( 'a new account whose lock is found held answers busy: the account a Mentor, stamped with a key no record holds yet, held, kept on the application, which stays selected with no problem noted',
+	array( $r['outcome'], array_keys( $GLOBALS['users'] ), get_userdata( 1000 )->roles, get_user_meta( 1000, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Records::$records, get_user_meta( 1000, WPCPM_Mentor_Provision::USER_INVITE_HELD, true ), (int) get_post_meta( $bz, '_wpcpm_mapp_made_account', true ), WPCPM_Mentor_Application::state_of( get_post( $bz ) ), WPCPM_Mentor_Application::problem_of( get_post( $bz ) ), sendable() ),
+	array( 'busy', array( 1000 ), array( 'wpcpm_mentor' ), 'mntMINT0000000001', array(), 'unrecorded', 1000, 'selected', array(), array() ) );
+unset( $GLOBALS['opts'][ WPCPM_Mentor_Activation::account_lock_name( 1000 ) ] );
+$r = WPCPM_Mentor_Activation::activate( $bz, 0 );
+ck( 'and the next try makes the mentor on that account, as an account made: one record, one invitation, no lock left',
+	array( $r['outcome'], $r['user_id'], $r['linked'], count( $GLOBALS['users'] ), count( WPCPM_Mentor_Records::$records ), sendable(), $GLOBALS['opts'][ WPCPM_Mentor_Activation::account_lock_name( 1000 ) ] ?? null, lock_row( $bz ) ),
+	array( 'activated', 1000, false, 1, 1, array( 1000 ), null, null ) );
+
+// An Administrator's account is never invited, so it is never held, at any point.
+$admin_held = array();
+site_world( true, array( 'send_welcome_email' => true ) );
+an_account( 94, 'Admin Example', 'zdzblo@example.org', array( 'administrator' ) );
+WPCPM_Mentor_Records::$refuse['insert'] = new WP_Error( 'wpcpm_mrec_write', 'The mentor record could not be written. Try again in a while.' );
+$ad                                     = zdzblo_app();
+$admin_held[]                           = WPCPM_Mentor_Activation::activate( $ad, 0 )['outcome'];
+$admin_held[]                           = isset( $GLOBALS['umeta'][94][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] );
+WPCPM_Mentor_Records::$refuse           = array();
+$admin_held[]                           = WPCPM_Mentor_Activation::activate( $ad, 0 )['outcome'];
+$admin_held[]                           = isset( $GLOBALS['umeta'][94][ WPCPM_Mentor_Provision::USER_INVITE_HELD ] );
+ck( 'an Administrator\'s account found for an applicant carries no hold after a refused record or after the mentor is made, and is never invited',
+	array( $admin_held, $GLOBALS['queue'], get_userdata( 94 )->roles ),
+	array( array( 'no-account', false, 'activated', false ), array(), array( 'administrator' ) ) );
+
+site_world( false, array( 'mentor_activation_enabled' => false ) );
+$sw = selected_app();
+freeze_on();
+ck( 'the freeze is asked before anything else: frozen with Make mentors from applications off answers frozen', WPCPM_Mentor_Activation::activate( $sw, 0 )['outcome'], 'frozen' );
+
+site_world();
+an_account( 93, 'Stamped Example', 'zdzblo@example.org', array( 'subscriber' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000009' ) );
+$r = WPCPM_Mentor_Activation::activate( zdzblo_app( array( 'profile' => '' ) ), 0 );
+ck( 'a stamp taken off for the shared step is put back when the step then refuses the account',
+	array( $r['outcome'], get_user_meta( 93, 'wpcpm_mentor_record_id', true ), WPCPM_Mentor_Records::$log ),
+	array( 'no-account', 'mntSITE0000000009', array() ) );
+
+site_world( false );
+$GLOBALS['refuse_create'] = new WP_Error( 'airtable', 'Airtable refused the write.' );
+$old_row                  = selected_app();
+WPCPM_Mentor_Activation::activate( $old_row, 0 );
+$GLOBALS['refuse_create']              = null;
+$GLOBALS['searched']                   = array();
+$GLOBALS['settings']['people_on_site'] = true;
+$r                                     = WPCPM_Mentor_Activation::retry_airtable( $old_row, 7 );
+ck( 'in site mode Write the Airtable row again on a row Airtable refused before the switch writes nothing and asks nothing',
+	array( $r, $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['updated'], WPCPM_Mentor_Application::airtable_of( get_post( $old_row ) )['state'] ),
+	array( array( 'outcome' => 'not-needed', 'message' => 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.' ), array(), array(), array(), 'refused' ) );
+$newer = selected_app( array( 'email' => 'newer@example.org', 'profile' => 'newer-example' ) );
+WPCPM_Mentor_Activation::activate( $newer, 0 );
+update_post_meta( $old_row, WPCPM_Mentor_Application::META_ACTIVATED_AT, 1000 );
+update_post_meta( $newer, WPCPM_Mentor_Application::META_ACTIVATED_AT, 2000 );
+$GLOBALS['settings']['people_on_site'] = false;
+$off_order                             = array_map( function ( $p ) { return $p->ID; }, WPCPM_Mentor_Activation::activated_posts( 50 ) );
+$GLOBALS['settings']['people_on_site'] = true;
+ck( 'the Activated list puts the rows waiting for their row first with the setting off, and in site mode the newest made mentors first, with no such group',
+	array( $off_order, array_map( function ( $p ) { return $p->ID; }, WPCPM_Mentor_Activation::activated_posts( 50 ) ) ),
+	array( array( $old_row, $newer ), array( $newer, $old_row ) ) );
+
+site_world();
+an_account( 64, 'Eli Example', 'zdzblo@example.org', array( 'wpcpm_mentor' ) );
+WPCPM_Mentor_Records::plant( array( 'key' => 'mntSITE0000000001', 'user_id' => 64, 'application' => 77 ) );
+$al = zdzblo_app();
+$r  = WPCPM_Mentor_Activation::activate( $al, 0 );
+ck( 'in site mode a mentor already is told so without Airtable, in the answer and in the history',
+	array( $r['message'], event_back( $al, 1 )['note'] ),
+	array( 'The applicant is a mentor on this site already: the application is filed as already a mentor, and nothing was sent or changed.', 'A mentor on this site already: nothing was sent, and nothing was changed.' ) );
 
 echo "\n=== What the step reaches ===\n";
 

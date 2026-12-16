@@ -355,20 +355,22 @@ class WPCPM_Request {
 	 * A posted value as it was typed: unslashed, and not cleaned, trimmed or folded at all.
 	 *
 	 * `posted_text()` and `posted_lines()` hand back what the cleaner kept, and whether the cleaner
-	 * took words away can only be told from what was typed. So this is for three jobs and no other:
+	 * took words away can only be told from what was typed. So this is for four jobs and no other:
 	 * `WPCPM_Typed_Text::cleaner_loses()`, which asks that of the typing; the typing a refused form
-	 * keeps for the one time it is drawn again (`WPCPM_Typed_Text::keep()`); and a note's length
+	 * keeps for the one time it is drawn again (`WPCPM_Typed_Text::keep()`); a note's length
 	 * against its limit, counted as its box counts (`WPCPM_Typed_Text::box_length()`), since the
-	 * cleaner writes some characters longer than they were typed. What it returns is never stored
-	 * as a field's value and never printed unescaped: a save stores what the cleaning readers
-	 * return, and a kept typing is drawn back through `esc_textarea()` or `esc_attr()`.
+	 * cleaner writes some characters longer than they were typed; and the text of an email, its
+	 * subject and body, which its editor stores as typed. What it returns is never printed
+	 * unescaped: a kept typing is drawn back through `esc_textarea()` or `esc_attr()`. A form's
+	 * value is otherwise stored from the cleaning readers; a note's own class checks the words
+	 * before it keeps them.
 	 *
 	 * Same standing as the rest of this class: the handler has already checked the nonce and the
 	 * capability.
 	 *
-	 * @param string $name     Key in the posted fields.
-	 * @param string $fallback Returned when the key is absent or not a scalar.
-	 * @return string
+	 * @param string      $name     Key in the posted fields.
+	 * @param string|null $fallback Returned when the key is absent or not a scalar.
+	 * @return string|null The value; the fallback when the key is absent or not a scalar (null when null was given).
 	 */
 	public static function posted_raw( $name, $fallback = '' ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The caller's handler verifies the nonce before reaching here.
@@ -376,7 +378,7 @@ class WPCPM_Request {
 			return $fallback;
 		}
 
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; read for the loss check and the kept typing only, never stored as a value or printed unescaped.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; read for the loss check, the kept typing and a note's words, which the notes class checks and keeps; never printed unescaped.
 		return (string) wp_unslash( $_POST[ $name ] );
 	}
 

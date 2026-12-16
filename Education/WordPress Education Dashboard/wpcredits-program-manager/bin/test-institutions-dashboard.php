@@ -198,6 +198,8 @@ function wp_insert_post( $args, $wp_error = false ) {
 function wp_update_post( $args, $wp_error = false ) {
 	$post = get_post( $args['ID'] ?? 0 );
 	if ( $post instanceof WP_Post && isset( $args['post_title'] ) ) { $post->post_title = $args['post_title']; }
+	// The words too, as the insert keeps them: since eraser fix 7 a history row's are written after its key.
+	if ( $post instanceof WP_Post && isset( $args['post_content'] ) ) { $post->post_content = $args['post_content']; }
 	$GLOBALS['calls'][] = array( 'wp_update_post', (int) ( $args['ID'] ?? 0 ) );
 	return (int) ( $args['ID'] ?? 0 );
 }
@@ -380,6 +382,7 @@ if ( ! class_exists( 'WPCPM_Mentors_Dashboard' ) ) {
 			$user = WPCPM_Roles::resolve_user( $user );
 			return $user instanceof WP_User && in_array( $user->ID, $GLOBALS['mentors'], true );
 		}
+		public static function mentor_gate( $gate, $user = null ) { return self::is_mentor( $user ); }
 	}
 }
 
@@ -3118,7 +3121,7 @@ ck( 'A2 to A5: nothing waits; the four facts with no tag under Good to know, in 
 	'Waiting for you' => array( 'Nothing waits for you.' ),
 	'Good to know'    => array( ': 2 students have not signed in yet', ': 2 students finish within 30 days', ': 1 placement ended and is still open', ': 1 student is waiting to graduate' ),
 ) );
-ck( 'each opens its narrowed list on the Students view', array_map( static function ( $row ) { preg_match( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="([^"]+)">See them</a>#', $row, $m ); return html_entity_decode( $m[1] ?? '' ); }, array_merge( group_rows( $more_rep, 'waiting' ), group_rows( $more_rep, 'news' ) ) ), array(
+ck( 'each opens its narrowed list on the Students view', array_map( static function ( $row ) { preg_match( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="([^"]+)">See them</a>#', $row, $m ); return html_entity_decode( $m[1] ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }, array_merge( group_rows( $more_rep, 'waiting' ), group_rows( $more_rep, 'news' ) ) ), array(
 	$page . '?wpcpm_view=students&wpcpm_only=no-sign-in#wpcpm-roster',
 	$page . '?wpcpm_view=students&wpcpm_only=finishing#wpcpm-roster',
 	$page . '?wpcpm_view=students&wpcpm_only=ended-open#wpcpm-roster',

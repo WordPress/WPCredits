@@ -310,31 +310,46 @@ class WPCPM_Institution_Export {
 	 * yet, and the grade columns print empty, which is the truth about somebody nobody has
 	 * assigned a mentor to.
 	 *
-	 * @param int     $user_id  The student's account.
-	 * @param array   $decision What `decide( ACT_EXPORT, ... )` returned, or the claim's.
-	 * @param array   $values   The Students Reports record's fields, or an empty array.
-	 * @param WP_User $student  The student's account, already resolved by the caller.
+	 * **Once the site keeps the record the file is one enrollment's**, the one the claim decided on (`$key`): its own
+	 * row on the decision's institution's roster (`holds()`), and none of the account's cached blocks (`blocks()`). A
+	 * person enrolled twice, at one school or at two, has a row for each enrollment, and the first row of the account,
+	 * or the blocks of the enrollment the account follows, could be another enrollment's. With no row of its own (the
+	 * roster keeps one row for a Students ID two enrollments share), its cells are empty. Its grade columns are the form
+	 * of the track that enrollment holds (`$enrollment_track`), whatever its status and whether or not it has a row: the
+	 * form its report is drawn with (`WPCPM_Student_Report_Form`).
+	 *
+	 * @param int     $user_id          The student's account.
+	 * @param array   $decision         What `decide( ACT_EXPORT, ... )` returned, or the claim's.
+	 * @param array   $values           The Students Reports record's fields, or an empty array.
+	 * @param WP_User $student          The student's account, already resolved by the caller.
+	 * @param string  $key              Once the site keeps the record, the key of the enrollment the claim decided on;
+	 *                                  '' for the account's row, as while the copies are in charge.
+	 * @param string  $enrollment_track Once the site keeps the record, the track key of the enrollment the claim decided
+	 *                                  on; '' for none, which the form reads as the 150-hour track's. Unread while the
+	 *                                  copies are in charge.
 	 * @return array[] Rows of cells, the first being the headings.
 	 */
-	public static function student_matrix( $user_id, array $decision, array $values, WP_User $student ) {
+	public static function student_matrix( $user_id, array $decision, array $values, WP_User $student, $key = '', $enrollment_track = '' ) {
 		$user_id     = (int) $user_id;
 		$institution = isset( $decision['institution'] ) ? (string) $decision['institution'] : '';
 
 		// The decision's institution and never the request's: `decide()` has already named the
 		// institution this reader was allowed on, and reading the row from any other one would
 		// be a second answer to a question that has been answered.
-		$row = self::index_row( $institution, $user_id );
+		$row = self::index_row( $institution, $user_id, self::on_site() ? $key : '' );
 
 		// The program block, opened for `program` and `name` here and for `team` and `website`
 		// in `row_cells()`, and never walked: it carries `accessibility` in the same array, two
 		// keys along from `field_of_study`, and a loop would print it.
-		$program = get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true );
-		$program = is_array( $program ) ? $program : array();
+		$program = self::blocks( $user_id )['program'];
 
 		$status = self::first( array( self::from( $program, 'program' ), self::from( $row, 'status' ) ) );
 		// The grades of the course the student is on, or for one waiting to graduate the course they
-		// took: the form the school's copy of the card draws (`WPCPM_Program::course_status()`).
-		$track = WPCPM_Program::track( WPCPM_Program::course_status( $status, $user_id ) );
+		// took: the form the school's copy of the card draws (`WPCPM_Program::course_status()`). Once the
+		// site keeps the record, the track the enrollment holds, the form its report is drawn with: a status
+		// waiting to graduate names no track, and the course the account keeps is the account's, kept from
+		// the enrollment it follows, which may be another.
+		$track = self::on_site() ? trim( (string) $enrollment_track ) : WPCPM_Program::track( WPCPM_Program::course_status( $status, $user_id ) );
 
 		$columns = WPCPM_Institution_Policy::scope( $decision, self::student_columns( $track ) );
 
@@ -376,6 +391,11 @@ class WPCPM_Institution_Export {
 	 * `wpcpm_student_program`, which is the only reason that block is opened at all; two keys
 	 * are read out of it and nothing else.
 	 *
+	 * **Once the site keeps the record a row is drawn from its own enrollment alone.** No block is
+	 * read (`blocks()`): the program, the mentor, the team, the website and the hours are the row's,
+	 * as the views write them on every row and as the roster screen reads them
+	 * (`WPCPM_Institution_Roster_View::values()`).
+	 *
 	 * @param array  $row     An index row, possibly empty.
 	 * @param string $group   The heading of the group this row sits under on screen.
 	 * @param int    $user_id The student's account, or 0 where there is none. Passed rather
@@ -384,15 +404,17 @@ class WPCPM_Institution_Export {
 	 * @return array<string, string> Column key to cell text.
 	 */
 	private static function row_cells( array $row, $group, $user_id ) {
-		$user_id = (int) $user_id;
-		$program = $user_id > 0 ? get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true ) : array();
-		$mentor  = $user_id > 0 ? get_user_meta( $user_id, WPCPM_Students_Sync::META_MENTOR, true ) : array();
-		$program = is_array( $program ) ? $program : array();
-		$mentor  = is_array( $mentor ) ? $mentor : array();
+		$blocks  = self::blocks( $user_id );
+		$program = $blocks['program'];
+		$mentor  = $blocks['mentor'];
+		$on_site = self::on_site();
 
 		$start    = self::from( $row, 'start' );
 		$status   = self::first( array( self::from( $program, 'program' ), self::from( $row, 'status' ) ) );
 		$username = self::from( $row, 'username' );
+		$own      = static function ( array $block, $key, $row_key ) use ( $row, $on_site ) {
+			return $on_site ? self::from( $row, $row_key ) : self::from( $block, $key );
+		};
 
 		return array(
 			'site|group'                     => (string) $group,
@@ -406,12 +428,12 @@ class WPCPM_Institution_Export {
 			'students|Start Date'            => $start,
 			'students|End Date'              => self::from( $row, 'end' ),
 			'site|cohort'                    => WPCPM_Cohort::label( WPCPM_Cohort::key( $start ) ),
-			'students|Mentor'                => self::from( $mentor, 'name' ),
+			'students|Mentor'                => $own( $mentor, 'name', 'mentor_name' ),
 			// The handle, not the URL. A school pasting this into its own system wants the
 			// name; the profile address is one prefix away and is on the card.
 			'students|WP Profile'            => $username,
-			'reports|Main Contribution Team' => self::from( $program, 'team' ),
-			'reports|Personal Website URL'   => self::from( $program, 'website' ),
+			'reports|Main Contribution Team' => $own( $program, 'team', 'team' ),
+			'reports|Personal Website URL'   => $own( $program, 'website', 'website' ),
 			'students|Your field of study'   => self::from( $row, 'field_of_study' ),
 			'students|Tutor '                => self::from( $row, 'tutor' ),
 			'reports|Hours'                  => self::first( array( self::from( $program, 'hours' ), self::from( $row, 'hours' ) ) ),
@@ -646,6 +668,14 @@ class WPCPM_Institution_Export {
 	 * roster is already showing with its grade columns empty. Refusing instead would make
 	 * "waiting for a mentor" an unexportable state, which for a school's first term is most of
 	 * its roster.
+	 *
+	 * **Once the site keeps the record** the cheap decision is the student card's, on the school
+	 * the record names for the account's enrollment (`WPCPM_Institution_Roster::cached_subject()`),
+	 * never the account's stamp. Every enrollment holds a key then, one waiting for a mentor
+	 * included, so the claim is always asked and no file is sent without it passing: an account
+	 * with no enrollment key is refused, an Administrator's request included. The grades and the
+	 * row are then the enrollment's the claim decided on, which for a key shared by two
+	 * enrollments (a Students ID that became two tracks) is not the one the key names first.
 	 */
 	public static function handle_student() {
 		$user_id = self::requested_student();
@@ -653,10 +683,14 @@ class WPCPM_Institution_Export {
 		check_admin_referer( self::ACTION_STUDENT . '_' . $user_id );
 
 		$student = get_userdata( $user_id );
+		$on_site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 
+		// Once the site keeps the record the cheap decision is the student card's: the school the record names for the
+		// account's enrollment, never the account's stamp, so the card's link and this file agree. An account with no
+		// enrollment key is placed at no school, which only an Administrator passes.
 		$decision = WPCPM_Institution_Policy::decide(
 			WPCPM_Institution_Policy::ACT_EXPORT,
-			WPCPM_Institution_Policy::subject_student_account( $user_id )
+			$on_site ? WPCPM_Institution_Roster::cached_subject( WPCPM_Mentor_Calls::student_record( $user_id ), WPCPM_Institution_Roster::TYPE_REPORT ) : WPCPM_Institution_Policy::subject_student_account( $user_id )
 		);
 
 		// "No such account" and "not your student" answer the same way, byte for byte, or the
@@ -667,8 +701,12 @@ class WPCPM_Institution_Export {
 
 		$record = WPCPM_Mentor_Calls::student_record( $user_id );
 		$values = array();
+		$key    = '';
+		$track  = '';
 
-		if ( '' !== $record ) {
+		// Once the site keeps the record no file is sent without the claim passing: an account with no enrollment key is
+		// refused by the claim, as a key no enrollment holds is, never sent on what the account alone holds.
+		if ( '' !== $record || $on_site ) {
 			$claim = WPCPM_Institution_Roster::claim( $record, WPCPM_Institution_Policy::ACT_EXPORT, WPCPM_Institution_Roster::TYPE_REPORT );
 
 			if ( is_wp_error( $claim ) ) {
@@ -684,7 +722,18 @@ class WPCPM_Institution_Export {
 			// The authoritative decision, on the Students row's own institution link. Everything
 			// after this line is scoped by it rather than by the cached answer above.
 			$decision = $claim['decision'];
-			$values   = WPCPM_Student_Report_Form::values( $record );
+
+			// Once the site keeps the record the decision is on one enrollment, whose key the claim hands back, and the
+			// grades and the row are that enrollment's: the account's key may name another first (a Students ID that
+			// became two tracks), and its grades would be sent under this decision.
+			if ( $on_site ) {
+				$key = ( isset( $claim['record']['id'] ) && is_scalar( $claim['record']['id'] ) ) ? trim( (string) $claim['record']['id'] ) : '';
+
+				// And the grade columns are the form of the track that enrollment holds, as its report is drawn.
+				$track = ( isset( $claim['enrollment']['track'] ) && is_scalar( $claim['enrollment']['track'] ) ) ? trim( (string) $claim['enrollment']['track'] ) : '';
+			}
+
+			$values = WPCPM_Student_Report_Form::values( $on_site ? $key : $record );
 
 			// A read that failed aborts the file, for the reason the semester report aborts a
 			// generation: a student's export with every grade column blank looks like a student
@@ -694,7 +743,7 @@ class WPCPM_Institution_Export {
 			}
 		}
 
-		$matrix = self::student_matrix( $user_id, $decision, (array) $values, $student );
+		$matrix = self::student_matrix( $user_id, $decision, (array) $values, $student, $key, $track );
 
 		if ( empty( $matrix ) ) {
 			self::refuse();
@@ -969,18 +1018,92 @@ class WPCPM_Institution_Export {
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param int    $user_id   The student's account.
+	 * @param string $key       An enrollment key the row must hold (`holds()`); '' for the account's first row.
 	 * @return array
 	 */
-	private static function index_row( $record_id, $user_id ) {
+	private static function index_row( $record_id, $user_id, $key = '' ) {
 		$user_id = (int) $user_id;
+		$key     = trim( (string) $key );
 
 		foreach ( WPCPM_Roster_Index::rows( $record_id ) as $row ) {
-			if ( is_array( $row ) && isset( $row['user_id'] ) && (int) $row['user_id'] === $user_id ) {
+			if ( is_array( $row ) && isset( $row['user_id'] ) && (int) $row['user_id'] === $user_id && ( '' === $key || self::holds( $row, $key ) ) ) {
 				return $row;
 			}
 		}
 
 		return array();
+	}
+
+	/**
+	 * Whether a roster row is the enrollment a key names, by the key, compared exactly: one of the row's report keys (an
+	 * imported enrollment keyed by the Students Reports ID it came from), or, for a row with none, its `record_id` (an
+	 * enrollment made on the site, or an imported one whose Students row reached no report and is keyed by that row's
+	 * Students ID). A `record_id` beside a report key is a Students ID naming that report's enrollment, and is no other
+	 * enrollment's row, though another may be keyed by the same Students ID.
+	 *
+	 * @param array  $row An index row.
+	 * @param string $key An enrollment key; '' is held by no row.
+	 * @return bool
+	 */
+	private static function holds( array $row, $key ) {
+		$key = trim( (string) $key );
+
+		if ( '' === $key ) {
+			return false;
+		}
+
+		$reports = isset( $row['reports'] ) && is_array( $row['reports'] ) ? $row['reports'] : array();
+
+		foreach ( $reports as $report ) {
+			if ( is_scalar( $report ) && 0 === strcmp( trim( (string) $report ), $key ) ) {
+				return true;
+			}
+		}
+
+		return array() === $reports && 0 === strcmp( self::from( $row, 'record_id' ), $key );
+	}
+
+	/**
+	 * The account's two cached blocks a row is read with, `program` and `mentor`, each an array, empty for no account.
+	 *
+	 * Once the site keeps the record, none: the views write them from the one enrollment the account follows, and a
+	 * person enrolled more than once has a row for each enrollment. Nothing a block carries proves which row it belongs
+	 * to: an imported row's `record_id` is a Students ID, and two enrollments, at two schools or at one, can share it.
+	 * Read for a row, they could give it the followed enrollment's program, mentor, team, website and hours, so every
+	 * cell is the row's own. While the copies are in charge they are read as before.
+	 *
+	 * @param int $user_id The student's account, or 0.
+	 * @return array{program: array, mentor: array}
+	 */
+	private static function blocks( $user_id ) {
+		$user_id = (int) $user_id;
+
+		if ( $user_id < 1 || self::on_site() ) {
+			return array(
+				'program' => array(),
+				'mentor'  => array(),
+			);
+		}
+
+		$program = get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true );
+		$mentor  = get_user_meta( $user_id, WPCPM_Students_Sync::META_MENTOR, true );
+		$program = is_array( $program ) ? $program : array();
+		$mentor  = is_array( $mentor ) ? $mentor : array();
+
+		return array(
+			'program' => $program,
+			'mentor'  => $mentor,
+		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this file without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**

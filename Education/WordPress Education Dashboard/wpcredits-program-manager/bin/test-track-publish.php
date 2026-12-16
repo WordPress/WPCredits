@@ -23,7 +23,12 @@ function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
 class WPCPM_Learn {
 	public static $answers = array();
 
+	/** How many times a link was asked of the resolver. */
+	public static $asked = 0;
+
 	public static function resolve( $url ) {
+		++self::$asked;
+
 		return self::$answers[ $url ] ?? array( 'id' => 500001, 'slug' => 'marketing', 'title' => 'Marketing' );
 	}
 }
@@ -103,6 +108,13 @@ class WPCPM_Settings {
 class WPCPM_Airtable {
 	public static $schema  = array();
 	public static $reads   = 0;
+
+	/** How many clients were made: a publish once the site keeps the record makes none. */
+	public static $made = 0;
+
+	public function __construct() {
+		++self::$made;
+	}
 	public static $answers = array();
 	public static $created = array();
 
@@ -217,6 +229,9 @@ class WPCPM_Students_Sync {
 
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-columns.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-publish.php';
+// The reader, whose `on_site()` a publish asks: the setting `people_on_site` of the settings stood in above, absent
+// (off) in every case before the section of the site's own record.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
 // For the four original tracks' pairs, which `take_down()` refuses by status.
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php';
@@ -1224,6 +1239,149 @@ WPCPM_Track_Publish::run( 7, 5 );
 
 ck( 'the column that landed is recorded exactly as it was named',
     get_post_meta( 7, WPCPM_Track_Publish::META_RUN, true ), array( 'columns' => array( $typed_column ) ) );
+
+echo "\n=== Once the site keeps the record, publishing reads and makes no Airtable column ===\n";
+
+// Every case above ran with the setting off and the reader loaded: that is the off path, unchanged. From here the
+// setting is on. A track's answers are kept on the enrollment by column name, so a new question needs no column.
+$site_line = "The site keeps the students' and mentors' record, so there is nothing to check in Airtable: a track's answers are kept on the site.";
+
+/** A fresh run with the site keeping the record, and the client's count of clients made set back to none. */
+function fresh_site_run() {
+	fresh_run();
+	WPCPM_Settings::$values['people_on_site'] = true;
+	WPCPM_Airtable::$made                      = 0;
+	WPCPM_Learn::$answers                      = array();
+}
+
+fresh_site_run();
+// Two questions the base does not hold: off, both would be columns to create.
+WPCPM_Airtable::$schema = base( array(), array( 'In Sensei' ) );
+$site_flight            = WPCPM_Track_Publish::preflight( 7 );
+
+ck( 'in site mode the preflight makes no client and asks Airtable nothing',
+    array( WPCPM_Airtable::$made, WPCPM_Airtable::$reads, WPCPM_Airtable::$calls ), array( 0, 0, array() ) );
+ck( 'and it is ready, with no column to create, every question ready in the definition\'s order, no column count and both choices ok',
+    array( codes( $site_flight['refusals'] ), codes( $site_flight['warnings'] ), $site_flight['ready'], $site_flight['columns'], $site_flight['fields'], $site_flight['choices'], $site_flight['adds_status'] ),
+    array( array(), array(), true, array( 'create' => array(), 'ready' => array( 'What you did', 'Brand new' ), 'detail' => array() ), array( 'now' => 0, 'after' => 0 ), array( 'reports' => 'ok', 'students' => 'ok' ), true ) );
+ck( 'and it hands back the definition it judged', $site_flight['definition'], track() );
+
+fresh_site_run();
+WPCPM_Track_Store::$errors = array( 7 => array( array( 'code' => 'status_taken', 'where' => '', 'message' => 'Another track already claims that status.' ) ) );
+$site_refused              = WPCPM_Track_Publish::preflight( 7 );
+ck( 'a store refusal still refuses in site mode, in the store\'s own words, and Airtable is not asked',
+    array( codes( $site_refused['refusals'] ), $site_refused['refusals'][0]['message'], $site_refused['ready'], WPCPM_Airtable::$made ),
+    array( array( 'status_taken' ), 'Another track already claims that status.', false, 0 ) );
+
+fresh_site_run();
+WPCPM_Track_Store::$states[7] = 'trash';
+$site_trashed                 = WPCPM_Track_Publish::preflight( 7 );
+WPCPM_Track_Store::$states    = array();
+ck( 'so does a track in the trash', array( codes( $site_trashed['refusals'] ), WPCPM_Airtable::$made ), array( array( 'track_trashed' ), 0 ) );
+
+fresh_site_run();
+WPCPM_Learn::$answers = array( 'https://learn.wordpress.org/course/marketing/' => new WP_Error( 'wpcpm_learn_missing', 'No course has that address.' ) );
+$site_course          = WPCPM_Track_Publish::preflight( 7 );
+WPCPM_Learn::$answers = array();
+ck( 'the Learn course is still checked in site mode, a warning at worst',
+    array( codes( $site_course['warnings'] ), $site_course['ready'], WPCPM_Airtable::$made ), array( array( 'course_unreachable' ), true, 0 ) );
+
+fresh_site_run();
+WPCPM_Airtable::$schema = base( array(), array( 'In Sensei' ) );
+$site_done              = WPCPM_Track_Publish::run( 7, 5 );
+ck( 'run() in site mode publishes the judged definition and creates nothing: no client, no create_field(), no schema read',
+    array( $site_done, WPCPM_Airtable::$made, WPCPM_Airtable::$calls, WPCPM_Airtable::$created, WPCPM_Track_Store::$published, WPCPM_Track_Store::$handed ),
+    array( array( 'created' => array(), 'published' => true ), 0, array(), array(), array( array( 7, 5 ) ), array( track() ) ) );
+ck( 'and logs no columns, and lets the publish lock go', array( WPCPM_Track_Store::$logged, array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ) ), array( array(), false ) );
+
+// A preflight read while the setting was off, handed over after it turned on: its columns are not created.
+fresh_run();
+$off_flight = WPCPM_Track_Publish::preflight( 7 );
+fresh_site_run();
+$site_handed = WPCPM_Track_Publish::run( 7, 5, $off_flight );
+ck( 'a preflight read before the site kept the record, handed to run() after, creates none of its columns',
+    array( $off_flight['columns']['create'], $site_handed, WPCPM_Airtable::$made, WPCPM_Airtable::$calls, count( WPCPM_Track_Store::$published ) ),
+    array( array( 'Brand new' ), array( 'created' => array(), 'published' => true ), 0, array(), 1 ) );
+
+fresh_site_run();
+$GLOBALS['opts'][ WPCPM_Track_Publish::OPT_LOCK ] = time();
+$site_locked                                      = WPCPM_Track_Publish::run( 7, 5 );
+ck( 'the publish lock stays in site mode: a run while another holds it is refused, and nothing is published',
+    array( $site_locked instanceof WP_Error ? $site_locked->get_error_code() : $site_locked, WPCPM_Track_Store::$published ),
+    array( 'wpcpm_track_publish_running', array() ) );
+
+fresh_site_run();
+WPCPM_Track_Store::$refuse = new WP_Error( 'wpcpm_track_invalid', 'The store refused it.' );
+$site_store                = WPCPM_Track_Publish::run( 7, 5 );
+ck( 'a publish the store refuses in site mode answers the refusal and lets the lock go',
+    array( $site_store instanceof WP_Error ? $site_store->get_error_code() : $site_store, array_key_exists( WPCPM_Track_Publish::OPT_LOCK, $GLOBALS['opts'] ) ),
+    array( 'wpcpm_track_invalid', false ) );
+
+fresh_site_run();
+WPCPM_Track_Store::$published_copies = array( 7 => track() );
+$site_seen                           = WPCPM_Track_Publish::verify( 7 );
+ck( 'verify() in site mode answers wpcpm_track_site_mode, letter for letter, and asks Airtable nothing',
+    array( $site_seen instanceof WP_Error ? array( $site_seen->get_error_code(), $site_seen->get_error_message() ) : $site_seen, WPCPM_Airtable::$made, WPCPM_Airtable::$reads ),
+    array( array( 'wpcpm_track_site_mode', $site_line ), 0, 0 ) );
+
+fresh_site_run();
+WPCPM_Track_Store::$published_copies = array();
+$site_never                          = WPCPM_Track_Publish::verify( 7 );
+ck( 'even for a track never published', $site_never instanceof WP_Error ? $site_never->get_error_code() : $site_never, 'wpcpm_track_site_mode' );
+
+// The Learn course is asked once a preflight, in both modes.
+fresh_run();
+WPCPM_Learn::$asked = 0;
+WPCPM_Track_Publish::preflight( 7 );
+$learn_off = WPCPM_Learn::$asked;
+fresh_site_run();
+WPCPM_Learn::$asked = 0;
+WPCPM_Track_Publish::preflight( 7 );
+ck( 'a track with a course link asks the Learn resolver once a preflight, with the setting off and in site mode', array( $learn_off, WPCPM_Learn::$asked ), array( 1, 1 ) );
+
+fresh_site_run();
+WPCPM_Track_Store::$errors = array( 7 => array( array( 'code' => 'status_taken', 'where' => '', 'message' => 'Another track already claims that status.' ) ) );
+$site_unready              = WPCPM_Track_Publish::run( 7, 5 );
+ck( 'run() in site mode on a preflight that is not ready still refuses, and publishes nothing',
+    array( $site_unready instanceof WP_Error ? array( $site_unready->get_error_code(), $site_unready->get_error_message() ) : $site_unready, WPCPM_Track_Store::$published ),
+    array( array( 'wpcpm_track_preflight', 'Another track already claims that status.' ), array() ) );
+
+fresh_site_run();
+$GLOBALS['meta'][7][ WPCPM_Track_Publish::META_RUN ] = array( 'columns' => array( 'Made before' ) );
+WPCPM_Track_Publish::run( 7, 5 );
+ck( 'a site-mode publish leaves the record of columns an earlier run made as it is',
+    array( get_post_meta( 7, WPCPM_Track_Publish::META_RUN, true ), count( WPCPM_Track_Store::$published ) ), array( array( 'columns' => array( 'Made before' ) ), 1 ) );
+
+// Taking a track down in site mode: the students are counted as before, and the sentence does not say Airtable.
+fresh_site_run();
+WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 3 );
+$site_down_many              = WPCPM_Track_Publish::take_down( 7, 5 );
+WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 1 );
+$site_down_one               = WPCPM_Track_Publish::take_down( 7, 5 );
+ck( 'in site mode the take-down\'s refusal counts the students without "in Airtable", in both forms',
+    array( $site_down_many->get_error_code(), $site_down_many->get_error_message(), $site_down_one->get_error_message(), WPCPM_Track_Store::$unpublished ),
+    array(
+        'wpcpm_track_in_use',
+        '3 students are on this track, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "Marketing Track" first.',
+        '1 student is on this track, and unpublishing it would leave their Student Report Card with no form on it. Move them off "Marketing Track" first.',
+        array(),
+    ) );
+
+fresh_run();
+WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 3 );
+$off_down_many               = WPCPM_Track_Publish::take_down( 7, 5 );
+WPCPM_Students_Sync::$counts = array( 'Marketing Track' => 1 );
+ck( 'with the setting off it says "in Airtable", in both forms, as before',
+    array( $off_down_many->get_error_message(), WPCPM_Track_Publish::take_down( 7, 5 )->get_error_message() ),
+    array(
+        '3 students are on this track in Airtable, and unpublishing it would leave their Student Report Cards with no form on them. Move them off "Marketing Track" first.',
+        '1 student is on this track in Airtable, and unpublishing it would leave their Student Report Card with no form on it. Move them off "Marketing Track" first.',
+    ) );
+
+// Back to off, the next suite's way: the same track preflights against the base again.
+fresh_run();
+WPCPM_Airtable::$made = 0;
+ck( 'with the setting off again, the preflight reads the base as before', array( WPCPM_Track_Publish::preflight( 7 )['columns']['create'], WPCPM_Airtable::$made, WPCPM_Airtable::$reads ), array( array( 'Brand new' ), 1, 1 ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

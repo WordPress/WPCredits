@@ -1539,7 +1539,7 @@ class WPCPM_Ability_Answers {
 		}
 
 		$record = get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true );
-		$record = is_scalar( $record ) && WPCPM_Mentors_Sync::is_record_id( $record ) ? trim( (string) $record ) : null;
+		$record = is_scalar( $record ) && WPCPM_People_Keys::is_mentor_key( trim( (string) $record ) ) ? trim( (string) $record ) : null;
 
 		// The page lists the current students, then the past ones, each in the order the sync keeps.
 		$mentees  = array_values( array_filter( WPCPM_Mentors_Dashboard::get_mentees( $user->ID ), 'is_array' ) );
@@ -1551,7 +1551,7 @@ class WPCPM_Ability_Answers {
 			foreach ( $mentees as $mentee ) {
 				$id = isset( $mentee['record_id'] ) && is_scalar( $mentee['record_id'] ) ? trim( (string) $mentee['record_id'] ) : '';
 
-				if ( ! empty( $mentee['is_past'] ) !== $past || ! WPCPM_Mentors_Sync::is_record_id( $id ) || isset( $seen[ $id ] ) ) {
+				if ( ! empty( $mentee['is_past'] ) !== $past || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $id ) ) || isset( $seen[ $id ] ) ) {
 					continue;
 				}
 
@@ -1693,7 +1693,7 @@ class WPCPM_Ability_Answers {
 		$teams     = self::names( WPCPM_Mentor_Application_Form::teams() );
 
 		// The list is oldest first; the newest received is listed first.
-		foreach ( array_reverse( WPCPM_Mentor_Application::applications( $states ) ) as $post ) {
+		foreach ( array_reverse( WPCPM_Mentor_Application::listed( $states ) ) as $post ) {
 			$state = WPCPM_Mentor_Application::state_of( $post );
 
 			if ( ! in_array( $state, $states, true ) ) {
@@ -1829,14 +1829,24 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * The account a mentor is asked for by: the one that holds a Mentors record ID, else the one
-	 * `wp wpcredits mentor` finds.
+	 * The account a mentor is asked for by: the one that holds a mentor key (a Mentors record ID, or a key
+	 * the site made with `mnt`), else the one `wp wpcredits mentor` finds. In site mode a key is found by the record:
+	 * the account of the live mentor record that holds it, or none.
 	 *
 	 * @param string $who A Mentors record ID, a login, an email address or a WordPress.org profile address.
 	 * @return WP_User|null
 	 */
 	private static function mentor_account( $who ) {
-		if ( WPCPM_Mentors_Sync::is_record_id( $who ) ) {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && WPCPM_People_Keys::is_mentor_key( trim( (string) $who ) ) ) {
+			// The account of the live mentor record that holds the key, with no stamp asked.
+			$mentor = WPCPM_People::mentor( trim( (string) $who ) );
+			$id     = null !== $mentor ? (int) $mentor['user_id'] : 0;
+			$user   = $id > 0 ? get_user_by( 'id', $id ) : false;
+
+			return $user instanceof WP_User ? $user : null;
+		}
+
+		if ( WPCPM_People_Keys::is_mentor_key( trim( (string) $who ) ) ) {
 			// A flat list of IDs, read through `id_of()`, as every other lookup of an account by its record
 			// does: on this site the rows arrive as `stdClass`.
 			$found = get_users(
@@ -1891,7 +1901,7 @@ class WPCPM_Ability_Answers {
 	 * program, the page with `wpcpm_student_view` set to the account, the address the Administrator Dashboard's
 	 * names open. It is null when there is no account, while the page is not published (the helper would give
 	 * the front page), and when the page would not show the account, which it shows only to an account that
-	 * holds the Student role or a Students Reports record (`WPCPM_Students_Dashboard::is_student()`).
+	 * has a Student Report Card (`WPCPM_Students_Dashboard::card_gate()`, the page's own question).
 	 *
 	 * @param mixed $account The student's account ID; 0 for none.
 	 * @return string|null
@@ -1899,7 +1909,7 @@ class WPCPM_Ability_Answers {
 	private static function student_card( $account ) {
 		$account = is_numeric( $account ) ? (int) $account : 0;
 
-		if ( $account <= 0 || '' === (string) WPCPM_Students_Dashboard::page_url() || ! WPCPM_Students_Dashboard::is_student( $account ) ) {
+		if ( $account <= 0 || '' === (string) WPCPM_Students_Dashboard::page_url() || ! WPCPM_Students_Dashboard::card_gate( 'S4', $account ) ) {
 			return null;
 		}
 
@@ -1913,7 +1923,7 @@ class WPCPM_Ability_Answers {
 	 * the program, and the address the Engagement tab's View page link opens. The page has no helper of its own
 	 * for it, so it is made as that link makes it, on the page's permalink. It is null while the page is not
 	 * published, and when the page would not show the account, which it shows only to a mentor
-	 * (`WPCPM_Mentors_Dashboard::is_mentor()`).
+	 * (`WPCPM_Mentors_Dashboard::mentor_gate()`, the page's own question).
 	 *
 	 * @param WP_User $user The mentor's account.
 	 * @return string|null
@@ -1921,7 +1931,7 @@ class WPCPM_Ability_Answers {
 	private static function mentor_card( WP_User $user ) {
 		$page = (string) WPCPM_Mentors_Dashboard::page_url();
 
-		if ( '' === $page || ! WPCPM_Mentors_Dashboard::is_mentor( $user ) ) {
+		if ( '' === $page || ! WPCPM_Mentors_Dashboard::mentor_gate( 'M8', $user ) ) {
 			return null;
 		}
 
@@ -1985,7 +1995,7 @@ class WPCPM_Ability_Answers {
 		}
 
 		$add = static function ( $row, $institution ) use ( &$pool ) {
-			if ( ! is_array( $row ) || ! isset( $row['record_id'] ) || ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+			if ( ! is_array( $row ) || ! isset( $row['record_id'] ) || ! is_scalar( $row['record_id'] ) || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $row['record_id'] ) ) ) {
 				return;
 			}
 
@@ -2042,7 +2052,7 @@ class WPCPM_Ability_Answers {
 		$raw   = trim( (string) $who );
 		$words = WPCPM_Abilities::text( $who );
 		$email = 1 === preg_match( '/^[^@\s]+@[^@\s]+$/D', $raw ) ? strtolower( $raw ) : '';
-		$id    = '' === $email && WPCPM_Mentors_Sync::is_record_id( $raw ) ? $raw : '';
+		$id    = '' === $email && WPCPM_People_Keys::is_enrollment_key( trim( (string) $raw ) ) ? $raw : '';
 		$other = '' === $email && '' === $id;
 		$user  = $other && 0 === preg_match( '/\s/u', $raw ) ? WPCPM_Mentors_Sync::typed_username( $raw ) : '';
 		$words = $other && mb_strlen( $words, 'UTF-8' ) >= self::NAME_MIN ? $words : '';
@@ -2143,7 +2153,7 @@ class WPCPM_Ability_Answers {
 		foreach ( $accounts as $account => $tracks ) {
 			$card = get_user_meta( $account, WPCPM_Students_Sync::META_MENTOR, true );
 
-			if ( ! is_array( $card ) || ! isset( $card['record_id'] ) || ! WPCPM_Mentors_Sync::is_record_id( $card['record_id'] ) ) {
+			if ( ! is_array( $card ) || ! isset( $card['record_id'] ) || ! is_scalar( $card['record_id'] ) || ! WPCPM_People_Keys::is_mentor_key( trim( (string) $card['record_id'] ) ) ) {
 				continue;
 			}
 
@@ -2167,7 +2177,8 @@ class WPCPM_Ability_Answers {
 	 * The tracks that hold a Students Reports record: the rows whose `reports` list it.
 	 *
 	 * The sync joins a report to every Students row of its address, so more than one track can hold it.
-	 * What a record that is no record ID is held by is nothing.
+	 * What is no enrollment key (a Students Reports record ID, or a key the site made with `enr`) is held by
+	 * nothing.
 	 *
 	 * @param string  $report The Students Reports record ID.
 	 * @param array[] $rows   Students record ID => roster row.
@@ -2176,7 +2187,7 @@ class WPCPM_Ability_Answers {
 	private static function tracks_holding( $report, array $rows ) {
 		$holding = array();
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $report ) ) {
+		if ( ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $report ) ) ) {
 			return $holding;
 		}
 

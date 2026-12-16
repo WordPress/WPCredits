@@ -196,6 +196,8 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			// When this site set the status after a finished Feedback form 3, and a status it still owes (1.123.95).
 			WPCPM_Student_Graduation::META_SET,
 			WPCPM_Student_Graduation::META_OWED,
+			// A Feedback form 3 sent once the site keeps the record, whose move to Pending graduation is not made yet.
+			WPCPM_Student_Graduation::META_SENT,
 			WPCPM_Student_Feedback::META_RECORD,
 			WPCPM_Student_Feedback::META_RECORD_PLACEMENT,
 			'wpcpm_student_invited',
@@ -423,6 +425,9 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	 * The Sync tab: the sync's notices, the warning while Airtable is not connected, the last run's
 	 * error, and after it Run anyway while the count check holds the run stopped (1.123.58), the
 	 * Airtable sync card and the last run's report.
+	 *
+	 * Once the site keeps the record a stopped run waits for the way back: neither Run anyway nor the stop's sentence,
+	 * which asks for it, is drawn, and the card says the site's line.
 	 */
 	private function render_tab_sync() {
 		$report = get_option( WPCPM_Students_Sync::OPT_REPORT );
@@ -431,7 +436,9 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 		$this->render_notice_from( self::sync_messages() );
 		$this->render_not_connected();
 
-		if ( $error ) {
+		$stopped = WPCPM_Students_Sync::is_stopped();
+
+		if ( $error && ! ( $stopped && $this->people_site() ) ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>%1$s</strong> %2$s</p></div>',
 				esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
@@ -439,7 +446,9 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			);
 		}
 
-		if ( WPCPM_Students_Sync::is_stopped() ) {
+		// Not once the site keeps the record, nor while it is frozen for the move: the stopped run waits
+		// (`WPCPM_Students_Sync::accept()`).
+		if ( $stopped && ! $this->people_site() && ! $this->people_frozen() ) {
 			$this->render_run_anyway( __( 'Run the sync anyway? Every linked account it did not read loses the Student role.', 'wpcredits-program-manager' ), self::TAB_SYNC );
 		}
 
@@ -580,7 +589,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 		echo '<div class="wpcpm-card">';
 		echo '<h2>' . esc_html__( 'Airtable sync', 'wpcredits-program-manager' ) . '</h2>';
 
-		echo '<p class="description">' . esc_html__( 'Reads each student\'s program details, then their mentor\'s contact details - partly from Airtable, and the rest from the mentor\'s WordPress.org profile. Profile reads are cached for twelve hours.', 'wpcredits-program-manager' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Reads each student\'s program details, then their mentor\'s contact details, partly from Airtable and the rest from the mentor\'s WordPress.org profile. Profile reads are cached for twelve hours.', 'wpcredits-program-manager' ) . '</p>';
 
 		if ( $progress['running'] ) {
 			printf(
@@ -617,7 +626,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			printf(
 				'<p class="wpcpm-progress__stalled" data-wpcpm-stalled%1$s>%2$s</p>',
 				$progress['stalled'] ? '' : ' hidden',
-				esc_html__( 'No progress for over two minutes. The run may have been interrupted - cancel it and start again.', 'wpcredits-program-manager' )
+				esc_html__( 'No progress for over two minutes. The run may have been interrupted. Cancel it and start again.', 'wpcredits-program-manager' )
 			);
 
 			// Printed by the poller when the count check stops the run (1.123.58, trial T5): the check's
@@ -653,12 +662,20 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 				echo '<p>' . esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) . '</p>';
 			}
 
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-			wp_nonce_field( self::ACTION_SYNC );
-			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SYNC ) . '" />';
-			$this->tab_field( self::TAB_SYNC );
-			submit_button( __( 'Sync students now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
-			echo '</form>';
+			// Once the site keeps the record, and while it is frozen for the move, the sync does not run: the card says so
+			// in place of the button.
+			if ( $this->people_site() ) {
+				echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
+			} elseif ( $this->people_frozen() ) {
+				echo '<p>' . esc_html( WPCPM_People_Freeze::sync_line() ) . '</p>';
+			} else {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				wp_nonce_field( self::ACTION_SYNC );
+				echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SYNC ) . '" />';
+				$this->tab_field( self::TAB_SYNC );
+				submit_button( __( 'Sync students now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
+				echo '</form>';
+			}
 		}
 
 		echo '</div>';

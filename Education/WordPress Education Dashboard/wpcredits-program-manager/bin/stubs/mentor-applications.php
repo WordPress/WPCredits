@@ -356,14 +356,27 @@ function get_option( $key, $default = false ) {
 		$GLOBALS['option_reads'][ $key ] = ( isset( $GLOBALS['option_reads'][ $key ] ) ? $GLOBALS['option_reads'][ $key ] : 0 ) + 1;
 	}
 
+	// With `$GLOBALS['request_copies']` on, the request keeps a copy of each option it read, as WordPress keeps one:
+	// an option once read, present or absent, is answered from the copy until this request writes it, so what another
+	// request writes straight into the table (`$GLOBALS['opts']`) meanwhile is not seen here.
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		if ( ! isset( $GLOBALS['copies'] ) || ! array_key_exists( $key, $GLOBALS['copies'] ) ) {
+			$GLOBALS['copies'][ $key ] = array_key_exists( $key, $GLOBALS['opts'] ) ? array( $GLOBALS['opts'][ $key ] ) : array();
+		}
+
+		return $GLOBALS['copies'][ $key ] ? $GLOBALS['copies'][ $key ][0] : $default;
+	}
+
 	return array_key_exists( $key, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $key ] : $default;
 }
 function update_option( $key, $value, $autoload = null ) {
+	$GLOBALS['option_autoload'][ $key ] = $autoload;
 	// A write the database refuses, as a check plants it for one option.
 	if ( ! empty( $GLOBALS['refuse_option'][ $key ] ) ) {
 		return false;
 	}
 
+	unset( $GLOBALS['copies'][ $key ] );
 	$GLOBALS['opts'][ $key ] = $value;
 
 	// What another request does the moment after this write, as a check plants it: fired once, and
@@ -380,11 +393,12 @@ function add_option( $key, $value, $deprecated = '', $autoload = null ) {
 	if ( array_key_exists( $key, $GLOBALS['opts'] ) ) {
 		return false;
 	}
+	unset( $GLOBALS['copies'][ $key ] );
 	$GLOBALS['opts'][ $key ] = $value;
 	return true;
 }
 function delete_option( $key ) {
-	unset( $GLOBALS['opts'][ $key ] );
+	unset( $GLOBALS['copies'][ $key ], $GLOBALS['opts'][ $key ] );
 	return true;
 }
 /**
@@ -490,6 +504,10 @@ function wp_delete_post( $id, $force = false ) {
 	if ( ! isset( $GLOBALS['posts'][ (int) $id ] ) ) {
 		return false;
 	}
+	$pre = apply_filters( 'pre_delete_post', null, $GLOBALS['posts'][ (int) $id ], $force );
+	if ( null !== $pre ) {
+		return $pre;
+	}
 	// A deletion WordPress refuses (a `pre_delete_post` filter, say), as a check plants it.
 	if ( isset( $GLOBALS['undeletable'] ) && in_array( (int) $id, (array) $GLOBALS['undeletable'], true ) ) {
 		return false;
@@ -499,11 +517,12 @@ function wp_delete_post( $id, $force = false ) {
 	return $post;
 }
 function get_post_meta( $id, $key = '', $single = false ) {
-	$rows = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
-	if ( $single ) {
-		return $rows ? $rows[0] : '';
+	$rows  = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : array();
+	$value = $single ? ( $rows ? $rows[0] : '' ) : $rows;
+	if ( $single && isset( $GLOBALS['meta_snapshot'] ) && is_callable( $GLOBALS['meta_snapshot'] ) ) {
+		call_user_func( $GLOBALS['meta_snapshot'], (int) $id, (string) $key, $value );
 	}
-	return $rows;
+	return $value;
 }
 // As core's: what is written is unslashed first, at any depth.
 function add_post_meta( $id, $key, $value, $unique = false ) {
@@ -533,6 +552,26 @@ function delete_post_meta( $id, $key, $value = '' ) {
 	return true;
 }
 
+/** A modeled UTC date bound, as a string or six date parts; false for an unsupported value. */
+function wpcpm_test_date_bound( $value ) {
+	if ( is_string( $value ) ) {
+		return strtotime( $value . ' UTC' );
+	}
+	$parts = array( 'year', 'month', 'day', 'hour', 'minute', 'second' );
+	if ( ! is_array( $value ) || array_diff( $parts, array_keys( $value ) ) || array_diff( array_keys( $value ), $parts ) ) {
+		return false;
+	}
+	foreach ( $parts as $part ) {
+		if ( ! is_int( $value[ $part ] ) ) {
+			return false;
+		}
+	}
+	if ( ! checkdate( $value['month'], $value['day'], $value['year'] ) || $value['hour'] < 0 || $value['hour'] > 23 || $value['minute'] < 0 || $value['minute'] > 59 || $value['second'] < 0 || $value['second'] > 59 ) {
+		return false;
+	}
+	return gmmktime( $value['hour'], $value['minute'], $value['second'], $value['month'], $value['day'], $value['year'] );
+}
+
 /**
  * `get_posts()` as the mentor application classes ask it: one type, a status, a state's IN clause
  * (and a `LIKE` or `NOT LIKE` clause, read as core reads one: the value as the table holds it, a
@@ -555,10 +594,36 @@ function get_posts( $args = array() ) {
 	if ( isset( $GLOBALS['posts_asked'] ) && is_array( $GLOBALS['posts_asked'] ) ) {
 		$GLOBALS['posts_asked'][] = (array) $args;
 	}
-	$known = array( 'post_type', 'post_status', 'numberposts', 'posts_per_page', 'orderby', 'order', 'fields', 'meta_query', 'meta_key', 'suppress_filters', 'no_found_rows' );
+	$known = array( 'post_type', 'post_status', 'numberposts', 'posts_per_page', 'offset', 'orderby', 'order', 'fields', 'meta_query', 'meta_key', 'date_query', 'suppress_filters', 'no_found_rows' );
 	foreach ( array_keys( (array) $args ) as $key ) {
 		if ( ! in_array( $key, $known, true ) ) {
 			$GLOBALS['unmodeled'][] = 'get_posts: ' . $key;
+		}
+	}
+	$date_clauses = isset( $args['date_query'] ) ? (array) $args['date_query'] : array();
+	foreach ( $date_clauses as $date_key => $date_clause ) {
+		if ( 'relation' === $date_key ) {
+			if ( 'AND' !== strtoupper( (string) $date_clause ) ) {
+				$GLOBALS['unmodeled'][] = 'get_posts: date_query relation ' . (string) $date_clause;
+			}
+			continue;
+		}
+		if ( ! is_array( $date_clause ) ) {
+			$GLOBALS['unmodeled'][] = 'get_posts: date_query clause';
+			continue;
+		}
+		foreach ( array_keys( $date_clause ) as $clause_key ) {
+			if ( ! in_array( $clause_key, array( 'column', 'after', 'before', 'inclusive' ), true ) ) {
+				$GLOBALS['unmodeled'][] = 'get_posts: date_query ' . $clause_key;
+			}
+		}
+		if ( 'post_date_gmt' !== ( isset( $date_clause['column'] ) ? (string) $date_clause['column'] : '' ) ) {
+			$GLOBALS['unmodeled'][] = 'get_posts: date_query column ' . ( isset( $date_clause['column'] ) ? (string) $date_clause['column'] : '' );
+		}
+		foreach ( array( 'after', 'before' ) as $bound ) {
+			if ( isset( $date_clause[ $bound ] ) && false === wpcpm_test_date_bound( $date_clause[ $bound ] ) ) {
+				$GLOBALS['unmodeled'][] = 'get_posts: date_query ' . $bound;
+			}
 		}
 	}
 	$meta_key = isset( $args['meta_key'] ) ? (string) $args['meta_key'] : '';
@@ -609,7 +674,57 @@ function get_posts( $args = array() ) {
 		if ( '' !== $meta_key && ! isset( $GLOBALS['pmeta'][ (int) $post->ID ][ $meta_key ] ) ) {
 			continue;
 		}
+		foreach ( $date_clauses as $date_clause ) {
+			if ( ! is_array( $date_clause ) ) {
+				continue;
+			}
+			$column    = $date_clause['column'] ?? 'post_date';
+			$post_date = isset( $post->$column ) ? (string) $post->$column : '';
+			$post_ts   = '' !== $post_date ? strtotime( $post_date . ' UTC' ) : false;
+			if ( false === $post_ts ) {
+				continue 2;
+			}
+			$inclusive = ! empty( $date_clause['inclusive'] );
+			if ( isset( $date_clause['after'] ) ) {
+				$after_ts = wpcpm_test_date_bound( $date_clause['after'] );
+				if ( false === $after_ts || ( $inclusive ? $post_ts < $after_ts : $post_ts <= $after_ts ) ) {
+					continue 2;
+				}
+			}
+			if ( isset( $date_clause['before'] ) ) {
+				$before_ts = wpcpm_test_date_bound( $date_clause['before'] );
+				if ( false === $before_ts || ( $inclusive ? $post_ts > $before_ts : $post_ts >= $before_ts ) ) {
+					continue 2;
+				}
+			}
+		}
 		foreach ( $clauses as $clause ) {
+			// A group of clauses joined by OR, as core reads one: the post meets it when it meets any of them. A
+			// clause of a group is a key that is not there (`NOT EXISTS`), or one holding the value (`=`).
+			if ( is_array( $clause ) && ! isset( $clause['key'] ) && isset( $clause['relation'] ) ) {
+				if ( 'OR' !== strtoupper( (string) $clause['relation'] ) ) {
+					$GLOBALS['unmodeled'][] = 'get_posts: a meta_query group with the relation ' . (string) $clause['relation'];
+				}
+				$met = false;
+				foreach ( $clause as $name => $inner ) {
+					if ( 'relation' === $name ) {
+						continue;
+					}
+					$inner_compare = is_array( $inner ) && isset( $inner['compare'] ) ? $inner['compare'] : '=';
+					if ( ! is_array( $inner ) || ! isset( $inner['key'] ) || ! in_array( $inner_compare, array( 'NOT EXISTS', '=' ), true ) ) {
+						$GLOBALS['unmodeled'][] = 'get_posts: a meta_query group holding a clause that is no NOT EXISTS or =';
+						continue;
+					}
+					$there = isset( $GLOBALS['pmeta'][ (int) $post->ID ][ $inner['key'] ] );
+					if ( 'NOT EXISTS' === $inner_compare ? ! $there : ( $there && get_post_meta( $post->ID, $inner['key'], true ) === $inner['value'] ) ) {
+						$met = true;
+					}
+				}
+				if ( ! $met ) {
+					continue 2;
+				}
+				continue;
+			}
 			if ( ! is_array( $clause ) || ! isset( $clause['key'] ) ) {
 				continue;
 			}
@@ -648,8 +763,9 @@ function get_posts( $args = array() ) {
 		}
 	);
 	$limit = isset( $args['numberposts'] ) ? (int) $args['numberposts'] : ( isset( $args['posts_per_page'] ) ? (int) $args['posts_per_page'] : 5 );
+	// The rows skipped before the first one answered; WordPress reads it only with a limit, as here.
 	if ( $limit > 0 ) {
-		$out = array_slice( $out, 0, $limit );
+		$out = array_slice( $out, isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0, $limit );
 	}
 	if ( isset( $args['fields'] ) && 'ids' === $args['fields'] ) {
 		return array_map(
@@ -659,7 +775,7 @@ function get_posts( $args = array() ) {
 			$out
 		);
 	}
-	return $out;
+	return apply_filters( 'get_posts_result', $out, $args );
 }
 
 /* ---- accounts ------------------------------------------------------------------------------- */

@@ -142,8 +142,10 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 function wp_update_post( $postarr, $wp_error = false ) {
 	$postarr = wp_unslash( $postarr );
 
-	if ( isset( $GLOBALS['posts'][ (int) $postarr['ID'] ], $postarr['post_status'] ) ) {
-		$GLOBALS['posts'][ (int) $postarr['ID'] ]->post_status = $postarr['post_status'];
+	foreach ( array( 'post_status', 'post_content' ) as $field ) {
+		if ( isset( $GLOBALS['posts'][ (int) $postarr['ID'] ], $postarr[ $field ] ) ) {
+			$GLOBALS['posts'][ (int) $postarr['ID'] ]->$field = $postarr[ $field ];
+		}
 	}
 
 	return (int) $postarr['ID'];

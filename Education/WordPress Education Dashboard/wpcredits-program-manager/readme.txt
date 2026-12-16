@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.118
+Stable tag: 1.123.119
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,80 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.119 =
+
+Students and mentors: the site can keep the students' and mentors' record itself. The setting that turns it on ships off. The move is the command wp wpcredits people_switch, run on 28 December. Most lines below start once the site keeps the record.
+
+Administrators:
+
+* Administrator Dashboard: a Students view lists every enrollment from the site's record, with a filter, Find a student, Narrow the list (Track, Institution, Mentor) and, once the site keeps the record, Download as CSV. It is read only, with a line saying so, until the site keeps the record.
+* Administrator Dashboard: a Mentors view lists every mentor with their country, current students and state, with Find a mentor. It is read only until the site keeps the record.
+* Administrator Dashboard, Overview: once the site keeps the record, a Students waiting for a decision queue lists the registrations to decide, and each row of Students waiting to graduate has a Graduate link to that enrollment's card.
+* Students view: each enrollment opens on an enrollment card, read only until the site keeps the record. The site's record of an enrollment keeps a history row from the day it is made, and the history names the mentor.
+* Enrollment card: once the site keeps the record, Administrators enroll, pause, resume, graduate, drop out, close as Not continuing, reopen and mark as spam on the card, and send the welcome email from it. Graduate takes today or a later day and an optional note, and the site graduates the student on that day.
+* Enrollment card: four folds show Notes (Administrators only), Feedback, History and Earlier enrollments.
+* Student Report Card: once the site keeps the record, Administrators see an Open the enrollment card link, which opens the card of the enrollment the Student Report Card shows.
+* Mentors view: a mentor's card shows their record, their students and their history.
+* Mentor card: once the site keeps the record, Administrators change a mentor's country, languages, expertise and hours, make a mentor inactive or active again, and keep notes about them.
+* Watch card: Students and mentors move shows the freeze and each step of the switch as it is stamped, lists the students enrolled before the move with no welcome, lists a student who left or graduated whose email is not recorded as sent, and lists a student whose own certificate code differs from the track's.
+* Settings > Advanced: a row, Students' and mentors' record, shows the setting. Only wp wpcredits people_switch turns it on. After a way back it says when the record went back, how many accounts were kept and why a way back stopped. A tab drawn before the switch no longer turns the record off when it is saved.
+* Command: wp wpcredits people_freeze on|off freezes the record for the move. The Student Report Card and the Watch card say so. Freezing is refused while a sync or a school's import runs, and a freeze that could not be taken back says how to lift it.
+* Command: wp wpcredits people_switch moves the record to the site in eight steps that resume, after twelve conditions, with --dry-run first and --yes to run. The second step makes each registration of the freeze an enrollment waiting for a decision. The third marks the emails of before the move as sent. The last lifts the freeze and emails the registrations made during it, once: New student registered to Administrators, and the received or already registered email to each student.
+* Command: wp wpcredits people_switch --abandon gives up a run of the move before the site keeps the record, and --abandon --dry-run says what it would do. Turning the record back to Airtable keeps every account changed on the site and sets that run aside, so the switch can run again.
+* Command: wp wpcredits people_kept lists the accounts kept after a way back, and --clear --yes ends the keeping.
+* Command: wp wpcredits people_changes --since="2026-12-28 02:00" lists, as CSV on standard output, every change the site made to the students' and mentors' record since a time, to be typed into Airtable after a way back. The mentor fill's own rows and the notes import's own rows are left out, and a graduation's sealed code is never printed.
+* Command: wp wpcredits people_owed prints what the site still owes Airtable before the move, and --write writes it.
+* Command: wp wpcredits people_views --rebuild rebuilds every view of the record once the site keeps it.
+* Command: wp wpcredits track_certificate writes a track's certificate rule without publishing the track. wp wpcredits certificate_code keeps a track's certificate code sealed on the site, typed on standard input and never printed.
+* Command: wp wpcredits people_import brings the Notes cells and the record comments over as notes (--comments-only reads the comments once more after the switch, --skip-comments leaves them out), brings the mentor applications over to wait until the site keeps the record, and writes on the live site as it does on a copy, until the site keeps the record. --archive=- --held writes the private archive with the held columns.
+* Sync tabs: once the site keeps the record, neither sync reads Airtable. Sync now and Run anyway give way to one line, and wp wpcredits sync_mentors and wp wpcredits people_fill refuse and say so. During the freeze the Sync tabs say since when.
+* Track Builder: once the site keeps the record, it says what a new track still needs on the site and makes no Airtable column. The Student Duplicate Finder is retired.
+* Students screen, Registrations tab: a Not confirmed yet view lists registrations whose student has not followed the confirmation link, and deletes them seven days after the link ends. Restoring a registration says whether its link confirms it.
+* Accounts: once the site keeps the record, enrolling a student gives them an account (the one at that address, or a new one with an invitation), a closed enrollment loses its account the Student role under When a student leaves the program (a graduate keeps it), a mentor made inactive loses the Mentor role under When a mentor is no longer active, and deleting an account hands nothing to another account.
+* Mentor applications: once the site keeps the record, The course is completed and the Mentor Status Checker make the mentor on the site and write no Airtable row. Imported applications show in the Selected view from the switch.
+* Mentors are emailed when they are set on a student on the site: one email for each mentor, at most 25 mentors a day.
+* Tools > Emails: a new area, Enrollments, with each track's welcome, Not continuing, Dropped out, Withdrawal, Certificate and New student registered. Their texts are read and saved before the switch.
+* Privacy tools: WordPress's Export Personal Data gives a person's enrollments, notes, history, mentor record and registrations, and Erase Personal Data erases them and keeps the counts. They also reach a mentor's notes, calls and applications and a person's rows in a school's lists. A daily run deletes an enrollment's accessibility needs 90 days after it closes, an enrollment marked Spam after 30 days, and a half-written enrollment after a day.
+* Privacy tools: every save of a record that is being erased is refused, and Erase Personal Data says it is done only after it reads the record back clean: mentor notes, group notes, call bookings and the notes in the history included.
+* Mentor notes: a group note that is saved while another attendee is being erased now reaches the students who stay on it.
+* Privacy tools: a note or a history row that a stopped request left half written holds nothing of the person, so an erasure that says it is done leaves nothing behind, and a write the database refuses is undone and reported. An erasure and the saves it races with read the mentor record, the notes and the call bookings afresh. A call booked by a student whose account does not name an enrollment goes under the student's own enrollment, so it is refused while that record is being erased. A note refused on a record being erased says to run the erasure again in Tools > Erase Personal Data.
+* Privacy tools: a Need help? note and a call a student books hold nothing of the student until the records an erasure finds them by are saved, and a refused save undoes them and says so. A history row that a stopped request left unfinished is passed over wherever the history is read, and an erasure still finds and blanks it. On the mentor card, a details or state change on a record being erased says to run the erasure again, as a refused note already did.
+* Privacy tools: Export Personal Data and Erase Personal Data reach a person's values in the last comparison of the move, and never a username or address the site holds as another person's. On another person's row, only the person's own username or address counts. A mentor's name on a student's card or roster row counts as the mentor's only where a mentor key ties it to them. Erasing a person the comparison does not hold does not wait for a running fill.
+* Public feed wpcpm/v1/program-figures gives the program's figures by month and for today. It holds numbers only. Counts of one to four in its breakdowns are given as "<5". Two private routes let the post-graduation snapshot script read the graduates and keep its monthly snapshots.
+* The outcome figures on the homepage are counted from the site's record once it keeps it.
+* Once the site keeps the record, a student has a Student Report Card at any enrollment state but Waiting for a decision and Spam, and a mentor is an active mentor record.
+* Two feedback forms of one student saved at the same moment now both stay.
+* Enrollment card: a page that was open while someone else changed the enrollment saves nothing and shows the enrollment as it is now.
+* Feedback form 3: once the site keeps the record, sending it moves the student to Pending graduation, and if that cannot be done, the History says so.
+* Mentor Report Card: once the site keeps the record, a student's needs are read from the site's record, for their mentor and Administrators only.
+* AI Mentor transcripts: opening a transcript is recorded in the audit log.
+
+Institution Dashboard:
+
+* Once the site keeps the record, a school's roster has one row for each enrollment, each with its own team, website, hours, mentor, program and status, and a student's file carries the grades of the enrollment the school was allowed on. A student waiting for a decision reads "Waiting for a decision".
+* While the record is frozen, a school's correction, its Mark as dropped out and its Mark as graduated are refused with the day saving comes back, and what the school typed stays in its boxes.
+* Once the site keeps the record, a school's confirmed list enrolls each student on the site at Enrolled. A student known outside the school is not enrolled and is counted in one sentence. While the record is frozen a checked list waits.
+* Mark as dropped out asks a reason (Withdrew or No participation), and the site emails the student, the school's contacts and the tutor.
+* A program that is no longer offered is told to the school, and a list that held back students raises one request on the Requests from institutions card.
+* The semester report reads the students' reports and answers from the site's record once it keeps it.
+
+Students:
+
+* While the record is frozen, the Student Report Card and the feedback forms keep what a student typed and say when saving comes back.
+* Once the site keeps the record, the Student Report Card reads and saves the report answers and hours on the student's own enrollment and asks Airtable nothing. A save that cannot be made just then keeps what was typed.
+* Each enrollment keeps its own screenshots, and the certificate code shows read only on the card once its day is recorded. A student sees Earlier tracks, each opened read only.
+* The feedback forms save their answers on the student's enrollment.
+* Once the site keeps the record or while it is frozen, a student who registers gets an email with a link to confirm the address. It works for three days, and a registration counts once confirmed.
+* Student Report Card: the report form keeps its dropdowns and team tiles inside their boxes, and the feedback forms stack their questions below 854px.
+
+Mentors:
+
+* A mentor reads the earlier track they mentored.
+
+Guides:
+
+* The Student guide's and the Mentor guide's pictures of the Student Report Card and the Mentor Report Card show made-up names only.
 
 = 1.123.118 =
 

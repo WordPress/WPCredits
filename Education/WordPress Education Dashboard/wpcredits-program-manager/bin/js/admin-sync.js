@@ -22,7 +22,7 @@ const vm = require( 'vm' );
 
 const SCRIPT = path.resolve( process.argv[ 2 ] || path.join( __dirname, '..', '..', 'assets', 'js', 'admin.js' ) );
 
-const STALLED = 'No progress for over two minutes. The run may have been interrupted - cancel it and start again.';
+const STALLED = 'No progress for over two minutes. The run may have been interrupted. Cancel it and start again.';
 const FINISHED = 'The sync has finished. The page will show its report.';
 const STOPPED = 'Airtable returned no mentors. That is under half of the 140 accounts linked to a mentor\'s record, so the mentors sync stopped before taking anyone\'s Mentor role, and every account was kept.';
 

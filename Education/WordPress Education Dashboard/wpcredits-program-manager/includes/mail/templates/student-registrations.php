@@ -3,12 +3,15 @@
  * The Student registrations area's emails, as the template registry ships them (1.123.54).
  *
  * Read by `WPCPM_Mail_Templates::all()`, which adds each email's name, area and audience from the
- * catalog. All three go to the address a student gave on the registration form on the site, and
- * each is sent once, when the registration's outcome is known: the registration was written to
- * Airtable, the address has an account on the site, or the address is already registered.
+ * catalog. All four go to the address a student gave on the registration form on the site. Three are
+ * sent once, when the registration's outcome is known: the registration was written to Airtable, the
+ * address has an account on the site, or the address is already registered. The fourth, once the site
+ * keeps the students' record or while it is frozen for the move, carries the link that confirms the
+ * address, before the registration counts; an address is sent one while an earlier link of it works.
  *
  * The three are the design's words (design of 5 November 2026, section 5), with "an Administrator"
- * for its "a program manager" (the owner, 4 December 2026). The site's signature and footer end each.
+ * for its "a program manager" (the owner, 4 December 2026); the fourth ships the plan's starting words,
+ * which the owner of the texts completes in Tools > Emails. The site's signature and footer end each.
  *
  * The student's name goes in a body alone, never in a subject, which the mail log keeps.
  *
@@ -50,6 +53,24 @@ $wpcpm_placeholders = static function () {
 			'example' => static function () {
 				return wp_lostpassword_url();
 			},
+		),
+		'confirm_link'       => array(
+			'means'     => __( 'The link that confirms the student\'s address, on the registration form\'s page. It carries a secret, so the email needs it, in its body.', 'wpcredits-program-manager' ),
+			// The form's own page with an invented registration and a fake token, as the link is built; a page of the
+			// site's own address where the form's class is not loaded.
+			'example'   => static function () {
+				$query = array(
+					'wpcpm_sreg'       => 7,
+					'wpcpm_sreg_token' => 'EXAMPLE-NOT-A-REAL-TOKEN',
+				);
+
+				return class_exists( 'WPCPM_Student_Registration_Form' ) ? WPCPM_Student_Registration_Form::confirm_url( $query['wpcpm_sreg'], $query['wpcpm_sreg_token'] ) : add_query_arg( $query, home_url( '/student-registration/' ) );
+			},
+			'body_only' => true,
+		),
+		'expires'            => array(
+			'means'   => __( 'When the link stops working, in UTC: three days after it was sent.', 'wpcredits-program-manager' ),
+			'example' => 'Wednesday 30 December, 14:00 UTC',
 		),
 	);
 };
@@ -132,5 +153,26 @@ return array(
 			)
 		),
 		'placeholders' => $wpcpm_take( array(), array() ),
+	),
+	'student-registration-confirm'  => array(
+		'trigger'      => __( 'When a student registers on the site while the site keeps, or is moving to, the students\' record: to the address the registration gives.', 'wpcredits-program-manager' ),
+		'subject'      => __( 'Confirm your address - WordPress Credits Program', 'wpcredits-program-manager' ),
+		'body'         => $wpcpm_body(
+			array(
+				__( 'Hi,', 'wpcredits-program-manager' ),
+				sprintf(
+					/* translators: %s: site name. */
+					__( 'Someone, probably you, registered for the WordPress Credits Program on %s with this address. Confirm it here to send your registration:', 'wpcredits-program-manager' ),
+					'{site_name}'
+				),
+				'{confirm_link}',
+				sprintf(
+					/* translators: %s: when the link stops working, as "Wednesday 30 December, 14:00 UTC". */
+					__( 'The link works until %s. If this was not you, you can ignore this email: nothing is kept after that.', 'wpcredits-program-manager' ),
+					'{expires}'
+				),
+			)
+		),
+		'placeholders' => $wpcpm_take( array( 'site_name', 'confirm_link', 'expires' ), array( 'confirm_link' ) ),
 	),
 );

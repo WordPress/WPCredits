@@ -79,6 +79,13 @@ final class WPCPM_Institution_Create {
 	/** The ground that confirm was allowed on: `manager` or `member`. */
 	const META_GROUND = '_wpcpm_batch_ground';
 
+	/**
+	 * When the batch was confirmed, unix time: written by `claim()` once the site keeps the students' record, and read
+	 * by the request about the list's held and failed rows, which is dated at it (`WPCPM_Institution_Request::raise_held()`).
+	 * It goes with the batch's post, as the request's tally (`WPCPM_Institution_Request::META_SEEN`) goes with its own.
+	 */
+	const META_CONFIRMED_AT = '_wpcpm_batch_confirmed_at';
+
 	/** Not attempted yet. */
 	const ROW_PENDING = 'pending';
 
@@ -93,6 +100,14 @@ final class WPCPM_Institution_Create {
 
 	/** Not created, and not going to be: a verdict said so. */
 	const ROW_BLOCKED = 'blocked';
+
+	/**
+	 * Not enrolled from here, once the site keeps the record: the site knows the student from outside this school (the
+	 * check's `held`, at the preview or again before the insert), so nothing is made for the row. Counted apart from
+	 * the blocked and the failed, and never listed to the school: its line, name, address and reason stay on the
+	 * batch for an Administrator.
+	 */
+	const ROW_HELD = 'held';
 
 	/** The audit kind for a batch that finished. */
 	const LOG_CREATED = 'import_created';
@@ -220,6 +235,10 @@ final class WPCPM_Institution_Create {
 	 * continuation running under cron can be held to the same rule as the request that
 	 * started it.
 	 *
+	 * Once the site keeps the students' record it also keeps the moment, which the request about the list's held and
+	 * failed rows is dated at, so the card lists it before the list's students. With the setting off nothing more is
+	 * written.
+	 *
 	 * @param int    $batch_id Batch post ID.
 	 * @param int    $actor    The account that pressed Confirm.
 	 * @param string $ground   The ground `decide()` allowed it on.
@@ -227,6 +246,10 @@ final class WPCPM_Institution_Create {
 	public static function claim( $batch_id, $actor, $ground ) {
 		update_post_meta( (int) $batch_id, self::META_ACTOR, absint( $actor ) );
 		update_post_meta( (int) $batch_id, self::META_GROUND, sanitize_key( (string) $ground ) );
+
+		if ( self::on_site() ) {
+			update_post_meta( (int) $batch_id, self::META_CONFIRMED_AT, time() );
+		}
 	}
 
 	/**
@@ -316,7 +339,7 @@ final class WPCPM_Institution_Create {
 	 *
 	 * @param int      $batch_id Batch post ID.
 	 * @param int|null $budget   Seconds of creating to attempt; null for `BUDGET`.
-	 * @return array{ok:bool,problem:string,state:string,created:int,blocked:int,failed:int,remaining:int}
+	 * @return array{ok:bool,problem:string,state:string,created:int,blocked:int,failed:int,remaining:int,held:int}
 	 */
 	public static function create_slice( $batch_id, $budget = null ) {
 		$batch_id = (int) $batch_id;
@@ -342,14 +365,49 @@ final class WPCPM_Institution_Create {
 			return self::outcome( 'wrong-state', $batch['state'], $batch['rows'] );
 		}
 
+		// **While the record is frozen for the move nothing is created, and the batch waits.** Asked before the lock, so
+		// a waiting tick reads and writes nothing; a batch being created books its next tick, so it goes on by itself once
+		// the freeze is lifted, and is never parked for it. A staged batch books none: only a confirm starts one.
+		if ( self::frozen() ) {
+			if ( WPCPM_Institution_Import::STATE_CREATING === $batch['state'] ) {
+				self::schedule( $batch_id );
+			}
+
+			return self::outcome( 'frozen', $batch['state'], $batch['rows'] );
+		}
+
 		// **The lock is taken before the guard, not after.** Both orders stop a revoked batch
 		// within one slice, because the request holding the lock ran the same guard when it
 		// started. Parking from out here while another request is mid-slice would write a
 		// state that request then overwrites when it finishes, so the log would carry a stop
 		// that did not happen. One writer at a time is worth the extra slice.
 		if ( ! self::acquire_lock( $institution ) ) {
+			// The request holding the lock books the next tick when it ends; one killed first would leave none, and
+			// the page would go on saying the import carries on by itself. So a batch being created books its tick
+			// here too (`schedule()` keeps it to one). A staged batch books none: only a confirm starts one.
+			if ( WPCPM_Institution_Import::STATE_CREATING === $batch['state'] ) {
+				self::schedule( $batch_id );
+			}
+
 			return self::outcome( 'locked', $batch['state'], $batch['rows'] );
 		}
+
+		// **The batch is read again once the lock is held, past this request's copy of its meta.** Another slice may have
+		// finished the list since the first read, and a person's erasure blanked a row of it: what this slice would save
+		// from the first read would put the row back. A list that is no longer staged or being created is left as it is.
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( $batch_id, 'post_meta' );
+		}
+
+		$locked = WPCPM_Institution_Import::batch( $batch_id );
+
+		if ( ! is_array( $locked ) || ! in_array( $locked['state'], array( WPCPM_Institution_Import::STATE_STAGED, WPCPM_Institution_Import::STATE_CREATING ), true ) ) {
+			self::release_lock( $institution );
+
+			return self::outcome( 'wrong-state', is_array( $locked ) ? $locked['state'] : $batch['state'], is_array( $locked ) ? $locked['rows'] : $batch['rows'] );
+		}
+
+		$batch = $locked;
 
 		$allowed = self::may_run( $batch );
 
@@ -361,16 +419,22 @@ final class WPCPM_Institution_Create {
 		}
 
 		$settings = WPCPM_Settings::get();
-		$airtable = new WPCPM_Airtable( $settings );
+		// Once the site keeps the record no client is built: a null client is what tells the recheck and the rows to
+		// write to the record, asked once here so one slice never writes to both.
+		$airtable = self::on_site() ? null : new WPCPM_Airtable( $settings );
 		$rows     = $batch['rows'];
 
 		if ( WPCPM_Institution_Import::STATE_STAGED === $batch['state'] ) {
 			$rows = self::begin_rows( $rows );
 			self::save_rows( $batch_id, $rows );
 			update_post_meta( $batch_id, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
+			// The rows the preview's check held, counted once for the account that confirmed, under the lock and at the
+			// one moment a batch stops being staged, so a press refused or repeated counts nothing twice.
+			self::claim_held_rows( $batch_id, self::held_count( $rows ) );
 		}
 
-		$rechecked = self::recheck( $rows, $institution, $airtable, $settings );
+		$held_before = self::held_count( $rows );
+		$rechecked   = self::recheck( $rows, $institution, $airtable, $settings, $batch_id );
 
 		if ( null !== $rechecked['error'] ) {
 			// Nothing is created on a slice that could not re-read the base. The verdicts in
@@ -385,11 +449,35 @@ final class WPCPM_Institution_Create {
 
 		$rows = $rechecked['rows'];
 		self::save_rows( $batch_id, $rows );
+		self::claim_held_rows( $batch_id, self::held_count( $rows ) - $held_before );
 
 		$ran  = self::run_rows( $batch, $rows, $airtable, $settings, $allowed['ground'], $budget );
 		$rows = $ran['rows'];
 
+		// On the site, a list that held rows back or could not enroll them asks Administrators, under the lock, from the
+		// first slice whose summary says they have been told. A later slice asks again: refused while the list's request is
+		// open or the list holds back nothing more than was seen, and raising a new one when it holds back more.
+		if ( null === $airtable ) {
+			self::tell_administrators( $batch, $rows, $allowed['ground'] );
+		}
+
+		// **A list that has finished is written done before the lock is let go.** Another slice of the same list takes the
+		// lock next, reads the state again and finds it done, so it saves no rows over a person's erasure and writes no
+		// second history row.
+		$finished = empty( $ran['frozen'] ) && empty( $ran['halt'] ) && self::remaining( $rows ) <= 0;
+
+		if ( $finished ) {
+			self::finish( $batch, $rows, $allowed['ground'] );
+		}
+
 		self::release_lock( $institution );
+
+		// The freeze began while this slice was creating: it stopped before the next row, and the batch waits for it.
+		if ( ! empty( $ran['frozen'] ) ) {
+			self::schedule( $batch_id );
+
+			return self::outcome( 'frozen', WPCPM_Institution_Import::STATE_CREATING, $rows );
+		}
 
 		// A slice the base stopped is a slice to try again, not a batch to finish. The rows it
 		// did create are created and on the roster; the rest are still pending or still
@@ -397,16 +485,16 @@ final class WPCPM_Institution_Create {
 		if ( ! empty( $ran['halt'] ) ) {
 			self::schedule( $batch_id );
 
-			return self::outcome( 'create-unreadable', WPCPM_Institution_Import::STATE_CREATING, $rows );
+			// On the site a stopped slice waited for something of the site's own (a person's lock held by another
+			// insert, a key that could not be made), not for Airtable, and is said so.
+			return self::outcome( null === $airtable ? 'create-waiting' : 'create-unreadable', WPCPM_Institution_Import::STATE_CREATING, $rows );
 		}
 
-		if ( self::remaining( $rows ) > 0 ) {
+		if ( ! $finished ) {
 			self::schedule( $batch_id );
 
 			return self::outcome( 'progress', WPCPM_Institution_Import::STATE_CREATING, $rows );
 		}
-
-		self::finish( $batch, $rows, $allowed['ground'] );
 
 		return self::outcome( 'created', WPCPM_Institution_Import::STATE_DONE, $rows );
 	}
@@ -427,15 +515,23 @@ final class WPCPM_Institution_Create {
 	 * searches for and the key `fields_for()` writes cannot come from two different numbers:
 	 * a row searched for under one key and created under another is a duplicate on every retry.
 	 *
-	 * @param array          $batch    The batch, for its ID, its values and its institution.
-	 * @param array          $rows     The rows, with their states.
-	 * @param WPCPM_Airtable $airtable A configured client.
-	 * @param array          $settings Plugin settings, for the Students table.
-	 * @param string         $ground   The ground this slice is allowed on, for the request log.
-	 * @param int|null       $budget   Seconds; null for `BUDGET`.
-	 * @return array The rows, as they now stand.
+	 * Once the site keeps the record the client is null and the rows are enrolled on the site instead
+	 * (`enroll_rows()`). Either way a row is begun only while the record is not frozen: the freeze beginning part way
+	 * stops the slice before the next row, with `frozen` in the answer.
+	 *
+	 * @param array               $batch    The batch, for its ID, its values and its institution.
+	 * @param array               $rows     The rows, with their states.
+	 * @param WPCPM_Airtable|null $airtable A configured client; null once the site keeps the record.
+	 * @param array               $settings Plugin settings, for the Students table.
+	 * @param string              $ground   The ground this slice is allowed on, for the request log.
+	 * @param int|null            $budget   Seconds; null for `BUDGET`.
+	 * @return array The rows, as they now stand, `halt`, and `frozen` when the freeze stopped the slice.
 	 */
 	private static function run_rows( array $batch, array $rows, $airtable, array $settings, $ground, $budget ) {
+		if ( null === $airtable ) {
+			return self::enroll_rows( $batch, $rows, $settings, $ground, $budget );
+		}
+
 		$batch_id    = (int) $batch['id'];
 		$institution = (string) $batch['institution'];
 		$table       = isset( $settings['students_table'] ) ? (string) $settings['students_table'] : '';
@@ -458,6 +554,16 @@ final class WPCPM_Institution_Create {
 
 			if ( '' !== self::record_of( $row ) ) {
 				continue;
+			}
+
+			// Asked of the freeze's own row before each row this slice may write, a row already done passed over
+			// first: this request read the option before the slice, and a freeze begun since is not in its copy.
+			if ( self::frozen_fresh() ) {
+				return array(
+					'rows'   => $rows,
+					'halt'   => true,
+					'frozen' => true,
+				);
 			}
 
 			$key = self::key_for( $batch_id, $index );
@@ -595,6 +701,450 @@ final class WPCPM_Institution_Create {
 	}
 
 	/**
+	 * Enroll every pending row that fits in the budget, once the site keeps the record.
+	 *
+	 * The slice's inserts run inside one `WPCPM_People_Views::batch()`, so the people they make are rebuilt in one pass
+	 * after them, not once each: one scan, each roster and the list view written once. Nothing here holds a person's
+	 * lock around it (the rebuild takes each person's lock itself, and `insert()` takes its own). With the class not
+	 * loaded the rows are enrolled all the same.
+	 *
+	 * @param array    $batch    The batch.
+	 * @param array    $rows     The rows, with their states.
+	 * @param array    $settings Plugin settings, for the check.
+	 * @param string   $ground   The ground this slice is allowed on.
+	 * @param int|null $budget   Seconds; null for `BUDGET`.
+	 * @return array As `run_rows()`.
+	 */
+	private static function enroll_rows( array $batch, array $rows, array $settings, $ground, $budget ) {
+		$work = static function () use ( $batch, $rows, $settings, $ground, $budget ) {
+			return self::enroll_each( $batch, $rows, $settings, $ground, $budget );
+		};
+
+		return class_exists( 'WPCPM_People_Views' ) ? WPCPM_People_Views::batch( $work ) : $work();
+	}
+
+	/**
+	 * Enroll the rows, one at a time, each of them at most once.
+	 *
+	 * **Never twice.** A row's key is minted and written into its batch row, with the row saying `creating`, before
+	 * the insert is asked; the insert is the store's (`WPCPM_Enrollments::insert()`), which never takes a key it holds
+	 * or once held. So whatever point a request dies at, the next slice finds the row as it left it: with no key, it is
+	 * begun again; with a key any enrollment holds, live or removed (`find_by_key()`), the row was made: it is stamped
+	 * with that key and counted as created, nothing is asked and no key is minted, and a removed one is announced to
+	 * nobody (the removal is an Administrator's, and not the import's to undo); with a key nothing holds, it is asked
+	 * again under the same key, a post the store half wrote being taken up by its key.
+	 *
+	 * Each row is made at Enrolled on the live track the batch's program names, held by no account, at the batch's
+	 * school and dates, with no mentor, by the account that confirmed, on the slice's ground, as the import's. A row
+	 * the check held never reaches here: it is held before the loop (`begin_rows()`, the recheck). The store's answers: a post, and the row is created under its key; a current
+	 * enrollment found at the insert (`wpcpm_enr_current`), and the row is judged once more to name the reason, then
+	 * held; the person's lock held elsewhere (`wpcpm_person_locked`), and the row stays `creating` and the slice stops
+	 * to be tried again; anything else, and the row fails in the site's own sentence, never the refusal's words, its
+	 * code kept on the row for an Administrator.
+	 *
+	 * A key that cannot be minted (`WPCPM_People_Keys::mint_enrollment()` throws when the system has no source of
+	 * randomness) leaves the row pending with no key and stops the slice, so the next one tries again.
+	 *
+	 * @param array    $batch    The batch.
+	 * @param array    $rows     The rows, with their states.
+	 * @param array    $settings Plugin settings, for the check.
+	 * @param string   $ground   The ground this slice is allowed on.
+	 * @param int|null $budget   Seconds; null for `BUDGET`.
+	 * @return array As `run_rows()`.
+	 */
+	private static function enroll_each( array $batch, array $rows, array $settings, $ground, $budget ) {
+		$batch_id    = (int) $batch['id'];
+		$institution = (string) $batch['institution'];
+		$values      = isset( $batch['values'] ) && is_array( $batch['values'] ) ? $batch['values'] : array();
+		$track       = self::live_track( isset( $values['status'] ) ? $values['status'] : '' );
+		$actor       = self::actor_of( $batch_id );
+		$ground      = in_array( $ground, WPCPM_Institution_Audit::grounds(), true ) ? $ground : WPCPM_Institution_Audit::GROUND_SYSTEM;
+		$deadline    = microtime( true ) + ( null === $budget ? self::BUDGET : max( 1, (int) $budget ) );
+
+		foreach ( $rows as $index => $row ) {
+			if ( microtime( true ) >= $deadline ) {
+				break;
+			}
+
+			self::touch_lock( $institution );
+
+			if ( ! in_array( self::state_of( $row ), array( self::ROW_PENDING, self::ROW_CREATING ), true ) || '' !== self::record_of( $row ) ) {
+				continue;
+			}
+
+			// Asked of the freeze's own row before each row this slice may write, a row already done passed over
+			// first: this request read the option before the slice, and a freeze begun since is not in its copy.
+			if ( self::frozen_fresh() ) {
+				return array(
+					'rows'   => $rows,
+					'halt'   => true,
+					'frozen' => true,
+				);
+			}
+
+			$key = self::enrollment_of( $row );
+
+			// A key any enrollment holds, live or removed, means the row was made.
+			if ( '' !== $key && 0 !== WPCPM_Enrollments::find_by_key( $key, true ) ) {
+				$rows = self::stamp_made( $batch, $rows, $index, $key, $actor, $ground );
+				continue;
+			}
+
+			if ( '' === $track ) {
+				$rows[ $index ]['state'] = self::ROW_FAILED;
+				$rows[ $index ]['error'] = __( 'This row\'s program is not a live track.', 'wpcredits-program-manager' );
+				self::save_rows( $batch_id, $rows );
+				continue;
+			}
+
+			$fields = self::enrollment_fields( $batch, $row, $track );
+
+			if ( empty( $fields ) ) {
+				$rows[ $index ]['state'] = self::ROW_FAILED;
+				$rows[ $index ]['error'] = __( 'This row could not be turned into a record.', 'wpcredits-program-manager' );
+				self::save_rows( $batch_id, $rows );
+				continue;
+			}
+
+			if ( '' === $key ) {
+				try {
+					$key = WPCPM_People_Keys::mint_enrollment();
+				} catch ( Exception $e ) {
+					unset( $e );
+
+					return array(
+						'rows' => $rows,
+						'halt' => true,
+					);
+				}
+			}
+
+			// **The key is written before the insert and never after**, with the row saying `creating`: a request
+			// killed in the insert leaves the key that the next slice looks for.
+			$rows[ $index ]['enrollment'] = $key;
+			$rows[ $index ]['state']      = self::ROW_CREATING;
+			self::save_rows( $batch_id, $rows );
+
+			$made = WPCPM_Enrollments::insert( array_merge( array( 'key' => $key ), $fields ), $actor, $ground, 'import' );
+
+			if ( ! is_wp_error( $made ) ) {
+				$rows[ $index ] = self::stamp( $rows[ $index ], $key, '' );
+				self::save_rows( $batch_id, $rows );
+				self::announce( $institution, $batch, $rows[ $index ], $key, $actor, $ground );
+				continue;
+			}
+
+			$code = (string) $made->get_error_code();
+
+			if ( 'wpcpm_person_locked' === $code ) {
+				return array(
+					'rows' => $rows,
+					'halt' => true,
+				);
+			}
+
+			// The key is held: by this row's enrollment, made in the moment between the look and the insert, and live or
+			// removed since; either way the row was made. A key the store holds by no enrollment it can name (a post
+			// written halfway and removed) is not this import's to guess about: the row fails, and keeps the code.
+			if ( 'wpcpm_enr_exists' === $code && 0 !== WPCPM_Enrollments::find_by_key( $key, true ) ) {
+				$rows = self::stamp_made( $batch, $rows, $index, $key, $actor, $ground );
+				continue;
+			}
+
+			if ( 'wpcpm_enr_current' === $code ) {
+				$rows[ $index ] = self::held_now( $rows[ $index ], $institution, $settings );
+				self::save_rows( $batch_id, $rows );
+				self::claim_held_rows( $batch_id, self::ROW_HELD === $rows[ $index ]['state'] ? 1 : 0 );
+				continue;
+			}
+
+			$rows[ $index ]['state']   = self::ROW_FAILED;
+			$rows[ $index ]['error']   = __( 'The site could not enroll this student. An Administrator can see why.', 'wpcredits-program-manager' );
+			$rows[ $index ]['refusal'] = sanitize_key( $code );
+			self::save_rows( $batch_id, $rows );
+		}
+
+		return array(
+			'rows' => $rows,
+			'halt' => false,
+		);
+	}
+
+	/**
+	 * Stamp a row whose key an enrollment holds as created under that key, and announce it only while that enrollment
+	 * is live: one removed since was removed by an Administrator, and nothing follows it from here.
+	 *
+	 * @param array  $batch  The batch.
+	 * @param array  $rows   The rows.
+	 * @param int    $index  The row's index.
+	 * @param string $key    The enrollment key.
+	 * @param int    $actor  Who confirmed the batch.
+	 * @param string $ground The slice's ground.
+	 * @return array The rows.
+	 */
+	private static function stamp_made( array $batch, array $rows, $index, $key, $actor, $ground ) {
+		$rows[ $index ] = self::stamp( $rows[ $index ], $key, '' );
+		self::save_rows( (int) $batch['id'], $rows );
+
+		if ( 0 !== WPCPM_Enrollments::find_by_key( $key ) ) {
+			self::announce( (string) $batch['institution'], $batch, $rows[ $index ], $key, $actor, $ground );
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * A row the store refused because the person holds a current enrollment now, judged once more against the record so
+	 * the batch names why: the reason the check gives when it holds the row, else `enrollment elsewhere` (the store
+	 * found a current enrollment the address holds). A row the check now finds on this school's own roster is the
+	 * school's to know, and is blocked and said as a recheck says it.
+	 *
+	 * @param array  $row         The row, `creating` with its key.
+	 * @param string $institution The batch's school.
+	 * @param array  $settings    Plugin settings.
+	 * @return array The row, held or blocked.
+	 */
+	private static function held_now( array $row, $institution, array $settings ) {
+		$asked                   = $row;
+		$asked['verdict']        = WPCPM_Institution_Import::OK;
+		$asked['manager_reason'] = '';
+		$judged                  = WPCPM_Institution_Import::check_against_record( array( $asked ), $institution, $settings );
+		$judged                  = isset( $judged[0] ) ? $judged[0] : $asked;
+		$verdict                 = isset( $judged['verdict'] ) ? (string) $judged['verdict'] : WPCPM_Institution_Import::OK;
+
+		if ( ! self::creatable( $verdict ) ) {
+			$row['verdict'] = $verdict;
+			$row['detail']  = isset( $judged['detail'] ) ? $judged['detail'] : array();
+			$row['state']   = self::ROW_BLOCKED;
+			$row['changed'] = true;
+
+			return $row;
+		}
+
+		$row['state']          = self::ROW_HELD;
+		$row['held']           = true;
+		$row['manager_reason'] = ! empty( $judged['held'] ) && '' !== (string) $judged['manager_reason'] ? (string) $judged['manager_reason'] : 'enrollment elsewhere';
+
+		return $row;
+	}
+
+	/**
+	 * What one row's enrollment is made with, but its key: the batch's school, program and dates, the row's name,
+	 * address, WordPress.org username (as the check canonicalized it), tutor by name and field of study (as the record
+	 * keeps a Students row's answer, under the column's name). Nothing for a row with no name, no address, or a batch
+	 * with no start date.
+	 *
+	 * @param array  $batch The batch.
+	 * @param array  $row   The row.
+	 * @param string $track The live track's key.
+	 * @return array Fields for `WPCPM_Enrollments::insert()`, or an empty array.
+	 */
+	private static function enrollment_fields( array $batch, array $row, $track ) {
+		$values = isset( $batch['values'] ) && is_array( $batch['values'] ) ? $batch['values'] : array();
+		$name   = isset( $row['name'] ) ? (string) $row['name'] : '';
+		$email  = isset( $row['email_key'] ) ? strtolower( trim( (string) $row['email_key'] ) ) : '';
+		$start  = isset( $values['start'] ) ? (string) $values['start'] : '';
+		$end    = isset( $values['end'] ) ? (string) $values['end'] : '';
+
+		if ( '' === $name || '' === $email || '' === $start ) {
+			return array();
+		}
+
+		$fields = array(
+			'user_id'     => 0,
+			'state'       => WPCPM_Enrollment_States::ENROLLED,
+			'name'        => $name,
+			'email'       => $email,
+			'institution' => (string) $batch['institution'],
+			'track'       => (string) $track,
+			'start'       => $start,
+		);
+
+		if ( '' !== $end ) {
+			$fields['end'] = $end;
+		}
+
+		if ( isset( $row['handle'] ) && '' !== (string) $row['handle'] ) {
+			$fields['username'] = (string) $row['handle'];
+		}
+
+		if ( isset( $row['tutor'] ) && '' !== (string) $row['tutor'] ) {
+			$fields['tutor'] = array(
+				'name'     => (string) $row['tutor'],
+				'email'    => '',
+				'official' => array(),
+			);
+		}
+
+		if ( isset( $row['field_of_study'] ) && '' !== (string) $row['field_of_study'] ) {
+			// The column's own name, as `fields_for()` writes it and the record keeps a Students row's answer.
+			$fields['registration'] = array( 'Your field of study' => (string) $row['field_of_study'] );
+		}
+
+		return $fields;
+	}
+
+	/**
+	 * The key of the live track whose status the batch's program is, or '' when no live track has it now.
+	 *
+	 * @param mixed $status The batch's program.
+	 * @return string
+	 */
+	private static function live_track( $status ) {
+		$status = is_scalar( $status ) ? trim( (string) $status ) : '';
+		$live   = '' !== $status && class_exists( 'WPCPM_Tracks' ) ? WPCPM_Tracks::live() : array();
+
+		return isset( $live[ $status ]['key'] ) && is_scalar( $live[ $status ]['key'] ) ? (string) $live[ $status ]['key'] : '';
+	}
+
+	/**
+	 * The enrollment key written into a row before its insert, or '' for none (or a value that is no key).
+	 *
+	 * @param array $row A row.
+	 * @return string
+	 */
+	private static function enrollment_of( array $row ) {
+		$key = isset( $row['enrollment'] ) ? trim( (string) $row['enrollment'] ) : '';
+
+		return WPCPM_People_Keys::is_enrollment_key( $key ) ? $key : '';
+	}
+
+	/**
+	 * The enrollment a row sent to Airtable before the switch was brought into the record as: one at this school that
+	 * stores the row's address and carries the row's `Site import key` among its registration answers, as the fill
+	 * keeps them. The record's twin of `find_created()`'s first question; an address alone is never enough.
+	 *
+	 * @param array  $row         The row, `creating` with no enrollment key.
+	 * @param string $import_key  The key the row was sent under (`key_for()`).
+	 * @param string $institution The batch's school.
+	 * @return string The enrollment's key, or ''.
+	 */
+	private static function made_by_import( array $row, $import_key, $institution ) {
+		$email = isset( $row['email_key'] ) ? strtolower( trim( (string) $row['email_key'] ) ) : '';
+
+		if ( '' === $email || ! self::is_key( $import_key ) ) {
+			return '';
+		}
+
+		$column = WPCPM_Mentors_Sync::fields()['student_import_key'];
+		$ids    = get_posts(
+			array(
+				'post_type'        => WPCPM_Enrollments::POST_TYPE,
+				'post_status'      => WPCPM_Enrollments::READ_STATUSES,
+				'meta_key'         => WPCPM_Enrollments::META_EMAIL, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_value'       => $email, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'fields'           => 'ids',
+				'numberposts'      => -1,
+				'orderby'          => 'ID',
+				'order'            => 'ASC',
+				'suppress_filters' => true,
+			)
+		);
+
+		foreach ( (array) $ids as $id ) {
+			$record = WPCPM_Enrollments::get( (int) $id );
+
+			if ( null === $record || ! empty( $record['removed'] ) || trim( (string) $record['institution'] ) !== $institution ) {
+				continue;
+			}
+
+			$answers = isset( $record['registration'] ) && is_array( $record['registration'] ) ? $record['registration'] : array();
+
+			if ( isset( $answers[ $column ] ) && trim( (string) $answers[ $column ] ) === $import_key ) {
+				return (string) $record['key'];
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Count rows of a batch as held for the account that confirmed it (`WPCPM_Institution_Import::claim_held()`), which
+	 * that account's next check reads against `HELD_PER_DAY`. Nothing for none.
+	 *
+	 * @param int $batch_id The batch.
+	 * @param int $count    How many rows were just held.
+	 */
+	private static function claim_held_rows( $batch_id, $count ) {
+		if ( (int) $count > 0 ) {
+			WPCPM_Institution_Import::claim_held( self::actor_of( $batch_id ), (int) $count );
+		}
+	}
+
+	/**
+	 * Ask Administrators about the rows of a list that were held back or could not be enrolled
+	 * (`WPCPM_Institution_Request::raise_held()`), counting them, for the account that confirmed it. Nothing when there are
+	 * none. Its answer is not read: a refusal is a request open already, or one closed on every row the list holds back
+	 * now, which is what this asks for; a request that could not be written is told to nobody, and the list's own
+	 * history row counts the rows.
+	 *
+	 * @param array  $batch  The batch.
+	 * @param array  $rows   The rows, as the slice left them.
+	 * @param string $ground The ground the slice was allowed on.
+	 */
+	private static function tell_administrators( array $batch, array $rows, $ground ) {
+		$tally = self::tally( $rows );
+		$count = $tally['held'] + $tally['failed'];
+
+		if ( $count < 1 ) {
+			return;
+		}
+
+		WPCPM_Institution_Request::raise_held( (string) $batch['institution'], (int) $batch['id'], $count, self::actor_of( (int) $batch['id'] ), $ground );
+	}
+
+	/**
+	 * How many rows are held.
+	 *
+	 * @param array $rows The rows.
+	 * @return int
+	 */
+	private static function held_count( array $rows ) {
+		$held = 0;
+
+		foreach ( $rows as $row ) {
+			if ( self::ROW_HELD === self::state_of( $row ) ) {
+				++$held;
+			}
+		}
+
+		return $held;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Whether the record is frozen for the move.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * Whether the record is frozen for the move, read from the freeze's own row (`WPCPM_People_Freeze::holds_fresh()`):
+	 * asked before each row a slice writes, since a request answers `holds()` from the copy it read first, and a slice
+	 * that began before the freeze would otherwise go on writing after it.
+	 *
+	 * @return bool
+	 */
+	private static function frozen_fresh() {
+		if ( ! class_exists( 'WPCPM_People_Freeze' ) ) {
+			return false;
+		}
+
+		return WPCPM_People_Freeze::holds_fresh();
+	}
+
+	/**
 	 * Whose fault a refusal is: this row's, or the base's.
 	 *
 	 * **The difference decides whether the batch survives.** `create_records()` answers with a
@@ -667,14 +1217,24 @@ final class WPCPM_Institution_Create {
 	 * outside - a second index row is only an overwrite, but a second request is a second line
 	 * on somebody's queue - so they run once, on the pass that learned the ID.
 	 *
+	 * Once the site keeps the record no roster row is written here: the school's roster follows the enrollment made
+	 * (`wpcpm_enrollment_made`, rebuilt by the views). The request for a mentor is raised all the same, by the
+	 * enrollment's key.
+	 *
 	 * @param string $institution Institutions record ID.
 	 * @param array  $batch       The batch, for its values.
 	 * @param array  $row         The created row.
-	 * @param string $record      Students record ID.
+	 * @param string $record      Students record ID, or the enrollment's key once the site keeps the record.
 	 * @param int    $actor       Who confirmed the batch.
 	 * @param string $ground      The ground this slice is allowed on.
 	 */
 	private static function announce( $institution, array $batch, array $row, $record, $actor, $ground ) {
+		if ( self::on_site() ) {
+			WPCPM_Institution_Request::raise( WPCPM_Institution_Request::KIND_ADD, $institution, $record, $actor, $ground );
+
+			return;
+		}
+
 		// So the school sees the student now rather than after tomorrow's sync. The read time
 		// is left where the sync put it: one row is fresh and the rest are as old as they were.
 		WPCPM_Roster_Index::insert( $institution, self::index_row( $batch, $row, $record ) );
@@ -803,7 +1363,9 @@ final class WPCPM_Institution_Create {
 	 *
 	 * A verdict the preview could create becomes `pending`; everything else is `blocked` and
 	 * is counted as such in the summary, so a school reading "24 created, 3 blocked" can add
-	 * the numbers up to the list it sent.
+	 * the numbers up to the list it sent. A row the check of the record held (`held`, which only
+	 * that check writes) is `held` from the start, whatever the check would say now: nothing is
+	 * made for it.
 	 *
 	 * @param array $rows Rows as the check left them.
 	 * @return array
@@ -811,6 +1373,12 @@ final class WPCPM_Institution_Create {
 	private static function begin_rows( array $rows ) {
 		foreach ( $rows as $index => $row ) {
 			$verdict = isset( $row['verdict'] ) ? (string) $row['verdict'] : WPCPM_Institution_Import::OK;
+
+			if ( self::creatable( $verdict ) && ! empty( $row['held'] ) ) {
+				$rows[ $index ]['state']     = self::ROW_HELD;
+				$rows[ $index ]['record_id'] = '';
+				continue;
+			}
 
 			$rows[ $index ]['state']     = self::creatable( $verdict ) ? self::ROW_PENDING : self::ROW_BLOCKED;
 			$rows[ $index ]['record_id'] = isset( $row['record_id'] ) ? (string) $row['record_id'] : '';
@@ -828,13 +1396,21 @@ final class WPCPM_Institution_Create {
 	 * faithfully report it as "already on your roster" and block a row that is about to be
 	 * recovered by its import key. The search in the loop is what answers for those.
 	 *
-	 * @param array          $rows        The rows, with their states.
-	 * @param string         $institution Institutions record ID.
-	 * @param WPCPM_Airtable $airtable    A configured client.
-	 * @param array          $settings    Plugin settings.
+	 * Once the site keeps the record the client is null and the rows are judged against the record
+	 * (`recheck_on_record()`).
+	 *
+	 * @param array               $rows        The rows, with their states.
+	 * @param string              $institution Institutions record ID.
+	 * @param WPCPM_Airtable|null $airtable    A configured client; null once the site keeps the record.
+	 * @param array               $settings    Plugin settings.
+	 * @param int                 $batch_id    The batch, for the import keys of rows sent before the switch.
 	 * @return array{rows:array,error:WP_Error|null}
 	 */
-	private static function recheck( array $rows, $institution, $airtable, array $settings ) {
+	private static function recheck( array $rows, $institution, $airtable, array $settings, $batch_id = 0 ) {
+		if ( null === $airtable ) {
+			return self::recheck_on_record( $rows, $institution, $settings, $batch_id );
+		}
+
 		$ask = array();
 
 		foreach ( $rows as $index => $row ) {
@@ -881,6 +1457,97 @@ final class WPCPM_Institution_Create {
 			$rows[ $index ]['manager_reason'] = isset( $row['manager_reason'] ) ? (string) $row['manager_reason'] : '';
 			$rows[ $index ]['state']          = self::ROW_BLOCKED;
 			$rows[ $index ]['changed']        = true;
+		}
+
+		return array(
+			'rows'  => $rows,
+			'error' => null,
+		);
+	}
+
+	/**
+	 * Judge again against the record the rows about to be enrolled, and hold or block the ones whose answer changed.
+	 *
+	 * **The check of the record, `WPCPM_Institution_Import::check_against_record()`, is what keeps a person to one
+	 * current enrollment here.** The store's own rule reads the enrollments the address holds, and an enrollment given
+	 * to an account whose address is another is found by the check alone. So every row about to be inserted is asked:
+	 * the pending ones, and a row left `creating` whose key no live enrollment holds (its insert never happened, or
+	 * made what was removed since). A row whose key is held is left to the loop, which stamps it.
+	 *
+	 * A row left `creating` with no key was sent to Airtable before the switch and its answer lost. The fill brought
+	 * the Students row in with its `Site import key`, so the enrollment carrying the row's key is the one it made, and
+	 * the row is stamped with it (`made_by_import()`); with none, nothing was made, and it is asked as a pending row.
+	 *
+	 * A row the check holds now becomes held, marked as nothing else (no `changed`, so no "Checked again" sentence
+	 * tells the school anything about anybody outside it). A row the check finds on this school's own roster is the
+	 * school's to know: blocked and said as today.
+	 *
+	 * @param array  $rows        The rows, with their states.
+	 * @param string $institution Institutions record ID.
+	 * @param array  $settings    Plugin settings.
+	 * @param int    $batch_id    The batch.
+	 * @return array{rows:array,error:null}
+	 */
+	private static function recheck_on_record( array $rows, $institution, array $settings, $batch_id ) {
+		$ask = array();
+
+		foreach ( $rows as $index => $row ) {
+			if ( '' !== self::record_of( $row ) ) {
+				continue;
+			}
+
+			$state = self::state_of( $row );
+
+			if ( self::ROW_CREATING === $state ) {
+				$key = self::enrollment_of( $row );
+
+				if ( '' !== $key && 0 !== WPCPM_Enrollments::find_by_key( $key, true ) ) {
+					continue;
+				}
+
+				if ( '' === $key ) {
+					$made = self::made_by_import( $row, self::key_for( $batch_id, $index ), $institution );
+
+					if ( '' !== $made ) {
+						$rows[ $index ] = self::stamp( $row, $made, self::key_for( $batch_id, $index ) );
+						continue;
+					}
+
+					$rows[ $index ]['state'] = self::ROW_PENDING;
+				}
+			} elseif ( self::ROW_PENDING !== $state ) {
+				continue;
+			}
+
+			$row['verdict']        = WPCPM_Institution_Import::OK;
+			$row['manager_reason'] = '';
+			$ask[ $index ]         = $row;
+		}
+
+		if ( empty( $ask ) ) {
+			return array(
+				'rows'  => $rows,
+				'error' => null,
+			);
+		}
+
+		foreach ( WPCPM_Institution_Import::check_against_record( $ask, $institution, $settings ) as $index => $row ) {
+			$verdict = isset( $row['verdict'] ) ? (string) $row['verdict'] : WPCPM_Institution_Import::OK;
+
+			$rows[ $index ]['verdict'] = $verdict;
+			$rows[ $index ]['detail']  = isset( $row['detail'] ) ? $row['detail'] : array();
+
+			if ( ! self::creatable( $verdict ) ) {
+				$rows[ $index ]['state']   = self::ROW_BLOCKED;
+				$rows[ $index ]['changed'] = true;
+				continue;
+			}
+
+			if ( ! empty( $row['held'] ) ) {
+				$rows[ $index ]['state']          = self::ROW_HELD;
+				$rows[ $index ]['held']           = true;
+				$rows[ $index ]['manager_reason'] = isset( $row['manager_reason'] ) ? (string) $row['manager_reason'] : '';
+			}
 		}
 
 		return array(
@@ -1023,6 +1690,12 @@ final class WPCPM_Institution_Create {
 		// creation and a long import would be thrown away on the wrong day.
 		WPCPM_Institution_Import::settle( $batch_id );
 
+		if ( self::on_site() ) {
+			self::finish_on_site( $batch, $rows, $ground, $tally );
+
+			return;
+		}
+
 		WPCPM_Institution_Audit::record(
 			array(
 				'kind'        => self::LOG_CREATED,
@@ -1045,6 +1718,55 @@ final class WPCPM_Institution_Create {
 					'created' => $tally['created'],
 					'blocked' => $tally['blocked'],
 					'failed'  => $tally['failed'],
+				),
+			)
+		);
+	}
+
+	/**
+	 * The one history row of a batch finished once the site keeps the record: what it made, held and failed, and for
+	 * each held row its line and the reason it was held. No name and no address: those stay in the batch's rows, for
+	 * an Administrator, for as long as the batch is kept.
+	 *
+	 * @param array  $batch  The batch.
+	 * @param array  $rows   The rows, as they finished.
+	 * @param string $ground The ground the last slice was allowed on.
+	 * @param array  $tally  The rows counted.
+	 */
+	private static function finish_on_site( array $batch, array $rows, $ground, array $tally ) {
+		$batch_id = (int) $batch['id'];
+		$held     = array();
+
+		foreach ( $rows as $row ) {
+			if ( self::ROW_HELD === self::state_of( $row ) ) {
+				$held[] = array(
+					'line'   => isset( $row['line'] ) ? (int) $row['line'] : 0,
+					'reason' => isset( $row['manager_reason'] ) ? sanitize_text_field( (string) $row['manager_reason'] ) : '',
+				);
+			}
+		}
+
+		WPCPM_Institution_Audit::record(
+			array(
+				'kind'        => self::LOG_CREATED,
+				'institution' => (string) $batch['institution'],
+				'subject'     => 'batch-' . $batch_id,
+				'actor'       => self::actor_of( $batch_id ),
+				'ground'      => in_array( $ground, WPCPM_Institution_Audit::grounds(), true ) ? $ground : WPCPM_Institution_Audit::GROUND_SYSTEM,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'message'     => sprintf(
+					/* translators: 1: students enrolled, 2: rows held for an Administrator, 3: rows the site could not enroll. */
+					__( 'Import finished: %1$s created, %2$s held, %3$s failed.', 'wpcredits-program-manager' ),
+					number_format_i18n( $tally['created'] ),
+					number_format_i18n( $tally['held'] ),
+					number_format_i18n( $tally['failed'] )
+				),
+				'data'        => array(
+					'batch'     => $batch_id,
+					'created'   => $tally['created'],
+					'held'      => $tally['held'],
+					'failed'    => $tally['failed'],
+					'held_rows' => $held,
 				),
 			)
 		);
@@ -1136,6 +1858,36 @@ final class WPCPM_Institution_Create {
 	}
 
 	/**
+	 * Whether any school's import is running: a lock of `LOCK_PREFIX` held and not stale, judged as `acquire_lock()`
+	 * judges a lock it may take over (its time younger than `LOCK_TIMEOUT`). One read of the options whose name begins
+	 * with the prefix; no lock is taken and nothing is written.
+	 *
+	 * @return bool
+	 */
+	public static function running() {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$found = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( self::LOCK_PREFIX ) . '%' ) );
+
+		foreach ( (array) $found as $option ) {
+			// The database compares names without regard to letter case: only a name that begins with the prefix
+			// exactly is a school's lock.
+			if ( ! is_object( $option ) || 0 !== strpos( (string) $option->option_name, self::LOCK_PREFIX ) ) {
+				continue;
+			}
+
+			$held = (int) strtok( (string) $option->option_value, ':' );
+
+			if ( $held && ( time() - $held ) < self::LOCK_TIMEOUT ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Refresh the lock this request holds, so a slow slice is not mistaken for a dead one.
 	 *
 	 * Called after every row. Before this the lock carried the time it was taken and nothing
@@ -1211,7 +1963,7 @@ final class WPCPM_Institution_Create {
 	public static function state_of( array $row ) {
 		$state = isset( $row['state'] ) ? (string) $row['state'] : '';
 
-		if ( in_array( $state, array( self::ROW_PENDING, self::ROW_CREATING, self::ROW_CREATED, self::ROW_FAILED, self::ROW_BLOCKED ), true ) ) {
+		if ( in_array( $state, array( self::ROW_PENDING, self::ROW_CREATING, self::ROW_CREATED, self::ROW_FAILED, self::ROW_BLOCKED, self::ROW_HELD ), true ) ) {
 			return $state;
 		}
 
@@ -1221,7 +1973,8 @@ final class WPCPM_Institution_Create {
 	}
 
 	/**
-	 * The record ID on a row, if it has one.
+	 * The record ID on a row, if it has one: a Students record ID, or, for a row enrolled once the site keeps the
+	 * record, the enrollment's key.
 	 *
 	 * @param array $row A row.
 	 * @return string
@@ -1229,7 +1982,11 @@ final class WPCPM_Institution_Create {
 	public static function record_of( array $row ) {
 		$record = isset( $row['record_id'] ) ? trim( (string) $row['record_id'] ) : '';
 
-		return WPCPM_Mentors_Sync::is_record_id( $record ) ? $record : '';
+		if ( WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+			return $record;
+		}
+
+		return class_exists( 'WPCPM_People_Keys' ) && WPCPM_People_Keys::is_enrollment_key( $record ) ? $record : '';
 	}
 
 	/**
@@ -1276,7 +2033,7 @@ final class WPCPM_Institution_Create {
 	 * How the rows of a batch stand.
 	 *
 	 * @param array $rows The rows.
-	 * @return array{created:int,blocked:int,failed:int,pending:int}
+	 * @return array{created:int,blocked:int,failed:int,pending:int,held:int}
 	 */
 	public static function tally( array $rows ) {
 		$tally = array(
@@ -1284,6 +2041,7 @@ final class WPCPM_Institution_Create {
 			'blocked' => 0,
 			'failed'  => 0,
 			'pending' => 0,
+			'held'    => 0,
 		);
 
 		foreach ( $rows as $row ) {
@@ -1298,6 +2056,10 @@ final class WPCPM_Institution_Create {
 
 				case self::ROW_BLOCKED:
 					++$tally['blocked'];
+					break;
+
+				case self::ROW_HELD:
+					++$tally['held'];
 					break;
 
 				default:
@@ -1315,7 +2077,7 @@ final class WPCPM_Institution_Create {
 	 * @param string $problem '' when the slice ran, otherwise why it did not.
 	 * @param string $state   The batch's state afterwards.
 	 * @param array  $rows    The rows, for the counts.
-	 * @return array{ok:bool,problem:string,state:string,created:int,blocked:int,failed:int,remaining:int}
+	 * @return array{ok:bool,problem:string,state:string,created:int,blocked:int,failed:int,remaining:int,held:int}
 	 */
 	private static function outcome( $problem, $state, array $rows ) {
 		$tally = self::tally( $rows );
@@ -1328,6 +2090,7 @@ final class WPCPM_Institution_Create {
 			'blocked'   => $tally['blocked'],
 			'failed'    => $tally['failed'],
 			'remaining' => self::remaining( $rows ),
+			'held'      => $tally['held'],
 		);
 	}
 }
