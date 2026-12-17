@@ -398,19 +398,77 @@ class CREDPRME_Shortcode {
 	 * @return string
 	 */
 	private function language_name( $language ) {
+		$resolved = $this->resolve_language( $language );
+		return $resolved[1];
+	}
+
+	/**
+	 * Language synonyms that collapse to one name, filter option and token.
+	 *
+	 * The cards, the table and the Language filter all show the folded name.
+	 *
+	 * @return array<string, string> Lowercased alias => canonical display label.
+	 */
+	private function language_aliases() {
 		/**
 		 * Filters the names a language is folded into, lowercased name => shown name.
 		 *
-		 * @param array $aliases Lowercased name => the name the filter shows.
+		 * @param array $aliases Lowercased name => the name the directory shows.
 		 */
-		$aliases = (array) apply_filters(
+		$aliases = apply_filters(
 			'credprme_language_aliases',
 			array(
 				'bangla' => 'Bengali',
 			)
 		);
-		$key     = strtolower( $language );
-		return isset( $aliases[ $key ] ) ? (string) $aliases[ $key ] : $language;
+
+		$normalized = array();
+		foreach ( (array) $aliases as $alias => $canonical ) {
+			$key   = strtolower( trim( (string) $alias ) );
+			$label = trim( (string) $canonical );
+			if ( '' !== $key && '' !== $label ) {
+				$normalized[ $key ] = $label;
+			}
+		}
+
+		return $normalized;
+	}
+
+	/**
+	 * Resolve a language name into its filter token and display label.
+	 *
+	 * @param string $lang Raw language name.
+	 * @return array{0: string, 1: string} Token and display label.
+	 */
+	private function resolve_language( $lang ) {
+		$label   = trim( (string) $lang );
+		$token   = strtolower( $label );
+		$aliases = $this->language_aliases();
+
+		if ( isset( $aliases[ $token ] ) ) {
+			$label = $aliases[ $token ];
+			$token = strtolower( $label );
+		}
+
+		return array( $token, $label );
+	}
+
+	/**
+	 * Resolve a record's languages into token => label pairs.
+	 *
+	 * Known synonyms (for example "Bangla" and "Bengali") collapse to one
+	 * canonical token and display label, mirroring country_tokens().
+	 *
+	 * @param array $fields Record fields.
+	 * @return array<string, string> Token => display label.
+	 */
+	private function language_tokens( array $fields ) {
+		$out = array();
+		foreach ( $this->record_languages( $fields ) as $lang ) {
+			$resolved            = $this->resolve_language( $lang );
+			$out[ $resolved[0] ] = $resolved[1];
+		}
+		return $out;
 	}
 
 	/**
@@ -421,12 +479,9 @@ class CREDPRME_Shortcode {
 	 * @return string
 	 */
 	private function filter_data_attrs( array $fields, $sponsored ) {
-		$langs = array();
-		foreach ( $this->record_languages( $fields ) as $lang ) {
-			$langs[] = strtolower( $lang );
-		}
+		$lang_keys = array_keys( $this->language_tokens( $fields ) );
 		// Wrap each value in pipes for token matching in JS.
-		$lang_attr    = empty( $langs ) ? '' : '|' . implode( '|', $langs ) . '|';
+		$lang_attr    = empty( $lang_keys ) ? '' : '|' . implode( '|', $lang_keys ) . '|';
 		$country_keys = array_keys( $this->country_tokens( $fields ) );
 		$country_attr = empty( $country_keys ) ? '' : '|' . implode( '|', $country_keys ) . '|';
 
@@ -493,8 +548,8 @@ class CREDPRME_Shortcode {
 				$countries[ $token ] = $label;
 			}
 
-			foreach ( $this->record_languages( $fields ) as $lang ) {
-				$languages[ strtolower( $lang ) ] = $lang;
+			foreach ( $this->language_tokens( $fields ) as $token => $label ) {
+				$languages[ $token ] = $label;
 			}
 		}
 
@@ -606,7 +661,7 @@ class CREDPRME_Shortcode {
 					if ( '' !== $country && ! $this->field_contains( $fields, 'Country', $country ) ) {
 						return false;
 					}
-					if ( '' !== $language && ! $this->field_contains( $fields, 'Languages', $language ) ) {
+					if ( '' !== $language && ! $this->matches_language_filter( $fields, $language ) ) {
 						return false;
 					}
 					if ( '' !== $search ) {
@@ -619,6 +674,28 @@ class CREDPRME_Shortcode {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Match a mentor's languages against the shortcode's `language` attribute.
+	 *
+	 * Resolves language aliases (e.g. Bangla and Bengali) and falls back to
+	 * substring matching to preserve partial-match shortcode filters.
+	 *
+	 * @param array  $fields   Record fields.
+	 * @param string $language Requested language attribute.
+	 * @return bool
+	 */
+	private function matches_language_filter( array $fields, $language ) {
+		$resolved = $this->resolve_language( $language );
+		if ( '' !== $resolved[0] ) {
+			$tokens = $this->language_tokens( $fields );
+			if ( isset( $tokens[ $resolved[0] ] ) ) {
+				return true;
+			}
+		}
+
+		return $this->field_contains( $fields, self::LANGUAGE_FIELD, $language );
 	}
 
 	/**
