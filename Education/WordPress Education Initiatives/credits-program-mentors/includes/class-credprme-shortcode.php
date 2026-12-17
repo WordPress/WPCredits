@@ -238,6 +238,7 @@ class CREDPRME_Shortcode {
 
 		// Only show mentors whose Status is active.
 		$records = $this->only_active( $records );
+		$records = $this->with_language_names( $records );
 
 		$records = $this->filter_records( $records, $atts );
 
@@ -363,7 +364,53 @@ class CREDPRME_Shortcode {
 		}
 		$value = $fields[ self::LANGUAGE_FIELD ];
 		$items = is_array( $value ) ? $value : explode( ',', (string) $value );
-		return array_values( array_filter( array_map( 'trim', $items ), 'strlen' ) );
+		$items = array_filter( array_map( 'trim', $items ), 'strlen' );
+		$names = array();
+		foreach ( $items as $item ) {
+			$name                         = $this->language_name( $item );
+			$names[ strtolower( $name ) ] = $name;
+		}
+		return array_values( $names );
+	}
+
+	/**
+	 * Give every record's languages one name each, for the cards, the table and the filters.
+	 *
+	 * @param array $records Records.
+	 * @return array
+	 */
+	private function with_language_names( array $records ) {
+		foreach ( $records as $i => $record ) {
+			if ( isset( $record['fields'][ self::LANGUAGE_FIELD ] ) ) {
+				$records[ $i ]['fields'][ self::LANGUAGE_FIELD ] = $this->record_languages( $record['fields'] );
+			}
+		}
+		return $records;
+	}
+
+	/**
+	 * One name for a language that is written two ways.
+	 *
+	 * A mentor's record may give the language's own name or its English name
+	 * ("Bangla" and "Bengali"); the filter lists it once, under the English name.
+	 *
+	 * @param string $language A language as written in the record.
+	 * @return string
+	 */
+	private function language_name( $language ) {
+		/**
+		 * Filters the names a language is folded into, lowercased name => shown name.
+		 *
+		 * @param array $aliases Lowercased name => the name the filter shows.
+		 */
+		$aliases = (array) apply_filters(
+			'credprme_language_aliases',
+			array(
+				'bangla' => 'Bengali',
+			)
+		);
+		$key     = strtolower( $language );
+		return isset( $aliases[ $key ] ) ? (string) $aliases[ $key ] : $language;
 	}
 
 	/**
