@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Provisions role-based accounts from Airtable, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.107
+ * Version:           1.123.120
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.107' );
+define( 'WPCPM_VERSION', '1.123.120' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -88,10 +88,22 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-screen-tabs.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-guard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-person-notes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-files.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-views.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-gates.php';
 // Before the modules that use it: PHP declares a class only once the traits it uses are declared.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-accounts.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
@@ -117,6 +129,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-memory.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-availability.php';
@@ -128,7 +141,11 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-queue.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-feed.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-graduates.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-activation.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
@@ -164,6 +181,19 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-seed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-changes.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-guard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-owed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-history.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php';
@@ -313,6 +343,56 @@ function wpcpm_bootstrap() {
 	WPCPM_Mail_Log::init();
 	// The tutor's transcript (AI Mentor R3), booted here so it purges and erases whether or not Need help? is on.
 	WPCPM_Tutor_Store::init();
+	// The tutor's learner memory, booted beside the store for upgrades, purges, privacy tools, and forget actions.
+	WPCPM_Tutor_Memory::init();
+	// The enrollments, the mentor records and the person notes (People release 1): three private post types, and the
+	// status wpcpm_removed, registered here rather than by a module, so the record stays whole whichever modules a site
+	// runs. Nothing writes them until the fill is switched on (the setting people_shadow, off as shipped).
+	WPCPM_Enrollments::init();
+	WPCPM_Mentor_Records::init();
+	WPCPM_Person_Notes::init();
+	// Once the site keeps the record, each change of an enrollment or a mentor record rebuilds that person's views
+	// (People release 2). Every listener returns at once while the setting people_on_site is off.
+	WPCPM_People_Views::init();
+	// In either mode, release an account's enrollments and mentor records before WordPress moves its posts.
+	// While frozen, stop deletion of accounts holding either kind of record.
+	WPCPM_People::init();
+	WPCPM_Enrollment_Emails::init();
+	// The enrollment card's "Change the details" handler, on admin-post (People release 2); it saves nothing while
+	// the setting people_on_site is off.
+	WPCPM_Enrollment_Card::init();
+	// The Students view's "Download as CSV" handler, on admin-post (People release 2); it sends nothing while the
+	// setting people_on_site is off.
+	WPCPM_Students_View::init();
+	// The mentor card's three forms, on admin-post (People release 2); each saves nothing while the setting
+	// people_on_site is off.
+	WPCPM_Mentor_Card::init();
+	// Once the site keeps the record, an enrollment made, moved or given a corrected address finds or makes its
+	// person's account, and a person's role follows their record (People release 2). Every listener returns at once
+	// while the setting people_on_site is off.
+	WPCPM_People_Accounts::init();
+	// The enrollments' daily run (the graduations of the day, accounts and roles put right) and, a minute after it, the
+	// whole rebuild of the views as an event of its own (People release 2). Both do nothing while the setting is off.
+	WPCPM_Student_Graduation::init();
+	// A mentor set on a student on the site is told once, and whoever cannot be told at once is told by the daily
+	// run, after the graduations: hooked here, after them, for that order. Off, it reads the setting and nothing else.
+	WPCPM_Mentor_Assigned::init();
+	// The graduates another plugin of the site may ask for (name, WordPress.org username, team and a count), by one
+	// filter and with no address. Booted here rather than by a module, so the answer does not depend on which run.
+	WPCPM_Graduates::init();
+	// Each track's certificate code, kept sealed, and who may read it. Booted here rather than by a module, as the
+	// record is; it hooks one action, the listener that records the day an enrollment meets its track's certificate
+	// rule, which returns at once while the site does not keep the record.
+	WPCPM_Certificate_Codes::init();
+	// The program's figures for the public site, by one public route, kept a day (outcome figures, release 2).
+	WPCPM_Program_Figures_Feed::init();
+	// The post-graduation snapshots: their post type, the two private routes the snapshot script uses, and the
+	// snapshots' Export and Erase Personal Data tools. Booted here rather than by a module, as the record is.
+	WPCPM_Grad_Snapshots::init();
+	// WordPress's Export Personal Data tool reaches the students' and mentors' record. Booted here rather than by a
+	// module, as the record is: a person can ask for their data whichever modules run and whether or not the site
+	// keeps the record yet.
+	WPCPM_People_Privacy::init();
 	// Need help?'s index of the guides, the FAQ and the handbook, booted here rather than by the tool, so the
 	// ability and the CLI find it whether or not the tool is switched on (AI Mentor R1).
 	WPCPM_Guide_Sources::init();
@@ -365,6 +445,7 @@ function wpcpm_activate() {
 	WPCPM_Modules::activate();
 	WPCPM_Tools::activate();
 	WPCPM_Outcome_Figures::schedule();
+	WPCPM_Student_Graduation::schedule();
 	WPCPM_Mail::schedule_drain();
 	WPCPM_Guide_Sources::activate();
 	flush_rewrite_rules();
@@ -380,10 +461,20 @@ function wpcpm_deactivate() {
 	WPCPM_Tools::deactivate();
 	WPCPM_Mail_Log::deactivate();
 	WPCPM_Tutor_Store::deactivate();
+	WPCPM_Tutor_Memory::deactivate();
 	WPCPM_Guide_Sources::deactivate();
 	WPCPM_Mail::deactivate();
 	WPCPM_Outcome_Figures::deactivate();
 	WPCPM_MCP::deactivate();
+	// One person's views tried again a minute after their lock refused it (People release 2): a single event per key,
+	// so every one of them is cleared, whatever its key.
+	wp_unschedule_hook( 'wpcpm_people_views_catchup' );
+	// The enrollments' daily run and the rebuild it books (People release 2).
+	WPCPM_Student_Graduation::unschedule();
+	// One person's account tried again a minute after a refusal (People release 2): a single event per key, as above.
+	wp_unschedule_hook( 'wpcpm_people_account_retry' );
+	// The mentors set on a student on the site, told a minute on (People release 2): one single event.
+	wp_unschedule_hook( 'wpcpm_people_mentees_tell' );
 
 	// The sponsor badge's rule, added by this request's init, leaves the rules before they are
 	// written: flushed with it, the stored rules would keep it once the plugin is gone, its query

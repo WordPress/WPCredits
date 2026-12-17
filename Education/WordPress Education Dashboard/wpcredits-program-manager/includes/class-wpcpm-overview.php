@@ -95,7 +95,7 @@ final class WPCPM_Overview {
 		$sponsor_reports      = admin_url( 'admin.php?page=wpcpm-sponsors&tab=reports' );
 		$sponsor_offers       = admin_url( 'admin.php?page=wpcpm-sponsors&tab=offers' );
 
-		return array(
+		$map = array(
 			'applications'         => $institution_queue,
 			'agreements'           => $institution_queue,
 			'reports'              => $institution_reports,
@@ -117,6 +117,22 @@ final class WPCPM_Overview {
 			// Institution members, whose write path the roster's refusal ceiling locked for the day.
 			'locked'               => $institution_accounts,
 		);
+
+		// Once the site keeps the record, the students waiting for a decision join the map after the requests, and the
+		// students waiting to graduate open the Students view of the dashboard at its Pending graduation filter; with
+		// the setting off the map is what it was.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$students = (string) WPCPM_Administrators_Dashboard::view_url( WPCPM_Administrators_Dashboard::VIEW_STUDENTS );
+
+			if ( '' !== $students ) {
+				$map['graduation'] = add_query_arg( 'wpcpm_students_show', 'pending', $students );
+			}
+
+			$head = array_slice( $map, 0, array_search( 'graduation', array_keys( $map ), true ), true );
+			$map  = $head + array( 'enrollments' => '' !== $students ? add_query_arg( 'wpcpm_students_show', 'registered', $students ) : '' ) + array_slice( $map, count( $head ), null, true );
+		}
+
+		return $map;
 	}
 
 	/**
@@ -161,7 +177,7 @@ final class WPCPM_Overview {
 			foreach ( $waiting as $key => $tile ) {
 				$count = isset( $tile['shown'] ) ? (string) $tile['shown'] : number_format_i18n( (int) $tile['n'] );
 
-				if ( isset( $targets[ $key ] ) ) {
+				if ( isset( $targets[ $key ] ) && '' !== (string) $targets[ $key ] ) {
 					printf(
 						'<li><a href="%1$s"><span class="count">%2$s</span> <span class="wpcpm-waiting__label">%3$s</span></a></li>',
 						esc_url( $targets[ $key ] ),

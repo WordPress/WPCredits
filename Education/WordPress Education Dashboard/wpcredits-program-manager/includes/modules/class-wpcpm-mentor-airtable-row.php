@@ -1081,6 +1081,11 @@ final class WPCPM_Mentor_Airtable_Row {
 	 * refused, or a transport error that found no row yet says so, and never reads as "nothing was
 	 * stored". Nothing of the program changes: no application, account, history or feed figure.
 	 *
+	 * Before all of it, nothing asked of Airtable and nothing written: while the students' and mentors' record is
+	 * frozen for the move, `error` is the freeze's line (a command types nothing to keep, so never the sentence that
+	 * promises it is kept); once the site keeps the record, the site's sentence. The freeze is asked first, since
+	 * between the switch's last two steps the setting is on and the record still frozen.
+	 *
 	 * @param string         $email    The test mailbox's address.
 	 * @param WPCPM_Airtable $airtable The client.
 	 * @return array {
@@ -1118,6 +1123,18 @@ final class WPCPM_Mentor_Airtable_Row {
 			'transport'    => false,
 		);
 		$email  = trim( (string) $email );
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			$result['error'] = WPCPM_People_Freeze::card_line();
+
+			return $result;
+		}
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$result['error'] = WPCPM_Students_Sync::site_read_line();
+
+			return $result;
+		}
 
 		if ( ! is_email( $email ) ) {
 			$result['error'] = __( 'The check needs an email address.', 'wpcredits-program-manager' );

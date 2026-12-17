@@ -364,6 +364,8 @@ function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int)
  * window, applied here because the class asks the database for it rather than slicing after.
  */
 function get_posts( $a = array() ) {
+	// Every query is kept, so a check can count what a read asked for (Scan release 2, Task 8).
+	$GLOBALS['asked'][] = $a;
 	$out = array();
 	foreach ( $GLOBALS['posts'] as $post ) {
 		if ( isset( $a['post_type'] ) && $post->post_type !== $a['post_type'] ) { continue; }
@@ -1254,6 +1256,18 @@ ck( 'the policy line links a word inside the sentence', array(
 ck( 'and it points at WordPress.org\'s policy, not the page this site has set, opening where the form is', array( strpos( $form, 'href="' . get_privacy_policy_url() . '"' ), substr_count( $form, 'target=' ) ), array( false, 0 ) );
 ck( 'the consent box says which policy, in the words of 1.123.24', isset( WPCPM_Institution_Application::fields()['Privacy Policy Compliance']['label'] ) ? WPCPM_Institution_Application::fields()['Privacy Policy Compliance']['label'] : null, 'I confirm I have read the WordPress.org privacy policy and that this institution can share students\' details with the program under it.' );
 ck( 'the old shape, with the link trailing a colon, is gone', false !== strpos( $form, 'The policy is here:' ), false );
+
+// The hint that holds that link is quieter by its ink, never by `opacity`: opacity fades everything
+// inside the hint, and the link came out at 3.28:1 on white where WCAG 1.4.3 asks 4.5:1 (the
+// accessibility gate of 4 December 2026, on all four public forms it reads). The ink is the
+// dashboards' `--wpcpm-ink-muted`, declared on the form's root as `--wpcpm-control-border` is,
+// with the dashboards' fallback for a browser without color-mix().
+ck( 'a hint is muted by its ink, so the link inside it keeps its own color at full strength', array(
+	1 === preg_match( '#\n\.wpcpm-field__hint \{[^}]*\n\tcolor: var\( --wpcpm-ink-muted \);#', $application_css ),
+	preg_match( '#\n\.wpcpm-field__hint \{[^}]*opacity#', $application_css ),
+	1 === preg_match( '#\n\.wpcpm-application \{[^}]*\n\t--wpcpm-ink-muted: color-mix\( in srgb, currentColor 65%, transparent \);#', $application_css ),
+	1 === preg_match( '#@supports not [^{]*\{\s*\.wpcpm-application \{[^}]*\n\t\t--wpcpm-ink-muted: inherit;#', $application_css ),
+), array( true, 0, true, true ) );
 ck( 'the stylesheet, the submit guard and the script of the country field are enqueued', $GLOBALS['enqueued'], array( 'wpcpm-institution-application', 'wpcpm-forms', WPCPM_Dashboards::SWITCHER_SCRIPT ) );
 ck( 'the form is guarded against a second press', false !== strpos( $form, 'data-wpcpm-once' ), true );
 
@@ -3078,7 +3092,7 @@ echo "\n=== The confirmation link, sent again at an Administrator's press ===\n"
 // Until 1.123.26 nothing sent that link a second time, so a row past the day's limit on
 // acknowledgements, a spam-filed row put back, and an applicant who lost the email were stuck for
 // good. `acknowledge_again()` is the one way the queue sends it again: the same email the form
-// sends, through the same sender, counted against the same daily limit.
+// sends, through the same sender, counted against a daily allowance of its own.
 reset_world();
 seed_areas();
 submit( answers() );
@@ -3094,7 +3108,8 @@ ck( 'with the link that confirms the address', false !== strpos( mail_said( 0, '
 // made again carries the same link, and the one in the first email keeps working: nothing an
 // applicant who finds the first email follows is refused.
 ck( 'which is the link the first email carried, so that one keeps working', WPCPM_Institution_Application::verify_url( $row->ID ), $first_link );
-ck( 'and it counts against the day\'s limit on acknowledgements, as the first send does', WPCPM_Ceiling::count( WPCPM_Institution_Application::MAIL_KEY, DAY_IN_SECONDS ), $claimed_before + 1 );
+ck( 'the resend\'s day is the guard\'s fifty, aliased', WPCPM_Institution_Application::RESEND_PER_DAY, WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY );
+ck( 'it counts against an allowance of its own, not the form\'s, and not the address\'s', array( WPCPM_Ceiling::count( WPCPM_Institution_Application::MAIL_KEY, DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Form_Guard::manager_key( WPCPM_Institution_Application::MAIL_KEY ), DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Form_Guard::recipient_key( 'ana@example.edu' ), DAY_IN_SECONDS ) ), array( $claimed_before, 1, 1 ) );
 
 $GLOBALS['mail'] = array();
 
@@ -3102,7 +3117,37 @@ for ( $i = 0; $i < WPCPM_Institution_Application::MAIL_PER_DAY; $i++ ) {
 	WPCPM_Ceiling::claim( WPCPM_Institution_Application::MAIL_KEY, WPCPM_Institution_Application::MAIL_PER_DAY, DAY_IN_SECONDS );
 }
 
-ck( 'past the day\'s limit it is refused, and nothing is sent', array( WPCPM_Institution_Application::acknowledge_again( $row->ID ), count( $GLOBALS['mail'] ) ), array( 'ceiling', 0 ) );
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'ana@example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+ck( 'with the form\'s day spent and the address\'s too, an Administrator\'s resend still goes', array( WPCPM_Institution_Application::acknowledge_again( $row->ID ), count( $GLOBALS['mail'] ) ), array( 'sent', 1 ) );
+
+$GLOBALS['mail'] = array();
+
+$resends = array();
+
+for ( $i = WPCPM_Ceiling::count( WPCPM_Form_Guard::manager_key( WPCPM_Institution_Application::MAIL_KEY ), DAY_IN_SECONDS ); $i < WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY; $i++ ) {
+	$resends[] = WPCPM_Institution_Application::acknowledge_again( $row->ID );
+}
+
+ck( 'every resend up to its fiftieth goes', array_unique( $resends ), array( 'sent' ) );
+
+ck( 'past its own fifty it is refused, and nothing more is sent', array( WPCPM_Institution_Application::acknowledge_again( $row->ID ), count( $GLOBALS['mail'] ) ), array( 'ceiling', WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY - 2 ) );
+
+echo "\n=== One address is acknowledged three times a day ===\n";
+reset_world();
+seed_areas();
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'Repeat@Example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+$GLOBALS['mail'] = array();
+$fourth          = submit( answers( array( 'Contact Email' => 'repeat@example.edu' ) ) );
+$row             = only_row();
+
+ck( 'the fourth acknowledgement to one address in a day is not sent, the row marked as for the form\'s spent day', array( $row instanceof WP_Post, get_post_meta( $row->ID, WPCPM_Institution_Application::META_STATE, true ), in_array( 'mail-ceiling', (array) get_post_meta( $row->ID, WPCPM_Institution_Application::META_SIGNALS, true ), true ), $fourth['outcome'], in_array( 'repeat@example.edu', array_map( static function ( $m ) { return strtolower( (string) ( $m['to'] ?? '' ) ); }, $GLOBALS['mail'] ), true ), WPCPM_Ceiling::count( WPCPM_Institution_Application::MAIL_KEY, DAY_IN_SECONDS ) ), array( true, WPCPM_Institution_Application::STATE_NEW, true, 'sent-quiet', false, 0 ) );
 
 reset_world();
 submit( answers() );
@@ -3144,6 +3189,32 @@ WPCPM_Institution_Application::add_event( $row->ID, 'information requested', 3, 
 $events = get_post_meta( $row->ID, WPCPM_Institution_Application::META_EVENT );
 ck( 'a manager\'s note is kept in the history exactly as typed', end( $events )['note'], $typed );
 
+
+echo "\n-- the duplicate check past a flood (Scan release 2) ---------------------\n";
+
+// Scan release 2 (FORM-21): the address is asked of the database for one row at most, and the name compared on the
+// oldest DUPLICATE_WINDOW open applications, so a flood of open applications cannot make a sender wait. Last in the
+// suite, so the flood takes no post ID from anything above.
+reset_world();
+for ( $i = 0; $i < 60; $i++ ) {
+	$flood_id = wp_insert_post( array( 'post_type' => WPCPM_Institution_Application::POST_TYPE, 'post_status' => 'private', 'post_title' => 'Flood ' . $i ) );
+	update_post_meta( $flood_id, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_NEW );
+}
+submit( answers() );
+$GLOBALS['asked'] = array();
+submit( answers( array( 'Name' => 'A Different Name' ) ) );
+$flood_reads = array();
+foreach ( $GLOBALS['asked'] as $flood_ask ) {
+	if ( isset( $flood_ask['post_type'] ) && WPCPM_Institution_Application::POST_TYPE === $flood_ask['post_type'] ) {
+		$flood_reads[] = array( isset( $flood_ask['fields'] ) && 'ids' === $flood_ask['fields'] ? 'ids' : 'all', isset( $flood_ask['numberposts'] ) ? (int) $flood_ask['numberposts'] : 0 );
+	}
+}
+$flood_rows = stored();
+ck( 'past a flood, a second application from an address is still flagged, the address asked of the database for one row and the names read on a window alone', array(
+	get_post_meta( end( $flood_rows )->ID, WPCPM_Institution_Application::META_SIGNALS, true ),
+	in_array( array( 'ids', 1 ), $flood_reads, true ),
+	array_values( array_filter( $flood_reads, static function ( $read ) { return $read[1] < 1 || $read[1] > WPCPM_Institution_Application::DUPLICATE_WINDOW; } ) ),
+), array( array( 'duplicate' ), true, array() ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

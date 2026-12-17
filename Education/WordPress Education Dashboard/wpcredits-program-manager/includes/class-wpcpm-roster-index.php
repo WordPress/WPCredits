@@ -419,7 +419,7 @@ class WPCPM_Roster_Index {
 					'username'       => isset( $program['username'] ) ? $program['username'] : '',
 					'field_of_study' => isset( $program['field_of_study'] ) ? $program['field_of_study'] : '',
 					'tutor'          => isset( $program['tutor'] ) ? $program['tutor'] : '',
-					'reports'        => WPCPM_Mentors_Sync::is_record_id( $report ) ? array( $report ) : array(),
+					'reports'        => self::is_student_key( $report ) ? array( $report ) : array(),
 					'user_id'        => $user->ID,
 				)
 			);
@@ -522,6 +522,91 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
+	 * Write one school's roster whole, from the site's record (People release 2): for one change of one student,
+	 * once the site keeps the students' and mentors' record and no sync writes the index any more.
+	 *
+	 * The rows given are that school's rows as the record holds them now, so they are written as they are, cleaned,
+	 * and no stored row is kept over them: the `touched` rule of `write_all()` is for a sync that read the table
+	 * minutes before it writes, and there is no such read here. The read time is the time of this write. The school's
+	 * counts entry is each cohort's participation of the rows written, in cohort order, as the views' `rosters()`
+	 * counts it; a school left with no rows is taken out of the counts, as a whole rebuild leaves it out, and its
+	 * roster is written empty. The counts' read time moves to now, since it is what the abilities report as the time
+	 * the rosters were read. Every other school's option, every other counts entry and the reconciliation are left as
+	 * they are.
+	 *
+	 * `''` is the rows that name no school (`OPT_UNLINKED`): they are written whole, and no school's option and no
+	 * counts are written. A row that names another school than the one written, or a school when the rows of no
+	 * school are written, is left out: the same fence `update()` keeps on `institution`, so no caller can put a
+	 * student on another school's roster through here.
+	 *
+	 * @param mixed $institution An Institutions record ID, or '' for the rows that name no school.
+	 * @param array $rows        The school's rows in the index shape, in any key order.
+	 * @return bool Whether the option was written: false for a value that is neither a school's record ID nor ''.
+	 */
+	public static function write_one( $institution, array $rows ): bool {
+		if ( ! is_string( $institution ) ) {
+			return false;
+		}
+
+		$institution = trim( $institution );
+		$linked      = '' !== $institution;
+
+		if ( $linked && ! WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
+			return false;
+		}
+
+		$own = array();
+
+		foreach ( self::clean_rows( $rows ) as $key => $row ) {
+			if ( $linked ? self::same_record( $row['institution'], $institution ) : ! WPCPM_Mentors_Sync::is_record_id( $row['institution'] ) ) {
+				$own[ $key ] = $row;
+			}
+		}
+
+		update_option(
+			$linked ? self::option_name( $institution ) : self::OPT_UNLINKED,
+			array(
+				'v'    => self::VERSION,
+				'read' => time(),
+				'rows' => $own,
+			),
+			false
+		);
+
+		if ( ! $linked ) {
+			return true;
+		}
+
+		$counts = self::counts();
+
+		if ( array() === $own ) {
+			unset( $counts['institutions'][ $institution ] );
+		} else {
+			$cohorts = array();
+
+			foreach ( $own as $row ) {
+				$cohorts[ WPCPM_Cohort::key( $row['start'] ) ] = true;
+			}
+
+			$cohorts = array_keys( $cohorts );
+			usort( $cohorts, array( 'WPCPM_Cohort', 'compare' ) );
+
+			// Replaced in place, so the school keeps its place among the others.
+			$counts['institutions'][ $institution ] = array();
+
+			foreach ( $cohorts as $cohort ) {
+				$counts['institutions'][ $institution ][ $cohort ] = WPCPM_Cohort::participation( $own, $cohort );
+			}
+		}
+
+		$counts['read'] = time();
+
+		update_option( self::OPT_COUNTS, $counts, false );
+
+		return true;
+	}
+
+	/**
 	 * Write one institution's roster from the sync's rows, keeping what was written since the read.
 	 *
 	 * @param string $record_id Institutions record ID, well-formed.
@@ -614,7 +699,7 @@ class WPCPM_Roster_Index {
 		$row['touched'] = time();
 		$row            = self::clean( $row );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+		if ( ! self::is_student_key( $row['record_id'] ) ) {
 			return;
 		}
 
@@ -660,7 +745,7 @@ class WPCPM_Roster_Index {
 		$record_id       = trim( (string) $record_id );
 		$students_record = trim( (string) $students_record );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) || ! WPCPM_Mentors_Sync::is_record_id( $students_record ) ) {
+		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) || ! self::is_student_key( $students_record ) ) {
 			return false;
 		}
 
@@ -696,7 +781,7 @@ class WPCPM_Roster_Index {
 		// `clean()` keeps whatever `record_id` the row carried, so this only fails if the
 		// stored row was already unfindable - in which case writing it back under a key it
 		// does not name would make the index disagree with itself.
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) || 0 !== strcmp( $row['record_id'], $students_record ) ) {
+		if ( ! self::is_student_key( $row['record_id'] ) || 0 !== strcmp( $row['record_id'], $students_record ) ) {
 			return false;
 		}
 
@@ -719,7 +804,7 @@ class WPCPM_Roster_Index {
 	public static function update_unlinked( $students_record, array $changes ) {
 		$students_record = trim( (string) $students_record );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $students_record ) ) {
+		if ( ! self::is_student_key( $students_record ) ) {
 			return false;
 		}
 
@@ -809,6 +894,33 @@ class WPCPM_Roster_Index {
 	}
 
 	/**
+	 * Whether a value is a Students row's key: Airtable's `rec` and 14, or the site's own `enr` and 14.
+	 *
+	 * Only a student's key is tested here, a Students row ID or a report record ID; an
+	 * institution's key stays Airtable's alone and is tested by `is_record_id()`. A value is
+	 * tested as `is_record_id()` tests it, a scalar trimmed first, because
+	 * `WPCPM_People_Keys::is_enrollment_key()` does neither: so a rec key, padded or not,
+	 * answers exactly as it did before, and an `enr` key is taken beside it. When the keys class
+	 * is not loaded (a suite that loads this file alone), its own pattern stands in for it.
+	 *
+	 * @param mixed $value The value to test.
+	 * @return bool
+	 */
+	private static function is_student_key( $value ) {
+		if ( ! is_scalar( $value ) ) {
+			return false;
+		}
+
+		$value = trim( (string) $value );
+
+		if ( class_exists( 'WPCPM_People_Keys' ) ) {
+			return WPCPM_People_Keys::is_enrollment_key( $value );
+		}
+
+		return 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value );
+	}
+
+	/**
 	 * Clean a set of rows, re-keyed by Students record ID.
 	 *
 	 * @param array $rows Rows in any key order.
@@ -826,7 +938,7 @@ class WPCPM_Roster_Index {
 
 			// A row is keyed by its record ID; one that is not a record ID cannot be
 			// found again, joined, or inserted over, so it is not a row.
-			if ( ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+			if ( ! self::is_student_key( $row['record_id'] ) ) {
 				continue;
 			}
 
@@ -866,7 +978,7 @@ class WPCPM_Roster_Index {
 					$ids = array();
 
 					foreach ( is_array( $value ) ? $value : array() as $id ) {
-						if ( WPCPM_Mentors_Sync::is_record_id( $id ) ) {
+						if ( self::is_student_key( $id ) ) {
 							$ids[] = trim( (string) $id );
 						}
 					}

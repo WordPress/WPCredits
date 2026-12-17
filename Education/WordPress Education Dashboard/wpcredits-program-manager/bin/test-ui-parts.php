@@ -785,6 +785,18 @@ ck( 'table_open() counts no action and no joining cell as a pair; cell() marks a
 ), array( true, '<td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook">x</td>' ) );
 // Task 18d: a run of words that never breaks inside itself (a date in a range that may break between its dates).
 ck( 'whole(): one span with the part\'s class, its words escaped', WPCPM_UI::whole( '2026-12-01 <b>' ), '<span class="wpcpm-ui-whole">2026-12-01 &lt;b&gt;</span>' );
+// with_commands(): WordPress's wptexturize turns a double hyphen in a page's text into a dash, so a command the plugin
+// names in a sentence goes in <code>, which wptexturize leaves alone; the sentence is escaped, and a full stop after the
+// command stays outside it.
+ck( 'with_commands(): each wp wpcredits command in <code>, the sentence escaped, a full stop outside', array(
+	WPCPM_UI::with_commands( 'Remove the stale one with wp wpcredits people_fill --remove=<key>.' ),
+	WPCPM_UI::with_commands( 'Run wp wpcredits people_owed, then wp wpcredits people_fill --group=a --dry-run <b>now</b>' ),
+	WPCPM_UI::with_commands( 'No command here & nothing to wrap.' ),
+), array(
+	'Remove the stale one with <code class="wpcpm-ui-command">wp wpcredits people_fill --remove=&lt;key&gt;</code>.',
+	'Run <code class="wpcpm-ui-command">wp wpcredits people_owed</code>, then <code class="wpcpm-ui-command">wp wpcredits people_fill --group=a --dry-run</code> &lt;b&gt;now&lt;/b&gt;',
+	'No command here &amp; nothing to wrap.',
+) );
 
 // Task 17, fix round 1: a wide table's row header names its row; a key and value table's label cell is as it was.
 $t17_row = array( 'key' => 'name', 'label' => 'Name', 'kind' => 'text', 'width' => '', 'header' => 'row' );
@@ -918,11 +930,15 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	// the head's one small control in the Viewing as control's classes, its label and a quiet link; Find is a row of fields,
 	// as the Students view's filter bar (fix round 1, V1).
 	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-viewing', 'wpcpm-ui-viewing__label' ),
+	// The Mentors view (task B11): its Find and Show bar, a row of fields as the Talks view's, written by hand as its entry says.
+	'includes/modules/class-wpcpm-mentors-view.php'             => array( 'wpcpm-ui-bar' ),
 	// Institution Dashboard, Task 18: Semester reports is the view's content, a block with no head (M22); the report's document, as it prints, in a block that lets a long word break.
 	'includes/modules/class-wpcpm-semester-report-screen.php'   => array( 'wpcpm-ui-block', 'wpcpm-ui-doc' ),
 	'includes/modules/class-wpcpm-sponsor-application.php'      => array( 'wpcpm-ui-logo', 'wpcpm-ui-logo--white', 'wpcpm-ui-logo__caption', 'wpcpm-ui-logo__img', 'wpcpm-ui-logos' ),
 	'includes/modules/class-wpcpm-sponsor-event-list.php'       => array( 'wpcpm-ui-block' ), // Institution Dashboard, Task 22: the Events view's content, a block with no head.
 	'includes/modules/class-wpcpm-sponsor-offer-review.php'     => array( 'wpcpm-ui-code' ),
+	// People release 2: the Students view's bar is the one div the filter and the search sit in, as the Mentors view's (the part prints neither).
+	'includes/modules/class-wpcpm-students-view.php'            => array( 'wpcpm-ui-bar' ),
 ) );
 
 
@@ -966,9 +982,9 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // table (a data table's cell) and the head's title (the layout harness faults without it, Task 22b), and the Talks card's
 // school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Talks view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
-ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card and the Talks view alone', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses) and the mentor card (a student\'s name) alone', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-administrators-cards.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-administrators-cards.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed

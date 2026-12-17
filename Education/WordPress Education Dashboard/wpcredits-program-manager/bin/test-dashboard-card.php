@@ -710,7 +710,7 @@ $drawers  = array(
 	'class-wpcpm-sponsor-profile.php'        => 1,
 	'class-wpcpm-sponsors-dashboard.php'     => 1,
 	'class-wpcpm-sponsor-agreement-card.php' => 1,
-	'class-wpcpm-administrators-cards.php'   => 20,
+	'class-wpcpm-administrators-cards.php'   => 21,
 );
 $drawn    = array();
 $expected = array();
@@ -727,7 +727,7 @@ foreach ( $drawers as $file => $cards ) {
 		'by hand' => 0,
 	);
 }
-ck( 'the thirty-two cards of both pages open and close the shell, and none prints a piece of it by hand', $drawn, $expected );
+ck( 'the thirty-three cards of both pages open and close the shell, and none prints a piece of it by hand', $drawn, $expected );
 // Offer more, the interests card, left the Sponsor Dashboard in 1.123.22: its class draws no card.
 ck( 'the interests class draws no card any more', substr_count( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-interests.php' ), 'WPCPM_Dashboard_Card::' ), 0 );
 $administrator_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-cards.php' );

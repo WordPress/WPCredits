@@ -177,8 +177,23 @@ function wp_insert_post( $a, $error = false ) {
 	// One second apart, in the order they were written, so "oldest first" is a question the
 	// stub can actually answer and a test can move a row's date to disturb.
 	$post->post_date_gmt           = gmdate( 'Y-m-d H:i:s', 1756000000 + $post->ID );
+	// A date the caller gives is the post's, as core keeps it.
+	if ( ! empty( $a['post_date_gmt'] ) ) {
+		$post->post_date_gmt = (string) $a['post_date_gmt'];
+	}
 	$GLOBALS['posts'][ $post->ID ] = $post;
 	return $post->ID;
+}
+
+// As core's update: the fields given set on the post already there, unslashed as the insert unslashes them; its ID,
+// or 0 for none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $postarr[ $field ] ); }
+	}
+	return $id;
 }
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
 function get_post_time( $f, $gmt = false, $post = null, $translate = false ) { return strtotime( $post->post_date_gmt . ' UTC' ); }
@@ -219,7 +234,8 @@ function meta_matches( $post_id, array $query ) {
 				if ( 0 === strcasecmp( (string) $value, (string) $candidate ) ) { $match = true; break; }
 			}
 		} else {
-			$match = 0 === strcasecmp( (string) $value, (string) $clause['value'] );
+			// The collation ignores letter case and trailing spaces alike (PAD SPACE).
+			$match = 0 === strcasecmp( rtrim( (string) $value, ' ' ), rtrim( (string) $clause['value'], ' ' ) );
 		}
 		if ( ! $match ) { return false; }
 	}
@@ -694,7 +710,7 @@ $GLOBALS['back']        = 'https://example.test/institution-dashboard/?wpcpm_ins
 
 echo "=== The store holds three kinds and one open row per student ===\n";
 
-ck( 'the three kinds exist from the day the store does, and a school\'s details request is the fourth', WPCPM_Institution_Request::kinds(), array( 'add', 'mentor', 'format', 'details' ) );
+ck( 'the three kinds exist from the day the store does, a school\'s details request is the fourth, and a request about the students a list held back the last', WPCPM_Institution_Request::kinds(), array( 'add', 'mentor', 'format', 'details', 'held' ) );
 ck( 'and four states: a school may withdraw what it asked', WPCPM_Institution_Request::states(), array( 'open', 'done', 'declined', 'withdrawn' ) );
 ck( 'all three closed states are terminal', WPCPM_Institution_Request::transitions(), array(
 	'open'      => array( 'done', 'declined', 'withdrawn' ),
@@ -3244,6 +3260,461 @@ unset( $GLOBALS['faithful_nonces'] );
 $GLOBALS['uid'] = 1;
 
 
+
+echo "\n=== A school's requests once the site keeps the record ===\n";
+
+// The record's keys, the school's list and its rows' states are the real classes; the mode is stood in, read from
+// `WPCPM_People::$site`, while the suite loads no class of the record.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-import.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-create.php';
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static $site = false;
+		public static function on_site(): bool { return self::$site; }
+	}
+}
+
+/**
+ * A method of the request class asked by name, or 'no such method' while the class has none, so a check written before
+ * its method fails as a check and not as the end of the suite.
+ *
+ * @param string $method The method.
+ * @param mixed  ...$args What it is given.
+ * @return mixed
+ */
+function req_ask( $method, ...$args ) {
+	return is_callable( array( 'WPCPM_Institution_Request', $method ) ) ? call_user_func_array( array( 'WPCPM_Institution_Request', $method ), $args ) : 'no such method';
+}
+/** A refusal as its code and sentence, or what was answered when it was not one. */
+function req_refusal( $answer ) {
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
+}
+
+$SCH        = 'recSCH00000000001';
+$SCH_OTHER  = 'recSCH00000000002';
+$was_member = $GLOBALS['users'][7];
+$GLOBALS['users'][7] = new WP_User( 7, 'Ana Member', 'ana.member@example.org', array( 'subscriber' ) );
+$GLOBALS['memberships'][7] = array( $SCH );
+$GLOBALS['settled'][]      = $SCH;
+
+// The add request by an enrollment's key, padded as a stored value may be.
+$add_id = WPCPM_Institution_Request::raise( 'add', $SCH, ' enrSITE0000000001 ', 7 );
+ck( 'an add request takes an enrollment\'s key, trimmed, as its student', array( is_int( $add_id ), is_int( $add_id ) ? get_post_meta( $add_id, '_wpcpm_req_student', true ) : req_refusal( $add_id ) ), array( true, 'enrSITE0000000001' ) );
+ck( 'a second for the same enrollment is refused as one already open, and the open one is found by its key', array( req_refusal( WPCPM_Institution_Request::raise( 'add', $SCH, 'enrSITE0000000001', 7 ) )[0] ?? null, WPCPM_Institution_Request::open_for( 'add', $SCH, 'enrSITE0000000001' ) === $add_id ), array( 'wpcpm_request_open', true ) );
+ck( 'an institution\'s key that is an enrollment\'s is refused', req_refusal( WPCPM_Institution_Request::raise( 'add', 'enrSITE0000000001', 'enrSITE0000000002', 7 ) )[0] ?? null, 'wpcpm_request_institution' );
+ck( 'a request about a list is not raised through the door of a student\'s', req_refusal( WPCPM_Institution_Request::raise( 'held', $SCH, 'enrSITE0000000002', 7 ) ), array( 'wpcpm_request_kind', 'A request about the students a list held back is raised by the import, and not here.' ) );
+ck( 'the kind is called for what it asks', WPCPM_Institution_Request::kind_label( 'held' ), 'Students not enrolled from a list' );
+
+// The school's list 41, as a slice on the site leaves it: one row enrolled, two held, one the store refused.
+$list_post              = new WP_Post();
+$list_post->ID          = 41;
+$list_post->post_type   = WPCPM_Institution_Import::POST_TYPE;
+$list_post->post_status = 'private';
+$list_post->post_author = 7;
+$GLOBALS['posts'][41]   = $list_post;
+$list_rows              = array(
+	array( 'line' => 2, 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org', 'email_key' => 'zdzblo@example.org', 'verdict' => 'ok', 'manager_reason' => '', 'state' => 'created', 'record_id' => 'enrSITE0000000001', 'enrollment' => 'enrSITE0000000001' ),
+	array( 'line' => 3, 'name' => 'Pădure Înaltă', 'email' => 'padure@example.org', 'email_key' => 'padure@example.org', 'verdict' => 'ok', 'held' => true, 'manager_reason' => 'mentor record', 'state' => 'held', 'record_id' => '' ),
+	array( 'line' => 4, 'name' => 'الواحة الخضراء', 'email' => '', 'email_key' => 'wahat@example.org', 'verdict' => 'ok', 'held' => true, 'manager_reason' => 'registration', 'state' => 'held', 'record_id' => '' ),
+	array( 'line' => 5, 'name' => '架空 花子', 'email' => 'hanako@example.org', 'email_key' => 'hanako@example.org', 'verdict' => 'ok', 'manager_reason' => '', 'state' => 'failed', 'record_id' => '', 'enrollment' => 'enrSITE0000000005', 'error' => 'The site could not enroll this student. An Administrator can see why.', 'refusal' => 'wpcpm_enr_write' ),
+);
+update_post_meta( 41, WPCPM_Institution_Import::META_INSTITUTION, $SCH );
+update_post_meta( 41, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_DONE );
+update_post_meta( 41, WPCPM_Institution_Import::META_ROWS, $list_rows );
+$list_people = array( 'Źdźbło Łąkowe', 'Pădure Înaltă', 'الواحة الخضراء', '架空 花子', 'zdzblo@example.org', 'padure@example.org', 'wahat@example.org', 'hanako@example.org' );
+
+/** Every request post and its meta, every history row, and every option and kept value, as one string. */
+function req_written() {
+	$requests = array();
+	foreach ( $GLOBALS['posts'] as $id => $post ) {
+		if ( in_array( $post->post_type, array( 'wpcpm_inst_request', 'wpcpm_audit_entry' ), true ) ) {
+			$requests[ $id ] = array( (array) $post, $GLOBALS['pmeta'][ $id ] ?? array() );
+		}
+	}
+	return serialize( array( $requests, $GLOBALS['opts'], $GLOBALS['umeta'], $GLOBALS['flash'] ?? array() ) );
+}
+/** Which of the list's names and addresses a string holds. */
+function req_people_in( $text ) {
+	global $list_people;
+	return array_values( array_filter( $list_people, static function ( $one ) use ( $text ) { return false !== strpos( (string) $text, $one ); } ) );
+}
+
+$written_before = req_written();
+$req_count      = count( stored() );
+$refusals       = array(
+	'institution' => req_refusal( req_ask( 'raise_held', 'enrSITE0000000001', 41, 3, 7 ) ),
+	'other list'  => req_refusal( req_ask( 'raise_held', $SCH_OTHER, 41, 3, 7 ) ),
+	'no list'     => req_refusal( req_ask( 'raise_held', $SCH, 4100, 3, 7 ) ),
+	'no one'      => req_refusal( req_ask( 'raise_held', $SCH, 41, 0, 7 ) ),
+);
+ck( 'a request about a list refuses an institution that is no record, a list of another school or none, and a count below one, each in its sentence, writing nothing', array( $refusals, count( stored() ) - $req_count, req_written() === $written_before ), array(
+	array(
+		'institution' => array( 'wpcpm_request_institution', 'A request needs the institution it is for.' ),
+		'other list'  => array( 'wpcpm_request_batch', 'A request about a list needs the list it is about.' ),
+		'no list'     => array( 'wpcpm_request_batch', 'A request about a list needs the list it is about.' ),
+		'no one'      => array( 'wpcpm_request_count', 'A request about a list needs one or more students it held back.' ),
+	),
+	0,
+	true,
+) );
+
+$held_id = req_ask( 'raise_held', $SCH, 41, 3, 7, 'member' );
+ck( 'raised: one request of the kind, about the school and no student, open, by account 7, holding the list\'s number', is_int( $held_id ) ? array( stored()[ $held_id ], get_post_meta( $held_id, '_wpcpm_req_batch', true ) ) : $held_id, array( array( 'kind' => 'held', 'institution' => $SCH, 'student' => '', 'state' => 'open', 'note' => '', 'actor' => 7 ), 41 ) );
+$held_log = is_int( $held_id ) ? log_for( $SCH )[0] : array();
+ck( 'its title names the kind, the list and the school, and nobody on it', is_int( $held_id ) ? $GLOBALS['posts'][ $held_id ]->post_title : $held_id, 'Students not enrolled from a list: list 41 at recSCH00000000001' );
+ck( 'its history row: raised about the school, the list and its count, in a sentence naming nobody', array( $held_log['kind'] ?? null, $held_log['subject'] ?? null, $held_log['data']['batch'] ?? null, $held_log['data']['count'] ?? null, $held_log['data']['kind'] ?? null, $held_log['message'] ?? null ), array( 'request_raised', $SCH, 41, 3, 'held', 'Students not enrolled from a list. Raised by the institution and waiting for an Administrator.' ) );
+$req_count = count( stored() );
+$again     = req_refusal( req_ask( 'raise_held', $SCH, 41, 2, 7 ) );
+ck( 'a second request about the same list is refused, and nothing written', array( $again, count( stored() ) - $req_count ), array( array( 'wpcpm_request_open', 'There is already a request about this list.' ), 0 ) );
+ck( 'the list\'s request is found by its number, open or at all; another list has none', array( req_ask( 'held_for_batch', 41 ), req_ask( 'held_for_batch', 41, true ), req_ask( 'held_for_batch', 42 ), req_ask( 'held_for_batch', 42, true ) ), array( $held_id, $held_id, 0, 0 ) );
+
+$held_facts = is_int( $held_id ) ? WPCPM_Institution_Request::facts( $held_id ) : array();
+ck( 'its facts: the list, its rows held and failed now, and no student', array( $held_facts['kind_label'] ?? null, $held_facts['batch'] ?? null, $held_facts['held'] ?? null, $held_facts['failed'] ?? null, $held_facts['student'] ?? null, $held_facts['student_name'] ?? null ), array( 'Students not enrolled from a list', 41, 2, 1, '', '' ) );
+ck( 'and no name and no address of the list are in them', req_people_in( serialize( $held_facts ) ), array() );
+
+// What an Administrator reads, and nobody else.
+$held_html = is_int( $held_id ) ? req_drawn( 1, $held_id, 'administrator' ) : '';
+$held_x    = req_doc( $held_html );
+$held_cells = array();
+foreach ( $held_x->query( '//table//tr' ) as $tr ) {
+	$line = array();
+	foreach ( $held_x->query( './th|./td', $tr ) as $cell ) {
+		$line[] = $cell->textContent;
+	}
+	$held_cells[] = $line;
+}
+ck( 'an Administrator reads the counts and who raised it, then what to write to the school, as the parts\' intro lines', array_map( static function ( $p ) { return array( $p->getAttribute( 'class' ), $p->textContent ); }, iterator_to_array( $held_x->query( '//p[contains(@class,"wpcpm-ui-intro")]' ) ) ), array(
+	array( 'wpcpm-ui-intro', 'Held: 2. Could not be enrolled: 1. Raised by Ana Member.' ),
+	array( 'wpcpm-ui-intro wpcpm-ui-intro--muted', 'Write to the school about these students without saying why each was not enrolled. Closing the row here only says the queue has dealt with it.' ),
+) );
+ck( 'then the parts\' table, labelled by the card\'s title and the counts line: Line, Student, Email address and Why, each held row and then each failed row', array(
+	has( $held_html, '<p class="wpcpm-ui-intro" id="wpcpm-request-' . $held_id . '-held">' ),
+	has( $held_html, '<table class="wpcpm-ui-table wpcpm-ui-table--pairs-4" role="table" aria-labelledby="wpcpm-requests-title wpcpm-request-' . $held_id . '-held"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" class="wpcpm-ui-cell--num">Line</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">Student</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--token">Email address</th><th scope="col" role="columnheader" class="wpcpm-ui-cell--text">Why</th></tr></thead><tbody role="rowgroup">' ),
+	$held_cells,
+), array( true, true, array(
+	array( 'Line', 'Student', 'Email address', 'Why' ),
+	array( '3', 'Pădure Înaltă', 'padure@example.org', 'A mentor record holds this address' ),
+	array( '4', 'الواحة الخضراء', 'wahat@example.org', 'A registration is waiting for this address' ),
+	array( '5', '架空 花子', 'hanako@example.org', 'The site could not enroll this student. An Administrator can see why. (wpcpm_enr_write)' ),
+) ) );
+ck( 'the names and addresses byte for byte, as cells of the parts, and the Decide area after the table', array(
+	has( $held_html, '<td class="wpcpm-ui-cell--text" role="cell" data-label="Student">الواحة الخضراء</td><td class="wpcpm-ui-cell--token" role="cell" data-label="Email address">wahat@example.org</td>' ),
+	has( $held_html, '<td class="wpcpm-ui-cell--num" role="cell" data-label="Line">5</td><td class="wpcpm-ui-cell--text" role="cell" data-label="Student">架空 花子</td>' ),
+	false !== strpos( $held_html, '</table>' ) && strpos( $held_html, '</table>' ) < (int) strpos( $held_html, 'id="wpcpm-decide-req-' . $held_id . '"' ),
+	req_buttons( $held_x, '//div[@id="wpcpm-decide-req-' . $held_id . '"]//button[not(@type="button")]' ),
+), array( true, true, true, array( 'primary: Mark the request as handled', 'danger: Decline the request' ) ) );
+
+// Each reason in its words, and a reason the site does not know as not recorded.
+$reasons = array( 'enrollment elsewhere', 'username on a record', 'registration', 'mentor record', 'account on this site', 'enrollment here, not on the roster', 'something new' );
+$why_rows = array();
+foreach ( $reasons as $n => $reason ) {
+	$why_rows[] = array( 'line' => 10 + $n, 'name' => 'Invented Reason ' . $n, 'email' => 'reason' . $n . '@example.org', 'email_key' => 'reason' . $n . '@example.org', 'held' => true, 'manager_reason' => $reason, 'state' => 'held', 'record_id' => '' );
+}
+update_post_meta( 41, WPCPM_Institution_Import::META_ROWS, $why_rows );
+$why_x = req_doc( is_int( $held_id ) ? req_drawn( 1, $held_id, 'administrator' ) : '' );
+ck( 'the six reasons in their words, and any other as not recorded', array_map( static function ( $td ) { return $td->textContent; }, iterator_to_array( $why_x->query( '//td[@data-label="Why"]' ) ) ), array(
+	'Enrolled elsewhere, or at no school',
+	'Their WordPress.org username is on another student\'s record',
+	'A registration is waiting for this address',
+	'A mentor record holds this address',
+	'An account on the Education Directory holds this address',
+	'Enrolled at this school, but not on its roster',
+	'Not recorded',
+) );
+update_post_meta( 41, WPCPM_Institution_Import::META_ROWS, $list_rows );
+
+ck( 'a member of the school reads nothing of it, nor an account that may not manage the program', array( is_int( $held_id ) ? req_drawn( 7, $held_id, 'administrator' ) : $held_id, is_int( $held_id ) ? req_drawn( 9, $held_id, 'administrator' ) : $held_id, is_int( $held_id ) ? req_drawn( 7, $held_id, '' ) : $held_id ), array( '', '', '' ) );
+ck( 'nothing the request wrote, the history rows, the options and the kept values, holds a name or an address of the list', req_people_in( req_written() ), array() );
+
+// The list gone (purged, or deleted): the table's place says so, and the request can still be closed.
+$kept_list = array( $GLOBALS['posts'][41], $GLOBALS['pmeta'][41] );
+unset( $GLOBALS['posts'][41], $GLOBALS['pmeta'][41] );
+$gone_html  = is_int( $held_id ) ? req_drawn( 1, $held_id, 'administrator' ) : '';
+$gone_facts = is_int( $held_id ) ? WPCPM_Institution_Request::facts( $held_id ) : array();
+ck( 'with the list no longer kept, the parts\' empty line in the table\'s place, the counts at none, and the Decide area still drawn', array( has( $gone_html, '<p class="wpcpm-ui-list__empty">The list is no longer kept on the site.</p>' ), has( $gone_html, '<table' ), has( $gone_html, 'Held: 0. Could not be enrolled: 0. Raised by Ana Member.' ), has( $gone_html, 'id="wpcpm-decide-req-' . $held_id . '"' ), $gone_facts['held'] ?? null, $gone_facts['failed'] ?? null ), array( true, false, true, true, 0, 0 ) );
+list( $GLOBALS['posts'][41], $GLOBALS['pmeta'][41] ) = $kept_list;
+
+// Closed, it is found by its number and not as open, and a request about the list is still refused.
+if ( is_int( $held_id ) ) {
+	WPCPM_Institution_Request::settle( $held_id, 'done', '', 1 );
+}
+ck( 'closed as handled: found by its number, not as open, and a request about the list is still refused', array( req_ask( 'held_for_batch', 41 ), req_ask( 'held_for_batch', 41, true ), req_refusal( req_ask( 'raise_held', $SCH, 41, 1, 7 ) )[0] ?? null ), array( $held_id, 0, 'wpcpm_request_open' ) );
+
+echo "\n=== A list's request comes back when the list holds back more, and sorts before its students ===\n";
+
+/**
+ * One of the school's lists at a number, as a slice on the site leaves it.
+ *
+ * @param int   $id        Its post ID.
+ * @param array $rows      Its rows.
+ * @param int   $confirmed When it was confirmed, or 0 for no stamp.
+ */
+function req_list( $id, array $rows, $confirmed = 0 ) {
+	global $SCH;
+	$post              = new WP_Post();
+	$post->ID          = (int) $id;
+	$post->post_type   = WPCPM_Institution_Import::POST_TYPE;
+	$post->post_status = 'private';
+	$post->post_author = 7;
+	$GLOBALS['posts'][ (int) $id ] = $post;
+	update_post_meta( $id, WPCPM_Institution_Import::META_INSTITUTION, $SCH );
+	update_post_meta( $id, WPCPM_Institution_Import::META_STATE, WPCPM_Institution_Import::STATE_CREATING );
+	update_post_meta( $id, WPCPM_Institution_Import::META_ROWS, $rows );
+	if ( $confirmed > 0 ) {
+		update_post_meta( $id, '_wpcpm_batch_confirmed_at', (int) $confirmed );
+	}
+}
+/** One row of a list, in a state. */
+function req_row( $line, $state, array $over = array() ) {
+	$row = array( 'line' => $line, 'name' => 'Invented Row ' . $line, 'email' => 'row' . $line . '@example.org', 'email_key' => 'row' . $line . '@example.org', 'verdict' => 'ok', 'manager_reason' => 'held' === $state ? 'registration' : '', 'state' => $state, 'record_id' => '' );
+	if ( 'failed' === $state ) {
+		$row['error']   = 'The site could not enroll this student. An Administrator can see why.';
+		$row['refusal'] = 'wpcpm_enr_write';
+	}
+	return array_merge( $row, $over );
+}
+/** The request posts about one list. */
+function req_about( $batch ) {
+	return array_values( array_filter( array_keys( stored() ), static function ( $id ) use ( $batch ) { return 'held' === get_post_meta( $id, '_wpcpm_req_kind', true ) && (int) $batch === (int) get_post_meta( $id, '_wpcpm_req_batch', true ); } ) );
+}
+
+// A list that holds back more after its request was closed: a first slice holds one row back and raises the request;
+// an Administrator closes it; a later slice holds one more back and fails one. The school reads that an Administrator
+// has been told of each.
+req_list( 51, array( req_row( 2, 'created', array( 'record_id' => 'enrROWS0000000002' ) ), req_row( 3, 'held' ), req_row( 4, 'pending' ), req_row( 5, 'pending' ) ), 1755000000 );
+$first_51 = req_ask( 'raise_held', $SCH, 51, 1, 7, 'member' );
+if ( is_int( $first_51 ) ) {
+	WPCPM_Institution_Request::settle( $first_51, 'done', '', 1 );
+}
+ck( 'closed, the request keeps how many of its list\'s rows were held or failed at that moment', is_int( $first_51 ) ? get_post_meta( $first_51, '_wpcpm_req_seen', true ) : $first_51, 1 );
+$before_tick = req_written();
+ck( 'a slice or a tick whose list holds back no more is refused, and nothing is written', array( req_refusal( req_ask( 'raise_held', $SCH, 51, 1, 7 ) )[0] ?? null, req_written() === $before_tick ), array( 'wpcpm_request_open', true ) );
+update_post_meta( 51, WPCPM_Institution_Import::META_ROWS, array( req_row( 2, 'created', array( 'record_id' => 'enrROWS0000000002' ) ), req_row( 3, 'held' ), req_row( 4, 'held', array( 'manager_reason' => 'mentor record' ) ), req_row( 5, 'failed' ) ) );
+$second_51 = req_ask( 'raise_held', $SCH, 51, 3, 7, 'member' );
+$twin_51   = req_refusal( req_ask( 'raise_held', $SCH, 51, 3, 7, 'member' ) );
+ck( 'the list then holds back more than was seen: a second request about it is raised, and asked again at once it is refused, so one is open', array( is_int( $second_51 ), $twin_51[0] ?? null, req_ask( 'held_for_batch', 51, true ) === $second_51, count( req_about( 51 ) ) ), array( true, 'wpcpm_request_open', true, 2 ) );
+$second_x = req_doc( is_int( $second_51 ) ? req_drawn( 1, $second_51, 'administrator' ) : '' );
+ck( 'its table draws all three rows, the one seen before among them', array_map( static function ( $td ) { return $td->textContent; }, iterator_to_array( $second_x->query( '//td[@data-label="Line"]' ) ) ), array( '3', '4', '5' ) );
+ck( 'the first request is dated at the list\'s confirmation, the second at its own raising', array( is_int( $first_51 ) ? $GLOBALS['posts'][ $first_51 ]->post_date_gmt : null, is_int( $second_51 ) && $GLOBALS['posts'][ $second_51 ]->post_date_gmt !== gmdate( 'Y-m-d H:i:s', 1755000000 ) ), array( gmdate( 'Y-m-d H:i:s', 1755000000 ), true ) );
+if ( is_int( $second_51 ) ) {
+	WPCPM_Institution_Request::settle( $second_51, 'declined', '', 1 );
+}
+$before_tick = req_written();
+ck( 'closed in its turn, it keeps three, and a tick of the finished list raises nothing', array( is_int( $second_51 ) ? get_post_meta( $second_51, '_wpcpm_req_seen', true ) : $second_51, req_refusal( req_ask( 'raise_held', $SCH, 51, 3, 7 ) )[0] ?? null, req_written() === $before_tick ), array( 3, 'wpcpm_request_open', true ) );
+
+// The tally a later raise is compared with is the list's own count, not the count its caller hands in.
+req_list( 59, array( req_row( 2, 'held' ) ) );
+$own_59 = req_ask( 'raise_held', $SCH, 59, 1, 7 );
+if ( is_int( $own_59 ) ) {
+	WPCPM_Institution_Request::settle( $own_59, 'done', '', 1 );
+}
+ck( 'a later ask that hands in a larger count, the list unchanged, is refused', req_refusal( req_ask( 'raise_held', $SCH, 59, 5, 7 ) )[0] ?? null, 'wpcpm_request_open' );
+
+// Raised again only against the highest tally any closed request of the list kept, whichever is last by date: the
+// site's clock may date an earlier request after a later one.
+req_list( 60, array( req_row( 2, 'held' ) ) );
+$early_60 = req_ask( 'raise_held', $SCH, 60, 1, 7 );
+if ( is_int( $early_60 ) ) {
+	WPCPM_Institution_Request::settle( $early_60, 'done', '', 1 );
+}
+update_post_meta( 60, WPCPM_Institution_Import::META_ROWS, array( req_row( 2, 'held' ), req_row( 3, 'held' ), req_row( 4, 'failed' ) ) );
+$later_60 = req_ask( 'raise_held', $SCH, 60, 3, 7 );
+if ( is_int( $later_60 ) ) {
+	WPCPM_Institution_Request::settle( $later_60, 'done', '', 1 );
+}
+if ( is_int( $early_60 ) ) {
+	$GLOBALS['posts'][ $early_60 ]->post_date_gmt = '2030-01-01 00:00:00';
+}
+ck( 'the first request dated after the second, a slice with nothing new raises nothing', array( is_int( $later_60 ), req_refusal( req_ask( 'raise_held', $SCH, 60, 3, 7 ) )[0] ?? null ), array( true, 'wpcpm_request_open' ) );
+
+/**
+ * Press Mark as handled or Decline on a request from the dashboard, as Administrator 1, with the number of rows its
+ * page drew (null: none posted).
+ *
+ * @param int         $post_id The request.
+ * @param string      $state   done or declined.
+ * @param string|null $drawn   What the form posts as drawn.
+ * @return array How the press ended, and the outcome it left.
+ */
+function req_press( $post_id, $state, $drawn ) {
+	$GLOBALS['uid'] = 1;
+	clear_flash( 1 );
+	$_POST = array(
+		'request'            => (int) $post_id,
+		'state'              => $state,
+		'wpcpm_request_note' => '',
+		'wpcpm_return'       => 'dashboard',
+		'wpcpm_return_to'    => 'requests',
+	);
+	if ( null !== $drawn ) {
+		$_POST['wpcpm_request_drawn'] = $drawn;
+	}
+	$went  = run( 'handle_resolve' );
+	$_POST = array();
+	return array( $went, $GLOBALS['umeta'][1]['wpcpm_flash']['institutions'] ?? null );
+}
+/** The number of rows a request's page posts as drawn, or null when its form holds no such field. */
+function req_drawn_number( $html ) {
+	return preg_match( '#<input type="hidden" name="wpcpm_request_drawn" value="([^"]*)" />#', (string) $html, $m ) ? $m[1] : null;
+}
+/** A request's meta and the history rows of the school, for "nothing was written". */
+function req_state_of( $post_id ) {
+	global $SCH;
+	return serialize( array( $GLOBALS['pmeta'][ $post_id ] ?? array(), count( log_for( $SCH ) ) ) );
+}
+
+ck( 'the outcome of a press refused for rows drawn since, in its words', WPCPM_Institution_Request::messages()['request-held-more'] ?? null, array( 'error', 'More students of this list were held back or could not be enrolled since this page was drawn. The request lists them now. Read them, then decide.' ) );
+
+// A list that held one row, whose page drew it; the list then finishes, holding one more back and failing one, while
+// the request is open; the Administrator presses on the page they read.
+req_list( 56, array( req_row( 2, 'created', array( 'record_id' => 'enrROWS0000000056' ) ), req_row( 3, 'held' ), req_row( 4, 'pending' ), req_row( 5, 'pending' ) ), 1755000000 );
+$press_56 = req_ask( 'raise_held', $SCH, 56, 1, 7 );
+$page_56  = is_int( $press_56 ) ? req_drawn( 1, $press_56, 'administrator' ) : '';
+update_post_meta( 56, WPCPM_Institution_Import::META_ROWS, array( req_row( 2, 'created', array( 'record_id' => 'enrROWS0000000056' ) ), req_row( 3, 'held' ), req_row( 4, 'held' ), req_row( 5, 'failed' ) ) );
+ck( 'the page posts the number of rows it drew; the finishing slice is refused by the open request', array( req_drawn_number( $page_56 ), req_refusal( req_ask( 'raise_held', $SCH, 56, 3, 7 ) )[0] ?? null ), array( '1', 'wpcpm_request_open' ) );
+$kept_56 = is_int( $press_56 ) ? req_state_of( $press_56 ) : '';
+$went_56 = is_int( $press_56 ) ? req_press( $press_56, 'done', req_drawn_number( $page_56 ) ) : array();
+ck( 'Mark as handled from the page that drew one row is refused: the request stays open, nothing is written, and the outcome says why', array( $went_56, stored()[ $press_56 ]['state'] ?? null, is_int( $press_56 ) && req_state_of( $press_56 ) === $kept_56 ), array( array( 'redirect:https://example.test/administrator-dashboard/#wpcpm-requests', 'request-held-more' ), 'open', true ) );
+$again_56 = is_int( $press_56 ) ? req_drawn( 1, $press_56, 'administrator' ) : '';
+ck( 'drawn again, the page draws all three rows and posts three', array( substr_count( $again_56, 'data-label="Line"' ), req_drawn_number( $again_56 ) ), array( 3, '3' ) );
+$closed_56 = is_int( $press_56 ) ? req_press( $press_56, 'done', req_drawn_number( $again_56 ) ) : array();
+ck( 'pressed from that page it closes, keeping three, and a tick after it raises nothing', array( $closed_56[1] ?? null, stored()[ $press_56 ]['state'] ?? null, is_int( $press_56 ) ? get_post_meta( $press_56, '_wpcpm_req_seen', true ) : null, req_refusal( req_ask( 'raise_held', $SCH, 56, 3, 7 ) )[0] ?? null ), array( 'request-done', 'done', 3, 'wpcpm_request_open' ) );
+
+// Decline is held to the same, and a press that names no number, a word, or more rows than the list has, is read as
+// one that drew none.
+req_list( 57, array( req_row( 2, 'held' ), req_row( 3, 'failed' ) ) );
+$press_57 = req_ask( 'raise_held', $SCH, 57, 2, 7 );
+$refused_57 = array();
+foreach ( array( 'declined one' => array( 'declined', '1' ), 'none posted' => array( 'done', null ), 'a word' => array( 'done', 'all' ), 'too many' => array( 'done', '9' ) ) as $how => $press ) {
+	$refused_57[ $how ] = is_int( $press_57 ) ? req_press( $press_57, $press[0], $press[1] )[1] : null;
+}
+ck( 'Decline from a page that drew fewer rows, and a press with no number, a word, or more rows than the list has, are refused alike', array( $refused_57, stored()[ $press_57 ]['state'] ?? null ), array( array( 'declined one' => 'request-held-more', 'none posted' => 'request-held-more', 'a word' => 'request-held-more', 'too many' => 'request-held-more' ), 'open' ) );
+
+// A list no longer kept: its request closes as today.
+req_list( 58, array( req_row( 2, 'held' ) ) );
+$press_58 = req_ask( 'raise_held', $SCH, 58, 1, 7 );
+unset( $GLOBALS['posts'][58], $GLOBALS['pmeta'][58] );
+ck( 'the request of a list no longer kept closes as today', is_int( $press_58 ) ? req_press( $press_58, 'done', null )[1] : null, 'request-done' );
+
+// The other kinds post nothing new, and their close writes what it wrote before.
+$kinds_close = array();
+foreach ( array( 'add' => 'enrCLOS0000000001', 'mentor' => 'recCLOS0000000002', 'format' => 'recCLOS0000000003' ) as $close_kind => $close_student ) {
+	$close_id    = seed_open( $close_kind, $SCH, $close_student );
+	$close_page  = req_drawn( 1, $close_id, 'administrator' );
+	$close_rows  = count( log_for( $SCH ) );
+	$close_press = req_press( $close_id, 'done', null );
+	$close_keys  = array_keys( $GLOBALS['pmeta'][ $close_id ] );
+	sort( $close_keys );
+	$kinds_close[ $close_kind ] = array( req_drawn_number( $close_page ), $close_press[1], $close_keys, count( log_for( $SCH ) ) - $close_rows );
+}
+$close_expected = array( null, 'request-done', array( '_wpcpm_req_actor', '_wpcpm_req_closed_at', '_wpcpm_req_closed_ground', '_wpcpm_req_institution', '_wpcpm_req_kind', '_wpcpm_req_note', '_wpcpm_req_state', '_wpcpm_req_student' ), 1 );
+ck( 'an add, a mentor and a format request post no number and close as before: the same meta, one history row', $kinds_close, array( 'add' => $close_expected, 'mentor' => $close_expected, 'format' => $close_expected ) );
+
+// A request cut short between its writes (the list and the kind written, the state not) does not block its list.
+req_list( 52, array( req_row( 2, 'held' ) ) );
+$half_52 = seed_open( 'held', $SCH, '' );
+update_post_meta( $half_52, '_wpcpm_req_batch', 52 );
+delete_post_meta( $half_52, '_wpcpm_req_state' );
+ck( 'a request written halfway, with no state, is not the list\'s request: the list\'s is raised', array( req_ask( 'held_for_batch', 52 ), is_int( req_ask( 'raise_held', $SCH, 52, 1, 7 ) ) ), array( 0, true ) );
+
+// The number and the kind are compared again in PHP: the database's collation matches a kind in another case and a
+// number with a trailing space.
+req_list( 53, array( req_row( 2, 'held' ) ) );
+$case_53 = seed_open( 'held', $SCH, '' );
+update_post_meta( $case_53, '_wpcpm_req_kind', 'HELD' );
+update_post_meta( $case_53, '_wpcpm_req_batch', 53 );
+$pad_53 = seed_open( 'held', $SCH, '' );
+update_post_meta( $pad_53, '_wpcpm_req_batch', '53 ' );
+ck( 'a kind in another case, or a number with a trailing space, is not the list\'s request', array( req_ask( 'held_for_batch', 53 ), req_ask( 'held_for_batch', 53, true ) ), array( 0, 0 ) );
+
+// Twenty students enrolled and one held back in one slice: the mentor requests are asked for one by one, then the
+// list's; the list's is dated at its confirmation and comes first on the card's list of open requests.
+req_list( 54, array( req_row( 2, 'held' ) ), 1755000000 );
+$sorted_adds = array();
+for ( $n = 1; $n <= 20; $n++ ) {
+	$sorted_adds[] = WPCPM_Institution_Request::raise( 'add', $SCH, sprintf( 'enrSORT%010d', $n ), 7 );
+}
+$sorted_held = req_ask( 'raise_held', $SCH, 54, 1, 7 );
+$open_now    = WPCPM_Institution_Request::open_requests( WPCPM_Institution_Request::QUEUE_MAX );
+$first_add   = min( array_map( static function ( $id ) use ( $open_now ) { return (int) array_search( $id, $open_now, true ); }, $sorted_adds ) );
+ck( 'the list\'s request, asked for after its twenty students\', comes before them on the card\'s list', array( false !== array_search( $sorted_held, $open_now, true ) && array_search( $sorted_held, $open_now, true ) < $first_add, count( $sorted_adds ) ), array( true, 20 ) );
+
+// Every kind that says where a mentor is set says it of the site once the site keeps the record.
+$kinds_line = array();
+foreach ( array( 'add' => 'enrLINE0000000001', 'mentor' => 'recLINE0000000002', 'format' => 'recLINE0000000003' ) as $line_kind => $line_student ) {
+	$line_id = seed_open( $line_kind, $SCH, $line_student );
+	$line_off = req_drawn( 1, $line_id, 'administrator' );
+	WPCPM_People::$site = true;
+	$line_on = req_drawn( 1, $line_id, 'administrator' );
+	WPCPM_People::$site = false;
+	$kinds_line[ $line_kind ] = array(
+		has( $line_off, 'Assigning a mentor happens in Airtable, and this site learns about it at the next students sync. Closing the row here only says the queue has dealt with it.' ),
+		has( $line_on, 'A mentor is set on the student&#039;s card, on the Students view. Closing the row here only says the queue has dealt with it.' ),
+		has( $line_on, 'Airtable' ),
+	);
+}
+ck( 'each kind says today\'s line with the setting off, and the site\'s, naming no Airtable, once the site keeps the record', $kinds_line, array( 'add' => array( true, true, false ), 'mentor' => array( true, true, false ), 'format' => array( true, true, false ) ) );
+
+// The cells are escaped; the address is as typed, its key only when none was typed; a blocked row is neither drawn
+// nor counted.
+req_list(
+	55,
+	array(
+		req_row( 2, 'held', array( 'name' => '<b>Invented</b> Bold', 'email' => "o'quote@example.org", 'email_key' => "o'quote@example.org" ) ),
+		req_row( 3, 'held', array( 'name' => 'Invented Typed', 'email' => 'Typed.Case@Example.org', 'email_key' => 'typed.case@example.org' ) ),
+		req_row( 4, 'held', array( 'name' => 'Invented Keyed', 'email' => '', 'email_key' => 'keyed@example.org' ) ),
+		req_row( 5, 'failed', array( 'name' => 'Invented Failed', 'error' => 'Refused: 3 < 4.', 'refusal' => 'wpcpm_enr_write' ) ),
+		req_row( 6, 'blocked', array( 'name' => 'Invented Blocked', 'email' => 'blocked@example.org', 'email_key' => 'blocked@example.org', 'verdict' => WPCPM_Institution_Import::EXISTS_HERE ) ),
+	)
+);
+$cells_55 = req_ask( 'raise_held', $SCH, 55, 4, 7 );
+$cells_html = is_int( $cells_55 ) ? req_drawn( 1, $cells_55, 'administrator' ) : '';
+$cells_facts = is_int( $cells_55 ) ? WPCPM_Institution_Request::facts( $cells_55 ) : array();
+ck( 'a name\'s markup, an address\'s quote and an error\'s "<" are drawn as text', array(
+	has( $cells_html, '<td class="wpcpm-ui-cell--text" role="cell" data-label="Student">&lt;b&gt;Invented&lt;/b&gt; Bold</td>' ),
+	has( $cells_html, '<td class="wpcpm-ui-cell--token" role="cell" data-label="Email address">o&#039;quote@example.org</td>' ),
+	has( $cells_html, '<td class="wpcpm-ui-cell--text" role="cell" data-label="Why">Refused: 3 &lt; 4. (wpcpm_enr_write)</td>' ),
+	has( $cells_html, '<b>' ),
+), array( true, true, true, false ) );
+ck( 'the address as typed, and its key only where none was typed', array( has( $cells_html, '>Typed.Case@Example.org</td>' ), has( $cells_html, '>typed.case@example.org<' ), has( $cells_html, '>keyed@example.org</td>' ) ), array( true, false, true ) );
+ck( 'a blocked row is neither drawn nor counted', array( has( $cells_html, 'Invented Blocked' ), has( $cells_html, 'blocked@example.org' ), $cells_facts['held'] ?? null, $cells_facts['failed'] ?? null ), array( false, false, 3, 1 ) );
+
+ck( 'a padded key finds its open request, and a mentor\'s key is no student', array( WPCPM_Institution_Request::open_for( 'add', $SCH, ' enrSITE0000000001 ' ) === $add_id, req_refusal( WPCPM_Institution_Request::raise( 'add', $SCH, 'mntSITE0000000001', 7 ) )[0] ?? null ), array( true, 'wpcpm_request_student' ) );
+
+// The list's request as the card draws it, inside the request's item, for the layout harness.
+if ( is_int( $cells_55 ) ) {
+	$GLOBALS['uid'] = 1;
+	WPCPM_UI::set_live( array( 'administrator' ) );
+	WPCPM_UI::enter( 'administrator' );
+	ob_start();
+	WPCPM_Dashboard_Card::open( array( 'key' => 'requests', 'title' => 'Requests from institutions', 'prefix' => 'wpcpm-', 'id_on' => 'section', 'section_class' => 'wpcpm-administrator__card', 'title_id' => true ) );
+	echo WPCPM_UI::item_open( 'wpcpm-request' ) . WPCPM_UI::item_header( array( 'name' => 'Invented School', 'facts' => array( 'Students not enrolled from a list', 'Opened 4 days ago' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The parts escape.
+	WPCPM_Institution_Request::render_decisions( $cells_55, WPCPM_Return::DASHBOARD );
+	echo '</article>';
+	WPCPM_Dashboard_Card::close();
+	$in_card = (string) ob_get_clean();
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( null );
+	WPCPM_Dashboard_Card::forget();
+	if ( function_exists( 'wpcpm_layout_keep' ) ) {
+		wpcpm_layout_keep( 'Administrator Dashboard, Overview: a request about a list, in its item on the card', $in_card, 'administrator/overview' );
+	}
+}
+
+// The add request's second line, by the mode.
+$add_off = req_drawn( 1, $add_id, 'administrator' );
+WPCPM_People::$site = true;
+$add_on  = req_drawn( 1, $add_id, 'administrator' );
+WPCPM_People::$site = false;
+ck( 'an add request with the setting off says today\'s sentence; once the site keeps the record, where the mentor is set, and no Airtable', array(
+	has( $add_off, 'Assigning a mentor happens in Airtable, and this site learns about it at the next students sync. Closing the row here only says the queue has dealt with it.' ),
+	has( $add_on, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">A mentor is set on the student&#039;s card, on the Students view. Closing the row here only says the queue has dealt with it.</p>' ),
+	has( $add_on, 'Airtable' ),
+), array( true, true, false ) );
+
+$GLOBALS['users'][7] = $was_member;
+$GLOBALS['uid']      = 1;
 
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.

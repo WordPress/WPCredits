@@ -3292,6 +3292,39 @@ ck( 'and the Institutions screen says a semester report is approved on the Insti
     substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php' ), 'reviews and approves it on the Institution Dashboard, and only then does the institution see it.' ),
     1 );
 
+echo "\n=== One account taken back out of the queue, under the queue's lock ===\n";
+
+WPCPM_Mail::clear_queue();
+WPCPM_Mail::dismiss_run();
+$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
+update_option( WPCPM_Mail::QUEUE_OPTION, array( 901, 902, 903 ) );
+ck( 'an account in a queue of three is taken out: true, the other two left in their order',
+	array( WPCPM_Mail::unqueue_invite( 902 ), WPCPM_Mail::queue() ),
+	array( true, array( 901, 903 ) ) );
+ck( 'and the queue was written under its lock, which is let go',
+	array( count( preg_grep( '/^INSERT IGNORE INTO wp_options .*wpcpm_invite_queue_lock/', $GLOBALS['wpdb']->statements ) ), array_key_exists( WPCPM_Mail::QUEUE_LOCK, $GLOBALS['opts'] ) ),
+	array( 1, false ) );
+
+update_option( WPCPM_Mail::QUEUE_OPTION, array( 904 ) );
+ck( 'the only account taken out: true, and the option deleted',
+	array( WPCPM_Mail::unqueue_invite( '904' ), array_key_exists( WPCPM_Mail::QUEUE_OPTION, $GLOBALS['opts'] ) ),
+	array( true, false ) );
+
+update_option( WPCPM_Mail::QUEUE_OPTION, array( 905, 906 ) );
+$before_unqueue           = $GLOBALS['opts'];
+ck( 'an account not in the queue: false, and nothing written',
+	array( WPCPM_Mail::unqueue_invite( 907 ), $GLOBALS['opts'] ),
+	array( false, $before_unqueue ) );
+
+$GLOBALS['opts'][ WPCPM_Mail::QUEUE_LOCK ] = (string) ( time() + WPCPM_Mail::QUEUE_LOCK_TTL );
+$before_unqueue                            = $GLOBALS['opts'];
+ck( 'the queue\'s lock held by another request: QUEUE_BUSY, and nothing written',
+	array( WPCPM_Mail::unqueue_invite( 905 ), $GLOBALS['opts'] ),
+	array( WPCPM_Mail::QUEUE_BUSY, $before_unqueue ) );
+unset( $GLOBALS['opts'][ WPCPM_Mail::QUEUE_LOCK ] );
+WPCPM_Mail::clear_queue();
+WPCPM_Mail::dismiss_run();
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 
 exit( $fail ? 1 : 0 );

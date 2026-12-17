@@ -10,7 +10,9 @@
  *
  * The reading is in two halves that can be used apart. `parse()` and `clean_rows()` need no
  * network at all, which is what lets the shape of a school's file be tested exhaustively; only
- * `check_against_base()` goes out, and it only ever reads.
+ * `check_against_base()` goes out, and it only ever reads. Once the site keeps the students' and
+ * mentors' record, `check_against_record()` judges the same rows against that record instead and
+ * goes out to nothing.
  *
  * @package WPCredits_Program_Manager
  */
@@ -225,6 +227,54 @@ final class WPCPM_Institution_Import {
 	const ROWS_PER_DAY = 600;
 
 	/**
+	 * How many checks one account may run in an hour, beside the school's `CHECKS_PER_HOUR`.
+	 *
+	 * The school's number, defined from it so the two cannot drift: one coordinator at one school
+	 * is held as the school is. Counted for the account whichever school it checks for, so an
+	 * account that checks for several schools is held to this many in all.
+	 *
+	 * @var int
+	 */
+	const MEMBER_CHECKS_PER_HOUR = self::CHECKS_PER_HOUR;
+
+	/**
+	 * How many rows one account may have checked in a day, beside the school's `ROWS_PER_DAY`.
+	 *
+	 * The school's number, defined from it so the two cannot drift: a coordinator who checks a
+	 * list of `MAX_ROWS`, corrects it and checks it again still fits the day. Counted for the
+	 * account across every school it checks for.
+	 *
+	 * @var int
+	 */
+	const MEMBER_ROWS_PER_DAY = self::ROWS_PER_DAY;
+
+	/**
+	 * How many rows of a school's checked lists may come back as ones that cannot be imported in
+	 * a day before the school's history says so (`note_unimportable()`).
+	 *
+	 * @var int
+	 */
+	const UNIMPORTABLE_PER_DAY = 20;
+
+	/** The kind of the history row that says a day's lists held many rows that could not be imported. */
+	const LOG_UNIMPORTABLE = 'import_rows_unimportable';
+
+	/**
+	 * How many rows of one account's confirmed lists may be held in a day, once the site keeps the record.
+	 *
+	 * A held row is one the site knows from outside the school: the preview draws it as a row nobody knows, and the
+	 * summary after the list is created counts it among those not enrolled from here. Past this many in a day (counted
+	 * by `claim_held()`, across every school the account checks for), the account's next check is refused in the
+	 * hour's own words (`may_check()`), so a member cannot go on feeding addresses in to learn who is known.
+	 *
+	 * @var int
+	 */
+	const HELD_PER_DAY = 10;
+
+	/** The kind of the history row that says a member's check was refused for the rows their lists held today. */
+	const LOG_REFUSED = 'import_refused';
+
+	/**
 	 * What an institution's creation lock is called.
 	 *
 	 * Declared here rather than beside the loop that takes it, because this class owns the
@@ -427,6 +477,13 @@ final class WPCPM_Institution_Import {
 					continue;
 				}
 
+				// A list whose request about its held and failed rows is open is kept, whatever its age: its rows are
+				// where an Administrator reads the names and addresses to write to the school about. Once the request
+				// is closed the list goes by its own clock.
+				if ( class_exists( 'WPCPM_Institution_Request' ) && WPCPM_Institution_Request::held_for_batch( (int) $post_id, true ) > 0 ) {
+					continue;
+				}
+
 				if ( wp_delete_post( (int) $post_id, true ) ) {
 					++$purged;
 				}
@@ -502,21 +559,56 @@ final class WPCPM_Institution_Import {
 	 * that is not an intake: an address book fed in to see which rows come back blocked. That
 	 * reading is answered by the single blank refusal every outside hit gets, and by this.
 	 *
+	 * Given the account that checks, its own two ceilings are asked beside the school's
+	 * (`MEMBER_CHECKS_PER_HOUR`, `MEMBER_ROWS_PER_DAY`), refused under codes of their own
+	 * (`member_too_often`, `member_rows_today`) so the account is told its own limit: the
+	 * account's hour is claimed first and given back when the school's is then full.
+	 *
 	 * @param string $institution Airtable Institutions record ID.
+	 * @param int    $user_id     The account that checks, or 0 for the school's ceilings alone.
 	 * @return array{ok:bool,problem:string,detail:array}
 	 */
-	public static function may_check( $institution ) {
+	public static function may_check( $institution, $user_id = 0 ) {
 		$institution = trim( (string) $institution );
 
 		if ( '' === $institution ) {
 			return self::refusal( 'no_institution' );
 		}
 
+		$user_id = absint( $user_id );
+
 		if ( self::rows_used( $institution ) >= self::ROWS_PER_DAY ) {
-			return self::refusal( 'rows_today', array( 'max' => self::ROWS_PER_DAY ) );
+			return self::refusal( 'rows_full', array( 'max' => self::ROWS_PER_DAY ) );
+		}
+
+		if ( $user_id > 0 && self::rows_used_by( $user_id ) >= self::MEMBER_ROWS_PER_DAY ) {
+			return self::refusal( 'member_rows_full', array( 'max' => self::MEMBER_ROWS_PER_DAY ) );
+		}
+
+		// Once the site keeps the record, a member whose confirmed lists held more than `HELD_PER_DAY` rows today is
+		// refused before anything is claimed, in the words and with the detail of the school's own hour, so the
+		// refusal reads as any other too-often one. Administrators are told in the school's history.
+		if ( $user_id > 0 && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$held = self::held_used_by( $user_id );
+
+			if ( $held > self::HELD_PER_DAY ) {
+				self::note_held_refusal( $institution, $user_id, $held );
+
+				return self::refusal( 'too_often', array( 'max' => self::CHECKS_PER_HOUR ) );
+			}
+		}
+
+		$member = $user_id > 0 ? self::member_key( 'import-check', $user_id ) : '';
+
+		if ( '' !== $member && ! WPCPM_Ceiling::claim( $member, self::MEMBER_CHECKS_PER_HOUR, HOUR_IN_SECONDS ) ) {
+			return self::refusal( 'member_too_often', array( 'max' => self::MEMBER_CHECKS_PER_HOUR ) );
 		}
 
 		if ( ! WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-check', $institution ), self::CHECKS_PER_HOUR, HOUR_IN_SECONDS ) ) {
+			if ( '' !== $member ) {
+				WPCPM_Ceiling::release( $member, HOUR_IN_SECONDS );
+			}
+
 			return self::refusal( 'too_often', array( 'max' => self::CHECKS_PER_HOUR ) );
 		}
 
@@ -533,11 +625,15 @@ final class WPCPM_Institution_Import {
 	 * All of them or none: a batch that would cross the line is refused whole, rather than let
 	 * part way in and stopped in the middle with half a school's term created.
 	 *
+	 * Given the account that checks, its own day is claimed first (`MEMBER_ROWS_PER_DAY`,
+	 * refused as `member_rows_today`) and given back when the school's then refuses the list.
+	 *
 	 * @param string $institution Airtable Institutions record ID.
 	 * @param int    $rows        How many rows the file holds.
+	 * @param int    $user_id     The account that checks, or 0 for the school's ceiling alone.
 	 * @return array{ok:bool,problem:string,detail:array}
 	 */
-	public static function claim_rows( $institution, $rows ) {
+	public static function claim_rows( $institution, $rows, $user_id = 0 ) {
 		$rows = max( 0, (int) $rows );
 
 		if ( 0 === $rows ) {
@@ -545,6 +641,22 @@ final class WPCPM_Institution_Import {
 				'ok'      => true,
 				'problem' => '',
 				'detail'  => array(),
+			);
+		}
+
+		$member = absint( $user_id ) > 0 ? self::member_key( 'import-rows', $user_id ) : '';
+
+		if ( '' !== $member && ! WPCPM_Ceiling::claim( $member, self::MEMBER_ROWS_PER_DAY, DAY_IN_SECONDS, $rows ) ) {
+			$used = WPCPM_Ceiling::count( $member, DAY_IN_SECONDS );
+
+			// A day with rows left says to send fewer; a full one cannot take any list.
+			return self::refusal(
+				$used >= self::MEMBER_ROWS_PER_DAY ? 'member_rows_full' : 'member_rows_today',
+				array(
+					'max'  => self::MEMBER_ROWS_PER_DAY,
+					'used' => $used,
+					'rows' => $rows,
+				)
 			);
 		}
 
@@ -556,11 +668,17 @@ final class WPCPM_Institution_Import {
 		);
 
 		if ( ! $claimed ) {
+			if ( '' !== $member ) {
+				WPCPM_Ceiling::release( $member, DAY_IN_SECONDS, $rows );
+			}
+
+			$used = self::rows_used( $institution );
+
 			return self::refusal(
-				'rows_today',
+				$used >= self::ROWS_PER_DAY ? 'rows_full' : 'rows_today',
 				array(
 					'max'  => self::ROWS_PER_DAY,
-					'used' => self::rows_used( $institution ),
+					'used' => $used,
 					'rows' => $rows,
 				)
 			);
@@ -574,6 +692,92 @@ final class WPCPM_Institution_Import {
 	}
 
 	/**
+	 * The ceiling key of one account's checks or rows.
+	 *
+	 * @param string $kind    `import-check` or `import-rows`.
+	 * @param int    $user_id The account.
+	 * @return string
+	 */
+	public static function member_key( $kind, $user_id ) {
+		return WPCPM_Ceiling::key( (string) $kind . '-account', (string) absint( $user_id ) );
+	}
+
+	/**
+	 * How many rows of this institution's lists checked today could not be imported.
+	 *
+	 * @param string $institution Airtable Institutions record ID.
+	 * @return int
+	 */
+	public static function unimportable_today( $institution ) {
+		return (int) WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'import-unimportable', trim( (string) $institution ) ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Count a checked list's rows that cannot be imported, and note a day of many.
+	 *
+	 * The rows counted are the `BLOCKED` ones, whose reason only the base's answer gave and which
+	 * the school is told nothing more about. Counted per school and day; when a day's count first
+	 * passes `UNIMPORTABLE_PER_DAY`, one row goes to the school's history saying how many, with
+	 * the account whose list passed it, and no more rows that day. No email, and nothing about a
+	 * student: no address, no name.
+	 *
+	 * @param string $institution Airtable Institutions record ID.
+	 * @param int    $user_id     The account that checked the list.
+	 * @param array  $rows        The rows as `check_against_base()` judged them.
+	 * @param string $ground      The ground the account checked it on.
+	 * @return bool Whether a history row was written.
+	 */
+	public static function note_unimportable( $institution, $user_id, array $rows, $ground ) {
+		$institution = trim( (string) $institution );
+		$blocked     = 0;
+
+		foreach ( $rows as $row ) {
+			if ( is_array( $row ) && isset( $row['verdict'] ) && self::BLOCKED === $row['verdict'] ) {
+				++$blocked;
+			}
+		}
+
+		if ( '' === $institution || 0 === $blocked ) {
+			return false;
+		}
+
+		// Counted as the import's rows are, in one claim of the list's amount. The school's day
+		// holds no more rows than `ROWS_PER_DAY`, so its count of these holds no more either.
+		WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-unimportable', $institution ), self::ROWS_PER_DAY, DAY_IN_SECONDS, $blocked );
+
+		$count = self::unimportable_today( $institution );
+
+		// Once a day: a limit of one is exact within its window, and its window is the count's.
+		if ( $count <= self::UNIMPORTABLE_PER_DAY || ! WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-unimportable-noted', $institution ), 1, DAY_IN_SECONDS ) ) {
+			return false;
+		}
+
+		$user_id = absint( $user_id );
+
+		WPCPM_Institution_Audit::record(
+			array(
+				'kind'        => self::LOG_UNIMPORTABLE,
+				'institution' => $institution,
+				'subject'     => (string) $user_id,
+				'actor'       => $user_id,
+				'ground'      => (string) $ground,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'message'     => sprintf(
+					/* translators: %d: how many rows of the day's checked lists could not be imported. */
+					__( '%d rows of that day\'s lists could not be imported by the time of this check.', 'wpcredits-program-manager' ),
+					$count
+				),
+				'data'        => array(
+					'rows' => $count,
+					'user' => $user_id,
+				),
+			)
+		);
+
+		return true;
+	}
+
+	/**
 	 * How many rows this institution has had checked today.
 	 *
 	 * @param string $institution Airtable Institutions record ID.
@@ -581,6 +785,82 @@ final class WPCPM_Institution_Import {
 	 */
 	public static function rows_used( $institution ) {
 		return (int) WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'import-rows', trim( (string) $institution ) ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * How many rows one account has had checked today, across every school it checks for (`MEMBER_ROWS_PER_DAY`).
+	 *
+	 * @param int $user_id The account.
+	 * @return int
+	 */
+	public static function rows_used_by( $user_id ) {
+		return (int) WPCPM_Ceiling::count( self::member_key( 'import-rows', $user_id ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * How many rows of one account's confirmed lists were held today, across every school (`claim_held()`).
+	 *
+	 * @param int $user_id The account.
+	 * @return int
+	 */
+	public static function held_used_by( $user_id ) {
+		return (int) WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'import-held-member', (string) absint( $user_id ) ), DAY_IN_SECONDS );
+	}
+
+	/**
+	 * Count rows of a confirmed list that were held, for the account that confirmed it: no limit here, the count is
+	 * what `may_check()` reads against `HELD_PER_DAY`. Nothing for no account or no row.
+	 *
+	 * @param int $user_id The account.
+	 * @param int $count   How many of the list's rows were held.
+	 * @return bool Whether anything was counted.
+	 */
+	public static function claim_held( $user_id, $count ) {
+		$user_id = absint( $user_id );
+		$count   = (int) $count;
+
+		if ( 0 === $user_id || $count < 1 ) {
+			return false;
+		}
+
+		return WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-held-member', (string) $user_id ), PHP_INT_MAX, DAY_IN_SECONDS, $count );
+	}
+
+	/**
+	 * Tell the school's history that a member's check was refused for the rows their lists held today.
+	 *
+	 * One row a day for a member at a school, however often the refused member presses again, as the module's other
+	 * counted refusal is written once a day (`note_unimportable()`): the member as actor, on the member's ground, with
+	 * the count and no student in it.
+	 *
+	 * @param string $institution Airtable Institutions record ID.
+	 * @param int    $user_id     The member.
+	 * @param int    $held        How many rows the member's lists held today.
+	 * @return bool Whether a history row was written.
+	 */
+	private static function note_held_refusal( $institution, $user_id, $held ) {
+		if ( '' === $institution || ! WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'import-held-noted', $institution, (string) $user_id ), 1, DAY_IN_SECONDS ) ) {
+			return false;
+		}
+
+		$written = WPCPM_Institution_Audit::record(
+			array(
+				'kind'        => self::LOG_REFUSED,
+				'institution' => $institution,
+				'subject'     => (string) $user_id,
+				'actor'       => $user_id,
+				'ground'      => WPCPM_Institution_Audit::GROUND_MEMBER,
+				'evidence'    => WPCPM_Institution_Audit::EVIDENCE_LIVE,
+				'message'     => sprintf(
+					/* translators: %d: how many rows of a member's lists may be held in a day. */
+					__( 'A list check was refused: this member\'s lists held more than %d students known elsewhere today.', 'wpcredits-program-manager' ),
+					self::HELD_PER_DAY
+				),
+				'data'        => array( 'held' => (int) $held ),
+			)
+		);
+
+		return ! is_wp_error( $written );
 	}
 
 	/**
@@ -1147,6 +1427,337 @@ final class WPCPM_Institution_Import {
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Check cleaned rows against the site's own record, once the site keeps the students' and mentors' record.
+	 *
+	 * **The same order as `check_against_base()`, and the same promise, kept harder.** This school's own roster comes
+	 * first, read from the record (`WPCPM_People::roster_rows()`, every enrollment at this school that a roster shows,
+	 * current or not): a row whose address is on it is `EXISTS_HERE`, with the name, the state's one word
+	 * (`WPCPM_Enrollment_States::words()`), the start and the enrollment's key, as a member reads it on that roster
+	 * anyway. Then a resemblance to a name on the same rows is `NEAR_NAME`, as today.
+	 *
+	 * About anybody else, nothing at all. A row whose address or WordPress.org username the site knows from anywhere
+	 * else gets the verdict a row nobody knows would get (`OK`, or `NEAR_NAME` for the same resemblance), so the
+	 * preview draws, counts and says it exactly as it draws an unknown row: "Ready to create." What sets it apart is
+	 * `held` (true; false on every other row judged here) and a `manager_reason`, which only the staged batch keeps,
+	 * for an Administrator, and from which the creation loop enrolls nobody. `detail` stays as an unknown row's. The
+	 * reasons, the first that holds named: `enrollment here, not on the roster` (an enrollment of this school that no
+	 * roster shows: one with no Students row that the site did not make, Spam or Duplicated), `enrollment elsewhere` (an
+	 * enrollment of any state that stores the address, whoever holds it, or one held by the account that has the
+	 * address, whatever address it stores; at another school or at none), `username on a record` (an enrollment whose
+	 * WordPress.org username is the row's), `registration` (one that holds the address,
+	 * `WPCPM_Student_Registration::held_for()`), `mentor record` (one of any state with the address), `account on this
+	 * site` (an account of any kind with the address). An erased enrollment keeps no address and no username, so it
+	 * holds nothing.
+	 *
+	 * **Every row costs the same reads, known or not**, so the time a check takes says nothing either: the roster once;
+	 * for each address one accounts query, for the account's ID and address alone (a found account's meta is never
+	 * read), and one registration lookup; then, once for the whole list, one query of the enrollments that store an
+	 * address or a username of the list, one query of the enrollments of the accounts found (asked for no post when
+	 * none was found, but asked all the same), and every mentor record. Nothing here reads more because an earlier read
+	 * found somebody. What still differs is the registration's own rule: for a written registration `held_for()` reads
+	 * the enrollment it names, a few indexed queries, which cannot be told apart over a network within the check's
+	 * allowances of five checks an hour and a few hundred rows a day.
+	 *
+	 * It asks nothing of Airtable and builds no client.
+	 *
+	 * @param array  $rows        Rows from `clean_rows()`.
+	 * @param string $institution Airtable Institutions record ID this import is for.
+	 * @param array  $settings    Plugin settings. Nothing here reads them: the signature is `check_against_base()`'s
+	 *                            with no client, so the two are called alike.
+	 * @return array The rows with their verdicts.
+	 */
+	public static function check_against_record( array $rows, $institution, array $settings ): array {
+		unset( $settings );
+
+		$institution = trim( (string) $institution );
+		$pending     = array();
+
+		foreach ( $rows as $index => $row ) {
+			if ( self::OK === $row['verdict'] ) {
+				$pending[ $index ] = $row;
+			}
+		}
+
+		if ( empty( $pending ) ) {
+			return $rows;
+		}
+
+		$roster = WPCPM_People::roster_rows( $institution, WPCPM_People::SOURCE_RECORD );
+		$known  = self::known_on_record( $pending );
+
+		foreach ( $pending as $index => $row ) {
+			$rows[ $index ] = self::judge_on_record( $row, $institution, $roster, $known );
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * What the record knows of a list's addresses and usernames, read once for the whole list.
+	 *
+	 * @param array $pending The rows still `OK` after cleaning.
+	 * @return array `enrollments` (address => the enrollments that store it, in post order), `handles` (username =>
+	 *               true, for one an enrollment holds), `accounts` (address => the account's ID), `authors` (account
+	 *               ID => true, for one that holds an enrollment), `registrations` (address => true, for one a
+	 *               registration holds) and `mentors` (address => true, for one a mentor record holds).
+	 */
+	private static function known_on_record( array $pending ) {
+		$known   = array(
+			'enrollments'   => array(),
+			'handles'       => array(),
+			'accounts'      => array(),
+			'authors'       => array(),
+			'registrations' => array(),
+			'mentors'       => array(),
+		);
+		$emails  = array();
+		$handles = array();
+
+		foreach ( $pending as $row ) {
+			if ( '' !== $row['email_key'] ) {
+				$emails[ $row['email_key'] ] = true;
+			}
+
+			if ( '' !== $row['handle'] ) {
+				$handles[ $row['handle'] ] = true;
+			}
+		}
+
+		$emails  = array_map( 'strval', array_keys( $emails ) );
+		$handles = array_map( 'strval', array_keys( $handles ) );
+
+		// Asked for every address alike, whatever an earlier read found. The account is read for its ID and its address
+		// alone, never whole: a found account then costs the one query a missing one does, where `get_user_by()` would
+		// also read its meta. The accounts query searches one term, so it is one query an address; the address it
+		// answers is compared again here, exactly, since a search term that opens with a star is read as a wildcard.
+		foreach ( $emails as $email ) {
+			foreach ( (array) get_users(
+				array(
+					'blog_id'        => 0,
+					'search'         => $email,
+					'search_columns' => array( 'user_email' ),
+					'fields'         => array( 'ID', 'user_email' ),
+					'number'         => 2,
+					'count_total'    => false,
+				)
+			) as $user ) {
+				if ( is_object( $user ) && isset( $user->ID, $user->user_email ) && (int) $user->ID > 0 && strtolower( trim( (string) $user->user_email ) ) === $email ) {
+					$known['accounts'][ $email ] = (int) $user->ID;
+				}
+			}
+
+			// The asking registration is none, so a waiting one holds the address as an older one would.
+			if ( null !== WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( $email ), PHP_INT_MAX ) ) {
+				$known['registrations'][ $email ] = true;
+			}
+		}
+
+		$clauses = array(
+			'relation' => 'OR',
+			array(
+				'key'     => WPCPM_Enrollments::META_EMAIL,
+				'value'   => $emails,
+				'compare' => 'IN',
+			),
+		);
+
+		if ( ! empty( $handles ) ) {
+			$clauses[] = array(
+				'key'     => WPCPM_Enrollments::META_USERNAME,
+				'value'   => $handles,
+				'compare' => 'IN',
+			);
+		}
+
+		foreach ( self::enrollments_where( array( 'meta_query' => $clauses ) ) as $record ) {
+			// The database compares without regard to letter case: what is stored is compared again here, exactly.
+			$email  = strtolower( trim( (string) $record['email'] ) );
+			$handle = WPCPM_Mentors_Sync::wporg_username( (string) $record['username'] );
+
+			if ( '' !== $email && in_array( $email, $emails, true ) ) {
+				$known['enrollments'][ $email ][] = $record;
+			}
+
+			if ( '' !== $handle && in_array( $handle, $handles, true ) ) {
+				$known['handles'][ $handle ] = true;
+			}
+		}
+
+		// An account's enrollment may store another address than the account's own. Asked even when no address has an
+		// account, for no post at all, so a list with none costs what a list with some does.
+		$authors = array_values( array_unique( $known['accounts'] ) );
+
+		foreach ( self::enrollments_where( empty( $authors ) ? array( 'post__in' => array( 0 ) ) : array( 'author__in' => $authors ) ) as $record ) {
+			$known['authors'][ (int) $record['user_id'] ][] = trim( (string) $record['institution'] );
+		}
+
+		foreach ( WPCPM_Mentor_Records::all() as $mentor ) {
+			$email = strtolower( trim( (string) $mentor['email'] ) );
+
+			if ( '' !== $email ) {
+				$known['mentors'][ $email ] = true;
+			}
+		}
+
+		return $known;
+	}
+
+	/**
+	 * The live enrollments a query finds, read whole, in post order: one query, the posts and their meta read into the
+	 * caches in one go, so reading each asks the database nothing more. A removed enrollment is in no answer.
+	 *
+	 * @param array $where The query's own arguments: a `meta_query`, `author__in` or `post__in`.
+	 * @return array[] Enrollments, as `WPCPM_Enrollments::get()` answers them.
+	 */
+	private static function enrollments_where( array $where ) {
+		$ids = array_map(
+			'intval',
+			(array) get_posts(
+				array_merge(
+					array(
+						'post_type'        => WPCPM_Enrollments::POST_TYPE,
+						'post_status'      => WPCPM_Enrollments::READ_STATUSES,
+						'fields'           => 'ids',
+						'numberposts'      => -1,
+						'orderby'          => 'ID',
+						'order'            => 'ASC',
+						'suppress_filters' => true,
+					),
+					$where
+				)
+			)
+		);
+
+		if ( ! empty( $ids ) ) {
+			_prime_post_caches( $ids, false, true );
+		}
+
+		$records = array();
+
+		foreach ( $ids as $id ) {
+			$record = WPCPM_Enrollments::get( $id );
+
+			if ( null !== $record && empty( $record['removed'] ) ) {
+				$records[] = $record;
+			}
+		}
+
+		return $records;
+	}
+
+	/**
+	 * One row's verdict on the record, given what `known_on_record()` found.
+	 *
+	 * @param array  $row         A cleaned row.
+	 * @param string $institution The institution this import is for.
+	 * @param array  $roster      This institution's roster rows, from the record.
+	 * @param array  $known       `known_on_record()`'s answer.
+	 * @return array
+	 */
+	private static function judge_on_record( array $row, $institution, array $roster, array $known ) {
+		$email = (string) $row['email_key'];
+
+		$stored  = isset( $known['enrollments'][ $email ] ) ? $known['enrollments'][ $email ] : array();
+		$line    = null;
+		$record  = null;
+		$current = false;
+
+		// Of this school's lines with the address, the one whose enrollment is current, else the last: a student whose
+		// earlier enrollment here closed and whose later one runs is told the one that runs.
+		foreach ( $roster as $candidate ) {
+			if ( $current || '' === $email || ! isset( $candidate['email_key'] ) || strtolower( trim( (string) $candidate['email_key'] ) ) !== $email ) {
+				continue;
+			}
+
+			$line    = $candidate;
+			$record  = self::roster_enrollment( $candidate, $institution, $stored );
+			$current = null !== $record && WPCPM_Enrollment_States::is_current( (string) $record['state'] );
+		}
+
+		if ( null !== $line ) {
+			$row['verdict'] = self::EXISTS_HERE;
+			$row['held']    = false;
+			$row['detail']  = array(
+				'name'   => isset( $line['name'] ) ? (string) $line['name'] : '',
+				'status' => null !== $record ? WPCPM_Enrollment_States::words( (string) $record['state'] ) : ( isset( $line['status'] ) ? (string) $line['status'] : '' ),
+				'start'  => isset( $line['start'] ) ? (string) $line['start'] : '',
+				'record' => null !== $record ? (string) $record['key'] : ( isset( $line['record_id'] ) ? (string) $line['record_id'] : '' ),
+			);
+
+			return $row;
+		}
+
+		$account = isset( $known['accounts'][ $email ] ) ? $known['accounts'][ $email ] : 0;
+		$schools = $account > 0 && isset( $known['authors'][ $account ] ) ? $known['authors'][ $account ] : array();
+
+		foreach ( $stored as $enrollment ) {
+			$schools[] = trim( (string) $enrollment['institution'] );
+		}
+
+		$reason = '';
+
+		// An enrollment of this school that no roster shows (one with no Students row the site did not make, Spam, or
+		// Duplicated) is named as here, so the Administrator who reads the staged list looks for it at this school.
+		if ( in_array( $institution, $schools, true ) ) {
+			$reason = 'enrollment here, not on the roster';
+		} elseif ( ! empty( $schools ) ) {
+			$reason = 'enrollment elsewhere';
+		} elseif ( '' !== $row['handle'] && isset( $known['handles'][ $row['handle'] ] ) ) {
+			$reason = 'username on a record';
+		} elseif ( isset( $known['registrations'][ $email ] ) ) {
+			$reason = 'registration';
+		} elseif ( isset( $known['mentors'][ $email ] ) ) {
+			$reason = 'mentor record';
+		} elseif ( $account > 0 ) {
+			$reason = 'account on this site';
+		}
+
+		// The verdict a row nobody knows would get, whatever was found: a resemblance warns as it does today.
+		$near = self::near_name( $row['name'], $roster );
+
+		if ( '' !== $near ) {
+			$row['verdict'] = self::NEAR_NAME;
+			$row['detail']  = array( 'near' => $near );
+		}
+
+		$row['held'] = '' !== $reason;
+
+		if ( '' !== $reason ) {
+			$row['manager_reason'] = $reason;
+		}
+
+		return $row;
+	}
+
+	/**
+	 * The enrollment behind one of this school's roster rows: of the enrollments that store the row's address, the one
+	 * at this school whose own key is the row's, as each enrollment has a row of its own; else none, and the row then
+	 * speaks for itself. An enrollment of another school is never taken, though it may come from the same Students row
+	 * and store the same address.
+	 *
+	 * @param array  $line        A roster row.
+	 * @param string $institution This school.
+	 * @param array  $records     The enrollments that store the row's address.
+	 * @return array|null
+	 */
+	private static function roster_enrollment( array $line, $institution, array $records ) {
+		$wanted = isset( $line['record_id'] ) ? (string) $line['record_id'] : '';
+		$found  = null;
+
+		foreach ( $records as $record ) {
+			if ( trim( (string) $record['institution'] ) !== $institution ) {
+				continue;
+			}
+
+			if ( (string) $record['key'] === $wanted ) {
+				$found = $record;
+			}
+		}
+
+		return $found;
 	}
 
 	/**

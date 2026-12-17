@@ -569,6 +569,10 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * after it Run anyway while the count check holds the run stopped (1.123.58), the warning while
 	 * names are still unread, the Airtable sync card, the matches waiting under Needs confirming
 	 * (1.123.58) and the last run's report.
+	 *
+	 * Once the site keeps the record no sync runs: a stopped run waits for the way back, so neither Run anyway nor the
+	 * stop's sentence, which asks for it, is drawn; the warning that names are still unread, which asks for a sync, is
+	 * not drawn either, nor Needs confirming, whose matches came from Airtable; and the card says the site's line.
 	 */
 	private function render_tab_sync() {
 		$report = get_option( WPCPM_Mentors_Sync::OPT_REPORT );
@@ -578,7 +582,10 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 		$this->render_not_connected();
 		$this->render_unwritten();
 
-		if ( $error ) {
+		$stopped = WPCPM_Mentors_Sync::is_stopped();
+		$site    = $this->people_site();
+
+		if ( $error && ! ( $stopped && $site ) ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>%1$s</strong> %2$s</p></div>',
 				esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
@@ -586,22 +593,29 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 			);
 		}
 
-		if ( WPCPM_Mentors_Sync::is_stopped() ) {
+		// Not once the site keeps the record, nor while it is frozen for the move: the stopped run waits
+		// (`WPCPM_Mentors_Sync::accept()`).
+		if ( $stopped && ! $site && ! $this->people_frozen() ) {
 			$this->render_run_anyway( __( 'Run the sync anyway? Every linked account it did not read loses the Mentor role.', 'wpcredits-program-manager' ), self::TAB_SYNC );
 		}
 
 		// Student rows are cached in user meta, so institution and team names only appear once a
 		// sync has read the tables they live in. On this tab, since what it asks for is a sync.
-		if ( WPCPM_Mentors_Sync::has_unresolved_links() ) {
+		if ( ! $site && WPCPM_Mentors_Sync::has_unresolved_links() ) {
 			printf(
 				'<div class="notice notice-warning"><p><strong>%1$s</strong> %2$s</p></div>',
 				esc_html__( 'Institution and team names have not been read yet.', 'wpcredits-program-manager' ),
-				esc_html__( 'Airtable sends those two fields as record IDs, which the sync turns into names. Run a sync to fill them in - until then the mentor page leaves them blank rather than showing an ID.', 'wpcredits-program-manager' )
+				esc_html__( 'Airtable sends those two fields as record IDs, which the sync turns into names. Run a sync to fill them in. Until then the mentor page leaves them blank rather than showing an ID.', 'wpcredits-program-manager' )
 			);
 		}
 
 		$this->render_sync_panel( WPCPM_Mentors_Sync::progress(), (int) get_option( WPCPM_Mentors_Sync::OPT_LAST ) );
-		$this->render_unconfirmed();
+
+		// Once the site keeps the record a waiting match cannot be confirmed (`handle_confirm_match()`): the card is not
+		// drawn, and its matches are kept for the way back.
+		if ( ! $site ) {
+			$this->render_unconfirmed();
+		}
 
 		if ( is_array( $report ) ) {
 			$this->render_report( $report );
@@ -620,6 +634,16 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	}
 
 	/**
+	 * The statuses a press refused under the freeze leaves on this screen: the sync's, and Confirm's on a waiting
+	 * match, worded by the freeze's line for the Student Report Card.
+	 *
+	 * @return string[]
+	 */
+	protected function freeze_statuses() {
+		return array( 'people-frozen', 'match-frozen' );
+	}
+
+	/**
 	 * The outcomes of Confirm on a waiting match (1.123.58), which come back to the Sync tab.
 	 * `match-confirmed` names the account (`notice_sentence()`).
 	 *
@@ -630,6 +654,8 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 			/* translators: %s: the account's display name. */
 			'match-confirmed' => array( 'success', __( 'Confirmed: %s is linked to the mentor\'s record and holds the Mentor role. The next sync gives the account its students.', 'wpcredits-program-manager' ) ),
 			'match-gone'      => array( 'info', __( 'That match is no longer waiting: a sync found the mentor another way, or the account is gone. Nothing was changed.', 'wpcredits-program-manager' ) ),
+			// Worded where it is printed (`notice_sentence()`), by `WPCPM_People_Freeze::card_line()`.
+			'match-frozen'    => array( 'info', '' ),
 		);
 	}
 
@@ -642,6 +668,10 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * @return string
 	 */
 	protected function notice_sentence( $status, $sentence ) {
+		if ( 'match-frozen' === (string) $status && class_exists( 'WPCPM_People_Freeze' ) ) {
+			return WPCPM_People_Freeze::card_line();
+		}
+
 		if ( 'match-confirmed' !== (string) $status ) {
 			return $this->accounts_notice_sentence( $status, $sentence );
 		}
@@ -682,7 +712,8 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * Confirm on a match waiting under Needs confirming (1.123.58): the capability, then the nonce
 	 * keyed to the record, then the state, the match still waiting and its account still there. A
 	 * confirmed match is linked the way an account found by its address is linked, holds the Mentor
-	 * role, and waits no more; one that does not wait any more changes nothing.
+	 * role, and waits no more; one that does not wait any more changes nothing. Once the site keeps the
+	 * record, and while it is frozen, nothing is written and the press lands on that state's line.
 	 */
 	public function handle_confirm_match() {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
@@ -693,7 +724,21 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 
 		check_admin_referer( self::confirm_action( $record_id ) );
 
-		$url       = $this->tab_url( self::TAB_SYNC );
+		$url = $this->tab_url( self::TAB_SYNC );
+
+		// Once the site keeps the record a waiting match, read from Airtable's Mentors table, is not confirmed: the
+		// account would get the Mentor role and an Airtable record ID as its key with no mentor record behind them. The
+		// match is kept for the way back, and the press lands on the site's line.
+		if ( $this->people_site() ) {
+			$this->leave( $url, 'people-site' );
+		}
+
+		// While the record is frozen for the move a mentor's account is not written: no record ID, no role, the match
+		// left waiting, no invitation.
+		if ( $this->people_frozen() ) {
+			$this->leave( $url, 'match-frozen' );
+		}
+
 		$confirmed = WPCPM_Mentor_Provision::confirm_unconfirmed( $record_id );
 
 		if ( null === $confirmed ) {
@@ -792,8 +837,15 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * the sync leaves each such account alone until it is, so the Sync tab says how many, and where
 	 * Write the Airtable row again is. Counting may settle a row whose account was linked meanwhile
 	 * or is gone, under that row's lock and only for such a row (ruling R1).
+	 *
+	 * Once the site keeps the record nothing is owed to Airtable and Write the Airtable row again is not offered, so
+	 * nothing is drawn and nothing counted: no row is settled from this screen then. The freeze does not hold it.
 	 */
 	private function render_unwritten() {
+		if ( $this->people_site() ) {
+			return;
+		}
+
 		$count = WPCPM_Mentor_Activation::unwritten_count();
 
 		if ( $count <= 0 ) {
@@ -885,12 +937,20 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 				echo '<p>' . esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) . '</p>';
 			}
 
-			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
-			wp_nonce_field( self::ACTION_SYNC );
-			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SYNC ) . '" />';
-			$this->tab_field( self::TAB_SYNC );
-			submit_button( __( 'Sync mentors now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
-			echo '</form>';
+			// Once the site keeps the record, and while it is frozen for the move, the sync does not run: the card says so
+			// in place of the button.
+			if ( $this->people_site() ) {
+				echo '<p>' . esc_html( WPCPM_Students_Sync::site_line() ) . '</p>';
+			} elseif ( $this->people_frozen() ) {
+				echo '<p>' . esc_html( WPCPM_People_Freeze::sync_line() ) . '</p>';
+			} else {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+				wp_nonce_field( self::ACTION_SYNC );
+				echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SYNC ) . '" />';
+				$this->tab_field( self::TAB_SYNC );
+				submit_button( __( 'Sync mentors now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
+				echo '</form>';
+			}
 		}
 
 		echo '</div>';
@@ -966,7 +1026,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 		printf(
 			'<p class="wpcpm-progress__stalled" data-wpcpm-stalled%1$s>%2$s</p>',
 			$progress['stalled'] ? '' : ' hidden',
-			esc_html__( 'No progress for over two minutes. The run may have been interrupted - cancel it and start again.', 'wpcredits-program-manager' )
+			esc_html__( 'No progress for over two minutes. The run may have been interrupted. Cancel it and start again.', 'wpcredits-program-manager' )
 		);
 
 		// Printed by the poller when the count check stops the run (1.123.58, trial T5): the check's

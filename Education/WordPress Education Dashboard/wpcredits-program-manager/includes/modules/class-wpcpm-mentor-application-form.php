@@ -315,8 +315,9 @@ final class WPCPM_Mentor_Application_Form {
 
 	/**
 	 * The languages a mentor can mentor in: a fixed list, since the site holds none of its own. The
-	 * names the program's Airtable Languages table held on 16 October 2026, each once, so the Airtable
-	 * write of a later release finds its link by name.
+	 * names the program's Airtable Languages table held on 16 October 2026, each once, and Greek since
+	 * 1.123.117 (its row is in that table), so the Airtable write finds its link by name. A name added
+	 * here needs its row there too: the mentor's row leaves out a name the table does not hold.
 	 *
 	 * @return string[]
 	 */
@@ -330,6 +331,7 @@ final class WPCPM_Mentor_Application_Form {
 			'Finnish',
 			'French',
 			'German',
+			'Greek',
 			'Gujarati',
 			'Hausa',
 			'Hindi',
@@ -1682,7 +1684,7 @@ final class WPCPM_Mentor_Application_Form {
 		$suppressed = false;
 
 		if ( WPCPM_Mentor_Application::STATE_SPAM !== $state ) {
-			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, $email ) ) {
 				// A hand-off the mail layer refuses leaves the applicant with no link, as the day's limit
 				// does, so the row says so and the applicant is shown the quiet thank-you, which claims no
 				// acknowledgement was sent; the row is stored as it would have been.

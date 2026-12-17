@@ -185,6 +185,16 @@ final class WPCPM_Tracks {
 	public static function flush() {
 		self::$rows  = null;
 		self::$forms = array();
+
+		// The email catalog names a welcome for each live track, so it works its list out again too.
+		if ( class_exists( 'WPCPM_Mail_Catalog' ) ) {
+			WPCPM_Mail_Catalog::flush();
+		}
+
+		// And the template registry ships one, so it builds its templates again.
+		if ( class_exists( 'WPCPM_Mail_Templates' ) ) {
+			WPCPM_Mail_Templates::flush();
+		}
 	}
 
 	/**

@@ -45,7 +45,7 @@ class WPCPM_Dashboards {
 		$links      = array();
 
 		$student_page = WPCPM_Students_Dashboard::page_url();
-		$is_student   = WPCPM_Students_Dashboard::is_student();
+		$is_student   = WPCPM_Students_Dashboard::card_gate( 'S2' );
 
 		if ( '' !== $student_page && ( $is_student || $can_manage ) ) {
 			$links[] = array(
@@ -61,7 +61,7 @@ class WPCPM_Dashboards {
 		}
 
 		$mentor_page = WPCPM_Mentors_Dashboard::page_url();
-		$is_mentor   = WPCPM_Mentors_Dashboard::is_mentor();
+		$is_mentor   = WPCPM_Mentors_Dashboard::mentor_gate( 'M2' );
 
 		if ( '' !== $mentor_page && ( $is_mentor || $can_manage ) ) {
 			$links[] = array(

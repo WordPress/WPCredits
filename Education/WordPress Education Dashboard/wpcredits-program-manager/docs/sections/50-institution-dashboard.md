@@ -4,6 +4,8 @@ Your institution's page on the Education Directory is the Institution Dashboard,
 
 What you read about your students comes from the program's records, which this site reads at intervals and not each time you open the page. A line says when: "Read from the program records on" a date, and how long ago that was. It sits under the figures on the **Overview** and at the foot of the roster on **Students**. A change an Administrator makes in the program's records can take a while to reach the page.
 
+Since 1.123.119, once the site keeps the record, the semester report reads the students' reports and answers from the site's record.
+
 ### The menu
 
 The page is drawn in a frame. A bar across the top holds the site's name, **Homepage**, and your photo and first name, with **Log out** behind them. A menu runs down the side, and the view you are reading sits beside it. Each item in the menu is a view of its own, at its own address, in this order:
@@ -82,7 +84,7 @@ With no agreement recorded, **Agreement** says "The program has no Collaboration
 
 1. Get the agreement. **Generate the agreement** makes the program's own template with the name you type in **The institution's name** ("Exactly as it should print on the agreement."). When the template exists in more than one language, choose one in **Language**. The document opens as a page your browser can save as a PDF or print. Nothing is sent to the program yet. You may use an agreement of your own instead; an Administrator reads it in full, so it takes longer.
 2. Have it signed by somebody who can commit your institution.
-3. Upload the signed PDF. Choose "The program's template, signed" or "An agreement of our own, signed". Tick the box that says it is signed by somebody who can commit the institution. Pick the file with **Choose a file** and press **Upload the signed agreement**. The file must be a PDF without a password.
+3. Upload the signed PDF. Choose "The program's template, signed" or "An agreement of our own, signed". Tick the box that says it is signed by somebody who can commit the institution. Pick the file with **Choose a file** and press **Upload the signed agreement**. The file must be a PDF that opens without a password. One protected only against changes, as a signed PDF often is, is taken when the site can check that protection, and the Administrator reviewing it is told the check could not read inside it. When the site cannot check it, nothing is uploaded and the page asks for a copy saved without protection.
 
 Under the steps the page says that an institution that already signed an agreement with the program need not sign again: an Administrator can record the copy the program holds, and your account opens when they do. If that is you, write to your contact at the program.
 

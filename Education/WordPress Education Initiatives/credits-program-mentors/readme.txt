@@ -4,7 +4,7 @@ Tags: mentors, airtable, directory, shortcode, block
 Requires at least: 6.3
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.3
+Stable tag: 1.7.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -160,6 +160,17 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 5. The optional country map highlighting mentor countries above the list.
 
 == Changelog ==
+
+= 1.7.5 =
+* A shortcode set to one language, such as `language="Bangla"`, now lists
+  every mentor who speaks it under either name. Tests for the Language filter
+  are in `tests/`; run `php tests/run-tests.php`.
+
+= 1.7.4 =
+* The Language filter lists "Bangla" and "Bengali" once, as Bengali, so a
+  student who picks it sees every mentor who speaks it. The cards and the table
+  say Bengali too, and a mentor who gives both shows the language once. The filter `credprme_language_aliases` folds other
+  pairs.
 
 = 1.7.3 =
 * The cards, the map, the notices and the chips have the Education Directory's

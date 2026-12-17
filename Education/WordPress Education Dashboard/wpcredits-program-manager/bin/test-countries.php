@@ -554,6 +554,15 @@ function countries_contact_calls( $dir ) {
 	$found = array();
 	$files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ) );
 
+	// The tokens a class's name can be: since PHP 8.0 a name with a backslash is one token of its
+	// own kind, which PHP 7.4 does not have (it reads the backslash and the name as two tokens).
+	$names = array( T_STRING );
+	foreach ( array( 'T_NAME_FULLY_QUALIFIED', 'T_NAME_QUALIFIED' ) as $kind ) {
+		if ( defined( $kind ) ) {
+			$names[] = constant( $kind );
+		}
+	}
+
 	foreach ( $files as $file ) {
 		if ( 'php' !== $file->getExtension() ) {
 			continue;
@@ -562,7 +571,7 @@ function countries_contact_calls( $dir ) {
 		$tokens = array_values( array_filter( token_get_all( (string) file_get_contents( $file->getPathname() ) ), function ( $t ) { return ! is_array( $t ) || ! in_array( $t[0], array( T_WHITESPACE, T_COMMENT, T_DOC_COMMENT ), true ); } ) );
 
 		foreach ( $tokens as $i => $token ) {
-			if ( ! is_array( $token ) || ( T_STRING !== $token[0] && T_NAME_FULLY_QUALIFIED !== $token[0] && T_NAME_QUALIFIED !== $token[0] ) ) {
+			if ( ! is_array( $token ) || ! in_array( $token[0], $names, true ) ) {
 				continue;
 			}
 

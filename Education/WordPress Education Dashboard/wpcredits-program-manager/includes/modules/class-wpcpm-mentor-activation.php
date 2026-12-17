@@ -46,10 +46,36 @@ if ( ! defined( 'ABSPATH' ) ) {
  * account is gone, is settled (`settle()`): it no longer reads as refused, and retention applies to
  * it again. The daily run settles every one, and so do the lists the screens draw.
  *
+ * **Once the site keeps the mentors' record** (`WPCPM_People::on_site()`), the activation makes the
+ * mentor's record on the site (`WPCPM_Mentor_Records`) and asks Airtable nothing: no row is written or
+ * searched for, so no account waits for one (`activate_on_site()`). **While the record is frozen**
+ * for the move, the activation and Write the Airtable row again do nothing at all, and the
+ * application stays selected.
+ *
  * Nothing here reads or writes Airtable on a public request: the daily check, WP-CLI and an
  * Administrator's press are the callers.
  */
 final class WPCPM_Mentor_Activation {
+
+	/**
+	 * The account's lock, with the account's ID: taken in site mode around reading the account's mentor
+	 * record and making one, so two applications of one person activated at the same moment make one
+	 * record. Under the application's lock prefix, which the uninstaller sweeps.
+	 */
+	const ACCOUNT_LOCK = 'wpcpm_mapp_lock_account_';
+
+	/** Post meta, in site mode: the account an activation of this application made, for the try that finishes on it. */
+	private const META_MADE = '_wpcpm_mapp_made_account';
+
+	/**
+	 * The name of an account's lock.
+	 *
+	 * @param int $user_id The account.
+	 * @return string
+	 */
+	public static function account_lock_name( $user_id ) {
+		return self::ACCOUNT_LOCK . (int) $user_id;
+	}
 
 	/**
 	 * Whether Make mentors from applications is on: nothing is made a mentor from an application
@@ -69,18 +95,27 @@ final class WPCPM_Mentor_Activation {
 	/**
 	 * Make a selected applicant a mentor.
 	 *
+	 * While the record is frozen for the move it does nothing, before anything is read and before the
+	 * application's lock: the answer is `frozen`, worded by the freeze's line, since nothing typed is
+	 * kept here, and the application stays selected for the press or the daily check after the move.
+	 *
 	 * @param int    $post_id The application.
 	 * @param int    $actor   Who pressed The course is completed; 0 for the daily check or WP-CLI.
 	 * @param string $note    What they wrote, or ''.
 	 * @return array `outcome` (`activated`, `already-mentor`, `already`, `off`, `busy`, `not-selected`,
-	 *               `no-account` or `unknown`), `user_id`, `airtable` (`created`, `reactivated`,
-	 *               `adopted`, `refused` or ''), `invited` (whether the invitation was queued),
+	 *               `no-account`, `frozen` or `unknown`), `user_id`, `airtable` (`created`,
+	 *               `reactivated`, `adopted`, `refused` or ''; '' in site mode, which writes no row),
+	 *               `invited` (whether the invitation was queued),
 	 *               `held` (why it was held for a person to confirm the account: `login` or `record`,
 	 *               else ''), `linked` (whether an account that was there already was linked,
 	 *               rather than one made) and `message` (a sentence for an Administrator for every
 	 *               outcome but `activated`, and for that one what was held or not written, else '').
 	 */
 	public static function activate( $post_id, $actor = 0, $note = '' ) {
+		if ( self::frozen() ) {
+			return self::answer( 'frozen', array( 'message' => WPCPM_People_Freeze::card_line() ) );
+		}
+
 		$post = WPCPM_Mentor_Application::application( $post_id );
 
 		if ( null === $post ) {
@@ -134,8 +169,15 @@ final class WPCPM_Mentor_Activation {
 		$name    = WPCPM_Typed_Text::mail_text( WPCPM_Mentor_Application::name_of( $post ) );
 
 		// The login the shared step would name a new account, so the answer is the one it would read.
-		$found    = WPCPM_Mentor_Provision::find_account( $email, WPCPM_Mentors_Sync::wporg_username( $profile ), $handle );
-		$user     = $found['user'] instanceof WP_User ? $found['user'] : null;
+		$found = WPCPM_Mentor_Provision::find_account( $email, WPCPM_Mentors_Sync::wporg_username( $profile ), $handle );
+		$user  = $found['user'] instanceof WP_User ? $found['user'] : null;
+
+		// The site keeps the mentors' record: the record is made there, and Airtable is not asked who
+		// holds the address.
+		if ( self::on_site() ) {
+			return self::activate_on_site( $post, $actor, $note, $found, $name, $profile, $email );
+		}
+
 		$record   = null !== $user ? trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) ) : '';
 		$airtable = WPCPM_Settings::is_connected() ? new WPCPM_Airtable() : null;
 		$notes    = array( $note );
@@ -194,29 +236,7 @@ final class WPCPM_Mentor_Activation {
 		);
 
 		if ( $user_id <= 0 ) {
-			$why = isset( $report['notices'][0] ) && '' !== (string) $report['notices'][0] ? (string) $report['notices'][0] : __( 'The account could not be made.', 'wpcredits-program-manager' );
-
-			update_post_meta(
-				$post_id,
-				WPCPM_Mentor_Application::META_PROBLEM,
-				wp_slash(
-					array(
-						'at'      => time(),
-						'message' => $why,
-					)
-				)
-			);
-
-			return self::answer(
-				'no-account',
-				array(
-					'message' => sprintf(
-						/* translators: %s: why WordPress could not make the account, in the words the account step gave. */
-						__( 'The account could not be made, so the application stays selected: %s', 'wpcredits-program-manager' ),
-						$why
-					),
-				)
-			);
+			return self::account_refused( $post_id, $report );
 		}
 
 		// On the account first, so a request that dies before the next write cannot leave `settle()`
@@ -237,6 +257,73 @@ final class WPCPM_Mentor_Activation {
 			)
 		);
 
+		$filed = self::file_activated( $post_id, $user_id, $how, $actor, $notes, $report, $name, $profile );
+		$row   = self::write_row( $post, $record, $user_id, 0, $airtable );
+
+		return self::answer(
+			'activated',
+			array(
+				'user_id'  => $user_id,
+				'airtable' => $row['ok'] ? $row['how'] : 'refused',
+				'invited'  => $filed['invited'],
+				'held'     => $filed['held'],
+				'linked'   => 'created' !== $how,
+				'message'  => self::activated_sentence( $filed['held'], $other_by, $row['ok'] ? '' : (string) $row['error'] ),
+			)
+		);
+	}
+
+	/**
+	 * What an activation answers when the shared step could not make or link the account: why, kept on
+	 * the application, which stays selected.
+	 *
+	 * @param int   $post_id The application.
+	 * @param array $report  The shared step's report.
+	 * @return array As `activate()` answers.
+	 */
+	private static function account_refused( $post_id, array $report ) {
+		$why = isset( $report['notices'][0] ) && '' !== (string) $report['notices'][0] ? (string) $report['notices'][0] : __( 'The account could not be made.', 'wpcredits-program-manager' );
+
+		update_post_meta(
+			$post_id,
+			WPCPM_Mentor_Application::META_PROBLEM,
+			wp_slash(
+				array(
+					'at'      => time(),
+					'message' => $why,
+				)
+			)
+		);
+
+		return self::answer(
+			'no-account',
+			array(
+				'message' => sprintf(
+					/* translators: %s: why WordPress could not make the account, in the words the account step gave. */
+					__( 'The account could not be made, so the application stays selected: %s', 'wpcredits-program-manager' ),
+					$why
+				),
+			)
+		);
+	}
+
+	/**
+	 * File an application whose account is made a mentor, then what follows it: a held invitation marked
+	 * on the account, the application filed `active` with the notes, the invitation queued, and the
+	 * Mentor Status Checker's Slack message told. In both modes, after the account, the application's
+	 * own fields and its row are written.
+	 *
+	 * @param int      $post_id The application.
+	 * @param int      $user_id The mentor's account.
+	 * @param string   $how     How the account was found, or `created`.
+	 * @param int      $actor   Who pressed, or 0.
+	 * @param string[] $notes   The press's note first, then what the lookup noticed.
+	 * @param array    $report  The shared step's report, whose notices join the notes.
+	 * @param string   $name    The applicant's name, as typed.
+	 * @param string   $profile The applicant's profile address.
+	 * @return array `invited` (whether the invitation was queued) and `held` (`login`, `record` or '').
+	 */
+	private static function file_activated( $post_id, $user_id, $how, $actor, array $notes, array $report, $name, $profile ) {
 		$account  = get_userdata( $user_id );
 		$is_admin = $account instanceof WP_User && in_array( WPCPM_Roles::ROLE_ADMIN, (array) $account->roles, true );
 		$held     = ! $is_admin && in_array( $how, array( 'login', 'record' ), true ) ? $how : '';
@@ -282,19 +369,449 @@ final class WPCPM_Mentor_Activation {
 			);
 		}
 
-		$row = self::write_row( $post, $record, $user_id, 0, $airtable );
+		return array(
+			'invited' => $invited,
+			'held'    => $held,
+		);
+	}
+
+	/*
+	 * The record kept on the site
+	 * --------------------------------------------------------------------
+	 */
+
+	/**
+	 * The activation in site mode, with the application's lock held: the mentor's record is made on
+	 * the site, and no Airtable row is written or searched for.
+	 *
+	 * The account found is locked first (`ACCOUNT_LOCK`, not waiting: a held one answers `busy`, and
+	 * nothing is written), and its record read under that lock, so two applications of one person
+	 * activated at the same moment make one record: the second, after the first, finds it. An account
+	 * holding an active record of another application is a mentor on this site already, whatever its
+	 * roles, and is filed as one with that record's key: an account found by its username alone may
+	 * be somebody else's, whose record is never given to this applicant. An active record of this
+	 * application is an earlier try's, finished here.
+	 *
+	 * Otherwise the key is the account's own record's, or a new one (`WPCPM_People_Keys::mint_mentor()`,
+	 * which throws when the system has no source of randomness: the answer is then `no-account` with
+	 * its sentence, and nothing is written). A stamp on the account naming another key is one no
+	 * record of the account holds, left by an earlier try that died or was refused: it is taken off so
+	 * the shared step (`WPCPM_Mentor_Provision`) links the account and stamps it with this key, and put
+	 * back when the step refuses the account. A new account is locked once the step has made it.
+	 *
+	 * Before the record, the account's invitation is held (`USER_INVITE_HELD`), since the shared step
+	 * queues one for an account it makes: a record refused, or a request that dies, sends nobody a
+	 * welcome into an account with no record. The filing lets the hold go and queues the invitation
+	 * once (`file_activated()`). An account this application's own try made is kept on the
+	 * application (`META_MADE`), so the try that finishes on it answers as an account made.
+	 *
+	 * Then the record: made (`make_record()`), or the account's own set back to active and given this
+	 * application. A record the store refuses leaves the account as it was made and held, the
+	 * application selected with the record's sentence on it, and never the store's words. Then the
+	 * application is filed and the invitation queued as today; its row is kept as the site's
+	 * (`keep_row()` with the state `site`), so nothing waits for a Mentors row.
+	 *
+	 * The application's lock and the account's are held throughout; each of the store's writers takes
+	 * the key's own lock, a different name, so none waits on another.
+	 *
+	 * @param WP_Post $post    The application.
+	 * @param int     $actor   Who pressed, or 0.
+	 * @param string  $note    What they wrote, or ''.
+	 * @param array   $found   What `WPCPM_Mentor_Provision::find_account()` answered.
+	 * @param string  $name    The applicant's name, as typed.
+	 * @param string  $profile The applicant's profile address.
+	 * @param string  $email   The applicant's address.
+	 * @return array As `activate()` answers.
+	 */
+	private static function activate_on_site( WP_Post $post, $actor, $note, array $found, $name, $profile, $email ) {
+		$user = $found['user'] instanceof WP_User ? $found['user'] : null;
+
+		if ( null === $user ) {
+			return self::on_site_held( $post, $actor, $note, $found, $name, $profile, $email, null );
+		}
+
+		$lock  = self::account_lock_name( $user->ID );
+		$token = WPCPM_Lock::take( $lock, WPCPM_Mentor_Application::LOCK_TTL );
+
+		if ( '' === $token ) {
+			return self::answer( 'busy' );
+		}
+
+		try {
+			return self::on_site_held( $post, $actor, $note, $found, $name, $profile, $email, $user );
+		} finally {
+			WPCPM_Lock::release( $lock, $token );
+		}
+	}
+
+	/**
+	 * The activation in site mode, with the account's lock held when an account was found
+	 * (`activate_on_site()`). A new account is locked here once the shared step has made it.
+	 *
+	 * @param WP_Post      $post    The application.
+	 * @param int          $actor   Who pressed, or 0.
+	 * @param string       $note    What they wrote, or ''.
+	 * @param array        $found   What `WPCPM_Mentor_Provision::find_account()` answered.
+	 * @param string       $name    The applicant's name, as typed.
+	 * @param string       $profile The applicant's profile address.
+	 * @param string       $email   The applicant's address.
+	 * @param WP_User|null $user    The account found, locked, or null for none.
+	 * @return array As `activate()` answers.
+	 */
+	private static function on_site_held( WP_Post $post, $actor, $note, array $found, $name, $profile, $email, $user ) {
+		$post_id = (int) $post->ID;
+		$how     = null !== $user ? (string) $found['how'] : 'created';
+		$own     = null !== $user ? self::account_record( $user->ID ) : null;
+
+		// The account this application's own earlier try made is the account made, not one linked.
+		if ( null !== $user && (int) get_post_meta( $post_id, self::META_MADE, true ) === (int) $user->ID ) {
+			$how = 'created';
+		}
+
+		if ( null !== $own && self::mentor_already( $own, $post_id ) ) {
+			return self::file_already_mentor( $post_id, $user, (string) $own['key'], $how, $actor, array( $note ) );
+		}
+
+		if ( null !== $own ) {
+			$key = (string) $own['key'];
+		} else {
+			try {
+				$key = WPCPM_People_Keys::mint_mentor();
+			} catch ( Exception $e ) {
+				return self::answer( 'no-account', array( 'message' => __( 'The site could not make a key for the mentor, so the application stays selected. Try again in a minute.', 'wpcredits-program-manager' ) ) );
+			}
+		}
+
+		$stamp = null !== $user ? trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) ) : '';
+
+		if ( '' !== $stamp && $stamp !== $key ) {
+			delete_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID );
+		}
+
+		$report  = array();
+		$user_id = WPCPM_Mentor_Provision::provision(
+			array(
+				'record_id' => $key,
+				'name'      => $name,
+				'profile'   => $profile,
+				'email'     => $email,
+			),
+			$report,
+			$found
+		);
+
+		if ( $user_id <= 0 ) {
+			if ( '' !== $stamp && $stamp !== $key ) {
+				update_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, $stamp );
+			}
+
+			return self::account_refused( $post_id, $report );
+		}
+
+		self::hold_invitation( $user_id );
+
+		if ( 'created' === $how ) {
+			update_post_meta( $post_id, self::META_MADE, $user_id );
+		}
+
+		if ( null !== $user ) {
+			return self::on_site_record( $post, $actor, $note, $how, $own, $key, $user_id, $report, $name, $profile );
+		}
+
+		// A new account: locked now that it exists, and read again under the lock.
+		$lock  = self::account_lock_name( $user_id );
+		$token = WPCPM_Lock::take( $lock, WPCPM_Mentor_Application::LOCK_TTL );
+
+		if ( '' === $token ) {
+			return self::answer( 'busy' );
+		}
+
+		try {
+			$now = self::account_record( $user_id );
+
+			if ( null !== $now ) {
+				update_user_meta( $user_id, WPCPM_Mentors_Sync::META_RECORD_ID, (string) $now['key'] );
+
+				if ( self::mentor_already( $now, $post_id ) ) {
+					// Another request made the account a mentor meanwhile, and its invitation is its own.
+					delete_user_meta( $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD );
+					$account = get_userdata( $user_id );
+
+					return self::file_already_mentor( $post_id, $account, (string) $now['key'], $how, $actor, array( $note ) );
+				}
+			}
+
+			return self::on_site_record( $post, $actor, $note, $how, $now, null !== $now ? (string) $now['key'] : $key, $user_id, $report, $name, $profile );
+		} finally {
+			WPCPM_Lock::release( $lock, $token );
+		}
+	}
+
+	/**
+	 * The record made or set back, then the application filed, with the account's lock held.
+	 *
+	 * @param WP_Post    $post    The application.
+	 * @param int        $actor   Who pressed, or 0.
+	 * @param string     $note    What they wrote, or ''.
+	 * @param string     $how     How the account was found, or `created`.
+	 * @param array|null $own     The account's record, or null for none.
+	 * @param string     $key     The record's key.
+	 * @param int        $user_id The account.
+	 * @param array      $report  The shared step's report.
+	 * @param string     $name    The applicant's name, as typed.
+	 * @param string     $profile The applicant's profile address.
+	 * @return array As `activate()` answers.
+	 */
+	private static function on_site_record( WP_Post $post, $actor, $note, $how, $own, $key, $user_id, array $report, $name, $profile ) {
+		$post_id = (int) $post->ID;
+		$made    = null === $own ? self::make_record( $post, $key, $user_id, $actor ) : self::restore_record( $own, $post_id, $actor );
+
+		if ( is_wp_error( $made ) ) {
+			$sentence = 'wpcpm_mrec_erased' === $made->get_error_code()
+				? __( 'No mentor record was made: this person\'s record is being erased or was erased at their request, so the application stays selected.', 'wpcredits-program-manager' )
+				: __( 'The mentor record could not be made, so the application stays selected. Try again in a minute.', 'wpcredits-program-manager' );
+
+			update_post_meta(
+				$post_id,
+				WPCPM_Mentor_Application::META_PROBLEM,
+				array(
+					'at'      => time(),
+					'message' => $sentence,
+				)
+			);
+
+			return self::answer( 'no-account', array( 'message' => $sentence ) );
+		}
+
+		// No Mentors row is owed, so the account waits for none.
+		update_user_meta( $user_id, WPCPM_Mentor_Provision::USER_ACTIVATED_AT, time() );
+
+		update_post_meta( $post_id, WPCPM_Mentor_Application::META_USER, $user_id );
+		update_post_meta( $post_id, WPCPM_Mentor_Application::META_ACTIVATED_AT, time() );
+		update_post_meta( $post_id, WPCPM_Mentor_Application::META_LINKED_BY, $how );
+		delete_post_meta( $post_id, WPCPM_Mentor_Application::META_PROBLEM );
+		self::keep_row(
+			$post_id,
+			array(
+				'state'  => 'site',
+				'how'    => 'create',
+				'record' => $key,
+			)
+		);
+
+		$filed = self::file_activated( $post_id, $user_id, $how, $actor, array( $note ), $report, $name, $profile );
 
 		return self::answer(
 			'activated',
 			array(
 				'user_id'  => $user_id,
-				'airtable' => $row['ok'] ? $row['how'] : 'refused',
-				'invited'  => $invited,
-				'held'     => $held,
+				'airtable' => '',
+				'invited'  => $filed['invited'],
+				'held'     => $filed['held'],
 				'linked'   => 'created' !== $how,
-				'message'  => self::activated_sentence( $held, $other_by, $row['ok'] ? '' : (string) $row['error'] ),
+				'message'  => self::activated_sentence( $filed['held'], '', '' ),
 			)
 		);
+	}
+
+	/**
+	 * An account's live mentor record, or null.
+	 *
+	 * @param int $user_id The account.
+	 * @return array|null
+	 */
+	private static function account_record( $user_id ) {
+		return WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::for_user( (int) $user_id ) );
+	}
+
+	/**
+	 * Whether an account's record makes it a mentor on this site already: active, and of another
+	 * application. Its roles are not asked.
+	 *
+	 * @param array $record  The record.
+	 * @param int   $post_id The application.
+	 * @return bool
+	 */
+	private static function mentor_already( array $record, $post_id ) {
+		return WPCPM_Mentor_Records::ACTIVE === $record['state'] && (int) $record['application'] !== (int) $post_id;
+	}
+
+	/**
+	 * Hold an account's invitation until its record is made: the shared step queues one for an account
+	 * it makes, and the queue passes over a held account. An Administrator's account is never invited
+	 * and is not held.
+	 *
+	 * @param int $user_id The account.
+	 */
+	private static function hold_invitation( $user_id ) {
+		$account = get_userdata( $user_id );
+
+		if ( $account instanceof WP_User && ! in_array( WPCPM_Roles::ROLE_ADMIN, (array) $account->roles, true ) ) {
+			update_user_meta( $user_id, WPCPM_Mentor_Provision::USER_INVITE_HELD, 'unrecorded' );
+		}
+	}
+
+	/**
+	 * Make the mentor's record from the application: active since now, of this application and the
+	 * account, its answers stored as the fill stores a mentor's (the name and the texts as typed, the
+	 * address, the profile's address, the country and the hours as text, the languages and expertise as
+	 * names, the answers and the sponsorship by the Mentors columns `WPCPM_Mentor_Airtable_Row::ANSWERS`
+	 * names, non-empty ones only), and, for an application the import made, the Mentors row's ID it
+	 * holds, trimmed, when it is a mentor key.
+	 *
+	 * @param WP_Post $post    The application.
+	 * @param string  $key     The new mentor key.
+	 * @param int     $user_id The mentor's account.
+	 * @param int     $actor   Who pressed, or 0 for the site.
+	 * @return int|WP_Error What `WPCPM_Mentor_Records::insert()` answers.
+	 */
+	private static function make_record( WP_Post $post, $key, $user_id, $actor ) {
+		$post_id = (int) $post->ID;
+		$answers = WPCPM_Mentor_Application::fields_of( $post );
+		$fields  = array(
+			'key'         => (string) $key,
+			'user_id'     => (int) $user_id,
+			'state'       => WPCPM_Mentor_Records::ACTIVE,
+			'since'       => time(),
+			'application' => $post_id,
+			'name'        => WPCPM_Typed_Text::mail_text( WPCPM_Mentor_Application::name_of( $post ) ),
+			'email'       => WPCPM_Mentor_Application::email_of( $post ),
+			'profile'     => WPCPM_Mentor_Application::profile_url( WPCPM_Mentor_Application::handle_of( $post ) ),
+			'country'     => self::answer_text( $answers, 'country' ),
+			'languages'   => self::answer_names( $answers, 'languages' ),
+			'expertise'   => self::answer_names( $answers, 'expertise' ),
+			'hours'       => self::answer_text( $answers, 'hours' ),
+			'answers'     => self::answer_columns( $answers, array( 'teacher', 'anything' ) ),
+			'sponsorship' => self::answer_columns( $answers, array( 'sponsored', 'sponsor_company', 'wants_sponsor' ) ),
+		);
+
+		$imported = class_exists( 'WPCPM_People_Move' ) ? get_post_meta( $post_id, WPCPM_People_Move::META_IMPORTED, true ) : '';
+		$imported = is_scalar( $imported ) ? trim( (string) $imported ) : '';
+
+		if ( WPCPM_People_Keys::is_mentor_key( $imported ) ) {
+			$fields['airtable'] = $imported;
+		}
+
+		return WPCPM_Mentor_Records::insert( $fields, $actor, $actor > 0 ? 'manager' : 'system', 'activation' );
+	}
+
+	/**
+	 * Make the account's own record this application's mentor again: set back to active when it is not,
+	 * and given this application when it names another.
+	 *
+	 * @param array $record  The record, as `WPCPM_Mentor_Records::get()` reads it.
+	 * @param int   $post_id The application.
+	 * @param int   $actor   Who pressed, or 0 for the site.
+	 * @return int|WP_Error The record's post ID, or the store's refusal.
+	 */
+	private static function restore_record( array $record, $post_id, $actor ) {
+		$ground = $actor > 0 ? 'manager' : 'system';
+
+		if ( WPCPM_Mentor_Records::ACTIVE !== $record['state'] ) {
+			$set = WPCPM_Mentor_Records::set_state(
+				$record['key'],
+				WPCPM_Mentor_Records::ACTIVE,
+				array(
+					'actor'  => $actor,
+					'ground' => $ground,
+				)
+			);
+
+			if ( is_wp_error( $set ) ) {
+				return $set;
+			}
+		}
+
+		if ( (int) $record['application'] !== (int) $post_id ) {
+			$patched = WPCPM_Mentor_Records::patch( $record['post_id'], array( 'application' => (int) $post_id ), $actor, $ground );
+
+			if ( is_wp_error( $patched ) ) {
+				return $patched;
+			}
+		}
+
+		return (int) $record['post_id'];
+	}
+
+	/**
+	 * One answer as text, as typed: trimmed, '' for none.
+	 *
+	 * @param array  $answers The answers, as stored.
+	 * @param string $key     The answer's key.
+	 * @return string
+	 */
+	private static function answer_text( array $answers, $key ) {
+		return isset( $answers[ $key ] ) && is_scalar( $answers[ $key ] ) ? WPCPM_Typed_Text::mail_text( trim( (string) $answers[ $key ] ) ) : '';
+	}
+
+	/**
+	 * A list answer as its names, as typed, the empty ones left out.
+	 *
+	 * @param array  $answers The answers, as stored.
+	 * @param string $key     The answer's key.
+	 * @return string[]
+	 */
+	private static function answer_names( array $answers, $key ) {
+		$names = array();
+
+		foreach ( isset( $answers[ $key ] ) ? (array) $answers[ $key ] : array() as $item ) {
+			if ( is_scalar( $item ) && '' !== trim( (string) $item ) ) {
+				$names[] = WPCPM_Typed_Text::mail_text( trim( (string) $item ) );
+			}
+		}
+
+		return $names;
+	}
+
+	/**
+	 * Answers by the name of the Mentors column each is written to, the empty ones left out.
+	 *
+	 * @param array    $answers The answers, as stored.
+	 * @param string[] $keys    The answers' keys, each one of `WPCPM_Mentor_Airtable_Row::ANSWERS`.
+	 * @return array<string, string>
+	 */
+	private static function answer_columns( array $answers, array $keys ) {
+		$columns = WPCPM_Mentors_Sync::fields();
+		$out     = array();
+
+		foreach ( $keys as $key ) {
+			$column = isset( WPCPM_Mentor_Airtable_Row::ANSWERS[ $key ], $columns[ WPCPM_Mentor_Airtable_Row::ANSWERS[ $key ] ] ) ? (string) $columns[ WPCPM_Mentor_Airtable_Row::ANSWERS[ $key ] ] : '';
+			$text   = self::answer_text( $answers, $key );
+
+			if ( '' !== $column && '' !== $text ) {
+				$out[ $column ] = $text;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * What Write the Airtable row again says once the site keeps the mentors' record.
+	 *
+	 * @return string
+	 */
+	private static function no_row_owed() {
+		return __( 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move. Asked only while the freeze is
+	 * loaded, so a site or a suite without it activates as before.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -379,7 +896,9 @@ final class WPCPM_Mentor_Activation {
 	 * @return array As `activate()` answers.
 	 */
 	private static function file_already_mentor( $post_id, WP_User $user, $record, $how, $actor, array $notes ) {
-		if ( ! isset( $notes[0] ) || '' === trim( (string) $notes[0] ) ) {
+		if ( ( ! isset( $notes[0] ) || '' === trim( (string) $notes[0] ) ) && self::on_site() ) {
+			$notes[0] = __( 'A mentor on this site already: nothing was sent, and nothing was changed.', 'wpcredits-program-manager' );
+		} elseif ( ! isset( $notes[0] ) || '' === trim( (string) $notes[0] ) ) {
 			$notes[0] = __( 'A mentor on this site already: nothing was sent, and nothing was written to Airtable.', 'wpcredits-program-manager' );
 		}
 
@@ -443,13 +962,21 @@ final class WPCPM_Mentor_Activation {
 	 * writes it, whose write searches the table by the address before it creates anything, so a row a
 	 * request that died had made is found, not made twice.
 	 *
+	 * While the record is frozen for the move it does nothing, before anything is read and before the
+	 * lock: `frozen`, worded by the freeze's line. In site mode an activation keeps no row to write
+	 * (`keep_row()` with the state `site`), so this answers `not-needed`.
+	 *
 	 * @param int $post_id The application.
 	 * @param int $actor   Who pressed.
 	 * @return array `outcome` (`written`, `refused`, `not-needed`, `gone` for an account that no
-	 *               longer exists, `busy`, `not-active` or `unknown`) and `message`, a sentence for an
-	 *               Administrator.
+	 *               longer exists, `busy`, `not-active`, `frozen` or `unknown`) and `message`, a
+	 *               sentence for an Administrator.
 	 */
 	public static function retry_airtable( $post_id, $actor ) {
+		if ( self::frozen() ) {
+			return self::retry_answer( 'frozen', WPCPM_People_Freeze::card_line() );
+		}
+
 		$post = WPCPM_Mentor_Application::application( $post_id );
 
 		if ( null === $post ) {
@@ -484,6 +1011,11 @@ final class WPCPM_Mentor_Activation {
 
 		if ( WPCPM_Mentor_Application::STATE_ACTIVE !== WPCPM_Mentor_Application::state_of( $post ) ) {
 			return self::retry_answer( 'not-active' );
+		}
+
+		// The site keeps the mentors' record: no row is owed, whatever an activation before the switch kept.
+		if ( self::on_site() ) {
+			return self::retry_answer( 'not-needed', self::no_row_owed() );
 		}
 
 		if ( ! WPCPM_Mentor_Application::row_unwritten( $post ) ) {
@@ -782,6 +1314,11 @@ final class WPCPM_Mentor_Activation {
 	 * @return WP_Post[]
 	 */
 	public static function activated_posts( $limit ) {
+		// The site keeps the mentors' record: no row waits for an Airtable write, so the newest come first.
+		if ( self::on_site() ) {
+			return array_slice( self::by_activation( WPCPM_Mentor_Application::applications( array( WPCPM_Mentor_Application::STATE_ACTIVE ) ), SORT_DESC ), 0, max( 1, (int) $limit ) );
+		}
+
 		$waiting = array();
 		$rest    = array();
 
@@ -935,6 +1472,10 @@ final class WPCPM_Mentor_Activation {
 				return __( 'This application was made a mentor already, so nothing was changed.', 'wpcredits-program-manager' );
 
 			case 'already-mentor':
+				if ( self::on_site() ) {
+					return __( 'The applicant is a mentor on this site already: the application is filed as already a mentor, and nothing was sent or changed.', 'wpcredits-program-manager' );
+				}
+
 				return __( 'The applicant is a mentor on this site already: the application is filed as already a mentor, and nothing was sent or written to Airtable.', 'wpcredits-program-manager' );
 
 			case 'no-account':

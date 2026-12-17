@@ -121,6 +121,15 @@ function wp_insert_post( array $a, $wp_error = false ) {
 	$GLOBALS['posts'][ $id ] = new WP_Post( $a );
 	return $id;
 }
+// As core's update: the fields given, unslashed, on the post already there; its ID, or 0 for none.
+function wp_update_post( $a, $wp_error = false ) {
+	$id = (int) ( $a['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( stripslashes_deep( $a ) as $field => $value ) {
+		if ( 'ID' !== $field ) { $GLOBALS['posts'][ $id ]->$field = $value; }
+	}
+	return $id;
+}
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
 function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int) $id ], $GLOBALS['pmeta'][ (int) $id ] ); return true; }
 function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] = array( stripslashes_deep( $v ) ); return true; }
@@ -156,13 +165,15 @@ class WPCPM_Flash {
 	public static function set( $c, $v, $u = 0 ) {}
 }
 class WPCPM_Request {
-	public static function text( $k ) { return ''; }
+	public static function text( $k ) { return isset( $GLOBALS['request'][ $k ] ) ? sanitize_text_field( $GLOBALS['request'][ $k ] ) : ''; }
 }
 class WPCPM_Mentors_Sync {
 	const META_RECORD_ID = 'wpcpm_mentor_record_id';
 	public static function is_record_id( $s ) { return 1 === preg_match( '/^rec[A-Za-z0-9]{14}$/', trim( (string) $s ) ); }
 }
 class WPCPM_Mentor_Calls {
+	const META_MENTOR = '_wpcpm_call_mentor';
+	public static function attendee_records( $call_id ) { return $GLOBALS['attendees'][ (int) $call_id ] ?? array(); }
 	public static function student_record( $user_id ) { return $GLOBALS['accounts'][ (int) $user_id ] ?? ''; }
 	public static function mentor_for_student( $user_id ) {
 		$id = $GLOBALS['mentors'][ (int) $user_id ] ?? 0;
@@ -179,6 +190,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
 
 WPCPM_Ceiling::for_tests( function () { return $GLOBALS['clock']; } );
@@ -409,6 +421,48 @@ ck( 'its note id is nothing', is_array( $eleven ) ? $eleven['note_id'] : null, 0
 $GLOBALS['clock'] += DAY_IN_SECONDS;
 $next_day = WPCPM_Mentor_Notes::add_need_help_note( 10, 'Note number twelve, the next day.' );
 ck( 'the next UTC day writes again', is_array( $next_day ) ? $next_day['state'] : code_of( $next_day ), 'written' );
+
+echo "\n=== An enrollment made on the site ===\n";
+
+// A student enrolled on the site holds a key of the site's own, `enr` and 14, beside the Students record IDs Airtable
+// gives. A mentor's notes take it as they take a record ID, and only on the mentor's own list; a mentor's key, `mnt`
+// and 14, is no student's, even on a list or for an Administrator. Student F (15) is on Mentor A's list by such a key.
+$site = 'enrSITE0000000001';
+$GLOBALS['clock']        = time();
+$GLOBALS['users'][15]    = new WP_User( 15, 'Student F', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['mentees'][30][] = array( 'record_id' => $site, 'name' => 'Student F', 'is_past' => false );
+$GLOBALS['mentees'][30][] = array( 'record_id' => 'mntSITE0000000001', 'name' => 'Not a student', 'is_past' => false );
+
+ck( 'the mentor may read and write about an enrollment key on their list', WPCPM_Mentor_Notes::user_can_access( $site, 30 ), true );
+ck( 'and not about one that is not on it', WPCPM_Mentor_Notes::user_can_access( 'enrSITE0000000002', 30 ), false );
+ck( 'an Administrator may, about any enrollment key', WPCPM_Mentor_Notes::user_can_access( 'enrSITE0000000002', 50 ), true );
+ck( 'a mentor key is no student\'s: refused to the mentor whose list holds it, and to an Administrator',
+	array( WPCPM_Mentor_Notes::user_can_access( 'mntSITE0000000001', 30 ), WPCPM_Mentor_Notes::user_can_access( 'mntSITE0000000001', 50 ) ), array( false, false ) );
+ck( 'a record ID padded with spaces is taken as before', WPCPM_Mentor_Notes::user_can_access( ' recSTU00000000010 ', 30 ), true );
+
+$site_note = seed_note( 30, $site, null, 'About the site student.' );
+$mnt_note  = seed_note( 30, 'mntSITE0000000001', null, 'Under a mentor key.' );
+ck( 'get_notes() lists an enrollment key\'s notes', $ids( WPCPM_Mentor_Notes::get_notes( $site, WPCPM_Mentor_Notes::AUDIENCE_MENTOR ) ), array( $site_note ) );
+ck( 'and none under a mentor key', WPCPM_Mentor_Notes::get_notes( 'mntSITE0000000001', WPCPM_Mentor_Notes::AUDIENCE_MENTOR ), array() );
+
+$GLOBALS['request'] = array( 'wpcpm_student' => $site );
+ck( 'the request may focus a card on an enrollment key', WPCPM_Mentor_Notes::focused_student(), $site );
+$GLOBALS['request'] = array( 'wpcpm_student' => 'mntSITE0000000001' );
+ck( 'and not on a mentor key', WPCPM_Mentor_Notes::focused_student(), '' );
+$GLOBALS['request'] = array();
+
+// A session note: a student on the mentor's own session, by an enrollment key that is not on the mentor's list
+// (moved to another mentor since), may be noted by attendance, as one by a record ID is; a mentor key may not.
+$GLOBALS['uid']                                          = 30;
+$GLOBALS['pmeta'][700][ WPCPM_Mentor_Calls::META_MENTOR ] = array( 30 );
+$GLOBALS['attendees'][700]                               = array( 'enrSITE0000000003' );
+$GLOBALS['pmeta'][701][ WPCPM_Mentor_Calls::META_MENTOR ] = array( 30 );
+$GLOBALS['attendees'][701]                               = array( 'mntSITE0000000003' );
+$by_attendance = WPCPM_Mentor_Notes::add_for_records( 700, 'We went through the release.', array( 'enrSITE0000000003' ) );
+$by_mentor_key = WPCPM_Mentor_Notes::add_for_records( 701, 'Not a student.', array( 'mntSITE0000000003' ) );
+ck( 'a student on the mentor\'s own session by an enrollment key is noted by attendance; a mentor key is refused',
+	array( is_wp_error( $by_attendance ) ? $by_attendance->get_error_code() : get_post_meta( $by_attendance, WPCPM_Mentor_Notes::META_STUDENT, false ), code_of( $by_mentor_key ) ),
+	array( array( 'enrSITE0000000003' ), 'wpcpm_note_denied' ) );
 
 echo "\n" . ( $fail ? "FAILURES: $fail\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

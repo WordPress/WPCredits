@@ -13,8 +13,22 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Tells a mentor about the current students new to their list, once per enrollment.
  *
  * The mentors sync hands this every mentor it read, with the rows it is about to store as that
- * mentor's list. This keeps no hooks and draws no screen: it remembers, works out who is new,
- * applies two guards and sends "Student assigned, to the mentor".
+ * mentor's list. It draws no screen: it remembers, works out who is new, applies two guards and
+ * sends "Student assigned, to the mentor".
+ *
+ * **In site mode a change made on the site tells the mentor too, a minute later.** `on_changed()`,
+ * on `wpcpm_enrollment_changed`, reads no record and sends nothing: it writes the pair of a mentor
+ * newly set on an enrollment as an option row of its own (`OWED_PREFIX` and the enrollment's key,
+ * holding the mentor's key and a token), and books `CRON_TELL` a minute on. That event, and the
+ * daily event behind it, is the one teller (`tell_owed()`): under one lock, it reads every row
+ * again and hands every pair it can tell to one `run()`, each mentor with all their new rows, so
+ * a mentor given five students in a sitting gets one email. The told set, its seed, the switch and
+ * the ceiling are the same rules, under the UTC day's 00:00 as the run, so at most `MAX_EMAILS`
+ * mentors are told in a UTC day. A row goes only once its pair is told or has nothing left to tell,
+ * and only while it holds the value read, so a change that wrote it again meanwhile is kept. With
+ * the setting off neither reads anything past the setting; while the record is frozen nothing is
+ * booked or told, and a row written then is told by the daily event once the freeze is over. A mentor record erased
+ * at the person's request is told nothing, and the eraser drops the rows owing it (`forget_mentor()`).
  *
  * **It remembers what each mentor was told, not their last list.** `OPT_TOLD` holds, for each
  * mentor's Airtable record ID, the Students Reports record IDs that mentor has been told about or
@@ -70,6 +84,555 @@ final class WPCPM_Mentor_Assigned {
 
 	/** The email's catalog ID. */
 	const CONTEXT = 'student-assigned-mentor';
+
+	/**
+	 * The prefix of a pair's own option row: the enrollment's key follows it. The value is
+	 * `array( 'mentor' => <the mentor's key>, 'token' => <random> )` and nothing else, autoload off. Under the
+	 * `wpcpm_people_` prefix the uninstaller sweeps.
+	 */
+	const OWED_PREFIX = 'wpcpm_people_mentee_owed_';
+
+	/** The single event that tells the pairs, booked a minute after a mentor is set on the site. */
+	const CRON_TELL = 'wpcpm_people_mentees_tell';
+
+	/** How long after a change the event is booked, in seconds. */
+	const TELL_AFTER = 60;
+
+	/** The lock the teller holds, so two events never tell at once. */
+	const TELL_LOCK = 'wpcpm_people_mentees_lock';
+
+	/** How long the teller's lock holds at most, in seconds. */
+	const TELL_LOCK_TTL = 300;
+
+	/** The rows one page of the teller's reading holds. */
+	const TELL_ROWS = 200;
+
+	/**
+	 * The clock the UTC day is read from, for the suites: a callable answering a Unix time, or null for `time()`.
+	 *
+	 * @var callable|null
+	 */
+	public static $clock = null;
+
+	/**
+	 * Hook `on_changed()` to an enrollment's change, `on_moved()` to its move, and `tell_owed()` to its own event and
+	 * to the daily event. Called from `wpcpm_bootstrap()`. `on_changed()` runs at priority 5, before the views'
+	 * rebuild and the accounts' follow, so a request cut inside either has written its pair already. The daily event
+	 * is the graduation's (`WPCPM_Student_Graduation::CRON_DAILY`), which schedules it; without that class nothing is
+	 * hooked to it. Nothing here schedules an event: `book()` books the single one when there is something to tell.
+	 *
+	 * @return void
+	 */
+	public static function init() {
+		add_action( 'wpcpm_enrollment_changed', array( __CLASS__, 'on_changed' ), 5, 3 );
+		add_action( 'wpcpm_enrollment_moved', array( __CLASS__, 'on_moved' ), 10, 4 );
+		add_action( self::CRON_TELL, array( __CLASS__, 'tell_owed' ), 10, 0 );
+
+		if ( class_exists( 'WPCPM_Student_Graduation' ) ) {
+			add_action( WPCPM_Student_Graduation::CRON_DAILY, array( __CLASS__, 'tell_owed' ), 10, 0 );
+		}
+	}
+
+	/**
+	 * `wpcpm_enrollment_changed`: in site mode, a mentor newly set on an enrollment is written down to be told.
+	 *
+	 * Acts only when `$changes['mentor']['to']`, trimmed, is a mentor key; a change to no mentor, or of anything
+	 * else, does nothing, and deletes nothing (the teller drops a pair whose enrollment names another mentor). It
+	 * reads no record and sends nothing: it writes the pair's row with a new token and, unless the record is frozen,
+	 * books `CRON_TELL` a minute on when it is not booked. A change made while frozen keeps its row and is told by
+	 * the daily event once the freeze is over. One row an enrollment: two quick changes of its mentor tell only the
+	 * last mentor, since the first no longer has the student. Option names are compared without regard to letter
+	 * case, so two keys that differ only in case would share a row; site keys cannot, and two imported ones are not
+	 * expected to.
+	 *
+	 * @param mixed $key     The enrollment's key.
+	 * @param array $changes Field => array( 'from' => mixed, 'to' => mixed ), as `WPCPM_Enrollments::patch()` answers.
+	 * @param mixed $actor   Who changed it; not read.
+	 * @return void
+	 */
+	public static function on_changed( $key, array $changes, $actor ): void {
+		unset( $actor );
+
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		$to  = isset( $changes['mentor'] ) && is_array( $changes['mentor'] ) && isset( $changes['mentor']['to'] ) && is_scalar( $changes['mentor']['to'] ) ? trim( (string) $changes['mentor']['to'] ) : '';
+		$key = is_scalar( $key ) ? trim( (string) $key ) : '';
+
+		if ( ! WPCPM_People_Keys::is_mentor_key( $to ) || ! WPCPM_People_Keys::is_enrollment_key( $key ) ) {
+			return;
+		}
+
+		self::write_pair( $key, $to );
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			return;
+		}
+
+		self::book();
+	}
+
+	/**
+	 * `wpcpm_enrollment_moved`: in site mode and not frozen, an enrollment that moved with a pair still written down
+	 * on it (a student at Waiting for a decision, enrolled now) books `CRON_TELL`, so its mentor is told within a
+	 * minute rather than by the daily event. It reads that one row by its name, from the table, writes nothing and
+	 * reads no record.
+	 *
+	 * @param mixed $key   The enrollment's key.
+	 * @param mixed $from  The state before; not read.
+	 * @param mixed $to    The state now; not read.
+	 * @param mixed $actor Who moved it; not read.
+	 * @return void
+	 */
+	public static function on_moved( $key, $from, $to, $actor ): void {
+		global $wpdb;
+
+		unset( $from, $to, $actor );
+
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			return;
+		}
+
+		$key = is_scalar( $key ) ? trim( (string) $key ) : '';
+
+		if ( ! WPCPM_People_Keys::is_enrollment_key( $key ) ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The row itself, past every copy.
+		$row = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::OWED_PREFIX . $key ) );
+
+		if ( null !== $row ) {
+			self::book();
+		}
+	}
+
+	/**
+	 * Book `CRON_TELL` a minute on, unless it is booked.
+	 *
+	 * @return void
+	 */
+	private static function book() {
+		if ( false === wp_next_scheduled( self::CRON_TELL ) ) {
+			wp_schedule_single_event( self::now() + self::TELL_AFTER, self::CRON_TELL );
+		}
+	}
+
+	/**
+	 * The one teller, on `CRON_TELL` and on the daily event: in site mode, the written pairs are told, one email a
+	 * mentor, under the UTC day's ceiling.
+	 *
+	 * Under one lock, not waited for (a holder is telling already). Each row is read afresh from the table and its
+	 * pair read again. Dropped, by a delete that holds only while the row is still the one read: the enrollment or the
+	 * mentor's record gone or removed, the enrollment naming another mentor or none, the record inactive or erased at
+	 * the person's request (`WPCPM_People_Privacy::is_erased()`, every field the store blanks blank), the told set
+	 * holding the pair already, or the enrollment closed with no row on the mentor's list. Kept in its place, taking
+	 * none of the day's emails: the enrollment current with no row on the list yet (a student waiting for a decision,
+	 * told once on the list), or the record active with no account. Every other pair goes to one call of `run()`, each
+	 * mentor with all their pairs' rows in their list's order, under the UTC day's 00:00 as its `run`, and past the
+	 * brake, which guards a bad read of Airtable and not changes people made one by one. Each pair the told set then
+	 * holds is deleted; one past the ceiling or refused keeps its row for the next day's event. While frozen nothing
+	 * is read past the freeze, which is read from its row.
+	 *
+	 * Every row is read, in pages, so rows that wait never hold back the rows behind them; a pair whose mentor never
+	 * gets an account, or whose student stays off the list, waits for as long as that lasts and is read again at each
+	 * event. The lock is held longer once the pairs are read and again before each email after the first (`run()`'s
+	 * `alive`), and the sending stops once it is no longer this request's. An event that finds the lock held books
+	 * the next one. A fault in reading one pair leaves that row as it is; a fault inside `run()` leaves every row as
+	 * it is; either ends the teller quietly with the lock let go, so whatever else runs on the event still runs.
+	 *
+	 * @return void
+	 */
+	public static function tell_owed(): void {
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh() ) {
+			return;
+		}
+
+		$token = WPCPM_Lock::take( self::TELL_LOCK, self::TELL_LOCK_TTL );
+
+		if ( '' === $token ) {
+			self::book();
+
+			return;
+		}
+
+		try {
+			self::tell_rows( self::owed_rows(), $token );
+		} finally {
+			WPCPM_Lock::release( self::TELL_LOCK, $token );
+		}
+	}
+
+	/**
+	 * Tell the pairs of the rows read, under the lock.
+	 *
+	 * @param array[] $rows  Each `name`, `enrollment`, `mentor` and `raw` (the value as stored), oldest first.
+	 * @param string  $token The lock's token, moved on each time the lock is held longer.
+	 * @return void
+	 */
+	private static function tell_rows( array $rows, &$token ) {
+		if ( array() === $rows ) {
+			return;
+		}
+
+		$told  = self::told_now();
+		$lists = array();
+		$asked = array();
+		$sent  = array();
+
+		foreach ( $rows as $item ) {
+			try {
+				$pair = self::pair_state( $item['mentor'], $item['enrollment'], $told );
+			} catch ( Throwable $fault ) {
+				// One pair that cannot be read stays as it is, for the next event.
+				unset( $fault );
+
+				continue;
+			}
+
+			if ( 'drop' === $pair['state'] ) {
+				self::drop_row( $item );
+
+				continue;
+			}
+
+			if ( 'tell' !== $pair['state'] ) {
+				continue;
+			}
+
+			$mentor = $item['mentor'];
+
+			if ( ! isset( $asked[ $mentor ] ) ) {
+				$asked[ $mentor ] = array(
+					'user_id' => $pair['user_id'],
+					'rows'    => $pair['list'],
+					'keys'    => array(),
+				);
+			}
+
+			$asked[ $mentor ]['keys'][ $pair['enrollment'] ] = true;
+			$sent[] = array( $item, $pair['enrollment'] );
+		}
+
+		if ( array() === $asked ) {
+			return;
+		}
+
+		// Each mentor's rows in their list's order, the pairs written for them only.
+		foreach ( $asked as $mentor => $entry ) {
+			$keep = array();
+
+			foreach ( $entry['rows'] as $row ) {
+				if ( is_array( $row ) && isset( $entry['keys'][ self::id_of( $row ) ] ) ) {
+					$keep[] = $row;
+				}
+			}
+
+			$lists[ $mentor ] = array(
+				'user_id' => $entry['user_id'],
+				'rows'    => $keep,
+			);
+		}
+
+		// The pairs are read: the lock is held longer before the first email, and before each one after it.
+		$token = WPCPM_Lock::extend( self::TELL_LOCK, $token, self::TELL_LOCK_TTL );
+
+		if ( '' === $token ) {
+			return;
+		}
+
+		try {
+			self::run(
+				$lists,
+				array(
+					'run'     => self::day_start(),
+					'by_hand' => true,
+					'alive'   => static function () use ( &$token ) {
+						$token = WPCPM_Lock::extend( self::TELL_LOCK, $token, self::TELL_LOCK_TTL );
+
+						return '' !== $token;
+					},
+				)
+			);
+		} catch ( Throwable $fault ) {
+			// Every row stays as it is: the next event reads the told set again and tells the rest once.
+			unset( $fault );
+
+			return;
+		}
+
+		$told = self::told_now();
+
+		foreach ( $sent as $done ) {
+			if ( isset( $told[ $done[0]['mentor'] ][ $done[1] ] ) ) {
+				self::drop_row( $done[0] );
+			}
+		}
+	}
+
+	/**
+	 * Drop every row owing one mentor a telling, for the eraser, which calls it as it erases that mentor's record.
+	 *
+	 * Every row is read from the table, as the teller reads them, and each that names the mentor is deleted only while
+	 * it still holds the value read. The rows are then read again: one that still names the mentor (a change wrote it
+	 * again meanwhile) is counted as left, and the eraser leaves the record for its next call. It sends nothing and
+	 * reads no setting: a row written while the record was on the site goes whatever the setting says now.
+	 *
+	 * @param mixed $mentor_key A mentor key; anything else reads and deletes nothing.
+	 * @return array{deleted: int, left: int}
+	 */
+	public static function forget_mentor( $mentor_key ): array {
+		$answer = array(
+			'deleted' => 0,
+			'left'    => 0,
+		);
+
+		$mentor_key = is_string( $mentor_key ) ? trim( $mentor_key ) : '';
+
+		if ( ! class_exists( 'WPCPM_People_Keys' ) || ! WPCPM_People_Keys::is_mentor_key( $mentor_key ) ) {
+			return $answer;
+		}
+
+		$asked = false;
+
+		foreach ( self::owed_rows() as $item ) {
+			if ( $item['mentor'] === $mentor_key ) {
+				$asked = true;
+
+				if ( self::drop_row( $item ) ) {
+					++$answer['deleted'];
+				}
+			}
+		}
+
+		if ( ! $asked ) {
+			return $answer;
+		}
+
+		foreach ( self::owed_rows() as $item ) {
+			if ( $item['mentor'] === $mentor_key ) {
+				++$answer['left'];
+			}
+		}
+
+		return $answer;
+	}
+
+	/**
+	 * A pair read again: whether it can be told now, waits, or has nothing to tell.
+	 *
+	 * @param string $mentor_key     A mentor key.
+	 * @param string $enrollment_key An enrollment key.
+	 * @param array  $told           The told set, mentor key => enrollment key => true.
+	 * @return array{state: string, enrollment?: string, user_id?: int, list?: array} `state` is `tell`, `wait` or
+	 *               `drop`; `list` is the mentor's whole list, in its order.
+	 */
+	private static function pair_state( $mentor_key, $enrollment_key, array $told ): array {
+		$drop    = array( 'state' => 'drop' );
+		$wait    = array( 'state' => 'wait' );
+		$post_id = WPCPM_Enrollments::find_by_key( $enrollment_key );
+		$record  = $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
+
+		if ( null === $record || ! empty( $record['removed'] ) || trim( (string) $record['mentor'] ) !== $mentor_key ) {
+			return $drop;
+		}
+
+		$enrollment = (string) $record['key'];
+		$mentor_id  = WPCPM_Mentor_Records::find_by_key( $mentor_key );
+		$mentor     = $mentor_id > 0 ? WPCPM_Mentor_Records::get( $mentor_id ) : null;
+
+		// A record erased at the person's request is told nothing: its pairs are dropped.
+		if ( null === $mentor || ! empty( $mentor['removed'] ) || WPCPM_Mentor_Records::ACTIVE !== $mentor['state'] || ( class_exists( 'WPCPM_People_Privacy' ) && WPCPM_People_Privacy::is_erased( $mentor, true ) ) ) {
+			return $drop;
+		}
+
+		if ( isset( $told[ $mentor_key ][ $enrollment ] ) || isset( $told[ $mentor_key ][ $enrollment_key ] ) ) {
+			return $drop;
+		}
+
+		$list = WPCPM_People_Views::mentees_for( $mentor_key );
+		$row  = null;
+
+		foreach ( $list as $candidate ) {
+			if ( is_array( $candidate ) && self::id_of( $candidate ) === $enrollment ) {
+				$row = $candidate;
+
+				break;
+			}
+		}
+
+		// No row yet: a current enrollment (a student waiting for a decision) waits to be on the list; a closed one
+		// never will be.
+		if ( null === $row ) {
+			return class_exists( 'WPCPM_Enrollment_States' ) && WPCPM_Enrollment_States::is_current( trim( (string) ( isset( $record['state'] ) ? $record['state'] : '' ) ) ) ? $wait : $drop;
+		}
+
+		if ( (int) $mentor['user_id'] <= 0 ) {
+			return $wait;
+		}
+
+		return array(
+			'state'      => 'tell',
+			'enrollment' => $enrollment,
+			'user_id'    => (int) $mentor['user_id'],
+			'list'       => $list,
+		);
+	}
+
+	/**
+	 * The told set as it is now, mentor key => enrollment key => true; empty with no set of this version.
+	 *
+	 * @return array<string, array<string, bool>>
+	 */
+	private static function told_now() {
+		$stored = get_option( self::OPT_TOLD );
+
+		if ( ! self::is_set( $stored ) ) {
+			return array();
+		}
+
+		$told = array();
+
+		foreach ( self::clean_set( $stored['told'] ) as $mentor => $ids ) {
+			$told[ (string) $mentor ] = is_array( $ids ) ? array_fill_keys( $ids, true ) : array();
+		}
+
+		return $told;
+	}
+
+	/**
+	 * Write a pair's row, a new token each time, autoload off, straight to the table: a row a teller deleted is
+	 * written again whatever this request's copy of the options says. The option's cache entry is dropped.
+	 *
+	 * @param string $enrollment_key The enrollment's key.
+	 * @param string $mentor_key     The mentor's key.
+	 * @return void
+	 */
+	private static function write_pair( $enrollment_key, $mentor_key ) {
+		global $wpdb;
+
+		$name  = self::OWED_PREFIX . $enrollment_key;
+		$value = maybe_serialize(
+			array(
+				'mentor' => $mentor_key,
+				'token'  => self::token(),
+			)
+		);
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- The row itself, past every copy: a teller removes it by its value.
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'off') ON DUPLICATE KEY UPDATE option_value = VALUES(option_value), autoload = 'off'", $name, $value ) );
+
+		wp_cache_delete( $name, 'options' );
+	}
+
+	/**
+	 * Every written pair, read from the table, oldest first by the row's ID, in pages of `TELL_ROWS` until a page
+	 * comes back short. A row whose name or value holds no pair is answered with its mentor '' so that it is dropped.
+	 *
+	 * @return array[] Each `name`, `enrollment`, `mentor` and `raw`.
+	 */
+	private static function owed_rows() {
+		global $wpdb;
+
+		$found = array();
+		$after = 0;
+
+		do {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Listed afresh: another request writes rows at any time.
+			$page = $wpdb->get_results( $wpdb->prepare( "SELECT option_id, option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND option_id > %d ORDER BY option_id ASC LIMIT %d", $wpdb->esc_like( self::OWED_PREFIX ) . '%', $after, self::TELL_ROWS ), ARRAY_A );
+
+			$page   = is_array( $page ) ? $page : array();
+			$full   = count( $page ) >= self::TELL_ROWS;
+			$before = $after;
+
+			foreach ( $page as $found_row ) {
+				$found[] = $found_row;
+				$after   = max( $after, isset( $found_row['option_id'] ) ? (int) $found_row['option_id'] : 0 );
+			}
+
+			// A full page always moves the reading on; one that does not cannot, and the reading ends there.
+		} while ( $full && $after > $before );
+
+		$rows = array();
+
+		foreach ( $found as $found_row ) {
+			$name  = isset( $found_row['option_name'] ) ? (string) $found_row['option_name'] : '';
+			$raw   = isset( $found_row['option_value'] ) ? (string) $found_row['option_value'] : '';
+			$value = maybe_unserialize( $raw );
+			$key   = (string) substr( $name, strlen( self::OWED_PREFIX ) );
+
+			$mentor = is_array( $value ) && isset( $value['mentor'] ) && is_scalar( $value['mentor'] ) ? trim( (string) $value['mentor'] ) : '';
+
+			$rows[] = array(
+				'name'       => $name,
+				'enrollment' => WPCPM_People_Keys::is_enrollment_key( $key ) ? $key : '',
+				'mentor'     => WPCPM_People_Keys::is_mentor_key( $mentor ) ? $mentor : '',
+				'raw'        => $raw,
+			);
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Delete a row only while it still holds the value read: a change that wrote it again meanwhile, with a new
+	 * token, keeps it. The option's cache entry is dropped, and nothing is written to a cache.
+	 *
+	 * @param array $item A row as `owed_rows()` answers it.
+	 * @return bool Whether the row was deleted.
+	 */
+	private static function drop_row( array $item ) {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- A compare-and-delete the options cache must not answer.
+		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s", $item['name'], $item['raw'] ) );
+
+		wp_cache_delete( $item['name'], 'options' );
+
+		return is_int( $deleted ) && $deleted > 0;
+	}
+
+	/**
+	 * A new random token for a pair's row.
+	 *
+	 * @return string
+	 */
+	private static function token() {
+		try {
+			return bin2hex( random_bytes( 8 ) );
+		} catch ( Exception $e ) {
+			return uniqid( '', true );
+		}
+	}
+
+	/**
+	 * Now, by the clock.
+	 *
+	 * @return int
+	 */
+	private static function now() {
+		return null !== self::$clock ? (int) call_user_func( self::$clock ) : time();
+	}
+
+	/**
+	 * The UTC day's 00:00, by the clock.
+	 *
+	 * @return int
+	 */
+	private static function day_start() {
+		$now = self::now();
+
+		return $now - ( $now % DAY_IN_SECONDS );
+	}
 
 	/**
 	 * Remember, work out who is new, and tell each mentor about their new students.

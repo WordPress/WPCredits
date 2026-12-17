@@ -467,9 +467,9 @@ $cv_pins = array(
 	'stats view tight'    => 'f426572e322b04b4ac50d6559d37f7a8',
 	'stats view short'    => '13657bb44f8f1f3694dc9c2740a383f4',
 	'stats view none'     => '89e708b9778d2bc2f46a198a6da3b379',
-	'chart view tight'    => 'af50f83cca8f84d483968cc8f0a4126e',
-	'chart view short'    => 'a217242a69b5e23c47dcb295bb963df2',
-	'chart view none'     => '6343690a21a748341ea4b627205cb517',
+	'chart view tight'    => '2e2585e52ee36ec2d3adbb03daa62d1b',
+	'chart view short'    => '401389e1f439123794d4524f598feb5d',
+	'chart view none'     => 'e999e39314f6945b5b0deb0cd4b28893',
 	'intakes view tight'  => '95dff237cab11185712df66934ad76d3',
 	'intakes view short'  => '95dff237cab11185712df66934ad76d3',
 	'notes view tight'    => '61adbca31d58c82ddc6122f6fd7a80ad',
@@ -489,6 +489,16 @@ foreach ( array( -86400, 86400, -400 * 86400 ) as $shift ) {
 }
 unset( $GLOBALS['clock_shift'] );
 ck( 'on, the frame\'s head, the four figures, the chart, the intakes and the notes\' lines are pinned where they stand, in every state that draws them, and the real clock moved a day either way or 400 days back moves none of them', array( $cv_digest( $cv_on ), $cv_moved ), array( $cv_pins, array_fill( 0, 3, $cv_pins ) ) );
+
+// 13 Dec 2026: a band of one or two months shows its year, the half-year's name on hover (cut, it read
+// "July to ..."); the figure names its longest flag, so no column is narrower than the flag over it, and its
+// places label's length, so the room past the last month holds it.
+ck( 'on, a half-year band of fewer than three months shows its year with its name as the title, and the figure carries the longest flag\'s characters and the places label\'s', array(
+	ct_has( $cv_on['view tight'], '<span class="wpcpm-timeline__band wpcpm-timeline__band--odd" style="grid-column: span 2;" title="July to December 2026">2026</span>' ),
+	ct_has( $cv_on['view tight'], '>January to June 2027</span>' ),
+	ct_has( $cv_on['view tight'], 'style="--wpcpm-timeline-months: 12; --wpcpm-timeline-flag: 2; --wpcpm-timeline-places: 8;"' ),
+	ct_has( $cv_on['view none'], 'style="--wpcpm-timeline-months: 12; --wpcpm-timeline-flag: 0; --wpcpm-timeline-places: 9;"' ),
+), array( true, true, true, true ) );
 
 $cv_t = $cv_on['view tight'];
 ck( 'on, the outlook is the state as the parts\' tag, its tone the state\'s (Short red, Tight amber, Covered green), then today\'s sentence word for word as the parts\' plain line, still a status for a screen reader; no box, no icon', array(

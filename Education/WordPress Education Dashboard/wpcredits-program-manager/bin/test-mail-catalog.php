@@ -19,6 +19,56 @@ define( 'ABSPATH', __DIR__ . '/' );
 function __( $s, $d = null ) { return $s; }
 
 require __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php';
+require __DIR__ . '/../includes/mail/class-wpcpm-mail-templates.php';
+
+// Two live tracks for the Enrollments area's welcomes, one per live track, stood in before the catalog
+// is first read, since it is worked out once a request. The third row has no key: a compiled track the
+// site no longer runs, which `live()` leaves out, as the real class does. The fourth holds an empty key,
+// which `live()` keeps (it asks only that a key is there) and which names no welcome. Each class
+// counts how often it is asked, so the suite can say the catalog reads the live tracks and not every
+// compiled row.
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	final class WPCPM_Tracks {
+		public static $reads = array( 'rows' => 0, 'live' => 0 );
+
+		public static function rows() {
+			++self::$reads['rows'];
+
+			return self::compiled();
+		}
+
+		public static function live() {
+			++self::$reads['live'];
+
+			return array_filter(
+				self::compiled(),
+				static function ( $row ) {
+					return is_array( $row ) && isset( $row['key'] );
+				}
+			);
+		}
+
+		private static function compiled() {
+			return array(
+				'In Track A'    => array( 'key' => 'track-a', 'label' => 'Track A as compiled' ),
+				'Pădure Înaltă' => array( 'key' => 'track-b', 'label' => 'Pădure Înaltă' ),
+				'Old Track'     => array( 'label' => 'Old Track' ),
+				'Blank Track'   => array( 'key' => '', 'label' => 'Blank Track' ),
+			);
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Program' ) ) {
+	final class WPCPM_Program {
+		public static function labels() {
+			return array(
+				'In Track A'    => 'Track A',
+				'Pădure Înaltă' => 'Pădure Înaltă',
+				'Old Track'     => 'Old Track',
+			);
+		}
+	}
+}
 
 $fails = 0;
 $total = 0;
@@ -39,7 +89,13 @@ function ck( $label, $got, $want ) {
 
 $emails = WPCPM_Mail_Catalog::emails();
 
-ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, 124', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 124 );
+ck( 'the catalog asks for the live tracks, never for every compiled row', array( WPCPM_Tracks::$reads['live'] > 0, WPCPM_Tracks::$reads['rows'] ), array( true, 0 ) );
+$live_reads = WPCPM_Tracks::$reads['live'];
+WPCPM_Mail_Catalog::emails();
+WPCPM_Mail_Catalog::label( 'enrollment-registered' );
+ck( 'and keeps its list for the request: reading it again asks the tracks nothing more', WPCPM_Tracks::$reads['live'], $live_reads );
+
+ck( 'the catalog names the plugin\'s 75 emails: the 42 contexts it sent before 1.122.19, the institution invitation for an agreement on file, the test of the signature and footer, the 19 Mentor calls emails of their own since 1.122.21, the 4 Institutions and 2 Sponsors emails of their own since 1.122.22, the institution\'s invitation with no sender named, its own since 1.122.23, and the 5 Mentor applications emails since 1.122.31; with the 2 Sponsors emails of a term\'s end, the 27 Sponsor events emails and, since 1.123.18, the Sponsors email of an offer returned with a note, and the 5 Institutions emails about the details of a school of Institutions release 2, and the 1 that tells an Administrator an institution is assigned to them, and, since Institutions release 1, the 2 invitations of a tutor, and, since 1.123.54, the 3 Student registrations emails, and, since 1.123.60, the 3 Quiet students emails, and, since 1.123.64, the 2 Student interests emails, and the mentor\'s email about a new student, and, since Institutions release 2, the Monday email of follow-ups due, and, since 1.123.103, the mentor\'s email of a student\'s question from Need help?, and the Enrollments area\'s 5 emails about a student\'s enrollment and its welcome for each live track, 2 here, and the email that asks a student to confirm the address of a registration, 132', count( array_filter( $emails, function ( $e ) { return ! in_array( $e['module'], array( 'wordpress', 'two-factor' ), true ); } ) ), 132 );
 ck( 'and reads the same list twice in a request', WPCPM_Mail_Catalog::emails() === $emails, true );
 
 $bad = array();
@@ -257,9 +313,10 @@ ck(
 );
 
 // The Student registrations area (1.123.54): three emails to the address a registration gave, which has
-// no account of its own to ask, so the Log lists them as an applicant's.
+// no account of its own to ask, so the Log lists them as an applicant's; and the fourth, the link that confirms
+// the address, sent once the site keeps the students' record or while it is frozen for the move.
 ck(
-	'the Student registrations area names its three emails, each with who receives it',
+	'the Student registrations area names its four emails, each with who receives it',
 	array_map(
 		function ( $e ) {
 			return $e['label'] . ' / ' . $e['audience'];
@@ -275,6 +332,7 @@ ck(
 		'student-registration-received' => 'Student registration received, to the student / applicant',
 		'student-registration-account'  => 'Student registration from an address with an account / applicant',
 		'student-registration-already'  => 'Student registration from an address already registered / applicant',
+		'student-registration-confirm'  => 'Confirm the address of a student registration, to the student / applicant',
 	)
 );
 
@@ -330,7 +388,123 @@ ck(
 	)
 );
 
-ck( 'the areas are the ones the Log lists, in its order, the Sponsor events after the Sponsors, the Mentor applications after them, the Student registrations after those, the Student interests after them (1.123.64), the Quiet students after them and Need help? (1.123.103) after those', array_values( WPCPM_Mail_Catalog::modules() ), array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Student interests', 'Quiet students', 'Need help?', 'WordPress', 'Two Factor', 'Other' ) );
+// The Enrollments area: the emails the site sends about a student's enrollment once it keeps the
+// students' record. One welcome for each live track, in the tracks' order, named for the track as the
+// program map names it; then the three leaving notices, the certificate and the Administrators' notice
+// of a new registration. A compiled track with no key is no live track and has no welcome.
+$enrollments = array_keys( array_filter( $emails, function ( $e ) { return 'enrollments' === $e['module']; } ) );
+ck(
+	'the Enrollments area holds a welcome for each live track, in the tracks\' order, then its five emails, and no welcome of a track with no key',
+	array( $enrollments, in_array( 'enrollment-welcome-', array_keys( $emails ), true ) ),
+	array( array( 'enrollment-welcome-track-a', 'enrollment-welcome-track-b', 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' ), false )
+);
+ck(
+	'a welcome is named for its track, byte for byte, in the Enrollments area, to the student, and is no test',
+	array( WPCPM_Mail_Catalog::get( 'enrollment-welcome-track-b' ), WPCPM_Mail_Catalog::label( 'enrollment-welcome-track-a' ) ),
+	array( array( 'label' => 'Track welcome: Pădure Înaltă, to the student', 'module' => 'enrollments', 'audience' => 'student', 'test' => false ), 'Track welcome: Track A, to the student' )
+);
+ck(
+	'and the five emails of the area are named, each with who receives it: the new registration goes to Administrators, the rest to the student',
+	array_map(
+		function ( $id ) {
+			$e = WPCPM_Mail_Catalog::get( $id );
+			return null === $e ? null : $e['label'] . ' / ' . $e['module'] . ' / ' . $e['audience'] . ' / ' . ( $e['test'] ? 'test' : 'sent' );
+		},
+		array( 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' )
+	),
+	array(
+		'Not continuing, to the student / enrollments / student / sent',
+		'Dropped out, to the student / enrollments / student / sent',
+		'Withdrawal, to the student / enrollments / student / sent',
+		'Certificate, to the student / enrollments / student / sent',
+		'New student registered, to Administrators / enrollments / administrator / sent',
+	)
+);
+// Every other area is as it was: the catalog with the Enrollments area left out is, entry for entry and
+// in its order, the catalog as it stood before the area came (its var_export(), taken on that code).
+// The email that asks a student to confirm the address of a registration came after that recording, so
+// it is left out of it too.
+$others = array_filter( $emails, function ( $e, $id ) { return 'enrollments' !== $e['module'] && 'student-registration-confirm' !== $id; }, ARRAY_FILTER_USE_BOTH );
+ck( 'every email of every other area keeps its id, its place, its name, its area and its audience', array( count( $others ), md5( var_export( $others, true ) ) ), array( 144, '64c3e2b94437b5dcd4f0d1bbbd9c0ebc' ) );
+
+// The catalog is loaded alone by many suites, with neither the tracks nor the program map: read so, in
+// a process of its own, the area holds its five emails and no welcome, and nothing fails. And with the
+// two classes there but a track the program map does not name, its welcome takes the track's own name.
+$alone = function ( $classes ) {
+	$script = 'define( "ABSPATH", "/" ); function __( $s, $d = null ) { return $s; } function apply_filters( $h, $v ) { return $v; } '
+		. $classes
+		. ' require ' . var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php' ), true ) . ';'
+		. ' $out = array(); foreach ( WPCPM_Mail_Catalog::emails() as $id => $e ) { if ( "enrollments" === $e["module"] ) { $out[ $id ] = $e["label"]; } } echo json_encode( $out );';
+	$output = shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=stderr -r ' . escapeshellarg( $script ) . ' 2>/dev/null' );
+	return json_decode( (string) $output, true );
+};
+ck(
+	'the catalog read alone lists the Enrollments area\'s five emails and no welcome',
+	array_keys( (array) $alone( '' ) ),
+	array( 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' )
+);
+ck(
+	'and with the tracks but not the program map, no welcome either',
+	array_keys( (array) $alone( 'final class WPCPM_Tracks { public static function live() { return array( "In Track A" => array( "key" => "track-a", "label" => "Track A" ) ); } }' ) ),
+	array( 'enrollment-not-moving-forward', 'enrollment-dropped-out', 'enrollment-withdrawn', 'enrollment-certificate', 'enrollment-registered' )
+);
+ck(
+	'a live track the program map does not name is welcomed under its own compiled name',
+	array_slice( (array) $alone( 'final class WPCPM_Tracks { public static function live() { return array( "In Track A" => array( "key" => "track-a", "label" => "Track A as compiled" ) ); } } final class WPCPM_Program { public static function labels() { return array(); } }' ), 0, 1, true ),
+	array( 'enrollment-welcome-track-a' => 'Track welcome: Track A as compiled, to the student' )
+);
+
+// The list is kept for the request, and forgotten when the tracks forget theirs: a request that
+// publishes a track and then sends its welcome finds the welcome in the catalog, so the Log names it.
+// Read in a process of its own, with the real tracks and program classes over a stood-in option: the catalog read,
+// the tracks changed, read again (the kept list stands), then the tracks flushed and read again.
+$flushed_script = <<<'PHP'
+define( 'ABSPATH', '/' );
+function __( $s, $d = null ) { return $s; }
+function apply_filters( $h, $v ) { return $v; }
+function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+require PROGRAM_FILE;
+require TRACKS_FILE;
+require CATALOG_FILE;
+$welcomes = function () {
+	return array_values( array_filter( array_keys( WPCPM_Mail_Catalog::emails() ), function ( $id ) { return 0 === strpos( $id, 'enrollment-welcome-' ); } ) );
+};
+$GLOBALS['opts'] = array( WPCPM_Tracks::OPT_TRACKS => array( 'In Track A' => array( 'key' => 'track-a', 'label' => 'Track A' ), 'In Track B' => array( 'key' => 'track-b', 'label' => 'Track B' ) ) );
+$out = array( $welcomes() );
+$GLOBALS['opts'][ WPCPM_Tracks::OPT_TRACKS ] = array( 'In Track C' => array( 'key' => 'track-c', 'label' => 'Track C' ) );
+$out[] = $welcomes();
+WPCPM_Tracks::flush();
+$out[] = $welcomes();
+echo json_encode( $out );
+PHP;
+$flushed_script = strtr(
+	$flushed_script,
+	array(
+		'PROGRAM_FILE' => var_export( realpath( __DIR__ . '/../includes/class-wpcpm-program.php' ), true ),
+		'TRACKS_FILE'  => var_export( realpath( __DIR__ . '/../includes/tracks/class-wpcpm-tracks.php' ), true ),
+		'CATALOG_FILE' => var_export( realpath( __DIR__ . '/../includes/mail/class-wpcpm-mail-catalog.php' ), true ),
+	)
+);
+ck(
+	'the catalog keeps its list through a change of the tracks, and forgets it when the tracks are flushed: the new track\'s welcome is there and the old ones are gone',
+	json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=stderr -r ' . escapeshellarg( $flushed_script ) . ' 2>/dev/null' ), true ),
+	array(
+		array( 'enrollment-welcome-track-a', 'enrollment-welcome-track-b' ),
+		array( 'enrollment-welcome-track-a', 'enrollment-welcome-track-b' ),
+		array( 'enrollment-welcome-track-c' ),
+	)
+);
+
+// The template registry knows the area and its file, which defines its emails: the registry requires
+// the file of every area it lists. Read as the registry reads it, in a scope of its own.
+$enrollments_file = __DIR__ . '/../includes/mail/templates/enrollments.php';
+ck(
+	'the template registry lists the Enrollments area with its file, which exists and returns an array',
+	array( WPCPM_Mail_Templates::AREAS['enrollments'] ?? null, is_file( $enrollments_file ), is_file( $enrollments_file ) ? is_array( ( static function ( $path ) { return require $path; } )( $enrollments_file ) ) : false ),
+	array( 'enrollments', true, true )
+);
+
+ck( 'the areas are the ones the Log lists, in its order, the Sponsor events after the Sponsors, the Mentor applications after them, the Student registrations after those, the Enrollments after them, the Student interests after those (1.123.64), the Quiet students after them and Need help? (1.123.103) after those', array_values( WPCPM_Mail_Catalog::modules() ), array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Enrollments', 'Student interests', 'Quiet students', 'Need help?', 'WordPress', 'Two Factor', 'Other' ) );
 
 // Every context the plugin hands the mail layer, read from the source: a literal, or a constant the
 // same file declares, as the second argument of send(), send_to() and mail_members(), the first of
@@ -363,7 +537,7 @@ foreach ( array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '
 $missing = array_values( array_diff( array_keys( $contexts ), array_keys( $emails ) ) );
 sort( $missing );
 ck( 'every context the source passes to the mail layer is in the catalog', $missing, array() );
-ck( 'and the scan found all 46 of them (it is not reading nothing), the mentor\'s "Student assigned" email among them since its sender landed, the mentor application form\'s two among them since 1.122.31, the offer returned with a note since 1.123.18, the three Quiet students emails since 1.123.60 and the student interest form\'s two since 1.123.64, the assignment\'s since Institutions off Airtable release 1, the Monday email of follow-ups due since release 2, the mentor\'s email of a student\'s question since 1.123.103; the institution\'s invitation is set from a choice between two ids since 1.122.23, and read from the registry\'s files below', count( $contexts ), 46 );
+ck( 'and the scan found all 46 of them (it is not reading nothing), the mentor\'s "Student assigned" email among them since its sender landed, the mentor application form\'s two among them since 1.122.31, the offer returned with a note since 1.123.18, the three Quiet students emails since 1.123.60 and the student interest form\'s two since 1.123.64, the assignment\'s since Institutions off Airtable release 1, the Monday email of follow-ups due since release 2, the mentor\'s email of a student\'s question since 1.123.103, the email that asks a student to confirm the address of a registration; the institution\'s invitation is set from a choice between two ids since 1.122.23, and read from the registry\'s files below', count( $contexts ), 47 );
 
 // The template registry's ids, read from its definition files as each file writes them: one at the
 // start of each line of the array the file returns. An invitation is named by its template's id,
@@ -376,8 +550,18 @@ ck( 'and the scan found all 46 of them (it is not reading nothing), the mentor\'
 // are where both of each two are read.
 $templates = array();
 foreach ( glob( __DIR__ . '/../includes/mail/templates/*.php' ) as $file ) {
-	preg_match_all( "/^\t'([a-z0-9-]+)'\s*=>\s*array\(/m", (string) file_get_contents( $file ), $t );
+	$source = (string) file_get_contents( $file );
+	preg_match_all( "/^\t'([a-z0-9-]+)'\s*=>\s*array\(/m", $source, $t );
 	$templates = array_merge( $templates, $t[1] );
+	// The Enrollments' file ships one welcome and copies it under an id of its own for each live track,
+	// built from the track's key, so its welcomes are the stood-in tracks' with a key.
+	if ( false !== strpos( $source, "'enrollment-welcome-' . " ) ) {
+		foreach ( WPCPM_Tracks::live() as $row ) {
+			if ( isset( $row['key'] ) && '' !== (string) $row['key'] ) {
+				$templates[] = 'enrollment-welcome-' . $row['key'];
+			}
+		}
+	}
 }
 ck( 'every template the registry defines is in the catalog', array_values( array_diff( $templates, array_keys( $emails ) ) ), array() );
 // The four samples Settings > Mail sent until 1.122.19, and the five ids the Mentor calls were sent
@@ -389,7 +573,7 @@ $plugin_ids = array_values( array_diff( array_keys( array_filter( $emails, funct
 $sent_ids   = array_unique( array_merge( array_keys( $contexts ), $templates ) );
 sort( $plugin_ids );
 sort( $sent_ids );
-ck( 'and every email of the plugin\'s the catalog names is one the source sends or a template the registry holds, but the four samples Settings > Mail sent before 1.122.19 and the five Mentor calls ids of before 1.122.21', $plugin_ids, $sent_ids );
+ck( 'and every email of the plugin\'s the catalog names is one the source sends or a template the registry holds, but the four samples Settings > Mail sent before 1.122.19, the five Mentor calls ids of before 1.122.21, the Enrollments area\'s emails among them', $plugin_ids, $sent_ids );
 ck( 'which nothing sends any more', array_values( array_intersect( $retired, $sent_ids ) ), array() );
 
 $filters = WPCPM_Mail_Catalog::wordpress_filters();

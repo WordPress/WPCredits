@@ -539,9 +539,9 @@ final class WPCPM_Typed_Text {
 	 *
 	 * A typing whose form is never drawn again would stay in the person's user meta for good, hidden
 	 * by `kept()` but stored, and it can hold a contact's address or a note. So every keep first
-	 * clears, for whatever form, each of the person's kept typings older than `KEPT_FOR`, and any
+	 * clears, for whatever form, each of the person's kept typings past its lifetime, and any
 	 * value on such a channel that is not a kept typing at all (`WPCPM_Flash::sweep()`), the record of the last
-	 * form kept among them.
+	 * form kept among them once it is older than `KEPT_FOR`.
 	 *
 	 * What it keeps, it also records as the last form kept (`is_last()`), so that a page which draws more than one
 	 * box holding kept typing ties the refusal to this form's box alone. When it keeps nothing, it records nothing.
@@ -553,20 +553,27 @@ final class WPCPM_Typed_Text {
 	 * (`forget()`, or a `keep_box()` with nothing to keep), or until the next `keep()` sweeps it with the other stale
 	 * typings, whichever comes first.
 	 *
-	 * @param string $form  The form, by what it is and the record it edits, such as
-	 *                      `offer:recXXXXXXXXXXXXXX:new`.
-	 * @param array  $typed Each field and what was posted for it, unslashed and not cleaned
-	 *                      (`WPCPM_Request::posted_raw()`), or a list of chosen values.
-	 * @param array  $room  Each text field and the most characters kept for it.
+	 * A typing lives `KEPT_FOR` unless a lifetime of its own is given: a save refused while the students' and mentors'
+	 * record is frozen for the move keeps what was typed until it can be saved, hours later
+	 * (`WPCPM_People_Freeze::kept_for()`). Such a typing carries its lifetime (`for`), and the sweep and `kept()` read it
+	 * by that; one kept for `KEPT_FOR` is stored as it always was. The record of the last form kept answers for
+	 * `KEPT_FOR` whatever the lifetime.
+	 *
+	 * @param string $form     The form, by what it is and the record it edits, such as
+	 *                         `offer:recXXXXXXXXXXXXXX:new`.
+	 * @param array  $typed    Each field and what was posted for it, unslashed and not cleaned
+	 *                         (`WPCPM_Request::posted_raw()`), or a list of chosen values.
+	 * @param array  $room     Each text field and the most characters kept for it.
+	 * @param int    $lifetime How long the typing waits, in seconds; `KEPT_FOR` at the least, and by default.
 	 */
-	public static function keep( $form, array $typed, array $room ) {
+	public static function keep( $form, array $typed, array $room, $lifetime = self::KEPT_FOR ) {
 		WPCPM_Flash::sweep(
 			static function ( $channel, $entry ) {
 				if ( 0 !== strpos( $channel, self::KEPT_CHANNEL ) ) {
 					return false;
 				}
 
-				return ! is_array( $entry ) || ! isset( $entry['at'] ) || time() - (int) $entry['at'] > self::KEPT_FOR;
+				return self::stale( $entry );
 			}
 		);
 
@@ -597,13 +604,16 @@ final class WPCPM_Typed_Text {
 			return;
 		}
 
-		WPCPM_Flash::set(
-			self::KEPT_CHANNEL . $form,
-			array(
-				'at'    => time(),
-				'typed' => $kept,
-			)
+		$entry = array(
+			'at'    => time(),
+			'typed' => $kept,
 		);
+
+		if ( (int) $lifetime > self::KEPT_FOR ) {
+			$entry['for'] = (int) $lifetime;
+		}
+
+		WPCPM_Flash::set( self::KEPT_CHANNEL . $form, $entry );
 
 		// The last form kept, shaped as a typing is (`at`), so the sweep above clears it once it is stale.
 		WPCPM_Flash::set(
@@ -618,9 +628,9 @@ final class WPCPM_Typed_Text {
 	/**
 	 * What a refused form kept for its redraw, handed back once and cleared.
 	 *
-	 * A typing older than `KEPT_FOR` is not handed back: a refusal lands on its page at once, so one
-	 * still waiting is from a page that never drew the form, and it must not turn up in the box on a
-	 * later visit. It is cleared all the same.
+	 * A typing past its lifetime (`KEPT_FOR`, or the longer one it was kept with) is not handed back: a refusal lands
+	 * on its page at once, so one still waiting is from a page that never drew the form, and it must not turn up in the
+	 * box on a later visit. It is cleared all the same.
 	 *
 	 * @param string $form The form, named as `keep()` was given it.
 	 * @return array Each field and what was kept for it, or an empty array when nothing is.
@@ -637,11 +647,53 @@ final class WPCPM_Typed_Text {
 			return array();
 		}
 
-		if ( time() - (int) $entry['at'] > self::KEPT_FOR ) {
+		if ( self::stale( $entry ) ) {
 			return array();
 		}
 
 		return $entry['typed'];
+	}
+
+	/**
+	 * What a refused form kept, read and left: what `kept()` would hand back now, with nothing cleared, and whether the
+	 * typing was kept with a lifetime of its own (`lasting`), as a save refused while the record is frozen keeps it.
+	 *
+	 * For a form drawn again and again while it cannot be saved: each drawing shows what was typed, and the drawing
+	 * after the freeze lets it go through `kept()`.
+	 *
+	 * @param string $form The form, named as `keep()` was given it.
+	 * @return array{typed: array, lasting: bool}
+	 */
+	public static function peek_kept( $form ) {
+		$entry = '' === (string) $form ? '' : WPCPM_Flash::peek( self::KEPT_CHANNEL . $form );
+
+		if ( ! is_array( $entry ) || ! isset( $entry['typed'] ) || ! is_array( $entry['typed'] ) || self::stale( $entry ) ) {
+			return array(
+				'typed'   => array(),
+				'lasting' => false,
+			);
+		}
+
+		return array(
+			'typed'   => $entry['typed'],
+			'lasting' => isset( $entry['for'] ),
+		);
+	}
+
+	/**
+	 * Whether a kept entry is no entry, or past its lifetime: `KEPT_FOR`, or the longer one it was kept with.
+	 *
+	 * @param mixed $entry What a kept channel holds.
+	 * @return bool
+	 */
+	private static function stale( $entry ) {
+		if ( ! is_array( $entry ) || ! isset( $entry['at'] ) ) {
+			return true;
+		}
+
+		$lifetime = isset( $entry['for'] ) ? max( self::KEPT_FOR, (int) $entry['for'] ) : self::KEPT_FOR;
+
+		return time() - (int) $entry['at'] > $lifetime;
 	}
 
 	/**

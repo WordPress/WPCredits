@@ -17,9 +17,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * (`META_SPONSOR`), the rows about the program's own work, an event the program plans
  * itself, under a third (`META_PROGRAM`), and the Claude access rows, one per call to an ability
  * of the program's own, under a fourth (`META_MCP`), and the rows about a lead, a school the program
- * has not talked to yet, under a fifth (`META_LEAD`) until it is promoted, and the openings of a
- * student's AI Mentor transcript under a sixth (`META_TUTOR`): each module's readers ask
- * for their own key, so one log holds the six and none of them lists another's rows.
+ * has not talked to yet, under a fifth (`META_LEAD`) until it is promoted, the openings of a
+ * student's AI Mentor transcript under a sixth (`META_TUTOR`), and the saves that changed the AI
+ * Mentor's persona under a seventh (`META_TUTOR_PERSONA`): each module's readers ask for their own
+ * key, so one log holds the seven and none of them lists another's rows.
  *
  * A private post type in the shape of `WPCPM_Mentor_Notes`: applied changes only, one row
  * per save, no count cap, no IP addresses. Membership events (`member_added`,
@@ -88,6 +89,27 @@ class WPCPM_Institution_Audit {
 	 */
 	const META_TUTOR = '_wpcpm_log_tutor';
 
+	/**
+	 * The enrollment a row is about (People release 1): a move, a change of a field, a fill or an import of one
+	 * enrollment, keyed by its key (`WPCPM_People_Keys::is_enrollment_key()`). None of the other keys is on such a
+	 * row, so only `entries_for_enrollment()` lists it: the history of a person's record, never a school's.
+	 */
+	const META_ENROLLMENT = '_wpcpm_log_enrollment';
+
+	/**
+	 * The mentor record a row is about (People release 1), keyed by its key (`WPCPM_People_Keys::is_mentor_key()`).
+	 * None of the other keys is on such a row, so only `entries_for_mentor_rec()` lists it.
+	 */
+	const META_MENTOR_REC = '_wpcpm_log_mentor_rec';
+
+	/**
+	 * The mark of a row about a save that changed the AI Mentor's persona, the text the Need help? tab keeps
+	 * for how the AI Mentor speaks: it holds `persona`, and none of the other keys is on such a row, so only
+	 * `tutor_persona_saves()` lists it. The row says who saved it and when, and the length and a short hash
+	 * of the text before and after, never the text: students can make the AI Mentor repeat it.
+	 */
+	const META_TUTOR_PERSONA = '_wpcpm_log_tutor_persona';
+
 	/** Post meta: whom or what the row is about - a user ID or a record ID, as a string. */
 	const META_SUBJECT = '_wpcpm_log_subject';
 
@@ -112,10 +134,40 @@ class WPCPM_Institution_Audit {
 	/** The kind of every row under `META_TUTOR`: one opening of a student's AI Mentor transcript. */
 	const KIND_TUTOR_READ = 'tutor_transcript_read';
 
+	/** An enrollment moved from one state to another (`WPCPM_Enrollment_States::move()`). */
+	const KIND_ENROLLMENT_MOVED = 'enrollment_moved';
+
+	/** Fields of an enrollment changed (`WPCPM_Enrollments::patch()`), or the enrollment was removed. */
+	const KIND_ENROLLMENT_CHANGED = 'enrollment_changed';
+
+	/** An enrollment was written by the shadow fill from Airtable. */
+	const KIND_ENROLLMENT_FILLED = 'enrollment_filled';
+
+	/** An enrollment was written by the import of the switch. */
+	const KIND_ENROLLMENT_IMPORTED = 'enrollment_imported';
+
+	/** A mentor record was written or changed. */
+	const KIND_MENTOR_REC_CHANGED = 'mentor_rec_changed';
+
+	/** The people's records were frozen for the switch. */
+	const KIND_PEOPLE_FROZEN = 'people_frozen';
+
+	/** The people's records moved off Airtable. */
+	const KIND_PEOPLE_MOVED = 'people_moved';
+
+	/** The kind of every row under `META_TUTOR_PERSONA`: one save that changed the AI Mentor's persona. */
+	const KIND_TUTOR_PERSONA = 'tutor_persona_saved';
+
 	const GROUND_MANAGER = 'manager';
 	const GROUND_MEMBER  = 'member';
 	const GROUND_SYSTEM  = 'system';
 	const GROUND_TUTOR   = 'tutor';
+
+	/**
+	 * A student acting on their own enrollment (People release 1): only the move Enrolled to Pending graduation
+	 * (`WPCPM_Enrollment_States`). No institution policy gives it, so no institution door accepts it.
+	 */
+	const GROUND_STUDENT = 'student';
 
 	const EVIDENCE_INDEX = 'index';
 	const EVIDENCE_CACHE = 'cache';
@@ -180,7 +232,7 @@ class WPCPM_Institution_Audit {
 	 * @return string[]
 	 */
 	public static function grounds() {
-		return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM );
+		return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_STUDENT );
 	}
 
 	/**
@@ -350,14 +402,188 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
-	 * Whether a value is a student's record ID, the shape the Students table gives.
+	 * Write one row about a save that changed the AI Mentor's persona.
+	 *
+	 * Keyed by `META_TUTOR_PERSONA`, so no other reader lists it. The kind is always `tutor_persona_saved`,
+	 * the ground the manager's and the evidence live; the subject is `persona`. The facts are the text's
+	 * length in characters and a short hash of it, before and after, read from the two arrays alone: a
+	 * length is a whole number and a hash is hexadecimal, or the row keeps 0 and '', so no word of the text
+	 * reaches the row, whatever a caller hands in. There is no message.
+	 *
+	 * @param int   $actor  Who saved it.
+	 * @param array $before The text before: `length` and `hash` (`WPCPM_Tutor::persona_print()`); 0 and '' for none.
+	 * @param array $after  The text after, the same.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	public static function record_tutor_persona( $actor, array $before, array $after ) {
+		return self::write(
+			array(
+				'kind'     => self::KIND_TUTOR_PERSONA,
+				'subject'  => 'persona',
+				'actor'    => (int) $actor,
+				'ground'   => self::GROUND_MANAGER,
+				'evidence' => self::EVIDENCE_LIVE,
+				'data'     => array(
+					'before' => self::text_print( $before ),
+					'after'  => self::text_print( $after ),
+				),
+			),
+			self::META_TUTOR_PERSONA,
+			'persona'
+		);
+	}
+
+	/**
+	 * The saves that changed the AI Mentor's persona, newest first.
+	 *
+	 * @param int $limit How many at most; 0 or less for all of them.
+	 * @return array[] As `entries_for()` returns them.
+	 */
+	public static function tutor_persona_saves( $limit = 5 ) {
+		return self::entries_with_key( self::META_TUTOR_PERSONA, '', $limit );
+	}
+
+	/**
+	 * A text's length and hash as a row keeps them: a whole number from 0, and 1 to 64 hexadecimal
+	 * characters or ''.
+	 *
+	 * @param array $facts `length` and `hash`.
+	 * @return array{length: int, hash: string}
+	 */
+	private static function text_print( array $facts ) {
+		$length = isset( $facts['length'] ) && is_int( $facts['length'] ) ? max( 0, $facts['length'] ) : 0;
+		$hash   = isset( $facts['hash'] ) && is_string( $facts['hash'] ) && 1 === preg_match( '/^[0-9a-f]{1,64}\z/', $facts['hash'] ) ? $facts['hash'] : '';
+
+		return array(
+			'length' => $length,
+			'hash'   => $hash,
+		);
+	}
+
+	/**
+	 * Whether a value is a student's key: a Students record ID, or an enrollment key the site made.
+	 *
+	 * Asked of `WPCPM_People_Keys::is_enrollment_key()` when the keys are loaded, so the opening of a transcript kept
+	 * under an enrollment made on the site is recorded as one under a record ID is. bin/test-audit.php and the suites
+	 * that require this file on their own never load the keys, and there the test is the record ID's alone, as before.
+	 * Both callers trim the value first.
 	 *
 	 * @param string $value The value.
 	 * @return bool
 	 */
 	private static function is_student_record( $value ) {
+		if ( class_exists( 'WPCPM_People_Keys' ) ) {
+			return WPCPM_People_Keys::is_enrollment_key( $value );
+		}
+
 		// class_exists() first: bin/test-audit.php and the suites that load this file on its own do not all load the sync.
 		return class_exists( 'WPCPM_Mentors_Sync' ) ? WPCPM_Mentors_Sync::is_record_id( $value ) : 1 === preg_match( '/^rec[A-Za-z0-9]{14}\z/', (string) $value );
+	}
+
+	/**
+	 * Write one row about an enrollment (People release 1).
+	 *
+	 * The same row as `record()` writes, keyed by `META_ENROLLMENT` instead, so no institution, sponsor, program,
+	 * call, lead or tutor reader lists it, and only `entries_for_enrollment()` does. An `institution` or a `sponsor`
+	 * in the entry is not written. The kind and the ground are checked as for every row. The evidence is `live` when
+	 * the entry gives none: a move and a patch are decided on the record read under the person's lock, and a fill row
+	 * on the read of that run.
+	 *
+	 * @param array $entry As for `record()`, with `enrollment` (an enrollment key, as stored: not trimmed) in place of
+	 *                     `institution`.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	public static function record_enrollment( array $entry ) {
+		$key = isset( $entry['enrollment'] ) ? $entry['enrollment'] : null;
+
+		if ( ! self::is_enrollment_key( $key ) ) {
+			return new WP_Error( 'wpcpm_audit_enrollment', __( 'An audit row needs the enrollment it is about.', 'wpcredits-program-manager' ) );
+		}
+
+		return self::write( self::live_unless_given( $entry ), self::META_ENROLLMENT, $key );
+	}
+
+	/**
+	 * Every row about an enrollment, newest first: the finished rows, or with `$every` every row its key lists, a row
+	 * its writer did not finish among them (`is_finished()`), as an erasure or a deletion reads them.
+	 *
+	 * @param string $key   An enrollment key.
+	 * @param int    $limit How many at most; 0 or less for all of them.
+	 * @param bool   $every Whether a row its writer did not finish is listed too.
+	 * @return array[] As `entries_for()` returns them.
+	 */
+	public static function entries_for_enrollment( $key, $limit = 50, bool $every = false ): array {
+		return self::entries_on( self::META_ENROLLMENT, $key, $limit, $every );
+	}
+
+	/**
+	 * Write one row about a mentor record (People release 1).
+	 *
+	 * As `record_enrollment()`, keyed by `META_MENTOR_REC`, so only `entries_for_mentor_rec()` lists it.
+	 *
+	 * @param array $entry As for `record()`, with `mentor_rec` (a mentor key, as stored: not trimmed) in place of
+	 *                     `institution`.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	public static function record_mentor_rec( array $entry ) {
+		$key = isset( $entry['mentor_rec'] ) ? $entry['mentor_rec'] : null;
+
+		if ( ! self::is_mentor_key( $key ) ) {
+			return new WP_Error( 'wpcpm_audit_mentor_rec', __( 'An audit row needs the mentor record it is about.', 'wpcredits-program-manager' ) );
+		}
+
+		return self::write( self::live_unless_given( $entry ), self::META_MENTOR_REC, $key );
+	}
+
+	/**
+	 * Every row about a mentor record, newest first: the finished rows, or with `$every` every row its key lists, as
+	 * `entries_for_enrollment()` reads them.
+	 *
+	 * @param string $key   A mentor key.
+	 * @param int    $limit How many at most; 0 or less for all of them.
+	 * @param bool   $every Whether a row its writer did not finish is listed too.
+	 * @return array[] As `entries_for()` returns them.
+	 */
+	public static function entries_for_mentor_rec( $key, $limit = 50, bool $every = false ): array {
+		return self::entries_on( self::META_MENTOR_REC, $key, $limit, $every );
+	}
+
+	/**
+	 * An entry with the evidence `live` when it gives none.
+	 *
+	 * @param array $entry The entry.
+	 * @return array
+	 */
+	private static function live_unless_given( array $entry ): array {
+		if ( ! isset( $entry['evidence'] ) || '' === $entry['evidence'] ) {
+			$entry['evidence'] = self::EVIDENCE_LIVE;
+		}
+
+		return $entry;
+	}
+
+	/**
+	 * Whether a value is an enrollment key, as `WPCPM_People_Keys::is_enrollment_key()` says.
+	 *
+	 * The keys are asked first only when they are loaded: bin/test-audit.php and the suites that require this file on
+	 * their own never load them, so the fallback is a literal copy of `WPCPM_People_Keys::ENROLLMENT_PATTERN`, `\z`
+	 * anchor included. A value that is not a string is no key.
+	 *
+	 * @param mixed $value Candidate.
+	 * @return bool
+	 */
+	private static function is_enrollment_key( $value ) {
+		return class_exists( 'WPCPM_People_Keys' ) ? WPCPM_People_Keys::is_enrollment_key( $value ) : is_string( $value ) && 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value );
+	}
+
+	/**
+	 * Whether a value is a mentor key, as `WPCPM_People_Keys::is_mentor_key()` says, with the same fallback.
+	 *
+	 * @param mixed $value Candidate.
+	 * @return bool
+	 */
+	private static function is_mentor_key( $value ) {
+		return class_exists( 'WPCPM_People_Keys' ) ? WPCPM_People_Keys::is_mentor_key( $value ) : is_string( $value ) && 1 === preg_match( '/^(rec|mnt)[A-Za-z0-9]{14}\z/', $value );
 	}
 
 	/**
@@ -433,6 +659,87 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
+	 * Blank named values in one row about an enrollment or a mentor record, and replace its message when one is
+	 * given: the eraser's writer (design 13.2), so the log stays the only writer of its rows.
+	 *
+	 * Only a row keyed by an enrollment (`META_ENROLLMENT`) or a mentor record (`META_MENTOR_REC`) is changed: an
+	 * institution's, a sponsor's, a lead's, a call's or the program's row never is. Each key of `$blank` that the
+	 * row's data holds at its top level becomes ''; a key the data does not hold is passed over, and no key is added
+	 * or removed. The data is written first, through `clean_data()` and slashed as `write()` stores it; then the
+	 * message, cleaned and cut as `write()` cleans and cuts one, by `wp_update_post()` of the message alone. The kind,
+	 * the subject, the actor, the ground, the evidence, the record's key and the time are never touched. A message
+	 * the database refuses puts the data back as it was. No action, no lock and no row about the change: the
+	 * eraser's own rows record the erasure.
+	 *
+	 * @param mixed       $row_id  A row's post ID.
+	 * @param array       $blank   Top-level keys of the row's data whose values become ''.
+	 * @param string|null $message A new message, or null to keep the stored one.
+	 * @return bool|WP_Error True when something changed; false when nothing was to change (every named value '' or
+	 *                       absent already, and the message the same), with nothing written; or `wpcpm_audit_row`
+	 *                       (no such row, or a row about no enrollment and no mentor record), `wpcpm_audit_write`
+	 *                       (the database refused a write; what was written is put back).
+	 */
+	public static function erase_values( $row_id, array $blank, $message = null ) {
+		$row_id = is_numeric( $row_id ) ? (int) $row_id : 0;
+		$post   = $row_id > 0 ? get_post( $row_id ) : null;
+
+		if ( ! $post || self::POST_TYPE !== $post->post_type || ( '' === (string) get_post_meta( $row_id, self::META_ENROLLMENT, true ) && '' === (string) get_post_meta( $row_id, self::META_MENTOR_REC, true ) ) ) {
+			return new WP_Error( 'wpcpm_audit_row', __( 'That history row is not here any more.', 'wpcredits-program-manager' ) );
+		}
+
+		$stored = get_post_meta( $row_id, self::META_DATA, true );
+		$stored = is_array( $stored ) ? $stored : array();
+		$data   = $stored;
+
+		foreach ( $blank as $key ) {
+			if ( ( is_string( $key ) || is_int( $key ) ) && array_key_exists( $key, $data ) ) {
+				$data[ $key ] = '';
+			}
+		}
+
+		$data = self::clean_data( $data, 1 );
+
+		if ( null !== $message ) {
+			$message = trim( mb_substr( sanitize_textarea_field( (string) $message ), 0, self::MAX_MESSAGE ) );
+		}
+
+		$new_data    = $data !== $stored;
+		$new_message = null !== $message && (string) $post->post_content !== $message;
+
+		if ( ! $new_data && ! $new_message ) {
+			return false;
+		}
+
+		$refused = self::refused_write();
+
+		if ( $new_data && false === update_post_meta( $row_id, self::META_DATA, wp_slash( $data ) ) && get_post_meta( $row_id, self::META_DATA, true ) !== $data ) {
+			return $refused;
+		}
+
+		if ( $new_message ) {
+			$updated = wp_update_post(
+				wp_slash(
+					array(
+						'ID'           => $row_id,
+						'post_content' => $message,
+					)
+				),
+				true
+			);
+
+			if ( is_wp_error( $updated ) || ! $updated ) {
+				if ( $new_data ) {
+					update_post_meta( $row_id, self::META_DATA, wp_slash( $stored ) );
+				}
+
+				return $refused;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Whether a value is a lead key, as `WPCPM_Institution_Talks::is_lead_key()` says.
 	 *
 	 * The talks are asked first only when they are loaded: bin/test-audit.php and the suites that require this
@@ -446,21 +753,30 @@ class WPCPM_Institution_Audit {
 	}
 
 	/**
-	 * The one writer behind `record()`, `record_sponsor()`, `record_program()`, `record_mcp()`, `record_lead()` and `record_tutor_read()`.
+	 * The one writer behind `record()`, `record_sponsor()`, `record_program()`, `record_mcp()`, `record_lead()`,
+	 * `record_tutor_read()`, `record_tutor_persona()`, `record_enrollment()` and `record_mentor_rec()`.
 	 *
 	 * Refuses rather than guesses: a row with an unknown ground would be the one row the policy
 	 * did not stand behind. The actor goes on the post as its author for the admin's sake, but
 	 * the meta is the record: WordPress substitutes the current user for an empty author, and a
 	 * sync running under cron has none.
 	 *
+	 * The post is made with no words, and the key that lists the row is written right after it, before the data
+	 * and the words (eraser fix 7): a request stopped in between leaves a listed row that holds nothing of a person,
+	 * which an erasure finds by that key. Each write is checked: one the database refused deletes the post, and the
+	 * row is answered not written (`wpcpm_audit_write`).
+	 *
 	 * The post and the data are written as slashed copies (`wp_slash()`): core unslashes what it
 	 * is handed, and a message or data built around a typed note or a name is unslashed.
 	 *
 	 * @param array  $entry    The entry, its record already validated by the caller.
-	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_PROGRAM`, `META_MCP`, `META_LEAD` or `META_TUTOR`.
+	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_PROGRAM`, `META_MCP`, `META_LEAD`, `META_TUTOR`,
+	 *                         `META_TUTOR_PERSONA`, `META_ENROLLMENT` or `META_MENTOR_REC`.
 	 * @param string $record   The record ID the row is about, `program` for the program's own,
-	 *                         `mcp` for a call to an ability, a lead key, or a student's record ID.
-	 * @return int|WP_Error
+	 *                         `mcp` for a call to an ability, a lead key, a student's record ID, an enrollment key,
+	 *                         a mentor key, or `persona` for a save of the AI Mentor's persona.
+	 * @return int|WP_Error The row's post ID, or why not: `wpcpm_audit_kind`, `wpcpm_audit_ground`,
+	 *                      `wpcpm_audit_evidence`, the insert's error, or `wpcpm_audit_write`.
 	 */
 	private static function write( array $entry, $meta_key, $record ) {
 		$kind = sanitize_key( isset( $entry['kind'] ) ? (string) $entry['kind'] : '' );
@@ -493,7 +809,7 @@ class WPCPM_Institution_Audit {
 					'post_type'    => self::POST_TYPE,
 					'post_status'  => 'private',
 					'post_author'  => $actor,
-					'post_content' => $message,
+					'post_content' => '',
 					'post_title'   => sprintf(
 						/* translators: 1: event kind, 2: the record ID the row is about, 3: date and time. */
 						__( '%1$s on %2$s - %3$s', 'wpcredits-program-manager' ),
@@ -510,18 +826,63 @@ class WPCPM_Institution_Audit {
 			return $post_id;
 		}
 
-		update_post_meta( $post_id, self::META_KIND, $kind );
-		update_post_meta( $post_id, self::META_SUBJECT, $subject );
-		update_post_meta( $post_id, self::META_ACTOR, $actor );
-		update_post_meta( $post_id, self::META_GROUND, $ground );
-		update_post_meta( $post_id, self::META_EVIDENCE, $evidence );
-		update_post_meta( $post_id, self::META_DATA, wp_slash( $data ) );
+		// The key that lists the row first (eraser fix 7): every reader, and the erasure, finds a row by this key
+		// alone, so a request stopped after it leaves a listed row with no data and no words, never one unlisted that
+		// holds them.
+		$rows = array(
+			$meta_key           => $record,
+			self::META_KIND     => $kind,
+			self::META_SUBJECT  => $subject,
+			self::META_ACTOR    => $actor,
+			self::META_GROUND   => $ground,
+			self::META_EVIDENCE => $evidence,
+			self::META_DATA     => wp_slash( $data ),
+		);
 
-		// The key that lists the row last (Task 18 fix round 2): every reader finds a row by this key alone, so a
-		// request killed before it leaves a row nobody lists, never one listed without its data.
-		update_post_meta( $post_id, $meta_key, $record );
+		foreach ( $rows as $key => $value ) {
+			if ( false === update_post_meta( $post_id, $key, $value ) ) {
+				return self::unwritten( $post_id );
+			}
+		}
+
+		if ( '' !== $message ) {
+			$words = wp_update_post(
+				wp_slash(
+					array(
+						'ID'           => $post_id,
+						'post_content' => $message,
+					)
+				),
+				true
+			);
+
+			if ( is_wp_error( $words ) || ! $words ) {
+				return self::unwritten( $post_id );
+			}
+		}
 
 		return (int) $post_id;
+	}
+
+	/**
+	 * A row whose write the database refused: its post deleted, so nothing half written is left, and the refusal.
+	 *
+	 * @param int $post_id The row's post ID.
+	 * @return WP_Error
+	 */
+	private static function unwritten( $post_id ): WP_Error {
+		wp_delete_post( (int) $post_id, true );
+
+		return self::refused_write();
+	}
+
+	/**
+	 * The refusal of a history row the database would not write.
+	 *
+	 * @return WP_Error
+	 */
+	private static function refused_write(): WP_Error {
+		return new WP_Error( 'wpcpm_audit_write', __( 'The history row could not be changed.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
@@ -630,7 +991,7 @@ class WPCPM_Institution_Audit {
 	/**
 	 * The rows that carry a key, whatever it holds, across every record, newest first.
 	 *
-	 * @param string $meta_key `META_SPONSOR` or `META_MCP`.
+	 * @param string $meta_key `META_SPONSOR`, `META_MCP` or `META_TUTOR_PERSONA`.
 	 * @param string $kind     One kind, or '' for every kind.
 	 * @param int    $limit    How many at most; 0 or less for all of them.
 	 * @return array[]
@@ -652,7 +1013,7 @@ class WPCPM_Institution_Audit {
 			);
 		}
 
-		$posts = get_posts(
+		return self::listed(
 			array(
 				'post_type'        => self::POST_TYPE,
 				'post_status'      => 'private',
@@ -663,30 +1024,28 @@ class WPCPM_Institution_Audit {
 				),
 				'suppress_filters' => false,
 				'meta_query'       => $query,
-			)
-		);
-
-		$entries = array();
-
-		foreach ( $posts as $post ) {
-			if ( $post instanceof WP_Post ) {
-				$entries[] = self::entry_from( $post );
+			),
+			$limit,
+			static function ( WP_Post $post ): bool {
+				return self::is_finished( $post->ID );
 			}
-		}
-
-		return $entries;
+		);
 	}
 
 	/**
 	 * The rows keyed by one of the record keys, with the case re-check `entries_for()` always made.
 	 *
-	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_LEAD` or `META_TUTOR`.
-	 * @param string $record   An institution's Airtable record ID, a sponsor's key, a lead key, or a student's record ID.
+	 * @param string $meta_key `META_INSTITUTION`, `META_SPONSOR`, `META_LEAD`, `META_TUTOR`, `META_ENROLLMENT` or
+	 *                         `META_MENTOR_REC`.
+	 * @param string $record   An institution's Airtable record ID, a sponsor's key, a lead key, a student's record ID,
+	 *                         an enrollment key or a mentor key.
 	 * @param int    $limit    How many at most; 0 or less for all of them.
+	 * @param bool   $every    Whether a row its writer did not finish is listed too (`is_finished()`).
 	 * @return array[]
 	 */
-	private static function entries_on( $meta_key, $record, $limit ) {
-		$record = trim( (string) $record );
+	private static function entries_on( $meta_key, $record, $limit, bool $every = false ) {
+		// A value that is no scalar names no record of any key.
+		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
 
 		if ( self::META_LEAD === $meta_key ) {
 			if ( ! self::is_lead_key( $record ) ) {
@@ -694,6 +1053,14 @@ class WPCPM_Institution_Audit {
 			}
 		} elseif ( self::META_TUTOR === $meta_key ) {
 			if ( ! self::is_student_record( $record ) ) {
+				return array();
+			}
+		} elseif ( self::META_ENROLLMENT === $meta_key ) {
+			if ( ! self::is_enrollment_key( $record ) ) {
+				return array();
+			}
+		} elseif ( self::META_MENTOR_REC === $meta_key ) {
+			if ( ! self::is_mentor_key( $record ) ) {
 				return array();
 			}
 		} elseif ( ! ( class_exists( 'WPCPM_Sponsors_Index' ) ? WPCPM_Sponsors_Index::is_key( $record ) : 1 === preg_match( '/^(rec|spo)[A-Za-z0-9]{14}\z/', (string) $record ) ) ) {
@@ -707,7 +1074,7 @@ class WPCPM_Institution_Audit {
 
 		$limit = (int) $limit;
 
-		$posts = get_posts(
+		return self::listed(
 			array(
 				'post_type'        => self::POST_TYPE,
 				'post_status'      => 'private',
@@ -725,23 +1092,65 @@ class WPCPM_Institution_Audit {
 						'value' => $record,
 					),
 				),
-			)
-		);
+			),
+			$limit,
+			static function ( WP_Post $post ) use ( $meta_key, $record, $every ): bool {
+				// The query matched under the database collation, which does not tell `recABC`
+				// from `recabc`; record IDs do. Keep only the rows that name this record.
+				if ( 0 !== strcmp( (string) get_post_meta( $post->ID, $meta_key, true ), $record ) ) {
+					return false;
+				}
 
+				return $every || self::is_finished( $post->ID );
+			}
+		);
+	}
+
+	/**
+	 * Whether a row's writer finished it: a finished row holds its kind and its data, which `write()` writes on every
+	 * row, an empty list for none. A row with no kind or no data is one a request stopped on its way (eraser fix 7b):
+	 * the readers pass it over, and it is left where it is, for an erasure to find by its key.
+	 *
+	 * @param int $row_id The row's post ID.
+	 * @return bool
+	 */
+	private static function is_finished( $row_id ): bool {
+		return '' !== (string) get_post_meta( (int) $row_id, self::META_KIND, true )
+			&& is_array( get_post_meta( (int) $row_id, self::META_DATA, true ) );
+	}
+
+	/**
+	 * The rows a query finds that a test keeps, newest first, as entries. A limited read that passed over a row reads
+	 * on past its limit, so a row a request stopped on its way takes no place of a finished one.
+	 *
+	 * @param array    $query `get_posts()` arguments.
+	 * @param int      $limit How many at most; 0 or less for all of them.
+	 * @param callable $keep  Whether a row is listed: `WP_Post` in, bool out.
+	 * @return array[]
+	 */
+	private static function listed( array $query, $limit, callable $keep ): array {
+		$posts   = get_posts( $query );
 		$entries = array();
+		$passed  = false;
 
 		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
 
-			// The query matched under the database collation, which does not tell `recABC`
-			// from `recabc`; record IDs do. Keep only the rows that name this record.
-			if ( 0 !== strcmp( (string) get_post_meta( $post->ID, $meta_key, true ), $record ) ) {
+			if ( ! $keep( $post ) ) {
+				$passed = true;
+
 				continue;
 			}
 
 			$entries[] = self::entry_from( $post );
+		}
+
+		if ( $passed && $limit > 0 && count( $posts ) >= $limit ) {
+			$query['numberposts'] = -1;
+
+			return array_slice( self::listed( $query, 0, $keep ), 0, $limit );
 		}
 
 		return $entries;

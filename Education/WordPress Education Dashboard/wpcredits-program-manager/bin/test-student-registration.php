@@ -129,9 +129,16 @@ function wp_enqueue_script( $handle ) {
 	$GLOBALS['enqueued'][] = $handle;
 }
 
+/** What the mail layer throws when a check has it die in the middle of a send. */
+class WPCPM_Test_Mail_Died extends Exception {}
+
 /** The mail layer at its contract: what a builder returns, to whom and under which id, or a refusal. */
 class WPCPM_Mail {
 	public static function send_to( $email, $context, $build, $locale = '' ) {
+		if ( ! empty( $GLOBALS['mail_dies'] ) ) {
+			throw new WPCPM_Test_Mail_Died( 'The mail layer died.' );
+		}
+
 		if ( ! is_email( $email ) || ! is_callable( $build ) || ! empty( $GLOBALS['mail_fails'] ) ) {
 			return false;
 		}
@@ -140,6 +147,13 @@ class WPCPM_Mail {
 		$mail['to']        = $email;
 		$mail['context']   = $context;
 		$GLOBALS['mail'][] = $mail;
+
+		// What another request does the moment after this email is sent, as a check plants it: run once, and forgotten.
+		if ( isset( $GLOBALS['after_mail'] ) && is_callable( $GLOBALS['after_mail'] ) ) {
+			$then                  = $GLOBALS['after_mail'];
+			$GLOBALS['after_mail'] = null;
+			$then();
+		}
 
 		return true;
 	}
@@ -155,7 +169,8 @@ function wp_lostpassword_url( $redirect = '' ) {
 
 /**
  * `wp_update_post()` as far as the process reaches it: the title, and the slug, which core makes again
- * from the title when it is handed an empty one for a private post. Each call is kept
+ * from the title when it is handed an empty one for a private post, and the post's two dates, which a
+ * registration takes when its address is confirmed. Each call is kept
  * (`$GLOBALS['updated_posts']`, unslashed), and while `$GLOBALS['update_fails']` is set it is refused,
  * as core refuses one the database would not take.
  */
@@ -175,6 +190,13 @@ function wp_update_post( $postarr, $wp_error = false ) {
 
 	if ( array_key_exists( 'post_name', $data ) ) {
 		$post->post_name = '' !== (string) $data['post_name'] ? (string) $data['post_name'] : trim( (string) preg_replace( '/[^a-z0-9]+/', '-', strtolower( $post->post_title ) ), '-' );
+	}
+
+	// Its dates, as given: core keeps the pair it is handed.
+	foreach ( array( 'post_date', 'post_date_gmt' ) as $date ) {
+		if ( isset( $data[ $date ] ) ) {
+			$post->$date = (string) $data[ $date ];
+		}
 	}
 
 	return $post->ID;
@@ -204,6 +226,7 @@ function reset_world() {
 	$GLOBALS['opts']     = array();
 	$GLOBALS['settings'] = array(
 		'students_table'                => 'tblSTUDENTS000001',
+		'reports_table'                 => 'tblREPORTS0000001',
 		'base_id'                       => 'appTESTBASE000001',
 		'api_token'                     => 'patTESTNOTAREALTOKEN',
 		'student_registrations_enabled' => true,
@@ -307,9 +330,9 @@ function reg_fields( $email = 'ada@example.test', $name = 'Ada Tester' ) {
 
 $consent = array( 'at' => 1790000000, 'text' => 'I agree', 'version' => 'v1' );
 
-ck( 'the post type, the six states in order, the lock and the wait',
+ck( 'the post type, the states in order including pending publication, the lock and the wait',
 	array( WPCPM_Student_Registration::POST_TYPE, WPCPM_Student_Registration::states(), WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_TTL, WPCPM_Student_Registration::WAIT_HOURS ),
-	array( 'wpcpm_stu_reg', array( 'waiting', 'written', 'account', 'already', 'failed', 'spam' ), 'wpcpm_sreg_lock_', 300, 72 ) );
+	array( 'wpcpm_stu_reg', array( 'waiting', 'written', 'account', 'already', 'failed', 'spam', 'unconfirmed', 'publishing' ), 'wpcpm_sreg_lock_', 300, 72 ) );
 
 WPCPM_Student_Registration::init();
 WPCPM_Student_Registration::register_post_type();
@@ -344,7 +367,7 @@ ck( 'it is queued now, not settled, and has no first',
 	array( true, '', '' ) );
 ck( 'the outcome reads with every key present',
 	WPCPM_Student_Registration::outcome_of( $post ),
-	array( 'record' => '', 'records' => array(), 'user' => 0, 'left_out' => array(), 'error' => '', 'tries' => 0, 'tried_at' => 0, 'create_sent' => 0, 'mail' => '' ) );
+	array( 'record' => '', 'records' => array(), 'found_on' => '', 'user' => 0, 'left_out' => array(), 'error' => '', 'tries' => 0, 'tried_at' => 0, 'create_sent' => 0, 'mail' => '' ) );
 ck( 'a registration of a post that is not one, or of none, is null',
 	array( WPCPM_Student_Registration::registration( 999999 ), WPCPM_Student_Registration::registration( reg_plain_post() ) ),
 	array( null, null ) );
@@ -715,11 +738,18 @@ function wp_remote_request( $url, $args = array() ) {
 		$route = 'languages';
 	} elseif ( false !== strpos( $url, '/tblSTUDENTS000001' ) ) {
 		$route = 'find';
+	} elseif ( false !== strpos( $url, '/tblREPORTS0000001' ) ) {
+		$route = 'find_report';
 	} else {
 		throw new Exception( 'wp_remote_request() called for a URL no route holds: ' . $url );
 	}
 
 	if ( ! isset( $GLOBALS['airtable'][ $route ] ) ) {
+		// In site mode a request is kept in the list and refused, so a check after each block names it.
+		if ( ! empty( $GLOBALS['transport_refuses'] ) ) {
+			return new WP_Error( 'http_request_failed', 'No request is answered in site mode.' );
+		}
+
 		throw new Exception( 'wp_remote_request() called for ' . $route . ' with nothing set: ' . $url );
 	}
 
@@ -789,9 +819,10 @@ function schema_answer() {
 function fresh_client() {
 	reset_world();
 
-	$GLOBALS['now']        = 1700000000.0;
-	$GLOBALS['sent']       = array();
-	$GLOBALS['transients'] = array();
+	$GLOBALS['now']               = 1700000000.0;
+	$GLOBALS['sent']              = array();
+	$GLOBALS['transients']        = array();
+	$GLOBALS['transport_refuses'] = false;
 	$GLOBALS['airtable']   = array( 'schema' => schema_answer() );
 
 	WPCPM_Airtable::for_tests(
@@ -853,6 +884,24 @@ $GLOBALS['airtable']['find'] = api_answer( 500, array( 'error' => 'SERVER' ) );
 $failed                      = WPCPM_Student_Airtable_Row::find_by_email( 'ada@example.test', $client );
 
 ck( 'and a failed read is the error', is_wp_error( $failed ), true );
+
+$client                             = fresh_client();
+$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array( array( 'id' => 'recREPORTROW00001', 'fields' => array() ), array( 'id' => 'not-an-id', 'fields' => array() ) ) ) );
+$found                              = WPCPM_Student_Airtable_Row::find_report_by_email( '  Ada.O\'Brien+wp@Example.test ', $client );
+
+ck( 'the Students Reports table is read the same way: the record IDs Airtable gave, and only those', $found, array( 'recREPORTROW00001' ) );
+
+parse_str( (string) parse_url( $GLOBALS['sent'][0]['url'], PHP_URL_QUERY ), $query );
+
+ck( 'one GET to the Students Reports table, the address compared trimmed and in lower case, the address column alone',
+	array( count( $GLOBALS['sent'] ), $GLOBALS['sent'][0]['args']['method'], false !== strpos( $GLOBALS['sent'][0]['url'], '/tblREPORTS0000001?' ), $query['filterByFormula'] ?? null, $query['fields'] ?? null ),
+	array( 1, 'GET', true, "TRIM(LOWER({Email})) = 'ada.o\\'brien+wp@example.test'", array( 'Email' ) ) );
+ck( 'an empty address is an error there too, and nothing more is sent',
+	array( is_wp_error( WPCPM_Student_Airtable_Row::find_report_by_email( '  ', $client ) ), count( $GLOBALS['sent'] ) ), array( true, 1 ) );
+
+$GLOBALS['airtable']['find_report'] = api_answer( 500, array( 'error' => 'SERVER' ) );
+
+ck( 'and a failed read is the error', is_wp_error( WPCPM_Student_Airtable_Row::find_report_by_email( 'ada@example.test', $client ) ), true );
 
 echo "\n--- Creating the row ---\n";
 
@@ -973,7 +1022,15 @@ function airtable_holds( array $ids ) {
 }
 
 /** A site with registrations open, Airtable answering, the languages and institutions the row needs, and nothing sent. */
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
 function process_world() {
+	freeze_new_request();
 	global $T, $languages_answer;
 
 	$client = fresh_client();
@@ -990,6 +1047,7 @@ function process_world() {
 
 	airtable_holds( array() );
 
+	$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array() ) );
 	$GLOBALS['airtable']['create']    = api_answer( 200, array( 'records' => array( array( 'id' => 'recSTUDENTROW0001', 'fields' => array() ) ) ) );
 	$GLOBALS['airtable']['languages'] = $languages_answer;
 
@@ -1029,16 +1087,25 @@ function waiting_reg( array $more = array(), $age = 60 ) {
 	return $id;
 }
 
+/** A registration's state, or null once it is deleted. */
 function reg_state( $id ) {
-	return WPCPM_Student_Registration::state_of( WPCPM_Student_Registration::registration( $id ) );
+	$post = WPCPM_Student_Registration::registration( $id );
+
+	return null === $post ? null : WPCPM_Student_Registration::state_of( $post );
 }
 
+/** A registration's outcome, or null once it is deleted. */
 function reg_outcome( $id ) {
-	return WPCPM_Student_Registration::outcome_of( WPCPM_Student_Registration::registration( $id ) );
+	$post = WPCPM_Student_Registration::registration( $id );
+
+	return null === $post ? null : WPCPM_Student_Registration::outcome_of( $post );
 }
 
+/** A registration's signals, or null once it is deleted. */
 function reg_signals( $id ) {
-	return WPCPM_Student_Registration::signals_of( WPCPM_Student_Registration::registration( $id ) );
+	$post = WPCPM_Student_Registration::registration( $id );
+
+	return null === $post ? null : WPCPM_Student_Registration::signals_of( $post );
 }
 
 /** How many requests of a method the transport has seen. */
@@ -1177,9 +1244,45 @@ $result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
 ck( 'a row that has the address is already, with its record, the already email and no POST',
 	array( $result, reg_state( $id ), reg_outcome( $id )['records'], reg_outcome( $id )['record'], mail_log(), requests( 'POST' ) ),
 	array( 'already', 'already', array( 'recEXISTINGROW001' ), '', array( 'student-registration-already to ada@example.test' ), 0 ) );
+ck( 'its outcome names no Students Reports find', reg_outcome( $id )['found_on'] ?? null, '' );
 ck( 'and it keeps the answers, the name, the title and the slug: only an entry under an earlier registration of the site\'s own is cut short',
 	array( WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ), WPCPM_Student_Registration::registration( $id )->post_title, WPCPM_Student_Registration::registration( $id )->post_name, $GLOBALS['updated_posts'], get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) ),
 	array( stored_answers(), 'Ada Example', 'ada-example', array(), '' ) );
+
+echo "\n--- The Students Reports row that holds the address ---\n";
+
+$client                             = process_world();
+$GLOBALS['airtable']['find_report'] = api_answer( 200, array( 'records' => array( array( 'id' => 'recREPORTROW00001', 'fields' => array() ) ) ) );
+
+$id     = waiting_reg();
+$GLOBALS['posts'][ $id ]->post_name = 'ada-example';
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'a report row that has the address is already, the already email, and no Students row created',
+	array( $result, reg_state( $id ), reg_outcome( $id )['record'], mail_log(), requests( 'POST' ) ),
+	array( 'already', 'already', '', array( 'student-registration-already to ada@example.test' ), 0 ) );
+ck( 'and its outcome says the address was found on the Students Reports side, with no rows kept',
+	array( reg_outcome( $id )['found_on'] ?? null, reg_outcome( $id )['records'] ), array( 'reports', array() ) );
+ck( 'and it keeps the answers, the name, the title and the slug, as a Students hit does',
+	array( WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ), WPCPM_Student_Registration::registration( $id )->post_title, WPCPM_Student_Registration::registration( $id )->post_name, $GLOBALS['updated_posts'], get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) ),
+	array( stored_answers(), 'Ada Example', 'ada-example', array(), '' ) );
+
+$client = process_world();
+airtable_holds( array( 'recEXISTINGROW001' ) );
+$id = waiting_reg();
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'a Students hit needs no read of the Students Reports table',
+	count( array_filter( $GLOBALS['sent'], static function ( $r ) { return false !== strpos( $r['url'], '/tblREPORTS0000001' ); } ) ), 0 );
+
+$client = process_world();
+airtable_down( array( 'find_report' ) );
+$id     = waiting_reg();
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'down at the Students Reports search: waiting, one try, the error and the time kept, no email, no create',
+	array( $result, reg_state( $id ), reg_outcome( $id )['tries'], reg_outcome( $id )['error'], reg_outcome( $id )['tried_at'], $GLOBALS['mail'], requests( 'POST' ), reg_outcome( $id )['create_sent'] ),
+	array( 'waiting', 'waiting', 1, 'cURL error 28: Operation timed out', $T, array(), 0, 0 ) );
 
 echo "\n--- The new row ---\n";
 
@@ -1197,6 +1300,13 @@ foreach ( $GLOBALS['sent'] as $request ) {
 
 $expected = WPCPM_Student_Airtable_Row::cells_for( answers(), students_table_spec(), links() );
 
+$report_reads = array_values( array_filter( $GLOBALS['sent'], static function ( $r ) { return false !== strpos( $r['url'], '/tblREPORTS0000001' ); } ) );
+
+parse_str( (string) parse_url( isset( $report_reads[0] ) ? $report_reads[0]['url'] : '', PHP_URL_QUERY ), $query );
+
+ck( 'with one more read before it: one GET of the Students Reports table for the address, its address column alone',
+	array( count( $report_reads ), $report_reads[0]['args']['method'] ?? null, $query['filterByFormula'] ?? null, $query['fields'] ?? null ),
+	array( 1, 'GET', "TRIM(LOWER({Email})) = 'ada@example.test'", array( 'Email' ) ) );
 ck( 'a new address is written: one POST of one record whose fields are the row\'s cells for the same answers',
 	array( $result, reg_state( $id ), requests( 'POST' ), $posted, reg_outcome( $id )['record'] ),
 	array( 'written', 'written', 1, array( 'records' => array( array( 'fields' => $expected['cells'] ) ) ), 'recSTUDENTROW0001' ) );
@@ -1562,6 +1672,19 @@ ck( 'the day\'s mail spent: written all the same, no email, the outcome says cei
 	array( $result, reg_state( $id ), $GLOBALS['mail'], reg_outcome( $id )['mail'], reg_signals( $id ) ),
 	array( 'written', 'written', array(), 'ceiling', array( 'mail-ceiling' ) ) );
 
+$client = process_world();
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'often@example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+$id     = waiting_reg( array( 'email' => 'often@example.edu' ) );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the registration is marked as for the form\'s spent day',
+	array( $result, reg_state( $id ), $GLOBALS['mail'], reg_outcome( $id )['mail'], reg_signals( $id ), WPCPM_Ceiling::count( WPCPM_Student_Registration_Process::MAIL_KEY, DAY_IN_SECONDS ) ),
+	array( 'written', 'written', array(), 'ceiling', array( 'mail-ceiling' ), 0 ) );
+
 $client                = process_world();
 $GLOBALS['mail_fails'] = true;
 $id                    = waiting_reg( array( 'email' => 'other@example.test' ) );
@@ -1596,27 +1719,27 @@ echo "\n--- The three emails, word for word ---\n";
 
 $all = WPCPM_Mail_Templates::all();
 
-ck( 'the registry holds the three, after the Mentor applications\' and before the Student interests\' two (1.123.64) and the Quiet students\'', array_slice( array_keys( $all ), -9, 3 ), array( 'student-registration-received', 'student-registration-account', 'student-registration-already' ) );
+ck( 'the registry holds the three, and the confirmation of an address after them, after the Mentor applications\' and before the Enrollments\' five (with no live track, no welcome), the Student interests\' two (1.123.64) and the Quiet students\'', array_slice( array_keys( $all ), -15, 4 ), array( 'student-registration-received', 'student-registration-account', 'student-registration-already', 'student-registration-confirm' ) );
 ck( 'the subjects are the design\'s',
 	array( $all['student-registration-received']['subject'], $all['student-registration-account']['subject'], $all['student-registration-already']['subject'] ),
 	array( 'Registration received - WordPress Credits Program', 'You already have an account - WordPress Credits Program', 'You are already registered - WordPress Credits Program' ) );
-ck( 'the received email\'s body is the design\'s', $all['student-registration-received']['body'], implode( "\n\n", array(
+ck( 'the received email\'s body is the design\'s, with "An Administrator" where the design wrote "A program manager" (the owner, 4 December 2026)', $all['student-registration-received']['body'], implode( "\n\n", array(
 	'Hi {student_name},',
 	'Thank you for registering for the WordPress Credits Program. We have received your registration for {institution_name}.',
-	'A program manager will be in touch by email with the next steps, including your mentor and your course.',
+	'An Administrator will be in touch by email with the next steps, including your mentor and your course.',
 	'If you have any questions in the meantime, reply to this email.',
 ) ) );
-ck( 'the account email\'s body is the design\'s', $all['student-registration-account']['body'], implode( "\n\n", array(
+ck( 'the account email\'s body is the design\'s, with "an Administrator" where the design wrote "a program manager"', $all['student-registration-account']['body'], implode( "\n\n", array(
 	'Hi,',
 	'Someone, probably you, just registered for the WordPress Credits Program with this address. You already have an account on {site_name}, so there is nothing more to fill in: sign in here.',
 	'{login_link}',
 	'If you do not remember your password, set a new one here: {lost_password_link}',
-	'If you would like to join another course, reply to this email and a program manager will help.',
+	'If you would like to join another course, reply to this email and an Administrator will help.',
 	'If this was not you, you can ignore this email.',
 ) ) );
-ck( 'the already email\'s body is the design\'s', $all['student-registration-already']['body'], implode( "\n\n", array(
+ck( 'the already email\'s body is the design\'s, with "An Administrator" where the design wrote "A program manager"', $all['student-registration-already']['body'], implode( "\n\n", array(
 	'Hi,',
-	'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. A program manager will be in touch by email with the next steps.',
+	'Someone, probably you, just registered for the WordPress Credits Program with this address. We already have your registration, so there is nothing more to fill in. An Administrator will be in touch by email with the next steps.',
 	'If you have any questions, reply to this email. If this was not you, you can ignore this email.',
 ) ) );
 ck( 'each is in the Student registrations area, for an applicant',
@@ -1925,14 +2048,14 @@ $fields = WPCPM_Student_Registration_Form::fields();
 ck( 'the fourteen questions, in the Airtable form\'s order, and the track question (#304) straight after Department / Area of Study', array_keys( $fields ),
 	array( 'name', 'email', 'institution', 'study', 'track', 'tutor', 'tutor_email', 'start', 'end', 'hours', 'languages', 'preferred', 'access', 'english', 'consent' ) );
 ck( 'with its labels, its two en dashes written as hyphens', array_values( array_column( $fields, 'label' ) ),
-	array( 'Full Name', 'Email', 'Educational Institution', 'Department / Area of Study', 'Which track would you like to join?', 'Tutor Name - The professor or main contact person at your educational institution', 'Your tutor\'s email address', 'Preferred Start Date', 'Estimated End Date', 'Total Expected Hours (Approximate)', 'Languages You Speak', 'Preferred Language', 'Do you have any accessibility needs we should be aware of?', 'Compliance declaration', 'Privacy Policy Compliance' ) );
+	array( 'Full Name', 'Email', 'Educational Institution', 'Department / Area of Study', 'Which track would you like to join?', 'Tutor Name: the professor or main contact person at your educational institution', 'Your tutor\'s email address', 'Preferred Start Date', 'Estimated End Date', 'Total Expected Hours (Approximate)', 'Languages You Speak', 'Preferred Language', 'Do you have any accessibility needs we should be aware of?', 'Compliance declaration', 'Privacy Policy Compliance' ) );
 ck( 'the help of five, in its words, the track question\'s among them, and none under the dates', array_filter( array_map( function ( $spec ) { return isset( $spec['help'] ) ? $spec['help'] : ''; }, $fields ) ), array(
 	'track'     => 'Your institution offers more than one track. If you have not decided yet, choose Not sure yet.',
 	'tutor'     => 'If your educational institution doesn\'t require you to indicate a tutor, you can skip this question.',
 	'hours'     => 'Format: Decimal',
 	'languages' => 'Select as many as you speak.',
 	'preferred' => 'Select only one.',
-	'access'    => 'Optional - Leave blank if none.',
+	'access'    => 'Optional. Leave blank if none.',
 ) );
 ck( 'every one required but the track (the check decides it), the tutor, the tutor\'s address and the accessibility needs',
 	array_keys( array_filter( $fields, function ( $spec ) { return empty( $spec['required'] ); } ) ), array( 'track', 'tutor', 'tutor_email', 'access' ) );
@@ -2177,7 +2300,7 @@ ck( 'the hours take a decimal to one place, in steps of a tenth, between 1 and 2
 	array( 1 === preg_match( '#<input type="number" id="wpcpm-student-registration-hours" name="wpcpm_student_registration\[hours\]" value="" min="1" max="2000" step="0\.1" inputmode="decimal" required="required"#', $page ), false !== strpos( $page, '<span class="wpcpm-field__hint" id="wpcpm-student-registration-hours-help">Format: Decimal</span>' ) ),
 	array( true, true ) );
 ck( 'the tutor and the accessibility needs are not marked Required, the free text a box of 2,000',
-	array( false !== strpos( $page, 'Tutor Name - The professor or main contact person at your educational institution</label>' ), false !== strpos( $page, 'Your tutor&#039;s email address</label>' ), false !== strpos( $page, 'we should be aware of?</label>' ), false !== strpos( $page, '<textarea id="wpcpm-student-registration-access" name="wpcpm_student_registration[access]" rows="4" maxlength="2000"' ) ),
+	array( false !== strpos( $page, 'Tutor Name: the professor or main contact person at your educational institution</label>' ), false !== strpos( $page, 'Your tutor&#039;s email address</label>' ), false !== strpos( $page, 'we should be aware of?</label>' ), false !== strpos( $page, '<textarea id="wpcpm-student-registration-access" name="wpcpm_student_registration[access]" rows="4" maxlength="2000"' ) ),
 	array( true, true, true, true ) );
 ck( 'the compliance declaration is its heading, marked Required, and the box with its words',
 	array( false !== strpos( $page, '<span class="wpcpm-field__label" id="wpcpm-student-registration-english-label">Compliance declaration <span class="wpcpm-field__required">Required</span></span>' ), false !== strpos( $page, '<label for="wpcpm-student-registration-english">I understand that the course is conducted in English, requires written communication, and involves proactive, independent remote work.</label>' ) ),
@@ -2347,7 +2470,7 @@ ck( 'each problem is marked on its question: the field invalid, described by the
 // The sentences, by problem. Four posts between them raise every problem the form words.
 $words = array(
 	'required'             => 'Fill this in.',
-	'formula'              => 'This cannot start with =, +, - or @.',
+	'formula'              => 'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.',
 	'control'              => 'This cannot hold a tab, a line break or a "|".',
 	'name_length'          => 'Give your full name, from 2 to 200 characters.',
 	'bad_email'            => 'That does not look like an email address.',
@@ -2574,7 +2697,7 @@ $thanks_said = 'Thank you. We have received your registration and will email you
 $thanks_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $thanks_said ) . '</h3></div></div>';
 $outcomes    = WPCPM_Student_Registration_Form::outcomes();
 
-ck( 'the outcomes beside closed, in the words the design gives and the mentor form\'s for the three it shares',
+ck( 'the outcomes beside closed, in the words the design gives and the mentor form\'s for the three it shares, and the two of a link that confirms an address after them',
 	array( $outcomes['lost'][1], $outcomes['closed'][1], $outcomes['stale'][1], $outcomes['expired'][1], $outcomes['busy'][1] === WPCPM_Form_Stash::outcomes()['busy'][1], array_keys( $outcomes ) ),
 	array(
 		'Something went wrong at our end and the registration was not saved. Try once more.',
@@ -2583,7 +2706,7 @@ ck( 'the outcomes beside closed, in the words the design gives and the mentor fo
 		'This form had been open for a while and could not be sent. Your answers are still here: please send it again.',
 		true,
 		// A refused send says no sentence since 1.123.58: the summary of its problems says it.
-		array( 'busy', 'busy-kept', 'busy-unkept', 'stash-gone', 'stale', 'expired', 'lost', 'closed' ),
+		array( 'busy', 'busy-kept', 'busy-unkept', 'stash-gone', 'stale', 'expired', 'lost', 'closed', 'link-ended', 'link-busy' ),
 	) );
 
 form_world();
@@ -3129,19 +3252,6 @@ WPCPM_Student_Registration_Form::no_cache();
 
 ck( 'its page alone is kept out of every cache', array( $elsewhere, $GLOBALS['nocache'], defined( 'DONOTCACHEPAGE' ) ), array( 0, 1, true ) );
 
-echo "\n--- The editor's draw ---\n";
-
-form_world();
-define( 'REST_REQUEST', true );
-$preview = WPCPM_Student_Registration_Form::render();
-
-ck( 'in the editor the block is a static summary of the questions, with no form, no nonce and no token',
-	array( false !== strpos( $preview, 'wpcpm-application--preview' ), false !== strpos( $preview, '<form' ), false !== strpos( $preview, 'nonce' ), false !== strpos( $preview, 'Full Name' ), false !== strpos( $preview, 'Privacy Policy Compliance' ) ),
-	array( true, false, false, true, true ) );
-
-$GLOBALS['settings']['student_registrations_enabled'] = false;
-
-ck( 'and with the form closed the editor reads why', WPCPM_Student_Registration_Form::render(), '<div class="wpcpm-application"><p class="wpcpm-application__notice">' . esc_html( $closed['the switch off'][1] ) . '</p></div>' );
 ck( 'nothing was asked of WordPress that the stand-ins do not model', isset( $GLOBALS['unmodeled'] ) ? $GLOBALS['unmodeled'] : array(), array() );
 
 
@@ -3492,6 +3602,7 @@ $waiting = tab_reg( 'waiting', array( 'email' => 'wait@example.test' ), array( '
 $past40  = tab_reg( 'waiting', array( 'email' => 'past40@example.test' ), array(), array( 'site-ceiling' ) );
 $held    = tab_reg( 'waiting', array( 'email' => 'held@example.test' ), array(), array( 'held', 'site-ceiling' ) );
 $byrow   = tab_reg( 'already', array( 'email' => 'byrow@example.test', 'name' => 'Row Student' ), array( 'records' => array( 'recEXISTINGROW001' ) ) );
+$byrep   = tab_reg( 'already', array( 'email' => 'byreport@example.test', 'name' => 'Report Student' ), array( 'records' => array(), 'found_on' => 'reports' ) );
 $failed  = tab_reg( 'failed', array( 'email' => 'fail@example.test' ), array( 'error' => 'Airtable said: Field is invalid <script>' ) );
 $noreach = tab_reg( 'written', array( 'email' => 'cap@example.test' ), array( 'record' => 'recSTUDENTROW0003' ), array( 'mail-ceiling' ) );
 $nomail  = tab_reg( 'written', array( 'email' => 'nomail@example.test' ), array( 'record' => 'recSTUDENTROW0004' ), array( 'mail-failed' ) );
@@ -3517,6 +3628,9 @@ ck( 'Already has an account links the account\'s edit screen',
 	false !== strpos( $rowof( $account ), '<strong>Already has an account</strong>: <a href="https://example.test/wp-admin/user-edit.php?user_id=79">the account</a>' ), true );
 ck( 'Already registered links the row Airtable found',
 	false !== strpos( $rowof( $later ), '<strong>Already registered</strong>: <a href="https://airtable.com/appTESTBASE000001/tblSTUDENTS000001/recSTUDENTROW0002" rel="noopener">the row</a>' ), true );
+ck( 'Already registered on a Students Reports hit says where the address was found, in words and with no link',
+	array( false !== strpos( $rowof( $byrep ), '<strong>Already registered</strong>: the address is on a Students Reports row.' ), false !== strpos( $rowof( $byrep ), '<a href="https://airtable.com' ) ),
+	array( true, false ) );
 ck( 'or, where Airtable named none, an earlier registration on this page, which the entry is also named by',
 	array(
 		false !== strpos( $rowof( $earlier ), '<strong>Already registered</strong>: <a href="#wpcpm-sreg-' . $first . '">an earlier registration</a>' ),
@@ -3711,6 +3825,5983 @@ ck( 'a spam row offers Put back and Delete for good, and Delete asks first, in w
 	),
 	array( true, true, true, true, true, true, true ) );
 ck( 'and nothing was asked of WordPress that the stand-ins do not model', isset( $GLOBALS['unmodeled'] ) ? $GLOBALS['unmodeled'] : array(), array() );
+
+echo "\n=== The record kept on the site ===\n";
+
+/*
+ * From the day the site keeps the students' record a registration becomes an enrollment waiting for
+ * a decision, held by its address; while the record is frozen for the move it waits. The freeze is
+ * the plugin's own class; the mode, the keys, the enrollments and the live tracks are stood in whole,
+ * each only where the plugin's own is not loaded, the enrollments' insert recording what it is given.
+ */
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode, read from the suite's settings. */
+	final class WPCPM_People {
+		public static function on_site(): bool {
+			return ! empty( $GLOBALS['settings']['people_on_site'] );
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_People_Keys' ) ) {
+	/** The keys: the plugin's shapes, and a mint that counts up, or throws while the suite says so. */
+	final class WPCPM_People_Keys {
+		public static function is_enrollment_key( $value ): bool {
+			return is_string( $value ) && 1 === preg_match( '/^(rec|enr)[A-Za-z0-9]{14}\z/', $value );
+		}
+		public static function mint_enrollment(): string {
+			if ( ! empty( $GLOBALS['mint_throws'] ) ) {
+				throw new Exception( 'There is no source of randomness.' );
+			}
+
+			$GLOBALS['minted'] = isset( $GLOBALS['minted'] ) ? $GLOBALS['minted'] + 1 : 1;
+
+			return 'enrSITE' . sprintf( '%010d', $GLOBALS['minted'] );
+		}
+	}
+}
+
+/** What a request killed in the middle of its work throws, in the suite. */
+class WPCPM_Test_Killed extends Exception {}
+
+if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
+	/**
+	 * The record's enrollments, as far as registration reaches them: an insert that records its
+	 * arguments, refuses a key it ever held (a removed one among them) as the store does, and refuses
+	 * or dies after its write when the suite says so; the one current enrollment of an account or an
+	 * address; a key looked up, removed ones only when asked; and the writers that move or change one,
+	 * which record any call. A callable in `$GLOBALS['enr_during_insert']` runs once inside an insert,
+	 * as another request would while this one works. An insert that is made is kept among the
+	 * enrollments made (`$GLOBALS['enr_made']`), as the store fires `wpcpm_enrollment_made` once for each,
+	 * after its write; one that dies before its answer fires nothing. The remover records each call
+	 * (`$GLOBALS['enr_removes']`: the key, the actor, and whether the registration the suite watches
+	 * still held its try at that moment), refuses while the suite says so, and marks the enrollment removed.
+	 */
+	final class WPCPM_Enrollments {
+		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
+			$GLOBALS['enr_inserts'][] = array(
+				'fields' => $fields,
+				'actor'  => $actor,
+				'ground' => $ground,
+				'source' => $source,
+			);
+
+			if ( ! empty( $GLOBALS['enr_during_insert'] ) ) {
+				$during                       = $GLOBALS['enr_during_insert'];
+				$GLOBALS['enr_during_insert'] = null;
+				$GLOBALS['enr_during_out'][]  = call_user_func( $during );
+			}
+
+			if ( ! empty( $GLOBALS['enr_refuse'] ) ) {
+				return new WP_Error( $GLOBALS['enr_refuse'], 'This student already has a current enrollment. Close it first, or change its track.' );
+			}
+
+			if ( isset( $GLOBALS['enr'][ $fields['key'] ] ) ) {
+				return new WP_Error( 'wpcpm_enr_exists', 'This enrollment key is already in use.' );
+			}
+
+			$id = 80000 + count( $GLOBALS['enr'] ) + 1;
+
+			$GLOBALS['enr'][ $fields['key'] ] = array_merge( array( 'user_id' => 0, 'email' => '' ), $fields, array( 'post_id' => $id ) );
+
+			if ( ! empty( $GLOBALS['enr_killed'] ) ) {
+				$GLOBALS['enr_killed'] = false;
+
+				throw new WPCPM_Test_Killed( 'The request died after the enrollment was written.' );
+			}
+
+			$GLOBALS['enr_made'][] = array( $fields['key'], isset( $fields['state'] ) ? $fields['state'] : '', (int) $actor, (string) $source );
+
+			return $id;
+		}
+		public static function remove( $key, $actor ) {
+			$watched = isset( $GLOBALS['watch_reg'] ) ? WPCPM_Student_Registration::registration( (int) $GLOBALS['watch_reg'] ) : null;
+
+			$GLOBALS['enr_removes'][] = array( $key, $actor, null === $watched ? null : array_key_exists( 'enrollment_try', WPCPM_Student_Registration::outcome_of( $watched ) ) );
+
+			if ( ! empty( $GLOBALS['enr_remove_refuse'] ) ) {
+				return new WP_Error( 'wpcpm_person_locked', 'Somebody else is changing this student\'s record. Try again in a minute.' );
+			}
+
+			if ( ! isset( $GLOBALS['enr'][ $key ] ) ) {
+				return new WP_Error( 'wpcpm_enr_unknown', 'There is no enrollment with that key.' );
+			}
+
+			$GLOBALS['enr'][ $key ]['removed'] = true;
+
+			return true;
+		}
+		public static function current_of( $user_id, $email = '' ): int {
+			foreach ( $GLOBALS['enr'] as $row ) {
+				$mine = (int) $user_id > 0
+					? (int) $row['user_id'] === (int) $user_id
+					: 0 === (int) $row['user_id'] && strtolower( trim( (string) $row['email'] ) ) === strtolower( trim( (string) $email ) ) && '' !== trim( (string) $email );
+
+				if ( $mine && empty( $row['removed'] ) && in_array( $row['state'], array( 'registered', 'enrolled', 'paused', 'pending' ), true ) ) {
+					return (int) $row['post_id'];
+				}
+			}
+
+			return 0;
+		}
+		/**
+		 * The person seen whole, as the store's own reads one (`WPCPM_Enrollments::current_of_person()`): for an address,
+		 * one it holds with no account; else one stored at it under any account; else one held by the account whose own
+		 * address it is. Addresses compared lowercased and trimmed, as the store keeps them. Each question is kept
+		 * (`$GLOBALS['person_asked']`).
+		 */
+		public static function current_of_person( $user_id, $email = '', $except = 0 ): int {
+			$GLOBALS['person_asked'][] = array( (int) $user_id, (string) $email );
+
+			$address = strtolower( trim( (string) $email ) );
+			$current = static function ( $row ) use ( $except ) {
+				return empty( $row['removed'] ) && (int) $row['post_id'] !== (int) $except && in_array( $row['state'], array( 'registered', 'enrolled', 'paused', 'pending' ), true );
+			};
+			$stored  = static function ( $row ) use ( $address ) {
+				return strtolower( trim( (string) $row['email'] ) ) === $address;
+			};
+
+			if ( (int) $user_id > 0 ) {
+				foreach ( $GLOBALS['enr'] as $row ) {
+					if ( (int) $row['user_id'] === (int) $user_id && $current( $row ) ) {
+						return (int) $row['post_id'];
+					}
+				}
+			}
+
+			if ( '' === $address ) {
+				return 0;
+			}
+
+			foreach ( $GLOBALS['enr'] as $row ) {
+				if ( 0 === (int) $row['user_id'] && $stored( $row ) && $current( $row ) ) {
+					return (int) $row['post_id'];
+				}
+			}
+
+			foreach ( $GLOBALS['enr'] as $row ) {
+				if ( $stored( $row ) && $current( $row ) ) {
+					return (int) $row['post_id'];
+				}
+			}
+
+			$account = get_user_by( 'email', $address );
+
+			if ( ! is_object( $account ) || strtolower( (string) $account->user_email ) !== $address || (int) $account->ID === (int) $user_id ) {
+				return 0;
+			}
+
+			foreach ( $GLOBALS['enr'] as $row ) {
+				if ( (int) $row['user_id'] === (int) $account->ID && $current( $row ) ) {
+					return (int) $row['post_id'];
+				}
+			}
+
+			return 0;
+		}
+		public static function find_by_key( $key, $with_removed = false ): int {
+			// By its key, or by the Students row it came from, as the store finds one: among several
+			// enrollments of one Students row, the lowest post ID, whatever order the suite wrote them in.
+			$ids = array();
+
+			foreach ( is_string( $key ) ? $GLOBALS['enr'] : array() as $row_key => $row ) {
+				if ( ( $row_key === $key || ( isset( $row['students'] ) && $row['students'] === $key ) ) && ( $with_removed || empty( $row['removed'] ) ) ) {
+					$ids[] = (int) $row['post_id'];
+				}
+			}
+
+			return array() === $ids ? 0 : min( $ids );
+		}
+		public static function get( $post_id ): ?array {
+			foreach ( $GLOBALS['enr'] as $row ) {
+				if ( (int) $row['post_id'] === (int) $post_id ) {
+					return array_merge( array( 'removed' => false ), $row );
+				}
+			}
+
+			return null;
+		}
+		public static function patch( $post_id, array $changes, $actor, $ground ) {
+			$GLOBALS['enr_changes'][] = array( 'patch', $post_id, $changes );
+
+			return array();
+		}
+		public static function assign_account( $post_id, $user_id, $actor, $ground ) {
+			$GLOBALS['enr_changes'][] = array( 'assign_account', $post_id, $user_id );
+
+			return true;
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Enrollment_States' ) ) {
+	/** The states that are current, as the record reads one. */
+	final class WPCPM_Enrollment_States {
+		public static function is_current( $state ): bool {
+			return in_array( $state, array( 'registered', 'enrolled', 'paused', 'pending' ), true );
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	/** The tracks the site runs, status => row, as the suite sets them. */
+	final class WPCPM_Tracks {
+		public static function live() {
+			return isset( $GLOBALS['live_tracks'] ) ? $GLOBALS['live_tracks'] : array();
+		}
+	}
+}
+
+/** Freeze the record, as `people_freeze on` leaves its option, or lift it. */
+function record_freeze( $on = true ) {
+	freeze_new_request();
+	if ( $on ) {
+		update_option( WPCPM_People_Freeze::OPT, array( 'since' => 1798412400, 'until' => 1798423200, 'by' => 0, 'moved' => 0 ), false );
+	} else {
+		delete_option( WPCPM_People_Freeze::OPT );
+	}
+}
+
+/**
+ * The process's world with the record's stand-ins emptied: the setting as given, nothing frozen, the
+ * live track `track-a` under the status Developer Track, and in site mode no request the transport
+ * answers: each is kept in the list and refused.
+ */
+function site_world( $site = true ) {
+	$client = process_world();
+
+	$GLOBALS['settings']['people_on_site'] = (bool) $site;
+	$GLOBALS['enr']                        = array();
+	$GLOBALS['enr_inserts']                = array();
+	$GLOBALS['enr_changes']                = array();
+	$GLOBALS['enr_refuse']                 = '';
+	$GLOBALS['enr_killed']                 = false;
+	$GLOBALS['mint_throws']                = false;
+	$GLOBALS['minted']                     = 0;
+	$GLOBALS['enr_during_insert']          = null;
+	$GLOBALS['enr_during_out']             = array();
+	$GLOBALS['mail_dies']                  = false;
+	$GLOBALS['live_tracks']                = array(
+		'Developer Track' => array( 'key' => 'track-a', 'label' => 'Developer Track' ),
+		'Designer Track'  => array( 'key' => 'track-b', 'label' => 'Designer Track' ),
+	);
+
+	record_freeze( false );
+
+	if ( $site ) {
+		$GLOBALS['airtable']          = array();
+		$GLOBALS['transport_refuses'] = true;
+	}
+
+	return $client;
+}
+
+/** In site mode no request reached Airtable in the block just run. */
+function no_request( $block ) {
+	ck( '   and no request reached Airtable (' . $block . ')', $GLOBALS['sent'], array() );
+}
+
+/** The answers of the site-mode student: a new address, a name in a Latin script with marks, the live track asked. */
+function site_answers( array $more = array() ) {
+	return array_merge(
+		array(
+			'email'       => 'pad@example.org',
+			'tutor_email' => 'tutor@example.org',
+			'name'        => 'Pădure Înaltă',
+			'track'       => 'Developer Track',
+			'track_name'  => 'Developer Track',
+			'languages'   => array( 'polish', 'English' ),
+			'access'      => '',
+		),
+		$more
+	);
+}
+
+/** One insert's fields, without the minted key. */
+function inserted_fields( $n = 0 ) {
+	// None made: no fields, so a check that reads one fails by its name and the suite goes on.
+	$fields = isset( $GLOBALS['enr_inserts'][ $n ]['fields'] ) ? $GLOBALS['enr_inserts'][ $n ]['fields'] : array( 'registration' => array() );
+
+	unset( $fields['key'] );
+
+	return $fields;
+}
+
+/** A registration's meta as stored, but the time it settled (the code reads `time()` there). */
+function reg_meta( $id ) {
+	$meta = isset( $GLOBALS['pmeta'][ $id ] ) ? $GLOBALS['pmeta'][ $id ] : array();
+
+	unset( $meta[ WPCPM_Student_Registration::META_SETTLED ] );
+
+	return $meta;
+}
+
+/**
+ * A registration queued this many hours before PHP's own clock: `held_for()` reads `time()`, which a
+ * suite cannot hold still, so the time it was queued is moved instead.
+ */
+function queued_hours_ago( $id, $hours ) {
+	update_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, time() - $hours * HOUR_IN_SECONDS );
+
+	return $id;
+}
+
+/** A method that may not be built yet: its answer, or `missing`. */
+function call_if_built( $class, $method, ...$args ) {
+	return method_exists( $class, $method ) ? call_user_func_array( array( $class, $method ), $args ) : 'missing';
+}
+
+echo "\n--- Off and not frozen: settle() as today, request for request ---\n";
+
+/** The answers of the student the off recording follows, on example.org. */
+function off_answers() {
+	return array( 'email' => 'ada@example.org', 'tutor_email' => 'tutor@example.org' );
+}
+
+/**
+ * What `settle()` does with the setting off and no freeze, for each of today's four outcomes: the
+ * answer, the state, the outcome, the registration's meta, every request, every email and every post
+ * write. The posts are numbered from one place, so the recording reads the same on every run.
+ */
+function off_recording() {
+	global $T;
+
+	$out = array();
+
+	foreach ( array( 'account', 'already by a registration', 'already by a Students row', 'written' ) as $case ) {
+		$client             = site_world( false );
+		$GLOBALS['next_id'] = 61000;
+
+		if ( 'account' === $case ) {
+			an_account( 77, 'Ada Account', 'Ada@Example.org', array( 'wpcpm_student' ) );
+		} elseif ( 'already by a registration' === $case ) {
+			WPCPM_Student_Registration::set_state( waiting_reg( off_answers() ), WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001' ) );
+		} elseif ( 'already by a Students row' === $case ) {
+			airtable_holds( array( 'recEXISTINGROW001' ) );
+		}
+
+		$id     = waiting_reg( off_answers() );
+		$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+		$out[ $case ] = array(
+			'result'   => $result,
+			'state'    => reg_state( $id ),
+			'outcome'  => reg_outcome( $id ),
+			'meta'     => reg_meta( $id ),
+			'requests' => array_map(
+				static function ( $request ) {
+					return array( $request['url'], isset( $request['args']['method'] ) ? $request['args']['method'] : 'GET', isset( $request['args']['body'] ) ? $request['args']['body'] : '' );
+				},
+				$GLOBALS['sent']
+			),
+			'mail'     => $GLOBALS['mail'],
+			'posts'    => $GLOBALS['updated_posts'],
+			'inserts'  => $GLOBALS['enr_inserts'],
+		);
+	}
+
+	return $out;
+}
+
+$recording = off_recording();
+
+ck( 'the recording holds each of the four, with the answer today\'s code gives',
+	array_map( static function ( $one ) { return array( $one['result'], $one['state'], count( $one['requests'] ), count( $one['mail'] ) ); }, $recording ),
+	array(
+		'account'                   => array( 'account', 'account', 0, 1 ),
+		'already by a registration' => array( 'already', 'already', 0, 1 ),
+		'already by a Students row' => array( 'already', 'already', 1, 1 ),
+		'written'                   => array( 'written', 'written', 4, 1 ),
+	) );
+// A repeat filed under its holder now gets its pointer before its answers are deleted, so the pointer comes
+// before its outcome among its meta. Put back where the code before wrote it, last, the recording is the
+// one taken then, byte for byte: the same values, the same requests, the same emails and post writes. The digest was
+// taken again when the received, the account and the already registered emails came to say "an Administrator"
+// where they said "a program manager": their sentences are the only difference.
+$as_before = $recording;
+$pointer   = $as_before['already by a registration']['meta'][ WPCPM_Student_Registration::META_FIRST ] ?? null;
+
+unset( $as_before['already by a registration']['meta'][ WPCPM_Student_Registration::META_FIRST ] );
+$as_before['already by a registration']['meta'][ WPCPM_Student_Registration::META_FIRST ] = $pointer;
+
+ck( 'and, request for request, email for email and write for write, it is the recording taken on the code before the record was kept on the site',
+	md5( serialize( $as_before ) ),
+	'9ce5ebfe75aeb9c3b5d35c3cfccfa3ee' );
+ck( '   but for the place of the repeat\'s pointer, written now before its answers go and its outcome is set',
+	array_slice( array_keys( $recording['already by a registration']['meta'] ), -2 ),
+	array( WPCPM_Student_Registration::META_FIRST, WPCPM_Student_Registration::META_OUTCOME ) );
+
+$client = site_world( false );
+$old    = queued_hours_ago( waiting_reg( off_answers() ), 100 );
+$new    = waiting_reg( off_answers() );
+$holder = WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'ada@example.org' ), $new );
+
+ck( 'off: a waiting registration queued 100 hours ago still holds its address, as today',
+	null === $holder ? null : (int) $holder->ID,
+	$old );
+
+echo "\n--- Frozen, the setting off: a registration waits, and the hourly run does nothing ---\n";
+
+$client = site_world( false );
+record_freeze();
+
+$id     = waiting_reg( off_answers() );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'frozen: process() answers waiting, asks Airtable nothing, sends nothing, notes no try and leaves it waiting',
+	array( $result, $GLOBALS['sent'], $GLOBALS['mail'], reg_state( $id ), reg_outcome( $id )['tries'], $GLOBALS['enr_inserts'] ),
+	array( 'waiting', array(), array(), 'waiting', 0, array() ) );
+
+$spam = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'bot@example.org' ) ), 'spam', array(), $consent );
+update_post_meta( $spam, WPCPM_Student_Registration::META_SETTLED, $T - 40 * DAY_IN_SECONDS );
+
+// The run lock held by another run: a run that asked for it would answer busy.
+$held_run = WPCPM_Lock::take( WPCPM_Student_Registration_Process::RUN_LOCK, 60 );
+$run      = WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+WPCPM_Lock::release( WPCPM_Student_Registration_Process::RUN_LOCK, $held_run );
+
+ck( 'frozen: the hourly run answers every count 0, asks for no run lock, tries nothing and purges nothing (a spam registration past its days is still there)',
+	array( $run, reg_state( $id ), null !== get_post( $spam ), $GLOBALS['sent'] ),
+	array(
+		array( 'tried' => 0, 'written' => 0, 'settled' => 0, 'waiting' => 0, 'failed' => 0, 'busy' => false, 'languages_error' => '' ),
+		'waiting',
+		true,
+		array(),
+	) );
+
+record_freeze( false );
+$run = WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( '   and once the freeze is lifted the next run writes it and purges the spam, as today',
+	array( $run['written'], reg_state( $id ), null === get_post( $spam ) ),
+	array( 1, 'written', true ) );
+
+echo "\n--- Site mode: a registration becomes an enrollment waiting for a decision ---\n";
+
+$client = site_world();
+$id     = waiting_reg( site_answers() );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$key    = isset( $GLOBALS['enr_inserts'][0]['fields']['key'] ) ? $GLOBALS['enr_inserts'][0]['fields']['key'] : '';
+
+ck( 'site mode: one insert, of a key the site minted, at Waiting for a decision, held by the address (user_id 0), on the system ground, from a registration',
+	array(
+		$result,
+		count( $GLOBALS['enr_inserts'] ),
+		$key,
+		isset( $GLOBALS['enr_inserts'][0] ) ? array( $GLOBALS['enr_inserts'][0]['actor'], $GLOBALS['enr_inserts'][0]['ground'], $GLOBALS['enr_inserts'][0]['source'] ) : null,
+	),
+	array( 'written', 1, 'enrSITE0000000001', array( 0, 'system', 'registration' ) ) );
+ck( 'its fields: the name, the address, the school, the live track\'s key for the status asked, the dates, and the answers under the Students columns\' names, the languages by their names',
+	isset( $GLOBALS['enr_inserts'][0] ) ? inserted_fields() : null,
+	array(
+		'user_id'      => 0,
+		'state'        => 'registered',
+		'name'         => 'Pădure Înaltă',
+		'email'        => 'pad@example.org',
+		'institution'  => 'recINSTITUTION001',
+		'track'        => 'track-a',
+		'start'        => '2026-12-01',
+		'end'          => '2027-03-31',
+		'registration' => array(
+			'Full Name'                          => 'Pădure Înaltă',
+			'Email'                              => 'pad@example.org',
+			'Educational Institutions'           => 'Example University',
+			'Your field of study'                => 'technology & engineering',
+			'Tutor '                             => 'Tutor Example',
+			'Tutor email'                        => 'tutor@example.org',
+			'Start Date'                         => '2026-12-01',
+			'End Date'                           => '2027-03-31',
+			'Total hours'                        => '150.5',
+			'Languages'                          => 'Polish, English',
+			'Prefered language'                  => 'English',
+			'English and proactivity acceptance' => '1',
+			'Requested track'                    => 'Developer Track',
+		),
+	) );
+ck( 'the registration is written, its outcome the enrollment\'s key, and the received email goes once, to the address',
+	array( reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, reg_outcome( $id )['record'], mail_log() ),
+	array( 'written', 'enrSITE0000000001', '', array( 'student-registration-received to pad@example.org' ) ) );
+ck( 'no request reached Airtable, none of the three Airtable keys of the answer is written, and nothing was moved or given an account',
+	array( $GLOBALS['sent'], array_key_exists( 'airtable', inserted_fields() ), array_key_exists( 'access', inserted_fields() ), array_key_exists( 'Accessibility needs', inserted_fields()['registration'] ), array_key_exists( 'Privacy Policy Compliance', inserted_fields()['registration'] ), $GLOBALS['enr_changes'] ),
+	array( array(), false, false, false, false, array() ) );
+
+$process_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php' );
+$body        = form_method_body( $process_src, 'to_enrollment' ) . form_method_body( $process_src, 'registration_answers' );
+
+preg_match_all( '/WPCPM_Student_Airtable_Row::([A-Za-z_]+)/', $body, $row_calls );
+
+ck( 'the site\'s path names nothing of the Airtable row but its list of answers and the site\'s two copies of names (read off the source)',
+	array_values( array_unique( $row_calls[1] ) ),
+	array( 'institution_links', 'languages', 'ANSWERS' ) );
+
+$client = site_world();
+an_account( 81, 'Pad Account', 'Pad@Example.org', array( 'subscriber' ) );
+$id     = waiting_reg( site_answers() );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'site mode, an account has the address and holds no enrollment: one enrollment, held by the address (user_id 0), and no account email',
+	array( $result, count( $GLOBALS['enr_inserts'] ), inserted_fields()['user_id'] ?? null, mail_log(), reg_outcome( $id )['user'] ),
+	array( 'written', 1, 0, array( 'student-registration-received to pad@example.org' ), 0 ) );
+
+no_request( 'the account with the address' );
+
+echo "\n--- Site mode: the one-current rule ---\n";
+
+$client = site_world();
+$GLOBALS['enr']['recOTHERSCHOOL001'] = array( 'key' => 'recOTHERSCHOOL001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'enrolled', 'institution' => 'recINSTITUTION002', 'post_id' => 79001 );
+$id      = waiting_reg( site_answers( array( 'email' => '  PAD@Example.ORG ' ) ) );
+$result  = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$fields  = WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) );
+
+ck( 'the address, typed in another case and with spaces, holds a current enrollment at another school: no insert, nothing moved, filed already with its answers and its name, the already email once',
+	array( $result, $GLOBALS['enr_inserts'], $GLOBALS['enr_changes'], reg_state( $id ), $fields['name'] ?? null, WPCPM_Student_Registration::registration( $id )->post_title, mail_log(), $GLOBALS['sent'] ),
+	array( 'already', array(), array(), 'already', 'Pădure Înaltă', 'Pădure Înaltă', array( 'student-registration-already to PAD@Example.ORG' ), array() ) );
+
+$client = site_world();
+an_account( 82, 'Pad Account', 'pad@example.org', array( 'wpcpm_student' ) );
+$GLOBALS['enr']['recACCOUNTS00001'] = array( 'key' => 'recACCOUNTS00001', 'user_id' => 82, 'email' => 'pad.old@example.org', 'state' => 'paused', 'post_id' => 79002 );
+$id     = waiting_reg( site_answers() );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'apart, the account that has the address holds a current enrollment: no insert, nothing moved, already with its answers kept, the already email once',
+	array( $result, $GLOBALS['enr_inserts'], $GLOBALS['enr_changes'], reg_state( $id ), WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), mail_log() ),
+	array( 'already', array(), array(), 'already', 'Pădure Înaltă', array( 'student-registration-already to pad@example.org' ) ) );
+
+$client = site_world();
+$GLOBALS['enr']['recCLOSED0000001'] = array( 'key' => 'recCLOSED0000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'graduated', 'post_id' => 79003 );
+$id = waiting_reg( site_answers() );
+
+ck( 'an enrollment of the address that is closed holds nothing: the enrollment is made',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), count( $GLOBALS['enr_inserts'] ) ),
+	array( 'written', 1 ) );
+
+$client = site_world();
+an_account( 83, 'Stored Elsewhere', 'own@example.org', array( 'wpcpm_student' ) );
+$GLOBALS['enr']['recSTOREDAT00001'] = array( 'key' => 'recSTOREDAT00001', 'user_id' => 83, 'email' => 'stored@example.org', 'state' => 'enrolled', 'post_id' => 79004 );
+$GLOBALS['person_asked']            = array();
+$id     = waiting_reg( site_answers( array( 'email' => 'Stored@Example.org' ) ) );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'an account\'s current enrollment stored at another address, registered again from that stored address: already, no insert, nothing moved, the already email once; the store was asked once, for the address alone',
+	array( $result, $GLOBALS['enr_inserts'], $GLOBALS['enr_changes'], reg_state( $id ), mail_log(), $GLOBALS['person_asked'] ),
+	array( 'already', array(), array(), 'already', array( 'student-registration-already to Stored@Example.org' ), array( array( 0, 'Stored@Example.org' ) ) ) );
+
+$client = site_world();
+an_account( 83, 'Stored Elsewhere', 'own@example.org', array( 'wpcpm_student' ) );
+$GLOBALS['enr']['recSTOREDAT00001'] = array( 'key' => 'recSTOREDAT00001', 'user_id' => 83, 'email' => 'stored@example.org', 'state' => 'graduated', 'post_id' => 79004 );
+$id = waiting_reg( site_answers( array( 'email' => 'stored@example.org' ) ) );
+
+ck( 'and once that enrollment is closed it holds nothing: the enrollment is made',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), count( $GLOBALS['enr_inserts'] ) ),
+	array( 'written', 1 ) );
+unset( $GLOBALS['person_asked'] );
+
+no_request( 'the one-current rule' );
+
+echo "\n--- Site mode: a waiting registration holds the address for 72 hours only ---\n";
+
+$client = site_world();
+$early  = queued_hours_ago( waiting_reg( site_answers() ), 10 );
+$id     = waiting_reg( site_answers( array( 'name' => 'Pad Again' ) ) );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'another waiting registration of the address queued 10 hours ago holds it: already, as today, and no insert',
+	array( $result, (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ), $GLOBALS['enr_inserts'] ),
+	array( 'already', $early, array() ) );
+
+$client = site_world();
+$early  = queued_hours_ago( waiting_reg( site_answers() ), 80 );
+$id     = waiting_reg( site_answers() );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'queued 80 hours ago, past the 72, it holds nothing: the enrollment is made',
+	array( $result, count( $GLOBALS['enr_inserts'] ), reg_outcome( $id )['enrollment'] ?? null ),
+	array( 'written', 1, 'enrSITE0000000001' ) );
+
+record_freeze();
+
+$holder = WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'pad@example.org' ), $id + 1 );
+
+ck( 'during the freeze a written registration whose enrollment is current holds its address, and the waiting one queued 80 hours ago is passed over',
+	null === $holder ? null : (int) $holder->ID,
+	$id );
+
+record_freeze( false );
+$client = site_world();
+$stale  = queued_hours_ago( waiting_reg( site_answers() ), 80 );
+record_freeze();
+
+ck( '   and the one queued 80 hours ago holds nothing then',
+	WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'pad@example.org' ), $stale + 1 ),
+	null );
+
+no_request( 'the 72 hours' );
+
+echo "\n--- Site mode: the accessibility needs ---\n";
+
+$client = site_world();
+$id     = waiting_reg( site_answers( array( 'access' => '  Screen reader ' ) ) );
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'access "Screen reader" is passed, trimmed, as access, and in no answer', array( inserted_fields()['access'] ?? null, array_key_exists( 'Accessibility needs', inserted_fields()['registration'] ) ), array( 'Screen reader', false ) );
+
+$client = site_world();
+$id     = waiting_reg( site_answers( array( 'access' => '   ' ) ) );
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'empty, it is not passed', array_key_exists( 'access', inserted_fields() ), false );
+
+no_request( 'the accessibility needs' );
+
+echo "\n--- Site mode: the track asked ---\n";
+
+foreach ( array( 'not-sure' => array( 'not-sure', 'Not sure yet' ), 'none' => array( '', '' ), 'a track no longer live' => array( 'Old Track', 'Old Track' ) ) as $what => $pair ) {
+	$client = site_world();
+	$id     = waiting_reg( site_answers( array( 'track' => $pair[0], 'track_name' => $pair[1] ) ) );
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+	ck( 'the track asked as ' . $what . ': the enrollment has no track', inserted_fields()['track'] ?? null, '' );
+}
+
+no_request( 'the track asked' );
+
+echo "\n--- to_enrollment() for the switch ---\n";
+
+// Site mode with the freeze still held: the switch between its last two steps.
+$client = site_world();
+record_freeze();
+$id     = waiting_reg( site_answers() );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( 'with notify false: the enrollment\'s key, source switch, the registration written, no email at all',
+	array( $answer, $GLOBALS['enr_inserts'][0]['source'] ?? null, reg_state( $id ), $GLOBALS['mail'] ),
+	array( 'enrSITE0000000001', 'switch', 'written', array() ) );
+ck( 'called again: already, and no second insert, no email',
+	array( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) ), count( $GLOBALS['enr_inserts'] ), $GLOBALS['mail'] ),
+	array( 'already', 1, array() ) );
+record_freeze( false );
+
+ck( '   and so with notify true once the freeze is lifted', array( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T ) ), count( $GLOBALS['enr_inserts'] ), $GLOBALS['mail'] ), array( 'already', 1, array() ) );
+
+$client = site_world( false );
+record_freeze();
+$id     = waiting_reg( site_answers() );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( 'frozen, the setting still off, with notify false (the switch\'s step 2): the enrollment is made, source switch, the registration written, no email',
+	array( $answer, count( $GLOBALS['enr_inserts'] ), $GLOBALS['enr_inserts'][0]['source'] ?? null, reg_state( $id ), $GLOBALS['mail'], $GLOBALS['sent'] ),
+	array( 'enrSITE0000000001', 1, 'switch', 'written', array(), array() ) );
+
+$client = site_world();
+record_freeze();
+$id     = waiting_reg( site_answers() );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T ) );
+
+ck( 'frozen, with notify true: waiting, no insert, nothing written on the registration, no email',
+	array( $answer, $GLOBALS['enr_inserts'], reg_state( $id ), reg_outcome( $id )['tries'], array_key_exists( 'enrollment', reg_outcome( $id ) ), $GLOBALS['mail'] ),
+	array( 'waiting', array(), 'waiting', 0, false, array() ) );
+
+record_freeze( false );
+
+ck( 'a post that is no registration is refused',
+	is_wp_error( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', reg_plain_post(), array( 'now' => $T ) ) ),
+	true );
+
+no_request( 'to_enrollment() for the switch' );
+
+echo "\n--- Site mode, the freeze held between the setting and its lifting ---\n";
+
+$client = site_world();
+record_freeze();
+$id     = waiting_reg( site_answers() );
+
+ck( 'site mode and frozen (the switch between its last two steps): process() waits, and writes, asks and sends nothing',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), $GLOBALS['enr_inserts'], $GLOBALS['mail'], $GLOBALS['sent'], reg_outcome( $id )['tries'] ),
+	array( 'waiting', array(), array(), array(), 0 ) );
+
+record_freeze( false );
+
+ck( '   and in the minute the freeze is lifted it is made, once',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T + 60 ), count( $GLOBALS['enr_inserts'] ), mail_log() ),
+	array( 'written', 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+no_request( 'the freeze between the last two steps' );
+
+echo "\n--- Site mode: a try that does not settle ---\n";
+
+$client                 = site_world();
+$GLOBALS['mint_throws'] = true;
+$id                     = waiting_reg( site_answers() );
+$result                 = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'no key could be made: waiting, the try noted in the plan\'s words, nothing inserted, no email',
+	array( $result, reg_state( $id ), reg_outcome( $id )['tries'], reg_outcome( $id )['error'], $GLOBALS['enr_inserts'], $GLOBALS['mail'] ),
+	array( 'waiting', 'waiting', 1, 'The site could not make a key for the enrollment. It is tried again within the hour.', array(), array() ) );
+
+$client                = site_world();
+$GLOBALS['enr_refuse'] = 'wpcpm_enr_write';
+$id                    = waiting_reg( site_answers() );
+$result                = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'the insert refused: waiting, the try noted with the refusal\'s code and not its sentence, no email',
+	array( $result, reg_state( $id ), reg_outcome( $id )['error'], $GLOBALS['mail'] ),
+	array( 'waiting', 'waiting', 'wpcpm_enr_write', array() ) );
+
+$GLOBALS['enr_refuse'] = '';
+update_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, $T - 73 * HOUR_IN_SECONDS );
+$GLOBALS['enr_refuse'] = 'wpcpm_person_locked';
+
+ck( '   refused again past the 72 hours: failed, as a registration Airtable never took',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), reg_state( $id ), reg_outcome( $id )['error'] ),
+	array( 'failed', 'failed', 'wpcpm_person_locked' ) );
+
+$GLOBALS['enr_refuse'] = '';
+
+ck( '   and Write it now makes it, with the key it minted first, once',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, count( $GLOBALS['enr'] ), mail_log() ),
+	array( 'written', 'written', 'enrSITE0000000001', 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+no_request( 'a try that does not settle' );
+
+echo "\n--- Site mode: a request killed between the insert and the registration's own mark ---\n";
+
+$client                = site_world();
+$GLOBALS['enr_killed'] = true;
+$id                    = waiting_reg( site_answers() );
+$killed                = '';
+
+try {
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+} catch ( WPCPM_Test_Killed $e ) {
+	$killed = $e->getMessage();
+}
+
+ck( 'the request died once the enrollment was written: the registration still waits, and the key it was making is on it as a try, not as an enrollment',
+	array( '' !== $killed, reg_state( $id ), reg_outcome( $id )['enrollment_try'] ?? null, array_key_exists( 'enrollment', reg_outcome( $id ) ), count( $GLOBALS['enr'] ), $GLOBALS['mail'] ),
+	array( true, 'waiting', 'enrSITE0000000001', false, 1, array() ) );
+
+$run = WPCPM_Student_Registration_Process::run_hourly( $T + 3600, $client );
+
+ck( 'the next run neither loses the person nor makes them twice: the enrollment it finds by that key is taken for its own, the registration written, the received email sent once',
+	array( $run['written'], reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, count( $GLOBALS['enr_inserts'] ), count( $GLOBALS['enr'] ), $GLOBALS['minted'], mail_log() ),
+	array( 1, 'written', 'enrSITE0000000001', 1, 1, 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+no_request( 'the killed request' );
+
+echo "\n--- Site mode: the same person registering twice in one second ---\n";
+
+$client = site_world();
+$one    = waiting_reg( site_answers(), 0 );
+$two    = waiting_reg( site_answers( array( 'email' => 'Pad@Example.org ', 'name' => 'Pad Twice' ) ), 0 );
+
+// The second request comes while the first holds the address's lock.
+$lock  = WPCPM_Student_Registration::lock_name( ' PAD@example.ORG' );
+$token = WPCPM_Lock::take( $lock, 60 );
+
+ck( 'while one request holds the address\'s lock (taken in another case and spacing), the other is busy and writes nothing',
+	array( WPCPM_Student_Registration_Process::process( $two, $client, $T ), $GLOBALS['enr_inserts'], reg_state( $two ) ),
+	array( 'busy', array(), 'waiting' ) );
+
+WPCPM_Lock::release( $lock, $token );
+
+ck( 'then each in turn: the first makes the one enrollment, the second is filed under it with no answers and no name, its enrollment being current',
+	array(
+		WPCPM_Student_Registration_Process::process( $one, $client, $T ),
+		WPCPM_Student_Registration_Process::process( $two, $client, $T ),
+		count( $GLOBALS['enr_inserts'] ),
+		(int) get_post_meta( $two, WPCPM_Student_Registration::META_FIRST, true ),
+		WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $two ) ),
+		mail_log(),
+	),
+	array( 'written', 'already', 1, $one, array(), array( 'student-registration-received to pad@example.org', 'student-registration-already to Pad@Example.org' ) ) );
+no_request( 'twice in one second' );
+
+$client = site_world();
+$one    = waiting_reg( site_answers() );
+$two    = waiting_reg( site_answers( array( 'email' => 'PAD@example.org' ) ) );
+
+// The second registration of the address is made into an enrollment while the first is being inserted.
+$GLOBALS['enr_during_insert'] = static function () use ( $two ) {
+	return WPCPM_Student_Registration_Process::to_enrollment( $two, array( 'now' => 1800000000 ) );
+};
+
+ck( 'two calls at once for two registrations of one address: the one inside the other\'s insert is busy and writes nothing, and one enrollment is made',
+	array( WPCPM_Student_Registration_Process::to_enrollment( $one, array( 'now' => $T ) ), $GLOBALS['enr_during_out'], reg_state( $two ), count( $GLOBALS['enr'] ) ),
+	array( 'enrSITE0000000001', array( 'busy' ), 'waiting', 1 ) );
+ck( '   and the second, tried again, is already', array( WPCPM_Student_Registration_Process::to_enrollment( $two, array( 'now' => $T ) ), count( $GLOBALS['enr'] ) ), array( 'already', 1 ) );
+
+echo "\n--- Site mode: the hourly run ---\n";
+
+$client = site_world();
+$id     = waiting_reg( site_answers() );
+update_option( WPCPM_Student_Airtable_Row::LANGUAGES_OPTION, array( 'read' => 1, 'table' => 'tblLANGUAGES00001', 'names' => links()['languages'], 'stale' => true ), false );
+$run = WPCPM_Student_Registration_Process::run_hourly( $T );
+
+ck( 'site mode: the hourly run makes the enrollment and asks Airtable nothing, not even for the languages a day old',
+	array( $run, reg_state( $id ), $GLOBALS['sent'] ),
+	array(
+		array( 'tried' => 1, 'written' => 1, 'settled' => 1, 'waiting' => 0, 'failed' => 0, 'busy' => false, 'languages_error' => '' ),
+		'written',
+		array(),
+	) );
+
+no_request( 'the hourly run' );
+
+echo "\n--- Nothing a student typed in a try, a history row or an error ---\n";
+
+$typed = array();
+
+foreach ( array( 'mint', 'refuse' ) as $how ) {
+	$client                 = site_world();
+	$GLOBALS['mint_throws'] = 'mint' === $how;
+	$GLOBALS['enr_refuse']  = 'refuse' === $how ? 'wpcpm_enr_write' : '';
+	$id                     = waiting_reg( site_answers() );
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+	$error = (string) reg_outcome( $id )['error'];
+
+	$typed[ $how ] = array( false !== stripos( $error, 'pad@example.org' ), false !== strpos( $error, 'Pădure' ) );
+}
+
+ck( 'a try that did not settle notes no name and no address', $typed, array( 'mint' => array( false, false ), 'refuse' => array( false, false ) ) );
+
+no_request( 'the notes of a try' );
+
+echo "\n--- back_to_waiting() ---\n";
+
+/** A written registration whose outcome names both a Students row and an enrollment, as no writer leaves one. */
+function written_reg_by_hand() {
+	$id = waiting_reg( array( 'email' => 'both@example.org' ) );
+
+	WPCPM_Student_Registration::set_state( $id, WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001', 'enrollment' => 'enrSITE0000000009' ) );
+
+	return $id;
+}
+
+$client = site_world();
+$made   = waiting_reg( site_answers() );
+WPCPM_Student_Registration_Process::process( $made, $client, $T );
+
+$back_answer = call_if_built( 'WPCPM_Student_Registration', 'back_to_waiting', $made );
+
+ck( 'a registration the site made into an enrollment goes back: waiting, queued now, not settled, its outcome cleared as requeue() leaves a spam one, but that it went back and that its email went',
+	array( $back_answer, reg_state( $made ), abs( (int) get_post_meta( $made, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, isset( $GLOBALS['pmeta'][ $made ][ WPCPM_Student_Registration::META_SETTLED ] ), get_post_meta( $made, WPCPM_Student_Registration::META_OUTCOME, true ) ),
+	array( true, 'waiting', true, false, array( 'back' => true, 'mail' => 'sent' ) ) );
+
+$spam_one = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'bot@example.org' ) ), 'spam', array(), $consent );
+$wait_one = waiting_reg( array( 'email' => 'wait@example.org' ) );
+$air_one  = waiting_reg( array( 'email' => 'air@example.org' ) );
+WPCPM_Student_Registration::set_state( $air_one, WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001' ) );
+
+$refusals = array();
+
+foreach ( array( 'spam' => $spam_one, 'waiting' => $wait_one, 'written to Airtable' => $air_one ) as $what => $reg ) {
+	$before = reg_meta( $reg );
+	$answer = call_if_built( 'WPCPM_Student_Registration', 'back_to_waiting', $reg );
+
+	$refusals[ $what ] = array( is_wp_error( $answer ) ? $answer->get_error_code() : $answer, is_wp_error( $answer ) ? $answer->get_error_message() : '', reg_meta( $reg ) === $before );
+}
+
+ck( 'a spam one, a waiting one and one written to Airtable are refused, each unchanged',
+	$refusals,
+	array_fill_keys( array( 'spam', 'waiting', 'written to Airtable' ), array( 'wpcpm_sreg_back', 'Only a registration the site made into an enrollment can go back to waiting.', true ) ) );
+$both = written_reg_by_hand();
+
+ck( 'a registration whose outcome holds both a Students row and an enrollment, built by hand, is refused all the same',
+	array( is_wp_error( WPCPM_Student_Registration::back_to_waiting( $both ) ) ? WPCPM_Student_Registration::back_to_waiting( $both )->get_error_code() : 'taken', reg_state( $both ) ),
+	array( 'wpcpm_sreg_back', 'written' ) );
+ck( 'and requeue() still takes a spam one alone, which in site mode is put back to ask for its link', array( WPCPM_Student_Registration::requeue( $air_one ), WPCPM_Student_Registration::requeue( $spam_one ), reg_state( $spam_one ) ), array( false, true, 'unconfirmed' ) );
+
+no_request( 'back_to_waiting()' );
+
+echo "\n--- The way back: nobody hears twice ---\n";
+
+/** Turn the site back to Airtable's copies, Airtable answering a create, no Students row holding the address. */
+function back_to_copies() {
+	global $languages_answer;
+
+	$GLOBALS['settings']['people_on_site'] = false;
+	$GLOBALS['transport_refuses']          = false;
+	$GLOBALS['airtable']                   = array( 'schema' => schema_answer(), 'languages' => $languages_answer, 'find_report' => api_answer( 200, array( 'records' => array() ) ), 'create' => api_answer( 200, array( 'records' => array( array( 'id' => 'recSTUDENTROW0001', 'fields' => array() ) ) ) ) );
+	airtable_holds( array() );
+	$GLOBALS['mail'] = array();
+}
+
+// Told on the site: the registration made an enrollment and its received email went.
+$client = site_world();
+$told   = waiting_reg( site_answers() );
+WPCPM_Student_Registration_Process::process( $told, $client, $T );
+$told_on_site = mail_log();
+$told_back    = WPCPM_Student_Registration::back_to_waiting( $told );
+
+ck( 'made on the site, the received email went once; back to waiting, the outcome keeps that it went back and that the email went, and nothing else',
+	array( $told_on_site, $told_back, reg_state( $told ), get_post_meta( $told, WPCPM_Student_Registration::META_OUTCOME, true ) ),
+	array( array( 'student-registration-received to pad@example.org' ), true, 'waiting', array( 'back' => true, 'mail' => 'sent' ) ) );
+
+back_to_copies();
+
+ck( 'the hourly run writes it to Airtable after the way back, and the student is not told a second time',
+	array( WPCPM_Student_Registration_Process::process( $told, $client, $T ), reg_outcome( $told )['record'], mail_log(), reg_outcome( $told )['mail'] ),
+	array( 'written', 'recSTUDENTROW0001', array(), 'sent' ) );
+
+// Made at the switch with nothing sent: its mail empty, so the hourly run tells the student, once.
+$client = site_world();
+$silent = waiting_reg( site_answers() );
+WPCPM_Student_Registration::set_state( $silent, WPCPM_Student_Registration::STATE_WRITTEN, array( 'enrollment' => 'enrSITE0000000077' ) );
+WPCPM_Student_Registration::back_to_waiting( $silent );
+back_to_copies();
+
+ck( 'one made at the switch with nothing sent goes back with only that it went back, and the hourly run sends the received email once',
+	array( get_post_meta( $silent, WPCPM_Student_Registration::META_OUTCOME, true ), WPCPM_Student_Registration_Process::process( $silent, $client, $T ), mail_log(), reg_outcome( $silent )['mail'] ),
+	array( array( 'back' => true ), 'written', array( 'student-registration-received to pad@example.org' ), 'sent' ) );
+
+// A way back killed at each of back_to_waiting()'s four writes, then the way back's recovery (which takes every
+// registration still written with its enrollment again) and the hourly run on Airtable's copies: one registration
+// waiting with a new queued time, never failed by the age of the old one, written to Airtable, and told once.
+$cut = array();
+
+foreach ( array( 'queued', 'settled', 'state', 'outcome' ) as $kill_at ) {
+	$client = site_world();
+	$id     = waiting_reg( site_answers() );
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+	$told_before = count( $GLOBALS['mail'] );
+	// Queued 100 hours before now: a try after the way back that read this time would fail it for its age.
+	update_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, time() - 100 * HOUR_IN_SECONDS );
+	$settled = get_post_meta( $id, WPCPM_Student_Registration::META_SETTLED, true );
+	$started = time();
+
+	$GLOBALS['throw_on_write'] = array( 'queued' => WPCPM_Student_Registration::META_QUEUED, 'settled' => WPCPM_Student_Registration::META_STATE, 'state' => WPCPM_Student_Registration::META_STATE, 'outcome' => WPCPM_Student_Registration::META_OUTCOME )[ $kill_at ];
+	try {
+		WPCPM_Student_Registration::back_to_waiting( $id );
+	} catch ( RuntimeException $e ) {
+		unset( $e );
+	}
+	unset( $GLOBALS['throw_on_write'] );
+
+	// Killed before the settled time was taken away: it is there again, as the kill left it.
+	if ( 'settled' === $kill_at ) {
+		update_post_meta( $id, WPCPM_Student_Registration::META_SETTLED, $settled );
+	}
+
+	if ( 'written' === reg_state( $id ) ) {
+		WPCPM_Student_Registration::back_to_waiting( $id );
+	}
+
+	back_to_copies();
+	$GLOBALS['mail'] = array_fill( 0, $told_before, array( 'context' => 'student-registration-received', 'to' => 'pad@example.org' ) );
+	unset( $GLOBALS['airtable']['find'] );
+	$GLOBALS['transport_refuses'] = true;
+	$refused_try                  = WPCPM_Student_Registration_Process::process( $id, $client, time() );
+	$GLOBALS['transport_refuses'] = false;
+	airtable_holds( array() );
+	$cut[ $kill_at ] = array( $refused_try, (int) get_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, true ) >= $started, WPCPM_Student_Registration_Process::process( $id, $client, time() ), mail_log() );
+}
+
+ck( 'killed at each of the four writes of the way back, then the recovery and the hourly run: waiting with a new queued time (a refused try leaves it waiting), then written, the student told once',
+	$cut,
+	array_fill_keys( array( 'queued', 'settled', 'state', 'outcome' ), array( 'waiting', true, 'written', array( 'student-registration-received to pad@example.org' ) ) ) );
+
+$GLOBALS['settings']['people_on_site'] = true;
+
+echo "\n--- The switch's path sends nothing when it files a registration already ---\n";
+
+// The freeze with the setting off: the switch's second step.
+$client = site_world( false );
+$GLOBALS['enr']['recCURRENT000001'] = array( 'key' => 'recCURRENT000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'enrolled', 'post_id' => 79101 );
+record_freeze();
+$id     = waiting_reg( site_answers() );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( 'notify false, the address holds a current enrollment: already, no email, and the registration\'s mail left empty for the last step to send',
+	array( $answer, reg_state( $id ), reg_outcome( $id )['found_on'], $GLOBALS['mail'], reg_outcome( $id )['mail'], reg_signals( $id ), $GLOBALS['enr_inserts'] ),
+	array( 'already', 'already', 'record', array(), '', array(), array() ) );
+
+$client = site_world( false );
+record_freeze();
+$early  = queued_hours_ago( waiting_reg( site_answers() ), 10 );
+$id     = waiting_reg( site_answers( array( 'name' => 'Pad Again' ) ) );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( 'notify false, another registration holds the address: already under it, no email, the mail left empty',
+	array( $answer, (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ), $GLOBALS['mail'], reg_outcome( $id )['mail'], $GLOBALS['enr_inserts'] ),
+	array( 'already', $early, array(), '', array() ) );
+
+$client = site_world();
+$GLOBALS['enr']['recCURRENT000001'] = array( 'key' => 'recCURRENT000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'enrolled', 'post_id' => 79101 );
+$id = waiting_reg( site_answers() );
+
+ck( 'site mode, notify true, the address holds a current enrollment: the already email once, its mail sent',
+	array( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T ) ), mail_log(), reg_outcome( $id )['mail'] ),
+	array( 'already', array( 'student-registration-already to pad@example.org' ), 'sent' ) );
+
+$client = site_world();
+$early  = queued_hours_ago( waiting_reg( site_answers() ), 10 );
+$id     = waiting_reg( site_answers() );
+
+ck( 'site mode, notify true, another registration holds the address: the already email once, its mail sent',
+	array( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T ) ), mail_log(), reg_outcome( $id )['mail'] ),
+	array( 'already', array( 'student-registration-already to pad@example.org' ), 'sent' ) );
+no_request( 'the already email' );
+
+echo "\n--- A try is not an enrollment ---\n";
+
+// The insert refused in site mode, then the way back: the Airtable path writes the registration.
+$client                = site_world();
+$GLOBALS['enr_refuse'] = 'wpcpm_enr_write';
+$id                    = waiting_reg( site_answers() );
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+
+ck( 'a refused insert keeps its key as a try, never as an enrollment',
+	array( reg_outcome( $id )['enrollment_try'] ?? null, array_key_exists( 'enrollment', reg_outcome( $id ) ) ),
+	array( 'enrSITE0000000001', false ) );
+no_request( 'the refused insert' );
+
+$GLOBALS['enr_refuse']                 = '';
+$GLOBALS['settings']['people_on_site'] = false;
+$GLOBALS['transport_refuses']          = false;
+$GLOBALS['airtable']                   = array( 'schema' => schema_answer(), 'languages' => $languages_answer, 'find_report' => api_answer( 200, array( 'records' => array() ) ), 'create' => api_answer( 200, array( 'records' => array( array( 'id' => 'recSTUDENTROW0001', 'fields' => array() ) ) ) ) );
+airtable_holds( array() );
+
+ck( 'the way back: the Airtable path writes it, with its Students row',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), reg_outcome( $id )['record'] ),
+	array( 'written', 'recSTUDENTROW0001' ) );
+
+$went_back = call_if_built( 'WPCPM_Student_Registration', 'back_to_waiting', $id );
+
+ck( '   and back_to_waiting() refuses it, the try it carries notwithstanding, and leaves it written',
+	array( is_wp_error( $went_back ) ? $went_back->get_error_code() : $went_back, reg_state( $id ) ),
+	array( 'wpcpm_sreg_back', 'written' ) );
+
+$GLOBALS['settings']['people_on_site'] = true;
+an_account( 9, 'Ida Admin', 'ida@example.org', array( 'administrator' ) );
+$GLOBALS['uid']    = 9;
+$GLOBALS['manage'] = array( 9 );
+$page              = tab_html();
+
+ck( '   and the tab in site mode draws it, and never says the site made an enrollment of it',
+	array( false !== strpos( $page, 'id="wpcpm-sreg-' . $id . '"' ), false !== strpos( $page, 'Made an enrollment on the site' ), false !== strpos( $page, 'enrSITE0000000001' ) ),
+	array( true, false, false ) );
+
+// A request killed after the insert; the enrollment is then removed by an abandon of the switch.
+$client                = site_world();
+$GLOBALS['enr_killed'] = true;
+$id                    = waiting_reg( site_answers() );
+
+try {
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+} catch ( WPCPM_Test_Killed $e ) {
+	$GLOBALS['enr']['enrSITE0000000001']['removed'] = true;
+}
+
+$run = WPCPM_Student_Registration_Process::run_hourly( $T + 3600, $client );
+
+ck( 'killed after its insert, the enrollment then removed: the next run mints a new key in place of the removed one and makes the enrollment, the received email once',
+	array( $run['written'], reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, array_key_exists( 'enrollment_try', reg_outcome( $id ) ), count( $GLOBALS['enr_inserts'] ), mail_log() ),
+	array( 1, 'written', 'enrSITE0000000002', false, 2, array( 'student-registration-received to pad@example.org' ) ) );
+no_request( 'the removed key' );
+
+echo "\n--- to_enrollment() guards itself ---\n";
+
+$client = site_world( false );
+$id     = waiting_reg( site_answers() );
+$off    = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T ) );
+$silent = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( 'setting off and nothing frozen: refused, wpcpm_sreg_mode, nothing written',
+	array( is_wp_error( $off ) ? array( $off->get_error_code(), $off->get_error_message() ) : $off, $GLOBALS['enr_inserts'], reg_state( $id ), array_key_exists( 'enrollment_try', reg_outcome( $id ) ) ),
+	array( array( 'wpcpm_sreg_mode', 'The site does not keep the students\' and mentors\' record yet, so no enrollment was made.' ), array(), 'waiting', false ) );
+ck( 'notify false, nothing frozen: refused, wpcpm_sreg_mode, nothing written',
+	array( is_wp_error( $silent ) ? array( $silent->get_error_code(), $silent->get_error_message() ) : $silent, $GLOBALS['enr_inserts'] ),
+	array( array( 'wpcpm_sreg_mode', 'Only the switch makes an enrollment without the received email, and it runs while the record is frozen.' ), array() ) );
+
+$client = site_world();
+$id     = waiting_reg( site_answers() );
+$silent = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( '   so in site mode too, unfrozen, notify false is refused',
+	is_wp_error( $silent ) ? $silent->get_error_code() : $silent,
+	'wpcpm_sreg_mode' );
+
+$client = site_world( false );
+record_freeze();
+$id     = waiting_reg( site_answers() );
+$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+$lock   = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$again  = WPCPM_Lock::take( $lock, 60 );
+
+ck( 'notify false under the freeze with no lock passed: the enrollment is made, and the address\'s lock was taken and let go',
+	array( $answer, count( $GLOBALS['enr'] ), '' !== $again ),
+	array( 'enrSITE0000000001', 1, true ) );
+
+$id2  = waiting_reg( site_answers( array( 'email' => 'second@example.org' ) ) );
+$held = WPCPM_Lock::take( WPCPM_Student_Registration::lock_name( 'second@example.org' ), 60 );
+
+ck( 'with the address\'s lock held by another request: busy, nothing written',
+	array( call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id2, array( 'now' => $T, 'notify' => false ) ), count( $GLOBALS['enr_inserts'] ), reg_state( $id2 ), array_key_exists( 'enrollment_try', reg_outcome( $id2 ) ) ),
+	array( 'busy', 1, 'waiting', false ) );
+
+WPCPM_Lock::release( WPCPM_Student_Registration::lock_name( 'second@example.org' ), $held );
+WPCPM_Lock::release( $lock, $again );
+
+$client = site_world();
+$id     = waiting_reg( site_answers() );
+$lock   = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$before = count( $GLOBALS['wpdb']->statements );
+$result = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$takes  = count(
+	array_filter(
+		array_slice( $GLOBALS['wpdb']->statements, $before ),
+		static function ( $sql ) use ( $lock ) {
+			return 0 === strpos( ltrim( $sql ), 'INSERT IGNORE' ) && false !== strpos( $sql, $lock );
+		}
+	)
+);
+
+ck( 'through settle() the address\'s lock is asked for once, by process(), never again by to_enrollment()',
+	array( $result, $takes ),
+	array( 'written', 1 ) );
+no_request( 'the lock' );
+
+echo "\n--- The record decides who is registered already ---\n";
+
+/** A written registration of the address, with what it made: an enrollment's key, or a Students row. */
+function written_reg( array $outcome ) {
+	$id = waiting_reg( site_answers() );
+
+	WPCPM_Student_Registration::set_state( $id, WPCPM_Student_Registration::STATE_WRITTEN, $outcome );
+
+	return $id;
+}
+
+foreach ( array( 'site mode' => true, 'the freeze, notify false' => false ) as $how => $site ) {
+	$cases = array();
+
+	// What the earlier registration made, and that enrollment as the record holds it now.
+	$earlier = array(
+		'its enrollment closed'                          => array( array( 'enrollment' => 'enrSITEOLD0000001' ), array( 'key' => 'enrSITEOLD0000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'dropped_out' ) ),
+		'its enrollment current'                         => array( array( 'enrollment' => 'enrSITEOLD0000001' ), array( 'key' => 'enrSITEOLD0000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'registered' ) ),
+		'its enrollment current, given to an account of another address' => array( array( 'enrollment' => 'enrSITEOLD0000001' ), array( 'key' => 'enrSITEOLD0000001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled' ) ),
+		'its enrollment removed'                         => array( array( 'enrollment' => 'enrSITEOLD0000001' ), array( 'key' => 'enrSITEOLD0000001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled', 'removed' => true ) ),
+		'a Students row never imported'                  => array( array( 'record' => 'recSTUDENTROW0001' ), null ),
+		'a Students row whose enrollment is current'     => array( array( 'record' => 'recSTUDENTROW0001' ), array( 'key' => 'recREPORTROW00001', 'students' => 'recSTUDENTROW0001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled' ) ),
+		'a Students row whose enrollment is closed'      => array( array( 'record' => 'recSTUDENTROW0001' ), array( 'key' => 'recREPORTROW00001', 'students' => 'recSTUDENTROW0001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'graduated' ) ),
+		// Two tracks from one Students row, both under an account of another address: the store finds
+		// the older, closed one (the lowest post ID); the newer is current. Written newer first, so the
+		// stand-in's lowest-ID answer is not the order of the list.
+		'a Students row with an older closed and a newer current enrollment' => array(
+			array( 'record' => 'recSTUDENTROW0001' ),
+			array(
+				array( 'key' => 'recREPORTROW00002', 'students' => 'recSTUDENTROW0001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled', 'post_id' => 79202 ),
+				array( 'key' => 'recREPORTROW00001', 'students' => 'recSTUDENTROW0001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'graduated', 'post_id' => 79201 ),
+			),
+		),
+		'an enrollment no account holds, closed'         => array( array( 'enrollment' => 'enrSITEOLD0000001' ), array( 'key' => 'enrSITEOLD0000001', 'user_id' => 0, 'email' => 'other@example.org', 'state' => 'graduated' ) ),
+	);
+
+	foreach ( $earlier as $case => $pair ) {
+		$client = site_world( $site );
+
+		if ( ! $site ) {
+			record_freeze();
+		}
+
+		$first = written_reg( $pair[0] );
+
+		foreach ( null === $pair[1] ? array() : ( isset( $pair[1]['key'] ) ? array( $pair[1] ) : $pair[1] ) as $row ) {
+			$GLOBALS['enr'][ $row['key'] ] = array_merge( array( 'post_id' => 79201 ), $row );
+		}
+
+		$id     = waiting_reg( site_answers( array( 'name' => 'Pad Again' ) ) );
+		$answer = $site ? WPCPM_Student_Registration_Process::process( $id, $client, $T ) : call_if_built( 'WPCPM_Student_Registration_Process', 'to_enrollment', $id, array( 'now' => $T, 'notify' => false ) );
+		$filed  = (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true );
+		$live   = 0;
+
+		foreach ( $GLOBALS['enr'] as $row ) {
+			$live += empty( $row['removed'] ) && in_array( $row['state'], array( 'registered', 'enrolled', 'paused', 'pending' ), true ) ? 1 : 0;
+		}
+
+		$cases[ $case ] = array( $answer, $filed === $first ? 'filed under the earlier one' : 'not filed under it', count( $GLOBALS['enr_inserts'] ), $live, mail_log(), WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), $GLOBALS['sent'] );
+	}
+
+	$made = array( $site ? 'written' : 'enrSITE0000000001', 'not filed under it', 1, 1, $site ? array( 'student-registration-received to pad@example.org' ) : array(), 'Pad Again', array() );
+	$held = array( 'already', 'filed under the earlier one', 0, 1, $site ? array( 'student-registration-already to pad@example.org' ) : array(), '', array() );
+
+	ck( $how . ': a written registration holds its address while the person it names holds a current enrollment, and only then; else the record decides',
+		$cases,
+		array(
+			'its enrollment closed'                          => $made,
+			'its enrollment current'                         => $held,
+			'its enrollment current, given to an account of another address' => $held,
+			'its enrollment removed'                         => $made,
+			'a Students row never imported'                  => $made,
+			'a Students row whose enrollment is current'     => $held,
+			'a Students row whose enrollment is closed'      => $made,
+			'a Students row with an older closed and a newer current enrollment' => $held,
+			'an enrollment no account holds, closed'         => $made,
+		) );
+}
+
+$client = site_world( false );
+$stale  = queued_hours_ago( waiting_reg( site_answers() ), 80 );
+record_freeze();
+
+ck( 'the freeze with the setting off (the switch\'s step 2): a waiting registration queued 80 hours ago does not hold the address',
+	WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'pad@example.org' ), $stale + 1 ),
+	null );
+
+echo "\n--- The registration names its enrollment before the try is taken out ---\n";
+
+// The request dies at the state's write, where the try would already be gone were it taken out first.
+$client                    = site_world();
+$id                        = waiting_reg( site_answers() );
+$GLOBALS['throw_on_write'] = WPCPM_Student_Registration::META_STATE;
+$died                      = false;
+
+try {
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+} catch ( RuntimeException $e ) {
+	$died = true;
+}
+
+unset( $GLOBALS['throw_on_write'] );
+$run = WPCPM_Student_Registration_Process::run_hourly( $T + 3600 );
+
+ck( 'killed at the state\'s write: the try is still there, so the next run takes its own enrollment, makes nothing more and sends the received email once, never the already one',
+	array( $died, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, count( $GLOBALS['enr_inserts'] ), mail_log() ),
+	array( true, 'written', 'enrSITE0000000001', 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+// The request dies after the state and its enrollment are written, before the settled time and the try's removal.
+$client                    = site_world();
+$id                        = waiting_reg( site_answers() );
+$GLOBALS['throw_on_write'] = WPCPM_Student_Registration::META_SETTLED;
+$died                      = false;
+
+try {
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+} catch ( RuntimeException $e ) {
+	$died = true;
+}
+
+unset( $GLOBALS['throw_on_write'] );
+$run = WPCPM_Student_Registration_Process::run_hourly( $T + 3600 );
+
+ck( 'killed between the two writes: the registration is written and names its enrollment; the next run makes nothing and sends nothing, as the built order has it',
+	array( $died, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, $run['tried'], count( $GLOBALS['enr_inserts'] ), $GLOBALS['mail'] ),
+	array( true, 'written', 'enrSITE0000000001', 0, 1, array() ) );
+no_request( 'the order of the two writes' );
+
+echo "\n--- A registration is never lost between two writes ---\n";
+
+/**
+ * What the readers of a registration see: its state, the two keys of its outcome, what `back_to_waiting()`
+ * answers (run on a copy of the meta, which is put back after), and the state line the tab draws in site mode.
+ */
+function readers_of( $id ) {
+	$saved = $GLOBALS['pmeta'][ $id ];
+	$back  = WPCPM_Student_Registration::back_to_waiting( $id );
+	$back  = is_wp_error( $back ) ? $back->get_error_code() : $back;
+
+	$GLOBALS['pmeta'][ $id ] = $saved;
+
+	$site = ! empty( $GLOBALS['settings']['people_on_site'] );
+	$uid  = isset( $GLOBALS['uid'] ) ? $GLOBALS['uid'] : 0;
+
+	$GLOBALS['settings']['people_on_site'] = true;
+	an_account( 9, 'Ida Admin', 'ida@example.org', array( 'administrator' ) );
+	$GLOBALS['uid']    = 9;
+	$GLOBALS['manage'] = array( 9 );
+	$page              = tab_html();
+	$GLOBALS['uid']    = $uid;
+
+	$GLOBALS['settings']['people_on_site'] = $site;
+
+	preg_match( '#<li class="wpcpm-queue-item" id="wpcpm-sreg-' . $id . '">.*?<p class="wpcpm-sreg-outcome">(.*?)</p>#s', $page, $m );
+
+	return array(
+		'state'          => reg_state( $id ),
+		'enrollment'     => reg_outcome( $id )['enrollment'] ?? null,
+		'enrollment_try' => reg_outcome( $id )['enrollment_try'] ?? null,
+		'back'           => $back,
+		'line'           => isset( $m[1] ) ? strtok( wp_strip_all_tags( $m[1] ), ':' ) : null,
+	);
+}
+
+/** Run a call while the stand-in throws at a write of one meta key; true when it threw. */
+function killed_at( $key, callable $call ) {
+	$GLOBALS['throw_on_write'] = $key;
+
+	try {
+		call_user_func( $call );
+
+		return false;
+	} catch ( RuntimeException $e ) {
+		return true;
+	} finally {
+		unset( $GLOBALS['throw_on_write'] );
+	}
+}
+
+foreach ( array( 'site mode' => true, 'the switch' => false ) as $how => $notify ) {
+	// Killed after the outcome names the enrollment and before the state: the state's write is the one refused.
+	$client = site_world();
+	$id     = waiting_reg( site_answers() );
+
+	if ( ! $notify ) {
+		record_freeze();
+	}
+
+	$make = static function () use ( $id, $notify ) {
+		return WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $GLOBALS['T'], 'notify' => $notify ) );
+	};
+	$died = killed_at( WPCPM_Student_Registration::META_STATE, $make );
+
+	ck( $how . ', killed before the state: the registration waits with both the enrollment and the try on it, one enrollment in the store, nothing sent',
+		array( $died, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, reg_outcome( $id )['enrollment_try'] ?? null, count( $GLOBALS['enr'] ), $GLOBALS['mail'] ),
+		array( true, 'waiting', 'enrSITE0000000001', 'enrSITE0000000001', 1, array() ) );
+	ck( $how . ', killed before the state: no reader takes the waiting registration for a filed one (way back refused, tab Waiting to be written)',
+		array( readers_of( $id )['back'], readers_of( $id )['line'] ),
+		array( 'wpcpm_sreg_back', 'Waiting to be written' ) );
+	ck( $how . ', killed before the state: the next call finishes it under the try\'s key, the try gone, still one enrollment, the received email ' . ( $notify ? 'once' : 'not at all' ),
+		array( $make(), reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, array_key_exists( 'enrollment_try', reg_outcome( $id ) ), count( $GLOBALS['enr'] ), count( $GLOBALS['enr_inserts'] ), mail_log(), reg_outcome( $id )['mail'] ),
+		array( 'enrSITE0000000001', 'written', 'enrSITE0000000001', false, 1, 1, $notify ? array( 'student-registration-received to pad@example.org' ) : array(), $notify ? 'sent' : '' ) );
+
+	// Killed after the state and before the try is taken out: the settled time is the write refused.
+	$client = site_world();
+	$id     = waiting_reg( site_answers() );
+
+	if ( ! $notify ) {
+		record_freeze();
+	}
+
+	$make = static function () use ( $id, $notify ) {
+		return WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $GLOBALS['T'], 'notify' => $notify ) );
+	};
+	$died = killed_at( WPCPM_Student_Registration::META_SETTLED, $make );
+
+	ck( $how . ', killed after the state: written with its enrollment, every reader finds it (way back taken, tab Made an enrollment on the site)',
+		array( $died, readers_of( $id ) ),
+		array( true, array( 'state' => 'written', 'enrollment' => 'enrSITE0000000001', 'enrollment_try' => 'enrSITE0000000001', 'back' => true, 'line' => 'Made an enrollment on the site' ) ) );
+	$before = reg_meta( $id );
+
+	ck( $how . ', killed after the state: the next call changes nothing and sends nothing',
+		array( $make(), reg_meta( $id ) === $before, count( $GLOBALS['enr_inserts'] ), $GLOBALS['mail'] ),
+		array( 'already', true, 1, array() ) );
+
+	// Not killed: the try is taken out last.
+	$client = site_world();
+	$id     = waiting_reg( site_answers() );
+
+	if ( ! $notify ) {
+		record_freeze();
+	}
+
+	$GLOBALS['write_log'] = array();
+	WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $T, 'notify' => $notify ) );
+	$log = $GLOBALS['write_log'];
+	unset( $GLOBALS['write_log'] );
+
+	ck( $how . ', not killed: written, the try gone, and every reader finds it',
+		readers_of( $id ),
+		array( 'state' => 'written', 'enrollment' => 'enrSITE0000000001', 'enrollment_try' => null, 'back' => true, 'line' => 'Made an enrollment on the site' ) );
+	ck( $how . ', not killed: the outcome names the enrollment before the state is written, and the try is taken out after it',
+		array_values( array_filter( $log, static function ( $key ) { return in_array( $key, array( WPCPM_Student_Registration::META_STATE, WPCPM_Student_Registration::META_OUTCOME ), true ); } ) ),
+		array_merge(
+			array( WPCPM_Student_Registration::META_OUTCOME, WPCPM_Student_Registration::META_OUTCOME, WPCPM_Student_Registration::META_STATE, WPCPM_Student_Registration::META_OUTCOME, WPCPM_Student_Registration::META_OUTCOME ),
+			$notify ? array( WPCPM_Student_Registration::META_OUTCOME ) : array()
+		) );
+}
+
+record_freeze( false );
+
+// Killed before the state, then the way back: the registration waits, so the hourly run writes it to Airtable,
+// tells the student once, and its outcome names the Students row alone.
+$client = site_world();
+$id     = waiting_reg( site_answers() );
+killed_at( WPCPM_Student_Registration::META_STATE, static function () use ( $id, $client ) {
+	WPCPM_Student_Registration_Process::process( $id, $client, $GLOBALS['T'] );
+} );
+back_to_copies();
+
+ck( 'killed before the state, then the way back: written to Airtable once, the received email once, and no key of the site\'s enrollment left on it',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), reg_outcome( $id )['record'], mail_log(), array_key_exists( 'enrollment', reg_outcome( $id ) ), array_key_exists( 'enrollment_try', reg_outcome( $id ) ) ),
+	array( 'written', 'recSTUDENTROW0001', array( 'student-registration-received to pad@example.org' ), false, false ) );
+ck( '   and back in site mode no reader takes it for one the site made (way back refused, tab Written before the record moved)',
+	array( readers_of( $id )['back'], readers_of( $id )['line'] ),
+	array( 'wpcpm_sreg_back', 'Written before the record moved to this site' ) );
+
+$GLOBALS['settings']['people_on_site'] = true;
+
+echo "\n--- A repeat keeps its answers until it is filed ---\n";
+
+/**
+ * A repeat's world: the holder of the address and the call that files a repeat under it. With the setting off the
+ * holder is written to Airtable; in site mode and through the switch it is written with a current enrollment.
+ *
+ * @return array The holder, the repeat, the call, and a callable that makes the holder stop holding.
+ */
+function repeat_world( $way ) {
+	$client = site_world( 'site' === $way );
+
+	if ( 'switch' === $way ) {
+		record_freeze();
+	}
+
+	$holder = waiting_reg( site_answers() );
+
+	if ( 'off' === $way ) {
+		WPCPM_Student_Registration::set_state( $holder, WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001' ) );
+	} else {
+		WPCPM_Student_Registration::set_state( $holder, WPCPM_Student_Registration::STATE_WRITTEN, array( 'enrollment' => 'enrSITEOLD0000001' ) );
+		$GLOBALS['enr']['enrSITEOLD0000001'] = array( 'key' => 'enrSITEOLD0000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'registered', 'post_id' => 79301 );
+	}
+
+	$id   = waiting_reg( site_answers( array( 'email' => 'Pad@Example.org', 'name' => 'Pad Again' ) ) );
+	$file = static function () use ( $id, $way, $client ) {
+		return 'switch' === $way
+			? WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $GLOBALS['T'], 'notify' => false ) )
+			: WPCPM_Student_Registration_Process::process( $id, $client, $GLOBALS['T'] );
+	};
+	$stop = static function () use ( $holder, $way ) {
+		if ( 'off' === $way ) {
+			WPCPM_Student_Registration::set_state( $holder, WPCPM_Student_Registration::STATE_FAILED );
+		} else {
+			$GLOBALS['enr']['enrSITEOLD0000001']['state'] = 'graduated';
+		}
+	};
+
+	return array( $holder, $id, $file, $stop );
+}
+
+foreach ( array( 'off' => 'off', 'site mode' => 'site', 'the switch' => 'switch' ) as $how => $way ) {
+	// Killed after the pointer, at the state's write: nothing of the filing holds but the pointer.
+	list( $holder, $id, $file, $stop ) = repeat_world( $way );
+
+	$died = killed_at( WPCPM_Student_Registration::META_STATE, $file );
+
+	ck( $how . ', a repeat killed after its pointer: still waiting, its answers and its name there, nothing sent',
+		array( $died, reg_state( $id ), WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) === $holder, $GLOBALS['mail'] ),
+		array( true, 'waiting', 'Pad Again', true, array() ) );
+
+	// The holder's enrollment closes (with the setting off, the holder fails) before the next call: decided again.
+	$stop();
+	$answer = $file();
+
+	ck( $how . ', killed after its pointer, the holder then no longer holding: the next call decides it again from the start and does not file it under the holder',
+		array( is_wp_error( $answer ) ? $answer->get_error_code() : ( 'switch' === $way ? ( WPCPM_People_Keys::is_enrollment_key( $answer ) ? 'a key' : $answer ) : $answer ), reg_state( $id ), WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), count( $GLOBALS['enr_inserts'] ) ),
+		'off' === $way ? array( 'written', 'written', 'Pad Again', 0 ) : array( 'switch' === $way ? 'a key' : 'written', 'written', 'Pad Again', 1 ) );
+
+	// Killed after the state, at its settled time's write: filed, its answers still there.
+	list( $holder, $id, $file ) = repeat_world( $way );
+
+	$died   = killed_at( WPCPM_Student_Registration::META_SETTLED, $file );
+	$before = reg_meta( $id );
+
+	ck( $how . ', a repeat killed after its state: filed under the holder, its answers and the pointer there',
+		array( $died, reg_state( $id ), (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) === $holder, array() !== WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ) ),
+		array( true, 'already', true, true ) );
+
+	$again = $file();
+
+	ck( $how . ', killed after its state: the next call changes nothing and sends nothing',
+		array( is_wp_error( $again ) ? $again->get_error_code() : $again, reg_meta( $id ) === $before, $GLOBALS['mail'], count( $GLOBALS['enr_inserts'] ) ),
+		array( 'switch' === $way ? 'wpcpm_sreg_state' : 'skipped', true, array(), 0 ) );
+
+	// Nothing killed: filed with no answers and no name, as today.
+	list( $holder, $id, $file ) = repeat_world( $way );
+
+	ck( $how . ', a repeat not killed: filed under the holder, its answers gone and its name off, ' . ( 'switch' === $way ? 'nothing sent' : 'the already email once' ),
+		array( $file(), reg_state( $id ), (int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) === $holder, WPCPM_Student_Registration::fields_of( WPCPM_Student_Registration::registration( $id ) ), WPCPM_Student_Registration::registration( $id )->post_title, count( mail_log() ) ),
+		array( 'already', 'already', true, array(), 'Registration with no name', 'switch' === $way ? 0 : 1 ) );
+}
+
+record_freeze( false );
+
+$client = site_world( false );
+$holder = waiting_reg( site_answers() );
+WPCPM_Student_Registration::set_state( $holder, WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001' ) );
+$id                   = waiting_reg( site_answers( array( 'name' => 'Pad Again' ) ) );
+$GLOBALS['write_log'] = array();
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$log = $GLOBALS['write_log'];
+unset( $GLOBALS['write_log'] );
+
+ck( 'off: a repeat filed under its holder writes the pointer first of its meta, then its state',
+	array_slice( $log, 0, 2 ),
+	array( WPCPM_Student_Registration::META_FIRST, WPCPM_Student_Registration::META_STATE ) );
+
+// In site mode the same refusal is noted on the try, and the registration waits.
+$client                  = site_world();
+$holder                  = queued_hours_ago( waiting_reg( site_answers() ), 10 );
+$id                      = waiting_reg( site_answers( array( 'name' => 'Pad Again' ) ) );
+$GLOBALS['update_fails'] = true;
+$result                  = WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$GLOBALS['update_fails'] = false;
+
+ck( 'site mode, WordPress refusing to take the name off a repeat: waiting, the try noted with why, the answers kept, nothing sent',
+	array( $result, reg_state( $id ), reg_outcome( $id )['tries'], reg_outcome( $id )['error'], WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), $GLOBALS['mail'] ),
+	array( 'waiting', 'waiting', 1, 'WordPress did not take the name off the registration, so it is not filed as registered already yet.', 'Pad Again', array() ) );
+
+echo "\n--- A registration that made its enrollment is never filed under another ---\n";
+
+// An older registration whose enrollment, held by an account, is closed; the newer one makes its own enrollment
+// and its request dies; the account then gets a current enrollment, so the older one holds the address again.
+foreach ( array( 'after the insert' => 'insert', 'after the outcome names it' => WPCPM_Student_Registration::META_STATE ) as $when => $kill ) {
+	$client = site_world();
+	$older  = waiting_reg( site_answers() );
+	WPCPM_Student_Registration::set_state( $older, WPCPM_Student_Registration::STATE_WRITTEN, array( 'enrollment' => 'enrSITEOLD0000001' ) );
+	$GLOBALS['enr']['enrSITEOLD0000001'] = array( 'key' => 'enrSITEOLD0000001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'graduated', 'post_id' => 79401 );
+
+	$id = waiting_reg( site_answers( array( 'name' => 'Pad Newer' ) ) );
+
+	if ( 'insert' === $kill ) {
+		$GLOBALS['enr_killed'] = true;
+
+		try {
+			WPCPM_Student_Registration_Process::process( $id, $client, $T );
+		} catch ( WPCPM_Test_Killed $e ) {
+			unset( $e );
+		}
+	} else {
+		killed_at( $kill, static function () use ( $id, $client ) {
+			WPCPM_Student_Registration_Process::process( $id, $client, $GLOBALS['T'] );
+		} );
+	}
+
+	$GLOBALS['enr']['enrSITENEW0000077'] = array( 'key' => 'enrSITENEW0000077', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled', 'post_id' => 79402 );
+	$holds = WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'pad@example.org' ), $id );
+	$run   = WPCPM_Student_Registration_Process::run_hourly( $T + 3600, $client );
+	$mine  = count( array_filter( $GLOBALS['enr'], static function ( $row ) { return 'pad@example.org' === $row['email']; } ) );
+
+	ck( 'killed ' . $when . ', the older one holding again by the next run: the newer is written with its own enrollment, its answers kept, the received email once, one enrollment of its own',
+		array( null === $holds ? null : (int) $holds->ID === $older, $run['written'], reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), mail_log(), $mine ),
+		array( true, 1, 'written', 'enrSITE0000000001', 'Pad Newer', array( 'student-registration-received to pad@example.org' ), 1 ) );
+}
+
+// The same through the switch's door, nothing sent: killed during the move's second step, the older one holding
+// again by the time the step is run again.
+foreach ( array( 'after the insert' => 'insert', 'after the outcome names it' => WPCPM_Student_Registration::META_STATE ) as $when => $kill ) {
+	$client = site_world( false );
+	record_freeze();
+	$older = waiting_reg( site_answers() );
+	WPCPM_Student_Registration::set_state( $older, WPCPM_Student_Registration::STATE_WRITTEN, array( 'enrollment' => 'enrSITEOLD0000001' ) );
+	$GLOBALS['enr']['enrSITEOLD0000001'] = array( 'key' => 'enrSITEOLD0000001', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'graduated', 'post_id' => 79401 );
+
+	$id   = waiting_reg( site_answers( array( 'name' => 'Pad Newer' ) ) );
+	$make = static function () use ( $id ) {
+		return WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $GLOBALS['T'], 'notify' => false ) );
+	};
+
+	if ( 'insert' === $kill ) {
+		$GLOBALS['enr_killed'] = true;
+
+		try {
+			$make();
+		} catch ( WPCPM_Test_Killed $e ) {
+			unset( $e );
+		}
+	} else {
+		killed_at( $kill, $make );
+	}
+
+	$GLOBALS['enr']['enrSITENEW0000077'] = array( 'key' => 'enrSITENEW0000077', 'user_id' => 77, 'email' => 'other@example.org', 'state' => 'enrolled', 'post_id' => 79402 );
+	$answer = $make();
+	$mine   = count( array_filter( $GLOBALS['enr'], static function ( $row ) { return 'pad@example.org' === $row['email']; } ) );
+
+	ck( 'through the switch, killed ' . $when . ', the older one holding again: the newer is written with its own enrollment, its answers kept, nothing sent, one enrollment of its own',
+		array( $answer, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ), $GLOBALS['mail'], reg_outcome( $id )['mail'], $mine ),
+		array( 'enrSITE0000000001', 'written', 'enrSITE0000000001', 'Pad Newer', array(), '', 1 ) );
+
+	record_freeze( false );
+}
+
+no_request( 'a registration that made its enrollment' );
+
+echo "\n--- The store refuses the insert as current ---\n";
+
+foreach ( array( 'site mode' => true, 'the switch' => false ) as $how => $notify ) {
+	$client                = site_world();
+	$GLOBALS['enr_refuse'] = 'wpcpm_enr_current';
+
+	if ( ! $notify ) {
+		record_freeze();
+	}
+
+	$id     = waiting_reg( site_answers() );
+	$answer = $notify ? WPCPM_Student_Registration_Process::process( $id, $client, $T ) : WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $T, 'notify' => false ) );
+
+	ck( $how . ': the store answers that the person holds a current enrollment: filed registered already with its answers and its name, under no registration, the try gone, ' . ( $notify ? 'the already email once' : 'nothing sent' ),
+		array(
+			$answer,
+			reg_state( $id ),
+			reg_outcome( $id )['found_on'],
+			reg_outcome( $id )['records'],
+			(int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ),
+			WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ),
+			array_key_exists( 'enrollment_try', reg_outcome( $id ) ),
+			array_key_exists( 'enrollment', reg_outcome( $id ) ),
+			count( $GLOBALS['enr_inserts'] ),
+			mail_log(),
+			reg_outcome( $id )['mail'],
+		),
+		array( 'already', 'already', 'record', array(), 0, 'Pădure Înaltă', false, false, 1, $notify ? array( 'student-registration-already to pad@example.org' ) : array(), $notify ? 'sent' : '' ) );
+
+	record_freeze( false );
+
+	$run = WPCPM_Student_Registration_Process::run_hourly( $T + 3600, $client );
+
+	ck( $how . ':    and nothing waits: the hourly run does not ask again',
+		array( $run['tried'], $run['waiting'], count( $GLOBALS['enr_inserts'] ), WPCPM_Student_Registration::count_in( array( WPCPM_Student_Registration::STATE_WAITING ) ) ),
+		array( 0, 0, 1, 0 ) );
+}
+
+$GLOBALS['enr_refuse'] = '';
+no_request( 'never lost between two writes' );
+
+echo "\n--- A registration that went back keeps its answers ---\n";
+
+// With the setting off an older registration holds its address with no limit of time; one the way back put back
+// to waiting (its outcome holding `back`) is filed under it with its answers and its name kept.
+foreach ( array( 'told on the site' => array( 'back' => true, 'mail' => 'sent' ), 'never told' => array( 'back' => true ) ) as $how => $outcome ) {
+	$client = site_world( false );
+	$holder = waiting_reg( site_answers() );
+	WPCPM_Student_Registration::set_state( $holder, WPCPM_Student_Registration::STATE_WRITTEN, array( 'record' => 'recSTUDENTROW0001' ) );
+	$id = waiting_reg( site_answers( array( 'name' => 'Pad Returned' ) ) );
+	update_post_meta( $id, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+
+	ck( 'went back, ' . $how . ': filed under the older one with its answers, its name and its title kept, ' . ( isset( $outcome['mail'] ) ? 'and not told again' : 'the already email once' ),
+		array(
+			WPCPM_Student_Registration_Process::process( $id, $client, $T ),
+			(int) get_post_meta( $id, WPCPM_Student_Registration::META_FIRST, true ) === $holder,
+			WPCPM_Student_Registration::name_of( WPCPM_Student_Registration::registration( $id ) ),
+			WPCPM_Student_Registration::registration( $id )->post_title,
+			mail_log(),
+		),
+		array( 'already', true, 'Pad Returned', 'Pad Returned', isset( $outcome['mail'] ) ? array() : array( 'student-registration-already to pad@example.org' ) ) );
+}
+
+echo "\n--- announce_switched(): the one sender of the move's two registration emails ---\n";
+
+/** A registration in a state, its answers as given, its outcome as given (the switch's path leaves `mail` empty). */
+function switched_reg( $state, array $answers, array $outcome = array() ) {
+	$id = waiting_reg( site_answers( $answers ) );
+
+	if ( 'spam' === $state || 'waiting' === $state ) {
+		update_post_meta( $id, WPCPM_Student_Registration::META_STATE, $state );
+		update_post_meta( $id, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+	} else {
+		WPCPM_Student_Registration::set_state( $id, $state, $outcome );
+	}
+
+	return $id;
+}
+
+/** What `announce_switched()` answers: the string, the error's code, or `missing` before it is built. */
+function switched( $id ) {
+	$answer = call_if_built( 'WPCPM_Student_Registration_Process', 'announce_switched', $id );
+
+	return is_wp_error( $answer ) ? $answer->get_error_code() : $answer;
+}
+
+$zdzblo = array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org', 'institution_name' => 'School A' );
+
+foreach ( array( 'the setting off, nothing frozen' => array( false, false ), 'the setting on' => array( true, false ), 'the freeze' => array( true, true ) ) as $mode => $pair ) {
+	$client = site_world( $pair[0] );
+
+	if ( $pair[1] ) {
+		record_freeze();
+	}
+
+	$id     = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+	$first  = switched( $id );
+	$sent   = mail_log();
+	$body   = isset( $GLOBALS['mail'][0] ) ? serialize( $GLOBALS['mail'][0] ) : '';
+	$second = switched( $id );
+
+	ck( $mode . ': a registration written with its enrollment and nothing sent: the received email once, with the name and the school; called again, told',
+		array( $first, $sent, false !== strpos( $body, 'Źdźbło Łąkowe' ), false !== strpos( $body, 'School A' ), reg_outcome( $id )['mail'], $second, count( $GLOBALS['mail'] ) ),
+		array( 'sent', array( 'student-registration-received to zdzblo@example.org' ), true, true, 'sent', 'told', 1 ) );
+
+	record_freeze( false );
+}
+
+$client = site_world( false );
+$id     = switched_reg( 'written', $zdzblo, array( 'enrollment' => ' enrSITE0000000091 ' ) );
+
+ck( 'the enrollment\'s key padded: taken', array( switched( $id ), mail_log() ), array( 'sent', array( 'student-registration-received to zdzblo@example.org' ) ) );
+
+$client = site_world( false );
+$holder = switched_reg( 'written', array( 'name' => 'الواحة الخضراء', 'email' => 'WAHAT@example.org' ), array( 'record' => 'recSTUDENTROW0001' ) );
+$id     = switched_reg( 'already', array( 'name' => 'الواحة الخضراء', 'email' => 'wahat@example.org' ), array( 'found_on' => 'record' ) );
+$plain  = switched_reg( 'already', array( 'name' => 'Ola Zwykła', 'email' => 'ola@example.org' ), array( 'found_on' => 'record' ) );
+
+// Filed under a holder and cut short after its state, before its answers went: it keeps them, and the pointer.
+update_post_meta( $id, WPCPM_Student_Registration::META_FIRST, $holder );
+
+ck( 'filed already with its answers kept, with or without a pointer to a holder: the already email once each, to its own address',
+	array( switched( $id ), switched( $plain ), mail_log() ),
+	array( 'sent', 'sent', array( 'student-registration-already to wahat@example.org', 'student-registration-already to ola@example.org' ) ) );
+
+$client = site_world( false );
+$holder = switched_reg( 'written', array( 'name' => '架空 花子', 'email' => 'hanako@example.org' ), array( 'record' => 'recSTUDENTROW0001' ) );
+$id     = switched_reg( 'already', array( 'name' => 'Repeat Entry', 'email' => 'Hanako@Example.org ' ) );
+delete_post_meta( $id, WPCPM_Student_Registration::META_FIELDS );
+update_post_meta( $id, WPCPM_Student_Registration::META_FIRST, $holder );
+
+ck( 'filed already under a holder, its answers gone: the already email once, to the holder\'s address', array( switched( $id ), mail_log() ), array( 'sent', array( 'student-registration-already to hanako@example.org' ) ) );
+
+$client = site_world( false );
+$holder = switched_reg( 'written', array( 'name' => '架空 花子', 'email' => 'hanako@example.org' ), array( 'record' => 'recSTUDENTROW0001' ) );
+$id     = switched_reg( 'already', array( 'name' => 'Repeat Entry' ) );
+delete_post_meta( $id, WPCPM_Student_Registration::META_FIELDS );
+delete_post_meta( $holder, WPCPM_Student_Registration::META_FIELDS );
+update_post_meta( $id, WPCPM_Student_Registration::META_FIRST, $holder );
+
+ck( '   the holder\'s answers gone too: failed, the signal, no email', array( switched( $id ), reg_outcome( $id )['mail'], reg_signals( $id ), $GLOBALS['mail'] ), array( 'failed', 'failed', array( 'mail-failed' ), array() ) );
+
+$client  = site_world( false );
+$refused = array();
+
+foreach ( array(
+	'waiting'                        => array( 'waiting', array() ),
+	'spam'                           => array( 'spam', array() ),
+	'written to Airtable before'     => array( 'written', array( 'record' => 'recSTUDENTROW0001' ) ),
+	'put back by the way back'       => array( 'waiting', array( 'enrollment' => 'enrSITE0000000091', 'back' => true ) ),
+	'written with no enrollment key' => array( 'written', array( 'enrollment' => 'not a key' ) ),
+) as $what => $pair ) {
+	$id     = switched_reg( $pair[0], $zdzblo, $pair[1] );
+	$before = reg_meta( $id );
+
+	$refused[ $what ] = array( switched( $id ), reg_meta( $id ) === $before );
+}
+
+ck( 'a waiting, a spam, one written to Airtable, one put back to waiting and one with no enrollment key: each refused, nothing written',
+	array( $refused, $GLOBALS['mail'] ),
+	array( array_fill_keys( array( 'waiting', 'spam', 'written to Airtable before', 'put back by the way back', 'written with no enrollment key' ), array( 'wpcpm_sreg_state', true ) ), array() ) );
+ck( 'a post that is no registration: refused', switched( reg_plain_post() ), 'wpcpm_sreg_state' );
+
+$client = site_world( false );
+$id     = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+$lock   = WPCPM_Student_Registration::lock_name( 'zdzblo@example.org' );
+$token  = WPCPM_Lock::take( $lock, 60 );
+$before = reg_meta( $id );
+
+ck( 'the address\'s lock held elsewhere: busy, nothing written, no email', array( switched( $id ), reg_meta( $id ) === $before, $GLOBALS['mail'] ), array( 'busy', true, array() ) );
+
+WPCPM_Lock::release( $lock, $token );
+
+ck( '   let go: sent', switched( $id ), 'sent' );
+
+$client = site_world( false );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Form_Guard::claim_mail( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
+}
+
+$id = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+
+ck( 'the day\'s limit spent: ceiling, the signal, no email; called again, told',
+	array( switched( $id ), reg_signals( $id ), $GLOBALS['mail'], switched( $id ) ),
+	array( 'ceiling', array( 'mail-ceiling' ), array(), 'told' ) );
+
+$client                = site_world( false );
+$GLOBALS['mail_fails'] = true;
+$id                    = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+
+ck( 'the mail layer refusing: failed, the signal; called again, told',
+	array( switched( $id ), reg_signals( $id ), $GLOBALS['mail'], switched( $id ) ),
+	array( 'failed', array( 'mail-failed' ), array(), 'told' ) );
+
+$GLOBALS['mail_fails'] = false;
+
+// End to end: the switch's own path leaves `mail` empty, and the sender tells each once.
+$client = site_world( false );
+record_freeze();
+$made   = waiting_reg( site_answers() );
+$GLOBALS['enr']['recCURRENT000001'] = array( 'key' => 'recCURRENT000001', 'user_id' => 0, 'email' => 'cur@example.org', 'state' => 'enrolled', 'post_id' => 79501 );
+$filed  = waiting_reg( site_answers( array( 'email' => 'cur@example.org' ) ) );
+WPCPM_Student_Registration_Process::to_enrollment( $made, array( 'now' => $T, 'notify' => false ) );
+WPCPM_Student_Registration_Process::to_enrollment( $filed, array( 'now' => $T, 'notify' => false ) );
+$silent = $GLOBALS['mail'];
+
+ck( 'the switch\'s path sends nothing, and the sender then tells each once: the received and the already email',
+	array( $silent, switched( $made ), switched( $filed ), mail_log(), switched( $made ), switched( $filed ), count( $GLOBALS['mail'] ) ),
+	array( array(), 'sent', 'sent', array( 'student-registration-received to pad@example.org', 'student-registration-already to cur@example.org' ), 'told', 'told', 2 ) );
+
+record_freeze( false );
+
+$switched_body = form_method_body( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php' ), 'announce_switched' );
+
+ck( 'it sends through announce() alone, with no call of the mail layer of its own (read off the source)',
+	array( '' !== $switched_body, false !== strpos( $switched_body, 'self::announce(' ), false !== strpos( $switched_body, 'WPCPM_Mail::' ) ),
+	array( true, true, false ) );
+no_request( 'announce_switched()' );
+
+echo "\n--- announce_switched() reads the registration again under the address's lock ---\n";
+
+$zdzblo_lock = WPCPM_Student_Registration::lock_name( 'zdzblo@example.org' );
+
+// The copy dropped before the first read, and again right after the lock is taken; the lock let go after a send.
+$client            = site_world( false );
+$id                = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+$GLOBALS['events'] = array();
+switched( $id );
+$seen = $GLOBALS['events'];
+unset( $GLOBALS['events'] );
+$taken = array_search( 'lock insert', $seen, true );
+
+ck( 'the copy of the registration is dropped before its first read, and again right after the address\'s lock is taken; the lock is let go after the send',
+	array( $seen[0] ?? null, false === $taken ? null : ( $seen[ $taken + 1 ] ?? null ), array_key_exists( $zdzblo_lock, $GLOBALS['opts'] ) ),
+	array( 'drop post_meta ' . $id, 'drop post_meta ' . $id, false ) );
+
+// Another request, played between the first read and the lock: a stale lock row is there, so the take-over's
+// moment comes, and the other request acts in it.
+$raced = array(
+	'tells the person'          => array( static function ( $id ) { update_post_meta( $id, WPCPM_Student_Registration::META_OUTCOME, array( 'enrollment' => 'enrSITE0000000091', 'mail' => 'sent' ) ); }, 'told' ),
+	'puts it back to waiting'   => array( static function ( $id ) { update_post_meta( $id, WPCPM_Student_Registration::META_STATE, WPCPM_Student_Registration::STATE_WAITING ); }, 'wpcpm_sreg_state' ),
+	'deletes it'                => array( static function ( $id ) { wp_delete_post( $id, true ); }, 'wpcpm_sreg_state' ),
+	'files it already'          => array( static function ( $id ) { update_post_meta( $id, WPCPM_Student_Registration::META_STATE, WPCPM_Student_Registration::STATE_ALREADY ); }, 'wpcpm_sreg_state' ),
+	'files it under an account' => array( static function ( $id ) { update_post_meta( $id, WPCPM_Student_Registration::META_STATE, WPCPM_Student_Registration::STATE_ACCOUNT ); }, 'wpcpm_sreg_state' ),
+);
+$races = array();
+
+foreach ( $raced as $what => $pair ) {
+	$client = site_world( false );
+	$id     = switched_reg( 'written', $zdzblo, array( 'enrollment' => 'enrSITE0000000091' ) );
+	$other  = $pair[0];
+
+	$GLOBALS['opts'][ $zdzblo_lock ]  = '1';
+	$GLOBALS['wpdb']->before_takeover = static function () use ( $other, $id ) {
+		$other( $id );
+	};
+
+	$races[ $what ] = array( switched( $id ), $GLOBALS['mail'], array_key_exists( $zdzblo_lock, $GLOBALS['opts'] ) );
+}
+
+$GLOBALS['wpdb']->before_takeover = null;
+
+ck( 'another request between the first read and the lock: told, or refused, nothing sent, and the lock let go each time',
+	$races,
+	array_map( static function ( $pair ) { return array( $pair[1], array(), false ); }, $raced ) );
+
+$client  = site_world( false );
+$refused = array();
+
+foreach ( array( 'filed under an account' => array( 'account', array( 'user' => 79, 'enrollment' => 'enrSITE0000000091' ) ), 'failed' => array( 'failed', array( 'enrollment' => 'enrSITE0000000091' ) ) ) as $what => $pair ) {
+	$id = switched_reg( $pair[0], $zdzblo, $pair[1] );
+
+	$refused[ $what ] = switched( $id );
+}
+
+ck( 'a registration filed under an account, and a failed one, each holding an enrollment key: refused, nothing sent',
+	array( $refused, $GLOBALS['mail'] ),
+	array( array( 'filed under an account' => 'wpcpm_sreg_state', 'failed' => 'wpcpm_sreg_state' ), array() ) );
+
+echo "\n--- The hourly run tells whoever is owed a registration email ---\n";
+
+if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
+	/** The switch's stamped steps, as the suite sets them. */
+	final class WPCPM_People_Switch {
+		public static function steps(): array {
+			return isset( $GLOBALS['switch_steps'] ) ? $GLOBALS['switch_steps'] : array();
+		}
+	}
+}
+
+/** Date a registration's post: when it arrived, in UTC and on the site's clock; one settled was filed then too. */
+function arrived_at( $id, $at ) {
+	$post = get_post( $id );
+
+	$post->post_date_gmt = gmdate( 'Y-m-d H:i:s', (int) $at );
+	$post->post_date     = gmdate( 'Y-m-d H:i:s', (int) $at + (int) $GLOBALS['site_offset'] );
+
+	if ( '' !== (string) get_post_meta( $id, WPCPM_Student_Registration::META_SETTLED, true ) ) {
+		update_post_meta( $id, WPCPM_Student_Registration::META_SETTLED, (int) $at );
+	}
+
+	return $id;
+}
+
+/** The move's freeze began at this time, as step 1's facts keep it; 0 for no stamped step 1. */
+function freeze_began( $at ) {
+	$GLOBALS['switch_steps'] = $at > 0 ? array( 1 => array( 'at' => $at, 'by' => 0, 'facts' => array( 'since' => $at ) ) ) : array();
+}
+
+// Killed after its state, before its email: written with its enrollment, `mail` empty.
+$client = site_world();
+freeze_began( $T - 2 * DAY_IN_SECONDS );
+$id = arrived_at( waiting_reg( site_answers() ), $T - HOUR_IN_SECONDS );
+killed_at( WPCPM_Student_Registration::META_SETTLED, static function () use ( $id, $client ) {
+	WPCPM_Student_Registration_Process::process( $id, $client, $GLOBALS['T'] );
+} );
+$killed_mail = $GLOBALS['mail'];
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+$first_run = mail_log();
+WPCPM_Student_Registration_Process::run_hourly( $T + HOUR_IN_SECONDS, $client );
+
+ck( 'a registration killed after its state, nobody told: the next hourly run tells it once, and the one after does not',
+	array( $killed_mail, reg_state( $id ), $first_run, mail_log(), reg_outcome( $id )['mail'] ),
+	array( array(), 'written', array( 'student-registration-received to pad@example.org' ), array( 'student-registration-received to pad@example.org' ), 'sent' ) );
+
+// An already of before the freeze began, and one of eight days ago with the freeze ten days old: neither is told.
+$client = site_world();
+freeze_began( $T - 2 * DAY_IN_SECONDS );
+$old = arrived_at( switched_reg( 'already', array( 'email' => 'before@example.org' ), array( 'found_on' => 'record' ) ), $T - 3 * DAY_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+$before_freeze = $GLOBALS['mail'];
+$old_mail      = reg_outcome( $old )['mail'];
+
+$client = site_world();
+freeze_began( $T - 10 * DAY_IN_SECONDS );
+$week = arrived_at( switched_reg( 'already', array( 'email' => 'week@example.org' ), array( 'found_on' => 'record' ) ), $T - 8 * DAY_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( 'one filed before the freeze began is never told, and one eight days old, after a freeze ten days old, is not told',
+	array( $before_freeze, $old_mail, $GLOBALS['mail'], reg_outcome( $week )['mail'] ),
+	array( array(), '', array(), '' ) );
+
+// With no freeze stamped nobody is told.
+$client = site_world();
+freeze_began( 0 );
+arrived_at( switched_reg( 'already', array( 'email' => 'nofreeze@example.org' ), array( 'found_on' => 'record' ) ), $T - HOUR_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( 'no freeze of the move stamped: nobody is told', $GLOBALS['mail'], array() );
+
+// Frozen, and the setting off: nobody is told, and with the setting off the owed are not even asked for.
+$client = site_world();
+freeze_began( $T - 2 * DAY_IN_SECONDS );
+$owed = arrived_at( switched_reg( 'already', array( 'email' => 'owed@example.org' ), array( 'found_on' => 'record' ) ), $T - HOUR_IN_SECONDS );
+record_freeze();
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+$frozen_mail = $GLOBALS['mail'];
+record_freeze( false );
+$GLOBALS['settings']['people_on_site'] = false;
+$GLOBALS['posts_asked']                = array();
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+$asked = array_filter( $GLOBALS['posts_asked'], static function ( $query ) {
+	foreach ( isset( $query['meta_query'] ) ? (array) $query['meta_query'] : array() as $clause ) {
+		if ( is_array( $clause ) && isset( $clause['value'] ) && is_array( $clause['value'] ) && in_array( 'already', $clause['value'], true ) && in_array( 'written', $clause['value'], true ) ) {
+			return true;
+		}
+	}
+
+	return false;
+} );
+unset( $GLOBALS['posts_asked'] );
+
+ck( 'frozen: nobody told; the setting off: nobody told, and no query asks for the written and the already',
+	array( $frozen_mail, $GLOBALS['mail'], count( $asked ), reg_outcome( $owed )['mail'] ),
+	array( array(), array(), 0, '' ) );
+
+// Thirty owed: twenty-five told, the oldest.
+$client = site_world();
+freeze_began( $T - 2 * DAY_IN_SECONDS );
+$thirty = array();
+
+for ( $i = 0; $i < 30; $i++ ) {
+	$thirty[] = arrived_at( switched_reg( 'already', array( 'email' => sprintf( 'owed%02d@example.org', $i ) ), array( 'found_on' => 'record' ) ), $T - DAY_IN_SECONDS + $i * 60 );
+}
+
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( 'thirty owed: twenty-five told in one run, the oldest',
+	mail_log(),
+	array_map( static function ( $i ) { return sprintf( 'student-registration-already to owed%02d@example.org', $i ); }, range( 0, 24 ) ) );
+
+// Forty older registrations owed nothing, then one owed: the owed one is reached in the same run.
+foreach ( array( 'told already' => array( 'already', array( 'found_on' => 'record', 'mail' => 'sent' ) ), 'written to Airtable' => array( 'written', array( 'record' => 'recSTUDENTROW0001' ) ) ) as $what => $pair ) {
+	$client = site_world();
+	freeze_began( $T - 2 * DAY_IN_SECONDS );
+
+	for ( $i = 0; $i < 40; $i++ ) {
+		arrived_at( switched_reg( $pair[0], array( 'email' => sprintf( 'older%02d@example.org', $i ) ), $pair[1] ), $T - DAY_IN_SECONDS + $i * 60 );
+	}
+
+	arrived_at( switched_reg( 'already', array( 'email' => 'owed@example.org' ), array( 'found_on' => 'record' ) ), $T - HOUR_IN_SECONDS );
+	WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+	ck( 'forty older ' . $what . ', then one owed: the owed one is told in the same run', mail_log(), array( 'student-registration-already to owed@example.org' ) );
+}
+
+/** When a registration was filed: its settled time, set apart from when it arrived. */
+function filed_at( $id, $at ) {
+	update_post_meta( $id, WPCPM_Student_Registration::META_SETTLED, (int) $at );
+
+	return $id;
+}
+
+// The freeze's start is step 1's `since`, read in UTC: the stamp's own time is set apart from it, and the site's
+// clock runs two hours ahead of UTC.
+$client                  = site_world();
+$GLOBALS['switch_steps'] = array( 1 => array( 'at' => $T - DAY_IN_SECONDS, 'by' => 0, 'facts' => array( 'since' => $T - 2 * DAY_IN_SECONDS ) ) );
+$bounds                  = array(
+	'between the freeze\'s start and the stamp' => arrived_at( switched_reg( 'already', array( 'email' => 'between@example.org' ), array( 'found_on' => 'record' ) ), $T - 2 * DAY_IN_SECONDS + 600 ),
+	'in the freeze\'s first second'             => arrived_at( switched_reg( 'already', array( 'email' => 'first@example.org' ), array( 'found_on' => 'record' ) ), $T - 2 * DAY_IN_SECONDS ),
+	'a second before it'                        => arrived_at( switched_reg( 'already', array( 'email' => 'second@example.org' ), array( 'found_on' => 'record' ) ), $T - 2 * DAY_IN_SECONDS - 1 ),
+);
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( 'filed between the freeze\'s start and step 1\'s stamp: told; in the freeze\'s first second: told; a second before it: not told',
+	array_map( static function ( $id ) { return reg_outcome( $id )['mail']; }, $bounds ),
+	array( 'between the freeze\'s start and the stamp' => 'sent', 'in the freeze\'s first second' => 'sent', 'a second before it' => '' ) );
+
+// Both bounds count from when a registration was filed, its settled time; one with none counts from its arrival.
+$client = site_world();
+freeze_began( $T - 10 * DAY_IN_SECONDS );
+$filed = array(
+	'arrived eight days ago, filed an hour ago'   => filed_at( arrived_at( switched_reg( 'already', array( 'email' => 'late@example.org' ), array( 'found_on' => 'record' ) ), $T - 8 * DAY_IN_SECONDS ), $T - HOUR_IN_SECONDS ),
+	'arrived and filed eight days ago'            => filed_at( arrived_at( switched_reg( 'already', array( 'email' => 'eight@example.org' ), array( 'found_on' => 'record' ) ), $T - 8 * DAY_IN_SECONDS ), $T - 8 * DAY_IN_SECONDS ),
+	'arrived before the freeze, filed after it'   => filed_at( arrived_at( switched_reg( 'already', array( 'email' => 'waited@example.org' ), array( 'found_on' => 'record' ) ), $T - 11 * DAY_IN_SECONDS ), $T - 2 * HOUR_IN_SECONDS ),
+	'arrived and filed before the freeze'         => filed_at( arrived_at( switched_reg( 'already', array( 'email' => 'older@example.org' ), array( 'found_on' => 'record' ) ), $T - 12 * DAY_IN_SECONDS ), $T - 11 * DAY_IN_SECONDS ),
+);
+$unsettled = arrived_at( switched_reg( 'already', array( 'email' => 'unsettled@example.org' ), array( 'found_on' => 'record' ) ), $T - 3 * HOUR_IN_SECONDS );
+delete_post_meta( $unsettled, WPCPM_Student_Registration::META_SETTLED );
+$filed['no settled time, arrived three hours ago'] = $unsettled;
+WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+ck( 'the bounds count from when a registration was filed: filed an hour ago, told; filed eight days ago, not; filed after the freeze, told; filed before it, never; with no settled time, from its arrival',
+	array_map( static function ( $id ) { return reg_outcome( $id )['mail']; }, $filed ),
+	array(
+		'arrived eight days ago, filed an hour ago' => 'sent',
+		'arrived and filed eight days ago'          => '',
+		'arrived before the freeze, filed after it' => 'sent',
+		'arrived and filed before the freeze'       => '',
+		'no settled time, arrived three hours ago'  => 'sent',
+	) );
+
+unset( $GLOBALS['switch_steps'] );
+no_request( 'the owed' );
+
+echo "\n--- The registration is marked before its email goes ---\n";
+
+$client               = site_world();
+$GLOBALS['mail_dies'] = true;
+$id                   = waiting_reg( site_answers() );
+$died                 = false;
+
+try {
+	WPCPM_Student_Registration_Process::process( $id, $client, $T );
+} catch ( WPCPM_Test_Mail_Died $e ) {
+	$died = true;
+}
+
+$GLOBALS['mail_dies'] = false;
+$run                  = WPCPM_Student_Registration_Process::run_hourly( $T + 3600 );
+
+ck( 'the mail layer died in the received email: the registration was written first, and the next run sends nothing more and makes nothing more',
+	array( $died, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, $run['tried'], $GLOBALS['mail'], count( $GLOBALS['enr_inserts'] ) ),
+	array( true, 'written', 'enrSITE0000000001', 0, array(), 1 ) );
+no_request( 'the mail layer' );
+
+echo "\n--- The Registrations tab ---\n";
+
+/** The tab's world: an Administrator signed in, the setting as given, and a registration of each state. */
+function site_tab_world( $site ) {
+	tab_world();
+
+	$GLOBALS['settings']['people_on_site'] = (bool) $site;
+	$GLOBALS['settings']['base_id']        = 'appTESTBASE000001';
+	$GLOBALS['settings']['students_table'] = 'tblSTUDENTS000001';
+	$GLOBALS['next_id']                    = 62000;
+	$GLOBALS['enr']                        = array();
+	$GLOBALS['enr_inserts']                = array();
+	$GLOBALS['minted']                     = 0;
+	record_freeze( false );
+
+	$rows = array(
+		'site'    => tab_reg( 'written', array( 'email' => 'site@example.org' ), array( 'enrollment' => 'enrSITE0000000007' ) ),
+		'airtable' => tab_reg( 'written', array( 'email' => 'air@example.org' ), array( 'record' => 'recSTUDENTROW0001', 'left_out' => array( 'Languages' => array( 'why' => 'unmatched', 'values' => array( 'Klingon' ) ) ) ) ),
+		'waiting' => tab_reg( 'waiting', array( 'email' => 'wait@example.org' ), array( 'tries' => 2, 'tried_at' => 1700000000, 'error' => 'wpcpm_person_locked' ) ),
+		'failed'  => tab_reg( 'failed', array( 'email' => 'fail@example.org' ), array( 'error' => 'The site could not make a key for the enrollment. It is tried again within the hour.' ) ),
+		'byrow'   => tab_reg( 'already', array( 'email' => 'row@example.org' ), array( 'records' => array( 'recEXISTINGROW001' ) ) ),
+		'current' => tab_reg( 'already', array( 'email' => 'current@example.org' ), array( 'records' => array(), 'found_on' => 'record' ) ),
+		'account' => tab_reg( 'account', array( 'email' => 'acct@example.org' ), array( 'user' => 79 ) ),
+		'spam'    => tab_reg( 'spam', array( 'email' => 'bot@example.org' ) ),
+	);
+
+	return $rows;
+}
+
+site_tab_world( false );
+$off_page = tab_html();
+
+ck( 'off: the tab, drawn whole, is byte for byte the drawing of the code before the record was kept on the site',
+	md5( $off_page ),
+	'20cc1b7ccf29c448a8cdc4e158e0c709' );
+ck( 'off: the eight notices are today\'s', md5( serialize( WPCPM_Student_Registrations_Tab::messages() ) ), md5( serialize( array(
+	'sreg-written' => array( 'success', 'The registration is written to Airtable, and the student is sent the received email.' ),
+	'sreg-settled' => array( 'success', 'The registration is settled without a new row: the address has an account or is registered already, and the student is sent that email.' ),
+	'sreg-waiting' => array( 'warning', 'Airtable could not take the registration; it waits, and is tried again every hour.' ),
+	'sreg-failed'  => array( 'error', 'Airtable refused the registration again. The reason is on it.' ),
+	'sreg-busy'    => array( 'warning', 'Another request is writing a registration for that address at this moment. Reload the page in a minute.' ),
+	'sreg-deleted' => array( 'success', 'The registration is deleted for good.' ),
+	'sreg-unknown' => array( 'error', 'There is no registration with that ID.' ),
+	'sreg-state'   => array( 'error', 'That registration is not in a state this press applies to. Reload the page to see where it got to.' ),
+) ) ) );
+
+$tab_rows = site_tab_world( true );
+
+// Rows only site mode draws: refusals by each code that can occur and one that cannot, and an entry a
+// Students Reports row answered before the switch.
+$tab_rows['current_code'] = tab_reg( 'waiting', array( 'email' => 'code1@example.org' ), array( 'error' => 'wpcpm_enr_current' ) );
+$tab_rows['write_code']   = tab_reg( 'failed', array( 'email' => 'code2@example.org' ), array( 'error' => 'wpcpm_enr_write' ) );
+$tab_rows['other_code']   = tab_reg( 'failed', array( 'email' => 'code3@example.org' ), array( 'error' => 'wpcpm_enr_key' ) );
+$tab_rows['reports']      = tab_reg( 'already', array( 'email' => 'reports@example.org' ), array( 'records' => array(), 'found_on' => 'reports' ) );
+
+$page     = tab_html();
+
+$unconfirmed_view = '<li class="unconfirmed"><a href="' . esc_url( WPCPM_Student_Registrations_Tab::view_url( 'unconfirmed' ) ) . '">Not confirmed yet <span class="count">(0)</span></a> |</li>';
+
+ck( 'site mode: the tab, drawn whole with an entry of each kind of today, is byte for byte the drawing of the code before an entry filed under another could keep its own answers, but for the view of the unconfirmed, right after Waiting to be written',
+	array( md5( str_replace( $unconfirmed_view, '', $page ) ), substr_count( $page, '</a> |</li>' . $unconfirmed_view . '<li class="failed">' ), false !== strpos( $page, '<li class="waiting">' ) && strpos( $page, '<li class="waiting">' ) < strpos( $page, $unconfirmed_view ) ),
+	array( '5ef314520e9cfc9ddf92a75037a7ec78', 1, true ) );
+
+$rowof    = static function ( $id ) use ( $page ) {
+	preg_match( '#<li class="wpcpm-queue-item" id="wpcpm-sreg-' . $id . '">.*?</li>#s', $page, $m );
+
+	return isset( $m[0] ) ? $m[0] : '';
+};
+
+ck( 'site mode: the row the site made says Made an enrollment on the site, with the key, and never Written to Airtable or a link to Airtable',
+	array(
+		false !== strpos( $rowof( $tab_rows['site'] ), '<strong>Made an enrollment on the site</strong>: enrSITE0000000007</p>' ),
+		false !== strpos( $rowof( $tab_rows['site'] ), 'Written to Airtable' ),
+		false !== strpos( $rowof( $tab_rows['site'] ), 'airtable.com' ),
+	),
+	array( true, false, false ) );
+ck( 'site mode: the introduction is the site\'s',
+	false !== strpos( $page, '<p class="description">Students who registered through the form on the site, newest first. A registration becomes a student waiting for a decision on the Students view unless the address is registered already; one that cannot be made waits and is tried again every hour, and after 72 hours shows as Could not be written.</p>' ),
+	true );
+ck( 'site mode: nothing on the tab says Airtable or links to it, a registration written there before the move among the rows',
+	array( stripos( $page, 'airtable' ), false !== strpos( $page, 'not in the base' ) ),
+	array( false, false ) );
+ck( 'site mode: the waiting row says why in the site\'s words, and a refusal\'s code is given in a sentence of the tab\'s own',
+	false !== strpos( $rowof( $tab_rows['waiting'] ), '<strong>Waiting to be written</strong>: It could not be made into an enrollment yet; it is tried again every hour. Tried 2 times, last on November 15, 2023 12:13 am. Somebody else was changing this student&#039;s record at that moment. It is tried again every hour.</p>' ),
+	true );
+ck( 'site mode: each refusal that can occur in a sentence of its own, any other with its code in brackets; a waiting row adds that it is tried again',
+	array(
+		false !== strpos( $rowof( $tab_rows['current_code'] ), 'it is tried again every hour. The address already holds a current enrollment. It is tried again every hour.</p>' ),
+		false !== strpos( $rowof( $tab_rows['write_code'] ), '<strong>Could not be written</strong>: The site could not save the enrollment.</p>' ),
+		false !== strpos( $rowof( $tab_rows['other_code'] ), '<strong>Could not be written</strong>: The site could not make the enrollment (wpcpm_enr_key).</p>' ),
+	),
+	array( true, true, true ) );
+ck( 'site mode: an entry a Students Reports row answered before the switch is Already registered, with no reason that names a table of Airtable\'s',
+	array( false !== strpos( $rowof( $tab_rows['reports'] ), '<strong>Already registered</strong></p>' ), false !== strpos( $rowof( $tab_rows['reports'] ), 'Students Reports' ) ),
+	array( true, false ) );
+ck( 'site mode: the failed row gives its sentence as noted, and an entry the one-current rule filed says why',
+	array(
+		false !== strpos( $rowof( $tab_rows['failed'] ), '<strong>Could not be written</strong>: The site could not make a key for the enrollment. It is tried again within the hour.' ),
+		false !== strpos( $rowof( $tab_rows['current'] ), '<strong>Already registered</strong>: the address already holds a current enrollment.' ),
+		false !== strpos( $rowof( $tab_rows['airtable'] ), '<strong>Written before the record moved to this site</strong></p>' ),
+		false !== strpos( $rowof( $tab_rows['byrow'] ), '<strong>Already registered</strong></p>' ),
+	),
+	array( true, true, true, true ) );
+ck( 'site mode: the four notices of the site, word for word, the rest as they were, and the five of a registration put back to ask for its link',
+	WPCPM_Student_Registrations_Tab::messages(),
+	array(
+		'sreg-written'         => array( 'success', 'The registration made an enrollment waiting for a decision, and the student is sent the received email.' ),
+		'sreg-settled'         => array( 'success', 'The registration was settled without a new enrollment: the address is registered already.' ),
+		'sreg-waiting'         => array( 'warning', 'The registration waits, and is tried again every hour.' ),
+		'sreg-failed'          => array( 'error', 'The registration could not be made into an enrollment. The reason is on it.' ),
+		'sreg-busy'            => array( 'warning', 'Another request is writing a registration for that address at this moment. Reload the page in a minute.' ),
+		'sreg-deleted'         => array( 'success', 'The registration is deleted for good.' ),
+		'sreg-unknown'         => array( 'error', 'There is no registration with that ID.' ),
+		'sreg-state'           => array( 'error', 'That registration is not in a state this press applies to. Reload the page to see where it got to.' ),
+		'sreg-link-sent'       => array( 'success', 'The registration is put back, not confirmed: its address is sent a link, and the registration counts once the link is followed.' ),
+		'sreg-link-covered'    => array( 'success', 'The registration is put back, not confirmed: the address holds a link that still works, and that link now confirms this registration, so no new link was sent.' ),
+		'sreg-link-superseded' => array( 'warning', 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.' ),
+		'sreg-link-later'      => array( 'warning', 'The registration is put back, not confirmed: its link could not be sent at this moment, and the hourly run tries again for three days.' ),
+		'sreg-link-failed'     => array( 'error', 'The registration is put back, not confirmed, but the email with its link could not be sent.' ),
+	) );
+
+$GLOBALS['airtable']          = array();
+$GLOBALS['transport_refuses'] = true;
+$out                          = tab_press( 'handle_write', WPCPM_Student_Registrations_Tab::ACTION_WRITE, $tab_rows['failed'] );
+
+ck( 'site mode: Write it now on a failed registration makes the enrollment and asks Airtable nothing',
+	array( $out, reg_state( $tab_rows['failed'] ), tab_flashed(), count( $GLOBALS['enr_inserts'] ), $GLOBALS['sent'] ),
+	array( $back, 'written', 'sreg-written', 1, array() ) );
+
+echo "\n--- The Registrations tab heads an entry by its own answers when it has them ---\n";
+
+/** The heading of a registration's row: the name, then the address. */
+function row_heading( $page, $id ) {
+	preg_match( '#<li class="wpcpm-queue-item" id="wpcpm-sreg-' . (int) $id . '"><h3 class="wpcpm-queue-title"><span class="wpcpm-inst-name__text">(.*?)</span> <span class="wpcpm-inst-muted">(.*?)</span></h3>#s', $page, $m );
+
+	return isset( $m[1] ) ? array( $m[1], $m[2] ) : null;
+}
+
+$kept  = array();
+$today = array();
+
+foreach ( array( 'off' => false, 'site mode' => true ) as $how => $site ) {
+	site_tab_world( $site );
+
+	$holder = tab_reg( 'written', array( 'email' => 'holder@example.org', 'name' => 'Holder Person' ), $site ? array( 'enrollment' => 'enrSITE0000000008' ) : array( 'record' => 'recSTUDENTROW0001' ) );
+	// An entry of today: the form filed it under the holder, with no answers.
+	$bare = WPCPM_Student_Registration::store( array( 'email' => 'Holder@Example.org', 'name' => 'Gone Name' ), 'already', array(), $tab_consent, $holder );
+
+	// The view of the unconfirmed, which site mode adds after Waiting to be written, taken out.
+	$today[ $how ] = md5( str_replace( '<li class="unconfirmed"><a href="' . esc_url( WPCPM_Student_Registrations_Tab::view_url( 'unconfirmed' ) ) . '">Not confirmed yet <span class="count">(0)</span></a> |</li>', '', tab_html() ) );
+
+	// Three kinds that keep their own answers: one that went back, a repeat cut short after its state, and one
+	// cut short after its pointer and then filed another way.
+	$went  = tab_reg( 'already', array( 'email' => 'holder@example.org', 'name' => 'Back Again' ), array( 'back' => true, 'mail' => 'sent' ) );
+	$cut   = tab_reg( 'already', array( 'email' => 'holder@example.org', 'name' => 'Cut After State' ) );
+	$other = tab_reg( 'already', array( 'email' => 'holder@example.org', 'name' => 'Filed Otherwise' ), array( 'found_on' => 'record' ) );
+
+	foreach ( array( $went, $cut, $other ) as $one ) {
+		update_post_meta( $one, WPCPM_Student_Registration::META_FIRST, $holder );
+	}
+
+	$page = tab_html();
+
+	$kept[ $how ] = array(
+		'no answers'      => row_heading( $page, $bare ),
+		'went back'       => row_heading( $page, $went ),
+		'cut after state' => row_heading( $page, $cut ),
+		'filed otherwise' => row_heading( $page, $other ),
+	);
+}
+
+ck( 'an entry filed under another is headed by its own name and address when it keeps its answers, and by the holder\'s only when it has none',
+	$kept,
+	array_fill_keys(
+		array( 'off', 'site mode' ),
+		array(
+			'no answers'      => array( 'Holder Person', 'holder@example.org' ),
+			'went back'       => array( 'Back Again', 'holder@example.org' ),
+			'cut after state' => array( 'Cut After State', 'holder@example.org' ),
+			'filed otherwise' => array( 'Filed Otherwise', 'holder@example.org' ),
+		)
+	) );
+ck( 'with the entries of today alone (a holder and one filed under it with no answers), the tab is byte for byte the drawing of the code before, off and in site mode, but for the view of the unconfirmed',
+	$today,
+	array( 'off' => 'eedb2b88daf08130ebb7306a17dc2293', 'site mode' => 'e02895dee7aab40775471932c03778a1' ) );
+
+echo "\n--- The Registrations tab during the freeze ---\n";
+
+$tab_rows = site_tab_world( false );
+record_freeze();
+$h3  = tab_reg( 'waiting', array( 'email' => 'held3@example.org' ), array(), array( 'held' ) );
+$out = tab_press( 'handle_write', WPCPM_Student_Registrations_Tab::ACTION_WRITE, $h3 );
+
+ck( 'frozen: Write it now on a held one takes the hold off, the registration waits and Airtable is asked nothing, and the notice is the freeze\'s line, which promises nothing kept',
+	array( $out, reg_state( $h3 ), reg_signals( $h3 ), tab_flashed(), $GLOBALS['sent'], WPCPM_Student_Registrations_Tab::messages()['sreg-frozen'] ?? null ),
+	array( $back, 'waiting', array(), 'sreg-frozen', array(), array( 'warning', 'The program\'s records are being moved to this site. You can read everything; saving comes back by ' . WPCPM_People_Move_Card::utc( 1798423200 ) . '.' ) ) );
+
+record_freeze( false );
+
+ck( '   and once the freeze is lifted that notice is no notice at all: none is drawn', array_key_exists( 'sreg-frozen', WPCPM_Student_Registrations_Tab::messages() ), false );
+
+echo "\n--- The hourly run rebuilds the views once ---\n";
+
+/*
+ * Once the site keeps the record, every enrollment made rebuilds that person's views, and each rebuild scans the
+ * record: the hourly run settles its registrations inside one `WPCPM_People_Views::batch()`, so the views are
+ * rebuilt once after them. Each scenario runs first while the views class is not loaded, then with a stand-in
+ * whose `batch()` keeps how deep each entry was and how many enrollments were made inside it, and runs the work,
+ * throwing on what it throws, as the real one does.
+ */
+
+/**
+ * One hourly run, from its own world, read whole but for the registrations' post IDs.
+ *
+ * @param string $which `site` (two waiting registrations), `off` (one, the setting off) or `thrown` (the request
+ *                      dies once the first enrollment is written).
+ * @return array
+ */
+function hourly_scenario( $which ) {
+	global $T;
+
+	$client = site_world( 'off' !== $which );
+	$ids    = array( waiting_reg( site_answers() ) );
+
+	if ( 'site' === $which ) {
+		$ids[] = waiting_reg( site_answers( array( 'email' => 'second@example.org', 'name' => '架空 花子' ) ) );
+	}
+
+	if ( 'thrown' === $which ) {
+		$GLOBALS['enr_killed'] = true;
+
+		try {
+			WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+			return array( 'nothing thrown' );
+		} catch ( WPCPM_Test_Killed $thrown ) {
+			return array( get_class( $thrown ), $thrown->getMessage(), count( $GLOBALS['enr_inserts'] ), array_map( 'reg_state', $ids ) );
+		}
+	}
+
+	$run = WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+	return array( $run, array_map( 'reg_state', $ids ), count( $GLOBALS['enr_inserts'] ), count( $GLOBALS['sent'] ), mail_log() );
+}
+
+$hourly_without = array();
+
+foreach ( array( 'site', 'off', 'thrown' ) as $which ) {
+	$hourly_without[ $which ] = hourly_scenario( $which );
+}
+
+ck( 'without the views class the hourly run settles as it did: two enrollments made in site mode, a throw coming out of the run',
+	array( class_exists( 'WPCPM_People_Views' ), $hourly_without['site'][2], $hourly_without['thrown'][0] ),
+	array( false, 2, 'WPCPM_Test_Killed' ) );
+
+if ( ! class_exists( 'WPCPM_People_Views' ) ) {
+	/** The views' batch: each entry's depth, the enrollments made inside each, and the work run. */
+	final class WPCPM_People_Views {
+		public static $entries = array();
+		public static $made    = array();
+		public static $depth   = 0;
+
+		public static function batch( callable $work ) {
+			self::$entries[] = self::$depth;
+			$before          = count( $GLOBALS['enr_inserts'] );
+			++self::$depth;
+
+			try {
+				return $work();
+			} finally {
+				--self::$depth;
+				self::$made[] = count( $GLOBALS['enr_inserts'] ) - $before;
+			}
+		}
+
+		public static function account_keys_for( $user_id, $profiles = true ) {
+			return array();
+		}
+	}
+}
+
+$hourly_with = array();
+
+foreach ( array( 'site', 'off', 'thrown' ) as $which ) {
+	WPCPM_People_Views::$entries = array();
+	WPCPM_People_Views::$made    = array();
+	WPCPM_People_Views::$depth   = 0;
+	$hourly_with[ $which ]       = array( hourly_scenario( $which ), WPCPM_People_Views::$entries, WPCPM_People_Views::$made, WPCPM_People_Views::$depth );
+}
+
+ck( 'site mode: the hourly run enters batch() once, both enrollments made inside it, and answers, settles and sends the same',
+	array( $hourly_with['site'][1], $hourly_with['site'][2], $hourly_with['site'][0] === $hourly_without['site'] ),
+	array( array( 0 ), array( 2 ), true ) );
+ck( 'with the setting off it enters batch() once too, which runs the work alone, and answers, asks and sends the same',
+	array( $hourly_with['off'][1], $hourly_with['off'][0] === $hourly_without['off'] ),
+	array( array( 0 ), true ) );
+ck( 'a throw inside the work comes out of the run as it did, and the batch is left',
+	array( $hourly_with['thrown'][0], $hourly_with['thrown'][1], $hourly_with['thrown'][3] ),
+	array( $hourly_without['thrown'], array( 0 ), 0 ) );
+
+echo "\n=== The hourly run asks the freeze afresh before each registration and each email ===\n";
+
+/*
+ * A real request keeps a copy of each option it read: one that read "not frozen" goes on being told so by
+ * `WPCPM_People_Freeze::holds()`. The hourly run settles one registration after another, and once the site keeps the
+ * record tells one owed person after another, so it asks the freeze's own row (`holds_fresh()`) before each. Each
+ * scenario keeps the request's copies (`$GLOBALS['request_copies']`) and has another request write the freeze straight
+ * into the table the moment the first email goes, and compares the run's ending with the ending the same freeze gives
+ * a run that sees it.
+ */
+
+/** The read of the freeze's row, as `holds_fresh()` sends it. */
+const FREEZE_READ = "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freeze'";
+
+/**
+ * The statements of a run with the reads of the freeze's row counted apart: how many, and every other statement as
+ * sent.
+ *
+ * @param string[] $statements As sent.
+ * @return array{0: int, 1: string[]}
+ */
+function freeze_reads_apart( array $statements ) {
+	$reads  = 0;
+	$others = array();
+
+	foreach ( $statements as $sql ) {
+		if ( FREEZE_READ === $sql ) {
+			++$reads;
+			continue;
+		}
+		$others[] = $sql;
+	}
+
+	return array( $reads, $others );
+}
+
+/**
+ * The statements the locks sent, each read as its kind and the option it names, so two runs compare whatever their
+ * tokens and times.
+ *
+ * @param string[] $statements As sent.
+ * @return string[]
+ */
+function statement_kinds( array $statements ) {
+	return array_map(
+		static function ( $sql ) {
+			preg_match( "/^(INSERT IGNORE|UPDATE|DELETE|SELECT)\b.*?(?:VALUES \(|option_name = )'([^']*)'/", $sql, $m );
+
+			return isset( $m[2] ) ? $m[1] . ' ' . $m[2] : $sql;
+		},
+		$statements
+	);
+}
+
+/** The freeze another request writes straight into the table. */
+function freeze_behind() {
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => 1798412400, 'until' => 1798423200, 'by' => 0, 'moved' => 0 );
+}
+
+/**
+ * One hourly run over three registrations, oldest first, from a world with nothing else in it.
+ *
+ * @param bool   $site   Whether the site keeps the record.
+ * @param string $what   `waiting`, three waiting registrations; `owed`, three filed already and owed their email.
+ * @param string $when   `never`; `behind`, the freeze written into the table the moment the first email goes;
+ *                       `before`, written after the request read "not frozen", before the run.
+ * @param bool   $copies Whether the request keeps its copies of the options, as a real one does.
+ * @param bool   $fail   Whether the read of the freeze's row fails.
+ * @return array{ending: string, reads: int, others: string[], first: bool, mail: string[], states: string[]}
+ */
+function hourly_with_freeze( $site, $what, $when, $copies, $fail = false ) {
+	global $T;
+
+	$client = site_world( $site );
+	$ids    = array();
+	freeze_began( $T - 2 * DAY_IN_SECONDS );
+
+	foreach ( array( 'one', 'two', 'three' ) as $i => $who ) {
+		$answers = array( 'email' => $who . '@example.org', 'name' => 'Invented ' . ucfirst( $who ) );
+		$ids[]   = 'owed' === $what
+			? arrived_at( switched_reg( 'already', $answers, array( 'found_on' => 'record' ) ), $T - HOUR_IN_SECONDS + $i * 60 )
+			: queued_at( waiting_reg( $site ? site_answers( $answers ) : $answers ), $T - 3 * HOUR_IN_SECONDS + $i * 60 );
+	}
+
+	$GLOBALS['mail']             = array();
+	$GLOBALS['sent']             = array();
+	$GLOBALS['copies']           = array();
+	$GLOBALS['request_copies']   = $copies;
+	$GLOBALS['wpdb']->statements = array();
+	$GLOBALS['wpdb_fail_read']   = $fail ? WPCPM_People_Freeze::OPT : null;
+
+	// The request read the freeze once already, as every page it drew did.
+	$first = WPCPM_People_Freeze::holds();
+
+	if ( 'before' === $when ) {
+		freeze_behind();
+	}
+
+	$GLOBALS['after_mail'] = 'behind' === $when ? 'freeze_behind' : null;
+	$out                   = WPCPM_Student_Registration_Process::run_hourly( $T, $client );
+
+	$GLOBALS['after_mail']     = null;
+	$GLOBALS['request_copies'] = false;
+	$GLOBALS['wpdb_fail_read'] = null;
+	$apart                     = freeze_reads_apart( $GLOBALS['wpdb']->statements );
+	$states                    = array();
+	$meta                      = array();
+
+	foreach ( $ids as $id ) {
+		$states[] = reg_state( $id );
+		$meta[]   = reg_meta( $id );
+	}
+
+	$opts = $GLOBALS['opts'];
+	unset( $opts[ WPCPM_People_Freeze::OPT ] );
+	record_freeze( false );
+
+	return array(
+		'ending' => json_encode( array( $out, $meta, $GLOBALS['sent'], mail_log(), $GLOBALS['enr_inserts'], $GLOBALS['enr_changes'], $opts ) ),
+		'reads'  => $apart[0],
+		'others' => statement_kinds( $apart[1] ),
+		'first'  => $first,
+		'mail'   => mail_log(),
+		'states' => $states,
+		'out'    => $out,
+	);
+}
+
+/** Move a registration's queued time, so the run takes the three in the order made. */
+function queued_at( $id, $at ) {
+	update_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, (int) $at );
+
+	return arrived_at( $id, $at );
+}
+
+ck(
+	'the reads of the freeze\'s row are counted apart, and that statement alone: another read beside it is kept',
+	freeze_reads_apart( array( FREEZE_READ, "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freezer'", FREEZE_READ ) ),
+	array( 2, array( "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freezer'" ) )
+);
+
+foreach ( array( 'the setting off' => false, 'site mode' => true ) as $mode => $site ) {
+	$seen   = hourly_with_freeze( $site, 'waiting', 'behind', false );
+	$behind = hourly_with_freeze( $site, 'waiting', 'behind', true );
+	ck(
+		"$mode: the freeze begun behind the request's back as the first registration's email goes: the request had read \"not frozen\", the first is settled and told, the second and third wait, nothing asked or sent for them, and the run ends as a run that sees the freeze ends",
+		array( $behind['first'], $behind['states'], $behind['mail'], $behind['ending'] ),
+		array( false, array( 'written', 'waiting', 'waiting' ), array( 'student-registration-received to one@example.org' ), $seen['ending'] )
+	);
+	ck(
+		"$mode: counted as a freeze answered for each registration counts it: three tried, one written and settled, two waiting",
+		array_intersect_key( $behind['out'], array_flip( array( 'tried', 'written', 'settled', 'waiting', 'failed', 'busy' ) ) ),
+		array( 'tried' => 3, 'written' => 1, 'settled' => 1, 'waiting' => 2, 'failed' => 0, 'busy' => false )
+	);
+	ck( "$mode: and the freeze's row was read twice, before the first registration and before the second", $behind['reads'], 2 );
+
+	$never_copies = hourly_with_freeze( $site, 'waiting', 'never', true );
+	$never_plain  = hourly_with_freeze( $site, 'waiting', 'never', false );
+	ck(
+		"$mode: never frozen, a run keeping its copies settles all three and stores, asks and sends exactly what a run that keeps none does, with one read of the freeze's row a registration",
+		array( $never_copies['states'], $never_copies['ending'] === $never_plain['ending'], $never_copies['reads'] ),
+		array( array( 'written', 'written', 'written' ), true, 3 )
+	);
+
+	$failed = hourly_with_freeze( $site, 'waiting', 'never', true, true );
+	$before = hourly_with_freeze( $site, 'waiting', 'before', true );
+	ck(
+		"$mode: the read of the freeze's row failing: nothing is settled, asked or sent, and the run ends as under a freeze begun before its first registration",
+		array( $failed['states'], $failed['mail'], $failed['ending'] ),
+		array( array( 'waiting', 'waiting', 'waiting' ), array(), $before['ending'] )
+	);
+}
+
+// What the locks send in a run never frozen, the freeze's reads apart: the run's lock, then each registration's own, as
+// before the run asked the freeze's row (taken on the code before it did, the same in both modes).
+foreach ( array( 'the setting off' => false, 'site mode' => true ) as $mode => $site ) {
+	ck(
+		"never frozen, $mode: the run sends the locks' statements it sent before, and nothing else beside the freeze's reads",
+		hourly_with_freeze( $site, 'waiting', 'never', true )['others'],
+		array(
+			'INSERT IGNORE wpcpm_sreg_lock_run',
+			'INSERT IGNORE wpcpm_sreg_lock_ac7b63b91b893cdafdfbbcd32344d4f0',
+			'DELETE wpcpm_sreg_lock_ac7b63b91b893cdafdfbbcd32344d4f0',
+			'INSERT IGNORE wpcpm_sreg_lock_87b8b66d738ab55202b5586934687314',
+			'DELETE wpcpm_sreg_lock_87b8b66d738ab55202b5586934687314',
+			'INSERT IGNORE wpcpm_sreg_lock_2255839bc38ead96c1da93c7f0bb1602',
+			'DELETE wpcpm_sreg_lock_2255839bc38ead96c1da93c7f0bb1602',
+			'DELETE wpcpm_sreg_lock_run',
+		)
+	);
+}
+
+/**
+ * An hourly run in site mode over three waiting registrations, with a spam registration past its retention and one
+ * owed its email, the request keeping its copies.
+ *
+ * @param string $when `never`, or `behind`: the freeze written into the table the moment the first email goes.
+ * @return array{spam: bool, owed: string, reads: int, states: string[]}
+ */
+function hourly_tail( $when ) {
+	global $T;
+
+	site_world( true );
+	freeze_began( $T - 2 * DAY_IN_SECONDS );
+	$spam = queued_at( switched_reg( 'spam', array( 'email' => 'old-spam@example.org' ) ), $T - 40 * DAY_IN_SECONDS );
+	$owed = arrived_at( switched_reg( 'already', array( 'email' => 'owed-tail@example.org' ), array( 'found_on' => 'record' ) ), $T - HOUR_IN_SECONDS );
+	$ids  = array();
+
+	foreach ( array( 'one', 'two', 'three' ) as $i => $who ) {
+		$ids[] = queued_at( waiting_reg( site_answers( array( 'email' => $who . '@example.org' ) ) ), $T - 3 * HOUR_IN_SECONDS + $i * 60 );
+	}
+
+	$GLOBALS['mail']             = array();
+	$GLOBALS['copies']           = array();
+	$GLOBALS['request_copies']   = true;
+	$GLOBALS['wpdb']->statements = array();
+	WPCPM_People_Freeze::holds();
+	$GLOBALS['after_mail'] = 'behind' === $when ? 'freeze_behind' : null;
+	WPCPM_Student_Registration_Process::run_hourly( $T );
+	$GLOBALS['after_mail']     = null;
+	$GLOBALS['request_copies'] = false;
+	$states                    = array_map( 'reg_state', $ids );
+	$out                       = array(
+		'spam'   => null !== WPCPM_Student_Registration::registration( $spam ),
+		'owed'   => (string) reg_outcome( $owed )['mail'],
+		'reads'  => freeze_reads_apart( $GLOBALS['wpdb']->statements )[0],
+		'states' => $states,
+	);
+	record_freeze( false );
+
+	return $out;
+}
+
+ck(
+	'site mode, never frozen: the run settles the three, tells the one owed and removes the spam past its retention',
+	hourly_tail( 'never' ),
+	array( 'spam' => false, 'owed' => 'sent', 'reads' => 4, 'states' => array( 'written', 'written', 'written' ) )
+);
+ck(
+	'site mode, the freeze begun behind the request\'s back as the first email goes: the run\'s tail is a frozen run\'s, the spam kept, the one owed not told and the freeze\'s row not read for it',
+	hourly_tail( 'behind' ),
+	array( 'spam' => true, 'owed' => '', 'reads' => 2, 'states' => array( 'written', 'waiting', 'waiting' ) )
+);
+
+$told_seen   = hourly_with_freeze( true, 'owed', 'behind', false );
+$told_behind = hourly_with_freeze( true, 'owed', 'behind', true );
+ck(
+	'site mode, three owed their email: the freeze begun behind the request\'s back as the first is told: the second and third are not, their mail left empty, and the run ends as a run that sees the freeze ends',
+	array( $told_behind['first'], $told_behind['mail'], $told_behind['ending'] ),
+	array( false, array( 'student-registration-already to one@example.org' ), $told_seen['ending'] )
+);
+ck( 'and the freeze\'s row was read twice, before the first email and before the second', $told_behind['reads'], 2 );
+$told_never = hourly_with_freeze( true, 'owed', 'never', true );
+ck(
+	'never frozen, the three owed are told, one read of the freeze\'s row an email',
+	array( $told_never['mail'], $told_never['reads'], $told_never['ending'] === hourly_with_freeze( true, 'owed', 'never', false )['ending'] ),
+	array( array( 'student-registration-already to one@example.org', 'student-registration-already to two@example.org', 'student-registration-already to three@example.org' ), 3, true )
+);
+
+$told_failed = hourly_with_freeze( true, 'owed', 'never', true, true );
+ck( 'the read of the freeze\'s row failing: nobody owed is told', $told_failed['mail'], array() );
+
+echo "\n=== A registration confirmed by its address ===\n";
+
+/*
+ * Once the site keeps the students' record, and while the record is frozen for the move, a sent form is stored as
+ * unconfirmed and is nobody's registration until its address follows a signed link: one email with the link goes to
+ * the address once the answer has gone, the form answers every sender the same sentence, and the link, read on the
+ * form's own page by the server, makes it a registration that waits, which the process then takes as it takes any
+ * other. With the setting off and nothing frozen every path is the one before, byte for byte.
+ *
+ * The guard's count of what is owed is the plugin's own here, its two other readers stood in when not loaded.
+ */
+if ( ! class_exists( 'WPCPM_Mentor_Provision' ) ) {
+	/** The mentor's provision, for the name of the account meta the guard counts. */
+	final class WPCPM_Mentor_Provision {
+		const USER_ROW_PENDING = 'wpcpm_mentor_row_pending';
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Student_Graduation' ) ) {
+	/** Graduation, owing nothing. */
+	final class WPCPM_Student_Graduation {
+		public static function owing() {
+			return array();
+		}
+	}
+}
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-guard.php';
+
+/** A constant that may not be built yet: its value, or `missing`. */
+function confirm_const( $name ) {
+	return defined( $name ) ? constant( $name ) : 'missing';
+}
+
+$check_said     = 'Check your email: we sent a link to confirm your address. It works for three days.';
+$check_html     = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $check_said ) . '</h3></div></div>';
+$confirmed_said = 'Your address is confirmed. Your registration is sent, and you will hear from us by email.';
+$confirmed_html = '<div class="wpcpm-application"><div class="wpcpm-application__done"><h3>' . esc_html( $confirmed_said ) . '</h3></div></div>';
+$ended_said     = 'This link does not work any more. Register again and use the new link within three days.';
+$busy_said      = 'This link could not be used at this moment. Open it again in a minute.';
+
+/** The confirmation emails sent, as the mail layer was handed them. */
+function confirm_mails() {
+	return array_values(
+		array_filter(
+			$GLOBALS['mail'],
+			static function ( $mail ) {
+				return 'student-registration-confirm' === $mail['context'];
+			}
+		)
+	);
+}
+
+/** The link of the last confirmation email, read out of its body; '' for none. */
+function confirm_link_sent() {
+	$mails = confirm_mails();
+	$last  = $mails ? $mails[ count( $mails ) - 1 ] : array();
+
+	return isset( $last['body'] ) && 1 === preg_match( '#https?://\S*wpcpm_sreg_token=[^\s&]+#', (string) $last['body'], $found ) ? $found[0] : '';
+}
+
+/** A link's query, as the page it opens reads it. */
+function link_query( $url ) {
+	$query = array();
+
+	parse_str( (string) parse_url( (string) $url, PHP_URL_QUERY ), $query );
+
+	return $query;
+}
+
+/** The token of the last confirmation email, or ''. */
+function confirm_token_sent() {
+	$query = link_query( confirm_link_sent() );
+
+	return isset( $query['wpcpm_sreg_token'] ) ? (string) $query['wpcpm_sreg_token'] : '';
+}
+
+/** What `confirm()` answers: true, the error's code and sentence, or `missing` before it is built. */
+function confirmed( $id, $token, $now = 0 ) {
+	$answer = call_if_built( 'WPCPM_Student_Registration', 'confirm', $id, $token, $now );
+
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer;
+}
+
+/**
+ * A site where the form is drawn and an address is confirmed: the setting on (`site`), or the record frozen with the
+ * setting off (`frozen`), or neither (`off`); the record's stand-ins emptied, as `site_world()` empties them, and in
+ * site mode every request to Airtable refused and kept.
+ */
+function confirm_world( $how = 'site' ) {
+	form_world();
+
+	$GLOBALS['settings']['people_on_site'] = 'site' === $how;
+	$GLOBALS['enr']                        = array();
+	$GLOBALS['enr_inserts']                = array();
+	$GLOBALS['enr_changes']                = array();
+	$GLOBALS['enr_made']                   = array();
+	$GLOBALS['enr_removes']                = array();
+	$GLOBALS['enr_refuse']                 = '';
+	$GLOBALS['enr_remove_refuse']          = false;
+	$GLOBALS['enr_killed']                 = false;
+	$GLOBALS['mint_throws']                = false;
+	$GLOBALS['minted']                     = 0;
+	$GLOBALS['enr_during_insert']          = null;
+	$GLOBALS['enr_during_out']             = array();
+	$GLOBALS['mail_dies']                  = false;
+	$GLOBALS['switch_steps']               = array();
+	$GLOBALS['live_tracks']                = array(
+		'Developer Track' => array( 'key' => 'track-a', 'label' => 'Developer Track' ),
+	);
+
+	unset( $GLOBALS['watch_reg'] );
+	record_freeze( 'frozen' === $how );
+
+	if ( 'site' === $how ) {
+		$GLOBALS['airtable']          = array();
+		$GLOBALS['transport_refuses'] = true;
+	}
+}
+
+/** The answers a student posts, their address and name as given. */
+function confirm_posted( $email = 'pad@example.org', $name = 'Pădure Înaltă' ) {
+	return form_posted(
+		array(
+			'email' => $email,
+			'name'  => $name,
+		)
+	);
+}
+
+/** The newest registration, or null. */
+function newest_reg() {
+	$regs = form_regs();
+
+	return $regs ? $regs[ count( $regs ) - 1 ] : null;
+}
+
+/** A freeze of the move that began an hour before now, as `people_freeze on` leaves its option. */
+function freeze_an_hour_ago() {
+	freeze_new_request();
+	update_option( WPCPM_People_Freeze::OPT, array( 'since' => time() - HOUR_IN_SECONDS, 'until' => time() + DAY_IN_SECONDS, 'by' => 0, 'moved' => 0 ), false );
+}
+
+echo "\n--- The names, and when an address is confirmed ---\n";
+
+ck( 'the confirmation\'s names: the state, the meta of the link, the 72 hours, the seven days kept after, the email\'s id',
+	array( confirm_const( 'WPCPM_Student_Registration::STATE_UNCONFIRMED' ), confirm_const( 'WPCPM_Student_Registration::META_CONFIRM' ), confirm_const( 'WPCPM_Student_Registration::CONFIRM_HOURS' ), confirm_const( 'WPCPM_Student_Registration::UNCONFIRMED_KEEP_DAYS' ), confirm_const( 'WPCPM_Student_Registration_Process::MAIL_CONFIRM' ) ),
+	array( 'unconfirmed', '_wpcpm_sreg_confirm', 72, 7, 'student-registration-confirm' ) );
+
+$confirms = array();
+
+foreach ( array( 'the setting off, nothing frozen' => array( 'off', false ), 'the setting on' => array( 'site', false ), 'frozen, the setting off' => array( 'frozen', false ), 'the setting on, frozen' => array( 'site', true ) ) as $what => $pair ) {
+	confirm_world( $pair[0] );
+
+	if ( $pair[1] ) {
+		record_freeze();
+	}
+
+	$confirms[ $what ] = call_if_built( 'WPCPM_Student_Registration_Process', 'confirms' );
+}
+
+ck( 'confirms(): once the site keeps the record, or while the record is frozen, and never else',
+	$confirms,
+	array( 'the setting off, nothing frozen' => false, 'the setting on' => true, 'frozen, the setting off' => true, 'the setting on, frozen' => true ) );
+
+echo "\n--- Off and not frozen: the form as it was, byte for byte ---\n";
+
+/**
+ * A submit with the setting off and nothing frozen, for a new address, a spam one, one past the day's 200 and one on a
+ * server that cannot let the answer go first, with the hourly run after it: where each landed, the state at the answer
+ * and after it, the registration's meta (but its times), every email, request, post write and enrollment, the page
+ * drawn after the redirect, and every query of the registrations.
+ */
+function confirm_off_recording() {
+	global $T;
+
+	$out = array();
+
+	foreach ( array( 'new', 'spam', 'held', 'no early finish' ) as $case ) {
+		confirm_world( 'off' );
+
+		if ( 'held' === $case ) {
+			for ( $i = 0; $i < WPCPM_Student_Registration_Form::HOLD_PER_DAY; $i++ ) {
+				WPCPM_Ceiling::claim( WPCPM_Student_Registration_Form::SITE_HOLD_KEY, WPCPM_Student_Registration_Form::HOLD_PER_DAY, DAY_IN_SECONDS );
+			}
+		}
+
+		// A server that lets the answer go first, as the suite's own stand-in does but asking nothing, or one that cannot.
+		WPCPM_Student_Registration_Form::for_tests(
+			'no early finish' === $case ? false : static function () {
+				return true;
+			}
+		);
+
+		// The product's queries alone are kept: the suite's own helpers ask for the registrations too.
+		$GLOBALS['posts_asked'] = array();
+		$landed                 = form_submit( form_posted(), array( 'honeypot' => 'spam' === $case ? 'https://spam.example.test' : '' ) );
+		$asked                  = $GLOBALS['posts_asked'];
+
+		unset( $GLOBALS['posts_asked'] );
+		$at_answer = form_only_state();
+
+		$GLOBALS['posts_asked'] = array();
+		$answered               = form_answered();
+		$run                    = 'no early finish' === $case ? WPCPM_Student_Registration_Process::run_hourly( $T ) : null;
+		$page                   = form_redraw( $landed );
+		$asked                  = array_merge( $asked, $GLOBALS['posts_asked'] );
+
+		unset( $GLOBALS['posts_asked'] );
+		$reg = form_only();
+		$meta      = $reg && isset( $GLOBALS['pmeta'][ $reg->ID ] ) ? $GLOBALS['pmeta'][ $reg->ID ] : array();
+
+		unset( $meta[ WPCPM_Student_Registration::META_QUEUED ], $meta[ WPCPM_Student_Registration::META_SETTLED ] );
+
+		if ( isset( $meta[ WPCPM_Student_Registration::META_CONSENT ][0]['at'] ) ) {
+			unset( $meta[ WPCPM_Student_Registration::META_CONSENT ][0]['at'] );
+		}
+
+		$out[ $case ] = array(
+			'landed'    => $landed,
+			'at answer' => $at_answer,
+			'answered'  => $answered,
+			'run'       => $run,
+			'state'     => form_only_state(),
+			'meta'      => $meta,
+			'mail'      => $GLOBALS['mail'],
+			'requests'  => array_map(
+				static function ( $request ) {
+					return array( $request['url'], isset( $request['args']['method'] ) ? $request['args']['method'] : 'GET', isset( $request['args']['body'] ) ? $request['args']['body'] : '' );
+				},
+				$GLOBALS['sent']
+			),
+			'posts'     => $GLOBALS['updated_posts'],
+			'inserts'   => $GLOBALS['enr_inserts'],
+			'page'      => $page,
+			'asked'     => $asked,
+		);
+	}
+
+	return $out;
+}
+
+$off_recording = confirm_off_recording();
+// The digest was taken again when the received email came to say "an Administrator" where it said "a program
+// manager": that sentence is the only difference.
+
+ck( 'off: the four submits land as before: a new one written, the spam one spam, the 201st held, and the one on a server with no early finish written by the hourly run',
+	array_map(
+		static function ( $one ) {
+			return array( $one['landed']['outcome'], $one['state'], count( $one['mail'] ), count( $one['requests'] ) );
+		},
+		$off_recording
+	),
+	array(
+		'new'             => array( 'sent', array( 'written', array() ), 1, 4 ),
+		'spam'            => array( 'sent', array( 'spam', array( 'honeypot' ) ), 0, 0 ),
+		'held'            => array( 'sent', array( 'waiting', array( 'held' ) ), 0, 0 ),
+		'no early finish' => array( 'sent', array( 'written', array() ), 1, 4 ),
+	) );
+ck( 'and, landing for landing, write for write, email for email, request for request and query for query, it is the recording taken on the code before an address was confirmed',
+	md5( serialize( $off_recording ) ),
+	'e99aceb67f8620e5dfc15e58ebd0747e' );
+
+$off_written = serialize( array_column( $off_recording, 'meta' ) ) . serialize( array_column( $off_recording, 'asked' ) ) . serialize( array_column( $off_recording, 'mail' ) );
+
+ck( 'off: nothing of the confirmation is written or asked: no registration unconfirmed, no link kept, no confirmation email, no query of the unconfirmed',
+	array( false !== strpos( $off_written, 'unconfirmed' ), false !== strpos( $off_written, '_wpcpm_sreg_confirm' ), false !== strpos( $off_written, 'student-registration-confirm' ), false !== strpos( $off_written, 'confirm_mail' ) ),
+	array( false, false, false, false ) );
+
+confirm_world( 'off' );
+$GLOBALS['hooks'] = array();
+WPCPM_Student_Registration_Form::init();
+$_GET               = array( 'p' => '42' );
+$GLOBALS['on_page'] = 42;
+$plain_redirects    = array();
+
+foreach ( isset( $GLOBALS['hooks']['template_redirect'] ) ? $GLOBALS['hooks']['template_redirect'] : array() as $callback ) {
+	$plain_redirects[] = run(
+		static function () use ( $callback ) {
+			call_user_func( $callback );
+		}
+	);
+}
+
+unset( $GLOBALS['on_page'] );
+$_GET = array();
+
+ck( 'off: the form\'s page opened with no link in its address writes nothing, draws nothing and sends nobody anywhere',
+	array( array_column( $plain_redirects, 'stop' ), array_column( $plain_redirects, 'html' ), form_regs(), $GLOBALS['mail'] ),
+	array( array_fill( 0, count( $plain_redirects ), '' ), array_fill( 0, count( $plain_redirects ), '' ), array(), array() ) );
+
+echo "\n--- Site mode: a sent form is held as unconfirmed, and the address is sent a link ---\n";
+
+confirm_world( 'site' );
+$landed    = form_submit( confirm_posted() );
+$at_answer = array( form_only_state(), $GLOBALS['mail'], $GLOBALS['enr_inserts'], $GLOBALS['sent'], $GLOBALS['enr_made'] );
+$answered  = form_answered();
+$id        = form_only() ? form_only()->ID : 0;
+
+ck( 'site mode: at the answer the registration is stored unconfirmed, and nothing is sent, asked or made: no process, no Administrator\'s notice',
+	$at_answer,
+	array( array( 'unconfirmed', array() ), array(), array(), array(), array() ) );
+ck( '   and the form answers with the sentence alone, nothing stashed, no form drawn',
+	array( $landed['stash'], false === strpos( $landed['url'], WPCPM_Student_Registration_Form::QUERY_STASH . '=' ), form_redraw( $landed ) ),
+	array( array( 'outcome' => $landed['outcome'] ), true, $check_html ) );
+ck( '   once the answer has gone: one confirmation email to the address, the registration still unconfirmed, nothing made, asked or noticed',
+	array( $answered, form_only_state(), mail_log(), $GLOBALS['enr_inserts'], $GLOBALS['sent'], $GLOBALS['enr_made'], $GLOBALS['finished'][0]['mail'] ?? null ),
+	array( 1, array( 'unconfirmed', array() ), array( 'student-registration-confirm to pad@example.org' ), array(), array(), array(), 0 ) );
+
+$mails  = confirm_mails();
+$link   = confirm_link_sent();
+$token  = confirm_token_sent();
+$query  = link_query( $link );
+$stored = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+$stored = is_array( $stored ) ? $stored : array();
+
+ck( 'the link opens the form\'s own page, with the registration\'s ID and a token of 64 hexadecimal characters, and nothing else',
+	array( strtok( $link, '?' ), array_keys( $query ), (int) ( $query['wpcpm_sreg'] ?? 0 ), 1 === preg_match( '/^[0-9a-f]{64}$/', $token ) ),
+	array( 'https://example.test/student-registration/', array( 'wpcpm_sreg', 'wpcpm_sreg_token' ), $id, true ) );
+ck( 'the email: the plan\'s subject, and its body in the plan\'s words, the site\'s name, the link and when it ends, in UTC',
+	array(
+		$mails[0]['subject'] ?? null,
+		isset( $mails[0]['body'] ) ? str_replace( array( $link, WPCPM_People_Move_Card::utc( $stored['expires'] ?? 0 ) ), array( '{confirm_link}', '{expires}' ), (string) $mails[0]['body'] ) : null,
+	),
+	array(
+		'Confirm your address - WordPress Credits Program',
+		implode(
+			"\n\n",
+			array(
+				'Hi,',
+				'Someone, probably you, registered for the WordPress Credits Program on WordPress Credits with this address. Confirm it here to send your registration:',
+				'{confirm_link}',
+				'The link works until {expires}. If this was not you, you can ignore this email: nothing is kept after that.',
+			)
+		),
+	) );
+ck( 'the registration keeps the token\'s sha256 alone, with when the link was sent and when it ends, 72 hours later',
+	array( array_keys( $stored ), $stored['hash'] ?? null, ( $stored['expires'] ?? 0 ) - ( $stored['sent'] ?? 0 ), abs( ( $stored['sent'] ?? 0 ) - time() ) < 5 ),
+	array( array( 'hash', 'sent', 'expires' ), '' !== $token ? hash( 'sha256', $token ) : 'no token', 72 * HOUR_IN_SECONDS, true ) );
+ck( 'and the token itself is in no post meta, no option and no transient',
+	array( '' !== $token, '' !== $token && false !== strpos( serialize( $GLOBALS['pmeta'] ), $token ), '' !== $token && false !== strpos( serialize( $GLOBALS['opts'] ), $token ), '' !== $token && false !== strpos( serialize( $GLOBALS['transients'] ), $token ) ),
+	array( true, false, false, false ) );
+
+$store_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration.php' );
+
+ck( 'confirm() and the link\'s page compare the token\'s sha256 with the one stored by hash_equals(), in the one reader both call, before the lock, while waiting for it and under it; a used link\'s token the same way (read off the source)',
+	array( false !== strpos( form_method_body( $store_src, 'link_matches' ), 'hash_equals(' ), false !== strpos( form_method_body( $store_src, 'link_matches' ), "hash( 'sha256'" ), substr_count( form_method_body( $store_src, 'confirm' ), 'self::link_matches(' ), substr_count( form_method_body( $store_src, 'link_registration' ), 'self::link_matches(' ), false !== strpos( form_method_body( $store_src, 'confirm_token' ), 'random_bytes( 32 )' ), false !== strpos( form_method_body( $store_src, 'used_matches' ), 'hash_equals(' ), false !== strpos( form_method_body( $store_src, 'used_matches' ), "hash( 'sha256'" ) ),
+	array( true, true, 3, 1, true, true, true ) );
+ck( 'the press drops its copy of the registration each time it waits for the lock, and again under it: forget_cached() twice in confirm() (read off the source)',
+	substr_count( form_method_body( $store_src, 'confirm' ), 'self::forget_cached( $post_id );' ),
+	2 );
+
+// Every sender is answered the same, whatever the address holds.
+$kinds = array(
+	'a new address'                         => static function () {},
+	'an address with an account'            => static function () {
+		an_account( 84, 'Pad Account', 'Pad@Example.org', array( 'wpcpm_student' ) );
+	},
+	'an address registered already'         => static function () {
+		global $consent;
+
+		$first = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'pad@example.org' ) ), 'waiting', array(), $consent );
+
+		WPCPM_Student_Registration::set_state( $first, 'written', array( 'enrollment' => 'enrSITEOLD0000001' ) );
+
+		$GLOBALS['enr']['enrSITEOLD0000001'] = array( 'key' => 'enrSITEOLD0000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'registered', 'post_id' => 79501 );
+	},
+	'an address holding a current enrollment' => static function () {
+		$GLOBALS['enr']['recCURRENT000001'] = array( 'key' => 'recCURRENT000001', 'user_id' => 0, 'email' => 'pad@example.org', 'state' => 'enrolled', 'post_id' => 79502 );
+	},
+	'an address whose link still works'     => static function () {
+		form_submit( confirm_posted() );
+		form_answered();
+		$GLOBALS['mail'] = array();
+	},
+	'a sender caught as spam'               => static function () {
+		$GLOBALS['honeypot_post'] = 'https://spam.example.test';
+	},
+);
+$answers = array();
+$after   = array();
+
+foreach ( $kinds as $kind => $setup ) {
+	confirm_world( 'site' );
+	unset( $GLOBALS['honeypot_post'] );
+	$setup();
+
+	$landed            = form_submit( confirm_posted(), array( 'honeypot' => isset( $GLOBALS['honeypot_post'] ) ? $GLOBALS['honeypot_post'] : '' ) );
+	$answers[ $kind ]  = array( $landed['url'], $landed['stash'], form_redraw( $landed ) );
+	$after[ $kind ]    = array( WPCPM_Student_Registration::state_of( newest_reg() ), form_answered(), $GLOBALS['enr_inserts'], $GLOBALS['enr_made'] );
+}
+
+unset( $GLOBALS['honeypot_post'] );
+
+ck( 'site mode: every sender is answered the same, whatever the address holds: the same address, nothing stashed, the same page, byte for byte',
+	array_map(
+		static function ( $answer ) use ( $answers, $check_html ) {
+			return $answer === $answers['a new address'] && $check_html === $answer[2];
+		},
+		$answers
+	),
+	array_fill_keys( array_keys( $kinds ), true ) );
+ck( '   and none is made into anything when it is sent: each is unconfirmed (the spam one spam), no enrollment, no notice',
+	$after,
+	array(
+		'a new address'                           => array( 'unconfirmed', 1, array(), array() ),
+		'an address with an account'              => array( 'unconfirmed', 1, array(), array() ),
+		'an address registered already'           => array( 'unconfirmed', 1, array(), array() ),
+		'an address holding a current enrollment' => array( 'unconfirmed', 1, array(), array() ),
+		'an address whose link still works'       => array( 'unconfirmed', 1, array(), array() ),
+		'a sender caught as spam'                 => array( 'spam', 0, array(), array() ),
+	) );
+
+// Frozen, the setting off: the same.
+confirm_world( 'frozen' );
+$landed = form_submit( confirm_posted() );
+
+ck( 'frozen with the setting off: the same answer, stored unconfirmed, the link sent once the answer has gone, nothing asked of Airtable',
+	array( form_redraw( $landed ), form_only_state(), form_answered(), mail_log(), $GLOBALS['sent'] ),
+	array( $check_html, array( 'unconfirmed', array() ), 1, array( 'student-registration-confirm to pad@example.org' ), array() ) );
+
+// Two presses of one token: the second is answered as the first was.
+confirm_world( 'site' );
+$press_token = form_token();
+$first_press = form_submit( confirm_posted(), array( 'token' => $press_token ) );
+$second      = form_submit( confirm_posted(), array( 'token' => $press_token ) );
+
+ck( 'a second press of the same form is answered as the first was, and stores nothing more',
+	array( form_redraw( $second ) === form_redraw( $first_press ), $second['url'] === $first_press['url'], count( form_regs() ) ),
+	array( true, true, 1 ) );
+
+echo "\n--- The link confirms the address ---\n";
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id     = form_only() ? form_only()->ID : 0;
+$token  = confirm_token_sent();
+$stored = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+$stored = is_array( $stored ) ? $stored : array();
+$GLOBALS['mail'] = array();
+
+$answer = confirmed( $id, $token );
+$after  = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+
+ck( 'confirm() with the right token within the 72 hours: true, and the process takes it as any other: one enrollment from a registration, the registration written, the received email once, the Administrator\'s notice once',
+	array( $answer, count( $GLOBALS['enr_inserts'] ), $GLOBALS['enr_inserts'][0]['source'] ?? null, reg_state( $id ), reg_outcome( $id )['enrollment'] ?? null, mail_log(), array_column( $GLOBALS['enr_made'], 3 ) ),
+	array( true, 1, 'registration', 'written', 'enrSITE0000000001', array( 'student-registration-received to pad@example.org' ), array( 'registration' ) ) );
+ck( '   its link used: its hash kept as used, when it was sent and when it ends kept; queued afresh, its post dated when it was confirmed',
+	array( is_array( $after ) ? array_keys( $after ) : $after, is_array( $after ) && hash( 'sha256', $token ) === ( $after['used'] ?? '' ), abs( (int) get_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, abs( (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) - time() ) < 5 ),
+	array( array( 'sent', 'expires', 'used' ), true, true, true ) );
+
+$GLOBALS['wpdb']->statements = array();
+$meta_now                    = reg_meta( $id );
+$used_again                  = confirmed( $id, $token );
+
+ck( 'the same link again: answered as the first time, true, with nothing written and nothing more made or sent',
+	array( $used_again, written_statements(), reg_meta( $id ) === $meta_now, count( $GLOBALS['enr_inserts'] ), count( $GLOBALS['mail'] ), reg_state( $id ) ),
+	array( true, array(), true, 1, 1, 'written' ) );
+ck( '   and once the link\'s end has passed, refused as any link that does not work',
+	confirmed( $id, $token, (int) ( $after['expires'] ?? 0 ) + 1 ),
+	array( 'wpcpm_sreg_confirm', $ended_said ) );
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id     = form_only() ? form_only()->ID : 0;
+$token  = confirm_token_sent();
+$stored = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+$stored = is_array( $stored ) ? $stored : array( 'expires' => 0 );
+$before = reg_meta( $id );
+
+ck( 'a wrong token, a token in capitals, an empty one, and the right one a second past the 72 hours: each refused with the sentence, the registration unconfirmed and unchanged',
+	array( confirmed( $id, str_repeat( 'a', 64 ) ), confirmed( $id, strtoupper( $token ) ), confirmed( $id, '' ), confirmed( $id, $token, (int) $stored['expires'] + 1 ), reg_state( $id ), reg_meta( $id ) === $before, $GLOBALS['enr_inserts'] ),
+	array( array( 'wpcpm_sreg_confirm', $ended_said ), array( 'wpcpm_sreg_confirm', $ended_said ), array( 'wpcpm_sreg_confirm', $ended_said ), array( 'wpcpm_sreg_confirm', $ended_said ), 'unconfirmed', true, array() ) );
+ck( '   and at the 72nd hour itself the link still works', confirmed( $id, $token, (int) $stored['expires'] ), true );
+
+confirm_world( 'site' );
+$waiting = waiting_reg( site_answers() );
+
+ck( 'a post that is no registration, and a registration that waits, are refused the same way',
+	array( confirmed( reg_plain_post(), str_repeat( 'a', 64 ) ), confirmed( 999999, str_repeat( 'a', 64 ) ), confirmed( $waiting, str_repeat( 'a', 64 ) ), reg_state( $waiting ) ),
+	array( array( 'wpcpm_sreg_confirm', $ended_said ), array( 'wpcpm_sreg_confirm', $ended_said ), array( 'wpcpm_sreg_confirm', $ended_said ), 'waiting' ) );
+
+echo "\n--- The link opens a page that shows the answers, and only a press confirms ---\n";
+
+$ended_line = '<p class="wpcpm-application__message is-error" role="status">' . esc_html( $ended_said ) . '</p>';
+
+/** The statements the last steps sent to the database that were no read. */
+function written_statements() {
+	return array_values(
+		array_filter(
+			$GLOBALS['wpdb']->statements,
+			static function ( $sql ) {
+				return 0 !== stripos( ltrim( (string) $sql ), 'SELECT' );
+			}
+		)
+	);
+}
+
+/**
+ * Open a link as a browser or a mail scanner does, with a GET: the form's hooks on `template_redirect` run, on the
+ * form's own page unless another is named (0 for a page that is not the form's), and where none answers with a
+ * redirect the page is drawn with the link's query. Answers where a redirect sent it (`url`, '' for none) and the
+ * outcome it carried, the page as the visitor reads it (`html`: the one drawn, or the one the redirect leads to), what
+ * the opening wrote (the database's statements, and whether any post or post meta changed), and how often the no-cache
+ * headers were sent before the page was drawn.
+ */
+function form_link_page( $url, $page = 42 ) {
+	$GLOBALS['hooks'] = array();
+	WPCPM_Student_Registration_Form::init();
+
+	$_GET                        = link_query( $url );
+	$_REQUEST                    = $_GET;
+	$GLOBALS['wpdb']->statements = array();
+	$GLOBALS['nocache']          = 0;
+	$before                      = serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) );
+	$stop                        = '';
+
+	if ( $page ) {
+		$GLOBALS['on_page'] = $page;
+	}
+
+	foreach ( isset( $GLOBALS['hooks']['template_redirect'] ) ? $GLOBALS['hooks']['template_redirect'] : array() as $callback ) {
+		$ran = run(
+			static function () use ( $callback ) {
+				call_user_func( $callback );
+			}
+		);
+
+		if ( '' !== $ran['stop'] ) {
+			$stop = $ran['stop'];
+			break;
+		}
+	}
+
+	$nocache = $GLOBALS['nocache'];
+	$html    = '' === $stop ? WPCPM_Student_Registration_Form::render() : '';
+	$writes  = array( written_statements(), serialize( array( $GLOBALS['posts'], $GLOBALS['pmeta'] ) ) !== $before );
+
+	unset( $GLOBALS['on_page'] );
+	$_GET     = array();
+	$_REQUEST = array();
+
+	$landed = form_landed( str_replace( 'redirect: ', '', $stop ) );
+
+	return array(
+		'url'     => '' === $stop ? '' : $landed['url'],
+		'outcome' => '' === $stop ? '' : $landed['outcome'],
+		'html'    => '' === $stop ? $html : form_redraw( $landed ),
+		'writes'  => $writes,
+		'nocache' => $nocache,
+	);
+}
+
+/** The hidden fields of a page's form, by name, as a browser posts them. */
+function page_fields( $html ) {
+	$fields = array();
+
+	preg_match_all( '#<input type="hidden" name="([^"]*)" value="([^"]*)" />#', (string) $html, $found, PREG_SET_ORDER );
+
+	foreach ( $found as $one ) {
+		$fields[ html_entity_decode( $one[1], ENT_QUOTES ) ] = html_entity_decode( $one[2], ENT_QUOTES );
+	}
+
+	return $fields;
+}
+
+/**
+ * Press the link page's button: post its fields to admin-post.php as a browser does, which runs the handlers hooked to
+ * the posted action for a visitor who is signed out. Answers where it landed (`form_landed()`), with the statements
+ * the press wrote and how often it sent the no-cache headers; the outcome `missing` when no handler is hooked.
+ */
+function form_press_link( array $fields ) {
+	$GLOBALS['hooks'] = array();
+	WPCPM_Student_Registration_Form::init();
+
+	$_POST                       = wp_slash( $fields );
+	$_REQUEST                    = $_POST;
+	$_GET                        = array();
+	$GLOBALS['wpdb']->statements = array();
+	$GLOBALS['nocache']          = 0;
+	$action                      = isset( $fields['action'] ) && is_string( $fields['action'] ) ? $fields['action'] : '';
+	$callbacks                   = '' !== $action && isset( $GLOBALS['hooks'][ 'admin_post_nopriv_' . $action ] ) ? $GLOBALS['hooks'][ 'admin_post_nopriv_' . $action ] : array();
+	$stop                        = '';
+
+	foreach ( $callbacks as $callback ) {
+		$ran = run(
+			static function () use ( $callback ) {
+				call_user_func( $callback );
+			}
+		);
+
+		if ( '' !== $ran['stop'] ) {
+			$stop = $ran['stop'];
+			break;
+		}
+	}
+
+	$_POST    = array();
+	$_REQUEST = array();
+
+	$landed            = array() === $callbacks ? array( 'outcome' => 'missing', 'stash' => array(), 'url' => '' ) : form_landed( str_replace( 'redirect: ', '', $stop ) );
+	$landed['writes']  = written_statements();
+	$landed['nocache'] = $GLOBALS['nocache'];
+
+	return $landed;
+}
+
+/** What the press of a page posts for a link and a token, as its form holds them. */
+function link_press_fields( $link_id, $shown_id, $token ) {
+	return array(
+		'action'           => 'wpcpm_student_register_confirm',
+		'wpcpm_sreg'       => (string) $link_id,
+		'wpcpm_sreg_shown' => (string) $shown_id,
+		'wpcpm_sreg_token' => $token,
+	);
+}
+
+/** The answers of `confirm_posted()` as the link's page shows them, label by label, escaped as the page prints them. */
+function link_answers( $name = 'Pădure Înaltă' ) {
+	return array(
+		'Full Name'                  => $name,
+		'Email'                      => 'pad@example.org',
+		'Educational Institution'    => 'Example University',
+		'Department / Area of Study' => 'Technology &amp; Engineering',
+		'Tutor Name: the professor or main contact person at your educational institution' => 'Tutor Example',
+		'Your tutor&#039;s email address' => 'tutor@example.test',
+		'Preferred Start Date'       => '2026-12-01',
+		'Estimated End Date'         => '2027-03-31',
+		'Total Expected Hours (Approximate)' => '150.6',
+		'Languages You Speak'        => 'English, Polish',
+		'Preferred Language'         => 'English',
+		'Do you have any accessibility needs we should be aware of?' => 'Large text.',
+		'Compliance declaration'     => 'Agreed',
+	);
+}
+
+/** The link's page, word for word: the answers shown, the one line, and the one button in a form that posts the link. */
+function link_page_html( array $answers, $link_id, $shown_id, $token ) {
+	$rows = '';
+
+	foreach ( $answers as $label => $text ) {
+		$rows .= '<tr><th scope="row">' . $label . '</th><td>' . $text . '</td></tr>';
+	}
+
+	return '<div class="wpcpm-application"><table class="wpcpm-application__answers"><tbody>' . $rows . '</tbody></table>'
+		. '<p>If something here is wrong, send the form again with the right answers, then open this link again.</p>'
+		. '<form class="wpcpm-application__form" method="post" action="https://example.test/wp-admin/admin-post.php">'
+		. '<input type="hidden" name="action" value="wpcpm_student_register_confirm" />'
+		. '<input type="hidden" name="wpcpm_sreg" value="' . (int) $link_id . '" />'
+		. '<input type="hidden" name="wpcpm_sreg_shown" value="' . (int) $shown_id . '" />'
+		. '<input type="hidden" name="wpcpm_sreg_token" value="' . $token . '" />'
+		. '<p class="wpcpm-application__send"><button type="submit" class="wpcpm-button">Confirm my registration</button></p>'
+		. '</form></div>';
+}
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id              = form_only() ? form_only()->ID : 0;
+$link            = confirm_link_sent();
+$token           = confirm_token_sent();
+$sent_at         = $id ? (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) : 0;
+$GLOBALS['mail'] = array();
+$scan            = form_link_page( $link );
+$again           = form_link_page( $link );
+
+ck( 'the link opened with a GET, twice, as a mail scanner opens every link in an email: nothing confirmed, nothing written, no lock taken, nothing made or sent, and no redirect',
+	array( reg_state( $id ), $scan['url'], $again['url'], $scan['writes'], $again['writes'], $GLOBALS['enr_inserts'], $GLOBALS['mail'] ),
+	array( 'unconfirmed', '', '', array( array(), false ), array( array(), false ), array(), array() ) );
+ck( '   the page shows the answers under the form\'s own labels, then the one line and the one button, every word byte for byte, the same the second time',
+	array( $scan['html'], $again['html'] === $scan['html'] ),
+	array( link_page_html( link_answers(), $id, $id, $token ), true ) );
+ck( '   it holds no script, the form\'s own not even asked for, and the token travels in the form it posts, as the link carried it',
+	array( false !== strpos( $scan['html'], '<script' ), in_array( 'wpcpm-forms', $GLOBALS['enqueued'], true ), page_fields( $scan['html'] )['wpcpm_sreg_token'] ?? null ),
+	array( false, false, $token ) );
+
+$press = form_press_link( page_fields( $scan['html'] ) );
+
+ck( 'the press confirms: the registration made as any other, the received email once, and the page lands on the sentence with no token in its address',
+	array( $press['outcome'], reg_state( $id ), count( $GLOBALS['enr_inserts'] ), mail_log(), false !== strpos( $press['url'], 'wpcpm_sreg_token' ), form_redraw( $press ) ),
+	array( 'confirmed', 'written', 1, array( 'student-registration-received to pad@example.org' ), false, $confirmed_html ) );
+ck( '   the time the form was sent is kept beside the post, which is dated when it was confirmed',
+	array( (int) get_post_meta( $id, '_wpcpm_sreg_sent_on', true ) === $sent_at, $sent_at > 0 ),
+	array( true, true ) );
+
+$twice = form_press_link( page_fields( $scan['html'] ) );
+$late  = form_link_page( $link );
+
+ck( 'the same press again, and the link opened again: each lands on the sentence that the address is confirmed, as the first press did, nothing written and nothing more made or sent',
+	array( $twice['outcome'], $twice['writes'], $late['outcome'], $late['writes'], $late['html'], count( $GLOBALS['enr_inserts'] ), count( $GLOBALS['mail'] ) ),
+	array( 'confirmed', array(), 'confirmed', array( array(), false ), $confirmed_html, 1, 1 ) );
+ck( '   a reload of the page the press landed on says its sentence again and uses nothing', array( form_redraw( $press ), count( $GLOBALS['enr_inserts'] ) ), array( $confirmed_html, 1 ) );
+
+$forged = form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . $id . '&wpcpm_sreg_token=' . str_repeat( 'b', 64 ) );
+$other  = form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . reg_plain_post() . '&wpcpm_sreg_token=' . str_repeat( 'b', 64 ) );
+
+ck( 'a token never sent, and an ID that is no registration, land on the sentence that the link does not work any more, the form drawn under it',
+	array( $forged['outcome'], $other['outcome'], 0 === strpos( $forged['html'], '<div class="wpcpm-application">' . $ended_line ), false !== strpos( $forged['html'], '<form' ), 0 === strpos( $other['html'], '<div class="wpcpm-application">' . $ended_line ) ),
+	array( 'link-ended', 'link-ended', true, true, true ) );
+
+$used_link = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+update_post_meta( $id, '_wpcpm_sreg_confirm', array_merge( is_array( $used_link ) ? $used_link : array(), array( 'expires' => time() - 1 ) ) );
+$past_open  = form_link_page( $link );
+$past_press = form_press_link( page_fields( $scan['html'] ) );
+
+ck( '   once the link\'s end has passed, the used link, opened or pressed, lands on the sentence that the link does not work any more, nothing written',
+	array( $past_open['outcome'], $past_open['writes'], $past_press['outcome'], $past_press['writes'] ),
+	array( 'link-ended', array( array(), false ), 'link-ended', array() ) );
+
+// A stranger sends the form first with somebody's address; the person sends their own later, within the 72 hours.
+confirm_world( 'site' );
+form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ) );
+form_answered();
+$stranger = newest_reg() ? newest_reg()->ID : 0;
+$link     = confirm_link_sent();
+$token    = confirm_token_sent();
+form_submit( confirm_posted() );
+form_answered();
+$own             = newest_reg() ? newest_reg()->ID : 0;
+$emails          = count( confirm_mails() );
+$GLOBALS['mail'] = array();
+$page            = form_link_page( $link );
+$press           = form_press_link( page_fields( $page['html'] ) );
+
+ck( 'a stranger\'s registration first, then the person\'s own with the same address: one email went, and its link opens on the later registration\'s answers',
+	array( $emails, reg_outcome( $own )['confirm_mail'] ?? null, $page['html'] ),
+	array( 1, 'covered', link_page_html( link_answers(), $stranger, $own, $token ) ) );
+ck( '   the press confirms the person\'s own, made with their name; the stranger\'s stays unconfirmed with its link used, to end by itself; one link, one confirmation',
+	array( $press['outcome'], reg_state( $own ), inserted_fields()['name'] ?? null, reg_state( $stranger ), array_key_exists( 'hash', (array) get_post_meta( $stranger, '_wpcpm_sreg_confirm', true ) ), mail_log(), form_press_link( page_fields( $page['html'] ) )['outcome'], count( $GLOBALS['enr_inserts'] ) ),
+	array( 'confirmed', 'written', 'Pădure Înaltă', 'unconfirmed', false, array( 'student-registration-received to pad@example.org' ), 'confirmed', 1 ) );
+
+// The person sends the form, then sends it again to correct their name.
+confirm_world( 'site' );
+form_submit( confirm_posted( 'pad@example.org', 'Padure Inalta' ) );
+form_answered();
+$typo  = newest_reg() ? newest_reg()->ID : 0;
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+form_submit( confirm_posted() );
+form_answered();
+$fixed = newest_reg() ? newest_reg()->ID : 0;
+$page  = form_link_page( $link );
+$press = form_press_link( page_fields( $page['html'] ) );
+
+ck( 'a registration sent again to correct a typo: the first one\'s link shows the corrected answers, and the press confirms the corrected one, the first left unconfirmed',
+	array( $page['html'], $press['outcome'], reg_state( $fixed ), reg_state( $typo ), inserted_fields()['name'] ?? null ),
+	array( link_page_html( link_answers(), $typo, $fixed, $token ), 'confirmed', 'written', 'unconfirmed', 'Pădure Înaltă' ) );
+
+// Another registration of the address arrives after the page was drawn and before its button is pressed.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$first = newest_reg() ? newest_reg()->ID : 0;
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+$page  = form_link_page( $link );
+form_submit( confirm_posted( 'pad@example.org', 'Later Name' ) );
+form_answered();
+$later = newest_reg() ? newest_reg()->ID : 0;
+$press = form_press_link( page_fields( $page['html'] ) );
+
+ck( 'one that arrives between the page and the press: the press confirms nothing it did not show, and sends the visitor back to the link, whose page now shows the newer answers',
+	array( reg_state( $first ), reg_state( $later ), $GLOBALS['enr_inserts'], $press['url'] === $link, form_link_page( $link )['html'] ),
+	array( 'unconfirmed', 'unconfirmed', array(), true, link_page_html( link_answers( 'Later Name' ), $first, $later, $token ) ) );
+
+// Another address's registration arrives after the link was sent, the site's newest unconfirmed one.
+confirm_world( 'site' );
+form_submit( confirm_posted(), array( 'ip' => '198.51.100.70' ) );
+form_answered();
+$mine  = newest_reg() ? newest_reg()->ID : 0;
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+form_submit( confirm_posted( 'other@example.org', 'Other Person' ), array( 'ip' => '198.51.100.71' ) );
+form_answered();
+$theirs = newest_reg() ? newest_reg()->ID : 0;
+$page   = form_link_page( $link );
+$naming = form_press_link( link_press_fields( $mine, $theirs, $token ) );
+
+ck( 'a newer registration of another address: the link\'s page shows its own address\'s answers, and a press naming the other one confirms nothing and goes back to the link',
+	array( $page['html'], $naming['url'] === $link, reg_state( $mine ), reg_state( $theirs ), $GLOBALS['enr_inserts'] ),
+	array( link_page_html( link_answers(), $mine, $mine, $token ), true, 'unconfirmed', 'unconfirmed', array() ) );
+
+// A newer form at the same address is caught as spam while the link works.
+confirm_world( 'site' );
+form_submit( confirm_posted(), array( 'ip' => '198.51.100.72' ) );
+form_answered();
+$mine  = newest_reg() ? newest_reg()->ID : 0;
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+form_submit( confirm_posted( 'pad@example.org', 'Spam Typed' ), array( 'honeypot' => 'https://spam.example.test', 'ip' => '198.51.100.73' ) );
+form_answered();
+$caught = newest_reg() ? newest_reg()->ID : 0;
+$page   = form_link_page( $link );
+$naming = form_press_link( link_press_fields( $mine, $caught, $token ) );
+$press  = form_press_link( page_fields( $page['html'] ) );
+
+ck( '   a newer form at the same address caught as spam: neither shown nor confirmed, and the press confirms the link\'s own',
+	array( $page['html'], $naming['url'] === $link, $press['outcome'], reg_state( $caught ), reg_state( $mine ), inserted_fields()['name'] ?? null ),
+	array( link_page_html( link_answers(), $mine, $mine, $token ), true, 'confirmed', 'spam', 'written', 'Pădure Înaltă' ) );
+
+echo "\n--- Nothing is written before the token is checked, and the token is read as it was sent ---\n";
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id      = form_only() ? form_only()->ID : 0;
+$token   = confirm_token_sent();
+$written = waiting_reg( site_answers() );
+WPCPM_Student_Registration::set_state( $written, 'written', array( 'enrollment' => 'enrSITE0000000009' ) );
+$wrong = str_repeat( 'b', 64 );
+$lock  = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$junk  = array();
+
+foreach ( array( 'the lock free' => false, 'the lock held by another request' => true ) as $how => $held ) {
+	$taken = $held ? WPCPM_Lock::take( $lock, 60 ) : '';
+
+	foreach ( array( 'unconfirmed' => $id, 'written' => $written ) as $which => $target ) {
+		$open                        = form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . $target . '&wpcpm_sreg_token=' . $wrong );
+		$press                       = form_press_link( link_press_fields( $target, $target, $wrong ) );
+		$GLOBALS['wpdb']->statements = array();
+		$direct                      = confirmed( $target, $wrong );
+
+		$junk[ $how ][ $which ] = array( $open['outcome'], $open['writes'], $press['outcome'], $press['writes'], $direct, written_statements() );
+	}
+
+	if ( $held ) {
+		WPCPM_Lock::release( $lock, $taken );
+	}
+}
+
+ck( 'a token that is not the one sent, for an unconfirmed registration and for a written one: opened, pressed or handed to confirm(), it is the link that does not work, nothing written, whether or not another request holds the address\'s lock',
+	$junk,
+	array_fill_keys(
+		array( 'the lock free', 'the lock held by another request' ),
+		array_fill_keys( array( 'unconfirmed', 'written' ), array( 'link-ended', array( array(), false ), 'link-ended', array(), array( 'wpcpm_sreg_confirm', $ended_said ), array() ) )
+	) );
+ck( '   and each registration is as it was, nothing made', array( reg_state( $id ), reg_state( $written ), $GLOBALS['enr_inserts'] ), array( 'unconfirmed', 'written', array() ) );
+
+$variants = array(
+	'in capitals'         => strtoupper( $token ),
+	'with a tail'         => $token . '!!',
+	'with a space inside' => substr( $token, 0, 32 ) . ' ' . substr( $token, 32 ),
+	'one short'           => substr( $token, 0, 63 ),
+	'empty'               => '',
+);
+$read     = array();
+
+foreach ( $variants as $what => $variant ) {
+	$read[ $what ] = array(
+		form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . $id . '&wpcpm_sreg_token=' . rawurlencode( $variant ) )['outcome'],
+		form_press_link( link_press_fields( $id, $id, $variant ) )['outcome'],
+	);
+}
+
+$read['as a list'] = array(
+	form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . $id . '&wpcpm_sreg_token[]=' . $token )['outcome'],
+	form_press_link( array_merge( link_press_fields( $id, $id, '' ), array( 'wpcpm_sreg_token' => array( $token ) ) ) )['outcome'],
+);
+
+ck( 'the token is read as it was sent, opened and pressed: in capitals, with a tail, with a space inside, one character short, empty or as a list, it is the link that does not work',
+	array( $read, reg_state( $id ), $GLOBALS['enr_inserts'] ),
+	array( array_fill_keys( array_merge( array_keys( $variants ), array( 'as a list' ) ), array( 'link-ended', 'link-ended' ) ), 'unconfirmed', array() ) );
+ck( '   and the token as it was sent still opens the page, and its press confirms',
+	form_press_link( page_fields( form_link_page( WPCPM_Student_Registration_Form::page_url() . '?wpcpm_sreg=' . $id . '&wpcpm_sreg_token=' . $token )['html'] ) )['outcome'],
+	'confirmed' );
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id    = form_only() ? form_only()->ID : 0;
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+$page  = form_link_page( $link );
+$lock  = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$taken = WPCPM_Lock::take( $lock, 60 );
+$waits = array();
+
+$GLOBALS['filtered']['wpcpm_form_guard_pause'] = static function () use ( &$waits ) {
+	return static function ( $microseconds ) use ( &$waits ) {
+		$waits[] = $microseconds;
+	};
+};
+
+$busy = form_press_link( page_fields( $page['html'] ) );
+
+unset( $GLOBALS['filtered']['wpcpm_form_guard_pause'] );
+WPCPM_Lock::release( $lock, $taken );
+
+ck( 'pressed while another request holds the address\'s lock past five seconds: the press waits, trying again every half second, then nothing is written, the page says to open the link again, and the link still works',
+	array( $busy['outcome'], $waits, reg_state( $id ), form_redraw( $busy ), form_press_link( page_fields( form_link_page( $link )['html'] ) )['outcome'], reg_state( $id ) ),
+	array( 'link-busy', array_fill( 0, 10, 500000 ), 'unconfirmed', '<div class="wpcpm-application"><p class="wpcpm-application__message is-info" role="status">' . esc_html( $busy_said ) . '</p></div>', 'confirmed', 'written' ) );
+
+// A double click: the first press holds the address's lock as it confirms when the second arrives.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id              = form_only() ? form_only()->ID : 0;
+$link            = confirm_link_sent();
+$token           = confirm_token_sent();
+$page            = form_link_page( $link );
+$lock            = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$taken           = WPCPM_Lock::take( $lock, 60 );
+$waits           = 0;
+$first_press     = array();
+$GLOBALS['mail'] = array();
+
+$GLOBALS['filtered']['wpcpm_form_guard_pause'] = static function () use ( &$waits, &$first_press, &$taken, $lock, $id, $token ) {
+	return static function () use ( &$waits, &$first_press, &$taken, $lock, $id, $token ) {
+		if ( 2 === ++$waits ) {
+			// The first press lets go of the lock once it has confirmed.
+			WPCPM_Lock::release( $lock, $taken );
+			$first_press                 = array( confirmed( $id, $token ), reg_meta( $id ) );
+			$GLOBALS['wpdb']->statements = array();
+		}
+	};
+};
+
+$second = form_press_link( page_fields( $page['html'] ) );
+
+unset( $GLOBALS['filtered']['wpcpm_form_guard_pause'] );
+
+ck( 'a double click: the second press finds the first holding the lock, waits for it, and once the first lets go answers as the first did, confirmed, with nothing written by it and nothing made or sent twice',
+	array( $first_press[0] ?? null, $second['outcome'], $second['writes'], $waits, reg_meta( $id ) === ( $first_press[1] ?? null ), reg_state( $id ), count( $GLOBALS['enr_inserts'] ), mail_log() ),
+	array( true, 'confirmed', array(), 2, true, 'written', 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+// The link is used by another request in the moment this press takes the address's lock, over a row a request that
+// died left behind.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id                       = form_only() ? form_only()->ID : 0;
+$link                     = confirm_link_sent();
+$token                    = confirm_token_sent();
+$page                     = form_link_page( $link );
+$lock                     = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+$left                     = (string) ( time() - 10 );
+$other_request            = array();
+$GLOBALS['mail']          = array();
+$GLOBALS['opts'][ $lock ] = $left;
+
+$GLOBALS['wpdb']->before_takeover = static function () use ( &$other_request, $lock, $left, $id, $token ) {
+	unset( $GLOBALS['opts'][ $lock ] );
+	$other_request            = array( confirmed( $id, $token ), reg_meta( $id ) );
+	$GLOBALS['opts'][ $lock ] = $left;
+};
+
+$late_press = form_press_link( page_fields( $page['html'] ) );
+
+$GLOBALS['wpdb']->before_takeover = null;
+
+ck( '   and a link another request used in the moment this press took the lock: read again under the lock, it answers as that request did, confirmed, writing nothing of the registration',
+	array( $other_request[0] ?? null, $late_press['outcome'], reg_meta( $id ) === ( $other_request[1] ?? null ), count( $GLOBALS['enr_inserts'] ), mail_log() ),
+	array( true, 'confirmed', true, 1, array( 'student-registration-received to pad@example.org' ) ) );
+
+echo "\n--- The link's page is never cached, and two sends make one link ---\n";
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$link     = confirm_link_sent();
+$token    = confirm_token_sent();
+$id       = form_only() ? form_only()->ID : 0;
+$valid    = form_link_page( $link, 0 );
+$pressing = form_press_link( link_press_fields( $id, $id, $token ) );
+$ended    = form_link_page( $link, 0 );
+
+ck( 'a link opened on a page of the site that is not the form\'s sends the no-cache headers all the same, whether it works or was used, and so does the press',
+	array( $valid['nocache'], $ended['nocache'], $pressing['nocache'] > 0, $pressing['outcome'] ),
+	array( 1, 1, true, 'confirmed' ) );
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+$id     = form_only() ? form_only()->ID : 0;
+$first  = call_if_built( 'WPCPM_Student_Registration_Process', 'send_confirmation', $id );
+$minted = get_post_meta( $id, '_wpcpm_sreg_confirm', true );
+$second = call_if_built( 'WPCPM_Student_Registration_Process', 'send_confirmation', $id );
+form_answered();
+
+ck( 'two sends for one registration, each under the address\'s lock in turn, and the one the form hung on shutdown after them: one email, one token minted, the later ones told it is decided',
+	array( $first, $second, count( confirm_mails() ), get_post_meta( $id, '_wpcpm_sreg_confirm', true ) === $minted, is_array( $minted ) && ! empty( $minted['hash'] ) ),
+	array( 'sent', 'told', 1, true, true ) );
+
+echo "\n--- confirm() asks the freeze afresh ---\n";
+
+/**
+ * A registration stored unconfirmed during a freeze that was then lifted, and its link opened by a request that read
+ * "not frozen" before another request froze the record again (`behind`), or with nothing frozen meanwhile.
+ */
+function confirm_after_a_lift( $behind ) {
+	confirm_world( 'frozen' );
+	form_submit( confirm_posted() );
+	form_answered();
+
+	$id    = form_only() ? form_only()->ID : 0;
+	$token = confirm_token_sent();
+
+	record_freeze( false );
+
+	$GLOBALS['mail']             = array();
+	$GLOBALS['sent']             = array();
+	$GLOBALS['copies']           = array();
+	$GLOBALS['request_copies']   = true;
+	$GLOBALS['wpdb']->statements = array();
+
+	$first = WPCPM_People_Freeze::holds();
+
+	if ( $behind ) {
+		freeze_behind();
+	}
+
+	$answer = confirmed( $id, $token );
+
+	$GLOBALS['request_copies'] = false;
+
+	$out = array( $first, $answer, reg_state( $id ), count( $GLOBALS['sent'] ), mail_log(), freeze_reads_apart( $GLOBALS['wpdb']->statements )[0] );
+
+	record_freeze( false );
+
+	return $out;
+}
+
+ck( 'the setting off, nothing frozen since: the link opened makes the registration the old way, its Students row written and the received email sent once',
+	confirm_after_a_lift( false ),
+	array( false, true, 'written', 4, array( 'student-registration-received to pad@example.org' ), 1 ) );
+ck( 'a freeze begun by another request after this one read "not frozen": confirm() reads the freeze\'s own row before it moves the state, so the registration waits, nothing asked of Airtable and nothing sent',
+	confirm_after_a_lift( true ),
+	array( false, true, 'waiting', 0, array(), 1 ) );
+
+// One sent past the day's 200 waits for an Administrator; confirmed, it waits the same.
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Student_Registration_Form::HOLD_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Form::SITE_HOLD_KEY, WPCPM_Student_Registration_Form::HOLD_PER_DAY, DAY_IN_SECONDS );
+}
+
+form_submit( confirm_posted() );
+form_answered();
+$id              = form_only() ? form_only()->ID : 0;
+$token           = confirm_token_sent();
+$GLOBALS['mail'] = array();
+$answer          = confirmed( $id, $token );
+
+ck( 'one sent past the day\'s 200 is sent its link as any other, and confirmed it waits as held: nothing made, nothing sent',
+	array( '' !== $token, $answer, reg_state( $id ), in_array( WPCPM_Student_Registration_Process::SIGNAL_HELD, WPCPM_Student_Registration::signals_of( get_post( $id ) ), true ), $GLOBALS['enr_inserts'], mail_log() ),
+	array( true, true, 'waiting', true, array(), array() ) );
+
+echo "\n--- An unconfirmed registration is nobody's ---\n";
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$unconfirmed = form_only() ? form_only()->ID : 0;
+$hash        = WPCPM_Student_Registration::email_hash( 'pad@example.org' );
+$holders     = array();
+
+foreach ( array( 'site' => array( true, false ), 'frozen' => array( false, true ), 'off' => array( false, false ) ) as $mode => $pair ) {
+	$GLOBALS['settings']['people_on_site'] = $pair[0];
+	record_freeze( $pair[1] );
+	$holders[ $mode ] = WPCPM_Student_Registration::held_for( $hash, PHP_INT_MAX );
+}
+
+record_freeze( false );
+$GLOBALS['settings']['people_on_site'] = true;
+
+ck( 'held_for() passes over an unconfirmed registration, in site mode, frozen and with the setting off',
+	$holders,
+	array( 'site' => null, 'frozen' => null, 'off' => null ) );
+ck( 'the process, the switch\'s path and the sender of the move\'s emails take none: process() skips it, to_enrollment() refuses it, announce_switched() refuses it, and nothing is written',
+	array(
+		WPCPM_Student_Registration_Process::process( $unconfirmed, null, $T ),
+		is_wp_error( WPCPM_Student_Registration_Process::to_enrollment( $unconfirmed, array( 'now' => $T ) ) ) ? WPCPM_Student_Registration_Process::to_enrollment( $unconfirmed, array( 'now' => $T ) )->get_error_code() : 'taken',
+		switched( $unconfirmed ),
+		reg_state( $unconfirmed ),
+		$GLOBALS['enr_inserts'],
+	),
+	array( 'skipped', 'wpcpm_sreg_state', 'wpcpm_sreg_state', 'unconfirmed', array() ) );
+
+$GLOBALS['mail'] = array();
+$run             = WPCPM_Student_Registration_Process::run_hourly( time() );
+
+ck( 'the hourly run in site mode tries none, counts none and tells none',
+	array( $run['tried'], $run['waiting'], $run['settled'], $GLOBALS['mail'], reg_state( $unconfirmed ) ),
+	array( 0, 0, 0, array(), 'unconfirmed' ) );
+
+record_freeze();
+$step_two = WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_WAITING ), 0, 'ASC', WPCPM_Student_Registration_Process::SIGNAL_HELD );
+$silent   = WPCPM_Student_Registration_Process::to_enrollment( $unconfirmed, array( 'now' => $T, 'notify' => false ) );
+record_freeze( false );
+
+$switch_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php' );
+
+ck( 'the switch\'s second step asks the registrations at waiting alone, those held left out (read off its source)',
+	1 === preg_match( "/WPCPM_Student_Registration::in_states\\(\\s*array\\(\\s*WPCPM_Student_Registration::STATE_WAITING\\s*\\),\\s*0,\\s*'ASC',\\s*WPCPM_Student_Registration_Process::SIGNAL_HELD\\s*\\)/", form_method_body( $switch_src, 'arrivals' ) ),
+	true );
+ck( '   and that question lists no unconfirmed registration, and the switch\'s path refuses one put to it, writing nothing',
+	array( $step_two, is_wp_error( $silent ) ? $silent->get_error_code() : $silent, $GLOBALS['enr_inserts'], reg_state( $unconfirmed ) ),
+	array( array(), 'wpcpm_sreg_state', array(), 'unconfirmed' ) );
+
+// One stored before this freeze, as one of an earlier sitting, and never confirmed: still nobody's.
+$earlier = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'earlier@example.org' ) ), 'unconfirmed', array(), $consent );
+freeze_an_hour_ago();
+$owed_frozen = WPCPM_People_Guard::owed()['registrations'];
+record_freeze( false );
+
+ck( 'the guard\'s count of what is owed counts no unconfirmed registration, frozen or not, whenever it arrived',
+	array( reg_state( $earlier ), $owed_frozen, WPCPM_People_Guard::owed()['registrations'] ),
+	array( 'unconfirmed', 0, 0 ) );
+
+// Stored unconfirmed during an earlier sitting, its link opened during this one: it arrives when it is confirmed, so
+// it is no debt of before the freeze, and the switch's second step takes it as one of the freeze.
+confirm_world( 'frozen' );
+form_submit( confirm_posted() );
+form_answered();
+$id    = form_only() ? form_only()->ID : 0;
+$token = confirm_token_sent();
+freeze_an_hour_ago();
+$arrived_before = strtotime( get_post( $id )->post_date_gmt . ' UTC' ) < time() - HOUR_IN_SECONDS;
+$opened_now     = confirmed( $id, $token );
+
+ck( 'one stored in an earlier sitting and confirmed during this freeze: it waits, its post dated when it was confirmed, owed to nobody, and the second step takes it',
+	array( $arrived_before, $opened_now, reg_state( $id ), abs( (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) - time() ) < 5, WPCPM_People_Guard::owed()['registrations'], array_map( static function ( $post ) { return (int) $post->ID; }, WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_WAITING ), 0, 'ASC', WPCPM_Student_Registration_Process::SIGNAL_HELD ) ) ),
+	array( true, true, 'waiting', true, 0, array( $id ) ) );
+record_freeze( false );
+
+// The Registrations tab draws and counts it nowhere.
+tab_world();
+$GLOBALS['settings']['people_on_site'] = true;
+$GLOBALS['enr']                        = array();
+tab_reg( 'waiting', array( 'email' => 'wait@example.org' ) );
+tab_reg( 'written', array( 'email' => 'done@example.org' ), array( 'enrollment' => 'enrSITE0000000005' ) );
+$tab_before = array();
+
+foreach ( array( 'all', 'waiting', 'failed', 'spam' ) as $view ) {
+	$tab_before[ $view ] = tab_html( array( WPCPM_Student_Registrations_Tab::VIEW_ARG => $view ) );
+}
+
+$hidden    = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'hidden@example.org' ) ), 'unconfirmed', array(), $tab_consent );
+$tab_after = array();
+
+foreach ( array( 'all', 'waiting', 'failed', 'spam' ) as $view ) {
+	$tab_after[ $view ] = tab_html( array( WPCPM_Student_Registrations_Tab::VIEW_ARG => $view ) );
+}
+
+$none_yet = 'Not confirmed yet <span class="count">(0)</span>';
+$one_yet  = 'Not confirmed yet <span class="count">(1)</span>';
+$as_none  = array_map(
+	static function ( $html ) use ( $one_yet, $none_yet ) {
+		return str_replace( $one_yet, $none_yet, $html );
+	},
+	$tab_after
+);
+
+ck( 'the Registrations tab draws an unconfirmed registration in no other view and counts it in no other state: each view is drawn byte for byte as without it, but for the count of Not confirmed yet',
+	array( WPCPM_Student_Registration::state_of( WPCPM_Student_Registration::registration( $hidden ) ), $as_none === $tab_before, substr_count( implode( '', $tab_before ), $none_yet ), substr_count( implode( '', $tab_after ), $one_yet ), substr_count( implode( '', $tab_after ), 'id="wpcpm-sreg-' . $hidden . '"' ) ),
+	array( 'unconfirmed', true, 4, 4, 0 ) );
+
+// A second registration of the address, confirmed, makes the enrollment; the first stays as it was.
+confirm_world( 'site' );
+$first = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'pad@example.org' ) ), 'unconfirmed', array(), $consent );
+form_submit( confirm_posted() );
+form_answered();
+$later = newest_reg() ? newest_reg()->ID : 0;
+
+ck( 'an unconfirmed registration holds no address: a second one of the address, its link sent and followed, makes the enrollment, and the first stays unconfirmed, filed under nothing',
+	array( $first !== $later, mail_log(), confirmed( $later, confirm_token_sent() ), reg_state( $later ), count( $GLOBALS['enr_inserts'] ), reg_state( $first ), get_post_meta( $later, WPCPM_Student_Registration::META_FIRST, true ) ),
+	array( true, array( 'student-registration-confirm to pad@example.org' ), true, 'written', 1, 'unconfirmed', '' ) );
+
+echo "\n--- One link at a time for an address, and the mail ceiling ---\n";
+
+confirm_world( 'site' );
+$one = form_submit( confirm_posted() );
+form_answered();
+$one_id = newest_reg() ? newest_reg()->ID : 0;
+$two    = form_submit( confirm_posted( 'PAD@example.org', 'Pad Again' ) );
+form_answered();
+$two_id = newest_reg() ? newest_reg()->ID : 0;
+
+ck( 'two registrations of one address while the first link works: one confirmation email; the second stored unconfirmed with no link of its own, its email not sent; the two answers byte for byte the same',
+	array( mail_log(), reg_state( $two_id ), get_post_meta( $two_id, '_wpcpm_sreg_confirm', true ), reg_outcome( $two_id )['confirm_mail'] ?? null, array( $one['url'], $one['stash'] ) === array( $two['url'], $two['stash'] ), form_redraw( $one ) === form_redraw( $two ) ),
+	array( array( 'student-registration-confirm to pad@example.org' ), 'unconfirmed', '', 'covered', true, true ) );
+
+$first_link = get_post_meta( $one_id, '_wpcpm_sreg_confirm', true );
+update_post_meta( $one_id, '_wpcpm_sreg_confirm', array_merge( is_array( $first_link ) ? $first_link : array(), array( 'expires' => time() - 1 ) ) );
+form_submit( confirm_posted() );
+form_answered();
+$three_id = newest_reg() ? newest_reg()->ID : 0;
+$three    = confirm_token_sent();
+$kept     = array( reg_meta( $one_id ), reg_meta( $two_id ) );
+
+ck( '   once the first link has ended, the next registration of the address is sent a link of its own',
+	array( mail_log(), reg_outcome( $three_id )['confirm_mail'] ?? null ),
+	array( array( 'student-registration-confirm to pad@example.org', 'student-registration-confirm to pad@example.org' ), 'sent' ) );
+ck( '   and confirming it leaves the other two of the address as they were, to end by themselves',
+	array( confirmed( $three_id, $three ), reg_state( $one_id ), reg_state( $two_id ), array( reg_meta( $one_id ), reg_meta( $two_id ) ) === $kept ),
+	array( true, 'unconfirmed', 'unconfirmed', true ) );
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Form_Guard::claim_mail( 'another-form-mail', WPCPM_Form_Guard::MAIL_PER_DAY, 'pad@example.org' );
+}
+
+form_submit( confirm_posted() );
+form_answered();
+$id = form_only() ? form_only()->ID : 0;
+
+ck( 'the mail ceiling applies as to every email: the address\'s three a day spent by other forms, no confirmation email goes, the registration says so, and no link is kept',
+	array( $GLOBALS['mail'], reg_outcome( $id )['confirm_mail'] ?? null, reg_signals( $id ), get_post_meta( $id, '_wpcpm_sreg_confirm', true ) ),
+	array( array(), 'ceiling', array( 'mail-ceiling' ), '' ) );
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+form_submit( confirm_posted() );
+form_answered();
+$id = form_only() ? form_only()->ID : 0;
+
+ck( '   and so the site\'s day of the registration emails, spent: none goes',
+	array( $GLOBALS['mail'], reg_outcome( $id )['confirm_mail'] ?? null ),
+	array( array(), 'ceiling' ) );
+
+confirm_world( 'site' );
+$GLOBALS['mail_fails'] = true;
+form_submit( confirm_posted() );
+form_answered();
+$failed_id             = form_only() ? form_only()->ID : 0;
+$GLOBALS['mail_fails'] = false;
+form_submit( confirm_posted() );
+form_answered();
+
+ck( 'a hand-off the mail layer refuses keeps no link, so the next registration of the address is sent one',
+	array( reg_outcome( $failed_id )['confirm_mail'] ?? null, reg_signals( $failed_id ), get_post_meta( $failed_id, '_wpcpm_sreg_confirm', true ), mail_log() ),
+	array( 'failed', array( 'mail-failed' ), '', array( 'student-registration-confirm to pad@example.org' ) ) );
+
+echo "\n--- The hourly run sends a link a server could not send after its answer ---\n";
+
+confirm_world( 'frozen' );
+WPCPM_Student_Registration_Form::for_tests( false );
+form_submit( confirm_posted() );
+$on_shutdown = array( form_answered(), $GLOBALS['mail'] );
+$id          = form_only() ? form_only()->ID : 0;
+arrived_at( $id, time() - 10 * MINUTE_IN_SECONDS );
+$run   = WPCPM_Student_Registration_Process::run_hourly( time() );
+$sent  = mail_log();
+$again = WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+
+ck( 'on a server that cannot let the answer go first, nothing is sent on shutdown, and the hourly run sends the link once, frozen as the record is, answering as a frozen run answers',
+	array( $on_shutdown, $sent, mail_log(), $run, reg_state( $id ) ),
+	array(
+		array( 1, array() ),
+		array( 'student-registration-confirm to pad@example.org' ),
+		array( 'student-registration-confirm to pad@example.org' ),
+		array( 'tried' => 0, 'written' => 0, 'settled' => 0, 'waiting' => 0, 'failed' => 0, 'busy' => false, 'languages_error' => '' ),
+		'unconfirmed',
+	) );
+
+confirm_world( 'site' );
+WPCPM_Student_Registration_Form::for_tests( false );
+form_submit( confirm_posted() );
+form_answered();
+$id = form_only() ? form_only()->ID : 0;
+arrived_at( $id, time() - 73 * HOUR_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( time() );
+
+ck( '   one that arrived more than 72 hours ago is sent nothing', $GLOBALS['mail'], array() );
+
+echo "\n--- A registration put back from spam asks for its link ---\n";
+
+/** The confirming site of `confirm_world()`, with an Administrator signed in once the form is sent. */
+function confirm_admin() {
+	an_account( 9, 'Ida Admin', 'ida@example.org', array( 'administrator' ) );
+
+	$GLOBALS['uid']                 = 9;
+	$GLOBALS['manage']              = array( 9 );
+	$GLOBALS['umeta']               = array();
+	$GLOBALS['opts']['date_format'] = 'F j, Y';
+	$GLOBALS['opts']['time_format'] = 'g:i a';
+}
+
+$put_back = array();
+
+foreach ( array( 'the setting on' => 'site', 'frozen, the setting off' => 'frozen' ) as $what => $how ) {
+	confirm_world( $how );
+
+	$caught = form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ), array( 'honeypot' => 'https://spam.example.test' ) );
+	form_answered();
+
+	$id     = form_only() ? form_only()->ID : 0;
+	$before = array( $caught['outcome'], reg_state( $id ), $GLOBALS['mail'] );
+
+	confirm_admin();
+
+	$out = tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+
+	$put_back[ $what ] = array( $before, $out, reg_state( $id ), mail_log(), $GLOBALS['enr_inserts'], $GLOBALS['sent'], tab_flashed(), '' !== confirm_token_sent() );
+}
+
+ck( 'a stranger\'s form caught as spam, put back by an Administrator: unconfirmed, one link to the address, nothing made or asked, the notice says so; frozen the same',
+	$put_back,
+	array_fill_keys(
+		array( 'the setting on', 'frozen, the setting off' ),
+		array( array( 'check-email', 'spam', array() ), $back, 'unconfirmed', array( 'student-registration-confirm to pad@example.org' ), array(), array(), 'sreg-link-sent', true )
+	) );
+
+confirm_world( 'site' );
+form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ), array( 'honeypot' => 'https://spam.example.test' ) );
+form_answered();
+$id        = form_only() ? form_only()->ID : 0;
+$caught_at = time() - 5 * DAY_IN_SECONDS;
+arrived_at( $id, $caught_at );
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+$redated = abs( (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) - time() ) < 5;
+$page    = form_link_page( confirm_link_sent() );
+$press = form_press_link( page_fields( $page['html'] ) );
+
+ck( '   put back five days after it was caught, it arrives anew, the day it came kept; its link\'s page shows what it holds, and once pressed it is made as any registration is',
+	array( $redated, (int) get_post_meta( $id, '_wpcpm_sreg_sent_on', true ), false !== strpos( $page['html'], '<td>Stranger Typed</td>' ), $press['outcome'], reg_state( $id ), inserted_fields()['name'] ?? null ),
+	array( true, $caught_at, true, 'confirmed', 'written', 'Stranger Typed' ) );
+
+$notices = array();
+
+foreach ( array( 'covered', 'later', 'failed' ) as $case ) {
+	confirm_world( 'site' );
+
+	if ( 'covered' === $case ) {
+		form_submit( confirm_posted() );
+		form_answered();
+	}
+
+	form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ), array( 'honeypot' => 'https://spam.example.test' ) );
+	form_answered();
+
+	$id = newest_reg() ? newest_reg()->ID : 0;
+
+	if ( 'later' === $case ) {
+		for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+			WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+		}
+	}
+
+	$GLOBALS['mail']       = array();
+	$GLOBALS['mail_fails'] = 'failed' === $case;
+	confirm_admin();
+	tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+	$GLOBALS['mail_fails'] = false;
+
+	$notices[ $case ] = array( reg_state( $id ), reg_outcome( $id )['confirm_mail'] ?? null, tab_flashed(), WPCPM_Student_Registrations_Tab::messages()[ (string) tab_flashed() ] ?? null );
+}
+
+ck( '   a link the address holds already, the day\'s ceiling spent, and a hand-off the mail layer refuses: each put back unconfirmed, each notice saying what became of the link',
+	$notices,
+	array(
+		'covered' => array( 'unconfirmed', 'covered', 'sreg-link-covered', array( 'success', 'The registration is put back, not confirmed: the address holds a link that still works, and that link now confirms this registration, so no new link was sent.' ) ),
+		'later'   => array( 'unconfirmed', 'ceiling', 'sreg-link-later', array( 'warning', 'The registration is put back, not confirmed: its link could not be sent at this moment, and the hourly run tries again for three days.' ) ),
+		'failed'  => array( 'unconfirmed', 'failed', 'sreg-link-failed', array( 'error', 'The registration is put back, not confirmed, but the email with its link could not be sent.' ) ),
+	) );
+ck( '   and the notice of a link sent, word for word',
+	WPCPM_Student_Registrations_Tab::messages()['sreg-link-sent'] ?? null,
+	array( 'success', 'The registration is put back, not confirmed: its address is sent a link, and the registration counts once the link is followed.' ) );
+
+// A stranger's form is caught as spam two days before the person sends their own; the person's link works when an
+// Administrator puts the stranger's back.
+confirm_world( 'site' );
+form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ), array( 'honeypot' => 'https://spam.example.test', 'ip' => '203.0.113.60' ) );
+form_answered();
+$caught = newest_reg() ? newest_reg()->ID : 0;
+form_submit( confirm_posted(), array( 'ip' => '198.51.100.61' ) );
+form_answered();
+$own = newest_reg() ? newest_reg()->ID : 0;
+arrived_at( $caught, time() - 2 * DAY_IN_SECONDS );
+arrived_at( $own, time() - HOUR_IN_SECONDS );
+$link  = confirm_link_sent();
+$token = confirm_token_sent();
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $caught );
+$restored       = array( tab_flashed(), reg_state( $caught ), count( confirm_mails() ) );
+$caught_row     = unconfirmed_row( $caught );
+$caught_back    = arrived( $caught );
+$caught_sent    = (int) get_post_meta( $caught, WPCPM_Student_Registration::META_SENT_ON, true );
+$GLOBALS['uid'] = 0;
+$page           = form_link_page( $link );
+$press          = form_press_link( page_fields( $page['html'] ) );
+
+ck( 'a stranger\'s form caught two days before the person\'s own, put back while the person\'s link works: no new link, and the notice says this one cannot be confirmed; the link still opens on the person\'s answers, sent last, and its press confirms theirs, the stranger\'s left to end by itself',
+	array( $restored, WPCPM_Student_Registrations_Tab::messages()[ (string) $restored[0] ] ?? null, $page['html'], $press['outcome'], reg_state( $own ), reg_state( $caught ), inserted_fields()['name'] ?? null ),
+	array( array( 'sreg-link-superseded', 'unconfirmed', 1 ), array( 'warning', 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.' ), link_page_html( link_answers(), $own, $own, $token ), 'confirmed', 'written', 'unconfirmed', 'Pădure Înaltă' ) );
+ck( '   its row, drawn after the Restore: dated the day its form was sent, not the day it was put back, and saying a later registration replaces it and the day it is deleted',
+	array( tab_day( $caught_sent ) !== tab_day( $caught_back ), $caught_row ),
+	array( true, array( tab_day( $caught_sent ) . ' Example University', unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( $caught_back + 72 * HOUR_IN_SECONDS + 7 * DAY_IN_SECONDS ) . '.' ) ) ) );
+
+$GLOBALS['mail'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( time() + 73 * HOUR_IN_SECONDS );
+
+ck( '   and the stranger\'s is sent no link, by the next run or once the person\'s link would have ended: it stays unconfirmed, superseded, to end by itself',
+	array( reg_state( $caught ), reg_outcome( $caught )['confirm_mail'] ?? null, $GLOBALS['mail'] ),
+	array( 'unconfirmed', 'superseded', array() ) );
+
+// Put back while a later form of the address is still caught as spam: sent last counts the unconfirmed alone.
+confirm_world( 'site' );
+$first_caught   = sent_form( time() - 3 * HOUR_IN_SECONDS, 'pad@example.org', 'Stranger Typed', array( 'honeypot' => 'https://spam.example.test', 'ip' => '203.0.113.80' ) );
+$own            = sent_form( time() - 2 * HOUR_IN_SECONDS, 'pad@example.org', 'Pădure Înaltă', array( 'ip' => '198.51.100.80' ) );
+$link           = confirm_link_sent();
+$later_caught   = sent_form( time() - HOUR_IN_SECONDS, 'pad@example.org', 'Other Spam', array( 'honeypot' => 'https://spam.example.test', 'ip' => '203.0.113.81' ) );
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $first_caught );
+$flash          = tab_flashed();
+$line           = unconfirmed_row( $first_caught )[1];
+$GLOBALS['uid'] = 0;
+$page           = form_link_page( $link );
+
+ck( '   put back while a later form of the address is still caught as spam: the link confirms the person\'s own, sent after this one, and the notice and the row say this one cannot be confirmed',
+	array( $flash, $line, false !== strpos( $page['html'], '<td>Pădure Înaltă</td>' ), false !== strpos( $page['html'], '<td>Stranger Typed</td>' ), reg_state( $later_caught ) ),
+	array( 'sreg-link-superseded', unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( arrived( $first_caught ) + 72 * HOUR_IN_SECONDS + 7 * DAY_IN_SECONDS ) . '.' ), true, false, 'spam' ) );
+
+echo "\n--- A registration the ceiling stopped is sent its link later, a batch at a time ---\n";
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+form_submit( confirm_posted() );
+form_answered();
+$id      = form_only() ? form_only()->ID : 0;
+$stopped = array( reg_outcome( $id )['confirm_mail'] ?? null, $GLOBALS['mail'] );
+arrived_at( $id, time() );
+
+WPCPM_Ceiling::for_tests(
+	static function () {
+		return time() + DAY_IN_SECONDS;
+	}
+);
+WPCPM_Student_Registration_Process::run_hourly( time() + DAY_IN_SECONDS );
+$next_day = array( mail_log(), reg_outcome( $id )['confirm_mail'] ?? null, reg_signals( $id ), ! empty( get_post_meta( $id, '_wpcpm_sreg_confirm', true )['hash'] ) );
+WPCPM_Student_Registration_Process::run_hourly( time() + DAY_IN_SECONDS + HOUR_IN_SECONDS );
+WPCPM_Ceiling::for_tests( null );
+
+ck( 'stopped by the day\'s ceiling, no link went; the next day\'s run, within its 72 hours, sends it once and takes the ceiling\'s signal off; the run after sends nothing more',
+	array( $stopped, $next_day, count( confirm_mails() ) ),
+	array( array( 'ceiling', array() ), array( array( 'student-registration-confirm to pad@example.org' ), 'sent', array(), true ), 1 ) );
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+form_submit( confirm_posted() );
+form_answered();
+$id = form_only() ? form_only()->ID : 0;
+arrived_at( $id, time() );
+
+WPCPM_Ceiling::for_tests(
+	static function () {
+		return time() + 73 * HOUR_IN_SECONDS;
+	}
+);
+WPCPM_Student_Registration_Process::run_hourly( time() + 73 * HOUR_IN_SECONDS );
+WPCPM_Ceiling::for_tests( null );
+
+ck( '   one the ceiling stopped is sent nothing once its 72 hours are past', array( $GLOBALS['mail'], reg_outcome( $id )['confirm_mail'] ?? null ), array( array(), 'ceiling' ) );
+
+confirm_world( 'site' );
+$GLOBALS['mail_fails'] = true;
+form_submit( confirm_posted() );
+form_answered();
+$refused               = form_only() ? form_only()->ID : 0;
+$GLOBALS['mail_fails'] = false;
+arrived_at( $refused, time() );
+$GLOBALS['mail'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+$after_refused = array( $GLOBALS['mail'], reg_outcome( $refused )['confirm_mail'] ?? null );
+
+confirm_world( 'site' );
+form_submit( confirm_posted( 'pad@example.org', 'Stranger Typed' ) );
+form_answered();
+$linked = newest_reg() ? newest_reg()->ID : 0;
+form_submit( confirm_posted() );
+form_answered();
+$covered = newest_reg() ? newest_reg()->ID : 0;
+arrived_at( $linked, time() - 72 * HOUR_IN_SECONDS - 1 );
+update_post_meta( $linked, WPCPM_Student_Registration::META_CONFIRM, array_merge( (array) get_post_meta( $linked, WPCPM_Student_Registration::META_CONFIRM, true ), array( 'sent' => time() - 72 * HOUR_IN_SECONDS - 1, 'expires' => time() - 1 ) ) );
+arrived_at( $covered, time() - 60 * HOUR_IN_SECONDS );
+$GLOBALS['mail'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() );
+
+ck( '   but one whose link the mail layer refused, and one a working link covered whose link has since ended, are sent nothing by the next run, though within their 72 hours',
+	array( $after_refused, array( $GLOBALS['mail'], reg_outcome( $covered )['confirm_mail'] ?? null ) ),
+	array( array( array(), 'failed' ), array( array(), 'covered' ) ) );
+
+/** An unconfirmed registration of an address, stored as the form stores one, arrived now; with a link sent already, or owed one. */
+function unconfirmed_reg( $email, $linked ) {
+	global $consent;
+
+	$id = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), $consent );
+
+	arrived_at( $id, time() );
+
+	if ( $linked ) {
+		update_post_meta( $id, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', $email ), 'sent' => time(), 'expires' => time() + 72 * HOUR_IN_SECONDS ) );
+		update_post_meta( $id, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'sent' ) );
+	}
+
+	return $id;
+}
+
+/** The queries of the unconfirmed registrations a run read: those that name the state, and no one address; how many each reads, from where, and in which order of their dates. */
+function unconfirmed_sweeps( array $asked ) {
+	$sweeps = array();
+
+	foreach ( $asked as $query ) {
+		$clauses = isset( $query['meta_query'] ) ? (array) $query['meta_query'] : array();
+		$state   = false;
+		$address = false;
+
+		foreach ( $clauses as $clause ) {
+			$state   = $state || ( is_array( $clause ) && WPCPM_Student_Registration::META_STATE === ( $clause['key'] ?? '' ) && in_array( 'unconfirmed', (array) ( $clause['value'] ?? array() ), true ) );
+			$address = $address || ( is_array( $clause ) && WPCPM_Student_Registration::META_EMAIL === ( $clause['key'] ?? '' ) );
+		}
+
+		if ( $state && ! $address ) {
+			$sweeps[] = array( $query['numberposts'] ?? ( $query['posts_per_page'] ?? null ), $query['offset'] ?? 0, $query['orderby']['date'] ?? null );
+		}
+	}
+
+	return $sweeps;
+}
+
+confirm_world( 'site' );
+
+for ( $i = 1; $i <= WPCPM_Student_Registration_Process::OWED_BATCH + 5; $i++ ) {
+	unconfirmed_reg( 'batch' . $i . '@example.org', false );
+}
+
+$GLOBALS['posts_asked'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() );
+$asked = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+$first_run = count( confirm_mails() );
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+
+ck( 'thirty owed their link: the hourly run sends 25, reading the unconfirmed 25 at a time and never all at once, and the next run the other five',
+	array( $first_run, count( confirm_mails() ) - $first_run, array_values( array_unique( array_column( unconfirmed_sweeps( $asked ), 0 ) ) ) ),
+	array( 25, 5, array( 25 ) ) );
+
+confirm_world( 'site' );
+$owed = unconfirmed_reg( 'owed@example.org', false );
+
+for ( $i = 1; $i <= WPCPM_Student_Registration_Process::OWED_BATCH; $i++ ) {
+	unconfirmed_reg( 'linked' . $i . '@example.org', true );
+}
+
+$GLOBALS['posts_asked'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() );
+$asked = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+
+ck( '   one owed its link behind a full batch of newer ones sent theirs: the run reads the next batch and sends it; the purge then reads one batch, oldest first, and stops at the first, too recent to be past its days',
+	array( mail_log(), unconfirmed_sweeps( $asked ) ),
+	array( array( 'student-registration-confirm to owed@example.org' ), array( array( 25, 0, 'DESC' ), array( 25, 25, 'DESC' ), array( 25, 0, 'ASC' ) ) ) );
+
+confirm_world( 'site' );
+
+for ( $i = 1; $i <= 2; $i++ ) {
+	unconfirmed_reg( 'recent' . $i . '@example.org', false );
+}
+
+for ( $i = 1; $i <= WPCPM_Student_Registration_Process::OWED_BATCH + 5; $i++ ) {
+	arrived_at( unconfirmed_reg( 'older' . $i . '@example.org', false ), time() - 80 * HOUR_IN_SECONDS );
+}
+
+$GLOBALS['posts_asked'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() );
+$asked = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+
+ck( '   two owed their link before thirty that arrived more than 72 hours ago: the run sends the two and reads no batch past the first older one; the purge reads one batch and stops at its first',
+	array( count( confirm_mails() ), unconfirmed_sweeps( $asked ) ),
+	array( 2, array( array( 25, 0, 'DESC' ), array( 25, 0, 'ASC' ) ) ) );
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+$GLOBALS['mail_dies'] = true;
+$died                 = false;
+
+try {
+	form_answered();
+} catch ( WPCPM_Test_Mail_Died $e ) {
+	$died = true;
+}
+
+$GLOBALS['mail_dies'] = false;
+$cut                  = form_only() ? form_only()->ID : 0;
+$cut_link             = get_post_meta( $cut, '_wpcpm_sreg_confirm', true );
+form_submit( confirm_posted( 'pad@example.org', 'Pad Again' ) );
+form_answered();
+$again = newest_reg() ? newest_reg()->ID : 0;
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+
+ck( 'a send cut short after its link was made leaves that link unsent, covering nothing: the next form from the address is sent its own link, and the one cut short is sent nothing, then or by the next run',
+	array( $died, is_array( $cut_link ) && ! empty( $cut_link['hash'] ), mail_log(), reg_outcome( $again )['confirm_mail'] ?? null, reg_outcome( $cut )['confirm_mail'] ?? null ),
+	array( true, true, array( 'student-registration-confirm to pad@example.org' ), 'sent', null ) );
+
+echo "\n--- Who is told what, and when ---\n";
+
+// Confirmed during the freeze, before the switch's second step: held as every registration of the freeze is, made by
+// the step with nothing sent, told by the last step.
+confirm_world( 'frozen' );
+form_submit( confirm_posted() );
+form_answered();
+$id              = form_only() ? form_only()->ID : 0;
+$token           = confirm_token_sent();
+$GLOBALS['mail'] = array();
+
+ck( 'confirmed before the second step: it waits, nothing written, asked or sent',
+	array( confirmed( $id, $token ), reg_state( $id ), $GLOBALS['enr_inserts'], $GLOBALS['sent'], $GLOBALS['mail'] ),
+	array( true, 'waiting', array(), array(), array() ) );
+
+$step = WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $T, 'notify' => false ) );
+
+ck( '   the second step makes it, from the switch, sending nothing; the last step tells the student once',
+	array( $step, $GLOBALS['enr_inserts'][0]['source'] ?? null, $GLOBALS['mail'], switched( $id ), mail_log(), switched( $id ) ),
+	array( 'enrSITE0000000001', 'switch', array(), 'sent', array( 'student-registration-received to pad@example.org' ), 'told' ) );
+
+// Confirmed after the second step ran: held the same way, made by the open site once the freeze is lifted.
+confirm_world( 'frozen' );
+form_submit( confirm_posted() );
+form_answered();
+$id              = form_only() ? form_only()->ID : 0;
+$token           = confirm_token_sent();
+$GLOBALS['mail'] = array();
+confirmed( $id, $token );
+$GLOBALS['settings']['people_on_site'] = true;
+$GLOBALS['transport_refuses']          = true;
+$GLOBALS['airtable']                   = array();
+$between                               = WPCPM_Student_Registration_Process::run_hourly( $T );
+record_freeze( false );
+$open = WPCPM_Student_Registration_Process::run_hourly( $T + HOUR_IN_SECONDS );
+
+ck( 'confirmed after the second step: it waits through the setting\'s turn; the first hourly run after the freeze is lifted makes it, from a registration, the received email and the Administrator\'s notice once each',
+	array( $between['tried'], $open['written'], reg_state( $id ), $GLOBALS['enr_inserts'][0]['source'] ?? null, mail_log(), array_column( $GLOBALS['enr_made'], 3 ), $GLOBALS['sent'] ),
+	array( 0, 1, 'written', 'registration', array( 'student-registration-received to pad@example.org' ), array( 'registration' ), array() ) );
+
+// Never confirmed: the confirmation email alone, nothing else, ever.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id = form_only() ? form_only()->ID : 0;
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+WPCPM_Student_Registration_Process::run_hourly( time() + DAY_IN_SECONDS );
+$within = reg_state( $id );
+WPCPM_Student_Registration_Process::run_hourly( $T );
+
+ck( 'never confirmed: the student is sent the confirmation email and nothing more, and no Administrator hears of it; seven days past its link\'s end the hourly run deletes it',
+	array( mail_log(), $within, reg_kept( $id ), $GLOBALS['enr_inserts'], $GLOBALS['enr_made'] ),
+	array( array( 'student-registration-confirm to pad@example.org' ), 'unconfirmed', false, array(), array() ) );
+
+echo "\n--- A half-made enrollment of a registration written the old way ---\n";
+
+/**
+ * The switch's second step killed inside the insert: the enrollment written, the registration still waiting with the
+ * key it was making as its try. Then the freeze is lifted by hand, the setting off, and Airtable answers a create.
+ */
+function half_made() {
+	global $T;
+
+	$client = site_world( false );
+
+	record_freeze();
+
+	$GLOBALS['enr_killed']  = true;
+	$GLOBALS['enr_removes'] = array();
+	$id                     = waiting_reg( site_answers() );
+
+	try {
+		WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'now' => $T, 'notify' => false ) );
+	} catch ( WPCPM_Test_Killed $e ) {
+		unset( $e );
+	}
+
+	record_freeze( false );
+
+	$GLOBALS['watch_reg'] = $id;
+
+	return array( $id, $client, isset( reg_outcome( $id )['enrollment_try'] ) ? reg_outcome( $id )['enrollment_try'] : '' );
+}
+
+list( $id, $client, $try ) = half_made();
+
+ck( 'the play: the request died inside the insert, the registration waits with its try, and the enrollment the try made is live',
+	array( reg_state( $id ), $try, empty( $GLOBALS['enr'][ $try ]['removed'] ) ),
+	array( 'waiting', 'enrSITE0000000001', true ) );
+
+$run = WPCPM_Student_Registration_Process::run_hourly( $T + HOUR_IN_SECONDS, $client );
+
+ck( 'written the old way by the hourly run: the enrollment its try made is removed by the store, the try still on the registration at that moment, then the registration written with its Students row and its try taken out, the received email once',
+	array( $run['written'], $GLOBALS['enr_removes'], ! empty( $GLOBALS['enr'][ $try ]['removed'] ), reg_state( $id ), reg_outcome( $id )['record'], array_key_exists( 'enrollment_try', reg_outcome( $id ) ), mail_log() ),
+	array( 1, array( array( $try, 0, true ) ), true, 'written', 'recSTUDENTROW0001', false, array( 'student-registration-received to pad@example.org' ) ) );
+
+// Every old path, not the row's alone: an account with the address (step 1), an older registration of the site that
+// holds it (step 2), and Students rows that have it (step 3) each file it, and each takes the try's enrollment away.
+$old_paths = array();
+
+foreach ( array( 'an account has the address', 'an older registration holds it', 'two Students rows have it' ) as $play ) {
+	list( $id, $client, $try ) = half_made();
+
+	if ( 'an account has the address' === $play ) {
+		an_account( 77, 'Pad Account', 'pad@example.org', array( 'subscriber' ) );
+	} elseif ( 'an older registration holds it' === $play ) {
+		$holder = WPCPM_Student_Registration::store( stored_answers( site_answers() ), 'waiting', array(), $consent );
+		WPCPM_Student_Registration::set_state( $holder, 'written', array( 'record' => 'recOLDERROW000001' ) );
+	} else {
+		airtable_holds( array( 'recSTUDENTROW0001', 'recSTUDENTROW0002' ) );
+	}
+
+	WPCPM_Student_Registration_Process::run_hourly( $T + HOUR_IN_SECONDS, $client );
+
+	$old_paths[ $play ] = array( reg_state( $id ), $GLOBALS['enr_removes'], ! empty( $GLOBALS['enr'][ $try ]['removed'] ), array_key_exists( 'enrollment_try', reg_outcome( $id ) ), mail_log() );
+}
+
+ck( 'filed the old way as an account or as registered already, the enrollment its try made is removed by the store first, the try still on it then, and the try taken out',
+	$old_paths,
+	array(
+		'an account has the address'     => array( 'account', array( array( 'enrSITE0000000001', 0, true ) ), true, false, array( 'student-registration-account to pad@example.org' ) ),
+		'an older registration holds it' => array( 'already', array( array( 'enrSITE0000000001', 0, true ) ), true, false, array( 'student-registration-already to pad@example.org' ) ),
+		'two Students rows have it'      => array( 'already', array( array( 'enrSITE0000000001', 0, true ) ), true, false, array( 'student-registration-already to pad@example.org' ) ),
+	) );
+
+list( $id, $client, $try ) = half_made();
+$GLOBALS['enr_remove_refuse'] = true;
+$refused                      = WPCPM_Student_Registration_Process::run_hourly( $T + HOUR_IN_SECONDS, $client );
+
+ck( 'a removal the store refuses keeps the try: the registration waits before anything is filed, its try on it, no row asked for, the reason noted, nobody told',
+	array( $refused['written'], reg_state( $id ), reg_outcome( $id )['enrollment_try'] ?? null, (int) reg_outcome( $id )['create_sent'] > 0, requests( 'POST' ), empty( $GLOBALS['enr'][ $try ]['removed'] ), reg_outcome( $id )['error'], $GLOBALS['mail'] ),
+	array( 0, 'waiting', $try, false, 0, true, 'The enrollment the site made for this registration could not be removed yet.', array() ) );
+
+$GLOBALS['enr_remove_refuse'] = false;
+$next                         = WPCPM_Student_Registration_Process::run_hourly( $T + 2 * HOUR_IN_SECONDS, $client );
+
+ck( '   and the next run asks again: the enrollment removed, then the registration written with the one row it makes, the received email once',
+	array( $next['written'], count( $GLOBALS['enr_removes'] ), ! empty( $GLOBALS['enr'][ $try ]['removed'] ), reg_state( $id ), reg_outcome( $id )['record'], requests( 'POST' ), array_key_exists( 'enrollment_try', reg_outcome( $id ) ), mail_log() ),
+	array( 1, 2, true, 'written', 'recSTUDENTROW0001', 1, false, array( 'student-registration-received to pad@example.org' ) ) );
+
+unset( $GLOBALS['watch_reg'] );
+
+$client                 = site_world( false );
+$GLOBALS['enr_removes'] = array();
+$id                     = waiting_reg( site_answers() );
+
+ck( 'a registration with no try written the old way removes nothing',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), $GLOBALS['enr_removes'] ),
+	array( 'written', array() ) );
+
+// A try whose insert the store refused made no enrollment: nothing to remove.
+$client                = site_world();
+$GLOBALS['enr_refuse'] = 'wpcpm_enr_write';
+$id                    = waiting_reg( site_answers() );
+WPCPM_Student_Registration_Process::process( $id, $client, $T );
+$GLOBALS['enr_refuse']                 = '';
+$GLOBALS['enr_removes']                = array();
+$GLOBALS['settings']['people_on_site'] = false;
+$GLOBALS['transport_refuses']          = false;
+$GLOBALS['airtable']                   = array( 'schema' => schema_answer(), 'languages' => $languages_answer, 'find_report' => api_answer( 200, array( 'records' => array() ) ), 'create' => api_answer( 200, array( 'records' => array( array( 'id' => 'recSTUDENTROW0001', 'fields' => array() ) ) ) ) );
+airtable_holds( array() );
+
+ck( 'a try whose insert was refused made no enrollment: written the old way, nothing is removed and the try is taken out',
+	array( WPCPM_Student_Registration_Process::process( $id, $client, $T ), $GLOBALS['enr_removes'], array_key_exists( 'enrollment_try', reg_outcome( $id ) ) ),
+	array( 'written', array(), false ) );
+
+echo "\n--- An unconfirmed registration ends by itself, and is counted nowhere ---\n";
+
+$keep_for = WPCPM_Student_Registration::UNCONFIRMED_KEEP_DAYS * DAY_IN_SECONDS;
+$link_for = WPCPM_Student_Registration::CONFIRM_HOURS * HOUR_IN_SECONDS;
+
+/** A day as the Registrations tab prints one. */
+function tab_day( $time ) {
+	return wp_date( 'F j, Y', (int) $time );
+}
+
+/** One registration's row on the tab's view of the unconfirmed: the date it shows and the line under its name; '' for each where it is not drawn. */
+function unconfirmed_row( $id ) {
+	$page = tab_html( array( WPCPM_Student_Registrations_Tab::VIEW_ARG => 'unconfirmed' ) );
+	$row  = 1 === preg_match( '#<li class="wpcpm-queue-item" id="wpcpm-sreg-' . (int) $id . '">.*?</li>#s', $page, $found ) ? $found[0] : '';
+
+	return array(
+		1 === preg_match( '#<p class="wpcpm-queue-age">(.*?)</p>#', $row, $age ) ? $age[1] : '',
+		1 === preg_match( '#<p class="wpcpm-sreg-outcome">(.*?)</p>#', $row, $line ) ? $line[1] : '',
+	);
+}
+
+/** The line of an unconfirmed registration's row, as the tab draws it. */
+function unconfirmed_said( $line ) {
+	return '<strong>Not confirmed yet</strong>: ' . $line;
+}
+
+/** Whether a registration is still kept. */
+function reg_kept( $id ) {
+	return null !== WPCPM_Student_Registration::registration( $id );
+}
+
+/** A registration the form stored and answered, its post dated as given; answers its ID, the highest so far. */
+function sent_form( $at, $email = 'pad@example.org', $name = 'Pădure Înaltă', array $how = array() ) {
+	form_submit( confirm_posted( $email, $name ), $how );
+	form_answered();
+
+	$id = 0;
+
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( WPCPM_Student_Registration::POST_TYPE === $post->post_type ) {
+			$id = max( $id, (int) $post->ID );
+		}
+	}
+
+	arrived_at( $id, $at );
+
+	return $id;
+}
+
+/** When a registration's link ends, as kept with it; 0 for none. */
+function link_end( $id ) {
+	$link = get_post_meta( $id, WPCPM_Student_Registration::META_CONFIRM, true );
+
+	return is_array( $link ) && isset( $link['expires'] ) ? (int) $link['expires'] : 0;
+}
+
+/** When a registration's post says it arrived, UTC. */
+function arrived( $id ) {
+	return (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' );
+}
+
+/** Whether `purge()` at one time kept a registration, and at a later one deleted it. */
+function purged_between( $id, $kept_at, $gone_at ) {
+	WPCPM_Student_Registration::purge( $kept_at );
+	$kept = reg_kept( $id );
+	WPCPM_Student_Registration::purge( $gone_at );
+
+	return array( $kept, reg_kept( $id ) );
+}
+
+foreach ( array( 'the setting on' => 'site', 'frozen, the setting off' => 'frozen' ) as $what => $how ) {
+	confirm_world( $how );
+
+	$named = array();
+
+	foreach ( WPCPM_Student_Registrations_Tab::views() as $slug => $view ) {
+		$named[ $slug ] = array( $view['label'], $view['states'] );
+	}
+
+	ck( $what . ': the tab\'s views, Not confirmed yet a filter of its own right after Waiting to be written, listing the unconfirmed alone',
+		$named,
+		array(
+			'all'         => array( 'All', array( 'waiting', 'failed', 'written', 'account', 'already' ) ),
+			'waiting'     => array( 'Waiting to be written', array( 'waiting' ) ),
+			'unconfirmed' => array( 'Not confirmed yet', array( 'unconfirmed' ) ),
+			'failed'      => array( 'Could not be written', array( 'failed' ) ),
+			'spam'        => array( 'Spam', array( 'spam' ) ),
+		) );
+}
+
+confirm_world( 'site' );
+$older = unconfirmed_reg( 'held@example.org', true );
+$asker = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'held@example.org' ) ), 'waiting', array(), $consent );
+
+ck( 'an unconfirmed registration of the address holds nothing against a later one: held_for() passes over it',
+	array( reg_state( $older ), WPCPM_Student_Registration::held_for( WPCPM_Student_Registration::email_hash( 'held@example.org' ), $asker ) ),
+	array( 'unconfirmed', null ) );
+
+// Three forms of one address, the site's time zone moved between the second and the third: on the site's clock the
+// third was sent first.
+confirm_world( 'site' );
+$t0   = time() - 5 * HOUR_IN_SECONDS;
+$tok  = str_repeat( 'a1', 32 );
+$p    = unconfirmed_reg( 'pad@example.org', false );
+$o    = unconfirmed_reg( 'pad@example.org', false );
+$q    = unconfirmed_reg( 'pad@example.org', false );
+
+foreach ( array( array( $p, $t0, 9 ), array( $o, $t0 + HOUR_IN_SECONDS, 9 ), array( $q, $t0 + 2 * HOUR_IN_SECONDS, -5 ) ) as $row ) {
+	get_post( $row[0] )->post_date_gmt = gmdate( 'Y-m-d H:i:s', $row[1] );
+	get_post( $row[0] )->post_date     = gmdate( 'Y-m-d H:i:s', $row[1] + $row[2] * HOUR_IN_SECONDS );
+}
+
+update_post_meta( $o, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', $tok ), 'sent' => $t0 + HOUR_IN_SECONDS, 'expires' => time() + 60 * HOUR_IN_SECONDS ) );
+update_post_meta( $o, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'sent' ) );
+$shown = WPCPM_Student_Registration::link_registration( $o, $tok );
+$press = confirmed( $o, $tok );
+
+ck( 'the time zone moved between two forms of one address: the link opens on the one sent last, the highest ID, whatever the site\'s clock says, and its press confirms that one, the two before it left as they were',
+	array( null !== $shown ? (int) $shown->ID : 0, $press, reg_state( $q ), reg_state( $o ), reg_state( $p ) ),
+	array( $q, true, 'written', 'unconfirmed', 'unconfirmed' ) );
+
+// When each kind of unconfirmed registration ends, and the purge seven days after.
+$ends = array();
+
+confirm_world( 'site' );
+$id                   = sent_form( time() );
+$ends['its own link'] = array( link_end( $id ) > 0, purged_between( $id, link_end( $id ) + $keep_for - 1, link_end( $id ) + $keep_for + 1 ) );
+
+confirm_world( 'site' );
+sent_form( time() - 10 * HOUR_IN_SECONDS );
+$id                                 = sent_form( time() );
+$ends['covered by another\'s link'] = array( reg_outcome( $id )['confirm_mail'] ?? null, purged_between( $id, arrived( $id ) + $link_for + $keep_for - 1, arrived( $id ) + $link_for + $keep_for + 1 ) );
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+$id                                  = sent_form( time() );
+$ends['stopped by the mail ceiling'] = array( reg_outcome( $id )['confirm_mail'] ?? null, purged_between( $id, arrived( $id ) + $link_for + $keep_for - 1, arrived( $id ) + $link_for + $keep_for + 1 ) );
+
+confirm_world( 'site' );
+$GLOBALS['mail_fails']          = true;
+$id                             = sent_form( time() );
+$GLOBALS['mail_fails']          = false;
+$ends['its link could not go'] = array( reg_outcome( $id )['confirm_mail'] ?? null, purged_between( $id, arrived( $id ) + $link_for + $keep_for - 1, arrived( $id ) + $link_for + $keep_for + 1 ) );
+
+ck( 'an unconfirmed registration ends at its own link\'s end, or with none at its arrival and 72 hours, and purge() deletes it seven days after: kept a second before, gone a second past',
+	$ends,
+	array(
+		'its own link'                => array( true, array( true, false ) ),
+		'covered by another\'s link'  => array( 'covered', array( true, false ) ),
+		'stopped by the mail ceiling' => array( 'ceiling', array( true, false ) ),
+		'its link could not go'       => array( 'failed', array( true, false ) ),
+	) );
+
+// Stopped by the ceiling, then sent its link ten hours later, within its 72 hours: it ends when that link ends.
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+$id = sent_form( time() - 10 * HOUR_IN_SECONDS );
+WPCPM_Ceiling::for_tests(
+	static function () {
+		return time() + DAY_IN_SECONDS;
+	}
+);
+$later = WPCPM_Student_Registration_Process::send_confirmation( $id );
+WPCPM_Ceiling::for_tests( null );
+
+ck( '   one the ceiling stopped and then sent its link ends when that link ends, not 72 hours after it arrived',
+	array( $later, abs( link_end( $id ) - arrived( $id ) - 10 * HOUR_IN_SECONDS - $link_for ) < 5, purged_between( $id, link_end( $id ) + $keep_for - 1, link_end( $id ) + $keep_for + 1 ) ),
+	array( 'sent', true, array( true, false ) ) );
+
+// Caught as spam a month ago and put back today, its link not sent: its 72 hours run from the Restore.
+confirm_world( 'site' );
+$id = sent_form( time() - 30 * DAY_IN_SECONDS, 'pad@example.org', 'Stranger Typed', array( 'honeypot' => 'https://spam.example.test' ) );
+confirm_admin();
+$GLOBALS['mail_fails'] = true;
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+$GLOBALS['mail_fails'] = false;
+$restored_at           = arrived( $id );
+
+ck( '   one put back from spam ends 72 hours after the Restore, not after the day its form was sent',
+	array( reg_state( $id ), abs( $restored_at - time() ) < 5, (int) get_post_meta( $id, WPCPM_Student_Registration::META_SENT_ON, true ) < time() - 29 * DAY_IN_SECONDS, purged_between( $id, $restored_at + $link_for + $keep_for - 1, $restored_at + $link_for + $keep_for + 1 ) ),
+	array( 'unconfirmed', true, true, array( true, false ) ) );
+
+// A link that confirmed a later registration of its address: the used hash it keeps holds back no purge, and the
+// registration it confirmed, and one confirmed by its own link, are never deleted by this rule.
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days']     = 0;
+$GLOBALS['settings']['application_rejected_days'] = 0;
+$user  = sent_form( time() - HOUR_IN_SECONDS );
+$token = confirm_token_sent();
+$later = sent_form( time() );
+$press = confirmed( $user, $token );
+$own   = sent_form( time(), 'own@example.org', 'Own Link' );
+$mine  = confirmed( $own, confirm_token_sent() );
+$wait  = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'wait@example.org' ) ), 'waiting', array(), $consent );
+arrived_at( $wait, time() - 400 * DAY_IN_SECONDS );
+$used = get_post_meta( $user, WPCPM_Student_Registration::META_CONFIRM, true );
+
+ck( '   a link used to confirm a later form of its address: its registration, unconfirmed, keeps the used hash and is deleted seven days after the link\'s end all the same',
+	array( $press, reg_state( $user ), reg_state( $later ), is_array( $used ) && isset( $used['used'] ) && ! isset( $used['hash'] ), purged_between( $user, link_end( $user ) + $keep_for - 1, link_end( $user ) + $keep_for + 1 ) ),
+	array( true, 'unconfirmed', 'written', true, array( true, false ) ) );
+
+WPCPM_Student_Registration::purge( time() + 4000 * DAY_IN_SECONDS );
+
+ck( '   and a confirmed registration of any age, its link used or another\'s, and a waiting one of any age, are never deleted by it',
+	array( $mine, reg_kept( $later ), reg_kept( $own ), reg_state( $own ), reg_kept( $wait ) ),
+	array( true, true, true, 'written', true ) );
+
+// The retention settings at 0 keep every other kind for ever; an unconfirmed registration past its seven days goes all the same.
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days']     = 0;
+$GLOBALS['settings']['application_rejected_days'] = 0;
+$gone    = unconfirmed_reg( 'gone@example.org', true );
+$spam    = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'spam@example.org' ) ), 'spam', array(), $consent );
+$written = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'done@example.org' ) ), 'waiting', array(), $consent );
+WPCPM_Student_Registration::set_state( $written, 'written', array( 'enrollment' => 'enrSITE0000000009' ) );
+$waiting = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'wait@example.org' ) ), 'waiting', array(), $consent );
+
+foreach ( array( $spam, $written, $waiting ) as $aged ) {
+	arrived_at( $aged, time() - 4000 * DAY_IN_SECONDS );
+	update_post_meta( $aged, WPCPM_Student_Registration::META_QUEUED, time() - 4000 * DAY_IN_SECONDS );
+}
+
+update_post_meta( $spam, WPCPM_Student_Registration::META_SETTLED, time() - 4000 * DAY_IN_SECONDS );
+update_post_meta( $written, WPCPM_Student_Registration::META_SETTLED, time() - 4000 * DAY_IN_SECONDS );
+$count = WPCPM_Student_Registration::purge( link_end( $gone ) + $keep_for + 1 );
+
+ck( 'with the spam and rejected days both 0, the unconfirmed registration past its seven days is still deleted, and nothing else is',
+	array( $count, reg_kept( $gone ), reg_kept( $spam ), reg_kept( $written ), reg_kept( $waiting ) ),
+	array( 1, false, true, true, true ) );
+
+confirm_world( 'site' );
+$gone = unconfirmed_reg( 'gone@example.org', true );
+$spam = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'spam@example.org' ) ), 'spam', array(), $consent );
+update_post_meta( $spam, WPCPM_Student_Registration::META_SETTLED, time() - 31 * DAY_IN_SECONDS );
+
+ck( '   with the defaults, the count purge() answers holds the unconfirmed one with the spam past its 30 days',
+	array( WPCPM_Student_Registration::purge( link_end( $gone ) + $keep_for + 1 ), reg_kept( $gone ), reg_kept( $spam ) ),
+	array( 2, false, false ) );
+
+// The purge reads the unconfirmed oldest first, a batch at a time, never all at once.
+confirm_world( 'site' );
+$batch = array();
+
+for ( $i = 1; $i <= 30; $i++ ) {
+	$batch[] = arrived_at( unconfirmed_reg( 'old' . $i . '@example.org', false ), time() - 20 * DAY_IN_SECONDS );
+}
+
+$GLOBALS['posts_asked'] = array();
+$count                  = WPCPM_Student_Registration::purge();
+$asked                  = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+
+ck( 'thirty unconfirmed registrations past their seven days: one purge deletes the thirty, reading them 25 at a time, oldest first',
+	array( $count, count( array_filter( array_map( 'reg_kept', $batch ) ) ), unconfirmed_sweeps( $asked ) ),
+	array( 30, 0, array( array( 25, 0, 'ASC' ), array( 25, 0, 'ASC' ), array( 1, 0, 'DESC' ), array( 1, 0, 'DESC' ) ) ) );
+
+confirm_world( 'site' );
+$batch = array();
+
+for ( $i = 1; $i <= 25; $i++ ) {
+	$late = arrived_at( unconfirmed_reg( 'late' . $i . '@example.org', false ), time() - $keep_for - 100 * HOUR_IN_SECONDS );
+	update_post_meta( $late, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'late' . $i ), 'sent' => time() - $keep_for - 28 * HOUR_IN_SECONDS, 'expires' => time() - $keep_for + 44 * HOUR_IN_SECONDS ) );
+	update_post_meta( $late, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'sent' ) );
+	$batch[] = $late;
+}
+
+$past                   = arrived_at( unconfirmed_reg( 'past@example.org', false ), time() - $keep_for - 99 * HOUR_IN_SECONDS );
+$recent                 = unconfirmed_reg( 'recent@example.org', false );
+$GLOBALS['posts_asked'] = array();
+$count                  = WPCPM_Student_Registration::purge();
+$asked                  = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+
+ck( '   25 old ones whose links were sent late and still count their days, then one past them: the next batch reads past those kept, deletes that one, and stops at the first that arrived too lately to be past its days',
+	array( $count, count( array_filter( array_map( 'reg_kept', $batch ) ) ), reg_kept( $past ), reg_kept( $recent ), unconfirmed_sweeps( $asked ) ),
+	array( 1, 25, false, true, array( array( 25, 0, 'ASC' ), array( 25, 25, 'ASC' ) ) ) );
+
+// What each row says will happen to it: the two covered cases from one address. Sent in this order: a stranger's form
+// caught as spam (put back later), the person's own with its link, and a form sent again, covered.
+confirm_world( 'site' );
+$caught_at = time() - 2 * DAY_IN_SECONDS;
+$stranger  = sent_form( $caught_at, 'pad@example.org', 'Stranger Typed', array( 'honeypot' => 'https://spam.example.test', 'ip' => '203.0.113.70' ) );
+$linked    = sent_form( time() - 2 * HOUR_IN_SECONDS, 'pad@example.org', 'Pădure Înaltă', array( 'ip' => '198.51.100.71' ) );
+$again     = sent_form( time() - HOUR_IN_SECONDS, 'pad@example.org', 'Pad Again', array( 'ip' => '198.51.100.72' ) );
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $stranger );
+$flash = tab_flashed();
+$back  = arrived( $stranger );
+
+ck( 'the rows of one address: the one sent last, covered, says the link works until it ends; the one that holds the link and the one put back say a later registration replaces it, each with the day it is deleted',
+	array( $flash, reg_outcome( $again )['confirm_mail'] ?? null, unconfirmed_row( $again )[1], unconfirmed_row( $linked )[1], unconfirmed_row( $stranger )[1] ),
+	array(
+		'sreg-link-superseded',
+		'covered',
+		unconfirmed_said( 'The link works until ' . tab_day( link_end( $linked ) ) . '.' ),
+		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( link_end( $linked ) + $keep_for ) . '.' ),
+		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( $back + $link_for + $keep_for ) . '.' ),
+	) );
+ck( '   each row dated when its form was sent: the one put back by the day it came, not the day of its Restore',
+	array( unconfirmed_row( $stranger )[0], unconfirmed_row( $again )[0] ),
+	array( tab_day( $caught_at ) . ' Example University', tab_day( arrived( $again ) ) . ' Example University' ) );
+
+$draw = tab_html( array( WPCPM_Student_Registrations_Tab::VIEW_ARG => 'unconfirmed' ) );
+
+ck( '   listed under Not confirmed yet alone, newest first, with no press',
+	array( preg_match_all( '#<li class="wpcpm-queue-item" id="wpcpm-sreg-(\d+)">#', $draw, $found ) ? array_map( 'intval', $found[1] ) : array(), substr_count( $draw, '<form' ), false !== strpos( $draw, 'Not confirmed yet <span class="count">(3)</span>' ) ),
+	array( array( $stranger, $again, $linked ), 0, true ) );
+
+// Its link's three days past.
+$ended_at = time() - HOUR_IN_SECONDS;
+arrived_at( $linked, $ended_at - $link_for );
+update_post_meta( $linked, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'ended' ), 'sent' => $ended_at - $link_for, 'expires' => $ended_at ) );
+
+ck( '   once its link has ended a row says when, and the day it is deleted',
+	unconfirmed_row( $linked )[1],
+	unconfirmed_said( 'The link ended on ' . tab_day( $ended_at ) . '; this registration is deleted on ' . tab_day( $ended_at + $keep_for ) . '.' ) );
+
+// The covering link ended before the covered one's own 72 hours: what would have confirmed it is gone.
+confirm_world( 'site' );
+$holder   = sent_form( time() - 70 * HOUR_IN_SECONDS );
+$covered  = sent_form( time() - 20 * HOUR_IN_SECONDS, 'pad@example.org', 'Pad Again', array( 'ip' => '198.51.100.73' ) );
+$ended_at = time() - HOUR_IN_SECONDS;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, array_merge( (array) get_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, true ), array( 'expires' => $ended_at ) ) );
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered', 'covered_until' => $ended_at ) );
+confirm_admin();
+
+ck( '   covered by a link that has since ended, within its own 72 hours: the link ended on that link\'s day, and it is deleted seven days after its own',
+	array( reg_outcome( $covered )['confirm_mail'] ?? null, unconfirmed_row( $covered )[1] ),
+	array( 'covered', unconfirmed_said( 'The link ended on ' . tab_day( $ended_at ) . '; this registration is deleted on ' . tab_day( arrived( $covered ) + $link_for + $keep_for ) . '.' ) ) );
+
+// Past its own 72 hours, but the address's registration sent last while an older one's link, sent late, still works:
+// that link confirms it.
+confirm_world( 'site' );
+$late_link = unconfirmed_reg( 'pad@example.org', true );
+$past_own  = arrived_at( unconfirmed_reg( 'pad@example.org', false ), time() - $link_for - HOUR_IN_SECONDS );
+update_post_meta( $past_own, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered' ) );
+confirm_admin();
+
+ck( '   past its own 72 hours but sent last while a link of the address works: the link works until it ends, since it confirms this one',
+	array( unconfirmed_row( $past_own )[1], unconfirmed_row( $late_link )[1] ),
+	array(
+		unconfirmed_said( 'The link works until ' . tab_day( link_end( $late_link ) ) . '.' ),
+		unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( link_end( $late_link ) + $keep_for ) . '.' ),
+	) );
+
+$lines = array();
+
+confirm_world( 'site' );
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+}
+
+$id         = sent_form( time() - 5 * HOUR_IN_SECONDS );
+$ceiling_at = arrived( $id );
+confirm_admin();
+$lines['stopped by the mail ceiling'] = unconfirmed_row( $id )[1];
+
+confirm_world( 'site' );
+$GLOBALS['mail_fails'] = true;
+$id                    = sent_form( time() - 5 * HOUR_IN_SECONDS );
+$GLOBALS['mail_fails'] = false;
+$failed_at             = arrived( $id );
+confirm_admin();
+$lines['its link could not go'] = unconfirmed_row( $id )[1];
+
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+$GLOBALS['mail_dies']   = true;
+$lines['the send died'] = 'lived';
+
+try {
+	form_answered();
+} catch ( WPCPM_Test_Mail_Died $e ) {
+	$lines['the send died'] = 'died';
+}
+
+$GLOBALS['mail_dies'] = false;
+$id                   = form_only() ? form_only()->ID : 0;
+arrived_at( $id, time() - 5 * HOUR_IN_SECONDS );
+$died_end = link_end( $id );
+confirm_admin();
+$lines['the send died'] .= ': ' . unconfirmed_row( $id )[1];
+
+ck( '   the ceiling\'s says the hourly run tries again until its 72 hours end; one whose link could not go, or whose send died with nothing kept, says it cannot be confirmed, when it is deleted, and that the student can send the form again',
+	$lines,
+	array(
+		'stopped by the mail ceiling' => unconfirmed_said( 'Its link is not sent yet; the hourly run tries again until ' . tab_day( $ceiling_at + $link_for ) . '.' ),
+		'its link could not go'       => unconfirmed_said( 'Its link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $failed_at + $link_for + $keep_for ) . '. The student can send the form again.' ),
+		'the send died'               => 'died: ' . unconfirmed_said( 'Its link could not be sent, so this registration cannot be confirmed. It is deleted on ' . tab_day( $died_end + $keep_for ) . '. The student can send the form again.' ),
+	) );
+
+confirm_world( 'off' );
+$GLOBALS['posts_asked'] = array();
+WPCPM_Student_Registration::purge( time() + 4000 * DAY_IN_SECONDS );
+$asked = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+
+ck( 'off and not frozen: the tab keeps its four views, and purge() asks for no unconfirmed registration',
+	array( array_keys( WPCPM_Student_Registrations_Tab::views() ), unconfirmed_sweeps( $asked ) ),
+	array( array( 'all', 'waiting', 'failed', 'spam' ), array() ) );
+
+$GLOBALS['settings']['people_on_site'] = false;
+WPCPM_Student_Registration_Form::for_tests( 'form_finish_answer' );
+record_freeze( false );
+
+
+// An older registration never receives a link once another unconfirmed form replaces it.
+function fill_confirmation_ceiling() {
+	for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+		WPCPM_Ceiling::claim( WPCPM_Student_Registration_Process::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, DAY_IN_SECONDS );
+	}
+}
+function replaced_row( $id ) {
+	return unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( arrived( $id ) + 72 * HOUR_IN_SECONDS + 7 * DAY_IN_SECONDS ) . '.' );
+}
+foreach ( array( 'failed later form', 'ended later form', 'full ceiling' ) as $case ) {
+	confirm_world( 'site' );
+	$older = sent_form( time() - 30 * DAY_IN_SECONDS, 'pad@example.org', 'Pad Earlier', array( 'honeypot' => 'https://spam.example.org' ) );
+	$GLOBALS['mail_fails'] = true;
+	$later = sent_form( time() - ( 'ended later form' === $case ? 20 * DAY_IN_SECONDS : 2 * HOUR_IN_SECONDS ) );
+	$GLOBALS['mail_fails'] = false;
+	if ( 'full ceiling' === $case ) {
+		fill_confirmation_ceiling();
+	}
+	confirm_admin();
+	$GLOBALS['mail'] = array();
+	tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $older );
+	ck( 'Restore with ' . $case . ': the earlier form is superseded, no email or token, and the row says replaced',
+		array( tab_flashed(), reg_outcome( $older )['confirm_mail'] ?? '', count( confirm_mails() ), get_post_meta( $older, WPCPM_Student_Registration::META_CONFIRM, true ), unconfirmed_row( $older )[1] ),
+		array( 'sreg-link-superseded', 'superseded', 0, '', replaced_row( $older ) ) );
+	if ( 'ended later form' === $case ) {
+		$n = WPCPM_Student_Registration::purge();
+		ck( 'the ended later form is purged and the restored one holds no link that could change targets',
+			array( $n, reg_kept( $later ), reg_kept( $older ), link_end( $older ), count( confirm_mails() ) ),
+			array( 1, false, true, 0, 0 ) );
+	}
+	WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+	WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+	WPCPM_Ceiling::for_tests( null );
+	ck( 'the hourly retry after Restore with ' . $case . ' never sends the replaced form a link',
+		array( count( confirm_mails() ), reg_outcome( $older )['confirm_mail'] ?? '', link_end( $older ) ),
+		array( 0, 'superseded', 0 ) );
+}
+
+// A ceiling retry and a busy retry reach the same decision without Restore.
+foreach ( array( 'ceiling', 'busy' ) as $case ) {
+	confirm_world( 'site' );
+	if ( 'ceiling' === $case ) {
+		fill_confirmation_ceiling();
+	} else {
+		$lock = WPCPM_Student_Registration::lock_name( 'pad@example.org' );
+		$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	}
+	$older = sent_form( time() - 3 * HOUR_IN_SECONDS );
+	if ( 'busy' === $case ) {
+		WPCPM_Lock::release( $lock, $held );
+	}
+	WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+	$GLOBALS['mail_fails'] = true;
+	sent_form( time() - 2 * HOUR_IN_SECONDS, 'pad@example.org', 'Pad Later' );
+	$GLOBALS['mail_fails'] = false;
+	$GLOBALS['mail'] = array();
+	WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+	WPCPM_Ceiling::for_tests( null );
+	confirm_admin();
+	ck( 'the ' . $case . ' retry records superseded and draws the replaced row without sending a link',
+		array( count( confirm_mails() ), reg_outcome( $older )['confirm_mail'] ?? '', link_end( $older ), unconfirmed_row( $older )[1] ),
+		array( 0, 'superseded', 0, replaced_row( $older ) ) );
+}
+
+// A later confirmed form holds no link against an earlier restored form.
+confirm_world( 'site' );
+$older = sent_form( time() - 3 * DAY_IN_SECONDS, 'pad@example.org', 'Pad Earlier', array( 'honeypot' => 'https://spam.example.org' ) );
+$later = sent_form( time() - 2 * DAY_IN_SECONDS );
+confirmed( $later, confirm_token_sent() );
+fill_confirmation_ceiling();
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $older );
+ck( 'a later written form leaves the restored form owed a link, with the later notice and unsent row',
+	array( tab_flashed(), unconfirmed_row( $older )[1] ),
+	array( 'sreg-link-later', unconfirmed_said( 'Its link is not sent yet; the hourly run tries again until ' . tab_day( arrived( $older ) + 72 * HOUR_IN_SECONDS ) . '.' ) ) );
+WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+$GLOBALS['mail'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+WPCPM_Ceiling::for_tests( null );
+$answer = confirmed( $older, confirm_token_sent() );
+ck( 'the next hour sends the restored form its own usable link and files it under the written form',
+	array( count( confirm_mails() ), $answer, reg_state( $older ), (int) get_post_meta( $older, WPCPM_Student_Registration::META_FIRST, true ) ),
+	array( 1, true, 'already', $later ) );
+
+confirm_world( 'site' );
+$holder = sent_form( time() - 2 * HOUR_IN_SECONDS );
+$token = confirm_token_sent();
+$later = sent_form( time() - HOUR_IN_SECONDS );
+confirmed( $holder, $token );
+confirm_admin();
+ck( 'a used link whose press confirmed a later form draws the replaced row',
+	unconfirmed_row( $holder )[1],
+	unconfirmed_said( 'A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on ' . tab_day( link_end( $holder ) + 7 * DAY_IN_SECONDS ) . '.' ) );
+
+// Covering and own deadlines remain distinct even after both have passed.
+confirm_world( 'site' );
+$at = time() - 12 * DAY_IN_SECONDS;
+$holder = arrived_at( unconfirmed_reg( 'pad@example.org', true ), $at );
+$end = $at + 72 * HOUR_IN_SECONDS;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'ended' ), 'expires' => $end ) );
+$covered = arrived_at( unconfirmed_reg( 'pad@example.org', false ), $at + 71 * HOUR_IN_SECONDS );
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered' ) );
+confirm_admin();
+ck( 'past its own end a covered row still names the covering link deadline and its own deletion day',
+	unconfirmed_row( $covered )[1],
+	unconfirmed_said( 'The link ended on ' . tab_day( $end ) . '; this registration is deleted on ' . tab_day( arrived( $covered ) + 72 * HOUR_IN_SECONDS + 7 * DAY_IN_SECONDS ) . '.' ) );
+
+foreach ( array( 'failed', 'ceiling' ) as $case ) {
+	confirm_world( 'site' );
+	if ( 'failed' === $case ) {
+		$GLOBALS['mail_fails'] = true;
+	} else {
+		fill_confirmation_ceiling();
+	}
+	$id = sent_form( time() - 4 * DAY_IN_SECONDS );
+	$GLOBALS['mail_fails'] = false;
+	confirm_admin();
+	$end = arrived( $id ) + 72 * HOUR_IN_SECONDS;
+	ck( 'an ended ' . $case . ' form with no token says it was not confirmed by its deadline',
+		array( get_post_meta( $id, WPCPM_Student_Registration::META_CONFIRM, true ), unconfirmed_row( $id )[1] ),
+		array( '', unconfirmed_said( 'It was not confirmed by ' . tab_day( $end ) . '; this registration is deleted on ' . tab_day( $end + 7 * DAY_IN_SECONDS ) . '.' ) ) );
+}
+
+confirm_world( 'site' );
+$id = sent_form( time() - 2 * HOUR_IN_SECONDS );
+sent_form( time() - HOUR_IN_SECONDS, 'pad@example.org', 'Pad Spam', array( 'honeypot' => 'https://spam.example.org' ) );
+confirm_admin();
+ck( 'a later spam form does not replace the row whose link still works',
+	unconfirmed_row( $id )[1],
+	unconfirmed_said( 'The link works until ' . tab_day( link_end( $id ) ) . '.' ) );
+
+confirm_world( 'site' );
+$holder = sent_form( time() - 3 * HOUR_IN_SECONDS );
+$middle = sent_form( time() - 2 * HOUR_IN_SECONDS, 'pad@example.org', 'Pad Middle', array( 'honeypot' => 'https://spam.example.org' ) );
+sent_form( time() - HOUR_IN_SECONDS );
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $middle );
+ck( 'Restore between an earlier link holder and a later covered form uses the replacement notice',
+	WPCPM_Student_Registrations_Tab::messages()[ tab_flashed() ] ?? null,
+	array( 'warning', 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.' ) );
+
+function observe_unconfirmed_marker() {
+	$GLOBALS['after_write']['wpcpm_sreg_unconfirmed'] = static function () {
+		$id = max( array_keys( $GLOBALS['posts'] ) );
+		$GLOBALS['option_state']['wpcpm_sreg_unconfirmed'] = get_post_meta( $id, WPCPM_Student_Registration::META_STATE, true );
+	};
+}
+
+// The option is written after the state, including when a spam form is restored.
+$marker = 'wpcpm_sreg_unconfirmed';
+confirm_world( 'site' );
+observe_unconfirmed_marker();
+$id = unconfirmed_reg( 'leftover@example.org', false );
+ck( 'storing an unconfirmed form sets the autoloaded marker after its state',
+	array( get_option( $marker, false ), $GLOBALS['option_autoload'][ $marker ] ?? null, $GLOBALS['option_state'][ $marker ] ?? null ),
+	array( true, true, 'unconfirmed' ) );
+$GLOBALS['settings']['people_on_site'] = false;
+confirm_admin();
+ck( 'with confirmation off a leftover stays listed under Not confirmed yet',
+	array( array_keys( WPCPM_Student_Registrations_Tab::views() ), false !== strpos( unconfirmed_row( $id )[1], 'Its link could not be sent' ) ),
+	array( array( 'all', 'waiting', 'unconfirmed', 'failed', 'spam' ), true ) );
+$GLOBALS['mail'] = array();
+WPCPM_Student_Registration_Process::run_hourly( time() + HOUR_IN_SECONDS );
+ck( 'with confirmation off an owed leftover sends no email', count( confirm_mails() ), 0 );
+$count = WPCPM_Student_Registration::purge( arrived( $id ) + 10 * DAY_IN_SECONDS + 1 );
+ck( 'with confirmation off the leftover is swept at its date and the empty marker is removed',
+	array( $count, reg_kept( $id ), get_option( $marker, false ), array_keys( WPCPM_Student_Registrations_Tab::views() ) ),
+	array( 1, false, false, array( 'all', 'waiting', 'failed', 'spam' ) ) );
+
+confirm_world( 'site' );
+$id = sent_form( time(), 'restored@example.org', 'Pad Restored', array( 'honeypot' => 'https://spam.example.org' ) );
+delete_option( $marker );
+observe_unconfirmed_marker();
+WPCPM_Student_Registration::requeue( $id );
+ck( 'restoring a spam form sets the autoloaded marker after its unconfirmed state',
+	array( get_option( $marker, false ), $GLOBALS['option_autoload'][ $marker ] ?? null, $GLOBALS['option_state'][ $marker ] ?? null ),
+	array( true, true, 'unconfirmed' ) );
+
+confirm_world( 'site' );
+update_option( $marker, true, true );
+$GLOBALS['filtered']['get_posts_result'] = static function ( $rows, $args ) {
+	foreach ( $args['meta_query'] ?? array() as $clause ) {
+		if ( WPCPM_Student_Registration::META_STATE === ( $clause['key'] ?? '' ) && in_array( 'unconfirmed', (array) ( $clause['value'] ?? array() ), true ) && 1 === ( $args['numberposts'] ?? 0 ) && ! $rows ) {
+			unset( $GLOBALS['filtered']['get_posts_result'] );
+			$GLOBALS['appeared'] = unconfirmed_reg( 'appeared@example.org', false );
+			break;
+		}
+	}
+	return $rows;
+};
+WPCPM_Student_Registration::purge();
+unset( $GLOBALS['filtered']['get_posts_result'] );
+$GLOBALS['settings']['people_on_site'] = false;
+ck( 'a form stored after the empty read keeps the marker and remains visible with confirmation off',
+	array( isset( $GLOBALS['appeared'] ) && reg_kept( $GLOBALS['appeared'] ), get_option( $marker, false ), isset( WPCPM_Student_Registrations_Tab::views()['unconfirmed'] ) ),
+	array( true, true, true ) );
+
+confirm_world( 'site' );
+$id = sent_form( time() );
+$link = confirm_link_sent();
+$GLOBALS['settings']['people_on_site'] = false;
+$GLOBALS['sent'] = array();
+$before = count( $GLOBALS['enr_inserts'] );
+$page = form_link_page( $link );
+$press = form_press_link( page_fields( $page['html'] ) );
+ck( 'pressing a valid link with confirmation off confirms into waiting without making an enrollment',
+	array( $press['outcome'], reg_state( $id ), reg_outcome( $id )['tries'], count( $GLOBALS['sent'] ), count( $GLOBALS['enr_inserts'] ) - $before ),
+	array( 'confirmed', 'waiting', 1, 1, 0 ) );
+
+// A truthy deletion filter may keep every row; the sweep must advance past them.
+confirm_world( 'site' );
+$kept = array();
+for ( $i = 0; $i < 26; $i++ ) {
+	$kept[] = arrived_at( unconfirmed_reg( 'kept' . $i . '@example.org', false ), time() - 20 * DAY_IN_SECONDS );
+}
+$queries = 0;
+$GLOBALS['filtered']['pre_delete_post'] = static function () { return true; };
+$GLOBALS['filtered']['get_posts_result'] = static function ( $rows, $args ) use ( &$queries ) {
+	if ( 25 === ( $args['numberposts'] ?? 0 ) && ++$queries > 4 ) {
+		throw new RuntimeException( 'The sweep repeated its batch.' );
+	}
+	return $rows;
+};
+$count = 'repeated';
+try {
+	$count = WPCPM_Student_Registration::purge();
+} catch ( RuntimeException $e ) {
+	// The bounded stand-in makes a repeated batch observable without hanging the suite.
+}
+unset( $GLOBALS['filtered']['pre_delete_post'], $GLOBALS['filtered']['get_posts_result'] );
+ck( 'a truthy pre_delete_post filter keeps its rows, counts none purged, and ends after two batches',
+	array( $count, count( array_filter( array_map( 'reg_kept', $kept ) ) ), $queries, get_option( $marker, false ) ),
+	array( 0, 26, 2, true ) );
+
+// The editor's draw comes last: the constant it defines turns every later draw of the page into the editor's.
+echo "\n--- The editor's draw ---\n";
+
+form_world();
+define( 'REST_REQUEST', true );
+$preview = WPCPM_Student_Registration_Form::render();
+
+ck( 'in the editor the block is a static summary of the questions, with no form, no nonce and no token',
+	array( false !== strpos( $preview, 'wpcpm-application--preview' ), false !== strpos( $preview, '<form' ), false !== strpos( $preview, 'nonce' ), false !== strpos( $preview, 'Full Name' ), false !== strpos( $preview, 'Privacy Policy Compliance' ) ),
+	array( true, false, false, true, true ) );
+
+$GLOBALS['settings']['student_registrations_enabled'] = false;
+
+ck( 'and with the form closed the editor reads why', WPCPM_Student_Registration_Form::render(), '<div class="wpcpm-application"><p class="wpcpm-application__notice">' . esc_html( $closed['the switch off'][1] ) . '</p></div>' );
+
+// Completed forms arriving during selection must be published before the holder commits.
+foreach ( array( 'submit', 'restore' ) as $arrival ) {
+	confirm_world( 'site' );
+	$id = 'restore' === $arrival ? sent_form( time(), 'locked@example.org', 'Lock answers', array( 'honeypot' => 'spam' ) ) : 0;
+	$GLOBALS['publication_held'] = false;
+	$GLOBALS['after_write'][ WPCPM_Student_Registration::OPT_UNCONFIRMED ] = static function () {
+		$GLOBALS['publication_held'] = WPCPM_Lock::until( WPCPM_Student_Registration::lock_name( 'locked@example.org' ) ) > time();
+	};
+	if ( 'restore' === $arrival ) {
+		WPCPM_Student_Registration::requeue( $id );
+	} else {
+		sent_form( time(), 'locked@example.org', 'Lock answers' );
+	}
+	ck( $arrival . ': publication holds the same address lock as the sender and confirmation', $GLOBALS['publication_held'], true );
+}
+
+foreach ( array( 'press', 'send' ) as $during ) {
+	confirm_world( 'site' );
+	$older = 'press' === $during ? sent_form( time(), 'pad@example.org', 'Old answers' ) : unconfirmed_reg( 'pad@example.org', false );
+	$token = confirm_token_sent();
+	$GLOBALS['filtered']['get_posts_result'] = static function ( $rows, $args ) {
+		if ( 1 === ( $args['numberposts'] ?? 0 ) && array( 'ID' => 'DESC' ) === ( $args['orderby'] ?? array() ) ) {
+			unset( $GLOBALS['filtered']['get_posts_result'] );
+			$GLOBALS['arriving_form'] = sent_form( time(), 'pad@example.org', 'Corrected answers' );
+			$GLOBALS['arriving_state'] = reg_state( $GLOBALS['arriving_form'] );
+		}
+		return $rows;
+	};
+	$result = 'press' === $during ? WPCPM_Student_Registration::confirm( $older, $token, time(), $older ) : WPCPM_Student_Registration_Process::send_confirmation( $older );
+	$later = $GLOBALS['arriving_form'];
+	ck( $during . ': the complete concurrent form stays unpublished until the address holder takes it',
+		$GLOBALS['arriving_state'], 'publishing' );
+	ck( $during . ': selection yields to the later completed form without confirming or sending the older one',
+		array( is_wp_error( $result ) ? $result->get_error_code() : $result, reg_state( $older ), count( confirm_mails() ), $GLOBALS['enr_inserts'] ),
+		array( 'press' === $during ? 'wpcpm_sreg_newer' : 'superseded', 'unconfirmed', 'press' === $during ? 1 : 0, array() ) );
+	if ( 'press' === $during ) {
+		ck( 'an interrupted press withdraws its stale token without recording a successful confirmation or moving its deadline',
+			array( WPCPM_Student_Registration::link_used( $older, $token ), WPCPM_Student_Registration::link_registration( $older, $token ), link_end( $older ) > time(), reg_outcome( $older )['confirm_mail'] ?? '' ),
+			array( false, null, true, 'superseded' ) );
+	}
+	WPCPM_Student_Registration_Process::run_hourly();
+	ck( $during . ': the later form receives its own link and its press files the corrected answers',
+		array( reg_outcome( $later )['confirm_mail'] ?? '', confirmed( $later, confirm_token_sent() ), reg_state( $later ), inserted_fields()['name'] ?? '' ),
+		array( 'sent', true, 'written', 'Corrected answers' ) );
+}
+
+foreach ( array( 'submit', 'restore' ) as $arrival ) {
+	confirm_world( 'site' );
+	$id = 'restore' === $arrival ? sent_form( time(), 'held@example.org', 'Held answers', array( 'honeypot' => 'spam' ) ) : 0;
+	$lock = WPCPM_Student_Registration::lock_name( 'held@example.org' );
+	$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	if ( 'restore' === $arrival ) {
+		confirm_admin();
+		tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+	} else {
+		$id = sent_form( time(), 'held@example.org', 'Held answers' );
+	}
+	$last = WPCPM_Student_Registration::sent_last( WPCPM_Student_Registration::email_hash( 'held@example.org' ) );
+	ck( $arrival . ': a held lock preserves all answers without publishing a link candidate',
+		array( reg_state( $id ), WPCPM_Student_Registration::fields_of( get_post( $id ) )['name'] ?? '', null === $last, count( confirm_mails() ), 'restore' === $arrival ? tab_flashed() : 'sreg-link-later' ),
+		array( 'publishing', 'Held answers', true, 0, 'sreg-link-later' ) );
+	WPCPM_Lock::release( $lock, $held );
+	WPCPM_Student_Registration_Process::run_hourly();
+	ck( $arrival . ': the next hourly run publishes the preserved form and sends a usable link',
+		array( reg_state( $id ), reg_outcome( $id )['confirm_mail'] ?? '', count( confirm_mails() ), confirmed( $id, confirm_token_sent() ), inserted_fields()['name'] ?? '' ),
+		array( 'unconfirmed', 'sent', 1, true, 'Held answers' ) );
+}
+
+confirm_world( 'site' );
+$lock = WPCPM_Student_Registration::lock_name( 'left-pending@example.org' );
+$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+$id = sent_form( time(), 'left-pending@example.org', 'Pending answers' );
+$GLOBALS['settings']['people_on_site'] = false;
+WPCPM_Student_Registration_Process::run_hourly();
+$kept_marker = get_option( WPCPM_Student_Registration::OPT_UNCONFIRMED, false );
+WPCPM_Lock::release( $lock, $held );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'with confirmation off a busy pending form keeps its marker and is later published without sending',
+	array( $kept_marker, reg_state( $id ), count( confirm_mails() ), reg_kept( $id ) ),
+	array( true, 'unconfirmed', 0, true ) );
+WPCPM_Student_Registration::purge( arrived( $id ) + 10 * DAY_IN_SECONDS + 1 );
+ck( 'the recovered pending form still expires from its own arrival', reg_kept( $id ), false );
+
+// A covered form keeps the actual link deadline beyond the holder's retention.
+confirm_world( 'site' );
+$base = time() - 11 * DAY_IN_SECONDS;
+$holder = arrived_at( unconfirmed_reg( 'legacy@example.org', true ), $base );
+$end = $base + 72 * HOUR_IN_SECONDS;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'expired' ), 'sent' => $base, 'expires' => $end ) );
+$covered = arrived_at( unconfirmed_reg( 'legacy@example.org', false ), $base + 48 * HOUR_IN_SECONDS );
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered' ) );
+confirm_admin();
+WPCPM_Student_Registration::purge();
+ck( 'purging the holder preserves a missing covering deadline for an older covered row',
+	array( reg_kept( $holder ), reg_kept( $covered ), unconfirmed_row( $covered )[1] ),
+	array( false, true, unconfirmed_said( 'The link ended on ' . tab_day( $end ) . '; this registration is deleted on ' . tab_day( $base + 12 * DAY_IN_SECONDS ) . '.' ) ) );
+
+confirm_world( 'site' );
+$holder = sent_form( time(), 'covered@example.org', 'Link holder' );
+$covered = sent_form( time(), 'covered@example.org', 'Covered answers' );
+$base = time() - 11 * DAY_IN_SECONDS;
+$end = $base + 72 * HOUR_IN_SECONDS;
+$link = get_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, true );
+$original_end = $link['expires'];
+$link['sent'] = $base;
+$link['expires'] = $end;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, $link );
+arrived_at( $holder, $base );
+arrived_at( $covered, $base + 48 * HOUR_IN_SECONDS );
+// Move the kept deadline with the fixture's clock, if it was recorded by the sender.
+$outcome = reg_outcome( $covered );
+ck( 'the covering deadline is saved when covered is recorded', $outcome['covered_until'] ?? 0, $original_end );
+if ( isset( $outcome['covered_until'] ) ) {
+	$outcome['covered_until'] = $end;
+	update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+}
+confirm_admin();
+$purged = WPCPM_Student_Registration::purge();
+ck( 'the covered sentence keeps its link deadline after the holder is purged and keeps its own retention',
+	array( $purged, reg_kept( $holder ), reg_kept( $covered ), unconfirmed_row( $covered )[1], get_post_meta( $covered, WPCPM_Student_Registration::META_CONFIRM, true ) ),
+	array( 1, false, true, unconfirmed_said( 'The link ended on ' . tab_day( $end ) . '; this registration is deleted on ' . tab_day( $base + 12 * DAY_IN_SECONDS ) . '.' ), '' ) );
+
+// A late link's deadline can follow this form's own deadline without extending its retention.
+$outcome['covered_until'] = $base + 6 * DAY_IN_SECONDS;
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+ck( 'a saved covering deadline after the form deadline is shown exactly without moving deletion',
+	unconfirmed_row( $covered )[1],
+	unconfirmed_said( 'The link ended on ' . tab_day( $base + 6 * DAY_IN_SECONDS ) . '; this registration is deleted on ' . tab_day( $base + 12 * DAY_IN_SECONDS ) . '.' ) );
+
+// Concurrent Restore serialization: two Restores of one registration cannot both prepare it.
+confirm_world( 'site' );
+$id = sent_form( time(), 'restore-race@example.org', 'Restored answers', array( 'honeypot' => 'spam' ) );
+$GLOBALS['inner_restored'] = null;
+$GLOBALS['inner_send']     = null;
+$GLOBALS['meta_snapshot']  = static function ( $read_id, $key, $value ) use ( $id ) {
+	if ( (int) $read_id === $id && WPCPM_Student_Registration::META_STATE === $key && 'spam' === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		$GLOBALS['inner_restored'] = WPCPM_Student_Registration::requeue( $id );
+		$GLOBALS['inner_send']     = WPCPM_Student_Registration_Process::send_confirmation( $id );
+	}
+};
+$outer      = WPCPM_Student_Registration::requeue( $id );
+$outer_send = WPCPM_Student_Registration_Process::send_confirmation( $id );
+$sent_token = confirm_token_sent();
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'concurrent Restore sends one valid link and blocks the overlapping Restore',
+	array( $GLOBALS['inner_restored'], $GLOBALS['inner_send'], $outer, $outer_send, count( confirm_mails() ), null !== WPCPM_Student_Registration::link_registration( $id, $sent_token ) ),
+	array( false, 'skipped', true, 'sent', 1, true ) );
+
+confirm_world( 'site' );
+$id = sent_form( time(), 'restore-confirm@example.org', 'Restored answers', array( 'honeypot' => 'spam' ) );
+$GLOBALS['inner_restored']  = null;
+$GLOBALS['inner_confirmed'] = null;
+$GLOBALS['meta_snapshot']   = static function ( $read_id, $key, $value ) use ( $id ) {
+	if ( (int) $read_id === $id && WPCPM_Student_Registration::META_STATE === $key && 'spam' === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		$GLOBALS['inner_restored']  = WPCPM_Student_Registration::requeue( $id );
+		WPCPM_Student_Registration_Process::send_confirmation( $id );
+		$token                      = confirm_token_sent();
+		$GLOBALS['inner_confirmed'] = '' !== $token && confirmed( $id, $token );
+	}
+};
+$outer = WPCPM_Student_Registration::requeue( $id );
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'concurrent Restore cannot interleave a full confirmation and then rewind it',
+	array( $GLOBALS['inner_restored'], $GLOBALS['inner_confirmed'], $outer, reg_state( $id ), count( $GLOBALS['enr_inserts'] ) ),
+	array( false, false, true, 'unconfirmed', 0 ) );
+
+confirm_world( 'site' );
+$id = sent_form( time(), 'restore-after-confirm@example.org', 'Confirmed answers', array( 'honeypot' => 'spam' ) );
+confirm_admin();
+$GLOBALS['inner_token']     = '';
+$GLOBALS['inner_confirmed'] = false;
+$GLOBALS['meta_snapshot']   = static function ( $read_id, $key, $value ) use ( $id ) {
+	if ( (int) $read_id === $id && WPCPM_Student_Registration::META_STATE === $key && 'spam' === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration::requeue( $id );
+		WPCPM_Student_Registration_Process::send_confirmation( $id );
+		$GLOBALS['inner_token']     = confirm_token_sent();
+		$GLOBALS['inner_confirmed'] = confirmed( $id, $GLOBALS['inner_token'] );
+	}
+};
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'a Restore arriving after another Restore confirmed the registration does nothing and keeps it written',
+	array( $GLOBALS['inner_confirmed'], reg_state( $id ), WPCPM_Student_Registration::link_used( $id, $GLOBALS['inner_token'] ), count( $GLOBALS['enr_inserts'] ), tab_flashed() ),
+	array( true, 'written', true, 1, 'sreg-state' ) );
+
+confirm_world( 'site' );
+$id           = sent_form( time(), 'restore-busy@example.org', 'Busy restore answers', array( 'honeypot' => 'spam' ) );
+$restore_lock = WPCPM_Student_Registration::LOCK_PREFIX . 'restore_' . $id;
+$restore_held = WPCPM_Lock::take( $restore_lock, WPCPM_Student_Registration::LOCK_TTL );
+confirm_admin();
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $id );
+WPCPM_Lock::release( $restore_lock, $restore_held );
+ck( 'a busy Restore lock leaves the spam registration untouched and uses the existing busy notice',
+	array( reg_state( $id ), tab_flashed(), WPCPM_Student_Registrations_Tab::messages()[ tab_flashed() ][1] ?? '', count( confirm_mails() ) ),
+	array( 'spam', 'sreg-busy', 'Another request is writing a registration for that address at this moment. Reload the page in a minute.', 0 ) );
+
+confirm_world( 'site' );
+$id                = sent_form( time(), 'restore-fresh@example.org', 'Fresh read answers', array( 'honeypot' => 'spam' ) );
+$addr_lock         = WPCPM_Student_Registration::lock_name( 'restore-fresh@example.org' );
+$addr_held         = WPCPM_Lock::take( $addr_lock, WPCPM_Student_Registration::LOCK_TTL );
+$GLOBALS['events'] = array();
+WPCPM_Student_Registration::requeue( $id );
+$recorded_events = $GLOBALS['events'];
+unset( $GLOBALS['events'] );
+WPCPM_Lock::release( $addr_lock, $addr_held );
+ck( 'Restore drops cached post metadata under its lock before reading state',
+	in_array( 'drop post_meta ' . $id, $recorded_events, true ),
+	true );
+
+// Hourly publication scans past busy rows within bounded lock attempts.
+confirm_world( 'site' );
+$blocked = array();
+for ( $i = 0; $i < 25; $i++ ) {
+	$email     = 'blocked' . $i . '@example.org';
+	$lock      = WPCPM_Student_Registration::lock_name( $email );
+	$held      = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$bid       = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $bid, time() - 3600 );
+	$blocked[] = array( $bid, $lock, $held );
+}
+$tail_lock = WPCPM_Student_Registration::lock_name( 'free-tail@example.org' );
+$tail_held = WPCPM_Lock::take( $tail_lock, WPCPM_Student_Registration::LOCK_TTL );
+$tail      = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'free-tail@example.org', 'name' => 'Free tail' ) ), 'unconfirmed', array(), array() );
+arrived_at( $tail, time() );
+WPCPM_Lock::release( $tail_lock, $tail_held );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'hourly publication scans past 25 busy rows and publishes and sends a free 26th form in one run',
+	array( reg_state( $tail ), reg_outcome( $tail )['confirm_mail'] ?? '', count( confirm_mails() ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( 'unconfirmed', 'sent', 1, 25 ) );
+foreach ( $blocked as $row ) {
+	WPCPM_Lock::release( $row[1], $row[2] );
+}
+
+confirm_world( 'site' );
+$blocked = array();
+for ( $i = 0; $i < 105; $i++ ) {
+	$email     = 'capped' . $i . '@example.org';
+	$lock      = WPCPM_Student_Registration::lock_name( $email );
+	$held      = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$bid       = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $bid, time() - 3600 );
+	$blocked[] = array( $bid, $lock, $held );
+}
+$far_lock = WPCPM_Student_Registration::lock_name( 'far-tail@example.org' );
+$far_held = WPCPM_Lock::take( $far_lock, WPCPM_Student_Registration::LOCK_TTL );
+$far_tail = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'far-tail@example.org', 'name' => 'Far tail' ) ), 'unconfirmed', array(), array() );
+arrived_at( $far_tail, time() );
+WPCPM_Lock::release( $far_lock, $far_held );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'hourly publication stops scanning busy rows at its fixed lock-attempt cap',
+	array( reg_state( $far_tail ), count( confirm_mails() ) ),
+	array( 'publishing', 0 ) );
+foreach ( $blocked as $row ) {
+	WPCPM_Lock::release( $row[1], $row[2] );
+}
+
+// Retention sweeps publishing forms past their arrival-based end, whether busy or not, and beyond one publication batch.
+confirm_world( 'site' );
+$lock = WPCPM_Student_Registration::lock_name( 'pending-retention@example.org' );
+$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+$id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'pending-retention@example.org', 'name' => 'Pending retention' ) ), 'unconfirmed', array(), array() );
+arrived_at( $id, time() - 11 * DAY_IN_SECONDS );
+$count = WPCPM_Student_Registration::purge();
+WPCPM_Lock::release( $lock, $held );
+ck( 'retention deletes an expired publishing form even while its address lock is held',
+	array( $count, reg_kept( $id ) ),
+	array( 1, false ) );
+
+confirm_world( 'site' );
+$expired_pending = array();
+for ( $i = 0; $i < 30; $i++ ) {
+	$email             = 'backlog' . $i . '@example.org';
+	$lock              = WPCPM_Student_Registration::lock_name( $email );
+	$held              = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid               = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() - 11 * DAY_IN_SECONDS );
+	$expired_pending[] = array( $pid, $lock, $held );
+}
+$count = WPCPM_Student_Registration::purge();
+foreach ( $expired_pending as $row ) {
+	WPCPM_Lock::release( $row[1], $row[2] );
+}
+ck( 'retention sweeps an expired publishing backlog larger than one publication batch in one run',
+	array( $count, count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( 30, 0 ) );
+
+confirm_world( 'site' );
+$large_backlog = array();
+for ( $i = 0; $i < 260; $i++ ) {
+	$email           = 'large-backlog' . $i . '@example.org';
+	$lock            = WPCPM_Student_Registration::lock_name( $email );
+	$held            = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid             = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() - 11 * DAY_IN_SECONDS );
+	$large_backlog[] = array( $pid, $lock, $held );
+}
+$first_sweep  = WPCPM_Student_Registration::purge();
+$marker_after = get_option( WPCPM_Student_Registration::OPT_UNCONFIRMED, false );
+$second_sweep = WPCPM_Student_Registration::purge();
+foreach ( $large_backlog as $row ) {
+	WPCPM_Lock::release( $row[1], $row[2] );
+}
+ck( 'retention bounds a large expired publishing backlog per run and clears the rest on the next run',
+	array( $first_sweep, $marker_after, $second_sweep, count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ), get_option( WPCPM_Student_Registration::OPT_UNCONFIRMED, false ) ),
+	array( 250, true, 10, 0, false ) );
+
+// Publication refuses a row that is past its send window and writes and sends nothing.
+confirm_world( 'site' );
+$lock = WPCPM_Student_Registration::lock_name( 'past-window@example.org' );
+$held = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+$id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'past-window@example.org', 'name' => 'Past window' ) ), 'unconfirmed', array(), array() );
+arrived_at( $id, time() - 4 * DAY_IN_SECONDS );
+WPCPM_Lock::release( $lock, $held );
+$published_direct = WPCPM_Student_Registration::publish( $id );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'publication writes and sends nothing for a publishing form past its send window',
+	array( $published_direct, reg_state( $id ), count( confirm_mails() ) ),
+	array( false, 'publishing', 0 ) );
+
+// Expired holder deletion never waits on a covered row's refused metadata write; refused writes are counted.
+confirm_world( 'site' );
+$base    = time() - 11 * DAY_IN_SECONDS;
+$holder  = arrived_at( unconfirmed_reg( 'deadline-refused@example.org', true ), $base );
+$end     = $base + 72 * HOUR_IN_SECONDS;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'old' ), 'sent' => $base, 'expires' => $end ) );
+$covered = arrived_at( unconfirmed_reg( 'deadline-refused@example.org', false ), $base + 48 * HOUR_IN_SECONDS );
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered' ) );
+$GLOBALS['write_refused'] = array( WPCPM_Student_Registration::META_OUTCOME );
+$refused_writes           = 0;
+$count                    = WPCPM_Student_Registration::purge( 0, $refused_writes );
+unset( $GLOBALS['write_refused'] );
+ck( 'refused covering-deadline write does not delay expired holder deletion and reports the refusal count',
+	array( $count, $refused_writes, reg_kept( $holder ), reg_kept( $covered ) ),
+	array( 1, 1, false, true ) );
+
+confirm_world( 'site' );
+$base    = time() - 11 * DAY_IN_SECONDS;
+$holder  = arrived_at( unconfirmed_reg( 'hourly-refused@example.org', true ), $base );
+$end     = $base + 72 * HOUR_IN_SECONDS;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, array( 'hash' => hash( 'sha256', 'old-hourly' ), 'sent' => $base, 'expires' => $end ) );
+$covered = arrived_at( unconfirmed_reg( 'hourly-refused@example.org', false ), $base + 48 * HOUR_IN_SECONDS );
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => 'covered' ) );
+$GLOBALS['write_refused'] = array( WPCPM_Student_Registration::META_OUTCOME );
+$run                      = WPCPM_Student_Registration_Process::run_hourly();
+unset( $GLOBALS['write_refused'] );
+ck( 'hourly run deletes expired holder despite refused covering-deadline write and counts the refused write in its answer',
+	array( reg_kept( $holder ), reg_kept( $covered ), $run['deadline_writes_refused'] ?? 0 ),
+	array( false, true, 1 ) );
+
+confirm_world( 'site' );
+$holder  = sent_form( time(), 'kept-covered@example.org', 'Holder answers' );
+$covered = sent_form( time(), 'kept-covered@example.org', 'Covered answers' );
+$base    = time() - 11 * DAY_IN_SECONDS;
+$end     = $base + 72 * HOUR_IN_SECONDS;
+$link    = get_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, true );
+$link['sent']    = $base;
+$link['expires'] = $end;
+update_post_meta( $holder, WPCPM_Student_Registration::META_CONFIRM, $link );
+$outcome                  = reg_outcome( $covered );
+$outcome['covered_until'] = $end;
+update_post_meta( $covered, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+arrived_at( $holder, $base );
+arrived_at( $covered, $base + 48 * HOUR_IN_SECONDS );
+$GLOBALS['write_refused'] = array( WPCPM_Student_Registration::META_OUTCOME );
+$refused_saved            = 0;
+$count_saved              = WPCPM_Student_Registration::purge( 0, $refused_saved );
+unset( $GLOBALS['write_refused'] );
+ck( 'a covered row keeps the deadline saved when it was covered even when metadata writes are refused during holder purge',
+	array( $count_saved, $refused_saved, reg_kept( $holder ), reg_kept( $covered ), reg_outcome( $covered )['covered_until'] ?? 0 ),
+	array( 1, 0, false, true, $end ) );
+
+// Publication checks that both fresh fields and stored address still match the caller's locked address hash.
+confirm_world( 'site' );
+$old        = unconfirmed_reg( 'source@example.org', false );
+$src_lock   = WPCPM_Student_Registration::lock_name( 'source@example.org' );
+$src_held   = WPCPM_Lock::take( $src_lock, WPCPM_Student_Registration::LOCK_TTL );
+$moved_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'source@example.org', 'name' => 'Moved answers' ) ), 'unconfirmed', array(), array() );
+arrived_at( $moved_id, time() );
+WPCPM_Lock::release( $src_lock, $src_held );
+$dst_lock = WPCPM_Student_Registration::lock_name( 'destination@example.org' );
+$dst_held = WPCPM_Lock::take( $dst_lock, WPCPM_Student_Registration::LOCK_TTL );
+$GLOBALS['filtered']['get_posts_result'] = static function ( $rows, $args ) use ( $moved_id ) {
+	foreach ( $args['meta_query'] ?? array() as $clause ) {
+		if ( WPCPM_Student_Registration::META_STATE === ( $clause['key'] ?? '' ) && WPCPM_Student_Registration::STATE_PUBLISHING === ( $clause['value'] ?? '' ) ) {
+			unset( $GLOBALS['filtered']['get_posts_result'] );
+			$fields          = WPCPM_Student_Registration::fields_of( get_post( $moved_id ) );
+			$fields['email'] = 'destination@example.org';
+			update_post_meta( $moved_id, WPCPM_Student_Registration::META_FIELDS, $fields );
+			update_post_meta( $moved_id, WPCPM_Student_Registration::META_EMAIL, WPCPM_Student_Registration::email_hash( 'destination@example.org' ) );
+			break;
+		}
+	}
+	return $rows;
+};
+WPCPM_Student_Registration_Process::send_confirmation( $old );
+unset( $GLOBALS['filtered']['get_posts_result'] );
+$dst_still_held = WPCPM_Lock::until( $dst_lock ) > time();
+WPCPM_Lock::release( $dst_lock, $dst_held );
+ck( 'locked selection leaves a pending row publishing when its address changed to another locked address',
+	array( reg_state( $moved_id ), $dst_still_held ),
+	array( 'publishing', true ) );
+
+class WPCPM_Test_Insert_Hook_Wpdb extends WPCPM_Test_Options_Wpdb {
+	public $after_insert = null;
+	public function query( $sql ) {
+		$result = parent::query( $sql );
+		if ( 1 === $result && 0 === strpos( $sql, 'INSERT IGNORE' ) && is_callable( $this->after_insert ) ) {
+			$callback           = $this->after_insert;
+			$this->after_insert = null;
+			$callback();
+		}
+		return $result;
+	}
+}
+
+confirm_world( 'site' );
+$orig_wpdb       = $GLOBALS['wpdb'];
+$GLOBALS['wpdb'] = new WPCPM_Test_Insert_Hook_Wpdb();
+$a_lock          = WPCPM_Student_Registration::lock_name( 'address-before@example.org' );
+$a_held          = WPCPM_Lock::take( $a_lock, WPCPM_Student_Registration::LOCK_TTL );
+$moved_direct    = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'address-before@example.org', 'name' => 'Moving answers' ) ), 'unconfirmed', array(), array() );
+arrived_at( $moved_direct, time() );
+WPCPM_Lock::release( $a_lock, $a_held );
+$b_lock = WPCPM_Student_Registration::lock_name( 'address-after@example.org' );
+$b_held = WPCPM_Lock::take( $b_lock, WPCPM_Student_Registration::LOCK_TTL );
+$GLOBALS['wpdb']->after_insert = static function () use ( $moved_direct ) {
+	$fields          = WPCPM_Student_Registration::fields_of( get_post( $moved_direct ) );
+	$fields['email'] = 'address-after@example.org';
+	update_post_meta( $moved_direct, WPCPM_Student_Registration::META_FIELDS, $fields );
+	update_post_meta( $moved_direct, WPCPM_Student_Registration::META_EMAIL, WPCPM_Student_Registration::email_hash( 'address-after@example.org' ) );
+};
+$direct_result = WPCPM_Student_Registration::publish( $moved_direct );
+$b_still_held  = WPCPM_Lock::until( $b_lock ) > time();
+WPCPM_Lock::release( $b_lock, $b_held );
+ck( 'direct publisher revalidates fresh fields and stored address against the acquired lock',
+	array( $direct_result, reg_state( $moved_direct ), $b_still_held ),
+	array( false, 'publishing', true ) );
+
+// A mismatch in stored email hash alone also prevents publication under the old lock.
+$half_lock = WPCPM_Student_Registration::lock_name( 'half-before@example.org' );
+$half_held = WPCPM_Lock::take( $half_lock, WPCPM_Student_Registration::LOCK_TTL );
+$half_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'half-before@example.org', 'name' => 'Half moved' ) ), 'unconfirmed', array(), array() );
+arrived_at( $half_id, time() );
+WPCPM_Lock::release( $half_lock, $half_held );
+$GLOBALS['wpdb']->after_insert = static function () use ( $half_id ) {
+	update_post_meta( $half_id, WPCPM_Student_Registration::META_EMAIL, WPCPM_Student_Registration::email_hash( 'half-after@example.org' ) );
+};
+$half_result = WPCPM_Student_Registration::publish( $half_id );
+ck( 'direct publisher leaves a row publishing when stored address hash no longer matches the acquired lock',
+	array( $half_result, reg_state( $half_id ) ),
+	array( false, 'publishing' ) );
+
+// A mismatch in fresh fields alone also prevents publication under the old lock.
+$fields_lock = WPCPM_Student_Registration::lock_name( 'fields-before@example.org' );
+$fields_held = WPCPM_Lock::take( $fields_lock, WPCPM_Student_Registration::LOCK_TTL );
+$fields_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'fields-before@example.org', 'name' => 'Fields moved' ) ), 'unconfirmed', array(), array() );
+arrived_at( $fields_id, time() );
+WPCPM_Lock::release( $fields_lock, $fields_held );
+$GLOBALS['wpdb']->after_insert = static function () use ( $fields_id ) {
+	$fields          = WPCPM_Student_Registration::fields_of( get_post( $fields_id ) );
+	$fields['email'] = 'fields-after@example.org';
+	update_post_meta( $fields_id, WPCPM_Student_Registration::META_FIELDS, $fields );
+};
+$fields_result = WPCPM_Student_Registration::publish( $fields_id );
+ck( 'direct publisher leaves a row publishing when fresh fields address no longer matches the acquired lock',
+	array( $fields_result, reg_state( $fields_id ) ),
+	array( false, 'publishing' ) );
+
+// Direct publisher also writes nothing when the row is deleted after the lock is acquired.
+$gone_lock = WPCPM_Student_Registration::lock_name( 'gone-under-lock@example.org' );
+$gone_held = WPCPM_Lock::take( $gone_lock, WPCPM_Student_Registration::LOCK_TTL );
+$gone_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'gone-under-lock@example.org', 'name' => 'Gone answers' ) ), 'unconfirmed', array(), array() );
+arrived_at( $gone_id, time() );
+WPCPM_Lock::release( $gone_lock, $gone_held );
+$GLOBALS['wpdb']->after_insert = static function () use ( $gone_id ) {
+	wp_delete_post( $gone_id, true );
+};
+$gone_result = WPCPM_Student_Registration::publish( $gone_id );
+$GLOBALS['wpdb'] = $orig_wpdb;
+ck( 'direct publisher writes nothing when the row is deleted before publication under the lock',
+	array( $gone_result, reg_kept( $gone_id ), isset( $GLOBALS['pmeta'][ $gone_id ] ) ),
+	array( false, false, false ) );
+
+// Shared hourly publication bound: at most 25 published per run across publisher and selection drain, never sending an older link.
+confirm_world( 'site' );
+$one_lock = WPCPM_Student_Registration::lock_name( 'one-batch@example.org' );
+$one_held = WPCPM_Lock::take( $one_lock, WPCPM_Student_Registration::LOCK_TTL );
+$one_ids  = array();
+for ( $i = 0; $i < 30; $i++ ) {
+	$pid       = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'one-batch@example.org', 'name' => 'Revision ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() );
+	$one_ids[] = $pid;
+}
+WPCPM_Lock::release( $one_lock, $one_held );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'one hourly run publishes at most 25 forms across publisher and selection drain and sends no older link',
+	array( count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_UNCONFIRMED ) ) ), count( confirm_mails() ) ),
+	array( 5, 25, 0 ) );
+WPCPM_Student_Registration_Process::run_hourly();
+ck( 'the next hourly run finishes publishing the address and sends one usable link for the final form',
+	array( count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ), count( confirm_mails() ), confirmed( end( $one_ids ), confirm_token_sent() ), inserted_fields()['name'] ?? '' ),
+	array( 0, 1, true, 'Revision 29' ) );
+
+// Partial shared budget: independent addresses publish and send while an address stopped mid-drain waits without sending an older link.
+confirm_world( 'site' );
+$partial_locks = array();
+for ( $i = 0; $i < 15; $i++ ) {
+	$email           = 'indep' . $i . '@example.org';
+	$lock            = WPCPM_Student_Registration::lock_name( $email );
+	$held            = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid             = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email, 'name' => 'Indep ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() - 600 );
+	$partial_locks[] = array( $lock, $held );
+}
+$shared_older = unconfirmed_reg( 'shared-cap@example.org', false );
+arrived_at( $shared_older, time() - 300 );
+$shared_lock = WPCPM_Student_Registration::lock_name( 'shared-cap@example.org' );
+$shared_held = WPCPM_Lock::take( $shared_lock, WPCPM_Student_Registration::LOCK_TTL );
+$shared_ids  = array();
+for ( $i = 0; $i < 15; $i++ ) {
+	$pid          = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'shared-cap@example.org', 'name' => 'Shared ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() );
+	$shared_ids[] = $pid;
+}
+foreach ( $partial_locks as $pair ) {
+	WPCPM_Lock::release( $pair[0], $pair[1] );
+}
+WPCPM_Lock::release( $shared_lock, $shared_held );
+WPCPM_Student_Registration_Process::run_hourly();
+$shared_mails_first = array_filter( confirm_mails(), static function ( $m ) { return 'shared-cap@example.org' === ( $m['to'] ?? '' ); } );
+ck( 'a shared hourly bound publishes at most 25 across independent and same-address forms and defers the incomplete address',
+	array( count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ), count( $shared_mails_first ) ),
+	array( 5, 0 ) );
+WPCPM_Student_Registration_Process::run_hourly();
+$shared_mails_second = array_values( array_filter( confirm_mails(), static function ( $m ) { return 'shared-cap@example.org' === ( $m['to'] ?? '' ); } ) );
+preg_match( '/wpcpm_sreg_token=([0-9a-f]{64})/', (string) ( $shared_mails_second[0]['body'] ?? '' ), $shared_match );
+ck( 'after the partial run the next hour publishes the remainder and sends the final form link',
+	array( count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ), count( $shared_mails_second ), confirmed( end( $shared_ids ), $shared_match[1] ?? '' ), inserted_fields()['name'] ?? '' ),
+	array( 0, 1, true, 'Shared 14' ) );
+
+// Past-window publishing forms leave the pending queue so they do not starve fresh forms or block an address.
+confirm_world( 'site' );
+$now = time();
+for ( $i = 0; $i < 250; $i++ ) {
+	$email = 'past-prefix' . $i . '@example.org';
+	$lock  = WPCPM_Student_Registration::lock_name( $email );
+	$held  = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email, 'name' => 'Past prefix ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, $now - WPCPM_Student_Registration::CONFIRM_HOURS * HOUR_IN_SECONDS - 1 );
+	WPCPM_Lock::release( $lock, $held );
+}
+$fresh_lock = WPCPM_Student_Registration::lock_name( 'fresh-after-expired@example.org' );
+$fresh_held = WPCPM_Lock::take( $fresh_lock, WPCPM_Student_Registration::LOCK_TTL );
+$fresh_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'fresh-after-expired@example.org', 'name' => 'Fresh behind expired' ) ), 'unconfirmed', array(), array() );
+arrived_at( $fresh_id, $now );
+WPCPM_Lock::release( $fresh_lock, $fresh_held );
+WPCPM_Student_Registration_Process::run_hourly( $now );
+ck( 'a prefix of 250 past-window publishing forms does not starve a fresh form in the next hourly run',
+	array( reg_state( $fresh_id ), reg_outcome( $fresh_id )['confirm_mail'] ?? '', count( confirm_mails() ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( 'unconfirmed', 'sent', 1, 250 ) );
+
+// Inclusive send-window boundary: a publishing form at exactly 72 hours is still published; one second past is excluded.
+confirm_world( 'site' );
+$now        = time();
+$edge_in_lk = WPCPM_Student_Registration::lock_name( 'edge-inclusive@example.org' );
+$edge_in_hd = WPCPM_Lock::take( $edge_in_lk, WPCPM_Student_Registration::LOCK_TTL );
+$edge_in    = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'edge-inclusive@example.org', 'name' => 'Edge inclusive' ) ), 'unconfirmed', array(), array() );
+arrived_at( $edge_in, $now - WPCPM_Student_Registration::CONFIRM_HOURS * HOUR_IN_SECONDS );
+WPCPM_Lock::release( $edge_in_lk, $edge_in_hd );
+$edge_out_lk = WPCPM_Student_Registration::lock_name( 'edge-expired@example.org' );
+$edge_out_hd = WPCPM_Lock::take( $edge_out_lk, WPCPM_Student_Registration::LOCK_TTL );
+$edge_out    = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'edge-expired@example.org', 'name' => 'Edge expired' ) ), 'unconfirmed', array(), array() );
+arrived_at( $edge_out, $now - WPCPM_Student_Registration::CONFIRM_HOURS * HOUR_IN_SECONDS - 1 );
+WPCPM_Lock::release( $edge_out_lk, $edge_out_hd );
+$edge_pub = WPCPM_Student_Registration::publish_pending( $now );
+ck( 'pending publication includes a form at the exact 72-hour send-window boundary and excludes one a second past it',
+	array( $edge_pub, reg_state( $edge_in ), reg_state( $edge_out ) ),
+	array( 1, 'unconfirmed', 'publishing' ) );
+
+// Multi-wave expired backlogs: after day-10 retention clears wave 1, an expired wave 2 still leaves wave 3 publishable.
+confirm_world( 'site' );
+$wave_t0 = time() - 12 * DAY_IN_SECONDS;
+for ( $i = 0; $i < 250; $i++ ) {
+	$email = 'wave1-' . $i . '@example.org';
+	$lock  = WPCPM_Student_Registration::lock_name( $email );
+	$held  = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, $wave_t0 );
+	WPCPM_Lock::release( $lock, $held );
+}
+for ( $i = 0; $i < 250; $i++ ) {
+	$email = 'wave2-' . $i . '@example.org';
+	$lock  = WPCPM_Student_Registration::lock_name( $email );
+	$held  = WPCPM_Lock::take( $lock, WPCPM_Student_Registration::LOCK_TTL );
+	$pid   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $email ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, $wave_t0 + 73 * HOUR_IN_SECONDS );
+	WPCPM_Lock::release( $lock, $held );
+}
+$wave_day10 = $wave_t0 + 241 * HOUR_IN_SECONDS;
+$wave3_lock = WPCPM_Student_Registration::lock_name( 'wave3-fresh@example.org' );
+$wave3_held = WPCPM_Lock::take( $wave3_lock, WPCPM_Student_Registration::LOCK_TTL );
+$wave3_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'wave3-fresh@example.org', 'name' => 'Wave three' ) ), 'unconfirmed', array(), array() );
+arrived_at( $wave3_id, $wave_day10 );
+WPCPM_Lock::release( $wave3_lock, $wave3_held );
+$wave1_purged = WPCPM_Student_Registration::purge( $wave_day10 );
+WPCPM_Student_Registration_Process::run_hourly( $wave_day10 );
+ck( 'a second wave of 250 past-window publishing forms after retention clears the first does not starve a new wave',
+	array( $wave1_purged, reg_state( $wave3_id ), reg_outcome( $wave3_id )['confirm_mail'] ?? '', count( confirm_mails() ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( 250, 'unconfirmed', 'sent', 1, 250 ) );
+
+// 251 past-window publishing forms on one address do not block confirmation of a live link or sending a new link for that address.
+confirm_world( 'site' );
+$now        = time();
+$flood_addr = 'expired-flood@example.org';
+$live_id    = sent_form( $now - HOUR_IN_SECONDS, $flood_addr, 'Live link answers' );
+$live_token = confirm_token_sent();
+$flood_lock = WPCPM_Student_Registration::lock_name( $flood_addr );
+$flood_held = WPCPM_Lock::take( $flood_lock, WPCPM_Student_Registration::LOCK_TTL );
+for ( $i = 0; $i < 251; $i++ ) {
+	$pid = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $flood_addr, 'name' => 'Old pending ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, $now - 74 * HOUR_IN_SECONDS );
+}
+WPCPM_Lock::release( $flood_lock, $flood_held );
+$confirm_past_flood = confirmed( $live_id, $live_token, $now );
+$new_form_id        = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $flood_addr, 'name' => 'Fresh after flood' ) ), 'unconfirmed', array(), array() );
+arrived_at( $new_form_id, $now );
+$send_past_flood = WPCPM_Student_Registration_Process::send_confirmation( $new_form_id, $now );
+ck( '251 past-window publishing forms of one address do not block a live link confirmation or a new confirmation link',
+	array( $confirm_past_flood, reg_state( $live_id ), count( $GLOBALS['enr_inserts'] ), $send_past_flood, count( confirm_mails() ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( true, 'written', 1, 'sent', 2, 251 ) );
+
+// Spam retention and Delete serialize with Restore under the per-registration Restore lock.
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days'] = 30;
+$spam_race_id = sent_form( time() - 31 * DAY_IN_SECONDS, 'spam-purge-restore@example.org', 'Restored during purge', array( 'honeypot' => 'spam' ) );
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key ) use ( $spam_race_id ) {
+	if ( (int) $read_id === $spam_race_id && WPCPM_Student_Registration::META_SETTLED === $key ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration::requeue( $spam_race_id );
+		WPCPM_Student_Registration_Process::send_confirmation( $spam_race_id );
+	}
+};
+$spam_purged_restored = WPCPM_Student_Registration::purge();
+unset( $GLOBALS['meta_snapshot'] );
+$restored_token = confirm_token_sent();
+ck( 'spam retention keeps a registration restored and emailed while purge is in flight and its link still works',
+	array( $spam_purged_restored, reg_kept( $spam_race_id ), reg_state( $spam_race_id ), null !== WPCPM_Student_Registration::link_registration( $spam_race_id, $restored_token ) ),
+	array( 0, true, 'unconfirmed', true ) );
+
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days'] = 30;
+$spam_written_id = sent_form( time() - 31 * DAY_IN_SECONDS, 'spam-purge-written@example.org', 'Confirmed during purge', array( 'honeypot' => 'spam' ) );
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key ) use ( $spam_written_id ) {
+	if ( (int) $read_id === $spam_written_id && WPCPM_Student_Registration::META_SETTLED === $key ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration::requeue( $spam_written_id );
+		WPCPM_Student_Registration_Process::send_confirmation( $spam_written_id );
+		confirmed( $spam_written_id, confirm_token_sent() );
+	}
+};
+$spam_purged_written = WPCPM_Student_Registration::purge();
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'spam retention keeps a registration restored and confirmed to written while purge is in flight',
+	array( $spam_purged_written, reg_kept( $spam_written_id ), reg_state( $spam_written_id ), count( $GLOBALS['enr_inserts'] ) ),
+	array( 0, true, 'written', 1 ) );
+
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days']     = 30;
+$GLOBALS['settings']['application_rejected_days'] = 365;
+$spam_state_only_id = sent_form( time() - 5 * DAY_IN_SECONDS, 'spam-fresh-state@example.org', 'Confirmed within rejected retention', array( 'honeypot' => 'spam' ) );
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key ) use ( $spam_state_only_id ) {
+	if ( (int) $read_id === $spam_state_only_id && WPCPM_Student_Registration::META_SETTLED === $key ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration::requeue( $spam_state_only_id );
+		WPCPM_Student_Registration_Process::send_confirmation( $spam_state_only_id );
+		confirmed( $spam_state_only_id, confirm_token_sent() );
+	}
+};
+$spam_future_purged = WPCPM_Student_Registration::purge( time() + 31 * DAY_IN_SECONDS );
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'spam retention checks fresh state under the Restore lock and keeps a confirmed registration past spam days',
+	array( $spam_future_purged, reg_kept( $spam_state_only_id ), reg_state( $spam_state_only_id ) ),
+	array( 0, true, 'written' ) );
+
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days'] = 30;
+$restore_purge_id = sent_form( time() - 31 * DAY_IN_SECONDS, 'restore-vs-purge@example.org', 'Purge inside restore', array( 'honeypot' => 'spam' ) );
+$GLOBALS['inner_spam_purged'] = null;
+$GLOBALS['meta_snapshot']     = static function ( $read_id, $key, $value ) use ( $restore_purge_id ) {
+	if ( (int) $read_id === $restore_purge_id && WPCPM_Student_Registration::META_STATE === $key && 'spam' === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		$GLOBALS['inner_spam_purged'] = WPCPM_Student_Registration::purge();
+	}
+};
+$restore_during_purge = WPCPM_Student_Registration::requeue( $restore_purge_id );
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'a spam purge running inside Restore skips the locked form leaving no orphaned metadata or empty unconfirmed marker',
+	array( $GLOBALS['inner_spam_purged'], $restore_during_purge, reg_kept( $restore_purge_id ), reg_state( $restore_purge_id ), get_option( WPCPM_Student_Registration::OPT_UNCONFIRMED, false ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_UNCONFIRMED ) ) ) ),
+	array( 0, true, true, 'unconfirmed', true, 1 ) );
+
+// Spam purge drops caches under the Restore lock and re-checks the fresh retention timestamp before deleting.
+confirm_world( 'site' );
+$GLOBALS['settings']['application_spam_days'] = 30;
+$spam_recheck_id = sent_form( time() - 31 * DAY_IN_SECONDS, 'spam-recheck@example.org', 'Fresh retention check', array( 'honeypot' => 'spam' ) );
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key ) use ( $spam_recheck_id ) {
+	if ( (int) $read_id === $spam_recheck_id && WPCPM_Student_Registration::META_SETTLED === $key ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		update_post_meta( $spam_recheck_id, WPCPM_Student_Registration::META_SETTLED, time() );
+	}
+};
+$GLOBALS['events'] = array();
+$rechecked_purged  = WPCPM_Student_Registration::purge();
+$purge_events      = $GLOBALS['events'];
+unset( $GLOBALS['events'], $GLOBALS['meta_snapshot'] );
+ck( 'spam retention drops caches under the Restore lock, re-checks the retention timestamp, and releases the lock',
+	array(
+		$rechecked_purged,
+		reg_kept( $spam_recheck_id ),
+		in_array( 'drop posts ' . $spam_recheck_id, $purge_events, true ),
+		in_array( 'drop post_meta ' . $spam_recheck_id, $purge_events, true ),
+		WPCPM_Lock::until( WPCPM_Student_Registration::restore_lock_name( $spam_recheck_id ) ),
+	),
+	array( 0, true, true, true, 0 ) );
+
+// Delete takes the Restore lock, reports busy while held, and checks fresh state under the lock.
+confirm_world( 'site' );
+$del_busy_id   = sent_form( time(), 'delete-busy@example.org', 'Busy delete answers', array( 'honeypot' => 'spam' ) );
+$del_busy_lock = WPCPM_Student_Registration::restore_lock_name( $del_busy_id );
+$del_busy_held = WPCPM_Lock::take( $del_busy_lock, WPCPM_Student_Registration::LOCK_TTL );
+confirm_admin();
+tab_press( 'handle_delete', WPCPM_Student_Registrations_Tab::ACTION_DELETE, $del_busy_id );
+WPCPM_Lock::release( $del_busy_lock, $del_busy_held );
+ck( 'deleting a spam form whose Restore lock is held leaves it untouched and uses the existing busy notice',
+	array( reg_kept( $del_busy_id ), reg_state( $del_busy_id ), tab_flashed(), WPCPM_Student_Registrations_Tab::messages()[ tab_flashed() ][1] ?? '' ),
+	array( true, 'spam', 'sreg-busy', 'Another request is writing a registration for that address at this moment. Reload the page in a minute.' ) );
+
+confirm_world( 'site' );
+$del_race_id = sent_form( time(), 'delete-vs-restore@example.org', 'Restored before delete lock', array( 'honeypot' => 'spam' ) );
+confirm_admin();
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key, $value ) use ( $del_race_id ) {
+	if ( (int) $read_id === $del_race_id && WPCPM_Student_Registration::META_STATE === $key && 'spam' === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration::requeue( $del_race_id );
+		WPCPM_Student_Registration_Process::send_confirmation( $del_race_id );
+	}
+};
+tab_press( 'handle_delete', WPCPM_Student_Registrations_Tab::ACTION_DELETE, $del_race_id );
+unset( $GLOBALS['meta_snapshot'] );
+ck( 'deleting a spam form that another request restored before the lock keeps it and its working link',
+	array( reg_kept( $del_race_id ), reg_state( $del_race_id ), tab_flashed(), null !== WPCPM_Student_Registration::link_registration( $del_race_id, confirm_token_sent() ), WPCPM_Lock::until( WPCPM_Student_Registration::restore_lock_name( $del_race_id ) ) ),
+	array( true, 'unconfirmed', 'sreg-state', true, 0 ) );
+
+// A busy address is tried once per hourly run so many pending rows of one busy address do not exhaust lock attempts.
+confirm_world( 'site' );
+$one_busy_addr = 'one-busy-addr@example.org';
+$one_busy_lock = WPCPM_Student_Registration::lock_name( $one_busy_addr );
+$one_busy_held = WPCPM_Lock::take( $one_busy_lock, WPCPM_Student_Registration::LOCK_TTL );
+for ( $i = 0; $i < 100; $i++ ) {
+	$pid = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $one_busy_addr, 'name' => 'Busy same ' . $i ) ), 'unconfirmed', array(), array() );
+	arrived_at( $pid, time() - 3600 );
+}
+$free_behind_lock = WPCPM_Student_Registration::lock_name( 'free-behind-one@example.org' );
+$free_behind_held = WPCPM_Lock::take( $free_behind_lock, WPCPM_Student_Registration::LOCK_TTL );
+$free_behind_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'free-behind-one@example.org', 'name' => 'Free behind one' ) ), 'unconfirmed', array(), array() );
+arrived_at( $free_behind_id, time() );
+WPCPM_Lock::release( $free_behind_lock, $free_behind_held );
+WPCPM_Student_Registration_Process::run_hourly();
+WPCPM_Lock::release( $one_busy_lock, $one_busy_held );
+ck( '100 pending forms of one busy address consume one lock attempt and let a free address behind them publish and send in one run',
+	array( reg_state( $free_behind_id ), reg_outcome( $free_behind_id )['confirm_mail'] ?? '', count( confirm_mails() ), count( WPCPM_Student_Registration::in_states( array( WPCPM_Student_Registration::STATE_PUBLISHING ) ) ) ),
+	array( 'unconfirmed', 'sent', 1, 100 ) );
+
+// Publication writes only the state metadata (never a redundant address hash write) once verified under the address lock.
+confirm_world( 'site' );
+$pub_write_addr = 'publish-state-only@example.org';
+$pub_write_lock = WPCPM_Student_Registration::lock_name( $pub_write_addr );
+$pub_write_held = WPCPM_Lock::take( $pub_write_lock, WPCPM_Student_Registration::LOCK_TTL );
+$pub_write_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $pub_write_addr, 'name' => 'State only write' ) ), 'unconfirmed', array(), array() );
+arrived_at( $pub_write_id, time() );
+WPCPM_Lock::release( $pub_write_lock, $pub_write_held );
+$GLOBALS['write_log'] = array();
+$pub_write_ok         = WPCPM_Student_Registration::publish( $pub_write_id );
+$pub_writes           = $GLOBALS['write_log'];
+unset( $GLOBALS['write_log'] );
+ck( 'publication writes only the state metadata after verifying the stored address hash under the lock',
+	array( $pub_write_ok, reg_state( $pub_write_id ), $pub_writes, WPCPM_Student_Registration::email_of( get_post( $pub_write_id ) ) ),
+	array( true, 'unconfirmed', array( WPCPM_Student_Registration::META_STATE ), WPCPM_Student_Registration::email_hash( $pub_write_addr ) ) );
+
+// Restore whose link the hourly run already sent shows the real outcome notice instead of sreg-state.
+confirm_world( 'site' );
+$hourly_beat_id = sent_form( time(), 'hourly-beat-restore@example.org', 'Sent by hourly first', array( 'honeypot' => 'spam' ) );
+confirm_admin();
+$GLOBALS['meta_snapshot'] = static function ( $read_id, $key, $value ) use ( $hourly_beat_id ) {
+	if ( (int) $read_id === $hourly_beat_id && WPCPM_Student_Registration::META_STATE === $key && WPCPM_Student_Registration::STATE_UNCONFIRMED === $value ) {
+		unset( $GLOBALS['meta_snapshot'] );
+		WPCPM_Student_Registration_Process::run_hourly();
+	}
+};
+tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $hourly_beat_id );
+unset( $GLOBALS['meta_snapshot'] );
+$hourly_beat_flash = tab_flashed();
+ck( 'a Restore whose link the hourly run already sent flashes the sent notice and sends only one valid link',
+	array( count( confirm_mails() ), reg_outcome( $hourly_beat_id )['confirm_mail'] ?? '', null !== WPCPM_Student_Registration::link_registration( $hourly_beat_id, confirm_token_sent() ), $hourly_beat_flash, WPCPM_Student_Registrations_Tab::messages()[ $hourly_beat_flash ][0] ?? '' ),
+	array( 1, 'sent', true, 'sreg-link-sent', 'success' ) );
+
+// Other already-decided outcomes returned as told map to their existing notices, and unknown falls back to sreg-state.
+$told_cases = array(
+	'covered_newest' => array( 'covered', 'sreg-link-covered' ),
+	'superseded'     => array( 'superseded', 'sreg-link-superseded' ),
+	'ceiling'        => array( 'ceiling', 'sreg-link-later' ),
+	'failed'         => array( 'failed', 'sreg-link-failed' ),
+	'unknown'        => array( '', 'sreg-state' ),
+);
+$told_got      = array();
+$told_expected = array();
+foreach ( $told_cases as $label => $spec ) {
+	confirm_world( 'site' );
+	$tid = sent_form( time(), 'told-' . $label . '@example.org', 'Told ' . $label, array( 'honeypot' => 'spam' ) );
+	confirm_admin();
+	$decided                  = $spec[0];
+	$GLOBALS['meta_snapshot'] = static function ( $read_id, $key, $value ) use ( $tid, $decided ) {
+		if ( (int) $read_id === $tid && WPCPM_Student_Registration::META_STATE === $key && WPCPM_Student_Registration::STATE_UNCONFIRMED === $value ) {
+			unset( $GLOBALS['meta_snapshot'] );
+			if ( '' !== $decided ) {
+				update_post_meta( $tid, WPCPM_Student_Registration::META_OUTCOME, array( 'confirm_mail' => $decided ) );
+			}
+			if ( '' === $decided || 'ceiling' === $decided ) {
+				update_post_meta( $tid, WPCPM_Student_Registration::META_CONFIRM, array( 'sent' => time(), 'expires' => time() + DAY_IN_SECONDS ) );
+			}
+		}
+	};
+	tab_press( 'handle_restore', WPCPM_Student_Registrations_Tab::ACTION_RESTORE, $tid );
+	unset( $GLOBALS['meta_snapshot'] );
+	$told_got[ $label ]      = tab_flashed();
+	$told_expected[ $label ] = $spec[1];
+}
+ck( 'an already-decided Restore maps each fresh confirmation outcome to its notice and falls back to sreg-state when none matches',
+	$told_got,
+	$told_expected );
+
+// Locked selection includes a pending form at the last second of its send window.
+confirm_world( 'site' );
+$now       = time();
+$edge_addr = 'locked-edge@example.org';
+$edge_lock = WPCPM_Student_Registration::lock_name( $edge_addr );
+$edge_held = WPCPM_Lock::take( $edge_lock, WPCPM_Student_Registration::LOCK_TTL );
+$edge_id   = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $edge_addr ) ), 'unconfirmed', array(), array() );
+arrived_at( $edge_id, $now - WPCPM_Student_Registration::CONFIRM_HOURS * HOUR_IN_SECONDS );
+$budget   = null;
+$selected = WPCPM_Student_Registration::sent_last_locked( WPCPM_Student_Registration::email_hash( $edge_addr ), $published, $budget, $incomplete, $now );
+WPCPM_Lock::release( $edge_lock, $edge_held );
+ck( 'locked selection names the form at exactly the end of its send window',
+	array( $selected ? (int) $selected->ID : 0, reg_state( $edge_id ), $published, $incomplete ),
+	array( $edge_id, 'unconfirmed', true, false ) );
+
+// Both send-window queries pass UTC date parts, including the daylight-saving gap's wall clock.
+confirm_world( 'site' );
+$now         = strtotime( '2026-04-01 02:30:17 UTC' );
+$date_parts  = array( 'year' => 2026, 'month' => 3, 'day' => 29, 'hour' => 2, 'minute' => 30, 'second' => 17 );
+$GLOBALS['posts_asked'] = array();
+WPCPM_Student_Registration::publish_pending( $now );
+$hourly_queries = $GLOBALS['posts_asked'];
+$GLOBALS['posts_asked'] = array();
+$budget = null;
+WPCPM_Student_Registration::sent_last_locked( WPCPM_Student_Registration::email_hash( 'date-parts@example.org' ), $published, $budget, $incomplete, $now );
+$locked_queries = $GLOBALS['posts_asked'];
+unset( $GLOBALS['posts_asked'] );
+ck( 'hourly publication passes the exact UTC cutoff as six date parts', $hourly_queries[0]['date_query'][0]['after'] ?? null, $date_parts );
+ck( 'locked selection passes the exact UTC cutoff as six date parts', $locked_queries[1]['date_query'][0]['after'] ?? null, $date_parts );
+
+// A mismatched stored address refuses one form without skipping its address's next complete form.
+confirm_world( 'site' );
+$now         = time();
+$retry_addr  = 'publish-after-refusal@example.org';
+$retry_lock  = WPCPM_Student_Registration::lock_name( $retry_addr );
+$retry_held  = WPCPM_Lock::take( $retry_lock, WPCPM_Student_Registration::LOCK_TTL );
+$refused_id  = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $retry_addr ) ), 'unconfirmed', array(), array() );
+$accepted_id = WPCPM_Student_Registration::store( stored_answers( array( 'email' => $retry_addr ) ), 'unconfirmed', array(), array() );
+arrived_at( $refused_id, $now - 1 );
+arrived_at( $accepted_id, $now );
+$wrong_fields = WPCPM_Student_Registration::fields_of( get_post( $refused_id ) );
+$wrong_fields['email'] = 'mismatched-form@example.org';
+update_post_meta( $refused_id, WPCPM_Student_Registration::META_FIELDS, $wrong_fields );
+WPCPM_Lock::release( $retry_lock, $retry_held );
+$published_count = WPCPM_Student_Registration::publish_pending( $now );
+ck( 'a refused publication without a busy lock lets the same address publish its next form in one run',
+	array( $published_count, reg_state( $refused_id ), reg_state( $accepted_id ) ),
+	array( 1, 'publishing', 'unconfirmed' ) );
+
+confirm_world( 'site' );
+$refused_delete_id = sent_form( time(), 'kept-delete@example.org', 'Kept form', array( 'honeypot' => 'spam' ) );
+$GLOBALS['undeletable'] = array( $refused_delete_id );
+confirm_admin();
+tab_press( 'handle_delete', WPCPM_Student_Registrations_Tab::ACTION_DELETE, $refused_delete_id );
+unset( $GLOBALS['undeletable'] );
+ck( 'a refused deletion keeps the spam form, releases its lock and uses the existing state notice',
+	array( reg_kept( $refused_delete_id ), reg_state( $refused_delete_id ), WPCPM_Lock::until( WPCPM_Student_Registration::restore_lock_name( $refused_delete_id ) ), tab_flashed() ),
+	array( true, 'spam', 0, 'sreg-state' ) );
+
+ck( 'nothing unmodeled was asked', $GLOBALS['unmodeled'] ?? array(), array() );
 
 reset_world();
 

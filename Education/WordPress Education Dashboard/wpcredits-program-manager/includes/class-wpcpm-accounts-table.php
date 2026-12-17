@@ -1096,7 +1096,7 @@ abstract class WPCPM_Accounts_Table extends WP_List_Table {
 		if ( $queued > 0 ) {
 			if ( empty( $detail['resend'] ) ) {
 				/* translators: %s: how many invitations were queued. */
-				$sentence = _n( '%s invitation queued. It goes out in the background - the progress is shown below.', '%s invitations queued. They go out in the background - the progress is shown below.', $queued, 'wpcredits-program-manager' );
+				$sentence = _n( '%s invitation queued. It goes out in the background, and the progress is shown below.', '%s invitations queued. They go out in the background, and the progress is shown below.', $queued, 'wpcredits-program-manager' );
 			} else {
 				/* translators: %s: how many invitations were queued. */
 				$sentence = _n( '%s invitation queued. It goes out with the next batch and replaces the link in any earlier invitation.', '%s invitations queued. They go out with the next batch, and each replaces the link in any earlier invitation.', $queued, 'wpcredits-program-manager' );

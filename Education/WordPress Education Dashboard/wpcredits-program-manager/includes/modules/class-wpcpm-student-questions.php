@@ -460,7 +460,7 @@ class WPCPM_Student_Questions {
 		$question = self::clean_question( $question );
 
 		if ( mb_strlen( $question ) < self::QUESTION_MIN ) {
-			return new WP_Error( self::ERROR_SHORT, __( 'Nothing was sent - the question was too short.', 'wpcredits-program-manager' ) );
+			return new WP_Error( self::ERROR_SHORT, __( 'Nothing was sent: the question was too short.', 'wpcredits-program-manager' ) );
 		}
 
 		$note    = trim( mb_substr( trim( sanitize_textarea_field( (string) $note ) ), 0, self::NOTE_MAX ) );

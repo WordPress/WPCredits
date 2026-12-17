@@ -13,7 +13,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * One confirmed delete, from a posted selection to the outcome the screen prints.
  *
  * The tool's handler checks the capability and the nonce and then hands the selection here, so
- * the whole of spec 7.3 runs, and is tested, without a request. The order is the spec's:
+ * the whole of spec 7.3 runs, and is tested, without a request. The order is the spec's, after one test of
+ * release 2 that comes before all of it: once the site keeps the students' and mentors' record the finder is
+ * retired (`retired`), and while the record is frozen for the move nothing is deleted (`frozen`). Either way
+ * nothing is read, locked or sent:
  *
  * 1. the switch is on, no scan is running, and the site can seal; from here to the end one delete
  *    runs at a time, under a lock (DUPLICATES-1);
@@ -64,6 +67,15 @@ final class WPCPM_Duplicate_Delete {
 	 *               `until` where they apply.
 	 */
 	public static function run( array $keys, array $pairs, $actor ) {
+		// Site mode first, then the freeze, before the switch is read. Both are asked again before each batch.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			return array( 'status' => 'retired' );
+		}
+
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			return array( 'status' => 'frozen' );
+		}
+
 		$settings = WPCPM_Settings::get();
 
 		if ( empty( $settings['duplicate_delete_enabled'] ) ) {
@@ -179,6 +191,14 @@ final class WPCPM_Duplicate_Delete {
 		$error     = null;
 
 		foreach ( WPCPM_Duplicate_Rules::DELETE_ORDER as $table ) {
+			// A delete still going when the site begins keeping the record, or when the record is frozen for the move,
+			// sends no more: the rows of every table not yet sent are left out under a reason of their own, and their
+			// copies go below, as for a table never attempted.
+			if ( self::held() ) {
+				$refused = array_merge( $refused, self::left_for_the_move( $checked['go'], $attempted ) );
+				break;
+			}
+
 			$batch = array();
 
 			foreach ( $checked['go'] as $pick ) {
@@ -237,6 +257,49 @@ final class WPCPM_Duplicate_Delete {
 			'detail'  => null === $error ? '' : $error->get_error_message(),
 			'until'   => time() + WPCPM_Duplicate_Vault::KEEP_DAYS * DAY_IN_SECONDS,
 		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record or the record is frozen for the move: either way a
+	 * delete sends nothing more. Asked before each batch, the freeze read from its row
+	 * (`WPCPM_People_Freeze::holds_fresh()`): this request read it before the first batch, and a freeze begun since
+	 * is not in that copy.
+	 *
+	 * @return bool
+	 */
+	private static function held() {
+		return ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() )
+			|| ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh() );
+	}
+
+	/**
+	 * The rows of the tables not yet sent, in the order they would have gone, each left out as `frozen`.
+	 *
+	 * @param array $go        The rows that passed the checks.
+	 * @param array $attempted Table => true, for each table already sent.
+	 * @return array Left-out rows, in the shape `WPCPM_Duplicate_Rules::recheck()` gives.
+	 */
+	private static function left_for_the_move( array $go, array $attempted ) {
+		$left = array();
+
+		foreach ( WPCPM_Duplicate_Rules::DELETE_ORDER as $table ) {
+			if ( ! empty( $attempted[ $table ] ) ) {
+				continue;
+			}
+
+			foreach ( $go as $pick ) {
+				if ( $table === $pick['table'] ) {
+					$left[] = array(
+						'key'   => $pick['key'],
+						'table' => $table,
+						'id'    => $pick['id'],
+						'code'  => 'frozen',
+					);
+				}
+			}
+		}
+
+		return $left;
 	}
 
 	/**

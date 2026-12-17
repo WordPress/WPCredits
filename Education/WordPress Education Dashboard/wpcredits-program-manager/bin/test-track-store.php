@@ -35,7 +35,7 @@ class WP_Error {
 	public function get_error_data() { return $this->data; }
 }
 class WP_Post {
-	public $ID = 0, $post_type = 'post', $post_status = 'draft', $post_title = '', $post_parent = 0, $post_author = 0, $post_date_gmt = '';
+	public $ID = 0, $post_type = 'post', $post_status = 'draft', $post_title = '', $post_parent = 0, $post_author = 0, $post_date_gmt = '', $post_date = '', $post_modified = '';
 }
 
 $GLOBALS['posts']      = array();
@@ -54,6 +54,9 @@ $GLOBALS['written']    = array();
 $GLOBALS['read']       = array();
 $GLOBALS['adds']       = array();
 $GLOBALS['add_loses']  = array();
+// Every post update and every meta write, in order, so a check can see that a call made none.
+$GLOBALS['post_updates'] = array();
+$GLOBALS['meta_writes']  = array();
 
 function __( $s, $d = null ) { return $s; }
 function _n( $single, $plural, $number, $d = null ) { return 1 === (int) $number ? $single : $plural; }
@@ -92,6 +95,7 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 	return $post->ID;
 }
 function wp_update_post( $postarr, $wp_error = false ) {
+	$GLOBALS['post_updates'][] = $postarr;
 	$postarr = wp_unslash( $postarr );
 	$id      = (int) ( $postarr['ID'] ?? 0 );
 	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) {
@@ -162,7 +166,7 @@ function get_posts( $args = array() ) {
 	return $out; // Ascending IDs: the store is keyed by an ID that only grows.
 }
 function get_post_meta( $id, $key = '', $single = false ) { return $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? ''; }
-function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
+function update_post_meta( $id, $key, $value ) { $GLOBALS['meta_writes'][] = array( (int) $id, $key ); $GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value ); return true; } // Unslashed, as WordPress does.
 // Nothing hooked: the program map holds no rows of its own, so each of its five maps answers empty
 // here, as it does on a site with nothing compiled.
 function apply_filters( $tag, $value ) { return $value; }
@@ -197,6 +201,7 @@ class WPCPM_Mentors_Sync {
 
 function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int) $id ], $GLOBALS['pmeta'][ (int) $id ], $GLOBALS['revisions'][ (int) $id ] ); return true; }
 
+require_once __DIR__ . '/stubs/read-pipes.php';
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-palette.php';
 require_once __DIR__ . '/../includes/tracks/class-wpcpm-track-definition.php';
@@ -364,6 +369,177 @@ function revision( $post_id, $which ) {
 	$revision  = -1 === $which ? end( $revisions ) : ( $revisions[ $which ] ?? array() );
 
 	return WPCPM_Track_Definition::decode( $revision[ WPCPM_Track_Store::META_DEFINITION ] ?? null );
+}
+
+/**
+ * A stand-in track of the certificate checks: three questions, the first required, and the hours
+ * target given.
+ */
+function certified_track( $status, $key, $label, $target, $required = true ) {
+	$track = array(
+		'schema_version' => 1,
+		'status'         => $status,
+		'key'            => $key,
+		'label'          => $label,
+		'hours_target'   => $target,
+		'hue'            => 'teal',
+		'questions'      => array(
+			'Hours'         => array( 'label' => 'Hours contributed', 'type' => 'number', 'step' => '1', 'min' => 0, 'max' => 10000, 'group' => 'hours', 'airtable_type' => 'number' ),
+			'First answer'  => array( 'label' => 'First', 'type' => 'text', 'group' => 'onboarding', 'required' => true ),
+			'Second answer' => array( 'label' => 'Second', 'type' => 'textarea', 'group' => 'project' ),
+		),
+	);
+
+	if ( ! $required ) {
+		unset( $track['questions']['First answer']['required'] );
+	}
+
+	return $track;
+}
+
+/**
+ * Three stand-in live tracks, each published: `track-a` whose saved definition is its published copy,
+ * `track-b` with a newer draft saved since, and `track-c` whose hours target is 0. Each post carries
+ * the dates WordPress would have given it, so a check can see that nothing moves them.
+ *
+ * @return array Track key => post ID.
+ */
+function certificate_site() {
+	$ids = array(
+		'track-a' => WPCPM_Track_Store::create( certified_track( 'Stand-in A', 'track-a', "P\u{0103}dure \u{00CE}nalt\u{0103}", 40 ) ),
+		'track-b' => WPCPM_Track_Store::create( certified_track( 'Stand-in B', 'track-b', "\u{0179}d\u{017A}b\u{0142}o \u{0141}\u{0105}kowe", 20 ) ),
+		'track-c' => WPCPM_Track_Store::create( certified_track( 'Stand-in C', 'track-c', 'Stand-in C Track', 0 ) ),
+		'track-e' => WPCPM_Track_Store::create( certified_track( 'Stand-in E', 'track-e', 'Stand-in E Track', 30, false ) ),
+	);
+
+	foreach ( $ids as $post_id ) {
+		WPCPM_Track_Store::publish( $post_id, 5 );
+		$GLOBALS['posts'][ $post_id ]->post_date     = '2026-10-01 09:00:00';
+		$GLOBALS['posts'][ $post_id ]->post_modified = '2026-10-02 10:00:00';
+	}
+
+	$draft                                   = WPCPM_Track_Store::get( $ids['track-b'] );
+	$draft['questions']['Second answer']['help'] = 'Saved since it was published.';
+	$draft['questions']['Draft answer']          = array( 'label' => 'Added since', 'type' => 'text', 'group' => 'wrapup' );
+	WPCPM_Track_Store::save( $ids['track-b'], $draft );
+
+	return $ids;
+}
+
+/**
+ * What a certificate rule's writer must leave as it was: each track post and its dates, its save
+ * stamp, its log and its state, and every option the live site runs on. The two copies of the
+ * definition are left out: they are what it writes.
+ */
+function certificate_snapshot( array $ids ) {
+	$site = array( 'tracks' => array(), 'options' => array() );
+
+	foreach ( $ids as $key => $post_id ) {
+		$site['tracks'][ $key ] = array(
+			'post'  => get_object_vars( get_post( $post_id ) ),
+			'stamp' => $GLOBALS['pmeta'][ $post_id ][ WPCPM_Track_Store::META_STAMP ] ?? null,
+			'log'   => $GLOBALS['pmeta'][ $post_id ][ WPCPM_Track_Store::META_LOG ] ?? null,
+			'state' => WPCPM_Track_Store::state( $post_id ),
+		);
+	}
+
+	foreach ( $GLOBALS['opts'] as $name => $value ) {
+		if ( WPCPM_Tracks::OPT_TRACKS === $name || WPCPM_Track_Store::OPT_SKIPPED === $name || 0 === strpos( $name, WPCPM_Tracks::OPT_FIELDS_PREFIX ) ) {
+			$site['options'][ $name ] = serialize( $value );
+		}
+	}
+
+	return $site;
+}
+
+// The command, run in a process of its own with the rule piped on standard input, as an operator
+// runs it: `php bin/test-track-store.php child-certificate <case> <track> [--dry-run]`. It prints
+// what the command said, whether it ended in an error, how many meta values it wrote, and the two
+// copies of the track's definition, as JSON.
+if ( isset( $argv[1] ) && 'child-certificate' === $argv[1] ) {
+	class WP_CLI {
+		public static function log( $text ) { $GLOBALS['cli'][] = array( 'log', (string) $text ); }
+		public static function success( $text ) { $GLOBALS['cli'][] = array( 'success', (string) $text ); }
+		public static function error( $text ) {
+			$GLOBALS['cli'][] = array( 'error', (string) $text );
+			throw new RuntimeException( (string) $text );
+		}
+
+		public static function get_config( $key = null ) {
+			return false;
+		}
+	}
+
+	$GLOBALS['cli'] = array();
+	$ids            = certificate_site();
+	$case           = (string) ( $argv[2] ?? '' );
+
+	// A rule already written, for the cases that find one.
+	if ( 'again' === $case ) {
+		$GLOBALS['pmeta'][ $ids['track-a'] ][ WPCPM_Track_Store::META_DEFINITION ] = WPCPM_Track_Definition::encode( array_merge( WPCPM_Track_Store::get( $ids['track-a'] ), array( 'certificate' => array( 'questions' => array( 'First answer' ), 'hours' => 40 ) ) ) );
+		$GLOBALS['pmeta'][ $ids['track-a'] ][ WPCPM_Track_Store::META_PUBLISHED ]  = WPCPM_Track_Definition::encode( array_merge( WPCPM_Track_Store::published( $ids['track-a'] ), array( 'certificate' => array( 'questions' => array( 'First answer' ), 'hours' => 40 ) ) ) );
+	}
+
+	$GLOBALS['meta_writes'] = array();
+	$ended                  = 'ok';
+
+	try {
+		$positional = array_values( array_filter( array_slice( $argv, 3 ), function ( $arg ) { return 0 !== strpos( $arg, '--' ); } ) );
+		$flags      = array();
+
+		foreach ( array( 'dry-run', 'remove' ) as $flag ) {
+			if ( in_array( '--' . $flag, $argv, true ) ) {
+				$flags[ $flag ] = true;
+			}
+		}
+
+		WPCPM_Track_Store::certificate_command( $positional, $flags );
+	} catch ( RuntimeException $stopped ) {
+		$ended = 'error';
+	}
+
+	$track = (string) ( $argv[3] ?? '' );
+
+	echo json_encode(
+		array(
+			'cli'       => $GLOBALS['cli'],
+			'ended'     => $ended,
+			'writes'    => count( $GLOBALS['meta_writes'] ),
+			'saved'     => isset( $ids[ $track ] ) ? WPCPM_Track_Store::get( $ids[ $track ] ) : null,
+			'published' => isset( $ids[ $track ] ) ? WPCPM_Track_Store::published( $ids[ $track ] ) : null,
+			'resolved'  => isset( $ids[ $track ] ) && is_array( WPCPM_Track_Store::get( $ids[ $track ] ) ) ? WPCPM_Track_Definition::certificate_questions( WPCPM_Track_Store::get( $ids[ $track ] ) ) : null,
+		),
+		JSON_UNESCAPED_UNICODE
+	);
+
+	exit( 'ok' === $ended ? 0 : 1 );
+}
+
+/**
+ * Run the command in a process of its own, the rule piped on its standard input.
+ *
+ * @param string $case  `fresh`, or `again` for a site whose `track-a` already holds a rule.
+ * @param string $input What is piped.
+ * @param array  $args  The track's key, and `--dry-run` when it is asked.
+ * @return array What the child printed, and its exit status.
+ */
+function run_certificate_command( $case, $input, array $args ) {
+	$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' child-certificate ' . escapeshellarg( $case );
+
+	foreach ( $args as $arg ) {
+		$command .= ' ' . escapeshellarg( $arg );
+	}
+
+	$process = proc_open( $command, array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+	fwrite( $pipes[0], $input );
+	fclose( $pipes[0] );
+	// Both streams are read as they come (bin/stubs/read-pipes.php): read one to its end first, and a
+	// process that fills the other pipe waits for ever.
+	list( $out, $err ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
+	$status = proc_close( $process );
+	$answer = json_decode( (string) $out, true );
+
+	return is_array( $answer ) ? $answer + array( 'status' => $status ) : array( 'status' => $status, 'raw' => $out . $err );
 }
 
 echo "=== Registration ===\n";
@@ -1785,6 +1961,296 @@ ck( 'a Publish from elsewhere leaves the stamp as it was', array( WPCPM_Track_St
 WPCPM_Track_Store::unpublish( $stamped );
 ck( 'and so does a Take off', array( WPCPM_Track_Store::revision( $stamped ), WPCPM_Track_Store::saved_by( $stamped ) ), array( $kept_stamp, 9 ) );
 unset( $GLOBALS['uid'] );
+
+// A track's certificate rule, written into a live track by a command: into the saved definition and
+// the published copy alike, with nothing published, compiled or saved, so the track's published time
+// and its compiled form stay as they were: the move's guard refuses while a live track was
+// published after the last fill of the record started, and no track is published from 1 December
+// until the move is checked.
+echo "\n=== A certificate rule written into a live track ===\n";
+
+fresh_site();
+$cert   = certificate_site();
+$before = certificate_snapshot( $cert );
+$kept_a = WPCPM_Track_Store::get( $cert['track-a'] );
+$kept_b = array( WPCPM_Track_Store::get( $cert['track-b'] ), WPCPM_Track_Store::published( $cert['track-b'] ) );
+$rule_a = array( 'questions' => array( 'First answer' ), 'hours' => 40 );
+$rule_b = array( 'hours' => 20 );
+
+$GLOBALS['meta_writes']  = array();
+$GLOBALS['post_updates'] = array();
+$GLOBALS['written']      = array();
+
+ck( 'a dry run answers what it would do and writes nothing',
+	method_exists( 'WPCPM_Track_Store', 'write_certificate' )
+		? array( WPCPM_Track_Store::write_certificate( 'track-a', $rule_a, true ), $GLOBALS['meta_writes'], array_key_exists( 'certificate', WPCPM_Track_Store::get( $cert['track-a'] ) ) )
+		: 'no write_certificate()',
+	array( array( 'outcome' => 'written', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), array(), false ) );
+
+$written_a = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-a', $rule_a ) : null;
+ck( 'a rule given to a track with none is written, and the answer names the track', $written_a, array( 'outcome' => 'written', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ) );
+ck( 'into both its saved definition and its published copy, written through post meta alone',
+	array(
+		WPCPM_Track_Store::get( $cert['track-a'] )['certificate'] ?? null,
+		WPCPM_Track_Store::published( $cert['track-a'] )['certificate'] ?? null,
+		$GLOBALS['meta_writes'],
+	),
+	array( $rule_a, $rule_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ) ) ) );
+$rest_a = WPCPM_Track_Store::get( $cert['track-a'] );
+unset( $rest_a['certificate'] );
+ck( 'and nothing else of the definition moves', $rest_a, $kept_a );
+
+$written_b = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-b', $rule_b ) : null;
+$rest_b    = array( WPCPM_Track_Store::get( $cert['track-b'] ), WPCPM_Track_Store::published( $cert['track-b'] ) );
+unset( $rest_b[0]['certificate'], $rest_b[1]['certificate'] );
+ck( 'a track with a newer draft saved is given the rule in both copies too, and its draft stays a change not yet published',
+	array( ( is_array( $written_b ) ? $written_b['outcome'] : $written_b ), WPCPM_Track_Store::get( $cert['track-b'] )['certificate'] ?? null, WPCPM_Track_Store::published( $cert['track-b'] )['certificate'] ?? null, WPCPM_Track_Store::state( $cert['track-b'] ), $rest_b ),
+	array( 'written', $rule_b, $rule_b, 'changed', $kept_b ) );
+
+$GLOBALS['meta_writes'] = array();
+$same_a                 = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-a', $rule_a ) : null;
+ck( 'the same rule given again is found as given, and nothing is written', array( ( is_array( $same_a ) ? $same_a['outcome'] : $same_a ), $GLOBALS['meta_writes'] ), array( 'same', array() ) );
+
+$rule_a2       = array( 'questions' => array( 'First answer', 'Second answer' ), 'hours' => 40 );
+$replaced_a    = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-a', $rule_a2 ) : null;
+ck( 'another rule replaces it, in both copies',
+	array( ( is_array( $replaced_a ) ? $replaced_a['outcome'] : $replaced_a ), WPCPM_Track_Store::get( $cert['track-a'] )['certificate'] ?? null, WPCPM_Track_Store::published( $cert['track-a'] )['certificate'] ?? null ),
+	array( 'replaced', $rule_a2, $rule_a2 ) );
+
+ck( 'after all of it, every track post, its dates, its save stamp, its log and its state, and every compiled option are as they were', certificate_snapshot( $cert ), $before );
+ck( 'with no post updated, no compile run, and no option written', array( $GLOBALS['post_updates'], $GLOBALS['written'] ), array( array(), array() ) );
+
+$GLOBALS['meta_writes'] = array();
+$no_target              = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-c', array( 'hours' => 50 ) ) : null;
+ck( 'hours given to a track whose hours target is 0 are refused with the rule\'s own code and sentence, and nothing is written',
+	array( $no_target instanceof WP_Error ? array( $no_target->get_error_code(), $no_target->get_error_message() ) : $no_target, $GLOBALS['meta_writes'] ),
+	array( array( 'certificate_hours', 'A track with no hours target has no hours condition for its certificate.' ), array() ) );
+
+$stranger = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-c', array( 'questions' => array( 'Not a column' ) ) ) : null;
+ck( 'as is a question the track does not have',
+	array( $stranger instanceof WP_Error ? array( $stranger->get_error_code(), $stranger->get_error_message() ) : $stranger, $GLOBALS['meta_writes'] ),
+	array( array( 'certificate_question', 'The certificate asks for a question this track does not have: Not a column.' ), array() ) );
+
+$unknown = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? array( WPCPM_Track_Store::write_certificate( 'track-x', $rule_a ), WPCPM_Track_Store::write_certificate( ' track-a', $rule_a ), WPCPM_Track_Store::write_certificate( 'TRACK-A', $rule_a ) ) : array();
+ck( 'a key no live track has is refused with certificate_code\'s sentence, compared exactly, and nothing is written',
+	array(
+		array_map( function ( $answer ) { return $answer instanceof WP_Error ? array( $answer->get_error_code(), $answer->get_error_message() ) : $answer; }, $unknown ),
+		$GLOBALS['meta_writes'],
+	),
+	array( array_fill( 0, 3, array( 'wpcpm_code_track', 'There is no live track with that key.' ) ), array() ) );
+
+// A track that is not compiled is no live track, though its post is published: the rule follows
+// what the site runs.
+$draft_only = WPCPM_Track_Store::create( certified_track( 'Stand-in D', 'track-d', 'Stand-in D Track', 10 ) );
+$not_live   = method_exists( 'WPCPM_Track_Store', 'write_certificate' ) ? WPCPM_Track_Store::write_certificate( 'track-d', array( 'hours' => 10 ) ) : null;
+ck( 'a draft is no live track', $not_live instanceof WP_Error ? $not_live->get_error_code() : $not_live, 'wpcpm_code_track' );
+
+echo "\n=== A rule taken away, and the copies a rule is checked against ===\n";
+
+fresh_site();
+$cert   = certificate_site();
+$rule_b = array( 'hours' => 20 );
+WPCPM_Track_Store::write_certificate( 'track-a', $rule_a );
+WPCPM_Track_Store::write_certificate( 'track-b', $rule_b );
+$before                  = certificate_snapshot( $cert );
+$kept_a                  = array( WPCPM_Track_Store::get( $cert['track-a'] ), WPCPM_Track_Store::published( $cert['track-a'] ) );
+$GLOBALS['meta_writes']  = array();
+$GLOBALS['post_updates'] = array();
+$GLOBALS['written']      = array();
+
+$remove_dry = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? WPCPM_Track_Store::remove_certificate( 'track-a', true ) : 'no remove_certificate()';
+ck( 'a dry run of a removal answers what it would do and writes nothing', array( $remove_dry, $GLOBALS['meta_writes'] ), array( array( 'outcome' => 'removed', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), array() ) );
+
+$remove_a = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? WPCPM_Track_Store::remove_certificate( 'track-a' ) : 'no remove_certificate()';
+$rest_a   = $kept_a;
+unset( $rest_a[0]['certificate'], $rest_a[1]['certificate'] );
+ck( 'a rule removed leaves both copies without the property and with nothing else moved, through post meta alone',
+	array( $remove_a, array( WPCPM_Track_Store::get( $cert['track-a'] ), WPCPM_Track_Store::published( $cert['track-a'] ) ), $GLOBALS['meta_writes'] ),
+	array( array( 'outcome' => 'removed', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), $rest_a, array( array( $cert['track-a'], WPCPM_Track_Store::META_DEFINITION ), array( $cert['track-a'], WPCPM_Track_Store::META_PUBLISHED ) ) ) );
+
+$GLOBALS['meta_writes'] = array();
+$remove_none            = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? array( WPCPM_Track_Store::remove_certificate( 'track-a' ), WPCPM_Track_Store::remove_certificate( 'track-c' ) ) : 'no remove_certificate()';
+ck( 'a track with no rule has nothing removed, and nothing is written',
+	array( $remove_none, $GLOBALS['meta_writes'] ),
+	array( array( array( 'outcome' => 'none', 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), array( 'outcome' => 'none', 'name' => 'Stand-in C Track' ) ), array() ) );
+$remove_x = method_exists( 'WPCPM_Track_Store', 'remove_certificate' ) ? WPCPM_Track_Store::remove_certificate( 'track-x' ) : null;
+ck( 'and a key no live track has is refused', $remove_x instanceof WP_Error ? $remove_x->get_error_code() : $remove_x, 'wpcpm_code_track' );
+
+$after_removal = certificate_snapshot( $cert );
+ck( 'after it, every track post, its dates, stamp, log and state, and every compiled option are as they were, with no post updated and no option written',
+	array( $after_removal, $GLOBALS['post_updates'], $GLOBALS['written'] ),
+	array( $before, array(), array() ) );
+
+// The published copy is checked as well as the draft: a rule naming a column that only the newer
+// draft has would leave the track out of the next compile, which reads the published copy.
+$GLOBALS['meta_writes'] = array();
+$draft_column           = WPCPM_Track_Store::write_certificate( 'track-b', array( 'questions' => array( 'Draft answer' ) ) );
+ck( 'a rule naming a column only the newer draft has is refused, and nothing is written',
+	array( $draft_column instanceof WP_Error ? array( $draft_column->get_error_code(), $draft_column->get_error_message() ) : $draft_column, $GLOBALS['meta_writes'], WPCPM_Track_Store::published( $cert['track-b'] )['certificate'] ?? null ),
+	array( array( 'certificate_question', 'The certificate asks for a question this track does not have: Draft answer.' ), array(), $rule_b ) );
+
+$GLOBALS['meta_writes'] = array();
+$asks_none              = WPCPM_Track_Store::write_certificate( 'track-e', array() );
+ck( 'a rule that asks for nothing on a track that marks no question required is refused, and nothing is written',
+	array( $asks_none instanceof WP_Error ? $asks_none->get_error_code() : $asks_none, $GLOBALS['meta_writes'] ),
+	array( 'certificate_empty', array() ) );
+
+// A track whose stored copies already break a rule of their own still takes a valid rule: only what
+// the rule brings is the rule's to answer for.
+foreach ( array( WPCPM_Track_Store::META_DEFINITION, WPCPM_Track_Store::META_PUBLISHED ) as $copy_meta ) {
+	$GLOBALS['pmeta'][ $cert['track-c'] ][ $copy_meta ] = WPCPM_Track_Definition::encode( array_merge( WPCPM_Track_Definition::decode( $GLOBALS['pmeta'][ $cert['track-c'] ][ $copy_meta ] ), array( 'colour' => 'red' ) ) );
+}
+$flawed_good = WPCPM_Track_Store::write_certificate( 'track-c', array( 'questions' => array( 'Second answer' ) ) );
+$flawed_bad  = WPCPM_Track_Store::write_certificate( 'track-c', array( 'hours' => 50 ) );
+ck( 'a track whose definition already has an error of its own still takes a valid rule, and a bad rule is refused for its own error',
+	array( $flawed_good, WPCPM_Track_Store::published( $cert['track-c'] )['certificate'] ?? null, $flawed_bad instanceof WP_Error ? $flawed_bad->get_error_code() : $flawed_bad ),
+	array( array( 'outcome' => 'written', 'name' => 'Stand-in C Track' ), array( 'questions' => array( 'Second answer' ) ), 'certificate_hours' ) );
+
+// `replaced` and `written` follow the published copy: what the site's students are read against.
+$draft_only_rule = WPCPM_Track_Store::get( $cert['track-a'] );
+$draft_only_rule['certificate'] = array( 'hours' => 10 );
+$GLOBALS['pmeta'][ $cert['track-a'] ][ WPCPM_Track_Store::META_DEFINITION ] = WPCPM_Track_Definition::encode( $draft_only_rule );
+ck( 'a rule given where only the draft held one is written, since the published copy held none', WPCPM_Track_Store::write_certificate( 'track-a', $rule_a )['outcome'] ?? null, 'written' );
+ck( 'and given with its keys the other way round it is the same rule, so nothing is written',
+	array( WPCPM_Track_Store::write_certificate( 'track-a', array( 'hours' => 40, 'questions' => array( 'First answer' ) ) )['outcome'] ?? null ),
+	array( 'same' ) );
+
+echo "\n=== The command ===\n";
+
+$piped = json_encode( array( 'questions' => array( 'First answer' ), 'hours' => 40 ) );
+$first = run_certificate_command( 'fresh', $piped, array( 'track-a' ) );
+ck( 'a rule piped in is written, and the command says so with the track\'s name byte for byte',
+	array( $first['cli'] ?? $first, $first['ended'] ?? null, $first['status'], $first['saved']['certificate'] ?? null, $first['published']['certificate'] ?? null ),
+	array( array( array( 'success', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} is written. Nothing was published." ) ), 'ok', 0, $rule_a, $rule_a ) );
+
+$again = run_certificate_command( 'again', $piped, array( 'track-a' ) );
+ck( 'the same rule again writes nothing and says so',
+	array( $again['cli'] ?? $again, $again['writes'] ?? null, $again['status'] ),
+	array( array( array( 'log', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} is already as given. Nothing was written." ) ), 0, 0 ) );
+
+$other = run_certificate_command( 'again', json_encode( $rule_a2 ), array( 'track-a' ) );
+ck( 'another rule replaces the one there',
+	array( $other['cli'] ?? $other, $other['saved']['certificate'] ?? null, $other['published']['certificate'] ?? null, $other['status'] ),
+	array( array( array( 'success', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} was replaced. Nothing was published." ) ), $rule_a2, $rule_a2, 0 ) );
+
+$garbled = run_certificate_command( 'fresh', 'not json', array( 'track-a' ) );
+ck( 'what is not JSON is not read: an error, and nothing written',
+	array( $garbled['cli'] ?? $garbled, $garbled['ended'] ?? null, $garbled['writes'] ?? null, 0 !== $garbled['status'] ),
+	array( array( array( 'error', 'The rule could not be read. Give it on standard input as JSON with questions and hours.' ) ), 'error', 0, true ) );
+
+$empty = run_certificate_command( 'fresh', '', array( 'track-a' ) );
+ck( 'nor is nothing at all', array( $empty['cli'] ?? $empty, $empty['writes'] ?? null ), array( array( array( 'error', 'The rule could not be read. Give it on standard input as JSON with questions and hours.' ) ), 0 ) );
+
+$refused = run_certificate_command( 'fresh', json_encode( array( 'hours' => 50 ) ), array( 'track-c' ) );
+ck( 'a rule the track refuses ends in the rule\'s sentence, and nothing is written',
+	array( $refused['cli'] ?? $refused, $refused['writes'] ?? null, 0 !== $refused['status'] ),
+	array( array( array( 'error', 'A track with no hours target has no hours condition for its certificate.' ) ), 0, true ) );
+
+$nowhere = run_certificate_command( 'fresh', $piped, array( 'track-x' ) );
+ck( 'and a track that is not live ends in certificate_code\'s sentence', array( $nowhere['cli'] ?? $nowhere, $nowhere['writes'] ?? null ), array( array( array( 'error', 'There is no live track with that key.' ) ), 0 ) );
+
+$dry = run_certificate_command( 'fresh', $piped, array( 'track-a', '--dry-run' ) );
+ck( 'a dry run says what it would write, writes nothing, and says so last',
+	array( $dry['cli'] ?? $dry, $dry['writes'] ?? null, array_key_exists( 'certificate', (array) ( $dry['saved'] ?? array() ) ), $dry['status'] ),
+	array(
+		array(
+			array( 'log', 'Questions: First answer.' ),
+			array( 'log', 'Hours: 40.' ),
+			array( 'log', 'Dry run: the rule would be written. Nothing was written.' ),
+		),
+		0,
+		false,
+		0,
+	) );
+
+$dry_default = run_certificate_command( 'fresh', '{}', array( 'track-c', '--dry-run' ) );
+ck( 'and with no questions and no hours given it names the required questions, says they stand in, and no hours',
+	array_slice( $dry_default['cli'] ?? array(), 0, 2 ),
+	array( array( 'log', 'Questions: First answer (the questions the track marks required).' ), array( 'log', 'Hours: none.' ) ) );
+
+$dry_again = run_certificate_command( 'again', $piped, array( 'track-a', '--dry-run' ) );
+$dry_other = run_certificate_command( 'again', json_encode( $rule_a2 ), array( 'track-a', '--dry-run' ) );
+ck( 'its last line says what a real run would do: replace a rule, or find it as given',
+	array( end( $dry_other['cli'] ), end( $dry_again['cli'] ), $dry_other['writes'], $dry_again['writes'] ),
+	array( array( 'log', 'Dry run: the rule would be replaced. Nothing was written.' ), array( 'log', 'Dry run: the rule is already as given. Nothing was written.' ), 0, 0 ) );
+
+$bom = run_certificate_command( 'fresh', "\xEF\xBB\xBF" . $piped, array( 'track-a' ) );
+ck( 'a byte order mark at the start of the input is skipped', array( $bom['cli'] ?? $bom, $bom['saved']['certificate'] ?? null ), array( array( array( 'success', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} is written. Nothing was published." ) ), $rule_a ) );
+
+$turned = run_certificate_command( 'again', '{"hours":40,"questions":["First answer","First answer"]}', array( 'track-a' ) );
+ck( 'the same rule with its keys the other way round and a column repeated is as given, and nothing is written',
+	array( $turned['cli'] ?? $turned, $turned['writes'] ?? null ),
+	array( array( array( 'log', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} is already as given. Nothing was written." ) ), 0 ) );
+
+$object = run_certificate_command( 'fresh', '{"questions":{"x":"First answer"}}', array( 'track-a' ) );
+ck( 'questions given as an object cannot be read, and nothing is written', array( $object['cli'] ?? $object, $object['writes'] ?? null, $object['status'] ), array( array( array( 'error', 'The certificate rule could not be read.' ) ), 0, 1 ) );
+
+// A rule that asks for nothing, on a track that marks no question required, would give every student
+// the code: each way of writing one is refused.
+$asks_nothing = array();
+foreach ( array( '{}', '[]', '{"hours":null}', '{"questions":[]}' ) as $empty_rule ) {
+	$empty          = run_certificate_command( 'fresh', $empty_rule, array( 'track-e' ) );
+	$asks_nothing[] = array( $empty['cli'] ?? $empty, $empty['status'], $empty['writes'] ?? null );
+}
+ck( 'a rule that asks for nothing is refused on a track that marks no question required, exit 1, nothing written',
+	$asks_nothing,
+	array_fill( 0, 4, array( array( array( 'error', 'The certificate rule asks for nothing: give at least one question or the hours.' ) ), 1, 0 ) ) );
+
+$default = run_certificate_command( 'fresh', '{}', array( 'track-a' ) );
+ck( 'while the empty rule on a track that marks a question required is written, and resolves to it',
+	array( $default['status'], $default['saved']['certificate'] ?? null, $default['published']['certificate'] ?? null, $default['resolved'] ?? null ),
+	array( 0, array(), array(), array( 'First answer' ) ) );
+
+$zero_none = run_certificate_command( 'fresh', '{"hours":0}', array( 'track-e' ) );
+ck( 'hours of 0 and no question, on a track with a target that marks no question required, ask for nothing: refused, exit 1, nothing written',
+	array( $zero_none['cli'] ?? $zero_none, $zero_none['status'], $zero_none['writes'] ?? null ),
+	array( array( array( 'error', 'The certificate rule asks for nothing: give at least one question or the hours.' ) ), 1, 0 ) );
+
+$zero_required = run_certificate_command( 'fresh', '{"hours":0}', array( 'track-a' ) );
+ck( 'the same on a track that marks a question required is written, and resolves to that question',
+	array( $zero_required['status'], $zero_required['published']['certificate'] ?? null, $zero_required['resolved'] ?? null ),
+	array( 0, array( 'hours' => 0 ), array( 'First answer' ) ) );
+
+$zero_named = run_certificate_command( 'fresh', '{"questions":["Second answer"],"hours":0}', array( 'track-e' ) );
+ck( 'and hours of 0 beside a question named are written',
+	array( $zero_named['status'], $zero_named['published']['certificate'] ?? null ),
+	array( 0, array( 'questions' => array( 'Second answer' ), 'hours' => 0 ) ) );
+
+$removed = run_certificate_command( 'again', 'not json', array( 'track-a', '--remove' ) );
+ck( '--remove takes the rule out of both copies, reading nothing piped in',
+	array( $removed['cli'] ?? $removed, $removed['status'], array_key_exists( 'certificate', (array) ( $removed['saved'] ?? array() ) ), array_key_exists( 'certificate', (array) ( $removed['published'] ?? array( 'certificate' => 1 ) ) ) ),
+	array( array( array( 'success', "The certificate rule of P\u{0103}dure \u{00CE}nalt\u{0103} was removed. Nothing was published." ) ), 0, false, false ) );
+
+$no_rule = run_certificate_command( 'fresh', '', array( 'track-a', '--remove' ) );
+ck( 'a track with no rule has nothing removed, says so, and ends well',
+	array( $no_rule['cli'] ?? $no_rule, $no_rule['status'], $no_rule['writes'] ?? null ),
+	array( array( array( 'log', "P\u{0103}dure \u{00CE}nalt\u{0103} has no certificate rule. Nothing was written." ) ), 0, 0 ) );
+
+$dry_remove = run_certificate_command( 'again', '', array( 'track-a', '--remove', '--dry-run' ) );
+ck( 'and a dry run of --remove says what it would do and writes nothing',
+	array( $dry_remove['cli'] ?? $dry_remove, $dry_remove['writes'] ?? null, array_key_exists( 'certificate', (array) ( $dry_remove['saved'] ?? array() ) ) ),
+	array( array( array( 'log', 'Dry run: the rule would be removed. Nothing was written.' ) ), 0, true ) );
+
+echo "\n=== No live track's rule sits in the plugin ===\n";
+
+// The statuses of the tracks whose rules an operator gives are read from the fixture, so that this
+// suite names none of them either; a file that names one, or a column of the certificate codes, fails.
+$automations = json_decode( (string) file_get_contents( __DIR__ . '/fixtures/people-automations.json' ), true );
+$statuses    = array_column( (array) ( $automations['certificate'] ?? array() ), 'track_status' );
+$named       = array();
+
+foreach ( array_merge( glob( __DIR__ . '/../includes/tracks/*.php' ), glob( __DIR__ . '/../includes/tracks/*/*.php' ) ) as $file ) {
+	$source = (string) file_get_contents( $file );
+
+	foreach ( array_merge( array( 'Certificate code (' ), $statuses ) as $needle ) {
+		if ( '' !== $needle && false !== strpos( $source, $needle ) ) {
+			$named[] = basename( $file );
+		}
+	}
+}
+
+ck( 'the fixture holds the three tracks\' statuses the check reads', count( array_filter( $statuses, 'strlen' ) ), 3 );
+ck( 'no file of the tracks names a certificate code column or one of those tracks', array_values( array_unique( $named ) ), array() );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

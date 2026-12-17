@@ -125,11 +125,23 @@
 	min-width: 0;
 }
 
+/* The hint is a sentence and the one press it offers (Scan release 2): the sentence first, the
+   button under it from the same left edge, never hanging after the sentence's last word. */
 .wpcpm-calls__zone-hint {
+	align-items: flex-start;
 	color: inherit;
+	display: flex;
 	flex-basis: 100%;
+	flex-direction: column;
 	font-size: 0.9em;
+	gap: 0.5em;
 	opacity: 0.72;
+}
+
+/* An author `display` beats the browser's `[hidden]`, so the hidden state is said again: the hint
+   is drawn hidden and only the script opens it. */
+.wpcpm-calls__zone-hint[hidden] {
+	display: none;
 }
 
 /* --------------------------------------------------------------------------
@@ -1256,13 +1268,14 @@
 }
 
 /* The contribution teams, the same control the profile editor had before this form took the
-   question over. Two dozen teams as tiles, in as many columns as fit: twelve ems is the icon,
-   a tick and a two-word name with room to breathe. */
+   question over. Two dozen teams as tiles, in as many columns as fit: thirteen and a half ems is
+   the icon, a tick and the longest one-word name, "Documentation" (13.14em with the tile's padding;
+   at 12em it ran 4px out of its tile at 601px, 782px and 783px). A two-word name wraps. */
 .wpcpm-report__teams {
 	border: 0;
 	display: grid;
 	gap: 0.6em 0.75em;
-	grid-template-columns: repeat( auto-fit, minmax( 12em, 1fr ) );
+	grid-template-columns: repeat( auto-fit, minmax( 13.5em, 1fr ) );
 	margin: 0.25em 0 0;
 	min-width: 0;
 	padding: 0;

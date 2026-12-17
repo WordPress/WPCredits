@@ -154,12 +154,20 @@ The **Student registrations** card: students who registered through the form on 
 | --- | --- |
 | **Written to Airtable** | A Students row was written. A link opens it. |
 | **Already has an account** | The address has an account. A link opens it. |
-| **Already registered** | Registered before. A link opens the row or the earlier registration. |
+| **Already registered** | Registered before. A link opens the row or the earlier registration. When the address is on a Students Reports row and on no Students row, it says "the address is on a Students Reports row." and no Students row is written. |
 | **Waiting to be written** | Past the day's 40, held for an Administrator, or Airtable could not take it yet. It says which. |
 | **Could not be written** | Not taken after 72 hours, or failed again on **Write it now**. It gives the reason. |
 | **Spam** | Filed by the form's checks. |
 
 Views: **All** (all but spam), **Waiting to be written**, **Could not be written**, **Spam**.
+
+Since 1.123.119, a view **Not confirmed yet** is added while the site keeps the record, while the record is frozen, or while an unconfirmed registration is still held. It lists registrations whose student has not followed the link in the email **Confirm the address of a student registration, to the student**. The link works for three days, and a registration never confirmed is deleted seven days after its link ends. Each row says one of these:
+- "The link works until" a time.
+- "Its link is not sent yet; the hourly run tries again until" a time.
+- "A registration sent later from this address replaces this one, so this one cannot be confirmed. It is deleted on" a day.
+- "It was not confirmed by" a time, then "this registration is deleted on" a day.
+- "The link ended on" a time, then "this registration is deleted on" a day.
+- "Its link could not be sent, so this registration cannot be confirmed. It is deleted on" a day. The student can send the form again.
 
 Rules:
 - Each registration shows its date, name, email address, institution and outcome.
@@ -215,6 +223,7 @@ Step by step: [[A student is interested in a school that is not in the program]]
 
 - **Sync** warns while a mentor made from an application has no Airtable row. **Write the Airtable row again** is under **Activated**.
 - **Needs confirming** lists accounts matched to a mentor by username alone, each with **Confirm**.
+- Since 1.123.119, while the record is frozen for the move the **Sync** tab says "The record is frozen for the move since" a time "so this sync does not run.", and once the site keeps the record it says "The site keeps the students' and mentors' record since" a time "so this sync reads nothing." The students' **Sync** tab says the same.
 - The applications are described under Applications to mentor, below.
 
 Step by step: [[A mentor applied]]; [[A mentor's account waits under Needs confirming]]; [[Run a sync by hand and read its report]].
@@ -309,7 +318,7 @@ A company or an institution given beside a No is not kept.
 - Held, never merged: one whose address or username matches an application waiting or selected, or a mentor the site knows.
 - A filled hidden field or a bad form token files it as spam. The sender sees the usual thank-you page.
 
-The thank-you page shows the reference, such as *MAPP-2026-0007*. Every application not filed as spam gets the acknowledgement, with the link that confirms the address. The form sends at most 200 a day; past that, or if the email cannot be handed off, the page says none went.
+The thank-you page shows the reference, such as *MAPP-2026-0007*. Every application not filed as spam gets the acknowledgement, with the link that confirms the address. The form sends at most 200 a day, and one address gets at most three acknowledgements a day across the public forms. Past either, or if the email cannot be handed off, the page says none went.
 
 The people under **Who is mailed**, else every Administrator, are emailed only about an application no check held.
 
@@ -338,7 +347,7 @@ The people under **Who is mailed**, else every Administrator, are emailed only a
 | **possible duplicate** | An application waiting or selected has the same address or username. |
 | **already a mentor** | A current or former mentor the site knows has this address or username. |
 | **address not confirmed** | The applicant has not followed the link in the acknowledgement. |
-| **acknowledgement not sent** | The applicant never got the link: filed as spam, past the day's limit, or not handed off. |
+| **acknowledgement not sent** | The applicant never got the link: filed as spam, past the day's limit for the form or for the address, or not handed off. |
 
 Step by step: [[A mentor applied]]; [[Bring back a declined, lapsed or spam application]].
 
@@ -371,7 +380,7 @@ Step by step: [[A mentor applied]]; [[The course is completed: make the applican
 **Select**, **Ask for more information** and **Decline** are refused until the applicant follows the link in the acknowledgement. **Second opinion** and **Mark as spam** still work.
 
 - **Send the confirmation link again** is the first button on the application, and the refusal notice carries it too. The first link keeps working.
-- It counts against the day's 200 acknowledgements. **Send the acknowledgement** does not.
+- It counts against its own allowance, 50 a day shared between Administrators, and not against the form's 200. **Send the acknowledgement** counts against neither.
 - Close an application whose address is never confirmed with **Mark as spam**.
 
 Step by step: [[The applicant's address is not confirmed]].
@@ -485,7 +494,7 @@ A line gives the row's country and the Administrator it is assigned to, for info
 |---|---|
 | *overdue* | An application or agreement waited longer than **Agreement review** (`WPCredits Program > Settings`, tab **Institutions**; 3 days by default). A request waited over 14 days. |
 | *held* | The anti-spam checks held the application. |
-| *possible duplicate* | Another application in the queue names the same institution or address. Nothing is merged. |
+| *possible duplicate* | Another open application has the same address, or one of the 50 oldest names the same institution. Nothing is merged. |
 | *approval stopped partway* | Approving stopped after the Airtable record was made. Press **Approve** again to finish. |
 
 - An application's row has **Open this application** and its state.
@@ -502,14 +511,14 @@ Step by step: [[A school applied]]; [[A signed Collaboration Agreement arrived]]
 - **What the checks made of it**, or **Why this application is held**;
 - every answer under its Airtable column, and the consent: the sentence, when, and the policy's address;
 - five answers kept on this site only: the contact's role, the students' languages, who will sign, their title and the school's page about WordPress Credits;
-- **What Airtable already has**: records with the same name or address. Approving adopts the first instead of creating one.
-- Once the site keeps the record, **What the site already has** in its place: the institutions in the site's list with the same name or address, then the leads in the talks. A lead named here is moved into the talks before you approve, so its notes come with it. When an institution matched as well, the paragraph says to copy what matters from the lead's notes to the institution's Talks card.
+- **What Airtable already has**: records with the same name or address, each with its stage and how it matched: by its name, its contact email or both. A record the site's list also holds shows how many members it has. An approval joins the first of them only when nobody works there yet, and, for a partner, only when the applicant's address is its contact email. Otherwise **Approve** is refused: see [[A school applied]].
+- Once the site keeps the record, **What the site already has** in its place: the institutions in the site's list with the same name or address, each with its stage, how it matched and how many members it has, then the leads in the talks. A lead named here is moved into the talks before you approve, so its notes come with it. When an institution matched as well, the paragraph says to copy what matters from the lead's notes to the institution's Talks card.
 
 **Where it is decided** says where the decisions are. The dashboard's **Institution applications** card lists the 50 oldest open applications. One past them is decided here. A rejected, spam or approved one has its record-keeping here.
 
 - **Approve** creates the Airtable record and the account, and emails a password-set link. It is refused until the applicant follows the link in the acknowledgement.
 - **Approve** is also refused when the contact's address already has an account on the site.
-- **Send the confirmation link again**, while the address is unconfirmed. The site sends at most 200 acknowledgements a day.
+- **Send the confirmation link again**, while the address is unconfirmed. Administrators can send it 50 times a day between them, apart from the form's 200 a day.
 - **Send this question**: 10 to 2,000 characters, emailed with your address to reply to. If it cannot be sent, it stays in its box.
 - **Reject**: the applicant is told, with no reason. Your reason stays on the site. With no usable address, or if the mail host refuses, the notice says nothing was sent.
 - **Reject as spam**: nothing is sent.
@@ -582,7 +591,7 @@ Pending invitations are on the school's Institution Dashboard, in **Representati
 All drafts, then the 60 most recently edited approved reports. The heading counts the drafts.
 
 - Each row: **Institution** (it opens the report), **Semester**, **State**, **Drafted** (*by the site* or *by an Administrator*) and **Last edited**.
-- **Ask the students** writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days.
+- **Ask the students** writes to the semester's students who gave feedback and have not said if it may be used. Nobody is asked twice in 30 days. Since 1.123.112 it first asks whether to go on, with how many students it writes to.
 - **Due for drafting**: the semesters the nightly job would draft, each with **Draft now**.
 - **Draft any semester**: choose an **Institution** and a semester, then **Draft now**.
 - **Report log**: the last 20 things that happened to a report.
@@ -619,10 +628,10 @@ Step by step: [[Record an agreement the program already holds]]; [[Take an agree
 
 - The last sync's error, if it ended in one.
 - **Airtable sync**: when the last sync finished, and **Sync institutions now**. While one runs, its progress and **Cancel sync**. Once the site keeps the record, the card is **Institutions sync** and ends "It reads nothing from Airtable." The sync still does not start while Airtable is not connected.
-- **Reconciliation**: where the Students table and Students Reports disagree, from the last students sync. A Students row with no institution has **Link** where linking is safe, and otherwise says why not. SPAM records are not offered.
+- **Reconciliation**: where the Students table and Students Reports disagree, from the last students sync. A Students row with no institution has **Link** where linking is safe, and otherwise says why not. **Addresses whose two rows name different institutions** lists each student whose Students row and Students Reports row name different schools, with both schools. SPAM records are not offered.
 - **Storage**: how signed agreements are kept, and whether the host refuses strangers. **Run probe** checks again.
 
-Step by step: [[Run a sync by hand and read its report]]; [[A student with no institution]]; [[Check that agreement files are safe on the host]].
+Step by step: [[Run a sync by hand and read its report]]; [[A student with no institution]]; [[A student whose two rows name different institutions]]; [[Check that agreement files are safe on the host]].
 
 #### Test institutions
 
@@ -685,7 +694,7 @@ A card for each kind of item waiting, oldest first. You read them here and decid
 | Mark on an application | What it means |
 |---|---|
 | *held* | The anti-spam checks held it |
-| *possible duplicate* | Another one in the queue names the same company or address |
+| *possible duplicate* | Another open one has the same address, or one of the 50 oldest names the same company |
 | *already on the site* | A sponsor with this name or website exists |
 | *already an account* | The contact address belongs to an account here |
 | *approval half done* | An earlier **Approve** stopped. Press **Approve** again to finish |
@@ -781,10 +790,10 @@ Step by step: [[Give a sponsor an account, and manage its people]].
 
 Every sponsor offer, the oldest 100 at most, for support. Sponsors see counts only.
 
-- The columns: **Sponsor**, **Offer** (the sponsor's primary offer is marked **(primary)**), **Kind**, **State**, **Available**, **Claimed**, **Void**, **Warns at** and **Last day**.
+- The columns: **Sponsor**, **Offer** (the sponsor's primary offer is marked **(primary)**), **Kind**, **State**, **Available**, **Claimed**, **Void**, **Warns at** and **Last day**. A shared offer has no codes, so its **Available**, **Claimed**, **Void** and **Warns at** are left empty.
 - **Claimed by**: each person's name, address, date and the code's last four characters, with **Void**.
 - **Void** asks first, then lets the person claim again. The code stays void in the count.
-- A sponsor with an account and no offer gets **Create the first offer for** and its name. It makes a draft.
+- Under **Sponsors with no offer yet**, a sponsor with an account and no offer gets **Create the first offer for** and its name. It makes a draft.
 
 Step by step: [[Void a code claim]].
 

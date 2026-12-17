@@ -21,6 +21,13 @@
 	margin-bottom: 0;
 }
 
+/* While the record is frozen for the move (People release 2), one line under the title says so: a block of the card's
+   own, so it takes the card's inset and hairline wherever a sheet sets them, its line in the note voice. Alone in its
+   block, the note takes no top margin, so the block's own padding is the gap above it, as above a heading. */
+.wpcpm-student__section--frozen > .wpcpm-student__note {
+	margin: 0;
+}
+
 /* Matches .wpcpm-group__title on the mentor page. */
 .wpcpm-student__heading {
 	align-items: center;
@@ -158,6 +165,43 @@
 	opacity: 0.72;
 }
 
+/* Earlier tracks (People release 2): one row per track in the fold's list, spaced and divided as the updates list
+   above is, its name, tag, dates and link on one line with one gap and the link at the row's end. On a phone the name
+   and tag take a first line and the dates and link a second (below). */
+.wpcpm-student__earlier {
+	align-items: baseline;
+	border-top: 1px solid var( --wpcpm-border );
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em 1em;
+	margin: 0;
+	padding: 0.6em 0;
+}
+
+.wpcpm-ui-folds__item:first-child > .wpcpm-student__earlier {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.wpcpm-ui-folds__item:last-child > .wpcpm-student__earlier {
+	padding-bottom: 0;
+}
+
+.wpcpm-student__earlier-name {
+	font-weight: 600;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-student__earlier-dates {
+	color: var( --wpcpm-ink-muted );
+	font-size: 0.85em;
+}
+
+.wpcpm-student__earlier > a {
+	margin-left: auto;
+}
+
 /* The mentor's contact card. */
 .wpcpm-mentor-card {
 	display: flex;
@@ -199,6 +243,17 @@
 
 /* Stack the tables on narrow screens, exactly as the mentor page does. */
 @media ( max-width: 600px ) {
+
+	.wpcpm-student__earlier {
+		display: grid;
+		grid-template-columns: minmax( 0, 1fr ) auto;
+	}
+
+	.wpcpm-student__earlier > .wpcpm-status,
+	.wpcpm-student__earlier > a {
+		justify-self: end;
+		margin-left: 0;
+	}
 
 	.wpcpm-student__table th,
 	.wpcpm-student__table td {
@@ -406,6 +461,13 @@
 	width: calc( ( 2 * var( --wpcpm-scale-step ) ) + var( --wpcpm-scale-gap ) );
 }
 
+/* The indented dropdown stops at its column's edge: `calendar.css` lets it grow to 22em, and with the indent that is
+   wider than the answer column of a main area just past the narrow form's width (11px over at 800px). Three classes
+   deep to come after `calendar.css`'s rule; the narrow forms below give the 22em back with the indent gone. */
+.wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--select select {
+	max-width: min( 22em, 100% - var( --wpcpm-scale-end ) - var( --wpcpm-scale-gap ) );
+}
+
 /* The permissions box holds one question and one consent line; neither wants a column. */
 .wpcpm-report__group.wpcpm-feedback__group--permissions {
 	grid-template-columns: minmax( 0, 1fr );
@@ -441,8 +503,10 @@
 }
 
 /* Narrow: one column, and the question above its answer rather than beside it - 22em of label
-   and a scale is more than a phone has. */
-@media ( max-width: 782px ) {
+   and a scale is more than a phone has. Under 854px rather than at WordPress's 782px: until the
+   window is 854px wide, the card's answer column is too narrow for a whole scale, and its high end
+   ("Very confident" is the longest) fell under its low end at 783px to 853px. */
+@media ( max-width: 853.98px ) {
 
 	.wpcpm-report__group.wpcpm-feedback__group {
 		grid-template-columns: minmax( 0, 1fr );
@@ -457,10 +521,14 @@
 		grid-column: 1 / -1;
 	}
 
-	/* No question column to line up with, so no indent - and a dropdown takes the width it has. */
+	/* No question column to line up with, so no indent - and a dropdown takes the width it has, up to 22em. */
 	.wpcpm-feedback__group > .wpcpm-field--select select {
 		margin-left: 0;
 		width: 100%;
+	}
+
+	.wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--select select {
+		max-width: 22em;
 	}
 }
 

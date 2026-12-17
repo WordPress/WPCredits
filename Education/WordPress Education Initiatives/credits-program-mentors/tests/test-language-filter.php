@@ -71,8 +71,8 @@ t_eq( substr_count( $lang_select, 'value="bangla"' ), 0, 'Language dropdown omit
 t_eq( substr_count( $lang_select, '<option value="english">English</option>' ), 1, 'Other languages remain listed once' );
 t_eq( substr_count( $html, 'data-languages="|bengali|english|"' ), 1, 'Bangla mentor emits bengali filter token' );
 t_eq( substr_count( $html, 'data-languages="|bengali|"' ), 2, 'Bengali and Bangla+Bengali mentors emit deduplicated bengali token' );
-t_ok( false !== strpos( $html, '<span class="credprme-tag">Bangla</span>' ), 'Card tags keep Airtable Bangla label intact' );
-t_ok( false !== strpos( $html, '<span class="credprme-tag">Bengali</span>' ), 'Card tags keep Airtable Bengali label intact' );
+t_ok( false === strpos( $html, '<span class="credprme-tag">Bangla</span>' ), 'Card tags show Bangla as Bengali' );
+t_ok( false !== strpos( $html, '<span class="credprme-tag">Bengali</span>' ), 'Card tags show Bengali' );
 
 /*
  * 2. Table layout uses the same folded language tokens.

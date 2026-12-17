@@ -271,10 +271,10 @@ final class WPCPM_Sponsor_Agreement {
 		$max_mb = max( 1, (int) WPCPM_Settings::get_value( 'agreement_max_mb', 10 ) );
 
 		return array(
-			'agreement-uploaded'  => array( 'success', __( 'Your signed agreement is uploaded. An Administrator reads it and you will get an email either way.', 'wpcredits-program-manager' ) ),
-			'agreement-withdrawn' => array( 'success', __( 'The agreement is withdrawn and its file is deleted. Upload another whenever you are ready.', 'wpcredits-program-manager' ) ),
-			'agreement-declare'   => array( 'error', __( 'Nothing was uploaded. Tick the box to say the document you are uploading is the signed one.', 'wpcredits-program-manager' ) ),
-			'agreement-too-big'   => array(
+			'agreement-uploaded'          => array( 'success', __( 'Your signed agreement is uploaded. An Administrator reads it and you will get an email either way.', 'wpcredits-program-manager' ) ),
+			'agreement-withdrawn'         => array( 'success', __( 'The agreement is withdrawn and its file is deleted. Upload another whenever you are ready.', 'wpcredits-program-manager' ) ),
+			'agreement-declare'           => array( 'error', __( 'Nothing was uploaded. Tick the box to say the document you are uploading is the signed one.', 'wpcredits-program-manager' ) ),
+			'agreement-too-big'           => array(
 				'error',
 				sprintf(
 					/* translators: %s: the largest upload the site accepts, in megabytes. */
@@ -282,15 +282,17 @@ final class WPCPM_Sponsor_Agreement {
 					number_format_i18n( $max_mb )
 				),
 			),
-			'agreement-not-pdf'   => array( 'error', __( 'Nothing was uploaded. That file is not a PDF. Save or export the signed agreement as a PDF and upload it again.', 'wpcredits-program-manager' ) ),
-			'agreement-no-file'   => array( 'error', __( 'Nothing was uploaded. No file arrived with the form. Choose the signed PDF and press the button again.', 'wpcredits-program-manager' ) ),
-			'agreement-file'      => array( 'error', __( 'Nothing was uploaded. The file passed every check and this site could not store it, which is this site\'s fault and not yours. Nothing was kept. Try again, and tell your program contact if it happens twice.', 'wpcredits-program-manager' ) ),
-			'agreement-encrypted' => array( 'error', __( 'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.', 'wpcredits-program-manager' ) ),
-			'agreement-launch'    => array( 'error', __( 'Nothing was uploaded. That PDF asks to run a program when it is opened, which a signed agreement has no reason to do. Print it to a new PDF and upload that instead.', 'wpcredits-program-manager' ) ),
-			'agreement-in-review' => array( 'error', __( 'Nothing was uploaded. An agreement from your company is already waiting for review. Withdraw it first if it was the wrong file.', 'wpcredits-program-manager' ) ),
-			'agreement-busy'      => array( 'error', __( 'Nothing was saved. Either another change to this agreement was in flight, or your company has used up the uploads one day allows. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ) ),
-			'agreement-gone'      => array( 'error', __( 'Nothing happened. That document is no longer waiting for review: somebody has accepted, returned or withdrawn it since this page was drawn. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
-			'refused'             => array( 'error', __( 'That is not something your account can do here.', 'wpcredits-program-manager' ) ),
+			'agreement-not-pdf'           => array( 'error', __( 'Nothing was uploaded. That file is not a PDF. Save or export the signed agreement as a PDF and upload it again.', 'wpcredits-program-manager' ) ),
+			'agreement-no-file'           => array( 'error', __( 'Nothing was uploaded. No file arrived with the form. Choose the signed PDF and press the button again.', 'wpcredits-program-manager' ) ),
+			'agreement-file'              => array( 'error', __( 'Nothing was uploaded. The file passed every check and this site could not store it, which is this site\'s fault and not yours. Nothing was kept. Try again, and tell your program contact if it happens twice.', 'wpcredits-program-manager' ) ),
+			'agreement-encrypted'         => array( 'error', __( 'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.', 'wpcredits-program-manager' ) ),
+			// Scan release 2 (IDB-01): protection the scan cannot read, which may need a password.
+			'agreement-protection-unread' => array( 'error', __( 'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.', 'wpcredits-program-manager' ) ),
+			'agreement-launch'            => array( 'error', __( 'Nothing was uploaded. That PDF asks to run a program when it is opened, which a signed agreement has no reason to do. Print it to a new PDF and upload that instead.', 'wpcredits-program-manager' ) ),
+			'agreement-in-review'         => array( 'error', __( 'Nothing was uploaded. An agreement from your company is already waiting for review. Withdraw it first if it was the wrong file.', 'wpcredits-program-manager' ) ),
+			'agreement-busy'              => array( 'error', __( 'Nothing was saved. Either another change to this agreement was in flight, or your company has used up the uploads one day allows. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ) ),
+			'agreement-gone'              => array( 'error', __( 'Nothing happened. That document is no longer waiting for review: somebody has accepted, returned or withdrawn it since this page was drawn. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
+			'refused'                     => array( 'error', __( 'That is not something your account can do here.', 'wpcredits-program-manager' ) ),
 		);
 	}
 
@@ -1339,6 +1341,36 @@ final class WPCPM_Sponsor_Agreement {
 	}
 
 	/**
+	 * Take it out of force's question (Scan release 2, SPA-13): the sponsor and how many of its accounts the note
+	 * is emailed to, for the Agreements tab's button and the server's page alike.
+	 *
+	 * @param int $post_id The accepted agreement.
+	 * @return string
+	 */
+	public static function revoke_question( $post_id ) {
+		$record  = (string) get_post_meta( (int) $post_id, self::META_SPONSOR, true );
+		$row     = '' !== $record ? WPCPM_Sponsors_Index::row( $record ) : null;
+		$sponsor = is_array( $row ) && '' !== trim( (string) $row['name'] ) ? (string) $row['name'] : $record;
+		$members = '' !== $record ? count( WPCPM_Sponsor_Members::members_of( $record ) ) : 0;
+
+		// Nobody to email: the question says so, as the semester report's Approve does (Scan release 2, fix round).
+		if ( $members < 1 ) {
+			return sprintf(
+				/* translators: %s: the sponsor's name. */
+				__( 'Take the agreement of %s out of force? The company has no account to email, so tell it yourself.', 'wpcredits-program-manager' ),
+				$sponsor
+			);
+		}
+
+		return sprintf(
+			/* translators: 1: the sponsor's name, 2: a number of accounts. */
+			_n( 'Take the agreement of %1$s out of force? Your note is emailed exactly as you wrote it to the company\'s %2$s account.', 'Take the agreement of %1$s out of force? Your note is emailed exactly as you wrote it to the company\'s %2$s accounts.', $members, 'wpcredits-program-manager' ),
+			$sponsor,
+			number_format_i18n( $members )
+		);
+	}
+
+	/**
 	 * Take an accepted agreement out of force, with a note.
 	 *
 	 * Nothing is taken away. This is the one place the sponsor module reads differently from
@@ -1389,6 +1421,20 @@ final class WPCPM_Sponsor_Agreement {
 			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
 			self::bounce( 'agreement-revoke-note' );
 		}
+
+		// Scan release 2 (SPA-13): the note is emailed to the whole company, so the press asks first. The
+		// question page's way back leads to the form, which is drawn empty: the note is kept for it, as a
+		// refusal keeps it, and the yes posts this form again, which forgets it above.
+		WPCPM_Request::ask_first(
+			array(
+				'question'     => self::revoke_question( $post_id ),
+				'button'       => __( 'Take it out of force', 'wpcredits-program-manager' ),
+				'nonce_action' => self::ACTION_REVOKE . '_' . $post_id,
+				'keep'         => static function () use ( $form, $typed ) {
+					WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
+				},
+			)
+		);
 
 		// Read from the document's own meta and never from the form. The nonce is keyed to the
 		// document, and a posted record would be this form's claim about what it is acting on

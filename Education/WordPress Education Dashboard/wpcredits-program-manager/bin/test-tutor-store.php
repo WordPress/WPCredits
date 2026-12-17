@@ -34,7 +34,7 @@ function delete_option( $k ) { $had = array_key_exists( $k, $GLOBALS['opts'] ); 
 function wp_clear_scheduled_hook( $h ) { $GLOBALS['cleared'][] = $h; unset( $GLOBALS['scheduled'][ $h ] ); return 1; }
 function wp_next_scheduled( $h ) { return isset( $GLOBALS['scheduled'][ $h ] ) ? $GLOBALS['scheduled'][ $h ][0] : false; }
 function wp_schedule_event( $t, $r, $h ) { $GLOBALS['scheduled'][ $h ] = array( $t, $r ); return true; }
-function add_action( $h, $cb, $p = 10, $n = 1 ) { $GLOBALS['hooked'][] = array( $h, $cb, $p ); return true; }
+function add_action( $h, $cb, $p = 10, $n = 1 ) { $GLOBALS['hooked'][] = array( $h, $cb, $p ); $GLOBALS['hooked_args'][ $h ] = $n; return true; }
 function add_filter( $h, $cb, $p = 10, $n = 1 ) { return add_action( $h, $cb, $p, $n ); }
 function wp_json_encode( $v, $f = 0 ) { return json_encode( $v, $f ); }
 function wp_check_invalid_utf8( $s, $strip = false ) {
@@ -104,7 +104,8 @@ foreach ( $GLOBALS['hooked'] as $h ) {
 		$own[] = array( $h[0], $h[1][1], $h[2] );
 	}
 }
-ck( 'init() hooks the upgrade early on init, the schedule, the purge and both privacy tools', $own, array( array( 'init', 'maybe_upgrade', 5 ), array( 'init', 'schedule', 10 ), array( 'wpcpm_tutor_purge', 'run_purge', 10 ), array( 'wp_privacy_personal_data_exporters', 'register_exporter', 10 ), array( 'wp_privacy_personal_data_erasers', 'register_eraser', 10 ) ) );
+ck( 'init() hooks the upgrade early on init, the schedule, the purge, both privacy tools and an account\'s deletion', $own, array( array( 'init', 'maybe_upgrade', 5 ), array( 'init', 'schedule', 10 ), array( 'wpcpm_tutor_purge', 'run_purge', 10 ), array( 'wp_privacy_personal_data_exporters', 'register_exporter', 10 ), array( 'wp_privacy_personal_data_erasers', 'register_eraser', 10 ), array( 'delete_user', 'forget_account', 10 ) ) );
+ck( 'the deletion hook takes core\'s three arguments, the account among them, and no network-wide deletion is hooked', array( $GLOBALS['hooked_args']['delete_user'] ?? 0, isset( $GLOBALS['hooked_args']['wpmu_delete_user'] ) ), array( 3, false ) );
 ck( 'the names Ruling 3 gives', array( WPCPM_Tutor_Store::SCHEMA_VERSION, WPCPM_Tutor_Store::OPT_VERSION, WPCPM_Tutor_Store::PURGE_HOOK, WPCPM_Tutor_Store::KEEP_DAYS, WPCPM_Tutor_Store::PRIVACY_ID, WPCPM_Tutor_Store::PRIVACY_PAGE, WPCPM_Tutor_Store::table() ), array( 1, 'wpcpm_tutor_store_version', 'wpcpm_tutor_purge', 90, 'wpcpm-tutor', 100, 'wp_wpcpm_tutor_turns' ) );
 WPCPM_Tutor_Store::schedule();
 WPCPM_Tutor_Store::schedule();
@@ -141,7 +142,7 @@ fresh_table();
 
 ck( 'a role outside the three is refused', WPCPM_Tutor_Store::add( 7, 'recA', 'system', 'x' ), 0 );
 ck( 'a user ID of 0 is refused', WPCPM_Tutor_Store::add( 0, 'recA', 'student', 'x' ), 0 );
-ck( 'and nothing was written', $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_turns' ), 0 );
+ck( 'and nothing was written', (int) $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_wpcpm_tutor_turns' ), 0 );
 
 $a1 = WPCPM_Tutor_Store::add( 7, 'recA', 'student', 'What is a pull request?' );
 $a2 = WPCPM_Tutor_Store::add( 7, 'recA', 'tool', 'found 2 steps', array(), 'find_steps' );
@@ -257,6 +258,46 @@ ck( 'the eraser deletes every row of the account and says so', array( $gone['ite
 ck( 'the account has no rows left and the other account keeps all of its own', array( count( WPCPM_Tutor_Store::by_record( 'recA' ) ), count( WPCPM_Tutor_Store::by_record( 'recB' ) ) ), array( 0, 106 ) );
 $again = WPCPM_Tutor_Store::erase( 'student-a@example.test', 1 );
 ck( 'erasing again, or an unknown address, removes nothing and is done', array( $again['items_removed'], $again['done'], WPCPM_Tutor_Store::erase( 'nobody@example.test' )['items_removed'], WPCPM_Tutor_Store::erase( '' )['done'] ), array( false, true, false, true ) );
+
+echo "\n=== A deleted account ===\n";
+
+// Finding 5 of the OWASP review of 27 Nov 2026: Export and Erase find rows by the account's address, so once the
+// account is gone they could reach none of its rows. The rows go with the account, by the eraser's DELETE.
+fresh_table();
+$GLOBALS['users'] = array( 7 => 'student-a@example.test', 8 => 'student-b@example.test' );
+WPCPM_Tutor_Store::add( 7, 'recA', 'student', 'Hello' );
+WPCPM_Tutor_Store::add( 7, 'recA', 'tool', 'result', array(), 'search_guides' );
+WPCPM_Tutor_Store::add( 7, 'recA', 'mentor_ai', 'Hi.' );
+WPCPM_Tutor_Store::add( 8, 'recB', 'student', 'Another account' );
+ck( 'delete_rows() deletes every row of the account, tool rows too, and says how many; 0 deletes nothing',
+    array( WPCPM_Tutor_Store::delete_rows( 0 ), WPCPM_Tutor_Store::delete_rows( 7 ), count( WPCPM_Tutor_Store::by_record( 'recA' ) ), count( WPCPM_Tutor_Store::by_record( 'recB' ) ) ), array( 0, 3, 0, 1 ) );
+WPCPM_Tutor_Store::add( 7, 'recA', 'student', 'Again' );
+unset( $GLOBALS['users'][7] );
+$returned = WPCPM_Tutor_Store::forget_account( 7, 8 );
+ck( 'forget_account(), on delete_user, deletes the account\'s rows by its ID, the address no longer needed, keeps the others and returns nothing',
+    array( $returned, count( WPCPM_Tutor_Store::by_record( 'recA' ) ), count( WPCPM_Tutor_Store::by_record( 'recB' ) ) ), array( null, 0, 1 ) );
+ck( 'without the tutor loaded it touches no setting', array_key_exists( 'wpcpm_settings', $GLOBALS['opts'] ), false );
+$GLOBALS['wpdb']->drop_tutor_turns();
+WPCPM_Tutor_Store::reset();
+ck( 'with no table it deletes nothing and does not fail', array( WPCPM_Tutor_Store::delete_rows( 8 ), WPCPM_Tutor_Store::forget_account( 8 ) ), array( 0, null ) );
+fresh_table();
+
+echo "\n=== Tool rows kept before and after the rows were shortened ===\n";
+
+// Before, a search's row kept each passage's text and the model's arguments whole; since, each passage's
+// number, title and link, and arguments of more than 200 characters as their JSON cut short (OWASP tutor
+// review of 27 Nov 2026, small items). The export takes the body as it is, so both export alike.
+$GLOBALS['users'] = array( 7 => 'student-a@example.test' );
+$old_body         = wp_json_encode( array( 'args' => array( 'words' => 'report' ), 'result' => array( array( 'n' => 1, 'source' => 'Student guide: Reports', 'text' => 'Send one <b>report</b> a month.' ) ) ) );
+$new_body         = wp_json_encode( array( 'args' => '{"words":"' . str_repeat( 'y', 189 ) . '...', 'result' => array( array( 'n' => 1, 'title' => 'Student guide: <Reports>', 'link' => 'https://example.test/student-guide/#reports' ) ) ) );
+WPCPM_Tutor_Store::add( 7, 'recA', 'tool', $old_body, array(), 'search_guides' );
+WPCPM_Tutor_Store::add( 7, 'recA', 'tool', $new_body, array(), 'search_guides' );
+$out = WPCPM_Tutor_Store::export( 'student-a@example.test', 1 );
+ck( 'an old tool row and a new one export alike: when, who, the body escaped, and the tool\'s name',
+	array( count( $out['data'] ), array_column( $out['data'][0]['data'], 'name' ), array_column( $out['data'][1]['data'], 'name' ), $out['data'][0]['data'][2]['value'], $out['data'][1]['data'][2]['value'], $out['data'][1]['data'][3]['value'] ),
+	array( 2, array( 'When', 'Who', 'Text', 'Tool name' ), array( 'When', 'Who', 'Text', 'Tool name' ), esc_html( $old_body ), esc_html( $new_body ), 'search_guides' ) );
+ck( 'and the new one is the shorter: no passage text in it', array( strlen( $new_body ) < 400, false !== strpos( $out['data'][1]['data'][2]['value'], 'Send one' ) ), array( true, false ) );
+fresh_table();
 
 echo "\n=== Uninstall ===\n";
 

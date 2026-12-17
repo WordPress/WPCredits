@@ -9,12 +9,13 @@
  * A suite that stands the readers in with these classes can say exactly what each answer must hold, and,
  * because the fixtures carry people (a contact, a student, a mentor, a member, an applicant, a sponsor's
  * contact, a sync's error text, and on every roster row, mentor card and application every field that holds
- * a person), can show that none of them reaches an answer.
+ * a person), can show that none of those private fields reaches an answer. Talks notes keep names as
+ * written and mask contacts.
  *
  * Every shape here is the shape the real reader returns, read from the reader's own docblock and code
  * on this branch; `bin/test-ability-answers.php` checks that each method still exists there. Every
- * name, address and login is invented, every address is on `example.test`, and every record ID is
- * `rec` and fourteen characters with no lowercase letter, so the release scan passes it.
+ * name, address and login is invented. Addresses are on `example.test` or, for the talks fixtures,
+ * `example.org`, and every record ID is `rec` and fourteen characters with no lowercase letter, so the release scan passes it.
  *
  * Loaded with `require_once __DIR__ . '/stubs/ability-readers.php';` after `ABSPATH` is defined and
  * the real `WPCPM_Cohort` and `WPCPM_Roles` are loaded. `readers_reset()` puts the fixtures back; a suite
@@ -42,6 +43,9 @@ const READER_T_MENTEES      = 1792821600; // 2026-10-24T06:00:00+00:00, when the
  */
 function readers_reset() {
 	$GLOBALS['reader_calls'] = array();
+	$GLOBALS['talks_facts'] = array();
+	$GLOBALS['talks_notes'] = array();
+	$GLOBALS['institution_apps'] = array();
 
 	$groups = static function ( $current, $waiting, $finished, $not_started ) {
 		$row  = static function ( $n ) {
@@ -346,6 +350,11 @@ function readers_reset() {
 			'syncs'               => array( 'label' => 'Sync needs a look', 'n' => 1, 'card' => 'health' ),
 		),
 		'page_url'     => 'https://example.test/administrator-dashboard/',
+		// The pages a lookup of a person or a school links to, each '' while it is not published: the Student
+		// Report Card, the Mentor Report Card and the Institution Dashboard.
+		'student_page'     => 'https://example.test/student-report-card/',
+		'mentor_page'      => 'https://example.test/mentor-report-card/',
+		'institution_page' => 'https://example.test/institution-dashboard/',
 		// The Syncs and health card's data: a sync's error text rides in `progress` and `note`.
 		'health'       => array(
 			'syncs'     => array(
@@ -450,6 +459,10 @@ function readers_reset() {
 			502 => readers_account( 502, readers_pupils()['epsilon'], false ),
 		),
 	);
+
+	// 92, a Mentor made by hand, holds the Mentor role, which is what makes the Engagement tab list it and the
+	// Mentor Report Card show it. The others hold none: a record ID on the account does it for them.
+	$GLOBALS['readers']['accounts'][92]->roles = array( WPCPM_Roles::ROLE_MENTOR );
 
 	// What the mentors sync keeps on a mentor's account: the Mentors record ID, the active flag, the students
 	// (the rows of `readers_mentee()`) and when the list was written. 92 holds no record ID, 93 no students.
@@ -645,6 +658,7 @@ function readers_application( $id, $who, $state, $days, array $facts = array() )
 		'state'     => $state,
 		'reference' => sprintf( 'MAPP-2026-%04d', $id ),
 		'verified'  => ! empty( $facts['verified'] ),
+		'imported'  => ! empty( $facts['imported'] ),
 		'signals'   => isset( $facts['signals'] ) ? $facts['signals'] : array(),
 		'events'    => $events,
 		'fields'    => array_merge(
@@ -1131,13 +1145,17 @@ class WPCPM_Roster_Index {
 	}
 }
 
-/** An account, as core's get_user_by() gives one: the fields a lookup of a mentor reads, and no more. */
+/**
+ * An account, as core's get_user_by() gives one: the fields a lookup of a mentor reads, the roles the two
+ * Report Cards ask of an account, and no more.
+ */
 class WP_User {
 	public $ID            = 0;
 	public $user_login    = '';
 	public $user_email    = '';
 	public $user_nicename = '';
 	public $display_name  = '';
+	public $roles         = array();
 
 	public function __construct( $id = 0, array $fields = array() ) {
 		$this->ID = (int) $id;
@@ -1145,6 +1163,11 @@ class WP_User {
 		foreach ( $fields as $key => $value ) {
 			$this->$key = $value;
 		}
+	}
+
+	/** Core's own: an account with an ID. */
+	public function exists() {
+		return ! empty( $this->ID );
 	}
 }
 
@@ -1208,8 +1231,14 @@ class WPCPM_Mentors_Dashboard {
 		return $user instanceof WP_User ? $user : null;
 	}
 
-	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	// The real class's door, line for line: bin/test-ability-answers.php checks the two bodies are the same. WPCPM_People
+	// is not loaded here, so it answers through the copy reader below.
 	public static function get_mentees( $user_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::mentees_of( $user_id ) : self::mentees_copy( $user_id );
+	}
+
+	// The real class's copy reader, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function mentees_copy( $user_id ) {
 		$mentees = get_user_meta( (int) $user_id, WPCPM_Mentors_Sync::META_MENTEES, true );
 
 		return is_array( $mentees ) ? $mentees : array();
@@ -1229,6 +1258,112 @@ class WPCPM_Mentors_Dashboard {
 
 		return '' !== $read( $program, 'hours' ) ? $read( $program, 'hours' ) : $read( $mentee, 'hours' );
 	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function is_mentor( $user = null ) {
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR ) ) {
+			return true;
+		}
+
+		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ) );
+	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function mentor_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::mentor( $gate, $user )
+			: self::is_mentor( $user );
+	}
+
+	/** The Mentor Report Card's permalink, '' while it is not published, as the real one gives it. */
+	public static function page_url() { return $GLOBALS['readers']['mentor_page']; }
+}
+
+/**
+ * The Student Report Card's page, as the lookups of people link to it: its permalink from the fixtures (''
+ * while it is not published, as the real `page_url()` gives it), and the two methods that make an account's
+ * address on it and say whether it shows that account, the real ones line for line.
+ */
+class WPCPM_Students_Dashboard {
+	public static function page_url() { return $GLOBALS['readers']['student_page']; }
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function is_student( $user = null ) {
+		$user = WPCPM_Roles::resolve_user( $user );
+
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_STUDENT ) ) {
+			return true;
+		}
+
+		return '' !== trim( (string) get_user_meta( $user->ID, WPCPM_Students_Sync::META_RECORD_ID, true ) );
+	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function card_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::student( $gate, $user )
+			: self::is_student( $user );
+	}
+
+	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function card_url( $student_id ) {
+		$student_id = (int) $student_id;
+		$url        = self::page_url();
+		$url        = '' !== $url ? $url : home_url( '/' );
+
+		if ( 0 < $student_id && get_current_user_id() !== $student_id && current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			$url = add_query_arg( 'wpcpm_student_view', $student_id, $url );
+		}
+
+		return $url;
+	}
+}
+
+/**
+ * The Institution Dashboard's page: its permalink from the fixtures ('' while it is not published), and a
+ * view's address as `bin/stubs/institution-card-url.php` makes it, which bin/test-institution-ways-back.php
+ * checks against the real `view_url()`.
+ */
+class WPCPM_Institutions_Dashboard {
+	const VIEW_OVERVIEW = 'overview';
+
+	public static function page_url() { return $GLOBALS['readers']['institution_page']; }
+
+	public static function view_url( string $view = self::VIEW_OVERVIEW, string $record = '', array $args = array() ): string {
+		require_once __DIR__ . '/institution-card-url.php';
+		return wpcpm_test_institution_view_url( self::page_url(), $view, $record, $args );
+	}
+}
+
+// What the two Report Cards' addresses call of core, for a suite that has none of its own: the capability
+// stand-in every suite shares (`$GLOBALS['manage']` and `$GLOBALS['uid']` say who asks), and add_query_arg()
+// and home_url() as far as one argument on a permalink reaches.
+if ( ! function_exists( 'current_user_can' ) ) {
+	require_once __DIR__ . '/caps.php';
+}
+if ( ! function_exists( 'add_query_arg' ) ) {
+	function add_query_arg( ...$args ) {
+		$query = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
+		$url   = (string) ( is_array( $args[0] ) ? ( isset( $args[1] ) ? $args[1] : '' ) : ( isset( $args[2] ) ? $args[2] : '' ) );
+		$pairs = array();
+		foreach ( $query as $key => $value ) {
+			$pairs[] = $key . '=' . $value;
+		}
+		return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . implode( '&', $pairs );
+	}
+}
+if ( ! function_exists( 'home_url' ) ) {
+	function home_url( $path = '' ) { return 'https://example.test' . $path; }
 }
 
 class WPCPM_Students_Sync {
@@ -1237,8 +1372,14 @@ class WPCPM_Students_Sync {
 	const META_MENTOR    = 'wpcpm_student_mentor';
 	const META_COURSE    = 'wpcpm_student_course';
 
-	// The real class's own, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	// The real class's door, line for line: bin/test-ability-answers.php checks the two bodies are the same. WPCPM_People
+	// is not loaded here, so it answers through the copy reader below.
 	public static function user_for_record( $record_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::user_for_key( $record_id ) : self::record_copy_user( $record_id );
+	}
+
+	// The real class's copy reader, line for line: bin/test-ability-answers.php checks the two bodies are the same.
+	public static function record_copy_user( $record_id ) {
 		$record_id = is_string( $record_id ) ? trim( $record_id ) : '';
 
 		return '' === $record_id ? null : self::find_by_record_id( $record_id );
@@ -1374,6 +1515,7 @@ class WPCPM_Mentor_Application_Form {
 			'Finnish',
 			'French',
 			'German',
+			'Greek',
 			'Gujarati',
 			'Hausa',
 			'Hindi',
@@ -1494,6 +1636,25 @@ class WPCPM_Mentor_Application {
 			},
 			$rows
 		);
+	}
+
+	/** As `applications()`, less the ones the import brought while the setting is off (an `imported` fact), which are dormant. */
+	public static function listed( array $states, $limit = 0 ) {
+		$dormant = array_column( array_filter( $GLOBALS['readers']['applications'], static function ( $row ) { return ! empty( $row['imported'] ) && empty( $GLOBALS['readers']['on_site'] ); } ), 'ID' );
+
+		return array_values(
+			array_filter(
+				self::applications( $states, 0 ),
+				static function ( $post ) use ( $dormant ) {
+					return ! in_array( $post->ID, $dormant, true );
+				}
+			)
+		);
+	}
+
+	/** As `count_in()`, less the dormant ones. */
+	public static function count_listed( array $states ) {
+		return count( self::listed( $states ) );
 	}
 
 	public static function count_in( array $states ) {
@@ -1693,7 +1854,7 @@ class WPCPM_Student_Questions {
 		}
 
 		if ( mb_strlen( trim( (string) $question ) ) < 3 ) {
-			return new WP_Error( self::ERROR_SHORT, 'Nothing was sent - the question was too short.' );
+			return new WP_Error( self::ERROR_SHORT, 'Nothing was sent: the question was too short.' );
 		}
 
 		return array_merge(
@@ -1717,7 +1878,7 @@ class WPCPM_Mentor_Notes {
 		}
 
 		if ( mb_strlen( trim( (string) $text ) ) < 3 ) {
-			return new WP_Error( 'wpcpm_note_short', 'Nothing was saved - the note was too short.' );
+			return new WP_Error( 'wpcpm_note_short', 'Nothing was saved: the note was too short.' );
 		}
 
 		return array_merge( array( 'student_record_id' => $who['student_record'] ), $GLOBALS['readers']['written'] );
@@ -1729,4 +1890,163 @@ if ( ! function_exists( 'get_current_user_id' ) ) {
 	function get_current_user_id() {
 		return isset( $GLOBALS['uid'] ) ? (int) $GLOBALS['uid'] : 0;
 	}
+}
+
+/** The Talks card's reader, with every private field available to catch accidental disclosure. */
+class WPCPM_Institution_Talks {
+	public static function all_facts() { return $GLOBALS['talks_facts']; }
+	public static function by_follow_up( array $a, array $b ) {
+		$valid = static function ( $day ) { return WPCPM_Cohort::NONE !== WPCPM_Cohort::key( $day ) ? $day : '9999-99-99'; };
+		$order = strcmp( $valid( $a['follow_up'] ), $valid( $b['follow_up'] ) );
+		return $order ? $order : strcasecmp( $a['name'], $b['name'] );
+	}
+	public static function facts( $key ) {
+		readers_note( 'talks_facts', array( $key ) );
+		return isset( $GLOBALS['talks_facts'][ $key ] ) ? $GLOBALS['talks_facts'][ $key ] : null;
+	}
+}
+
+/** The note reader's public shape and its date, then ID, descending order. */
+class WPCPM_Institution_Talk_Notes {
+	const META_AUTHOR = '_wpcpm_inote_author';
+	public static function for_key( $key ) {
+		readers_note( 'talks_notes', array( $key ) );
+		$notes = isset( $GLOBALS['talks_notes'][ $key ] ) ? $GLOBALS['talks_notes'][ $key ] : array();
+		usort( $notes, static function ( $a, $b ) {
+			$by_date = strcmp( $b['date'], $a['date'] );
+			return 0 !== $by_date ? $by_date : $b['id'] - $a['id'];
+		} );
+		return $notes;
+	}
+}
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $id, $key, $single = false ) {
+		if ( isset( $GLOBALS['institution_apps'][ $id ] ) && WPCPM_Institution_Application::META_RECORD === $key ) { return $GLOBALS['institution_apps'][ $id ]['record']; }
+		return isset( $GLOBALS['pmeta'][ $id ][ $key ] ) ? $GLOBALS['pmeta'][ $id ][ $key ] : '';
+	}
+}
+
+/** Eleven invented notes, including a tie, contacts, Unicode and text on both sides of the cut. */
+function readers_talks_fixture() {
+	$one = 'recINST0000000001';
+	$two = 'recINST0000000002';
+	$GLOBALS['talks_facts'][ $one ] = array(
+		'assigned' => get_current_user_id(), 'next_step' => "Ask Mira Vale at office@example.org\nCall +48 600 100 200",
+		'follow_up' => '2027-01-12', 'last_contact' => '2026-12-15', 'first_students' => '2027-02-01', 'estimated_students' => '30',
+		'program_details' => 'Private program details', 'contact_person' => 'Private Card Contact', 'contact_email' => 'private@example.org',
+	);
+	$GLOBALS['talks_facts'][ $two ] = array( 'assigned' => get_current_user_id() + 1 );
+	for ( $n = 1; $n <= 11; ++$n ) {
+		$id = 9000 + $n;
+		$text = 'Note ' . $n . ' from Mira Vale';
+		if ( 11 === $n ) { $text = 'Mira Vale anna.k@uni.example mailto:office@example.org +1 (555) 123-4567'; }
+		if ( 10 === $n ) { $text = str_repeat( 'é', 1485 ) . ' office@example.org end'; }
+		if ( 9 === $n ) { $text = str_repeat( "a\n", 750 ) . ' anna.k@uni.example tail'; }
+		if ( 8 === $n ) { $text = str_repeat( 'x', 1500 ); }
+		if ( 7 === $n ) { $text = '    ' . str_repeat( 'x', 1500 ) . '    '; }
+		$GLOBALS['talks_notes'][ $one ][] = array( 'id' => $id, 'date' => $n >= 10 ? '2026-12-15 12:00:00' : sprintf( '2026-12-%02d 12:00:00', $n ), 'text' => $text, 'author' => 'Never Return This Author' );
+		$GLOBALS['pmeta'][ $id ][ WPCPM_Institution_Talk_Notes::META_AUTHOR ] = 11 === $n ? 31 : 0;
+	}
+	$GLOBALS['talks_notes'][ $two ] = array( array( 'id' => 9099, 'date' => '2026-12-14 08:00:00', 'text' => 'Ask Mira Vale on 12.01.2027 at 14:00', 'author' => 'Never Return This Author' ) );
+}
+
+
+/** Institution form readers: labels, order and site flags are pinned against the real form. */
+class WPCPM_Institution_Application {
+	const POST_TYPE = 'wpcpm_inst_app';
+	const META_RECORD = '_wpcpm_app_record';
+	public static function fields() {
+		return array(
+			'Name' => array( 'label' => 'Name of your institution' ),
+			'Contact Person' => array( 'label' => 'Name of the person we should contact' ),
+			'Contact Email' => array( 'label' => 'Their email address' ),
+			'contact_role' => array( 'label' => 'Their role at the institution', 'site' => true ),
+			'Department' => array( 'label' => 'Department or faculty' ),
+			'How do your internships or practices typically work?' => array( 'label' => 'How do your internships or practicums typically work?' ),
+			'Comments' => array( 'label' => 'If you ticked "Other", please tell us how' ),
+			'Estimated number of students who may be interested' => array( 'label' => 'Roughly how many students may be interested?' ),
+			'student_languages' => array( 'label' => 'In which languages do your students study?', 'site' => true ),
+			'signer_name' => array( 'label' => 'Who will sign the agreement for the institution?', 'site' => true ),
+			'signer_title' => array( 'label' => 'Their title', 'site' => true ),
+			'credits_page' => array( 'label' => 'Your page about WordPress Credits', 'site' => true ),
+			'Why are you interested in offering WordPress Credits to your students?' => array( 'label' => 'Why are you interested in offering WordPress Credits to your students?' ),
+			'Anything else you’d like us to know?' => array( 'label' => 'Anything else you’d like us to know?' ),
+			'Privacy Policy Compliance' => array( 'label' => 'I confirm I have read the WordPress.org privacy policy and that this institution can share students\' details with the program under it.' ),
+		);
+	}
+	public static function site_answers( $id ) { return $GLOBALS['institution_apps'][ $id ]['site']; }
+}
+class WPCPM_Institutions {
+	public static function application_fields( $post ) { return $GLOBALS['institution_apps'][ $post->ID ]['fields']; }
+}
+
+/** Query the form fixtures by post type, record, status, date and ID, as get_posts() does. */
+function readers_institution_posts( $args ) {
+	$posts = array();
+	foreach ( $GLOBALS['institution_apps'] as $id => $app ) {
+		if ( isset( $args['post_type'] ) && WPCPM_Institution_Application::POST_TYPE !== $args['post_type'] ) { continue; }
+		if ( 'any' === $args['post_status'] ? in_array( $app['status'], array( 'trash', 'auto-draft', 'inherit' ), true ) : ! in_array( $app['status'], (array) $args['post_status'], true ) ) { continue; }
+		if ( ! isset( $args['meta_query'] ) ) { continue; }
+		$ok = true;
+		foreach ( $args['meta_query'] as $clause ) {
+			if ( is_array( $clause ) && isset( $clause['key'] ) && WPCPM_Institution_Application::META_RECORD === $clause['key'] ) { $ok = $ok && 0 === strcasecmp( $app['record'], $clause['value'] ); }
+		}
+		if ( $ok ) { $posts[] = (object) array( 'ID' => $id, 'post_date' => $app['date'], 'post_status' => $app['status'] ); }
+	}
+	$sort = isset( $args['orderby'] ) && is_array( $args['orderby'] ) ? $args['orderby'] : array( 'date' => $args['order'] ?? 'DESC' );
+	usort( $posts, static function ( $a, $b ) use ( $sort ) {
+		foreach ( $sort as $field => $direction ) {
+			$comparison = 'ID' === $field ? $a->ID - $b->ID : strcmp( $a->post_date, $b->post_date );
+			if ( $comparison ) { return 'ASC' === $direction ? $comparison : -$comparison; }
+		}
+		return 0;
+	} );
+	return array_slice( $posts, 0, isset( $args['numberposts'] ) && $args['numberposts'] > 0 ? $args['numberposts'] : count( $posts ) );
+}
+if ( ! function_exists( 'get_posts' ) ) {
+	function get_posts( $args ) { return readers_institution_posts( $args ); }
+}
+
+/** Approved form applications with tempting private answers and conflicting imported answers. */
+function readers_application_fixture() {
+	$record = 'recINST0000000001';
+	$fields = array(
+		'Department' => 'Computing',
+		'How do your internships or practices typically work?' => array( 'Projects', 'Other' ),
+		'Comments' => 'Write to office@example.org or +48 600 100 200',
+		'Estimated number of students who may be interested' => '0',
+		'Why are you interested in offering WordPress Credits to your students?' => 'Learn through contribution',
+		'Anything else you’d like us to know?' => 'A new cohort',
+		'Contact Person' => 'Private Mira Vale', 'Contact Email' => 'private@example.org',
+		'Privacy Policy Compliance' => 'Private Consent', 'unlisted' => 'Private Unlisted',
+	);
+	$site = array( 'student_languages' => array( 'English', 'Polish' ), 'credits_page' => 'https://school.example.org/credits/', 'contact_role' => 'Private Role', 'signer_name' => 'Private Signer', 'signer_title' => 'Private Title' );
+	$GLOBALS['institution_apps'] = array(
+		510 => array( 'record' => $record, 'status' => 'private', 'state' => 'approved', 'date' => '2026-12-01 10:00:00', 'fields' => array( 'Department' => 'Older department' ), 'site' => array() ),
+		505 => array( 'record' => $record, 'status' => 'private', 'state' => 'approved', 'date' => '2026-12-15 10:00:00', 'fields' => $fields, 'site' => $site ),
+		520 => array( 'record' => $record, 'status' => 'trash', 'state' => 'approved', 'date' => '2026-12-16 10:00:00', 'fields' => array( 'Department' => 'Trashed department' ), 'site' => array() ),
+		530 => array( 'record' => 'recINST0000000002', 'status' => 'private', 'state' => 'approved', 'date' => '2026-12-17 10:00:00', 'fields' => array( 'Department' => 'Another school' ), 'site' => array() ),
+	);
+	$GLOBALS['talks_facts'][ $record ]['application_answers'] = array( 'department' => 'Imported old department', 'your_email' => 'private@example.org' );
+}
+
+/** Twenty-seven schools, another account, nobody, and open and closed leads. */
+function readers_assigned_fixture() {
+	$rows = array();
+	for ( $n = 27; $n >= 1; --$n ) {
+		$id = sprintf( 'recASGN%010d', $n );
+		$rows[ $id ] = array( 'key' => $id, 'lead' => false, 'assigned' => 31, 'name' => sprintf( 'School %02d', $n ), 'stage' => '', 'country_name' => 'Poland', 'country' => 'PL', 'city' => 'Sample City', 'next_step' => 'Ask office@example.org +48 600 100 200', 'follow_up' => $n > 25 ? '' : sprintf( '2027-01-%02d', $n ), 'last_contact' => '2026-12-15', 'first_students' => '2027-02-01', 'estimated_students' => '30' );
+	}
+	$rows['recOTHER000000001'] = array_merge( reset( $rows ), array( 'key' => 'recOTHER000000001', 'assigned' => 32, 'name' => 'Other Account School' ) );
+	$rows['recNOBOD000000001'] = array_merge( reset( $rows ), array( 'key' => 'recNOBOD000000001', 'assigned' => 0 ) );
+	foreach ( array( 'open' => array( 31, false ), 'closed' => array( 31, true ), 'other' => array( 32, false ) ) as $key => $values ) {
+		$rows[ 'lead-' . $key ] = array_merge( reset( $rows ), array( 'key' => 'lead-' . $key, 'lead' => true, 'assigned' => $values[0], 'closed' => $values[1] ) );
+	}
+	$GLOBALS['talks_facts'] = $rows;
+	$GLOBALS['talks_notes']['recASGN0000000001'] = array(
+		array( 'id' => 9801, 'date' => '2026-12-14 23:59:59', 'text' => 'Older' ),
+		array( 'id' => 9802, 'date' => '2026-12-15 00:01:00', 'text' => 'Newer' ),
+	);
+	return $rows;
 }

@@ -273,6 +273,22 @@ $labels = array_slice( array_map( 'html_entity_decode', $email_options[2] ), 1 )
 $sorted = $labels;
 usort( $sorted, array( 'WPCPM_Dashboards', 'compare_names' ) );
 ck( 'its list opens on Every email, then every email the catalog names and Other email, A to Z', array( $email_options[2][0] ?? '', $email_options[1][0] ?? 'x', count( $labels ), $labels === $sorted, in_array( 'Other email', $labels, true ) ), array( 'Every email', '', count( WPCPM_Mail_Catalog::emails() ) + 1, true, true ) );
+// The Enrollments area, which the catalog names before the site sends its emails: the Area filter offers
+// it right after the Student registrations, drawn as every other area's option is, and the Email list
+// holds its five emails among the rest, A to Z (the catalog is loaded here with no live track, so it
+// lists no welcome). With what the area adds taken out, the filters are drawn byte for byte as they
+// were before it came (their md5, taken on that code).
+ck(
+	'the Area filter offers Enrollments right after the Student registrations, and the Email list holds its five emails',
+	array(
+		false !== strpos( $form, '<option value="student-registrations">Student registrations</option><option value="enrollments">Enrollments</option><option value="student-interests">' ),
+		array_values( array_intersect( $labels, array( 'Certificate, to the student', 'Dropped out, to the student', 'New student registered, to Administrators', 'Not continuing, to the student', 'Withdrawal, to the student' ) ) ),
+	),
+	array( true, array( 'Certificate, to the student', 'Dropped out, to the student', 'New student registered, to Administrators', 'Not continuing, to the student', 'Withdrawal, to the student' ) )
+);
+ck( 'the Email list offers the email that asks a student to confirm the address of a registration', substr_count( $form, '<option value="student-registration-confirm">Confirm the address of a student registration, to the student</option>' ), 1 );
+$form_before = preg_replace( '#<option value="(?:enrollments|enrollment-[a-z0-9-]+|student-registration-confirm)">[^<]*</option>#', '', $form );
+ck( 'and with what the Enrollments area and the confirmation of an address add taken out, the Log\'s filters are drawn as they were', array( substr_count( $form, 'value="enrollment' ), md5( $form_before ) ), array( 6, 'b01199161b5caca4c671d68b6a2c8025' ) );
 ck( 'and its count sentence is the Log\'s own', false !== strpos( $form, 'data-wpcpm-count="Emails in the list: %s" data-wpcpm-none="No email has that name."' ), true );
 
 // The field's rules are wp-admin's since 1.123.29: admin.css, which every screen of the plugin loads,

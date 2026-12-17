@@ -214,6 +214,17 @@ function wp_insert_post( $postarr, $wp_error = false ) {
 	return $id;
 }
 
+// As core's update: the fields given set on the post already there, unslashed as the insert unslashes them; its ID,
+// or 0 for none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $postarr[ $field ] ); }
+	}
+	return $id;
+}
+
 // As core's: what is written is unslashed first, at any depth.
 function update_post_meta( $id, $key, $value ) {
 	$GLOBALS['pmeta'][ (int) $id ][ $key ] = wp_unslash( $value );
@@ -499,7 +510,7 @@ $shown = WPCPM_Institution_History::render( $sponsored );
 
 echo "\n=== Plain sentences ===\n";
 
-// The thirty-eight kinds the plugin has written about an institution (the two the retired notes wrote
+// The forty kinds the plugin has written about an institution (the two the retired notes wrote
 // among them), and where each is declared. The source is read below, so a kind renamed there fails here
 // rather than reaching a row unworded.
 $kinds = array(
@@ -518,6 +529,8 @@ $kinds = array(
 	'claim_locked',
 	'import_created',
 	'import_stopped',
+	'import_rows_unimportable',
+	'import_refused',
 	'invite_sent',
 	'invite_resent',
 	'invite_accepted',
@@ -543,7 +556,7 @@ $kinds = array(
 	'talks_imported',
 );
 
-ck( 'thirty-eight kinds, each once', array( count( $kinds ), count( array_unique( $kinds ) ) ), array( 38, 38 ) );
+ck( 'forty kinds, each once', array( count( $kinds ), count( array_unique( $kinds ) ) ), array( 40, 40 ) );
 
 $declared = '';
 foreach ( array_merge( glob( __DIR__ . '/../includes/modules/class-wpcpm-institution-*.php' ), array( __DIR__ . '/../includes/modules/class-wpcpm-institutions.php', __DIR__ . '/../includes/modules/class-wpcpm-agreement-generate.php', __DIR__ . '/../includes/modules/class-wpcpm-institutions-move.php' ) ) as $file ) {
@@ -581,6 +594,10 @@ $stored = array(
 	// As `WPCPM_Institution_Create::park()` stores it: the reason is one of agreement, no-actor and not-allowed,
 	// through sanitize_key(), and the count says "students" for one as well.
 	'import_stopped'        => 'The import stopped: not-allowed. 3 students had been created.',
+	// As `WPCPM_Institution_Import::note_unimportable()` stores it, with the count and the account as facts.
+	'import_rows_unimportable' => '21 rows of that day\'s lists could not be imported by the time of this check.',
+	// As `WPCPM_Institution_Import::may_check()` stores it once the site keeps the record, with the count as a fact.
+	'import_refused'        => 'A list check was refused: this member\'s lists held more than 10 students known elsewhere today.',
 	'invite_sent'           => 'Test Member invited invitee@example.test to act for this institution.',
 	'invite_resent'         => 'Test Member sent the invitation to invitee@example.test again, with a new link.',
 	'invite_accepted'       => 'The invitation to invitee@example.test was accepted.',
@@ -610,7 +627,7 @@ $stored = array(
 	'talks_imported'        => 'Brought over from Airtable: 4 notes, the next step and the follow-up.',
 );
 
-ck( 'the stored messages above cover the same thirty-eight kinds', array_keys( $stored ), $kinds );
+ck( 'the stored messages above cover the same forty kinds', array_keys( $stored ), $kinds );
 
 // What may never show: a record ID, a kind slug, or a meta key. The slug is matched as a word, so
 // "extend" does not count against "extended".
@@ -644,6 +661,7 @@ $returned = array();
 // The facts a writer stores beside its message, for the kind whose sentence is built from them.
 $stored_data = array(
 	'import_stopped'   => array( 'batch' => 7, 'reason' => 'not-allowed', 'created' => 3 ),
+	'import_rows_unimportable' => array( 'rows' => 21, 'user' => 7 ),
 	// The facts the writers store beside these messages: the member rows and the closed request are read
 	// from them and not from the message, and the raise of a mentor request is still its message.
 	'member_added'     => array( 'user' => 7, 'how' => 'approved', 'invite' => 0, 'readded' => false ),
@@ -681,8 +699,10 @@ foreach ( $kinds as $kind ) {
 		}
 	}
 }
-ck( 'for all thirty-eight kinds, a stored message, an empty one or a leaking one gives a sentence with no ID, slug or key', $problems, array() );
-ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 38, 38 ) );
+ck( 'for all forty kinds, a stored message, an empty one or a leaking one gives a sentence with no ID, slug or key', $problems, array() );
+ck( 'each kind has words of its own', array( count( $worded ), count( array_unique( $worded ) ) ), array( 40, 40 ) );
+ck( 'a single list of forty is worded at its forty', WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => '', 'data' => array( 'rows' => 40, 'user' => 7 ) ) ), '40 rows of that day\'s lists could not be imported by the time of this check.' );
+ck( 'a day of rows that could not be imported is worded from its count, whatever the message says', array( $returned['import_rows_unimportable'], WPCPM_Institution_History::sentence( array( 'kind' => 'import_rows_unimportable', 'message' => 'Record recABCDEFGHIJKLMN anna@example.edu', 'data' => array( 'rows' => 34, 'user' => 7 ) ) ) ), array( '21 rows of that day\'s lists could not be imported by the time of this check.', '34 rows of that day\'s lists could not be imported by the time of this check.' ) );
 ck( 'the import\'s row has its own words, and keeps the stored sentence, which says what came', array( $worded['talks_imported'], $returned['talks_imported'] ), array( 'The institution\'s talks were brought over from Airtable.', 'Brought over from Airtable: 4 notes, the next step and the follow-up.' ) );
 ck( 'the talks\' save has its own words, and keeps the stored sentence, which names the fields', array( $worded['talks_saved'], $returned['talks_saved'] ), array( 'The talks with the institution were updated.', 'The talks were updated: Next step, Follow up on.' ) );
 ck( 'the stage row has its own words, and keeps the stored sentence, which names the stages', array( $worded['talks_stage'], $returned['talks_stage'] ), array( 'The stage of the talks with the institution was changed.', 'The stage of the talks moved from Agreement Sent to Confirmed.' ) );
@@ -690,7 +710,7 @@ ck( 'the tutor rows have their own words, and keep the stored sentence, which na
 ck( 'the assignment row has its own words, and keeps the stored one when it is plain', array( $worded['assignment_changed'], $returned['assignment_changed'] ), array( 'The institution\'s assigned Administrator was changed.', 'Ana Admin is now the assigned Administrator.' ) );
 ck( 'and a sentence ends with a full stop', array_values( array_filter( $worded, static function ( $sentence ) { return '.' !== substr( $sentence, -1 ); } ) ), array() );
 
-$plain = array_diff( $kinds, array( 'import_stopped', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
+$plain = array_diff( $kinds, array( 'import_stopped', 'import_rows_unimportable', 'student_linked', 'request_resolved', 'agreement_revoke', 'member_added', 'member_removed' ) );
 $kept  = array();
 foreach ( $plain as $kind ) {
 	if ( $returned[ $kind ] !== $stored[ $kind ] ) {
@@ -1007,6 +1027,9 @@ function code_without_comments( $code ) {
 		if ( is_array( $token ) ) {
 			if ( ! in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
 				$out .= $token[1];
+			} elseif ( "\n" === substr( $token[1], -1 ) ) {
+				// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+				$out .= "\n";
 			}
 		} else {
 			$out .= $token;
@@ -1199,7 +1222,7 @@ sort( $listed );
 $generic = WPCPM_Institution_History::sentence( array( 'kind' => 'a_kind_nothing_writes', 'message' => '' ) );
 
 ck( 'every call to record( in includes/ is read: none is left whose kind cannot be told, and the calls are found', array( $scan['unresolved'], $scan['calls'] > 25 ), array( array(), true ) );
-ck( 'the source of includes/ passes 36 kinds to record( and record_lead(', count( $written ), 36 );
+ck( 'the source of includes/ passes 38 kinds to record( and record_lead(', count( $written ), 38 );
 ck( 'every kind it passes is in this suite\'s list, so a new one is a line here before it reaches a row', array_values( array_diff( $written, $listed ) ), array() );
 ck( 'and every kind in the list but the two retired ones is passed there, so a kind renamed or dropped fails here', array_values( array_diff( $listed, $written ) ), array() );
 ck(
@@ -1334,12 +1357,15 @@ function t22_render( $record, $surface ) {
 	}
 }
 
-/** The words a reader sees, a word each, sorted. */
+/**
+ * The words a reader sees, a word each, sorted as strings: sorted as they come, words equal as
+ * numbers ("04", "4") keep their order only from PHP 8.0, so the digests would differ before it.
+ */
 function t22_words( $html ) {
 	$text = html_entity_decode( strip_tags( str_replace( array( '<wbr>', '<' ), array( '', ' <' ), (string) $html ) ), ENT_QUOTES, 'UTF-8' );
 	preg_match_all( '/[\p{L}\p{N}]+/u', $text, $m );
 	$words = array_values( array_unique( $m[0] ) );
-	sort( $words );
+	sort( $words, SORT_STRING );
 	return $words;
 }
 
@@ -1361,18 +1387,20 @@ $t22_records = array(
 // 'escaping' retaken in fix round 1, from the class at 68d6c986, once its name held a double quote and an ampersand too.
 // The words the old section said for each record, its heading and lede left out (the view's head says them), read from
 // the class at db850661 (the last commit that drew it) before it was deleted (Task 23): digests of the sorted words.
+// Sorted as strings since December 2026, so the order is the same on every PHP version: eight retaken from the same
+// words, which the digests of their earlier order matched on PHP 8.5 (the other three do not move).
 const T22_OLD_WORDS = array(
-	'krakow'    => '03d913d43364f0f6c1a0a73892d5d64d',
+	'krakow'    => '5454d86d79ddac296520dee4ba77cd48',
 	'older'     => 'b68de00181cb8ac6b704c65e5feb0b03',
 	'empty'     => '9f3afd23266a6dd766d6726c3ed72908',
-	'crowded'   => '4c5283fb047898e373faa0ed55140924',
-	'full'      => '692bd5af3fd4782c9148e127c1153b9e',
-	'revoked'   => '477418fb607ac2d4090528f757b160c5',
-	'escaping'  => '24d239376b7cfb8b72d9e1a19208f415',
-	'sponsored' => 'dc2b795cc894acd7c165f429882005da',
-	'stopped'   => '017e8d29f054d146a1ed4e27b4f0a939',
+	'crowded'   => 'e2d480811140430f95509b51ea877fd5',
+	'full'      => 'c925cc3d94af9de61a99c610399fd3f2',
+	'revoked'   => '08f0db0c3e77d76fc09f92a2b7f8701f',
+	'escaping'  => '41bb003828fb6e8a1386df22dea68178',
+	'sponsored' => '72f9ee92f85556c0d8e90b5df55a1228',
+	'stopped'   => 'de86ef0596bff871c821f3624cdced0d',
 	'answers'   => 'b91568d7c95513cb15a26e26422d72a2',
-	'history'   => '2fbfd6098bfb885bf50b2bc4bde7d496',
+	'history'   => 'ba1391156b9f91dc922f340e928d9d97',
 );
 
 $t22_new = array_map( static function ( $record ) { return t22_render( $record, 'parts' ); }, $t22_records );

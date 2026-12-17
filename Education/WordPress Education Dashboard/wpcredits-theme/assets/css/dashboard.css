@@ -106,6 +106,16 @@
 	padding: 22px 32px 0;
 }
 
+/* Under 900px every block under the title stands 20px in (the rule above), so the title does too:
+   until theme 1.32.32 it stood 32px in, the one edge of the Student Report Card and the Mentor Report
+   Card out of line on a phone. The room the language switcher keeps at its end has its own rule. */
+@media ( max-width: 900px ) {
+	.wpc-dash__title {
+		padding-left: 20px;
+		padding-right: 20px;
+	}
+}
+
 /* No `.wpc-dash-enhanced` exception here any more. That rule zeroed the title's inset for
    the arrangement where the script moved the title inside the dashboard root and the band
    supplied the padding. The script stopped moving it, and `wpc-dash-enhanced` goes on the
@@ -3470,6 +3480,15 @@
 .wpc-dash__band + .wpcpm-student__section,
 .wpc-dash__band + .wpcpm-calls {
 	border-top: 0;
+}
+
+/* Under 900px every other block on the Mentor Report Card stands 20px in, so the calls section
+   does too: until theme 1.32.32 its headings and its empty lines stood 32px in on a phone. */
+@media ( max-width: 900px ) {
+	.wpc-dashboard-page .wpcpm-calls--mentor {
+		padding-left: 20px;
+		padding-right: 20px;
+	}
 }
 
 /* Two sections, one row: the program on the left, the mentor on the right. The call

@@ -80,6 +80,11 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 	 * @return string
 	 */
 	public function status_line() {
+		// Retired once the site keeps the students' and mentors' record, before Airtable's connection is asked.
+		if ( self::site_mode() ) {
+			return __( 'Retired.', 'wpcredits-program-manager' );
+		}
+
 		// Why it cannot run comes before what it last found: no scan starts without Airtable.
 		if ( ! $this->is_ready() ) {
 			return parent::status_line();
@@ -205,6 +210,12 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 
 		$result = WPCPM_Duplicates_Scan::start();
 
+		// Refused because the site keeps the record: `retired`, which the retired page says and no notice repeats, in
+		// place of an error with nothing below it once the setting is off again.
+		if ( is_wp_error( $result ) && 'wpcpm_sync_site_mode' === $result->get_error_code() ) {
+			$this->redirect_back( array( 'status' => 'retired' ) );
+		}
+
 		$this->redirect_back( array( 'status' => is_wp_error( $result ) ? 'error' : 'started' ) );
 	}
 
@@ -271,7 +282,9 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 			return;
 		}
 
-		if ( '' !== WPCPM_Request::posted_key( 'wpcpm_review' ) ) {
+		// No confirmation once the site keeps the record: a review posted from a page drawn before the switch lands on
+		// the retired page.
+		if ( '' !== WPCPM_Request::posted_key( 'wpcpm_review' ) && ! self::site_mode() ) {
 			$this->render_confirm_view();
 			return;
 		}
@@ -290,6 +303,16 @@ class WPCPM_Duplicate_Finder extends WPCPM_Tool {
 				'settings' => array( $this, 'render_settings' ),
 			)
 		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`, release 2): the tool is then
+	 * retired. False when the reader is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**

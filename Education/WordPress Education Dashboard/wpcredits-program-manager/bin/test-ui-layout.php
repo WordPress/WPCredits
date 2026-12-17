@@ -25,6 +25,9 @@
  *   it, at main 960 and 358: the icon drawn (the icon in the first column, the copy in the second), the icon refused
  *   (it takes itself off the page, and the copy, alone in a head that keeps the logo's two columns, is as wide as the
  *   head) and no icon at all. The check answers the icon's address itself.
+ * - **The search field of the bar**, on the filter suite's kept bars, measured at main 960, 800, 358 and 288: the button
+ *   beside the box with their bottoms level and 12px between them, or 12px under it at its own width where the words
+ *   are long; the label 6px over the box; the box 320px from main 800 up and filling its line under it.
  *
  * Nothing here touches a site, Docker or the network.
  *
@@ -104,7 +107,8 @@ ck( 'and refuses a persistent object cache', false !== strpos( $php, 'if ( wp_us
 // Its code without its comments, which name the functions it does not call.
 $php_code = '';
 foreach ( token_get_all( $php ) as $tok ) {
-	$php_code .= is_array( $tok ) ? ( in_array( $tok[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? '' : $tok[1] ) : $tok;
+	// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+	$php_code .= is_array( $tok ) ? ( in_array( $tok[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ? ( "\n" === substr( $tok[1], -1 ) ? "\n" : '' ) : $tok[1] ) : $tok;
 }
 ck( 'and its code sets no transient, theme mod or option, writes no post and opens no file for writing', 0 === preg_match( '/\b(set_transient|set_site_transient|set_theme_mod|update_option|add_option|wp_insert_post|wp_update_post|file_put_contents|fopen|gutenberg_add_global_styles_for_blocks|wp_get_custom_css_post|wp_get_custom_css)\s*\(/', $php_code ) );
 ck( 'refresh-global-styles.mjs pipes it to eval-file - with the copy\'s theme and every plugin but Gutenberg left out', false !== strpos( $refresh, "['eval-file', '-', '--skip-themes', '--skip-plugins=' + plugins.join(',')]" ) && false !== strpos( $refresh, "n !== 'gutenberg'" ) );
@@ -180,6 +184,58 @@ if ( '' === $node ) {
 	);
 	$folds_markup = (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $folds_php ) . ' 2>&1' );
 
+	// The gap under a Decide area: an area (one primary, one danger opener with its panel) drawn by WPCPM_UI in a PHP of its
+	// own, with what can follow it, and a table with a bare inner fold after it, for the room that stays 16px.
+	$decide_php = $tmp . 'decide.php';
+	$decide_src = <<<'DECIDE'
+<?php
+define( 'ABSPATH', '/' );
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_url( $s ) { return (string) $s; }
+function __( $s ) { return $s; }
+function esc_html__( $s ) { return esc_html( $s ); }
+function esc_attr__( $s ) { return esc_html( $s ); }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function is_admin() { return false; }
+function wp_enqueue_script() {}
+function wp_style_is() { return true; }
+function wp_script_is() { return true; }
+function wp_register_script() {}
+function wp_register_style() {}
+function wp_enqueue_style() {}
+require 'ROOT/includes/class-wpcpm-icons.php';
+require 'ROOT/includes/class-wpcpm-form-errors.php';
+require 'ROOT/includes/class-wpcpm-ui.php';
+$area = static function ( $id ) {
+	return WPCPM_UI::decide(
+		array(
+			'id'        => $id,
+			'decisions' => array(
+				array( 'key' => 'save', 'label' => 'Save it', 'kind' => 'primary', 'form_attrs' => array( 'method' => 'post', 'action' => '#' ) ),
+				array( 'key' => 'remove', 'label' => 'Remove it', 'kind' => 'danger', 'fields' => '<p class="wpcpm-ui-intro">Say why.</p>', 'form_attrs' => array( 'method' => 'post', 'action' => '#' ) ),
+			),
+		)
+	);
+};
+$fold = static function ( $name, $id ) {
+	return str_replace( '<details class=', '<details id="' . $id . '" class=', WPCPM_UI::inner_open( array( 'title' => $name ) ) ) . '<p>x</p>' . WPCPM_UI::inner_close();
+};
+$item = static function ( $name, $id ) use ( $fold ) {
+	return WPCPM_UI::inner_item() . $fold( $name, $id ) . WPCPM_UI::inner_item_close();
+};
+echo json_encode(
+	array(
+		'list'  => $area( 'g1' ) . WPCPM_UI::inner_list() . $item( 'Ada Example', 'g1-a' ) . $item( 'Bo Example', 'g1-b' ) . WPCPM_UI::inner_list_close(),
+		'bare'  => $area( 'g2' ) . $fold( 'Ada Example', 'g2-a' ),
+		'run'   => $fold( 'Ada Example', 'g3-a' ) . $fold( 'Bo Example', 'g3-b' ),
+		'table' => '<table class="wpcpm-ui-table" id="g4-table"><tbody><tr><th scope="row">Name</th><td>Ada</td></tr></tbody></table>' . $fold( 'Ada Example', 'g4-a' ),
+	)
+);
+DECIDE;
+	file_put_contents( $decide_php, str_replace( 'ROOT', $root, $decide_src ) );
+	$decide_markup = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $decide_php ) . ' 2>&1' ), true );
+
 	// Task 28 fix round 2, X10: a field's label, a choice group's legend, a tick and a file box, each with "Required" and
 	// without it, as WPCPM_UI prints them, for a short label and for one whose need word wraps at main 358.
 	$needs_php = $tmp . 'needs.php';
@@ -220,6 +276,7 @@ NEEDS;
 	$expect = array(
 		'needs'      => $needs_markup,
 		'folds'      => $folds_markup,
+		'decide'     => $decide_markup,
 		'background' => rgb_of( $preset_color( $decl( $button, 'background-color' ) ) ),
 		'color'      => rgb_of( $preset_color( $decl( $button, 'color' ) ) ),
 		'radius'     => $decl( $button, 'border-radius' ),
@@ -283,6 +340,8 @@ let chromium = null;
 try { ({ chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href)); } catch (e) { chromium = null; }
 let browser = null;
 if (chromium && html) { try { browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] }); } catch (e) { browser = null; } }
+// No page of this script asks the network for anything (run.mjs, refuseNetwork()).
+if (browser) (await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 if (!browser) {
 	console.log('skip the theme button was not drawn: Playwright or Chrome is not there');
 } else {
@@ -691,6 +750,30 @@ if (!browser) {
 		}
 		const x1want = { list: true, meet: 0, lines: ['1px', '0px'], bullet: 'none', inset: [0, 0, 0], under: 16, firstUnder: 16, margins: ['16px', '0px', '0px'], inBlock: [16, '16px'] };
 		out([960, 358].every(w => JSON.stringify(x1[w]) === JSON.stringify(x1want)), 'a run of inner folds as a list (WPCPM_UI::inner_list()): the second fold starts where the first ends with one line between them, no bullet and no inset, the list 16px under the intro by its own margin, in a fold\'s body and in a block, and none below it, at 960 and 358', x1);
+		// The folds of a card under its Decide area start 24px below it, whether they come as a list or as one bare fold, at 1280
+		// and 390; the room under a table stays 16px and two folds of a run keep none between them. Measured from the
+		// area's last box to the first fold's top hairline (the fold's own top edge).
+		const gap = {};
+		for (const w of [1280, 390]) {
+			const gf = join(tmp, 'gap-' + w + '.html');
+			writeFileSync(gf, mod.page([{ name: 'gap', html: '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.list + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.bare + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.run + '</div><div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' + expect.decide.table + '</div>' }], [w], fresh));
+			const gt = await browser.newPage({ viewport: { width: w < 800 ? w + 32 : w + 300, height: 900 } });
+			await gt.goto(pathToFileURL(gf).href, { waitUntil: 'load' });
+			gap[w] = await gt.evaluate(() => {
+				const r = el => el.getBoundingClientRect();
+				const area = id => document.getElementById(id);
+				return {
+					list: Math.round(r(document.getElementById('g1-a')).top - r(area('g1')).bottom),
+					bare: Math.round(r(document.getElementById('g2-a')).top - r(area('g2')).bottom),
+					between: Math.round(r(document.getElementById('g3-b')).top - r(document.getElementById('g3-a')).bottom),
+					afterTable: Math.round(r(document.getElementById('g4-a')).top - r(document.getElementById('g4-table')).bottom),
+					listFolds: document.querySelectorAll('#g1 + .wpcpm-ui-folds .wpcpm-ui-fold--inner').length,
+				};
+			});
+			await gt.close();
+		}
+		const gapWant = { list: 24, bare: 24, between: 0, afterTable: 16, listFolds: 2 };
+		out([1280, 390].every(w => JSON.stringify(gap[w]) === JSON.stringify(gapWant)), 'the folds under a Decide area stand 24px below it, as a list and as one bare fold, and the room under a table stays 16px with none between two folds of a run, at 1280 and 390', gap);
 		// Task 28, W8: printing the Semester reports view prints the report. With the report's document on the page the
 		// frame's bar, its side menu and the view's head have no box in print media, and the document has; on a page with
 		// no document (the reports' index, any other view) the frame prints as before.
@@ -753,7 +836,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'twenty-six suites keep cases for the harness: main\'s sixteen, and since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards', count( $suites ), 26 );
+ck( 'thirty-two suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view and the mentor card', count( $suites ), 32 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";
@@ -793,6 +876,7 @@ const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).h
 const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
 const cases = Object.entries(JSON.parse(readFileSync(join(dir, 'ticks.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'institution' }));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 const gaps = {};
 for (const [w, win] of [[960, 1280], [358, 390]]) {
 	const f = join(dir, `ticks-${w}.html`);
@@ -848,6 +932,7 @@ const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).h
 const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
 const all = Object.entries(JSON.parse(readFileSync(join(dir, 'desk.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'institution' }));
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 const seen = [];
 for (const surface of [...new Set(all.map(c => c.surface))]) {
 	const cases = all.filter(c => c.surface === surface);
@@ -877,6 +962,78 @@ JS;
 	file_put_contents( $census_dir . 'desk.mjs', $desk_js );
 	$desk_out = json_decode( trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'desk.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) ), true );
 	ck( 'Open the help desk link starts on its box\'s edge and stands a hint\'s distance under it, a school\'s and a lead\'s, at 960 and 358 (' . count( $desk_cases ) . ' cases)', array( count( $desk_cases ) >= 2, is_array( $desk_out ) ? $desk_out['kinds'] : $desk_out ), array( true, array( 'edge 0 gap 0' ) ) );
+	// The search field of the bar (WPCPM_UI::search(), parts design 2.9), on the filter suite's kept bars, measured where it
+	// sits rather than read from the sheet: at main 960 and 800 (windows 1280 and 928, the menu folded), 358 (window 390)
+	// and 288 (a window of 320). Beside its box, the button's bottom is the box's bottom and its left 12px after the box's
+	// right; the label stands 6px over the box; the box is 320px from main 800 up and fills its line, less the button and
+	// the gap, under 800, never under 200px beside its button. A button too long to stand beside a 200px box goes under it, 12px under, on the box's left
+	// edge, at its own width, the box filling the line.
+	$search_cases = array();
+	foreach ( $all_cases as $case_name => $case ) {
+		if ( 0 === strpos( $case_name, 'ui-filter-search | ' ) && false !== strpos( (string) $case['html'], '<div class="wpcpm-ui-search">' ) ) {
+			$search_cases[ $case_name ] = $case;
+		}
+	}
+	file_put_contents( $census_dir . 'search.json', json_encode( (object) $search_cases ) );
+	$search_js = <<<'JS'
+import { pathToFileURL } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin, dir] = process.argv.slice(2);
+const mod = await import(pathToFileURL(join(plugin, 'bin/ui/layout/page.mjs')).href);
+const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+const cases = Object.entries(JSON.parse(readFileSync(join(dir, 'search.json'), 'utf8'))).map(([name, c]) => ({ name, html: c.html, surface: c.surface || 'administrator' }));
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
+const got = {};
+for (const [w, win] of [[960, 1280], [800, 928], [358, 390], [288, 320]]) {
+	const f = join(dir, `search-${w}.html`);
+	writeFileSync(f, mod.page(cases, [w], { pluginDir: plugin, surface: 'administrator' }));
+	const r = await browser.newPage({ viewport: { width: win, height: 1000 } });
+	await r.goto(pathToFileURL(f).href, { waitUntil: 'load' });
+	await r.evaluate(() => document.fonts.ready);
+	Object.assign(got, await r.evaluate(w => Object.fromEntries([...document.querySelectorAll('.h-case')].map(h => {
+		const s = h.querySelector('.wpcpm-ui-search');
+		const label = s.querySelector('label'), box = s.querySelector('input'), btn = s.querySelector('button');
+		const R = e => e.getBoundingClientRect(), n = v => Math.round(v);
+		const [S, L, B, U] = [R(s), R(label), R(box), R(btn)];
+		// The button's own width: what it draws at max-content, taken with the sheet's rules as they are.
+		const own = (() => { const c = btn.cloneNode(true); c.style.width = 'max-content'; c.style.position = 'absolute'; s.appendChild(c); const v = R(c).width; c.remove(); return v; })();
+		const beside = U.left > B.right;
+		const width = w >= 800 ? `box ${n(B.width)}` : (beside ? (n(B.left - S.left) === 0 && n(S.right - U.right) === 0 && n(B.width) >= 200 ? 'box fills its line' : `box ${n(B.width)} in ${n(S.width)}`) : (n(B.width) === n(S.width) ? 'box fills its line' : `box ${n(B.width)} in ${n(S.width)}`));
+		const where = beside
+			? `beside: bottoms ${n(U.bottom - B.bottom)}, apart ${n(U.left - B.right)}`
+			: `under: ${n(U.top - B.bottom)} under, edge ${n(U.left - B.left)}, ${n(U.width) === n(own) ? 'its own width' : `width ${n(U.width)} of ${n(own)}`}`;
+		// A hint stands under the box and its button, 6px under the box, at the search's own width and from its left edge.
+		const hint = s.querySelector('.wpcpm-ui-field__hint');
+		const H = hint ? R(hint) : null;
+		const under = hint ? `, hint ${n(H.top - B.bottom)} under, ${n(H.left - S.left) === 0 && n(H.width) === n(S.width) ? "at the search's width" : `at ${n(H.left - S.left)} width ${n(H.width)} of ${n(S.width)}`}` : '';
+		// The search against the filter in the bar: on a line of its own under it, at the bar's start, however short the filter.
+		const F = h.querySelector('.wpcpm-ui-bar > .wpcpm-ui-filter');
+		const bar = F ? `; in the bar ${n(S.top - R(F).bottom)} under the filter, edge ${n(S.left - R(F.parentElement).left)}` : '; no bar';
+		return [`${h.dataset.name} @ ${w}`, `${where}, label ${n(B.top - L.bottom)}, ${width}${under}${bar}`];
+	})), w));
+	await r.close();
+}
+await browser.close();
+console.log(JSON.stringify(got));
+JS;
+	file_put_contents( $census_dir . 'search.mjs', $search_js );
+	$search_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'search.mjs' ) . ' ' . escapeshellarg( $root ) . ' ' . escapeshellarg( rtrim( $census_dir, '/' ) ) . ' 2>&1' ) );
+	$search_got = json_decode( $search_out, true );
+	$search_want = array();
+	foreach ( array( 'Bar: filter and search', 'Bar: two items and search', 'Bar: long words', 'Bar: with a hint' ) as $search_name ) {
+		foreach ( array( 960, 800, 358, 288 ) as $search_w ) {
+			$search_under = 'Bar: long words' === $search_name && $search_w < 800;
+			$search_want[ 'ui-filter-search | ' . $search_name . ' @ ' . $search_w ] = ( $search_under ? 'under: 12 under, edge 0, its own width' : 'beside: bottoms 0, apart 12' ) . ', label 6, ' . ( $search_w >= 800 ? 'box 320' : 'box fills its line' ) . ( 'Bar: with a hint' === $search_name ? ", hint 6 under, at the search's width" : '' ) . '; in the bar 12 under the filter, edge 0';
+		}
+	}
+	if ( is_array( $search_got ) ) {
+		ksort( $search_got );
+	}
+	ksort( $search_want );
+	ck( 'the search sits as measured at main 960, 800, 358 and 288: its button beside the box, bottoms level and 12px apart, or 12px under it at its own width when too long; the label 6px over the box, a hint 6px under it at the search\'s width; the box 320px from 800 up, filling its line under it; the search 12px under the filter at the bar\'s start, however few the filter\'s items (' . count( $search_cases ) . ' cases)', is_array( $search_got ) ? $search_got : $search_out, $search_want );
 	// 1.123.97: the head beside a school's site icon. The markup is `render_head()`'s own, kept by the dashboard suite
 	// for a school with a short name: once with its site icon and once with none (the same school, its site cached as
 	// offering no icon). The first is drawn twice: with the icon's address answered by a picture, and with it answered
@@ -915,6 +1072,7 @@ const ICON = 'https://www.example.org/icon.png';
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#3858e9"/></svg>';
 const got = { answered: {}, refused: {}, none: {}, iconAsked: { answered: 0, refused: 0, none: 0 }, asked: [] };
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+(await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href)).refuseNetwork(browser);
 try {
 	for (const [w, win] of [[960, 1280], [358, 390]]) {
 		for (const [state, which] of [['answered', 'icon'], ['refused', 'icon'], ['none', 'plain']]) {
@@ -1006,9 +1164,91 @@ JS;
 		ck( 'the icon\'s address was asked for once a drawing, and answered by the check', $head_got['iconAsked'] ?? null, array( 'answered' => 2, 'refused' => 2, 'none' => 0 ) );
 		ck( 'and the pages asked for nothing else that is not a file of this machine', $head_got['asked'] ?? null, array() );
 	}
+	// The harness asks nothing of the network (11 Dec 2026). A kept case is a dashboard's own markup, and that markup
+	// names addresses that are not files of this machine: a school's site icon, a logo, a picture. Every Chrome the
+	// harness opens (run.mjs, launch()) and every Chrome this suite opens stops a request for such an address before it
+	// is sent (run.mjs, refuseNetwork()), and a run says which it stopped in a note. The network's stand-in here is a
+	// server of this machine on a free port that counts what reaches it: nothing may. The run's case holds a picture
+	// from the server and one the page carries in itself (a data address, which is no request and is not refused); the
+	// suite's own Chrome also asks for a lazy picture and a background, in a tab of the browser and in a tab of a
+	// context of the browser, the two ways a script opens a page.
+	$net_js = <<<'JS'
+import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+const [plugin] = process.argv.slice(2);
+const run = await import(pathToFileURL(join(plugin, 'bin/ui/layout/run.mjs')).href);
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#3858e9"/></svg>';
+const reached = [];
+const server = createServer((req, res) => { reached.push(req.url); res.writeHead(200, { 'Content-Type': 'image/svg+xml' }); res.end(PICTURE); });
+// A connection opened and never used counts too.
+server.on('connection', () => reached.push('a connection'));
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+const at = 'http://127.0.0.1:' + server.address().port;
+const named = v => String(v).split(at).join('http://server');
+const own = '<img src="data:image/svg+xml,' + encodeURIComponent(PICTURE) + '" alt="" width="48" height="48" />';
+const got = { reached };
+// The run, as a suite's cases are measured: one case at one width, in its two windows.
+try {
+	const ran = await run.measureCases([{ name: 'network', html: `<div class="wpcpm-card"><p>A picture from an address that is not a file.</p><img src="${at}/run/picture.svg" alt="" width="48" height="48" />${own}</div>`, surface: 'institution' }], [960], { pluginDir: plugin });
+	got.run = { drawn: ran.results.map(r => r.w), refused: Array.isArray(ran.refused) ? ran.refused.map(named).sort() : null, note: ran.notes.filter(n => n.includes('/run/')).map(named) };
+} catch (e) {
+	got.run = { error: String(e && e.message || e) };
+}
+// A Chrome of this suite's own.
+try {
+	const { chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href);
+	const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+	try {
+		const refused = run.refuseNetwork(browser);
+		const markup = part => `<!doctype html><title>network</title><img src="${at}/${part}/picture.svg" alt="" width="48" height="48" /><img src="${at}/${part}/lazy.svg" alt="" width="48" height="48" loading="lazy" /><p style="background-image:url(${at}/${part}/background.svg)">A background.</p>${own}`;
+		const drawn = () => [...document.images].map(i => i.complete && i.naturalWidth > 0);
+		const all = async part => { const until = Date.now() + 5000; while (refused.filter(u => u.includes(`/${part}/`)).length < 3 && Date.now() < until) await new Promise(wait => setTimeout(wait, 50)); };
+		const tab = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+		await tab.setContent(markup('tab'), { waitUntil: 'load' });
+		await all('tab');
+		const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+		const other = await context.newPage();
+		await other.setContent(markup('context'), { waitUntil: 'load' });
+		await all('context');
+		got.own = { refused: refused.map(named).sort(), pictures: { tab: await tab.evaluate(drawn), context: await other.evaluate(drawn) } };
+	} finally {
+		await browser.close();
+	}
+} catch (e) {
+	got.own = { error: String(e && e.message || e) };
+}
+await new Promise(wait => setTimeout(wait, 200));
+server.close();
+console.log(JSON.stringify(got));
+JS;
+	file_put_contents( $census_dir . 'network.mjs', $net_js );
+	$net_out = trim( (string) shell_exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $census_dir . 'network.mjs' ) . ' ' . escapeshellarg( $root ) . ' 2>&1' ) );
+	$net_got = json_decode( $net_out, true );
+	if ( ! is_array( $net_got ) || isset( $net_got['run']['error'] ) && false !== strpos( (string) $net_got['run']['error'], 'playwright' ) ) {
+		echo 'skip the network\'s stand-in was not asked: ' . $net_out . "\n";
+	} else {
+		ck( 'a run refuses a picture from an address that is not a file, draws the case in both its windows, and lists the address', $net_got['run'] ?? null, array( 'drawn' => array( '960 folded', '960 open' ), 'refused' => array( 'http://server/run/picture.svg' ), 'note' => array( '1 address that is not a file was refused, not asked of the network: http://server/run/picture.svg' ) ) );
+		$net_parts = static function ( $part ) {
+			return array( "http://server/$part/background.svg", "http://server/$part/lazy.svg", "http://server/$part/picture.svg" );
+		};
+		ck( 'a Chrome of this suite refuses a picture, a lazy picture and a background, in a tab of the browser and in a tab of a context; the picture the page carries in itself is the only one drawn', $net_got['own'] ?? null, array( 'refused' => array_merge( $net_parts( 'context' ), $net_parts( 'tab' ) ), 'pictures' => array( 'tab' => array( false, false, true ), 'context' => array( false, false, true ) ) ) );
+		ck( 'and nothing reached the server, not a request and not a connection', $net_got['reached'] ?? null, array() );
+	}
+	// Every Chrome this suite's scripts open is told to refuse, before the next one opens. The two needles are joined
+	// here so that this check's own lines hold neither.
+	$net_launch = explode( 'chromium.' . 'launch(', (string) file_get_contents( __FILE__ ) );
+	array_shift( $net_launch );
+	$net_refuse = '.refuse' . 'Network(browser)';
+	ck( 'each of this suite\'s scripts that opens Chrome tells it to refuse the network (six scripts)', array( count( $net_launch ), count( array_filter( $net_launch, static function ( $after ) use ( $net_refuse ) { return false === strpos( $after, $net_refuse ); } ) ) ), array( 6, 0 ) );
 	$run_lines  = array();
 	$run_status = 0;
 	exec( 'cd ' . escapeshellarg( $root ) . ' && ' . escapeshellarg( $node_run ) . ' ' . escapeshellarg( $layout . '/run.mjs' ) . ' --in ' . escapeshellarg( $census_dir . 'all.json' ) . ' --out ' . escapeshellarg( $census_dir . 'result.json' ) . ' --census ' . escapeshellarg( $census_dir . 'census.json' ) . ' 2>&1', $run_lines, $run_status );
+	// What the run refused, when a case that came into view named an address that is not a file: told, not failed.
+	foreach ( preg_grep( '/^\d+ address(es)? that (is|are) not (a file|files) (was|were) refused, not asked of the network: /', $run_lines ) as $run_refused ) {
+		echo '     ' . $run_refused . "\n";
+	}
 	$result = json_decode( read_layout( $census_dir . 'result.json' ), true );
 	if ( 2 === $run_status || ! is_array( $result ) ) {
 		echo 'skip the suites were not drawn: ' . implode( ' ', array_slice( $run_lines, -1 ) ) . "\n";
@@ -1095,13 +1335,9 @@ JS;
 		// The CELL findings still to fix, held here with the discipline of $known: each is its suite, the words of the
 		// cell its line names and the main-area width it fires under, and the run fails on a CELL line that is no entry's and on an entry that no longer fires.
 		// OVERFLOW and H-SCROLL have no such list.
-		$known_cells = array(
-			// The cohort timeline's half-year band label (.wpcpm-timeline__band, cohort-timeline.css: one line, an ellipsis):
-			// a half-year band over fewer months than its label needs is cut with an ellipsis ("July to Dec..."). Held for
-			// the product owner's decision of 20 November 2026; remove this entry when it is fixed.
-			// Held at the main-area widths where it fires today (under 960); a line at 960 or wider is not this entry's.
-			array( 'cohort-timeline', '/^CELL (January to June|July to December) \d{4} \(\d+ > \d+\)$/', 960 ),
-		);
+		// None left: the last, the cohort timeline's half-year band label cut with an ellipsis ("July to Dec..."), was
+		// fixed on 13 December 2026 (a band of one or two months shows its year, the name on hover).
+		$known_cells = array();
 		$cell_hits = array_fill( 0, count( $known_cells ), 0 );
 		$unlisted  = array();
 		foreach ( $other as $other_line ) {

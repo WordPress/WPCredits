@@ -525,6 +525,155 @@ ck( 'the flag survives storage, and compiling keeps it for the form, the authori
 	),
 	array( true, true, array_diff_key( $code, array( 'airtable_type' => 1 ) ) + array( 'read_only' => true ) ) );
 
+// A track's certificate rule: the questions a student must have answered and the hours reached
+// before the track's code is shown. Every refusal is one of `validate()`'s, so a stored rule that
+// breaks one would leave the track out of a compile: the command that writes a rule asks first.
+echo "\n=== The certificate rule ===\n";
+
+$certified                = valid();
+$certified['hours_target'] = 100;
+$certified['certificate']  = array(
+	'questions' => array( 'Hours' ),
+	'hours'     => 100,
+);
+ck( 'a rule naming one of the track\'s questions and hours, on a track with an hours target, passes', WPCPM_Track_Definition::validate( $certified, $context ), array() );
+
+$no_target                = valid();
+unset( $no_target['hours_target'] );
+$no_target['certificate'] = array( 'hours' => 50 );
+$no_target_errors         = WPCPM_Track_Definition::validate( $no_target, $context );
+ck( 'hours on a track with no hours target are refused, alone, with the design\'s sentence',
+	array( codes( $no_target_errors ), $no_target_errors[0]['message'] ?? null, $no_target_errors[0]['where'] ?? null ),
+	array( array( 'certificate_hours' ), 'A track with no hours target has no hours condition for its certificate.', '' ) );
+$zero_target                 = $no_target;
+$zero_target['hours_target'] = 0;
+ck( 'and so are they on a track whose hours target is 0', codes( WPCPM_Track_Definition::validate( $zero_target, $context ) ), array( 'certificate_hours' ) );
+ck( 'while a rule with no hours passes on such a track', codes( WPCPM_Track_Definition::validate( array_merge( $no_target, array( 'certificate' => array( 'questions' => array( 'Hours' ) ) ) ), $context ) ), array() );
+
+$shape = WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => 'yes' ) ), $context );
+ck( 'a rule that is not a list of properties cannot be read',
+	array( codes( $shape ), $shape[0]['message'] ?? null ),
+	array( array( 'certificate_shape' ), 'The certificate rule could not be read.' ) );
+ck( 'nor can one holding a property other than questions and hours',
+	refused( function ( &$d ) { $d['certificate'] = array( 'questions' => array( 'Hours' ), 'colour' => 'red' ); }, $context ),
+	array( 'certificate_shape' ) );
+ck( 'nor one whose questions are not a list of column names',
+	array(
+		refused( function ( &$d ) { $d['certificate'] = array( 'questions' => 'Hours' ); }, $context ),
+		refused( function ( &$d ) { $d['certificate'] = array( 'questions' => array( 'Hours', 7 ) ); }, $context ),
+	),
+	array( array( 'certificate_shape' ), array( 'certificate_shape' ) ) );
+
+$stranger = WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Hours', 'Not a column' ) ) ) ), $context );
+ck( 'a question the track does not have is named, in the sentence and as where',
+	array( codes( $stranger ), $stranger[0]['message'] ?? null, $stranger[0]['where'] ?? null ),
+	array( array( 'certificate_question' ), 'The certificate asks for a question this track does not have: Not a column.', 'Not a column' ) );
+
+$fraction = WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => array( 'hours' => 12.5 ) ) ), $context );
+ck( 'hours that are not a whole number are refused',
+	array(
+		codes( $fraction ),
+		$fraction[0]['message'] ?? null,
+		refused( function ( &$d ) { $d['certificate'] = array( 'hours' => 'many' ); }, $context ),
+		refused( function ( &$d ) { $d['certificate'] = array( 'hours' => -1 ); }, $context ),
+	),
+	array( array( 'certificate_hours_number' ), 'The certificate\'s hours must be a whole number of hours, or empty for none.', array( 'certificate_hours_number' ), array( 'certificate_hours_number' ) ) );
+
+ck( 'normalize() keeps a rule as questions and hours, and takes an emptied list or empty hours away, so the default applies',
+	array(
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Hours' ), 'hours' => 100 ) ) ) )['certificate'],
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'questions' => array(), 'hours' => null ) ) ) )['certificate'],
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'hours' => '' ) ) ) )['certificate'],
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'Hours', 'Company ', 'Hours' ) ) ) ) )['certificate'],
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'hours' => 100, 'questions' => array( 'Hours' ) ) ) ) )['certificate'],
+	),
+	array( array( 'questions' => array( 'Hours' ), 'hours' => 100 ), array(), array(), array( 'questions' => array( 'Hours', 'Company ' ) ), array( 'questions' => array( 'Hours' ), 'hours' => 100 ) ) );
+ck( 'and a column given twice is kept once, in the order first given, with the keys in one order whatever order they came in',
+	function () {
+		$turned = WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'hours' => 100, 'questions' => array( 'Hours' ) ) ) ) )['certificate'];
+
+		return array_keys( $turned );
+	},
+	array( 'questions', 'hours' ) );
+ck( 'questions given as an object rather than a list cannot be read, and are not turned into one',
+	array(
+		refused( function ( &$d ) { $d['certificate'] = array( 'questions' => array( 'x' => 'Hours' ) ); }, $context ),
+		refused( function ( &$d ) { $d['certificate'] = array( 'questions' => array( 3 => 'Hours' ) ); }, $context ),
+		WPCPM_Track_Definition::normalize( array_merge( valid(), array( 'certificate' => array( 'questions' => array( 'x' => 'Hours' ) ) ) ) )['certificate'],
+	),
+	array( array( 'certificate_shape' ), array( 'certificate_shape' ), array( 'questions' => array( 'x' => 'Hours' ) ) ) );
+
+// A rule that asks for nothing would be met by every enrollment, so every student would be given the
+// code: a rule must resolve to one question or more, or give hours.
+$none_required = valid();
+unset( $none_required['questions']['Company ']['required'] );
+$asks_nothing = array();
+foreach ( array( array(), array( 'hours' => null ), array( 'questions' => array() ) ) as $empty_rule ) {
+	$empty_errors   = WPCPM_Track_Definition::validate( WPCPM_Track_Definition::normalize( array_merge( $none_required, array( 'certificate' => $empty_rule ) ) ), $context );
+	$asks_nothing[] = array( codes( $empty_errors ), $empty_errors[0]['message'] ?? null );
+}
+ck( 'a rule that asks for nothing, on a track that marks no question required, is refused',
+	$asks_nothing,
+	array_fill( 0, 3, array( array( 'certificate_empty' ), 'The certificate rule asks for nothing: give at least one question or the hours.' ) ) );
+ck( 'while the same empty rule on a track that marks questions required is the default, and passes',
+	array( codes( WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => array() ) ), $context ) ), WPCPM_Track_Definition::certificate_questions( array_merge( valid(), array( 'certificate' => array() ) ) ) ),
+	array( array(), array( 'Company ' ) ) );
+ck( 'and hours alone, or one question named, ask for something',
+	array(
+		codes( WPCPM_Track_Definition::validate( array_merge( $none_required, array( 'certificate' => array( 'hours' => 10 ) ) ), $context ) ),
+		codes( WPCPM_Track_Definition::validate( array_merge( $none_required, array( 'certificate' => array( 'questions' => array( 'Hours' ) ) ) ), $context ) ),
+	),
+	array( array(), array() ) );
+$zero_hours = WPCPM_Track_Definition::validate( array_merge( $none_required, array( 'certificate' => array( 'hours' => 0 ) ) ), $context );
+ck( 'hours of 0 and no question are no hours at all: on a track with a target and no required question the rule asks for nothing',
+	array( codes( $zero_hours ), $zero_hours[0]['message'] ?? null ),
+	array( array( 'certificate_empty' ), 'The certificate rule asks for nothing: give at least one question or the hours.' ) );
+ck( 'while hours of 0 beside a question, named or marked required, ask for that question',
+	array(
+		codes( WPCPM_Track_Definition::validate( array_merge( $none_required, array( 'certificate' => array( 'questions' => array( 'Hours' ), 'hours' => 0 ) ) ), $context ) ),
+		codes( WPCPM_Track_Definition::validate( array_merge( valid(), array( 'certificate' => array( 'hours' => 0 ) ) ), $context ) ),
+	),
+	array( array(), array() ) );
+$unmarked = array_merge( valid(), array( 'certificate' => array() ) );
+unset( $unmarked['questions']['Company ']['required'] );
+ck( 'a ruled track relying on the default whose last required mark is taken away is refused, so the Track Builder will not save it', codes( WPCPM_Track_Definition::validate( $unmarked, $context ) ), array( 'certificate_empty' ) );
+
+// Three stand-in questions, the first and the third marked required.
+$three = array(
+	'schema_version' => 1,
+	'status'         => 'Pădure Înaltă',
+	'key'            => 'track-a',
+	'label'          => 'Pădure Înaltă',
+	'hours_target'   => 40,
+	'hue'            => 'teal',
+	'questions'      => array(
+		'First answer'  => array( 'label' => 'First', 'type' => 'text', 'group' => 'onboarding', 'required' => true ),
+		'Second answer' => array( 'label' => 'Second', 'type' => 'text', 'group' => 'project' ),
+		'Third answer'  => array( 'label' => 'Third', 'type' => 'textarea', 'group' => 'wrapup', 'required' => true ),
+	),
+);
+ck( 'with no questions given, the rule asks for the questions the track marks required, in its order',
+	function () use ( $three ) {
+		return array(
+			WPCPM_Track_Definition::certificate_questions( $three ),
+			WPCPM_Track_Definition::certificate_questions( array_merge( $three, array( 'certificate' => array( 'hours' => 40 ) ) ) ),
+		);
+	},
+	array( array( 'First answer', 'Third answer' ), array( 'First answer', 'Third answer' ) ) );
+ck( 'and with questions given, those',
+	function () use ( $three ) {
+		return WPCPM_Track_Definition::certificate_questions( array_merge( $three, array( 'certificate' => array( 'questions' => array( 'Second answer' ) ) ) ) );
+	},
+	array( 'Second answer' ) );
+
+$with_rule = array_merge( $three, array( 'certificate' => array( 'questions' => array( 'Second answer' ), 'hours' => 40 ) ) );
+ck( 'the rule reaches no compiled form and no index row',
+	array(
+		WPCPM_Track_Definition::compile_fields( $with_rule ) === WPCPM_Track_Definition::compile_fields( $three ),
+		WPCPM_Track_Definition::row( $with_rule, 31, true ) === WPCPM_Track_Definition::row( $three, 31, true ),
+	),
+	array( true, true ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 
 exit( $fails ? 1 : 0 );

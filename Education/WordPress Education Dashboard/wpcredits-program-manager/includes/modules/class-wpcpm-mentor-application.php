@@ -908,7 +908,7 @@ final class WPCPM_Mentor_Application {
 	public static function applications( array $states, $limit = 0 ) {
 		$found = array();
 
-		foreach ( self::query( $states, 'all', $limit ) as $post ) {
+		foreach ( self::query( $states, 'all', $limit, false ) as $post ) {
 			if ( $post instanceof WP_Post ) {
 				$found[] = $post;
 			}
@@ -918,13 +918,45 @@ final class WPCPM_Mentor_Application {
 	}
 
 	/**
+	 * The applications in the given states that the jobs and views may act on: as `applications()`, but while the
+	 * setting is off the ones the import brought from Airtable are passed over (`WPCPM_People_Move::is_dormant()`),
+	 * so a limit counts listed ones. In site mode it is `applications()` exactly. The form's duplicate check keeps
+	 * `applications()`, so a person the import brought cannot apply twice.
+	 *
+	 * @param array $states States to include.
+	 * @param int   $limit  Most rows to read, or 0 for every one.
+	 * @return WP_Post[]
+	 */
+	public static function listed( array $states, $limit = 0 ) {
+		$found = array();
+
+		foreach ( self::query( $states, 'all', $limit, true ) as $post ) {
+			if ( $post instanceof WP_Post ) {
+				$found[] = $post;
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * How many applications `listed()` lists in the given states.
+	 *
+	 * @param array $states States to count.
+	 * @return int
+	 */
+	public static function count_listed( array $states ) {
+		return count( self::query( $states, 'ids', 0, true ) );
+	}
+
+	/**
 	 * How many applications are in the given states, read as IDs.
 	 *
 	 * @param array $states States to count.
 	 * @return int
 	 */
 	public static function count_in( array $states ) {
-		return count( self::query( $states, 'ids', 0 ) );
+		return count( self::query( $states, 'ids', 0, false ) );
 	}
 
 	/**
@@ -1021,18 +1053,42 @@ final class WPCPM_Mentor_Application {
 	}
 
 	/**
-	 * The query behind `applications()` and `count_in()`.
+	 * The query behind `applications()`, `count_in()`, `listed()` and `count_listed()`.
 	 *
 	 * @param array  $states States to include.
 	 * @param string $fields `all` for posts, `ids` for IDs.
 	 * @param int    $limit  Most rows, or 0 for every one.
+	 * @param bool   $listed Whether to pass over the applications the import brought while they wait.
 	 * @return array
 	 */
-	private static function query( array $states, $fields, $limit ) {
+	private static function query( array $states, $fields, $limit, $listed ) {
 		$wanted = array_values( array_intersect( self::states(), array_map( 'strval', $states ) ) );
 
 		if ( empty( $wanted ) ) {
 			return array();
+		}
+
+		$clauses = array(
+			array(
+				'key'     => self::META_STATE,
+				'value'   => $wanted,
+				'compare' => 'IN',
+			),
+		);
+
+		if ( $listed && self::imports_wait() ) {
+			$clauses[] = array(
+				'relation' => 'OR',
+				array(
+					'key'     => WPCPM_People_Move::META_IMPORTED,
+					'compare' => 'NOT EXISTS',
+				),
+				array(
+					'key'     => WPCPM_People_Move::META_IMPORTED,
+					'value'   => '',
+					'compare' => '=',
+				),
+			);
 		}
 
 		return (array) get_posts(
@@ -1045,15 +1101,43 @@ final class WPCPM_Mentor_Application {
 					'ID'   => 'ASC',
 				),
 				'fields'      => 'ids' === $fields ? 'ids' : '',
-				'meta_query'  => array(
-					array(
-						'key'     => self::META_STATE,
-						'value'   => $wanted,
-						'compare' => 'IN',
-					),
-				),
+				'meta_query'  => $clauses,
 			)
 		);
+	}
+
+	/**
+	 * Whether the applications the import brought still wait: the people import is loaded and the setting is off.
+	 *
+	 * @return bool
+	 */
+	private static function imports_wait() {
+		return class_exists( 'WPCPM_People_Move' ) && ! ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() );
+	}
+
+	/**
+	 * Whether the import brought this application from Airtable, whatever the setting.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return bool
+	 */
+	private static function brought_by_import( WP_Post $post ) {
+		if ( ! class_exists( 'WPCPM_People_Move' ) ) {
+			return false;
+		}
+
+		$key = get_post_meta( (int) $post->ID, WPCPM_People_Move::META_IMPORTED, true );
+
+		return is_string( $key ) && '' !== trim( $key );
+	}
+
+	/**
+	 * When the switch turned the setting on, or 0 while that is not stamped.
+	 *
+	 * @return int
+	 */
+	private static function switched_at() {
+		return class_exists( 'WPCPM_People_Switch' ) ? (int) WPCPM_People_Switch::switched_at() : 0;
 	}
 
 	/*
@@ -1077,7 +1161,7 @@ final class WPCPM_Mentor_Application {
 		$days   = max( self::LAPSE_FLOOR, (int) WPCPM_Settings::get_value( 'mentor_lapse_days', 90 ) );
 		$lapsed = 0;
 
-		foreach ( self::applications( array( self::STATE_SELECTED ) ) as $post ) {
+		foreach ( self::listed( array( self::STATE_SELECTED ) ) as $post ) {
 			if ( 0 === self::selected_due( $post, $now, $days ) ) {
 				continue;
 			}
@@ -1115,6 +1199,43 @@ final class WPCPM_Mentor_Application {
 	}
 
 	/**
+	 * When a selected row was last selected: the time of its last selection event, else the day the row was made.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return int A Unix time.
+	 */
+	private static function selected_at( WP_Post $post ) {
+		$selected = self::last_at( (int) $post->ID, self::EVENT_SELECTED );
+
+		return $selected > 0 ? $selected : (int) get_post_time( 'U', true, $post );
+	}
+
+	/**
+	 * When the lapse clock of a selected application starts: its last selection, or for one the import brought, once
+	 * the switch has turned the setting on, the later of that and the switch. 0 when the clock cannot start: an
+	 * imported application with the switch not stamped.
+	 *
+	 * @param WP_Post $post The application.
+	 * @return int A Unix time, or 0.
+	 */
+	public static function lapse_from( WP_Post $post ) {
+		$selected = self::selected_at( $post );
+
+		if ( self::brought_by_import( $post ) && ! self::imports_wait() ) {
+			// From the switch the clock of an imported application runs from the switch, never from its row's day.
+			$switched = self::switched_at();
+
+			if ( $switched <= 0 ) {
+				return 0;
+			}
+
+			$selected = max( $selected, $switched );
+		}
+
+		return $selected;
+	}
+
+	/**
 	 * When a selected row was last selected, if the clock has run out on it.
 	 *
 	 * @param WP_Post $post The application.
@@ -1123,10 +1244,13 @@ final class WPCPM_Mentor_Application {
 	 * @return int The time of its last selection when it is due to lapse, or 0 when it is not.
 	 */
 	private static function selected_due( WP_Post $post, $now, $days ) {
-		$selected = self::last_at( (int) $post->ID, self::EVENT_SELECTED );
-		$selected = $selected > 0 ? $selected : (int) get_post_time( 'U', true, $post );
+		$from = self::lapse_from( $post );
 
-		return $selected > $now - $days * DAY_IN_SECONDS ? 0 : max( 1, $selected );
+		if ( $from <= 0 || $from > $now - $days * DAY_IN_SECONDS ) {
+			return 0;
+		}
+
+		return max( 1, self::selected_at( $post ) );
 	}
 
 	/**
@@ -1163,7 +1287,7 @@ final class WPCPM_Mentor_Application {
 				continue;
 			}
 
-			foreach ( self::applications( array( $state ) ) as $post ) {
+			foreach ( self::listed( array( $state ) ) as $post ) {
 				if ( self::STATE_ACTIVE === $state && self::row_unwritten( $post ) ) {
 					continue;
 				}
@@ -1268,6 +1392,19 @@ final class WPCPM_Mentor_Application {
 			return array();
 		}
 
+		$since    = 0;
+		$imported = self::brought_by_import( $post );
+
+		if ( $imported ) {
+			// Nothing of an imported application is counted while it waits, and from the switch only what it does
+			// after it, so the months the feed has shown never change.
+			$since = self::imports_wait() ? 0 : self::switched_at();
+
+			if ( $since <= 0 ) {
+				return array();
+			}
+		}
+
 		$counted = array(
 			self::EVENT_SELECTED  => 'selected',
 			self::EVENT_ACTIVATED => 'activated',
@@ -1285,10 +1422,12 @@ final class WPCPM_Mentor_Application {
 			$out[ $month ][ $key ] = 1;
 		};
 
-		$add( substr( (string) $post->post_date, 0, 7 ), 'received' );
+		if ( ! $imported ) {
+			$add( substr( (string) $post->post_date, 0, 7 ), 'received' );
+		}
 
 		foreach ( self::events( (int) $post->ID ) as $row ) {
-			if ( isset( $counted[ $row['event'] ] ) ) {
+			if ( isset( $counted[ $row['event'] ] ) && $row['at'] >= $since ) {
 				$add( wp_date( 'Y-m', $row['at'] ), $counted[ $row['event'] ] );
 			}
 		}

@@ -4803,7 +4803,11 @@ ck(
 		$out   = array();
 		foreach ( array( 'joiner_mail' => array( 'event-changed', 'event-canceled' ), 'reminder_mail' => array( 'event-reminder', 'event-reminder-sponsor' ) ) as $method => $ids ) {
 			foreach ( $ids as $id ) {
-				$mail       = ( new ReflectionMethod( 'WPCPM_Sponsor_Event', $method ) )->invoke( null, $event, 'Partner Example', $id, $GLOBALS['users'][ STUDENT ] );
+				$mailer = new ReflectionMethod( 'WPCPM_Sponsor_Event', $method );
+				if ( PHP_VERSION_ID < 80100 ) {
+					$mailer->setAccessible( true );
+				}
+				$mail       = $mailer->invoke( null, $event, 'Partner Example', $id, $GLOBALS['users'][ STUDENT ] );
 				$out[ $id ] = array( 0 === strpos( $mail['subject'], '[Arts & Sciences Dashboard] ' ), false === strpos( $mail['subject'] . $mail['body'], '&amp;' ) );
 			}
 		}

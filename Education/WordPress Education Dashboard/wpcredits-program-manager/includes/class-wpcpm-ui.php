@@ -1426,6 +1426,26 @@ final class WPCPM_UI {
 	}
 
 	/**
+	 * A sentence, escaped, with each of the plugin's commands in it (`wp wpcredits`, a command name, then any options)
+	 * in `<code class="wpcpm-ui-command">`. WordPress's wptexturize runs over a page after its blocks and turns a double
+	 * hyphen into a dash, so `--remove=<key>` printed as plain text would show a dash and fail when pasted; inside
+	 * `<code>` it is left alone. A full stop or comma after a command stays outside it. The part's rule lets the command
+	 * wrap at its spaces, so a long one never widens its cell. Put it in a cell's html.
+	 *
+	 * @param string $text The sentence, escaped here.
+	 * @return string Escaped markup.
+	 */
+	public static function with_commands( string $text ): string {
+		return (string) preg_replace_callback(
+			'/\bwp wpcredits [a-z_]+(?: --?[a-z][a-z_-]*(?:=\S+?)?)*(?=[.,]?(?:\s|$))/',
+			static function ( array $m ): string {
+				return '<code class="wpcpm-ui-command">' . $m[0] . '</code>';
+			},
+			esc_html( $text )
+		);
+	}
+
+	/**
 	 * Open a table row, with the role that keeps it a row when the phone layout sets display: block.
 	 *
 	 * @param array $args id, class (both optional).
@@ -1540,6 +1560,101 @@ final class WPCPM_UI {
 		}
 		return $out . '</li>';
 	}
+
+	/**
+	 * A filter with counts (design 2.9): a named group of items, each its words and then its count chip, 4px apart, with
+	 * no separator between them; the current one marked for the eye and for a screen reader.
+	 *
+	 * A list view that filters by link prints it above its list; with a search beside it, the caller prints the two
+	 * inside `<div class="wpcpm-ui-bar">`, the filter first, the search (search()) second, which sets the filter on a
+	 * line of its own and the search under it, at the start of its line, however short the filter.
+	 *
+	 * The filter that works in place (buttons with `aria-pressed`, rows shown and hidden by a script) is the Agreements
+	 * tab's, which brings its own script; `assets/js/parts.js` holds none, so this part draws links only and does not
+	 * read an `in_place` argument.
+	 *
+	 * @param array $args label (the group's name for a screen reader; "Show" when it is '' or not given), items (each:
+	 *                    key, printed as `data-wpcpm-filter`; label, the words; count, a whole number printed as the
+	 *                    site's language writes numbers; href, the address the item links to; current, true for the item
+	 *                    the list shows now). A filter of links gives every item an href; an item without one is drawn
+	 *                    as a span with the same classes, its words and its chip.
+	 * @return string Escaped markup.
+	 */
+	public static function filter( array $args ): string {
+		$label = (string) ( $args['label'] ?? '' );
+		$label = '' !== $label ? $label : __( 'Show', 'wpcredits-program-manager' );
+		$out   = '<div class="wpcpm-ui-filter" role="group" aria-label="' . esc_attr( $label ) . '">';
+		foreach ( ( isset( $args['items'] ) && is_array( $args['items'] ) ? $args['items'] : array() ) as $item ) {
+			$item    = is_array( $item ) ? $item : array();
+			$href    = (string) ( $item['href'] ?? '' );
+			$current = ! empty( $item['current'] );
+			$tag     = '' !== $href ? 'a' : 'span';
+			$out    .= '<' . $tag . ' class="wpcpm-ui-filter__item' . ( $current ? ' wpcpm-ui-filter__item--current' : '' ) . '"'
+				. ( '' !== $href ? ' href="' . esc_url( $href ) . '"' : '' )
+				. ( $current ? ' aria-current="page"' : '' )
+				. ' data-wpcpm-filter="' . esc_attr( (string) ( $item['key'] ?? '' ) ) . '">'
+				// The words in a span of their own, so the hover underlines them and not the count (an underline set on
+				// the flex item would reach its chip). A space between the words and the chip, so a screen reader reads
+				// them as two words; the item's flex layout drops it from the drawing, where the chip's margin sets them apart.
+				. '<span class="wpcpm-ui-filter__label">' . esc_html( (string) ( $item['label'] ?? '' ) ) . '</span> '
+				. '<span class="wpcpm-ui-count">' . esc_html( number_format_i18n( (int) ( $item['count'] ?? 0 ) ) ) . '</span>'
+				. '</' . $tag . '>';
+		}
+		return $out . '</div>';
+	}
+
+	/**
+	 * The search field of a list view's bar (design 2.9): the field part's search box, its label over it, and beside it,
+	 * where the search needs a submit, a secondary button 12px after the box, their bottoms aligned.
+	 *
+	 * The box is field()'s own, so the label's `for`, the box's id, its escaping and its look (40px, its border, its hover
+	 * and its focus ring) are the field's; the wrapper `div.wpcpm-ui-search` sets the box 320px wide and the button
+	 * beside it (assets/css/parts.css). It prints no form: the caller's form holds it, with the view's own arguments as
+	 * hidden fields, and is the page's search landmark, so it carries `role="search"` (or is a `search` element) and,
+	 * where a page has more than one, an accessible name of its own. With a filter beside it, the caller prints both inside `<div class="wpcpm-ui-bar">` (see filter()).
+	 *
+	 * The search that works in place (rows hidden by a script as a person types) is not built: no caller needs it and
+	 * `assets/js/parts.js` holds no script for it, so this part does not read an `in_place` argument.
+	 *
+	 * @param array $args id (the box's, and the label's `for`), name (the query argument), label (the words over the box),
+	 *                    value (what the search holds now), button (the submit's words; '' or none prints no button),
+	 *                    hint (a sentence under the box and its button, tied to the box as every hint is; '' or none prints the
+	 *                    search as it was without one).
+	 * @return string Escaped markup.
+	 */
+	public static function search( array $args ): string {
+		$button = (string) ( $args['button'] ?? '' );
+		$hint   = (string) ( $args['hint'] ?? '' );
+		$field  = self::field(
+			array(
+				'id'    => (string) ( $args['id'] ?? '' ),
+				'name'  => (string) ( $args['name'] ?? '' ),
+				'label' => (string) ( $args['label'] ?? '' ),
+				'type'  => 'search',
+				'value' => (string) ( $args['value'] ?? '' ),
+				'hint'  => $hint,
+			)
+		);
+		// The hint is the field's, printed and tied to the box as every hint is; here it is lifted out of the field and set
+		// after the button, so the button stays level with the box and the hint stands under both.
+		$under = '';
+		if ( '' !== $hint && 1 === preg_match( '/<p class="wpcpm-ui-field__hint" id="[^"]*">.*?<\/p>/s', $field, $found ) ) {
+			$under = $found[0];
+			$field = str_replace( $under, '', $field );
+		}
+		$out = '<div class="wpcpm-ui-search">' . $field;
+		if ( '' !== $button ) {
+			$out .= self::button(
+				array(
+					'label' => $button,
+					'kind'  => 'secondary',
+					'type'  => 'submit',
+				)
+			);
+		}
+		return $out . $under . '</div>';
+	}
+
 	/**
 	 * A head's first row (Task 14): the page's H1 and, at its end, a small control such as Viewing as institution.
 	 *

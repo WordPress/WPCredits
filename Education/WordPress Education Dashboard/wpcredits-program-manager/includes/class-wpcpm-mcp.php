@@ -161,7 +161,7 @@ class WPCPM_MCP {
 				self::ROUTE_NAMESPACE,
 				self::ROUTE,
 				__( 'WPCredits Program', 'wpcredits-program-manager' ),
-				__( 'Answers from the WPCredits Program Manager\'s own records, and two writes a signed-in student makes for themselves.', 'wpcredits-program-manager' ),
+				__( 'Read-only answers from the WPCredits Program Manager\'s own records.', 'wpcredits-program-manager' ),
 				WPCPM_VERSION,
 				array( 'WP\MCP\Transport\HttpTransport' ),
 				'WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler',
@@ -261,9 +261,8 @@ class WPCPM_MCP {
 			return 'not_manager';
 		}
 
-		$allowed = array_map( 'intval', (array) WPCPM_Settings::get_value( 'mcp_users', array() ) );
-
-		return in_array( get_current_user_id(), $allowed, true ) ? '' : 'not_allowed';
+		// The list is read as the abilities' own permission check reads it: one reading for both.
+		return WPCPM_Abilities::on_list( get_current_user_id() ) ? '' : 'not_allowed';
 	}
 
 	/**

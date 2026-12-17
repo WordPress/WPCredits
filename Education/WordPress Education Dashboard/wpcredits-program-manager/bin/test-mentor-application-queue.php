@@ -173,6 +173,16 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+
+if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
+	/** The time the switch turned the setting on, as a check sets it. */
+	final class WPCPM_People_Switch {
+		public static function switched_at(): int {
+			return isset( $GLOBALS['switched_at'] ) ? (int) $GLOBALS['switched_at'] : 0;
+		}
+	}
+}
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 // What the answers table reads to name a teacher's institution (WordPress/WPCredits#302).
@@ -687,7 +697,7 @@ ck(
 	array(
 		'mapp-link-sent'   => array( 'success', 'Sent: the acknowledgement went again, with the link that confirms the address.' ),
 		'mapp-confirmed'   => array( 'warning', 'The address is already confirmed, so nothing was sent.' ),
-		'mapp-mail-limit'  => array( 'error', 'Nothing was sent. The day\'s limit on acknowledgements is reached, so no more go out today. Try again tomorrow.' ),
+		'mapp-mail-limit'  => array( 'error', 'Nothing was sent. Administrators can send the confirmation link again ' . WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY . ' times a day between them, and today\'s are used. Try again tomorrow.' ),
 	)
 );
 ck(
@@ -1156,9 +1166,11 @@ ck( 'nor under any other outcome\'s notice', $for( 26, $u_open, 'mapp-state' ), 
 // The handler.
 reset_world();
 $GLOBALS['wpdb']->before_takeover = null;
-$limit = WPCPM_Form_Guard::MAIL_PER_DAY;
+$limit       = WPCPM_Form_Guard::MANAGER_MAIL_PER_DAY;
+$manager_key = WPCPM_Form_Guard::manager_key( WPCPM_Mentor_Application_Form::MAIL_KEY );
+ck( 'the resend counts under the form\'s key with -manager added, fifty a day', array( $manager_key, $limit ), array( 'mentor-apply-mail-manager', 50 ) );
 for ( $i = 0; $i < $limit - 1; $i++ ) {
-	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, $limit );
+	WPCPM_Form_Guard::claim_mail( $manager_key, $limit );
 }
 $rs   = an_application( 'new', false );
 $sent = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $rs );
@@ -1167,7 +1179,7 @@ ck( 'the press hands the acknowledgement off again, to the applicant, from the s
 	array( 'mapp-link-sent', 1, 'mentor-application-received', 'ada@example.test', true, 'new' ) );
 ck( 'records who sent it in the history, in plain words', array( last_event( $rs ), false !== strpos( tab(), ': sent the confirmation link again, Ida Admin.' ) ), array( array( 'confirmation link sent again', 9, '' ), true ) );
 ck( 'the notice names the applicant and says what went', array( carried(), detail()['who'] ?? null ), array( '', 'Ada Okonjo' ) );
-ck( 'one send counted exactly one claim against the day\'s limit on acknowledgements: the next press, the day\'s last claim spent, is refused, sends nothing and writes nothing',
+ck( 'one send counted exactly one claim against the resend\'s own day of acknowledgements: the next press, the day\'s last claim spent, is refused, sends nothing and writes nothing',
 	( function () use ( $rs ) {
 		$again = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $rs );
 		return array( $again['flash'], $again['mail'], count( array_keys( array_column( WPCPM_Mentor_Application::events( $rs ), 'event' ), WPCPM_Mentor_Application::EVENT_LINK_RESENT, true ) ), array_key_exists( WPCPM_Mentor_Application::lock_name( $rs ), $GLOBALS['opts'] ) );
@@ -1176,12 +1188,25 @@ ck( 'one send counted exactly one claim against the day\'s limit on acknowledgem
 ck( 'the resend does not make the row acknowledged or confirmed: it is still offered, and still says the address is not confirmed', array( count_forms( tab(), WPCPM_Mentor_Application_Queue::ACTION_RESEND ), array_column( marks_of( tab() ), 0 ) ), array( 1, array( 'unconfirmed' ) ) );
 
 reset_world();
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
+	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
+}
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+$spent = an_application( 'new', false );
+$out   = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $spent );
+ck( 'with the form\'s day spent and the address\'s three spent too, the resend still goes, and takes nothing of either',
+	array( $out['flash'], count( $out['mail'] ), WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), DAY_IN_SECONDS ), WPCPM_Ceiling::count( $manager_key, DAY_IN_SECONDS ) ),
+	array( 'mapp-link-sent', 1, WPCPM_Form_Guard::MAIL_PER_DAY, WPCPM_Form_Guard::MAIL_PER_RECIPIENT, 1 ) );
+
+reset_world();
 for ( $i = 0; $i < $limit; $i++ ) {
-	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, $limit );
+	WPCPM_Form_Guard::claim_mail( $manager_key, $limit );
 }
 $capped = an_application( 'new', false );
 $out    = press( WPCPM_Mentor_Application_Queue::ACTION_RESEND, $capped );
-ck( 'with the day\'s limit reached, nothing is sent and no event is written', array( $out['flash'], $out['mail'], last_event( $capped )[0], $out['state'] ), array( 'mapp-mail-limit', array(), 'submitted', 'new' ) );
+ck( 'with its own fifty spent, nothing is sent and no event is written, though the form\'s day is untouched', array( $out['flash'], $out['mail'], last_event( $capped )[0], $out['state'], WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ) ), array( 'mapp-mail-limit', array(), 'submitted', 'new', 0 ) );
 
 reset_world();
 $failing               = an_application( 'new', false );
@@ -1831,6 +1856,271 @@ an_application();
 ck( 'and somebody without the capability is shown nothing', tab(), '' );
 ck( 'nothing was asked of WordPress that the stand-ins do not model', array( isset( $GLOBALS['unmodeled'] ) ? $GLOBALS['unmodeled'] : array(), $GLOBALS['wpdb']->unmodeled ), array( array(), array() ) );
 
+echo "\n=== The record kept on the site ===\n";
+
+/**
+ * What the tab draws and says with the setting off and no freeze: the Selected view with its press,
+ * the Activated view with a row written and a row waiting for its retry, every notice, and where each
+ * outcome of The course is completed and of Write the Airtable row again lands.
+ *
+ * @return array
+ */
+function queue_off_recording() {
+	reset_world();
+	$selected = an_application( 'selected', true, array( 'email' => 'ada@example.org' ) );
+	$made     = an_application( 'active', true, array( 'email' => 'ada@example.org' ) );
+	$waits    = an_application( 'active', true, array( 'email' => 'ada@example.org' ) );
+	an_account( 70, 'Ada Okonjo', 'ada@example.org', array( 'wpcpm_mentor' ), array( WPCPM_Mentor_Provision::USER_ROW_PENDING => 1 ) );
+	foreach ( array( $made => 'created', $waits => 'refused' ) as $id => $state ) {
+		update_post_meta( $id, WPCPM_Mentor_Application::META_USER, 70 );
+		activated_at( $id, $GLOBALS['now'] );
+		update_post_meta( $id, WPCPM_Mentor_Application::META_AIRTABLE, array( 'state' => $state, 'how' => 'create', 'record' => 'created' === $state ? 'recNEWMENTOR00001' : '', 'error' => 'refused' === $state ? 'Airtable refused the write.' : '', 'left_out' => array(), 'at' => $GLOBALS['now'] ) );
+	}
+	WPCPM_Mentor_Activation::$activated = array( get_post( $waits ), get_post( $made ) );
+
+	$out = array(
+		'selected' => view_part( tab( 'selected' ) ),
+		'active'   => view_part( tab( 'active' ) ),
+		'messages' => WPCPM_Mentor_Application_Queue::messages(),
+		'notices'  => WPCPM_Mentor_Application_Queue::notices(),
+		'presses'  => array(),
+	);
+
+	foreach ( array( 'activated', 'already', 'already-mentor', 'off', 'busy', 'no-account', 'not-selected', 'unknown' ) as $outcome ) {
+		WPCPM_Mentor_Activation::$answer = array( 'outcome' => $outcome, 'user_id' => 70, 'airtable' => 'created', 'message' => 'activated' === $outcome ? '' : 'The step\'s own words.' );
+		$id                              = an_application( 'selected', true, array( 'email' => 'ada@example.org' ) );
+		$pressed                         = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, $id, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+		$out['presses'][ 'complete ' . $outcome ] = array( $pressed['flash'], $pressed['stop'], $pressed['state'], detail(), kept( $id, 'complete' ) );
+	}
+
+	foreach ( array( 'written', 'refused', 'not-needed', 'gone', 'busy', 'not-active', 'unknown' ) as $outcome ) {
+		WPCPM_Mentor_Activation::$retry_answer = array( 'outcome' => $outcome, 'message' => 'The retry\'s own words.' );
+		$pressed                               = press( WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE, $waits, array( 'view' => 'active' ) );
+		$out['presses'][ 'airtable ' . $outcome ] = array( $pressed['flash'], $pressed['stop'], $pressed['state'], detail() );
+	}
+
+	$out['calls']   = WPCPM_Mentor_Activation::$calls;
+	$out['retries'] = WPCPM_Mentor_Activation::$retries;
+
+	return $out;
+}
+
+/**
+ * A recording with each day it draws named by how far that day is from today, so a pin holds on any day.
+ *
+ * @param array $recording What `queue_off_recording()` answered.
+ * @return array
+ */
+function queue_days_named( array $recording ) {
+	$days = array();
+
+	for ( $n = -400; $n <= 400; $n++ ) {
+		$days[ wp_date( 'F j, Y', time() + $n * DAY_IN_SECONDS ) ] = '{day ' . $n . '}';
+	}
+
+	array_walk_recursive(
+		$recording,
+		static function ( &$value ) use ( $days ) {
+			if ( is_string( $value ) ) {
+				$value = strtr( $value, $days );
+			}
+		}
+	);
+
+	return $recording;
+}
+
+$queue_recording = queue_off_recording();
+
+ck( 'with the setting off and no freeze, the Selected and Activated views, every notice and where each press lands are the recording taken on the code before the record was kept on the site',
+	array( md5( serialize( queue_days_named( $queue_recording ) ) ), substr_count( $queue_recording['active'], 'Write the Airtable row again' ), count( $queue_recording['presses'] ) ),
+	array( '44c084479550719ee038369ea1c43f21', 1, 15 ) );
+
+/*
+ * The freeze is the plugin's own class; the mode is stood in, read from the suite's settings, only
+ * where the plugin's own is not loaded.
+ */
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode, read from the suite's settings. */
+	final class WPCPM_People {
+		public static function on_site(): bool {
+			return ! empty( $GLOBALS['settings']['people_on_site'] );
+		}
+	}
+}
+
+/** The record frozen for the move until Monday 28 December, 02:00 UTC, on a clock with no offset. */
+function queue_freeze_on() {
+	$GLOBALS['site_offset']                    = 0;
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array(
+		'since' => time() - 60,
+		'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ),
+		'by'    => 1,
+		'moved' => 0,
+	);
+}
+
+/**
+ * The tab as another request draws it, for an Administrator holding what the press left in the flash:
+ * the page, and what is left in the flash after it.
+ *
+ * @param int    $reader The account, a new one for each request, so nothing taken earlier is read back.
+ * @param mixed  $flash  What the flash holds.
+ * @param string $view   The view.
+ * @return array{0: string, 1: mixed}
+ */
+function drawn_by( $reader, $flash, $view ) {
+	$GLOBALS['umeta'][ $reader ]['wpcpm_flash'] = $flash;
+	$GLOBALS['uid']                             = $reader;
+	$GLOBALS['manage'][]                        = $reader;
+	$html                                       = tab( $view );
+	$left                                       = $GLOBALS['umeta'][ $reader ]['wpcpm_flash'] ?? null;
+	$GLOBALS['uid']                             = 9;
+
+	return array( $html, $left );
+}
+
+/** The notices another request prints, for an Administrator holding what the press left in the flash. */
+function notices_for( $reader, $flash ) {
+	$GLOBALS['umeta'][ $reader ]['wpcpm_flash'] = $flash;
+	$GLOBALS['uid']                             = $reader;
+	$notices                                    = WPCPM_Mentor_Application_Queue::notices();
+	$GLOBALS['uid']                             = 9;
+
+	return $notices;
+}
+
+$sentence_words = "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then.";
+
+reset_world();
+queue_freeze_on();
+$fz      = an_application( 'selected' );
+$frozen  = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, $fz, array( 'note' => 'Ünïcode note', 'view' => 'selected' ) );
+$flashed = get_user_meta( 9, 'wpcpm_flash', true );
+$entry   = $flashed[ WPCPM_Typed_Text::KEPT_CHANNEL . WPCPM_Typed_Text::box_form( WPCPM_Mentor_Application_Queue::TYPED, $fz ) ] ?? array();
+ck( 'while the record is frozen, The course is completed makes nobody a mentor: the freeze\'s notice, the note kept for its box, the application selected',
+	array( $frozen['flash'], WPCPM_Mentor_Activation::$calls, $frozen['state'], kept( $fz, 'complete' ), detail()['message'] ?? null, WPCPM_Mentor_Checker_Slack::$flushed ),
+	array( 'mapp-frozen', array(), 'selected', 'Ünïcode note', '', 0 ) );
+ck( 'the note is kept until the freeze\'s end and a day more',
+	array( isset( $entry['for'] ) && abs( (int) $entry['for'] - ( gmmktime( 2, 0, 0, 12, 28, 2026 ) + DAY_IN_SECONDS - time() ) ) <= 2 ),
+	array( true ) );
+ck( 'the notice is the freeze\'s sentence, which is true: what was typed is kept, after who it was about',
+	notices_for( 4101, $flashed )['mapp-frozen'] ?? null,
+	array( 'error', 'Ada Okonjo (' . WPCPM_Mentor_Application::reference_of( get_post( $fz ) ) . '): ' . $sentence_words ) );
+ck( 'and those are the freeze\'s own words', WPCPM_People_Freeze::sentence(), $sentence_words );
+$first  = drawn_by( 4102, $flashed, 'selected' );
+$second = drawn_by( 4103, $first[1], 'selected' );
+ck( 'while the record stays frozen, every drawing gives the note back in the box of The course is completed and keeps it',
+	array( substr_count( row_for_id( view_part( $first[0] ), $fz ), ">\nÜnïcode note</textarea>" ), substr_count( row_for_id( view_part( $second[0] ), $fz ), ">\nÜnïcode note</textarea>" ), isset( $second[1][ WPCPM_Typed_Text::KEPT_CHANNEL . WPCPM_Typed_Text::box_form( WPCPM_Mentor_Application_Queue::TYPED, $fz ) ] ) ),
+	array( 1, 1, true ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+$lifted = drawn_by( 4104, $second[1], 'selected' );
+$after  = drawn_by( 4105, $lifted[1], 'selected' );
+ck( 'once the freeze is lifted, the first drawing gives it back and lets it go, and the next draws an empty box',
+	array( substr_count( row_for_id( view_part( $lifted[0] ), $fz ), ">\nÜnïcode note</textarea>" ), isset( $lifted[1][ WPCPM_Typed_Text::KEPT_CHANNEL . WPCPM_Typed_Text::box_form( WPCPM_Mentor_Application_Queue::TYPED, $fz ) ] ), substr_count( view_part( $after[0] ), 'Ünïcode note' ) ),
+	array( 1, false, 0 ) );
+ck( 'and the freeze\'s notice is not drawn once it is lifted: its status has no sentence then',
+	array( array_key_exists( 'mapp-frozen', notices_for( 4106, $flashed ) ), array_key_exists( 'mapp-frozen', WPCPM_Mentor_Application_Queue::messages() ) ),
+	array( false, false ) );
+
+reset_world();
+queue_freeze_on();
+$blank = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, an_application( 'selected' ), array( 'view' => 'selected' ) );
+ck( 'with no note, nothing typed is kept, so the notice is the freeze\'s line that keeps no promise',
+	array( $blank['flash'], WPCPM_Mentor_Activation::$calls, detail()['message'] ?? null ),
+	// Read from the user meta as the flash wrote it, slashed for core's user meta, which unslashes it.
+	array( 'mapp-frozen', array(), wp_slash( WPCPM_People_Freeze::card_line() ) ) );
+
+reset_world();
+queue_freeze_on();
+$GLOBALS['settings']['people_on_site'] = true;
+$at_rest                               = an_application( 'active' );
+$frozen_retry                          = press( WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE, $at_rest, array( 'view' => 'active' ) );
+ck( 'Write the Airtable row again while the record is frozen writes nothing, and says the freeze\'s line: nothing was typed',
+	array( $frozen_retry['flash'], WPCPM_Mentor_Activation::$retries, detail()['message'] ?? null ),
+	array( 'mapp-frozen', array(), wp_slash( "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC." ) ) );
+
+reset_world();
+WPCPM_Mentor_Activation::$answer = array( 'outcome' => 'frozen', 'user_id' => 0, 'airtable' => '', 'message' => 'The freeze began meanwhile.' );
+$late_freeze                     = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, an_application( 'selected' ), array( 'view' => 'selected' ) );
+ck( 'a freeze that began between the press and the step lands on the freeze\'s notice, with the step\'s words',
+	array( $late_freeze['flash'], detail()['message'] ?? null ),
+	array( 'mapp-frozen', 'The freeze began meanwhile.' ) );
+
+reset_world();
+$GLOBALS['settings']['people_on_site'] = true;
+$on_site                               = an_application( 'active' );
+an_account( 70, 'Ada Okonjo', 'ada@example.org', array( 'wpcpm_mentor' ), array( 'wpcpm_mentor_record_id' => 'mntSITE0000000001' ) );
+update_post_meta( $on_site, WPCPM_Mentor_Application::META_USER, 70 );
+activated_at( $on_site, $GLOBALS['now'] );
+update_post_meta( $on_site, WPCPM_Mentor_Application::META_AIRTABLE, array( 'state' => 'site', 'how' => 'create', 'record' => 'mntSITE0000000001', 'error' => '', 'left_out' => array(), 'at' => $GLOBALS['now'] ) );
+WPCPM_Mentor_Activation::$activated = array( get_post( $on_site ) );
+$site_row                           = row_for_id( view_part( tab( 'active' ) ), $on_site );
+ck( 'in site mode an activated row whose record is the site\'s draws no Write the Airtable row again and no line about an Airtable row',
+	array( substr_count( $site_row, 'Write the Airtable row again' ), substr_count( $site_row, 'class="wpcpm-mapp-airtable"' ), count_forms( $site_row, WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE ), substr_count( $site_row, 'Account: <a href=' ) ),
+	array( 0, 0, 0, 1 ) );
+$site_retry = press( WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE, $on_site, array( 'view' => 'active' ) );
+ck( 'and a press of it made by hand asks nothing of the step: nothing is needed, in the notice\'s own words',
+	array( $site_retry['flash'], WPCPM_Mentor_Activation::$retries, detail()['message'] ?? null ),
+	array( 'mapp-airtable-not-needed', array(), '' ) );
+
+reset_world();
+$before_switch = an_application( 'active' );
+an_account( 70, 'Ada Okonjo', 'ada@example.test', array( 'wpcpm_mentor' ), array( WPCPM_Mentor_Provision::USER_ROW_PENDING => 1 ) );
+update_post_meta( $before_switch, WPCPM_Mentor_Application::META_USER, 70 );
+activated_at( $before_switch, $GLOBALS['now'] );
+update_post_meta( $before_switch, WPCPM_Mentor_Application::META_AIRTABLE, array( 'state' => 'refused', 'how' => 'create', 'record' => '', 'error' => 'Airtable refused the write.', 'left_out' => array(), 'at' => $GLOBALS['now'] ) );
+WPCPM_Mentor_Activation::$activated = array( get_post( $before_switch ) );
+$off_offered                        = count_forms( row_for_id( view_part( tab( 'active' ) ), $before_switch ), WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE );
+$GLOBALS['settings']['people_on_site'] = true;
+ck( 'a row Airtable refused before the switch, its account still waiting, is offered Write the Airtable row again with the setting off, and not once the site keeps the record',
+	array( $off_offered, count_forms( row_for_id( view_part( tab( 'active' ) ), $before_switch ), WPCPM_Mentor_Application_Queue::ACTION_AIRTABLE ) ),
+	array( 1, 0 ) );
+
+reset_world();
+$plain_row = an_application( 'selected' );
+$plain     = press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $plain_row, array( 'note' => 'no', 'view' => 'selected' ) );
+queue_freeze_on();
+$drawn_once = drawn_by( 4107, get_user_meta( 9, 'wpcpm_flash', true ), 'selected' );
+ck( 'a note an ordinary refusal kept is drawn back once while the record is frozen, as at any time',
+	array( $plain['flash'], substr_count( row_for_id( view_part( $drawn_once[0] ), $plain_row ), ">\nno</textarea>" ), substr_count( view_part( drawn_by( 4108, $drawn_once[1], 'selected' )[0] ), ">\nno</textarea>" ) ),
+	array( 'mapp-note-short', 1, 0 ) );
+
+reset_world();
+$GLOBALS['settings']['people_on_site'] = true;
+$site_words                            = WPCPM_Mentor_Application_Queue::messages();
+ck( 'in site mode the notices of an activation say the record is made, and nothing of Airtable',
+	array_map(
+		static function ( $one ) {
+			return $one[1];
+		},
+		array_intersect_key( $site_words, array_flip( array( 'mapp-activated', 'mapp-activated-linked', 'mapp-activated-login', 'mapp-activated-record', 'mapp-activated-admin', 'mapp-already-mentor', 'mapp-airtable-not-needed' ) ) )
+	),
+	array(
+		'mapp-activated'           => 'The applicant is a mentor now: their account is made, their record is made, and the invitation with the welcome is on its way.',
+		'mapp-activated-linked'    => 'The applicant is a mentor now: their existing account is linked, their record is made, and the invitation with the welcome is on its way.',
+		'mapp-activated-login'     => 'The applicant is a mentor now, but the invitation with the welcome is held: the account was linked by WordPress.org username alone. Confirm it is the same person, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The mentor\'s record is made.',
+		'mapp-activated-record'    => 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The mentor\'s record is made.',
+		'mapp-activated-admin'     => 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. The mentor\'s record is made.',
+		'mapp-already-mentor'      => 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or changed.',
+		'mapp-airtable-not-needed' => 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.',
+	) );
+$site_sel = an_application( 'selected' );
+ck( 'and The course is completed asks without its Airtable clauses',
+	false !== strpos( view_part( tab( 'selected' ) ), 'data-wpcpm-confirm="Make Ada Okonjo a mentor now? It makes or links their account, makes or reactivates their record, and queues the invitation with the welcome unless the account must be confirmed first or is an Administrator&#039;s. An applicant who is a mentor already is only filed as one."' ),
+	true );
+$many_site = array();
+for ( $i = 1; $i <= WPCPM_Mentor_Application_Queue::QUEUE_MAX + 1; $i++ ) {
+	$many_site[] = get_post( an_application( 'active' ) );
+}
+WPCPM_Mentor_Activation::$activated = $many_site;
+ck( 'and the Activated view, cut, says it shows the most recently made mentors first',
+	false !== strpos( view_part( tab( 'active' ) ), 'Showing 50 of 51, the most recently made mentors first.' ),
+	true );
+
 echo "\n=== The institution a teacher named (WordPress/WPCredits#302) ===\n";
 
 reset_world();
@@ -1851,6 +2141,112 @@ ck(
 	),
 	array( true, true )
 );
+
+echo "\n=== Applications the import brought wait for the switch ===\n";
+
+/** The fixture: 801 made by the site, 802 and 803 brought by the import (803's key padded), all selected. */
+function queue_imported_world( $with_imported = true ) {
+	reset_world();
+	$GLOBALS['next_id']    = 801;
+	$GLOBALS['switched_at'] = 0;
+	$made = an_application( 'selected', true, array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org' ) );
+
+	if ( $with_imported ) {
+		$one = an_application( 'selected', true, array( 'name' => 'Pădure Înaltă', 'email' => 'padure@example.org' ) );
+		$two = an_application( 'selected', true, array( 'name' => 'Câmp Larg', 'email' => 'camp@example.org' ) );
+		update_post_meta( $one, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+		update_post_meta( $two, WPCPM_People_Move::META_IMPORTED, ' recMNT00000000003 ' );
+	}
+
+	return array( $made, 802, 803 );
+}
+
+queue_imported_world();
+$with_drawing = array( tab( 'selected' ), tab( 'waiting' ), tab( 'active' ) );
+queue_imported_world( false );
+$without_drawing = array( tab( 'selected' ), tab( 'waiting' ), tab( 'active' ) );
+ck( 'with the setting off the queue is drawn byte for byte as it is drawn with 802 and 803 absent: the Selected view, the Waiting view and the Activated view, each with its counts', array_map( 'md5', $with_drawing ), array_map( 'md5', $without_drawing ) );
+ck( 'the Selected view lists 801 alone, and says so in its count', array( row_ids( view_part( $with_drawing[0] ) ), false !== strpos( $with_drawing[0], '<span class="count">(1)</span>' ) ), array( array( 801 ), true ) );
+
+queue_imported_world();
+$GLOBALS['now'] = time();
+$complete       = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 802, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+ck( 'a hand-made Complete of 802 is answered with "There is no mentor application with that ID." and calls no activation', array( $complete['flash'], WPCPM_Mentor_Application_Queue::messages()['mapp-unknown'][1], WPCPM_Mentor_Activation::$calls, $complete['state'] ), array( 'mapp-unknown', 'There is no mentor application with that ID.', array(), 'selected' ) );
+$withdraw = press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, 803, array( 'note' => 'No longer needed here.', 'view' => 'selected' ) );
+ck( 'and so is every other decision made by hand on 803: Withdraw leaves it selected and sends nothing', array( $withdraw['flash'], $withdraw['state'], $withdraw['mail'] ), array( 'mapp-unknown', 'selected', array() ) );
+ck( 'while 801 is pressed as ever', press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 801, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) )['flash'], 'mapp-activated' );
+ck( 'and the activation was asked of 801 alone', array_column( WPCPM_Mentor_Activation::$calls, 0 ), array( 801 ) );
+
+queue_imported_world();
+ck( 'the Find by reference field does not draw an application the import brought: the sentence is the one a reference nobody has gets', array( row_ids( found_part( tab_for( reference_for( 802 ), 'selected' ) ) ), found_part( tab_for( reference_for( 802 ), 'selected' ) ) === found_part( tab_for( 'MAPP-2026-9999', 'selected' ) ), row_ids( found_part( tab_for( reference_for( 801 ), 'selected' ) ) ) ), array( array(), true, array( 801 ) ) );
+
+// The fifty of a list are fifty listed ones: the two dormant applications are the oldest, so a ceiling that counted them would draw 48.
+reset_world();
+$GLOBALS['next_id'] = 801;
+$GLOBALS['now']     = time() - 5 * DAY_IN_SECONDS;
+$old_one            = an_application( 'selected', true, array( 'email' => 'padure@example.org' ) );
+$old_two            = an_application( 'selected', true, array( 'email' => 'camp@example.org' ) );
+update_post_meta( $old_one, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+update_post_meta( $old_two, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000003' );
+$GLOBALS['now'] = time();
+for ( $n = 0; $n < 52; $n++ ) {
+	an_application( 'selected', true, array( 'email' => 'person' . $n . '@example.org' ) );
+}
+$many = tab( 'selected' );
+ck( 'the Selected view draws 50 listed applications, none of them 802 or 803, and says it counts 52', array( count( row_ids( view_part( $many ) ) ), array_intersect( row_ids( view_part( $many ) ), array( $old_one, $old_two ) ), false !== strpos( $many, '<span class="count">(52)</span>' ) ), array( 50, array(), true ) );
+
+queue_imported_world();
+$GLOBALS['settings']['people_on_site'] = true;
+$GLOBALS['switched_at']                = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$site_tab                              = tab( 'selected' );
+ck( 'from the switch the Selected view lists all three and counts 3', array( row_ids( view_part( $site_tab ) ), false !== strpos( $site_tab, '<span class="count">(3)</span>' ) ), array( array( 801, 802, 803 ), true ) );
+$site_complete = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 802, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+ck( 'and Complete on 802 asks the activation, as it does for any application', array( $site_complete['flash'], array_column( WPCPM_Mentor_Activation::$calls, 0 ) ), array( 'mapp-activated', array( 802 ) ) );
+
+queue_imported_world();
+$GLOBALS['now'] = time();
+press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 802, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+ck( 'a hand-made press on 802 names nobody in the notice, as a press on an ID nobody holds does not', notice_of_last_press(), 'There is no mentor application with that ID.' );
+
+queue_imported_world();
+$GLOBALS['now'] = time();
+$by_hand        = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 802, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+$by_unknown     = press( WPCPM_Mentor_Application_Queue::ACTION_COMPLETE, 9999, array( 'note' => 'Wrote in on Monday.', 'view' => 'selected' ) );
+ck( 'a press on 802 stops on the view\'s top, as a press on an ID nobody holds does, and lands on no row', array( $by_hand['stop'] === $by_unknown['stop'], false === strpos( $by_hand['stop'], '#' ) ), array( true, true ) );
+
+// The Selected view's line for an application the import brought: the day it was selected, and the day it lapses, counted from the switch.
+queue_imported_world();
+foreach ( $GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ] as $i => $row ) {
+	if ( 'selected' === $row['event'] ) {
+		$GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ][ $i ]['at'] = gmmktime( 10, 0, 0, 3, 1, 2025 );
+	}
+}
+WPCPM_Mentor_Application::forget_cached( 802 );
+$GLOBALS['settings']['people_on_site']    = true;
+$GLOBALS['settings']['mentor_lapse_days'] = 90;
+$GLOBALS['switched_at']                   = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$lines_html                               = tab( 'selected' );
+$line_of                                  = static function ( $html, $id ) {
+	preg_match( '#Selected on [^<]*#', (string) substr( $html, (int) strpos( $html, 'id="wpcpm-mentor-application-' . $id . '"' ) ), $found );
+
+	return isset( $found[0] ) ? $found[0] : '';
+};
+$made_at                                  = WPCPM_Mentor_Application::last_at( 801, WPCPM_Mentor_Application::EVENT_SELECTED );
+ck( 'in site mode an imported application selected on 1 March 2025 says so, and lapses from 28 March 2027, 90 days after the switch', $line_of( $lines_html, 802 ), 'Selected on March 1, 2025. It lapses from March 28, 2027 if the course has not shown by then.' );
+ck( 'while one the site made counts from its own selection, as ever', $line_of( $lines_html, 801 ), 'Selected on ' . wp_date( 'F j, Y', $made_at ) . '. It lapses from ' . wp_date( 'F j, Y', $made_at + 90 * DAY_IN_SECONDS ) . ' if the course has not shown by then.' );
+
+// Site mode before the switch is stamped: no lapse day can be counted from the switch, so the line counts it from the selection day.
+queue_imported_world();
+foreach ( $GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ] as $i => $row ) {
+	if ( 'selected' === $row['event'] ) {
+		$GLOBALS['pmeta'][802][ WPCPM_Mentor_Application::META_EVENT ][ $i ]['at'] = gmmktime( 10, 0, 0, 3, 1, 2025 );
+	}
+}
+WPCPM_Mentor_Application::forget_cached( 802 );
+$GLOBALS['settings']['people_on_site']    = true;
+$GLOBALS['settings']['mentor_lapse_days'] = 90;
+$GLOBALS['switched_at']                   = 0;
+ck( 'in site mode with no switch stamped an imported application selected on 1 March 2025 says it lapses from 30 May 2025, 90 days after its selection day', $line_of( tab( 'selected' ), 802 ), 'Selected on March 1, 2025. It lapses from May 30, 2025 if the course has not shown by then.' );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

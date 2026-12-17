@@ -1179,7 +1179,12 @@ final class WPCPM_Institution_Import_Form {
 			self::refuse( $batch['problem'], array(), $institution, $batch['field'] );
 		}
 
-		$allowed = WPCPM_Institution_Import::may_check( $institution );
+		// The school's ceilings, and the account's own beside them for a member. An Administrator
+		// checks for many schools, so a limit made for one school's member is not theirs: the
+		// school's ceilings hold them alone. The one-student boxes reach here too, as a list of
+		// one (`single_row_text()`).
+		$member  = current_user_can( WPCPM_Roles::CAP_MANAGE ) ? 0 : get_current_user_id();
+		$allowed = WPCPM_Institution_Import::may_check( $institution, $member );
 
 		if ( empty( $allowed['ok'] ) ) {
 			self::refuse( $allowed['problem'], array(), $institution );
@@ -1204,7 +1209,7 @@ final class WPCPM_Institution_Import_Form {
 			self::refuse( 'parse-' . $parsed['problem'], $parsed['detail'], $institution, $sent['field'] );
 		}
 
-		$claimed = WPCPM_Institution_Import::claim_rows( $institution, count( $parsed['rows'] ) );
+		$claimed = WPCPM_Institution_Import::claim_rows( $institution, count( $parsed['rows'] ), $member );
 
 		if ( empty( $claimed['ok'] ) ) {
 			self::refuse( $claimed['problem'], array(), $institution );
@@ -1213,14 +1218,28 @@ final class WPCPM_Institution_Import_Form {
 		$rows = WPCPM_Institution_Import::clean_rows( $parsed['rows'] );
 
 		$settings = WPCPM_Settings::get();
-		$airtable = new WPCPM_Airtable( $settings );
-		$checked  = WPCPM_Institution_Import::check_against_base( $rows, $institution, $airtable, $settings );
+
+		// Once the site keeps the students' and mentors' record, the list is checked against it and Airtable is asked
+		// nothing: no client is built. The one-student boxes reach here too, as a list of one.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$checked = WPCPM_Institution_Import::check_against_record( $rows, $institution, $settings );
+		} else {
+			$airtable = new WPCPM_Airtable( $settings );
+			$checked  = WPCPM_Institution_Import::check_against_base( $rows, $institution, $airtable, $settings );
+		}
 
 		if ( is_wp_error( $checked ) ) {
 			// The base being unreachable is not a refusal, and saying so keeps a school from
 			// looking for a permissions fault that does not exist.
 			self::refuse( 'unreadable', array(), $institution );
 		}
+
+		WPCPM_Institution_Import::note_unimportable(
+			$institution,
+			get_current_user_id(),
+			$checked,
+			current_user_can( WPCPM_Roles::CAP_MANAGE ) ? WPCPM_Institution_Audit::GROUND_MANAGER : WPCPM_Institution_Audit::GROUND_MEMBER
+		);
 
 		$staged = WPCPM_Institution_Import::stage( $institution, get_current_user_id(), $batch['values'], $checked, $parsed['unknown'] );
 
@@ -1301,6 +1320,20 @@ final class WPCPM_Institution_Import_Form {
 		// one the decision above was made about.
 		$record = (string) $batch['institution'];
 
+		// **While the record is frozen for the move no batch is started.** The list stays checked and waiting, and
+		// its retention clock is started again, so it outlives the freeze and its day after
+		// (`WPCPM_People_Freeze::kept_for()`, never much above three days, against `KEEP_STAGED_DAYS`): the member
+		// finds it as they left it and confirms it then, which is what the freeze's sentence promises.
+		if ( self::frozen() ) {
+			if ( WPCPM_Institution_Import::STATE_STAGED === $batch['state'] ) {
+				WPCPM_Institution_Import::settle( $batch_id );
+				self::bounce( 'frozen', array(), $record );
+			}
+
+			// A batch already being created, or done (the browser's back button): nothing was typed to keep.
+			self::bounce( 'frozen-continue', array(), $record );
+		}
+
 		// A second Confirm of a batch that has been created, or that stopped, creates nothing.
 		// This is the browser's back button, and it has to be free.
 		if ( WPCPM_Institution_Import::STATE_STAGED !== $batch['state'] ) {
@@ -1358,11 +1391,28 @@ final class WPCPM_Institution_Import_Form {
 
 		$record = (string) $batch['institution'];
 
+		// While the record is frozen for the move nothing is created; the import goes on by itself once it is lifted.
+		// The slice is asked all the same: it creates nothing under the freeze and books the batch's next tick, so the
+		// batch goes on after the lift without a second press.
+		if ( self::frozen() ) {
+			WPCPM_Institution_Create::create_slice( $batch_id );
+			self::bounce( 'frozen-continue', array(), $record );
+		}
+
 		if ( WPCPM_Institution_Import::STATE_CREATING !== $batch['state'] ) {
 			self::bounce( 'not-creating-now', array(), $record );
 		}
 
 		self::report( WPCPM_Institution_Create::create_slice( $batch_id ), $batch_id, $record );
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
 	}
 
 	/**
@@ -1377,19 +1427,24 @@ final class WPCPM_Institution_Import_Form {
 	 * @param string $record   Institutions record ID the batch belongs to.
 	 */
 	private static function report( array $outcome, $batch_id, $record ) {
-		self::leave(
-			(string) $outcome['problem'],
-			array(
-				'detail' => array(
-					'batch'     => (int) $batch_id,
-					'created'   => (int) $outcome['created'],
-					'blocked'   => (int) $outcome['blocked'],
-					'failed'    => (int) $outcome['failed'],
-					'remaining' => (int) $outcome['remaining'],
-				),
-			),
-			$record
+		$detail = array(
+			'batch'     => (int) $batch_id,
+			'created'   => (int) $outcome['created'],
+			'blocked'   => (int) $outcome['blocked'],
+			'failed'    => (int) $outcome['failed'],
+			'remaining' => (int) $outcome['remaining'],
 		);
+
+		// The count of rows not enrolled from here, carried only when there are some, for the summary's one sentence.
+		if ( ! empty( $outcome['held'] ) ) {
+			$detail['held'] = (int) $outcome['held'];
+		}
+
+		// A freeze that began during the slice is told in the card's line: the batch is being created and nothing was
+		// typed to keep.
+		$problem = 'frozen' === (string) $outcome['problem'] ? 'frozen-continue' : (string) $outcome['problem'];
+
+		self::leave( $problem, array( 'detail' => $detail ), $record );
 	}
 
 	/**
@@ -1787,6 +1842,12 @@ final class WPCPM_Institution_Import_Form {
 
 		$text = self::outcome_sentence( $key, isset( $flash['detail'] ) && is_array( $flash['detail'] ) ? $flash['detail'] : array() );
 
+		// A sentence worded by the freeze is filled as it is printed, and is empty once the freeze is lifted: then it
+		// is not drawn at all.
+		if ( '' === $text ) {
+			return;
+		}
+
 		// Toned, heard and focused as every card's outcome is (1.123.58, IDB-09).
 		echo WPCPM_Dashboard_Card::message( self::tone( $key ), $text, 'wpcpm-import__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 	}
@@ -1803,7 +1864,7 @@ final class WPCPM_Institution_Import_Form {
 			return 'success';
 		}
 
-		if ( in_array( $key, array( 'progress', 'locked', 'create-unreadable', 'not-staged-now', 'not-creating-now' ), true ) ) {
+		if ( in_array( $key, array( 'progress', 'locked', 'create-unreadable', 'create-waiting', 'not-staged-now', 'not-creating-now' ), true ) ) {
 			return 'info';
 		}
 
@@ -1846,12 +1907,31 @@ final class WPCPM_Institution_Import_Form {
 		};
 
 		if ( 'created' === $key ) {
-			return sprintf(
+			$done = sprintf(
 				/* translators: 1: students created, 2: rows not created, 3: rows the program records refused. */
 				__( 'Done: %1$s students created, %2$s blocked, %3$s failed. Nobody has been emailed.', 'wpcredits-program-manager' ),
 				$count( 'created' ),
 				$count( 'blocked' ),
 				$count( 'failed' )
+			);
+
+			// Rows the site knows from outside this school, made nothing: one sentence whatever the reason, and no row
+			// named. Only a list checked once the site keeps the record has any.
+			$kept_back = isset( $detail['held'] ) ? (int) $detail['held'] : 0;
+
+			if ( $kept_back < 1 ) {
+				return $done;
+			}
+
+			return $done . ' ' . sprintf(
+				/* translators: %d: how many students of the list were not enrolled. */
+				_n(
+					'%d student was not enrolled from here. An Administrator has been told and will write to you.',
+					'%d students were not enrolled from here. An Administrator has been told and will write to you.',
+					$kept_back,
+					'wpcredits-program-manager'
+				),
+				$kept_back
 			);
 		}
 
@@ -1865,6 +1945,23 @@ final class WPCPM_Institution_Import_Form {
 				_n(
 					'The program records stopped answering partway. %s student record was created, and the rest are created by themselves as soon as the records answer again. Nothing needs to be sent again.',
 					'The program records stopped answering partway. %s student records were created, and the rest are created by themselves as soon as the records answer again. Nothing needs to be sent again.',
+					$created,
+					'wpcredits-program-manager'
+				),
+				number_format_i18n( $created )
+			);
+		}
+
+		// The same stop on the site, where nothing waits for Airtable: a person's lock held by another insert, or a key
+		// that could not be made.
+		if ( 'create-waiting' === $key ) {
+			$created = isset( $detail['created'] ) ? (int) $detail['created'] : 0;
+
+			return sprintf(
+				/* translators: %s: how many student records were created before the import paused. */
+				_n(
+					'The import paused partway. %s student record was created, and the rest are created by themselves in a moment. Nothing needs to be sent again.',
+					'The import paused partway. %s student records were created, and the rest are created by themselves in a moment. Nothing needs to be sent again.',
 					$created,
 					'wpcredits-program-manager'
 				),
@@ -1919,8 +2016,20 @@ final class WPCPM_Institution_Import_Form {
 			'already-staged'       => __( 'There is already a list waiting. Look at it or throw it away before sending another.', 'wpcredits-program-manager' ),
 			'too_often'            => __( 'That is several checks in a short time. Try again in an hour.', 'wpcredits-program-manager' ),
 			'rows_today'           => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow, or send fewer.', 'wpcredits-program-manager' ),
+			// A member's own two limits, beside the school's: the hour's sentence is the school's,
+			// which is as true of one person, and the day's says it is the person's, with rows that
+			// may still be left for a shorter list.
+			'member_too_often'     => __( 'That is several checks in a short time. Try again in an hour.', 'wpcredits-program-manager' ),
+			'member_rows_today'    => __( 'That is more students than one person can check in a day. Try again tomorrow, or send fewer.', 'wpcredits-program-manager' ),
+			// The same two days when they are already full: no list fits, so neither says to send fewer.
+			'rows_full'            => __( 'That is more students than this site checks for one institution in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
+			'member_rows_full'     => __( 'That is more students than one person can check in a day. Try again tomorrow.', 'wpcredits-program-manager' ),
 			'bad-program'          => __( 'Choose the program these students are joining.', 'wpcredits-program-manager' ),
-			'program-ungated'      => __( 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.', 'wpcredits-program-manager' ),
+			// Once the site keeps the record no automation gates a program, so the sentence names none; chosen when the map
+			// is read, by the mode alone.
+			'program-ungated'      => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'The program you chose is no longer being offered. Choose another and try again.', 'wpcredits-program-manager' )
+				: __( 'The program you chose is no longer being offered, because the Reports and Feedback automation for it is not active. Ask an Administrator to tick it and try again.', 'wpcredits-program-manager' ),
 			'bad-start'            => __( 'Give the date these students start, as a date.', 'wpcredits-program-manager' ),
 			'start-far'            => __( 'That start date is more than a year away. Check the year.', 'wpcredits-program-manager' ),
 			'bad-end'              => __( 'The end date has to be after the start date, and within a year of it.', 'wpcredits-program-manager' ),
@@ -1940,6 +2049,12 @@ final class WPCPM_Institution_Import_Form {
 			'parse-too_many_rows'  => __( 'That list is longer than one import may carry. Send it in halves.', 'wpcredits-program-manager' ),
 			'parse-batch_mismatch' => __( 'That list carries a start date or a program of its own that disagrees with the ones chosen above. Make them agree, or take those columns out.', 'wpcredits-program-manager' ),
 			'unknown'              => __( 'Something about that list could not be read.', 'wpcredits-program-manager' ),
+			// A confirm while the record is frozen for the move: the list stays checked and waiting, kept for as long
+			// as the freeze and a day after it, so the promise that what was sent is kept holds. A Continue keeps
+			// nothing that was typed: the import goes on by itself once saving comes back. Each is filled when it is
+			// printed, in the reader's own time, and is empty once the freeze is lifted.
+			'frozen'               => class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::sentence() : '',
+			'frozen-continue'      => class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : '',
 		);
 	}
 }

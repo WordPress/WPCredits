@@ -15,3 +15,9 @@ phpcs.xml.dist
 *.zip
 .superpowers
 .worktrees
+# Claude Code's folder: a session's settings, and its worktree, a whole second copy of the plugin.
+.claude
+# The floorplan skill's map of the code: one page of the whole codebase, with the paths of the machine it was drawn on.
+floorplan
+# The improve skill's plans, at the root only: a folder of the plugin's own named plans still ships.
+plans/*

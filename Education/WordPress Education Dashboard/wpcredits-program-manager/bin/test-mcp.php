@@ -153,6 +153,17 @@ function wp_insert_post( array $a, $wp_error = false ) {
 	$GLOBALS['posts'][ $id ] = new WP_Post( $a );
 	return $id;
 }
+
+// As core's update: the fields given set on the post already there, unslashed as the insert unslashes them; its ID,
+// or 0 for none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $postarr[ $field ] ); }
+	}
+	return $id;
+}
 function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ $id ][ $k ] = stripslashes_deep( $v ); return true; }
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
 function stripslashes_deep( $v ) { return is_array( $v ) ? array_map( 'stripslashes_deep', $v ) : ( is_string( $v ) ? stripslashes( $v ) : $v ); }
@@ -637,12 +648,12 @@ $EXPECTED = array(
 	'mcp',
 	'wpcredits',
 	'WPCredits Program',
-	'Answers from the WPCredits Program Manager\'s own records, and two writes a signed-in student makes for themselves.',
+	'Read-only answers from the WPCredits Program Manager\'s own records.',
 	'test',
 	array( 'WP\MCP\Transport\HttpTransport' ),
 	'WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler',
 	null,
-	array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary', 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications', 'wpcpm/search-guides', 'wpcpm/post-student-message', 'wpcpm/add-mentor-note' ),
+	array( 'wpcpm/program-counts', 'wpcpm/waiting-for-decision', 'wpcpm/mentor-engagement-summary', 'wpcpm/institution-summary', 'wpcpm/assigned-institutions', 'wpcpm/find-student', 'wpcpm/mentor-students', 'wpcpm/mentor-applications', 'wpcpm/search-guides' ),
 	array(),
 	array(),
 	array( 'WPCPM_MCP', 'permit' ),
@@ -652,8 +663,9 @@ WPCPM_Settings::patch( array( 'mcp_enabled' => true ) );
 $adapter = new Stub_Adapter();
 WPCPM_MCP::create_server( $adapter );
 ck( 'with the switch on, create_server() is called once', count( $adapter->calls ), 1 );
-ck( 'with the id, route, name, description, version, the HTTP transport only, the error log handler, no observability, the plugin\'s abilities as tools (the four, the three that look people up, the guide search, then the two writes of a student: ten), no resources, no prompts and permit(), the strict-bool form of the door', isset( $adapter->calls[0] ) ? $adapter->calls[0] : null, $EXPECTED );
+ck( 'with the id, route, name, description, version, the HTTP transport only, the error log handler, no observability, the plugin\'s abilities as tools (the four, the three that look people up, assigned institutions, then the guide search: nine), no resources, no prompts and permit(), the strict-bool form of the door', isset( $adapter->calls[0] ) ? $adapter->calls[0] : null, $EXPECTED );
 ck( 'the tools are the plugin\'s abilities and nothing else: the list is the abilities\' own', $adapter->calls[0][9], WPCPM_Abilities::NAMES );
+ck( 'the two writes a student made for themselves (1.123.103) are not among the tools: no account the door lets in could call them (OWASP review finding 5)', array_values( array_intersect( $adapter->calls[0][9], array( 'wpcpm/post-student-message', 'wpcpm/add-mentor-note' ) ) ), array() );
 ck( 'the permission callback the adapter is given can be called, and is not door(), which answers with an error that is truthy in PHP', array( is_callable( $adapter->calls[0][12] ), $adapter->calls[0][12] !== array( 'WPCPM_MCP', 'door' ) ), array( true, true ) );
 ck( 'the adapter\'s classes are named, not loaded: the transport and the error handler do not exist here', array( class_exists( 'WP\MCP\Transport\HttpTransport', false ), class_exists( 'WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler', false ) ), array( false, false ) );
 
@@ -739,7 +751,9 @@ $anonymous = new class() {
 	public function create_server( ...$args ) { throw new class( 'Token patXXXXXXXX' ) extends RuntimeException {}; }
 };
 $lines = $lines_after( static function () use ( $anonymous ) { WPCPM_MCP::create_server( $anonymous ); } );
-ck( 'an exception of an anonymous class is named for what it extends, without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-mcp' ) ), array( array( 'WPCredits MCP: the server could not be created (RuntimeException@anonymous).' ), false ) );
+// PHP 8 names an anonymous class for what it extends; PHP 7.4 names every one class@anonymous.
+$anonymous_name = PHP_VERSION_ID >= 80000 ? 'RuntimeException@anonymous' : 'class@anonymous';
+ck( 'an exception of an anonymous class is named for what it extends (from PHP 8; class@anonymous before), without the file it was declared in', array( $lines, false !== strpos( (string) file_get_contents( $log_file ), 'test-mcp' ) ), array( array( 'WPCredits MCP: the server could not be created (' . $anonymous_name . ').' ), false ) );
 
 // The switch is read inside the guard too: a settings read that throws is a server not created.
 $GLOBALS['throw_option'] = WPCPM_Settings::OPT_NAME;
@@ -1304,6 +1318,8 @@ ck( 'and the transport and the error handler are named in it', array( false !== 
 $code = '';
 foreach ( token_get_all( $source ) as $token ) {
 	if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+		$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 		continue;
 	}
 	$code .= is_array( $token ) ? $token[1] : $token;

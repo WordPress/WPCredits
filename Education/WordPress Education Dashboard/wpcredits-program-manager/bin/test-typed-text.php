@@ -115,6 +115,10 @@ class WPCPM_Flash {
 		unset( $GLOBALS['flash'][ $user_id ][ (string) $channel ] );
 		return $value;
 	}
+	public static function peek( $channel, $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : (int) $GLOBALS['uid'];
+		return $GLOBALS['flash'][ $user_id ][ (string) $channel ] ?? '';
+	}
 	public static function sweep( $stale, $user_id = 0 ) {
 		$user_id = $user_id ? (int) $user_id : (int) $GLOBALS['uid'];
 		foreach ( $GLOBALS['flash'][ $user_id ] ?? array() as $channel => $value ) {
@@ -688,6 +692,24 @@ WPCPM_Typed_Text::keep( 'test:fresh', array( 'title' => 'Just now' ), array( 'ti
 $GLOBALS['flash'][5]['typed:test:fresh']['at'] = time() - WPCPM_Typed_Text::KEPT_FOR + 5;
 ck( 'one kept within it is', WPCPM_Typed_Text::kept( 'test:fresh' ), array( 'title' => 'Just now' ) );
 ck( 'ten minutes, the time a refusal takes to land on its page many times over', WPCPM_Typed_Text::KEPT_FOR, 600 );
+
+// A save refused while the record is frozen keeps what was typed for a lifetime of its own, read and left at every
+// drawing while frozen (`peek_kept()`), and taken once after (`kept()`).
+$GLOBALS['flash'] = array();
+WPCPM_Typed_Text::keep( 'test:plain', array( 'title' => 'Ten minutes' ), array( 'title' => 120 ), WPCPM_Typed_Text::KEPT_FOR );
+ck( 'a keeping with the lifetime KEPT_FOR is stored as one with none: its moment and its typing', array_keys( $GLOBALS['flash'][5]['typed:test:plain'] ), array( 'at', 'typed' ) );
+WPCPM_Typed_Text::keep( 'test:frozen', array( 'title' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), array( 'title' => 120 ), 3 * 86400 );
+ck( 'one kept for longer carries its lifetime', array( array_keys( $GLOBALS['flash'][5]['typed:test:frozen'] ), $GLOBALS['flash'][5]['typed:test:frozen']['for'] ), array( array( 'at', 'typed', 'for' ), 3 * 86400 ) );
+$GLOBALS['flash'][5]['typed:test:frozen']['at'] = time() - 660;
+$GLOBALS['flash'][5]['typed:test:plain']['at']  = time() - 660;
+WPCPM_Typed_Text::keep( 'test:other', array( 'title' => 'Another form' ), array( 'title' => 120 ) );
+ck( 'eleven minutes on, another keep sweeps the plain typing and leaves the lasting one', array( isset( $GLOBALS['flash'][5]['typed:test:plain'] ), isset( $GLOBALS['flash'][5]['typed:test:frozen'] ) ), array( false, true ) );
+ck( 'peek_kept() reads it and leaves it, saying it is lasting, twice alike', array( WPCPM_Typed_Text::peek_kept( 'test:frozen' ), WPCPM_Typed_Text::peek_kept( 'test:frozen' ) ), array_fill( 0, 2, array( 'typed' => array( 'title' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), 'lasting' => true ) ) );
+ck( 'kept() then hands it back once and clears it', array( WPCPM_Typed_Text::kept( 'test:frozen' ), isset( $GLOBALS['flash'][5]['typed:test:frozen'] ) ), array( array( 'title' => "P\u{0103}dure \u{00CE}nalt\u{0103}" ), false ) );
+ck( 'peek_kept() of a plain typing says it is not lasting; of none, nothing', array( WPCPM_Typed_Text::peek_kept( 'test:other' ), WPCPM_Typed_Text::peek_kept( 'test:none-here' ), WPCPM_Typed_Text::peek_kept( '' ) ), array( array( 'typed' => array( 'title' => 'Another form' ), 'lasting' => false ), array( 'typed' => array(), 'lasting' => false ), array( 'typed' => array(), 'lasting' => false ) ) );
+WPCPM_Typed_Text::keep( 'test:over', array( 'title' => 'Past its time' ), array( 'title' => 120 ), 3600 );
+$GLOBALS['flash'][5]['typed:test:over']['at'] = time() - 3601;
+ck( 'past its own lifetime it is neither read nor given back', array( WPCPM_Typed_Text::peek_kept( 'test:over' ), WPCPM_Typed_Text::kept( 'test:over' ) ), array( array( 'typed' => array(), 'lasting' => false ), array() ) );
 
 // A typing whose form is never drawn again does not stay in the person's user meta, a contact
 // address or a note among it: the next keep(), for any form, clears every typing older than

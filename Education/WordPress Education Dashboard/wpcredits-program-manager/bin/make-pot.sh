@@ -22,8 +22,9 @@ fi
 # The folders no string is read from, one list for both paths below, so the two cannot drift
 # apart: the ones the installable zip leaves out (.distignore), whose suites and stand-ins call the
 # translation functions with the plugin's text domain; the hidden ones, where linked worktrees and
-# session files hold copies of the plugin; and the template's own.
-SKIP="bin docs languages node_modules .git .superpowers .worktrees"
+# session files hold copies of the plugin; floorplan, the map of the code the floorplan skill
+# draws; and the template's own.
+SKIP="bin docs languages node_modules .git .superpowers .worktrees .claude floorplan"
 
 if command -v wp >/dev/null 2>&1; then
 	echo "WP-CLI found - using it, which is the canonical path."
@@ -33,6 +34,12 @@ if command -v wp >/dev/null 2>&1; then
 fi
 
 mkdir -p languages
+
+# The lists and part templates go in a folder of this run's own, removed when the script ends, on an
+# error as well: five fixed paths under /tmp were written and removed by every run at once, a run in
+# another worktree among them (6 December 2026).
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/wpcpm-make-pot.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
 
 # Every WordPress translation function, with the argument positions gettext needs:
 # `:1,2c` marks argument 2 as the context, `:1,2` marks a singular/plural pair.
@@ -67,17 +74,17 @@ for dir in $SKIP; do
 done
 set -f
 # shellcheck disable=SC2086
-find . -name '*.php' $PRUNE | sort > /tmp/wpcpm-php.list
+find . -name '*.php' $PRUNE | sort > "$WORK/php.list"
 set +f
-find ./blocks ./assets/js -name '*.js' 2>/dev/null | sort > /tmp/wpcpm-js.list
+find ./blocks ./assets/js -name '*.js' 2>/dev/null | sort > "$WORK/js.list"
 
 # shellcheck disable=SC2086
 xgettext $KEYWORDS \
 	--language=PHP \
 	--from-code=UTF-8 \
 	--add-comments=translators \
-	--files-from=/tmp/wpcpm-php.list \
-	--output=/tmp/wpcpm-php.pot \
+	--files-from="$WORK/php.list" \
+	--output="$WORK/php.pot" \
 	--package-name="$NAME" \
 	--force-po
 
@@ -86,8 +93,8 @@ xgettext $KEYWORDS \
 	--language=JavaScript \
 	--from-code=UTF-8 \
 	--add-comments=translators \
-	--files-from=/tmp/wpcpm-js.list \
-	--output=/tmp/wpcpm-js.pot \
+	--files-from="$WORK/js.list" \
+	--output="$WORK/js.pot" \
 	--package-name="$NAME" \
 	--force-po
 
@@ -100,7 +107,7 @@ xgettext $KEYWORDS \
 # The tradeoff is conflict markers where two entries disagree. In a template every msgstr is
 # empty, so the only disagreement is between the two generated headers - and the header is
 # replaced wholesale below, which discards them.
-msgcat /tmp/wpcpm-php.pot /tmp/wpcpm-js.pot --output-file=/tmp/wpcpm-merged.pot
+msgcat "$WORK/php.pot" "$WORK/js.pot" --output-file="$WORK/merged.pot"
 
 # gettext writes a generic header; WordPress tooling and translate.wordpress.org
 # expect these specific fields, so the header is replaced wholesale.
@@ -125,8 +132,6 @@ msgstr ""
 POTHEADER
 
 # Everything after gettext's own header block.
-awk 'f { print } /^$/ { f = 1 }' /tmp/wpcpm-merged.pot >> "$OUT"
-
-rm -f /tmp/wpcpm-php.pot /tmp/wpcpm-js.pot /tmp/wpcpm-merged.pot /tmp/wpcpm-php.list /tmp/wpcpm-js.list
+awk 'f { print } /^$/ { f = 1 }' "$WORK/merged.pot" >> "$OUT"
 
 echo "Wrote $OUT ($(grep -c '^msgid' "$OUT") entries including the header)."

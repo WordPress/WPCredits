@@ -59,12 +59,16 @@ function ck( $label, $actual, $expected ) {
 	if ( ! $ok ) { echo '       exp: ' . var_export( $expected, true ) . '  got: ' . var_export( $actual, true ) . "\n"; }
 }
 function printed( $where, $anchor = '' ) { ob_start(); WPCPM_Return::field( $where, $anchor ); return (string) ob_get_clean(); }
-function link_printed( $card, $item = '', $class = '' ) {
+function link_printed( $card, $item = '', $class = '', $context = null ) {
 	if ( ! method_exists( 'WPCPM_Return', 'render_dashboard_link' ) ) {
 		return '(no printer)';
 	}
 	ob_start();
-	WPCPM_Return::render_dashboard_link( $card, $item, $class );
+	if ( null === $context ) {
+		WPCPM_Return::render_dashboard_link( $card, $item, $class );
+	} else {
+		WPCPM_Return::render_dashboard_link( $card, $item, $class, $context );
+	}
 	return (string) ob_get_clean();
 }
 
@@ -112,8 +116,9 @@ $html = printed( 'dashboard', 'requests' );
 ck( 'and both inputs for the dashboard', false !== strpos( $html, 'name="wpcpm_return" value="dashboard"' ) && false !== strpos( $html, 'name="wpcpm_return_to" value="requests"' ), true );
 ck( 'an unknown anchor is not printed', false !== strpos( printed( 'dashboard', 'evil' ), 'wpcpm_return_to' ), false );
 ck( 'and the Sponsor reports card\'s is', false !== strpos( printed( 'dashboard', 'sponsor-reports' ), 'name="wpcpm_return_to" value="sponsor-reports"' ), true );
+ck( 'and the Students waiting for a decision card\'s', false !== strpos( printed( 'dashboard', 'enrollments' ), 'name="wpcpm_return_to" value="enrollments"' ), true );
 ck( 'and the Events card\'s', false !== strpos( printed( 'dashboard', 'sponsor-events' ), 'name="wpcpm_return_to" value="sponsor-events"' ), true );
-ck( 'the anchors are the twenty cards and the strip, the Students waiting to graduate card right after the requests from institutions (1.123.93), the Sponsor reports card right after the terms ending, the Sponsor offers to review card right after the sponsor posts, the Events card right after it and the Mentor engagement card right after Programs running and the Students gone quiet card last', WPCPM_Return::ANCHORS, array( 'attention', 'applications', 'agreements', 'reports', 'requests', 'graduation', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-events', 'sponsor-agreements', 'offers-low', 'duplicates', 'interests', 'sponsors', 'tiers-ending', 'sponsor-reports', 'programs', 'mentor-engagement', 'health', 'quiet-students' ) );
+ck( 'the anchors are the twenty-one cards and the strip, the Students waiting for a decision card right after the requests from institutions, the Students waiting to graduate card right after it (1.123.93), the Sponsor reports card right after the terms ending, the Sponsor offers to review card right after the sponsor posts, the Events card right after it and the Mentor engagement card right after Programs running and the Students gone quiet card last', WPCPM_Return::ANCHORS, array( 'attention', 'applications', 'agreements', 'reports', 'requests', 'enrollments', 'graduation', 'sponsor-applications', 'sponsor-posts', 'sponsor-offers-review', 'sponsor-events', 'sponsor-agreements', 'offers-low', 'duplicates', 'interests', 'sponsors', 'tiers-ending', 'sponsor-reports', 'programs', 'mentor-engagement', 'health', 'quiet-students' ) );
 
 // Read from the cards rather than from a copy of the list: each card's key, which its call to the
 // shell names first and the page prints as its anchor, `wpcpm-<key>`, is one of these. Three of
@@ -157,6 +162,19 @@ ck( 'given a class, the paragraph carries it, and only a class name gets through
 		'<p class="wpcpm-review__open"><a href="https://example.test/administrator-dashboard/#wpcpm-review-12">Open on the Administrator Dashboard</a></p>',
 		'<p class="xonclicky"><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-posts">Open on the Administrator Dashboard</a></p>',
 		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-posts">Open on the Administrator Dashboard</a></p>',
+	) );
+// Scan release 2 (SPA-19): a list repeats the link on every row, so its caller may name the row's item for a screen
+// reader; with no name the link prints as before.
+ck( 'given the item\'s name, the link carries it for a screen reader, escaped; given none, it prints as before',
+	array(
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', 'Ten <b>tips</b>' ),
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', '' ),
+		link_printed( 'sponsor-posts', 'wpcpm-sponsor-post-905', '', '  ' ),
+	),
+	array(
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard<span class="screen-reader-text"> Ten &lt;b&gt;tips&lt;/b&gt;</span></a></p>',
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard</a></p>',
+		'<p><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-post-905">Open on the Administrator Dashboard</a></p>',
 	) );
 $GLOBALS['admin_page'] = '';
 ck( 'and nothing at all while the page is missing, to a card or to an item',

@@ -276,12 +276,21 @@ class WPCPM_Settings {
 	public static $values = array( 'reports_table' => 'tblReports' );
 	public static function has_schema_token() { return self::$schema; }
 	public static function get() { return self::$values; }
+	/** The reader's one setting, `people_on_site`, among the values: off unless a check turns it on. */
+	public static function get_value( $key, $fallback = null ) { return array_key_exists( $key, self::$values ) ? self::$values[ $key ] : $fallback; }
 }
 
 /** The client, stood in for the one call the editor makes: the cached reading, or no base. */
 class WPCPM_Airtable {
 	public static $cached = null;
 	public static $asked  = 0;
+
+	/** How many clients were made: the editor in site mode makes none. */
+	public static $made = 0;
+
+	public function __construct() {
+		++self::$made;
+	}
 
 	public function cached_schema() {
 		++self::$asked;
@@ -636,6 +645,17 @@ require_once __DIR__ . '/../includes/tools/class-wpcpm-track-editor-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-builder-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-history-screen.php';
 require_once __DIR__ . '/../includes/tools/class-wpcpm-track-builder.php';
+// The reader the editor's line asks whether the site keeps the record: the setting off in every block but its own.
+// Run again by its own check with the reader not loaded: the screen then draws the setting's off words, whatever the
+// setting holds, and that run prints the drawing and nothing else.
+if ( in_array( 'without-people', array_slice( $argv, 1 ), true ) ) {
+	list( $wp_flight, $wp_checklist )         = ps_fixture();
+	$GLOBALS['users']                         = array( 7 => 'Ada Lovelace' );
+	WPCPM_Settings::$values['people_on_site'] = true;
+	WPCPM_Track_Builder_Screen::render_publish( array( 'track' => 12, 'label' => 'Marketing Track', 'state' => 'draft', 'preflight' => $wp_flight, 'checklist' => $wp_checklist, 'can_make' => true, 'url' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder', 'flash' => array(), 'key' => 'marketing' ) );
+	exit( 0 );
+}
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people.php';
 
 $fail  = 0;
 $total = 0;
@@ -1476,6 +1496,106 @@ ck( 'a team question takes the link type, which no other control may',
     array( $team[2]['status'], WPCPM_Track_Store::$saved[13]['questions']['Main Contribution Team']['airtable_type'] ?? 'not saved' ),
     array( 'success', 'multipleRecordLinks' ) );
 
+// The Add form asks for the column, the words, the control and the group, and nothing else, so a
+// question added from it must pass the real rule as it stands, for every control the form offers.
+// A Number was refused for its missing limits and a select for its missing choices, every press,
+// because the store stood in here answered nothing and the real one refused. Asked of the real
+// `WPCPM_Track_Definition::validate()`, for every control `controls()` names, so an eleventh is
+// checked the day it is added.
+$about_own = array();
+
+foreach ( array_keys( WPCPM_Track_Editor_Screen::controls() ) as $control ) {
+	WPCPM_Track_Store::$tracks[13] = editable_track();
+	WPCPM_Track_Store::$saved      = array();
+	$own_column                    = 'team' === $control ? WPCPM_Track_Definition::TEAM_COLUMN : 'New ' . $control;
+
+	$pressed = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => $own_column, 'wpcpm_label' => 'Words', 'wpcpm_type' => $control, 'wpcpm_group' => 'project' ) );
+	$codes   = array();
+
+	foreach ( WPCPM_Track_Definition::validate( WPCPM_Track_Store::$saved[13] ?? array( 'questions' => array() ) ) as $error ) {
+		if ( ( $error['where'] ?? '' ) === $own_column ) {
+			$codes[] = $error['code'];
+		}
+	}
+
+	$about_own[ $control ] = array( $pressed[2]['status'] ?? 'no flash', isset( WPCPM_Track_Store::$saved[13]['questions'][ $own_column ] ), $codes );
+}
+
+ck( 'every control the Add form offers stores a question the real rule accepts, with no error about its column',
+    $about_own,
+    array_fill_keys( array_keys( WPCPM_Track_Editor_Screen::controls() ), array( 'success', true, array() ) ) );
+
+$start_number  = defined( 'WPCPM_Track_Editor::START_NUMBER' ) ? constant( 'WPCPM_Track_Editor::START_NUMBER' ) : null;
+$start_choices = defined( 'WPCPM_Track_Editor::START_CHOICES' ) ? constant( 'WPCPM_Track_Editor::START_CHOICES' ) : null;
+
+ck( 'the starting values are the editor\'s two constants: a Number from 0 to 100 in steps of 1, whole numbers, and one choice, Choice 1',
+    array( $start_number, $start_choices ),
+    array( array( 'min' => 0, 'max' => 100, 'step' => 1 ), array( 'Choice 1' ) ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$number = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Pages read', 'wpcpm_label' => 'How many pages you read', 'wpcpm_type' => 'number', 'wpcpm_group' => 'project' ) );
+
+ck( 'a Number added from the form is saved with exactly the starting limits, and the person is taken to it with a sentence saying what was put there',
+    array( $number[0], $number[1], $number[2]['status'], $number[2]['message'], WPCPM_Track_Store::$saved[13]['questions']['Pages read'] ?? 'not saved' ),
+    array(
+        'redirect',
+        'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder&wpcpm_track=13&wpcpm_question=Pages%20read',
+        'success',
+        'The question was added. It starts with a lowest value of 0, a highest value of 100 and a step of 1: set its limits, fill in what else it asks, then save it.',
+        array( 'type' => 'number', 'label' => 'How many pages you read', 'group' => 'project', 'airtable_type' => 'number', 'min' => 0, 'max' => 100, 'step' => 1 ),
+    ) );
+
+ck( 'and the sentence is built from the constant, so it says what the question was given',
+    is_array( $start_number ) ? $number[2]['message'] : 'no constant',
+    is_array( $start_number ) ? sprintf( 'The question was added. It starts with a lowest value of %1$s, a highest value of %2$s and a step of %3$s: set its limits, fill in what else it asks, then save it.', $start_number['min'], $start_number['max'], $start_number['step'] ) : 'a constant' );
+
+$number_page = question_screen( WPCPM_Track_Builder::question_form( 13, 'Pages read' ) );
+
+ck( 'the just-added Number\'s own page shows the three starting values in its three boxes',
+    array(
+        substr_count( $number_page, 'id="wpcpm_min" name="wpcpm_min" value="0"' ),
+        substr_count( $number_page, 'id="wpcpm_max" name="wpcpm_max" value="100"' ),
+        substr_count( $number_page, 'id="wpcpm_step" name="wpcpm_step" value="1"' ),
+    ),
+    array( 1, 1, 1 ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$select = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Favourite block', 'wpcpm_label' => 'Your favourite block', 'wpcpm_type' => 'select', 'wpcpm_group' => 'project' ) );
+
+ck( 'a choice question added from the form is saved with its one starting choice, and the sentence names it',
+    array( $select[0], $select[1], $select[2]['status'], $select[2]['message'], WPCPM_Track_Store::$saved[13]['questions']['Favourite block'] ?? 'not saved' ),
+    array(
+        'redirect',
+        'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder&wpcpm_track=13&wpcpm_question=Favourite%20block',
+        'success',
+        'The question was added. It starts with one choice, "Choice 1": write its choices, one a line, fill in what else it asks, then save it.',
+        array( 'type' => 'select', 'label' => 'Your favourite block', 'group' => 'project', 'airtable_type' => 'singleSelect', 'options' => array( 'Choice 1' ) ),
+    ) );
+
+ck( 'and that sentence is built from the constant too',
+    is_array( $start_choices ) ? $select[2]['message'] : 'no constant',
+    is_array( $start_choices ) ? sprintf( 'The question was added. It starts with one choice, "%s": write its choices, one a line, fill in what else it asks, then save it.', $start_choices[0] ) : 'a constant' );
+
+$select_page = question_screen( WPCPM_Track_Builder::question_form( 13, 'Favourite block' ) );
+
+ck( 'the just-added choice question\'s own page shows Choice 1 in its choices box',
+    substr_count( $select_page, 'name="wpcpm_options" rows="6" class="large-text code">Choice 1</textarea>' ),
+    1 );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+$plain_text = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Company', 'wpcpm_label' => 'Where you work', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding' ) );
+$text_saved = WPCPM_Track_Store::$saved[13]['questions']['Company'] ?? array();
+
+ck( 'a text question takes none of the starting values, and keeps today\'s sentence byte for byte',
+    array( $plain_text[2]['status'], array_intersect_key( $text_saved, array_flip( array( 'min', 'max', 'step', 'options' ) ) ), $plain_text[2]['message'] ),
+    array( 'success', array(), 'The question was added. Fill in what it asks, then save it.' ) );
+
+WPCPM_Track_Store::$tracks[13] = editable_track();
+WPCPM_Track_Store::$saved      = array();
+
 echo "\n--- saving one question ---\n";
 
 WPCPM_Track_Store::$tracks[13] = editable_track();
@@ -2241,6 +2361,37 @@ $unread = ob_get_clean();
 ck( 'when the base cannot be read the line is left off rather than guessed, and the list is still drawn',
     array( substr_count( $unread, 'wpcpm-questions__schema' ), substr_count( $unread, 'class="wpcpm-question"' ) ),
     array( 0, 2 ) );
+
+// Once the site keeps the record a question needs no column: the editor makes no client and draws no line.
+WPCPM_Airtable::$cached = cached_base( 12 );
+WPCPM_Track_Store::$tracks[13]['definition']['questions']['Your blog'] = array( 'type' => 'url', 'label' => 'Your blog', 'group' => 'onboarding' );
+WPCPM_Settings::$values['people_on_site'] = true;
+WPCPM_Airtable::$made  = 0;
+WPCPM_Airtable::$asked = 0;
+ob_start();
+WPCPM_Track_Builder_Screen::render_form( array( 'form' => WPCPM_Track_Builder::form( 13 ), 'url' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder', 'flash' => array() ) );
+$site_editor = ob_get_clean();
+unset( WPCPM_Settings::$values['people_on_site'] );
+$GLOBALS['site_pictures']['track-editor'] = $site_editor;
+
+ck( 'in site mode the editor makes no client and asks nothing, and neither "Publishing will create" nor "Read from Airtable" is drawn',
+    array( WPCPM_Airtable::$made, WPCPM_Airtable::$asked, substr_count( $site_editor, 'wpcpm-questions__schema' ), substr_count( $site_editor, 'Publishing will create' ), substr_count( $site_editor, 'Read from Airtable' ), substr_count( $site_editor, 'class="wpcpm-question"' ) > 0 ),
+    array( 0, 0, 0, 0, 0, true ) );
+
+WPCPM_Settings::$values['people_on_site'] = true;
+$site_line_answer                         = WPCPM_Track_Builder::schema_line( WPCPM_Track_Store::$tracks[13]['definition'] );
+unset( WPCPM_Settings::$values['people_on_site'] );
+ck( 'schema_line() in site mode answers nothing', $site_line_answer, array() );
+
+WPCPM_Airtable::$made  = 0;
+WPCPM_Airtable::$asked = 0;
+ob_start();
+WPCPM_Track_Builder_Screen::render_form( array( 'form' => WPCPM_Track_Builder::form( 13 ), 'url' => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder', 'flash' => array() ) );
+$off_editor = ob_get_clean();
+ck( 'with the setting off the line is as before: one client, one reading, the count and the age',
+    array( WPCPM_Airtable::$made, WPCPM_Airtable::$asked, false !== strpos( $off_editor, 'Publishing will create 1 column in Airtable. <span class="wpcpm-questions__age">Read from Airtable just now.</span>' ) ),
+    array( 1, 1, true ) );
+unset( WPCPM_Track_Store::$tracks[13]['definition']['questions']['Your blog'] );
 
 
 echo "\n=== Unpublishing returns to the publish screen ===\n";
@@ -3197,7 +3348,14 @@ ck( 'a second question under a lesson that has one takes no heading and lands ri
 WPCPM_Track_Store::$saved = array();
 $plain = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Plain', 'wpcpm_label' => 'Plain', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding', 'wpcpm_lesson' => 0 ) );
 
-ck( 'None is no lesson: the question is added as before', array( $plain[0], array_key_exists( 'learn_lesson_id', WPCPM_Track_Store::$saved[13]['questions']['Plain'] ) ), array( 'redirect', false ) );
+WPCPM_Track_Store::$saved = array();
+$lesson_number = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Posts written', 'wpcpm_label' => 'How many posts you wrote', 'wpcpm_type' => 'number', 'wpcpm_group' => 'project', 'wpcpm_lesson' => 4011 ) );
+
+ck( 'a Number added under a lesson carries the lesson and its heading as any question does, and the starting limits as well',
+    array( $lesson_number[0], $lesson_number[2]['status'] ?? 'no flash', WPCPM_Track_Store::$saved[13]['questions']['Posts written'] ?? 'not saved' ),
+    array( 'redirect', 'success', array( 'type' => 'number', 'label' => 'How many posts you wrote', 'group' => 'project', 'airtable_type' => 'number', 'min' => 0, 'max' => 100, 'step' => 1, 'learn_lesson_id' => 4011, 'lead' => 'Write your first post' ) ) );
+
+ck( 'None is no lesson: the question is added as before',array( $plain[0], array_key_exists( 'learn_lesson_id', WPCPM_Track_Store::$saved[13]['questions']['Plain'] ) ), array( 'redirect', false ) );
 
 WPCPM_Track_Store::$saved = array();
 $dup = press_editor( 'handle_add', array( 'track' => 13, 'wpcpm_column' => 'Hours', 'wpcpm_label' => 'Again', 'wpcpm_type' => 'text', 'wpcpm_group' => 'onboarding', 'wpcpm_lesson' => 4001 ) );
@@ -5616,10 +5774,492 @@ if ( '' === $node ) {
 	ck( 'and node ended with a status of 0, or of 1 when a scenario differed', $status, $differ ? 1 : 0 );
 }
 
+// A certificate rule written into a live track by `wp wpcredits track_certificate` goes into the
+// saved definition and the published copy alike, and the Track Builder shows nothing of it in this
+// release: the track's page is drawn byte for byte as before.
+echo "\n=== A certificate rule changes nothing on the track's page ===\n";
+
+$live_track              = editable_track();
+$live_track['state']     = 'published';
+$live_track['published'] = $live_track['definition'];
+$live_track['log']       = array( array( 'at' => 1788000000, 'by' => 7, 'did' => 'publish' ) );
+WPCPM_Track_Store::$tracks = array( 13 => $live_track );
+$_GET                      = array( 'wpcpm_track' => 13 );
+ob_start();
+$tool->render_admin_page();
+$page_before = ob_get_clean();
+
+$rule                                                   = array( 'questions' => array( 'Slack name' ), 'hours' => 40 );
+WPCPM_Track_Store::$tracks[13]['definition']['certificate'] = $rule;
+WPCPM_Track_Store::$tracks[13]['published']['certificate']  = $rule;
+ob_start();
+$tool->render_admin_page();
+$page_after = ob_get_clean();
+$_GET       = array();
+
+ck( 'the track\'s page is drawn the same, byte for byte, once both copies carry a rule', array( '' !== $page_before, $page_after === $page_before ), array( true, true ) );
+
+// A copy starts with no certificate rule, as it starts with no hours target: the rule's hours would
+// be refused on a copy with no target, so a ruled track could not be copied at all, and a rule with
+// no hours would hand the copy a rule for a code it does not have.
+$copies = array();
+
+foreach ( array( 'ruled' => array( 'questions' => array( 'Slack name' ), 'hours' => 40 ), 'unruled' => null ) as $case => $copy_rule ) {
+	$ruled_track                               = editable_track();
+	$ruled_track['definition']['hours_target'] = 40;
+
+	if ( null !== $copy_rule ) {
+		$ruled_track['definition']['certificate'] = $copy_rule;
+	}
+
+	WPCPM_Track_Store::$tracks     = array( 13 => $ruled_track );
+	WPCPM_Track_Store::$errors     = array();
+	WPCPM_Track_Store::$refuse     = null;
+	WPCPM_Track_Store::$duplicated = array();
+	$GLOBALS['nonce']              = WPCPM_Track_Builder::ACTION_DUPLICATE;
+	$_POST                         = array( 'track' => 13, 'wpcpm_label' => 'Marketing Track copy', 'wpcpm_status' => 'Marketing Copy', 'wpcpm_key' => 'marketing-copy' );
+	$copies[ $case ]               = array( outcome( array( $tool, 'handle_duplicate' ) ), WPCPM_Track_Store::$duplicated[0][1] ?? null );
+}
+
+$GLOBALS['nonce'] = '';
+$_POST            = array();
+$copy_errors      = is_array( $copies['ruled'][1] ) ? array_column( WPCPM_Track_Definition::validate( $copies['ruled'][1] ), 'code' ) : array( 'no copy' );
+
+ck( 'a ruled track with hours duplicates, and the copy holds no certificate rule, so the rules find nothing to refuse in it',
+	array( $copies['ruled'][0], array_key_exists( 'certificate', (array) $copies['ruled'][1] ), array_values( preg_grep( '/^certificate/', $copy_errors ) ) ),
+	array( 'redirect', false, array() ) );
+ck( 'and with no rule anywhere the copy is the same, byte for byte', array( $copies['unruled'][0], $copies['unruled'][1] === $copies['ruled'][1] ), array( 'redirect', true ) );
+
 WPCPM_Track_Store::$tracks = array( 13 => editable_track() );
 WPCPM_Track_Store::$saved  = array();
 $GLOBALS['nonce']          = '';
 $_POST                     = array();
+
+
+echo "\n=== Once the site keeps the record: the publish screen, its flashes and what a new track still needs ===\n";
+
+// With the setting off the publish screen and both flashes are what they were: a draft with two columns to create
+// and its checklist, and a live track with the check against Airtable, each pinned as a digest of the drawing.
+/**
+ * The publish screen's fixture with the setting off: a draft with two columns to create, and its checklist. A function,
+ * so the run without the people class (at the top of this file) draws the same screen.
+ *
+ * @return array The preflight and the checklist.
+ */
+function ps_fixture() {
+	$ps_flight    = array(
+		'refusals'    => array(),
+		'warnings'    => array(),
+		'columns'     => array(
+			'create' => array( 'Brand new', 'Favorite color' ),
+			'ready'  => array( 'What you did' ),
+			'detail' => array(
+				'Brand new'      => array( 'type' => 'singleLineText' ),
+				'Favorite color' => array( 'type' => 'singleSelect', 'options' => array( 'choices' => array( array( 'name' => 'Red' ), array( 'name' => 'Green' ) ) ) ),
+			),
+		),
+		'choices'     => array( 'reports' => 'ok', 'students' => 'missing' ),
+		'fields'      => array( 'now' => 120, 'after' => 122 ),
+		'adds_status' => true,
+		'ready'       => true,
+		'definition'  => array( 'key' => 'marketing', 'status' => 'Marketing Track', 'label' => 'Marketing Track', 'course_url' => '', 'questions' => array( 'Brand new' => 1, 'Favorite color' => 2 ) ),
+	);
+	$ps_checklist = array(
+		'automation' => array( 'label' => 'Add the status to the reports automation', 'detail' => 'Add "Marketing Track" to the condition.', 'ticked' => false, 'by' => 0, 'at' => 0 ),
+		'welcome'    => array( 'label' => 'Create the welcome email automation', 'detail' => 'Copy an existing one.', 'ticked' => true, 'by' => 7, 'at' => 1788000000 ),
+		'choices'    => array( 'label' => 'Add the two Status choices', 'detail' => 'On both tables.', 'ticked' => false, 'by' => 0, 'at' => 0 ),
+	);
+
+	return array( $ps_flight, $ps_checklist );
+}
+list( $ps_flight, $ps_checklist ) = ps_fixture();
+$GLOBALS['users']    = array( 7 => 'Ada Lovelace' );
+$ps_draw             = static function ( array $flight, array $checklist, $state, $label, $key = null ) {
+	$args = array(
+		'track'     => 12,
+		'label'     => $label,
+		'state'     => $state,
+		'preflight' => $flight,
+		'checklist' => $checklist,
+		'can_make'  => true,
+		'url'       => 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder',
+		'flash'     => array(),
+	);
+
+	if ( null !== $key ) {
+		$args['key'] = $key;
+	}
+
+	ob_start();
+	WPCPM_Track_Builder_Screen::render_publish( $args );
+
+	return ob_get_clean();
+};
+$ps_off_draft = $ps_draw( $ps_flight, $ps_checklist, 'draft', 'Marketing Track' );
+$ps_off_live  = $ps_draw( $ps_flight, $ps_checklist, 'published', 'Marketing Track' );
+$ps_off_keyed = $ps_draw( $ps_flight, $ps_checklist, 'draft', 'Marketing Track', 'marketing' );
+
+ck( 'off: the publish screen of a draft with two columns to create and its checklist, and of the live track, are today\'s drawings, byte for byte, with or without the track\'s key handed to it',
+	array( md5( $ps_off_draft ), md5( $ps_off_live ), $ps_off_keyed === $ps_off_draft, substr_count( $ps_off_draft, 'I have done this' ), substr_count( $ps_off_live, 'Check it against Airtable' ) ),
+	array( 'e4489984d39d37d7b2ce581041650969', 'f8030c42415bd89a206344703b9a8f54', true, 2, 1 ) );
+
+// The page itself hands the screen the saved definition's key, and with the setting off draws what it drew.
+WPCPM_Track_Store::$tracks       = array(
+	21 => array(
+		'definition' => array( 'key' => 'traducteurs', 'status' => 'Traducteurs Track', 'label' => 'Traducteurs Track', 'course_url' => '', 'questions' => array( 'What you translated' => array( 'type' => 'text', 'label' => 'What you translated', 'group' => 'onboarding' ) ) ),
+		'state'      => 'draft',
+		'log'        => array(),
+		'published'  => null,
+	),
+);
+$ps_site_flight                  = array(
+	'refusals'    => array(),
+	'warnings'    => array(),
+	'columns'     => array( 'create' => array(), 'ready' => array( 'What you translated' ), 'detail' => array() ),
+	'choices'     => array( 'reports' => 'ok', 'students' => 'ok' ),
+	'fields'      => array( 'now' => 0, 'after' => 0 ),
+	'adds_status' => true,
+	'ready'       => true,
+	'definition'  => WPCPM_Track_Store::$tracks[21]['definition'],
+);
+WPCPM_Track_Publish::$flight     = $ps_site_flight;
+WPCPM_Track_Publish::$checklist  = array(
+	'automation' => array( 'label' => 'Add the status to the reports automation', 'detail' => 'Add "Traducteurs Track" to the condition.', 'ticked' => false, 'by' => 0, 'at' => 0 ),
+	'welcome'    => array( 'label' => 'Create the welcome email automation', 'detail' => 'Copy an existing one.', 'ticked' => false, 'by' => 0, 'at' => 0 ),
+	'choices'    => array( 'label' => 'Add the two Status choices', 'detail' => 'On both tables.', 'ticked' => false, 'by' => 0, 'at' => 0 ),
+);
+$GLOBALS['flash']                = array();
+$ps_page                         = static function ( $track ) use ( $tool ) {
+	$_GET = array( 'wpcpm_publish' => $track );
+	ob_start();
+	$tool->render_admin_page();
+	$_GET = array();
+
+	return ob_get_clean();
+};
+$ps_off_page = $ps_page( 21 );
+
+ck( 'off: the page draws the checklist with its ticks, the columns\' verdict in Airtable\'s words, and none of what a new track needs on the site',
+	array( md5( $ps_off_page ), substr_count( $ps_off_page, 'What the site cannot do' ), substr_count( $ps_off_page, 'Every column this track writes to is already in the base.' ), substr_count( $ps_off_page, 'What a new track still needs on the site' ), substr_count( $ps_off_page, 'kept on the site' ) ),
+	array( 'e6c46fb6095dc76f69d8ec4b0664a8ce', 1, 1, 0, 0 ) );
+
+$ps_welcome  = 'Its welcome email: once the track is live, in Tools &gt; Emails, read &quot;Track welcome: Traducteurs Track, to the student&quot; and save it.';
+$ps_command  = 'Its certificate, when it gives one: once the track is live, its rule and its code are set from the command line, with <code>wp wpcredits track_certificate traducteurs</code> and <code>wp wpcredits certificate_code traducteurs</code>. Each command says what it needs.';
+$ps_columns  = '<h3>Columns</h3><p>A track&#039;s answers are kept on the site, so publishing makes nothing in Airtable.</p>';
+$ps_needs    = '<h3>What a new track still needs on the site</h3><ul class="wpcpm-tracks__checklist"><li class="wpcpm-tracks__item">' . $ps_welcome . '</li><li class="wpcpm-tracks__item">' . $ps_command . '</li></ul>';
+$ps_absent   = static function ( $html ) {
+	return array(
+		substr_count( $html, 'already in the base' ),
+		substr_count( $html, 'What the site cannot do' ),
+		substr_count( $html, 'Add the status to the reports automation' ),
+		substr_count( $html, 'I have done this' ),
+		substr_count( $html, 'Check it against Airtable' ),
+		preg_match( '#<form[^>]*>(?:(?!</form>).)*value="' . preg_quote( WPCPM_Track_Builder::ACTION_TICK, '#' ) . '"#s', $html ),
+	);
+};
+
+WPCPM_Settings::$values['people_on_site'] = true;
+$ps_site_page = $ps_page( 21 );
+WPCPM_Track_Store::$tracks[21]['state'] = 'published';
+$ps_site_live = $ps_page( 21 );
+WPCPM_Track_Store::$tracks[21]['state'] = 'draft';
+unset( WPCPM_Settings::$values['people_on_site'] );
+$GLOBALS['site_pictures']['track-publish']      = $ps_site_page;
+$GLOBALS['site_pictures']['track-publish-live'] = $ps_site_live;
+
+ck( 'site mode: the publish screen of a draft says the answers are kept on the site under Columns, then what a new track still needs on the site, two items with no tick, the welcome named and the commands taking the track\'s key, letter for letter',
+	array( substr_count( $ps_site_page, $ps_columns ), substr_count( $ps_site_page, $ps_needs ), substr_count( $ps_site_page, 'Publishing adds this track&#039;s status to &quot;Currently mentoring&quot; in Settings.' ), substr_count( $ps_site_page, 'Publish this track' ) ),
+	array( 1, 1, 1, 1 ) );
+ck( 'and none of what is true of Airtable alone: no "already in the base", no "What the site cannot do", no checklist item, no tick, no check against Airtable, no form posting a tick',
+	$ps_absent( $ps_site_page ), array( 0, 0, 0, 0, 0, 0 ) );
+ck( 'site mode, the live track: no check against Airtable, the way off the live site still offered, and the same two items',
+	array( $ps_absent( $ps_site_live ), substr_count( $ps_site_live, 'Take it off the live site' ), substr_count( $ps_site_live, $ps_needs ) ),
+	array( array( 0, 0, 0, 0, 0, 0 ), 1, 1 ) );
+ck( 'the site-mode drawing, pinned', md5( $ps_site_page ), '4cef00ae04ca016e710c22de3512a293' );
+ck( 'and with the setting off again the page is today\'s, byte for byte', $ps_page( 21 ), $ps_off_page );
+
+// A name and a key that are not plain text reach the page encoded.
+WPCPM_Settings::$values['people_on_site'] = true;
+$ps_odd = $ps_draw( $ps_site_flight, array(), 'draft', 'Pădure <b>Înaltă</b>', 'padure"x' );
+unset( WPCPM_Settings::$values['people_on_site'] );
+ck( 'site mode: a name with markup and a key with a quote in them are encoded on the way out, the key inside each command\'s <code>',
+	array( substr_count( $ps_odd, 'Track welcome: Pădure &lt;b&gt;Înaltă&lt;/b&gt;, to the student' ), substr_count( $ps_odd, 'with <code>wp wpcredits track_certificate padure&quot;x</code> and <code>wp wpcredits certificate_code padure&quot;x</code>.' ), substr_count( $ps_odd, '<b>' ) ),
+	array( 1, 1, 0 ) );
+
+// The flashes: off as they were, in site mode the track is live and nothing of Airtable.
+$tool                        = new WPCPM_Track_Builder();
+$GLOBALS['can_manage']       = true;
+$_POST                       = array( 'track' => 21 );
+$ps_flashes                  = array();
+foreach ( array( false, true ) as $ps_on ) {
+	if ( $ps_on ) {
+		WPCPM_Settings::$values['people_on_site'] = true;
+	}
+
+	$GLOBALS['nonce']            = WPCPM_Track_Builder::ACTION_PUBLISH;
+	WPCPM_Track_Publish::$answer = array( 'created' => array(), 'published' => true );
+	WPCPM_Flash::$set            = array();
+	$ps_out                      = outcome( array( $tool, 'handle_publish' ) );
+	$ps_flashes[]                = array( $ps_out, WPCPM_Flash::$set['track-builder'] ?? null );
+	$GLOBALS['nonce']            = WPCPM_Track_Builder::ACTION_UNPUBLISH;
+	WPCPM_Track_Publish::$answer = null;
+	WPCPM_Flash::$set            = array();
+	$ps_out                      = outcome( array( $tool, 'handle_unpublish' ) );
+	$ps_flashes[]                = array( $ps_out, WPCPM_Flash::$set['track-builder'] ?? null );
+
+	unset( WPCPM_Settings::$values['people_on_site'] );
+}
+$GLOBALS['nonce']            = '';
+$_POST                       = array();
+WPCPM_Track_Publish::$answer = null;
+
+ck( 'off: the publish flash and the unpublish flash are today\'s, letter for letter',
+	array( $ps_flashes[0], $ps_flashes[1] ),
+	array(
+		array( 'redirect', array( 'status' => 'success', 'message' => 'The track is live. Nothing had to be created in Airtable: every column was already there.' ) ),
+		array( 'redirect', array( 'status' => 'success', 'message' => 'The track is a draft again. Nothing was changed in Airtable, and its status is still in "Currently mentoring".' ) ),
+	) );
+ck( 'site mode: the publish flash is "The track is live." and the unpublish flash keeps the status, neither naming Airtable',
+	array( $ps_flashes[2], $ps_flashes[3], substr_count( $ps_flashes[2][1]['message'] . $ps_flashes[3][1]['message'], 'Airtable' ) ),
+	array(
+		array( 'redirect', array( 'status' => 'success', 'message' => 'The track is live.' ) ),
+		array( 'redirect', array( 'status' => 'success', 'message' => 'The track is a draft again, and its status is still in "Currently mentoring".' ) ),
+		0,
+	) );
+
+// The screen asks whether the reader is loaded before it asks the reader: run without it, with the setting on, the
+// suite draws today's screen, the setting's off words.
+exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' without-people 2>&1', $ps_bare_out, $ps_bare_status );
+$ps_bare = implode( "\n", $ps_bare_out );
+ck( 'with the people class not loaded and the setting on, the publish screen is today\'s drawing, byte for byte',
+	array( $ps_bare_status, md5( $ps_bare ), $ps_bare === $ps_off_keyed ),
+	array( 0, 'e4489984d39d37d7b2ce581041650969', true ) );
+
+// A tick or its Undo pressed on a page drawn before the switch: refused before anything is written, the check's
+// write never asked (the stand-in's tick() and untick() stand for the meta, the history row and the recompile).
+$ps_ticks = array();
+foreach ( array( false, true ) as $ps_on ) {
+	foreach ( array( 'handle_tick' => WPCPM_Track_Builder::ACTION_TICK, 'handle_untick' => WPCPM_Track_Builder::ACTION_UNTICK ) as $ps_handler => $ps_action ) {
+		if ( $ps_on ) {
+			WPCPM_Settings::$values['people_on_site'] = true;
+		}
+
+		$GLOBALS['nonce']             = $ps_action;
+		$_POST                        = array( 'track' => 21, 'item' => 'automation' );
+		WPCPM_Track_Publish::$answer  = null;
+		WPCPM_Track_Publish::$ticked  = array();
+		WPCPM_Flash::$set             = array();
+		$GLOBALS['last_redirect']     = '';
+		$ps_ticks[ ( $ps_on ? 'site ' : 'off ' ) . $ps_handler ] = array( outcome( array( $tool, $ps_handler ) ), WPCPM_Flash::$set['track-builder'] ?? null, WPCPM_Track_Publish::$ticked, $GLOBALS['last_redirect'] );
+
+		unset( WPCPM_Settings::$values['people_on_site'] );
+	}
+}
+$GLOBALS['nonce'] = '';
+$_POST            = array();
+$ps_back          = 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder&wpcpm_publish=21';
+$ps_refused       = array( 'status' => 'error', 'message' => 'The site keeps the students\' and mentors\' record now, so this list is no longer used. Nothing was changed.' );
+ck( 'off: a tick and an Undo are taken as before, each written once and said as before',
+	array( $ps_ticks['off handle_tick'], $ps_ticks['off handle_untick'] ),
+	array(
+		array( 'redirect', array( 'status' => 'success', 'message' => 'Ticked, and recorded against your name.' ), array( array( 'tick', 21, 'automation' ) ), $ps_back ),
+		array( 'redirect', array( 'status' => 'success', 'message' => 'The tick is taken back.' ), array( array( 'untick', 21, 'automation' ) ), $ps_back ),
+	) );
+ck( 'site mode: a tick and an Undo from an older page are refused before anything is written, with the one sentence, letter for letter, back on the publish screen',
+	array( $ps_ticks['site handle_tick'], $ps_ticks['site handle_untick'] ),
+	array( array( 'redirect', $ps_refused, array(), $ps_back ), array( 'redirect', $ps_refused, array(), $ps_back ) ) );
+
+// The mode is asked of the reader, never of the setting by its name, in every file this part of the release changed.
+$ps_by_name = array();
+foreach ( array( 'includes/tools/class-wpcpm-track-builder-screen.php', 'includes/tools/class-wpcpm-track-builder.php', 'includes/tools/class-wpcpm-duplicate-finder-screen.php', 'includes/modules/class-wpcpm-administrators-cards.php', 'includes/modules/class-wpcpm-institutions.php' ) as $ps_file ) {
+	$ps_by_name[ $ps_file ] = substr_count( (string) file_get_contents( __DIR__ . '/../' . $ps_file ), 'people_on_site' );
+}
+ck( 'none of the five files reads the setting by its name: each asks WPCPM_People::on_site()', array_sum( $ps_by_name ), 0 );
+
+// The editor, the list, New track and the copy's form, drawn with the setting off and on.
+echo "\n=== The editor and the list once the site keeps the record ===\n";
+
+$ea_url = 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-track-builder';
+
+/**
+ * Every drawing this part of the Track Builder makes, one string each, on the same four tracks.
+ *
+ * @param string $url The screen's address.
+ * @return string[] Name => the drawn HTML.
+ */
+function ea_pictures( $url ) {
+	$tracks = array(
+		13 => editable_track(),
+		11 => array(
+			'definition' => array( 'key' => '150h', 'status' => 'In Sensei', 'label' => '150-hour Track', 'questions' => array( 'Hours' => array( 'type' => 'number' ), 'Slack name' => array( 'type' => 'text' ) ) ),
+			'state'      => 'published',
+			'log'        => array( array( 'at' => 1788000000, 'by' => 7, 'did' => 'publish' ) ),
+			'published'  => array( 'key' => '150h' ),
+		),
+		14 => array(
+			'definition' => array( 'key' => 'writing', 'status' => 'Writing Track', 'label' => 'Writing Track', 'course_url' => '', 'questions' => array() ),
+			'state'      => 'published',
+			'log'        => array( array( 'at' => 1788200000, 'by' => 7, 'did' => 'publish' ) ),
+			'published'  => array( 'key' => 'writing' ),
+		),
+		15 => array(
+			'definition' => array( 'key' => 'dev', 'status' => 'Developer Track', 'label' => 'Developer Track', 'course_url' => '', 'questions' => array() ),
+			'state'      => 'draft',
+			'log'        => array(),
+			'published'  => null,
+		),
+	);
+
+	$tracks[13]['definition']['questions']['Focus'] = array( 'type' => 'select', 'label' => 'Your focus', 'group' => 'onboarding', 'options' => array( 'Design', 'Code' ) );
+	$tracks[13]['definition']['questions']['Grade'] = array( 'type' => 'number', 'label' => 'Your grade', 'group' => 'wrapup', 'min' => 0, 'max' => 10, 'step' => 0.01 );
+	$tracks[13]['published']                        = array( 'questions' => array( 'Slack name' => array() ) );
+
+	WPCPM_Track_Store::$tracks                  = $tracks;
+	WPCPM_Students_Sync::$counts                = array();
+	WPCPM_Tracks::$live                         = array(
+		'Marketing Track' => array( 'key' => 'marketing', 'label' => 'Marketing Track', 'post' => 13 ),
+		'Writing Track'   => array( 'key' => 'writing', 'label' => 'Writing Track', 'post' => 14 ),
+	);
+	WPCPM_Settings::$values['student_statuses'] = array( 'Writing Track', 'Paused' );
+	$GLOBALS['opts']['wpcpm_tracks_skipped']    = array();
+
+	$out = array();
+	$one = static function ( callable $draw ) {
+		ob_start();
+		$draw();
+
+		return ob_get_clean();
+	};
+
+	$out['list']      = $one( static function () use ( $url ) { WPCPM_Track_Builder_Screen::render_list( array( 'rows' => WPCPM_Track_Builder::rows(), 'url' => $url, 'flash' => array() ) ); } );
+	$out['track']     = $one( static function () use ( $url ) { WPCPM_Track_Builder_Screen::render_form( array( 'form' => WPCPM_Track_Builder::form( 13 ), 'url' => $url, 'flash' => array() ) ); } );
+	$out['published'] = $one( static function () use ( $url ) { WPCPM_Track_Editor_Screen::render_question( array( 'form' => WPCPM_Track_Builder::question_form( 13, 'Slack name' ), 'url' => $url, 'flash' => array() ) ); } );
+	$out['select']    = $one( static function () use ( $url ) { WPCPM_Track_Editor_Screen::render_question( array( 'form' => WPCPM_Track_Builder::question_form( 13, 'Focus' ), 'url' => $url, 'flash' => array() ) ); } );
+	$out['number']    = $one( static function () use ( $url ) { WPCPM_Track_Editor_Screen::render_question( array( 'form' => WPCPM_Track_Builder::question_form( 13, 'Grade' ), 'url' => $url, 'flash' => array() ) ); } );
+	$out['new']       = $one( static function () use ( $url ) { WPCPM_Track_Builder_Screen::render_new( array( 'url' => $url, 'flash' => array() ) ); } );
+	$out['duplicate'] = $one( static function () use ( $url ) { WPCPM_Track_Builder_Screen::render_duplicate( array( 'form' => WPCPM_Track_Builder::duplicate_form( 11 ), 'url' => $url, 'flash' => array() ) ); } );
+
+	WPCPM_Tracks::$live = array();
+	unset( WPCPM_Settings::$values['student_statuses'] );
+
+	return $out;
+}
+
+$ea_off = ea_pictures( $ea_url );
+
+WPCPM_Settings::$values['people_on_site'] = true;
+$ea_site = ea_pictures( $ea_url );
+unset( WPCPM_Settings::$values['people_on_site'] );
+
+$ea_labels_off                            = WPCPM_Track_Builder_Screen::track_labels();
+WPCPM_Settings::$values['people_on_site'] = true;
+$ea_labels_site                           = WPCPM_Track_Builder_Screen::track_labels();
+unset( WPCPM_Settings::$values['people_on_site'] );
+
+foreach ( $ea_site as $ea_name => $ea_html ) {
+	$GLOBALS['site_pictures']['track-builder-' . $ea_name] = $ea_html;
+}
+
+$ea_md5 = static function ( array $pictures ) {
+	return array_map( 'md5', $pictures );
+};
+
+ck( 'off: the list of four tracks, the track\'s page, a published question, a select, a number with a step, New track and the copy\'s form are today\'s drawings, byte for byte',
+	$ea_md5( $ea_off ),
+	array(
+		'list'      => 'd6052bde48a2b8d6265b58297430fc6b',
+		'track'     => 'dc23bbd163caee46e046a7cada50f79c',
+		'published' => 'fc440b70e2e822d5081eaff64436fe5e',
+		'select'    => '4c3fae232f2661e5b1bf0d6053d5fc21',
+		'number'    => '877b1094b436dc40e96fe998b9104454',
+		'new'       => '3409cf885997367038a75c7d564ef125',
+		'duplicate' => '536e111d220ce64c42f5b3e4fcc67001',
+	) );
+ck( 'and with the setting off again they are the same drawings', $ea_md5( ea_pictures( $ea_url ) ), $ea_md5( $ea_off ) );
+
+$ea_editor = $ea_site['published'] . $ea_site['select'] . $ea_site['number'] . $ea_site['track'];
+
+ck( 'off, the editor says "Airtable column" on the published question, on each unlocked question and on every Add form, and names its Airtable status on the track\'s page',
+	array(
+		substr_count( $ea_off['published'], '<strong>Airtable column</strong>' ),
+		substr_count( $ea_off['select'], '>Airtable column</label>' ),
+		substr_count( $ea_off['number'], '>Airtable column</label>' ),
+		substr_count( $ea_off['track'], '>Airtable column</label>' ),
+		substr_count( $ea_off['track'], '>Airtable status</label>' ),
+	),
+	array( 1, 1, 1, 3, 1 ) );
+ck( 'site mode: no drawing of the editor holds "Airtable column", and each of its labels reads "Column"',
+	array(
+		substr_count( $ea_editor, 'Airtable column' ),
+		substr_count( $ea_site['published'], '<strong>Column</strong> <code>Slack name</code>' ),
+		substr_count( $ea_site['select'], '<label for="wpcpm_column">Column</label>' ),
+		substr_count( $ea_site['number'], '<label for="wpcpm_column">Column</label>' ),
+		substr_count( $ea_site['track'], '>Column</label>' ),
+	),
+	array( 0, 1, 1, 1, 3 ) );
+ck( 'site mode: the published question\'s notice, an unlocked select\'s help, the step\'s help and Remove\'s confirmation, letter for letter',
+	array(
+		substr_count( $ea_site['published'], '<p class="wpcpm-question__locked">This question has been published, so its column, its control and its choices are fixed: the answers students saved are kept under it, in that shape. To ask it differently, remove it and add a new question with a column of its own.</p>' ),
+		substr_count( $ea_site['select'], '<p class="description">Students choose one of these.</p>' ),
+		substr_count( $ea_site['number'], 'The step also sets how many decimal places an answer keeps: 1 for whole numbers, 0.01 for a grade.' ),
+		substr_count( $ea_site['track'], 'data-wpcpm-confirm="Remove this question from the track? What students wrote in it stays on their enrollments."' ),
+	),
+	array( 1, 1, 1, 5 ) );
+ck( 'and none of those four, nor a word of a base, is drawn in the editor with the setting off',
+	array(
+		substr_count( $ea_off['published'], 'the answers students saved' ),
+		substr_count( $ea_off['select'], 'Students choose one of these.' ),
+		substr_count( $ea_off['number'], 'an answer keeps' ),
+		substr_count( $ea_off['track'], 'stays on their enrollments' ),
+		substr_count( $ea_off['select'], 'A column that already exists in Airtable must offer every one of these; a new column is created with them.' ),
+	),
+	array( 0, 0, 0, 0, 1 ) );
+ck( 'site mode: "Airtable column type" is still the History\'s name for that property',
+	WPCPM_Track_Editor_Screen::property_labels()['airtable_type'], 'Airtable column type' );
+
+$ea_new_site = 'A track from nothing: its name, its status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course&#039;s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.';
+$ea_new_off  = 'A track from nothing: its name, its Airtable status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course&#039;s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.';
+
+ck( 'off: New track and the copy\'s form say "Airtable status", and New track says it in its sentence',
+	array( substr_count( $ea_off['new'], '>Airtable status</label>' ), substr_count( $ea_off['duplicate'], '>Airtable status</label>' ), substr_count( $ea_off['new'], '<p>' . $ea_new_off . '</p>' ) ),
+	array( 1, 1, 1 ) );
+ck( 'site mode: New track and the copy\'s form say "Status" and never "Airtable status", and New track\'s sentence is the site\'s, letter for letter',
+	array(
+		substr_count( $ea_site['new'], '<label for="wpcpm_status">Status</label>' ),
+		substr_count( $ea_site['duplicate'], '<label for="wpcpm_status">Status</label>' ),
+		substr_count( $ea_site['new'] . $ea_site['duplicate'], 'Airtable' ) + substr_count( $ea_site['track'], 'Airtable status' ),
+		substr_count( $ea_site['new'], '<p>' . $ea_new_site . '</p>' ),
+		$ea_labels_site['status'],
+		$ea_labels_off['status'],
+	),
+	array( 1, 1, 0, 1, 'Status', 'Airtable status' ) );
+
+$ea_unlisted_off  = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there.</span>';
+$ea_unlisted_site = '<br /><span class="wpcpm-tracks__unlisted">Its status, &quot;Marketing Track&quot;, is not in &quot;Currently mentoring&quot; in Settings, so the site treats everybody on this track as not current: they are on no mentor\'s list. Add it back there.</span>';
+
+ck( 'off: the list\'s unlisted track names the next students sync',
+	array( substr_count( $ea_off['list'], $ea_unlisted_off ), substr_count( $ea_off['list'], 'wpcpm-tracks__unlisted' ), substr_count( $ea_off['list'], 'the site treats everybody' ) ),
+	array( 1, 1, 0 ) );
+ck( 'site mode: the list\'s unlisted track says the site treats everybody on it as not current, and never the next students sync',
+	array( substr_count( $ea_site['list'], str_replace( "mentor's", 'mentor&#039;s', $ea_unlisted_site ) ), substr_count( $ea_site['list'], 'wpcpm-tracks__unlisted' ), substr_count( $ea_site['list'], 'students sync' ) ),
+	array( 1, 1, 0 ) );
+ck( 'off: Delete\'s confirmation names Airtable; in site mode it is the site\'s sentence, letter for letter, and holds no "Airtable"',
+	array(
+		substr_count( $ea_off['list'], 'data-wpcpm-confirm="Delete Developer Track? It was never published, so nothing in Airtable or on the live site refers to it. This cannot be undone."' ),
+		substr_count( $ea_site['list'], 'data-wpcpm-confirm="Delete Developer Track? It was never published, so nothing on the live site refers to it. This cannot be undone."' ),
+		substr_count( $ea_site['list'], 'Airtable' ),
+	),
+	array( 1, 1, 0 ) );
+
+$ea_by_name = array();
+foreach ( array( 'includes/tools/class-wpcpm-track-builder-screen.php', 'includes/tools/class-wpcpm-track-editor-screen.php' ) as $ea_file ) {
+	$ea_by_name[ $ea_file ] = substr_count( (string) file_get_contents( __DIR__ . '/../' . $ea_file ), 'people_on_site' );
+}
+ck( 'neither screen reads the setting by its name: each asks WPCPM_People::on_site()', array_sum( $ea_by_name ), 0 );
+
+WPCPM_Track_Store::$tracks      = array( 13 => editable_track() );
+WPCPM_Track_Publish::$flight    = array();
+WPCPM_Track_Publish::$checklist = array();
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

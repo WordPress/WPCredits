@@ -262,6 +262,12 @@ final class WPCPM_Dashboard_Frame {
 			$carried .= sprintf( '<input type="hidden" name="wpcpm_ask_for" value="%s">', esc_attr( $audience ) );
 		}
 
+		// Since 1.123.110 the Need help? page answers only a question that carries its nonce, so a link made
+		// anywhere else cannot spend the reader's questions; this box is the site's own and carries one.
+		if ( is_callable( array( 'WPCPM_Handbook_Assistant', 'nonce_field' ) ) ) {
+			$carried .= WPCPM_Handbook_Assistant::nonce_field();
+		}
+
 		printf(
 			'<form class="wpcpm-frame__ask" role="search" method="get" action="%1$s"><label class="screen-reader-text" for="wpcpm-frame-ask">%2$s</label>%3$s<input id="wpcpm-frame-ask" type="search" name="%4$s" maxlength="%5$d" placeholder="%2$s" autocomplete="off">%7$s<button class="screen-reader-text" type="submit">%6$s</button></form>',
 			esc_url( $url ),

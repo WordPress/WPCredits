@@ -279,7 +279,7 @@ Rules:
 - Nothing is created until somebody presses **Approve** on the Institutions screen or the Administrator Dashboard. If approval stops halfway, press **Approve** again to finish.
 - The consent box links to the WordPress.org privacy policy.
 - The contact's role, the students' languages, the signer, their title and the school's WordPress Credits page stay on this site, never in Airtable.
-- An enrollment list is shown to the school as understood before anything is created. Each institution gets five checks an hour and 600 students a day. Files are never stored.
+- An enrollment list is shown to the school as understood before anything is created. Each institution gets five checks an hour and 600 students a day, and so does each person who checks, across every school they check for. An Administrator is held by the institution's limits alone. Files are never stored.
 - A **Download a sample list** link beside the file box gives a CSV with the headers `name`, `email`, `field_of_study`, `tutor` and one example student, whose row is refused. An optional `profile` column is also read.
 - An automatic account is made only for a Confirmed institution with its agreement recorded that never had a member. An address already in use is left alone, and the reason shows on the **No account** view of the Institutions screen's **Accounts** tab. With the box off, accounts are made only when somebody presses **Create account** there.
 
@@ -463,7 +463,7 @@ Who gets an answer:
 - A request with no account is refused and not logged.
 - While the switch is off, the address does not exist.
 - A browser sign-in, or a password with another name, is refused.
-- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused.
+- An account that cannot manage the program, or is not ticked under **Who may connect**, is refused. Since 1.123.111 the questions refuse such an account too, however they are reached.
 - An account that is deleted, or is no longer an Administrator, leaves **Who may connect** at the next Save.
 
 A password named *Claude* opens this address and nothing else. On another REST address it is refused, whether the switch is on or off. Anywhere else, such as wp-admin, it signs nobody in.
@@ -490,21 +490,22 @@ Rules for the limits:
 Rules for the log:
 - Every answer, and every refusal of a signed-in account, is logged.
 - At most 60 refusals an hour are logged for each account.
-- What you typed to find someone is kept in the log, cut to one line of 120 characters.
+- Since 1.123.110, for **A student's tracks**, **A mentor's students** and **Mentor applications**, the log keeps only the length and a short hash of what you typed, never the text; the state asked of **Mentor applications** (open, selected or lapsed) is kept as it is. Other questions keep what was asked, cut to one line of 120 characters.
 - A daily job deletes calls older than **Keep the log for**, whether the switch is on or off. It never keeps fewer than 7 days.
 - One run deletes at most 10,000 calls, and the next day's run deletes the rest.
 - `wp wpcredits mcp_log` lists up to 1,000 calls, newest first: `--limit` (1 to 1,000, default 100) and `--format` (`table`, `json` or `csv`). JSON and CSV also give what was asked and the IDs of the records that went out.
 
-Claude can ask eight questions. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.103 the site registers ten abilities. Eight are the questions below. The other two are writes a signed-in student makes for themselves, **Send a question to the student's mentor** and **Write a note for the student's mentor**, and no Claude connection can call them: they are refused to every Administrator, they act only for the student who is signed in, and only while **Send to mentors** is on and that student has a mentor. They exist for a later release of the program's tools. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
+Claude can ask nine questions, the ones below, and since 1.123.110 the site registers no other ability. The answers come from the site's own records, never from Airtable or WordPress.org. Since 1.123.101 **Search the guides** reads the index Need help? answers from: this site's guides, the FAQ and the copy of the WordPress Credits handbook the site reads each day. It calls no AI model.
 
 | Question | What it gives |
 | --- | --- |
 | **Program counts** | The Administrator Dashboard's figures for the current semester: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures. |
 | **What waits for an Administrator** | What the Administrator Dashboard lists as waiting, how many, and where to open it. Also when each sync last ran and runs next. |
 | **Mentor engagement** | How many active mentors signed in, were seen, acted or stayed idle, as the **Engagement** tab counts them, as of a day. |
-| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, and students per group. |
-| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
-| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, and up to 25 students as the Mentor Report Card lists them. |
+| **One institution** | Up to five matches, by record ID or part of the name: stage, country, city, agreement status and dates, number of members, students per group, and since 1.123.110 the address of its page on the Institution Dashboard. Since 1.123.118 also its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has. Also its ten newest talks notes, and the answers it gave on the sign-up form without its contact or signer, all with email addresses and phone numbers hidden. Names stay as written. |
+| **Schools assigned to you** | Since 1.123.118. Every institution assigned to you on its Talks card, 25 a page, the soonest follow-up first: stage, place, next step, the Talks card's dates, estimated students, how many talks notes it has and the day of the newest, and the address of its page. Open leads assigned to you are counted, not listed. |
+| **A student's tracks** | Up to ten people, by email address, WordPress.org username or profile address, Students record ID, or three or more characters of a name. Whether each has an account here, since 1.123.110 the address of their Student Report Card, and for each track: its status, institution, cohort, dates, team, hours, reports and mentor's record ID. |
+| **A mentor's students** | One mentor, by Mentors record ID, username, email address or WordPress.org profile address. Whether they are active, their last sign-in and visit, their Engagement view, since 1.123.110 the address of their Mentor Report Card, and up to 25 students as the Mentor Report Card lists them, each with the address of their Student Report Card. |
 | **Mentor applications** | Up to 25 applications in one state, newest first: open, selected or lapsed. For each: the day received, days in the state, country, languages, hours, areas, the teacher answer, whether the address is confirmed, and a *duplicate* and a *held* flag. Also how many are open, selected and lapsed. |
 | **Search the guides** | Up to five passages that best match English search words, best first, from every guide, the FAQ and the handbook. For each: its page, section, address, up to 600 characters of its text, and whether it is from a guide, the FAQ or the handbook. Also the last time a page was indexed. Claude may name a guide's audience, such as *mentor*, to favor that guide. |
 
@@ -512,13 +513,15 @@ Claude can ask eight questions. The answers come from the site's own records, ne
 
 Rules for what an answer holds:
 - A person comes back as an ID, never by name. A student is the Students record ID of each track, a mentor their Mentors record ID, an applicant their application's reference.
-- No answer holds a person's name, login, email address or WordPress.org username, or an applicant's free-text answer or a note.
+- No answer holds a person's name, login, email address or WordPress.org username, or an applicant's free-text answer. The one place typed text comes back is **One institution** (since 1.123.118): its talks notes, its next step and its sign-up form answers. Every email address in them shows as `[email hidden]` and every phone number as `[phone hidden]`. Names in them stay as written.
 - An institution's contact and members are never named.
-- Every name and label in an answer is cut to one line of at most 120 characters.
+- Every name and label in an answer is cut to one line of at most 120 characters. A note or a sign-up answer is cut at 1,500 characters, and the next step at 200.
+- Hiding goes by how a number or an address is written, so a few rare forms stay visible: groups of digits joined by a symbol such as a bar when each group reads as a year or a time (`2033 | 2034`), comments nested inside an email address, and digits typed as web codes (`%36`). A date or a time written inside a phone number is hidden with it.
 - A Students row marked *Duplicated* or *SPAM* is never a track.
+- Since 1.123.118, an institution marked *SPAM* is never a match of **One institution** and never listed in **Schools assigned to you**. It stays on the site as before.
 - An application filed as spam, declined or made a mentor is never listed.
 
-To put a name to an ID, search for it on the site:
+Since 1.123.110 an answer gives the address of each student's, mentor's or school's page, so you can open it from there. To put a name to an ID, search for it on the site:
 
 | Claude gives | Where to search it |
 | --- | --- |
@@ -551,7 +554,7 @@ Step by step: [[Change the words of an email and test it]].
 
 ### The Advanced tab
 
-Twelve rarely changed settings, at `WPCredits Program > Settings`, tab **Advanced**. Four sections: **Pipeline stages**, **Applications**, **Agreements** and **Invitations**. Each number box takes only its range.
+Fourteen rarely changed settings, at `WPCredits Program > Settings`, tab **Advanced**. Four sections: **Pipeline stages**, **Applications**, **Agreements** and **Invitations**. Each number box takes only its range.
 
 Step by step: [[Change how long applications and files are kept]].
 
@@ -560,6 +563,8 @@ Step by step: [[Change how long applications and files are kept]].
 The stages are chosen from the Institutions table's Current Stage options.
 
 - **Institutions' record**: one box, **The site keeps the record, and Airtable gets a copy**. Ticked, the sync stops reading the Institutions and Countries tables, and every change Airtable has a column for is copied to Airtable. Off, the sync reads Airtable again and rewrites the site's list. Default: off.
+- **Students' and mentors' record, filling**: one box, **Fill the site's record from Airtable at each sync**. Since 1.123.114. Ticked, each students sync and each mentors sync also copies what Airtable holds into the site's own record of students and mentors, and compares the two. The **Watch** view's card **Students and mentors move** shows what each fill found. Default: off.
+- **Students' and mentors' record**: one box, **The site keeps the record**. Since 1.123.119. It ships off, and the box never turns it on: a save that ticks it is refused with "Turn the students' and mentors' record on with wp wpcredits people_switch: it runs in steps that must be able to resume.", and the rest of the tab is saved. The command `wp wpcredits people_switch` turns it on, on the day of the move. While it is on, the row says "On since" and the time, in UTC. Unticking the box and saving, or `wp wpcredits setting set people_on_site off`, is the way back: see [[The site's own record of students and mentors]]. Default: off.
 - **Institution starting stage**: the stage an approved application's institution is created at in Airtable. Default: *First Contact Made*.
 - **Institution pipeline stages**: an institution at a ticked stage is in the pipeline; any other has left it, and a school with no stage at all is left alone. Default: eight, *First Contact Made* to *Student*.
 
@@ -571,6 +576,22 @@ Rules for **Institutions' record**:
 - While it is ticked, the Talks view and the Talks card are shown, the Monday email of follow-ups due is sent, and a copy Airtable did not take is tried again by itself, less often after each refused try, and at least once a day.
 
 Step by step: [[Let the site keep the record of institutions]]; [[Give the record back to Airtable]].
+
+Rules for **Students' and mentors' record, filling**:
+- Until the move, a few places read this record and change nothing in it: the **Students** and **Mentors** views and their cards, the **Watch** card, the program's figures and WordPress's privacy tools. No page, email, account or list that a student, a mentor or a school uses changes, ticked or not. Each sync does what it did before, and writes its own results first.
+- The fill sends no email, makes no account, changes no role and writes nothing to Airtable.
+- Ticked, each of the two syncs has one step more, **Filling the site's record**, and the run stays running until its fill ends. The next run waits for it.
+- A row that has gone from Airtable stays on the site's record. The fill never deletes.
+- A student's report images are fetched with the fill. They appear in the Media Library as private items, as the images a student uploads on the Student Report Card do.
+- Unticked, the syncs read Airtable as they did before and fill nothing. The save that unticks it also clears the answers the fill was holding between its steps. What the fill already wrote stays.
+
+Rules for **Students' and mentors' record**:
+- Since 1.123.119. After a save with the box unticked, the row says "The record went back to Airtable on" the day and time, in UTC, and **Account kept** or **Accounts kept**, with how many. Those are the accounts changed on the site since the move, which the syncs leave alone: see [[The site's own record of students and mentors]].
+- When a way back was cut short, the row says "A way back was cut short. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it." Do that.
+- When the row says "The setting was turned off outside the switch, so the way back is not finished.", finish it the same way.
+- A tab drawn before the switch turned the record on does not turn it off when it is saved. The notice says "The students' and mentors' record was turned on after this page was drawn, so it was left on. To turn it off, open the tab again."
+
+See [[The site's own record of students and mentors]].
 
 #### Keeping applications
 

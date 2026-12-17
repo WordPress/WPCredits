@@ -27,6 +27,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * function from Airtable's rows to the figures, tested on fixtures, so the day the program's records
  * move onto the site only the reader changes.
  *
+ * **Once the site keeps the students' and mentors' record**, `read_record()` is that reader: it
+ * gives the enrollments' outcomes and Feedback form 3 answers in Airtable's shape, `compute()` counts
+ * them as built, and nothing asks Airtable. With the setting off the two Airtable reads are made as
+ * before.
+ *
  * Each figure carries its own denominator. A Feedback row is created for every student whether or
  * not they ever answer, so the rows are never the denominator: a survey share is over the answers to
  * its own question.
@@ -237,6 +242,27 @@ final class WPCPM_Outcome_Figures {
 	const PAGE_BYTES = 1048576;
 
 	/**
+	 * The key a student's final survey, Feedback form 3, is kept under in an enrollment's feedback.
+	 *
+	 * @var string
+	 */
+	private const FORM = 'f3';
+
+	/**
+	 * Feedback form 3's would-recommend question, the column its answer is kept under in the record.
+	 *
+	 * @var string
+	 */
+	private const COLUMN_RECOMMEND = 'F3 - How likely are you to recommend WP Credits to another student?';
+
+	/**
+	 * Feedback form 3's keep-contributing question, the column its answer is kept under in the record.
+	 *
+	 * @var string
+	 */
+	private const COLUMN_KEEP = 'F3 - How likely are you to keep contributing to WordPress?';
+
+	/**
 	 * What may be shown, read once a request.
 	 *
 	 * @var array|null
@@ -306,16 +332,19 @@ final class WPCPM_Outcome_Figures {
 	}
 
 	/**
-	 * Read Airtable, count the three figures, and store them when every guard holds.
+	 * Read the record, count the three figures, and store them when every guard holds.
 	 *
-	 * Two reads through `WPCPM_Airtable`, with fields by ID: Students Reports, the name and the
-	 * status, filtered on the status column to the two statuses counted, then Feedback, the two
-	 * answers, every row. Any request that fails ends the run with nothing stored. The name is read
+	 * With the setting off, two reads through `WPCPM_Airtable`, with fields by ID: Students Reports,
+	 * the name and the status, filtered on the status column to the two statuses counted, then
+	 * Feedback, the two answers, every row. Any request that fails ends the run with nothing stored.
+	 * In site mode the same two lists are built from the site's own enrollments, in one query, and
+	 * nothing is asked of Airtable, so no token or base is needed. The name is read
 	 * only to test that it is there and is never kept: the set and the run hold counts alone.
 	 *
-	 * A scheduled run (`wait`) first reads the public dashboard's build date. When the dashboard has
-	 * not built yet that Monday it reads nothing from Airtable and tries again an hour later; when the
-	 * page cannot be read, or at the try at 12:00 UTC, it reads Airtable anyway. A scheduled run that
+	 * A scheduled run (`wait`) first reads the public dashboard's build date, in site mode as well as
+	 * with the setting off. When the dashboard has not built yet that Monday it reads nothing, neither
+	 * Airtable nor the record, and tries again an hour later; when the page cannot be read, or at the
+	 * try at 12:00 UTC, it reads anyway. A scheduled run that
 	 * fails, or finds another read running, tries again an hour later too, the last try at 12:00 UTC;
 	 * a held one does not: a person decides. A scheduled run never stores the first set: with no set
 	 * stored yet it is held, so a person compares its counts with the dashboard's and stores it. A run
@@ -363,7 +392,10 @@ final class WPCPM_Outcome_Figures {
 			$args['wait'] = false;
 		}
 
-		if ( empty( $settings['api_token'] ) || empty( $settings['base_id'] ) ) {
+		$site = self::from_record();
+
+		// The record needs no token: only a read of Airtable needs the connection.
+		if ( ! $site && ( empty( $settings['api_token'] ) || empty( $settings['base_id'] ) ) ) {
 			return self::result( 'not_connected', 'not_connected', __( 'Not connected.', 'wpcredits-program-manager' ) );
 		}
 
@@ -378,7 +410,7 @@ final class WPCPM_Outcome_Figures {
 		}
 
 		try {
-			return self::run( $args, $now, $settings );
+			return self::run( $args, $now, $settings, $site );
 		} finally {
 			self::unlock();
 		}
@@ -457,9 +489,14 @@ final class WPCPM_Outcome_Figures {
 	 * and status and the final survey's two questions. Reading the metadata needs the token's
 	 * `schema.bases:read` scope.
 	 *
-	 * @return array<string, string>|WP_Error Field ID => its name, '' for an ID its table does not hold.
+	 * @return array<string, string>|WP_Error Field ID => its name, '' for an ID its table does not hold; in
+	 *                                         site mode `wpcpm_outcome_site_mode`, with nothing asked.
 	 */
 	public static function field_names() {
+		if ( self::from_record() ) {
+			return new WP_Error( 'wpcpm_outcome_site_mode', __( 'The site keeps the students\' and mentors\' record, so the figures are counted from it and no Airtable field is read.', 'wpcredits-program-manager' ) );
+		}
+
 		$settings = WPCPM_Settings::get();
 		$schema   = ( new WPCPM_Airtable( $settings ) )->fetch_schema();
 
@@ -514,7 +551,7 @@ final class WPCPM_Outcome_Figures {
 			'progress' => array(
 				'running' => self::is_locked( self::now() ),
 				'phase'   => '',
-				'label'   => __( 'Reading Airtable', 'wpcredits-program-manager' ),
+				'label'   => self::from_record() ? __( 'Counting the site\'s record', 'wpcredits-program-manager' ) : __( 'Reading Airtable', 'wpcredits-program-manager' ),
 				'error'   => $note,
 			),
 			'last'     => self::is_set( $set ) ? (int) $set['read'] : 0,
@@ -731,9 +768,10 @@ final class WPCPM_Outcome_Figures {
 	 * @param array $args     What `refresh()` was asked.
 	 * @param int   $now      The run's time.
 	 * @param array $settings The plugin's settings.
+	 * @param bool  $site     Whether the figures are counted from the site's record, not read from Airtable.
 	 * @return array What `refresh()` returns.
 	 */
-	private static function run( array $args, $now, array $settings ) {
+	private static function run( array $args, $now, array $settings, $site = false ) {
 		$scheduled = ! empty( $args['wait'] );
 		$last_try  = self::is_last_try( $now );
 
@@ -757,7 +795,7 @@ final class WPCPM_Outcome_Figures {
 			self::retry_later( $now );
 		}
 
-		$read = self::read( $settings );
+		$read = $site ? self::read_record() : self::read( $settings );
 
 		if ( is_wp_error( $read ) ) {
 			list( $reason, $message ) = self::failure( $read );
@@ -891,6 +929,89 @@ final class WPCPM_Outcome_Figures {
 		$midnight = (int) $now - ( (int) $now % DAY_IN_SECONDS );
 
 		return $midnight - ( (int) gmdate( 'N', (int) $now ) - 1 ) * DAY_IN_SECONDS;
+	}
+
+	/**
+	 * Whether the figures are counted from the site's record: the site keeps the students' and mentors'
+	 * record. The one test of the mode.
+	 *
+	 * @return bool
+	 */
+	private static function from_record() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * The two lists `read()` gives, `reports` and `feedback`, from the site's record, each record in
+	 * Airtable's shape so `compute()` counts them by the definitions it holds.
+	 *
+	 * Every live enrollment is read by one query and one priming of the caches. A removed one is passed
+	 * over. The reports are the enrollments at Graduated or Dropped out, as Airtable's Graduate and
+	 * Dropped out, and every other state is no report, as the dashboard reads only those two statuses; an
+	 * erased enrollment is one, its name the word it was erased to. The feedback is every enrollment that
+	 * holds a Feedback form 3 entry, whatever its state, as the dashboard reads every Feedback row.
+	 *
+	 * @return array `reports` and `feedback`, each a list of records.
+	 */
+	private static function read_record() {
+		$ids = array_map(
+			'intval',
+			(array) get_posts(
+				array(
+					'post_type'        => WPCPM_Enrollments::POST_TYPE,
+					'post_status'      => WPCPM_Enrollments::READ_STATUSES,
+					'fields'           => 'ids',
+					'numberposts'      => -1,
+					'orderby'          => 'ID',
+					'order'            => 'ASC',
+					'suppress_filters' => true,
+				)
+			)
+		);
+
+		if ( array() !== $ids ) {
+			// The ids-only query primes nothing: the posts and their meta are read here in one go, so
+			// the `get()` of each enrollment asks the database nothing more.
+			_prime_post_caches( $ids, false, true );
+		}
+
+		$reports  = array();
+		$feedback = array();
+
+		foreach ( $ids as $id ) {
+			$record = WPCPM_Enrollments::get( $id );
+
+			if ( null === $record || $record['removed'] ) {
+				continue;
+			}
+
+			if ( in_array( $record['state'], array( WPCPM_Enrollment_States::GRADUATED, WPCPM_Enrollment_States::DROPPED_OUT ), true ) ) {
+				$reports[] = array(
+					'id'     => $record['key'],
+					'fields' => array(
+						self::FIELD_NAME   => $record['name'],
+						self::FIELD_STATUS => WPCPM_Enrollment_States::airtable_words( $record['state'] ),
+					),
+				);
+			}
+
+			$form = is_array( $record['feedback'] ) && isset( $record['feedback'][ self::FORM ] ) ? $record['feedback'][ self::FORM ] : null;
+
+			if ( is_array( $form ) && isset( $form['answers'] ) && is_array( $form['answers'] ) ) {
+				$feedback[] = array(
+					'id'     => $record['key'],
+					'fields' => array(
+						self::FIELD_RECOMMEND => isset( $form['answers'][ self::COLUMN_RECOMMEND ] ) ? $form['answers'][ self::COLUMN_RECOMMEND ] : null,
+						self::FIELD_KEEP      => isset( $form['answers'][ self::COLUMN_KEEP ] ) ? $form['answers'][ self::COLUMN_KEEP ] : null,
+					),
+				);
+			}
+		}
+
+		return array(
+			'reports'  => $reports,
+			'feedback' => $feedback,
+		);
 	}
 
 	/**
@@ -1294,7 +1415,7 @@ final class WPCPM_Outcome_Figures {
 	 * @return string '' when there is nothing to say.
 	 */
 	private static function note( $set, $retry ) {
-		if ( ! WPCPM_Settings::is_connected() ) {
+		if ( ! self::from_record() && ! WPCPM_Settings::is_connected() ) {
 			return __( 'Not connected.', 'wpcredits-program-manager' );
 		}
 

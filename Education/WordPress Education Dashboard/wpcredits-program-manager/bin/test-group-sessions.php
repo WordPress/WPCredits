@@ -185,6 +185,23 @@ function wp_insert_post( $a, $error = false ) {
 	return $post->ID;
 }
 
+// As core's update: the fields given, unslashed, on the post already there, the words through the same kses as the
+// insert's; its ID, or 0 for none. A check can see it asked for before it lands (`$GLOBALS['post_updating']`), or have
+// it refused once, nothing written (`$GLOBALS['update_refuse']`).
+function wp_update_post( $a, $error = false ) {
+	$id = (int) ( $a['ID'] ?? 0 );
+	if ( isset( $GLOBALS['post_updating'] ) && is_callable( $GLOBALS['post_updating'] ) ) { call_user_func( $GLOBALS['post_updating'], $id ); }
+	if ( ! empty( $GLOBALS['update_refuse'] ) ) { $GLOBALS['update_refuse'] = false; return $error ? new WP_Error( 'db_update_error', 'refused' ) : 0; }
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $a[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = stripslashes( (string) $a[ $field ] ); }
+	}
+	if ( isset( $a['post_content'] ) && ! empty( $GLOBALS['kses_insert'] ) ) {
+		$GLOBALS['posts'][ $id ]->post_content = str_replace( array( '&', '>' ), array( '&amp;', '&gt;' ), $GLOBALS['posts'][ $id ]->post_content );
+	}
+	return $id;
+}
+
 /**
  * Post meta that behaves like WordPress's: repeated rows, and `true` returns the first.
  *
@@ -203,9 +220,13 @@ function get_post_meta( $id, $key = '', $single = false ) {
 // As core's: what is written is unslashed first, at any depth.
 function add_post_meta( $id, $key, $value, $unique = false ) {
 	$GLOBALS['pmeta'][ (int) $id ][ $key ][] = stripslashes_deep( $value );
+	if ( isset( $GLOBALS['meta_written'] ) && is_callable( $GLOBALS['meta_written'] ) ) { call_user_func( $GLOBALS['meta_written'], (int) $id, $key ); }
 	return true;
 }
+// A write the database refuses, once (`$GLOBALS['meta_refuse']`, the key): false, nothing written.
 function update_post_meta( $id, $key, $value ) {
+	if ( isset( $GLOBALS['meta_written'] ) && is_callable( $GLOBALS['meta_written'] ) ) { call_user_func( $GLOBALS['meta_written'], (int) $id, $key ); }
+	if ( isset( $GLOBALS['meta_refuse'] ) && $GLOBALS['meta_refuse'] === $key ) { $GLOBALS['meta_refuse'] = null; return false; }
 	$GLOBALS['pmeta'][ (int) $id ][ $key ] = array( stripslashes_deep( $value ) );
 	return true;
 }
@@ -241,6 +262,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-mail.php';
 // `user_can_access()` validates a record ID through the mentors sync, so the real one is loaded
 // rather than stubbed - a stub would decide the access question this suite is asking about.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentors-sync.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-notes.php';
 // Real, for the same reason as the mentors sync: whose student somebody is decides what their list
 // holds and whose notes may name them, and a stub would answer that question itself (SESSIONS-7).
@@ -604,6 +626,23 @@ ck( 'a flag whose arguments are short of its placeholders still answers a senten
     array( $short[0], false !== strpos( $short[1], 'You are on' ) ),
     array( 'success', true ) );
 
+// The sentence it answers is the one as written, its placeholders unfilled, and asking raises
+// nothing: on PHP 7.4 `vsprintf()` warned before it answered false, so the same words went out
+// with a warning in the log.
+$raised = array();
+set_error_handler(
+	static function ( $level, $text ) use ( &$raised ) {
+		$raised[] = $text;
+		return true;
+	}
+);
+$short = WPCPM_Mentor_Calls::message( 'series-joined-some', array( 1 ) );
+restore_error_handler();
+
+ck( 'and that sentence is the one as written, its placeholders unfilled, with no warning raised',
+    array( $short, $raised ),
+    array( array( 'success', 'You are on %1$d of the %2$d sessions; %3$d had no place left.' ), array() ) );
+
 echo "\n=== Planning a series: the dates, all or nothing (1.108.0) ===\n";
 
 $riga = new DateTimeZone( 'Europe/Riga' );
@@ -925,6 +964,7 @@ if ( ! class_exists( 'WPCPM_Students_Dashboard' ) ) {
 		const MODULE_COURSE = 'course';
 		public static function page_url() { return ''; }
 		public static function is_student( $user = null ) { return false; }
+		public static function card_gate( $gate, $user = null ) { return self::is_student( $user ); }
 	}
 }
 
@@ -1229,6 +1269,344 @@ ck( 'the link itself is not printed in the form, and the topic is still the form
 	array( false, true ) );
 $link_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/calendar.css' );
 ck( 'the line takes the form\'s whole width and no margin of its own', preg_match( '/\.wpcpm-sessions__form \.wpcpm-sessions__link\s*\{\s*grid-column:\s*1 \/ -1;\s*margin:\s*0;\s*\}/', $link_css ), 1 );
+
+echo "\n=== An enrollment made on the site ===\n";
+
+// A student enrolled on the site holds a key of the site's own, `enr` and 14, where an Airtable student holds a
+// Students record ID; a mentor's key, `mnt` and 14, is no student's. Kai (70) is on Ola's (71) list by such a key,
+// and Ivy (72) by a record ID.
+$GLOBALS['umeta'][70][ WPCPM_Students_Sync::META_RECORD_ID ] = 'enrSITE0000000001';
+$GLOBALS['umeta'][73][ WPCPM_Students_Sync::META_RECORD_ID ] = '  recSTU00000000010  ';
+$GLOBALS['umeta'][74][ WPCPM_Students_Sync::META_RECORD_ID ] = 'mntSITE0000000001';
+
+ck( 'the student record of an account stamped with an enrollment key is that key', WPCPM_Mentor_Calls::student_record( 70 ), 'enrSITE0000000001' );
+ck( 'of one stamped with a padded record ID, the record ID unpadded, as before', WPCPM_Mentor_Calls::student_record( 73 ), 'recSTU00000000010' );
+ck( 'of one stamped with a mentor key, nothing', WPCPM_Mentor_Calls::student_record( 74 ), '' );
+
+$site_call = make_call( 3 );
+$mnt_call  = make_call( 3 );
+WPCPM_Mentor_Calls::add_attendee( $site_call, 70, 'enrSITE0000000001' );
+add_post_meta( $mnt_call, WPCPM_Mentor_Calls::META_RECORD, 'mntSITE0000000001' );
+
+ck( 'a student joins a session by an enrollment key as by a record ID', WPCPM_Mentor_Calls::attendee_records( $site_call ), array( 'enrSITE0000000001' ) );
+ck( 'the calls about an enrollment key are found by it', array_map( function ( $p ) { return $p->ID; }, WPCPM_Mentor_Calls::for_record( 'enrSITE0000000001' ) ), array( $site_call ) );
+ck( 'and none are asked for under a mentor key', WPCPM_Mentor_Calls::for_record( 'mntSITE0000000001' ), array() );
+
+// The settled pairing holds no key test of its own: a student on their mentor's list by an enrollment key is
+// settled with that mentor as one by a record ID is.
+$GLOBALS['umeta'][71][ WPCPM_Mentors_Sync::META_RECORD_ID ] = 'recMENTOROLA0000A';
+$GLOBALS['umeta'][71][ WPCPM_Mentors_Sync::META_MENTEES ]   = array(
+	array( 'record_id' => 'enrSITE0000000001', 'name' => 'User 70' ),
+	array( 'record_id' => 'recSTUDENT7200000', 'name' => 'User 72' ),
+);
+$GLOBALS['umeta'][70][ WPCPM_Students_Sync::META_MENTOR ]    = array( 'record_id' => 'recMENTOROLA0000A', 'name' => 'User 71' );
+$GLOBALS['umeta'][72][ WPCPM_Students_Sync::META_RECORD_ID ] = 'recSTUDENT7200000';
+$GLOBALS['umeta'][72][ WPCPM_Students_Sync::META_MENTOR ]    = array( 'record_id' => 'recMENTOROLA0000A', 'name' => 'User 71' );
+
+$settled = new ReflectionMethod( 'WPCPM_Group_Sessions', 'settled_mentor' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$settled->setAccessible( true );
+}
+
+ck( 'a student on an enrollment key and one on a record ID are both settled with their mentor',
+	array( $settled->invoke( null, 70, WPCPM_Mentor_Calls::student_record( 70 ) ), $settled->invoke( null, 72, WPCPM_Mentor_Calls::student_record( 72 ) ) ),
+	array( 71, 71 ) );
+
+echo "\n=== A booking and a join under the student's record's lock (fix 6) ===\n";
+
+// The enrollments' store as far as the calls' writers ask it: `with_key()` runs the writes under the record's lock, or
+// refuses them as the store does, for a record being erased, one erased, or one whose lock another request holds.
+// This suite loads no store, so the double stands in for it from here on; the store's own refusals and its lock are
+// checked in bin/test-people-privacy.php.
+if ( ! class_exists( 'WPCPM_Enrollments', false ) ) {
+	class WPCPM_Enrollments {
+		/** @var array Record key => 'erasing', 'erased' or 'held'; a key not here is a record that carries no mark. */
+		public static $state = array();
+
+		/** @var bool Whether the work is running under the record's lock. */
+		public static $held = false;
+
+		/** @var string[] The keys the writers asked for, in order. */
+		public static $asked = array();
+
+		public static function with_key( $key, callable $work ) {
+			self::$asked[] = $key;
+			$state         = isset( self::$state[ $key ] ) ? self::$state[ $key ] : '';
+
+			if ( 'held' === $state ) {
+				return new WP_Error( 'wpcpm_person_locked', 'Somebody else is changing this person right now. Try again in a moment.' );
+			}
+
+			if ( 'erasing' === $state ) {
+				return new WP_Error( 'wpcpm_enr_erasing', 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.' );
+			}
+
+			if ( 'erased' === $state ) {
+				return new WP_Error( 'wpcpm_enr_erased', 'This enrollment was erased at the person\'s request: what was erased is not written again.' );
+			}
+
+			self::$held = true;
+
+			try {
+				return $work( null );
+			} finally {
+				self::$held = false;
+			}
+		}
+
+		public static function find_by_key( $key, $with_removed = false ) {
+			return 0;
+		}
+	}
+}
+
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	/** The join reads a session again under the booking lock, past the object cache: this suite keeps none. */
+	function wp_cache_delete( $key, $group = '' ) {
+		return true;
+	}
+}
+
+// Each write of a student's record to a call, and whether the record's lock was held for it.
+$GLOBALS['fix6_record_writes'] = array();
+$GLOBALS['meta_written']       = static function ( $id, $key ) {
+	if ( WPCPM_Mentor_Calls::META_RECORD === $key || WPCPM_Mentor_Calls::META_STUDENT === $key ) {
+		$GLOBALS['fix6_record_writes'][] = WPCPM_Enrollments::$held;
+	}
+
+	if ( isset( $GLOBALS['fix6_after_add'] ) && is_callable( $GLOBALS['fix6_after_add'] ) ) {
+		call_user_func( $GLOBALS['fix6_after_add'], $id, $key );
+	}
+};
+
+$fix6_erasing = 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.';
+$fix6_record  = WPCPM_Mentor_Calls::student_record( 50 );
+$fix6_slots   = WPCPM_Mentor_Availability::slots( 60 );
+$fix6_flash   = static function () {
+	$flash = $GLOBALS['umeta'][50][ WPCPM_Flash::META ]['call'] ?? '';
+	unset( $GLOBALS['umeta'][50][ WPCPM_Flash::META ] );
+
+	return $flash;
+};
+$fix6_calls   = static function () {
+	$ids = array();
+
+	foreach ( $GLOBALS['posts'] as $id => $post ) {
+		if ( WPCPM_Mentor_Calls::POST_TYPE === $post->post_type && (int) get_post_meta( $id, WPCPM_Mentor_Calls::META_MENTOR, true ) === 60 ) {
+			$ids[] = (int) $id;
+		}
+	}
+
+	return $ids;
+};
+
+ck( 'the fixture: mentor 60 offers a slot, and student 50 has a record', array( array() !== $fix6_slots, $fix6_record ), array( true, 'recSTUDENT5000000' ) );
+
+foreach ( array( 'erasing', 'erased', 'held', '' ) as $fix6_case ) {
+	WPCPM_Enrollments::$state = array( $fix6_record => $fix6_case );
+	WPCPM_Enrollments::$asked     = array();
+	$GLOBALS['fix6_record_writes'] = array();
+	$fix6_before                   = $fix6_calls();
+	$went                     = press( 50, false, array( 'start' => (string) $fix6_slots[0]['start'], 'topic' => 'Fix six topic' ), array( 'WPCPM_Mentor_Calls', 'handle_book' ) );
+	$fix6_made                = array_values( array_diff( $fix6_calls(), $fix6_before ) );
+	$fix6_kept                = false !== strpos( wp_json_encode( $GLOBALS['umeta'][50] ?? array() ), 'Fix six topic' );
+	$fix6_said                = $fix6_flash();
+	$fix6_lock                = get_option( 'wpcpm_call_lock_60', false );
+
+	if ( 'erasing' === $fix6_case ) {
+		ck( 'handle_book(), a record being erased: no call is written, the student is told with the one sentence, and the booking lock is let go',
+			array( $fix6_said, WPCPM_Mentor_Calls::message( $fix6_said ), $fix6_made, $fix6_lock, WPCPM_Enrollments::$asked ),
+			array( 'erasing', array( 'error', $fix6_erasing ), array(), false, array( $fix6_record ) ) );
+	} elseif ( 'erased' === $fix6_case ) {
+		ck( 'handle_book(), an erased record: no call is written, refused as a student who cannot book ("blocked"), the booking lock let go',
+			array( $fix6_said, $fix6_made, $fix6_lock ),
+			array( 'blocked', array(), false ) );
+	} elseif ( 'held' === $fix6_case ) {
+		ck( 'handle_book(), the record\'s lock held by another request: no call is written, told "busy", the topic kept, the booking lock let go',
+			array( $fix6_said, $fix6_made, $fix6_lock, $fix6_kept ),
+			array( 'busy', array(), false, true ) );
+	} else {
+		ck( 'handle_book(), a record that carries no mark: the call is booked, its rows written while the record\'s lock is held',
+			array( $fix6_said, count( $fix6_made ), get_post_meta( $fix6_made[0] ?? 0, WPCPM_Mentor_Calls::META_RECORD, true ), array_values( array_unique( $GLOBALS['fix6_record_writes'] ) ), $fix6_lock ),
+			array( 'booked', 1, $fix6_record, array( true ), false ) );
+	}
+}
+
+foreach ( $fix6_calls() as $fix6_id ) {
+	wp_delete_post( $fix6_id, true );
+}
+
+echo "\n=== A booking is found before it holds anything (eraser fix 7b) ===\n";
+
+// The call is made with no topic and a title that names nobody, and the rows an erasure finds a call by, the student's
+// record and account, are written next, each checked; only then the topic and the title, then the rest. A request
+// stopped at any write leaves a call that holds no topic and no name, or one an erasure finds; a row or the words
+// refused is a call not saved, the post deleted.
+class WPCPM_Test_Fix7_Stop extends Exception {}
+
+$fix7_all   = static function () {
+	return array_keys( array_filter( $GLOBALS['posts'], static function ( $post ) { return WPCPM_Mentor_Calls::POST_TYPE === $post->post_type; } ) );
+};
+$fix7_seen  = 0;
+$fix7_at    = 0;
+$fix7_count = static function () use ( &$fix7_seen, &$fix7_at ) {
+	if ( ++$fix7_seen === $fix7_at ) {
+		throw new WPCPM_Test_Fix7_Stop( 'The request stopped.' );
+	}
+};
+$GLOBALS['fix6_after_add'] = $fix7_count;
+$GLOBALS['post_updating']  = $fix7_count;
+WPCPM_Enrollments::$state  = array();
+$fix7_cuts                 = array();
+$fix7_first                = null;
+
+for ( $fix7_n = 1; $fix7_n <= 8; $fix7_n++ ) {
+	$fix7_before = $fix7_all();
+	$fix7_seen   = 0;
+	$fix7_at     = $fix7_n;
+
+	try {
+		press( 50, false, array( 'start' => (string) $fix6_slots[0]['start'], 'topic' => 'Fix seven topic' ), array( 'WPCPM_Mentor_Calls', 'handle_book' ) );
+	} catch ( WPCPM_Test_Fix7_Stop $e ) {
+		// As the lock's time running out would, for a request stopped while it held the booking lock.
+		delete_option( 'wpcpm_call_lock_60' );
+	}
+
+	$fix7_at = 0;
+	$fix6_flash();
+
+	foreach ( array_diff( $fix7_all(), $fix7_before ) as $fix7_id ) {
+		$fix7_post = $GLOBALS['posts'][ $fix7_id ];
+		$fix7_holds = '' !== $fix7_post->post_content || '' !== $fix7_post->post_title;
+		$fix7_found = $fix6_record === get_post_meta( $fix7_id, WPCPM_Mentor_Calls::META_RECORD, true ) && 50 === (int) get_post_meta( $fix7_id, WPCPM_Mentor_Calls::META_STUDENT, true );
+
+		if ( 1 === $fix7_n ) {
+			$fix7_first = array( $fix7_post->post_content, $fix7_post->post_title, $GLOBALS['pmeta'][ $fix7_id ] ?? array() );
+		}
+
+		$fix7_cuts[ $fix7_n ] = ! $fix7_holds || $fix7_found;
+		wp_delete_post( $fix7_id, true );
+	}
+}
+
+$GLOBALS['fix6_after_add'] = null;
+$GLOBALS['post_updating']  = null;
+
+ck( 'handle_book(), stopped right after the call is made: the post holds no topic and no title, and no row yet',
+	$fix7_first, array( '', '', array() ) );
+ck( 'handle_book(), stopped at each of its writes in turn: what is left holds no topic and no name, or an erasure finds it by the student\'s record and account',
+	$fix7_cuts, array_fill( 1, 8, true ) );
+
+$fix7_refused = array();
+
+foreach ( array( 'the record\'s row' => WPCPM_Mentor_Calls::META_RECORD, 'the account\'s row' => WPCPM_Mentor_Calls::META_STUDENT, 'the topic and the title' => '' ) as $fix7_what => $fix7_meta ) {
+	$fix7_before = $fix7_all();
+
+	if ( '' === $fix7_meta ) {
+		$GLOBALS['update_refuse'] = true;
+	} else {
+		$GLOBALS['meta_refuse'] = $fix7_meta;
+	}
+
+	press( 50, false, array( 'start' => (string) $fix6_slots[0]['start'], 'topic' => 'Fix seven topic' ), array( 'WPCPM_Mentor_Calls', 'handle_book' ) );
+	$fix7_left = array_values( array_diff( $fix7_all(), $fix7_before ) );
+	$fix7_said = $fix6_flash();
+	$fix7_refused[ $fix7_what ] = array( $fix7_said, WPCPM_Mentor_Calls::message( $fix7_said ), $fix7_left, get_option( 'wpcpm_call_lock_60', false ), empty( $GLOBALS['update_refuse'] ) && ! isset( $GLOBALS['meta_refuse'] ) );
+	$GLOBALS['update_refuse']   = false;
+	$GLOBALS['meta_refuse']     = null;
+
+	foreach ( $fix7_left as $fix7_id ) {
+		wp_delete_post( $fix7_id, true );
+	}
+}
+
+$fix7_not_saved = array( 'error', array( 'error', 'That call could not be saved.' ), array(), false, true );
+ck( 'handle_book(), the record\'s row, the account\'s row or the topic and the title refused: the call is not saved, the student is told so, no call is left, the booking lock let go',
+	$fix7_refused, array( 'the record\'s row' => $fix7_not_saved, 'the account\'s row' => $fix7_not_saved, 'the topic and the title' => $fix7_not_saved ) );
+
+$fix7_before = $fix7_all();
+press( 50, false, array( 'start' => (string) $fix6_slots[0]['start'], 'topic' => 'Fix seven topic' ), array( 'WPCPM_Mentor_Calls', 'handle_book' ) );
+$fix7_made = array_values( array_diff( $fix7_all(), $fix7_before ) );
+$fix7_call = isset( $fix7_made[0] ) ? $GLOBALS['posts'][ $fix7_made[0] ] : null;
+ck( 'handle_book(), nothing refused: booked, the topic and the "Call with" title written on the call that holds the record, the account, the time and the mentor',
+	array( $fix6_flash(), count( $fix7_made ), $fix7_call ? $fix7_call->post_content : null, $fix7_call ? 0 === strpos( $fix7_call->post_title, 'Call with ' ) : null, $fix7_call ? array( get_post_meta( $fix7_call->ID, WPCPM_Mentor_Calls::META_RECORD, true ), (int) get_post_meta( $fix7_call->ID, WPCPM_Mentor_Calls::META_STUDENT, true ), (int) get_post_meta( $fix7_call->ID, WPCPM_Mentor_Calls::META_START, true ), (int) get_post_meta( $fix7_call->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) ) : null ),
+	array( 'booked', 1, 'Fix seven topic', true, array( $fix6_record, 50, (int) $fix6_slots[0]['start'], 60 ) ) );
+
+foreach ( $fix7_made as $fix7_id ) {
+	wp_delete_post( $fix7_id, true );
+}
+
+// A session of mentor 60, and a series of three of them.
+$fix6_session = function ( $days, $series = 0 ) {
+	$id = wp_insert_post( array( 'post_type' => WPCPM_Mentor_Calls::POST_TYPE, 'post_status' => 'private', 'post_title' => 'Fix six session' ) );
+
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_START, time() + $days * DAY_IN_SECONDS );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_END, time() + $days * DAY_IN_SECONDS + 3600 );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_MENTOR, 60 );
+	update_post_meta( $id, WPCPM_Mentor_Calls::META_CAPACITY, 5 );
+
+	if ( $series > 0 ) {
+		update_post_meta( $id, WPCPM_Group_Sessions::META_SERIES, $series );
+	}
+
+	return $id;
+};
+
+foreach ( array( 'erasing', 'erased', 'held', '' ) as $fix6_case ) {
+	WPCPM_Enrollments::$state = array( $fix6_record => $fix6_case );
+	$fix6_join                = $fix6_session( 4 );
+	$GLOBALS['fix6_record_writes'] = array();
+	$went                     = press( 50, false, array( 'session' => (string) $fix6_join ), array( 'WPCPM_Group_Sessions', 'handle_join' ) );
+	$fix6_said                = $fix6_flash();
+	$fix6_on                  = array( WPCPM_Mentor_Calls::attendees( $fix6_join ), WPCPM_Mentor_Calls::attendee_records( $fix6_join ) );
+	$fix6_lock                = get_option( 'wpcpm_call_lock_60', false );
+
+	if ( 'erasing' === $fix6_case ) {
+		ck( 'handle_join(), a record being erased: not put on the session, told with the one sentence, no attendance row, the booking lock let go',
+			array( $fix6_said, $fix6_on, $fix6_lock ), array( 'erasing', array( array(), array() ), false ) );
+	} elseif ( 'erased' === $fix6_case ) {
+		ck( 'handle_join(), an erased record: not put on the session, told "blocked", as the join tells a student who cannot book',
+			array( $fix6_said, $fix6_on, $fix6_lock ), array( 'blocked', array( array(), array() ), false ) );
+	} elseif ( 'held' === $fix6_case ) {
+		ck( 'handle_join(), the record\'s lock held by another request: not put on the session, told "busy"',
+			array( $fix6_said, $fix6_on, $fix6_lock ), array( 'busy', array( array(), array() ), false ) );
+	} else {
+		ck( 'handle_join(), a record that carries no mark: put on the session as before, its rows written while the record\'s lock is held',
+			array( $fix6_said, $fix6_on, array_values( array_unique( $GLOBALS['fix6_record_writes'] ) ), $fix6_lock ), array( 'session-joined', array( array( 50 ), array( $fix6_record ) ), array( true ), false ) );
+	}
+}
+
+// A series of three: the record is marked once the first session is taken. The first stands, the press stops there,
+// and the student is told why.
+$fix6_s1 = $fix6_session( 30 );
+update_post_meta( $fix6_s1, WPCPM_Group_Sessions::META_SERIES, $fix6_s1 );
+$fix6_s2 = $fix6_session( 37, $fix6_s1 );
+$fix6_s3 = $fix6_session( 44, $fix6_s1 );
+WPCPM_Enrollments::$state = array();
+$fix6_sweep_on            = static function ( $id, $key ) use ( $fix6_s1, $fix6_record ) {
+	if ( (int) $id === $fix6_s1 && WPCPM_Mentor_Calls::META_RECORD === $key ) {
+		WPCPM_Enrollments::$state = array( $fix6_record => 'erasing' );
+	}
+};
+$GLOBALS['fix6_after_add'] = $fix6_sweep_on;
+$went                      = press( 50, false, array( 'series' => (string) $fix6_s1 ), array( 'WPCPM_Group_Sessions', 'handle_join_series' ) );
+$GLOBALS['fix6_after_add'] = null;
+ck( 'handle_join_series(), the record marked once the first session is taken: the first stands, the second and third are not taken, the student is told with the one sentence, the booking lock let go',
+	array( $fix6_flash(), WPCPM_Mentor_Calls::attendees( $fix6_s1 ), WPCPM_Mentor_Calls::attendees( $fix6_s2 ), WPCPM_Mentor_Calls::attendees( $fix6_s3 ), get_option( 'wpcpm_call_lock_60', false ) ),
+	array( 'erasing', array( 50 ), array(), array(), false ) );
+
+WPCPM_Enrollments::$state = array( $fix6_record => 'erased' );
+$fix6_t1                  = $fix6_session( 60 );
+update_post_meta( $fix6_t1, WPCPM_Group_Sessions::META_SERIES, $fix6_t1 );
+$fix6_t2                  = $fix6_session( 67, $fix6_t1 );
+$went                     = press( 50, false, array( 'series' => (string) $fix6_t1 ), array( 'WPCPM_Group_Sessions', 'handle_join_series' ) );
+ck( 'handle_join_series(), an erased record: no session is taken, told "blocked"',
+	array( $fix6_flash(), WPCPM_Mentor_Calls::attendees( $fix6_t1 ), WPCPM_Mentor_Calls::attendees( $fix6_t2 ), get_option( 'wpcpm_call_lock_60', false ) ),
+	array( 'blocked', array(), array(), false ) );
+
+WPCPM_Enrollments::$state = array();
+$GLOBALS['meta_written']  = null;
 
 $GLOBALS['uid'] = 0;
 

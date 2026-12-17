@@ -1,0 +1,108 @@
+{
+	"_comment": "The rules of the six Airtable automations that act on a student's track, read from the base on 2026-11-26 and resolved to field and choice names. certificate: the three automations on the Students Reports table that watch one track's Status, ask for Hours at least a threshold and for the listed columns to be filled, then write the code date, the duration and the track's own certificate code column. Each writes one fixed code per track, which is never recorded in this file, a suite, a report or a commit. The track named after a school reads 'Institution track' and its column 'Certificate code (Institution track)', as in reports-table-fields.json. notices: the three leaving notices on the Students table, by their Status and their 'Dropped out reason' (an empty reasons list means no reason is asked), with their recipients by role, never by address: the student is the row's Email, the mentor the Mentor email lookup and the tutor the Tutor email, both in copy. Release 1 sends nothing; release 2 settles the recipients (docs/plans/2026-11-27-students-and-mentors-release-1.md, section 5, item 15).",
+	"read": "2026-11-26",
+	"certificate": [
+		{
+			"automation": "wfls4rwybSnLgB8Ca",
+			"track_status": "Foundations Track",
+			"hours_at_least": 100,
+			"required_columns": [
+				"Post Reflection: Building Your Personal Website",
+				"Post Reflection: Halfway Check-In",
+				"Post Reflection: Your First Contribution",
+				"Post Reflection: Choosing Your Team and Project",
+				"Closing post URL",
+				"Main Contribution Team",
+				"Contribution Project Summary",
+				"WordPress Profile",
+				"Personal Website URL"
+			],
+			"writes": [
+				"Certificate code date",
+				"Duration (between certificate and graduation)",
+				"Certificate code (Foundations Track)"
+			]
+		},
+		{
+			"automation": "wflauAnl0IVHmLOsq",
+			"track_status": "Intro to Contribution",
+			"hours_at_least": 50,
+			"required_columns": [
+				"Main Contribution Team",
+				"Contribution Project Summary",
+				"WordPress Profile",
+				"Final Contribution Project Report",
+				"Slack Name"
+			],
+			"writes": [
+				"Certificate code date",
+				"Duration (between certificate and graduation)",
+				"Certificate Code (Intro to Contribution)"
+			]
+		},
+		{
+			"automation": "wfl1wBjX7WzUynXJa",
+			"track_status": "Institution track",
+			"hours_at_least": 100,
+			"required_columns": [
+				"Main Contribution Team",
+				"Contribution Project Summary",
+				"WordPress Profile",
+				"Personal Website URL",
+				"Post Reflection: Building Your Personal Website",
+				"Closing post URL"
+			],
+			"writes": [
+				"Certificate code date",
+				"Duration (between certificate and graduation)",
+				"Certificate code (Institution track)"
+			]
+		}
+	],
+	"notices": [
+		{
+			"automation": "wflHb6yUo2ktBUrtL",
+			"status": "Not moving forward",
+			"reasons": {},
+			"to": [
+				"student"
+			],
+			"cc": [
+				"mentor",
+				"tutor"
+			]
+		},
+		{
+			"automation": "wflnUMjfr1jozfQxV",
+			"status": "Dropped out",
+			"reasons": {
+				"is_not": [
+					"Withdrew"
+				]
+			},
+			"to": [
+				"student"
+			],
+			"cc": [
+				"mentor",
+				"tutor"
+			]
+		},
+		{
+			"automation": "wflYHuN66wQxFJv2x",
+			"status": "Dropped out",
+			"reasons": {
+				"is": [
+					"Withdrew"
+				]
+			},
+			"to": [
+				"student"
+			],
+			"cc": [
+				"mentor",
+				"tutor"
+			]
+		}
+	]
+}

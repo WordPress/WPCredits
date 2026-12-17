@@ -21,7 +21,7 @@
 	<exclude-pattern>*/vendor/*</exclude-pattern>
 
 	<!--
-		The three below are folders of the tree being checked, so each is matched from that tree's
+		The five below are folders of the tree being checked, so each is matched from that tree's
 		own root (`type="relative"`: the path from the <file> above) rather than anywhere in the
 		whole path. A tree that is itself a linked worktree sits under a .worktrees/ of its
 		checkout, and a pattern matched against the whole path left out every file of it, so its
@@ -34,6 +34,13 @@
 		tree. Read from here as well, one of them ran phpcs out of memory.
 	-->
 	<exclude-pattern type="relative">^\.worktrees/*</exclude-pattern>
+	<!--
+		Nor is Claude Code's folder: a session's settings, and under .claude/worktrees/ its
+		worktree, another branch's copy of the plugin.
+	-->
+	<exclude-pattern type="relative">^\.claude/*</exclude-pattern>
+	<!-- Nor is the map of the code the floorplan skill draws beside it, under floorplan/. -->
+	<exclude-pattern type="relative">^floorplan/*</exclude-pattern>
 
 	<!--
 		Development scripts. They deliberately declare stand-ins for dozens of WordPress

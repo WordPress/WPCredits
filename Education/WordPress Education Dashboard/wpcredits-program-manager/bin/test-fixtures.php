@@ -277,7 +277,7 @@ echo "\n=== Students ===\n";
 
 ck( 'the fixture loaded', isset( $students['students_table'] ), true );
 ck( 'and was read on a date', isset( $students['read'] ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $students['read'] ), true );
-ck( 'the table has 29 fields', count( $stud_fields ), 29 );
+ck( 'the table has 33 fields', count( $stud_fields ), 33 );
 ck( 'listed once each, in byte order', in_byte_order( $stud_fields ), true );
 
 // Trailing spaces are real. Trimming the fixture would hide exactly the class of bug it
@@ -321,7 +321,7 @@ ck( 'and every one of them exists in the Students table', not_offered( $sync_stu
 $status_choices = isset( $stud_choices['Status'] ) ? $stud_choices['Status'] : array();
 $study_choices  = isset( $stud_choices['Your field of study'] ) ? $stud_choices['Your field of study'] : array();
 
-ck( 'Status offers 15 choices', count( $status_choices ), 15 );
+ck( 'Status offers 20 choices', count( $status_choices ), 20 );
 ck( 'the status is spelled "Not moving forward", lower-case m', in_array( 'Not moving forward', $status_choices, true ), true );
 // The Designer Track joins the run on 1.98.2. The Students table carries the choice as well as the
 // Students Reports table does, and `student_statuses` is checked against both lists together
@@ -365,7 +365,7 @@ ck( 'the proud-of column the report quotes exists', in_array( 'F3 - One example 
 ck( 'keeps the trailing space on the F50H follow-up', in_array( 'F50H- If yes or maybe: Which would interest you most? ', $feed_fields, true ), true );
 ck( 'and the double space in the mentor-support question', in_array( 'Mentor support - What was most helpful  and what could be improved', $feed_fields, true ), true );
 
-ck( 'Course names the three programs', isset( $feed_choices['Course'] ) ? $feed_choices['Course'] : null, array( 'In Sensei', 'In Sensei 50h', 'Developer Track' ) );
+ck( 'Course names the nine programs', isset( $feed_choices['Course'] ) ? $feed_choices['Course'] : null, array( 'In Sensei', 'In Sensei 50h', 'Developer Track', 'Designer Track', 'Translator Track', 'Foundations Track', 'Intro to Contribution', 'Institution track', 'Social Impact' ) );
 
 /* ---- the Students Reports table ------------------------------------------ */
 
@@ -380,7 +380,7 @@ $rep_choices  = isset( $reports['choices'] ) ? (array) $reports['choices'] : arr
 
 ck( 'the fixture loaded', isset( $reports['table'] ) && 'tbljYkkVGbeoaWEtY' === $reports['table'], true );
 ck( 'and was read on a date', isset( $reports['read'] ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $reports['read'] ), true );
-ck( 'the table has 74 fields: the 52 it held, the 21 the Designer Track added and the 1 the quiet-student clock reads', count( $rep_fields ), 74 );
+ck( 'the table has 104 fields: the 52 it held, the 21 the Designer Track added, the 1 the quiet-student clock reads and the 30 the 2026-11-26 read found', count( $rep_fields ), 104 );
 ck( 'listed once each, in byte order', in_byte_order( $rep_fields ), true );
 ck( 'keeps the trailing space on "Company "', in_array( 'Company ', $rep_fields, true ), true );
 
@@ -453,6 +453,141 @@ foreach ( array( 297853, 322343, 402893, 403425 ) as $learn_id ) {
 	$learn = fixture( 'learn-course-' . $learn_id . '.json' );
 	ck( sprintf( 'the Learn course %d fixture names its course and holds the three modules the form has groups for', $learn_id ), array( isset( $learn['course_id'] ) ? $learn['course_id'] : null, array_column( isset( $learn['modules'] ) ? (array) $learn['modules'] : array(), 'title' ) ), array( $learn_id, array( 'Onboarding', 'Project', 'Wrap-up' ) ) );
 }
+
+/* ---- the fill's columns --------------------------------------------------- */
+
+echo "\n=== The fill's columns ===\n";
+
+// The shadow fill names every column it reads, and the columns it never reads in release 1, by
+// constants of its own (plan task A13). Each is pinned byte for byte against the fixture of its
+// table, so a column renamed in the base is a failure here before it is a read that asks for a
+// column Airtable does not have.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';
+
+$fill_fixtures = array(
+	'students' => $stud_fields,
+	'reports'  => $rep_fields,
+	'feedback' => $feed_fields,
+	'mentors'  => (array) ( fixture( 'mentors-table-fields.json' )['fields'] ?? array() ),
+	'lessons'  => (array) ( fixture( 'lessons-table-fields.json' )['fields'] ?? array() ),
+);
+
+foreach ( array( 'students', 'reports', 'feedback', 'mentors' ) as $fill_table ) {
+	$fill_columns = isset( WPCPM_People_Fill::COLUMNS[ $fill_table ] ) ? array_values( WPCPM_People_Fill::COLUMNS[ $fill_table ] ) : array();
+	ck( "the fill names $fill_table columns", count( $fill_columns ) > 0, true );
+	ck( "and every one of them is in the $fill_table fixture, byte for byte", not_offered( $fill_columns, $fill_fixtures[ $fill_table ] ), array() );
+	ck( 'each named once', count( array_unique( $fill_columns ) ), count( $fill_columns ) );
+}
+
+ck( 'the Students columns keep "Tutor " with its space and the base\'s "Prefered language"', array( in_array( 'Tutor ', WPCPM_People_Fill::COLUMNS['students'], true ), in_array( 'Prefered language', WPCPM_People_Fill::COLUMNS['students'], true ) ), array( true, true ) );
+
+foreach ( WPCPM_People_Fill::HELD as $fill_table => $fill_held ) {
+	ck( "every HELD column of $fill_table is in its fixture, byte for byte", not_offered( $fill_held, isset( $fill_fixtures[ $fill_table ] ) ? $fill_fixtures[ $fill_table ] : array() ), array() );
+}
+
+// The free text columns of a table: every long text and rich text column, in the fixture's order.
+$fill_long = static function ( $name ) {
+	$table = fixture( $name );
+	$types = isset( $table['types'] ) ? (array) $table['types'] : array();
+
+	return array_keys(
+		array_filter(
+			$types,
+			static function ( $type ) {
+				return in_array( $type, array( 'multilineText', 'richText' ), true );
+			}
+		)
+	);
+};
+
+ck( 'HELD for Students is Accessibility needs and Notes', WPCPM_People_Fill::HELD['students'], array( 'Accessibility needs', 'Notes' ) );
+ck( 'HELD for Feedback is every multilineText and richText column, in the fixture\'s order', WPCPM_People_Fill::HELD['feedback'], $fill_long( 'feedback-table-fields.json' ) );
+ck( 'and the Feedback fixture has no single line text answer column besides the Name', array_keys( (array) $feedback['types'], 'singleLineText', true ), array( 'Name' ) );
+ck( 'HELD for Mentors is the Notes', WPCPM_People_Fill::HELD['mentors'], array( 'Notes' ) );
+ck( 'HELD for Lessons is every multilineText and richText column, in the fixture\'s order', WPCPM_People_Fill::HELD['lessons'], $fill_long( 'lessons-table-fields.json' ) );
+
+// Feedback: the read names the address, the Course, each form's mentor and every choice, rating
+// and consent answer (design 3.4), and never a free text column.
+$fill_feed_types = (array) $feedback['types'];
+$fill_feed_cols  = array_values( WPCPM_People_Fill::COLUMNS['feedback'] );
+ck( 'no Feedback column the fill names is free text',
+	array_values( array_filter( $fill_feed_cols, static function ( $name ) use ( $fill_feed_types ) { return in_array( $fill_feed_types[ $name ] ?? '', array( 'multilineText', 'richText', 'singleLineText' ), true ); } ) ),
+	array() );
+ck( 'and it names every choice, rating and consent column of the Feedback fixture',
+	array_values( array_diff( array_keys( array_filter( $fill_feed_types, static function ( $type ) { return in_array( $type, array( 'singleSelect', 'rating', 'checkbox' ), true ); } ) ), $fill_feed_cols ) ),
+	array() );
+ck( 'with the address and each form\'s mentor', not_offered( array( 'Email', 'F1 - Mentor', 'F2 - Mentor', 'F3 - Mentor' ), $fill_feed_cols ), array() );
+ck( 'the Mentors columns are design 3.5\'s seventeen, "Anything else" with its U+2019', array( count( WPCPM_People_Fill::COLUMNS['mentors'] ), in_array( "Anything else you\xE2\x80\x99d like us to know?", WPCPM_People_Fill::COLUMNS['mentors'], true ) ), array( 17, true ) );
+ck( 'and the Mentors answer "Anything else" is read, not held', in_array( "Anything else you\xE2\x80\x99d like us to know?", WPCPM_People_Fill::HELD['mentors'], true ), false );
+
+// The Feedback entries take the keys and the columns of the site's own forms (design 3.4, plan task
+// A14b): every choice, rating and consent question of the four forms, and each form's mentor, is a
+// column the fill reads, and the fill reads no other answer of those forms.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
+
+$fill_form_cols = array();
+$fill_form_free = array();
+foreach ( WPCPM_Student_Feedback::forms() as $fill_form ) {
+	if ( isset( $fill_form['mentor'] ) ) {
+		$fill_form_cols[] = $fill_form['mentor'];
+	}
+	foreach ( $fill_form['fields'] as $fill_name => $fill_spec ) {
+		if ( in_array( $fill_spec['type'], array( 'rating', 'select', 'checkbox' ), true ) ) {
+			$fill_form_cols[] = $fill_name;
+		} else {
+			$fill_form_free[] = $fill_name;
+		}
+	}
+}
+$fill_named_forms = array_values( array_filter( WPCPM_People_Fill::COLUMNS['feedback'], static function ( $field ) { return 1 === preg_match( '/^f[1-4]_/', $field ); }, ARRAY_FILTER_USE_KEY ) );
+ck( 'every choice, rating and consent question of the four forms, and each form\'s mentor, is a Feedback column the fill names', not_offered( $fill_form_cols, $fill_feed_cols ), array() );
+ck( 'and the fill names no other answer of the four forms', array_values( array_diff( $fill_named_forms, $fill_form_cols ) ), array() );
+ck( 'every free text question of the four forms is HELD, and none is named', array( not_offered( $fill_form_free, WPCPM_People_Fill::HELD['feedback'] ), array_values( array_intersect( $fill_form_free, $fill_feed_cols ) ) ), array( array(), array() ) );
+ck( 'the 50-hour and the older forms\' answers the fill names are choices and ratings', array_values( array_unique( array_map( static function ( $name ) use ( $fill_feed_types ) { return $fill_feed_types[ $name ] ?? ''; }, array_values( array_filter( WPCPM_People_Fill::COLUMNS['feedback'], static function ( $field ) { return 1 === preg_match( '/^(f50h|older)_/', $field ); }, ARRAY_FILTER_USE_KEY ) ) ) ) ), array( 'singleSelect', 'rating' ) );
+
+// The allowed choices of the 50-hour and the older forms' selects (section 11 of the plan, the review of
+// A14b): the fixture's own choices in its order, without the labels that stand for values typed into a
+// select by mistake ("Address <n>", "Free text answer <n>", item 7).
+$fill_typed   = static function ( $choice ) {
+	return 1 === preg_match( '/^(Address|Free text answer) \d+$/', (string) $choice );
+};
+$fill_other   = ( new ReflectionClass( 'WPCPM_People_Fill' ) )->hasConstant( 'OTHER_CHOICES' ) ? ( new ReflectionClassConstant( 'WPCPM_People_Fill', 'OTHER_CHOICES' ) )->getValue() : array();
+$fill_choices = (array) ( $feedback['choices'] ?? array() );
+$fill_selects = array_values( array_filter( WPCPM_People_Fill::COLUMNS['feedback'], static function ( $field ) { return 1 === preg_match( '/^(f50h|older)_/', $field ); }, ARRAY_FILTER_USE_KEY ) );
+$fill_selects = array_values( array_filter( $fill_selects, static function ( $name ) use ( $fill_feed_types ) { return 'singleSelect' === ( $fill_feed_types[ $name ] ?? '' ); } ) );
+ck( 'the fill holds an allowed list for each select of the 50-hour and the older forms, and no other', array_keys( $fill_other ), $fill_selects );
+$fill_want = array();
+foreach ( $fill_selects as $fill_name ) {
+	$fill_want[ $fill_name ] = array_values( array_filter( (array) ( $fill_choices[ $fill_name ] ?? array() ), static function ( $c ) use ( $fill_typed ) { return ! $fill_typed( $c ); } ) );
+}
+ck( 'each is the fixture\'s choices in its order, the typed labels left out', $fill_other, $fill_want );
+ck( 'and no typed label is among them', array_values( array_filter( array_merge( array(), ...array_values( $fill_other ?: array( array() ) ) ), $fill_typed ) ), array() );
+ck( 'the fixture marks three typed values, in "Interaction with mentor post-website" and the two F3 "How likely" questions', array_keys( array_filter( $fill_choices, static function ( $list ) use ( $fill_typed ) { return ! empty( array_filter( (array) $list, $fill_typed ) ); } ) ), array( 'Interaction with mentor post-website', 'F3 - How likely are you to recommend WP Credits to another student?', 'F3 - How likely are you to keep contributing to WordPress?' ) );
+foreach ( WPCPM_Student_Feedback::forms() as $fill_form ) {
+	foreach ( $fill_form['fields'] as $fill_name => $fill_spec ) {
+		if ( 'select' === $fill_spec['type'] && ! empty( array_filter( $fill_spec['choices'], $fill_typed ) ) ) {
+			ck( "a form's own choices hold no typed label: $fill_name", false, true );
+		}
+	}
+}
+
+// Mentors: Active and Inactive rows become mentor records (decision 13); the only free text answer the
+// fill reads is "Anything else" (section 11, item 27).
+$fill_ment_types = (array) ( fixture( 'mentors-table-fields.json' )['types'] ?? array() );
+ck( 'the Mentors Status offers Active and Inactive, the two that make a mentor record', array_values( array_intersect( array( 'Active', 'Inactive' ), (array) ( fixture( 'mentors-table-fields.json' )['choices']['Status'] ?? array() ) ) ), array( 'Active', 'Inactive' ) );
+ck( 'and the only long text Mentors column the fill names is "Anything else"', array_values( array_filter( WPCPM_People_Fill::COLUMNS['mentors'], static function ( $name ) use ( $fill_ment_types ) { return in_array( $fill_ment_types[ $name ] ?? '', array( 'multilineText', 'richText' ), true ); } ) ), array( "Anything else you\xE2\x80\x99d like us to know?" ) );
+
+$fill_code_named = array();
+foreach ( WPCPM_People_Fill::COLUMNS as $fill_columns ) {
+	foreach ( $fill_columns as $fill_column ) {
+		if ( 0 === stripos( $fill_column, WPCPM_People_Fill::CODE_PREFIX ) ) {
+			$fill_code_named[] = $fill_column;
+		}
+	}
+}
+
+ck( 'no column of COLUMNS starts with CODE_PREFIX, in any case', $fill_code_named, array() );
+ck( 'the reports fixture has exactly three columns that do, in the two spellings', count( array_filter( $rep_fields, static function ( $name ) { return 0 === stripos( $name, WPCPM_People_Fill::CODE_PREFIX ); } ) ), 3 );
 
 /* ---- the settings defaults agree with the base -------------------------- */
 
@@ -745,16 +880,64 @@ ck( 'the shape takes the invented handles and refuses the rest', array(
 // Every fixture, not the seed alone: the sweep rewrote a choice list in
 // students-table-fields.json too, and a refresh of one file on its own must not put a real
 // address back on the mirror with nothing to notice it. The refused-name walk above already
-// reads bin/fixtures/ as part of bin/.
-$with_address = array();
+// reads bin/fixtures/ as part of bin/. Every file at any depth, a folder of fixtures such as
+// guides/ among them, each named by its path under bin/fixtures/.
+/**
+ * The files under a folder, at any depth, that hold an address of any kind.
+ *
+ * @param string $root The folder.
+ * @return string[] Each file's path under the folder, in byte order.
+ */
+function fixtures_with_address( $root ) {
+	$found = array();
 
-foreach ( glob( __DIR__ . '/fixtures/*' ) as $fixture_file ) {
-	if ( preg_match( '/[A-Za-z0-9._%+-]*@[A-Za-z0-9-]+\.[A-Za-z]{2,}/', (string) file_get_contents( $fixture_file ) ) ) {
-		$with_address[] = basename( $fixture_file );
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $root, FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+		if ( $file->isFile() && preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', (string) file_get_contents( $file->getPathname() ) ) ) {
+			$found[] = substr( $file->getPathname(), strlen( rtrim( $root, '/' ) ) + 1 );
+		}
 	}
+
+	sort( $found, SORT_STRING );
+
+	return $found;
 }
 
-ck( 'no fixture holds an address of any kind', $with_address, array() );
+// A bare at-sign with a domain ("your username followed by @chat.example.test") names no one, so it is no
+// address: the pattern asks for a local part, as the public repository's guard does, and is the one
+// bin/test-handbook.php uses.
+ck( 'no fixture holds an address, in a folder of fixtures too', fixtures_with_address( __DIR__ . '/fixtures' ), array() );
+
+// The walk's rule, on a folder this run makes and removes, whatever the checks answer.
+$address_probe = sys_get_temp_dir() . '/wpcpm-test-fixtures-addresses-' . getmypid();
+
+/**
+ * Remove a folder and everything in it.
+ *
+ * @param string $dir The folder.
+ */
+function fixtures_probe_remove( $dir ) {
+	if ( ! is_dir( $dir ) ) {
+		return;
+	}
+
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST ) as $file ) {
+		$file->isDir() ? rmdir( $file->getPathname() ) : unlink( $file->getPathname() );
+	}
+
+	rmdir( $dir );
+}
+
+fixtures_probe_remove( $address_probe );
+register_shutdown_function( 'fixtures_probe_remove', $address_probe );
+mkdir( $address_probe . '/empty', 0700, true );
+ck( 'a folder with no file holds no address', fixtures_with_address( $address_probe . '/empty' ), array() );
+mkdir( $address_probe . '/tree/one/two', 0700, true );
+file_put_contents( $address_probe . '/tree/one/two/deep.json', '{"email": "ada@example.org"}' );
+file_put_contents( $address_probe . '/tree/one/bare.json', '{"help": "your username followed by @chat.example.test"}' );
+ck( 'a file two folders deep holding an address is found, named by its path under the folder', fixtures_with_address( $address_probe . '/tree' ), array( 'one/two/deep.json' ) );
+unlink( $address_probe . '/tree/one/two/deep.json' );
+ck( 'and an at-sign with a domain and no local part is not found', fixtures_with_address( $address_probe . '/tree' ), array() );
+fixtures_probe_remove( $address_probe );
 
 // Learn names the account that wrote each module of a course, as `teacherId` beside a `teacher`
 // name field, and the Designer course's structure was captured whole and quoted whole in its
@@ -775,6 +958,20 @@ ck( 'and it says what it is, and how to make it again', array(
 	false !== strpos( (string) $seed['_comment'], 'bin/anonymize-fixtures.php' ),
 	false !== strpos( (string) $seed['_comment'], 'no real record' ),
 ), array( true, true, true ) );
+
+ck( 'without the privacy tools the held fields stay out of every read', WPCPM_People_Fill::held_on(), false );
+foreach ( WPCPM_People_Fill::TABLES as $table => $setting ) {
+	ck( 'without the privacy tools no held column is requested from ' . $table, array_values( array_intersect( WPCPM_People_Fill::read_fields( $table ), WPCPM_People_Fill::HELD[ $table ] ) ), array() );
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-privacy.php';
+ck( 'loading the privacy tools enables held fields', WPCPM_People_Fill::held_on(), true );
+foreach ( WPCPM_People_Fill::TABLES as $table => $setting ) {
+	$extra = 'students' === $table ? array( 'Accessibility needs' ) : ( 'feedback' === $table ? WPCPM_People_Fill::HELD['feedback'] : array() );
+	$fields = WPCPM_People_Fill::read_fields( $table );
+	ck( 'with the privacy tools the permitted held columns are requested from ' . $table, array_values( array_intersect( $fields, WPCPM_People_Fill::HELD[ $table ] ) ), $extra );
+	ck( 'every requested column exists in ' . $table, not_offered( $fields, $fill_fixtures[ $table ] ), array() );
+	ck( 'every requested column is unique in ' . $table, count( $fields ), count( array_unique( $fields ) ) );
+}
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -83,6 +83,27 @@ final class WPCPM_Form_Guard {
 	 */
 	const MAIL_PER_DAY = 200;
 
+	/**
+	 * Acknowledgements one address is sent in a day, across every public form.
+	 *
+	 * The forms' own allowances count what each form sends; this one counts what one address
+	 * receives, so the forms together cannot be used to fill one inbox. Counted on a hash of the
+	 * address (`recipient_key()`), never the address itself.
+	 */
+	const MAIL_PER_RECIPIENT = 3;
+
+	/**
+	 * Acknowledgements an Administrator's resend sends in a day, on a key of its own.
+	 *
+	 * Apart from the form's allowance, so a day on which the form's is spent still lets an
+	 * Administrator send an applicant the link that confirms the address; and apart from the
+	 * address's, since an Administrator's press is not a stranger's.
+	 */
+	const MANAGER_MAIL_PER_DAY = 50;
+
+	/** What a form's mail key gains to become the key of an Administrator's resend. */
+	const MANAGER_SUFFIX = '-manager';
+
 	/** How many links across the free text before the row is held for a human. */
 	const MAX_LINKS = 3;
 
@@ -714,12 +735,72 @@ final class WPCPM_Form_Guard {
 	 * the caller records why, so the queue shows a manager that this applicant is waiting on a
 	 * message the site declined to send.
 	 *
-	 * @param string $key   The form's own mail key, e.g. `apply-mail`.
-	 * @param int    $limit Messages a day admits.
+	 * Given the address the message goes to, the address's own allowance is claimed first
+	 * (`MAIL_PER_RECIPIENT` a day across every form), and given back when the form's claim then
+	 * fails, so a form's spent day takes nothing of what the address may still receive. With no
+	 * address the claim is the form's key alone. An Administrator's resend passes none, and
+	 * claims its own key (`manager_key()`).
+	 *
+	 * @param string $key       The form's own mail key, e.g. `apply-mail`.
+	 * @param int    $limit     Messages a day admits.
+	 * @param string $recipient The address the message goes to, or '' to count the form alone.
 	 * @return bool Whether the claim was counted.
 	 */
-	public static function claim_mail( $key, $limit = self::MAIL_PER_DAY ) {
-		return WPCPM_Ceiling::claim( (string) $key, (int) $limit, DAY_IN_SECONDS );
+	public static function claim_mail( $key, $limit = self::MAIL_PER_DAY, $recipient = '' ) {
+		$to = '' !== trim( (string) $recipient ) ? self::recipient_key( $recipient ) : '';
+
+		if ( '' !== $to && ! WPCPM_Ceiling::claim( $to, self::MAIL_PER_RECIPIENT, DAY_IN_SECONDS ) ) {
+			return false;
+		}
+
+		if ( WPCPM_Ceiling::claim( (string) $key, (int) $limit, DAY_IN_SECONDS ) ) {
+			return true;
+		}
+
+		if ( '' !== $to ) {
+			WPCPM_Ceiling::release( $to, DAY_IN_SECONDS );
+		}
+
+		return false;
+	}
+
+	/**
+	 * The ceiling key of one address's acknowledgements: a hash of the address trimmed and
+	 * lowercased, so the options table holds no address and two spellings of one are one key.
+	 *
+	 * The local part loses everything from its first `+`, so `name+one@example.org` and
+	 * `name@example.org` share one allowance; a local part that begins with `+` is kept whole.
+	 * Nothing else is changed, and the key is all it is
+	 * changed for: the message still goes to the address as typed.
+	 *
+	 * @param string $recipient An email address.
+	 * @return string
+	 */
+	public static function recipient_key( $recipient ) {
+		$address = strtolower( trim( (string) $recipient ) );
+		$at      = strrpos( $address, '@' );
+
+		if ( false !== $at ) {
+			$local = substr( $address, 0, $at );
+			$plus  = strpos( $local, '+' );
+
+			// A local part that is all tag keeps the address whole, or every such address at one host would share one key.
+			if ( false !== $plus && $plus > 0 ) {
+				$address = substr( $local, 0, $plus ) . substr( $address, $at );
+			}
+		}
+
+		return WPCPM_Ceiling::key( 'mail-to', wp_hash( $address ) );
+	}
+
+	/**
+	 * The key an Administrator's resend claims: the form's mail key with `MANAGER_SUFFIX`.
+	 *
+	 * @param string $key The form's own mail key, e.g. `apply-mail`.
+	 * @return string
+	 */
+	public static function manager_key( $key ) {
+		return (string) $key . self::MANAGER_SUFFIX;
 	}
 
 	/*

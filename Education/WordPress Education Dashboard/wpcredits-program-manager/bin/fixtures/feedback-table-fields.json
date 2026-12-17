@@ -1,7 +1,7 @@
 {
-	"_comment": "Field names and select choices of the Airtable 'Feedback' table (tblx3TH6fp4edQJDm), read from the base's metadata API. bin/test-feedback.php carries its own copy of the columns the four surveys write; this file is the whole table, so the two report-permission columns the Institutions module reads are checked against it by bin/test-fixtures.php. Several strings are load-bearing and look like typos: 'F50H- If yes or maybe: Which would interest you most? ' ends in a space, 'Mentor support - What was most helpful  and what could be improved' has two spaces before 'and', 'F1- Overall experience so far' and 'F1- How confident do you feel contributing?' have no space before the hyphen, 'F1* - ...' and 'F2* - ...' carry an asterisk, and 'Rate your mentor’s support' uses a right single quotation mark (U+2019). The two 'F3 - Report: ...' columns were created on 2026-09-02 for the Institutions module (design spec section 10) and are the last two in the base's own order. 'Course' is the column that says which program a row belongs to; the plugin fills it from the student's program. `create_records()` does not send `typecast`, so a choice spelled any other way is a 422 for the whole record. The coverage figures quote docs/specs/2026-09-02-institutions-module-design.md section 3: 834 rows, 'Institution' linked on all of them, the proud-of answer filled on 289, and the two older permission columns ('F3 - May we share a quote ...' and 'F3 - Yes, you can contact me ...') empty on every row. Refresh the field list with a metadata read when the table changes; the coverage figures need a read of the rows.",
+	"_comment": "Field names, types and select choices of the Airtable 'Feedback' table (tblx3TH6fp4edQJDm), read from the base's metadata API on 2026-11-26: every name byte for byte (kept in byte order), every field's type, and every select's choices in the base's order. bin/test-feedback.php carries its own copy of the columns the four surveys write; this file is the whole table, so the two report-permission columns the Institutions module reads are checked against it by bin/test-fixtures.php. Several strings are load-bearing and look like typos: 'F50H- If yes or maybe: Which would interest you most? ' ends in a space, 'Mentor support - What was most helpful  and what could be improved' has two spaces before 'and', 'F1- Overall experience so far' and 'F1- How confident do you feel contributing?' have no space before the hyphen, 'F1* - ...' and 'F2* - ...' carry an asterisk, and 'Rate your mentor’s support' uses a right single quotation mark (U+2019). The two 'F3 - Report: ...' columns were created on 2026-09-02 for the Institutions module (design spec section 10) and are the last two in the base's own order. 'Course' is the column that says which program a row belongs to; the plugin fills it from the student's program, and the track named after a school reads 'Institution track' there, as in every fixture. Three choices are labels standing for values typed into a select by mistake: 'Address 1' in each of the two 'F3 - How likely ...' columns, and 'Free text answer 1' in 'Interaction with mentor post-website'; no choice is left out. `create_records()` does not send `typecast`, so a choice spelled any other way is a 422 for the whole record. The coverage figures were not refreshed by this read: they quote docs/specs/2026-09-02-institutions-module-design.md section 3: 834 rows, 'Institution' linked on all of them, the proud-of answer filled on 289, and the two older permission columns ('F3 - May we share a quote ...' and 'F3 - Yes, you can contact me ...') empty on every row. Refresh the field list with a metadata read when the table changes; the coverage figures need a read of the rows.",
 	"feedback_table": "tblx3TH6fp4edQJDm",
-	"read": "2026-09-02",
+	"read": "2026-11-26",
 	"fields": [
 		"Additional resources, guidance, or support that would make you feel more effective",
 		"Course",
@@ -72,7 +72,106 @@
 		"Course": [
 			"In Sensei",
 			"In Sensei 50h",
-			"Developer Track"
+			"Developer Track",
+			"Designer Track",
+			"Translator Track",
+			"Foundations Track",
+			"Intro to Contribution",
+			"Institution track",
+			"Social Impact"
+		],
+		"F1 - How clear was choosing your contribution and project?": [
+			"Very clear",
+			"Clear enough",
+			"Neutral",
+			"Somewhat unclear",
+			"Very unclear"
+		],
+		"Interaction with mentor pre-website": [
+			"Daily",
+			"A few times per week",
+			"Less than once per week",
+			"Once per week"
+		],
+		"How confident do you feel contributing": [
+			"Confident",
+			"Neutral",
+			"Very confident",
+			"Not very confident",
+			"A few times per week",
+			"Not confident at all"
+		],
+		"Interaction with mentor post-website": [
+			"A few times per week",
+			"Once per week",
+			"Daily",
+			"Less than once per week",
+			"Free text answer 1"
+		],
+		"Rate your mentor’s support": [
+			"Excellent",
+			"Good",
+			"Needs improvement",
+			"Neutral",
+			"Poor",
+			"Confident"
+		],
+		"F3 - How likely are you to recommend WP Credits to another student?": [
+			"Unlikely",
+			"Neither likely nor unlikely",
+			"Likely",
+			"Address 1"
+		],
+		"F3 - How likely are you to keep contributing to WordPress?": [
+			"Unlikely",
+			"Neither likely nor unlikely",
+			"Likely",
+			"Address 1"
+		],
+		"F1 - Are the course materials available in a language you are comfortable working in?": [
+			"Yes",
+			"Partly",
+			"No"
+		],
+		"F2 - Do the required hours feel achievable?": [
+			"Yes",
+			"Unsure",
+			"No"
+		],
+		"F4 - How far did you get?": [
+			"Never started",
+			"Started the course",
+			"Chose a contribution",
+			"Started contributing"
+		],
+		"F4 - What stopped you?": [
+			"Did not know where to start",
+			"No time",
+			"Not what I expected",
+			"Not enough support",
+			"Not relevant to my studies",
+			"Technical problems",
+			"Other"
+		],
+		"F4 - Would you consider coming back?": [
+			"Yes",
+			"No",
+			"Maybe"
+		],
+		"F50H - Did the 50 hours feel achievable in the time you had?": [
+			"Yes",
+			"Unsure",
+			"No"
+		],
+		"F50H - Did the single guided project feel like the right amount of work?": [
+			"Too little",
+			"About right",
+			"Too much"
+		],
+		"F50H - Would a version of this course that prepares you for a professional certification or micro-credential be valuable to you?": [
+			"Yes",
+			"Maybe",
+			"No"
 		],
 		"F3 - Report: my institution may list me in its semester report": [
 			"Yes, with my name",
@@ -86,13 +185,70 @@
 		]
 	},
 	"types": {
+		"Additional resources, guidance, or support that would make you feel more effective": "multilineText",
 		"Course": "singleSelect",
 		"Email": "email",
+		"F1 - Are the course materials available in a language you are comfortable working in?": "singleSelect",
+		"F1 - How clear was choosing your contribution and project?": "singleSelect",
+		"F1 - How easy was it to get started?": "rating",
+		"F1 - How well is your mentor's support helping you make progress?": "rating",
+		"F1 - Mentor": "multipleRecordLinks",
+		"F1 - What helped you most in getting started?": "multilineText",
+		"F1 - What was hardest or most confusing?": "multilineText",
+		"F1* - What specifically slowed you down or was unclear?": "multilineText",
+		"F1- How confident do you feel contributing?": "rating",
+		"F1- Overall experience so far": "rating",
+		"F2 - Do the required hours feel achievable?": "singleSelect",
+		"F2 - Do you feel part of the WordPress community?": "rating",
+		"F2 - How confident do you feel contributing?": "rating",
+		"F2 - How well is your mentor's support helping you make progress?": "rating",
+		"F2 - Mentor": "multipleRecordLinks",
+		"F2 - Overall experience so far": "rating",
+		"F2 - What could your mentor's support do better?": "multilineText",
+		"F2 - What is making you feel part of the community, or what is missing?": "multilineText",
+		"F2 - What was most helpful about your mentor's support?": "multilineText",
+		"F2* - What is making the hours hard to reach?": "multilineText",
+		"F3 - Do you feel part of the WordPress community?": "rating",
+		"F3 - How confident do you feel contributing?": "rating",
+		"F3 - How impactful do you feel your contributions were?": "rating",
+		"F3 - How likely are you to keep contributing to WordPress?": "singleSelect",
+		"F3 - How likely are you to recommend WP Credits to another student?": "singleSelect",
+		"F3 - How much did your mentor influence your intention to keep contributing to WordPress after the program?": "rating",
+		"F3 - How well is your mentor's support helping you make progress?": "rating",
+		"F3 - May we share a quote about your experience publicly? If so, please share your thoughts below": "multilineText",
+		"F3 - Mentor": "multipleRecordLinks",
+		"F3 - New skills, knowledge or experiences you gained": "multilineText",
 		"F3 - One example of a contribution you are proud of": "multilineText",
+		"F3 - One main change that would improve the program": "multilineText",
+		"F3 - Overall experience so far": "rating",
 		"F3 - Report: my institution may list me in its semester report": "singleSelect",
 		"F3 - Report: my institution may quote my feedback in its semester report": "singleSelect",
+		"F3 - What made you feel part of the community, or what was missing?": "multilineText",
+		"F3 - What would have made you more likely to recommend?": "multilineText",
+		"F3 - What would make you keep contributing?": "multilineText",
+		"F3 - Yes, you can contact me about WordPress events, learning and skill building opportunities, and career opportunities.": "checkbox",
+		"F4 - How far did you get?": "singleSelect",
+		"F4 - What could we have done differently?": "multilineText",
+		"F4 - What stopped you?": "singleSelect",
+		"F4 - Would you consider coming back?": "singleSelect",
+		"F50H - Did the 50 hours feel achievable in the time you had?": "singleSelect",
+		"F50H - Did the single guided project feel like the right amount of work?": "singleSelect",
+		"F50H - How relevant was what you did to what you study?": "rating",
+		"F50H - Would a version of this course that prepares you for a professional certification or micro-credential be valuable to you?": "singleSelect",
+		"F50H- If yes or maybe: Which would interest you most? ": "multilineText",
+		"How confident do you feel contributing": "singleSelect",
+		"How to make onboarding smoother": "multilineText",
 		"Institution": "multipleRecordLinks",
-		"Students": "multipleRecordLinks"
+		"Interaction with mentor post-website": "singleSelect",
+		"Interaction with mentor pre-website": "singleSelect",
+		"Mentor support - What was most helpful  and what could be improved": "multilineText",
+		"Name": "singleLineText",
+		"Project/website progress satisfaction": "rating",
+		"Rate your mentor’s support": "singleSelect",
+		"Review": "richText",
+		"Students": "multipleRecordLinks",
+		"Why not likely keep participating?": "multilineText",
+		"Why not likely recommend?": "multilineText"
 	},
 	"coverage": {
 		"record_count": 834,

@@ -1312,5 +1312,76 @@ scenario(
 	}
 );
 
+/* ---- The mark a yes leaves on the form, for the server's own question (Scan release 2). ---- */
+
+// What a form will post as the mark: the values of its inputs named wpcpm_confirmed, in order.
+const marks = ( form ) => form.querySelectorAll( 'input[name="wpcpm_confirmed"]' ).map( ( input ) => [ input.getAttribute( 'type' ), input.getAttribute( 'value' ) ] );
+
+scenario( 'a yes to the question adds the mark the server reads, a hidden wpcpm_confirmed of 1', { prevented: false, marks: [ [ 'hidden', '1' ] ] }, () => {
+	const form = mk( 'form', { 'data-wpcpm-once': '', 'data-wpcpm-busy': 'Deleting' } );
+	const button = mk( 'button', { type: 'submit', 'data-wpcpm-confirm': 'Delete for good?' } );
+
+	form.add( button );
+	load( FORMS );
+
+	return { prevented: submit( form, button ).defaultPrevented, marks: marks( form ) };
+} );
+
+scenario( 'a No adds no mark, and posts nothing', { prevented: true, marks: [] }, () => {
+	const form = mk( 'form', { 'data-wpcpm-confirm': 'Delete for good?' } );
+	const button = mk( 'button', { type: 'submit' } );
+
+	form.add( button );
+
+	const { state } = load( FORMS );
+
+	state.answer = false;
+
+	return { prevented: submit( form, button ).defaultPrevented, marks: marks( form ) };
+} );
+
+scenario( 'a press with no question adds no mark: the server asks for it', { asked: 0, marks: [] }, () => {
+	const form = mk( 'form', {} );
+	const pause = mk( 'button', { type: 'submit', name: 'wpcpm_state', value: 'paused' } );
+	const end = mk( 'button', { type: 'submit', name: 'wpcpm_state', value: 'ended', 'data-wpcpm-confirm': 'End this offer for good?' } );
+
+	form.add( pause, end );
+
+	const { log } = load( FORMS );
+
+	submit( form, pause );
+
+	return { asked: log.confirms.length, marks: marks( form ) };
+} );
+
+scenario( 'a form answered yes twice, as after a No and a second press, holds one mark', { asked: 3, marks: [ [ 'hidden', '1' ] ] }, () => {
+	const form = mk( 'form', { 'data-wpcpm-confirm': 'Remove?' } );
+	const button = mk( 'button', { type: 'submit' } );
+
+	form.add( button );
+
+	const { log, state } = load( FORMS );
+
+	state.answer = false;
+	submit( form, button );
+	state.answer = true;
+	submit( form, button );
+	submit( form, button );
+
+	return { asked: log.confirms.length, marks: marks( form ) };
+} );
+
+scenario( 'a marked button outside its form, by the form attribute, leaves the mark in the form it posts', { marks: [ [ 'hidden', '1' ] ], outside: 0 }, () => {
+	const form = mk( 'form', { id: 'wpcpm-not-renewal', 'data-wpcpm-confirm': 'Say that no report is owed?' } );
+	const wrap = mk( 'div', {} );
+	const button = mk( 'button', { type: 'submit', form: 'wpcpm-not-renewal' } );
+
+	wrap.add( button );
+	load( FORMS );
+	submit( form, button );
+
+	return { marks: marks( form ), outside: wrap.querySelectorAll( 'input[name="wpcpm_confirmed"]' ).length };
+} );
+
 console.log( '\n' + ran + ' scenarios, ' + failed + ' differ' );
 process.exit( failed ? 1 : 0 );

@@ -40,10 +40,15 @@ class WP_Query {
 	public function set_404() { $this->is_404 = true; }
 }
 class WP_REST_Request {
-	private $route;
-	public function __construct( $route ) { $this->route = $route; }
+	private $route, $params;
+	public function __construct( $route, $params = array() ) { $this->route = $route; $this->params = $params; }
 	public function get_route() { return $this->route; }
+	public function get_param( $k ) { return isset( $this->params[ $k ] ) ? $this->params[ $k ] : null; }
 }
+class WP_REST_Controller {}
+class WP_REST_Users_Controller extends WP_REST_Controller {}
+class Example_Users_Controller extends WP_REST_Users_Controller {}
+class WP_REST_Posts_Controller extends WP_REST_Controller {}
 class WPCPM_Roles { const CAP_MANAGE = 'wpcpm_manage_program'; }
 class WPCPM_Mentor_Calls { const POST_TYPE = 'wpcpm_mentor_call'; }
 class WPCPM_Mentor_Notes { const POST_TYPE = 'wpcpm_mentor_note'; }
@@ -51,6 +56,10 @@ class WPCPM_Institution_Audit { const POST_TYPE = 'wpcpm_audit_entry'; }
 class WPCPM_Institution_Record { const POST_TYPE = 'wpcpm_inst_record'; }
 class WPCPM_Institution_Talk_Notes { const POST_TYPE = 'wpcpm_inst_note'; }
 class WPCPM_Institution_Leads { const POST_TYPE = 'wpcpm_inst_lead'; }
+class WPCPM_Mentor_Records { const POST_TYPE = 'wpcpm_mentor_rec'; }
+class WPCPM_Person_Notes { const POST_TYPE = 'wpcpm_person_note'; }
+class WPCPM_Enrollments { const POST_TYPE = 'wpcpm_enrollment'; public static function find_by_key( $key, $with_removed = false ) { return 0; } }
+class WPCPM_Grad_Snapshots { const POST_TYPE = 'wpcpm_grad_snapshot'; }
 class FakeDB {
 	public $posts = 'wp_posts';
 	public $updates = array();
@@ -145,6 +154,91 @@ $GLOBALS['manage'] = false;
 ck( 'other routes pass through untouched', WPCPM_Privacy_Guard::refuse_user_routes( null, null, new WP_REST_Request( '/wp/v2/posts' ) ), null );
 ck( 'and a result already decided is left alone', WPCPM_Privacy_Guard::refuse_user_routes( 'decided', null, new WP_REST_Request( '/wp/v2/users' ) ), 'decided' );
 
+echo "\n=== The users routes, compared as core matches them ===\n";
+
+$route_answer = function ( $route ) {
+	$r = WPCPM_Privacy_Guard::refuse_user_routes( null, null, new WP_REST_Request( $route ) );
+	return $r instanceof WP_Error ? array( $r->get_error_code(), $r->get_error_message(), $r->get_error_data()['status'] ) : $r;
+};
+$refusal = function ( $status ) {
+	return array( 'rest_forbidden', 'Sorry, you are not allowed to list users on this site.', $status );
+};
+
+foreach ( array( 0 => 401, 7 => 403 ) as $who => $status ) {
+	$GLOBALS['uid'] = $who;
+	$label          = $who ? 'a signed-in person without the manage capability' : 'a visitor';
+	foreach ( array( '/wp/v2/Users', '/WP/V2/USERS', '/Wp/v2/users/8', '/wp/v2/USERS/8/application-passwords' ) as $route ) {
+		ck( "$route is refused to $label, with the same answer", $route_answer( $route ), $refusal( $status ) );
+	}
+}
+$GLOBALS['uid'] = 0;
+ck( 'a visitor asking for /wp/v2/USERS/me is refused', $route_answer( '/wp/v2/USERS/me' ), $refusal( 401 ) );
+$GLOBALS['uid'] = 7;
+ck( '/wp/v2/USERS/me is its owner\'s', $route_answer( '/wp/v2/USERS/me' ), null );
+ck( '/WP/V2/USERS/ME too', $route_answer( '/WP/V2/USERS/ME' ), null );
+ck( '/WP/V2/USERS/7 is its owner\'s', $route_answer( '/WP/V2/USERS/7' ), null );
+ck( 'and /Wp/V2/Users/7/application-passwords', $route_answer( '/Wp/V2/Users/7/application-passwords' ), null );
+$GLOBALS['manage'] = true;
+foreach ( array( '/wp/v2/Users', '/WP/V2/USERS', '/Wp/v2/users/8', '/wp/v2/USERS/me' ) as $route ) {
+	ck( "a holder of the manage capability passes $route", $route_answer( $route ), null );
+}
+$GLOBALS['manage'] = false;
+
+echo "\n=== The lower-case routes answer as they did ===\n";
+
+$GLOBALS['uid'] = 0;
+ck( 'a visitor: /wp/v2/users', $route_answer( '/wp/v2/users' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/7', $route_answer( '/wp/v2/users/7' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/me', $route_answer( '/wp/v2/users/me' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/users/me/application-passwords', $route_answer( '/wp/v2/users/me/application-passwords' ), $refusal( 401 ) );
+ck( 'a visitor: /wp/v2/usersx is another route', $route_answer( '/wp/v2/usersx' ), null );
+$GLOBALS['uid'] = 7;
+ck( 'signed in: /wp/v2/users', $route_answer( '/wp/v2/users' ), $refusal( 403 ) );
+ck( 'signed in: /wp/v2/users/8', $route_answer( '/wp/v2/users/8' ), $refusal( 403 ) );
+ck( 'signed in: /wp/v2/users/7', $route_answer( '/wp/v2/users/7' ), null );
+ck( 'signed in: /wp/v2/users/me', $route_answer( '/wp/v2/users/me' ), null );
+ck( 'signed in: /wp/v2/users/7/application-passwords', $route_answer( '/wp/v2/users/7/application-passwords' ), null );
+ck( 'signed in: /wp/v2/users/8/application-passwords', $route_answer( '/wp/v2/users/8/application-passwords' ), $refusal( 403 ) );
+ck( 'a posts route passes', $route_answer( '/wp/v2/posts' ), null );
+ck( 'and a plugin route', $route_answer( '/wpcredits/v1/students' ), null );
+
+echo "\n=== The handler WordPress matched decides ===\n";
+
+$handler_answer = function ( $controller, $method, $route, $params = array(), $response = null ) {
+	$handler = array( 'callback' => array( $controller, $method ) );
+	$r       = WPCPM_Privacy_Guard::refuse_user_handler( $response, $handler, new WP_REST_Request( $route, $params ) );
+	return $r instanceof WP_Error ? array( $r->get_error_code(), $r->get_error_message(), $r->get_error_data()['status'] ) : $r;
+};
+$users = new WP_REST_Users_Controller();
+$posts = new WP_REST_Posts_Controller();
+
+foreach ( array( 0 => 401, 7 => 403 ) as $who => $status ) {
+	$GLOBALS['uid'] = $who;
+	$label          = $who ? 'a signed-in person' : 'a visitor';
+	ck( "the users list is refused to $label whatever the route says", $handler_answer( $users, 'get_items', '/anything/at/all' ), $refusal( $status ) );
+	ck( "and somebody else's record, to $label", $handler_answer( $users, 'get_item', '/x', array( 'id' => 8 ) ), $refusal( $status ) );
+	ck( "and a controller that extends the users controller, to $label", $handler_answer( new Example_Users_Controller(), 'get_items', '/elsewhere' ), $refusal( $status ) );
+	ck( "a writer of somebody else's record, to $label", $handler_answer( $users, 'update_item', '/x', array( 'id' => 8 ) ), $refusal( $status ) );
+}
+$GLOBALS['uid'] = 0;
+ck( 'a visitor\'s "current user" is refused', $handler_answer( $users, 'get_current_item', '/x' ), $refusal( 401 ) );
+ck( 'a visitor gets no record by id 0', $handler_answer( $users, 'get_item', '/x', array( 'id' => 0 ) ), $refusal( 401 ) );
+$GLOBALS['uid'] = 7;
+ck( 'the current user\'s own record passes', $handler_answer( $users, 'get_current_item', '/x' ), null );
+ck( 'and a write to it', $handler_answer( $users, 'update_current_item', '/x' ), null );
+ck( 'their record by their own id passes', $handler_answer( $users, 'get_item', '/x', array( 'id' => '7' ) ), null );
+ck( 'and a write to it', $handler_answer( $users, 'update_item', '/x', array( 'id' => 7 ) ), null );
+ck( 'but the list with id=7 in the query is still the list', $handler_answer( $users, 'get_items', '/x', array( 'id' => 7 ) ), $refusal( 403 ) );
+$GLOBALS['manage'] = true;
+ck( 'a holder of the manage capability passes the list', $handler_answer( $users, 'get_items', '/x' ), null );
+ck( 'and somebody else\'s record', $handler_answer( $users, 'get_item', '/x', array( 'id' => 8 ) ), null );
+$GLOBALS['manage'] = false;
+ck( 'a handler of another controller passes', $handler_answer( $posts, 'get_items', '/wp/v2/users' ), null );
+ck( 'a handler that is no method passes', WPCPM_Privacy_Guard::refuse_user_handler( null, array( 'callback' => 'strlen' ), new WP_REST_Request( '/x' ) ), null );
+ck( 'an answer another filter gave goes through', $handler_answer( $users, 'get_items', '/x', array(), 'decided' ), 'decided' );
+ck( 'and the filter is taken on rest_request_before_callbacks', in_array( array( 'rest_request_before_callbacks', 10 ), $GLOBALS['hooks'], true ), true );
+$GLOBALS['uid'] = 7;
+
 echo "\n=== The rows written before the guard are flipped once ===\n";
 
 $GLOBALS['db'] = array(
@@ -156,12 +250,19 @@ $GLOBALS['db'] = array(
 	6 => array( 'type' => 'wpcpm_inst_record', 'status' => 'publish' ),
 	7 => array( 'type' => 'wpcpm_inst_note', 'status' => 'publish' ),
 	8 => array( 'type' => 'wpcpm_inst_lead', 'status' => 'publish' ),
+	9 => array( 'type' => 'wpcpm_mentor_rec', 'status' => 'publish' ),
+	10 => array( 'type' => 'wpcpm_person_note', 'status' => 'publish' ),
+	11 => array( 'type' => 'wpcpm_enrollment', 'status' => 'publish' ),
+	12 => array( 'type' => 'wpcpm_grad_snapshot', 'status' => 'publish' ),
 );
 WPCPM_Privacy_Guard::maybe_upgrade();
 ck( 'the three private types are made private', array( $GLOBALS['db'][1]['status'], $GLOBALS['db'][2]['status'], $GLOBALS['db'][3]['status'] ), array( 'private', 'private', 'private' ) );
 ck( 'and so is the institution record, which names an institution\'s contact and who signs for it', $GLOBALS['db'][6]['status'], 'private' );
 ck( 'and a talks note, which names the people a school talks with (Institutions release 2)', $GLOBALS['db'][7]['status'], 'private' );
 ck( 'and a lead, which names a contact person and an address (Institutions release 2)', $GLOBALS['db'][8]['status'], 'private' );
+ck( 'and a mentor record and a person note, which name a mentor and the people a note is about (People release 1)', array( $GLOBALS['db'][9]['status'], $GLOBALS['db'][10]['status'] ), array( 'private', 'private' ) );
+ck( 'and an enrollment, which names a student and holds their report answers (People release 1)', $GLOBALS['db'][11]['status'], 'private' );
+ck( 'and a graduate\'s snapshot, which names a graduate and the program they finished (People release 2)', $GLOBALS['db'][12]['status'], 'private' );
 ck( 'a real post is not', $GLOBALS['db'][4]['status'], 'publish' );
 ck( 'nor a trashed row', $GLOBALS['db'][5]['status'], 'trash' );
 ck( 'the schema version is recorded', (int) get_option( WPCPM_Privacy_Guard::OPT_VERSION ), WPCPM_Privacy_Guard::SCHEMA_VERSION );
@@ -172,14 +273,15 @@ ck( 'and a second load does nothing', count( $wpdb->updates ), $before );
 echo "\n=== Nothing the plugin keeps about people is published ===\n";
 
 $publish = array();
-foreach ( array( 'class-wpcpm-mentor-calls.php', 'class-wpcpm-mentor-notes.php', 'class-wpcpm-institution-audit.php', 'class-wpcpm-institution-record.php', 'class-wpcpm-institution-talk-notes.php', 'class-wpcpm-institution-leads.php', 'class-wpcpm-group-sessions.php' ) as $file ) {
+foreach ( array( 'class-wpcpm-mentor-calls.php', 'class-wpcpm-mentor-notes.php', 'class-wpcpm-institution-audit.php', 'class-wpcpm-institution-record.php', 'class-wpcpm-institution-talk-notes.php', 'class-wpcpm-institution-leads.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-mentor-records.php', 'class-wpcpm-person-notes.php', 'class-wpcpm-enrollments.php', 'class-wpcpm-grad-snapshots.php' ) as $file ) {
 	$src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/' . $file );
 	if ( preg_match( "/'post_status'\s*=>\s*'publish'/", $src ) ) {
 		$publish[] = $file;
 	}
 }
-ck( 'no call, note, session, audit row, institution record, talks note or lead is inserted as publish', $publish, array() );
-ck( 'the guard names the types it flips', WPCPM_Privacy_Guard::private_post_types(), array( 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_audit_entry', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead' ) );
+ck( 'no call, note, session, audit row, institution record, talks note, lead, mentor record, person note, enrollment or snapshot is inserted as publish', $publish, array() );
+ck( 'the guard names the types it flips', WPCPM_Privacy_Guard::private_post_types(), array( 'wpcpm_mentor_call', 'wpcpm_mentor_note', 'wpcpm_audit_entry', 'wpcpm_inst_record', 'wpcpm_inst_note', 'wpcpm_inst_lead', 'wpcpm_mentor_rec', 'wpcpm_person_note', 'wpcpm_enrollment', 'wpcpm_grad_snapshot' ) );
+ck( 'ten types in all', count( WPCPM_Privacy_Guard::private_post_types() ), 10 );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

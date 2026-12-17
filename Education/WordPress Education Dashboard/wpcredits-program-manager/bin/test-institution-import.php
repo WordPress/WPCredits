@@ -232,11 +232,37 @@ class Fake_Wpdb {
 }
 $GLOBALS['wpdb'] = new Fake_Wpdb();
 
+if ( ! class_exists( 'WPCPM_Institution_Request' ) ) {
+	/**
+	 * The request store, as far as the purge asks it: the request about a list, by the list's batch, with its state
+	 * (`$GLOBALS['held_requests']`), answered as the real `held_for_batch()` answers (bin/test-institution-request.php).
+	 */
+	class WPCPM_Institution_Request {
+		public static function held_for_batch( $batch, $open_only = false ) {
+			$GLOBALS['held_asked_about'][] = (int) $batch;
+			$state = isset( $GLOBALS['held_requests'][ (int) $batch ] ) ? $GLOBALS['held_requests'][ (int) $batch ] : '';
+			return '' !== $state && ( ! $open_only || 'open' === $state ) ? 1 : 0;
+		}
+		public static function settle( $batch, $state ) { $GLOBALS['held_requests'][ (int) $batch ] = (string) $state; }
+	}
+}
+$GLOBALS['held_requests'] = array();
+
 function get_post_time( $format, $gmt = false, $id = 0, $translate = false ) {
 	return isset( $GLOBALS['post_time'][ (int) $id ] ) ? $GLOBALS['post_time'][ (int) $id ] : time();
 }
 function get_posts( $args ) {
+	// The record's enrollments are rows of their stand-in, found as the database would find them.
+	if ( 'wpcpm_enrollment' === $args['post_type'] ) {
+		return WPCPM_Enrollments::query( $args );
+	}
+
 	$out = array();
+
+	// A registration is read as a post, as `WPCPM_Student_Registration::held_for()` reads it.
+	if ( 'wpcpm_stu_reg' === $args['post_type'] ) {
+		$GLOBALS['reads'][] = 'registrations';
+	}
 
 	foreach ( $GLOBALS['posts'] as $id => $post ) {
 		if ( $post->post_type !== $args['post_type'] ) { continue; }
@@ -246,12 +272,22 @@ function get_posts( $args ) {
 			if ( get_post_meta( $id, $clause['key'], true ) !== $clause['value'] ) { $ok = false; break; }
 		}
 
-		if ( $ok ) { $out[] = $id; }
+		if ( $ok ) { $out[] = 'wpcpm_stu_reg' === $args['post_type'] ? $post : $id; }
 	}
 
 	return $out;
 }
 function register_post_type( $type, $args ) { $GLOBALS['registered'][ $type ] = $args; return true; }
+/**
+ * The accounts query, as far as the check asks it: one account's ID and address by its address, nothing of its meta.
+ * Each query is logged whole, its address masked, so two queries can be compared.
+ */
+function get_users( $args ) {
+	$GLOBALS['reads'][]   = 'users';
+	$GLOBALS['queried'][] = array_merge( $args, array( 'search' => '{address}' ) );
+	$address              = strtolower( (string) $args['search'] );
+	return isset( $GLOBALS['accounts'][ $address ] ) ? array( (object) array( 'ID' => $GLOBALS['accounts'][ $address ], 'user_email' => $address ) ) : array();
+}
 function wp_hash( $v ) { return md5( (string) $v ); }
 function sanitize_key( $k ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $k ) ); }
 
@@ -270,6 +306,13 @@ class WP_Error {
 }
 function is_wp_error( $thing ) { return $thing instanceof WP_Error; }
 function get_user_by( $by, $value ) {
+	$GLOBALS['reads'][] = 'account';
+
+	// An account the record's checks name by its own ID; the ladder's accounts are all the first.
+	if ( isset( $GLOBALS['accounts'][ strtolower( (string) $value ) ] ) ) {
+		return (object) array( 'ID' => $GLOBALS['accounts'][ strtolower( (string) $value ) ] );
+	}
+
 	return isset( $GLOBALS['site'][ strtolower( (string) $value ) ] ) ? (object) array( 'ID' => 1 ) : false;
 }
 
@@ -891,12 +934,108 @@ ck( 'a file of two hundred rows fits the day', WPCPM_Institution_Import::claim_r
 ck( 'and so does a second', WPCPM_Institution_Import::claim_rows( $HERE, 200 )['ok'], true );
 // All of them or none: a batch that would cross the line is refused whole, rather than let
 // part way in and stopped in the middle with half a school's term created.
-ck( 'a third that would cross the line is refused whole', WPCPM_Institution_Import::claim_rows( $HERE, 300 )['ok'], false );
+ck( 'a third that would cross the line is refused whole, in the words that say to send fewer, since rows are left', array( WPCPM_Institution_Import::claim_rows( $HERE, 300 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 300 )['problem'] ), array( false, 'rows_today' ) );
 ck( 'the day is untouched by that refusal', WPCPM_Institution_Import::rows_used( $HERE ), 400 );
 ck( 'and what does fit is still allowed', WPCPM_Institution_Import::claim_rows( $HERE, 200 )['ok'], true );
 
 // Once the day is full, a check is refused before a byte is parsed rather than after.
-ck( 'a full day refuses the next check up front', WPCPM_Institution_Import::may_check( $HERE )['problem'], 'rows_today' );
+ck( 'a full day refuses the next check up front, in the words that do not say to send fewer', WPCPM_Institution_Import::may_check( $HERE )['problem'], 'rows_full' );
+ck( 'and so does a list counted on a full day', WPCPM_Institution_Import::claim_rows( $HERE, 1 )['problem'], 'rows_full' );
+
+echo "\n=== Each account has ceilings of its own, beside the school's ===\n";
+
+ck( 'one account has the school\'s numbers, defined from them: five checks an hour and six hundred rows a day', array( WPCPM_Institution_Import::MEMBER_CHECKS_PER_HOUR, WPCPM_Institution_Import::MEMBER_ROWS_PER_DAY, WPCPM_Institution_Import::MEMBER_CHECKS_PER_HOUR === WPCPM_Institution_Import::CHECKS_PER_HOUR, WPCPM_Institution_Import::MEMBER_ROWS_PER_DAY === WPCPM_Institution_Import::ROWS_PER_DAY ), array( 5, 600, true, true ) );
+$source_now = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-institution-import.php' );
+ck( 'and they are the school\'s constants, so they cannot drift', array( false !== strpos( $source_now, 'const MEMBER_CHECKS_PER_HOUR = self::CHECKS_PER_HOUR;' ), false !== strpos( $source_now, 'const MEMBER_ROWS_PER_DAY = self::ROWS_PER_DAY;' ) ), array( true, true ) );
+
+$THIRD = 'recTHIRD00000001';
+
+// What the account's ceiling still does: one account checking for two schools is held to five in all.
+$GLOBALS['opts'] = array();
+$by_one          = array();
+foreach ( array( $HERE, $HERE, $HERE, $ELSEWHERE, $ELSEWHERE, $THIRD ) as $school ) {
+	$by_one[] = WPCPM_Institution_Import::may_check( $school, 21 )['ok'];
+}
+ck( 'an account that checks for two schools is held to five checks an hour in all, and its sixth, at a third school, is refused', array( $by_one, WPCPM_Institution_Import::may_check( $THIRD, 21 )['problem'] ), array( array( true, true, true, true, true, false ), 'member_too_often' ) );
+ck( 'while another member of the first school still passes, to the school\'s five', array( WPCPM_Institution_Import::may_check( $HERE, 22 )['ok'], WPCPM_Institution_Import::may_check( $HERE, 22 )['ok'] ), array( true, true ) );
+ck( 'the school\'s sixth is refused for a third member, whose own place is given back', array( WPCPM_Institution_Import::may_check( $HERE, 23 )['problem'], WPCPM_Ceiling::count( WPCPM_Institution_Import::member_key( 'import-check', 23 ), HOUR_IN_SECONDS ) ), array( 'too_often', 0 ) );
+
+// The school's own ceilings, as they were: five checks an hour whoever asks.
+$GLOBALS['opts'] = array();
+$by_five         = array();
+for ( $i = 1; $i <= 6; $i++ ) {
+	$by_five[] = WPCPM_Institution_Import::may_check( $HERE, 30 + $i )['ok'];
+}
+ck( 'five checks an hour from five members are the school\'s five, and a sixth member is refused', $by_five, array( true, true, true, true, true, false ) );
+
+// One coordinator, one school: a list of three hundred checked, corrected and checked again fits the day.
+$GLOBALS['opts'] = array();
+ck( 'one account at one school checks three hundred rows and the same three hundred again', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'] ), array( true, true ) );
+
+$GLOBALS['opts'] = array();
+ck( 'an account that checks for two schools is held to six hundred rows a day in all', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 1, 21 )['problem'] ), array( true, true, 'member_rows_full' ) );
+ck( 'its next check is refused up front, under the same code for a full day', WPCPM_Institution_Import::may_check( $THIRD, 21 )['problem'], 'member_rows_full' );
+ck( 'and the refused row took nothing of the third school\'s day', WPCPM_Institution_Import::rows_used( $THIRD ), 0 );
+ck( 'an account with rows left is refused a list larger than them, and a list that fits passes', array( WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 250, 24 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 300, 24 )['ok'], WPCPM_Institution_Import::claim_rows( $THIRD, 100, 24 )['problem'], WPCPM_Institution_Import::claim_rows( $THIRD, 50, 24 )['ok'] ), array( true, true, 'member_rows_today', true ) );
+ck( 'the school\'s six hundred still hold over its members, and a list refused by them gives the member\'s rows back', array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 22 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 1, 23 )['problem'], WPCPM_Ceiling::count( WPCPM_Institution_Import::member_key( 'import-rows', 23 ), DAY_IN_SECONDS ), WPCPM_Institution_Import::rows_used( $HERE ) ), array( true, 'rows_full', 0, 600 ) );
+ck( 'with no account named the school\'s ceilings are the only ones, as before', WPCPM_Institution_Import::claim_rows( 'recFOURTH0000001', 400 )['ok'], true );
+
+echo "\n=== A day of many rows that could not be imported is noted in the school's history ===\n";
+
+if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
+	class WPCPM_Institution_Audit {
+		const GROUND_MANAGER = 'manager';
+		const GROUND_MEMBER  = 'member';
+		const EVIDENCE_LIVE  = 'live';
+		public static function record( array $entry ) { $GLOBALS['audit'][] = $entry; return count( $GLOBALS['audit'] ); }
+	}
+}
+
+/** Checked rows: `$blocked` that could not be imported among `$fine` that could, each with a name and an address. */
+function checked_rows( $blocked, $fine = 0 ) {
+	static $n = 0;
+	$rows = array();
+	for ( $i = 0; $i < $blocked + $fine; $i++ ) {
+		++$n;
+		$rows[] = array(
+			'line'           => $i + 2,
+			'name'           => 'Invented Person ' . $n,
+			'email'          => 'person' . $n . '@example.edu',
+			'email_key'      => 'person' . $n . '@example.edu',
+			'verdict'        => $i < $blocked ? WPCPM_Institution_Import::BLOCKED : WPCPM_Institution_Import::OK,
+			'manager_reason' => $i < $blocked ? 'account on this site' : '',
+		);
+	}
+	return $rows;
+}
+
+$GLOBALS['opts']  = array();
+$GLOBALS['audit'] = array();
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 15, 40 ), 'member' );
+WPCPM_Institution_Import::note_unimportable( $HERE, 22, checked_rows( 5 ), 'member' );
+ck( 'twenty rows in a day that could not be imported write nothing; rows that could are not counted', array( WPCPM_Institution_Import::unimportable_today( $HERE ), $GLOBALS['audit'] ), array( 20, array() ) );
+WPCPM_Institution_Import::note_unimportable( $HERE, 22, checked_rows( 1, 3 ), 'member' );
+$noted = $GLOBALS['audit'][0] ?? array();
+ck( 'the twenty-first writes one row to the school\'s history, naming the account whose list passed twenty', array( count( $GLOBALS['audit'] ), $noted['kind'] ?? null, $noted['institution'] ?? null, $noted['actor'] ?? null, $noted['subject'] ?? null, $noted['ground'] ?? null, $noted['data'] ?? null ), array( 1, WPCPM_Institution_Import::LOG_UNIMPORTABLE, $HERE, 22, '22', 'member', array( 'rows' => 21, 'user' => 22 ) ) );
+ck( 'saying how many in the history\'s words', $noted['message'] ?? null, '21 rows of that day\'s lists could not be imported by the time of this check.' );
+$row_text = serialize( $noted );
+ck( 'the row holds no student\'s address and no name', array( strpos( $row_text, '@' ), stripos( $row_text, 'Invented' ), stripos( $row_text, 'example.edu' ) ), array( false, false, false ) );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 30 ), 'member' );
+ck( 'a second list the same day writes no second row, though it is counted', array( count( $GLOBALS['audit'] ), WPCPM_Institution_Import::unimportable_today( $HERE ) ), array( 1, 51 ) );
+WPCPM_Institution_Import::note_unimportable( $ELSEWHERE, 9, checked_rows( 21 ), 'manager' );
+ck( 'another school counts its own, and its row says the Administrator\'s ground it was checked on', array( count( $GLOBALS['audit'] ), $GLOBALS['audit'][1]['institution'] ?? null, $GLOBALS['audit'][1]['ground'] ?? null, $GLOBALS['audit'][1]['data'] ?? null ), array( 2, $ELSEWHERE, 'manager', array( 'rows' => 21, 'user' => 9 ) ) );
+WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 20 ), 'member' );
+$next_day = count( $GLOBALS['audit'] );
+WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 1 ), 'member' );
+ck( 'the next day counts afresh, and writes its own row once it passes twenty', array( $next_day, count( $GLOBALS['audit'] ), $GLOBALS['audit'][2]['data']['rows'] ?? null ), array( 2, 3, 21 ) );
+WPCPM_Ceiling::for_tests( null );
+$GLOBALS['opts']  = array();
+$GLOBALS['audit'] = array();
+WPCPM_Institution_Import::note_unimportable( $THIRD, 21, checked_rows( 40 ), 'member' );
+ck( 'a single list of forty writes the one row at forty, in the same words', array( count( $GLOBALS['audit'] ), $GLOBALS['audit'][0]['data']['rows'] ?? null, $GLOBALS['audit'][0]['message'] ?? null ), array( 1, 40, '40 rows of that day\'s lists could not be imported by the time of this check.' ) );
+$GLOBALS['opts'] = array();
+ck( 'a list with none that could not be imported counts nothing and writes nothing', array( WPCPM_Institution_Import::note_unimportable( $HERE, 21, checked_rows( 0, 25 ), 'member' ), WPCPM_Institution_Import::unimportable_today( $HERE ) ), array( false, 0 ) );
 
 echo "\n=== A list of names is not kept forever ===\n";
 
@@ -949,6 +1088,18 @@ ck( 'and a staged one inside the week', WPCPM_Institution_Import::batch( $new_st
 $creating = aged_batch( $HERE, WPCPM_Institution_Import::STATE_CREATING, 90 );
 WPCPM_Institution_Import::purge_batches();
 ck( 'a batch still creating is never swept, however old', WPCPM_Institution_Import::batch( $creating )['state'], WPCPM_Institution_Import::STATE_CREATING );
+
+// A list that held or failed rows is kept while its request for Administrators is open, whatever its age: its rows are
+// the only place the names and addresses an Administrator writes to the school about are kept. Once the request is
+// closed the list goes by its own clock.
+$held_list = aged_batch( $HERE, WPCPM_Institution_Import::STATE_DONE, 31 );
+$GLOBALS['held_requests'][ $held_list ] = 'open';
+$GLOBALS['held_asked_about'] = array();
+$gone_now = WPCPM_Institution_Import::purge_batches();
+ck( 'the purge asks the request store about the list it would delete and about no younger one', $GLOBALS['held_asked_about'], array( $held_list ) );
+ck( 'a done list settled 31 days ago whose request is open is kept', array( $gone_now, null !== WPCPM_Institution_Import::batch( $held_list ) ), array( 0, true ) );
+WPCPM_Institution_Request::settle( $held_list, 'done' );
+ck( 'once its request is closed as handled, the next purge deletes it', array( WPCPM_Institution_Import::purge_batches(), WPCPM_Institution_Import::batch( $held_list ) ), array( 1, null ) );
 
 echo "\n=== And nothing of it outlives the plugin ===\n";
 
@@ -1027,6 +1178,8 @@ $code = '';
 
 foreach ( token_get_all( $source ) as $token ) {
 	if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+		// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+		$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 		continue;
 	}
 
@@ -1080,6 +1233,502 @@ ck( 'and the method holds no client, no table, no cache', array(
 	false !== strpos( $tutors_body, 'WPCPM_Institution_Tutors::names(' ),
 ), array( true, false, false, false, false, true ) );
 ck( 'the cache the read used to keep is gone from the file', false !== strpos( $source, 'wpcpm_tutors_' ), false );
+
+echo "\n=== With the setting off, the ceilings an account claims are what they were ===\n";
+
+/**
+ * The record and its readers, stood in whole while the suite loads none of them: the enrollments and the mentor
+ * records as rows in memory, found by the queries the check makes; the reader's roster computed from those rows. The
+ * state's words and the registrations' rule are the real classes. Every read is logged in `$GLOBALS['reads']`, so a
+ * check's reads can be compared row for row.
+ */
+if ( ! class_exists( 'WP_Post' ) ) {
+	class WP_Post {
+		public $ID          = 0;
+		public $post_type   = '';
+		public $post_status = '';
+		public $post_author = 0;
+		public $post_title  = '';
+		public function __construct( array $fields = array() ) {
+			foreach ( $fields as $name => $value ) {
+				$this->$name = $value;
+			}
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		const SOURCE_RECORD = 'record';
+		public static $site = false;
+		public static function on_site(): bool { return self::$site; }
+		public static function roster_rows( $institution, $source = '' ): array {
+			$GLOBALS['reads'][] = 'roster';
+			$rows               = array();
+			foreach ( WPCPM_Enrollments::$records as $record ) {
+				// What the real `roster_row()` leaves out: a removed enrollment, one shown to no school (Spam, and
+				// Duplicated, whose state is archived), and one with no Students row that the site did not make.
+				if ( ! empty( $record['removed'] ) || $record['institution'] !== $institution || 'spam' === $record['state'] || 'archived' === $record['state'] ) {
+					continue;
+				}
+				if ( '' === $record['airtable']['students'] && 0 !== strpos( $record['key'], 'enr' ) ) {
+					continue;
+				}
+				$id          = $record['key'];
+				$rows[ $id ] = array(
+					'record_id'   => $id,
+					'name'        => $record['name'],
+					'email'       => $record['email'],
+					'email_key'   => strtolower( $record['email'] ),
+					'status'      => $record['status'],
+					'institution' => $record['institution'],
+					'start'       => $record['start'],
+				);
+			}
+			return $rows;
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
+	class WPCPM_Enrollments {
+		const POST_TYPE        = 'wpcpm_enrollment';
+		const META_EMAIL       = '_wpcpm_enr_email';
+		const META_USERNAME    = '_wpcpm_enr_username';
+		const META_STATE       = '_wpcpm_enr_state';
+		const META_REASON      = '_wpcpm_enr_reason';
+		const META_CURRENT     = '_wpcpm_enr_current';
+		const META_CLOSED_FROM = '_wpcpm_enr_closed_from';
+		const READ_STATUSES    = array( 'private' );
+		public static $records = array();
+		public static function get( $post_id ) { return isset( self::$records[ (int) $post_id ] ) ? self::$records[ (int) $post_id ] : null; }
+		public static function find_by_key( $key ) {
+			foreach ( self::$records as $id => $record ) {
+				if ( $record['key'] === $key && empty( $record['removed'] ) ) {
+					return $id;
+				}
+			}
+			return 0;
+		}
+		public static function current_of( $user_id, $email = '' ) {
+			foreach ( self::$records as $id => $record ) {
+				if ( (int) $user_id > 0 && (int) $record['user_id'] === (int) $user_id && empty( $record['removed'] ) && WPCPM_Enrollment_States::is_current( $record['state'] ) ) {
+					return $id;
+				}
+			}
+			return 0;
+		}
+		/** The posts a query finds, as the database would: values compared without regard to letter case. */
+		public static function query( array $args ) {
+			$GLOBALS['reads'][] = 'enrollments';
+			$found              = array();
+			foreach ( self::$records as $id => $record ) {
+				if ( ! empty( $record['removed'] ) ) {
+					continue;
+				}
+				if ( isset( $args['post__in'] ) && ! in_array( $id, array_map( 'intval', $args['post__in'] ), true ) ) {
+					continue;
+				}
+				if ( isset( $args['author__in'] ) && ! in_array( (int) $record['user_id'], array_map( 'intval', $args['author__in'] ), true ) ) {
+					continue;
+				}
+				if ( isset( $args['meta_query'] ) && ! self::meets( $record, $args['meta_query'] ) ) {
+					continue;
+				}
+				$found[] = $id;
+			}
+			sort( $found );
+			return $found;
+		}
+		private static function meets( array $record, array $query ) {
+			$any     = isset( $query['relation'] ) && 'OR' === $query['relation'];
+			$columns = array( self::META_EMAIL => 'email', self::META_USERNAME => 'username' );
+			foreach ( $query as $name => $clause ) {
+				if ( 'relation' === $name ) {
+					continue;
+				}
+				$have = strtolower( (string) $record[ $columns[ $clause['key'] ] ] );
+				$hit  = in_array( $have, array_map( 'strtolower', (array) $clause['value'] ), true );
+				if ( $hit && $any ) {
+					return true;
+				}
+				if ( ! $hit && ! $any ) {
+					return false;
+				}
+			}
+			return ! $any;
+		}
+	}
+}
+
+if ( ! class_exists( 'WPCPM_Mentor_Records' ) ) {
+	class WPCPM_Mentor_Records {
+		public static $rows = array();
+		public static function all( $state = '' ): array {
+			$GLOBALS['reads'][] = 'mentors';
+			return self::$rows;
+		}
+	}
+}
+
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+}
+
+require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollment-states.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-student-registration.php';
+
+$GLOBALS['reads']    = array();
+$GLOBALS['accounts'] = array();
+
+/** Every ceiling row the options hold, by name, with its count. */
+function ceiling_rows() {
+	$rows = array();
+	foreach ( $GLOBALS['opts'] as $name => $value ) {
+		if ( 0 === strpos( (string) $name, WPCPM_Ceiling::PREFIX ) ) {
+			$rows[ $name ] = is_array( $value ) && isset( $value['count'] ) ? (int) $value['count'] : null;
+		}
+	}
+	ksort( $rows );
+	return $rows;
+}
+
+/** One account's checks and lists at two schools, and every ceiling row they leave, on a clock that does not move. */
+function two_school_recording() {
+	global $HERE, $ELSEWHERE;
+
+	WPCPM_Ceiling::for_tests( static function () { return 1788400000; } );
+	$GLOBALS['opts'] = array();
+	$answers         = array();
+
+	foreach ( array( $HERE, $ELSEWHERE, $HERE, $ELSEWHERE, $HERE, $ELSEWHERE ) as $school ) {
+		$answers[] = WPCPM_Institution_Import::may_check( $school, 21 );
+	}
+
+	$answers[] = WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 );
+	$answers[] = WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 300, 21 );
+	$answers[] = WPCPM_Institution_Import::claim_rows( $ELSEWHERE, 1, 21 );
+	$answers[] = WPCPM_Institution_Import::claim_rows( $HERE, 1, 0 );
+	$answers[] = WPCPM_Institution_Import::may_check( $ELSEWHERE, 21 );
+	$answers[] = WPCPM_Institution_Import::may_check( $ELSEWHERE, 0 );
+
+	$recording = array( $answers, ceiling_rows() );
+	WPCPM_Ceiling::for_tests( null );
+
+	return $recording;
+}
+
+// Taken on the code before the check against the record was written: the answers and every ceiling row they claimed.
+$off_recording = two_school_recording();
+ck( 'with the setting off, an account of two schools claims what it claimed before, row for row', md5( serialize( $off_recording ) ), '453d7941078976846f25931f7ff57c25' );
+ck( 'and reads, refusal by refusal, as before', array( array_map( static function ( $a ) { return $a['problem']; }, $off_recording[0] ), array_values( $off_recording[1] ) ), array( array( '', '', '', '', '', 'member_too_often', '', '', 'member_rows_full', '', 'member_rows_full', '' ), array( 300, 5, 600, 301, 3, 3 ) ) );
+
+echo "\n=== Once the site keeps the record, a list is checked against it ===\n";
+
+/** One enrollment of the record, held by its account or, with `user_id` 0, by its address. */
+function enr( array $fields ) {
+	static $n = 0;
+	++$n;
+	$id = 7000 + $n;
+
+	WPCPM_Enrollments::$records[ $id ] = array_merge(
+		array(
+			'key'         => sprintf( 'enrTEST%010d', $n ),
+			'post_id'     => $id,
+			'user_id'     => 0,
+			'name'        => 'Invented Person ' . $n,
+			'email'       => '',
+			'username'    => '',
+			'state'       => 'enrolled',
+			'status'      => '',
+			'institution' => '',
+			'start'       => '2026-09-07',
+			'airtable'    => array( 'students' => '', 'reports' => '' ),
+			'removed'     => false,
+		),
+		$fields
+	);
+
+	return WPCPM_Enrollments::$records[ $id ];
+}
+
+/** One registration of an address, in a state, queued `$hours_ago`, with the outcome given. */
+function reg( $email, $state, $hours_ago = 0, array $outcome = array() ) {
+	$id = ++$GLOBALS['next_id'];
+
+	$GLOBALS['posts'][ $id ] = new WP_Post( array( 'ID' => $id, 'post_type' => WPCPM_Student_Registration::POST_TYPE, 'post_status' => 'private' ) );
+	update_post_meta( $id, WPCPM_Student_Registration::META_EMAIL, WPCPM_Student_Registration::email_hash( $email ) );
+	update_post_meta( $id, WPCPM_Student_Registration::META_STATE, $state );
+	update_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, time() - $hours_ago * HOUR_IN_SECONDS );
+	update_post_meta( $id, WPCPM_Student_Registration::META_OUTCOME, $outcome );
+
+	return $id;
+}
+
+/** A record with nobody in it, the setting on, the ceilings and the reads unspent. */
+function record_world() {
+	WPCPM_Enrollments::$records  = array();
+	WPCPM_Mentor_Records::$rows  = array();
+	WPCPM_People::$site          = true;
+	$GLOBALS['accounts']         = array();
+	$GLOBALS['site']             = array();
+	$GLOBALS['posts']            = array();
+	$GLOBALS['pmeta']            = array();
+	$GLOBALS['opts']             = array();
+	$GLOBALS['reads']            = array();
+	$GLOBALS['queries']          = array();
+	$GLOBALS['audit']            = array();
+}
+
+/** A list checked against the record, for a school. */
+function on_record( $csv, $school = '' ) {
+	global $HERE, $SETTINGS;
+
+	$rows = WPCPM_Institution_Import::clean_rows( WPCPM_Institution_Import::parse( $csv )['rows'] );
+
+	return WPCPM_Institution_Import::check_against_record( $rows, '' !== $school ? $school : $HERE, $SETTINGS );
+}
+
+/** What a row is: its verdict, what the school is told, the mark and the reason. */
+function judged( array $row ) {
+	return array( $row['verdict'], $row['detail'], isset( $row['held'] ) ? $row['held'] : null, $row['manager_reason'] );
+}
+
+record_world();
+enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.edu', 'institution' => $HERE, 'status' => 'In Sensei', 'start' => '2026-02-01' ) );
+$here_row = on_record( "Name,Email\nŹdźbło Łąkowe,  Zdzblo@Example.EDU \n" );
+ck( 'a row on this school\'s roster, its address typed in another case and with spaces, is already here, with the state\'s one word and the enrollment\'s key', judged( $here_row[0] ), array( 'exists-here', array( 'name' => 'Źdźbło Łąkowe', 'status' => 'Enrolled', 'start' => '2026-02-01', 'record' => 'enrTEST0000000001' ), false, '' ) );
+ck( 'and nothing was asked of Airtable', $GLOBALS['queries'], array() );
+
+record_world();
+enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure@example.edu', 'institution' => $HERE, 'state' => 'dropped_out', 'status' => 'Dropped out' ) );
+$closed_row = on_record( "Name,Email\nPădure Înaltă,padure@example.edu\n" );
+ck( 'a student whose enrollment here is closed is already here, with that state\'s word', array( $closed_row[0]['verdict'], $closed_row[0]['detail']['status'] ), array( 'exists-here', 'Dropped out' ) );
+
+record_world();
+enr( array( 'name' => 'الواحة الخضراء', 'email' => 'oasis@example.edu', 'institution' => $HERE ) );
+$near_row = on_record( "Name,Email\nالواحة  الخضراء,fresh@example.edu\n" );
+ck( 'a name on this roster under another address is a resemblance, as today', judged( $near_row[0] ), array( 'near-name', array( 'near' => 'الواحة الخضراء' ), false, '' ) );
+
+// Each way the site can know a person from outside this school, and a row nobody knows.
+$ELSE_SCHOOL = 'recELSE000000001';
+record_world();
+enr( array( 'email' => 'at-another@example.edu', 'institution' => $ELSE_SCHOOL ) );
+enr( array( 'email' => 'at-none@example.edu', 'state' => 'registered' ) );
+enr( array( 'email' => 'someone@example.org', 'username' => 'padure-example', 'institution' => $ELSE_SCHOOL ) );
+reg( 'waiting@example.edu', WPCPM_Student_Registration::STATE_WAITING, 2 );
+WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntTEST0000000001', 'email' => 'Mentor@Example.org', 'state' => 'inactive' );
+$GLOBALS['accounts']['subscriber@example.edu'] = 41;
+
+$causes = on_record(
+	"Name,Email,Profile\n"
+	. "Invented One,at-another@example.edu,\n"
+	. "Invented Two,at-none@example.edu,\n"
+	. 'Invented Three,pad@example.org,' . chr( 64 ) . "Padure-Example\n"
+	. "Invented Four,waiting@example.edu,\n"
+	. "Invented Five,mentor@example.org,\n"
+	. "Invented Six,subscriber@example.edu,\n"
+	. "Invented Seven,nobody@example.edu,\n"
+);
+ck( 'every row known elsewhere keeps the verdict of a row nobody knows and tells the school nothing, and only its mark and its reason differ', array_map( 'judged', $causes ), array(
+	array( 'ok', array(), true, 'enrollment elsewhere' ),
+	array( 'ok', array(), true, 'enrollment elsewhere' ),
+	array( 'ok', array(), true, 'username on a record' ),
+	array( 'ok', array(), true, 'registration' ),
+	array( 'ok', array(), true, 'mentor record' ),
+	array( 'ok', array(), true, 'account on this site' ),
+	array( 'ok', array(), false, '' ),
+) );
+ck( 'and none of it asked Airtable', $GLOBALS['queries'], array() );
+
+// The same person found by the account that has the address, and by the address an account's enrollment stores.
+record_world();
+$GLOBALS['accounts']['moved@example.edu'] = 51;
+enr( array( 'user_id' => 51, 'email' => 'old-address@example.edu', 'institution' => $ELSE_SCHOOL ) );
+enr( array( 'user_id' => 52, 'email' => 'given@example.edu', 'institution' => $ELSE_SCHOOL ) );
+$accounts = on_record( "Name,Email\nInvented Moved,moved@example.edu\nInvented Given,given@example.edu\n" );
+ck( 'an account\'s enrollment is found by the account that has the address, and an enrollment given to an account of another address by the address it stores', array( judged( $accounts[0] ), judged( $accounts[1] ) ), array( array( 'ok', array(), true, 'enrollment elsewhere' ), array( 'ok', array(), true, 'enrollment elsewhere' ) ) );
+
+// A username, however a school writes it.
+record_world();
+enr( array( 'email' => 'someone@example.org', 'username' => 'padure-example' ) );
+$spellings = array();
+foreach ( array( chr( 64 ) . 'padure-example', 'https://profiles.wordpress.org/PADURE-EXAMPLE/', 'Padure-Example' ) as $spelling ) {
+	$spellings[] = judged( on_record( "Name,Email,Profile\nInvented One,one@example.edu," . $spelling . "\n" )[0] );
+}
+ck( 'a username given with an at-sign, as a profile link or in another case is the same username', $spellings, array_fill( 0, 3, array( 'ok', array(), true, 'username on a record' ) ) );
+
+// One person twice in the list: both lines are the list's own duplicate, and the record is not asked about them.
+record_world();
+$twice = on_record( "Name,Email\nInvented One,twice@example.edu\nInvented Two,TWICE@example.edu\n" );
+ck( 'one person twice in a list is a duplicate on both lines, as today, and the record is asked nothing', array( $twice[0]['verdict'], $twice[1]['verdict'], $GLOBALS['reads'] ), array( 'duplicate-file', 'duplicate-file', array() ) );
+
+// On this roster and known elsewhere too: this school's verdict wins.
+record_world();
+enr( array( 'name' => '架空 花子', 'email' => 'both@example.edu', 'institution' => $ELSE_SCHOOL ) );
+enr( array( 'name' => '架空 花子', 'email' => 'both@example.edu', 'institution' => $HERE, 'state' => 'graduated' ) );
+$GLOBALS['accounts']['both@example.edu'] = 61;
+$both = on_record( "Name,Email\n架空 花子,both@example.edu\n" );
+ck( 'a row on this roster that is also known elsewhere is told it is here, and carries no mark', array( $both[0]['verdict'], $both[0]['detail']['status'], $both[0]['held'], $both[0]['manager_reason'] ), array( 'exists-here', 'Graduated', false, '' ) );
+
+// An erased enrollment keeps no address and no username: it holds nobody.
+record_world();
+enr( array( 'name' => 'Erased', 'email' => '', 'username' => '', 'institution' => $ELSE_SCHOOL, 'state' => 'dropped_out' ) );
+$erased = on_record( "Name,Email,Profile\nInvented Erased,erased@example.edu,padure-example\n" );
+ck( 'a row whose only trace is an erased enrollment reads as unknown', judged( $erased[0] ), array( 'ok', array(), false, '' ) );
+
+// A member of two schools checking one address at both.
+record_world();
+enr( array( 'name' => 'Pădure Înaltă', 'email' => 'shared@example.edu', 'institution' => $HERE ) );
+$at_here  = on_record( "Name,Email\nPădure Înaltă,shared@example.edu\n", $HERE );
+$at_there = on_record( "Name,Email\nPădure Înaltă,shared@example.edu\n", $ELSE_SCHOOL );
+ck( 'one address checked by a member of two schools is on the roster at one and held, unseen, at the other', array( $at_here[0]['verdict'], judged( $at_there[0] ) ), array( 'exists-here', array( 'ok', array(), true, 'enrollment elsewhere' ) ) );
+
+// A registration holds the address only while it holds it by its own rule.
+record_world();
+$named = enr( array( 'user_id' => 71, 'email' => 'account-address@example.edu', 'state' => 'enrolled' ) );
+$ended = enr( array( 'email' => 'ended-address@example.edu', 'state' => 'graduated' ) );
+reg( 'fresh@example.edu', WPCPM_Student_Registration::STATE_WAITING, 2 );
+reg( 'stale@example.edu', WPCPM_Student_Registration::STATE_WAITING, 73 );
+reg( 'written@example.edu', WPCPM_Student_Registration::STATE_WRITTEN, 100, array( 'enrollment' => $named['key'] ) );
+reg( 'closed@example.edu', WPCPM_Student_Registration::STATE_WRITTEN, 100, array( 'enrollment' => $ended['key'] ) );
+reg( 'already@example.edu', WPCPM_Student_Registration::STATE_ALREADY, 1 );
+reg( 'spam@example.edu', WPCPM_Student_Registration::STATE_SPAM, 1 );
+reg( 'failed@example.edu', WPCPM_Student_Registration::STATE_FAILED, 1 );
+reg( 'account@example.edu', WPCPM_Student_Registration::STATE_ACCOUNT, 1 );
+$by_registration = on_record( "Name,Email\nA One,fresh@example.edu\nA Two,stale@example.edu\nA Three,written@example.edu\nA Four,closed@example.edu\nA Five,already@example.edu\nA Six,spam@example.edu\nA Seven,failed@example.edu\nA Eight,account@example.edu\n" );
+ck( 'a waiting registration holds for 72 hours, a written one while the person it names is current, and one filed as registered already, as spam, failed or settled by an account holds nothing', array_map( static function ( $row ) { return $row['held']; }, $by_registration ), array( true, false, true, false, false, false, false, false ) );
+
+// A held row whose name resembles a name on this roster is warned of it, exactly as an unknown row of that name is.
+record_world();
+enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure-here@example.edu', 'institution' => $HERE ) );
+enr( array( 'email' => 'known@example.edu', 'institution' => $ELSE_SCHOOL ) );
+$resembling = on_record( "Name,Email\nPădure Înaltă,known@example.edu\nPădure Înaltă,unknown@example.edu\n" );
+ck( 'a held row and an unknown row of the same resembling name get the same verdict and the same detail, and differ only by the mark', array( array_slice( judged( $resembling[0] ), 0, 2 ), array_slice( judged( $resembling[1] ), 0, 2 ), $resembling[0]['held'], $resembling[1]['held'] ), array( array( 'near-name', array( 'near' => 'Pădure Înaltă' ) ), array( 'near-name', array( 'near' => 'Pădure Înaltă' ) ), true, false ) );
+
+// A student twice at this school: the current enrollment's state, else the last one's.
+record_world();
+enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'dropped_out' ) );
+$current_here = enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'enrolled' ) );
+$first_closed = on_record( "Name,Email\nŹdźbło Łąkowe,twice-here@example.edu\n" );
+record_world();
+$current_first = enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'paused' ) );
+enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'dropped_out' ) );
+$current_older = on_record( "Name,Email\nŹdźbło Łąkowe,twice-here@example.edu\n" );
+record_world();
+enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'dropped_out' ) );
+$last_closed = enr( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'twice-here@example.edu', 'institution' => $HERE, 'state' => 'graduated' ) );
+$both_closed = on_record( "Name,Email\nŹdźbło Łąkowe,twice-here@example.edu\n" );
+ck( 'a student twice at this school is told the state of the current enrollment, whichever came first, and of the last when both are closed', array(
+	array( $first_closed[0]['detail']['status'], $first_closed[0]['detail']['record'] ),
+	array( $current_older[0]['detail']['status'], $current_older[0]['detail']['record'] ),
+	array( $both_closed[0]['detail']['status'], $both_closed[0]['detail']['record'] ),
+), array( array( 'Enrolled', $current_here['key'] ), array( 'Paused', $current_first['key'] ), array( 'Graduated', $last_closed['key'] ) ) );
+
+// An enrollment of another school under the same Students row and address is not this roster line's enrollment.
+record_world();
+$here_line = enr( array( 'name' => '架空 花子', 'email' => 'one-row@example.edu', 'institution' => $HERE, 'state' => 'dropped_out', 'airtable' => array( 'students' => 'recSTUDENTROW0001', 'reports' => '' ) ) );
+enr( array( 'name' => '架空 花子', 'email' => 'one-row@example.edu', 'institution' => $ELSE_SCHOOL, 'state' => 'enrolled', 'airtable' => array( 'students' => 'recSTUDENTROW0001', 'reports' => '' ) ) );
+$one_row = on_record( "Name,Email\n架空 花子,one-row@example.edu\n" );
+ck( 'a roster line is read from this school\'s enrollment, not from another school\'s of the same Students row', array( $one_row[0]['detail']['status'], $one_row[0]['detail']['record'] ), array( 'Dropped out', $here_line['key'] ) );
+
+// An enrollment of this school that no roster shows is held under a reason of its own.
+record_world();
+enr( array( 'key' => 'recREPORTSONLY01', 'email' => 'reports-only@example.edu', 'institution' => $HERE, 'airtable' => array( 'students' => '', 'reports' => 'recREPORTSONLY01' ) ) );
+enr( array( 'email' => 'spam-here@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
+enr( array( 'email' => 'both-places@example.edu', 'institution' => $ELSE_SCHOOL ) );
+enr( array( 'email' => 'both-places@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
+$GLOBALS['accounts']['account-here@example.edu'] = 81;
+enr( array( 'user_id' => 81, 'email' => 'stored-other@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
+$not_shown = on_record( "Name,Email\nInvented One,reports-only@example.edu\nInvented Two,spam-here@example.edu\nInvented Three,both-places@example.edu\nInvented Four,account-here@example.edu\n" );
+ck( 'an enrollment here that the roster leaves out (no Students row, or Spam), by its address or its account\'s, is held as here and not on the roster, and tells the school nothing', array_map( 'judged', $not_shown ), array_fill( 0, 4, array( 'ok', array(), true, 'enrollment here, not on the roster' ) ) );
+
+echo "\n=== Every row costs the same reads, known or not ===\n";
+
+// The account is looked up by its address for its ID and address alone: one query each, found or not.
+record_world();
+$GLOBALS['accounts']['has-account@example.edu'] = 91;
+$GLOBALS['queried'] = array();
+on_record( "Name,Email\nInvented One,has-account@example.edu\n" );
+$with_account       = $GLOBALS['queried'];
+$GLOBALS['queried'] = array();
+on_record( "Name,Email\nInvented One,no-account@example.edu\n" );
+ck( 'an address with an account and one without make the same accounts query, one each, for the ID and the address alone', array( $with_account, count( $with_account ) ), array( $GLOBALS['queried'], 1 ) );
+ck( 'and the query asks every site\'s accounts, for the ID and the address, with no count', array( $with_account[0]['fields'] ?? null, $with_account[0]['blog_id'] ?? null, $with_account[0]['search_columns'] ?? null, $with_account[0]['count_total'] ?? null ), array( array( 'ID', 'user_email' ), 0, array( 'user_email' ), false ) );
+
+record_world();
+enr( array( 'email' => 'at-another@example.edu', 'institution' => $ELSE_SCHOOL ) );
+reg( 'waiting@example.edu', WPCPM_Student_Registration::STATE_WAITING, 2 );
+WPCPM_Mentor_Records::$rows[] = array( 'key' => 'mntTEST0000000001', 'email' => 'mentor@example.org', 'state' => 'active' );
+$GLOBALS['accounts']['subscriber@example.edu'] = 41;
+on_record( "Name,Email\nKnown One,at-another@example.edu\nKnown Two,waiting@example.edu\nKnown Three,mentor@example.org\nKnown Four,subscriber@example.edu\n" );
+$known_reads      = $GLOBALS['reads'];
+$GLOBALS['reads'] = array();
+on_record( "Name,Email\nUnknown One,one@example.edu\nUnknown Two,two@example.edu\nUnknown Three,three@example.edu\nUnknown Four,four@example.edu\n" );
+ck( 'a list of four rows known elsewhere makes the very reads a list of four unknown rows makes, in the same order', $known_reads, $GLOBALS['reads'] );
+ck( 'the roster once, an accounts query and a registration for each address, two queries of the enrollments and the mentor records once', array_count_values( $known_reads ), array( 'roster' => 1, 'users' => 4, 'registrations' => 4, 'enrollments' => 2, 'mentors' => 1 ) );
+$GLOBALS['reads'] = array();
+on_record( "Name,Email\nKnown One,at-another@example.edu\n" );
+$one_known        = $GLOBALS['reads'];
+$GLOBALS['reads'] = array();
+on_record( "Name,Email\nUnknown One,one@example.edu\n" );
+ck( 'and so does a list of one, as the one-student form sends it', $one_known, $GLOBALS['reads'] );
+
+echo "\n=== The limits once the site keeps the record ===\n";
+
+ck( 'a member\'s confirmed lists may hold ten rows known elsewhere in a day', WPCPM_Institution_Import::HELD_PER_DAY, 10 );
+
+record_world();
+WPCPM_Institution_Import::claim_held( 9, 11 );
+$held_refusal = WPCPM_Institution_Import::may_check( $HERE, 9 );
+$held_row     = isset( $GLOBALS['audit'][0] ) ? $GLOBALS['audit'][0] : array();
+ck( 'past ten, the member\'s next check is refused in the words of the hour\'s, with the school\'s own detail', array( $held_refusal['ok'], $held_refusal['problem'], $held_refusal['detail'] ), array( false, 'too_often', array( 'max' => 5 ) ) );
+ck( 'and the school\'s history holds one row of it for Administrators, the member as actor, with no student in it', array( count( $GLOBALS['audit'] ), $held_row['kind'] ?? null, $held_row['institution'] ?? null, $held_row['actor'] ?? null, $held_row['subject'] ?? null, $held_row['ground'] ?? null, $held_row['data'] ?? null, $held_row['message'] ?? null ), array( 1, 'import_refused', $HERE, 9, '9', 'member', array( 'held' => 11 ), 'A list check was refused: this member\'s lists held more than 10 students known elsewhere today.' ) );
+ck( 'the kind is the import\'s own constant', WPCPM_Institution_Import::LOG_REFUSED, 'import_refused' );
+ck( 'the refusal claimed nothing of the hour, the member\'s or the school\'s', array( WPCPM_Ceiling::count( WPCPM_Institution_Import::member_key( 'import-check', 9 ), HOUR_IN_SECONDS ), WPCPM_Ceiling::count( WPCPM_Ceiling::key( 'import-check', $HERE ), HOUR_IN_SECONDS ) ), array( 0, 0 ) );
+$again = WPCPM_Institution_Import::may_check( $HERE, 9 );
+ck( 'a second refusal the same day at the same school is refused and writes no second row', array( $again['problem'], count( $GLOBALS['audit'] ) ), array( 'too_often', 1 ) );
+$there = WPCPM_Institution_Import::may_check( $ELSE_SCHOOL, 9 );
+ck( 'at the member\'s other school it is refused too, and that school\'s history gets its one row', array( $there['problem'], count( $GLOBALS['audit'] ), $GLOBALS['audit'][1]['institution'] ?? null ), array( 'too_often', 2, $ELSE_SCHOOL ) );
+ck( 'another member, and an Administrator, still check', array( WPCPM_Institution_Import::may_check( $HERE, 10 )['ok'], WPCPM_Institution_Import::may_check( $HERE, 0 )['ok'] ), array( true, true ) );
+
+// Two held members at one school: each has a row of their own.
+record_world();
+WPCPM_Institution_Import::claim_held( 9, 11 );
+WPCPM_Institution_Import::claim_held( 10, 12 );
+WPCPM_Institution_Import::may_check( $HERE, 9 );
+WPCPM_Institution_Import::may_check( $HERE, 10 );
+WPCPM_Institution_Import::may_check( $HERE, 9 );
+ck( 'two held members at one school each get one row of the school\'s history', array_map( static function ( $row ) { return array( $row['actor'], $row['data'] ); }, $GLOBALS['audit'] ), array( array( 9, array( 'held' => 11 ) ), array( 10, array( 'held' => 12 ) ) ) );
+
+record_world();
+WPCPM_Institution_Import::claim_held( 9, 10 );
+ck( 'ten held rows in a day still let the member check, and write nothing', array( WPCPM_Institution_Import::held_used_by( 9 ), WPCPM_Institution_Import::may_check( $HERE, 9 )['ok'], $GLOBALS['audit'] ), array( 10, true, array() ) );
+ck( 'nothing is counted for no row or no account', array( WPCPM_Institution_Import::claim_held( 9, 0 ), WPCPM_Institution_Import::claim_held( 0, 3 ), WPCPM_Institution_Import::held_used_by( 9 ), WPCPM_Institution_Import::held_used_by( 0 ) ), array( false, false, 10, 0 ) );
+WPCPM_Ceiling::for_tests( static function () { return time() + DAY_IN_SECONDS; } );
+WPCPM_Institution_Import::claim_held( 9, 11 );
+WPCPM_Ceiling::for_tests( null );
+ck( 'and a count of another day is that day\'s', WPCPM_Institution_Import::held_used_by( 9 ), 10 );
+
+record_world();
+WPCPM_People::$site = false;
+WPCPM_Institution_Import::claim_held( 9, 11 );
+ck( 'with the setting off the held count refuses nothing and writes nothing', array( WPCPM_Institution_Import::may_check( $HERE, 9 )['ok'], $GLOBALS['audit'] ), array( true, array() ) );
+
+// A member of two schools, in site mode: one allowance of checks and one of rows.
+record_world();
+$by_member = array();
+foreach ( array( $HERE, $HERE, $HERE, $HERE, $HERE, $ELSE_SCHOOL ) as $school ) {
+	$by_member[] = WPCPM_Institution_Import::may_check( $school, 21 )['problem'];
+}
+ck( 'five checks at one school and the sixth at the other: the sixth is refused under the member\'s hour', $by_member, array( '', '', '', '', '', 'member_too_often' ) );
+record_world();
+$rows_member = array( WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $HERE, 300, 21 )['ok'], WPCPM_Institution_Import::claim_rows( $ELSE_SCHOOL, 1, 21 )['problem'] );
+ck( 'six hundred rows at one school, then one at the other: refused under the member\'s full day, and the other school\'s day untouched', array( $rows_member, WPCPM_Institution_Import::rows_used( $ELSE_SCHOOL ), WPCPM_Institution_Import::rows_used_by( 21 ) ), array( array( true, true, 'member_rows_full' ), 0, 600 ) );
+ck( 'its next check is refused up front: at the other school for the member\'s full day, at the first for that school\'s own', array( WPCPM_Institution_Import::may_check( $ELSE_SCHOOL, 21 )['problem'], WPCPM_Institution_Import::may_check( $HERE, 21 )['problem'] ), array( 'member_rows_full', 'rows_full' ) );
+
+WPCPM_People::$site = false;
+ck( 'and with the setting off again, the recording of an account of two schools is as it was', md5( serialize( two_school_recording() ) ), '453d7941078976846f25931f7ff57c25' );
 
 // Never in this project, chat, code or comment alike.
 foreach ( array( 'import' => $source, 'suite' => file_get_contents( __FILE__ ) ) as $what => $text ) {

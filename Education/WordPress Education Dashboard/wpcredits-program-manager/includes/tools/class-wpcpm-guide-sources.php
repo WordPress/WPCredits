@@ -48,6 +48,14 @@ final class WPCPM_Guide_Sources {
 	/** How long the handbook request waits, in seconds. */
 	const HANDBOOK_TIMEOUT = 20;
 
+	/**
+	 * The most of the handbook's answer read, in bytes: 4 MB. The one request reads at most 100 pages
+	 * (`per_page=100`). On 3 Dec 2026 the route held 68 pages in 508 KB, the largest with 29 KB of text,
+	 * so 100 pages of 40 KB each fit, about eight times that answer. The transport stops reading at the
+	 * limit, so an answer that reaches it was cut short, and `read_handbook()` refuses it whole.
+	 */
+	const HANDBOOK_BYTES = 4194304;
+
 	/** The audiences a passage can carry. */
 	const AUDIENCES = array( 'student', 'mentor', 'institution', 'sponsor', 'administrator', 'public' );
 
@@ -553,10 +561,10 @@ final class WPCPM_Guide_Sources {
 	/**
 	 * The handbook's read, without the lock (the caller holds it).
 	 *
-	 * Everything is read and checked before the first write, so a failed request, a body that is not a
-	 * list of pages, or an empty list changes nothing: every handbook passage stays, and the state says
-	 * why. A page whose `modified_gmt` is the one indexed (and that wrote cleanly) is skipped, unless
-	 * `$force`; a handbook source no longer kept is removed. Unless the answer says the handbook holds
+	 * Everything is read and checked before the first write, so a failed request, an answer cut off at
+	 * HANDBOOK_BYTES, a body that is not a list of pages, or an empty list changes nothing: every handbook
+	 * passage stays, and the state says why. A page whose `modified_gmt` is the one indexed (and that
+	 * wrote cleanly) is skipped, unless `$force`; a handbook source no longer kept is removed. Unless the answer says the handbook holds
 	 * more pages than one request reads (`more`): then a page missing from it may be on a page of the
 	 * route this request did not read, so the pages it has are written and none is removed.
 	 *
@@ -700,7 +708,10 @@ final class WPCPM_Guide_Sources {
 		} else {
 			$reply = wp_remote_get(
 				self::HANDBOOK_ROUTE . '?per_page=100&_fields=id,link,title,modified_gmt,content',
-				array( 'timeout' => self::HANDBOOK_TIMEOUT )
+				array(
+					'timeout'             => self::HANDBOOK_TIMEOUT,
+					'limit_response_size' => self::HANDBOOK_BYTES,
+				)
 			);
 
 			if ( is_wp_error( $reply ) ) {
@@ -717,6 +728,14 @@ final class WPCPM_Guide_Sources {
 			}
 
 			$body = (string) wp_remote_retrieve_body( $reply );
+
+			// Cut off at the limit: part of an answer, which is never read as if it were all of it.
+			if ( strlen( $body ) >= self::HANDBOOK_BYTES ) {
+				/* translators: %d: the most megabytes of the handbook's answer that are read. */
+				$error = sprintf( __( 'The handbook\'s answer was larger than %d MB, so it was not read.', 'wpcredits-program-manager' ), (int) ( self::HANDBOOK_BYTES / 1048576 ) );
+				return null;
+			}
+
 			$more = (int) wp_remote_retrieve_header( $reply, 'x-wp-totalpages' ) > 1;
 		}
 

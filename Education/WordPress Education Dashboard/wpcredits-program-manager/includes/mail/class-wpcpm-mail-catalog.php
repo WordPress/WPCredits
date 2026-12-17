@@ -37,6 +37,7 @@ final class WPCPM_Mail_Catalog {
 	const MODULE_EVENTS       = 'events';
 	const MODULE_MENTOR_APPS  = 'mentor-applications';
 	const MODULE_STUDENT_REGS = 'student-registrations';
+	const MODULE_ENROLLMENTS  = 'enrollments';
 	const MODULE_STUDENT_INTS = 'student-interests';
 	const MODULE_STUDENTS     = 'students';
 	const MODULE_NEED_HELP    = 'need-help';
@@ -56,6 +57,14 @@ final class WPCPM_Mail_Catalog {
 	const OTHER = 'other';
 
 	/**
+	 * The list `emails()` worked out, kept for the rest of the request; null until it is first read and
+	 * after `flush()`.
+	 *
+	 * @var array|null
+	 */
+	private static $emails = null;
+
+	/**
 	 * The areas, in the order the Log's Area filter lists them.
 	 *
 	 * @return array<string,string> Slug to label.
@@ -70,6 +79,7 @@ final class WPCPM_Mail_Catalog {
 			self::MODULE_EVENTS       => __( 'Sponsor events', 'wpcredits-program-manager' ),
 			self::MODULE_MENTOR_APPS  => __( 'Mentor applications', 'wpcredits-program-manager' ),
 			self::MODULE_STUDENT_REGS => __( 'Student registrations', 'wpcredits-program-manager' ),
+			self::MODULE_ENROLLMENTS  => __( 'Enrollments', 'wpcredits-program-manager' ),
 			self::MODULE_STUDENT_INTS => __( 'Student interests', 'wpcredits-program-manager' ),
 			self::MODULE_STUDENTS     => __( 'Quiet students', 'wpcredits-program-manager' ),
 			self::MODULE_NEED_HELP    => __( 'Need help?', 'wpcredits-program-manager' ),
@@ -98,15 +108,14 @@ final class WPCPM_Mail_Catalog {
 
 	/**
 	 * Every email, by id, worked out once a request: the labels are shown in wp-admin only, and the
-	 * capture stores ids.
+	 * capture stores ids. The list names a welcome for each live track, so it is worked out again after
+	 * the tracks change (`flush()`).
 	 *
 	 * @return array<string,array{label:string,module:string,audience:string,test:bool}>
 	 */
 	public static function emails() {
-		static $out = null;
-
-		if ( null !== $out ) {
-			return $out;
+		if ( null !== self::$emails ) {
+			return self::$emails;
 		}
 
 		$i = self::MODULE_INVITATIONS;
@@ -268,10 +277,19 @@ final class WPCPM_Mail_Catalog {
 			'mentor-application-notice'          => array( __( 'New mentor application, to Administrators', 'wpcredits-program-manager' ), $m, self::TYPE_ADMIN ),
 			// Student registrations (1.123.54): the three emails to the address a registration gave, which
 			// may have no account (the second goes to one that does, but the form's visitor is still an
-			// applicant for it).
+			// applicant for it), and the link that confirms that address, sent once the site keeps the
+			// students' record or while it is frozen for the move.
 			'student-registration-received'      => array( __( 'Student registration received, to the student', 'wpcredits-program-manager' ), $g, self::TYPE_APPLICANT ),
 			'student-registration-account'       => array( __( 'Student registration from an address with an account', 'wpcredits-program-manager' ), $g, self::TYPE_APPLICANT ),
 			'student-registration-already'       => array( __( 'Student registration from an address already registered', 'wpcredits-program-manager' ), $g, self::TYPE_APPLICANT ),
+			'student-registration-confirm'       => array( __( 'Confirm the address of a student registration, to the student', 'wpcredits-program-manager' ), $g, self::TYPE_APPLICANT ),
+		);
+
+		// Enrollments: what the site sends about a student's enrollment once it keeps the students'
+		// record, after the Student registrations as the Log lists the areas.
+		$list += self::enrollment_emails();
+
+		$list += array(
 			// Student interests (1.123.64): the acknowledgement to a student who sent the student interest
 			// form, who has no account, and the Administrators' notice of a new interest.
 			'student-interest-received'          => array( __( 'Student interest received, to the student', 'wpcredits-program-manager' ), $t, self::TYPE_APPLICANT ),
@@ -319,7 +337,70 @@ final class WPCPM_Mail_Catalog {
 			);
 		}
 
+		self::$emails = $out;
+
 		return $out;
+	}
+
+	/**
+	 * Forget the list `emails()` kept, so the next read works it out again. `WPCPM_Tracks::flush()` calls
+	 * it when the live tracks change: a track published and welcomed in one request then finds its
+	 * welcome named, and the mail capture logs it under its own id rather than as Other email.
+	 */
+	public static function flush() {
+		self::$emails = null;
+	}
+
+	/**
+	 * The Enrollments area's emails, as `emails()` lists them: one welcome for each live track, in the
+	 * tracks' order, then the three leaving notices, the certificate and the Administrators' notice of a
+	 * new registration.
+	 *
+	 * A welcome's id is `enrollment-welcome-` and the track's key, and its name is the track's as the
+	 * program map gives it, else the compiled row's own. The catalog is loaded alone by many suites and
+	 * read early in a request, so the tracks and the program map are asked for only when both classes are
+	 * loaded: with either missing no welcome is listed, and the five others always are.
+	 *
+	 * @return array<string,array> Id to the row `emails()` reads: label, area, audience.
+	 */
+	private static function enrollment_emails() {
+		$a    = self::MODULE_ENROLLMENTS;
+		$list = array();
+
+		if ( class_exists( 'WPCPM_Tracks' ) && class_exists( 'WPCPM_Program' ) ) {
+			$names = WPCPM_Program::labels();
+
+			foreach ( (array) WPCPM_Tracks::live() as $status => $row ) {
+				$key = is_array( $row ) && isset( $row['key'] ) ? (string) $row['key'] : '';
+
+				if ( '' === $key ) {
+					continue;
+				}
+
+				if ( isset( $names[ $status ] ) && '' !== (string) $names[ $status ] ) {
+					$name = (string) $names[ $status ];
+				} elseif ( isset( $row['label'] ) && '' !== (string) $row['label'] ) {
+					$name = (string) $row['label'];
+				} else {
+					$name = $key;
+				}
+
+				$list[ 'enrollment-welcome-' . $key ] = array(
+					/* translators: %s: the track's name. */
+					sprintf( __( 'Track welcome: %s, to the student', 'wpcredits-program-manager' ), $name ),
+					$a,
+					self::TYPE_STUDENT,
+				);
+			}
+		}
+
+		$list['enrollment-not-moving-forward'] = array( __( 'Not continuing, to the student', 'wpcredits-program-manager' ), $a, self::TYPE_STUDENT );
+		$list['enrollment-dropped-out']        = array( __( 'Dropped out, to the student', 'wpcredits-program-manager' ), $a, self::TYPE_STUDENT );
+		$list['enrollment-withdrawn']          = array( __( 'Withdrawal, to the student', 'wpcredits-program-manager' ), $a, self::TYPE_STUDENT );
+		$list['enrollment-certificate']        = array( __( 'Certificate, to the student', 'wpcredits-program-manager' ), $a, self::TYPE_STUDENT );
+		$list['enrollment-registered']         = array( __( 'New student registered, to Administrators', 'wpcredits-program-manager' ), $a, self::TYPE_ADMIN );
+
+		return $list;
 	}
 
 	/**

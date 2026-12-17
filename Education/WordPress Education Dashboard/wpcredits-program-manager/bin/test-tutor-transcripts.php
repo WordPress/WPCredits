@@ -49,6 +49,9 @@ $GLOBALS['names']  = array(
 	15 => 'Administrator E',
 	16 => 'Administrator F',
 	17 => 'Administrator G',
+	// The students' own accounts (13 Dec 2026: the list and a transcript's heading name the student).
+	7  => 'Student Seven',
+	8  => 'Student Eight',
 );
 
 class WP_Error {
@@ -152,6 +155,7 @@ require __DIR__ . '/stubs/sqlite-wpdb.php';
 $GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
 
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php';
@@ -242,9 +246,14 @@ age( $b2, ago( 500 ) );
 age( $c1, ago( 100 * DAY_IN_SECONDS ) );
 
 $list = draw();
-ck( 'the columns', array( has( $list, '>Record<' ), has( $list, '>Messages<' ), has( $list, '>Last message<' ) ), array( true, true, true ) );
+ck( 'the columns', array( has( $list, '>Student<' ), has( $list, '>Messages<' ), has( $list, '>Last message<' ), has( $list, '>Record<' ) ), array( true, true, true, false ) );
 ck( 'newest first: record B before record A, and the one 100 days old is not listed', array( strpos( $list, $B ) < strpos( $list, $A ), has( $list, 'recOLDSTUDENT001' ) ), array( true, false ) );
 ck( 'each record links to its transcript', array( has( $list, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor&amp;wpcpm_tutor_record=' . $A . '"' ), has( $list, 'wpcpm_tutor_record=' . $B . '"' ) ), array( true, true ) );
+ck( 'each row names its student by the account\'s name, the link to the record\'s transcript, never the record ID as the words', array( has( $list, 'wpcpm_tutor_record=' . $A . '">Student Seven</a>' ), has( $list, 'wpcpm_tutor_record=' . $B . '">Student Eight</a>' ), has( $list, '>' . $A . '<' ), has( $list, '>' . $B . '<' ) ), array( true, true, false, false ) );
+unset( $GLOBALS['names'][8] );
+$gone = draw();
+$GLOBALS['names'][8] = 'Student Eight';
+ck( 'an account that is no longer there is named by its record, as before', array( has( $gone, 'wpcpm_tutor_record=' . $B . '">' . $B . '</a>' ), has( $gone, '">Student Seven</a>' ) ), array( true, true ) );
 ck( 'the messages are the student\'s turns', array( 1 === preg_match( '/role="cell" data-label="Messages">2</', $list ), 1 === preg_match( '/role="cell" data-label="Messages">1</', $list ) ), array( true, true ) );
 ck( 'the last message is a time in the site\'s format', has( $list, wp_date( 'j F Y H:i', time() - 500 ) ), true );
 ck( 'drawing the list writes no audit row', all_audit_rows(), 0 );
@@ -253,7 +262,7 @@ ck( 'its heading and lede name the view', array( has( $list, '<h2 class="wpcpm-h
 echo "\n=== A transcript ===\n";
 
 $out = draw( $A );
-ck( 'the heading names the record', has( $out, '<h2 class="wpcpm-head__title">Transcript of ' . $A . '</h2>' ), true );
+ck( 'the heading names the student', array( has( $out, '<h2 class="wpcpm-head__title">Transcript of Student Seven</h2>' ), has( $out, 'Transcript of ' . $A ) ), array( true, false ) );
 ck( 'a link back to the list', has( $out, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor">All AI Mentor transcripts</a>' ), true );
 ck( 'the three roles are labelled Student, AI Mentor and Tool call', array( has( $out, '>Student<' ), has( $out, '>AI Mentor<' ), has( $out, '>Tool call<' ) ), array( true, true, true ) );
 ck( 'every row of the record, in order, and none of another record', array( strpos( $out, 'What is a pull request?' ) < strpos( $out, 'find_steps' ), strpos( $out, 'find_steps' ) < strpos( $out, 'It is a proposal' ), strpos( $out, 'It is a proposal' ) < strpos( $out, 'Thanks' ), has( $out, 'Another student asks' ) ), array( true, true, true, false ) );
@@ -289,14 +298,14 @@ $before = all_audit_rows();
 $GLOBALS['uid'] = 11;
 $bad = draw( 'not-a-record' );
 ck( 'a malformed record ID shows the list and writes nothing', array( has( $bad, '<h2 class="wpcpm-head__title">AI Mentor transcripts</h2>' ), has( $bad, 'Transcript of' ), all_audit_rows() ), array( true, false, $before ) );
-$none = draw( 'recNOROWS0000001' );
-ck( 'a valid record ID with no rows shows the list and writes nothing', array( has( $none, 'Transcript of' ), has( $none, '>Record<' ), all_audit_rows() ), array( false, true, $before ) );
+$none = draw( 'recNOROWS00000001' );
+ck( 'a valid record ID with no rows shows the list and writes nothing', array( has( $none, 'Transcript of' ), has( $none, '>Student<' ), all_audit_rows() ), array( false, true, $before ) );
 $GLOBALS['fail_insert'] = true;
 $failed = draw( $A );
-ck( 'a read that cannot be recorded draws no transcript: the notice and the list, no text of the conversation, no row', array( has( $failed, 'This transcript could not be opened just now. Try again in a moment.' ), has( $failed, 'Transcript of' ), has( $failed, 'What is a pull request?' ), has( $failed, 'Thanks' ), has( $failed, '>Record<' ), all_audit_rows() ), array( true, false, false, false, true, $before ) );
+ck( 'a read that cannot be recorded draws no transcript: the notice and the list, no text of the conversation, no row', array( has( $failed, 'This transcript could not be opened just now. Try again in a moment.' ), has( $failed, 'Transcript of' ), has( $failed, 'What is a pull request?' ), has( $failed, 'Thanks' ), has( $failed, '>Student<' ), all_audit_rows() ), array( true, false, false, false, true, $before ) );
 unset( $GLOBALS['fail_insert'] );
 $good = draw( $A );
-ck( 'and once the write works the transcript is drawn again, without the notice', array( has( $good, 'Transcript of ' . $A ), has( $good, 'could not be opened' ), all_audit_rows() ), array( true, false, $before + 1 ) );
+ck( 'and once the write works the transcript is drawn again, without the notice', array( has( $good, 'Transcript of Student Seven' ), has( $good, 'could not be opened' ), all_audit_rows() ), array( true, false, $before + 1 ) );
 $before = all_audit_rows();
 $GLOBALS['can'] = false;
 $denied = draw( $A );
@@ -343,6 +352,99 @@ ck( 'a source\'s extract is drawn under its link, escaped, in a pre of its own c
 		has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/tutor-transcripts.css' ), 'pre.wpcpm-tutor__extract {' ),
 	),
 	array( true, true, false, true ) );
+unset( $_GET['wpcpm_tutor_record'] );
+
+echo "\n=== Tool rows kept before and after the rows were shortened ===\n";
+
+// Before, a search's row kept each passage's text and the model's arguments whole; since, each passage's
+// number, title and link, and arguments of more than 200 characters as their JSON cut short (OWASP tutor
+// review of 27 Nov 2026, small items). The view draws both as they are.
+WPCPM_Tutor_Store::add( 10, 'recSTUDENT0000006', 'tool', wp_json_encode( array( 'args' => array( 'words' => 'report' ), 'result' => array( array( 'n' => 1, 'source' => 'Student guide: Reports', 'text' => 'Send one <b>report</b> a month.' ) ) ) ), array(), 'search_guides' );
+WPCPM_Tutor_Store::add( 10, 'recSTUDENT0000006', 'tool', wp_json_encode( array( 'args' => '{"words":"' . str_repeat( 'y', 189 ) . '...', 'result' => array( array( 'n' => 1, 'title' => 'Student guide: <Reports>', 'link' => 'https://example.test/student-guide/#reports' ) ) ) ), array(), 'search_guides' );
+$both = draw( 'recSTUDENT0000006' );
+ck( 'an old row shows its passage\'s text, escaped, and a new one its number, title and link, escaped, and its arguments cut short',
+	array(
+		has( $both, '&quot;text&quot;: &quot;Send one &lt;b&gt;report&lt;/b&gt; a month.&quot;' ),
+		has( $both, '&quot;title&quot;: &quot;Student guide: &lt;Reports&gt;&quot;' ),
+		has( $both, '&quot;link&quot;: &quot;https://example.test/student-guide/#reports&quot;' ),
+		has( $both, '&quot;args&quot;: &quot;{\&quot;words\&quot;:\&quot;' . str_repeat( 'y', 189 ) . '...&quot;' ),
+		substr_count( $both, '<strong>search_guides</strong><pre>' ),
+		has( $both, '<b>report</b>' ) || has( $both, '<Reports>' ),
+	),
+	array( true, true, true, true, 2, false ) );
+unset( $_GET['wpcpm_tutor_record'] );
+
+// Two accounts on one record: the list names each account on its own row, both rows open the one transcript,
+// and its heading keeps the record ID, since no one name is the record's (13 Dec 2026).
+WPCPM_Tutor_Store::add( 7, 'recSTUDENT0000007', 'student', 'Shared one' );
+WPCPM_Tutor_Store::add( 8, 'recSTUDENT0000007', 'student', 'Shared two' );
+$shared_list = draw();
+$shared      = draw( 'recSTUDENT0000007' );
+ck( 'a record two accounts share: each account named on its own row, both opening the one transcript, headed by the record ID',
+	array(
+		substr_count( $shared_list, 'wpcpm_tutor_record=recSTUDENT0000007"' ),
+		has( $shared, '<h2 class="wpcpm-head__title">Transcript of recSTUDENT0000007</h2>' ),
+	),
+	array( 2, true ) );
+unset( $_GET['wpcpm_tutor_record'] );
+
+// A record whose account is no longer there keeps its record ID in the heading (13 Dec 2026).
+unset( $GLOBALS['names'][7] );
+$nameless = draw( $A );
+$GLOBALS['names'][7] = 'Student Seven';
+ck( 'a transcript whose account is no longer there is headed by its record, as before', has( $nameless, '<h2 class="wpcpm-head__title">Transcript of ' . $A . '</h2>' ), true );
+unset( $_GET['wpcpm_tutor_record'] );
+
+echo "\n=== An enrollment made on the site ===\n";
+
+// A student enrolled on the site holds a key of the site's own, `enr` and 14, where an Airtable student holds a
+// Students record ID. The view takes it as it takes a record ID, and the audit row is written under it; a mentor's
+// key, `mnt` and 14, is no student's and is never drawn.
+$E = 'enrSITE0000000001';
+$M = 'mntSITE0000000001';
+fresh_table();
+$e1 = WPCPM_Tutor_Store::add( 21, $E, 'student', 'Where do I send my report?' );
+$e2 = WPCPM_Tutor_Store::add( 21, $E, 'mentor_ai', 'On your Student Report Card.' );
+$m1 = WPCPM_Tutor_Store::add( 22, $M, 'student', 'A turn under a mentor key' );
+age( $e1, ago( 900 ) );
+age( $e2, ago( 800 ) );
+age( $m1, ago( 700 ) );
+ck( 'the store reads an enrollment key\'s rows back, in order', array_column( WPCPM_Tutor_Store::by_record( $E ), 'body' ), array( 'Where do I send my report?', 'On your Student Report Card.' ) );
+
+$before   = all_audit_rows();
+$GLOBALS['uid'] = 11;
+$on_site  = draw( $E );
+$site_log = WPCPM_Institution_Audit::tutor_reads( $E, 0 );
+ck( 'a transcript under an enrollment key is drawn, with its rows',
+	array( has( $on_site, '<h2 class="wpcpm-head__title">Transcript of ' . $E . '</h2>' ), has( $on_site, 'Where do I send my report?' ), has( $on_site, 'On your Student Report Card.' ), has( $on_site, 'could not be opened' ) ),
+	array( true, true, true, false ) );
+ck( 'and its opening is one audit row about that key, by the reader, under the AI Mentor\'s own key',
+	array( all_audit_rows() - $before, array_map( static function ( $e ) { return array( $e['kind'], $e['subject'], $e['actor'] ); }, $site_log ), isset( $site_log[0] ) ? get_post_meta( $site_log[0]['id'], '_wpcpm_log_tutor', true ) : null ),
+	array( 1, array( array( 'tutor_transcript_read', $E, 11 ) ), $E ) );
+
+$before  = all_audit_rows();
+$as_mnt  = draw( $M );
+ck( 'a mentor key with rows draws the list, no transcript, and writes nothing',
+	array( has( $as_mnt, 'Transcript of' ), has( $as_mnt, '>Student<' ), has( $as_mnt, 'A turn under a mentor key' ), all_audit_rows() - $before, WPCPM_Institution_Audit::tutor_reads( $M, 0 ) ),
+	array( false, true, false, 0, array() ) );
+ck( 'the audit refuses a mentor key on its own',
+	( static function () use ( $M ) { $r = WPCPM_Institution_Audit::record_tutor_read( $M, 11 ); return is_wp_error( $r ) ? $r->get_error_code() : 'written'; } )(),
+	'wpcpm_audit_tutor' );
+$before = all_audit_rows();
+ck( 'the audit refuses an enrollment key and a record ID of 13 or 15 characters after the prefix, and writes nothing',
+	array_merge(
+		array_map(
+			static function ( $key ) { $r = WPCPM_Institution_Audit::record_tutor_read( $key, 11 ); return is_wp_error( $r ) ? $r->get_error_code() : 'written'; },
+			array( 'enrSITE000000001', 'enrSITE00000000001', 'recSTUDENT000001', 'recSTUDENT00000001' )
+		),
+		array( all_audit_rows() - $before )
+	),
+	array( 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 'wpcpm_audit_tutor', 0 ) );
+
+$list = draw();
+ck( 'the list links an enrollment key to its transcript and prints a mentor key as text',
+	array( has( $list, '<a href="https://example.test/administrators/?wpcpm_view=ai-mentor&amp;wpcpm_tutor_record=' . $E . '">' . $E . '</a>' ), has( $list, '>' . $M . '<' ), has( $list, 'wpcpm_tutor_record=' . $M ) ),
+	array( true, true, false ) );
 unset( $_GET['wpcpm_tutor_record'] );
 
 echo "\n=== House rules ===\n";

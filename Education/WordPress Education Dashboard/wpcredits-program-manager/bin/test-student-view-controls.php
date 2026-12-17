@@ -361,6 +361,7 @@ class WPCPM_Institution_Resend {
 class WPCPM_Institution_Student_Form {
 	const ANCHOR        = 'wpcpm-student-form';
 	const CLASS_MESSAGE = 'wpcpm-institution__edit-message';
+	const HELD_ATTR     = 'data-wpcpm-held';
 
 	public static function render_form( $record, array $context ) {
 		$record  = trim( (string) $record );

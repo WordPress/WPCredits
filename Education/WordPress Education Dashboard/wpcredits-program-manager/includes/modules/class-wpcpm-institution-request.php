@@ -113,6 +113,22 @@ class WPCPM_Institution_Request {
 	const META_CHANGES = '_wpcpm_req_changes';
 
 	/**
+	 * Post meta: the post ID of the school's list a request of kind `held` is about. Written by `raise_held()` alone,
+	 * and read by `held_for_batch()`; the list's rows hold the names and addresses, and this holds none.
+	 */
+	const META_BATCH = '_wpcpm_req_batch';
+
+	/**
+	 * Post meta: how many rows of its list were held back or failed when a request of kind `held` was closed, written by
+	 * `settle()` alone, for that kind alone. A close is allowed only on as many rows as its page drew, so this is the
+	 * number the Administrator read. A later request about the list is raised only when the list holds back or fails more
+	 * than any closed request of it kept. It is a count, and nothing removes a held or failed row today: a task that blanks
+	 * a list's cells for an erasure must blank cells and not remove rows. It goes with its post, as the list's
+	 * `WPCPM_Institution_Create::META_CONFIRMED_AT` goes with the list's.
+	 */
+	const META_SEEN = '_wpcpm_req_seen';
+
+	/**
 	 * A student an import created is not in the program records yet. Raised by the import, for
 	 * each student it creates.
 	 */
@@ -129,6 +145,15 @@ class WPCPM_Institution_Request {
 	 * Institution Dashboard's details card, decided by an Administrator.
 	 */
 	const KIND_DETAILS = 'details';
+
+	/**
+	 * Once the site keeps the students' record, a school's list held rows back or could not enroll them: a request about
+	 * the list, raised by the import (`raise_held()`), about no student; never two open for one list, and a new one
+	 * whenever the list holds back or fails more rows than its closed requests kept. An Administrator reads each such row
+	 * on the Requests from institutions card, writes to the school, and closes it with the card's own controls, which
+	 * close it only on as many rows as the page drew (`handle_resolve()`).
+	 */
+	const KIND_HELD = 'held';
 
 	/** Waiting for a program manager. */
 	const STATE_OPEN = 'open';
@@ -194,6 +219,12 @@ class WPCPM_Institution_Request {
 	 * is a claim and never a place to go, so anything else is the page the press was made on, as before.
 	 */
 	const RETURN_FIELD = 'wpcpm_details_return';
+
+	/**
+	 * The posted field a request about a list carries: how many of the list's held and failed rows the page it was
+	 * pressed on drew (`render_decide_area()`). Its close is refused when the list holds more now (`handle_resolve()`).
+	 */
+	const DRAWN_FIELD = 'wpcpm_request_drawn';
 
 	/** The details card's anchor on the Institution Dashboard (`WPCPM_Institution_Details_Card::ANCHOR`). */
 	const DETAILS_ANCHOR = 'wpcpm-details';
@@ -283,12 +314,13 @@ class WPCPM_Institution_Request {
 	 * for each student it creates; `format` is refused by nothing here and raised by nothing yet;
 	 * `details` (Institutions release 2) is a school's request to correct its name, website, city,
 	 * country or contact's email, through `raise_details()` and not `raise()`, since it is about no
-	 * student.
+	 * student. `held` (once the site keeps the students' record) is about a school's list that held rows back or could not
+	 * enroll them, through `raise_held()`, since it too is about no student.
 	 *
 	 * @return string[]
 	 */
 	public static function kinds() {
-		return array( self::KIND_ADD, self::KIND_MENTOR, self::KIND_FORMAT, self::KIND_DETAILS );
+		return array( self::KIND_ADD, self::KIND_MENTOR, self::KIND_FORMAT, self::KIND_DETAILS, self::KIND_HELD );
 	}
 
 	/**
@@ -316,6 +348,7 @@ class WPCPM_Institution_Request {
 			self::KIND_MENTOR  => __( 'A mentor is wanted', 'wpcredits-program-manager' ),
 			self::KIND_FORMAT  => __( 'A change to the report', 'wpcredits-program-manager' ),
 			self::KIND_DETAILS => __( 'A change to its details', 'wpcredits-program-manager' ),
+			self::KIND_HELD    => __( 'Students not enrolled from a list', 'wpcredits-program-manager' ),
 		);
 
 		$kind = (string) $kind;
@@ -378,9 +411,13 @@ class WPCPM_Institution_Request {
 	 * the changes it holds; through this one it would be a row with a student on it, no changes to approve
 	 * and no lock, so it is refused here whatever it is given.
 	 *
+	 * **A student is an enrollment's key** (`WPCPM_People_Keys::is_enrollment_key()`): a Students record ID, or, once the
+	 * site keeps the record, the site's own key, which a school's import raises `add` by. The institution is a record ID
+	 * as before.
+	 *
 	 * @param string $kind        One of `kinds()`.
 	 * @param string $institution Institutions record ID.
-	 * @param string $student     Students record ID the request is about.
+	 * @param string $student     The enrollment's key the request is about.
 	 * @param int    $actor_id    Who raised it; 0 for a background job.
 	 * @param string $ground      The decision's ground; derived from the actor when it is not one.
 	 * @return int|WP_Error The post ID, or why not.
@@ -399,6 +436,10 @@ class WPCPM_Institution_Request {
 			return new WP_Error( 'wpcpm_request_kind', __( 'A request to correct a school\'s details is raised from its details card, and not here.', 'wpcredits-program-manager' ) );
 		}
 
+		if ( self::KIND_HELD === $kind ) {
+			return new WP_Error( 'wpcpm_request_kind', __( 'A request about the students a list held back is raised by the import, and not here.', 'wpcredits-program-manager' ) );
+		}
+
 		if ( ! WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
 			return new WP_Error( 'wpcpm_request_institution', __( 'A request needs the institution it is for.', 'wpcredits-program-manager' ) );
 		}
@@ -406,7 +447,7 @@ class WPCPM_Institution_Request {
 		// Every kind this door takes is about one student. A kind about the institution itself
 		// would pass '' here and is refused until it has a surface of its own, which is the
 		// point at which somebody has to decide what its queue row says.
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $student ) ) {
+		if ( ! self::is_student_key( $student ) ) {
 			return new WP_Error( 'wpcpm_request_student', __( 'A request needs the student it is about.', 'wpcredits-program-manager' ) );
 		}
 
@@ -530,6 +571,225 @@ class WPCPM_Institution_Request {
 	}
 
 	/**
+	 * Raise the request about a school's list that held rows back or could not enroll them, once the site keeps the
+	 * students' record.
+	 *
+	 * Beside `raise()` and not through it, since it is about no student: the list's own rows hold each student's line,
+	 * name, address and why, for an Administrator, and the request holds the list's number (`META_BATCH`) and nobody's
+	 * name or address, in its title, its meta and its history row alike.
+	 *
+	 * **Never two open for one list, and one open whenever the list holds back or failed more rows than an
+	 * Administrator has seen.** While a request about the list is open, another is refused. With none open, one is raised
+	 * when the list never had one, or when its held and failed rows now, read from the list and not from `$count`, are more
+	 * than any closed request of it kept (`META_SEEN`); otherwise it is refused and nothing is written. So a later slice or a tick of a list whose tally has
+	 * not grown raises nothing, and rows the list holds back after its request was closed raise a new one, whose table
+	 * draws every such row of the list.
+	 *
+	 * **The first request about a list is dated at the list's confirmation** (`WPCPM_Institution_Create::META_CONFIRMED_AT`),
+	 * so the card, which lists the oldest first, draws it before the mentor requests of the list's students, and its
+	 * "Opened ... ago", its Overdue mark and the queue's "since" count from that moment. A later one is dated at its own
+	 * raising, and so is one about a list with no such moment (confirmed with the setting off): in a queue longer than
+	 * the card reads it can fall outside, as any new request can.
+	 *
+	 * **It takes no lock of its own.** Its one caller, the slice of a school's import (`WPCPM_Institution_Create`), holds
+	 * that school's import lock while it asks, so two slices of one list never ask at once. The caller leaves its answer
+	 * unread: a request that could not be written at a list's last slice is told to nobody, and the list's own history
+	 * row counts the rows. After a way back, a list confirmed with the setting off raises nothing.
+	 *
+	 * @param string $institution Institutions record ID.
+	 * @param int    $batch       The list's post ID.
+	 * @param int    $count       How many of its rows were held back or could not be enrolled, one or more.
+	 * @param int    $actor_id    Who confirmed the list.
+	 * @param string $ground      The decision's ground; derived from the actor when it is not one.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	public static function raise_held( $institution, $batch, $count, $actor_id, $ground = '' ) {
+		$institution = trim( (string) $institution );
+		$batch       = (int) $batch;
+		$count       = (int) $count;
+		$actor_id    = absint( $actor_id );
+
+		if ( ! WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
+			return new WP_Error( 'wpcpm_request_institution', __( 'A request needs the institution it is for.', 'wpcredits-program-manager' ) );
+		}
+
+		$list = $batch > 0 && class_exists( 'WPCPM_Institution_Import' ) ? WPCPM_Institution_Import::batch( $batch ) : null;
+
+		if ( ! is_array( $list ) || 0 !== strcmp( trim( (string) $list['institution'] ), $institution ) ) {
+			return new WP_Error( 'wpcpm_request_batch', __( 'A request about a list needs the list it is about.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( $count < 1 ) {
+			return new WP_Error( 'wpcpm_request_count', __( 'A request about a list needs one or more students it held back.', 'wpcredits-program-manager' ) );
+		}
+
+		$asked   = self::held_requests( $batch );
+		$refused = new WP_Error( 'wpcpm_request_open', __( 'There is already a request about this list.', 'wpcredits-program-manager' ) );
+
+		if ( self::held_for_batch( $batch, true ) > 0 ) {
+			return $refused;
+		}
+
+		$date = 0;
+
+		if ( array() !== $asked ) {
+			$rows = self::held_rows( $batch );
+
+			$seen = 0;
+
+			// The highest any closed request of the list kept, whichever is last by date: the site's clock may date an
+			// earlier request after a later one.
+			foreach ( $asked as $closed ) {
+				$seen = max( $seen, (int) get_post_meta( $closed, self::META_SEEN, true ) );
+			}
+
+			if ( ( null === $rows ? 0 : count( $rows ) ) <= $seen ) {
+				return $refused;
+			}
+		} elseif ( class_exists( 'WPCPM_Institution_Create' ) ) {
+			$date = (int) get_post_meta( $batch, WPCPM_Institution_Create::META_CONFIRMED_AT, true );
+		}
+
+		$post_id = self::create(
+			self::KIND_HELD,
+			$institution,
+			'',
+			$actor_id,
+			sprintf(
+				/* translators: 1: what was asked for, 2: the school's list, by its number, 3: Airtable institution record ID. */
+				__( '%1$s: list %2$d at %3$s', 'wpcredits-program-manager' ),
+				self::kind_label( self::KIND_HELD ),
+				$batch,
+				$institution
+			),
+			array( self::META_BATCH => $batch ),
+			$date
+		);
+
+		if ( is_wp_error( $post_id ) ) {
+			return $post_id;
+		}
+
+		self::record_raised(
+			$post_id,
+			self::KIND_HELD,
+			$institution,
+			$institution,
+			$actor_id,
+			$ground,
+			array(
+				'batch' => $batch,
+				'count' => $count,
+			)
+		);
+
+		return $post_id;
+	}
+
+	/**
+	 * The request about one school's list, if there is one: the oldest of kind `held` that holds the list's number, and
+	 * with `$open_only` the oldest of them still open.
+	 *
+	 * Only a post in one of the request's states counts: a request is written list and kind first and state last, and
+	 * one cut short between those writes, which nobody sees, must not block the list's request for good.
+	 *
+	 * @param int  $batch     The list's post ID.
+	 * @param bool $open_only Whether only an open request counts.
+	 * @return int The post ID, or 0.
+	 */
+	public static function held_for_batch( $batch, $open_only = false ): int {
+		foreach ( self::held_requests( $batch ) as $post_id ) {
+			if ( ! $open_only || self::STATE_OPEN === (string) get_post_meta( $post_id, self::META_STATE, true ) ) {
+				return $post_id;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * Every request about one school's list, oldest first.
+	 *
+	 * One query, not windowed, and not answered from this request's copy of earlier reads, since `raise_held()` asks it
+	 * before it writes. The number and the kind are compared again in PHP, exactly, since the database's collation
+	 * matches a kind in another case and a number with a trailing space; and only a post in one of the request's states
+	 * counts (`held_for_batch()`).
+	 *
+	 * @param int $batch The list's post ID.
+	 * @return int[]
+	 */
+	private static function held_requests( $batch ) {
+		$batch = (int) $batch;
+
+		if ( $batch < 1 ) {
+			return array();
+		}
+
+		$clauses = array(
+			'relation' => 'AND',
+			array(
+				'key'   => self::META_KIND,
+				'value' => self::KIND_HELD,
+			),
+			array(
+				'key'   => self::META_BATCH,
+				'value' => $batch,
+			),
+		);
+
+		$posts = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::POST_STATUS,
+				'numberposts'      => -1,
+				'fields'           => 'ids',
+				'orderby'          => array(
+					'date' => 'ASC',
+					'ID'   => 'ASC',
+				),
+				'suppress_filters' => false,
+				'cache_results'    => false,
+				'meta_query'       => $clauses,
+			)
+		);
+
+		$found = array();
+
+		foreach ( (array) $posts as $post_id ) {
+			$post_id = (int) $post_id;
+
+			$number = (string) get_post_meta( $post_id, self::META_BATCH, true );
+
+			if ( $number !== (string) $batch || self::KIND_HELD !== (string) get_post_meta( $post_id, self::META_KIND, true ) ) {
+				continue;
+			}
+
+			if ( ! in_array( (string) get_post_meta( $post_id, self::META_STATE, true ), self::states(), true ) ) {
+				continue;
+			}
+
+			$found[] = $post_id;
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Whether a value is the key of an enrollment a request may be about: a Students record ID, or the site's own key
+	 * (`WPCPM_People_Keys::is_enrollment_key()`). Where that class is not loaded, a Students record ID alone, as before.
+	 *
+	 * @param string $value The value, trimmed.
+	 * @return bool
+	 */
+	private static function is_student_key( $value ) {
+		if ( class_exists( 'WPCPM_People_Keys' ) ) {
+			return WPCPM_People_Keys::is_enrollment_key( $value );
+		}
+
+		return WPCPM_Mentors_Sync::is_record_id( $value );
+	}
+
+	/**
 	 * What a school is told when it asks while its one request waits.
 	 *
 	 * The store's refusal (`raise_details()`, under the school's lock) and the details card's early answer to
@@ -568,18 +828,23 @@ class WPCPM_Institution_Request {
 	 * @param int    $actor_id    Who raised it.
 	 * @param string $title       The post's title, which names the row in a database tool.
 	 * @param array  $extra       Meta key to value, written first and already slashed.
+	 * @param int    $date        When the row is dated, unix time; 0 for now, as every kind but a list's is.
 	 * @return int|WP_Error The post ID, or why not.
 	 */
-	private static function create( $kind, $institution, $student, $actor_id, $title, array $extra = array() ) {
-		$post_id = wp_insert_post(
-			array(
-				'post_type'   => self::POST_TYPE,
-				'post_status' => self::POST_STATUS,
-				'post_author' => $actor_id,
-				'post_title'  => $title,
-			),
-			true
+	private static function create( $kind, $institution, $student, $actor_id, $title, array $extra = array(), $date = 0 ) {
+		$post = array(
+			'post_type'   => self::POST_TYPE,
+			'post_status' => self::POST_STATUS,
+			'post_author' => $actor_id,
+			'post_title'  => $title,
 		);
+
+		// Given in UTC; WordPress works out the local date from it.
+		if ( (int) $date > 0 ) {
+			$post['post_date_gmt'] = gmdate( 'Y-m-d H:i:s', (int) $date );
+		}
+
+		$post_id = wp_insert_post( $post, true );
 
 		if ( is_wp_error( $post_id ) ) {
 			return $post_id;
@@ -765,6 +1030,13 @@ class WPCPM_Institution_Request {
 		update_post_meta( $post_id, self::META_CLOSED_AT, time() );
 		update_post_meta( $post_id, self::META_CLOSED_GROUND, $ground );
 
+		// A request about a list keeps how many of its rows an Administrator has seen held or failed, so the list's
+		// request is raised again only for more.
+		if ( self::KIND_HELD === $kind ) {
+			$rows = self::held_rows( (int) get_post_meta( $post_id, self::META_BATCH, true ) );
+			update_post_meta( $post_id, self::META_SEEN, null === $rows ? 0 : count( $rows ) );
+		}
+
 		$message = self::closing_message( $kind, $state, $ground );
 
 		// The manager's own words go under the sentence rather than into `data`, which is for
@@ -852,7 +1124,7 @@ class WPCPM_Institution_Request {
 	public static function open_for( $kind, $institution, $student ) {
 		$student = trim( (string) $student );
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $student ) ) {
+		if ( ! self::is_student_key( $student ) ) {
 			return 0;
 		}
 
@@ -1199,7 +1471,7 @@ class WPCPM_Institution_Request {
 		$row         = is_array( $row ) ? $row : array();
 		$name        = trim( isset( $row['name'] ) ? (string) $row['name'] : '' );
 
-		return array(
+		$facts = array(
 			'id'               => $post_id,
 			'kind'             => $kind,
 			'kind_label'       => self::kind_label( $kind ),
@@ -1227,6 +1499,96 @@ class WPCPM_Institution_Request {
 			// empty for every other kind and for a details request that is closed.
 			'changes'          => self::STATE_OPEN === $state && self::KIND_DETAILS === $kind ? self::change_rows( $post_id, $institution ) : array(),
 		);
+
+		// A request about a list is about no student: its list's number, and how many of the list's rows are held and
+		// failed now (none once the list is gone). The rows' names and addresses are `render_decisions()`'s alone.
+		if ( self::KIND_HELD === $kind ) {
+			$batch = (int) get_post_meta( $post_id, self::META_BATCH, true );
+			$rows  = self::held_rows( $batch );
+
+			$facts['student_name'] = '';
+			$facts['batch']        = $batch;
+			$facts['held']         = 0;
+			$facts['failed']       = 0;
+
+			foreach ( null === $rows ? array() : $rows as $one ) {
+				++$facts[ $one['failed'] ? 'failed' : 'held' ];
+			}
+		}
+
+		return $facts;
+	}
+
+	/**
+	 * The rows of a school's list that were held back or could not be enrolled, as they stand now: the held rows, then the
+	 * failed ones, each in the list's order.
+	 *
+	 * @param int $batch The list's post ID.
+	 * @return array[]|null Each `line`, `name`, `email` (as typed, else its key), `reason` (a held row's) or `error` and
+	 *                      `refusal` (a failed row's), and `failed`; null when the list is no longer kept.
+	 */
+	private static function held_rows( $batch ) {
+		$list = (int) $batch > 0 && class_exists( 'WPCPM_Institution_Import' ) && class_exists( 'WPCPM_Institution_Create' ) ? WPCPM_Institution_Import::batch( (int) $batch ) : null;
+
+		if ( ! is_array( $list ) ) {
+			return null;
+		}
+
+		$held   = array();
+		$failed = array();
+
+		foreach ( $list['rows'] as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+
+			$state = WPCPM_Institution_Create::state_of( $row );
+
+			if ( WPCPM_Institution_Create::ROW_HELD !== $state && WPCPM_Institution_Create::ROW_FAILED !== $state ) {
+				continue;
+			}
+
+			$email = isset( $row['email'] ) ? trim( (string) $row['email'] ) : '';
+			$one   = array(
+				'line'    => isset( $row['line'] ) ? (int) $row['line'] : 0,
+				'name'    => isset( $row['name'] ) ? (string) $row['name'] : '',
+				'email'   => '' !== $email ? $email : ( isset( $row['email_key'] ) ? (string) $row['email_key'] : '' ),
+				'reason'  => isset( $row['manager_reason'] ) ? (string) $row['manager_reason'] : '',
+				'error'   => isset( $row['error'] ) ? (string) $row['error'] : '',
+				'refusal' => isset( $row['refusal'] ) ? (string) $row['refusal'] : '',
+				'failed'  => WPCPM_Institution_Create::ROW_FAILED === $state,
+			);
+
+			if ( $one['failed'] ) {
+				$failed[] = $one;
+			} else {
+				$held[] = $one;
+			}
+		}
+
+		return array_merge( $held, $failed );
+	}
+
+	/**
+	 * Why a row was held back, in the words an Administrator reads: one of the six reasons the school's check keeps
+	 * (`WPCPM_Institution_Import::check_against_record()`), and any other as not recorded.
+	 *
+	 * @param string $reason The reason the row keeps.
+	 * @return string
+	 */
+	private static function held_reason( $reason ) {
+		$words = array(
+			'enrollment elsewhere'               => __( 'Enrolled elsewhere, or at no school', 'wpcredits-program-manager' ),
+			'username on a record'               => __( 'Their WordPress.org username is on another student\'s record', 'wpcredits-program-manager' ),
+			'registration'                       => __( 'A registration is waiting for this address', 'wpcredits-program-manager' ),
+			'mentor record'                      => __( 'A mentor record holds this address', 'wpcredits-program-manager' ),
+			'account on this site'               => __( 'An account on the Education Directory holds this address', 'wpcredits-program-manager' ),
+			'enrollment here, not on the roster' => __( 'Enrolled at this school, but not on its roster', 'wpcredits-program-manager' ),
+		);
+
+		$reason = (string) $reason;
+
+		return isset( $words[ $reason ] ) ? $words[ $reason ] : __( 'Not recorded', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1346,6 +1708,12 @@ class WPCPM_Institution_Request {
 			self::finish( self::STATE_DONE === $state ? 'request-done-long' : 'request-declined-long' );
 		}
 
+		// A request about a list is closed only on as many rows as the page it was pressed on drew: a list that held back or
+		// failed more since is drawn again first, with nothing written.
+		if ( self::KIND_HELD === (string) get_post_meta( (int) $post->ID, self::META_KIND, true ) && ! self::drawn_all( (int) $post->ID ) ) {
+			self::finish( 'request-held-more' );
+		}
+
 		$settled = self::settle(
 			(int) $post->ID,
 			$state,
@@ -1360,6 +1728,33 @@ class WPCPM_Institution_Request {
 		}
 
 		self::finish( self::STATE_DONE === $state ? 'request-done' : 'request-declined' );
+	}
+
+	/**
+	 * Whether the press on a request about a list was made on a page that drew every row the list holds back or failed now.
+	 *
+	 * The page posts how many it drew (`DRAWN_FIELD`). A number that is missing, not a number, or above the list's count
+	 * is read as none drawn, so a press made by hand cannot close what it never showed. A list no longer kept has no rows
+	 * to draw, and its request closes as before.
+	 *
+	 * @param int $post_id The request.
+	 * @return bool
+	 */
+	private static function drawn_all( $post_id ) {
+		$rows = self::held_rows( (int) get_post_meta( $post_id, self::META_BATCH, true ) );
+
+		if ( null === $rows ) {
+			return true;
+		}
+
+		$posted = trim( WPCPM_Request::posted_raw( self::DRAWN_FIELD ) );
+		$drawn  = '' !== $posted && ctype_digit( $posted ) ? (int) $posted : 0;
+
+		if ( $drawn > count( $rows ) ) {
+			$drawn = 0;
+		}
+
+		return $drawn >= count( $rows );
 	}
 
 	/**
@@ -1805,17 +2200,111 @@ class WPCPM_Institution_Request {
 			return;
 		}
 
+		$raiser = '' !== (string) $facts['actor_name'] ? (string) $facts['actor_name'] : __( 'somebody whose account is gone', 'wpcredits-program-manager' );
+
+		if ( self::KIND_HELD === $facts['kind'] ) {
+			$drawn = self::render_held( $facts, $raiser );
+			self::render_decide_area( (int) $post->ID, (string) $return, $drawn );
+
+			return;
+		}
+
 		$student = sprintf(
 			/* translators: 1: student name or record ID, 2: who raised it. */
 			__( 'The student is %1$s. Raised by %2$s.', 'wpcredits-program-manager' ),
 			(string) $facts['student_name'],
-			'' !== (string) $facts['actor_name'] ? (string) $facts['actor_name'] : __( 'somebody whose account is gone', 'wpcredits-program-manager' )
+			$raiser
 		);
 		$where = __( 'Assigning a mentor happens in Airtable, and this site learns about it at the next students sync. Closing the row here only says the queue has dealt with it.', 'wpcredits-program-manager' );
+
+		// Once the site keeps the students' record a mentor is set on the site, and nothing is learned from Airtable: every
+		// kind that says where a mentor is set says so.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$where = __( 'A mentor is set on the student\'s card, on the Students view. Closing the row here only says the queue has dealt with it.', 'wpcredits-program-manager' );
+		}
 
 		// The two sentences are the parts' intro lines, the second muted (Task 17b fix round).
 		echo WPCPM_UI::intro( $student ) . WPCPM_UI::intro( $where, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		self::render_decide_area( (int) $post->ID, (string) $return );
+	}
+
+	/**
+	 * A request about a school's list, for an Administrator: how many rows are held and could not be enrolled and who
+	 * raised it, what to write to the school, then the rows themselves in the parts' table (the line, the student, the
+	 * address and why), the held rows first, then the failed ones with the code each keeps. A list no longer kept says so
+	 * in the table's place. The table is labelled by the card's title and the counts line, as the details request's table
+	 * is by the card's title and its own.
+	 *
+	 * Reached from `render_decisions()` alone, after its refusal of anybody who may not manage the program: these names
+	 * and addresses are drawn for an Administrator and for nobody else. The table has no cap: a list of sixty such rows
+	 * draws sixty.
+	 *
+	 * @param array  $facts  The request's facts.
+	 * @param string $raiser Who raised it, in words.
+	 */
+	private static function render_held( array $facts, $raiser ): int {
+		$intro_id = 'wpcpm-request-' . (int) $facts['id'] . '-held';
+		$counts   = sprintf(
+			/* translators: 1: rows held back, 2: rows that could not be enrolled, 3: who confirmed the list. */
+			__( 'Held: %1$d. Could not be enrolled: %2$d. Raised by %3$s.', 'wpcredits-program-manager' ),
+			(int) $facts['held'],
+			(int) $facts['failed'],
+			$raiser
+		);
+		$write = __( 'Write to the school about these students without saying why each was not enrolled. Closing the row here only says the queue has dealt with it.', 'wpcredits-program-manager' );
+
+		echo WPCPM_UI::intro( $counts, '', $intro_id ) . WPCPM_UI::intro( $write, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+		$rows = self::held_rows( (int) $facts['batch'] );
+
+		if ( null === $rows ) {
+			echo WPCPM_UI::list_empty( __( 'The list is no longer kept on the site.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::list_empty().
+
+			return 0;
+		}
+
+		// An address may break anywhere, as the import's own table of rows draws it.
+		$columns = array(
+			array(
+				'key'   => 'line',
+				'label' => __( 'Line', 'wpcredits-program-manager' ),
+				'kind'  => 'num',
+			),
+			array(
+				'key'   => 'student',
+				'label' => __( 'Student', 'wpcredits-program-manager' ),
+				'kind'  => 'text',
+			),
+			array(
+				'key'   => 'email',
+				'label' => __( 'Email address', 'wpcredits-program-manager' ),
+				'kind'  => 'token',
+			),
+			array(
+				'key'   => 'why',
+				'label' => __( 'Why', 'wpcredits-program-manager' ),
+				'kind'  => 'text',
+			),
+		);
+		$card    = class_exists( 'WPCPM_Dashboard_Card' ) ? WPCPM_Dashboard_Card::title_id( 'wpcpm-requests' ) . ' ' : '';
+		$table   = WPCPM_UI::table_open( $columns, array( 'labelledby' => $card . $intro_id ) );
+
+		foreach ( $rows as $row ) {
+			$why = $row['failed']
+				? $row['error'] . ( '' !== $row['refusal'] ? ' (' . $row['refusal'] . ')' : '' )
+				: self::held_reason( $row['reason'] );
+
+			$table .= WPCPM_UI::row_open()
+				. WPCPM_UI::cell( $columns[0], esc_html( (string) $row['line'] ) )
+				. WPCPM_UI::cell( $columns[1], esc_html( $row['name'] ) )
+				. WPCPM_UI::cell( $columns[2], esc_html( $row['email'] ) )
+				. WPCPM_UI::cell( $columns[3], esc_html( $why ) )
+				. WPCPM_UI::row_close();
+		}
+
+		echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the table parts; each value through esc_html() above.
+
+		return count( $rows );
 	}
 
 	/**
@@ -1831,10 +2320,14 @@ class WPCPM_Institution_Request {
 	 * pressed one and the refusal is said beside the box; a kept typing with no refusal of this box on the
 	 * channel opens the panel as its first opener does. A refusal leads the card's message to the box.
 	 *
-	 * @param int    $post_id The request.
-	 * @param string $where   Where the decision comes back to.
+	 * A request about a list posts, beside them, how many of the list's rows its page drew (`DRAWN_FIELD`), which
+	 * `handle_resolve()` holds the close to; the other kinds post nothing more.
+	 *
+	 * @param int      $post_id The request.
+	 * @param string   $where   Where the decision comes back to.
+	 * @param int|null $drawn   How many rows a list's request drew; null for every other kind.
 	 */
-	private static function render_decide_area( $post_id, $where ) {
+	private static function render_decide_area( $post_id, $where, $drawn = null ) {
 		$field_id = 'wpcpm-request-note-' . (int) $post_id;
 		$typed    = WPCPM_Typed_Text::box_form( self::TYPED_NOTE, $post_id );
 		$kept     = WPCPM_Typed_Text::kept_box( $typed, 'note' );
@@ -1887,10 +2380,14 @@ class WPCPM_Institution_Request {
 							'data-wpcpm-once' => true,
 							'data-wpcpm-busy' => __( 'Saving', 'wpcredits-program-manager' ),
 						),
-						'hidden'        => static function () use ( $post_id, $where ) {
+						'hidden'        => static function () use ( $post_id, $where, $drawn ) {
 							echo WPCPM_UI::nonce( self::ACTION_RESOLVE . '_' . (int) $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
 							printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_RESOLVE ) );
 							printf( '<input type="hidden" name="request" value="%d" />', (int) $post_id );
+
+							if ( null !== $drawn ) {
+								printf( '<input type="hidden" name="%s" value="%d" />', esc_attr( self::DRAWN_FIELD ), (int) $drawn );
+							}
 
 							if ( class_exists( 'WPCPM_Return' ) ) {
 								WPCPM_Return::field( (string) $where, 'requests' );
@@ -2060,6 +2557,7 @@ class WPCPM_Institution_Request {
 			'request-closed'          => array( 'info', __( 'Nothing was changed: that request had already been closed.', 'wpcredits-program-manager' ) ),
 			'request-gone'            => array( 'error', __( 'That request is not here any more.', 'wpcredits-program-manager' ) ),
 			'request-state'           => array( 'error', __( 'That is not something a request can be closed as.', 'wpcredits-program-manager' ) ),
+			'request-held-more'       => array( 'error', __( 'More students of this list were held back or could not be enrolled since this page was drawn. The request lists them now. Read them, then decide.', 'wpcredits-program-manager' ) ),
 			// The two buttons each refuse in their own words, a whole sentence apiece.
 			'request-done-loss'       => array( 'error', WPCPM_Typed_Text::loss_message( self::note_label(), 'handle' ) ),
 			'request-declined-loss'   => array( 'error', WPCPM_Typed_Text::loss_message( self::note_label(), 'decline' ) ),

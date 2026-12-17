@@ -59,6 +59,12 @@
 	overflow-wrap: anywhere;
 }
 
+/* Who receives each email: a short label, "Administrator" or "Institution member", wrapped at its
+   spaces only, so a narrow column never breaks a word in two. */
+.wpcpm-emails__templates td:nth-child(2) {
+	overflow-wrap: normal;
+}
+
 .wpcpm-emails__state {
 	background: #f0f0f1;
 	border-radius: 2px;

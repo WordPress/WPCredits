@@ -4401,12 +4401,19 @@ ck(
 		$event = get_post( $ids[0] );
 		$facts = WPCPM_Sponsor_Event::facts( $event );
 		$out   = array();
+
+		$member_mail  = new ReflectionMethod( 'WPCPM_Sponsor_Event_Planner', 'member_mail' );
+		$contact_mail = new ReflectionMethod( 'WPCPM_Sponsor_Event_Planner', 'contact_mail' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$member_mail->setAccessible( true );
+			$contact_mail->setAccessible( true );
+		}
 		foreach ( array( 'event-changed-sponsor', 'event-changed-sponsor-for', 'event-canceled-sponsor', 'event-canceled-sponsor-for' ) as $id ) {
-			$mail       = ( new ReflectionMethod( 'WPCPM_Sponsor_Event_Planner', 'member_mail' ) )->invoke( null, $event, $id, 'Partner Example', $GLOBALS['users'][ PARTNER_REP ] );
+			$mail       = $member_mail->invoke( null, $event, $id, 'Partner Example', $GLOBALS['users'][ PARTNER_REP ] );
 			$out[ $id ] = array( 0 === strpos( $mail['subject'], '[Arts & Sciences Dashboard] ' ), false === strpos( $mail['subject'] . $mail['body'], '&amp;' ) );
 		}
 		foreach ( array( 'event-planned', 'event-planned-for', 'event-changed-waiting', 'event-changed-waiting-for', 'event-changed-approved', 'event-changed-approved-for', 'event-canceled-by-sponsor', 'event-canceled-for' ) as $id ) {
-			$mail       = ( new ReflectionMethod( 'WPCPM_Sponsor_Event_Planner', 'contact_mail' ) )->invoke( null, $id, 'Partner Example', $facts, 'https://call.example/room', 'https://site.example/administrator-dashboard/', $GLOBALS['users'][ MANAGER ] );
+			$mail       = $contact_mail->invoke( null, $id, 'Partner Example', $facts, 'https://call.example/room', 'https://site.example/administrator-dashboard/', $GLOBALS['users'][ MANAGER ] );
 			$out[ $id ] = array( 0 === strpos( $mail['subject'], '[Arts & Sciences Dashboard] ' ), false === strpos( $mail['subject'] . $mail['body'], '&amp;' ) );
 		}
 		return $out;

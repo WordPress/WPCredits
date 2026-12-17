@@ -108,10 +108,11 @@ function wp_cache_delete( $key, $group = '' ) { return true; }
 function wp_cache_set_posts_last_changed() {}
 function maybe_unserialize( $data ) { return is_string( $data ) && preg_match( '/^(a|s|i|b|d|N):/', $data ) ? unserialize( $data ) : $data; }
 function __( $s ) { return $s; }
-function esc_html__( $s ) { return htmlspecialchars( $s ); }
-function esc_attr__( $s ) { return htmlspecialchars( $s ); }
-function esc_html( $s ) { return htmlspecialchars( (string) $s ); }
-function esc_attr( $s ) { return htmlspecialchars( (string) $s ); }
+// The flags are PHP 8.1's defaults, written out: before 8.1 a single quote was left as it is.
+function esc_html__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_url( $s ) { return (string) $s; }
 function wp_date( $format, $timestamp = null ) { return gmdate( $format, (int) $timestamp ); }
 function wp_mail() { $GLOBALS['mails'][] = func_get_args(); return true; }
@@ -148,6 +149,7 @@ class WPCPM_Return {
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student/'; }
 	public static function is_student( $id ) { return isset( $GLOBALS['users'][ $id ] ) && in_array( WPCPM_Roles::ROLE_STUDENT, $GLOBALS['users'][ $id ]->roles, true ); }
+	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
 class WPCPM_Students_Sync {
 	const META_RECORD_ID   = 'wpcpm_student_record_id';
@@ -728,6 +730,90 @@ WPCPM_Student_Flags::schedule();
 ck( 'schedule puts a daily event on the clock once', array( $GLOBALS['cron'][ WPCPM_Student_Flags::CRON_DAILY ]['recurrence'], $GLOBALS['cron'][ WPCPM_Student_Flags::CRON_DAILY ]['at'] === $at, 0 === $at % HOUR_IN_SECONDS ), array( 'daily', true, true ) );
 WPCPM_Student_Flags::unschedule();
 ck( 'unschedule takes it off', isset( $GLOBALS['cron'][ WPCPM_Student_Flags::CRON_DAILY ] ), false );
+
+echo "\n=== The site keeps the record: who is a candidate ===\n";
+
+// The reader's two doors rows() asks, stood in only when the real classes are not loaded: the setting, and the list view
+// as one stored option. A recorder counts each read of the list view and of an enrollment.
+if ( ! class_exists( 'WPCPM_People', false ) ) {
+	class WPCPM_People {
+		public static function on_site() { return ! empty( WPCPM_Settings::get_value( 'people_on_site', false ) ); }
+	}
+}
+if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
+	class WPCPM_People_Views {
+		public static function list_view() {
+			$GLOBALS['list_reads'] = isset( $GLOBALS['list_reads'] ) ? $GLOBALS['list_reads'] + 1 : 1;
+			$stored                = get_option( 'wpcpm_people_list', false );
+			return is_array( $stored ) ? $stored : array( 'built' => 0, 'enrollments' => array(), 'mentors' => array() );
+		}
+
+		public static function account_keys_for( $user_id, $profiles = true ) {
+			return array();
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollments', false ) ) {
+	class WPCPM_Enrollments {
+		public static function by_person( $user_id ) { $GLOBALS['enrollment_reads'][] = 'by_person ' . $user_id; return array(); }
+		public static function get( $post_id ) { $GLOBALS['enrollment_reads'][] = 'get ' . $post_id; return null; }
+		public static function find_by_key( $key ) { $GLOBALS['enrollment_reads'][] = 'find_by_key ' . $key; return 0; }
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollment_States', false ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+}
+if ( ! function_exists( 'cache_users' ) ) {
+	function cache_users( $ids ) { $GLOBALS['cached'][] = $ids; }
+}
+
+/**
+ * One enrollment's row of the stored list view.
+ *
+ * @param string $key   The key.
+ * @param int    $user  The author, 0 for an address alone.
+ * @param string $state The state.
+ * @return array
+ */
+function list_row( $key, $user, $state ) {
+	return array( 'key' => $key, 'post_id' => 0, 'user_id' => $user, 'name' => '', 'email' => '', 'username' => '', 'track' => '', 'state' => $state, 'institution' => '', 'mentor' => '', 'start' => '', 'hours' => '' );
+}
+
+reset_all();
+$GLOBALS['list_reads']       = 0;
+$GLOBALS['enrollment_reads'] = array();
+$GLOBALS['cached']           = array();
+student( 51, 30 );
+student( 52, 30 );
+student( 55, 30 );
+update_option( 'wpcpm_people_list', array(
+	'built'       => 0,
+	'enrollments' => array(
+		'enrSITE0000000001' => list_row( 'enrSITE0000000001', 51, 'enrolled' ),
+		'enrSITE0000000002' => list_row( 'enrSITE0000000002', 52, 'dropped_out' ),
+		'enrSITE0000000003' => list_row( 'enrSITE0000000003', 51, 'paused' ),
+		'enrSITE0000000004' => list_row( 'enrSITE0000000004', 0, 'enrolled' ),
+	),
+	'mentors'     => array(),
+) );
+
+ck( 'the setting off: rows() is the Student role\'s accounts through the follow rules, in the same order, and reads no list view and no enrollment',
+	array( ids_of( WPCPM_Student_Flags::rows( $T ) ), $GLOBALS['list_reads'], $GLOBALS['enrollment_reads'], $GLOBALS['cached'] ),
+	array( array( 51, 52, 55 ), 0, array(), array() ) );
+
+$GLOBALS['settings']['people_on_site'] = true;
+$site_rows = WPCPM_Student_Flags::rows( $T );
+ck( 'in site mode the candidates are the authors of a current enrollment: 51 once, though it holds two; not 52 (closed), not 55 (the role and no enrollment), not an enrollment held by an address alone',
+	ids_of( $site_rows ),
+	array( 51 ) );
+ck( 'and the row is the one it was: the quiet days and the last kind', array( $site_rows[0]['days'], $site_rows[0]['last_kind'] ), array( 30, 'sign_in' ) );
+ck( 'the list view is read once, no enrollment is read, and the accounts are primed with one cache_users()', array( $GLOBALS['list_reads'], $GLOBALS['enrollment_reads'], $GLOBALS['cached'] ), array( 1, array(), array( array( 51 ) ) ) );
+
+$GLOBALS['users'][53] = (object) array( 'ID' => 53, 'user_registered' => '', 'user_email' => 'x53@example.org', 'display_name' => 'Student 53', 'roles' => array(), 'caps' => array() );
+update_option( 'wpcpm_people_list', array( 'built' => 0, 'enrollments' => array( 'enrSITE0000000005' => list_row( 'enrSITE0000000005', 53, 'enrolled' ) ), 'mentors' => array() ) );
+ck( 'a candidate still goes through the follow rules: an author who holds no Student role and no program row is no row', ids_of( WPCPM_Student_Flags::rows( $T ) ), array() );
+$GLOBALS['settings']['people_on_site'] = false;
+ck( 'back off, the same stored list is not read and the role decides again', array( ids_of( WPCPM_Student_Flags::rows( $T ) ), $GLOBALS['list_reads'] ), array( array( 51, 52, 55 ), 2 ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

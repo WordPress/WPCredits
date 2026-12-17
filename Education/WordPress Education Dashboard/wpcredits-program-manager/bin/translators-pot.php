@@ -26,6 +26,10 @@
  *     php bin/translators-pot.php <output.pot> --source=<theme>/languages/wpcredits-theme.pot \
  *         --files=<theme>/bin/translators-files.txt
  *
+ * translate.wordpress.org holds one project with one text domain for both (Meta Trac #8494), so
+ * the repository's workflow (bin/translations-pot.workflow.yml) merges the two cuts into the
+ * plugin's template with msgcat and publishes that one file.
+ *
  * Exit status 1, with a sentence on STDERR, when the full template is missing, a listed file no
  * longer has a string in it (renamed or removed: the list needs the new name), or nothing matched.
  *

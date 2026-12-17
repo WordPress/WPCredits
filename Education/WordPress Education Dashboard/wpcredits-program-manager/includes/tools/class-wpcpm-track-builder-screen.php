@@ -173,11 +173,17 @@ final class WPCPM_Track_Builder_Screen {
 	 * @param string $label Its name.
 	 */
 	private static function render_delete( $track, $label ) {
-		$confirm = sprintf(
-			/* translators: %s: the track's name. */
-			__( 'Delete %s? It was never published, so nothing in Airtable or on the live site refers to it. This cannot be undone.', 'wpcredits-program-manager' ),
-			$label
-		);
+		$confirm = self::site_mode()
+			? sprintf(
+				/* translators: %s: the track's name. */
+				__( 'Delete %s? It was never published, so nothing on the live site refers to it. This cannot be undone.', 'wpcredits-program-manager' ),
+				$label
+			)
+			: sprintf(
+				/* translators: %s: the track's name. */
+				__( 'Delete %s? It was never published, so nothing in Airtable or on the live site refers to it. This cannot be undone.', 'wpcredits-program-manager' ),
+				$label
+			);
 
 		printf(
 			'<form method="post" action="%1$s" class="wpcpm-tracks__delete" data-wpcpm-confirm="%2$s">',
@@ -196,7 +202,8 @@ final class WPCPM_Track_Builder_Screen {
 	 *
 	 * @param array $args `track`, `label`, `state`, `reserved` (whether the track holds one of the
 	 *                    four original tracks' statuses), `preflight`, `checklist`, `can_make`
-	 *                    (whether a schema token is configured), the screen's `url` and the `flash`.
+	 *                    (whether a schema token is configured), the screen's `url` and the `flash`,
+	 *                    and the saved definition's `key`, which the commands site mode names take.
 	 */
 	public static function render_publish( array $args ) {
 		$track     = isset( $args['track'] ) ? (int) $args['track'] : 0;
@@ -220,7 +227,15 @@ final class WPCPM_Track_Builder_Screen {
 		self::render_findings( $flight );
 		self::render_columns( $flight, $can_make );
 		self::render_adds_status( $flight );
-		self::render_checklist( $checklist, $track, isset( $flight['choices'] ) && is_array( $flight['choices'] ) ? $flight['choices'] : array() );
+
+		// Once the site keeps the students' and mentors' record the three Airtable steps are not drawn, and what a new
+		// track still needs by hand on the site is said in their place.
+		if ( self::site_mode() ) {
+			self::render_site_needs( $label, isset( $args['key'] ) ? (string) $args['key'] : '' );
+		} else {
+			self::render_checklist( $checklist, $track, isset( $flight['choices'] ) && is_array( $flight['choices'] ) ? $flight['choices'] : array() );
+		}
+
 		self::render_publish_actions( $flight, $state, $track, $can_make, $reserved, $label );
 	}
 
@@ -369,6 +384,14 @@ final class WPCPM_Track_Builder_Screen {
 		$detail = isset( $flight['columns']['detail'] ) ? (array) $flight['columns']['detail'] : array();
 
 		echo '<h3>' . esc_html__( 'Columns', 'wpcredits-program-manager' ) . '</h3>';
+
+		// Once the site keeps the record a track's answers are kept on the enrollment, and the preflight judges no
+		// column: nothing is made in Airtable, whatever the base holds.
+		if ( self::site_mode() ) {
+			echo '<p>' . esc_html__( 'A track\'s answers are kept on the site, so publishing makes nothing in Airtable.', 'wpcredits-program-manager' ) . '</p>';
+
+			return;
+		}
 
 		if ( array() === $create ) {
 			echo '<p>' . esc_html__( 'Every column this track writes to is already in the base.', 'wpcredits-program-manager' ) . '</p>';
@@ -535,6 +558,50 @@ final class WPCPM_Track_Builder_Screen {
 	}
 
 	/**
+	 * What a new track still needs by hand once the site keeps the record, in the checklist's list markup and with
+	 * no tick: the site cannot tell whether either was done. Both can be met only once the track is live: its welcome
+	 * email is listed in Tools > Emails from then, under the catalog's label for it, and is sent as shipped until
+	 * somebody reads and saves it; a certificate's rule and code are kept by two commands, each taking the track's
+	 * key, which refuse a track that is not live.
+	 *
+	 * @param string $label The track's name.
+	 * @param string $key   The track's key.
+	 * @return void
+	 */
+	private static function render_site_needs( $label, $key ) {
+		echo '<h3>' . esc_html__( 'What a new track still needs on the site', 'wpcredits-program-manager' ) . '</h3>';
+		echo '<ul class="wpcpm-tracks__checklist">';
+		echo '<li class="wpcpm-tracks__item">';
+		echo esc_html(
+			sprintf(
+				/* translators: %s: the track's name. */
+				__( 'Its welcome email: once the track is live, in Tools > Emails, read "Track welcome: %s, to the student" and save it.', 'wpcredits-program-manager' ),
+				$label
+			)
+		);
+		echo '</li><li class="wpcpm-tracks__item">';
+		// Each command in <code>, as the Columns list writes a column's name: the sentence escaped first, then each
+		// command escaped inside its own <code>.
+		printf(
+			/* translators: 1: the command that sets the track's certificate rule, "wp wpcredits track_certificate" and the track's key, 2: the command that keeps its certificate code, "wp wpcredits certificate_code" and the track's key. */
+			esc_html__( 'Its certificate, when it gives one: once the track is live, its rule and its code are set from the command line, with %1$s and %2$s. Each command says what it needs.', 'wpcredits-program-manager' ),
+			'<code>' . esc_html( 'wp wpcredits track_certificate ' . $key ) . '</code>',
+			'<code>' . esc_html( 'wp wpcredits certificate_code ' . $key ) . '</code>'
+		);
+		echo '</li></ul>';
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (release 2). False when the reader is not loaded,
+	 * for the suites that load this screen without it.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
 	 * The Status choice's state on each table, so checklist item 3 is not the only place a person
 	 * can see it: the preflight works this out for both tables (spec 7.1) and only turned a `near`
 	 * state into a warning above, leaving `ok` and `missing` unshown.
@@ -619,7 +686,9 @@ final class WPCPM_Track_Builder_Screen {
 
 		$live = in_array( $state, array( 'published', 'changed' ), true );
 
-		if ( $live ) {
+		// Not once the site keeps the record, when there is nothing in Airtable to check: a press from a page drawn
+		// before the switch is answered by the check's own site-mode sentence.
+		if ( $live && ! self::site_mode() ) {
 			self::render_button( WPCPM_Track_Builder::ACTION_VERIFY, $track, __( 'Check it against Airtable', 'wpcredits-program-manager' ), __( 'Checking', 'wpcredits-program-manager' ) );
 		}
 
@@ -1027,7 +1096,7 @@ final class WPCPM_Track_Builder_Screen {
 	public static function track_labels() {
 		return array(
 			'label'              => __( 'Name', 'wpcredits-program-manager' ),
-			'status'             => __( 'Airtable status', 'wpcredits-program-manager' ),
+			'status'             => self::status_label(),
 			'key'                => __( 'Key', 'wpcredits-program-manager' ),
 			'course_url'         => __( 'Learn course', 'wpcredits-program-manager' ),
 			'learn_course_id'    => __( 'Learn course ID', 'wpcredits-program-manager' ),
@@ -1039,7 +1108,18 @@ final class WPCPM_Track_Builder_Screen {
 	}
 
 	/**
-	 * A track being started from nothing: its name, its Airtable status and its key (the design's 5).
+	 * What the status box is called: Airtable's status, or just the status once the site keeps the record.
+	 *
+	 * @return string
+	 */
+	private static function status_label() {
+		return self::site_mode()
+			? __( 'Status', 'wpcredits-program-manager' )
+			: __( 'Airtable status', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * A track being started from nothing: its name, its status and its key (the design's 5).
 	 *
 	 * @param array $args The screen's `url`, and the `flash` the last press left.
 	 */
@@ -1052,7 +1132,11 @@ final class WPCPM_Track_Builder_Screen {
 
 		printf( '<p><a href="%1$s">%2$s</a></p>', esc_url( $url ), esc_html__( 'Back to every track', 'wpcredits-program-manager' ) );
 
-		echo '<p>' . esc_html__( 'A track from nothing: its name, its Airtable status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course\'s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.', 'wpcredits-program-manager' ) . '</p>';
+		$lede = self::site_mode()
+			? __( 'A track from nothing: its name, its status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course\'s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.', 'wpcredits-program-manager' )
+			: __( 'A track from nothing: its name, its Airtable status and its key, and the link of the Learn course it follows, when it follows one. With a link, the course\'s lessons are listed beside the questions, and the name is taken from the course when it is left empty. Everything else about the track, and every question, is edited on the page that opens next.', 'wpcredits-program-manager' );
+
+		echo '<p>' . esc_html( $lede ) . '</p>';
 
 		// Locked at its first press, saying so while the track is made: the handler checks the status
 		// and the key, then creates, with no lock between, so two presses that overlap could make two
@@ -1119,7 +1203,7 @@ final class WPCPM_Track_Builder_Screen {
 
 		foreach ( array(
 			'label'  => __( 'Name', 'wpcredits-program-manager' ),
-			'status' => __( 'Airtable status', 'wpcredits-program-manager' ),
+			'status' => self::status_label(),
 			'key'    => __( 'Key', 'wpcredits-program-manager' ),
 		) as $field => $heading ) {
 			$value = array_key_exists( $field, $typed ) ? $typed[ $field ] : ( isset( $form[ $field ] ) ? $form[ $field ] : '' );
@@ -1252,11 +1336,19 @@ final class WPCPM_Track_Builder_Screen {
 			return;
 		}
 
-		$sentence = sprintf(
-			/* translators: %s: the Airtable status the track runs under. */
-			__( 'Its status, "%s", is not in "Currently mentoring" in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there.', 'wpcredits-program-manager' ),
-			(string) $row['unlisted']
-		);
+		// The site's views read the same two lists of statuses, so once the site keeps the record the sentence is about
+		// who is current on the site, not about a sync.
+		$sentence = self::site_mode()
+			? sprintf(
+				/* translators: %s: the status the track runs under. */
+				__( 'Its status, "%s", is not in "Currently mentoring" in Settings, so the site treats everybody on this track as not current: they are on no mentor\'s list. Add it back there.', 'wpcredits-program-manager' ),
+				(string) $row['unlisted']
+			)
+			: sprintf(
+				/* translators: %s: the Airtable status the track runs under. */
+				__( 'Its status, "%s", is not in "Currently mentoring" in Settings, so the next students sync treats everybody on this track as having left the program. Add it back there.', 'wpcredits-program-manager' ),
+				(string) $row['unlisted']
+			);
 
 		echo '<br /><span class="wpcpm-tracks__unlisted">' . esc_html( $sentence ) . '</span>';
 	}

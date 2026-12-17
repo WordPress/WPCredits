@@ -149,6 +149,7 @@ class WPCPM_Settings {
 			// may send a day. Its persona is long text and lives in its own option.
 			'tutor_accounts'                => '',
 			'tutor_turns'                   => 30,
+			'tutor_memory'                  => true,
 			// On by default: a mentor logging in otherwise lands on a wp-admin
 			// screen that shows them nothing they can use.
 			'mentor_home'                   => true,
@@ -221,6 +222,15 @@ class WPCPM_Settings {
 			// both on, so there is no moment when the site writes without a copy or reads Airtable while
 			// it writes. Off by default: the switch is a day the program chooses.
 			'institutions_on_site'          => false,
+			// Students and mentors off Airtable, release 1: on, each students and mentors sync also fills the site's own
+			// record of students and mentors from Airtable, in a phase of its own after its last one; no page reads that
+			// record yet. Off by default, and off on the live site until the product owner turns it on.
+			'people_shadow'                 => false,
+			// Students and mentors off Airtable, release 2: on, the site keeps the record of students and mentors, both
+			// syncs stop reading Airtable for them and the site sends their emails. Read only through
+			// `WPCPM_People::on_site()`; turned on only by `wp wpcredits people_switch`, in its seventh step, and off only
+			// through `WPCPM_People_Switch::off()`. Off by default: the move is a day the program chooses.
+			'people_on_site'                => false,
 			// The Sponsors module (design spec of 4 September 2026, section 5).
 			'sponsor_home'                  => true,
 			'sponsor_on_inactive'           => 'keep',
@@ -449,6 +459,8 @@ class WPCPM_Settings {
 			),
 			'advanced'                   => array(
 				'institutions_on_site',
+				'people_shadow',
+				'people_on_site',
 				'institution_new_stage',
 				'institution_active_stages',
 				'application_spam_days',
@@ -489,6 +501,7 @@ class WPCPM_Settings {
 				'handbook_to_mentors',
 				'tutor_accounts',
 				'tutor_turns',
+				'tutor_memory',
 			),
 			'tool:emails'                => array(
 				'mail_contact',
@@ -961,6 +974,10 @@ class WPCPM_Settings {
 			$clean['handbook_to_mentors'] = ! empty( $input['handbook_to_mentors'] );
 		}
 
+		if ( array_key_exists( 'tutor_memory', $input ) ) {
+			$clean['tutor_memory'] = ! empty( $input['tutor_memory'] );
+		}
+
 		foreach ( array( 'send_welcome_email', 'auto_sync', 'mentor_home', 'student_home' ) as $flag ) {
 			if ( isset( $reads[ $flag ] ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
@@ -1088,7 +1105,7 @@ class WPCPM_Settings {
 		// not, so unticking one still switches it off through this same guarded read. Absent
 		// means "leave alone" for a patch and for a save that names no scope: a save given a
 		// scope has already read each of the scope's absent switches as off.
-		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'handbook_to_mentors' ) as $flag ) {
+		foreach ( array( 'institution_provision', 'institution_home', 'applications_enabled', 'import_enabled', 'report_autodraft', 'sponsor_home', 'tools_students', 'tools_mentors', 'sponsor_applications_enabled', 'sponsor_tiers_live', 'duplicate_delete_enabled', 'mentor_applications_enabled', 'mentor_activation_enabled', 'student_registrations_enabled', 'student_interest_open', 'student_checklist_enabled', 'mentor_assigned_email', 'mcp_enabled', 'institutions_on_site', 'people_shadow', 'people_on_site', 'handbook_to_mentors' ) as $flag ) {
 			if ( array_key_exists( $flag, $input ) ) {
 				$clean[ $flag ] = ! empty( $input[ $flag ] );
 			}
@@ -1294,7 +1311,37 @@ class WPCPM_Settings {
 			WPCPM_Mentor_Checker_Runner::sync_cron( $clean['checker_cron_enabled'] );
 		}
 
+		// People R1, section 11, item 160: the fill's staging holds students' answers, and `people_shadow` turned off is
+		// one of the three ends it never outlives. Every write that turns it off clears it, a save or a patch alike.
+		if ( ! empty( $current['people_shadow'] ) && empty( $clean['people_shadow'] ) ) {
+			self::clear_people_staging();
+		}
+
 		return $clean;
+	}
+
+	/**
+	 * Clear the fill's staging once `people_shadow` was turned off (People R1, section 11, item 160): each group's, the
+	 * students' and the mentors', unless that group's sync is at its record phase, whose next tick lets go of its own
+	 * fill as it ends (its staging cleared, the fill's lock let go). Nothing when the fill is not loaded.
+	 */
+	private static function clear_people_staging() {
+		if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
+			return;
+		}
+
+		foreach ( array(
+			'students' => 'WPCPM_Students_Sync',
+			'mentors'  => 'WPCPM_Mentors_Sync',
+		) as $group => $sync ) {
+			$state = class_exists( $sync ) && defined( $sync . '::OPT_STATE' ) ? get_option( constant( $sync . '::OPT_STATE' ) ) : null;
+
+			if ( is_array( $state ) && isset( $state['phase'] ) && 'record' === $state['phase'] ) {
+				continue;
+			}
+
+			WPCPM_People_Fill::clear_stage( $group );
+		}
 	}
 
 	/**

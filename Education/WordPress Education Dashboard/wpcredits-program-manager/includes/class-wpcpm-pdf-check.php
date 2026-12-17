@@ -25,6 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *   question and fails these, which is the whole reason all three are called.
  * - `inspect()` is a courtesy scan and is documented as one: two names refuse the file
  *   outright, five are recorded for the reviewer, and a bounded inflate is as far as it goes.
+ *   A protected file is read only as far as its encryption dictionary (`protection()`), to tell
+ *   one that opens without a password from one that needs one.
  *   What protects a reviewer is that neither module ever opens the file in a browser.
  *
  * Nothing here reads a superglobal, moves an upload or trusts a claimed type. The caller
@@ -43,7 +45,10 @@ final class WPCPM_Pdf_Check {
 	 *
 	 * Two, and only two. `/Encrypt` because a document nobody can open is not a document the
 	 * program can keep, and `/Launch` because it is an action whose only purpose is to run
-	 * something on the reader's machine. Everything else the scan finds is a flag. The two
+	 * something on the reader's machine. Since Scan release 2 (IDB-01) `/Encrypt` refuses only a
+	 * file that needs a password to open, or whose protection `protection()` cannot read
+	 * (`REFUSE_UNREAD`): one that opens without a password, as a signed or edit-restricted PDF
+	 * does, is kept with a flag. Everything else the scan finds is a flag. The two
 	 * slugs are flash keys in both modules' message maps, so the scanner names the outcome
 	 * once and neither caller translates.
 	 */
@@ -54,6 +59,41 @@ final class WPCPM_Pdf_Check {
 
 	/** Names recorded for the reviewer and never a refusal. */
 	const SCAN_FLAGS = array( '/JavaScript', '/JS', '/OpenAction', '/AA', '/EmbeddedFile' );
+
+	/**
+	 * The outcome of a PDF whose protection this check cannot read (Scan release 2, IDB-01): a handler
+	 * other than the standard one, a revision past the ones it knows, a dictionary whose parts do not fit
+	 * its revision, or one it cannot find. Refused, since it may need a password to open, and said in words
+	 * of its own, since it may not.
+	 */
+	const REFUSE_UNREAD = 'agreement-protection-unread';
+
+	/**
+	 * The revisions of the standard security handler whose empty user password this check authenticates,
+	 * each proved against files that an implementation other than the plugin's wrote (bin/fixtures/pdf/):
+	 * Apple's PDF writers for 3 (RC4 with a 40-bit and a 128-bit key) and 4 (AES-128), and qpdf for 2 (RC4
+	 * with a 40-bit key), 5 and 6 (AES-256, 6 being the revision of PDF 2.0). A revision past them is unread.
+	 */
+	const OPEN_REVISIONS = array( 2, 3, 4, 5, 6 );
+
+	/**
+	 * The most rounds revision 6's hash can run (ISO 32000-2, algorithm 2.B). It stops once it has run 64 and
+	 * a round's last byte is no more than the round's number less 32, which no byte can fail past round 287.
+	 */
+	const HASH_MAX_ROUNDS = 288;
+
+	/** The 32 bytes every password is padded with, as the PDF standard gives them (ISO 32000-1, 7.6.3.3). */
+	const PASSWORD_PAD = '28bf4e5e4e758a4164004e56fffa01082e2e00b6d0683e802f0ca9fe6453697a';
+
+	/** How much of the file around the encryption dictionary is read to parse it. */
+	const DICT_MAX = 4096;
+
+	/**
+	 * How many places the protection check looks at when it walks the file for `/Encrypt`, an object's definition or
+	 * `/ID` (Scan release 2): a file that repeats one of them past this is unread. The walk keeps one match at a time,
+	 * so what it costs does not grow with the file.
+	 */
+	const WALK_MAX_STEPS = 256;
 
 	/**
 	 * What the scan noticed, in words an Administrator reads, each with the PDF's own name for it in
@@ -73,6 +113,7 @@ final class WPCPM_Pdf_Check {
 			'/OpenAction'   => __( 'an action that runs when the file is opened', 'wpcredits-program-manager' ),
 			'/AA'           => __( 'actions that run when a page or a form field is used', 'wpcredits-program-manager' ),
 			'/EmbeddedFile' => __( 'a file embedded inside it', 'wpcredits-program-manager' ),
+			'/Encrypt'      => __( 'protection against changes, so the scan could not read inside it', 'wpcredits-program-manager' ),
 		);
 		$notes = array();
 
@@ -243,17 +284,39 @@ final class WPCPM_Pdf_Check {
 			$haystack .= "\n" . self::decode_names( $stream );
 		}
 
+		$protected = false;
+
 		foreach ( self::SCAN_REFUSALS as $name => $reason ) {
-			if ( self::names_contain( $haystack, $name ) ) {
-				return array(
-					'ok'     => false,
-					'reason' => $reason,
-					'flags'  => array(),
-				);
+			if ( ! self::names_contain( $haystack, $name ) ) {
+				continue;
 			}
+
+			// A protected PDF that opens without a password, as a signed or edit-restricted one does,
+			// is one an Administrator can open, so it is kept, with a flag that the scan could not see
+			// inside its encrypted streams (Scan release 2, IDB-01). One that needs a password, or whose
+			// protection this check cannot read, is refused, each in words that are true for it.
+			// A name found with no dictionary to read behind it, as inside a compressed stream, is protection
+			// this check cannot read.
+			if ( '/Encrypt' === $name ) {
+				$found = self::protection( $bytes );
+				$opens = '' === $found['handler'] ? null : $found['opens'];
+
+				if ( true === $opens ) {
+					$protected = true;
+					continue;
+				}
+
+				$reason = null === $opens ? self::REFUSE_UNREAD : $reason;
+			}
+
+			return array(
+				'ok'     => false,
+				'reason' => $reason,
+				'flags'  => array(),
+			);
 		}
 
-		$flags = array();
+		$flags = $protected ? array( '/Encrypt' ) : array();
 
 		foreach ( self::SCAN_FLAGS as $name ) {
 			if ( self::names_contain( $haystack, $name ) ) {
@@ -266,6 +329,500 @@ final class WPCPM_Pdf_Check {
 			'reason' => '',
 			'flags'  => $flags,
 		);
+	}
+
+	/**
+	 * What protects a PDF, read off its encryption dictionary, and whether it opens without a password.
+	 *
+	 * `opens` is true for a file with no `/Encrypt` in its trailer, and for one whose standard security
+	 * handler authenticates the empty user password at a revision in `OPEN_REVISIONS`, as the PDF standard
+	 * does it: for revisions 2 to 4, ISO 32000-1, 7.6.3.3 and 7.6.3.4 (algorithms 2, 4 and 5); for revision
+	 * 6, ISO 32000-2, 7.6.4.4.10 (algorithm 11, on the hash of algorithm 2.B), and for revision 5 the same
+	 * with one SHA-256 for the hash. Such a file opens in any viewer and is protected against changes only.
+	 * It is false when the empty password fails there: the file needs a password to open. It is null for
+	 * anything this check cannot read: no dictionary to be had, another handler, another revision, parts
+	 * that do not fit the revision (its `/V`, its key's length, its cipher, an `/O` or `/U` of the wrong
+	 * size), a missing `/ID` where the revision uses one, or revision 6 on a host without OpenSSL. Nothing
+	 * of the file is decrypted or inflated: the authentication reads a few strings and numbers from one
+	 * dictionary.
+	 *
+	 * @param string $bytes The file's contents.
+	 * @return array{handler: string, v: int, r: int, opens: bool|null}
+	 */
+	public static function protection( $bytes ) {
+		$bytes = (string) $bytes;
+		$found = array(
+			'handler' => '',
+			'v'       => 0,
+			'r'       => 0,
+			'opens'   => true,
+		);
+
+		$dict = self::encrypt_dictionary( $bytes );
+
+		if ( null === $dict ) {
+			// A raw /Encrypt the walk could not follow is unread; so is one spelled with #-escapes, found without
+			// copying the file (`escaped_name()`).
+			$found['opens'] = ( false !== strpos( $bytes, '/Encrypt' ) || 1 === preg_match( self::escaped_name( '/Encrypt' ), $bytes ) ) ? null : true;
+
+			return $found;
+		}
+
+		$top = self::top_level( $dict );
+
+		$found['handler'] = preg_match( '#/Filter\s*/([A-Za-z0-9.]+)#', $top, $m ) ? $m[1] : '';
+		$found['v']       = preg_match( '#/V\s+(\d+)#', $top, $m ) ? (int) $m[1] : 0;
+		$found['r']       = preg_match( '#/R\s+(\d+)#', $top, $m ) ? (int) $m[1] : 0;
+		$found['opens']   = null;
+
+		if ( 'Standard' !== $found['handler'] || ! in_array( $found['r'], self::OPEN_REVISIONS, true ) ) {
+			return $found;
+		}
+
+		$user = self::string_after( $top, '/U' );
+
+		// **Revisions 5 and 6, AES-256.** The user string is the whole question: its first 32 bytes are a hash of
+		// the password and of the 8 bytes after them, the validation salt. The owner string, the permissions and
+		// the file's ID take no part. The dictionary has to be the standard's own shape, /V 5 with the standard
+		// crypt filter's /AESV3, or it is unread; a user string longer than its 48 bytes is read as viewers read
+		// it, by its first 48. The empty password is tried as the user's alone: a file with a user password and
+		// no owner password, which a tool that also tries it as the owner's opens, needs a password here.
+		if ( $found['r'] >= 5 ) {
+			if ( 5 !== $found['v'] || null === $user || strlen( $user ) < 48 || ! ( preg_match( '#/StdCF\s*<<(.*?)>>#s', $dict, $filter ) && preg_match( '#/CFM\s*/AESV3(?![0-9A-Za-z])#', $filter[1] ) ) ) {
+				return $found;
+			}
+
+			$salt = substr( $user, 32, 8 );
+			$hash = 5 === $found['r'] ? hash( 'sha256', $salt, true ) : self::hash_r6( $salt );
+
+			if ( null !== $hash ) {
+				$found['opens'] = hash_equals( substr( $user, 0, 32 ), $hash );
+			}
+
+			return $found;
+		}
+
+		$owner = self::string_after( $top, '/O' );
+		$id    = self::first_id( $bytes );
+
+		if ( ! preg_match( '#/P\s+(-?\d+)#', $top, $m ) || null === $owner || null === $user || null === $id || 32 !== strlen( $owner ) || 32 !== strlen( $user ) ) {
+			return $found;
+		}
+
+		$permissions = (int) $m[1];
+
+		// At /V 4 the key's length is the crypt filter's, and the one proved is the standard filter's AES-128
+		// (`/CFM /AESV2`); any other is unread rather than guessed.
+		if ( 4 === $found['v'] && ! ( preg_match( '#/StdCF\s*<<(.*?)>>#s', $dict, $filter ) && preg_match( '#/CFM\s*/AESV2(?![0-9A-Za-z])#', $filter[1] ) ) ) {
+			return $found;
+		}
+
+		// The key's length: /Length in bits at /V 1 and /V 2, 40 when it is not given; 128 bits for AESV2 at /V 4.
+		$bits = 4 === $found['v'] ? 128 : ( preg_match( '#/Length\s+(\d+)#', $top, $len ) ? (int) $len[1] : 40 );
+
+		// Each revision has its own /V, and revision 2 its one length of key, 40 bits.
+		if ( $bits < 40 || $bits > 128 || 0 !== $bits % 8 || ( 4 === $found['r'] && 4 !== $found['v'] ) || ( 3 === $found['r'] && 2 !== $found['v'] ) || ( 2 === $found['r'] && ( 1 !== $found['v'] || 40 !== $bits ) ) ) {
+			return $found;
+		}
+
+		$metadata = 4 === $found['r'] && preg_match( '#/EncryptMetadata\s+false#', $top ) ? "\xff\xff\xff\xff" : '';
+		$pad      = (string) hex2bin( self::PASSWORD_PAD );
+
+		// Algorithm 2, with the empty password: the padding alone, then the owner string, the
+		// permissions as four bytes low first, the file's first ID, and the metadata bytes at /R 4.
+		$length = (int) ( $bits / 8 );
+		$hash   = md5( $pad . $owner . pack( 'V', $permissions & 0xFFFFFFFF ) . $id . $metadata, true );
+
+		// Revision 2 takes its key from this one hash; from revision 3 on it is hashed 50 times more.
+		if ( $found['r'] >= 3 ) {
+			for ( $round = 0; $round < 50; $round++ ) {
+				$hash = md5( substr( $hash, 0, $length ), true );
+			}
+		}
+
+		$key = substr( $hash, 0, $length );
+
+		// Revision 2, algorithm 4: the padding encrypted once with the key is the whole user string.
+		if ( 2 === $found['r'] ) {
+			$found['opens'] = hash_equals( $user, self::rc4( $key, $pad ) );
+
+			return $found;
+		}
+
+		// Algorithm 5: the padding and the ID hashed, then RC4 with the key, then 19 times more with the
+		// key's bytes each XORed with the round. The first 16 bytes match /U when the password opens it.
+		$check = self::rc4( $key, md5( $pad . $id, true ) );
+
+		for ( $round = 1; $round <= 19; $round++ ) {
+			$check = self::rc4( $key ^ str_repeat( chr( $round ), $length ), $check );
+		}
+
+		$found['opens'] = hash_equals( substr( $user, 0, 16 ), $check );
+
+		return $found;
+	}
+
+	/**
+	 * Revision 6's hash of the empty password and a salt (ISO 32000-2, 7.6.4.3.4, algorithm 2.B), 32 bytes; null
+	 * where it cannot be worked out, on a host without OpenSSL, which gives PHP its AES.
+	 *
+	 * The first hash is SHA-256. Each round encrypts 64 copies of the hash so far with AES-128 in CBC mode, the
+	 * hash's first 16 bytes the key and its next 16 the start, and hashes the result with SHA-256, SHA-384 or
+	 * SHA-512, chosen by the first 16 encrypted bytes read as one number, modulo 3. A password would be in each
+	 * copy too; the empty one adds nothing. At least 64 rounds and at most `HASH_MAX_ROUNDS`, on four kilobytes
+	 * at a time: what it costs does not depend on the file.
+	 *
+	 * @param string $salt The 8 bytes hashed with the password.
+	 * @return string|null
+	 */
+	private static function hash_r6( $salt ) {
+		if ( ! function_exists( 'openssl_encrypt' ) ) {
+			return null;
+		}
+
+		$hash = hash( 'sha256', $salt, true );
+
+		for ( $round = 1; $round <= self::HASH_MAX_ROUNDS; $round++ ) {
+			$block = str_repeat( $hash, 64 );
+			$out   = openssl_encrypt( $block, 'aes-128-cbc', substr( $hash, 0, 16 ), OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, substr( $hash, 16, 16 ) );
+
+			if ( ! is_string( $out ) || strlen( $out ) !== strlen( $block ) ) {
+				return null;
+			}
+
+			// 256 leaves 1 when divided by 3, so 16 bytes read as one number leave what their sum leaves.
+			$with = array( 'sha256', 'sha384', 'sha512' );
+			$hash = hash( $with[ array_sum( unpack( 'C16', $out ) ) % 3 ], $out, true );
+
+			if ( $round >= 64 && ord( $out[ strlen( $out ) - 1 ] ) <= $round - 32 ) {
+				return substr( $hash, 0, 32 );
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The encryption dictionary the file's last trailer names, as text, or null when there is none to read.
+	 *
+	 * The last `/Encrypt` reference wins, as the last trailer of a file updated in increments does, and
+	 * the last definition of the object it names. A dictionary written in the trailer itself is read too.
+	 * The dictionary is never in an object stream (ISO 32000-1, 7.5.7), so it is plain text in the file.
+	 *
+	 * @param string $bytes The file's contents.
+	 * @return string|null
+	 */
+	private static function encrypt_dictionary( $bytes ) {
+		// The last /Encrypt that is a reference or a dictionary, walked back from the file's end, never matched over the
+		// whole file (Scan release 2): `/EncryptMetadata` and other mentions are stepped over, within WALK_MAX_STEPS.
+		$last = self::last_at( $bytes, '/Encrypt', '#\G/Encrypt\s*(?:(\d+)\s+(\d+)\s+R|(<<))#' );
+
+		if ( null === $last ) {
+			return null;
+		}
+
+		if ( isset( $last[3] ) && '<<' === $last[3][0] ) {
+			return self::dictionary_at( $bytes, (int) $last[3][1] );
+		}
+
+		$pattern = '#(?<![0-9])' . (int) $last[1][0] . '\s+' . (int) $last[2][0] . '\s+obj\s*#';
+		$def     = null;
+		$from    = 0;
+
+		// The object's last definition, walked forward one match at a time; a file that defines it more often than
+		// WALK_MAX_STEPS is unread.
+		$step = 0;
+
+		while ( 1 === preg_match( $pattern, $bytes, $hit, PREG_OFFSET_CAPTURE, $from ) ) {
+			if ( ++$step > self::WALK_MAX_STEPS ) {
+				return null;
+			}
+
+			$def  = $hit[0];
+			$from = (int) $hit[0][1] + strlen( $hit[0][0] );
+		}
+
+		if ( null === $def ) {
+			return null;
+		}
+
+		$at = (int) $def[1] + strlen( $def[0] );
+
+		return '<<' === substr( $bytes, $at, 2 ) ? self::dictionary_at( $bytes, $at ) : null;
+	}
+
+	/**
+	 * The last place a token starts where a pattern anchored at it (`\G`) matches, walked back from the file's end with
+	 * `strrpos()`: the match, with its offsets, or null when there is none within WALK_MAX_STEPS tokens.
+	 *
+	 * @param string $bytes   The file's contents.
+	 * @param string $token   The literal every match starts with.
+	 * @param string $pattern The pattern, anchored with `\G`.
+	 * @return array|null
+	 */
+	private static function last_at( $bytes, $token, $pattern ) {
+		$end = strlen( $bytes );
+
+		for ( $step = 0; $step < self::WALK_MAX_STEPS && $end > 0; $step++ ) {
+			$at = strrpos( $bytes, $token, $end - strlen( $bytes ) - 1 );
+
+			if ( false === $at ) {
+				return null;
+			}
+
+			if ( preg_match( $pattern, $bytes, $hit, PREG_OFFSET_CAPTURE, $at ) ) {
+				return $hit;
+			}
+
+			$end = $at;
+		}
+
+		return null;
+	}
+
+	/**
+	 * A pattern for a PDF name with any of its characters written as `#` and two hex digits, ending at a delimiter, so
+	 * the raw file is searched for it as `decode_names()` would find it, without a decoded copy.
+	 *
+	 * @param string $name The name, leading slash included.
+	 * @return string
+	 */
+	private static function escaped_name( $name ) {
+		$out = '';
+
+		foreach ( str_split( substr( (string) $name, 1 ) ) as $char ) {
+			$out .= '(?:' . preg_quote( $char, '/' ) . '|#' . sprintf( '%02x', ord( $char ) ) . ')';
+		}
+
+		return '/\/' . $out . '(?![0-9A-Za-z])/i';
+	}
+
+	/**
+	 * The dictionary that opens at an offset, to its matching `>>`, within `DICT_MAX` bytes; null past them.
+	 *
+	 * @param string $bytes The file's contents.
+	 * @param int    $at    Where its `<<` is.
+	 * @return string|null
+	 */
+	private static function dictionary_at( $bytes, $at ) {
+		$text  = substr( $bytes, $at, self::DICT_MAX );
+		$depth = 0;
+		$size  = strlen( $text );
+
+		for ( $i = 0; $i < $size; $i++ ) {
+			$two = substr( $text, $i, 2 );
+
+			if ( '(' === $text[ $i ] ) {
+				$i = self::literal_end( $text, $i );
+			} elseif ( '<<' === $two ) {
+				++$depth;
+				++$i;
+			} elseif ( '>>' === $two ) {
+				--$depth;
+				++$i;
+
+				if ( 0 === $depth ) {
+					return substr( $text, 0, $i + 1 );
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * A dictionary's own level: its nested dictionaries taken out, so a key is read where it belongs
+	 * (the crypt filter's /Length 16 is not the dictionary's /Length).
+	 *
+	 * @param string $dict The dictionary, `<<` to `>>`.
+	 * @return string
+	 */
+	private static function top_level( $dict ) {
+		$out   = '';
+		$depth = 0;
+		$size  = strlen( $dict );
+
+		for ( $i = 0; $i < $size; $i++ ) {
+			$two = substr( $dict, $i, 2 );
+
+			if ( '(' === $dict[ $i ] ) {
+				$end = self::literal_end( $dict, $i );
+
+				if ( $depth <= 1 ) {
+					$out .= substr( $dict, $i, $end - $i + 1 );
+				}
+
+				$i = $end;
+			} elseif ( '<<' === $two ) {
+				++$depth;
+				++$i;
+				$out .= 1 === $depth ? '<<' : ' ';
+			} elseif ( '>>' === $two ) {
+				$out .= 1 === $depth ? '>>' : ' ';
+				--$depth;
+				++$i;
+			} elseif ( $depth <= 1 ) {
+				$out .= $dict[ $i ];
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Where a literal string that opens at an offset ends: its balanced `)`, its escapes skipped.
+	 *
+	 * @param string $text Text holding the string.
+	 * @param int    $at   Where its `(` is.
+	 * @return int The offset of its `)`, or the text's last offset when it is not closed.
+	 */
+	private static function literal_end( $text, $at ) {
+		$depth = 0;
+		$size  = strlen( $text );
+
+		for ( $i = $at; $i < $size; $i++ ) {
+			if ( '\\' === $text[ $i ] ) {
+				++$i;
+			} elseif ( '(' === $text[ $i ] ) {
+				++$depth;
+			} elseif ( ')' === $text[ $i ] ) {
+				--$depth;
+
+				if ( 0 === $depth ) {
+					return $i;
+				}
+			}
+		}
+
+		return $size - 1;
+	}
+
+	/**
+	 * The string a key holds, as bytes: a hex string or a literal one with its escapes undone; null for
+	 * none.
+	 *
+	 * @param string $text A dictionary's own level.
+	 * @param string $key  The key, slash included.
+	 * @return string|null
+	 */
+	private static function string_after( $text, $key ) {
+		if ( ! preg_match( '#' . preg_quote( $key, '#' ) . '(?![0-9A-Za-z])\s*([<(])#', $text, $m, PREG_OFFSET_CAPTURE ) ) {
+			return null;
+		}
+
+		$at = (int) $m[1][1];
+
+		if ( '<' === $m[1][0] ) {
+			$end = strpos( $text, '>', $at );
+
+			if ( false === $end ) {
+				return null;
+			}
+
+			$hex = (string) preg_replace( '/\s+/', '', substr( $text, $at + 1, $end - $at - 1 ) );
+
+			if ( ! preg_match( '/^[0-9A-Fa-f]*$/', $hex ) ) {
+				return null;
+			}
+
+			return (string) hex2bin( 0 === strlen( $hex ) % 2 ? $hex : $hex . '0' );
+		}
+
+		return self::unescape( substr( $text, $at + 1, self::literal_end( $text, $at ) - $at - 1 ) );
+	}
+
+	/**
+	 * A literal string's escapes undone (ISO 32000-1, 7.3.4.2): the named ones, up to three octal digits,
+	 * an escaped line end that is no character, and a bare line end read as one line feed.
+	 *
+	 * @param string $raw The bytes between the parentheses.
+	 * @return string
+	 */
+	private static function unescape( $raw ) {
+		$named = array(
+			'n' => "\n",
+			'r' => "\r",
+			't' => "\t",
+			'b' => "\x08",
+			'f' => "\x0c",
+		);
+
+		return (string) preg_replace_callback(
+			'/\\\\([0-7]{1,3}|\r\n|.)|\r\n?/s',
+			static function ( $m ) use ( $named ) {
+				if ( '\\' !== $m[0][0] ) {
+					return "\n";
+				}
+
+				$c = $m[1];
+
+				if ( preg_match( '/^[0-7]+$/', $c ) ) {
+					return chr( octdec( $c ) & 0xFF );
+				}
+
+				if ( "\r\n" === $c || "\n" === $c || "\r" === $c ) {
+					return '';
+				}
+
+				return isset( $named[ $c ] ) ? $named[ $c ] : $c;
+			},
+			(string) $raw
+		);
+	}
+
+	/**
+	 * The first of the file's two IDs, from its last trailer, as bytes; null when it has none.
+	 *
+	 * @param string $bytes The file's contents.
+	 * @return string|null
+	 */
+	private static function first_id( $bytes ) {
+		// The last /ID, walked back from the end (Scan release 2), never matched over the whole file.
+		$last = self::last_at( $bytes, '/ID', '#\G/ID\s*\[#' );
+
+		if ( null === $last ) {
+			return null;
+		}
+
+		return self::string_after( '/ID ' . substr( $bytes, (int) $last[0][1] + strlen( $last[0][0] ), 512 ), '/ID' );
+	}
+
+	/**
+	 * RC4, which the standard handler's revisions 2 to 4 are built on, for the 32 bytes of a check.
+	 *
+	 * Written out, since OpenSSL 3 keeps the cipher in a provider most hosts do not load.
+	 *
+	 * @param string $key  The key, 5 to 16 bytes.
+	 * @param string $data The bytes.
+	 * @return string
+	 */
+	private static function rc4( $key, $data ) {
+		$s   = range( 0, 255 );
+		$j   = 0;
+		$len = strlen( $key );
+
+		for ( $i = 0; $i < 256; $i++ ) {
+			$j       = ( $j + $s[ $i ] + ord( $key[ $i % $len ] ) ) % 256;
+			$t       = $s[ $i ];
+			$s[ $i ] = $s[ $j ];
+			$s[ $j ] = $t;
+		}
+
+		$out  = '';
+		$i    = 0;
+		$j    = 0;
+		$size = strlen( $data );
+
+		for ( $n = 0; $n < $size; $n++ ) {
+			$i       = ( $n + 1 ) % 256;
+			$j       = ( $j + $s[ $i ] ) % 256;
+			$t       = $s[ $i ];
+			$s[ $i ] = $s[ $j ];
+			$s[ $j ] = $t;
+			$out    .= chr( ord( $data[ $n ] ) ^ $s[ ( $s[ $i ] + $s[ $j ] ) % 256 ] );
+		}
+
+		return $out;
 	}
 
 	/**

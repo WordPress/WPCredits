@@ -723,6 +723,9 @@ function wp_get_post_revisions( $post = 0, $args = null ) {
 
 function wp_safe_redirect( $url, $status = 302 ) { throw new WPCPM_Test_Left( 'redirect:' . $url ); }
 function wp_die( $message = '', $title = '', $args = array() ) { throw new WPCPM_Test_Left( 'die:' . ( is_int( $title ) ? $title : 0 ) . ':' . $message ); }
+// The server's own question (Scan release 2).
+function wp_nonce_ays( $action ) { throw new WPCPM_Test_Left( 'die:403:The link you followed has expired.' ); }
+function wp_get_referer() { return 'https://site.example/wp-admin/admin.php?page=wpcpm-sponsors&tab=reports'; }
 
 /**
  * The start of every response the files class sends: its one sender calls this first, with the
@@ -2763,6 +2766,12 @@ function query_of( $url ) { parse_str( (string) parse_url( html_entity_decode( (
 /** Run one of the files class's routes, and say where it ended. */
 function ran( $method ) {
 	$GLOBALS['sent'] = null;
+	// A press with the script on: its question answered yes (Scan release 2); `$GLOBALS['scripts_off']` is one without.
+	if ( empty( $GLOBALS['scripts_off'] ) ) {
+		$_POST[ WPCPM_Request::CONFIRMED ] = '1';
+	} else {
+		unset( $_POST[ WPCPM_Request::CONFIRMED ] );
+	}
 	try {
 		call_user_func( array( 'WPCPM_Sponsor_Report_Files', $method ) );
 	} catch ( WPCPM_Test_Left $left ) {
@@ -2868,8 +2877,12 @@ post_file( temp_file( 'Just some words, and not a report.' ) );
 $refusals['text named .pdf'] = array( ran( 'handle_upload' ), flashed_status() );
 post_file( $good, 'report.exe' );
 $refusals['a PDF named .exe'] = array( ran( 'handle_upload' ), flashed_status() );
-post_file( temp_file( pdf_bytes( "2 0 obj<</Encrypt 3 0 R>>endobj\n" ) ) );
+// Scan release 2 (IDB-01): a file that needs a password is one of Apple's (bin/fixtures/pdf/make-protected-pdfs.swift);
+// an /Encrypt with no dictionary to read is protection the scan cannot read, refused in words of its own.
+post_file( temp_file( (string) file_get_contents( __DIR__ . '/fixtures/pdf/user-aes-128.pdf' ) ) );
 $refusals['password protected'] = array( ran( 'handle_upload' ), flashed_status() );
+post_file( temp_file( pdf_bytes( "2 0 obj<</Encrypt 3 0 R>>endobj\n" ) ) );
+$refusals['protected in a way the scan cannot read'] = array( ran( 'handle_upload' ), flashed_status() );
 post_file( temp_file( pdf_bytes( "2 0 obj<</S/Launch/F(calc.exe)>>endobj\n" ) ) );
 $refusals['asks to run a program'] = array( ran( 'handle_upload' ), flashed_status() );
 post_file( $good, 'report.pdf', 100, UPLOAD_ERR_INI_SIZE );
@@ -2905,6 +2918,7 @@ ck( 'the agreement\'s checks, each refusal naming its reason on the report\'s ed
 		'text named .pdf'                                        => array( $back, 'sreport-pdf-not-pdf' ),
 		'a PDF named .exe'                                       => array( $back, 'sreport-pdf-not-pdf' ),
 		'password protected'                                     => array( $back, 'sreport-pdf-encrypted' ),
+		'protected in a way the scan cannot read'                => array( $back, 'sreport-pdf-protection-unread' ),
 		'asks to run a program'                                  => array( $back, 'sreport-pdf-launch' ),
 		'over the server\'s own limit'                           => array( $back, 'sreport-pdf-too-big' ),
 		'over the form\'s limit'                                 => array( $back, 'sreport-pdf-too-big' ),
@@ -3000,6 +3014,18 @@ ck( 'a replacement whose record the database refuses keeps the PDF the report ha
 	$refused_write,
 	array( $back, 'sreport-pdf-file', true, 'Mango-report-2026-v2.pdf', true, 1, false, false, 0 )
 );
+
+// Scan release 2 (SPA-26): with scripts off Remove the PDF asks first, naming the report's term, and the file stays.
+request( array(), form_for( $F::ACTION_REMOVE, $a25 ) );
+$GLOBALS['scripts_off'] = true;
+$remove_asked           = ran( 'handle_remove' );
+$GLOBALS['scripts_off'] = false;
+ck( 'with scripts off Remove the PDF asks first, naming the report\'s term, and the file and its record stay', array(
+	1 === preg_match( '#^die:0:<h1>Check before you go on</h1><p>Remove the PDF from the sponsor report for the term ending [^<?]+\? The file is deleted from this site\.</p>#', $remove_asked ),
+	false !== strpos( $remove_asked, '>Remove the PDF</button>' ),
+	isset( $GLOBALS['files'][ $now['path'] ] ),
+	$F::file_of( get_post( $a25 ) ) !== null,
+), array( true, true, true, true ) );
 
 $audit_mark = count( $GLOBALS['audit'] );
 request( array(), form_for( $F::ACTION_REMOVE, $a25 ) );

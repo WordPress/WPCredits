@@ -724,6 +724,313 @@ final class WPCPM_Track_Store {
 	}
 
 	/**
+	 * Write a certificate rule into a live track: into its saved definition and its published copy
+	 * alike, and nothing else.
+	 *
+	 * **Nothing is published, compiled or saved.** The rule reaches no compiled form and no index row
+	 * (`WPCPM_Track_Definition::compile_fields()` and `row()` leave it out), so the site runs as it did,
+	 * and the track's published time and save stamp stay as they were: no `save()`, `publish()`,
+	 * `compile()` or `wp_update_post()`, no stamp and no log line. Both copies are given the same rule,
+	 * so a track whose saved definition was its published copy stays `published` and one with a draft
+	 * saved since stays `changed` (`state()`). The two copies are written through `update_post_meta()`
+	 * alone, and no revision is taken: the next Save of the track takes one holding the rule. Nothing
+	 * the site caches of its tracks reads either copy (`WPCPM_Tracks::flush()` forgets the compiled
+	 * options only), so nothing is flushed.
+	 *
+	 * The track is found by its key among the tracks the site runs (`WPCPM_Tracks::live()`), compared
+	 * exactly. Each copy is checked by `validate()`, the rule every compile asks, with the rule in it
+	 * and without, and the first refusal the rule brings is the answer, so a rule that would leave the
+	 * track out of the next compile is never written. A refusal the copy meets without the rule is not
+	 * the rule's: what a track's surroundings say against it is the compile's and the Track Builder's
+	 * to judge, and `validate()` is asked with no context here.
+	 *
+	 * Safe to repeat: a rule both copies already hold writes nothing.
+	 *
+	 * @param string $track_key The track's key.
+	 * @param array  $rule      `questions` (column names) and `hours` (a whole number), each optional.
+	 * @param bool   $dry       True to check and answer, writing nothing.
+	 * @return array|WP_Error `outcome` (`written` where the published copy held no rule, `replaced`
+	 *                        where it held one, `same` where both copies hold this one) and `name`,
+	 *                        the track's name; or why nothing was written.
+	 */
+	public static function write_certificate( $track_key, array $rule, $dry = false ) {
+		$post_id   = self::live_post( $track_key );
+		$saved     = $post_id ? self::get( $post_id ) : null;
+		$published = $post_id ? self::published( $post_id ) : null;
+
+		if ( ! is_array( $saved ) || ! is_array( $published ) ) {
+			return new WP_Error( 'wpcpm_code_track', __( 'There is no live track with that key.', 'wpcredits-program-manager' ) );
+		}
+
+		$rule    = self::certificate_rule( $rule );
+		$copies  = array(
+			self::META_DEFINITION => $saved,
+			self::META_PUBLISHED  => $published,
+		);
+		$changed = array();
+
+		foreach ( $copies as $meta => $copy ) {
+			if ( array_key_exists( 'certificate', $copy ) && self::certificate_rule( $copy['certificate'] ) === $rule ) {
+				continue;
+			}
+
+			$without = $copy;
+			unset( $without['certificate'] );
+			$copy['certificate'] = $rule;
+			$already             = array();
+
+			foreach ( WPCPM_Track_Definition::validate( $without ) as $error ) {
+				$already[] = $error['code'] . "\n" . $error['where'];
+			}
+
+			foreach ( WPCPM_Track_Definition::validate( $copy ) as $error ) {
+				if ( ! in_array( $error['code'] . "\n" . $error['where'], $already, true ) ) {
+					return new WP_Error( $error['code'], $error['message'], array( 'where' => $error['where'] ) );
+				}
+			}
+
+			$json = WPCPM_Track_Definition::encode( $copy );
+
+			if ( '' === $json ) {
+				return self::unencodable();
+			}
+
+			$changed[ $meta ] = $json;
+		}
+
+		$name = isset( $published['label'] ) ? (string) $published['label'] : '';
+
+		if ( array() === $changed ) {
+			return array(
+				'outcome' => 'same',
+				'name'    => $name,
+			);
+		}
+
+		if ( ! $dry ) {
+			foreach ( $changed as $meta => $json ) {
+				update_post_meta( $post_id, $meta, wp_slash( $json ) );
+			}
+		}
+
+		return array(
+			'outcome' => array_key_exists( 'certificate', $published ) ? 'replaced' : 'written',
+			'name'    => $name,
+		);
+	}
+
+	/**
+	 * Take a live track's certificate rule away: out of its saved definition and its published copy
+	 * alike, by `write_certificate()`'s means and with its promises: nothing published, compiled or
+	 * saved, no stamp and no log line. Until the Track Builder has a field for the rule, this is how a
+	 * rule naming a question or an hours target that is to change is taken off first.
+	 *
+	 * Safe to repeat: a track with no rule in either copy writes nothing.
+	 *
+	 * @param string $track_key The track's key.
+	 * @param bool   $dry       True to answer, writing nothing.
+	 * @return array|WP_Error `outcome` (`removed`, or `none` where neither copy held a rule) and `name`,
+	 *                        the track's name; or why nothing was done.
+	 */
+	public static function remove_certificate( $track_key, $dry = false ) {
+		$post_id   = self::live_post( $track_key );
+		$saved     = $post_id ? self::get( $post_id ) : null;
+		$published = $post_id ? self::published( $post_id ) : null;
+
+		if ( ! is_array( $saved ) || ! is_array( $published ) ) {
+			return new WP_Error( 'wpcpm_code_track', __( 'There is no live track with that key.', 'wpcredits-program-manager' ) );
+		}
+
+		$changed = array();
+		$copies  = array(
+			self::META_DEFINITION => $saved,
+			self::META_PUBLISHED  => $published,
+		);
+
+		foreach ( $copies as $meta => $copy ) {
+			if ( array_key_exists( 'certificate', $copy ) ) {
+				unset( $copy['certificate'] );
+				$changed[ $meta ] = WPCPM_Track_Definition::encode( $copy );
+			}
+		}
+
+		if ( ! $dry ) {
+			foreach ( $changed as $meta => $json ) {
+				update_post_meta( $post_id, $meta, wp_slash( $json ) );
+			}
+		}
+
+		return array(
+			'outcome' => array() === $changed ? 'none' : 'removed',
+			'name'    => isset( $published['label'] ) ? (string) $published['label'] : '',
+		);
+	}
+
+	/**
+	 * A certificate rule as `normalize()` keeps it, alone, so that two rules saying the same thing
+	 * compare equal and the rest of a copy keeps its bytes.
+	 *
+	 * @param mixed $rule A rule, as given or as stored.
+	 * @return mixed
+	 */
+	private static function certificate_rule( $rule ) {
+		$normalized = WPCPM_Track_Definition::normalize( array( 'certificate' => $rule ) );
+
+		return $normalized['certificate'];
+	}
+
+	/**
+	 * `wp wpcredits track_certificate <track> [--remove] [--dry-run]`: one certificate rule, read from
+	 * standard input as JSON, `{"questions": ["<column>", ...], "hours": <whole number or null>}`,
+	 * written into the live track by `write_certificate()`; or, with `--remove`, the track's rule
+	 * taken away by `remove_certificate()`, with nothing read from standard input.
+	 *
+	 * The rule comes in on standard input rather than as an argument because it is given from a file
+	 * the operator makes privately: no track's rule is written in the plugin. A byte order mark a
+	 * text editor saved at the start of that file is skipped. A dry run checks the rule, prints the
+	 * questions and hours it would write, the track's required questions named as standing in when it
+	 * gives none, and ends with what a real run would do.
+	 *
+	 * @param array $args       The track's key.
+	 * @param array $assoc_args `remove`, `dry-run`.
+	 */
+	public static function certificate_command( array $args, array $assoc_args ): void {
+		$track_key = isset( $args[0] ) ? (string) $args[0] : '';
+		$dry       = ! empty( $assoc_args['dry-run'] );
+
+		if ( ! empty( $assoc_args['remove'] ) ) {
+			self::remove_command( $track_key, $dry );
+			return;
+		}
+
+		$input = self::standard_input();
+
+		if ( 0 === strpos( $input, "\xEF\xBB\xBF" ) ) {
+			$input = substr( $input, 3 );
+		}
+
+		$rule = json_decode( $input, true );
+
+		if ( ! is_array( $rule ) ) {
+			WP_CLI::error( __( 'The rule could not be read. Give it on standard input as JSON with questions and hours.', 'wpcredits-program-manager' ) );
+			return;
+		}
+
+		$done = self::write_certificate( $track_key, $rule, $dry );
+
+		if ( is_wp_error( $done ) ) {
+			WP_CLI::error( $done->get_error_message() );
+			return;
+		}
+
+		if ( $dry ) {
+			$rule      = self::certificate_rule( $rule );
+			$copy      = array_merge( (array) self::published( self::live_post( $track_key ) ), array( 'certificate' => $rule ) );
+			$questions = WPCPM_Track_Definition::certificate_questions( $copy );
+
+			if ( array() === $questions ) {
+				WP_CLI::log( __( 'Questions: none.', 'wpcredits-program-manager' ) );
+			} elseif ( isset( $rule['questions'] ) ) {
+				/* translators: %s: the columns a track's certificate asks to be answered, joined by commas. */
+				WP_CLI::log( sprintf( __( 'Questions: %s.', 'wpcredits-program-manager' ), implode( ', ', $questions ) ) );
+			} else {
+				/* translators: %s: the columns the track marks required, joined by commas. */
+				WP_CLI::log( sprintf( __( 'Questions: %s (the questions the track marks required).', 'wpcredits-program-manager' ), implode( ', ', $questions ) ) );
+			}
+
+			/* translators: %d: the hours a track's certificate asks for. */
+			WP_CLI::log( isset( $rule['hours'] ) ? sprintf( __( 'Hours: %d.', 'wpcredits-program-manager' ), (int) $rule['hours'] ) : __( 'Hours: none.', 'wpcredits-program-manager' ) );
+
+			if ( 'same' === $done['outcome'] ) {
+				WP_CLI::log( __( 'Dry run: the rule is already as given. Nothing was written.', 'wpcredits-program-manager' ) );
+			} elseif ( 'replaced' === $done['outcome'] ) {
+				WP_CLI::log( __( 'Dry run: the rule would be replaced. Nothing was written.', 'wpcredits-program-manager' ) );
+			} else {
+				WP_CLI::log( __( 'Dry run: the rule would be written. Nothing was written.', 'wpcredits-program-manager' ) );
+			}
+
+			return;
+		}
+
+		if ( 'same' === $done['outcome'] ) {
+			/* translators: %s: a track's name. */
+			WP_CLI::log( sprintf( __( 'The certificate rule of %s is already as given. Nothing was written.', 'wpcredits-program-manager' ), $done['name'] ) );
+			return;
+		}
+
+		if ( 'replaced' === $done['outcome'] ) {
+			/* translators: %s: a track's name. */
+			WP_CLI::success( sprintf( __( 'The certificate rule of %s was replaced. Nothing was published.', 'wpcredits-program-manager' ), $done['name'] ) );
+			return;
+		}
+
+		/* translators: %s: a track's name. */
+		WP_CLI::success( sprintf( __( 'The certificate rule of %s is written. Nothing was published.', 'wpcredits-program-manager' ), $done['name'] ) );
+	}
+
+	/**
+	 * `--remove`: the track's rule taken away, or a line saying it has none.
+	 *
+	 * @param string $track_key The track's key.
+	 * @param bool   $dry       Whether to answer only.
+	 */
+	private static function remove_command( $track_key, $dry ) {
+		$done = self::remove_certificate( $track_key, $dry );
+
+		if ( is_wp_error( $done ) ) {
+			WP_CLI::error( $done->get_error_message() );
+			return;
+		}
+
+		if ( 'none' === $done['outcome'] ) {
+			/* translators: %s: a track's name. */
+			WP_CLI::log( sprintf( __( '%s has no certificate rule. Nothing was written.', 'wpcredits-program-manager' ), $done['name'] ) );
+			return;
+		}
+
+		if ( $dry ) {
+			WP_CLI::log( __( 'Dry run: the rule would be removed. Nothing was written.', 'wpcredits-program-manager' ) );
+			return;
+		}
+
+		/* translators: %s: a track's name. */
+		WP_CLI::success( sprintf( __( 'The certificate rule of %s was removed. Nothing was published.', 'wpcredits-program-manager' ), $done['name'] ) );
+	}
+
+	/**
+	 * The post of the live track a key names, compared exactly.
+	 *
+	 * @param string $track_key The track's key.
+	 * @return int The post ID; 0 when no live track has the key.
+	 */
+	private static function live_post( $track_key ) {
+		foreach ( WPCPM_Tracks::live() as $row ) {
+			if ( is_string( $track_key ) && isset( $row['key'], $row['post'] ) && $track_key === (string) $row['key'] ) {
+				return (int) $row['post'];
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * What was piped on standard input, whole; empty when nothing was, so a command run at a terminal
+	 * with no file given answers at once rather than waiting for typing.
+	 *
+	 * @return string
+	 */
+	private static function standard_input() {
+		if ( defined( 'STDIN' ) && function_exists( 'stream_isatty' ) && stream_isatty( STDIN ) ) {
+			return '';
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Standard input of a command, not a file or a URL.
+		$input = file_get_contents( 'php://stdin' );
+
+		return is_string( $input ) ? $input : '';
+	}
+
+	/**
 	 * Add a line to a track's log.
 	 *
 	 * The codes written now are `publish`, `unpublish`, `columns` (with the columns a publish made)

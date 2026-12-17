@@ -1766,7 +1766,9 @@ ck( 'its row: Publish, the one primary, acting at once with no question, as toda
 	pp_buttons( $pp_x, $pp_area . '/div[@class="wpcpm-ui-actions"]//button' ),
 	$pp_x->query( $pp_area . '/div[@class="wpcpm-ui-actions"]/form/button[@type="submit"][not(@data-wpcpm-confirm)]' )->length,
 	$pp_x->query( $pp_area . '/div[@class="wpcpm-ui-actions"]/button[@type="button"][@aria-controls="wpcpm-decide-post-' . $pp_one . '-return-panel"][@aria-expanded="false"]' )->length,
-), array( array( 'primary: Publish', 'secondary: Return with a note' ), 1, 1 ) );
+), array( array( 'primary: Publish ' . get_post( $pp_one )->post_title, 'secondary: Return with a note ' . get_post( $pp_one )->post_title ), 1, 1 ) );
+// Scan release 2 (SDB-09): every post's row reads the same, so each button names its post for a screen reader.
+ck( 'Publish and Return with a note name the post for a screen reader', preg_match_all( '#>(?:Publish|Return with a note)<span class="screen-reader-text"> ' . preg_quote( esc_html( get_post( $pp_one )->post_title ), '#' ) . '</span></button>#', $pp_on ), 2 );
 ck( 'the panel: the visible label "A note for the author" with Required, the hint that says what happens and who receives the note, the button that keeps "Return it with this note", and Cancel', array(
 	trim( (string) $pp_x->evaluate( 'string(' . $pp_panel . '//label[@for="wpcpm-post-note-' . $pp_one . '"])' ) ),
 	trim( (string) $pp_x->evaluate( 'string(//label[@for="wpcpm-post-note-' . $pp_one . '"]/span[@class="wpcpm-ui-field__need"])' ) ),

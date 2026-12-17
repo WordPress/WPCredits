@@ -191,6 +191,7 @@ echo "\n=== label() ===\n";
 ck( 'H1 is the months, spelled out', WPCPM_Cohort::label( '2026-H1' ), 'January to June 2026' );
 ck( 'H2 likewise', WPCPM_Cohort::label( '2026-H2' ), 'July to December 2026' );
 ck( 'NONE is "No start date"', WPCPM_Cohort::label( $none ), 'No start date' );
+ck( 'year() is a half-year\'s year alone, and nothing for a key that is no half-year', array( WPCPM_Cohort::year( '2026-H2' ), WPCPM_Cohort::year( '2027-H1' ), WPCPM_Cohort::year( $none ), WPCPM_Cohort::year( 'nonsense' ) ), array( '2026', '2027', '', '' ) );
 ck( 'junk has no label', WPCPM_Cohort::label( '2026-07-01' ), '' );
 ck( 'the year is four plain digits, not "2,026"', false === strpos( WPCPM_Cohort::label( '2026-H1' ), ',' ), true );
 
@@ -389,7 +390,7 @@ $rest   = array_values( array_diff( $statuses, $named, WPCPM_Cohort::NOT_SIGNED_
 ck( 'one row per choice: signed_up is the choices less NOT_SIGNED_UP', $counts['signed_up'], count( $statuses ) - count( WPCPM_Cohort::NOT_SIGNED_UP ) );
 ck( 'and the buckets sum to it', bucket_sum( $counts ), $counts['signed_up'] );
 ck( 'the choices no rule names are exactly what lands in other', $counts['other'], count( $rest ) );
-ck( 'which today is the self-onboarding and the one-institution status', $rest, array( 'In Sensei Self-onboarding', 'Institution 84' ) );
+ck( 'which today is the self-onboarding, the one-institution status and the five tracks the compiled seeds do not hold', $rest, array( 'In Sensei Self-onboarding', 'Institution 84', 'Translator Track', 'Foundations Track', 'Intro to Contribution', 'Institution track', 'Social Impact' ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

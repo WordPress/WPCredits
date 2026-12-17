@@ -59,10 +59,11 @@ function admin_url( $path = '' ) { return 'https://example.test/wp-admin/' . $pa
 function wp_create_nonce( $action ) { return 'nonce-' . $action; }
 function wp_referer_field( $display = true ) { return '<input type="hidden" name="_wp_http_referer" value="/here/" />'; }
 function __( $s ) { return $s; }
-function esc_html__( $s ) { return htmlspecialchars( $s ); }
-function esc_attr__( $s ) { return htmlspecialchars( $s ); }
-function esc_html( $s ) { return htmlspecialchars( (string) $s ); }
-function esc_attr( $s ) { return htmlspecialchars( (string) $s ); }
+// The flags are PHP 8.1's defaults, written out: before 8.1 a single quote was left as it is.
+function esc_html__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_url( $s ) { return (string) $s; }
 
 class WPCPM_Settings {

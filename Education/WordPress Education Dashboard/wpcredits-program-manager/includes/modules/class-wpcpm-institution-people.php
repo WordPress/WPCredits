@@ -718,11 +718,14 @@ class WPCPM_Institution_People {
 
 		// In wp-admin only core's button classes dress a button, as they do Re-add and Add account
 		// there; on the dashboard the card's own class is the one its stylesheet dresses.
+		// Each row's button reads the same, so it names its member for a screen reader (Scan release 2, INS-15), as the
+		// dashboard's controls do.
 		printf(
-			'<button type="submit" class="%1$s" data-wpcpm-confirm="%2$s">%3$s</button>',
+			'<button type="submit" class="%1$s" data-wpcpm-confirm="%2$s">%3$s<span class="screen-reader-text"> %4$s</span></button>',
 			esc_attr( self::RETURN_ADMIN === $origin ? 'button button-secondary wpcpm-people__remove' : 'wpcpm-people__remove' ),
 			esc_attr( self::confirm_text( $member, $name, $is_self, $is_contact, $others ) ),
-			esc_html( self::remove_label( $is_self ) )
+			esc_html( self::remove_label( $is_self ) ),
+			esc_html( self::member_name( $member ) )
 		);
 
 		echo '</form>';
@@ -1082,8 +1085,9 @@ class WPCPM_Institution_People {
 			printf( '<input type="hidden" name="record" value="%s" />', esc_attr( $record_id ) );
 			self::render_return_field();
 			printf(
-				'<button type="submit" class="button button-secondary">%s</button>',
-				esc_html__( 'Re-add', 'wpcredits-program-manager' )
+				'<button type="submit" class="button button-secondary">%1$s<span class="screen-reader-text"> %2$s</span></button>',
+				esc_html__( 'Re-add', 'wpcredits-program-manager' ),
+				esc_html( self::member_name( $member ) )
 			);
 			echo '</form>';
 			echo '</li>';

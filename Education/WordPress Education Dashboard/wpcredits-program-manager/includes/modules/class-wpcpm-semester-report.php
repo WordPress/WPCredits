@@ -127,6 +127,46 @@ final class WPCPM_Semester_Report {
 	const CHUNK = 50;
 
 	/**
+	 * The Students Reports columns the report reads, from Airtable and from the record alike.
+	 *
+	 * Both branches read this one list, so what is never read from Airtable is never read from the
+	 * record either.
+	 *
+	 * @var string[]
+	 */
+	private const REPORT_COLUMNS = array(
+		'Name',
+		'Email',
+		'Educational institution',
+		'Main Contribution Team',
+		'Personal Website URL',
+		'Post Reflection: Building Your Personal Website',
+		'Post Reflection: Choosing Your Team and Project',
+		'Post Reflection: Your First Contribution',
+		'Post Reflection: Halfway Check-In',
+		'Closing post URL',
+		'WP event participation URL',
+		// `Hours`, `Status`, every grade column and `Contribution Project Summary` are
+		// absent from this list on purpose. See the class docblock: what is not read
+		// cannot end up in a document a university publishes.
+	);
+
+	/**
+	 * The Feedback columns the report reads, from Airtable and from the record alike.
+	 *
+	 * @var string[]
+	 */
+	private const FEEDBACK_COLUMNS = array(
+		'Name',
+		'Email',
+		self::FIELD_INSTITUTION,
+		self::FIELD_LIST,
+		self::FIELD_QUOTE_PERMISSION,
+		self::FIELD_QUOTE,
+		// Not one rating column, not even to average. See the class docblock.
+	);
+
+	/**
 	 * The snapshot's shape version.
 	 *
 	 * A stored snapshot at another version reads as absent rather than being misread, the same
@@ -1406,28 +1446,19 @@ final class WPCPM_Semester_Report {
 	 * @return array|WP_Error Shaped rows, or the first error.
 	 */
 	private static function read_reports( $institution, array $emails ) {
+		if ( self::on_site() ) {
+			$records = self::record_rows( 'reports', $institution, $emails );
+
+			return self::shape_reports_rows( $records, $institution, WPCPM_Mentors_Sync::lookups()['teams'] );
+		}
+
 		$records = self::fetch_by_email(
 			'reports',
 			$institution,
 			$emails,
 			WPCPM_Settings::get()['reports_table'],
 			'Email',
-			array(
-				'Name',
-				'Email',
-				'Educational institution',
-				'Main Contribution Team',
-				'Personal Website URL',
-				'Post Reflection: Building Your Personal Website',
-				'Post Reflection: Choosing Your Team and Project',
-				'Post Reflection: Your First Contribution',
-				'Post Reflection: Halfway Check-In',
-				'Closing post URL',
-				'WP event participation URL',
-				// `Hours`, `Status`, every grade column and `Contribution Project Summary` are
-				// absent from this list on purpose. See the class docblock: what is not read
-				// cannot end up in a document a university publishes.
-			),
+			self::REPORT_COLUMNS,
 			static function ( array $records ) use ( $institution ) {
 				return self::shape_reports_rows( $records, $institution, WPCPM_Mentors_Sync::lookups()['teams'] );
 			}
@@ -1447,21 +1478,19 @@ final class WPCPM_Semester_Report {
 	 * @return array|WP_Error Shaped rows, or the first error.
 	 */
 	private static function read_feedback( $institution, array $emails ) {
+		if ( self::on_site() ) {
+			$records = self::record_rows( 'feedback', $institution, $emails );
+
+			return self::shape_feedback_rows( $records, $institution );
+		}
+
 		$records = self::fetch_by_email(
 			'feedback',
 			$institution,
 			$emails,
 			WPCPM_Settings::get()['feedback_table'],
 			'Email',
-			array(
-				'Name',
-				'Email',
-				self::FIELD_INSTITUTION,
-				self::FIELD_LIST,
-				self::FIELD_QUOTE_PERMISSION,
-				self::FIELD_QUOTE,
-				// Not one rating column, not even to average. See the class docblock.
-			),
+			self::FEEDBACK_COLUMNS,
 			static function ( array $records ) use ( $institution ) {
 				return self::shape_feedback_rows( $records, $institution );
 			}
@@ -1469,6 +1498,198 @@ final class WPCPM_Semester_Report {
 
 		// Shaped rows already, from the cache or from the read: see `fetch_by_email()`.
 		return $records;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind
+	 * `class_exists()`, since many suites load this class without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Raw records in Airtable's shape, built from the enrollments of the addresses asked about.
+	 *
+	 * **Read from the record, with no cache.** The record is on the site, and a five-minute copy of it would hide
+	 * a student's withdrawn consent. The enrollments are found in the stored list view (a removed one is not in it,
+	 * and is passed over again when read), primed once, and read one by one, in the list's order. An address is
+	 * compared exactly, and another school's enrollment of the same address is returned too: the keep rule of the
+	 * shapers drops it on its institution link, as it drops a row of Airtable.
+	 *
+	 * Only the columns of `REPORT_COLUMNS` and `FEEDBACK_COLUMNS` are built, so what the report never reads from
+	 * Airtable it never reads from the record. The quote is a held column of the record: until it is written there
+	 * the student has no quote, as one who wrote nothing.
+	 *
+	 * @param string   $kind        `reports` or `feedback`.
+	 * @param string   $institution Airtable Institutions record ID.
+	 * @param string[] $emails      Lowercased addresses.
+	 * @return array[] Each `array( 'id' => the enrollment key, 'fields' => cells )`.
+	 */
+	private static function record_rows( $kind, $institution, array $emails ): array {
+		if ( ! class_exists( 'WPCPM_People_Views' ) || ! class_exists( 'WPCPM_Enrollments' ) ) {
+			return array();
+		}
+
+		$wanted = array_flip( array_map( 'strtolower', array_filter( $emails, 'is_string' ) ) );
+
+		if ( array() === $wanted ) {
+			return array();
+		}
+
+		$ids = array();
+
+		foreach ( WPCPM_People_Views::list_view()['enrollments'] as $row ) {
+			$address = isset( $row['email'] ) && is_string( $row['email'] ) ? strtolower( $row['email'] ) : '';
+
+			if ( isset( $wanted[ $address ] ) && ! empty( $row['post_id'] ) ) {
+				$ids[] = (int) $row['post_id'];
+			}
+		}
+
+		if ( array() === $ids ) {
+			return array();
+		}
+
+		_prime_post_caches( $ids, false, true );
+
+		$out = array();
+
+		foreach ( $ids as $id ) {
+			$record = WPCPM_Enrollments::get( $id );
+
+			if ( null === $record || $record['removed'] ) {
+				continue;
+			}
+
+			// The record is the truth: a list view a step behind may name an address the enrollment no longer holds.
+			if ( ! isset( $wanted[ strtolower( (string) $record['email'] ) ] ) ) {
+				continue;
+			}
+
+			$fields = 'feedback' === $kind ? self::feedback_cells( $record ) : self::report_cells( $record );
+
+			if ( null !== $fields ) {
+				$out[] = array(
+					'id'     => $record['key'],
+					'fields' => $fields,
+				);
+			}
+		}
+
+		return 'feedback' === $kind ? self::decline_outweighs( $out ) : $out;
+	}
+
+	/**
+	 * Feedback rows, with a decline never outweighed: an address with any Feedback form 3 row that does not give
+	 * consent to be listed keeps only its rows that do not, whatever school they carry (none, a record ID, or a
+	 * name), so a linked "yes" cannot hide behind an unlinked "no" in `pick_feedback()`. The student is then withheld.
+	 *
+	 * @param array[] $rows Each `array( 'id' => ..., 'fields' => cells )`.
+	 * @return array[]
+	 */
+	private static function decline_outweighs( array $rows ): array {
+		$gives   = array( self::LIST_NAMED, self::LIST_BLOG );
+		$refused = array();
+
+		foreach ( $rows as $row ) {
+			$list = isset( $row['fields'][ self::FIELD_LIST ] ) ? trim( (string) $row['fields'][ self::FIELD_LIST ] ) : '';
+
+			if ( ! in_array( $list, $gives, true ) ) {
+				$refused[ strtolower( (string) $row['fields']['Email'] ) ] = true;
+			}
+		}
+
+		if ( array() === $refused ) {
+			return $rows;
+		}
+
+		$out = array();
+
+		foreach ( $rows as $row ) {
+			$list = isset( $row['fields'][ self::FIELD_LIST ] ) ? trim( (string) $row['fields'][ self::FIELD_LIST ] ) : '';
+
+			if ( ! isset( $refused[ strtolower( (string) $row['fields']['Email'] ) ] ) || ! in_array( $list, $gives, true ) ) {
+				$out[] = $row;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * One enrollment's Students Reports cells, for the columns of `REPORT_COLUMNS`.
+	 *
+	 * @param array $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
+	 * @return array Column => cell.
+	 */
+	private static function report_cells( array $record ): array {
+		$answers = is_array( $record['answers'] ) ? $record['answers'] : array();
+		$cells   = array(
+			'Name'                    => (string) $record['name'],
+			'Email'                   => (string) $record['email'],
+			'Educational institution' => self::institution_cell( $record ),
+		);
+
+		foreach ( self::REPORT_COLUMNS as $column ) {
+			if ( isset( $cells[ $column ] ) || ! isset( $answers[ $column ] ) ) {
+				continue;
+			}
+
+			if ( is_scalar( $answers[ $column ] ) && '' !== (string) $answers[ $column ] ) {
+				$cells[ $column ] = (string) $answers[ $column ];
+			}
+		}
+
+		return $cells;
+	}
+
+	/**
+	 * One enrollment's Feedback cells, for the columns of `FEEDBACK_COLUMNS`: only for an enrollment that holds a
+	 * Feedback form 3 answer, as Airtable holds one Feedback row for a person.
+	 *
+	 * @param array $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
+	 * @return array|null Column => cell, or null for an enrollment with no Feedback form 3.
+	 */
+	private static function feedback_cells( array $record ): ?array {
+		$feedback = is_array( $record['feedback'] ) ? $record['feedback'] : array();
+
+		if ( ! isset( $feedback['f3'] ) || ! is_array( $feedback['f3'] ) || ! isset( $feedback['f3']['answers'] ) || ! is_array( $feedback['f3']['answers'] ) ) {
+			return null;
+		}
+
+		$answers = $feedback['f3']['answers'];
+		$cells   = array(
+			'Name'                  => (string) $record['name'],
+			'Email'                 => (string) $record['email'],
+			self::FIELD_INSTITUTION => self::institution_cell( $record ),
+		);
+
+		foreach ( self::FEEDBACK_COLUMNS as $column ) {
+			if ( isset( $cells[ $column ] ) || ! isset( $answers[ $column ] ) ) {
+				continue;
+			}
+
+			if ( is_scalar( $answers[ $column ] ) && '' !== (string) $answers[ $column ] ) {
+				$cells[ $column ] = (string) $answers[ $column ];
+			}
+		}
+
+		return $cells;
+	}
+
+	/**
+	 * An enrollment's school as a link cell: its record ID, or no link at all (which the keep rule keeps).
+	 *
+	 * @param array $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
+	 * @return string[]
+	 */
+	private static function institution_cell( array $record ): array {
+		$held = is_string( $record['institution'] ) ? trim( $record['institution'] ) : '';
+
+		return '' !== $held ? array( $held ) : array();
 	}
 
 	/**
@@ -2551,6 +2772,11 @@ final class WPCPM_Semester_Report {
 		// nobody made. The rule in the class docblock is that unconfirmed means withheld, and
 		// this is where it has to be said out loud rather than inferred from an empty array.
 		if ( empty( $emails ) ) {
+			// No sync runs once the site keeps the record, so the way out is a later try.
+			if ( self::on_site() ) {
+				return new WP_Error( 'wpcpm_report_no_index', __( 'The list of students this report was built from is not available right now, so the students\' answers could not be checked. Try again in a while.', 'wpcredits-program-manager' ) );
+			}
+
 			return new WP_Error( 'wpcpm_report_no_index', __( 'The list of students this report was built from is not available right now, so the students\' answers could not be checked. Try again after the next sync.', 'wpcredits-program-manager' ) );
 		}
 

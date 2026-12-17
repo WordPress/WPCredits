@@ -230,6 +230,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-mail.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
 
 WPCPM_Ceiling::for_tests( function () { return $GLOBALS['clock']; } );
@@ -723,6 +724,19 @@ WPCPM_Student_Questions::delete_all();
 ck( 'delete_all() removes every question of any status with its meta, and no other post type',
 	array( count( get_posts( array( 'post_type' => 'wpcpm_question', 'post_status' => 'any' ) ) ), isset( $GLOBALS['pmeta'][ $gone ] ), null !== get_post( $nm ) ), array( 0, false, true ) );
 
+echo "\n=== An enrollment made on the site ===\n";
+
+// A student enrolled on the site holds a key of the site's own, `enr` and 14. mentor_of() holds no key test of its
+// own: it takes the student's record as WPCPM_Mentor_Calls::student_record() answers it and finds it on the list.
+$GLOBALS['users'][15]     = new WP_User( 15, 'Student F', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['accounts'][15]  = 'enrSITE0000000001';
+$GLOBALS['mentors'][15]   = 30;
+$GLOBALS['mentees'][30][] = array( 'record_id' => 'enrSITE0000000001', 'name' => 'Student F', 'is_past' => false );
+switch_to( true );
+$site = WPCPM_Student_Questions::mentor_of( 15 );
+ck( 'a student on the mentor\'s list by an enrollment key is let through, with that key as the student record',
+	is_array( $site ) ? array( $site['student']->ID, $site['mentor']->ID, $site['student_record'], $site['row']['name'] ) : code_of( $site ),
+	array( 15, 30, 'enrSITE0000000001', 'Student F' ) );
 
 echo "\n" . ( $fail ? "FAILURES: $fail\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

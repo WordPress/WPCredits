@@ -161,14 +161,14 @@ class WPCPM_Mentor_Notes {
 	 * This is the whole access control for notes: a mentor may only touch students
 	 * their own synced list contains. Program managers may touch any.
 	 *
-	 * @param string           $student_record Airtable record ID of the student.
+	 * @param string           $student_record The student's enrollment key: a Students record ID, or the site's own.
 	 * @param int|WP_User|null $user           Optional user; defaults to the current user.
 	 * @return bool
 	 */
 	public static function user_can_access( $student_record, $user = null ) {
 		$student_record = trim( (string) $student_record );
 
-		if ( '' === $student_record || ! WPCPM_Mentors_Sync::is_record_id( $student_record ) ) {
+		if ( '' === $student_record || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $student_record ) ) ) {
 			return false;
 		}
 
@@ -320,13 +320,13 @@ class WPCPM_Mentor_Notes {
 	 * triage's "Need a call") meaning the mentor's notes. `render()` alone passes `true`, to draw them in
 	 * a list of their own.
 	 *
-	 * @param string $student_record  Airtable record ID of the student.
+	 * @param string $student_record  The student's enrollment key: a Students record ID, or the site's own.
 	 * @param string $audience        One of `audiences()`. Required: see above.
 	 * @param bool   $with_need_help  Whether to add the Need help? notes to the mentor's. Default false.
 	 * @return WP_Post[]
 	 */
 	public static function get_notes( $student_record, $audience, $with_need_help = false ) {
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $student_record ) ) {
+		if ( ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $student_record ) ) ) {
 			return array();
 		}
 
@@ -456,42 +456,96 @@ class WPCPM_Mentor_Notes {
 
 		$name = isset( $_POST['student_name'] ) ? sanitize_text_field( wp_unslash( $_POST['student_name'] ) ) : '';
 
-		// The note and the name are written as slashed copies (`wp_slash()`): core unslashes what
-		// it is handed and both were read unslashed, so a backslash would otherwise go.
-		$post_id = wp_insert_post(
-			wp_slash(
-				array(
-					'post_type'    => self::POST_TYPE,
-					'post_status'  => 'private',
-					'post_author'  => get_current_user_id(),
-					'post_content' => $note,
-					'post_title'   => sprintf(
-						/* translators: 1: student name, 2: date and time. */
-						__( 'Note on %1$s - %2$s', 'wpcredits-program-manager' ),
-						'' !== $name ? $name : $student,
-						wp_date( 'Y-m-d H:i' )
+		// Written under the student's record's lock, from a fresh read: a record being erased, or erased, takes no
+		// note. The lock is let go before the page is left, since a redirect ends the request.
+		$post_id = self::under_record(
+			$student,
+			static function () use ( $student, $note, $name ) {
+				// The post is made with no words and a title that names nobody, and the student's row is written
+				// next: a request stopped in between leaves an empty post with nothing of a person, and a row
+				// refused is a failure, the post deleted. Only then are the words and the title written.
+				$post_id = wp_insert_post(
+					array(
+						'post_type'    => self::POST_TYPE,
+						'post_status'  => 'private',
+						'post_author'  => get_current_user_id(),
+						'post_content' => '',
+						'post_title'   => '',
 					),
-				)
-			),
-			true
+					true
+				);
+
+				if ( is_wp_error( $post_id ) ) {
+					return $post_id;
+				}
+
+				if ( false === update_post_meta( $post_id, self::META_STUDENT, $student ) ) {
+					return self::unsaved( $post_id );
+				}
+
+				// Written out rather than left to the absent-means-mentor default. Only the notes
+				// that predate the audience lean on that default, so a row somebody has to reason
+				// about later is one this release did not write.
+				update_post_meta( $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
+
+				// The note and the name are written as slashed copies (`wp_slash()`): core unslashes what
+				// it is handed and both were read unslashed, so a backslash would otherwise go.
+				$words = wp_update_post(
+					wp_slash(
+						array(
+							'ID'           => $post_id,
+							'post_content' => $note,
+							'post_title'   => sprintf(
+								/* translators: 1: student name, 2: date and time. */
+								__( 'Note on %1$s - %2$s', 'wpcredits-program-manager' ),
+								'' !== $name ? $name : $student,
+								wp_date( 'Y-m-d H:i' )
+							),
+						)
+					),
+					true
+				);
+
+				if ( is_wp_error( $words ) || ! $words ) {
+					return self::unsaved( $post_id );
+				}
+
+				if ( '' !== $name ) {
+					update_post_meta( $post_id, self::META_STUDENT_NAME, wp_slash( $name ) );
+				}
+
+				return $post_id;
+			}
 		);
+
+		if ( is_wp_error( $post_id ) && 'wpcpm_enr_erasing' === $post_id->get_error_code() ) {
+			wp_die( esc_html( $post_id->get_error_message() ), 403 );
+		}
+
+		if ( is_wp_error( $post_id ) && 'wpcpm_enr_erased' === $post_id->get_error_code() ) {
+			wp_die( esc_html__( 'You cannot add notes for that student.', 'wpcredits-program-manager' ), 403 );
+		}
 
 		if ( is_wp_error( $post_id ) ) {
 			self::redirect_back( $student, 'error' );
 		}
 
-		update_post_meta( $post_id, self::META_STUDENT, $student );
-
-		// Written out rather than left to the absent-means-mentor default. Only the notes
-		// that predate the audience lean on that default, so a row somebody has to reason
-		// about later is one this release did not write.
-		update_post_meta( $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
-
-		if ( '' !== $name ) {
-			update_post_meta( $post_id, self::META_STUDENT_NAME, wp_slash( $name ) );
-		}
-
 		self::redirect_back( $student, 'saved' );
+	}
+
+	/**
+	 * Run a note's writes about a student under the lock of the enrollment the key names, the enrollment read again
+	 * there (`WPCPM_Enrollments::with_key()`): refused before the first write while an erasure has marked the
+	 * enrollment (`wpcpm_enr_erasing`) or once it reads erased (`wpcpm_enr_erased`), and while the lock is held
+	 * elsewhere (`wpcpm_person_locked`). The lock is let go after the writes, on every path. A key no enrollment holds,
+	 * or a site without the store, writes as before, with no lock.
+	 *
+	 * @param string   $record The student's enrollment key, or an old Airtable ID.
+	 * @param callable $work   The writes.
+	 * @return mixed What `$work` returns, or the refusal.
+	 */
+	private static function under_record( $record, callable $work ) {
+		return class_exists( 'WPCPM_Enrollments' ) ? WPCPM_Enrollments::with_key( trim( (string) $record ), $work ) : $work( null );
 	}
 
 	/**
@@ -567,6 +621,19 @@ class WPCPM_Mentor_Notes {
 	 * pairing alone refused the whole note, for everybody on the session, once one of them had been
 	 * re-paired with another mentor (the deep check of 1.109.1, SESSIONS-7).
 	 *
+	 * Each attendee's row is written under that attendee's enrollment's lock, one at a time, the enrollment read
+	 * again there: an attendee whose record an erasure has marked, or that reads erased, is left out with nothing
+	 * said, and the note is written for the rest. With nobody left it is refused (`wpcpm_note_nobody`) and no post
+	 * is made. A lock held elsewhere refuses the whole note (`wpcpm_person_locked`), the post made so far deleted, and
+	 * so does a student's row the database refused (`wpcpm_note_unsaved`).
+	 *
+	 * The post is made under the first kept attendee's lock, with its session and audience, and read again past this
+	 * request's copy under each later lock: an earlier attendee's erasure run between two locks deletes a post that
+	 * holds that attendee's row alone (`WPCPM_People_Privacy`), and the post is then made again there, so the note
+	 * reaches the students still on it. Once the last lock is let go, only the title is written, counting the
+	 * student rows the post holds as read afresh then. A post every student on it had erased by then is gone, and
+	 * that is the accepted residual: nothing more is written to it, and its ID is still answered.
+	 *
 	 * @param int      $call_id Session post ID.
 	 * @param string   $note    The note body, already trimmed.
 	 * @param string[] $records Attendee record IDs.
@@ -576,7 +643,7 @@ class WPCPM_Mentor_Notes {
 		$note = trim( (string) $note );
 
 		if ( '' === $note ) {
-			return new WP_Error( 'wpcpm_note_empty', __( 'Nothing was saved - the note was empty.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_note_empty', __( 'Nothing was saved: the note was empty.', 'wpcredits-program-manager' ) );
 		}
 
 		$clean = array();
@@ -596,23 +663,133 @@ class WPCPM_Mentor_Notes {
 		}
 
 		if ( empty( $clean ) ) {
-			return new WP_Error( 'wpcpm_note_nobody', __( 'Nobody joined that session, so there is nobody to note.', 'wpcredits-program-manager' ) );
+			return self::nobody();
 		}
 
-		// A slashed copy, as `handle_add()` writes one.
+		// Each attendee's row is written under that attendee's record's lock, one lock at a time, from a fresh read:
+		// a record being erased, or erased, is left out with nothing said, and the note is written for the rest. The
+		// post itself is made under the first kept record's lock, so a note with nobody left is never made, and under
+		// each later lock it is read again: one an earlier attendee's erasure deleted between the locks is made again.
+		$post_id = 0;
+		$left    = 0;
+		$when    = wp_date( 'Y-m-d H:i' );
+
+		foreach ( $clean as $record ) {
+			$kept = self::under_record(
+				$record,
+				static function () use ( &$post_id, $call_id, $record, $note, $clean, $left, $when ) {
+					if ( 0 !== $post_id && null === self::fresh_group_note( $post_id ) ) {
+						$post_id = 0;
+					}
+
+					if ( 0 === $post_id ) {
+						$made = self::insert_group_note( $note, count( $clean ) - $left, $when, $call_id, $record );
+
+						if ( is_wp_error( $made ) ) {
+							return $made;
+						}
+
+						$post_id = $made;
+
+						return true;
+					}
+
+					if ( false === add_post_meta( $post_id, self::META_STUDENT, $record ) ) {
+						return new WP_Error( 'wpcpm_note_unsaved' );
+					}
+
+					return true;
+				}
+			);
+
+			if ( is_wp_error( $kept ) && in_array( $kept->get_error_code(), array( 'wpcpm_enr_erasing', 'wpcpm_enr_erased' ), true ) ) {
+				++$left;
+				continue;
+			}
+
+			if ( is_wp_error( $kept ) ) {
+				if ( 0 !== $post_id ) {
+					wp_delete_post( $post_id, true );
+				}
+
+				return $kept;
+			}
+		}
+
+		if ( 0 === $post_id ) {
+			return self::nobody();
+		}
+
+		// The title counts the student rows the post holds, read afresh. A post gone by now was deleted by the erasure
+		// of every student on it, after the last row was written: nothing more is written to it.
+		$post = self::fresh_group_note( $post_id );
+
+		if ( null !== $post ) {
+			$title = self::group_note_title( count( (array) get_post_meta( $post_id, self::META_STUDENT, false ) ), $when );
+
+			if ( $title !== (string) $post->post_title ) {
+				wp_update_post(
+					array(
+						'ID'         => $post_id,
+						'post_title' => $title,
+					)
+				);
+			}
+		}
+
+		return (int) $post_id;
+	}
+
+	/**
+	 * A group note's post read again past this request's copies of it and its meta, or null when it is gone: an
+	 * erasure in another request deletes a note that holds only that person's row.
+	 *
+	 * @param int $post_id The note's post ID.
+	 * @return WP_Post|null
+	 */
+	private static function fresh_group_note( $post_id ) {
+		if ( function_exists( 'wp_cache_delete' ) ) {
+			wp_cache_delete( (int) $post_id, 'posts' );
+			wp_cache_delete( (int) $post_id, 'post_meta' );
+		}
+
+		$post = get_post( (int) $post_id );
+
+		return $post instanceof WP_Post && self::POST_TYPE === $post->post_type ? $post : null;
+	}
+
+	/**
+	 * The refusal of a group note with nobody to note.
+	 *
+	 * @return WP_Error
+	 */
+	private static function nobody(): WP_Error {
+		return new WP_Error( 'wpcpm_note_nobody', __( 'Nobody joined that session, so there is nobody to note.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * A group note's post, with its first attendee's row: made with no words, titled with the number of students it
+	 * is written for (the title names nobody), its session and audience written with it (neither holds anything of a
+	 * person), then the attendee's row, and only then the words, as a slashed copy, as `handle_add()` writes them. A
+	 * request stopped before the row leaves an empty post with nothing of a person; a row or words refused are a
+	 * failure, the post deleted. Nothing is written to the post once the attendees' locks are let go but its title.
+	 *
+	 * @param string $note    The note body.
+	 * @param int    $count   The number of students the note is written for.
+	 * @param string $when    The date and time the title gives.
+	 * @param int    $call_id The session's post ID.
+	 * @param string $record  The first kept attendee's record.
+	 * @return int|WP_Error The post ID, or why not.
+	 */
+	private static function insert_group_note( $note, $count, $when, $call_id, $record ) {
 		$post_id = wp_insert_post(
 			wp_slash(
 				array(
 					'post_type'    => self::POST_TYPE,
 					'post_status'  => 'private',
 					'post_author'  => get_current_user_id(),
-					'post_content' => $note,
-					'post_title'   => sprintf(
-						/* translators: 1: number of students, 2: date and time. */
-						__( 'Group session note, %1$s students - %2$s', 'wpcredits-program-manager' ),
-						number_format_i18n( count( $clean ) ),
-						wp_date( 'Y-m-d H:i' )
-					),
+					'post_content' => '',
+					'post_title'   => self::group_note_title( $count, $when ),
 				)
 			),
 			true
@@ -622,14 +799,57 @@ class WPCPM_Mentor_Notes {
 			return $post_id;
 		}
 
-		foreach ( $clean as $record ) {
-			add_post_meta( $post_id, self::META_STUDENT, $record );
+		update_post_meta( (int) $post_id, self::META_SESSION, (int) $call_id );
+		update_post_meta( (int) $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
+
+		if ( false === add_post_meta( (int) $post_id, self::META_STUDENT, $record ) ) {
+			return self::unsaved( $post_id );
 		}
 
-		update_post_meta( $post_id, self::META_SESSION, (int) $call_id );
-		update_post_meta( $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
+		$words = wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => (int) $post_id,
+					'post_content' => $note,
+				)
+			),
+			true
+		);
+
+		if ( is_wp_error( $words ) || ! $words ) {
+			return self::unsaved( $post_id );
+		}
 
 		return (int) $post_id;
+	}
+
+	/**
+	 * A note's post whose student row, source or words were refused: deleted, so nothing half written is left, and the
+	 * failure its writer answers.
+	 *
+	 * @param int $post_id The note's post ID.
+	 * @return WP_Error
+	 */
+	private static function unsaved( $post_id ): WP_Error {
+		wp_delete_post( (int) $post_id, true );
+
+		return new WP_Error( 'wpcpm_note_unsaved' );
+	}
+
+	/**
+	 * A group note's title.
+	 *
+	 * @param int    $count The number of students the note is written for.
+	 * @param string $when  The date and time.
+	 * @return string
+	 */
+	private static function group_note_title( $count, $when ) {
+		return sprintf(
+			/* translators: 1: number of students, 2: date and time. */
+			__( 'Group session note, %1$s students - %2$s', 'wpcredits-program-manager' ),
+			number_format_i18n( $count ),
+			$when
+		);
 	}
 
 	/**
@@ -640,13 +860,13 @@ class WPCPM_Mentor_Notes {
 	 * (SESSIONS-7). Only a mentor, on their own session, and only a record that is one.
 	 *
 	 * @param int    $call_id Session post ID.
-	 * @param string $record  Student's Airtable record ID.
+	 * @param string $record  The student's enrollment key: a Students record ID, or the site's own.
 	 * @return bool
 	 */
 	private static function attended( $call_id, $record ) {
 		$user = WPCPM_Roles::resolve_user( null );
 
-		if ( ! $user instanceof WP_User || ! WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR ) || ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+		if ( ! $user instanceof WP_User || ! WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR ) || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ) {
 			return false;
 		}
 
@@ -754,12 +974,12 @@ class WPCPM_Mentor_Notes {
 	 * argument too - that is what lets the right card be rendered already open
 	 * after a note is saved, with no JavaScript involved.
 	 *
-	 * @return string Airtable record ID, or an empty string.
+	 * @return string The student's enrollment key (a Students record ID, or the site's own), or an empty string.
 	 */
 	public static function focused_student() {
 		$student = WPCPM_Request::text( 'wpcpm_student' );
 
-		return WPCPM_Mentors_Sync::is_record_id( $student ) ? $student : '';
+		return WPCPM_People_Keys::is_enrollment_key( trim( (string) $student ) ) ? $student : '';
 	}
 
 	/**
@@ -796,7 +1016,7 @@ class WPCPM_Mentor_Notes {
 		}
 
 		$focused = ( self::focused_student() === $student_record );
-		$status = $focused ? sanitize_key( (string) WPCPM_Flash::take( 'note' ) ) : '';
+		$status  = $focused ? sanitize_key( (string) WPCPM_Flash::take( 'note' ) ) : '';
 
 		echo '<section class="wpcpm-notes">';
 
@@ -811,7 +1031,7 @@ class WPCPM_Mentor_Notes {
 		$messages = array(
 			'saved'   => array( 'success', __( 'Note saved.', 'wpcredits-program-manager' ) ),
 			'deleted' => array( 'success', __( 'Note deleted.', 'wpcredits-program-manager' ) ),
-			'empty'   => array( 'error', __( 'Nothing was saved - the note was empty.', 'wpcredits-program-manager' ) ),
+			'empty'   => array( 'error', __( 'Nothing was saved: the note was empty.', 'wpcredits-program-manager' ) ),
 			'error'   => array( 'error', __( 'That note could not be saved.', 'wpcredits-program-manager' ) ),
 		);
 
@@ -1020,6 +1240,13 @@ class WPCPM_Mentor_Notes {
 	 * `duplicate` (the earlier note's ID and time come back), and an eleventh in a UTC day is `limit`, which
 	 * claims nothing. The repeat is judged first, so words that are not written spend no place of the day.
 	 *
+	 * The note is written under the student's enrollment's lock, the enrollment read again there: a record an
+	 * erasure has marked is refused with the store's words for it (`wpcpm_enr_erasing`), one that reads erased with
+	 * the store's refusal of an erased enrollment (`wpcpm_enr_erased`), and a lock held elsewhere with
+	 * `wpcpm_person_locked`; each gives the day's place back and writes nothing. The note is made with no words and
+	 * its source and the student's record are written before them, each checked: a row or the words refused is
+	 * `wpcpm_note_unsaved`, the post deleted and the day's place given back.
+	 *
 	 * @param int    $student_user_id The student's account.
 	 * @param string $text            The words.
 	 * @return array|WP_Error `note_id`, `student_record_id`, `state` (`written`, `limit` or `duplicate`), `written_at`.
@@ -1034,7 +1261,7 @@ class WPCPM_Mentor_Notes {
 		$text = trim( mb_substr( trim( sanitize_textarea_field( (string) $text ) ), 0, self::NEED_HELP_MAX ) );
 
 		if ( mb_strlen( $text ) < 3 ) {
-			return new WP_Error( 'wpcpm_note_short', __( 'Nothing was saved - the note was too short.', 'wpcredits-program-manager' ) );
+			return new WP_Error( 'wpcpm_note_short', __( 'Nothing was saved: the note was too short.', 'wpcredits-program-manager' ) );
 		}
 
 		$student = $who['student'];
@@ -1064,36 +1291,75 @@ class WPCPM_Mentor_Notes {
 			return $answer;
 		}
 
-		$now     = time();
-		$post_id = wp_insert_post(
-			wp_slash(
-				array(
-					'post_type'    => self::POST_TYPE,
-					'post_status'  => 'private',
-					'post_author'  => (int) $student->ID,
-					'post_content' => $text,
-					'post_title'   => sprintf(
-						/* translators: %s: date and time. */
-						__( 'Need help? note - %s', 'wpcredits-program-manager' ),
-						wp_date( 'Y-m-d H:i' )
+		$now = time();
+
+		// Written under the student's record's lock, from a fresh read: a record being erased, or erased, takes no
+		// note, and the refusal (`wpcpm_enr_erasing`, `wpcpm_enr_erased`, or `wpcpm_person_locked` while the lock is
+		// held elsewhere) is the answer, the day's place given back.
+		$post_id = self::under_record(
+			$record,
+			static function () use ( $student, $text, $record ) {
+				// The post is made with no words, under a title that names nobody, and the rows an erasure finds it by
+				// are written next, each checked: the source first, so a request stopped before the student's row leaves
+				// an empty post no count reads as the mentor's own, then the student's record. A row refused is a
+				// failure, the post deleted. Only then are the words written.
+				$post_id = wp_insert_post(
+					wp_slash(
+						array(
+							'post_type'    => self::POST_TYPE,
+							'post_status'  => 'private',
+							'post_author'  => (int) $student->ID,
+							'post_content' => '',
+							'post_title'   => sprintf(
+								/* translators: %s: date and time. */
+								__( 'Need help? note - %s', 'wpcredits-program-manager' ),
+								wp_date( 'Y-m-d H:i' )
+							),
+						)
 					),
-				)
-			),
-			true
+					true
+				);
+
+				if ( is_wp_error( $post_id ) ) {
+					return $post_id;
+				}
+
+				if ( false === update_post_meta( $post_id, self::META_SOURCE, self::SOURCE_NEED_HELP ) ) {
+					return self::unsaved( $post_id );
+				}
+
+				if ( false === update_post_meta( $post_id, self::META_STUDENT, $record ) ) {
+					return self::unsaved( $post_id );
+				}
+
+				$words = wp_update_post(
+					wp_slash(
+						array(
+							'ID'           => $post_id,
+							'post_content' => $text,
+						)
+					),
+					true
+				);
+
+				if ( is_wp_error( $words ) || ! $words ) {
+					return self::unsaved( $post_id );
+				}
+
+				update_post_meta( $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
+
+				if ( '' !== (string) $student->display_name ) {
+					update_post_meta( $post_id, self::META_STUDENT_NAME, wp_slash( (string) $student->display_name ) );
+				}
+
+				return (int) $post_id;
+			}
 		);
 
 		if ( is_wp_error( $post_id ) ) {
 			WPCPM_Ceiling::release( $key, DAY_IN_SECONDS );
 
 			return $post_id;
-		}
-
-		update_post_meta( $post_id, self::META_STUDENT, $record );
-		update_post_meta( $post_id, self::META_AUDIENCE, self::AUDIENCE_MENTOR );
-		update_post_meta( $post_id, self::META_SOURCE, self::SOURCE_NEED_HELP );
-
-		if ( '' !== (string) $student->display_name ) {
-			update_post_meta( $post_id, self::META_STUDENT_NAME, wp_slash( (string) $student->display_name ) );
 		}
 
 		$answer['note_id']    = (int) $post_id;

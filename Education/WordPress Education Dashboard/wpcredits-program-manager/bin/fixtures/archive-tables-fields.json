@@ -1,0 +1,60 @@
+{
+	"_comment": "Field names and types of the two Airtable tables the archive of release 1 keeps whole (docs/plans/2026-11-27-students-and-mentors-release-1.md, tasks A21 to A23): 'Tutors' (tbllW9yWhbg1UCHVy) and 'Post-Grad Snapshots' (tblwTv3G4WYIRztTG), read from the base's metadata API on 2026-11-26, every name byte for byte in the base's own order, and the snapshots' two selects with their choices in the base's order. The Tutors table holds no select. Refresh with a metadata read when either table changes.",
+	"read": "2026-11-26",
+	"tutors_table": "tbllW9yWhbg1UCHVy",
+	"tutors_fields": [
+		"Name",
+		"Email",
+		"Phone 1",
+		"Phone 2",
+		"Institutions Onboarding",
+		"Students"
+	],
+	"tutors_types": {
+		"Name": "singleLineText",
+		"Email": "email",
+		"Phone 1": "phoneNumber",
+		"Phone 2": "phoneNumber",
+		"Institutions Onboarding": "multipleRecordLinks",
+		"Students": "multipleRecordLinks"
+	},
+	"snapshots_table": "tblwTv3G4WYIRztTG",
+	"snapshots_fields": [
+		"Snapshot",
+		"WP Username",
+		"Snapshot Date",
+		"Grad Date",
+		"Grad Date Source",
+		"Months Since Grad",
+		"Recent 30d",
+		"Recent 90d",
+		"Recent 365d",
+		"Track"
+	],
+	"snapshots_types": {
+		"Snapshot": "singleLineText",
+		"WP Username": "singleLineText",
+		"Snapshot Date": "date",
+		"Grad Date": "date",
+		"Grad Date Source": "singleSelect",
+		"Months Since Grad": "number",
+		"Recent 30d": "number",
+		"Recent 90d": "number",
+		"Recent 365d": "number",
+		"Track": "singleSelect"
+	},
+	"snapshots_choices": {
+		"Grad Date Source": [
+			"badge",
+			"airtable",
+			"unknown",
+			"course"
+		],
+		"Track": [
+			"150h",
+			"50h",
+			"dev",
+			"design"
+		]
+	}
+}

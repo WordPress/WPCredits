@@ -37,10 +37,12 @@ $GLOBALS['opts']  = array();
 $GLOBALS['umeta'] = array();
 
 class WP_Error {
-	private $code, $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = '' ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_message() { return $this->message; }
 	public function get_error_code() { return $this->code; }
+	// What a refusal carries beside its sentence, as the site's record says what stayed written.
+	public function get_error_data( $c = '' ) { return '' === $this->data ? null : $this->data; }
 }
 class WP_User {
 	public $ID = 0, $display_name = '', $user_email = '';
@@ -48,7 +50,7 @@ class WP_User {
 	public function exists() { return $this->ID > 0; }
 }
 class WP_Post {
-	public $ID = 0, $post_type = '', $post_status = 'publish';
+	public $ID = 0, $post_type = '', $post_status = 'publish', $post_author = '0', $post_title = '', $post_name = '', $post_content = '';
 }
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
@@ -83,7 +85,13 @@ function get_transient( $k ) { return $GLOBALS['opts'][ 'T_' . $k ] ?? false; }
 function set_transient( $k, $v, $e = 0 ) { $GLOBALS['opts'][ 'T_' . $k ] = $v; return true; }
 function delete_transient( $k ) { unset( $GLOBALS['opts'][ 'T_' . $k ] ); return true; }
 function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
-function update_user_meta( $id, $k, $v ) { if ( ! empty( $GLOBALS['meta_false'][ $k ] ) ) { return false; } $GLOBALS['umeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
+function update_user_meta( $id, $k, $v ) {
+	if ( ! empty( $GLOBALS['meta_false'][ $k ] ) ) { return false; }
+	// Each write, in order, while a check keeps `$GLOBALS['umeta_writes']` as a list.
+	if ( isset( $GLOBALS['umeta_writes'] ) && is_array( $GLOBALS['umeta_writes'] ) ) { $GLOBALS['umeta_writes'][] = array( 'update', (int) $id, (string) $k, stripslashes_deep( $v ) ); }
+	$GLOBALS['umeta'][ (int) $id ][ $k ] = stripslashes_deep( $v );
+	return true;
+}
 // Core's own, beside a user meta stand-in that unslashes what it is handed as core's does: the
 // flash and the permissions stamp hand it a slashed copy, and it reads back as it was given.
 function wp_slash( $v ) { if ( is_array( $v ) ) { return array_map( 'wp_slash', $v ); } return is_string( $v ) ? addslashes( $v ) : $v; }
@@ -94,9 +102,46 @@ function get_current_user_id() { return $GLOBALS['uid'] ?? 0; }
 function is_user_logged_in() { return ! empty( $GLOBALS['uid'] ); }
 require_once __DIR__ . '/stubs/caps.php';
 function is_admin() { return false; }
-function get_post( $id = null ) { return null; }
-function get_posts( $a = array() ) { return array(); }
-function get_post_meta( $id, $k = '', $single = false ) { return $single ? '' : array(); }
+// The posts and their meta, as the checks of the site's own record store them (`$GLOBALS['posts']`, and one row per
+// value in `$GLOBALS['pmeta']`): empty until then, so every check before them reads no post, as it always did.
+$GLOBALS['posts'] = array();
+$GLOBALS['pmeta'] = array();
+function get_post( $id = null ) {
+	// How often each post is read, while a check keeps `$GLOBALS['post_reads']` as a list.
+	if ( ! is_object( $id ) && isset( $GLOBALS['post_reads'] ) && is_array( $GLOBALS['post_reads'] ) ) { $GLOBALS['post_reads'][] = (int) $id; }
+	return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null );
+}
+function get_post_meta( $id, $k = '', $single = false ) { $rows = $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? array(); return $single ? ( array() === $rows ? '' : $rows[0] ) : $rows; }
+/**
+ * The query, as far as the record's readers ask it: by type, status, author or `author__in`, and one meta pair or a
+ * meta key that exists, in post ID order, IDs when asked.
+ */
+function get_posts( $a = array() ) {
+	$out = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( isset( $a['post_type'] ) && ! in_array( $post->post_type, (array) $a['post_type'], true ) ) {
+			continue;
+		}
+		if ( isset( $a['post_status'] ) && 'any' !== $a['post_status'] && ! in_array( $post->post_status, (array) $a['post_status'], true ) ) {
+			continue;
+		}
+		if ( isset( $a['author'] ) && (int) $post->post_author !== (int) $a['author'] ) {
+			continue;
+		}
+		if ( isset( $a['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $a['author__in'] ), true ) ) {
+			continue;
+		}
+		if ( isset( $a['meta_key'] ) ) {
+			$rows = $GLOBALS['pmeta'][ $post->ID ][ $a['meta_key'] ] ?? array();
+			if ( array() === $rows || ( isset( $a['meta_value'] ) && ! in_array( strtolower( (string) $a['meta_value'] ), array_map( static function ( $r ) { return is_scalar( $r ) ? strtolower( (string) $r ) : ''; }, $rows ), true ) ) ) {
+				continue;
+			}
+		}
+		$out[] = $post;
+	}
+	usort( $out, static function ( $x, $y ) { return $x->ID - $y->ID; } );
+	return 'ids' === ( $a['fields'] ?? '' ) ? array_map( static function ( $p ) { return $p->ID; }, $out ) : $out;
+}
 function wp_next_scheduled( $h ) { return false; }
 function wp_schedule_single_event() {} function wp_clear_scheduled_hook() {}
 function wp_json_encode( $v ) { return json_encode( $v ); }
@@ -120,7 +165,11 @@ function wp_unslash( $v ) { return is_array( $v ) ? array_map( 'wp_unslash', $v 
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) { $GLOBALS['referer'][] = $a; return true; }
 function wp_die( $m = '', $c = 0 ) { throw new Denied( is_string( $m ) ? $m : 'died' ); }
 function wp_safe_redirect( $u ) { $GLOBALS['redirect'] = $u; }
-function delete_user_meta( $id, $k ) { unset( $GLOBALS['umeta'][ (int) $id ][ $k ] ); return true; }
+function delete_user_meta( $id, $k ) {
+	if ( isset( $GLOBALS['umeta_writes'] ) && is_array( $GLOBALS['umeta_writes'] ) ) { $GLOBALS['umeta_writes'][] = array( 'delete', (int) $id, (string) $k ); }
+	unset( $GLOBALS['umeta'][ (int) $id ][ $k ] );
+	return true;
+}
 function add_query_arg( $k, $v = null, $url = '' ) {
 	if ( is_array( $k ) ) { $url = (string) $v; $pairs = $k; } else { $pairs = array( $k => $v ); }
 	$join = false === strpos( $url, '?' ) ? '?' : '&';
@@ -145,6 +194,11 @@ function wp_remote_request( $url, $args = array() ) {
 	// A clock that moves on with every request, when a check sets a step: how long the status may make a save take.
 	if ( ! empty( $GLOBALS['clock_step'] ) ) {
 		$GLOBALS['clock_now'] += $GLOBALS['clock_step'];
+	}
+
+	// The site-mode checks: a request nobody queued is recorded and refused, so the check that expected none says so.
+	if ( empty( $GLOBALS['queue'] ) && ! empty( $GLOBALS['refuse_unqueued'] ) ) {
+		return array( 'response' => array( 'code' => 503 ), 'headers' => array(), 'body' => '{}' );
 	}
 
 	if ( empty( $GLOBALS['queue'] ) ) {
@@ -222,6 +276,25 @@ $GLOBALS['logged'] = array();
 class WPCPM_Institution_Audit {
 	const GROUND_SYSTEM = 'system';
 	const EVIDENCE_LIVE = 'live';
+	// What the site's own record asks of the trail when a save writes an enrollment or moves one: the grounds a row
+	// may carry, the two kinds, and one row about an enrollment, kept as it was handed over (`$GLOBALS['enr_rows']`)
+	// or refused (`$GLOBALS['enr_row_refused']`). Held to the real class further down, as the rest is.
+	const GROUND_MANAGER          = 'manager';
+	const GROUND_MEMBER           = 'member';
+	const GROUND_TUTOR            = 'tutor';
+	const GROUND_STUDENT          = 'student';
+	const KIND_ENROLLMENT_MOVED   = 'enrollment_moved';
+	const KIND_ENROLLMENT_CHANGED = 'enrollment_changed';
+	public static function grounds() {
+		return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_STUDENT );
+	}
+	public static function record_enrollment( array $entry ) {
+		if ( ! empty( $GLOBALS['enr_row_refused'] ) ) {
+			return new WP_Error( 'wpcpm_audit_write', 'The audit trail refused the row.' );
+		}
+		$GLOBALS['enr_rows'][] = $entry;
+		return count( $GLOBALS['enr_rows'] );
+	}
 	public static function record_program( array $entry ) {
 		// A fault on the audit trail, after the status was written (round 4).
 		if ( ! empty( $GLOBALS['audit_throw'] ) ) {
@@ -1318,7 +1391,7 @@ ck( 'a rating off the scale is named at its field, the summary links it, and the
 		false !== strpos( $f3, '<a href="#wpcpm-feedback-' . $rating . '">' ),
 		1 === preg_match( '/<fieldset class="wpcpm-rating" id="wpcpm-feedback-' . $rating . '" role="radiogroup" data-wpcpm-field="' . $rating . '" aria-invalid="true" aria-describedby="wpcpm-feedback-' . $rating . '-problem">/', $f3 ),
 		false !== strpos( $f3, 'Your other answers have been sent. The ones marked below need a change.' ),
-		strpos( $f3, 'Thank you - your answers have been sent.' ),
+		strpos( $f3, 'Thank you. Your answers have been sent.' ),
 		false !== strpos( $f3, '<p class="wpcpm-field__problem" id="wpcpm-feedback-' . $rating . '-problem">Choose a rating from 1 to 5.</p>' ),
 		false !== strpos( $f3, '>Kept, beside the refused rating.</textarea>' ),
 	),
@@ -1337,7 +1410,7 @@ ck( 'a saved form\'s disclosure is drawn open with its status inside it, not abo
 	array(
 		substr( $went, -strlen( '#wpcpm-feedback-f2' ) ),
 		1 === preg_match( '/^<details class="wpcpm-report__disclosure wpcpm-feedback" id="wpcpm-feedback-f2" open>/', $f2 ),
-		false !== strpos( $f2, 'Thank you - your answers have been sent.' ),
+		false !== strpos( $f2, 'Thank you. Your answers have been sent.' ),
 		strpos( $head, 'wpcpm-calls__message' ),
 		1 === preg_match( '/<details class="wpcpm-report__disclosure wpcpm-feedback" id="wpcpm-feedback-f1">/', $page ),
 	),
@@ -1852,6 +1925,1234 @@ ck( 'F5: an Administrator\'s feedback save, and one refused as an unknown form, 
 	'https://example.test/student-report-card/?wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-nonsense',
 	'https://example.test/student-report-card/#wpcpm-feedback-f1',
 ) );
+
+echo "\n=== While the record is frozen for the move, a send waits with what was typed (People R2) ===\n";
+
+// Loaded here and not before: every check above ran with no freeze class, as the code ran before the freeze existed.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+$fz_answer = array( 'F1 - What helped you most in getting started?' => "P\u{0103}dure \u{00CE}nalt\u{0103} and the Slack channel." );
+ck( 'not frozen, with the freeze loaded: a send of Form 1 is one PATCH and lands on feedback-saved, as before',
+	array( post_form( STUDENT, false, $fz_answer, true, 'f1' ), count( $GLOBALS['sent'] ) ),
+	array( 'feedback-saved', 1 ) );
+
+// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$fz_status = post_form( STUDENT, false, $fz_answer, false, 'f1' );
+$fz_flash  = isset( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] ) ? $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] : array();
+$fz_kept   = isset( $fz_flash['kept:feedback:f1:user-' . STUDENT ]['values'] ) ? $fz_flash['kept:feedback:f1:user-' . STUDENT ]['values'] : null;
+ck( 'frozen, a send of Form 1 asks Airtable nothing, lands on feedback-frozen at its form, and keeps its answer as typed, byte for byte, under the form\'s own keeping',
+	array( $fz_status, $GLOBALS['sent'], substr( $GLOBALS['redirect'], -strlen( '#wpcpm-feedback-f1' ) ), $fz_kept ),
+	array( 'feedback-frozen', array(), '#wpcpm-feedback-f1', array( WPCPM_Student_Feedback::key( 'F1 - What helped you most in getting started?' ) => "P\u{0103}dure \u{00CE}nalt\u{0103} and the Slack channel." ) ) );
+$GLOBALS['uid'] = MANAGER;
+ck( 'feedback-frozen is said in the error tone with the freeze\'s sentence',
+	WPCPM_Student_Feedback::message( 'feedback-frozen' ),
+	array( 'error', "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) );
+
+$fz_src  = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-feedback.php' );
+$fz_body = preg_match( '/public static function handle_save\(\) \{(.*?)\n\t\}/s', $fz_src, $fz_m ) ? $fz_m[1] : '';
+ck( 'the freeze is asked behind class_exists(), so a suite that loads the surveys alone runs as before',
+	false !== strpos( $fz_body, "class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds()" ), true );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+echo "\n=== What was typed under the freeze is kept until it can be saved (People R2) ===\n";
+
+/**
+ * The student's feedback section, drawn by the student on a new request (what the flash read in the last one is
+ * forgotten, as it is between two pages), the student's pending flash kept, nothing on the record.
+ *
+ * @return string Form 1's disclosure.
+ */
+function fz_f1_as_student() {
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+
+	$GLOBALS['uid']   = STUDENT;
+	$GLOBALS['caps']  = false;
+	$GLOBALS['queue'] = array();
+	$flash            = $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] ?? null;
+	$GLOBALS['umeta'][ STUDENT ] = array(
+		'wpcpm_student_program'     => program_row(),
+		'wpcpm_student_institution' => HERE,
+		'wpcpm_feedback_record'     => 'recFB0000000000AA',
+		'wpcpm_feedback_record_for' => HERE,
+	);
+	if ( null !== $flash ) {
+		$GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] = $flash;
+	}
+	$GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] = array();
+
+	ob_start();
+	WPCPM_Student_Feedback::render( new WP_User( STUDENT ), program_row() );
+
+	return disclosure( (string) ob_get_clean(), 'f1' );
+}
+
+/** What Form 1's disclosure shows: the typing, the freeze's sentence, open. */
+function fz_shows( $f1 ) {
+	return array(
+		false !== strpos( $f1, esc_html( "P\u{0103}dure \u{00CE}nalt\u{0103} and the Slack channel." ) ),
+		false !== strpos( $f1, esc_html( "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." ) ),
+		1 === preg_match( '/^<details class="wpcpm-report__disclosure wpcpm-feedback" id="wpcpm-feedback-f1" open>/', $f1 ),
+	);
+}
+
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+post_form( STUDENT, false, $fz_answer, false, 'f1' );
+$fz_entry = $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ] ?? null;
+ck( 'frozen, Form 1\'s typing is kept until the freeze\'s until time and a day more, by the clock it was kept at',
+	is_array( $fz_entry ) && isset( $fz_entry['at'], $fz_entry['for'] ) ? abs( ( (int) $fz_entry['at'] + (int) $fz_entry['for'] ) - ( 1798423200 + 86400 ) ) <= 1 : $fz_entry,
+	true );
+// Kept eleven minutes ago: past what a refusal is kept for today, well inside the freeze's.
+$GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ]['at'] -= 660;
+ck( 'frozen, the section drawn three times, the third eleven minutes after the send: Form 1 shows the typing, the freeze\'s sentence, and is open each time',
+	array( fz_shows( fz_f1_as_student() ), fz_shows( fz_f1_as_student() ), fz_shows( fz_f1_as_student() ) ),
+	array_fill( 0, 3, array( true, true, true ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'lifted: the first drawing shows the typing, Form 1 open, no freeze sentence; the second shows what is stored, the form shut',
+	array( fz_shows( fz_f1_as_student() ), fz_shows( fz_f1_as_student() ) ),
+	array( array( true, false, true ), array( false, false, false ) ) );
+
+// A send refused for a plain reason while nothing is frozen keeps its answers the plain way, for one drawing. The
+// freeze starts before the student opens the page again: the first drawing shows the answers and takes them, as after
+// any refusal; the second shows what is stored.
+feedback_post( $fz_answer, 'f1', 422 );
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$fz_plain_first                         = fz_shows( fz_f1_as_student() );
+$fz_plain_left                          = $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['kept:feedback:f1:user-' . STUDENT ] ?? null;
+ck( 'a plain refusal, then the freeze: the first drawing shows Form 1\'s answers, open, and lets them go; the second shows what is stored',
+	array( $fz_plain_first, $fz_plain_left, fz_shows( fz_f1_as_student() ) ),
+	array( array( true, false, true ), null, array( false, false, false ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+echo "\n=== Once the site keeps the record, the feedback forms read the enrollment the card draws (People R2) ===\n";
+
+/** The requests recorded since the last reset: method and address, in order. */
+function sr_requests() {
+	$out = array();
+	foreach ( $GLOBALS['sent'] as $request ) {
+		$out[] = array( isset( $request['args']['method'] ) ? (string) $request['args']['method'] : '', (string) $request['url'] );
+	}
+	return $out;
+}
+
+/**
+ * With the setting off: `record_for()` for a student with no stamp, `values()` with nothing cached, and a drawing of
+ * the section from the cache, each with what it asked Airtable and what it left behind.
+ *
+ * @return array
+ */
+function sr_off_recording() {
+	$out              = array();
+	$GLOBALS['uid']   = STUDENT;
+	$GLOBALS['caps']  = false;
+	$GLOBALS['umeta'][ STUDENT ] = array(
+		'wpcpm_student_program'     => program_row(),
+		'wpcpm_student_institution' => HERE,
+	);
+	$GLOBALS['sent']  = array();
+	$GLOBALS['queue'] = array( response( 200, array( 'records' => array( row( 'recFB0000000000AA', HERE ) ) ) ) );
+	$found            = WPCPM_Student_Feedback::record_for( new WP_User( STUDENT ), program_row() );
+	$out['record_for'] = array( $found, sr_requests(), $GLOBALS['umeta'][ STUDENT ]['wpcpm_feedback_record'] ?? null, $GLOBALS['umeta'][ STUDENT ]['wpcpm_feedback_record_for'] ?? null );
+
+	delete_transient( 'wpcpm_feedback_' . md5( 'recFB0000000000AA' ) );
+	$GLOBALS['sent']  = array();
+	$GLOBALS['queue'] = array( response( 200, array( 'id' => 'recFB0000000000AA', 'fields' => array( 'F1- Overall experience so far' => 4 ) ) ) );
+	$out['values']    = array( WPCPM_Student_Feedback::values( 'recFB0000000000AA' ), sr_requests(), get_transient( 'wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ) );
+
+	$out['page'] = render_as( STUDENT, false, array( 'F1- Overall experience so far' => 4 ) );
+	$out['sent'] = sr_requests();
+
+	// courses(): one batch, the students sync's one read, a student with a stamped row and one with none.
+	$GLOBALS['sent']  = array();
+	$GLOBALS['queue'] = array( response( 200, array( 'records' => array( array( 'id' => 'recFB0000000000AA', 'fields' => array( 'Email' => 'ana@institution-3.example', 'Institution' => array( HERE ), 'Course' => 'In Sensei' ) ) ) ) ) );
+	$courses          = WPCPM_Student_Feedback::courses(
+		array(
+			'a' => array( 'email' => 'ana@institution-3.example', 'institution' => HERE, 'record' => 'recFB0000000000AA' ),
+			'b' => array( 'email' => 'nobody.here@example.org', 'institution' => '', 'record' => '' ),
+		),
+		new WPCPM_Airtable( WPCPM_Settings::get() ),
+		'tblFeedback'
+	);
+	$out['courses']   = array( $courses, sr_requests() );
+
+	// prior_answers(): nothing cached, so one read on the short timeout.
+	$prior = new ReflectionMethod( 'WPCPM_Student_Feedback', 'prior_answers' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$prior->setAccessible( true );
+	}
+	delete_transient( 'wpcpm_feedback_' . md5( 'recFB0000000000AA' ) );
+	$GLOBALS['sent']  = array();
+	$GLOBALS['queue'] = array( response( 200, array( 'id' => 'recFB0000000000AA', 'fields' => array( 'F3 - Overall experience so far' => 5 ) ) ) );
+	$out['prior']     = array( $prior->invoke( null, 'recFB0000000000AA' ), sr_requests(), $GLOBALS['sent'][0]['args']['timeout'] ?? null, get_transient( 'wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ) );
+
+	// forms_for(): a student who left and one who did not, each by the status the row names.
+	$GLOBALS['sent'] = array();
+	$out['forms']    = array(
+		WPCPM_Student_Feedback::forms_for( array( 'program' => 'Dropped out', 'is_past' => true, 'record_id' => 'recFB0000000000AA' ) ),
+		WPCPM_Student_Feedback::forms_for( array( 'program' => 'In Sensei', 'record_id' => 'recFB0000000000AA' ) ),
+		sr_requests(),
+	);
+
+	return $out;
+}
+
+$sr_before = sr_off_recording();
+
+// The record's classes, real, on the post stand-ins above, as the Student Report Card's suite loads them; the audit
+// trail stays this suite's stand-in, which keeps each row about an enrollment as the record hands it over.
+function do_action( $hook, ...$args ) { $GLOBALS['fired'][] = array_merge( array( $hook ), $args ); }
+/**
+ * The writers of a post's meta, one row a key as the record keeps it: a value the row already holds is no write, as
+ * core answers it; a key a check names (`$GLOBALS['pmeta_refuses']`, key => how many more writes are taken first) is
+ * refused, as a database that will not take the write; each write is counted while `$GLOBALS['pmeta_writes']` is a list.
+ */
+function update_post_meta( $id, $key, $value ) {
+	if ( isset( $GLOBALS['pmeta_writes'] ) && is_array( $GLOBALS['pmeta_writes'] ) ) {
+		$GLOBALS['pmeta_writes'][] = array( (int) $id, (string) $key );
+	}
+	if ( isset( $GLOBALS['pmeta_refuses'][ $key ] ) ) {
+		if ( $GLOBALS['pmeta_refuses'][ $key ] <= 0 ) {
+			return false;
+		}
+		--$GLOBALS['pmeta_refuses'][ $key ];
+	}
+	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
+	$set  = array_fill( 0, max( 1, count( $rows ) ), sr_as_meta( stripslashes_deep( $value ) ) );
+	if ( serialize( $rows ) === serialize( $set ) ) {
+		return false;
+	}
+	$GLOBALS['pmeta'][ (int) $id ][ $key ] = $set;
+	return true;
+}
+function add_post_meta( $id, $key, $value, $unique = false ) {
+	if ( $unique && ! empty( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ) {
+		return false;
+	}
+	$GLOBALS['pmeta'][ (int) $id ][ $key ][] = sr_as_meta( stripslashes_deep( $value ) );
+	return true;
+}
+function delete_post_meta( $id, $key, $value = '' ) {
+	if ( isset( $GLOBALS['pmeta_writes'] ) && is_array( $GLOBALS['pmeta_writes'] ) ) {
+		$GLOBALS['pmeta_writes'][] = array( (int) $id, (string) $key );
+	}
+	$had = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
+	unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] );
+	return $had;
+}
+function register_post_type( $type, $args = array() ) {}
+function register_post_status( $status, $args = array() ) {}
+function update_meta_cache( $type, $ids ) {}
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+function wp_cache_get_last_changed( $group ) { return '0.1'; }
+function wp_cache_supports( $feature ) { return false; }
+function wp_cache_flush_runtime() { return false; }
+function add_option( $k, $v = '', $d = '', $a = 'yes' ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
+function get_post_time( $format, $gmt = false, $post = null, $translate = false ) { return time(); }
+function get_userdata( $id ) { return (int) $id > 0 ? new WP_User( (int) $id ) : false; }
+require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+if ( ! isset( $GLOBALS['wpdb'] ) ) {
+	$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
+}
+foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-cohort.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-mentor-directory.php', 'includes/modules/class-wpcpm-countries.php', 'includes/tools/class-wpcpm-mentor-checker-profile.php', 'includes/modules/class-wpcpm-people-views.php' ) as $sr_file ) {
+	require_once __DIR__ . '/../' . $sr_file;
+}
+ck( 'the record\'s classes are loaded for the checks below', array( class_exists( 'WPCPM_People' ), class_exists( 'WPCPM_People_Views' ), class_exists( 'WPCPM_Enrollments' ) ), array( true, true, true ) );
+
+/** The setting that puts the site's record in charge, on or off. */
+function sr_on_site( $on ) {
+	$settings                   = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] ?? array();
+	$settings['people_on_site'] = (bool) $on;
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $settings;
+}
+
+sr_on_site( false );
+$sr_after = sr_off_recording();
+ck( 'off, with the record loaded: record_for() asks Airtable once, by address, and stamps the row; values() asks once and caches it',
+	array( count( $sr_after['record_for'][1] ), $sr_after['record_for'][1][0][0] ?? '', false !== strpos( rawurldecode( $sr_after['record_for'][1][0][1] ?? '' ), 'LOWER({Email})' ), $sr_after['record_for'][0], $sr_after['record_for'][2], count( $sr_after['values'][1] ), $sr_after['values'][1][0][0] ?? '', $sr_after['values'][2] ),
+	array( 1, 'GET', true, 'recFB0000000000AA', 'recFB0000000000AA', 1, 'GET', array( 'F1- Overall experience so far' => 4 ) ) );
+ck( 'off: the recordings of record_for(), values() and a drawing are the same with the record loaded as without it',
+	sha1( serialize( $sr_after ) ), sha1( serialize( $sr_before ) ) );
+// Taken on the surveys as they stood before they read the record, and pinned: request for request, and the drawing.
+ck( 'off: the recording is the one taken before the surveys could read the record',
+	array( sha1( serialize( array( $sr_after['record_for'], $sr_after['values'] ) ) ), sha1( $sr_after['page'] ), $sr_after['sent'] ),
+	array( '142fe089f774d576ac435a43b09503ba25873fad', 'ae804f2fd04157b68959f9828e7fad7cb5e8bc9b', array() ) );
+ck( 'off: courses() asks Airtable once for the batch and reads the course off the row; prior_answers() reads the row once, on the short timeout, and caches nothing; forms_for() reads the status',
+	array( $sr_after['courses'][0], count( $sr_after['courses'][1] ), $sr_after['courses'][1][0][0] ?? '', $sr_after['prior'][0], count( $sr_after['prior'][1] ), (float) $sr_after['prior'][2] === (float) WPCPM_Student_Graduation::REQUEST_MAX, $sr_after['prior'][3], $sr_after['forms'] ),
+	array( array( 'a' => 'In Sensei', 'b' => '' ), 1, 'GET', array( 'F3 - Overall experience so far' => 5 ), 1, true, false, array( array( 'f4' ), array( 'f1', 'f2', 'f3' ), array() ) ) );
+ck( 'off: the recordings of courses(), prior_answers() and forms_for() are the ones taken on the class before',
+	array( sha1( serialize( $sr_after['courses'] ) ), sha1( serialize( $sr_after['prior'] ) ), sha1( serialize( $sr_after['forms'] ) ) ),
+	array( 'b1dd7a3ffc8e28c171d11bec0c62499550c1c9f8', '2cf6c86c34cac6d415b4a70831c2fa5f5ecbb161', '6bd6b05a3eabf369cbe7660916fcaeda1db84843' ) );
+
+/** A scalar as post meta gives it back: a string, false and null empty; an array as it is. */
+function sr_as_meta( $value ) {
+	if ( is_array( $value ) ) {
+		return $value;
+	}
+	if ( is_bool( $value ) ) {
+		return $value ? '1' : '';
+	}
+	return null === $value ? '' : (string) $value;
+}
+
+/**
+ * An enrollment as the fill leaves it: its fields by name.
+ *
+ * @param string $key    The key, also the post's title.
+ * @param int    $author The account.
+ * @param array  $fields Field names of `WPCPM_Enrollments::FIELDS`.
+ * @return int The post ID.
+ */
+function sr_enrollment( $key, $author, array $fields ) {
+	$GLOBALS['posts_next_id'] = ( $GLOBALS['posts_next_id'] ?? 500 ) + 1;
+	$post                     = new WP_Post();
+	$post->ID                 = $GLOBALS['posts_next_id'];
+	$post->post_type          = WPCPM_Enrollments::POST_TYPE;
+	$post->post_status        = 'private';
+	$post->post_title         = $key;
+	$post->post_author        = (string) (int) $author;
+	$GLOBALS['posts'][ $post->ID ] = $post;
+	foreach ( array_merge( array( 'key' => $key ), $fields ) as $field => $value ) {
+		$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( sr_as_meta( $value ) );
+	}
+	return $post->ID;
+}
+
+// Account 61 holds two enrollments: the current one on the 150-hour track, whose Form 1 holds a rating, a free text
+// answer and the mentor it was about, its Form 2 nothing; and one dropped out of the 50-hour track earlier, whose
+// Form 1 holds another rating. The stamps of the Feedback row are left as a sync would have left them.
+define( 'SR_SID', 61 );
+$sr_cur      = 'enrABCDEFGHIJKLMN';
+$sr_old      = 'enrOLDERDROP00061';
+$sr_mentor   = 'mntSITE00000000M1';
+$sr_rating   = 'F1- Overall experience so far';
+$sr_helped   = 'F1 - What helped you most in getting started?';
+$sr_free     = "\u{0627}\u{0644}\u{0648}\u{0627}\u{062D}\u{0629} \u{0627}\u{0644}\u{062E}\u{0636}\u{0631}\u{0627}\u{0621} \u{0643}\u{0627}\u{0646}\u{062A} \u{0645}\u{0641}\u{064A}\u{062F}\u{0629}";
+$sr_name     = "P\u{0103}dure \u{00CE}nalt\u{0103}";
+$sr_cur_post = sr_enrollment( $sr_cur, SR_SID, array( 'name' => $sr_name, 'email' => 'padure.inalta@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'mentor' => $sr_mentor, 'feedback' => array(
+	'f1' => array( 'answers' => array( $sr_rating => '5', $sr_helped => $sr_free ), 'mentor' => $sr_mentor, 'time' => 1790000000 ),
+	'f2' => array( 'answers' => array(), 'mentor' => '', 'time' => 0 ),
+) ) );
+$sr_old_post = sr_enrollment( $sr_old, SR_SID, array( 'name' => $sr_name, 'email' => 'padure.inalta@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30', 'feedback' => array(
+	'f1' => array( 'answers' => array( $sr_rating => '3' ), 'mentor' => '', 'time' => 1780000000 ),
+	'f4' => array( 'answers' => array( 'F4 - What could we have done differently?' => 'Exams' ), 'mentor' => '', 'time' => 1781000000 ),
+) ) );
+$sr_stamps = array( 'wpcpm_feedback_record' => 'recFB0000000000ZZ', 'wpcpm_feedback_record_for' => HERE );
+
+/** Account 61's meta as the checks below start it: the Feedback row's stamps a sync left, nothing else. */
+function sr_reset() {
+	global $sr_stamps;
+	$GLOBALS['umeta'][ SR_SID ] = $sr_stamps;
+	$GLOBALS['sent']            = array();
+	$GLOBALS['queue']           = array();
+	$_GET                       = array();
+	$_POST                      = array();
+}
+
+/** The transients the surveys keep, by name. */
+function sr_cached() {
+	return array_values( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( (string) $k, 'T_wpcpm_feedback_' ); } ) );
+}
+
+sr_on_site( true );
+$GLOBALS['refuse_unqueued'] = true;
+sr_reset();
+$sr_cached_before = sr_cached();
+$sr_program       = WPCPM_Students_Sync::get_program( SR_SID );
+ck( 'site mode: the card\'s enrollment is the current one, the server\'s own choice',
+	array( $sr_program['record_id'] ?? null, WPCPM_Student_Report_Form::enrollment_key( SR_SID ) ), array( $sr_cur, $sr_cur ) );
+
+$sr_found  = WPCPM_Student_Feedback::record_for( new WP_User( SR_SID ), $sr_program );
+$sr_values = WPCPM_Student_Feedback::values( $sr_found );
+ck( 'site mode: record_for() answers the enrollment\'s key; values() holds Form 1\'s two answers byte for byte and its mentor as a linked cell; nothing asked of Airtable, nothing cached',
+	array( $sr_found, $sr_values, $GLOBALS['sent'], sr_cached() ),
+	array( $sr_cur, array( $sr_rating => '5', $sr_helped => $sr_free, 'F1 - Mentor' => array( $sr_mentor ) ), array(), $sr_cached_before ) );
+ck( 'site mode: the stamps of the Feedback row are left as they were', array_intersect_key( $GLOBALS['umeta'][ SR_SID ], $sr_stamps ), $sr_stamps );
+ck( 'site mode: the current enrollment\'s values() holds nothing of the earlier one\'s Form 1 or Form 4',
+	array( is_array( $sr_values ), is_array( $sr_values ) && in_array( '3', $sr_values, true ), is_array( $sr_values ) && array_key_exists( 'F4 - What could we have done differently?', $sr_values ) ), array( true, false, false ) );
+ck( 'site mode: the earlier enrollment\'s values() is its own',
+	WPCPM_Student_Feedback::values( $sr_old ), array( $sr_rating => '3', 'F4 - What could we have done differently?' => 'Exams' ) );
+ck( 'site mode: values() of no key, a padded key, a mentor key or a key no enrollment holds',
+	array( WPCPM_Student_Feedback::values( '' ), WPCPM_Student_Feedback::values( " {$sr_cur}\n" ) === $sr_values, WPCPM_Student_Feedback::values( $sr_mentor ), WPCPM_Student_Feedback::values( 'enrNOSUCHENROLL01' ), WPCPM_Student_Feedback::values( 'recFB0000000000AA' ), $GLOBALS['sent'] ),
+	array( array(), true, array(), array(), array(), array() ) );
+
+// The older forms' answers first, then each form's over them; a form's mentor only where the form names a column.
+$sr_layer_post = sr_enrollment( 'enrLAYEREDFORMS01', 62, array( 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'feedback' => array(
+	'f50h'  => array( 'answers' => array( 'F50H - How relevant was what you did to what you study?' => '4' ), 'mentor' => $sr_mentor, 'time' => 0 ),
+	'f2'    => array( 'answers' => array( 'F2 - Overall experience so far' => '2' ), 'mentor' => $sr_mentor, 'time' => 0 ),
+	'older' => array( 'answers' => array( 'How confident do you feel contributing' => '1', 'F2 - Overall experience so far' => '9' ), 'mentor' => '', 'time' => 0 ),
+	'f1'    => array( 'answers' => array( $sr_rating => '4' ), 'mentor' => '', 'time' => 0 ),
+) ) );
+ck( 'site mode: the forms before the website first, then Form 1, 2, 3, 4 and the 50-hour form over them; a mentor only as its form\'s own column',
+	WPCPM_Student_Feedback::values( 'enrLAYEREDFORMS01' ),
+	array( 'How confident do you feel contributing' => '1', 'F2 - Overall experience so far' => '2', $sr_rating => '4', 'F2 - Mentor' => array( $sr_mentor ), 'F50H - How relevant was what you did to what you study?' => '4' ) );
+
+// The other readers: no request, whatever they are asked.
+$sr_courses = WPCPM_Student_Feedback::courses(
+	array( 'a' => array( 'email' => 'padure.inalta@example.org', 'institution' => HERE, 'record' => 'recFB0000000000ZZ' ), 'b' => array( 'email' => '' ) ),
+	new WPCPM_Airtable( WPCPM_Settings::get() ),
+	'tblFeedback'
+);
+ck( 'site mode: courses() answers every key empty and asks nothing', array( $sr_courses, $GLOBALS['sent'] ), array( array( 'a' => '', 'b' => '' ), array() ) );
+
+$sr_prior = new ReflectionMethod( 'WPCPM_Student_Feedback', 'prior_answers' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$sr_prior->setAccessible( true );
+}
+ck( 'site mode: the answers before a save are values(), with no request', array( $sr_prior->invoke( null, $sr_cur ), $GLOBALS['sent'] ), array( $sr_values, array() ) );
+
+$sr_states = array();
+foreach ( array( 'enrolled', 'paused', 'pending', 'graduated', 'dropped_out', 'not_moving_forward', 'failed' ) as $sr_state ) {
+	$GLOBALS['pmeta'][ $sr_layer_post ][ WPCPM_Enrollments::FIELDS['state'] ] = array( $sr_state );
+	$sr_states[ $sr_state ] = WPCPM_Student_Feedback::forms_for( array( 'program' => WPCPM_Program::STATUS_150H ), 'enrLAYEREDFORMS01' );
+}
+ck( 'site mode: forms_for() reads the enrollment\'s state: Form 4 for one who left, the three stage forms for every other, a graduate included',
+	$sr_states,
+	array( 'enrolled' => array( 'f1', 'f2', 'f3' ), 'paused' => array( 'f1', 'f2', 'f3' ), 'pending' => array( 'f1', 'f2', 'f3' ), 'graduated' => array( 'f1', 'f2', 'f3' ), 'dropped_out' => array( 'f4' ), 'not_moving_forward' => array( 'f4' ), 'failed' => array( 'f4' ) ) );
+ck( 'site mode: forms_for() with no key reads the program row\'s enrollment, not its status',
+	array( WPCPM_Student_Feedback::forms_for( array( 'record_id' => $sr_old, 'program' => WPCPM_Program::STATUS_150H ) ), WPCPM_Student_Feedback::forms_for( array( 'record_id' => $sr_cur, 'program' => 'Dropped out', 'is_past' => true ) ) ),
+	array( array( 'f4' ), array( 'f1', 'f2', 'f3' ) ) );
+
+// No enrollment at all: the surveys' own "none", nothing made, nothing stamped.
+sr_reset();
+$GLOBALS['umeta'][77777] = $sr_stamps;
+$sr_none = WPCPM_Student_Feedback::record_for( new WP_User( 77777 ), array( 'email' => 'no.enrollment@example.org', 'program' => WPCPM_Program::STATUS_150H ), true );
+ck( 'site mode: record_for( ..., true ) for an account with no enrollment answers wpcpm_feedback_none, makes no Feedback row and leaves the stamps',
+	array( is_wp_error( $sr_none ) ? $sr_none->get_error_code() : $sr_none, is_wp_error( $sr_none ) ? $sr_none->get_error_message() : '', $GLOBALS['sent'], $GLOBALS['umeta'][77777] ),
+	array( 'wpcpm_feedback_none', 'You have no feedback record yet.', array(), $sr_stamps ) );
+
+/**
+ * Account 61's feedback section on a new request, drawn by the student or an Administrator, with a key asked in the
+ * address or in the posted fields.
+ *
+ * @param string $asked The key asked, '' for none.
+ * @param int    $as    Who draws it: the student when 0, else an Administrator's account.
+ * @param string $where `get` or `post`.
+ * @return string
+ */
+function sr_page( $asked = '', $as = 0, $where = 'get' ) {
+	sr_reset();
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+	$GLOBALS['uid']  = $as ? $as : SR_SID;
+	$GLOBALS['caps'] = (bool) $as;
+	if ( '' !== $asked ) {
+		if ( 'get' === $where ) {
+			$_GET = array( 'wpcpm_enrollment' => $asked );
+		} else {
+			$_POST = array( 'wpcpm_enrollment' => $asked );
+		}
+	}
+	ob_start();
+	WPCPM_Student_Feedback::render( new WP_User( SR_SID ), WPCPM_Students_Sync::get_program( SR_SID ) );
+	$html            = (string) ob_get_clean();
+	$_GET            = array();
+	$_POST           = array();
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $html;
+}
+
+$sr_cur_page = sr_page();
+ck( 'site mode, the current enrollment drawn by the student: its answers in a form with Save, and no request',
+	array( false !== strpos( $sr_cur_page, esc_textarea( $sr_free ) ), substr_count( $sr_cur_page, '<form' ) > 0, false !== strpos( $sr_cur_page, 'Save my answers' ), $GLOBALS['sent'] ),
+	array( true, true, true, array() ) );
+foreach ( array( 'the student' => 0, 'an Administrator' => MANAGER ) as $sr_who => $sr_as ) {
+	$sr_old_page = sr_page( $sr_old, $sr_as );
+	ck( "site mode, the earlier enrollment opened by {$sr_who}: its own Form 4 answer drawn, read-only, no form and no Save, nothing of the current one's, no request",
+		array( false !== strpos( $sr_old_page, 'Exams' ), strpos( $sr_old_page, '<form' ), strpos( $sr_old_page, 'Save my answers' ), false !== strpos( $sr_old_page, 'wpcpm-report--readonly' ), strpos( $sr_old_page, esc_textarea( $sr_free ) ), $GLOBALS['sent'] ),
+		array( true, false, false, true, false, array() ) );
+}
+ck( 'site mode, the earlier key in the posted fields alone: the current enrollment drawn, as a form',
+	array( false !== strpos( sr_page( $sr_old, 0, 'post' ), esc_textarea( $sr_free ) ), substr_count( sr_page( $sr_old, 0, 'post' ), '<form' ) > 0 ),
+	array( true, true ) );
+$_GET = array( 'wpcpm_enrollment' => $sr_old );
+ck( 'site mode, the earlier key asked in the address: record_for() still answers the current enrollment',
+	array( WPCPM_Student_Report_Form::shown_key( SR_SID ), WPCPM_Student_Feedback::record_for( new WP_User( SR_SID ), WPCPM_Students_Sync::get_program( SR_SID ), true ), $GLOBALS['sent'] ),
+	array( $sr_old, $sr_cur, array() ) );
+$_GET = array();
+
+/**
+ * A save of Form 1 for account 61, by the student or an Administrator, the earlier enrollment's key in the address,
+ * in the posted fields or in both: which enrollment it wrote. The current enrollment is put back as it was afterwards,
+ * for the checks below.
+ *
+ * @param string $where `get`, `post` or `both`.
+ * @param int    $as    Who posts it: the student when 0, else an Administrator's account.
+ * @return array Whether the current enrollment's Form 1 holds the answer posted, whether the earlier enrollment is
+ *               byte for byte what it was, the enrollments the history rows name, and the requests.
+ */
+function sr_save_with_earlier( $where, $as = 0 ) {
+	global $sr_old, $sr_helped, $sr_cur_post, $sr_old_post;
+	sr_reset();
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+	$GLOBALS['uid']      = $as ? $as : SR_SID;
+	$GLOBALS['caps']     = (bool) $as;
+	$GLOBALS['redirect'] = '';
+	$GLOBALS['enr_rows'] = array();
+	$cur_was             = $GLOBALS['pmeta'][ $sr_cur_post ];
+	$old_was             = serialize( $GLOBALS['pmeta'][ $sr_old_post ] );
+	$answer              = 'The mentor calls, ' . $where . ( $as ? ', typed up for the student.' : '.' );
+	$_POST               = array( 'student' => (string) SR_SID, 'form' => 'f1', 'feedback' => array( WPCPM_Student_Feedback::key( $sr_helped ) => $answer ) );
+	if ( 'post' !== $where ) {
+		$_GET = array( 'wpcpm_enrollment' => $sr_old );
+	}
+	if ( 'get' !== $where ) {
+		$_POST['wpcpm_enrollment'] = $sr_old;
+	}
+	try {
+		WPCPM_Student_Feedback::handle_save();
+	} catch ( Left $e ) {
+		// Where the handler meant to end.
+	}
+	$feedback = $GLOBALS['pmeta'][ $sr_cur_post ][ WPCPM_Enrollments::FIELDS['feedback'] ][0] ?? array();
+	$out      = array(
+		( $feedback['f1']['answers'][ $sr_helped ] ?? null ) === $answer,
+		serialize( $GLOBALS['pmeta'][ $sr_old_post ] ) === $old_was,
+		array_values( array_unique( array_column( $GLOBALS['enr_rows'], 'enrollment' ) ) ),
+		sr_requests(),
+	);
+	$GLOBALS['pmeta'][ $sr_cur_post ] = $cur_was;
+	unset( $GLOBALS['umeta'][ $as ? $as : SR_SID ]['wpcpm_flash'] );
+	$_GET            = array();
+	$_POST           = array();
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $out;
+}
+
+ck( 'site mode, a save posted with the earlier key in the address or in the posted fields writes the current enrollment and leaves the earlier one byte for byte, with no request',
+	array( sr_save_with_earlier( 'get' ), sr_save_with_earlier( 'post' ) ),
+	array_fill( 0, 2, array( true, true, array( $sr_cur ), array() ) ) );
+ck( 'site mode, an Administrator viewing the student saves with the earlier key in the address, in the posted fields or in both: the current enrollment is written, the earlier one is byte for byte what it was, and nothing is asked of Airtable',
+	array( sr_save_with_earlier( 'get', MANAGER ), sr_save_with_earlier( 'post', MANAGER ), sr_save_with_earlier( 'both', MANAGER ) ),
+	array_fill( 0, 3, array( true, true, array( $sr_cur ), array() ) ) );
+
+// record_for() answers the card's own choice whatever program row it is handed.
+sr_reset();
+$sr_rows = array(
+	'the earlier enrollment\'s'  => array( 'record_id' => $sr_old, 'program' => WPCPM_Program::STATUS_50H ),
+	'another student\'s'         => array( 'record_id' => 'enrLAYEREDFORMS01', 'program' => WPCPM_Program::STATUS_150H ),
+	'an empty one'               => array(),
+	'one naming a mentor key'    => array( 'record_id' => $sr_mentor ),
+);
+$sr_got = array();
+foreach ( $sr_rows as $sr_label => $sr_row ) {
+	$sr_got[ $sr_label ] = WPCPM_Student_Feedback::record_for( new WP_User( SR_SID ), $sr_row, true );
+}
+ck( 'site mode: record_for() answers the card\'s own key whatever program row it is handed, and asks nothing',
+	array( $sr_got, $GLOBALS['sent'] ), array( array_fill_keys( array_keys( $sr_rows ), $sr_cur ), array() ) );
+
+// forms_for(): a registration waiting for a decision and a spam row ask the stage forms, since neither left a track
+// it was on; a key no enrollment holds reads as no state; a padded key is trimmed. Nothing is asked of Airtable.
+$GLOBALS['sent'] = array();
+$sr_ff           = array();
+foreach ( array( 'registered', 'spam' ) as $sr_state ) {
+	$GLOBALS['pmeta'][ $sr_layer_post ][ WPCPM_Enrollments::FIELDS['state'] ] = array( $sr_state );
+	$sr_ff[ $sr_state ] = WPCPM_Student_Feedback::forms_for( array( 'program' => 'Dropped out', 'is_past' => true ), 'enrLAYEREDFORMS01' );
+}
+$GLOBALS['pmeta'][ $sr_layer_post ][ WPCPM_Enrollments::FIELDS['state'] ] = array( 'enrolled' );
+$sr_ff['no such key'] = WPCPM_Student_Feedback::forms_for( array( 'program' => 'Dropped out', 'is_past' => true ), 'enrNOSUCHENROLL01' );
+$sr_ff['padded']      = WPCPM_Student_Feedback::forms_for( array( 'program' => WPCPM_Program::STATUS_150H ), " {$sr_old}\n" );
+ck( 'site mode: forms_for() asks the stage forms of a registration waiting for a decision, a spam row and a key no enrollment holds, Form 4 of a padded key of one who left, and asks nothing',
+	array( $sr_ff, $GLOBALS['sent'] ),
+	array( array( 'registered' => array( 'f1', 'f2', 'f3' ), 'spam' => array( 'f1', 'f2', 'f3' ), 'no such key' => array( 'f1', 'f2', 'f3' ), 'padded' => array( 'f4' ) ), array() ) );
+
+// values() answers text for every answer: a rating stored as a number, a tick stored as a boolean.
+sr_enrollment( 'enrTYPEDANSWERS01', 63, array( 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'feedback' => array(
+	'f3' => array( 'answers' => array( 'F3 - Overall experience so far' => 4, $contact => true ), 'mentor' => '', 'time' => 0 ),
+) ) );
+ck( 'site mode: values() answers text, a stored number and a stored boolean included',
+	WPCPM_Student_Feedback::values( 'enrTYPEDANSWERS01' ), array( 'F3 - Overall experience so far' => '4', $contact => '1' ) );
+
+// An outcome pending and typing kept for Form 4 when the earlier track is opened in another tab: the earlier track
+// takes neither, and leaves both for the current card.
+$sr_f4_key = WPCPM_Student_Feedback::key( 'F4 - What could we have done differently?' );
+$sr_two_tabs = static function () use ( $sr_f4_key ) {
+	$GLOBALS['uid'] = SR_SID;
+	WPCPM_Flash::set( 'feedback', 'feedback-saved' );
+	WPCPM_Flash::set( 'feedback-form', 'f4' );
+	WPCPM_Flash::keep( 'feedback:f4:user-' . SR_SID, array( $sr_f4_key => 'Typed in the other tab.' ) );
+};
+sr_reset();
+$sr_memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$sr_memo->setAccessible( true );
+}
+$sr_memo->setValue( null, array() );
+$sr_two_tabs();
+$sr_flash_before = $GLOBALS['umeta'][ SR_SID ]['wpcpm_flash'] ?? null;
+$_GET            = array( 'wpcpm_enrollment' => $sr_old );
+$GLOBALS['caps'] = false;
+ob_start();
+WPCPM_Student_Feedback::render( new WP_User( SR_SID ), WPCPM_Students_Sync::get_program( SR_SID ) );
+$sr_tab_page     = (string) ob_get_clean();
+$_GET            = array();
+ck( 'site mode, the earlier track opened while a save\'s outcome and its typing wait: neither is drawn, no form is drawn open, and both are left for the current card',
+	array( strpos( $sr_tab_page, 'Thank you. Your answers have been sent.' ), strpos( $sr_tab_page, 'Typed in the other tab.' ), strpos( $sr_tab_page, '" open>' ), $GLOBALS['umeta'][ SR_SID ]['wpcpm_flash'] ?? null ),
+	array( false, false, false, $sr_flash_before ) );
+$GLOBALS['uid'] = 0;
+
+// The note about another person's feedback: never on an opened earlier track, still on the current track for a reader
+// who may not edit it.
+$sr_note      = esc_html( 'This is the student\'s own feedback, so it is shown here but not editable.' );
+$sr_earlier_s = sr_page( $sr_old );
+$sr_earlier_a = sr_page( $sr_old, MANAGER );
+sr_reset();
+$GLOBALS['uid']  = 99;
+$GLOBALS['caps'] = false;
+ob_start();
+WPCPM_Student_Feedback::render( new WP_User( SR_SID ), WPCPM_Students_Sync::get_program( SR_SID ) );
+$sr_reader_page  = (string) ob_get_clean();
+$GLOBALS['uid']  = 0;
+ck( 'site mode: an opened earlier track draws no note of its own, for the student or an Administrator; the current track still draws it, once a form, for a reader who may not edit',
+	array( substr_count( $sr_earlier_s, $sr_note ), substr_count( $sr_earlier_a, $sr_note ), substr_count( $sr_reader_page, $sr_note ) > 0, strpos( $sr_reader_page, '<form' ) ),
+	array( 0, 0, true, false ) );
+
+// No enrollment of the card's own: two posts hold one key, the lower one another account's, so the account's program
+// row names a key whose enrollment is not its own. Nothing can be changed there, and the section says there is no
+// feedback record.
+sr_enrollment( 'enrTWICEHELDKEY01', 70, array( 'name' => 'Student G', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01' ) );
+sr_enrollment( 'enrTWICEHELDKEY01', 71, array( 'name' => 'Student H', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'feedback' => array( 'f1' => array( 'answers' => array( $sr_helped => 'Student H wrote this.' ), 'mentor' => '', 'time' => 0 ) ) ) );
+$sr_h_program = WPCPM_Students_Sync::get_program( 71 );
+$GLOBALS['sent'] = array();
+$GLOBALS['uid']  = 71;
+$GLOBALS['caps'] = false;
+$sr_memo->setValue( null, array() );
+ob_start();
+WPCPM_Student_Feedback::render( new WP_User( 71 ), $sr_h_program );
+$sr_h_page       = (string) ob_get_clean();
+$GLOBALS['uid']  = 0;
+ck( 'site mode, a program row naming a key whose enrollment is another account\'s: the card has none of its own, so no form and no Save, and the section says "You have no feedback record yet."; no request',
+	array( $sr_h_program['record_id'] ?? null, WPCPM_Student_Report_Form::enrollment_key( 71 ), strpos( $sr_h_page, '<form' ), strpos( $sr_h_page, 'Save my answers' ), false !== strpos( $sr_h_page, 'You have no feedback record yet.' ), $GLOBALS['sent'] ),
+	array( 'enrTWICEHELDKEY01', '', false, false, true, array() ) );
+
+sr_on_site( false );
+$GLOBALS['refuse_unqueued'] = false;
+
+echo "\n=== Once the site keeps the record, a feedback form's save writes the enrollment the card works on (People R2) ===\n";
+
+/** A new request: what the flash read in the last one is forgotten, and every recording starts empty. */
+function sw_new_request() {
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+	$GLOBALS['sent']         = array();
+	$GLOBALS['queue']        = array();
+	$GLOBALS['redirect']     = '';
+	$GLOBALS['enr_rows']     = array();
+	$GLOBALS['fired']        = array();
+	$GLOBALS['pmeta_writes'] = array();
+	$GLOBALS['post_reads']   = array();
+	$_GET                    = array();
+	$_POST                   = array();
+}
+
+/** A value with every time in it set to 0: the keys `time` and `at`, at any depth. */
+function sw_untimed( $value ) {
+	if ( ! is_array( $value ) ) {
+		return $value;
+	}
+	foreach ( $value as $key => $inner ) {
+		$value[ $key ] = in_array( $key, array( 'time', 'at' ), true ) && is_int( $inner ) ? 0 : sw_untimed( $inner );
+	}
+	return $value;
+}
+
+/**
+ * A save of one form on a new request, by the student or by another account.
+ *
+ * @param int    $sid     The student whose card the form is on.
+ * @param string $form    The form.
+ * @param array  $answers Column name => the value posted.
+ * @param int    $as      Who posts it: the student when 0, else an Administrator's account.
+ * @param array  $extra   More posted fields beside the form's own.
+ * @param array  $get     What the address asks.
+ * @return array `flash` (the outcome its sender reads next), `went`, `rows` (the history rows handed to the trail),
+ *               `sent` (the requests), `fired` (the actions), `writes` (the post meta writes) and `reads` (the posts read).
+ */
+function sw_save( $sid, $form, array $answers, $as = 0, array $extra = array(), array $get = array() ) {
+	sw_new_request();
+	$actor           = $as ? $as : $sid;
+	$GLOBALS['uid']  = $actor;
+	$GLOBALS['caps'] = (bool) $as;
+	$posted          = array();
+	// Slashed, as WordPress hands a post over.
+	foreach ( $answers as $column => $value ) {
+		$posted[ WPCPM_Student_Feedback::key( $column ) ] = wp_slash( $value );
+	}
+	$_GET  = $get;
+	$_POST = array_merge( $extra, array( 'student' => (string) $sid, 'form' => $form, 'feedback' => $posted ) );
+	$went  = '';
+	try {
+		WPCPM_Student_Feedback::handle_save();
+	} catch ( Left $e ) {
+		$went = $e->getMessage();
+	} catch ( Denied $e ) {
+		$went = 'denied: ' . $e->getMessage();
+	}
+	$flash = $GLOBALS['umeta'][ $actor ]['wpcpm_flash'] ?? array();
+	$out   = array(
+		'flash'  => isset( $flash['feedback'] ) ? (string) $flash['feedback'] : '',
+		'went'   => $went,
+		'rows'   => $GLOBALS['enr_rows'],
+		'sent'   => sr_requests(),
+		'fired'  => $GLOBALS['fired'],
+		'writes' => $GLOBALS['pmeta_writes'],
+		'reads'  => $GLOBALS['post_reads'],
+	);
+	$_GET                    = array();
+	$_POST                   = array();
+	$GLOBALS['uid']          = 0;
+	$GLOBALS['caps']         = false;
+	$GLOBALS['pmeta_writes'] = null;
+	$GLOBALS['post_reads']   = null;
+	return $out;
+}
+
+/** One field of an enrollment, as its meta row holds it; null for none. */
+function sw_stored( $post_id, $field ) {
+	return $GLOBALS['pmeta'][ $post_id ][ WPCPM_Enrollments::FIELDS[ $field ] ][0] ?? null;
+}
+
+/** History rows as a check compares them: kind, ground, actor, the enrollment, the sentence and the data. */
+function sw_rows( array $rows ) {
+	$out = array();
+	foreach ( $rows as $row ) {
+		$out[] = array( $row['kind'] ?? null, $row['ground'] ?? null, $row['actor'] ?? null, $row['enrollment'] ?? null, $row['message'] ?? null, $row['data'] ?? null );
+	}
+	return $out;
+}
+
+/** What a refused send kept for one form of a student, as the flash holds it: the channel's entry, or null. */
+function sw_kept( $sid, $form ) {
+	return $GLOBALS['umeta'][ $sid ]['wpcpm_flash'][ 'kept:feedback:' . $form . ':user-' . $sid ] ?? null;
+}
+
+/** A student's feedback section as their next request draws it. */
+function sw_page( $sid ) {
+	sw_new_request();
+	$GLOBALS['uid']  = $sid;
+	$GLOBALS['caps'] = false;
+	ob_start();
+	WPCPM_Student_Feedback::render( new WP_User( $sid ), WPCPM_Students_Sync::get_program( $sid ) );
+	$html           = (string) ob_get_clean();
+	$GLOBALS['uid'] = 0;
+	return $html;
+}
+
+/**
+ * With the setting off: a student's save of Form 1 (three answers, under the mentor of the copies' card) and of Form 3
+ * (three answers and the consents), each with every request it sent, every account meta write it made (the times in
+ * them set to 0), where it went, what it left cached and each action's name and argument count.
+ *
+ * @return array
+ */
+function sw_off_recording() {
+	global $list_column, $quote_column, $contact, $proud;
+	$saves = array(
+		'f1' => array(
+			'F1- Overall experience so far'                 => '5',
+			'F1 - How clear was choosing your contribution and project?' => 'Very clear',
+			'F1 - What helped you most in getting started?' => 'The mentor calls.',
+		),
+		'f3' => array(
+			'F3 - Overall experience so far' => '4',
+			$proud                           => 'I fixed a broken link in the docs.',
+			'F3 - How likely are you to recommend WP Credits to another student?' => 'Likely',
+			$list_column                     => 'Yes, with my name',
+			$quote_column                    => 'No',
+			$contact                         => '1',
+		),
+	);
+	$out = array();
+	foreach ( $saves as $form => $answers ) {
+		sw_new_request();
+		$GLOBALS['uid']              = STUDENT;
+		$GLOBALS['caps']             = false;
+		$GLOBALS['umeta'][ STUDENT ] = array(
+			'wpcpm_student_program'     => program_row(),
+			'wpcpm_student_institution' => HERE,
+			'wpcpm_feedback_record'     => 'recFB0000000000AA',
+			'wpcpm_feedback_record_for' => HERE,
+			'wpcpm_student_mentor'      => array( 'record_id' => 'recMNT0000000001A', 'name' => 'Mentor A' ),
+		);
+		// The row's answers before the save, from the record cache, so the save reads nothing first.
+		$GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] = array();
+		$GLOBALS['queue']        = array( response( 200, array( 'records' => array( array( 'id' => 'recFB0000000000AA' ) ) ) ) );
+		$GLOBALS['umeta_writes'] = array();
+		$posted                  = array();
+		foreach ( $answers as $column => $value ) {
+			$posted[ WPCPM_Student_Feedback::key( $column ) ] = wp_slash( $value );
+		}
+		$_POST = array( 'student' => (string) STUDENT, 'form' => $form, 'feedback' => $posted );
+		$went  = '';
+		try {
+			WPCPM_Student_Feedback::handle_save();
+		} catch ( Left $e ) {
+			$went = $e->getMessage();
+		}
+		$requests = array();
+		foreach ( $GLOBALS['sent'] as $request ) {
+			$requests[] = array( (string) ( $request['args']['method'] ?? '' ), (string) $request['url'], json_decode( (string) ( $request['args']['body'] ?? '' ), true ) );
+		}
+		$out[ $form ] = array(
+			'requests' => $requests,
+			'meta'     => sw_untimed( $GLOBALS['umeta_writes'] ),
+			'went'     => $went,
+			'cached'   => get_transient( 'wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ),
+			'actions'  => array_map( static function ( $action ) { return array( $action[0], count( $action ) - 1 ); }, $GLOBALS['fired'] ),
+			'posts'    => count( $GLOBALS['posts'] ),
+			'rows'     => $GLOBALS['enr_rows'],
+		);
+		$GLOBALS['umeta_writes'] = null;
+		$_POST                   = array();
+	}
+	$GLOBALS['uid'] = 0;
+	return $out;
+}
+
+$sw_off = sw_off_recording();
+ck( 'off: a student\'s save of Form 1 is one PATCH of the Feedback row, its cells the three answers and the mentor of the copies\' card as a linked cell, and it lands on feedback-saved',
+	array( count( $sw_off['f1']['requests'] ), $sw_off['f1']['requests'][0][0] ?? '', $sw_off['f1']['requests'][0][2]['records'][0] ?? null, $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['feedback'] ?? null ),
+	array( 1, 'PATCH', array( 'id' => 'recFB0000000000AA', 'fields' => array( 'F1- Overall experience so far' => 5, 'F1 - How clear was choosing your contribution and project?' => 'Very clear', 'F1 - What helped you most in getting started?' => 'The mentor calls.', 'F1 - Mentor' => array( 'recMNT0000000001A' ) ) ), 'feedback-saved' ) );
+ck( 'off: a student\'s save of Form 3 with the consents is one PATCH carrying them and the mentor, then the consent stamp among its account meta writes, and it writes no post',
+	array( count( $sw_off['f3']['requests'] ), $sw_off['f3']['requests'][0][2]['records'][0]['fields'][ $list_column ] ?? null, $sw_off['f3']['requests'][0][2]['records'][0]['fields'][ $contact ] ?? null, $sw_off['f3']['requests'][0][2]['records'][0]['fields']['F3 - Mentor'] ?? null, in_array( 'wpcpm_report_permissions', array_column( $sw_off['f3']['meta'], 2 ), true ), in_array( 'wpcpm_report_permissions', array_column( $sw_off['f1']['meta'], 2 ), true ), $sw_off['f3']['rows'], $sw_off['f1']['posts'] === $sw_off['f3']['posts'] ),
+	array( 1, 'Yes, with my name', true, array( 'recMNT0000000001A' ), true, false, array(), true ) );
+// Taken before the answer comparison changed: request for request, every account meta write in its order, where
+// each save went, what it left cached and every action's name and argument count in order.
+ck( 'off: the requests, account meta writes and actions of both saves are the ones recorded on the class before',
+	sha1( serialize( array( $sw_off['f1']['requests'], $sw_off['f1']['meta'], $sw_off['f1']['went'], $sw_off['f1']['cached'], $sw_off['f1']['actions'], $sw_off['f3']['requests'], $sw_off['f3']['meta'], $sw_off['f3']['went'], $sw_off['f3']['cached'], $sw_off['f3']['actions'] ) ) ),
+	'dcafa0f5aed72794805fea53d4c83643d5f3b874' );
+feedback_post( array( 'F1 - What helped you most in getting started?' => 'The mentor calls.' ), 'f1', 422 );
+ck( 'off: a write Airtable refuses keeps its outcome and its sentence, letter for letter',
+	array( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['feedback'] ?? null, WPCPM_Student_Feedback::message( 'feedback-refused' ) ),
+	array( 'feedback-refused', array( 'error', 'Airtable did not take your answers. They are still in the form below: send it again in a moment.' ) ) );
+unset( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash'] );
+
+ck( 'the real audit trail offers what the stand-in stands in for the site\'s record: the grounds in their order, the two kinds and record_enrollment()',
+	array(
+		(bool) preg_match( '/public static function record_enrollment\(/', $audit_text ),
+		false !== strpos( $audit_text, 'return array( self::GROUND_MANAGER, self::GROUND_MEMBER, self::GROUND_TUTOR, self::GROUND_SYSTEM, self::GROUND_STUDENT );' ),
+		false !== strpos( $audit_text, "const KIND_ENROLLMENT_MOVED = 'enrollment_moved';" ),
+		false !== strpos( $audit_text, "const KIND_ENROLLMENT_CHANGED = 'enrollment_changed';" ),
+		false !== strpos( $audit_text, "const GROUND_MANAGER = 'manager';" ),
+		false !== strpos( $audit_text, "const GROUND_MEMBER  = 'member';" ),
+		false !== strpos( $audit_text, "const GROUND_TUTOR   = 'tutor';" ),
+		false !== strpos( $audit_text, "const GROUND_STUDENT = 'student';" ),
+	),
+	array_fill( 0, 8, true ) );
+
+sr_on_site( true );
+$GLOBALS['refuse_unqueued'] = true;
+
+// Account 64 holds one enrollment made on the site, with a mentor, the answers of the forms before the website and of
+// Form 2, and nothing of Form 1 yet.
+define( 'SW_SID', 64 );
+$sw_key    = 'enrSITE0000000064';
+$sw_mentor = 'mntSITE0000000001';
+$sw_clear  = 'F1 - How clear was choosing your contribution and project?';
+$sw_older  = array( 'answers' => array( 'How confident do you feel contributing' => '2' ), 'mentor' => '', 'time' => 0 );
+$sw_f2     = array( 'answers' => array( 'F2 - Overall experience so far' => '4', 'F2 - Do the required hours feel achievable?' => 'Unsure' ), 'mentor' => 'recMNT0000000001A', 'time' => 0 );
+$sw_post   = sr_enrollment( $sw_key, SW_SID, array( 'name' => $sr_name, 'email' => 'padure.inalta.two@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'mentor' => $sw_mentor, 'feedback' => array( 'older' => $sw_older, 'f2' => $sw_f2 ) ) );
+$sw_f1     = array( $sr_rating => '5', $sw_clear => 'Very clear', $sr_helped => $sr_free );
+
+$sw_cached = sr_cached();
+$sw_before = time();
+$sw_first  = sw_save( SW_SID, 'f1', $sw_f1 );
+$sw_after  = time();
+$sw_fb     = sw_stored( $sw_post, 'feedback' );
+ck( 'site mode, a student\'s save of Form 1: its entry holds the rating as its digits, the choice and the text as typed, the enrollment\'s mentor and the time; it lands on feedback-saved at its form',
+	array( $sw_first['flash'], substr( $sw_first['went'], -strlen( '#wpcpm-feedback-f1' ) ), $sw_fb['f1']['answers'] ?? null, $sw_fb['f1']['mentor'] ?? null, is_int( $sw_fb['f1']['time'] ?? null ) && $sw_fb['f1']['time'] >= $sw_before && $sw_fb['f1']['time'] <= $sw_after, array_keys( (array) ( $sw_fb['f1'] ?? array() ) ) ),
+	array( 'feedback-saved', '#wpcpm-feedback-f1', array( $sr_rating => '5', $sw_clear => 'Very clear', $sr_helped => $sr_free ), $sw_mentor, true, array( 'answers', 'mentor', 'time' ) ) );
+ck( 'site mode: Form 2 and the forms before the website are byte for byte what they were, and no other form gained an entry',
+	array( serialize( $sw_fb['f2'] ?? null ) === serialize( $sw_f2 ), serialize( $sw_fb['older'] ?? null ) === serialize( $sw_older ), array_keys( (array) $sw_fb ) ),
+	array( true, true, array( 'older', 'f2', 'f1' ) ) );
+ck( 'site mode: one history row, on the student ground, by the student, saying only that the feedback changed; no answer is in it',
+	array( sw_rows( $sw_first['rows'] ), false !== strpos( serialize( $sw_first['rows'] ), $sr_free ), false !== strpos( serialize( $sw_first['rows'] ), 'Very clear' ) ),
+	array( array( array( 'enrollment_changed', 'student', SW_SID, $sw_key, 'Feedback changed.', array( 'feedback' => array( 'changed' => true ) ) ) ), false, false ) );
+ck( 'site mode: the save asks Airtable nothing, writes the enrollment once, its feedback and no other field, and announces the change once',
+	array( $sw_first['sent'], $sw_first['writes'], array_column( $sw_first['fired'], 0 ), $sw_first['fired'][0][1] ?? null, array_keys( (array) ( $sw_first['fired'][0][2] ?? array() ) ), $sw_first['fired'][0][3] ?? null ),
+	array( array(), array( array( $sw_post, WPCPM_Enrollments::META_FEEDBACK ) ), array( 'wpcpm_enrollment_changed' ), $sw_key, array( 'feedback' ), SW_SID ) );
+ck( 'site mode: nothing of the save is cached or stamped as a Feedback row\'s would be',
+	array( sr_cached() === $sw_cached, isset( $GLOBALS['umeta'][ SW_SID ]['wpcpm_feedback_record'] ), isset( $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions'] ) ),
+	array( true, false, false ) );
+// Counted on 6 December 2026: the program row read twice (the handler's, and the card's own choice of the enrollment),
+// each listing the account's enrollments and reading this one; the card's choice checked; the writer's own read; and
+// the store's two, before and under the person's lock.
+ck( 'site mode: one save reads the enrollment\'s post eight times at most, and no other post',
+	array( count( array_keys( $sw_first['reads'], $sw_post, true ) ) <= 8, array_values( array_unique( $sw_first['reads'] ) ) ),
+	array( true, array( $sw_post ) ) );
+
+// The same save again: only a real change is a change. The time the first save wrote is set back, to see it left.
+$sw_set_back             = $sw_fb;
+$sw_set_back['f1']['time'] = 1790000001;
+$GLOBALS['pmeta'][ $sw_post ][ WPCPM_Enrollments::META_FEEDBACK ] = array( $sw_set_back );
+$sw_again = sw_save( SW_SID, 'f1', $sw_f1 );
+ck( 'site mode, the same save again: nothing is written, no row, no action, the entry and its time as they were, and it lands on feedback-saved',
+	array( $sw_again['flash'], $sw_again['writes'], $sw_again['rows'], $sw_again['fired'], serialize( sw_stored( $sw_post, 'feedback' ) ) === serialize( $sw_set_back ), $sw_again['sent'] ),
+	array( 'feedback-saved', array(), array(), array(), true, array() ) );
+
+// Blank controls post empty strings; an unticked checkbox posts nothing.
+$sw_empty_sid = 1100;
+foreach ( WPCPM_Student_Feedback::forms() as $sw_empty_form => $sw_empty_spec ) {
+	foreach ( array( 'with a mentor' => $sw_mentor, 'without a mentor' => '' ) as $sw_empty_label => $sw_empty_mentor ) {
+		++$sw_empty_sid;
+		$sw_empty_post = sr_enrollment( sprintf( 'enrSITE%010d', $sw_empty_sid ), $sw_empty_sid, array( 'name' => 'Student Blank', 'email' => 'blank' . $sw_empty_sid . '@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'mentor' => $sw_empty_mentor, 'feedback' => array( 'older' => $sw_older ) ) );
+		$sw_empty_answers = array();
+		foreach ( $sw_empty_spec['fields'] as $sw_empty_column => $sw_empty_field ) {
+			if ( 'checkbox' !== ( $sw_empty_field['type'] ?? '' ) ) {
+				$sw_empty_answers[ $sw_empty_column ] = '';
+			}
+		}
+		$sw_empty_before = serialize( $GLOBALS['pmeta'][ $sw_empty_post ] );
+		$sw_empty_save   = sw_save( $sw_empty_sid, $sw_empty_form, $sw_empty_answers );
+		ck( 'site mode: a never-answered ' . $sw_empty_form . ' sent untouched ' . $sw_empty_label . ' leaves the enrollment alone, with no write, history, action or request, and the usual untouched outcome',
+			array( serialize( $GLOBALS['pmeta'][ $sw_empty_post ] ) === $sw_empty_before, $sw_empty_save['writes'], $sw_empty_save['rows'], $sw_empty_save['fired'], $sw_empty_save['sent'], $sw_empty_save['flash'] ),
+			array( true, array(), array(), array(), array(), $sw_again['flash'] ) );
+	}
+}
+
+// Old answers stay with the mentor whose support they describe, even if the enrollment has since changed.
+$sw_held_entry = array( 'answers' => array( $sr_rating => 4, $sr_helped => 'Mentor A helped.' ), 'mentor' => $sw_mentor, 'time' => 1790000002 );
+$sw_held_post  = sr_enrollment( 'enrSITE0000001190', 1190, array( 'name' => 'Student Held', 'email' => 'held@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'mentor' => 'recMNT0000000002B', 'feedback' => array( 'f1' => $sw_held_entry, 'f2' => $sw_f2 ) ) );
+$sw_held_before = serialize( $GLOBALS['pmeta'][ $sw_held_post ] );
+$sw_held_same   = sw_save( 1190, 'f1', array( $sr_rating => '4', $sr_helped => 'Mentor A helped.' ) );
+ck( 'site mode: a mentor difference alone writes nothing and keeps the answers, mentor, time and other forms byte for byte',
+	array( $sw_held_same['flash'], $sw_held_same['writes'], $sw_held_same['rows'], $sw_held_same['fired'], serialize( $GLOBALS['pmeta'][ $sw_held_post ] ) === $sw_held_before ),
+	array( 'feedback-saved', array(), array(), array(), true ) );
+$sw_held_changed = sw_save( 1190, 'f1', array( $sr_rating => '5' ) );
+$sw_held_feedback = sw_stored( $sw_held_post, 'feedback' );
+ck( 'site mode: an answer changed after the mentor changed writes the enrollment mentor with the new answers once and keeps the other form',
+	array( $sw_held_changed['flash'], $sw_held_feedback['f1']['answers'], $sw_held_feedback['f1']['mentor'], $sw_held_feedback['f1']['time'] > $sw_held_entry['time'], $sw_held_feedback['f2'], count( $sw_held_changed['writes'] ), count( $sw_held_changed['rows'] ), count( $sw_held_changed['fired'] ) ),
+	array( 'feedback-saved', array( $sr_rating => '5', $sr_helped => 'Mentor A helped.' ), 'recMNT0000000002B', true, $sw_f2, 1, 1, 1 ) );
+
+// What the fill wrote is left alone by a save that changes nothing: line breaks as a browser posts them, and an
+// answer the cleaning would alter, are the stored answers still.
+$sw_fill_post = sr_enrollment( 'enrSITE0000000072', 72, array( 'name' => 'Student J', 'email' => 'student.j@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'feedback' => array(
+	'f1' => array( 'answers' => array( $sr_rating => 5, $sr_helped => "One line.\nAnother line.", 'F1 - What was hardest or most confusing?' => '  Kept with its spaces.  ' ), 'mentor' => '', 'time' => 0 ),
+) ) );
+$sw_fill_was  = serialize( $GLOBALS['pmeta'][ $sw_fill_post ] );
+$sw_untouched = sw_save( 72, 'f1', array( $sr_rating => '5', $sr_helped => "One line.\r\nAnother line.", 'F1 - What was hardest or most confusing?' => '  Kept with its spaces.  ' ) );
+ck( 'site mode, an untouched save of a form the fill wrote: a stored number, line breaks posted as a browser posts them and an answer the cleaning would trim are no change, so nothing is written',
+	array( $sw_untouched['flash'], $sw_untouched['writes'], $sw_untouched['rows'], serialize( $GLOBALS['pmeta'][ $sw_fill_post ] ) === $sw_fill_was ),
+	array( 'feedback-saved', array(), array(), true ) );
+$sw_lines = sw_save( 72, 'f1', array( $sr_helped => "One line.\r\nA third line." ) );
+ck( 'site mode: a changed text is kept with its line breaks as the record keeps them, and the answers it did not post stay as stored, the stored number among them',
+	array( sw_stored( $sw_fill_post, 'feedback' )['f1']['answers'] ?? null, count( $sw_lines['rows'] ) ),
+	array( array( $sr_rating => 5, $sr_helped => "One line.\nA third line.", 'F1 - What was hardest or most confusing?' => '  Kept with its spaces.  ' ), 1 ) );
+
+// A text answer cleared, a rating changed, and a choice the question does not offer.
+$sw_partly = sw_save( SW_SID, 'f1', array( $sr_rating => '4', $sr_helped => '', $sw_clear => 'Clear as mud' ) );
+$sw_fb     = sw_stored( $sw_post, 'feedback' );
+$sw_p_kept = sw_kept( SW_SID, 'f1' );
+ck( 'site mode: a text answer cleared leaves the form\'s answers, a rating changed is stored, and a choice the question does not offer is named at its field, stored nowhere, and the save lands on feedback-partly',
+	array( $sw_partly['flash'], $sw_fb['f1']['answers'] ?? null, array_keys( (array) ( $sw_p_kept['problems'] ?? array() ) ), false !== strpos( serialize( $GLOBALS['pmeta'] ), 'Clear as mud' ), false !== strpos( serialize( $sw_partly['rows'] ), 'Clear as mud' ), count( $sw_partly['rows'] ) ),
+	array( 'feedback-partly', array( $sr_rating => '4', $sw_clear => 'Very clear' ), array( WPCPM_Student_Feedback::key( $sw_clear ) ), false, false, 1 ) );
+$sw_cleared = sw_save( SW_SID, 'f1', array( $sr_rating => '', $sw_clear => '' ) );
+ck( 'site mode: a rating and a choice cleared leave the form\'s answers too, and the entry stays, with its mentor',
+	array( $sw_cleared['flash'], sw_stored( $sw_post, 'feedback' )['f1']['answers'] ?? null, sw_stored( $sw_post, 'feedback' )['f1']['mentor'] ?? null ),
+	array( 'feedback-saved', array(), $sw_mentor ) );
+
+// The consents: never an Administrator's to give, the student's own stamped as before.
+$GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions'] = array( 'v' => 1, 'time' => 5, 'answers' => array( $list_column => 'No' ), 'wording' => array() );
+$sw_stamp_was = $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions'];
+$sw_admin     = sw_save( SW_SID, 'f3', array( $proud => 'Typed up from the paper form.', $list_column => 'Yes, with my name', $quote_column => 'Yes, with my name', $contact => '1' ), MANAGER );
+$sw_fb        = sw_stored( $sw_post, 'feedback' );
+ck( 'site mode, an Administrator saves Form 3 for the student with the consents posted: the answer is written on the manager ground by the Administrator, the consents are dropped and not stored, the student\'s stamp is untouched, and it lands on feedback-not-yours',
+	array( $sw_admin['flash'], $sw_fb['f3']['answers'] ?? null, sw_rows( $sw_admin['rows'] ), $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions'] === $sw_stamp_was, isset( $GLOBALS['umeta'][ MANAGER ]['wpcpm_report_permissions'] ), $sw_admin['sent'] ),
+	array( 'feedback-not-yours', array( $proud => 'Typed up from the paper form.' ), array( array( 'enrollment_changed', 'manager', MANAGER, $sw_key, 'Feedback changed.', array( 'feedback' => array( 'changed' => true ) ) ) ), true, false, array() ) );
+$sw_own   = sw_save( SW_SID, 'f3', array( $list_column => 'Yes, with my name', $quote_column => 'No', $contact => '1' ) );
+$sw_fb    = sw_stored( $sw_post, 'feedback' );
+$sw_stamp = $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions'] ?? array();
+ck( 'site mode, the student saves Form 3\'s consents: they join the form\'s answers, a tick as 1, and the stamp is written as before: the version, a time, the answers and the wording shown',
+	array( $sw_own['flash'], $sw_fb['f3']['answers'] ?? null, array_keys( $sw_stamp ), $sw_stamp['v'] ?? null, is_int( $sw_stamp['time'] ?? null ) && $sw_stamp['time'] >= $sw_before, $sw_stamp['answers'] ?? null, $sw_stamp['wording'][ $list_column ] ?? null, $sw_own['sent'] ),
+	array( 'feedback-saved', array( $proud => 'Typed up from the paper form.', $contact => '1', $list_column => 'Yes, with my name', $quote_column => 'No' ), array( 'v', 'time', 'answers', 'wording' ), 1, true, array( $contact => true, $list_column => 'Yes, with my name', $quote_column => 'No' ), $forms['f3']['fields'][ $list_column ]['label'], array() ) );
+$sw_withdrawn = sw_save( SW_SID, 'f3', array( $list_column => 'No', $quote_column => 'No' ) );
+ck( 'site mode: a consent unticked leaves the form\'s answers and is stamped as taken back',
+	array( sw_stored( $sw_post, 'feedback' )['f3']['answers'] ?? null, $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions']['answers'] ?? null ),
+	array( array( $proud => 'Typed up from the paper form.', $list_column => 'No', $quote_column => 'No' ), array( $contact => false, $list_column => 'No', $quote_column => 'No' ) ) );
+
+// A save the site does not take: the person's lock is held by another change.
+$sw_typed    = array( $sr_rating => '3', $sr_helped => "P\u{0103}dure \u{00CE}nalt\u{0103} wrote this,\r\nand a second line." );
+$sw_typed_as = array( WPCPM_Student_Feedback::key( $sr_rating ) => '3', WPCPM_Student_Feedback::key( $sr_helped ) => "P\u{0103}dure \u{00CE}nalt\u{0103} wrote this,\nand a second line." );
+$sw_fb_was   = serialize( $GLOBALS['pmeta'][ $sw_post ] );
+$sw_lock     = WPCPM_Enrollments::lock_name( SW_SID, '' );
+$sw_token    = WPCPM_Lock::take( $sw_lock, 30 );
+$sw_locked   = sw_save( SW_SID, 'f1', $sw_typed );
+WPCPM_Lock::release( $sw_lock, $sw_token );
+$sw_l_kept = sw_kept( SW_SID, 'f1' );
+ck( 'site mode, the person\'s lock held: nothing is written, no row, no action, no request, what was typed is kept, and the save lands on feedback-site-refused at its form',
+	array( '' !== $sw_token, $sw_locked['flash'], substr( $sw_locked['went'], -strlen( '#wpcpm-feedback-f1' ) ), serialize( $GLOBALS['pmeta'][ $sw_post ] ) === $sw_fb_was, $sw_locked['rows'], $sw_locked['fired'], $sw_locked['sent'], $sw_l_kept['values'] ?? null ),
+	array( true, 'feedback-site-refused', '#wpcpm-feedback-f1', true, array(), array(), array(), $sw_typed_as ) );
+ck( 'feedback-site-refused is said in the error tone, with its sentence letter for letter, which names no Airtable',
+	WPCPM_Student_Feedback::message( 'feedback-site-refused' ),
+	array( 'error', 'Your answers were not sent just now. They are still in the form below: send it again in a moment.' ) );
+$sw_l_flash = $GLOBALS['umeta'][ SW_SID ]['wpcpm_flash'];
+$sw_l_form  = disclosure( sw_page( SW_SID ), 'f1' );
+// The same page with the outcome Airtable's refusal leaves, for the markup the site's refusal is drawn in.
+$GLOBALS['umeta'][ SW_SID ]['wpcpm_flash'] = array_merge( $sw_l_flash, array( 'feedback' => 'feedback-refused' ) );
+$sw_l_old = disclosure( sw_page( SW_SID ), 'f1' );
+ck( 'site mode: the site\'s refusal is drawn in the markup Airtable\'s refusal is drawn in, sentence for sentence',
+	array( '' !== $sw_l_form, str_replace( esc_html( 'Your answers were not sent just now. They are still in the form below: send it again in a moment.' ), esc_html( 'Airtable did not take your answers. They are still in the form below: send it again in a moment.' ), $sw_l_form ) === $sw_l_old ),
+	array( true, true ) );
+ck( 'site mode: the form the refused save came from is drawn open, with that sentence in it and what was typed in its boxes, and nothing of Airtable',
+	array( 1 === preg_match( '/^<details class="wpcpm-report__disclosure wpcpm-feedback" id="wpcpm-feedback-f1" open>/', $sw_l_form ), false !== strpos( $sw_l_form, esc_html( 'Your answers were not sent just now. They are still in the form below: send it again in a moment.' ) ), false !== strpos( $sw_l_form, esc_textarea( "P\u{0103}dure \u{00CE}nalt\u{0103} wrote this,\nand a second line." ) ), false !== strpos( $sw_l_form, 'Airtable' ) ),
+	array( true, true, true, false ) );
+
+// The freeze first, then the mode: between the switch's last two steps the site keeps the record and it is still
+// frozen. The same save then writes nothing and keeps the same typing under the same name, for the freeze's time.
+$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$sw_frozen = sw_save( SW_SID, 'f1', $sw_typed );
+$sw_f_kept = sw_kept( SW_SID, 'f1' );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+ck( 'site mode and frozen: the freeze refuses the save before the site\'s record is asked for anything: nothing written, no row, no request, feedback-frozen',
+	array( $sw_frozen['flash'], serialize( $GLOBALS['pmeta'][ $sw_post ] ) === $sw_fb_was, $sw_frozen['rows'], $sw_frozen['writes'], $sw_frozen['sent'], count( array_keys( $sw_frozen['reads'], $sw_post, true ) ) ),
+	array( 'feedback-frozen', true, array(), array(), array(), 0 ) );
+ck( 'a save the site refused keeps the typing as one refused under the freeze keeps it: the same name, the same values, byte for byte; only the freeze keeps it for longer',
+	array( $sw_l_kept['values'] ?? null, $sw_l_kept['problems'] ?? null, isset( $sw_l_kept['for'] ), isset( $sw_f_kept['for'] ) ),
+	array( $sw_f_kept['values'] ?? array(), $sw_f_kept['problems'] ?? array(), false, true ) );
+unset( $GLOBALS['umeta'][ SW_SID ]['wpcpm_flash'] );
+
+// The history cannot hold the change: it did not happen, and the student sends again. Only when the database will not
+// put the answers back either does the change stay, and then it is a save.
+$GLOBALS['enr_row_refused'] = true;
+$sw_no_row                  = sw_save( SW_SID, 'f3', array( $proud => 'A second thought.', $list_column => 'Yes, with my name', $quote_column => 'No' ) );
+ck( 'site mode, the history row refused: the answers are put back, nothing is announced, the consent stamp is not written, what was typed is kept, and the save lands on feedback-site-refused',
+	array( $sw_no_row['flash'], serialize( $GLOBALS['pmeta'][ $sw_post ] ) === $sw_fb_was, $sw_no_row['fired'], $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions']['answers'][ $list_column ] ?? null, sw_kept( SW_SID, 'f3' )['values'][ WPCPM_Student_Feedback::key( $proud ) ] ?? null ),
+	array( 'feedback-site-refused', true, array(), 'No', 'A second thought.' ) );
+$GLOBALS['pmeta_refuses'] = array( WPCPM_Enrollments::META_FEEDBACK => 1 );
+$sw_stayed                = sw_save( SW_SID, 'f3', array( $proud => 'A second thought.', $list_column => 'Yes, with my name', $quote_column => 'No' ) );
+unset( $GLOBALS['pmeta_refuses'] );
+$GLOBALS['enr_row_refused'] = false;
+ck( 'site mode, the history row refused and the answers not put back: they stayed written, so it is a save: announced, stamped, feedback-saved',
+	array( $sw_stayed['flash'], sw_stored( $sw_post, 'feedback' )['f3']['answers'][ $proud ] ?? null, array_column( $sw_stayed['fired'], 0 ), $GLOBALS['umeta'][ SW_SID ]['wpcpm_report_permissions']['answers'][ $list_column ] ?? null ),
+	array( 'feedback-saved', 'A second thought.', array( 'wpcpm_enrollment_changed' ), 'Yes, with my name' ) );
+
+// Feedback form 3 finished: the enrollment moves to Pending graduation, once, after its answers are written.
+define( 'SW_F3', 65 );
+$sw_f3_key  = 'enrSITE0000000065';
+$sw_f3_post = sr_enrollment( $sw_f3_key, SW_F3, array( 'name' => 'Student F', 'email' => 'student.f@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'mentor' => $sw_mentor ) );
+$sw_f3_all  = array_map( 'strval', fill( 'f3', $forms ) );
+$sw_f3_last = 'F3 - One main change that would improve the program';
+$sw_f3_part = $sw_f3_all;
+unset( $sw_f3_part[ $sw_f3_last ] );
+$sw_f3_one = sw_save( SW_F3, 'f3', $sw_f3_part );
+ck( 'site mode, Form 3 saved one answer short on an enrolled enrollment: the answers are written and nothing moves',
+	array( array_key_exists( $sw_f3_last, $sw_f3_all ), $sw_f3_one['flash'], sw_stored( $sw_f3_post, 'state' ), array_column( sw_rows( $sw_f3_one['rows'] ), 0 ) ),
+	array( true, 'feedback-saved', 'enrolled', array( 'enrollment_changed' ) ) );
+$sw_f3_two = sw_save( SW_F3, 'f3', array( $sw_f3_last => 'Shorter calls.' ) );
+ck( 'site mode, the save that finishes Form 3: its answers are written first, then the enrollment moves to Pending graduation on the student ground, announced after the change; nothing is asked of Airtable and no send is left waiting',
+	array( $sw_f3_two['flash'], sw_stored( $sw_f3_post, 'state' ), array_map( static function ( $row ) { return array( $row[0], $row[1], $row[2], $row[3] ); }, sw_rows( $sw_f3_two['rows'] ) ), $sw_f3_two['rows'][1]['data'] ?? null, array_column( $sw_f3_two['fired'], 0 ), array_slice( $sw_f3_two['fired'][1] ?? array(), 1 ), $sw_f3_two['sent'], isset( $GLOBALS['umeta'][ SW_F3 ]['wpcpm_student_pending_sent'] ), isset( $GLOBALS['umeta'][ SW_F3 ]['wpcpm_student_pending_owed'] ) ),
+	array( 'feedback-saved', 'pending', array( array( 'enrollment_changed', 'student', SW_F3, $sw_f3_key ), array( 'enrollment_moved', 'student', SW_F3, $sw_f3_key ) ), array( 'from' => 'enrolled', 'to' => 'pending', 'reason' => '' ), array( 'wpcpm_enrollment_changed', 'wpcpm_enrollment_moved' ), array( $sw_f3_key, 'enrolled', 'pending', SW_F3 ), array(), false, false ) );
+// An Administrator puts the student back on the track; the student then changes an answer of the finished form.
+$GLOBALS['pmeta'][ $sw_f3_post ][ WPCPM_Enrollments::FIELDS['state'] ]   = array( 'enrolled' );
+$GLOBALS['pmeta'][ $sw_f3_post ][ WPCPM_Enrollments::FIELDS['current'] ] = array( '1' );
+$sw_f3_three = sw_save( SW_F3, 'f3', array( $sw_f3_last => 'Shorter calls, and earlier.' ) );
+ck( 'site mode, a finished Form 3 changed afterwards: the answer is written and the enrollment is not moved again',
+	array( $sw_f3_three['flash'], sw_stored( $sw_f3_post, 'state' ), array_column( sw_rows( $sw_f3_three['rows'] ), 0 ), array_column( $sw_f3_three['fired'], 0 ) ),
+	array( 'feedback-saved', 'enrolled', array( 'enrollment_changed' ), array( 'wpcpm_enrollment_changed' ) ) );
+$sw_f3_adm_post = sr_enrollment( 'enrSITE0000000066', 66, array( 'name' => 'Student K', 'email' => 'student.k@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01' ) );
+$sw_f3_adm      = sw_save( 66, 'f3', $sw_f3_all, MANAGER );
+ck( 'site mode, an Administrator finishes Form 3 for a student: the answers and the move are both on the manager ground, by the Administrator',
+	array( $sw_f3_adm['flash'], sw_stored( $sw_f3_adm_post, 'state' ), array_map( static function ( $row ) { return array( $row[0], $row[1], $row[2] ); }, sw_rows( $sw_f3_adm['rows'] ) ) ),
+	array( 'feedback-saved', 'pending', array( array( 'enrollment_changed', 'manager', MANAGER ), array( 'enrollment_moved', 'manager', MANAGER ) ) ) );
+$sw_f3_lock_post = sr_enrollment( 'enrSITE0000000073', 73, array( 'name' => 'Student L', 'email' => 'student.l@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01' ) );
+$sw_lock         = WPCPM_Enrollments::lock_name( 73, '' );
+$sw_token        = WPCPM_Lock::take( $sw_lock, 30 );
+$sw_f3_locked    = sw_save( 73, 'f3', $sw_f3_all );
+WPCPM_Lock::release( $sw_lock, $sw_token );
+ck( 'site mode, a finishing Form 3 the site refused: nothing is written, so nothing moves and no send is kept',
+	array( $sw_f3_locked['flash'], sw_stored( $sw_f3_lock_post, 'state' ), sw_stored( $sw_f3_lock_post, 'feedback' ), $sw_f3_locked['rows'], isset( $GLOBALS['umeta'][73]['wpcpm_student_pending_sent'] ) ),
+	array( 'feedback-site-refused', 'enrolled', null, array(), false ) );
+
+// Whose mentor an entry names: the enrollment's own, trimmed, when it is a mentor's key; else the one the entry held.
+$sw_m_rows = array(
+	'none on the enrollment, one on the entry' => array( 67, array( 'feedback' => array( 'f1' => array( 'answers' => array( $sr_rating => '3' ), 'mentor' => $sw_mentor, 'time' => 0 ) ) ), $sw_mentor ),
+	'a padded key on the enrollment'           => array( 68, array( 'mentor' => " {$sw_mentor} " ), $sw_mentor ),
+	'no key on the enrollment, none on the entry' => array( 69, array( 'mentor' => 'Somebody Else' ), '' ),
+	'another mentor since the entry was written'  => array( 74, array( 'mentor' => 'recMNT0000000002B', 'feedback' => array( 'f1' => array( 'answers' => array( $sr_rating => '4' ), 'mentor' => $sw_mentor, 'time' => 0 ) ) ), 'recMNT0000000002B' ),
+);
+$sw_m_got  = array();
+$sw_m_want = array();
+foreach ( $sw_m_rows as $sw_m_label => $sw_m_row ) {
+	$sw_m_post = sr_enrollment( 'enrSITE00000000' . $sw_m_row[0], $sw_m_row[0], array_merge( array( 'name' => 'Student M', 'email' => 'student.m' . $sw_m_row[0] . '@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01' ), $sw_m_row[1] ) );
+	sw_save( $sw_m_row[0], 'f1', array( $sr_rating => '4', $sr_helped => 'The calls.' ) );
+	$sw_m_got[ $sw_m_label ]  = sw_stored( $sw_m_post, 'feedback' )['f1']['mentor'] ?? null;
+	$sw_m_want[ $sw_m_label ] = $sw_m_row[2];
+}
+ck( 'site mode: a form\'s entry names the enrollment\'s own mentor, trimmed, when it is a mentor\'s key, and otherwise the mentor the entry held, or none',
+	$sw_m_got, $sw_m_want );
+$sw_left_post = sr_enrollment( 'enrSITE0000000075', 75, array( 'name' => 'Student N', 'email' => 'student.n@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30', 'mentor' => $sw_mentor ) );
+$sw_left      = sw_save( 75, 'f4', array( 'F4 - What stopped you?' => 'No time', 'F4 - What could we have done differently?' => 'Evening sessions.' ) );
+ck( 'site mode, Form 4 of a student who left: written on their closed enrollment, with no mentor, since the form names none, and nothing moves',
+	array( $sw_left['flash'], sw_stored( $sw_left_post, 'feedback' )['f4']['answers'] ?? null, sw_stored( $sw_left_post, 'feedback' )['f4']['mentor'] ?? null, sw_stored( $sw_left_post, 'state' ), array_column( sw_rows( $sw_left['rows'] ), 0 ) ),
+	array( 'feedback-saved', array( 'F4 - What stopped you?' => 'No time', 'F4 - What could we have done differently?' => 'Evening sessions.' ), '', 'dropped_out', array( 'enrollment_changed' ) ) );
+
+// No enrollment of the card's own: nothing to write on, as before.
+$sw_twice_was = serialize( $GLOBALS['pmeta'] );
+$sw_not_own   = sw_save( 71, 'f1', array( $sr_helped => 'Student H typed this.' ) );
+$sw_nobody    = sw_save( 77777, 'f1', array( $sr_helped => 'Typed by an account with no enrollment.' ) );
+ck( 'site mode, an account whose program row names another account\'s enrollment, and one with no enrollment: nothing is written anywhere, no row, no request, what was typed is kept, and each lands on feedback-failed',
+	array( $sw_not_own['flash'], $sw_nobody['flash'], serialize( $GLOBALS['pmeta'] ) === $sw_twice_was, $sw_not_own['rows'], $sw_nobody['rows'], $sw_not_own['sent'], $sw_nobody['sent'], sw_kept( 71, 'f1' )['values'][ WPCPM_Student_Feedback::key( $sr_helped ) ] ?? null ),
+	array( 'feedback-failed', 'feedback-failed', true, array(), array(), array(), array(), 'Student H typed this.' ) );
+
+// The enrollment is read again where it is written, and must be the student's own: another account's key handed
+// straight to the writer writes nothing.
+$sw_direct_got = array( 'the writer is not there' );
+if ( method_exists( 'WPCPM_Student_Feedback', 'save_on_site' ) ) {
+	$sw_direct = new ReflectionMethod( 'WPCPM_Student_Feedback', 'save_on_site' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$sw_direct->setAccessible( true );
+	}
+	sw_new_request();
+	$GLOBALS['uid'] = SR_SID;
+	$sw_direct_was  = serialize( $GLOBALS['pmeta'] );
+	$sw_kept_calls  = 0;
+	try {
+		$sw_direct->invoke( null, SR_SID, 'f1', $forms['f1'], $sw_key, array( $sr_helped => 'Not mine to write.' ), array(), 0, static function () use ( &$sw_kept_calls ) { ++$sw_kept_calls; }, WPCPM_Students_Sync::get_program( SR_SID ) );
+	} catch ( Left $e ) {
+		// Where the writer meant to end.
+	}
+	$sw_direct_got  = array( $GLOBALS['umeta'][ SR_SID ]['wpcpm_flash']['feedback'] ?? null, serialize( $GLOBALS['pmeta'] ) === $sw_direct_was, $GLOBALS['enr_rows'], $sw_kept_calls );
+	$GLOBALS['uid'] = 0;
+	unset( $GLOBALS['umeta'][ SR_SID ]['wpcpm_flash'] );
+}
+ck( 'site mode: the writer handed the key of another account\'s enrollment writes nothing, keeps what was typed, and lands on feedback-failed',
+	$sw_direct_got, array( 'feedback-failed', true, array(), 1 ) );
+
+// Saves of one student at once, the fill and an erasure between them: each save writes its form's entry alone, under
+// the person's lock, into the feedback as it is then. Another request is played in the moment a save takes the
+// person's lock, after the save read the enrollment.
+class WPCPM_Test_Feedback_Door_Wpdb extends WPCPM_Test_Options_Wpdb {
+	public $at_person_lock = null;
+
+	public function query( $sql ) {
+		if ( is_callable( $this->at_person_lock ) && 0 === strpos( (string) $sql, 'INSERT IGNORE' ) && false !== strpos( (string) $sql, "VALUES ('wpcpm_person_" ) ) {
+			$door                 = $this->at_person_lock;
+			$this->at_person_lock = null;
+			$door();
+		}
+		return parent::query( $sql );
+	}
+}
+
+/**
+ * Another request in the middle of a save: what it posts, reads, writes, sends and fires is its own, and the save's
+ * request is given back after it as it was.
+ *
+ * @param callable $work The other request.
+ * @return mixed What it answered.
+ */
+function sw_other_request( callable $work ) {
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$kept = array( $_GET, $_POST, $memo->getValue() );
+	$mine = array();
+	foreach ( array( 'uid', 'caps', 'sent', 'queue', 'redirect', 'enr_rows', 'fired', 'pmeta_writes', 'post_reads' ) as $name ) {
+		$mine[ $name ] = array_key_exists( $name, $GLOBALS ) ? $GLOBALS[ $name ] : null;
+	}
+	try {
+		return $work();
+	} finally {
+		$_GET  = $kept[0];
+		$_POST = $kept[1];
+		$memo->setValue( null, $kept[2] );
+		foreach ( $mine as $name => $value ) {
+			$GLOBALS[ $name ] = $value;
+		}
+	}
+}
+
+$sw_wpdb_was     = $GLOBALS['wpdb'];
+$GLOBALS['wpdb'] = new WPCPM_Test_Feedback_Door_Wpdb();
+$sw_two_f2       = array( 'F2 - Overall experience so far' => '4', 'F2 - Do the required hours feel achievable?' => 'Unsure' );
+$sw_two_f3       = array( 'answers' => array( 'F3 - Overall experience so far' => '5' ), 'mentor' => '', 'time' => 0 );
+$sw_two_post     = sr_enrollment( 'enrSITE0000000081', 81, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'mentor' => $sw_mentor, 'feedback' => array( 'older' => $sw_older ) ) );
+$GLOBALS['wpdb']->at_person_lock = static function () use ( $sw_two_post, $sw_two_f2, $sw_two_f3 ) {
+	$GLOBALS['sw_two_other'] = sw_other_request(
+		static function () use ( $sw_two_f2 ) {
+			return sw_save( 81, 'f2', $sw_two_f2 );
+		}
+	);
+	// The fill, a run still applying, writes a third form's entry into the feedback as it holds it.
+	$feedback       = $GLOBALS['pmeta'][ $sw_two_post ][ WPCPM_Enrollments::META_FEEDBACK ][0];
+	$feedback['f3'] = $sw_two_f3;
+	$GLOBALS['pmeta'][ $sw_two_post ][ WPCPM_Enrollments::META_FEEDBACK ] = array( $feedback );
+};
+$sw_two    = sw_save( 81, 'f1', $sw_f1 );
+$sw_two_fb = sw_stored( $sw_two_post, 'feedback' );
+ck( 'site mode, two forms of one student saved at once, both read before either is written, and the fill writing a third between them: every entry stays, each save\'s answers as it sent them',
+	array( $GLOBALS['sw_two_other']['flash'] ?? null, $sw_two['flash'], array_keys( (array) $sw_two_fb ), $sw_two_fb['f1']['answers'] ?? null, $sw_two_fb['f2']['answers'] ?? null, serialize( $sw_two_fb['f3'] ?? null ) === serialize( $sw_two_f3 ), serialize( $sw_two_fb['older'] ?? null ) === serialize( $sw_older ) ),
+	array( 'feedback-saved', 'feedback-saved', array( 'older', 'f2', 'f3', 'f1' ), array( $sr_rating => '5', $sw_clear => 'Very clear', $sr_helped => $sr_free ), $sw_two_f2, true, true ) );
+ck( 'and each save wrote its one row and its one action, on the student ground, saying only that the feedback changed',
+	array( sw_rows( $GLOBALS['sw_two_other']['rows'] ?? array() ), sw_rows( $sw_two['rows'] ), array_column( $sw_two['fired'], 0 ) ),
+	array( array( array( 'enrollment_changed', 'student', 81, 'enrSITE0000000081', 'Feedback changed.', array( 'feedback' => array( 'changed' => true ) ) ) ), array( array( 'enrollment_changed', 'student', 81, 'enrSITE0000000081', 'Feedback changed.', array( 'feedback' => array( 'changed' => true ) ) ) ), array( 'wpcpm_enrollment_changed' ) ) );
+
+// The enrollment erased in the moment the save takes the person's lock: the save writes nothing, so the erased answers
+// are not written back, and what was typed is kept for the sender.
+// The store erases a record only under an erasure's mark, which the privacy tools read: the record is marked, erased
+// and its mark taken off again, as the eraser does.
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-privacy.php';
+require_once __DIR__ . '/stubs/erasure-mark.php';
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	/** The suite keeps no object cache: the mark is read from its post meta as it stands. */
+	function wp_cache_delete( $key, $group = '' ) {
+		return true;
+	}
+}
+$sw_gone_post = sr_enrollment( 'enrSITE0000000082', 82, array( 'name' => 'Student U', 'email' => 'student.u@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01', 'feedback' => array( 'f1' => array( 'answers' => array( $sr_helped => 'Student U wrote this in Form 1.' ), 'mentor' => '', 'time' => 0 ) ) ) );
+$GLOBALS['wpdb']->at_person_lock = static function () use ( $sw_gone_post ) {
+	sw_other_request(
+		static function () use ( $sw_gone_post ) {
+			return wpcpm_test_erase_marked( 'WPCPM_Enrollments', $sw_gone_post, 0 );
+		}
+	);
+};
+$sw_gone = sw_save( 82, 'f2', $sw_two_f2 );
+ck( 'site mode, the enrollment erased between the save\'s read and its write: nothing written, so the erased answers stay erased; no row, no action, what was typed kept, and the save lands on feedback-site-refused',
+	array( $sw_gone['flash'], sw_stored( $sw_gone_post, 'feedback' ), sw_stored( $sw_gone_post, 'name' ), false !== strpos( serialize( $GLOBALS['pmeta'][ $sw_gone_post ] ), 'Student U wrote this' ), $sw_gone['rows'], $sw_gone['fired'], sw_kept( 82, 'f2' )['values'][ WPCPM_Student_Feedback::key( 'F2 - Do the required hours feel achievable?' ) ] ?? null ),
+	array( 'feedback-site-refused', array(), 'Erased', false, array(), array(), 'Unsure' ) );
+$GLOBALS['wpdb'] = $sw_wpdb_was;
+
+// The order of the save's tests, and where its Airtable client is made, read in the source.
+$sw_src  = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-feedback.php' );
+$sw_body = preg_match( '/public static function handle_save\(\) \{(.*?)\n\t\}/s', $sw_src, $sw_m ) ? $sw_m[1] : '';
+$sw_site = preg_match( '/private static function save_on_site\(.*?\n\t\}/s', $sw_src, $sw_m ) ? $sw_m[0] : '';
+$sw_at   = static function ( $needle ) use ( $sw_body ) {
+	$at = strpos( $sw_body, $needle );
+	return false === $at ? -1 : $at;
+};
+ck( 'the save asks the freeze first, then finds the enrollment, then asks the mode, and makes its Airtable client only after the site\'s branch has left',
+	array( $sw_at( 'WPCPM_People_Freeze::holds()' ) > 0, $sw_at( 'WPCPM_People_Freeze::holds()' ) < $sw_at( 'self::record_for(' ), $sw_at( 'self::record_for(' ) < $sw_at( 'self::on_site()' ), $sw_at( 'self::on_site()' ) < $sw_at( 'self::save_on_site(' ), $sw_at( 'self::save_on_site(' ) < $sw_at( 'new WPCPM_Airtable(' ), substr_count( $sw_body, 'self::on_site()' ) ),
+	array( true, true, true, true, true, 1 ) );
+preg_match_all( '/\$_(POST|GET|REQUEST|COOKIE)\b(?:\[\s*\'([a-z_]+)\')?/', $sw_body, $sw_read );
+$sw_asked = array_values( array_unique( $sw_read[2] ) );
+sort( $sw_asked );
+ck( 'the save reads the student, the form and its answers from the post and nothing else of the request; the site\'s writer reads no request, makes no Airtable client and reads no setting',
+	array( array_values( array_unique( $sw_read[1] ) ), $sw_asked, '' !== $sw_site, false !== strpos( $sw_site, '$_' ), false !== strpos( $sw_site, 'new WPCPM_Airtable' ), false !== strpos( $sw_site, 'WPCPM_Settings' ), false !== strpos( $sw_src, 'people_on_site' ) ),
+	array( array( 'POST' ), array( 'feedback', 'form', 'student' ), true, false, false, false, false ) );
+
+sr_on_site( false );
+$GLOBALS['refuse_unqueued'] = false;
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

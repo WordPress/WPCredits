@@ -187,7 +187,14 @@ function get_posts( $a = array() ) {
 	return $out;
 }
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
-function wp_update_post( $a, $e = false ) { return (int) ( $a['ID'] ?? 0 ); }
+// As core's update: the fields given set on the post already there, kept as the insert keeps them. Since eraser fix 7
+// a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $a, $e = false ) {
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $GLOBALS['posts'][ (int) ( $a['ID'] ?? 0 ) ], $a[ $field ] ) ) { $GLOBALS['posts'][ (int) $a['ID'] ]->$field = $a[ $field ]; }
+	}
+	return (int) ( $a['ID'] ?? 0 );
+}
 function wp_cache_delete( $k, $g = '' ) { return true; }
 function check_admin_referer( $a = -1, $q = '_wpnonce' ) { $GLOBALS['referer'][] = $a; return true; }
 function wp_nonce_field( $a = '', $n = '_wpnonce', $r = true, $e = true ) { echo '<input type="hidden" name="_wpnonce" value="nonce-' . esc_attr( $a ) . '" />'; }

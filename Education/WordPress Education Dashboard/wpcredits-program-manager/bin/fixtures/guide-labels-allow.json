@@ -68,5 +68,10 @@
 	"Erase Personal Data": {
 		"why": "wordpress",
 		"note": "WordPress's own tool, under Tools."
+	},
+	"Track welcome: (track), to the student": {
+		"why": "placeholder",
+		"note": "A track's welcome email in Tools > Emails: the guide writes (track) where the screen names each live track.",
+		"pattern": "Track welcome: %s, to the student"
 	}
 }

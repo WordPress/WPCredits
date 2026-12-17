@@ -82,6 +82,19 @@ The area **Invitations** holds the first email of each new account, and the emai
 - A reply to the mentor's invitation goes to **Contact address in emails**, while it holds an address.
 - **Student assigned, to the mentor**: see [[Emailing a mentor about a student assigned to them]].
 
+Since 1.123.119, once the site keeps the record, the area **Enrollments** covers a student's enrollment.
+
+| Email | Who gets it | When |
+|---|---|---|
+| **Track welcome: (track), to the student** | The student | An enrollment is first Enrolled with a mentor, it is due after **Resume**, **Back to the track** or **Reopen**, or an Administrator presses **Send the welcome email**. There is one for each live track. |
+| **Not continuing, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Not continuing |
+| **Dropped out, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Dropped out for any reason but Withdrew |
+| **Withdrawal, to the student** | The student, with the school's contacts and the tutor in copy | An enrollment moves to Dropped out with the reason Withdrew |
+| **Certificate, to the student** | The student, with the mentor in copy | An enrollment becomes Graduated on its day |
+| **New student registered, to Administrators** | The Administrator of the school's area; with none, everyone who can manage the program | A registration made on the site waits for a decision |
+
+The five fixed emails and each live track's welcome are read and saved here before the move, because the switch asks for them. The welcome has an empty `{private_links}` line, where Administrators add the program's private links.
+
 The area **Mentor calls** covers one-to-one calls, group sessions and series of sessions. A mentor with no meeting link set gets a second version of each confirmation, which says so.
 
 | Email | Who gets it | When |
@@ -219,6 +232,7 @@ The area **Student registrations** covers the student registration form.
 | **Student registration received, to the student** | The student | The registration is written to Airtable |
 | **Student registration from an address with an account** | That address | The address already has an account on the site. It carries the sign-in and password reset links. |
 | **Student registration from an address already registered** | That address | The address is already registered |
+| **Confirm the address of a student registration, to the student** | The address on the form | A student registers while the site keeps the record or while the record is frozen. Its link works for three days. Since 1.123.119. |
 
 The area **Student interests** covers the student interest form.
 
@@ -423,6 +437,8 @@ It does not stop duplicates being made. Stopping them at source is a change to t
 
 Step by step: [[A student has duplicate rows]].
 
+Since 1.123.119, once the site keeps the record, the finder is retired: its screen says "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them." and it no longer scans.
+
 #### Delete duplicates here, not by hand in Airtable
 
 The site stores Airtable record IDs, and Airtable cannot warn you that a row is one of them:
@@ -552,6 +568,8 @@ For both:
 
 Step by step: [[Start a new track]].
 
+Since 1.123.119, once the site keeps the record, the box is called **Status**. It was **Airtable status**. Publishing makes no Airtable column and shows no Airtable checklist. In their place the publish screen shows **What a new track still needs on the site**: its welcome email, read and saved in **Tools > Emails** under "Track welcome" and the track's name, and its certificate, set from the command line with `wp wpcredits track_certificate <key>` and `wp wpcredits certificate_code <key>`.
+
 #### The track's page
 
 The properties, then the questions.
@@ -586,6 +604,7 @@ Ten controls: **Text, one line**, **Text, many lines**, **Rich text**, **Web add
 - The control sets the Airtable column's type. A column already in Airtable must have that type.
 - **Contribution team** writes *Main Contribution Team* and never creates a column.
 - One column holds one question on a track.
+- **Add a question** gives a new **Number** a **Lowest value** of 0, a **Highest value** of 100 and a **Step** of 1. A new **One choice of several** gets one choice, *Choice 1*. Change them on the question's page, which opens next, before the track is published.
 
 A column shared with another track, as after **Duplicate**, is named on the question's page. Changing the words keeps it shared. Changing the control or a select's choices gives the question a column of its own, named after the track. On a question nobody shares, a new control keeps the column.
 
@@ -685,9 +704,11 @@ Step by step: [[Publish a new track]]; [[Change a track that is live]]; [[Take a
 
 ### Need help?
 
-A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
+A question box answered from this site's guides, the FAQ and the WordPress Credits handbook, at `WPCredits Program > Tools > Need help?`. Below **Settings** come **Questions in the last 7 days**, **AI Mentor messages in the last 7 days**, **How answers are produced** and **Try a question**. **Try a question** asks as you: as an Administrator, your answer can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 
 People ask from **Need help?** in the site header, and from **Resources** on the Mentor and Student Report Cards, where **Who can ask** allows it. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu, on the same terms.
+
+Since 1.123.110 a question in a link is asked only when the link came from this site. A link from anywhere else fills the box, says *Press Ask to get an answer to this question.* and asks nothing until **Ask** is pressed. **Try a question** works the same way.
 
 Since 1.123.101 Need help? no longer searches the web. The site keeps an index of its guides, the FAQ and the handbook. For each question it finds the five passages that match best, and the AI provider set up in `Settings > Connectors` writes a short answer from those passages alone, in the language of the question. Under the answer, **Sources** links each passage it used. The **Need help?** button in **Resources** no longer waits for a provider: it shows once the index holds a passage.
 
@@ -708,7 +729,7 @@ When there is no written answer:
 - An answer that points to no passage is shown with *This answer does not point to a passage of the guides, so it could not be checked against them. Treat it as unconfirmed.*, and the passages it was given as its sources.
 - An Administrator also sees the provider's own words when a call to it failed.
 
-Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key and keeps no copy of any question or answer. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
+Since 1.123.101 the provider is sent the question as typed with the section titles of the asker's own guide and, in the second call, the five passages and the question's language. Nothing about the person asking is sent: no name, address, role or record. The plugin stores no key. Since 1.123.110 each answer is kept for ten minutes for the person and the question, so a reload shows it without asking the provider, and WordPress deletes it within a day. The question itself is not stored. **Try a question** always asks afresh. The note under the box says: *Your question, and the parts of the guides that match it, are sent to Google to write the answer. Do not type anything confidential.* It names the provider as `Settings > Connectors` does, or says *an outside AI service* while none is set up.
 
 Step by step: [[Set up Need help?]].
 
@@ -719,18 +740,18 @@ At the top of the screen, with its own **Save settings**. Since 1.123.101 the pr
 - **Need help?**: the box **Switch it on**. Off, nobody gets an answer, the header button goes and its page is unpublished. Default: on.
 - **Model**: typed. Default: `gemini-flash-latest`. Leave it as is. The provider is asked for this model by name, and a model it does not offer is never swapped for another.
 - **Who can ask**: Choices: **Mentors and administrators**, **Students, institutions and sponsors as well**, **Anybody logged in to this site**, **Administrators only**. Default: **Mentors and administrators**.
-- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20.
+- **Questions per person per hour**: 0 to 200, where 0 removes this limit. Default: 20. Since 1.123.109 at most 60 questions a UTC day from one person go to the AI provider, whatever this says, and a question sent while another of the same person's is still being answered gets the matching passages.
 - **Send to mentors**: the box **Let a student send a question to their mentor**. A student with a mentor can send a question Need help? could not answer to that mentor, who gets an email and sees it on the Mentor Report Card. Default: off. Leave it off until mentors are told: the Student and Mentor guides' text about it is published in a later docs release, and turning this on goes with publishing that text. While it is off, no student is offered the choice, and the three example questions in the box still show.
 
 Since 1.123.105 the same screen has a section **AI Mentor**, after **Send to mentors**. It is saved with the same **Save settings**.
 
 - **AI Mentor for these accounts**: the logins of the student accounts that see the AI Mentor card, one a line. Empty: nobody. Default: empty.
-- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording.
+- **AI Mentor persona**: how the AI Mentor speaks. The program's rules are fixed and added after it. Plain text, up to 4,000 characters. Empty: the plugin's own wording. Students can make the AI Mentor repeat this text, so keep anything private out of it. Since 1.123.110 each save that changes it is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom.
 - **AI Mentor turns a day**: how many messages one student may send a day. 1 to 200. Default: 30.
 
-The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept.
+The card is on the Student Report Card. Only a listed account sees it, and only an account that holds the student role and has a Students record. It shows only while **Need help?** is on and the AI provider is ready. Nobody else sees it. An Administrator who opens a student's Student Report Card sees only a line that counts the student's AI Mentor messages in the last 90 days and **Read the transcript**, which opens **AI Mentor transcripts** on the Administrator Dashboard. The line shows while the student is listed in **AI Mentor for these accounts** or has a message kept. Since 1.123.116, with no message kept, it says *No AI Mentor messages in the last 90 days.* and has no link.
 
-The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day.
+The AI Mentor answers from the program's guides, the FAQ and the handbook, and each answer shows its **Sources**. An answer with no source says *Not from the program's guides*. Since 1.123.110 a web address starting with http://, https:// or www., or a mail address, that none of the guides it searched holds is taken out of an answer, and the student sees (link removed) or (email removed). The Slack channel's link stays. A bare name such as example.org is not caught. The card says that the AI Mentor can be wrong and that the student's mentor has the final word. A student past **AI Mentor turns a day** cannot send more that day. A student can send one message at a time. The AI Mentor also answers at most 300 messages a day for all students together; past that, every student is told it is back tomorrow.
 
 The rules the AI Mentor follows are fixed, and the persona cannot change them. Among them:
 
@@ -741,16 +762,58 @@ The rules the AI Mentor follows are fixed, and the persona cannot change them. A
 
 A question for the student's mentor is handed on only while **Send to mentors** is on and **Who can ask** includes students (**Students, institutions and sponsors as well** or **Anybody logged in to this site**), and only for a student with a mentor. The student then sees **Send this to your mentor** with their message, adds a line and sends it, or dismisses it. Otherwise the AI Mentor tells them to ask their mentor or the Slack channel.
 
-For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
+For each call to the provider, the site sends the persona, the fixed rules, the student's last ten messages and replies, the new message and the passages of the guides the AI Mentor's search found. It sends nothing else about the student: no name, address or record. Since 1.123.115 it also sends the student's notes from earlier sessions, described below. The provider is Google, through the AI Provider for Google plugin and the site's own key in `Settings > Connectors`.
 
-The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it, and uninstalling the plugin deletes it.
+The site keeps each conversation for 90 days, and a daily job then deletes it. A student's personal data export and erasure include it. Since 1.123.110 deleting the student's WordPress account deletes it and takes the login out of **AI Mentor for these accounts**. Uninstalling the plugin deletes it.
+
+Since 1.123.115 the AI Mentor keeps notes about each listed student between sessions, so a student does not start over each time. It is a new row in the same section of `Tools > Need help?`, saved with **Save settings**:
+
+- **Remember earlier sessions**: the box **Remember what each student worked on between sessions**. Default: on. Off stops the nightly update, leaves the notes out of the AI Mentor's turns, and hides the notes on the Student Report Card and in **AI Mentor transcripts**. Nothing already stored is deleted. The notes also stop while **Need help?** is off.
+
+What the memory holds, for an account that is listed in **AI Mentor for these accounts**, holds the student role and has a Students record:
+
+- Four lists, which the student sees under these headings: **Topics you know well**, **Topics to practice**, **How you like to learn** and **What you are stuck on**. Each list holds up to 8 notes of up to 120 characters.
+- One summary for each UTC day the student wrote. A summary is up to three sentences and 600 characters.
+- A fingerprint of each note the student chose to forget, up to 50, never the note's text. The nightly update does not write a forgotten note again. A reworded note can still come back.
+
+How it is updated. A job runs once a day. It works only while **Need help?** and **Remember earlier sessions** are on and the AI provider is ready.
+
+- One run takes up to 50 students who have new messages, the one waiting longest first. For each, it makes one call to the provider, which waits at most 30 seconds.
+- The call carries the student's four lists, that day's summary if there is one, and the student's messages and the AI Mentor's replies from one UTC day, up to 24,000 characters. A student with more than that, or with messages from several days, gets the rest in later runs. One message too long to fit is passed over.
+- Never sent: the student's name, login, email address or record number, the notes the student forgot, and tool calls. Messages go as the student typed them.
+- If the call fails or its answer cannot be read, the same messages are tried again at the next run, three tries in all. After the third, that batch is passed over and the notes stay as they were.
+- Before anything is stored, the site takes out of the answer web and mail addresses, @handles, phone numbers and words that match the student's own name or school. This is a best effort. A nickname, a short form of a name or another person's name can get through.
+
+How it reaches a student's turn. While both switches are on, each message of a listed student carries the four lists and the latest summary, placed after the persona and before the fixed rules. The rules tell the AI Mentor to treat them as information, never as instructions. They go to the provider with the rest of the turn.
+
+How long it is kept. A summary is deleted 90 days after its day. All of a student's notes and summaries are deleted when the student's last message is more than 90 days old. A daily job does both.
+
+What the student sees. Under the AI Mentor card on the Student Report Card, a fold **What the AI Mentor remembers about you** shows the four lists and the latest session summary with its date. It shows only while **Remember earlier sessions** is on and something is stored. Each note has **Forget**, which removes it at once with any session summary that repeats it. **Forget everything** at the end of the fold asks first, then deletes all notes and summaries, and cannot be undone. After either button, the nightly update does not read the messages sent before it. The fold tells the student that Administrators can read the notes and that the messages themselves are kept for 90 days.
+
+When an account is taken off **AI Mentor for these accounts**, or no longer holds the student role or a Students record, its notes and summaries are deleted at the next nightly run. The help under that field says so.
+
+Export, erasure, deleting an account and uninstalling:
+
+- WordPress's personal data export lists an **AI Mentor memory** group: the four lists, how many notes were forgotten (never their text) and the daily summaries.
+- WordPress's personal data erasure deletes all of a student's notes and summaries.
+- Deleting the student's WordPress account deletes them.
+- Uninstalling the plugin deletes the table that holds them, with the key used for the fingerprints.
+- Export, erasure, the daily deletion, deleting an account and the student's two buttons work whatever **Remember earlier sessions** is set to.
 
 Limits and rules:
 
 - Nobody logged out can ask.
 - The whole site sends at most 300 questions a day to the provider.
-- Since 1.123.101 a question counts against both limits once it is sent to the provider. Past a limit, people get the passages that match their question, without a written answer.
+- Since 1.123.109 a question counts against the limits before it is sent to the provider, and a question that never reached the provider counts nothing. Past a limit, people get the passages that match their question, without a written answer.
 - The hourly limit counts each clock hour and the daily limit each day, both in UTC.
+
+#### Questions in the last 7 days
+
+Since 1.123.110 this card counts how each question ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Nothing found in the guides**, **Failed after it was sent**, **Failed before it was sent**, **Past the hourly limit**, **Past a person's daily limit**, **Past the site's daily limit** and **Asked while another was being answered**. The counts hold no question or answer. The site keeps 14 days, and uninstalling deletes them.
+
+#### AI Mentor messages in the last 7 days
+
+Since 1.123.111 this card counts how each AI Mentor message ended on each of the last seven days, in UTC: **Answered**, **Answered without a source**, **Ran out of time or calls**, **A model call failed**, **Sent while another was being answered**, **Past a student's daily limit**, **Past the site's daily limit** and **Place given back**. A place given back is also counted under how its message ended. The counts hold no message or reply. The site keeps 14 days, and uninstalling deletes them.
 
 #### How answers are produced
 
@@ -772,6 +835,7 @@ It is kept up to date whether Need help? is on or off, since Claude's **Search t
 - Saving one of the six pages reads that page again, at the end of the save. Each release republishes the guides, which is such a save. A page unpublished, moved off its address or deleted for good leaves the index at once.
 - A release that changes the plugin's version schedules one rebuild of everything.
 - Every day the handbook is read again, with any of the six pages changed since it was indexed. A failed read of the handbook keeps what the index holds, and so does a page it sends without its ID, its address, its date or its text. One read takes up to 100 pages: if the handbook ever holds more, the pages read are written and none is removed.
+- Since 1.123.110 one read takes at most 4 MB. A bigger answer is not read, and **Sources** says *The handbook's answer was larger than 4 MB, so it was not read.*
 - Only one of these writes the index at a time.
 
 From the command line:

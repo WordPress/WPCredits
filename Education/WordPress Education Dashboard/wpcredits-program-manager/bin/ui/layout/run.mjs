@@ -13,8 +13,10 @@
 //
 // --census <file> also writes the census: for every case and window, every gap between two neighbouring blocks
 // and every edge off its container's, as JSON rows (censusRows, below). It changes nothing in what the run prints
-// or fails on. No site is touched: the page is a file under the temporary folder. Playwright is
-// WPCPM_PLAYWRIGHT, or the release script's copy under the home folder.
+// or fails on. No site is touched: the page is a file under the temporary folder, and an address in a case that is
+// not a file (a site icon, a logo, a picture) is refused before it is asked for (refuseNetwork, below); the run
+// names what it refused in a line of its notes, and fails on none of it. Playwright is WPCPM_PLAYWRIGHT, or the
+// release script's copy under the home folder.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -106,16 +108,44 @@ export function windowsFor(w) {
 	return [{ label: '', win: w + 32 <= 782 ? w + 32 : w + 128 }];
 }
 
+/** What a page of the harness may load: a file of this machine, and what the page carries in itself. */
+const LOCAL = ['file:', 'data:', 'blob:', 'about:'];
+
+/**
+ * Tells a browser to ask nothing of the network: in every context it opens from here on, and so in every tab of
+ * `browser.newPage()` (which opens a context of its own), a request for an address that is not a file is stopped
+ * before it is sent. Answers the list of the addresses refused, each once, which fills as the pages ask. A kept
+ * case is a dashboard's own markup and may name a site icon, a logo or a picture: refused, a picture is as it is on
+ * a machine with no network (one that takes itself off the page when it does not load does so). A route a tab sets
+ * for itself is asked first, so a check may still answer an address it expects.
+ */
+export function refuseNetwork(browser) {
+	const refused = [];
+	const open = browser.newContext.bind(browser);
+	browser.newContext = async options => {
+		const context = await open(options);
+		await context.route(url => !LOCAL.includes(url.protocol), route => {
+			const address = route.request().url();
+			if (!refused.includes(address)) refused.push(address);
+			return route.abort();
+		});
+		return context;
+	};
+	return refused;
+}
+
 async function launch() {
 	const PLAYWRIGHT = process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs');
 	const { chromium } = await import(pathToFileURL(PLAYWRIGHT).href);
-	return chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+	const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
+	return { browser, refused: refuseNetwork(browser) };
 }
 
 /**
  * Measures cases ({ name, html, surface }) at each width: one page per surface and width (a page has one body), and
  * one window per width. Throws when a sheet is missing, when there is no case, or when a case's container did not
- * get its width. Answers { results, notes }.
+ * get its width. Answers { results, notes, refused }: `refused` is the addresses the pages asked for that are not
+ * files (refuseNetwork()), which the last note names when there are any.
  */
 export async function measureCases(cases, widths, { off = false, extraCss = '', ignore = [], pluginDir, themeDir, fixtureDir } = {}) {
 	if (!cases.length) throw new Error('no case to measure');
@@ -136,7 +166,7 @@ export async function measureCases(cases, widths, { off = false, extraCss = '', 
 	}
 	const haveTheme = sheetsFor(opts).haveTheme;
 	const dir = mkdtempSync(join(tmpdir(), 'wpcpm-layout-'));
-	const browser = await launch();
+	const { browser, refused } = await launch();
 	const results = [];
 	try {
 		for (const w of widths) {
@@ -185,7 +215,8 @@ export async function measureCases(cases, widths, { off = false, extraCss = '', 
 		await browser.close();
 		rmSync(dir, { recursive: true, force: true });
 	}
-	return { results, notes };
+	if (refused.length) notes.push(`${refused.length} address${1 === refused.length ? ' that is not a file was' : 'es that are not files were'} refused, not asked of the network: ` + [...refused].sort().join(', '));
+	return { results, notes, refused };
 }
 
 /** The face Chrome actually drew the first text of the first case in. */

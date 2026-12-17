@@ -10,25 +10,33 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The answers of Claude access: Phase A's four (1.123.30), counts, institution names, stages and labels and
- * no person; and Phase B's lookups of people, which point to a person by record ID and never by name.
+ * The answers of Claude access: Phase A's four (1.123.30), counts, institution names, stages and labels,
+ * with an institution's talks, talks notes and sign-up answers, and the schools assigned to the asking
+ * account, since the design of 15 December 2026; and Phase B's lookups of people, which point to a person
+ * by record ID and never by name.
  *
  * Each builder reads what the plugin already keeps and the dashboards already show, through the reader the
  * dashboard itself uses, so Claude's number and the screen's cannot differ: the Programs and Sponsors cards,
  * the attention strip and the syncs' health, the Engagement tab's report, the institutions and roster
  * indexes, the sponsors store, the mentor application feed, the published outcome figures and the cards the
- * students sync keeps on the students' accounts. Nothing here calls Airtable, WordPress.org or any other
- * address. Every builder reads, except the two that write for the signed-in student and nobody else
- * (`student_message()` and `mentor_note()`), which hand the words to the student questions module. Every
- * answer says when its sources were read, so "as of" is always known.
+ * students sync keeps on the students' accounts, the Talks card with its notes, and the institution sign-up
+ * form's answers. Nothing here calls Airtable, WordPress.org or any other address. Every builder reads,
+ * except the two that write for the signed-in student and nobody else (`student_message()` and
+ * `mentor_note()`), which hand the words to the student questions module. Every answer says when its
+ * sources were read, so "as of" is always known.
+ *
+ * Those two are not registered as abilities: they need a signed-in student, and the MCP address lets in
+ * only Administrators (OWASP review of 27 November 2026, finding 5). They stay, with their schemas and
+ * tests, for a server a student can reach. Registering them again also means putting back the frame's
+ * handling of a write that 1.123.103 added to `WPCPM_Abilities`: a permission check for a student, the
+ * module's refusals passed on by `answer()`, and a log row with no input.
  *
  * A builder returns what `WPCPM_Abilities::answer()` takes: `answer`, the array the caller gets, and
  * `records`, the record ID of every record-shaped row the answer carries and nothing else (never a name,
- * never a stage). The two writing builders return the module's `WP_Error` when its rule refuses the account,
- * which `answer()` turns into one of its known refusal sentences; every other builder never returns an
- * error: nothing found is an answer with an empty list, and input it cannot read is ignored as if it were absent, since core's schema check has
- * already refused malformed input before the build runs. A reader that throws is `answer()`'s to turn into
- * its one fixed sentence.
+ * never a stage). The two writing builders return the module's `WP_Error` when its rule refuses the account;
+ * every other builder never returns an error: nothing found is an answer with an empty list, and input it
+ * cannot read is ignored as if it were absent, since core's schema check has already refused malformed input
+ * before the build runs. A reader that throws is `answer()`'s to turn into its one fixed sentence.
  *
  * A lookup of the mentor applications (`applications()`) points to an applicant by the application's
  * reference and gives five of the closed answers the form keeps (country, the teacher question, languages,
@@ -40,20 +48,30 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Three rules hold for every field, and the tests pin each:
  *
- * - **No person.** An institution's contact, the person who accepted its agreement, an account that acts for
- *   it, a student, a mentor, a sponsor's contact and the words of a sync's error never leave: the answers
- *   count them, leave them out or, in a lookup of people, give their record IDs (the product owner's
- *   decision of 25 October 2026). No code here so much as names a field that holds a person, but one
- *   method, `people_matching()`, which reads the address key and the username of a roster row to compare
- *   them with what was asked and gives back record IDs. A lookup of a mentor (`mentor()`) hands what was
+ * - **No person, but in written text.** An institution's contact, the person who accepted its agreement, an
+ *   account that acts for it, a student, a mentor, a sponsor's contact and the words of a sync's error never
+ *   leave: the answers count them, leave them out or, in a lookup of people, give their record IDs (the
+ *   product owner's decision of 25 October 2026). A talks note, a next step and a permitted sign-up answer
+ *   are given as written, with email addresses and phone numbers hidden (`masked()`), so a name written in
+ *   one goes out (the product owner, 15 December 2026); the sign-up form's contact and signer fields never
+ *   do. No code here so much as names a field that holds a person, but one method,
+ *   `people_matching()`, which reads the address key and the username of a roster row to compare them with
+ *   what was asked and gives back record IDs. A lookup of a mentor (`mentor()`) hands what was
  *   asked to the command's own lookup of an account and reads of the account its Mentors record ID, its
  *   list of students and when it was written, of each student the record ID, status, hours, start and
  *   whether past, and of the mentor's row of the Engagement report its flags and two times.
  * - **Typed text is cleaned.** Every string a person or a sync wrote (an institution's name, a stage, a
- *   country, a city, a track or tier label) goes through `WPCPM_Abilities::text()`, so it is one line of at
- *   most 120 characters without control or zero-width characters.
+ *   country, a city, a track or tier label, a next step, a talks note or a sign-up answer) goes through
+ *   `WPCPM_Abilities::text()` before masking and cutting where applicable, so it is one line without
+ *   control or zero-width characters, at most 120 characters except next steps (200), talks notes and
+ *   sign-up answers (1,500) and guide passages (600).
  * - **Times are ISO 8601 in UTC,** or null when the source has never been read, through
  *   `WPCPM_Abilities::time()`.
+ *
+ * The three lookups give each person or school the address of its page on the site, as an Administrator
+ * opens it: a Student Report Card, a Mentor Report Card, an institution's page on the Institution Dashboard.
+ * Each is the page's permalink with an account's ID or a record ID, made by the page's own helper where it
+ * has one, never from text in a record, so it is no typed text; it is null where there is no page to open.
  *
  * A map whose keys are data (the tracks by label, the institutions by stage, the sponsors by tier) is built
  * with `map()`, so an empty one is `{}` in the JSON and never `[]`, which a client checking the answer
@@ -77,6 +95,9 @@ class WPCPM_Ability_Answers {
 
 	/** The most institutions one lookup returns. */
 	const MATCHES_MAX = 5;
+
+	/** The stage of a record marked Spam, as `WPCPM_Institutions::STAGE_SPAM` names it (kept here, the module can be off). */
+	const SPAM_STAGE = 'SPAM';
 
 	/** The fewest characters of a name a lookup searches for. */
 	const NAME_MIN = 3;
@@ -176,7 +197,8 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * `wpcpm/post-student-message`: send the signed-in student's question to their mentor.
+	 * `wpcpm/post-student-message`: send the signed-in student's question to their mentor. Not registered
+	 * now (see the class comment).
 	 *
 	 * It acts for the signed-in account and for nobody else: the module decides whether that account may send
 	 * (`WPCPM_Student_Questions::mentor_of()`) and refuses with its own error, which comes back as it is. A
@@ -225,6 +247,7 @@ class WPCPM_Ability_Answers {
 
 	/**
 	 * `wpcpm/add-mentor-note`: write a note for the signed-in student's mentor, as Need help? notes are written.
+	 * Not registered now (see the class comment).
 	 *
 	 * As `student_message()`: the signed-in account only, the module's refusal unchanged, a limit or a repeat an
 	 * answer, and no name, address or text in what goes out.
@@ -505,16 +528,473 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
+	 * Clean without cutting, then hide addresses, whole number runs and their extensions.
+	 * Unsigned runs need eight digits, signed runs seven; calendar parts can keep an unsigned run.
+	 * Callers cut the result to their field's limit.
+	 *
+	 * @param string $text The original text.
+	 * @return string The cleaned, masked text, uncut.
+	 */
+	public static function masked( $text ) {
+		$text = is_string( $text ) ? str_replace( "\u{E000}", '', $text ) : '';
+		$text = WPCPM_Abilities::text( $text, PHP_INT_MAX );
+
+		$spans = self::mask_addresses( $text );
+		$unit  = '(?:' . self::mask_plus() . '|%[0-9A-Fa-f]{2}|&(?:\#[0-9]+|\#[xX][0-9A-Fa-f]+|[A-Za-z]+);|[^\p{L}\p{Nd}@\x{FF20}])';
+		$hour  = '\p{Nd}{1,2}(?:[hH]\p{Nd}{0,2}|[aApP][mM])(?![\p{L}\p{Nd}])';
+		// Tokenize once: encoded bytes and references are units, never decimal groups.
+		preg_match_all( '~(?<![\p{L}\p{Nd}])rec[A-Za-z0-9]{14}(?![\p{L}\p{Nd}])|' . $hour . '|\p{Nd}++|' . $unit . '|.~u', $text, $found, PREG_OFFSET_CAPTURE );
+		$tokens = $found[0];
+		$count  = count( $tokens );
+		for ( $i = 0; $i < $count; ++$i ) {
+			if ( ! preg_match( '/^\p{Nd}/u', $tokens[ $i ][0] ) ) {
+				continue;
+			}
+			$first = $i;
+			$last  = $i;
+			while ( $last + 1 < $count ) {
+				$next  = $last + 1;
+				$units = 0;
+				while ( $next < $count && $units < 8 && preg_match( '~^' . $unit . '$~uD', $tokens[ $next ][0] ) ) {
+					++$next;
+					++$units;
+				}
+				if ( $next >= $count || ! preg_match( '/^\p{Nd}/u', $tokens[ $next ][0] ) ) {
+					break;
+				}
+				$last = $next;
+			}
+			$i = $last;
+			// Include signs and opening brackets at the start, marks and closing brackets at the end.
+			while ( $first > 0 ) {
+				// An encoded Unicode bracket can span up to four byte tokens.
+				$limit = min( 4, $first );
+				for ( $size = 1; $size <= $limit; ++$size ) {
+					$prefix = implode( '', array_column( array_slice( $tokens, $first - $size, $size ), 0 ) );
+					if ( self::mask_prefix_unit( $prefix ) ) {
+						$first -= $size;
+						continue 2;
+					}
+				}
+				break;
+			}
+			while ( $first < $last && ( ' ' === $tokens[ $first ][0] || '%20' === $tokens[ $first ][0] ) ) {
+				++$first;
+			}
+			while ( $last + 1 < $count && preg_match( '~^(?:[\p{M}\p{Pe}}>\x{00BB}]|%29|%5[Dd])$~uD', $tokens[ $last + 1 ][0] ) ) {
+				++$last;
+			}
+			$start = $tokens[ $first ][1];
+			$end   = $tokens[ $last ][1] + strlen( $tokens[ $last ][0] );
+			if ( self::mask_run( substr( $text, $start, $end - $start ) ) === '[phone hidden]' ) {
+				$spans[] = array( $start, $end, '[phone hidden]' );
+			}
+		}
+		$text = self::mask_spans( $text, $spans );
+		return self::mask_extensions( $text, $unit );
+	}
+
+	/**
+	 * Find addresses without changing the text seen by the run scanner.
+	 *
+	 * @param string $text Cleaned text.
+	 * @return array Start, end and kind for each address.
+	 */
+	private static function mask_addresses( $text ) {
+		if ( ! preg_match( '~[@\x{FF20}]|%40|%2540|&#0*64;|&#[xX]0*40;|&commat;|(?i:at)~u', $text ) ) {
+			return array();
+		}
+		$label     = '[\p{L}\p{M}\p{Nd}](?:[\p{L}\p{M}\p{Nd}\p{Pd}\x{2212}]*[\p{L}\p{M}\p{Nd}])?';
+		$at_form   = '(?:\[ *(?:at|[@\x{FF20}]) *\]|\( *(?:at|[@\x{FF20}]) *\)|\{ *(?:at|[@\x{FF20}]) *\}|< *(?:at|[@\x{FF20}]) *>)';
+		$at        = '(?:[@\x{FF20}]|%40|%2540|&#0*64;|&#[xX]0*40;|&commat;|(?i:' . $at_form . '))';
+		$dot_plain = '(?:[.\x{FF0E}]|%2[Ee]|%252[Ee]|&#0*46;|&#[xX]0*2[Ee];|&period;)';
+		$dot_brack = '(?i:\[ *(?:dot|[.\x{FF0E}]) *\]|\( *(?:dot|[.\x{FF0E}]) *\)|\{ *(?:dot|[.\x{FF0E}]) *\}|< *(?:dot|[.\x{FF0E}]) *>)';
+		$space     = '(?: |%20)?';
+		$chars     = '[\p{L}\p{M}\p{Nd}._%+=?\x{27}\x{60}!#$&*/^{|}~\p{Pd}\x{2212}\x{FF0B}]';
+		$quoted    = '(?:"{2,3}(?:\\\\.|[^"\\\\])*+"{2,3}|"(?:\\\\.|""|[^"\\\\])*+"+|\x{201C}(?:\\\\.|\x{201D}\x{201D}|[^\x{201D}\\\\])*+\x{201D}|\x{201E}(?:\\\\.|\x{201D}\x{201D}|[^\x{201D}\\\\])*+\x{201D}|\x{201E}(?:\\\\.|\x{201C}\x{201C}|[^\x{201C}\\\\])*+\x{201C})';
+		$local     = '(?:' . $quoted . '|(?:(?!' . $at . '|%20)' . $chars . '|(?!' . $at . ')\([^()]*\))++)';
+		$domain    = '(?:\[[\p{L}\p{Nd}:.]+\]|' . $label . ' ?(?:' . $dot_plain . '|' . $dot_brack . ') ?' . $label . '(?: ?(?:' . $dot_plain . '|' . $dot_brack . ' ?)' . $label . ')*+)';
+		// Keep URL query keys outside an address, including keys with dots or brackets.
+		$query   = '(?:https?://[^ ?]*\?|[?&])[\p{L}\p{Nd}_.\[\]-]+=';
+		$pattern = '~' . $query . '(*SKIP)(*F)|(?i:mailto:)?' . str_replace( '~', '\\~', $local ) . $space . $at . $space . $domain . '~u';
+		preg_match_all( $pattern, $text, $found, PREG_OFFSET_CAPTURE );
+		$spans = array();
+		foreach ( $found[0] as $address ) {
+			$spans[] = array( $address[1], $address[1] + strlen( $address[0] ), '[email hidden]' );
+		}
+		return $spans;
+	}
+
+	/**
+	 * Merge intersecting spans. A run wholly within an address adds no marker.
+	 *
+	 * @param string $text  Cleaned text.
+	 * @param array  $spans Independently found spans.
+	 * @return string
+	 */
+	private static function mask_spans( $text, $spans ) {
+		usort(
+			$spans,
+			static function ( $a, $b ) {
+				return $a[0] <=> $b[0] ? $a[0] <=> $b[0] : $b[1] <=> $a[1];
+			}
+		);
+		$groups = array();
+		foreach ( $spans as $span ) {
+			$index = count( $groups ) - 1;
+			if ( $index < 0 || $span[0] >= $groups[ $index ][1] ) {
+				$groups[] = array( $span[0], $span[1], array( $span ) );
+			} else {
+				$groups[ $index ][1]   = max( $groups[ $index ][1], $span[1] );
+				$groups[ $index ][2][] = $span;
+			}
+		}
+		$output = '';
+		$offset = 0;
+		foreach ( $groups as $group ) {
+			$markers = array();
+			foreach ( $group[2] as $span ) {
+				if ( '[phone hidden]' === $span[2] ) {
+					foreach ( $group[2] as $other ) {
+						if ( '[email hidden]' === $other[2] && $other[0] <= $span[0] && $other[1] >= $span[1] ) {
+							continue 2;
+						}
+					}
+				}
+				$markers[] = $span[2];
+			}
+			$output .= substr( $text, $offset, $group[0] - $offset ) . implode( ' ', array_unique( $markers ) );
+			$offset  = $group[1];
+		}
+		return $output . substr( $text, $offset );
+	}
+
+	/**
+	 * Hide a nearby extension after a hidden run, but never consume a calendar part.
+	 *
+	 * @param string $text Text with markers.
+	 * @param string $unit The number scanner's unit pattern.
+	 * @return string
+	 */
+	private static function mask_extensions( $text, $unit ) {
+		$word   = '[\p{L}\p{M}]{1,12}[.:=\p{Pd}\x{2212}]? *';
+		$number = '\p{Nd}{1,7}(?!\p{Nd})';
+		return (string) preg_replace_callback(
+			'~\[phone hidden\](' . $unit . '{0,24}?(?:' . $word . '){0,2}#? *)(' . $number . '(?:[\p{Pd}\x{2212}/,] *' . $number . ')*)(?![\p{Nd}:]|[./\p{Pd}\x{2212}]\p{Nd}|\. \p{Nd})([\p{Pe}}>\x{00BB}]?)~u',
+			static function ( $found ) {
+				if ( mb_strlen( $found[1], 'UTF-8' ) > 24 || self::mask_school_year_list( $found[2] ) || in_array( self::mask_part( $found[2] ), array( 'date', 'month year', 'colon time', 'academic year', 'school year' ), true ) ) {
+					return $found[0];
+				}
+				return '[phone hidden]';
+			},
+			$text
+		);
+	}
+
+	/**
+	 * Plus aliases are atomic units, so an encoding never divides a number run.
+	 *
+	 * @return string Regex for literal, referenced and percent-encoded plus signs.
+	 */
+	private static function mask_plus() {
+		return '(?:[+\x{FF0B}\x{FE62}\x{207A}]|(?i:%252B|%2B|%EF%BC%8B|%EF%B9%A2|%E2%81%BA|&plus;|&#0*(?:43|8314|65122|65291);|&#x0*(?:2b|207a|fe62|ff0b);))';
+	}
+
+	/**
+	 * Whether a token or encoded code point may precede the first phone digit.
+	 *
+	 * @param string $unit One literal or encoded unit.
+	 * @return bool
+	 */
+	private static function mask_prefix_unit( $unit ) {
+		if ( preg_match( '~^' . self::mask_plus() . '$~uD', $unit ) ) {
+			return true;
+		}
+		$decoded = html_entity_decode( rawurldecode( $unit ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		return 1 === preg_match( '~^[ \p{Ps}{<\x{00AB}]$~uD', $decoded );
+	}
+
+	/**
+	 * Recognize a leading plus or international 00 prefix, including encoded opening brackets.
+	 * The 00 prefix needs another digit; midnight with colons is not a sign.
+	 *
+	 * @param string $part A run or one of its parts.
+	 * @return bool
+	 */
+	private static function mask_has_sign( $part ) {
+		$part = preg_replace( '~' . self::mask_plus() . '~u', '+', $part );
+		$part = preg_replace_callback(
+			'~(?:%[0-9A-Fa-f]{2})+|&(?:\#[0-9]+|\#[xX][0-9A-Fa-f]+|[A-Za-z]+);~',
+			static function ( $found ) {
+				$decoded = html_entity_decode( rawurldecode( $found[0] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				return preg_match( '~^[ \p{Ps}{<\x{00AB}]+$~uD', $decoded ) ? $decoded : $found[0];
+			},
+			$part
+		);
+		if ( ! preg_match( '~^[\p{Ps}{<\x{00AB} ]*(?:\+|(\p{Nd}{2})(?=\p{Nd}))~u', $part, $found ) ) {
+			return false;
+		}
+		return ! isset( $found[1] ) || 0 === self::mask_decimal( $found[1] );
+	}
+
+	/**
+	 * Protect complete chains and comma lists even when the general parser calls them years.
+	 *
+	 * @param string $part Candidate extension number or list.
+	 * @return bool
+	 */
+	private static function mask_school_year_list( $part ) {
+		$atom = '\p{Nd}{4}[/\p{Pd}\x{2212}]\p{Nd}{4}';
+		if ( ! preg_match( '~^' . $atom . '(?:[/\p{Pd}\x{2212},] *' . $atom . ')*$~uD', $part ) ) {
+			return false;
+		}
+		preg_match_all( '~' . $atom . '~u', $part, $years );
+		foreach ( $years[0] as $year ) {
+			if ( ! self::mask_school_year( $year ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Judge every part of a number run together. Encoding units do not contribute digits.
+	 *
+	 * @param string $run A whole run.
+	 * @return string The run or its marker.
+	 */
+	private static function mask_run( $run ) {
+		$signed = self::mask_has_sign( $run );
+		$plain  = preg_replace( '~' . self::mask_plus() . '|%[0-9A-Fa-f]{2}|&(?:\#[0-9]+|\#[xX][0-9A-Fa-f]+|[A-Za-z]+);~u', '', $run );
+		if ( preg_match_all( '/\p{Nd}/u', $plain ) < ( $signed ? 7 : 8 ) ) {
+			return $run;
+		}
+		// Signs at the start never turn a phone into a date, even with a space after the sign.
+		if ( $signed ) {
+			return '[phone hidden]';
+		}
+		// Dot-space dates and fractional colon times contain part boundaries of their own.
+		$protected = preg_replace_callback(
+			'~(?<!\p{Nd})(?:\p{Nd}{1,4}\. \p{Nd}{1,2}\. \p{Nd}{1,4}|\p{Nd}{1,2}:\p{Nd}{2}:\p{Nd}{2},\p{Nd}+)(?!\p{Nd})~u',
+			static function ( $found ) {
+				return self::mask_kind( $found[0] ) ? str_replace( array( '. ', ',' ), array( '.', '.' ), $found[0] ) : $found[0];
+			},
+			$run
+		);
+		if ( self::mask_parts_stay( $protected ) ) {
+			return $run;
+		}
+		$joined = preg_replace( '~ +([/\p{Pd}\x{2212}]) +~u', '$1', $protected );
+		if ( $joined !== $protected && self::mask_parts_stay( $joined ) ) {
+			return $run;
+		}
+		return '[phone hidden]';
+	}
+
+	/**
+	 * Split a run into parts on spaces, brackets, commas and semicolons and apply the stay rule.
+	 *
+	 * @param string $text Run text with dot-space dates and fractional commas protected.
+	 * @return bool True when every part is recognized and the stay rule holds.
+	 */
+	private static function mask_parts_stay( $text ) {
+		$text  = preg_replace( '~' . self::mask_plus() . '~u', '+', $text );
+		$parts = preg_split( '/[ \p{Ps}\p{Pe}{}<>\x{00AB}\x{00BB},;\x{055D}\x{060C}\x{07F8}\x{1363}\x{1802}\x{1808}\x{2E32}\x{2E34}\x{2E41}\x{2E49}\x{2E4C}\x{A4FE}\x{A60D}\x{A6F5}\x{FE10}\x{FE11}\x{FE50}\x{FE51}\x{FF0C}\x{FF64}\x{3001}\x{FF1B}\x{061B}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY );
+		$kinds = array();
+		$year  = false;
+		foreach ( $parts as $part ) {
+			if ( self::mask_has_sign( $part ) ) {
+				return false;
+			}
+			if ( ! preg_match( '/\p{Nd}/u', $part ) ) {
+				continue;
+			}
+			$part = preg_replace( '~^[./\p{Pd}\x{2212}]+|[./\p{Pd}\x{2212}]+$~u', '', $part );
+			$kind = self::mask_part( $part );
+			if ( ! $kind ) {
+				return false;
+			}
+			$kinds[] = $kind;
+			$year    = $year || 'colon time' === $kind || (bool) preg_match( '/(?<!\p{Nd})\p{Nd}{4}(?!\p{Nd})/u', $part );
+		}
+		return count( $kinds ) <= 1 || $year;
+	}
+
+	/**
+	 * Recognize an atom or a chain whose joiner never occurs inside its members.
+	 * Recursive members allow chains of chains, keeping one kind throughout.
+	 *
+	 * @param string $part  One piece between part boundaries.
+	 * @param int    $depth Current recursion depth for chained parts.
+	 * @return string The kind, or an empty string.
+	 */
+	private static function mask_part( $part, $depth = 0 ) {
+		if ( preg_match( '~[^\p{Nd}:. ,/\p{Pd}\x{2212}+\x{FF0B}%2bBhHamMpP]~u', $part ) ) {
+			return '';
+		}
+		$kind = self::mask_kind( $part );
+		if ( $kind ) {
+			return $kind;
+		}
+		if ( $depth >= 3 ) {
+			return '';
+		}
+		preg_match_all( '~[/\p{Pd}\x{2212}]~u', $part, $joiners );
+		foreach ( array_unique( $joiners[0] ) as $joiner ) {
+			$atoms = explode( $joiner, $part );
+			$kind  = self::mask_part( $atoms[0], $depth + 1 );
+			if ( ! $kind ) {
+				continue;
+			}
+			foreach ( array_slice( $atoms, 1 ) as $atom ) {
+				if ( self::mask_part( $atom, $depth + 1 ) !== $kind ) {
+					continue 2;
+				}
+			}
+			return $kind;
+		}
+		return '';
+	}
+
+	/**
+	 * Identify a complete date, month/year, year, academic year or time by digit values.
+	 *
+	 * @param string $part One complete calendar atom.
+	 * @return string The kind, or an empty string.
+	 */
+	private static function mask_kind( $part ) {
+		$part = preg_replace_callback(
+			'/\p{Nd}/u',
+			static function ( $found ) {
+				return (string) self::mask_decimal( $found[0] );
+			},
+			$part
+		);
+		if ( self::mask_school_year( $part ) ) {
+			return 'school year';
+		}
+		$dash = '[\p{Pd}\x{2212}]';
+		$sign = '(?:[+\x{FF0B}]|%2[Bb]|' . $dash . ')';
+		if ( preg_match( '~^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:[.,][0-9]+)?)?(?:' . $sign . '([0-9]{2}):?([0-9]{2}))?$~uD', $part, $m ) ) {
+			return (int) $m[1] <= 24 && (int) $m[2] <= 59 && ( empty( $m[3] ) || (int) $m[3] <= 59 ) && ( empty( $m[4] ) || ( (int) $m[4] <= 24 && (int) $m[5] <= 59 ) ) ? 'colon time' : '';
+		}
+		if ( preg_match( '~^([0-9]{2})\.([0-9]{2})(?:\.(00))?$~D', $part, $m ) && (int) $m[1] <= 24 && (int) $m[2] <= 59 && 0 === (int) $m[2] % 5 ) {
+			return 'dotted time';
+		}
+		if ( preg_match( '~^([0-9]{1,2})h([0-9]{2})?$~iD', $part, $m ) && (int) $m[1] <= 24 && ( ! isset( $m[2] ) || (int) $m[2] <= 59 ) ) {
+			return 'hour';
+		}
+		if ( preg_match( '~^([0-9]{1,2})(?:am|pm)$~iD', $part, $m ) && (int) $m[1] >= 1 && (int) $m[1] <= 12 ) {
+			return 'hour';
+		}
+		if ( preg_match( '/^(19[0-9]{2}|20[0-9]{2})$/D', $part ) ) {
+			return 'year';
+		}
+		if ( preg_match( '~^(19[0-9]{2}|20[0-9]{2})[/\p{Pd}\x{2212}]([0-9]{2})$~uD', $part, $m ) && ( (int) $m[1] + 1 ) % 100 === (int) $m[2] ) {
+			return 'academic year';
+		}
+		if ( preg_match( '~^([0-9]{1,4})(\. |[./\p{Pd}\x{2212}])([0-9]{1,2})\2([0-9]{1,4})$~uD', $part, $m ) ) {
+			$pairs = array();
+			if ( 4 === strlen( $m[1] ) && (int) $m[1] >= 1900 && (int) $m[1] <= 2099 ) {
+				$pairs[] = array( $m[3], $m[4] );
+			}
+			if ( ( 4 === strlen( $m[4] ) && (int) $m[4] >= 1900 && (int) $m[4] <= 2099 ) || 2 === strlen( $m[4] ) ) {
+				$pairs[] = array( $m[1], $m[3] );
+			}
+			foreach ( $pairs as $pair ) {
+				if ( strlen( $pair[0] ) <= 2 && strlen( $pair[1] ) <= 2 && (int) $pair[0] >= 1 && (int) $pair[1] >= 1 && ( ( (int) $pair[0] <= 12 && (int) $pair[1] <= 31 ) || ( (int) $pair[0] <= 31 && (int) $pair[1] <= 12 ) ) ) {
+					return 'date';
+				}
+			}
+		}
+		if ( preg_match( '~^([0-9]{1,2})' . $dash . '([0-9]{1,2})([./\p{Pd}\x{2212}])([0-9]{1,2})\3(19[0-9]{2}|20[0-9]{2})$~uD', $part, $m ) ) {
+			return (int) $m[1] >= 1 && (int) $m[1] <= 31 && (int) $m[2] >= 1 && (int) $m[2] <= 31 && (int) $m[4] >= 1 && (int) $m[4] <= 12 ? 'date' : '';
+		}
+		if ( preg_match( '~^((?:19|20)[0-9]{2}([./\p{Pd}\x{2212}])[0-9]{1,2}\2)([0-9]{1,2})(/|' . $dash . ')([0-9]{1,2})$~uD', $part, $m ) && $m[4] !== $m[2] ) {
+			return self::mask_kind( $m[1] . $m[3] ) && self::mask_kind( $m[1] . $m[5] ) ? 'date' : '';
+		}
+		if ( preg_match( '~^(19[0-9]{2}|20[0-9]{2})[./\p{Pd}\x{2212}]([0-9]{1,2})$~uD', $part, $m ) || preg_match( '~^([0-9]{1,2})[./\p{Pd}\x{2212}](19[0-9]{2}|20[0-9]{2})$~uD', $part, $m ) ) {
+			$month = strlen( $m[1] ) <= 2 ? (int) $m[1] : (int) $m[2];
+			return $month >= 1 && $month <= 12 ? 'month year' : '';
+		}
+		return '';
+	}
+
+	/**
+	 * Whether a part is a school year written with both years in full, the second one year after the first
+	 * (`2025/2026`, `2025-2026`).
+	 *
+	 * @param string $part One part of a run.
+	 * @return bool
+	 */
+	private static function mask_school_year( $part ) {
+		if ( ! preg_match( '~^(\p{Nd}{4})[/\p{Pd}\x{2212}](\p{Nd}{4})$~uD', $part, $m ) ) {
+			return false;
+		}
+		$first  = self::mask_decimal( $m[1] );
+		$second = self::mask_decimal( $m[2] );
+		return $first >= 1900 && $first <= 2098 && $second === $first + 1;
+	}
+
+	/**
+	 * Read decimal digits by value on PHP installations with or without intl.
+	 *
+	 * @param string $digits Decimal digits of any script.
+	 * @return int
+	 */
+	private static function mask_decimal( $digits ) {
+		$value = 0;
+		foreach ( preg_split( '//u', $digits, -1, PREG_SPLIT_NO_EMPTY ) as $digit ) {
+			if ( class_exists( 'IntlChar' ) ) {
+				$number = IntlChar::charDigitValue( $digit );
+			} else {
+				$bytes = array_values( unpack( 'C*', $digit ) );
+				$point = $bytes[0];
+				if ( count( $bytes ) > 1 ) {
+					$point &= 0x7f >> count( $bytes );
+					foreach ( array_slice( $bytes, 1 ) as $byte ) {
+						$point = ( $point << 6 ) | ( $byte & 0x3f );
+					}
+				}
+				$number = 0;
+				// Decimal zeroes, including supplementary-plane and mathematical digit blocks.
+				foreach ( array( 0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50, 0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40, 0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066, 0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950, 0x11c50, 0x11d50, 0x11da0, 0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec, 0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0 ) as $zero ) {
+					if ( $point >= $zero && $point <= $zero + 9 ) {
+						$number = $point - $zero;
+						break;
+					}
+				}
+			}
+			$value = $value * 10 + $number;
+		}
+		return $value;
+	}
+
+	/**
 	 * `wpcpm/institution-summary`: one institution's pipeline stage, Collaboration Agreement, member count
-	 * and students per group.
+	 * and students per group, with its Talks card fields, newest talks notes and sign-up answers.
 	 *
 	 * Found by its record ID, or by three or more characters of its name (case-insensitive, in the name as
 	 * it is shown, cleaned). At most five come back, by name A to Z, and `more` says there were others. An
 	 * institution is an organization, so its contact, the person who accepted its agreement and the accounts
 	 * that act for it are left out: the members are counted and never named. The students are counted per
-	 * group, for the semester asked for or for every semester. The records of the matches go to the log.
+	 * group, for the semester asked for or for every semester. Talks say whether the school is assigned
+	 * to you, another account or nobody, its masked next step, valid days, estimated students and notes
+	 * count. The newest ten notes follow the reader's date and post ID descending order, with a UTC time,
+	 * an author kind and text cleaned, then masked by `masked()`, then cut at 1,500 characters. A note's
+	 * names stay as written. Next steps follow the same order with a 200-character cut.
+	 * `notes_more` says there were more than ten. `application` gives the sign-up answers of the permitted
+	 * questions (`application_of()`). The records of the matches go to the log, which also counts the notes
+	 * returned, across all matches.
 	 * The answer says when each of its two sources was read: `read_at` is the roster's (the students per
 	 * group), `institutions_read_at` the institutions index's (the names, stages, places and agreements).
+	 *
+	 * Each match comes with `dashboard_url`, its page on the Institution Dashboard as an Administrator opens it
+	 * (`WPCPM_Institutions_Dashboard::view_url()` at the Overview, with the school's record ID): the address
+	 * the Administrator Dashboard and the Institutions screen link the school's name to. It is the site's own
+	 * address, null while the page is not published.
+	 *
+	 * A record marked Spam (`is_spam()`) is never a match, by record ID or by name.
 	 *
 	 * @param mixed $input `institution` (a record ID or part of a name) and `cohort` (`YYYY-H1` or
 	 *                     `YYYY-H2`, optional).
@@ -534,7 +1014,7 @@ class WPCPM_Ability_Answers {
 		if ( WPCPM_Mentors_Sync::is_record_id( $needle ) ) {
 			$row = WPCPM_Institutions_Index::row( $needle );
 
-			if ( is_array( $row ) ) {
+			if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) ) {
 				$found[] = array(
 					'id'   => $needle,
 					'name' => WPCPM_Abilities::text( isset( $row['name'] ) ? $row['name'] : '' ),
@@ -545,7 +1025,7 @@ class WPCPM_Ability_Answers {
 			foreach ( WPCPM_Institutions_Index::rows() as $id => $row ) {
 				$name = WPCPM_Abilities::text( is_array( $row ) && isset( $row['name'] ) ? $row['name'] : '' );
 
-				if ( is_array( $row ) && false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $name, $needle, 0, 'UTF-8' ) : stripos( $name, $needle ) ) ) {
+				if ( is_array( $row ) && ! self::is_spam( isset( $row['stage'] ) ? $row['stage'] : '' ) && false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $name, $needle, 0, 'UTF-8' ) : stripos( $name, $needle ) ) ) {
 					$found[] = array(
 						'id'   => (string) $id,
 						'name' => $name,
@@ -590,14 +1070,32 @@ class WPCPM_Ability_Answers {
 				$country = WPCPM_Abilities::text( isset( $row['country'] ) ? $row['country'] : '' );
 			}
 
+			$facts    = WPCPM_Institution_Talks::facts( $match['id'] );
+			$facts    = is_array( $facts ) ? $facts : array();
+			$assigned = isset( $facts['assigned'] ) ? (int) $facts['assigned'] : 0;
+			$estimate = isset( $facts['estimated_students'] ) ? (string) $facts['estimated_students'] : '';
+			$all      = WPCPM_Institution_Talk_Notes::for_key( $match['id'] );
+			$notes    = array();
+
+			foreach ( array_slice( $all, 0, 10 ) as $note ) {
+				$text    = WPCPM_Abilities::text( self::masked( $note['text'] ), PHP_INT_MAX );
+				$date    = '' !== trim( $note['date'] ) ? strtotime( $note['date'] . ' UTC' ) : false;
+				$notes[] = array(
+					'date' => WPCPM_Abilities::time( $date ),
+					'by'   => (int) get_post_meta( $note['id'], WPCPM_Institution_Talk_Notes::META_AUTHOR, true ) > 0 ? 'administrator' : 'import',
+					'text' => WPCPM_Abilities::text( $text, 1500 ),
+					'cut'  => mb_strlen( $text, 'UTF-8' ) > 1500,
+				);
+			}
+
 			$matches[] = array(
-				'record_id' => $match['id'],
-				'name'      => $match['name'],
-				'test'      => isset( $tests[ $match['id'] ] ),
-				'stage'     => self::stage( isset( $row['stage'] ) ? $row['stage'] : '' ),
-				'country'   => $country,
-				'city'      => WPCPM_Abilities::text( isset( $row['city'] ) ? $row['city'] : '' ),
-				'agreement' => array(
+				'record_id'     => $match['id'],
+				'name'          => $match['name'],
+				'test'          => isset( $tests[ $match['id'] ] ),
+				'stage'         => self::stage( isset( $row['stage'] ) ? $row['stage'] : '' ),
+				'country'       => $country,
+				'city'          => WPCPM_Abilities::text( isset( $row['city'] ) ? $row['city'] : '' ),
+				'agreement'     => array(
 					'status'       => WPCPM_Abilities::text( isset( $agreement['status'] ) ? $agreement['status'] : '' ),
 					'kind'         => WPCPM_Abilities::text( isset( $agreement['kind'] ) ? $agreement['kind'] : '' ),
 					'submitted_on' => WPCPM_Abilities::text( isset( $agreement['submitted_on'] ) ? $agreement['submitted_on'] : '' ),
@@ -605,8 +1103,23 @@ class WPCPM_Ability_Answers {
 					'signed_on'    => WPCPM_Abilities::text( isset( $agreement['signed_on'] ) ? $agreement['signed_on'] : '' ),
 					'has_document' => ! empty( $agreement['has_document'] ),
 				),
-				'members'   => count( (array) WPCPM_Institution_Members::members_of( $match['id'] ) ),
-				'students'  => $students,
+				'members'       => count( (array) WPCPM_Institution_Members::members_of( $match['id'] ) ),
+				'students'      => $students,
+				'talks'         => array(
+					'assigned'           => 0 < $assigned ? ( get_current_user_id() === $assigned ? 'you' : 'another' ) : 'nobody',
+					'next_step'          => WPCPM_Abilities::text( self::masked( isset( $facts['next_step'] ) ? $facts['next_step'] : '' ), 200 ),
+					'follow_up'          => self::day( isset( $facts['follow_up'] ) ? $facts['follow_up'] : '' ),
+					'last_contact'       => self::day( isset( $facts['last_contact'] ) ? $facts['last_contact'] : '' ),
+					'first_students'     => self::day( isset( $facts['first_students'] ) ? $facts['first_students'] : '' ),
+					'estimated_students' => ctype_digit( $estimate ) ? (int) $estimate : null,
+					'notes_total'        => count( $all ),
+				),
+				'notes'         => $notes,
+				'notes_more'    => count( $all ) > 10,
+				'application'   => self::application_of( $match['id'] ),
+				// The school's page as an Administrator opens it, the address its name links to on the
+				// Administrator Dashboard and the Institutions screen.
+				'dashboard_url' => self::address( WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_OVERVIEW, $match['id'] ) ),
 			);
 
 			$records[] = $match['id'];
@@ -620,6 +1133,186 @@ class WPCPM_Ability_Answers {
 				'institutions_read_at' => WPCPM_Abilities::time( WPCPM_Institutions_Index::read()['read'] ),
 			),
 			'records' => $records,
+		);
+	}
+
+	/**
+	 * The institution's sign-up answers, in the form's order with its labels. Only the eight listed
+	 * questions leave. The newest linked application, excluding trash, takes precedence even when empty;
+	 * without one, only four imported meanings are read. Cleaning precedes the Unicode address and phone
+	 * masking rules of `masked()`, followed by the 1,500-character cut.
+	 *
+	 * @param string $record_id The institution's record ID.
+	 * @return array[]|null Question and answer pairs, or null when none has an answer.
+	 */
+	public static function application_of( $record_id ) {
+		if ( ! WPCPM_Mentors_Sync::is_record_id( $record_id ) ) {
+			return null;
+		}
+
+		$posts = get_posts(
+			array(
+				'post_type'   => WPCPM_Institution_Application::POST_TYPE,
+				'post_status' => 'any',
+				'numberposts' => 20,
+				'orderby'     => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'meta_query'  => array(
+					array(
+						'key'   => WPCPM_Institution_Application::META_RECORD,
+						'value' => $record_id,
+					),
+				),
+			)
+		);
+		// Meta comparisons in the database ignore case; record IDs do not.
+		$posts    = array_values(
+			array_filter(
+				$posts,
+				static function ( $post ) use ( $record_id ) {
+					return get_post_meta( $post->ID, WPCPM_Institution_Application::META_RECORD, true ) === $record_id;
+				}
+			)
+		);
+		$fields   = array();
+		$site     = array();
+		$imported = array();
+
+		if ( empty( $posts ) ) {
+			$facts    = WPCPM_Institution_Talks::facts( $record_id );
+			$imported = isset( $facts['application_answers'] ) && is_array( $facts['application_answers'] ) ? $facts['application_answers'] : array();
+		} else {
+			$fields = WPCPM_Institutions::application_fields( $posts[0] );
+			$site   = WPCPM_Institution_Application::site_answers( (int) $posts[0]->ID );
+		}
+
+		// Keys name the only form fields permitted; values name their imported equivalents, if any.
+		$allowed = array(
+			'Department'                           => 'department',
+			'How do your internships or practices typically work?' => 'internships',
+			'Comments'                             => '',
+			'Estimated number of students who may be interested' => '',
+			'student_languages'                    => '',
+			'Why are you interested in offering WordPress Credits to your students?' => 'why',
+			'Anything else you’d like us to know?' => 'anything_else',
+			'credits_page'                         => '',
+		);
+		$answers = array();
+
+		foreach ( WPCPM_Institution_Application::fields() as $key => $spec ) {
+			if ( ! array_key_exists( $key, $allowed ) ) {
+				continue;
+			}
+
+			if ( empty( $posts ) ) {
+				$value = '' !== $allowed[ $key ] && isset( $imported[ $allowed[ $key ] ] ) ? $imported[ $allowed[ $key ] ] : '';
+			} else {
+				$source = ! empty( $spec['site'] ) ? $site : $fields;
+				$value  = isset( $source[ $key ] ) ? $source[ $key ] : '';
+			}
+
+			$value = is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value;
+			$value = WPCPM_Abilities::text( self::masked( $value ), 1500 );
+
+			if ( '' !== $value ) {
+				$answers[] = array(
+					'question' => $spec['label'],
+					'answer'   => $value,
+				);
+			}
+		}
+
+		return empty( $answers ) ? null : $answers;
+	}
+
+	/**
+	 * `wpcpm/assigned-institutions`: the asking account's institutions, 25 a page, ordered by the
+	 * Talks reader's follow-up comparator, then record ID A to Z for ties. Pages accept positive whole
+	 * integers, strings or floats; anything else uses page one. Next steps are cleaned, masked by
+	 * `masked()` and then cut at 200 characters. Open leads are counted only. The newest note's UTC day
+	 * and note count accompany each row; note text and sign-up answers belong to `institutions()`. A record
+	 * marked Spam (`is_spam()`) is never listed.
+	 *
+	 * @param mixed $input Optional page, a whole number from one.
+	 * @return array `answer` and `records` (only the listed institutions' record IDs).
+	 */
+	public static function assigned( $input = null ) {
+		$input = is_array( $input ) ? $input : array();
+		$page  = isset( $input['page'] ) ? $input['page'] : 1;
+		$whole = is_int( $page ) || ( is_string( $page ) && 1 === preg_match( '/^[0-9]+$/D', $page ) ) || ( is_float( $page ) && is_finite( $page ) && floor( $page ) === $page );
+		$page  = $whole && $page >= 1 ? (int) min( $page, 1000000 ) : 1;
+		$user  = get_current_user_id();
+		$found = array();
+		$leads = 0;
+
+		foreach ( WPCPM_Institution_Talks::all_facts() as $record_id => $facts ) {
+			// No account is no one's: a school assigned to nobody holds 0, so a call without one lists nothing.
+			if ( 0 >= $user || (int) $facts['assigned'] !== $user ) {
+				continue;
+			}
+
+			// A record marked Spam is not a school: never listed, and as a lead never counted.
+			if ( self::is_spam( isset( $facts['stage'] ) ? $facts['stage'] : '' ) ) {
+				continue;
+			}
+
+			if ( ! empty( $facts['lead'] ) ) {
+				if ( empty( $facts['closed'] ) ) {
+					++$leads;
+				}
+				continue;
+			}
+
+			$found[ $record_id ] = $facts;
+		}
+
+		uksort(
+			$found,
+			static function ( $a, $b ) use ( $found ) {
+				$order = WPCPM_Institution_Talks::by_follow_up( $found[ $a ], $found[ $b ] );
+				return 0 !== $order ? $order : strcmp( (string) $a, (string) $b );
+			}
+		);
+		$total = count( $found );
+		$pages = max( 1, (int) ceil( $total / 25 ) );
+		$found = $page > $pages ? array() : array_slice( $found, ( $page - 1 ) * 25, 25, true );
+		$tests = array_flip( WPCPM_Test_Institutions::test_ids() );
+		$rows  = array();
+
+		foreach ( $found as $record_id => $facts ) {
+			$notes    = WPCPM_Institution_Talk_Notes::for_key( $record_id );
+			$country  = WPCPM_Abilities::text( isset( $facts['country_name'] ) ? $facts['country_name'] : '' );
+			$estimate = isset( $facts['estimated_students'] ) ? (string) $facts['estimated_students'] : '';
+			$rows[]   = array(
+				'record_id'          => (string) $record_id,
+				'name'               => WPCPM_Abilities::text( $facts['name'] ),
+				'test'               => isset( $tests[ $record_id ] ),
+				'stage'              => self::stage( $facts['stage'] ),
+				'country'            => '' !== $country ? $country : WPCPM_Abilities::text( isset( $facts['country'] ) ? $facts['country'] : '' ),
+				'city'               => WPCPM_Abilities::text( $facts['city'] ),
+				'next_step'          => WPCPM_Abilities::text( self::masked( $facts['next_step'] ), 200 ),
+				'follow_up'          => self::day( $facts['follow_up'] ),
+				'last_contact'       => self::day( $facts['last_contact'] ),
+				'first_students'     => self::day( $facts['first_students'] ),
+				'estimated_students' => ctype_digit( $estimate ) ? (int) $estimate : null,
+				'notes_total'        => count( $notes ),
+				'newest_note_on'     => empty( $notes ) ? null : self::day( substr( $notes[0]['date'], 0, 10 ) ),
+				'dashboard_url'      => self::address( WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_OVERVIEW, $record_id ) ),
+			);
+		}
+
+		return array(
+			'answer'  => array(
+				'institutions'         => $rows,
+				'total'                => $total,
+				'page'                 => $page,
+				'pages'                => $pages,
+				'leads_assigned'       => $leads,
+				'institutions_read_at' => WPCPM_Abilities::time( WPCPM_Institutions_Index::read()['read'] ),
+			),
+			'records' => array_column( $rows, 'record_id' ),
 		);
 	}
 
@@ -657,6 +1350,10 @@ class WPCPM_Ability_Answers {
 	 * `people_matching()`, only to compare them with what was asked, and it gives back record IDs. The
 	 * records of the tracks go to the log, and the log keeps the input, which is the Administrator's own
 	 * words for whom they looked up.
+	 *
+	 * Each person comes with `report_card_url`, the address of their Student Report Card as an Administrator
+	 * opens it (`student_card()`), for the one account their listed tracks name; null when they name none, or
+	 * more than one. It is the site's own address and holds the account's ID, never a name.
 	 *
 	 * @param mixed $input `who` (an email address, a WordPress.org username or profile address, a Students
 	 *                     record ID or part of a name) and `institution` (a record ID or part of a name,
@@ -715,9 +1412,10 @@ class WPCPM_Ability_Answers {
 		$records = array();
 
 		foreach ( array_slice( $people, 0, WPCPM_Abilities::PEOPLE_MAX ) as $person ) {
-			$rows    = array();
-			$tracks  = array();
-			$account = false;
+			$rows     = array();
+			$tracks   = array();
+			$account  = false;
+			$accounts = array();
 
 			foreach ( $person['ids'] as $record ) {
 				$rows[ $record ] = $pool[ $record ]['row'];
@@ -728,6 +1426,10 @@ class WPCPM_Ability_Answers {
 			foreach ( $rows as $record => $row ) {
 				$tracks[] = self::track( $record, $row, $pool[ $record ]['institution'], isset( $mentors[ $record ] ) ? $mentors[ $record ] : null );
 				$account  = $account || ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 );
+
+				if ( isset( $row['user_id'] ) && (int) $row['user_id'] > 0 ) {
+					$accounts[ (int) $row['user_id'] ] = true;
+				}
 			}
 
 			// Earliest start first, a track with no start last, then by record ID.
@@ -746,9 +1448,11 @@ class WPCPM_Ability_Answers {
 				}
 			);
 
+			// One card per account: a person whose rows name two accounts has none the answer can point to.
 			$listed[] = array(
-				'has_account' => $account,
-				'tracks'      => $tracks,
+				'has_account'     => $account,
+				'tracks'          => $tracks,
+				'report_card_url' => 1 === count( $accounts ) ? self::student_card( array_key_first( $accounts ) ) : null,
 			);
 			$records  = array_merge( $records, array_column( $tracks, 'record_id' ) );
 		}
@@ -793,6 +1497,11 @@ class WPCPM_Ability_Answers {
 	 * handle, a website or an accessibility answer. The records of the mentor and the students go to the log,
 	 * and the log keeps the input, which is the Administrator's own words for whom they looked up.
 	 *
+	 * The mentor comes with `report_card_url`, their Mentor Report Card as an Administrator opens it
+	 * (`mentor_card()`), and each student with theirs, the Student Report Card of the account the student's
+	 * track names (`student_card()`), null when no track can be told. Both are the site's own addresses and
+	 * hold an account's ID, never a name.
+	 *
 	 * @param mixed $input `mentor`, a Mentors record ID, a login, an email address or a WordPress.org profile
 	 *                     address.
 	 * @return array `answer` and `records` (the mentor's record ID, when they have one, and the Students
@@ -830,7 +1539,7 @@ class WPCPM_Ability_Answers {
 		}
 
 		$record = get_user_meta( $user->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true );
-		$record = is_scalar( $record ) && WPCPM_Mentors_Sync::is_record_id( $record ) ? trim( (string) $record ) : null;
+		$record = is_scalar( $record ) && WPCPM_People_Keys::is_mentor_key( trim( (string) $record ) ) ? trim( (string) $record ) : null;
 
 		// The page lists the current students, then the past ones, each in the order the sync keeps.
 		$mentees  = array_values( array_filter( WPCPM_Mentors_Dashboard::get_mentees( $user->ID ), 'is_array' ) );
@@ -842,7 +1551,7 @@ class WPCPM_Ability_Answers {
 			foreach ( $mentees as $mentee ) {
 				$id = isset( $mentee['record_id'] ) && is_scalar( $mentee['record_id'] ) ? trim( (string) $mentee['record_id'] ) : '';
 
-				if ( ! empty( $mentee['is_past'] ) !== $past || ! WPCPM_Mentors_Sync::is_record_id( $id ) || isset( $seen[ $id ] ) ) {
+				if ( ! empty( $mentee['is_past'] ) !== $past || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $id ) ) || isset( $seen[ $id ] ) ) {
 					continue;
 				}
 
@@ -850,11 +1559,13 @@ class WPCPM_Ability_Answers {
 				$listed[]    = $mentee;
 				$students[]  = array(
 					// The Students Reports record for now; the Students record ID of its track below.
-					'record_id' => $id,
-					'status'    => WPCPM_Abilities::text( isset( $mentee['status'] ) ? $mentee['status'] : '' ),
+					'record_id'       => $id,
+					'status'          => WPCPM_Abilities::text( isset( $mentee['status'] ) ? $mentee['status'] : '' ),
 					// Filled in below, once the list is cut.
-					'hours'     => null,
-					'start'     => self::day( isset( $mentee['start'] ) ? $mentee['start'] : '' ),
+					'hours'           => null,
+					'start'           => self::day( isset( $mentee['start'] ) ? $mentee['start'] : '' ),
+					// Filled in below, with the track.
+					'report_card_url' => null,
 				);
 			}
 		}
@@ -883,8 +1594,13 @@ class WPCPM_Ability_Answers {
 			}
 		}
 
+		// The Student Report Card is the one of the account that track names, as find-student gives it for the
+		// person, so one student has one address in both answers.
 		foreach ( $students as $n => $student ) {
-			$students[ $n ]['record_id'] = self::track_of_report( self::tracks_holding( $student['record_id'], $tracks ), $tracks );
+			$track = self::track_of_report( self::tracks_holding( $student['record_id'], $tracks ), $tracks );
+
+			$students[ $n ]['record_id']       = $track;
+			$students[ $n ]['report_card_url'] = null !== $track && isset( $tracks[ $track ]['user_id'] ) ? self::student_card( $tracks[ $track ]['user_id'] ) : null;
 		}
 
 		$named = array_values( array_unique( array_filter( array_column( $students, 'record_id' ) ) ) );
@@ -893,11 +1609,12 @@ class WPCPM_Ability_Answers {
 			'answer'  => array(
 				'found'    => true,
 				'mentor'   => array(
-					'record_id'    => $record,
-					'active'       => ! empty( $row['active'] ),
-					'view'         => self::mentor_view( $row ),
-					'last_sign_in' => self::date_of( isset( $row['last_sign_in'] ) ? $row['last_sign_in'] : 0 ),
-					'last_visit'   => self::date_of( isset( $row['last_visit'] ) ? $row['last_visit'] : 0 ),
+					'record_id'       => $record,
+					'active'          => ! empty( $row['active'] ),
+					'view'            => self::mentor_view( $row ),
+					'last_sign_in'    => self::date_of( isset( $row['last_sign_in'] ) ? $row['last_sign_in'] : 0 ),
+					'last_visit'      => self::date_of( isset( $row['last_visit'] ) ? $row['last_visit'] : 0 ),
+					'report_card_url' => self::mentor_card( $user ),
 				),
 				'students' => $students,
 				'more'     => $more,
@@ -976,7 +1693,7 @@ class WPCPM_Ability_Answers {
 		$teams     = self::names( WPCPM_Mentor_Application_Form::teams() );
 
 		// The list is oldest first; the newest received is listed first.
-		foreach ( array_reverse( WPCPM_Mentor_Application::applications( $states ) ) as $post ) {
+		foreach ( array_reverse( WPCPM_Mentor_Application::listed( $states ) ) as $post ) {
 			$state = WPCPM_Mentor_Application::state_of( $post );
 
 			if ( ! in_array( $state, $states, true ) ) {
@@ -1112,14 +1829,24 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * The account a mentor is asked for by: the one that holds a Mentors record ID, else the one
-	 * `wp wpcredits mentor` finds.
+	 * The account a mentor is asked for by: the one that holds a mentor key (a Mentors record ID, or a key
+	 * the site made with `mnt`), else the one `wp wpcredits mentor` finds. In site mode a key is found by the record:
+	 * the account of the live mentor record that holds it, or none.
 	 *
 	 * @param string $who A Mentors record ID, a login, an email address or a WordPress.org profile address.
 	 * @return WP_User|null
 	 */
 	private static function mentor_account( $who ) {
-		if ( WPCPM_Mentors_Sync::is_record_id( $who ) ) {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && WPCPM_People_Keys::is_mentor_key( trim( (string) $who ) ) ) {
+			// The account of the live mentor record that holds the key, with no stamp asked.
+			$mentor = WPCPM_People::mentor( trim( (string) $who ) );
+			$id     = null !== $mentor ? (int) $mentor['user_id'] : 0;
+			$user   = $id > 0 ? get_user_by( 'id', $id ) : false;
+
+			return $user instanceof WP_User ? $user : null;
+		}
+
+		if ( WPCPM_People_Keys::is_mentor_key( trim( (string) $who ) ) ) {
 			// A flat list of IDs, read through `id_of()`, as every other lookup of an account by its record
 			// does: on this site the rows arrive as `stdClass`.
 			$found = get_users(
@@ -1168,6 +1895,62 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
+	 * The address of a student's Student Report Card as an Administrator opens it, or null when there is none.
+	 *
+	 * The page's own helper builds it (`WPCPM_Students_Dashboard::card_url()`): for a reader who manages the
+	 * program, the page with `wpcpm_student_view` set to the account, the address the Administrator Dashboard's
+	 * names open. It is null when there is no account, while the page is not published (the helper would give
+	 * the front page), and when the page would not show the account, which it shows only to an account that
+	 * has a Student Report Card (`WPCPM_Students_Dashboard::card_gate()`, the page's own question).
+	 *
+	 * @param mixed $account The student's account ID; 0 for none.
+	 * @return string|null
+	 */
+	private static function student_card( $account ) {
+		$account = is_numeric( $account ) ? (int) $account : 0;
+
+		if ( $account <= 0 || '' === (string) WPCPM_Students_Dashboard::page_url() || ! WPCPM_Students_Dashboard::card_gate( 'S4', $account ) ) {
+			return null;
+		}
+
+		return self::address( WPCPM_Students_Dashboard::card_url( $account ) );
+	}
+
+	/**
+	 * The address of a mentor's Mentor Report Card as an Administrator opens it, or null when there is none.
+	 *
+	 * The page with `wpcpm_mentor` set to the account: the argument the page reads for a reader who manages
+	 * the program, and the address the Engagement tab's View page link opens. The page has no helper of its own
+	 * for it, so it is made as that link makes it, on the page's permalink. It is null while the page is not
+	 * published, and when the page would not show the account, which it shows only to a mentor
+	 * (`WPCPM_Mentors_Dashboard::mentor_gate()`, the page's own question).
+	 *
+	 * @param WP_User $user The mentor's account.
+	 * @return string|null
+	 */
+	private static function mentor_card( WP_User $user ) {
+		$page = (string) WPCPM_Mentors_Dashboard::page_url();
+
+		if ( '' === $page || ! WPCPM_Mentors_Dashboard::mentor_gate( 'M8', $user ) ) {
+			return null;
+		}
+
+		return self::address( add_query_arg( 'wpcpm_mentor', (int) $user->ID, $page ) );
+	}
+
+	/**
+	 * An address of the site's own, as an answer gives it: null for none.
+	 *
+	 * @param mixed $url What a page's helper gave: an address, or '' while the page has none.
+	 * @return string|null
+	 */
+	private static function address( $url ) {
+		$url = is_string( $url ) ? trim( $url ) : '';
+
+		return '' !== $url ? $url : null;
+	}
+
+	/**
 	 * A time the Engagement tab recorded, as the day it fell on in UTC, or null when there is none.
 	 *
 	 * @param mixed $unix Unix time, a number or text; zero, below zero and anything else is never.
@@ -1212,7 +1995,7 @@ class WPCPM_Ability_Answers {
 		}
 
 		$add = static function ( $row, $institution ) use ( &$pool ) {
-			if ( ! is_array( $row ) || ! isset( $row['record_id'] ) || ! WPCPM_Mentors_Sync::is_record_id( $row['record_id'] ) ) {
+			if ( ! is_array( $row ) || ! isset( $row['record_id'] ) || ! is_scalar( $row['record_id'] ) || ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $row['record_id'] ) ) ) {
 				return;
 			}
 
@@ -1269,7 +2052,7 @@ class WPCPM_Ability_Answers {
 		$raw   = trim( (string) $who );
 		$words = WPCPM_Abilities::text( $who );
 		$email = 1 === preg_match( '/^[^@\s]+@[^@\s]+$/D', $raw ) ? strtolower( $raw ) : '';
-		$id    = '' === $email && WPCPM_Mentors_Sync::is_record_id( $raw ) ? $raw : '';
+		$id    = '' === $email && WPCPM_People_Keys::is_enrollment_key( trim( (string) $raw ) ) ? $raw : '';
 		$other = '' === $email && '' === $id;
 		$user  = $other && 0 === preg_match( '/\s/u', $raw ) ? WPCPM_Mentors_Sync::typed_username( $raw ) : '';
 		$words = $other && mb_strlen( $words, 'UTF-8' ) >= self::NAME_MIN ? $words : '';
@@ -1370,7 +2153,7 @@ class WPCPM_Ability_Answers {
 		foreach ( $accounts as $account => $tracks ) {
 			$card = get_user_meta( $account, WPCPM_Students_Sync::META_MENTOR, true );
 
-			if ( ! is_array( $card ) || ! isset( $card['record_id'] ) || ! WPCPM_Mentors_Sync::is_record_id( $card['record_id'] ) ) {
+			if ( ! is_array( $card ) || ! isset( $card['record_id'] ) || ! is_scalar( $card['record_id'] ) || ! WPCPM_People_Keys::is_mentor_key( trim( (string) $card['record_id'] ) ) ) {
 				continue;
 			}
 
@@ -1394,7 +2177,8 @@ class WPCPM_Ability_Answers {
 	 * The tracks that hold a Students Reports record: the rows whose `reports` list it.
 	 *
 	 * The sync joins a report to every Students row of its address, so more than one track can hold it.
-	 * What a record that is no record ID is held by is nothing.
+	 * What is no enrollment key (a Students Reports record ID, or a key the site made with `enr`) is held by
+	 * nothing.
 	 *
 	 * @param string  $report The Students Reports record ID.
 	 * @param array[] $rows   Students record ID => roster row.
@@ -1403,7 +2187,7 @@ class WPCPM_Ability_Answers {
 	private static function tracks_holding( $report, array $rows ) {
 		$holding = array();
 
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $report ) ) {
+		if ( ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $report ) ) ) {
 			return $holding;
 		}
 
@@ -1507,7 +2291,7 @@ class WPCPM_Ability_Answers {
 	}
 
 	/**
-	 * A day as a roster row holds it, when it is one: `Y-m-d`, a date that exists, or null.
+	 * A day as a roster row or Talks card holds it, when it is one: `Y-m-d`, a date that exists, or null.
 	 *
 	 * @param mixed $value The value.
 	 * @return string|null
@@ -1527,6 +2311,18 @@ class WPCPM_Ability_Answers {
 	 */
 	private static function holds( $text, $words ) {
 		return false !== ( function_exists( 'mb_stripos' ) ? mb_stripos( $text, $words, 0, 'UTF-8' ) : stripos( $text, $words ) );
+	}
+
+	/**
+	 * Whether a school's record is marked Spam (`SPAM_STAGE`), its stage trimmed as the Pipeline
+	 * tab trims it, so "SPAM " is Spam too. Neither school question returns one (owner, 16 December 2026): it is not a
+	 * school, and what was typed into it, a stranger's name or a long number included, stays on the site.
+	 *
+	 * @param mixed $stage The stage as the record holds it.
+	 * @return bool
+	 */
+	private static function is_spam( $stage ) {
+		return self::SPAM_STAGE === trim( (string) $stage );
 	}
 
 	/**
@@ -1574,6 +2370,22 @@ class WPCPM_Ability_Answers {
 	 * @return array|null The schema, or null for an ability that takes no input.
 	 */
 	public static function input_schema( $method ) {
+		if ( 'assigned' === $method ) {
+			return array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'page' => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'default'     => 1,
+						'description' => __( 'The page to read, from one; 25 assigned institutions per page.', 'wpcredits-program-manager' ),
+					),
+				),
+				'additionalProperties' => false,
+				'default'              => array(),
+			);
+		}
+
 		if ( 'engagement' === $method ) {
 			return array(
 				'type'                 => 'object',
@@ -1726,6 +2538,9 @@ class WPCPM_Ability_Answers {
 
 			case 'engagement':
 				return self::engagement_schema();
+
+			case 'assigned':
+				return self::assigned_schema();
 
 			case 'institutions':
 				return self::institutions_schema();
@@ -1924,17 +2739,17 @@ class WPCPM_Ability_Answers {
 					'description' => __( 'The institutions found, by name A to Z; at most five. Empty when none was found.', 'wpcredits-program-manager' ),
 					'items'       => self::object(
 						array(
-							'record_id' => self::text_of( __( 'The institution\'s record ID.', 'wpcredits-program-manager' ) ),
-							'name'      => self::text_of( __( 'The institution\'s name.', 'wpcredits-program-manager' ) ),
-							'test'      => array(
+							'record_id'     => self::text_of( __( 'The institution\'s record ID.', 'wpcredits-program-manager' ) ),
+							'name'          => self::text_of( __( 'The institution\'s name.', 'wpcredits-program-manager' ) ),
+							'test'          => array(
 								'type'        => 'boolean',
 								'description' => __( 'True for a test institution, whose name starts with the word TEST: it is left out of every count the site gives.', 'wpcredits-program-manager' ),
 							),
 							/* translators: "No stage" is a value of the answer, which stays in English: keep it as it is. */
-							'stage'     => self::text_of( __( 'Its pipeline stage; "No stage" when it has none.', 'wpcredits-program-manager' ) ),
-							'country'   => self::text_of( __( 'Its country\'s name; empty when none is recorded.', 'wpcredits-program-manager' ) ),
-							'city'      => self::text_of( __( 'Its city; empty when none is recorded.', 'wpcredits-program-manager' ) ),
-							'agreement' => self::object(
+							'stage'         => self::text_of( __( 'Its pipeline stage; "No stage" when it has none.', 'wpcredits-program-manager' ) ),
+							'country'       => self::text_of( __( 'Its country\'s name; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+							'city'          => self::text_of( __( 'Its city; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+							'agreement'     => self::object(
 								array(
 									'status'       => self::text_of( __( 'The Collaboration Agreement\'s status; empty when there is none.', 'wpcredits-program-manager' ) ),
 									'kind'         => self::text_of( __( 'The kind of agreement; empty when there is none.', 'wpcredits-program-manager' ) ),
@@ -1947,8 +2762,61 @@ class WPCPM_Ability_Answers {
 									),
 								)
 							),
-							'members'   => self::integer( __( 'How many accounts act for the institution. None is named.', 'wpcredits-program-manager' ) ),
-							'students'  => self::object( $students, null, __( 'Its students per group, for the semester asked for or for every semester.', 'wpcredits-program-manager' ) ),
+							'members'       => self::integer( __( 'How many accounts act for the institution. None is named.', 'wpcredits-program-manager' ) ),
+							'students'      => self::object( $students, null, __( 'Its students per group, for the semester asked for or for every semester.', 'wpcredits-program-manager' ) ),
+							'talks'         => self::object(
+								array(
+									'assigned'           => array(
+										'type'        => 'string',
+										'enum'        => array( 'you', 'another', 'nobody' ),
+										'description' => __( 'Whether the school is assigned to you, another account or nobody. No account is named.', 'wpcredits-program-manager' ),
+									),
+									'next_step'          => self::text_of( __( 'Its next step, with email addresses and phone numbers hidden, cleaned and cut at 200 characters; empty when none is recorded.', 'wpcredits-program-manager' ) ),
+									'follow_up'          => self::date_of_day( __( 'The follow-up day as Y-m-d; null when absent or invalid.', 'wpcredits-program-manager' ) ),
+									'last_contact'       => self::date_of_day( __( 'The last contact day as Y-m-d; null when absent or invalid.', 'wpcredits-program-manager' ) ),
+									'first_students'     => self::date_of_day( __( 'The day the first students begin as Y-m-d; null when absent or invalid.', 'wpcredits-program-manager' ) ),
+									'estimated_students' => array(
+										'type'        => array( 'integer', 'null' ),
+										'description' => __( 'Its estimated students as a whole number; null when absent or invalid.', 'wpcredits-program-manager' ),
+									),
+									'notes_total'        => self::integer( __( 'How many talks notes the school has, as the notes reader lists them.', 'wpcredits-program-manager' ) ),
+								)
+							),
+							'notes'         => array(
+								'type'        => 'array',
+								'maxItems'    => 10,
+								'description' => __( 'The newest ten talks notes, by date then post ID descending. Names in a note stay as written.', 'wpcredits-program-manager' ),
+								'items'       => self::object(
+									array(
+										'date' => self::when( __( 'When the note was written, ISO 8601 in UTC; null when its time is unavailable.', 'wpcredits-program-manager' ) ),
+										'by'   => array(
+											'type'        => 'string',
+											'enum'        => array( 'administrator', 'import' ),
+											'description' => __( 'The author kind: administrator for an account, import for author zero. Never a name.', 'wpcredits-program-manager' ),
+										),
+										'text' => self::text_of( __( 'The note with email addresses and phone numbers hidden, then cleaned and cut at 1,500 characters.', 'wpcredits-program-manager' ) ),
+										'cut'  => array(
+											'type'        => 'boolean',
+											'description' => __( 'True when the masked, cleaned note was longer than 1,500 characters.', 'wpcredits-program-manager' ),
+										),
+									)
+								),
+							),
+							'application'   => array(
+								'description' => __( 'The school\'s permitted sign-up answers, in form order; null when none is recorded.', 'wpcredits-program-manager' ),
+								'type'        => array( 'array', 'null' ),
+								'items'       => self::object(
+									array(
+										'question' => self::text_of( __( 'The sign-up form\'s own question label.', 'wpcredits-program-manager' ) ),
+										'answer'   => self::text_of( __( 'The answer with email addresses and phone numbers hidden, cleaned and cut at 1,500 characters.', 'wpcredits-program-manager' ) ),
+									)
+								),
+							),
+							'notes_more'    => array(
+								'type'        => 'boolean',
+								'description' => __( 'True when the school has more than ten talks notes.', 'wpcredits-program-manager' ),
+							),
+							'dashboard_url' => self::address_of( __( 'The address of the institution\'s page on the Institution Dashboard, as an Administrator opens it: the page the Administrator Dashboard and the Institutions screen link its name to. It is the site\'s own address, never text from a record. Null when the site has no published Institution Dashboard page.', 'wpcredits-program-manager' ) ),
 						)
 					),
 				),
@@ -1958,6 +2826,53 @@ class WPCPM_Ability_Answers {
 				),
 				'read_at'              => self::when( __( 'When the roster, where the students per group come from, was last read, ISO 8601 in UTC; null when it never was.', 'wpcredits-program-manager' ) ),
 				'institutions_read_at' => self::when( __( 'When the institutions, where the names, stages, places and agreements come from, were last read, ISO 8601 in UTC; null when they never were.', 'wpcredits-program-manager' ) ),
+			)
+		);
+	}
+
+	/**
+	 * The schema of `assigned()`, sharing the definitions of the summary's institution and Talks fields.
+	 *
+	 * @return array
+	 */
+	private static function assigned_schema() {
+		$summary = self::institutions_schema()['properties']['matches']['items']['properties'];
+		$row     = array();
+
+		foreach ( array( 'record_id', 'name', 'test', 'stage', 'country', 'city' ) as $key ) {
+			$row[ $key ] = $summary[ $key ];
+		}
+
+		foreach ( $summary['talks']['properties'] as $key => $schema ) {
+			if ( 'assigned' !== $key ) {
+				$row[ $key ] = $schema;
+			}
+		}
+
+		$row['newest_note_on'] = self::date_of_day( __( 'The UTC day of the newest talks note, as Y-m-d; null when there is none.', 'wpcredits-program-manager' ) );
+		$row['dashboard_url']  = $summary['dashboard_url'];
+
+		return self::object(
+			array(
+				'institutions'         => array(
+					'type'        => 'array',
+					'maxItems'    => 25,
+					'description' => __( 'The institutions assigned to you on this page, with the soonest follow-up first.', 'wpcredits-program-manager' ),
+					'items'       => self::object( $row ),
+				),
+				'total'                => self::integer( __( 'How many institutions are assigned to you across all pages.', 'wpcredits-program-manager' ) ),
+				'page'                 => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'The page returned, from one.', 'wpcredits-program-manager' ),
+				),
+				'pages'                => array(
+					'type'        => 'integer',
+					'minimum'     => 1,
+					'description' => __( 'How many pages of assigned institutions there are; at least one.', 'wpcredits-program-manager' ),
+				),
+				'leads_assigned'       => self::integer( __( 'How many open leads are assigned to you. They are counted, never listed.', 'wpcredits-program-manager' ) ),
+				'institutions_read_at' => self::when( __( 'When the institutions were last read, ISO 8601 in UTC; null when they never were.', 'wpcredits-program-manager' ) ),
 			)
 		);
 	}
@@ -2002,12 +2917,13 @@ class WPCPM_Ability_Answers {
 					'description' => __( 'The people found, at most ten: those found by their email address, username, profile address or record ID first, then those whose name holds the words, each with the most recent start first. Empty when none was found. No one is named: an Administrator puts the name to a track\'s record ID on the site, in the Student accounts list for a student with an account and in the Institution Dashboard roster of the track\'s institution for any student.', 'wpcredits-program-manager' ),
 					'items'       => self::object(
 						array(
-							'has_account' => self::described( array( 'type' => 'boolean' ), __( 'Whether the person has an account on this site.', 'wpcredits-program-manager' ) ),
-							'tracks'      => array(
+							'has_account'     => self::described( array( 'type' => 'boolean' ), __( 'Whether the person has an account on this site.', 'wpcredits-program-manager' ) ),
+							'tracks'          => array(
 								'type'        => 'array',
 								'description' => __( 'Every track the person holds, one per Students row, the earliest start first. A row marked Duplicated or SPAM is never one.', 'wpcredits-program-manager' ),
 								'items'       => $track,
 							),
+							'report_card_url' => self::address_of( __( 'The address of the student\'s Student Report Card, as an Administrator opens it. It is the site\'s own address, never text from a record. Null when the person has no account, when their tracks name more than one account, when the site has no published Student Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 						)
 					),
 				),
@@ -2025,17 +2941,18 @@ class WPCPM_Ability_Answers {
 	private static function mentor_schema() {
 		$mentor = self::object(
 			array(
-				'record_id'    => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it in the Mentor accounts list or on the Engagement tab (the Mentors screen) to find the mentor\'s account. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
-				'active'       => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Engagement tab counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
-				'view'         => self::described(
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The mentor\'s Mentors record ID. Search it in the Mentor accounts list or on the Engagement tab (the Mentors screen) to find the mentor\'s account. Null for an account that holds none, a mentor made by hand.', 'wpcredits-program-manager' ) ),
+				'active'          => self::described( array( 'type' => 'boolean' ), __( 'Whether the mentor is active, as the Engagement tab counts it: false for a mentor who stopped mentoring.', 'wpcredits-program-manager' ) ),
+				'view'            => self::described(
 					array(
 						'type' => 'string',
 						'enum' => array( 'all', 'active', 'students', 'never', 'quiet', 'idle', 'no-hours', 'staff' ),
 					),
 					__( 'The Engagement tab\'s view the mentor is filed under, one of `all`, `active`, `students`, `never`, `quiet`, `idle`, `no-hours` or `staff`: `staff` for an Administrator who mentors, else the first follow-up that holds the mentor (`never` with no sign-in on record, `quiet` for 30 days, `idle` with no program action, `no-hours` with students and no weekly hours), else `students` for a mentor with students now, `active`, and `all` for a mentor who stopped mentoring.', 'wpcredits-program-manager' )
 				),
-				'last_sign_in' => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
-				'last_visit'   => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),
+				'last_sign_in'    => self::date_of_day( __( 'The day of the mentor\'s last sign-in, as Y-m-d in UTC; null when no sign-in has been recorded for them since the site began keeping the record.', 'wpcredits-program-manager' ) ),
+				'last_visit'      => self::date_of_day( __( 'The day of the mentor\'s last visit to the site, as Y-m-d in UTC; null when they never visited.', 'wpcredits-program-manager' ) ),
+				'report_card_url' => self::address_of( __( 'The address of the mentor\'s Mentor Report Card, as an Administrator opens it. It is the site\'s own address, never text from a record. Null when the site has no published Mentor Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 			)
 		);
 
@@ -2044,10 +2961,11 @@ class WPCPM_Ability_Answers {
 
 		$student = self::object(
 			array(
-				'record_id' => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
-				'status'    => self::text_of( __( 'The track or the state the student is in, as the base spells it.', 'wpcredits-program-manager' ) ),
-				'hours'     => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the student, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
-				'start'     => self::date_of_day( __( 'The day the student started, as Y-m-d; null when the list has none.', 'wpcredits-program-manager' ) ),
+				'record_id'       => self::described( array( 'type' => array( 'string', 'null' ) ), __( 'The student\'s Students record ID, the one wpcpm/find-student gives for the track, so that the two answers can be matched: the track that holds the Students Reports row the Mentor Report Card lists the student by, or, when several do, the one of them whose row names a mentor if only one does. Null when the roster cannot tell: no track holds that row, or the roster has not been read. A student with two such rows on the list is listed once for each. An Administrator puts the name to it on the site: for a student with an account, search it in the Student accounts list of the Students screen; for any student, ask wpcpm/find-student for it, which gives the track\'s institution, and search it in that institution\'s roster on the Institution Dashboard.', 'wpcredits-program-manager' ) ),
+				'status'          => self::text_of( __( 'The track or the state the student is in, as the base spells it.', 'wpcredits-program-manager' ) ),
+				'hours'           => self::described( array( 'type' => array( 'number', 'null' ) ), __( 'The hours recorded for the student, a fraction for some; null when none are.', 'wpcredits-program-manager' ) ),
+				'start'           => self::date_of_day( __( 'The day the student started, as Y-m-d; null when the list has none.', 'wpcredits-program-manager' ) ),
+				'report_card_url' => self::address_of( __( 'The address of the student\'s Student Report Card, as an Administrator opens it: the card of the account that the track in record_id names. It is the site\'s own address, never text from a record. Null when record_id is null, when the track names no account, when the site has no published Student Report Card page, and when that page would not show the account.', 'wpcredits-program-manager' ) ),
 			)
 		);
 
@@ -2360,6 +3278,22 @@ class WPCPM_Ability_Answers {
 		}
 
 		return $schema;
+	}
+
+	/**
+	 * An address on this site: an absolute address, or null when there is no page to open.
+	 *
+	 * @param string $description Which page it opens, that it is the site's own address, and when it is null.
+	 * @return array
+	 */
+	private static function address_of( $description ) {
+		return self::described(
+			array(
+				'type'   => array( 'string', 'null' ),
+				'format' => 'uri',
+			),
+			$description
+		);
 	}
 
 	/**

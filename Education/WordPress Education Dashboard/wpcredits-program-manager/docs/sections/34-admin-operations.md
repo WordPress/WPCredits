@@ -127,6 +127,112 @@ After an institutions sync, the site posts on Slack for each institution newly a
 - A **Confirmed on** date over 30 days ago is recorded silently. An empty date is announced.
 - Test institutions are never announced or counted. A refused message is sent again next run.
 
+#### The site's own record of students and mentors
+
+Since 1.123.114 the site can begin keeping its own record of students and mentors, in the background, beside Airtable. It is the first step of moving the two off Airtable. It is a **fill**, run by the students sync and the mentors sync, and it is off until someone ticks **Fill the site's record from Airtable at each sync** at `Settings > Advanced`. See [[The Advanced tab]].
+
+- Until the move, a few places read this record and change nothing in it. Since 1.123.119 they are the **Students** and **Mentors** views and their cards, which are read only, the **Watch** card, WordPress's privacy tools and the program's figures. A student, a mentor and a school see the same pages and emails with the box ticked as with it unticked.
+- A fill reads the Students, Students Reports, Feedback and Mentors tables to the last row. It writes the record only for rows that changed since the last fill, and then compares the record with what the site shows today.
+- It sends no email, makes no account, changes no role and writes nothing to Airtable.
+- Each sync does its own work first, and the fill follows as a last step, **Filling the site's record**. The run stays running until the fill ends.
+- A table that is read short, or that fails, writes nothing.
+- A row that has gone from Airtable stays on the site's record. The fill never deletes. It lists the row under *Gone from Airtable*, and leaves it.
+- With the box ticked, a student's report images are fetched into the site. They appear in the Media Library as private items, as the images a student uploads on the Student Report Card do.
+- A certificate code the fill finds is kept sealed. Nothing here prints one.
+
+##### The Students and mentors move card
+
+On the **Watch** view of the Administrator Dashboard. It reads the report the last fill stored, and builds nothing. It adds nothing to the **Watch** menu's count.
+
+- The number beside the title is how many rows block the move. The words after it say how many rows block it and how many are good to know. With none blocking: "Nothing blocks the move."
+- Before any fill has finished, the words are "No fill has run yet.", and the body says how to run one.
+- A blocking row is a table row with four columns. **Case** says what is wrong in words. **Who** is the student's or mentor's address, printed and never a link. **Airtable rows** are the record IDs of the rows involved. **What to do** says how to put it right.
+- Put a blocking row right in Airtable, as **What to do** says. The next fill compares again. The row leaves the card when the next complete fill finds it right.
+- **Good to know** is a closed fold under the table, with the same four columns. Its rows do not block the move. One kind is *Gone from Airtable*: the row stays on the site.
+- Under **Counts**: the students, the enrollments by state, the mentors by state, and the files listed and stored.
+- Under the counts, the last fill's facts. When it finished, whether it was complete and which tables it read, and the error it ended with when it ended with one.
+- Each table shows its first 50 rows. A line under it says how many more `wp wpcredits people_parity` lists.
+- Since 1.123.119 the card also shows the freeze and each step of the switch as it is stamped, such as "Step 3, the emails marked as sent: done" with the time in UTC. While the record is frozen it says "The record is frozen for the move since" a time "until" another, and "The time was moved once." when it was.
+- Once the site keeps the record, **Good to know** can hold three more lists. **Welcomes that may be owed** lists students enrolled before the move with no mentor, who got no welcome: send it from the enrollment card if it is still owed. **Emails not recorded as sent** lists a student who left or graduated on the site whose email is not recorded as sent: check the **Log** in **Tools > Emails** first, and if it is not there, write to the student yourself with the words in **Tools > Emails** and copy the people the email copies. A student whose own certificate code differs from the track's keeps it, and the card says so.
+
+A fill that fails shows on this card, and not on the **Sync** tab. The sync's own run ends *done* all the same. Read the card's last lines when something looks wrong:
+
+- "The last fill was not complete: not every row of ... was read." The fill wrote nothing of what it could not read whole. The next complete fill of that group reads the rows again.
+- "The last fill was skipped: a fill was already running." Another fill held the lock. Nothing was written.
+- "The last fill ended with an error: ..." The sentence after it says why.
+- A row *Not compared yet* or *The last fill was not complete* in the table says the same of one group, until a complete fill of that group compares it.
+- The card shows the last fill that finished. While a fill is still running, the **Sync** tab shows its step, and the card still shows the one before, or "No fill has run yet."
+
+When a certificate code column was renamed in Airtable, the fill stops before it writes anything. The card says "A certificate code column read before is no longer in Airtable (...), so nothing was written.", with the column's name. Give the column its name back in Airtable. The next fill goes on. A column that is new does not stop a fill.
+
+##### The three commands
+
+All three print counts, and never a name, an address or a record ID. None sends an email, makes an account or writes to Airtable.
+
+- `wp wpcredits people_fill` runs both fills, students and mentors, to the end in one go, builds the report and prints the counts: the rows read from each table, the students, the enrollments and the mentor records by state, what was written and what was unchanged, the rows that block the move and the rows good to know, the files listed and stored, the certificate codes sealed and held, and the time taken. It runs whether or not the box is ticked. It lists the files of the Students Reports rows and fetches none. It refuses while another fill is running: "A fill is running. Wait until it finishes, then run the command again." A fill that did not complete prints only the rows read and the time, then the error.
+- `wp wpcredits people_fill --remove=<key>` takes one record off the site's record, by its key, which the card's **Airtable rows** column gives for a *Two records for one enrollment* row. Without `--yes` it says what would be removed, and removes nothing. With `--yes` the record is marked removed. Nothing is deleted. Run with `--user`, the account must be an Administrator's.
+- `wp wpcredits people_parity` prints the report the last fill stored, with the rows that block the move first, then those that are good to know, then every difference. `--counts` prints the counts alone. It builds nothing and writes nothing. With no report stored it says so.
+- `wp wpcredits people_import` reads the same four tables and plans what the record does not carry yet: a mentor application for each mentor at *Vetted - positive* who has none on the site. It asks for no fill, and prints counts only.
+
+`wp wpcredits people_import` in this release:
+
+- Since 1.123.119 a run that writes works on the live site as on a copy, until the site keeps the record. Once the site keeps the record it is refused with "The site keeps the students' and mentors' record now, so the import writes nothing. To read the record comments once more, use --comments-only." The applications it writes wait: no queue, feed, checker or lapse reaches them until the switch, whatever **Make mentors from applications** says. From the switch they show in the **Selected (course pending)** view, and the days they lapse after are counted from the switch.
+- A run that writes needs a fill complete within the last 30 minutes. Without `--yes` it prints what it would write and stops.
+- `--save=<file>` keeps what was read, as a file, for a rehearsal on a copy. The file holds personal data. Put it in a folder of your own that exists, outside the plugin's folder, WordPress's folder, the content and uploads folders and every repository. A folder inside a git work tree is refused. A name that is already there is refused, a link is refused, and nothing is written over. The file is made readable by your account alone.
+- On the live site a saved read goes to standard output only: `--save=-`, with `--dry-run`. It is not saved on the site, so nothing is left on the server's disk. Pipe it to a file on your own computer.
+- `--from=<file>` reads a saved file instead of Airtable. `--since-last` leaves out rows unchanged since the last run that wrote; it cannot be used with `--save`, because a saved read is whole. `--files` counts the report images of the rows read on any run that does not write, and fetches them on one that does, where the site may.
+- Since 1.123.119 a run that writes, from a read of Airtable and not of a saved file, also brings the records' Notes cells over as notes, and, unless you give `--skip-comments`, the record comments. A Notes cell that changed in Airtable since comes with a later run as a new note signed "Changed in Airtable". Neither is read while the site's privacy tools are not loaded. `--skip-comments` is for a token without the `data.recordComments:read` scope, and a later run without it brings the comments over.
+- `--comments-only --yes` is a run of its own: it reads the record comments of every record the site holds once more, about an hour, and brings over the ones not here yet. It reads no table, and it is the one run that works once the site keeps the record.
+- `--archive=<file>`, or `--archive=-` for standard output, is a run of its own with no other option. It writes the private archive of what does not come over, rows only. Keep it outside every repository too. Since 1.123.119, `--archive=- --held` keeps the held columns in the archive, on standard output only, while the site's privacy tools are loaded.
+
+##### The move on the day
+
+Since 1.123.119. These commands run the move itself. Run them with `--user=<login>`, so the history names who acted.
+
+- `wp wpcredits people_owed` prints what the site still owes Airtable before the freeze. `--write` writes every waiting or failed registration to Airtable now. Run it before `people_freeze`, because the switch asks for nothing to be owed.
+- `wp wpcredits people_freeze on --until="2026-12-28 02:00"` freezes the record, with the time in UTC, and `wp wpcredits people_freeze off` lifts it. While the record is frozen, every save of a student's or a mentor's row waits with what was typed kept, neither sync runs, and everything can still be read. The **Student Report Card**, the Sync tabs and the **Watch** card say so. The freeze never lifts by itself at its time. The time can be moved once, by 30 minutes at most.
+- The freeze is refused while a sync runs, while a school's import runs, and once the site keeps the record. If it answers that the record is frozen and could not be taken back, run `people_freeze off`, wait a minute, then freeze again.
+- `wp wpcredits people_switch --dry-run` prints the twelve conditions of the move in order, each met or refused with what to do, and how many accounts' keys the move would clear. The comparing fill runs only in the real run. Conditions 7, 11 and 12 (the history import, the certificate codes and the privacy tools) refuse until each is on the site, and condition 10 asks that the **Enrollments** emails are read and saved in **Tools > Emails**.
+- `wp wpcredits people_switch` prints the Airtable steps of the day first. Without `--yes` it stops after its first step. `--yes` says the Airtable steps are done. It runs the move in eight steps, one line each, counts only: comparing with Airtable, the registrations of the freeze, the emails marked as sent, the views rebuilt, the accounts' keys, the Airtable tools retired, the setting turned on, the freeze lifted. Each step is stamped when it ends. When a step is refused or the run stops, put the cause right and run the command again: it goes on from the first step not stamped. `--stop-after=<step>` is for a rehearsal copy only.
+- Step 2 makes an enrollment of each registration made during the freeze, and sends nothing. Step 3 marks the emails of before the move as sent, and sends nothing. Step 8 lifts the freeze and sends, once, the **New student registered** email to Administrators and the received email to each student of those registrations, or the already registered email to a student the step filed so.
+- `wp wpcredits people_switch --abandon` gives up a run of the move before the setting is turned on, and after the two refusals that say "Start over". It undoes the steps made, lifts the freeze, and sends the already registered email to each student the run filed so, when nothing was sent them. It prints counts and post IDs only. `--abandon --dry-run` says what it would do and writes nothing. Once the site keeps the record, it is refused, and the way back is the way out.
+- The way back is **Settings > Advanced** with the box unticked, or `wp wpcredits setting set people_on_site off`. It keeps every account changed on the site since the move: the syncs leave that account's role, school and list of students alone, and name it in their report. `wp wpcredits people_kept` lists the kept accounts, one ID a line, and `--clear --yes` ends the keeping, so the next sync may take a role away.
+- `wp wpcredits people_changes --since="2026-12-28 02:00"` is the list for the way back. Run it after a way back, with the time the move began, in UTC. It prints every change the site made to a student's enrollment or a mentor's record since that time, as CSV, oldest first, with one line for each field a change touched, so an Administrator can type the changes into Airtable by hand.
+- `people_changes` writes nothing on the server: redirect its output to a file on your own computer, such as `> changes.csv`. The nine columns are **When (UTC)**, **Kind**, **Key**, **Airtable IDs**, **Field**, **From**, **To**, **By** and **Ground**. An `access` line with an empty **To** means the student's accessibility needs were cleared.
+- `people_changes` leaves out the mentor fill's own rows and the notes import's own rows, since Airtable holds what they brought. A graduation's sealed certificate code is never printed. Notes and record comments written on the site have no history row, so they are not in the list: they stay on the site.
+- `wp wpcredits people_views --rebuild` writes every list, roster, directory and account key again from the record, once the site keeps it. Without `--yes` it says what it would do. It prints counts only. Run it when a view says something the record does not.
+- `wp wpcredits track_certificate <track>` writes a track's certificate rule from JSON on standard input, with no publishing. `--dry-run` shows what would be written, and `--remove` takes the rule away. `wp wpcredits certificate_code <track>` keeps the track's certificate code sealed, typed on standard input and never as an argument. It prints nothing of what was typed.
+
+##### After the switch
+
+Since 1.123.119, once the site keeps the record:
+
+- Publishing a track makes no Airtable column, because a track's answers are kept on the enrollment. The Student Duplicate Finder is retired, and its Delete is refused.
+- Enrolling a student gives them an account: the one at that address, or a new one with an invitation while invitations are on. An address that belongs to a mentor, a school member or a sponsor is left for an Administrator, and the **History** says why. An address that belongs to an Administrator's account gets no student account.
+- A closed enrollment takes the Student role under **When a student leaves the program**, and a graduate keeps it. A mentor made inactive loses the Mentor role under **When a mentor is no longer active**, and keeps the account.
+- Deleting an account puts each enrollment it held back with its address, so WordPress's "Attribute all content to" moves none of them to another account. Nothing is deleted.
+
+##### Privacy tools
+
+Since 1.123.119 WordPress's privacy tools under Tools, **Export Personal Data** and **Erase Personal Data**, reach the site's record of students and mentors. They work with the setting off as on, and they are asked for a person by email address.
+
+- **Export Personal Data** gives each enrollment with the Administrators' notes about it and its history, the person's mentor record, and the registrations sent from the address, except one whose address was never confirmed. It also gives a mentor's notes and calls about the student, a mentor's applications, and the person's rows in a school's lists. It never gives a certificate code. An enrollment stored at the address while another account holds it appears as its address alone, so ask for that account's own address too.
+- **Erase Personal Data** makes each enrollment and mentor record read "Erased", and keeps its track, state, school, dates and hours, so the counts stay. It deletes the notes, the files, the registrations and the reason and note in each history row. A mentor's note or call about the student alone is deleted, and a group session's note or session keeps the other students and loses this person only. The account stays, since WordPress owns it: delete it separately if asked. Before the move, also erase the person's rows in Airtable, since the next fill would bring them back.
+- While a record is being erased, every save of it is refused with "This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it." The erasure says it is done only after it reads the record back clean: no note, no file, no entry in the fill's registry, no mentor note, call or booking about it, and no reason or note in its history. What could not be erased is said, and running the erasure again finishes it. A list that is still importing is left for a later run.
+- A group note that is saved while another attendee is being erased still reaches the students who stay on it.
+- The daily run, at 00:15 UTC, once the site keeps the record and never while the record is frozen, deletes an enrollment's accessibility needs 90 days after it closed, counted from its newest move into a closed state, or from the switch when it has none. It deletes an enrollment marked **Spam** from **Waiting for a decision** 30 days after that move, with its files, notes and history rows. It deletes a half-written enrollment that is more than a day old.
+
+##### The program's figures
+
+Since 1.123.119 the site has a public feed of the program's figures at `/wp-json/wpcpm/v1/program-figures`. It gives numbers and never a person.
+
+- By calendar month: the students registered, enrolled, graduated, dropped out and not continuing, and the mentors activated. Today: the current students by track, by country and by confirmed school, and the mentors by state.
+- Until the site keeps the record, the five student figures of every month, the tracks, the countries and the students with and without a mentor are empty, and each school's count comes from its roster. Once it keeps the record, the five student figures count from the switch's month, and months before it stay empty.
+- A count of one to four in the breakdown by country, the breakdown by school and the feedback answers is given as "<5". From five up it is rounded to the nearest 5.
+- The figures can be up to 30 minutes old: the site keeps its answer 15 minutes, and a cache on the way may keep it 15 more. One address may ask 60 times an hour.
+- The outcome figures on the homepage are counted from the site's record from the switch, and the figures' command reads no Airtable field then. `wp wpcredits outcome_figures --refresh --dry-run` prints the counts first. A count that fell or moved more than the guards allow is held until `wp wpcredits outcome_figures --refresh --accept` stores it, once a person has checked it.
+- Two private routes serve the post-graduation snapshot script: one lists the graduates, and one stores a monthly snapshot. They answer only the account that holds the capability `wpcpm_snapshots`. No role has it: it is given to the one account the script signs in as.
+
 #### Commands for the command line
 
 - `wp wpcredits sync_mentors` runs the mentors sync. Add `--dry-run` to change nothing, `--accept` to pass the count check once, `--restart` to start again during a run.
@@ -135,6 +241,7 @@ After an institutions sync, the site posts on Slack for each institution newly a
 - `wp wpcredits setting get <key>` prints a setting, a secret masked. `wp wpcredits setting set <key> <value>` changes it by the screen's rules; add `--dry-run` to only show the change. For a **Who is mailed** list, `everyone` means every Administrator.
 - Change a live setting one way at a time: an open settings tab saves its own copy.
 - `wp wpcredits setting set institutions_on_site on` (or `off`) asks the same questions as the **Advanced** tab's save. It is for the product owner: the screen is the way. See [[Let the site keep the record of institutions]].
+- `wp wpcredits people_fill`, `wp wpcredits people_parity` and `wp wpcredits people_import` work on the site's own record of students and mentors. Since 1.123.119 so do `wp wpcredits people_owed`, `people_freeze`, `people_switch`, `people_kept`, `people_changes`, `people_views`, `track_certificate` and `certificate_code`. See [[The site's own record of students and mentors]].
 - `wp wpcredits institutions_import` brings over what Airtable alone holds of the talks, once, before the switch. See [[Run the import from Airtable]].
 - `wp wpcredits start_pages` makes the Start here page (`/start-here/`) and the Team Matcher page (`/find-your-team/`), keeping pages that exist. The Team Matcher page needs the Find Your Team plugin active.
 
@@ -579,6 +686,7 @@ A card with a home in wp-admin ends its body with a link there. On **The program
 | **Sponsor terms ending** | Approved sponsors whose term ends in the next 60 days, soonest first |
 | **Syncs and health** | The syncs, each with an **Open** link to its screen; private storage; the last emails; **Locked accounts**, one account a line |
 | **Students gone quiet** | See below; shown only while **Daily list** is not *Off* |
+| **Students and mentors move** | Since 1.123.114. What the last fill of the site's own record of students and mentors found. See [[The site's own record of students and mentors]] |
 
 **Syncs and health** counts what needs a look:
 
@@ -647,14 +755,18 @@ The **Cohort timeline** view shows the next twelve months, the current one first
 
 Under each month of the timeline's chart, a plus sign gives the students starting and a minus sign those finishing. A short or tight month carries a flag with how many students are over. In **Month by month**, **Balance** compares the places with every student, in review included.
 
+Since 1.123.116 a half-year over only one or two of the chart's months shows its year; point at it for the half-year's name. The places line's value stands just past its end, clear of the flags. A month's column is never narrower than its flag, so on a narrow screen the chart scrolls sideways.
+
 Step by step: [[Read the cohort timeline: do we need more mentors?]].
 
 ### AI Mentor transcripts
 
 The **AI Mentor transcripts** view, after **Cohort timeline**, is for Administrators. It shows while `Tools > Need help?`, **AI Mentor for these accounts**, lists a login, or while the site keeps a conversation.
 
-- The list holds each account with messages in the last 90 days: **Record**, **Messages** and **Last message**, newest first.
-- A record opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned.
+- The list holds each account with messages in the last 90 days: **Student**, **Messages** and **Last message**, newest first.
+- Since 1.123.116 **Student** and a transcript's heading name the student by their account's name. The record ID stands in when the account is no longer there. When more than one account shares a record, the list names each account on its own row, and the transcript's heading shows the record ID.
+- A student's name opens that account's transcript: **Time**, **From** (*Student*, *AI Mentor* or *Tool call*) and **Message**. A reply lists its sources. A tool call shows its name and what it was given and returned. Since 1.123.111 a search keeps each passage's number, title and link, not its text, and what it was given is cut to 200 characters.
+- Since 1.123.115, above the transcript, a section **AI Mentor memory** shows what the site remembers about the student, read only: the four lists under their headings and **Session summaries**, each with its date, newest first. It shows only while **Remember earlier sessions** is on, and only for a listed account that has notes. When the record has more than one account, each is headed *Account #* and its number, and **From** names the account on a student's message. An Administrator cannot change or delete the notes here; the student does that on the Student Report Card.
 - **All AI Mentor transcripts** goes back to the list.
 - Each time you open a transcript, the site writes a row to the audit log. **Read by** under the transcript lists the last five readers with the time.
 - If the row cannot be written, the transcript does not open. The list shows *This transcript could not be opened just now. Try again in a moment.*
@@ -692,6 +804,7 @@ Step by step: [[Students who have gone quiet]]; [[Try the quiet-students list in
 - A test institution's student has the **Test** mark and is left out of the card's count, the page's headline and the menu's count.
 - When no student or only a test institution's waits, the card is not drawn, and the line under the queues names it.
 - The red age is the oldest **Waiting since**. `WPCredits Program > Overview` lists the card in **Waiting for a decision**, linked to the Students screen filtered by *Pending graduation*.
+- Since 1.123.119, once the site keeps the record, the card reads the site's record, and each row has a **Graduate** link that opens that enrollment's card with its **Graduate** panel open. **Open on the Students view** replaces **Open on the Students screen**. The Overview also has a queue, **Students waiting for a decision**, right before it, which lists each registration at **Waiting for a decision** and ends with a way to the **Students** view at that filter.
 
 | Column | What it shows |
 |---|---|
@@ -1442,8 +1555,15 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | Option | Constant |
 | --- | --- |
 | `_jetpack_dont_email_post_to_subs` | `WPCPM_Sponsor_Posts::META_NO_SUBSCRIBER_MAIL` (post meta: Jetpack Subscriptions' own mark, `1` on every sponsor post, so it is never emailed to the site's subscribers) |
-| `_wpcpm_log_mcp` | `WPCPM_Institution_Audit::META_MCP` (post meta: marks a row of the audit trail as one call to a Claude access ability, answered, refused or failed, so no institution's, sponsor's or program's history lists it; it holds `mcp`, and the call's facts are in the row's data: the ability, the outcome and the reason, the input with every string cleaned, how many rows went out and their record ids (25 at most), the time taken in milliseconds, and the name and id of the application password that signed the call, never the answer and never the password; a refusal by the address's door or its password fence is a row of the same shape with no ability, no input and no rows, and a refusal by the fence also holds the route that was asked for, at most 60 rows an hour for each account (a call refused for being over the hour's, the day's or the lookups' limit counts in the same 60); the newest 100 are listed on Settings > Security under **Latest calls**, and `wp wpcredits mcp_log` lists up to 1,000; they are kept for the days of the **Keep the log for** setting, 90 by default, and the daily sweep, `wpcpm_mcp_log_sweep`, calls `WPCPM_Institution_Audit::delete_mcp_before()`, which deletes the older ones, oldest first, in batches of 500, and no row under another key) |
+| `_wpcpm_enr_*` | `WPCPM_Enrollments::META_*` (post meta of a `wpcpm_enrollment` post, one row for each field of an enrollment: key, name, address, username, track, state, status, institution, mentor, tutor, dates, hours, reason, accessibility needs, answers, feedback, files, registration answers, the emails sent, the fill's hash. `_wpcpm_enr_current` is `1` only while the state is current. Written only through `WPCPM_Enrollments`) |
+| `_wpcpm_erasing` | `WPCPM_People_Privacy::META_ERASING` (post meta: the eraser's mark on a record whose erasure it began, a hash of the address being erased. Every other writer refuses a marked record, and the mark comes off only once the record reads back erased whole) |
+| `_wpcpm_gsnap_pair` | `WPCPM_Grad_Snapshots::META_PAIR` (post meta of a `wpcpm_grad_snapshot` post: the username and the month, `<username>|<Y-m>`, written last) |
+| `_wpcpm_gsnap_row` | `WPCPM_Grad_Snapshots::META_ROW` (post meta of a `wpcpm_grad_snapshot` post: the snapshot's row, ten fields in order) |
+| `_wpcpm_log_mcp` | `WPCPM_Institution_Audit::META_MCP` (post meta: marks a row of the audit trail as one call to a Claude access ability, answered, refused or failed, so no institution's, sponsor's or program's history lists it; it holds `mcp`, and the call's facts are in the row's data: the ability, the outcome and the reason, the input with every string cleaned (since 1.123.110, for the three abilities that look people up, each string only as its length and a short keyed hash, never the text), how many rows went out and their record ids (25 at most), the time taken in milliseconds, and the name and id of the application password that signed the call, never the answer and never the password; a refusal by the address's door or its password fence is a row of the same shape with no ability, no input and no rows, and a refusal by the fence also holds the route that was asked for, at most 60 rows an hour for each account (a call refused for being over the hour's, the day's or the lookups' limit counts in the same 60); the newest 100 are listed on Settings > Security under **Latest calls**, and `wp wpcredits mcp_log` lists up to 1,000; they are kept for the days of the **Keep the log for** setting, 90 by default, and the daily sweep, `wpcpm_mcp_log_sweep`, calls `WPCPM_Institution_Audit::delete_mcp_before()`, which deletes the older ones, oldest first, in batches of 500, and no row under another key) |
+| `_wpcpm_log_tutor_persona` | `WPCPM_Institution_Audit::META_TUTOR_PERSONA` (post meta, since 1.123.110: marks a row of the audit trail as a save that changed **AI Mentor persona**: who, when, and the length and a short hash of the old and new text, never the text) |
 | `_wpcpm_log_program` | `WPCPM_Institution_Audit::META_PROGRAM` (post meta: marks a row of the audit trail as the program's own, the plan, change or cancel of an event of the program's own, so no institution's or sponsor's history lists it; no screen lists these rows yet, so they are read from the trail itself, the `wpcpm_audit_entry` posts holding this key) |
+| `_wpcpm_mapp_people_import` | `WPCPM_People_Move::META_IMPORTED` (post meta of a mentor application: the Mentors row ID it was imported from; the import's own key) |
+| `_wpcpm_mrec_*` | `WPCPM_Mentor_Records::META_*` (post meta of a `wpcpm_mentor_rec` post, one row for each field of a mentor record: key, name, address, state, country, languages, expertise, hours, profile, since, application, answers, the fill's hash. `_wpcpm_mrec_before` holds the record as it stood before a fill began to change it, until that fill's history row is written, and no reader or export shows it) |
 | `_wpcpm_offer_approved` | `WPCPM_Sponsor_Offers::META_APPROVED` (post meta: `1` when an offer's words have an Administrator's OK, `0` when they wait for it; an offer from before 1.123.18 has none and reads as approved while students can see it) |
 | `_wpcpm_offer_codes_held` | `WPCPM_Sponsor_Offers::META_CODES_HELD` (post meta: how many codes a member added to an approved offer wait for review, the mark the review queue finds the offer by; the codes themselves are in the pool's option, `wpcpm_codes_<offer>`, under `held`) |
 | `_wpcpm_offer_codes_returned` | `WPCPM_Sponsor_Offers::META_CODES_RETURNED` (post meta: how many held codes the last return took out of the offer, said on the Offers card beside the note) |
@@ -1451,7 +1571,15 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `_wpcpm_offer_return_note` | `WPCPM_Sponsor_Offers::META_RETURN_NOTE` (post meta: the note an Administrator returned an offer or a change with) |
 | `_wpcpm_offer_returned` | `WPCPM_Sponsor_Offers::META_RETURNED` (post meta: when an Administrator returned it) |
 | `_wpcpm_offer_submitted` | `WPCPM_Sponsor_Offers::META_SUBMITTED` (post meta: who sent an offer or a change for review, and when) |
+| `_wpcpm_pnote_*` | `WPCPM_Person_Notes::META_*` (post meta of a `wpcpm_person_note` post: the key of the person the note is about, the author's user ID, the name it is signed with, where an imported note came from, the text) |
+| `_wpcpm_req_batch` | `WPCPM_Institution_Request::META_BATCH` (post meta of a request of kind `held`: the post ID of the school's list it is about; the list holds the names and addresses, this holds none) |
+| `_wpcpm_req_seen` | `WPCPM_Institution_Request::META_SEEN` (post meta of a request of kind `held`: how many rows of its list were held back or failed when it was closed) |
 | `_wpcpm_spost_dormant` | `WPCPM_Sponsor_Posts::META_DORMANT` (post meta: the day the daily run put a published sponsor post back to pending) |
+| `_wpcpm_sreg_confirm` | `WPCPM_Student_Registration::META_CONFIRM` (post meta of an unconfirmed registration: the hash of its link's token, when the link was made and when it stops working; the token itself is kept nowhere) |
+| `_wpcpm_sreg_first` | `WPCPM_Student_Registration::META_FIRST` (post meta: the ID of the registration that holds the address, written on a filing under it) |
+| `_wpcpm_sreg_queued` | `WPCPM_Student_Registration::META_QUEUED` (post meta: when the 72 hours of waiting run from, a Unix time) |
+| `_wpcpm_sreg_sent_on` | `WPCPM_Student_Registration::META_SENT_ON` (post meta: when the form was sent, a Unix time, kept so the personal-data export says it) |
+| `_wpcpm_sreg_settled` | `WPCPM_Student_Registration::META_SETTLED` (post meta: when the registration left `waiting`, a Unix time; absent while it waits) |
 | `mcp_call` | `WPCPM_Institution_Audit::KIND_MCP_CALL` (audit kind: one call to a Claude access ability, answered, refused or failed, or one refusal by the MCP address's door or password fence; every row under `_wpcpm_log_mcp` has this kind) |
 | `offer_approved` | `WPCPM_Sponsor_Offer_Review::LOG_APPROVED` (audit kind: an Administrator approved a sponsor's offer or a change to it) |
 | `offer_returned` | `WPCPM_Sponsor_Offer_Review::LOG_RETURNED` (audit kind: an Administrator returned a sponsor's offer or a change to it with a note) |
@@ -1481,6 +1609,10 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_claims` | `WPCPM_Sponsor_Claims::META_CLAIMS` |
 | `wpcpm_codes_` | `WPCPM_Sponsor_Codes::OPT_PREFIX` |
 | `wpcpm_countries` | `WPCPM_Countries::OPT_NAME` |
+| `wpcpm_enrollment` | `WPCPM_Enrollments::POST_TYPE` (post type: one post for each enrollment) |
+| `wpcpm_enrollments_daily` | `WPCPM_Student_Graduation::CRON_DAILY` (cron hook: the daily run of the enrollments, first at the next 00:15 UTC, then each day. It graduates, clears accessibility needs, deletes old spam and half-written enrollments, and books the rebuild) |
+| `wpcpm_enrollments_rebuild` | `WPCPM_Student_Graduation::CRON_REBUILD` (cron hook: the whole rebuild of the views, booked by a daily run as an event of its own) |
+| `wpcpm_grad_snapshot` | `WPCPM_Grad_Snapshots::POST_TYPE` (post type: one private snapshot for each username and month) |
 | `wpcpm_guide_daily` | `WPCPM_Guide_Sources::CRON_DAILY` (cron hook, since 1.123.101: the daily run of Need help?'s index, which reads the handbook again and any of the six guide pages changed since it was indexed, and takes out a page that is gone; scheduled on `init` when it is not on the clock, taken off it on deactivation and again on uninstall) |
 | `wpcpm_guide_handbook_state` | `WPCPM_Guide_Sources::OPT_HANDBOOK` (since 1.123.101: when the handbook was last read, whether that worked, what went wrong, how many of its pages the index holds, and whether the handbook holds more pages than one read takes; not autoloaded) |
 | `wpcpm_guide_index_lock` | `WPCPM_Guide_Sources::LOCK` (since 1.123.101: held while a save, a page deleted for good, the daily run, a rebuild, a read of the handbook or `wp wpcredits guides reindex` writes the index, five minutes at a time, so two never write at once; uninstall removes any left behind) |
@@ -1488,10 +1620,12 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_guide_index_version` | `WPCPM_Guide_Index::OPT_VERSION` (since 1.123.101: the version of the index's two tables, `wpcpm_guide_chunks` and `wpcpm_guide_terms`) |
 | `wpcpm_guide_page_moved` | `WPCPM_Settings_Screen::OPT_GUIDE_MOVED` (the one-time move of the Administrator guide's page to its new address, 1.123.41) |
 | `wpcpm_guide_rebuild` | `WPCPM_Guide_Sources::CRON_REBUILD` (cron hook, since 1.123.101: one rebuild of the whole index, scheduled a minute ahead on activation, when the plugin's version is not the one the index was built under, and when a save found the index busy; taken off the clock on deactivation and again on uninstall. The **Rebuild the index** button's form uses the same name, as `WPCPM_Handbook::ACTION_REBUILD`) |
+| `wpcpm_handbook_counts` | `WPCPM_Handbook_Answer::OPT_COUNTS` (since 1.123.110: Need help?'s daily counts of how each question ended, by UTC day, with no question or answer; 14 days kept; not autoloaded; uninstall deletes it) |
 | `wpcpm_handbook_model_check` | `WPCPM_Handbook_Answer::MODEL_CHECK` (a transient, since 1.123.101: which AI provider set up in `Settings > Connectors` offers the **Model**, or that none does, or that the provider refused or did not answer; twelve hours, fifteen minutes when it refused or did not answer; forgotten when a key changes in Connectors, **Model** changes or the Need help? settings are saved) |
 | `wpcpm_handbook_page_id` | `WPCPM_Handbook_Assistant::OPT_PAGE` |
 | `wpcpm_handbook_page_visible` | `WPCPM_Handbook_Assistant::OPT_APPLIED` |
-| `wpcpm_hb_rate_` | `WPCPM_Handbook_Answer::RATE_PREFIX` (transients: Need help?'s question counters, one for each window since 1.123.101. `wpcpm_hb_rate_day_` and the UTC date for the site's day, kept a day; the user ID and the UTC hour for a person's hour, kept an hour; uninstall deletes every name under the prefix) |
+| `wpcpm_hb_kept_` | `WPCPM_Handbook_Answer::KEPT_PREFIX` (transients, since 1.123.110: an answer kept ten minutes for the account, the dashboard and a hash of the question, never the question itself; uninstall deletes every name under it) |
+| `wpcpm_hb_rate_` | `WPCPM_Handbook_Answer::RATE_PREFIX` (transients: Need help?'s question counters, one for each window since 1.123.101. `wpcpm_hb_rate_day_` and the UTC date for the site's day, kept a day; the user ID and the UTC hour for a person's hour, kept an hour; since 1.123.109 `wpcpm_hb_rate_pday_`, the user ID and the UTC date for a person's day, kept a day; uninstall deletes every name under the prefix) |
 | `wpcpm_institution_announce_lock` | `WPCPM_Institution_Announce::LOCK` (the lock one announcement holds while it reads the record IDs already announced, posts and writes them back, so two syncs finishing together cannot announce the same institution twice; it holds for two minutes at most and a run that cannot take it announces nothing) |
 | `wpcpm_institution_announced` | `WPCPM_Institution_Announce::OPT_ANNOUNCED` (the record IDs of the institutions whose arrival at Confirmed has been announced on Slack, so none is announced a second time) |
 | `wpcpm_institution_modules_` | None since 1.123.96 (each institution's module order, saved with the arrows before 1.123.96; since then nothing writes or reads it, the constant that named it is gone, and uninstall deletes it by this name; the Student Report Card keeps its own order in user meta, `wpcpm_student_modules`) |
@@ -1513,6 +1647,7 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_mentor_application_page_id` | `WPCPM_Mentor_Application_Form::OPT_PAGE` |
 | `wpcpm_mentor_page_id` | `WPCPM_Mentors_Dashboard::OPT_PAGE` |
 | `wpcpm_mentor_page_title_fixed` | `WPCPM_Mentors_Dashboard::OPT_TITLE_FIXED` |
+| `wpcpm_mentor_rec` | `WPCPM_Mentor_Records::POST_TYPE` (post type: one post for each mentor) |
 | `wpcpm_mentors_directory` | `WPCPM_Mentor_Directory::OPTION` (the public list of active mentors: name, WordPress.org profile, country, languages, sponsored or not; written by the mentors sync, read through the filter `wpcpm_public_mentors`) |
 | `wpcpm_mentors_field_meta` | `WPCPM_Mentors_Sync::OPT_FIELDS` |
 | `wpcpm_mentors_last_error` | `WPCPM_Mentors_Sync::OPT_ERROR` |
@@ -1523,13 +1658,38 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_mentors_sponsorship` | `WPCPM_Mentors_Sync::OPT_SPONSORSHIP` |
 | `wpcpm_mentors_state` | `WPCPM_Mentors_Sync::OPT_STATE` |
 | `wpcpm_mentors_unconfirmed` | `WPCPM_Mentor_Provision::OPT_UNCONFIRMED` (the mentors the sync found by an account's login alone, waiting under Needs confirming; uninstall deletes it) |
+| `wpcpm_mrec_` | `WPCPM_Mentor_Records::LOCK_PREFIX` (the lock of one mentor record: this prefix and the mentor key) |
 | `wpcpm_notices` | `WPCPM_Notices::OPT_NAME` |
 | `wpcpm_notices_migrated` | `WPCPM_Notices::OPT_MIGRATED` |
 | `wpcpm_notices_plain` | `WPCPM_Notices::OPT_PLAIN` |
 | `wpcpm_offer` | `WPCPM_Sponsor_Offers::POST_TYPE` |
+| `wpcpm_people_` | `WPCPM_Student_Graduation::DAILY_LOCK`, `WPCPM_People_Switch::LOCK`, `WPCPM_People_Views::VIEWS_LOCK` and others (the prefix of the options, locks and event arguments of the students' and mentors' record, which `uninstall.php` sweeps) |
+| `wpcpm_people_account_` | `WPCPM_People_Accounts::LOCK_PREFIX` (the lock around one address's choice of account: this prefix and a hash of the address) |
+| `wpcpm_people_account_retry` | `WPCPM_People_Accounts::RETRY` (cron hook: tries again to give an account that was refused, one argument, the enrollment's key) |
+| `wpcpm_people_files` | `WPCPM_People_Files::OPT` (option: the files listed and stored, Airtable attachment ID to entry) |
+| `wpcpm_people_fill_code_columns` | `WPCPM_People_Fill::OPT_CODE_COLUMNS` (option, autoload off: the certificate code columns the last complete fill of the students read) |
+| `wpcpm_people_fill_runs` | `WPCPM_People_Fill::OPT_RUNS` (option: the facts of the last fills) |
+| `wpcpm_people_freeze` | `WPCPM_People_Freeze::OPT` (option: the freeze, since, until, by and whether the time was moved) |
+| `wpcpm_people_import_last` | `WPCPM_People_Move::OPT_LAST` (option, autoload off: completion times of the import, never held text) |
+| `wpcpm_people_import_seen` | `WPCPM_People_Move::OPT_SEEN` (option, autoload off: each row's hash at the last write run, for `--since-last`; a hash only) |
+| `wpcpm_people_invite_owed` | `WPCPM_People_Accounts::META_INVITE_OWED` (user meta: when an account made here was owed its invitation, until the queue holds it) |
+| `wpcpm_people_kept` | `WPCPM_People_Switch::META_KEPT` (user meta: the time the way back stamped an account changed on the site after the move; neither sync takes its role, school or list of students until `wp wpcredits people_kept --clear`) |
+| `wpcpm_people_list` | `WPCPM_People_Views::OPT_LIST` (option, autoload off: the list view, one row for each live enrollment and each live mentor record) |
+| `wpcpm_people_mentee_owed_` | `WPCPM_Mentor_Assigned::OWED_PREFIX` (option, autoload off, one for each pair: the enrollment's key follows the prefix; holds the mentor's key and a token) |
+| `wpcpm_people_mentees_tell` | `WPCPM_Mentor_Assigned::CRON_TELL` (cron hook: tells the mentors of their new students, booked a minute after a mentor is set on the site) |
+| `wpcpm_people_parity` | `WPCPM_People_Parity::OPT` (option, autoload off: the report of the last fill) |
+| `wpcpm_people_rebuild_last` | `WPCPM_Student_Graduation::OPT_REBUILD` (option, autoload off: when the last whole rebuild began or ended, its seconds and its outcome) |
+| `wpcpm_people_stage_` | `WPCPM_People_Fill::STAGE_PREFIX` (options: the fill's staged rows and plan between its steps) |
+| `wpcpm_people_switch_steps` | `WPCPM_People_Switch::OPT_STEPS` (option: each step of the switch, when and by whom it was stamped and its facts, and what the way back needs to undo it) |
+| `wpcpm_people_tools_since` | `WPCPM_People_Privacy::TOOLS_SINCE` (option: when the privacy tools first ran on this site, written once; the switch's guard reads it) |
+| `wpcpm_people_views_catchup` | `WPCPM_People_Views::CATCHUP` (cron hook: rebuilds one person's views a minute after their lock refused the rebuild twice, one argument, the key) |
+| `wpcpm_person_` | `WPCPM_Enrollments::LOCK_PREFIX` (the lock of one person: this prefix and the account's ID, or a hash of the address for a person with no account) |
+| `wpcpm_person_note` | `WPCPM_Person_Notes::POST_TYPE` (post type: one post for each Administrators' note) |
 | `wpcpm_privacy_version` | `WPCPM_Privacy_Guard::OPT_VERSION` |
 | `wpcpm_private_key` | `WPCPM_Secret::OPT_KEY` (aliased by `WPCPM_Private_Files::OPT_KEY`) |
 | `wpcpm_private_probe` | `WPCPM_Private_Files::OPT_PROBE` |
+| `wpcpm_program_figures_feed_2` | `WPCPM_Program_Figures_Feed::TRANSIENT` (transient: the feed's built answer, held 15 minutes) |
+| `wpcpm_removed` | `WPCPM_People_Keys::STATUS_REMOVED` (post status: a record taken off the site's record by an Administrator's command; nothing is deleted) |
 | `wpcpm_report_autodraft_since` | `WPCPM_Semester_Report::OPT_AUTODRAFT_SINCE` |
 | `wpcpm_report_epoch` | `WPCPM_Semester_Report::OPT_EPOCH` |
 | `wpcpm_report_log` | `WPCPM_Semester_Report::OPT_LOG` |
@@ -1567,6 +1727,7 @@ Since 1.123.101 two tables of the plugin's own hold Need help?'s index. `{prefix
 | `wpcpm_sponsors_migrating` | `WPCPM_Sponsors_Migration::TRANSIENT_RUNNING` (the migration's once-a-minute guard) |
 | `wpcpm_sponsors_page_id` | `WPCPM_Sponsors_Page::OPT_PAGE` |
 | `wpcpm_sreg_lock_` | `WPCPM_Student_Registration::LOCK_PREFIX` (the per-address locks a registration's write takes, and the hourly job's own lock, `wpcpm_sreg_lock_run`) |
+| `wpcpm_sreg_unconfirmed` | `WPCPM_Student_Registration::OPT_UNCONFIRMED` (option, autoloaded: a marker that unconfirmed registrations may remain after confirmation was turned off) |
 | `wpcpm_sreport_lock_` | `WPCPM_Sponsor_Report::LOCK_PREFIX` (the per-sponsor locks a sponsor report's draft takes, so the daily run and an Administrator's draft cannot store two reports for one term) |
 | `wpcpm_start_here_page_id` | `WPCPM_Start_Pages::OPT_START` (the Start here page, at /start-here/; the page stays when the plugin is deleted) |
 | `wpcpm_student_checklist_on_since` | `WPCPM_Student_Checklist::OPT_ON_SINCE` (the time the first-week checklist's switch was first saved on; a student is new when the account was made after it or the track started in the 28 days before it) |

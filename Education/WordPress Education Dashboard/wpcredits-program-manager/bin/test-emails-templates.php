@@ -199,6 +199,29 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-roster.php
 // And the Mentor applications' (1.122.31): the confirming link's handler.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
 
+// Two live tracks for the Enrollments area, which names and ships a welcome for each live track, stood in
+// before the registry or the catalog is first read, as bin/test-mail-catalog.php stands them in.
+if ( ! class_exists( 'WPCPM_Tracks' ) ) {
+	final class WPCPM_Tracks {
+		public static function live() {
+			return array(
+				'In Track A'    => array( 'key' => 'track-a', 'label' => 'Track A as compiled' ),
+				'Pădure Înaltă' => array( 'key' => 'track-b', 'label' => 'Pădure Înaltă' ),
+			);
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Program' ) ) {
+	final class WPCPM_Program {
+		public static function labels() {
+			return array(
+				'In Track A'    => 'Track A',
+				'Pădure Înaltă' => 'Pădure Înaltă',
+			);
+		}
+	}
+}
+
 /** The dashboards, each published at an address of its own. */
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student-report-card/'; }
@@ -338,7 +361,7 @@ echo "\n=== The Templates tab ===\n";
 
 preg_match_all( '#<h2 id="wpcpm-emails-area-[a-z-]+">([^<]*)</h2>#', $home, $areas );
 preg_match_all( '#<tr><td>([^<]*)</td><td>([^<]*)</td><td>([^<]*)</td><td><span class="wpcpm-emails__state wpcpm-emails__state--([a-z-]+)">([^<]*)</span></td><td>([^<]*)</td><td><a href="([^"]*)">Edit<span class="screen-reader-text"> ([^<]*)</span></a></td></tr>#', $home, $rows, PREG_SET_ORDER );
-ck( 'the templates are listed by area, in the catalog\'s order: the Invitations, the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103)', $areas[1], array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Student interests', 'Quiet students', 'Need help?' ) );
+ck( 'the templates are listed by area, in the catalog\'s order: the Invitations, the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Enrollments, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103)', $areas[1], array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Enrollments', 'Student interests', 'Quiet students', 'Need help?' ) );
 ck(
 	'each row names the email, who receives it, what sends it, its state and who edited it last, and links its editor by its name',
 	array_map( function ( $row ) { return array( html_entity_decode( $row[1], ENT_QUOTES ), $row[2], $row[5], $row[6], $row[7], $row[8] ); }, array_slice( $rows, 0, 6 ) ),
@@ -352,7 +375,7 @@ ck(
 	)
 );
 ck(
-	'and after the invitations, every email of the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103), each with who receives it, as shipped text, its editor linked by its id',
+	'and after the invitations, every email of the Mentor calls, the Institutions, the Semester reports and the Sponsors, the Sponsor events, the Mentor applications, the Student registrations, the Enrollments, the Student interests (1.123.64), the Quiet students and Need help? (1.123.103), each with who receives it, as shipped text, its editor linked by its id',
 	array_map( function ( $row ) { return html_entity_decode( $row[1], ENT_QUOTES ) . ' / ' . $row[2] . ' / ' . $row[5] . ' / ' . substr( $row[7], strlen( 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-emails&tab=templates&edit=' ) ); }, array_slice( $rows, 6 ) ),
 	array(
 		'Call booked, to the mentor / Mentor / Shipped text / call-booked-mentor',
@@ -457,6 +480,14 @@ ck(
 		'Student registration received, to the student / Applicant (no account) / Shipped text / student-registration-received',
 		'Student registration from an address with an account / Applicant (no account) / Shipped text / student-registration-account',
 		'Student registration from an address already registered / Applicant (no account) / Shipped text / student-registration-already',
+		'Confirm the address of a student registration, to the student / Applicant (no account) / Shipped text / student-registration-confirm',
+		'Track welcome: Track A, to the student / Student / Shipped text / enrollment-welcome-track-a',
+		'Track welcome: Pădure Înaltă, to the student / Student / Shipped text / enrollment-welcome-track-b',
+		'Not continuing, to the student / Student / Shipped text / enrollment-not-moving-forward',
+		'Dropped out, to the student / Student / Shipped text / enrollment-dropped-out',
+		'Withdrawal, to the student / Student / Shipped text / enrollment-withdrawn',
+		'Certificate, to the student / Student / Shipped text / enrollment-certificate',
+		'New student registered, to Administrators / Administrator / Shipped text / enrollment-registered',
 		'Student interest received, to the student / Applicant (no account) / Shipped text / student-interest-received',
 		'New student interest, to Administrators / Administrator / Shipped text / student-interest-notice',
 		'Quiet student reminder, to the student / Student / Shipped text / student-quiet-student',
@@ -465,10 +496,51 @@ ck(
 		'A student\'s question, to the mentor / Mentor / Shipped text / student-question-mentor',
 	)
 );
+// The Enrollments area, drawn as every area is: its heading after the Student registrations', and its
+// table of seven rows, a welcome for each live track and the five others. Every other area's heading and
+// table is, byte for byte, as the tab drew it before the area's texts came (each one's md5, taken on that
+// code).
+preg_match_all( '#<h2 id="wpcpm-emails-area-([a-z-]+)">[^<]*</h2><div class="wpcpm-emails__scroll".*?</table></div>#s', $home, $drawn, PREG_SET_ORDER );
+$drawn_areas = array();
+foreach ( $drawn as $area ) {
+	$drawn_areas[ $area[1] ] = $area[0];
+}
+ck(
+	'the Enrollments heading comes right after the Student registrations\' table, and its table has seven rows',
+	array( false !== strpos( $home, '</table></div><h2 id="wpcpm-emails-area-enrollments">Enrollments</h2>' ) && strpos( $home, 'id="wpcpm-emails-area-student-registrations"' ) < strpos( $home, 'id="wpcpm-emails-area-enrollments"' ) && strpos( $home, 'id="wpcpm-emails-area-enrollments"' ) < strpos( $home, 'id="wpcpm-emails-area-student-interests"' ), substr_count( $drawn_areas['enrollments'] ?? '', '<tr><td>' ) ),
+	array( true, 7 )
+);
+unset( $drawn_areas['enrollments'] );
+// The Student registrations' table gains one row, the confirmation of an address, after its three; with that row
+// taken out it is the table drawn before.
+$confirm_row = '#<tr><td>Confirm the address of a student registration, to the student</td>.*?</tr>#s';
+ck(
+	'the Student registrations\' table holds the confirmation of an address as its fourth row',
+	array( 1 === preg_match( $confirm_row, $drawn_areas['student-registrations'] ?? '' ), substr_count( $drawn_areas['student-registrations'] ?? '', '<tr><td>' ) ),
+	array( true, 4 )
+);
+$drawn_areas['student-registrations'] = (string) preg_replace( $confirm_row, '', $drawn_areas['student-registrations'] ?? '' );
+ck(
+	'every other area\'s heading and table is drawn byte for byte as before',
+	array_map( 'md5', $drawn_areas ),
+	array(
+		'invitations'           => 'c3b747470230c1e6e92b646d37966ea4',
+		'calls'                 => '6c1092c6c84dbd0ffb1bd6907ec69519',
+		'institutions'          => 'ff2a73cc8ab69f12d7f9fa8627f49feb',
+		'reports'               => 'f44699657564f658cd0c1e439352ca3b',
+		'sponsors'              => '6b34fe0bceb7f133997bda528726d4fa',
+		'events'                => '4466972059e641cc3694b60e8db0fdef',
+		'mentor-applications'   => 'e2dcd0a573e292811e16cc7540bb2995',
+		'student-registrations' => 'ff1bbd688fa25f0b18b01915c40e5f2a',
+		'student-interests'     => '8d44b0923a926a037e1131f382af9d6a',
+		'students'              => 'dd065d689ce21d29fcd1443f7e2610d8',
+		'need-help'             => '0c2d97f5a8d6eab7cc43fac6e6ca5289',
+	)
+);
 ck( 'and what sends each is the registry\'s sentence', array( html_entity_decode( $rows[0][3] ?? '', ENT_QUOTES ), html_entity_decode( $rows[6][3] ?? '', ENT_QUOTES ), html_entity_decode( $rows[25][3] ?? '', ENT_QUOTES ), html_entity_decode( $rows[54][3] ?? '', ENT_QUOTES ), html_entity_decode( $rows[69][3] ?? '', ENT_QUOTES ) ), array( WPCPM_Mail_Templates::get( 'invite-student' )['trigger'], WPCPM_Mail_Templates::get( 'call-booked-mentor' )['trigger'], WPCPM_Mail_Templates::get( 'institution-applied' )['trigger'], WPCPM_Mail_Templates::get( 'report-consent' )['trigger'], WPCPM_Mail_Templates::get( 'sponsor-post-returned' )['trigger'] ) );
 $templates_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/emails.css' );
 preg_match( '#\.wpcpm-emails__scroll\s*\{([^{}]*)\}#', $templates_css, $scroll_rule );
-ck( 'each of the eleven areas, the Sponsor events among them, the Student interests since 1.123.64 and Need help? since 1.123.103, has a table of its own, printed inside a box that scrolls sideways on a narrow screen, held by a position, so the page does not', array( substr_count( $home, '<table' ), preg_match_all( '#<h2 id="([a-z-]+)">[^<]*</h2><div class="wpcpm-emails__scroll" tabindex="0" role="region" aria-labelledby="\\1"><table class="widefat striped wpcpm-emails__templates">.*?</table></div>#s', $home ), 1 === preg_match( '/(^|;)\s*overflow-x\s*:\s*auto\s*;/', $scroll_rule[1] ?? '' ), 1 === preg_match( '/(^|;)\s*position\s*:\s*relative\s*;/', $scroll_rule[1] ?? '' ) ), array( 11, 11, true, true ) );
+ck( 'each of the twelve areas, the Sponsor events among them, the Student interests since 1.123.64, Need help? since 1.123.103 and the Enrollments, has a table of its own, printed inside a box that scrolls sideways on a narrow screen, held by a position, so the page does not', array( substr_count( $home, '<table' ), preg_match_all( '#<h2 id="([a-z-]+)">[^<]*</h2><div class="wpcpm-emails__scroll" tabindex="0" role="region" aria-labelledby="\\1"><table class="widefat striped wpcpm-emails__templates">.*?</table></div>#s', $home ), 1 === preg_match( '/(^|;)\s*overflow-x\s*:\s*auto\s*;/', $scroll_rule[1] ?? '' ), 1 === preg_match( '/(^|;)\s*position\s*:\s*relative\s*;/', $scroll_rule[1] ?? '' ) ), array( 12, 12, true, true ) );
 // The eight tables are wider than a phone and scroll sideways in a box each. Until 1.122.36 the box
 // took no focus: a box that scrolls but cannot be focused is out of a keyboard's reach in Safari
 // when it holds no link or button, and a screen reader does not announce it. Each box is now a tab
@@ -484,7 +556,7 @@ $area_box = static function ( $name ) {
 		'name'     => $name,
 	);
 };
-ck( 'each area\'s table sits alone in a box that is a tab stop and a region named by the area\'s heading, every name its own, and no table sits outside a box', scroll_boxes( $home, 'wpcpm-emails__scroll' ), array( 'boxes' => array_map( $area_box, array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Student interests', 'Quiet students', 'Need help?' ) ), 'loose' => array() ) );
+ck( 'each area\'s table sits alone in a box that is a tab stop and a region named by the area\'s heading, every name its own, and no table sits outside a box', scroll_boxes( $home, 'wpcpm-emails__scroll' ), array( 'boxes' => array_map( $area_box, array( 'Invitations', 'Mentor calls', 'Institutions', 'Semester reports', 'Sponsors', 'Sponsor events', 'Mentor applications', 'Student registrations', 'Enrollments', 'Student interests', 'Quiet students', 'Need help?' ) ), 'loose' => array() ) );
 preg_match_all( '#\sid="([^"]*)"#', $home, $home_ids );
 ck( 'each heading carries the id its box names, drawn as before, and no id of the tab is printed twice', array( false !== strpos( $home, '<h2 id="wpcpm-emails-area-mentor-applications">Mentor applications</h2><div class="wpcpm-emails__scroll" tabindex="0" role="region" aria-labelledby="wpcpm-emails-area-mentor-applications"><table class="widefat striped wpcpm-emails__templates"><thead>' ), array_keys( array_filter( array_count_values( $home_ids[1] ), static function ( $n ) { return 1 !== $n; } ) ) ), array( true, array() ) );
 ck( 'the editor\'s placeholders table is in no box: its cells wrap, so it never scrolls', array( scroll_boxes( screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'templates', 'edit' => 'invite-student' ) ), 'wpcpm-emails__scroll' ), scroll_css_decls( $templates_css, '.wpcpm-emails__placeholders td' ) ), array( array( 'boxes' => array(), 'loose' => array( 'widefat striped wpcpm-emails__placeholders' ) ), array( 'overflow-wrap' => 'anywhere' ) ) );
@@ -505,9 +577,24 @@ ck( 'in the source, the tool\'s one box opens right before the templates table, 
 // wp-admin/css/common.css (WordPress 7.1), its 2px rounding, the admin color scheme's ring at the
 // scheme's focus width, and the outline Windows High Contrast mode draws instead. A box-shadow,
 // outside the box, so the box's own overflow never clips it.
+// The column that says who receives each email holds short labels ("Student", "Administrator",
+// "Institution member"), so its cell wraps at spaces only and never breaks a word in two; every other cell
+// of the tables may still break anywhere, so a long trigger or name never widens its table.
+ck(
+	'the "Who receives it" cell, the second of each row, wraps at spaces only, while the templates\' other cells still break anywhere',
+	array( scroll_css_decls( $templates_css, '.wpcpm-emails__templates td:nth-child(2)' ), scroll_css_decls( $templates_css, '.wpcpm-emails__templates td' ), 1 === preg_match( '#<tr><td>[^<]*</td><td>Administrator</td>#', $home ) ),
+	array( array( 'overflow-wrap' => 'normal' ), array( 'overflow-wrap' => 'anywhere' ), true )
+);
 ck( 'the box scrolls sideways, positioned, as before', scroll_css_decls( $templates_css, '.wpcpm-emails__scroll' ), array( 'overflow-x' => 'auto', 'position' => 'relative' ) );
 ck( 'and draws wp-admin\'s focus ring when the keyboard reaches it, outside the box', scroll_css_decls( $templates_css, '.wpcpm-emails__scroll:focus-visible' ), array( 'border-radius' => '2px', 'box-shadow' => '0 0 0 var( --wp-admin-border-width-focus, 1.5px ) var( --wp-admin-theme-color, #3858e9 )', 'outline' => '2px solid transparent' ) );
 ck( 'no word on the tab says module, and no em or en dash', array( preg_match_all( '/\bmodules?\b/i', words_of( $home ) ), preg_match( '/\x{2013}|\x{2014}/u', $home ) ), array( 0, 0 ) );
+$welcome_editor = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'templates', 'edit' => 'enrollment-welcome-track-b' ) );
+preg_match_all( '#<tr><td><code>\{([a-z_]+)\}</code>( <span class="wpcpm-emails__required">Required</span>)?</td><td>([^<]*)</td><td>([^<]*)</td></tr>#', $welcome_editor, $welcome_rows, PREG_SET_ORDER );
+ck(
+	'a track\'s welcome opens in the editor every email has, named for its track, its boxes holding the shipped text, and its seven placeholders listed in their order, the four it needs marked required',
+	array( false !== strpos( $welcome_editor, '<h2>Track welcome: Pădure Înaltă, to the student</h2>' ), box( $welcome_editor, 'wpcpm-email-subject' ), box( $welcome_editor, 'wpcpm-email-body' ) === WPCPM_Mail_Templates::get( 'enrollment-welcome-track-b' )['body'], array_map( function ( $row ) { return array( $row[1], '' !== $row[2] ); }, $welcome_rows ) ),
+	array( true, 'Welcome to {track_name} - WordPress Credits Program', true, array( array( 'first_name', true ), array( 'track_name', true ), array( 'course_link', true ), array( 'report_card_link', true ), array( 'mentor_name', false ), array( 'mentor_email', false ), array( 'private_links', false ) ) )
+);
 ck( 'an Edit link naming an email the registry does not hold opens the list', false !== strpos( screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'templates', 'edit' => 'call-booked' ) ), '<h2 id="wpcpm-emails-area-invitations">Invitations</h2>' ), true );
 
 echo "\n=== The editor ===\n";
@@ -811,7 +898,13 @@ $waiting = array( 'event-planned', 'event-planned-for', 'event-changed-waiting',
 // seen since their track started or their account was made, and the contact address a student with
 // nothing to book is given instead of a booking link, have no example, and those sentences are left
 // out, as the email leaves them out for such a student.
-$unseen = array( 'student-quiet-student' => array( 'days_since_track', 'days_since_account', 'contact_address' ) );
+// And a track's welcome ships its private links' line empty, for the owner of the texts to fill, so it has
+// no example and its line is left out.
+$unseen = array(
+	'student-quiet-student'      => array( 'days_since_track', 'days_since_account', 'contact_address' ),
+	'enrollment-welcome-track-a' => array( 'private_links' ),
+	'enrollment-welcome-track-b' => array( 'private_links' ),
+);
 $plain = function ( $text ) {
 	return str_replace( array( "\r\n", "\r" ), "\n", html_entity_decode( (string) $text, ENT_QUOTES ) );
 };
@@ -921,11 +1014,22 @@ foreach ( WPCPM_Mail_Templates::all() as $id => $template ) {
 		$series_test = $test[0]['body'] ?? '';
 	}
 
+	if ( 'enrollment-welcome-track-a' === $id ) {
+		$welcome_test = str_replace( "\r\n", "\n", $test[0]['body'] ?? '' );
+	}
+
 	if ( 'report-drafted' === $id ) {
 		$drafted_shipped = array( $plain( $shown_body[1] ?? '' ), str_replace( "\r\n", "\n", $test[0]['body'] ?? '' ) );
 	}
 }
 ck( 'every email of the Mentor calls, the Institutions, the Semester reports and the Sponsors opens in the editor, with Save and Send me a test, every placeholder of its text given an example, but the people who joined in the four emails about an event that waits, which has nobody on it, and the counts of a quiet student never seen and the contact address of one with nothing to book, its preview filled with them; and its test, pressed as drawn, is one email, to the presser alone, with no header, no Reply-To among them, marked [Test] and Test, under its own id, with no brace left and each example in it where its text puts the placeholder', $works, $wants );
+// A track's welcome is tested with the site's own Student Report Card as its link, so the footer, which
+// leaves its dashboard line out when the body names that page, shows it once.
+ck(
+	'a track\'s welcome, tested, names the Student Report Card once, in its body, and the footer leaves its dashboard line out',
+	array( substr_count( $welcome_test ?? '', 'https://example.test/student-report-card/' ), false !== strpos( $welcome_test ?? '', "Keep your Student Report Card up to date as you go: https://example.test/student-report-card/\n" ), substr( $welcome_test ?? '', strrpos( $welcome_test ?? '', "\n-- \n" ) + 5 ) ),
+	array( 1, true, "WordPress Credits, WordPress Education\nhttps://example.test/\nThis email comes from the WordPress Credits program." )
+);
 ck(
 	'a series\' test names its three weekly sessions on the presser\'s clock, one to a line',
 	false !== strpos(

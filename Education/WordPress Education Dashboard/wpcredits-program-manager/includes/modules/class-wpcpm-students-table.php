@@ -245,8 +245,9 @@ class WPCPM_Students_Table extends WPCPM_Accounts_Table {
 
 	/**
 	 * The accounts a search finds: the ones WordPress finds by the username, the email or the name,
-	 * then the ones whose institution holds the term, without regard to case, and, when the term is a
-	 * record ID, the accounts it names (`accounts_of_record()`).
+	 * then the ones whose institution holds the term, without regard to case, and, when the term is an
+	 * enrollment key (a Students or Students Reports record ID, or a key the site made with `enr`), the
+	 * accounts it names (`accounts_of_record()`). A mentor's key names no student.
 	 *
 	 * @param array $args The query's arguments: the search and its columns.
 	 * @return int[]
@@ -273,7 +274,7 @@ class WPCPM_Students_Table extends WPCPM_Accounts_Table {
 			}
 		}
 
-		if ( WPCPM_Mentors_Sync::is_record_id( $term ) ) {
+		if ( WPCPM_People_Keys::is_enrollment_key( trim( (string) $term ) ) ) {
 			$ids = array_merge( $ids, $this->accounts_of_record( trim( $term ) ) );
 		}
 
@@ -292,10 +293,21 @@ class WPCPM_Students_Table extends WPCPM_Accounts_Table {
 	 * report is the one the students sync stamps on the account (`WPCPM_Students_Sync::user_for_record()`,
 	 * the lookup its own steps take). A record ID no track and no account holds names nobody.
 	 *
+	 * In site mode the one account `WPCPM_People::user_for_key()` answers: the author of the live enrollment the key
+	 * or an old Airtable ID finds, or none.
+	 *
 	 * @param string $record A record ID, trimmed.
 	 * @return int[] The accounts' IDs, those of any role: the list's own role narrows them.
 	 */
 	private function accounts_of_record( $record ) {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			// The record's own answer: the author of the live enrollment the key finds, as one ID, and the
+			// rosters are not walked.
+			$user = WPCPM_People::user_for_key( $record );
+
+			return $user instanceof WP_User ? array( (int) $user->ID ) : array();
+		}
+
 		$ids     = array();
 		$rosters = array();
 

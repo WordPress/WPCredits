@@ -582,7 +582,7 @@ class WPCPM_Mentor_Availability {
 			return true;
 		}
 
-		return ( (int) $user->ID === (int) $mentor_id ) && WPCPM_Mentors_Dashboard::is_mentor( $user );
+		return ( (int) $user->ID === (int) $mentor_id ) && WPCPM_Mentors_Dashboard::mentor_gate( 'M6', $user );
 	}
 
 	/**

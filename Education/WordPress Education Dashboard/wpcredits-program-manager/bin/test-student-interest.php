@@ -872,7 +872,7 @@ ck( 'every refusal has its sentence, the website\'s the one every form says (WPC
 	$said,
 	array(
 		'required'    => 'Fill this in.',
-		'formula'     => 'This cannot start with =, +, - or @.',
+		'formula'     => 'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.',
 		'control'     => 'This cannot hold a tab, a line break or a "|".',
 		'name_length' => 'Give your full name, from 2 to 200 characters.',
 		'bad_email'   => 'That does not look like an email address.',
@@ -1283,6 +1283,9 @@ foreach ( $new_files as $file ) {
 	foreach ( token_get_all( (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ) ) as $token ) {
 		if ( ! is_array( $token ) || ! in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
 			$code .= is_array( $token ) ? $token[1] : $token;
+		} elseif ( "\n" === substr( $token[1], -1 ) ) {
+			// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+			$code .= "\n";
 		}
 	}
 
@@ -1415,7 +1418,7 @@ ck( 'the form drawn again opens with the summary of its problems, marks each que
 	array(
 		true,
 		8,
-		'This cannot start with =, +, - or @.',
+		'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.',
 		'That does not look like an email address.',
 		'Fill this in.',
 		'Choose one of the options offered.',
@@ -1611,6 +1614,18 @@ $three = form_submit( form_posted( array( 'institution' => 'Sample College' ) ),
 ck( 'the same student for another institution is no duplicate', WPCPM_Student_Interest::signals_of( form_rows()[2] ), array() );
 
 echo "\n--- The acknowledgement's ceiling, and a hand-off refused ---\n";
+
+world();
+
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'often@example.edu' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+
+$fourth = form_submit( form_posted( array( 'email' => 'often@example.edu' ) ) );
+
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day',
+	array( $fourth['outcome'], form_only_state(), $GLOBALS['mail'], WPCPM_Ceiling::count( WPCPM_Student_Interest_Form::MAIL_KEY, DAY_IN_SECONDS ) ),
+	array( 'sent', array( 'new', array( 'mail-ceiling' ) ), array(), 0 ) );
 
 world();
 
@@ -1827,7 +1842,7 @@ ck( 'the bar lists the five views with their counts, New the one shown when none
 	array(
 		array_map(
 			function ( $link ) {
-				return array( $link[1], html_entity_decode( $link[2] ), '' !== $link[3], $link[4], (int) $link[5] );
+				return array( $link[1], html_entity_decode( $link[2], ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ), '' !== $link[3], $link[4], (int) $link[5] );
 			},
 			$links
 		),

@@ -222,6 +222,32 @@ class WPCPM_Ceiling {
 	}
 
 	/**
+	 * Let go of a key claimed with a limit of one, the lock of a job in flight: the current window's row
+	 * is deleted, so the next claim in the window is a first claim again.
+	 *
+	 * `release()` leaves the row at zero, and a claim that finds a row counts by reading it and writing
+	 * it back, so two requests that arrive after a release can both be told yes. A first claim is one
+	 * INSERT that only one request wins, which is what keeps a lock exact after it has been let go. On a
+	 * key with a larger limit this forgets every place taken in the window, so it is for locks only.
+	 *
+	 * Windows are cut by the clock, so a job can end in the window after the one it was claimed in, where
+	 * another request may have taken the lock meanwhile. Give `$until`, what `resets_at()` answered just
+	 * before the claim, and the row of the claim's own window is deleted, never the next one's. Without
+	 * it, the current window's row is deleted.
+	 *
+	 * @param string   $key    What is being limited, as it was claimed.
+	 * @param int      $window Window length in seconds, the same one `claim()` was given.
+	 * @param int|null $until  `resets_at( $window )` read just before the claim, or null for the current window.
+	 * @return bool Whether a row was there to delete.
+	 */
+	public static function unlock( $key, $window, $until = null ) {
+		$window = self::window( $window );
+		$bucket = null === $until ? self::bucket( $window ) : (int) floor( (int) $until / $window ) - 1;
+
+		return (bool) delete_option( self::option_name( $key, $bucket ) );
+	}
+
+	/**
 	 * How many claims the current window holds for a key.
 	 *
 	 * @param string $key    What is being limited.

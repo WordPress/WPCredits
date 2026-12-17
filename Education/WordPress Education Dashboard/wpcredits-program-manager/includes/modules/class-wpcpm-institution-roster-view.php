@@ -229,7 +229,8 @@ class WPCPM_Institution_Roster_View {
 	 * One narrowed list on the parts (1.123.98), in the roster's place and under its anchor: one sentence that says what
 	 * the list is, in its Overview row's words with its count, then "Show all students", a quiet link to the Students
 	 * view; then one list, a student per row: the name (to the student's card when there is an account), the program as
-	 * the roster's tag, and as facts the cohort and the dates. No filter bar, no groups, no cohort picker.
+	 * the roster's tag (a row waiting for a decision as that state's tag, `decision_tag()`), and as facts the cohort and
+	 * the dates. No filter bar, no groups, no cohort picker.
 	 *
 	 * @param string $record_id Institutions record ID.
 	 * @param string $key       A key of `WPCPM_Institutions_Dashboard::ONLY_KEYS`.
@@ -278,7 +279,7 @@ class WPCPM_Institution_Roster_View {
 					'name'  => $name,
 					// A row whose account no longer exists has no card to open: its name is drawn without a link.
 					'href'  => $user_id > 0 && get_userdata( $user_id ) instanceof WP_User ? (string) add_query_arg( self::ARG_STUDENT, $user_id, $here ) : '',
-					'tag'   => '' === $program ? null : array(
+					'tag'   => '' === $program ? self::decision_tag( $program, (string) ( $row['status'] ?? '' ) ) : array(
 						'words' => WPCPM_Program::status_words( $program ),
 						'tone'  => WPCPM_Program::tone( $program ),
 					),
@@ -892,6 +893,8 @@ class WPCPM_Institution_Roster_View {
 	 * The Program cell on the parts: the program in words, since the row's head already carries it as its status tag
 	 * (Gate B, B9: the tag was printed twice, and a student's card says its Program in words too); a course status that
 	 * differs from it, which the head does not carry, stays a status tag before it; a pipeline status in plain words.
+	 * Once the site keeps the record, a row with neither a program nor a status is an enrollment waiting for a
+	 * decision, which the head does not carry either, so the cell draws that state's tag (`decision_tag()`).
 	 *
 	 * @param string $program The reports status, or ''.
 	 * @param string $status  The pipeline status, or ''.
@@ -912,7 +915,37 @@ class WPCPM_Institution_Roster_View {
 
 		$status = trim( (string) $status );
 
-		return '' === $status ? '' : esc_html( WPCPM_Program::status_words( $status ) );
+		if ( '' !== $status ) {
+			return esc_html( WPCPM_Program::status_words( $status ) );
+		}
+
+		$waiting = self::decision_tag( $program, $status );
+
+		return null === $waiting ? '' : WPCPM_UI::tag( $waiting['words'], $waiting['tone'] );
+	}
+
+	/**
+	 * The tag of a row waiting for a decision, once the site keeps the record: null while the copies are in charge
+	 * and for every other row.
+	 *
+	 * Every closed state already has its one word in `WPCPM_Program::status_words()`, read from the Airtable words the
+	 * views keep on a row (`WPCPM_People_Views::roster_row()`). Waiting for a decision is the one state whose words
+	 * are '', so a row whose program and status are both empty is drawn in that state's word and tone
+	 * (`WPCPM_Enrollment_States`), and not as a blank a school would read as a gap in the record.
+	 *
+	 * @param string $program The reports status, or ''.
+	 * @param string $status  The status the row holds, or ''.
+	 * @return array{words: string, tone: string}|null
+	 */
+	private static function decision_tag( $program, $status ) {
+		if ( '' !== trim( (string) $program ) || '' !== trim( (string) $status ) || ! self::on_site() || ! class_exists( 'WPCPM_Enrollment_States' ) ) {
+			return null;
+		}
+
+		return array(
+			'words' => WPCPM_Enrollment_States::words( WPCPM_Enrollment_States::REGISTERED ),
+			'tone'  => WPCPM_Enrollment_States::tone( WPCPM_Enrollment_States::REGISTERED ),
+		);
 	}
 
 	/**
@@ -1163,19 +1196,14 @@ class WPCPM_Institution_Roster_View {
 	 * preview read the account alone and printed nothing for them while the opened card named
 	 * the mentor.
 	 *
+	 * Once the site keeps the record no account block is read (`account_blocks()`): the name is the row's own.
+	 *
 	 * @param array $row The index row.
 	 * @return string
 	 */
 	private static function mentor_name_of( array $row ) {
-		$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
-		$cached  = '';
-
-		if ( $user_id > 0 ) {
-			$mentor = get_user_meta( $user_id, WPCPM_Students_Sync::META_MENTOR, true );
-			$cached = ( is_array( $mentor ) && isset( $mentor['name'] ) && is_scalar( $mentor['name'] ) )
-				? trim( (string) $mentor['name'] )
-				: '';
-		}
+		$mentor = self::account_blocks( $row )['mentor'];
+		$cached = ( isset( $mentor['name'] ) && is_scalar( $mentor['name'] ) ) ? trim( (string) $mentor['name'] ) : '';
 
 		if ( '' !== $cached ) {
 			return $cached;
@@ -1185,9 +1213,50 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
+	 * The account's two cached blocks a row may read, `program` and `mentor`, each an array, empty for a row without
+	 * an account.
+	 *
+	 * **Once the site keeps the record, none.** The views write a row per enrollment, every cell of it computed from that
+	 * enrollment, and the account's blocks from the one enrollment the account follows
+	 * (`WPCPM_People_Views::account_keys_for()`). A person enrolled more than once, at one school or at two, has a row for
+	 * each enrollment, and a block read for any of them could be the followed enrollment's facts: its mentor, team,
+	 * website, hours and program. Nothing a block carries proves which row it belongs to: an imported row's `record_id`
+	 * is a Students ID, and two enrollments, at two schools or at one, can share it. So no block is read for any row,
+	 * and a row is drawn from its own enrollment alone, as the views computed it. While the copies are in charge the
+	 * blocks are read as before.
+	 *
+	 * @param array $row An index row.
+	 * @return array{program: array, mentor: array}
+	 */
+	private static function account_blocks( array $row ) {
+		$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+		$none    = array(
+			'program' => array(),
+			'mentor'  => array(),
+		);
+
+		if ( $user_id < 1 || self::on_site() ) {
+			return $none;
+		}
+
+		$program = get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true );
+		$mentor  = get_user_meta( $user_id, WPCPM_Students_Sync::META_MENTOR, true );
+		$program = is_array( $program ) ? $program : array();
+		$mentor  = is_array( $mentor ) ? $mentor : array();
+
+		return array(
+			'program' => $program,
+			'mentor'  => $mentor,
+		);
+	}
+
+	/**
 	 * One student's values, as text, read one way: the index row first and the cached
 	 * account blocks where the account is the fresher source (see each line). Every value taken out of the cached
 	 * program block is read out by name, one at a time, so a block of another shape reads as blank, never wrong.
+	 *
+	 * Once the site keeps the record no block is read (`account_blocks()`), and the program is the row's own status
+	 * (`program_of()`): a row is one enrollment, drawn from that enrollment alone.
 	 *
 	 * @param array $row An index row.
 	 * @return array{user_id: int, name: string, program: string, status: string, course: string, start: string, end: string, mentor_name: string, has_mentor: bool, has_report: bool, username: string, team: string, website: string, field_of_study: string, tutor: string, hours: string, track: string}
@@ -1198,8 +1267,9 @@ class WPCPM_Institution_Roster_View {
 		};
 
 		$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
-		$program = $user_id > 0 ? get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true ) : array();
-		$mentor  = $user_id > 0 ? get_user_meta( $user_id, WPCPM_Students_Sync::META_MENTOR, true ) : array();
+		$blocks  = self::account_blocks( $row );
+		$program = $blocks['program'];
+		$mentor  = $blocks['mentor'];
 		$cached  = static function ( $block, $key ) {
 			return ( is_array( $block ) && isset( $block[ $key ] ) && is_scalar( $block[ $key ] ) ) ? trim( (string) $block[ $key ] ) : '';
 		};
@@ -1227,17 +1297,20 @@ class WPCPM_Institution_Roster_View {
 		// none - and `WPCPM_Program::hours_target()` answers 0 for anything it has not heard
 		// of, which is what makes "150 h" the right cell for a student whose track is behind
 		// them rather than an invented "150 of 150".
-		$track = '' !== $cached( $program, 'program' ) ? $cached( $program, 'program' ) : $get( 'status' );
+		$on_program = self::on_site() ? self::program_of( $row ) : $cached( $program, 'program' );
+		$track      = '' !== $on_program ? $on_program : $get( 'status' );
 
 		// A student waiting to graduate is read against the course they took, which the account
 		// keeps (`WPCPM_Program::course_status()`), so the target is the one the Program cell names.
-		$course = WPCPM_Program::course_status( $cached( $program, 'program' ), $user_id );
+		// Once the site keeps the record that course is the account's alone, kept from the enrollment it follows, and on
+		// no row: it is not read, and the Program cell names the row's status alone.
+		$course = WPCPM_Program::course_status( $on_program, self::on_site() ? 0 : $user_id );
 		$track  = '' !== $course ? $course : $track;
 
 		return array(
 			'user_id'        => $user_id,
 			'name'           => $get( 'name' ),
-			'program'        => $cached( $program, 'program' ),
+			'program'        => $on_program,
 			'status'         => $get( 'status' ),
 			'course'         => $course,
 			'start'          => $get( 'start' ),
@@ -1287,18 +1360,27 @@ class WPCPM_Institution_Roster_View {
 	 * an account they are badged off the Students row; an active pipeline status still is not,
 	 * because a Current student without a joined report record has no program to show.
 	 *
+	 * **Once the site keeps the record, a row with an account is badged off its own status.** The views write the row's
+	 * status and the program block's `program` alike, from the enrollment's state (`WPCPM_People_Views::status_of()`),
+	 * so for the enrollment the account follows the two agree; but the block is the followed enrollment's alone, and a
+	 * second enrollment's row badged off it would say the other enrollment's program.
+	 *
 	 * @param array $row The index row.
 	 * @return string
 	 */
 	private static function program_of( array $row ) {
 		$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+		$status  = trim( (string) ( isset( $row['status'] ) && is_scalar( $row['status'] ) ? $row['status'] : '' ) );
 
 		if ( $user_id < 1 ) {
-			$status  = trim( (string) ( isset( $row['status'] ) ? $row['status'] : '' ) );
 			$tracked = WPCPM_Mentors_Sync::tracked_statuses();
 			$past    = isset( $tracked['past'] ) ? (array) $tracked['past'] : array();
 
 			return in_array( $status, $past, true ) ? $status : '';
+		}
+
+		if ( self::on_site() ) {
+			return $status;
 		}
 
 		$program = get_user_meta( $user_id, WPCPM_Students_Sync::META_PROGRAM, true );
@@ -1348,6 +1430,9 @@ class WPCPM_Institution_Roster_View {
 	 * Which kind of nothing a mentor cell with no name is, in today's words: no mentor yet, or a
 	 * mentor assigned whose name has not reached this page, and why.
 	 *
+	 * Once the site keeps the record there is no report row to wait for, so a mentor assigned with
+	 * no name on the row reads that the name has not reached this page, report row or none.
+	 *
 	 * @param bool $has_mentor Whether the Students row links a mentor.
 	 * @param bool $has_report Whether the index knows of a Students Reports row.
 	 * @return string
@@ -1357,7 +1442,7 @@ class WPCPM_Institution_Roster_View {
 			return __( 'No mentor yet.', 'wpcredits-program-manager' );
 		}
 
-		return $has_report
+		return $has_report || self::on_site()
 			? __( 'A mentor is assigned. Their name has not reached this page yet.', 'wpcredits-program-manager' )
 			: __( 'A mentor is assigned. Their name shows here once the student\'s progress record reaches this page.', 'wpcredits-program-manager' );
 	}
@@ -1600,6 +1685,11 @@ class WPCPM_Institution_Roster_View {
 	 * has no row on the Student accounts list: this roster is where an Administrator puts the
 	 * name to the ID.
 	 *
+	 * Once the site keeps the record the same field also finds a row by its enrollment key, as exactly: the row's
+	 * `record_id` is a Students ID, or the key of a row made on the site, and an imported row's `reports` hold the key
+	 * the Students view and the abilities give for it (`holds_key()`), so a link or a note that carries either opens
+	 * the row.
+	 *
 	 * @param array  $row    An index row, or one of the fifth list's people.
 	 * @param string $search The search term.
 	 * @return bool
@@ -1611,7 +1701,7 @@ class WPCPM_Institution_Roster_View {
 			}
 
 			if ( 'record_id' === $field ) {
-				if ( 0 === strcmp( trim( (string) $row[ $field ] ), trim( $search ) ) ) {
+				if ( 0 === strcmp( trim( (string) $row[ $field ] ), trim( $search ) ) || self::holds_key( $row, $search ) ) {
 					return true;
 				}
 
@@ -1627,6 +1717,39 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
+	 * Whether one of a row's report keys is the search term, compared exactly, once the site keeps the record: an
+	 * imported enrollment's key is the Students Reports ID it came from, which the row keeps in `reports`. False while
+	 * the copies are in charge, so the search reads what it read before.
+	 *
+	 * @param array  $row    An index row.
+	 * @param string $search The search term.
+	 * @return bool
+	 */
+	private static function holds_key( array $row, $search ) {
+		if ( ! isset( $row['reports'] ) || ! is_array( $row['reports'] ) || ! self::on_site() ) {
+			return false;
+		}
+
+		foreach ( $row['reports'] as $key ) {
+			if ( is_scalar( $key ) && 0 === strcmp( trim( (string) $key ), trim( $search ) ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record: the one test of the mode, asked behind `class_exists()`,
+	 * since many suites load this view without the reader.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
 	 * The fields a search reads, each with the word its box's hint names it by, in the order the
 	 * hint lists them.
 	 *
@@ -1638,6 +1761,9 @@ class WPCPM_Institution_Roster_View {
 	 * search (`matches()`) and for its hint (`search_hint()`): until 1.123.26 the hint was one
 	 * sentence for both readers and promised a member an email search their box never ran.
 	 *
+	 * Once the site keeps the record the ID's field also finds a row by its enrollment key (`holds_key()`), and its
+	 * word says so.
+	 *
 	 * @param bool $manages Whether the reader can manage the program.
 	 * @return array<string, string> Row field => the hint's word for it.
 	 */
@@ -1648,7 +1774,7 @@ class WPCPM_Institution_Roster_View {
 			'username'       => __( 'WordPress.org username', 'wpcredits-program-manager' ),
 			'tutor'          => __( 'tutor', 'wpcredits-program-manager' ),
 			'field_of_study' => __( 'field of study', 'wpcredits-program-manager' ),
-			'record_id'      => __( 'Students record ID', 'wpcredits-program-manager' ),
+			'record_id'      => self::on_site() ? __( 'Students record ID or enrollment key', 'wpcredits-program-manager' ) : __( 'Students record ID', 'wpcredits-program-manager' ),
 		);
 
 		if ( ! $manages ) {
@@ -1663,7 +1789,8 @@ class WPCPM_Institution_Roster_View {
 	 *
 	 * @param bool $manages Whether the reader can manage the program.
 	 * @return string "Name, WordPress.org username, tutor, field of study" for an institution's
-	 *                member, with "email" after the name and "Students record ID" last for a manager.
+	 *                member, with "email" after the name and "Students record ID" last for a manager
+	 *                ("Students record ID or enrollment key" once the site keeps the record).
 	 */
 	private static function search_hint( $manages ) {
 		return implode( ', ', self::search_fields( (bool) $manages ) );

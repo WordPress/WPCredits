@@ -2029,5 +2029,554 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	wpcpm_layout_keep( 'Students view, parts, 1.123.98: the narrowed list of students with no sign-in on record', $only );
 }
 
+echo "\n=== Once the site keeps the record ===\n";
+
+// Two invented schools, and their rosters as the views write them from the record (`WPCPM_People_Views::roster_row()`,
+// every key of `WPCPM_Roster_Index::KEYS` in its order). School A: a student imported from Airtable, with an account
+// and a report row; a student registered on the site, who waits for a decision (the views write her status as '', and
+// her key stands in the Students record ID); and a graduate with no account. School B: a student enrolled on the site
+// whose mentor's record holds no name. Every row carries the student's address, as the index does, and the tutor as a
+// name only, as the views write it from a record that also holds the tutor's own address.
+$school_a = 'recSCHOOLA0000001';
+$school_b = 'recSCHOOLB0000001';
+
+/**
+ * One roster row in the shape the views write it from the record.
+ *
+ * @param string $key    The row's key: a Students record ID, or a site key for a row made on the site.
+ * @param string $name   The name on the record.
+ * @param string $status The status the views write.
+ * @param array  $extra  Overrides.
+ * @return array
+ */
+function site_row( $key, $name, $status, array $extra = array() ) {
+	return array_merge(
+		array(
+			'record_id'      => $key,
+			'name'           => $name,
+			'email'          => '',
+			'email_key'      => '',
+			'status'         => $status,
+			'institution'    => 'recSCHOOLA0000001',
+			'start'          => '',
+			'end'            => '',
+			'has_mentor'     => false,
+			'username'       => '',
+			'field_of_study' => '',
+			'tutor'          => '',
+			'mentor_name'    => '',
+			'team'           => '',
+			'website'        => '',
+			'hours'          => '',
+			'import_key'     => '',
+			'reports'        => array(),
+			'user_id'        => 0,
+			'touched'        => 0,
+		),
+		$extra
+	);
+}
+
+$GLOBALS['index'][ $school_a ] = array(
+	'read' => 1788336000,
+	'rows' => array(
+		'recSTU0000000061B' => site_row( 'recSTU0000000061B', '架空 花子', 'In Sensei', array(
+			'email'          => 'hanako.kakuu@example.edu',
+			'email_key'      => 'hanako.kakuu@example.edu',
+			'start'          => '2026-07-01',
+			'end'            => '2026-12-31',
+			'has_mentor'     => true,
+			'username'       => 'kakuuhanako',
+			'field_of_study' => 'Design & Creative Media',
+			'tutor'          => 'Tutor Example',
+			'mentor_name'    => 'Mentor Example',
+			'team'           => 'Polyglots',
+			'hours'          => '12',
+			'reports'        => array( 'recREP0000000061A' ),
+			'user_id'        => 61,
+		) ),
+		'enrSITE0000000062' => site_row( 'enrSITE0000000062', 'Źdźbło Łąkowe', '', array(
+			'email'          => 'zdzblo.lakowe@example.edu',
+			'email_key'      => 'zdzblo.lakowe@example.edu',
+			'start'          => '2026-10-01',
+			'end'            => '2027-03-31',
+			'field_of_study' => 'Technology & Engineering',
+			'tutor'          => 'Tutor Example',
+		) ),
+		'recSTU0000000063B' => site_row( 'recSTU0000000063B', 'Pădure Înaltă', 'Graduate', array(
+			'email'       => 'padure.inalta@example.edu',
+			'email_key'   => 'padure.inalta@example.edu',
+			'start'       => '2026-07-01',
+			'end'         => '2026-08-31',
+			'has_mentor'  => true,
+			'tutor'       => 'Tutor Example',
+			'mentor_name' => 'Mentor Example',
+			'hours'       => '150',
+			'reports'     => array( 'recREP0000000063A' ),
+		) ),
+	),
+);
+$GLOBALS['index'][ $school_b ] = array(
+	'read' => 1788336000,
+	'rows' => array(
+		'enrSITE0000000065' => site_row( 'enrSITE0000000065', 'الواحة الخضراء', 'In Sensei', array(
+			'institution' => $school_b,
+			'email'       => 'alwaha.alkhadra@example.edu',
+			'email_key'   => 'alwaha.alkhadra@example.edu',
+			'start'       => '2026-07-01',
+			'end'         => '2026-12-31',
+			'has_mentor'  => true,
+		) ),
+	),
+);
+$GLOBALS['unlinked'][ $school_a ] = array();
+$GLOBALS['unlinked'][ $school_b ] = array();
+
+// Account 61's program row and mentor card as the views write them (`program_row()`, `card_of()`): the record's key,
+// the student's address and the tutor's name; the mentor's name and address, which the roster never prints.
+$GLOBALS['umeta'][61] = array(
+	'wpcpm_student_program' => array(
+		'record_id'          => 'recREP0000000061A',
+		'name'               => '架空 花子',
+		'email'              => 'hanako.kakuu@example.edu',
+		'program'            => 'In Sensei',
+		'is_past'            => false,
+		'start'              => '2026-07-01',
+		'end'                => '2026-12-31',
+		'institution'        => $school_a,
+		'profile'            => '',
+		'username'           => 'kakuuhanako',
+		'slack'              => '',
+		'team'               => 'Polyglots',
+		'website'            => '',
+		'hours'              => '12',
+		'link'               => '',
+		'tutor'              => 'Tutor Example',
+		'field_of_study'     => 'Design & Creative Media',
+		'accessibility'      => '',
+		'report_files'       => array(),
+		'institution_source' => 'students',
+	),
+	'wpcpm_student_mentor'  => array( 'record_id' => 'recMEN0000000071C', 'name' => 'Mentor Example', 'email' => 'mentor.example@example.org' ),
+);
+
+/**
+ * The drawings the setting leaves as they were while it is off: School A's roster to a member and to an
+ * Administrator, an Administrator's search for the imported student's report key, School B's roster, and the
+ * narrowed list holding a row whose program and status are both empty.
+ *
+ * @param string $school_a School A's record ID.
+ * @param string $school_b School B's record ID.
+ * @return string[] By case.
+ */
+function site_cases( $school_a, $school_b ) {
+	$GLOBALS['only_rows']['no-sign-in'] = array(
+		'enrSITE0000000062' => $GLOBALS['index'][ $school_a ]['rows']['enrSITE0000000062'],
+		'recSTU0000000061B' => $GLOBALS['index'][ $school_a ]['rows']['recSTU0000000061B'],
+	);
+
+	return array(
+		'member'  => parts( array(), $school_a ),
+		'manager' => parts( array(), $school_a, array( 'can_manage' => true ) ),
+		'search'  => parts( array( 'wpcpm_roster_search' => 'recREP0000000061A' ), $school_a, array( 'can_manage' => true ) ),
+		'mentor'  => parts( array(), $school_b ),
+		'only'    => parts( array( 'wpcpm_only' => 'no-sign-in' ), $school_a, array( 'module_titled' => true ) ),
+	);
+}
+
+// The setting off: first with the reader not loaded at all, then loaded and off. Both are the drawings of the code
+// before the roster read the record, whose digests are pinned here.
+$off_absent = site_cases( $school_a, $school_b );
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The reader's one test of the mode, from the suite's global. */
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['on_site'] ); }
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+
+$GLOBALS['on_site'] = false;
+$off                = site_cases( $school_a, $school_b );
+
+ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', $off ), array(
+	'member'  => 'b768e8ce3f7733abbb5691729028b0b5107484a5',
+	'manager' => '0d000e504af9cbd880a4a654416a3f560be6a054',
+	'search'  => 'cc23d6855d23e34ee3ed4015f4a33c92765dfdcb',
+	'mentor'  => '70490c58d18ce7c7504928275c413045cf19ed87',
+	'only'    => '01c520e64bd580f831d4282fefbe00d8bfd83698',
+) );
+ck( 'and the same with the reader not loaded at all', array_map( 'sha1', $off_absent ), array_map( 'sha1', $off ) );
+ck( 'with the setting off: no row reads "Waiting for a decision", the mentor cell keeps its words, the search reads no report key and the hint is as it was', array(
+	has( $off['member'], 'Waiting for a decision' ) || has( $off['only'], 'Waiting for a decision' ),
+	has( $off['mentor'], 'Their name shows here once the student' ),
+	names_drawn( $off['search'] ),
+	has( $off['manager'], '<p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, email, WordPress.org username, tutor, field of study, Students record ID</p>' ),
+), array( false, true, array(), true ) );
+
+$GLOBALS['on_site'] = true;
+$site               = parts( array(), $school_a );
+$site_manager       = parts( array(), $school_a, array( 'can_manage' => true ) );
+$waiting_tag        = '<span class="wpcpm-status wpcpm-status--amber">Waiting for a decision</span>';
+
+ck( 'School A\'s roster holds its three students: the imported one Current, the graduate Finished, the one registered on the site under "Not on the program now"', array(
+	names_drawn( $site ),
+	group_count( $site, 'Current' ),
+	group_count( $site, 'Waiting for a mentor' ),
+	group_count( $site, 'Finished' ),
+	group_count( $site, 'Not on the program now' ),
+	has( parts_group( $site, 'not_started' ), 'Źdźbło Łąkowe' ),
+), array( array( '架空 花子', 'Pădure Înaltă', 'Źdźbło Łąkowe' ), 1, 0, 1, 1, true ) );
+ck( 'the one registered on the site reads "Waiting for a decision", amber, the state\'s one word, and nobody else does', array(
+	has( parts_student( $site, 'Źdźbło Łąkowe' ), $waiting_tag ),
+	substr_count( $site, 'Waiting for a decision' ),
+), array( true, 1 ) );
+ck( 'the graduate\'s tag reads "Graduated"', 1 === preg_match( '#<span class="wpcpm-status[^"]*">Graduated</span>#', parts_student( $site, 'Pădure Înaltă' ) ), true );
+ck( 'no student\'s address is on the page, to a member or to an Administrator', array(
+	has( $site, 'example.edu' ),
+	has( $site_manager, 'example.edu' ),
+), array( false, false ) );
+
+$mentor_b = parts( array(), $school_b );
+
+ck( 'a mentor assigned whose name the record does not hold: the name has not reached this page, and no progress record is waited for', array(
+	has( $mentor_b, 'A mentor is assigned. Their name has not reached this page yet.' ),
+	has( $mentor_b, 'Their name shows here once the student' ),
+), array( true, false ) );
+
+/**
+ * The students a search of School A's roster draws.
+ *
+ * @param string $term    The search term.
+ * @param bool   $manages Whether the reader is an Administrator.
+ * @return string[]
+ */
+function site_found( $term, $manages ) {
+	return names_drawn( parts( array( 'wpcpm_roster_search' => $term ), 'recSCHOOLA0000001', array( 'can_manage' => $manages ) ) );
+}
+
+ck( 'an Administrator finds the imported student by her enrollment key, the report ID the Students view gives', site_found( 'recREP0000000061A', true ), array( '架空 花子' ) );
+ck( 'and the one registered on the site by her key', site_found( 'enrSITE0000000062', true ), array( 'Źdźbło Łąkowe' ) );
+ck( 'and the imported one still by her Students record ID, and with the space around a key left out', array( site_found( 'recSTU0000000061B', true ), site_found( '  recREP0000000061A ', true ) ), array( array( '架空 花子' ), array( '架空 花子' ) ) );
+ck( 'a key is read whole: a part of one finds nobody, nor another letter case', array( site_found( 'recREP', true ), site_found( 'recrep0000000061a', true ) ), array( array(), array() ) );
+ck( 'an institution\'s member finds nobody by either key: the field is an Administrator\'s', array( site_found( 'recREP0000000061A', false ), site_found( 'enrSITE0000000062', false ) ), array( array(), array() ) );
+ck( 'the Administrator\'s search box names the enrollment key in its hint, and the member\'s is as it was', array(
+	has( $site_manager, '<p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, email, WordPress.org username, tutor, field of study, Students record ID or enrollment key</p>' ),
+	has( $site, '<p class="wpcpm-ui-field__hint" id="wpcpm-roster-search-hint">Name, WordPress.org username, tutor, field of study</p>' ),
+), array( true, true ) );
+
+$only_site = parts( array( 'wpcpm_only' => 'no-sign-in' ), $school_a, array( 'module_titled' => true ) );
+preg_match_all( '#<li class="wpcpm-ui-list__row">.*?</li>#s', $only_site, $only_site_rows );
+
+ck( 'a narrowed list draws a row whose program and status are both empty with the same tag, and the other row with its program as before', array(
+	substr_count( $only_site, $waiting_tag ),
+	has( $only_site_rows[0][0] ?? '', '<span class="wpcpm-ui-list__name">Źdźbło Łąkowe</span>' . $waiting_tag ),
+	has( $only_site_rows[0][1] ?? '', '<span class="wpcpm-ui-list__name">架空 花子</span><span class="wpcpm-status wpcpm-status--green">WordPress Credits Program 150h</span>' ),
+), array( 1, true, true ) );
+
+// The record holds each tutor's own address beside the name (`tutor.example@example.edu` here); the views write the name
+// alone, and no page of the roster, in either state, prints the address.
+$every_page = array_merge( array_values( $off ), array( $site, $site_manager, $mentor_b, $only_site ) );
+foreach ( array( 'recREP0000000061A', 'enrSITE0000000062', 'Tutor Example' ) as $term ) {
+	$every_page[] = parts( array( 'wpcpm_roster_search' => $term ), $school_a, array( 'can_manage' => true ) );
+}
+ck( 'no page of the roster prints a tutor\'s address, and the tutor is named where a student has one', array(
+	count( array_filter( $every_page, static function ( $page ) { return has( $page, 'tutor.example@' ); } ) ),
+	has( parts_student( $site, 'Źdźbło Łąkowe' ), 'Tutor Example' ),
+), array( 0, true ) );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Students view, parts, once the site keeps the record: a student waiting for a decision, a graduate', $site_manager );
+	wpcpm_layout_keep( 'Students view, parts, once the site keeps the record: the narrowed list with a student waiting for a decision', $only_site );
+}
+$GLOBALS['on_site'] = false;
+
+echo "\n=== One account at two schools, through the real views ===\n";
+
+// Account 61, Ilinca Exemplu: an enrollment at School A she dropped out of, and two at School B, one she dropped out of
+// and the one she is on, which her account follows. Each holds facts of its own, and the record holds each tutor's
+// address beside the name. The real store and the real views read them in a run of the export's suite (`views-child
+// data`, bin/test-institution-export.php), which prints the roster rows and the account's keys the views write; each
+// school's page is drawn from those, as the dashboard draws it.
+$views = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( __DIR__ . '/test-institution-export.php' ) . ' views-child data 2>&1' ), true );
+$views = is_array( $views ) ? $views : array( 'rows' => array(), 'keys' => array() );
+
+foreach ( array( $school_a, $school_b ) as $school ) {
+	$GLOBALS['index'][ $school ]    = array( 'read' => 1788336000, 'rows' => $views['rows'][ $school ] ?? array() );
+	$GLOBALS['unlinked'][ $school ] = array();
+}
+$GLOBALS['umeta'][61] = $views['keys'];
+$GLOBALS['on_site']   = true;
+
+/**
+ * Her card in one group of a page, its head and its table.
+ *
+ * @param string $html  The page.
+ * @param string $group The group's key.
+ * @return string
+ */
+function views_card( $html, $group ) {
+	foreach ( group_cards( $html, $group ) as $card ) {
+		if ( card_names( $card, 'Ilinca Exemplu' ) ) {
+			return $card;
+		}
+	}
+	return '';
+}
+
+/**
+ * Which enrollments' facts a card or a page holds, by each fact's words: the mentor, the team, the website, the tutor
+ * and the field of study.
+ *
+ * @param string $html A card or a page.
+ * @return string[] The words found.
+ */
+function enrollment_words( $html ) {
+	$words = array();
+	foreach ( array( 'alpha' => 'Design', 'charlie' => 'Humanities', 'bravo' => 'Technology' ) as $word => $field_of_study ) {
+		foreach ( array( 'Mentor ' . ucfirst( $word ), ucfirst( $word ) . ' Team', $word . '.example.org', 'Tutor ' . ucfirst( $word ), $field_of_study ) as $fact ) {
+			if ( has( $html, $fact ) ) {
+				$words[] = $fact;
+			}
+		}
+	}
+	return $words;
+}
+
+$alpha_words   = array( 'Mentor Alpha', 'Alpha Team', 'alpha.example.org', 'Tutor Alpha', 'Design' );
+$charlie_words = array( 'Mentor Charlie', 'Charlie Team', 'charlie.example.org', 'Tutor Charlie', 'Humanities' );
+$bravo_words   = array( 'Mentor Bravo', 'Bravo Team', 'bravo.example.org', 'Tutor Bravo', 'Technology' );
+$views_pages   = array(
+	'a'         => parts( array(), $school_a ),
+	'b'         => parts( array(), $school_b ),
+	'a manager' => parts( array(), $school_a, array( 'can_manage' => true ) ),
+	'b manager' => parts( array(), $school_b, array( 'can_manage' => true ) ),
+);
+$card_a        = views_card( $views_pages['a'], 'finished' );
+$card_b_closed = views_card( $views_pages['b'], 'finished' );
+$card_b_on     = views_card( $views_pages['b'], 'current' );
+$plain         = static function ( $cell ) { return trim( html_entity_decode( strip_tags( (string) $cell ), ENT_QUOTES, 'UTF-8' ) ); };
+
+ck( 'School A\'s page draws her enrollment there under Finished with its own facts: dropped out, 12 hours, and nothing of the two at School B', array(
+	names_drawn( $views_pages['a'] ),
+	enrollment_words( $views_pages['a'] ),
+	$plain( row_value( $card_a, 'students-status' ) ),
+	1 === preg_match( '#<span class="wpcpm-status[^"]*">Dropped out</span>#', $card_a ),
+	has( $plain( row_value( $card_a, 'reports-hours' ) ), '12' ),
+	has( $views_pages['a'], '999' ),
+), array( array( 'Ilinca Exemplu' ), $alpha_words, 'Dropped out', true, true, false ) );
+ck( 'School B\'s page draws her two enrollments there, each with its own facts and none of the other\'s, and nothing of the one at School A', array(
+	names_drawn( $views_pages['b'] ),
+	enrollment_words( $card_b_on ),
+	enrollment_words( $card_b_closed ),
+	$plain( row_value( $card_b_closed, 'students-status' ) ),
+	has( $plain( row_value( $card_b_closed, 'reports-hours' ) ), '77' ) && ! has( $card_b_closed, '999' ),
+	has( $plain( row_value( $card_b_on, 'reports-hours' ) ), '999' ),
+	enrollment_words( $views_pages['b'] ),
+), array( array( 'Ilinca Exemplu', 'Ilinca Exemplu' ), $bravo_words, $charlie_words, 'Dropped out', true, true, array_merge( $charlie_words, $bravo_words ) ) );
+ck( 'to an Administrator the same: each school\'s page holds its own enrollments\' facts alone', array(
+	enrollment_words( $views_pages['a manager'] ),
+	enrollment_words( $views_pages['b manager'] ),
+), array( $alpha_words, array_merge( $charlie_words, $bravo_words ) ) );
+ck( 'no page holds an address: hers, which every row the views write carries, or a tutor\'s, which the record holds', array_map(
+	static function ( $page ) { return has( $page, 'example.edu' ) || has( $page, '@' ); },
+	$views_pages
+), array( 'a' => false, 'b' => false, 'a manager' => false, 'b manager' => false ) );
+
+// A student waiting to graduate is read against the course her account keeps while the copies are in charge. Once the
+// site keeps the record that course is the account's alone, kept from the enrollment the account follows, and on no
+// row: it is read for no row, the followed enrollment's included. School C's roster holds two such students: account
+// 64's row is an enrollment her account does not follow (it follows one on the developer track), and account 65's is
+// the one hers follows (on In Sensei).
+$school_c                      = 'recSCHOOLC0000001';
+$GLOBALS['index'][ $school_c ] = array(
+	'read' => 1788336000,
+	'rows' => array(
+		'recSTU0000000064A' => site_row( 'recSTU0000000064A', 'Kalina Przykładowa', 'Pending graduation', array( 'institution' => $school_c, 'start' => '2026-07-01', 'end' => '2026-08-31', 'has_mentor' => true, 'reports' => array( 'recREP0000000064A' ), 'user_id' => 64 ) ),
+		'recSTU0000000065A' => site_row( 'recSTU0000000065A', 'Liliana Przykładowa', 'Pending graduation', array( 'institution' => $school_c, 'start' => '2026-07-01', 'end' => '2026-08-31', 'has_mentor' => true, 'reports' => array( 'recREP0000000065A' ), 'user_id' => 65 ) ),
+	),
+);
+$GLOBALS['unlinked'][ $school_c ] = array();
+$GLOBALS['umeta'][64]             = array(
+	'wpcpm_student_program' => array( 'record_id' => 'recREP0000000064B', 'program' => 'Developer Track' ),
+	'wpcpm_student_course'  => 'Developer Track',
+);
+$GLOBALS['umeta'][65]             = array(
+	'wpcpm_student_program' => array( 'record_id' => 'recREP0000000065A', 'program' => 'Pending graduation' ),
+	'wpcpm_student_course'  => 'In Sensei',
+);
+
+$page_c   = parts( array(), $school_c );
+$course_c = array();
+foreach ( group_cards( $page_c, 'current' ) as $card ) {
+	foreach ( array( 'Kalina Przykładowa', 'Liliana Przykładowa' ) as $name ) {
+		if ( card_names( $card, $name ) ) {
+			$course_c[ $name ] = 1 === preg_match( '#<span class="wpcpm-status[^"]*">' . preg_quote( WPCPM_Program::status_words( 'In Sensei' ), '#' ) . '</span>#', (string) row_value( $card, 'students-status' ) )
+				? 'In Sensei'
+				: ( has( (string) row_value( $card, 'students-status' ), WPCPM_Program::status_words( 'Developer Track' ) ) ? 'Developer Track' : '' );
+		}
+	}
+}
+
+ck( 'a student waiting to graduate is read against no account\'s course, on the row of the enrollment her account follows too', $course_c, array(
+	'Kalina Przykładowa'  => '',
+	'Liliana Przykładowa' => '',
+) );
+
+echo "\n=== Two enrollments that share one Students ID, through the real views and the real claim ===\n";
+
+// Account 61, Źdźbło Łąkowe: an enrollment at School A keyed by the Students ID `recSTU0000000076S` (Alpha's facts, 12
+// hours) and one at School B keyed by its report ID and holding the same Students ID (Bravo's facts, 999 hours). Her
+// account is stamped with the Students ID, so the views write her account's blocks from School A's. A run of the
+// roster's suite (`export-child <case>`, bin/test-institution-roster.php) makes them in the real store and prints the
+// rows and the account's keys the real views write; each school's page is drawn from those. One row stands for a
+// Students ID on the roster, the one made later, so each case names where its row is.
+
+/**
+ * The rows and the account's keys the real views write for one case of the roster's suite.
+ *
+ * @param string $variant The case.
+ * @return array `rows` (school => rows) and `keys`.
+ */
+function shared_views( $variant ) {
+	$run = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -d error_reporting=-1 -d display_errors=1 ' . escapeshellarg( __DIR__ . '/test-institution-roster.php' ) . ' export-child ' . escapeshellarg( $variant ) . ' admin on 2>&1' ), true );
+	return is_array( $run ) && isset( $run['data']['rows'], $run['data']['keys'] ) ? $run['data'] : array( 'rows' => array(), 'keys' => array() );
+}
+
+/**
+ * Which of the two enrollments' facts a page holds, by each fact's words: the mentor, the team, the website, the tutor
+ * and the field of study.
+ *
+ * @param string $html A card or a page.
+ * @return string[] The words found.
+ */
+function shared_words( $html ) {
+	$words = array();
+	foreach ( array( 'Alpha', 'Bravo' ) as $word ) {
+		foreach ( array( 'Mentor ' . $word, $word . ' Team', strtolower( $word ) . '.example.org', 'Tutor ' . $word, $word . ' Studies' ) as $fact ) {
+			if ( has( $html, $fact ) ) {
+				$words[] = $fact;
+			}
+		}
+	}
+	return $words;
+}
+
+/**
+ * One case's pages: each school's, to its member and to an Administrator.
+ *
+ * @param string $variant  The case.
+ * @param string $school_a School A's record ID.
+ * @param string $school_b School B's record ID.
+ * @return string[] By page.
+ */
+function shared_pages( $variant, $school_a, $school_b ) {
+	$views = shared_views( $variant );
+	foreach ( array( $school_a, $school_b ) as $school ) {
+		$GLOBALS['index'][ $school ]    = array( 'read' => 1788336000, 'rows' => $views['rows'][ $school ] ?? array() );
+		$GLOBALS['unlinked'][ $school ] = array();
+	}
+	$GLOBALS['umeta'][61] = $views['keys'];
+
+	return array(
+		'a'         => parts( array(), $school_a ),
+		'b'         => parts( array(), $school_b ),
+		'a manager' => parts( array(), $school_a, array( 'can_manage' => true ) ),
+		'b manager' => parts( array(), $school_b, array( 'can_manage' => true ) ),
+	);
+}
+
+/**
+ * What one page draws of her: her name as often as it is drawn, the facts' words, her card's program and hours, and
+ * whether a "Graduated" tag is drawn.
+ *
+ * @param string $html The page.
+ * @return array
+ */
+function shared_drawn( $html ) {
+	$card  = parts_student( $html, 'Źdźbło Łąkowe' );
+	$plain = static function ( $cell ) { return trim( html_entity_decode( strip_tags( (string) $cell ), ENT_QUOTES, 'UTF-8' ) ); };
+
+	return array(
+		'names'     => names_drawn( $html ),
+		'words'     => shared_words( $html ),
+		'program'   => $plain( row_value( $card, 'students-status' ) ),
+		'hours'     => $plain( row_value( $card, 'reports-hours' ) ),
+		'graduated' => 1 === preg_match( '#<span class="wpcpm-status[^"]*">Graduated</span>#', $html ),
+	);
+}
+
+/**
+ * What each of her cards on one page draws: the facts' words, the card's program and its hours, in page order.
+ *
+ * @param string $html The page.
+ * @return array[]
+ */
+function shared_cards( $html ) {
+	$plain = static function ( $cell ) { return trim( html_entity_decode( strip_tags( (string) $cell ), ENT_QUOTES, 'UTF-8' ) ); };
+	$cards = array();
+
+	foreach ( explode( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner', $html ) as $i => $card ) {
+		if ( $i > 0 && card_names( $card, 'Źdźbło Łąkowe' ) ) {
+			$card    = substr( $card, 0, (int) strpos( $card, '</details>' ) );
+			$cards[] = array( shared_words( $card ), $plain( row_value( $card, 'students-status' ) ), $plain( row_value( $card, 'reports-hours' ) ) );
+		}
+	}
+
+	return $cards;
+}
+
+$alpha_shared = array( 'Mentor Alpha', 'Alpha Team', 'alpha.example.org', 'Tutor Alpha', 'Alpha Studies' );
+$bravo_shared = array( 'Mentor Bravo', 'Bravo Team', 'bravo.example.org', 'Tutor Bravo', 'Bravo Studies' );
+$school_a     = 'recSCHOOLA0000001';
+$school_b     = 'recSCHOOLB0000001';
+$GLOBALS['on_site'] = true;
+
+$a_first   = shared_pages( 'shared-closed-a-first', $school_a, $school_b );
+$b_first   = shared_pages( 'shared-closed-b-first', $school_a, $school_b );
+$one_place = shared_pages( 'shared-same-school', $school_a, $school_b );
+
+ck( 'both closed, School A\'s made first: School B\'s page draws her row with School B\'s enrollment\'s facts alone, to its member and to an Administrator', array(
+	shared_drawn( $a_first['b'] ),
+	shared_drawn( $a_first['b manager'] ),
+), array_fill( 0, 2, array(
+	'names'     => array( 'Źdźbło Łąkowe' ),
+	'words'     => $bravo_shared,
+	'program'   => 'Dropped out',
+	'hours'     => WPCPM_Program::hours_text( '999', 'Dropped out' ),
+	'graduated' => false,
+) ) );
+ck( 'and School B\'s pages hold none of School A\'s hours or facts, and School A\'s page draws School A\'s enrollment\'s alone', array(
+	has( $a_first['b'], '>12' ) || has( $a_first['b manager'], '>12' ),
+	array_values( array_intersect( shared_words( $a_first['b'] . $a_first['b manager'] ), $alpha_shared ) ),
+	shared_drawn( $a_first['a'] ),
+), array(
+	false,
+	array(),
+	array( 'names' => array( 'Źdźbło Łąkowe' ), 'words' => $alpha_shared, 'program' => 'Graduated', 'hours' => WPCPM_Program::hours_text( '12', 'Graduate' ), 'graduated' => true ),
+) );
+ck( 'both closed, School B\'s made first: School A\'s page draws her row with School A\'s enrollment\'s facts alone, and School B\'s page holds nothing of School A\'s', array(
+	shared_drawn( $b_first['a'] ),
+	shared_drawn( $b_first['a manager'] ),
+	array_values( array_intersect( shared_words( $b_first['b'] . $b_first['b manager'] ), $alpha_shared ) ),
+), array(
+	array( 'names' => array( 'Źdźbło Łąkowe' ), 'words' => $alpha_shared, 'program' => 'Graduated', 'hours' => WPCPM_Program::hours_text( '12', 'Graduate' ), 'graduated' => true ),
+	array( 'names' => array( 'Źdźbło Łąkowe' ), 'words' => $alpha_shared, 'program' => 'Graduated', 'hours' => WPCPM_Program::hours_text( '12', 'Graduate' ), 'graduated' => true ),
+	array(),
+) );
+// Both at School A, School A's current and the one her account follows, School B's made last: each enrollment has a row
+// of its own, though they share the Students ID the account's blocks name, and each is drawn from its own enrollment alone.
+ck( 'both at one school: each row is drawn from the enrollment it stands for alone, never from the blocks of the other one, which shares its Students ID', array(
+	shared_cards( $one_place['a'] ),
+	shared_cards( $one_place['a manager'] ),
+), array_fill( 0, 2, array(
+	array( $alpha_shared, WPCPM_Program::status_words( 'In Sensei' ), WPCPM_Program::hours_text( '12', 'In Sensei' ) ),
+	array( $bravo_shared, 'Dropped out', WPCPM_Program::hours_text( '999', 'Dropped out' ) ),
+) ) );
+ck( 'no page of the three cases holds an address', count( array_filter( array_merge( array_values( $a_first ), array_values( $b_first ), array_values( $one_place ) ), static function ( $page ) { return has( $page, '@' ); } ) ), 0 );
+
+$GLOBALS['on_site'] = false;
+unset( $GLOBALS['umeta'][61], $GLOBALS['umeta'][64], $GLOBALS['umeta'][65] );
+
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 exit( $fail ? 1 : 0 );

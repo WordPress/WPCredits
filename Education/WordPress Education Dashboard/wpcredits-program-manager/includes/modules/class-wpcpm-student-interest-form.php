@@ -1314,7 +1314,7 @@ final class WPCPM_Student_Interest_Form {
 
 		$said = array(
 			'required'    => __( 'Fill this in.', 'wpcredits-program-manager' ),
-			'formula'     => __( 'This cannot start with =, +, - or @.', 'wpcredits-program-manager' ),
+			'formula'     => __( 'This cannot start with an equals sign, a plus sign, a hyphen or an at sign.', 'wpcredits-program-manager' ),
 			'control'     => __( 'This cannot hold a tab, a line break or a "|".', 'wpcredits-program-manager' ),
 			'name_length' => __( 'Give your full name, from 2 to 200 characters.', 'wpcredits-program-manager' ),
 			'bad_email'   => __( 'That does not look like an email address.', 'wpcredits-program-manager' ),
@@ -1575,7 +1575,8 @@ final class WPCPM_Student_Interest_Form {
 	}
 
 	/**
-	 * Send the student the acknowledgement, under the day's limit on them.
+	 * Send the student the acknowledgement, under the day's limit on them and the address's own
+	 * three a day across the forms (`WPCPM_Form_Guard::claim_mail()`).
 	 *
 	 * The ceiling before the send, not after: a claim that fails leaves the interest as it is and
 	 * marks it, so the Interests tab shows that this student was sent nothing. So does a hand-off
@@ -1598,7 +1599,7 @@ final class WPCPM_Student_Interest_Form {
 			return false;
 		}
 
-		if ( ! WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY ) ) {
+		if ( ! WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, $email ) ) {
 			WPCPM_Student_Interest::add_signal( $post_id, self::SIGNAL_MAIL_CEILING );
 
 			return false;

@@ -143,6 +143,10 @@ class WPCPM_Institution_Import {
 class WPCPM_Institution_Create {
 	public static function tally( array $rows ) { return array( 'created' => count( array_filter( $rows, function ( $r ) { return ! empty( $r['created'] ); } ) ) ); }
 	public static function remaining( array $rows ) { return count( array_filter( $rows, function ( $r ) { return empty( $r['created'] ); } ) ); }
+
+	public static function running() {
+		return false;
+	}
 }
 
 /* The semester reports, cohort to report, newest cohort first as `reports_of()` sorts them. */

@@ -455,6 +455,57 @@ ck( 'a release touches its own key and no other', array( WPCPM_Ceiling::count( '
 seed( 'old', DAY_IN_SECONDS, -1, 4 );
 ck( 'and the current window\'s only: yesterday\'s row keeps its count', array( WPCPM_Ceiling::release( 'old', DAY_IN_SECONDS ), $GLOBALS['opts'][ name_for( 'old', DAY_IN_SECONDS, -1 ) ]['count'] ), array( false, 4 ) );
 
+echo "\n=== A lock let go (1.123.109) ===\n";
+
+// The AI Mentor's turn in flight is a claim of one in a window, let go when the turn ends. After a
+// release the row is left at zero and the next claims read it and write it back, which two requests can
+// do at once; after an unlock there is no row, and the next claim is an add_option() again, which one
+// request wins.
+reset_store();
+ck( 'a lock is taken once and refused the second time', array( WPCPM_Ceiling::claim( 'busy', 1, 60 ), WPCPM_Ceiling::claim( 'busy', 1, 60 ) ), array( true, false ) );
+$name = name_for( 'busy', 60 );
+ck( 'unlock deletes the window\'s row', array( WPCPM_Ceiling::unlock( 'busy', 60 ), array_key_exists( $name, $GLOBALS['opts'] ), WPCPM_Ceiling::count( 'busy', 60 ) ), array( true, false, 0 ) );
+$before = count( $GLOBALS['writes'] );
+ck( 'and the next claim is a first claim, an add_option and not an update, then refused again',
+    array( WPCPM_Ceiling::claim( 'busy', 1, 60 ), array_slice( $GLOBALS['writes'], $before ), WPCPM_Ceiling::claim( 'busy', 1, 60 ) ),
+    array( true, array( array( 'add', $name, false ) ), false ) );
+reset_store();
+WPCPM_Ceiling::claim( 'busy', 1, 60 );
+WPCPM_Ceiling::release( 'busy', 60 );
+$before = count( $GLOBALS['writes'] );
+WPCPM_Ceiling::claim( 'busy', 1, 60 );
+ck( 'where a release leaves a row at zero and the next claim after it is an update, the read and the write back that a burst passes',
+    array_slice( $GLOBALS['writes'], $before ), array( array( 'update', $name, false ) ) );
+reset_store();
+WPCPM_Ceiling::unlock( 'busy', 60 );
+ck( 'unlock with no row leaves none and writes nothing', array( array_key_exists( $name, $GLOBALS['opts'] ), count( $GLOBALS['writes'] ) ), array( false, 0 ) );
+reset_store();
+WPCPM_Ceiling::claim( 'mine', 1, 60 );
+WPCPM_Ceiling::claim( 'theirs', 1, 60 );
+WPCPM_Ceiling::unlock( 'mine', 60 );
+ck( 'an unlock touches its own key and no other', array( WPCPM_Ceiling::count( 'mine', 60 ), WPCPM_Ceiling::count( 'theirs', 60 ) ), array( 0, 1 ) );
+seed( 'old', 60, -1, 1 );
+WPCPM_Ceiling::unlock( 'old', 60 );
+ck( 'and the current window\'s only: the last window\'s row stays', $GLOBALS['opts'][ name_for( 'old', 60, -1 ) ]['count'], 1 );
+
+// A job that runs into the next window: A claims at 10:00:59, the window turns, B claims at 10:01:01 and
+// is let in, A ends and lets go. Given the moment A's window closed, read before A's claim, the unlock
+// deletes A's row and not B's, so C is still refused while B runs.
+reset_store();
+$GLOBALS['turn_now'] = gmmktime( 10, 0, 59, 12, 3, 2026 );
+WPCPM_Ceiling::for_tests( static function () { return $GLOBALS['turn_now']; } );
+$until_a = WPCPM_Ceiling::resets_at( 60 );
+$a       = WPCPM_Ceiling::claim( 'turning', 1, 60 );
+$GLOBALS['turn_now'] = gmmktime( 10, 1, 1, 12, 3, 2026 );
+$b       = WPCPM_Ceiling::claim( 'turning', 1, 60 );
+$gone    = WPCPM_Ceiling::unlock( 'turning', 60, $until_a );
+$c       = WPCPM_Ceiling::claim( 'turning', 1, 60 );
+ck( 'an unlock given its claim\'s window deletes that window\'s row in the next window, and the next window\'s holder keeps the lock',
+    array( $until_a, $a, $b, $gone, $c, WPCPM_Ceiling::count( 'turning', 60 ) ), array( gmmktime( 10, 1, 0, 12, 3, 2026 ), true, true, true, false, 1 ) );
+WPCPM_Ceiling::unlock( 'turning', 60 );
+ck( 'without it, the unlock is the current window\'s, as before', WPCPM_Ceiling::count( 'turning', 60 ), 0 );
+WPCPM_Ceiling::for_tests( null );
+
 echo "\n=== When the window turns (1.123.58) ===\n";
 
 $turns = array();

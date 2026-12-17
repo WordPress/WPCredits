@@ -45,7 +45,8 @@ class WP_Error {
 }
 
 class WP_Post {
-	public $ID = 0;
+	public $ID        = 0;
+	public $post_type = 'wpcpm_ment_app';
 	public function __construct( $id = 0 ) { $this->ID = (int) $id; }
 }
 
@@ -86,7 +87,9 @@ function wp_json_encode( $v ) { return json_encode( $v ); }
 function wp_generate_password( $n = 12, $s = true, $e = false ) { return 'tok' . ( ++$GLOBALS['runs'] ); }
 $GLOBALS['actions'] = array();
 function add_action( $hook, $callback = null, $priority = 10, $args = 1 ) { $GLOBALS['actions'][ $hook ][] = $callback; return true; }
-function do_action( $tag, ...$args ) {}
+// Every action fired is kept by its name, so a check can say a run fired none.
+$GLOBALS['fired'] = array();
+function do_action( $tag, ...$args ) { $GLOBALS['fired'][] = $tag; }
 function sanitize_text_field( $s ) { return trim( (string) $s ); }
 function wp_unslash( $v ) { return $v; }
 // The tool hands each row back drawn, so its drawing's escaping is stood in as core's.
@@ -114,24 +117,69 @@ function wp_sprintf( $pattern, ...$args ) {
 // does after its own read; core's then upserts, so two requests can both take a name in the same
 // instant, which the lock's docblock owns up to.
 $GLOBALS['opts'] = array();
-function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
-function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
+/*
+ * The options. With `$GLOBALS['request_copies']` on, the request keeps a copy of each option it read, as WordPress
+ * keeps one: an option once read, present or absent, is answered from the copy until this request writes it, so a
+ * freeze another request writes straight into the table (`$GLOBALS['opts']`) is not seen by `get_option()`.
+ */
+function get_option( $k, $d = false ) {
+	if ( ! empty( $GLOBALS['request_copies'] ) ) {
+		if ( ! isset( $GLOBALS['copies'] ) || ! array_key_exists( $k, $GLOBALS['copies'] ) ) {
+			$GLOBALS['copies'][ $k ] = array_key_exists( $k, $GLOBALS['opts'] ) ? array( $GLOBALS['opts'][ $k ] ) : array();
+		}
+		return $GLOBALS['copies'][ $k ] ? $GLOBALS['copies'][ $k ][0] : $d;
+	}
+	return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d;
+}
+function update_option( $k, $v, $a = null ) { unset( $GLOBALS['copies'][ $k ] ); $GLOBALS['opts'][ $k ] = $v; return true; }
 function add_option( $k, $v = '', $dep = '', $a = null ) {
 	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) {
 		return false;
 	}
+	unset( $GLOBALS['copies'][ $k ] );
 	$GLOBALS['opts'][ $k ] = $v;
 	return true;
 }
-function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function delete_option( $k ) { unset( $GLOBALS['copies'][ $k ], $GLOBALS['opts'][ $k ] ); return true; }
 
 /**
- * `$wpdb`, for the one question asked of it: the options under a prefix, oldest first, each row as
- * MySQL hands it back - the name, and the value serialized. Every question is kept with its argument.
+ * `$wpdb`, for the two questions asked of it: the options under a prefix, oldest first, each row as
+ * MySQL hands it back - the name, and the value serialized, every question kept with its argument;
+ * and one option's row by its name, through `get_var()`, as `WPCPM_People_Freeze::holds_fresh()` reads
+ * the freeze's: the value as the column holds it, or null, each read kept as sent (`$statements`). A
+ * read planted to fail (`$GLOBALS['wpdb_fail_read']`, the option's name) answers null with the reason
+ * left in `last_error`, as a lock wait does.
  */
 class Options_Table {
-	public $options = 'wp_options';
-	public $asked   = array();
+	public $options    = 'wp_options';
+	public $asked      = array();
+	public $statements = array();
+	public $last_error = '';
+
+	public function get_var( $prepared ) {
+		list( $query, $args ) = $prepared;
+		$sql                  = str_replace( '%s', "'" . addslashes( (string) $args[0] ) . "'", $query );
+		$this->statements[]   = $sql;
+		$this->last_error     = '';
+
+		if ( "SELECT option_value FROM wp_options WHERE option_name = %s" !== $query ) {
+			$this->last_error = 'not modeled';
+			return null;
+		}
+
+		if ( isset( $GLOBALS['wpdb_fail_read'] ) && $GLOBALS['wpdb_fail_read'] === $args[0] ) {
+			$this->last_error = 'Lock wait timeout exceeded; try restarting transaction';
+			return null;
+		}
+
+		if ( ! array_key_exists( $args[0], $GLOBALS['opts'] ) ) {
+			return null;
+		}
+
+		$value = $GLOBALS['opts'][ $args[0] ];
+
+		return is_array( $value ) || is_object( $value ) ? serialize( $value ) : (string) $value;
+	}
 
 	public function esc_like( $text ) { return addcslashes( (string) $text, '_%\\' ); }
 
@@ -252,6 +300,12 @@ class WPCPM_Settings {
 	}
 
 	public static function is_connected() { return self::$connected; }
+
+	public static function get_value( $key, $fallback = null ) {
+		$all = self::get();
+
+		return array_key_exists( $key, $all ) ? $all[ $key ] : $fallback;
+	}
 }
 
 class WPCPM_Roles {
@@ -266,11 +320,13 @@ class WPCPM_Mentors_Sync {
 
 /**
  * The Mentors table: records by ID, each write applied, and a switch that makes the next writes fail.
+ * Every request is kept in `$requests`, in order, so a check can say none was made.
  */
 class WPCPM_Airtable {
 	public static $records    = array();
 	public static $fail_write = false;
 	public static $fail_read  = false;
+	public static $requests   = array();
 
 	public function __construct( $settings = array() ) {}
 
@@ -282,6 +338,8 @@ class WPCPM_Airtable {
 	}
 
 	public function fetch_all( $table, $args = array() ) {
+		self::$requests[] = array( 'fetch_all', $table );
+
 		if ( self::$fail_read ) {
 			return new WP_Error( 'airtable', 'Airtable is out of reach.' );
 		}
@@ -299,10 +357,14 @@ class WPCPM_Airtable {
 	public function formula_in( $field, $values ) { return ''; }
 
 	public function get_record( $table, $id ) {
+		self::$requests[] = array( 'get_record', $id );
+
 		return isset( self::$records[ $id ] ) ? self::$records[ $id ] : new WP_Error( 'not_found', 'Record not found.' );
 	}
 
 	public function update_records( $table, $rows ) {
+		self::$requests[] = array( 'update_records', array_column( $rows, 'id' ) );
+
 		if ( self::$fail_write ) {
 			return new WP_Error( 'airtable', 'Airtable refused the write.' );
 		}
@@ -376,6 +438,7 @@ class WPCPM_WPorg_Profile {
  * active. `note_check()` keeps what the checker noted, as `array( ID, state )`.
  */
 class WPCPM_Mentor_Application {
+	const POST_TYPE      = 'wpcpm_ment_app';
 	const STATE_SELECTED = 'selected';
 	const STATE_ACTIVE   = 'active';
 	const EVENT_SELECTED = 'selected';
@@ -393,6 +456,18 @@ class WPCPM_Mentor_Application {
 	}
 
 	public static function application( $post_id ) { return new WP_Post( $post_id ); }
+
+	/** As `applications()`, less those the import brought while the setting is off, which the real query passes over. */
+	public static function listed( array $states, $limit = 0 ) {
+		return array_values(
+			array_filter(
+				self::applications( $states, $limit ),
+				function ( $post ) {
+					return ! WPCPM_People_Move::is_dormant( $post->ID );
+				}
+			)
+		);
+	}
 
 	public static function state_of( WP_Post $post ) { return isset( self::$selected[ $post->ID ] ) ? self::STATE_SELECTED : self::STATE_ACTIVE; }
 
@@ -413,14 +488,27 @@ class WPCPM_Mentor_Application {
 
 /**
  * The activation step: every call kept as `array( ID, actor )`, the answer a check sets, and the switch.
+ * `$during` is what another request does while one activation runs, before it answers.
  */
 class WPCPM_Mentor_Activation {
 	public static $calls   = array();
 	public static $answer  = array( 'outcome' => 'activated', 'user_id' => 9, 'airtable' => 'created', 'message' => '' );
 	public static $enabled = true;
+	public static $during  = null;
+
+	/** Whether it asks the freeze first, as the plugin's own does: frozen, it does nothing and answers `frozen`. */
+	public static $asks_freeze = false;
 
 	public static function activate( $post_id, $actor = 0, $note = '' ) {
+		if ( self::$asks_freeze && WPCPM_People_Freeze::holds() ) {
+			return array( 'outcome' => 'frozen', 'user_id' => 0, 'airtable' => '', 'message' => WPCPM_People_Freeze::card_line() );
+		}
+
 		self::$calls[] = array( (int) $post_id, (int) $actor );
+
+		if ( is_callable( self::$during ) ) {
+			call_user_func( self::$during );
+		}
 
 		return self::$answer;
 	}
@@ -439,6 +527,27 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-slack.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker-runner.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-mentor-checker.php';
+// The mode, the freeze and the site's sentence, the plugin's own: the setting is read from the stand-in's
+// settings, the freeze from its option, and the site-mode sentence from its one home in the students sync.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php';
+// The import's own key; the post meta it is kept in is stood in, a row of `$GLOBALS['pmeta']` for each post.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+
+if ( ! function_exists( 'get_post' ) ) {
+	function get_post( $id ) {
+		return new WP_Post( $id );
+	}
+}
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $id, $key = '', $single = false ) {
+		return isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ) ? $GLOBALS['pmeta'][ (int) $id ][ $key ] : '';
+	}
+}
 
 $total = 0;
 $fail  = 0;
@@ -460,12 +569,21 @@ function ck( $label, $actual, $expected ) {
 /**
  * A clean slate: no records, no requests, nothing waiting, Slack answering "ok", the site's locale.
  */
+/** A new request: what the freeze's class keeps for the rest of one request (a freeze it saw afresh) is gone. */
+function freeze_new_request() {
+	if ( class_exists( 'WPCPM_People_Freeze', false ) && property_exists( 'WPCPM_People_Freeze', 'seen_fresh' ) ) {
+		Closure::bind( static function () { self::$seen_fresh = null; }, null, 'WPCPM_People_Freeze' )();
+	}
+}
+
 function reset_world() {
+	freeze_new_request();
 	$GLOBALS['opts']          = array();
 	$GLOBALS['transients']    = array();
 	$GLOBALS['cron']          = array();
 	$GLOBALS['singles']       = array();
 	$GLOBALS['actions']       = array();
+	$GLOBALS['fired']         = array();
 	$GLOBALS['wpdb']->asked   = array();
 	$GLOBALS['posted']        = array();
 	$GLOBALS['slack_answers'] = array();
@@ -481,6 +599,7 @@ function reset_world() {
 	WPCPM_Airtable::$records                  = array();
 	WPCPM_Airtable::$fail_write               = false;
 	WPCPM_Airtable::$fail_read                = false;
+	WPCPM_Airtable::$requests                 = array();
 	WPCPM_Mentor_Checker_Profile::$completed  = array();
 	WPCPM_Mentor_Checker_Profile::$cache_used = null;
 	WPCPM_Mentor_Application::$selected       = array();
@@ -488,6 +607,8 @@ function reset_world() {
 	WPCPM_Mentor_Activation::$calls           = array();
 	WPCPM_Mentor_Activation::$answer          = array( 'outcome' => 'activated', 'user_id' => 9, 'airtable' => 'created', 'message' => '' );
 	WPCPM_Mentor_Activation::$enabled         = true;
+	WPCPM_Mentor_Activation::$during          = null;
+	WPCPM_Mentor_Activation::$asks_freeze     = false;
 	WPCPM_WPorg_Profile::$slack               = array();
 	WPCPM_WPorg_Profile::$looked              = array();
 	WPCPM_WPorg_Profile::$reading             = null;
@@ -1298,7 +1419,7 @@ ck( 'the waiting row is drawn as waiting, which the screen\'s count reads, with 
 	array( true, true, false, true ) );
 ck( 'and the tool\'s status line says how many wait for the switch beside how many await promotion',
 	$off_line,
-	'Last run 5 mins ago - 2 checked, 1 awaiting promotion, 1 waiting for Make mentors from applications.' );
+	'Last run 5 mins ago: 2 checked, 1 awaiting promotion, 1 waiting for Make mentors from applications.' );
 
 $_POST     = array( 'nonce' => 'n' );
 $off_press = ajax( 'ajax_promote_all' );
@@ -1531,6 +1652,789 @@ WPCPM_Mentor_Checker_Slack::record( array( 'id' => 'recMENTOR00000004', 'name' =
 
 ck( 'recorded, a site entry\'s source is kept in its row and read back, and a record promoted in Airtable has none',
 	array_column( WPCPM_Mentor_Checker_Slack::waiting(), 'source', 'record_id' ), array( 'app-502' => 'site', 'recMENTOR00000003' => '', 'recMENTOR00000004' => '' ) );
+
+echo "\n=== With the setting off and nothing frozen, as it was ===\n";
+
+/**
+ * The world the next checks share: one application selected on the site and two Airtable mentors, the
+ * application and the first Airtable mentor with the course on their profiles.
+ */
+function checker_world() {
+	reset_world();
+	WPCPM_Mentor_Application::$selected      = array( 502 => array( 'name' => 'Bo Example', 'handle' => 'bo-example', 'selected_at' => 300 ) );
+	WPCPM_Mentor_Checker_Profile::$completed = array( 'bo-example', 'di-example' );
+	WPCPM_Airtable::mentor( 'recVETTED00000001', 'Di Example', 'https://profiles.wordpress.org/di-example/' );
+	WPCPM_Airtable::mentor( 'recVETTED00000002', 'Ed Example', 'ed-example' );
+}
+
+/**
+ * A result row, as the screen reads it.
+ *
+ * @param array $row A row.
+ * @return array
+ */
+function row_read( array $row ) {
+	return array( $row['record_id'], $row['action'], $row['action_note'], $row['status'] );
+}
+
+/**
+ * Everything a call did: its answer, every Airtable request, the statuses in Airtable, the activations,
+ * the looks kept on applications, the Slack messages, the actions fired and the options written.
+ *
+ * @param mixed $answer What the call answered, read.
+ * @return array
+ */
+function what_happened( $answer ) {
+	return array(
+		'answer'      => $answer,
+		'requests'    => WPCPM_Airtable::$requests,
+		'statuses'    => array_map(
+			function ( $record ) {
+				return $record['fields']['Status'];
+			},
+			WPCPM_Airtable::$records
+		),
+		'activations' => WPCPM_Mentor_Activation::$calls,
+		'checked'     => WPCPM_Mentor_Application::$checked,
+		'posted'      => texts(),
+		'fired'       => $GLOBALS['fired'],
+		'options'     => array_keys( $GLOBALS['opts'] ),
+	);
+}
+
+/**
+ * What a promoting run, a Promote by key, a press of Promote and the daily check do, each from the same world.
+ *
+ * @return array
+ */
+function off_recording() {
+	$recording = array();
+
+	checker_world();
+	$run                  = ( new WPCPM_Mentor_Checker_Runner() )->run_all( true );
+	$recording['run_all'] = what_happened( array( array_map( 'row_read', $run['rows'] ), $run['summary'], $run['airtable_error'] ) );
+
+	checker_world();
+	$recording['verify_and_promote'] = what_happened( row_read( ( new WPCPM_Mentor_Checker_Runner() )->verify_and_promote( 'recVETTED00000001' ) ) );
+
+	checker_world();
+	$_POST                     = array( 'record_id' => 'recVETTED00000001', 'nonce' => 'n' );
+	$pressed                   = ajax( 'ajax_promote' );
+	$recording['ajax_promote'] = what_happened( array( $pressed->ok, row_read( $pressed->data['row'] ), md5( $pressed->data['row']['html'] ) ) );
+
+	checker_world();
+	$GLOBALS['doing_cron'] = true;
+	WPCPM_Mentor_Checker_Runner::run_cron();
+	$GLOBALS['doing_cron'] = false;
+	$recording['run_cron'] = what_happened( null );
+
+	return $recording;
+}
+
+// Taken on the code before the site could keep the record, and pinned whole.
+$moved_by      = "<!channel> 1 mentor was moved to Active. Please add them to #mentors:\n\u{2022} Di Example - <https://profiles.wordpress.org/di-example/|@di-example>\nPromoted by ";
+$moved_one     = array( 'recVETTED00000001', 'promoted', 'Moved from "Vetted - positive" to "Active".', 'Active' );
+$statuses_then = array( 'recVETTED00000001' => 'Active', 'recVETTED00000002' => 'Vetted - positive' );
+$read_and_move = array( array( 'get_record', 'recVETTED00000001' ), array( 'get_record', 'recVETTED00000001' ), array( 'update_records', array( 'recVETTED00000001' ) ) );
+$run_requests  = array( array( 'fetch_all', 'tblMENTORS0000000' ), array( 'get_record', 'recVETTED00000001' ), array( 'update_records', array( 'recVETTED00000001' ) ) );
+$run_summary   = array( 'checked' => 3, 'completed' => 2, 'eligible' => 0, 'waiting' => 0, 'promoted' => 1, 'activated' => 1, 'skipped' => 0, 'failed' => 0, 'problems' => 0 );
+$off_pinned    = array(
+	'run_all'            => array(
+		'answer'      => array(
+			array(
+				array( 'app-502', 'activated', 'Made a mentor on this site.', 'Made a mentor' ),
+				$moved_one,
+				array( 'recVETTED00000002', 'none', '', 'Vetted - positive' ),
+			),
+			$run_summary,
+			'',
+		),
+		'requests'    => $run_requests,
+		'statuses'    => $statuses_then,
+		'activations' => array( array( 502, 7 ) ),
+		'checked'     => array( array( 502, 'completed' ) ),
+		'posted'      => array( $moved_by . 'Ada Admin.' ),
+		'fired'       => array(),
+		'options'     => array( 'wpcpm_checker_last_run', 'wpcpm_checker_slack_last' ),
+	),
+	'verify_and_promote' => array(
+		'answer'      => $moved_one,
+		'requests'    => $read_and_move,
+		'statuses'    => $statuses_then,
+		'activations' => array(),
+		'checked'     => array(),
+		'posted'      => array(),
+		'fired'       => array(),
+		'options'     => array( 'wpcpm_checker_slack_pending_recVETTED00000001' ),
+	),
+	'ajax_promote'       => array(
+		'answer'      => array( true, $moved_one, '283040303597b01db1bf7979eed9d9b4' ),
+		'requests'    => $read_and_move,
+		'statuses'    => $statuses_then,
+		'activations' => array(),
+		'checked'     => array(),
+		'posted'      => array( $moved_by . 'Ada Admin.' ),
+		'fired'       => array(),
+		'options'     => array( 'wpcpm_checker_slack_last' ),
+	),
+	'run_cron'           => array(
+		'answer'      => null,
+		'requests'    => $run_requests,
+		'statuses'    => $statuses_then,
+		'activations' => array( array( 502, 0 ) ),
+		'checked'     => array( array( 502, 'completed' ) ),
+		'posted'      => array( $moved_by . 'the daily check.' ),
+		'fired'       => array( 'wpcpm_checker_cron_completed' ),
+		'options'     => array( 'wpcpm_checker_last_run', 'wpcpm_checker_slack_last' ),
+	),
+);
+
+ck( 'with the setting off and nothing frozen, a promoting run, a Promote by key, a press of Promote and the daily check do what they did before the site kept the record: every Airtable request, status, activation, look, message, action and option',
+	off_recording(),
+	$off_pinned );
+
+echo "\n=== Once the site keeps the record ===\n";
+
+/**
+ * The setting on or off, in the stand-in's settings.
+ *
+ * @param bool $on Whether the site keeps the record.
+ */
+function site_keeps( $on ) {
+	WPCPM_Settings::$values = array_merge( WPCPM_Settings::$values, array( 'people_on_site' => $on ) );
+}
+
+/**
+ * An answer read: a refusal's code and words, or a row as the screen reads it.
+ *
+ * @param mixed $answer What a call answered.
+ * @return array
+ */
+function answer_read( $answer ) {
+	return is_wp_error( $answer ) ? array( $answer->get_error_code(), $answer->get_error_message() ) : row_read( $answer );
+}
+
+$site_read = 'The site keeps the students\' and mentors\' record since the switch. Nothing was read.';
+
+checker_world();
+site_keeps( true );
+$site_run = ( new WPCPM_Mentor_Checker_Runner() )->run_all( true );
+
+ck( 'a promoting run reads the site\'s applications only: no Airtable request, the application made a mentor, and its row the one row',
+	array( WPCPM_Airtable::$requests, array_map( 'row_read', $site_run['rows'] ), WPCPM_Mentor_Activation::$calls, $site_run['airtable_error'] ),
+	array( array(), array( array( 'app-502', 'activated', 'Made a mentor on this site.', 'Made a mentor' ) ), array( array( 502, 7 ) ), '' ) );
+
+$keys = array(
+	'an imported mentor\'s Airtable ID' => 'recMNT00000000001',
+	'a mentor record\'s key'            => 'mntSITE0000000001',
+	'an application\'s key, padded'     => ' app-502 ',
+	'nonsense'                          => 'nonsense',
+);
+$refused = array();
+
+foreach ( $keys as $which => $key ) {
+	checker_world();
+	site_keeps( true );
+	$refused[ $which ] = array( answer_read( ( new WPCPM_Mentor_Checker_Runner() )->verify_and_promote( $key ) ), WPCPM_Airtable::$requests, WPCPM_Mentor_Activation::$calls, WPCPM_Mentor_Checker_Profile::$cache_used, array_keys( $GLOBALS['opts'] ) );
+}
+
+ck( 'Promote by a key that is not an application\'s is refused with the site\'s sentence before anything is read: no Airtable request, no profile read, no activation, nothing stored',
+	$refused,
+	array_fill_keys( array_keys( $keys ), array( array( 'wpcpm_sync_site_mode', $site_read ), array(), array(), null, array() ) ) );
+ck( 'the sentence is the students sync\'s own, read from it', $site_read, WPCPM_Students_Sync::site_read_line() );
+
+checker_world();
+site_keeps( true );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => gmmktime( 2, 5, 0, 12, 28, 2026 ) ) );
+$stamped = ( new WPCPM_Mentor_Checker_Runner() )->verify_and_promote( 'recMNT00000000001' );
+
+ck( 'once the switch\'s seventh step is stamped, the sentence says since when, in the UTC form',
+	answer_read( $stamped ),
+	array( 'wpcpm_sync_site_mode', "The site keeps the students' and mentors' record since Monday 28 December, 02:05\u{00A0}UTC. Nothing was read." ) );
+
+checker_world();
+site_keeps( true );
+$made = ( new WPCPM_Mentor_Checker_Runner() )->verify_and_promote( 'app-502' );
+
+ck( 'Promote by an application\'s key makes the mentor through the activation, with no Airtable request',
+	array( answer_read( $made ), WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests ),
+	array( array( 'app-502', 'activated', 'Made a mentor on this site.', 'Made a mentor' ), array( array( 502, 7 ) ), array() ) );
+
+checker_world();
+site_keeps( true );
+$kept_promote = ( new WPCPM_Mentor_Checker_Runner() )->promote( 'recVETTED00000001' );
+
+ck( 'promote() of an Airtable mentor is refused with the site\'s sentence, before Airtable is read',
+	array( answer_read( $kept_promote ), WPCPM_Airtable::$requests, WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'], array_keys( $GLOBALS['opts'] ) ),
+	array( array( 'wpcpm_sync_site_mode', $site_read ), array(), 'Vetted - positive', array() ) );
+
+$presses = array(
+	'an Airtable ID'         => array( 'recVETTED00000001', array( false, $site_read ), array() ),
+	'a mentor record\'s key' => array( 'mntSITE0000000001', array( false, 'That does not look like an Airtable record ID or an application.' ), array() ),
+	'nonsense'               => array( 'nonsense', array( false, 'That does not look like an Airtable record ID or an application.' ), array() ),
+	'an application\'s key'  => array( 'app-502', array( true, 'activated' ), array( array( 502, 7 ) ) ),
+);
+$pressed_site = array();
+$want_site    = array();
+
+foreach ( $presses as $which => $press ) {
+	checker_world();
+	site_keeps( true );
+	$_POST                   = array( 'record_id' => $press[0], 'nonce' => 'n' );
+	$sent                    = ajax( 'ajax_promote' );
+	$pressed_site[ $which ]  = array( array( $sent->ok, $sent->ok ? $sent->data['row']['action'] : $sent->data['message'] ), WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, $GLOBALS['posted'], WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'] );
+	$want_site[ $which ]     = array( $press[1], $press[2], array(), array(), 'Vetted - positive' );
+}
+
+ck( 'a press of Promote: an Airtable ID is refused with the site\'s sentence and a key of no shape as before, each promoting nobody, asking Airtable nothing and sending nothing; an application\'s key makes the mentor',
+	$pressed_site,
+	$want_site );
+
+checker_world();
+site_keeps( true );
+$_POST   = array( 'nonce' => 'n', 'apply' => '1' );
+$started = ajax( 'ajax_start_run' );
+
+ck( 'the screen\'s run, applying, starts on the site\'s applications alone, with no Airtable request',
+	array( $started->ok, array_column( $started->data['queue'], 'record_id' ), $started->data['airtable_error'], WPCPM_Airtable::$requests ),
+	array( true, array( 'app-502' ), '', array() ) );
+
+checker_world();
+site_keeps( true );
+$GLOBALS['doing_cron'] = true;
+WPCPM_Mentor_Checker_Runner::run_cron();
+$GLOBALS['doing_cron'] = false;
+
+ck( 'the daily check runs as before on the site\'s applications, asks Airtable nothing, and says it completed',
+	array( WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, $GLOBALS['fired'] ),
+	array( array( array( 502, 0 ) ), array(), array( 'wpcpm_checker_cron_completed' ) ) );
+
+echo "\n=== While the record is frozen for the move ===\n";
+
+/**
+ * The record frozen until Monday 28 December, 02:00 UTC, as `WPCPM_People_Freeze::on()` stores it.
+ */
+function freeze_record() {
+	$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array(
+		'since' => gmmktime( 0, 5, 0, 12, 28, 2026 ),
+		'until' => gmmktime( 2, 0, 0, 12, 28, 2026 ),
+		'by'    => 7,
+		'moved' => 0,
+	);
+}
+
+$card_line = "The program's records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00\u{00A0}UTC.";
+
+checker_world();
+freeze_record();
+
+ck( 'the freeze\'s line, read from the freeze, is its card line', WPCPM_People_Freeze::card_line(), $card_line );
+
+$frozen_cron = array();
+
+foreach ( array( 'with the setting off' => false, 'with it on' => true ) as $which => $on ) {
+	checker_world();
+	site_keeps( $on );
+	freeze_record();
+	$GLOBALS['doing_cron'] = true;
+	WPCPM_Mentor_Checker_Runner::run_cron();
+	$GLOBALS['doing_cron']  = false;
+	$frozen_cron[ $which ] = array( $GLOBALS['fired'], WPCPM_Airtable::$requests, WPCPM_Mentor_Activation::$calls, WPCPM_Mentor_Application::$checked, $GLOBALS['posted'], array_keys( $GLOBALS['opts'] ) );
+}
+
+ck( 'the daily check does nothing at all, fires neither of its actions, asks Airtable nothing, looks at no profile, sends nothing and stores no run',
+	$frozen_cron,
+	array_fill_keys( array( 'with the setting off', 'with it on' ), array( array(), array(), array(), array(), array(), array( WPCPM_People_Freeze::OPT ) ) ) );
+
+$frozen_presses = array();
+$want_frozen    = array();
+
+foreach ( array( 'with the setting off' => false, 'with it on' => true ) as $state => $on ) {
+	foreach ( array( 'recVETTED00000001', 'mntSITE0000000001', 'app-502', 'nonsense' ) as $key ) {
+		checker_world();
+		site_keeps( $on );
+		freeze_record();
+		$_POST                              = array( 'record_id' => $key, 'nonce' => 'n' );
+		$sent                               = ajax( 'ajax_promote' );
+		$frozen_presses[ $state . ' ' . $key ] = array( $sent->ok, $sent->data['message'], WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, $GLOBALS['posted'], WPCPM_Mentor_Checker_Profile::$cache_used, WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'] );
+		$want_frozen[ $state . ' ' . $key ]    = array( false, $card_line, array(), array(), array(), null, 'Vetted - positive' );
+	}
+}
+
+ck( 'a press of Promote, whatever its key and whatever the setting, answers the freeze\'s line: nobody promoted, nothing read, nothing sent',
+	$frozen_presses,
+	$want_frozen );
+
+$frozen_all = array();
+
+foreach ( array( 'with the setting off' => false, 'with it on' => true ) as $state => $on ) {
+	checker_world();
+	site_keeps( $on );
+	( new WPCPM_Mentor_Checker_Runner() )->run_all( false );
+	freeze_record();
+	WPCPM_Airtable::$requests = array();
+	$_POST                    = array( 'nonce' => 'n' );
+	$sent                     = ajax( 'ajax_promote_all' );
+	$frozen_all[ $state ]     = array( $sent->ok, $sent->data['message'], WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, $GLOBALS['posted'], WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'] );
+}
+
+ck( 'Promote all answers the freeze\'s line, whatever the setting: nobody promoted, nothing read, nothing sent',
+	$frozen_all,
+	array_fill_keys( array( 'with the setting off', 'with it on' ), array( false, $card_line, array(), array(), array(), 'Vetted - positive' ) ) );
+
+checker_world();
+freeze_record();
+$_POST   = array( 'nonce' => 'n', 'apply' => '1' );
+$applied = ajax( 'ajax_start_run' );
+$applied = array( $applied->ok, isset( $applied->data['message'] ) ? $applied->data['message'] : 'no message', WPCPM_Airtable::$requests, array_keys( $GLOBALS['opts'] ) );
+$_POST   = array( 'nonce' => 'n' );
+$looked  = ajax( 'ajax_start_run' );
+
+ck( 'the screen\'s run that applies answers the freeze\'s line and starts nothing; a run that only checks still starts, since reading goes on',
+	array( $applied, array( $looked->ok, isset( $looked->data['queue'] ) ? array_column( $looked->data['queue'], 'record_id' ) : $looked->data ) ),
+	array( array( false, $card_line, array(), array( WPCPM_People_Freeze::OPT ) ), array( true, array( 'app-502', 'recVETTED00000001', 'recVETTED00000002' ) ) ) );
+
+$frozen_keys = array();
+
+foreach ( array( 'with the setting off' => false, 'with it on' => true ) as $state => $on ) {
+	foreach ( array( 'recMNT00000000001', 'mntSITE0000000001', 'app-502' ) as $key ) {
+		checker_world();
+		site_keeps( $on );
+		freeze_record();
+		$frozen_keys[ $state . ' verify_and_promote ' . $key ] = array( answer_read( ( new WPCPM_Mentor_Checker_Runner() )->verify_and_promote( $key ) ), WPCPM_Airtable::$requests, WPCPM_Mentor_Activation::$calls, WPCPM_Mentor_Checker_Profile::$cache_used );
+	}
+
+	checker_world();
+	site_keeps( $on );
+	freeze_record();
+	$frozen_keys[ $state . ' promote' ] = array( answer_read( ( new WPCPM_Mentor_Checker_Runner() )->promote( 'recVETTED00000001' ) ), WPCPM_Airtable::$requests, WPCPM_Mentor_Activation::$calls, WPCPM_Mentor_Checker_Profile::$cache_used );
+}
+
+ck( 'Promote by key and promote() answer wpcpm_people_frozen with the freeze\'s line before anything is read, whatever the key and the setting',
+	$frozen_keys,
+	array_fill_keys( array_keys( $frozen_keys ), array( array( 'wpcpm_people_frozen', $card_line ), array(), array(), null ) ) );
+
+// A run that began before the freeze: the freeze is written while its first row, an application, is being
+// made a mentor, so the activation answers `frozen` and the Airtable mentor after it is refused by promote().
+checker_world();
+WPCPM_Mentor_Activation::$during = 'freeze_record';
+WPCPM_Mentor_Activation::$answer = array( 'outcome' => 'frozen', 'user_id' => 0, 'airtable' => '', 'message' => $card_line );
+$GLOBALS['doing_cron']           = true;
+WPCPM_Mentor_Checker_Runner::run_cron();
+$GLOBALS['doing_cron'] = false;
+$caught                = WPCPM_Mentor_Checker_Runner::get_last_run();
+
+ck( 'a daily run already going when the freeze begins reports each row it could not finish as failed, with the freeze\'s line, counts them, and promotes nobody',
+	array( array_map( 'row_read', $caught['rows'] ), WPCPM_Mentor_Checker_Runner::summarize( $caught['rows'] )['failed'], WPCPM_Airtable::$requests, WPCPM_Airtable::$records['recVETTED00000001']['fields']['Status'], $GLOBALS['posted'], $GLOBALS['fired'] ),
+	array(
+		array(
+			array( 'app-502', 'failed', $card_line, 'Selected on this site' ),
+			array( 'recVETTED00000001', 'failed', $card_line, 'Vetted - positive' ),
+			array( 'recVETTED00000002', 'none', '', 'Vetted - positive' ),
+		),
+		2,
+		array( array( 'fetch_all', 'tblMENTORS0000000' ) ),
+		'Vetted - positive',
+		array(),
+		array( 'wpcpm_checker_cron_completed' ),
+	) );
+
+echo "\n=== The views rebuilt once for a run ===\n";
+
+/*
+ * Once the site keeps the record, every mentor made rebuilds that person's views, and each rebuild scans the
+ * record: a run, a screen's batch and Promote all make their changes inside one `WPCPM_People_Views::batch()`,
+ * so the views are rebuilt once after them. Each scenario runs first while the views class is not loaded, then
+ * with a stand-in whose `batch()` keeps how deep each entry was and how many activations happened inside it,
+ * and runs the work, throwing on what it throws, as the real one does.
+ */
+
+/**
+ * One of the four calls that make many changes, from the same world, its answer read whole.
+ *
+ * @param string $which `run_all`, `process_batch`, `ajax_promote_all` or `thrown`.
+ * @return mixed
+ */
+function batch_scenario( $which ) {
+	checker_world();
+
+	if ( 'run_all' === $which ) {
+		$run = ( new WPCPM_Mentor_Checker_Runner() )->run_all( true );
+
+		return array( $run, WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, texts() );
+	}
+
+	if ( 'process_batch' === $which ) {
+		$runner = new WPCPM_Mentor_Checker_Runner();
+		$start  = $runner->start( true );
+
+		return array( $runner->process_batch( $start['run_id'], 0 ), WPCPM_Mentor_Activation::$calls );
+	}
+
+	if ( 'ajax_promote_all' === $which ) {
+		( new WPCPM_Mentor_Checker_Runner() )->run_all( false );
+
+		// The run that found the rows eligible is not what is counted.
+		if ( class_exists( 'WPCPM_People_Views' ) ) {
+			WPCPM_People_Views::$entries = array();
+			WPCPM_People_Views::$made    = array();
+		}
+
+		$_POST = array( 'nonce' => 'n' );
+		$all   = ajax( 'ajax_promote_all' );
+
+		return array( $all->ok, $all->data, WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, texts() );
+	}
+
+	WPCPM_Mentor_Activation::$during = function () {
+		throw new RuntimeException( 'The request died while the mentor was made.' );
+	};
+
+	try {
+		( new WPCPM_Mentor_Checker_Runner() )->run_all( true );
+
+		return 'nothing thrown';
+	} catch ( RuntimeException $thrown ) {
+		return array( get_class( $thrown ), $thrown->getMessage(), WPCPM_Mentor_Activation::$calls );
+	}
+}
+
+$without_views = array();
+
+foreach ( array( 'run_all', 'process_batch', 'ajax_promote_all', 'thrown' ) as $which ) {
+	$without_views[ $which ] = batch_scenario( $which );
+}
+
+ck( 'without the views class every call runs as it did, a throw coming out of the run', array( class_exists( 'WPCPM_People_Views' ), $without_views['thrown'] ), array( false, array( 'RuntimeException', 'The request died while the mentor was made.', array( array( 502, 7 ) ) ) ) );
+
+if ( ! class_exists( 'WPCPM_People_Views' ) ) {
+	/** The views' batch: each entry's depth, the activations made inside each, and the work run. */
+	final class WPCPM_People_Views {
+		public static $entries = array();
+		public static $made    = array();
+		public static $depth   = 0;
+
+		public static function batch( callable $work ) {
+			self::$entries[] = self::$depth;
+			$before          = count( WPCPM_Mentor_Activation::$calls );
+			++self::$depth;
+
+			try {
+				return $work();
+			} finally {
+				--self::$depth;
+				self::$made[] = count( WPCPM_Mentor_Activation::$calls ) - $before;
+			}
+		}
+
+		public static function account_keys_for( $user_id, $profiles = true ) {
+			return array();
+		}
+	}
+}
+
+/**
+ * One scenario with the stand-in counting from nothing.
+ *
+ * @param string $which The scenario's name.
+ * @return array The entries' depths, the activations made inside each (innermost first), and the depth after.
+ */
+function batch_seen( $which ) {
+	WPCPM_People_Views::$entries = array();
+	WPCPM_People_Views::$made    = array();
+	WPCPM_People_Views::$depth   = 0;
+	$answer                      = batch_scenario( $which );
+
+	return array( $answer, WPCPM_People_Views::$entries, WPCPM_People_Views::$made, WPCPM_People_Views::$depth );
+}
+
+$seen_run = batch_seen( 'run_all' );
+
+ck( 'a promoting run enters batch() once around its loop, and once more inside it for each of its three batches of one, and the mentor is made inside the outermost; its answer, requests and message are as without the views',
+	array_slice( $seen_run, 1 ),
+	array( array( 0, 1, 1, 1 ), array( 1, 0, 0, 1 ), 0 ) );
+ck( '   the run answers the same', $seen_run[0], $without_views['run_all'] );
+
+$seen_batch = batch_seen( 'process_batch' );
+
+ck( 'a screen\'s batch enters batch() once, the mentor made inside it, and answers the same',
+	array( array_slice( $seen_batch, 1 ), $seen_batch[0] === $without_views['process_batch'] ),
+	array( array( array( 0 ), array( 1 ), 0 ), true ) );
+
+$seen_all = batch_seen( 'ajax_promote_all' );
+
+ck( 'Promote all enters batch() once, the mentor made inside it, and answers, asks and sends the same',
+	array( WPCPM_People_Views::$entries, WPCPM_People_Views::$made, $seen_all[0] === $without_views['ajax_promote_all'] ),
+	array( array( 0 ), array( 1 ), true ) );
+
+$seen_throw = batch_seen( 'thrown' );
+
+ck( 'a throw inside the work comes out of the run as it did, through both batches, which are left',
+	array( $seen_throw[0], $seen_throw[1], $seen_throw[3] ),
+	array( $without_views['thrown'], array( 0, 1 ), 0 ) );
+ck( 'and the off recording is unchanged with the views class there', off_recording(), $off_pinned );
+
+echo "\n=== A run and Promote all ask the freeze afresh before each mentor they write ===\n";
+
+/*
+ * A real request keeps a copy of each option it read: one that read "not frozen" goes on being told so by
+ * `WPCPM_People_Freeze::holds()`. A run and a press of Promote all write one mentor after another, so each asks the
+ * freeze's own row (`holds_fresh()`) before each write. Each scenario keeps the request's copies
+ * (`$GLOBALS['request_copies']`), the activation asks the freeze as the plugin's own does, and another request writes
+ * the freeze straight into the table while the first application is made a mentor; the ending is compared with the
+ * ending the same freeze gives a run that sees it.
+ */
+
+/** What a row the freeze refused says when the site could not read whether the record is frozen. */
+const UNCHECKED_LINE = 'Not changed: the site could not check whether the record is frozen for the move. The next run tries again.';
+
+/**
+ * A line as an ending holds it: in a JSON string, and drawn into a row's HTML.
+ *
+ * @param string $line The line.
+ * @return string[]
+ */
+function unfrozen_forms( $line ) {
+	return array( trim( json_encode( $line ), '"' ), trim( json_encode( esc_html( $line ) ), '"' ) );
+}
+
+/** The read of the freeze's row, as `holds_fresh()` sends it. */
+const FREEZE_READ = "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freeze'";
+
+/**
+ * The statements of a run with the reads of the freeze's row counted apart: how many, and every other statement as
+ * sent.
+ *
+ * @param string[] $statements As sent.
+ * @return array{0: int, 1: string[]}
+ */
+function freeze_reads_apart( array $statements ) {
+	$reads  = 0;
+	$others = array();
+
+	foreach ( $statements as $sql ) {
+		if ( FREEZE_READ === $sql ) {
+			++$reads;
+			continue;
+		}
+		$others[] = $sql;
+	}
+
+	return array( $reads, $others );
+}
+
+/** Two applications and three Airtable mentors, every one's course shown, the activation asking the freeze. */
+function freeze_checker_world() {
+	reset_world();
+	WPCPM_Mentor_Application::$selected      = array(
+		501 => array( 'name' => 'Ana Invented', 'handle' => 'ana-invented', 'selected_at' => 100 ),
+		502 => array( 'name' => 'Bo Example', 'handle' => 'bo-example', 'selected_at' => 300 ),
+	);
+	WPCPM_Mentor_Checker_Profile::$completed = array( 'ana-invented', 'bo-example', 'di-example', 'ed-example', 'fay-example' );
+	WPCPM_Airtable::mentor( 'recVETTED00000001', 'Di Example', 'https://profiles.wordpress.org/di-example/' );
+	WPCPM_Airtable::mentor( 'recVETTED00000002', 'Ed Example', 'ed-example' );
+	WPCPM_Airtable::mentor( 'recVETTED00000003', 'Fay Example', 'fay-example' );
+	WPCPM_Mentor_Activation::$asks_freeze = true;
+}
+
+/**
+ * A run that applies, or a press of Promote all after a run that only checked, from the same world.
+ *
+ * @param string $which  `run_all` or `promote_all`.
+ * @param string $when   `never`; `behind`, the freeze written into the table while the first application is made a
+ *                       mentor; `before`, written after the request read "not frozen", before the call.
+ * @param bool   $copies Whether the request keeps its copies of the options, as a real one does.
+ * @param bool   $fail   Whether the read of the freeze's row fails.
+ * @return array{ending: string, reads: int, others: string[], first: bool, activations: array, writes: array}
+ */
+function checker_with_freeze( $which, $when, $copies, $fail = false ) {
+	freeze_checker_world();
+
+	if ( 'promote_all' === $which ) {
+		( new WPCPM_Mentor_Checker_Runner() )->run_all( false );
+		WPCPM_Airtable::$requests            = array();
+		WPCPM_Mentor_Application::$checked   = array();
+		WPCPM_WPorg_Profile::$looked         = array();
+	}
+
+	$GLOBALS['copies']           = array();
+	$GLOBALS['request_copies']   = $copies;
+	$GLOBALS['wpdb']->statements = array();
+	$GLOBALS['wpdb_fail_read']   = $fail ? WPCPM_People_Freeze::OPT : null;
+
+	// The request read the freeze once already, as every page it drew did.
+	$first = WPCPM_People_Freeze::holds();
+
+	if ( 'before' === $when ) {
+		freeze_record();
+	}
+
+	WPCPM_Mentor_Activation::$during = 'behind' === $when ? static function () {
+		freeze_record();
+		WPCPM_Mentor_Activation::$during = null;
+	} : null;
+
+	if ( 'run_all' === $which ) {
+		$run    = ( new WPCPM_Mentor_Checker_Runner() )->run_all( true );
+		$answer = array( array_map( 'row_read', $run['rows'] ), $run['summary'] );
+	} else {
+		$_POST  = array( 'nonce' => 'n' );
+		$all    = ajax( 'ajax_promote_all' );
+		$answer = array( $all->ok, $all->data );
+	}
+
+	// The note of each row refused, in the order refused: the run's rows, or the press's.
+	$notes = array();
+
+	foreach ( 'run_all' === $which ? $answer[0] : ( isset( $answer[1]['rows'] ) ? $answer[1]['rows'] : array() ) as $row ) {
+		$action = 'run_all' === $which ? $row[1] : $row['action'];
+
+		if ( 'failed' === $action ) {
+			$notes[] = 'run_all' === $which ? $row[2] : $row['action_note'];
+		}
+	}
+
+	WPCPM_Mentor_Activation::$during = null;
+	$GLOBALS['request_copies']       = false;
+	$GLOBALS['wpdb_fail_read']       = null;
+	$apart                           = freeze_reads_apart( $GLOBALS['wpdb']->statements );
+	$stored                          = WPCPM_Mentor_Checker_Runner::get_last_run();
+
+	// The freeze is another request's write, not the call's.
+	unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+
+	$happened                        = what_happened( $answer );
+	$happened['stored']              = array_map( 'row_read', isset( $stored['rows'] ) ? $stored['rows'] : array() );
+	$happened['looked']              = WPCPM_WPorg_Profile::$looked;
+
+	return array(
+		'ending'      => json_encode( $happened ),
+		'notes'       => $notes,
+		'reads'       => $apart[0],
+		'others'      => $apart[1],
+		'first'       => $first,
+		'activations' => WPCPM_Mentor_Activation::$calls,
+		'writes'      => array_values(
+			array_filter(
+				WPCPM_Airtable::$requests,
+				function ( $request ) {
+					return 'fetch_all' !== $request[0];
+				}
+			)
+		),
+		'rows'        => $answer,
+	);
+}
+
+ck(
+	'the reads of the freeze\'s row are counted apart, and that statement alone: another read beside it is kept',
+	freeze_reads_apart( array( FREEZE_READ, "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freezer'", FREEZE_READ ) ),
+	array( 2, array( "SELECT option_value FROM wp_options WHERE option_name = 'wpcpm_people_freezer'" ) )
+);
+
+foreach ( array( 'a run that applies' => 'run_all', 'Promote all' => 'promote_all' ) as $what => $which ) {
+	$seen   = checker_with_freeze( $which, 'behind', false );
+	$behind = checker_with_freeze( $which, 'behind', true );
+	ck(
+		"$what: the freeze begun behind the request's back while the first application is made a mentor: the request had read \"not frozen\", the first is made, nobody after it, nothing read of Airtable or written for them, and it ends as one that sees the freeze ends, the freeze's line in each refused row",
+		array( $behind['first'], $behind['activations'], $behind['writes'], $behind['ending'] ),
+		array( false, array( array( 502, 7 ) ), array(), $seen['ending'] )
+	);
+	ck( "$what: and the freeze's row was read twice, before the first and before the second", array( $behind['reads'], $behind['others'] ), array( 2, array() ) );
+
+	$never_copies = checker_with_freeze( $which, 'never', true );
+	$never_plain  = checker_with_freeze( $which, 'never', false );
+	ck(
+		"$what: never frozen, keeping its copies it makes both mentors, promotes the three, and reads, writes, sends and stores exactly what one that keeps none does, with one read of the freeze's row a mentor written",
+		array( count( $never_copies['activations'] ), count( $never_copies['writes'] ), $never_copies['ending'] === $never_plain['ending'], $never_copies['reads'], $never_copies['others'] ),
+		array( 2, 'run_all' === $which ? 6 : 9, true, 5, array() )
+	);
+
+	ck( "$what: each mentor the freeze refused says why, in the freeze's own line, letter for letter", $behind['notes'], array_fill( 0, 4, $card_line ) );
+
+	$failed = checker_with_freeze( $which, 'never', true, true );
+	$before = checker_with_freeze( $which, 'before', true );
+	ck(
+		"$what: the read of the freeze's row failing with no freeze: nobody made or promoted, nothing read of Airtable or written, and it ends as under a freeze begun before its first mentor, each refused row saying the checker's own sentence for it",
+		array( $failed['activations'], $failed['writes'], $failed['notes'], $failed['ending'] ),
+		array( array(), array(), array_fill( 0, 5, UNCHECKED_LINE ), str_replace( unfrozen_forms( $card_line ), unfrozen_forms( UNCHECKED_LINE ), $before['ending'] ) )
+	);
+	ck( "$what: under a freeze begun before it, each refused row says the freeze's line", $before['notes'], array_fill( 0, 5, $card_line ) );
+}
+
+$behind_run = checker_with_freeze( 'run_all', 'behind', true );
+$seen_run   = checker_with_freeze( 'run_all', 'behind', false );
+ck(
+	'a run that sees the freeze part way: every row after the first is failed with the freeze\'s line',
+	$seen_run['rows'][0],
+	array(
+		array( 'app-502', 'activated', 'Made a mentor on this site.', 'Made a mentor' ),
+		array( 'app-501', 'failed', $card_line, 'Selected on this site' ),
+		array( 'recVETTED00000001', 'failed', $card_line, 'Vetted - positive' ),
+		array( 'recVETTED00000002', 'failed', $card_line, 'Vetted - positive' ),
+		array( 'recVETTED00000003', 'failed', $card_line, 'Vetted - positive' ),
+	)
+);
+ck( 'and a run met by it behind the request\'s back draws the same rows', $behind_run['rows'][0], $seen_run['rows'][0] );
+
+// A runner keeps one mark of being inside a batch's loop: a promote after the batch is a single press, which asks the
+// request's copy and not the freeze's row; a second batch on the same runner asks the row again before each write.
+freeze_checker_world();
+$GLOBALS['wpdb']->statements = array();
+$reused                      = new WPCPM_Mentor_Checker_Runner();
+$reused_start                = $reused->start( true );
+$reused->process_batch( $reused_start['run_id'], 0 );
+$first_batch                 = freeze_reads_apart( $GLOBALS['wpdb']->statements )[0];
+WPCPM_Airtable::mentor( 'recVETTED00000004', 'Gil Example', 'gil-example' );
+WPCPM_Mentor_Checker_Profile::$completed[] = 'gil-example';
+$GLOBALS['wpdb']->statements               = array();
+$single                                    = $reused->promote( 'recVETTED00000004' );
+$single_reads                              = freeze_reads_apart( $GLOBALS['wpdb']->statements )[0];
+WPCPM_Airtable::mentor( 'recVETTED00000005', 'Hal Example', 'hal-example' );
+WPCPM_Mentor_Checker_Profile::$completed[] = 'hal-example';
+$GLOBALS['wpdb']->statements               = array();
+$second_start                              = $reused->start( true );
+$reused->process_batch( $second_start['run_id'], 0 );
+ck(
+	'a runner used again: its first batch (one mentor a batch) reads the freeze\'s row once, a promote after it reads none (a single press asks the request\'s copy), and a second batch reads it again',
+	array( $first_batch, $single['promoted'], $single_reads, freeze_reads_apart( $GLOBALS['wpdb']->statements )[0] ),
+	array( 1, true, 0, 1 )
+);
+
+echo "\n=== Applications the import brought wait for the switch ===\n";
+
+/** 801 made by the site, 802 and 803 brought by the import (803's key padded), all selected, the course of each shown. */
+function imported_checker_world( $site = false ) {
+	reset_world();
+	$GLOBALS['pmeta'] = array(
+		802 => array( WPCPM_People_Move::META_IMPORTED => 'recMNT00000000002' ),
+		803 => array( WPCPM_People_Move::META_IMPORTED => ' recMNT00000000003 ' ),
+	);
+	WPCPM_Settings::$values                   = $site ? array( 'people_on_site' => true ) : array();
+	WPCPM_Mentor_Application::$selected       = array(
+		801 => array( 'name' => 'Źdźbło Łąkowe', 'handle' => 'zdzblo-lakowe', 'selected_at' => gmmktime( 10, 0, 0, 12, 1, 2026 ) ),
+		802 => array( 'name' => 'Pădure Înaltă', 'handle' => 'padure-inalta', 'selected_at' => gmmktime( 10, 0, 0, 3, 1, 2025 ) ),
+		803 => array( 'name' => 'Câmp Larg', 'handle' => 'camp-larg', 'selected_at' => gmmktime( 10, 0, 0, 4, 1, 2025 ) ),
+	);
+	WPCPM_Mentor_Checker_Profile::$completed  = array( 'zdzblo-lakowe', 'padure-inalta', 'camp-larg' );
+	WPCPM_Mentor_Activation::$calls           = array();
+	WPCPM_Mentor_Activation::$enabled         = true;
+	WPCPM_Mentor_Application::$checked        = array();
+}
+
+imported_checker_world();
+$checker = new WPCPM_Mentor_Checker_Runner();
+ck( 'with the setting off the checker lists the application the site made and neither of the two the import brought', array_column( $checker->site_rows(), 'id' ), array( 'app-801' ) );
+ck( 'a hand-made Promote of 802 is refused as no longer waiting for the course, and nobody is made a mentor', array( ( function () use ( $checker ) { $one = $checker->verify_and_promote( 'app-802' ); return is_wp_error( $one ) ? array( $one->get_error_code(), $one->get_error_message() ) : $one; } )(), WPCPM_Mentor_Activation::$calls, WPCPM_Mentor_Application::$checked ), array( array( 'wpcpm_checker_not_selected', 'That application is no longer waiting for the course.' ), array(), array() ) );
+$padded = $checker->verify_and_promote( 'app-803' );
+ck( 'and so is 803, whose key is padded with spaces', array( is_wp_error( $padded ) ? $padded->get_error_code() : $padded, WPCPM_Mentor_Activation::$calls ), array( 'wpcpm_checker_not_selected', array() ) );
+ck( 'a run of the whole check reads 801 alone, and makes nobody else a mentor', array( count( $checker->run_all( true )['rows'] ), array_column( WPCPM_Mentor_Activation::$calls, 0 ) ), array( 1, array( 801 ) ) );
+
+imported_checker_world( true );
+$checker = new WPCPM_Mentor_Checker_Runner();
+ck( 'once the site keeps the record the checker lists all three, the newest selection first', array_column( $checker->site_rows(), 'id' ), array( 'app-801', 'app-803', 'app-802' ) );
+$promoted = $checker->verify_and_promote( 'app-802' );
+ck( 'and Promote on 802 is an application like any other: its course shows, and it is made a mentor', array( is_wp_error( $promoted ) ? $promoted->get_error_code() : $promoted['action'], WPCPM_Mentor_Activation::$calls ), array( 'activated', array( array( 802, 7 ) ) ) );
 
 echo "\n=== Under WP-CLI ===\n";
 

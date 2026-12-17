@@ -259,7 +259,14 @@ def build_blob(snapshots, current_key):
 
         # Sparkline series. Only meaningful with at least three points, so
         # two-point metrics render a plain number instead of a two-dot "trend".
-        series = [{"month": m, "value": value_of(snapshots[m], spec["key"])} for m in months]
+        # Each point carries the date it was measured, not just its month bucket:
+        # the figures are running totals read at an instant, so the tooltip has
+        # to say "1 Dec 2026", never "Dec 2026" (see the note on labelling in
+        # monthly_card.py).
+        series = [
+            {"month": m, "asOf": snapshots[m].get("asOf"), "value": value_of(snapshots[m], spec["key"])}
+            for m in months
+        ]
         if sum(1 for p in series if p["value"] is not None) < 3:
             series = []
 

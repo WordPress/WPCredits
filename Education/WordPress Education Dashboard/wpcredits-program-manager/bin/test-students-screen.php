@@ -139,6 +139,7 @@ class WPCPM_Student_Feedback {
 	public static function init() {}
 }
 class WPCPM_Student_Registration {
+	const OPT_UNCONFIRMED = 'wpcpm_sreg_unconfirmed';
 	const STATE_WAITING = 'waiting';
 	const STATE_WRITTEN = 'written';
 	const STATE_ACCOUNT = 'account';
@@ -186,6 +187,10 @@ class WPCPM_Student_Registration_Process {
 	public static function init() {}
 	public static function schedule() {}
 	public static function unschedule() {}
+	// The setting off and nothing frozen: no address is confirmed, so the tab offers no notice about a link.
+	public static function confirms() {
+		return false;
+	}
 }
 class WPCPM_Student_Flags {
 	public static function init() {}
@@ -211,6 +216,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-interests-
 // The record ID pattern, and the roster index a Students record ID is looked up in.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 // The words a status is read by (`status_words()`), which the Status column, the picker and the summary print.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
@@ -2018,6 +2024,50 @@ ck( 'the views still count the whole list, not the search',
 		'never-invited' => '4',
 	) );
 
+// The search itself, given the term as the list's query holds it, between the asterisks, so the white space a
+// pasted cell brings reaches the key test.
+$search_ids = static function ( $term ) {
+	return run(
+		function () use ( $term ) {
+			$method = new ReflectionMethod( 'WPCPM_Students_Table', 'search_ids' );
+
+			// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+			if ( PHP_VERSION_ID < 80100 ) {
+				$method->setAccessible( true );
+			}
+
+			request( screen() );
+			$found = $method->invoke(
+				new WPCPM_Students_Table(),
+				array(
+					'search'         => '*' . $term . '*',
+					'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+				)
+			);
+			sort( $found );
+
+			return $found;
+		}
+	)['value'];
+};
+ck( 'a record ID with white space around it inside the query\'s asterisks finds what it found without',
+	array( $search_ids( ' ' . record( 'TRACK', 12 ) . ' ' ), $search_ids( "  " . record( 'REPORT', 13 ) . "\t" ) ),
+	array( array( 12 ), array( 13 ) ) );
+
+// A key the site made: an enrollment key finds the account that follows it and the account of a track keyed
+// with it; a mentor key finds nobody, even on a student's account stamped with it, and so does an enrollment
+// key in another case or of another length.
+$GLOBALS['umeta'][16][ WPCPM_Students_Sync::META_RECORD_ID ] = 'enrSITE0000000001';
+$GLOBALS['umeta'][14][ WPCPM_Students_Sync::META_RECORD_ID ] = 'mntSITE0000000001';
+$GLOBALS['opts']['wpcpm_roster_unlinked']['rows']['enrSITE0000000002'] = track_row( 'enrSITE0000000002', 15 );
+ck( 'an enrollment key the site made finds the account that follows it, and the account of the track keyed with it',
+	array( $students_for( 'enrSITE0000000001' ), $students_for( 'enrSITE0000000002' ), $search_ids( ' enrSITE0000000001 ' ) ),
+	array( array( 16 ), array( 15 ), array( 16 ) ) );
+ck( 'a mentor key finds nobody, even on a student\'s account stamped with it, nor does an enrollment key in capitals, in lower case, or a character short',
+	array( $students_for( 'mntSITE0000000001' ), $students_for( 'ENRSITE0000000001' ), $students_for( 'enrsite0000000001' ), $students_for( 'enrSITE000000001' ) ),
+	array( array(), array(), array(), array() ) );
+unset( $GLOBALS['umeta'][16][ WPCPM_Students_Sync::META_RECORD_ID ], $GLOBALS['umeta'][14][ WPCPM_Students_Sync::META_RECORD_ID ], $GLOBALS['opts']['wpcpm_roster_unlinked']['rows']['enrSITE0000000002'] );
+
 echo "\n=== The Institution sort: by school, then name, across the pages ===\n";
 
 six_students();
@@ -2193,7 +2243,7 @@ ck( 'the ticked accounts are read in one go, with their meta, before any of them
 	array( 'cache 11,12,13', 1, true ) );
 ck( 'and the screen says how many were queued',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>2 invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 manager( 3 );
 $again = press( screen( array_merge( $applied, array( 'action' => 'reinvite', 'users' => array( '11', '12' ) ) ) ) );
@@ -2281,7 +2331,7 @@ press( screen( array_merge( $applied, array( 'action' => 'invite', 'users' => ar
 
 ck( 'every ticked ID is checked against the Student role: the mentor and an ID nobody holds are skipped, a repeat counts once',
 	array( WPCPM_Mail::queue(), html_of( notice_now() ) ),
-	array( array( 12 ), '<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 12 ), '<div class="notice notice-success is-dismissible"><p>1 invitation queued. It goes out in the background, and the progress is shown below.</p></div>' ) );
 
 manager( 21 );
 $kept = press(
@@ -2761,7 +2811,7 @@ WPCPM_Flash::set( 'students_admin', 'invites-queued' );
 
 ck( 'the invitations card\'s button keeps its sentence',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 manager( 41 );
 WPCPM_Flash::set( 'students_admin', 'invites-queued' );
@@ -2776,7 +2826,7 @@ WPCPM_Flash::set(
 
 ck( 'a count carried for another outcome is not printed under this one',
 	html_of( notice_now() ),
-	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' );
+	'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' );
 
 three_students();
 manager( 42 );
@@ -2797,7 +2847,7 @@ $card = run(
 
 ck( 'a count a press on the ticked accounts left unprinted is not shown under the card\'s own button, which queues its two',
 	array( WPCPM_Mail::queue(), html_of( notice_now() ) ),
-	array( array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 echo "\n=== The screen in four tabs, Accounts, Registrations, Interests and Sync, in the Settings screen's bar ===\n";
 
@@ -3216,7 +3266,7 @@ $landing = link_of( $card['redirect'] );
 
 ck( 'the invitations card\'s button, pressed on the Accounts tab, queues the two never invited and comes back to the Accounts tab, which says so',
 	array( $landing, WPCPM_Mail::queue(), notices_in( html_of( page_for( $landing[1] ) ) ) ),
-	array( $to_accounts, array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( $to_accounts, array( 12, 13 ), '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 // The list narrowed to Cleo's school, whose name holds an ampersand, where Gus was never invited
 // either: the card counts and posts the school, its press queues those two alone, and comes back to
@@ -3243,7 +3293,7 @@ ck( 'pressed, it queues those two, not every student never invited, and comes ba
 	array(
 		array( 13, 17 ),
 		array( 'https://example.test/wp-admin/admin.php', array( 'page' => 'wpcpm-students', 'tab' => 'accounts', 'wpcpm_institution' => 'Instituto Este & Oeste' ) ),
-		'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>',
+		'<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>',
 		'2 items',
 	) );
 
@@ -3614,6 +3664,415 @@ $form_at    = strpos( $stopped_sync, 'data-wpcpm-confirm="Run the sync anyway? E
 ck( 'the Students Sync tab prints Run anyway, with the Student role in its confirm, after the stop\'s notice, and not otherwise',
 	array( false !== $error_at && false !== $form_at && $error_at < $form_at, has( $stopped_sync, '<input type="hidden" name="action" value="' . WPCPM_Students::ACTION_ACCEPT . '" />' ), has( $stopped_sync, '<button type="submit" class="button">Run anyway</button>' ), has( $plain_sync, 'Run anyway' ) ),
 	array( true, true, true, false ) );
+
+echo "\n=== The freeze of the record for the move (People R2) ===\n";
+
+/**
+ * The Students screen's Sync tab for a fresh Administrator, from a known site: the three students, no run, unless a
+ * check sets the state of one.
+ *
+ * @param int   $uid   The Administrator.
+ * @param array $state The run's state; none when empty.
+ * @return string The markup.
+ */
+function freeze_sync_tab( $uid, array $state = array() ) {
+	three_students();
+	manager( $uid );
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Students_Sync::OPT_STATE, $state );
+	}
+
+	if ( isset( $GLOBALS['freeze_opt'] ) ) {
+		update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+	}
+
+	return html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+}
+
+// Pinned on the code as it stood before the freeze reached the Sync tab: the tab byte for byte, with no run and with a
+// run the count check stopped.
+$freeze_plain_md5   = '72d1709d45b56434412121294fadba48';
+$freeze_stopped_md5 = 'ff50121278a793bb3daf208aadcb04ba';
+$freeze_stopped     = array( 'phase' => 'provision', 'started' => time(), 'touched' => time(), 'guard' => array( 'read' => 0, 'linked' => 140 ) );
+ck( 'not frozen and the freeze not loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( freeze_sync_tab( 950 ) ), md5( freeze_sync_tab( 951, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+if ( ! function_exists( 'wp_date' ) ) {
+	// Core's wp_date() in English: the format on the zone given, else on the site's (UTC here).
+	function wp_date( $format, $time = null, $zone = null ) {
+		$date = new DateTime( '@' . ( null === $time ? time() : (int) $time ) );
+		$date->setTimezone( $zone instanceof DateTimeZone ? $zone : new DateTimeZone( 'UTC' ) );
+		return $date->format( (string) $format );
+	}
+}
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
+ck( 'the freeze is loaded for the checks below', class_exists( 'WPCPM_People_Freeze' ), true );
+
+ck( 'not frozen, with the freeze loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( freeze_sync_tab( 952 ) ), md5( freeze_sync_tab( 953, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+// Frozen since Monday 28 December 2026, 00:05 UTC.
+$GLOBALS['freeze_opt'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$freeze_line           = "The record is frozen for the move since Monday 28 December, 00:05\u{00A0}UTC, so this sync does not run.";
+$frozen_tab            = freeze_sync_tab( 954 );
+$frozen_stopped_tab    = freeze_sync_tab( 955, $freeze_stopped );
+ck( 'frozen: the Sync tab\'s card says the sync line in a paragraph where Sync students now was, and posts nothing',
+	array( has( $frozen_tab, '<p>' . esc_html( $freeze_line ) . '</p>' ), isset( forms_by_action( $frozen_tab )[ WPCPM_Students::ACTION_SYNC ] ), has( $frozen_tab, 'Sync students now' ), has( $frozen_tab, '<p>No sync has run yet.</p>' ) ),
+	array( true, false, false, true ) );
+ck( 'frozen, a stopped run: no Run anyway, and the card says the sync line',
+	array( has( $frozen_stopped_tab, 'Run anyway' ), isset( forms_by_action( $frozen_stopped_tab )[ WPCPM_Students::ACTION_ACCEPT ] ), has( $frozen_stopped_tab, esc_html( $freeze_line ) ) ),
+	array( false, false, true ) );
+$GLOBALS['freeze_sync_tabs']['students'] = $frozen_tab;
+
+// A hand-made post to Sync students now while frozen lands on the Sync tab with the sync line, and no run is started.
+three_students();
+manager( 956 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+$freeze_started = post_to( 'handle_sync', WPCPM_Students::ACTION_SYNC, array( 'wpcpm_tab' => 'sync' ) );
+$freeze_landing = link_of( $freeze_started['redirect'] );
+$freeze_wrote   = isset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_STATE ] );
+$freeze_landed  = html_of( page_for( $freeze_landing[1] ) );
+ck( 'frozen, a hand-made post to Sync students now lands on the Sync tab with the sync line, and no run was started',
+	array( $freeze_landing, notices_in( $freeze_landed ), $freeze_wrote, WPCPM_Students_Sync::is_running() ),
+	array( $to_sync, '<div class="notice notice-info is-dismissible"><p>' . esc_html( $freeze_line ) . '</p></div>', false, false ) );
+
+three_students();
+manager( 957 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+update_option( WPCPM_Students_Sync::OPT_STATE, $freeze_stopped );
+$freeze_accepted = post_to( 'handle_accept', WPCPM_Students::ACTION_ACCEPT, array( 'wpcpm_tab' => 'sync' ) );
+$freeze_landing  = link_of( $freeze_accepted['redirect'] );
+$freeze_state    = get_option( WPCPM_Students_Sync::OPT_STATE );
+$freeze_landed   = html_of( page_for( $freeze_landing[1] ) );
+ck( 'frozen, a hand-made post to Run anyway on a stopped run lands on the Sync tab with the sync line, and the run keeps its guard',
+	array( $freeze_landing, notices_in( $freeze_landed ), $freeze_state ),
+	array( $to_sync, '<div class="notice notice-info is-dismissible"><p>' . esc_html( $freeze_line ) . '</p></div>', $freeze_stopped ) );
+// The freeze lifted between the press and the drawing of the page it lands on: no notice is drawn, rather than one with
+// nothing in it.
+three_students();
+manager( 958 );
+update_option( 'wpcpm_people_freeze', $GLOBALS['freeze_opt'] );
+$freeze_lifted_press = post_to( 'handle_sync', WPCPM_Students::ACTION_SYNC, array( 'wpcpm_tab' => 'sync' ) );
+delete_option( 'wpcpm_people_freeze' );
+$freeze_lifted_page = html_of( page_for( link_of( $freeze_lifted_press['redirect'] )[1] ) );
+ck( 'a press refused under the freeze, the freeze lifted before the page is drawn: the Sync tab draws no notice, and none empty',
+	array( notices_in( $freeze_lifted_page ), has( $freeze_lifted_page, '<p></p>' ), isset( forms_by_action( $freeze_lifted_page )[ WPCPM_Students::ACTION_SYNC ] ) ),
+	array( '', false, true ) );
+unset( $GLOBALS['freeze_opt'] );
+delete_option( 'wpcpm_people_freeze' );
+delete_option( WPCPM_Students_Sync::OPT_STATE );
+
+echo "\n=== The site keeps the record (People R2) ===\n";
+
+// The reader and the switch's stamp, loaded here and not before: every check above ran without them.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
+
+/**
+ * The Students screen's Sync tab for a fresh Administrator, the setting as `$on` says, the switch's seventh step stamped
+ * at Monday 28 December 2026, 02:05 UTC, and a run's state and a last error when given.
+ *
+ * @param int    $uid   The Administrator.
+ * @param bool   $on    Whether the site keeps the record.
+ * @param array  $state The run's state; none when empty.
+ * @param string $error The last run's error; none when empty.
+ * @return string The markup.
+ */
+function site_sync_tab( $uid, $on, array $state = array(), $error = '' ) {
+	three_students();
+	manager( $uid );
+	WPCPM_Settings::$values = array( 'people_on_site' => $on );
+	update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Students_Sync::OPT_STATE, $state );
+	}
+
+	if ( '' !== $error ) {
+		update_option( WPCPM_Students_Sync::OPT_ERROR, $error );
+	}
+
+	$html                   = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	WPCPM_Settings::$values = array();
+
+	return $html;
+}
+
+ck( 'the setting off, with the reader and the switch loaded: the Sync tab is drawn as before, byte for byte, with no run and with a stopped run',
+	array( md5( site_sync_tab( 990, false ) ), md5( site_sync_tab( 991, false, $freeze_stopped ) ) ),
+	array( $freeze_plain_md5, $freeze_stopped_md5 ) );
+
+$site_line        = "The site keeps the students' and mentors' record since Monday 28 December, 02:05\u{00A0}UTC, so this sync reads nothing.";
+$site_notice      = '<div class="notice notice-info is-dismissible"><p>' . esc_html( $site_line ) . '</p></div>';
+$site_stop        = WPCPM_Sync_Guard::sentence( 'students', 0, 140 );
+$site_tab         = site_sync_tab( 992, true );
+$site_stopped_tab = site_sync_tab( 993, true, $freeze_stopped, $site_stop );
+ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync students now was, and posts nothing',
+	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Students::ACTION_SYNC ] ), has( $site_tab, 'Sync students now' ), has( $site_tab, '<p>No sync has run yet.</p>' ) ),
+	array( true, false, false, true ) );
+ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
+	array( has( $site_stopped_tab, 'Run anyway' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Students::ACTION_ACCEPT ] ), has( $site_stopped_tab, 'Last sync error:' ), has( $site_stopped_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_stopped_tab )[ WPCPM_Students::ACTION_SYNC ] ) ),
+	array( false, false, false, true, false ) );
+ck( 'in site mode a last error that is not a stop is drawn as before',
+	has( site_sync_tab( 994, true, array(), 'Airtable answered 401.' ), '<strong>Last sync error:</strong> Airtable answered 401.' ),
+	true );
+$GLOBALS['site_sync_tabs']['students']         = $site_tab;
+$GLOBALS['site_sync_tabs']['students-stopped'] = $site_stopped_tab;
+
+/**
+ * A hand-made post to one of the Sync tab's handlers in site mode, the page it lands on drawn with the setting as
+ * `$on_after` says.
+ *
+ * @param int    $uid      The Administrator.
+ * @param string $method   The handler.
+ * @param string $action   Its action.
+ * @param array  $state    The run's state; none when empty.
+ * @param bool   $on_after Whether the setting is on when the page is drawn.
+ * @param bool   $frozen   Whether the record is frozen too.
+ * @return array{0: array, 1: string, 2: mixed, 3: string} Where it landed, its notice, the run's state after, the page.
+ */
+function site_press( $uid, $method, $action, array $state = array(), $on_after = true, $frozen = false ) {
+	three_students();
+	manager( $uid );
+	WPCPM_Settings::$values = array( 'people_on_site' => true );
+	update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+
+	if ( $frozen ) {
+		update_option( 'wpcpm_people_freeze', array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 ) );
+	}
+
+	if ( array() !== $state ) {
+		update_option( WPCPM_Students_Sync::OPT_STATE, $state );
+	}
+
+	$pressed = post_to( $method, $action, array( 'wpcpm_tab' => 'sync' ) );
+	$landing = link_of( $pressed['redirect'] );
+	$after   = get_option( WPCPM_Students_Sync::OPT_STATE );
+
+	WPCPM_Settings::$values = array( 'people_on_site' => $on_after );
+	$page                   = html_of( page_for( $landing[1] ) );
+	WPCPM_Settings::$values = array();
+	delete_option( 'wpcpm_people_freeze' );
+
+	return array( $landing, notices_in( $page ), $after, $page );
+}
+
+$site_pressed = site_press( 995, 'handle_sync', WPCPM_Students::ACTION_SYNC );
+ck( 'in site mode a hand-made post to Sync students now lands on the Sync tab with the site\'s line, and no run was started',
+	array( $site_pressed[0], $site_pressed[1], $site_pressed[2], WPCPM_Students_Sync::is_running() ),
+	array( $to_sync, $site_notice, false, false ) );
+$site_pressed = site_press( 996, 'handle_accept', WPCPM_Students::ACTION_ACCEPT, $freeze_stopped );
+ck( 'in site mode a hand-made post to Run anyway on a stopped run lands on the Sync tab with the site\'s line, and the run keeps its guard',
+	array( $site_pressed[0], $site_pressed[1], $site_pressed[2] ),
+	array( $to_sync, $site_notice, $freeze_stopped ) );
+$site_pressed = site_press( 997, 'handle_sync', WPCPM_Students::ACTION_SYNC, array(), true, true );
+ck( 'frozen and in site mode at once, a post to Sync students now lands on the site\'s line, not the freeze\'s',
+	array( $site_pressed[1], has( $site_pressed[3], 'frozen for the move' ) ),
+	array( $site_notice, false ) );
+// The record gone back to Airtable between the press and the drawing of the page it lands on: no notice is drawn,
+// rather than one whose time no longer holds, and Sync students now is drawn again.
+$site_pressed = site_press( 998, 'handle_sync', WPCPM_Students::ACTION_SYNC, array(), false );
+ck( 'a press refused in site mode, the setting off again before the page is drawn: the Sync tab draws no notice, and none empty',
+	array( $site_pressed[1], has( $site_pressed[3], '<p></p>' ), isset( forms_by_action( $site_pressed[3] )[ WPCPM_Students::ACTION_SYNC ] ) ),
+	array( '', false, true ) );
+delete_option( WPCPM_Students_Sync::OPT_STATE );
+delete_option( WPCPM_Students_Sync::OPT_ERROR );
+delete_option( WPCPM_People_Switch::OPT_STEPS );
+
+echo "\n=== The site keeps the record: the accounts a student list is read from ===\n";
+
+// What this section changes, put back at its end.
+$kept_site = array( $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['reads'], $GLOBALS['queries'], WPCPM_Settings::$values );
+
+// The reader's other doors, stood in only when the real classes are not loaded: the list view as one stored option, and
+// the enrollments of a key. Each read is counted.
+if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
+	class WPCPM_People_Views {
+		public static function list_view() {
+			$GLOBALS['site_reads'][] = 'list_view';
+			$stored                  = get_option( 'wpcpm_people_list', false );
+			return is_array( $stored ) ? $stored : array( 'built' => 0, 'enrollments' => array(), 'mentors' => array() );
+		}
+		// The keys the views write on an account: none, the roster the search reads then holds no program row.
+		public static function account_keys_for( $user_id ) { return array(); }
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollments', false ) ) {
+	class WPCPM_Enrollments {
+		public static function find_by_key( $key ) {
+			$GLOBALS['site_reads'][] = 'find_by_key ' . $key;
+			return isset( $GLOBALS['site_enrollments'][ $key ] ) ? $GLOBALS['site_enrollments'][ $key ]['post_id'] : 0;
+		}
+		public static function get( $post_id ) {
+			$GLOBALS['site_reads'][] = 'get ' . $post_id;
+			foreach ( $GLOBALS['site_enrollments'] as $record ) {
+				if ( $post_id === $record['post_id'] ) {
+					return $record;
+				}
+			}
+			return null;
+		}
+	}
+}
+if ( ! class_exists( 'WPCPM_Enrollment_States', false ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+}
+
+// Core's get_userdata(), over the same accounts as get_user_by(), when the stand-ins above do not hold it.
+if ( ! function_exists( 'get_userdata' ) ) {
+	function get_userdata( $id ) {
+		return get_user_by( 'id', $id );
+	}
+}
+
+/**
+ * One enrollment's row of the stored list view.
+ *
+ * @param string $key   The key.
+ * @param int    $user  The author, 0 for an address alone.
+ * @param string $state The state.
+ * @return array
+ */
+function list_row( $key, $user, $state ) {
+	return array( 'key' => $key, 'post_id' => 0, 'user_id' => $user, 'name' => '', 'email' => '', 'username' => '', 'track' => '', 'state' => $state, 'institution' => '', 'mentor' => '', 'start' => '', 'hours' => '' );
+}
+
+/**
+ * A method of the real students dashboard, which this suite stands in for: the file's own class, read from the plugin
+ * and declared once under another name, so the answer is the product's.
+ *
+ * @param string $method A private or public static method.
+ * @return ReflectionMethod
+ */
+function real_dashboard_method( $method ) {
+	if ( ! class_exists( 'WPCPM_Students_Dashboard_Real', false ) ) {
+		$source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
+		$source = (string) preg_replace( '/^<\?php/', '', $source, 1 );
+		eval( str_replace( 'class WPCPM_Students_Dashboard {', 'class WPCPM_Students_Dashboard_Real {', $source ) );
+	}
+
+	$reflection = new ReflectionMethod( 'WPCPM_Students_Dashboard_Real', $method );
+
+	// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+	if ( PHP_VERSION_ID < 80100 ) {
+		$reflection->setAccessible( true );
+	}
+
+	return $reflection;
+}
+
+$GLOBALS['site_reads']       = array();
+$GLOBALS['site_enrollments'] = array();
+$GLOBALS['users']            = isset( $GLOBALS['users'][ $GLOBALS['uid'] ] ) ? array( $GLOBALS['uid'] => $GLOBALS['users'][ $GLOBALS['uid'] ] ) : array();
+$GLOBALS['umeta']            = array();
+// 51 is enrolled, 52 dropped out, 53 registered, 54 has a spam and a graduated enrollment, 55 holds the Student role and the
+// stamp and no enrollment; names run against the IDs.
+foreach ( array( 51 => 'Cal Site', 52 => 'Bea Site', 53 => 'Dee Site', 54 => 'Abe Site', 55 => 'Eli Site', 56 => 'Fay Site', 57 => 'Gus Site' ) as $id => $name ) {
+	$GLOBALS['users'][ $id ] = new WP_User( $id, $name, array( WPCPM_Roles::ROLE_STUDENT ) );
+}
+$GLOBALS['umeta'][55][ WPCPM_Students_Sync::META_RECORD_ID ] = record( 'STUDENT', 55 );
+$GLOBALS['umeta'][51][ WPCPM_Students_Sync::META_RECORD_ID ] = record( 'STUDENT', 51 );
+$GLOBALS['opts']['wpcpm_people_list']                        = array(
+	'built'       => 0,
+	'enrollments' => array(
+		'enrSITE0000000001' => list_row( 'enrSITE0000000001', 51, 'enrolled' ),
+		'enrSITE0000000002' => list_row( 'enrSITE0000000002', 52, 'dropped_out' ),
+		'enrSITE0000000003' => list_row( 'enrSITE0000000003', 53, 'registered' ),
+		'enrSITE0000000004' => list_row( 'enrSITE0000000004', 54, 'spam' ),
+		'enrSITE0000000005' => list_row( 'enrSITE0000000005', 54, 'graduated' ),
+		'enrSITE0000000006' => list_row( 'enrSITE0000000006', 0, 'enrolled' ),
+		'enrSITE0000000007' => list_row( 'enrSITE0000000007', 51, 'paused' ),
+		'enrSITE0000000008' => list_row( 'enrSITE0000000008', 99, 'enrolled' ),
+		'enrSITE0000000009' => list_row( 'enrSITE0000000009', 56, 'spam' ),
+		'enrSITE0000000010' => list_row( 'enrSITE0000000010', 57, '' ),
+	),
+	'mentors'     => array(),
+);
+
+$all_students = static function () {
+	$out = real_dashboard_method( 'all_students' )->invoke( null );
+
+	return array_map(
+		static function ( $user ) {
+			return $user->ID;
+		},
+		$out
+	);
+};
+
+WPCPM_Settings::$values = array();
+$GLOBALS['reads']       = array();
+ck( 'the setting off: the switcher lists the accounts that carry a student record ID (51, 55), by display name, and reads no list view and no enrollment',
+	array( $all_students(), $GLOBALS['site_reads'] ),
+	array( array( 51, 55 ), array() ) );
+
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$GLOBALS['site_reads']  = array();
+$GLOBALS['reads']       = array();
+ck( 'in site mode it lists the authors of an enrollment that is neither Waiting for a decision nor Spam, each once, in the order of their display names: 54, 52, 51; never 53 (registered), 55 (the role and the stamp, no enrollment), 56 (spam alone), 57 (no state), the enrollment held by an address alone, or an author with no account',
+	$all_students(),
+	array( 54, 52, 51 ) );
+ck( 'the list view is read once, no enrollment is read, and the accounts are primed with one cache_users()',
+	array( $GLOBALS['site_reads'], array_values( array_filter( $GLOBALS['reads'], static function ( $read ) { return 0 === strpos( $read, 'cache ' ); } ) ) ),
+	array( array( 'list_view' ), array( 'cache 51,52,54,99' ) ) );
+$GLOBALS['opts']['wpcpm_people_list']['enrollments'] = array();
+ck( 'a site with no enrollment lists nobody, whoever holds the role or the stamp', $all_students(), array() );
+
+// The accounts a record ID names.
+$GLOBALS['site_enrollments'] = array(
+	'enrSITE0000000001' => array( 'post_id' => 601, 'key' => 'enrSITE0000000001', 'user_id' => 51, 'removed' => false ),
+	'recSTU00000000010' => array( 'post_id' => 601, 'key' => 'enrSITE0000000001', 'user_id' => 51, 'removed' => false ),
+	'enrSITE0000000006' => array( 'post_id' => 606, 'key' => 'enrSITE0000000006', 'user_id' => 0, 'removed' => false ),
+);
+$GLOBALS['opts']['wpcpm_people_list']['enrollments'] = array();
+put_rosters( array(), array( 'recSTU00000000010' => track_row( 'recSTU00000000010', 54 ) ) );
+$accounts_of = static function ( $record ) {
+	return run(
+		function () use ( $record ) {
+			$method = new ReflectionMethod( 'WPCPM_Students_Table', 'accounts_of_record' );
+
+			// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+			if ( PHP_VERSION_ID < 80100 ) {
+				$method->setAccessible( true );
+			}
+
+			request( screen() );
+
+			return $method->invoke( new WPCPM_Students_Table(), $record );
+		}
+	)['value'];
+};
+
+WPCPM_Settings::$values = array();
+$GLOBALS['site_reads']  = array();
+ck( 'the setting off: an old record ID finds the account of the roster row that holds it (54), and no enrollment is read',
+	array( $accounts_of( 'recSTU00000000010' ), $GLOBALS['site_reads'] ),
+	array( array( 54 ), array() ) );
+
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$GLOBALS['site_reads']  = array();
+ck( 'in site mode the enrollment key and the old record ID it came from find account 51, and the roster row that holds the old ID (account 54) is not walked',
+	array( $accounts_of( 'enrSITE0000000001' ), $accounts_of( 'recSTU00000000010' ) ),
+	array( array( 51 ), array( 51 ) ) );
+ck( 'a mentor key, a key no enrollment holds, and an enrollment held by an address alone find none',
+	array( $accounts_of( 'mntSITE0000000001' ), $accounts_of( 'enrSITE0000000009' ), $accounts_of( 'enrSITE0000000006' ) ),
+	array( array(), array(), array() ) );
+ck( 'a search with the key padded finds what the key finds, 51 alone, and not the roster\'s 54',
+	$search_ids( ' enrSITE0000000001 ' ),
+	array( 51 ) );
+
+$GLOBALS['users']       = $kept_site[0];
+$GLOBALS['umeta']       = $kept_site[1];
+$GLOBALS['opts']        = $kept_site[2];
+$GLOBALS['reads']       = $kept_site[3];
+$GLOBALS['queries']     = $kept_site[4];
+WPCPM_Settings::$values = $kept_site[5];
 
 echo "\n";
 ck( 'and nothing asked a stand-in for anything it does not model', $GLOBALS['unmodeled'], array() );

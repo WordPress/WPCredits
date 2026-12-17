@@ -529,7 +529,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
   - "Not in the site's list of institutions, so nothing of it comes over:" press **Sync institutions now**, then run the import again.
   - After "Written:", "Not everything was written." and a sentence for each write that did not happen, with why. Run the command again: it brings nothing twice.
 - `--skip-comments` leaves the record comments unread, for a token without the scope data.recordComments:read. A later run without it brings them over.
-- `--save=<file>` writes what was read to a file, for a rehearsal on a copy of the site, and `--from=<file>` reads that file instead of Airtable. The file holds personal data. A place inside the plugin, WordPress or a repository is refused.
+- `--save=<file>` writes what was read to a file, for a rehearsal on a copy of the site, and `--from=<file>` reads that file instead of Airtable. The file holds personal data. A place inside the plugin, WordPress or a repository is refused. So is a name that is already there, after the read: choose another name, or remove the file first.
 - A saved read must be from within 30 minutes of this site's last sync, except on a local copy of the site: "That saved read is not from this site's last sync. Read Airtable again."
 - Once the site keeps the record, the import is refused: "The site already keeps the record. The import runs before the switch."
 
@@ -827,7 +827,7 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 3. In that group's add row, type the **Airtable column**: the name of the column in Students Reports that holds the answer.
 4. Type **What the student reads** and choose the **Control**.
 5. If the group shows **Under lesson**, choose the Learn lesson the question reports on, or leave **None**.
-6. Press **Add a question**. The question's own page opens.
+6. Press **Add a question**. The question's own page opens. A new **Number** starts with a **Lowest value** of 0, a **Highest value** of 100 and a **Step** of 1, and a new **One choice of several** with one choice, *Choice 1*: change them there.
 7. Fill in the rows you need, such as **Help under the box**, and press **Save the question**.
 
 **What happens next**
@@ -988,12 +988,12 @@ These jobs are done in the WordPress admin area, under `WPCredits Program`. They
 
 - The answer under **Try a question**, with its **Sources**, is asked as you: as an Administrator, it can come from every guide, and the Administrator guide is favored. Someone on the program is answered only from the guides their own level lets them read.
 - People ask from [[Need help?]] in the site header and from **Resources** on the Mentor Report Card and the Student Report Card, when **Who can ask** includes them. Since 1.123.96 a school's people ask from the Ask box under **Help** in the Institution Dashboard's menu.
-- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them, and this site keeps no copy of the question or the answer.
+- Since 1.123.101 each question, and the parts of the guides that match it, go to the provider set up in `Settings > Connectors`. Nothing about the person asking goes with them. Since 1.123.110 the site keeps an answer for ten minutes, so a reload shows it again, and WordPress deletes it within a day. It keeps no copy of the question.
 
 **Good to know**
 
 - Since 1.123.101 Need help? answers without a provider too. With none set up, or one that cannot answer, people get the three passages that match best, with their links.
 - The plugin stores no key: it is core's, in `Settings > Connectors`. Use a key from a Google Cloud project with billing turned on: under the Gemini API terms, prompts sent with a free-tier key may be used to improve Google's products.
 - **Who can ask** starts at **Mentors and administrators**. Nobody signed out can ask, whatever it says.
-- **Questions per person per hour** starts at 20, and 0 removes that limit. The whole site still sends at most 300 questions a day to the provider. Past either limit, people get the matching passages without a written answer.
+- **Questions per person per hour** starts at 20, and 0 removes that limit. Since 1.123.109 at most 60 questions a day from one person go to the provider, whatever it says, and the whole site still sends at most 300 questions a day. Past any of these limits, or while one of their questions is still being answered, people get the matching passages without a written answer.
 - The index follows the guides by itself: a guide is read again when it is saved, and the handbook every day.

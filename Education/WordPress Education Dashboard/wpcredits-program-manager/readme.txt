@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.107
+Stable tag: 1.123.120
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,194 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.120 =
+
+Students and mentors: the privacy tools and the saved comparison of the move.
+
+* Export Personal Data and Erase Personal Data judge whose a mentor's name is in the last comparison by the mentor it was saved with, not by today's mentor cards and lists. A mentor change made after the comparison, or two mentors who share a name, no longer hands a value to the wrong mentor.
+* A mentor's name in that comparison counts as theirs only when the comparison proves it. A name it cannot place is left out of an export and kept by an erasure.
+* A comparison saved by 1.123.119 still exports and erases a mentor's own addresses and username, and leaves the names it cannot place.
+
+= 1.123.119 =
+
+Students and mentors: the site can keep the students' and mentors' record itself. The setting that turns it on ships off. The move is the command wp wpcredits people_switch, run on 28 December. Most lines below start once the site keeps the record.
+
+Administrators:
+
+* Administrator Dashboard: a Students view lists every enrollment from the site's record, with a filter, Find a student, Narrow the list (Track, Institution, Mentor) and, once the site keeps the record, Download as CSV. It is read only, with a line saying so, until the site keeps the record.
+* Administrator Dashboard: a Mentors view lists every mentor with their country, current students and state, with Find a mentor. It is read only until the site keeps the record.
+* Administrator Dashboard, Overview: once the site keeps the record, a Students waiting for a decision queue lists the registrations to decide, and each row of Students waiting to graduate has a Graduate link to that enrollment's card.
+* Students view: each enrollment opens on an enrollment card, read only until the site keeps the record. The site's record of an enrollment keeps a history row from the day it is made, and the history names the mentor.
+* Enrollment card: once the site keeps the record, Administrators enroll, pause, resume, graduate, drop out, close as Not continuing, reopen and mark as spam on the card, and send the welcome email from it. Graduate takes today or a later day and an optional note, and the site graduates the student on that day.
+* Enrollment card: four folds show Notes (Administrators only), Feedback, History and Earlier enrollments.
+* Student Report Card: once the site keeps the record, Administrators see an Open the enrollment card link, which opens the card of the enrollment the Student Report Card shows.
+* Mentors view: a mentor's card shows their record, their students and their history.
+* Mentor card: once the site keeps the record, Administrators change a mentor's country, languages, expertise and hours, make a mentor inactive or active again, and keep notes about them.
+* Watch card: Students and mentors move shows the freeze and each step of the switch as it is stamped, lists the students enrolled before the move with no welcome, lists a student who left or graduated whose email is not recorded as sent, and lists a student whose own certificate code differs from the track's.
+* Settings > Advanced: a row, Students' and mentors' record, shows the setting. Only wp wpcredits people_switch turns it on. After a way back it says when the record went back, how many accounts were kept and why a way back stopped. A tab drawn before the switch no longer turns the record off when it is saved.
+* Command: wp wpcredits people_freeze on|off freezes the record for the move. The Student Report Card and the Watch card say so. Freezing is refused while a sync or a school's import runs, and a freeze that could not be taken back says how to lift it.
+* Command: wp wpcredits people_switch moves the record to the site in eight steps that resume, after twelve conditions, with --dry-run first and --yes to run. The second step makes each registration of the freeze an enrollment waiting for a decision. The third marks the emails of before the move as sent. The last lifts the freeze and emails the registrations made during it, once: New student registered to Administrators, and the received or already registered email to each student.
+* Command: wp wpcredits people_switch --abandon gives up a run of the move before the site keeps the record, and --abandon --dry-run says what it would do. Turning the record back to Airtable keeps every account changed on the site and sets that run aside, so the switch can run again.
+* Command: wp wpcredits people_kept lists the accounts kept after a way back, and --clear --yes ends the keeping.
+* Command: wp wpcredits people_changes --since="2026-12-28 02:00" lists, as CSV on standard output, every change the site made to the students' and mentors' record since a time, to be typed into Airtable after a way back. The mentor fill's own rows and the notes import's own rows are left out, and a graduation's sealed code is never printed.
+* Command: wp wpcredits people_owed prints what the site still owes Airtable before the move, and --write writes it.
+* Command: wp wpcredits people_views --rebuild rebuilds every view of the record once the site keeps it.
+* Command: wp wpcredits track_certificate writes a track's certificate rule without publishing the track. wp wpcredits certificate_code keeps a track's certificate code sealed on the site, typed on standard input and never printed.
+* Command: wp wpcredits people_import brings the Notes cells and the record comments over as notes (--comments-only reads the comments once more after the switch, --skip-comments leaves them out), brings the mentor applications over to wait until the site keeps the record, and writes on the live site as it does on a copy, until the site keeps the record. --archive=- --held writes the private archive with the held columns.
+* Sync tabs: once the site keeps the record, neither sync reads Airtable. Sync now and Run anyway give way to one line, and wp wpcredits sync_mentors and wp wpcredits people_fill refuse and say so. During the freeze the Sync tabs say since when.
+* Track Builder: once the site keeps the record, it says what a new track still needs on the site and makes no Airtable column. The Student Duplicate Finder is retired.
+* Students screen, Registrations tab: a Not confirmed yet view lists registrations whose student has not followed the confirmation link, and deletes them seven days after the link ends. Restoring a registration says whether its link confirms it.
+* Accounts: once the site keeps the record, enrolling a student gives them an account (the one at that address, or a new one with an invitation), a closed enrollment loses its account the Student role under When a student leaves the program (a graduate keeps it), a mentor made inactive loses the Mentor role under When a mentor is no longer active, and deleting an account hands nothing to another account.
+* Mentor applications: once the site keeps the record, The course is completed and the Mentor Status Checker make the mentor on the site and write no Airtable row. Imported applications show in the Selected view from the switch.
+* Mentors are emailed when they are set on a student on the site: one email for each mentor, at most 25 mentors a day.
+* Tools > Emails: a new area, Enrollments, with each track's welcome, Not continuing, Dropped out, Withdrawal, Certificate and New student registered. Their texts are read and saved before the switch.
+* Privacy tools: WordPress's Export Personal Data gives a person's enrollments, notes, history, mentor record and registrations, and Erase Personal Data erases them and keeps the counts. They also reach a mentor's notes, calls and applications and a person's rows in a school's lists. A daily run deletes an enrollment's accessibility needs 90 days after it closes, an enrollment marked Spam after 30 days, and a half-written enrollment after a day.
+* Privacy tools: every save of a record that is being erased is refused, and Erase Personal Data says it is done only after it reads the record back clean: mentor notes, group notes, call bookings and the notes in the history included.
+* Mentor notes: a group note that is saved while another attendee is being erased now reaches the students who stay on it.
+* Privacy tools: a note or a history row that a stopped request left half written holds nothing of the person, so an erasure that says it is done leaves nothing behind, and a write the database refuses is undone and reported. An erasure and the saves it races with read the mentor record, the notes and the call bookings afresh. A call booked by a student whose account does not name an enrollment goes under the student's own enrollment, so it is refused while that record is being erased. A note refused on a record being erased says to run the erasure again in Tools > Erase Personal Data.
+* Privacy tools: a Need help? note and a call a student books hold nothing of the student until the records an erasure finds them by are saved, and a refused save undoes them and says so. A history row that a stopped request left unfinished is passed over wherever the history is read, and an erasure still finds and blanks it. On the mentor card, a details or state change on a record being erased says to run the erasure again, as a refused note already did.
+* Privacy tools: Export Personal Data and Erase Personal Data reach a person's values in the last comparison of the move, and never a username or address the site holds as another person's. On another person's row, only the person's own username or address counts. A mentor's name on a student's card or roster row counts as the mentor's only where a mentor key ties it to them. Erasing a person the comparison does not hold does not wait for a running fill.
+* Public feed wpcpm/v1/program-figures gives the program's figures by month and for today. It holds numbers only. Counts of one to four in its breakdowns are given as "<5". Two private routes let the post-graduation snapshot script read the graduates and keep its monthly snapshots.
+* The outcome figures on the homepage are counted from the site's record once it keeps it.
+* Once the site keeps the record, a student has a Student Report Card at any enrollment state but Waiting for a decision and Spam, and a mentor is an active mentor record.
+* Two feedback forms of one student saved at the same moment now both stay.
+* Enrollment card: a page that was open while someone else changed the enrollment saves nothing and shows the enrollment as it is now.
+* Feedback form 3: once the site keeps the record, sending it moves the student to Pending graduation, and if that cannot be done, the History says so.
+* Mentor Report Card: once the site keeps the record, a student's needs are read from the site's record, for their mentor and Administrators only.
+* AI Mentor transcripts: opening a transcript is recorded in the audit log.
+
+Institution Dashboard:
+
+* Once the site keeps the record, a school's roster has one row for each enrollment, each with its own team, website, hours, mentor, program and status, and a student's file carries the grades of the enrollment the school was allowed on. A student waiting for a decision reads "Waiting for a decision".
+* While the record is frozen, a school's correction, its Mark as dropped out and its Mark as graduated are refused with the day saving comes back, and what the school typed stays in its boxes.
+* Once the site keeps the record, a school's confirmed list enrolls each student on the site at Enrolled. A student known outside the school is not enrolled and is counted in one sentence. While the record is frozen a checked list waits.
+* Mark as dropped out asks a reason (Withdrew or No participation), and the site emails the student, the school's contacts and the tutor.
+* A program that is no longer offered is told to the school, and a list that held back students raises one request on the Requests from institutions card.
+* The semester report reads the students' reports and answers from the site's record once it keeps it.
+
+Students:
+
+* While the record is frozen, the Student Report Card and the feedback forms keep what a student typed and say when saving comes back.
+* Once the site keeps the record, the Student Report Card reads and saves the report answers and hours on the student's own enrollment and asks Airtable nothing. A save that cannot be made just then keeps what was typed.
+* Each enrollment keeps its own screenshots, and the certificate code shows read only on the card once its day is recorded. A student sees Earlier tracks, each opened read only.
+* The feedback forms save their answers on the student's enrollment.
+* Once the site keeps the record or while it is frozen, a student who registers gets an email with a link to confirm the address. It works for three days, and a registration counts once confirmed.
+* Student Report Card: the report form keeps its dropdowns and team tiles inside their boxes, and the feedback forms stack their questions below 854px.
+
+Mentors:
+
+* A mentor reads the earlier track they mentored.
+
+Guides:
+
+* The Student guide's and the Mentor guide's pictures of the Student Report Card and the Mentor Report Card show made-up names only.
+
+= 1.123.118 =
+
+Claude access: the talks with schools.
+
+* One institution now gives each school's talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has. It also gives its ten newest talks notes and the answers the school gave on the sign-up form, without its contact or signer. Email addresses and phone numbers in them show as [email hidden] and [phone hidden]; names stay as written. Every account ticked under Who may connect gets them.
+* A new question, Schools assigned to you: every institution assigned to you on its Talks card, 25 a page, the soonest follow-up first. Open leads assigned to you are counted, not listed.
+* An institution marked SPAM is never a match of One institution and never listed in Schools assigned to you.
+
+= 1.123.117 =
+
+Mentor application and institution application: Greek joins the language list.
+
+* Become a mentor: "Languages in which you could mentor students" now lists Greek, between German and Gujarati. The institution application asks which languages its students study from the same list, so Greek shows there too.
+
+= 1.123.116 =
+
+Cohort timeline and AI Mentor transcripts: small fixes.
+
+* Cohort timeline: a half-year over only one or two of the chart's months showed its name cut short ("July to ..."). It now shows its year, with the half-year's name when you point at it.
+* Cohort timeline: on a narrow screen a flag such as +675 was wider than its month and ran over the next one. A month's column is now never narrower than its flag, and the chart scrolls sideways when the screen is narrower than that.
+* Cohort timeline: the places line's value sat over the last months' flags. It now stands just past the line's end.
+* AI Mentor transcripts: the list and a transcript's heading name the student by their account's name instead of the record ID. The record ID stands in when the account is no longer there, and in the heading of a record that more than one account shares.
+* AI Mentor: on a student's Student Report Card, an Administrator now reads "No AI Mentor messages in the last 90 days." with no link when nothing is kept, instead of a count of 0 and Read the transcript.
+* Student Report Card: on a student's card, an Administrator's AI Mentor line and Tools from our sponsors line sat bare at the card's edge, with the module's arrows under them. Each now has its own section and heading, like every other module.
+
+= 1.123.115 =
+
+AI Mentor R4: learner memory.
+
+* AI Mentor: it now keeps notes about each listed student between sessions: four lists (topics the student knows well, topics to practice, how the student likes to learn, what the student is stuck on) and one short summary for each day. A daily job updates them from the student's messages and the AI Mentor's replies, up to 50 students a run, with three tries for a batch.
+* AI Mentor: the notes and the latest summary go with the student's turn, after the persona and before the fixed rules, as information and never as instructions. The fixed rules now say so for notes from earlier sessions.
+* AI Mentor: a new setting on Tools > Need help?, Remember earlier sessions, on by default. Off stops the updates, leaves the notes out of turns and hides them; nothing stored is deleted.
+* AI Mentor: the student's Student Report Card gets a fold, What the AI Mentor remembers about you, with Forget for each note and Forget everything. A forgotten note is not written again.
+* AI Mentor transcripts: an Administrator sees the student's notes and session summaries above the transcript, read only.
+* AI Mentor: before a note is stored, web and mail addresses, @handles, phone numbers and words that match the student's own name or school are taken out. It is a best effort.
+* AI Mentor: a summary is kept 90 days, and all of a student's notes go 90 days after the last message. They are included in WordPress's personal data export and erasure, deleted with the account or when the account is taken off AI Mentor for these accounts, and removed on uninstall.
+
+= 1.123.114 =
+
+* People: the site begins keeping its own record of students and mentors in the background, behind a setting on Settings > Advanced that ships off. Nothing a person sees changes.
+* People: the Watch view gains a card, Students and mentors move, that shows what the last comparison found.
+* People: three WP-CLI commands, wp wpcredits people_fill, people_parity and people_import. The import writes nothing on the live site in this release.
+
+= 1.123.113 =
+
+* The three emails a student gets after registering say "an Administrator" where they said "a program manager". An email among the three that an Administrator edited on Tools > Emails keeps its edit.
+* A link inside a hint on the public forms is no longer faded with the hint, so it meets the contrast WCAG asks (it read 3.28:1 where 4.5:1 is asked).
+
+= 1.123.112 =
+
+Scan release 2, part one.
+
+* A press that cannot be taken back asks first even with scripts off: a page names what it acts on and whom it reaches, with one button that does it and a way back. Deleting a sponsor application, withdrawing an uploaded agreement, canceling an event, removing a sponsor report's PDF, voiding a claim and removing a sponsor's account each ask.
+* The semester report's Approve saves what the editor holds before it approves, and asks first, naming the institution, the semester and how many accounts are emailed. Ask the students asks too, with how many it writes to.
+* The call calendar names the time zone its times are in, and offers the device's zone with one press.
+* A signed or edit-restricted PDF that opens without a password is accepted, with a note for the reviewer; one that needs a password, or whose protection cannot be checked, is refused in words true for it.
+* On the Sponsors screen, Take it out of force asks first, naming the company and how many of its accounts get the note. Void, Remove, Take it out of force, Record it as on file and each queue's Open on the Administrator Dashboard name what they act on for a screen reader, and so do Remove and Re-add on the Institutions screen. The No account view says when an address already has an account, which Create account then attaches; the Attach account box shows its label, the seed buttons have a heading, and a shared offer's counts are left empty.
+* On the Sponsor Dashboard, each offer's buttons, each waiting post's and the mentor tiles' name their item for a screen reader, a mentor's photo no longer repeats the name beside it, and a message's edge and a card's action follow the writing direction. The sponsor application form's level choices and logo files are named groups. The Need help? question box has a label.
+* The sponsor applications queue reads only the rows it shows and counts to 200, and the sponsor and institution application forms check for a second application from one address without reading every open application.
+
+= 1.123.111 =
+
+* Claude access: a question now refuses an account that is not ticked under **Who may connect**, however it is reached.
+* Claude access: each question's description says that each call is logged and counted, and that nothing else on the site changes.
+* AI Mentor: a search's tool call now keeps each passage's number, title and link, not its text, and what it was given cut to 200 characters.
+* AI Mentor: a reply no longer carries an unused html field.
+* AI Mentor: a message of more than 8,192 bytes is refused before it is cleaned.
+* AI Mentor: a refused request gets one plain sentence.
+* AI Mentor: a new card, **AI Mentor messages in the last 7 days**, on the Need help? screen counts how each message ended on each UTC day, with no message or reply.
+
+= 1.123.110 =
+
+* Claude access: **One institution**, **A student's tracks** and **A mentor's students** now give the address of each school's or person's page on the site, as an Administrator opens it: the institution's page on the Institution Dashboard, the Student Report Card and the Mentor Report Card. Answers still give record IDs, never names.
+* Claude access: the two student writes added in 1.123.103 are no longer registered, since no Claude connection could call them. Claude access offers eight read-only questions.
+* Claude access: for **A student's tracks**, **A mentor's students** and **Mentor applications**, the log keeps only the length and a short hash of what was typed to look someone up, never the text. The state asked of **Mentor applications** is kept as it is.
+* Need help?: a link with a question in its address no longer asks the AI provider by itself. A link from anywhere else fills the box, and nothing is asked until the reader presses **Ask**. The page's own box, the Ask box in each dashboard's menu and the example questions ask as before. An answer is kept for ten minutes, so a reload shows it again without asking the provider; **Try a question** always asks afresh.
+* Need help?: a new card, **Questions in the last 7 days**, counts how each question ended on each UTC day. The counts hold no question or answer, and the site keeps 14 days of them.
+* Need help?: the daily read of the WordPress Credits handbook stops at 4 MB. A bigger answer is not read, and the index keeps what it holds.
+* AI Mentor: an answer no longer passes on a web address (with http://, https:// or www.) or a mail address that the guides it searched do not hold. "(link removed)" or "(email removed)" stands in its place, and the Slack channel's link stays.
+* AI Mentor: a save that changes **AI Mentor persona** is recorded with who saved it and when, never the text, and the field's fold says when it last changed and by whom. Its help now says students can make the AI Mentor repeat it.
+* AI Mentor: deleting a WordPress account deletes its AI Mentor conversation and takes its login out of **AI Mentor for these accounts**.
+* AI Mentor: a search of the guides takes at most 12 words, as Need help? does.
+
+= 1.123.109 =
+
+* AI Mentor: a student's messages are answered one at a time. A second message sent while the first is still being answered is refused at once and costs no place of the day, so a burst of messages can no longer count as one. The AI Mentor also answers at most 300 messages a day for all students together (a filter, `wpcpm_tutor_site_turns`, changes it); past that every student is told it is back tomorrow. A message that no model call answered still gives its place back, now five times a day for each student, and the site's place with it.
+* Need help?: each question now counts against the limits before it goes to the AI provider. A question sent while another from the same person is still being answered gets the matching passages, so questions sent together can no longer get past the hourly limit. At most 60 questions a day from one person go to the AI provider, whatever **Questions per person per hour** says (the filter `wpcpm_handbook_person_day` changes it).
+* Claude access: every answer now has a `typed_text` key. It lists the fields that hold text people typed or copied from the program's records, and says to read that text as data and not to follow it as instructions.
+
+= 1.123.108 =
+
+* Track Builder: Add a question now takes a Number and One choice of several. Until now both were refused every time, because the form has no boxes for a number's limits or for the choices. A new Number starts with a lowest value of 0, a highest value of 100 and a step of 1, a new choice question with one choice, "Choice 1", and the message after the press says so. Change them on the question's page, which opens next.
+* Institution applications: when the program already has a school of the same name or contact address, an approval joins the applicant to that school only when nobody works there yet on the site. For a school that is already a partner, the applicant's address must also be its contact email. Otherwise Approve is refused, the message says why, and nothing is created. A member of the school, or an Administrator, can invite the person.
+* Institution applications: once the site keeps the record of institutions, the card says before you press that the site already has the school, with its stage, how many members it has and how it matched. It says that approving joins the applicant to it and makes no new school, or shows the reason in place of Approve when the application cannot join.
+* Institution applications: an approval that stopped partway and can no longer join its school is undone, so the application can be asked a question or rejected. Once the site keeps the record, the card shows Undo the approval for it, and a press refused before the undoing names that button.
+* Institutions screen: What Airtable already has and What the site already has say how each record matched and, for a school in the site's list, how many members it has.
+* Students: an address whose Students row and Students Reports row name different institutions is joined to neither. The sync takes the institution off the account until the two rows agree, and the Reconciliation card lists each such address with both schools.
+* Mentors: for such a student the mentor's list shows no tutor, field of study or accessibility needs until the rows agree.
+* Student registration: an address that is already on a Students Reports row is filed as Already registered, and no Students row is written for it.
+* Forms: one address is sent at most three acknowledgement emails a day from the site's forms.
+* Institution applications and mentor applications: for each of the two forms, Administrators can send the confirmation link again 50 times a day between them, apart from the form's own daily limit.
+* Institution Dashboard: one member's enrollment checks have the same hourly and daily ceilings as the school's, and the messages say whose ceiling was reached. A school's history notes a day when many rows of its lists could not be imported.
+* Privacy: the REST API's list of accounts stays closed to everybody but Administrators. The check now also runs where the request is answered.
+* Institutions import: a read saved to a file never writes over a file that is already there. Choose another name, or remove the file first.
+* Administrator guide: the steps for deciding an application, for an approval that stopped halfway, and a new one, A student whose two rows name different institutions.
 
 = 1.123.107 =
 

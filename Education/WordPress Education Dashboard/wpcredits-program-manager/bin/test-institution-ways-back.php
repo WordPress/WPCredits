@@ -223,6 +223,9 @@ function base( $url ) {
 /** A private method of a class, called. */
 function call( $class, $method, array $args = array() ) {
 	$m = new ReflectionMethod( $class, $method );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$m->setAccessible( true );
+	}
 	return $m->invokeArgs( null, $args );
 }
 

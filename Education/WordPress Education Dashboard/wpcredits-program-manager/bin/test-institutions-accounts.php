@@ -396,6 +396,7 @@ class WPCPM_Ceiling {
 /** The application form, as far as the queue's words quote it: the day's limit on acknowledgements. */
 class WPCPM_Institution_Application {
 	const MAIL_PER_DAY = 200;
+	const RESEND_PER_DAY = 50;
 	public static function init() {}
 }
 class WPCPM_Agreement_Generate {
@@ -429,6 +430,10 @@ class WPCPM_Institution_Import_Form {
 }
 class WPCPM_Institution_Create {
 	public static function init() {}
+
+	public static function running() {
+		return false;
+	}
 }
 class WPCPM_Semester_Report {
 	public static function init() {}
@@ -2565,7 +2570,7 @@ $queued      = press( screen( array_merge( $invite_with, array( 'action' => 'inv
 
 ck( 'Send invite on the ticked accounts queues the three never invited through the accounts base, leaving out Nora, invited before, and the student, who is no institution account, and comes back to the list, which says how many',
 	array( WPCPM_Mail::queue(), link_of( $queued['redirect'] ), notice_now() ),
-	array( array( 22, 24, 26 ), $accounts, '<div class="notice notice-success is-dismissible"><p>3 invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 22, 24, 26 ), $accounts, '<div class="notice notice-success is-dismissible"><p>3 invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 manager( 84 );
 press( screen( array_merge( $invite_with, array( 'action' => 'reinvite', 'users' => array( '21', '23' ) ) ) ) );
@@ -2606,7 +2611,7 @@ $pressed        = post_to( 'handle_bulk_invite', 'wpcpm_institutions_bulk_invite
 
 ck( 'pressed, it queues the three and comes back to the Accounts tab, which says so',
 	array( WPCPM_Mail::queue(), link_of( $pressed['redirect'] ), notice_now() ),
-	array( array( 22, 24, 26 ), $accounts, '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background - the progress is shown below.</p></div>' ) );
+	array( array( 22, 24, 26 ), $accounts, '<div class="notice notice-success is-dismissible"><p>Invitations queued. They go out in the background, and the progress is shown below.</p></div>' ) );
 
 // The same press while another request holds the queue's lock (the fix wave of 1.123.58): nothing is
 // queued, and the Accounts tab says the queue was busy, not that the invitations were queued.

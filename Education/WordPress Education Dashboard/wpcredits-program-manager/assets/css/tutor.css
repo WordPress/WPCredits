@@ -266,6 +266,56 @@
 	margin: 0;
 }
 
+.wpcpm-tutor__memory {
+	border-top: 1px solid var( --wpc-line-soft, var( --wpcpm-border ) );
+	margin: 16px 0 0;
+	padding: 12px 0 0;
+}
+
+.wpcpm-tutor__memory-summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.wpcpm-tutor__memory-body {
+	margin: 12px 0 0;
+}
+
+.wpcpm-tutor__memory-heading {
+	font-size: 14px;
+	margin: 12px 0 4px;
+}
+
+.wpcpm-tutor__memory-list {
+	margin: 0 0 8px;
+	padding-left: 20px;
+}
+
+.wpcpm-tutor__memory-item {
+	margin: 4px 0;
+}
+
+.wpcpm-tutor__memory-form {
+	display: inline;
+	margin: 0 0 0 8px;
+}
+
+.wpcpm-tutor__forget,
+.wpcpm-tutor__forget-all {
+	background: none;
+	border: 0;
+	color: inherit;
+	cursor: pointer;
+	font: inherit;
+	font-size: 13px;
+	padding: 0;
+	text-decoration: underline;
+}
+
+.wpcpm-tutor__memory-all {
+	margin: 12px 0 0;
+}
+
 @media ( max-width: 600px ) {
 
 	.wpcpm-tutor__log {

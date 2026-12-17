@@ -446,14 +446,95 @@ class WPCPM_Student_Feedback {
 	 * together rather than unlocked one at a time, because a form that appears only during the week
 	 * somebody happens to log in is a form nobody fills in.
 	 *
-	 * @param array $program The student's cached program row.
+	 * Once the site keeps the record, the forms follow the state of the enrollment drawn: Form 4 for one who left
+	 * (`dropped_out`, `not_moving_forward`, `failed`), the three stage forms for every other state, a graduate's
+	 * included, as the status rule reads it.
+	 *
+	 * @param array       $program The student's cached program row.
+	 * @param string|null $key     In site mode, the key of the enrollment drawn; null for the one the program row names.
 	 * @return string[] Form keys, in order.
 	 */
-	public static function forms_for( array $program ) {
+	public static function forms_for( array $program, $key = null ) {
+		if ( self::on_site() ) {
+			$key = null === $key ? ( isset( $program['record_id'] ) && is_scalar( $program['record_id'] ) ? (string) $program['record_id'] : '' ) : (string) $key;
+
+			return self::forms_for_state( self::enrollment_of( $key ) );
+		}
+
 		$status = isset( $program['program'] ) ? (string) $program['program'] : '';
 		$left   = ! empty( $program['is_past'] ) && ! WPCPM_Program::is_track( $status ) && ! self::is_graduate( $status );
 
 		return $left ? array( 'f4' ) : array( 'f1', 'f2', 'f3' );
+	}
+
+	/**
+	 * The forms an enrollment's state asks: Form 4 for one who left, the three stage forms otherwise.
+	 *
+	 * @param array|null $enrollment The enrollment, as `WPCPM_People::enrollment()` answers it, or null.
+	 * @return string[]
+	 */
+	private static function forms_for_state( $enrollment ) {
+		$state = null !== $enrollment && is_string( $enrollment['state'] ) ? $enrollment['state'] : '';
+
+		return in_array( $state, array( 'dropped_out', 'not_moving_forward', 'failed' ), true ) ? array( 'f4' ) : array( 'f1', 'f2', 'f3' );
+	}
+
+	/**
+	 * Whether the site's record is in charge of students and mentors.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * One enrollment from the site's record, by its key trimmed: null for a value that is no enrollment key or a key no
+	 * live enrollment holds.
+	 *
+	 * @param mixed $key An enrollment key.
+	 * @return array|null
+	 */
+	private static function enrollment_of( $key ) {
+		$key = is_scalar( $key ) ? trim( (string) $key ) : '';
+
+		if ( ! class_exists( 'WPCPM_People_Keys' ) || ! WPCPM_People_Keys::is_enrollment_key( $key ) ) {
+			return null;
+		}
+
+		return WPCPM_People::enrollment( $key, WPCPM_People::SOURCE_RECORD );
+	}
+
+	/**
+	 * An enrollment's feedback as one column => value map, the shape a Feedback row is read in: the answers of the forms
+	 * before the website first, then each form's over them, and a form's mentor, where the form names a column for it,
+	 * as that column holding the mentor's key in an array, as a linked cell is read.
+	 *
+	 * @param array|null $enrollment The enrollment, or null.
+	 * @return array
+	 */
+	private static function feedback_values( $enrollment ) {
+		$feedback = null !== $enrollment && is_array( $enrollment['feedback'] ) ? $enrollment['feedback'] : array();
+		$forms    = self::forms();
+		$values   = array();
+
+		foreach ( array( 'older', 'f1', 'f2', 'f3', 'f4', 'f50h' ) as $form_key ) {
+			$entry = isset( $feedback[ $form_key ] ) && is_array( $feedback[ $form_key ] ) ? $feedback[ $form_key ] : array();
+
+			foreach ( isset( $entry['answers'] ) && is_array( $entry['answers'] ) ? $entry['answers'] : array() as $column => $answer ) {
+				if ( is_string( $column ) && is_scalar( $answer ) ) {
+					$values[ $column ] = (string) $answer;
+				}
+			}
+
+			$mentor = isset( $entry['mentor'] ) && is_string( $entry['mentor'] ) ? trim( $entry['mentor'] ) : '';
+
+			if ( '' !== $mentor && ! empty( $forms[ $form_key ]['mentor'] ) ) {
+				$values[ (string) $forms[ $form_key ]['mentor'] ] = array( $mentor );
+			}
+		}
+
+		return $values;
 	}
 
 	/**
@@ -485,12 +566,22 @@ class WPCPM_Student_Feedback {
 	 * is the open question in #123, but nothing populates it today, so matching on it would create
 	 * a second row for every student who has already answered a survey.
 	 *
+	 * Once the site keeps the record, the key of the enrollment the card works on, the server's own choice
+	 * (`WPCPM_Student_Report_Form::enrollment_key()`), never one asked in a request: nothing is looked up, created or
+	 * stamped, and no enrollment is "You have no feedback record yet."
+	 *
 	 * @param WP_User $student The student.
 	 * @param array   $program Their cached program row.
 	 * @param bool    $create  Whether to create the row when there is none.
-	 * @return string|WP_Error Record ID.
+	 * @return string|WP_Error Record ID; in site mode an enrollment key.
 	 */
 	public static function record_for( WP_User $student, array $program, $create = false ) {
+		if ( self::on_site() ) {
+			$key = WPCPM_Student_Report_Form::enrollment_key( $student->ID );
+
+			return '' !== $key ? $key : new WP_Error( 'wpcpm_feedback_none', __( 'You have no feedback record yet.', 'wpcredits-program-manager' ) );
+		}
+
 		// Which institution the site says this student belongs to, and only when it is a record
 		// ID: the stamp is an Institutions record and the link column takes record IDs, so a name
 		// that slipped in would be refused for the whole write.
@@ -626,7 +717,7 @@ class WPCPM_Student_Feedback {
 	 * the address finds, and otherwise the one `preferred()` gives the surveys, so the course read
 	 * is the course of the row the student's own answers are on.
 	 *
-	 * Reads only; nothing here writes to the base.
+	 * Reads only; nothing here writes to the base. Once the site keeps the record nothing is asked: every key answers ''.
 	 *
 	 * @param array          $wanted   Key => array( 'email' => address, 'institution' => the
 	 *                                 Institutions record ID the student is placed at, or '',
@@ -637,6 +728,10 @@ class WPCPM_Student_Feedback {
 	 *                        there is no row; an error when the read was refused.
 	 */
 	public static function courses( array $wanted, WPCPM_Airtable $airtable, $table ) {
+		if ( self::on_site() ) {
+			return array_fill_keys( array_keys( $wanted ), '' );
+		}
+
 		$address = static function ( $value ) {
 			return strtolower( trim( WPCPM_Airtable::flatten( $value ) ) );
 		};
@@ -753,7 +848,10 @@ class WPCPM_Student_Feedback {
 	/**
 	 * The answers already on a record.
 	 *
-	 * @param string $record Airtable record ID.
+	 * Once the site keeps the record, the feedback of the enrollment the key names (`feedback_values()`), with no cache
+	 * and no request; none for a value that is no enrollment key or one no live enrollment holds.
+	 *
+	 * @param string $record Airtable record ID; in site mode an enrollment key.
 	 * @return array|WP_Error Field name => value.
 	 */
 	public static function values( $record ) {
@@ -761,6 +859,12 @@ class WPCPM_Student_Feedback {
 
 		if ( '' === $record ) {
 			return array();
+		}
+
+		if ( self::on_site() ) {
+			$enrollment = self::enrollment_of( $record );
+
+			return null === $enrollment ? array() : self::feedback_values( $enrollment );
 		}
 
 		$key    = self::CACHE_PREFIX . md5( $record );
@@ -793,6 +897,11 @@ class WPCPM_Student_Feedback {
 	 * @return array Field name => value; empty when the row could not be read.
 	 */
 	private static function prior_answers( $record ) {
+		// Once the site keeps the record the answers are read from the enrollment, with no request.
+		if ( self::on_site() ) {
+			return self::values( $record );
+		}
+
 		$cached = get_transient( self::CACHE_PREFIX . md5( (string) $record ) );
 
 		if ( is_array( $cached ) ) {
@@ -882,16 +991,46 @@ class WPCPM_Student_Feedback {
 	 * @param array   $program Their cached program row.
 	 */
 	public static function render( WP_User $student, array $program ) {
-		$keys = self::forms_for( $program );
+		$site = self::on_site();
+
+		// Once the site keeps the record, the forms and the answers drawn are those of the enrollment the card shows
+		// (`shown_key()`), which may be an earlier track asked in the address; one that is not the enrollment the card
+		// works on (`record_for()`) is drawn read-only for everybody, takes no outcome and no kept typing (they are the
+		// current card's), and draws no note of its own, since the card says once above what is shown. The shown
+		// enrollment is read once.
+		$record     = self::record_for( $student, $program );
+		$shown      = $site ? WPCPM_Student_Report_Form::shown_key( $student->ID ) : '';
+		$drawn      = $site && ! is_wp_error( $record ) ? (string) $record : '';
+		$earlier    = $site && $shown !== $drawn;
+		$enrollment = $site ? self::enrollment_of( $shown ) : null;
+		$keys       = $site ? self::forms_for_state( $enrollment ) : self::forms_for( $program );
 
 		if ( empty( $keys ) ) {
 			return;
 		}
 
-		$forms  = self::forms();
-		$can    = WPCPM_Student_Report_Form::user_can_edit( $student->ID );
-		$record = self::record_for( $student, $program );
-		$values = is_wp_error( $record ) ? array() : self::values( $record );
+		// No enrollment of the card's own and none shown: nothing can be read or changed here, so the section says so
+		// rather than drawing blank forms a save could not land anywhere.
+		if ( $site && '' === $drawn && '' === $shown ) {
+			self::render_message();
+
+			printf(
+				'<h4 class="wpcpm-student__heading wpcpm-feedback__title">%s</h4>',
+				esc_html__( 'Feedback forms', 'wpcredits-program-manager' )
+			);
+			printf( '<p class="wpcpm-student__note">%s</p>', esc_html( is_wp_error( $record ) ? $record->get_error_message() : '' ) );
+
+			return;
+		}
+
+		$forms = self::forms();
+		$can   = WPCPM_Student_Report_Form::user_can_edit( $student->ID ) && ( ! $site || ( '' !== $drawn && $drawn === $shown ) );
+
+		if ( $site ) {
+			$values = null === $enrollment ? array() : self::feedback_values( $enrollment );
+		} else {
+			$values = is_wp_error( $record ) ? array() : self::values( $record );
+		}
 
 		// `user_can_edit()` is true for a program manager as well as for the student, and one box
 		// on this page turns on which of the two is reading: a permission is only a permission
@@ -909,10 +1048,10 @@ class WPCPM_Student_Feedback {
 		// The outcome of a send is said inside the form it was sent from, which is drawn open, and
 		// a refused form is drawn from what was sent (1.123.58, CARD-01 and CARD-09). Said above the
 		// heading only when that form is not drawn on this page.
-		$sent_from = self::sent_from();
+		$sent_from = $earlier ? '' : self::sent_from();
 		$unlocked  = self::unlocked( $keys, $forms, $values );
 
-		if ( ! in_array( $sent_from, $unlocked, true ) ) {
+		if ( ! $earlier && ! in_array( $sent_from, $unlocked, true ) ) {
 			self::render_message();
 		}
 
@@ -943,7 +1082,7 @@ class WPCPM_Student_Feedback {
 				esc_html(
 					sprintf(
 						/* translators: %s: the reason the record could not be read. */
-						__( 'Your earlier answers could not be loaded just now: %s Anything you have already sent is safe - try reloading the page before filling these in again.', 'wpcredits-program-manager' ),
+						__( 'Your earlier answers could not be loaded just now: %s Anything you have already sent is safe. Try reloading the page before filling these in again.', 'wpcredits-program-manager' ),
 						$values instanceof WP_Error ? $values->get_error_message() : ''
 					)
 				)
@@ -955,7 +1094,11 @@ class WPCPM_Student_Feedback {
 		// point of asking the same three questions three times. See `unlocked()`, asked above.
 		foreach ( $unlocked as $key ) {
 			if ( isset( $forms[ $key ] ) ) {
-				self::render_form( $key, $forms[ $key ], $student, $values, $can, $is_self, $key === $sent_from );
+				// A form whose send the freeze refused is drawn as one just sent, from what it kept, at every drawing
+				// while it is kept (`held()`).
+				$held = $can ? self::held( $key, $student->ID ) : null;
+
+				self::render_form( $key, $forms[ $key ], $student, $values, $can, $is_self, $key === $sent_from || null !== $held, $held, ! $earlier );
 			}
 		}
 
@@ -964,7 +1107,7 @@ class WPCPM_Student_Feedback {
 		if ( $can && count( $unlocked ) < count( $keys ) ) {
 			printf(
 				'<p class="wpcpm-student__note wpcpm-feedback__locked">%s</p>',
-				esc_html__( 'The next form appears once you have answered everything in this one. There is no rush - they are asked at different points in the program.', 'wpcredits-program-manager' )
+				esc_html__( 'The next form appears once you have answered everything in this one. There is no rush: they are asked at different points in the program.', 'wpcredits-program-manager' )
 			);
 		}
 	}
@@ -1019,14 +1162,20 @@ class WPCPM_Student_Feedback {
 	 * @param bool    $is_self Whether the reader is the student themselves.
 	 * @param bool    $sent    Whether the last send came from this form: it is drawn open with its
 	 *                         outcome inside, and from what was sent when that was refused.
+	 * @param array   $held    What a send refused under the freeze kept for this form (`held()`), or null.
+	 * @param bool    $note    Whether a form that may not be filled in says why; false on an opened earlier track.
 	 */
-	private static function render_form( $key, array $form, WP_User $student, array $values, $can, $is_self, $sent = false ) {
+	private static function render_form( $key, array $form, WP_User $student, array $values, $can, $is_self, $sent = false, $held = null, $note = true ) {
 		list( $answered, $asking ) = self::progress( $form, $values );
 
-		$kept = $sent && $can ? WPCPM_Flash::kept( self::kept_form( $key, $student->ID ) ) : array(
-			'values'   => array(),
-			'problems' => array(),
-		);
+		if ( is_array( $held ) ) {
+			$kept = $held;
+		} else {
+			$kept = $sent && $can ? WPCPM_Flash::kept( self::kept_form( $key, $student->ID ) ) : array(
+				'values'   => array(),
+				'problems' => array(),
+			);
+		}
 
 		// Drawn from what was sent, never from the record, after a refusal: the count above still
 		// says what the record holds.
@@ -1074,7 +1223,8 @@ class WPCPM_Student_Feedback {
 		echo '<div class="wpcpm-report__body">';
 
 		if ( $sent ) {
-			self::render_message();
+			// While the record is frozen, the freeze's sentence goes with what it kept at every drawing.
+			self::render_message( is_array( $held ) && self::frozen() ? 'feedback-frozen' : '' );
 		}
 
 		printf( '<p class="wpcpm-student__note">%s</p>', esc_html( $form['note'] ) );
@@ -1097,10 +1247,12 @@ class WPCPM_Student_Feedback {
 
 			echo self::summary( $form, $problems ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
 		} else {
-			printf(
-				'<p class="wpcpm-student__note">%s</p>',
-				esc_html__( 'This is the student\'s own feedback, so it is shown here but not editable.', 'wpcredits-program-manager' )
-			);
+			if ( $note ) {
+				printf(
+					'<p class="wpcpm-student__note">%s</p>',
+					esc_html__( 'This is the student\'s own feedback, so it is shown here but not editable.', 'wpcredits-program-manager' )
+				);
+			}
 
 			echo '<div class="wpcpm-report wpcpm-feedback__form wpcpm-report--readonly">';
 		}
@@ -1563,9 +1715,12 @@ class WPCPM_Student_Feedback {
 
 	/**
 	 * The outcome of the last send, if there is one.
+	 *
+	 * @param string $otherwise The outcome said when the last send left none.
 	 */
-	private static function render_message() {
-		$message = self::message( self::status() );
+	private static function render_message( $otherwise = '' ) {
+		$status  = self::status();
+		$message = self::message( '' !== $status ? $status : $otherwise );
 
 		if ( empty( $message ) ) {
 			return;
@@ -1593,7 +1748,8 @@ class WPCPM_Student_Feedback {
 	 */
 
 	/**
-	 * Write one form's answers to Airtable.
+	 * Write one form's answers: to Airtable, or, once the site keeps the record, on the enrollment the card works on
+	 * (`save_on_site()`). The freeze is asked first, then the mode.
 	 */
 	public static function handle_save() {
 		$student_id = isset( $_POST['student'] ) ? absint( wp_unslash( $_POST['student'] ) ) : 0;
@@ -1603,6 +1759,18 @@ class WPCPM_Student_Feedback {
 
 		if ( ! WPCPM_Student_Report_Form::user_can_edit( $student_id ) ) {
 			wp_die( esc_html__( 'You cannot fill in that feedback form.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		// While the record is frozen for the move nothing is read or sent: the answers are kept as a refused send keeps
+		// them, and the student is told until when (`WPCPM_People_Freeze::sentence()`).
+		if ( class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds() ) {
+			$typed = isset( $_POST['feedback'] ) && is_array( $_POST['feedback'] )
+				? wp_unslash( $_POST['feedback'] ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only kept, and escaped where the form draws it.
+				: array();
+
+			// Kept until it can be sent: the freeze's until time and a day more, the flash's ten minutes at the least.
+			WPCPM_Flash::keep( self::kept_form( $form_key, $student_id ), self::sendable( $typed ), array(), WPCPM_People_Freeze::kept_for( WPCPM_Flash::KEPT_FOR ) );
+			self::bounce( 'feedback-frozen', $form_key, $student_id );
 		}
 
 		$forms = self::forms();
@@ -1695,6 +1863,11 @@ class WPCPM_Student_Feedback {
 			self::bounce( 'feedback-failed', $form_key, $student_id );
 		}
 
+		// Once the site keeps the record the answers are saved on that enrollment, and nothing below is reached.
+		if ( self::on_site() ) {
+			self::save_on_site( $student_id, $form_key, $form, $record, $cells, $problems, $dropped, $keep, $program );
+		}
+
 		// Which mentor they had at *this* stage. A student can change mentor between forms, and
 		// the whole point of asking about mentor support three times is being able to tell whose
 		// support each answer is about.
@@ -1765,6 +1938,157 @@ class WPCPM_Student_Feedback {
 		}
 
 		self::bounce( array() !== $problems ? 'feedback-partly' : 'feedback-saved', $form_key, $student_id );
+	}
+
+	/**
+	 * Save one form's answers on the enrollment the card works on, once the site keeps the record, and leave.
+	 *
+	 * The enrollment is the one `record_for()` named, the server's own choice and never one a request names. It is read
+	 * again here, where it is written, and refused unless it is the student's own.
+	 *
+	 * The form's entry in the enrollment's `feedback` is the stored one with the posted answers over its answers, each
+	 * kept as the fill keeps an answer, as text (`as_text()`): a rating as its digits, a tick as `1`. An answer
+	 * cleared, an unticked box and an empty text leave the entry; an answer that was not posted stays as stored. The
+	 * entry's mentor is the enrollment's own, trimmed, when the form names a mentor column and the value is a mentor's
+	 * key, else the mentor the entry held; its time is now.
+	 *
+	 * Only a real change is a change: an answer equal to the stored one, the stored one cleaned as this save cleans it,
+	 * keeps its stored value, and a save whose merged answers equal the stored ones keeps the mentor and writes nothing.
+	 * Otherwise this form's entry alone is written, whole, by one `WPCPM_Enrollments::patch_entries()` of `feedback`,
+	 * on the `student` ground for the student's own save and the `manager` ground for anyone else's: under the
+	 * person's lock, from the store's own fresh read, every other form's entry stays as the database holds it then, so
+	 * two forms saved at once both stay, and so does an entry the fill wrote meanwhile. The store writes the history
+	 * row, which says only that the feedback changed, and fires the action with the changed fields. Nothing is asked of
+	 * Airtable and nothing is cached.
+	 *
+	 * A refused write (the person's lock held, the enrollment erased since this save read it, a write or the history
+	 * row refused) is never printed: what was typed is kept and the sender is told to send again; an erased
+	 * enrollment's answers are never written back. A refusal saying the answers stayed written is a save. After a save,
+	 * as with the setting off: the student's own consents are stamped, and a save that finishes the last form hands it
+	 * to `WPCPM_Student_Graduation::form_finished()`, which moves the enrollment to Pending graduation.
+	 *
+	 * The form's own entry is still built from the read made before the lock: two saves of the same form at once keep
+	 * the one written last, as two sends of one form always have.
+	 *
+	 * @param int      $student_id The student whose card the form is on.
+	 * @param string   $form_key   Which form.
+	 * @param array    $form       Its definition.
+	 * @param string   $key        The enrollment's key, from `record_for()`.
+	 * @param array    $cells      The posted answers, cleaned, by column name; the consents only when the student sent them.
+	 * @param array    $problems   Form key => the sentence an answer was refused with.
+	 * @param int      $dropped    How many consents were posted by somebody other than the student, and dropped.
+	 * @param callable $keep       Keeps what was sent, for the form to be drawn from.
+	 * @param array    $program    The student's program row.
+	 */
+	private static function save_on_site( $student_id, $form_key, array $form, $key, array $cells, array $problems, $dropped, callable $keep, array $program ) {
+		$enrollment = self::enrollment_of( $key );
+
+		if ( null === $enrollment || (int) $enrollment['user_id'] !== (int) $student_id ) {
+			$keep();
+			self::bounce( 'feedback-failed', $form_key, $student_id );
+		}
+
+		$feedback = is_array( $enrollment['feedback'] ) ? $enrollment['feedback'] : array();
+		$entry    = isset( $feedback[ $form_key ] ) && is_array( $feedback[ $form_key ] ) ? $feedback[ $form_key ] : array();
+		$stored   = isset( $entry['answers'] ) && is_array( $entry['answers'] ) ? $entry['answers'] : array();
+		$answers  = $stored;
+
+		foreach ( $cells as $name => $value ) {
+			$text = self::as_text( $value );
+			$was  = isset( $stored[ $name ] ) && is_scalar( $stored[ $name ] ) ? (string) $stored[ $name ] : '';
+
+			if ( '' === $text ) {
+				unset( $answers[ $name ] );
+			} elseif ( self::stored_as_saved( $was, $form['fields'][ $name ] ) !== $text ) {
+				$answers[ $name ] = $text;
+			}
+		}
+
+		// Which mentor they had at this stage: the enrollment's own now, else the one the entry held.
+		$held   = isset( $entry['mentor'] ) && is_string( $entry['mentor'] ) ? $entry['mentor'] : '';
+		$mentor = $held;
+
+		if ( ! empty( $form['mentor'] ) ) {
+			$own = is_string( $enrollment['mentor'] ) ? trim( $enrollment['mentor'] ) : '';
+
+			if ( WPCPM_People_Keys::is_mentor_key( $own ) ) {
+				$mentor = $own;
+			}
+		}
+
+		// The last form's answers before this save, read before the enrollment is written, so a save that finishes the
+		// form can be told from one that changes it once it was finished.
+		$finishing = self::FINAL_FORM === $form_key && class_exists( 'WPCPM_Student_Graduation' )
+			&& ! WPCPM_Student_Graduation::blocks( $student_id, $program )
+			&& WPCPM_Program::is_track( WPCPM_Students_Sync::status_of( $program ) );
+		$prior     = $finishing ? self::prior_answers( $key ) : array();
+		$is_self   = self::is_self( $student_id );
+
+		if ( $answers !== $stored ) {
+			$entry['answers'] = $answers;
+			$entry['mentor']  = $mentor;
+			$entry['time']    = time();
+
+			$result = WPCPM_Enrollments::patch_entries( (int) $enrollment['post_id'], 'feedback', array( $form_key => $entry ), array(), get_current_user_id(), $is_self ? 'student' : 'manager' );
+
+			// What stayed written is a save, even when the history is short of it; anything else was not taken.
+			$data = is_wp_error( $result ) ? $result->get_error_data() : null;
+
+			if ( is_wp_error( $result ) && ! ( is_array( $data ) && isset( $data['changes'] ) && is_array( $data['changes'] ) && isset( $data['changes']['feedback'] ) ) ) {
+				$keep();
+				self::bounce( 'feedback-site-refused', $form_key, $student_id );
+			}
+		}
+
+		// Sent but for the answers named: they come back as typed, at their fields.
+		if ( array() !== $problems ) {
+			$keep();
+		}
+
+		// Only the student reaches this: `$cells` cannot hold a permissions field otherwise.
+		if ( $is_self ) {
+			self::stamp_permissions( $student_id, $form, $cells );
+		}
+
+		// A save that finishes the last form moves the enrollment to Pending graduation, whoever saved it, after the
+		// answers and the consent stamp, so they are kept whatever the move does.
+		if ( $finishing && ! self::is_complete( $form, $prior ) && self::is_complete( $form, array_merge( $prior, $cells ) ) ) {
+			WPCPM_Student_Graduation::form_finished( $student_id, get_current_user_id(), 0.0 );
+		}
+
+		if ( $dropped ) {
+			self::bounce( 'feedback-not-yours', $form_key, $student_id );
+		}
+
+		self::bounce( array() !== $problems ? 'feedback-partly' : 'feedback-saved', $form_key, $student_id );
+	}
+
+	/**
+	 * A cleaned answer as the site's record keeps it, as the fill keeps Airtable's cell: text, a tick as `1`, an
+	 * unticked box and a cleared answer as '', line breaks as the record keeps them.
+	 *
+	 * @param mixed $value A cleaned answer.
+	 * @return string
+	 */
+	private static function as_text( $value ) {
+		return str_replace( "\r\n", "\n", WPCPM_Airtable::flatten( $value ) );
+	}
+
+	/**
+	 * A stored answer as this save would store it, cleaned by the same rules; as stored when the rules refuse it.
+	 *
+	 * @param string $stored The stored text.
+	 * @param array  $spec   The question.
+	 * @return string
+	 */
+	private static function stored_as_saved( $stored, array $spec ) {
+		if ( '' === $stored ) {
+			return '';
+		}
+
+		$result = self::clean_result( $stored, $spec );
+
+		return $result['ok'] ? self::as_text( $result['value'] ) : $stored;
 	}
 
 	/**
@@ -1873,6 +2197,38 @@ class WPCPM_Student_Feedback {
 	}
 
 	/**
+	 * Whether the students' and mentors' record is frozen for the move.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * What a send refused under the freeze kept for one form, or null when there is none: while the record is frozen
+	 * it is read and left, so every drawing shows it; once the freeze is lifted the first drawing takes it, as any
+	 * refusal's answers are taken, and a send then stores them.
+	 *
+	 * @param string $form_key   The form.
+	 * @param int    $student_id The student.
+	 * @return array{values: array, problems: array}|null
+	 */
+	private static function held( $form_key, $student_id ) {
+		$form  = self::kept_form( $form_key, $student_id );
+		$entry = WPCPM_Flash::peek_kept( $form );
+
+		if ( ! $entry['lasting'] || array() === $entry['values'] ) {
+			return null;
+		}
+
+		return self::frozen() ? array(
+			'values'   => $entry['values'],
+			'problems' => $entry['problems'],
+		) : WPCPM_Flash::kept( $form );
+	}
+
+	/**
 	 * What was sent, keyed by the form's own keys, as `WPCPM_Flash::keep()` takes it (1.123.58).
 	 *
 	 * @param array $posted Form key => value, unslashed and not cleaned.
@@ -1928,18 +2284,27 @@ class WPCPM_Student_Feedback {
 	 */
 	public static function message( $status ) {
 		$messages = array(
-			'feedback-saved'     => array( 'success', __( 'Thank you - your answers have been sent. You can change them at any time.', 'wpcredits-program-manager' ) ),
+			'feedback-saved'        => array( 'success', __( 'Thank you. Your answers have been sent. You can change them at any time.', 'wpcredits-program-manager' ) ),
 			// Sent, but for the answers named at their fields under the summary (1.123.58).
-			'feedback-partly'    => array( 'success', __( 'Your other answers have been sent. The ones marked below need a change.', 'wpcredits-program-manager' ) ),
-			'feedback-nothing'   => array( 'error', __( 'Nothing was filled in, so nothing was sent.', 'wpcredits-program-manager' ) ),
-			'feedback-refused'   => array( 'error', __( 'Airtable did not take your answers. They are still in the form below: send it again in a moment.', 'wpcredits-program-manager' ) ),
-			'feedback-failed'    => array( 'error', __( 'Your feedback could not be matched to your program record, so nothing was sent.', 'wpcredits-program-manager' ) ),
-			'feedback-unknown'   => array( 'error', __( 'That form does not exist.', 'wpcredits-program-manager' ) ),
+			'feedback-partly'       => array( 'success', __( 'Your other answers have been sent. The ones marked below need a change.', 'wpcredits-program-manager' ) ),
+			'feedback-nothing'      => array( 'error', __( 'Nothing was filled in, so nothing was sent.', 'wpcredits-program-manager' ) ),
+			'feedback-refused'      => array( 'error', __( 'Airtable did not take your answers. They are still in the form below: send it again in a moment.', 'wpcredits-program-manager' ) ),
+			// A save the site's own record did not take, once it keeps the record: the refusal itself is never printed.
+			'feedback-site-refused' => array( 'error', __( 'Your answers were not sent just now. They are still in the form below: send it again in a moment.', 'wpcredits-program-manager' ) ),
+			'feedback-failed'       => array( 'error', __( 'Your feedback could not be matched to your program record, so nothing was sent.', 'wpcredits-program-manager' ) ),
+			'feedback-unknown'      => array( 'error', __( 'That form does not exist.', 'wpcredits-program-manager' ) ),
 			// Seen by a manager, and it names the rule rather than the failure: the answers were
 			// not refused because something went wrong, but because they are not this reader's to
 			// give. Anything else on the same submission was saved.
-			'feedback-not-yours' => array( 'error', __( 'The permission answers are the student\'s own to give, so they were not saved. Anything else on the form was.', 'wpcredits-program-manager' ) ),
+			'feedback-not-yours'    => array( 'error', __( 'The permission answers are the student\'s own to give, so they were not saved. Anything else on the form was.', 'wpcredits-program-manager' ) ),
+			// A send refused while the record is frozen for the move: until when, on the reader's clock.
+			'feedback-frozen'       => array( 'error', class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::sentence() : '' ),
 		);
+
+		// Lifted since the send was refused: nothing is said, and the form is drawn from what was typed.
+		if ( isset( $messages[ $status ] ) && '' === $messages[ $status ][1] ) {
+			return array();
+		}
 
 		return isset( $messages[ $status ] ) ? $messages[ $status ] : array();
 	}

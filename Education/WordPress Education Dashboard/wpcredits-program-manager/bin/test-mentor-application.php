@@ -52,6 +52,19 @@ require_once __DIR__ . '/stubs/mentor-applications.php';
 require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application.php';
+// The import's own key and the one test of the mode, the plugin's own; the switch's time is stood in only while
+// the class is missing.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+
+if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
+	/** The time the switch turned the setting on, as a check sets it. */
+	final class WPCPM_People_Switch {
+		public static function switched_at(): int {
+			return isset( $GLOBALS['switched_at'] ) ? (int) $GLOBALS['switched_at'] : 0;
+		}
+	}
+}
 
 $fails = 0;
 $total = 0;
@@ -514,6 +527,151 @@ update_post_meta( $checked_row, WPCPM_Mentor_Application::META_CHECKED, 'not a c
 $odd_shape = WPCPM_Mentor_Application::last_check( get_post( $checked_row ) );
 update_post_meta( $checked_row, WPCPM_Mentor_Application::META_CHECKED, array( 'at' => 5, 'message' => 'No state.' ) );
 ck( 'while a value stored in another shape, or with no state, reads as never', array( $odd_shape, WPCPM_Mentor_Application::last_check( get_post( $checked_row ) ) ), array( array(), array() ) );
+
+echo "\n=== Applications the import brought wait for the switch ===\n";
+
+/** What a call answers, or the error it raised, so a missing method fails one check and not the run. */
+function answer_of( callable $call ) {
+	try {
+		return $call();
+	} catch ( Throwable $thrown ) {
+		return 'ERROR ' . get_class( $thrown ) . ': ' . $thrown->getMessage();
+	}
+}
+
+/** The IDs of posts, in the order given. */
+function ids_of( $posts ) {
+	return is_array( $posts ) ? array_map( function ( $p ) { return $p->ID; }, $posts ) : $posts;
+}
+
+/**
+ * The fixture: 801 made by the site and selected on 1 December 2026; 802 and 803 brought by the import, selected
+ * by it in March and April 2025, 803 with a key padded with spaces; the clock on Thursday 17 December 2026, 10:00 UTC.
+ */
+function imported_world( $site = false ) {
+	fresh();
+	$GLOBALS['settings']    = array( 'mentor_lapse_days' => 90 );
+	$GLOBALS['switched_at'] = 0;
+	$GLOBALS['site_offset'] = 0;
+	$GLOBALS['now']         = gmmktime( 10, 0, 0, 12, 17, 2026 );
+	$GLOBALS['next_id']     = 801;
+
+	if ( $site ) {
+		$GLOBALS['settings']['people_on_site'] = true;
+	}
+
+	$made = WPCPM_Mentor_Application::store( answers( array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org' ) ), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $made, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 12, 1, 2026 ) );
+
+	$one = WPCPM_Mentor_Application::store( answers( array( 'name' => 'Pădure Înaltă', 'email' => 'padure@example.org' ) ), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $one, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 3, 1, 2025 ) );
+	update_post_meta( $one, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+
+	$two = WPCPM_Mentor_Application::store( answers( array( 'name' => 'Câmp Larg', 'email' => 'camp@example.org' ) ), 'new', array(), array() );
+	WPCPM_Mentor_Application::decide( $two, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 4, 1, 2025 ) );
+	update_post_meta( $two, WPCPM_People_Move::META_IMPORTED, ' recMNT00000000003 ' );
+
+	return array( $made, $one, $two );
+}
+
+/** The months an application counts, as the feed adds them. */
+function counted_months( $id ) {
+	return WPCPM_Mentor_Application::month_counts_of( get_post( $id ) );
+}
+
+list( $made, $one, $two ) = imported_world();
+ck( 'the fixture is three selected applications, 801 made by the site and the two the import brought', array( $made, $one, $two, WPCPM_Mentor_Application::count_in( array( 'selected' ) ) ), array( 801, 802, 803, 3 ) );
+
+echo "\n--- With the setting off ---\n";
+
+ck( 'listed() lists the application the site made and neither of the two the import brought, a key padded with spaces included', answer_of( function () { return ids_of( WPCPM_Mentor_Application::listed( array( 'selected' ) ) ); } ), array( 801 ) );
+ck( 'count_listed() counts the same one', answer_of( function () { return WPCPM_Mentor_Application::count_listed( array( 'selected' ) ); } ), 1 );
+ck( 'applications() and count_in() are unchanged: all three', array( ids_of( WPCPM_Mentor_Application::applications( array( 'selected' ) ) ), WPCPM_Mentor_Application::count_in( array( 'selected' ) ) ), array( array( 801, 802, 803 ), 3 ) );
+ck( 'a ceiling counts the listed ones: one row is read where three are selected', answer_of( function () { return ids_of( WPCPM_Mentor_Application::listed( array( 'selected' ), 1 ) ); } ), array( 801 ) );
+ck( 'a state that is not one reads no rows, never every row', answer_of( function () { return array( WPCPM_Mentor_Application::listed( array( 'approved' ) ), WPCPM_Mentor_Application::count_listed( array() ) ); } ), array( array(), 0 ) );
+
+list( $made, $one, $two ) = imported_world();
+$blank = WPCPM_Mentor_Application::store( answers(), 'new', array(), array() );
+WPCPM_Mentor_Application::decide( $blank, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 12, 2, 2026 ) );
+update_post_meta( $blank, WPCPM_People_Move::META_IMPORTED, '' );
+ck( 'an application with an empty import key is not dormant: it is listed', answer_of( function () { return ids_of( WPCPM_Mentor_Application::listed( array( 'selected' ) ) ); } ), array( 801, $blank ) );
+
+list( $made, $one, $two ) = imported_world();
+ck( 'the lapse run leaves 802 and 803 selected, whatever their age: they are 1,000 days past 90', answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( $GLOBALS['now'] ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 0, 'selected', 'selected' ) );
+ck( 'and acts on 801 as it always did: selected on 1 December, it lapses on 2 March', answer_of( function () use ( $made, $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 2, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 1, 'lapsed', 'selected', 'selected' ) );
+
+// Retention reads the same list: a declined application the import brought is kept, one the site made is deleted.
+list( $made, $one, $two ) = imported_world();
+$GLOBALS['settings']['application_rejected_days'] = 365;
+$old_site     = aged( 'declined', 400, 'declined' );
+$old_imported = aged( 'declined', 400, 'declined' );
+update_post_meta( $old_imported, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000004' );
+ck( 'retention deletes a declined application the site made, and keeps one the import brought', answer_of( function () use ( $old_site, $old_imported ) { return array( WPCPM_Mentor_Application::purge( $GLOBALS['now'] ), null === get_post( $old_site ), null !== get_post( $old_imported ) ); } ), array( 1, true, true ) );
+
+list( $made, $one, $two ) = imported_world();
+ck( 'an imported application counts nothing for the feed while the setting is off', answer_of( function () use ( $one, $two ) { return array( counted_months( $one ), counted_months( $two ) ); } ), array( array(), array() ) );
+ck( 'and 801 counts as it did: received and selected in December', counted_months( $made ), array( '2026-12' => array( 'received' => 1, 'selected' => 1, 'activated' => 0, 'declined' => 0, 'lapsed' => 0 ) ) );
+ck( 'is_dormant() is true for the two and false for 801, for an ID that is no application and for a page', answer_of( function () use ( $made, $one, $two ) { return array( WPCPM_People_Move::is_dormant( $one ), WPCPM_People_Move::is_dormant( $two ), WPCPM_People_Move::is_dormant( $made ), WPCPM_People_Move::is_dormant( 999 ) ); } ), array( true, true, false, false ) );
+
+echo "\n--- Once the site keeps the record ---\n";
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+ck( 'in site mode listed() and count_listed() are applications() and count_in(): all three', answer_of( function () { return array( ids_of( WPCPM_Mentor_Application::listed( array( 'selected' ) ) ), WPCPM_Mentor_Application::count_listed( array( 'selected' ) ) ); } ), array( array( 801, 802, 803 ), 3 ) );
+ck( 'and nothing is dormant: is_dormant() is false for all three', answer_of( function () use ( $made, $one, $two ) { return array( WPCPM_People_Move::is_dormant( $made ), WPCPM_People_Move::is_dormant( $one ), WPCPM_People_Move::is_dormant( $two ) ); } ), array( false, false, false ) );
+
+// The first night after the switch: about 67 past selections would lapse if the lapse counted from the selection.
+foreach ( array( 90, 14 ) as $days ) {
+	list( $made, $one, $two ) = imported_world( true );
+	$GLOBALS['switched_at']              = gmmktime( 0, 0, 0, 12, 28, 2026 );
+	$GLOBALS['settings']['mentor_lapse_days'] = $days;
+	ck( "the first night, with {$days} days set, lapses neither 802 nor 803 and answers 0 for them", answer_of( function () use ( $made, $one, $two ) { $lapsed = WPCPM_Mentor_Application::lapse( gmmktime( 0, 15, 0, 12, 29, 2026 ) ); return array( $lapsed, WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ), WPCPM_Mentor_Application::state_of( get_post( $made ) ) ); } ), array( 14 === $days ? 1 : 0, 'selected', 'selected', 14 === $days ? 'lapsed' : 'selected' ) );
+}
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+ck( 'the first night the feed holds nothing of either: no received month, and no month of 2025', answer_of( function () use ( $one, $two ) { return array( counted_months( $one ), counted_months( $two ) ); } ), array( array(), array() ) );
+ck( 'while 801 counts as it did', counted_months( $made ), array( '2026-12' => array( 'received' => 1, 'selected' => 1, 'activated' => 0, 'declined' => 0, 'lapsed' => 0 ) ) );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+$before = answer_of( function () use ( $one ) { return WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 27, 2027 ) ) . '/' . WPCPM_Mentor_Application::state_of( get_post( $one ) ); } );
+ck( 'on 27 March 2027, 89 days and ten hours after the switch, 802 is not due', $before, '1/selected' );
+$after = answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } );
+ck( 'and on 29 March it lapses, and so does 803', $after, array( 2, 'lapsed', 'lapsed' ) );
+$note = WPCPM_Mentor_Application::events( $one );
+$note = end( $note );
+ck( 'the note names the day the applicant was selected, never the day of the switch', $note['note'], 'Selected on 2025-03-01, and the mentors\' course had not shown 90 days later.' );
+ck( 'the feed then holds only what happened since the switch: the lapse, in March 2027, and no month before December 2026', answer_of( function () use ( $one ) { return counted_months( $one ); } ), array( '2027-03' => array( 'received' => 0, 'selected' => 0, 'activated' => 0, 'declined' => 0, 'lapsed' => 1 ) ) );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+answer_of( function () { WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 3, 29, 2027 ) ); } );
+WPCPM_Mentor_Application::decide( $one, 'selected', 'selected', 0, '', gmmktime( 10, 0, 0, 4, 2, 2027 ) );
+$before_due = answer_of( function () use ( $one ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 6, 30, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } );
+$on_due     = answer_of( function () use ( $one ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 7, 1, 2027 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } );
+ck( 'an imported application that lapsed after the switch and was selected again on 2 April 2027 is not due on 30 June, and lapses on 1 July', array( $before_due, $on_due ), array( array( 0, 'selected' ), array( 1, 'lapsed' ) ) );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+update_post_meta( $one, WPCPM_People_Move::META_IMPORTED, '   ' );
+ck( 'a key of spaces alone is no import key: that application lapses on the first night, as one the site made does', answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 0, 15, 0, 12, 29, 2026 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 1, 'lapsed', 'selected' ) );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+update_post_meta( $one, WPCPM_People_Move::META_IMPORTED, '  recMNT00000000002  ' );
+ck( 'while a key padded with spaces around a record ID still counts as the import\'s: its clock runs from the switch', answer_of( function () use ( $one ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 0, 15, 0, 12, 29, 2026 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ) ); } ), array( 0, 'selected' ) );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = 0;
+ck( 'with the setting on and no stamp, 802 is not due on any day', answer_of( function () use ( $one, $two ) { return array( WPCPM_Mentor_Application::lapse( gmmktime( 10, 0, 0, 1, 1, 2030 ) ), WPCPM_Mentor_Application::state_of( get_post( $one ) ), WPCPM_Mentor_Application::state_of( get_post( $two ) ) ); } ), array( 1, 'selected', 'selected' ) );
+ck( 'and counts nothing for the feed', answer_of( function () use ( $one ) { return counted_months( $one ); } ), array() );
+
+list( $made, $one, $two ) = imported_world( true );
+$GLOBALS['switched_at'] = gmmktime( 0, 0, 0, 12, 28, 2026 );
+WPCPM_Mentor_Application::add_event( $one, 'selected', 7, '', gmmktime( 10, 0, 0, 1, 5, 2027 ) );
+WPCPM_Mentor_Application::forget( get_post( $one ), 0, 7 );
+ck( 'retention keeps the same rule: a deleted imported application leaves in the kept counts only what it counted since the switch', answer_of( function () { return WPCPM_Mentor_Application::kept_counts(); } ), array( '2027-01' => array( 'received' => 0, 'selected' => 1, 'activated' => 0, 'declined' => 0, 'lapsed' => 0 ) ) );
 
 echo "\n=== Uninstall ===\n";
 

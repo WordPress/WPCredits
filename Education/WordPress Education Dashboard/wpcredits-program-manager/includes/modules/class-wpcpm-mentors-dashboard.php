@@ -230,7 +230,7 @@ class WPCPM_Mentors_Dashboard {
 		// Anyone with a list of their own gets the link, including an
 		// administrator who also mentors; a manager who mentors nobody is only ever
 		// looking at someone else's.
-		$is_mentor  = self::is_mentor();
+		$is_mentor  = self::mentor_gate( 'M7' );
 		$can_manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
 
 		if ( ! $is_mentor && ! $can_manage ) {
@@ -790,7 +790,7 @@ class WPCPM_Mentors_Dashboard {
 		if ( $requested ) {
 			$candidate = get_user_by( 'id', $requested );
 
-			if ( $candidate instanceof WP_User && self::is_mentor( $candidate ) ) {
+			if ( $candidate instanceof WP_User && self::mentor_gate( 'M8', $candidate ) ) {
 				return $candidate;
 			}
 		}
@@ -799,19 +799,42 @@ class WPCPM_Mentors_Dashboard {
 		// mentor in Airtable never receives the Mentor *role* - the sync refuses to
 		// touch an administrator's roles - so a role check alone dropped them
 		// through to the branch below and showed them somebody else's students.
-		if ( self::is_mentor( $viewer ) ) {
+		if ( self::mentor_gate( 'M8', $viewer ) ) {
 			return $viewer;
 		}
 
 		// A program manager who mentors nobody sees the first mentor, so the page is
 		// inspectable without hand-building a query string.
 		if ( $can_manage ) {
-			$mentors = self::all_mentors();
+			$mentors = self::openable_mentors();
 
 			return ! empty( $mentors[0] ) ? $mentors[0] : null;
 		}
 
 		return null;
+	}
+
+	/**
+	 * The mentors a program manager may open: every mentor, and in site mode the ones whose page `mentor_gate()` opens
+	 * for the Mentor Report Card, so the fallback and the switcher offer nobody the page refuses.
+	 *
+	 * @return WP_User[]
+	 */
+	private static function openable_mentors() {
+		$mentors = self::all_mentors();
+
+		if ( ! class_exists( 'WPCPM_People_Gates' ) || ! WPCPM_People_Gates::decides( 'M8' ) ) {
+			return $mentors;
+		}
+
+		return array_values(
+			array_filter(
+				$mentors,
+				static function ( $mentor ) {
+					return self::mentor_gate( 'M8', $mentor );
+				}
+			)
+		);
 	}
 
 	/**
@@ -853,6 +876,21 @@ class WPCPM_Mentors_Dashboard {
 	}
 
 	/**
+	 * Whether a user is a mentor, as one place that asks says: the record's answer in site mode
+	 * (`WPCPM_People_Gates`, the gate's row), `is_mentor()` otherwise. The guard is here once, so a suite that loads
+	 * this dashboard alone goes on asking the old question.
+	 *
+	 * @param string           $gate A gate of `WPCPM_People_Gates`, `M1` to `M9`.
+	 * @param int|WP_User|null $user Optional user; defaults to the current user.
+	 * @return bool
+	 */
+	public static function mentor_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::mentor( $gate, $user )
+			: self::is_mentor( $user );
+	}
+
+	/**
 	 * Whether a user is a mentor whose mentoring has not ended.
 	 *
 	 * `is_mentor()`, narrowed once. It counts somebody matched to a record without holding the role,
@@ -865,6 +903,9 @@ class WPCPM_Mentors_Dashboard {
 	 * One reader for both of its askers: the login routing, and the sponsor events' audiences
 	 * (1.117.0), so the two cannot come to disagree about who is still a mentor.
 	 *
+	 * In site mode the record's answer is the whole answer (an active mentor record, `mentor_gate()`'s row for this
+	 * gate), so neither the role nor the flag narrows it; the narrowing above is the copies' and stays for them.
+	 *
 	 * @param int|WP_User|null $user Optional user; defaults to the current user.
 	 * @return bool
 	 */
@@ -873,7 +914,15 @@ class WPCPM_Mentors_Dashboard {
 
 		// Resolved once and checked here: handed on unresolved, a user ID that names nobody would
 		// reach is_mentor() as null and be read as the current user.
-		if ( ! $user instanceof WP_User || ! $user->exists() || ! self::is_mentor( $user ) ) {
+		if ( ! $user instanceof WP_User || ! $user->exists() ) {
+			return false;
+		}
+
+		if ( class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( 'M9' ) ) {
+			return WPCPM_People_Gates::mentor( 'M9', $user );
+		}
+
+		if ( ! self::is_mentor( $user ) ) {
 			return false;
 		}
 
@@ -892,7 +941,7 @@ class WPCPM_Mentors_Dashboard {
 	private static function render_mentor_switcher( WP_User $current ) {
 		$options = array();
 
-		foreach ( self::all_mentors() as $mentor ) {
+		foreach ( self::openable_mentors() as $mentor ) {
 			$options[ (int) $mentor->ID ] = $mentor->display_name;
 		}
 
@@ -916,9 +965,54 @@ class WPCPM_Mentors_Dashboard {
 	 * mentor's side is the fallback for when the student's own mentor card has not been
 	 * rebuilt since their mentor's account was created.
 	 *
+	 * In site mode, the existing accounts of every live mentor record (active and inactive) that has an account,
+	 * each once, by display name then ID. Neither the Mentor role nor the stamp counts: an account given the role
+	 * by hand with no record is no mentor. `WPCPM_People::mentors()` asks this function only for the copies, and in
+	 * site mode only the report of differences does, which the fill that builds it refuses to build, so this branch
+	 * never answers a reader of the copies.
+	 *
 	 * @return WP_User[]
 	 */
 	public static function all_mentors() {
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$ids = array();
+
+			foreach ( WPCPM_People::mentors() as $row ) {
+				$id = (int) $row['user_id'];
+
+				if ( $id > 0 ) {
+					$ids[ $id ] = $id;
+				}
+			}
+
+			if ( empty( $ids ) ) {
+				return array();
+			}
+
+			cache_users( array_values( $ids ) );
+
+			$users = array();
+
+			foreach ( $ids as $id ) {
+				$user = get_userdata( $id );
+
+				if ( $user instanceof WP_User ) {
+					$users[] = $user;
+				}
+			}
+
+			usort(
+				$users,
+				static function ( $a, $b ) {
+					$by_name = strcasecmp( (string) $a->display_name, (string) $b->display_name );
+
+					return 0 !== $by_name ? $by_name : $a->ID <=> $b->ID;
+				}
+			);
+
+			return $users;
+		}
+
 		// Every account, never a first page of either query: the switcher offers this list and
 		// the call calendar searches it. Both capped at 500 until 1.117.3, the way the Students
 		// screen was capped until 1.117.1, where it hid 13 of 513 accounts with no trace.
@@ -1063,10 +1157,24 @@ class WPCPM_Mentors_Dashboard {
 	/**
 	 * The students assigned to a mentor.
 	 *
+	 * A door to the one reader (`WPCPM_People::mentees_of()`) when it is loaded; the copy reader
+	 * `mentees_copy()` otherwise, for the suites that load this file on its own.
+	 *
 	 * @param int $user_id Mentor user ID.
 	 * @return array[]
 	 */
 	public static function get_mentees( $user_id ) {
+		return class_exists( 'WPCPM_People' ) ? WPCPM_People::mentees_of( $user_id ) : self::mentees_copy( $user_id );
+	}
+
+	/**
+	 * The students assigned to a mentor, as the copies hold them: the list the mentors sync wrote on the
+	 * mentor's account. `get_mentees()`'s body as it was before the door, unchanged.
+	 *
+	 * @param int $user_id Mentor user ID.
+	 * @return array[]
+	 */
+	public static function mentees_copy( $user_id ) {
 		$mentees = get_user_meta( (int) $user_id, WPCPM_Mentors_Sync::META_MENTEES, true );
 
 		return is_array( $mentees ) ? $mentees : array();
@@ -1214,6 +1322,12 @@ class WPCPM_Mentors_Dashboard {
 		$course = WPCPM_Program::course_status( $status, $student instanceof WP_User ? $student->ID : 0 );
 		$named  = '' !== $course ? $course : $status;
 
+		$access = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People::access_of( $record ) : $get( 'accessibility' );
+
+		if ( class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( get_current_user_id(), WPCPM_Institution_Members::META_RECORD_ID, true ) ) ) {
+			$access = '';
+		}
+
 		// Declared as data so each field is one line to read. Rows are rendered even
 		// when empty - silently dropping a blank value is indistinguishable from the
 		// page forgetting the field, which is exactly how a missing institution
@@ -1295,7 +1409,7 @@ class WPCPM_Mentors_Dashboard {
 			// need to act on before a call, and it is the student's own disclosure.
 			array(
 				'label' => __( 'Accessibility needs', 'wpcredits-program-manager' ),
-				'value' => $get( 'accessibility' ),
+				'value' => $access,
 				// Blank here is an answer, not a gap: the student has none.
 				'blank' => __( 'None', 'wpcredits-program-manager' ),
 			),
@@ -1487,7 +1601,7 @@ class WPCPM_Mentors_Dashboard {
 			esc_attr(
 				$username
 					? __( 'Photo from their WordPress.org profile', 'wpcredits-program-manager' )
-					: __( 'Photo from Gravatar - no WordPress.org profile recorded', 'wpcredits-program-manager' )
+					: __( 'Photo from Gravatar: no WordPress.org profile recorded', 'wpcredits-program-manager' )
 			)
 		);
 	}

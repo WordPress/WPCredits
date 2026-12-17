@@ -181,7 +181,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		if ( $summary['waiting'] > 0 ) {
 			return sprintf(
 				/* translators: 1: human-readable time difference, 2: number checked, 3: number awaiting promotion, 4: number of applications waiting for Make mentors from applications to be switched on. */
-				__( 'Last run %1$s ago - %2$s checked, %3$s awaiting promotion, %4$s waiting for Make mentors from applications.', 'wpcredits-program-manager' ),
+				__( 'Last run %1$s ago: %2$s checked, %3$s awaiting promotion, %4$s waiting for Make mentors from applications.', 'wpcredits-program-manager' ),
 				human_time_diff( (int) $run['started'], time() ),
 				number_format_i18n( $summary['checked'] ),
 				number_format_i18n( $summary['eligible'] ),
@@ -191,7 +191,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 		return sprintf(
 			/* translators: 1: human-readable time difference, 2: number checked, 3: number awaiting promotion. */
-			__( 'Last run %1$s ago - %2$s checked, %3$s awaiting promotion.', 'wpcredits-program-manager' ),
+			__( 'Last run %1$s ago: %2$s checked, %3$s awaiting promotion.', 'wpcredits-program-manager' ),
 			human_time_diff( (int) $run['started'], time() ),
 			number_format_i18n( $summary['checked'] ),
 			number_format_i18n( $summary['eligible'] )
@@ -268,7 +268,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		);
 		WPCPM_Settings_Rows::close_row( $filter, __( 'Switch to all contributions only if WordPress.org changes and completions stop being found.', 'wpcredits-program-manager' ) );
 
-		WPCPM_Settings_Rows::number_row( 'checker_max_pages', __( 'Maximum history pages per mentor', 'wpcredits-program-manager' ), $settings['checker_max_pages'], 1, 100, __( 'A mentor whose history is longer than this is reported as "could not check", never as "not completed" - a false negative would leave them waiting.', 'wpcredits-program-manager' ) );
+		WPCPM_Settings_Rows::number_row( 'checker_max_pages', __( 'Maximum history pages per mentor', 'wpcredits-program-manager' ), $settings['checker_max_pages'], 1, 100, __( 'A mentor whose history is longer than this is reported as "could not check", never as "not completed", since a false negative would leave them waiting.', 'wpcredits-program-manager' ) );
 		WPCPM_Settings_Rows::number_row( 'checker_batch_size', __( 'Mentors per batch', 'wpcredits-program-manager' ), $settings['checker_batch_size'], 1, 25, __( 'Each mentor can cost several requests to WordPress.org, so smaller batches keep the screen responsive.', 'wpcredits-program-manager' ) );
 		WPCPM_Settings_Rows::number_row( 'checker_request_delay', __( 'Delay between requests (ms)', 'wpcredits-program-manager' ), $settings['checker_request_delay'], 0, 5000 );
 		WPCPM_Settings_Rows::number_row( 'checker_cache_ttl', __( 'Cache profile results for (seconds)', 'wpcredits-program-manager' ), $settings['checker_cache_ttl'], 0, MONTH_IN_SECONDS, __( 'Only settled answers are cached and a failed read is always retried; set to 0 to disable.', 'wpcredits-program-manager' ) );
@@ -398,11 +398,19 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	/**
 	 * AJAX: build the queue of mentors to check, the applications selected on this site first. The
 	 * answer carries `airtable_error` when Airtable's mentors could not be read and were left out.
+	 *
+	 * While the record is frozen for the move a run that applies is refused with the freeze's line and nothing is
+	 * started; a run that only checks still starts, since reading goes on.
 	 */
 	public function ajax_start_run() {
 		$this->verify_ajax();
 
-		$apply  = ! empty( $_POST['apply'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify_ajax().
+		$apply = ! empty( $_POST['apply'] ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify_ajax().
+
+		if ( $apply && WPCPM_Mentor_Checker_Runner::frozen() ) {
+			wp_send_json_error( array( 'message' => WPCPM_Mentor_Checker_Runner::frozen_refusal()->get_error_message() ) );
+		}
+
 		$runner = new WPCPM_Mentor_Checker_Runner();
 		$start  = $runner->start( $apply );
 
@@ -447,10 +455,15 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	}
 
 	/**
-	 * AJAX: re-check and promote a single mentor, or make a mentor of a single application.
+	 * AJAX: re-check and promote a single mentor, or make a mentor of a single application. While the record is
+	 * frozen for the move it is refused with the freeze's line, whatever the key, before anything is read.
 	 */
 	public function ajax_promote() {
 		$this->verify_ajax();
+
+		if ( WPCPM_Mentor_Checker_Runner::frozen() ) {
+			wp_send_json_error( array( 'message' => WPCPM_Mentor_Checker_Runner::frozen_refusal()->get_error_message() ) );
+		}
 
 		$record_id = isset( $_POST['record_id'] ) ? sanitize_text_field( wp_unslash( $_POST['record_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify_ajax().
 
@@ -478,10 +491,15 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	 * answer says the applications wait for the switch. A row that cannot be re-checked any more,
 	 * an application that has left the selected state since the run or a record Airtable will not
 	 * give back, comes back failed with the reason, drawn as the run drew it: its name, which for
-	 * a site row the run read from the application, and its profile.
+	 * a site row the run read from the application, and its profile. While the record is frozen for the move it is
+	 * refused with the freeze's line, before anything is read.
 	 */
 	public function ajax_promote_all() {
 		$this->verify_ajax();
+
+		if ( WPCPM_Mentor_Checker_Runner::frozen() ) {
+			wp_send_json_error( array( 'message' => WPCPM_Mentor_Checker_Runner::frozen_refusal()->get_error_message() ) );
+		}
 
 		$run  = WPCPM_Mentor_Checker_Runner::get_last_run();
 		$rows = isset( $run['rows'] ) ? $run['rows'] : array();
@@ -511,24 +529,36 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 			wp_send_json_error( array( 'message' => __( 'No mentors are waiting to be promoted.', 'wpcredits-program-manager' ) ) );
 		}
 
-		$runner  = new WPCPM_Mentor_Checker_Runner();
-		$updated = array();
+		$runner = new WPCPM_Mentor_Checker_Runner();
 
-		foreach ( $ids as $record_id ) {
-			$result = $runner->verify_and_promote( $record_id );
+		// Every mentor of the press in one batch, so the views are rebuilt once for it.
+		$updated = WPCPM_Mentor_Checker_Runner::rebuilt_once(
+			function () use ( $runner, $ids, $last ) {
+				$updated = array();
+				$frozen  = false;
 
-			if ( is_wp_error( $result ) ) {
-				$updated[] = $this->prepare_row_for_js(
-					array(
-						'action'      => 'failed',
-						'action_note' => $result->get_error_message(),
-					) + $last[ $record_id ]
-				);
-				continue;
+				foreach ( $ids as $record_id ) {
+					// The freeze's own row before each mentor: this request read the freeze before the press, and one
+					// begun since refuses this mentor and every one after it, as `verify_and_promote()` refuses one.
+					$frozen = $frozen || WPCPM_Mentor_Checker_Runner::frozen_fresh();
+					$result = $frozen ? WPCPM_Mentor_Checker_Runner::frozen_refusal() : $runner->verify_and_promote( $record_id );
+
+					if ( is_wp_error( $result ) ) {
+						$updated[] = $this->prepare_row_for_js(
+							array(
+								'action'      => 'failed',
+								'action_note' => $result->get_error_message(),
+							) + $last[ $record_id ]
+						);
+						continue;
+					}
+
+					$updated[] = $this->prepare_row_for_js( $result );
+				}
+
+				return $updated;
 			}
-
-			$updated[] = $this->prepare_row_for_js( $result );
-		}
+		);
 
 		// One message naming everyone this press moved, not one per mentor.
 		WPCPM_Mentor_Checker_Slack::flush();

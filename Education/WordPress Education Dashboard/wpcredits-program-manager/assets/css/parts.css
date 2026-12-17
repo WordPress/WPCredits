@@ -1676,6 +1676,14 @@
 	margin-top: var( --wpcpm-f-block );
 }
 
+/* A table right under an intro line inside an item (the queue's request about a school's list: its lines, then its
+   rows) sits a block under it. It reaches items alone: the Institution Dashboard's Enroll students view keeps its own
+   gap between its intro lines and its tables. */
+
+.wpcpm-ui-item > .wpcpm-ui-intro + .wpcpm-ui-table {
+	margin-top: var( --wpcpm-f-block );
+}
+
 /* The phone: the facts wrap under the tag from the item's left edge, 4px between lines, not as a column beside the
    tag (task V1, ruling 11). The run gives up its box, so each fact is the line's own item, and the line itself is
    shifted left by the 16px gutter and clipped 12px in, as the run is at desktop widths: the dot that would begin a
@@ -1922,6 +1930,13 @@
 	font: 400 13px/20px var( --wpcpm-f-mono );
 	margin-top: 4px;
 	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+/* A command inside a sentence (WPCPM_UI::with_commands(), the Watch card's What to do): in <code>, so WordPress's
+   wptexturize leaves its double hyphen alone, and wrapping at its spaces, so it never widens its cell. It outweighs the
+   table's own rule that keeps a code on one line. */
+.wpcpm-ui-table code.wpcpm-ui-command {
 	white-space: normal;
 }
 
@@ -3116,6 +3131,15 @@
 	margin-top: var( --wpcpm-f-block );
 }
 
+/* The folds of a card under its Decide area start 24px below it: the area and the list of folds are two blocks that are
+   not each other's, and the folds' own 16px is the room under a table. The rules above stay: a fold after a table keeps
+   its 16px and two folds in a run keep none between them. */
+
+.wpcpm-ui-decide + .wpcpm-ui-folds,
+.wpcpm-ui-decide + .wpcpm-ui-fold--inner {
+	margin-top: var( --wpcpm-f-apart );
+}
+
 /* ---------- A group of cards (the Administrator Dashboard's Waiting for you, This week, The program's numbers): its
    heading in the card title's size, weight, caps and tracking (design 2.3) in the second ink; its lead muted 4px
    under it (the heading's modifier when a lead follows); 12px from the lead, or from the heading when there is none,
@@ -3526,6 +3550,219 @@
 		grid-row: 1;
 	}
 }
+
+/* ---------- The filter with counts, and the bar it sits in (design 2.9): from here ---------- */
+
+/* The filter: its items 4px apart, left-aligned, wrapping on their own lines when they do not fit; no separator. A word
+   longer than the room breaks rather than widening the card. */
+
+.wpcpm-ui-filter {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	justify-content: flex-start;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+/* An item: its words, then its chip, in a 32px box with a transparent border, so the current one's border moves
+   nothing. The space after the words is the screen reader's; the flex box drops it from the drawing. */
+
+.wpcpm-ui-filter__item {
+	align-items: center;
+	border: 1px solid transparent;
+	border-radius: 2px;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font: 500 13px/20px var( --wpcpm-f-sans );
+	max-width: 100%;
+	min-height: 32px;
+	min-width: 0;
+	padding: 5px 10px;
+	text-decoration: none;
+}
+
+/* On hover the item turns the quiet button's hover color and its words alone are underlined, 3px under them as every
+   underline of the parts is: an underline set on the item would reach its count. */
+
+.wpcpm-ui-filter__item:hover {
+	color: var( --wpcpm-f-primary-hover );
+	text-decoration: none;
+}
+
+.wpcpm-ui-filter__item:hover .wpcpm-ui-filter__label {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.wpcpm-ui-filter__item:focus-visible {
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+/* The current one: the Blueberry tint and its border, ink words, 600. */
+
+.wpcpm-ui-filter__item--current {
+	background: var( --wpcpm-f-brand-tint );
+	border-color: var( --wpcpm-f-brand-border );
+	color: var( --wpcpm-f-ink );
+	font-weight: 600;
+}
+
+.wpcpm-ui-filter__item--current:hover {
+	color: var( --wpcpm-f-ink );
+}
+
+/* The count chip (design 2.2), inside the filter only: the fold head prints its count with the same class and keeps
+   its own look. It never grows, never shrinks and never wraps. */
+
+.wpcpm-ui-filter .wpcpm-ui-count {
+	background: var( --wpcpm-f-neutral );
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 999px;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-ink-2 );
+	flex: none;
+	font: 500 12px/18px var( --wpcpm-f-sans );
+	height: 20px;
+	margin-left: 8px;
+	min-width: 20px;
+	padding: 0 6px;
+	text-align: center;
+	white-space: nowrap;
+}
+
+/* wp-admin: WordPress's own face (design 3.1). */
+
+.wpcpm-wrap .wpcpm-ui-filter__item,
+.wpcpm-wrap .wpcpm-ui-filter .wpcpm-ui-count {
+	font-family: inherit;
+}
+
+/* The bar: the filter on a line of its own and the search under it, a gap under the filter, at the start of its line,
+   in every view and at every width. A filter short enough to leave room beside it (the Mentors view's three items)
+   still takes the whole line, so the search stands where the Students view's seven items put it. A filter wider than
+   the bar wraps on its own lines. */
+
+.wpcpm-ui-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap ) var( --wpcpm-f-apart );
+	margin: var( --wpcpm-f-block ) 0 var( --wpcpm-f-gap );
+	min-width: 0;
+}
+
+.wpcpm-ui-bar > .wpcpm-ui-filter {
+	flex: 1 0 100%;
+	max-width: 100%;
+}
+
+.wpcpm-ui-bar > .wpcpm-ui-search {
+	flex: 0 1 auto;
+	max-width: 100%;
+	min-width: 0;
+}
+
+/* The phone (600px on the front end, 782px in wp-admin): the search under the filter, at the bar's full width. */
+
+@media (max-width: 600px) {
+	.wpcpm-ui-bar > .wpcpm-ui-search {
+		flex: 1 1 100%;
+	}
+}
+
+/* The same while the frame's main area is under 800px, whatever the window, as every phone rule of the parts is
+   (the parts' suite compares the two). */
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-bar > .wpcpm-ui-search {
+		flex: 1 1 100%;
+	}
+}
+
+@media (max-width: 782px) {
+	.wpcpm-wrap .wpcpm-ui-bar > .wpcpm-ui-search {
+		flex: 1 1 100%;
+	}
+}
+
+/* ---------- The filter with counts, and the bar it sits in: to here ---------- */
+
+/* ---------- The search field of the bar (design 2.9): from here ---------- */
+
+/* The field part's search box, 320px wide, and its button 12px after it, their bottoms aligned. The label over the
+   box, the box's look and its states (hover, the focus ring) are the field's own rules: none is set here. The 320px
+   is the field's width, not a flex basis alone, since the bar sizes the search by what it holds. */
+
+.wpcpm-ui-search {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-gap );
+	min-width: 0;
+}
+
+/* The box keeps 200px, the parts' narrowest box (a date, a number, a select's least), or the whole line where that is
+   less: a button too long to stand beside it (a translation's words) goes under it, 12px under, at its own width, rather
+   than crush it. "Find" stays beside the box down to a window of 320px. */
+
+.wpcpm-ui-search > .wpcpm-ui-field {
+	flex: 0 1 auto;
+	min-width: min( 200px, 100% );
+	width: 320px;
+}
+
+.wpcpm-ui-search > :not( .wpcpm-ui-field ) {
+	flex: none;
+}
+
+/* The hint, where the search has one: a line of its own after the box and its button, at the search's width and adding
+   none to it (no width of its own), 6px under the box (the row gap less the 12px it would be). */
+
+.wpcpm-ui-search > .wpcpm-ui-field__hint {
+	flex: 0 0 100%;
+	margin-top: calc( var( --wpcpm-f-tie ) - var( --wpcpm-f-gap ) );
+	min-width: 100%;
+	width: 0;
+}
+
+/* The phone (600px on the front end, 782px in wp-admin): the search fills its line, the box growing beside its
+   button from 200px, since the browser breaks the line by that basis and not by the 320px width. */
+
+@media (max-width: 600px) {
+	.wpcpm-ui-search > .wpcpm-ui-field {
+		flex: 1 1 200px;
+	}
+
+	.wpcpm-ui-search .wpcpm-ui-field__control {
+		max-width: none;
+	}
+}
+
+/* The same while the frame's main area is under 800px, as every phone rule of the parts is. */
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-ui-search > .wpcpm-ui-field {
+		flex: 1 1 200px;
+	}
+
+	.wpcpm-ui-search .wpcpm-ui-field__control {
+		max-width: none;
+	}
+}
+
+@media (max-width: 782px) {
+	.wpcpm-wrap .wpcpm-ui-search > .wpcpm-ui-field {
+		flex: 1 1 200px;
+	}
+
+	.wpcpm-wrap .wpcpm-ui-search .wpcpm-ui-field__control {
+		max-width: none;
+	}
+}
+
+/* ---------- The search field of the bar: to here ---------- */
 
 /* ---------- Hidden stays hidden inside the parts, which set display ---------- */
 

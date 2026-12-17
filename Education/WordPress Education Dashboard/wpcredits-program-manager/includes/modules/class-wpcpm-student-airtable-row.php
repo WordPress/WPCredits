@@ -433,18 +433,46 @@ final class WPCPM_Student_Airtable_Row {
 	 * @return string[]|WP_Error The record IDs found; an error for an empty address or a failed read.
 	 */
 	public static function find_by_email( $email, WPCPM_Airtable $airtable ) {
-		$fields  = WPCPM_Mentors_Sync::fields();
-		$formula = $airtable->formula_in( $fields['student_email'], array( (string) $email ), true, true );
+		$fields = WPCPM_Mentors_Sync::fields();
+
+		return self::ids_holding( 'students_table', $fields['student_email'], $email, $airtable );
+	}
+
+	/**
+	 * The Students Reports rows that hold an address, found the same way as `find_by_email()` finds
+	 * the Students rows: the address column trimmed and without regard to case.
+	 *
+	 * @param string         $email    The address.
+	 * @param WPCPM_Airtable $airtable The client.
+	 * @return string[]|WP_Error The record IDs found; an error for an empty address or a failed read.
+	 */
+	public static function find_report_by_email( $email, WPCPM_Airtable $airtable ) {
+		$fields = WPCPM_Mentors_Sync::fields();
+
+		return self::ids_holding( 'reports_table', $fields['report_email'], $email, $airtable );
+	}
+
+	/**
+	 * The record IDs of one table's rows whose address column holds an address.
+	 *
+	 * @param string         $table_key The setting naming the table.
+	 * @param string         $column    The address column.
+	 * @param string         $email     The address.
+	 * @param WPCPM_Airtable $airtable  The client.
+	 * @return string[]|WP_Error
+	 */
+	private static function ids_holding( $table_key, $column, $email, WPCPM_Airtable $airtable ) {
+		$formula = $airtable->formula_in( $column, array( (string) $email ), true, true );
 
 		if ( '' === $formula ) {
 			return new WP_Error( 'wpcpm_student_no_email', __( 'There is no address to look for.', 'wpcredits-program-manager' ) );
 		}
 
 		$page = $airtable->fetch_page(
-			self::setting( 'students_table' ),
+			self::setting( $table_key ),
 			array(
 				'formula' => $formula,
-				'fields'  => array( $fields['student_email'] ),
+				'fields'  => array( $column ),
 			)
 		);
 

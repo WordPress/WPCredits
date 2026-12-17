@@ -245,6 +245,8 @@ function method_code( $src, $signature ) {
 
 	foreach ( token_get_all( '<?php ' . substr( $src, $at, (int) strpos( $src, "\n\t}\n", $at ) - $at ) ) as $token ) {
 		if ( is_array( $token ) && in_array( $token[0], array( T_COMMENT, T_DOC_COMMENT ), true ) ) {
+			// Below PHP 8.0 a line comment's token holds its line's end: keep it, so no two lines join.
+			$code .= "\n" === substr( $token[1], -1 ) ? "\n" : '';
 			continue;
 		}
 
@@ -328,6 +330,63 @@ ck( 'and Restore the original is a form of its own, locked at the first press wi
         substr_count( method_code( (string) file_get_contents( $root . '/includes/class-wpcpm-settings-screen.php' ), 'private function render_mail_card()' ), '<form' ),
     ),
     array( 1, true, 1, 1, 0 ) );
+
+// The enrollment card's "Change the details" is one form, drawn by one method: locked at the first press, with its busy
+// word, Saving, translated and escaped for the attribute, and the one button the guard shows it on.
+$card_form = method_code( (string) file_get_contents( $root . '/includes/modules/class-wpcpm-enrollment-card.php' ), 'private static function details_form( array $record ): string' );
+ck( 'and the enrollment card\'s Change the details is a form of its own, locked at the first press with its busy word, Saving',
+    array(
+        substr_count( $card_form, '<form' ),
+        (bool) preg_match( '/<form [^>]*data-wpcpm-once data-wpcpm-busy="%2\$s"/', $card_form ),
+        substr_count( $card_form, "esc_attr__( 'Saving', 'wpcredits-program-manager' )" ),
+        substr_count( $card_form, "'label' => __( 'Save the details', 'wpcredits-program-manager' )" ),
+    ),
+    array( 1, true, 1, 1 ) );
+
+// The enrollment card's two other actions: every decision of the Decide area is a form of its own, locked at the first
+// press with its busy word, Saving, and both actions are hooked to their handlers on admin-post.
+$card_src      = (string) file_get_contents( $root . '/includes/modules/class-wpcpm-enrollment-card.php' );
+$card_decision = method_code( $card_src, 'private static function decision( string $decision, array $record, array $typed, array $wrong ): array' );
+$card_init     = method_code( $card_src, 'public static function init(): void' );
+ck( 'and the enrollment card\'s Decide forms are locked at the first press with their busy word, Saving, and both actions are hooked: the move and the welcome, each to its own handler',
+    array(
+        substr_count( $card_decision, "'data-wpcpm-once' => true" ),
+        substr_count( $card_decision, "'data-wpcpm-busy' => __( 'Saving', 'wpcredits-program-manager' )" ),
+        false !== strpos( $card_init, "add_action( 'admin_post_' . self::ACTION_MOVE, array( __CLASS__, 'handle_move' ) );" ),
+        false !== strpos( $card_init, "add_action( 'admin_post_' . self::ACTION_WELCOME, array( __CLASS__, 'handle_welcome' ) );" ),
+    ),
+    array( 1, 1, true, true ) );
+
+$card_notes = method_code( $card_src, 'private static function notes_fold( array $record ): string' );
+ck( 'and the enrollment card\'s note form is locked at the first press with its busy word, Saving, and its action is hooked to its own handler',
+    array(
+        substr_count( $card_notes, 'data-wpcpm-once' ),
+        substr_count( $card_notes, "esc_attr__( 'Saving', 'wpcredits-program-manager' )" ),
+        false !== strpos( $card_init, "add_action( 'admin_post_' . self::ACTION_NOTE, array( __CLASS__, 'handle_note' ) );" ),
+    ),
+    array( 1, 1, true ) );
+
+// A press that gets past the script's lock is met by the handler's: the same-words check and the add are under the
+// person's own lock, the one the store's erasure takes, which the store lets go in its own finally; a lock that is held is
+// tried again, and when it stays held the typing is kept.
+$card_note = method_code( $card_src, 'public static function handle_note(): void' );
+ck( 'and the note handler takes the person\'s lock before it reads the newest note and adds one, takes no lock of its own, tries a held lock again before it refuses, and keeps the typing when it refuses',
+    array(
+        substr_count( $card_note, 'WPCPM_Enrollments::with_lock(' ),
+        substr_count( $card_note, 'WPCPM_Lock::' ),
+        (int) strpos( $card_note, 'WPCPM_Enrollments::with_lock(' ) < (int) strpos( $card_note, 'self::note_under_lock(' ),
+        substr_count( $card_note, 'usleep(' ),
+        (bool) preg_match( "/wpcpm_person_locked.*?WPCPM_Flash::keep\(.*?self::locked_words\(\)/s", $card_note ),
+    ),
+    array( 1, 0, true, 1, true ) );
+$card_under = method_code( $card_src, 'private static function note_under_lock(' );
+ck( 'and under that lock the record is read again, asked again whether it takes a note, then the same words are asked, then the note is added',
+    array(
+        (int) strpos( $card_under, 'self::fresh(' ) < (int) strpos( $card_under, 'self::takes_no_note(' ),
+        (int) strpos( $card_under, 'self::takes_no_note(' ) < (int) strpos( $card_under, 'self::added_already(' ),
+        (int) strpos( $card_under, 'self::added_already(' ) < (int) strpos( $card_under, 'WPCPM_Person_Notes::add(' ),
+    ),
+    array( true, true, true ) );
 
 /*
  * Every confirm is a `data-wpcpm-confirm` sentence forms.js asks (1.122.6), so nothing under
@@ -692,6 +751,8 @@ $surfaces = array(
 	'includes/class-wpcpm-ui.php'                                        => array( 'administrator-dashboard' ),
 	'includes/class-wpcpm-mail.php'                                      => array( 'admin' ),
 	'includes/modules/class-wpcpm-call-calendar.php'                     => array( 'calendar' ),
+	// The enrollment card's Decide area asks its questions on the Students view's card.
+	'includes/modules/class-wpcpm-enrollment-card.php'                   => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-group-sessions.php'                    => array( 'calendar' ),
 	'includes/modules/class-wpcpm-institution-import-form.php'           => array( 'institution-dashboard' ),
 	'includes/modules/class-wpcpm-institution-invite.php'                => array( 'institution-dashboard' ),
@@ -701,12 +762,16 @@ $surfaces = array(
 	'includes/modules/class-wpcpm-institution-tutors.php'                => array( 'institution-dashboard' ),
 	'includes/modules/class-wpcpm-institutions.php'                      => array( 'admin', 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-mentor-application-queue.php'          => array( 'admin' ),
+	// Make active, on the mentor card's Decide area, asks its question (the Administrator Dashboard's Mentors view).
+	'includes/modules/class-wpcpm-mentor-card.php'                       => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-mentor-notes.php'                      => array( 'mentor-report-card' ),
 	// Confirm under Needs confirming, on the Mentors screen's Sync tab (1.123.58).
 	'includes/modules/class-wpcpm-mentors.php'                           => array( 'admin' ),
 	'includes/modules/class-wpcpm-sponsor-agreement-card.php'            => array( 'sponsor-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-agreement.php'                 => array( 'administrator-dashboard' ),
 	'includes/modules/class-wpcpm-sponsor-application.php'               => array( 'admin', 'administrator-dashboard' ),
+	// Approve this report, a button of the editor's own form on the Institution Dashboard (Scan release 2).
+	'includes/modules/class-wpcpm-semester-report-screen.php'            => array( 'institution-dashboard' ),
 	// Run anyway, on the Mentors and Students screens' Sync tabs (1.123.58).
 	'includes/modules/class-wpcpm-sync-module.php'                       => array( 'admin' ),
 	// Leave is drawn wherever the list or an event's actions are: the Administrator Dashboard's Events

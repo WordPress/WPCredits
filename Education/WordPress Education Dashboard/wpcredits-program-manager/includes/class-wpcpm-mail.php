@@ -661,6 +661,56 @@ class WPCPM_Mail {
 	}
 
 	/**
+	 * Take one account back out of the invitation queue, before the queue sends it: for an account that turned out
+	 * not to be the person's (`WPCPM_People_Accounts`, an account made at an address corrected since).
+	 *
+	 * Under the queue's lock, as every write of the queue is: the queue is read again inside it, the account's ID
+	 * taken out and the others kept in their order, and the option deleted when nobody is left. A queue's lock that
+	 * cannot be taken changes nothing. An invitation the queue has already sent is not called back; this only keeps
+	 * one from being sent.
+	 *
+	 * @param int $user_id User ID.
+	 * @return bool|int True when the account was taken out, false when it was not in the queue, or `QUEUE_BUSY`
+	 *                  when the queue's lock could not be taken, so nothing was written.
+	 */
+	public static function unqueue_invite( $user_id ) {
+		$user_id = (int) $user_id;
+		$taken   = false;
+
+		$took = self::with_queue_lock(
+			static function () use ( $user_id, &$taken ) {
+				$queue = self::queue();
+				$left  = array_values(
+					array_filter(
+						$queue,
+						static function ( $id ) use ( $user_id ) {
+							return $id !== $user_id;
+						}
+					)
+				);
+
+				if ( count( $left ) === count( $queue ) ) {
+					return;
+				}
+
+				if ( array() === $left ) {
+					delete_option( self::QUEUE_OPTION );
+				} else {
+					update_option( self::QUEUE_OPTION, $left, false );
+				}
+
+				$taken = true;
+			}
+		);
+
+		if ( ! $took ) {
+			return self::QUEUE_BUSY;
+		}
+
+		return $taken;
+	}
+
+	/**
 	 * Whether the last queueing found the queue's lock taken, so it queued nothing (the fix wave of
 	 * 1.123.58): read right after `queue_invites()`, whose count alone cannot tell a lock refused from
 	 * accounts already invited, or after `queue_invite()`, whose answer says it too.
@@ -1424,7 +1474,7 @@ class WPCPM_Mail {
 		$next   = $running ? wp_next_scheduled( self::CRON_QUEUE ) : false;
 		$detail = $running ? sprintf(
 			/* translators: 1: how many are left, 2: batch size, 3: human time until the next batch. */
-			__( '%1$d still to go. They go out %2$d at a time, so this finishes on its own - you can leave this page. Next batch %3$s.', 'wpcredits-program-manager' ),
+			__( '%1$d still to go. They go out %2$d at a time, so this finishes on its own. You can leave this page. Next batch %3$s.', 'wpcredits-program-manager' ),
 			$waiting,
 			self::QUEUE_BATCH,
 			$next ? sprintf( /* translators: %s: human time difference. */ __( 'in about %s', 'wpcredits-program-manager' ), human_time_diff( time(), $next ) ) : __( 'shortly', 'wpcredits-program-manager' )

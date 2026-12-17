@@ -44,6 +44,8 @@ To Airtable's Feedback table, chosen as **Feedback table** on `WPCredits Program
 
 Since 1.123.95 the save that finishes **Finishing up** also sets the student's **Status** to *Pending graduation*, as Airtable's own form does: see [[The card of students waiting to graduate]].
 
+Since 1.123.119, once the site keeps the record, the answers are kept on the student's enrollment. A form that could not be saved comes back with its answers.
+
 ### Changing a question
 
 Questions are in the plugin's code: a change needs a developer and a new plugin version.

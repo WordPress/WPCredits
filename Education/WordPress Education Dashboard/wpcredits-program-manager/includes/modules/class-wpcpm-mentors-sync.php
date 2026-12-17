@@ -82,6 +82,9 @@ class WPCPM_Mentors_Sync {
 	 * "Confirmed" as an institution name; a stale map is discarded rather than
 	 * trusted, so the page falls back to "Not set" and asks for a sync instead of
 	 * confidently showing the wrong thing.
+	 *
+	 * Once the site keeps the students' and mentors' record no sync reads the maps from Airtable again, so a version
+	 * raised then makes `lookups()` discard the stored list for good.
 	 */
 	const LOOKUPS_VERSION = 3;
 
@@ -148,10 +151,13 @@ class WPCPM_Mentors_Sync {
 	 * phase boundaries and an estimate in between, which is why the live record
 	 * counts are shown alongside it rather than instead of it.
 	 *
+	 * `record` (Students and mentors off Airtable, release 1) follows `assign` only while `people_shadow` is on and the
+	 * site does not keep the record yet (`site_mode()`): otherwise the list is the seven it always was.
+	 *
 	 * @return array<string, array{label: string, weight: int, steps: int}>
 	 */
 	public static function phases() {
-		return array(
+		$phases = array(
 			'schema'   => array(
 				'label'  => __( 'Reading field descriptions from Airtable', 'wpcredits-program-manager' ),
 				'weight' => 5,
@@ -188,6 +194,28 @@ class WPCPM_Mentors_Sync {
 				'steps'  => 1,
 			),
 		);
+
+		// The students sync's label for its own record phase, one sentence for both. The steps are fewer: the Mentors
+		// table is two pages, where the students' three tables are about forty.
+		if ( self::shadow_on() && ! self::site_mode() ) {
+			$phases['record'] = array(
+				'label'  => __( 'Filling the site\'s record', 'wpcredits-program-manager' ),
+				'weight' => 15,
+				'steps'  => 10,
+			);
+		}
+
+		return $phases;
+	}
+
+	/**
+	 * Whether `people_shadow` is on: each run then fills the site's own record of mentors after its assignments, and
+	 * writes its outputs before it. Read afresh at each call, so a run follows the setting as it changes between ticks.
+	 *
+	 * @return bool
+	 */
+	private static function shadow_on() {
+		return ! empty( WPCPM_Settings::get_value( 'people_shadow', false ) );
 	}
 
 	/**
@@ -387,6 +415,12 @@ class WPCPM_Mentors_Sync {
 	 * Administrator, since a fresh run would read the same short base and stop again.
 	 */
 	public static function cron_daily() {
+		// Once the site keeps the record, and while it is frozen for the move, nothing starts, and a run going ends here
+		// (`meets_site_mode()`, `meets_freeze()`). The schedule stays, so going back needs no rescheduling.
+		if ( self::meets_site_mode() || self::meets_freeze() ) {
+			return;
+		}
+
 		if ( ! WPCPM_Settings::get_value( 'auto_sync' ) ) {
 			return;
 		}
@@ -436,9 +470,19 @@ class WPCPM_Mentors_Sync {
 	 * @param bool $accept         Start the run with its counts accepted (`--accept`), so the count
 	 *                             check lets it take roles whatever it reads. This run's alone.
 	 * @param bool $restart        Start again from the beginning even while a run is going.
-	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted.
+	 * @return true|WP_Error `wpcpm_sync_site_mode` once the site keeps the record, and `wpcpm_people_frozen` while the
+	 *                       record is frozen for the move, each before anything is read or written;
+	 *                       `wpcpm_sync_running` while a run is going and not restarted.
 	 */
 	public static function start( $run_first_tick = false, $accept = false, $restart = false ) {
+		if ( self::site_mode() ) {
+			return new WP_Error( 'wpcpm_sync_site_mode', WPCPM_Students_Sync::site_line() );
+		}
+
+		if ( self::frozen() ) {
+			return new WP_Error( 'wpcpm_people_frozen', WPCPM_People_Freeze::sync_line() );
+		}
+
 		if ( ! $restart && self::is_going() ) {
 			return new WP_Error( 'wpcpm_sync_running', __( 'A sync is already running.', 'wpcredits-program-manager' ) );
 		}
@@ -495,6 +539,14 @@ class WPCPM_Mentors_Sync {
 
 		if ( $accept ) {
 			$state['accepted'] = true;
+		}
+
+		// A run left at its record phase and started over lets go of its fill first (People R1, A17a): its staging,
+		// and the fill's lock when it holds it. A state without `record` (every run with the setting off) asks nothing.
+		$old = get_option( self::OPT_STATE );
+
+		if ( is_array( $old ) && isset( $old['record'] ) ) {
+			self::let_go_of_fill( $old );
 		}
 
 		update_option( self::OPT_STATE, $state, false );
@@ -554,9 +606,17 @@ class WPCPM_Mentors_Sync {
 	 * read (1.123.58). The acceptance is the run's, written on its state, so the next run is checked
 	 * again. The stop's error goes, and the tick that carries the run on is booked.
 	 *
-	 * @return bool False when no stopped run was there to accept.
+	 * Once the site keeps the record, and while it is frozen for the move, it answers false and writes nothing: a
+	 * stopped run is not running, and once its guard was cleared it would read as running with no tick to move it,
+	 * holding the switch's guard for good.
+	 *
+	 * @return bool False when no stopped run was there to accept, or the site keeps the record, or it is frozen.
 	 */
 	public static function accept() {
+		if ( self::site_mode() || self::frozen() ) {
+			return false;
+		}
+
 		$state = get_option( self::OPT_STATE );
 
 		if ( ! is_array( $state ) || empty( $state['guard'] ) ) {
@@ -619,17 +679,21 @@ class WPCPM_Mentors_Sync {
 		$stats   = isset( $state['stats'] ) && is_array( $state['stats'] ) ? $state['stats'] : self::empty_stats();
 		$running = self::is_running();
 
-		$order   = array_keys( $phases );
-		$index   = array_search( $phase, $order, true );
-		$index   = ( false === $index ) ? 0 : (int) $index;
+		$order = array_keys( $phases );
+		// A run left at `record` once `people_shadow` was turned off ends at its next tick: until then it shows as the
+		// last listed phase, finishing (`percent()` gives it 99), not as the first at nothing.
+		$shown = ( 'record' === $phase && ! isset( $phases[ $phase ] ) ) ? (string) end( $order ) : $phase;
+		$index = array_search( $shown, $order, true );
+		$index = ( false === $index ) ? 0 : (int) $index;
+
 		$started = isset( $state['started'] ) ? (int) $state['started'] : 0;
 		$touched = isset( $state['touched'] ) ? (int) $state['touched'] : $started;
 
 		return array(
 			'running'    => $running,
 			'phase'      => $phase,
-			'label'      => isset( $phases[ $phase ]['label'] ) ? $phases[ $phase ]['label'] . '…' : '',
-			'detail'     => self::phase_detail( $phase, $stats ),
+			'label'      => isset( $phases[ $shown ]['label'] ) ? $phases[ $shown ]['label'] . '…' : '',
+			'detail'     => self::phase_detail( $shown, $stats, $state ),
 			'percent'    => self::percent( $state ),
 			'step'       => $running ? $index + 1 : count( $order ),
 			'step_total' => count( $order ),
@@ -639,7 +703,8 @@ class WPCPM_Mentors_Sync {
 			'elapsed'    => $started ? max( 0, time() - $started ) : 0,
 			'idle'       => $touched ? max( 0, time() - $touched ) : 0,
 			'error'      => (string) get_option( self::OPT_ERROR, '' ),
-			'stalled'    => $running && $touched && ( time() - $touched ) > self::LOCK_TIMEOUT,
+			// A run at record whose slice holds the tick lock, or whose fill waits, is not stalled (item 161).
+			'stalled'    => $running && $touched && ( time() - $touched ) > self::LOCK_TIMEOUT && ! self::record_going( $state ),
 			// A run the count check stopped (1.123.58): both counts and the stop's sentence, for the
 			// Sync tab and the command line.
 			'stopped'    => self::is_stopped(),
@@ -654,6 +719,11 @@ class WPCPM_Mentors_Sync {
 	 * slices done against `steps`, and capped below the boundary so the bar never
 	 * claims a phase is finished before it is.
 	 *
+	 * Out of the weights of the phases `phases()` lists at this moment: with `people_shadow` off they add up to
+	 * 100, so the percent is the sum itself, as it always was; with it on, `record` adds its weight, and the bar
+	 * reaches 99 only at the end of `record`. A run left at `record` once the setting was turned off is
+	 * finishing: 99.
+	 *
 	 * @param array $state Sync state.
 	 * @return int 0-100.
 	 */
@@ -667,10 +737,11 @@ class WPCPM_Mentors_Sync {
 		$phases = self::phases();
 
 		if ( ! isset( $phases[ $phase ] ) ) {
-			return 0;
+			return 'record' === $phase ? 99 : 0;
 		}
 
-		$done = 0;
+		$total = max( 1, array_sum( array_column( $phases, 'weight' ) ) );
+		$done  = 0;
 		foreach ( $phases as $slug => $config ) {
 			if ( $slug === $phase ) {
 				break;
@@ -682,7 +753,7 @@ class WPCPM_Mentors_Sync {
 		$complete = isset( $state['steps'][ $phase ] ) ? (int) $state['steps'][ $phase ] : 0;
 		$fraction = min( 0.9, $complete / $steps );
 
-		return (int) min( 99, round( $done + ( $phases[ $phase ]['weight'] * $fraction ) ) );
+		return (int) min( 99, round( ( $done + ( $phases[ $phase ]['weight'] * $fraction ) ) * 100 / $total ) );
 	}
 
 	/**
@@ -690,9 +761,10 @@ class WPCPM_Mentors_Sync {
 	 *
 	 * @param string $phase Current phase.
 	 * @param array  $stats Running statistics.
+	 * @param array  $state The run's state, for the record phase's progress (`$state['record']`).
 	 * @return string
 	 */
-	private static function phase_detail( $phase, array $stats ) {
+	private static function phase_detail( $phase, array $stats, array $state = array() ) {
 		$get = static function ( $key ) use ( $stats ) {
 			return isset( $stats[ $key ] ) ? (int) $stats[ $key ] : 0;
 		};
@@ -741,6 +813,36 @@ class WPCPM_Mentors_Sync {
 					number_format_i18n( $get( 'assigned' ) ),
 					number_format_i18n( $get( 'mentors_with_students' ) )
 				);
+
+			case 'record':
+				$fill = isset( $state['record'] ) && is_array( $state['record'] ) ? $state['record'] : array();
+				$step = isset( $fill['step'] ) ? (string) $fill['step'] : '';
+
+				if ( 'read' === $step ) {
+					$names = array(
+						'mentors' => __( 'Mentors', 'wpcredits-program-manager' ),
+					);
+					$table = isset( $fill['table'] ) ? (string) $fill['table'] : '';
+
+					return sprintf(
+						/* translators: 1: the Airtable table being read, 2: the page number. */
+						__( 'Reading %1$s, page %2$s', 'wpcredits-program-manager' ),
+						isset( $names[ $table ] ) ? $names[ $table ] : $table,
+						number_format_i18n( ( isset( $fill['page'] ) ? (int) $fill['page'] : 0 ) + 1 )
+					);
+				}
+
+				if ( 'apply' === $step ) {
+					$counts = isset( $fill['counts'] ) && is_array( $fill['counts'] ) ? $fill['counts'] : array();
+
+					return sprintf(
+						/* translators: %s: how many records the fill has written so far. */
+						__( 'Writing the record: %s written', 'wpcredits-program-manager' ),
+						number_format_i18n( ( isset( $counts['written'] ) ? (int) $counts['written'] : 0 ) + ( isset( $counts['mentors_written'] ) ? (int) $counts['mentors_written'] : 0 ) )
+					);
+				}
+
+				return '';
 		}
 
 		return '';
@@ -750,12 +852,119 @@ class WPCPM_Mentors_Sync {
 	 * Abandon a stuck run.
 	 */
 	public static function cancel() {
+		$state = get_option( self::OPT_STATE );
+
 		// The deliberate end of the run, so its last error goes with it: left, a stop's sentence would
 		// still ask for Run anyway with no run to press it on (1.123.58).
 		delete_option( self::OPT_STATE );
 		delete_option( self::OPT_ERROR );
 		delete_option( self::OPT_LOCK );
 		wp_clear_scheduled_hook( self::CRON_TICK );
+
+		// A run canceled in its record phase leaves no staged page or plan behind, and lets go of the fill's lock when
+		// it holds it (People R1, A17a). A state without `record` asks nothing.
+		if ( is_array( $state ) && isset( $state['record'] ) ) {
+			self::let_go_of_fill( $state );
+		}
+	}
+
+	/**
+	 * Whether the students' and mentors' record is frozen for the move (`WPCPM_People_Freeze`): nothing of a run reads
+	 * or writes while it is. False when the freeze is not loaded, for the suites that load this file on its own.
+	 *
+	 * @return bool
+	 */
+	private static function frozen() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
+	}
+
+	/**
+	 * `frozen()`, read from the freeze's row itself (`WPCPM_People_Freeze::holds_fresh()`): a cron request runs several
+	 * events in a row, and one that read "not frozen" before the freeze began would otherwise go on being told so. Asked
+	 * where a run begins a tick or writes its outputs.
+	 *
+	 * @return bool
+	 */
+	private static function frozen_fresh() {
+		return class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh();
+	}
+
+	/**
+	 * Asked at the top of the tick and the daily start, as `WPCPM_Students_Sync` asks it: while the record is frozen, a
+	 * run that is going ends itself as a cancel ends it, so a run that started in the moment the freeze was written is
+	 * not left "running" for good. A run the count check stopped is left as it is: it is not running, and it waits for
+	 * an Administrator after the move.
+	 *
+	 * Asked afresh, from the freeze's row. After a lift behind a request that had read "frozen", the start that follows
+	 * in that request still reads the request's copy (`frozen()`), and waits for the next event.
+	 *
+	 * @return bool Whether the record is frozen, so the caller does nothing more.
+	 */
+	private static function meets_freeze() {
+		if ( ! self::frozen_fresh() ) {
+			return false;
+		}
+
+		if ( self::is_running() ) {
+			self::cancel();
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`, release 2), as
+	 * `WPCPM_Students_Sync::site_mode()` asks it: no entry of a run then reads Airtable. False when the reader is not
+	 * loaded, for the suites that load this file on its own.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * Asked at the top of the tick and the daily start, before the freeze, in the freeze's manner: once the site keeps
+	 * the record a run that is going ends itself as a cancel ends it, and a run the count check stopped is left as it
+	 * is, for the way back.
+	 *
+	 * @return bool Whether the site keeps the record, so the caller does nothing more.
+	 */
+	private static function meets_site_mode() {
+		if ( ! self::site_mode() ) {
+			return false;
+		}
+
+		if ( self::is_running() ) {
+			self::cancel();
+		}
+
+		return true;
+	}
+
+	/**
+	 * The end of a run's fill that never reached its own end (canceled, started over, or `people_shadow` turned off at
+	 * `record`): the mentors' staging cleared, and the fill's lock let go when the run's state holds its token.
+	 * `WPCPM_Lock::release()` deletes only the row that still holds that token, so it never frees another fill's lock.
+	 * Nothing when the fill is not loaded. The students' staging is the students sync's, and is never touched here.
+	 *
+	 * Such a fill gets no run row: being canceled, started over or switched off is not an outcome of the fill, and the
+	 * Watch card reads the fill's own ends only.
+	 *
+	 * @param array $state The run's state.
+	 */
+	private static function let_go_of_fill( array $state ) {
+		if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
+			return;
+		}
+
+		WPCPM_People_Fill::clear_stage( 'mentors' );
+
+		$token = isset( $state['record']['lock'] ) && is_string( $state['record']['lock'] ) ? $state['record']['lock'] : '';
+
+		if ( '' !== $token ) {
+			WPCPM_Lock::release( WPCPM_People_Fill::LOCK, $token );
+		}
 	}
 
 	/**
@@ -798,6 +1007,69 @@ class WPCPM_Mentors_Sync {
 	}
 
 	/**
+	 * Hold the tick lock through a record slice (section 11, item 161), as `WPCPM_Students_Sync` holds its own: for
+	 * the fill's closing time and one `LOCK_TIMEOUT` more, and the run's `touched` stored, so the run reads as moving.
+	 * Asked only at the record phase, so a run with `people_shadow` off makes the lock statements it made.
+	 *
+	 * @param array $state Sync state, by reference.
+	 * @return bool Whether this tick still holds the lock.
+	 */
+	private static function hold_lock_for_record( array &$state ) {
+		// The fill's closing time; a fill that names none (a suite's stand-in) holds the lock its ordinary time.
+		$ttl = self::LOCK_TIMEOUT + ( defined( 'WPCPM_People_Fill::CLOSE_TTL' ) ? (int) constant( 'WPCPM_People_Fill::CLOSE_TTL' ) : 0 );
+
+		self::$lock_token = (string) WPCPM_Lock::extend( self::OPT_LOCK, self::$lock_token, $ttl );
+
+		if ( '' === self::$lock_token ) {
+			return false;
+		}
+
+		$state['touched'] = time();
+
+		update_option( self::OPT_STATE, $state, false );
+
+		return true;
+	}
+
+	/**
+	 * After a record slice whose tick lost its lock (section 11, item 160): when the state stored holds no record phase
+	 * any more (the run canceled, or started over as a new run), the slice's own fill is let go of, the mentors'
+	 * staging cleared and the fill's lock it holds released. A run still at record (another tick of it took the lock)
+	 * keeps its staging.
+	 *
+	 * @param array $state The state of the slice that lost its lock.
+	 */
+	private static function let_go_of_lost_record( array $state ) {
+		$now = get_option( self::OPT_STATE );
+
+		if ( is_array( $now ) && isset( $now['phase'] ) && 'record' === $now['phase'] ) {
+			return;
+		}
+
+		self::let_go_of_fill( $state );
+	}
+
+	/**
+	 * Whether a run at its record phase is going though its `touched` is old (section 11, item 161): its tick lock is
+	 * live (a record slice holds it for the closing time) or its fill waits. Only a state at `record` is asked, so a
+	 * run with `people_shadow` off reads no lock.
+	 *
+	 * @param array $state Sync state.
+	 * @return bool
+	 */
+	private static function record_going( array $state ) {
+		if ( ! isset( $state['phase'] ) || 'record' !== $state['phase'] ) {
+			return false;
+		}
+
+		if ( (int) WPCPM_Lock::until( self::OPT_LOCK ) > time() ) {
+			return true;
+		}
+
+		return class_exists( 'WPCPM_People_Fill' ) && WPCPM_People_Fill::waiting( $state ) > 0;
+	}
+
+	/**
 	 * Release the tick lock: only the row this tick took, so a tick whose lock ran out and was taken
 	 * over never lets go of its successor's.
 	 */
@@ -814,6 +1086,12 @@ class WPCPM_Mentors_Sync {
 	 * @return void
 	 */
 	public static function run_tick( $budget = null ) {
+		// Once the site keeps the record, and while it is frozen, no slice runs, and a run going ends here
+		// (`meets_site_mode()`, `meets_freeze()`).
+		if ( self::meets_site_mode() || self::meets_freeze() ) {
+			return;
+		}
+
 		$state = get_option( self::OPT_STATE );
 
 		// A run the count check stopped waits for Run anyway, Sync now or Cancel, untouched.
@@ -855,6 +1133,15 @@ class WPCPM_Mentors_Sync {
 				case 'assign':
 					$result = self::phase_assign( $state );
 					break;
+				case 'record':
+					// Section 11, item 161: a record slice holds the tick lock for the closing time, the run's touched
+					// stored first, so no start reads the run as stalled while the slice runs.
+					if ( ! self::hold_lock_for_record( $state ) ) {
+						return;
+					}
+
+					$result = self::phase_record( $state, $airtable, $deadline );
+					break;
 				default:
 					$state['phase'] = 'done';
 					$result         = true;
@@ -866,6 +1153,12 @@ class WPCPM_Mentors_Sync {
 			// or lost under a long read, stops at once, since another tick holds the run now and a state
 			// written here would be written over its work.
 			if ( ! self::hold_lock() ) {
+				// Section 11, item 160: a record slice in flight when the run was canceled or started over staged
+				// after the staging was cleared; with no record phase stored any more, nobody else clears it.
+				if ( 'record' === $phase_before ) {
+					self::let_go_of_lost_record( $state );
+				}
+
 				return;
 			}
 
@@ -911,6 +1204,20 @@ class WPCPM_Mentors_Sync {
 			}
 
 			update_option( self::OPT_STATE, $state, false );
+
+			// A fill waiting out a refused read (People R1, A17a): the tick ends, its state stored, and the next is
+			// scheduled for the time the fill resumes. The fill's wait is its own: no error, no notice.
+			$wait = 'record' === $state['phase'] && class_exists( 'WPCPM_People_Fill' ) ? WPCPM_People_Fill::waiting( $state ) : 0;
+
+			if ( $wait > 0 ) {
+				self::release_lock();
+
+				if ( ! wp_next_scheduled( self::CRON_TICK ) ) {
+					wp_schedule_single_event( $wait, self::CRON_TICK );
+				}
+
+				return;
+			}
 		}
 
 		self::release_lock();
@@ -926,6 +1233,40 @@ class WPCPM_Mentors_Sync {
 		if ( ! wp_next_scheduled( self::CRON_TICK ) ) {
 			wp_schedule_single_event( time() + 30, self::CRON_TICK );
 		}
+	}
+
+	/**
+	 * The record phase (People R1, A17a): with `people_shadow` on, one slice of the fill of the site's mentor records,
+	 * `WPCPM_People_Fill::tick()` for the group `mentors`, its progress in `$state['record']`; the run's outputs were
+	 * written at the end of assign, after every mentor's list and the assignment emails, so nothing of the sync waits
+	 * for the fill.
+	 *
+	 * The phase is `done` once the fill says it is over (`$state['record']['step']` is `done`) or the tick answers
+	 * false (another fill held its lock: the fill wrote a skipped run row). The fill's failure stays the fill's: the
+	 * tick never answers a `WP_Error`, so this phase never writes `OPT_ERROR` for it. With the setting turned off at
+	 * `record`, the fill's staging is cleared, its lock let go when the run holds it, and the run ends.
+	 *
+	 * @param array          $state    Sync state, by reference.
+	 * @param WPCPM_Airtable $airtable Client.
+	 * @param float          $deadline The tick's deadline, a `microtime( true )`.
+	 * @return true
+	 */
+	private static function phase_record( array &$state, WPCPM_Airtable $airtable, $deadline ) {
+		if ( ! self::shadow_on() || ! class_exists( 'WPCPM_People_Fill' ) ) {
+			self::let_go_of_fill( $state );
+
+			$state['phase'] = 'done';
+
+			return true;
+		}
+
+		$going = WPCPM_People_Fill::tick( 'mentors', $state, $airtable, $deadline );
+
+		if ( ! $going || ( isset( $state['record']['step'] ) && 'done' === $state['record']['step'] ) ) {
+			$state['phase'] = 'done';
+		}
+
+		return true;
 	}
 
 	/**
@@ -1901,6 +2242,21 @@ class WPCPM_Mentors_Sync {
 				continue;
 			}
 
+			// A mentor changed on the site after the move, stamped by the way back, is kept whole until its stamp is
+			// cleared: its active flag, its list of students and its role stay, and one notice names it, by its login.
+			// No count is added to the report. When the switch's class is not loaded, no account is kept.
+			if ( class_exists( 'WPCPM_People_Switch' ) && '' !== (string) get_user_meta( $user_id, WPCPM_People_Switch::META_KEPT, true ) ) {
+				$kept_user = new WP_User( $user_id );
+
+				$state['notices'][] = sprintf(
+					/* translators: %s: the account's login. */
+					__( '"%s" kept: changed on the site after the move.', 'wpcredits-program-manager' ),
+					'' !== (string) $kept_user->user_login ? (string) $kept_user->user_login : (string) $user_id
+				);
+
+				continue;
+			}
+
 			update_user_meta( $user_id, self::META_ACTIVE, 0 );
 			// Their student list is no longer theirs to see.
 			delete_user_meta( $user_id, self::META_MENTEES );
@@ -2032,6 +2388,10 @@ class WPCPM_Mentors_Sync {
 
 			$state['reports'][] = $row;
 
+			// The report row's own institution record, beside the row and not on it, for the assign
+			// step's comparison only: the row is what a mentor's list stores.
+			$state['report_schools'][ $row['record_id'] ] = self::first_link( isset( $cells[ $fields['report_instituton'] ] ) ? $cells[ $fields['report_instituton'] ] : array() );
+
 			if ( $row['is_past'] ) {
 				++$state['stats']['past_seen'];
 			} else {
@@ -2075,6 +2435,7 @@ class WPCPM_Mentors_Sync {
 					$fields['student_tutors'],
 					$fields['student_study'],
 					$fields['student_access'],
+					$fields['student_institution'],
 				),
 				'offset' => $state['offset'],
 			)
@@ -2120,6 +2481,8 @@ class WPCPM_Mentors_Sync {
 			if ( '' !== $access ) {
 				$state['access'][ $email ] = $access;
 			}
+
+			$state['schools'][ $email ][ self::first_link( isset( $cells[ $fields['student_institution'] ] ) ? $cells[ $fields['student_institution'] ] : array() ) ] = true;
 		}
 
 		$state['offset'] = $page['offset'];
@@ -2133,25 +2496,98 @@ class WPCPM_Mentors_Sync {
 	}
 
 	/**
+	 * The first record ID of a link cell, or ''.
+	 *
+	 * @param mixed $value The cell.
+	 * @return string
+	 */
+	private static function first_link( $value ) {
+		$ids = WPCPM_Airtable::link_ids( $value );
+
+		return ( ! empty( $ids ) && self::is_record_id( $ids[0] ) ) ? trim( (string) $ids[0] ) : '';
+	}
+
+	/**
+	 * Whether a report row's address is one the students sync files as a conflict
+	 * (`WPCPM_Students_Sync::join_students_rows()`): its Students rows name more than one institution
+	 * between them, or name one, and the report row names another.
+	 *
+	 * Read from two email- and record-keyed maps the read steps fill as they go: `schools`, the
+	 * institutions an address's Students rows name ('' for a row naming none), and `report_schools`,
+	 * each report row's own. A run that began before they were kept has neither, and nothing reads as
+	 * a conflict.
+	 *
+	 * @param array $state Sync state.
+	 * @param array $row   A report row.
+	 * @return bool
+	 */
+	private static function schools_conflict( array $state, array $row ) {
+		$key = isset( $row['email_key'] ) ? (string) $row['email_key'] : '';
+
+		if ( '' === $key || ! isset( $state['schools'][ $key ] ) || ! is_array( $state['schools'][ $key ] ) ) {
+			return false;
+		}
+
+		$schools = array_map( 'strval', array_keys( $state['schools'][ $key ] ) );
+
+		if ( count( $schools ) > 1 ) {
+			return true;
+		}
+
+		$id     = isset( $row['record_id'] ) ? (string) $row['record_id'] : '';
+		$report = isset( $state['report_schools'][ $id ] ) ? (string) $state['report_schools'][ $id ] : '';
+
+		return self::is_record_id( $schools[0] ) && self::is_record_id( $report ) && $schools[0] !== $report;
+	}
+
+	/**
 	 * Phase 5 - group the reports by mentor and write them to user meta.
+	 *
+	 * **With `people_shadow` on, the run's outputs are written here, before the record phase** (`write_outputs()`,
+	 * People R1, A17a): after every mentor's list, its counts and its time, after `WPCPM_Mentor_Assigned::run()` and
+	 * after the notices its answer adds, so neither the lists nor the assignment emails nor the report wait for the
+	 * fill. The slice that does the step then marks them due (`outputs_at`, the moment they are stamped with) and ends;
+	 * the slice after it writes them, marks them written (`outputs`) and moves the run to `record`. Two slices, so a
+	 * tick that dies on the way never writes the lists or asks for the emails again to reach them: resumed with the
+	 * mark due and not written, the run writes them all again from the state as stored, with the same moment, so each
+	 * is written with the value it had. Once written, `finish()` leaves them. With the setting off the step ends at
+	 * `done` and `finish()` writes them, as it always did.
 	 *
 	 * @param array $state Sync state, by reference.
 	 * @return true
 	 */
 	private static function phase_assign( array &$state ) {
+		// The outputs the step marked due: written now, whether the setting is still on or not.
+		if ( ! empty( $state['outputs_at'] ) ) {
+			// Refused while the record is frozen: the run was ended, its lock let go, so the tick stops at its next hold
+			// of the lock and writes nothing.
+			if ( ! self::write_outputs( $state ) ) {
+				return true;
+			}
+
+			$state['phase'] = self::shadow_on() ? 'record' : 'done';
+
+			return true;
+		}
+
 		$by_mentor = array();
 
 		foreach ( (array) $state['reports'] as $row ) {
-			if ( isset( $state['study'][ $row['email_key'] ] ) ) {
-				$row['field_of_study'] = $state['study'][ $row['email_key'] ];
-			}
+			// An address whose Students side and report row name different schools, or whose Students
+			// rows disagree with each other, is not this student's for sure: none of the three is copied,
+			// and the mentee row has them empty, as for a student with no Students row.
+			if ( ! self::schools_conflict( $state, $row ) ) {
+				if ( isset( $state['study'][ $row['email_key'] ] ) ) {
+					$row['field_of_study'] = $state['study'][ $row['email_key'] ];
+				}
 
-			if ( isset( $state['access'][ $row['email_key'] ] ) ) {
-				$row['accessibility'] = $state['access'][ $row['email_key'] ];
-			}
+				if ( isset( $state['access'][ $row['email_key'] ] ) ) {
+					$row['accessibility'] = $state['access'][ $row['email_key'] ];
+				}
 
-			if ( isset( $state['tutors'][ $row['email_key'] ] ) ) {
-				$row['tutor'] = $state['tutors'][ $row['email_key'] ];
+				if ( isset( $state['tutors'][ $row['email_key'] ] ) ) {
+					$row['tutor'] = $state['tutors'][ $row['email_key'] ];
+				}
 			}
 
 			$mentor_ids = $row['mentor_ids'];
@@ -2280,6 +2716,12 @@ class WPCPM_Mentors_Sync {
 			}
 		}
 
+		if ( self::shadow_on() ) {
+			$state['outputs_at'] = time();
+
+			return true;
+		}
+
 		$state['phase'] = 'done';
 
 		return true;
@@ -2323,25 +2765,73 @@ class WPCPM_Mentors_Sync {
 	}
 
 	/**
-	 * Store the run summary and clear the working state.
+	 * End the run: its outputs written, unless the end of assign wrote them already (`people_shadow` on,
+	 * `$state['outputs']`), then the working state cleared.
 	 *
 	 * @param array $state Final state.
 	 */
 	private static function finish( array $state ) {
+		// A run the freeze or the site mode ended at its outputs has nothing left to clear.
+		if ( empty( $state['outputs'] ) && ! self::write_outputs( $state ) ) {
+			return;
+		}
+
+		delete_option( self::OPT_STATE );
+		wp_clear_scheduled_hook( self::CRON_TICK );
+	}
+
+	/**
+	 * Write what a run leaves for everyone else to read: the run summary, the cleared last error and the last-run
+	 * time. Once per run, whichever reaches it first: the end of assign with `people_shadow` on, else `finish()`.
+	 * `$state['outputs']` marks that it ran, and is all it changes on the state: the rest is read from a copy, so a
+	 * run resumed before its state was stored writes them again from the same state. The summary's end and the
+	 * last-run time are the moment the outputs were marked due (`outputs_at`) where the end of assign marked one, else
+	 * the clock read at each write, as they always were.
+	 *
+	 * **Why the mark is stored a slice before the writes** (`phase_assign()`): a run that dies between the mark and
+	 * the writes, or in the middle of them, is resumed with the mark and no `outputs`, so it writes them once more,
+	 * whole, with the mark's moment and from the state as stored, which gives every output the value it had; and it
+	 * never writes the lists or asks for the assignment emails a second time to reach them.
+	 *
+	 * **While the record is frozen, or once the site keeps it, they are not written**: a run that reaches them then
+	 * started past the check at the top of its entries, and it ends itself here as a cancel ends it.
+	 *
+	 * @param array $state Sync state, by reference.
+	 * @return bool False when the record is frozen or the site keeps it, and the run was ended with nothing written.
+	 */
+	private static function write_outputs( array &$state ) {
+		if ( self::site_mode() || self::frozen_fresh() ) {
+			self::cancel();
+
+			return false;
+		}
+
+		self::write_outputs_of( $state, ! empty( $state['outputs_at'] ) ? (int) $state['outputs_at'] : null );
+
+		$state['outputs'] = true;
+
+		return true;
+	}
+
+	/**
+	 * The writes of `write_outputs()`, as `finish()` made them before they moved.
+	 *
+	 * @param array    $state A copy of the state.
+	 * @param int|null $now   The moment the summary ends and the run was last run; null reads the clock at each.
+	 */
+	private static function write_outputs_of( array $state, $now ) {
 		$report = array(
 			'stats'    => isset( $state['stats'] ) ? $state['stats'] : self::empty_stats(),
 			'notices'  => isset( $state['notices'] ) ? array_slice( (array) $state['notices'], 0, 100 ) : array(),
 			'started'  => isset( $state['started'] ) ? (int) $state['started'] : 0,
-			'finished' => time(),
+			'finished' => null === $now ? time() : $now,
 		);
 
 		update_option( self::OPT_REPORT, $report, false );
 		// A run that got here got past whatever refusal it waited out on the way: the report's notice
 		// says so, and the last error is for a run that stopped (1.123.58).
 		delete_option( self::OPT_ERROR );
-		update_option( self::OPT_LAST, time(), false );
-		delete_option( self::OPT_STATE );
-		wp_clear_scheduled_hook( self::CRON_TICK );
+		update_option( self::OPT_LAST, null === $now ? time() : $now, false );
 	}
 
 	/**

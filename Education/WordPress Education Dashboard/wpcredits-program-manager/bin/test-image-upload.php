@@ -70,9 +70,11 @@ function wp_get_image_editor( $path ) { return $GLOBALS['no_editor'] ? new WP_Er
 
 require_once __DIR__ . '/../includes/class-wpcpm-image-upload.php';
 
-$fail = 0;
+$fail   = 0;
+$checks = 0;
 function ck( $label, $actual, $expected ) {
-	global $fail;
+	global $fail, $checks;
+	++$checks;
 	if ( $actual === $expected ) { echo "ok   $label\n"; return; }
 	++$fail;
 	echo "FAIL $label\n  expected: " . var_export( $expected, true ) . "\n  actual:   " . var_export( $actual, true ) . "\n";
@@ -119,6 +121,26 @@ $narrow = WPCPM_Image_Upload::accept( png( 250, 100 ), array( 'min_width' => 300
 ck( 'the refusal names the width the caller asked for, not the base floor', is_wp_error( $narrow ) ? array( false !== strpos( $narrow->get_error_message(), '300 pixels' ), false !== strpos( $narrow->get_error_message(), '200 pixels' ) ) : $narrow, array( true, false ) );
 ck( 'a floor below the base one cannot widen what is accepted', code( WPCPM_Image_Upload::accept( png( 150, 100 ), array( 'min_width' => 100 ) ) ), 'wpcpm_image_dimensions' );
 ck( 'a side past 4000px', code( WPCPM_Image_Upload::accept( png( 4001, 100 ) ) ), 'wpcpm_image_dimensions' );
+// Two optional rules for an archive copy (Students and mentors off Airtable, A18's follow-up): a longer side
+// (`max_side`) and a ceiling on the pixels in all (`max_pixels`). Neither is asked for by any live upload, so
+// each caller before them keeps MAX_SIDE and no pixel ceiling.
+ck( 'a student\'s live upload of 4001px, with the report form\'s own rules, is still refused', code( WPCPM_Image_Upload::accept( png( 4001, 300 ), array( 'name' => 'shot.png', 'max_kb' => 4096 ) ) ), 'wpcpm_image_dimensions' );
+ck( 'a tall side of 4001px is refused too, by default', code( WPCPM_Image_Upload::accept( png( 300, 4001 ) ) ), 'wpcpm_image_dimensions' );
+ck( 'asked for a longer side of 8000, a 1440 by 6000 page is accepted', code( WPCPM_Image_Upload::accept( png( 1440, 6000 ), array( 'max_side' => 8000, 'max_kb' => 10240 ) ) ), 'accepted' );
+ck( 'and a side past it is refused as before', code( WPCPM_Image_Upload::accept( png( 8001, 300 ), array( 'max_side' => 8000, 'max_kb' => 10240 ) ) ), 'wpcpm_image_dimensions' );
+$long = WPCPM_Image_Upload::accept( png( 8001, 300 ), array( 'max_side' => 8000, 'max_kb' => 10240 ) );
+ck( 'the refusal names the longest side the caller asked for', is_wp_error( $long ) && false !== strpos( $long->get_error_message(), '8000 pixels' ), true );
+$wpcpm_saves = count( $GLOBALS['editor_calls'] );
+ck( 'a ceiling on the pixels refuses a picture past it, before any re-save', array( code( WPCPM_Image_Upload::accept( png( 2000, 2000 ), array( 'max_pixels' => 3999999, 'max_kb' => 10240 ) ) ), count( $GLOBALS['editor_calls'] ) - $wpcpm_saves ), array( 'wpcpm_image_pixels', 0 ) );
+ck( 'one at the ceiling is accepted', code( WPCPM_Image_Upload::accept( png( 2000, 2000 ), array( 'max_pixels' => 4000000, 'max_kb' => 10240 ) ) ), 'accepted' );
+ck( 'with no ceiling asked for, none applies', code( WPCPM_Image_Upload::accept( png( 3000, 3000 ), array( 'max_kb' => 10240 ) ) ), 'accepted' );
+// The copies the accepted ones left are this block's to remove, and the editor's log starts again for the checks below.
+foreach ( (array) glob( get_temp_dir() . 'wpcpm-image-*' ) as $wpcpm_copy ) {
+	if ( is_file( $wpcpm_copy ) ) {
+		unlink( $wpcpm_copy );
+	}
+}
+$GLOBALS['editor_calls'] = array();
 ck( 'over the size ceiling', code( WPCPM_Image_Upload::accept( png( 1500, 1500 ), array( 'max_kb' => 1 ) ) ), 'wpcpm_image_size' );
 $GLOBALS['no_editor'] = true;
 ck( 'no editor on the host is a refusal, never a raw copy', code( WPCPM_Image_Upload::accept( png( 300, 100 ) ) ), 'wpcpm_image_editor' );
@@ -203,5 +225,5 @@ ck( 'no em or en dash', preg_match( '/\x{2013}|\x{2014}/u', $src ), 0 );
 ck( 'wp_handle_upload() is never trusted here', strpos( $src, 'wp_handle_upload' ), false );
 ck( 'SVG is named nowhere as a type it takes', strpos( $src, "'image/svg+xml' =>" ), false );
 
-printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', 45 );
+printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

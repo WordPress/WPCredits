@@ -71,7 +71,7 @@
 
 - Until the address is confirmed, **Select**, **Ask for more information** and **Decline** are refused, because each emails the applicant. **Second opinion** and **Mark as spam** still work.
 - An application marked **acknowledgement not sent** never had the link. Press **Send the acknowledgement** on it; for one filed as spam, **Put back in the queue** sends it.
-- The resend counts against the day's limit on acknowledgements. When it is reached, the notice says "Nothing was sent. The day's limit on acknowledgements is reached..."; try again the next day.
+- The resend has its own allowance, 50 a day shared between Administrators, apart from the form's. When it is used, the notice says "Nothing was sent. Administrators can send the confirmation link again 50 times a day between them, and today's are used. Try again tomorrow."
 
 ### The course is completed: make the applicant a mentor
 
@@ -98,6 +98,7 @@
 - **The course is completed** shows only while **Make mentors from applications** is on. While it is off, the application says "Make mentors from applications is off in Settings: this applicant waits." Switching it on is for the person who runs the site.
 - A selected applicant who drops out: press **Withdraw** with a note of what they wrote. The application moves to **Lapsed** and nothing is sent.
 - A selected application moves to **Lapsed** by itself once the days in **Selected applications lapse after (days)**, 90 by default, have passed since it was selected. The daily run counts the days only and does not look at the course.
+- Since 1.123.119, once the site keeps the record, the mentor's record is made on the site, and no Airtable row is written. While the record is frozen for the move nobody is made a mentor, and the application stays selected. An application that `wp wpcredits people_import` brought over shows in the **Selected (course pending)** view from the switch, and its days are counted from the switch.
 
 ### The Mentor Status Checker: check, then promote
 
@@ -121,6 +122,7 @@
 - **Run check and promote to Active** checks and promotes in one go, after one question. Its last word is the status chosen under **Promote them to**, at the top of this screen. Use it only when you do not need to read the report first.
 - While **Make mentors from applications** is off, an applicant whose course shows reads **Waiting** and is not promoted.
 - The daily check and the Slack webhook are set in the settings at the top of `WPCredits Program > Tools > Mentor Status Checker`: see [[Mentor Status Checker]].
+- Since 1.123.119, once the site keeps the record, an applicant selected on the site is made a mentor on the site, as under *The course is completed: make the applicant a mentor*. While the record is frozen for the move a run that applies is refused with the freeze's line.
 
 ### A held invitation, and an Airtable row that was refused
 
@@ -232,6 +234,24 @@ To write a refused Airtable row:
 - Only Administrators see **Viewing as mentor**.
 - Which students a mentor has is set in Airtable, not on this page.
 - "No students are assigned to you right now..." means the mentors sync found no students for this mentor in Airtable.
+- Since 1.123.119, once the site keeps the record, a mentor's students are set on the enrollment card or the mentor card. That is also how a student moves to another mentor. A mentor is emailed when they are set on a student on the site: one email for each mentor, about a minute later, listing all their new students, and at most 25 mentors in a UTC day. The rest are told the next day.
+
+### Open a mentor's card
+
+Since 1.123.119.
+
+*When:* you want a mentor's record, students and history in one place.
+
+1. Open `Administrator Dashboard > Mentors`.
+2. Choose **Active**, **Inactive** or **All**, or type a name in **Find a mentor** and press **Find**.
+3. Read **Mentor**, **Country**, **Current students**, **Since** and **State**, and press the mentor's row.
+
+**What happens next**
+
+- The card shows the mentor's record, their students and their history. Until the site keeps the record it is read only: "Read only until the site keeps the record on 28 December. Until then, change students and mentors in Airtable."
+- Once the site keeps the record, **Change the details** takes, among others, the email address, country, languages, expertise and available hours per week, from 1 to 40.
+- **Make inactive** asks for a note. The mentor's current students keep them as their mentor until you change it on each enrollment. The mentor keeps their account, and nobody is emailed. **Make active** gives the mentor back, and nobody is emailed.
+- **Notes** are seen by Administrators only. The **Students** and **History** folds list the mentor's students and what changed.
 
 ### Read the cohort timeline: do we need more mentors?
 

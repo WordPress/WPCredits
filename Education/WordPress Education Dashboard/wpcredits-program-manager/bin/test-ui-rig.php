@@ -21,6 +21,10 @@ if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
 
+require_once __DIR__ . '/stubs/temp-dir.php';
+
+require_once __DIR__ . '/stubs/read-pipes.php';
+
 $root = dirname( __DIR__ );
 $ui   = $root . '/bin/ui';
 
@@ -37,20 +41,33 @@ function read_rig( $path ) {
 
 /**
  * Runs PHP code in a process of its own and answers what it printed and its exit status.
+ *
+ * The code is run from a file in this run's temporary directory, not read from standard input: PHP
+ * 7.4 defines no STDERR for code it reads from standard input, and the rig's tools write their
+ * refusals there, as they do under `wp eval-file`.
  */
 function run_php( $code ) {
-	$proc = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr' ), array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
+	static $runs = 0;
+	$file = wpcpm_test_temp_dir() . 'run-' . ( ++$runs ) . '.php';
+	file_put_contents( $file, $code );
+	$proc = proc_open( array( PHP_BINARY, '-d', 'display_errors=stderr', $file ), array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ), 2 => array( 'pipe', 'w' ) ), $pipes );
 	if ( ! is_resource( $proc ) ) {
 		return array( '', -1, 'no process' );
 	}
-	fwrite( $pipes[0], $code );
 	fclose( $pipes[0] );
-	$out = stream_get_contents( $pipes[1] );
-	$err = stream_get_contents( $pipes[2] );
-	fclose( $pipes[1] );
-	fclose( $pipes[2] );
-	return array( (string) $out, proc_close( $proc ), (string) $err );
+	// Both streams are read as they come (bin/stubs/read-pipes.php): read one to its end first, and a
+	// process that fills the other pipe waits for ever.
+	list( $out, $err ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
+	return array( $out, proc_close( $proc ), $err );
 }
+
+// ------------------------------------------------------------------ the runner reads both streams
+echo "--- the runner\n";
+// A process that writes 200,000 bytes to stderr, more than a pipe holds, then one word to stdout. A runner
+// that reads stdout to its end before it reads stderr leaves the writes waiting, so the process writes
+// without waiting and gives up after 20 seconds, and the check fails instead of hanging.
+list( $out, $status, $err ) = run_php( "<?php\n\$left = str_repeat( 'x', 200000 );\n\$until = time() + 20;\nstream_set_blocking( STDERR, false );\nwhile ( '' !== \$left && time() < \$until ) {\n\t\$wrote = @fwrite( STDERR, \$left );\n\tif ( \$wrote ) {\n\t\t\$left = (string) substr( \$left, \$wrote );\n\t} else {\n\t\tusleep( 10000 );\n\t}\n}\necho '' === \$left ? 'out' : 'stuck';\nexit( '' === \$left ? 0 : 3 );\n" );
+ck( 'run_php reads both streams as they come, so a process that writes more to stderr than a pipe holds still finishes, with all of both', array( $out, $status, strlen( $err ) ), array( 'out', 0, 200000 ) );
 
 // ------------------------------------------------------------------ the zip carries nothing of bin/ui/
 echo "--- kept out of the zip\n";

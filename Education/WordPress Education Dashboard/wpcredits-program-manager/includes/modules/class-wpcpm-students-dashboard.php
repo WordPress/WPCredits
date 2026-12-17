@@ -208,6 +208,21 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
+	 * Whether a user has a Student Report Card, as one place that asks says: the record's answer in site mode
+	 * (`WPCPM_People_Gates`, the gate's row), `is_student()` otherwise. The guard is here once, so a suite that loads
+	 * this dashboard alone goes on asking the old question.
+	 *
+	 * @param string           $gate A gate of `WPCPM_People_Gates`, `S1` to `S10`.
+	 * @param int|WP_User|null $user Optional user; defaults to the current user.
+	 * @return bool
+	 */
+	public static function card_gate( $gate, $user = null ): bool {
+		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
+			? WPCPM_People_Gates::student( $gate, $user )
+			: self::is_student( $user );
+	}
+
+	/**
 	 * Render the page.
 	 *
 	 * @param array $atts Shortcode or block attributes.
@@ -272,6 +287,17 @@ class WPCPM_Students_Dashboard {
 
 			if ( $can_manage ) {
 				self::render_switcher( $student );
+				self::render_enrollment_link( $student );
+			}
+
+			// While the record is frozen for the move, one line says that everything can be read and until when saving
+			// waits, on the reader's own clock where they chose one. It is a block of the card's own, so it takes the
+			// card's inset and its hairline at every width, with the line in the card's note voice. The class is
+			// release 2's, and the files that load this card alone may not load it.
+			$frozen = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line( $viewer ) : '';
+
+			if ( '' !== $frozen ) {
+				echo '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">' . esc_html( $frozen ) . '</p></div>';
 			}
 
 			echo '<div class="wpcpm-student__grid">';
@@ -365,14 +391,14 @@ class WPCPM_Students_Dashboard {
 		if ( $requested ) {
 			$candidate = get_user_by( 'id', $requested );
 
-			if ( $candidate instanceof WP_User && self::is_student( $candidate ) ) {
+			if ( $candidate instanceof WP_User && self::card_gate( 'S4', $candidate ) ) {
 				return $candidate;
 			}
 		}
 
 		// Their own details first, so an administrator who is also a student is not
 		// shown somebody else's.
-		if ( self::is_student( $viewer ) ) {
+		if ( self::card_gate( 'S4', $viewer ) ) {
 			return $viewer;
 		}
 
@@ -388,9 +414,30 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * Every account with program details.
 	 *
+	 * In site mode, the existing accounts that are the author of an enrollment of the list view at any state but
+	 * Waiting for a decision and Spam, each once, by display name then ID: the accounts whose Student Report Card
+	 * the page opens. Neither the Student role nor the stamp counts, and an enrollment held by an address alone has
+	 * no account to list.
+	 *
 	 * @return WP_User[]
 	 */
 	private static function all_students() {
+		if ( class_exists( 'WPCPM_People' ) && class_exists( 'WPCPM_People_Views' ) && WPCPM_People::on_site() ) {
+			$list = WPCPM_People_Views::list_view();
+			$ids  = array();
+
+			foreach ( isset( $list['enrollments'] ) && is_array( $list['enrollments'] ) ? $list['enrollments'] : array() as $row ) {
+				$state = is_array( $row ) && isset( $row['state'] ) && is_string( $row['state'] ) ? $row['state'] : '';
+				$id    = is_array( $row ) && isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+				if ( $id > 0 && '' !== $state && ! in_array( $state, array( WPCPM_Enrollment_States::REGISTERED, WPCPM_Enrollment_States::SPAM ), true ) ) {
+					$ids[ $id ] = $id;
+				}
+			}
+
+			return self::accounts_in_order( array_values( $ids ) );
+		}
+
 		// Every account with a record, never a first page of them: the switcher offers this
 		// list. Capped at 1000 until 1.117.3 (683 accounts carried a record on 28 Sep 2026),
 		// the way the Students screen was capped at 500 until 1.117.1, where it hid 13 of 513
@@ -410,6 +457,41 @@ class WPCPM_Students_Dashboard {
 		);
 
 		return is_array( $users ) ? $users : array();
+	}
+
+	/**
+	 * The existing accounts of some IDs, read into the cache at once, by display name then ID.
+	 *
+	 * @param int[] $ids Account IDs.
+	 * @return WP_User[]
+	 */
+	private static function accounts_in_order( array $ids ) {
+		if ( empty( $ids ) ) {
+			return array();
+		}
+
+		cache_users( $ids );
+
+		$users = array();
+
+		foreach ( $ids as $id ) {
+			$user = get_userdata( $id );
+
+			if ( $user instanceof WP_User ) {
+				$users[] = $user;
+			}
+		}
+
+		usort(
+			$users,
+			static function ( $a, $b ) {
+				$by_name = strcasecmp( (string) $a->display_name, (string) $b->display_name );
+
+				return 0 !== $by_name ? $by_name : $a->ID <=> $b->ID;
+			}
+		);
+
+		return $users;
 	}
 
 	/**
@@ -490,10 +572,10 @@ class WPCPM_Students_Dashboard {
 
 		if ( $can_manage && $asked ) {
 			$candidate = get_user_by( 'id', $asked );
-			$student   = $candidate instanceof WP_User && self::is_student( $candidate ) ? $candidate : null;
+			$student   = $candidate instanceof WP_User && self::card_gate( 'S5', $candidate ) ? $candidate : null;
 		}
 
-		if ( ! $student instanceof WP_User && self::is_student( $viewer ) ) {
+		if ( ! $student instanceof WP_User && self::card_gate( 'S5', $viewer ) ) {
 			$student = $viewer;
 		}
 
@@ -550,6 +632,29 @@ class WPCPM_Students_Dashboard {
 
 		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the section renderers, each of which escapes what it prints.
 		echo '</div>';
+	}
+
+	/**
+	 * A manager's one line on somebody else's card (the AI Mentor's count, the sponsors' tools count) in the
+	 * section and under the heading every other module has, so the line keeps the card's inset and the
+	 * module's arrows stand beside the heading instead of under the line (13 December 2026).
+	 *
+	 * @param string $key  The module's key.
+	 * @param string $line The line's markup, already escaped; '' when there is none.
+	 * @return string The section, or '' when there is no line, so the module is left out.
+	 */
+	private static function manager_line( $key, $line ) {
+		if ( '' === trim( (string) $line ) ) {
+			return '';
+		}
+
+		$names = self::modules();
+
+		return sprintf(
+			'<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">%1$s</h3>%2$s</section>',
+			esc_html( isset( $names[ $key ] ) ? $names[ $key ] : '' ),
+			$line
+		);
 	}
 
 	/**
@@ -630,7 +735,9 @@ class WPCPM_Students_Dashboard {
 					if ( $viewer->ID === $student->ID ) {
 						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
 					} elseif ( $can_manage ) {
+						ob_start();
 						WPCPM_Sponsor_Tools::render_count_line( $student );
+						echo self::manager_line( self::MODULE_TOOLS, (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_count_line() escapes its line; manager_line() escapes the heading.
 					}
 				}
 				break;
@@ -639,9 +746,11 @@ class WPCPM_Students_Dashboard {
 				// The AI Mentor (AI Mentor R3): the chat on the student's own card while they may chat; on a
 				// manager's view of a student who is listed or has a message kept, one line with the count and
 				// the link to the transcript, never the conversation; for anybody else, and while Need help? is
-				// off, nothing, so the module is left out. Guarded as the sponsors' tools are.
+				// off, nothing, so the module is left out. Guarded as the sponsors' tools are. The chat is its own
+				// section; a manager's line is put in one.
 				if ( class_exists( 'WPCPM_Tutor' ) ) {
-					echo WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints.
+					$tutor = WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage );
+					echo $viewer->ID === $student->ID ? $tutor : self::manager_line( self::MODULE_TUTOR, $tutor ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints; manager_line() escapes the heading.
 				}
 				break;
 		}
@@ -713,6 +822,110 @@ class WPCPM_Students_Dashboard {
 				'none'    => __( 'No students match that search.', 'wpcredits-program-manager' ),
 			)
 		);
+	}
+
+	/**
+	 * Once the site keeps the record, the Administrators' link from the card to the enrollment card of the enrollment
+	 * the card shows (`WPCPM_Student_Report_Form::shown_key()`), on the Administrator Dashboard's Students view; drawn
+	 * after the "Viewing as student" switcher, the card's one line for Administrators alone, as the card draws its
+	 * small links. It waits for the view it names: nothing is drawn until the Administrator Dashboard declares the
+	 * Students view (`VIEW_STUDENTS`, the constant the task that builds the view adds with it, so the link appears by
+	 * itself when that lands) and has an address of its own (`page_url()`), since until then the address would draw
+	 * the dashboard's overview, or this card's own page. Nothing either while the record is not the site's, or with
+	 * no enrollment shown.
+	 *
+	 * @param WP_User $student The student whose card this is.
+	 */
+	private static function render_enrollment_link( WP_User $student ) {
+		// Named as a string: the constant is declared by the task that builds the view, not yet.
+		$view = WPCPM_Administrators_Dashboard::class . '::VIEW_STUDENTS';
+
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() || ! class_exists( 'WPCPM_Administrators_Dashboard' )
+			|| ! defined( $view ) || '' === WPCPM_Administrators_Dashboard::page_url() ) {
+			return;
+		}
+
+		$key = WPCPM_Student_Report_Form::shown_key( $student->ID );
+
+		if ( '' === $key ) {
+			return;
+		}
+
+		// The Students view's argument by its value, `wpcpm_enrollment`, which that task declares with the view.
+		$url = add_query_arg( 'wpcpm_enrollment', $key, WPCPM_Administrators_Dashboard::view_url( (string) constant( $view ) ) );
+
+		printf(
+			'<p class="wpcpm-student__note"><a href="%1$s">%2$s</a></p>',
+			esc_url( $url ),
+			esc_html__( 'Open the enrollment card', 'wpcredits-program-manager' )
+		);
+	}
+
+	/**
+	 * Once the site keeps the record, the inner fold "Earlier tracks" under the identity block: the tracks the student
+	 * was on (`WPCPM_Student_Report_Form::tracks_of()`, in its order: the current one first, then the newest start
+	 * first) but the one the card draws (`enrollment_key()`), each a row of its track's name, its state's word as a tag
+	 * in its tone (none for a state with no word), its dates as the Internship duration row writes them, and the link
+	 * "Open", which draws that enrollment on this card, read-only, and names the track and its dates for a screen
+	 * reader. The row of the track opened now is the current item and has no "Open". No row, no fold.
+	 *
+	 * @param WP_User $student The student whose card this is.
+	 */
+	private static function render_earlier( WP_User $student ) {
+		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return;
+		}
+
+		$drawn = WPCPM_Student_Report_Form::enrollment_key( $student->ID );
+		$rows  = array();
+
+		foreach ( WPCPM_Student_Report_Form::tracks_of( $student->ID ) as $enrollment ) {
+			$key = isset( $enrollment['key'] ) && is_string( $enrollment['key'] ) ? $enrollment['key'] : '';
+
+			if ( '' !== $key && $key !== $drawn ) {
+				$rows[] = $enrollment;
+			}
+		}
+
+		if ( array() === $rows ) {
+			return;
+		}
+
+		$shown  = WPCPM_Student_Report_Form::shown_key( $student->ID );
+		$names  = WPCPM_Program::labels();
+		$card   = self::card_url( $student->ID );
+		$listed = '';
+
+		foreach ( $rows as $enrollment ) {
+			$key    = $enrollment['key'];
+			$status = isset( $enrollment['status'] ) && is_scalar( $enrollment['status'] ) ? trim( (string) $enrollment['status'] ) : '';
+			$name   = isset( $names[ $status ] ) ? (string) $names[ $status ] : $status;
+			$state  = isset( $enrollment['state'] ) && is_string( $enrollment['state'] ) ? $enrollment['state'] : '';
+			$word   = WPCPM_Enrollment_States::words( $state );
+			$dates  = WPCPM_Mentors_Dashboard::format_dates(
+				isset( $enrollment['start'] ) && is_scalar( $enrollment['start'] ) ? (string) $enrollment['start'] : '',
+				isset( $enrollment['end'] ) && is_scalar( $enrollment['end'] ) ? (string) $enrollment['end'] : ''
+			);
+			$open   = $key === $shown;
+			$item   = WPCPM_UI::inner_item();
+
+			$listed .= ( $open ? (string) preg_replace( '/^(<li [^>]*)>/', '$1 aria-current="true">', $item, 1 ) : $item )
+				. '<p class="wpcpm-student__earlier"><span class="wpcpm-student__earlier-name">' . esc_html( $name ) . '</span>'
+				. ( '' !== $word ? ' ' . WPCPM_UI::tag( $word, WPCPM_Enrollment_States::tone( $state ) ) : '' )
+				. ( '' !== $dates ? ' <span class="wpcpm-student__earlier-dates">' . esc_html( $dates ) . '</span>' : '' )
+				. ( $open ? '' : sprintf(
+					' <a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
+					esc_url( add_query_arg( 'wpcpm_enrollment', $key, $card ) . '#wpcpm-report-form' ),
+					esc_html__( 'Open', 'wpcredits-program-manager' ),
+					esc_html( '' !== $dates ? $name . ', ' . $dates : $name )
+				) )
+				. '</p>' . WPCPM_UI::inner_item_close();
+		}
+
+		$fold = WPCPM_UI::inner_open( array( 'title' => __( 'Earlier tracks', 'wpcredits-program-manager' ) ) )
+			. WPCPM_UI::inner_list() . $listed . WPCPM_UI::inner_list_close() . WPCPM_UI::inner_close();
+
+		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_UI, which escapes every value it prints, and rows that escape their own text.
 	}
 
 	/**
@@ -842,6 +1055,9 @@ class WPCPM_Students_Dashboard {
 		echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'My profile', 'wpcredits-program-manager' ) . '</h3>';
 
 		self::render_identity( $student, $program );
+
+		// Once the site keeps the record, a student's other enrollments, each to open read-only.
+		self::render_earlier( $student );
 
 		// Nothing synced yet. The identity card above still stands, so the section is not
 		// empty - and rendering the table here would draw ten rows of "Not set", which
@@ -1211,8 +1427,8 @@ class WPCPM_Students_Dashboard {
 	 *
 	 * Recognized the same way the toolbar link recognizes them, then narrowed twice: not a
 	 * program manager, not anyone who can edit others' posts (an editor or an administrator).
-	 * Those two exclusions are also what makes it safe to start from `is_student()`, which
-	 * counts somebody linked to an Airtable record without holding the role.
+	 * Those two exclusions are also what makes it safe to start from `card_gate()`, whose
+	 * old answer, `is_student()`, counts somebody linked to an Airtable record without holding the role.
 	 *
 	 * @param int|WP_User|null $user Optional user.
 	 * @return bool
@@ -1225,18 +1441,18 @@ class WPCPM_Students_Dashboard {
 		}
 
 		// The same test the toolbar link uses - the role *or* an Airtable link - and not the
-		// role alone. `is_student()` counts somebody matched to a record without holding the role,
+		// role alone. `card_gate()` (`is_student()` with the setting off) counts somebody matched to a record without holding the role,
 		// which is how a student provisioned before the role existed, or one whose role was
 		// removed and restored by hand, is still recognized. Testing the role here meant the
 		// toolbar offered them their page while the redirects behaved as though they were not
 		// a student at all: they logged in and stayed on the wp-admin dashboard.
-		if ( ! self::is_student( $user ) ) {
+		if ( ! self::card_gate( 'S6', $user ) ) {
 			return false;
 		}
 
 		// ...but not somebody whose studenting has ended. Going inactive removes the role and sets
 		// this flag to 0 while deliberately leaving the Airtable link in place, so
-		// `is_student()` still says yes - and the page it would send them to has nothing on it.
+		// `card_gate()` still says yes - and the page it would send them to has nothing on it.
 		// A held role outranks the flag: that is an explicit grant, and an account given the
 		// role by hand has no flag at all.
 		if ( ! WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_STUDENT )
@@ -1323,7 +1539,7 @@ class WPCPM_Students_Dashboard {
 			return;
 		}
 
-		$is_student = self::is_student();
+		$is_student = self::card_gate( 'S7' );
 
 		if ( ! $is_student && ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			return;

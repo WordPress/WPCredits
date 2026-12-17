@@ -65,6 +65,7 @@ final class WPCPM_Mail_Templates {
 		WPCPM_Mail_Catalog::MODULE_EVENTS       => 'events',
 		WPCPM_Mail_Catalog::MODULE_MENTOR_APPS  => 'mentor-applications',
 		WPCPM_Mail_Catalog::MODULE_STUDENT_REGS => 'student-registrations',
+		WPCPM_Mail_Catalog::MODULE_ENROLLMENTS  => 'enrollments',
 		WPCPM_Mail_Catalog::MODULE_STUDENT_INTS => 'student-interests',
 		WPCPM_Mail_Catalog::MODULE_STUDENTS     => 'students',
 		WPCPM_Mail_Catalog::MODULE_NEED_HELP    => 'need-help',
@@ -98,23 +99,31 @@ final class WPCPM_Mail_Templates {
 	const FOOTER = 'footer';
 
 	/**
+	 * What `all()` built, by language, kept for the rest of the request; empty until it is first read
+	 * and after `flush()`.
+	 *
+	 * @var array<string,array>
+	 */
+	private static $built = array();
+
+	/**
 	 * Every template, by id, in the order of `AREAS` and, within an area, of its file: the catalog's
 	 * name, area and audience, then the registry's own fields. An id the catalog does not hold is left
 	 * out, since it has no name to show.
 	 *
 	 * Built once a request for each language it is asked in, and kept for the rest of the request, so
 	 * the shipped text is in the language of the moment: an email is built in its recipient's, and a
-	 * request that sends emails in two languages builds the registry twice, once in each.
+	 * request that sends emails in two languages builds the registry twice, once in each. The
+	 * Enrollments area holds a welcome for each live track, so what was built is forgotten when the
+	 * tracks change (`flush()`).
 	 *
 	 * @return array<string,array{id:string,label:string,module:string,audience:string,trigger:string,subject:string,body:string,eol:string,placeholders:array}>
 	 */
 	public static function all() {
-		static $built = array();
-
 		$locale = self::locale();
 
-		if ( isset( $built[ $locale ] ) ) {
-			return $built[ $locale ];
+		if ( isset( self::$built[ $locale ] ) ) {
+			return self::$built[ $locale ];
 		}
 
 		$out = array();
@@ -143,9 +152,18 @@ final class WPCPM_Mail_Templates {
 			}
 		}
 
-		$built[ $locale ] = $out;
+		self::$built[ $locale ] = $out;
 
 		return $out;
+	}
+
+	/**
+	 * Forget what `all()` built, in every language, so the next read builds it again. `WPCPM_Tracks::flush()`
+	 * calls it when the live tracks change, beside the catalog's own: a track published and welcomed in one
+	 * request then finds its welcome a template, as the catalog names it.
+	 */
+	public static function flush() {
+		self::$built = array();
 	}
 
 	/**

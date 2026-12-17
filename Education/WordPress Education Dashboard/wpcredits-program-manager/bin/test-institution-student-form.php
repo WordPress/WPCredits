@@ -77,13 +77,18 @@ $GLOBALS['applied_student'] = array();
 $GLOBALS['apply_order']    = array();
 $GLOBALS['referer']        = array();
 $GLOBALS['fetch_wp_error'] = false;
+$GLOBALS['press_log']      = array();
+
+// Run again by its own check near the end as `site`: the site keeps the record, read through the real roster's claim and
+// the real store under its real lock, and that run checks the record's form and save alone.
+$site_child = in_array( 'site', array_slice( $argv, 1 ), true );
 
 class WP_Error {
-	private $code, $message;
-	public function __construct( $c = '', $m = '' ) { $this->code = $c; $this->message = $m; }
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = array() ) { $this->code = $c; $this->message = $m; $this->data = $d; }
 	public function get_error_code() { return $this->code; }
 	public function get_error_message() { return $this->message; }
-	public function get_error_data() { return array(); }
+	public function get_error_data() { return $this->data; }
 }
 class WP_User {
 	public $ID = 0, $display_name = '', $user_email = '', $user_login = '', $roles = array();
@@ -101,11 +106,16 @@ function __( $s, $d = null ) { return $s; }
 function _n( $one, $many, $n, $d = null ) { return 1 === (int) $n ? $one : $many; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_html__( $s, $d = null ) { return esc_html( $s ); }
-function esc_attr( $s ) { return esc_html( $s ); }
+// As WordPress's: an entity the text already holds is left as it is, never encoded twice.
+function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES, 'UTF-8', false ); }
 function esc_attr__( $s, $d = null ) { return esc_html( $s ); }
 function esc_url( $s ) { return (string) $s; }
 function esc_url_raw( $s, $p = null ) { return (string) $s; }
-function sanitize_text_field( $s ) { return trim( str_replace( array( "\r", "\n" ), '', strip_tags( (string) $s ) ) ); }
+// As WordPress's: a "<" that opens no tag is kept, as an entity, and only tags are stripped.
+function sanitize_text_field( $s ) {
+	$s = preg_replace_callback( '%<[^>]*?((?=<)|>|$)%', static function ( $m ) { return false === strpos( $m[0], '>' ) ? htmlspecialchars( $m[0], ENT_QUOTES, 'UTF-8', false ) : $m[0]; }, (string) $s );
+	return trim( str_replace( array( "\r", "\n" ), '', strip_tags( $s ) ) );
+}
 function sanitize_textarea_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function sanitize_email( $e ) { return trim( (string) $e ); }
@@ -116,9 +126,14 @@ function add_action( $h, $c = null, $p = 10, $n = 1 ) { $GLOBALS['hooks'][] = $h
 function add_filter() {}
 function apply_filters( $tag, $value ) { return $value; }
 function register_post_type() {}
-function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? time() : $t ); }
+// A zone given is honored, as core's is: the freeze's time is written on a reader's own clock too.
+function wp_date( $f, $t = null, $z = null ) {
+	if ( ! $z instanceof DateTimeZone ) { return gmdate( $f, null === $t ? time() : $t ); }
+	return ( new DateTimeImmutable( '@' . ( null === $t ? time() : $t ) ) )->setTimezone( $z )->format( $f );
+}
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
+function add_option( $k, $v, $x = '', $a = null ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
 function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
@@ -158,13 +173,48 @@ function wp_insert_post( $a, $error = false ) {
 	$GLOBALS['posts'][ $post->ID ] = $post;
 	return $post->ID;
 }
+
+// As core's update: the fields given set on the post already there, kept as the insert keeps them; its ID, or 0 for
+// none. Since eraser fix 7 a history row's words are written by one, after the key that lists the row.
+function wp_update_post( $postarr, $wp_error = false ) {
+	$id = (int) ( $postarr['ID'] ?? 0 );
+	if ( ! isset( $GLOBALS['posts'][ $id ] ) ) { return $wp_error ? new WP_Error( 'invalid_post', 'no post' ) : 0; }
+	foreach ( array( 'post_title', 'post_content', 'post_status' ) as $field ) {
+		if ( isset( $postarr[ $field ] ) ) { $GLOBALS['posts'][ $id ]->$field = $postarr[ $field ]; }
+	}
+	return $id;
+}
 function get_post_time( $f, $gmt = false, $post = null, $translate = false ) { return strtotime( $post->post_date_gmt . ' UTC' ); }
 function get_post_meta( $id, $key = '', $single = false ) {
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 	return $single ? ( $rows ? $rows[0] : '' ) : $rows;
 }
-function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value ); return true; }
+// A meta key named in `$GLOBALS['meta_fails']` is refused, as a database that refuses one write refuses it.
+function update_post_meta( $id, $key, $value ) {
+	if ( isset( $GLOBALS['meta_fails'][ $key ] ) ) { return false; }
+	$GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value );
+	return true;
+}
+function delete_post_meta( $id, $key, $value = '' ) { $had = isset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return $had; }
+function get_post( $id = null ) { return is_object( $id ) ? $id : ( $GLOBALS['posts'][ (int) $id ] ?? null ); }
+function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
+// The store's copies let go: recorded, and once a check has set `$GLOBALS['between']`, another request played in that
+// moment, once: the moment between what a press was allowed on and what it reads again before it writes.
+function wp_cache_delete( $key, $group = '' ) {
+	$GLOBALS['cache_deleted'][] = array( (int) $key, (string) $group );
+	if ( isset( $GLOBALS['between'] ) && is_callable( $GLOBALS['between'] ) ) {
+		$between            = $GLOBALS['between'];
+		$GLOBALS['between'] = null;
+		$between();
+	}
+	return true;
+}
+function do_action( $hook, ...$args ) { $GLOBALS['actions'][] = array_merge( array( $hook ), $args ); }
 function get_posts( $a = array() ) {
+	// The record's store asks by status, author, one meta pair and for IDs, in post ID order; nothing else here does.
+	if ( isset( $a['meta_key'] ) || isset( $a['author'] ) || isset( $a['author__in'] ) || isset( $a['fields'] ) ) {
+		return record_posts( $a );
+	}
 	$out = array();
 	foreach ( $GLOBALS['posts'] as $post ) {
 		if ( ( $a['post_type'] ?? '' ) !== $post->post_type ) { continue; }
@@ -177,7 +227,35 @@ function get_posts( $a = array() ) {
 	}
 	return array_reverse( $out );
 }
-function check_admin_referer( $a = -1, $q = '_wpnonce' ) { $GLOBALS['referer'][] = $a; return true; }
+/**
+ * The query as the record's store asks it: by type, status, author or `author__in`, and one meta pair compared without
+ * regard to letter case, as the database compares it; in post ID order, IDs when asked.
+ *
+ * @param array $a The query's arguments.
+ * @return array
+ */
+function record_posts( array $a ) {
+	$out = array();
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( isset( $a['post_type'] ) && ! in_array( $post->post_type, (array) $a['post_type'], true ) ) { continue; }
+		if ( isset( $a['post_status'] ) && 'any' !== $a['post_status'] && ! in_array( $post->post_status, (array) $a['post_status'], true ) ) { continue; }
+		if ( isset( $a['author'] ) && (int) $post->post_author !== (int) $a['author'] ) { continue; }
+		if ( isset( $a['author__in'] ) && ! in_array( (int) $post->post_author, array_map( 'intval', (array) $a['author__in'] ), true ) ) { continue; }
+		if ( isset( $a['meta_key'] ) ) {
+			$rows = $GLOBALS['pmeta'][ $post->ID ][ $a['meta_key'] ] ?? array();
+			$low  = array_map( static function ( $r ) { return is_scalar( $r ) ? strtolower( (string) $r ) : ''; }, $rows );
+			if ( array() === $rows || ( isset( $a['meta_value'] ) && ! in_array( strtolower( (string) $a['meta_value'] ), $low, true ) ) ) { continue; }
+		}
+		$out[] = $post;
+	}
+	usort( $out, static function ( $x, $y ) { return $x->ID - $y->ID; } );
+	return ( isset( $a['fields'] ) && 'ids' === $a['fields'] ) ? array_map( static function ( $p ) { return $p->ID; }, $out ) : $out;
+}
+function check_admin_referer( $a = -1, $q = '_wpnonce' ) {
+	$GLOBALS['referer'][] = $a;
+	if ( ! empty( $GLOBALS['nonce_fails'] ) ) { throw new Exception( 'nonce:' . $a ); }
+	return true;
+}
 // Core's shape (Institution Dashboard, Task 16): the token under its id and name, then the page the form is drawn on, which
 // the handler's way back reads; so the drawn form is asserted with the referer field it posts.
 function wp_referer_field( $display = true ) {
@@ -238,6 +316,13 @@ class WPCPM_Flash {
 		if ( empty( $pending ) ) { delete_user_meta( $user_id, self::META ); } else { update_user_meta( $user_id, self::META, wp_slash( $pending ) ); }
 		return $value;
 	}
+	/** Read and leave, as the real one does. */
+	public static function peek( $channel, $user_id = 0 ) {
+		$user_id = $user_id ? (int) $user_id : get_current_user_id();
+		if ( ! $user_id ) { return ''; }
+		$pending = self::pending( $user_id );
+		return array_key_exists( (string) $channel, $pending ) ? $pending[ (string) $channel ] : '';
+	}
 	public static function sweep( callable $stale, $user_id = 0 ) {
 		$user_id = $user_id ? (int) $user_id : get_current_user_id();
 		if ( ! $user_id ) { return; }
@@ -261,6 +346,26 @@ class WPCPM_Flash {
 	public static function forget( $form ) { self::take( 'kept:' . $form ); }
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
+
+/* ---- the site's own record, for the run that keeps it -------------------- */
+
+// The run as `site` loads the record's classes, real: the keys, the states, the store under the lock's real statements,
+// the one reader, and the roster whose claim is decided on the enrollment's school, so the stand-in roster below is not
+// declared. The rerun with the freeze loaded loads the record's classes too, with the setting off: every case answers
+// as before with the reader there and saying the copies are in charge.
+if ( $site_child || in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	require_once __DIR__ . '/stubs/options-lock-wpdb.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+}
+if ( $site_child ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-refusal-meter.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster.php';
+}
 
 /* ---- the other pieces, stubbed to their contracts ----------------------- */
 
@@ -336,6 +441,8 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 if ( ! class_exists( 'WPCPM_Settings' ) ) {
 	class WPCPM_Settings {
 		public static function get() { return array( 'reports_table' => 'tblREPORTS', 'students_table' => 'tblSTUDENTS' ); }
+		/** One setting by name, as the reader of the mode asks it: on only where a check turns it on. */
+		public static function get_value( $key, $default = '' ) { return 'people_on_site' === $key ? ! empty( $GLOBALS['people_on_site'] ) : $default; }
 	}
 }
 require_once __DIR__ . '/stubs/institution-card-url.php';
@@ -424,7 +531,9 @@ if ( ! class_exists( 'WPCPM_Institution_Roster' ) ) {
 		const FIELD_EMAIL         = 'Email';
 
 		public static function claim( $record, $action, $type = self::TYPE_STUDENT, $user = null ) {
-			$record = trim( (string) $record );
+			// Every claim asked, refused or not: the freeze is asked before any.
+			$GLOBALS['claims'][] = (string) $record;
+			$record              = trim( (string) $record );
 
 			if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) || ! in_array( $type, array( self::TYPE_STUDENT, self::TYPE_REPORT ), true ) ) {
 				return WPCPM_Institution_Policy::refusal();
@@ -464,6 +573,12 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-policy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php';
+// Run again by its own check below with the freeze loaded and no freeze stored, so every case answers as it did before
+// the freeze existed both with the class and without it.
+if ( in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+}
 // The parts the form is drawn with.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 if ( ! function_exists( 'sanitize_html_class' ) ) {
@@ -604,24 +719,34 @@ function reset_world() {
 	);
 }
 
-/** Post the form as one user and report how the handler ended. */
-function save( $viewer, $record, array $values ) {
+/** Post the form as one user and report how the handler ended; `$extra` is what else the form posts, beside the boxes. */
+function save( $viewer, $record, array $values, array $extra = array() ) {
 	$GLOBALS['uid']    = (int) $viewer;
 	$GLOBALS['http']   = array();
 	$GLOBALS['writes'] = array();
-	$_POST             = array(
-		'action'  => WPCPM_Institution_Student_Form::ACTION_SAVE,
-		'record'  => $record,
-		'student' => $values,
+	$GLOBALS['claims'] = array();
+	$_POST             = array_merge(
+		array(
+			'action'  => WPCPM_Institution_Student_Form::ACTION_SAVE,
+			'record'  => $record,
+			'student' => $values,
+		),
+		$extra
 	);
+
+	$went = '';
 
 	try {
 		WPCPM_Institution_Student_Form::handle_save();
 	} catch ( Exception $e ) {
-		return $e->getMessage();
+		$went = $e->getMessage();
 	}
 
-	return '';
+	// Every press of the run, kept and never cleared: its record, how it ended, its requests, its writes and its outcome.
+	// With the setting off the whole run's presses are pinned to what the code before the site's record answered.
+	$GLOBALS['press_log'][] = array( (string) $record, $went, $GLOBALS['http'], $GLOBALS['writes'], flash() );
+
+	return $went;
 }
 
 /** Draw the form as one reader. */
@@ -664,6 +789,443 @@ function drawn_values( $html ) {
 	}
 
 	return $out;
+}
+
+
+/* ---- once the site keeps the record: the run as `site` ------------------ */
+
+if ( $site_child ) {
+	echo "=== Once the site keeps the record, a school's corrections write the enrollment ===\n";
+
+	$k61 = 'recREP0000000061A';
+	$s61 = 'recSTU0000000061B';
+	$p61 = 901;
+
+	$site_lede    = 'These four details are yours to correct. Everything else on this card is written by the program or by the student: the program, the status, the hours, the mentor and the grades. A change to any of them goes through your program contact.';
+	$site_changed = 'This student\'s details were changed while the page was open, so nothing was saved. Here they are as they are now.';
+	$four         = array( k( 'reports', 'Name' ), k( 'students', 'Start Date' ), k( 'students', 'End Date' ), k( 'students', 'Your field of study' ) );
+
+	/**
+	 * One enrollment on the site's record, as the store keeps it: the post, its key as its title, a meta row per field
+	 * and one per Airtable row it came from.
+	 */
+	function site_enrollment( $id, $key, $author, array $fields, array $airtable = array() ) {
+		$post                    = new WP_Post();
+		$post->ID                = $id;
+		$post->post_type         = WPCPM_Enrollments::POST_TYPE;
+		$post->post_status       = 'private';
+		$post->post_title        = $key;
+		$post->post_author       = (string) (int) $author;
+		$post->post_date_gmt     = gmdate( 'Y-m-d H:i:s', 1700000000 + $id );
+		$GLOBALS['posts'][ $id ] = $post;
+		foreach ( array_merge( array( 'key' => $key ), $fields ) as $field => $value ) {
+			$GLOBALS['pmeta'][ $id ][ WPCPM_Enrollments::FIELDS[ $field ] ] = array( $value );
+		}
+		foreach ( $airtable as $table => $record ) {
+			$GLOBALS['pmeta'][ $id ][ WPCPM_Enrollments::META_AIRTABLE ][] = $table . ':' . $record;
+		}
+	}
+
+	/**
+	 * The world with the setting on: School A's member (2) and another of School A's (5), School B's member (3), and
+	 * account 61's one enrollment at School A. The copies' reports row answers an error, so a read of it in this mode
+	 * would be said.
+	 */
+	function site_world() {
+		global $inst_a, $k61, $s61, $p61;
+		reset_world();
+		$GLOBALS['people_on_site'] = true;
+		$GLOBALS['actions']        = array();
+		$GLOBALS['cache_deleted']  = array();
+		$GLOBALS['between']        = null;
+		$GLOBALS['meta_fails']     = array();
+		$GLOBALS['report_row']     = new WP_Error( 'wpcpm_copies_read', 'The copies were read.' );
+		$GLOBALS['live_rows']      = array();
+		$GLOBALS['users'][5]       = new WP_User( 5, 'D Member', 'd@example.test' );
+		$GLOBALS['users'][61]      = new WP_User( 61, "P\u{0103}dure \u{00CE}nalt\u{0103}", 'padure.inalta@example.org' );
+		$GLOBALS['members'][5]     = array( $inst_a );
+		site_enrollment(
+			$p61,
+			$k61,
+			61,
+			array(
+				'name'         => "P\u{0103}dure \u{00CE}nalt\u{0103}",
+				'email'        => 'padure.inalta@example.org',
+				'username'     => 'padureinalta',
+				'track'        => 'track-a',
+				'status'       => 'In Sensei',
+				'state'        => 'enrolled',
+				'current'      => '1',
+				'institution'  => $inst_a,
+				'mentor'       => 'recMENTOR00000061',
+				'start'        => '2026-10-01',
+				'end'          => '2027-01-31',
+				'hours'        => '12',
+				'registration' => array(
+					'Your field of study'     => 'Design & Creative Media',
+					'Why do you want to join' => 'An answer of the registration',
+				),
+			),
+			array( 'students' => $s61, 'reports' => $k61 )
+		);
+	}
+
+	/** What the drawn form carries back as what it drew, keyed the way the form keys it. */
+	function drawn_hidden( $html ) {
+		$out = array();
+		if ( preg_match_all( '/<input type="hidden" name="student_drawn\[([^"]+)\]" value="([^"]*)" \/>/', $html, $inputs, PREG_SET_ORDER ) ) {
+			foreach ( $inputs as $input ) {
+				$out[ $input[1] ] = html_entity_decode( $input[2], ENT_QUOTES );
+			}
+		}
+		return $out;
+	}
+
+	/** Draw as one reader, then press with what the form drew, changed by `$changes`; the hidden values as drawn. */
+	function site_press( $viewer, $record, array $changes, $drawn_html = null, $user_id = 61 ) {
+		global $inst_a;
+		$html   = null === $drawn_html ? draw( $viewer, $record, $inst_a, $user_id ) : $drawn_html;
+		$posted = array_merge( drawn_values( $html ), $changes );
+		return save( $viewer, $record, $posted, array( 'student_drawn' => drawn_hidden( $html ) ) );
+	}
+
+	/** One field of an enrollment as the store reads it now. */
+	function site_field( $post_id, $field ) {
+		$record = WPCPM_Enrollments::get( $post_id );
+		return is_array( $record ) ? $record[ $field ] : null;
+	}
+
+	/** The enrollment's history rows: kind, actor, ground and the fields each names. */
+	function site_history( $key ) {
+		$rows = array();
+		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key ) as $entry ) {
+			$rows[] = array( $entry['kind'], $entry['actor'], $entry['ground'], array_keys( $entry['data'] ) );
+		}
+		return $rows;
+	}
+
+	/** The institution's rows: kind, ground, the fields each names, the report record and the Students record. */
+	function site_rows( $institution ) {
+		$rows = array();
+		foreach ( WPCPM_Institution_Audit::entries_for( $institution ) as $entry ) {
+			$rows[] = array(
+				$entry['kind'],
+				$entry['ground'],
+				array_column( isset( $entry['data']['changes'] ) ? $entry['data']['changes'] : array(), 'field' ),
+				isset( $entry['data']['report_record'] ) ? $entry['data']['report_record'] : null,
+				isset( $entry['data']['students_record'] ) ? $entry['data']['students_record'] : null,
+			);
+		}
+		return $rows;
+	}
+
+	/** The store's announcements of a change: the key, the fields changed and who changed them. */
+	function site_changes() {
+		$out = array();
+		foreach ( $GLOBALS['actions'] as $action ) {
+			if ( 'wpcpm_enrollment_changed' === $action[0] ) {
+				$out[] = array( $action[1], array_keys( $action[2] ), $action[3] );
+			}
+		}
+		return $out;
+	}
+
+	/** The typing this account's form keeps for a record, or null. */
+	function site_kept( $viewer, $record ) {
+		return $GLOBALS['umeta'][ $viewer ]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'student:' . $record ]['typed'] ?? null;
+	}
+
+	// --- The form, drawn from the record ---
+
+	$site_four = array(
+		k( 'reports', 'Name' )                => "P\u{0103}dure \u{00CE}nalt\u{0103}",
+		k( 'students', 'Start Date' )         => '2026-10-01',
+		k( 'students', 'End Date' )           => '2027-01-31',
+		k( 'students', 'Your field of study' ) => 'Design & Creative Media',
+	);
+
+	site_world();
+	$html   = draw( 2, $k61, $inst_a, 61 );
+	$values = drawn_values( $html );
+	ck( 'site: the form for School A\'s member has the four boxes, filled from the enrollment', $values, $site_four );
+	ck( 'site: the Name box is the Student Report Card\'s; no Full name box, and no box is disabled', array( has( $html, 'Name on the Student Report Card' ), has( $html, 'Full name' ), has( $html, k( 'students', 'Full Name' ) ), has( $html, ' disabled' ) ), array( true, false, false, false ) );
+	ck( 'site: the lede says four details, letter for letter', array( has( $html, esc_html( $site_lede ) ), has( $html, 'five details' ) ), array( true, false ) );
+	ck( 'site: the form carries the four values it drew, beside the boxes', drawn_hidden( $html ), $site_four );
+	ck( 'site: drawing asks nothing of Airtable and reads no copy', array( '' !== $html, $GLOBALS['http'], $GLOBALS['claims'] ?? array() ), array( true, array(), array() ) );
+	ck( 'site: School B\'s member is drawn nothing, and so is a reader whose card is another account\'s', array( '' !== $html, draw( 3, $k61, $inst_a, 61 ), draw( 2, $k61, $inst_a, 10 ) ), array( true, '', '' ) );
+	ck( 'site: a key padded with spaces is drawn the same form', drawn_values( draw( 2, ' ' . $k61 . ' ', $inst_a, 61 ) ), $site_four );
+	ck( 'site: a key that is no enrollment\'s draws nothing', array( draw( 2, 'recNOSUCH00000061', $inst_a, 61 ), draw( 2, 'not a key', $inst_a, 61 ) ), array( '', '' ) );
+
+	// --- A save of the end date ---
+
+	site_world();
+	$went = site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: a save of the end date lands back on the form with student-saved', array( substr( $went, -strlen( '#wpcpm-student-form' ) ), flash_status(), flash_detail() ), array( '#wpcpm-student-form', 'student-saved', '' ) );
+	ck( 'site: the enrollment holds the new end date, and the rest as it was', array( site_field( $p61, 'end' ), site_field( $p61, 'start' ), site_field( $p61, 'name' ), site_field( $p61, 'mentor' ), site_field( $p61, 'institution' ) ), array( '2027-03-31', '2026-10-01', "P\u{0103}dure \u{00CE}nalt\u{0103}", 'recMENTOR00000061', $inst_a ) );
+	ck( 'site: one change through the store, the end date alone, by the member', site_changes(), array( array( $k61, array( 'end' ), 2 ) ) );
+	ck( 'site: one history row on the enrollment, on the member ground', site_history( $k61 ), array( array( 'enrollment_changed', 2, 'member', array( 'end' ) ) ) );
+	ck( 'site: one row in School A\'s history, an extend, naming the key and no Students record', site_rows( $inst_a ), array( array( 'extend', 'member', array( 'students|End Date' ), $k61, '' ) ) );
+	ck( 'site: no request, no Airtable write, and the Student Report Card forgets the record', array( $GLOBALS['http'], $GLOBALS['writes'], $GLOBALS['forgot'], $GLOBALS['applied'], $GLOBALS['applied_student'] ), array( array(), array(), array( $k61 ), array(), array() ) );
+	ck( 'site: the store\'s copies of the enrollment were let go before the write', array_slice( $GLOBALS['cache_deleted'], 0, 2 ), array( array( $p61, 'posts' ), array( $p61, 'post_meta' ) ) );
+	ck( 'site: the form drawn after it shows the new end date', drawn_values( draw( 2, $k61, $inst_a, 61 ) )[ k( 'students', 'End Date' ) ], '2027-03-31' );
+
+	// --- The name changed and the field of study cleared ---
+
+	site_world();
+	site_press( 2, $k61, array( k( 'reports', 'Name' ) => "\u{67B6}\u{7A7A} \u{82B1}\u{5B50}", k( 'students', 'Your field of study' ) => '' ) );
+	ck( 'site: the name and the field of study cleared: student-saved, the name and the registration through the store', array( flash_status(), site_changes() ), array( 'student-saved', array( array( $k61, array( 'name', 'registration' ), 2 ) ) ) );
+	ck( 'site: the name is stored byte for byte, and the registration keeps every other answer without the field of study', array( site_field( $p61, 'name' ), site_field( $p61, 'registration' ) ), array( "\u{67B6}\u{7A7A} \u{82B1}\u{5B50}", array( 'Why do you want to join' => 'An answer of the registration' ) ) );
+	ck( 'site: School A\'s row names the two boxes, a correction', site_rows( $inst_a ), array( array( 'student_edited', 'member', array( 'reports|Name', 'students|Your field of study' ), $k61, '' ) ) );
+
+	site_world();
+	site_press( 2, $k61, array( k( 'students', 'Your field of study' ) => 'Health & Medicine' ) );
+	ck( 'site: a field of study chosen is written into the registration, every other answer kept', array( flash_status(), site_field( $p61, 'registration' ) ), array( 'student-saved', array( 'Your field of study' => 'Health & Medicine', 'Why do you want to join' => 'An answer of the registration' ) ) );
+
+	// --- What a hand-made post cannot reach ---
+
+	site_world();
+	site_press( 2, $k61, array( k( 'students', 'Full Name' ) => 'Hand Made Name', 'mentor' => 'recMENTOR00000099', k( 'students', 'Mentor' ) => 'recMENTOR00000099', k( 'students', 'Educational Institutions' ) => 'recINSTB000000000' ) );
+	ck( 'site: a post with the Full Name key and a mentor key: neither is read, nothing is written, nothing is kept', array( flash_status(), site_changes(), site_field( $p61, 'name' ), site_field( $p61, 'mentor' ), site_field( $p61, 'institution' ), site_kept( 2, $k61 ), site_rows( $inst_a ) ), array( 'student-nothing', array(), "P\u{0103}dure \u{00CE}nalt\u{0103}", 'recMENTOR00000061', $inst_a, null, array() ) );
+
+	site_world();
+	$went = save( 3, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), array( 'student_drawn' => drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ) ) );
+	ck( 'site: School B\'s member posting School A\'s key: student-refused, nothing written, nothing asked', array( flash_status(), site_changes(), site_field( $p61, 'end' ), site_history( $k61 ), $GLOBALS['http'] ), array( 'student-refused', array(), '2027-01-31', array(), array() ) );
+
+	site_world();
+	$GLOBALS['between'] = static function () use ( $p61, $inst_b ) {
+		$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_INSTITUTION ] = array( $inst_b );
+	};
+	site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: a student moved to School B between the claim and the save\'s own read: the one refusal, nothing written', array( flash_status(), site_changes(), site_field( $p61, 'end' ), site_history( $k61 ), site_rows( $inst_a ) ), array( 'student-refused', array(), '2027-01-31', array(), array() ) );
+
+	// --- Two enrollments from one Students row ---
+
+	site_world();
+	site_enrollment(
+		900,
+		'enrOLDTRACK000061',
+		61,
+		array( 'name' => 'Old Track Example', 'track' => 'track-b', 'state' => 'graduated', 'current' => '', 'institution' => $inst_a, 'start' => '2025-10-01', 'end' => '2026-06-30', 'registration' => array( 'Your field of study' => 'Education & Learning' ) ),
+		array( 'students' => $s61 )
+	);
+	ck( 'site: by the Students ID, the form is drawn from the current enrollment', drawn_values( draw( 2, $s61, $inst_a, 61 ) )[ k( 'students', 'End Date' ) ] ?? null, '2027-01-31' );
+	site_press( 2, $s61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: two enrollments from one Students row: the save writes the current one only', array( flash_status(), site_field( $p61, 'end' ), site_field( 900, 'end' ), site_changes() ), array( 'student-saved', '2027-03-31', '2026-06-30', array( array( $k61, array( 'end' ), 2 ) ) ) );
+
+	// --- The person's lock held ---
+
+	site_world();
+	$GLOBALS['opts']['wpcpm_person_61'] = (string) ( time() + 600 );
+	site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: the person\'s lock held: nothing written, no history row, the typing kept, student-airtable', array( flash_status(), site_field( $p61, 'end' ), site_changes(), site_history( $k61 ), site_rows( $inst_a ), site_kept( 2, $k61 ) ), array( 'student-airtable', '2027-01-31', array(), array(), array(), array( 'students|End Date' => '2027-03-31' ) ) );
+
+	// --- A write refused part way ---
+
+	site_world();
+	$GLOBALS['meta_fails'][ WPCPM_Enrollments::META_END ] = true;
+	site_press( 2, $k61, array( k( 'reports', 'Name' ) => 'Padure Inalta', k( 'students', 'End Date' ) => '2027-03-31' ) );
+	unset( $GLOBALS['meta_fails'][ WPCPM_Enrollments::META_END ] );
+	ck( 'site: the end date refused after the name was written: the name stands, student-part-airtable', array( flash_status(), site_field( $p61, 'name' ), site_field( $p61, 'end' ) ), array( 'student-part-airtable', 'Padure Inalta', '2027-01-31' ) );
+	ck( 'site: School A\'s row names the name alone, and the end date typed is kept', array( site_rows( $inst_a ), site_kept( 2, $k61 ) ), array( array( array( 'student_edited', 'member', array( 'reports|Name' ), $k61, '' ) ), array( 'students|End Date' => '2027-03-31' ) ) );
+
+	// --- Changed while the page was open ---
+
+	site_world();
+	$stale = draw( 2, $k61, $inst_a, 61 );
+	site_press( 5, $k61, array( k( 'students', 'End Date' ) => '2027-02-28' ) );
+	$rows_then    = site_history( $k61 );
+	$school_then  = site_rows( $inst_a );
+	$GLOBALS['actions'] = array();
+	$went = site_press( 2, $k61, array( k( 'reports', 'Name' ) => 'Padure Inalta' ), $stale );
+	ck( 'site: another save between the drawing and the press: refused with student-changed, back on the form', array( flash_status(), flash_detail(), substr( $went, -strlen( '#wpcpm-student-form' ) ) ), array( 'student-changed', '', '#wpcpm-student-form' ) );
+	ck( 'site: nothing written, no history row, no school row, nothing kept', array( site_changes(), site_field( $p61, 'name' ), site_field( $p61, 'end' ), site_history( $k61 ), site_rows( $inst_a ), site_kept( 2, $k61 ) ), array( array(), "P\u{0103}dure \u{00CE}nalt\u{0103}", '2027-02-28', $rows_then, $school_then, null ) );
+	$again = draw( 2, $k61, $inst_a, 61 );
+	ck( 'site: the form drawn again holds the values as they are now, the colleague\'s end date in its box', array( drawn_values( $again )[ k( 'students', 'End Date' ) ], drawn_values( $again )[ k( 'reports', 'Name' ) ], drawn_hidden( $again )[ k( 'students', 'End Date' ) ] ), array( '2027-02-28', "P\u{0103}dure \u{00CE}nalt\u{0103}", '2027-02-28' ) );
+	ck( 'site: and says so, letter for letter, in the error tone', has( $again, '<p class="wpcpm-institution__edit-message wpcpm-institution__edit-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . esc_html( $site_changed ) . '</p>' ), true );
+	ck( 'site: student-changed is the error tone and the sentence', WPCPM_Institution_Student_Form::messages()['student-changed'], array( 'error', $site_changed ) );
+
+	site_world();
+	$fresh = draw( 2, $k61, $inst_a, 61 );
+	site_press( 2, $k61, array( k( 'reports', 'Name' ) => 'Padure Inalta' ), $fresh );
+	ck( 'site: the same with nothing changed meanwhile: saved', array( flash_status(), site_field( $p61, 'name' ), site_changes() ), array( 'student-saved', 'Padure Inalta', array( array( $k61, array( 'name' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['between'] = static function () use ( $p61 ) {
+		$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_START ] = array( '2026-11-01' );
+	};
+	site_press( 2, $k61, array( k( 'reports', 'Name' ) => 'Padure Inalta' ) );
+	ck( 'site: a change between the claim and the save\'s own read is seen there too: student-changed, nothing written', array( flash_status(), site_changes(), site_field( $p61, 'name' ) ), array( 'student-changed', array(), "P\u{0103}dure \u{00CE}nalt\u{0103}" ) );
+
+	// Each drawn from the world as a fresh page finds it, so only what is malformed differs from a good post.
+	site_world();
+	$malformed = array(
+		'as drawn'     => drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ),
+		'missing'      => null,
+		'a string'     => 'not a map',
+		'one missing'  => array_slice( drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ), 0, 3, true ),
+		'an array'     => array_merge( drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ), array( k( 'students', 'End Date' ) => array( '2027-01-31' ) ) ),
+		'another date' => array_merge( drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ), array( k( 'students', 'End Date' ) => '2027-01-30' ) ),
+		'one more'     => drawn_hidden( draw( 2, $k61, $inst_a, 61 ) ) + array( 'fEXTRA000000' => 'x' ),
+	);
+	$malformed_seen = array();
+	foreach ( $malformed as $label => $hidden ) {
+		site_world();
+		$posted = drawn_values( draw( 2, $k61, $inst_a, 61 ) );
+		$posted[ k( 'reports', 'Name' ) ] = 'Padure Inalta';
+		save( 2, $k61, $posted, null === $hidden ? array() : array( 'student_drawn' => $hidden ) );
+		$malformed_seen[ $label ] = array( flash_status(), site_changes(), site_field( $p61, 'name' ), site_kept( 2, $k61 ) );
+	}
+	ck( 'site: a post with the drawn values missing or malformed is refused the same way, nothing written or kept, and the same post as drawn is saved', $malformed_seen, array( 'as drawn' => array( 'student-saved', array( array( $k61, array( 'name' ), 2 ) ), 'Padure Inalta', null ) ) + array_fill_keys( array_diff( array_keys( $malformed ), array( 'as drawn' ) ), array( 'student-changed', array(), "P\u{0103}dure \u{00CE}nalt\u{0103}", null ) ) );
+
+	site_world();
+	$GLOBALS['between'] = static function () use ( $p61 ) {
+		$GLOBALS['posts'][ $p61 ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+	};
+	site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: the enrollment removed between the claim and the save\'s own read: the one refusal, nothing written, nothing kept', array( flash_status(), site_changes(), site_field( $p61, 'end' ), site_history( $k61 ), site_kept( 2, $k61 ) ), array( 'student-refused', array(), '2027-01-31', array(), null ) );
+
+	// --- A stored value holding an entity, carried back as a browser sends it ---
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( 'Ana &lt;3' );
+	$entity_html = draw( 2, $k61, $inst_a, 61 );
+	site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), $entity_html );
+	ck( 'site: a name stored holding an entity comes back decoded, and a save of the end date beside it is saved, the end date alone', array( drawn_hidden( $entity_html )[ k( 'reports', 'Name' ) ] ?? null, flash_status(), site_field( $p61, 'end' ), site_field( $p61, 'name' ), site_changes() ), array( 'Ana <3', 'student-saved', '2027-03-31', 'Ana &lt;3', array( array( $k61, array( 'end' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( 'Ana &lt;3' );
+	$GLOBALS['between'] = static function () use ( $p61 ) {
+		$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( 'Ana &lt;4' );
+	};
+	site_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ) );
+	ck( 'site: that name changed meanwhile is still refused: student-changed, nothing written', array( flash_status(), site_changes(), site_field( $p61, 'end' ), site_field( $p61, 'name' ) ), array( 'student-changed', array(), '2027-01-31', 'Ana &lt;4' ) );
+
+	// --- What a browser carries back: every line break as CRLF, and a one-line box without its line breaks ---
+
+	/**
+	 * One press as a browser makes it from a drawn page: the hidden values and a select's value with every line break
+	 * sent as CRLF, a one-line box with its line breaks dropped, as the HTML standard has a text box do. Then `$changes`.
+	 */
+	function browser_press( $viewer, $record, array $changes, $html ) {
+		$crlf   = static function ( $value ) {
+			return preg_replace( "/\r\n|\r|\n/", "\r\n", $value );
+		};
+		$posted = drawn_values( $html );
+		foreach ( $posted as $box => $value ) {
+			$posted[ $box ] = k( 'students', 'Your field of study' ) === $box ? $crlf( $value ) : str_replace( array( "\r", "\n" ), '', $value );
+		}
+		return save( $viewer, $record, array_merge( $posted, $changes ), array( 'student_drawn' => array_map( $crlf, drawn_hidden( $html ) ) ) );
+	}
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( "Ana\nMaria" );
+	browser_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), draw( 2, $k61, $inst_a, 61 ) );
+	ck( 'site: a name stored holding a line break, carried back as a browser sends it, and a save of the end date beside it: saved, the end date alone', array( flash_status(), site_field( $p61, 'end' ), site_field( $p61, 'name' ), site_changes() ), array( 'student-saved', '2027-03-31', "Ana\nMaria", array( array( $k61, array( 'end' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ]         = array( "Ana\nMaria" );
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_REGISTRATION ] = array( array( 'Your field of study' => "Computer\nScience", 'Why do you want to join' => 'An answer of the registration' ) );
+	browser_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), draw( 2, $k61, $inst_a, 61 ) );
+	// The field of study is no choice of the program's, so it answers as any such value does: kept, and refused if posted.
+	ck( 'site: a name and a field of study stored holding a line break, and a save of the end date beside them: the end date alone written, both kept', array( flash_status(), site_field( $p61, 'end' ), site_field( $p61, 'name' ), site_field( $p61, 'registration' )['Your field of study'] ?? null, site_changes() ), array( 'student-partly', '2027-03-31', "Ana\nMaria", "Computer\nScience", array( array( $k61, array( 'end' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_REGISTRATION ] = array( array( 'Your field of study' => "Design & \nCreative Media", 'Why do you want to join' => 'An answer of the registration' ) );
+	browser_press( 2, $k61, array( k( 'students', 'Your field of study' ) => 'Design & Creative Media' ), draw( 2, $k61, $inst_a, 61 ) );
+	ck( 'site: a select keeps its line breaks: a field of study stored with one, and the choice it reads as without it picked, is written', array( flash_status(), site_field( $p61, 'registration' )['Your field of study'] ?? null, site_changes() ), array( 'student-saved', 'Design & Creative Media', array( array( $k61, array( 'registration' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( 'it&apos;s' );
+	browser_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), draw( 2, $k61, $inst_a, 61 ) );
+	ck( 'site: a name stored holding an entity the page prints encoded, it&apos;s, and a save of the end date beside it: saved, the end date alone', array( flash_status(), site_field( $p61, 'end' ), site_field( $p61, 'name' ), site_changes() ), array( 'student-saved', '2027-03-31', 'it&apos;s', array( array( $k61, array( 'end' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['pmeta'][ $p61 ][ WPCPM_Enrollments::META_NAME ] = array( 'Tom &amp; Jerry' );
+	browser_press( 2, $k61, array( k( 'students', 'End Date' ) => '2027-03-31' ), draw( 2, $k61, $inst_a, 61 ) );
+	ck( 'site: a box posted as drawn is no change: the name stored as Tom &amp; Jerry is kept as stored, the end date alone written, one history row naming it', array( flash_status(), site_field( $p61, 'end' ), site_field( $p61, 'name' ), site_changes(), site_history( $k61 ) ), array( 'student-saved', '2027-03-31', 'Tom &amp; Jerry', array( array( $k61, array( 'end' ), 2 ) ), array( array( 'enrollment_changed', 2, 'member', array( 'end' ) ) ) ) );
+
+	// --- Typing kept under the freeze, found after the switch ---
+
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+	if ( ! class_exists( 'WPCPM_Mentor_Availability' ) ) {
+		/** A reader's own zone, as the real class keeps and names it. */
+		class WPCPM_Mentor_Availability {
+			const META_TIMEZONE = 'wpcpm_timezone';
+			public static function has_timezone( $user_id ) { $z = get_user_meta( (int) $user_id, self::META_TIMEZONE, true ); return is_string( $z ) && '' !== trim( $z ); }
+			public static function viewer_timezone( $user_id ) { return new DateTimeZone( (string) get_user_meta( (int) $user_id, self::META_TIMEZONE, true ) ); }
+			public static function zone_label( $name ) { return str_replace( array( '_', '/' ), array( ' ', ' / ' ), (string) $name ); }
+		}
+	}
+
+	site_world();
+	$GLOBALS['people_on_site'] = false;
+	$GLOBALS['umeta'][61]      = array(
+		'wpcpm_student_record_id'   => $k61,
+		'wpcpm_student_institution' => $inst_a,
+		'wpcpm_student_program'     => array( 'name' => "P\u{0103}dure \u{00CE}nalt\u{0103}", 'field_of_study' => 'Design & Creative Media' ),
+	);
+	WPCPM_Roster_Index::write_all(
+		array(
+			$inst_a => array(
+				array(
+					'record_id'      => $s61,
+					'name'           => "P\u{0103}dure \u{00CE}nalt\u{0103}",
+					'email'          => 'padure.inalta@example.org',
+					'status'         => 'In Sensei',
+					'institution'    => $inst_a,
+					'start'          => '2026-10-01',
+					'end'            => '2027-01-31',
+					'field_of_study' => 'Design & Creative Media',
+					'user_id'        => 61,
+					'reports'        => array( $k61 ),
+				),
+			),
+		),
+		array(),
+		array( $inst_a => array() ),
+		array(),
+		1756000000
+	);
+	$off_posted = drawn_values( draw( 2, $k61, $inst_a, 61 ) );
+	$off_posted[ k( 'students', 'End Date' ) ]  = '2027-02-28';
+	$off_posted[ k( 'students', 'Full Name' ) ] = "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak";
+	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	save( 2, $k61, $off_posted );
+	ck( 'off and frozen: the post keeps the changed end date and Full Name under the Students Reports ID', array( flash_status(), site_kept( 2, $k61 ) ), array( 'student-frozen', array( 'students|Full Name' => "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak", 'students|End Date' => '2027-02-28' ) ) );
+	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+	$GLOBALS['people_on_site'] = true;
+	$switched = draw( 2, $k61, $inst_a, 61 );
+	ck( 'setting on, freeze lifted: the end date kept in its box and the kept Full Name in the Name box', array( drawn_values( $switched ), has( $switched, ' ' . WPCPM_Institution_Student_Form::HELD_ATTR . '>' ) ), array(
+		array(
+			k( 'reports', 'Name' )                => "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak",
+			k( 'students', 'Start Date' )         => '2026-10-01',
+			k( 'students', 'End Date' )           => '2027-02-28',
+			k( 'students', 'Your field of study' ) => 'Design & Creative Media',
+		),
+		true,
+	) );
+	ck( 'and the values it drew are the record\'s', drawn_hidden( $switched )[ k( 'students', 'End Date' ) ] ?? null, '2027-01-31' );
+	site_press( 2, $k61, array(), $switched );
+	ck( 'and its Save writes the name and the end date to the enrollment', array( flash_status(), site_field( $p61, 'name' ), site_field( $p61, 'end' ), site_changes() ), array( 'student-saved', "P\u{0103}dure \u{00CE}nalt\u{0103}-Nowak", '2027-02-28', array( array( $k61, array( 'name', 'end' ), 2 ) ) ) );
+
+	site_world();
+	$GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+	$frozen_site = drawn_values( draw( 2, $k61, $inst_a, 61 ) );
+	$frozen_site[ k( 'students', 'Start Date' ) ] = '2026-10-15';
+	$frozen_site[ k( 'students', 'Full Name' ) ]  = 'Hand Made Name';
+	save( 2, $k61, $frozen_site, array( 'student_drawn' => array() ) );
+	ck( 'site and frozen: only the box changed among the four is kept, nothing is asked or written', array( flash_status(), site_kept( 2, $k61 ), site_changes(), $GLOBALS['http'] ), array( 'student-frozen', array( 'students|Start Date' => '2026-10-15' ), array(), array() ) );
+	unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+	// --- The order ---
+
+	$site_src     = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php' );
+	$site_handler = substr( $site_src, (int) strpos( $site_src, 'public static function handle_save' ) );
+	ck( 'site: the scope narrows the accepted cells before the store is written, and the store\'s copies are let go before it', array( before( $site_handler, 'WPCPM_Institution_Policy::scope', 'WPCPM_Enrollments::patch' ), before( $site_handler, 'wp_cache_delete', 'WPCPM_Enrollments::patch' ) ), array( true, true ) );
+
+	echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
+	exit( $fail ? 1 : 0 );
 }
 
 
@@ -1580,7 +2142,8 @@ ck( 'the withheld column is named nowhere in the class', has( $src, 'Accessibili
 // compared with it. An assignment from `students_row_for()` is the bug this pins shut.
 ck( 'the record written is read off the claim', has( $handler, '$claim[\'record\'][\'id\']' ), true );
 ck( 'and no second resolution is ever assigned to it', preg_match( '/\$students_id\s*=\s*\(string\)\s*\$/', $handler ), 0 );
-ck( 'the form and the handler read their values from one method', 2, substr_count( $src, 'self::current(' ) );
+// Three readers of one method: the form, the handler, and the freeze's keeping, which keeps only what was changed.
+ck( 'the form, the handler and the freeze\'s keeping read their values from one method', 3, substr_count( $src, 'self::current(' ) );
 
 /*
  * Every outcome the handler can redirect with has words on the other side.
@@ -1848,6 +2411,277 @@ ck( 'the rules for which boxes are drawn and enabled, and which hidden fields th
 	substr_count( $form_src, 'name="record" value="%s"' ),
 	substr_count( $form_src, 'WPCPM_UI::nonce( self::nonce_action( $record ) )' ),
 ), array( 1, 1, 1 ) );
+
+echo "\n=== With no freeze, a refused post keeps its typing as before (People R2) ===\n";
+
+/**
+ * The account's flash as stored, each moment read as `T`, as a fingerprint.
+ *
+ * @param int $uid The account.
+ * @return string
+ */
+function flash_print( $uid ) {
+	$pending = $GLOBALS['umeta'][ (int) $uid ]['wpcpm_flash'] ?? array();
+	foreach ( (array) $pending as $channel => $entry ) {
+		if ( is_array( $entry ) && isset( $entry['at'] ) ) {
+			$pending[ $channel ]['at'] = 'T';
+		}
+	}
+	return sha1( serialize( $pending ) ) . ' ' . count( (array) $pending );
+}
+
+// Pinned on the code as it stood before the freeze kept typing longer: a post refused by its own rules and a post the
+// program records refused store the typing, the record of the last form kept and the sentences the same way.
+reset_world();
+save( 2, $report, array( k( 'students', 'Full Name' ) => "  \u{0179}d\u{017A}b\u{0142}o \u{0141}\u{0105}kowe  ", k( 'students', 'End Date' ) => '2036-06-30' ) );
+$off_refused = flash_print( 2 );
+reset_world();
+$GLOBALS['refuse'] = array( 'tblSTUDENTS' );
+save( 2, $report, array( k( 'students', 'End Date' ) => '2026-07-31', k( 'students', 'Your field of study' ) => 'Health & Medicine' ) );
+$off_airtable = flash_print( 2 );
+ck( 'with no freeze, a refused post stores its typing as before, entry for entry', array( $off_refused, $off_airtable ), array( 'fe390cb01fdb4056356ae07cbb2d3081d0d9a1d5 4', '56d032265a22d5852cae3d9f4be132325b31a0e8 3' ) );
+reset_world();
+$GLOBALS['uid'] = 2;
+WPCPM_Typed_Text::keep( 'pin:1', array( 'a' => 'typed' ), array( 'a' => 10 ) );
+$pin_entry = $GLOBALS['umeta'][2]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'pin:1' ] ?? null;
+ck( 'and a keeping with no lifetime holds its moment and its typing, nothing else', is_array( $pin_entry ) ? array_keys( $pin_entry ) : $pin_entry, array( 'at', 'typed' ) );
+$GLOBALS['umeta'][2]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'pin:1' ]['at'] -= WPCPM_Typed_Text::KEPT_FOR + 1;
+ck( 'and it is handed back for ten minutes and no longer', WPCPM_Typed_Text::kept( 'pin:1' ), array() );
+
+echo "\n=== While the record is frozen for the move, a school's correction waits with what was typed (People R2) ===\n";
+
+// Loaded here when the run did not load it first: every check above ran with no freeze class, as the code ran before
+// the freeze existed.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
+if ( ! class_exists( 'WPCPM_Mentor_Availability' ) ) {
+	/** A reader's own zone, as the real class keeps and names it. */
+	class WPCPM_Mentor_Availability {
+		const META_TIMEZONE = 'wpcpm_timezone';
+		public static function has_timezone( $user_id ) { $z = get_user_meta( (int) $user_id, self::META_TIMEZONE, true ); return is_string( $z ) && '' !== trim( $z ); }
+		public static function viewer_timezone( $user_id ) { return new DateTimeZone( (string) get_user_meta( (int) $user_id, self::META_TIMEZONE, true ) ); }
+		public static function zone_label( $name ) { return str_replace( array( '_', '/' ), array( ' ', ' / ' ), (string) $name ); }
+	}
+}
+
+reset_world();
+$went = save( 2, $report, array( k( 'students', 'Full Name' ) => 'Ada Nowak' ) );
+ck( 'not frozen, with the freeze loaded: a save claims, writes and lands on student-saved, as before', array( flash_status(), count( $GLOBALS['claims'] ), count( writes_to( 'tblSTUDENTS' ) ) ), array( 'student-saved', 1, 1 ) );
+
+// Frozen since Monday 28 December 2026, 00:05 UTC, until 02:00 UTC.
+$frozen_state    = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$frozen_sentence = "The program's records are being moved to this site. Saving is paused until Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then.";
+$frozen_name     = "\u{0179}d\u{017A}b\u{0142}o \u{0141}\u{0105}kowe";
+
+/** The form as a member's browser posts it: every box drawn, the start date and the full name changed. */
+function frozen_post() {
+	global $report, $inst_a, $frozen_name;
+	$posted = drawn_values( draw( 2, $report, $inst_a, 10 ) );
+	$posted[ k( 'students', 'Start Date' ) ] = '2026-03-15';
+	$posted[ k( 'students', 'Full Name' ) ]  = $frozen_name;
+	return $posted;
+}
+
+/** What one drawing shows: the two boxes typed, the freeze's sentence as the form's outcome, the stored start date. */
+function frozen_shows( $html ) {
+	global $frozen_sentence, $frozen_name;
+	$values = drawn_values( $html );
+	return array(
+		$values[ k( 'students', 'Full Name' ) ] ?? null,
+		$values[ k( 'students', 'Start Date' ) ] ?? null,
+		1 === preg_match( '#<p class="wpcpm-institution__edit-message wpcpm-institution__edit-message--error is-error" role="alert" tabindex="-1" data-wpcpm-card-message>' . preg_quote( esc_html( $frozen_sentence ), '#' ) . '</p>#', $html ),
+		has( $html, WPCPM_Institution_Student_Form::CLASS_MESSAGE ),
+	);
+}
+
+/** The member's kept typing of this student's form, as stored, or null. */
+function frozen_entry() {
+	global $report;
+	return $GLOBALS['umeta'][2]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'student:' . $report ] ?? null;
+}
+
+reset_world();
+$posted                                  = frozen_post();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+$went                                    = save( 2, $report, $posted );
+$frozen_kept                             = frozen_entry();
+ck( 'frozen, a member\'s correction asks nothing of the program records: no claim, no request, no write, no history row', array( $GLOBALS['claims'], $GLOBALS['http'], $GLOBALS['writes'], count( $GLOBALS['posts'] ), $GLOBALS['forgot'] ), array( array(), array(), array(), 0, array() ) );
+ck( 'and lands back on the student\'s form with student-frozen', array( substr( $went, -strlen( '#wpcpm-student-form' ) ), flash_status(), flash_detail(), flash()['record'] ?? null ), array( '#wpcpm-student-form', 'student-frozen', '', $report ) );
+ck( 'only the two boxes the member changed are kept, as they were typed, the name byte for byte', is_array( $frozen_kept ) ? $frozen_kept['typed'] : $frozen_kept, array(
+	'students|Full Name'  => $frozen_name,
+	'students|Start Date' => '2026-03-15',
+) );
+ck( 'kept until the freeze\'s until time and a day more, by the clock it was kept at',
+	is_array( $frozen_kept ) && isset( $frozen_kept['at'], $frozen_kept['for'] ) ? abs( ( (int) $frozen_kept['at'] + (int) $frozen_kept['for'] ) - ( 1798423200 + DAY_IN_SECONDS ) ) <= 1 : $frozen_kept,
+	true );
+ck( 'student-frozen is said in the error tone with the freeze\'s sentence, its time in UTC', WPCPM_Institution_Student_Form::messages()['student-frozen'], array( 'error', $frozen_sentence ) );
+$GLOBALS['umeta'][2]['wpcpm_timezone'] = 'Europe/Warsaw';
+ck( 'for a member whose own zone is Warsaw, the time on their clock first, then in UTC',
+	WPCPM_Institution_Student_Form::messages()['student-frozen'][1],
+	"The program's records are being moved to this site. Saving is paused until Monday 28 December, 03:00 (Europe / Warsaw), which is Monday 28 December, 02:00\u{00A0}UTC. What you typed is kept, so you can save it then." );
+unset( $GLOBALS['umeta'][2]['wpcpm_timezone'] );
+
+reset_world();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+$GLOBALS['nonce_fails']                  = true;
+$went                                    = save( 2, $report, array( k( 'students', 'Full Name' ) => $frozen_name ) );
+unset( $GLOBALS['nonce_fails'] );
+ck( 'frozen, a post with a bad nonce is still refused by the nonce, and nothing is kept', array( $went, flash(), frozen_entry() ), array( 'nonce:' . WPCPM_Institution_Student_Form::ACTION_SAVE . '_' . $report, null, null ) );
+
+reset_world();
+$posted                                  = frozen_post();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+$first = frozen_shows( draw( 2, $report, $inst_a, 10 ) );
+$again = frozen_shows( draw( 2, $report, $inst_a, 10 ) );
+// Kept eleven minutes ago: past what a refusal is kept for, well inside the freeze's.
+$GLOBALS['umeta'][2]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'student:' . $report ]['at'] -= 660;
+$later = frozen_shows( draw( 2, $report, $inst_a, 10 ) );
+ck( 'frozen, the form drawn three times, the third eleven minutes after the post: each shows the typing under the freeze\'s sentence', array( $first, $again, $later ), array_fill( 0, 3, array( $frozen_name, '2026-03-15', true, true ) ) );
+$GLOBALS['users'][5]   = new WP_User( 5, 'D Member', 'd@example.test' );
+$GLOBALS['members'][5] = array( $inst_a );
+ck( 'and a colleague drawing the same student reads the program records and no sentence', frozen_shows( draw( 5, $report, $inst_a, 10 ) ), array( 'Ada Example', '2026-02-01', false, false ) );
+ck( 'the drawn form says it is drawn from what the freeze kept, so the card opens its fold on it', array( has( draw( 2, $report, $inst_a, 10 ), ' ' . WPCPM_Institution_Student_Form::HELD_ATTR . '>' ), has( draw( 5, $report, $inst_a, 10 ), WPCPM_Institution_Student_Form::HELD_ATTR ) ), array( true, false ) );
+
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$lifted      = draw( 2, $report, $inst_a, 10 );
+$after_that  = draw( 2, $report, $inst_a, 10 );
+ck( 'lifted: the first drawing shows the typing, drawn from what the freeze kept, with no sentence; the second shows the program records',
+	array( frozen_shows( $lifted ), has( $lifted, WPCPM_Institution_Student_Form::HELD_ATTR ), frozen_shows( $after_that ), has( $after_that, WPCPM_Institution_Student_Form::HELD_ATTR ), frozen_entry() ),
+	array( array( $frozen_name, '2026-03-15', false, false ), true, array( 'Ada Example', '2026-02-01', false, false ), false, null ) );
+ck( 'and student-frozen has no words once the freeze is lifted', WPCPM_Institution_Student_Form::messages()['student-frozen'], array( 'error', '' ) );
+
+// A refusal under the freeze whose page is drawn only after the freeze is lifted: no sentence of a freeze that is over,
+// and the typing in its boxes.
+reset_world();
+$posted                                  = frozen_post();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$late = draw( 2, $report, $inst_a, 10 );
+ck( 'lifted before the page is drawn: no outcome is printed, the typing is in its boxes, and the outcome is gone', array( frozen_shows( $late ), flash() ), array( array( $frozen_name, '2026-03-15', false, false ), null ) );
+$saved = save( 2, $report, drawn_values( $late ) );
+ck( 'a save after the lift stores what was typed, and nothing is left kept', array( flash_status(), writes_to( 'tblSTUDENTS' ), frozen_entry() ), array(
+	'student-saved',
+	array( array( 'table' => 'tblSTUDENTS', 'id' => $student, 'fields' => array( 'Full Name' => $frozen_name, 'Start Date' => '2026-03-15' ) ) ),
+	null,
+) );
+
+// A save after the lift that is posted before any drawing lets the kept typing go too.
+reset_world();
+$posted                                  = frozen_post();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+save( 2, $report, array( k( 'students', 'End Date' ) => '2026-07-31' ) );
+ck( 'a save posted after the lift, before any drawing, lets what the freeze kept go', array( flash_status(), frozen_entry(), drawn_values( draw( 2, $report, $inst_a, 10 ) )[ k( 'students', 'Full Name' ) ] ), array( 'student-saved', null, 'Ada Example' ) );
+
+// After the lift a colleague corrects the end date; the member's Save of the kept typing must not write it back.
+reset_world();
+$posted                                  = frozen_post();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $inst_a ) ]['rows'][ $student ]['end'] = '2026-08-31';
+$GLOBALS['live_rows'][ $report ]['fields']['End Date']                                     = '2026-08-31';
+$drawn_after = drawn_values( draw( 2, $report, $inst_a, 10 ) );
+ck( 'lifted, after a colleague corrected the end date: the member is drawn the colleague\'s end date beside the two boxes kept',
+	array( $drawn_after[ k( 'students', 'End Date' ) ], $drawn_after[ k( 'students', 'Full Name' ) ], $drawn_after[ k( 'students', 'Start Date' ) ] ),
+	array( '2026-08-31', $frozen_name, '2026-03-15' ) );
+save( 2, $report, $drawn_after );
+ck( 'and the member\'s Save writes the two boxes changed and leaves the colleague\'s end date standing',
+	array( flash_status(), writes_to( 'tblSTUDENTS' ) ),
+	array( 'student-saved', array( array( 'table' => 'tblSTUDENTS', 'id' => $student, 'fields' => array( 'Full Name' => $frozen_name, 'Start Date' => '2026-03-15' ) ) ) ) );
+
+// A post that changes nothing keeps nothing, and is still told the freeze's sentence.
+reset_world();
+$posted                                  = drawn_values( draw( 2, $report, $inst_a, 10 ) );
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+$unchanged_status = flash_status();
+$unchanged        = draw( 2, $report, $inst_a, 10 );
+ck( 'frozen, a post that changes nothing keeps nothing, lands on student-frozen and is told the sentence once',
+	array( frozen_entry(), $unchanged_status, substr_count( $unchanged, esc_html( $frozen_sentence ) ) ),
+	array( null, 'student-frozen', 1 ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// Where the site's caches cannot name the student, every box posted is kept, as nothing can be compared.
+reset_world();
+$posted = frozen_post();
+unset( $GLOBALS['umeta'][10]['wpcpm_student_record_id'] );
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+ck( 'frozen, with no account the caches tie to the record: every box posted is kept, and still no claim', array( is_array( frozen_entry() ) ? array_keys( frozen_entry()['typed'] ) : frozen_entry(), $GLOBALS['claims'], $GLOBALS['http'] ), array(
+	array( 'reports|Name', 'students|Full Name', 'students|Start Date', 'students|End Date', 'students|Your field of study' ),
+	array(),
+	array(),
+) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// A stored name longer than its box is drawn and posted whole: changed by one letter, it is kept and drawn whole.
+reset_world();
+$long_name = str_repeat( 'Ada ', 59 ) . 'Exam';
+$GLOBALS['opts'][ WPCPM_Roster_Index::option_name( $inst_a ) ]['rows'][ $student ]['name'] = $long_name;
+$posted                               = drawn_values( draw( 2, $report, $inst_a, 10 ) );
+$posted[ k( 'students', 'Full Name' ) ] = $long_name . 'p';
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+save( 2, $report, $posted );
+ck( 'frozen, a 240-character name changed by one letter is kept whole and drawn whole', array(
+	mb_strlen( $long_name ),
+	is_array( frozen_entry() ) ? frozen_entry()['typed'] : frozen_entry(),
+	drawn_values( draw( 2, $report, $inst_a, 10 ) )[ k( 'students', 'Full Name' ) ],
+), array( 240, array( 'students|Full Name' => $long_name . 'p' ), $long_name . 'p' ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// The words a school reads, with the freeze's sentence among them.
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+ck( 'the freeze\'s sentence names no table, row or record kind of the base', array( internal_words( WPCPM_Institution_Student_Form::messages()['student-frozen'][1] ), preg_match( '/\b(rows?|tables?)\b/i', WPCPM_Institution_Student_Form::messages()['student-frozen'][1] ) ), array( array(), 0 ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// A post refused by the form's own rules while nothing is frozen keeps its typing the plain way, for one drawing. The
+// freeze starts before the member opens the form again: the first drawing shows the typing with the refusal's outcome,
+// on which the card opens the form's fold, and takes it, as after any refusal; the second shows the program records, the
+// fold left shut. Read and left under the freeze, it would come back at every drawing until the freeze ends.
+reset_world();
+save( 2, $report, array( k( 'students', 'End Date' ) => '2036-06-30' ) );
+$plain_status                            = flash_status();
+$GLOBALS['opts']['wpcpm_people_freeze'] = $frozen_state;
+$plain_first                             = draw( 2, $report, $inst_a, 10 );
+$plain_left                              = frozen_entry();
+$plain_second                            = draw( 2, $report, $inst_a, 10 );
+$plain_shows                             = static function ( $html ) {
+	$values = drawn_values( $html );
+	return array(
+		$values[ k( 'students', 'Full Name' ) ] ?? null,
+		$values[ k( 'students', 'End Date' ) ] ?? null,
+		has( $html, WPCPM_Institution_Student_Form::CLASS_MESSAGE ),
+		has( $html, WPCPM_Institution_Student_Form::HELD_ATTR ),
+	);
+};
+ck( 'a plain refusal, then the freeze: the first drawing shows the end date typed with the refusal\'s outcome, the fold opening on it, and lets it go; the second shows the program records, the fold shut',
+	array( $plain_status, $plain_shows( $plain_first ), $plain_left, $plain_shows( $plain_second ) ),
+	array( 'student-rejected', array( 'Ada Example', '2036-06-30', true, false ), null, array( 'Ada Example', '2026-06-30', false, false ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
+
+// The frozen form is kept for the layout harness by bin/test-institution-student-view.php, in the whole card.
+
+// With the setting off, every press of this run asks, writes and ends as the code did before the site kept the record:
+// the presses recorded above, pinned to that code's answer.
+ck( 'off: every press of the run, its requests, its writes and its outcome, as the code before the site kept the record', array( count( $GLOBALS['press_log'] ), sha1( serialize( $GLOBALS['press_log'] ) ) ), array( 75, 'e0fee3597e9be7938c5baec9762385860fda8d37' ) );
+
+if ( ! in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' loaded 2>&1', $loaded_out, $loaded_status );
+	ck( 'the whole suite again with the freeze loaded first and no freeze stored: every case answers as before', array( $loaded_status, end( $loaded_out ) ), array( 0, 'ALL PASS' ) );
+}
+
+// The run that keeps the record: its checks are listed in its own output, and a failing one is printed here.
+if ( ! in_array( 'loaded', array_slice( $argv, 1 ), true ) ) {
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __FILE__ ) . ' site 2>&1', $site_out, $site_status );
+	foreach ( preg_grep( '/^FAIL |^       (expected|actual)/', $site_out ) as $site_line ) {
+		echo '  site run: ' . $site_line . "\n";
+	}
+	ck( 'the run in which the site keeps the record passes whole', array( $site_status, end( $site_out ) ), array( 0, 'ALL PASS' ) );
+}
 
 // The layout cases are kept by bin/test-institution-student-view.php, in the whole card.
 

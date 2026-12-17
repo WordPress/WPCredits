@@ -129,6 +129,18 @@ class WPCPM_Cohort {
 	}
 
 	/**
+	 * A half-year's year alone, as "2026", where its name would not fit; '' for a key that is no half-year.
+	 *
+	 * @param string $key A half-year key, as "2026-H2".
+	 * @return string
+	 */
+	public static function year( $key ) {
+		$parts = self::parts( $key );
+
+		return null === $parts ? '' : $parts['year'];
+	}
+
+	/**
 	 * What a key is called on screen: the months spelled out, never a season.
 	 *
 	 * The year is printed as four plain digits rather than through number_format_i18n(),

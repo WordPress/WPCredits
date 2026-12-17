@@ -1300,6 +1300,124 @@ ck( 'and each chip reads as one line: the count in tabular figures at the label\
 	),
 	array( true, false, false ) );
 
+echo "\n=== Once the site keeps the record ===\n";
+
+// The record's door, and the list view the queue is read from, stood in as the cards read them: the mode is the stand-in's
+// switch, the list is `$GLOBALS['opts']['wpcpm_people_list']`, and every read of it is counted.
+class WPCPM_People {
+	public static function on_site(): bool {
+		return ! empty( $GLOBALS['people_on_site'] );
+	}
+}
+class WPCPM_People_Views {
+	public static function list_view(): array {
+		$GLOBALS['list_reads'] = ( isset( $GLOBALS['list_reads'] ) ? $GLOBALS['list_reads'] : 0 ) + 1;
+
+		return isset( $GLOBALS['opts']['wpcpm_people_list'] ) ? $GLOBALS['opts']['wpcpm_people_list'] : array( 'enrollments' => array(), 'mentors' => array() );
+	}
+
+	public static function account_keys_for( $user_id, $profiles = true ) {
+		return array();
+	}
+}
+if ( ! function_exists( 'sanitize_key' ) ) {
+	function sanitize_key( $key ) {
+		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+	}
+}
+if ( ! function_exists( '_prime_post_caches' ) ) {
+	function _prime_post_caches( $ids, $update_term_cache = true, $update_meta_cache = true ) {
+		$GLOBALS['primed'][] = array_values( (array) $ids );
+	}
+}
+
+$GLOBALS['people_on_site'] = false;
+$GLOBALS['list_reads']     = 0;
+$off_pictures              = array(
+	md5( preg_replace( '/\d{1,2}:\d{2}/', 'T', draw( $busy ) ) ),
+	md5( json_encode( counts_for( $busy ) ) ),
+	md5( json_encode( WPCPM_Overview::targets() ) ),
+	md5( preg_replace( '/\d{1,2}:\d{2}/', 'T', draw( $three ) ) ),
+);
+
+ck( 'off: the wp-admin Overview with every queue waiting, its counts, its map and the same with three queues are byte for byte what they were, and no list view is read',
+	array( $off_pictures, $GLOBALS['list_reads'] ),
+	array( array( '953108f4800e04c9c237e3e1001edf3e', '795efeefd3d02f8ebe4fd20c6d60c613', '389a3359919fd84fb51e709a55eba31e', '5589e9e7725778631dbfd7fb156af14d' ), 0 ) );
+
+$GLOBALS['people_on_site'] = true;
+$GLOBALS['opts']['wpcpm_people_list'] = array(
+	'built'       => time(),
+	'enrollments' => array(
+		'enrAAAAAAAAAAAA02' => array( 'key' => 'enrAAAAAAAAAAAA02', 'post_id' => 702, 'name' => 'Pădure Înaltă', 'track' => 'track-a', 'state' => 'registered', 'institution' => 'recSCHOOLB0000001', 'mentor' => '', 'start' => '', 'hours' => '' ),
+		'enrAAAAAAAAAAAA01' => array( 'key' => 'enrAAAAAAAAAAAA01', 'post_id' => 701, 'name' => 'الواحة الخضراء', 'track' => 'track-a', 'state' => 'registered', 'institution' => 'recSCHOOLA0000001', 'mentor' => '', 'start' => '', 'hours' => '' ),
+		'enrAAAAAAAAAAAA03' => array( 'key' => 'enrAAAAAAAAAAAA03', 'post_id' => 703, 'name' => '架空 花子', 'track' => 'track-a', 'state' => 'enrolled', 'institution' => 'recSCHOOLA0000001', 'mentor' => '', 'start' => '', 'hours' => '' ),
+	),
+	'mentors'     => array(),
+);
+foreach ( array( 701 => 3, 702 => 1 ) as $enrollment_post => $days_ago ) {
+	$GLOBALS['posts'][ $enrollment_post ]                = new WP_Post();
+	$GLOBALS['posts'][ $enrollment_post ]->ID            = $enrollment_post;
+	$GLOBALS['posts'][ $enrollment_post ]->post_date_gmt = gmdate( 'Y-m-d H:i:s', time() - $days_ago * DAY_IN_SECONDS - 120 );
+}
+$GLOBALS['list_reads'] = 0;
+$site_counts           = counts_for( $busy );
+$site_html             = draw( $busy );
+$site_links            = waiting_of( card( $site_html, 'Waiting for a decision' ) );
+$site_keys             = array_keys( $site_counts );
+$site_targets          = WPCPM_Overview::targets();
+$students_view         = 'https://site.example/administrator-dashboard/?wpcpm_view=students';
+
+ck( 'site mode: the tile enrollments is "Students waiting for a decision" with the two registrations, between the requests and the students waiting to graduate, and the list view is read',
+	array( $site_counts['enrollments'] ?? null, array_search( 'enrollments', $site_keys, true ) - array_search( 'requests', $site_keys, true ), array_search( 'graduation', $site_keys, true ) - array_search( 'enrollments', $site_keys, true ), $GLOBALS['list_reads'] > 0 ),
+	array( array( 'label' => 'Students waiting for a decision', 'n' => 2, 'card' => 'enrollments' ), 1, 1, true ) );
+
+// The Duplicated students tile is not counted once the site keeps the record (the Student Duplicate Finder is retired), and
+// its place stays on the map: every tile counts() returns has a place, in the order the tiles come, and no other place is
+// left over.
+ck( 'site mode: every tile counts() can return has a place in the map, in the tiles\' order, and the one place left over is the retired Duplicate Finder\'s',
+	array( array_values( array_intersect( array_keys( $site_targets ), $site_keys ) ), array_values( array_diff( array_keys( $site_targets ), $site_keys ) ) ),
+	array( $site_keys, array( 'duplicates' ) ) );
+
+ck( 'site mode: the map sends the students waiting for a decision to the Students view filtered by Waiting for a decision, and the students waiting to graduate to it filtered by Pending graduation, and nothing else changes',
+	array(
+		$site_targets['enrollments'] ?? null,
+		$site_targets['graduation'] ?? null,
+		array_diff_assoc( $site_targets, WPCPM_Overview::targets() ),
+		array_values( array_diff_key( $site_targets, array( 'enrollments' => 1, 'graduation' => 1 ) ) ) === array_values( array_diff_key( (function () { $GLOBALS['people_on_site'] = false; $off = WPCPM_Overview::targets(); $GLOBALS['people_on_site'] = true; return $off; })(), array( 'graduation' => 1 ) ) ),
+	),
+	array( $students_view . '&wpcpm_students_show=registered', $students_view . '&wpcpm_students_show=pending', array(), true ) );
+
+ck( 'site mode: the wp-admin Overview lists the queue as a chip of its own, after the requests and before the students waiting to graduate, counting the two and opening the Students view',
+	array_values( array_filter( $site_links, static function ( $link ) { return in_array( $link[2], array( 'Students waiting for a decision', 'Students waiting to graduate' ), true ); } ) ),
+	array(
+		array( str_replace( '&', '&#038;', $students_view . '&wpcpm_students_show=registered' ), '2', 'Students waiting for a decision' ),
+		array( str_replace( '&', '&#038;', $students_view . '&wpcpm_students_show=pending' ), '1', 'Students waiting to graduate' ),
+	) );
+
+$site_labels = array_column( $site_links, 2 );
+ck( 'site mode: the chips keep the tiles\' order, the new one right after the requests',
+	array( count( $site_links ), array_search( 'Students waiting for a decision', $site_labels, true ) - array_search( 'Requests from institutions open, 1 overdue', $site_labels, true ) ),
+	array( 16, 1 ) );
+
+$GLOBALS['posts'][42]->post_status = 'trash';
+$site_gone                         = draw( $busy );
+$site_gone_targets                 = WPCPM_Overview::targets();
+$GLOBALS['posts'][42]->post_status = 'publish';
+
+ck( 'site mode, with the dashboard\'s page missing: the queue\'s chip is drawn with no link, and the students waiting to graduate keep the screen they had',
+	array(
+		1 === preg_match( '#<li><span class="count">2</span> <span class="wpcpm-waiting__label">Students waiting for a decision</span></li>#', $site_gone ),
+		$site_gone_targets['graduation'],
+	),
+	array( true, 'https://site.example/wp-admin/admin.php?page=wpcpm-students&wpcpm_student_status=Pending%20graduation' ) );
+
+$GLOBALS['opts']['wpcpm_people_list']['enrollments'] = array();
+$site_none = counts_for( $busy );
+ck( 'site mode, none waiting for a decision: the tile is not counted and the chip is not drawn', array( isset( $site_none['enrollments'] ), has( draw( $busy ), 'Students waiting for a decision' ) ), array( false, false ) );
+
+$GLOBALS['people_on_site'] = false;
+unset( $GLOBALS['opts']['wpcpm_people_list'] );
+
 $dashes = array();
 
 foreach ( array( 'includes/class-wpcpm-overview.php', 'bin/test-overview.php', 'bin/stubs/overview-reads.php' ) as $relative ) {

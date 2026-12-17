@@ -165,16 +165,50 @@ class WPCPM_Mentor_Calls {
 	 */
 
 	/**
-	 * The Airtable student record a WP account belongs to.
+	 * The enrollment key a WP account belongs to: a Students record ID, or the site's own key.
+	 *
+	 * The account's stored link first. While the site keeps the record, when the link is empty or names no enrollment
+	 * the site keeps, the account's own enrollment, as its mentor card finds it (`account_record()`), so a call's
+	 * writers lock that record and meet an erasure's refusals. An account that holds no enrollment at all answers its
+	 * stored link as before, and so does every account before the switch.
 	 *
 	 * @param int $user_id User ID.
-	 * @return string Record ID, or an empty string.
+	 * @return string The key, or an empty string.
 	 */
 	public static function student_record( $user_id ) {
 		$record = get_user_meta( (int) $user_id, WPCPM_Students_Sync::META_RECORD_ID, true );
 		$record = is_string( $record ) ? trim( $record ) : '';
 
-		return WPCPM_Mentors_Sync::is_record_id( $record ) ? $record : '';
+		return self::account_record( $user_id, WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ? $record : '' );
+	}
+
+	/**
+	 * The record a call's writes about an account go under, in site mode: the record given, while the site keeps an
+	 * enrollment for it, removed ones included; else, when it is empty or names no enrollment, the key of the account's
+	 * own enrollment from the same source its mentor card is read from in site mode
+	 * (`WPCPM_People_Views::account_keys_for()`). An account that holds no enrollment, a site that does not keep the
+	 * record yet (its copies are what a mentor card reads then, and the enrollments' store is not asked), keeps
+	 * the record given.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $record  The record given, trimmed.
+	 * @return string
+	 */
+	private static function account_record( $user_id, $record ) {
+		$record = trim( (string) $record );
+
+		if ( (int) $user_id <= 0 || ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return $record;
+		}
+
+		if ( '' !== $record && 0 !== WPCPM_Enrollments::find_by_key( $record, true ) ) {
+			return $record;
+		}
+
+		$keys = WPCPM_People_Views::account_keys_for( (int) $user_id, false );
+		$own  = isset( $keys[ WPCPM_Students_Sync::META_RECORD_ID ] ) && is_string( $keys[ WPCPM_Students_Sync::META_RECORD_ID ] ) ? trim( $keys[ WPCPM_Students_Sync::META_RECORD_ID ] ) : '';
+
+		return '' !== $own ? $own : $record;
 	}
 
 	/**
@@ -599,14 +633,14 @@ class WPCPM_Mentor_Calls {
 	}
 
 	/**
-	 * Calls about one Airtable student record, whatever account booked them.
+	 * Calls about one student's enrollment key, whatever account booked them.
 	 *
-	 * @param string $record   Airtable record ID.
+	 * @param string $record   The enrollment key: a Students record ID, or the site's own.
 	 * @param bool   $upcoming Only calls that have not started.
 	 * @return WP_Post[]
 	 */
 	public static function for_record( $record, $upcoming = true ) {
-		if ( ! WPCPM_Mentors_Sync::is_record_id( $record ) ) {
+		if ( ! WPCPM_People_Keys::is_enrollment_key( trim( (string) $record ) ) ) {
 			return array();
 		}
 
@@ -772,26 +806,101 @@ class WPCPM_Mentor_Calls {
 	 * `add_post_meta()`, not `update_post_meta()`: the second would replace the row and the
 	 * session would hold one attendee however many joined.
 	 *
+	 * The rows are written under the lock of the enrollment the record names, the enrollment read
+	 * again there (`under_record()`): a record an erasure has marked, or that reads erased, is not
+	 * added, and nor is one whose lock is held elsewhere. Why comes back in `$why` as the flag the
+	 * page says it with: `erasing` (the store's words for a record being erased), `blocked` (an
+	 * erased record, refused as a student who cannot book), `busy`, or `error`; empty when added or
+	 * refused for being already on, or for no student.
+	 *
+	 * A record given empty, or one that names no enrollment, is the account's own enrollment's key, as
+	 * `student_record()` answers it, so the rows go under that record's lock.
+	 *
 	 * @param int    $call_id    Call post ID.
 	 * @param int    $student_id Student user ID.
 	 * @param string $record     Their Airtable record.
+	 * @param string $why        Set to the refusal's flag, or empty.
 	 * @return bool Whether they were added.
 	 */
-	public static function add_attendee( $call_id, $student_id, $record ) {
+	public static function add_attendee( $call_id, $student_id, $record, &$why = null ) {
 		$call_id    = (int) $call_id;
 		$student_id = (int) $student_id;
+		$why        = '';
 
 		if ( $student_id <= 0 || in_array( $student_id, self::attendees( $call_id ), true ) ) {
 			return false;
 		}
 
-		add_post_meta( $call_id, self::META_STUDENT, $student_id );
+		$record = self::account_record( $student_id, $record );
 
-		if ( '' !== trim( (string) $record ) ) {
-			add_post_meta( $call_id, self::META_RECORD, trim( (string) $record ) );
+		$added = self::under_record(
+			$record,
+			static function () use ( $call_id, $student_id, $record ) {
+				add_post_meta( $call_id, self::META_STUDENT, $student_id );
+
+				if ( '' !== $record ) {
+					add_post_meta( $call_id, self::META_RECORD, $record );
+				}
+
+				return true;
+			}
+		);
+
+		if ( is_wp_error( $added ) ) {
+			$why = self::refusal_flag( $added );
+
+			return false;
 		}
 
 		return true;
+	}
+
+	/**
+	 * Run a call's writes about a student under the lock of the enrollment the record names, the
+	 * enrollment read again there (`WPCPM_Enrollments::with_key()`): refused before the first write
+	 * while an erasure has marked it (`wpcpm_enr_erasing`) or once it reads erased
+	 * (`wpcpm_enr_erased`), and while the lock is held elsewhere (`wpcpm_person_locked`). The lock is
+	 * let go after the writes, on every path; the booking lock, when the caller holds it, is taken
+	 * before it. A record no enrollment holds, or a site without the store, writes as before.
+	 *
+	 * @param string   $record The student's enrollment key, or an old Airtable ID.
+	 * @param callable $work   The writes.
+	 * @return mixed What `$work` returns, or the refusal.
+	 */
+	private static function under_record( $record, callable $work ) {
+		return class_exists( 'WPCPM_Enrollments' ) ? WPCPM_Enrollments::with_key( trim( (string) $record ), $work ) : $work( null );
+	}
+
+	/**
+	 * A booking's post whose student's record, account or words were refused: deleted, so nothing half written is
+	 * left, and the failure `handle_book()` answers, told as a call that could not be saved (`refusal_flag()`).
+	 *
+	 * @param int $post_id The call's post ID.
+	 * @return WP_Error
+	 */
+	private static function unsaved( $post_id ): WP_Error {
+		wp_delete_post( (int) $post_id, true );
+
+		return new WP_Error( 'wpcpm_call_unsaved' );
+	}
+
+	/**
+	 * The page's flag for a refusal of `under_record()`: the store's words for a record being
+	 * erased; an erased record refused as a student who cannot book, the words a student whose
+	 * record is erased meets on the next press; a lock held elsewhere as a booking going through at
+	 * the same moment; anything else as a call that could not be saved.
+	 *
+	 * @param WP_Error $refusal The refusal.
+	 * @return string
+	 */
+	private static function refusal_flag( WP_Error $refusal ): string {
+		$flags = array(
+			'wpcpm_enr_erasing'   => 'erasing',
+			'wpcpm_enr_erased'    => 'blocked',
+			'wpcpm_person_locked' => 'busy',
+		);
+
+		return isset( $flags[ $refusal->get_error_code() ] ) ? $flags[ $refusal->get_error_code() ] : 'error';
 	}
 
 	/**
@@ -938,38 +1047,82 @@ class WPCPM_Mentor_Calls {
 			? (string) $row['name']
 			: ( $student instanceof WP_User ? $student->display_name : '' );
 
-		// The topic and the name are written as slashed copies (`wp_slash()`): core unslashes
-		// what it is handed and both were read unslashed, so a backslash would otherwise go.
-		$post_id = wp_insert_post(
-			wp_slash(
-				array(
-					'post_type'    => self::POST_TYPE,
-					'post_status'  => 'private',
-					'post_author'  => get_current_user_id(),
-					'post_content' => $topic,
-					'post_title'   => sprintf(
-						/* translators: 1: student name, 2: call date and time. */
-						__( 'Call with %1$s - %2$s', 'wpcredits-program-manager' ),
-						'' !== $name ? $name : $record,
-						wp_date( 'Y-m-d H:i', $slot['start'] )
+		// Written under the student's record's lock, taken inside the booking lock and let go
+		// before the page is left (a redirect ends the request), the record read again there: a
+		// record being erased, or erased, takes no call (`under_record()`).
+		$post_id = self::under_record(
+			$record,
+			static function () use ( $topic, $name, $record, $slot, $mentor, $student_id ) {
+				// The call is made with no topic and a title that names nobody, and the rows an erasure finds it by,
+				// the student's record and account, are written next, each checked: a request stopped in between
+				// leaves an empty post with nothing of a person, and a row refused is a call not saved, the post
+				// deleted. Only then are the topic and the title written, then the rest.
+				$post_id = wp_insert_post(
+					array(
+						'post_type'    => self::POST_TYPE,
+						'post_status'  => 'private',
+						'post_author'  => get_current_user_id(),
+						'post_content' => '',
+						'post_title'   => '',
 					),
-				)
-			),
-			true
+					true
+				);
+
+				if ( is_wp_error( $post_id ) ) {
+					return $post_id;
+				}
+
+				if ( false === update_post_meta( $post_id, self::META_RECORD, $record ) ) {
+					return self::unsaved( $post_id );
+				}
+
+				if ( false === update_post_meta( $post_id, self::META_STUDENT, (int) $student_id ) ) {
+					return self::unsaved( $post_id );
+				}
+
+				// The topic and the name are written as slashed copies (`wp_slash()`): core unslashes
+				// what it is handed and both were read unslashed, so a backslash would otherwise go.
+				$words = wp_update_post(
+					wp_slash(
+						array(
+							'ID'           => $post_id,
+							'post_content' => $topic,
+							'post_title'   => sprintf(
+								/* translators: 1: student name, 2: call date and time. */
+								__( 'Call with %1$s - %2$s', 'wpcredits-program-manager' ),
+								'' !== $name ? $name : $record,
+								wp_date( 'Y-m-d H:i', $slot['start'] )
+							),
+						)
+					),
+					true
+				);
+
+				if ( is_wp_error( $words ) || ! $words ) {
+					return self::unsaved( $post_id );
+				}
+
+				update_post_meta( $post_id, self::META_START, (int) $slot['start'] );
+				update_post_meta( $post_id, self::META_END, (int) $slot['end'] );
+				update_post_meta( $post_id, self::META_MENTOR, (int) $mentor->ID );
+				update_post_meta( $post_id, self::META_NAME, wp_slash( $name ) );
+				update_post_meta( $post_id, self::META_ZONE, WPCPM_Mentor_Availability::viewer_timezone( $student_id )->getName() );
+
+				return (int) $post_id;
+			}
 		);
 
 		if ( is_wp_error( $post_id ) ) {
-			self::unlock( $mentor->ID );
-			self::bounce( 'error' );
-		}
+			$flag = self::refusal_flag( $post_id );
 
-		update_post_meta( $post_id, self::META_START, (int) $slot['start'] );
-		update_post_meta( $post_id, self::META_END, (int) $slot['end'] );
-		update_post_meta( $post_id, self::META_MENTOR, (int) $mentor->ID );
-		update_post_meta( $post_id, self::META_STUDENT, (int) $student_id );
-		update_post_meta( $post_id, self::META_RECORD, $record );
-		update_post_meta( $post_id, self::META_NAME, wp_slash( $name ) );
-		update_post_meta( $post_id, self::META_ZONE, WPCPM_Mentor_Availability::viewer_timezone( $student_id )->getName() );
+			self::unlock( $mentor->ID );
+
+			if ( 'busy' === $flag ) {
+				self::keep_topic( $form, $start, $typed );
+			}
+
+			self::bounce( $flag );
+		}
 
 		// Belt and braces over the lock. The lock reads through the object cache, which
 		// on a persistent-cache site is not guaranteed to show another request's write
@@ -1285,7 +1438,7 @@ class WPCPM_Mentor_Calls {
 		}
 
 		if ( '' === $page ) {
-			$page = ( WPCPM_Students_Dashboard::is_student() && ! current_user_can( WPCPM_Roles::CAP_MANAGE ) )
+			$page = ( WPCPM_Students_Dashboard::card_gate( 'S10' ) && ! current_user_can( WPCPM_Roles::CAP_MANAGE ) )
 				? $student_page
 				: $mentor_page;
 		}
@@ -1552,6 +1705,8 @@ class WPCPM_Mentor_Calls {
 			'zone'                => array( 'success', __( 'Times are now shown in your timezone.', 'wpcredits-program-manager' ) ),
 			'taken'               => array( 'error', __( 'Somebody booked that slot first. Pick another one.', 'wpcredits-program-manager' ) ),
 			'busy'                => array( 'error', __( 'Another booking was going through at the same moment. Try again.', 'wpcredits-program-manager' ) ),
+			// A record an erasure has marked: the store's own words for it.
+			'erasing'             => array( 'error', __( 'This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it.', 'wpcredits-program-manager' ) ),
 			'blocked'             => array( 'error', __( 'That call could not be booked. The calendar below says why.', 'wpcredits-program-manager' ) ),
 			'no-mentor'           => array( 'error', __( 'No mentor is linked to your account yet, so there is nobody to book with.', 'wpcredits-program-manager' ) ),
 			'error'               => array( 'error', __( 'That call could not be saved.', 'wpcredits-program-manager' ) ),
@@ -1614,8 +1769,21 @@ class WPCPM_Mentor_Calls {
 		$message = $messages[ $status ];
 
 		if ( array() !== $args && false !== strpos( $message[1], '%' ) ) {
+			// The arguments the sentence takes: a numbered placeholder its number, any other the
+			// next in turn, `%%` none. Fewer are never handed to `vsprintf()`, which on PHP 7.4
+			// writes a warning before it answers false.
+			preg_match_all( '/%(?:%|(?:(\d+)\$)?(?:[-+ 0]|\'.)*\d*(?:\.\d+)?[bcdeEfFgGhHosuxX])/', $message[1], $places );
+			$takes = 0;
+			$turn  = 0;
+
+			foreach ( $places[0] as $i => $place ) {
+				if ( '%%' !== $place ) {
+					$takes = max( $takes, '' !== $places[1][ $i ] ? (int) $places[1][ $i ] : ++$turn );
+				}
+			}
+
 			try {
-				$filled = vsprintf( $message[1], array_values( $args ) );
+				$filled = count( $args ) < $takes ? false : vsprintf( $message[1], array_values( $args ) );
 			} catch ( Error $e ) {
 				// A flash is user meta, so one holding fewer arguments than its sentence takes is
 				// malformed rather than impossible - and on PHP 8 that is fatal where 7.4 only

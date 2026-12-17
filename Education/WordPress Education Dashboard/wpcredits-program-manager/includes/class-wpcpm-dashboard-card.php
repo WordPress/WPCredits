@@ -511,6 +511,12 @@ final class WPCPM_Dashboard_Card {
 	 *                                     only where there is a count.
 	 *     @type bool       $open          Whether the card is drawn open.
 	 *     @type string     $state         One phrase for the summary, after the title; '' for none.
+	 *     @type array|null $tag           A state tag for the row, after the phrase: `words` (text) and
+	 *                                     `tone` (as `WPCPM_UI::tag()` takes it), so a folded card still
+	 *                                     says a state that holds, such as the record frozen for the
+	 *                                     move on the Watch card; null, the default, for none. A card
+	 *                                     whose oldest item's age is set (`age()`) prints the age in
+	 *                                     its place.
 	 *     @type array|null $action        `label`, optionally `href`, which defaults to the card's
 	 *                                     own anchor, and optionally `context`, words naming what the
 	 *                                     link does that follow the label for a screen reader alone;
@@ -556,6 +562,7 @@ final class WPCPM_Dashboard_Card {
 				'shown'         => '',
 				'open'          => false,
 				'state'         => '',
+				'tag'           => null,
 				'action'        => null,
 				'help'          => '',
 				'body_class'    => '',
@@ -634,6 +641,8 @@ final class WPCPM_Dashboard_Card {
 			// The homepage's status tag, in red: what waits says so in words on a plain card, never by a colored
 			// edge (the owner's choice, 10 November 2026).
 			printf( '<span class="wpcpm-card__age wpcpm-status wpcpm-status--red">%s</span>', esc_html( self::$ages[ $anchor ] ) );
+		} elseif ( is_array( $args['tag'] ) && '' !== (string) ( $args['tag']['words'] ?? '' ) ) {
+			echo WPCPM_UI::tag( (string) $args['tag']['words'], (string) ( $args['tag']['tone'] ?? '' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::tag().
 		}
 
 		// The cue is words in the toggle, not a second control inside it: pressing the row opens the card.
@@ -700,7 +709,7 @@ final class WPCPM_Dashboard_Card {
 				'tag'       => isset( self::$ages[ $anchor ] ) ? array(
 					'words' => self::$ages[ $anchor ],
 					'tone'  => 'red',
-				) : null,
+				) : ( is_array( $args['tag'] ) ? $args['tag'] : null ),
 				'cue'       => self::$cue,
 				'help_slot' => true,
 			)

@@ -179,6 +179,8 @@ class WPCPM_Institution_Panel {
 			'agreement-file'               => array( 'error', __( 'Nothing was uploaded. The file passed every check and this site could not store it, which is this site\'s fault and not yours. Nothing was kept. Try again, and tell your program contact if it happens twice.', 'wpcredits-program-manager' ) ),
 			'agreement-gone'               => array( 'error', __( 'Nothing happened. That document is no longer waiting for review: somebody else has accepted, returned or withdrawn it since this page was drawn. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
 			'agreement-encrypted'          => array( 'error', __( 'Nothing was uploaded. That PDF is password protected, so an Administrator could not open it. Save an unprotected copy and upload that instead.', 'wpcredits-program-manager' ) ),
+			// Scan release 2 (IDB-01): protection the scan cannot read, which may need a password.
+			'agreement-protection-unread'  => array( 'error', __( 'Nothing was uploaded. That PDF is protected in a way this site cannot check, so it may need a password to open. Save a copy without protection and upload that instead.', 'wpcredits-program-manager' ) ),
 			'agreement-launch'             => array( 'error', __( 'Nothing was uploaded. That PDF asks to run a program when it is opened, which a signed agreement has no reason to do. Print it to a new PDF and upload that instead.', 'wpcredits-program-manager' ) ),
 			'agreement-in-review'          => array( 'error', __( 'Nothing was uploaded. A signed agreement from this institution is already waiting for review. Withdraw it first if it was the wrong file.', 'wpcredits-program-manager' ) ),
 			'agreement-declare'            => array( 'error', __( 'Nothing was uploaded. Tick the box to say the document you are uploading is the signed one.', 'wpcredits-program-manager' ) ),
@@ -1448,17 +1450,18 @@ class WPCPM_Institution_Panel {
 	 */
 	private static function refused_box( $status ) {
 		$boxes = array(
-			'agreement-too-big'       => 'file',
-			'agreement-not-pdf'       => 'file',
-			'agreement-no-file'       => 'file',
-			'agreement-file'          => 'file',
-			'agreement-encrypted'     => 'file',
-			'agreement-launch'        => 'file',
-			'agreement-declare'       => 'signed',
-			'agreement-kind'          => 'kind',
-			'agreement-name'          => 'name',
-			'agreement-name-brackets' => 'name',
-			'agreement-link'          => 'drive',
+			'agreement-too-big'           => 'file',
+			'agreement-not-pdf'           => 'file',
+			'agreement-no-file'           => 'file',
+			'agreement-file'              => 'file',
+			'agreement-encrypted'         => 'file',
+			'agreement-protection-unread' => 'file',
+			'agreement-launch'            => 'file',
+			'agreement-declare'           => 'signed',
+			'agreement-kind'              => 'kind',
+			'agreement-name'              => 'name',
+			'agreement-name-brackets'     => 'name',
+			'agreement-link'              => 'drive',
 		);
 
 		return isset( $boxes[ (string) $status ] ) ? $boxes[ (string) $status ] : '';
@@ -1678,6 +1681,23 @@ class WPCPM_Institution_Panel {
 	}
 
 	/**
+	 * Withdraw's question and its act, for the handler's own page when the script did not ask (Scan release 2,
+	 * IDB-03): the same words the button carries, chosen by the ground the policy allowed the press on.
+	 *
+	 * @param int   $post_id  Agreement post ID.
+	 * @param array $decision The policy's decision for the press.
+	 * @return array{question: string, button: string}
+	 */
+	public static function withdraw_words( $post_id, array $decision ) {
+		$as_manager = self::on_manager_ground( $decision );
+
+		return array(
+			'question' => self::withdraw_confirm( (int) $post_id, $as_manager ),
+			'button'   => self::withdraw_label( $as_manager ),
+		);
+	}
+
+	/**
 	 * Withdraw's words, for whoever the policy says is pressing it.
 	 *
 	 * @param bool $as_manager Whether the policy allowed it on the manager ground.
@@ -1886,7 +1906,7 @@ class WPCPM_Institution_Panel {
 		}
 
 		$forms = array(
-			'upload'   => array( 'agreement-too-big', 'agreement-not-pdf', 'agreement-no-file', 'agreement-file', 'agreement-encrypted', 'agreement-launch', 'agreement-in-review', 'agreement-declare', 'agreement-kind' ),
+			'upload'   => array( 'agreement-too-big', 'agreement-not-pdf', 'agreement-no-file', 'agreement-file', 'agreement-encrypted', 'agreement-protection-unread', 'agreement-launch', 'agreement-in-review', 'agreement-declare', 'agreement-kind' ),
 			'generate' => array( 'agreement-name', 'agreement-name-brackets', 'agreement-generate-in-review', 'agreement-generate-standing', 'agreement-generate-not-saved' ),
 			'on-file'  => array( 'agreement-link', 'agreement-standing', 'agreement-unknown', 'agreement-on-file-unlisted', 'agreement-on-file-revisit', 'agreement-on-file-not-moving', 'agreement-on-file-spam' ),
 		);

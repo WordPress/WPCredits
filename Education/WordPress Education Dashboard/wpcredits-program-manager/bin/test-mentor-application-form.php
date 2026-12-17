@@ -395,7 +395,7 @@ ck(
 );
 ck( 'the countries are the site\'s own list, by name, A to Z', WPCPM_Mentor_Application_Form::countries(), array( 'Costa Rica', 'Poland' ) );
 ck( 'and so are the contribution teams', WPCPM_Mentor_Application_Form::teams(), array( 'Core', 'Polyglots', 'Training' ) );
-ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 38, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
+ck( 'the languages are a fixed list, A to Z, each once', array( count( WPCPM_Mentor_Application_Form::languages() ), WPCPM_Mentor_Application_Form::languages() === array_values( array_unique( WPCPM_Mentor_Application_Form::languages() ) ), array_slice( WPCPM_Mentor_Application_Form::languages(), 0, 3 ) ), array( 39, true, array( 'Bengali', 'Catalan', 'Croatian' ) ) );
 
 echo "\n=== Each answer, cleaned ===\n";
 
@@ -695,6 +695,13 @@ submit( answers( array( 'anything' => 'https://a.example.test https://b.example.
 ck( 'a held row is acknowledged and the Administrators are not mailed; with no contact address, no Reply-To', array( count( $GLOBALS['mail'] ), count( $GLOBALS['notices'] ), $GLOBALS['mail'][0]['headers'] ?? null ), array( 1, 0, array() ) );
 
 reset_world();
+for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_RECIPIENT; $i++ ) {
+	WPCPM_Ceiling::claim( WPCPM_Form_Guard::recipient_key( 'ada@example.test' ), WPCPM_Form_Guard::MAIL_PER_RECIPIENT, DAY_IN_SECONDS );
+}
+$fourth = submit( answers() );
+ck( 'the fourth acknowledgement to one address in a day is not sent, and the row is marked as for the form\'s spent day', array( $fourth['outcome'], WPCPM_Mentor_Application::signals_of( only_row() ), count( $GLOBALS['mail'] ), WPCPM_Ceiling::count( WPCPM_Mentor_Application_Form::MAIL_KEY, DAY_IN_SECONDS ) ), array( 'sent-quiet', array( 'mail-ceiling' ), 0, 0 ) );
+
+reset_world();
 for ( $i = 0; $i < WPCPM_Form_Guard::MAIL_PER_DAY; $i++ ) {
 	WPCPM_Form_Guard::claim_mail( WPCPM_Mentor_Application_Form::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY );
 }
@@ -840,7 +847,7 @@ ck(
 ck(
 	'the languages and the teams are boxes in a named group, the contribution areas not marked Required, the teacher question two radios',
 	array( substr_count( $page, 'name="wpcpm_mentor_application[languages][]"' ), substr_count( $page, 'name="wpcpm_mentor_application[expertise][]"' ), false !== strpos( $page, 'id="wpcpm-mentor-application-expertise-label">In which WordPress contribution areas do you have expertise?</span>' ), substr_count( $page, 'type="radio" name="wpcpm_mentor_application[teacher]"' ), false !== strpos( $page, 'role="group" aria-labelledby="wpcpm-mentor-application-languages-label"' ) ),
-	array( 38, 3, true, 2, true )
+	array( 39, 3, true, 2, true )
 );
 ck(
 	'the hours take a decimal to one place, in steps of a tenth, between 1 and 40, as the site keeps them',
@@ -1220,6 +1227,17 @@ $stale = submit( answers( array( 'teacher' => 'No', 'institution' => 'recINST000
 ck( 'an institution the form no longer offers, left behind a No, blocks nothing',
 	array( isset( $stale['stash']['problems']['institution'] ), count( rows() ) ),
 	array( false, 1 ) );
+
+echo "\n=== A person the import brought is still a duplicate ===\n";
+
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
+
+reset_world();
+submit( answers() );
+WPCPM_Mentor_Application::decide( rows()[0]->ID, 'selected', 'selected', 0 );
+update_post_meta( rows()[0]->ID, WPCPM_People_Move::META_IMPORTED, 'recMNT00000000002' );
+submit( answers( array( 'profile' => 'someone-else' ) ) );
+ck( 'the same address again, with the first selected and brought by the import, is held and marked as a duplicate', array( WPCPM_Mentor_Application::state_of( rows()[1] ), WPCPM_Mentor_Application::signals_of( rows()[1] ) ), array( 'held', array( 'duplicate' ) ) );
 
 reset_world();
 ck( 'nothing was asked of WordPress that the stand-ins do not model', isset( $GLOBALS['unmodeled'] ) ? $GLOBALS['unmodeled'] : array(), array() );

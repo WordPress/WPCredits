@@ -699,5 +699,68 @@ ck( 'the username a lookup tries: whole, or a profile address\'s, and none for a
 
 unset( $GLOBALS['users'][81], $GLOBALS['users'][82], $GLOBALS['users'][83], $GLOBALS['users'][84] );
 
+// The real reader fences the disclosure; the stores here return only the two records it asks for.
+class WPCPM_Enrollments {
+	public static function find_by_key( $key ) { $GLOBALS['access_reads'][] = $key; return 'recREP00000000001' === $key ? 1 : 0; }
+	public static function get( $post ) { return $GLOBALS['access_record']; }
+}
+class WPCPM_Mentor_Records {
+	public static function find_by_key( $key ) { return 'recMEN00000000001' === $key ? 2 : 0; }
+	public static function get( $post ) { return $GLOBALS['access_mentor']; }
+}
+function user_can( $user, $cap ) { return in_array( (int) $user->ID, $GLOBALS['manage'], true ); }
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-members.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
+
+$GLOBALS['access_reads'] = array();
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['accessibility'] = '<p>Copy needs & details</p>';
+$off_page = page_for( 30 );
+ck( 'with the setting off the card draws the escaped copy disclosure', card_row( $off_page, 'Ada Example', 'Accessibility needs' ), '&lt;p&gt;Copy needs &amp; details&lt;/p&gt;' );
+ck( 'with the setting off the empty disclosure still means None', card_row( $off_page, 'Bo Example', 'Accessibility needs' ), 'None' );
+ck( 'with the setting off drawing the card reads no enrollment', $GLOBALS['access_reads'], array() );
+ck( 'the off card drawing stays pinned', md5( $off_page ), 'fe2926e6c64ff45e7274e403516ea4a1' );
+$GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recINS00000000001';
+ck( 'with the setting off a school member reads no disclosure', card_row( page_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+unset( $GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] );
+
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = true;
+$GLOBALS['access_record'] = array( 'key' => 'recREP00000000001', 'user_id' => 41, 'access' => '<p>Current needs & details</p>', 'mentor' => 'recMEN00000000001', 'removed' => false );
+$GLOBALS['access_mentor'] = array( 'user_id' => 30, 'state' => 'active', 'removed' => false );
+$draw = new ReflectionMethod( 'WPCPM_Mentors_Dashboard', 'render_mentee' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$draw->setAccessible( true );
+}
+$row = mentee( 'recREP00000000001', 'Ada Example', 'In Sensei', '12' );
+$row['link'] = '';
+$row['accessibility'] = 'STALE-DISCLOSURE';
+$draw_for = static function ( $viewer ) use ( $draw, $row ) {
+	$GLOBALS['uid'] = $viewer;
+	ob_start();
+	$draw->invoke( null, $row, 1, 30 );
+	return ob_get_clean();
+};
+$on_card = $draw_for( 30 );
+ck( 'in site mode the card draws the escaped disclosure through the reader', card_row( $on_card, 'Ada Example', 'Accessibility needs' ), '&lt;p&gt;Current needs &amp; details&lt;/p&gt;' );
+ck( 'in site mode the stored copy disclosure is ignored', strpos( $on_card, 'STALE-DISCLOSURE' ), false );
+ck( 'an empty personal form link draws no empty anchor', preg_match( '/href=[\'\"]\s*[\'\"]/', $on_card ), 0 );
+$GLOBALS['access_record']['access'] = 'Changed needs';
+ck( 'drawing the card again reads the current disclosure again', card_row( $draw_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'Changed needs' );
+$GLOBALS['access_record']['access'] = '';
+ck( 'a cleared disclosure draws None', card_row( $draw_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+$GLOBALS['access_record']['access'] = 'Current needs';
+ck( 'another mentor reads no disclosure', card_row( $draw_for( 31 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+ck( 'an Administrator can read the disclosure', card_row( $draw_for( 50 ), 'Ada Example', 'Accessibility needs' ), 'Current needs' );
+foreach ( array( 30, 50 ) as $viewer ) {
+	$GLOBALS['umeta'][ $viewer ][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recINS00000000001';
+	ck( 'a school member reads no disclosure even with another role: ' . $viewer, card_row( $draw_for( $viewer ), 'Ada Example', 'Accessibility needs' ), 'None' );
+	unset( $GLOBALS['umeta'][ $viewer ][ WPCPM_Institution_Members::META_RECORD_ID ] );
+}
+$GLOBALS['access_record']['removed'] = true;
+ck( 'a removed enrollment draws no disclosure', card_row( $draw_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+$GLOBALS['access_record']['removed'] = false;
+$GLOBALS['access_mentor']['state'] = 'inactive';
+ck( 'an inactive mentor reads no disclosure', card_row( $draw_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );
