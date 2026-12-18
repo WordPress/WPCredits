@@ -3,7 +3,7 @@ Contributors: gomp, francescodicandia, celigaroe, peiraisotta
 Tags: contributor, quiz, make wordpress, onboarding, community
 Requires at least: 5.8
 Tested up to: 7.0
-Stable tag: 1.0.15
+Stable tag: 1.0.16
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -58,6 +58,10 @@ They are left out on purpose, the same way the contributor orientation tool on m
 No. The frontend is written in vanilla JavaScript with no jQuery dependency.
 
 == Changelog ==
+
+= 1.0.16 =
+* Fixed: saving the Questions or Teams tab no longer adds a backslash before every apostrophe and quote, which grew with each save.
+* The default "Mobile development" and "plugin and theme ecosystem" answers no longer carry tags that no team uses (mobile, swift, kotlin, plugins). Scores and results are unchanged.
 
 = 1.0.15 =
 * Tests for the quiz data and the scoring, in `tests/` (run `php tests/run-tests.php`). They are not part of the installed plugin. Nothing changes for site owners or quiz takers.
@@ -132,6 +136,9 @@ No. The frontend is written in vanilla JavaScript with no jQuery dependency.
 * Accessible: ARIA labels, keyboard navigation, focus management, `role="radiogroup"` / `role="group"` on answer lists.
 
 == Upgrade Notice ==
+
+= 1.0.16 =
+Fixes backslashes added to quiz text on every save in the admin. Re-save a question or team to clean up text that already has them.
 
 = 1.0.15 =
 Tests only. Nothing changes for site owners or quiz takers.

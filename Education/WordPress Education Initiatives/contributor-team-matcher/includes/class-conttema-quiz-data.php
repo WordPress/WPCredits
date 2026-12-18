@@ -101,7 +101,7 @@ class CONTTEMA_Quiz_Data {
 					array(
 						'id'   => 's_mobile',
 						'text' => 'Mobile development (iOS / Android)',
-						'tags' => array( 'mobile', 'swift', 'kotlin', 'dev' ),
+						'tags' => array( 'dev' ),
 					),
 					array(
 						'id'   => 's_devops',
@@ -210,7 +210,7 @@ class CONTTEMA_Quiz_Data {
 					array(
 						'id'   => 'p_ecosystem',
 						'text' => 'Strengthening the plugin and theme ecosystem',
-						'tags' => array( 'plugins', 'themes', 'code' ),
+						'tags' => array( 'themes', 'code' ),
 					),
 				),
 			),

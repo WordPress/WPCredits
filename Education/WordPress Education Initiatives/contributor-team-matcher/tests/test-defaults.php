@@ -87,29 +87,14 @@ function conttema_t_test_defaults() {
 	$orphan_tags = array_keys( array_diff_key( $answer_tags, $team_tags ) );
 	sort( $orphan_tags );
 
-	/*
-	 * The brief asks for every answer tag to exist on at least one team. The
-	 * shipped data does not meet that invariant: four answer tags have no team
-	 * at all. Eyeballing the data confirms it, and the list is pinned here so
-	 * the gap cannot grow unnoticed.
-	 *
-	 *   mobile, swift, kotlin  appear only on the "Mobile development" answer
-	 *                          of q_skills; no team lists any of them.
-	 *   plugins                appears only on the "Strengthening the plugin
-	 *                          and theme ecosystem" answer of q_passion; the
-	 *                          Plugins team is deliberately omitted from the
-	 *                          defaults, so nothing lists it.
-	 *
-	 * This is a data bug, reported in notes/report.md. Plugin code is left
-	 * untouched, so the expected list will only become empty once the data is
-	 * fixed.
-	 */
-	$expected_orphan_tags = array( 'kotlin', 'mobile', 'plugins', 'swift' );
+	// Every tag an answer gives must be weighed by at least one team, or that
+	// answer cannot affect a match. 1.0.16 removed the last four that were not.
+	$expected_orphan_tags = array();
 
 	conttema_t_eq(
 		$orphan_tags,
 		$expected_orphan_tags,
-		'Only the known orphan answer tags are missing from every team'
+		'Every answer tag is weighed by at least one team'
 	);
 }
 

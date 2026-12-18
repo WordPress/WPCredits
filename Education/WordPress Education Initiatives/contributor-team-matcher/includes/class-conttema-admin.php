@@ -371,7 +371,7 @@ class CONTTEMA_Admin {
 			wp_die( esc_html__( 'Unauthorized', 'find-your-team' ) );
 		}
 
-		$raw       = isset( $_POST['conttema_questions'] ) ? $_POST['conttema_questions'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$raw       = isset( $_POST['conttema_questions'] ) ? wp_unslash( $_POST['conttema_questions'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field is sanitized below.
 		$questions = array();
 
 		foreach ( array_values( (array) $raw ) as $i => $q ) {
@@ -437,7 +437,7 @@ class CONTTEMA_Admin {
 			wp_die( esc_html__( 'Unauthorized', 'find-your-team' ) );
 		}
 
-		$raw   = isset( $_POST['conttema_teams'] ) ? $_POST['conttema_teams'] : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
+		$raw   = isset( $_POST['conttema_teams'] ) ? wp_unslash( $_POST['conttema_teams'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each field is sanitized below.
 		$teams = array();
 
 		foreach ( array_values( (array) $raw ) as $i => $t ) {
