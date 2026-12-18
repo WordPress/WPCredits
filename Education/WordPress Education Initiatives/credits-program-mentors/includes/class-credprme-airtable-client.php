@@ -128,7 +128,7 @@ class CREDPRME_Airtable_Client {
 			}
 
 			$offset = isset( $response['offset'] ) ? $response['offset'] : null;
-			$safety++;
+			++$safety;
 
 			if ( $max_records > 0 && count( $records ) >= $max_records ) {
 				$records = array_slice( $records, 0, $max_records );

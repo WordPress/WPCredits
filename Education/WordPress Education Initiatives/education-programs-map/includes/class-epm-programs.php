@@ -10,6 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Manages the program types an institution can be assigned to.
+ */
 class EPM_Programs {
 
 	const OPTION_NAME = 'epm_programs';

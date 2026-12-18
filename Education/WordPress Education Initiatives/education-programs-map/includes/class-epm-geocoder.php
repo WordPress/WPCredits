@@ -10,6 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Looks up city and country names through the Photon geocoding service.
+ */
 class EPM_Geocoder {
 
 	const API_URL = 'https://photon.komoot.io/api/';

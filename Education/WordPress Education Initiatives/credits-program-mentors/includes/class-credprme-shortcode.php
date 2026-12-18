@@ -747,6 +747,8 @@ class CREDPRME_Shortcode {
 	 * @param array $records     Records.
 	 * @param array $field_order Ordered field names.
 	 * @param int   $columns     Column count (1-6).
+	 * @param bool  $show_photos Whether to show each mentor's photo.
+	 * @param int   $photo_size  Photo size in pixels.
 	 * @return string
 	 */
 	private function render_grid( array $records, array $field_order, $columns, $show_photos = true, $photo_size = 80 ) {
@@ -759,7 +761,7 @@ class CREDPRME_Shortcode {
 		// the name's own slot.
 		$rows = count( $field_order );
 		if ( $show_photos ) {
-			$rows++;
+			++$rows;
 		}
 
 		$html = '<div class="credprme-mentors credprme-mentors--grid" style="--credprme-columns:' . esc_attr( $columns ) . ';">';
@@ -836,9 +838,9 @@ class CREDPRME_Shortcode {
 	/**
 	 * Render a mentor's profile photo, resolved from their WordPress.org profile.
 	 *
-	 * @param array $fields  Record fields.
-	 * @param int   $size    Requested image size in pixels.
-	 * @param bool  $wrapped Whether to wrap the image in the card photo container.
+	 * @param array $fields       Record fields.
+	 * @param int   $display_size Requested image size in pixels.
+	 * @param bool  $wrapped      Whether to wrap the image in the card photo container.
 	 * @return string
 	 */
 	private function render_photo( array $fields, $display_size, $wrapped = true ) {
@@ -975,6 +977,9 @@ class CREDPRME_Shortcode {
 	 *
 	 * @param array $records     Records.
 	 * @param array $field_order Ordered field names.
+	 * @param bool  $show_photos Whether to show each mentor's photo.
+	 * @param int   $photo_size  Photo size in pixels. Unused: the table renders
+	 *                           a fixed 40px photo.
 	 * @return string
 	 */
 	private function render_table( array $records, array $field_order, $show_photos = true, $photo_size = 80 ) {

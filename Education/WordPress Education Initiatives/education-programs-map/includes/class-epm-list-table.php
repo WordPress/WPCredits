@@ -13,8 +13,14 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 	require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
 }
 
+/**
+ * Lists institutions in the Dashboard, with edit and delete row actions.
+ */
 class EPM_List_Table extends WP_List_Table {
 
+	/**
+	 * Set the table's singular and plural labels.
+	 */
 	public function __construct() {
 		parent::__construct(
 			array(
@@ -25,6 +31,11 @@ class EPM_List_Table extends WP_List_Table {
 		);
 	}
 
+	/**
+	 * Return the table's columns as column ID => heading.
+	 *
+	 * @return array<string,string>
+	 */
 	public function get_columns() {
 		return array(
 			'name'        => __( 'Institution', 'education-programs-map' ),
@@ -36,6 +47,11 @@ class EPM_List_Table extends WP_List_Table {
 		);
 	}
 
+	/**
+	 * Return the columns that can be sorted, as column ID => sort arguments.
+	 *
+	 * @return array<string,array>
+	 */
 	protected function get_sortable_columns() {
 		return array(
 			'name'    => array( 'name', false ),
@@ -44,10 +60,16 @@ class EPM_List_Table extends WP_List_Table {
 		);
 	}
 
+	/**
+	 * Show the message used when no institutions exist yet.
+	 */
 	public function no_items() {
 		esc_html_e( 'No institutions have been added yet.', 'education-programs-map' );
 	}
 
+	/**
+	 * Load the rows for the current program filter into the table.
+	 */
 	public function prepare_items() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only list filter, no state change.
 		$program = isset( $_REQUEST['program'] ) ? sanitize_key( wp_unslash( $_REQUEST['program'] ) ) : '';
@@ -56,6 +78,12 @@ class EPM_List_Table extends WP_List_Table {
 		$this->items           = EPM_DB::get_all( $program );
 	}
 
+	/**
+	 * Render the name column, with the edit and delete row actions.
+	 *
+	 * @param object $item Institution row.
+	 * @return string
+	 */
 	protected function column_name( $item ) {
 		$edit_url = add_query_arg(
 			array(
@@ -95,6 +123,12 @@ class EPM_List_Table extends WP_List_Table {
 		return sprintf( '<strong><a href="%s">%s</a></strong>%s%s', esc_url( $edit_url ), esc_html( $item->name ), $hidden_badge, $this->row_actions( $actions ) );
 	}
 
+	/**
+	 * Render the program column from the institution's stored program keys.
+	 *
+	 * @param object $item Institution row.
+	 * @return string
+	 */
 	protected function column_program( $item ) {
 		$all_programs = EPM_DB::get_programs();
 		$keys         = EPM_DB::parse_programs( $item->programs );
@@ -113,10 +147,23 @@ class EPM_List_Table extends WP_List_Table {
 		return esc_html( implode( ', ', $labels ) );
 	}
 
+	/**
+	 * Render the coordinates column.
+	 *
+	 * @param object $item Institution row.
+	 * @return string
+	 */
 	protected function column_coordinates( $item ) {
 		return esc_html( $item->latitude . ', ' . $item->longitude );
 	}
 
+	/**
+	 * Render any column that has no dedicated method.
+	 *
+	 * @param object $item        Institution row.
+	 * @param string $column_name Column ID.
+	 * @return string
+	 */
 	protected function column_default( $item, $column_name ) {
 		return isset( $item->$column_name ) ? esc_html( $item->$column_name ) : '';
 	}

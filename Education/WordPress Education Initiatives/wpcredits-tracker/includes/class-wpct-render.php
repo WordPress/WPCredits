@@ -12,6 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The dashboard's front-end HTML, shared by the block and the shortcode: the tabbed shell,
+ * the mount for one section, the last-updated line, and the assets and data it needs.
+ */
 class WPCT_Render {
 
 	/**

@@ -8,6 +8,7 @@
  * @package CreditsProgramMentors
  */
 
+// Load the plugin classes under test, in load order, before the fixtures run.
 require_once __DIR__ . '/../includes/class-credprme-settings.php';
 require_once __DIR__ . '/../includes/class-credprme-avatars.php';
 require_once __DIR__ . '/../includes/class-credprme-map.php';

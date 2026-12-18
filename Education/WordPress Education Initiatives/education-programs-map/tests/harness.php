@@ -8,8 +8,18 @@
  * @package Education_Programs_Map
  */
 
-$GLOBALS['epm_t'] = array( 'pass' => 0, 'fail' => 0, 'fails' => array() );
+$GLOBALS['epm_t'] = array(
+	'pass'  => 0,
+	'fail'  => 0,
+	'fails' => array(),
+);
 
+/**
+ * Record the outcome of a single assertion.
+ *
+ * @param bool   $cond  Condition that had to hold.
+ * @param string $label Description shown if it did not.
+ */
 function t_ok( $cond, $label ) {
 	if ( $cond ) {
 		++$GLOBALS['epm_t']['pass'];
@@ -19,6 +29,13 @@ function t_ok( $cond, $label ) {
 	$GLOBALS['epm_t']['fails'][] = $label;
 }
 
+/**
+ * Record an assertion that two values are identical.
+ *
+ * @param mixed  $actual   Value produced by the code under test.
+ * @param mixed  $expected Value it was expected to be.
+ * @param string $label    Description shown if they differ.
+ */
 function t_eq( $actual, $expected, $label ) {
 	$ok = $actual === $expected;
 	if ( ! $ok ) {
@@ -27,6 +44,9 @@ function t_eq( $actual, $expected, $label ) {
 	t_ok( $ok, $label );
 }
 
+/**
+ * Print the failures and the totals, then exit with the test result as status.
+ */
 function t_report() {
 	$t = $GLOBALS['epm_t'];
 	foreach ( $t['fails'] as $f ) {

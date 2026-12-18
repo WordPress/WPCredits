@@ -9,8 +9,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Renders the map for the [education_programs_map] shortcode and the block.
+ */
 class EPM_Shortcode {
 
+	/**
+	 * Register the shortcode and the map assets.
+	 */
 	public function __construct() {
 		add_shortcode( 'education_programs_map', array( $this, 'render' ) );
 		add_action( 'init', array( $this, 'register_assets' ) );

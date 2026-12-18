@@ -14,6 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The partner map's markers: the coordinates shipped for a city, and the markers built from
+ * the institutions a sync read.
+ */
 class WPCT_Markers {
 
 	/**

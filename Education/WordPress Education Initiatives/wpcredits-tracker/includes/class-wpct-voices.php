@@ -13,6 +13,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The students' quotes ("What students say"): the six the plugin ships with, the ones an
+ * Administrator saves in their place, and the rules both are cleaned by.
+ */
 class WPCT_Voices {
 
 	const OPTION = 'wpct_voices';
@@ -72,8 +76,8 @@ class WPCT_Voices {
 			if ( '' === $q ) {
 				continue;
 			}
-			$cc   = strtoupper( self::text( $row, 'cc' ) );
-			$lang = strtolower( self::text( $row, 'lang' ) );
+			$cc    = strtoupper( self::text( $row, 'cc' ) );
+			$lang  = strtolower( self::text( $row, 'lang' ) );
 			$out[] = array(
 				'q'       => $q,
 				'who'     => self::text( $row, 'who' ),

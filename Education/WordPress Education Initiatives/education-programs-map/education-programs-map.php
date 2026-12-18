@@ -3,20 +3,22 @@
  * Plugin Name:       Education Programs Map
  * Plugin URI:        https://github.com/WordPress/wordpress.org/issues/584
  * Description:       Displays a world map with city-level markers for WordPress Campus Connect (WPCC), WPCredits, and Student Club activity, with a Dashboard settings screen for adding and managing institutions. Implements https://github.com/WordPress/wordpress.org/issues/584.
- * Version:           2.5.1
+ * Version:           2.5.2
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
  * License:            GPL v2 or later
  * License URI:        https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       education-programs-map
+ *
+ * @package Education_Programs_Map
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EPM_VERSION', '2.5.1' );
+define( 'EPM_VERSION', '2.5.2' );
 define( 'EPM_PLUGIN_FILE', __FILE__ );
 define( 'EPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

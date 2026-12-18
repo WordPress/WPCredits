@@ -10,9 +10,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * The WPCredits-Tracker admin screen: the Airtable token, the sponsors feed address, the
+ * students' quotes, and the manual sync.
+ */
 class WPCT_Settings {
 
-	/** @var WPCT_Settings|null */
+	/**
+	 * The one instance, made on first use.
+	 *
+	 * @var WPCT_Settings|null
+	 */
 	private static $instance = null;
 
 	const PAGE  = 'wpcredits-tracker';
@@ -31,6 +39,9 @@ class WPCT_Settings {
 		return self::$instance;
 	}
 
+	/**
+	 * Hook the admin menu, the settings registration and the "Sync now" handler.
+	 */
 	private function __construct() {
 		add_action( 'admin_menu', array( $this, 'add_page' ) );
 		add_action( 'admin_init', array( $this, 'register' ) );
@@ -132,7 +143,15 @@ class WPCT_Settings {
 	 * @param string $flag Status flag.
 	 */
 	private function redirect_back( $flag ) {
-		wp_safe_redirect( add_query_arg( array( 'page' => self::PAGE, 'ecd' => $flag ), admin_url( 'admin.php' ) ) );
+		wp_safe_redirect(
+			add_query_arg(
+				array(
+					'page' => self::PAGE,
+					'ecd'  => $flag,
+				),
+				admin_url( 'admin.php' )
+			)
+		);
 		exit;
 	}
 
@@ -286,8 +305,14 @@ class WPCT_Settings {
 							<input type="password" id="wpct_pat" name="<?php echo esc_attr( WPCT_OPT_SETTINGS ); ?>[airtable_pat]" value="" class="regular-text" autocomplete="off" placeholder="<?php echo esc_attr( $pat_mask ? $pat_mask : 'pat…' ); ?>" />
 							<p class="description">
 								<?php esc_html_e( 'Stored in the database and used server-side only. Leave blank to keep the current token.', 'wpcredits-tracker' ); ?>
-								<?php if ( $pat_mask ) : ?><br /><em><?php echo esc_html( sprintf( /* translators: %s: masked token. */ __( 'Current: %s', 'wpcredits-tracker' ), $pat_mask ) ); ?></em><?php endif; ?>
-								<?php if ( 'manager' === wpct_airtable_token_source() ) : ?><br /><em><?php esc_html_e( 'No token is saved here, so syncs use the WPCredits Program Manager\'s Airtable token. A token saved here takes its place.', 'wpcredits-tracker' ); ?></em><?php endif; ?>
+								<?php
+								if ( $pat_mask ) :
+									?>
+									<br /><em><?php echo esc_html( sprintf( /* translators: %s: masked token. */ __( 'Current: %s', 'wpcredits-tracker' ), $pat_mask ) ); ?></em><?php endif; ?>
+								<?php
+								if ( 'manager' === wpct_airtable_token_source() ) :
+									?>
+									<br /><em><?php esc_html_e( 'No token is saved here, so syncs use the WPCredits Program Manager\'s Airtable token. A token saved here takes its place.', 'wpcredits-tracker' ); ?></em><?php endif; ?>
 								<br /><strong><?php esc_html_e( 'Security:', 'wpcredits-tracker' ); ?></strong> <?php esc_html_e( 'use a token scoped to read-only access to just this base.', 'wpcredits-tracker' ); ?>
 							</p>
 						</td>
@@ -319,7 +344,13 @@ class WPCT_Settings {
 				$voices = WPCT_Voices::get();
 				$slots  = min( WPCT_Voices::MAX, count( $voices ) + 2 );
 				for ( $i = 0; $i < $slots; $i++ ) :
-					$voice = isset( $voices[ $i ] ) ? $voices[ $i ] : array( 'q' => '', 'who' => '', 'country' => '', 'cc' => '', 'lang' => '' );
+					$voice = isset( $voices[ $i ] ) ? $voices[ $i ] : array(
+						'q'       => '',
+						'who'     => '',
+						'country' => '',
+						'cc'      => '',
+						'lang'    => '',
+					);
 					$name  = WPCT_Voices::OPTION . '[' . $i . ']';
 					$id    = 'wpct_voice_' . $i;
 					?>

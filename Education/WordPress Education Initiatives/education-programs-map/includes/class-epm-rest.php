@@ -9,12 +9,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Serves institutions and programs to the frontend map over the REST API.
+ */
 class EPM_REST {
 
+	/**
+	 * Hook route registration into the rest_api_init action.
+	 */
 	public function __construct() {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
+	/**
+	 * Register the institutions and programs routes.
+	 */
 	public function register_routes() {
 		register_rest_route(
 			'education-programs-map/v1',

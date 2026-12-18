@@ -29,6 +29,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit( 1 ); // Non-zero so a direct request (or a harness probe) cannot look like success.
 }
 
+/**
+ * The sync engine itself: the resumable step machine, the Airtable fetches and the aggregates
+ * they feed, the profile scrape, and the public blob the dashboard reads.
+ */
 class WPCT_Sync {
 
 	/** Wall-clock budget (seconds) per invocation before yielding. */
@@ -92,7 +96,7 @@ class WPCT_Sync {
 		return apply_filters(
 			'wpct_fields',
 			array(
-				'students_reports' => array(
+				'students_reports'   => array(
 					'name'                     => 'fldyXVlkChJaO9Q47',
 					'email'                    => 'fldGfPd4fF9lxAXYI',
 					'status'                   => 'fldCMdqqJGAUQ9nbV',
@@ -119,7 +123,7 @@ class WPCT_Sync {
 					'grade_intermediate_theme' => 'fldy56jmos6xu9FvR',
 					'grade_beginner_designer'  => 'fldsxMTOWSK0QUlVS',
 				),
-				'students'         => array(
+				'students'           => array(
 					'full_name'           => 'fldvGRKcyRBACeX9t',
 					'email'               => 'fldIj9twnzJ0oISpy',
 					'start_date'          => 'fldoM2MDWAJAs2seh',
@@ -127,7 +131,7 @@ class WPCT_Sync {
 					'internship_end_date' => 'fld6DQEFvDcaM9PuZ',
 					'wp_profile'          => 'fldqZWsRYplXlc8E4',
 				),
-				'mentors'          => array(
+				'mentors'            => array(
 					'full_name'       => 'fldHYNbsylHn4SPQI',
 					'wp_profile'      => 'fld8RNVcZ861zDRp5',
 					'status'          => 'fldxe86OLwnyWqRSD',
@@ -138,27 +142,27 @@ class WPCT_Sync {
 					'sponsored'       => 'fldFypFl2gQkUszXn',
 					'sponsor_company' => 'fldtdhRzXWpfcb13w',
 				),
-				'institutions'     => array(
+				'institutions'       => array(
 					'name'          => 'fldZQBu7XS2Z29jx4',
 					'city'          => 'fldinUAUulxqjZ7d5',
 					'country'       => 'fldMZYV5XmC6FbewY',
 					'current_stage' => 'fld4l5x6ScLSLaJZl',
 				),
-				'languages'        => array(
+				'languages'          => array(
 					'name' => 'flducizfXx3Lz4cid',
 				),
 				'contribution_areas' => array(
 					'name' => 'flduk4myvdidZsAlH',
 				),
-				'countries'        => array(
+				'countries'          => array(
 					'name' => 'fldtNqCEbpwdo9F2t',
 				),
-				'lessons'          => array(
+				'lessons'            => array(
 					'f3_impact'    => 'fld5idMQUwwpiljWf',
 					'f3_recommend' => 'fldKXSzK5zkGRe8OC',
 					'f3_keep'      => 'fld4yTcZWUxdYiiiz',
 				),
-				'feedback'         => array(
+				'feedback'           => array(
 					'ease'         => 'fldn7M6U4xXurEgJ2',
 					'satisfaction' => 'fldJPTEix369b8NOw',
 					'impact'       => 'fldxtEUsunNgjyKXV',
@@ -314,9 +318,11 @@ class WPCT_Sync {
 		);
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * State-machine control
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Kick off a fresh sync (called by "Sync now") and hand on to its first step.
@@ -587,9 +593,11 @@ class WPCT_Sync {
 		}
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Phase 1: fetch + compute everything except translation stats
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Pull all Airtable tables, compute the aggregates, and build the scrape list.
@@ -615,13 +623,16 @@ class WPCT_Sync {
 		$F = $fields; // Shorthand.
 
 		// ---- Lookups ------------------------------------------------------
-		$institutions_lookup   = array();
+		$institutions_lookup    = array();
 		$confirmed_institutions = array();
 		foreach ( $institutions as $rec ) {
 			$name  = self::fv( $rec, $F['institutions']['name'] );
 			$stage = self::select_name( self::fv( $rec, $F['institutions']['current_stage'] ) );
 			if ( $name ) {
-				$institutions_lookup[ $rec['id'] ] = array( 'name' => self::title_case( $name ), 'stage' => $stage );
+				$institutions_lookup[ $rec['id'] ] = array(
+					'name'  => self::title_case( $name ),
+					'stage' => $stage,
+				);
 				if ( 'confirmed' === self::status_key( $stage ) ) {
 					$confirmed_institutions[ self::title_case( $name ) ] = true;
 				}
@@ -660,18 +671,25 @@ class WPCT_Sync {
 
 		// ---- Status sets (keep in sync with the upstream builder) ---------
 		$unknown_statuses = array();
-		$graduate_key    = self::status_key( 'Graduate' );
-		$dropout_key     = self::status_key( 'Dropped out' );
-		$not_forward_key = self::status_key( 'Not moving forward' );
+		$graduate_key     = self::status_key( 'Graduate' );
+		$dropout_key      = self::status_key( 'Dropped out' );
+		$not_forward_key  = self::status_key( 'Not moving forward' );
 
 		$institution_aliases = array(
 			'cnm ingenuity' => 'Central New Mexico Community College',
 		);
 
 		$grade_fields = array(
-			'grade_open_source', 'grade_decisions', 'grade_etiquette', 'grade_voice',
-			'grade_conflict', 'grade_beginner_user', 'grade_intermediate_user',
-			'grade_advanced_user', 'grade_beginner_dev', 'grade_intermediate_theme',
+			'grade_open_source',
+			'grade_decisions',
+			'grade_etiquette',
+			'grade_voice',
+			'grade_conflict',
+			'grade_beginner_user',
+			'grade_intermediate_user',
+			'grade_advanced_user',
+			'grade_beginner_dev',
+			'grade_intermediate_theme',
 			'grade_beginner_designer',
 		);
 
@@ -703,7 +721,7 @@ class WPCT_Sync {
 			$completed_courses = 0;
 			foreach ( $grade_fields as $gf ) {
 				if ( null !== self::fv( $rec, $F['students_reports'][ $gf ] ) ) {
-					$completed_courses++;
+					++$completed_courses;
 				}
 			}
 
@@ -718,25 +736,25 @@ class WPCT_Sync {
 			// card and the chart show one number. Graduates, dropouts and students in the
 			// program do not add up to it: a student who paused or failed joined too.
 			if ( self::has_joined( $status_n ) ) {
-				$joined_count++;
+				++$joined_count;
 			}
 
 			// Tally exits before filtering.
 			if ( $status_n === $dropout_key ) {
-				$dropout_count++;
+				++$dropout_count;
 			} elseif ( $status_n === $not_forward_key ) {
-				$not_forward_count++;
+				++$not_forward_count;
 			}
 
 			// Contributions-tab metrics (counted across all reports).
 			if ( self::fv( $rec, $F['students_reports']['first_contribution'] ) ) {
-				$first_contrib++;
+				++$first_contrib;
 			}
 			if ( self::fv( $rec, $F['students_reports']['event_url'] ) ) {
-				$event_parts++;
+				++$event_parts;
 			}
 			if ( self::fv( $rec, $F['students_reports']['website_url'] ) ) {
-				$sites_created++;
+				++$sites_created;
 			}
 
 			// Repeat-cohort tracking: distinct year-quarters each school enrolled in.
@@ -770,8 +788,8 @@ class WPCT_Sync {
 			// A status nobody has declared is taken for a new track and counted; the admin
 			// screen names it, so a new outcome counted by mistake does not stay unseen.
 			if ( ! self::is_known( $status_n ) ) {
-				$status_label = self::select_name( self::fv( $rec, $F['students_reports']['status'] ) );
-				$status_label = is_string( $status_label ) ? trim( $status_label ) : $status_n;
+				$status_label                      = self::select_name( self::fv( $rec, $F['students_reports']['status'] ) );
+				$status_label                      = is_string( $status_label ) ? trim( $status_label ) : $status_n;
 				$unknown_statuses[ $status_label ] = isset( $unknown_statuses[ $status_label ] ) ? $unknown_statuses[ $status_label ] + 1 : 1;
 			}
 
@@ -781,8 +799,8 @@ class WPCT_Sync {
 			$teams = array();
 			foreach ( $teams_ids as $tid ) {
 				if ( isset( $contrib_lookup[ $tid ] ) ) {
-					$team_name = $contrib_lookup[ $tid ];
-					$teams[]   = $team_name;
+					$team_name                       = $contrib_lookup[ $tid ];
+					$teams[]                         = $team_name;
 					$team_distribution[ $team_name ] = isset( $team_distribution[ $team_name ] ) ? $team_distribution[ $team_name ] + 1 : 1;
 				}
 			}
@@ -793,41 +811,44 @@ class WPCT_Sync {
 			$name_key       = self::norm_name( $name );
 			$student_rec    = isset( $students_by_email[ $email_key ] ) ? $students_by_email[ $email_key ] : ( isset( $students_by_name[ $name_key ] ) ? $students_by_name[ $name_key ] : null );
 			if ( $student_rec ) {
-				$fos_obj = self::fv( $student_rec, $F['students']['field_of_study'] );
+				$fos_obj        = self::fv( $student_rec, $F['students']['field_of_study'] );
 				$field_of_study = self::select_name( $fos_obj );
 			}
 
 			if ( $is_graduate ) {
-				$graduate_count++;
+				++$graduate_count;
 			} else {
-				$active_count++;
+				++$active_count;
 			}
 			$total_hours += $hours;
 
 			if ( $field_of_study ) {
 				if ( ! isset( $fos_stats[ $field_of_study ] ) ) {
-					$fos_stats[ $field_of_study ] = array( 'active' => 0, 'graduated' => 0 );
+					$fos_stats[ $field_of_study ] = array(
+						'active'    => 0,
+						'graduated' => 0,
+					);
 				}
 				if ( $is_graduate ) {
-					$fos_stats[ $field_of_study ]['graduated']++;
+					++$fos_stats[ $field_of_study ]['graduated'];
 				} else {
-					$fos_stats[ $field_of_study ]['active']++;
+					++$fos_stats[ $field_of_study ]['active'];
 				}
 			}
 
 			$students[] = array(
-				'status'       => $status,
-				'is_graduate'  => $is_graduate,
-				'fieldOfStudy' => $field_of_study,
+				'status'        => $status,
+				'is_graduate'   => $is_graduate,
+				'fieldOfStudy'  => $field_of_study,
 				'total_strings' => 0, // Filled in during the scrape phase.
-				'wp_username'  => self::extract_wp_username( $wp_profile ),
-				'courses'      => $completed_courses + ( $is_graduate ? 1 : 0 ),
+				'wp_username'   => self::extract_wp_username( $wp_profile ),
+				'courses'       => $completed_courses + ( $is_graduate ? 1 : 0 ),
 			);
 		}
 
 		// ---- Mentors (only the aggregate figures the public blob needs) ---
-		$active_mentors  = 0;
-		$vetted_mentors  = 0;
+		$active_mentors   = 0;
+		$vetted_mentors   = 0;
 		$mentor_countries = array();
 		foreach ( $mentors_recs as $rec ) {
 			$name = self::fv( $rec, $F['mentors']['full_name'] );
@@ -835,18 +856,18 @@ class WPCT_Sync {
 				continue;
 			}
 			$status_n = self::status_key( self::fv( $rec, $F['mentors']['status'] ) );
-			if ( $status_n === self::status_key( 'Vetted - positive' ) ) {
-				$vetted_mentors++;
+			if ( self::status_key( 'Vetted - positive' ) === $status_n ) {
+				++$vetted_mentors;
 			}
-			if ( $status_n !== self::status_key( 'Active' ) ) {
+			if ( self::status_key( 'Active' ) !== $status_n ) {
 				continue;
 			}
-			$active_mentors++;
+			++$active_mentors;
 			$country_ids = self::fv( $rec, $F['mentors']['country'] );
 			$country_ids = is_array( $country_ids ) ? $country_ids : array();
 			foreach ( $country_ids as $cid ) {
 				if ( isset( $countries_lookup[ $cid ] ) ) {
-					$cname = $countries_lookup[ $cid ];
+					$cname                      = $countries_lookup[ $cid ];
 					$mentor_countries[ $cname ] = isset( $mentor_countries[ $cname ] ) ? $mentor_countries[ $cname ] + 1 : 1;
 				}
 			}
@@ -890,7 +911,7 @@ class WPCT_Sync {
 			);
 			foreach ( $country_ids as $cid ) {
 				if ( isset( $countries_lookup[ $cid ] ) ) {
-					$cname = $countries_lookup[ $cid ];
+					$cname                    = $countries_lookup[ $cid ];
 					$inst_countries[ $cname ] = isset( $inst_countries[ $cname ] ) ? $inst_countries[ $cname ] + 1 : 1;
 				}
 			}
@@ -903,7 +924,10 @@ class WPCT_Sync {
 		$feedback = self::build_feedback( $feedback_recs, $F );
 
 		// ---- Repeat schools ----------------------------------------------
-		$today           = array( 'y' => (int) gmdate( 'Y' ), 'q' => (int) floor( ( (int) gmdate( 'n' ) - 1 ) / 3 ) );
+		$today           = array(
+			'y' => (int) gmdate( 'Y' ),
+			'q' => (int) floor( ( (int) gmdate( 'n' ) - 1 ) / 3 ),
+		);
 		$current_quarter = $today['y'] * 4 + $today['q'];
 		$eligible        = array();
 		foreach ( $inst_quarters as $iname => $qset ) {
@@ -913,7 +937,7 @@ class WPCT_Sync {
 			$min = PHP_INT_MAX;
 			foreach ( array_keys( $qset ) as $qk ) {
 				list( $qy, $qq ) = array_map( 'intval', explode( '-', $qk ) );
-				$min = min( $min, $qy * 4 + $qq );
+				$min             = min( $min, $qy * 4 + $qq );
 			}
 			if ( $min < $current_quarter ) {
 				$eligible[ $iname ] = $qset;
@@ -923,7 +947,7 @@ class WPCT_Sync {
 		$repeat_count = 0;
 		foreach ( $eligible as $qset ) {
 			if ( count( $qset ) >= 2 ) {
-				$repeat_count++;
+				++$repeat_count;
 			}
 		}
 		$repeat_schools = array(
@@ -967,25 +991,30 @@ class WPCT_Sync {
 		);
 
 		return array(
-			'phase'    => $students ? 'scrape' : 'finalize',
-			'cursor'   => 0,
-			'students' => $students,
-			'global'   => $global,
-			'growth'   => $growth,
-			'feedback' => $feedback,
-			'translationTotals' => array( 'suggested' => 0, 'translated' => 0, 'reviewed' => 0, 'total' => 0 ),
-			'profiles' => self::profiles_tally( array() ),
-			'started'  => time(),
+			'phase'             => $students ? 'scrape' : 'finalize',
+			'cursor'            => 0,
+			'students'          => $students,
+			'global'            => $global,
+			'growth'            => $growth,
+			'feedback'          => $feedback,
+			'translationTotals' => array(
+				'suggested'  => 0,
+				'translated' => 0,
+				'reviewed'   => 0,
+				'total'      => 0,
+			),
+			'profiles'          => self::profiles_tally( array() ),
+			'started'           => time(),
 		);
 	}
 
 	/**
 	 * Build the monthly growth series (joined vs graduated, cumulative joined).
 	 *
-	 * @param array $reports           Students-reports records.
-	 * @param array $lessons           Lessons records.
-	 * @param array $students_by_email Email => student record.
-	 * @param array $F                 Field-id map.
+	 * @param array  $reports           Students-reports records.
+	 * @param array  $lessons           Lessons records.
+	 * @param array  $students_by_email Email => student record.
+	 * @param array  $F                 Field-id map.
 	 * @param string $graduate_key     Normalized "Graduate" status key.
 	 * @return array
 	 */
@@ -1019,9 +1048,9 @@ class WPCT_Sync {
 			}
 			$created = self::parse_iso_date( isset( $rec['createdTime'] ) ? $rec['createdTime'] : null );
 
-			$email    = self::fv( $rec, $F['students_reports']['email'] );
-			$srec     = $email && isset( $students_by_email[ self::norm_email( $email ) ] ) ? $students_by_email[ self::norm_email( $email ) ] : null;
-			$start    = $srec ? self::parse_iso_date( self::fv( $srec, $F['students']['start_date'] ) ) : null;
+			$email = self::fv( $rec, $F['students_reports']['email'] );
+			$srec  = $email && isset( $students_by_email[ self::norm_email( $email ) ] ) ? $students_by_email[ self::norm_email( $email ) ] : null;
+			$start = $srec ? self::parse_iso_date( self::fv( $srec, $F['students']['start_date'] ) ) : null;
 			if ( ! $start ) {
 				$start = self::parse_iso_date( self::fv( $rec, $F['students_reports']['internship_start_date'] ) );
 			}
@@ -1057,28 +1086,33 @@ class WPCT_Sync {
 			}
 		}
 
-		$growth = array( 'months' => array(), 'joined' => array(), 'graduated' => array(), 'cumulativeJoined' => array() );
+		$growth     = array(
+			'months'           => array(),
+			'joined'           => array(),
+			'graduated'        => array(),
+			'cumulativeJoined' => array(),
+		);
 		$all_months = array_unique( array_merge( array_keys( $joined_by_month ), array_keys( $graduated_by_month ) ) );
 		if ( $all_months ) {
 			sort( $all_months );
 			$first = $all_months[0];
-			$y = (int) substr( $first, 0, 4 );
-			$m = (int) substr( $first, 5, 2 );
-			$cy = (int) substr( $current_month, 0, 4 );
-			$cm = (int) substr( $current_month, 5, 2 );
-			$cum = 0;
+			$y     = (int) substr( $first, 0, 4 );
+			$m     = (int) substr( $first, 5, 2 );
+			$cy    = (int) substr( $current_month, 0, 4 );
+			$cm    = (int) substr( $current_month, 5, 2 );
+			$cum   = 0;
 			while ( ( $y * 12 + $m ) <= ( $cy * 12 + $cm ) ) {
-				$mk  = sprintf( '%04d-%02d', $y, $m );
-				$cum += isset( $joined_by_month[ $mk ] ) ? $joined_by_month[ $mk ] : 0;
+				$mk                           = sprintf( '%04d-%02d', $y, $m );
+				$cum                         += isset( $joined_by_month[ $mk ] ) ? $joined_by_month[ $mk ] : 0;
 				$growth['months'][]           = $mk;
 				$growth['joined'][]           = isset( $joined_by_month[ $mk ] ) ? $joined_by_month[ $mk ] : 0;
 				$growth['graduated'][]        = isset( $graduated_by_month[ $mk ] ) ? $graduated_by_month[ $mk ] : 0;
 				$growth['cumulativeJoined'][] = $cum;
 				if ( $m < 12 ) {
-					$m++;
+					++$m;
 				} else {
 					$m = 1;
-					$y++;
+					++$y;
 				}
 			}
 		}
@@ -1102,9 +1136,15 @@ class WPCT_Sync {
 				}
 			}
 			if ( ! $vals ) {
-				return array( 'avg' => null, 'n' => 0 );
+				return array(
+					'avg' => null,
+					'n'   => 0,
+				);
 			}
-			return array( 'avg' => round( array_sum( $vals ) / count( $vals ), 1 ), 'n' => count( $vals ) );
+			return array(
+				'avg' => round( array_sum( $vals ) / count( $vals ), 1 ),
+				'n'   => count( $vals ),
+			);
 		};
 
 		$pct_positive = static function ( $field, $positive ) use ( $recs, $F ) {
@@ -1116,15 +1156,21 @@ class WPCT_Sync {
 				}
 			}
 			if ( ! $keys ) {
-				return array( 'pct' => null, 'n' => 0 );
+				return array(
+					'pct' => null,
+					'n'   => 0,
+				);
 			}
 			$pos = 0;
 			foreach ( $keys as $k ) {
 				if ( isset( $positive[ $k ] ) ) {
-					$pos++;
+					++$pos;
 				}
 			}
-			return array( 'pct' => (int) round( 100 * $pos / count( $keys ) ), 'n' => count( $keys ) );
+			return array(
+				'pct' => (int) round( 100 * $pos / count( $keys ) ),
+				'n'   => count( $keys ),
+			);
 		};
 
 		$conf_labels = array(
@@ -1133,13 +1179,18 @@ class WPCT_Sync {
 			'neutral'            => 'Neutral',
 			'not very confident' => 'Not very confident',
 		);
-		$conf_counts = array( 'Very confident' => 0, 'Confident' => 0, 'Neutral' => 0, 'Not very confident' => 0 );
+		$conf_counts = array(
+			'Very confident'     => 0,
+			'Confident'          => 0,
+			'Neutral'            => 0,
+			'Not very confident' => 0,
+		);
 		$conf_n      = 0;
 		foreach ( $recs as $r ) {
 			$k = self::status_key( self::fv( $r, $F['feedback']['confidence'] ) );
 			if ( isset( $conf_labels[ $k ] ) ) {
-				$conf_counts[ $conf_labels[ $k ] ]++;
-				$conf_n++;
+				++$conf_counts[ $conf_labels[ $k ] ];
+				++$conf_n;
 			}
 		}
 
@@ -1154,13 +1205,18 @@ class WPCT_Sync {
 			),
 			'recommend'  => $pct_positive( 'recommend', array( 'likely' => true ) ),
 			'keep'       => $pct_positive( 'keep', array( 'likely' => true ) ),
-			'confidence' => array( 'dist' => $conf_counts, 'n' => $conf_n ),
+			'confidence' => array(
+				'dist' => $conf_counts,
+				'n'    => $conf_n,
+			),
 		);
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Phase 2: scrape WordPress.org profiles for translation stats
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Scrape profiles within the time budget; resumable via the cursor.
@@ -1204,8 +1260,8 @@ class WPCT_Sync {
 				$tally['partial']     += $stats['partial'] ? 1 : 0;
 				$tally['capped']      += $stats['capped'] ? 1 : 0;
 			}
-			$state['cursor']++;
-			$processed++;
+			++$state['cursor'];
+			++$processed;
 		}
 
 		$state['profiles'] = $tally;
@@ -1268,9 +1324,11 @@ class WPCT_Sync {
 		return $out;
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Phase 3: assemble + publish the public data blob
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Store the final public data blob and mark the sync complete.
@@ -1306,9 +1364,11 @@ class WPCT_Sync {
 		update_option( WPCT_OPT_STATE, $state, false );
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Airtable transport
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Fetch every record from an Airtable table (paginated), requesting fields
@@ -1322,12 +1382,15 @@ class WPCT_Sync {
 	 * @throws Exception On API failure.
 	 */
 	private static function airtable_all( $settings, $table_id, $field_ids ) {
-		$records         = array();
-		$offset          = '';
+		$records          = array();
+		$offset           = '';
 		$use_field_filter = ! empty( $field_ids );
 
 		do {
-			$args = array( 'pageSize' => 100, 'returnFieldsByFieldId' => 'true' );
+			$args = array(
+				'pageSize'              => 100,
+				'returnFieldsByFieldId' => 'true',
+			);
 			if ( $use_field_filter ) {
 				$args['fields'] = $field_ids;
 			}
@@ -1386,7 +1449,7 @@ class WPCT_Sync {
 		foreach ( $args as $key => $value ) {
 			if ( is_array( $value ) ) {
 				foreach ( $value as $v ) {
-					$parts[] = rawurlencode( $key ) . '%5B%5D=' . rawurlencode( $v ); // key[]=v
+					$parts[] = rawurlencode( $key ) . '%5B%5D=' . rawurlencode( $v ); // One key[]=value pair per array value.
 				}
 			} else {
 				$parts[] = rawurlencode( $key ) . '=' . rawurlencode( $value );
@@ -1395,9 +1458,11 @@ class WPCT_Sync {
 		return implode( '&', $parts );
 	}
 
-	/* ---------------------------------------------------------------------
+	/*
+	---------------------------------------------------------------------
 	 * Helpers (ports of the upstream Python helpers)
-	 * ------------------------------------------------------------------- */
+	 * -------------------------------------------------------------------
+	 */
 
 	/**
 	 * Safely read a field value from an Airtable record.
@@ -1514,7 +1579,11 @@ class WPCT_Sync {
 		if ( $m < 1 || $m > 12 || $d < 1 || $d > 31 ) {
 			return null;
 		}
-		return array( 'y' => $y, 'm' => $m, 'd' => $d );
+		return array(
+			'y' => $y,
+			'm' => $m,
+			'd' => $d,
+		);
 	}
 
 	/**

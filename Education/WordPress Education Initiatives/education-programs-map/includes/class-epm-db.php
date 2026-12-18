@@ -9,6 +9,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Database access layer for the plugin's institutions table.
+ *
+ * Every method is static. Callers pass and receive plain arrays, row objects
+ * and counts; the table name, the SQL and the schema migrations all live here.
+ *
+ * @package Education_Programs_Map
+ */
 class EPM_DB {
 
 	/**

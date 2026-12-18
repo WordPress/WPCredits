@@ -3,7 +3,7 @@ Contributors: gomp, francescodicandia, celigaroe, peiraisotta
 Tags: contributor, quiz, make wordpress, onboarding, community
 Requires at least: 5.8
 Tested up to: 7.0
-Stable tag: 1.0.14
+Stable tag: 1.0.15
 Requires PHP: 7.4
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -58,6 +58,9 @@ They are left out on purpose, the same way the contributor orientation tool on m
 No. The frontend is written in vanilla JavaScript with no jQuery dependency.
 
 == Changelog ==
+
+= 1.0.15 =
+* Tests for the quiz data and the scoring, in `tests/` (run `php tests/run-tests.php`). They are not part of the installed plugin. Nothing changes for site owners or quiz takers.
 
 = 1.0.14 =
 * New look for the quiz, in the style of WordPress.org: flat white cards with thin borders and small corners, one blue for actions, and no gradients or shadows.
@@ -129,6 +132,9 @@ No. The frontend is written in vanilla JavaScript with no jQuery dependency.
 * Accessible: ARIA labels, keyboard navigation, focus management, `role="radiogroup"` / `role="group"` on answer lists.
 
 == Upgrade Notice ==
+
+= 1.0.15 =
+Tests only. Nothing changes for site owners or quiz takers.
 
 = 1.0.14 =
 A new, flatter look for the quiz that follows your theme's typeface and width. The questions and results are unchanged.

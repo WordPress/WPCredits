@@ -13,9 +13,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Registers the combined dashboard block and one block per dashboard section.
+ */
 class WPCT_Block {
 
-	/** @var WPCT_Block|null */
+	/**
+	 * The one instance, made on first use.
+	 *
+	 * @var WPCT_Block|null
+	 */
 	private static $instance = null;
 
 	const CATEGORY = 'wpcredits-tracker';
@@ -52,6 +59,9 @@ class WPCT_Block {
 		return self::$instance;
 	}
 
+	/**
+	 * Hook block registration and the block category filter.
+	 */
 	private function __construct() {
 		add_action( 'init', array( $this, 'register' ), 20 );
 		add_filter( 'block_categories_all', array( $this, 'category' ) );

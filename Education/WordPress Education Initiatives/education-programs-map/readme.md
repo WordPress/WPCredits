@@ -58,6 +58,11 @@ Institutions whose Airtable record no longer matches the filter (e.g. it's no lo
 
 ## Changelog
 
+### 2.5.2
+
+- Code tidy-up to the WordPress coding standards: doc comments, spacing and
+  comparison order. Nothing changes on the map or in the settings.
+
 ### 2.5.1
 
 - The Campus Connect requests to central.wordcamp.org now name the client

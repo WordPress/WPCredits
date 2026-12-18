@@ -13,6 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Builds URLs, performs GETs, and follows pagination for the Airtable REST API.
+ */
 class EPM_Airtable_Client {
 
 	/**

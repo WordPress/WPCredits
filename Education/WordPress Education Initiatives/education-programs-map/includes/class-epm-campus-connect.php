@@ -19,6 +19,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Syncs Campus Connect events into map markers, from Central or from its copy in
+ * Airtable.
+ */
 class EPM_Campus_Connect {
 
 	const OPTION_NAME      = 'epm_campus_connect_settings';
@@ -93,10 +97,12 @@ class EPM_Campus_Connect {
 	 * @return array<string,mixed>
 	 */
 	public static function defaults() {
+		/*
+		 * Defaults to the Airtable copy, which is where this install already
+		 * is. Moving to Central is an explicit change, so an upgrade cannot
+		 * repoint a live map underneath it.
+		 */
 		return array(
-			/* Defaults to the Airtable copy, which is where this install
-			   already is. Moving to Central is an explicit change, so an
-			   upgrade cannot repoint a live map underneath it. */
 			'source'         => self::SOURCE_AIRTABLE,
 			'token'          => '',
 			'base_id'        => '',
@@ -446,11 +452,13 @@ class EPM_Campus_Connect {
 		$lat = isset( $coords['latitude'] ) ? $coords['latitude'] : '';
 		$lng = isset( $coords['longitude'] ) ? $coords['longitude'] : '';
 
-		/* is_numeric(), not a truth test: 0 is a real latitude. Kampala sits at
-		   0.3 and Quito at -0.2. It also refuses "n/a", which a (float) cast
-		   would silently turn into a marker in the Gulf of Guinea. This sync
-		   never geocodes, so a post without usable coordinates cannot be
-		   rescued and is skipped, exactly as a record with no Latitude was. */
+		/*
+		 * Uses is_numeric(), not a truth test: 0 is a real latitude. Kampala
+		 * sits at 0.3 and Quito at -0.2. It also refuses "n/a", which a (float)
+		 * cast would silently turn into a marker in the Gulf of Guinea. This
+		 * sync never geocodes, so a post without usable coordinates cannot be
+		 * rescued and is skipped, exactly as a record with no Latitude was.
+		 */
 		if ( ! is_numeric( $lat ) || ! is_numeric( $lng ) ) {
 			return null;
 		}
@@ -501,9 +509,9 @@ class EPM_Campus_Connect {
 	/**
 	 * The decoded title of a WordCamp post.
 	 *
-	 * wp/v2 renders it into array( 'rendered' => ... ) and HTML-encodes it, so
-	 * "KIST College &amp; SS" has to be decoded before it is matched on or put
-	 * in a marker popup.
+	 * The wp/v2 route renders it into array( 'rendered' => ... ) and
+	 * HTML-encodes it, so "KIST College &amp; SS" has to be decoded before it is
+	 * matched on or put in a marker popup.
 	 *
 	 * @param array $post REST payload.
 	 * @return string

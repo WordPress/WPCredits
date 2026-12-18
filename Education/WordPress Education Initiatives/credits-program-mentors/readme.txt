@@ -4,7 +4,7 @@ Tags: mentors, airtable, directory, shortcode, block
 Requires at least: 6.3
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.5
+Stable tag: 1.7.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -160,6 +160,11 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 5. The optional country map highlighting mentor countries above the list.
 
 == Changelog ==
+
+= 1.7.6 =
+* Code tidy-up to the WordPress coding standards: doc comments, spacing,
+  array layout and comparison order. Nothing changes for visitors or
+  Administrators.
 
 = 1.7.5 =
 * A shortcode set to one language, such as `language="Bangla"`, now lists
@@ -320,6 +325,9 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
   preview) — both offering grid and table layouts.
 
 == Upgrade Notice ==
+
+= 1.7.6 =
+Code tidy-up only. Nothing changes on the page.
 
 = 1.7.3 =
 Looks only: 2px corners on cards and chips, to match the Education Directory.

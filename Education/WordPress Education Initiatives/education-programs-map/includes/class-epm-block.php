@@ -10,8 +10,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Registers the block type that wraps the map shortcode for the block editor.
+ */
 class EPM_Block {
 
+	/**
+	 * Hook block registration into the init action.
+	 */
 	public function __construct() {
 		add_action( 'init', array( $this, 'register' ) );
 	}

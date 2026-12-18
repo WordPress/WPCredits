@@ -74,7 +74,11 @@ class WPCT_Timeline {
 	 *               were counted), or `resume` alone when the deadline passed partway.
 	 */
 	public static function stats( $username, $deadline = 0, $resume = null ) {
-		$none  = array( 'suggested' => 0, 'translated' => 0, 'reviewed' => 0 );
+		$none  = array(
+			'suggested'  => 0,
+			'translated' => 0,
+			'reviewed'   => 0,
+		);
 		$asked = false; // Whether this call has made a request yet.
 
 		if ( self::is_place( $resume ) ) {
@@ -92,7 +96,7 @@ class WPCT_Timeline {
 				// WordPress.org prints a pager (hidden when there is one page) for every timeline
 				// that has rows, so only an empty timeline lacks one. Rows without a pager mean
 				// the markup changed: count what the page shows and say it is not the whole.
-				return self::result( $page_one, false !== strpos( $html, 'class="wp-p2-tlrow' ) ? 'partial' : '' );
+				return self::result( $page_one, strpos( $html, 'class="wp-p2-tlrow' ) !== false ? 'partial' : '' );
 			}
 			$asked = true;
 			$job   = array(
@@ -150,7 +154,11 @@ class WPCT_Timeline {
 	 * @return array `suggested`, `translated`, `reviewed` (ints).
 	 */
 	public static function counts( $html ) {
-		$out = array( 'suggested' => 0, 'translated' => 0, 'reviewed' => 0 );
+		$out = array(
+			'suggested'  => 0,
+			'translated' => 0,
+			'reviewed'   => 0,
+		);
 		if ( ! preg_match_all( self::ROW_RE, (string) $html, $rows ) ) {
 			return $out;
 		}

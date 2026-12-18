@@ -11,10 +11,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once EPM_PLUGIN_DIR . 'includes/class-epm-list-table.php';
 
+/**
+ * Registers the Dashboard screens, their form handlers, and the shared notices
+ * and assets they use.
+ */
 class EPM_Admin {
 
 	const CAPABILITY = 'manage_options';
 
+	/**
+	 * Hook the menu, the form handlers, the notices, and the assets into WordPress.
+	 */
 	public function __construct() {
 		add_action( 'admin_menu', array( $this, 'register_menu' ) );
 		add_action( 'admin_init', array( $this, 'handle_form_submission' ) );
@@ -92,6 +99,9 @@ class EPM_Admin {
 		add_action( "load-{$hook}", array( $this, 'noop' ) );
 	}
 
+	/**
+	 * Placeholder callback for the main screen's load action; does nothing.
+	 */
 	public function noop() {}
 
 	/**

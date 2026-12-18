@@ -13,6 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Syncs each program's institutions from its own Airtable base into the local table.
+ */
 class EPM_Airtable {
 
 	const OPTION_NAME      = 'epm_airtable_settings';
@@ -39,6 +42,9 @@ class EPM_Airtable {
 	 */
 	const PROGRAM_KEYS = array( 'wpcredits', 'student_club' );
 
+	/**
+	 * Hook the weekly auto-sync interval and its cron event into WordPress.
+	 */
 	public function __construct() {
 		add_filter( 'cron_schedules', array( $this, 'register_schedule' ) ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval -- interval is intentionally 7 days; see register_schedule().
 		add_action( self::CRON_HOOK, array( __CLASS__, 'run_scheduled_syncs' ) );
@@ -108,9 +114,9 @@ class EPM_Airtable {
 	/**
 	 * Save the outcome of a sync (manual or automatic) for display in the admin screen.
 	 *
-	 * @param string          $program Program key the sync was run for.
-	 * @param array|WP_Error  $result  Return value of run_sync().
-	 * @param string          $trigger Either 'manual' or 'auto'.
+	 * @param string         $program Program key the sync was run for.
+	 * @param array|WP_Error $result  Return value of run_sync().
+	 * @param string         $trigger Either 'manual' or 'auto'.
 	 */
 	public static function store_result( $program, $result, $trigger ) {
 		$all = get_option( self::LAST_RESULT_NAME );

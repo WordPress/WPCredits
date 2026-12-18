@@ -4,7 +4,7 @@ Tags: wordpress credits, dashboard, contributions, airtable, students
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.8.4
+Stable tag: 1.8.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,9 @@ Yes. A Personal Access Token with read access to the WordPress Credits base is r
 No. The stored data blob and the front end contain only aggregates and anonymized rows (status, graduate flag, field of study, translation-string count), the same public subset the upstream dashboard emits.
 
 == Changelog ==
+
+= 1.8.5 =
+* Code tidy-up to the WordPress coding standards: doc comments, spacing and comparison order. Nothing changes for visitors or Administrators.
 
 = 1.8.4 =
 * A sync runs to its end by itself. On a host that runs WordPress's scheduled tasks only every few minutes, a sync stood still after its first steps, because every step waited for the next scheduled run. Each step now starts the next one itself. The scheduler only picks a sync up again if a step is lost, and never starts a sync on its own account (the weekly sync and "Sync now" do).

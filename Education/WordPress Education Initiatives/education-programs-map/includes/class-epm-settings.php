@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * Stores, validates, and defaults the plugin's display settings.
+ */
 class EPM_Settings {
 
 	const OPTION_NAME = 'epm_settings';
