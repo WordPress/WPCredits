@@ -94,11 +94,9 @@ All students track time spent on each task and project activity. This data helps
   - Providing tools or learning resources
   - Offering project-based funding
 
-We invite companies to learn more about how to support the program by [visiting the dedicated page](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/get-involved-company-guide/).
-
 ## Why It Matters
 
 WordPress Credits lowers the barriers to open source contribution, supports the academic and professional development of students, and helps build a diverse, sustainable contributor pipeline for the WordPress project.
 By welcoming students, mentors, sponsors, and volunteers into this initiative, we are shaping not only the future of WordPress, but the future of open source itself.
 
-For more information, please visit the [WordPress Credits Handbook section](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/).
+For more information, please visit the [WordPress Credits Handbook section](https://make.wordpress.org/community/handbook/education/credits/).

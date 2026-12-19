@@ -31,7 +31,7 @@ If you’re looking to:
 
 ### 1. **Review Existing Content**
 Before contributing:
-- Read the current [WordPress Credits Handbook](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/)
+- Read the current [WordPress Credits Handbook](https://make.wordpress.org/community/handbook/education/credits/)
 - Browse open [Issues](https://github.com/WordPress/WPCredits/issues)
 
 ### 2. **Open an Issue First (Recommended)**
