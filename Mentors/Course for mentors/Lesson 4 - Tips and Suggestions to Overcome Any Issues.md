@@ -35,4 +35,4 @@ Even with the best planning, mentoring students in an open-source program can pr
 * **Provide encouragement regularly:** Positive feedback reinforces effort and learning.  
 * **Model open-source collaboration:** Show patience, curiosity, and transparency. Students often mirror the mentor’s behavior.
 
-Please, take a look at the [Mentors guide](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/a-guide-for-wp-credits-mentors/) for more tips and suggestions. 
+Please, take a look at the [Mentors guide](https://make.wordpress.org/community/handbook/education/credits/mentor-guide/) for more tips and suggestions. 

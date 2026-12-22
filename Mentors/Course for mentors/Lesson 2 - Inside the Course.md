@@ -6,7 +6,7 @@ Here you’ll find a short **“walk-through” video** that shows the course fr
 
 [https://wordpress.tv/2025/10/02/how-to-navigate-the-wordpress-credits-course/](https://wordpress.tv/2025/10/02/how-to-navigate-the-wordpress-credits-course/)
 
-For more information about the student journey please read the [student guide](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/student-guide/). 
+For more information about the student journey please read the [student guide](https://make.wordpress.org/community/handbook/education/credits/student-guide/). 
 
 ## **The course structure**
 
