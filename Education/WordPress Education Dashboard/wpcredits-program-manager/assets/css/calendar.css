@@ -259,7 +259,14 @@
 	color: inherit;
 	font-size: 0.9em;
 	margin: 0 0 0.75em;
-	opacity: 0.72;
+}
+
+/* A bar at the side, so the note is not read as one more line of small print. It takes the text's own color. */
+.wpcpm-slots__unsaved {
+	border-inline-start: 3px solid currentColor;
+	font-size: 0.9em;
+	margin: 0 0 0.75em;
+	padding-inline-start: 0.75em;
 }
 
 .wpcpm-slots__label {
