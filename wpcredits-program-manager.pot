@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-16T12:17:17+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.119\n"
+"POT-Creation-Date: 2026-12-22T22:51:53+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.121\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -123,7 +123,7 @@ msgid "(in wp-admin)"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:57
-#: includes/mail/class-wpcpm-mail-templates.php:1185
+#: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-institution-student-view.php:887
 #: includes/modules/class-wpcpm-start-pages.php:256
 #: includes/modules/class-wpcpm-students-dashboard.php:122
@@ -134,7 +134,7 @@ msgid "Student Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:69
-#: includes/mail/class-wpcpm-mail-templates.php:1186
+#: includes/mail/class-wpcpm-mail-templates.php:1242
 #: includes/modules/class-wpcpm-mentors-dashboard.php:104
 #: includes/modules/class-wpcpm-mentors-dashboard.php:252
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1900
@@ -143,7 +143,7 @@ msgid "Mentor Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:88
-#: includes/mail/class-wpcpm-mail-templates.php:1187
+#: includes/mail/class-wpcpm-mail-templates.php:1243
 #: includes/modules/class-wpcpm-institutions-dashboard.php:186
 #: includes/modules/class-wpcpm-institutions-dashboard.php:373
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2889
@@ -152,14 +152,14 @@ msgid "Institution Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:104
-#: includes/mail/class-wpcpm-mail-templates.php:1188
+#: includes/mail/class-wpcpm-mail-templates.php:1244
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:167
 #: blocks/sponsor-dashboard/editor.js:48
 msgid "Sponsor Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:119
-#: includes/mail/class-wpcpm-mail-templates.php:1189
+#: includes/mail/class-wpcpm-mail-templates.php:1245
 #: includes/modules/class-wpcpm-administrators-dashboard.php:177
 #: blocks/administrator-dashboard/editor.js:48
 msgid "Administrator Dashboard"
@@ -420,7 +420,7 @@ msgid "Learn WordPress answered with status %d instead of the course."
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:75
-#: includes/mail/class-wpcpm-mail-templates.php:1185
+#: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-administrators-cards.php:2746
 #: includes/modules/class-wpcpm-administrators-dashboard.php:819
 #: includes/modules/class-wpcpm-administrators-dashboard.php:847
@@ -431,10 +431,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1070
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:94
 #: includes/modules/class-wpcpm-mentors-table.php:96
-#: includes/modules/class-wpcpm-people-fill.php:3713
+#: includes/modules/class-wpcpm-people-fill.php:3718
 #: includes/modules/class-wpcpm-people-move-card.php:646
 #: includes/modules/class-wpcpm-people-move-card.php:826
-#: includes/modules/class-wpcpm-people-parity.php:1769
+#: includes/modules/class-wpcpm-people-parity.php:1978
 #: includes/modules/class-wpcpm-sponsor-offers.php:2781
 #: includes/modules/class-wpcpm-sponsor-report-files.php:729
 #: includes/modules/class-wpcpm-students-sync.php:894
@@ -449,7 +449,7 @@ msgid "Students"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:76
-#: includes/mail/class-wpcpm-mail-templates.php:1186
+#: includes/mail/class-wpcpm-mail-templates.php:1242
 #: includes/modules/class-wpcpm-administrators-cards.php:2755
 #: includes/modules/class-wpcpm-administrators-cards.php:3849
 #: includes/modules/class-wpcpm-administrators-dashboard.php:822
@@ -459,10 +459,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:380
 #: includes/modules/class-wpcpm-mentors-view.php:483
 #: includes/modules/class-wpcpm-mentors.php:108
-#: includes/modules/class-wpcpm-people-fill.php:3716
+#: includes/modules/class-wpcpm-people-fill.php:3721
 #: includes/modules/class-wpcpm-people-move-card.php:648
 #: includes/modules/class-wpcpm-people-move-card.php:829
-#: includes/modules/class-wpcpm-people-parity.php:1772
+#: includes/modules/class-wpcpm-people-parity.php:1981
 #: includes/modules/class-wpcpm-sponsor-offers.php:3041
 msgid "Mentors"
 msgstr ""
@@ -492,7 +492,7 @@ msgstr ""
 #: includes/class-wpcpm-notices.php:79
 #: includes/class-wpcpm-settings-choices.php:622
 #: includes/class-wpcpm-settings-screen.php:2479
-#: includes/mail/class-wpcpm-mail-templates.php:1189
+#: includes/mail/class-wpcpm-mail-templates.php:1245
 #: includes/modules/class-wpcpm-administrators.php:82
 #: includes/modules/class-wpcpm-mentor-engagement.php:328
 msgid "Administrators"
@@ -588,7 +588,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-interest-form.php:1157
 #: includes/modules/class-wpcpm-student-registration-form.php:1596
 #: includes/modules/class-wpcpm-student-registration-form.php:1668
-#: includes/modules/class-wpcpm-student-report-form.php:1660
+#: includes/modules/class-wpcpm-student-report-form.php:1698
 #: includes/tools/class-wpcpm-emails.php:664
 msgid "Required"
 msgstr ""
@@ -703,7 +703,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:434
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1375
 #: includes/modules/class-wpcpm-people-move-card.php:365
-#: includes/modules/class-wpcpm-people-privacy.php:4029
+#: includes/modules/class-wpcpm-people-privacy.php:4362
 #: includes/modules/class-wpcpm-student-registration-form.php:668
 #: includes/modules/class-wpcpm-students-dashboard.php:1020
 #: includes/modules/class-wpcpm-students-dashboard.php:1300
@@ -712,7 +712,7 @@ msgstr ""
 msgid "Email"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1122
+#: includes/mail/class-wpcpm-mail-templates.php:1178
 #: includes/mail/templates/calls.php:48 includes/mail/templates/events.php:53
 #: includes/mail/templates/institutions.php:119
 #: includes/mail/templates/invitations.php:35
@@ -2077,8 +2077,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-roster-view.php:383
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1343
 #: includes/modules/class-wpcpm-people-privacy.php:3467
-#: includes/modules/class-wpcpm-people-privacy.php:5500
-#: includes/modules/class-wpcpm-people-privacy.php:5559
+#: includes/modules/class-wpcpm-people-privacy.php:5853
+#: includes/modules/class-wpcpm-people-privacy.php:5912
 #: includes/modules/class-wpcpm-students-view.php:1055
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:778
 msgid "Hours"
@@ -2097,9 +2097,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-table.php:169
 #: includes/modules/class-wpcpm-mentor-application-form.php:1360
 #: includes/modules/class-wpcpm-mentor-card.php:1226
-#: includes/modules/class-wpcpm-people-privacy.php:4478
+#: includes/modules/class-wpcpm-people-privacy.php:4831
 #: includes/modules/class-wpcpm-student-feedback.php:176
-#: includes/modules/class-wpcpm-student-report-form.php:2080
+#: includes/modules/class-wpcpm-student-report-form.php:2118
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:1089
 msgid "Yes"
 msgstr ""
@@ -2191,8 +2191,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2130
 #: includes/modules/class-wpcpm-group-sessions.php:2201
 #: includes/modules/class-wpcpm-mentor-availability.php:825
-#: includes/modules/class-wpcpm-student-report-form.php:813
-#: includes/modules/class-wpcpm-student-report-form.php:1456
+#: includes/modules/class-wpcpm-student-report-form.php:851
+#: includes/modules/class-wpcpm-student-report-form.php:1494
 msgid "Saving…"
 msgstr ""
 
@@ -2233,7 +2233,7 @@ msgid "Nothing booked yet. Set your availability beside this and your students c
 msgstr ""
 
 #: includes/modules/class-wpcpm-call-calendar.php:886
-#: includes/modules/class-wpcpm-people-privacy.php:5237
+#: includes/modules/class-wpcpm-people-privacy.php:5590
 msgid "Group session"
 msgstr ""
 
@@ -2298,7 +2298,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-view.php:773
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1359
 #: includes/modules/class-wpcpm-people-privacy.php:3464
-#: includes/modules/class-wpcpm-people-privacy.php:5501
+#: includes/modules/class-wpcpm-people-privacy.php:5854
 #: includes/modules/class-wpcpm-students-dashboard.php:1005
 msgid "Tutor"
 msgstr ""
@@ -2333,11 +2333,11 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks-view.php:649
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1331
 #: includes/modules/class-wpcpm-mentor-card.php:1717
-#: includes/modules/class-wpcpm-people-privacy.php:4247
-#: includes/modules/class-wpcpm-people-privacy.php:4526
-#: includes/modules/class-wpcpm-people-privacy.php:5229
-#: includes/modules/class-wpcpm-people-privacy.php:5602
-#: includes/modules/class-wpcpm-people-privacy.php:5637
+#: includes/modules/class-wpcpm-people-privacy.php:4600
+#: includes/modules/class-wpcpm-people-privacy.php:4879
+#: includes/modules/class-wpcpm-people-privacy.php:5582
+#: includes/modules/class-wpcpm-people-privacy.php:5955
+#: includes/modules/class-wpcpm-people-privacy.php:5990
 #: includes/modules/class-wpcpm-student-questions.php:243
 msgid "Note"
 msgstr ""
@@ -2714,7 +2714,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1499
 #: includes/modules/class-wpcpm-mentor-records.php:1684
 #: includes/modules/class-wpcpm-mentors-view.php:464
-#: includes/modules/class-wpcpm-people-privacy.php:5556
+#: includes/modules/class-wpcpm-people-privacy.php:5909
 #: includes/modules/class-wpcpm-student-interest-form.php:427
 #: includes/modules/class-wpcpm-student-interest.php:961
 msgid "Country"
@@ -2884,7 +2884,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1842
 #: includes/modules/class-wpcpm-student-interest-form.php:1320
 #: includes/modules/class-wpcpm-student-registration-form.php:1868
-#: includes/modules/class-wpcpm-student-report-form.php:3102
+#: includes/modules/class-wpcpm-student-report-form.php:3172
 msgid "That does not look like an email address."
 msgstr ""
 
@@ -2910,7 +2910,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1885
 #: includes/modules/class-wpcpm-student-interest-form.php:1326
 #: includes/modules/class-wpcpm-student-registration-form.php:1881
-#: includes/modules/class-wpcpm-student-report-form.php:3114
+#: includes/modules/class-wpcpm-student-report-form.php:3184
 msgid "That answer could not be read. Write it again."
 msgstr ""
 
@@ -2947,7 +2947,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-form.php:255
 #: includes/modules/class-wpcpm-institution-student-view.php:769
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1355
-#: includes/modules/class-wpcpm-people-privacy.php:4896
+#: includes/modules/class-wpcpm-people-privacy.php:5249
 #: includes/modules/class-wpcpm-students-dashboard.php:1001
 msgid "Field of study"
 msgstr ""
@@ -2969,7 +2969,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-people.php:520
 #: includes/modules/class-wpcpm-institution-tutors.php:640
 #: includes/modules/class-wpcpm-sponsors.php:3222
-#: includes/modules/class-wpcpm-student-report-form.php:2048
+#: includes/modules/class-wpcpm-student-report-form.php:2086
 #: includes/tools/class-wpcpm-track-editor-screen.php:817
 msgid "Remove"
 msgstr ""
@@ -3170,7 +3170,7 @@ msgid "Anything else you'd like us to know?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-form.php:534
-#: includes/modules/class-wpcpm-people-privacy.php:5768
+#: includes/modules/class-wpcpm-people-privacy.php:6121
 #: includes/modules/class-wpcpm-student-interest.php:1088
 msgid "Privacy policy"
 msgstr ""
@@ -3248,7 +3248,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:1361
 #: includes/modules/class-wpcpm-mentor-card.php:1226
 #: includes/modules/class-wpcpm-student-feedback.php:180
-#: includes/modules/class-wpcpm-student-report-form.php:2080
+#: includes/modules/class-wpcpm-student-report-form.php:2118
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:1089
 msgid "No"
 msgstr ""
@@ -4008,7 +4008,7 @@ msgid "Slack"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1411
-#: includes/modules/class-wpcpm-people-privacy.php:5527
+#: includes/modules/class-wpcpm-people-privacy.php:5880
 msgid "Accessibility needs"
 msgstr ""
 
@@ -4030,9 +4030,9 @@ msgid "This one needs JavaScript: the report is fetched when you open it, so tha
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1548
-#: includes/modules/class-wpcpm-people-fill.php:3714
+#: includes/modules/class-wpcpm-people-fill.php:3719
 #: includes/modules/class-wpcpm-people-move-card.php:827
-#: includes/modules/class-wpcpm-people-parity.php:1770
+#: includes/modules/class-wpcpm-people-parity.php:1979
 #: includes/modules/class-wpcpm-students-sync.php:895
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:34
 #: includes/tools/class-wpcpm-track-builder-screen.php:614
@@ -4077,7 +4077,7 @@ msgid "Value"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors.php:894
-#: includes/modules/class-wpcpm-people-owed.php:92
+#: includes/modules/class-wpcpm-people-owed.php:94
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:139
 #: includes/modules/class-wpcpm-sponsor-offers.php:2784
 #: includes/modules/class-wpcpm-sponsor-offers.php:3079
@@ -4085,7 +4085,7 @@ msgstr ""
 msgid "mentors"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:88
+#: includes/modules/class-wpcpm-people-owed.php:90
 #: includes/modules/class-wpcpm-sponsor-tools.php:600
 #: includes/modules/class-wpcpm-students.php:537
 msgid "students"
@@ -4120,7 +4120,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-logo.php:416
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1008
 #: includes/modules/class-wpcpm-sponsors.php:3212
-#: includes/modules/class-wpcpm-student-report-form.php:862
+#: includes/modules/class-wpcpm-student-report-form.php:900
 msgid "Removing"
 msgstr ""
 
@@ -4960,7 +4960,7 @@ msgid "Give your full name, from 2 to 200 characters."
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-interests-tab.php:580
-#: includes/modules/class-wpcpm-student-report-form.php:895
+#: includes/modules/class-wpcpm-student-report-form.php:933
 #: includes/tools/class-wpcpm-handbook-assistant.php:616
 msgid "Close"
 msgstr ""
@@ -5231,64 +5231,64 @@ msgid "Wrap-up"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-report-form.php:335
-#: includes/modules/class-wpcpm-student-report-form.php:554
+#: includes/modules/class-wpcpm-student-report-form.php:555
 msgid "Your record could not be found in the program data."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:655
+#: includes/modules/class-wpcpm-student-report-form.php:693
 msgid "Your report form"
 msgstr ""
 
 #. translators: %s: the reason the record could not be read.
-#: includes/modules/class-wpcpm-student-report-form.php:782
+#: includes/modules/class-wpcpm-student-report-form.php:820
 #, php-format
 msgid "Your report form could not be loaded just now: %s Nothing has been lost. Try reloading the page."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:800
+#: includes/modules/class-wpcpm-student-report-form.php:838
 msgid "This is the student's own report, so it is shown here but not editable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:837
+#: includes/modules/class-wpcpm-student-report-form.php:875
 msgid "Save my report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:863
+#: includes/modules/class-wpcpm-student-report-form.php:901
 msgid "Remove this screenshot? It goes from this site and from the program records. You can upload another one afterward."
 msgstr ""
 
 #. translators: 1: the track's name, 2: the state of the student's enrollment on it, such as Dropped out.
-#: includes/modules/class-wpcpm-student-report-form.php:902
+#: includes/modules/class-wpcpm-student-report-form.php:940
 #, php-format
 msgid "This is the report for %1$s (%2$s). It is shown for reading and cannot be changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1401
+#: includes/modules/class-wpcpm-student-report-form.php:1439
 msgid "That student has no account on this site yet, so there is no report to show."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1487
+#: includes/modules/class-wpcpm-student-report-form.php:1525
 msgid "Airtable did not take your hours. They are still in the box: save them again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1490
+#: includes/modules/class-wpcpm-student-report-form.php:1528
 msgid "Your hours were not saved just now. They are still in the box: save them again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1492
+#: includes/modules/class-wpcpm-student-report-form.php:1530
 msgid "Hours saved."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1565
+#: includes/modules/class-wpcpm-student-report-form.php:1603
 msgid "Save hours"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1783
+#: includes/modules/class-wpcpm-student-report-form.php:1821
 msgid "Choose one"
 msgstr ""
 
 #. translators: %s: how many files the record holds for this question that the card cannot show.
-#: includes/modules/class-wpcpm-student-report-form.php:1985
+#: includes/modules/class-wpcpm-student-report-form.php:2023
 #, php-format
 msgid "%s file on record"
 msgid_plural "%s files on record"
@@ -5296,122 +5296,122 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: how many files the program records hold for this question.
-#: includes/modules/class-wpcpm-student-report-form.php:1996
+#: includes/modules/class-wpcpm-student-report-form.php:2034
 #, php-format
 msgid "%s file on record in Airtable"
 msgid_plural "%s files on record in Airtable"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2004
+#: includes/modules/class-wpcpm-student-report-form.php:2042
 msgid "No screenshot yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2019
+#: includes/modules/class-wpcpm-student-report-form.php:2057
 msgid "Replace it by choosing a new file."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2086
+#: includes/modules/class-wpcpm-student-report-form.php:2124
 msgid "Not filled in"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2164
+#: includes/modules/class-wpcpm-student-report-form.php:2202
 msgid "The list of teams is not available yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2165
+#: includes/modules/class-wpcpm-student-report-form.php:2203
 msgid "The team list has not been read from Airtable yet. Run a sync and this becomes editable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2295
+#: includes/modules/class-wpcpm-student-report-form.php:2333
 msgid "You cannot fill in that report form."
 msgstr ""
 
 #. translators: 1: the smallest number the answer takes, 2: the largest.
-#: includes/modules/class-wpcpm-student-report-form.php:3079
+#: includes/modules/class-wpcpm-student-report-form.php:3149
 #, php-format
 msgid "Write a number from %1$s to %2$s."
 msgstr ""
 
 #. translators: %s: the highest number on the scale.
-#: includes/modules/class-wpcpm-student-report-form.php:3092
+#: includes/modules/class-wpcpm-student-report-form.php:3162
 #, php-format
 msgid "Choose a rating from 1 to %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3098
+#: includes/modules/class-wpcpm-student-report-form.php:3168
 msgid "Choose one of the options in the list."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3106
+#: includes/modules/class-wpcpm-student-report-form.php:3176
 msgid "Write the date as YYYY-MM-DD."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3123
+#: includes/modules/class-wpcpm-student-report-form.php:3193
 msgid "Write the number only, such as 85."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3132
+#: includes/modules/class-wpcpm-student-report-form.php:3202
 msgid "The hours were not saved. Write the number of hours only, such as 12."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3604
+#: includes/modules/class-wpcpm-student-report-form.php:3674
 msgid "You cannot change that report form."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3831
+#: includes/modules/class-wpcpm-student-report-form.php:3901
 msgid "Your report form is saved, and your mentor can see it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3832
+#: includes/modules/class-wpcpm-student-report-form.php:3902
 msgid "Nothing was submitted, so nothing changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3833
+#: includes/modules/class-wpcpm-student-report-form.php:3903
 msgid "Your record could not be found in the program data, so there is nothing to save to."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3834
+#: includes/modules/class-wpcpm-student-report-form.php:3904
 msgid "Airtable did not take your report. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3836
+#: includes/modules/class-wpcpm-student-report-form.php:3906
 msgid "Your report was not saved just now. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3838
+#: includes/modules/class-wpcpm-student-report-form.php:3908
 msgid "The rest was saved. The answers marked below need a change."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3839
+#: includes/modules/class-wpcpm-student-report-form.php:3909
 msgid "Nothing was saved. The answers marked below need a change."
 msgstr ""
 
 #. translators: 1: the least width in pixels, 2: the longest side in pixels, 3: the size ceiling in kilobytes.
-#: includes/modules/class-wpcpm-student-report-form.php:3846
+#: includes/modules/class-wpcpm-student-report-form.php:3916
 #, php-format
 msgid "Saved, except for one or more screenshots. A screenshot has to be a PNG, JPEG or WebP picture, at least %1$d pixels wide, with no side longer than %2$d pixels, and no more than %3$d KB. Export it again and try that one on its own."
 msgstr ""
 
 #. translators: %d: how many screenshots a student may upload in a day.
-#: includes/modules/class-wpcpm-student-report-form.php:3856
+#: includes/modules/class-wpcpm-student-report-form.php:3926
 #, php-format
 msgid "Your answers were saved, but the screenshots were not: this site takes %d screenshot uploads per student per day, and today's are used up. They will be accepted again tomorrow."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3860
+#: includes/modules/class-wpcpm-student-report-form.php:3930
 msgid "That screenshot is removed, here and from the program records."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3861
+#: includes/modules/class-wpcpm-student-report-form.php:3931
 msgid "That screenshot is removed from the program records, but this site could not delete its own copy, so it is still shown here. Press Remove again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3862
+#: includes/modules/class-wpcpm-student-report-form.php:3932
 msgid "The screenshot was left in place: the program records could not be told to drop it. Try again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3863
+#: includes/modules/class-wpcpm-student-report-form.php:3933
 msgid "There is no screenshot of yours on that question, so there was nothing to remove."
 msgstr ""
 
