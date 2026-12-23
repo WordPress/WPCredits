@@ -1591,7 +1591,10 @@ echo "\n=== The lock keeps two raises of one school apart ===\n";
 
 det_fresh();
 $lock_school = det_school( 5 );
-$GLOBALS['opts'][ WPCPM_Institution_Request::LOCK_PREFIX . 'details_' . $lock_school ] = (string) ( time() + 300 );
+// The clock is read once: the check below compares the lock with this same value, and a second read could land in
+// the next second and fail a lock that was rightly left alone.
+$lock_until = (string) ( time() + 300 );
+$GLOBALS['opts'][ WPCPM_Institution_Request::LOCK_PREFIX . 'details_' . $lock_school ] = $lock_until;
 $held = WPCPM_Institution_Request::raise_details( $lock_school, det_asked( $lock_school ), 30, 'member' );
 // The lock is held by a request raising the school's one or by a save of its details at once, and neither has
 // made a request that waits, so "One change is already waiting" would be untrue: the answer says someone is
@@ -1606,7 +1609,7 @@ ck( 'a raise made while the school\'s lock is held is told someone else is savin
 ck( 'in the class\'s own sentence, which the details card says of a save that finds the lock held, the lock left to its holder', array(
 	method_exists( 'WPCPM_Institution_Request', 'saving_message' ) ? WPCPM_Institution_Request::saving_message() : null,
 	$GLOBALS['opts'][ WPCPM_Institution_Request::LOCK_PREFIX . 'details_' . $lock_school ] ?? null,
-), array( 'Someone else is saving your institution\'s details at this moment, so nothing was done. Try again in a moment.', (string) ( time() + 300 ) ) );
+), array( 'Someone else is saving your institution\'s details at this moment, so nothing was done. Try again in a moment.', $lock_until ) );
 ck( 'while deciding and withdrawing keep their own busy sentence', array( WPCPM_Institution_Request::messages()['details-busy'][1] ?? null, WPCPM_Institution_Request::school_messages()['busy'][1] ?? null ), array( 'Someone else is deciding this request at this moment, so nothing was done. Try again in a moment.', 'Someone else is deciding this request at this moment, so nothing was done. Try again in a moment.' ) );
 unset( $GLOBALS['opts'][ WPCPM_Institution_Request::LOCK_PREFIX . 'details_' . $lock_school ] );
 $taken = WPCPM_Institution_Request::raise_details( $lock_school, det_asked( $lock_school ), 30, 'member' );
@@ -2286,9 +2289,11 @@ ck( 'a school that has had no request has no outcome', WPCPM_Institution_Request
 $old = det_raise( $outcome_school );
 ck( 'nor has one whose request still waits', WPCPM_Institution_Request::latest_details_outcome( $outcome_school ), array() );
 det_decide( 1, $old, 'approve' );
-update_post_meta( $old, WPCPM_Institution_Request::META_CLOSED_AT, time() - 100 );
+// Read once, for the same reason as the lock above: the check compares the moment with this value, not a new reading.
+$old_closed = time() - 100;
+update_post_meta( $old, WPCPM_Institution_Request::META_CLOSED_AT, $old_closed );
 $outcome = WPCPM_Institution_Request::latest_details_outcome( $outcome_school );
-ck( 'an approval reads as done, with the moment it was closed and no note', array_keys( $outcome ) === array( 'state', 'closed_at', 'note' ) ? array( $outcome['state'], $outcome['closed_at'], $outcome['note'] ) : $outcome, array( 'done', time() - 100, '' ) );
+ck( 'an approval reads as done, with the moment it was closed and no note', array_keys( $outcome ) === array( 'state', 'closed_at', 'note' ) ? array( $outcome['state'], $outcome['closed_at'], $outcome['note'] ) : $outcome, array( 'done', $old_closed, '' ) );
 
 $new = det_raise( $outcome_school, det_asked( $outcome_school, array( 'city' => 'Heredia' ) ) );
 det_decide( 1, $new, 'decline', $note );

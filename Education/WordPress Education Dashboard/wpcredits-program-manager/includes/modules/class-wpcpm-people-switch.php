@@ -423,7 +423,8 @@ final class WPCPM_People_Switch {
 	 *
 	 * @param array $options `dry` (bool); `yes` (true once the Airtable steps of the day are done); `actor` (the account
 	 *                       that runs it, 0 for the system); `client` (the Airtable client, for the comparing fill);
-	 *                       `stop_after` (a step's number, 1 to 8, on a rehearsal copy only).
+	 *                       `stop_after` (a step's number, 1 to 8, on a rehearsal copy only: the run stops at that
+	 *                       step, whether it ran it or found it stamped before).
 	 * @return array|WP_Error `steps` (step => `done`, `stamped before` or `refused`, for the steps this run reached),
 	 *                        `refusal` (the step's `WP_Error`, or null), `lines` (what the command prints); or, before any
 	 *                        step: `wpcpm_people_switch_rehearsal`, `wpcpm_people_switch_stop_after`,
@@ -530,6 +531,12 @@ final class WPCPM_People_Switch {
 					$steps[ $step ] = 'stamped before';
 					/* translators: 1: the step's number, 2: what the step does, as "comparing with Airtable". */
 					$tell( sprintf( __( 'Step %1$d, %2$s: stamped before.', 'wpcredits-program-manager' ), $step, $words[ $step ] ) );
+
+					// A stop at a step stamped before stops the run there, as a stop after a step it ran does.
+					if ( $step === $stop ) {
+						break;
+					}
+
 					continue;
 				}
 

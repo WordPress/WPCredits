@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.120
+Stable tag: 1.123.121
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,21 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.121 =
+
+Students and mentors: fixes to the move of the record to the site, before it runs on 28 December.
+
+* Student Report Card: once the site keeps the record, the report form shows the WordPress.org profile the student gave, and a certificate rule that asks for the profile can be met. A profile changed on the form also updates the username the cards link.
+* Student Report Card: once the site keeps the record, the permanent contact email and the two alumni program questions show the student's answers. An address the student clears is removed from the record.
+* Students' record: a certificate code held for another track is kept under that track, so the switch no longer asks for a certificate rule on the student's current track because of it.
+* Tools > Emails: the site notes when an email was last saved. The switch counts an email saved with its shipped words as read, and Restore the original clears that note.
+* Command: wp wpcredits people_switch no longer counts a school's import that stopped part way as owed to Airtable, and before a freeze it says what is owed now.
+* Command: wp wpcredits people_switch --stop-after, on a rehearsal copy, also stops at a step that was stamped before.
+* Command: wp wpcredits people_switch lists the Airtable steps of the day without a date.
+* Command: wp wpcredits people_fill gives the same number of blocking rows as the report of differences, and says so when that report could not be saved.
+* Need help?: the Sources heading stands clear of the answer above it, on the page and in the panel.
+* Administrator guide: graduating a student now links Sensei grading on Learn, where the quiz is approved.
 
 = 1.123.120 =
 

@@ -1002,7 +1002,7 @@ Since 1.123.119.
 1. Open the Administrator Dashboard and open the card **Students waiting to graduate**. The top row has waited longest. Each student's institution is under their name.
 2. Press the student's name to open their Student Report Card, and read their report and hours.
 3. If something is unclear, ask the mentor named in **Mentor**.
-4. Press the course in **Track** to open it on Learn, and approve the student's quiz there, so the certificate goes out.
+4. Check the student's course in **Track** (its link opens the public course page on Learn), then open [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading) and approve the student's quiz there, so the certificate goes out.
 5. In Airtable, set the *Graduation date* on the student's Students Reports row.
 
 **What happens next**
@@ -4580,7 +4580,7 @@ Editing an email:
 
 The buttons in the editor:
 
-- **Save** stores the subject and the body. Saving the shipped text unchanged stores nothing.
+- **Save** stores the subject and the body. Saving the shipped text unchanged stores no edit; the site only notes when it was saved.
 - **Send me a test** sends the email as saved, filled with example values, to your own address only. Its subject starts with the word Test in brackets. The Log marks it *Test*. Save your typing first, or nothing is sent.
 - A test carries no calendar file and no reply address. The real email adds them.
 - **Restore the original** appears once the email is edited. It asks first, then drops your edit.
@@ -6114,7 +6114,7 @@ A card with a home in wp-admin ends its body with a link there. On **The program
 | Queue | Where you decide it |
 |---|---|
 | **Institution applications**, **Collaboration Agreements**, **Requests from institutions** and the sponsor queues | On its card here |
-| **Students waiting to graduate** | Not on the site: you approve the quiz on Learn and set the graduation in Airtable |
+| **Students waiting to graduate** | Not on the site: you approve the quiz in Sensei grading on Learn and set the graduation in Airtable |
 | **Mentor applications** | **Review** opens `Mentors > Waiting for review` |
 | **Semester reports** | **Review** opens the report, where **Approve this report** is. **Draft now** makes a draft. |
 | **Sponsor reports** | **Open** opens a draft to finish. **Draft now** makes one. |

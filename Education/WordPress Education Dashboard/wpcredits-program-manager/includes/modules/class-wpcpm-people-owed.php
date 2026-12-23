@@ -71,9 +71,11 @@ final class WPCPM_People_Owed {
 		$count = isset( $owed['batches'] ) ? (int) $owed['batches'] : 0;
 
 		if ( $count > 0 ) {
+			// A batch being created cannot be canceled, and it goes on by itself, as the school's import page says. A batch
+			// stopped part way is never counted (`WPCPM_People_Guard::owed()`): it owes Airtable nothing more.
 			$lines[] = sprintf(
-				/* translators: %d: how many school imports are unfinished. */
-				_n( '%d school import is unfinished. On the school\'s import page, let it finish or cancel it.', '%d school imports are unfinished. On each school\'s import page, let it finish or cancel it.', $count, 'wpcredits-program-manager' ),
+				/* translators: %d: how many school imports are being created. */
+				_n( '%d school import is being created. It carries on by itself, and Continue on the school\'s import page picks it up now.', '%d school imports are being created. Each carries on by itself, and Continue on each school\'s import page picks it up now.', $count, 'wpcredits-program-manager' ),
 				$count
 			);
 		}

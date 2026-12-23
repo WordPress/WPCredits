@@ -551,6 +551,8 @@ delete_option( WPCPM_Tutor::OPT_PERSONA );
 delete_option( WPCPM_Tutor::OPT_COUNTS );
 // The Administrators' edits of the emails and of the signature and footer (1.122.19).
 delete_option( WPCPM_Mail_Templates::OPTION );
+// The time each email was last saved in Tools > Emails, the one trace a save with the shipped words leaves.
+delete_option( WPCPM_Mail_Templates::OPT_SAVED );
 // Forced: an uninstall deletes the queue whether or not a request holds its lock, since nothing
 // of the plugin's may run after it (the fix wave of 1.123.58).
 WPCPM_Mail::clear_queue( true );

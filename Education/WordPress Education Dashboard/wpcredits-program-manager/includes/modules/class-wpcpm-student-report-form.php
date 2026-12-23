@@ -542,7 +542,8 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * One enrollment's answers and hours, from the site's record, as `values()` answers them in site mode.
+	 * One enrollment's answers, those kept for after the program among them, and hours, from the site's record, as
+	 * `values()` answers them in site mode.
 	 *
 	 * @param string $key An enrollment key, trimmed.
 	 * @return array|WP_Error Column name => text, `Hours` among them when the hours are not ''.
@@ -562,6 +563,10 @@ class WPCPM_Student_Report_Form {
 			}
 		}
 
+		foreach ( self::kept_after( $enrollment ) as $column => $text ) {
+			$values[ $column ] = $text;
+		}
+
 		$hours = is_scalar( $enrollment['hours'] ) ? (string) $enrollment['hours'] : '';
 
 		if ( '' !== $hours ) {
@@ -569,6 +574,39 @@ class WPCPM_Student_Report_Form {
 		}
 
 		return $values;
+	}
+
+	/**
+	 * The questions whose answers the record keeps for after the program, in the enrollment's `alumni` and never in
+	 * `answers`, as the fill puts them there. One home each, so an address a student clears is gone.
+	 *
+	 * @return string[] Column names.
+	 */
+	private static function after_columns() {
+		if ( ! class_exists( 'WPCPM_People_Fill' ) ) {
+			return array();
+		}
+
+		return array_values( array_intersect_key( WPCPM_People_Fill::COLUMNS['reports'], array_flip( array( 'permanent_email', 'alumni_email', 'alumni_mentoring' ) ) ) );
+	}
+
+	/**
+	 * What an enrollment holds of those questions.
+	 *
+	 * @param array $enrollment An enrollment, as the store or the reader answers it.
+	 * @return array<string, string> Column name => text.
+	 */
+	private static function kept_after( array $enrollment ) {
+		$held = isset( $enrollment['alumni'] ) && is_array( $enrollment['alumni'] ) ? $enrollment['alumni'] : array();
+		$out  = array();
+
+		foreach ( self::after_columns() as $column ) {
+			if ( isset( $held[ $column ] ) && is_scalar( $held[ $column ] ) ) {
+				$out[ $column ] = (string) $held[ $column ];
+			}
+		}
+
+		return $out;
 	}
 
 	/**
@@ -2478,7 +2516,9 @@ class WPCPM_Student_Report_Form {
 	 * The enrollment is the one `enrollment_key()` names, found again here and refused unless it is the student's
 	 * own; nothing in the request names it. Each answer is stored as the fill stores Airtable's cell, as text
 	 * (`WPCPM_Airtable::flatten()`), the teams as their names joined; an empty answer leaves `answers`, and an answer
-	 * the track does not ask stays as stored. The hours go to `hours` as their text. Only what changed is patched,
+	 * the track does not ask stays as stored. A changed WordPress.org profile is the enrollment's `username` too, in
+	 * its short form, which is what the cards link; the questions kept for after the program (`after_columns()`) go to
+	 * `alumni` by the same rules. The hours go to `hours` as their text. Only what changed is patched,
 	 * with the time edited, in one `WPCPM_Enrollments::patch()` on the `student` ground for the student's own save
 	 * and the `manager` ground for anyone else's: the store writes the history row and fires the action the views
 	 * rebuild the card's copies from. Nothing is asked of Airtable. The screenshots the save carried are stored and
@@ -2555,13 +2595,20 @@ class WPCPM_Student_Report_Form {
 		$answers = $stored;
 		$hours   = null;
 
+		// The questions kept for after the program, in their own map.
+		$after_columns = self::after_columns();
+		$after_was     = is_array( $enrollment['alumni'] ) ? $enrollment['alumni'] : array();
+		$after         = $after_was;
+
 		foreach ( $cleaned['cells'] as $name => $value ) {
 			if ( 'Hours' === $name ) {
 				$hours = self::as_text( $value );
 				continue;
 			}
 
-			$was = isset( $stored[ $name ] ) && is_scalar( $stored[ $name ] ) ? (string) $stored[ $name ] : '';
+			$is_after = in_array( $name, $after_columns, true );
+			$held     = $is_after ? $after_was : $stored;
+			$was      = isset( $held[ $name ] ) && is_scalar( $held[ $name ] ) ? (string) $held[ $name ] : '';
 
 			if ( isset( $fields[ $name ]['type'] ) && 'team' === $fields[ $name ]['type'] ) {
 				$text = self::teams_saved( $value, $was, isset( $posted[ self::key( $name ) ] ) ? $posted[ self::key( $name ) ] : array() );
@@ -2574,7 +2621,16 @@ class WPCPM_Student_Report_Form {
 				}
 			}
 
-			if ( '' === $text ) {
+			if ( $is_after ) {
+				// One home: a copy an older save left among the answers goes with it.
+				unset( $answers[ $name ] );
+
+				if ( '' === $text ) {
+					unset( $after[ $name ] );
+				} else {
+					$after[ $name ] = $text;
+				}
+			} elseif ( '' === $text ) {
 				unset( $answers[ $name ] );
 			} else {
 				$answers[ $name ] = $text;
@@ -2589,6 +2645,10 @@ class WPCPM_Student_Report_Form {
 			$changes['answers'] = $answers;
 		}
 
+		if ( $after !== $after_was ) {
+			$changes['alumni'] = $after;
+		}
+
 		$hours_now = is_scalar( $enrollment['hours'] ) ? (string) $enrollment['hours'] : '';
 
 		if ( null !== $hours && isset( $fields['Hours'] ) && self::stored_as_saved( $hours_now, $fields['Hours'] ) === $hours ) {
@@ -2601,6 +2661,16 @@ class WPCPM_Student_Report_Form {
 
 		if ( $pictures ) {
 			$changes['files'] = $files;
+		}
+
+		// The profile the card links is the enrollment's username, taken from the answer as the save to Airtable takes
+		// it (`WPCPM_Students_Sync::apply_report()`), and only when this save changed the answer.
+		$profile = WPCPM_Mentors_Sync::fields()['report_profile'];
+		$typed   = isset( $answers[ $profile ] ) ? (string) $answers[ $profile ] : '';
+		$before  = isset( $stored[ $profile ] ) ? (string) $stored[ $profile ] : '';
+
+		if ( isset( $changes['answers'] ) && $before !== $typed ) {
+			$changes['username'] = WPCPM_Mentors_Sync::wporg_username( $typed );
 		}
 
 		if ( array() !== $changes ) {

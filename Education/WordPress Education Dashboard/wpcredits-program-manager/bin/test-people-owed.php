@@ -119,7 +119,9 @@ function get_posts( array $args ) {
 	}
 	$clause = $args['meta_query'][0];
 	foreach ( $GLOBALS['S']['batches'] as $id => $state ) {
-		if ( '_wpcpm_batch_state' === $clause['key'] && 'IN' === $clause['compare'] && in_array( $state, $clause['value'], true ) ) {
+		// The state asked as one value or, with `IN`, as a list.
+		$asked = isset( $clause['compare'] ) && 'IN' === $clause['compare'] ? (array) $clause['value'] : ( ! isset( $clause['compare'] ) || '=' === $clause['compare'] ? array( $clause['value'] ) : array() );
+		if ( '_wpcpm_batch_state' === $clause['key'] && in_array( $state, $asked, true ) ) {
 			$out[] = $id;
 		}
 	}
@@ -359,7 +361,7 @@ ck(
 		REGISTRATIONS3,
 		'1 mentor row is owed. On the application\'s page, press Write the Airtable row again.',
 		'1 graduation is owed. The Students waiting to graduate card says what Airtable lacks for each.',
-		'1 school import is unfinished. On the school\'s import page, let it finish or cancel it.',
+		'1 school import is being created. It carries on by itself, and Continue on the school\'s import page picks it up now.',
 		'Neither sync is running.',
 		STUDENTS_LINE,
 		MENTORS_LINE,
@@ -382,7 +384,7 @@ owing_site();
 $GLOBALS['S']['registrations'] = array( 41 => array( 'failed', NOW - DAY_IN_SECONDS, 'zdzblo-one@example.org', 'Źdźbło Łąkowe' ) );
 $GLOBALS['S']['pending']       = array( 71, 72 );
 $GLOBALS['S']['owing']         = array( 81 => array(), 82 => array() );
-$GLOBALS['S']['batches']       = array( 91 => 'creating', 93 => 'blocked' );
+$GLOBALS['S']['batches']       = array( 91 => 'creating', 93 => 'blocked', 94 => 'creating' );
 ck(
 	'one registration and two of each other: the singular and the plurals',
 	array_slice( (array) owed( 'lines' ), 0, 4 ),
@@ -390,7 +392,7 @@ ck(
 		'1 registration is waiting or failed. Write it: Students > Registrations, Write it now, or wp wpcredits people_owed --write.',
 		'2 mentor rows are owed. On each application\'s page, press Write the Airtable row again.',
 		'2 graduations are owed. The Students waiting to graduate card says what Airtable lacks for each.',
-		'2 school imports are unfinished. On each school\'s import page, let it finish or cancel it.',
+		'2 school imports are being created. Each carries on by itself, and Continue on each school\'s import page picks it up now.',
 	)
 );
 
@@ -402,6 +404,11 @@ ck( 'only the counts above 0 have a line', array_slice( (array) owed( 'lines' ),
 
 site();
 ck( 'nothing owed: the one sentence, then the syncs', owed( 'lines' ), array( 'Nothing is owed to Airtable.', 'Neither sync is running.', STUDENTS_LINE, MENTORS_LINE ) );
+
+// A school import stopped part way is never resumed, so it owes Airtable nothing: no line counts it.
+site();
+$GLOBALS['S']['batches'] = array( 93 => 'blocked', 95 => 'blocked', 96 => 'staged', 92 => 'done' );
+ck( 'school imports stopped part way (blocked), staged or done: nothing is owed', owed( 'lines' ), array( 'Nothing is owed to Airtable.', 'Neither sync is running.', STUDENTS_LINE, MENTORS_LINE ) );
 
 site();
 $GLOBALS['S']['running']['students'] = true;
@@ -485,7 +492,7 @@ ck(
 		array( 'log', REGISTRATIONS3 ),
 		array( 'log', '1 mentor row is owed. On the application\'s page, press Write the Airtable row again.' ),
 		array( 'log', '1 graduation is owed. The Students waiting to graduate card says what Airtable lacks for each.' ),
-		array( 'log', '1 school import is unfinished. On the school\'s import page, let it finish or cancel it.' ),
+		array( 'log', '1 school import is being created. It carries on by itself, and Continue on the school\'s import page picks it up now.' ),
 		array( 'log', 'Neither sync is running.' ),
 		array( 'log', STUDENTS_LINE ),
 		array( 'log', MENTORS_LINE ),

@@ -84,7 +84,9 @@ function get_posts( array $args ) {
 	}
 	$clause = $args['meta_query'][0];
 	foreach ( $GLOBALS['S']['batches'] as $id => $state ) {
-		if ( '_wpcpm_batch_state' === $clause['key'] && 'IN' === $clause['compare'] && in_array( $state, $clause['value'], true ) ) {
+		// The state asked as one value or, with `IN`, as a list.
+		$asked = isset( $clause['compare'] ) && 'IN' === $clause['compare'] ? (array) $clause['value'] : ( ! isset( $clause['compare'] ) || '=' === $clause['compare'] ? array( $clause['value'] ) : array() );
+		if ( '_wpcpm_batch_state' === $clause['key'] && in_array( $state, $asked, true ) ) {
 			$out[] = $id;
 		}
 	}
@@ -158,6 +160,10 @@ class WPCPM_Mail_Templates {
 	public static function state( $id ) {
 		rec( 'mail:state:' . $id );
 		return array( 'state' => isset( $GLOBALS['S']['mail'][ $id ] ) ? $GLOBALS['S']['mail'][ $id ] : self::STATE_SHIPPED, 'reason' => '', 'by' => 0, 'at' => 0 );
+	}
+	public static function saved_at( $id ) {
+		rec( 'mail:saved_at:' . $id );
+		return isset( $GLOBALS['S']['mail_saved'][ $id ] ) ? $GLOBALS['S']['mail_saved'][ $id ] : 0;
 	}
 }
 class WPCPM_Mail_Catalog {
@@ -306,6 +312,7 @@ function site() {
 			'enrollment-registered'         => 'edited',
 			'enrollment-welcome-trackA'     => 'edited',
 		),
+		'mail_saved'    => array(),
 		'mail_labels'   => array(
 			'enrollment-not-moving-forward' => 'Not continuing, to the student',
 			'enrollment-dropped-out'        => 'Dropped out, to the student',
@@ -588,7 +595,13 @@ $GLOBALS['S']['batches'] = array( 90 => 'creating', 91 => 'done' );
 ck( 'owed(): two waiting before the freeze, one failed before it, the one after left out; one mentor row, one graduation, one batch creating', WPCPM_People_Guard::owed(), array( 'registrations' => 3, 'mentor_rows' => 1, 'graduations' => 1, 'batches' => 1 ) );
 ck( 'it asked for the waiting and the failed registrations', in_array( 'registration:in_states:waiting,failed', $GLOBALS['calls'], true ), true );
 ck( 'owed names each count, joined as a list', on_site(), array( 'wpcpm_guard_owed', $sentences['owed'] ) );
-$GLOBALS['S']['batches'] = array( 90 => 'blocked' );
+// A batch stopped part way (`WPCPM_Institution_Create::park()`) is never resumed: nothing sets a blocked batch back to
+// staged or creating, and every slice refuses one. So it owes Airtable nothing more, nor does a staged or a done one.
+$GLOBALS['S']['batches'] = array( 90 => 'blocked', 91 => 'staged', 92 => 'done' );
+ck( 'owed(): a school import stopped part way (blocked) is not owed, nor a staged or a done one: only one being created is', WPCPM_People_Guard::owed()['batches'], 0 );
+$GLOBALS['S']['batches'] = array( 90 => 'blocked', 91 => 'creating', 92 => 'blocked' );
+ck( 'and beside two blocked, the one being created is counted alone', WPCPM_People_Guard::owed()['batches'], 1 );
+$GLOBALS['S']['batches'] = array( 90 => 'creating', 91 => 'blocked' );
 $GLOBALS['S']['pending'] = array();
 $GLOBALS['S']['owing']   = array( 42 => array(), 43 => array() );
 $GLOBALS['S']['registrations'] = array( 201 => array( 'waiting', FROZE - 60 ) );
@@ -596,6 +609,20 @@ ck( 'only the counts that are not zero, each with its singular or plural', on_si
 unset( $GLOBALS['S']['opts']['wpcpm_people_freeze'] );
 $GLOBALS['S']['registrations'] = array( 201 => array( 'waiting', FROZE + 60 ), 202 => array( 'failed', FROZE + 600 ) );
 ck( 'not frozen, every waiting or failed registration is owed', WPCPM_People_Guard::owed()['registrations'], 2 );
+// Rehearsal 1, finding 6: the dry run before the freeze asks every condition, and with no freeze on the owed sentence
+// says what the site owes now, not when a freeze began; the frozen condition's own sentence says to turn it on.
+$unfrozen = WPCPM_People_Guard::all( WPCPM_People_Guard::facts( array( 'yes' => true ) ) );
+ck( 'not frozen, the dry run: the frozen condition refuses, and the owed one says what the site owes Airtable now',
+	array( said( $unfrozen['frozen'] )[0], said( $unfrozen['owed'] ) ),
+	array( 'wpcpm_guard_frozen', array( 'wpcpm_guard_owed', P . 'the site owes Airtable 2 registrations, 2 graduations, and 1 school import now. Settle them as wp wpcredits people_owed says, then run the command again.' ) ) );
+$f           = passing();
+$f['frozen'] = array( 'holds' => false );
+$f['owed']   = array( 'registrations' => 0, 'mentor_rows' => 1, 'graduations' => 0, 'batches' => 0 );
+ck( 'all() on facts by hand, no freeze and one mentor row: the same sentence', said( WPCPM_People_Guard::all( $f )['owed'] ), array( 'wpcpm_guard_owed', P . 'the site owes Airtable 1 mentor row now. Settle them as wp wpcredits people_owed says, then run the command again.' ) );
+$f['frozen'] = array( 'holds' => true );
+ck( 'and with the freeze on, the sentence of when it began', said( WPCPM_People_Guard::all( $f )['owed'] ), array( 'wpcpm_guard_owed', P . 'the site owed Airtable 1 mentor row when the freeze began. Run wp wpcredits people_freeze off, settle them as wp wpcredits people_owed says, and start the sitting again.' ) );
+unset( $f['frozen'] );
+ck( 'and with no frozen fact at all, the sentence of now', said( WPCPM_People_Guard::all( $f )['owed'] ), array( 'wpcpm_guard_owed', P . 'the site owes Airtable 1 mentor row now. Settle them as wp wpcredits people_owed says, then run the command again.' ) );
 
 echo "\n=== history: the history and the screenshots ===\n";
 site();
@@ -664,6 +691,23 @@ $GLOBALS['S']['mail']['enrollment-certificate'] = 'shipped';
 ck( 'one at its shipped text refuses, named by its catalog name', on_site(), array( 'wpcpm_guard_emails', P . 'Certificate, to the student has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.' ) );
 $GLOBALS['S']['mail']['enrollment-certificate'] = 'set-aside';
 ck( 'and one whose edit was set aside', on_site()[0], 'wpcpm_guard_emails' );
+// Rehearsal 1, finding 2: a save in Tools > Emails whose words read as the shipped ones stores no edit, so the email
+// stays at its shipped text; the time it was saved is recorded, and the condition passes on that record.
+$GLOBALS['S']['mail']['enrollment-certificate'] = 'shipped';
+$GLOBALS['S']['mail_saved']                     = array( 'enrollment-certificate' => FROZE - DAY_IN_SECONDS );
+ck( 'one at its shipped text and saved in Tools > Emails with those words: met', on_site(), true );
+ck( 'the fact carries the time it was saved, and 0 for an email with none recorded', array_column( WPCPM_People_Guard::facts( array() )['emails'], 'saved', 'id' ), array( 'enrollment-not-moving-forward' => 0, 'enrollment-dropped-out' => 0, 'enrollment-withdrawn' => 0, 'enrollment-certificate' => FROZE - DAY_IN_SECONDS, 'enrollment-registered' => 0, 'enrollment-welcome-trackA' => 0 ) );
+$GLOBALS['S']['mail']['enrollment-certificate'] = 'set-aside';
+ck( 'an edit set aside still refuses, whatever time was recorded: it would go out with the shipped words, which the save did not keep', on_site()[0], 'wpcpm_guard_emails' );
+$f = passing();
+$f['emails'][0] = array( 'id' => 'enrollment-registered', 'label' => 'New student registered, to Administrators', 'state' => 'shipped', 'saved' => FROZE - 60 );
+ck( 'judge() on facts by hand: shipped with a time saved passes', said( WPCPM_People_Guard::judge( $f ) ), true );
+$f['emails'][0]['saved'] = 0;
+ck( 'shipped with none, refused', said( WPCPM_People_Guard::judge( $f ) ), array( 'wpcpm_guard_emails', $sentences['emails'] ) );
+unset( $f['emails'][0]['saved'] );
+ck( 'shipped with no time in the fact at all, refused', said( WPCPM_People_Guard::judge( $f ) ), array( 'wpcpm_guard_emails', $sentences['emails'] ) );
+$f['emails'][0]['saved'] = 'yesterday';
+ck( 'a time it cannot read as one, refused', said( WPCPM_People_Guard::judge( $f ) ), array( 'wpcpm_guard_emails', $sentences['emails'] ) );
 site();
 $GLOBALS['S']['list']['enr-B2'] = array( 'key' => 'enr-B2', 'track' => 'trackB', 'state' => 'registered' );
 ck( 'a track whose student waits for a decision: its welcome is asked, and refuses', on_site()[1], P . 'Track welcome: Źdźbło Łąkowe, to the student has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again.' );
@@ -750,9 +794,9 @@ ck( 'the Privacy Notice page in the trash refuses, its modified time fresh', on_
 echo "\n=== The Airtable steps of the day ===\n";
 ck( 'four lines, as the command prints them before --yes', WPCPM_People_Guard::airtable_steps(), array(
 	'The 27 Airtable automations of students and mentors are off, each one undeployed.',
-	'Airtable is read-only for everyone but its owner, and the site\'s token holder when the test of Thursday 24 December asked for it.',
-	'The Airtable forms of students and mentors were closed on Thursday 24 December.',
-	'The shared Airtable views were switched off on Thursday 24 December.',
+	'Airtable is read-only for everyone but its owner, and the site\'s token holder when the write test asked for it.',
+	'The Airtable forms of students and mentors are closed.',
+	'The shared Airtable views are switched off.',
 ) );
 
 echo "\n=== Purity ===\n";

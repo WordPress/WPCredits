@@ -2641,6 +2641,8 @@ final class WPCPM_People_Fill {
 	 *                     `mentors_written`, `refused` (key => error code, summed over the apply calls), `error`
 	 *                     (string), `skipped` (bool), `staged` (bool: the fill staged between ticks).
 	 * @return array The run row.
+	 * @throws RuntimeException Never out of it: a refused save of the report is caught here, and the run is answered
+	 *                          as one whose report could not be built.
 	 */
 	public static function close( array $plan, array $facts ): array {
 		$listed  = static function ( $value, array $known ) {
@@ -2702,8 +2704,10 @@ final class WPCPM_People_Fill {
 			// Build the comparison report from the stored run.
 			$report = self::report_plan( $plan, $run, $refused );
 
-			if ( class_exists( 'WPCPM_People_Parity' ) ) {
-				WPCPM_People_Parity::save( WPCPM_People_Parity::build( $report ) );
+			// A save refused without a throw leaves the older report stored, which condition 6 and the summary's line
+			// read: the run is then answered as one whose report could not be built.
+			if ( class_exists( 'WPCPM_People_Parity' ) && ! WPCPM_People_Parity::save( WPCPM_People_Parity::build( $report ) ) ) {
+				throw new RuntimeException( 'The report of differences was not saved.' );
 			}
 		} catch ( Throwable $thrown ) {
 			// Never the throwable's message: it could hold a value of a row. A row that could not be stored is
@@ -3069,7 +3073,8 @@ final class WPCPM_People_Fill {
 	 *                                      or `compare` (true) with `hold` (callable(): bool, optional).
 	 * @return array|WP_Error The summary: `complete`, `error`, `message`, `lines` (counts only, the lines the command
 	 *                        prints), `run` (the run row), `reads` (table => rows read), `persons`, `by_state`,
-	 *                        `mentors_by_state`, `written`, `unchanged`, `blocking`, `good_to_know`, `files_listed`,
+	 *                        `mentors_by_state`, `written`, `unchanged`, `blocking`, `good_to_know` (a complete run's
+	 *                        as the stored report of differences counts them), `files_listed`,
 	 *                        `files_stored`, `codes_sealed`, `codes_held`, `seconds`, `stale` (sync => seconds since its
 	 *                        last run, past 30 minutes); an incomplete run's `lines` are the rows read and the time
 	 *                        taken alone. A removal's `complete`, `error`, `message`, `lines` and, for the preview,
@@ -3742,6 +3747,15 @@ final class WPCPM_People_Fill {
 			unset( $refused[ self::LOCK ] );
 
 			$blocking += count( $refused );
+		}
+
+		// Rehearsal 1, finding 5: a complete run gives the rows as the report of differences `close()` stored counts
+		// them, the plan's problems and the apply's refusals with what the comparison found, which is the number the
+		// switch's condition 6 refuses on and `wp wpcredits people_parity --counts` prints.
+		if ( ! empty( $row['complete'] ) && class_exists( 'WPCPM_People_Parity' ) ) {
+			$report   = WPCPM_People_Parity::read();
+			$blocking = count( WPCPM_People_Parity::blocking( $report ) );
+			$good     = count( WPCPM_People_Parity::good_to_know( $report ) );
 		}
 
 		foreach ( isset( $plan['enrollments'] ) && is_array( $plan['enrollments'] ) ? $plan['enrollments'] : array() as $unit ) {
@@ -7127,6 +7141,15 @@ final class WPCPM_People_Fill {
 			$code   = (string) reset( $codes );
 			$sealed = self::sealed( $code, $seal );
 
+			// A code of another track than the enrollment's own, as a student who went on to a second track holds: the
+			// graduation names the track the code is of, so it is not read as this track's. Named for a code held back
+			// too: the stored one stays, and so must its track.
+			$code_track = self::code_column_track( $column, $tracks );
+
+			if ( '' !== $code_track && $code_track !== $track ) {
+				$graduation['track'] = $code_track;
+			}
+
 			if ( null === $sealed ) {
 				$out['held'] = true;
 			} else {
@@ -7218,9 +7241,11 @@ final class WPCPM_People_Fill {
 	}
 
 	/**
-	 * The report answers: the chat handle, the website, the team as resolved names, then every
-	 * live track's question column (the context's `answer_columns`), each non-empty cell's text
-	 * under its column name.
+	 * The report answers: the WordPress.org profile as the student gave it, the chat handle, the
+	 * website, the team as resolved names, then every live track's question column (the context's
+	 * `answer_columns`), each non-empty cell's text under its column name. The profile is also the
+	 * enrollment's `username`, in its short form; the report form and a certificate rule read the
+	 * answer, so it is kept here too.
 	 *
 	 * @param array|null $r       The report row.
 	 * @param array      $context The context.
@@ -7231,7 +7256,7 @@ final class WPCPM_People_Fill {
 			return array();
 		}
 
-		$out     = self::texts( $r, array( 'chat', 'website' ) );
+		$out     = self::texts( $r, array( 'username', 'chat', 'website' ) );
 		$team    = self::team_names( self::cell( $r, 'team' ), isset( $context['teams'] ) ? (array) $context['teams'] : array() );
 		$columns = isset( $context['answer_columns'] ) ? (array) $context['answer_columns'] : array();
 
@@ -7582,6 +7607,38 @@ final class WPCPM_People_Fill {
 		}
 
 		return $sealed;
+	}
+
+	/**
+	 * The live track a certificate code column is of, by the words between its brackets, compared without regard to
+	 * case: the track whose status they are, else the one track whose status holds them ("Intro to Contribution" in
+	 * "WordPress Credits Intro to Contribution"). '' when no track's does, or more than one's.
+	 *
+	 * @param string $column A certificate code column.
+	 * @param array  $tracks Status => track key, of the live tracks.
+	 * @return string
+	 */
+	private static function code_column_track( $column, array $tracks ) {
+		$words = trim( substr( trim( (string) $column ), strlen( self::CODE_PREFIX ) ) );
+		$words = ')' === substr( $words, -1 ) ? trim( substr( $words, 0, -1 ) ) : $words;
+
+		if ( '' === $words ) {
+			return '';
+		}
+
+		$holding = array();
+
+		foreach ( $tracks as $status => $key ) {
+			if ( 0 === strcasecmp( trim( (string) $status ), $words ) ) {
+				return (string) $key;
+			}
+
+			if ( false !== stripos( (string) $status, $words ) ) {
+				$holding[ (string) $key ] = true;
+			}
+		}
+
+		return 1 === count( $holding ) ? (string) key( $holding ) : '';
 	}
 
 	/**

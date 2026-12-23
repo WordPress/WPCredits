@@ -274,7 +274,7 @@ Editing an email:
 
 The buttons in the editor:
 
-- **Save** stores the subject and the body. Saving the shipped text unchanged stores nothing.
+- **Save** stores the subject and the body. Saving the shipped text unchanged stores no edit; the site only notes when it was saved.
 - **Send me a test** sends the email as saved, filled with example values, to your own address only. Its subject starts with the word Test in brackets. The Log marks it *Test*. Save your typing first, or nothing is sent.
 - A test carries no calendar file and no reply address. The real email adds them.
 - **Restore the original** appears once the email is edited. It asks first, then drops your edit.
