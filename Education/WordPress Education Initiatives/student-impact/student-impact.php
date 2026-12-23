@@ -3,7 +3,7 @@
  * Plugin Name:       Student Impact
  * Plugin URI:        https://wpeducationalinitiatives.wpcomstaging.com/
  * Description:       Showcases the top graduating students of the Educational Initiatives program, ranked by their WordPress.org contribution impact, contributions, and logged hours. Data is synced live from Airtable and profiles.wordpress.org. Provides "Student Stories" (showcase) and "Graduate Stats" (class-wide totals) blocks with matching shortcodes.
- * Version:           1.6.1
+ * Version:           1.6.2
  * Requires at least: 6.4
  * Requires PHP:      7.4
  * Author:            Maciej (Matt) Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'SI_VERSION', '1.6.1' );
+define( 'SI_VERSION', '1.6.2' );
 define( 'SI_FILE', __FILE__ );
 define( 'SI_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SI_URL', plugin_dir_url( __FILE__ ) );
@@ -31,6 +31,7 @@ define( 'SI_OPT_TOTALS', 'si_totals' );      // Aggregate stats across ALL gradu
 define( 'SI_OPT_STATE', 'si_state' );        // Resumable sync state.
 define( 'SI_OPT_LASTSYNC', 'si_last_sync' ); // Timestamp of last successful sync.
 define( 'SI_OPT_LASTERR', 'si_last_error' ); // Last sync error message.
+define( 'SI_OPT_PROFILES', 'si_profiles' ); // Each profile's last readable figures.
 define( 'SI_CRON_DAILY', 'si_cron_daily' );  // Recurring scheduled sync.
 define( 'SI_CRON_RUN', 'si_run_sync' );      // Single-event sync step (resumable).
 
