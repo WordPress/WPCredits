@@ -649,6 +649,13 @@ function disk_listing( array $paths ) {
 		$walker = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST, RecursiveIteratorIterator::CATCH_GET_CHILD );
 
 		foreach ( $walker as $file ) {
+			// A link is recorded by where it points: one that points nowhere (a browser leaves such in the temp
+			// folder) has no size to read.
+			if ( $file->isLink() ) {
+				$seen[ $file->getPathname() ] = 'link:' . readlink( $file->getPathname() );
+				continue;
+			}
+
 			// The suite's own temporary folder may hold the run's lock files of PHP itself; the CSV is what is looked for.
 			try {
 				$seen[ $file->getPathname() ] = $file->isDir() ? 'dir' : $file->getSize() . '@' . $file->getMTime();
