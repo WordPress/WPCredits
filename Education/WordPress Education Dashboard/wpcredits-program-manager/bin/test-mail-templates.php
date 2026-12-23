@@ -1630,6 +1630,30 @@ ck( 'Restore the original drops the edit, and the email is shipped text again', 
 ck( 'and there is nothing to restore a second time', WPCPM_Mail_Templates::restore( 'invite-mentor' ), false );
 
 ck( 'a typing that reads as the shipped text stores nothing, so the email goes on translating', array( save_mentor( $shipped['subject'], str_replace( "\n", "\r\n", $shipped['body'] ) ), WPCPM_Mail_Templates::edit( 'invite-mentor' ) ), array( true, null ) );
+
+// Rehearsal 1, finding 2: a save in Tools > Emails is recorded, per email and by its time alone, whatever its words, so
+// the switch's condition 10 can tell an email saved with its shipped words from one nobody read (no edit either way).
+$saved_at = static function ( $id ) {
+	return is_callable( array( 'WPCPM_Mail_Templates', 'saved_at' ) ) ? WPCPM_Mail_Templates::saved_at( $id ) : null;
+};
+unset( $GLOBALS['opts']['wpcpm_mail_saved'], $GLOBALS['autoload']['wpcpm_mail_saved'] );
+ck( 'an email never saved in Tools > Emails has no time saved', $saved_at( 'invite-mentor' ), 0 );
+$at_save = time();
+ck( 'a save that reads as the shipped text stores no edit, stays shipped text, and records the time it was saved', array( save_mentor( $shipped['subject'], $shipped['body'] ), WPCPM_Mail_Templates::edit( 'invite-mentor' ), WPCPM_Mail_Templates::state( 'invite-mentor' )['state'], $saved_at( 'invite-mentor' ) >= $at_save && $saved_at( 'invite-mentor' ) <= time() ), array( true, null, 'shipped', true ) );
+ck( 'the record is the time alone, by the email\'s id, in an option of its own, not loaded on every page', array( $GLOBALS['opts']['wpcpm_mail_saved'] ?? null, $GLOBALS['autoload']['wpcpm_mail_saved'] ?? null ), array( array( 'invite-mentor' => $saved_at( 'invite-mentor' ) ), false ) );
+$GLOBALS['opts']['wpcpm_mail_saved']['invite-mentor'] = 1700000000;
+ck( 'a save of an edit records its time too, over the earlier one, and leaves another email\'s record alone', array( save_mentor( 'Welcome aboard', $good_body ), $saved_at( 'invite-mentor' ) >= $at_save, $saved_at( 'invite-student' ) ), array( true, true, 0 ) );
+$GLOBALS['opts']['wpcpm_mail_saved']['invite-mentor'] = 1700000000;
+ck( 'a save refused records nothing', array( is_string( save_mentor( 'Hi', 'Welcome, mentor.' ) ), $saved_at( 'invite-mentor' ) ), array( true, 1700000000 ) );
+ck( 'nor does a save refused as stale', array( WPCPM_Mail_Templates::save( 'invite-mentor', 'Other', $good_body, 7, 1 ) instanceof WP_Error, $saved_at( 'invite-mentor' ) ), array( true, 1700000000 ) );
+ck( 'nor an email the registry does not hold', array( WPCPM_Mail_Templates::save( 'no-such-email', 'Hi', 'Body', 7 ) instanceof WP_Error, array_keys( (array) ( $GLOBALS['opts']['wpcpm_mail_saved'] ?? array() ) ) ), array( true, array( 'invite-mentor' ) ) );
+$GLOBALS['opts']['wpcpm_mail_saved']['invite-student'] = 1700000100;
+ck( 'Restore the original drops the edit and the time it was last saved, and leaves another email\'s record alone: the restored words were not saved, so the switch\'s condition 10 waits for a save of them',
+	array( WPCPM_Mail_Templates::restore( 'invite-mentor' ), $saved_at( 'invite-mentor' ), $saved_at( 'invite-student' ) ),
+	array( true, 0, 1700000100 ) );
+unset( $GLOBALS['opts']['wpcpm_mail_saved']['invite-student'] );
+ck( 'the constant names the option', defined( 'WPCPM_Mail_Templates::OPT_SAVED' ) ? constant( 'WPCPM_Mail_Templates::OPT_SAVED' ) : null, 'wpcpm_mail_saved' );
+unset( $GLOBALS['opts']['wpcpm_mail_saved'], $GLOBALS['autoload']['wpcpm_mail_saved'] );
 $unheld = WPCPM_Mail_Templates::save( 'call-booked', 'Hi', 'Body', 7 );
 ck( 'an email the registry does not hold is refused with its own sentence', is_wp_error( $unheld ) ? $unheld->get_error_message() : $unheld, 'Nothing was saved: the site has no such email.' );
 

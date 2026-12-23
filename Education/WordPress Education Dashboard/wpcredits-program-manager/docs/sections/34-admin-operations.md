@@ -704,7 +704,7 @@ A card with a home in wp-admin ends its body with a link there. On **The program
 | Queue | Where you decide it |
 |---|---|
 | **Institution applications**, **Collaboration Agreements**, **Requests from institutions** and the sponsor queues | On its card here |
-| **Students waiting to graduate** | Not on the site: you approve the quiz on Learn and set the graduation in Airtable |
+| **Students waiting to graduate** | Not on the site: you approve the quiz in Sensei grading on Learn and set the graduation in Airtable |
 | **Mentor applications** | **Review** opens `Mentors > Waiting for review` |
 | **Semester reports** | **Review** opens the report, where **Approve this report** is. **Draft now** makes a draft. |
 | **Sponsor reports** | **Open** opens a draft to finish. **Draft now** makes one. |

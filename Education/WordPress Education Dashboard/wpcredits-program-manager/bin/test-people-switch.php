@@ -990,6 +990,23 @@ ck( 'stop_after 4 on a rehearsal copy: steps through 4 stamped, 5 not; no refusa
 	array( part( $four, 'steps' ), said( part( $four, 'refusal' ) ), stamped(), array_slice( (array) part( $four, 'lines' ), -2 ) ),
 	array( array( 1 => 'done', 2 => 'stamped before', 3 => 'stamped before', 4 => 'done' ), null, array( 1, 2, 3, 4 ), array( 'Step 4, the views rebuilt: done.', 'Cleared: 2 accounts.' ) ) );
 
+// Rehearsal 1, finding 4: a resume whose stop is a step stamped before stops there too, as a stop after a step it ran
+// does: no other line, nothing after it run, nothing written.
+$GLOBALS['writes'] = array();
+$again_four        = switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client, 'stop_after' => 4 ) );
+ck( 'run again with stop_after 4 once step 4 is stamped: steps 1 to 4 stamped before, it stops there, the setting off, nothing written but the lock',
+	array( part( $again_four, 'steps' ), said( part( $again_four, 'refusal' ) ), stamped(), array_slice( (array) part( $again_four, 'lines' ), -1 ), WPCPM_People::on_site(), WPCPM_People_Freeze::holds(), array_values( array_diff( write_kinds(), array( 'take:wpcpm_people_switch', 'release:wpcpm_people_switch' ) ) ) ),
+	array( array( 1 => 'stamped before', 2 => 'stamped before', 3 => 'stamped before', 4 => 'stamped before' ), null, array( 1, 2, 3, 4 ), array( 'Step 4, the views rebuilt: stamped before.' ), false, true, array() ) );
+$GLOBALS['writes'] = array();
+$at_two            = switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client, 'stop_after' => '2' ) );
+ck( 'and with stop_after 2, a step stamped before the last stamped one: it stops at step 2, its line the last',
+	array( part( $at_two, 'steps' ), said( part( $at_two, 'refusal' ) ), stamped(), part( $at_two, 'lines' ), WPCPM_People::on_site() ),
+	array( array( 1 => 'stamped before', 2 => 'stamped before' ), null, array( 1, 2, 3, 4 ), array( 'Step 1, comparing with Airtable: stamped before.', 'Step 2, the registrations of the freeze: stamped before.' ), false ) );
+$five_after_stamped = switch_run( array( 'yes' => true, 'actor' => 3, 'client' => $client, 'stop_after' => 5 ) );
+ck( 'and with stop_after 5, the first step not stamped: steps 1 to 4 stamped before, step 5 run, and it stops after it',
+	array( part( $five_after_stamped, 'steps' ), stamped(), WPCPM_People::on_site() ),
+	array( array( 1 => 'stamped before', 2 => 'stamped before', 3 => 'stamped before', 4 => 'stamped before', 5 => 'done' ), array( 1, 2, 3, 4, 5 ), false ) );
+
 $rehearsal_line = '--stop-after is for a rehearsal copy only, so nothing was run.';
 $stop_line      = '--stop-after takes the number of a step, from 1 to 8, so nothing was run.';
 $stops          = array();

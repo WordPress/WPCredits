@@ -1873,7 +1873,7 @@ ck( 'a full pair: every field of design 3.2 from its column', enr( $plan, rid( '
 	'start'        => '2026-02-01',
 	'end'          => '2026-06-30',
 	'hours'        => '42.5',
-	'answers'      => array( 'Slack Name' => 'student-r', 'Personal Website URL' => 'https://student.example.org', 'Main Contribution Team' => 'Core, Docs', 'Project summary' => 'A plugin' ),
+	'answers'      => array( 'WordPress Profile' => 'https://profiles.wordpress.org/student-nine/', 'Slack Name' => 'student-r', 'Personal Website URL' => 'https://student.example.org', 'Main Contribution Team' => 'Core, Docs', 'Project summary' => 'A plugin' ),
 	'edited'       => '2026-03-01T10:00:00.000Z',
 	'registration' => array(
 		'Your field of study'                => 'Computer science',
@@ -1896,6 +1896,7 @@ ck( 'a full pair: every field of design 3.2 from its column', enr( $plan, rid( '
 $f2 = enr( $plan, rid( 'R', 111 ) );
 ck( 'the fallbacks: the name, address and username from the Students row; the school and dates from the report row', array( $f2['name'] ?? null, $f2['email'] ?? null, $f2['username'] ?? null, $f2['institution'] ?? null, $f2['start'] ?? null, $f2['end'] ?? null ), array( 'Student F2 S', 'fields.two@example.org', 'student-ten', rid( 'I', 2 ), '2025-01-10', '2025-05-10' ) );
 ck( 'the tutor from the Tutors official link alone, and nothing else to hand on', array( $f2['tutor'] ?? null, $f2['mentor'] ?? null, $f2['hours'] ?? null, $f2['answers'] ?? null, $f2['state'] ?? null, $f2['closed_from'] ?? null, $f2['current'] ?? null ), array( array( 'name' => '', 'email' => '', 'official' => array( rid( 'U', 3 ) ) ), '', '', array(), 'graduated', 'enrolled', '' ) );
+ck( 'a username from the Students row alone is the enrollment\'s username and no answer: the report form was never given one', array( $f2['username'] ?? null, isset( $f2['answers']['WordPress Profile'] ) ), array( 'student-ten', false ) );
 $f3 = enr( $plan, rid( 'R', 112 ) );
 ck( 'a report row alone: the Students fields in their empty shapes', array( $f3['tutor'] ?? null, $f3['registration'] ?? null, $f3['reason'] ?? null, $f3['help_desk'] ?? null, $f3['airtable'] ?? null ), array( array( 'name' => '', 'email' => '', 'official' => array() ), array(), '', '', array( 'students' => '', 'reports' => rid( 'R', 112 ), 'feedback' => '' ) ) );
 ck( 'Spam is closed from Waiting for a decision', array( enr( $plan, rid( 'S', 113 ) )['state'] ?? null, enr( $plan, rid( 'S', 113 ) )['closed_from'] ?? null ), array( 'spam', 'registered' ) );
@@ -1988,6 +1989,19 @@ ck( 'with a sealer that answers a WP_Error, likewise', array( isset( enr( $plan,
 ck( 'an entry whose code was held says so beside its hash; one with no code does not (item 95)', array( $plan['enrollments'][ rid( 'R', 120 ) ]['held'] ?? null, $plan['enrollments'][ rid( 'R', 121 ) ]['held'] ?? null, array_key_exists( 'held', $plan['enrollments'][ rid( 'R', 122 ) ] ) ), array( true, true, false ) );
 list( $plan ) = planned( $code_rows, 'seal_stand_in' );
 ck( 'and a sealed one carries no held key', array_key_exists( 'held', $plan['enrollments'][ rid( 'R', 120 ) ] ), false );
+
+// A code of another track than the enrollment's own: its graduation names the track the code column is of.
+$code_tracks = array( 'tracks' => array( 'In Sensei' => 'contributor', 'Developer Track' => 'developer', 'Foundations Track' => 'found', 'Foundations Track (Example School)' => 'found-example', 'WordPress Credits Intro to Contribution' => 'intro-contribution' ) );
+$code_of     = static function ( $status, $column, $seal = 'seal_stand_in', $tracks = null ) use ( $code_tracks ) {
+	list( $plan ) = planned( rows( array(), array( rrow( 124, array( 'Email' => 'code.track@example.org', 'Status' => $status, 'Certificate code date' => '2026-10-13', $column => 'CODE-MARKER-TRACK' ) ) ) ), $seal, null === $tracks ? $code_tracks : array( 'tracks' => $tracks ) );
+	$held         = enr( $plan, rid( 'R', 124 ) );
+	return array( $held['track'] ?? null, $held['graduation']['track'] ?? null, isset( $held['graduation']['code'] ) );
+};
+ck( 'a Foundations code on an enrollment now on the 150-hour track is kept, and named the Foundations Track\'s', $code_of( 'In Sensei', 'Certificate code (Foundations Track)' ), array( 'contributor', 'found', true ) );
+ck( 'a column named by part of one track\'s words is that track\'s', array( $code_of( 'In Sensei', 'Certificate code (Example School)' ), $code_of( 'In Sensei', 'Certificate Code (Intro to Contribution)' ) ), array( array( 'contributor', 'found-example', true ), array( 'contributor', 'intro-contribution', true ) ) );
+ck( 'a code of the enrollment\'s own track names none, as before', $code_of( 'Developer Track', 'Certificate code (Developer Track)' ), array( 'developer', null, true ) );
+ck( 'a column no live track\'s words hold, or two tracks\' do, names none', array( $code_of( 'In Sensei', 'Certificate code (Retired track)' ), $code_of( 'In Sensei', 'Certificate code (Foundations)' ), $code_of( 'In Sensei', 'Certificate code ()' ) ), array( array( 'contributor', null, true ), array( 'contributor', null, true ), array( 'contributor', null, true ) ) );
+ck( 'a code held back names its track too, so a stored one keeps its own', $code_of( 'In Sensei', 'Certificate code (Foundations Track)', null ), array( 'contributor', 'found', false ) );
 
 // The keyed fingerprint (item 95): the hash covers it in place of the marker.
 function fingerprint_stand_in( $code ) {
@@ -2863,12 +2877,14 @@ ck( 'one mentor_rec_changed row each, actor 0 on the system ground', array_map( 
 // and release of a lock) was taken on the code that took no mentor's lock, and is pinned by its length and its digest:
 // with the mentor's lock, it is the same but for the takes and releases of `wpcpm_mrec_<key>`. The digest was taken
 // again when each mentor's completion stamp moved after its history row: the recording differs from the one before
-// only in that stamp's place and in the row's `fill_hash`, and its length is the same.
+// only in that stamp's place and in the row's `fill_hash`, and its length is the same. And again when a graduation
+// began to name the track of a code that is another track's (`code_column_track()`): with that line off, this digest
+// and the three below it (the two of `record_state()` and the whole fill's) are the ones from before.
 $is_mrec_lock     = static function ( $entry ) {
 	return in_array( $entry[0], array( 'take', 'release' ), true ) && ( 0 === strpos( $entry[1], 'wpcpm_mrec_' ) || 0 === strpos( $entry[1], 'wpcpm_account_delete_' ) );
 };
 $without_mrec     = array_values( array_filter( fix7_rows_as_before( $first_recording ), static function ( $entry ) use ( $is_mrec_lock ) { return ! $is_mrec_lock( $entry ); } ) );
-ck( 'the first apply writes what it wrote before the mentor\'s lock, value for value and in the same order, but for the wpcpm_mrec_ takes and releases', array( count( $without_mrec ), md5( serialize( $without_mrec ) ) ), array( 164, '5e22cb6172adc88a0b7a29be8fbfa7e3' ) );
+ck( 'the first apply writes what it wrote before the mentor\'s lock, value for value and in the same order, but for the wpcpm_mrec_ takes and releases', array( count( $without_mrec ), md5( serialize( $without_mrec ) ) ), array( 164, 'd0a8ba743b80cf3af6c5b83827a5d4db' ) );
 
 /**
  * Where a mentor key's lock is taken and let go in a recording, where the first and the last write of its record are,
@@ -3145,7 +3161,7 @@ list( $h_held )   = planned( $held_rows, null, $fp_extra );
 list( $h_none )   = planned( $gone_rows, null, $fp_extra );
 $three = array( $h_sealed['enrollments'][ rid( 'R', 951 ) ]['hash'], $h_held['enrollments'][ rid( 'R', 951 ) ]['hash'], $h_none['enrollments'][ rid( 'R', 951 ) ]['hash'] );
 ck( 'a sealed code, a held code and no code give three different hashes', count( array_unique( $three ) ), 3 );
-ck( 'and the held marker is in no field: the unit says held, its graduation holds no code', array( isset( $h_held['enrollments'][ rid( 'R', 951 ) ]['fields']['graduation']['code'] ), $h_held['enrollments'][ rid( 'R', 951 ) ]['fields']['graduation'], $h_held['enrollments'][ rid( 'R', 951 ) ]['held'] ?? false ), array( false, array( 'date' => '2026-05-02', 'code_date' => '' ), true ) );
+ck( 'and the held marker is in no field: the unit says held, its graduation holds no code, only the track the code is of', array( isset( $h_held['enrollments'][ rid( 'R', 951 ) ]['fields']['graduation']['code'] ), $h_held['enrollments'][ rid( 'R', 951 ) ]['fields']['graduation'], $h_held['enrollments'][ rid( 'R', 951 ) ]['held'] ?? false ), array( false, array( 'date' => '2026-05-02', 'code_date' => '', 'track' => 'institution' ), true ) );
 
 fresh_site();
 WPCPM_People_Fill::apply( $h_sealed );
@@ -4089,17 +4105,32 @@ if ( true ) {
 	class WPCPM_People_Parity {
 		public static $handed = array();
 		public static $throw  = false;
+		// The rows the comparison adds beside the plan's problems, as the real build does (answers that differ and the
+		// rest), and the report last saved, which read() answers as the real one reads the option.
+		public static $compared = array();
+		public static $saved    = array();
+		public static $refuse   = false;
 		public static function build( array $plan ) {
 			$GLOBALS['opt_log'][] = array( 'build', '' );
 			self::$handed[]       = $plan;
 			if ( self::$throw ) {
 				throw new RuntimeException( 'A value: secret.student@example.org' );
 			}
-			return array( 'built' => 1 );
+			return array( 'built' => 1, 'problems' => array_merge( isset( $plan['problems'] ) && is_array( $plan['problems'] ) ? array_values( $plan['problems'] ) : array(), self::$compared ) );
 		}
 		public static function save( array $report ) {
 			$GLOBALS['opt_log'][] = array( 'save', '' );
+			if ( self::$refuse ) {
+				return false;
+			}
+			self::$saved = $report;
 			return true;
+		}
+		public static function read() { return self::$saved; }
+		public static function blocking( $report = null ) { return self::split( null === $report ? self::$saved : $report, true ); }
+		public static function good_to_know( $report = null ) { return self::split( null === $report ? self::$saved : $report, false ); }
+		private static function split( array $report, $blocks ) {
+			return array_values( array_filter( isset( $report['problems'] ) ? $report['problems'] : array(), static function ( $row ) use ( $blocks ) { return empty( $row['blocks'] ) !== $blocks; } ) );
 		}
 	}
 }
@@ -5267,7 +5298,9 @@ function a17b_world() {
 	$GLOBALS['all_calls']   = array();
 	WPCPM_Lock::$extends    = array();
 	WPCPM_Lock::$ttls       = array();
-	WPCPM_People_Parity::$handed = array();
+	WPCPM_People_Parity::$handed   = array();
+	WPCPM_People_Parity::$compared = array();
+	WPCPM_People_Parity::$saved    = array();
 	if ( property_exists( 'WPCPM_People_Fill', 'pause' ) ) {
 		WPCPM_People_Fill::$pause = static function ( $seconds ) { $GLOBALS['a17b_paused'][] = (int) $seconds; };
 	}
@@ -5676,6 +5709,44 @@ $a17b_refusing = a17b_run();
 unset( WPCPM_Lock::$held[ WPCPM_Enrollments::lock_name( 0, 'tick.three@example.org' ) ] );
 ck( 'a unit the apply refuses is counted among the blocking rows', array( a17b_of( $a17b_refusing, 'complete' ), a17b_of( $a17b_refusing, 'blocking' ), a17b_of( $a17b_refusing, 'lines' )[8] ?? null ), array( true, 1, 'Rows that block the move: 1, good to know: 0' ) );
 
+// Rehearsal 1, finding 5: the line gives the rows that block the move as the stored report of differences counts them,
+// which condition 6 of the switch and people_parity --counts read: the plan's problems, the apply's refusals and what
+// the comparison found (answers that differ among them), each once.
+$a17b_differs = static function ( $n, $blocks ) {
+	$rows = array();
+	for ( $i = 1; $i <= $n; $i++ ) {
+		$rows[] = array( 'case' => $blocks ? 'answers_differ' : 'gone', 'blocks' => $blocks, 'who' => '', 'records' => array(), 'note' => '' );
+	}
+	return $rows;
+};
+a17b_world();
+WPCPM_People_Parity::$compared = array_merge( $a17b_differs( 3, true ), $a17b_differs( 1, false ) );
+$a17b_compared                 = a17b_run();
+ck( 'three answers that differ and one row good to know, found by the comparison and none by the plan: the line counts them as the report does, the number condition 6 refuses on',
+	array( a17b_of( $a17b_compared, 'complete' ), a17b_of( $a17b_compared, 'lines' )[8] ?? null, a17b_of( $a17b_compared, 'blocking' ), a17b_of( $a17b_compared, 'good_to_know' ), count( WPCPM_People_Parity::blocking( WPCPM_People_Parity::read() ) ) ),
+	array( true, 'Rows that block the move: 3, good to know: 1', 3, 1, 3 ) );
+a17b_world();
+WPCPM_People_Parity::$compared = $a17b_differs( 2, true );
+WPCPM_Lock::$held[ WPCPM_Enrollments::lock_name( 0, 'tick.three@example.org' ) ] = $a17b_other;
+$a17b_both = a17b_run();
+unset( WPCPM_Lock::$held[ WPCPM_Enrollments::lock_name( 0, 'tick.three@example.org' ) ] );
+ck( 'a refusal of the apply beside two answers that differ: three rows, the refusal counted once, as the report holds it',
+	array( a17b_of( $a17b_both, 'lines' )[8] ?? null, a17b_of( $a17b_both, 'blocking' ) ),
+	array( 'Rows that block the move: 3, good to know: 0', 3 ) );
+ck( 'and no other line of the summary counts rows that block the move', count( array_filter( (array) a17b_of( $a17b_both, 'lines' ), static function ( $line ) { return false !== stripos( $line, 'block' ); } ) ), 1 );
+// The independent look of the rehearsal fixes, finding 5: a save of the report refused without a throw (the option write
+// answered false) leaves the older report stored. The run is then not complete and says the report could not be built,
+// and prints no count from the older report.
+a17b_world();
+WPCPM_People_Parity::$saved    = array( 'built' => 1, 'fill' => array( 'started' => 1000 ), 'problems' => $a17b_differs( 5, true ) );
+WPCPM_People_Parity::$compared = $a17b_differs( 3, true );
+WPCPM_People_Parity::$refuse   = true;
+$a17b_refused                  = a17b_run();
+WPCPM_People_Parity::$refuse   = false;
+ck( 'a refused save of the report: the run is not complete, says the report could not be built, and prints no count from the older report',
+	array( a17b_of( $a17b_refused, 'complete' ), a17b_of( $a17b_refused, 'run' )['error'] ?? null, in_array( 'Rows that block the move: 5, good to know: 0', (array) a17b_of( $a17b_refused, 'lines' ), true ) ),
+	array( false, 'The report of differences could not be built.', false ) );
+
 echo "\n=== A17b fix round 2: the wait for a held lock is two minutes at most ===\n";
 
 /** A students fill ticked to its plan step while another holds the lock with the closing time; the state. */
@@ -5997,7 +6068,7 @@ ck( 'the staged Students Reports page holds the code cell sealed, and the row na
 ck( 'a row with no code is staged as it was read, with no mark', array_key_exists( 'sealed', (array) ( $w1b_page[0] ?? array() ) ), false );
 // The record this fill writes is the one it wrote before the codes were sealed on the page (recorded on the code at
 // 61d8405a): the same sealed code, the same hash.
-ck( 'the record the fill writes is as before: the same sealed code, the same hash', array( md5( serialize( record_state() ) ), WPCPM_Secret::unseal_from_option( enrollment_of( rid( 'R', 7702 ) )['graduation']['code'] ?? '' ), WPCPM_People_Fill::runs()[0]['complete'] ?? null ), array( '6f4aa5aff8a8dfd1d94fa354a9268874', 'CODE-MARKER-TICK', true ) );
+ck( 'the record the fill writes is as before: the same sealed code, the same hash', array( md5( serialize( record_state() ) ), WPCPM_Secret::unseal_from_option( enrollment_of( rid( 'R', 7702 ) )['graduation']['code'] ?? '' ), WPCPM_People_Fill::runs()[0]['complete'] ?? null ), array( '5a3472a4365d70105153f1dafd50c919', 'CODE-MARKER-TICK', true ) );
 
 // A sealer that refuses: the fill ends incomplete before anything is staged in the clear, nothing written.
 a16_world();
@@ -6084,7 +6155,7 @@ ksort( $wr_item );
 ck( 'on a copy, after each tick no option but the files list holds the link host or the word thumbnails', array_values( array_unique( $wr_seen ) ), array() );
 ck( 'the staged item is cut to its ID, file name, size and type', $wr_item, array( 'filename' => 'style.png', 'id' => 'attA16FILE0000001', 'size' => 10, 'type' => 'image/png' ) );
 ck( 'and the files list was handed the page as Airtable sent it: it holds the file\'s link', $GLOBALS['opts'][ WPCPM_People_Files::OPT ]['attA16FILE0000001']['link'] ?? null, 'https://v5.airtableusercontent.com/file/a16' );
-ck( 'the record the fill writes is as before this change: the same hash', array( md5( serialize( record_state() ) ), WPCPM_People_Fill::runs()[0]['complete'] ?? null ), array( '6f4aa5aff8a8dfd1d94fa354a9268874', true ) );
+ck( 'the record the fill writes is as before this change: the same hash', array( md5( serialize( record_state() ) ), WPCPM_People_Fill::runs()[0]['complete'] ?? null ), array( '5a3472a4365d70105153f1dafd50c919', true ) );
 
 // Any table, any column, at any depth: off a copy the file is fetched in its tick, so no option at all holds a link.
 a16_world();
@@ -6758,7 +6829,7 @@ $without_files_lock = static function ( $value ) use ( &$without_files_lock ) {
 };
 ck( 'a whole fill with no compare option makes the writes, reads and lines it made before the comparing fill was added, in the same order, bar the file list\'s own lock',
 	hash( 'sha256', (string) json_encode( $without_files_lock( array_merge( $off_recorded, array( 'recording' => fix7_rows_as_before( $off_recorded['recording'] ), 'writes' => fix7_rows_as_before( $off_recorded['writes'] ) ) ) ) ) ),
-	'350629a87b5050d462b8caf1336acc6b034e4cb0e4a21a8f2ca3d5c320a98a71' );
+	'4a98b28432466b57178f5ba72ec5dcd6e99ce4586a431a53846a14084a42b990' );
 ck( 'and the file list\'s lock is taken and let go in that recording, once each',
 	array(
 		count( array_filter( $off_recorded['recording'], static function ( $e ) { return is_array( $e ) && 'take' === $e[0] && WPCPM_People_Files::LOCK === $e[1]; } ) ),

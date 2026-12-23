@@ -851,6 +851,8 @@ $GLOBALS['opts']['wpcpm_tutor_memory_lock_7']  = (string) ( time() + 15 );
 $GLOBALS['opts']['wpcpm_tutor_persona'] = 'Speak like a coach.'; // WPCPM_Tutor::OPT_PERSONA.
 $GLOBALS['opts']['wpcpm_tutor_counts']  = array( '2026-12-03' => array( 'answered' => 2 ) ); // WPCPM_Tutor::OPT_COUNTS.
 $GLOBALS['opts']['wpcpm_mail_templates'] = array( 'templates' => array( 'invite-student' => array( 'subject' => 'Hi', 'body' => '{set_password_link}', 'by' => 1, 'at' => time(), 'shipped' => 'x' ) ), 'footer' => null );
+// The time each email was last saved in Tools > Emails, whatever its words (rehearsal 1 of the students' move).
+$GLOBALS['opts']['wpcpm_mail_saved'] = array( 'enrollment-certificate' => time() - DAY_IN_SECONDS );
 $GLOBALS['opts']['wpcpm_invite_queue'] = array( 7 );
 $GLOBALS['opts']['wpcpm_invite_run']   = array( 'total' => 241, 'started' => time() - HOUR_IN_SECONDS, 'finished' => 0 );
 // The lock the queue is written under (1.123.58), left by a request that died holding it.
@@ -1301,6 +1303,7 @@ ck( 'and so do the tutor memory\'s table, schema version, fingerprint key, run l
 ck( 'and the AI Mentor\'s persona (AI Mentor R3)', get_option( 'wpcpm_tutor_persona', 'gone' ), 'gone' );
 ck( 'and the AI Mentor\'s daily counts of how its messages ended', get_option( 'wpcpm_tutor_counts', 'gone' ), 'gone' );
 ck( 'and so do the Administrators\' edits of the emails and the footer', get_option( 'wpcpm_mail_templates', 'gone' ), 'gone' );
+ck( 'and the time each email was last saved in Tools > Emails', get_option( 'wpcpm_mail_saved', 'gone' ), 'gone' );
 ck( 'and so does everybody still waiting for an invitation', get_option( 'wpcpm_invite_queue', 'gone' ), 'gone' );
 ck( 'and the counts and times of the last bulk invite', get_option( 'wpcpm_invite_run', 'gone' ), 'gone' );
 ck( 'and the lock the queue is written under, left by a request that died holding it', get_option( 'wpcpm_invite_queue_lock', 'gone' ), 'gone' );
@@ -1373,6 +1376,7 @@ $names = array(
 	'WPCPM_Guide_Sources::CRON_DAILY'               => 'wpcpm_guide_daily',
 	'WPCPM_Guide_Sources::CRON_REBUILD'             => 'wpcpm_guide_rebuild',
 	'WPCPM_Mail_Templates::OPTION'                  => 'wpcpm_mail_templates',
+	'WPCPM_Mail_Templates::OPT_SAVED'               => 'wpcpm_mail_saved',
 	'WPCPM_Private_Files::OPT_KEY'                  => 'wpcpm_private_key',
 	'WPCPM_Track_Publish::OPT_LOCK'                 => 'wpcpm_track_publish_lock',
 	'WPCPM_Airtable::SCHEMA_TRANSIENT'              => 'wpcpm_airtable_schema',
