@@ -46,6 +46,7 @@ function wp_remote_get( $url ) {
 
 require __DIR__ . '/../includes/class-si-sync.php';
 
+// phpcs:disable WordPress.Security.EscapeOutput -- command line output.
 $failed = 0;
 
 /**
