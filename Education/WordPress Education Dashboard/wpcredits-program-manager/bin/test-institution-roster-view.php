@@ -599,7 +599,7 @@ ck( 'a finished student with no account still wears the tag of their past status
 	has( card_summary( $html, 'finished', 'Dee Example' ), '<span class="wpcpm-status">Graduated</span>' ), true );
 ck( 'and the mentor the row already names is in the preview line', has( card_summary( $html, 'finished', 'Dee Example' ), 'Mo Mentor' ), true );
 ck( 'but a current student with no account gets no tag off the pipeline status', has( card_summary( $html, 'current', 'Bo Example' ), 'wpcpm-status' ), false );
-ck( 'and no mentor name the row does not carry', has( card_summary( $html, 'current', 'Bo Example' ), ' · ' ), false );
+ck( 'and no mentor name the row does not carry', has( card_summary( $html, 'current', 'Bo Example' ), 'Mo Mentor' ), false );
 // The two notes state the rule the groups are built on, both signals named: a report record
 // with no mentor link left on the Students row is still Current, so "with a mentor assigned"
 // alone would promise a name the mentor cell then denies.
@@ -944,6 +944,21 @@ ada_program( array( 'hours' => '12' ) );
 
 ck( 'the account\'s copy is preferred over the index\'s', hours_of( render() ), '12 of 150' );
 
+// **The closed row carries the hours and the team** (WordPress/WPCredits#335), so a school reads
+// them down the list without opening a row.
+function closed_row( $name, $group = 'current' ) {
+	return html_entity_decode( wp_strip_all_tags( card_summary( render(), $group, $name ) ), ENT_QUOTES, 'UTF-8' );
+}
+
+ck( 'the closed row names the hours', has( closed_row( 'Ada Example' ), 'Hours: 12 of 150' ), true );
+ck( 'and the team', has( closed_row( 'Ada Example' ), 'Documentation Team' ), true );
+ck( 'a student with no account gets theirs off the index', has( closed_row( 'Bo Example' ), 'Hours: 12 of 150' ), true );
+
+unset( $GLOBALS['index'][ $A ]['rows']['recSTU00000000002']['hours'] );
+ck( 'an unlogged student\'s closed row says so in words, with no label before them',
+	has( closed_row( 'Bo Example' ), 'No hours logged yet' ) && false === strpos( closed_row( 'Bo Example' ), 'Hours:' ), true );
+$GLOBALS['index'][ $A ]['rows']['recSTU00000000002']['hours'] = '12';
+
 // **And "0" is a value, not a reason to fall through.** `! $cached( ... )` here would reach past
 // a count a student has just cleared and print the index's older, larger one: the school would
 // be shown hours the student no longer claims.
@@ -1129,7 +1144,7 @@ $none = render( array( 'wpcpm_cohort' => 'none' ) );
 
 ck( 'the No start date bucket is a cohort like any other', chosen( $none, 'wpcpm_cohort' ), 'none' );
 ck( 'it holds the student with no date', has( group_rows( $none, 'waiting' ), 'Jo Example' ), true );
-ck( 'whose dates cell names the gap', has( group_rows( $none, 'waiting' ), 'No start date</span>' ), true );
+ck( 'whose dates cell names the gap', has( group_rows( $none, 'waiting' ), 'No start date · No hours logged yet</span>' ), true );
 ck( 'and it has no semester before it to compare with',
 	has( $none, 'there is no earlier semester to compare them with.' ), true );
 
@@ -1714,7 +1729,7 @@ ck( 'every student is an inner fold with the photo or the initials as its media,
 ), array( 13, true, true ) );
 $ama = parts_student( $long_on, 'Ama ' . $long_stu );
 ck( 'the name links to the student\'s card as plain words (the sheet breaks them, no `<wbr>`, Task 22b), the dates whole and the mentor its second piece, the program a green tag', array(
-	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mia ' . $long_men . '</span></span>' ),
+	has( $ama, '<span class="wpcpm-ui-fold__lead"><span class="wpcpm-ui-fold__title"><a href="/institution-dashboard/?wpcpm_institution_student=701">Ama ' . $long_stu . '</a></span><span class="wpcpm-ui-fold__second"><span class="wpcpm-ui-whole">2026-02-16</span> to <span class="wpcpm-ui-whole">2026-09-30</span> · Mia ' . $long_men . ' · Documentation Team · Hours: 12 of 150</span></span>' ),
 	has( $ama, '<span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--green">WordPress Credits Program 150h</span></span><span class="wpcpm-ui-fold__chev" aria-hidden="true">' ),
 	substr_count( $ama, '<wbr>' ),
 ), array( true, true, 0 ) );
@@ -1823,9 +1838,9 @@ foreach ( explode( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner', $t23_vi
 	}
 }
 ck( 'each student reads their own program, dates, mentor and facts on their own line', $t23_students, array(
-	'Ada Example 2026-02-16 to 2026-09-30 · Mo Mentor WordPress Credits Program 150h Program details for Ada Example Program WordPress Credits Program 150h Dates 2026-02-16 to 2026-09-30 Days left {n} days left Mentor Mo Mentor WordPress.org adaexample Team Documentation Team Website ada.example.com Field of study Technology & Engineering Tutor Tutor Example Hours No hours logged yet',
-	'B Bo Example From 2026-02-16 Program details for Bo Example Program WordPress Credits Program 150h Dates From 2026-02-16 Days left Not recorded Mentor A mentor is assigned. Their name shows here once the student\'s progress record reaches this page. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
-	'C Cy Example From 2026-03-01 Program details for Cy Example Program WordPress Credits Program 50h Dates From 2026-03-01 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
+	'Ada Example 2026-02-16 to 2026-09-30 · Mo Mentor · Documentation Team · No hours logged yet WordPress Credits Program 150h Program details for Ada Example Program WordPress Credits Program 150h Dates 2026-02-16 to 2026-09-30 Days left {n} days left Mentor Mo Mentor WordPress.org adaexample Team Documentation Team Website ada.example.com Field of study Technology & Engineering Tutor Tutor Example Hours No hours logged yet',
+	'B Bo Example From 2026-02-16 · No hours logged yet Program details for Bo Example Program WordPress Credits Program 150h Dates From 2026-02-16 Days left Not recorded Mentor A mentor is assigned. Their name shows here once the student\'s progress record reaches this page. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
+	'C Cy Example From 2026-03-01 · No hours logged yet Program details for Cy Example Program WordPress Credits Program 50h Dates From 2026-03-01 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours No hours logged yet',
 	'D Dee Example From 2026-01-20 · Mo Mentor Graduated Program details for Dee Example Program Graduated Dates From 2026-01-20 Days left Not recorded Mentor Mo Mentor WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
 	'E Eve Example From 2026-02-16 Program details for Eve Example Program Not continuing Dates From 2026-02-16 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
 	'F Fi Example From 2026-02-16 Program details for Fi Example Program Interested Dates From 2026-02-16 Days left Not recorded Mentor No mentor yet. WordPress.org Not recorded Team Not recorded Website Not recorded Field of study Not recorded Tutor Not recorded Hours Not recorded',
@@ -2186,6 +2201,8 @@ function site_cases( $school_a, $school_b ) {
 
 // The setting off: first with the reader not loaded at all, then loaded and off. Both are the drawings of the code
 // before the roster read the record, whose digests are pinned here.
+// The member, manager and mentor digests were taken again when the closed row gained the team and the hours
+// (WordPress/WPCredits#335): nothing but that line differs.
 $off_absent = site_cases( $school_a, $school_b );
 
 if ( ! class_exists( 'WPCPM_People' ) ) {
@@ -2200,10 +2217,10 @@ $GLOBALS['on_site'] = false;
 $off                = site_cases( $school_a, $school_b );
 
 ck( 'with the setting off the five drawings are those of the code before', array_map( 'sha1', $off ), array(
-	'member'  => 'b768e8ce3f7733abbb5691729028b0b5107484a5',
-	'manager' => '0d000e504af9cbd880a4a654416a3f560be6a054',
+	'member'  => 'e26c6f1a28730c8531582fc2b595aeeb46aa882f',
+	'manager' => '0d4f710f483bc80d502a7f73b499146808b9d7d0',
 	'search'  => 'cc23d6855d23e34ee3ed4015f4a33c92765dfdcb',
-	'mentor'  => '70490c58d18ce7c7504928275c413045cf19ed87',
+	'mentor'  => '22c8d96f9463c5a28610015d2bacd920b7d056ba',
 	'only'    => '01c520e64bd580f831d4282fefbe00d8bfd83698',
 ) );
 ck( 'and the same with the reader not loaded at all', array_map( 'sha1', $off_absent ), array_map( 'sha1', $off ) );
