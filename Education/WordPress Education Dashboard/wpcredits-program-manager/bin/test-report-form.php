@@ -2871,6 +2871,66 @@ ck( 'an Administrator\'s save writes the student\'s enrollment, its row on the m
 	array( WPCPM_Enrollments::get( $rf_pa_post )['answers']['Slack Name'], $rf_last['ground'], $rf_last['actor'], rf_site_status( 7 ), false !== strpos( $went, 'wpcpm_student_view=' . $rf_pa ) ),
 	array( 'padure-three', 'manager', 7, 'report-saved', true ) );
 
+echo "\n=== The WordPress.org profile and the alumni questions, read and saved where the record keeps them ===\n";
+
+$rf_k_prof  = WPCPM_Student_Report_Form::key( 'WordPress Profile' );
+$rf_k_perso = WPCPM_Student_Report_Form::key( 'Alumni program: personal email' );
+$rf_k_optin = WPCPM_Student_Report_Form::key( 'Alumni program: mentoring opt-in' );
+$rf_al      = 6161;
+$rf_al_key  = 'enrALUMNIEXAMPLE1';
+$rf_al_post = rf_enrollment( $rf_al_key, $rf_al, array( 'name' => 'Example Alum', 'email' => 'example.alum@example.edu', 'username' => 'student-seven', 'track' => 'dev', 'status' => 'Developer Track', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01', 'hours' => '12', 'answers' => array( 'WordPress Profile' => 'https://profiles.wordpress.org/Student-Seven/', 'Slack Name' => 'example' ), 'alumni' => array( 'Permanent contact email' => 'kept.example@example.org', 'Alumni program: personal email' => 'after.example@example.org', 'Alumni program: mentoring opt-in' => '1' ) ) );
+$GLOBALS['umeta'][ $rf_al ][ WPCPM_Students_Sync::META_PROGRAM ] = array( 'record_id' => $rf_al_key, 'program' => 'Developer Track', 'username' => 'student-seven' );
+$rf_al_now = static function () use ( $rf_al_post ) {
+	$now = WPCPM_Enrollments::get( $rf_al_post );
+	return array( $now['username'], $now['answers'], $now['alumni'] );
+};
+$rf_al_page = rf_site_page( $rf_al );
+ck( 'the form shows the profile, the personal email and the ticked opt-in the record holds',
+	array(
+		false !== strpos( report_control( $rf_al_page, $rf_k_prof ), 'value="https://profiles.wordpress.org/Student-Seven/"' ),
+		false !== strpos( report_control( $rf_al_page, $rf_k_perso ), 'value="after.example@example.org"' ),
+		1 === preg_match( '/<input type="checkbox"[^>]*name="report\[' . $rf_k_optin . '\]"[^>]*checked/', $rf_al_page ),
+	),
+	array( true, true, true ) );
+$rf_al_vals = WPCPM_Student_Report_Form::values( $rf_al_key );
+ck( 'values() answers the two alumni questions beside the answers', array( $rf_al_vals['Alumni program: personal email'] ?? null, $rf_al_vals['Alumni program: mentoring opt-in'] ?? null, $rf_al_vals['Slack Name'] ?? null ), array( 'after.example@example.org', '1', 'example' ) );
+
+$rf_al_rows = count( rf_rows( $rf_al_key ) );
+rf_site_post( $rf_al, array( $rf_k_prof => 'https://profiles.wordpress.org/Student-Seven/', $rf_k_perso => 'after.example@example.org', $rf_k_optin => '1' ) );
+ck( 'the three saved as they stand write nothing', array( $rf_al_now(), count( rf_rows( $rf_al_key ) ) - $rf_al_rows ), array( array( 'student-seven', array( 'WordPress Profile' => 'https://profiles.wordpress.org/Student-Seven/', 'Slack Name' => 'example' ), array( 'Permanent contact email' => 'kept.example@example.org', 'Alumni program: personal email' => 'after.example@example.org', 'Alumni program: mentoring opt-in' => '1' ) ), 0 ) );
+
+rf_site_post( $rf_al, array( $rf_k_prof => 'https://profiles.wordpress.org/student-eight/' ) );
+ck( 'a new profile is the answer as typed and the enrollment\'s username, and the student\'s card links it',
+	array( $rf_al_now()[0], $rf_al_now()[1]['WordPress Profile'] ?? null, WPCPM_Students_Sync::get_program( $rf_al )['username'] ?? null ),
+	array( 'student-eight', 'https://profiles.wordpress.org/student-eight/', 'student-eight' ) );
+
+rf_site_post( $rf_al, array( $rf_k_perso => 'later.example@example.org' ) );
+$rf_al_last = rf_rows( $rf_al_key );
+$rf_al_last = end( $rf_al_last );
+ck( 'a new personal email replaces the one kept for after the program, is no answer, and its history row holds no address',
+	array( $rf_al_now()[2]['Alumni program: personal email'] ?? null, isset( $rf_al_now()[1]['Alumni program: personal email'] ), $rf_al_last['data']['alumni'] ?? null, rf_leaked( 'later.example' ) ),
+	array( 'later.example@example.org', false, array( 'changed' => true ), false ) );
+
+rf_site_post( $rf_al, array( $rf_k_perso => '', $rf_k_optin => '0' ) );
+ck( 'the personal email cleared and the opt-in unticked leave nothing of either behind, and the contact email no form asks stays',
+	array( $rf_al_now()[1], $rf_al_now()[2] ),
+	array( array( 'WordPress Profile' => 'https://profiles.wordpress.org/student-eight/', 'Slack Name' => 'example' ), array( 'Permanent contact email' => 'kept.example@example.org' ) ) );
+
+// A copy left among the answers by a save from before these questions had their one home.
+$GLOBALS['pmeta'][ $rf_al_post ][ WPCPM_Enrollments::META_ANSWERS ][0]['Alumni program: personal email'] = 'stale.example@example.org';
+rf_site_post( $rf_al, array( $rf_k_perso => '' ) );
+ck( 'an older copy among the answers is gone too once the student clears the address, and the form shows none',
+	array( isset( $rf_al_now()[1]['Alumni program: personal email'] ), isset( $rf_al_now()[2]['Alumni program: personal email'] ), strpos( rf_site_page( $rf_al ), 'stale.example' ) ),
+	array( false, false, false ) );
+rf_site_post( $rf_al, array( $rf_k_perso => 'by.admin.example@example.org' ), '', array(), 7 );
+$rf_al_last = rf_rows( $rf_al_key );
+$rf_al_last = end( $rf_al_last );
+ck( 'an Administrator saving the address for the student writes the same place, on the manager ground',
+	array( $rf_al_now()[2]['Alumni program: personal email'] ?? null, isset( $rf_al_now()[1]['Alumni program: personal email'] ), $rf_al_last['ground'], $rf_al_last['actor'] ),
+	array( 'by.admin.example@example.org', false, 'manager', 7 ) );
+rf_site_post( $rf_al, array( $rf_k_prof => '' ) );
+ck( 'the profile cleared takes the username with it, as the save to Airtable does today', array( $rf_al_now()[0], isset( $rf_al_now()[1]['WordPress Profile'] ) ), array( '', false ) );
+
 echo "\n=== The teams, kept as their names (People R2) ===\n";
 
 $went = rf_site_post( $rf_pa, array( $rf_k_team => array( 'recTEAMTRAINING01', 'recTEAMPOLYGLOTS1', '' ) ) );
@@ -3823,6 +3883,13 @@ ck( 'a member of School A with the old Students ID of a student now at School B:
 	array( $rf_route_a['allowed'], $rf_route_b['allowed'], $rf_route_b['audience'], false !== strpos( $rf_route_b['html'], 'g-answer' ) ),
 	array( false, true, 'institution', true ) );
 $GLOBALS['rf_member_of'][86] = '';
+// A Developer Track student of the same school whose record keeps a personal email and the opt-in for after the program.
+rf_enrollment( 'enrSCHOOLB0000084', 6184, array( 'name' => 'Example Later', 'email' => 'example.later@example.edu', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'enrolled', 'current' => '1', 'institution' => 'recINSTSCHOOLB001', 'answers' => array( rf_text_column( 'dev' ) => 'dev-answer' ), 'alumni' => array( 'Alumni program: personal email' => 'private.example@example.org', 'Alumni program: mentoring opt-in' => '1' ) ) );
+$rf_route_school = rf_route( 'enrSCHOOLB0000084', 87 );
+$rf_route_admin  = rf_route( 'enrSCHOOLB0000084', 7, true );
+ck( 'the school reads its student\'s report without the personal email or either alumni question; an Administrator reads both',
+	array( $rf_route_school['allowed'], $rf_route_school['audience'], false !== strpos( $rf_route_school['html'], 'dev-answer' ), strpos( $rf_route_school['html'], 'private.example' ), false !== strpos( $rf_route_admin['html'], 'private.example@example.org' ) ),
+	array( true, 'institution', true, false, true ) );
 ck( 'a member with no school: false', rf_route( $rf_g_stu, 86 )['allowed'], false );
 $GLOBALS['rf_claim_passes'] = false;
 ck( 'the claim refused: false for School B\'s member too', rf_route( $rf_g_stu, 87 )['allowed'], false );

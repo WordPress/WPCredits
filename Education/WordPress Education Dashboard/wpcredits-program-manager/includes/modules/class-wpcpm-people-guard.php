@@ -149,7 +149,10 @@ final class WPCPM_People_Guard {
 
 	/**
 	 * What the site owed Airtable when the freeze began: registrations waiting or failed that were queued before it
-	 * (all of them when the record is not frozen), mentor rows owed, graduations owed, and school imports unfinished.
+	 * (all of them when the record is not frozen), mentor rows owed, graduations owed, and school imports being created.
+	 * A school import stopped part way (`WPCPM_Institution_Import::STATE_BLOCKED`, written by
+	 * `WPCPM_Institution_Create::park()`) is not counted: nothing sets a stopped batch back to staged or creating, and
+	 * every slice refuses one, so it owes Airtable nothing more. The purge removes it with the finished ones.
 	 *
 	 * @return array{registrations: int, mentor_rows: int, graduations: int, batches: int}
 	 */
@@ -184,9 +187,8 @@ final class WPCPM_People_Guard {
 				'fields'      => 'ids',
 				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- the batches of a few schools.
 					array(
-						'key'     => WPCPM_Institution_Import::META_STATE,
-						'value'   => array( WPCPM_Institution_Import::STATE_CREATING, WPCPM_Institution_Import::STATE_BLOCKED ),
-						'compare' => 'IN',
+						'key'   => WPCPM_Institution_Import::META_STATE,
+						'value' => WPCPM_Institution_Import::STATE_CREATING,
 					),
 				),
 			)
@@ -208,9 +210,9 @@ final class WPCPM_People_Guard {
 	public static function airtable_steps(): array {
 		return array(
 			__( 'The 27 Airtable automations of students and mentors are off, each one undeployed.', 'wpcredits-program-manager' ),
-			__( 'Airtable is read-only for everyone but its owner, and the site\'s token holder when the test of Thursday 24 December asked for it.', 'wpcredits-program-manager' ),
-			__( 'The Airtable forms of students and mentors were closed on Thursday 24 December.', 'wpcredits-program-manager' ),
-			__( 'The shared Airtable views were switched off on Thursday 24 December.', 'wpcredits-program-manager' ),
+			__( 'Airtable is read-only for everyone but its owner, and the site\'s token holder when the write test asked for it.', 'wpcredits-program-manager' ),
+			__( 'The Airtable forms of students and mentors are closed.', 'wpcredits-program-manager' ),
+			__( 'The shared Airtable views are switched off.', 'wpcredits-program-manager' ),
 		);
 	}
 
@@ -249,7 +251,7 @@ final class WPCPM_People_Guard {
 				return self::check_blocking( $fact, $fills );
 
 			case 'owed':
-				return self::check_owed( $fact );
+				return self::check_owed( $fact, ! empty( $facts['frozen']['holds'] ) );
 
 			case 'history':
 				return self::check_history( $fact, $fills );
@@ -365,12 +367,14 @@ final class WPCPM_People_Guard {
 	}
 
 	/**
-	 * `owed`: nothing owed to Airtable when the freeze began.
+	 * `owed`: nothing owed to Airtable when the freeze began, or now when no freeze is on (the dry run before the
+	 * freeze asks every condition, and `owed()` then counts all that is owed).
 	 *
-	 * @param array $fact `owed()`'s counts.
+	 * @param array $fact   `owed()`'s counts.
+	 * @param bool  $frozen Whether the record is frozen.
 	 * @return true|WP_Error
 	 */
-	private static function check_owed( array $fact ) {
+	private static function check_owed( array $fact, $frozen = true ) {
 		$counts = array(
 			'registrations' => isset( $fact['registrations'] ) ? (int) $fact['registrations'] : 0,
 			'mentor_rows'   => isset( $fact['mentor_rows'] ) ? (int) $fact['mentor_rows'] : 0,
@@ -401,6 +405,17 @@ final class WPCPM_People_Guard {
 
 		if ( empty( $parts ) ) {
 			return true;
+		}
+
+		if ( ! $frozen ) {
+			return self::refuse(
+				'owed',
+				sprintf(
+					/* translators: %s: what is owed, as "3 registrations, 1 mentor row, and 1 school import". */
+					__( 'The students\' and mentors\' record was not moved: the site owes Airtable %s now. Settle them as wp wpcredits people_owed says, then run the command again.', 'wpcredits-program-manager' ),
+					wp_sprintf_l( '%l', $parts )
+				)
+			);
 		}
 
 		return self::refuse(
@@ -486,16 +501,22 @@ final class WPCPM_People_Guard {
 	}
 
 	/**
-	 * `emails`: every Enrollments email the switch can send has an edit saved, the first that has none named.
+	 * `emails`: every Enrollments email the switch can send has an edit saved, or was saved in Tools > Emails with its
+	 * shipped words (which stores no edit, so it stays at its shipped text, and the time of the save is recorded); the
+	 * first that has neither named. An edit set aside refuses whatever time was recorded: it goes out with the shipped
+	 * words, which that save did not keep.
 	 *
-	 * @param array $fact Each email in the order asked: `id`, `label`, `state`.
+	 * @param array $fact Each email in the order asked: `id`, `label`, `state`, `saved` (the time it was last saved in
+	 *                    Tools > Emails, 0 for none).
 	 * @return true|WP_Error
 	 */
 	private static function check_emails( array $fact ) {
 		foreach ( $fact as $email ) {
 			$state = is_array( $email ) && isset( $email['state'] ) ? (string) $email['state'] : '';
+			$saved = is_array( $email ) && isset( $email['saved'] ) && is_numeric( $email['saved'] ) && (int) $email['saved'] > 0;
+			$read  = in_array( $state, array( WPCPM_Mail_Templates::STATE_EDITED, WPCPM_Mail_Templates::STATE_CHANGED ), true ) || ( WPCPM_Mail_Templates::STATE_SHIPPED === $state && $saved );
 
-			if ( is_array( $email ) && ! in_array( $state, array( WPCPM_Mail_Templates::STATE_EDITED, WPCPM_Mail_Templates::STATE_CHANGED ), true ) ) {
+			if ( is_array( $email ) && ! $read ) {
 				return self::refuse(
 					'emails',
 					sprintf(
@@ -741,9 +762,9 @@ final class WPCPM_People_Guard {
 	 * `emails`' facts: the five fixed Enrollments emails, then the welcome of each track that holds a current
 	 * enrollment in the list view, and of each track a registration waiting to be made names (the switch's second step
 	 * makes those enrollments, waiting for a decision, so their welcome is asked before the switch begins, not first at
-	 * its seventh step), each with its catalog name and its state in Tools > Emails.
+	 * its seventh step), each with its catalog name, its state in Tools > Emails, and the time it was last saved there.
 	 *
-	 * @return array[] Each `id`, `label`, `state`.
+	 * @return array[] Each `id`, `label`, `state`, `saved`.
 	 */
 	private static function email_facts(): array {
 		$ids  = self::EMAILS;
@@ -771,6 +792,7 @@ final class WPCPM_People_Guard {
 				'id'    => $id,
 				'label' => (string) WPCPM_Mail_Catalog::label( $id ),
 				'state' => is_array( $state ) && isset( $state['state'] ) ? (string) $state['state'] : '',
+				'saved' => (int) WPCPM_Mail_Templates::saved_at( $id ),
 			);
 		}
 

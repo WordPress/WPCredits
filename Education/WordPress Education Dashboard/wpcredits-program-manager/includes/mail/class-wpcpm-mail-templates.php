@@ -77,6 +77,12 @@ final class WPCPM_Mail_Templates {
 	/** The option holding the Administrators' edits, not autoloaded. */
 	const OPTION = 'wpcpm_mail_templates';
 
+	/**
+	 * The option holding, for each email saved in Tools > Emails, the time it was last saved: the time alone, no user,
+	 * not autoloaded. A save whose words read as the shipped ones stores no edit, so this is the one trace it leaves.
+	 */
+	const OPT_SAVED = 'wpcpm_mail_saved';
+
 	/** The most characters a subject may have. */
 	const SUBJECT_MAX = 200;
 
@@ -847,6 +853,7 @@ final class WPCPM_Mail_Templates {
 	 * body as WordPress's cleaner keeps them, each line break one "\n", with who saved it, when, and
 	 * the fingerprint of the shipped text it was made from. A typing that reads as the shipped text
 	 * stores nothing, and drops any edit, so the email stays shipped text and goes on translating.
+	 * Either way the time of the save is recorded (`saved_at()`); a save refused records nothing.
 	 *
 	 * @param string      $id      The email's id.
 	 * @param string|null $subject The subject as posted, unslashed and not cleaned; null for a text
@@ -893,6 +900,7 @@ final class WPCPM_Mail_Templates {
 
 		if ( self::reads_as( $subject, $entry['subject'] ) && self::reads_as( $body, $entry['body'] ) ) {
 			self::write_edit( $id, null );
+			self::note_saved( $id );
 
 			return true;
 		}
@@ -907,8 +915,37 @@ final class WPCPM_Mail_Templates {
 				'shipped' => self::shipped_fingerprint( $id ),
 			)
 		);
+		self::note_saved( $id );
 
 		return true;
+	}
+
+	/**
+	 * When an email was last saved in Tools > Emails, whatever its words: with its shipped words a save stores no edit,
+	 * and this is how the switch's condition 10 (`WPCPM_People_Guard`) knows it was read and saved all the same.
+	 *
+	 * @param string $id The email's id.
+	 * @return int A Unix time; 0 when it was never saved, or not since this record began.
+	 */
+	public static function saved_at( $id ) {
+		$saved = get_option( self::OPT_SAVED, array() );
+
+		return is_array( $saved ) && isset( $saved[ (string) $id ] ) ? max( 0, (int) $saved[ (string) $id ] ) : 0;
+	}
+
+	/**
+	 * Record the time an email was saved, and leave every other email's as it was. The time alone: who saved an edit
+	 * is in the edit, and a save of the shipped words names nobody.
+	 *
+	 * @param string $id The email's id.
+	 */
+	private static function note_saved( $id ) {
+		$saved = get_option( self::OPT_SAVED, array() );
+		$saved = is_array( $saved ) ? $saved : array();
+
+		$saved[ (string) $id ] = time();
+
+		update_option( self::OPT_SAVED, $saved, false );
 	}
 
 	/**
@@ -957,8 +994,27 @@ final class WPCPM_Mail_Templates {
 		}
 
 		self::write_edit( (string) $id, null );
+		self::forget_saved( (string) $id );
 
 		return true;
+	}
+
+	/**
+	 * Forget the time an email was last saved, and leave every other email's as it was: after Restore the original the
+	 * words that go out were not saved by anyone, so the switch's condition 10 waits for a save of them.
+	 *
+	 * @param string $id The email's id.
+	 */
+	private static function forget_saved( $id ) {
+		$saved = get_option( self::OPT_SAVED, array() );
+
+		if ( ! is_array( $saved ) || ! isset( $saved[ $id ] ) ) {
+			return;
+		}
+
+		unset( $saved[ $id ] );
+
+		update_option( self::OPT_SAVED, $saved, false );
 	}
 
 	/**

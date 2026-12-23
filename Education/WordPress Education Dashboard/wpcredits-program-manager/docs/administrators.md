@@ -4580,7 +4580,7 @@ Editing an email:
 
 The buttons in the editor:
 
-- **Save** stores the subject and the body. Saving the shipped text unchanged stores nothing.
+- **Save** stores the subject and the body. Saving the shipped text unchanged stores no edit; the site only notes when it was saved.
 - **Send me a test** sends the email as saved, filled with example values, to your own address only. Its subject starts with the word Test in brackets. The Log marks it *Test*. Save your typing first, or nothing is sent.
 - A test carries no calendar file and no reply address. The real email adds them.
 - **Restore the original** appears once the email is edited. It asks first, then drops your edit.
@@ -6114,7 +6114,7 @@ A card with a home in wp-admin ends its body with a link there. On **The program
 | Queue | Where you decide it |
 |---|---|
 | **Institution applications**, **Collaboration Agreements**, **Requests from institutions** and the sponsor queues | On its card here |
-| **Students waiting to graduate** | Not on the site: you approve the quiz on Learn and set the graduation in Airtable |
+| **Students waiting to graduate** | Not on the site: you approve the quiz in Sensei grading on Learn and set the graduation in Airtable |
 | **Mentor applications** | **Review** opens `Mentors > Waiting for review` |
 | **Semester reports** | **Review** opens the report, where **Approve this report** is. **Draft now** makes a draft. |
 | **Sponsor reports** | **Open** opens a draft to finish. **Draft now** makes one. |

@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-16T12:17:17+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.119\n"
+"POT-Creation-Date: 2026-12-22T22:51:53+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.121\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -119,7 +119,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1370
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1372
 #: includes/modules/class-wpcpm-mentor-application.php:279
-#: includes/modules/class-wpcpm-people-privacy.php:5840
+#: includes/modules/class-wpcpm-people-privacy.php:6193
 msgid "Mentor applications"
 msgstr ""
 
@@ -1144,7 +1144,7 @@ msgstr ""
 
 #: includes/class-wpcpm-airtable.php:234
 #: includes/class-wpcpm-airtable.php:361
-#: includes/modules/class-wpcpm-people-fill.php:2858
+#: includes/modules/class-wpcpm-people-fill.php:2862
 msgid "No Airtable table was specified."
 msgstr ""
 
@@ -1515,7 +1515,7 @@ msgid "(in wp-admin)"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:57
-#: includes/mail/class-wpcpm-mail-templates.php:1185
+#: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-institution-student-view.php:887
 #: includes/modules/class-wpcpm-start-pages.php:256
 #: includes/modules/class-wpcpm-students-dashboard.php:122
@@ -1526,7 +1526,7 @@ msgid "Student Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:69
-#: includes/mail/class-wpcpm-mail-templates.php:1186
+#: includes/mail/class-wpcpm-mail-templates.php:1242
 #: includes/modules/class-wpcpm-mentors-dashboard.php:104
 #: includes/modules/class-wpcpm-mentors-dashboard.php:252
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1900
@@ -1535,7 +1535,7 @@ msgid "Mentor Report Card"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:88
-#: includes/mail/class-wpcpm-mail-templates.php:1187
+#: includes/mail/class-wpcpm-mail-templates.php:1243
 #: includes/modules/class-wpcpm-institutions-dashboard.php:186
 #: includes/modules/class-wpcpm-institutions-dashboard.php:373
 #: includes/modules/class-wpcpm-institutions-dashboard.php:2889
@@ -1544,14 +1544,14 @@ msgid "Institution Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:104
-#: includes/mail/class-wpcpm-mail-templates.php:1188
+#: includes/mail/class-wpcpm-mail-templates.php:1244
 #: includes/modules/class-wpcpm-sponsors-dashboard.php:167
 #: blocks/sponsor-dashboard/editor.js:48
 msgid "Sponsor Dashboard"
 msgstr ""
 
 #: includes/class-wpcpm-dashboards.php:119
-#: includes/mail/class-wpcpm-mail-templates.php:1189
+#: includes/mail/class-wpcpm-mail-templates.php:1245
 #: includes/modules/class-wpcpm-administrators-dashboard.php:177
 #: blocks/administrator-dashboard/editor.js:48
 msgid "Administrator Dashboard"
@@ -2029,7 +2029,7 @@ msgid "%s moved down."
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:75
-#: includes/mail/class-wpcpm-mail-templates.php:1185
+#: includes/mail/class-wpcpm-mail-templates.php:1241
 #: includes/modules/class-wpcpm-administrators-cards.php:2746
 #: includes/modules/class-wpcpm-administrators-dashboard.php:819
 #: includes/modules/class-wpcpm-administrators-dashboard.php:847
@@ -2040,10 +2040,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1070
 #: includes/modules/class-wpcpm-mentor-engagement-table.php:94
 #: includes/modules/class-wpcpm-mentors-table.php:96
-#: includes/modules/class-wpcpm-people-fill.php:3713
+#: includes/modules/class-wpcpm-people-fill.php:3718
 #: includes/modules/class-wpcpm-people-move-card.php:646
 #: includes/modules/class-wpcpm-people-move-card.php:826
-#: includes/modules/class-wpcpm-people-parity.php:1769
+#: includes/modules/class-wpcpm-people-parity.php:1978
 #: includes/modules/class-wpcpm-sponsor-offers.php:2781
 #: includes/modules/class-wpcpm-sponsor-report-files.php:729
 #: includes/modules/class-wpcpm-students-sync.php:894
@@ -2058,7 +2058,7 @@ msgid "Students"
 msgstr ""
 
 #: includes/class-wpcpm-notices.php:76
-#: includes/mail/class-wpcpm-mail-templates.php:1186
+#: includes/mail/class-wpcpm-mail-templates.php:1242
 #: includes/modules/class-wpcpm-administrators-cards.php:2755
 #: includes/modules/class-wpcpm-administrators-cards.php:3849
 #: includes/modules/class-wpcpm-administrators-dashboard.php:822
@@ -2068,10 +2068,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:380
 #: includes/modules/class-wpcpm-mentors-view.php:483
 #: includes/modules/class-wpcpm-mentors.php:108
-#: includes/modules/class-wpcpm-people-fill.php:3716
+#: includes/modules/class-wpcpm-people-fill.php:3721
 #: includes/modules/class-wpcpm-people-move-card.php:648
 #: includes/modules/class-wpcpm-people-move-card.php:829
-#: includes/modules/class-wpcpm-people-parity.php:1772
+#: includes/modules/class-wpcpm-people-parity.php:1981
 #: includes/modules/class-wpcpm-sponsor-offers.php:3041
 msgid "Mentors"
 msgstr ""
@@ -2102,7 +2102,7 @@ msgstr ""
 #: includes/class-wpcpm-notices.php:79
 #: includes/class-wpcpm-settings-choices.php:622
 #: includes/class-wpcpm-settings-screen.php:2479
-#: includes/mail/class-wpcpm-mail-templates.php:1189
+#: includes/mail/class-wpcpm-mail-templates.php:1245
 #: includes/modules/class-wpcpm-administrators.php:82
 #: includes/modules/class-wpcpm-mentor-engagement.php:328
 msgid "Administrators"
@@ -2352,9 +2352,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions-table.php:157
 #: includes/modules/class-wpcpm-mentor-records.php:1681
 #: includes/modules/class-wpcpm-people-privacy.php:3457
-#: includes/modules/class-wpcpm-people-privacy.php:4893
-#: includes/modules/class-wpcpm-people-privacy.php:5492
-#: includes/modules/class-wpcpm-people-privacy.php:5553
+#: includes/modules/class-wpcpm-people-privacy.php:5246
+#: includes/modules/class-wpcpm-people-privacy.php:5845
+#: includes/modules/class-wpcpm-people-privacy.php:5906
 #: includes/modules/class-wpcpm-sponsors-table.php:155
 #: includes/modules/class-wpcpm-sponsors.php:832
 #: includes/modules/class-wpcpm-sponsors.php:838
@@ -2599,7 +2599,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institutions.php:7205
 #: includes/modules/class-wpcpm-institutions.php:7289
 #: includes/modules/class-wpcpm-people-privacy.php:3463
-#: includes/modules/class-wpcpm-people-privacy.php:5497
+#: includes/modules/class-wpcpm-people-privacy.php:5850
 #: includes/modules/class-wpcpm-semester-report-screen.php:997
 #: includes/modules/class-wpcpm-student-interests-tab.php:504
 #: includes/modules/class-wpcpm-students-table.php:117
@@ -3974,8 +3974,8 @@ msgstr ""
 #: includes/class-wpcpm-settings-screen.php:2708
 #: includes/mail/class-wpcpm-mail-log-table.php:54
 #: includes/mail/class-wpcpm-mail-log.php:508
-#: includes/modules/class-wpcpm-people-privacy.php:4524
-#: includes/modules/class-wpcpm-people-privacy.php:5635
+#: includes/modules/class-wpcpm-people-privacy.php:4877
+#: includes/modules/class-wpcpm-people-privacy.php:5988
 #: includes/modules/class-wpcpm-sponsors.php:4914
 #: includes/modules/class-wpcpm-tutor-store.php:443
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:860
@@ -4092,7 +4092,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-student-interest-form.php:1157
 #: includes/modules/class-wpcpm-student-registration-form.php:1596
 #: includes/modules/class-wpcpm-student-registration-form.php:1668
-#: includes/modules/class-wpcpm-student-report-form.php:1660
+#: includes/modules/class-wpcpm-student-report-form.php:1698
 #: includes/tools/class-wpcpm-emails.php:664
 msgid "Required"
 msgstr ""
@@ -4212,7 +4212,7 @@ msgid "On since %s."
 msgstr ""
 
 #: includes/class-wpcpm-settings-screen.php:3090
-#: includes/modules/class-wpcpm-people-switch.php:2207
+#: includes/modules/class-wpcpm-people-switch.php:2214
 #: includes/modules/class-wpcpm-students-sync.php:729
 msgid "the switch"
 msgstr ""
@@ -4553,7 +4553,7 @@ msgstr ""
 #: includes/mail/class-wpcpm-mail-catalog.php:82
 #: includes/modules/class-wpcpm-enrollments.php:352
 #: includes/modules/class-wpcpm-people-move-card.php:647
-#: includes/modules/class-wpcpm-people-privacy.php:5829
+#: includes/modules/class-wpcpm-people-privacy.php:6182
 msgid "Enrollments"
 msgstr ""
 
@@ -5242,7 +5242,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:434
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1375
 #: includes/modules/class-wpcpm-people-move-card.php:365
-#: includes/modules/class-wpcpm-people-privacy.php:4029
+#: includes/modules/class-wpcpm-people-privacy.php:4362
 #: includes/modules/class-wpcpm-student-registration-form.php:668
 #: includes/modules/class-wpcpm-students-dashboard.php:1020
 #: includes/modules/class-wpcpm-students-dashboard.php:1300
@@ -5253,7 +5253,7 @@ msgstr ""
 
 #: includes/mail/class-wpcpm-mail-log-table.php:59
 #: includes/mail/class-wpcpm-mail-log.php:516
-#: includes/mail/class-wpcpm-mail-templates.php:816
+#: includes/mail/class-wpcpm-mail-templates.php:822
 #: includes/tools/class-wpcpm-emails.php:597
 msgid "Subject"
 msgstr ""
@@ -5309,32 +5309,32 @@ msgstr ""
 msgid "Not confirmed"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:769
+#: includes/mail/class-wpcpm-mail-templates.php:775
 msgid "Nothing was saved: the subject is empty."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:774
+#: includes/mail/class-wpcpm-mail-templates.php:780
 msgid "Nothing was saved: the signature and footer is empty."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:775
+#: includes/mail/class-wpcpm-mail-templates.php:781
 msgid "Nothing was saved: the body is empty."
 msgstr ""
 
 #. translators: %s: the placeholders the email needs, such as {set_password_link}.
-#: includes/mail/class-wpcpm-mail-templates.php:783
+#: includes/mail/class-wpcpm-mail-templates.php:789
 #, php-format
 msgid "Nothing was saved: this email needs %s."
 msgstr ""
 
 #. translators: 1 and 2: the placeholders of which the email needs one, such as {follow_ups} and {unassigned_follow_ups}.
-#: includes/mail/class-wpcpm-mail-templates.php:793
+#: includes/mail/class-wpcpm-mail-templates.php:799
 #, php-format
 msgid "Nothing was saved: this email needs %1$s or %2$s."
 msgstr ""
 
 #. translators: %s: the placeholders that go in the body alone, such as {set_password_link}.
-#: includes/mail/class-wpcpm-mail-templates.php:802
+#: includes/mail/class-wpcpm-mail-templates.php:808
 #, php-format
 msgid "Nothing was saved: %s goes in the body, never in the subject."
 msgid_plural "Nothing was saved: %s go in the body, never in the subject."
@@ -5342,58 +5342,58 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: the placeholders the email does not have, such as {student_nmae}.
-#: includes/mail/class-wpcpm-mail-templates.php:810
+#: includes/mail/class-wpcpm-mail-templates.php:816
 #, php-format
 msgid "Nothing was saved: %s is not a placeholder of this email."
 msgid_plural "Nothing was saved: %s are not placeholders of this email."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:820
-#: includes/mail/class-wpcpm-mail-templates.php:1101
+#: includes/mail/class-wpcpm-mail-templates.php:826
+#: includes/mail/class-wpcpm-mail-templates.php:1157
 #: includes/tools/class-wpcpm-emails.php:260
 #: includes/tools/class-wpcpm-emails.php:519
 #: includes/tools/class-wpcpm-emails.php:605
 msgid "Signature and footer"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:820
+#: includes/mail/class-wpcpm-mail-templates.php:826
 #: includes/tools/class-wpcpm-emails.php:605
 msgid "Body"
 msgstr ""
 
 #. translators: %s: the most characters a subject may have.
-#: includes/mail/class-wpcpm-mail-templates.php:826
+#: includes/mail/class-wpcpm-mail-templates.php:832
 #, php-format
 msgid "Nothing was saved: the subject is longer than %s characters."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:835
+#: includes/mail/class-wpcpm-mail-templates.php:841
 #, php-format
 msgid "Nothing was saved: the signature and footer is longer than %s characters."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:837
+#: includes/mail/class-wpcpm-mail-templates.php:843
 #, php-format
 msgid "Nothing was saved: the body is longer than %s characters."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:868
+#: includes/mail/class-wpcpm-mail-templates.php:875
 #: includes/tools/class-wpcpm-emails.php:854
 msgid "Nothing was saved: the site has no such email."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:923
+#: includes/mail/class-wpcpm-mail-templates.php:960
 msgid "Nothing was saved: this email was restored to the shipped text after you opened it. Your wording is still in the boxes: check it against the email as it is now, and save again."
 msgstr ""
 
 #. translators: 1: the display name of the Administrator who changed the email, 2: the date and time of the change.
-#: includes/mail/class-wpcpm-mail-templates.php:930
+#: includes/mail/class-wpcpm-mail-templates.php:967
 #, php-format
 msgid "Nothing was saved: %1$s changed this email at %2$s, after you opened it. Your wording is still in the boxes: check it against the email as it is now, and save again."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:931
+#: includes/mail/class-wpcpm-mail-templates.php:968
 #: includes/modules/class-wpcpm-enrollment-card.php:1302
 #: includes/modules/class-wpcpm-institution-panel.php:1552
 #: includes/modules/class-wpcpm-mentor-application-queue.php:606
@@ -5403,45 +5403,45 @@ msgid "An Administrator"
 msgstr ""
 
 #. translators: %s: the placeholders the edit uses, such as {topic}.
-#: includes/mail/class-wpcpm-mail-templates.php:1011
+#: includes/mail/class-wpcpm-mail-templates.php:1067
 #, php-format
 msgid "Edit set aside: it uses %s, which this email no longer has."
 msgstr ""
 
 #. translators: %s: the placeholders the email needs, such as {set_password_link}.
-#: includes/mail/class-wpcpm-mail-templates.php:1017
+#: includes/mail/class-wpcpm-mail-templates.php:1073
 #, php-format
 msgid "Edit set aside: it lacks %s, which this email needs."
 msgstr ""
 
 #. translators: 1 and 2: the placeholders of which the email needs one, such as {follow_ups} and {unassigned_follow_ups}.
-#: includes/mail/class-wpcpm-mail-templates.php:1024
+#: includes/mail/class-wpcpm-mail-templates.php:1080
 #, php-format
 msgid "Edit set aside: it lacks %1$s or %2$s, which this email needs."
 msgstr ""
 
 #. translators: %s: the placeholders that go in the body alone, such as {set_password_link}.
-#: includes/mail/class-wpcpm-mail-templates.php:1031
+#: includes/mail/class-wpcpm-mail-templates.php:1087
 #, php-format
 msgid "Edit set aside: its subject uses %s, which goes in the body."
 msgid_plural "Edit set aside: its subject uses %s, which go in the body."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1061
+#: includes/mail/class-wpcpm-mail-templates.php:1117
 msgid "Edited"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1063
+#: includes/mail/class-wpcpm-mail-templates.php:1119
 msgid "Edited, and the shipped text has changed since"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1068
+#: includes/mail/class-wpcpm-mail-templates.php:1124
 msgid "Shipped text"
 msgstr ""
 
 #. translators: The signature and footer every email of the plugin ends with, four lines. Keep {site_link}, {dashboard_link} and {program_contact} as they are: the site puts its own public address, the person's dashboard and the program's contact address in their place, and leaves out the line or the sentence that has nothing to say, reading a full stop followed by a space as the end of a sentence.
-#: includes/mail/class-wpcpm-mail-templates.php:1088
+#: includes/mail/class-wpcpm-mail-templates.php:1144
 msgid ""
 "WordPress Credits, WordPress Education\n"
 "{site_link}\n"
@@ -5449,11 +5449,11 @@ msgid ""
 "This email comes from the WordPress Credits program. Questions? Write to {program_contact}."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1104
+#: includes/mail/class-wpcpm-mail-templates.php:1160
 msgid "Added to the end of every email the plugin sends."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1122
+#: includes/mail/class-wpcpm-mail-templates.php:1178
 #: includes/mail/templates/calls.php:48
 #: includes/mail/templates/events.php:53
 #: includes/mail/templates/institutions.php:119
@@ -5468,58 +5468,58 @@ msgstr ""
 msgid "The site's name."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1129
+#: includes/mail/class-wpcpm-mail-templates.php:1185
 msgid "The site's public address, the same for everyone. Empty for an email that names it already, which leaves its line out."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1136
+#: includes/mail/class-wpcpm-mail-templates.php:1192
 msgid "The recipient's dashboard. Empty for somebody with no account, and for an email that names it already, which leaves its line out."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1144
+#: includes/mail/class-wpcpm-mail-templates.php:1200
 msgid "The address in Contact address in emails. Empty leaves its sentence out."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1187
+#: includes/mail/class-wpcpm-mail-templates.php:1243
 msgid "Institution members"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1188
+#: includes/mail/class-wpcpm-mail-templates.php:1244
 msgid "Sponsor members"
 msgstr ""
 
 #. translators: %s: site name.
-#: includes/mail/class-wpcpm-mail-templates.php:1385
+#: includes/mail/class-wpcpm-mail-templates.php:1441
 #, php-format
 msgid "[%s] The signature and footer"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1414
+#: includes/mail/class-wpcpm-mail-templates.php:1470
 msgid "This is how every email the plugin sends ends."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1424
+#: includes/mail/class-wpcpm-mail-templates.php:1480
 msgid "This test went to you, an Administrator, so the dashboard link below is the Administrator Dashboard."
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1427
+#: includes/mail/class-wpcpm-mail-templates.php:1483
 msgid "In everybody else's emails, that line links to their own page, unless the email names that page already:"
 msgstr ""
 
 #. translators: 1: a kind of person, such as Students, 2: the full name of their page, such as Student Report Card, 3: the page's address.
-#: includes/mail/class-wpcpm-mail-templates.php:1432
+#: includes/mail/class-wpcpm-mail-templates.php:1488
 #: includes/tools/class-wpcpm-emails.php:737
 #, php-format
 msgid "%1$s: %2$s, %3$s"
 msgstr ""
 
-#: includes/mail/class-wpcpm-mail-templates.php:1442
+#: includes/mail/class-wpcpm-mail-templates.php:1498
 #: includes/tools/class-wpcpm-emails.php:750
 msgid "Somebody with no account, such as an applicant, gets no dashboard link, and its line is left out."
 msgstr ""
 
 #. translators: %s: the email's subject.
-#: includes/mail/class-wpcpm-mail-templates.php:1463
+#: includes/mail/class-wpcpm-mail-templates.php:1519
 #, php-format
 msgid "[Test] %s"
 msgstr ""
@@ -9745,7 +9745,7 @@ msgid "Withdrawn"
 msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:3635
-#: includes/modules/class-wpcpm-people-privacy.php:4443
+#: includes/modules/class-wpcpm-people-privacy.php:4796
 msgid "Declined"
 msgstr ""
 
@@ -9910,7 +9910,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1026
 #: includes/modules/class-wpcpm-enrollments.php:3568
 #: includes/modules/class-wpcpm-people-privacy.php:3460
-#: includes/modules/class-wpcpm-people-privacy.php:5495
+#: includes/modules/class-wpcpm-people-privacy.php:5848
 #: includes/modules/class-wpcpm-students-view.php:362
 #: includes/modules/class-wpcpm-students-view.php:903
 #: includes/modules/class-wpcpm-students-view.php:1034
@@ -9926,8 +9926,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-roster-view.php:383
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1343
 #: includes/modules/class-wpcpm-people-privacy.php:3467
-#: includes/modules/class-wpcpm-people-privacy.php:5500
-#: includes/modules/class-wpcpm-people-privacy.php:5559
+#: includes/modules/class-wpcpm-people-privacy.php:5853
+#: includes/modules/class-wpcpm-people-privacy.php:5912
 #: includes/modules/class-wpcpm-students-view.php:1055
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:778
 msgid "Hours"
@@ -10103,11 +10103,11 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-cards.php:4668
 #: includes/modules/class-wpcpm-institutions.php:7207
 #: includes/modules/class-wpcpm-mentors-view.php:479
-#: includes/modules/class-wpcpm-people-privacy.php:4509
-#: includes/modules/class-wpcpm-people-privacy.php:5248
-#: includes/modules/class-wpcpm-people-privacy.php:5496
-#: includes/modules/class-wpcpm-people-privacy.php:5560
-#: includes/modules/class-wpcpm-people-privacy.php:5732
+#: includes/modules/class-wpcpm-people-privacy.php:4862
+#: includes/modules/class-wpcpm-people-privacy.php:5601
+#: includes/modules/class-wpcpm-people-privacy.php:5849
+#: includes/modules/class-wpcpm-people-privacy.php:5913
+#: includes/modules/class-wpcpm-people-privacy.php:6085
 #: includes/modules/class-wpcpm-sponsor-claims.php:577
 #: includes/modules/class-wpcpm-sponsor-offers.php:3219
 #: includes/modules/class-wpcpm-sponsor-usage.php:81
@@ -10662,9 +10662,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-administrators-table.php:169
 #: includes/modules/class-wpcpm-mentor-application-form.php:1360
 #: includes/modules/class-wpcpm-mentor-card.php:1226
-#: includes/modules/class-wpcpm-people-privacy.php:4478
+#: includes/modules/class-wpcpm-people-privacy.php:4831
 #: includes/modules/class-wpcpm-student-feedback.php:176
-#: includes/modules/class-wpcpm-student-report-form.php:2080
+#: includes/modules/class-wpcpm-student-report-form.php:2118
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:1089
 msgid "Yes"
 msgstr ""
@@ -10858,8 +10858,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-group-sessions.php:2130
 #: includes/modules/class-wpcpm-group-sessions.php:2201
 #: includes/modules/class-wpcpm-mentor-availability.php:825
-#: includes/modules/class-wpcpm-student-report-form.php:813
-#: includes/modules/class-wpcpm-student-report-form.php:1456
+#: includes/modules/class-wpcpm-student-report-form.php:851
+#: includes/modules/class-wpcpm-student-report-form.php:1494
 msgid "Saving…"
 msgstr ""
 
@@ -10900,7 +10900,7 @@ msgid "Nothing booked yet. Set your availability beside this and your students c
 msgstr ""
 
 #: includes/modules/class-wpcpm-call-calendar.php:886
-#: includes/modules/class-wpcpm-people-privacy.php:5237
+#: includes/modules/class-wpcpm-people-privacy.php:5590
 msgid "Group session"
 msgstr ""
 
@@ -11391,7 +11391,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-view.php:773
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1359
 #: includes/modules/class-wpcpm-people-privacy.php:3464
-#: includes/modules/class-wpcpm-people-privacy.php:5501
+#: includes/modules/class-wpcpm-people-privacy.php:5854
 #: includes/modules/class-wpcpm-students-dashboard.php:1005
 msgid "Tutor"
 msgstr ""
@@ -11410,7 +11410,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-import-form.php:503
 #: includes/modules/class-wpcpm-institution-student-form.php:253
 #: includes/modules/class-wpcpm-people-privacy.php:3465
-#: includes/modules/class-wpcpm-people-privacy.php:5498
+#: includes/modules/class-wpcpm-people-privacy.php:5851
 #: includes/modules/class-wpcpm-students-view.php:366
 msgid "Start date"
 msgstr ""
@@ -11423,7 +11423,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-import-form.php:504
 #: includes/modules/class-wpcpm-institution-student-form.php:254
 #: includes/modules/class-wpcpm-people-privacy.php:3466
-#: includes/modules/class-wpcpm-people-privacy.php:5499
+#: includes/modules/class-wpcpm-people-privacy.php:5852
 #: includes/modules/class-wpcpm-students-view.php:367
 msgid "End date"
 msgstr ""
@@ -11448,7 +11448,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:557
 #: includes/modules/class-wpcpm-enrollment-card.php:1072
-#: includes/modules/class-wpcpm-people-privacy.php:5529
+#: includes/modules/class-wpcpm-people-privacy.php:5882
 msgid "Graduation date"
 msgstr ""
 
@@ -11457,9 +11457,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollments.php:3570
 #: includes/modules/class-wpcpm-institution-students.php:724
 #: includes/modules/class-wpcpm-people-privacy.php:3462
-#: includes/modules/class-wpcpm-people-privacy.php:4248
-#: includes/modules/class-wpcpm-people-privacy.php:4249
-#: includes/modules/class-wpcpm-people-privacy.php:5526
+#: includes/modules/class-wpcpm-people-privacy.php:4601
+#: includes/modules/class-wpcpm-people-privacy.php:4602
+#: includes/modules/class-wpcpm-people-privacy.php:5879
 msgid "Reason"
 msgstr ""
 
@@ -11611,11 +11611,11 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks-view.php:649
 #: includes/modules/class-wpcpm-mentor-application-queue.php:1331
 #: includes/modules/class-wpcpm-mentor-card.php:1717
-#: includes/modules/class-wpcpm-people-privacy.php:4247
-#: includes/modules/class-wpcpm-people-privacy.php:4526
-#: includes/modules/class-wpcpm-people-privacy.php:5229
-#: includes/modules/class-wpcpm-people-privacy.php:5602
-#: includes/modules/class-wpcpm-people-privacy.php:5637
+#: includes/modules/class-wpcpm-people-privacy.php:4600
+#: includes/modules/class-wpcpm-people-privacy.php:4879
+#: includes/modules/class-wpcpm-people-privacy.php:5582
+#: includes/modules/class-wpcpm-people-privacy.php:5955
+#: includes/modules/class-wpcpm-people-privacy.php:5990
 #: includes/modules/class-wpcpm-student-questions.php:243
 msgid "Note"
 msgstr ""
@@ -11733,9 +11733,9 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:1401
 #: includes/modules/class-wpcpm-enrollment-card.php:1525
 #: includes/modules/class-wpcpm-enrollments.php:3583
-#: includes/modules/class-wpcpm-people-fill.php:3715
+#: includes/modules/class-wpcpm-people-fill.php:3720
 #: includes/modules/class-wpcpm-people-move-card.php:828
-#: includes/modules/class-wpcpm-people-parity.php:1771
+#: includes/modules/class-wpcpm-people-parity.php:1980
 #: includes/modules/class-wpcpm-people-privacy.php:3475
 #: includes/modules/class-wpcpm-students-sync.php:896
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:35
@@ -11762,7 +11762,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-history.php:342
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2103
 #: includes/modules/class-wpcpm-mentor-card.php:1076
-#: includes/modules/class-wpcpm-people-privacy.php:5831
+#: includes/modules/class-wpcpm-people-privacy.php:6184
 #: includes/tools/class-wpcpm-track-builder-screen.php:120
 #: includes/tools/class-wpcpm-track-builder-screen.php:816
 msgid "History"
@@ -11905,17 +11905,17 @@ msgid "The mentor has been emailed."
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:2434
-#: includes/modules/class-wpcpm-people-parity.php:1621
+#: includes/modules/class-wpcpm-people-parity.php:1830
 msgid "the track"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:2435
-#: includes/modules/class-wpcpm-people-parity.php:1622
+#: includes/modules/class-wpcpm-people-parity.php:1831
 msgid "the start date"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:2436
-#: includes/modules/class-wpcpm-people-parity.php:1626
+#: includes/modules/class-wpcpm-people-parity.php:1835
 msgid "the mentor"
 msgstr ""
 
@@ -12220,7 +12220,7 @@ msgid "Dropped out"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-states.php:182
-#: includes/modules/class-wpcpm-people-privacy.php:4441
+#: includes/modules/class-wpcpm-people-privacy.php:4794
 #: includes/modules/class-wpcpm-student-interests-tab.php:75
 #: includes/modules/class-wpcpm-student-registrations-tab.php:102
 #: includes/modules/class-wpcpm-student-registrations-tab.php:664
@@ -12235,7 +12235,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollments.php:2334
 #: includes/modules/class-wpcpm-mentor-records.php:1789
 #: includes/modules/class-wpcpm-people-fill.php:1169
-#: includes/modules/class-wpcpm-people-fill.php:3911
+#: includes/modules/class-wpcpm-people-fill.php:3925
 #: includes/modules/class-wpcpm-student-graduation.php:834
 msgid "That change is not yours to make."
 msgstr ""
@@ -12334,7 +12334,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollments.php:1683
 #: includes/modules/class-wpcpm-people-fill.php:1210
-#: includes/modules/class-wpcpm-people-fill.php:3927
+#: includes/modules/class-wpcpm-people-fill.php:3941
 msgid "Removed from the site's record."
 msgstr ""
 
@@ -12403,10 +12403,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1332
 #: includes/modules/class-wpcpm-mentor-records.php:1682
 #: includes/modules/class-wpcpm-people-privacy.php:3458
-#: includes/modules/class-wpcpm-people-privacy.php:4894
-#: includes/modules/class-wpcpm-people-privacy.php:5493
-#: includes/modules/class-wpcpm-people-privacy.php:5554
-#: includes/modules/class-wpcpm-people-privacy.php:5583
+#: includes/modules/class-wpcpm-people-privacy.php:5247
+#: includes/modules/class-wpcpm-people-privacy.php:5846
+#: includes/modules/class-wpcpm-people-privacy.php:5907
+#: includes/modules/class-wpcpm-people-privacy.php:5936
 #: includes/modules/class-wpcpm-sponsors.php:3246
 #: includes/tools/class-wpcpm-track-editor-screen.php:131
 msgid "Email address"
@@ -12415,7 +12415,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollments.php:3567
 #: includes/modules/class-wpcpm-institution-roster-view.php:1774
 #: includes/modules/class-wpcpm-people-privacy.php:3459
-#: includes/modules/class-wpcpm-people-privacy.php:5494
+#: includes/modules/class-wpcpm-people-privacy.php:5847
 msgid "WordPress.org username"
 msgstr ""
 
@@ -12465,8 +12465,8 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-talks.php:543
 #: includes/modules/class-wpcpm-mentor-records.php:1691
 #: includes/modules/class-wpcpm-people-privacy.php:3476
-#: includes/modules/class-wpcpm-people-privacy.php:5528
-#: includes/modules/class-wpcpm-people-privacy.php:5569
+#: includes/modules/class-wpcpm-people-privacy.php:5881
+#: includes/modules/class-wpcpm-people-privacy.php:5922
 msgid "Help desk link"
 msgstr ""
 
@@ -12510,30 +12510,30 @@ msgstr ""
 msgid "Post-graduation snapshots"
 msgstr ""
 
-#: includes/modules/class-wpcpm-grad-snapshots.php:417
+#: includes/modules/class-wpcpm-grad-snapshots.php:427
 msgid "A snapshot could not be deleted just now. Run the erasure again."
 msgstr ""
 
 #. translators: %s: the name of a field of the request.
-#: includes/modules/class-wpcpm-grad-snapshots.php:511
-#: includes/modules/class-wpcpm-grad-snapshots.php:947
+#: includes/modules/class-wpcpm-grad-snapshots.php:521
+#: includes/modules/class-wpcpm-grad-snapshots.php:985
 #, php-format
 msgid "The snapshot has a field this site does not keep: %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-grad-snapshots.php:521
+#: includes/modules/class-wpcpm-grad-snapshots.php:531
 msgid "The snapshot needs a WordPress.org username."
 msgstr ""
 
-#: includes/modules/class-wpcpm-grad-snapshots.php:556
+#: includes/modules/class-wpcpm-grad-snapshots.php:566
 msgid "A count must be a whole number of 0 or more."
 msgstr ""
 
-#: includes/modules/class-wpcpm-grad-snapshots.php:936
+#: includes/modules/class-wpcpm-grad-snapshots.php:974
 msgid "Give the snapshot's date as YYYY-MM-DD."
 msgstr ""
 
-#: includes/modules/class-wpcpm-grad-snapshots.php:956
+#: includes/modules/class-wpcpm-grad-snapshots.php:994
 msgid "The snapshot could not be written. Try again in a while."
 msgstr ""
 
@@ -13054,7 +13054,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-card.php:1499
 #: includes/modules/class-wpcpm-mentor-records.php:1684
 #: includes/modules/class-wpcpm-mentors-view.php:464
-#: includes/modules/class-wpcpm-people-privacy.php:5556
+#: includes/modules/class-wpcpm-people-privacy.php:5909
 #: includes/modules/class-wpcpm-student-interest-form.php:427
 #: includes/modules/class-wpcpm-student-interest.php:961
 msgid "Country"
@@ -13395,7 +13395,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1842
 #: includes/modules/class-wpcpm-student-interest-form.php:1320
 #: includes/modules/class-wpcpm-student-registration-form.php:1868
-#: includes/modules/class-wpcpm-student-report-form.php:3102
+#: includes/modules/class-wpcpm-student-report-form.php:3172
 msgid "That does not look like an email address."
 msgstr ""
 
@@ -13431,7 +13431,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-application.php:1885
 #: includes/modules/class-wpcpm-student-interest-form.php:1326
 #: includes/modules/class-wpcpm-student-registration-form.php:1881
-#: includes/modules/class-wpcpm-student-report-form.php:3114
+#: includes/modules/class-wpcpm-student-report-form.php:3184
 msgid "That answer could not be read. Write it again."
 msgstr ""
 
@@ -14126,7 +14126,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-student-form.php:255
 #: includes/modules/class-wpcpm-institution-student-view.php:769
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1355
-#: includes/modules/class-wpcpm-people-privacy.php:4896
+#: includes/modules/class-wpcpm-people-privacy.php:5249
 #: includes/modules/class-wpcpm-students-dashboard.php:1001
 msgid "Field of study"
 msgstr ""
@@ -14516,7 +14516,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institution-import-form.php:872
 #: includes/modules/class-wpcpm-institution-request.php:2270
-#: includes/modules/class-wpcpm-people-privacy.php:4892
+#: includes/modules/class-wpcpm-people-privacy.php:5245
 msgid "Line"
 msgstr ""
 
@@ -16046,7 +16046,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-institution-people.php:520
 #: includes/modules/class-wpcpm-institution-tutors.php:640
 #: includes/modules/class-wpcpm-sponsors.php:3222
-#: includes/modules/class-wpcpm-student-report-form.php:2048
+#: includes/modules/class-wpcpm-student-report-form.php:2086
 #: includes/tools/class-wpcpm-track-editor-screen.php:817
 msgid "Remove"
 msgstr ""
@@ -17701,7 +17701,7 @@ msgid "Add the lead"
 msgstr ""
 
 #: includes/modules/class-wpcpm-institution-talks-view.php:689
-#: includes/modules/class-wpcpm-people-privacy.php:4890
+#: includes/modules/class-wpcpm-people-privacy.php:5243
 msgid "School"
 msgstr ""
 
@@ -18597,7 +18597,7 @@ msgid "Schools by stage: %s."
 msgstr ""
 
 #: includes/modules/class-wpcpm-institutions-move.php:692
-#: includes/modules/class-wpcpm-people-fill.php:3802
+#: includes/modules/class-wpcpm-people-fill.php:3816
 #: includes/modules/class-wpcpm-people-move.php:1681
 msgid "none"
 msgstr ""
@@ -19303,7 +19303,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:406
 #: includes/modules/class-wpcpm-mentors-view.php:497
 #: includes/modules/class-wpcpm-people-move-card.php:642
-#: includes/modules/class-wpcpm-people-privacy.php:5546
+#: includes/modules/class-wpcpm-people-privacy.php:5899
 #: includes/modules/class-wpcpm-sponsors-table.php:629
 msgid "Active"
 msgstr ""
@@ -21010,7 +21010,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-institutions.php:7081
 #: includes/modules/class-wpcpm-institutions.php:7968
-#: includes/modules/class-wpcpm-people-parity.php:2063
+#: includes/modules/class-wpcpm-people-parity.php:2272
 #: includes/tools/class-wpcpm-mentor-checker.php:723
 msgid "(empty)"
 msgstr ""
@@ -21716,7 +21716,7 @@ msgid "Anything else you'd like us to know?"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-form.php:534
-#: includes/modules/class-wpcpm-people-privacy.php:5768
+#: includes/modules/class-wpcpm-people-privacy.php:6121
 #: includes/modules/class-wpcpm-student-interest.php:1088
 msgid "Privacy policy"
 msgstr ""
@@ -21794,7 +21794,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:1361
 #: includes/modules/class-wpcpm-mentor-card.php:1226
 #: includes/modules/class-wpcpm-student-feedback.php:180
-#: includes/modules/class-wpcpm-student-report-form.php:2080
+#: includes/modules/class-wpcpm-student-report-form.php:2118
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:1089
 msgid "No"
 msgstr ""
@@ -21850,36 +21850,36 @@ msgid "Choose the institution you teach at."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:188
-#: includes/modules/class-wpcpm-people-privacy.php:4429
-#: includes/modules/class-wpcpm-people-privacy.php:5718
+#: includes/modules/class-wpcpm-people-privacy.php:4782
+#: includes/modules/class-wpcpm-people-privacy.php:6071
 #: includes/modules/class-wpcpm-student-questions.php:221
 #: includes/tools/class-wpcpm-mentor-checker.php:682
 msgid "Waiting"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:192
-#: includes/modules/class-wpcpm-people-privacy.php:4431
+#: includes/modules/class-wpcpm-people-privacy.php:4784
 msgid "Asked for more information"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:196
 #: includes/modules/class-wpcpm-mentor-application-queue.php:2236
-#: includes/modules/class-wpcpm-people-privacy.php:4433
+#: includes/modules/class-wpcpm-people-privacy.php:4786
 msgid "Second opinion"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:200
-#: includes/modules/class-wpcpm-people-privacy.php:4435
+#: includes/modules/class-wpcpm-people-privacy.php:4788
 msgid "Selected (course pending)"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:204
-#: includes/modules/class-wpcpm-people-privacy.php:4437
+#: includes/modules/class-wpcpm-people-privacy.php:4790
 msgid "Activated"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-application-queue.php:208
-#: includes/modules/class-wpcpm-people-privacy.php:4439
+#: includes/modules/class-wpcpm-people-privacy.php:4792
 msgid "Lapsed"
 msgstr ""
 
@@ -23055,21 +23055,21 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentors-view.php:407
 #: includes/modules/class-wpcpm-mentors-view.php:497
 #: includes/modules/class-wpcpm-people-move-card.php:643
-#: includes/modules/class-wpcpm-people-privacy.php:5547
+#: includes/modules/class-wpcpm-people-privacy.php:5900
 msgid "Inactive"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-card.php:1334
 #: includes/modules/class-wpcpm-mentor-card.php:1416
 #: includes/modules/class-wpcpm-mentor-records.php:1685
-#: includes/modules/class-wpcpm-people-privacy.php:5557
+#: includes/modules/class-wpcpm-people-privacy.php:5910
 msgid "Languages"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-card.php:1335
 #: includes/modules/class-wpcpm-mentor-card.php:1417
 #: includes/modules/class-wpcpm-mentor-records.php:1686
-#: includes/modules/class-wpcpm-people-privacy.php:5558
+#: includes/modules/class-wpcpm-people-privacy.php:5911
 msgid "Expertise"
 msgstr ""
 
@@ -23471,7 +23471,7 @@ msgid "Mentor records"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-records.php:225
-#: includes/modules/class-wpcpm-people-privacy.php:5832
+#: includes/modules/class-wpcpm-people-privacy.php:6185
 msgid "Mentor record"
 msgstr ""
 
@@ -23514,8 +23514,8 @@ msgid "This mentor key is already in use."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentor-records.php:1683
-#: includes/modules/class-wpcpm-people-privacy.php:4895
-#: includes/modules/class-wpcpm-people-privacy.php:5555
+#: includes/modules/class-wpcpm-people-privacy.php:5248
+#: includes/modules/class-wpcpm-people-privacy.php:5908
 #: includes/modules/class-wpcpm-sponsor-mentors.php:515
 #: includes/modules/class-wpcpm-sponsor-report-files.php:729
 msgid "WordPress.org profile"
@@ -23716,7 +23716,7 @@ msgid "Slack"
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1411
-#: includes/modules/class-wpcpm-people-privacy.php:5527
+#: includes/modules/class-wpcpm-people-privacy.php:5880
 msgid "Accessibility needs"
 msgstr ""
 
@@ -23738,9 +23738,9 @@ msgid "This one needs JavaScript: the report is fetched when you open it, so tha
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors-dashboard.php:1548
-#: includes/modules/class-wpcpm-people-fill.php:3714
+#: includes/modules/class-wpcpm-people-fill.php:3719
 #: includes/modules/class-wpcpm-people-move-card.php:827
-#: includes/modules/class-wpcpm-people-parity.php:1770
+#: includes/modules/class-wpcpm-people-parity.php:1979
 #: includes/modules/class-wpcpm-students-sync.php:895
 #: includes/tools/class-wpcpm-duplicate-finder-screen.php:34
 #: includes/tools/class-wpcpm-track-builder-screen.php:614
@@ -24207,7 +24207,7 @@ msgid "No mentor has an account on the site yet."
 msgstr ""
 
 #: includes/modules/class-wpcpm-mentors.php:894
-#: includes/modules/class-wpcpm-people-owed.php:92
+#: includes/modules/class-wpcpm-people-owed.php:94
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:139
 #: includes/modules/class-wpcpm-sponsor-offers.php:2784
 #: includes/modules/class-wpcpm-sponsor-offers.php:3079
@@ -24343,7 +24343,7 @@ msgid "When (UTC)"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-changes.php:124
-#: includes/modules/class-wpcpm-people-privacy.php:5237
+#: includes/modules/class-wpcpm-people-privacy.php:5590
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:130
 #: includes/modules/class-wpcpm-sponsor-offer-review.php:133
 #: includes/modules/class-wpcpm-sponsor-offers.php:3008
@@ -24382,14 +24382,14 @@ msgid "Give the time to list from, in UTC: --since=\"2026-12-28 02:00\"."
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-fill.php:1163
-#: includes/modules/class-wpcpm-people-fill.php:3886
+#: includes/modules/class-wpcpm-people-fill.php:3900
 msgid "Nothing on the site has that key."
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-fill.php:1175
-#: includes/modules/class-wpcpm-people-fill.php:2653
-#: includes/modules/class-wpcpm-people-fill.php:3111
-#: includes/modules/class-wpcpm-people-fill.php:3246
+#: includes/modules/class-wpcpm-people-fill.php:2655
+#: includes/modules/class-wpcpm-people-fill.php:3116
+#: includes/modules/class-wpcpm-people-fill.php:3251
 msgid "A fill is running. Wait until it finishes, then run the command again."
 msgstr ""
 
@@ -24399,84 +24399,84 @@ msgstr ""
 msgid "The fill read %s short, so nothing was written and nothing was marked gone. The next fill reads it again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:2669
+#: includes/modules/class-wpcpm-people-fill.php:2671
 msgid "The fill named no group, so nothing was filled."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:2713
+#: includes/modules/class-wpcpm-people-fill.php:2717
 msgid "The report of differences could not be built."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:2984
-#: includes/modules/class-wpcpm-people-fill.php:3145
-#: includes/modules/class-wpcpm-people-fill.php:3192
+#: includes/modules/class-wpcpm-people-fill.php:2988
+#: includes/modules/class-wpcpm-people-fill.php:3150
+#: includes/modules/class-wpcpm-people-fill.php:3197
 msgid "The fill stopped on a site error."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3093
+#: includes/modules/class-wpcpm-people-fill.php:3098
 msgid "Give the key of the record to remove: --remove=<key>."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3100
+#: includes/modules/class-wpcpm-people-fill.php:3105
 msgid "Airtable is not configured."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3401
-#: includes/modules/class-wpcpm-people-fill.php:4522
-#: includes/modules/class-wpcpm-people-fill.php:4567
-#: includes/modules/class-wpcpm-people-fill.php:4619
-#: includes/modules/class-wpcpm-people-fill.php:4635
+#: includes/modules/class-wpcpm-people-fill.php:3406
+#: includes/modules/class-wpcpm-people-fill.php:4536
+#: includes/modules/class-wpcpm-people-fill.php:4581
+#: includes/modules/class-wpcpm-people-fill.php:4633
+#: includes/modules/class-wpcpm-people-fill.php:4649
 msgid "A fill was running."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3415
-#: includes/modules/class-wpcpm-people-fill.php:4148
-#: includes/modules/class-wpcpm-people-fill.php:4205
+#: includes/modules/class-wpcpm-people-fill.php:3420
+#: includes/modules/class-wpcpm-people-fill.php:4162
+#: includes/modules/class-wpcpm-people-fill.php:4219
 msgid "The certificate code columns could not be read from Airtable, so nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3485
+#: includes/modules/class-wpcpm-people-fill.php:3490
 #: includes/modules/class-wpcpm-people-move.php:3586
 msgid "The list of stored files is busy. Wait until it finishes, then run the command again."
 msgstr ""
 
 #. translators: %s: how long ago, such as "45 mins".
-#: includes/modules/class-wpcpm-people-fill.php:3765
+#: includes/modules/class-wpcpm-people-fill.php:3779
 #, php-format
 msgid "The students sync last finished %s ago: a change made since then shows as a difference."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3766
+#: includes/modules/class-wpcpm-people-fill.php:3780
 msgid "The students sync has not finished a run on this site."
 msgstr ""
 
 #. translators: %s: how long ago, such as "45 mins".
-#: includes/modules/class-wpcpm-people-fill.php:3771
+#: includes/modules/class-wpcpm-people-fill.php:3785
 #, php-format
 msgid "The mentors sync last finished %s ago: a change made since then shows as a difference."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3772
+#: includes/modules/class-wpcpm-people-fill.php:3786
 msgid "The mentors sync has not finished a run on this site."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3828
+#: includes/modules/class-wpcpm-people-fill.php:3842
 msgid "The fill of the site's record of students and mentors is complete."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3830
+#: includes/modules/class-wpcpm-people-fill.php:3844
 msgid "The fill did not complete."
 msgstr ""
 
 #. translators: 1: an Airtable table's name, 2: how many of its rows were read.
-#: includes/modules/class-wpcpm-people-fill.php:3835
+#: includes/modules/class-wpcpm-people-fill.php:3849
 #, php-format
 msgid "Rows read from %1$s: %2$d"
 msgstr ""
 
 #. translators: %d: how many seconds the fill took.
-#: includes/modules/class-wpcpm-people-fill.php:3842
-#: includes/modules/class-wpcpm-people-fill.php:3862
+#: includes/modules/class-wpcpm-people-fill.php:3856
+#: includes/modules/class-wpcpm-people-fill.php:3876
 #, php-format
 msgid "Time taken: %d second"
 msgid_plural "Time taken: %d seconds"
@@ -24484,225 +24484,225 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many persons the fill planned.
-#: includes/modules/class-wpcpm-people-fill.php:3848
+#: includes/modules/class-wpcpm-people-fill.php:3862
 #, php-format
 msgid "Persons: %d"
 msgstr ""
 
 #. translators: %s: each state and how many enrollments are in it, joined by commas.
-#: includes/modules/class-wpcpm-people-fill.php:3850
+#: includes/modules/class-wpcpm-people-fill.php:3864
 #, php-format
 msgid "Enrollments by state: %s"
 msgstr ""
 
 #. translators: %s: each state and how many mentor records are in it, joined by commas.
-#: includes/modules/class-wpcpm-people-fill.php:3852
+#: includes/modules/class-wpcpm-people-fill.php:3866
 #, php-format
 msgid "Mentor records by state: %s"
 msgstr ""
 
 #. translators: 1: how many records were written, 2: how many were unchanged.
-#: includes/modules/class-wpcpm-people-fill.php:3854
+#: includes/modules/class-wpcpm-people-fill.php:3868
 #, php-format
 msgid "Written: %1$d, unchanged: %2$d"
 msgstr ""
 
 #. translators: 1: how many rows block the move, 2: how many rows are good to know.
-#: includes/modules/class-wpcpm-people-fill.php:3856
+#: includes/modules/class-wpcpm-people-fill.php:3870
 #, php-format
 msgid "Rows that block the move: %1$d, good to know: %2$d"
 msgstr ""
 
 #. translators: 1: how many files are listed, 2: how many of them are stored.
-#: includes/modules/class-wpcpm-people-fill.php:3858
+#: includes/modules/class-wpcpm-people-fill.php:3872
 #, php-format
 msgid "Files listed: %1$d, stored: %2$d"
 msgstr ""
 
 #. translators: 1: how many certificate codes were sealed, 2: how many were held.
-#: includes/modules/class-wpcpm-people-fill.php:3860
+#: includes/modules/class-wpcpm-people-fill.php:3874
 #, php-format
 msgid "Certificate codes sealed: %1$d, held: %2$d"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3891
+#: includes/modules/class-wpcpm-people-fill.php:3905
 msgid "That record is already removed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3903
+#: includes/modules/class-wpcpm-people-fill.php:3917
 msgid "Nothing was removed. Run the command again with --yes to remove it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3904
+#: includes/modules/class-wpcpm-people-fill.php:3918
 msgid "A mentor record would be removed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3904
+#: includes/modules/class-wpcpm-people-fill.php:3918
 msgid "An enrollment would be removed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3915
+#: includes/modules/class-wpcpm-people-fill.php:3929
 msgid "That account may not remove a record."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3928
+#: includes/modules/class-wpcpm-people-fill.php:3942
 msgid "The mentor record was removed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:3928
+#: includes/modules/class-wpcpm-people-fill.php:3942
 msgid "The enrollment was removed."
 msgstr ""
 
 #. translators: %s: the certificate code columns no longer found, joined by commas.
-#: includes/modules/class-wpcpm-people-fill.php:4211
+#: includes/modules/class-wpcpm-people-fill.php:4225
 #, php-format
 msgid "A certificate code column read before is no longer in Airtable (%s), so nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:4452
-#: includes/modules/class-wpcpm-people-fill.php:4578
+#: includes/modules/class-wpcpm-people-fill.php:4466
+#: includes/modules/class-wpcpm-people-fill.php:4592
 msgid "A newer fill wrote the record, so this one stopped."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:4802
+#: includes/modules/class-wpcpm-people-fill.php:4816
 msgid "The certificate codes could not be sealed, so nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:4967
+#: includes/modules/class-wpcpm-people-fill.php:4981
 msgid "The names of the linked rows could not be read from Airtable, so nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:4976
+#: includes/modules/class-wpcpm-people-fill.php:4990
 msgid "The plan could not be kept between two steps."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7630
+#: includes/modules/class-wpcpm-people-fill.php:7687
 msgid "These rows of one address cannot be told apart. Fill in each Students row's \"Students Reports\" link to its own report row, or correct the status or the start date of the wrong row."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7631
+#: includes/modules/class-wpcpm-people-fill.php:7688
 msgid "The account of this address is a mentor's, a school member's, or holds another role. Give the student's rows an address of their own."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7632
+#: includes/modules/class-wpcpm-people-fill.php:7689
 msgid "Two accounts look like one person: the same WordPress.org username, or the same name at one school. Each stays held by its own address; check whether they are one student."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7633
+#: includes/modules/class-wpcpm-people-fill.php:7690
 msgid "Two accounts carry this row's record ID. The enrollment was placed on the older one; check which account is the student's."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7634
+#: includes/modules/class-wpcpm-people-fill.php:7691
 msgid "The two rows of this pair are stamped to different accounts. The enrollment was placed on the report row's account; check which account is the student's."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7635
+#: includes/modules/class-wpcpm-people-fill.php:7692
 msgid "The rows of this address give two different WordPress.org usernames. The enrollment was placed by the address; correct the wrong username in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7636
+#: includes/modules/class-wpcpm-people-fill.php:7693
 msgid "This address is on several student rows. Each row is its own enrollment, in start order."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7637
+#: includes/modules/class-wpcpm-people-fill.php:7694
 msgid "This person holds two current enrollments, so neither was placed. Give the one that ended a closed status in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7638
+#: includes/modules/class-wpcpm-people-fill.php:7695
 msgid "This address took one track twice. The closed enrollment is kept as a past take beside the current one."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7639
+#: includes/modules/class-wpcpm-people-fill.php:7696
 msgid "The Students row and the Students Reports row give different statuses. The Students Reports status was used, or the Students row's Pending graduation."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7640
+#: includes/modules/class-wpcpm-people-fill.php:7697
 msgid "The Students row still says Pending graduation, but the report row says the student graduated. The report row's status was used."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7641
+#: includes/modules/class-wpcpm-people-fill.php:7698
 msgid "This row has no address and no account, so the enrollment cannot be held for anyone. Add the student's address in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7642
+#: includes/modules/class-wpcpm-people-fill.php:7699
 msgid "This closed row has no address and no account. It is kept, held for no one."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7643
+#: includes/modules/class-wpcpm-people-fill.php:7700
 msgid "One row of this pair says the student is current and the other says closed. The enrollment was placed with the status that governs; correct the wrong row in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7644
+#: includes/modules/class-wpcpm-people-fill.php:7701
 msgid "No state holds this row's status, so the row was not placed. Give it one of the program's statuses in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7645
+#: includes/modules/class-wpcpm-people-fill.php:7702
 msgid "The Students row's \"Students Reports\" link names a row that no longer exists. The link was left out; correct it in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7646
+#: includes/modules/class-wpcpm-people-fill.php:7703
 msgid "This row holds a certificate code in more than one column. The record keeps one; clear the other in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7647
+#: includes/modules/class-wpcpm-people-fill.php:7704
 msgid "The row's school link names an institution that no longer exists. The school was left empty; correct the link in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7648
+#: includes/modules/class-wpcpm-people-fill.php:7705
 msgid "The Students row's \"Students Reports\" link names one report row, but the status, track and start date of this address's rows point to another. Check which report row is this student's, then correct the link or that row."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7649
+#: includes/modules/class-wpcpm-people-fill.php:7706
 msgid "This report row names more than one mentor. The record keeps the first; leave one mentor on the row in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7650
+#: includes/modules/class-wpcpm-people-fill.php:7707
 msgid "No student row that makes an enrollment has this Feedback row's address, so its answers were not placed. Correct the address in Airtable if it is a student's."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7651
+#: includes/modules/class-wpcpm-people-fill.php:7708
 msgid "Two Feedback rows of this address fall on one enrollment. The record keeps the older one, or the one whose Course names the enrollment's track; leave one Feedback row in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7652
+#: includes/modules/class-wpcpm-people-fill.php:7709
 msgid "Two Mentors rows lead to one account. This row's record is held by its address, with no account; resolve the duplicate in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7653
+#: includes/modules/class-wpcpm-people-fill.php:7710
 msgid "Two accounts carry this Mentors row's record ID. The record was placed on the account the site uses today; check which account is the mentor's."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7654
+#: includes/modules/class-wpcpm-people-fill.php:7711
 msgid "This Mentors row has no address and no account. The record is kept, held for no one; add the mentor's address in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7655
+#: includes/modules/class-wpcpm-people-fill.php:7712
 #: includes/modules/class-wpcpm-people-move-card.php:572
 msgid "Gone from Airtable"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7656
+#: includes/modules/class-wpcpm-people-fill.php:7713
 msgid "Two records on the site hold these rows, so neither was written. Remove the stale one with wp wpcredits people_fill --remove=<key>."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7657
+#: includes/modules/class-wpcpm-people-fill.php:7714
 msgid "The Students row links a Students Reports row with another address, so the link was not followed. Make the two addresses the same in Airtable, or correct the link."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7658
+#: includes/modules/class-wpcpm-people-fill.php:7715
 msgid "This record's rows are marked Duplicated in Airtable. Remove the record with wp wpcredits people_fill --remove=<key>."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7659
+#: includes/modules/class-wpcpm-people-fill.php:7716
 msgid "The Students row and the Students Reports row name different schools. The record follows the Students row; make the two rows agree in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-fill.php:7660
+#: includes/modules/class-wpcpm-people-fill.php:7717
 msgid "Waits for the next fill."
 msgstr ""
 
 #. translators: %s: the error code the site answered.
-#: includes/modules/class-wpcpm-people-fill.php:7662
+#: includes/modules/class-wpcpm-people-fill.php:7719
 #, php-format
 msgid "The site refused the write (%s)."
 msgstr ""
@@ -24778,7 +24778,7 @@ msgid "The record is not frozen. Nothing was changed."
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-freeze.php:455
-#: includes/modules/class-wpcpm-people-switch.php:2399
+#: includes/modules/class-wpcpm-people-switch.php:2406
 msgid "The freeze is lifted."
 msgstr ""
 
@@ -24803,10 +24803,10 @@ msgid "The freeze was lifted."
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-freeze.php:587
-#: includes/modules/class-wpcpm-people-switch.php:853
-#: includes/modules/class-wpcpm-people-switch.php:1919
-#: includes/modules/class-wpcpm-people-switch.php:2683
-#: includes/modules/class-wpcpm-people-switch.php:3026
+#: includes/modules/class-wpcpm-people-switch.php:860
+#: includes/modules/class-wpcpm-people-switch.php:1926
+#: includes/modules/class-wpcpm-people-switch.php:2690
+#: includes/modules/class-wpcpm-people-switch.php:3033
 msgid "The change could not be written to the history, so it was not made. Try again in a while."
 msgstr ""
 
@@ -24814,52 +24814,52 @@ msgstr ""
 msgid "The record was not frozen: a school's import is running. Wait a minute, then run the command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:210
+#: includes/modules/class-wpcpm-people-guard.php:212
 msgid "The 27 Airtable automations of students and mentors are off, each one undeployed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:211
-msgid "Airtable is read-only for everyone but its owner, and the site's token holder when the test of Thursday 24 December asked for it."
-msgstr ""
-
-#: includes/modules/class-wpcpm-people-guard.php:212
-msgid "The Airtable forms of students and mentors were closed on Thursday 24 December."
-msgstr ""
-
 #: includes/modules/class-wpcpm-people-guard.php:213
-msgid "The shared Airtable views were switched off on Thursday 24 December."
+msgid "Airtable is read-only for everyone but its owner, and the site's token holder when the write test asked for it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:237
+#: includes/modules/class-wpcpm-people-guard.php:214
+msgid "The Airtable forms of students and mentors are closed."
+msgstr ""
+
+#: includes/modules/class-wpcpm-people-guard.php:215
+msgid "The shared Airtable views are switched off."
+msgstr ""
+
+#: includes/modules/class-wpcpm-people-guard.php:239
 msgid "The students' and mentors' record was not moved: the institutions' record is still Airtable's. Move it first, then run the command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:240
+#: includes/modules/class-wpcpm-people-guard.php:242
 msgid "The students' and mentors' record was not moved: the record is not frozen. Run wp wpcredits people_freeze on first."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:243
+#: includes/modules/class-wpcpm-people-guard.php:245
 msgid "The students' and mentors' record was not moved: a students or mentors sync is running. Wait until it finishes, then run the command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:258
+#: includes/modules/class-wpcpm-people-guard.php:260
 msgid "The students' and mentors' record was not moved: the Airtable steps of the day are not confirmed. Read the list above, and run the command again with --yes once each is done."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:274
+#: includes/modules/class-wpcpm-people-guard.php:276
 msgid "The students' and mentors' record was not moved: the Privacy Notice has not been updated since the site began keeping students' records. Update it, then run the command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:304
+#: includes/modules/class-wpcpm-people-guard.php:306
 msgid "The students' and mentors' record was not moved: a row changed in Airtable after the last fill. Find it on the Watch card, then run wp wpcredits people_fill twice and this command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-guard.php:324
+#: includes/modules/class-wpcpm-people-guard.php:326
 msgid "The students' and mentors' record was not moved: the report of differences was not built by the last fill. Run wp wpcredits people_fill twice and this command again."
 msgstr ""
 
 #. translators: %d: how many rows of the report of differences block the move.
-#: includes/modules/class-wpcpm-people-guard.php:332
+#: includes/modules/class-wpcpm-people-guard.php:334
 #, php-format
 msgid "The students' and mentors' record was not moved: the report of differences has %d row that blocks the move. Read them on the Administrator Dashboard, under Watch, then run the command again."
 msgid_plural "The students' and mentors' record was not moved: the report of differences has %d rows that block the move. Read them on the Administrator Dashboard, under Watch, then run the command again."
@@ -24867,7 +24867,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many students current on the site are gone from Airtable.
-#: includes/modules/class-wpcpm-people-guard.php:345
+#: includes/modules/class-wpcpm-people-guard.php:347
 #, php-format
 msgid "The students' and mentors' record was not moved: %d student who is current on the site is gone from Airtable. Find them on the Watch card under Good to know, put the row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again."
 msgid_plural "The students' and mentors' record was not moved: %d students who are current on the site are gone from Airtable. Find them on the Watch card under Good to know, put each row back in Airtable or remove the record with wp wpcredits people_fill --remove=<key> --yes, then run the command again."
@@ -24875,7 +24875,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many students would lose their Student Report Card.
-#: includes/modules/class-wpcpm-people-guard.php:358
+#: includes/modules/class-wpcpm-people-guard.php:360
 #, php-format
 msgid "The students' and mentors' record was not moved: %d student has a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again."
 msgid_plural "The students' and mentors' record was not moved: %d students have a Student Report Card today and no enrollment on the site, so they would lose it. Find them on the Watch card, then run wp wpcredits people_fill and this command again."
@@ -24883,7 +24883,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations.
-#: includes/modules/class-wpcpm-people-guard.php:384
+#: includes/modules/class-wpcpm-people-guard.php:388
 #, php-format
 msgid "%d registration"
 msgid_plural "%d registrations"
@@ -24891,7 +24891,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many mentor rows.
-#: includes/modules/class-wpcpm-people-guard.php:389
+#: includes/modules/class-wpcpm-people-guard.php:393
 #, php-format
 msgid "%d mentor row"
 msgid_plural "%d mentor rows"
@@ -24899,7 +24899,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many graduations.
-#: includes/modules/class-wpcpm-people-guard.php:394
+#: includes/modules/class-wpcpm-people-guard.php:398
 #, php-format
 msgid "%d graduation"
 msgid_plural "%d graduations"
@@ -24907,51 +24907,57 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many school imports.
-#: includes/modules/class-wpcpm-people-guard.php:399
+#: includes/modules/class-wpcpm-people-guard.php:403
 #, php-format
 msgid "%d school import"
 msgid_plural "%d school imports"
 msgstr[0] ""
 msgstr[1] ""
 
+#. translators: %s: what is owed, as "3 registrations, 1 mentor row, and 1 school import".
+#: includes/modules/class-wpcpm-people-guard.php:415
+#, php-format
+msgid "The students' and mentors' record was not moved: the site owes Airtable %s now. Settle them as wp wpcredits people_owed says, then run the command again."
+msgstr ""
+
 #. translators: %s: what was owed, as "3 registrations, 1 mentor row, and 1 school import".
-#: includes/modules/class-wpcpm-people-guard.php:410
+#: includes/modules/class-wpcpm-people-guard.php:425
 #, php-format
 msgid "The students' and mentors' record was not moved: the site owed Airtable %s when the freeze began. Run wp wpcredits people_freeze off, settle them as wp wpcredits people_owed says, and start the sitting again."
 msgstr ""
 
 #. translators: %d: how many screenshots the fill listed are not stored.
-#: includes/modules/class-wpcpm-people-guard.php:449
+#: includes/modules/class-wpcpm-people-guard.php:464
 #, php-format
 msgid "The students' and mentors' record was not moved: %d screenshot is not stored. Run wp wpcredits people_fill for the screenshots, then wp wpcredits people_import --since-last, then run the command again."
 msgid_plural "The students' and mentors' record was not moved: %d screenshots are not stored. Run wp wpcredits people_fill for the screenshots, then wp wpcredits people_import --since-last, then run the command again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-guard.php:459
+#: includes/modules/class-wpcpm-people-guard.php:474
 msgid "The students' and mentors' record was not moved: the history is not current. Run wp wpcredits people_import --since-last, then run the command again."
 msgstr ""
 
 #. translators: %s: the track's name.
-#: includes/modules/class-wpcpm-people-guard.php:478
+#: includes/modules/class-wpcpm-people-guard.php:493
 #, php-format
 msgid "The students' and mentors' record was not moved: the track %s was published after the last fill. Run wp wpcredits people_fill, then run the command again."
 msgstr ""
 
 #. translators: %s: the email's name, as Tools > Emails lists it.
-#: includes/modules/class-wpcpm-people-guard.php:503
+#: includes/modules/class-wpcpm-people-guard.php:524
 #, php-format
 msgid "The students' and mentors' record was not moved: %s has not been read and saved in Tools > Emails, so it would go out with its shipped words. Save it there, then run the command again."
 msgstr ""
 
 #. translators: %s: the tracks' names, as "Track A and Track B".
-#: includes/modules/class-wpcpm-people-guard.php:531
+#: includes/modules/class-wpcpm-people-guard.php:552
 #, php-format
 msgid "The students' and mentors' record was not moved: the certificate code of %s is not typed in. Type it with wp wpcredits certificate_code, then run the command again."
 msgstr ""
 
 #. translators: %s: the tracks' names, as "Track A and Track B".
-#: includes/modules/class-wpcpm-people-guard.php:544
+#: includes/modules/class-wpcpm-people-guard.php:565
 #, php-format
 msgid "The students' and mentors' record was not moved: %s has no certificate rule yet. Give it with wp wpcredits track_certificate, then run the command again."
 msgid_plural "The students' and mentors' record was not moved: %s have no certificate rule yet. Give it with wp wpcredits track_certificate, then run the command again."
@@ -25016,10 +25022,10 @@ msgstr[1] ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:310
 #: includes/modules/class-wpcpm-people-move-card.php:360
-#: includes/modules/class-wpcpm-people-privacy.php:4507
-#: includes/modules/class-wpcpm-people-privacy.php:4523
-#: includes/modules/class-wpcpm-people-privacy.php:5491
-#: includes/modules/class-wpcpm-people-privacy.php:5552
+#: includes/modules/class-wpcpm-people-privacy.php:4860
+#: includes/modules/class-wpcpm-people-privacy.php:4876
+#: includes/modules/class-wpcpm-people-privacy.php:5844
+#: includes/modules/class-wpcpm-people-privacy.php:5905
 #: includes/modules/class-wpcpm-students-view.php:360
 msgid "Reference"
 msgstr ""
@@ -25060,42 +25066,42 @@ msgid " The time was moved once."
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:420
-#: includes/modules/class-wpcpm-people-switch.php:2220
+#: includes/modules/class-wpcpm-people-switch.php:2227
 msgid "comparing with Airtable"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:421
-#: includes/modules/class-wpcpm-people-switch.php:2221
+#: includes/modules/class-wpcpm-people-switch.php:2228
 msgid "the registrations of the freeze"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:422
-#: includes/modules/class-wpcpm-people-switch.php:2222
+#: includes/modules/class-wpcpm-people-switch.php:2229
 msgid "the emails marked as sent"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:423
-#: includes/modules/class-wpcpm-people-switch.php:2223
+#: includes/modules/class-wpcpm-people-switch.php:2230
 msgid "the views rebuilt"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:424
-#: includes/modules/class-wpcpm-people-switch.php:2224
+#: includes/modules/class-wpcpm-people-switch.php:2231
 msgid "the accounts' keys"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:425
-#: includes/modules/class-wpcpm-people-switch.php:2225
+#: includes/modules/class-wpcpm-people-switch.php:2232
 msgid "the Airtable tools retired"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:426
-#: includes/modules/class-wpcpm-people-switch.php:2226
+#: includes/modules/class-wpcpm-people-switch.php:2233
 msgid "the setting turned on"
 msgstr ""
 
 #: includes/modules/class-wpcpm-people-move-card.php:427
-#: includes/modules/class-wpcpm-people-switch.php:2227
+#: includes/modules/class-wpcpm-people-switch.php:2234
 msgid "the freeze lifted"
 msgstr ""
 
@@ -25453,7 +25459,7 @@ msgstr ""
 #. translators: %s: a weekday, a date and an hour, as "Friday 27 November, 14:03".
 #. translators: %s: a date and a time, as "2026-12-28 02:00".
 #: includes/modules/class-wpcpm-people-move-card.php:853
-#: includes/modules/class-wpcpm-people-privacy.php:5977
+#: includes/modules/class-wpcpm-people-privacy.php:6330
 #, php-format
 msgid "%s UTC"
 msgstr ""
@@ -25970,60 +25976,60 @@ msgid_plural "%d graduations are owed. The Students waiting to graduate card say
 msgstr[0] ""
 msgstr[1] ""
 
-#. translators: %d: how many school imports are unfinished.
-#: includes/modules/class-wpcpm-people-owed.php:76
+#. translators: %d: how many school imports are being created.
+#: includes/modules/class-wpcpm-people-owed.php:78
 #, php-format
-msgid "%d school import is unfinished. On the school's import page, let it finish or cancel it."
-msgid_plural "%d school imports are unfinished. On each school's import page, let it finish or cancel it."
+msgid "%d school import is being created. It carries on by itself, and Continue on the school's import page picks it up now."
+msgid_plural "%d school imports are being created. Each carries on by itself, and Continue on each school's import page picks it up now."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-owed.php:82
+#: includes/modules/class-wpcpm-people-owed.php:84
 msgid "Nothing is owed to Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:88
+#: includes/modules/class-wpcpm-people-owed.php:90
 #: includes/modules/class-wpcpm-sponsor-tools.php:600
 #: includes/modules/class-wpcpm-students.php:537
 msgid "students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:96
+#: includes/modules/class-wpcpm-people-owed.php:98
 msgid "Neither sync is running."
 msgstr ""
 
 #. translators: %s: which sync, "students" or "mentors".
-#: includes/modules/class-wpcpm-people-owed.php:101
+#: includes/modules/class-wpcpm-people-owed.php:103
 #, php-format
 msgid "The %s sync is running."
 msgstr ""
 
 #. translators: %s: when the students sync next runs, in UTC, as "2026-12-27 06:00".
-#: includes/modules/class-wpcpm-people-owed.php:108
+#: includes/modules/class-wpcpm-people-owed.php:110
 #, php-format
 msgid "The students sync is next due at %s UTC."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:110
+#: includes/modules/class-wpcpm-people-owed.php:112
 msgid "The students sync is not scheduled."
 msgstr ""
 
 #. translators: %s: when the mentors sync next runs, in UTC, as "2026-12-27 06:00".
-#: includes/modules/class-wpcpm-people-owed.php:117
+#: includes/modules/class-wpcpm-people-owed.php:119
 #, php-format
 msgid "The mentors sync is next due at %s UTC."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:119
+#: includes/modules/class-wpcpm-people-owed.php:121
 msgid "The mentors sync is not scheduled."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-owed.php:215
+#: includes/modules/class-wpcpm-people-owed.php:217
 msgid "No registration is waiting or failed, so nothing was written."
 msgstr ""
 
 #. translators: %d: how many registrations were written to Airtable.
-#: includes/modules/class-wpcpm-people-owed.php:232
+#: includes/modules/class-wpcpm-people-owed.php:234
 #, php-format
 msgid "%d registration written."
 msgid_plural "%d registrations written."
@@ -26031,7 +26037,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations were filed under an account that holds their address.
-#: includes/modules/class-wpcpm-people-owed.php:235
+#: includes/modules/class-wpcpm-people-owed.php:237
 #, php-format
 msgid "%d registration filed: its address has an account already."
 msgid_plural "%d registrations filed: their addresses have accounts already."
@@ -26039,7 +26045,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations were filed as registered already.
-#: includes/modules/class-wpcpm-people-owed.php:238
+#: includes/modules/class-wpcpm-people-owed.php:240
 #, php-format
 msgid "%d registration filed: registered already."
 msgid_plural "%d registrations filed: registered already."
@@ -26047,7 +26053,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations still wait for another try.
-#: includes/modules/class-wpcpm-people-owed.php:241
+#: includes/modules/class-wpcpm-people-owed.php:243
 #, php-format
 msgid "%d registration still waiting. The hourly run tries it again."
 msgid_plural "%d registrations still waiting. The hourly run tries them again."
@@ -26055,7 +26061,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations could not be written.
-#: includes/modules/class-wpcpm-people-owed.php:244
+#: includes/modules/class-wpcpm-people-owed.php:246
 #, php-format
 msgid "%d registration failed. Students > Registrations says why."
 msgid_plural "%d registrations failed. Students > Registrations says why."
@@ -26063,7 +26069,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations another request was settling at the time.
-#: includes/modules/class-wpcpm-people-owed.php:247
+#: includes/modules/class-wpcpm-people-owed.php:249
 #, php-format
 msgid "%d registration not tried: another request holds its address. Run the command again."
 msgid_plural "%d registrations not tried: other requests hold their addresses. Run the command again."
@@ -26071,14 +26077,14 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations were settled by another request before their try.
-#: includes/modules/class-wpcpm-people-owed.php:251
+#: includes/modules/class-wpcpm-people-owed.php:253
 #, php-format
 msgid "%d registration settled meanwhile."
 msgid_plural "%d registrations settled meanwhile."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-owed.php:273
+#: includes/modules/class-wpcpm-people-owed.php:275
 msgid "The site keeps the students' and mentors' record now, so nothing is owed to Airtable. Nothing was written."
 msgstr ""
 
@@ -26148,192 +26154,192 @@ msgstr ""
 msgid "Airtable says this student waits for graduation and the site does not show it yet. After the move the site follows the Airtable row."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:752
+#: includes/modules/class-wpcpm-people-parity.php:775
 msgid "This Students row has a second enrollment at this school on the site, so the roster shows one more row than Airtable. Nothing needs correcting."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:847
+#: includes/modules/class-wpcpm-people-parity.php:883
 msgid "The Students row's Mentor link and the Students Reports row disagree on whether a mentor is assigned. The record follows the Students Reports row; make the two rows agree in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1618
+#: includes/modules/class-wpcpm-people-parity.php:1827
 msgid "the name"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1619
+#: includes/modules/class-wpcpm-people-parity.php:1828
 msgid "the address"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1620
+#: includes/modules/class-wpcpm-people-parity.php:1829
 msgid "the status"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1623
+#: includes/modules/class-wpcpm-people-parity.php:1832
 msgid "the end date"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1624
+#: includes/modules/class-wpcpm-people-parity.php:1833
 msgid "the school"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1625
+#: includes/modules/class-wpcpm-people-parity.php:1834
 msgid "the hours"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1627
+#: includes/modules/class-wpcpm-people-parity.php:1836
 msgid "the mentor's name"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1628
+#: includes/modules/class-wpcpm-people-parity.php:1837
 msgid "the mentor's address"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1629
+#: includes/modules/class-wpcpm-people-parity.php:1838
 msgid "the mentor's WordPress.org username"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1630
+#: includes/modules/class-wpcpm-people-parity.php:1839
 msgid "the mentor record"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1631
+#: includes/modules/class-wpcpm-people-parity.php:1840
 #: includes/modules/class-wpcpm-student-registrations-tab.php:835
 msgid "the account"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1632
+#: includes/modules/class-wpcpm-people-parity.php:1841
 msgid "whether the mentor is active"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1633
+#: includes/modules/class-wpcpm-people-parity.php:1842
 msgid "the list of students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1634
+#: includes/modules/class-wpcpm-people-parity.php:1843
 msgid "the count of current students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1635
+#: includes/modules/class-wpcpm-people-parity.php:1844
 msgid "the count of past students"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1636
+#: includes/modules/class-wpcpm-people-parity.php:1845
 msgid "a row on one side only"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1637
+#: includes/modules/class-wpcpm-people-parity.php:1846
 msgid "the tutor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1638
+#: includes/modules/class-wpcpm-people-parity.php:1847
 msgid "the dates"
 msgstr ""
 
 #. translators: %s: what differs, as "the list of students and the count of current students".
-#: includes/modules/class-wpcpm-people-parity.php:1672
+#: includes/modules/class-wpcpm-people-parity.php:1881
 #, php-format
 msgid "What this mentor sees today and what the record holds differ on %s. Correct the row in Airtable; the next fill compares again."
 msgstr ""
 
 #. translators: %s: what differs, as "a row on one side only".
-#: includes/modules/class-wpcpm-people-parity.php:1676
+#: includes/modules/class-wpcpm-people-parity.php:1885
 #, php-format
 msgid "What this school sees today and what the record holds differ on %s. Correct the row in Airtable; the next fill compares again."
 msgstr ""
 
 #. translators: %s: what differs, as "the hours".
-#: includes/modules/class-wpcpm-people-parity.php:1680
+#: includes/modules/class-wpcpm-people-parity.php:1889
 #, php-format
 msgid "What this student sees today and what the record holds differ on %s. Correct the row in Airtable; the next fill compares again."
 msgstr ""
 
 #. translators: %s: what the Students row has none of, as "the dates".
-#: includes/modules/class-wpcpm-people-parity.php:1688
+#: includes/modules/class-wpcpm-people-parity.php:1897
 #, php-format
 msgid "The Students row has no %s, so the record keeps the Students Reports row's, which the school does not see today. Fill in the Students row in Airtable, or make the two rows agree."
 msgstr ""
 
 #. translators: %s: what the two rows disagree on, as "the start date".
-#: includes/modules/class-wpcpm-people-parity.php:1696
+#: includes/modules/class-wpcpm-people-parity.php:1905
 #, php-format
 msgid "The Students row and the Students Reports row disagree on %s: the student sees the Students Reports row's today, and the record keeps the Students row's. Make the two rows agree in Airtable."
 msgstr ""
 
 #. translators: %s: what the school sees, as "the dates".
-#: includes/modules/class-wpcpm-people-parity.php:1699
+#: includes/modules/class-wpcpm-people-parity.php:1908
 #, php-format
 msgid "The school sees the Students row's %s today, and the record holds others. Make the Students row and the Students Reports row agree in Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1737
+#: includes/modules/class-wpcpm-people-parity.php:1946
 msgid "The site was not compared with the record for the mentors: no complete fill has compared them yet. The next complete fill of the mentors compares them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1738
+#: includes/modules/class-wpcpm-people-parity.php:1947
 msgid "The site was not compared with the record for the students: no complete fill has compared them yet. The next complete fill of the students compares them."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1756
+#: includes/modules/class-wpcpm-people-parity.php:1965
 #, php-format
 msgid "The last fill of the mentors did not finish: it ended with an error, or did not read every row of %s. The next complete fill of the mentors compares them again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1758
+#: includes/modules/class-wpcpm-people-parity.php:1967
 #, php-format
 msgid "The last fill of the students did not finish: it ended with an error, or did not read every row of %s. The next complete fill of the students compares them again."
 msgstr ""
 
 #. translators: Between the two items of a list of two.
-#: includes/modules/class-wpcpm-people-parity.php:1789
+#: includes/modules/class-wpcpm-people-parity.php:1998
 msgid " and "
 msgstr ""
 
 #. translators: 1: every item of a list but the last, joined by commas, 2: the last item.
-#: includes/modules/class-wpcpm-people-parity.php:1795
+#: includes/modules/class-wpcpm-people-parity.php:2004
 #, php-format
 msgid "%1$s, and %2$s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1806
+#: includes/modules/class-wpcpm-people-parity.php:2015
 msgid "Last fill: none has run yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1810
+#: includes/modules/class-wpcpm-people-parity.php:2019
 msgid "skipped, a fill was already running"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1812
+#: includes/modules/class-wpcpm-people-parity.php:2021
 msgid "complete"
 msgstr ""
 
 #. translators: %s: the tables not read whole, as "Students Reports".
-#: includes/modules/class-wpcpm-people-parity.php:1815
+#: includes/modules/class-wpcpm-people-parity.php:2024
 #, php-format
 msgid "not complete, short of %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1817
+#: includes/modules/class-wpcpm-people-parity.php:2026
 msgid "not complete"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-parity.php:1821
+#: includes/modules/class-wpcpm-people-parity.php:2030
 msgid ", ended with an error"
 msgstr ""
 
 #. translators: 1: when the fill finished, as "Monday 1 December 2025, 12:00 UTC", 2: how it ended, as "complete".
-#: includes/modules/class-wpcpm-people-parity.php:1825
+#: includes/modules/class-wpcpm-people-parity.php:2034
 #, php-format
 msgid "Last fill: finished %1$s; %2$s."
 msgstr ""
 
 #. translators: 1: the count's key, 2: a case, 3: how many rows of it block, 4: how many are good to know.
-#: includes/modules/class-wpcpm-people-parity.php:1893
+#: includes/modules/class-wpcpm-people-parity.php:2102
 #, php-format
 msgid "%1$s %2$s: %3$s blocking, %4$s good to know"
 msgstr ""
 
 #. translators: 1: files listed, 2: files stored, 3: files that failed.
-#: includes/modules/class-wpcpm-people-parity.php:1958
+#: includes/modules/class-wpcpm-people-parity.php:2167
 #, php-format
 msgid "files: %1$s listed, %2$s stored, %3$s failed"
 msgstr ""
@@ -26358,258 +26364,258 @@ msgstr ""
 msgid "A record was being changed at that moment and was left as it is. Run the erasure again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4001
+#: includes/modules/class-wpcpm-people-privacy.php:4334
 msgid "Previous value"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4005
+#: includes/modules/class-wpcpm-people-privacy.php:4338
 msgid "Current value"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4061
+#: includes/modules/class-wpcpm-people-privacy.php:4405
 msgid "The saved comparison is being changed. Run the erasure again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4122
+#: includes/modules/class-wpcpm-people-privacy.php:4424
 msgid "A blocking row in the saved comparison could not be erased without changing the switch guard."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4129
+#: includes/modules/class-wpcpm-people-privacy.php:4431
 msgid "The saved comparison could not be erased. Run the erasure again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4137
+#: includes/modules/class-wpcpm-people-privacy.php:4439
 msgid "A blocking row in the saved comparison was kept without personal values so the switch guard stays intact."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4508
-#: includes/modules/class-wpcpm-people-privacy.php:4891
-#: includes/modules/class-wpcpm-people-privacy.php:5731
+#: includes/modules/class-wpcpm-people-privacy.php:4861
+#: includes/modules/class-wpcpm-people-privacy.php:5244
+#: includes/modules/class-wpcpm-people-privacy.php:6084
 msgid "Sent on"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4525
-#: includes/modules/class-wpcpm-people-privacy.php:5636
+#: includes/modules/class-wpcpm-people-privacy.php:4878
+#: includes/modules/class-wpcpm-people-privacy.php:5989
 #: includes/modules/class-wpcpm-sponsors.php:4914
 msgid "What"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4643
+#: includes/modules/class-wpcpm-people-privacy.php:4996
 msgid "A school's list that holds this address has not finished importing, so it was left as it is. Run the erasure again once it has finished."
 msgstr ""
 
 #. translators: 1: a school's name, 2: a date, as "2026-12-02".
-#: includes/modules/class-wpcpm-people-privacy.php:4656
+#: includes/modules/class-wpcpm-people-privacy.php:5009
 #, php-format
 msgid "A list of students for %1$s made on %2$s still names this person and has not finished importing. Finish or remove that list, then erase this person's data again."
 msgstr ""
 
 #. translators: 1: a school's name, 2: a date, as "2026-12-02".
-#: includes/modules/class-wpcpm-people-privacy.php:4668
+#: includes/modules/class-wpcpm-people-privacy.php:5021
 #, php-format
 msgid "This student's enrollment at %1$s was kept because a list of students made on %2$s still names it. Finish or remove that list, then erase this person's data again."
 msgstr ""
 
 #. translators: 1: a school's name, 2: a date, as "2026-12-02".
-#: includes/modules/class-wpcpm-people-privacy.php:4680
+#: includes/modules/class-wpcpm-people-privacy.php:5033
 #, php-format
 msgid "A list of students for %1$s made on %2$s has not changed for more than seven days. Names in it were not erased. Finish or remove that list."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:4693
+#: includes/modules/class-wpcpm-people-privacy.php:5046
 msgid "a school"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5227
-#: includes/modules/class-wpcpm-people-privacy.php:5600
-#: includes/modules/class-wpcpm-people-privacy.php:5634
+#: includes/modules/class-wpcpm-people-privacy.php:5580
+#: includes/modules/class-wpcpm-people-privacy.php:5953
+#: includes/modules/class-wpcpm-people-privacy.php:5987
 msgid "About"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5228
-#: includes/modules/class-wpcpm-people-privacy.php:5601
+#: includes/modules/class-wpcpm-people-privacy.php:5581
+#: includes/modules/class-wpcpm-people-privacy.php:5954
 msgid "Written on"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5237
+#: includes/modules/class-wpcpm-people-privacy.php:5590
 msgid "Call"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5238
+#: includes/modules/class-wpcpm-people-privacy.php:5591
 msgid "Starts"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5239
+#: includes/modules/class-wpcpm-people-privacy.php:5592
 #: includes/modules/class-wpcpm-sponsor-offers.php:2779
 msgid "Ends"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5244
+#: includes/modules/class-wpcpm-people-privacy.php:5597
 msgid "Time zone"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5245
+#: includes/modules/class-wpcpm-people-privacy.php:5598
 msgid "Topic"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5248
+#: includes/modules/class-wpcpm-people-privacy.php:5601
 msgid "Canceled"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5248
+#: includes/modules/class-wpcpm-people-privacy.php:5601
 msgid "Booked"
 msgstr ""
 
 #. translators: %s: a question of the student's report, as its column is named.
 #. translators: %s: a question of the mentor's application, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5505
-#: includes/modules/class-wpcpm-people-privacy.php:5565
+#: includes/modules/class-wpcpm-people-privacy.php:5858
+#: includes/modules/class-wpcpm-people-privacy.php:5918
 #, php-format
 msgid "Answer: %s"
 msgstr ""
 
 #. translators: %s: the question a file was sent for, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5511
+#: includes/modules/class-wpcpm-people-privacy.php:5864
 #, php-format
 msgid "File: %s"
 msgstr ""
 
 #. translators: %s: a question of the registration, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5516
+#: includes/modules/class-wpcpm-people-privacy.php:5869
 #, php-format
 msgid "Registration: %s"
 msgstr ""
 
 #. translators: %s: what the student left for after the program, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5518
+#: includes/modules/class-wpcpm-people-privacy.php:5871
 #, php-format
 msgid "After the program: %s"
 msgstr ""
 
 #. translators: %s: a question of a feedback form, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5523
+#: includes/modules/class-wpcpm-people-privacy.php:5876
 #, php-format
 msgid "Feedback: %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5530
+#: includes/modules/class-wpcpm-people-privacy.php:5883
 msgid "Graduation day chosen"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5531
+#: includes/modules/class-wpcpm-people-privacy.php:5884
 msgid "Certificate day"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5561
+#: includes/modules/class-wpcpm-people-privacy.php:5914
 msgid "Mentor since"
 msgstr ""
 
 #. translators: %s: a question about the mentor's sponsorship, as its column is named.
-#: includes/modules/class-wpcpm-people-privacy.php:5567
+#: includes/modules/class-wpcpm-people-privacy.php:5920
 #, php-format
 msgid "Sponsorship: %s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5670
+#: includes/modules/class-wpcpm-people-privacy.php:6023
 msgctxt "in place of a mentor's name in the sentence \"%s was unassigned.\""
 msgid "The mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5671
+#: includes/modules/class-wpcpm-people-privacy.php:6024
 msgctxt "in place of a mentor's name in the sentence \"%s was assigned.\""
 msgid "A mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5676
+#: includes/modules/class-wpcpm-people-privacy.php:6029
 msgctxt "in place of the first mentor's name in the sentence \"Mentor changed from %1$s to %2$s.\""
 msgid "one mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5677
+#: includes/modules/class-wpcpm-people-privacy.php:6030
 msgctxt "in place of the second mentor's name in the sentence \"Mentor changed from %1$s to %2$s.\""
 msgid "another"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5690
+#: includes/modules/class-wpcpm-people-privacy.php:6043
 msgid "The enrollment was moved."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5690
+#: includes/modules/class-wpcpm-people-privacy.php:6043
 msgid "The enrollment was changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5703
+#: includes/modules/class-wpcpm-people-privacy.php:6056
 msgid "The mentor record was changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5719
+#: includes/modules/class-wpcpm-people-privacy.php:6072
 msgid "Written"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5720
+#: includes/modules/class-wpcpm-people-privacy.php:6073
 msgid "Has an account"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5721
+#: includes/modules/class-wpcpm-people-privacy.php:6074
 msgid "Registered already"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5722
+#: includes/modules/class-wpcpm-people-privacy.php:6075
 #: includes/modules/class-wpcpm-student-registrations-tab.php:98
 #: includes/modules/class-wpcpm-student-registrations-tab.php:656
 msgid "Could not be written"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5767
+#: includes/modules/class-wpcpm-people-privacy.php:6120
 #: includes/modules/class-wpcpm-student-interest.php:1087
 msgid "Agreed to, about privacy"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5769
+#: includes/modules/class-wpcpm-people-privacy.php:6122
 #: includes/modules/class-wpcpm-student-interest.php:1089
 msgid "Agreed at"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5770
+#: includes/modules/class-wpcpm-people-privacy.php:6123
 #: includes/modules/class-wpcpm-student-interest.php:1090
 msgid "Sent from the address"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5771
+#: includes/modules/class-wpcpm-people-privacy.php:6124
 #: includes/modules/class-wpcpm-student-interest.php:1091
 msgid "Sent from the browser"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5830
+#: includes/modules/class-wpcpm-people-privacy.php:6183
 msgid "Administrators' notes"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5833
+#: includes/modules/class-wpcpm-people-privacy.php:6186
 #: includes/modules/class-wpcpm-students.php:233
 msgid "Registrations"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5834
+#: includes/modules/class-wpcpm-people-privacy.php:6187
 msgid "Mentors' notes"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5835
+#: includes/modules/class-wpcpm-people-privacy.php:6188
 msgid "Calls with a mentor"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5841
+#: includes/modules/class-wpcpm-people-privacy.php:6194
 msgid "Mentor application history"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5842
+#: includes/modules/class-wpcpm-people-privacy.php:6195
 msgid "Schools' lists"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5843
+#: includes/modules/class-wpcpm-people-privacy.php:6196
 msgid "Saved comparison"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-privacy.php:5844
+#: includes/modules/class-wpcpm-people-privacy.php:6197
 msgid "Unsaved notes"
 msgstr ""
 
@@ -26645,57 +26651,57 @@ msgid_plural "Kept accounts: %d."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:445
+#: includes/modules/class-wpcpm-people-switch.php:446
 msgid "--stop-after is for a rehearsal copy only, so nothing was run."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:451
+#: includes/modules/class-wpcpm-people-switch.php:452
 msgid "--stop-after takes the number of a step, from 1 to 8, so nothing was run."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:475
+#: includes/modules/class-wpcpm-people-switch.php:476
 msgid "This is a rehearsal copy: no screenshot is fetched here, so the guard does not ask for them."
 msgstr ""
 
 #. translators: %s: when the switch turned the setting on, as "Monday 28 December, 00:58 UTC", or "the switch".
-#: includes/modules/class-wpcpm-people-switch.php:518
+#: includes/modules/class-wpcpm-people-switch.php:519
 #, php-format
 msgid "The site already keeps the students' and mentors' record, since %s."
 msgstr ""
 
 #. translators: 1: the step's number, 2: what the step does, as "comparing with Airtable".
-#: includes/modules/class-wpcpm-people-switch.php:532
+#: includes/modules/class-wpcpm-people-switch.php:533
 #, php-format
 msgid "Step %1$d, %2$s: stamped before."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:540
+#: includes/modules/class-wpcpm-people-switch.php:547
 msgid "Comparing with Airtable. This can take several minutes, and nothing is written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:541
+#: includes/modules/class-wpcpm-people-switch.php:548
 msgid "Rebuilding the views. This can take about a minute."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:562
-#: includes/modules/class-wpcpm-people-switch.php:1006
+#: includes/modules/class-wpcpm-people-switch.php:569
+#: includes/modules/class-wpcpm-people-switch.php:1013
 msgid "Nothing after this step was run. Run the command again to go on from here."
 msgstr ""
 
 #. translators: 1: the step's number, 2: what the step does, as "comparing with Airtable".
-#: includes/modules/class-wpcpm-people-switch.php:571
+#: includes/modules/class-wpcpm-people-switch.php:578
 #, php-format
 msgid "Step %1$d, %2$s: done."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:744
+#: includes/modules/class-wpcpm-people-switch.php:751
 msgid "There is no sitting to abandon. Nothing was changed."
 msgstr ""
 
 #. translators: %d: how many enrollments the abandon removed.
 #. translators: %d: how many enrollments the abandon would remove.
-#: includes/modules/class-wpcpm-people-switch.php:806
-#: includes/modules/class-wpcpm-people-switch.php:1529
+#: includes/modules/class-wpcpm-people-switch.php:813
+#: includes/modules/class-wpcpm-people-switch.php:1536
 #, php-format
 msgid "Enrollment removed: %d."
 msgid_plural "Enrollments removed: %d."
@@ -26704,60 +26710,60 @@ msgstr[1] ""
 
 #. translators: %d: how many registrations the abandon put back to waiting.
 #. translators: %d: how many registrations the abandon would put back to waiting.
-#: includes/modules/class-wpcpm-people-switch.php:808
-#: includes/modules/class-wpcpm-people-switch.php:1531
+#: includes/modules/class-wpcpm-people-switch.php:815
+#: includes/modules/class-wpcpm-people-switch.php:1538
 #, php-format
 msgid "Registration back to waiting: %d."
 msgid_plural "Registrations back to waiting: %d."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:848
+#: includes/modules/class-wpcpm-people-switch.php:855
 msgid "The move was abandoned."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:859
+#: includes/modules/class-wpcpm-people-switch.php:866
 msgid "The sitting was abandoned."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:859
+#: includes/modules/class-wpcpm-people-switch.php:866
 msgid "The sitting was abandoned and the freeze is lifted."
 msgstr ""
 
 #. translators: %s: what was given that the command does not take, as "--force".
-#: includes/modules/class-wpcpm-people-switch.php:924
+#: includes/modules/class-wpcpm-people-switch.php:931
 #, php-format
 msgid "The switch does not take %s. Its options are --dry-run, --yes, --abandon and --stop-after=<step>. Nothing was run."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1059
+#: includes/modules/class-wpcpm-people-switch.php:1066
 #, php-format
 msgid "%d. Met."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1061
+#: includes/modules/class-wpcpm-people-switch.php:1068
 #, php-format
 msgid "%1$d. %2$s"
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1064
+#: includes/modules/class-wpcpm-people-switch.php:1071
 msgid " The comparing fill runs only in the real run, at its first step."
 msgstr ""
 
 #. translators: %d: how many accounts' keys the switch would clear.
-#: includes/modules/class-wpcpm-people-switch.php:1075
+#: includes/modules/class-wpcpm-people-switch.php:1082
 #, php-format
 msgid "The switch would clear the keys of %d account that holds no record."
 msgid_plural "The switch would clear the keys of %d accounts that hold no record."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1131
+#: includes/modules/class-wpcpm-people-switch.php:1138
 msgid "This step of the switch is not built yet, so the switch stopped here."
 msgstr ""
 
 #. translators: %d: the number of enrollments that could not be marked.
-#: includes/modules/class-wpcpm-people-switch.php:1160
+#: includes/modules/class-wpcpm-people-switch.php:1167
 #, php-format
 msgid "%d enrollment could not be marked: somebody else was changing that student's record at that moment."
 msgid_plural "%d enrollments could not be marked: somebody else was changing those students' records at that moment."
@@ -26765,23 +26771,23 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: the number of students enrolled with no mentor before the move.
-#: includes/modules/class-wpcpm-people-switch.php:1172
+#: includes/modules/class-wpcpm-people-switch.php:1179
 #, php-format
 msgid "%d student enrolled with no mentor may be owed a welcome; the Watch card lists each once the site keeps the record."
 msgid_plural "%d students enrolled with no mentor may be owed a welcome; the Watch card lists each once the site keeps the record."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1215
+#: includes/modules/class-wpcpm-people-switch.php:1222
 msgid "The record went back to Airtable after the setting was turned on, so this step sends nothing and lifts nothing. Finish the way back with wp wpcredits setting set people_on_site off: it tells these students and lifts the freeze."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1219
+#: includes/modules/class-wpcpm-people-switch.php:1226
 msgid "A way back was cut short and is not finished. Finish it with wp wpcredits setting set people_on_site off."
 msgstr ""
 
 #. translators: %d: the number of registration emails that could not be sent.
-#: includes/modules/class-wpcpm-people-switch.php:1278
+#: includes/modules/class-wpcpm-people-switch.php:1285
 #, php-format
 msgid "%d email of the registrations of the freeze could not be sent, so the freeze is still on."
 msgid_plural "%d emails of the registrations of the freeze could not be sent, so the freeze is still on."
@@ -26789,7 +26795,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: the number of registration emails that could not be sent.
-#: includes/modules/class-wpcpm-people-switch.php:1283
+#: includes/modules/class-wpcpm-people-switch.php:1290
 #, php-format
 msgid "%d email of the registrations of the freeze could not be sent."
 msgid_plural "%d emails of the registrations of the freeze could not be sent."
@@ -26797,7 +26803,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: the number of students whose registration email was not sent.
-#: includes/modules/class-wpcpm-people-switch.php:1305
+#: includes/modules/class-wpcpm-people-switch.php:1312
 #, php-format
 msgid "%d student's registration email was not sent; Students > Registrations marks it."
 msgid_plural "%d students' registration emails were not sent; Students > Registrations marks each."
@@ -26805,7 +26811,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations another request was changing.
-#: includes/modules/class-wpcpm-people-switch.php:1394
+#: includes/modules/class-wpcpm-people-switch.php:1401
 #, php-format
 msgid "%d registration was being changed elsewhere at that moment, so this step is not finished. A change that was cut short holds its place for five minutes at most."
 msgid_plural "%d registrations were being changed elsewhere at that moment, so this step is not finished. A change that was cut short holds its place for five minutes at most."
@@ -26813,66 +26819,66 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations another request was changing.
-#: includes/modules/class-wpcpm-people-switch.php:1412
+#: includes/modules/class-wpcpm-people-switch.php:1419
 #, php-format
 msgid "%d registration was being changed elsewhere at that moment, so the abandon is not finished. A change that was cut short holds its place for five minutes at most. Run the command again with --abandon to finish it."
 msgid_plural "%d registrations were being changed elsewhere at that moment, so the abandon is not finished. A change that was cut short holds its place for five minutes at most. Run the command again with --abandon to finish it."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1424
+#: includes/modules/class-wpcpm-people-switch.php:1431
 msgid "The site keeps the record now. To go back, untick the setting: see the way back."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1433
+#: includes/modules/class-wpcpm-people-switch.php:1440
 msgid "The site keeps the record and the freeze was lifted, so the record may have changed since. This sitting can no longer be abandoned. Run the switch again to finish it. Then, to go back, untick the setting: see the way back."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1442
+#: includes/modules/class-wpcpm-people-switch.php:1449
 msgid "A way back was cut short and is not finished. Finish it with wp wpcredits setting set people_on_site off, then run this again."
 msgstr ""
 
 #. translators: %s: the sentence the abandon would refuse with.
-#: includes/modules/class-wpcpm-people-switch.php:1473
+#: includes/modules/class-wpcpm-people-switch.php:1480
 #, php-format
 msgid "Dry run: %s Nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1509
+#: includes/modules/class-wpcpm-people-switch.php:1516
 msgid "Dry run: there is no sitting to abandon. Nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1516
+#: includes/modules/class-wpcpm-people-switch.php:1523
 msgid "Dry run: the setting would be turned back off."
 msgstr ""
 
 #. translators: %s: one of the abandon's own sentences, as "Enrollments removed: 2.".
-#: includes/modules/class-wpcpm-people-switch.php:1526
+#: includes/modules/class-wpcpm-people-switch.php:1533
 #, php-format
 msgid "Dry run: %s"
 msgstr ""
 
 #. translators: %d: how many registered already emails the abandon would send.
 #. translators: %d: how many registered already emails were sent.
-#: includes/modules/class-wpcpm-people-switch.php:1533
-#: includes/modules/class-wpcpm-people-switch.php:2565
+#: includes/modules/class-wpcpm-people-switch.php:1540
+#: includes/modules/class-wpcpm-people-switch.php:2572
 #, php-format
 msgid "Registered already email sent: %d."
 msgid_plural "Registered already emails sent: %d."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1534
+#: includes/modules/class-wpcpm-people-switch.php:1541
 msgid "Dry run: the sitting would be abandoned and the freeze lifted. Nothing was written."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1534
+#: includes/modules/class-wpcpm-people-switch.php:1541
 msgid "Dry run: the sitting would be abandoned. Nothing was written."
 msgstr ""
 
 #. translators: %d: how many accounts' keys were taken away.
 #. translators: %d: how many accounts that held a student's or a mentor's keys and hold no record had them cleared.
-#: includes/modules/class-wpcpm-people-switch.php:1758
+#: includes/modules/class-wpcpm-people-switch.php:1765
 #: includes/modules/class-wpcpm-people-views.php:2270
 #, php-format
 msgid "Cleared: %d account."
@@ -26881,73 +26887,73 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many accounts' stamps were written or deleted.
-#: includes/modules/class-wpcpm-people-switch.php:1786
+#: includes/modules/class-wpcpm-people-switch.php:1793
 #, php-format
 msgid "Accounts' stamp put right: %d."
 msgid_plural "Accounts' stamps put right: %d."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1882
+#: includes/modules/class-wpcpm-people-switch.php:1889
 msgid "The setting could not be turned on, so nothing was moved. Try again in a while."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1900
+#: includes/modules/class-wpcpm-people-switch.php:1907
 msgid "The students' and mentors' record moved to the site."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1907
+#: includes/modules/class-wpcpm-people-switch.php:1914
 msgid "The site keeps the record, and the change could not be written to the history. Run the command again to write the history."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:1914
+#: includes/modules/class-wpcpm-people-switch.php:1921
 msgid "The change could not be written to the history, and the setting could not be turned back off: the site keeps the record now. Run the command again to write the history."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2012
+#: includes/modules/class-wpcpm-people-switch.php:2019
 msgid "The record was filled again after the switch compared it, so the switch stopped before this step. Start over: wp wpcredits people_switch --abandon, then run the switch again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2039
+#: includes/modules/class-wpcpm-people-switch.php:2046
 msgid "The record was not frozen without a break since the switch began, so the switch stopped before this step. Start over: wp wpcredits people_switch --abandon, then freeze the record and run the switch again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2096
+#: includes/modules/class-wpcpm-people-switch.php:2103
 msgid "The setting could not be read just now, so the switch wrote nothing. Try again in a while."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2186
+#: includes/modules/class-wpcpm-people-switch.php:2193
 msgid "its time runs out"
 msgstr ""
 
 #. translators: %s: when the lock runs out, as "Monday 28 December, 00:58 UTC".
-#: includes/modules/class-wpcpm-people-switch.php:2190
+#: includes/modules/class-wpcpm-people-switch.php:2197
 #, php-format
 msgid "The switch is running in another process, or one that stopped still holds its place until %s. Wait, then save again."
 msgstr ""
 
 #. translators: %s: when the lock runs out, as "Monday 28 December, 00:58 UTC".
-#: includes/modules/class-wpcpm-people-switch.php:2194
+#: includes/modules/class-wpcpm-people-switch.php:2201
 #, php-format
 msgid "The switch is running in another process, or one that stopped still holds its place until %s. Wait, then run the command again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2401
+#: includes/modules/class-wpcpm-people-switch.php:2408
 msgid "The record is frozen by hand, so it was left frozen. Lift it with wp wpcredits people_freeze off when you are ready."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2421
+#: includes/modules/class-wpcpm-people-switch.php:2428
 msgid "Run the students sync now, so that the schools' rosters follow Airtable again."
 msgstr ""
 
 #. translators: 1: a registration's post ID, 2: what became of its email, as "failed" or "ceiling", or an error's code.
-#: includes/modules/class-wpcpm-people-switch.php:2570
+#: includes/modules/class-wpcpm-people-switch.php:2577
 #, php-format
 msgid "%1$d: %2$s"
 msgstr ""
 
 #. translators: %d: how many registrations another request was changing.
-#: includes/modules/class-wpcpm-people-switch.php:2602
+#: includes/modules/class-wpcpm-people-switch.php:2609
 #, php-format
 msgid "%d registration was being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it."
 msgid_plural "%d registrations were being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it."
@@ -26955,38 +26961,38 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: how many registrations another request was changing.
-#: includes/modules/class-wpcpm-people-switch.php:2609
+#: includes/modules/class-wpcpm-people-switch.php:2616
 #, php-format
 msgid "%d registration was being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Run wp wpcredits setting set people_on_site off to finish it."
 msgid_plural "%d registrations were being changed elsewhere at that moment, so the way back is not finished. A change that was cut short holds its place for five minutes at most. Run wp wpcredits setting set people_on_site off to finish it."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2632
+#: includes/modules/class-wpcpm-people-switch.php:2639
 msgid "The freeze could not be lifted, because the change could not be written to the history, so the way back is not finished. Save with the box unticked, or run wp wpcredits setting set people_on_site off, to finish it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2635
+#: includes/modules/class-wpcpm-people-switch.php:2642
 msgid "The freeze could not be lifted, because the change could not be written to the history, so the way back is not finished. Run wp wpcredits setting set people_on_site off to finish it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2647
+#: includes/modules/class-wpcpm-people-switch.php:2654
 msgid "The switch was interrupted at its last step, so the record cannot be turned off from here. Run the switch again to finish it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2650
+#: includes/modules/class-wpcpm-people-switch.php:2657
 msgid "The switch was interrupted at its last step, so the record cannot be turned off from here. Run the switch again to finish it, or wp wpcredits people_switch --abandon to undo it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2678
+#: includes/modules/class-wpcpm-people-switch.php:2685
 msgid "The students' and mentors' record went back to Airtable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2857
+#: includes/modules/class-wpcpm-people-switch.php:2864
 msgid "An abandon of this sitting was begun and is not finished. Run the command again with --abandon to finish it. Nothing was changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-people-switch.php:2912
+#: includes/modules/class-wpcpm-people-switch.php:2919
 msgid "The setting could not be turned off, so nothing was abandoned. Try again in a while."
 msgstr ""
 
@@ -29463,7 +29469,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-sponsor-logo.php:416
 #: includes/modules/class-wpcpm-sponsor-report-screen.php:1008
 #: includes/modules/class-wpcpm-sponsors.php:3212
-#: includes/modules/class-wpcpm-student-report-form.php:862
+#: includes/modules/class-wpcpm-student-report-form.php:900
 msgid "Removing"
 msgstr ""
 
@@ -34245,7 +34251,7 @@ msgid "Mark contacted"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-interests-tab.php:580
-#: includes/modules/class-wpcpm-student-report-form.php:895
+#: includes/modules/class-wpcpm-student-report-form.php:933
 #: includes/tools/class-wpcpm-handbook-assistant.php:616
 msgid "Close"
 msgstr ""
@@ -34915,64 +34921,64 @@ msgid "Wrap-up"
 msgstr ""
 
 #: includes/modules/class-wpcpm-student-report-form.php:335
-#: includes/modules/class-wpcpm-student-report-form.php:554
+#: includes/modules/class-wpcpm-student-report-form.php:555
 msgid "Your record could not be found in the program data."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:655
+#: includes/modules/class-wpcpm-student-report-form.php:693
 msgid "Your report form"
 msgstr ""
 
 #. translators: %s: the reason the record could not be read.
-#: includes/modules/class-wpcpm-student-report-form.php:782
+#: includes/modules/class-wpcpm-student-report-form.php:820
 #, php-format
 msgid "Your report form could not be loaded just now: %s Nothing has been lost. Try reloading the page."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:800
+#: includes/modules/class-wpcpm-student-report-form.php:838
 msgid "This is the student's own report, so it is shown here but not editable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:837
+#: includes/modules/class-wpcpm-student-report-form.php:875
 msgid "Save my report"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:863
+#: includes/modules/class-wpcpm-student-report-form.php:901
 msgid "Remove this screenshot? It goes from this site and from the program records. You can upload another one afterward."
 msgstr ""
 
 #. translators: 1: the track's name, 2: the state of the student's enrollment on it, such as Dropped out.
-#: includes/modules/class-wpcpm-student-report-form.php:902
+#: includes/modules/class-wpcpm-student-report-form.php:940
 #, php-format
 msgid "This is the report for %1$s (%2$s). It is shown for reading and cannot be changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1401
+#: includes/modules/class-wpcpm-student-report-form.php:1439
 msgid "That student has no account on this site yet, so there is no report to show."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1487
+#: includes/modules/class-wpcpm-student-report-form.php:1525
 msgid "Airtable did not take your hours. They are still in the box: save them again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1490
+#: includes/modules/class-wpcpm-student-report-form.php:1528
 msgid "Your hours were not saved just now. They are still in the box: save them again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1492
+#: includes/modules/class-wpcpm-student-report-form.php:1530
 msgid "Hours saved."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1565
+#: includes/modules/class-wpcpm-student-report-form.php:1603
 msgid "Save hours"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:1783
+#: includes/modules/class-wpcpm-student-report-form.php:1821
 msgid "Choose one"
 msgstr ""
 
 #. translators: %s: how many files the record holds for this question that the card cannot show.
-#: includes/modules/class-wpcpm-student-report-form.php:1985
+#: includes/modules/class-wpcpm-student-report-form.php:2023
 #, php-format
 msgid "%s file on record"
 msgid_plural "%s files on record"
@@ -34980,122 +34986,122 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: how many files the program records hold for this question.
-#: includes/modules/class-wpcpm-student-report-form.php:1996
+#: includes/modules/class-wpcpm-student-report-form.php:2034
 #, php-format
 msgid "%s file on record in Airtable"
 msgid_plural "%s files on record in Airtable"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2004
+#: includes/modules/class-wpcpm-student-report-form.php:2042
 msgid "No screenshot yet"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2019
+#: includes/modules/class-wpcpm-student-report-form.php:2057
 msgid "Replace it by choosing a new file."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2086
+#: includes/modules/class-wpcpm-student-report-form.php:2124
 msgid "Not filled in"
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2164
+#: includes/modules/class-wpcpm-student-report-form.php:2202
 msgid "The list of teams is not available yet."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2165
+#: includes/modules/class-wpcpm-student-report-form.php:2203
 msgid "The team list has not been read from Airtable yet. Run a sync and this becomes editable."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:2295
+#: includes/modules/class-wpcpm-student-report-form.php:2333
 msgid "You cannot fill in that report form."
 msgstr ""
 
 #. translators: 1: the smallest number the answer takes, 2: the largest.
-#: includes/modules/class-wpcpm-student-report-form.php:3079
+#: includes/modules/class-wpcpm-student-report-form.php:3149
 #, php-format
 msgid "Write a number from %1$s to %2$s."
 msgstr ""
 
 #. translators: %s: the highest number on the scale.
-#: includes/modules/class-wpcpm-student-report-form.php:3092
+#: includes/modules/class-wpcpm-student-report-form.php:3162
 #, php-format
 msgid "Choose a rating from 1 to %s."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3098
+#: includes/modules/class-wpcpm-student-report-form.php:3168
 msgid "Choose one of the options in the list."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3106
+#: includes/modules/class-wpcpm-student-report-form.php:3176
 msgid "Write the date as YYYY-MM-DD."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3123
+#: includes/modules/class-wpcpm-student-report-form.php:3193
 msgid "Write the number only, such as 85."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3132
+#: includes/modules/class-wpcpm-student-report-form.php:3202
 msgid "The hours were not saved. Write the number of hours only, such as 12."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3604
+#: includes/modules/class-wpcpm-student-report-form.php:3674
 msgid "You cannot change that report form."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3831
+#: includes/modules/class-wpcpm-student-report-form.php:3901
 msgid "Your report form is saved, and your mentor can see it."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3832
+#: includes/modules/class-wpcpm-student-report-form.php:3902
 msgid "Nothing was submitted, so nothing changed."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3833
+#: includes/modules/class-wpcpm-student-report-form.php:3903
 msgid "Your record could not be found in the program data, so there is nothing to save to."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3834
+#: includes/modules/class-wpcpm-student-report-form.php:3904
 msgid "Airtable did not take your report. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3836
+#: includes/modules/class-wpcpm-student-report-form.php:3906
 msgid "Your report was not saved just now. Your answers are still in the form below: save it again in a moment."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3838
+#: includes/modules/class-wpcpm-student-report-form.php:3908
 msgid "The rest was saved. The answers marked below need a change."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3839
+#: includes/modules/class-wpcpm-student-report-form.php:3909
 msgid "Nothing was saved. The answers marked below need a change."
 msgstr ""
 
 #. translators: 1: the least width in pixels, 2: the longest side in pixels, 3: the size ceiling in kilobytes.
-#: includes/modules/class-wpcpm-student-report-form.php:3846
+#: includes/modules/class-wpcpm-student-report-form.php:3916
 #, php-format
 msgid "Saved, except for one or more screenshots. A screenshot has to be a PNG, JPEG or WebP picture, at least %1$d pixels wide, with no side longer than %2$d pixels, and no more than %3$d KB. Export it again and try that one on its own."
 msgstr ""
 
 #. translators: %d: how many screenshots a student may upload in a day.
-#: includes/modules/class-wpcpm-student-report-form.php:3856
+#: includes/modules/class-wpcpm-student-report-form.php:3926
 #, php-format
 msgid "Your answers were saved, but the screenshots were not: this site takes %d screenshot uploads per student per day, and today's are used up. They will be accepted again tomorrow."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3860
+#: includes/modules/class-wpcpm-student-report-form.php:3930
 msgid "That screenshot is removed, here and from the program records."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3861
+#: includes/modules/class-wpcpm-student-report-form.php:3931
 msgid "That screenshot is removed from the program records, but this site could not delete its own copy, so it is still shown here. Press Remove again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3862
+#: includes/modules/class-wpcpm-student-report-form.php:3932
 msgid "The screenshot was left in place: the program records could not be told to drop it. Try again."
 msgstr ""
 
-#: includes/modules/class-wpcpm-student-report-form.php:3863
+#: includes/modules/class-wpcpm-student-report-form.php:3933
 msgid "There is no screenshot of yours on that question, so there was nothing to remove."
 msgstr ""
 

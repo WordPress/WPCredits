@@ -3416,6 +3416,131 @@ $GLOBALS['uid'] = 4;
 ck( 'while an Administrator sees what the provider said',
     array( false !== strpos( WPCPM_Handbook_Assistant::render(), '<p class="wpcpm-handbook__degraded">upstream said no</p>' ) ), array( true ) );
 $GLOBALS['uid'] = 2;
+
+echo "\n=== The page's Sources heading stands on the parts' rhythm (design 2.11) ===\n";
+
+// The page is the five dashboards' one Ask page, drawn without a script and with no Report Card frame. Its
+// "Sources" heading is an in-card heading: 24px above it, from the answer, and 8px over the list (the shared parts'
+// design 2.11). The rig's run 8 (18 Dec 2026) measured it 20px above on every Ask scene. Two halves: the markup puts
+// the heading between the answer box and the list on all five dashboards' pages, a written answer and the passages
+// alike, and the sheet's margins give 24 and 8 between those three as Chrome draws them.
+$sources_neighbours = static function ( $html ) {
+	$doc = new DOMDocument();
+	libxml_use_internal_errors( true );
+	$doc->loadHTML( '<?xml encoding="utf-8"?><body>' . $html . '</body>' );
+	libxml_clear_errors();
+	$out = array();
+	foreach ( ( new DOMXPath( $doc ) )->query( '//h3[@class="wpcpm-handbook__heading"]' ) as $h ) {
+		$prev = $h->previousSibling;
+		while ( $prev && XML_ELEMENT_NODE !== $prev->nodeType ) { $prev = $prev->previousSibling; }
+		$next = $h->nextSibling;
+		while ( $next && XML_ELEMENT_NODE !== $next->nodeType ) { $next = $next->nextSibling; }
+		$out[] = array( $prev ? $prev->getAttribute( 'class' ) : '', trim( $h->textContent ), $next ? $next->getAttribute( 'class' ) : '' );
+	}
+	return $out;
+};
+$sources_pages = array();
+foreach ( array( 'student', 'mentor', 'institution', 'sponsor', 'administrator' ) as $sources_for ) {
+	$_GET = array( 'wpcpm_ask_nonce' => 'nonce', 'wpcpm_ask' => 'how does a student get their certificate?', 'wpcpm_ask_for' => $sources_for );
+	script( words_reply( 'English', array( 'student', 'certificate' ) ), answer_reply( 'Approve the quiz.', array( 1 ) ) );
+	$sources_pages[ $sources_for . ', a written answer' ] = $sources_neighbours( WPCPM_Handbook_Assistant::render() );
+	script( client_error( 'prompt_client_error', 503 ) );
+	$sources_pages[ $sources_for . ', the passages' ] = $sources_neighbours( WPCPM_Handbook_Assistant::render() );
+}
+ck( 'on every dashboard\'s page, a written answer and the passages, one "Sources" heading stands right under the answer box and right over the list',
+    $sources_pages,
+    array_fill_keys( array_keys( $sources_pages ), array( array( 'wpcpm-handbook__answer', 'Sources', 'wpcpm-handbook__sources' ) ) ) );
+
+/**
+ * The top and bottom margins, in px, that the sheet's rule for one selector gives, as Chrome resolves them: the rule
+ * printed at the sheet's top level (not inside an @media block), its `margin` and then its `margin-top` and
+ * `margin-bottom` in their order, an em of the rule's own font size, a rem of 16px. `$text` is the size of the text
+ * the element sits in.
+ */
+$sheet_margins = static function ( $css, $selector, $text ) {
+	$css   = preg_replace( '#/\*.*?\*/#s', '', $css );
+	$css   = preg_replace( '/@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/', '', $css );
+	$decls = array();
+	preg_match_all( '/([^{}]+)\{([^{}]*)\}/', $css, $rules, PREG_SET_ORDER );
+	foreach ( $rules as $rule ) {
+		if ( in_array( $selector, array_map( 'trim', explode( ',', $rule[1] ) ), true ) ) {
+			preg_match_all( '/([a-z-]+)\s*:\s*([^;]+)/', $rule[2], $found, PREG_SET_ORDER );
+			foreach ( $found as $d ) { $decls[] = array( $d[1], trim( $d[2] ) ); }
+		}
+	}
+	$own = $text;
+	foreach ( $decls as $d ) {
+		if ( 'font-size' === $d[0] && preg_match( '/^([\d.]+)(em|rem|px)$/', $d[1], $m ) ) {
+			$own = 'em' === $m[2] ? (float) $m[1] * $text : ( 'rem' === $m[2] ? (float) $m[1] * 16 : (float) $m[1] );
+		}
+	}
+	$px  = static function ( $v ) use ( $own ) {
+		if ( ! preg_match( '/^(-?[\d.]+)(em|rem|px)?$/', $v, $m ) ) { return null; }
+		$unit = $m[2] ?? '';
+		return 'em' === $unit ? (float) $m[1] * $own : ( 'rem' === $unit ? (float) $m[1] * 16 : (float) $m[1] );
+	};
+	$top = 0.0;
+	$bottom = 0.0;
+	foreach ( $decls as $d ) {
+		if ( 'margin' === $d[0] ) {
+			$v      = preg_split( '/\s+/', $d[1] );
+			$top    = $px( $v[0] );
+			$bottom = $px( count( $v ) >= 3 ? $v[2] : $v[0] );
+		} elseif ( 'margin-top' === $d[0] ) {
+			$top = $px( $d[1] );
+		} elseif ( 'margin-bottom' === $d[0] ) {
+			$bottom = $px( $d[1] );
+		}
+	}
+	return array( $top, $bottom );
+};
+$sources_css  = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/handbook.css' );
+$sources_gaps = array();
+// The page's text is 16px; a dashboard's content is set 14px (the theme's `.wpc-dashboard-page .wpc-dash__content`).
+// The answer box, the heading and the list are block siblings in one flow, so the margins between two of them collapse:
+// the gap is the larger of the two.
+foreach ( array( 16, 14 ) as $sources_text ) {
+	$answer_m  = $sheet_margins( $sources_css, '.wpcpm-handbook__answer', $sources_text );
+	$heading_m = $sheet_margins( $sources_css, '.wpcpm-handbook__heading', $sources_text );
+	$list_m    = $sheet_margins( $sources_css, '.wpcpm-handbook__sources', $sources_text );
+	$sources_gaps[ $sources_text . 'px text' ] = array(
+		'above' => round( max( $answer_m[1], $heading_m[0] ), 1 ),
+		'below' => round( max( $heading_m[1], $list_m[0] ), 1 ),
+	);
+}
+ck( 'the sheet stands the heading 24px under the answer and 8px over the list, in the page\'s 16px text and in a dashboard\'s 14px',
+    $sources_gaps,
+    array( '16px text' => array( 'above' => 24.0, 'below' => 8.0 ), '14px text' => array( 'above' => 24.0, 'below' => 8.0 ) ) );
+
+// The slide-over panel's "Sources" title is the same in-card heading, drawn by the script: drawSources() puts the title
+// and then the list straight after the answer box. The box sets no margin of its own, so its last paragraph's 1em (the
+// browser's) collapses through it with the title's top margin. The panel is printed in the footer, outside any
+// dashboard's content, so its text is the body's 16px. Run 8 never opened the panel with an answer; Chrome offline drew
+// the title 19px under the answer and 7.7px over the list (18 Dec 2026).
+$panel_js = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/handbook.js' );
+$panel_at = static function ( $needle ) use ( $panel_js ) {
+	$at = strpos( $panel_js, $needle );
+	return false === $at ? -1 : $at;
+};
+ck( 'the script draws the panel\'s answer box, then the "Sources" title, then the list',
+    array(
+        $panel_at( 'body.appendChild( answer );' ) > -1 && $panel_at( 'body.appendChild( answer );' ) < $panel_at( 'drawSources( data.sources );' ),
+        $panel_at( "heading.className = 'wpcpm-hb-panel__sources-title';" ) > -1 && $panel_at( "heading.className = 'wpcpm-hb-panel__sources-title';" ) < $panel_at( "list.className = 'wpcpm-hb-panel__sources';" ),
+    ),
+    array( true, true ) );
+$panel_gaps = array();
+foreach ( array( 16, 14 ) as $sources_text ) {
+	$answer_m = $sheet_margins( $sources_css, '.wpcpm-hb-panel__answer', $sources_text );
+	$title_m  = $sheet_margins( $sources_css, '.wpcpm-hb-panel__sources-title', $sources_text );
+	$list_m   = $sheet_margins( $sources_css, '.wpcpm-hb-panel__sources', $sources_text );
+	$panel_gaps[ $sources_text . 'px text' ] = array(
+		'above' => round( max( $answer_m[1], (float) $sources_text, $title_m[0] ), 1 ),
+		'below' => round( max( $title_m[1], $list_m[0] ), 1 ),
+	);
+}
+ck( 'the sheet stands the panel\'s "Sources" title 24px under the answer and 8px over the list, in the panel\'s 16px text and in 14px',
+    $panel_gaps,
+    array( '16px text' => array( 'above' => 24.0, 'below' => 8.0 ), '14px text' => array( 'above' => 24.0, 'below' => 8.0 ) ) );
 $_GET = array();
 
 // The buttons.

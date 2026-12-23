@@ -640,15 +640,22 @@ function disk_listing( array $paths ) {
 	$seen = array();
 
 	foreach ( $paths as $path ) {
-		if ( ! is_dir( $path ) ) {
+		if ( ! is_dir( $path ) || ! is_readable( $path ) ) {
 			continue;
 		}
 
-		$walker = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST );
+		// A folder the suite may not open (on a CI runner, /tmp holds the system's own) is passed over, not thrown on:
+		// no file the command wrote could be in it.
+		$walker = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $path, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST, RecursiveIteratorIterator::CATCH_GET_CHILD );
 
 		foreach ( $walker as $file ) {
 			// The suite's own temporary folder may hold the run's lock files of PHP itself; the CSV is what is looked for.
-			$seen[ $file->getPathname() ] = $file->isDir() ? 'dir' : $file->getSize() . '@' . $file->getMTime();
+			try {
+				$seen[ $file->getPathname() ] = $file->isDir() ? 'dir' : $file->getSize() . '@' . $file->getMTime();
+			} catch ( RuntimeException $gone ) {
+				// A file another process removed while the folder was read.
+				unset( $gone );
+			}
 		}
 	}
 
