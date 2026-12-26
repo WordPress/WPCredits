@@ -247,10 +247,15 @@ class SI_Sync {
 	private static function phase_scrape( $state, $deadline ) {
 		$total     = count( $state['candidates'] );
 		$processed = 0;
+		$previous  = get_option( SI_OPT_PROFILES, array() );
 
 		while ( $state['cursor'] < $total && time() < $deadline && $processed < self::BATCH_CAP ) {
 			$cand = $state['candidates'][ $state['cursor'] ];
 			$metrics = self::scrape_profile( $cand['username'] );
+			if ( null === $metrics ) {
+				// The profile could not be read this time: keep what it said last.
+				$metrics = isset( $previous[ $cand['username'] ] ) ? $previous[ $cand['username'] ] : self::empty_metrics();
+			}
 			$state['results'][] = array_merge( $cand, $metrics );
 			$state['cursor']++;
 			$processed++;
@@ -294,6 +299,14 @@ class SI_Sync {
 			);
 		}
 		unset( $r );
+
+		// What each profile said, for a later run that cannot read it. Rebuilt whole, so a
+		// student who is no longer a candidate drops out.
+		$profiles = array();
+		foreach ( $rows as $r ) {
+			$profiles[ $r['username'] ] = array_intersect_key( $r, self::empty_metrics() );
+		}
+		update_option( SI_OPT_PROFILES, $profiles, false );
 
 		// Sort by composite, then impact, then contributions — hours never leads.
 		usort(
@@ -370,16 +383,10 @@ class SI_Sync {
 	 * Scrape a single WordPress.org profile for its impact metrics + avatar.
 	 *
 	 * @param string $username WordPress.org username.
-	 * @return array Metrics.
+	 * @return array|null Metrics, or null when the profile could not be read this time.
 	 */
 	private static function scrape_profile( $username ) {
-		$out = array(
-			'score'         => 0,
-			'contributions' => 0,
-			'high'          => 0,
-			'recent90'      => 0,
-			'avatar'        => '',
-		);
+		$out = self::empty_metrics();
 
 		$resp = wp_remote_get(
 			'https://profiles.wordpress.org/' . rawurlencode( $username ) . '/',
@@ -388,8 +395,15 @@ class SI_Sync {
 				'user-agent' => 'Student-Impact/' . SI_VERSION . '; ' . home_url(),
 			)
 		);
-		if ( is_wp_error( $resp ) || 200 !== (int) wp_remote_retrieve_response_code( $resp ) ) {
-			return $out;
+		if ( is_wp_error( $resp ) ) {
+			return null;
+		}
+		$code = (int) wp_remote_retrieve_response_code( $resp );
+		if ( 404 === $code ) {
+			return $out; // No such profile: there is nothing to keep.
+		}
+		if ( 200 !== $code ) {
+			return null;
 		}
 		$html = wp_remote_retrieve_body( $resp );
 
@@ -421,6 +435,21 @@ class SI_Sync {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The metrics of a profile with nothing on it.
+	 *
+	 * @return array
+	 */
+	private static function empty_metrics() {
+		return array(
+			'score'         => 0,
+			'contributions' => 0,
+			'high'          => 0,
+			'recent90'      => 0,
+			'avatar'        => '',
+		);
 	}
 
 	/**
