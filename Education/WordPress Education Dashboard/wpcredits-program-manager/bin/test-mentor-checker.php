@@ -1870,8 +1870,8 @@ ck( 'promote() of an Airtable mentor is refused with the site\'s sentence, befor
 
 $presses = array(
 	'an Airtable ID'         => array( 'recVETTED00000001', array( false, $site_read ), array() ),
-	'a mentor record\'s key' => array( 'mntSITE0000000001', array( false, 'That does not look like an Airtable record ID or an application.' ), array() ),
-	'nonsense'               => array( 'nonsense', array( false, 'That does not look like an Airtable record ID or an application.' ), array() ),
+	'a mentor record\'s key' => array( 'mntSITE0000000001', array( false, 'That does not look like a mentor application.' ), array() ),
+	'nonsense'               => array( 'nonsense', array( false, 'That does not look like a mentor application.' ), array() ),
 	'an application\'s key'  => array( 'app-502', array( true, 'activated' ), array( array( 502, 7 ) ) ),
 );
 $pressed_site = array();
@@ -1886,7 +1886,7 @@ foreach ( $presses as $which => $press ) {
 	$want_site[ $which ]     = array( $press[1], $press[2], array(), array(), 'Vetted - positive' );
 }
 
-ck( 'a press of Promote: an Airtable ID is refused with the site\'s sentence and a key of no shape as before, each promoting nobody, asking Airtable nothing and sending nothing; an application\'s key makes the mentor',
+ck( 'a press of Promote: an Airtable ID is refused with the site\'s sentence and a key of no shape as no application, each promoting nobody, asking Airtable nothing and sending nothing; an application\'s key makes the mentor',
 	$pressed_site,
 	$want_site );
 
@@ -1908,6 +1908,55 @@ $GLOBALS['doing_cron'] = false;
 ck( 'the daily check runs as before on the site\'s applications, asks Airtable nothing, and says it completed',
 	array( WPCPM_Mentor_Activation::$calls, WPCPM_Airtable::$requests, $GLOBALS['fired'] ),
 	array( array( array( 502, 0 ) ), array(), array( 'wpcpm_checker_cron_completed' ) ) );
+
+// What the Tools card says, and Promote all eligible after a run made before the switch, whose rows are then stored:
+// one mentor of Airtable's waiting, one application waiting and one made a mentor with an Airtable row refused.
+$card_site = array();
+
+foreach ( array( 'off' => false, 'site' => true ) as $which => $on ) {
+	checker_world();
+	site_keeps( $on );
+	WPCPM_Settings::$connected = false;
+	$description               = ( new WPCPM_Mentor_Checker() )->description();
+	$unconnected               = ( new WPCPM_Mentor_Checker() )->status_line();
+	WPCPM_Settings::$connected = true;
+
+	$GLOBALS['opts'][ WPCPM_Mentor_Checker_Runner::RESULT_KEY ] = array(
+		'run_id'         => 'old',
+		'started'        => 100,
+		'finished'       => 200,
+		'airtable_error' => 'Airtable is out of reach.',
+		'rows'           => array(
+			array( 'record_id' => 'recVETTED00000001', 'name' => 'Old Example', 'state' => 'completed', 'completed' => true, 'action' => 'eligible', 'action_note' => 'Ready to move to Active.' ),
+			array( 'record_id' => 'recVETTED00000002', 'name' => 'Same Example', 'state' => 'completed', 'completed' => true, 'action' => 'skipped', 'action_note' => 'Already Active in Airtable; left unchanged.' ),
+			array( 'record_id' => 'app-502', 'name' => 'Bo Example', 'state' => 'completed', 'completed' => true, 'action' => 'eligible', 'action_note' => 'Ready to be made a mentor.' ),
+			array( 'record_id' => 'app-503', 'name' => 'Cy Example', 'state' => 'completed', 'completed' => true, 'action' => 'activated', 'action_note' => 'Made a mentor on this site. The Airtable row could not be written.' ),
+		),
+	);
+
+	$ran                 = ( new WPCPM_Mentor_Checker() )->status_line();
+	$stored              = $GLOBALS['opts'][ WPCPM_Mentor_Checker_Runner::RESULT_KEY ];
+	$_POST               = array( 'nonce' => 'n' );
+	$all                 = ajax( 'ajax_promote_all' );
+	$card_site[ $which ] = array( $description, $unconnected, $ran, array_column( $all->data['rows'], 'record_id' ), array_column( $stored['rows'], 'record_id' ) );
+}
+
+$_POST = array();
+$ids   = array( 'recVETTED00000001', 'recVETTED00000002', 'app-502', 'app-503' );
+
+ck( 'with the setting off the card is as it was: both sources in the description, Airtable\'s mentors not checked while it is not connected, and every row of the last run counted and promoted',
+	array( $card_site['off'][0] === ( new WPCPM_Mentor_Checker() )->description(), array_slice( $card_site['off'], 1 ) ),
+	array( false, array( 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.', 'Last run 5 mins ago: 4 checked, 2 awaiting promotion.', array( 'recVETTED00000001', 'app-502' ), $ids ) ) );
+ck( 'in site mode the card names the applications alone, says nothing of a connection, and counts and promotes the applications of a run made before, which stays stored as it was',
+	$card_site['site'],
+	array(
+		'Looks up everyone whose mentor application is selected on their WordPress.org profile. Anyone who has completed "' . WPCPM_Mentor_Checker::config()['course_title'] . '" can be made a mentor on this site.',
+		'Never run.',
+		'Last run 5 mins ago: 2 checked, 1 awaiting promotion.',
+		array( 'app-502' ),
+		$ids,
+	) );
+ck( 'and none of it says Airtable', substr_count( implode( ' ', array_slice( $card_site['site'], 0, 3 ) ), 'Airtable' ), 0 );
 
 echo "\n=== While the record is frozen for the move ===\n";
 
@@ -2437,6 +2486,40 @@ $promoted = $checker->verify_and_promote( 'app-802' );
 ck( 'and Promote on 802 is an application like any other: its course shows, and it is made a mentor', array( is_wp_error( $promoted ) ? $promoted->get_error_code() : $promoted['action'], WPCPM_Mentor_Activation::$calls ), array( 'activated', array( array( 802, 7 ) ) ) );
 
 echo "\n=== Under WP-CLI ===\n";
+
+// What the script asks before it promotes, and says when mentors were left out: each in its mode's words.
+if ( ! function_exists( 'wp_enqueue_style' ) ) {
+	function wp_enqueue_style() {}
+}
+if ( ! function_exists( 'wp_enqueue_script' ) ) {
+	function wp_enqueue_script() {}
+}
+if ( ! function_exists( 'wp_localize_script' ) ) {
+	function wp_localize_script( $handle, $name, $data ) { $GLOBALS['localized'][ $name ] = $data; }
+}
+if ( ! function_exists( 'admin_url' ) ) {
+	function admin_url( $path = '' ) { return 'https://example.test/wp-admin/' . $path; }
+}
+if ( ! function_exists( 'wp_create_nonce' ) ) {
+	function wp_create_nonce( $action = -1 ) { return 'n-' . $action; }
+}
+foreach ( array( 'WPCPM_PLUGIN_URL' => 'https://example.test/', 'WPCPM_VERSION' => '0' ) as $wanted => $value ) {
+	if ( ! defined( $wanted ) ) { define( $wanted, $value ); }
+}
+$script_words = static function ( $site ) {
+	reset_world();
+	WPCPM_Settings::$values = $site ? array( 'people_on_site' => true ) : array();
+	$GLOBALS['localized']   = array();
+	$tool = new WPCPM_Mentor_Checker();
+	$tool->enqueue_assets( 'wpcredits_page_' . $tool->page_slug() );
+	WPCPM_Settings::$values = array();
+	return $GLOBALS['localized']['wpcpmCheckerData']['i18n'];
+};
+$words_off = $script_words( false );
+$words_on  = $script_words( true );
+$left_key  = array_search( 'Some mentors were left out of this run: %s', $words_on, true );
+ck( 'in site mode the script asks about the applications alone, and names Airtable nowhere', array( $words_on['confirmApply'], $words_on['confirmOne'], false !== $left_key, (bool) preg_grep( '/airtable/i', array_filter( $words_on, 'is_string' ) ) ), array( 'Where Make mentors from applications is on, this makes a mentor on this site of each selected applicant whose course shows. Continue?', 'Check this applicant again and, if their course shows, make them a mentor on this site?', true, false ) );
+ck( 'and before it, about both', array( false !== strpos( $words_off['confirmApply'], 'in the shared Airtable base and, where Make mentors from applications is on' ), $words_off['confirmOne'], $words_off[ $left_key ] ?? null ), array( true, 'Re-check this mentor and, if their course shows, update their Airtable status or make them a mentor on this site?', 'Airtable could not be read, so its mentors were left out of this run: %s' ) );
 
 // Last, since a constant cannot be taken back: nothing after this reads a manager.
 reset_world();

@@ -3524,7 +3524,7 @@ final class WPCPM_Enrollments {
 	 * @return string
 	 */
 	public static function history_sentence( array $entry ): string {
-		$message = isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? (string) $entry['message'] : '';
+		$message = self::old_records_words( isset( $entry['message'] ) && is_scalar( $entry['message'] ) ? (string) $entry['message'] : '' );
 		$data    = isset( $entry['data'] ) && is_array( $entry['data'] ) ? $entry['data'] : array();
 
 		if ( ! isset( $entry['kind'] ) || WPCPM_Institution_Audit::KIND_ENROLLMENT_CHANGED !== $entry['kind'] || ! isset( $data['mentor'] ) || ! is_array( $data['mentor'] ) || ! array_key_exists( 'from', $data['mentor'] ) || ! array_key_exists( 'to', $data['mentor'] ) ) {
@@ -3532,6 +3532,51 @@ final class WPCPM_Enrollments {
 		}
 
 		return self::history_message( $data, true );
+	}
+
+	/**
+	 * What the fill and the move stored in a history row, or as a note's author, in the words a screen shows once the
+	 * site keeps the record: the old records, never Airtable by name. Only their own fixed sentences are answered in
+	 * other words; every other text, a person's own included, is answered as it is stored, and so is every text while
+	 * the site does not keep the record. Nothing stored is changed.
+	 *
+	 * @param string $text A history row's stored message, or a note's stored author.
+	 * @return string
+	 */
+	public static function old_records_words( $text ): string {
+		$text = (string) $text;
+
+		if ( false === stripos( $text, 'Airtable' ) || ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
+			return $text;
+		}
+
+		$plain = trim( $text );
+
+		if ( in_array( $plain, array( 'Filled from Airtable.', __( 'Filled from Airtable.', 'wpcredits-program-manager' ) ), true ) ) {
+			return __( 'Brought over from the old records.', 'wpcredits-program-manager' );
+		}
+
+		$authors = array(
+			'Imported from Airtable',
+			'Changed in Airtable',
+			'Imported from Airtable (a record comment)',
+			__( 'Imported from Airtable', 'wpcredits-program-manager' ),
+			__( 'Changed in Airtable', 'wpcredits-program-manager' ),
+			__( 'Imported from Airtable (a record comment)', 'wpcredits-program-manager' ),
+		);
+
+		if ( in_array( $plain, $authors, true ) ) {
+			return __( 'Brought over from the old records', 'wpcredits-program-manager' );
+		}
+
+		$end = ' brought over from Airtable.';
+
+		if ( strlen( $plain ) > strlen( $end ) && substr( $plain, -strlen( $end ) ) === $end ) {
+			/* translators: %s: a count of notes and record comments, such as "2 notes and 1 record comment". */
+			return sprintf( __( '%s brought over from the old records.', 'wpcredits-program-manager' ), substr( $plain, 0, -strlen( $end ) ) );
+		}
+
+		return $text;
 	}
 
 	/**

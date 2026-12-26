@@ -1449,8 +1449,8 @@ $cases['a closed lead'] = draw( 7, $lead );
 post_as( 7, 'handle_note', array( 'action' => 'wpcpm_talks_note', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_note_' . S, 'note' => '' ) );
 $cases['the notes list empty, a note refused'] = draw( 7 );
 // G5 (1.123.104): the card carries How to do this as the dashboards' other cards do, in the fold head's help slot and,
-// for the phone, first in the body: a school's card to the job Change a school's stage, next step and follow-up date, a
-// lead's page to Close a lead, or reopen it. A site with no published guide draws none, and a member is drawn no card.
+// for the phone, first in the body: a school's card to the job Change where a school's talks stand, a
+// lead's page to Close, reopen or delete a lead. A site with no published guide draws none, and a member is drawn no card.
 fresh();
 $g5_none = draw( 7 );
 $GLOBALS['wpcpm_guide_page'] = new WP_Post( array( 'ID' => 0, 'post_status' => 'publish', 'post_name' => 'administrator-guide' ) );
@@ -1463,9 +1463,10 @@ WPCPM_Institution_Talks::render( $g5_lead, array( 'named' => false ) );
 $g5_lead_page = (string) ob_get_clean();
 WPCPM_UI::leave();
 $g5_member = draw( 40 );
-$g5_job    = 'href="https://example.test/administrator-guide/#change-a-school-s-stage-next-step-and-follow-up-date"';
-$g5_close  = 'href="https://example.test/administrator-guide/#close-a-lead-or-reopen-it"';
-ck( 'G5: a school\'s card carries one help link in its head\'s slot and its phone copy first in the body, to Change a school\'s stage, next step and follow-up date, named for the card',
+// The two jobs' addresses are the guide map's, so a job renamed in the guide is not a failure here.
+$g5_job    = 'href="' . esc_url( WPCPM_Guide_Jobs::url( 'talks-change' ) ) . '"';
+$g5_close  = 'href="' . esc_url( WPCPM_Guide_Jobs::url( 'lead-close' ) ) . '"';
+ck( 'G5: a school\'s card carries one help link in its head\'s slot and its phone copy first in the body, to Change where a school\'s talks stand, named for the card',
 	array(
 		substr_count( $g5_school, 'administrator-guide/#' ),
 		substr_count( $g5_school, $g5_job ),
@@ -1473,7 +1474,7 @@ ck( 'G5: a school\'s card carries one help link in its head\'s slot and its phon
 		1 === preg_match( '#<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-fold__help wpcpm-ui-fold__help--phone"><a [^>]*' . preg_quote( $g5_job, '#' ) . '#', $g5_school ),
 	),
 	array( 2, 2, true, true ) );
-ck( 'G5: a lead\'s page links Close a lead, or reopen it instead, and nothing else', array( substr_count( $g5_lead_page, 'administrator-guide/#' ), substr_count( $g5_lead_page, $g5_close ) ), array( 2, 2 ) );
+ck( 'G5: a lead\'s page links Close, reopen or delete a lead, and nothing else', array( substr_count( $g5_lead_page, 'administrator-guide/#' ), substr_count( $g5_lead_page, $g5_close ) ), array( 2, 2 ) );
 ck( 'G5: no guide, no link; a member is drawn no card at all', array( substr_count( $g5_none, 'administrator-guide/#' ), has( $g5_none, 'id="wpcpm-talks"' ), $g5_member ), array( 0, true, '' ) );
 $cases['How to do this, a 60-character name with a 40-character word'] = $g5_school;
 $GLOBALS['admin_cases']['How to do this on a lead\'s page, its country as text'] = $g5_lead_page;

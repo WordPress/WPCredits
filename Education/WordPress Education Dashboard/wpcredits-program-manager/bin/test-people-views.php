@@ -34,7 +34,8 @@
  * - **`write_list()`** writes `wpcpm_people_list` with autoload off; `list_view()` reads the stored one, and with
  *   none stored builds one and writes nothing.
  * - **A school's roster rows** hold exactly `WPCPM_Roster_Index::KEYS`, one per enrollment, keyed by the enrollment's key;
- *   the status is `airtable_words()` of the state with the stored track status (item 10); an enrollment made from a
+ *   the status is the stored one while it says the state, else the state's words, and for an enrolled one the track the
+ *   record holds (item 10); an enrollment made from a
  *   report row alone has no row (item 2), and a Spam one is kept out as `NEVER_SHOWN` keeps it out.
  * - **`rosters()`** groups the rows by school, the rows with no school apart, and counts each school's cohorts
  *   with `WPCPM_Cohort::participation()`, as the students sync's `write_roster()` does.
@@ -1364,10 +1365,17 @@ ck(
 ck( 'a school with no rows has none', WPCPM_People_Views::roster_rows_for( 'recSCHOOLC0000001' ), array() );
 ck( 'a value that is no record ID has none', WPCPM_People_Views::roster_rows_for( 'School A' ), array() );
 
-// The words come from the states: an enrolled enrollment with no stored track status says '' honestly (item 10).
+// The words come from the record: an enrolled enrollment with no stored track status is named by the track it holds, and
+// one that holds no track says '' honestly (item 10).
 $GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_STATUS ] = array( '' );
 posts_changed();
-ck( 'an enrolled one with no stored track status says \'\', inventing no track', WPCPM_People_Views::roster_rows_for( $school_a )['recREPORTSROWA001']['status'], '' );
+ck( 'an enrolled one with no stored track status says the track the record holds', WPCPM_People_Views::roster_rows_for( $school_a )['recREPORTSROWA001']['status'], 'Developer Track' );
+$track_of_a = $GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_TRACK ];
+$GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_TRACK ] = array( '' );
+posts_changed();
+ck( 'an enrolled one with no stored track status and no track says \'\', inventing no track', WPCPM_People_Views::roster_rows_for( $school_a )['recREPORTSROWA001']['status'], '' );
+$GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_TRACK ] = $track_of_a;
+posts_changed();
 $GLOBALS['pmeta'][ $id_a ][ WPCPM_Enrollments::META_STATUS ] = array( 'Developer Track' );
 posts_changed();
 
@@ -5192,6 +5200,62 @@ $off_roster_writes = array_values( array_filter( person_written()['options'], st
 ck( 'with the setting off, the whole rebuild and write_rosters() are refused and the listeners write no roster', array( is_wp_error( $off_answers[0] ) ? $off_answers[0]->get_error_code() : $off_answers[0], is_wp_error( $off_answers[1] ) ? $off_answers[1]->get_error_code() : $off_answers[1], $off_roster_writes ), array( 'wpcpm_people_views_off', 'wpcpm_people_views_off', array() ) );
 ck( 'and every stored roster option, the sync\'s rows filed by Students ID, is byte for byte as before', $off_options() === $off_before, true );
 ck( 'the sync\'s rows are still filed by Students ID', array( person_roster( $school_one ), person_roster( $school_two ) ), array( array( 'recRUNSTUDNT00001', 'recRUNSTUDNT00003' ), array( 'recRUNSTUDNT00002', 'recRUNSTUDNT00004' ) ) );
+
+// ---------------------------------------------------------------------------
+// Enrolled again: a move writes the state and never the track's status, so the words an enrollment stores can be those of
+// the state it left. An enrolled student is named by the track the record holds, never by "Dropped out" or "Paused", is
+// current, and is on the mentor's list; one with no track the site knows says none and is still current and listed.
+// ---------------------------------------------------------------------------
+$again_mentor = 'recMENTORAGAIN001';
+$again_left   = array(
+	'recAGAINREPRT0001' => array( 100101, 'Dropped out', 'developer', 'Developer Track' ),
+	'recAGAINREPRT0002' => array( 100102, 'Paused', 'designer', 'Designer Track' ),
+	'recAGAINREPRT0003' => array( 100103, 'Pending graduation', 'developer', 'Developer Track' ),
+	'recAGAINREPRT0004' => array( 100104, 'Interested', 'designer', 'Designer Track' ),
+	'recAGAINREPRT0005' => array( 100105, '', 'developer', 'Developer Track' ),
+	'recAGAINREPRT0006' => array( 100106, 'Dropped out', '', '' ),
+	'recAGAINREPRT0007' => array( 100107, 'Paused', 'a-track-taken-down', '' ),
+);
+
+foreach ( $again_left as $again_key => $again_row ) {
+	enrollment( 'private', $again_row[0], array( 'key' => $again_key, 'name' => 'Student Again', 'email' => strtolower( $again_key ) . '@example.test', 'track' => $again_row[2], 'status' => $again_row[1], 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_a, 'mentor' => $again_mentor, 'start' => '2026-09-01' ), array( 'students' => str_replace( 'REPRT', 'STUDN', $again_key ), 'reports' => $again_key ) );
+}
+
+// One the fill keeps as it is: enrolled, at a status that is on neither of the sync's lists and maps to enrolled.
+enrollment( 'private', 100108, array( 'key' => 'recAGAINREPRT0008', 'name' => 'Student Again', 'email' => 'again-eight@example.test', 'track' => '', 'status' => 'Translator Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_a, 'mentor' => $again_mentor, 'start' => '2026-09-01' ), array( 'students' => 'recAGAINSTUDN0008', 'reports' => 'recAGAINREPRT0008' ) );
+posts_changed();
+
+// And one on a track taken down since: its words map to no state, are its own, and stay.
+enrollment( 'private', 100109, array( 'key' => 'recAGAINREPRT0009', 'name' => 'Student Again', 'email' => 'again-nine@example.test', 'track' => 'old', 'status' => 'Old Track', 'state' => WPCPM_Enrollment_States::ENROLLED, 'current' => '1', 'institution' => $school_a, 'mentor' => $again_mentor, 'start' => '2026-09-01' ), array( 'students' => 'recAGAINSTUDN0009', 'reports' => 'recAGAINREPRT0009' ) );
+posts_changed();
+
+$again_list = array_column( WPCPM_People_Views::mentees_for( $again_mentor ), null, 'record_id' );
+
+foreach ( $again_left as $again_key => $again_row ) {
+	$again_said = '' === $again_row[1] ? 'no words' : '"' . $again_row[1] . '"';
+	$again_on   = '' === $again_row[3] ? 'no track the site knows' : $again_row[3];
+	$again_keys = WPCPM_People_Views::account_keys_for( $again_row[0] );
+
+	ck( "enrolled again, stored with $again_said and $again_on: the mentor's list has the student, under the track, as current", isset( $again_list[ $again_key ] ) ? array( $again_list[ $again_key ]['status'], $again_list[ $again_key ]['is_past'] ) : 'not on the list', array( $again_row[3], false ) );
+	ck( "enrolled again, stored with $again_said and $again_on: the account is current and its program row says the track", array( $again_keys['wpcpm_student_active'], $again_keys['wpcpm_student_program']['program'], $again_keys['wpcpm_student_program']['is_past'] ), array( 1, $again_row[3], false ) );
+	ck( "enrolled again, stored with $again_said and $again_on: a course is named only when there is a track", isset( $again_keys['wpcpm_student_course'] ) ? $again_keys['wpcpm_student_course'] : '', $again_row[3] );
+}
+
+// Their rows on the school's roster: one with a track says it, and one with none says it is enrolled, which an empty
+// status alone does not, and is counted and grouped as on the program.
+$again_rows  = WPCPM_People_Views::roster_rows_for( $school_a );
+$again_flags = array();
+
+foreach ( $again_left as $again_key => $again_row ) {
+	$again_flags[] = isset( $again_rows[ $again_key ] ) ? array( $again_rows[ $again_key ]['status'], WPCPM_Roster_Index::is_enrolled_bare( $again_rows[ $again_key ] ) ) : 'no row';
+}
+
+ck( 'enrolled again, the school\'s rows: the track where there is one, and "enrolled" said only where there is none', $again_flags, array( array( 'Developer Track', false ), array( 'Designer Track', false ), array( 'Developer Track', false ), array( 'Designer Track', false ), array( 'Developer Track', false ), array( '', true ), array( '', true ) ) );
+ck( 'and such a row is on the program, no registration in review', array( WPCPM_Cohort::participation( array( $again_rows['recAGAINREPRT0006'] ), '2026-H2' )['active'], WPCPM_Cohort::participation( array( $again_rows['recAGAINREPRT0006'] ), '2026-H2' )['other'] ), array( 1, 0 ) );
+
+$again_other = WPCPM_People_Views::account_keys_for( 100108 );
+ck( 'an enrolled status on neither of the sync\'s lists is left as the fill found it: its own words, on no list', array( $again_other['wpcpm_student_program']['program'], $again_other['wpcpm_student_active'], isset( $again_list['recAGAINREPRT0008'] ) ), array( 'Translator Track', 0, false ) );
+ck( 'an enrolled student whose track was taken down keeps that track\'s words', WPCPM_People_Views::account_keys_for( 100109 )['wpcpm_student_program']['program'], 'Old Track' );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 

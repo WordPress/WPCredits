@@ -313,8 +313,11 @@ final class WPCPM_Track_History_Screen {
 			$columns = isset( $entry['detail']['columns'] ) ? array_map( 'strval', (array) $entry['detail']['columns'] ) : array();
 
 			return sprintf(
-				/* translators: %s: the columns created, comma-separated. */
-				__( 'Created in Airtable: %s', 'wpcredits-program-manager' ),
+				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+					/* translators: %s: the columns created, comma-separated. */
+					? __( 'Created the columns: %s', 'wpcredits-program-manager' )
+					/* translators: %s: the columns created, comma-separated. */
+					: __( 'Created in Airtable: %s', 'wpcredits-program-manager' ),
 				implode( ', ', $columns )
 			);
 		}

@@ -889,7 +889,57 @@ $off_picture = card( $report( array() ) );
 $off_one_two = card( $one_two );
 ck( 'the off drawing keeps its recorded bytes', md5( $off_picture ), '11da7bfa91ee6a4ea1c8d6a6b317b2eb' );
 WPCPM_People::$on = true;
-ck( 'site mode without owed rows keeps the off drawing', array( card( $report( array() ) ), card( $one_two ) ), array( $off_picture, $off_one_two ) );
+ck( 'site mode without owed rows: with no row the off drawing; with rows the same card, its table saying Records and what to check on the site, and no Airtable', array( card( $report( array() ) ), substr_count( $off_one_two, 'Airtable' ) > 0, substr_count( card( $one_two ), 'Airtable' ), substr_count( card( $one_two ), 'data-label="Records"' ), has( card( $one_two ), 'Check on the Students view that the student has the right enrollment.' ) ), array( $off_picture, true, 0, 3, true ) );
+
+// Every case the card has words for, then one it does not know, each with a note that asks for a change in the old base,
+// and a sitting with every step stamped: off, the words they were; on, none of them says Airtable.
+$every_case = array( 'cannot_pair', 'two_current', 'adoption_blocked', 'unknown_status', 'status_disagree', 'link_disagrees', 'answers_differ', 'same_person', 'two_usernames', 'past_take', 'feedback_no_course', 'feedback_no_student', 'broken_link', 'gone', 'application_exists', 'no_track', 'several_rows', 'no_address', 'two_codes', 'several_mentors', 'no_account', 'duplicated', 'code_differs', 'not_compared', 'fill_incomplete', 'mentor_link_disagrees', 'no_enrollment', 'several_feedback', 'pending_not_shown', 'two_posts', 'not_written', 'link_other_address', 'duplicated_recorded', 'institution_disagree', 'second_enrollment', 'a_case_of_later' );
+$every_rows = array();
+$every_bare = array();
+
+foreach ( $every_case as $every_at => $every_code ) {
+	$every_row    = array( 'case' => $every_code, 'blocks' => 0 === $every_at % 2, 'who' => 'student-a@example.org', 'records' => array( 'recAAAAAAAAAAAAA1' ), 'note' => 'Correct the row in Airtable; the next fill compares again.' );
+	$every_rows[] = $every_row;
+	$every_bare[] = array_merge( $every_row, array( 'note' => '' ) );
+}
+
+$every_steps = array();
+
+foreach ( range( 1, 8 ) as $every_step ) {
+	$every_steps[ $every_step ] = array( 'at' => 1798416300 + 60 * $every_step, 'by' => 3, 'facts' => array() );
+}
+
+$every_fill            = $report( $every_rows );
+$every_fill['fill']    = array_merge( $every_fill['fill'], array( 'error' => 'Airtable request failed (HTTP 500): no further detail' ) );
+$every_drawn           = array();
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $every_steps;
+
+foreach ( array( 'off' => false, 'on' => true ) as $every_mode => $every_on ) {
+	WPCPM_People::$on           = $every_on;
+	$every_drawn[ $every_mode ] = card( $every_fill ) . card( $report( $every_bare ) ) . card( array() );
+}
+
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'] );
+WPCPM_People::$on = true;
+ck( 'off, every case, step and fill line keeps its words about Airtable', array(
+	has( $every_drawn['off'], 'Step 1, comparing with Airtable: done' ),
+	has( $every_drawn['off'], 'Step 6, the Airtable tools retired: done' ),
+	has( $every_drawn['off'], 'Correct the row in Airtable; the next fill compares again.' ),
+	has( $every_drawn['off'], '>Gone from Airtable<' ),
+	has( $every_drawn['off'], 'Leave one mentor on the report row in Airtable.' ),
+	has( $every_drawn['off'], 'The last fill ended with an error: Airtable request failed (HTTP 500): no further detail' ),
+	has( $every_drawn['off'], 'Tick Fill the site&#039;s record from Airtable at each sync' ),
+), array( true, true, true, true, true, true, true ) );
+ck( 'once the site keeps the record, the card with every case, step and fill line says Airtable nowhere, and asks for no fill', array( substr_count( $every_drawn['on'], 'Airtable' ), has( $every_drawn['on'], 'people_fill' ), has( $every_drawn['on'], 'next fill' ) ), array( 0, false, false ) );
+ck( 'and says what holds and where to check it', array(
+	has( $every_drawn['on'], 'Step 1, comparing with the old records: done' ),
+	has( $every_drawn['on'], 'Step 6, the old tools retired: done' ),
+	has( $every_drawn['on'], 'The site shows what its own record holds. Check the details on the person&#039;s card.' ),
+	has( $every_drawn['on'], '>Not in the old records<' ),
+	has( $every_drawn['on'], 'The record keeps the first. Check the mentor on the student&#039;s card.' ),
+	has( $every_drawn['on'], 'The last fill ended with an error.' ),
+	has( $every_drawn['on'], 'No report of the move is kept, so there is nothing to show here.' ),
+), array( true, true, true, true, true, true, true ) );
 $welcome_intro = 'Enrolled before the move with no mentor: no welcome was sent. Send it from the card if it is still owed.';
 $unsent_intro = 'Left or graduated on the site, and the email that says so is not recorded as sent. Check the Log in Tools > Emails first. If it is not there, nothing on the site sends it again: write to the student yourself, with the words in Tools > Emails, and copy the people the email copies.';
 // The lists hand back each row's name, and the unsent list the email's id, as the sender read them.
@@ -900,7 +950,7 @@ $owed_html = card( $one_two );
 $render_reads = array( WPCPM_Enrollment_Emails::$doubtful_reads, WPCPM_Enrollment_Emails::$unsent_reads );
 ck( 'owed welcomes follow the report table within Good to know with both names and columns', array( before_in( $owed_html, 'The rows name two usernames', $welcome_intro ), has( $owed_html, esc_html( $welcome_intro ) ), has( $owed_html, '架空 花子' ), has( $owed_html, 'الواحة الخضراء' ), has( $owed_html, 'enrSITE0000000001' ), has( $owed_html, 'enrSITE0000000002' ), has( $owed_html, 'Student' ), has( $owed_html, 'Reference' ), has( $owed_html, '<a ' ) ), array( true, true, true, true, true, true, true, true, false ) );
 ck( 'owed welcomes count in the phrase and render reads each list once', array( WPCPM_People_Move_Card::phrase( $one_two ), has( $owed_html, '1 row blocks the move, 4 are good to know.' ), $render_reads ), array( '1 row blocks the move, 4 are good to know.', true, array( 1, 1 ) ) );
-ck( 'the owed welcome drawing is recorded', md5( $owed_html ), 'bb70d62165ebc4393d8a4220923d14c8' );
+ck( 'the owed welcome drawing is recorded', md5( $owed_html ), 'b83b57a12e4f7f19359173a267dc3d8f' );
 ck( 'the welcome list has its own caption for screen readers, and Good to know keeps its own', array( has( $owed_html, '<caption class="screen-reader-text">Welcomes that may be owed</caption>' ), substr_count( $owed_html, '<caption class="screen-reader-text">Good to know</caption>' ), has( $owed_html, 'Student</th>' ) ), array( true, 1, true ) );
 ck( 'drawing two owed rows reads no enrollment', WPCPM_Enrollments::$gets, 0 );
 WPCPM_Enrollment_Emails::$doubtful = array();
@@ -1042,7 +1092,7 @@ $code_fold    = false === $code_fold_at ? '' : substr( $code_html, $code_fold_at
 $code_note    = 'Its own code differs from the one kept for Track A, and stays the one shown on the Student Report Card.';
 $code_tr      = '<tr role="row"><th scope="row" role="rowheader" class="wpcpm-ui-cell--text wpcpm-ui-cell--rowhead">A certificate code that differs</th>'
 	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Who">zdzblo@example.org</td>'
-	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">' . $differs_key . '</td>'
+	. '<td class="wpcpm-ui-cell--token" role="cell" data-label="Records">' . $differs_key . '</td>'
 	. '<td class="wpcpm-ui-cell--text" role="cell" data-label="What to do">' . esc_html( $code_note ) . '</td></tr>';
 $fold_rows = array();
 preg_match_all( '#<tr role="row"><th scope="row".*?</tr>#', $code_fold, $fold_rows );
@@ -1063,7 +1113,7 @@ ck( 'site mode: compare_imported() was asked once for the drawing, the list view
 	$GLOBALS['writes'],
 	WPCPM_Certificate_Codes::$settle_calls,
 ), array( 1, 1, array(), 0 ) );
-ck( 'the drawing of a differing code is pinned as a picture', md5( $code_html ), 'ea7ad8fb54fb1348bedd0359174efa82' );
+ck( 'the drawing of a differing code is pinned as a picture', md5( $code_html ), 'ef50a3243bf715992a4d1df27c920527' );
 // The track's name: the program's name of the live row, else that row's label, else the key.
 WPCPM_Program::$labels = array( 'Track B status' => 'Track B' );
 $set_codes( array( $differs_row ) );
@@ -1080,15 +1130,15 @@ ck( 'the note names the track the row differs from: the second track\'s name, no
 WPCPM_People_Views::$enrollments = array();
 $set_codes( array( $differs_row ) );
 ck( 'an enrollment the list view does not hold: the address is blank, the row is drawn', array(
-	has( card( $none ), '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Who"></td><td class="wpcpm-ui-cell--token" role="cell" data-label="Airtable rows">' . $differs_key . '</td>' ),
+	has( card( $none ), '<td class="wpcpm-ui-cell--token wpcpm-ui-cell--blank" role="cell" data-label="Who"></td><td class="wpcpm-ui-cell--token" role="cell" data-label="Records">' . $differs_key . '</td>' ),
 ), array( true ) );
 WPCPM_People_Views::$enrollments = array( $differs_key => array( 'email' => 'zdzblo@example.org', 'name' => 'Student A' ) );
 
 // An empty answer: the drawing is the site-mode drawing with no such row.
 $set_codes( array() );
 $plain_site = array( card( $none ), card( $report( array() ) ) );
-ck( 'an empty answer: the drawings equal the off drawings, and the class was asked once for each', array(
-	md5( $plain_site[0] ),
+ck( 'an empty answer: the drawings equal the off drawings, but for the heading over the records, and the class was asked once for each', array(
+	md5( str_replace( array( '>Records<', 'data-label="Records"' ), array( '>Airtable rows<', 'data-label="Airtable rows"' ), $plain_site[0] ) ),
 	md5( $plain_site[1] ),
 	WPCPM_Certificate_Codes::$compare_calls,
 	WPCPM_People_Views::$reads,
@@ -1099,7 +1149,16 @@ ck( 'with the row, the drawing is not the empty one', card( $none ) !== $plain_s
 // Before any fill, nothing is read.
 $set_codes( array( $differs_row ) );
 card( array() );
-ck( 'before any fill in site mode: the report as given, compare_imported() not asked', array( WPCPM_Certificate_Codes::$compare_calls, md5( card( array() ) ) ), array( 0, $neither['before any fill'] ) );
+$site_unfilled   = card( array() );
+WPCPM_People::$on = false;
+$off_unfilled    = card( array() );
+WPCPM_People::$on = true;
+ck( 'before any fill in site mode: the card of before but for its one sentence, which asks for no fill, and compare_imported() not asked', array(
+	WPCPM_Certificate_Codes::$compare_calls,
+	md5( $off_unfilled ),
+	has( $site_unfilled, 'No report of the move is kept, so there is nothing to show here.' ),
+	substr_count( $site_unfilled, 'Airtable' ),
+), array( 0, $neither['before any fill'], true, 0 ) );
 
 // Fifty rows a table, and the card's own sentence for the rest.
 $many_codes = array();

@@ -43,8 +43,8 @@ return array(
 	),
 	'administrators' => array(
 		'title'     => 'Administrator guide',
-		'lede'      => 'What to do, step by step, for institutions, students, mentors and sponsors, and a reference for every screen and setting.',
-		'intro'     => "This guide is for the program's Administrators. It starts with the jobs you do, each as numbered steps with the names you will see on the screen. Under them is a reference for every screen, setting and tool.\n\nUse the search box, or the list of sections beside the guide, to find a job.",
+		'lede'      => 'What to do, step by step, and a short reference for the screens and settings.',
+		'intro'     => "Find your job in the list or with the search box, and follow the steps. The reference at the end is for looking things up.",
 		'parts'     => array(
 			'60-admin-start',
 			'61-admin-steps-institutions',
@@ -52,7 +52,6 @@ return array(
 			'63-admin-steps-mentors',
 			'64-admin-steps-sponsors',
 			'65-admin-steps-site',
-			'66-admin-where-it-stands',
 			'30-admin-wpadmin',
 			'31-admin-settings',
 			'32-admin-tools',
@@ -67,14 +66,14 @@ return array(
 	),
 	'institutions'   => array(
 		'title' => 'Institution guide',
-		'lede'  => 'Your Institution Dashboard, your students, your details and your Collaboration Agreement.',
-		'intro' => "Thank you for bringing the WordPress Credits Program to your institution. This guide covers the Institution Dashboard, the page your institution has on the Education Directory: your students and the lists you can download, enrolling more of them, the semester report, your institution's details and how to correct them, your colleagues, and your Collaboration Agreement.\n\nIt is written for the people who act for an institution. The program's Administrators have a guide of their own.",
-		'parts' => array( '00-signing-in', '50-institution-dashboard', '51-institution-students', '52-institution-details' ),
+		'lede'  => 'Your students, your agreement and your reports, step by step.',
+		'intro' => "Thank you for bringing the WordPress Credits Program to your institution. Find your job in the list and follow the steps.",
+		'parts' => array( '50-institution-dashboard', '51-institution-students', '52-institution-details', '00-signing-in' ),
 	),
 	'sponsors'       => array(
 		'title' => 'Sponsor guide',
-		'lede'  => 'Your Sponsor Dashboard, your sponsorship and its events, your offers and codes, your posts, your mentors, your company and its agreement, and what your company can see.',
-		'intro' => "Thank you for sponsoring the WordPress Credits Program. This guide covers the Sponsor Dashboard, the page your company has on the Education Directory: your sponsorship and the events you co-host, your offers and the codes students and mentors claim, the posts you write and how they are approved, the mentors you sponsor, your company's details and your Collaboration Agreement, and what the program shows you and what it keeps to itself.\n\nIt is written for the people who act for a sponsor. The program's Administrators have a guide of their own.",
-		'parts' => array( '00-signing-in', '40-sponsor-dashboard', '41-sponsor-sponsorship', '42-sponsor-offers', '43-sponsor-posts', '44-sponsor-mentors', '45-sponsor-company', '46-sponsor-visibility' ),
+		'lede'  => 'Your offers, your events and your company, step by step.',
+		'intro' => "Thank you for sponsoring the WordPress Credits Program. Find your job in the list and follow the steps.",
+		'parts' => array( '40-sponsor-dashboard', '42-sponsor-offers', '41-sponsor-sponsorship', '45-sponsor-company', '00-signing-in' ),
 	),
 );

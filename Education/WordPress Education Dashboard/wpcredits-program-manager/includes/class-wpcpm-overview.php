@@ -44,11 +44,16 @@ final class WPCPM_Overview {
 		echo '<p class="wpcpm-lede">' . esc_html__( 'What waits for a decision, when each sync last ran and runs next, whether each tool can run, and the way to Settings.', 'wpcredits-program-manager' ) . '</p>';
 
 		if ( ! WPCPM_Settings::is_connected() ) {
+			$site = self::on_site();
+
+			// Once the site keeps the records, the connection carries only the copy of the institutions.
 			printf(
 				'<div class="notice notice-warning"><p>%1$s <a href="%2$s">%3$s</a></p></div>',
-				esc_html( self::connection( false ) ),
+				$site
+					? esc_html__( 'The old connection is not set up, so a change to an institution or its agreement cannot be copied to the old base.', 'wpcredits-program-manager' )
+					: esc_html( self::connection( false ) ),
 				esc_url( WPCPM_Settings_Screen::settings_url() ),
-				esc_html__( 'Add a Personal Access Token', 'wpcredits-program-manager' )
+				$site ? esc_html__( 'Open the old connection', 'wpcredits-program-manager' ) : esc_html__( 'Add a Personal Access Token', 'wpcredits-program-manager' )
 			);
 		}
 
@@ -220,7 +225,8 @@ final class WPCPM_Overview {
 	 * figures' weekly read (1.122.24), its name opening the Connection tab of Settings.
 	 *
 	 * A sync running now says so in place of its next run, since that run is the one under way, and
-	 * the screen its name opens follows it. A row that carries a note, which only the outcome figures'
+	 * the screen its name opens follows it. The students and mentors syncs, once the site keeps the
+	 * record (`retired`), say there that they are not used, in the words of the dashboard's card. A row that carries a note, which only the outcome figures'
 	 * row does, prints it on a line of its own under the last run: why the last attempt was held or
 	 * failed, or that it waits for the public dashboard's build. The other rows are drawn as before.
 	 *
@@ -228,8 +234,8 @@ final class WPCPM_Overview {
 	 * waiting list's count of those that need a look opens this card (`targets()`).
 	 *
 	 * @param array $syncs What `WPCPM_Administrators_Cards::health()` returns as `syncs`: each one's
-	 *                     `label`, `progress`, `last`, `next` and `screen`, and the outcome figures'
-	 *                     `note`.
+	 *                     `label`, `progress`, `last`, `next`, `screen` and `retired`, and the
+	 *                     outcome figures' `note`.
 	 */
 	public static function render_syncs( array $syncs ) {
 		printf( '<div class="wpcpm-card" id="%s">', esc_attr( self::SYNCS_ANCHOR ) );
@@ -243,7 +249,9 @@ final class WPCPM_Overview {
 		foreach ( $syncs as $sync ) {
 			$progress = isset( $sync['progress'] ) && is_array( $sync['progress'] ) ? $sync['progress'] : array();
 
-			if ( ! empty( $progress['running'] ) ) {
+			if ( ! empty( $sync['retired'] ) ) {
+				$next = __( 'Not used: the site keeps the record', 'wpcredits-program-manager' );
+			} elseif ( ! empty( $progress['running'] ) ) {
 				$next = __( 'Running now', 'wpcredits-program-manager' );
 			} elseif ( empty( $sync['next'] ) ) {
 				$next = __( 'Not scheduled', 'wpcredits-program-manager' );
@@ -327,13 +335,27 @@ final class WPCPM_Overview {
 	}
 
 	/**
+	 * Whether the site keeps the record of students and mentors and that of institutions.
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+	}
+
+	/**
 	 * Whether Airtable is connected, as the screen says it: in the Settings card either way, and in
-	 * the warning above the cards while it is not.
+	 * the warning above the cards while it is not. Once the site keeps the records, the card says that
+	 * instead, and the warning has words of its own (`render()`).
 	 *
 	 * @param bool $connected Whether it is.
 	 * @return string
 	 */
 	private static function connection( $connected ) {
+		if ( self::on_site() ) {
+			return __( 'The site works from its own records of students, mentors and institutions.', 'wpcredits-program-manager' );
+		}
+
 		return $connected
 			? __( 'Airtable is connected.', 'wpcredits-program-manager' )
 			: __( 'Airtable is not connected yet.', 'wpcredits-program-manager' );

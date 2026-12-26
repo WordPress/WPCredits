@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.121
+Stable tag: 1.123.123
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,31 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.123 =
+
+Ready for the move of the students' and mentors' records to the site on 28 December: every Administrator screen speaks of the site's own records, and the guides are short.
+
+* Every Administrator screen: once the site keeps the records, no sentence speaks of Airtable. What is left of the old connection is in one section, Settings > Connection. Screens about institutions say so from this release, and screens about students and mentors from the move.
+* Settings, Mentor Status Checker, Students and Mentors screens: controls that do nothing after the move are not drawn, and the values stored in them are kept.
+* Settings > Advanced: unticking The site keeps the record asks a second time before the site goes back to the old base.
+* Institutions > Sync and storage: after the move the Reconciliation card gives way to two short cards, Students with no institution and Contacts who are not members, each drawn only when it holds something.
+* Administrator guide: rewritten as short jobs with numbered steps and a short reference, from about 100,000 words to about 12,000.
+* Institution guide and Sponsor guide: rewritten as short jobs, about 1,000 words each.
+* Mentor calls: after the move, when a student gets a new mentor, the calls booked with the former mentor are canceled within the hour, and both people are told.
+* Students' record: a student enrolled again after a pause, a leave or a closed enrollment counts as current on every list. When the enrollment names no track, the card says where to choose one.
+* Syncs and health, and the plugin's Overview: after the move the students and mentors syncs say they are not used, and they no longer count as syncs that need a look.
+* Student registration form: after the move it does not wait for the old connection to be set up.
+* Tests: the suite of the students' changes no longer crashes on a temporary folder it cannot read. Thanks to miyanialkesh7.
+
+= 1.123.122 =
+
+Stats page: its figures can come from the site's own record.
+
+* Stats page: the plugin counts the page's figures from the site's record. They are the students in the program and joined to date, the countries, the students joining and graduating by month, the cities of the confirmed schools, the fields of study, the first contributions, websites and contribution teams, and the outcome figures. They are numbers, places and school names, never a person.
+* Stats page: the figures are answered only once the site keeps the record, so this release changes nothing on any page.
+* Stats page: the count is kept for an hour. If the record cannot be read, no figures are answered and nothing is kept, and the error log gets at most one line an hour saying where the count failed.
+* Administrator guide: The program's figures says where the stats page's figures come from.
 
 = 1.123.121 =
 

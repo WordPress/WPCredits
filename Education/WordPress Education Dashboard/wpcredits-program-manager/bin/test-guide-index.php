@@ -306,18 +306,18 @@ ck( 'no passage carries a tag or an entity',
 $admin_html = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/administrators.html' );
 $fused      = array();
 foreach ( WPCPM_Guide_Text::passages( $admin_html ) as $row ) {
-	if ( false !== strpos( $row['body'], 'waitsOverview' ) ) {
+	if ( false !== strpos( $row['body'], 'thereOverview' ) ) {
 		$fused[] = $row['heading'];
 	}
 }
 ck( 'the Administrator guide has no fused cell words', $fused, array() );
 $glance = array();
 foreach ( WPCPM_Guide_Text::passages( $admin_html ) as $row ) {
-	if ( 'Start here > The Administrator Dashboard at a glance' === $row['heading'] ) {
+	if ( 'Start here' === $row['heading'] ) {
 		$glance = array_merge( $glance, WPCPM_Guide_Text::terms( $row['body'] ) );
 	}
 }
-ck( 'the at-a-glance passage indexes wait and overview as words', array( in_array( 'wait', $glance, true ), in_array( 'overview', $glance, true ), in_array( 'waitsoverview', $glance, true ) ), array( true, true, false ) );
+ck( 'the Start here passage indexes menu and overview as words', array( in_array( 'menu', $glance, true ), in_array( 'overview', $glance, true ), in_array( 'thereoverview', $glance, true ) ), array( true, true, false ) );
 
 $faq     = json_decode( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'bin/fixtures/guides/faq.json' ), true );
 $faq_row = null;

@@ -870,12 +870,11 @@ $sent_once          = WPCPM_Student_Graduation::form_finished( STUDENT, STUDENT 
 ck( 'the student sends it: set, the current enrollment moved to Pending graduation, the closed one left', array( $sent_once, state_of( K_STUDENT ), state_of( K_OLD ) ), array( 'set', 'pending', 'graduated' ) );
 ck( 'one history row, the move, on the student ground with the student as its actor', array_map( 'row_said', history_of( K_STUDENT ) ), array( array( 'enrollment_moved', STUDENT, 'student', 'Moved from Enrolled to Pending graduation.', array( 'from' => 'enrolled', 'to' => 'pending', 'reason' => '' ) ) ) );
 ck( 'and it is announced once', $GLOBALS['actions'], array( array( 'wpcpm_enrollment_moved', K_STUDENT, 'enrolled', 'pending', STUDENT ) ) );
-// The set stamp's record and status are the program row's, which `blocks()` is given: here the row follows the closed
-// enrollment, since the current one holds no status words and so is on none of the sync's lists. `records` names the
-// enrollment moved.
+// The set stamp's record and status are the program row's, which `blocks()` is given: the row follows the current
+// enrollment, which holds no track here and so says no status words. `records` names the enrollment moved.
 ck( 'no Airtable request and no owed stamp; the account\'s writes are the send kept while the move is tried, the set stamp once it is made, and the send let go; nothing waits for shutdown', array( $GLOBALS['sent'], untimed( $GLOBALS['umeta_log'] ), isset( $GLOBALS['hooks']['shutdown'] ) ? count( $GLOBALS['hooks']['shutdown'] ) : 0 ), array( array(), array(
 	array( 'update', STUDENT, SENT_KEY, 'T' ),
-	array( 'update', STUDENT, SET_KEY, array( 'at' => 'T', 'finished' => 'T', 'by' => STUDENT, 'as' => 'student', 'records' => array( K_STUDENT ), 'via' => 'site', 'report' => K_OLD, 'track' => 'Graduate' ) ),
+	array( 'update', STUDENT, SET_KEY, array( 'at' => 'T', 'finished' => 'T', 'by' => STUDENT, 'as' => 'student', 'records' => array( K_STUDENT ), 'via' => 'site', 'report' => K_STUDENT, 'track' => '' ) ),
 	array( 'delete', STUDENT, SENT_KEY ),
 ), 0 ) );
 ck( 'the earlier, closed enrollment has no row of it', history_of( K_OLD ), array() );

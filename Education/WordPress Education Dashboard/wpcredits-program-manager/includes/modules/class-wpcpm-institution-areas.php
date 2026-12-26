@@ -397,7 +397,7 @@ class WPCPM_Institution_Areas {
 		WPCPM_Settings_Screen::section_heading(
 			__( 'Areas of responsibility', 'wpcredits-program-manager' ),
 			__( "Which Administrator a new institution is assigned to: the country's own Administrator first, then the region's.", 'wpcredits-program-manager' ),
-			'institution-areas-of-responsibility'
+			'the-institutions-tab'
 		);
 		echo '<table class="form-table" role="presentation"><tbody>';
 

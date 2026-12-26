@@ -155,16 +155,21 @@ class WPCPM_Institution_Panel {
 			'agreement-airtable'           => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Airtable could not be updated, so nothing was recorded here either. Nothing changed for the institution. Try again in a moment.', 'wpcredits-program-manager' )
+					? __( 'The old base did not save the change, so nothing was saved here either, and nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
 					: __( 'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.', 'wpcredits-program-manager' ),
 			),
 			'agreement-not-saved'          => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Airtable was updated but the record on this site could not be written. Press Record it again: a second press completes it.', 'wpcredits-program-manager' )
+					? __( 'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
 					: __( 'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.', 'wpcredits-program-manager' ),
 			),
-			'agreement-later'              => array( 'info', __( 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' ) ),
+			'agreement-later'              => array(
+				'info',
+				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+					? __( 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' )
+					: __( 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' ),
+			),
 			'agreement-uploaded'           => array( 'success', __( 'The signed agreement is uploaded. An Administrator reviews it and you will get an email either way.', 'wpcredits-program-manager' ) ),
 			'agreement-too-big'            => array(
 				'error',
@@ -848,13 +853,21 @@ class WPCPM_Institution_Panel {
 		}
 
 		$question = sprintf(
-			/* translators: 1: institution name, 2: number of people emailed. */
-			_n(
-				'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-				'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
-				(int) $members,
-				'wpcredits-program-manager'
-			),
+			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				/* translators: 1: institution name, 2: number of people emailed. */
+				? _n(
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets the institution\'s stage to Confirmed, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					(int) $members,
+					'wpcredits-program-manager'
+				)
+				/* translators: 1: institution name, 2: number of people emailed. */
+				: _n(
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s person at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					'Accept the signed agreement from %1$s? This opens their account on the site, sets Current Stage to Confirmed in Airtable, and emails the %2$s people at the institution. You can revoke it later on the Institutions screen, in the Agreements tab.',
+					(int) $members,
+					'wpcredits-program-manager'
+				),
 			$name,
 			number_format_i18n( (int) $members )
 		);
@@ -1790,7 +1803,9 @@ class WPCPM_Institution_Panel {
 	 * @return string
 	 */
 	private static function on_file_lede() {
-		return __( 'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.', 'wpcredits-program-manager' );
+		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+			? __( 'For an institution that signed before this site existed. The account opens on the next page load.', 'wpcredits-program-manager' )
+			: __( 'For an institution that signed before this site existed. Airtable is written first; the account opens on the next page load.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -1819,8 +1834,11 @@ class WPCPM_Institution_Panel {
 	 */
 	private static function on_file_confirm( $name ) {
 		return sprintf(
-			/* translators: %s: institution name. */
-			__( 'Record a signed agreement on file for %s? This opens their account on the site and sets Agreement Status to On file in Airtable.', 'wpcredits-program-manager' ),
+			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				/* translators: %s: institution name. */
+				? __( 'Record a signed agreement on file for %s? This opens their account on the site and sets its agreement status to On file.', 'wpcredits-program-manager' )
+				/* translators: %s: institution name. */
+				: __( 'Record a signed agreement on file for %s? This opens their account on the site and sets Agreement Status to On file in Airtable.', 'wpcredits-program-manager' ),
 			$name
 		);
 	}

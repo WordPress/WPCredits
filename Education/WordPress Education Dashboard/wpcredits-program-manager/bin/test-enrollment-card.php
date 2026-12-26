@@ -3512,6 +3512,20 @@ $GLOBALS['mails']       = array();
 $resumed                = press_move( $rs_key, 'resume' );
 ck( 'Resume of an enrollment whose welcome went already: "Nobody was emailed." and nobody was', array( $resumed['text'], $GLOBALS['mails'] ), array( 'The enrollment is resumed. Nobody was emailed.', array() ) );
 
+// ---- back on the program with no track: the sentence says where to choose one
+$bare_found = array();
+
+foreach ( array( 'resume' => array( 696, array( 'state' => WPCPM_Enrollment_States::PAUSED ), array() ), 'reopen' => array( 697, array( 'state' => WPCPM_Enrollment_States::DROPPED_OUT, 'current' => '', 'closed_from' => WPCPM_Enrollment_States::ENROLLED ), array( 'why' => 'Back after a break' ) ) ) as $decision => $case ) {
+	list( $br_key, $br_id )  = handler_case( $case[0], array_merge( $case[1], array( 'track' => '', 'status' => 'Paused', 'mentor' => $m1, 'mailed' => $sent_stamp ) ) );
+	$said                    = press_move( $br_key, $decision, $case[2] );
+	$bare_found[ $decision ] = array( $said['flash']['tone'] ?? '', $said['text'], state_of_card( $br_id ) );
+}
+
+ck( 'Resume and Reopen of an enrollment that names no track: it is made, and the sentence says the student has no track and where to choose one', $bare_found, array(
+	'resume' => array( 'warning', 'The enrollment is resumed. Nobody was emailed. The student has no track. Choose one under Change the details, so that they get the right report form.', WPCPM_Enrollment_States::ENROLLED ),
+	'reopen' => array( 'warning', 'The enrollment is reopened. Nobody was emailed. The student has no track. Choose one under Change the details, so that they get the right report form.', WPCPM_Enrollment_States::ENROLLED ),
+) );
+
 // ---- the welcome refused, said as it is
 list( $wl_key, $wl_id ) = handler_case( 195, array( 'mailed' => array() ), 195 );
 $lock_held              = WPCPM_Lock::take( 'wpcpm_person_195', 30 );
@@ -3794,11 +3808,11 @@ ck( 'site mode: four folds, Notes first, all closed', array( fold_titles( $site1
 ck( 'the Notes fold says "2 notes", and one drawing asks for the notes once', array( fold_second( $site131, 'Notes' ), note_queries() ), array( '2 notes', 1 ) );
 $note_rows = null === $notes_fold ? array() : list_rows( $notes_fold['body'] );
 ck(
-	'two notes, newest first: the author, the moment and the text with its line break; the imported one under the name it was signed with',
+	'two notes, newest first: the author, the moment and the text with its line break; the imported one, stored as "Imported from Airtable", says it was brought over from the old records',
 	array_map( static function ( $row ) { return array( $row['name'], $row['facts'], $row['note'] ); }, $note_rows ),
 	array(
 		array( 'Ana Admin', array( WPCPM_Dates::moment( strtotime( '2026-11-10 09:30:00 UTC' ) ) ), "Spoke to the school.\nWill call back." ),
-		array( 'Imported from Airtable', array( WPCPM_Dates::moment( strtotime( '2026-11-01 10:00:00 UTC' ) ) ), "Imported note\nsecond line" ),
+		array( 'Brought over from the old records', array( WPCPM_Dates::moment( strtotime( '2026-11-01 10:00:00 UTC' ) ) ), "Imported note\nsecond line" ),
 	)
 );
 ck( 'the moment is whole, in a time element with its UTC stamp', 1 === substr_count( null === $notes_fold ? '' : $notes_fold['body'], '<time datetime="' . gmdate( 'c', strtotime( '2026-11-10 09:30:00 UTC' ) ) . '"><span class="wpcpm-ui-whole">' ), true );

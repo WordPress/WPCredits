@@ -841,7 +841,12 @@ class WPCPM_Students_Table extends WPCPM_Accounts_Table {
 	 */
 	public function no_items() {
 		if ( '' === $this->search_clause() && 'all' === $this->current_view() && '' === WPCPM_Students::institution_filter() && '' === WPCPM_Students::status_filter() ) {
-			esc_html_e( 'No student accounts yet. Run a sync on the Sync tab to create them.', 'wpcredits-program-manager' );
+			// Once the site keeps the record no sync makes accounts: the enrollment does.
+			if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+				esc_html_e( 'No student accounts yet. A student gets an account when they are enrolled.', 'wpcredits-program-manager' );
+			} else {
+				esc_html_e( 'No student accounts yet. Run a sync on the Sync tab to create them.', 'wpcredits-program-manager' );
+			}
 
 			return;
 		}

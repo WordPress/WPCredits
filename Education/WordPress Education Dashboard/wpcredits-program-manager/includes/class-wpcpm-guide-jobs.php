@@ -26,92 +26,92 @@ class WPCPM_Guide_Jobs {
 	 */
 	const JOBS = array(
 		'institution-application' => array(
-			'anchor' => 'a-school-applied',
-			'title'  => 'A school applied',
+			'anchor' => 'review-a-school-s-application',
+			'title'  => "Review a school's application",
 		),
 		'institution-agreement'   => array(
-			'anchor' => 'a-signed-collaboration-agreement-arrived',
-			'title'  => 'A signed Collaboration Agreement arrived',
+			'anchor' => 'review-a-signed-collaboration-agreement',
+			'title'  => 'Review a signed Collaboration Agreement',
 		),
 		'semester-report'         => array(
-			'anchor' => 'a-semester-report-draft-review-approve-reopen',
-			'title'  => 'A semester report: draft, review, approve, reopen',
+			'anchor' => 'make-a-semester-report',
+			'title'  => 'Make a semester report',
 		),
 		'institution-requests'    => array(
-			'anchor' => 'a-school-s-other-requests-a-student-to-add-a-mentor-wanted',
-			'title'  => "A school's other requests (a student to add, a mentor wanted)",
+			'anchor' => 'handle-a-school-s-request',
+			'title'  => "Handle a school's request",
 		),
 		'graduation'              => array(
-			'anchor' => 'a-student-is-waiting-to-graduate',
-			'title'  => 'A student is waiting to graduate',
+			'anchor' => 'graduate-a-student',
+			'title'  => 'Graduate a student',
 		),
 		'sponsor-application'     => array(
-			'anchor' => 'a-company-applied-to-sponsor',
-			'title'  => 'A company applied to sponsor',
+			'anchor' => 'review-a-company-s-application',
+			'title'  => "Review a company's application",
 		),
 		'sponsor-post'            => array(
-			'anchor' => 'a-sponsor-sent-a-post-for-review',
-			'title'  => 'A sponsor sent a post for review',
+			'anchor' => 'review-a-sponsor-s-offer-or-post',
+			'title'  => "Review a sponsor's offer or post",
 		),
 		'sponsor-offer'           => array(
-			'anchor' => 'a-sponsor-sent-an-offer-for-review',
-			'title'  => 'A sponsor sent an offer for review',
+			'anchor' => 'review-a-sponsor-s-offer-or-post',
+			'title'  => "Review a sponsor's offer or post",
 		),
 		'sponsor-agreement'       => array(
-			'anchor' => 'a-sponsor-uploaded-its-signed-agreement',
-			'title'  => 'A sponsor uploaded its signed agreement',
+			'anchor' => 'review-a-sponsor-s-signed-agreement',
+			'title'  => "Review a sponsor's signed agreement",
 		),
 		'sponsor-event'           => array(
-			'anchor' => 'a-sponsor-planned-an-event',
-			'title'  => 'A sponsor planned an event',
+			'anchor' => 'review-a-sponsor-s-event',
+			'title'  => "Review a sponsor's event",
 		),
 		'sponsor-report'          => array(
-			'anchor' => 'a-sponsor-s-annual-report',
-			'title'  => "A sponsor's annual report",
+			'anchor' => 'make-a-sponsor-s-annual-report',
+			'title'  => "Make a sponsor's annual report",
 		),
 		'cohorts'                 => array(
 			'anchor' => 'read-the-cohort-timeline-do-we-need-more-mentors',
 			'title'  => 'Read the cohort timeline: do we need more mentors?',
 		),
 		'duplicates'              => array(
-			'anchor' => 'a-student-has-duplicate-rows',
-			'title'  => 'A student has duplicate rows',
+			'anchor' => 'handle-two-records-for-one-person',
+			'title'  => 'Handle two records for one person',
 		),
 		'quiet-students'          => array(
-			'anchor' => 'students-who-have-gone-quiet',
-			'title'  => 'Students who have gone quiet',
+			'anchor' => 'follow-up-students-who-have-gone-quiet',
+			'title'  => 'Follow up students who have gone quiet',
 		),
 		'add-lead'                => array(
-			'anchor' => 'add-a-lead',
-			'title'  => 'Add a lead',
+			'anchor' => 'add-a-lead-or-move-one-into-the-talks',
+			'title'  => 'Add a lead, or move one into the talks',
 		),
 		'talks-change'            => array(
-			'anchor' => 'change-a-school-s-stage-next-step-and-follow-up-date',
-			'title'  => "Change a school's stage, next step and follow-up date",
+			'anchor' => 'change-where-a-school-s-talks-stand',
+			'title'  => "Change where a school's talks stand",
 		),
 		'lead-close'              => array(
-			'anchor' => 'close-a-lead-or-reopen-it',
-			'title'  => 'Close a lead, or reopen it',
+			'anchor' => 'close-reopen-or-delete-a-lead',
+			'title'  => 'Close, reopen or delete a lead',
 		),
 		'airtable-copy'           => array(
-			'anchor' => 'read-the-notice-about-airtable-s-copy',
-			'title'  => "Read the notice about Airtable's copy",
+			'anchor' => 'read-syncs-and-health',
+			'title'  => 'Read Syncs and health',
 		),
 		'syncs'                   => array(
-			'anchor' => 'run-a-sync-by-hand-and-read-its-report',
-			'title'  => 'Run a sync by hand and read its report',
+			'anchor' => 'read-syncs-and-health',
+			'title'  => 'Read Syncs and health',
 		),
 		'mentor-application'      => array(
-			'anchor' => 'a-mentor-applied',
-			'title'  => 'A mentor applied',
+			'anchor' => 'review-a-mentor-application',
+			'title'  => 'Review a mentor application',
 		),
 		'student-registration'    => array(
-			'anchor' => 'a-student-registered',
-			'title'  => 'A student registered',
+			'anchor' => 'review-a-registration',
+			'title'  => 'Review a registration',
 		),
 		'student-interest'        => array(
-			'anchor' => 'a-student-is-interested-in-a-school-that-is-not-in-the-program',
-			'title'  => 'A student is interested in a school that is not in the program',
+			'anchor' => 'answer-a-student-whose-institution-is-not-in-the-program',
+			'title'  => 'Answer a student whose institution is not in the program',
 		),
 	);
 

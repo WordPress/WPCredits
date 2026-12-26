@@ -629,5 +629,18 @@ foreach ( array(
 }
 ck( 'no dash but the plain hyphen in these three files', $dashes, array() );
 
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['people_on_site'] ); }
+	}
+}
+$bad_record = static function () { return WPCPM_Institution_Members::attach( 7, 'nope', 'manager', 1 )->get_error_message(); };
+$bad_off    = $bad_record();
+
+$GLOBALS['people_on_site'] = true;
+$bad_on                    = $bad_record();
+$GLOBALS['people_on_site'] = false;
+ck( 'a malformed record ID is refused in each mode\'s words', array( $bad_off, $bad_on ), array( 'That is not an Airtable record ID.', 'That is not an institution\'s record ID.' ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

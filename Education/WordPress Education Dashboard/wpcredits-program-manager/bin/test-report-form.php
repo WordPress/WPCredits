@@ -4091,6 +4091,26 @@ ck( 'the real Administrator Dashboard, with an address of its own and its Studen
 	array( true, true, '<p class="wpcpm-student__note"><a href="https://example.test/student-report-card/?wpcpm_view=students&wpcpm_enrollment=enrEARLIERCUR0081">Open the enrollment card</a></p>' ) );
 unset( $GLOBALS['opts'][ WPCPM_Administrators_Dashboard::OPT_PAGE ] );
 
+if ( ! function_exists( 'get_avatar_url' ) ) {
+	/** The Gravatar an account with no WordPress.org username is drawn with. */
+	function get_avatar_url( $who, $args = array() ) {
+		return 'https://example.test/avatar.png';
+	}
+}
+
+// A student with no enrollment yet: the sentence of the sync before the switch, and after it one with no sync and no Airtable.
+$no_program      = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $no_program_when => $no_program_on ) {
+	rf_on_site( $no_program_on );
+	$no_program[ $no_program_when ] = $program_table( array() );
+}
+
+rf_on_site( false );
+ck( 'a student with no program details reads the sync\'s sentence before the switch, and after it that they appear once enrolled',
+    array( substr_count( $no_program['off'], 'Your program details are not here yet. They appear here once you are enrolled.' ), $no_program['off'] !== $no_program['on'], substr_count( $no_program['on'], 'Your program details are not here yet. They appear here once you are enrolled.' ), substr_count( $no_program['on'], 'Airtable' ) ),
+    array( 0, true, 1, 0 ) );
+
 ck( 'after every save, refusal and kept typing above, the answer typed is in no history row, outcome, view or option', rf_leaked( 'Am scris' ), false );
 rf_on_site( false );
 

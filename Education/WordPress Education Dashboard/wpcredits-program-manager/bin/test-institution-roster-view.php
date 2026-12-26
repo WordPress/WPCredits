@@ -265,6 +265,9 @@ class WPCPM_Roster_Index {
 	public static function rows( $record_id ) {
 		return self::read( $record_id )['rows'];
 	}
+	public static function is_enrolled_bare( array $row ) {
+		return ! empty( $row['enrolled'] ) && '' === trim( (string) ( $row['status'] ?? '' ) );
+	}
 	public static function groups( $record_id, $cohort = '' ) {
 		$groups  = array( 'current' => array(), 'waiting' => array(), 'finished' => array(), 'not_started' => array() );
 		$tracked = WPCPM_Mentors_Sync::tracked_statuses();
@@ -2231,6 +2234,17 @@ ck( 'the one registered on the site reads "Waiting for a decision", amber, the s
 	has( parts_student( $site, 'Źdźbło Łąkowe' ), $waiting_tag ),
 	substr_count( $site, 'Waiting for a decision' ),
 ), array( true, 1 ) );
+$bare_was = $GLOBALS['index'][ $school_a ]['rows'];
+
+foreach ( $GLOBALS['index'][ $school_a ]['rows'] as $bare_id => $bare_row ) {
+	if ( 'Źdźbło Łąkowe' === $bare_row['name'] ) {
+		$GLOBALS['index'][ $school_a ]['rows'][ $bare_id ]['enrolled'] = true;
+	}
+}
+
+$bare_drawn                             = parts_student( parts( array(), $school_a ), 'Źdźbło Łąkowe' );
+$GLOBALS['index'][ $school_a ]['rows'] = $bare_was;
+ck( 'the same row of a student who came back and has no track yet reads "Enrolled", and not that a decision waits', array( 1 === preg_match( '#<span class="wpcpm-status[^"]*">Enrolled</span>#', $bare_drawn ), has( $bare_drawn, 'Waiting for a decision' ) ), array( true, false ) );
 ck( 'the graduate\'s tag reads "Graduated"', 1 === preg_match( '#<span class="wpcpm-status[^"]*">Graduated</span>#', parts_student( $site, 'Pădure Înaltă' ) ), true );
 ck( 'no student\'s address is on the page, to a member or to an Administrator', array(
 	has( $site, 'example.edu' ),

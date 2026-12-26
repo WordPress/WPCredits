@@ -392,5 +392,8 @@ ck( 'and the buckets sum to it', bucket_sum( $counts ), $counts['signed_up'] );
 ck( 'the choices no rule names are exactly what lands in other', $counts['other'], count( $rest ) );
 ck( 'which today is the self-onboarding, the one-institution status and the five tracks the compiled seeds do not hold', $rest, array( 'In Sensei Self-onboarding', 'Institution 84', 'Translator Track', 'Foundations Track', 'Intro to Contribution', 'Institution track', 'Social Impact' ) );
 
+$bare = WPCPM_Cohort::participation( array( row( '', '2026-03-01' ) + array( 'enrolled' => true ), row( '', '2026-03-01' ) ), '2026-H1' );
+ck( 'an enrolled student with no status to show is active; a row with neither is other', array( $bare['signed_up'], $bare['active'], $bare['other'] ), array( 2, 1, 1 ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

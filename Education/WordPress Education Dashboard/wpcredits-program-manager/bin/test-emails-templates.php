@@ -525,7 +525,7 @@ ck(
 	array_map( 'md5', $drawn_areas ),
 	array(
 		'invitations'           => 'c3b747470230c1e6e92b646d37966ea4',
-		'calls'                 => '6c1092c6c84dbd0ffb1bd6907ec69519',
+		'calls'                 => '0074a20fb050a94b091659637c712c75',
 		'institutions'          => 'ff2a73cc8ab69f12d7f9fa8627f49feb',
 		'reports'               => 'f44699657564f658cd0c1e439352ca3b',
 		'sponsors'              => '6b34fe0bceb7f133997bda528726d4fa',

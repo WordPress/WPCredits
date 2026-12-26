@@ -1488,14 +1488,12 @@ WPCPM_Sponsor_Claims::delete_all();
 ck( 'uninstall forgets every claim, every pool and every lock', array( isset( $GLOBALS['umeta'][22][ WPCPM_Sponsor_Claims::META_CLAIMS ] ), isset( $GLOBALS['opts'][ $pool_name ] ), count( array_filter( array_keys( $GLOBALS['opts'] ), static function ( $k ) { return 0 === strpos( $k, WPCPM_Sponsor_Claims::LOCK_PREFIX ); } ) ) ), array( false, false, 0 ) );
 
 echo "\n=== House rules ===\n";
-// The guides say the rule the card says: offers are separate from the tiers, and no tier caps them
-// (1.123.18). The sponsors' guide and the Administrators' say it, and neither names a cap by tier.
+// The Administrator guide says no tier caps live offers, and no guide names a cap by tier.
 $offer_guides = (string) file_get_contents( __DIR__ . '/../docs/sections/42-sponsor-offers.md' ) . (string) file_get_contents( __DIR__ . '/../docs/sections/34-admin-operations.md' ) . (string) file_get_contents( __DIR__ . '/../docs/sections/31-admin-settings.md' );
-ck( 'the guides say offers are separate from the tiers and name no cap on live offers by tier', array(
-	false !== strpos( $offer_guides, 'Above it, a line says "Offers are separate from the tiers: your company may have any number of live offers, whatever its tier." As the Partners page says, partners at any level may offer free access to their products.' ),
+ck( 'the guides say no tier caps live offers and name no cap on them by tier', array(
 	false !== strpos( $offer_guides, 'no tier caps live offers' ),
 	preg_match_all( '/one live offer at a time|includes no live offers?|live offers? (?:your|its) tier includes|caps a tier puts on live offers|one at a time for a Supporter/i', $offer_guides ),
-), array( true, true, 0 ) );
+), array( true, 0 ) );
 foreach ( array( 'class-wpcpm-sponsor-codes.php', 'class-wpcpm-sponsor-offers.php' ) as $file ) {
 	$src = (string) file_get_contents( __DIR__ . '/../includes/modules/' . $file );
 	ck( 'no em or en dash in ' . $file, preg_match( '/\x{2013}|\x{2014}/u', $src ), 0 );

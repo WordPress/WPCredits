@@ -522,7 +522,7 @@ base();
 
 echo "\n=== Once the site keeps the record, the scan does not run ===\n";
 
-$retired = "The Student Duplicate Finder is retired: the site keeps the students' and mentors' record, and Airtable is no longer read for them.";
+$retired = "The Student Duplicate Finder is retired: the site works from its own records, so there is nothing to scan or delete here.";
 
 WPCPM_Duplicates_Scan::cancel();
 delete_option( WPCPM_Duplicates_Scan::OPT_ERROR );

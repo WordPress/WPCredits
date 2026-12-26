@@ -378,7 +378,7 @@ class WPCPM_Institutions_Sync {
 			$error = new WP_Error(
 				'wpcpm_not_connected',
 				WPCPM_Institutions_Index::on_site()
-					? __( 'The institutions sync does not start until Airtable is connected. Add an Airtable Personal Access Token and Base ID first.', 'wpcredits-program-manager' )
+					? __( 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.', 'wpcredits-program-manager' )
 					: __( 'Add an Airtable Personal Access Token and Base ID before syncing.', 'wpcredits-program-manager' )
 			);
 			update_option( self::OPT_ERROR, $error->get_error_message(), false );

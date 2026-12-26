@@ -279,7 +279,7 @@ class WPCPM_Institution_Roster_View {
 					'name'  => $name,
 					// A row whose account no longer exists has no card to open: its name is drawn without a link.
 					'href'  => $user_id > 0 && get_userdata( $user_id ) instanceof WP_User ? (string) add_query_arg( self::ARG_STUDENT, $user_id, $here ) : '',
-					'tag'   => '' === $program ? self::decision_tag( $program, (string) ( $row['status'] ?? '' ) ) : array(
+					'tag'   => '' === $program ? self::decision_tag( $program, (string) ( $row['status'] ?? '' ), WPCPM_Roster_Index::is_enrolled_bare( $row ) ) : array(
 						'words' => WPCPM_Program::status_words( $program ),
 						'tone'  => WPCPM_Program::tone( $program ),
 					),
@@ -866,7 +866,7 @@ class WPCPM_Institution_Roster_View {
 		$mentor = (string) $values['mentor_name'];
 
 		return array(
-			'students|Status'                => array( self::program_parts( (string) $values['program'], (string) $values['status'], (string) $values['course'] ), '' ),
+			'students|Status'                => array( self::program_parts( (string) $values['program'], (string) $values['status'], (string) $values['course'], ! empty( $values['enrolled'] ) ), '' ),
 			'students|Start Date'            => array( self::dates_parts( (string) $values['start'], (string) $values['end'] ), '' ),
 			'students|End Date'              => array( self::days_cell( (string) $values['end'] ), '' ),
 			// Today's sentence when there is no name, in words and muted (the empty kind).
@@ -899,9 +899,10 @@ class WPCPM_Institution_Roster_View {
 	 * @param string $program The reports status, or ''.
 	 * @param string $status  The pipeline status, or ''.
 	 * @param string $course  The status of the course the student is on or took, or ''.
+	 * @param bool   $bare    `WPCPM_Roster_Index::is_enrolled_bare()` of the row.
 	 * @return string Cell markup.
 	 */
-	private static function program_parts( $program, $status, $course ) {
+	private static function program_parts( $program, $status, $course, $bare = false ) {
 		$program = trim( (string) $program );
 		$course  = trim( (string) $course );
 
@@ -919,7 +920,7 @@ class WPCPM_Institution_Roster_View {
 			return esc_html( WPCPM_Program::status_words( $status ) );
 		}
 
-		$waiting = self::decision_tag( $program, $status );
+		$waiting = self::decision_tag( $program, $status, $bare );
 
 		return null === $waiting ? '' : WPCPM_UI::tag( $waiting['words'], $waiting['tone'] );
 	}
@@ -931,20 +932,24 @@ class WPCPM_Institution_Roster_View {
 	 * Every closed state already has its one word in `WPCPM_Program::status_words()`, read from the Airtable words the
 	 * views keep on a row (`WPCPM_People_Views::roster_row()`). Waiting for a decision is the one state whose words
 	 * are '', so a row whose program and status are both empty is drawn in that state's word and tone
-	 * (`WPCPM_Enrollment_States`), and not as a blank a school would read as a gap in the record.
+	 * (`WPCPM_Enrollment_States`), and not as a blank a school would read as a gap in the record. An enrolled student
+	 * who came back and holds no track yet has no words either: that row says Enrolled.
 	 *
 	 * @param string $program The reports status, or ''.
 	 * @param string $status  The status the row holds, or ''.
+	 * @param bool   $bare    `WPCPM_Roster_Index::is_enrolled_bare()` of the row.
 	 * @return array{words: string, tone: string}|null
 	 */
-	private static function decision_tag( $program, $status ) {
+	private static function decision_tag( $program, $status, $bare = false ) {
 		if ( '' !== trim( (string) $program ) || '' !== trim( (string) $status ) || ! self::on_site() || ! class_exists( 'WPCPM_Enrollment_States' ) ) {
 			return null;
 		}
 
+		$state = $bare ? WPCPM_Enrollment_States::ENROLLED : WPCPM_Enrollment_States::REGISTERED;
+
 		return array(
-			'words' => WPCPM_Enrollment_States::words( WPCPM_Enrollment_States::REGISTERED ),
-			'tone'  => WPCPM_Enrollment_States::tone( WPCPM_Enrollment_States::REGISTERED ),
+			'words' => WPCPM_Enrollment_States::words( $state ),
+			'tone'  => WPCPM_Enrollment_States::tone( $state ),
 		);
 	}
 
@@ -1312,6 +1317,7 @@ class WPCPM_Institution_Roster_View {
 			'name'           => $get( 'name' ),
 			'program'        => $on_program,
 			'status'         => $get( 'status' ),
+			'enrolled'       => WPCPM_Roster_Index::is_enrolled_bare( $row ),
 			'course'         => $course,
 			'start'          => $get( 'start' ),
 			'end'            => $get( 'end' ),

@@ -1284,7 +1284,7 @@ final class WPCPM_Mentor_Application_Queue {
 			'mapp-no-account'               => array( 'error', __( 'The account could not be made, so the application waits under Selected (course pending), with the reason on it.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-written'         => array( 'success', __( 'The Airtable row is written, and the mentor\'s account holds its record.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-refused'         => array( 'error', __( 'Airtable refused the row again. The reason is on the application; nothing else changed.', 'wpcredits-program-manager' ) ),
-			'mapp-airtable-not-needed'      => array( 'success', $site ? __( 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.', 'wpcredits-program-manager' ) : __( 'Nothing was written: the mentor\'s account holds its Airtable record already.', 'wpcredits-program-manager' ) ),
+			'mapp-airtable-not-needed'      => array( 'success', $site ? __( 'There is nothing to write: the mentor\'s record is on the site already.', 'wpcredits-program-manager' ) : __( 'Nothing was written: the mentor\'s account holds its Airtable record already.', 'wpcredits-program-manager' ) ),
 			'mapp-airtable-gone'            => array( 'warning', __( 'The account made for this mentor no longer exists; nothing more is written for it.', 'wpcredits-program-manager' ) ),
 			'mapp-acknowledged'             => array( 'success', __( 'The acknowledgement is sent, with the link that confirms the address. The application stays where it was.', 'wpcredits-program-manager' ) ),
 		);
@@ -1937,6 +1937,9 @@ final class WPCPM_Mentor_Application_Queue {
 	 * What became of an activated applicant's Mentors row in Airtable, then what was left out of it
 	 * when the base did not hold a value or a column.
 	 *
+	 * Once the site keeps the mentors' record, an application activated before that says what became of the mentor's
+	 * record instead (`record_line()`).
+	 *
 	 * @param WP_Post $post An activated application.
 	 * @return string '' when the activation kept nothing of it.
 	 */
@@ -1949,6 +1952,10 @@ final class WPCPM_Mentor_Application_Queue {
 		}
 
 		$day = wp_date( (string) get_option( 'date_format', 'F j, Y' ), $row['at'] );
+
+		if ( self::on_site() ) {
+			return self::record_line( $row['state'], $day );
+		}
 
 		switch ( $row['state'] ) {
 			case 'created':
@@ -1990,6 +1997,40 @@ final class WPCPM_Mentor_Application_Queue {
 		$left_out = WPCPM_Mentor_Airtable_Row::left_out_sentence( $row['left_out'] );
 
 		return '' !== $left_out ? $line . ' ' . $left_out : $line;
+	}
+
+	/**
+	 * What became of the mentor's record of an application activated before the site kept the record, said once it does.
+	 *
+	 * Nothing for an account that is gone, which the Account line says, and nothing for a row never written: the move to
+	 * the site's record starts only when no mentor waits for one (`WPCPM_People_Guard::owed()`).
+	 *
+	 * @param string $state What became of the row, as `WPCPM_Mentor_Application::airtable_of()` keeps it.
+	 * @param string $day   The day it did, written out.
+	 * @return string '' when there is nothing to say.
+	 */
+	private static function record_line( $state, $day ) {
+		switch ( $state ) {
+			case 'created':
+				/* translators: %s: the day the mentor's record was made. */
+				return sprintf( __( 'The mentor\'s record was made on %s.', 'wpcredits-program-manager' ), $day );
+
+			case 'reactivated':
+				/* translators: %s: the day the mentor's own record was set back to active. */
+				return sprintf( __( 'The mentor\'s record was set back to active on %s.', 'wpcredits-program-manager' ), $day );
+
+			case 'adopted':
+				/* translators: %s: the day the record that held the address was set to active and linked. */
+				return sprintf( __( 'A mentor\'s record with this address was there already. It was set to active and linked to the account on %s.', 'wpcredits-program-manager' ), $day );
+
+			case 'found':
+				return __( 'The account is linked to its mentor\'s record.', 'wpcredits-program-manager' );
+
+			case 'already':
+				return __( 'A mentor already: nothing was written.', 'wpcredits-program-manager' );
+		}
+
+		return '';
 	}
 
 	/**
@@ -2104,7 +2145,8 @@ final class WPCPM_Mentor_Application_Queue {
 		echo '<ul class="wpcpm-app-history">';
 
 		foreach ( $events as $row ) {
-			$who = $row['actor'] > 0 ? get_userdata( $row['actor'] ) : null;
+			$who  = $row['actor'] > 0 ? get_userdata( $row['actor'] ) : null;
+			$note = self::history_note( $row );
 
 			printf(
 				'<li>%1$s%2$s</li>',
@@ -2117,11 +2159,40 @@ final class WPCPM_Mentor_Application_Queue {
 						$who instanceof WP_User ? $who->display_name : ( $row['actor'] > 0 ? __( 'an Administrator', 'wpcredits-program-manager' ) : __( 'by the site', 'wpcredits-program-manager' ) )
 					)
 				),
-				'' !== $row['note'] ? '<br />' . nl2br( esc_html( $row['note'] ) ) : ''
+				'' !== $note ? '<br />' . nl2br( esc_html( $note ) ) : ''
 			);
 		}
 
 		echo '</ul>';
+	}
+
+	/**
+	 * The note a line of the history prints, which is the note it keeps, letter for letter, until the site keeps the
+	 * mentors' record.
+	 *
+	 * From then on, the three events about the Mentors row print their own words alone: the site wrote their notes, never
+	 * a person, and each is Airtable's answer or a column of its table. The sentence the site filed a current mentor's
+	 * application with reads as it does today. What is stored stays as it is.
+	 *
+	 * @param array $row One of `WPCPM_Mentor_Application::events()`.
+	 * @return string
+	 */
+	private static function history_note( array $row ) {
+		$note = (string) $row['note'];
+
+		if ( ! self::on_site() ) {
+			return $note;
+		}
+
+		if ( in_array( $row['event'], array( WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN, WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED, WPCPM_Mentor_Application::EVENT_AIRTABLE_SETTLED ), true ) ) {
+			return '';
+		}
+
+		return str_replace(
+			__( 'A mentor on this site already: nothing was sent, and nothing was written to Airtable.', 'wpcredits-program-manager' ),
+			__( 'A mentor on this site already: nothing was sent, and nothing was changed.', 'wpcredits-program-manager' ),
+			$note
+		);
 	}
 
 	/**
@@ -2131,10 +2202,14 @@ final class WPCPM_Mentor_Application_Queue {
 	 * which the row's kept Airtable state says: an application settles once, since a settled row is no
 	 * longer one to write.
 	 *
+	 * Once the site keeps the record, the three events about that row are worded by the mentor's record.
+	 *
 	 * @param string $settled How the application's Mentors row settled: `found` or `gone`.
 	 * @return array<string, string>
 	 */
 	private static function event_words( $settled = 'found' ) {
+		$site = self::on_site();
+
 		return array(
 			WPCPM_Mentor_Application::EVENT_SUBMITTED      => __( 'applied', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_CONFIRMED      => __( 'confirmed the address', 'wpcredits-program-manager' ),
@@ -2151,11 +2226,11 @@ final class WPCPM_Mentor_Application_Queue {
 			WPCPM_Mentor_Application::EVENT_LAPSED         => __( 'lapsed', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ACTIVATED      => __( 'made a mentor', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR => __( 'filed as already a mentor', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN => __( 'wrote the Airtable row', 'wpcredits-program-manager' ),
-			WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED => __( 'Airtable refused the row', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN => $site ? __( 'wrote the mentor\'s record', 'wpcredits-program-manager' ) : __( 'wrote the Airtable row', 'wpcredits-program-manager' ),
+			WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED => $site ? __( 'the mentor\'s record could not be written', 'wpcredits-program-manager' ) : __( 'Airtable refused the row', 'wpcredits-program-manager' ),
 			WPCPM_Mentor_Application::EVENT_AIRTABLE_SETTLED => 'gone' === $settled
 				? __( 'the account is gone, so nothing more is written for it', 'wpcredits-program-manager' )
-				: __( 'the row was linked by the mentors sync or by hand', 'wpcredits-program-manager' ),
+				: ( $site ? __( 'the mentor\'s record was linked by the mentors sync or by hand', 'wpcredits-program-manager' ) : __( 'the row was linked by the mentors sync or by hand', 'wpcredits-program-manager' ) ),
 		);
 	}
 

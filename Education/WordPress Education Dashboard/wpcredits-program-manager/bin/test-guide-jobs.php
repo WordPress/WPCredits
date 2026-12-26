@@ -65,7 +65,7 @@ foreach ( $m as $h ) {
 
 // 1.123.104 adds three: the Talks card, a lead's page and the notice about Airtable's copy (G5).
 ck( 'the list holds the twenty-two jobs', count( WPCPM_Guide_Jobs::JOBS ), 22 );
-ck( 'the three of 1.123.104 are the Talks card\'s, a lead\'s and the copy notice\'s jobs', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['airtable-copy']['anchor'] ?? null ), array( 'change-a-school-s-stage-next-step-and-follow-up-date', 'close-a-lead-or-reopen-it', 'read-the-notice-about-airtable-s-copy' ) );
+ck( 'the three of 1.123.104 are the Talks card\'s, a lead\'s and the copy notice\'s jobs', array( WPCPM_Guide_Jobs::JOBS['talks-change']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['lead-close']['anchor'] ?? null, WPCPM_Guide_Jobs::JOBS['airtable-copy']['anchor'] ?? null ), array( 'change-where-a-school-s-talks-stand', 'close-reopen-or-delete-a-lead', 'read-syncs-and-health' ) );
 foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 	ck( "$key: the anchor is an h3 of the guide", isset( $headings[ $job['anchor'] ] ), true );
 	ck( "$key: that heading's words are the title, exactly", $headings[ $job['anchor'] ] ?? null, $job['title'] );
@@ -74,7 +74,7 @@ foreach ( WPCPM_Guide_Jobs::JOBS as $key => $job ) {
 echo "\n-- url() ----------------------------------------------------------------\n";
 
 $GLOBALS['page'] = new WP_Post(); WPCPM_Guide_Jobs::forget();
-ck( 'the guide with the job\'s anchor', WPCPM_Guide_Jobs::url( 'institution-application' ), 'https://example.test/administrator-guide/#a-school-applied' );
+ck( 'the guide with the job\'s anchor', WPCPM_Guide_Jobs::url( 'institution-application' ), 'https://example.test/administrator-guide/#review-a-school-s-application' );
 ck( 'an unknown key has none', WPCPM_Guide_Jobs::url( 'nope' ), '' );
 ck( 'an empty key has none', WPCPM_Guide_Jobs::url( '' ), '' );
 $GLOBALS['page'] = null; WPCPM_Guide_Jobs::forget();
@@ -101,13 +101,13 @@ echo "\n-- link() --------------------------------------------------------------
 $GLOBALS['page'] = new WP_Post(); WPCPM_Guide_Jobs::forget();
 ck( 'the link, with the card\'s title in its name',
 	WPCPM_Guide_Jobs::link( 'institution-application', 'Institution applications' ),
-	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#a-school-applied">How to do this<span class="screen-reader-text">: Institution applications</span></a>' );
+	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#review-a-school-s-application">How to do this<span class="screen-reader-text">: Institution applications</span></a>' );
 ck( 'without a title, the words alone',
 	WPCPM_Guide_Jobs::link( 'institution-application' ),
-	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#a-school-applied">How to do this</a>' );
+	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#review-a-school-s-application">How to do this</a>' );
 ck( 'other words in place of How to do this, for a notice that is read rather than done (1.123.104)',
 	WPCPM_Guide_Jobs::link( 'institution-application', '', 'How to read this' ),
-	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#a-school-applied">How to read this</a>' );
+	'<a class="wpcpm-job-link" href="https://example.test/administrator-guide/#review-a-school-s-application">How to read this</a>' );
 ck( 'empty words are How to do this', WPCPM_Guide_Jobs::link( 'institution-application', '', '' ), WPCPM_Guide_Jobs::link( 'institution-application' ) );
 ck( 'the title is escaped', false !== strpos( WPCPM_Guide_Jobs::link( 'syncs', '<b>"x"</b>' ), '&lt;b&gt;&quot;x&quot;&lt;/b&gt;' ) && false === strpos( WPCPM_Guide_Jobs::link( 'syncs', '<b>' ), '<b>' ), true );
 ck( 'an unknown key gives none', WPCPM_Guide_Jobs::link( 'nope', 'X' ), '' );

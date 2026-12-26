@@ -1373,7 +1373,7 @@ final class WPCPM_Administrators_Dashboard {
 				array(
 					'id'    => 'reference',
 					'title' => __( 'The program\'s numbers', 'wpcredits-program-manager' ),
-					'lead'  => __( 'Read from the site and Airtable.', 'wpcredits-program-manager' ),
+					'lead'  => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? __( 'Read from the site\'s records.', 'wpcredits-program-manager' ) : __( 'Read from the site and Airtable.', 'wpcredits-program-manager' ),
 					'cards' => static function () use ( $data ) {
 						WPCPM_Administrators_Cards::render_sponsors_strip( isset( $data['sponsors'] ) ? (array) $data['sponsors'] : array() );
 						WPCPM_Administrators_Cards::render_programs( $data['programs'] );

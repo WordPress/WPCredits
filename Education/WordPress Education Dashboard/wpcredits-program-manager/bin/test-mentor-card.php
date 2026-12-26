@@ -1378,7 +1378,7 @@ function decide_of( $html ) {
 
 $core = without_change( $site );
 ck( 'the head: the page name, the title Mentors and no lede (the name is the item\'s title), then the messages once, then the item', array( 0 === strpos( $site, $head . '</div></header><div class="frame-messages">MESSAGES</div><article class="wpcpm-mentor-record wpcpm-ui-item" id="wpcpm-mentor-record">' ), substr_count( $site, 'MESSAGES' ), substr_count( $site, '<article' ), substr_count( $site, '</article>' ) ), array( true, 1, 1, 1 ) );
-ck( 'with the setting on, no read-only line and no word of Airtable but the import\'s own signature on its note, which links to nothing', array( '' !== $site, false === strpos( $site, 'Read only until' ), false === strpos( str_replace( 'Imported from Airtable', '', $site ), 'Airtable' ), 1 === substr_count( $site, 'Imported from Airtable' ), 0 === preg_match( '#<a [^>]*airtable#i', $site ) ), array( true, true, true, true, true ) );
+ck( 'with the setting on, no read-only line and no word of Airtable: the imported note says it was brought over from the old records, and links to nothing', array( '' !== $site, false === strpos( $site, 'Read only until' ), false === strpos( $site, 'Airtable' ), 1 === substr_count( $site, 'Brought over from the old records<' ), 0 === preg_match( '#<a [^>]*airtable#i', $site ) ), array( true, true, true, true, true ) );
 ck(
 	'the item\'s header: an h2 whose id the table is labelled by, the name linked to the profile the record names (not the account\'s login), the key as the reference',
 	1 === preg_match( '#<h2 class="wpcpm-ui-item__title" id="wpcpm-mentor-record-title"><a href="https://profiles.wordpress.org/padure-example/">Pădure Înaltă</a><code class="wpcpm-ui-item__ref">' . $m1 . '</code></h2>#', $site )
@@ -2370,12 +2370,12 @@ ck( 'it carries the question letter for letter, and posts to admin-post, once, w
 $nf = fold_of( $a, 'Notes' );
 ck( 'the Notes fold sits between Students and History, closed, "3 notes"', array( strpos( $a, '>Students</span>' ) < strpos( $a, '>Notes</span>' ), strpos( $a, '>Notes</span>' ) < strpos( $a, '>History</span>' ), null !== $nf ? $nf['open'] : null, null !== $nf ? $nf['second'] : null ), array( true, true, false, '3 notes' ) );
 ck(
-	'the three notes newest first: who, when and the words; the imported one is signed "Imported from Airtable"',
+	'the three notes newest first: who, when and the words; the imported one says it was brought over from the old records',
 	note_rows( $a ),
 	array(
 		array( 'name' => 'Alicja Przykładowa', 'at' => gmdate( 'c', strtotime( '2026-11-10 12:30:00 UTC' ) ), 'when' => $moment_of( '2026-11-10 12:30:00' ), 'text' => 'Spoke with them about the group sessions.' ),
 		array( 'name' => 'Alicja Przykładowa', 'at' => gmdate( 'c', strtotime( '2026-11-03 10:00:00 UTC' ) ), 'when' => $moment_of( '2026-11-03 10:00:00' ), 'text' => 'Prefers evening calls.' ),
-		array( 'name' => 'Imported from Airtable', 'at' => gmdate( 'c', strtotime( '2026-10-20 08:00:00 UTC' ) ), 'when' => $moment_of( '2026-10-20 08:00:00' ), 'text' => 'Asked about a sponsor.' ),
+		array( 'name' => 'Brought over from the old records', 'at' => gmdate( 'c', strtotime( '2026-10-20 08:00:00 UTC' ) ), 'when' => $moment_of( '2026-10-20 08:00:00' ), 'text' => 'Asked about a sponsor.' ),
 	)
 );
 ck( 'the notes are a list with the facts under, the moment whole', array( null !== $nf && 0 === strpos( $nf['body'], '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), null !== $nf && 3 === substr_count( $nf['body'], '<span class="wpcpm-ui-whole">' ) ), array( true, true ) );

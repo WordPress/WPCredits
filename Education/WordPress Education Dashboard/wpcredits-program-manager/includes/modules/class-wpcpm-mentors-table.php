@@ -435,12 +435,25 @@ class WPCPM_Mentors_Table extends WPCPM_Accounts_Table {
 	}
 
 	/**
+	 * Whether the site keeps the record of students and mentors (`WPCPM_People::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
 	 * The sentence in the empty row: how accounts arrive while there are none, by the sync on the
 	 * screen's other tab, and that the list found nobody when a search or a view narrowed it.
 	 */
 	public function no_items() {
 		if ( '' === $this->search_clause() && 'all' === $this->current_view() ) {
-			esc_html_e( 'No mentor accounts yet. Run a sync on the Sync tab to create them.', 'wpcredits-program-manager' );
+			if ( self::on_site() ) {
+				esc_html_e( 'No mentor accounts yet. A mentor gets an account from their application, on the Waiting for review tab.', 'wpcredits-program-manager' );
+			} else {
+				esc_html_e( 'No mentor accounts yet. Run a sync on the Sync tab to create them.', 'wpcredits-program-manager' );
+			}
 
 			return;
 		}
@@ -476,7 +489,8 @@ class WPCPM_Mentors_Table extends WPCPM_Accounts_Table {
 	}
 
 	/**
-	 * Active while Airtable holds the mentor as Active, and Not in Airtable otherwise.
+	 * Active while Airtable holds the mentor as Active, and Not in Airtable otherwise. Once the site keeps the record
+	 * the same flag is the mentor's own record's, active or inactive, and the word is the one their card shows.
 	 *
 	 * @param WP_User $user The row's account.
 	 * @return string
@@ -484,7 +498,7 @@ class WPCPM_Mentors_Table extends WPCPM_Accounts_Table {
 	protected function column_status( $user ) {
 		return self::is_active( $user->ID )
 			? esc_html__( 'Active', 'wpcredits-program-manager' )
-			: esc_html__( 'Not in Airtable', 'wpcredits-program-manager' );
+			: ( self::on_site() ? esc_html__( 'Inactive', 'wpcredits-program-manager' ) : esc_html__( 'Not in Airtable', 'wpcredits-program-manager' ) );
 	}
 
 	/**

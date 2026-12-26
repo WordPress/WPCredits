@@ -374,6 +374,15 @@ class WPCPM_Institution_History {
 	}
 
 	/**
+	 * Whether the site keeps the institutions' record (`WPCPM_Institutions_Index::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site() {
+		return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+	}
+
+	/**
 	 * What happened, in a plain sentence.
 	 *
 	 * @param array $entry One row of `WPCPM_Institution_Audit::entries_for()`.
@@ -407,6 +416,11 @@ class WPCPM_Institution_History {
 		}
 
 		$sentence = $message;
+
+		// The import's row names where a school's talks came from. What is stored stays as it is.
+		if ( 'talks_imported' === $kind && self::on_site() ) {
+			$sentence = str_replace( 'Brought over from Airtable', __( 'Brought over from the old records', 'wpcredits-program-manager' ), $sentence );
+		}
 
 		if ( ! self::is_plain( $message, $kinds ) || self::is_old_wording( $message ) ) {
 			$sentence = isset( $words[ $kind ] ) ? $words[ $kind ] : __( 'Something was recorded for this institution.', 'wpcredits-program-manager' );
@@ -777,7 +791,9 @@ class WPCPM_Institution_History {
 			'tutor_removed'         => __( 'A tutor was removed from the institution\'s list.', 'wpcredits-program-manager' ),
 			'talks_stage'           => __( 'The stage of the talks with the institution was changed.', 'wpcredits-program-manager' ),
 			'talks_saved'           => __( 'The talks with the institution were updated.', 'wpcredits-program-manager' ),
-			'talks_imported'        => __( 'The institution\'s talks were brought over from Airtable.', 'wpcredits-program-manager' ),
+			'talks_imported'        => self::on_site()
+				? __( 'The institution\'s talks were brought over from the old records.', 'wpcredits-program-manager' )
+				: __( 'The institution\'s talks were brought over from Airtable.', 'wpcredits-program-manager' ),
 		);
 	}
 }

@@ -674,6 +674,37 @@ ck( 'the rule reaches no compiled form and no index row',
 	),
 	array( true, true ) );
 
+echo "\n=== The two refusals about the base, once the site keeps the record ===\n";
+
+/** What a definition with no status, and one with a column every write to is refused, are refused with. */
+$said = static function () use ( $context, $note ) {
+	$no_status           = valid();
+	$no_status['status'] = '';
+	$computed            = valid();
+	only( array( 'Notes' => $note + array( 'airtable_type' => 'formula' ) ) )( $computed );
+
+	return array(
+		array_column( WPCPM_Track_Definition::validate( $no_status, $context ), 'message', 'code' )['status_empty'],
+		array_column( WPCPM_Track_Definition::validate( $computed, $context ), 'message', 'code' )['airtable_type'],
+	);
+};
+$said_off = $said();
+
+// The reader stands in from here only: every check above ran without it, as the suite always did.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	final class WPCPM_People {
+		public static function on_site() {
+			return true;
+		}
+	}
+}
+
+ck( 'with the setting off a track with no status and a column a form cannot write are refused in Airtable\'s words',
+	$said_off, array( 'The track needs its Airtable status.', 'A form cannot write this kind of Airtable column.' ) );
+ck( 'in site mode the same two are refused with no word of Airtable',
+	$said(),
+	array( 'The track needs its status.', 'A form cannot save an answer in this kind of column.' ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 
 exit( $fails ? 1 : 0 );

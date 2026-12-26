@@ -759,7 +759,17 @@ class WPCPM_Student_Registrations_Tab {
 	 * @return string
 	 */
 	private static function error_text( $error, $site, $waiting = false ) {
-		if ( ! $site || 1 !== preg_match( '/^wpcpm_[a-z_]+\z/', $error ) ) {
+		$noted = 1 === preg_match( '/^wpcpm_[a-z_]+\z/', $error );
+
+		// A try made before the site kept the record may have noted Airtable's own answer, which says nothing about why
+		// the registration waits now.
+		if ( $site && ! $noted && false !== stripos( $error, 'Airtable' ) ) {
+			$text = __( 'The registration could not be saved at that moment.', 'wpcredits-program-manager' );
+
+			return $waiting ? $text . ' ' . __( 'It is tried again every hour.', 'wpcredits-program-manager' ) : $text;
+		}
+
+		if ( ! $site || ! $noted ) {
 			return $error;
 		}
 

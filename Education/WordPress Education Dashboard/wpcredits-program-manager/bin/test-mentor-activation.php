@@ -1780,7 +1780,7 @@ $GLOBALS['settings']['people_on_site'] = true;
 $r                                     = WPCPM_Mentor_Activation::retry_airtable( $old_row, 7 );
 ck( 'in site mode Write the Airtable row again on a row Airtable refused before the switch writes nothing and asks nothing',
 	array( $r, $GLOBALS['searched'], $GLOBALS['created'], $GLOBALS['updated'], WPCPM_Mentor_Application::airtable_of( get_post( $old_row ) )['state'] ),
-	array( array( 'outcome' => 'not-needed', 'message' => 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.' ), array(), array(), array(), 'refused' ) );
+	array( array( 'outcome' => 'not-needed', 'message' => 'There is nothing to write: the mentor\'s record is on the site already.' ), array(), array(), array(), 'refused' ) );
 $newer = selected_app( array( 'email' => 'newer@example.org', 'profile' => 'newer-example' ) );
 WPCPM_Mentor_Activation::activate( $newer, 0 );
 update_post_meta( $old_row, WPCPM_Mentor_Application::META_ACTIVATED_AT, 1000 );

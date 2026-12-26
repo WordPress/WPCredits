@@ -1816,8 +1816,30 @@ $GLOBALS['uid']               = 9;
 unset( $GLOBALS['wpcpm_guide_page'], $GLOBALS['posts'][9001], $GLOBALS['slugs'][9001] );
 WPCPM_Guide_Jobs::forget();
 ck( 'the Interests tab ends its sentence with one help link to the student interest job; a site with no guide, or a reader who cannot manage the program, gets none',
-	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Nothing here is written to Airtable\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#a-student-is-interested-in-a-school-that-is-not-in-the-program">How to do this<span class="screen-reader-text">: Interest from students</span></a></p>#', $with_guide ), substr_count( $as_admin, 'wpcpm-job-link' ), substr_count( $guide_student, 'wpcpm-job-link' ) ),
+	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Nothing here is written to Airtable\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#answer-a-student-whose-institution-is-not-in-the-program">How to do this<span class="screen-reader-text">: Interest from students</span></a></p>#', $with_guide ), substr_count( $as_admin, 'wpcpm-job-link' ), substr_count( $guide_student, 'wpcpm-job-link' ) ),
 	array( 1, true, 0, 0 ) );
+
+// Each mode's sentence: the class of the mode is read from here on, off unless a check turns it on.
+$interests_off = tab_html();
+
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The one test of the mode. */
+	final class WPCPM_People {
+		public static $on = false;
+
+		public static function on_site(): bool {
+			return self::$on;
+		}
+	}
+}
+
+$interests_with_class = tab_html();
+WPCPM_People::$on     = true;
+$interests_on         = tab_html();
+WPCPM_People::$on     = false;
+ck( 'the tab\'s sentence is the one it was before the switch; once the site keeps the record it is the same without its last words, and the tab says Airtable nowhere',
+	array( $interests_with_class === $interests_off, substr_count( $interests_off, 'Airtable' ), $interests_on === str_replace( ' Nothing here is written to Airtable.', '', $interests_off ), substr_count( $interests_on, 'Airtable' ) ),
+	array( true, 1, true, 0 ) );
 
 ck( 'the tab draws nothing for an account without the program\'s capability, or for nobody, and the card for an Administrator',
 	array( $as_student, $signed_out, 0 === strpos( $as_admin, '<div class="wpcpm-card" id="wpcpm-student-interests"><h2>Interest from students <span class="wpcpm-count">1</span></h2>' ) ),

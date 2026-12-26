@@ -3445,7 +3445,7 @@ $with_guide                   = tab_html();
 unset( $GLOBALS['wpcpm_guide_page'], $GLOBALS['posts'][9001], $GLOBALS['slugs'][9001] );
 WPCPM_Guide_Jobs::forget();
 ck( 'the Registrations tab ends its sentence with one help link to the student registration job; a site with no guide draws none',
-	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Could not be written\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#a-student-registered">How to do this<span class="screen-reader-text">: Student registrations</span></a></p>#', $with_guide ), substr_count( $page, 'wpcpm-job-link' ) ),
+	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#Could not be written\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#review-a-registration">How to do this<span class="screen-reader-text">: Student registrations</span></a></p>#', $with_guide ), substr_count( $page, 'wpcpm-job-link' ) ),
 	array( 1, true, 0 ) );
 
 ck( 'the card is headed Student registrations with the count waiting (a held one among them) and could not be written, then the one sentence',
@@ -5931,6 +5931,59 @@ $off_page = tab_html();
 ck( 'off: the tab, drawn whole, is byte for byte the drawing of the code before the record was kept on the site',
 	md5( $off_page ),
 	'20cc1b7ccf29c448a8cdc4e158e0c709' );
+// A registration that waits since before the switch noted Airtable's own answer: once the site keeps the record the tab
+// says the save failed, and that it is tried again, and no word of Airtable.
+$old_answer = 'Airtable request failed (HTTP 422): Unknown field name';
+$answer_of  = new ReflectionMethod( 'WPCPM_Student_Registrations_Tab', 'error_text' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$answer_of->setAccessible( true );
+}
+
+ck( 'an answer of Airtable noted on a registration is printed as it is before the switch, and in the site\'s words after it',
+	array( $answer_of->invoke( null, $old_answer, false, true ), $answer_of->invoke( null, $old_answer, true, true ), $answer_of->invoke( null, $old_answer, true, false ), $answer_of->invoke( null, 'The site could not make a key for the enrollment.', true, false ) ),
+	array( $old_answer, 'The registration could not be saved at that moment. It is tried again every hour.', 'The registration could not be saved at that moment.', 'The site could not make a key for the enrollment.' ) );
+
+// The form's page and the received email's trigger, in each mode.
+$words_mode = $GLOBALS['settings']['people_on_site'] ?? false;
+$closed_of  = new ReflectionMethod( 'WPCPM_Student_Registration_Form', 'closed_reason' );
+
+if ( PHP_VERSION_ID < 80100 ) {
+	$closed_of->setAccessible( true );
+}
+
+$closed_said = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $words_when => $words_on ) {
+	form_world();
+	$GLOBALS['settings']['people_on_site'] = $words_on;
+	$GLOBALS['settings']['api_token']      = '';
+	$closed_said[ $words_when ]['no token'] = (string) $closed_of->invoke( null );
+	form_world();
+	$GLOBALS['settings']['people_on_site'] = $words_on;
+	delete_option( WPCPM_Student_Airtable_Row::LANGUAGES_OPTION );
+	$closed_said[ $words_when ]['no languages'] = (string) $closed_of->invoke( null );
+	$words_templates                            = include WPCPM_PLUGIN_DIR . 'includes/mail/templates/student-registrations.php';
+	$closed_said[ $words_when ]['trigger']      = $words_templates['student-registration-received']['trigger'] ?? '';
+}
+
+$GLOBALS['settings']['people_on_site'] = $words_mode;
+ck( 'the form asks for the connection and for the languages read from Airtable before the switch; once the site keeps the record it needs no connection, and with no languages it says so with no word of Airtable; and so does the trigger of the received email',
+	$closed_said,
+	array(
+		'off' => array(
+			'no token'     => 'This form is not shown yet: Airtable is not connected, so no registration could be written. Connect it on the Connection tab of WPCredits Program > Settings.',
+			'no languages' => 'This form is not shown yet: the languages have not been read from Airtable yet. They are read within the hour.',
+			'trigger'      => 'When a student registers through the form on the site and the registration is written to Airtable: to the address the registration gives.',
+		),
+		'on'  => array(
+			'no token'     => '',
+			'no languages' => 'This form is not shown yet: the site\'s list of languages is empty. Tell the person who maintains the site.',
+			'trigger'      => 'When a student registers through the form on the site and becomes a student waiting for a decision: to the address the registration gives.',
+		),
+	) );
+site_tab_world( false );
+
 ck( 'off: the eight notices are today\'s', md5( serialize( WPCPM_Student_Registrations_Tab::messages() ) ), md5( serialize( array(
 	'sreg-written' => array( 'success', 'The registration is written to Airtable, and the student is sent the received email.' ),
 	'sreg-settled' => array( 'success', 'The registration is settled without a new row: the address has an account or is registered already, and the student is sent that email.' ),

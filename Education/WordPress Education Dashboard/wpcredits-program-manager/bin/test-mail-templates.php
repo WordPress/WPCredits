@@ -435,7 +435,7 @@ $fingerprint = static function ( array $entries ) {
 // below; every template beside it is as it was, but for one sentence in each of three: the received, the account and
 // the already registered emails say "an Administrator" where they said "a program manager".
 $others = $fingerprint( array_diff_key( array_filter( $all, function ( $entry ) { return 'enrollments' !== $entry['module']; } ), array( 'student-registration-confirm' => true ) ) );
-ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'de2f4818e1d21c37a6d4694249142efa' ) );
+ck( 'every template of every other area keeps its id, its place, its subject, its body and its placeholders, byte for byte', array( count( $others ), md5( var_export( $others, true ) ) ), array( 114, 'e64567bbe0027487ced186d4bbbe5dba' ) );
 
 // Each area's file read alone, in a scope of its own, as the registry reads it: a file that leaned on a
 // variable another file set would find it unset here, and say so.
@@ -2425,6 +2425,35 @@ ck(
 		true,
 	)
 );
+
+// What the editor says `{institution_record}` stands for, once the site keeps the students' and mentors' record.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	class WPCPM_People {
+		public static function on_site() { return ! empty( $GLOBALS['people_on_site'] ); }
+	}
+}
+$record_means = static function () {
+	WPCPM_Mail_Templates::flush();
+	$meant = array();
+	foreach ( array( 'agreement-template', 'member-last' ) as $id ) {
+		$meant[] = WPCPM_Mail_Templates::get( $id )['placeholders']['institution_record']['means'];
+	}
+	return array_values( array_unique( $meant ) );
+};
+$means_off                 = $record_means();
+$GLOBALS['people_on_site'] = true;
+$means_on                  = $record_means();
+$naming_airtable           = array();
+foreach ( WPCPM_Mail_Templates::all() as $id => $entry ) {
+	foreach ( $entry['placeholders'] as $name => $about ) {
+		if ( 0 === strpos( $id, 'agreement-' ) || 0 === strpos( $id, 'member-' ) || 0 === strpos( $id, 'institution-' ) ) {
+			if ( false !== stripos( (string) ( $about['means'] ?? '' ), 'airtable' ) ) { $naming_airtable[] = $id . ' ' . $name; }
+		}
+	}
+}
+$GLOBALS['people_on_site'] = false;
+WPCPM_Mail_Templates::flush();
+ck( 'the institution\'s record is described in each mode\'s words, and in site mode no placeholder of an institution\'s email names Airtable', array( $means_off, $means_on, $naming_airtable ), array( array( 'The institution\'s Airtable record.' ), array( 'The institution\'s record ID.' ), array() ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

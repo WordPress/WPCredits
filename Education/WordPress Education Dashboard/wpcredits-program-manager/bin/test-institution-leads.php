@@ -734,7 +734,7 @@ unset( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA000
 ck( 'none of those asked Airtable for anything', $GLOBALS['created'], array() );
 
 $GLOBALS['answer'] = new WP_Error( 'airtable_refused', 'INVALID_VALUE' );
-ck( 'a refused create leaves a lead a lead', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_create', 'Airtable could not create the institution\'s record, so it is still a lead. Try again in a while.' ) );
+ck( 'a refused create leaves a lead a lead', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_create', 'The old base did not answer, so the institution\'s record was not made and it is still a lead. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.' ) );
 ck( 'untouched: the lead, the index, its notes and its rows', array( WPCPM_Institution_Leads::get( 'lead-5' ) === $before_lead, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before_index, count( WPCPM_Institution_Talk_Notes::for_key( 'lead-5' ) ), count( WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ) ) ), array( true, true, 2, 4 ) );
 
 $GLOBALS['answer']  = 'recNEW00000000001';

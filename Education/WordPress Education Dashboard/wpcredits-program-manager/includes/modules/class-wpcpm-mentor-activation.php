@@ -792,7 +792,7 @@ final class WPCPM_Mentor_Activation {
 	 * @return string
 	 */
 	private static function no_row_owed() {
-		return __( 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.', 'wpcredits-program-manager' );
+		return __( 'There is nothing to write: the mentor\'s record is on the site already.', 'wpcredits-program-manager' );
 	}
 
 	/**

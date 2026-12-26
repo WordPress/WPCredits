@@ -2217,10 +2217,13 @@ final class WPCPM_Administrators_Cards {
 					++$tracks[ $track ]['signed_up'];
 				}
 
-				if ( in_array( $status, $active, true ) ) {
+				// An enrolled student with no track yet has no status to match, and is on the program (`groups()`).
+				$bare = WPCPM_Roster_Index::is_enrolled_bare( $row );
+
+				if ( $bare || in_array( $status, $active, true ) ) {
 					++$in_progress;
 
-					$label               = WPCPM_Program::label( $status );
+					$label               = $bare ? __( 'No track yet', 'wpcredits-program-manager' ) : WPCPM_Program::label( $status );
 					$by_status[ $label ] = ( isset( $by_status[ $label ] ) ? $by_status[ $label ] : 0 ) + 1;
 
 					if ( $counted && isset( $tracks[ $track ] ) ) {
@@ -2768,6 +2771,15 @@ final class WPCPM_Administrators_Cards {
 				'screen'   => admin_url( 'admin.php?page=wpcpm-institutions&tab=sync' ),
 			),
 		);
+
+		// Once the site keeps the students' and mentors' record, their two syncs never run again. Their schedule stays
+		// booked, so that going back needs no rescheduling, but no run comes of it: none is told as the next.
+		if ( self::site_keeps_record() ) {
+			foreach ( array( 'students', 'mentors' ) as $retired ) {
+				$syncs[ $retired ]['retired'] = true;
+				$syncs[ $retired ]['next']    = 0;
+			}
+		}
 
 		// The outcome figures' weekly read (1.122.24), last, behind the same guard, in the shape every
 		// row has: its name opens the Connection tab of Settings, where a failure is fixed, and its note
@@ -4687,9 +4699,13 @@ final class WPCPM_Administrators_Cards {
 
 			foreach ( $syncs as $row ) {
 				$progress = isset( $row['progress'] ) && is_array( $row['progress'] ) ? $row['progress'] : array();
-				$words    = ! empty( $progress['running'] )
-					? sprintf( /* translators: %s: what the sync is doing. */ __( 'Running: %s', 'wpcredits-program-manager' ), isset( $progress['label'] ) ? (string) $progress['label'] : '' )
-					: __( 'Idle', 'wpcredits-program-manager' );
+				if ( ! empty( $row['retired'] ) ) {
+					$words = __( 'Not used: the site keeps the record', 'wpcredits-program-manager' );
+				} elseif ( ! empty( $progress['running'] ) ) {
+					$words = sprintf( /* translators: %s: what the sync is doing. */ __( 'Running: %s', 'wpcredits-program-manager' ), isset( $progress['label'] ) ? (string) $progress['label'] : '' );
+				} else {
+					$words = __( 'Idle', 'wpcredits-program-manager' );
+				}
 				$screen   = isset( $row['screen'] ) ? (string) $row['screen'] : '';
 
 				$out .= WPCPM_UI::row_open()
@@ -4698,7 +4714,7 @@ final class WPCPM_Administrators_Cards {
 					// A run never made, or none booked, keeps today's words, muted as an empty value (design 2.7).
 					. WPCPM_UI::cell( $last, esc_html( empty( $row['last'] ) ? /* translators: A table cell on its own, not a word inside a sentence. */ __( 'Never', 'wpcredits-program-manager' ) : self::when_whole( (int) $row['last'] ) ), empty( $row['last'] ) ? 'empty' : '' )
 					. WPCPM_UI::cell( $next, esc_html( empty( $row['next'] ) ? /* translators: A table cell on its own, not words inside a sentence. */ __( 'Not scheduled', 'wpcredits-program-manager' ) : self::when_whole( (int) $row['next'] ) ), empty( $row['next'] ) ? 'empty' : '' )
-					. WPCPM_UI::cell( $error, esc_html( isset( $progress['error'] ) ? (string) $progress['error'] : '' ) )
+					. WPCPM_UI::cell( $error, esc_html( isset( $progress['error'] ) && empty( $row['retired'] ) ? (string) $progress['error'] : '' ) )
 					// No screen, no link: a row action with no address prints nothing.
 					. WPCPM_UI::cell(
 						$action,
@@ -5198,7 +5214,9 @@ final class WPCPM_Administrators_Cards {
 				);
 			}
 		} elseif ( 0 === $count ) {
-			$state = __( 'Every audience\'s sync ran in the last six hours', 'wpcredits-program-manager' );
+			$state = array() === array_filter( array_column( $syncs, 'retired' ) )
+				? __( 'Every audience\'s sync ran in the last six hours', 'wpcredits-program-manager' )
+				: __( 'Every sync in use ran in the last six hours', 'wpcredits-program-manager' );
 		} else {
 			$state = sprintf(
 				/* translators: %s: how many syncs need a look: an audience's sync that left an error or finished no run in the last six hours, and the outcome figures' weekly read when it was held or failed or has stopped. */
@@ -5223,7 +5241,8 @@ final class WPCPM_Administrators_Cards {
 	 * Automatic sync is off, the runs are an Administrator's own and an old one is the program's choice,
 	 * so only an error needs a look. A sync that is running now is judged by its last finished run and its
 	 * last error, as any other. It does not apply to the outcome figures' weekly read, whose rule is
-	 * `figures_need_look()`.
+	 * `figures_need_look()`. A sync `health()` marks as `retired`, since the site keeps that record itself, never
+	 * needs one.
 	 *
 	 * @param array $sync `health()`'s entry for one sync: `last` (the Unix time of its last finished run,
 	 *                    0 for never) and `progress`, whose `error` is the words of its last error.
@@ -5231,6 +5250,11 @@ final class WPCPM_Administrators_Cards {
 	 * @return bool
 	 */
 	public static function sync_needs_look( array $sync, bool $auto ): bool {
+		// A sync the site no longer runs: no run will ever come to clear what the last one left.
+		if ( ! empty( $sync['retired'] ) ) {
+			return false;
+		}
+
 		$last  = isset( $sync['last'] ) ? (int) $sync['last'] : 0;
 		$error = isset( $sync['progress']['error'] ) ? trim( (string) $sync['progress']['error'] ) : '';
 

@@ -158,6 +158,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-grad-snapshots.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-directory.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-graduates.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-stats.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-activation.php';
@@ -476,6 +477,9 @@ delete_transient( WPCPM_Airtable::SCHEMA_TRANSIENT );
 delete_transient( WPCPM_Airtable::BASES_TRANSIENT );
 delete_transient( WPCPM_Airtable::OPTIONS_TRANSIENT );
 delete_transient( WPCPM_Airtable::FAILED_TRANSIENT );
+
+// The stats page's figures, kept an hour.
+delete_transient( WPCPM_Program_Stats::TRANSIENT );
 
 // The names of the tables a Mentors row links to (the countries and the languages), kept a day by
 // the table so that a row is not written with a read of each (1.122.33).

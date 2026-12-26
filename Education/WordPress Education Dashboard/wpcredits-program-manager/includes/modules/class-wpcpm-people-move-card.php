@@ -106,7 +106,7 @@ final class WPCPM_People_Move_Card {
 
 		if ( ! $filled ) {
 			// The head already says no fill has run: the body says how one runs.
-			echo WPCPM_UI::intro( __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			echo WPCPM_UI::intro( self::on_site() ? __( 'No report of the move is kept, so there is nothing to show here.', 'wpcredits-program-manager' ) : __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 			WPCPM_Dashboard_Card::close();
 
 			return;
@@ -417,12 +417,12 @@ final class WPCPM_People_Move_Card {
 
 		$steps = class_exists( 'WPCPM_People_Switch' ) ? get_option( WPCPM_People_Switch::OPT_STEPS, array() ) : array();
 		$words = array(
-			1 => __( 'comparing with Airtable', 'wpcredits-program-manager' ),
+			1 => self::on_site() ? __( 'comparing with the old records', 'wpcredits-program-manager' ) : __( 'comparing with Airtable', 'wpcredits-program-manager' ),
 			2 => __( 'the registrations of the freeze', 'wpcredits-program-manager' ),
 			3 => __( 'the emails marked as sent', 'wpcredits-program-manager' ),
 			4 => __( 'the views rebuilt', 'wpcredits-program-manager' ),
 			5 => __( 'the accounts\' keys', 'wpcredits-program-manager' ),
-			6 => __( 'the Airtable tools retired', 'wpcredits-program-manager' ),
+			6 => self::on_site() ? __( 'the old tools retired', 'wpcredits-program-manager' ) : __( 'the Airtable tools retired', 'wpcredits-program-manager' ),
 			7 => __( 'the setting turned on', 'wpcredits-program-manager' ),
 			8 => __( 'the freeze lifted', 'wpcredits-program-manager' ),
 		);
@@ -496,7 +496,7 @@ final class WPCPM_People_Move_Card {
 		);
 		$records = array(
 			'key'   => 'records',
-			'label' => __( 'Airtable rows', 'wpcredits-program-manager' ),
+			'label' => self::on_site() ? __( 'Records', 'wpcredits-program-manager' ) : __( 'Airtable rows', 'wpcredits-program-manager' ),
 			'kind'  => 'token',
 			'width' => self::WIDTHS['records'],
 		);
@@ -511,8 +511,18 @@ final class WPCPM_People_Move_Card {
 		foreach ( $rows as $row ) {
 			// A note that only repeats the case's words would say the same thing twice: the card's sentence then. The two are
 			// compared in any letter case, with one final full stop and the spaces around them left aside.
-			$words = self::case_words( isset( $row['case'] ) && is_scalar( $row['case'] ) ? (string) $row['case'] : '' );
+			$code  = isset( $row['case'] ) && is_scalar( $row['case'] ) ? (string) $row['case'] : '';
+			$words = self::case_words( $code );
 			$note  = self::clean( isset( $row['note'] ) && is_scalar( $row['note'] ) ? (string) $row['note'] : '' );
+
+			// Once the site keeps the record a stored note still asks for a change in a row of the old base: the card's own
+			// words then, which say what to check on the site.
+			if ( self::on_site() ) {
+				$after = self::site_words( $code );
+				$words = array() === $after ? $words : $after;
+				$note  = array() === $after && false === stripos( $note, 'Airtable' ) ? $note : '';
+			}
+
 			$said  = '' !== $note && 0 !== strcasecmp( self::bare( $note ), self::bare( $words[0] ) ) ? $note : $words[1];
 
 			$out .= WPCPM_UI::row_open()
@@ -531,6 +541,69 @@ final class WPCPM_People_Move_Card {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * Whether the site keeps the record of students and mentors (`WPCPM_People::on_site()`).
+	 *
+	 * @return bool
+	 */
+	private static function on_site(): bool {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * A case in words and what to do about it once the site keeps the record, for each case whose words before then ask
+	 * for a change in the old base or for a fill: what the record holds, or where to check it on the site.
+	 *
+	 * @param string $code The case's code.
+	 * @return string[] The case's words, and what to do; none for a case whose words hold as they are.
+	 */
+	private static function site_words( $code ): array {
+		$words  = self::case_words( $code );
+		$helper = __( 'Tell the person who maintains the site.', 'wpcredits-program-manager' );
+
+		switch ( $code ) {
+			case 'cannot_pair':
+			case 'unknown_status':
+			case 'link_other_address':
+				return array( $words[0], __( 'Check on the Students view that the student has the right enrollment.', 'wpcredits-program-manager' ) );
+			case 'two_current':
+				return array( $words[0], __( 'Open the student on the Students view and check which enrollment is the right one.', 'wpcredits-program-manager' ) );
+			case 'status_disagree':
+				return array( $words[0], __( 'Check the student\'s status on their card.', 'wpcredits-program-manager' ) );
+			case 'link_disagrees':
+				return array( $words[0], __( 'Check the status and the start date on the student\'s card.', 'wpcredits-program-manager' ) );
+			case 'answers_differ':
+			case 'not_compared':
+				return array( $words[0], __( 'The site shows what its own record holds. Check the details on the person\'s card.', 'wpcredits-program-manager' ) );
+			case 'gone':
+				return array( __( 'Not in the old records', 'wpcredits-program-manager' ), $words[1] );
+			case 'adoption_blocked':
+			case 'no_address':
+				return array( $words[0], __( 'The record is kept with no account.', 'wpcredits-program-manager' ) . ' ' . $helper );
+			case 'two_codes':
+				return array( $words[0], __( 'The record keeps one of them. Check it on the Student Report Card.', 'wpcredits-program-manager' ) );
+			case 'several_mentors':
+				return array( $words[0], __( 'The record keeps the first. Check the mentor on the student\'s card.', 'wpcredits-program-manager' ) );
+			case 'mentor_link_disagrees':
+				return array( $words[0], __( 'Check the mentor on the student\'s card.', 'wpcredits-program-manager' ) );
+			case 'institution_disagree':
+				return array( $words[0], __( 'Check the institution on the student\'s card.', 'wpcredits-program-manager' ) );
+			case 'no_enrollment':
+				return array( $words[0], __( 'Check on the Students view whether the student has an enrollment under another address.', 'wpcredits-program-manager' ) );
+			case 'several_feedback':
+				return array( $words[0], __( 'The record keeps one of them.', 'wpcredits-program-manager' ) );
+			case 'pending_not_shown':
+				return array( __( 'Waiting for graduation in the old records only', 'wpcredits-program-manager' ), __( 'Check the student\'s status on their card.', 'wpcredits-program-manager' ) );
+			case 'fill_incomplete':
+			case 'not_written':
+			case 'two_posts':
+			case 'duplicated_recorded':
+				return array( $words[0], $helper );
+		}
+
+		return array();
 	}
 
 	/**
@@ -763,7 +836,9 @@ final class WPCPM_People_Move_Card {
 
 		$error = self::clean( isset( $fill['error'] ) && is_scalar( $fill['error'] ) ? (string) $fill['error'] : '' );
 
-		if ( '' !== $error ) {
+		if ( '' !== $error && self::on_site() && false !== stripos( $error, 'Airtable' ) ) {
+			$lines[] = __( 'The last fill ended with an error.', 'wpcredits-program-manager' );
+		} elseif ( '' !== $error ) {
 			/* translators: %s: the error the fill ended with. */
 			$lines[] = sprintf( __( 'The last fill ended with an error: %s', 'wpcredits-program-manager' ), $error );
 		}

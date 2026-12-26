@@ -99,7 +99,9 @@ $wpcpm_body = static function ( array $paragraphs ) {
 
 return array(
 	'student-registration-received' => array(
-		'trigger'      => __( 'When a student registers through the form on the site and the registration is written to Airtable: to the address the registration gives.', 'wpcredits-program-manager' ),
+		'trigger'      => class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+			? __( 'When a student registers through the form on the site and becomes a student waiting for a decision: to the address the registration gives.', 'wpcredits-program-manager' )
+			: __( 'When a student registers through the form on the site and the registration is written to Airtable: to the address the registration gives.', 'wpcredits-program-manager' ),
 		'subject'      => __( 'Registration received - WordPress Credits Program', 'wpcredits-program-manager' ),
 		'body'         => $wpcpm_body(
 			array(

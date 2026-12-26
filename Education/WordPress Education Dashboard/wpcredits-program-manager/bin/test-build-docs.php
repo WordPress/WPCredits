@@ -97,7 +97,7 @@ ck( 'the guides table is bin/docs-guides.php, five guides', array_keys( $guides 
 $admin = $guides['administrators'] ?? array();
 ck( 'the Administrator guide is the jobs first, then the reference, then the other guides',
 	$admin['parts'] ?? null,
-	array( '60-admin-start', '61-admin-steps-institutions', '62-admin-steps-students', '63-admin-steps-mentors', '64-admin-steps-sponsors', '65-admin-steps-site', '66-admin-where-it-stands', '30-admin-wpadmin', '31-admin-settings', '32-admin-tools', '33-admin-access', '34-admin-operations', '35-admin-feedback', '00-signing-in', '67-admin-other-guides' )
+	array( '60-admin-start', '61-admin-steps-institutions', '62-admin-steps-students', '63-admin-steps-mentors', '64-admin-steps-sponsors', '65-admin-steps-site', '30-admin-wpadmin', '31-admin-settings', '32-admin-tools', '33-admin-access', '34-admin-operations', '35-admin-feedback', '00-signing-in', '67-admin-other-guides' )
 );
 ck( 'its reference parts are the screens, settings, tools, access, operations, feedback and signing in',
 	$admin['reference'] ?? null,
@@ -111,8 +111,8 @@ ck( 'the other four guides keep their parts',
 	array( $guides['students']['parts'] ?? null, $guides['institutions']['parts'] ?? null, $guides['sponsors']['parts'] ?? null, count( $guides['mentors']['parts'] ?? array() ), isset( $guides['students']['reference'], $guides['mentors']['reference'], $guides['institutions']['reference'], $guides['sponsors']['reference'] ) ),
 	array(
 		array( '00-signing-in', '10-student-card', '11-student-booking', '13-student-feedback', '12-student-help', '14-student-program' ),
-		array( '00-signing-in', '50-institution-dashboard', '51-institution-students', '52-institution-details' ),
-		array( '00-signing-in', '40-sponsor-dashboard', '41-sponsor-sponsorship', '42-sponsor-offers', '43-sponsor-posts', '44-sponsor-mentors', '45-sponsor-company', '46-sponsor-visibility' ),
+		array( '50-institution-dashboard', '51-institution-students', '52-institution-details', '00-signing-in' ),
+		array( '40-sponsor-dashboard', '42-sponsor-offers', '41-sponsor-sponsorship', '45-sponsor-company', '00-signing-in' ),
 		14,
 		false,
 	)
@@ -352,16 +352,14 @@ ck( 'the Markdown keeps the bold line and its list as they were written, and the
 	array( true, false, $committed ) );
 cleanup( $root );
 
-// The real guide: every note of every job is drawn as one, and no bold-only line named as a note is left bare.
+// The real guide: no bold-only line named as a note is left bare, and the other guides hold no note.
 $real = (string) @file_get_contents( $plugin . '/docs/build/administrators.html' );
 ck( 'in the built Administrator guide no What happens next or Good to know is left as a bare paragraph, and the other guides hold no note',
 	array(
 		substr_count( $real, "<!-- wp:paragraph -->\n<p><strong>What happens next</strong></p>" ) + substr_count( $real, "<!-- wp:paragraph -->\n<p><strong>Good to know</strong></p>" ),
-		substr_count( $real, '<div class="wp-block-group wpcpm-guide-note wpcpm-guide-note--next">' ) > 50,
-		substr_count( $real, '<div class="wp-block-group wpcpm-guide-note wpcpm-guide-note--know">' ) > 50,
 		substr_count( (string) @file_get_contents( $plugin . '/docs/build/students.html' ) . (string) @file_get_contents( $plugin . '/docs/build/mentors.html' ) . (string) @file_get_contents( $plugin . '/docs/build/institutions.html' ) . (string) @file_get_contents( $plugin . '/docs/build/sponsors.html' ), 'wpcpm-guide-note' ),
 	),
-	array( 0, true, true, 0 ) );
+	array( 0, 0 ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

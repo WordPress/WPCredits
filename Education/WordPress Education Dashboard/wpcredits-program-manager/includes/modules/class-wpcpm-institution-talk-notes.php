@@ -490,11 +490,18 @@ class WPCPM_Institution_Talk_Notes {
 	/**
 	 * Who signed a note: the name it came with, else its account's name, else ''.
 	 *
+	 * A note the import signed itself, since its writer was not on record, says where it came from. Once the site keeps
+	 * the institutions' record that is "Brought over from the old records"; what is stored stays as it is.
+	 *
 	 * @param int $post_id The note.
 	 * @return string
 	 */
 	private static function author_of( $post_id ) {
 		$name = (string) get_post_meta( $post_id, self::META_AUTHOR_NAME, true );
+
+		if ( 0 === strpos( $name, 'Imported from Airtable' ) && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ) {
+			return __( 'Brought over from the old records', 'wpcredits-program-manager' );
+		}
 
 		if ( '' !== $name ) {
 			return $name;

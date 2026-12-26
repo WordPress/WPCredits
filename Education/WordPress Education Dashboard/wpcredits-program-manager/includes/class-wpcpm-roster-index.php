@@ -273,7 +273,7 @@ class WPCPM_Roster_Index {
 				continue;
 			}
 
-			if ( in_array( $status, $active, true ) ) {
+			if ( in_array( $status, $active, true ) || self::is_enrolled_bare( $row ) ) {
 				$groups[ self::is_waiting( $row ) ? 'waiting' : 'current' ][ $key ] = $row;
 				continue;
 			}
@@ -312,6 +312,17 @@ class WPCPM_Roster_Index {
 		$groups = self::groups( $record_id, $cohort );
 
 		return count( $groups['current'] ) + count( $groups['waiting'] );
+	}
+
+	/**
+	 * Whether a row is of an enrolled student who has no status to show (`clean()`, `enrolled`): current, and no
+	 * registration waiting for a decision.
+	 *
+	 * @param array $row A roster row.
+	 * @return bool
+	 */
+	public static function is_enrolled_bare( array $row ) {
+		return ! empty( $row['enrolled'] ) && '' === trim( isset( $row['status'] ) && is_scalar( $row['status'] ) ? (string) $row['status'] : '' );
 	}
 
 	/**
@@ -1001,6 +1012,13 @@ class WPCPM_Roster_Index {
 		}
 
 		$out['email_key'] = strtolower( $out['email_key'] );
+
+		// **Enrolled, with no status to show**, which only the site's own record can say: a student who came back and
+		// whose enrollment holds no track the site knows. An empty status otherwise means a registration waiting for a
+		// decision. Kept on those rows alone and no key of `KEYS`, so every row the sync writes is as it was.
+		if ( ! empty( $row['enrolled'] ) && '' === $out['status'] ) {
+			$out['enrolled'] = true;
+		}
 
 		return $out;
 	}

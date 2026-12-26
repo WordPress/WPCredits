@@ -237,7 +237,14 @@ final class WPCPM_Track_Editor {
 		}
 
 		if ( $locked && $forks ) {
-			$this->refuse( $post_id, __( 'This question has been published, so its control and its choices are fixed: the column in Airtable has that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' ), $typed, $current );
+			$this->refuse(
+				$post_id,
+				self::site_mode()
+					? __( 'This question has been published, so its control and its choices are fixed: the answers students saved are kept in that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' )
+					: __( 'This question has been published, so its control and its choices are fixed: the column in Airtable has that shape. To ask it differently, remove it and add a new question with a column of its own.', 'wpcredits-program-manager' ),
+				$typed,
+				$current
+			);
 		}
 
 		$target = $column;
@@ -389,10 +396,21 @@ final class WPCPM_Track_Editor {
 		$this->redirect_back(
 			array(
 				'status'  => 'success',
-				'message' => __( 'The question was removed from the track. Its column, and whatever students wrote in it, stay in Airtable.', 'wpcredits-program-manager' ),
+				'message' => self::site_mode()
+					? __( 'The question was removed from the track. What students wrote in it stays on their enrollments.', 'wpcredits-program-manager' )
+					: __( 'The question was removed from the track. Its column, and whatever students wrote in it, stay in Airtable.', 'wpcredits-program-manager' ),
 			),
 			array( 'wpcpm_track' => $post_id )
 		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (release 2). False when the reader is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 	}
 
 	/**
@@ -418,11 +436,17 @@ final class WPCPM_Track_Editor {
 		$this->redirect_back(
 			array(
 				'status'  => 'success',
-				'message' => sprintf(
-					/* translators: %s: the track's name. */
-					__( '%s was deleted. It was never published, so nothing in Airtable or on the live site referred to it.', 'wpcredits-program-manager' ),
-					$label
-				),
+				'message' => self::site_mode()
+					? sprintf(
+						/* translators: %s: the track's name. */
+						__( '%s was deleted. It was never published, so nothing on the live site referred to it.', 'wpcredits-program-manager' ),
+						$label
+					)
+					: sprintf(
+						/* translators: %s: the track's name. */
+						__( '%s was deleted. It was never published, so nothing in Airtable or on the live site referred to it.', 'wpcredits-program-manager' ),
+						$label
+					),
 			)
 		);
 	}

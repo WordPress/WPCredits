@@ -2590,10 +2590,12 @@ echo "\n=== The screen plumbing the audiences share: one trait, which neither mo
 // name), the tab the screen opens on (`tab()`, the queue while applications wait there, 1.122.31), the
 // tab bar's labels (`tab_labels()`) and the page (`render_admin_page()`); and one more for its Sync tab,
 // the sentence an outcome prints (`notice_sentence()`, whose trait copy it keeps under another name for
-// every outcome but Confirm's, 1.123.58).
+// every outcome but Confirm's, 1.123.58). Both modules replace the warning while Airtable is not connected
+// (`render_not_connected()`, whose trait copy each keeps under another name): it is not drawn once the site keeps the
+// record, when an account needs no connection.
 preg_match_all( '/^\t(?:(?:public|protected|private|static)\s+)*function\s+(\w+)\s*\(/m', $screen_code, $screen_methods );
 
-$replaceable    = array( 'list_state', 'invite_one', 'load_screen', 'tab', 'tab_labels', 'render_admin_page', 'notice_sentence' );
+$replaceable    = array( 'list_state', 'invite_one', 'load_screen', 'tab', 'tab_labels', 'render_admin_page', 'notice_sentence', 'render_not_connected' );
 $declared_again = function ( $code ) use ( $screen_methods, $replaceable ) {
 	preg_match_all( '/function\s+(\w+)\s*\(/', $code, $own );
 
@@ -2608,7 +2610,7 @@ $uses_screen    = function ( $code ) {
 	return 1 === preg_match( '/^\tuse WPCPM_Accounts_Screen(?:;| \{)$/m', $code );
 };
 
-ck( 'the screen plumbing the Students and Mentors modules held twice is one trait\'s, which both use without declaring one of its methods again, but for a default the trait leaves to a module: the Students module\'s own list state, for its institution filter, and its tab labels and page, which add its Registrations tab, and the Mentors module\'s load hook, choice of tab, tab labels and page, which add its Engagement and Waiting for review tabs, and the sentence an outcome prints, for Confirm on its Sync tab',
+ck( 'the screen plumbing the Students and Mentors modules held twice is one trait\'s, which both use without declaring one of its methods again, but for a default the trait leaves to a module: the Students module\'s own list state, for its institution filter, and its tab labels and page, which add its Registrations tab, and the Mentors module\'s load hook, choice of tab, tab labels and page, which add its Engagement and Waiting for review tabs, and the sentence an outcome prints, for Confirm on its Sync tab, and in both the warning that Airtable is not connected, not drawn once the site keeps the record',
 	array(
 		'trait'    => array_values( array_diff( array( 'list_state', 'hook_screen', 'load_screen', 'handle_list_form', 'apply_pressed', 'save_per_page', 'handle_invite', 'invite_one', 'invite_selected', 'leave', 'accounts_url', 'list_url', 'table', 'accounts_messages', 'notice_sentence', 'tab', 'tab_labels', 'tab_field', 'render_admin_page', 'render_tab_accounts', 'render_not_connected', 'never_invited' ), $screen_methods[1] ) ),
 		'students' => array( $uses_screen( $students_code ), $declared_again( $students_code ), $replaced( $students_code ) ),
@@ -2616,8 +2618,8 @@ ck( 'the screen plumbing the Students and Mentors modules held twice is one trai
 	),
 	array(
 		'trait'    => array(),
-		'students' => array( true, array(), array( 'list_state', 'tab_labels', 'render_admin_page' ) ),
-		'mentors'  => array( true, array(), array( 'load_screen', 'tab', 'tab_labels', 'render_admin_page', 'notice_sentence' ) ),
+		'students' => array( true, array(), array( 'list_state', 'tab_labels', 'render_admin_page', 'render_not_connected' ) ),
+		'mentors'  => array( true, array(), array( 'load_screen', 'tab', 'tab_labels', 'render_admin_page', 'notice_sentence', 'render_not_connected' ) ),
 	) );
 
 echo "\n=== The seams answer none on the base, so a list that keeps no records draws as it did ===\n";

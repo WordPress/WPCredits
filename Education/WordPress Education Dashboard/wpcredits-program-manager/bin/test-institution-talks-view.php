@@ -688,7 +688,7 @@ echo "\n=== Add a lead ===\n";
 
 world();
 // G7b: the fold Add a lead carries How to do this as the Administrator Dashboard's other cards do: in the fold head's help
-// slot, its phone copy the body's first line, to the job Add a lead; a site with no published guide draws none. The cases
+// slot, its phone copy the body's first line, to the job Add a lead, or move one into the talks; a site with no published guide draws none. The cases
 // of this part, the fold closed, open and with a refusal, are drawn with a published guide.
 $no_guide                    = view( 7 );
 $GLOBALS['wpcpm_guide_page'] = new WP_Post( array( 'ID' => 0, 'post_status' => 'publish', 'post_name' => 'administrator-guide' ) );
@@ -696,10 +696,12 @@ WPCPM_Guide_Jobs::forget();
 $page = view( 7 );
 preg_match( '#<section class="wpcpm-ui-fold-card" id="wpcpm-add-lead">.*?</section>#s', $page, $help_fold );
 $help_fold = $help_fold[0] ?? '';
+// The job's address is the guide map's, so a job renamed in the guide is not a failure here.
+$lead_job  = 'href="' . esc_url( WPCPM_Guide_Jobs::url( 'add-lead' ) ) . '"';
 ck( 'G7b: Add a lead carries one help link in its head\'s slot and its phone copy first in the body, to the job Add a lead; nothing else on the view, and none without a guide', array(
-	substr_count( $help_fold, 'href="https://example.test/administrator-guide/#add-a-lead"' ),
-	1 === preg_match( '#</details><p class="wpcpm-ui-fold__help"><a [^>]*href="https://example.test/administrator-guide/\#add-a-lead"#', $help_fold ),
-	1 === preg_match( '#<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-fold__help wpcpm-ui-fold__help--phone"><a [^>]*href="https://example.test/administrator-guide/\#add-a-lead"#', $help_fold ),
+	substr_count( $help_fold, $lead_job ),
+	1 === preg_match( '#</details><p class="wpcpm-ui-fold__help"><a [^>]*' . preg_quote( $lead_job, '#' ) . '#', $help_fold ),
+	1 === preg_match( '#<div class="wpcpm-ui-fold__body"><p class="wpcpm-ui-fold__help wpcpm-ui-fold__help--phone"><a [^>]*' . preg_quote( $lead_job, '#' ) . '#', $help_fold ),
 	substr_count( $page, 'administrator-guide/#' ),
 	substr_count( $no_guide, 'administrator-guide/#' ),
 ), array( 2, true, true, 2, 0 ) );

@@ -1203,7 +1203,8 @@ final class WPCPM_Student_Registration_Form {
 	/**
 	 * Why the form cannot be drawn, or '' when it can: the switch is off, Airtable is not connected (so
 	 * no registration could be written), no institution is at a stage the setting offers, or the
-	 * languages have not been read yet. Each is the site's state alone; none reads Airtable.
+	 * languages have not been read yet. Each is the site's state alone; none reads Airtable. Once the site
+	 * keeps the record a registration is saved here, so the connection is not asked for.
 	 *
 	 * @return string
 	 */
@@ -1212,7 +1213,9 @@ final class WPCPM_Student_Registration_Form {
 			return __( 'The student registration form is switched off. Turn on "Registrations from students" on the Students and mentors tab of WPCredits Program > Settings when the program is ready to take them.', 'wpcredits-program-manager' );
 		}
 
-		if ( ! WPCPM_Settings::is_connected() ) {
+		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+
+		if ( ! $site && ! WPCPM_Settings::is_connected() ) {
 			return __( 'This form is not shown yet: Airtable is not connected, so no registration could be written. Connect it on the Connection tab of WPCredits Program > Settings.', 'wpcredits-program-manager' );
 		}
 
@@ -1222,6 +1225,10 @@ final class WPCPM_Student_Registration_Form {
 		}
 
 		if ( empty( self::languages() ) ) {
+			if ( $site ) {
+				return __( 'This form is not shown yet: the site\'s list of languages is empty. Tell the person who maintains the site.', 'wpcredits-program-manager' );
+			}
+
 			return __( 'This form is not shown yet: the languages have not been read from Airtable yet. They are read within the hour.', 'wpcredits-program-manager' );
 		}
 

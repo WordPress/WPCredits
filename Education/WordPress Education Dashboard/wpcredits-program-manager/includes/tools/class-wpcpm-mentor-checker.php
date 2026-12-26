@@ -49,6 +49,14 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	public function description() {
 		$settings = self::config();
 
+		if ( self::site_mode() ) {
+			return sprintf(
+				/* translators: %s: course title. */
+				__( 'Looks up everyone whose mentor application is selected on their WordPress.org profile. Anyone who has completed "%s" can be made a mentor on this site.', 'wpcredits-program-manager' ),
+				$settings['course_title']
+			);
+		}
+
 		return sprintf(
 			/* translators: 1: source status, 2: course title, 3: target status. */
 			__( 'Checks every mentor application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is "%1$s", against their WordPress.org profile. An applicant who has completed "%2$s" is made a mentor on this site, and an Airtable mentor is moved to "%3$s".', 'wpcredits-program-manager' ),
@@ -56,6 +64,56 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 			$settings['course_title'],
 			$settings['target_status']
 		);
+	}
+
+	/**
+	 * Whether the site keeps the students' and mentors' record (`WPCPM_People::on_site()`): the checker then looks up
+	 * the applications selected on this site and nobody else, and its words and settings are about them alone. False
+	 * when the reader is not loaded.
+	 *
+	 * @return bool
+	 */
+	private static function site_mode() {
+		return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+	}
+
+	/**
+	 * The most recent run as the screen, the Tools card and Promote all eligible read it.
+	 *
+	 * Once the site keeps the record a stored run may still be one made before: its rows about Airtable's mentors
+	 * offer a Promote that can only be refused, and its notes and its error are in Airtable's words. Those rows and
+	 * that error are left out, and an application made a mentor then says so and no more. The stored run is not
+	 * changed, and the next run replaces it.
+	 *
+	 * @return array As `WPCPM_Mentor_Checker_Runner::get_last_run()`.
+	 */
+	private static function shown_run() {
+		$run = WPCPM_Mentor_Checker_Runner::get_last_run();
+
+		if ( ! self::site_mode() || array() === $run ) {
+			return $run;
+		}
+
+		$rows = array();
+
+		foreach ( $run['rows'] as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['record_id'] ) || 0 === WPCPM_Mentor_Checker_Runner::application_of( $row['record_id'] ) ) {
+				continue;
+			}
+
+			if ( isset( $row['action'], $row['action_note'] ) && false !== strpos( (string) $row['action_note'], 'Airtable' ) ) {
+				$row['action_note'] = 'activated' === $row['action']
+					? __( 'Made a mentor on this site.', 'wpcredits-program-manager' )
+					: __( 'The application was not made a mentor.', 'wpcredits-program-manager' );
+			}
+
+			$rows[] = $row;
+		}
+
+		$run['rows']           = $rows;
+		$run['airtable_error'] = '';
+
+		return $run;
 	}
 
 	/**
@@ -165,12 +223,13 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	 * @return string
 	 */
 	public function status_line() {
-		// What is not checked comes before when it last ran: Airtable's mentors are not read without it.
-		if ( ! self::is_configured() ) {
+		// What is not checked comes before when it last ran: Airtable's mentors are not read without it. Nothing is
+		// left unchecked once the site keeps the record, connection or none.
+		if ( ! self::site_mode() && ! self::is_configured() ) {
 			return __( 'Airtable is not connected: the applications selected on this site are checked, and Airtable\'s mentors are not.', 'wpcredits-program-manager' );
 		}
 
-		$run = WPCPM_Mentor_Checker_Runner::get_last_run();
+		$run = self::shown_run();
 
 		if ( empty( $run['started'] ) ) {
 			return __( 'Never run.', 'wpcredits-program-manager' );
@@ -227,9 +286,33 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 	 * The rows of the checker's Settings section, in the order a run asks its questions: whose
 	 * status, to what, which course by which signal, how a profile's history is read, the daily
 	 * check, and who is told on Slack.
+	 *
+	 * Once the site keeps the record a run reads and writes no status, so the three rows about
+	 * Airtable's mentors are not drawn, and Airtable is not asked for their choices. A Save leaves a
+	 * status it was not posted as it is, but reads a missing box as unticked, so Stop checking
+	 * mentors in Airtable goes with the form in a hidden field while it is ticked.
 	 */
 	protected function render_settings_rows() {
 		$settings = WPCPM_Settings::get();
+
+		if ( self::site_mode() ) {
+			if ( ! empty( $settings['checker_skip_airtable'] ) ) {
+				echo '<input type="hidden" name="checker_skip_airtable" value="1" />';
+			}
+		} else {
+			$this->render_status_rows( $settings );
+		}
+
+		$this->render_check_rows( $settings );
+	}
+
+	/**
+	 * The three rows about the mentors in Airtable: the status a run looks up, the box that stops it, and the status a
+	 * promotion writes.
+	 *
+	 * @param array $settings The settings stored.
+	 */
+	private function render_status_rows( array $settings ) {
 		$statuses = WPCPM_Settings_Choices::mentor_statuses( $settings );
 		$why      = WPCPM_Settings_Rows::typed( 'status', WPCPM_Settings_Choices::why_empty( 'mentor_statuses', $settings ) );
 
@@ -249,7 +332,14 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		WPCPM_Settings_Rows::close_row( $airtable );
 
 		WPCPM_Settings_Rows::select_row( 'checker_target_status', __( 'Promote them to', 'wpcredits-program-manager' ), $settings['checker_target_status'], $statuses, __( 'Writing this status needs the <code>data.records:write</code> scope on the token.', 'wpcredits-program-manager' ), $why );
+	}
 
+	/**
+	 * The rows about the check itself: the course and its signals, the profile's history, the daily check and Slack.
+	 *
+	 * @param array $settings The settings stored.
+	 */
+	private function render_check_rows( array $settings ) {
 		// Typed, not chosen: learn.wordpress.org has no read API to list its courses from.
 		WPCPM_Settings_Rows::text_row( 'checker_course_title', __( 'Course title', 'wpcredits-program-manager' ), $settings['checker_course_title'] );
 		WPCPM_Settings_Rows::text_row( 'checker_course_slug', __( 'Course slug', 'wpcredits-program-manager' ), $settings['checker_course_slug'], __( 'The slug in the learn.wordpress.org course URL, and the reliable signal: the title is only a fallback.', 'wpcredits-program-manager' ) );
@@ -280,7 +370,9 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 			esc_html__( 'Run the check automatically once a day', 'wpcredits-program-manager' ),
 			checked( ! empty( $settings['checker_cron_promotes'] ), true, false ),
 			esc_html__( 'Let the daily check also promote mentors', 'wpcredits-program-manager' ),
-			esc_html__( 'Both off by default: an unattended promotion writes to the shared Airtable base and can make mentors on this site, so turn the second one on deliberately.', 'wpcredits-program-manager' )
+			self::site_mode()
+				? esc_html__( 'Both are off by default. With the second one on, the daily check can make mentors on this site while nobody is watching, so turn it on deliberately.', 'wpcredits-program-manager' )
+				: esc_html__( 'Both off by default: an unattended promotion writes to the shared Airtable base and can make mentors on this site, so turn the second one on deliberately.', 'wpcredits-program-manager' )
 		);
 
 		// The webhook is a secret like the Airtable token: shown masked, blank keeps it, "remove"
@@ -325,6 +417,24 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 		$settings = self::config();
 
+		// What the two promote buttons ask, and what is said when mentors were left out of a run: about Airtable's
+		// mentors too until the site keeps the record, and about the applications alone from then on.
+		if ( self::site_mode() ) {
+			$confirm_apply = __( 'Where Make mentors from applications is on, this makes a mentor on this site of each selected applicant whose course shows. Continue?', 'wpcredits-program-manager' );
+			$confirm_one   = __( 'Check this applicant again and, if their course shows, make them a mentor on this site?', 'wpcredits-program-manager' );
+			/* translators: %s: why some mentors could not be read. */
+			$left_out = __( 'Some mentors were left out of this run: %s', 'wpcredits-program-manager' );
+		} else {
+			$confirm_apply = sprintf(
+				/* translators: %s: target status name, e.g. "Active". */
+				__( 'This changes mentor statuses to "%s" in the shared Airtable base and, where Make mentors from applications is on, makes a mentor on this site of each selected application whose course shows. Continue?', 'wpcredits-program-manager' ),
+				$settings['target_status']
+			);
+			$confirm_one = __( 'Re-check this mentor and, if their course shows, update their Airtable status or make them a mentor on this site?', 'wpcredits-program-manager' );
+			/* translators: %s: why Airtable could not be read. */
+			$left_out = __( 'Airtable could not be read, so its mentors were left out of this run: %s', 'wpcredits-program-manager' );
+		}
+
 		wp_localize_script(
 			'wpcpm-mentor-checker',
 			'wpcpmCheckerData',
@@ -358,14 +468,9 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 					/* translators: %s: number of mentors promoted. */
 					'promotedMany' => _n( 'Promoted %s mentor.', 'Promoted %s mentors.', 2, 'wpcredits-program-manager' ),
 					'promote'      => __( 'Promote', 'wpcredits-program-manager' ),
-					'confirmApply' => sprintf(
-						/* translators: %s: target status name, e.g. "Active". */
-						__( 'This changes mentor statuses to "%s" in the shared Airtable base and, where Make mentors from applications is on, makes a mentor on this site of each selected application whose course shows. Continue?', 'wpcredits-program-manager' ),
-						$settings['target_status']
-					),
-					'confirmOne'   => __( 'Re-check this mentor and, if their course shows, update their Airtable status or make them a mentor on this site?', 'wpcredits-program-manager' ),
-					/* translators: %s: why Airtable could not be read. */
-					'leftOut'      => __( 'Airtable could not be read, so its mentors were left out of this run: %s', 'wpcredits-program-manager' ),
+					'confirmApply' => $confirm_apply,
+					'confirmOne'   => $confirm_one,
+					'leftOut'      => $left_out,
 				),
 			)
 		);
@@ -468,7 +573,11 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 		$record_id = isset( $_POST['record_id'] ) ? sanitize_text_field( wp_unslash( $_POST['record_id'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in verify_ajax().
 
 		if ( ! WPCPM_Airtable::is_record_id( $record_id ) && 0 === WPCPM_Mentor_Checker_Runner::application_of( $record_id ) ) {
-			wp_send_json_error( array( 'message' => __( 'That does not look like an Airtable record ID or an application.', 'wpcredits-program-manager' ) ) );
+			$sentence = self::site_mode()
+				? __( 'That does not look like a mentor application.', 'wpcredits-program-manager' )
+				: __( 'That does not look like an Airtable record ID or an application.', 'wpcredits-program-manager' );
+
+			wp_send_json_error( array( 'message' => $sentence ) );
 		}
 
 		$runner = new WPCPM_Mentor_Checker_Runner();
@@ -501,7 +610,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 			wp_send_json_error( array( 'message' => WPCPM_Mentor_Checker_Runner::frozen_refusal()->get_error_message() ) );
 		}
 
-		$run  = WPCPM_Mentor_Checker_Runner::get_last_run();
+		$run  = self::shown_run();
 		$rows = isset( $run['rows'] ) ? $run['rows'] : array();
 		$ids  = array();
 		$last = array();
@@ -826,7 +935,8 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 		$settings   = self::config();
 		$configured = self::is_configured();
-		$run        = WPCPM_Mentor_Checker_Runner::get_last_run();
+		$site       = self::site_mode();
+		$run        = self::shown_run();
 		$rows       = isset( $run['rows'] ) ? $run['rows'] : array();
 		$summary    = WPCPM_Mentor_Checker_Runner::summarize( $rows );
 		$notice     = WPCPM_Request::key( 'wpcpm_notice' );
@@ -850,7 +960,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 				</div>
 			<?php endif; ?>
 
-			<?php if ( ! $configured ) : ?>
+			<?php if ( ! $site && ! $configured ) : ?>
 				<div class="notice notice-warning">
 					<p>
 						<?php
@@ -866,13 +976,21 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 
 			<p class="wpcpm-lede">
 				<?php
-				printf(
-					/* translators: 1: source status, 2: course title, 3: target status. */
-					esc_html__( 'Every application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is %1$s, is looked up on WordPress.org. Where the contribution history records completing %2$s, an application is made a mentor on this site, and an Airtable mentor\'s status is changed to %3$s.', 'wpcredits-program-manager' ),
-					'<code>' . esc_html( $settings['source_status'] ) . '</code>',
-					'<em>' . esc_html( $settings['course_title'] ) . '</em>',
-					'<code>' . esc_html( $settings['target_status'] ) . '</code>'
-				);
+				if ( $site ) {
+					printf(
+						/* translators: %s: course title. */
+						esc_html__( 'Everyone whose mentor application is selected is looked up on WordPress.org. When their contribution history shows that they completed %s, they can be made a mentor on this site.', 'wpcredits-program-manager' ),
+						'<em>' . esc_html( $settings['course_title'] ) . '</em>'
+					);
+				} else {
+					printf(
+						/* translators: 1: source status, 2: course title, 3: target status. */
+						esc_html__( 'Every application selected on this site, and, until Stop checking mentors in Airtable is ticked, every mentor whose Airtable status is %1$s, is looked up on WordPress.org. Where the contribution history records completing %2$s, an application is made a mentor on this site, and an Airtable mentor\'s status is changed to %3$s.', 'wpcredits-program-manager' ),
+						'<code>' . esc_html( $settings['source_status'] ) . '</code>',
+						'<em>' . esc_html( $settings['course_title'] ) . '</em>',
+						'<code>' . esc_html( $settings['target_status'] ) . '</code>'
+					);
+				}
 				?>
 			</p>
 
@@ -883,7 +1001,13 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 			?>
 
 			<p class="description">
-				<?php esc_html_e( 'Promoting writes to the shared Airtable base, so the token also needs the "data.records:write" scope, and, where Make mentors from applications is on, makes a mentor on this site of each application whose course shows and sends them the invitation with the welcome, unless the account is an Administrator\'s or is not yet confirmed as the person\'s. "Report only" writes nothing to Airtable and makes nobody a mentor: it notes on each application when it was checked and what was found.', 'wpcredits-program-manager' ); ?>
+				<?php
+				if ( $site ) {
+					esc_html_e( 'Where Make mentors from applications is on, promoting makes a mentor on this site of each applicant whose course shows. It also sends them the invitation with the welcome, unless the account is an Administrator\'s or is not yet confirmed as the person\'s. "Report only" makes nobody a mentor: it notes on each application when it was checked and what was found.', 'wpcredits-program-manager' );
+				} else {
+					esc_html_e( 'Promoting writes to the shared Airtable base, so the token also needs the "data.records:write" scope, and, where Make mentors from applications is on, makes a mentor on this site of each application whose course shows and sends them the invitation with the welcome, unless the account is an Administrator\'s or is not yet confirmed as the person\'s. "Report only" writes nothing to Airtable and makes nobody a mentor: it notes on each application when it was checked and what was found.', 'wpcredits-program-manager' );
+				}
+				?>
 			</p>
 
 			<div class="wpcpm-checker-controls">
@@ -892,11 +1016,15 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 				</button>
 				<button type="button" class="button" id="wpcpm-checker-run-apply">
 					<?php
-					printf(
-						/* translators: %s: target status name. */
-						esc_html__( 'Run check and promote to %s', 'wpcredits-program-manager' ),
-						esc_html( $settings['target_status'] )
-					);
+					if ( $site ) {
+						esc_html_e( 'Run check and make mentors', 'wpcredits-program-manager' );
+					} else {
+						printf(
+							/* translators: %s: target status name. */
+							esc_html__( 'Run check and promote to %s', 'wpcredits-program-manager' ),
+							esc_html( $settings['target_status'] )
+						);
+					}
 					?>
 				</button>
 				<button type="button" class="button" id="wpcpm-checker-promote-all" <?php disabled( 0 === $summary['eligible'] ); ?>>
@@ -987,7 +1115,7 @@ class WPCPM_Mentor_Checker extends WPCPM_Tool {
 				<tbody id="wpcpm-checker-results-body">
 					<?php if ( empty( $rows ) ) : ?>
 						<tr class="wpcpm-checker-empty-row">
-							<td colspan="5"><?php esc_html_e( 'No results yet. Run a check to see where each vetted mentor and each selected application stands.', 'wpcredits-program-manager' ); ?></td>
+							<td colspan="5"><?php echo $site ? esc_html__( 'No results yet. Run a check to see where each selected application stands.', 'wpcredits-program-manager' ) : esc_html__( 'No results yet. Run a check to see where each vetted mentor and each selected application stands.', 'wpcredits-program-manager' ); ?></td>
 						</tr>
 					<?php else : ?>
 						<?php foreach ( $rows as $row ) : ?>

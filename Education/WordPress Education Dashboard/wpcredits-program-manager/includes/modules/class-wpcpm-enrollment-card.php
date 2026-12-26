@@ -1288,7 +1288,7 @@ final class WPCPM_Enrollment_Card {
 			$out .= WPCPM_UI::list_open( array( 'facts' => 'under' ) );
 
 			foreach ( $notes as $note ) {
-				$name  = self::text( $note['author_name'] );
+				$name  = self::text( WPCPM_Enrollments::old_records_words( (string) $note['author_name'] ) );
 				$time  = strtotime( (string) $note['date'] . ' UTC' );
 				$when  = false === $time ? '' : (string) WPCPM_Dates::moment( $time );
 				$facts = array();
@@ -2641,11 +2641,17 @@ final class WPCPM_Enrollment_Card {
 				'reopen' => __( 'The enrollment is reopened. The track\'s welcome email is sent.', 'wpcredits-program-manager' ),
 			);
 
-			if ( isset( $welcomed[ $decision ] ) && null !== $now && 'sent' !== WPCPM_Enrollment_Emails::welcome_state( $record ) && 'sent' === WPCPM_Enrollment_Emails::welcome_state( $now ) ) {
-				return array( 'success', $welcomed[ $decision ] );
+			$said = isset( $welcomed[ $decision ] ) && null !== $now && 'sent' !== WPCPM_Enrollment_Emails::welcome_state( $record ) && 'sent' === WPCPM_Enrollment_Emails::welcome_state( $now )
+				? $welcomed[ $decision ]
+				: $nobody[ $decision ];
+
+			// Back on the program with no live track, as a student whose old record named none: the report form
+			// is not the right one until a track is chosen, so the sentence says where.
+			if ( null !== $now && WPCPM_Enrollment_States::ENROLLED === (string) $now['state'] && ! isset( self::tracks()[ self::text( $now['track'] ) ] ) ) {
+				return array( 'warning', $said . ' ' . __( 'The student has no track. Choose one under Change the details, so that they get the right report form.', 'wpcredits-program-manager' ) );
 			}
 
-			return array( 'success', $nobody[ $decision ] );
+			return array( 'success', $said );
 		}
 
 		if ( 'graduate' === $decision ) {

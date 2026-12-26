@@ -113,7 +113,7 @@ class WPCPM_Track_Editor_Screen {
 			'options'               => __( 'Choices, one a line', 'wpcredits-program-manager' ),
 			'why'                   => __( 'Developer note', 'wpcredits-program-manager' ),
 			'learn_lesson_id'       => __( 'Learn lesson', 'wpcredits-program-manager' ),
-			'airtable_type'         => __( 'Airtable column type', 'wpcredits-program-manager' ),
+			'airtable_type'         => self::site_mode() ? __( 'Column type', 'wpcredits-program-manager' ) : __( 'Airtable column type', 'wpcredits-program-manager' ),
 		);
 	}
 

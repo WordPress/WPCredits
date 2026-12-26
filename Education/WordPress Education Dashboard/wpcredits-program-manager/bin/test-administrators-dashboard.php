@@ -538,6 +538,7 @@ class WPCPM_Roster_Index {
 	// on the Students row nor a joined report record (WPCredits#222). The roster's groups() and
 	// programs() below share it, which is what keeps the two counts from drifting apart again.
 	public static function is_waiting( array $row ) { return empty( $row['reports'] ) && empty( $row['has_mentor'] ); }
+	public static function is_enrolled_bare( array $row ) { return ! empty( $row['enrolled'] ) && '' === trim( (string) ( $row['status'] ?? '' ) ); }
 	public static function rows( $id ) { return self::read( $id )['rows']; }
 	// The rows that name no institution (1.123.93: the students waiting to graduate read them too).
 	public static function unlinked() { return isset( $GLOBALS['unlinked'] ) ? $GLOBALS['unlinked'] : array(); }
@@ -1973,6 +1974,18 @@ $with_222 = WPCPM_Administrators_Cards::programs();
 ck( 'a mentored student the join missed is in progress and not waiting', array( $with_222['rows'][0]['in_progress'], $with_222['rows'][0]['waiting'] ), array( 4, 1 ) );
 ck( 'and counts as a mentor though the join never brought a name', $with_222['rows'][0]['mentors'], 2 );
 array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+
+// Once the site keeps the record: an enrolled student who came back and has no track yet, whose row says so.
+$bare_row                          = array( 'record_id' => 'recS0000000000009', 'status' => '', 'start' => $in_early, 'end' => '2026-12-10', 'reports' => array(), 'mentor_name' => 'Marta Mentor Example', 'has_mentor' => true );
+$GLOBALS['rosters'][ $A ]['rows'][] = $bare_row;
+$with_no_status                    = WPCPM_Administrators_Cards::programs()['rows'][0];
+array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+$GLOBALS['rosters'][ $A ]['rows'][] = $bare_row + array( 'enrolled' => true );
+$with_bare                         = WPCPM_Administrators_Cards::programs()['rows'][0];
+array_pop( $GLOBALS['rosters'][ $A ]['rows'] );
+ck( 'an enrolled student with no track yet is in progress, under words of their own; a registration with no status is not',
+	array( $with_no_status['in_progress'], $with_bare['in_progress'], $with_bare['by_status']['No track yet'] ?? 0, isset( $with_no_status['by_status']['No track yet'] ), isset( $with_no_status['by_status'][''] ) ),
+	array( 3, 4, 1, false, false ) );
 
 // Programs running (Ruling E1): a test institution with three students in progress on a track and one
 // Graduate who ended this semester. The same world with and without its roster: tracks, finished, quiet,
@@ -5931,7 +5944,7 @@ $ext        = '<span class="wpcpm-ui-fold__ext" aria-hidden="true">' . WPCPM_Ico
 $mentor_job = '<p class="wpcpm-ui-fold__help"><a class="wpcpm-job-link wpcpm-ui-fold__help-link" href="' . WPCPM_Guide_Jobs::url( 'mentor-application' ) . '">How to do this<span class="screen-reader-text">: Mentor applications</span></a></p>';
 ck( 'on: the Mentor applications row is the row fold: its waiting phrase, the age tag, the help slot and the external-link icon in the head, the Review link to the Mentors screen\'s queue as the secondary button, and the help link to the guide\'s job after the row', array(
 	has( $on_overview, '<section class="wpcpm-administrator__card wpcpm-ui-fold-card" id="wpcpm-mentor-applications"><div class="wpcpm-ui-fold wpcpm-ui-fold--row"><div class="wpcpm-ui-fold__head"><h3 class="wpcpm-ui-fold__title">Mentor applications</h3><span class="wpcpm-ui-fold__phrase">4 waiting</span><span class="wpcpm-ui-fold__end"><span class="wpcpm-status wpcpm-status--red">3 days waiting</span><span class="wpcpm-ui-fold__help-slot" aria-hidden="true"></span></span>' . $ext . '<a class="wpcpm-btn wpcpm-btn--secondary" href="https://example.test/wp-admin/admin.php?page=wpcpm-mentors&tab=queue">Review<span class="screen-reader-text"> on the Mentors screen</span></a></div></div>' . $mentor_job . '</section>' ),
-	has( WPCPM_Guide_Jobs::url( 'mentor-application' ), '#a-mentor-applied' ),
+	has( WPCPM_Guide_Jobs::url( 'mentor-application' ), '#review-a-mentor-application' ),
 	substr_count( $on_overview, 'id="wpcpm-mentor-applications"' ),
 	has( $on_overview, 'wpcpm-overview__row' ),
 ), array( true, true, 1, false ) );
@@ -8507,6 +8520,24 @@ ck( 'graduation_site: in site mode the card lists no owed row and asks for no ow
 ), array( array( 'Ray Recorded' ), array(), 0, 0 ) );
 $GLOBALS['people_on_site'] = false;
 
+// The lead of The program's numbers in both modes.
+$lead_drawn = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $lead_when => $lead_on ) {
+	$GLOBALS['people_on_site']                        = $lead_on;
+	$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_REFERENCE;
+	$lead_drawn[ $lead_when ]                         = WPCPM_Administrators_Dashboard::render( array() );
+	unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+}
+
+$GLOBALS['people_on_site'] = false;
+ck( 'numbers_lead: the group says it is read from the site and Airtable before the switch, and from the site\'s records after it', array(
+	substr_count( $lead_drawn['off'], 'Read from the site and Airtable.' ),
+	substr_count( $lead_drawn['on'], 'Read from the site and Airtable.' ),
+	substr_count( $lead_drawn['on'], 'Read from the site&#039;s records.' ),
+	substr_count( $lead_drawn['on'], 'Airtable' ),
+), array( 1, 0, 1, 0 ) );
+
 // Once the site keeps the students' record the Student Duplicate Finder is retired, so Duplicated students, which sends
 // an Administrator there, is not drawn: duplicates() reads no report and answers zeros and no address, the tile is
 // not drawn and Watch does not count the card. With the setting off the card and its tile are as before.
@@ -9074,6 +9105,54 @@ ck( 'the queue and the graduation card link the Students view by its own filter 
 	has( $dq_view_source, "private const ARG_SHOW = 'wpcpm_students_show';" ),
 	1 === preg_match( "/private const SHOW = array\( 'current', 'registered', 'paused', 'pending',/", $dq_view_source ),
 ), array( true, true ) );
+
+// Once the site keeps the students' and mentors' record their two syncs never run again: they are not counted, however
+// old the last run and whatever error it left, no next run is told, and the row says so. The institutions sync still
+// runs and is judged as before.
+$GLOBALS['people_on_site'] = false;
+$retired_before            = WPCPM_Administrators_Cards::health()['syncs'];
+$GLOBALS['people_on_site'] = true;
+$retired_syncs             = WPCPM_Administrators_Cards::health()['syncs'];
+ob_start();
+WPCPM_Administrators_Cards::render_health( WPCPM_Administrators_Cards::health(), array() );
+$retired_page              = (string) ob_get_clean();
+$GLOBALS['people_on_site'] = false;
+$retired_old               = static function ( array $sync, $error = '' ) {
+	$sync['last']              = time() - 7 * HOUR_IN_SECONDS;
+	$sync['progress']['error'] = $error;
+
+	return $sync;
+};
+ck( 'the site keeps the record: the students and mentors syncs are told apart, the institutions sync is not', array_map( static function ( $sync ) { return ! empty( $sync['retired'] ); }, array_intersect_key( $retired_syncs, array_flip( array( 'students', 'mentors', 'institutions' ) ) ) ), array( 'students' => true, 'mentors' => true, 'institutions' => false ) );
+ck( 'before the switch no sync is', array_filter( array_column( $retired_before, 'retired' ) ), array() );
+ck( 'a retired sync tells no next run, and the last run it made stays', array( $retired_syncs['students']['next'], $retired_syncs['mentors']['next'], $retired_syncs['students']['last'] === $retired_before['students']['last'] ), array( 0, 0, true ) );
+ck( 'a retired sync never needs a look: an old run, an error it left, Automatic sync on or off', array(
+	WPCPM_Administrators_Cards::sync_needs_look( $retired_old( $retired_syncs['students'] ), true ),
+	WPCPM_Administrators_Cards::sync_needs_look( $retired_old( $retired_syncs['mentors'], 'HTTP 429 from Airtable' ), true ),
+	WPCPM_Administrators_Cards::sync_needs_look( $retired_old( $retired_syncs['mentors'], 'HTTP 429 from Airtable' ), false ),
+), array( false, false, false ) );
+ck( 'the institutions sync is judged as before', array( WPCPM_Administrators_Cards::sync_needs_look( $retired_old( $retired_syncs['institutions'] ), true ), WPCPM_Administrators_Cards::sync_needs_look( $retired_old( $retired_syncs['institutions'], 'HTTP 500' ), false ) ), array( true, true ) );
+ck( 'the card says it in the row, once for each of the two', substr_count( $retired_page, 'Not used: the site keeps the record' ), 2 );
+
+$GLOBALS['people_on_site'] = true;
+$retired_health            = WPCPM_Administrators_Cards::health();
+$GLOBALS['people_on_site'] = false;
+
+$retired_health['syncs']['students']['progress']['error']     = 'Choose Run anyway on the Sync tab.';
+$retired_health['syncs']['institutions']['progress']['error'] = 'HTTP 503';
+ob_start();
+WPCPM_Administrators_Cards::render_health( $retired_health, array() );
+$retired_page = (string) ob_get_clean();
+ck( 'nor does it draw the error the last run left, whose button is gone; the institutions sync\'s is drawn', array( has( $retired_page, 'Run anyway' ), has( $retired_page, 'HTTP 503' ) ), array( false, true ) );
+
+$retired_row = new ReflectionMethod( 'WPCPM_Administrators_Cards', 'syncs_row' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$retired_row->setAccessible( true );
+}
+$retired_three = array( 'students' => $retired_old( $retired_syncs['students'] ), 'mentors' => $retired_old( $retired_syncs['mentors'], 'HTTP 500' ), 'institutions' => array_merge( $retired_old( $retired_syncs['institutions'] ), array( 'last' => time() - 60 ) ) );
+ck( 'the card counts none of them, and its words claim nothing for the two that no longer run', $retired_row->invoke( null, $retired_three, true ), array( 'count' => 0, 'state' => 'Every sync in use ran in the last six hours' ) );
+$retired_three['institutions']['last'] = time() - 7 * HOUR_IN_SECONDS;
+ck( 'an institutions sync that stopped is still counted', $retired_row->invoke( null, $retired_three, true )['count'], 1 );
 
 $GLOBALS['people_on_site'] = false;
 WPCPM_Mentor_Engagement::for_tests( null );

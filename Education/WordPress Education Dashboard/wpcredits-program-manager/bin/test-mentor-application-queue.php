@@ -1449,10 +1449,11 @@ $GLOBALS['slugs'][9001]       = 'administrator-guide';
 $GLOBALS['wpcpm_guide_page']  = $guide_post;
 WPCPM_Guide_Jobs::forget();
 $with_guide                   = tab();
+$guide_job                    = preg_quote( esc_url( WPCPM_Guide_Jobs::url( 'mentor-application' ) ), '#' );
 unset( $GLOBALS['wpcpm_guide_page'], $GLOBALS['posts'][9001], $GLOBALS['slugs'][9001] );
 WPCPM_Guide_Jobs::forget();
 ck( 'the queue ends its sentence with one help link to the mentor application job; a site with no guide draws none',
-	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#once Make mentors from applications is on\. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/\#a-mentor-applied">How to do this<span class="screen-reader-text">: Mentor applications</span></a></p>#', $with_guide ), substr_count( $waiting, 'wpcpm-job-link' ) ),
+	array( substr_count( $with_guide, 'wpcpm-job-link' ), 1 === preg_match( '#once Make mentors from applications is on\. <a class="wpcpm-job-link" href="' . $guide_job . '">How to do this<span class="screen-reader-text">: Mentor applications</span></a></p>#', $with_guide ), substr_count( $waiting, 'wpcpm-job-link' ) ),
 	array( 1, true, 0 ) );
 
 preg_match_all( '#<li class="([a-z]+)"><a href="([^"]*)"( class="current" aria-current="page")?>([^<]*) <span class="count">\((\d+)\)</span>#', $waiting, $views, PREG_SET_ORDER );
@@ -2081,6 +2082,68 @@ ck( 'a row Airtable refused before the switch, its account still waiting, is off
 	array( 1, 0 ) );
 
 reset_world();
+$made = an_application( 'active' );
+an_account( 70, 'Ada Okonjo', 'ada@example.test', array( 'wpcpm_mentor' ), array() );
+update_post_meta( $made, WPCPM_Mentor_Application::META_USER, 70 );
+activated_at( $made, $GLOBALS['now'] );
+WPCPM_Mentor_Application::add_event( $made, WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED, 0, 'Airtable refused the write.' );
+WPCPM_Mentor_Application::add_event( $made, WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN, 9, 'Languages: not in the base: Klingon.' );
+WPCPM_Mentor_Application::add_event( $made, WPCPM_Mentor_Application::EVENT_AIRTABLE_SETTLED, 0, 'The account already holds its Airtable record; nothing was written.' );
+WPCPM_Mentor_Application::add_event( $made, WPCPM_Mentor_Application::EVENT_ALREADY_MENTOR, 9, 'A mentor on this site already: nothing was sent, and nothing was written to Airtable.' );
+WPCPM_Mentor_Application::add_event( $made, WPCPM_Mentor_Application::EVENT_SECOND, 9, 'Knows the course well.' );
+WPCPM_Mentor_Activation::$activated = array( get_post( $made ) );
+$history_of = static function () use ( $made ) {
+	preg_match( '#<ul class="wpcpm-app-history">(.*?)</ul>#s', row_for_id( view_part( tab( 'active' ) ), $made ), $found );
+	preg_match_all( '#<li>[^:]*: (.*?)</li>#s', $found[1] ?? '', $lines );
+	return array_map( static function ( $one ) { return html_entity_decode( $one, ENT_QUOTES ); }, array_slice( $lines[1], -5 ) );
+};
+$history_off                           = $history_of();
+$GLOBALS['settings']['people_on_site'] = true;
+$history_on                            = $history_of();
+$GLOBALS['settings']['people_on_site'] = false;
+ck( 'the history of an application activated before the switch: every note as stored with the setting off; in site mode the mentor\'s record, no note the site wrote about the row, and a person\'s note as it is',
+	array( $history_off, $history_on ),
+	array(
+		array(
+			'Airtable refused the row, by the site.<br />Airtable refused the write.',
+			'wrote the Airtable row, Ida Admin.<br />Languages: not in the base: Klingon.',
+			'the row was linked by the mentors sync or by hand, by the site.<br />The account already holds its Airtable record; nothing was written.',
+			'filed as already a mentor, Ida Admin.<br />A mentor on this site already: nothing was sent, and nothing was written to Airtable.',
+			'asked for a second opinion, Ida Admin.<br />Knows the course well.',
+		),
+		array(
+			'the mentor\'s record could not be written, by the site.',
+			'wrote the mentor\'s record, Ida Admin.',
+			'the mentor\'s record was linked by the mentors sync or by hand, by the site.',
+			'filed as already a mentor, Ida Admin.<br />A mentor on this site already: nothing was sent, and nothing was changed.',
+			'asked for a second opinion, Ida Admin.<br />Knows the course well.',
+		),
+	) );
+// The same row, read once the site keeps the mentors' record: what became of the mentor's record, or nothing.
+$GLOBALS['settings']['people_on_site'] = true;
+$record_day                            = gmdate( 'F j, Y', $GLOBALS['now'] );
+$record_lines                          = array();
+foreach ( array( 'created', 'reactivated', 'adopted', 'found', 'already', 'gone', 'pending', 'refused' ) as $state ) {
+	update_post_meta( $made, WPCPM_Mentor_Application::META_AIRTABLE, array( 'state' => $state, 'how' => 'create', 'record' => '', 'error' => 'refused' === $state ? 'Airtable refused the write.' : '', 'left_out' => 'created' === $state ? array( 'Languages' => array( 'why' => 'unmatched', 'values' => array( 'Klingon' ) ) ) : array(), 'at' => $GLOBALS['now'] ) );
+	$record_row = row_for_id( view_part( tab( 'active' ) ), $made );
+	preg_match( '#<p class="wpcpm-mapp-airtable">([^<]*)</p>#', $record_row, $line );
+	$record_lines[ $state ] = array( isset( $line[1] ) ? html_entity_decode( $line[1], ENT_QUOTES ) : null, 1 === preg_match( '/airtable/i', strip_tags( $record_row ) ) );
+}
+$GLOBALS['settings']['people_on_site'] = false;
+ck( 'in site mode an application activated before the switch says what became of the mentor\'s record, and never Airtable',
+	$record_lines,
+	array(
+		'created'     => array( 'The mentor\'s record was made on ' . $record_day . '.', false ),
+		'reactivated' => array( 'The mentor\'s record was set back to active on ' . $record_day . '.', false ),
+		'adopted'     => array( 'A mentor\'s record with this address was there already. It was set to active and linked to the account on ' . $record_day . '.', false ),
+		'found'       => array( 'The account is linked to its mentor\'s record.', false ),
+		'already'     => array( 'A mentor already: nothing was written.', false ),
+		'gone'        => array( null, false ),
+		'pending'     => array( null, false ),
+		'refused'     => array( null, false ),
+	) );
+
+reset_world();
 $plain_row = an_application( 'selected' );
 $plain     = press( WPCPM_Mentor_Application_Queue::ACTION_WITHDRAW, $plain_row, array( 'note' => 'no', 'view' => 'selected' ) );
 queue_freeze_on();
@@ -2106,7 +2169,7 @@ ck( 'in site mode the notices of an activation say the record is made, and nothi
 		'mapp-activated-record'    => 'The applicant is a mentor now, but the invitation with the welcome is held: another account also answered for the applicant. Confirm which account is the person\'s, then press Send invite or Resend invite on its row in the Mentors screen\'s Accounts tab. The mentor\'s record is made.',
 		'mapp-activated-admin'     => 'The applicant is a mentor now. No invitation was sent: the account is an Administrator\'s, which signs in already. The mentor\'s record is made.',
 		'mapp-already-mentor'      => 'That applicant is a mentor on this site already: the application is filed under Activated with a note, and nothing was sent or changed.',
-		'mapp-airtable-not-needed' => 'Nothing was written: the site keeps the mentors\' record, so no Airtable row is owed.',
+		'mapp-airtable-not-needed' => 'There is nothing to write: the mentor\'s record is on the site already.',
 	) );
 $site_sel = an_application( 'selected' );
 ck( 'and The course is completed asks without its Airtable clauses',

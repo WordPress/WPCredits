@@ -1012,7 +1012,7 @@ class WPCPM_Emails extends WPCPM_Tool {
 	 */
 	private function render_log_tab() {
 		if ( ! WPCPM_Mail_Log::exists() ) {
-			printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html__( 'The email log is not ready yet. It is created the next time a page of the site loads; if this stays, tell whoever looks after the site.', 'wpcredits-program-manager' ) );
+			printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html__( 'The email log is not ready yet. It is created the next time a page of the site loads; if this stays, tell the person who maintains the site.', 'wpcredits-program-manager' ) );
 
 			return;
 		}

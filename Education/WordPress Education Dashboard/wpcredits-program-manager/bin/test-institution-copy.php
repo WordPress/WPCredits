@@ -512,7 +512,7 @@ ck(
 reset_world();
 $GLOBALS['answers'] = array( array() );
 
-ck( 'an empty answer is a refusal too', array( WPCPM_Institution_Copy::send( SCHOOL, array( 'city' ) ), pending_of( SCHOOL )['keys'], pending_of( SCHOOL )['error'] ), array( false, array( 'city' ), 'Airtable did not take the change.' ) );
+ck( 'an empty answer is a refusal too', array( WPCPM_Institution_Copy::send( SCHOOL, array( 'city' ) ), pending_of( SCHOOL )['keys'], pending_of( SCHOOL )['error'] ), array( false, array( 'city' ), 'The old base did not take the change.' ) );
 
 echo "\n-- retry(): the newest values, then the mark cleared or kept --------------\n";
 
@@ -628,16 +628,25 @@ update_option( WPCPM_Institution_Copy::OPT_PENDING, $stored, false );
 $html = notice();
 
 ck( 'a WordPress warning notice, in wp-admin\'s markup', 0 === strpos( $html, '<div class="notice notice-warning' ), true );
-ck( 'its sentence', false !== strpos( $html, 'These institutions&#039; changes are not in Airtable yet. The site tries again by itself: after an hour or two at first, then less often, and at least once a day.' ), true );
+ck( 'its sentence', false !== strpos( $html, 'These institutions&#039; changes are saved on this site, but not copied to the old base yet. The site tries again by itself: after an hour or two at first, then less often, and at least once a day.' ), true );
 ck(
 	'each school by name, since when, and the error, oldest first',
 	array(
 		false !== strpos( $html, 'Example University of the North, waiting since ' . WPCPM_Dates::moment( 1795000000 ) . ': cURL error 28' ),
-		false !== strpos( $html, 'Second Example School, waiting since ' . WPCPM_Dates::moment( 1795007200 ) . ': Airtable request failed (HTTP 422)' ),
+		false !== strpos( $html, 'Second Example School, waiting since ' . WPCPM_Dates::moment( 1795007200 ) . ': The old base did not take the change (HTTP 422).' ),
 		strpos( $html, 'Example University of the North' ) < strpos( $html, 'Second Example School' ),
 	),
 	array( true, true, true )
 );
+ck( 'the notice names Airtable nowhere, while the mark keeps the error whole', array( false !== stripos( $html, 'airtable' ), WPCPM_Institution_Copy::pending()[ SECOND ]['error'] ), array( false, 'Airtable request failed (HTTP 422): INVALID_VALUE_FOR_COLUMN' ) );
+ck( 'an error with no HTTP code says the old base did not take the change', ( function () use ( $stored ) {
+	$no_code                    = $stored;
+	$no_code[ SECOND ]['error'] = 'Airtable returned an unexpected response.';
+	update_option( WPCPM_Institution_Copy::OPT_PENDING, $no_code, false );
+	$drawn = notice();
+	update_option( WPCPM_Institution_Copy::OPT_PENDING, $stored, false );
+	return array( false !== strpos( $drawn, ': The old base did not take the change.</li>' ), false !== stripos( $drawn, 'airtable' ) );
+} )(), array( true, false ) );
 ck( 'a name is printed escaped', ( function () {
 	WPCPM_Institutions_Index::patch( SCHOOL, array( 'name' => 'A <b>bold</b> School' ) );
 	$html = notice();
@@ -911,17 +920,18 @@ ck( 'notice_ten_then_count: the ten oldest by name, then "and 2 more"', array( s
 ck( 'no link in it while the site has no published guide', false === strpos( $html, '<a ' ), true );
 
 // G5 (1.123.104): with a published guide, the notice ends its sentence with a plain link, How to read this, to the job
-// Read the notice about Airtable's copy, for an Administrator; the list under it is as it was.
+// it is kept under in `WPCPM_Guide_Jobs`, for an Administrator; the list under it is as it was.
 $GLOBALS['wpcpm_guide_page'] = new WP_Post();
 $GLOBALS['wpcpm_guide_page']->post_status = 'publish';
 $GLOBALS['can_manage']       = true;
 WPCPM_Guide_Jobs::forget();
 $linked = notice();
-ck( 'g5_notice_link: the sentence ends with How to read this, to Read the notice about Airtable\'s copy, and the list is as it was',
+$g5_link = '<a class="wpcpm-job-link" href="' . esc_url( WPCPM_Guide_Jobs::url( 'airtable-copy' ) ) . '">How to read this</a>';
+ck( 'g5_notice_link: the sentence ends with How to read this, to the job of the notice, and the list is as it was',
 	array(
-		false !== strpos( $linked, 'and at least once a day. <a class="wpcpm-job-link" href="https://example.test/administrator-guide/#read-the-notice-about-airtable-s-copy">How to read this</a></p><ul class="ul-disc">' ),
+		false !== strpos( $linked, 'and at least once a day. ' . $g5_link . '</p><ul class="ul-disc">' ),
 		substr_count( $linked, '<a ' ),
-		str_replace( ' <a class="wpcpm-job-link" href="https://example.test/administrator-guide/#read-the-notice-about-airtable-s-copy">How to read this</a>', '', $linked ) === $html,
+		str_replace( ' ' . $g5_link, '', $linked ) === $html,
 	),
 	array( true, 1, true ) );
 $GLOBALS['can_manage'] = false;
