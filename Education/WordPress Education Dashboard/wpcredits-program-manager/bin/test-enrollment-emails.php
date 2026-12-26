@@ -1284,6 +1284,29 @@ em_test( 'not continuing sends once and failed and spam send nothing', static fu
 	$quiet_spam = false === WPCPM_Enrollment_Emails::leaving( 'enrSITE0000000001' ) && array() === $GLOBALS['mails'];
 	return $sent && $quiet_failed && $quiet_spam;
 } );
+// A registration has no track until an Administrator enrolls the student, and most are turned down without one: the
+// email names the program in the track's place, in the subject and in the body, and leaves no hole.
+foreach ( array(
+	'not_moving_forward' => array( 'registered', 'Your place in the program - WordPress Credits Program', 'You are not continuing in the program this time.' ),
+	'dropped_out'        => array( 'enrolled', 'You have left the program - WordPress Credits Program', 'We have recorded that you left the program.' ),
+	'withdrawn'          => array( 'enrolled', 'Your withdrawal from the program - WordPress Credits Program', 'We have recorded your withdrawal from the program.' ),
+) as $left => $want ) {
+	foreach ( array( '' => 'no track', 'track-gone' => 'a track that is no longer live' ) as $track => $named ) {
+		em_test( 'leaving (' . $left . ') with ' . $named . ' names the program', static function () use ( $left, $want, $track ) {
+			em_seed( array( 'track' => $track, 'status' => '', 'state' => $want[0], 'mentor' => '' ) );
+			em_move( 'withdrawn' === $left ? 'dropped_out' : $left, 'withdrawn' === $left ? 'Withdrew' : ( 'dropped_out' === $left ? 'No participation' : '' ) );
+			$mail = $GLOBALS['mails'][0] ?? array();
+			return 1 === count( $GLOBALS['mails'] ) && $want[1] === ( $mail['subject'] ?? '' ) && false !== strpos( $mail['body'] ?? '', $want[2] ) && false === strpos( $mail['body'] ?? '', '  ' );
+		} );
+	}
+}
+em_test( 'a certificate with no track names the program', static function () {
+	em_seed( array( 'track' => '', 'status' => '', 'state' => 'pending' ) );
+	em_move( 'graduated' );
+	$mail = em_notices( 'enrollment-certificate' );
+	$mail = reset( $mail );
+	return 'Your certificate for the program - WordPress Credits Program' === ( $mail['subject'] ?? '' ) && false !== strpos( $mail['body'] ?? '', 'you graduated from the program on' );
+} );
 em_test( 'Reopen clears all leaving stamps of either origin and keeps the welcome', static function () {
 	$id = em_seed( array( 'mailed' => array( 'enrollment-welcome' => em_stamp( 'site' ) ) ) );
 	em_move( 'dropped_out', 'Withdrew' );

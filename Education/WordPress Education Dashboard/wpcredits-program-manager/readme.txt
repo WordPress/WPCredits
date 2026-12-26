@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.123
+Stable tag: 1.123.124
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -296,6 +296,14 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 
 == Changelog ==
 
+= 1.123.124 =
+
+Three corrections for the first days after the students' records move to the site.
+
+* Emails to students who leave: when the enrollment names no track, the email says "the program" in its place. The one an Administrator sends by turning a registration down had a gap there, in the subject and in the text.
+* Administrator Dashboard, Students waiting for a decision: "Address not confirmed" is shown only while nobody has confirmed the address, which is most often a registration sent before the move. A student who followed the link in the email no longer has it.
+* Institution Dashboard, Students: a student who registered on the site is listed once, not a second time under Enrollment not recorded yet.
+
 = 1.123.123 =
 
 Ready for the move of the students' and mentors' records to the site on 28 December: every Administrator screen speaks of the site's own records, and the guides are short.
@@ -304,8 +312,8 @@ Ready for the move of the students' and mentors' records to the site on 28 Decem
 * Settings, Mentor Status Checker, Students and Mentors screens: controls that do nothing after the move are not drawn, and the values stored in them are kept.
 * Settings > Advanced: unticking The site keeps the record asks a second time before the site goes back to the old base.
 * Institutions > Sync and storage: after the move the Reconciliation card gives way to two short cards, Students with no institution and Contacts who are not members, each drawn only when it holds something.
-* Administrator guide: rewritten as short jobs with numbered steps and a short reference, from about 100,000 words to about 12,000.
-* Institution guide and Sponsor guide: rewritten as short jobs, about 1,000 words each.
+* Administrator guide: rewritten as short tasks with numbered steps and a short reference, from about 100,000 words to about 12,000.
+* Institution guide and Sponsor guide: rewritten as short tasks, about 1,000 words each.
 * Mentor calls: after the move, when a student gets a new mentor, the calls booked with the former mentor are canceled within the hour, and both people are told.
 * Students' record: a student enrolled again after a pause, a leave or a closed enrollment counts as current on every list. When the enrollment names no track, the card says where to choose one.
 * Syncs and health, and the plugin's Overview: after the move the students and mentors syncs say they are not used, and they no longer count as syncs that need a look.

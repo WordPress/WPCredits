@@ -8758,7 +8758,7 @@ $GLOBALS['enr_posts'] = array(
 	'recSTUDENT0000009' => array( 'key' => 'enrBBBBBBBBBBBB09', 'state' => 'dropped_out', 'removed' => false, 'post_id' => 929 ),
 );
 $GLOBALS['enr_audit'] = array(
-	$dq_a => array( array( 'data' => array( 'made' => 'registration' ) ) ),
+	$dq_a => array( array( 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) ),
 	$dq_b => array( array( 'data' => array( 'made' => 'administrator' ) ) ),
 );
 $dq_grad = static function ( $record, $name ) {
@@ -8818,7 +8818,7 @@ ck( 'site mode: the queue holds the registrations oldest first, each with its ke
 	is_array( $dq_queue ) ? array_column( $dq_queue, 'track' ) : null,
 	is_array( $dq_queue ) ? array_column( $dq_queue, 'institution' ) : null,
 	is_array( $dq_queue ) ? array_column( $dq_queue, 'test' ) : null,
-	is_array( $dq_queue ) ? array_column( $dq_queue, 'registered_from' ) : null,
+	is_array( $dq_queue ) ? array_column( $dq_queue, 'unconfirmed' ) : null,
 	is_array( $dq_queue ) ? array_map( static function ( $row ) { return array_keys( $row ); }, array_slice( $dq_queue, 0, 1 ) ) : null,
 ), array(
 	array( $dq_a, $dq_b, $dq_c ),
@@ -8826,8 +8826,8 @@ ck( 'site mode: the queue holds the registrations oldest first, each with its ke
 	array( $dq_name_a, $dq_name_a, $dq_name_a ),
 	array( 'recSCHOOLA0000001', 'recSCHOOLB0000001', 'recSCHOOLT0000001' ),
 	array( false, false, true ),
-	array( true, false, false ),
-	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'registered_from' ) ),
+	array( false, false, false ),
+	array( array( 'key', 'name', 'track', 'institution', 'test', 'at', 'unconfirmed' ) ),
 ) );
 ck( 'site mode: the list view is read, the three posts are primed in one query, and the history is read for the waiting rows alone, the whole of it', array(
 	$GLOBALS['list_reads'] > 0,
@@ -8863,13 +8863,13 @@ ck( 'site mode: the rows are in a list of people rows, oldest first, each name l
 	has( $dq_card, '>Test</span>' ),
 	substr_count( $dq_card, 'Test</span>' ),
 ), array( true, 3, true, 3, true, true, true, true, 1 ) );
-ck( 'site mode: "Address not confirmed" is on the registration made from a registration alone, as a line of its own, and no row has an action', array(
+// Its history says the person confirmed the address before the enrollment was made.
+ck( 'site mode: a registration whose address was confirmed does not say "Address not confirmed", and no row has an action', array(
 	substr_count( $dq_card, 'Address not confirmed' ),
-	( $p = $dq_pos( $dq_card, array( 'Address not confirmed', 'Pădure Înaltă' ) ) ) && $p[0] < $p[1],
 	has( $dq_card, 'wpcpm-ui-list__act' ),
 	has( $dq_card, '<form' ),
 	has( $dq_card, 'wpcpm_decide' ),
-), array( 1, true, false, false, false ) );
+), array( 0, false, false, false ) );
 ck( 'site mode: the foot is "Open on the Students view", to the Students view filtered by Waiting for a decision, and it names the card for a screen reader', array(
 	has( $dq_card, '<a href="' . $dq_show . '">Open on the Students view' ),
 	has( $dq_card, 'wp-admin' ),
@@ -8879,7 +8879,7 @@ $dq_empty = capture( static function () { WPCPM_Administrators_Cards::render_enr
 ck( 'site mode: with none waiting the card says "No registration waits for a decision." and the phrase says 0 registrations', array( has( $dq_empty, 'No registration waits for a decision.' ), has( $dq_empty, '0 registrations' ), has( $dq_empty, 'Open on the Students view' ) ), array( true, true, true ) );
 // The three drawings pinned whole, as hashes, the day a row says it was registered written as D (it moves with the clock).
 $dq_picture = static function ( $html ) { return md5( (string) preg_replace( '/Registered [^<]*</u', 'Registered D<', (string) $html ) ); };
-ck( 'site mode: the pictures of the card with three rows, of the card with none, and of the graduation card with its actions are as approved', array( $dq_picture( $dq_card ), $dq_picture( $dq_empty ), $dq_picture( capture( static function () use ( $dq_grad_rows ) { WPCPM_Administrators_Cards::render_graduation( $dq_grad_rows ); } ) ) ), array( '34fc3e76f28d0d71140ab8099e04d158', '1d6c1b7d73aca36443eefcf370599d6b', '08f71b7b3f5525376642f82870dea86e' ) );
+ck( 'site mode: the pictures of the card with three rows, of the card with none, and of the graduation card with its actions are as approved', array( $dq_picture( $dq_card ), $dq_picture( $dq_empty ), $dq_picture( capture( static function () use ( $dq_grad_rows ) { WPCPM_Administrators_Cards::render_graduation( $dq_grad_rows ); } ) ) ), array( '0f5d03915f722db75cfd4c9c99ffc640', '1d6c1b7d73aca36443eefcf370599d6b', '08f71b7b3f5525376642f82870dea86e' ) );
 $dq_one = array( $dq_queue[0] );
 ck( 'site mode: one registration is "1 registration"', has( capture( static function () use ( $dq_one ) { WPCPM_Administrators_Cards::render_enrollment_queue( $dq_one ); } ), '1 registration<' ), true );
 $dq_keys = array_keys( $dq_counts );
@@ -8942,7 +8942,7 @@ $dq_set_post( 1101, 70 );
 $dq_long[ $dq_sw ] = $dq_row( $dq_sw, 1101, '架空 花子', 'registered', 'recSCHOOLB0000001' );
 $dq_long_audit[ $dq_sw ] = array( array( 'data' => array( 'made' => 'switch' ) ) );
 $dq_deep = sprintf( 'enrLONG0000000%03d', 10 );
-$dq_long_audit[ $dq_deep ] = array_merge( array_fill( 0, 6, array( 'data' => array( 'made' => 'administrator' ) ) ), array( array( 'data' => array( 'made' => 'registration' ) ) ) );
+$dq_long_audit[ $dq_deep ] = array_merge( array_fill( 0, 6, array( 'data' => array( 'made' => 'administrator' ) ) ), array( array( 'data' => array( 'made' => 'switch' ) ) ) );
 // Two on the same day, the later key listed first, and one whose post is not there.
 $dq_tie_b = 'enrTIE000000000002';
 $dq_tie_a = 'enrTIE000000000001';
@@ -8982,12 +8982,12 @@ $dq_sw_row = array_values( array_filter( $dq_lq, static function ( $r ) use ( $d
 preg_match( '#<li class="wpcpm-ui-list__row[^>]*>(?:(?!</li>).)*' . preg_quote( $dq_link( $dq_sw ), '#' ) . '(?:(?!</li>).)*</li>#su', $dq_lcard, $dq_sw_html );
 preg_match( '#<li class="wpcpm-ui-list__row[^>]*>(?:(?!</li>).)*' . preg_quote( $dq_link( $dq_deep ), '#' ) . '(?:(?!</li>).)*</li>#su', $dq_lcard, $dq_deep_html );
 ck( 'a long queue: a row the switch made keeps "Address not confirmed" and draws no "Registered" day, and no age is taken from its day', array(
-	$dq_sw_row['registered_from'],
+	$dq_sw_row['unconfirmed'],
 	$dq_sw_row['at'],
 	isset( $dq_sw_html[0] ) && has( $dq_sw_html[0], 'Address not confirmed' ),
 	isset( $dq_sw_html[0] ) && has( $dq_sw_html[0], 'Registered' ),
 	substr_count( $dq_lcard, 'Registered ' ),
-), array( true, 0, true, false, 49 ) );
+), array( true, 0, true, false, 48 ) );
 $dq_raw_long = WPCPM_Administrators_Dashboard::render( array() );
 ck( 'a long queue: the Overview\'s age is the oldest day a registration really has, not the switch\'s', row_marks( $dq_raw_long )['enrollments']['age'] ?? null, '59 days waiting' );
 ck( 'a long queue: a waiting enrollment with more than five newer history rows still shows "Address not confirmed", as the Students view reads the whole history', array(
@@ -9002,7 +9002,7 @@ $dq_both = array(
 $GLOBALS['enr_audit']                 = $dq_both;
 $GLOBALS['opts']['wpcpm_people_list'] = array( 'built' => time(), 'enrollments' => array( 'enrBOTH0000000001' => $dq_row( 'enrBOTH0000000001', 1102, 'Pădure Înaltă', 'registered', 'recSCHOOLA0000001' ) ), 'mentors' => array() );
 $dq_bq = WPCPM_Administrators_Cards::collect()['enrollment_queue'];
-ck( 'a registration the history says both a registration and the switch made is the switch\'s: it has no day', array( $dq_bq[0]['registered_from'], $dq_bq[0]['at'] ), array( true, 0 ) );
+ck( 'a registration the history says both a registration and the switch made is the switch\'s: it has no day', array( $dq_bq[0]['unconfirmed'], $dq_bq[0]['at'] ), array( true, 0 ) );
 $GLOBALS['posts']                     = $dq_kept_posts;
 $GLOBALS['enr_audit']                 = $dq_kept_audit;
 $GLOBALS['opts']['wpcpm_people_list'] = $dq_kept_list;

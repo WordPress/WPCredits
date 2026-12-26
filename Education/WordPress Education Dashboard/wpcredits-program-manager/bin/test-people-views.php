@@ -368,6 +368,10 @@ class WP_User {
 		$this->roles      = isset( $GLOBALS['user_roles'][ $this->ID ] ) ? $GLOBALS['user_roles'][ $this->ID ] : array();
 	}
 
+	public function exists() {
+		return $this->ID > 0;
+	}
+
 	// Nothing here may change a role.
 	public function set_role( $role ) {
 		$GLOBALS['writes'][] = 'set_role';
@@ -3758,6 +3762,56 @@ person_fire( 'wpcpm_enrollment_made', 'enrABCDEFGHIJKLMN', 'registered', 0, 'reg
 $person_rows = WPCPM_Roster_Index::rows( $school_one );
 ck( 'an enrollment made on the site with no Students row is on its school\'s roster, keyed and named by its own key', array( isset( $person_rows['enrABCDEFGHIJKLMN'] ), isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['record_id'] : null, isset( $person_rows['enrABCDEFGHIJKLMN'] ) ? $person_rows['enrABCDEFGHIJKLMN']['reports'] : null ), array( true, 'enrABCDEFGHIJKLMN', array() ) );
 ck( 'and on the list view, and its account holds its key', array( isset( get_option( WPCPM_People_Views::OPT_LIST )['enrollments']['enrABCDEFGHIJKLMN'] ), $GLOBALS['umeta'][100099]['wpcpm_student_record_id'] ), array( true, 'enrABCDEFGHIJKLMN' ) );
+ck( 'and it is on that roster once: not in "Enrollment not recorded yet" too, whose sentence is about a student with no enrollment', array_map( static function ( $row ) { return $row['name']; }, WPCPM_Roster_Index::unlinked_for( $school_one ) ), array() );
+// The school's roster without the student's row, as a save the host dropped or a rebuild cut short leaves it, while the
+// account still holds what it held: the record itself says whether the student is this school's.
+$person_kept = get_option( WPCPM_Roster_Index::option_name( $school_one ) );
+$person_lost = $person_kept;
+unset( $person_lost['rows']['enrABCDEFGHIJKLMN'] );
+update_option( WPCPM_Roster_Index::option_name( $school_one ), $person_lost, false );
+$person_second = static function ( $school ) {
+	return array_values( array_map( static function ( $row ) { return $row['name']; }, WPCPM_Roster_Index::unlinked_for( $school ) ) );
+};
+ck( 'its row lost from the roster, the student is listed under "Enrollment not recorded yet", so the school still sees them', $person_second( $school_one ), array( 'Student 0099' ) );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+ck( 'moved to another school, with the account not written yet: the old school does not see the student', $person_second( $school_one ), array() );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_INSTITUTION, '' );
+ck( 'nor when the enrollment names no school now', $person_second( $school_one ), array() );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::SPAM );
+ck( 'nor when it is marked as spam now', $person_second( $school_one ), array() );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::REGISTERED );
+ck( 'and once it is this school\'s again, the student is listed', $person_second( $school_one ), array( 'Student 0099' ) );
+$GLOBALS['posts'][ rebuild_post( 'enrABCDEFGHIJKLMN' ) ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_HOURS, '1' );
+ck( 'a removed enrollment is on neither list, though the account still names it', $person_second( $school_one ), array() );
+$GLOBALS['people_on_site'] = false;
+ck( 'while the site does not keep the record, the account is what is asked, as before', $person_second( $school_one ), array( 'Student 0099' ) );
+$GLOBALS['people_on_site'] = true;
+$GLOBALS['posts'][ rebuild_post( 'enrABCDEFGHIJKLMN' ) ]->post_status = 'private';
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_HOURS, '' );
+// However many students of the school are missing from its roster, the record is read as often for all as for one.
+$person_reads = array();
+foreach ( array( 1, 40 ) as $person_many ) {
+	for ( $n = 0; $n < $person_many; $n++ ) {
+		$GLOBALS['users'][]               = 100500 + $n;
+		$GLOBALS['umeta'][ 100500 + $n ] = array(
+			WPCPM_Students_Sync::META_INSTITUTION => $school_one,
+			WPCPM_Students_Sync::META_PROGRAM     => array( 'institution_source' => 'reports', 'record_id' => sprintf( 'enrMISSING%07d', $n ), 'name' => 'Student Missing' ),
+		);
+	}
+	person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_HOURS, (string) $person_many );
+	queries_since();
+	$person_found   = $person_second( $school_one );
+	$person_reads[] = array( count( queries_since() ), $person_found );
+	for ( $n = 0; $n < $person_many; $n++ ) {
+		unset( $GLOBALS['umeta'][ 100500 + $n ] );
+	}
+	$GLOBALS['users'] = array_values( array_diff( $GLOBALS['users'], range( 100500, 100500 + $person_many ) ) );
+}
+ck( 'with 1 or 40 students missing from the roster the record is read the same number of times, twice at most, and a key no enrollment holds is not listed', array( $person_reads[0][0] === $person_reads[1][0], $person_reads[1][0] <= 2, $person_reads[0][1], $person_reads[1][1] ), array( true, true, array( 'Student 0099' ), array( 'Student 0099' ) ) );
+person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_HOURS, '' );
+update_option( WPCPM_Roster_Index::option_name( $school_one ), $person_kept, false );
 ck( 'an imported enrollment with no Students row still has no roster row', array( in_array( 'recRUNREPORT77777', array_column( WPCPM_People_Views::roster_rows_for( $school_one ), 'record_id' ), true ), in_array( 'recRUNREPORT77777', array_column( $person_rows, 'record_id' ), true ) ), array( false, false ) );
 
 // An enrollment held by an address with no account: the list view, the roster and the mentor's list, under the

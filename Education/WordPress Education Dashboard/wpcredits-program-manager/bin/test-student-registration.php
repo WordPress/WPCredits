@@ -3881,8 +3881,10 @@ if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
 	 * still held its try at that moment), refuses while the suite says so, and marks the enrollment removed.
 	 */
 	final class WPCPM_Enrollments {
-		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
-			$GLOBALS['enr_inserts'][] = array(
+		public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '', bool $confirmed = false ) {
+			// Beside the calls, so a check of one call's fields need not name it.
+			$GLOBALS['enr_confirmed'][] = $confirmed;
+			$GLOBALS['enr_inserts'][]   = array(
 				'fields' => $fields,
 				'actor'  => $actor,
 				'ground' => $ground,
@@ -4690,6 +4692,11 @@ $back_answer = call_if_built( 'WPCPM_Student_Registration', 'back_to_waiting', $
 ck( 'a registration the site made into an enrollment goes back: waiting, queued now, not settled, its outcome cleared as requeue() leaves a spam one, but that it went back and that its email went',
 	array( $back_answer, reg_state( $made ), abs( (int) get_post_meta( $made, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, isset( $GLOBALS['pmeta'][ $made ][ WPCPM_Student_Registration::META_SETTLED ] ), get_post_meta( $made, WPCPM_Student_Registration::META_OUTCOME, true ) ),
 	array( true, 'waiting', true, false, array( 'back' => true, 'mail' => 'sent' ) ) );
+
+// The address nobody confirmed, made into an enrollment, put back and made into another: never said to be confirmed.
+$back_said = $GLOBALS['enr_confirmed'];
+WPCPM_Student_Registration_Process::process( $made, $client, $T );
+ck( '   and nobody having confirmed its address, neither the enrollment it made nor the one it makes again says so', array( end( $back_said ), end( $GLOBALS['enr_confirmed'] ), WPCPM_Student_Registration::address_confirmed( $made ) ), array( false, false, false ) );
 
 $spam_one = WPCPM_Student_Registration::store( stored_answers( array( 'email' => 'bot@example.org' ) ), 'spam', array(), $consent );
 $wait_one = waiting_reg( array( 'email' => 'wait@example.org' ) );
@@ -6963,6 +6970,8 @@ ck( '   its link used: its hash kept as used, when it was sent and when it ends 
 	array( is_array( $after ) ? array_keys( $after ) : $after, is_array( $after ) && hash( 'sha256', $token ) === ( $after['used'] ?? '' ), abs( (int) get_post_meta( $id, WPCPM_Student_Registration::META_QUEUED, true ) - time() ) < 5, abs( (int) strtotime( get_post( $id )->post_date_gmt . ' UTC' ) - time() ) < 5 ),
 	array( array( 'sent', 'expires', 'used' ), true, true, true ) );
 
+ck( '   and the enrollment is told the address is confirmed', array( end( $GLOBALS['enr_confirmed'] ), WPCPM_Student_Registration::address_confirmed( $id ) ), array( true, true ) );
+
 $GLOBALS['wpdb']->statements = array();
 $meta_now                    = reg_meta( $id );
 $used_again                  = confirmed( $id, $token );
@@ -7494,6 +7503,51 @@ form_answered();
 ck( 'two sends for one registration, each under the address\'s lock in turn, and the one the form hung on shutdown after them: one email, one token minted, the later ones told it is decided',
 	array( $first, $second, count( confirm_mails() ), get_post_meta( $id, '_wpcpm_sreg_confirm', true ) === $minted, is_array( $minted ) && ! empty( $minted['hash'] ) ),
 	array( 'sent', 'told', 1, true, true ) );
+
+echo "\n--- A confirmed address stays confirmed, whichever way the enrollment is made ---\n";
+
+// Confirmed while the record is frozen, so the switch makes the enrollment, telling nobody.
+confirm_world( 'frozen' );
+form_submit( confirm_posted() );
+form_answered();
+$id     = form_only() ? form_only()->ID : 0;
+$answer = confirmed( $id, confirm_token_sent() );
+$made   = WPCPM_Student_Registration_Process::to_enrollment( $id, array( 'notify' => false ) );
+record_freeze( false );
+$GLOBALS['settings']['people_on_site'] = true;
+ck( 'confirmed while the record is frozen and made into an enrollment by the switch: from the switch, its address confirmed', array( $answer, WPCPM_People_Keys::is_enrollment_key( $made ), end( $GLOBALS['enr_inserts'] )['source'], end( $GLOBALS['enr_confirmed'] ) ), array( true, true, 'switch', true ) );
+
+// The way back clears the outcome; the address was confirmed all the same.
+$GLOBALS['enr'] = array();
+$requeued       = WPCPM_Student_Registration::back_to_waiting( $id );
+WPCPM_Student_Registration_Process::process( $id );
+ck( 'put back by the way back and made again: the outcome was cleared, the confirmed address was not', array( $requeued, end( $GLOBALS['enr_inserts'] )['source'], end( $GLOBALS['enr_confirmed'] ), reg_state( $id ) ), array( true, 'registration', true, 'written' ) );
+
+// Two forms of one address, the first one's link followed: what is sent on is the second, and it is the one confirmed.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$first = form_only() ? form_only()->ID : 0;
+$token = confirm_token_sent();
+$last  = WPCPM_Student_Registration::store( WPCPM_Student_Registration::fields_of( get_post( $first ) ), 'unconfirmed', array(), $consent );
+$answer = WPCPM_Student_Registration::confirm( $first, $token );
+ck( 'the link of an earlier form of the address confirms the last one sent, and that one is told confirmed, not the one the link was made for', array( $answer, WPCPM_Student_Registration::address_confirmed( $last ), WPCPM_Student_Registration::address_confirmed( $first ), end( $GLOBALS['enr_confirmed'] ) ), array( true, true, false, true ) );
+
+// The confirmation itself could not be kept: the press is refused, and nothing it would have led to is done.
+confirm_world( 'site' );
+form_submit( confirm_posted() );
+form_answered();
+$id    = form_only() ? form_only()->ID : 0;
+$token = confirm_token_sent();
+$last  = WPCPM_Student_Registration::store( WPCPM_Student_Registration::fields_of( get_post( $id ) ), 'unconfirmed', array(), $consent );
+$links = array( get_post_meta( $id, '_wpcpm_sreg_confirm', true ), get_post_meta( $last, '_wpcpm_sreg_confirm', true ) );
+$GLOBALS['enr_inserts']   = array();
+$GLOBALS['write_refused'] = array( WPCPM_Student_Registration::META_CONFIRMED );
+$answer = WPCPM_Student_Registration::confirm( $id, $token );
+ck( 'a confirmation the site could not keep is refused with "open it again in a minute": both registrations stay unconfirmed, their links unused, and no enrollment is made', array( is_wp_error( $answer ) ? $answer->get_error_code() : $answer, reg_state( $id ), reg_state( $last ), array( get_post_meta( $id, '_wpcpm_sreg_confirm', true ), get_post_meta( $last, '_wpcpm_sreg_confirm', true ) ) === $links, $GLOBALS['enr_inserts'] ), array( 'wpcpm_sreg_busy', 'unconfirmed', 'unconfirmed', true, array() ) );
+unset( $GLOBALS['write_refused'] );
+$answer = WPCPM_Student_Registration::confirm( $id, $token );
+ck( 'and the same link works on the next press, with the address confirmed', array( $answer, WPCPM_Student_Registration::address_confirmed( $last ), reg_state( $last ), end( $GLOBALS['enr_confirmed'] ) ), array( true, true, 'written', true ) );
 
 echo "\n--- confirm() asks the freeze afresh ---\n";
 

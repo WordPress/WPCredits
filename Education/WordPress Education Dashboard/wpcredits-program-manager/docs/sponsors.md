@@ -2,7 +2,7 @@
 
 *Your offers, your events and your company, step by step.*
 
-Thank you for sponsoring the WordPress Credits Program. Find your job in the list and follow the steps.
+Thank you for sponsoring the WordPress Credits Program. Find your task in the list and follow the steps.
 
 ## Start here
 

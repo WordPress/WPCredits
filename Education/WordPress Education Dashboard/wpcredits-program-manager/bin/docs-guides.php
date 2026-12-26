@@ -44,7 +44,7 @@ return array(
 	'administrators' => array(
 		'title'     => 'Administrator guide',
 		'lede'      => 'What to do, step by step, and a short reference for the screens and settings.',
-		'intro'     => "Find your job in the list or with the search box, and follow the steps. The reference at the end is for looking things up.",
+		'intro'     => "Find your task in the list or with the search box, and follow the steps. The reference at the end is for looking things up.",
 		'parts'     => array(
 			'60-admin-start',
 			'61-admin-steps-institutions',
@@ -67,13 +67,13 @@ return array(
 	'institutions'   => array(
 		'title' => 'Institution guide',
 		'lede'  => 'Your students, your agreement and your reports, step by step.',
-		'intro' => "Thank you for bringing the WordPress Credits Program to your institution. Find your job in the list and follow the steps.",
+		'intro' => "Thank you for bringing the WordPress Credits Program to your institution. Find your task in the list and follow the steps.",
 		'parts' => array( '50-institution-dashboard', '51-institution-students', '52-institution-details', '00-signing-in' ),
 	),
 	'sponsors'       => array(
 		'title' => 'Sponsor guide',
 		'lede'  => 'Your offers, your events and your company, step by step.',
-		'intro' => "Thank you for sponsoring the WordPress Credits Program. Find your job in the list and follow the steps.",
+		'intro' => "Thank you for sponsoring the WordPress Credits Program. Find your task in the list and follow the steps.",
 		'parts' => array( '40-sponsor-dashboard', '42-sponsor-offers', '41-sponsor-sponsorship', '45-sponsor-company', '00-signing-in' ),
 	),
 );

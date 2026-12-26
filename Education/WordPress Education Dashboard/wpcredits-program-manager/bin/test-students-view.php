@@ -625,7 +625,7 @@ keep_list( $base_students, $base_mentors );
 
 // What the history says of the two waiting enrollments: 102 was made from a registration, 103 by an Administrator.
 $GLOBALS['audit']['enrSITE0000000102'] = array(
-	array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration' ) ),
+	array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'switch' ) ),
 );
 $GLOBALS['audit']['enrSITE0000000103'] = array(
 	array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'administrator' ) ),
@@ -979,13 +979,13 @@ ck( 'an unknown show is current', array( first_words( $unknown ), preg_match( '#
 // ------------------------------------------------------------------ rows() and counts()
 echo "--- rows and counts\n";
 $expected_rows = array(
-	array( 'key' => 'enrSITE0000000101', 'name' => 'Pădure Înaltă', 'track' => 'Track A', 'state' => 'enrolled', 'institution' => 'School A', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '12 of 150', 'registered_from' => false ),
-	array( 'key' => 'enrSITE0000000104', 'name' => 'Student D', 'track' => 'Track A', 'state' => 'paused', 'institution' => 'School A', 'mentor' => 'Mentor B', 'start' => '2026-09-01', 'hours' => '30.5 of 150', 'registered_from' => false ),
-	array( 'key' => 'enrSITE0000000105', 'name' => 'Student E', 'track' => 'Track B', 'state' => 'pending', 'institution' => 'School B', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '8 h', 'registered_from' => false ),
+	array( 'key' => 'enrSITE0000000101', 'name' => 'Pădure Înaltă', 'track' => 'Track A', 'state' => 'enrolled', 'institution' => 'School A', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '12 of 150', 'unconfirmed' => false ),
+	array( 'key' => 'enrSITE0000000104', 'name' => 'Student D', 'track' => 'Track A', 'state' => 'paused', 'institution' => 'School A', 'mentor' => 'Mentor B', 'start' => '2026-09-01', 'hours' => '30.5 of 150', 'unconfirmed' => false ),
+	array( 'key' => 'enrSITE0000000105', 'name' => 'Student E', 'track' => 'Track B', 'state' => 'pending', 'institution' => 'School B', 'mentor' => 'Źdźbło Łąkowe', 'start' => '2026-09-01', 'hours' => '8 h', 'unconfirmed' => false ),
 );
-ck( 'rows() shapes each enrollment: key, name, track, state, institution, mentor, start, hours, registered_from', view_rows(), $expected_rows );
+ck( 'rows() shapes each enrollment: key, name, track, state, institution, mentor, start, hours, unconfirmed', view_rows(), $expected_rows );
 ck( 'the default is Current, and an unknown show is Current', array( array_column( view_rows(), 'key' ), array_column( view_rows( 'nobody' ), 'key' ) ), array( array( 'enrSITE0000000101', 'enrSITE0000000104', 'enrSITE0000000105' ), array( 'enrSITE0000000101', 'enrSITE0000000104', 'enrSITE0000000105' ) ) );
-ck( 'no row carries the address or the username out', array_values( array_unique( array_merge( ...array_map( 'array_keys', view_rows( 'all' ) ) ) ) ), array( 'key', 'name', 'track', 'state', 'institution', 'mentor', 'start', 'hours', 'registered_from' ) );
+ck( 'no row carries the address or the username out', array_values( array_unique( array_merge( ...array_map( 'array_keys', view_rows( 'all' ) ) ) ) ), array( 'key', 'name', 'track', 'state', 'institution', 'mentor', 'start', 'hours', 'unconfirmed' ) );
 ck( 'the order is by name without regard to accents, then by key', array_column( view_rows( 'all' ), 'name' ), array( 'Pădure Înaltă', 'Student B', 'Student C', 'Student D', 'Student E', 'Student F', 'Student G', 'Student H', 'Student I', 'Student K' ) );
 keep_list(
 	array(
@@ -1110,31 +1110,38 @@ foreach ( $GLOBALS['combos'] as $combo ) {
 }
 ck( 'the fields hold what was asked', array( $chosen['wpcpm_students_mentor'] ?? null, $chosen['wpcpm-students-institution'] ?? null, $chosen['wpcpm-students-mentor'] ?? null ), array( null, $sb, 'none' ) );
 
-// ------------------------------------------------------------------ the waiting row made from a registration
+// ------------------------------------------------------------------ the waiting row the switch made
 echo "--- address not confirmed\n";
 $GLOBALS['audit_reads'] = array();
 $waiting                = draw( array( 'wpcpm_students_show' => 'registered' ) );
 $cells                  = table_rows( $waiting );
-ck( 'a waiting enrollment made from a registration says "Address not confirmed", on a line of its own under the name; one made by an Administrator does not', array( $cells[0][0] ?? null, $cells[1][0] ?? null, false !== strpos( $waiting, '</a> <span class="wpcpm-ui-cell__sub">School A</span> <span class="wpcpm-ui-cell__sub">Address not confirmed</span></th>' ) ), array( 'Student B School A Address not confirmed', 'Student C School B', true ) );
+ck( 'a waiting enrollment the switch made says "Address not confirmed", on a line of its own under the name; one made by an Administrator does not', array( $cells[0][0] ?? null, $cells[1][0] ?? null, false !== strpos( $waiting, '</a> <span class="wpcpm-ui-cell__sub">School A</span> <span class="wpcpm-ui-cell__sub">Address not confirmed</span></th>' ) ), array( 'Student B School A Address not confirmed', 'Student C School B', true ) );
 ck( 'the history is read for the waiting rows alone, every entry of each', array( array_map( 'array_values', $GLOBALS['audit_reads'] ) ), array( array( array( 'enrSITE0000000102', 0 ), array( 'enrSITE0000000103', 0 ) ) ) );
 $GLOBALS['audit_reads'] = array();
 draw( array( 'wpcpm_students_show' => 'all' ) );
 view_rows( 'current' );
 ck( 'a drawing of All reads it for the same two, and Current reads none', array( array_column( $GLOBALS['audit_reads'], 0 ) ), array( array( 'enrSITE0000000102', 'enrSITE0000000103' ) ) );
-ck( 'rows() says which waiting row came from a registration', array_column( view_rows( 'registered' ), 'registered_from', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ) );
-$GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'switch' ) ) );
-ck( 'one made by the switch says so too', array_column( view_rows( 'registered' ), 'registered_from', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => true ) );
+ck( 'rows() says which waiting row the switch made', array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ) );
+// An address the person confirmed is said by the history, whoever made the enrollment, and the row and the page say nothing.
+$GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration', 'confirmed' => true ) ) );
+ck( 'one made from a registration, whose address was confirmed first, does not say it', array( array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), substr_count( draw( array( 'wpcpm_students_show' => 'registered' ) ), 'Address not confirmed' ) ), array( array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ), 1 ) );
+foreach ( array( 'registration', 'switch' ) as $made ) {
+	foreach ( array( false, true ) as $confirmed ) {
+		$GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => $made ) + ( $confirmed ? array( 'confirmed' => true ) : array() ) ) );
+		ck( "a waiting enrollment made from a registration ({$made}), its address " . ( $confirmed ? '' : 'never ' ) . 'confirmed: said only while nobody confirmed it', array_column( view_rows( 'registered' ), 'unconfirmed', 'key' )['enrSITE0000000103'], ! $confirmed );
+	}
+}
 $GLOBALS['audit']['enrSITE0000000103'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'administrator' ) ) );
 $GLOBALS['audit']['enrSITE0000000102'] = array_merge(
 	array_fill( 0, 6, array( 'kind' => 'enrollment_changed', 'data' => array( 'field' => 'hours' ) ) ),
-	array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration' ) ) )
+	array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'switch' ) ) )
 );
-ck( 'a waiting enrollment made from a registration still says so after six later history rows', array( array_column( view_rows( 'registered' ), 'registered_from', 'key' ), false !== strpos( draw( array( 'wpcpm_students_show' => 'registered' ) ), 'Address not confirmed' ) ), array( array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ), true ) );
-$GLOBALS['audit']['enrSITE0000000102'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration' ) ) );
+ck( 'a waiting enrollment the switch made still says so after six later history rows', array( array_column( view_rows( 'registered' ), 'unconfirmed', 'key' ), false !== strpos( draw( array( 'wpcpm_students_show' => 'registered' ) ), 'Address not confirmed' ) ), array( array( 'enrSITE0000000102' => true, 'enrSITE0000000103' => false ), true ) );
+$GLOBALS['audit']['enrSITE0000000102'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'switch' ) ) );
 $moved = student( '110', 'Student J', 'enrolled' );
 keep_list( array_merge( $base_students, array( $moved ) ), $base_mentors );
-$GLOBALS['audit']['enrSITE0000000110'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'registration' ) ) );
-ck( 'an enrollment past waiting never says it, whatever its history holds', array_column( view_rows( 'all' ), 'registered_from', 'key' )['enrSITE0000000110'] ?? null, false );
+$GLOBALS['audit']['enrSITE0000000110'] = array( array( 'kind' => 'enrollment_changed', 'data' => array( 'made' => 'switch' ) ) );
+ck( 'an enrollment past waiting never says it, whatever its history holds', array_column( view_rows( 'all' ), 'unconfirmed', 'key' )['enrSITE0000000110'] ?? null, false );
 keep_list( $base_students, $base_mentors );
 
 // ------------------------------------------------------------------ the search

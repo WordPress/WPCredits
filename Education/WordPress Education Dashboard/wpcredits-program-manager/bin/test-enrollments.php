@@ -1012,7 +1012,7 @@ ck(
 		'get'                  => 'static ($post_id)',
 		'history_sentence'     => 'static ($entry)',
 		'init'                 => 'static ()',
-		'insert'               => 'static ($fields, $actor = 0, $ground = \'system\', $source = \'\')',
+		'insert'               => 'static ($fields, $actor = 0, $ground = \'system\', $source = \'\', $confirmed = false)',
 		'is_erased'            => 'static ($record)',
 		'lock_name'            => 'static ($user_id, $email = \'\')',
 		'old_records_words'    => 'static ($text)',
@@ -2455,6 +2455,9 @@ foreach ( array( 'registration' => 'enrMADE00000000R1', 'import' => 'enrMADE0000
 	$by_source[ $source ] = array_column( made_rows( $source_key ), 'message' );
 }
 ck( 'each source has its sentence', $by_source, array( 'registration' => array( 'Made from a registration.' ), 'import' => array( 'Made by a school\'s import.' ), 'switch' => array( 'Made at the move, from a registration.' ) ) );
+
+WPCPM_Enrollments::insert( enrollment_fields( 'enrMADE00000000C1', 0, 'registered', array( 'email' => 'confirmed.made@example.org', 'airtable' => array() ) ), 0, 'system', 'registration', true );
+ck( 'an address the person confirmed is kept in the row beside where the enrollment came from; one nobody confirmed leaves no word of it', array( array_column( made_rows( 'enrMADE00000000C1' ), 'data' ), array_column( made_rows( 'enrMADE00000000R1' ), 'data' ) ), array( array( array( 'made' => 'registration', 'confirmed' => true ) ), array( array( 'made' => 'registration' ) ) ) );
 
 // The log refusing the row: the post is left with no key, to be taken up by its title, and nothing is announced.
 $GLOBALS['actions']           = array();

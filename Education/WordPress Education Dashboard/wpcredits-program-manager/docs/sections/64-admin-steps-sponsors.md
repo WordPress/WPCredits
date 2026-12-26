@@ -28,7 +28,7 @@ You get the email "New sponsor application from {company}".
 1. Go to `WPCredits Program > Sponsors > Sponsors` and find **Add a sponsor**.
 2. Fill in the name, website and contact details, and set **Status** to **Approved**.
 3. Press **Add the sponsor**.
-4. Give it an account, as in the next job.
+4. Give it an account, as in the next task.
 
 ### Give a sponsor an account
 

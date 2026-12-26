@@ -428,13 +428,15 @@ final class WPCPM_Enrollments {
 	 * @param string $ground The audit's ground the enrollment is made on (else `wpcpm_audit_ground`).
 	 * @param string $source Where it came from: '', `registration`, `import`, `switch` or `administrator` (else
 	 *                       `wpcpm_enr_field` on `source`).
+	 * @param bool   $confirmed Whether the person confirmed the address, by the link a registration is sent: kept in the
+	 *                       history row as `confirmed`, and not at all when nobody did.
 	 * @return int|WP_Error The post ID, or why it was refused: `wpcpm_enr_key`, `wpcpm_enr_field`, `wpcpm_enr_state`,
 	 *                      `wpcpm_move_ground`, `wpcpm_audit_ground`, `wpcpm_enr_exists`, `wpcpm_enr_current`,
 	 *                      `wpcpm_person_locked`, or `wpcpm_enr_write` when the database refuses a write or the log
 	 *                      its row. An `email` that is not a string, and a `mentor` that is neither '' nor a key
 	 *                      `WPCPM_People_Keys::is_mentor_key()` takes, are `wpcpm_enr_field`.
 	 */
-	public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '' ) {
+	public static function insert( array $fields, $actor = 0, $ground = 'system', $source = '', bool $confirmed = false ) {
 		$key = isset( $fields['key'] ) ? $fields['key'] : null;
 
 		if ( ! WPCPM_People_Keys::is_enrollment_key( $key ) ) {
@@ -485,9 +487,10 @@ final class WPCPM_Enrollments {
 
 		$email = isset( $fields['email'] ) && is_string( $fields['email'] ) ? self::address( $fields['email'] ) : '';
 		$made  = array(
-			'actor'  => (int) $actor,
-			'ground' => $ground,
-			'source' => $source,
+			'actor'     => (int) $actor,
+			'ground'    => $ground,
+			'source'    => $source,
+			'confirmed' => $confirmed,
 		);
 
 		$post_id = self::with_person(
@@ -676,7 +679,7 @@ final class WPCPM_Enrollments {
 				'ground'     => $made['ground'],
 				'evidence'   => WPCPM_Institution_Audit::EVIDENCE_LIVE,
 				'message'    => self::made_message( $made['source'] ),
-				'data'       => array( 'made' => $made['source'] ),
+				'data'       => array( 'made' => $made['source'] ) + ( $made['confirmed'] ? array( 'confirmed' => true ) : array() ),
 			)
 		);
 

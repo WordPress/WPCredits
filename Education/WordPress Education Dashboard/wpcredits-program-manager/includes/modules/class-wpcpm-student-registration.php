@@ -164,6 +164,13 @@ final class WPCPM_Student_Registration {
 	const META_SENT_ON = '_wpcpm_sreg_sent_on';
 
 	/**
+	 * Post meta: when the person confirmed the registration's address, Unix. Written by `confirm()` alone, on the
+	 * registration it sends on, which may not be the one its link was made for, and kept for good: a retry or the way
+	 * back clears the outcome, and neither unconfirms an address.
+	 */
+	const META_CONFIRMED = '_wpcpm_sreg_confirmed';
+
+	/**
 	 * Hooks: the post type.
 	 */
 	public static function init() {
@@ -1247,6 +1254,14 @@ final class WPCPM_Student_Registration {
 			$frozen = class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds_fresh();
 			$other  = (int) $newest->ID !== (int) $post->ID;
 
+			// Kept before the link is used and before anything moves on: a link is used once, so a confirmation lost here
+			// could never be told again. A press after one that got this far finds it kept, which is as good.
+			update_post_meta( (int) $newest->ID, self::META_CONFIRMED, $now );
+
+			if ( ! self::address_confirmed( (int) $newest->ID ) ) {
+				return new WP_Error( 'wpcpm_sreg_busy', __( 'This link could not be used at this moment. Open it again in a minute.', 'wpcredits-program-manager' ) );
+			}
+
 			if ( $other ) {
 				self::use_link( (int) $post->ID );
 			}
@@ -1270,6 +1285,17 @@ final class WPCPM_Student_Registration {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the person confirmed a registration's address by following a link (`META_CONFIRMED`). A registration sent
+	 * before the site kept the record was never asked, so it has none.
+	 *
+	 * @param int $post_id The registration.
+	 * @return bool
+	 */
+	public static function address_confirmed( $post_id ): bool {
+		return (int) get_post_meta( (int) $post_id, self::META_CONFIRMED, true ) > 0;
 	}
 
 	/**

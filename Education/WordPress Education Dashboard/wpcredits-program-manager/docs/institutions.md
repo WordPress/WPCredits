@@ -2,7 +2,7 @@
 
 *Your students, your agreement and your reports, step by step.*
 
-Thank you for bringing the WordPress Credits Program to your institution. Find your job in the list and follow the steps.
+Thank you for bringing the WordPress Credits Program to your institution. Find your task in the list and follow the steps.
 
 ## Start here
 

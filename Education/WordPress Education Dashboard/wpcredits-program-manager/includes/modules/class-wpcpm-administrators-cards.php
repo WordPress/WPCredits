@@ -2564,13 +2564,12 @@ final class WPCPM_Administrators_Cards {
 	/**
 	 * The registrations waiting for a decision, from the list view of the record (site mode only; never called
 	 * otherwise): every enrollment at Registered, oldest first by the day its post was made, then by its key. The posts
-	 * are primed in one query, and the history is read for the rows the card draws alone, to tell a registration
-	 * made from the registration form or by the switch (whose address the site has not confirmed) from one an
-	 * Administrator made. A row the switch made has no day: its post's day is the switch's. No address, email or username is kept.
+	 * are primed in one query, and the history is read for the rows the card draws alone, to tell the registrations whose
+	 * address nobody confirmed, and the ones the switch made: such a row has no day, since its post's day is the switch's. No address, email or username is kept.
 	 *
 	 * @return array[] Each `key`, `name`, `track` (the track's name, else the key as kept), `institution` (the record
 	 *                 ID), `test` (whether it is a test institution's), `at` (Unix time, 0 for none) and
-	 *                 `registered_from` (bool).
+	 *                 `unconfirmed` (bool).
 	 */
 	private static function enrollment_queue() {
 		$list   = WPCPM_People_Views::list_view();
@@ -2609,13 +2608,13 @@ final class WPCPM_Administrators_Cards {
 			$post = $wait['post'] > 0 ? get_post( $wait['post'] ) : null;
 
 			$queue[] = array(
-				'key'             => $wait['key'],
-				'name'            => $wait['name'],
-				'track'           => isset( $tracks[ $wait['track'] ] ) ? $tracks[ $wait['track'] ] : $wait['track'],
-				'institution'     => $wait['institution'],
-				'test'            => '' !== $wait['institution'] && isset( $tests[ $wait['institution'] ] ),
-				'at'              => $post instanceof WP_Post ? max( 0, (int) get_post_time( 'U', true, $post ) ) : 0,
-				'registered_from' => false,
+				'key'         => $wait['key'],
+				'name'        => $wait['name'],
+				'track'       => isset( $tracks[ $wait['track'] ] ) ? $tracks[ $wait['track'] ] : $wait['track'],
+				'institution' => $wait['institution'],
+				'test'        => '' !== $wait['institution'] && isset( $tests[ $wait['institution'] ] ),
+				'at'          => $post instanceof WP_Post ? max( 0, (int) get_post_time( 'U', true, $post ) ) : 0,
+				'unconfirmed' => false,
 			);
 		}
 
@@ -2637,9 +2636,9 @@ final class WPCPM_Administrators_Cards {
 		foreach ( array_slice( array_keys( $queue ), 0, self::LIMIT ) as $at ) {
 			$made = self::enrollment_made( $queue[ $at ]['key'] );
 
-			$queue[ $at ]['registered_from'] = '' !== $made;
+			$queue[ $at ]['unconfirmed'] = $made['unconfirmed'];
 
-			if ( 'switch' === $made ) {
+			if ( $made['switch'] ) {
 				$queue[ $at ]['at'] = 0;
 			}
 		}
@@ -2680,31 +2679,38 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
-	 * How an enrollment's history says it was made, when it was made from the registration form or by the switch (whose
-	 * address the site has not confirmed). The whole history is read, as the Students view reads it, so the two
-	 * answer alike.
+	 * What an enrollment's history says of how it was made: whether the switch made it, and whether it came from a
+	 * registration, the switch's or a later one, whose address the person never confirmed. The whole history is read, as
+	 * the Students view reads it, so the two answer alike.
 	 *
 	 * @param string $key An enrollment's key.
-	 * @return string `registration`, `switch` (the switch wins where both are there) or '' for neither.
+	 * @return array{switch: bool, unconfirmed: bool}
 	 */
 	private static function enrollment_made( $key ) {
+		$found = array(
+			'switch'      => false,
+			'unconfirmed' => false,
+		);
+
 		if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
-			return '';
+			return $found;
 		}
 
-		$found = '';
+		$confirmed = false;
 
 		foreach ( WPCPM_Institution_Audit::entries_for_enrollment( $key, 0 ) as $entry ) {
 			$made = is_array( $entry ) && isset( $entry['data']['made'] ) && is_scalar( $entry['data']['made'] ) ? (string) $entry['data']['made'] : '';
 
-			if ( 'switch' === $made ) {
-				return 'switch';
+			if ( ! in_array( $made, array( 'registration', 'switch' ), true ) ) {
+				continue;
 			}
 
-			if ( 'registration' === $made ) {
-				$found = 'registration';
-			}
+			$found['switch']      = $found['switch'] || 'switch' === $made;
+			$found['unconfirmed'] = true;
+			$confirmed            = $confirmed || ! empty( $entry['data']['confirmed'] );
 		}
+
+		$found['unconfirmed'] = $found['unconfirmed'] && ! $confirmed;
 
 		return $found;
 	}
@@ -4024,7 +4030,7 @@ final class WPCPM_Administrators_Cards {
 				'name_html' => WPCPM_UI::breakable( $name ),
 				'href'      => '' === $page ? '' : add_query_arg( WPCPM_Administrators_Dashboard::ARG_ENROLLMENT, (string) $row['key'], $page ),
 				'facts'     => $facts,
-				'note'      => ! empty( $row['registered_from'] ) ? __( 'Address not confirmed', 'wpcredits-program-manager' ) : '',
+				'note'      => ! empty( $row['unconfirmed'] ) ? __( 'Address not confirmed', 'wpcredits-program-manager' ) : '',
 			)
 		);
 	}

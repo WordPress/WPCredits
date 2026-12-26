@@ -2,13 +2,13 @@
 
 *What to do, step by step, and a short reference for the screens and settings.*
 
-Find your job in the list or with the search box, and follow the steps. The reference at the end is for looking things up.
+Find your task in the list or with the search box, and follow the steps. The reference at the end is for looking things up.
 
 ## Start here
 
 Sign in with your own account and open the Administrator Dashboard at /administrator-dashboard/. Only Administrators can open it.
 
-The jobs for students and mentors work from Monday 28 December 2026, when the site starts to keep their records.
+The tasks for students and mentors work from Monday 28 December 2026, when the site starts to keep their records.
 
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
@@ -24,7 +24,7 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 
 The links under **In wp-admin** open the screens for accounts, applications, tracks, tools and settings.
 
-Most cards have a **How to do this** link, which opens the right job in this guide.
+Most cards have a **How to do this** link, which opens the right task in this guide.
 
 ## Schools
 
@@ -443,7 +443,7 @@ You get the email "New sponsor application from {company}".
 1. Go to `WPCredits Program > Sponsors > Sponsors` and find **Add a sponsor**.
 2. Fill in the name, website and contact details, and set **Status** to **Approved**.
 3. Press **Add the sponsor**.
-4. Give it an account, as in the next job.
+4. Give it an account, as in the next task.
 
 ### Give a sponsor an account
 
