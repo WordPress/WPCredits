@@ -4,7 +4,7 @@ We’re looking for dedicated mentors to guide the next generation of contributo
 
 WordPress Credits connects university students with real-world, open-source contribution opportunities. Over 150 hours, students learn how to collaborate in distributed teams, work on meaningful projects, and gain valuable skills that bridge academia and professional pathways.
 
-Learn more about the program: [WordPress Credits Handbook](https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/).
+Learn more about the program: [WordPress Credits Handbook](https://make.wordpress.org/community/handbook/education/credits/).
 
 ## **Mentor Requirements**
 
