@@ -604,16 +604,25 @@ class WPCPM_Call_Calendar {
 			esc_html( wp_date( 'l, ' . get_option( 'date_format' ), strtotime( $day . ' 12:00:00' ), $zone ) )
 		);
 
+		// The zone the times are in, set apart from the sentence around it (WordPress/WPCredits#311).
 		printf(
 			'<p class="wpcpm-slots__zone">%s</p>',
-			esc_html(
-				sprintf(
-					/* translators: %s: timezone name. */
-					__( 'Times in %s.', 'wpcredits-program-manager' ),
-					WPCPM_Mentor_Availability::zone_label( $zone->getName() )
-				)
+			sprintf(
+				/* translators: %s: timezone name. */
+				esc_html__( 'Times in %s.', 'wpcredits-program-manager' ),
+				'<strong>' . esc_html( WPCPM_Mentor_Availability::zone_label( $zone->getName() ) ) . '</strong>'
 			)
 		);
+
+		// A student who has saved none reads the site's clock, so is told before picking a time. The device hint
+		// above needs scripts and a device set to another zone; this needs neither. Not for a manager booking on
+		// their behalf, who is drawn no zone form to save it with.
+		if ( ! $on_behalf && ! WPCPM_Mentor_Availability::has_timezone( $student->ID ) ) {
+			printf(
+				'<p class="wpcpm-slots__unsaved">%s</p>',
+				esc_html__( 'You have not saved a time zone, so these times are in the site\'s. Choose yours under Show times in, then press Use this timezone.', 'wpcredits-program-manager' )
+			);
+		}
 
 		$time_format = get_option( 'time_format' );
 

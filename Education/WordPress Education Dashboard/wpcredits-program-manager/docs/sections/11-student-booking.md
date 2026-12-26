@@ -21,7 +21,7 @@ A few things worth knowing:
 - Your mentor sets how far ahead you can book, so the calendar stops at some point in the future.
 - There may be a limit on how many calls you can hold at once. Cancel one you no longer need and
   the next becomes bookable.
-- Times are shown in the timezone named above them, and in your mentor's on their side. Until you save one, it is the site's; if your device is set to another, the page says so and offers **Show times in** your device's zone with one press.
+- Times are shown in the timezone named above them, and in your mentor's on their side. Until you save one, it is the site's, and a note above the times says you have not saved one; if your device is set to another, the page says so and offers **Show times in** your device's zone with one press.
 
 **If your mentor has published nothing yet**, the section says so. That is not a fault on your
 side - ask them in Slack to set their hours.

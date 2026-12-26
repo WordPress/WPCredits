@@ -49,9 +49,30 @@ function selected( $a, $b, $echo = true ) {
 	return (string) $a === (string) $b ? " selected='selected'" : '';
 }
 
+function number_format_i18n( $number ) {
+	return (string) $number;
+}
+function esc_textarea( $text ) {
+	return htmlspecialchars( (string) $text, ENT_QUOTES );
+}
+function get_option( $name ) {
+	return 'date_format' === $name ? 'F j, Y' : 'H:i';
+}
+function wp_date( $format, $timestamp, $zone = null ) {
+	return ( new DateTimeImmutable( '@' . $timestamp ) )->setTimezone( $zone ?? new DateTimeZone( 'UTC' ) )->format( $format );
+}
+class WP_User {
+	public $ID = 7;
+}
+
 /** Stand-ins for the two classes the form reads (both held by another release, so not loaded here). */
 class WPCPM_Mentor_Calls {
 	const ACTION_ZONE = 'wpcpm_set_timezone';
+	const ACTION_BOOK = 'wpcpm_book_call';
+	const MAX_TOPIC   = 500;
+	public static function kept_topic( $student_id ) {
+		return '';
+	}
 }
 class WPCPM_Mentor_Availability {
 	public static $chosen = false;
@@ -115,6 +136,27 @@ ck( 'a raw UTC offset the list does not hold is printed as the select\'s one sel
 
 $chose = zone_form( true, 'America/Chicago' );
 ck( 'a student who chose a zone gets no hint and no second button', array( strpos( $chose, 'data-wpcpm-zone-hint' ), strpos( $chose, 'data-wpcpm-zone-save' ) ), array( false, false ) );
+
+/** One day's slots as a student reads them, or as a manager booking for one does. */
+function day_slots( $chosen, $on_behalf ) {
+	WPCPM_Mentor_Availability::$chosen = $chosen;
+	$draw = new ReflectionMethod( 'WPCPM_Call_Calendar', 'render_day' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$draw->setAccessible( true );
+	}
+	$start = gmmktime( 9, 0, 0, 7, 15, 2036 );
+	ob_start();
+	$draw->invoke( null, array( '2036-07-15' => array( array( 'start' => $start, 'end' => $start + 1800 ) ) ), '2036-07-15', new DateTimeZone( 'Europe/Warsaw' ), new WP_User(), $on_behalf );
+	return (string) ob_get_clean();
+}
+
+// The second half of WordPress/WPCredits#311: the zone stands out above the slots, and a student who has saved none is told.
+$unsaved = day_slots( false, false );
+ck( 'the zone the slots are in is named above them, set apart from the sentence', false !== strpos( $unsaved, '<p class="wpcpm-slots__zone">Times in <strong>Europe / Warsaw</strong>.</p>' ), true );
+ck( 'a student who has saved no zone is told so', 1 === substr_count( $unsaved, '<p class="wpcpm-slots__unsaved">' ), true );
+ck( 'before the first slot', strpos( $unsaved, 'wpcpm-slots__unsaved' ) < strpos( $unsaved, 'wpcpm-slots__button' ), true );
+ck( 'and not once a zone is saved', strpos( day_slots( true, false ), 'wpcpm-slots__unsaved' ), false );
+ck( 'nor to a manager booking for them, who cannot save it', strpos( day_slots( false, true ), 'wpcpm-slots__unsaved' ), false );
 
 $node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 
