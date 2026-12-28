@@ -4,7 +4,7 @@ Tags: education, students, showcase, airtable, wordpress-org
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,6 +124,11 @@ Legacy aliases (kept working for pages built with earlier versions):
 `[education_graduate_stats]` = the stats block. Same attributes as above.
 
 == Changelog ==
+
+= 1.6.2 =
+* A WordPress.org profile that cannot be read during a sync (a timeout or a
+  server error) now keeps its last figures instead of being published with zero
+  contributions and no photo. Figures are kept from the first sync on this version.
 
 = 1.6.1 =
 * Backward compatibility: the previous shortcodes still work as aliases, so pages
