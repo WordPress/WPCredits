@@ -37,7 +37,7 @@ Your mentor can read it and cannot change it. You can change your answers at any
 
 ### Book a call with your mentor
 
-1. Open **My mentor** and check the time zone above the calendar.
+1. Open **My mentor** and check the time zone above the calendar. If a note says you have not saved one, choose yours under **Show times in** and press **Use this timezone**.
 2. Write what you want to talk about, if you like.
 3. Press a time. This books the call at once.
 
