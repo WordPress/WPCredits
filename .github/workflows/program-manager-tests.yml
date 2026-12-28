@@ -2,7 +2,8 @@ name: Program Manager tests
 
 # Runs every bin/test-*.php script of the Program Manager plugin on each push to trunk
 # (and on pull requests that touch the plugin). Each script prints ok/FAIL lines and exits
-# 1 on any failure, so the job fails if any script exits non-zero.
+# 1 on any failure, so the job fails if any script exits non-zero. A script that runs past
+# the time limit is stopped and counts as failed.
 
 on:
   push:
@@ -26,7 +27,8 @@ concurrency:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A usual run takes about 12 minutes. 30 leaves room for one script stopped at the limit.
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -49,6 +51,9 @@ jobs:
           # test-ui-layout measures rendered pages in Chrome against values taken on macOS;
           # fonts differ on Linux, so it is left to local runs for now.
           SKIP: 'test-ui-layout'
+          # Seconds one script may run. The slowest, test-people-site-mode, needs about 325 to
+          # 345 on this runner, going by how far it got in 300 (December 2026).
+          LIMIT: '600'
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           # The scripts run one at a time because some share temporary files (for example,
@@ -56,25 +61,36 @@ jobs:
           ls bin/test-*.php | xargs -P 1 -I{} bash -c '
             n=$(basename "{}" .php)
             case " $SKIP " in *" $n "*) echo "skip $n" >> "$RUNNER_TEMP/results.txt"; exit 0;; esac
-            timeout 300 php "{}" > "$RUNNER_TEMP/out/$n.out" 2>&1
+            timeout "$LIMIT" php "{}" > "$RUNNER_TEMP/out/$n.out" 2>&1
             echo "$? $n" >> "$RUNNER_TEMP/results.txt"
           '
           total=$(wc -l < "$RUNNER_TEMP/results.txt")
           failed=$(grep -v -e '^0 ' -e '^skip ' "$RUNNER_TEMP/results.txt" | awk '{print $2}' | sort || true)
+          # The last line a script printed. timeout ends a script that runs past the limit with
+          # exit code 124, and such a script has printed no failing line, so say what stopped it.
+          last_line() {
+            if grep -q -x "124 $1" "$RUNNER_TEMP/results.txt"; then
+              echo "Stopped by the time limit of $LIMIT seconds. Its last line: $(tail -1 "$RUNNER_TEMP/out/$1.out")"
+            else
+              tail -1 "$RUNNER_TEMP/out/$1.out"
+            fi
+          }
           {
             echo "## Program Manager tests"
             echo "$total scripts, $(grep -c '^skip ' "$RUNNER_TEMP/results.txt") skipped, $(echo -n "$failed" | grep -c . || true) failed."
             for n in $failed; do
               echo "### $n"
               echo '```'
-              grep -E -A3 '^FAIL|Fatal|Parse error' "$RUNNER_TEMP/out/$n.out" | head -40
-              tail -1 "$RUNNER_TEMP/out/$n.out"
+              # grep exits 1 when a script printed no failing line. That must not end the step
+              # here, before the script is named in the log below.
+              grep -E -A3 '^FAIL|Fatal|Parse error' "$RUNNER_TEMP/out/$n.out" | head -40 || true
+              last_line "$n"
               echo '```'
             done
           } >> "$GITHUB_STEP_SUMMARY"
           for n in $failed; do
             echo "::group::$n (failed)"; cat "$RUNNER_TEMP/out/$n.out"; echo "::endgroup::"
-            echo "::error title=$n failed::$(tail -1 "$RUNNER_TEMP/out/$n.out")"
+            echo "::error title=$n failed::$(last_line "$n")"
           done
           [ -z "$failed" ]
 
