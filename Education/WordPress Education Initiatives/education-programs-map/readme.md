@@ -5,7 +5,7 @@ Tags: map, education, meetup, wpcc, wpcredits
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.5.3
+Stable tag: 2.5.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,7 +39,13 @@ Search for "Education Programs Map" in the block inserter to add the map without
 
 ### Airtable Sync
 
-Dashboard > Education Programs Map > Airtable Sync has an independent connection for each institutions-based program (WPCredits and Student Club), since each can live in a completely different Airtable base. WordPress Campus Connect is not among them — it is imported from the events table by the Campus Connect Events connection described below. For each, configure a Personal Access Token (needs `data.records:read` on that base), the base ID, the institutions table name, and the linked table used for country names, then click that program's "Sync Now" — or check "Automatically sync every 7 days" to have it run on its own via WP-Cron. Each institution is matched to its Airtable record, so re-running a sync updates existing entries rather than duplicating them, and only ever affects institutions belonging to that program. Coordinates are looked up automatically from the institution's city and country via the Photon geocoding service (OpenStreetMap data).
+Dashboard > Education Programs Map > Airtable Sync has an independent connection for each institutions-based program that reads Airtable (Student Club), since each can live in a completely different Airtable base. WordPress Campus Connect is not among them - it is imported from the events table by the Campus Connect Events connection described below. For each, configure a Personal Access Token (needs `data.records:read` on that base), the base ID, the institutions table name, and the linked table used for country names, then click that program's "Sync Now" - or check "Automatically sync every 7 days" to have it run on its own via WP-Cron. Each institution is matched to its Airtable record, so re-running a sync updates existing entries rather than duplicating them, and only ever affects institutions belonging to that program. Coordinates are looked up automatically from the institution's city and country via the Photon geocoding service (OpenStreetMap data).
+
+### Education Directory Feed
+
+WPCredits reads its institutions from the Education Directory feed, a public address that lists the program's confirmed schools: `https://wordpresseducation.org/wp-json/wpcpm/v1/partner-places`. It needs no token. On the Airtable Sync screen WPCredits has one field for it, "Education Directory Feed", and the address must start with `https://`.
+
+A sync adds each school the feed lists, updates the ones it already has, and hides the ones the feed no longer lists. A school is matched by the key the feed gives it. A school with no such key yet is matched by its name to an institution an earlier sync made, so it never gets a second marker. Institutions added by hand are not touched. Coordinates come from the feed, and a school without them is looked up from its city and country. If the feed cannot be read, or lists no schools, the sync changes nothing, hides nothing, and says so.
 
 ### Campus Connect Events
 
@@ -57,6 +63,17 @@ Institutions whose Airtable record no longer matches the filter (e.g. it's no lo
 4. Add `[education_programs_map]` to any page to display the map.
 
 ## Changelog
+
+### 2.5.4
+
+- WPCredits institutions now come from the Education Directory feed, a public
+  address that needs no token, instead of Airtable. The first sync takes over
+  the institutions the Airtable sync made, by name, so no school gets a second
+  marker. Schools the feed no longer lists are hidden, and institutions added
+  by hand are not touched. A feed that cannot be read, or lists no schools,
+  changes nothing and hides nothing. Student Club still syncs from Airtable.
+- A school from the feed that the database cannot save is listed as skipped, not
+  counted as a marker, and a name longer than its column is shortened to fit.
 
 ### 2.5.3
 

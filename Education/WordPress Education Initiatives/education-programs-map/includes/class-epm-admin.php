@@ -302,6 +302,8 @@ class EPM_Admin {
 							</label>
 							<?php if ( isset( $institution->source ) && EPM_Campus_Connect::SOURCE === $institution->source ) : ?>
 								<p class="description"><?php esc_html_e( 'This marker was built from Campus Connect events in Airtable. Its name, location, event count, and event list are rewritten on every sync, and it is re-hidden automatically if no event there matches any more.', 'education-programs-map' ); ?></p>
+							<?php elseif ( ! empty( $institution->airtable_id ) && EPM_Airtable::is_feed_id( $institution->airtable_id ) ) : ?>
+								<p class="description"><?php esc_html_e( 'This institution comes from the Education Directory feed. The next sync hides it again if the feed no longer lists it.', 'education-programs-map' ); ?></p>
 							<?php elseif ( ! empty( $institution->airtable_id ) ) : ?>
 								<p class="description"><?php esc_html_e( 'This institution is linked to Airtable — the next sync will re-hide it automatically if it is no longer "Confirmed" there.', 'education-programs-map' ); ?></p>
 							<?php endif; ?>
@@ -445,13 +447,14 @@ class EPM_Admin {
 		?>
 		<div class="wrap epm-wrap">
 			<h1><?php esc_html_e( 'Airtable Sync', 'education-programs-map' ); ?></h1>
-			<p><?php esc_html_e( 'Pull institutions in from Airtable instead of adding them one by one. Each program below has its own independent connection, since each can live in a different Airtable base. A synced institution is matched by its Airtable record, so re-running a sync updates existing entries instead of duplicating them, and hides ones that no longer match instead of deleting them. WordPress Campus Connect is not listed here — it is imported from the events table by the Campus Connect Events connection at the bottom of this screen.', 'education-programs-map' ); ?></p>
+			<p><?php esc_html_e( 'Pull institutions in from Airtable, or from the Education Directory feed, instead of adding them one by one. Each program below has its own independent connection, since each can live in a different place. A synced institution is matched by its record, so re-running a sync updates existing entries instead of duplicating them, and hides ones that no longer match instead of deleting them. WordPress Campus Connect is not listed here. It is imported from the events table by the Campus Connect Events connection at the bottom of this screen.', 'education-programs-map' ); ?></p>
 
 			<?php foreach ( EPM_Airtable::PROGRAM_KEYS as $program ) : ?>
 				<?php
 				$label         = $program_labels[ $program ] ?? $fallback_names[ $program ];
 				$settings      = EPM_Airtable::get_settings( $program );
 				$has_token     = '' !== $settings['token'];
+				$from_feed     = EPM_Airtable::SOURCE_FEED === $settings['source'];
 				$last_result   = EPM_Airtable::get_last_result( $program );
 				$configured    = EPM_Airtable::is_configured( $program );
 				$next_auto_run = wp_next_scheduled( EPM_Airtable::CRON_HOOK );
@@ -463,6 +466,15 @@ class EPM_Admin {
 					<input type="hidden" name="program" value="<?php echo esc_attr( $program ); ?>" />
 
 					<table class="form-table" role="presentation">
+						<?php if ( $from_feed ) : ?>
+						<tr>
+							<th scope="row"><label for="epm-feed-url-<?php echo esc_attr( $program ); ?>"><?php esc_html_e( 'Education Directory Feed', 'education-programs-map' ); ?></label></th>
+							<td>
+								<input name="feed_url" id="epm-feed-url-<?php echo esc_attr( $program ); ?>" type="url" class="large-text" value="<?php echo esc_attr( $settings['feed_url'] ); ?>" placeholder="https://" />
+								<p class="description"><?php esc_html_e( 'The address that lists this program\'s confirmed schools. It must start with https://. No token is needed.', 'education-programs-map' ); ?></p>
+							</td>
+						</tr>
+						<?php else : ?>
 						<tr>
 							<th scope="row"><label for="epm-airtable-token-<?php echo esc_attr( $program ); ?>"><?php esc_html_e( 'Personal Access Token', 'education-programs-map' ); ?></label></th>
 							<td>
@@ -492,6 +504,7 @@ class EPM_Admin {
 								<p class="description"><?php esc_html_e( 'An Airtable formula; only matching records are imported. Leave blank to import every record.', 'education-programs-map' ); ?></p>
 							</td>
 						</tr>
+						<?php endif; ?>
 						<tr>
 							<th scope="row"><?php esc_html_e( 'Automatic Sync', 'education-programs-map' ); ?></th>
 							<td>
@@ -518,14 +531,14 @@ class EPM_Admin {
 				</form>
 
 				<?php if ( ! $configured ) : ?>
-					<p class="description"><?php esc_html_e( 'Save a token, base ID, and table name above before syncing.', 'education-programs-map' ); ?></p>
+					<p class="description"><?php $from_feed ? esc_html_e( 'Save the feed address before syncing.', 'education-programs-map' ) : esc_html_e( 'Save a token, base ID, and table name above before syncing.', 'education-programs-map' ); ?></p>
 				<?php else : ?>
 					<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=epm-airtable' ) ); ?>">
 						<?php wp_nonce_field( 'epm_run_airtable_sync_' . $program ); ?>
 						<input type="hidden" name="epm_action" value="run_airtable_sync" />
 						<input type="hidden" name="program" value="<?php echo esc_attr( $program ); ?>" />
 						<?php submit_button( __( 'Sync Now', 'education-programs-map' ), 'primary', 'submit', false ); ?>
-						<p class="description"><?php esc_html_e( 'Fetches matching records from Airtable and looks up coordinates for each one; this can take a moment for larger tables.', 'education-programs-map' ); ?></p>
+						<p class="description"><?php $from_feed ? esc_html_e( 'Reads the confirmed schools from the Education Directory feed and looks up coordinates for each school the feed gives none for.', 'education-programs-map' ) : esc_html_e( 'Fetches matching records from Airtable and looks up coordinates for each one; this can take a moment for larger tables.', 'education-programs-map' ); ?></p>
 					</form>
 				<?php endif; ?>
 
@@ -1036,12 +1049,45 @@ class EPM_Admin {
 
 		$current = EPM_Airtable::get_settings( $program );
 
+		// A program that reads the Education Directory feed has one field, the feed's
+		// address. Its Airtable connection is not on the screen, so it is kept as it is.
+		if ( EPM_Airtable::SOURCE_FEED === $current['source'] ) {
+			$feed_url = isset( $_POST['feed_url'] ) ? esc_url_raw( wp_unslash( $_POST['feed_url'] ), array( 'https' ) ) : '';
+			$is_blank = ! isset( $_POST['feed_url'] ) || '' === trim( sanitize_text_field( wp_unslash( $_POST['feed_url'] ) ) );
+
+			// Anything typed that is not an https address is refused, and what was saved before stays.
+			if ( ! $is_blank && ! EPM_Feed_Client::is_https( $feed_url ) ) {
+				set_transient( 'epm_admin_errors', array( __( 'The feed address must start with https://.', 'education-programs-map' ) . ' ' . __( 'Nothing was saved.', 'education-programs-map' ) ), 60 );
+				wp_safe_redirect( admin_url( 'admin.php?page=epm-airtable' ) );
+				exit;
+			}
+
+			EPM_Airtable::save_settings(
+				$program,
+				array_merge(
+					$current,
+					array(
+						'feed_url'  => $feed_url,
+						'auto_sync' => ! empty( $_POST['auto_sync'] ),
+					)
+				)
+			);
+			EPM_Airtable::maybe_schedule();
+
+			set_transient( 'epm_admin_success', __( 'Connection saved.', 'education-programs-map' ), 60 );
+			wp_safe_redirect( admin_url( 'admin.php?page=epm-airtable' ) );
+			exit;
+		}
+
 		$token = isset( $_POST['token'] ) ? sanitize_text_field( wp_unslash( $_POST['token'] ) ) : '';
 		if ( '' === $token ) {
 			$token = $current['token']; // Keep the existing token when the field is left blank.
 		}
 
 		$settings = array(
+			// Not on the screen: kept, so that saving the form never changes where a program reads from.
+			'source'          => $current['source'],
+			'feed_url'        => $current['feed_url'],
 			'token'           => $token,
 			'base_id'         => isset( $_POST['base_id'] ) ? sanitize_text_field( wp_unslash( $_POST['base_id'] ) ) : '',
 			'table_name'      => isset( $_POST['table_name'] ) ? sanitize_text_field( wp_unslash( $_POST['table_name'] ) ) : '',
@@ -1090,8 +1136,11 @@ class EPM_Admin {
 			set_transient(
 				'epm_admin_success',
 				sprintf(
-					/* translators: 1: number created, 2: number updated, 3: number hidden, 4: number skipped. */
-					__( 'Airtable sync complete: %1$d created, %2$d updated, %3$d hidden, %4$d skipped.', 'education-programs-map' ),
+					EPM_Airtable::SOURCE_FEED === EPM_Airtable::get_settings( $program )['source']
+						/* translators: 1: number created, 2: number updated, 3: number hidden, 4: number skipped. */
+						? __( 'Sync complete: %1$d created, %2$d updated, %3$d hidden, %4$d skipped.', 'education-programs-map' )
+						/* translators: 1: number created, 2: number updated, 3: number hidden, 4: number skipped. */
+						: __( 'Airtable sync complete: %1$d created, %2$d updated, %3$d hidden, %4$d skipped.', 'education-programs-map' ),
 					(int) $result['created'],
 					(int) $result['updated'],
 					(int) $result['hidden'],

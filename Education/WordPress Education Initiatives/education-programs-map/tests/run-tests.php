@@ -9,5 +9,6 @@
 require __DIR__ . '/harness.php';
 require __DIR__ . '/test-campus-connect-central.php';
 require __DIR__ . '/test-airtable-sync.php';
+require __DIR__ . '/test-feed-sync.php';
 
 t_report();

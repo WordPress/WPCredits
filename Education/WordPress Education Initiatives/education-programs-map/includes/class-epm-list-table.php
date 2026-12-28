@@ -118,6 +118,11 @@ class EPM_List_Table extends WP_List_Table {
 		$hidden_badge = '';
 		if ( ! empty( $item->hidden ) ) {
 			$hidden_badge = ' <span class="epm-hidden-badge" title="' . esc_attr__( 'Hidden from the public map — its Airtable record is no longer Confirmed.', 'education-programs-map' ) . '">' . esc_html__( 'Hidden', 'education-programs-map' ) . '</span>';
+
+			// An institution of the Education Directory feed has no Airtable record: it is hidden when the feed stops listing it.
+			if ( ! empty( $item->airtable_id ) && EPM_Airtable::is_feed_id( $item->airtable_id ) ) {
+				$hidden_badge = ' <span class="epm-hidden-badge" title="' . esc_attr__( 'Hidden from the public map: the Education Directory feed no longer lists it.', 'education-programs-map' ) . '">' . esc_html__( 'Hidden', 'education-programs-map' ) . '</span>';
+			}
 		}
 
 		return sprintf( '<strong><a href="%s">%s</a></strong>%s%s', esc_url( $edit_url ), esc_html( $item->name ), $hidden_badge, $this->row_actions( $actions ) );

@@ -4,6 +4,9 @@
  * institutions table. Each program has its own independent connection, since each
  * can live in a completely different Airtable base.
  *
+ * A program can read the Education Directory feed instead: a public address
+ * that lists its confirmed schools and needs no token. See SOURCE_FEED.
+ *
  * WPCC is not one of them — see PROGRAM_KEYS and EPM_Campus_Connect.
  *
  * @package Education_Programs_Map
@@ -29,6 +32,31 @@ class EPM_Airtable {
 	 * writes "wpcc"-tagged rows).
 	 */
 	const SOURCE = 'airtable';
+
+	/**
+	 * Where a program's institutions are read from: its own Airtable base, or
+	 * the Education Directory feed. Both write rows this sync owns (SOURCE), so
+	 * a program that changes its source hides what the new one does not list.
+	 */
+	const SOURCE_AIRTABLE = 'airtable';
+	const SOURCE_FEED     = 'feed';
+
+	/**
+	 * Goes before a feed's key in the column the Airtable sync keeps its record
+	 * ID in, so the two can never be taken for each other: no Airtable record
+	 * ID holds a colon.
+	 */
+	const FEED_PREFIX = 'feed:';
+
+	/**
+	 * The programs that read the feed unless their settings say otherwise, and
+	 * the address each reads. Every other program reads Airtable.
+	 *
+	 * @var array<string,string>
+	 */
+	const DEFAULT_FEEDS = array(
+		'wpcredits' => 'https://wordpresseducation.org/wp-json/wpcpm/v1/partner-places',
+	);
 
 	/**
 	 * The programs that can each have their own institutions-table connection.
@@ -155,10 +183,15 @@ class EPM_Airtable {
 	/**
 	 * Default connection settings for a single program.
 	 *
+	 * @param string $program Program key. A program of DEFAULT_FEEDS reads the feed.
 	 * @return array<string,mixed>
 	 */
-	public static function defaults() {
+	public static function defaults( $program = '' ) {
+		$feed_url = self::DEFAULT_FEEDS[ $program ] ?? '';
+
 		return array(
+			'source'          => '' !== $feed_url ? self::SOURCE_FEED : self::SOURCE_AIRTABLE,
+			'feed_url'        => $feed_url,
 			'token'           => '',
 			'base_id'         => '',
 			'table_name'      => 'Institutions',
@@ -179,7 +212,14 @@ class EPM_Airtable {
 		$all    = is_array( $all ) ? $all : array();
 		$stored = isset( $all[ $program ] ) && is_array( $all[ $program ] ) ? $all[ $program ] : array();
 
-		return wp_parse_args( $stored, self::defaults() );
+		$settings = wp_parse_args( $stored, self::defaults( $program ) );
+
+		// Only the two known sources are accepted; anything else is the program's default.
+		if ( ! in_array( $settings['source'], array( self::SOURCE_AIRTABLE, self::SOURCE_FEED ), true ) ) {
+			$settings['source'] = self::defaults( $program )['source'];
+		}
+
+		return $settings;
 	}
 
 	/**
@@ -204,6 +244,12 @@ class EPM_Airtable {
 	 */
 	public static function is_configured( $program ) {
 		$settings = self::get_settings( $program );
+
+		// The feed is public: its address is all a sync needs.
+		if ( self::SOURCE_FEED === $settings['source'] ) {
+			return '' !== $settings['feed_url'];
+		}
+
 		return '' !== $settings['token'] && '' !== $settings['base_id'] && '' !== $settings['table_name'];
 	}
 
@@ -239,6 +285,10 @@ class EPM_Airtable {
 	 * @return array{created:int,updated:int,hidden:int,skipped:string[]}|WP_Error
 	 */
 	public static function run_sync( $program ) {
+		if ( self::SOURCE_FEED === self::get_settings( $program )['source'] ) {
+			return self::run_feed_sync( $program );
+		}
+
 		if ( ! self::is_configured( $program ) ) {
 			return new WP_Error( 'epm_airtable_not_configured', __( 'Add an Airtable token, base ID, and table name before syncing.', 'education-programs-map' ) );
 		}
@@ -343,5 +393,202 @@ class EPM_Airtable {
 			'hidden'  => $hidden,
 			'skipped' => $skipped,
 		);
+	}
+
+	/**
+	 * Read a program's institutions from the Education Directory feed and upsert
+	 * them into the local institutions table.
+	 *
+	 * A school is known by the feed's key, stored behind FEED_PREFIX where the
+	 * Airtable sync stores its record ID. On the first sync from the feed no row
+	 * holds such a key yet, so an institution the Airtable sync made for this
+	 * program is taken over by its name (trimmed, whatever the case) and given the
+	 * key, instead of a second row being added for the same school. The same
+	 * holds if the feed's keys ever change: a row whose key the feed no longer
+	 * lists is taken over by its name.
+	 *
+	 * After the whole feed has been read, the institutions this sync owns that
+	 * the feed does not list are hidden, the ones Airtable made included. A feed
+	 * that could not be read, or that lists nothing, is an error returned before
+	 * anything is written or hidden. Institutions added by hand are never touched.
+	 *
+	 * @param string $program Program key to sync and assign to imported institutions.
+	 * @return array{created:int,updated:int,hidden:int,skipped:string[]}|WP_Error
+	 */
+	private static function run_feed_sync( $program ) {
+		$settings = self::get_settings( $program );
+
+		if ( '' === $settings['feed_url'] ) {
+			return new WP_Error( 'epm_feed_not_configured', __( 'Save the feed address before syncing.', 'education-programs-map' ) );
+		}
+
+		$places = EPM_Feed_Client::fetch_places( $settings['feed_url'] );
+		if ( is_wp_error( $places ) ) {
+			return $places;
+		}
+
+		$listed = array();
+		foreach ( $places as $place ) {
+			$listed[ self::FEED_PREFIX . $place['key'] ] = true;
+		}
+
+		// The institutions a sync made for this program that the feed does not list by
+		// key: the ones the Airtable sync made, and any whose key the feed has dropped.
+		// By name, each can be taken over once.
+		$unclaimed = array();
+		foreach ( EPM_DB::get_all( $program ) as $row ) {
+			if ( self::SOURCE === $row->source && '' !== (string) $row->airtable_id && ! isset( $listed[ $row->airtable_id ] ) && in_array( $program, EPM_DB::parse_programs( $row->programs ), true ) ) {
+				$unclaimed[ self::fold_name( $row->name ) ][] = $row;
+			}
+		}
+
+		$created     = 0;
+		$updated     = 0;
+		$skipped     = array();
+		$matched_ids = array();
+
+		foreach ( $places as $place ) {
+			$feed_id = self::FEED_PREFIX . $place['key'];
+
+			// Recorded before anything can skip the place: the feed still lists it, so a
+			// marker it already has must stay on the map even if this run cannot update it.
+			$matched_ids[] = $feed_id;
+
+			$name    = self::fit( sanitize_text_field( trim( $place['name'] ) ) );
+			$city    = isset( $place['city'] ) && is_string( $place['city'] ) ? self::fit( sanitize_text_field( trim( $place['city'] ) ) ) : '';
+			$country = isset( $place['country'] ) && is_string( $place['country'] ) ? self::fit( sanitize_text_field( trim( $place['country'] ) ) ) : '';
+			$lat     = $place['lat'] ?? null;
+			$lng     = $place['lng'] ?? null;
+			$placed  = ( is_int( $lat ) || is_float( $lat ) ) && ( is_int( $lng ) || is_float( $lng ) ) && abs( $lat ) <= 90 && abs( $lng ) <= 180;
+
+			$existing = EPM_DB::get_by_airtable_id( $feed_id );
+			if ( ! $existing && ! empty( $unclaimed[ self::fold_name( $name ) ] ) ) {
+				$existing = array_shift( $unclaimed[ self::fold_name( $name ) ] );
+
+				// Until it is given the feed's key below, the row is kept by the ID it has.
+				$matched_ids[] = $existing->airtable_id;
+			}
+
+			if ( '' === $name || ( ! $placed && '' === $city ) ) {
+				$skipped[] = ( '' !== $name ? $name : $place['key'] ) . ' - ' . __( 'missing name or city', 'education-programs-map' );
+				continue;
+			}
+
+			if ( $placed ) {
+				$location = array(
+					'lat' => (float) $lat,
+					'lng' => (float) $lng,
+				);
+			} else {
+				$location = EPM_Geocoder::geocode( $city, $country );
+
+				// Be a good citizen towards the free geocoding service; avoid hammering it.
+				usleep( 500000 );
+			}
+
+			if ( ! $location ) {
+				$skipped[] = $name . ' - ' . __( 'could not determine coordinates', 'education-programs-map' );
+				continue;
+			}
+
+			$website = isset( $place['website'] ) && is_string( $place['website'] ) && preg_match( '#^https?://#i', $place['website'] ) ? esc_url_raw( $place['website'] ) : '';
+
+			// An address longer than its column is left out: the marker matters more than its link.
+			if ( strlen( $website ) > 255 ) {
+				$website = '';
+			}
+
+			$data = array(
+				'name'             => $name,
+				'city'             => $city,
+				'country'          => $country,
+				'latitude'         => $location['lat'],
+				'longitude'        => $location['lng'],
+				'programs'         => array( $program ),
+				'event_count'      => 0,
+				'website'          => $website,
+				'wpcc_url'         => '',
+				'student_club_url' => '',
+				'airtable_id'      => $feed_id,
+				'source'           => self::SOURCE,
+				'hidden'           => false,
+			);
+
+			if ( $existing ) {
+				// Keep manually-added programs/links intact; only refresh the feed-sourced fields.
+				$data['programs']         = array_unique( array_merge( EPM_DB::parse_programs( $existing->programs ), array( $program ) ) );
+				$data['wpcc_url']         = $existing->wpcc_url;
+				$data['student_club_url'] = $existing->student_club_url;
+				$data['event_count']      = $existing->event_count;
+
+				$saved = EPM_DB::update( $existing->id, $data );
+			} else {
+				$saved = EPM_DB::insert( $data );
+			}
+
+			// A save the database refused is no marker: counting it would report one that is not there.
+			if ( is_wp_error( $saved ) ) {
+				$skipped[] = $name . ' - ' . __( 'could not be saved to the database', 'education-programs-map' );
+				continue;
+			}
+
+			if ( $existing ) {
+				++$updated;
+			} else {
+				++$created;
+			}
+		}
+
+		$hidden = EPM_DB::hide_airtable_records_except( $program, $matched_ids, self::SOURCE );
+
+		return array(
+			'created' => $created,
+			'updated' => $updated,
+			'hidden'  => $hidden,
+			'skipped' => $skipped,
+		);
+	}
+
+	/**
+	 * A value cut to fit its column, counted in bytes.
+	 *
+	 * The institutions table takes the charset the site had when it was made, and on a
+	 * latin1 table a VARCHAR(191) holds 191 bytes, not 191 characters. A longer value
+	 * makes the whole save fail. mb_strcut() cuts to a count of bytes on a whole character.
+	 *
+	 * @param string $value The value.
+	 * @param int    $bytes The most bytes the column holds.
+	 * @return string
+	 */
+	private static function fit( $value, $bytes = 191 ) {
+		if ( strlen( $value ) <= $bytes ) {
+			return $value;
+		}
+
+		$ellipsis = '...';
+
+		return rtrim( mb_strcut( $value, 0, $bytes - strlen( $ellipsis ), 'UTF-8' ) ) . $ellipsis;
+	}
+
+	/**
+	 * Whether the ID an institution holds is a feed's key, not an Airtable record ID.
+	 *
+	 * @param string $airtable_id What the institution's `airtable_id` column holds.
+	 * @return bool
+	 */
+	public static function is_feed_id( $airtable_id ) {
+		return 0 === strpos( (string) $airtable_id, self::FEED_PREFIX );
+	}
+
+	/**
+	 * A name as two names are compared: trimmed, in lower case.
+	 *
+	 * @param string $name An institution's name.
+	 * @return string
+	 */
+	private static function fold_name( $name ) {
+		$name = trim( (string) $name );
+
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( $name, 'UTF-8' ) : strtolower( $name );
 	}
 }

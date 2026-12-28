@@ -10,15 +10,19 @@
  */
 
 // phpcs:disable Squiz.Commenting.FunctionComment.Missing, WordPress.Files.FileName -- stubs named for the methods they stand in for.
-// The collaborators, stubbed: no HTTP and no database.
+// The collaborators, stubbed: no HTTP and no database. test-feed-sync.php uses them too.
 class EPM_Airtable_Client { // phpcs:ignore
 	public static function fetch_all( $token, $base_id, $table ) {
+		$GLOBALS['epm_airtable_reads'][] = $table;
+
 		return 'Countries' === $table ? array() : $GLOBALS['epm_records'];
 	}
 }
 
 class EPM_Geocoder { // phpcs:ignore
 	public static function geocode( $city ) {
+		$GLOBALS['epm_geocoded'][] = $city;
+
 		return 'Unreachable' === $city ? null : array(
 			'lat' => 1.0,
 			'lng' => 2.0,
@@ -26,27 +30,101 @@ class EPM_Geocoder { // phpcs:ignore
 	}
 }
 
+/**
+ * The institutions table, kept in $GLOBALS['epm_rows'] as the rows $wpdb would
+ * return: objects, with the programs as the comma-separated text the column holds.
+ */
 class EPM_DB { // phpcs:ignore
-	public static function get_by_airtable_id() {
+	public static function parse_programs( $programs_csv ) {
+		return array_values( array_filter( array_map( 'trim', explode( ',', (string) $programs_csv ) ) ) );
+	}
+
+	public static function get_by_airtable_id( $airtable_id ) {
+		foreach ( $GLOBALS['epm_rows'] as $row ) {
+			if ( $row->airtable_id === $airtable_id ) {
+				return $row;
+			}
+		}
+
 		return null;
 	}
-	public static function insert() {
-		return 1;
+
+	public static function get_all( $program = '' ) {
+		return array_values(
+			array_filter(
+				$GLOBALS['epm_rows'],
+				static function ( $row ) use ( $program ) {
+					return '' === $program || in_array( $program, self::parse_programs( $row->programs ), true );
+				}
+			)
+		);
 	}
-	public static function hide_airtable_records_except( $program, array $keep ) {
+
+	public static function insert( $data ) {
+		// A save the database refuses, by the institution's name, as the real class answers one.
+		if ( in_array( $data['name'] ?? '', (array) ( $GLOBALS['epm_save_refused'] ?? array() ), true ) ) {
+			return new WP_Error( 'epm_insert_failed', 'Could not save the institution.' );
+		}
+
+		$id = count( $GLOBALS['epm_rows'] ) + 1;
+
+		$GLOBALS['epm_rows'][ $id ] = (object) array( 'id' => $id );
+		self::update(
+			$id,
+			$data + array(
+				'airtable_id' => '',
+				'source'      => '',
+			)
+		);
+
+		return $id;
+	}
+
+	public static function update( $id, $data ) {
+		if ( in_array( $data['name'] ?? '', (array) ( $GLOBALS['epm_save_refused'] ?? array() ), true ) ) {
+			return new WP_Error( 'epm_update_failed', 'Could not update the institution.' );
+		}
+
+		$data['programs'] = implode( ',', $data['programs'] );
+		$data['hidden']   = empty( $data['hidden'] ) ? 0 : 1;
+
+		foreach ( $data as $column => $value ) {
+			$GLOBALS['epm_rows'][ $id ]->$column = $value;
+		}
+
+		return true;
+	}
+
+	public static function hide_airtable_records_except( $program, array $keep, $source = 'airtable' ) {
 		$GLOBALS['epm_kept'] = $keep;
-		return 0;
+		$hidden              = 0;
+
+		foreach ( self::get_all( $program ) as $row ) {
+			if ( $source === $row->source && ! $row->hidden && ! in_array( $row->airtable_id, $keep, true ) ) {
+				$row->hidden = 1;
+				++$hidden;
+			}
+		}
+
+		return $hidden;
 	}
 }
 
+$GLOBALS['epm_rows']           = array();
+$GLOBALS['epm_geocoded']       = array();
+$GLOBALS['epm_airtable_reads'] = array();
+$GLOBALS['epm_options']        = array(
+	'epm_airtable_settings' => array(
+		'wpcc' => array(
+			'token'   => 't',
+			'base_id' => 'b',
+		),
+	),
+);
+
 if ( ! function_exists( 'get_option' ) ) {
-	function get_option() { // phpcs:ignore
-		return array(
-			'wpcc' => array(
-				'token'   => 't',
-				'base_id' => 'b',
-			),
-		);
+	function get_option( $name ) { // phpcs:ignore
+		return $GLOBALS['epm_options'][ $name ] ?? false;
 	}
 }
 
