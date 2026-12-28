@@ -4,7 +4,7 @@ Theme URI: https://example.com/wpcredits-theme
 Author: Maciej Pilarski
 Author URI: https://example.com
 Description: A block theme and the front end for the WPCredits Program Manager plugin. Gives the program a landing page built from patterns, a branded login, and a full-width "Mentor Report Card" template that dresses the plugin's own page as a compact, triaged, printable list. Chrome follows the WordPress Education Initiatives site; inside the dashboard the patterns are wp-admin native.
-Version: 1.32.34
+Version: 1.32.35
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
@@ -296,6 +296,11 @@ body .skip-link.screen-reader-text:focus {
    it alone, and the header part is the second (WordPress/WPCredits#289). The part goes flush under
    the bar. */
 .wp-site-blocks > .wpc-header-part {
+	margin-block-start: 0;
+}
+
+/* And so does a notice between the two (inc/notices.php). */
+.wp-site-blocks > .wpcpm-notices {
 	margin-block-start: 0;
 }
 
@@ -1764,11 +1769,12 @@ p.is-style-pill {
    notices below are here for the same reason.
    ========================================================================== */
 
-/* The plugin prints these on `wp_body_open`, so they land above the sticky header and
-   scroll away with the page - which is right for a notice: it is read once, where the
-   header has to stay reachable. Held to the measure and centered, so the text does not
+/* inc/notices.php prints these under the WordPress.org bar on every page, above the sticky
+   header, so they scroll away with the page - which is right for a notice: it is read once,
+   where the header has to stay reachable. Held to the measure and centered, so the text does not
    start at the window edge; the header's row is no longer held to it (1.32.6). */
-.wpcpm-notices__item {
+/* Two classes, because the plugin's own sheet loads after this one on some pages. */
+.wpcpm-notices .wpcpm-notices__item {
 	background: var( --wpc-amber-tint );
 	border-bottom: 1px solid var( --wpc-amber-border );
 	/* The plugin draws a rule down the leading edge for themes that give it no styling
@@ -1780,7 +1786,7 @@ p.is-style-pill {
 }
 
 /* The band spans the window; its text is held to the measure. */
-.wpcpm-notices__item > * {
+.wpcpm-notices .wpcpm-notices__item > * {
 	margin-left: auto;
 	margin-right: auto;
 	max-width: var( --wpc-chrome-maxw );
@@ -1790,11 +1796,11 @@ p.is-style-pill {
 
 /* Two notices - somebody in two audiences - separate with a hairline instead of
    repeating the band's own edge. */
-.wpcpm-notices__item + .wpcpm-notices__item {
+.wpcpm-notices .wpcpm-notices__item + .wpcpm-notices__item {
 	border-top: 1px solid var( --wpc-amber-border );
 }
 
-.wpcpm-notices__item a {
+.wpcpm-notices .wpcpm-notices__item a {
 	color: var( --wpc-brand-dark );
 }
 

@@ -45,6 +45,7 @@ require_once get_theme_file_path( 'inc/guide.php' );
 require_once get_theme_file_path( 'inc/hub.php' );
 require_once get_theme_file_path( 'inc/hub-content.php' );
 require_once get_theme_file_path( 'inc/header.php' );
+require_once get_theme_file_path( 'inc/notices.php' );
 require_once get_theme_file_path( 'inc/get-involved.php' );
 require_once get_theme_file_path( 'inc/site-menu.php' );
 require_once get_theme_file_path( 'inc/faq.php' );
