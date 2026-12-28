@@ -1,0 +1,26 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wpcredits/mentor-impact-section",
+	"title": "Mentor impact section",
+	"category": "theme",
+	"icon": "chart-bar",
+	"description": "One section of the mentor impact page, such as the mentors, the mentoring or the growth of the mentor community, drawn from totals the WPCredits Program Manager counts.",
+	"keywords": [ "mentor", "mentors", "impact", "figures", "chart", "stats" ],
+	"textdomain": "wpcredits-theme",
+	"attributes": {
+		"section": {
+			"type": "string",
+			"default": "mentors"
+		}
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"spacing": {
+			"margin": true
+		}
+	},
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}

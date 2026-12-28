@@ -94,21 +94,26 @@ page( 5, 'students' );
 page( 6, 'mentors' );
 page( 7, 'student-impact' );
 page( 8, 'stats' );
+page( 9, 'mentor-impact' );
 
-ck( 'a visitor is offered Students, Mentors, Institutions and Impact with its two rows, in the bar\'s order',
+ck( 'a visitor is offered Students, Mentors, Institutions and Impact with its three rows, in the bar\'s order',
 	keys(),
-	array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats' ) );
+	array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact' ) );
 
 $GLOBALS['logged_in'] = true;
-ck( 'a signed-in reader, whose bar carries their own links too, is not offered Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats' ) );
+ck( 'a signed-in reader, whose bar carries their own links too, is not offered Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats, mentor-impact' ) );
 $GLOBALS['logged_in'] = false;
+
+unset( $GLOBALS['pages']['mentor-impact'] );
+ck( 'Mentor impact is offered only while its page is published', in_array( 'impact: student-impact, stats', keys(), true ), true );
+page( 9, 'mentor-impact' );
 
 page( 6, 'mentors', 'draft' );
 unset( $GLOBALS['pages']['stats'] );
 WPCPM_Institution_Application::$url = '';
-ck( 'a link is offered only while its page is published: a draft, a page that is not there and a form with no page are left out', keys(), array( 'students', 'impact: student-impact' ) );
+ck( 'a link is offered only while its page is published: a draft, a page that is not there and a form with no page are left out', keys(), array( 'students', 'impact: student-impact, mentor-impact' ) );
 
-unset( $GLOBALS['pages']['student-impact'] );
+unset( $GLOBALS['pages']['student-impact'], $GLOBALS['pages']['mentor-impact'] );
 ck( 'a submenu with no row is left out', keys(), array( 'students' ) );
 
 unset( $GLOBALS['pages']['students'] );
@@ -120,6 +125,7 @@ page( 5, 'students' );
 page( 6, 'mentors' );
 page( 7, 'student-impact' );
 page( 8, 'stats' );
+page( 9, 'mentor-impact' );
 WPCPM_Institution_Application::$url = 'https://site.example/institution-application/';
 
 $blocks = wpcredits_site_menu_blocks();
@@ -133,9 +139,9 @@ ck( 'a page is named by its ID, so core marks the page being viewed and drops on
 		array( 'label' => 'Students', 'className' => 'wpc-nav__site wpc-nav__site--students', 'type' => 'page', 'kind' => 'post-type', 'id' => 5, 'url' => 'https://site.example/students/' ),
 		array( 'label' => 'Institutions', 'className' => 'wpc-nav__site wpc-nav__site--institutions', 'kind' => 'custom', 'url' => 'https://site.example/institution-application/' ),
 	) );
-ck( 'the submenu is Impact, holding its two rows as links, with a place for each in its content',
+ck( 'the submenu is Impact, holding its three rows as links, with a place for each in its content',
 	array( $blocks[3]['attrs']['label'], array_column( array_column( $blocks[3]['innerBlocks'], 'attrs' ), 'label' ), $blocks[3]['innerContent'] ),
-	array( 'Impact', array( 'Student impact', 'The program in numbers' ), array( null, null ) ) );
+	array( 'Impact', array( 'Student impact', 'The program in numbers', 'Mentor impact' ), array( null, null, null ) ) );
 
 $drawn = wpcredits_site_menu_navigation( array( array( 'blockName' => 'core/navigation-link', 'attrs' => array( 'label' => 'Saved' ) ), array( 'blockName' => 'wpcredits/get-involved' ) ) );
 
@@ -146,7 +152,7 @@ ck( 'they go first among the items core draws from the site\'s saved menu, befor
 page( 9, 'faq' );
 ck( 'a visitor is offered FAQ last, after Impact, while a page is published at the path faq',
 	keys(),
-	array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats', 'faq' ) );
+	array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact', 'faq' ) );
 
 $faq_blocks = wpcredits_site_menu_blocks();
 ck( 'the FAQ entry is a link to its page by ID, labeled FAQ, with its own key class',
@@ -154,17 +160,17 @@ ck( 'the FAQ entry is a link to its page by ID, labeled FAQ, with its own key cl
 	array( 'label' => 'FAQ', 'className' => 'wpc-nav__site wpc-nav__site--faq', 'type' => 'page', 'kind' => 'post-type', 'id' => 9, 'url' => 'https://site.example/faq/' ) );
 
 $GLOBALS['logged_in'] = true;
-ck( 'a signed-in reader, whose bar is full, is not offered FAQ, as not Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats' ) );
+ck( 'a signed-in reader, whose bar is full, is not offered FAQ, as not Institutions', keys(), array( 'students', 'mentors', 'impact: student-impact, stats, mentor-impact' ) );
 $GLOBALS['logged_in'] = false;
 
 page( 9, 'faq', 'draft' );
-ck( 'a draft FAQ page is not offered', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats' ) );
+ck( 'a draft FAQ page is not offered', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact' ) );
 
 unset( $GLOBALS['pages']['faq'] );
-ck( 'and with no page at the path faq there is no FAQ link', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats' ) );
+ck( 'and with no page at the path faq there is no FAQ link', keys(), array( 'students', 'mentors', 'institutions', 'impact: student-impact, stats, mentor-impact' ) );
 
 $sheet = (string) file_get_contents( dirname( __DIR__ ) . '/style.css' );
-ck( 'without JavaScript a submenu opens under the pointer and while the focus is in it, so Impact\'s two rows are always reached, at their own height and unclipped',
+ck( 'without JavaScript a submenu opens under the pointer and while the focus is in it, so Impact\'s rows are always reached, at their own height and unclipped',
 	preg_match( '#html:not\( \.wpc-js \) \.wpc-nav \.has-child:hover > \.wp-block-navigation__submenu-container,\s*html:not\( \.wpc-js \) \.wpc-nav \.has-child:focus-within > \.wp-block-navigation__submenu-container \{[^}]*display: flex;[^}]*height: auto;[^}]*overflow: visible;[^}]*visibility: visible;#', $sheet ),
 	1 );
 

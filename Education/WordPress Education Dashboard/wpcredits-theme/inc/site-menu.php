@@ -6,8 +6,8 @@
  * visitor, while the FAQ page is published, inc/faq.php), and then
  * what was there (the Partners link while it is public, Get involved, Log in, or a signed-in reader's
  * own links). Students and Mentors lead
- * to their landing pages, Institutions to the institution application, and Impact opens two rows, the
- * Student impact page and the program in numbers. The forms stay in Get involved.
+ * to their landing pages, Institutions to the institution application, and Impact opens three rows, the
+ * Student impact page, the program in numbers and the Mentor impact page. The forms stay in Get involved.
  *
  * The links are the navigation block's own blocks, put first among its items as it is rendered
  * (`wpcredits_site_menu_navigation()`), so core draws them, the submenu with its button and its keyboard
@@ -81,6 +81,7 @@ function wpcredits_site_menu_entries() {
 	$impact = array(
 		'student-impact' => __( 'Student impact', 'wpcredits-theme' ),
 		'stats'          => __( 'The program in numbers', 'wpcredits-theme' ),
+		'mentor-impact'  => __( 'Mentor impact', 'wpcredits-theme' ),
 	);
 
 	foreach ( $impact as $path => $label ) {

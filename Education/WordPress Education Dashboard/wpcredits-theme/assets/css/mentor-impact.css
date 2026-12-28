@@ -1,0 +1,22 @@
+/*
+ * Mentor impact section styles: the two things the stats page's sheet (stats.css) does not have.
+ *
+ * Every section of the mentor impact page is printed in the stats page's own scope and markup, so
+ * that sheet dresses the cards, the chart's frame and the chips as they are. This one is loaded after
+ * it and reads its custom properties: it names no color, no shadow and no corner of its own.
+ */
+
+/* Section blocks placed one after another on a page: a block stands 32px from the block before it,
+   the stats page's own gap between two groups. Not above the updated line, which keeps the margin
+   that sheet gives it. Over the block layout's own gap rule (`:root :where( .is-layout-flow ) > *`). */
+.wpc-mentor-impact-block + .wpc-mentor-impact-block:not( .wpc-mentor-impact-block--updated ) {
+	margin-block-start: 32px;
+}
+
+/* The number of mentors in a contribution area's chip, after the area's name. */
+.wpc-stats .skill .wpc-mentor-impact__n {
+	color: var( --wpct-ink );
+	font-family: var( --wpct-sans );
+	font-weight: 600;
+	margin-inline-start: 6px;
+}

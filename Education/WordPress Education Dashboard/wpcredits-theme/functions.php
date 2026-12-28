@@ -50,6 +50,7 @@ require_once get_theme_file_path( 'inc/get-involved.php' );
 require_once get_theme_file_path( 'inc/site-menu.php' );
 require_once get_theme_file_path( 'inc/faq.php' );
 require_once get_theme_file_path( 'inc/stats.php' );
+require_once get_theme_file_path( 'inc/mentor-impact.php' );
 require_once get_theme_file_path( 'inc/partners.php' );
 require_once get_theme_file_path( 'inc/migrate-1-32-0.php' );
 require_once get_theme_file_path( 'inc/migrate-1-32-1.php' );
@@ -129,6 +130,7 @@ function wpcredits_register_blocks() {
 	register_block_type( get_theme_file_path( 'blocks/guide-toc' ) );
 	register_block_type( get_theme_file_path( 'blocks/program-stat' ) );
 	register_block_type( get_theme_file_path( 'blocks/stats-section' ) );
+	register_block_type( get_theme_file_path( 'blocks/mentor-impact-section' ) );
 	register_block_type( get_theme_file_path( 'blocks/program-index' ), array( 'skip_inner_blocks' => true ) );
 	register_block_type( get_theme_file_path( 'blocks/pathway' ) );
 	register_block_type( get_theme_file_path( 'blocks/sign-in' ) );

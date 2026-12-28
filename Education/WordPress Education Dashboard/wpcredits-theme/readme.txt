@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.35
+Stable tag: 1.32.36
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -225,6 +225,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.36 =
+
+* A new pattern, Mentor impact page, for a public page at the path mentor-impact. The page shows the mentors' totals from the site's own records: active mentors, the countries they mentor from and the languages they mentor in, students mentored, graduates, how the mentor community has grown, and the contribution areas at least five mentors name. Nobody is named on it.
+* The figures come from WPCredits Program Manager 1.123.127 or later. Without them the page draws no figure. When the WPCredits Program Manager cannot read its records, an Administrator reads a line that says so.
+* The header's Impact menu gets a third row, Mentor impact, once that page is published.
 
 = 1.32.35 =
 
