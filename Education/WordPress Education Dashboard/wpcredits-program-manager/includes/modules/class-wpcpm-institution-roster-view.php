@@ -776,11 +776,24 @@ class WPCPM_Institution_Roster_View {
 			? '<a href="' . esc_url( add_query_arg( self::ARG_STUDENT, $user_id, $here ) ) . '">' . esc_html( $name ) . '</a>'
 			: esc_html( $name );
 
-		// The closed row's second piece: the dates and the mentor's name, as today's preview line holds them.
+		// The closed row's second piece: the dates and the mentor's name, as today's preview line holds them, then the
+		// team and the hours, so nobody has to open each row to compare them (WordPress/WPCredits#335). Both are the
+		// opened row's own cells, already escaped, and only where the columns permit them. A count is named, since "40
+		// of 150" says nothing by itself; the words for an empty Hours cell already say what they are about.
+		$team  = isset( $columns['reports|Main Contribution Team'] ) ? $cells['reports|Main Contribution Team'][0] : '';
+		$hours = isset( $columns['reports|Hours'] ) ? $cells['reports|Hours'] : array( '', '' );
+
+		if ( '' !== $hours[0] && 'empty' !== $hours[1] ) {
+			/* translators: %s: a student's hours, e.g. "40 of 150" or "12 h". */
+			$hours[0] = sprintf( esc_html__( 'Hours: %s', 'wpcredits-program-manager' ), $hours[0] );
+		}
+
 		$second = array_filter(
 			array(
 				self::dates_line( (string) $values['start'], (string) $values['end'] ),
 				'' !== self::mentor_name_of( $row ) ? esc_html( self::mentor_name_of( $row ) ) : '',
+				$team,
+				$hours[0],
 			),
 			static function ( $piece ) {
 				return '' !== $piece;
