@@ -66,7 +66,7 @@ $growth = wpcredits_mentor_impact_section_html( 'growth', $impact );
 // it finds nothing: the legend says Joined.
 ck( 'growth: the stats chart\'s frame, a canvas of its own, a legend of two that never uses the feed\'s word for joining', array( 0 === strpos( $growth, '<div class="chart-container"><h3>How the mentor community has grown</h3>' ), substr_count( $growth, '<canvas class="wpc-mentor-growth" role="img" aria-label="' ), substr_count( $growth, '<i class="is-joined"></i>Joined' ), substr_count( $growth, '<i class="is-line is-cumulative"></i>Cumulative' ), stripos( $growth, 'activ' . 'ated' ), strpos( $growth, 'wpct-growth' ) ), array( true, 1, 1, 1, false, false ) );
 // The stats chart's table (inc/stats.php), with this chart's two series: what the canvas draws, as text.
-$fold = '<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Figures as a table" tabindex="0"><table><caption class="screen-reader-text">Today&#039;s active mentors by the month they joined</caption>'
+$fold = '<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Today&#039;s active mentors by the month they joined" tabindex="0"><table><caption class="screen-reader-text">Today&#039;s active mentors by the month they joined</caption>'
 	. '<thead><tr><th scope="col">Month</th><th scope="col">Joined</th><th scope="col">Cumulative</th></tr></thead>'
 	. '<tbody><tr><th scope="row"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td>7</td><td>109</td></tr><tr><th scope="row"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td>4</td><td>113</td></tr><tr><th scope="row"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td>6</td><td>119</td></tr></tbody></table></div></details>';
 ck( 'growth: the figures as a table, folded under the canvas and closing the card', array( preg_match( '#<details.*</details>#s', $growth, $found ) ? $found[0] : '', substr_count( $growth, '</canvas></div><details class="chart-figures">' ), substr( $growth, -16 ) ), array( $fold, 1, '</details></div>' ) );
@@ -90,7 +90,7 @@ ck( 'a key that is no section', wpcredits_mentor_impact_section_html( 'hours', $
 $GLOBALS['marked'] = true;
 // The growth section: its heading, its line, the legend's two, the canvas's description, and the table's
 // summary, caption, three headings and three months, each in its two forms.
-ck( 'every visible word is translatable: the labels, the cards, the chart\'s words, its description, its table and the name of the table\'s frame, the Administrator\'s line', array( array_map( static function ( $section ) use ( $impact ) { return substr_count( wpcredits_mentor_impact_section_html( $section, $impact ), '[' ); }, array( 'mentors', 'mentoring', 'growth', 'teams' ) ), wpcredits_mentor_impact_why_not_drawn( array( 'source' => 'unavailable' ), true ) ), array( array( 4, 4, 17, 2 ), '[Mentor impact figures are not drawn: the WPCredits Program Manager could not read the record just now.]' ) );
+ck( 'every visible word is translatable: the labels, the cards, the chart\'s words, its description, its table and the name of the table\'s frame, which is the chart\'s own description, the Administrator\'s line', array( array_map( static function ( $section ) use ( $impact ) { return substr_count( wpcredits_mentor_impact_section_html( $section, $impact ), '[' ); }, array( 'mentors', 'mentoring', 'growth', 'teams' ) ), substr_count( wpcredits_mentor_impact_section_html( 'growth', $impact ), '[Figures as a table]' ), wpcredits_mentor_impact_why_not_drawn( array( 'source' => 'unavailable' ), true ) ), array( array( 4, 4, 17, 2 ), 1, '[Mentor impact figures are not drawn: the WPCredits Program Manager could not read the record just now.]' ) );
 $GLOBALS['marked'] = false;
 
 /* ---- the chart's data ---- */
@@ -167,7 +167,9 @@ ck( 'the theme registers the block, after the stats block', substr_count( (strin
 /* ---- the sheet and the script ---- */
 
 $GLOBALS['impact_answer'] = $impact;
-foreach ( array( 'updated' => array(), 'mentors' => array(), 'mentoring' => array(), 'growth' => array( 'wpcredits-mentor-impact' ), 'teams' => array() ) as $section => $wanted ) {
+// The growth chart prints the table under it, so it also asks for the table's own script, which the
+// stats page registers (inc/stats.php).
+foreach ( array( 'updated' => array(), 'mentors' => array(), 'mentoring' => array(), 'growth' => array( 'wpcredits-mentor-impact', 'wpcredits-stats-figures' ), 'teams' => array() ) as $section => $wanted ) {
 	$GLOBALS['enqueued'] = array();
 	$GLOBALS['scripts']  = array();
 	render( array( 'section' => $section ) );

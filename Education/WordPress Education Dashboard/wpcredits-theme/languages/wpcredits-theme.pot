@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T20:30:55+00:00\n"
+"POT-Creation-Date: 2026-12-28T21:52:02+00:00\n"
 "Project-Id-Version: WPCredits 1.32.37\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
@@ -284,7 +284,7 @@ msgstr ""
 #: blocks/sign-in/render.php:65
 #: inc/hub-content.php:359
 #: inc/site-menu.php:49
-#: inc/stats.php:736
+#: inc/stats.php:764
 #: patterns/audiences.php:20
 msgid "Students"
 msgstr ""
@@ -1340,81 +1340,81 @@ msgstr ""
 msgid "Code is poetry."
 msgstr ""
 
-#: inc/mentor-impact.php:190
+#: inc/mentor-impact.php:192
 msgid "Mentor impact figures are not drawn: the WPCredits Program Manager could not read the record just now."
 msgstr ""
 
-#: inc/mentor-impact.php:194
+#: inc/mentor-impact.php:196
 msgid "Mentor impact figures are not drawn: the WPCredits Program Manager answered figures this theme cannot read."
 msgstr ""
 
-#: inc/mentor-impact.php:237
-#: inc/mentor-impact.php:318
-#: inc/mentor-impact.php:326
-#: inc/stats.php:411
-#: inc/stats.php:540
-#: inc/stats.php:549
+#: inc/mentor-impact.php:239
+#: inc/mentor-impact.php:320
+#: inc/mentor-impact.php:328
+#: inc/stats.php:429
+#: inc/stats.php:558
+#: inc/stats.php:567
 msgid "Joined"
 msgstr ""
 
-#: inc/mentor-impact.php:238
-#: inc/mentor-impact.php:319
-#: inc/mentor-impact.php:327
+#: inc/mentor-impact.php:240
+#: inc/mentor-impact.php:321
+#: inc/mentor-impact.php:329
 msgid "Cumulative"
 msgstr ""
 
-#: inc/mentor-impact.php:281
+#: inc/mentor-impact.php:283
 #: blocks/mentor-impact-section/index.js:29
 msgid "The mentors"
 msgstr ""
 
-#: inc/mentor-impact.php:283
+#: inc/mentor-impact.php:285
 msgid "Active mentors"
 msgstr ""
 
-#: inc/mentor-impact.php:284
+#: inc/mentor-impact.php:286
 msgid "Countries they mentor from"
 msgstr ""
 
-#: inc/mentor-impact.php:285
+#: inc/mentor-impact.php:287
 msgid "Languages they mentor in"
 msgstr ""
 
-#: inc/mentor-impact.php:296
+#: inc/mentor-impact.php:298
 #: blocks/mentor-impact-section/index.js:30
 msgid "The mentoring"
 msgstr ""
 
-#: inc/mentor-impact.php:298
+#: inc/mentor-impact.php:300
 msgid "Students mentored to date"
 msgstr ""
 
-#: inc/mentor-impact.php:299
+#: inc/mentor-impact.php:301
 msgid "Students with a mentor now"
 msgstr ""
 
-#: inc/mentor-impact.php:300
+#: inc/mentor-impact.php:302
 msgid "Graduates who had a mentor"
 msgstr ""
 
-#: inc/mentor-impact.php:315
+#: inc/mentor-impact.php:317
 msgid "How the mentor community has grown"
 msgstr ""
 
-#: inc/mentor-impact.php:316
-#: inc/mentor-impact.php:323
+#: inc/mentor-impact.php:318
+#: inc/mentor-impact.php:325
 msgid "Today's active mentors by the month they joined"
 msgstr ""
 
-#: inc/mentor-impact.php:321
+#: inc/mentor-impact.php:323
 msgid "Bar chart of today's active mentors by the month they joined, with a line for the running total."
 msgstr ""
 
-#: inc/mentor-impact.php:357
+#: inc/mentor-impact.php:359
 msgid "Contribution areas mentors cover"
 msgstr ""
 
-#: inc/mentor-impact.php:359
+#: inc/mentor-impact.php:361
 msgid "The areas of the WordPress project that at least five mentors name, with the number of mentors for each."
 msgstr ""
 
@@ -1816,226 +1816,225 @@ msgstr ""
 msgid "FAQ"
 msgstr ""
 
-#: inc/stats.php:159
+#: inc/stats.php:177
 msgid "Program figures are not drawn: the WPCredits Program Manager could not read the record just now."
 msgstr ""
 
-#: inc/stats.php:163
+#: inc/stats.php:181
 msgid "Program figures are not drawn: the WPCredits Program Manager answered figures this theme cannot read."
 msgstr ""
 
-#: inc/stats.php:386
+#: inc/stats.php:404
 msgctxt "the title of a chart's axis: a count for each month"
 msgid "per month"
 msgstr ""
 
-#: inc/stats.php:387
+#: inc/stats.php:405
 msgctxt "the title of a chart's axis: the running total"
 msgid "cumulative"
 msgstr ""
 
-#: inc/stats.php:412
-#: inc/stats.php:541
-#: inc/stats.php:550
+#: inc/stats.php:430
+#: inc/stats.php:559
+#: inc/stats.php:568
 msgid "Graduated"
 msgstr ""
 
-#: inc/stats.php:413
-#: inc/stats.php:542
-#: inc/stats.php:551
+#: inc/stats.php:431
+#: inc/stats.php:560
+#: inc/stats.php:569
 msgid "Cumulative joined"
 msgstr ""
 
 #. translators: %s: the date the figures were counted.
-#: inc/stats.php:484
+#: inc/stats.php:502
 #, php-format
 msgid "Figures last updated on %s."
 msgstr ""
 
-#: inc/stats.php:520
+#: inc/stats.php:538
 msgid "Scale & momentum"
 msgstr ""
 
-#: inc/stats.php:522
+#: inc/stats.php:540
 msgid "Students currently in the program"
 msgstr ""
 
-#: inc/stats.php:523
+#: inc/stats.php:541
 msgid "Students who have joined to date"
 msgstr ""
 
-#: inc/stats.php:524
+#: inc/stats.php:542
 msgid "Countries"
 msgstr ""
 
-#: inc/stats.php:537
+#: inc/stats.php:555
 msgid "How the program is growing"
 msgstr ""
 
-#: inc/stats.php:538
-#: inc/stats.php:546
+#: inc/stats.php:556
+#: inc/stats.php:564
 msgid "Students joining and graduating, month by month"
 msgstr ""
 
-#: inc/stats.php:544
+#: inc/stats.php:562
 msgid "Bar chart of students joining and graduating each month, with a line for everyone who has joined to date."
 msgstr ""
 
-#: inc/stats.php:592
+#: inc/stats.php:614
 msgid "Month"
 msgstr ""
 
-#: inc/stats.php:628
-#: inc/stats.php:629
+#: inc/stats.php:656
 msgid "Figures as a table"
 msgstr ""
 
 #. translators: a month and its year in a chart's table on a narrow screen, as PHP's date() writes them: "M Y" is "Oct 2026".
-#: inc/stats.php:653
+#: inc/stats.php:681
 msgid "M Y"
 msgstr ""
 
 #. translators: a month and its year in a chart's table, as PHP's date() writes them: "F Y" is "October 2026".
-#: inc/stats.php:657
+#: inc/stats.php:685
 msgid "F Y"
 msgstr ""
 
-#: inc/stats.php:666
+#: inc/stats.php:694
 msgid "Where our partners are"
 msgstr ""
 
-#: inc/stats.php:667
+#: inc/stats.php:695
 msgid "Partner institutions around the world"
 msgstr ""
 
 #. translators: %s: how many students of a field of study have graduated.
-#: inc/stats.php:726
+#: inc/stats.php:754
 #, php-format
 msgid "%s graduated"
 msgstr ""
 
-#: inc/stats.php:733
+#: inc/stats.php:761
 msgid "Who's joining us"
 msgstr ""
 
-#: inc/stats.php:734
+#: inc/stats.php:762
 msgid "The academic backgrounds students bring"
 msgstr ""
 
 #. translators: %s: how many schools have been in the program long enough to return.
-#: inc/stats.php:756
+#: inc/stats.php:784
 #, php-format
 msgid "of the %s school with us long enough to return"
 msgid_plural "of the %s schools with us long enough to return"
 msgstr[0] ""
 msgstr[1] ""
 
-#: inc/stats.php:760
+#: inc/stats.php:788
 msgid "Outcomes & quality"
 msgstr ""
 
-#: inc/stats.php:762
+#: inc/stats.php:790
 msgid "Graduated from the program"
 msgstr ""
 
-#: inc/stats.php:763
+#: inc/stats.php:791
 msgid "Graduates to date"
 msgstr ""
 
-#: inc/stats.php:764
+#: inc/stats.php:792
 msgid "How impactful graduates rate their contributions"
 msgstr ""
 
-#: inc/stats.php:765
+#: inc/stats.php:793
 msgid "Graduates who would recommend the program"
 msgstr ""
 
-#: inc/stats.php:766
+#: inc/stats.php:794
 msgid "Graduates who plan to keep contributing to WordPress"
 msgstr ""
 
-#: inc/stats.php:767
+#: inc/stats.php:795
 msgid "Schools that have run more than one cohort"
 msgstr ""
 
-#: inc/stats.php:778
+#: inc/stats.php:806
 #: blocks/stats-section/index.js:34
 msgid "What students produce"
 msgstr ""
 
-#: inc/stats.php:780
+#: inc/stats.php:808
 msgid "First contributions made"
 msgstr ""
 
-#: inc/stats.php:781
+#: inc/stats.php:809
 msgid "WordPress sites created"
 msgstr ""
 
-#: inc/stats.php:782
+#: inc/stats.php:810
 msgid "WordPress teams contributed to"
 msgstr ""
 
-#: inc/stats.php:796
+#: inc/stats.php:824
 msgid "Skills unlocked"
 msgstr ""
 
-#: inc/stats.php:798
+#: inc/stats.php:826
 msgid "Technical and transferable skills students build through real open-source work."
 msgstr ""
 
-#: inc/stats.php:800
+#: inc/stats.php:828
 msgid "Technical"
 msgstr ""
 
-#: inc/stats.php:803
+#: inc/stats.php:831
 msgid "Website building & customization"
 msgstr ""
 
-#: inc/stats.php:804
+#: inc/stats.php:832
 msgid "Localization & translation"
 msgstr ""
 
-#: inc/stats.php:805
+#: inc/stats.php:833
 msgid "Design & visual media"
 msgstr ""
 
-#: inc/stats.php:806
+#: inc/stats.php:834
 msgid "Content & documentation"
 msgstr ""
 
-#: inc/stats.php:807
+#: inc/stats.php:835
 msgid "Quality, testing & accessibility"
 msgstr ""
 
-#: inc/stats.php:811
+#: inc/stats.php:839
 msgid "Transferable"
 msgstr ""
 
-#: inc/stats.php:814
+#: inc/stats.php:842
 msgid "Open-source collaboration, tools & workflow"
 msgstr ""
 
-#: inc/stats.php:815
+#: inc/stats.php:843
 msgid "Professional communication"
 msgstr ""
 
-#: inc/stats.php:816
+#: inc/stats.php:844
 msgid "Project & time management"
 msgstr ""
 
-#: inc/stats.php:817
+#: inc/stats.php:845
 msgid "Giving & receiving feedback"
 msgstr ""
 
-#: inc/stats.php:818
+#: inc/stats.php:846
 msgid "Public speaking & community participation"
 msgstr ""
 
-#: inc/stats.php:858
+#: inc/stats.php:886
 msgid "What students say"
 msgstr ""
 
-#: inc/stats.php:859
+#: inc/stats.php:887
 msgid "In students’ own words, shared with their consent."
 msgstr ""
 

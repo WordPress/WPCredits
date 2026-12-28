@@ -68,11 +68,13 @@ add_action( 'after_setup_theme', 'wpcredits_mentor_impact_editor_style', 15 );
  *
  * @param string $section One of WPCREDITS_MENTOR_IMPACT_SECTIONS. Every section takes the stats page's
  *                        stylesheet and this page's own; the growth chart takes the script, which
- *                        brings Chart.js.
+ *                        brings Chart.js, and the script of the table under it, which the stats page
+ *                        registers (inc/stats.php).
  */
 function wpcredits_mentor_impact_enqueue( string $section ): void {
 	if ( 'growth' === $section ) {
 		wp_enqueue_script( 'wpcredits-mentor-impact' );
+		wp_enqueue_script( 'wpcredits-stats-figures' );
 	}
 
 	wp_enqueue_style( 'wpcredits-stats' );

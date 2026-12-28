@@ -230,13 +230,13 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 
 * The growth chart of WordPress Credits in numbers and the growth chart of the Mentor impact page now also give their monthly figures as a table. The table is folded under the chart, behind a row named Figures as a table. The row opens with the keyboard and without a script, and a screen reader reads the months and the counts that the chart could not say.
 * On a phone the table shows each month in its short form, so every row is one line. Where a screen has no room even for that, the table moves sideways inside its card. A screen reader still reads the month's full name.
-* The keyboard reaches the table's frame in every browser, Safari included, so a table wider than its card can be moved without a pointer. A screen reader says the frame's name.
+* Where the table is wider than its card, the keyboard reaches the table's frame in every browser, Safari included, so the table can be moved without a pointer. Where the whole table fits, a small script takes the frame out of the keyboard's way. With scripts turned off, or in a browser too old for that script, the frame stays a stop of the keyboard at every width. While the table is folded, the keyboard passes the frame by, with or without scripts. A screen reader names the frame after its chart.
 * In both growth charts the line is drawn over the bars.
 * The names of the series and the titles of the axes in both growth charts can now be translated.
 * The editor draws the sections of both pages as the site does. The chart itself is not drawn in the editor.
 * The Mentor impact page pattern puts its two buttons in the hero, under the line that says nobody is named. A page already made from the pattern keeps its own content.
 * The theme ships its translations into German and British English for the first time, taken from translate.wordpress.org. WordPress uses them wherever a page is shown in one of those languages. On the site, whose own language is English, they show once the WPCredits Program Manager carries the same language.
-* For developers: `wpcredits_stats_figures_html()` checks its own lists. With a month that is no text, or a series that has not one count for each month, it prints no table.
+* For developers: `wpcredits_stats_figures_html()` checks its own lists. It prints no table with no series, with a series that is not a name and a list of counts, with a month that is no text, with months that are not a plain list, or with a series that has not one count for each month.
 
 = 1.32.36 =
 

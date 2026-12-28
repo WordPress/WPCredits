@@ -355,7 +355,7 @@ $grown = wpcredits_stats_section_html( 'growth', $stats );
 ck(
 	'growth: the figures as a table: folded, in a frame of its own that the keyboard reaches and a screen reader names, a caption, a column a series, a row a month in words, with a short form for a phone that a screen reader is not read',
 	preg_match( '#<details.*</details>#s', $grown, $fold ) ? $fold[0] : '',
-	'<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Figures as a table" tabindex="0"><table><caption class="screen-reader-text">Students joining and graduating, month by month</caption>'
+	'<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Students joining and graduating, month by month" tabindex="0"><table><caption class="screen-reader-text">Students joining and graduating, month by month</caption>'
 		. '<thead><tr><th scope="col">Month</th><th scope="col">Joined</th><th scope="col">Graduated</th><th scope="col">Cumulative joined</th></tr></thead>'
 		. '<tbody><tr><th scope="row"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td>2</td><td>0</td><td>2</td></tr><tr><th scope="row"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td>6</td><td>1</td><td>8</td></tr><tr><th scope="row"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td>1</td><td>0</td><td>9</td></tr></tbody></table></div></details>'
 );
@@ -380,6 +380,31 @@ ck(
 	array( '', '', '', '', '', '', '' )
 );
 ck( 'lists that match print the table, a row a month', substr_count( $table_of( array( '2026-10', '2026-11' ), array( 4, 5 ) ), '<tr><th scope="row">' ), 2 );
+// The series themselves are checked too, and a PHP warning counts as a fault here: a table is printed
+// from whole series only. Each is a pair, a name that is text and a list of counts, and there is at
+// least one. The months are a plain list, numbered from zero as the counts are, so a count can never
+// be printed beside a month it does not belong to.
+$table_with = static function ( array $months, array $series ) {
+	set_error_handler(
+		static function ( $level, $message ) {
+			throw new ErrorException( $message, 0, $level );
+		}
+	);
+	try {
+		return wpcredits_stats_figures_html( 'A caption', $months, $series );
+	} catch ( Throwable $thrown ) {
+		return get_class( $thrown );
+	} finally {
+		restore_error_handler();
+	}
+};
+ck(
+	'a table with no whole series is not printed, and nothing is warned of: no series at all, a series with no counts, a series that is no pair, a series whose name is no text',
+	array( $table_with( array( '2026-10' ), array() ), $table_with( array( '2026-10' ), array( array( 'Joined' ) ) ), $table_with( array( '2026-10' ), array( new stdClass() ) ), $table_with( array( '2026-10' ), array( array( 7, array( 4 ) ) ) ) ),
+	array( '', '', '', '' )
+);
+ck( 'months that are no plain list print no table: a month under a key the counts do not have', $table_with( array( 2 => '2026-10' ), array( array( 'Joined', array( 4 ) ) ) ), '' );
+ck( 'whole series and a plain list of months still print the table, with nothing warned of', substr_count( $table_with( array( '2026-10', '2026-11' ), array( array( 'Joined', array( 4, 5 ) ), array( 'Graduated', array( 0, 1 ) ) ) ), '<td>' ), 4 );
 $zones = array();
 foreach ( array( 'Pacific/Kiritimati', 'Pacific/Pago_Pago' ) as $zone ) {
 	$GLOBALS['opts']['timezone'] = $zone;
@@ -401,7 +426,7 @@ ck( 'what is no month of a chart is not given a month\'s name', function_exists(
 $GLOBALS['marked'] = true;
 $bracketed         = wpcredits_stats_section_html( 'growth', $stats );
 $GLOBALS['marked'] = false;
-ck( 'every word of the table is looked up as a translation: the summary, the frame\'s name, the caption, the headings, each month and its short form', array( substr_count( $bracketed, '<summary>[Figures as a table]</summary>' ), substr_count( $bracketed, ' aria-label="[Figures as a table]" ' ), substr_count( $bracketed, '<caption class="screen-reader-text">[Students joining and graduating, month by month]</caption>' ), substr_count( $bracketed, '<th scope="col">[' ), substr_count( $bracketed, '<span class="chart-figures-month">[' ), substr_count( $bracketed, '<span class="chart-figures-month-short" aria-hidden="true">[' ) ), array( 1, 1, 1, 4, 3, 3 ) );
+ck( 'every word of the table is looked up as a translation: the summary, the frame\'s name, which is the chart\'s own caption and not the fold\'s words again, the caption, the headings, each month and its short form', array( substr_count( $bracketed, '<summary>[Figures as a table]</summary>' ), substr_count( $bracketed, ' aria-label="[Students joining and graduating, month by month]" ' ), substr_count( $bracketed, '<caption class="screen-reader-text">[Students joining and graduating, month by month]</caption>' ), substr_count( $bracketed, '<th scope="col">[' ), substr_count( $bracketed, '<span class="chart-figures-month">[' ), substr_count( $bracketed, '<span class="chart-figures-month-short" aria-hidden="true">[' ), substr_count( $bracketed, '[Figures as a table]' ) ), array( 1, 1, 1, 4, 3, 3, 1 ) );
 $GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/y' );
 ck( 'a language writes a month its own way, in both forms', substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row"><span class="chart-figures-month">10/2026</span><span class="chart-figures-month-short" aria-hidden="true">10/26</span></th>' ), 1 );
 $GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/Y' );
@@ -435,7 +460,8 @@ ck( 'a name that spells an entity stays as it is written', array( strpos( $raw, 
 $GLOBALS['stats_answer'] = $bare;
 ck( 'no months: no data attribute', strpos( render( array( 'section' => 'growth' ) ), 'data-growth' ), false );
 $GLOBALS['stats_answer'] = $stats;
-foreach ( array( 'growth' => array( 'wpcredits-stats' ), 'map' => array( 'wpcredits-stats' ), 'scale' => array() ) as $section => $wanted ) {
+// The growth chart prints the table under it, so it also asks for the table's own script.
+foreach ( array( 'growth' => array( 'wpcredits-stats', 'wpcredits-stats-figures' ), 'map' => array( 'wpcredits-stats' ), 'scale' => array() ) as $section => $wanted ) {
 	$GLOBALS['scripts'] = array();
 	render( array( 'section' => $section ) );
 	ck( $section . ': the scripts it asks for', array_keys( $GLOBALS['scripts'] ), $wanted );
@@ -523,6 +549,15 @@ ck(
 	$says( $rule( $plain, '.wpc-stats .chart-figures-scroll:focus-visible' ), array( 'outline', 'outline-offset' ) ),
 	array( 'outline' => '2px solid var( --wpct-brand )', 'outline-offset' => '2px' )
 );
+// While the table is folded its frame is out of the keyboard's way. Safari 16 let the keyboard stop on a
+// frame inside a folded details element, where nothing shows (WebKit bug 260523). The frame is hidden
+// by visibility, and the table inside it is not, on purpose: display none would also hide the table's
+// words from the browser's page search, which finds a folded table and opens it.
+ck(
+	'while the table is folded its frame is no stop of the keyboard, and the table\'s words stay findable',
+	array( $says( $rule( $plain, '.wpc-stats .chart-figures:not([open]) .chart-figures-scroll' ), array( 'visibility', 'display' ) ), $says( $rule( $plain, '.wpc-stats .chart-figures:not([open]) .chart-figures-scroll > table' ), array( 'visibility' ) ) ),
+	array( array( 'visibility' => 'hidden', 'display' => null ), array( 'visibility' => 'visible' ) )
+);
 // Above a phone the columns are of one width, so the counts stand in a regular grid across the card and
 // not at its far end; a word too long for its column is broken there, never written over the next one.
 ck(
@@ -550,15 +585,17 @@ ck(
 // phone the short one is seen, and the full name is kept off the screen in a box of one pixel, where a
 // screen reader still finds it: the short form itself is never read out (aria-hidden, inc/stats.php).
 ck(
-	'a month\'s short form is shown on a phone only, whole on one line, where the full name is kept for a screen reader',
+	'a month\'s short form is shown on a phone only, where the full name is kept for a screen reader, and a row\'s heading keeps to one line there, whichever form the month has',
 	array(
 		$says( $rule( $plain, '.wpc-stats .chart-figures-month-short' ), array( 'display' ) ),
-		$says( $rule( $phone, '.wpc-stats .chart-figures-month-short' ), array( 'display', 'white-space' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures-month-short' ), array( 'display' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures tbody th' ), array( 'white-space' ) ),
 		$says( $rule( $phone, '.wpc-stats .chart-figures-month' ), array( 'block-size', 'clip-path', 'display', 'inline-size', 'overflow', 'position', 'white-space' ) ),
 	),
 	array(
 		array( 'display' => 'none' ),
-		array( 'display' => 'inline', 'white-space' => 'nowrap' ),
+		array( 'display' => 'inline' ),
+		array( 'white-space' => 'nowrap' ),
 		array( 'block-size' => '1px', 'clip-path' => 'inset( 50% )', 'display' => null, 'inline-size' => '1px', 'overflow' => 'hidden', 'position' => 'absolute', 'white-space' => 'nowrap' ),
 	)
 );
@@ -595,13 +632,14 @@ ck( 'the sheet is registered after the hub\'s', $GLOBALS['styles']['wpcredits-st
 ck( 'the theme\'s own file at the theme\'s version, registered on init', array( $GLOBALS['styles']['wpcredits-stats'][0], $GLOBALS['styles']['wpcredits-stats'][2], in_array( 'wpcredits_stats_register_style', array_column( $GLOBALS['hooks']['init'], 0 ), true ) ), array( get_theme_file_uri( 'assets/css/stats.css' ), WPCREDITS_VERSION, true ) );
 $theme_uri = get_theme_file_uri( '' );
 ck(
-	'the libraries bundled, at their own versions, in the footer; the page\'s script after both of them, in the footer and deferred',
+	'the libraries bundled, at their own versions, in the footer; the page\'s script after both of them, in the footer and deferred; the table\'s own script after nothing, in the footer and deferred',
 	array( $GLOBALS['registered_scripts'] ?? null, $GLOBALS['styles']['wpcredits-stats-leaflet'] ?? null ),
 	array(
 		array(
 			'wpcredits-stats-chart'   => array( $theme_uri . 'assets/lib/chart.umd.min.js', array(), '4.4.1', true ),
 			'wpcredits-stats-leaflet' => array( $theme_uri . 'assets/lib/leaflet/leaflet.js', array(), '1.9.4', true ),
 			'wpcredits-stats'         => array( $theme_uri . 'assets/js/stats.js', array( 'wpcredits-stats-chart', 'wpcredits-stats-leaflet' ), WPCREDITS_VERSION, array( 'strategy' => 'defer', 'in_footer' => true ) ),
+			'wpcredits-stats-figures' => array( $theme_uri . 'assets/js/stats-figures.js', array(), WPCREDITS_VERSION, array( 'strategy' => 'defer', 'in_footer' => true ) ),
 		),
 		array( $theme_uri . 'assets/lib/leaflet/leaflet.css', array(), '1.9.4' ),
 	)

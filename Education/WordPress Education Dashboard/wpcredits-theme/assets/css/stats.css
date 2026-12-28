@@ -256,11 +256,25 @@
 	overflow-x: auto;
 }
 
-/* The frame is a stop of the keyboard, in every browser (inc/stats.php): the ring around it is the
-   theme's one (style.css, DESIGN.md). */
+/* The frame is a stop of the keyboard, in every browser (inc/stats.php), where the table is wider than
+   it; where the whole table fits, the table's script takes the stop away (assets/js/stats-figures.js),
+   so no ring is drawn around a table that cannot move. The ring is the theme's one (style.css,
+   DESIGN.md). */
 .wpc-stats .chart-figures-scroll:focus-visible {
 	outline: 2px solid var( --wpct-brand );
 	outline-offset: 2px;
+}
+
+/* While the table is folded its frame is out of the keyboard's way: Safari 16 stopped on a frame inside
+   a folded details element, where nothing shows (WebKit bug 260523). Visibility does it, and the table
+   inside the frame is left as it is on purpose: display none would also hide the table's words from
+   the browser's page search, which finds a folded table and opens it. */
+.wpc-stats .chart-figures:not([open]) .chart-figures-scroll {
+	visibility: hidden;
+}
+
+.wpc-stats .chart-figures:not([open]) .chart-figures-scroll > table {
+	visibility: visible;
 }
 
 /* The table: rows on hairlines, as the page's lists are. Its columns are of one width, so the counts
@@ -323,9 +337,10 @@
 /* A phone: columns of one width would leave a month no room, so each column is as wide as its words and
    the month takes the room the counts leave. The columns stand 8px apart and the headings are 12px. A
    long month would still go to a second line beside three counts, and the rows would be of two heights,
-   so the month's short form is shown, whole on one line: where even that has no room, the table moves
-   sideways in its frame and the month is not broken at its space. Its full name is kept off the screen
-   in a box of one pixel, where a screen reader still finds it. */
+   so the month's short form is shown, and a row's heading keeps to one line whichever form its month
+   has (May has one form only): where even that has no room, the table moves sideways in its frame and
+   the month is not broken at its space. The full name is kept off the screen in a box of one pixel,
+   where a screen reader still finds it. */
 @media ( max-width: 600px ) {
 	.wpc-stats .chart-figures table {
 		table-layout: auto;
@@ -348,6 +363,10 @@
 		font-size: 12px;
 	}
 
+	.wpc-stats .chart-figures tbody th {
+		white-space: nowrap;
+	}
+
 	.wpc-stats .chart-figures-month {
 		block-size: 1px;
 		clip-path: inset( 50% );
@@ -359,7 +378,6 @@
 
 	.wpc-stats .chart-figures-month-short {
 		display: inline;
-		white-space: nowrap;
 	}
 }
 

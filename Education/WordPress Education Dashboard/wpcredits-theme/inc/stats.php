@@ -46,8 +46,8 @@ function wpcredits_stats_editor_style() {
 add_action( 'after_setup_theme', 'wpcredits_stats_editor_style', 14 );
 
 /**
- * Register the script that draws the growth chart and the map, and the two libraries it draws them
- * with, Chart.js and Leaflet, at their own versions.
+ * Register the script that draws the growth chart and the map, the two libraries it draws them with,
+ * Chart.js and Leaflet, at their own versions, and the script of the table under a growth chart.
  */
 function wpcredits_stats_register_scripts() {
 	wp_register_script( 'wpcredits-stats-chart', get_theme_file_uri( 'assets/lib/chart.umd.min.js' ), array(), '4.4.1', true );
@@ -66,6 +66,19 @@ function wpcredits_stats_register_scripts() {
 			'in_footer' => true,
 		)
 	);
+
+	// The script of the table under a growth chart, which the mentor impact page's chart prints too
+	// (inc/mentor-impact.php). It reads no library and draws nothing.
+	wp_register_script(
+		'wpcredits-stats-figures',
+		get_theme_file_uri( 'assets/js/stats-figures.js' ),
+		array(),
+		WPCREDITS_VERSION,
+		array(
+			'strategy'  => 'defer',
+			'in_footer' => true,
+		)
+	);
 }
 add_action( 'init', 'wpcredits_stats_register_scripts', 10 );
 
@@ -73,12 +86,17 @@ add_action( 'init', 'wpcredits_stats_register_scripts', 10 );
  * Ask for what a section needs, when the block is about to print it.
  *
  * @param string $section One of WPCREDITS_STATS_SECTIONS. Every section takes the stylesheet; the
- *                        growth chart and the map take the script, which brings both libraries, and
- *                        the map takes Leaflet's stylesheet.
+ *                        growth chart and the map take the script, which brings both libraries, the
+ *                        growth chart takes the script of the table under it, and the map takes
+ *                        Leaflet's stylesheet.
  */
 function wpcredits_stats_enqueue( string $section ): void {
 	if ( 'growth' === $section || 'map' === $section ) {
 		wp_enqueue_script( 'wpcredits-stats' );
+	}
+
+	if ( 'growth' === $section ) {
+		wp_enqueue_script( 'wpcredits-stats-figures' );
 	}
 
 	if ( 'map' === $section ) {
@@ -564,26 +582,30 @@ function wpcredits_stats_growth_html( array $growth ) {
  * chart's library did not arrive. The mentor impact page's chart (inc/mentor-impact.php) prints its
  * table here too.
  *
- * @param string $caption What the table holds, for a screen reader; not escaped.
+ * @param string $caption What the table holds, for a screen reader; not escaped. It names the table's
+ *                        frame too.
  * @param array  $months  The chart's months, each `YYYY-MM`.
  * @param array  $series  The columns, in order: each a name, not escaped, and that series' counts, one
  *                        for each month.
- * @return string Escaped markup; '' with no month, and with lists that do not match.
+ * @return string Escaped markup; '' with no month or no series, and with lists that do not match.
  */
 function wpcredits_stats_figures_html( string $caption, array $months, array $series ): string {
-	if ( ! $months ) {
-		return '';
-	}
-
 	// Both pages hand over lists their own checks have passed (wpcredits_stats_is_growth(),
-	// wpcredits_mentor_impact_is_growth()). The table asks the same of them itself: a count that is
-	// missing would be printed as a 0 the chart does not draw, and a month that is no text would stop
-	// the page. A table that cannot be right is not printed.
-	if ( count( $months ) !== count( array_filter( $months, 'is_string' ) ) ) {
+	// wpcredits_mentor_impact_is_growth()). The table asks the same of them itself, and of the series
+	// too. A count that is missing would be printed as a 0 the chart does not draw. A month that is no
+	// text would stop the page. Months that are no plain list, numbered from zero as the counts are,
+	// would put a count beside a month it does not belong to. A table that cannot be right is not
+	// printed, and neither is one with no month or no series.
+	if ( ! $months || ! $series || ! wpcredits_stats_are_strings( $months ) ) {
 		return '';
 	}
 
 	foreach ( $series as $column ) {
+		// A series is a pair: its name, which is text, and its counts.
+		if ( ! is_array( $column ) || ! isset( $column[0], $column[1] ) || ! is_string( $column[0] ) ) {
+			return '';
+		}
+
 		if ( ! wpcredits_stats_is_list( $column[1] ) || count( $column[1] ) !== count( $months ) || ! wpcredits_stats_are_counts( $column[1], array_keys( $column[1] ) ) ) {
 			return '';
 		}
@@ -597,7 +619,7 @@ function wpcredits_stats_figures_html( string $caption, array $months, array $se
 
 	$rows = '';
 
-	foreach ( array_values( $months ) as $at => $month ) {
+	foreach ( $months as $at => $month ) {
 		$name  = wpcredits_stats_month_name( $month );
 		$short = wpcredits_stats_month_name( $month, true );
 
@@ -624,9 +646,15 @@ function wpcredits_stats_figures_html( string $caption, array $months, array $se
 	// language of longer words, the table moves sideways inside the frame and the card stays whole. The
 	// frame is a stop of the keyboard, with a name a screen reader says: Chrome and Firefox let the
 	// keyboard into a frame that moves by themselves, and Safari does not, so without the stop a reader
-	// there could open the table and not reach its last column.
+	// there could open the table and not reach its last column. The name is the chart's own caption
+	// and not the fold's words again, so those are not said twice, and two charts on one page have
+	// frames of two names. While the table is folded the stylesheet keeps the frame out of the
+	// keyboard's way (assets/css/stats.css). Where the whole table fits in the frame there is nothing
+	// to move, so the table's script takes the stop away there and gives it back where the table is
+	// wider (assets/js/stats-figures.js). It is printed here as a stop, so a reader without the script
+	// can always move a wide table.
 	return '<details class="chart-figures"><summary>' . esc_html__( 'Figures as a table', 'wpcredits-theme' ) . '</summary>'
-		. '<div class="chart-figures-scroll" role="region" aria-label="' . esc_attr__( 'Figures as a table', 'wpcredits-theme' ) . '" tabindex="0">'
+		. '<div class="chart-figures-scroll" role="region" aria-label="' . esc_attr( $caption ) . '" tabindex="0">'
 		. '<table><caption class="screen-reader-text">' . esc_html( $caption ) . '</caption>'
 		. '<thead><tr>' . $head . '</tr></thead><tbody>' . $rows . '</tbody></table></div></details>';
 }

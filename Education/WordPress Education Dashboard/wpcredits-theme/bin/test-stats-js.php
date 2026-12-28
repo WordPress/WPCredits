@@ -9,6 +9,9 @@
  * plain place name). They are handed to bin/js/stats-harness.js on stdin, which runs the script with
  * stand-ins for Chart.js and Leaflet and prints what each was given as JSON, checked here.
  *
+ * The script of the table under a growth chart (assets/js/stats-figures.js) is run the same way, by
+ * bin/js/stats-figures-harness.js, on the table the theme prints.
+ *
  * A machine without node on the path gets one `skip` line and an exit of 0.
  *
  * @package WPCredits_Theme
@@ -177,6 +180,74 @@ ck( 'a city and a country are text in the popup', $ran['hostile']['popups'], arr
 ck( 'markers that are none are passed over, the good one is drawn, no error', array( array_column( $ran['oddmarker']['markers'], 'latlng' ), count( $ran['oddmarker']['popups'] ), $ran['oddmarker']['resized'], $ran['oddmarker']['error'], $ran['oddmarker']['logged'] ), array( array( array( 45.764, 4.8357 ) ), 1, 1, null, array() ) );
 ck( 'the map\'s data unusable: the growth chart is drawn all the same, no error', array( count( $ran['badmap']['charts'] ), $ran['badmap']['markers'], $ran['badmap']['error'], $ran['badmap']['logged'] ), array( 1, array(), null, array() ) );
 ck( 'a chart that fails: the map after it is drawn, and the console says what failed', array( count( $ran['badchart']['maps'] ), count( $ran['badchart']['markers'] ), $ran['badchart']['error'], $ran['badchart']['logged'] ), array( 1, 2, null, array( 'the chart failed' ) ) );
+
+/* ---- the table's own script ---- */
+
+/**
+ * Run a harness of bin/js/ on the pages.
+ *
+ * @param string $harness The harness's file name.
+ * @param array  $pages   Name => markup.
+ * @return array What the harness recorded for each page; empty when it did not run, after saying why.
+ */
+function wpcredits_test_run( $harness, array $pages ) {
+	$pipes   = array();
+	$process = proc_open(
+		escapeshellarg( wpcredits_node() ) . ' ' . escapeshellarg( __DIR__ . '/js/' . $harness ) . ' ' . escapeshellarg( WPCREDITS_THEME_DIR ),
+		array(
+			0 => array( 'pipe', 'r' ),
+			1 => array( 'pipe', 'w' ),
+			2 => array( 'pipe', 'w' ),
+		),
+		$pipes
+	);
+
+	fwrite( $pipes[0], (string) json_encode( $pages ) );
+	fclose( $pipes[0] );
+
+	$out    = stream_get_contents( $pipes[1] );
+	$errors = stream_get_contents( $pipes[2] );
+
+	fclose( $pipes[1] );
+	fclose( $pipes[2] );
+
+	$status = proc_close( $process );
+	$ran    = json_decode( $out, true );
+
+	if ( 0 !== $status || ! is_array( $ran ) ) {
+		echo 'FAIL the harness did not run: ' . $harness . "\n" . $errors;
+
+		return array();
+	}
+
+	return $ran;
+}
+
+// The frame of the table under a chart (assets/js/stats-figures.js). The server prints it as a stop of
+// the keyboard, and the script leaves the stop only where the table is wider than the frame: where the
+// whole table fits there is nothing to move, and a stop that does nothing only draws a ring. The
+// frames' widths are the harness's, by each page's name (bin/js/stats-figures-harness.js).
+$table   = wpcredits_stats_figures_html( 'Students joining, month by month', array( '2026-05' ), array( array( 'Joined', array( 3 ) ) ) );
+$stories = array_fill_keys( array( 'fits', 'wide', 'onepixel', 'folded', 'resized', 'tablegrows', 'focused', 'noobserver' ), $table ) + array( 'two' => $table . $table, 'none' => '<div class="wpc-stats"></div>' );
+$told    = wpcredits_test_run( 'stats-figures-harness.js', $stories );
+$at      = static function ( $page, $key = 'after' ) use ( $told ) {
+	return isset( $told[ $page ] ) && array_key_exists( $key, $told[ $page ] ) ? $told[ $page ][ $key ] : 'not run';
+};
+
+ck( 'the server prints the frame as a stop of the keyboard, for a reader without the script', $at( 'fits', 'printed' ), array( '0' ) );
+ck( 'the whole table fits in its frame: the frame is no stop of the keyboard', $at( 'fits' ), array( array( null ) ) );
+ck( 'the table is wider than its frame: the stop stays', $at( 'wide' ), array( array( '0' ) ) );
+ck( 'one pixel over is a table to move: the stop stays', $at( 'onepixel' ), array( array( '0' ) ) );
+ck( 'folded, there is nothing to move; opened on a narrow screen, the stop is there; folded again, it is gone', $at( 'folded' ), array( array( null ), array( '0' ), array( null ) ) );
+ck( 'a window made wider and narrower again: the stop goes and comes back', $at( 'resized' ), array( array( '0' ), array( null ), array( '0' ) ) );
+ck( 'a table that grows in a frame that keeps its width: the stop comes, because the table is watched too', array( $at( 'tablegrows' ), $at( 'tablegrows', 'observed' ) ), array( array( array( null ), array( '0' ) ), array( 'frame', 'table' ) ) );
+ck( 'the stop is not taken from under the keyboard: it goes when the keyboard leaves the frame', $at( 'focused' ), array( array( '0' ), array( '0' ), array( null ) ) );
+ck( 'a browser that cannot watch a size: the frame stays as the server printed it, no error', array( $at( 'noobserver' ), $at( 'noobserver', 'error' ) ), array( array( array( '0' ) ), null ) );
+ck( 'two tables on one page: each by its own widths', $at( 'two' ), array( array( null, '0' ) ) );
+ck( 'a page with no table: nothing is done, no error', array( $at( 'none' ), $at( 'none', 'error' ) ), array( array( array() ), null ) );
+ck( 'no story ends in an error', $told ? array_filter( array_column( $told, 'error' ) ) : 'not run', array() );
+$figures = is_file( WPCREDITS_THEME_DIR . 'assets/js/stats-figures.js' ) ? (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/js/stats-figures.js' ) : '';
+ck( 'the script names the frame by its class, once, and holds no dash that is not a hyphen', array( substr_count( $figures, '\'.chart-figures-scroll\'' ), preg_match( '/[\x{2013}\x{2014}]/u', $figures ) ), array( 1, 0 ) );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 
