@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.38
+Stable tag: 1.32.39
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -225,6 +225,12 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.39 =
+
+* On a screen too narrow for the table under a growth chart, the table is now drawn as blocks, one for each month: the month, then each figure on a line of its own with its name before it. Nothing is cut off at the edge of the card and nothing moves sideways, so the keyboard no longer stops at the table's frame there. On WordPress Credits in numbers, in English, that is a screen narrower than about 350 pixels today. Wherever the table fits its card, it looks as before.
+* A small script measures whether the table fits, so in a language of longer words the blocks come at the width where that language's table stops fitting. With scripts turned off, and in an old browser that cannot watch an element's size, the table moves sideways inside its card and the keyboard reaches its frame, as before.
+* The table, its rows, its headings and its cells name their roles in the page's markup, for a screen reader, whichever way the table is drawn.
 
 = 1.32.38 =
 

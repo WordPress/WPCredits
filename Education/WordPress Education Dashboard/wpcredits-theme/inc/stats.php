@@ -580,7 +580,7 @@ function wpcredits_stats_growth_html( array $growth ) {
  * month's numbers only under a pointer or a finger. The table says them in text, to anyone: it is the
  * browser's own fold-out, so it opens with the keyboard and without a script, and it is there when the
  * chart's library did not arrive. The mentor impact page's chart (inc/mentor-impact.php) prints its
- * table here too.
+ * table here too. In a frame too narrow for the table, each month is drawn as a block.
  *
  * @param string $caption What the table holds, for a screen reader; not escaped. It names the table's
  *                        frame too.
@@ -611,10 +611,15 @@ function wpcredits_stats_figures_html( string $caption, array $months, array $se
 		}
 	}
 
-	$head = '<th scope="col">' . esc_html__( 'Month', 'wpcredits-theme' ) . '</th>';
+	// Every part of the table names its role, though it is the role the element has anyway and a
+	// browser needs no telling while the table is drawn as a table. Drawn as blocks
+	// (assets/css/stats.css), a table can lose its meaning for a screen reader in some browsers, as
+	// a list does that is drawn without its markers. A role written in the markup does not depend
+	// on the drawing. It is there to let a reader still go through the figures by row and by column.
+	$head = '<th scope="col" role="columnheader">' . esc_html__( 'Month', 'wpcredits-theme' ) . '</th>';
 
 	foreach ( $series as $column ) {
-		$head .= '<th scope="col">' . esc_html( $column[0] ) . '</th>';
+		$head .= '<th scope="col" role="columnheader">' . esc_html( $column[0] ) . '</th>';
 	}
 
 	$rows = '';
@@ -633,30 +638,37 @@ function wpcredits_stats_figures_html( string $caption, array $months, array $se
 			$name = esc_html( $name );
 		}
 
-		$rows .= '<tr><th scope="row">' . $name . '</th>';
+		$rows .= '<tr role="row"><th scope="row" role="rowheader">' . $name . '</th>';
 
+		// A count carries its column's name, as text of its own before the count. In a frame the
+		// table does not fit in, each month is drawn as a block, a count a line, and the name stands
+		// at the line's start (assets/css/stats.css); while the table is a table the name is not
+		// there at all. It is the column's own heading, so no other word is needed. It is text in
+		// the page and not text a stylesheet writes, which some screen readers pass over and which
+		// the browser's page search does not find.
 		foreach ( $series as $column ) {
-			$rows .= '<td>' . esc_html( number_format_i18n( $column[1][ $at ] ) ) . '</td>';
+			$rows .= '<td role="cell"><span class="chart-figures-label">' . esc_html( $column[0] ) . '</span> ' . esc_html( number_format_i18n( $column[1][ $at ] ) ) . '</td>';
 		}
 
 		$rows .= '</tr>';
 	}
 
 	// The table stands in a frame of its own. On a screen narrower than the table can be, or in a
-	// language of longer words, the table moves sideways inside the frame and the card stays whole. The
-	// frame is a stop of the keyboard, with a name a screen reader says: Chrome and Firefox let the
-	// keyboard into a frame that moves by themselves, and Safari does not, so without the stop a reader
-	// there could open the table and not reach its last column. The name is the chart's own caption
-	// and not the fold's words again, so those are not said twice, and two charts on one page have
-	// frames of two names. While the table is folded the stylesheet keeps the frame out of the
-	// keyboard's way (assets/css/stats.css). Where the whole table fits in the frame there is nothing
-	// to move, so the table's script takes the stop away there and gives it back where the table is
-	// wider (assets/js/stats-figures.js). It is printed here as a stop, so a reader without the script
-	// can always move a wide table.
+	// language of longer words, the table's script has each month drawn as a block, so nothing is cut
+	// off at the frame's edge (assets/js/stats-figures.js, assets/css/stats.css). Without the script
+	// the table moves sideways inside the frame and the card stays whole. For that reader the frame
+	// is a stop of the keyboard, with a name a screen reader says: Chrome and Firefox let the keyboard
+	// into a frame that moves by themselves, and Safari does not, so without the stop a reader there
+	// could open the table and not reach its last column. The name is the chart's own caption and not
+	// the fold's words again, so those are not said twice, and two charts on one page have frames of
+	// two names. While the table is folded the stylesheet keeps the frame out of the keyboard's way.
+	// Where nothing is wider than the frame there is nothing to move, so the script takes the stop
+	// away there. It is printed here as a stop, so a reader without the script can always move a
+	// wide table.
 	return '<details class="chart-figures"><summary>' . esc_html__( 'Figures as a table', 'wpcredits-theme' ) . '</summary>'
 		. '<div class="chart-figures-scroll" role="region" aria-label="' . esc_attr( $caption ) . '" tabindex="0">'
-		. '<table><caption class="screen-reader-text">' . esc_html( $caption ) . '</caption>'
-		. '<thead><tr>' . $head . '</tr></thead><tbody>' . $rows . '</tbody></table></div></details>';
+		. '<table role="table"><caption class="screen-reader-text">' . esc_html( $caption ) . '</caption>'
+		. '<thead role="rowgroup"><tr role="row">' . $head . '</tr></thead><tbody role="rowgroup">' . $rows . '</tbody></table></div></details>';
 }
 
 /**

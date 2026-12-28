@@ -223,31 +223,41 @@ function wpcredits_test_run( $harness, array $pages ) {
 	return $ran;
 }
 
-// The frame of the table under a chart (assets/js/stats-figures.js). The server prints it as a stop of
-// the keyboard, and the script leaves the stop only where the table is wider than the frame: where the
-// whole table fits there is nothing to move, and a stop that does nothing only draws a ring. The
-// frames' widths are the harness's, by each page's name (bin/js/stats-figures-harness.js).
+// The frame of the table under a chart (assets/js/stats-figures.js). Where the table is wider than its
+// frame the script marks the frame, and the stylesheet draws each month as a block (assets/css/stats.css):
+// nothing is cut off at the frame's edge and nothing moves sideways. The server prints the frame as a
+// stop of the keyboard, for a reader without the script, whose table moves sideways. With the script
+// the stop is left only where something is still wider than the frame: a stop that moves nothing only
+// draws a ring. The frames' widths are the harness's, by each page's name
+// (bin/js/stats-figures-harness.js).
 $table   = wpcredits_stats_figures_html( 'Students joining, month by month', array( '2026-05' ), array( array( 'Joined', array( 3 ) ) ) );
-$stories = array_fill_keys( array( 'fits', 'wide', 'onepixel', 'folded', 'resized', 'tablegrows', 'focused', 'noobserver' ), $table ) + array( 'two' => $table . $table, 'none' => '<div class="wpc-stats"></div>' );
+$stories = array_fill_keys( array( 'fits', 'wide', 'onepixel', 'folded', 'resized', 'tablegrows', 'stillwide', 'latefont', 'quietfont', 'eagerfont', 'focused', 'noobserver' ), $table ) + array( 'two' => $table . $table, 'none' => '<div class="wpc-stats"></div>' );
 $told    = wpcredits_test_run( 'stats-figures-harness.js', $stories );
 $at      = static function ( $page, $key = 'after' ) use ( $told ) {
 	return isset( $told[ $page ] ) && array_key_exists( $key, $told[ $page ] ) ? $told[ $page ][ $key ] : 'not run';
 };
 
 ck( 'the server prints the frame as a stop of the keyboard, for a reader without the script', $at( 'fits', 'printed' ), array( '0' ) );
-ck( 'the whole table fits in its frame: the frame is no stop of the keyboard', $at( 'fits' ), array( array( null ) ) );
-ck( 'the table is wider than its frame: the stop stays', $at( 'wide' ), array( array( '0' ) ) );
-ck( 'one pixel over is a table to move: the stop stays', $at( 'onepixel' ), array( array( '0' ) ) );
-ck( 'folded, there is nothing to move; opened on a narrow screen, the stop is there; folded again, it is gone', $at( 'folded' ), array( array( null ), array( '0' ), array( null ) ) );
-ck( 'a window made wider and narrower again: the stop goes and comes back', $at( 'resized' ), array( array( '0' ), array( null ), array( '0' ) ) );
-ck( 'a table that grows in a frame that keeps its width: the stop comes, because the table is watched too', array( $at( 'tablegrows' ), $at( 'tablegrows', 'observed' ) ), array( array( array( null ), array( '0' ) ), array( 'frame', 'table' ) ) );
-ck( 'the stop is not taken from under the keyboard: it goes when the keyboard leaves the frame', $at( 'focused' ), array( array( '0' ), array( '0' ), array( null ) ) );
-ck( 'a browser that cannot watch a size: the frame stays as the server printed it, no error', array( $at( 'noobserver' ), $at( 'noobserver', 'error' ) ), array( array( array( '0' ) ), null ) );
-ck( 'two tables on one page: each by its own widths', $at( 'two' ), array( array( null, '0' ) ) );
+ck( 'the whole table fits in its frame: it stays a table, and the frame is no stop of the keyboard', array( $at( 'fits', 'blocks' ), $at( 'fits' ) ), array( array( array( false ) ), array( array( null ) ) ) );
+ck( 'the table is wider than its frame: each month is drawn as a block, and with nothing left to move the frame is no stop', array( $at( 'wide', 'blocks' ), $at( 'wide' ) ), array( array( array( true ) ), array( array( null ) ) ) );
+ck( 'one pixel over is a table that does not fit: blocks, and no stop', array( $at( 'onepixel', 'blocks' ), $at( 'onepixel' ) ), array( array( array( true ) ), array( array( null ) ) ) );
+ck( 'folded, there is nothing to measure; opened on a narrow screen, the months are blocks; folded again, the mark is gone', array( $at( 'folded', 'blocks' ), $at( 'folded' ) ), array( array( array( false ), array( true ), array( false ) ), array( array( null ), array( null ), array( null ) ) ) );
+ck( 'a fold is watched by its open attribute and nothing else of it, so an opened fold is measured before it is first drawn: the toggle event comes a task later, after a table cut off at its frame may have been drawn', $at( 'folded', 'fold' ), array( array( 'attributes' => true, 'attributeFilter' => array( 'open' ) ) ) );
+ck( 'a window made wider and narrower again: the table comes back and goes, measured each time as a table', array( $at( 'resized', 'blocks' ), $at( 'resized' ) ), array( array( array( true ), array( false ), array( true ) ), array( array( null ), array( null ), array( null ) ) ) );
+ck( 'a change of size is answered at the browser\'s next frame, not inside the observer\'s own call, which would be reported as a loop', $at( 'resized', 'inside' ), array( array( true ), array( false ) ) );
+ck( 'a table that grows in a frame that keeps its width: blocks, because the table is watched too', array( $at( 'tablegrows', 'blocks' ), $at( 'tablegrows', 'observed' ) ), array( array( array( false ), array( true ) ), array( 'frame', 'table' ) ) );
+ck( 'blocks that are still wider than the frame: the stop stays, so they can be moved', array( $at( 'stillwide', 'blocks' ), $at( 'stillwide' ) ), array( array( array( true ) ), array( array( '0' ) ) ) );
+ck( 'a typeface that arrives late and narrower: the months were blocks, the table now fits and comes back, though no watched size changed', array( $at( 'latefont', 'blocks' ), $at( 'latefont' ) ), array( array( array( true ), array( false ) ), array( array( null ), array( null ) ) ) );
+ck( 'a browser that tells of a late typeface by no event: each typeface the page names is asked once for its own word that it has arrived, and told what to do if it fails, however often the table is measured; when they arrive together the table is measured once, at the browser\'s next frame', array( $at( 'quietfont', 'blocks' ), $at( 'quietfont', 'waits' ), $at( 'quietfont', 'asks' ), $at( 'quietfont', 'excused' ), $at( 'quietfont', 'frames' ), $at( 'quietfont', 'inside' ) ), array( array( array( true ), array( true ), array( false ), array( false ) ), array( 2, 2, 0, 0 ), 2, 2, array( 1 ), array( array( true ) ) ) );
+ck( 'typefaces that have arrived already and say so at once are asked once each and no more: nothing that measures the table asks again, so the script cannot keep itself busy', array( $at( 'eagerfont', 'asks' ), $at( 'eagerfont', 'blocks' ), $at( 'eagerfont', 'error' ) ), array( 2, array( array( true ), array( true ) ), null ) );
+ck( 'the stop is not taken from under the keyboard: it goes when the keyboard leaves the frame', array( $at( 'focused' ), $at( 'focused', 'blocks' ) ), array( array( array( '0' ), array( '0' ), array( null ) ), array( array( true ), array( false ), array( false ) ) ) );
+ck( 'a browser that cannot watch a size: the table and its frame stay as the server printed them, no error', array( $at( 'noobserver' ), $at( 'noobserver', 'blocks' ), $at( 'noobserver', 'error' ) ), array( array( array( '0' ) ), array( array( false ) ), null ) );
+ck( 'two tables on one page: each by its own widths', array( $at( 'two', 'blocks' ), $at( 'two' ) ), array( array( array( false, true ) ), array( array( null, null ) ) ) );
 ck( 'a page with no table: nothing is done, no error', array( $at( 'none' ), $at( 'none', 'error' ) ), array( array( array() ), null ) );
-ck( 'no story ends in an error', $told ? array_filter( array_column( $told, 'error' ) ) : 'not run', array() );
+ck( 'no story ends in an error, in a browser that tells of its typefaces and in one that does not', $told ? array_filter( array_column( $told, 'error' ) ) : 'not run', array() );
 $figures = is_file( WPCREDITS_THEME_DIR . 'assets/js/stats-figures.js' ) ? (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/js/stats-figures.js' ) : '';
 ck( 'the script names the frame by its class, once, and holds no dash that is not a hyphen', array( substr_count( $figures, '\'.chart-figures-scroll\'' ), preg_match( '/[\x{2013}\x{2014}]/u', $figures ) ), array( 1, 0 ) );
+ck( 'the script holds none of the table\'s words: a count\'s name comes from its cell', preg_match( '/[\'"](?:Month|Joined|Graduated|Cumulative(?: joined)?)[\'"]/', $figures ), 0 );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 

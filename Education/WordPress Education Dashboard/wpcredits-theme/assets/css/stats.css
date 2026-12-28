@@ -249,17 +249,17 @@
 
 /* The table's frame. It follows the row at once, and the table's last line stands 24px over the card's
    edge: 8px of the cell, 4px here and the 12px the fold-out leaves of the card's padding. A table wider
-   than the card (a phone under 360px, a language of longer words) moves sideways inside the frame, so
-   nothing leaves the card. */
+   than the card (a phone under 349px, a language of longer words) is drawn as blocks, further down.
+   Without the table's script it moves sideways inside the frame, so nothing leaves the card. */
 .wpc-stats .chart-figures-scroll {
 	margin-block-end: 4px;
 	overflow-x: auto;
 }
 
-/* The frame is a stop of the keyboard, in every browser (inc/stats.php), where the table is wider than
-   it; where the whole table fits, the table's script takes the stop away (assets/js/stats-figures.js),
-   so no ring is drawn around a table that cannot move. The ring is the theme's one (style.css,
-   DESIGN.md). */
+/* The frame is a stop of the keyboard, in every browser (inc/stats.php), where what it holds is wider
+   than it; where the whole of it fits, as a table or as blocks, the table's script takes the stop away
+   (assets/js/stats-figures.js), so no ring is drawn around what cannot move. The ring is the theme's
+   one (style.css, DESIGN.md). */
 .wpc-stats .chart-figures-scroll:focus-visible {
 	outline: 2px solid var( --wpct-brand );
 	outline-offset: 2px;
@@ -334,6 +334,13 @@
 	display: none;
 }
 
+/* A count carries its column's name (inc/stats.php). While the table is a table the heading row says
+   it, so the count's own copy is not there at all, for the eye or for a screen reader. The block view,
+   further down, shows it. */
+.wpc-stats .chart-figures-label {
+	display: none;
+}
+
 /* A phone: columns of one width would leave a month no room, so each column is as wide as its words and
    the month takes the room the counts leave. The columns stand 8px apart and the headings are 12px. A
    long month would still go to a second line beside three counts, and the rows would be of two heights,
@@ -379,6 +386,61 @@
 	.wpc-stats .chart-figures-month-short {
 		display: inline;
 	}
+}
+
+/* The block view, for a frame the table does not fit in: a phone narrower than 349px with the page's
+   English words, or a wider one in a language of longer words. The table's script measures the table
+   and marks the frame (assets/js/stats-figures.js), so this is drawn where the table would be cut off
+   at the frame's edge and nowhere else, and no width is named here. Each month is a block: its name,
+   then each count on a line of its own, the column's name at the line's start and the count at its
+   end. The name is text of its own in the cell (inc/stats.php), shown here only. The heading row is
+   taken out, for the eye and for a screen reader, as every count now says its column's name itself.
+   Nothing moves sideways, so the frame is no stop of the keyboard here. Without the script the table
+   stays a table. */
+.wpc-stats .chart-figures-scroll.is-blocks table,
+.wpc-stats .chart-figures-scroll.is-blocks tbody,
+.wpc-stats .chart-figures-scroll.is-blocks tr,
+.wpc-stats .chart-figures-scroll.is-blocks th {
+	display: block;
+}
+
+.wpc-stats .chart-figures-scroll.is-blocks thead {
+	display: none;
+}
+
+/* A month's block: 8px over and under it, and a hairline under every block but the last, as the table's
+   rows have. */
+.wpc-stats .chart-figures-scroll.is-blocks tbody tr {
+	border-bottom: 1px solid var( --wpct-line );
+	padding-block: 8px;
+}
+
+.wpc-stats .chart-figures-scroll.is-blocks tbody tr:last-child {
+	border-bottom: 0;
+}
+
+.wpc-stats .chart-figures-scroll.is-blocks th,
+.wpc-stats .chart-figures-scroll.is-blocks td {
+	border-bottom: 0;
+	padding: 0;
+}
+
+/* A count's line. The name takes the room and goes to a second line if it is long; the count keeps to
+   one line, at the line's end. Each line of the name starts where the month's name starts: a table's
+   cell sets its words to its end, which suits a count and not a name that stands at the line's start. */
+.wpc-stats .chart-figures-scroll.is-blocks td {
+	display: flex;
+	gap: 16px;
+	justify-content: space-between;
+}
+
+.wpc-stats .chart-figures-scroll.is-blocks .chart-figures-label {
+	color: var( --wpct-ink-muted );
+	display: block;
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	text-align: start;
+	white-space: normal;
 }
 
 /* Field of study: the ring and its list. */

@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T22:38:15+00:00\n"
-"Project-Id-Version: WPCredits 1.32.38\n"
+"POT-Creation-Date: 2026-12-28T23:22:38+00:00\n"
+"Project-Id-Version: WPCredits 1.32.39\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -284,7 +284,7 @@ msgstr ""
 #: blocks/sign-in/render.php:65
 #: inc/hub-content.php:359
 #: inc/site-menu.php:49
-#: inc/stats.php:764
+#: inc/stats.php:776
 #: patterns/audiences.php:20
 msgid "Students"
 msgstr ""
@@ -1881,160 +1881,160 @@ msgstr ""
 msgid "Bar chart of students joining and graduating each month, with a line for everyone who has joined to date."
 msgstr ""
 
-#: inc/stats.php:614
+#: inc/stats.php:619
 msgid "Month"
 msgstr ""
 
-#: inc/stats.php:656
+#: inc/stats.php:668
 msgid "Figures as a table"
 msgstr ""
 
 #. translators: a month and its year in a chart's table on a narrow screen, as PHP's date() writes them: "M Y" is "Oct 2026".
-#: inc/stats.php:681
+#: inc/stats.php:693
 msgid "M Y"
 msgstr ""
 
 #. translators: a month and its year in a chart's table, as PHP's date() writes them: "F Y" is "October 2026".
-#: inc/stats.php:685
+#: inc/stats.php:697
 msgid "F Y"
 msgstr ""
 
-#: inc/stats.php:694
+#: inc/stats.php:706
 msgid "Where our partners are"
 msgstr ""
 
-#: inc/stats.php:695
+#: inc/stats.php:707
 msgid "Partner institutions around the world"
 msgstr ""
 
 #. translators: %s: how many students of a field of study have graduated.
-#: inc/stats.php:754
+#: inc/stats.php:766
 #, php-format
 msgid "%s graduated"
 msgstr ""
 
-#: inc/stats.php:761
+#: inc/stats.php:773
 msgid "Who's joining us"
 msgstr ""
 
-#: inc/stats.php:762
+#: inc/stats.php:774
 msgid "The academic backgrounds students bring"
 msgstr ""
 
 #. translators: %s: how many schools have been in the program long enough to return.
-#: inc/stats.php:784
+#: inc/stats.php:796
 #, php-format
 msgid "of the %s school with us long enough to return"
 msgid_plural "of the %s schools with us long enough to return"
 msgstr[0] ""
 msgstr[1] ""
 
-#: inc/stats.php:788
+#: inc/stats.php:800
 msgid "Outcomes & quality"
 msgstr ""
 
-#: inc/stats.php:790
+#: inc/stats.php:802
 msgid "Graduated from the program"
 msgstr ""
 
-#: inc/stats.php:791
+#: inc/stats.php:803
 msgid "Graduates to date"
 msgstr ""
 
-#: inc/stats.php:792
+#: inc/stats.php:804
 msgid "How impactful graduates rate their contributions"
 msgstr ""
 
-#: inc/stats.php:793
+#: inc/stats.php:805
 msgid "Graduates who would recommend the program"
 msgstr ""
 
-#: inc/stats.php:794
+#: inc/stats.php:806
 msgid "Graduates who plan to keep contributing to WordPress"
 msgstr ""
 
-#: inc/stats.php:795
+#: inc/stats.php:807
 msgid "Schools that have run more than one cohort"
 msgstr ""
 
-#: inc/stats.php:806
+#: inc/stats.php:818
 #: blocks/stats-section/index.js:34
 msgid "What students produce"
 msgstr ""
 
-#: inc/stats.php:808
+#: inc/stats.php:820
 msgid "First contributions made"
 msgstr ""
 
-#: inc/stats.php:809
+#: inc/stats.php:821
 msgid "WordPress sites created"
 msgstr ""
 
-#: inc/stats.php:810
+#: inc/stats.php:822
 msgid "WordPress teams contributed to"
 msgstr ""
 
-#: inc/stats.php:824
+#: inc/stats.php:836
 msgid "Skills unlocked"
 msgstr ""
 
-#: inc/stats.php:826
+#: inc/stats.php:838
 msgid "Technical and transferable skills students build through real open-source work."
 msgstr ""
 
-#: inc/stats.php:828
+#: inc/stats.php:840
 msgid "Technical"
 msgstr ""
 
-#: inc/stats.php:831
+#: inc/stats.php:843
 msgid "Website building & customization"
 msgstr ""
 
-#: inc/stats.php:832
+#: inc/stats.php:844
 msgid "Localization & translation"
 msgstr ""
 
-#: inc/stats.php:833
+#: inc/stats.php:845
 msgid "Design & visual media"
 msgstr ""
 
-#: inc/stats.php:834
+#: inc/stats.php:846
 msgid "Content & documentation"
 msgstr ""
 
-#: inc/stats.php:835
+#: inc/stats.php:847
 msgid "Quality, testing & accessibility"
 msgstr ""
 
-#: inc/stats.php:839
+#: inc/stats.php:851
 msgid "Transferable"
 msgstr ""
 
-#: inc/stats.php:842
+#: inc/stats.php:854
 msgid "Open-source collaboration, tools & workflow"
 msgstr ""
 
-#: inc/stats.php:843
+#: inc/stats.php:855
 msgid "Professional communication"
 msgstr ""
 
-#: inc/stats.php:844
+#: inc/stats.php:856
 msgid "Project & time management"
 msgstr ""
 
-#: inc/stats.php:845
+#: inc/stats.php:857
 msgid "Giving & receiving feedback"
 msgstr ""
 
-#: inc/stats.php:846
+#: inc/stats.php:858
 msgid "Public speaking & community participation"
 msgstr ""
 
-#: inc/stats.php:886
+#: inc/stats.php:898
 msgid "What students say"
 msgstr ""
 
-#: inc/stats.php:887
+#: inc/stats.php:899
 msgid "In students’ own words, shared with their consent."
 msgstr ""
 

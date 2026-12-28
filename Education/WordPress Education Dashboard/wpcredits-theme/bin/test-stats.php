@@ -353,15 +353,15 @@ function attr( $html, $name ) {
 // to a pointer. The same lists are printed as a table under it, folded until a reader opens it.
 $grown = wpcredits_stats_section_html( 'growth', $stats );
 ck(
-	'growth: the figures as a table: folded, in a frame of its own that the keyboard reaches and a screen reader names, a caption, a column a series, a row a month in words, with a short form for a phone that a screen reader is not read',
+	'growth: the figures as a table: folded, in a frame of its own that the keyboard reaches and a screen reader names, a caption, a column a series, a row a month in words, with a short form for a phone that a screen reader is not read, and each count with its column\'s name',
 	preg_match( '#<details.*</details>#s', $grown, $fold ) ? $fold[0] : '',
-	'<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Students joining and graduating, month by month" tabindex="0"><table><caption class="screen-reader-text">Students joining and graduating, month by month</caption>'
-		. '<thead><tr><th scope="col">Month</th><th scope="col">Joined</th><th scope="col">Graduated</th><th scope="col">Cumulative joined</th></tr></thead>'
-		. '<tbody><tr><th scope="row"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td>2</td><td>0</td><td>2</td></tr><tr><th scope="row"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td>6</td><td>1</td><td>8</td></tr><tr><th scope="row"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td>1</td><td>0</td><td>9</td></tr></tbody></table></div></details>'
+	'<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Students joining and graduating, month by month" tabindex="0"><table role="table"><caption class="screen-reader-text">Students joining and graduating, month by month</caption>'
+		. '<thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Month</th><th scope="col" role="columnheader">Joined</th><th scope="col" role="columnheader">Graduated</th><th scope="col" role="columnheader">Cumulative joined</th></tr></thead>'
+		. '<tbody role="rowgroup"><tr role="row"><th scope="row" role="rowheader"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td role="cell"><span class="chart-figures-label">Joined</span> 2</td><td role="cell"><span class="chart-figures-label">Graduated</span> 0</td><td role="cell"><span class="chart-figures-label">Cumulative joined</span> 2</td></tr><tr role="row"><th scope="row" role="rowheader"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td role="cell"><span class="chart-figures-label">Joined</span> 6</td><td role="cell"><span class="chart-figures-label">Graduated</span> 1</td><td role="cell"><span class="chart-figures-label">Cumulative joined</span> 8</td></tr><tr role="row"><th scope="row" role="rowheader"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td role="cell"><span class="chart-figures-label">Joined</span> 1</td><td role="cell"><span class="chart-figures-label">Graduated</span> 0</td><td role="cell"><span class="chart-figures-label">Cumulative joined</span> 9</td></tr></tbody></table></div></details>'
 );
 ck( 'it follows the canvas and closes the card', array( substr_count( $grown, '</canvas></div><details class="chart-figures">' ), substr( $grown, -16 ) ), array( 1, '</details></div>' ) );
 $long = wpcredits_stats_section_html( 'growth', array( 'growth' => array( 'months' => array( '2027-01', '<b>soon</b>' ), 'joined' => array( 1234, 1 ), 'graduated' => array( 0, 0 ), 'cumulative' => array( 12345, 12346 ) ) ) + $stats );
-ck( 'a thousand with its comma, and a month of another form as it is written, as text', array( substr_count( $long, '<tr><th scope="row"><span class="chart-figures-month">January 2027</span><span class="chart-figures-month-short" aria-hidden="true">Jan 2027</span></th><td>1,234</td><td>0</td><td>12,345</td></tr>' ), substr_count( $long, '<th scope="row">&lt;b&gt;soon&lt;/b&gt;</th>' ), strpos( $long, '<b>soon' ) ), array( 1, 1, false ) );
+ck( 'a thousand with its comma, and a month of another form as it is written, as text', array( substr_count( $long, '<tr role="row"><th scope="row" role="rowheader"><span class="chart-figures-month">January 2027</span><span class="chart-figures-month-short" aria-hidden="true">Jan 2027</span></th><td role="cell"><span class="chart-figures-label">Joined</span> 1,234</td><td role="cell"><span class="chart-figures-label">Graduated</span> 0</td><td role="cell"><span class="chart-figures-label">Cumulative joined</span> 12,345</td></tr>' ), substr_count( $long, '<th scope="row" role="rowheader">&lt;b&gt;soon&lt;/b&gt;</th>' ), strpos( $long, '<b>soon' ) ), array( 1, 1, false ) );
 ck( 'no month yet: the frame, with no table under it', array( strpos( wpcredits_stats_section_html( 'growth', $bare ), '<details' ), substr_count( wpcredits_stats_section_html( 'growth', $bare ), '<canvas class="wpct-growth"' ) ), array( false, 1 ) );
 // The two pages hand the table lists their own checks have passed (wpcredits_stats_is_growth(),
 // wpcredits_mentor_impact_is_growth()). The table checks them itself too. A count that is missing would
@@ -379,7 +379,7 @@ ck(
 	array( $table_of( array( '2026-10', '2026-11' ), array( 4 ) ), $table_of( array( '2026-10' ), array( 4, 5 ) ), $table_of( array( '2026-10' ), array( 'many' ) ), $table_of( array( '2026-10' ), array( -1 ) ), $table_of( array( '2026-10' ), array( 2 => 4 ) ), $table_of( array( null ), array( 4 ) ), $table_of( array( '2026-10', 202611 ), array( 4, 5 ) ) ),
 	array( '', '', '', '', '', '', '' )
 );
-ck( 'lists that match print the table, a row a month', substr_count( $table_of( array( '2026-10', '2026-11' ), array( 4, 5 ) ), '<tr><th scope="row">' ), 2 );
+ck( 'lists that match print the table, a row a month', substr_count( $table_of( array( '2026-10', '2026-11' ), array( 4, 5 ) ), '<tr role="row"><th scope="row" role="rowheader">' ), 2 );
 // The series themselves are checked too, and a PHP warning counts as a fault here: a table is printed
 // from whole series only. Each is a pair, a name that is text and a list of counts, and there is at
 // least one. The months are a plain list, numbered from zero as the counts are, so a count can never
@@ -404,7 +404,10 @@ ck(
 	array( '', '', '', '' )
 );
 ck( 'months that are no plain list print no table: a month under a key the counts do not have', $table_with( array( 2 => '2026-10' ), array( array( 'Joined', array( 4 ) ) ) ), '' );
-ck( 'whole series and a plain list of months still print the table, with nothing warned of', substr_count( $table_with( array( '2026-10', '2026-11' ), array( array( 'Joined', array( 4, 5 ) ), array( 'Graduated', array( 0, 1 ) ) ) ), '<td>' ), 4 );
+ck( 'whole series and a plain list of months still print the table, with nothing warned of', substr_count( $table_with( array( '2026-10', '2026-11' ), array( array( 'Joined', array( 4, 5 ) ), array( 'Graduated', array( 0, 1 ) ) ) ), '<td role="cell"><span class="chart-figures-label">' ), 4 );
+$roles = $table_with( array( '2026-10', '2026-11' ), array( array( 'Joined', array( 4, 5 ) ), array( 'Graduated', array( 0, 1 ) ) ) );
+ck( 'the table says what its parts are in the markup itself, for a browser that no longer tells a screen reader that a table drawn as blocks is a table: the table, its two groups of rows, each row, each column\'s heading, each month as its row\'s heading and each count as a cell, and no part is left without its role', array( substr_count( $roles, '<table role="table">' ), substr_count( $roles, ' role="rowgroup">' ), substr_count( $roles, '<tr role="row">' ), substr_count( $roles, '<th scope="col" role="columnheader">' ), substr_count( $roles, '<th scope="row" role="rowheader">' ), substr_count( $roles, '<td role="cell">' ), preg_match_all( '#<(?:table|thead|tbody|tr|th|td)(?![^>]* role=")[^>]*>#', $roles ) ), array( 1, 2, 3, 3, 2, 4, 0 ) );
+ck( 'each count carries its column\'s name as text of its own, before the count, for the block view of a frame the table does not fit in; no attribute holds it', array( substr_count( $table_with( array( '2026-10' ), array( array( 'A "b" <c> & d', array( 7 ) ) ) ), '<td role="cell"><span class="chart-figures-label">A &quot;b&quot; &lt;c&gt; &amp; d</span> 7</td>' ), substr_count( $table_with( array( '2026-10' ), array( array( 'A "b" <c> & d', array( 7 ) ) ) ), '<c>' ), substr_count( $table_with( array( '2026-10' ), array( array( 'Joined', array( 7 ) ) ) ), 'data-label' ) ), array( 1, 0, 0 ) );
 $zones = array();
 foreach ( array( 'Pacific/Kiritimati', 'Pacific/Pago_Pago' ) as $zone ) {
 	$GLOBALS['opts']['timezone'] = $zone;
@@ -419,18 +422,18 @@ $short_of = static function ( $month ) {
 };
 ck( 'a month has a short form, and what is no month of a chart has none', array_map( $short_of, array( '2026-10', '2026-05', '2026-13', '' ) ), array( 'Oct 2026', 'May 2026', '2026-13', '' ) );
 $may = wpcredits_stats_section_html( 'growth', array( 'growth' => array( 'months' => array( '2026-05' ), 'joined' => array( 3 ), 'graduated' => array( 0 ), 'cumulative' => array( 3 ) ) ) + $stats );
-ck( 'a month whose short form is its name is written once', array( substr_count( $may, '<tr><th scope="row">May 2026</th><td>3</td>' ), substr_count( $may, 'chart-figures-month' ) ), array( 1, 0 ) );
+ck( 'a month whose short form is its name is written once', array( substr_count( $may, '<tr role="row"><th scope="row" role="rowheader">May 2026</th><td role="cell"><span class="chart-figures-label">Joined</span> 3</td>' ), substr_count( $may, 'chart-figures-month' ) ), array( 1, 0 ) );
 // A year PHP's date functions would read as another one (26 as 2026), a thirteenth month and a month of
 // one digit are no month of a chart: each is printed as it is written, never as a month it does not say.
 ck( 'what is no month of a chart is not given a month\'s name', function_exists( 'wpcredits_stats_month_name' ) ? array_map( 'wpcredits_stats_month_name', array( '0026-10', '2026-13', '2026-1', '2026-10-01', '' ) ) : array(), array( '0026-10', '2026-13', '2026-1', '2026-10-01', '' ) );
 $GLOBALS['marked'] = true;
 $bracketed         = wpcredits_stats_section_html( 'growth', $stats );
 $GLOBALS['marked'] = false;
-ck( 'every word of the table is looked up as a translation: the summary, the frame\'s name, which is the chart\'s own caption and not the fold\'s words again, the caption, the headings, each month and its short form', array( substr_count( $bracketed, '<summary>[Figures as a table]</summary>' ), substr_count( $bracketed, ' aria-label="[Students joining and graduating, month by month]" ' ), substr_count( $bracketed, '<caption class="screen-reader-text">[Students joining and graduating, month by month]</caption>' ), substr_count( $bracketed, '<th scope="col">[' ), substr_count( $bracketed, '<span class="chart-figures-month">[' ), substr_count( $bracketed, '<span class="chart-figures-month-short" aria-hidden="true">[' ), substr_count( $bracketed, '[Figures as a table]' ) ), array( 1, 1, 1, 4, 3, 3, 1 ) );
+ck( 'every word of the table is looked up as a translation: the summary, the frame\'s name, which is the chart\'s own caption and not the fold\'s words again, the caption, the headings, each month and its short form', array( substr_count( $bracketed, '<summary>[Figures as a table]</summary>' ), substr_count( $bracketed, ' aria-label="[Students joining and graduating, month by month]" ' ), substr_count( $bracketed, '<caption class="screen-reader-text">[Students joining and graduating, month by month]</caption>' ), substr_count( $bracketed, '<th scope="col" role="columnheader">[' ), substr_count( $bracketed, '<span class="chart-figures-month">[' ), substr_count( $bracketed, '<span class="chart-figures-month-short" aria-hidden="true">[' ), substr_count( $bracketed, '[Figures as a table]' ) ), array( 1, 1, 1, 4, 3, 3, 1 ) );
 $GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/y' );
-ck( 'a language writes a month its own way, in both forms', substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row"><span class="chart-figures-month">10/2026</span><span class="chart-figures-month-short" aria-hidden="true">10/26</span></th>' ), 1 );
+ck( 'a language writes a month its own way, in both forms', substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row" role="rowheader"><span class="chart-figures-month">10/2026</span><span class="chart-figures-month-short" aria-hidden="true">10/26</span></th>' ), 1 );
 $GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/Y' );
-ck( 'a language that writes both forms the same way has the month once', array( substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row">10/2026</th>' ), substr_count( wpcredits_stats_section_html( 'growth', $stats ), 'chart-figures-month' ) ), array( 1, 0 ) );
+ck( 'a language that writes both forms the same way has the month once', array( substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row" role="rowheader">10/2026</th>' ), substr_count( wpcredits_stats_section_html( 'growth', $stats ), 'chart-figures-month' ) ), array( 1, 0 ) );
 $GLOBALS['translated'] = array();
 
 $GLOBALS['stats_answer'] = $stats;
@@ -599,13 +602,61 @@ ck(
 		array( 'block-size' => '1px', 'clip-path' => 'inset( 50% )', 'display' => null, 'inline-size' => '1px', 'overflow' => 'hidden', 'position' => 'absolute', 'white-space' => 'nowrap' ),
 	)
 );
+// The block view (DESIGN.md's phone check asks for no sideways scroll). Where the table is wider than its
+// frame, the table's script marks the frame (assets/js/stats-figures.js) and each month is drawn as a
+// block: its name, then each count on a line of its own, the column's name at the line's start and the
+// count at its end. The column's name is text of its own in the cell (inc/stats.php), not text the
+// stylesheet writes, which some screen readers pass over: it is not there at all while the table is a
+// table, and the heading row is taken out for the eye and for a screen reader while the months are
+// blocks, so every count is said with its column's name once.
+$blocks = '.wpc-stats .chart-figures-scroll.is-blocks';
+ck(
+	'a count\'s own copy of its column\'s name is not there at all while the table is a table',
+	$says( $rule( $plain, '.wpc-stats .chart-figures-label' ), array( 'display' ) ),
+	array( 'display' => 'none' )
+);
+ck(
+	'the block view: the table\'s parts are blocks, and the heading row is taken out, not kept beside names that say the same',
+	array(
+		$says( $rule( $plain, "$blocks table,\n$blocks tbody,\n$blocks tr,\n$blocks th" ), array( 'display' ) ),
+		$says( $rule( $plain, "$blocks thead" ), array( 'display' ) ),
+	),
+	array( array( 'display' => 'block' ), array( 'display' => 'none' ) )
+);
+ck(
+	'the block view: a count\'s line holds its column\'s name at the start and the count at the end; a long name goes to a second line, and each of its lines starts at the block\'s edge as the short names do, not at the count as a table cell\'s words do',
+	array(
+		$says( $rule( $plain, "$blocks td" ), array( 'display', 'gap', 'justify-content' ) ),
+		$says( $rule( $plain, "$blocks .chart-figures-label" ), array( 'color', 'display', 'min-inline-size', 'overflow-wrap', 'text-align', 'white-space' ) ),
+	),
+	array(
+		array( 'display' => 'flex', 'gap' => '16px', 'justify-content' => 'space-between' ),
+		array( 'color' => 'var( --wpct-ink-muted )', 'display' => 'block', 'min-inline-size' => '0', 'overflow-wrap' => 'anywhere', 'text-align' => 'start', 'white-space' => 'normal' ),
+	)
+);
+ck(
+	'the block view: 8px over and under a month, a hairline under every month but the last, and no cell\'s own line or padding inside it',
+	array(
+		$says( $rule( $plain, "$blocks tbody tr" ), array( 'border-bottom', 'padding-block' ) ),
+		$says( $rule( $plain, "$blocks tbody tr:last-child" ), array( 'border-bottom' ) ),
+		$says( $rule( $plain, "$blocks th,\n$blocks td" ), array( 'border-bottom', 'padding' ) ),
+	),
+	array(
+		array( 'border-bottom' => '1px solid var( --wpct-line )', 'padding-block' => '8px' ),
+		array( 'border-bottom' => '0' ),
+		array( 'border-bottom' => '0', 'padding' => '0' ),
+	)
+);
+ck( 'the block view is drawn where the script marks the frame and by no width of the screen', preg_match( '/@(?:media|container)[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\.is-blocks/', $plain ), 0 );
+ck( 'the stylesheet writes no word of the table: no name comes from an attribute', preg_match( '/attr\(|data-label/', $plain ), 0 );
 ck( 'a section that opens a group stands off the one before it, two classes deep', preg_match_all( '/\.wpc-stats-block \+ \.wpc-stats-block--(produce|skills|outcomes|scale|voices)\b/', $plain ), 5 );
 
 // Every class the sheet dresses is one the theme prints. A section's own class is put together when the
-// block is drawn, so it passes when its stem and its section are both in the source.
+// block is drawn, so it passes when its stem and its section are both in the source. The table's script
+// puts one class on the table's frame, so its source is read too.
 preg_match_all( '/\.(-?[_a-zA-Z][\w-]*)/', preg_replace( '/url\([^)]*\)|\d\.\d/', '', $plain ), $m );
 $printed = '';
-foreach ( array( 'inc/stats.php', 'blocks/stats-section/render.php', 'assets/js/stats.js' ) as $file ) {
+foreach ( array( 'inc/stats.php', 'blocks/stats-section/render.php', 'assets/js/stats.js', 'assets/js/stats-figures.js' ) as $file ) {
 	$printed .= is_readable( WPCREDITS_THEME_DIR . $file ) ? file_get_contents( WPCREDITS_THEME_DIR . $file ) : '';
 }
 $missing = array();
