@@ -5,7 +5,7 @@ Tags: map, education, meetup, wpcc, wpcredits
 Requires at least: 5.8
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 2.5.1
+Stable tag: 2.5.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,14 @@ Institutions whose Airtable record no longer matches the filter (e.g. it's no lo
 4. Add `[education_programs_map]` to any page to display the map.
 
 ## Changelog
+
+### 2.5.3
+
+- Fixed the Airtable sync hiding institutions it could not update. A record that
+  still matched the filter, but had no coordinates from the geocoder on that run
+  (a timeout or rate limit is enough) or was missing its name or city, had its
+  marker removed from the map. It now stays as it was and is listed under
+  "Skipped".
 
 ### 2.5.2
 

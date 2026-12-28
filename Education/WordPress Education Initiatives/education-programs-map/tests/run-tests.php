@@ -8,5 +8,6 @@
 // The harness defines ABSPATH and the WordPress stubs the tests rely on.
 require __DIR__ . '/harness.php';
 require __DIR__ . '/test-campus-connect-central.php';
+require __DIR__ . '/test-airtable-sync.php';
 
 t_report();

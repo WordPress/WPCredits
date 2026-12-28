@@ -267,6 +267,10 @@ class EPM_Airtable {
 		$matched_ids = array();
 
 		foreach ( $records as $record ) {
+			// Recorded before anything can skip the record: it still matches the filter, so
+			// a marker it already has must stay on the map even if this run cannot update it.
+			$matched_ids[] = $record['id'];
+
 			$fields = $record['fields'] ?? array();
 			$name   = sanitize_text_field( trim( (string) ( $fields['Name'] ?? '' ) ) );
 			$city   = sanitize_text_field( trim( (string) ( $fields['City'] ?? '' ) ) );
@@ -326,8 +330,6 @@ class EPM_Airtable {
 				EPM_DB::insert( $data );
 				++$created;
 			}
-
-			$matched_ids[] = $record['id'];
 
 			// Be a good citizen towards the free geocoding service; avoid hammering it.
 			usleep( 500000 );
