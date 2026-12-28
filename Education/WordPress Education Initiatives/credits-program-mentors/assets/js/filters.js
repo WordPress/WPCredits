@@ -1,5 +1,5 @@
 /**
- * Credits Program Mentors — front-end filtering.
+ * Credits Program Mentors: front-end filtering.
  *
  * Powers the filter bar (Sponsorship / Language / Country) and applies the
  * country chosen on the map (map.js dispatches a `credprme:setcountry` event).

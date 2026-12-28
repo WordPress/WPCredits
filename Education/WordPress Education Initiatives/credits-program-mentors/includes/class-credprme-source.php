@@ -10,15 +10,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Picks the source of the directory's records: the site's own list of mentors, or Airtable.
+ * Reads the site's own list of mentors.
  *
  * A site that runs WPCredits Program Manager 1.123.62 or later keeps a public list of its active
- * mentors and offers it through the filter `wpcpm_public_mentors` (null in, the list out). When the
- * list is there the directory reads it and makes no Airtable request at all. Without it (another
- * site, or before that plugin's first sync) the directory reads Airtable as it always has.
- *
- * The "Mentor source" setting can pin either one: `site` never falls back to Airtable, and
- * `airtable` never asks the site.
+ * mentors and offers it through the filter `wpcpm_public_mentors` (null in, the list out). The
+ * directory shows that list and makes no request of its own. Without a list there is nothing to show.
  */
 class CREDPRME_Source {
 
@@ -29,46 +25,18 @@ class CREDPRME_Source {
 	const SPONSORED_KEY = '_credprme_sponsored';
 
 	/**
-	 * The records to display, in the shape the Airtable client returns them.
+	 * The records to display.
 	 *
-	 * @param array $settings Plugin settings.
-	 * @param array $args     Query arguments for the Airtable client (unused for the site's list).
-	 * @return array|WP_Error Records ( each: [ 'id' => string, 'fields' => array ] ) or WP_Error.
+	 * @return array|WP_Error Records ( each: [ 'id' => string, 'fields' => array ] ) or WP_Error when the site offers no list.
 	 */
-	public static function get_records( array $settings, array $args = array() ) {
-		$source = isset( $settings['source'] ) ? $settings['source'] : 'auto';
+	public static function get_records() {
+		$list = self::site_list();
 
-		if ( 'airtable' !== $source ) {
-			$list = self::site_list();
-
-			if ( null !== $list ) {
-				return self::from_site( $list );
-			}
-
-			if ( 'site' === $source ) {
-				return new WP_Error( 'credprme_no_site_list', __( 'This site offers no list of mentors yet. It comes from WPCredits Program Manager 1.123.62 or later, after its next mentors sync. Until then, set the mentor source to Automatic or Airtable.', 'credits-program-mentors' ) );
-			}
+		if ( null === $list ) {
+			return new WP_Error( 'credprme_no_site_list', __( 'This site offers no list of mentors yet. It comes from WPCredits Program Manager 1.123.62 or later.', 'credits-program-mentors' ) );
 		}
 
-		$client = new CREDPRME_Airtable_Client( $settings );
-
-		return $client->get_records( $args );
-	}
-
-	/**
-	 * Which source a request would read now: `site` or `airtable`.
-	 *
-	 * @param array $settings Plugin settings.
-	 * @return string
-	 */
-	public static function current( array $settings ) {
-		$source = isset( $settings['source'] ) ? $settings['source'] : 'auto';
-
-		if ( 'airtable' === $source ) {
-			return 'airtable';
-		}
-
-		return ( 'site' === $source || null !== self::site_list() ) ? 'site' : 'airtable';
+		return self::from_site( $list );
 	}
 
 	/**

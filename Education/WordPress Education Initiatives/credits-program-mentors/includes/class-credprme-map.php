@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Country data (name aliases, labels, and representative lat/lng points) is
  * bundled from Natural Earth (public domain). Only the CARTO map tiles are
- * fetched at runtime, by the visitor's browser — same as the Programs map.
+ * fetched at runtime, by the visitor's browser: same as the Programs map.
  */
 class CREDPRME_Map {
 

@@ -23,10 +23,10 @@
 	registerBlockType( BLOCK_NAME, {
 		apiVersion: 3,
 		title: __( 'Credits Program Mentors', 'credits-program-mentors' ),
-		description: __( 'Display the mentor directory from Airtable as a card grid or table.', 'credits-program-mentors' ),
+		description: __( 'Display the mentor directory as a card grid or table.', 'credits-program-mentors' ),
 		icon: 'groups',
 		category: 'widgets',
-		keywords: [ 'airtable', 'mentors', 'sponsored' ],
+		keywords: [ 'mentors', 'sponsored' ],
 		supports: {
 			html: false,
 			align: [ 'wide', 'full' ]
@@ -39,7 +39,7 @@
 			language: { type: 'string', default: '' },
 			search: { type: 'string', default: '' },
 			fields: { type: 'string', default: '' },
-			view: { type: 'string', default: '' },
+			view: { type: 'string', default: '' }, // Accepted and ignored: older blocks may carry it.
 			photos: { type: 'boolean', default: true },
 			photoSize: { type: 'number', default: 80 },
 			filters: { type: 'boolean', default: true },
@@ -125,11 +125,6 @@
 					help: __( 'Leave blank for the usual fields. Only a mentor\'s public fields can be shown.', 'credits-program-mentors' ),
 					value: a.fields,
 					onChange: function ( v ) { setA( { fields: v } ); }
-				} ),
-				el( c.TextControl, {
-					label: __( 'View ID or name', 'credits-program-mentors' ),
-					value: a.view,
-					onChange: function ( v ) { setA( { view: v } ); }
 				} )
 			);
 
@@ -148,7 +143,7 @@
 			);
 		},
 
-		// Dynamic block — rendered on the server.
+		// Dynamic block: rendered on the server.
 		save: function () {
 			return null;
 		}

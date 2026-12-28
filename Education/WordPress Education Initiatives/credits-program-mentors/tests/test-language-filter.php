@@ -16,7 +16,6 @@ require_once __DIR__ . '/../includes/class-credprme-source.php';
 require_once __DIR__ . '/../includes/class-credprme-shortcode.php';
 
 $GLOBALS['credprme_options'][ CREDPRME_Settings::OPTION_KEY ] = array(
-	'source'   => 'site',
 	'show_map' => false,
 );
 

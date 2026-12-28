@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the user's Gravatar (falling back to an identicon when the user has none).
  *
  * The URL is used directly as an <img> src, so the visitor's browser loads each
- * avatar in parallel — no server-side lookups, cron, or caching required.
+ * avatar in parallel: no server-side lookups, cron, or caching required.
  */
 class CREDPRME_Avatars {
 

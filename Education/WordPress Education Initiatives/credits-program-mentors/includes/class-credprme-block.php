@@ -74,6 +74,8 @@ class CREDPRME_Block {
 	/**
 	 * Server-side render callback: map block attributes onto the shortcode.
 	 *
+	 * A `view` attribute on an older block is accepted and ignored.
+	 *
 	 * @param array $attributes Block attributes.
 	 * @return string
 	 */
@@ -86,7 +88,6 @@ class CREDPRME_Block {
 			'language'    => isset( $attributes['language'] ) ? $attributes['language'] : '',
 			'search'      => isset( $attributes['search'] ) ? $attributes['search'] : '',
 			'fields'      => isset( $attributes['fields'] ) ? $attributes['fields'] : '',
-			'view'        => isset( $attributes['view'] ) ? $attributes['view'] : '',
 			'photos'      => ( ! isset( $attributes['photos'] ) || $attributes['photos'] ) ? 'yes' : 'no',
 			'photo_size'  => isset( $attributes['photoSize'] ) ? (int) $attributes['photoSize'] : 80,
 			'filters'     => ( ! isset( $attributes['filters'] ) || $attributes['filters'] ) ? 'yes' : 'no',
@@ -98,7 +99,7 @@ class CREDPRME_Block {
 		// In the editor preview, never return an empty string (ServerSideRender
 		// shows a generic "not available" notice for empty output).
 		if ( '' === trim( (string) $output ) && $this->is_editor_preview() ) {
-			return '<div class="credprme-mentors credprme-mentors--empty"><p>' . esc_html__( 'Nothing to preview yet. Add your Airtable token in the Credits Program Mentors menu, or adjust the filters.', 'credits-program-mentors' ) . '</p></div>';
+			return '<div class="credprme-mentors credprme-mentors--empty"><p>' . esc_html__( 'Nothing to preview yet. This site offers no list of mentors.', 'credits-program-mentors' ) . '</p></div>';
 		}
 
 		return $output;

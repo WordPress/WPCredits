@@ -8,5 +8,7 @@
 // Load the stubbed WordPress functions and the test cases, then print the summary.
 require __DIR__ . '/harness.php';
 require __DIR__ . '/test-language-filter.php';
+require __DIR__ . '/test-site-list.php';
+require __DIR__ . '/test-clean-up.php';
 
 t_report();

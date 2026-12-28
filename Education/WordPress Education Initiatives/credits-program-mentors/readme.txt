@@ -1,48 +1,44 @@
 === Credits Program Mentors ===
 Contributors: gomp
-Tags: mentors, airtable, directory, shortcode, block
+Tags: mentors, directory, shortcode, block
 Requires at least: 6.3
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.7.6
+Stable tag: 1.7.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Display a filterable directory of mentors from an Airtable base, with WordPress.org profile photos and a Sponsored badge.
+Display a filterable directory of the site's own mentors, with WordPress.org profile photos and a Sponsored badge.
 
 == Description ==
 
-Credits Program Mentors turns an Airtable table of mentors into a clean, filterable
-directory on your site. It pulls records through Airtable's official REST API,
-caches them for speed, and renders them as a responsive card grid or a table via
-the `[credits_program_mentors]` shortcode or the bundled block.
+Credits Program Mentors shows the site's own list of active mentors as a card
+grid or a table, with filters, through the `[credits_program_mentors]` shortcode
+or the bundled block. The list comes from WPCredits Program Manager 1.123.62 or
+later on the same site.
 
 = Features =
 
-* **Shortcode and block** — `[credits_program_mentors]`, or the "Credits Program Mentors"
+* **Shortcode and block** - `[credits_program_mentors]`, or the "Credits Program Mentors"
   block with a live preview and sidebar controls.
 * **Card grid or table** layout, with the detail fields aligned across cards.
-* **Active mentors only** — shows mentors whose Airtable `Status` is `Active`.
-* **Sponsored badge** — mentors with a value in `Sponsor Company Name` get a
-  small "Sponsored" badge.
-* **Profile photos** — each mentor's WordPress.org profile avatar, loaded
+* **Active mentors only** - the site's list holds the active mentors.
+* **Sponsored badge** - sponsored mentors get a small "Sponsored" badge, and
+  their card names the sponsors the list holds.
+* **Profile photos** - each mentor's WordPress.org profile avatar, loaded
   directly in the visitor's browser via WordPress.org's official avatar redirect.
-* **Front-end filters** — visitors can narrow the list by Sponsorship, Language,
+* **Front-end filters** - visitors can narrow the list by Sponsorship, Language,
   and Country, entirely in the browser (works on cached pages).
-* **Optional country map** — an interactive Leaflet map showing where mentors
+* **Optional country map** - an interactive Leaflet map showing where mentors
   are based, with a marker per country sized by mentor count; enable or disable
   it from the plugin settings. Visitors can zoom and pan, and click a country to
   filter the list. Styled to match the Education Programs Map plugin.
-* **Caching** — Airtable records are stored in transients; a "Refresh data"
-  button and a configurable cache lifetime are provided.
 * **Privacy-aware, escaped output, and translation-ready.**
 
 = Configuration =
 
-Records are requested with Airtable's `cellFormat=string`, so single-selects,
-multi-selects, linked records, and URL fields all render cleanly. The Base ID,
-Table ID, optional View, cache lifetime, and country map are all configurable
-from the **Credits Program Mentors** menu in the admin sidebar.
+The **Credits Program Mentors** menu in the admin sidebar says how many mentors
+the site's list holds, and turns the country map on or off.
 
 The optional country map is a Leaflet map with an OpenStreetMap basemap,
 matching the Education Programs Map plugin. Country names and marker positions
@@ -52,38 +48,28 @@ External services).
 
 == External services ==
 
-This plugin connects to the following third-party services. It only does so with
-data you configure; it does not transmit personal data about your site visitors
-beyond what any embedded remote image would.
+The site itself sends no request to an outside service. A visitor's browser loads
+images from the following third-party services, which see what any embedded remote
+image shows them.
 
-**1. Airtable API (api.airtable.com)**
-Not contacted at all while the directory reads the site's own list of mentors
-(see the "Mentor source" setting). Otherwise it is used to fetch the mentor
-records that the plugin displays. When a page with the
-shortcode/block is rendered (and periodically in the background), the plugin
-sends a request to Airtable containing your configured Base ID, Table ID,
-optional View, and your Airtable Personal Access Token (as a Bearer credential
-for authentication). No site-visitor data is sent.
-Airtable: https://airtable.com/ — Terms: https://www.airtable.com/company/tos — Privacy: https://www.airtable.com/company/privacy
-
-**2. WordPress.org avatar redirect (wordpress.org)**
+**1. WordPress.org avatar redirect (wordpress.org)**
 Used to display each mentor's profile photo. The plugin outputs an `<img>` whose
 source is WordPress.org's official avatar redirect,
 `https://wordpress.org/grav-redirect.php?user=USERNAME`, which redirects to that
 user's Gravatar. The image is requested by the visitor's browser, so the
 visitor's IP address and user agent are sent to WordPress.org (and to Gravatar,
 below) when the image loads. The mentor's public WordPress.org username, taken
-from your Airtable data, appears in the URL. Photos can be disabled with
+from the site's list, appears in the URL. Photos can be disabled with
 `photos="no"`.
-WordPress.org: https://wordpress.org/ — Privacy: https://wordpress.org/about/privacy/
+WordPress.org: https://wordpress.org/ - Privacy: https://wordpress.org/about/privacy/
 
-**3. Gravatar (secure.gravatar.com)**
+**2. Gravatar (secure.gravatar.com)**
 The avatar redirect above resolves to a Gravatar image, which the visitor's
 browser loads directly from Gravatar (operated by Automattic). Mentors without a
 Gravatar get a generated identicon.
-Gravatar: https://gravatar.com/ — Privacy: https://automattic.com/privacy/
+Gravatar: https://gravatar.com/ - Privacy: https://automattic.com/privacy/
 
-**4. OpenStreetMap basemap tiles (tile.openstreetmap.org)**
+**3. OpenStreetMap basemap tiles (tile.openstreetmap.org)**
 When the optional country map is enabled, the visitor's browser loads map tiles
 from OpenStreetMap's standard basemap. This sends the visitor's IP address and
 the requested tile coordinates to the OpenStreetMap Foundation as the map
@@ -95,40 +81,43 @@ OpenStreetMap: https://www.openstreetmap.org/ - Tile usage policy: https://opera
 1. Upload the `credits-program-mentors` folder to `/wp-content/plugins/`, or install
    the ZIP via **Plugins → Add New → Upload Plugin**.
 2. Activate the plugin through the **Plugins** screen.
-3. Open the **Credits Program Mentors** menu in the admin sidebar.
-4. Create a read-only **Personal Access Token** at
-   https://airtable.com/create/tokens with the `data.records:read` scope and
-   access to your base, and paste it in. Set your Base ID and Table ID (the
-   Sponsored mentors base IDs are pre-filled as a default).
-5. Add `[credits_program_mentors]` to a page or post — or insert the
+3. Open the **Credits Program Mentors** menu in the admin sidebar. It says how
+   many mentors the site's list holds, or that the site offers no list.
+4. Add `[credits_program_mentors]` to a page or post, or insert the
    **Credits Program Mentors** block.
 
 == Frequently Asked Questions ==
 
-= Do I need an Airtable account and token? =
+= Where does the list of mentors come from? =
 
-Yes. The plugin uses Airtable's official REST API, which always requires a
-Personal Access Token — even for a base that is shared publicly. Use a
-read-only token scoped to `data.records:read`.
+From WPCredits Program Manager 1.123.62 or later, on the same site. It answers
+the filter `wpcpm_public_mentors` with one row per active mentor: `name`,
+`profile`, `country`, `languages`, `sponsored` and `sponsors`. Another plugin can
+answer the same filter.
+
+= Why does the page show no mentors? =
+
+The site offers no list. Visitors see nothing, and Administrators see a sentence
+that says so. Check that WPCredits Program Manager is active.
 
 = What data leaves my site? =
 
-See the "External services" section above. In short: your configured Airtable
-IDs and token go to Airtable (server-side); and mentor avatar images are loaded
-by the visitor's browser from WordPress.org's avatar redirect, which resolves to
-Gravatar.
+The site sends nothing. The visitor's browser loads mentors' photos from
+WordPress.org's avatar redirect, which leads to Gravatar, and the tiles of the
+country map from OpenStreetMap when the map is on. See the "External services"
+section above.
 
 = Which mentors are displayed? =
 
-Mentors whose Airtable `Status` field equals `Active`. Mentors that also have a
-`Sponsor Company Name` are marked with a "Sponsored" badge.
+Every active mentor in the site's list. Sponsored mentors have a "Sponsored"
+badge.
 
 = Where do the profile photos come from? =
 
 Each photo is the mentor's WordPress.org profile avatar. The plugin points the
 image at WordPress.org's official avatar redirect
 (`grav-redirect.php?user=USERNAME`), so the visitor's browser loads it directly
-and in parallel — there is no server-side fetching or cache to warm up. Mentors
+and in parallel - there is no server-side fetching or cache to warm up. Mentors
 with no Gravatar get a generated identicon; mentors with no WordPress.org profile
 URL show their initials.
 
@@ -145,7 +134,7 @@ attribute.
 = What shortcode attributes are available? =
 
 `layout` (grid|table), `limit`, `columns`, `country`, `language`, `search`,
-`fields`, `view`, `photos` (yes|no), `photo_size`, `filters` (yes|no),
+`fields`, `photos` (yes|no), `photo_size`, `filters` (yes|no),
 `sponsorship` (yes|no) and `map` (yes|no; defaults to the setting).
 Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 
@@ -154,12 +143,23 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 1. Mentor directory as a responsive card grid, with profile photos and the
    Sponsorship / Language / Country filter bar.
 2. A sponsored mentor card showing the "Sponsored" badge.
-3. The settings screen: Airtable connection, the Display (country map) toggle,
-   and the Refresh data control.
+3. The settings screen: how many mentors the site's list holds, and the
+   **Country map** setting.
 4. The Credits Program Mentors block with live preview in the editor.
 5. The optional country map highlighting mentor countries above the list.
 
 == Changelog ==
+
+= 1.7.7 =
+* The directory shows the site's own list of mentors and has no other source.
+  It needs WPCredits Program Manager 1.123.62 or later on the same site. The
+  page, the block, the shortcode and the filters look and work as before.
+* The settings of the outside connection are gone: the mentor source, the
+  access token, the base, table and view, the cache lifetime, and the
+  **Refresh data** button.
+* The update deletes the stored access token, the other old settings and the
+  cached records, once.
+* A `view` attribute on a shortcode or a block is accepted and ignored.
 
 = 1.7.6 =
 * Code tidy-up to the WordPress coding standards: doc comments, spacing,
@@ -312,7 +312,7 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
   "Sponsored" badge for mentors that have a Sponsor Company Name.
 * Add a front-end filter bar (Sponsorship / Language / Country).
 * Resolve profile photos in the background (WP-Cron) instead of during page
-  render, with initials placeholders and a "Refresh photos" button — fixes
+  render, with initials placeholders and a "Refresh photos" button - fixes
   missing photos at scale.
 * Align card detail fields on shared rows via CSS subgrid; stack the Languages
   label above its pills.
@@ -322,9 +322,13 @@ Example: `[credits_program_mentors layout="grid" columns="3" map="yes"]`
 = 1.0.0 =
 * Initial release: settings page, Airtable REST client with caching, the
   `[credits_program_mentors]` shortcode, and a matching editor block (with live
-  preview) — both offering grid and table layouts.
+  preview) - both offering grid and table layouts.
 
 == Upgrade Notice ==
+
+= 1.7.7 =
+The directory needs WPCredits Program Manager 1.123.62 or later on the same
+site. Without it the page shows no mentors. The stored access token is deleted.
 
 = 1.7.6 =
 Code tidy-up only. Nothing changes on the page.

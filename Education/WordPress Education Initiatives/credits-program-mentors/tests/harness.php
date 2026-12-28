@@ -14,9 +14,12 @@ $GLOBALS['credprme_t']       = array(
 	'fails' => array(),
 );
 $GLOBALS['credprme_filters'] = array();
+$GLOBALS['credprme_actions'] = array();
 $GLOBALS['credprme_options'] = array();
 $GLOBALS['credprme_styles']  = array();
 $GLOBALS['credprme_scripts'] = array();
+$GLOBALS['credprme_writes']  = array(); // Options written or deleted, in order.
+$GLOBALS['credprme_can']     = false;   // What current_user_can() answers.
 
 /**
  * Assert a condition is truthy.
@@ -74,7 +77,8 @@ if ( ! function_exists( 'add_shortcode' ) ) {
 
 if ( ! function_exists( 'add_action' ) ) {
 	function add_action( $hook_name, $callback, $priority = 10, $accepted_args = 1 ) { // phpcs:ignore
-		unset( $hook_name, $callback, $priority, $accepted_args );
+		unset( $priority, $accepted_args );
+		$GLOBALS['credprme_actions'][ $hook_name ][] = $callback;
 		return true;
 	}
 }
@@ -126,6 +130,22 @@ if ( ! function_exists( 'shortcode_atts' ) ) {
 if ( ! function_exists( 'get_option' ) ) {
 	function get_option( $option, $default_value = false ) { // phpcs:ignore
 		return array_key_exists( $option, $GLOBALS['credprme_options'] ) ? $GLOBALS['credprme_options'][ $option ] : $default_value;
+	}
+}
+
+if ( ! function_exists( 'update_option' ) ) {
+	function update_option( $option, $value ) { // phpcs:ignore
+		$GLOBALS['credprme_options'][ $option ] = $value;
+		$GLOBALS['credprme_writes'][]           = 'update ' . $option;
+		return true;
+	}
+}
+
+if ( ! function_exists( 'delete_option' ) ) {
+	function delete_option( $option ) { // phpcs:ignore
+		unset( $GLOBALS['credprme_options'][ $option ] );
+		$GLOBALS['credprme_writes'][] = 'delete ' . $option;
+		return true;
 	}
 }
 
@@ -183,10 +203,50 @@ if ( ! function_exists( 'sanitize_text_field' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WP_Error' ) ) {
+	class WP_Error { // phpcs:ignore
+		private $code; // phpcs:ignore
+		private $message; // phpcs:ignore
+
+		public function __construct( $code = '', $message = '' ) { // phpcs:ignore
+			$this->code    = $code;
+			$this->message = $message;
+		}
+
+		public function get_error_code() { // phpcs:ignore
+			return $this->code;
+		}
+
+		public function get_error_message() { // phpcs:ignore
+			return $this->message;
+		}
+	}
+}
+
 if ( ! function_exists( 'is_wp_error' ) ) {
 	function is_wp_error( $thing ) { // phpcs:ignore
-		return false;
+		return $thing instanceof WP_Error;
 	}
+}
+
+if ( ! isset( $GLOBALS['wpdb'] ) ) {
+	$GLOBALS['wpdb'] = new class() { // phpcs:ignore
+		public $options = 'wp_options'; // phpcs:ignore
+		public $queries = array(); // phpcs:ignore
+
+		public function esc_like( $text ) { // phpcs:ignore
+			return addcslashes( $text, '_%\\' );
+		}
+
+		public function prepare( $query, $value ) { // phpcs:ignore
+			return str_replace( '%s', "'" . $value . "'", $query );
+		}
+
+		public function query( $query ) { // phpcs:ignore
+			$this->queries[] = $query;
+			return 0;
+		}
+	};
 }
 
 if ( ! function_exists( 'wp_json_encode' ) ) {
@@ -226,6 +286,13 @@ if ( ! function_exists( '__' ) ) {
 	}
 }
 
+if ( ! function_exists( '_n' ) ) {
+	function _n( $single, $plural, $number, $domain = null ) { // phpcs:ignore
+		unset( $domain );
+		return 1 === $number ? $single : $plural;
+	}
+}
+
 if ( ! function_exists( 'esc_html__' ) ) {
 	function esc_html__( $text, $domain = null ) { // phpcs:ignore
 		unset( $domain );
@@ -261,6 +328,6 @@ if ( ! function_exists( 'esc_url' ) ) {
 if ( ! function_exists( 'current_user_can' ) ) {
 	function current_user_can( $capability ) { // phpcs:ignore
 		unset( $capability );
-		return false;
+		return $GLOBALS['credprme_can'];
 	}
 }

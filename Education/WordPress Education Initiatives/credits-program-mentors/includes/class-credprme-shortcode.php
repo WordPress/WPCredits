@@ -29,10 +29,9 @@ class CREDPRME_Shortcode {
 	);
 
 	/**
-	 * The fields a placement may show, and the only ones asked of Airtable: the public ones. A
-	 * mentor's record holds more (an address among them), and the `fields` attribute is typed by
-	 * whoever edits a page, so anything outside this list is neither fetched nor shown. A site adds
-	 * a column of its own through the filter `credprme_allowed_fields`.
+	 * The fields a placement may show: the public ones. The `fields` attribute is typed by whoever
+	 * edits a page, so anything outside this list is not shown. A site changes the list through the
+	 * filter `credprme_allowed_fields`.
 	 *
 	 * @return string[]
 	 */
@@ -144,6 +143,8 @@ class CREDPRME_Shortcode {
 	/**
 	 * Render the shortcode.
 	 *
+	 * A `view` attribute on an older placement is accepted and ignored.
+	 *
 	 * @param array|string $atts Shortcode attributes.
 	 * @return string HTML output.
 	 */
@@ -157,7 +158,6 @@ class CREDPRME_Shortcode {
 				'language'    => '',
 				'search'      => '',
 				'fields'      => '',
-				'view'        => '',
 				'photos'      => 'yes',
 				'photo_size'  => 80,
 				'filters'     => 'yes',
@@ -220,17 +220,7 @@ class CREDPRME_Shortcode {
 			);
 		}
 
-		// Fetch the public fields and Status (not just the displayed ones), so the list can be
-		// filtered on Status and sponsorship told whichever fields are shown, and nothing else:
-		// what is not fetched cannot be cached or shown.
-		$records = CREDPRME_Source::get_records(
-			$settings,
-			array(
-				'view'        => sanitize_text_field( $atts['view'] ),
-				'max_records' => 0, // Filter locally, then apply the limit.
-				'fields'      => array_values( array_unique( array_merge( self::allowed_fields(), array( apply_filters( 'credprme_status_field', self::STATUS_FIELD ) ) ) ) ),
-			)
-		);
+		$records = CREDPRME_Source::get_records();
 
 		if ( is_wp_error( $records ) ) {
 			return $this->render_error( $records->get_error_message() );
@@ -297,7 +287,7 @@ class CREDPRME_Shortcode {
 	/**
 	 * Keep only mentors whose Status field marks them as active.
 	 *
-	 * @param array $records Records from Airtable.
+	 * @param array $records Records.
 	 * @return array
 	 */
 	private function only_active( array $records ) {
@@ -558,7 +548,7 @@ class CREDPRME_Shortcode {
 
 		$controls = '';
 
-		// Sponsored filter — only when there's a mix to choose between.
+		// Sponsored filter: only when there's a mix to choose between.
 		if ( $has_sponsored && $has_plain ) {
 			$controls .= $this->filter_select(
 				'sponsored',
@@ -639,7 +629,7 @@ class CREDPRME_Shortcode {
 	/**
 	 * Apply country/language/search filters to the records.
 	 *
-	 * @param array $records Records from Airtable.
+	 * @param array $records Records.
 	 * @param array $atts    Shortcode attributes.
 	 * @return array
 	 */
@@ -754,7 +744,7 @@ class CREDPRME_Shortcode {
 	private function render_grid( array $records, array $field_order, $columns, $show_photos = true, $photo_size = 80 ) {
 		$columns = min( 6, max( 1, (int) $columns ) );
 
-		// Every card renders the same fixed set of vertical slots — one per
+		// Every card renders the same fixed set of vertical slots: one per
 		// field (empty placeholder when a value is missing), plus a photo slot,
 		// so CSS subgrid can line the fields up on shared row tracks across
 		// the cards in each row. The Sponsored chip sits beside the name, in
@@ -924,7 +914,7 @@ class CREDPRME_Shortcode {
 			}
 
 			if ( 0 === strcasecmp( $host, 'profiles.wordpress.org' ) ) {
-				return $url; // Best match — the canonical profile host.
+				return $url; // Best match: the canonical profile host.
 			}
 
 			if ( '' === $fallback ) {

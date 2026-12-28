@@ -1,5 +1,5 @@
 /**
- * Credits Program Mentors — country map (Leaflet).
+ * Credits Program Mentors: country map (Leaflet).
  *
  * Matches the Education Programs Map plugin: OpenStreetMap basemap, blue circle
  * markers sized by mentor count, popups, and native zoom/pan. Clicking a marker
