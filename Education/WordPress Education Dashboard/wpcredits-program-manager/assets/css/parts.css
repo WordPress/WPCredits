@@ -493,7 +493,7 @@
 .wpcpm-ui-field__need {
 	color: var( --wpcpm-f-muted );
 	font-weight: 400;
-	margin-left: calc( var( --wpcpm-f-tie ) - 0.25em );
+	margin-inline-start: calc( var( --wpcpm-f-tie ) - 0.25em );
 }
 
 .wpcpm-ui-field .wpcpm-ui-field__control,
@@ -511,6 +511,11 @@
 	min-height: 40px;
 	padding: 9px 12px;
 	width: 100%;
+}
+
+/* A hint longer than its box ends in an ellipsis, not in half a letter. */
+.wpcpm-ui-field .wpcpm-ui-field__control:placeholder-shown {
+	text-overflow: ellipsis;
 }
 
 /* A disabled box does not change on hover (the guard adds no weight). */
@@ -536,8 +541,14 @@
 	background-size: 12px 8px;
 	max-width: 320px;
 	min-width: 200px;
-	padding-right: 36px;
+	padding-inline-end: 36px;
 	width: auto;
+}
+
+/* The arrow is a background, which has no start and end to be placed by. */
+[dir="rtl"] .wpcpm-ui-field .wpcpm-ui-field__control--select,
+[dir="rtl"] .wpcpm-ui-viewing .wpcpm-ui-viewing__box {
+	background-position: left 10px center;
 }
 
 .wpcpm-ui-field .wpcpm-ui-field__control--long {
@@ -866,12 +877,12 @@
 	display: flex;
 	flex: none;
 	gap: var( --wpcpm-f-gap );
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 .wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__chev,
 .wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__ext {
-	margin-left: auto;
+	margin-inline-start: auto;
 }
 
 /* The cue is drawn as the secondary button and shown while the card is folded; open, it keeps its place. */
@@ -907,7 +918,7 @@
 .wpcpm-ui-fold__help-slot,
 .wpcpm-ui-fold__help {
 	flex: none;
-	text-align: right;
+	text-align: end;
 	width: 104px;
 }
 
@@ -1293,7 +1304,7 @@
 
 	.wpcpm-ui-fold__help--phone {
 		display: block;
-		text-align: left;
+		text-align: start;
 		width: auto;
 	}
 
@@ -1431,7 +1442,7 @@
 
 	.wpcpm-ui-fold__help--phone {
 		display: block;
-		text-align: left;
+		text-align: start;
 		width: auto;
 	}
 
@@ -1573,7 +1584,7 @@
 
 .wpcpm-ui-checklist {
 	margin: var( --wpcpm-f-field ) 0;
-	padding-left: 20px;
+	padding-inline-start: 20px;
 }
 
 .wpcpm-ui-checklist__item + .wpcpm-ui-checklist__item {
@@ -1629,7 +1640,7 @@
 
 .wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run ) {
 	flex: none;
-	margin-right: 8px;
+	margin-inline-end: 8px;
 }
 
 /* A middot never starts a line (design 2.10): each fact draws its own dot centred in a 16px gutter on its left, 8px
@@ -1642,7 +1653,13 @@
 .wpcpm-ui-item__run,
 .wpcpm-ui-list__facts {
 	clip-path: inset( -4px -4px -4px 12px );
-	margin-left: -16px;
+	margin-inline-start: -16px;
+}
+
+/* A clip has no start and end: read from the right, the gutter it hides is on the right. */
+[dir="rtl"] .wpcpm-ui-item__run,
+[dir="rtl"] .wpcpm-ui-list__facts {
+	clip-path: inset( -4px 12px -4px -4px );
 }
 
 .wpcpm-ui-item__run {
@@ -1656,7 +1673,7 @@
    (Task 18f and its fix round 1). The item header's facts and a list row's alike. */
 .wpcpm-ui-item__fact {
 	display: inline-block;
-	margin-left: 16px;
+	margin-inline-start: 16px;
 	max-width: calc( 100% - 16px );
 	min-width: 0;
 }
@@ -1665,8 +1682,8 @@
 	color: var( --wpcpm-f-icon );
 	content: "\00b7";
 	display: inline-block;
-	margin-left: -16px;
-	margin-right: 0;
+	margin-inline-start: -16px;
+	margin-inline-end: 0;
 	text-align: center;
 	width: 16px;
 }
@@ -1715,13 +1732,17 @@
 	.wpcpm-ui-item__facts {
 		clip-path: inset( -4px -4px -4px 12px );
 		flex-wrap: wrap;
-		margin-left: -16px;
+		margin-inline-start: -16px;
 		row-gap: 4px;
 	}
 
+	[dir="rtl"] .wpcpm-ui-item__facts {
+		clip-path: inset( -4px 12px -4px -4px );
+	}
+
 	.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run ) {
-		margin-left: 16px;
-		margin-right: -8px;
+		margin-inline-start: 16px;
+		margin-inline-end: -8px;
 	}
 
 	.wpcpm-ui-item__run {
@@ -1748,13 +1769,17 @@
 	.wpcpm-ui-item__facts {
 		clip-path: inset( -4px -4px -4px 12px );
 		flex-wrap: wrap;
-		margin-left: -16px;
+		margin-inline-start: -16px;
 		row-gap: 4px;
 	}
 
+	[dir="rtl"] .wpcpm-ui-item__facts {
+		clip-path: inset( -4px 12px -4px -4px );
+	}
+
 	.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run ) {
-		margin-left: 16px;
-		margin-right: -8px;
+		margin-inline-start: 16px;
+		margin-inline-end: -8px;
 	}
 
 	.wpcpm-ui-item__run {
@@ -1788,7 +1813,7 @@
 	color: var( --wpcpm-f-ink );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	padding: 12px;
-	text-align: left;
+	text-align: start;
 	vertical-align: top;
 }
 
@@ -1797,7 +1822,7 @@
 	color: var( --wpcpm-f-muted );
 	font: 600 12px/18px var( --wpcpm-f-sans );
 	padding: 12px;
-	text-align: left;
+	text-align: start;
 	white-space: nowrap;
 }
 
@@ -1839,14 +1864,14 @@
 .wpcpm-ui-fold__body .wpcpm-ui-table td:first-child,
 .wpcpm-ui-item__head ~ .wpcpm-ui-table th:first-child,
 .wpcpm-ui-item__head ~ .wpcpm-ui-table td:first-child {
-	padding-left: 0;
+	padding-inline-start: 0;
 }
 
 .wpcpm-ui-fold__body .wpcpm-ui-table th:last-child,
 .wpcpm-ui-fold__body .wpcpm-ui-table td:last-child,
 .wpcpm-ui-item__head ~ .wpcpm-ui-table th:last-child,
 .wpcpm-ui-item__head ~ .wpcpm-ui-table td:last-child {
-	padding-right: 0;
+	padding-inline-end: 0;
 }
 
 .wpcpm-ui-fold__body > .wpcpm-ui-table:last-child tr:last-child td,
@@ -1874,7 +1899,7 @@
 
 .wpcpm-ui-table .wpcpm-ui-cell--num {
 	font-variant-numeric: tabular-nums;
-	text-align: right;
+	text-align: end;
 	white-space: nowrap;
 }
 
@@ -1884,7 +1909,7 @@
 
 .wpcpm-ui-table .wpcpm-ui-cell--count {
 	font-variant-numeric: tabular-nums;
-	text-align: left;
+	text-align: start;
 }
 
 .wpcpm-ui-table .wpcpm-ui-cell--date,
@@ -1918,7 +1943,7 @@
 	color: var( --wpcpm-f-ink );
 	font: 400 14px/20px var( --wpcpm-f-sans );
 	padding: 12px;
-	text-align: left;
+	text-align: start;
 	vertical-align: top;
 	white-space: normal;
 }
@@ -1932,7 +1957,7 @@
 .wpcpm-ui-table td.wpcpm-ui-cell--action {
 	padding-bottom: 2px;
 	padding-top: 2px;
-	text-align: right;
+	text-align: end;
 	vertical-align: middle;
 }
 
@@ -2033,7 +2058,7 @@
 
 	.wpcpm-ui-table td.wpcpm-ui-cell--num,
 	.wpcpm-ui-table td.wpcpm-ui-cell--action {
-		text-align: left;
+		text-align: start;
 	}
 
 	/* The row's last line is its quiet action, a 40px button whose words sit 10px over its edge: that 10px is the
@@ -2126,7 +2151,7 @@
 
 	.wpcpm-ui-table td.wpcpm-ui-cell--num,
 	.wpcpm-ui-table td.wpcpm-ui-cell--action {
-		text-align: left;
+		text-align: start;
 	}
 
 	/* The row's last line is its quiet action, a 40px button whose words sit 10px over its edge: that 10px is the
@@ -2217,7 +2242,7 @@
 
 	.wpcpm-ui-table--wide td.wpcpm-ui-cell--num,
 	.wpcpm-ui-table--wide td.wpcpm-ui-cell--action {
-		text-align: left;
+		text-align: start;
 	}
 
 	.wpcpm-ui-table--wide td.wpcpm-ui-cell--action {
@@ -2296,7 +2321,7 @@
 
 	.wpcpm-ui-table--wide-936 td.wpcpm-ui-cell--num,
 	.wpcpm-ui-table--wide-936 td.wpcpm-ui-cell--action {
-		text-align: left;
+		text-align: start;
 	}
 
 	.wpcpm-ui-table--wide-936 td.wpcpm-ui-cell--action {
@@ -2679,7 +2704,7 @@
 
 	.wpcpm-wrap .wpcpm-ui-table td.wpcpm-ui-cell--num,
 	.wpcpm-wrap .wpcpm-ui-table td.wpcpm-ui-cell--action {
-		text-align: left;
+		text-align: start;
 	}
 
 	.wpcpm-wrap .wpcpm-ui-table--keyvalue th {
@@ -2765,12 +2790,14 @@
 	padding-bottom: 0;
 }
 
+/* The action's column is 200px, and wider for a button whose words need it: a translated one can ("Een boeking voor een
+   telefoongesprek maken"), and it lay over the facts beside it. */
 .wpcpm-ui-list__line {
 	align-items: center;
 	box-sizing: border-box;
 	display: grid;
 	gap: 8px 16px;
-	grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) 200px;
+	grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) minmax( 200px, max-content );
 	justify-items: start;
 	min-height: 56px;
 	padding: 8px 0;
@@ -2956,7 +2983,7 @@
 			align-self: baseline;
 			grid-column: 4;
 			grid-row: 1;
-			margin-left: 16px;
+			margin-inline-start: 16px;
 		}
 
 		.wpcpm-ui-on .wpcpm-ui-list--under .wpcpm-ui-list__line > .wpcpm-status {
@@ -2964,7 +2991,7 @@
 			grid-column: 2;
 			grid-row: 1;
 			justify-self: start;
-			margin-left: 16px;
+			margin-inline-start: 16px;
 		}
 
 	}
@@ -3691,7 +3718,7 @@
 	flex: none;
 	font: 500 12px/18px var( --wpcpm-f-sans );
 	height: 20px;
-	margin-left: 8px;
+	margin-inline-start: 8px;
 	min-width: 20px;
 	padding: 0 6px;
 	text-align: center;
@@ -3828,6 +3855,15 @@
 }
 
 /* ---------- The search field of the bar: to here ---------- */
+
+/* On a phone a button longer than its line breaks into two: a translation can be twice the English, and one that does
+   not break pushes the whole page sideways. */
+
+@media (max-width: 480px) {
+	.wpcpm-ui-on .wpcpm-btn {
+		white-space: normal;
+	}
+}
 
 /* ---------- Hidden stays hidden inside the parts, which set display ---------- */
 

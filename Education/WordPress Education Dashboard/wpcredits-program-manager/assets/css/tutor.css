@@ -86,7 +86,8 @@
 	background: var( --wpc-brand-tint, #eff2ff );
 	border-radius: var( --wpc-radius-panel, 4px );
 	box-sizing: border-box;
-	margin: 0 0 12px auto;
+	margin: 0 0 12px;
+	margin-inline-start: auto;
 	max-width: 85%;
 	padding: 8px 12px;
 	width: fit-content;
@@ -121,7 +122,8 @@
 	font-size: 14px;
 	list-style: decimal;
 	margin: 0;
-	padding: 0 0 0 20px;
+	padding: 0;
+	padding-inline-start: 20px;
 }
 
 .wpcpm-tutor__sources li + li {
@@ -293,7 +295,7 @@
 
 .wpcpm-tutor__memory-list {
 	margin: 0 0 8px;
-	padding-left: 20px;
+	padding-inline-start: 20px;
 }
 
 .wpcpm-tutor__memory-item {
@@ -302,7 +304,8 @@
 
 .wpcpm-tutor__memory-form {
 	display: inline;
-	margin: 0 0 0 8px;
+	margin: 0;
+	margin-inline-start: 8px;
 }
 
 .wpcpm-tutor__forget,

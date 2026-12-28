@@ -516,7 +516,7 @@ ck( 'while send() still hands it the user', array( $seen_recipient instanceof WP
 
 unset( $GLOBALS['filters']['wpcpm_mail'] );
 
-// No locale named means no switch: the message is built in whatever is in force.
+// No locale named and nobody reading in another: the message is built in the site's, with no switch.
 $seen_locale = null;
 $sent        = WPCPM_Mail::send_to( 'applicant@example.test', 'test', function () use ( &$seen_locale ) {
 	$seen_locale = end( $GLOBALS['locales'] );

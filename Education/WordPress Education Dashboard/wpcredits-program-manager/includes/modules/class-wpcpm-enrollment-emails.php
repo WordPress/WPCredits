@@ -301,7 +301,7 @@ final class WPCPM_Enrollment_Emails {
 				}
 
 				$account = $now['user_id'] > 0 ? get_userdata( $now['user_id'] ) : false;
-				$locale  = $account ? (string) get_user_locale( $account->ID ) : '';
+				$locale  = $account ? WPCPM_Mail::language_of( $account->ID ) : '';
 
 				if ( ! self::send( $id, $recipients['to'], $recipients['cc'], self::welcome_values( $now ), $locale ) ) {
 					return new WP_Error( 'wpcpm_mail_refused', __( 'The email could not be sent just now. Nothing was marked as sent.', 'wpcredits-program-manager' ) );
@@ -678,9 +678,12 @@ final class WPCPM_Enrollment_Emails {
 					return new WP_Error( 'wpcpm_mail_address', __( 'This student has no email address, so nothing was sent.', 'wpcredits-program-manager' ) );
 				}
 
-				$values = $certificate ? self::certificate_values( $current, $recipients ) : self::leaving_values( $current, $recipients );
+				// Made as the email is written, in its reader's language: "the program" and a month are words too.
+				$values = static function () use ( $certificate, $current, $recipients ) {
+					return $certificate ? self::certificate_values( $current, $recipients ) : self::leaving_values( $current, $recipients );
+				};
 				$user   = $current['user_id'] > 0 ? get_userdata( $current['user_id'] ) : false;
-				$locale = $user ? (string) get_user_locale( $user->ID ) : '';
+				$locale = $user ? WPCPM_Mail::language_of( $user->ID ) : '';
 
 				if ( ! self::send( $id, $recipients['to'], $recipients['cc'], $values, $locale ) ) {
 					return new WP_Error( 'wpcpm_mail_refused', __( 'The email could not be sent just now. Nothing was marked as sent.', 'wpcredits-program-manager' ) );
@@ -1120,14 +1123,14 @@ final class WPCPM_Enrollment_Emails {
 	/**
 	 * Hand one rendered email to each recipient, with copies and the program's reply address.
 	 *
-	 * @param string $id     Template ID and mail context.
-	 * @param array  $to     Recipient addresses.
-	 * @param array  $cc     Copy addresses.
-	 * @param array  $values Template values.
-	 * @param string $locale Account locale, or '' for the current locale.
+	 * @param string        $id     Template ID and mail context.
+	 * @param array         $to     Recipient addresses.
+	 * @param array         $cc     Copy addresses.
+	 * @param array|Closure $values Template values, or what answers them once the email's language is on.
+	 * @param string        $locale Account locale, or '' for the site's.
 	 * @return bool Whether any send was accepted.
 	 */
-	private static function send( $id, array $to, array $cc, array $values, $locale ): bool {
+	private static function send( $id, array $to, array $cc, $values, $locale ): bool {
 		$headers = array();
 
 		if ( array() !== $cc ) {
@@ -1141,7 +1144,7 @@ final class WPCPM_Enrollment_Emails {
 		}
 
 		$build = static function () use ( $id, $values, $headers ) {
-			return WPCPM_Mail_Templates::mail( $id, $values, array( 'headers' => $headers ) );
+			return WPCPM_Mail_Templates::mail( $id, $values instanceof Closure ? $values() : $values, array( 'headers' => $headers ) );
 		};
 		$sent  = false;
 

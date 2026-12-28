@@ -1297,6 +1297,7 @@ require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-roster.php';
 if ( ! function_exists( 'get_post' ) ) {

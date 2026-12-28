@@ -51,8 +51,9 @@
 .wpcpm-student__table th,
 .wpcpm-student__table td {
 	border-bottom: 1px solid var( --wpcpm-border );
-	padding: 0.6em 0.75em 0.6em 0;
-	text-align: left;
+	padding: 0.6em 0;
+	padding-inline-end: 0.75em;
+	text-align: start;
 	vertical-align: top;
 }
 
@@ -449,7 +450,7 @@
 	/* Both boxes are border-box, so a step is exactly `--wpcpm-scale-step` wide and the arithmetic
 	   below lands on the pixel rather than two borders short of it. */
 	box-sizing: border-box;
-	margin-left: calc( var( --wpcpm-scale-end ) + var( --wpcpm-scale-gap ) );
+	margin-inline-start: calc( var( --wpcpm-scale-end ) + var( --wpcpm-scale-gap ) );
 	max-width: 100%;
 	/* As far as the second step's right edge: two boxes and the gap between them. */
 	text-align: center;
@@ -518,7 +519,7 @@
 
 	/* No question column to line up with, so no indent - and a dropdown takes the width it has, up to 22em. */
 	.wpcpm-feedback__group > .wpcpm-field--select select {
-		margin-left: 0;
+		margin-inline-start: 0;
 		width: 100%;
 	}
 
@@ -550,7 +551,7 @@
 
 	/* No question column to line up with, so no indent - and a dropdown takes the width it has, up to 22em. */
 	.wpcpm-feedback__group > .wpcpm-field--select select {
-		margin-left: 0;
+		margin-inline-start: 0;
 		width: 100%;
 	}
 
@@ -590,7 +591,7 @@
    one question needs a longer word, which is the thing being fixed. */
 .wpcpm-rating__end--low {
 	flex: 0 0 var( --wpcpm-scale-end, 4.25rem );
-	text-align: right;
+	text-align: end;
 }
 
 /* **A fixed box, with the number in the middle of it.**
@@ -688,10 +689,10 @@
 /* The hours box's own outcome, printed inside the box after a save from it (1.123.58, CARD-08):
    the rules the notes' outcome is drawn with, under the box's own name. */
 .wpcpm-hours__message {
-	border-left: 3px solid currentColor;
+	border-inline-start: 3px solid currentColor;
 	font-weight: 600;
 	margin: 0 0 1em;
-	padding-left: 0.75em;
+	padding-inline-start: 0.75em;
 }
 
 .wpcpm-hours__message.is-error {
@@ -1089,7 +1090,7 @@
 .wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--number input {
 	appearance: textfield;
 	-moz-appearance: textfield;
-	text-align: left;
+	text-align: start;
 	width: 5.5em;
 }
 

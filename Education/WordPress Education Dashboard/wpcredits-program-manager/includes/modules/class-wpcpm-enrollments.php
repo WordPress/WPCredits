@@ -3408,7 +3408,11 @@ final class WPCPM_Enrollments {
 					'actor'      => $actor,
 					'ground'     => $ground,
 					'evidence'   => WPCPM_Institution_Audit::EVIDENCE_LIVE,
-					'message'    => self::history_message( $written ),
+					'message'    => WPCPM_Language::for_the_record(
+						static function () use ( $written ) {
+							return self::history_message( $written );
+						}
+					),
 					'data'       => self::history_data( $written ),
 				)
 			);

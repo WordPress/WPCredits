@@ -720,6 +720,7 @@ WPCPM_Tracks::live();
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php';

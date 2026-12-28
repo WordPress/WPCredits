@@ -176,7 +176,7 @@
 	box-sizing: border-box;
 	font: inherit;
 	padding: 0.375em 8px;
-	padding-right: 34px;
+	padding-inline-end: 34px;
 	width: 100%;
 }
 
@@ -443,13 +443,14 @@
 	border-bottom: 1px solid var( --wpcpm-border );
 }
 
-/* Chevron, rotated when open. Decorative - aria-hidden in the markup. */
+/* Chevron, rotated when open. Decorative - aria-hidden in the markup. A drawing, so its corner
+   stays on the right in a right-to-left language too. */
 .wpcpm-mentee__toggle {
 	border-bottom: 2px solid currentColor;
 	border-right: 2px solid currentColor;
 	flex: 0 0 auto;
 	height: 0.5em;
-	margin-left: auto;
+	margin-inline-start: auto;
 	opacity: 0.6;
 	transform: rotate( 45deg );
 	transition: transform 0.15s ease;
@@ -585,8 +586,9 @@
 .wpcpm-mentee__table tbody th,
 .wpcpm-mentee__table tbody td {
 	border-bottom: 1px solid var( --wpcpm-border );
-	padding: 0.6em 0.75em 0.6em 0;
-	text-align: left;
+	padding: 0.6em 0;
+	padding-inline-end: 0.75em;
+	text-align: start;
 	vertical-align: top;
 }
 
@@ -674,10 +676,10 @@
 }
 
 .wpcpm-notes__message {
-	border-left: 3px solid currentColor;
+	border-inline-start: 3px solid currentColor;
 	font-weight: 600;
 	margin: 0 0 1em;
-	padding-left: 0.75em;
+	padding-inline-start: 0.75em;
 }
 
 .wpcpm-notes__message.is-error {
@@ -906,8 +908,8 @@
 
 /* Shown in place of gated content. */
 .wpcpm-restricted {
-	border-left: 4px solid var( --wpcpm-border, rgba( 0, 0, 0, 0.2 ) );
-	padding-left: 1em;
+	border-inline-start: 4px solid var( --wpcpm-border, rgba( 0, 0, 0, 0.2 ) );
+	padding-inline-start: 1em;
 }
 
 /* ==========================================================================
@@ -955,20 +957,20 @@
 
 .wpcpm-edit {
 	flex: 0 0 auto;
-	margin-left: 0;
-	text-align: right;
+	margin-inline-start: 0;
+	text-align: end;
 }
 
 /* Opened, the form needs the width of the cell rather than the width of the word
    "Edit", and its contents read left to right like every other form. */
 .wpcpm-edit[open] {
 	flex-basis: 100%;
-	text-align: left;
+	text-align: start;
 }
 
 .wpcpm-edit[open] .wpcpm-edit__toggle {
 	display: block;
-	text-align: right;
+	text-align: end;
 }
 
 /* ==========================================================================
@@ -1028,7 +1030,7 @@
 	margin: 0 0 1.5rem;
 	padding: 1rem 1.25rem;
 	border: 1px solid rgba( 30, 64, 175, 0.25 );
-	border-left-width: 4px;
+	border-inline-start-width: 4px;
 	border-radius: 4px;
 	background: rgba( 30, 64, 175, 0.05 );
 }
@@ -1153,12 +1155,13 @@ button.wpcpm-tools__code {
 	font-size: inherit;
 	line-height: inherit;
 	margin: 0;
-	text-align: left;
+	text-align: start;
 }
 
 .wpcpm-tools__form {
 	display: inline-block;
-	margin: 0.25em 0.5em 0 0;
+	margin: 0.25em 0 0;
+	margin-inline-end: 0.5em;
 }
 
 /* More information and the claim button share one row, the link first, so the button reads with
@@ -1322,10 +1325,10 @@ button.wpcpm-tools__code {
 	display: none;
 }
 
-/* The chevron, drawn: it turns when the list is open. */
+/* The chevron, drawn, so its corner is on the right in every language: it turns when the list is open. */
 .wpcpm-language__current::after {
 	border-block-end: 1.5px solid currentColor;
-	border-inline-end: 1.5px solid currentColor;
+	border-right: 1.5px solid currentColor;
 	content: "";
 	height: 5px;
 	margin-block-end: 3px;

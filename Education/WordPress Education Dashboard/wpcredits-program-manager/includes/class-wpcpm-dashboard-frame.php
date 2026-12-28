@@ -239,12 +239,9 @@ final class WPCPM_Dashboard_Frame {
 	 * @param string $extra Markup for the account menu, or ''.
 	 */
 	private static function site( $extra = '' ) {
-		printf(
-			'<a class="wpcpm-frame__brand" href="%1$s"><b>%2$s</b> %3$s</a>',
-			esc_url( home_url( '/' ) ),
-			esc_html__( 'Education', 'wpcredits-program-manager' ),
-			esc_html__( 'Directory', 'wpcredits-program-manager' )
-		);
+		// The site's name is the same in every language: its two words went to translators one by one, and came
+		// back as "Opleiding Folder" (28 December 2026).
+		printf( '<a class="wpcpm-frame__brand" href="%1$s"><b>Education</b> Directory</a>', esc_url( home_url( '/' ) ) );
 		echo '<div class="wpcpm-frame__nav">';
 		printf( '<a class="wpcpm-frame__home" href="%1$s">%2$s</a>', esc_url( home_url( '/' ) ), esc_html__( 'Homepage', 'wpcredits-program-manager' ) );
 		self::account( $extra );

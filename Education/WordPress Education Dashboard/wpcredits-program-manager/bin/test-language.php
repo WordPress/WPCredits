@@ -35,8 +35,10 @@ function reset_world() {
 		'redirect'  => null,
 		'nonce_ok'  => true,
 		'filters'   => array(),
+		'locale'    => 'en_US',
 	);
 	$_POST = array();
+	unset( $GLOBALS['wp_locale_switcher'] );
 }
 
 class WPCPM_Test_Stop extends Exception {}
@@ -50,6 +52,8 @@ function is_user_logged_in() { return $GLOBALS['w']['user'] > 0; }
 function get_current_user_id() { return $GLOBALS['w']['user']; }
 function current_user_can( $cap ) { return $GLOBALS['w']['manage']; }
 function get_locale() { return 'en_US'; }
+function determine_locale() { return $GLOBALS['w']['locale']; }
+function is_locale_switched() { return $GLOBALS['wp_locale_switcher']->is_switched(); }
 function get_user_meta( $id, $key, $single = false ) {
 	return isset( $GLOBALS['w']['meta'][ $id ][ $key ] ) ? $GLOBALS['w']['meta'][ $id ][ $key ] : '';
 }
@@ -77,6 +81,12 @@ function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES
 function esc_url( $text ) { return (string) $text; }
 function wp_kses( $text, $allowed ) { return (string) $text; }
 
+/** WordPress's switcher, as far as the class asks it: whether a language is switched to. */
+class WPCPM_Test_Switcher {
+	private $switched;
+	public function __construct( $switched ) { $this->switched = $switched; }
+	public function is_switched() { return $this->switched; }
+}
 class WP_User {
 	public $ID;
 	public function __construct( $id ) { $this->ID = (int) $id; }
@@ -145,7 +155,11 @@ echo "\n=== Whose language a request is in ===\n";
 catalogs( array( 'pl_PL', 'pt_BR' ) );
 reset_world();
 WPCPM_Language::init();
-ck( 'the class answers WordPress\'s own question, and handles its form', $GLOBALS['w']['filters'], array( 'pre_determine_locale', 'admin_post_' . WPCPM_Language::ACTION ) );
+ck(
+	'the class answers WordPress\'s own question, its direction and its list of languages, and handles its form',
+	$GLOBALS['w']['filters'],
+	array( 'pre_determine_locale', 'gettext_with_context_default', 'setup_theme', 'after_setup_theme', 'admin_post_' . WPCPM_Language::ACTION )
+);
 
 $GLOBALS['w']['meta'][7]['locale'] = 'pl_PL';
 ck( 'a signed-in reader\'s own language, on the site\'s pages', WPCPM_Language::follow( null ), 'pl_PL' );
@@ -169,6 +183,42 @@ ck( 'a language with no catalog is not followed', WPCPM_Language::follow( null )
 ck( 'and is not the reader\'s choice any more', WPCPM_Language::chosen( 7 ), '' );
 unset( $GLOBALS['w']['meta'][7]['locale'] );
 ck( 'an account with no language reads the site\'s', WPCPM_Language::follow( null ), null );
+
+// An email is written in its reader's language, not the sender's: while WordPress has switched, the class says nothing.
+reset_world();
+catalogs( array( 'de_DE', 'nl_NL' ) );
+$GLOBALS['w']['meta'][7]['locale'] = 'de_DE';
+$GLOBALS['wp_locale_switcher']     = new WPCPM_Test_Switcher( true );
+ck( 'while an email is being written in another language, the sender\'s own does not come back', WPCPM_Language::follow( null ), null );
+$GLOBALS['wp_locale_switcher'] = new WPCPM_Test_Switcher( false );
+ck( 'and does once it is written', WPCPM_Language::follow( null ), 'de_DE' );
+unset( $GLOBALS['wp_locale_switcher'] );
+ck( 'asked before WordPress has its switcher, it answers', WPCPM_Language::follow( null ), 'de_DE' );
+
+// WordPress switches only to a language whose own files are on the server, unless told of more.
+ck( 'WordPress\'s switcher is told of the plugin\'s languages and of the site\'s own, each once', WPCPM_Language::with_catalogs( array( 'nl_NL', 'fr_FR' ) ), array( 'nl_NL', 'fr_FR', 'de_DE', 'en_US' ) );
+ck( 'and of nothing but the site\'s own when there is no catalog', array( catalogs( array() ), WPCPM_Language::with_catalogs( array( 'fr_FR' ) ) )[1], array( 'fr_FR', 'en_US' ) );
+
+// The direction of a page is WordPress's to say, and it says it from its own files for the language.
+reset_world();
+catalogs( array( 'de_DE', 'fa_IR' ) );
+$GLOBALS['w']['locale'] = 'fa_IR';
+ck( 'a page in Persian is right to left with no WordPress files for Persian', WPCPM_Language::direction( 'ltr', 'ltr', 'text direction' ), 'rtl' );
+ck( 'what WordPress\'s own files say stands', WPCPM_Language::direction( 'rtl', 'ltr', 'text direction' ), 'rtl' );
+ck( 'another word with a context is left alone', array( WPCPM_Language::direction( 'ltr', 'ltr', 'other' ), WPCPM_Language::direction( 'May', 'May', 'text direction' ) ), array( 'ltr', 'May' ) );
+$GLOBALS['w']['admin'] = true;
+ck( 'wp-admin, in English without those files, stays left to right', WPCPM_Language::direction( 'ltr', 'ltr', 'text direction' ), 'ltr' );
+$GLOBALS['w']['admin']  = false;
+$GLOBALS['w']['locale'] = 'de_DE';
+ck( 'a page in German is left to right', WPCPM_Language::direction( 'ltr', 'ltr', 'text direction' ), 'ltr' );
+$GLOBALS['w']['locale'] = 'ar';
+ck( 'a language the plugin has no translation for is WordPress\'s to answer', WPCPM_Language::direction( 'ltr', 'ltr', 'text direction' ), 'ltr' );
+ck(
+	'the languages written from right to left, by their code',
+	array_map( array( 'WPCPM_Language', 'is_right_to_left' ), array( 'fa_IR', 'fa_AF', 'ar', 'ary', 'he_IL', 'skr', 'ur', 'ug_CN', 'de_DE', 'fi', 'hi_IN', 'sk_SK', '' ) ),
+	array( true, true, true, true, true, true, true, true, false, false, false, false, false )
+);
+catalogs( array( 'pl_PL', 'pt_BR' ) );
 
 echo "\n=== What the form lists ===\n";
 

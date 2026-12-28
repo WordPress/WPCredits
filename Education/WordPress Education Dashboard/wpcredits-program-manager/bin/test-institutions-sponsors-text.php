@@ -383,6 +383,7 @@ function switch_to_user_locale( $user_id ) {
 }
 function switch_to_locale( $locale ) { return false; }
 function restore_previous_locale() { array_pop( $GLOBALS['locale_stack'] ); return true; }
+function get_locale() { return 'en_US'; }
 function determine_locale() { return array() === $GLOBALS['locale_stack'] ? 'en_US' : end( $GLOBALS['locale_stack'] ); }
 /**
  * Core's `add_query_arg()` in its two forms, a fragment kept at the end, as core keeps it.
@@ -463,6 +464,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-agreement.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-members.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-interests.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-mentors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-claims.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsor-posts.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-pdf-check.php';

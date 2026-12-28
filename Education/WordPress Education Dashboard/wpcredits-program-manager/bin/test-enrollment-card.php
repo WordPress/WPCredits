@@ -908,6 +908,7 @@ $GLOBALS['wpdb'] = new WPCPM_Test_Take_Wpdb();
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 
@@ -1125,6 +1126,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 
 // What a decision sends, real: the mail stack the emails send through, with wp_mail() recording, and the graduation.
 function get_user_locale( $id ) { return 'en_US'; }
+function determine_locale() { return 'en_US'; }
 function switch_to_locale( $locale ) { return true; }
 function restore_previous_locale() { return true; }
 function get_bloginfo( $key = '' ) { return 'School A'; }

@@ -898,7 +898,7 @@ final class WPCPM_Mentor_Records {
 					}
 				}
 
-				return self::write_changes( $now['post_id'], $now['key'], $diff, $actor, $ground, self::history_message( $diff ), self::history_data( $diff ) );
+				return self::write_changes( $now['post_id'], $now['key'], $diff, $actor, $ground, self::stored_message( $diff ), self::history_data( $diff ) );
 			}
 		);
 
@@ -976,7 +976,7 @@ final class WPCPM_Mentor_Records {
 					);
 				}
 
-				return self::write_changes( $now['post_id'], $now['key'], $diff, $actor, $ground, self::history_message( $diff ), self::history_data( $diff ) );
+				return self::write_changes( $now['post_id'], $now['key'], $diff, $actor, $ground, self::stored_message( $diff ), self::history_data( $diff ) );
 			}
 		);
 
@@ -1697,6 +1697,20 @@ final class WPCPM_Mentor_Records {
 		}
 
 		return $data;
+	}
+
+	/**
+	 * The history's sentence as the row keeps it, in the site's language whoever makes the change.
+	 *
+	 * @param array $diff Field => `array( 'from', 'to' )`.
+	 * @return string
+	 */
+	private static function stored_message( array $diff ): string {
+		return WPCPM_Language::for_the_record(
+			static function () use ( $diff ) {
+				return self::history_message( $diff );
+			}
+		);
 	}
 
 	/**

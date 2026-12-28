@@ -62,7 +62,9 @@ Step by step: [[Change where a school's talks stand]].
 
 ### A student's or a mentor's own language
 
-Students and mentors can choose a language at the top right of their page. The site's emails to them use it too. Administrators do not see this menu, so ask the person to change it.
+Students and mentors can choose a language: they press their photo at the top right, then the language above **Log out**. The site's emails to them use it too. Administrators do not see this menu, so ask the person to change it.
+
+The list holds the languages in which at least 80 percent of the text is translated and approved on translate.wordpress.org. A new language, or a corrected sentence, comes with the next release of the plugin.
 
 ### The views of an institution's page
 

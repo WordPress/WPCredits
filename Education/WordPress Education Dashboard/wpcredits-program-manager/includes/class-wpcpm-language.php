@@ -23,6 +23,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * step: this plugin's sentences, the theme's and WordPress's own. The emails already followed the
  * account (`WPCPM_Mail`), so a person's choice is one choice.
  *
+ * **WordPress's own files for a language are not needed** (1.123.128). It switches an email to a
+ * language, and draws a page from right to left, only when its own translation of itself is on the
+ * server, and this site had none on the day the plugin's first languages arrived. `offer()` tells
+ * its switcher of the plugin's languages, and `direction()` answers for the ones written from right
+ * to left. With those files there, both stand aside. What they still bring is WordPress's own
+ * words, the names of the months among them, which stay in English without them.
+ *
  * **A place to choose.** `picker()` is a small switcher at the top of the two pages: the flag and
  * the name of the language being read, which opens a short list (the owner, 11 November 2026: "a
  * subtle language switcher flag", not a form with a list and a button). Pressing a language keeps
@@ -72,6 +79,12 @@ final class WPCPM_Language {
 		'vi' => 'VN',
 	);
 
+	/**
+	 * The languages written from right to left, by the code before the country. The writing
+	 * decides, not the place: `ug` is Uyghur in Arabic letters, as WordPress's own translation is.
+	 */
+	const RIGHT_TO_LEFT = array( 'ar', 'arq', 'ary', 'azb', 'bcc', 'ckb', 'dv', 'fa', 'haz', 'he', 'nqo', 'ps', 'sd', 'skr', 'syr', 'ug', 'ur', 'yi' );
+
 	/** The one element a flag is printed in, and its two attributes. */
 	const FLAG_TAGS = array(
 		'span' => array(
@@ -92,6 +105,12 @@ final class WPCPM_Language {
 	 */
 	public static function init() {
 		add_filter( 'pre_determine_locale', array( __CLASS__, 'follow' ) );
+		add_filter( 'gettext_with_context_default', array( __CLASS__, 'direction' ), 10, 3 );
+		// WordPress makes its language switcher between these two moments, and reads the list of
+		// languages for it then. Told at any other time, that list is a choice on the sign-in page
+		// and on every profile, which nobody asked for.
+		add_action( 'setup_theme', array( __CLASS__, 'offer' ) );
+		add_action( 'after_setup_theme', array( __CLASS__, 'stop_offering' ), 0 );
 		add_action( 'admin_post_' . self::ACTION, array( __CLASS__, 'handle' ) );
 	}
 
@@ -101,6 +120,10 @@ final class WPCPM_Language {
 	 *
 	 * WordPress already reads the account in wp-admin, so wp-admin is left to it. So are the
 	 * command line and the scheduled jobs, which have nobody signed in.
+	 *
+	 * While WordPress has switched to another language, as it does to write an email in its reader's,
+	 * the answer is WordPress's too: this one would bring back the language of whoever pressed the
+	 * button, and a student's email would arrive in their mentor's.
 	 *
 	 * @param string|null $locale What an earlier filter decided, or null.
 	 * @return string|null
@@ -119,9 +142,104 @@ final class WPCPM_Language {
 			return $locale;
 		}
 
+		// The switcher is made after the plugins have loaded, and asking before it is there is an error.
+		if ( ! empty( $GLOBALS['wp_locale_switcher'] ) && is_locale_switched() ) {
+			return $locale;
+		}
+
 		$own = self::chosen( get_current_user_id() );
 
 		return '' !== $own ? $own : $locale;
+	}
+
+	/**
+	 * Words the site keeps, in the site's language whoever is signed in.
+	 *
+	 * A history row is written by a student's or a mentor's own click and read by an Administrator, so
+	 * its sentence is not in the language of the page it was written from.
+	 *
+	 * @param callable $words Answers the sentence.
+	 * @return string
+	 */
+	public static function for_the_record( callable $words ) {
+		$switched = function_exists( 'switch_to_locale' ) && determine_locale() !== self::site_locale() && switch_to_locale( self::site_locale() );
+
+		try {
+			return (string) call_user_func( $words );
+		} finally {
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
+	}
+
+	/**
+	 * The site's own language, also while WordPress has switched to another: `get_locale()` then
+	 * answers the other one, and only what it read first, which it keeps, is still the site's.
+	 *
+	 * @return string
+	 */
+	public static function site_locale() {
+		$answer = empty( $GLOBALS['locale'] ) ? get_locale() : '';
+
+		return (string) ( empty( $GLOBALS['locale'] ) ? $answer : $GLOBALS['locale'] );
+	}
+
+	/**
+	 * Tell WordPress, as it makes its language switcher, that the plugin's languages can be switched to.
+	 */
+	public static function offer() {
+		add_filter( 'get_available_languages', array( __CLASS__, 'with_catalogs' ) );
+	}
+
+	/**
+	 * The switcher is made: the list goes back to being WordPress's own.
+	 */
+	public static function stop_offering() {
+		remove_filter( 'get_available_languages', array( __CLASS__, 'with_catalogs' ) );
+	}
+
+	/**
+	 * A list of languages with the plugin's added, and the site's own, each once: with the site's
+	 * missing, an email could not go back to it from its sender's.
+	 *
+	 * @param string[] $languages The languages WordPress has its own files for.
+	 * @return string[]
+	 */
+	public static function with_catalogs( $languages ) {
+		return array_values( array_unique( array_merge( (array) $languages, self::catalogs(), array( self::site_locale() ) ) ) );
+	}
+
+	/**
+	 * Which way a page is written, when WordPress has no files of its own to say it.
+	 *
+	 * WordPress asks for it as a translation: the word "ltr", which its translation into a language
+	 * written from right to left turns into "rtl". Without that translation every language is left to
+	 * right, Persian included. wp-admin is left alone: with no such files it is in English.
+	 *
+	 * @param string $translation What WordPress's own translation says.
+	 * @param string $text        The word asked about.
+	 * @param string $context     What it is asked as.
+	 * @return string
+	 */
+	public static function direction( $translation, $text, $context ) {
+		if ( 'ltr' !== $text || 'text direction' !== $context || 'ltr' !== $translation || is_admin() ) {
+			return $translation;
+		}
+
+		$locale = determine_locale();
+
+		return in_array( $locale, self::catalogs(), true ) && self::is_right_to_left( $locale ) ? 'rtl' : $translation;
+	}
+
+	/**
+	 * Whether a language is written from right to left.
+	 *
+	 * @param string $locale A WordPress locale.
+	 * @return bool
+	 */
+	public static function is_right_to_left( $locale ) {
+		return in_array( self::language_of( $locale ), self::RIGHT_TO_LEFT, true );
 	}
 
 	/**

@@ -1555,7 +1555,7 @@ class Img_Wpdb extends WPCPM_Test_Options_Wpdb {
 	public function get_col( $sql = null ) { return $this->column; }
 }
 $GLOBALS['wpdb'] = new Img_Wpdb();
-foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-secret.php', 'includes/class-wpcpm-private-files.php', 'includes/class-wpcpm-dashboard-card.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-institution-audit.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-certificate-codes.php' ) as $img_file ) {
+foreach ( array( 'includes/class-wpcpm-language.php', 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-secret.php', 'includes/class-wpcpm-private-files.php', 'includes/class-wpcpm-dashboard-card.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-institution-audit.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-certificate-codes.php' ) as $img_file ) {
 	require_once __DIR__ . '/../' . $img_file;
 }
 

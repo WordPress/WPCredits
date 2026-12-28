@@ -379,7 +379,7 @@ ck(
 		false !== strpos( $field, 'width: 100%;' ),
 		1 === preg_match( '/background-image:\s*url\( "data:image\/svg\+xml,[^"]*" \);/', $field ),
 		false !== strpos( $field, 'background-position: right 8px center;' ),
-		false !== strpos( $field, 'padding-right: 34px;' ),
+		false !== strpos( $field, 'padding-inline-end: 34px;' ),
 	),
 	array_fill( 0, 7, true )
 );

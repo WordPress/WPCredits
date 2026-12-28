@@ -94,6 +94,9 @@ function is_wp_error( $thing ) {
 }
 
 function __( $text, $domain = null ) {
+	if ( 'the program' === $text ) {
+		$GLOBALS['said_in'][] = end( $GLOBALS['locales'] );
+	}
 	return $text;
 }
 
@@ -146,6 +149,10 @@ function absint( $number ) {
 
 function wp_date( $format, $timestamp = null, $zone = null ) {
 	$GLOBALS['date_calls'][] = array( $format, $timestamp, $zone ? $zone->getName() : '' );
+	// A date of digits alone, like the one in a history row's title, is the same in every language.
+	if ( 1 === preg_match( '/[DlFM]/', $format ) ) {
+		$GLOBALS['said_in'][] = end( $GLOBALS['locales'] );
+	}
 	return ( new DateTimeImmutable( '@' . (int) $timestamp ) )->setTimezone( $zone ?: new DateTimeZone( 'UTC' ) )->format( $format );
 }
 
@@ -736,6 +743,7 @@ $GLOBALS['wpdb'] = new WPCPM_Test_Take_Wpdb();
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-lock.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-language.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 
@@ -751,6 +759,7 @@ class WP_User {
 function get_option( $key, $default = false ) { return $GLOBALS['opts'][ $key ] ?? $default; }
 function get_user_locale( $id ) { $GLOBALS['locale_users'][] = $id; return 'ro_RO'; }
 function get_locale() { return 'en_US'; }
+function determine_locale() { return 'en_US'; }
 function switch_to_locale( $locale ) { $GLOBALS['locales'][] = $locale; return true; }
 function restore_previous_locale() { $GLOBALS['locales'][] = 'restored'; return true; }
 function get_current_user_id() { return 0; }
@@ -1307,6 +1316,14 @@ em_test( 'a certificate with no track names the program', static function () {
 	$mail = reset( $mail );
 	return 'Your certificate for the program - WordPress Credits Program' === ( $mail['subject'] ?? '' ) && false !== strpos( $mail['body'] ?? '', 'you graduated from the program on' );
 } );
+foreach ( array( 'graduated' => array( 'pending', '' ), 'dropped_out' => array( 'enrolled', 'Withdrew' ) ) as $to => $how ) {
+	em_test( 'the words that stand for a missing track, and a graduation day, are made in the email\'s own language: ' . $to, static function () use ( $to, $how ) {
+		em_seed( array( 'track' => '', 'status' => '', 'state' => $how[0] ) );
+		$GLOBALS['said_in'] = array();
+		em_move( $to, $how[1] );
+		return array( 'ro_RO' ) === array_values( array_unique( $GLOBALS['said_in'] ) );
+	} );
+}
 em_test( 'Reopen clears all leaving stamps of either origin and keeps the welcome', static function () {
 	$id = em_seed( array( 'mailed' => array( 'enrollment-welcome' => em_stamp( 'site' ) ) ) );
 	em_move( 'dropped_out', 'Withdrew' );

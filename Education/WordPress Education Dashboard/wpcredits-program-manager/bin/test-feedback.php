@@ -2172,7 +2172,7 @@ require_once __DIR__ . '/stubs/options-lock-wpdb.php';
 if ( ! isset( $GLOBALS['wpdb'] ) ) {
 	$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
 }
-foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-cohort.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-mentor-directory.php', 'includes/modules/class-wpcpm-countries.php', 'includes/tools/class-wpcpm-mentor-checker-profile.php', 'includes/modules/class-wpcpm-people-views.php' ) as $sr_file ) {
+foreach ( array( 'includes/class-wpcpm-language.php', 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-cohort.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-mentor-directory.php', 'includes/modules/class-wpcpm-countries.php', 'includes/tools/class-wpcpm-mentor-checker-profile.php', 'includes/modules/class-wpcpm-people-views.php' ) as $sr_file ) {
 	require_once __DIR__ . '/../' . $sr_file;
 }
 ck( 'the record\'s classes are loaded for the checks below', array( class_exists( 'WPCPM_People' ), class_exists( 'WPCPM_People_Views' ), class_exists( 'WPCPM_Enrollments' ) ), array( true, true, true ) );

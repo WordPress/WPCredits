@@ -251,15 +251,17 @@ class WPCPM_Institution_Assignment {
 
 		$site    = WPCPM_Mail::site_name();
 		$country = trim( (string) $country_name );
-		// An institution with no country on record reads "X is now assigned to you", not "X, in , is...".
-		$place = '' !== $country
-			? sprintf(
-				/* translators: %s: a country's name. The commas are part of the phrase: "Example University, in Poland, is now assigned to you." */
-				__( ', in %s,', 'wpcredits-program-manager' ),
-				$country
-			)
-			: '';
-		$build = static function () use ( $site, $institution_name, $place, $link ) {
+		$build   = static function () use ( $site, $institution_name, $country, $link ) {
+			// In here, where the email is in its reader's language already, and not in the sender's.
+			// An institution with no country on record reads "X is now assigned to you", not "X, in , is...".
+			$place = '' !== $country
+				? sprintf(
+					/* translators: %s: a country's name. The commas are part of the phrase: "Example University, in Poland, is now assigned to you." */
+					__( ', in %s,', 'wpcredits-program-manager' ),
+					$country
+				)
+				: '';
+
 			return WPCPM_Mail_Templates::mail(
 				self::MAIL_ASSIGNED,
 				array(

@@ -336,12 +336,16 @@ final class WPCPM_Sponsor_Claims {
 				'actor'    => $user->ID,
 				'ground'   => WPCPM_Institution_Audit::GROUND_SYSTEM,
 				'evidence' => WPCPM_Institution_Audit::EVIDENCE_INDEX,
-				'message'  => sprintf(
-					/* translators: 1: offer title, 2: the code's last four characters, 3: mails sent. */
-					__( 'A claimant reported a problem with their code for "%1$s" (ending %2$s); %3$d mail sent.', 'wpcredits-program-manager' ),
-					$offer['title'],
-					$last,
-					$mailed
+				'message'  => WPCPM_Language::for_the_record(
+					static function () use ( $offer, $last, $mailed ) {
+						return sprintf(
+							/* translators: 1: offer title, 2: the code's last four characters, 3: mails sent. */
+							__( 'A claimant reported a problem with their code for "%1$s" (ending %2$s); %3$d mail sent.', 'wpcredits-program-manager' ),
+							$offer['title'],
+							$last,
+							$mailed
+						);
+					}
 				),
 				'data'     => array(
 					'offer'  => $offer['id'],

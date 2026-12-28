@@ -65,6 +65,13 @@ Open **My mentor** and press **Email** or **Slack**. Say what you tried and what
 
 No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help**.
 
+### Choose your language
+
+1. Press your photo at the top right, then the language above **Log out**.
+2. Press a language in the list.
+
+Your pages change to it, and so do the site's emails to you. Dates and a few new sentences can stay in English. To go back, choose English in the same list.
+
 ### Correct your details
 
 - Your website, contribution team, Slack name or WordPress.org profile: change it in **Report form** and press **Save my report**.

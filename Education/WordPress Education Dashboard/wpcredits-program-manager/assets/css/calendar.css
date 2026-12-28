@@ -38,7 +38,7 @@
 /* The mentor's own words, so it is not dimmed like the plugin's own prose. */
 .wpcpm-calls__mentor-note {
 	background: var( --wpcpm-surface );
-	border-left: 3px solid var( --wpcpm-border );
+	border-inline-start: 3px solid var( --wpcpm-border );
 	margin: 0 0 1em;
 	padding: 0.6em 0.8em;
 }
@@ -464,8 +464,9 @@
 
 .wpcpm-availability__table th {
 	font-weight: 400;
-	padding: 0.35em 0.75em 0.35em 0;
-	text-align: left;
+	padding: 0.35em 0;
+	padding-inline-end: 0.75em;
+	text-align: start;
 	white-space: nowrap;
 }
 
@@ -577,7 +578,7 @@
    -------------------------------------------------------------------------- */
 .wpcpm-edit {
 	display: inline;
-	margin-left: 0.5em;
+	margin-inline-start: 0.5em;
 }
 
 .wpcpm-edit__toggle {
@@ -833,7 +834,7 @@
 }
 
 .wpcpm-sessions__list--series {
-	margin-left: 1em;
+	margin-inline-start: 1em;
 }
 
 .wpcpm-sessions__join--series {
@@ -1061,7 +1062,7 @@
 .wpcpm-report__group .wpcpm-field--number input {
 	appearance: textfield;
 	-moz-appearance: textfield;
-	text-align: left;
+	text-align: start;
 	width: 5.5em;
 }
 
@@ -1395,7 +1396,7 @@
 	height: 24px;
 	justify-content: center;
 	line-height: 1;
-	margin-right: 0;
+	margin-inline-end: 0;
 	opacity: 0.75;
 	width: 24px;
 }

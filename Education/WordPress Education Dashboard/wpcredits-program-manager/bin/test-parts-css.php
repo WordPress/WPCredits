@@ -403,7 +403,7 @@ foreach ( array( 'display: block', 'font: 600 14px/20px var( --wpcpm-f-sans )', 
 	ck( "design 2.4: .wpcpm-ui-field__label { $d }", $has( '.wpcpm-ui-field__label', $d ), true );
 }
 // Task 18c: the word follows one ordinary space (WPCPM_UI::need_gap()), so its margin is the 6px less that space.
-ck( 'design 2.4: the need word is regular weight, muted, 6px away: one space and the 6px less a quarter of an em', array( $has( '.wpcpm-ui-field__need', 'font-weight: 400' ), $has( '.wpcpm-ui-field__need', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-field__need', 'margin-left: calc( var( --wpcpm-f-tie ) - 0.25em )' ) ), array( true, true, true ) );
+ck( 'design 2.4: the need word is regular weight, muted, 6px away: one space and the 6px less a quarter of an em', array( $has( '.wpcpm-ui-field__need', 'font-weight: 400' ), $has( '.wpcpm-ui-field__need', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-field__need', 'margin-inline-start: calc( var( --wpcpm-f-tie ) - 0.25em )' ) ), array( true, true, true ) );
 foreach ( array( 'box-sizing: border-box', 'min-height: 40px', 'border: 1px solid var( --wpcpm-f-control )', 'border-radius: 2px', 'padding: 9px 12px', 'background-color: var( --wpcpm-f-surface )', 'font-family: inherit', 'font-size: 14px', 'font-weight: 400', 'line-height: 20px', 'color: var( --wpcpm-f-ink )', 'width: 100%', 'max-width: 640px' ) as $d ) {
 	ck( "design 2.4: $ctl { $d }", $has( $ctl, $d ), true );
 }
@@ -417,7 +417,7 @@ foreach ( $parts as $r ) {
 ck( 'a disabled field does not change on hover: every hover rule of the box carries the guard', $bare_hover, array() );
 ck( 'design 2.4: the box focus border is Blueberry with the focus ring', array( $has( $ctl . ':focus', 'border-color: var( --wpcpm-f-brand )' ), $has( $ctl . ':focus', 'outline: 2px solid var( --wpcpm-f-brand )' ), $has( $ctl . ':focus', 'outline-offset: 2px' ) ), array( true, true, true ) );
 ck( 'design 2.4: a select is as wide as its longest option, 200px to 320px', array( $has( $ctl . '--select', 'width: auto' ), $has( $ctl . '--select', 'min-width: 200px' ), $has( $ctl . '--select', 'max-width: 320px' ) ), array( true, true, true ) );
-ck( 'design 2.4: a select has its own chevron 10px from the right and 36px of right padding', array( $has( $ctl . '--select', 'padding-right: 36px' ), $has( $ctl . '--select', 'appearance: none' ), $has( $ctl . '--select', 'background-position: right 10px center' ), false !== strpos( implode( ';', $sel_decls( $ctl . '--select' ) ), 'background-image: url(' ) ), array( true, true, true, true ) );
+ck( 'design 2.4: a select has its own chevron 10px from the right and 36px of right padding', array( $has( $ctl . '--select', 'padding-inline-end: 36px' ), $has( $ctl . '--select', 'appearance: none' ), $has( $ctl . '--select', 'background-position: right 10px center' ), false !== strpos( implode( ';', $sel_decls( $ctl . '--select' ) ), 'background-image: url(' ) ), array( true, true, true, true ) );
 ck( 'design 2.4: a long select is at most 640px', $has( $ctl . '--long', 'max-width: 640px' ), true );
 foreach ( array( '--date', '--number' ) as $m ) {
 	ck( "design 2.4: $ctl$m is 200px", array( $has( $ctl . $m, 'width: 200px' ), $has( $ctl . $m, 'max-width: 100%' ) ), array( true, true ) );
@@ -447,7 +447,7 @@ foreach ( $parts as $r ) {
 	}
 	$sets = false;
 	foreach ( $r[1] as $d ) {
-		if ( 1 === preg_match( '/^(border|border-color|border-radius|padding|padding-right|min-height|height)\s*:/', $d ) ) {
+		if ( 1 === preg_match( '/^(border|border-color|border-radius|padding|padding-inline-end|min-height|height)\s*:/', $d ) ) {
 			$sets = true;
 		}
 	}
@@ -542,7 +542,7 @@ ck( 'design 2.3: the phrase is 400 14px/20px muted', array( $has( '.wpcpm-ui-fol
 ck( 'design 2.3: the cue is the secondary button, 84px wide at least', array( $has( '.wpcpm-ui-fold__cue', 'min-width: 84px' ), $has( '.wpcpm-ui-fold__cue', 'min-height: 40px' ), $has( '.wpcpm-ui-fold__cue', 'color: var( --wpcpm-f-brand )' ), $has( '.wpcpm-ui-fold__cue', 'border: 1px solid var( --wpcpm-f-brand )' ), $has( '.wpcpm-ui-fold__cue', 'padding: 9px 16px' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.3: hovering the head gives the cue the secondary hover', array( $has( '.wpcpm-ui-fold__head:hover .wpcpm-ui-fold__cue', 'background: var( --wpcpm-f-primary-hover )' ), $has( '.wpcpm-ui-fold__head:hover .wpcpm-ui-fold__cue', 'color: #ffffff' ) ), array( true, true ) );
 ck( 'design 2.3: open, the cue is not shown and keeps its place', $has( '.wpcpm-ui-fold[open] > .wpcpm-ui-fold__head .wpcpm-ui-fold__cue', 'visibility: hidden' ), true );
-ck( 'design 2.3: the help slot is 104px, right-aligned, kept when empty', array( $has( '.wpcpm-ui-fold__help-slot', 'width: 104px' ), $has( '.wpcpm-ui-fold__help-slot', 'flex: none' ), $has( '.wpcpm-ui-fold__help', 'width: 104px' ), $has( '.wpcpm-ui-fold__help', 'text-align: right' ) ), array( true, true, true, true ) );
+ck( 'design 2.3: the help slot is 104px, right-aligned, kept when empty', array( $has( '.wpcpm-ui-fold__help-slot', 'width: 104px' ), $has( '.wpcpm-ui-fold__help-slot', 'flex: none' ), $has( '.wpcpm-ui-fold__help', 'width: 104px' ), $has( '.wpcpm-ui-fold__help', 'text-align: end' ) ), array( true, true, true, true ) );
 ck( 'design 2.3: the help link is 400 14px/20px muted, underlined in #e4e4e4 3px under the words, Blueberry on hover', array( $has( '.wpcpm-ui-fold__help', 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-fold__help', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-fold__help', 'text-decoration-color: var( --wpcpm-f-line-card )' ), $has( '.wpcpm-ui-fold__help', 'text-underline-offset: 3px' ), $has( '.wpcpm-ui-fold__help:hover', 'color: var( --wpcpm-f-brand )' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.3: the chevron is 20px square, #40464d, a 150ms turn', array( $has( '.wpcpm-ui-fold__chev', 'width: 20px' ), $has( '.wpcpm-ui-fold__chev', 'height: 20px' ), $has( '.wpcpm-ui-fold__chev', 'color: var( --wpcpm-f-ink-2 )' ), $has( '.wpcpm-ui-fold__chev', 'transition: transform 150ms' ) ), array( true, true, true, true ) );
 ck( 'design 2.3: the chevron points up while open', $has( '.wpcpm-ui-fold[open] > .wpcpm-ui-fold__head .wpcpm-ui-fold__chev', 'transform: rotate( 180deg )' ), true );
@@ -583,7 +583,7 @@ foreach ( array( '(max-width: 600px)' => '', '(max-width: 782px)' => '.wpcpm-wra
 	ck( "phone $q: a key and value table prints no label before its value (the row header is the label)", $in( $m, $pre . '.wpcpm-ui-table--keyvalue td[data-label]::before', 'content: none' ), true );
 	// Fix round 3: on the front end a stacked row is a one-column grid (so a joining cell can share the header's line).
 	ck( "phone $q: a wide table is one block per row, each value under its column's name", array( '' === $pre ? $in( $m, '.wpcpm-ui-table tr', 'display: grid' ) && $in( $m, '.wpcpm-ui-table tr', 'grid-template-columns: minmax( 0, 1fr )' ) : $in( $m, $pre . '.wpcpm-ui-table tr', 'display: block' ), $in( $m, $pre . '.wpcpm-ui-table td', 'display: block' ), $in( $m, $pre . '.wpcpm-ui-table td[data-label]::before', 'content: attr( data-label )' ) ), array( true, true, true ) );
-	ck( "phone $q: the action cell reads from the left, number cells too", array( $in( $m, $pre . '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'text-align: left' ), $in( $m, $pre . '.wpcpm-ui-table td.wpcpm-ui-cell--num', 'text-align: left' ) ), array( true, true ) );
+	ck( "phone $q: the action cell reads from the left, number cells too", array( $in( $m, $pre . '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'text-align: start' ), $in( $m, $pre . '.wpcpm-ui-table td.wpcpm-ui-cell--num', 'text-align: start' ) ), array( true, true ) );
 	ck( "phone $q: a key and value table stacks the label over the value", array( $in( $m, $pre . '.wpcpm-ui-table--keyvalue th', 'display: block' ), $in( $m, $pre . '.wpcpm-ui-table--keyvalue th', 'width: auto' ) ), array( true, true ) );
 	ck( "phone $q: a list row is name and tag, then the facts, then the action", array( $in( $m, $pre . '.wpcpm-ui-list__line', 'grid-template-columns: minmax( 0, 1fr ) auto' ), $in( $m, $pre . '.wpcpm-ui-list__facts', 'grid-column: 1 / -1' ), $in( $m, $pre . '.wpcpm-ui-list__act', 'grid-column: 1 / -1' ), $in( $m, $pre . '.wpcpm-ui-list__act', 'justify-self: start' ), $in( $m, $pre . '.wpcpm-ui-list__facts:empty', 'display: none' ) ), array( true, true, true, true, true ) );
 }
@@ -592,9 +592,9 @@ ck( 'design 2.7: full width, collapsed borders, no outer border, no fill', array
 ck( 'design 2.7: cells are 12px, 400 14px/20px ink, top-aligned, a soft hairline under', array( $has( '.wpcpm-ui-table td', 'padding: 12px' ), $has( '.wpcpm-ui-table td', 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-table td', 'color: var( --wpcpm-f-ink )' ), $has( '.wpcpm-ui-table td', 'vertical-align: top' ), $has( '.wpcpm-ui-table td', 'border-bottom: 1px solid var( --wpcpm-f-line-soft )' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.7: the header is 600 12px/18px muted, a #e6e6e6 hairline under it, never wraps', array( $has( '.wpcpm-ui-table th', 'font: 600 12px/18px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-table th', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-table th', 'border-bottom: 1px solid var( --wpcpm-f-line )' ), $has( '.wpcpm-ui-table th', 'white-space: nowrap' ) ), array( true, true, true, true ) );
 ck( 'design 2.7: cells are 13px in wp-admin', $has( '.wpcpm-wrap .wpcpm-ui-table td', 'font-size: 13px' ), true );
-ck( 'design 2.7: inside a card the outer cells have no padding at the table\'s edges', array( $has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:first-child', 'padding-left: 0' ), $has( '.wpcpm-ui-fold__body .wpcpm-ui-table td:first-child', 'padding-left: 0' ), $has( '.wpcpm-ui-fold__body .wpcpm-ui-table td:last-child', 'padding-right: 0' ) ), array( true, true, true ) );
-ck( 'design 2.7: numbers are right-aligned in tabular figures and never wrap; dates and short cells never wrap', array( $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'text-align: right' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'font-variant-numeric: tabular-nums' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--date', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--short', 'white-space: nowrap' ), $has( '.wpcpm-ui-table code', 'white-space: nowrap' ) ), array( true, true, true, true, true, true ) );
-ck( 'design 2.7: the action cell is right-aligned, centered, 2px above and below', array( $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'text-align: right' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'vertical-align: middle' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-top: 2px' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-bottom: 2px' ) ), array( true, true, true, true ) );
+ck( 'design 2.7: inside a card the outer cells have no padding at the table\'s edges', array( $has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:first-child', 'padding-inline-start: 0' ), $has( '.wpcpm-ui-fold__body .wpcpm-ui-table td:first-child', 'padding-inline-start: 0' ), $has( '.wpcpm-ui-fold__body .wpcpm-ui-table td:last-child', 'padding-inline-end: 0' ) ), array( true, true, true ) );
+ck( 'design 2.7: numbers are right-aligned in tabular figures and never wrap; dates and short cells never wrap', array( $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'text-align: end' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'font-variant-numeric: tabular-nums' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--num', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--date', 'white-space: nowrap' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--short', 'white-space: nowrap' ), $has( '.wpcpm-ui-table code', 'white-space: nowrap' ) ), array( true, true, true, true, true, true ) );
+ck( 'design 2.7: the action cell is right-aligned, centered, 2px above and below', array( $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'text-align: end' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'vertical-align: middle' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-top: 2px' ), $has( '.wpcpm-ui-table td.wpcpm-ui-cell--action', 'padding-bottom: 2px' ) ), array( true, true, true, true ) );
 ck( 'design 2.7: key and value, a 320px label column, 600 muted labels; an empty value is muted', array( $has( '.wpcpm-ui-table--keyvalue th', 'width: 320px' ), $has( '.wpcpm-ui-table--keyvalue th', 'font: 600 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-table--keyvalue th', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-table .wpcpm-ui-cell--empty', 'color: var( --wpcpm-f-muted )' ) ), array( true, true, true, true ) );
 ck( 'design 2.7: a table that is the last thing in a fold draws no hairline of its own at the end', $has( '.wpcpm-ui-fold__body > .wpcpm-ui-table:last-child tr:last-child td', 'border-bottom: 0' ), true );
 // Task 17: a table that ends its card from inside a form (Students gone quiet) says so by its modifier, and the sheet
@@ -625,7 +625,7 @@ $t17_phone = array_merge( $t17_rh( $media( '(max-width: 600px)' ) ), $t17_rh( $m
 ck( 'design 2.7: the row header takes a body cell\'s look (ink, 400 14px/20px, wrapping, top-aligned, 12px, the soft hairline), 13px in wp-admin; the two rules that drop the last row\'s hairline reach it as they reach a cell; in a table with a joining cell a stacked row\'s name stays off the last track (25 Dec 2026)', array_values( array_filter( array_diff( $t17_rh( $parts ), $t17_phone ), static function ( $rule ) { return 0 !== strpos( $rule, '.wpcpm-ui-table--wide' ) && '.wpcpm-ui-table .wpcpm-ui-cell--rowhead { grid-column: 1 / -1 }' !== $rule; } ) ), array(
 	'.wpcpm-ui-fold__body > .wpcpm-ui-table:last-child tr:last-child .wpcpm-ui-cell--rowhead { border-bottom: 0 }',
 	'.wpcpm-ui-fold__body .wpcpm-ui-table--end tr:last-child .wpcpm-ui-cell--rowhead { border-bottom: 0 }',
-	'.wpcpm-ui-table .wpcpm-ui-cell--rowhead { border-bottom: 1px solid var( --wpcpm-f-line-soft ); color: var( --wpcpm-f-ink ); font: 400 14px/20px var( --wpcpm-f-sans ); padding: 12px; text-align: left; vertical-align: top; white-space: normal }',
+	'.wpcpm-ui-table .wpcpm-ui-cell--rowhead { border-bottom: 1px solid var( --wpcpm-f-line-soft ); color: var( --wpcpm-f-ink ); font: 400 14px/20px var( --wpcpm-f-sans ); padding: 12px; text-align: start; vertical-align: top; white-space: normal }',
 	'.wpcpm-wrap .wpcpm-ui-table .wpcpm-ui-cell--rowhead { color: var( --wpcpm-f-ink ); font-family: inherit; font-size: 13px }',
 	'.wpcpm-ui-table--joins th.wpcpm-ui-cell--rowhead { grid-column: 1 / -2 }',
 ) );
@@ -685,14 +685,14 @@ ck( 'design 2.7: the container rules come after the table\'s own, so they win at
 ), array( true, array() ) );
 ck( 'design 2.7: the row header\'s rule comes after the kinds\' nowrap rules, and the card\'s edge rules still cover every th', array(
 	$t17_at( '.wpcpm-ui-table .wpcpm-ui-cell--rowhead' ) > $t17_at( '.wpcpm-ui-table .wpcpm-ui-cell--date' ),
-	$has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:first-child', 'padding-left: 0' ),
-	$has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:last-child', 'padding-right: 0' ),
+	$has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:first-child', 'padding-inline-start: 0' ),
+	$has( '.wpcpm-ui-fold__body .wpcpm-ui-table th:last-child', 'padding-inline-end: 0' ),
 	array_values( array_filter( $t17_rh( $parts ), static function ( $rule ) { return false !== strpos( $rule, ':has(' ) || false !== strpos( $rule, '!important' ) || 1 === preg_match( '/#[0-9a-f]{3,6}\b/i', $rule ); } ) ),
 ), array( true, true, true, array() ) );
 // The list row (design 2.8).
 ck( 'design 2.8: a list with a hairline over it, no bullets', array( $has( '.wpcpm-ui-list', 'border-top: 1px solid var( --wpcpm-f-line )' ), $has( '.wpcpm-ui-list', 'list-style: none' ) ), array( true, true ) );
 ck( 'design 2.8: each row a soft hairline under it', $has( '.wpcpm-ui-list__row', 'border-bottom: 1px solid var( --wpcpm-f-line-soft )' ), true );
-ck( 'design 2.8: the line is a grid of name 1fr, state 160px, facts 1fr, action 200px; 56px high, padding 8px 0, gap 8px 16px', array( $has( '.wpcpm-ui-list__line', 'display: grid' ), $has( '.wpcpm-ui-list__line', 'grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) 200px' ), $has( '.wpcpm-ui-list__line', 'min-height: 56px' ), $has( '.wpcpm-ui-list__line', 'padding: 8px 0' ), $has( '.wpcpm-ui-list__line', 'gap: 8px 16px' ) ), array( true, true, true, true, true ) );
+ck( 'design 2.8: the line is a grid of name 1fr, state 160px, facts 1fr, action 200px and as wide as its button; 56px high, padding 8px 0, gap 8px 16px', array( $has( '.wpcpm-ui-list__line', 'display: grid' ), $has( '.wpcpm-ui-list__line', 'grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) minmax( 200px, max-content )' ), $has( '.wpcpm-ui-list__line', 'min-height: 56px' ), $has( '.wpcpm-ui-list__line', 'padding: 8px 0' ), $has( '.wpcpm-ui-list__line', 'gap: 8px 16px' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.8: the name is 600 14px/20px; the facts are muted, in tabular figures; the action is at the right, two 16px apart', array( $has( '.wpcpm-ui-list__name', 'font: 600 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-list__facts', 'color: var( --wpcpm-f-muted )' ), $has( '.wpcpm-ui-list__facts', 'font-variant-numeric: tabular-nums' ), $has( '.wpcpm-ui-list__act', 'justify-self: end' ), $has( '.wpcpm-ui-list__act', 'gap: 16px' ) ), array( true, true, true, true, true ) );
 ck( 'design 2.8: the row form is a #f6f6f6 band, a soft hairline above, padding 16px', array( $has( '.wpcpm-ui-list__form', 'background: var( --wpcpm-f-neutral )' ), $has( '.wpcpm-ui-list__form', 'border-top: 1px solid var( --wpcpm-f-line-soft )' ), $has( '.wpcpm-ui-list__form', 'padding: 16px' ) ), array( true, true, true ) );
 ck( 'design 2.8: no row left, one muted line', $has( '.wpcpm-ui-list__empty', 'color: var( --wpcpm-f-muted )' ), true );
@@ -713,15 +713,15 @@ ck( 'design 2.10: the name is 600 16px/22px, the reference IBM Plex Mono 400 13p
 ck( 'design 2.10: the name line wraps, 4px 12px apart', array( $has( '.wpcpm-ui-item__title', 'display: flex' ), $has( '.wpcpm-ui-item__title', 'flex-wrap: wrap' ), $has( '.wpcpm-ui-item__title', 'gap: 4px 12px' ) ), array( true, true, true ) );
 ck( 'design 2.10: the facts are 4px under, 400 14px/20px muted', array( $has( '.wpcpm-ui-item__facts', 'margin: 4px 0 0' ), $has( '.wpcpm-ui-item__facts', 'font: 400 14px/20px var( --wpcpm-f-sans )' ), $has( '.wpcpm-ui-item__facts', 'color: var( --wpcpm-f-muted )' ) ), array( true, true, true ) );
 $dot_gutter = array(
-	'run shifted left by the gutter' => $has( '.wpcpm-ui-item__run', 'margin-left: -16px' ),
+	'run shifted left by the gutter' => $has( '.wpcpm-ui-item__run', 'margin-inline-start: -16px' ),
 	'and clipped 12px in, 4px short of the text origin, and 4px out on the other three sides, so a focus ring is whole' => $has( '.wpcpm-ui-item__run', 'clip-path: inset( -4px -4px -4px 12px )' ),
-	'the list facts too' => $has( '.wpcpm-ui-list__facts', 'margin-left: -16px' ) && $has( '.wpcpm-ui-list__facts', 'clip-path: inset( -4px -4px -4px 12px )' ),
+	'the list facts too' => $has( '.wpcpm-ui-list__facts', 'margin-inline-start: -16px' ) && $has( '.wpcpm-ui-list__facts', 'clip-path: inset( -4px -4px -4px 12px )' ),
 	'no 16px clip is left' => false === strpos( $raw, 'inset( 0 0 0 16px )' ),
-	'each fact has the gutter on its left' => $has( '.wpcpm-ui-item__fact', 'margin-left: 16px' ) && $has( '.wpcpm-ui-item__fact', 'display: inline-block' ),
+	'each fact has the gutter on its left' => $has( '.wpcpm-ui-item__fact', 'margin-inline-start: 16px' ) && $has( '.wpcpm-ui-item__fact', 'display: inline-block' ),
 	// Task 18d, point 6: the dot's box is the whole 16px gutter, its glyph centered in it, so its centre is 8px from the
 	// fact before and 8px from the fact after; at a line's start that centre is 8px out of the text, inside the 12px the
 	// clip takes away.
-	'its dot is centred in the gutter, midway between the fact before and the fact after, in the clipped part' => $has( '.wpcpm-ui-item__fact::before', 'margin-left: -16px' ) && $has( '.wpcpm-ui-item__fact::before', 'width: 16px' ) && $has( '.wpcpm-ui-item__fact::before', 'margin-right: 0' ) && $has( '.wpcpm-ui-item__fact::before', 'text-align: center' ) && $has( '.wpcpm-ui-item__fact::before', 'color: var( --wpcpm-f-icon )' ),
+	'its dot is centred in the gutter, midway between the fact before and the fact after, in the clipped part' => $has( '.wpcpm-ui-item__fact::before', 'margin-inline-start: -16px' ) && $has( '.wpcpm-ui-item__fact::before', 'width: 16px' ) && $has( '.wpcpm-ui-item__fact::before', 'margin-inline-end: 0' ) && $has( '.wpcpm-ui-item__fact::before', 'text-align: center' ) && $has( '.wpcpm-ui-item__fact::before', 'color: var( --wpcpm-f-icon )' ),
 	'the run takes the room after the tag' => $has( '.wpcpm-ui-item__run', 'flex: 1 1 0' ) && $has( '.wpcpm-ui-item__run', 'min-width: 0' ),
 	// Task V1, ruling 11: on a phone the line's first fact follows the tag and hides its dot; nowhere else.
 	'no first-child hiding rule is left outside the phone query and its narrow copy' => count( array_filter( $parts, static function ( $r ) { return '.wpcpm-ui-item__fact:first-child::before' === $r[0]; } ) ) === 2 * count( array_filter( $media( '(max-width: 600px)' ), static function ( $r ) { return '.wpcpm-ui-item__fact:first-child::before' === $r[0]; } ) ),
@@ -752,10 +752,10 @@ ck( 'the count, said once when there is no phrase', array( $has( '.wpcpm-ui-coun
 // A card head with a title and a tag or a cue but no phrase and no count: the end group takes the free room on its
 // left, so it and the chevron sit at the right; a head with no end group gives that room to the chevron or the
 // leaving icon. The title may shrink and wrap.
-ck( 'fold: the end group takes margin-left: auto', $has( '.wpcpm-ui-fold__end', 'margin-left: auto' ), true );
-ck( 'fold: with no end group the chevron or the leaving icon takes it', array( $has( '.wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__chev', 'margin-left: auto' ), $has( '.wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__ext', 'margin-left: auto' ) ), array( true, true ) );
+ck( 'fold: the end group takes margin-inline-start: auto', $has( '.wpcpm-ui-fold__end', 'margin-inline-start: auto' ), true );
+ck( 'fold: with no end group the chevron or the leaving icon takes it', array( $has( '.wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__chev', 'margin-inline-start: auto' ), $has( '.wpcpm-ui-fold__head > :not( .wpcpm-ui-fold__end ) + .wpcpm-ui-fold__ext', 'margin-inline-start: auto' ) ), array( true, true ) );
 ck( 'fold: the title may shrink and wrap, it is no longer flex: none', array( $has( '.wpcpm-ui-fold__title', 'flex: 0 1 auto' ), $has( '.wpcpm-ui-fold__title', 'min-width: 0' ), $has( '.wpcpm-ui-fold__title', 'flex: none' ) ), array( true, true, false ) );
-ck( 'fold: the chevron itself takes no auto margin when the end group is there (two auto margins would split the room)', array( $has( '.wpcpm-ui-fold__chev', 'margin-left: auto' ), $has( '.wpcpm-ui-fold__ext', 'margin-left: auto' ) ), array( false, false ) );
+ck( 'fold: the chevron itself takes no auto margin when the end group is there (two auto margins would split the room)', array( $has( '.wpcpm-ui-fold__chev', 'margin-inline-start: auto' ), $has( '.wpcpm-ui-fold__ext', 'margin-inline-start: auto' ) ), array( false, false ) );
 
 // ---- Task 7: the Decide area (design 2.6) ----
 ck( 'design 2.6: the area is 24px under the block before it', $has( '.wpcpm-ui-decide', 'margin-top: var( --wpcpm-f-apart )' ), true );
@@ -821,7 +821,7 @@ $m6 = $media( '(max-width: 600px)' );
 ck( 'phone: the link in the head\'s slot is hidden, and its copy is the body\'s first line, from the left, 16px over the next block', array(
 	$in( $m6, $fch, 'display: none' ),
 	$in( $m6, '.wpcpm-ui-fold__help--phone', 'display: block' ),
-	$in( $m6, '.wpcpm-ui-fold__help--phone', 'text-align: left' ),
+	$in( $m6, '.wpcpm-ui-fold__help--phone', 'text-align: start' ),
 	$in( $m6, '.wpcpm-ui-fold__help--phone', 'width: auto' ),
 	$in( $m6, '.wpcpm-ui-fold__help--phone + *', 'margin-top: var( --wpcpm-f-block )' ),
 ), array( true, true, true, true, true ) );
@@ -1027,7 +1027,7 @@ ck( 'ruling 5: the checklist: 14px above and under it, its words 20px in, no gri
 	$sel_decls( '.wpcpm-ui-checklist__item + .wpcpm-ui-checklist__item' ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return false !== strpos( $sel, 'wpcpm-ui-checklist' ); } ) ),
 ), array(
-	array( 'margin: var( --wpcpm-f-field ) 0', 'padding-left: 20px' ),
+	array( 'margin: var( --wpcpm-f-field ) 0', 'padding-inline-start: 20px' ),
 	array( 'margin-top: var( --wpcpm-f-tie )' ),
 	array( '.wpcpm-ui-checklist', '.wpcpm-ui-checklist__item + .wpcpm-ui-checklist__item' ),
 ) );
@@ -1095,11 +1095,11 @@ ck( 'V1 ruling 10: a text area is a block', $has( $ctl . '--textarea', 'display:
 // begins a line, and none follows the tag.
 ck( 'V1 ruling 11: phone: the facts line wraps, shifted by the 16px gutter and clipped 12px in; the tag back on the edge; the run gives up its box; the first fact draws no dot', array(
 	$sel_decls( '.wpcpm-ui-item__facts' ) !== array() && array() !== array_values( array_filter( $m6, static function ( $r ) { return '.wpcpm-ui-item__facts' === $r[0]; } ) ) ? array_values( array_filter( $m6, static function ( $r ) { return '.wpcpm-ui-item__facts' === $r[0]; } ) )[0][1] : null,
-	$in( $m6, '.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run )', 'margin-left: 16px' ),
-	$in( $m6, '.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run )', 'margin-right: -8px' ),
+	$in( $m6, '.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run )', 'margin-inline-start: 16px' ),
+	$in( $m6, '.wpcpm-ui-item__facts > :not( .wpcpm-ui-item__run )', 'margin-inline-end: -8px' ),
 	$in( $m6, '.wpcpm-ui-item__run', 'display: contents' ),
 	$in( $m6, '.wpcpm-ui-item__fact:first-child::before', 'visibility: hidden' ),
-), array( array( 'clip-path: inset( -4px -4px -4px 12px )', 'flex-wrap: wrap', 'margin-left: -16px', 'row-gap: 4px' ), true, true, true, true ) );
+), array( array( 'clip-path: inset( -4px -4px -4px 12px )', 'flex-wrap: wrap', 'margin-inline-start: -16px', 'row-gap: 4px' ), true, true, true, true ) );
 // Ruling 13: one hairline before a card's foot. After a table, a list or an inner fold, whose own last hairline
 // stays, the foot draws none and takes no room above it (16px from that hairline to the link, its padding); after
 // any other block it keeps its hairline with 24px above. A sibling rule on the parts' classes, no :has().
@@ -1125,7 +1125,7 @@ ck( 'V1 ruling 6: a list that ends a fold\'s body draws no hairline under its la
 
 // Ruling 15: a count with a second line (Programs running's In progress) reads from the left, its number in tabular
 // figures; it is not a number cell (right-aligned, never wrapping).
-ck( 'V1 ruling 15: the count cell: tabular figures, read from the left', $sel_decls( '.wpcpm-ui-table .wpcpm-ui-cell--count' ), array( 'font-variant-numeric: tabular-nums', 'text-align: left' ) );
+ck( 'V1 ruling 15: the count cell: tabular figures, read from the left', $sel_decls( '.wpcpm-ui-table .wpcpm-ui-cell--count' ), array( 'font-variant-numeric: tabular-nums', 'text-align: start' ) );
 
 // Ruling 14: a table of a family lays out its columns by their widths, so the family's columns start at the same places.
 ck( 'V1 ruling 14: a family\'s table is laid out by its columns\' widths', $sel_decls( '.wpcpm-ui-table--fixed' ), array( 'table-layout: fixed' ) );
@@ -1167,7 +1167,7 @@ ck( 'Task 18c: a list with no tag: the name on line 1, the facts on line 2 4px u
 	// Task 18f, point 6: one rule with or without a tag: the facts at the row's full width.
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__facts:last-child', 'grid-column: 1 / -1' ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__facts:empty', 'display: none' ),
-	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'grid-row: 1' ) && $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'grid-column: 4' ) && $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'margin-left: 16px' ),
+	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'grid-row: 1' ) && $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'grid-column: 4' ) && $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'margin-inline-start: 16px' ),
 	// Task 18f, point 6: the action on the name's line, on its baseline, with or without a tag.
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'align-self: baseline' ),
 	$weight( '.wpcpm-ui-list--under .wpcpm-ui-list__facts:last-child' ) > $weight( '.wpcpm-ui-list__facts:last-child' ),
@@ -1175,7 +1175,7 @@ ck( 'Task 18c: a list with no tag: the name on line 1, the facts on line 2 4px u
 	// Fix round 2: and the phone's rules' narrow copy.
 	count( array_filter( $parts, static function ( $r ) { return false !== strpos( $r[0], 'wpcpm-ui-list--under' ); } ) ) === count( $m601 ) + 2 * count( array_filter( $media( '(max-width: 600px)' ), static function ( $r ) { return false !== strpos( $r[0], 'wpcpm-ui-list--under' ); } ) ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $parts ), static function ( $sel ) { return false !== strpos( $sel, 'list--under' ) && ( false !== strpos( $sel, ':has(' ) || 1 === preg_match( '/(^|[\s>+~])[a-z]/', $sel ) ); } ) ),
-	$has( '.wpcpm-ui-list__line', 'grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) 200px' ),
+	$has( '.wpcpm-ui-list__line', 'grid-template-columns: minmax( 0, 1fr ) 160px minmax( 0, 1fr ) minmax( 200px, max-content )' ),
 	$has( '.wpcpm-ui-list__facts:last-child', 'grid-column: 3 / -1' ),
 ), array( true, true, true, true, true, true, true, true, true, true, array(), true, true ) );
 // Task 18c, point 10: the fold's chevron is the approved prototype's glyph in the design's #40464d (design 2.3 gives
@@ -1309,7 +1309,7 @@ ck( 'Task 18e: in a list with its facts under the name, a long name wraps in its
 	// grid's and a flex line's sharing of room) stays its longest word.
 	! $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__name', 'overflow-wrap: anywhere' ) && $in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__name', 'align-self: baseline' ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__line', 'align-content: center' ),
-	$in( $m601, $t18d_tag, 'grid-column: 2' ) && $in( $m601, $t18d_tag, 'align-self: baseline' ) && $in( $m601, $t18d_tag, 'margin-left: 16px' ),
+	$in( $m601, $t18d_tag, 'grid-column: 2' ) && $in( $m601, $t18d_tag, 'align-self: baseline' ) && $in( $m601, $t18d_tag, 'margin-inline-start: 16px' ),
 	$in( $m601, '.wpcpm-ui-list--under .wpcpm-ui-list__act', 'align-self: baseline' ),
 ), array( true, true, true, true ) );
 
@@ -1548,7 +1548,7 @@ ck( 'Task 18f: a wide table\'s header may wrap, bottom-aligned, outweighing the 
 // that breaks inside the fact (break-word) instead of running past the run's clip; item header and list row alike.
 ck( 'Task 18f fix round 1: a fact is never wider than its run less its gutter', array(
 	$has( '.wpcpm-ui-item__fact', 'max-width: calc( 100% - 16px )' ),
-	$has( '.wpcpm-ui-item__fact', 'margin-left: 16px' ),
+	$has( '.wpcpm-ui-item__fact', 'margin-inline-start: 16px' ),
 	$has( '.wpcpm-ui-item__fact', 'display: inline-block' ),
 ), array( true, true, true ) );
 

@@ -61,9 +61,9 @@
 }
 
 .wpcpm-handbook__answer {
-	border-left: 3px solid currentColor;
+	border-inline-start: 3px solid currentColor;
 	margin: 1.25em 0;
-	padding-left: 1em;
+	padding-inline-start: 1em;
 }
 
 .wpcpm-handbook__text > :first-child {
@@ -98,7 +98,7 @@
 
 .wpcpm-handbook__sources {
 	margin: 0;
-	padding-left: 1.4em;
+	padding-inline-start: 1.4em;
 }
 
 .wpcpm-handbook__source {
@@ -241,7 +241,7 @@
 
 .wpcpm-hb-panel__sources {
 	margin: 0;
-	padding-left: 1.3em;
+	padding-inline-start: 1.3em;
 }
 
 .wpcpm-hb-panel__sources li {
@@ -283,7 +283,7 @@
 	cursor: pointer;
 	font: inherit;
 	padding: 0.2em 0;
-	text-align: left;
+	text-align: start;
 	text-decoration: underline;
 }
 
@@ -338,10 +338,10 @@
 
 .wpcpm-hb-panel__preview-question,
 .wpcpm-handbook__send-question {
-	border-left: 3px solid rgba( 0, 0, 0, 0.2 );
+	border-inline-start: 3px solid rgba( 0, 0, 0, 0.2 );
 	margin: 0 0 0.9em;
 	overflow-wrap: anywhere;
-	padding-left: 0.8em;
+	padding-inline-start: 0.8em;
 }
 
 .wpcpm-hb-panel__preview-label,
@@ -444,10 +444,10 @@
    from one that was asked to cite is the one most likely to be invented. */
 .wpcpm-handbook__unsourced,
 .wpcpm-hb-panel__unsourced {
-	border-left: 3px solid #d63638;
+	border-inline-start: 3px solid #d63638;
 	font-size: 0.9em;
 	margin: 0 0 0.9em;
-	padding-left: 0.8em;
+	padding-inline-start: 0.8em;
 }
 
 /* --------------------------------------------------------------------------

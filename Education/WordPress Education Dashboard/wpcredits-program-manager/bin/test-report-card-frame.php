@@ -430,7 +430,17 @@ ck( 'My course: the button drops level with the box only while the hours box is 
 		preg_match( '/\.wpcpm-student__course-cols > \.wpcpm-student__actions \{[^}]*margin-block-start/', $css ),
 	),
 	array( true, 0 ) );
-ck( 'the profile list\'s cells: 12px above and below, 16px before the next column', has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {' ), 'padding: 12px 16px 12px 0' ), true );
+$frame_css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard-frame.css' );
+$language  = '.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language';
+ck( 'the language in the account menu is a row in the flow, never over Log out, and one class heavier than the theme\'s rule that lifts it into a card\'s title row', array( has( rc_rule( $frame_css, $language . ' {' ), 'position: static' ), has( rc_rule( $frame_css, $language . '__form {' ), 'position: relative' ) ), array( true, true ) );
+ck( 'its list takes the room the window has and scrolls in itself, so every language can be reached in a low one, and stops in the middle of a row, so that it is seen to go on',
+	array( has( rc_rule( $frame_css, $language . '__form {' ), 'max-height: calc( 100vh - 240px )' ), has( rc_rule( $frame_css, $language . '__form {' ), 'max-height: max( 126px, round( down, 100svh - 258px, 36px ) + 18px )' ), has( rc_rule( $frame_css, $language . '__form {' ), 'overflow-y: auto' ), has( rc_rule( (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard.css' ), '.wpcpm-language__choice {' ), 'min-height: 36px' ) ),
+	array( true, true, true, true ) );
+ck( 'on a phone a button longer than its line breaks into two, after the rule that keeps it on one',
+	preg_match( '/@media \(max-width: 480px\) \{\s*\.wpcpm-ui-on \.wpcpm-btn \{\s*white-space: normal;\s*\}\s*\}(?!.*\n\.wpcpm-ui-on \.wpcpm-btn \{)/s', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/parts.css' ) ),
+	1 );
+ck( 'its name is shown on a phone too', has( rc_rule( $frame_css, $language . '__current > .wpcpm-language__flag + .wpcpm-language__name {' ), 'clip-path: none' ), true );
+ck( 'the profile list\'s cells: 12px above and below, 16px before the next column', array( has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {' ), 'padding: 12px 0' ), has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {' ), 'padding-inline-end: 16px' ) ), array( true, true ) );
 $box = rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="number"],' );
 ck( 'the hours box in the parts\' field look: a 40px box with the control border, 2px corners, the label 14px bold, the hint muted',
 	array( has( $box, 'border: 1px solid var( --wpcpm-f-control )' ), has( $box, 'border-radius: 2px' ), has( $box, 'min-height: 40px' ), has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-hours__label {' ), 'font: 600 14px/20px var( --wpcpm-f-sans )' ), has( rc_rule( $css, '.wpcpm-frame--student .wpcpm-student .wpcpm-hours .wpcpm-field__hint {' ), 'color: var( --wpcpm-f-muted )' ) ),
@@ -649,6 +659,10 @@ ck( 'a notice in the frame asks for the frame\'s sheet and its script', array( i
 ck( 'a notice on a page the theme leaves to the frame holds the site\'s name, the Homepage link, Log out once, the page\'s one H1 and the sentence unchanged',
 	array( has( $notice, 'wpcpm-frame__brand' ), has( $notice, 'wpcpm-frame__home' ), substr_count( $notice, 'action=logout' ), substr_count( $notice, '<h1' ), has( $notice, '<h1 class="wpcpm-head__title">Student Report Card</h1>' ), substr_count( $notice, $sentence ) ),
 	array( true, true, 1, 1, true, 1 )
+);
+ck( 'the site\'s name is the same in every language: no word of it goes to a translator',
+	array( has( $notice, '"><b>Education</b> Directory</a>' ), preg_match( "/__\\( '(Education|Directory)'/", (string) file_get_contents( dirname( __DIR__ ) . '/includes/class-wpcpm-dashboard-frame.php' ) ) ),
+	array( true, 0 )
 );
 ck( 'and no menu, no Menu button, no Ask box, nothing that names a menu that is not there',
 	array( has( $notice, 'wpcpm-frame__menu' ), has( $notice, 'aria-controls' ), has( $notice, 'wpcpm-frame__ask' ), has( $notice, '<script' ) ),

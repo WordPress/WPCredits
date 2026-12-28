@@ -315,6 +315,7 @@ require_once __DIR__ . '/stubs/specialchars.php';
 require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-offers.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-interests.php';
+require_once __DIR__ . '/../includes/class-wpcpm-language.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-claims.php';
 
 /**

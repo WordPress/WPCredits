@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.127
+Stable tag: 1.123.128
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,21 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.128 =
+
+Students and mentors can read the site in thirteen more languages.
+
+* Student Report Card and Mentor Report Card: choose a language in the account menu, above Log out. The languages are Czech, Dutch, Dutch (Belgium), English (UK), Galician, German, Hindi, Marathi, Persian, Serbian, Spanish (Spain), Turkish and Yoruba. Thank you to the translators and the reviewers on translate.wordpress.org.
+* In a language read from right to left, such as Persian, both Report Cards are drawn from right to left.
+* An email is written in the language of the person who gets it, whoever caused it.
+* The history that Administrators read stays in the site's own language, whatever language the student or the mentor uses.
+* The site's name, Education Directory, reads the same in every language.
+* The language list has its own row in the account menu and no longer covers Log out. It shows every language when the window has room for them.
+* Dashboards: a long word in the side menu or on a button wraps instead of covering the text beside it, and a hint that is too long for its field ends in an ellipsis.
+* Student, Mentor and Administrators' guides: how to choose a language.
+* For translators: the words of the Report Cards' frame, the file fields and AI Mentor are now in the translation project.
+* The script that downloads the translations reads the program's one project on translate.wordpress.org, and has a check that names a missing language.
 
 = 1.123.127 =
 

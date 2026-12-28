@@ -55,6 +55,7 @@ function wpcpm_translators_files() {
 		'includes/modules/class-wpcpm-student-registration-form.php',
 		'includes/modules/class-wpcpm-student-interest-form.php',
 		'includes/modules/class-wpcpm-start-pages.php',
+		'includes/modules/class-wpcpm-tutor-card.php',
 
 		// What a mentor opens: their students page, availability, call notes and the application form.
 		'includes/modules/class-wpcpm-mentors-dashboard.php',
@@ -70,6 +71,8 @@ function wpcpm_translators_files() {
 		'includes/modules/class-wpcpm-sponsor-tools.php',
 		'includes/class-wpcpm-updates.php',
 		'includes/class-wpcpm-dashboard-frame.php',
+		'includes/class-wpcpm-report-card-frame.php',
+		'includes/class-wpcpm-ui.php',
 		'includes/class-wpcpm-language.php',
 		'includes/class-wpcpm-dashboards.php',
 		'includes/class-wpcpm-form-errors.php',

@@ -124,6 +124,11 @@
 	opacity: 1;
 }
 
+/* A hint longer than its box ends in an ellipsis, not in half a letter. */
+.wpcpm-frame__ask input:placeholder-shown {
+	text-overflow: ellipsis;
+}
+
 .wpcpm-frame__ask input:focus {
 	outline: none;
 }
@@ -207,6 +212,67 @@
 	background: var( --wpcpm-f-band );
 }
 
+/* The reader's language in the account menu: a row of its own over Log out, its list opening in the menu under it, and a
+   name in full at every width. Three classes, and one more than each of the theme's own rules, which place the picker
+   in the title row of the Report Cards' old card, on top of Log out here, and cut it to a flag on a phone. The list
+   scrolls in itself, as a menu taller than the window could not be reached: it takes the room the window has, and ends
+   in the middle of a 36px row when that is not enough, so that it is seen to go on. */
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language {
+	font-size: inherit;
+	inset: auto;
+	margin: 0;
+	position: static;
+	width: auto;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__current {
+	gap: 8px;
+	padding: 0 10px;
+	white-space: nowrap;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__current::after {
+	margin-inline-start: auto;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__current > .wpcpm-language__flag + .wpcpm-language__name {
+	clip-path: none;
+	height: auto;
+	overflow: visible;
+	position: static;
+	width: auto;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__current:hover {
+	background: var( --wpcpm-f-band );
+	border-color: transparent;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language[open] > .wpcpm-language__current {
+	border-color: transparent;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__form {
+	background: none;
+	border: 0;
+	box-shadow: none;
+	inset: auto;
+	max-height: calc( 100vh - 240px );
+	max-height: max( 126px, round( down, 100svh - 258px, 36px ) + 18px );
+	overflow-y: auto;
+	padding: 0;
+	position: relative;
+}
+
+/* A language with no flag starts where the others' names do. */
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__choice > .wpcpm-language__flag {
+	flex: 0 0 20px;
+}
+
+.wpcpm-frame .wpcpm-frame__account-menu .wpcpm-language__choice > .wpcpm-language__name:first-child {
+	margin-inline-start: 28px;
+}
+
 .wpcpm-frame__menu-button {
 	align-items: center;
 	background: var( --wpcpm-f-surface );
@@ -245,6 +311,9 @@
 	display: grid;
 	gap: 22px;
 	inset-block-start: var( --wpcpm-f-top );
+	/* No wider than the menu: a column left to itself is as wide as its longest word, and "Rapportageformulier" with a
+	   tag beside it is wider than that. */
+	grid-template-columns: minmax( 0, 1fr );
 	padding: 20px 12px 16px;
 	position: sticky;
 }
@@ -285,6 +354,7 @@
 .wpcpm-frame__list {
 	display: grid;
 	gap: 2px;
+	grid-template-columns: minmax( 0, 1fr );
 	list-style: none;
 	margin: 0;
 	padding: 0;
@@ -328,9 +398,13 @@
 	color: var( --wpcpm-f-brand );
 }
 
+/* A word too long for its line is hyphenated in the page's language, only a word of 14 letters or more. */
 .wpcpm-frame__label {
 	flex: 1 1 auto;
+	hyphenate-limit-chars: 14 5 4;
+	hyphens: auto;
 	min-width: 0;
+	overflow-wrap: anywhere;
 }
 
 .wpcpm-frame__item > .wpcpm-icon--external {
@@ -1142,10 +1216,17 @@
 	transform: scaleX( -1 );
 }
 
+/* Right-to-left words start at their right, and the drawing is turned over: the end of a label is what stands where its
+   start did, and the last one, beside the flag, the other way round. */
 [dir="rtl"] .wpcpm-climb__path text {
+	text-anchor: end;
 	transform: scaleX( -1 );
 	transform-box: fill-box;
 	transform-origin: center;
+}
+
+[dir="rtl"] .wpcpm-climb__path text[text-anchor="end"] {
+	text-anchor: start;
 }
 
 /* Under 900px of main area the copy needs the width: the climb drops under the head as its card alone, as the
@@ -1462,7 +1543,8 @@
 .wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody th,
 .wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {
 	border-bottom: 1px solid var( --wpcpm-f-line-soft );
-	padding: 12px 16px 12px 0;
+	padding: 12px 0;
+	padding-inline-end: 16px;
 }
 
 .wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody tr:last-child th,

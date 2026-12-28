@@ -273,18 +273,19 @@ class WPCPM_Mail {
 			return false;
 		}
 
-		// Guarded because `switch_to_user_locale()` arrived in WordPress 6.2 and this plugin
-		// supports 6.5 - but a site can be on a version where the function is absent for
-		// other reasons, and mail in the wrong language beats no mail.
-		$switched = function_exists( 'switch_to_user_locale' ) ? switch_to_user_locale( $user->ID ) : false;
-
-		$sent = self::hand_off( $user->user_email, $context, call_user_func( $build, $user ), $user );
-
-		if ( $switched ) {
-			restore_previous_locale();
+		if ( self::takes_the_sites_language( $user->ID ) ) {
+			$switched = self::write_in( '' );
+		} else {
+			$switched = self::write_in( function_exists( 'get_user_locale' ) ? (string) get_user_locale( $user->ID ) : '', $user->ID );
 		}
 
-		return $sent;
+		try {
+			return self::hand_off( $user->user_email, $context, call_user_func( $build, $user ), $user );
+		} finally {
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
 	}
 
 	/**
@@ -297,14 +298,15 @@ class WPCPM_Mail {
 	 * message nobody could trace.
 	 *
 	 * The language comes from the caller, because an applicant's form is the only place it
-	 * is known. Left empty, the message is built in whatever locale the request is in.
+	 * is known. Left empty, the message is in the site's language: whoever the request belongs
+	 * to is not the reader, and an address with no account has no language to ask for.
 	 *
 	 * @param string   $email   Where it goes. Refused unless `is_email()` accepts it.
 	 * @param string   $context The email's id in `WPCPM_Mail_Catalog`, e.g. `institution-applied`.
 	 * @param callable $build   Receives the address as a string and returns the same array
 	 *                          `send()`'s builder does.
 	 * @param string   $locale  Locale to build the message in, e.g. `es_ES`. Empty for the
-	 *                          current one.
+	 *                          site's.
 	 * @return bool Whether the message was handed off successfully.
 	 */
 	public static function send_to( $email, $context, $build, $locale = '' ) {
@@ -318,21 +320,68 @@ class WPCPM_Mail {
 			return false;
 		}
 
-		$locale = trim( (string) $locale );
+		$switched = self::write_in( trim( (string) $locale ) );
 
-		// Guarded the way `send()` guards its own switch: a site missing the function gets
-		// mail in the wrong language rather than no mail. `switch_to_locale()` also answers
-		// false when asked for the locale already in force, and then there is nothing to
-		// restore.
-		$switched = '' !== $locale && function_exists( 'switch_to_locale' ) ? switch_to_locale( $locale ) : false;
+		try {
+			return self::hand_off( $email, $context, call_user_func( $build, $email ), null );
+		} finally {
+			if ( $switched ) {
+				restore_previous_locale();
+			}
+		}
+	}
 
-		$sent = self::hand_off( $email, $context, call_user_func( $build, $email ), null );
+	/**
+	 * The language an account is written to in, for a sender that hands it to `send_to()`.
+	 *
+	 * @param int $user_id The account.
+	 * @return string Empty for the site's.
+	 */
+	public static function language_of( $user_id ) {
+		return self::takes_the_sites_language( $user_id ) ? '' : (string) get_user_locale( $user_id );
+	}
 
-		if ( $switched ) {
-			restore_previous_locale();
+	/**
+	 * Whether this email goes to an account that chose no language while another email is being written.
+	 *
+	 * WordPress then answers that other email's language for it, where the site's is meant.
+	 *
+	 * @param int $user_id The account.
+	 * @return bool
+	 */
+	private static function takes_the_sites_language( $user_id ) {
+		return ! empty( $GLOBALS['wp_locale_switcher'] ) && is_locale_switched() && '' === (string) get_user_meta( $user_id, 'locale', true );
+	}
+
+	/**
+	 * Turn the request to the language a message is read in, never leaving it in the sender's.
+	 *
+	 * WordPress refuses a language it has no files for, and answers the refusal the way it answers
+	 * "already in that language". Taken as the same thing, a mentor reading in German would send a
+	 * student whose language is gone an email in German. So a refusal falls back to the site's.
+	 *
+	 * Guarded because the switching functions can be absent, and mail in the wrong language beats
+	 * no mail.
+	 *
+	 * @param string $locale  The reader's language, '' when nobody knows it.
+	 * @param int    $user_id The reader's account, 0 for an address with none.
+	 * @return bool Whether something was switched, and `restore_previous_locale()` is owed.
+	 */
+	private static function write_in( $locale, $user_id = 0 ) {
+		if ( $user_id > 0 && function_exists( 'switch_to_user_locale' ) ) {
+			$switched = switch_to_user_locale( $user_id );
+		} else {
+			$switched = '' !== $locale && function_exists( 'switch_to_locale' ) ? switch_to_locale( $locale ) : false;
 		}
 
-		return $sent;
+		if ( $switched || ! function_exists( 'determine_locale' ) || ! function_exists( 'switch_to_locale' ) ) {
+			return (bool) $switched;
+		}
+
+		$now  = determine_locale();
+		$site = class_exists( 'WPCPM_Language' ) ? WPCPM_Language::site_locale() : get_locale();
+
+		return $now !== $locale && $now !== $site && switch_to_locale( $site );
 	}
 
 	/**

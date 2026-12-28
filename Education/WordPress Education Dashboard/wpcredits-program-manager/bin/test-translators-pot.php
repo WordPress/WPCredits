@@ -108,10 +108,107 @@ ck(
 );
 
 ck(
-	'the theme\'s catalogs are told from the plugin\'s by their name',
-	wpcpm_translations_stale( array( 'wpcredits-theme-de_DE.mo', 'wpcredits-program-manager-de_DE.mo' ), array(), 'wpcredits-theme' ),
-	array( 'wpcredits-theme-de_DE.mo' )
+	'another plugin\'s catalogs are told from this one\'s by their name',
+	wpcpm_translations_stale( array( 'other-plugin-de_DE.mo', 'wpcredits-program-manager-de_DE.mo' ), array(), 'other-plugin' ),
+	array( 'other-plugin-de_DE.mo' )
 );
+
+echo "\n=== A theme's own catalogs ===\n";
+
+// WordPress loads a catalog in a theme's own folder only as <locale>.mo (wp-includes/l10n.php: "Themes with their
+// language directory outside of WP_LANG_DIR have a different file name"); <domain>-<locale>.mo there never loads.
+ck( 'a plugin\'s catalog carries the text domain', wpcpm_translations_file_name( 'de_DE', 'wpcredits-program-manager', false ), 'wpcredits-program-manager-de_DE.mo' );
+ck( 'a theme\'s own catalog is its locale alone', wpcpm_translations_file_name( 'de_DE', 'wpcredits-theme', true ), 'de_DE.mo' );
+ck( 'a three-letter locale too', wpcpm_translations_file_name( 'ckb', 'wpcredits-theme', true ), 'ckb.mo' );
+
+ck(
+	'in a theme\'s folder, a catalog of a language that no longer ships goes, and nothing else',
+	wpcpm_translations_stale( array( 'pl_PL.mo', 'de_DE.mo', 'ckb.mo', 'wpcredits-theme.pot', 'wpcredits-theme-de_DE.mo', 'de_DE.l10n.php', 'notes.txt' ), array( 'pl_PL' ), 'wpcredits-theme', true ),
+	array( 'de_DE.mo', 'ckb.mo' )
+);
+ck(
+	'in a theme\'s folder, every shipped language keeps its catalog',
+	wpcpm_translations_stale( array( 'pl_PL.mo', 'de_DE.mo' ), array( 'pl_PL', 'de_DE' ), 'wpcredits-theme', true ),
+	array()
+);
+ck(
+	'in a plugin\'s folder, a file named as a theme\'s is left alone',
+	wpcpm_translations_stale( array( 'de_DE.mo', 'wpcredits-program-manager-de_DE.mo' ), array(), 'wpcredits-program-manager', false ),
+	array( 'wpcredits-program-manager-de_DE.mo' )
+);
+
+$wpcpm_tmp_root = sys_get_temp_dir() . '/wpcpm-theme-folder-' . getmypid();
+mkdir( $wpcpm_tmp_root . '/a-theme/languages', 0700, true );
+mkdir( $wpcpm_tmp_root . '/a-plugin/languages', 0700, true );
+mkdir( $wpcpm_tmp_root . '/not-a-theme/languages', 0700, true );
+file_put_contents( $wpcpm_tmp_root . '/a-theme/style.css', "/*\nTheme Name: Example Theme\nText Domain: example-theme\n*/\n" );
+file_put_contents( $wpcpm_tmp_root . '/a-plugin/a-plugin.php', "<?php\n/**\n * Plugin Name: Example Plugin\n */\n" );
+file_put_contents( $wpcpm_tmp_root . '/not-a-theme/style.css', "body { margin: 0; } /* a stylesheet with no theme header */\n" );
+ck( 'a folder under a theme\'s style.css is a theme\'s own folder', wpcpm_translations_is_theme_folder( $wpcpm_tmp_root . '/a-theme/languages' ), true );
+ck( 'with a slash at the end too', wpcpm_translations_is_theme_folder( $wpcpm_tmp_root . '/a-theme/languages/' ), true );
+ck( 'a plugin\'s folder is not', wpcpm_translations_is_theme_folder( $wpcpm_tmp_root . '/a-plugin/languages' ), false );
+ck( 'a stylesheet without a theme header does not make one', wpcpm_translations_is_theme_folder( $wpcpm_tmp_root . '/not-a-theme/languages' ), false );
+ck( 'a folder that is not there is not', wpcpm_translations_is_theme_folder( $wpcpm_tmp_root . '/nowhere/languages' ), false );
+ck( 'this plugin\'s own languages folder is not', wpcpm_translations_is_theme_folder( dirname( __DIR__ ) . '/languages' ), false );
+foreach ( array( '/a-theme/style.css', '/a-plugin/a-plugin.php', '/not-a-theme/style.css' ) as $wpcpm_tmp_file ) {
+	unlink( $wpcpm_tmp_root . $wpcpm_tmp_file );
+}
+foreach ( array( '/a-theme/languages', '/a-theme', '/a-plugin/languages', '/a-plugin', '/not-a-theme/languages', '/not-a-theme', '' ) as $wpcpm_tmp_dir ) {
+	rmdir( $wpcpm_tmp_root . $wpcpm_tmp_dir );
+}
+
+echo "\n=== A catalog cut to its own template ===\n";
+
+// The merged project's export holds the plugin's strings and the theme's; each folder keeps its own.
+$template = "msgid \"\"\nmsgstr \"\"\n\"X-Domain: x\\n\"\n\n#: a.php:1\nmsgid \"Save\"\nmsgstr \"\"\n\n#: a.php:2\nmsgctxt \"button\"\nmsgid \"Save\"\nmsgstr \"\"\n\n"
+	. "#: a.php:3\nmsgid \"%d call\"\nmsgid_plural \"%d calls\"\nmsgstr[0] \"\"\nmsgstr[1] \"\"\n\n#: a.php:4\nmsgid \"\"\n\"A long line \"\n\"in two parts, with \\\"quotes\\\"\"\nmsgstr \"\"\n";
+$own      = wpcpm_translations_template( $template );
+ck( 'the template is read: context, plural and a line in parts', array_keys( $own ), array( 'Save', "button\x04Save", '%d call', 'A long line in two parts, with "quotes"' ) );
+
+$pairs = array(
+	''                        => "Language: nl\nPlural-Forms: nplurals=2; plural=n != 1;\n",
+	'Save'                    => 'Opslaan',
+	"button\x04Save"          => 'Bewaren',
+	"%d call\x00%d calls"     => "%d gesprek\x00%d gesprekken",
+	'A string of the theme'   => 'Een tekst van het thema',
+);
+$whole = wpcpm_translations_write_mo( $pairs );
+ck( 'what is written is a catalog', wpcpm_translations_is_mo( $whole ), true );
+$back = wpcpm_translations_read_mo( $whole );
+ksort( $pairs );
+ck( 'and reads back as it was', $back, $pairs );
+ck( 'its strings stand in byte order, as gettext searches them', array_keys( $back ), array( '', "%d call\x00%d calls", 'A string of the theme', 'Save', "button\x04Save" ) );
+ck( 'a big-endian catalog reads the same', wpcpm_translations_read_mo( "\x95\x04\x12\xde" . pack( 'N6', 0, 1, 28, 36, 0, 44 ) . pack( 'N2', 4, 44 ) . pack( 'N2', 7, 49 ) . "Save\x00Opslaan\x00" ), array( 'Save' => 'Opslaan' ) );
+ck( 'a catalog cut short is refused', wpcpm_translations_read_mo( substr( $whole, 0, -20 ) ), null );
+ck( 'an error page is refused', wpcpm_translations_read_mo( '<!DOCTYPE html>' ), null );
+
+$cut = wpcpm_translations_read_mo( (string) wpcpm_translations_cut( $whole, $own ) );
+ck( 'the cut keeps the header and the template\'s own strings, plural whole', $cut, array_diff_key( $pairs, array( 'A string of the theme' => 1 ) ) );
+ck( 'a catalog that is not one is not cut', wpcpm_translations_cut( 'nonsense', $own ), null );
+
+echo "\n=== The release check ===\n";
+
+$row   = static function ( $locale, $percent, $modified = '' ) {
+	return array( 'slug' => strtolower( $locale ), 'locale' => $locale, 'percent' => $percent, 'modified' => $modified );
+};
+$state = wpcpm_translations_compare(
+	array( 'ship' => array( $row( 'nl_NL', 100 ), $row( 'fa_IR', 84 ) ), 'short' => array( $row( 'de_DE', 79 ), $row( 'ca', 8 ) ) ),
+	array( 'nl_NL' => '', 'de_DE' => '' )
+);
+ck( 'a language past the mark with no file is missing', $state['missing'], array( 'fa_IR (84%)' ) );
+ck( 'a language with a file that fell under it is told', $state['fallen'], array( 'de_DE (79%)' ) );
+$state = wpcpm_translations_compare(
+	array( 'ship' => array( $row( 'nl_NL', 100, '2026-12-28 19:16:15' ), $row( 'cs_CZ', 99, '2026-12-28 14:17:07' ), $row( 'mr', 84, '' ) ), 'short' => array() ),
+	array( 'nl_NL' => '2026-12-27 10:00:00', 'cs_CZ' => '2026-12-28 14:17:07', 'mr' => '2026-12-01 00:00:00', 'xx_XX' => '' )
+);
+ck( 'a file older than the last approval is told', $state['older'], array( 'nl_NL' ) );
+ck( 'nothing is missing when every language has its file', $state['missing'], array() );
+ck( 'a file of a language the project does not have is told', $state['fallen'], array( 'xx_XX (not in the project)' ) );
+ck( 'the date of a catalog is read from its header', wpcpm_translations_date( "Language: nl\nPO-Revision-Date: 2026-12-28 19:16:15+0000\n" ), '2026-12-28 19:16:15' );
+ck( 'a header with no date gives none', wpcpm_translations_date( 'Language: nl' ), '' );
+ck( 'the pick keeps when a language last changed', wpcpm_translations_pick( array( $set( 'pl', 'pl_PL', 98 ) + array( 'last_modified' => '2026-12-28 19:16:15' ) ), 80 )['ship'][0]['modified'], '2026-12-28 19:16:15' );
+ck( 'and none when it never did', $pick['ship'][0]['modified'], '' );
+ck( 'the project is the merged one', WPCPM_TRANSLATIONS_PROJECT, 'meta/credits' );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );
