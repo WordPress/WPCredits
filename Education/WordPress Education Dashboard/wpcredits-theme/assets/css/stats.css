@@ -175,6 +175,194 @@
 	position: relative;
 }
 
+/* A chart's figures as a table, folded under its canvas (wpcredits_stats_figures_html(), inc/stats.php).
+   The fold-out is the card's last row, and it is drawn as the site draws a row that opens, a question of
+   the FAQ page (faq.css): a hairline over it, then a row at least 48px tall and as wide as the card's
+   content, the words at its start and the theme's chevron at its end, so the whole row is the control.
+   The hairline stands 16px under the chart. The row's lower 12px lie in the card's own 24px, so the
+   words stand 24px over the card's edge, as the card's title stands under it. Open, the chevron points
+   up: the state shows in the shape and in the table under it, never in the color alone. */
+.wpc-stats .chart-figures {
+	border-block-start: 1px solid var( --wpct-line );
+	margin-block: 16px -12px;
+}
+
+.wpc-stats .chart-figures > summary {
+	align-items: center;
+	color: var( --wpct-ink );
+	cursor: pointer;
+	display: flex;
+	font-size: 14px;
+	font-weight: 600;
+	gap: 16px;
+	justify-content: space-between;
+	line-height: 1.5;
+	list-style: none;
+	min-block-size: 48px;
+	padding-block: 12px;
+}
+
+.wpc-stats .chart-figures > summary::-webkit-details-marker {
+	display: none;
+}
+
+.wpc-stats .chart-figures > summary::after {
+	background-color: currentcolor;
+	block-size: 24px;
+	content: "";
+	flex: none;
+	inline-size: 24px;
+	mask: var( --wpc-icon-chevron-down ) center / 24px 24px no-repeat;
+	-webkit-mask: var( --wpc-icon-chevron-down ) center / 24px 24px no-repeat;
+}
+
+.wpc-stats .chart-figures[open] > summary::after {
+	transform: rotate( 180deg );
+}
+
+.wpc-stats .chart-figures > summary:hover {
+	color: var( --wpct-brand );
+}
+
+/* The theme's one focus ring (style.css, DESIGN.md), around the whole row. Nothing clips it: the card
+   has no overflow rule, and the 4px the ring reaches past the row fall in the card's padding. */
+.wpc-stats .chart-figures > summary:focus-visible {
+	outline: 2px solid var( --wpct-brand );
+	outline-offset: 2px;
+}
+
+/* In forced-colors mode the browser paints a background in Canvas, so the masked chevron would be Canvas
+   on Canvas: draw it in the text's system color. */
+@media ( forced-colors: active ) {
+	.wpc-stats .chart-figures > summary::after {
+		background-color: CanvasText;
+		forced-color-adjust: none;
+	}
+}
+
+/* The chevron's turn, for a reader who has not asked for less motion. */
+@media ( prefers-reduced-motion: no-preference ) {
+	.wpc-stats .chart-figures > summary::after {
+		transition: transform .2s ease-out;
+	}
+}
+
+/* The table's frame. It follows the row at once, and the table's last line stands 24px over the card's
+   edge: 8px of the cell, 4px here and the 12px the fold-out leaves of the card's padding. A table wider
+   than the card (a phone under 360px, a language of longer words) moves sideways inside the frame, so
+   nothing leaves the card. */
+.wpc-stats .chart-figures-scroll {
+	margin-block-end: 4px;
+	overflow-x: auto;
+}
+
+/* The frame is a stop of the keyboard, in every browser (inc/stats.php): the ring around it is the
+   theme's one (style.css, DESIGN.md). */
+.wpc-stats .chart-figures-scroll:focus-visible {
+	outline: 2px solid var( --wpct-brand );
+	outline-offset: 2px;
+}
+
+/* The table: rows on hairlines, as the page's lists are. Its columns are of one width, so the counts
+   stand in a regular grid across the card and not at its far end: the month starts its column, each
+   series' count ends its own, in figures of one width, so a column reads down. */
+.wpc-stats .chart-figures table {
+	border-collapse: collapse;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.5;
+	table-layout: fixed;
+	width: 100%;
+}
+
+.wpc-stats .chart-figures th,
+.wpc-stats .chart-figures td {
+	border-bottom: 1px solid var( --wpct-line );
+	padding-block: 8px;
+	padding-inline: 24px 0;
+	text-align: end;
+	vertical-align: bottom;
+}
+
+/* A heading or a month goes to a second line in its column; a word too long for the column is broken
+   there, never written over the next column. */
+.wpc-stats .chart-figures th {
+	overflow-wrap: anywhere;
+}
+
+.wpc-stats .chart-figures th:first-child {
+	padding-inline-start: 0;
+	text-align: start;
+}
+
+.wpc-stats .chart-figures thead th {
+	color: var( --wpct-ink-muted );
+	font-weight: 600;
+}
+
+.wpc-stats .chart-figures tbody th {
+	color: var( --wpct-ink );
+	font-weight: 500;
+}
+
+.wpc-stats .chart-figures td {
+	color: var( --wpct-ink-secondary );
+	white-space: nowrap;
+}
+
+.wpc-stats .chart-figures tbody tr:last-child > * {
+	border-bottom: 0;
+}
+
+/* A month has two forms (inc/stats.php): its full name and a short one. Above a phone the full name is
+   seen, and the short one is not there. */
+.wpc-stats .chart-figures-month-short {
+	display: none;
+}
+
+/* A phone: columns of one width would leave a month no room, so each column is as wide as its words and
+   the month takes the room the counts leave. The columns stand 8px apart and the headings are 12px. A
+   long month would still go to a second line beside three counts, and the rows would be of two heights,
+   so the month's short form is shown, whole on one line: where even that has no room, the table moves
+   sideways in its frame and the month is not broken at its space. Its full name is kept off the screen
+   in a box of one pixel, where a screen reader still finds it. */
+@media ( max-width: 600px ) {
+	.wpc-stats .chart-figures table {
+		table-layout: auto;
+	}
+
+	.wpc-stats .chart-figures th,
+	.wpc-stats .chart-figures td {
+		padding-inline-start: 8px;
+	}
+
+	.wpc-stats .chart-figures th {
+		overflow-wrap: normal;
+	}
+
+	.wpc-stats .chart-figures th:first-child {
+		width: 100%;
+	}
+
+	.wpc-stats .chart-figures thead th {
+		font-size: 12px;
+	}
+
+	.wpc-stats .chart-figures-month {
+		block-size: 1px;
+		clip-path: inset( 50% );
+		inline-size: 1px;
+		overflow: hidden;
+		position: absolute;
+		white-space: nowrap;
+	}
+
+	.wpc-stats .chart-figures-month-short {
+		display: inline;
+		white-space: nowrap;
+	}
+}
+
 /* Field of study: the ring and its list. */
 .wpc-stats .fos {
 	align-items: center;

@@ -65,6 +65,12 @@ $growth = wpcredits_mentor_impact_section_html( 'growth', $impact );
 // The feed's word for a mentor joining is spelled here in two halves, so that a search of the theme for
 // it finds nothing: the legend says Joined.
 ck( 'growth: the stats chart\'s frame, a canvas of its own, a legend of two that never uses the feed\'s word for joining', array( 0 === strpos( $growth, '<div class="chart-container"><h3>How the mentor community has grown</h3>' ), substr_count( $growth, '<canvas class="wpc-mentor-growth" role="img" aria-label="' ), substr_count( $growth, '<i class="is-joined"></i>Joined' ), substr_count( $growth, '<i class="is-line is-cumulative"></i>Cumulative' ), stripos( $growth, 'activ' . 'ated' ), strpos( $growth, 'wpct-growth' ) ), array( true, 1, 1, 1, false, false ) );
+// The stats chart's table (inc/stats.php), with this chart's two series: what the canvas draws, as text.
+$fold = '<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Figures as a table" tabindex="0"><table><caption class="screen-reader-text">Today&#039;s active mentors by the month they joined</caption>'
+	. '<thead><tr><th scope="col">Month</th><th scope="col">Joined</th><th scope="col">Cumulative</th></tr></thead>'
+	. '<tbody><tr><th scope="row"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td>7</td><td>109</td></tr><tr><th scope="row"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td>4</td><td>113</td></tr><tr><th scope="row"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td>6</td><td>119</td></tr></tbody></table></div></details>';
+ck( 'growth: the figures as a table, folded under the canvas and closing the card', array( preg_match( '#<details.*</details>#s', $growth, $found ) ? $found[0] : '', substr_count( $growth, '</canvas></div><details class="chart-figures">' ), substr( $growth, -16 ) ), array( $fold, 1, '</details></div>' ) );
+ck( 'it is the stats chart\'s table, built by the one function both charts call', array( function_exists( 'wpcredits_stats_figures_html' ) ? wpcredits_stats_figures_html( 'Today\'s active mentors by the month they joined', $impact['growth']['months'], array( array( 'Joined', $impact['growth']['joined'] ), array( 'Cumulative', $impact['growth']['cumulative'] ) ) ) : 'no such function', substr_count( (string) file_get_contents( WPCREDITS_THEME_DIR . 'inc/mentor-impact.php' ), '<details' ) ), array( $fold, 0 ) );
 $teams = wpcredits_mentor_impact_section_html( 'teams', $impact );
 ck( 'teams: a chip an area with its mentors, in the order answered', array( substr_count( $teams, '<span class="skill">' ), substr_count( $teams, '<span class="skill">Community <b class="wpc-mentor-impact__n">62</b></span>' ) ), array( 2, 1 ) );
 ck( 'an area\'s name is text, not markup', array( strpos( $teams, '<b>"lab"' ), substr_count( $teams, 'R&amp;D &lt;b&gt;&quot;lab&quot;&lt;/b&gt;' ) ), array( false, 1 ) );
@@ -82,12 +88,19 @@ ck( 'a key that is no section', wpcredits_mentor_impact_section_html( 'hours', $
 // Not in the plan's list: the words of each section, and of the Administrator's line, are looked up as
 // translations, the names of the areas are not.
 $GLOBALS['marked'] = true;
-ck( 'every visible word is translatable: the labels, the cards, the chart\'s words and its description, the Administrator\'s line', array( array_map( static function ( $section ) use ( $impact ) { return substr_count( wpcredits_mentor_impact_section_html( $section, $impact ), '[' ); }, array( 'mentors', 'mentoring', 'growth', 'teams' ) ), wpcredits_mentor_impact_why_not_drawn( array( 'source' => 'unavailable' ), true ) ), array( array( 4, 4, 5, 2 ), '[Mentor impact figures are not drawn: the WPCredits Program Manager could not read the record just now.]' ) );
+// The growth section: its heading, its line, the legend's two, the canvas's description, and the table's
+// summary, caption, three headings and three months, each in its two forms.
+ck( 'every visible word is translatable: the labels, the cards, the chart\'s words, its description, its table and the name of the table\'s frame, the Administrator\'s line', array( array_map( static function ( $section ) use ( $impact ) { return substr_count( wpcredits_mentor_impact_section_html( $section, $impact ), '[' ); }, array( 'mentors', 'mentoring', 'growth', 'teams' ) ), wpcredits_mentor_impact_why_not_drawn( array( 'source' => 'unavailable' ), true ) ), array( array( 4, 4, 17, 2 ), '[Mentor impact figures are not drawn: the WPCredits Program Manager could not read the record just now.]' ) );
 $GLOBALS['marked'] = false;
 
 /* ---- the chart's data ---- */
 
-ck( 'the chart is handed the three lists and nothing else', wpcredits_mentor_impact_data_attribute( 'growth', array( 'growth' => $impact['growth'] + array( 'names' => array( 'x' ) ) ) + $impact ), ' data-mentor-growth="' . esc_attr( '{"months":["2026-10","2026-11","2026-12"],"joined":[7,4,6],"cumulative":[109,113,119]}' ) . '"' );
+// The series' names in a tooltip and the two axes' titles travel with the lists, as the stats chart's do.
+ck( 'the chart is handed the three lists, its words, and nothing else', wpcredits_mentor_impact_data_attribute( 'growth', array( 'growth' => $impact['growth'] + array( 'names' => array( 'x' ) ) ) + $impact ), ' data-mentor-growth="' . esc_attr( '{"months":["2026-10","2026-11","2026-12"],"joined":[7,4,6],"cumulative":[109,113,119],"words":{"joined":"Joined","cumulative":"Cumulative","perMonth":"per month","runningTotal":"cumulative"}}' ) . '"' );
+$GLOBALS['translated'] = array( 'Cumulative' => 'Cumul "total" & <b>', 'the title of a chart\'s axis: a count for each month' . "\4" . 'per month' => 'par mois', 'the title of a chart\'s axis: the running total' . "\4" . 'cumulative' => 'cumul' );
+$spoken                = wpcredits_mentor_impact_data_attribute( 'growth', $impact );
+$GLOBALS['translated'] = array();
+ck( 'the words are the page\'s language, whole whatever a translation holds, and the two axes\' are the stats chart\'s own strings', json_decode( html_entity_decode( (string) substr( $spoken, 21, -1 ), ENT_QUOTES ), true )['words'] ?? null, array( 'joined' => 'Joined', 'cumulative' => 'Cumul "total" & <b>', 'perMonth' => 'par mois', 'runningTotal' => 'cumul' ) );
 ck( 'no month yet, or another section: no attribute', array( wpcredits_mentor_impact_data_attribute( 'growth', array( 'growth' => array( 'months' => array(), 'joined' => array(), 'cumulative' => array() ) ) + $impact ), wpcredits_mentor_impact_data_attribute( 'mentors', $impact ) ), array( '', '' ) );
 // Not in the plan's list: a chart with no month has nothing to draw, so the section prints nothing, as the contribution
 // areas do when there is none, and a visitor never meets a heading over an empty frame.
@@ -184,6 +197,17 @@ ck(
 	array( 1, 1, 0, true, array() )
 );
 
+// The block's preview in the editor is the server's markup, which arrives without the page's sheets:
+// both are editor styles, this one after the stats page's, whose custom properties it reads.
+$GLOBALS['editor_styles'] = array();
+foreach ( array( 'wpcredits_stats_editor_style', 'wpcredits_mentor_impact_editor_style' ) as $adds ) {
+	if ( function_exists( $adds ) ) {
+		$adds();
+	}
+}
+$setup = array_column( $GLOBALS['hooks']['after_setup_theme'] ?? array(), 1, 0 );
+ck( 'the sheet is an editor style too, added after the stats page\'s', array( $GLOBALS['editor_styles'], $setup['wpcredits_stats_editor_style'] ?? null, $setup['wpcredits_mentor_impact_editor_style'] ?? null ), array( array( 'assets/css/stats.css', 'assets/css/mentor-impact.css' ), 14, 15 ) );
+
 /* ---- the page's pattern ---- */
 
 $pattern = (string) file_get_contents( WPCREDITS_THEME_DIR . 'patterns/mentor-impact-page.php' );
@@ -215,6 +239,20 @@ ck(
 		preg_match_all( '/<div class="wp-block-button( is-style-outline)? wpc-button--large"><a class="wp-block-button__link wp-element-button" href="([^"]*)">([^<]*)<\/a><\/div>/', $page, $links ) ? array( $links[1], $links[2], $links[3] ) : array(),
 	),
 	array( 1, 1, 1, 1, array( array( 'Mentors', 'Mentoring' ), array( 'The mentor community', 'What the mentoring adds up to' ) ), array( array( '', ' is-style-outline' ), array( 'https://site.example/mentors/', 'https://site.example/become-a-mentor/' ), array( 'Meet the mentors', 'Become a mentor' ) ) )
+);
+
+// The owner's word of 28 December 2026: the two buttons belong in the hero, under the line that says nobody is
+// named. So they stand in the copy column as the home page's hero writes its buttons, before the line that says
+// when the figures were counted, and the page ends on the contribution areas.
+ck(
+	'the two buttons are in the hero, right under the line that says nobody is named, and the page ends on the contribution areas',
+	array(
+		preg_match( '/Nobody is named on this page\.<\/p>\s*<!-- \/wp:paragraph -->\s*<!-- wp:buttons \{"className":"wpc-hero__actions","style":\{"spacing":\{"blockGap":"12px"\}\}\} -->\s*<div class="wp-block-buttons wpc-hero__actions">/', $page ),
+		substr_count( $page, '<!-- wp:buttons' ),
+		preg_match( '/<!-- \/wp:buttons -->\s*<!-- wp:wpcredits\/mentor-impact-section \{"section":"updated"\} \/--><\/div>\s*<!-- \/wp:column -->/', $page ),
+		preg_match( '/<!-- wp:wpcredits\/mentor-impact-section \{"section":"teams"\} \/--><\/div>\s*<!-- \/wp:group -->\s*$/', $page ),
+	),
+	array( 1, 1, 1, 1 )
 );
 
 // The plugin's form page, published somewhere else: the second button follows it, as every other link to the form does.
@@ -252,7 +290,7 @@ foreach ( $comments as $comment ) {
 
 	$open[] = $comment[2];
 }
-ck( 'every block of the page closes the block it opened, and its attributes are JSON', array( $sound, $open, count( $comments ), substr_count( $page, '<!--' ) ), array( true, array(), 46, 46 ) );
+ck( 'every block of the page closes the block it opened, and its attributes are JSON', array( $sound, $open, count( $comments ), substr_count( $page, '<!--' ) ), array( true, array(), 44, 44 ) );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
 

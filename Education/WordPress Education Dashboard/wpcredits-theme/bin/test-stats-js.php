@@ -103,7 +103,14 @@ $pages  = array(
 	'oddmarker' => sprintf( $odd, $growth, $json( array( null, array( 'city' => 'X' ), array( 'institutions' => 'X' ) + $good, array( 'lat' => '45' ) + $good, array( 'lng' => null ) + $good, $good ) ) ),
 	'badmap'    => sprintf( $odd, $growth, $json( array( null, 7, 'X' ) ) ),
 	'badchart'  => $whole,
+	// The lists with no words beside them, as a page printed before the words travelled hands them over.
+	'wordless'  => sprintf( $odd, $growth, $json( array() ) ),
 );
+
+// A page in another language: the words the server looked up, with what a translation may hold.
+$GLOBALS['translated'] = array( 'Joined' => 'Rejoint "ici" & l\'an <b>', 'Graduated' => 'Diplômés', 'Cumulative joined' => 'Total &amp; cumul', 'the title of a chart\'s axis: a count for each month' . "\4" . 'per month' => 'par mois', 'the title of a chart\'s axis: the running total' . "\4" . 'cumulative' => 'cumul' );
+$pages['spoken']       = wpcredits_test_sections( $stats );
+$GLOBALS['translated'] = array();
 
 $pipes   = array();
 $process = proc_open(
@@ -141,6 +148,16 @@ ck( 'one chart on the growth canvas', count( $got['charts'] ), 1 );
 ck( 'its labels and three series', array( $got['charts'][0]['data']['labels'], array_column( $got['charts'][0]['data']['datasets'], 'label' ), array_column( $got['charts'][0]['data']['datasets'], 'data' ) ), array( array( '2026-10', '2026-11', '2026-12' ), array( 'Joined', 'Graduated', 'Cumulative joined' ), array( array( 2, 6, 1 ), array( 0, 1, 0 ), array( 2, 8, 9 ) ) ) );
 ck( 'the brand, the ink and the muted color', array_column( $got['charts'][0]['data']['datasets'], 'backgroundColor' ), array( '#3858e9', '#1e1e1e', '#656a71' ) );
 ck( 'bars by the month, a line for the total, each on its own axis', array( $got['charts'][0]['canvas'], array_column( $got['charts'][0]['data']['datasets'], 'type' ), array_column( $got['charts'][0]['data']['datasets'], 'yAxisID' ), $got['charts'][0]['options']['scales']['y']['title']['text'], $got['charts'][0]['options']['scales']['y1']['title']['text'] ), array( 'wpct-growth', array( 'bar', 'bar', 'line' ), array( 'y', 'y', 'y1' ), 'per month', 'cumulative' ) );
+// A series with a lower order is drawn later: the line and its points lie over the bars where they meet.
+ck( 'the line is drawn over the bars', array_map( static function ( $set ) { return $set['order'] ?? null; }, $got['charts'][0]['data']['datasets'] ), array( 1, 1, 0 ) );
+// The words a reader meets on the canvas, the series' names in a tooltip and the two axes' titles, are
+// the page's own, handed over with the lists.
+$spoken = $ran['spoken']['charts'][0] ?? array( 'data' => array( 'datasets' => array() ), 'options' => array( 'scales' => array( 'y' => array( 'title' => array() ), 'y1' => array( 'title' => array() ) ) ) );
+ck( 'a page in another language: the series\' names and the axes\' titles are its words, whole', array( array_column( $spoken['data']['datasets'], 'label' ), $spoken['options']['scales']['y']['title'], $spoken['options']['scales']['y1']['title'] ), array( array( 'Rejoint "ici" & l\'an <b>', 'Diplômés', 'Total &amp; cumul' ), array( 'display' => true, 'text' => 'par mois', 'color' => '#656a71', 'font' => array( 'family' => 'Inter, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', 'size' => 12 ) ), array( 'display' => true, 'text' => 'cumul', 'color' => '#656a71', 'font' => array( 'family' => 'Inter, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', 'size' => 12 ) ) ) );
+$script = (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/js/stats.js' );
+ck( 'the script holds none of the chart\'s words', preg_match( '/[\'"](?:per month|cumulative|Joined|Graduated|Cumulative(?: joined)?)[\'"]/', $script ), 0 );
+$wordless = $ran['wordless']['charts'][0] ?? array( 'data' => array( 'datasets' => array( array( 'label' => 'not run' ) ) ), 'options' => array( 'scales' => array( 'y' => array( 'title' => array() ), 'y1' => array( 'title' => array() ) ) ) );
+ck( 'lists with no words beside them: the chart is drawn, no series named, no title on an axis, no error', array( count( $ran['wordless']['charts'] ?? array() ), array_column( $wordless['data']['datasets'], 'label' ), $wordless['options']['scales']['y']['title']['display'] ?? null, $wordless['options']['scales']['y1']['title']['display'] ?? null, isset( $ran['wordless'] ) ? $ran['wordless']['error'] : 'not run' ), array( 1, array(), false, false, null ) );
 ck( 'the chart fills its box, with the page\'s own legend and Inter', array( $got['charts'][0]['options']['maintainAspectRatio'], $got['charts'][0]['options']['plugins']['legend']['display'], $got['charts'][0]['options']['scales']['x']['ticks']['font'] ), array( false, false, array( 'family' => 'Inter, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', 'size' => 12 ) ) );
 ck( 'less motion asked for: the chart does not animate', array( array_key_exists( 'animation', $got['charts'][0]['options'] ), $ran['still']['charts'][0]['options']['animation'] ?? null ), array( false, false ) );
 

@@ -3,7 +3,7 @@
  * Title: Mentor impact page
  * Slug: wpcredits/mentor-impact-page
  * Categories: wpcredits
- * Description: The whole mentor impact page: a hero in the stats page's shape, a band with the mentors and the growth of their community, a band with the mentoring and the contribution areas mentors cover, and a last row that leads to the two mentor pages.
+ * Description: The whole mentor impact page: a hero in the stats page's shape with two buttons that lead to the two mentor pages, a band with the mentors and the growth of their community, and a band with the mentoring and the contribution areas mentors cover.
  * Keywords: mentors, mentor impact, figures, stats
  * Viewport Width: 1400
  *
@@ -12,7 +12,8 @@
  * section block (`wpcredits/mentor-impact-section`, inc/mentor-impact.php), which draws what the
  * WPCredits Program Manager counts from its record, or nothing, so the pattern holds no figure of its
  * own. The picture beside the copy is the mentors' landing page's (the pattern mentors-mountain),
- * decoration only. The last row's links are asked for, never written out: the mentors' landing page under
+ * decoration only. The two buttons stand in the hero, under the line that says nobody is named, as the home
+ * page's hero writes its buttons. Their links are asked for, never written out: the mentors' landing page under
  * the site's own address, and the mentor application wherever its form page is published
  * (`wpcredits_mentor_application_url()`, inc/hub-content.php), as every other link to that form is.
  *
@@ -38,6 +39,16 @@
 <!-- wp:paragraph {"textColor":"ink-70"} -->
 <p class="has-ink-70-color has-text-color"><?php esc_html_e( 'Every figure is an anonymous total, counted from the program\'s records. Nobody is named on this page.', 'wpcredits-theme' ); ?></p>
 <!-- /wp:paragraph -->
+
+<!-- wp:buttons {"className":"wpc-hero__actions","style":{"spacing":{"blockGap":"12px"}}} -->
+<div class="wp-block-buttons wpc-hero__actions"><!-- wp:button {"className":"wpc-button--large"} -->
+<div class="wp-block-button wpc-button--large"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( home_url( '/mentors/' ) ); ?>"><?php esc_html_e( 'Meet the mentors', 'wpcredits-theme' ); ?></a></div>
+<!-- /wp:button -->
+
+<!-- wp:button {"className":"is-style-outline wpc-button--large"} -->
+<div class="wp-block-button is-style-outline wpc-button--large"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( wpcredits_mentor_application_url() ); ?>"><?php esc_html_e( 'Become a mentor', 'wpcredits-theme' ); ?></a></div>
+<!-- /wp:button --></div>
+<!-- /wp:buttons -->
 
 <!-- wp:wpcredits/mentor-impact-section {"section":"updated"} /--></div>
 <!-- /wp:column -->
@@ -78,16 +89,4 @@
 <!-- wp:wpcredits/mentor-impact-section {"section":"mentoring"} /-->
 
 <!-- wp:wpcredits/mentor-impact-section {"section":"teams"} /--></div>
-<!-- /wp:group -->
-
-<!-- wp:group {"align":"wide","style":{"spacing":{"padding":{"top":"0","bottom":"48px"}}},"layout":{"type":"default"}} -->
-<div class="wp-block-group alignwide" style="padding-top:0;padding-bottom:48px"><!-- wp:buttons -->
-<div class="wp-block-buttons"><!-- wp:button {"className":"wpc-button--large"} -->
-<div class="wp-block-button wpc-button--large"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( home_url( '/mentors/' ) ); ?>"><?php esc_html_e( 'Meet the mentors', 'wpcredits-theme' ); ?></a></div>
-<!-- /wp:button -->
-
-<!-- wp:button {"className":"is-style-outline wpc-button--large"} -->
-<div class="wp-block-button is-style-outline wpc-button--large"><a class="wp-block-button__link wp-element-button" href="<?php echo esc_url( wpcredits_mentor_application_url() ); ?>"><?php esc_html_e( 'Become a mentor', 'wpcredits-theme' ); ?></a></div>
-<!-- /wp:button --></div>
-<!-- /wp:buttons --></div>
 <!-- /wp:group -->

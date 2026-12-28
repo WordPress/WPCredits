@@ -96,8 +96,12 @@ function wp_strip_all_tags_of( $html ) {
 }
 
 $GLOBALS['stats_voices'] = json_decode( file_get_contents( __DIR__ . '/fixtures/stats-tracker-input.json' ), true )['voices'];
+// The growth chart's frame is the tracker's. Under its canvas the theme folds the chart's figures as a
+// table, which the tracker never printed: the frame is compared without it, and the table has its own
+// checks below.
+$unfolded = static function ( $html ) { return (string) preg_replace( '#<details class="chart-figures">.*?</details>#s', '', $html ); };
 foreach ( array( 'scale', 'growth', 'map', 'field-of-study', 'skills', 'produce', 'outcomes', 'voices' ) as $key ) {
-	ck( $key . ': what the tracker prints for the same figures', same_markup( wpcredits_stats_section_html( $key, $stats ) ), same_markup( file_get_contents( __DIR__ . '/fixtures/stats-' . $key . '.html' ) ) );
+	ck( $key . ': what the tracker prints for the same figures', same_markup( $unfolded( wpcredits_stats_section_html( $key, $stats ) ) ), same_markup( file_get_contents( __DIR__ . '/fixtures/stats-' . $key . '.html' ) ) );
 }
 ck( 'updated: the day the figures were counted', wpcredits_stats_section_html( 'updated', $stats ), '<p class="wpc-stats-updated">Figures last updated on <time datetime="2026-12-23">December 23, 2026</time>.</p>' );
 ck( 'a key that is no section', wpcredits_stats_section_html( 'hours', $stats ), '' );
@@ -343,8 +347,76 @@ function attr( $html, $name ) {
 	return preg_match( '/<[^>]*\s' . preg_quote( $name, '/' ) . '="([^"]*)"/', $html, $found ) ? $found[1] : null;
 }
 
+/* ---- the growth chart's figures as a table ---- */
+
+// What the chart draws is on a canvas, which says nothing to a screen reader and gives its numbers only
+// to a pointer. The same lists are printed as a table under it, folded until a reader opens it.
+$grown = wpcredits_stats_section_html( 'growth', $stats );
+ck(
+	'growth: the figures as a table: folded, in a frame of its own that the keyboard reaches and a screen reader names, a caption, a column a series, a row a month in words, with a short form for a phone that a screen reader is not read',
+	preg_match( '#<details.*</details>#s', $grown, $fold ) ? $fold[0] : '',
+	'<details class="chart-figures"><summary>Figures as a table</summary><div class="chart-figures-scroll" role="region" aria-label="Figures as a table" tabindex="0"><table><caption class="screen-reader-text">Students joining and graduating, month by month</caption>'
+		. '<thead><tr><th scope="col">Month</th><th scope="col">Joined</th><th scope="col">Graduated</th><th scope="col">Cumulative joined</th></tr></thead>'
+		. '<tbody><tr><th scope="row"><span class="chart-figures-month">October 2026</span><span class="chart-figures-month-short" aria-hidden="true">Oct 2026</span></th><td>2</td><td>0</td><td>2</td></tr><tr><th scope="row"><span class="chart-figures-month">November 2026</span><span class="chart-figures-month-short" aria-hidden="true">Nov 2026</span></th><td>6</td><td>1</td><td>8</td></tr><tr><th scope="row"><span class="chart-figures-month">December 2026</span><span class="chart-figures-month-short" aria-hidden="true">Dec 2026</span></th><td>1</td><td>0</td><td>9</td></tr></tbody></table></div></details>'
+);
+ck( 'it follows the canvas and closes the card', array( substr_count( $grown, '</canvas></div><details class="chart-figures">' ), substr( $grown, -16 ) ), array( 1, '</details></div>' ) );
+$long = wpcredits_stats_section_html( 'growth', array( 'growth' => array( 'months' => array( '2027-01', '<b>soon</b>' ), 'joined' => array( 1234, 1 ), 'graduated' => array( 0, 0 ), 'cumulative' => array( 12345, 12346 ) ) ) + $stats );
+ck( 'a thousand with its comma, and a month of another form as it is written, as text', array( substr_count( $long, '<tr><th scope="row"><span class="chart-figures-month">January 2027</span><span class="chart-figures-month-short" aria-hidden="true">Jan 2027</span></th><td>1,234</td><td>0</td><td>12,345</td></tr>' ), substr_count( $long, '<th scope="row">&lt;b&gt;soon&lt;/b&gt;</th>' ), strpos( $long, '<b>soon' ) ), array( 1, 1, false ) );
+ck( 'no month yet: the frame, with no table under it', array( strpos( wpcredits_stats_section_html( 'growth', $bare ), '<details' ), substr_count( wpcredits_stats_section_html( 'growth', $bare ), '<canvas class="wpct-growth"' ) ), array( false, 1 ) );
+// The two pages hand the table lists their own checks have passed (wpcredits_stats_is_growth(),
+// wpcredits_mentor_impact_is_growth()). The table checks them itself too. A count that is missing would
+// be printed as a 0 the chart does not draw, and a month that is no text would stop the page, so a
+// table whose lists do not match is not printed at all.
+$table_of = static function ( array $months, array $counts ) {
+	try {
+		return wpcredits_stats_figures_html( 'A caption', $months, array( array( 'Joined', $counts ) ) );
+	} catch ( Throwable $thrown ) {
+		return get_class( $thrown );
+	}
+};
+ck(
+	'lists that do not match print no table: a count short, a count too many, a count that is no number, a count below zero, counts under other keys, a month that is no text',
+	array( $table_of( array( '2026-10', '2026-11' ), array( 4 ) ), $table_of( array( '2026-10' ), array( 4, 5 ) ), $table_of( array( '2026-10' ), array( 'many' ) ), $table_of( array( '2026-10' ), array( -1 ) ), $table_of( array( '2026-10' ), array( 2 => 4 ) ), $table_of( array( null ), array( 4 ) ), $table_of( array( '2026-10', 202611 ), array( 4, 5 ) ) ),
+	array( '', '', '', '', '', '', '' )
+);
+ck( 'lists that match print the table, a row a month', substr_count( $table_of( array( '2026-10', '2026-11' ), array( 4, 5 ) ), '<tr><th scope="row">' ), 2 );
+$zones = array();
+foreach ( array( 'Pacific/Kiritimati', 'Pacific/Pago_Pago' ) as $zone ) {
+	$GLOBALS['opts']['timezone'] = $zone;
+	$zones[]                     = function_exists( 'wpcredits_stats_month_name' ) ? wpcredits_stats_month_name( '2026-10' ) : 'no such function';
+}
+unset( $GLOBALS['opts']['timezone'] );
+ck( 'a month keeps its name wherever the site keeps its clock', $zones, array( 'October 2026', 'October 2026' ) );
+// A phone has no room for a long month beside three counts, so a month has a short form too. A month
+// whose short form is its name (May) is written once, and so is what is no month of a chart.
+$short_of = static function ( $month ) {
+	return function_exists( 'wpcredits_stats_month_name' ) && 2 === ( new ReflectionFunction( 'wpcredits_stats_month_name' ) )->getNumberOfParameters() ? wpcredits_stats_month_name( $month, true ) : 'no short form';
+};
+ck( 'a month has a short form, and what is no month of a chart has none', array_map( $short_of, array( '2026-10', '2026-05', '2026-13', '' ) ), array( 'Oct 2026', 'May 2026', '2026-13', '' ) );
+$may = wpcredits_stats_section_html( 'growth', array( 'growth' => array( 'months' => array( '2026-05' ), 'joined' => array( 3 ), 'graduated' => array( 0 ), 'cumulative' => array( 3 ) ) ) + $stats );
+ck( 'a month whose short form is its name is written once', array( substr_count( $may, '<tr><th scope="row">May 2026</th><td>3</td>' ), substr_count( $may, 'chart-figures-month' ) ), array( 1, 0 ) );
+// A year PHP's date functions would read as another one (26 as 2026), a thirteenth month and a month of
+// one digit are no month of a chart: each is printed as it is written, never as a month it does not say.
+ck( 'what is no month of a chart is not given a month\'s name', function_exists( 'wpcredits_stats_month_name' ) ? array_map( 'wpcredits_stats_month_name', array( '0026-10', '2026-13', '2026-1', '2026-10-01', '' ) ) : array(), array( '0026-10', '2026-13', '2026-1', '2026-10-01', '' ) );
+$GLOBALS['marked'] = true;
+$bracketed         = wpcredits_stats_section_html( 'growth', $stats );
+$GLOBALS['marked'] = false;
+ck( 'every word of the table is looked up as a translation: the summary, the frame\'s name, the caption, the headings, each month and its short form', array( substr_count( $bracketed, '<summary>[Figures as a table]</summary>' ), substr_count( $bracketed, ' aria-label="[Figures as a table]" ' ), substr_count( $bracketed, '<caption class="screen-reader-text">[Students joining and graduating, month by month]</caption>' ), substr_count( $bracketed, '<th scope="col">[' ), substr_count( $bracketed, '<span class="chart-figures-month">[' ), substr_count( $bracketed, '<span class="chart-figures-month-short" aria-hidden="true">[' ) ), array( 1, 1, 1, 4, 3, 3 ) );
+$GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/y' );
+ck( 'a language writes a month its own way, in both forms', substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row"><span class="chart-figures-month">10/2026</span><span class="chart-figures-month-short" aria-hidden="true">10/26</span></th>' ), 1 );
+$GLOBALS['translated'] = array( 'F Y' => 'm/Y', 'M Y' => 'm/Y' );
+ck( 'a language that writes both forms the same way has the month once', array( substr_count( wpcredits_stats_section_html( 'growth', $stats ), '<th scope="row">10/2026</th>' ), substr_count( wpcredits_stats_section_html( 'growth', $stats ), 'chart-figures-month' ) ), array( 1, 0 ) );
+$GLOBALS['translated'] = array();
+
 $GLOBALS['stats_answer'] = $stats;
-ck( 'growth: its own series and nothing else', json_decode( html_entity_decode( (string) attr( render( array( 'section' => 'growth' ) ), 'data-growth' ) ), true ), $stats['growth'] );
+// The series' names in a tooltip and the two axes' titles are the page's words, so they travel with the
+// lists: the script holds no word of its own.
+$words = array( 'joined' => 'Joined', 'graduated' => 'Graduated', 'cumulative' => 'Cumulative joined', 'perMonth' => 'per month', 'runningTotal' => 'cumulative' );
+ck( 'growth: its own series, the chart\'s words, and nothing else', json_decode( html_entity_decode( (string) attr( render( array( 'section' => 'growth' ) ), 'data-growth' ), ENT_QUOTES ), true ), $stats['growth'] + array( 'words' => $words ) );
+$GLOBALS['translated'] = array( 'Joined' => 'Rejoint "ici" & l\'an <b>', 'Cumulative joined' => 'Total &amp; cumul', 'the title of a chart\'s axis: a count for each month' . "\4" . 'per month' => 'par mois', 'the title of a chart\'s axis: the running total' . "\4" . 'cumulative' => 'cumul' );
+$spoken                = render( array( 'section' => 'growth' ) );
+$GLOBALS['translated'] = array();
+ck( 'the words are the page\'s language, whole whatever a translation holds, and the legend\'s own', array( json_decode( html_entity_decode( (string) attr( $spoken, 'data-growth' ), ENT_QUOTES ), true )['words'] ?? null, substr_count( $spoken, '<i class="is-joined"></i>' . esc_html( 'Rejoint "ici" & l\'an <b>' ) . '</span>' ) ), array( array( 'joined' => 'Rejoint "ici" & l\'an <b>', 'graduated' => 'Graduated', 'cumulative' => 'Total &amp; cumul', 'perMonth' => 'par mois', 'runningTotal' => 'cumul' ), 1 ) );
 ck( 'map: its own markers and nothing else', json_decode( html_entity_decode( (string) attr( render( array( 'section' => 'map' ) ), 'data-markers' ) ), true ), $stats['map']['markers'] );
 $more                                  = $stats;
 $more['growth']['later']               = array( 'not for the page' );
@@ -372,6 +444,17 @@ $GLOBALS['enqueued'] = array();
 render( array( 'section' => 'map' ) );
 ck( 'map: Leaflet\'s sheet with the page\'s own', $GLOBALS['enqueued'], array( 'wpcredits-stats-leaflet', 'wpcredits-stats' ) );
 
+/* ---- the editor ---- */
+
+// The block's preview in the editor is the server's markup, which arrives without the page's sheet:
+// the sheet is an editor style, as the hub's is, and after it, since it names the hub's typefaces.
+$GLOBALS['editor_styles'] = array();
+if ( function_exists( 'wpcredits_stats_editor_style' ) ) {
+	wpcredits_stats_editor_style();
+}
+$setup = array_column( $GLOBALS['hooks']['after_setup_theme'] ?? array(), 1, 0 );
+ck( 'the sheet is an editor style too, added after the hub\'s (11), so the editor draws a section as the page does', array( $GLOBALS['editor_styles'], $setup['wpcredits_stats_editor_style'] ?? null ), array( array( 'assets/css/stats.css' ), 14 ) );
+
 /* ---- the stylesheet ---- */
 
 $css   = (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/css/stats.css' );
@@ -379,6 +462,106 @@ $plain = preg_replace( '#/\*.*?\*/#s', '', $css );
 ck( 'no rule of the tracker\'s own scope is left', preg_match( '/\.wpct-dashboard|\.wpct-updated|wp-block-wpcredits-tracker|@font-face/', $plain ), 0 );
 ck( 'the Administrator\'s line has the page\'s color and type outside a section too', preg_match( '/\.wpc-stats-skipped\s*\{\s*--wpct-brand:/', $plain ), 1 );
 ck( 'no em dash or en dash', preg_match( '/[\x{2013}\x{2014}]/u', $css ), 0 );
+// The fold-out under a chart (DESIGN.md): the theme's one focus ring, the theme's chevron for the
+// browser's triangle, and nothing of its own to look at but type and a hairline.
+ck(
+	'the fold-out: the focus ring on its summary, the browser\'s triangle hidden, a chevron that turns over when open',
+	array(
+		preg_match( '/\.wpc-stats \.chart-figures > summary:focus-visible\s*\{\s*outline: 2px solid var\( --wpct-brand \);\s*outline-offset: 2px;\s*\}/', $plain ),
+		preg_match( '/\.wpc-stats \.chart-figures > summary::-webkit-details-marker\s*\{\s*display: none;\s*\}/', $plain ),
+		preg_match( '/\.wpc-stats \.chart-figures\[open\] > summary::after\s*\{\s*transform: rotate\( 180deg \);\s*\}/', $plain ),
+	),
+	array( 1, 1, 1 )
+);
+// The fold-out is a row of the card, and the site has one way to draw a row that opens: a question of
+// the FAQ page (faq.css). A rule's declarations, by its selector; what a rule says of some properties.
+$faq  = (string) preg_replace( '#/\*.*?\*/#s', '', (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/css/faq.css' ) );
+$rule = static function ( $sheet, $selector ) {
+	return preg_match( '/(?:^|\})\s*' . preg_quote( $selector, '/' ) . '\s*\{([^{}]*)\}/', $sheet, $found ) ? $found[1] : '';
+};
+$says = static function ( $body, array $properties ) {
+	$said_of = array();
+	foreach ( $properties as $property ) {
+		$said_of[ $property ] = preg_match( '/(?:^|;)\s*' . preg_quote( $property, '/' ) . ':\s*([^;]+);/', $body, $found ) ? trim( $found[1] ) : null;
+	}
+	return $said_of;
+};
+$row_of  = array( 'align-items', 'cursor', 'display', 'gap', 'justify-content', 'list-style', 'min-block-size', 'padding-block' );
+$mark_of = array( 'background-color', 'block-size', 'content', 'flex', 'inline-size', 'mask', '-webkit-mask' );
+ck(
+	'the fold-out is a row the width of the card, at least 48px tall, its words at the start and its chevron at the end',
+	$says( $rule( $plain, '.wpc-stats .chart-figures > summary' ), array( 'display', 'justify-content', 'min-block-size', 'padding-block' ) ),
+	array( 'display' => 'flex', 'justify-content' => 'space-between', 'min-block-size' => '48px', 'padding-block' => '12px' )
+);
+ck(
+	'the row and its chevron are laid out, sized and spaced as a question of the FAQ page is: one row that opens, site-wide',
+	array( $says( $rule( $plain, '.wpc-stats .chart-figures > summary' ), $row_of ), $says( $rule( $plain, '.wpc-stats .chart-figures > summary::after' ), $mark_of ) ),
+	array( $says( $rule( $faq, '.wpc-faq__list > .wp-block-details > summary' ), $row_of ), $says( $rule( $faq, '.wpc-faq__list > .wp-block-details > summary::after' ), $mark_of ) )
+);
+ck(
+	'a hairline the width of the card stands over the row, 16px under the chart, and the row closes the card: half of its own padding is the card\'s',
+	$says( $rule( $plain, '.wpc-stats .chart-figures' ), array( 'border-block-start', 'margin-block' ) ),
+	array( 'border-block-start' => '1px solid var( --wpct-line )', 'margin-block' => '16px -12px' )
+);
+ck(
+	'the row\'s words are ink at a control\'s size, and take the brand color under a pointer, as a question does',
+	array( $says( $rule( $plain, '.wpc-stats .chart-figures > summary' ), array( 'color', 'font-size', 'font-weight' ) ), $says( $rule( $plain, '.wpc-stats .chart-figures > summary:hover' ), array( 'color' ) ) ),
+	array( array( 'color' => 'var( --wpct-ink )', 'font-size' => '14px', 'font-weight' => '600' ), array( 'color' => 'var( --wpct-brand )' ) )
+);
+ck(
+	'open, the table follows the row at once in a frame of its own, which ends 24px over the card\'s edge with the last row\'s 8px',
+	$says( $rule( $plain, '.wpc-stats .chart-figures-scroll' ), array( 'margin-block-end' ) ),
+	array( 'margin-block-end' => '4px' )
+);
+// A phone narrower than the table can be, or a language of longer words: the table moves sideways in its
+// frame, and the card and the page stay as wide as they are.
+ck( 'a table wider than the card moves sideways inside its frame, never out of the card', $says( $rule( $plain, '.wpc-stats .chart-figures-scroll' ), array( 'overflow-x' ) ), array( 'overflow-x' => 'auto' ) );
+// The frame is a stop of the keyboard (inc/stats.php), in every browser: Safari gives the keyboard no way
+// into a frame that moves unless the page makes the frame a stop. The ring around it is the theme's.
+ck(
+	'the ring around the table\'s frame, which the keyboard reaches, is the theme\'s',
+	$says( $rule( $plain, '.wpc-stats .chart-figures-scroll:focus-visible' ), array( 'outline', 'outline-offset' ) ),
+	array( 'outline' => '2px solid var( --wpct-brand )', 'outline-offset' => '2px' )
+);
+// Above a phone the columns are of one width, so the counts stand in a regular grid across the card and
+// not at its far end; a word too long for its column is broken there, never written over the next one.
+ck(
+	'the columns are of one width, and a heading keeps to its own',
+	array( $says( $rule( $plain, '.wpc-stats .chart-figures table' ), array( 'table-layout', 'width' ) ), $says( $rule( $plain, '.wpc-stats .chart-figures th' ), array( 'overflow-wrap' ) ), $says( $rule( $plain, '.wpc-stats .chart-figures thead th' ), array( 'white-space' ) ) ),
+	array( array( 'table-layout' => 'fixed', 'width' => '100%' ), array( 'overflow-wrap' => 'anywhere' ), array( 'white-space' => null ) )
+);
+preg_match_all( '/[^{}]*\.chart-figures[^{}]*\{[^{}]*\}/', $plain, $fold_rules );
+ck( 'the fold-out names no color, no shadow and no corner of its own', array( count( $fold_rules[0] ) > 0, preg_match( '/#[0-9a-f]{3,8}\b|rgba?\(|box-shadow|border-radius/i', implode( '', $fold_rules[0] ) ) ), array( true, 0 ) );
+// A phone: the month takes the room the counts leave, whole words only, the columns 8px apart and the
+// headings 12px, so a month and three counts fit the card of a phone 360px wide.
+$phone = preg_match( '/@media \( max-width: 600px \) \{((?:[^{}]*\{[^{}]*\})*[^{}]*\.chart-figures(?:[^{}]*\{[^{}]*\})*)\s*\}/', $plain, $found ) ? '}' . $found[1] : '';
+ck(
+	'under 600px the month takes the room the counts leave, whole words only, the columns 8px apart and the headings 12px',
+	array(
+		$says( $rule( $phone, '.wpc-stats .chart-figures table' ), array( 'table-layout' ) ),
+		$says( $rule( $phone, ".wpc-stats .chart-figures th,\n\t.wpc-stats .chart-figures td" ), array( 'padding-inline-start' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures th' ), array( 'overflow-wrap' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures th:first-child' ), array( 'width' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures thead th' ), array( 'font-size' ) ),
+	),
+	array( array( 'table-layout' => 'auto' ), array( 'padding-inline-start' => '8px' ), array( 'overflow-wrap' => 'normal' ), array( 'width' => '100%' ), array( 'font-size' => '12px' ) )
+);
+// A month's two forms. Above a phone the full name is seen and the short one is not there at all. On a
+// phone the short one is seen, and the full name is kept off the screen in a box of one pixel, where a
+// screen reader still finds it: the short form itself is never read out (aria-hidden, inc/stats.php).
+ck(
+	'a month\'s short form is shown on a phone only, whole on one line, where the full name is kept for a screen reader',
+	array(
+		$says( $rule( $plain, '.wpc-stats .chart-figures-month-short' ), array( 'display' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures-month-short' ), array( 'display', 'white-space' ) ),
+		$says( $rule( $phone, '.wpc-stats .chart-figures-month' ), array( 'block-size', 'clip-path', 'display', 'inline-size', 'overflow', 'position', 'white-space' ) ),
+	),
+	array(
+		array( 'display' => 'none' ),
+		array( 'display' => 'inline', 'white-space' => 'nowrap' ),
+		array( 'block-size' => '1px', 'clip-path' => 'inset( 50% )', 'display' => null, 'inline-size' => '1px', 'overflow' => 'hidden', 'position' => 'absolute', 'white-space' => 'nowrap' ),
+	)
+);
 ck( 'a section that opens a group stands off the one before it, two classes deep', preg_match_all( '/\.wpc-stats-block \+ \.wpc-stats-block--(produce|skills|outcomes|scale|voices)\b/', $plain ), 5 );
 
 // Every class the sheet dresses is one the theme prints. A section's own class is put together when the

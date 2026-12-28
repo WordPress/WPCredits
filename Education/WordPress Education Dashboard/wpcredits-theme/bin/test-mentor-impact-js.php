@@ -115,8 +115,16 @@ $pages = array(
 	'whole' => $whole, 'nolibs' => $whole, 'still' => $whole, 'badchart' => $whole . $whole,
 	'bare'   => ( static function () use ( $impact ) { $GLOBALS['impact_answer'] = array( 'growth' => array( 'months' => array(), 'joined' => array(), 'cumulative' => array() ) ) + $impact; return wpcredits_test_block( 'wpcredits/mentor-impact-section', array( 'section' => 'growth' ) ); } )(),
 	'broken' => sprintf( $odd, '{not json' ), 'shapeless' => sprintf( $odd, 'null' ), 'nomonths' => sprintf( $odd, esc_attr( '{"months":[],"joined":[],"cumulative":[]}' ) ),
-	'stats'  => '<div class="wpc-stats" data-growth="' . esc_attr( '{"months":["2026-12"],"joined":[1],"graduated":[0],"cumulative":[1]}' ) . '"><canvas class="wpct-growth"></canvas></div>',
+	'stats'  => '<div class="wpc-stats" data-growth="' . esc_attr( '{"months":["2026-12"],"joined":[1],"graduated":[0],"cumulative":[1],"words":{"joined":"Joined","graduated":"Graduated","cumulative":"Cumulative joined","perMonth":"per month","runningTotal":"cumulative"}}' ) . '"><canvas class="wpct-growth"></canvas></div>',
+	// The lists with no words beside them, as a page printed before the words travelled hands them over.
+	'wordless' => sprintf( $odd, esc_attr( '{"months":["2026-12"],"joined":[1],"cumulative":[1]}' ) ),
 );
+
+// A page in another language: the words the server looked up, with what a translation may hold.
+$GLOBALS['impact_answer'] = $impact;
+$GLOBALS['translated']    = array( 'Joined' => 'Rejoint "ici" & l\'an <b>', 'Cumulative' => 'Total &amp; cumul', 'the title of a chart\'s axis: a count for each month' . "\4" . 'per month' => 'par mois', 'the title of a chart\'s axis: the running total' . "\4" . 'cumulative' => 'cumul' );
+$pages['spoken']          = wpcredits_test_block( 'wpcredits/mentor-impact-section', array( 'section' => 'growth' ) );
+$GLOBALS['translated']    = array();
 
 // Not in the plan's list: a page that holds the stats page's chart and this one.
 $pages['both'] = $pages['stats'] . $whole;
@@ -143,7 +151,19 @@ ck( 'the stats chart\'s axes and their words, its hairline and its type', array(
 ck( 'a page with both charts: this script draws its own, once', array_column( $ran['both']['charts'], 'canvas' ), array( 'wpc-mentor-growth' ) );
 $theirs = wpcredits_test_harness( 'stats-harness.js', array( 'whole' => $whole, 'both' => $pages['both'] ) );
 ck( 'and the stats page\'s script draws its own, once, and nothing on this section alone', array( array_column( $theirs['both']['charts'] ?? array( array() ), 'canvas' ), $theirs['whole']['charts'] ?? null, $theirs['whole']['maps'] ?? null, isset( $theirs['whole'] ) ? $theirs['whole']['error'] : 'not run' ), array( array( 'wpct-growth' ), array(), array(), null ) );
+// The two charts stay one chart: what this one is given is what the stats page's script gives its own,
+// but for the series each draws.
+$stats_chart = $theirs['both']['charts'][0] ?? array( 'options' => 'not run', 'data' => array( 'datasets' => array( array(), array(), array() ) ) );
+$unnamed     = static function ( array $set ) { return array_diff_key( $set, array( 'label' => 1, 'data' => 1 ) ); };
+ck( 'the stats chart\'s options, whole, and its bars and its line as it draws them', array( $got['charts'][0]['options'] === $stats_chart['options'], $unnamed( $got['charts'][0]['data']['datasets'][0] ) === $unnamed( $stats_chart['data']['datasets'][0] ), $unnamed( $got['charts'][0]['data']['datasets'][1] ) === $unnamed( $stats_chart['data']['datasets'][2] ) ), array( true, true, true ) );
+// A series with a lower order is drawn later: the line and its points lie over the bars where they meet.
+ck( 'the line is drawn over the bars', array_map( static function ( $set ) { return $set['order'] ?? null; }, $got['charts'][0]['data']['datasets'] ), array( 1, 0 ) );
+$spoken = $ran['spoken']['charts'][0] ?? array( 'data' => array( 'datasets' => array() ), 'options' => array( 'scales' => array( 'y' => array( 'title' => array() ), 'y1' => array( 'title' => array() ) ) ) );
+ck( 'a page in another language: the series\' names and the axes\' titles are its words, whole', array( array_column( $spoken['data']['datasets'], 'label' ), $spoken['options']['scales']['y']['title']['text'] ?? null, $spoken['options']['scales']['y1']['title']['text'] ?? null, $spoken['options']['scales']['y']['title']['display'] ?? null ), array( array( 'Rejoint "ici" & l\'an <b>', 'Total &amp; cumul' ), 'par mois', 'cumul', true ) );
+$wordless = $ran['wordless']['charts'][0] ?? array( 'data' => array( 'datasets' => array( array( 'label' => 'not run' ) ) ), 'options' => array( 'scales' => array( 'y' => array( 'title' => array() ), 'y1' => array( 'title' => array() ) ) ) );
+ck( 'lists with no words beside them: the chart is drawn, no series named, no title on an axis, no error', array( count( $ran['wordless']['charts'] ?? array() ), array_column( $wordless['data']['datasets'], 'label' ), $wordless['options']['scales']['y']['title']['display'] ?? null, $wordless['options']['scales']['y1']['title']['display'] ?? null, isset( $ran['wordless'] ) ? $ran['wordless']['error'] : 'not run' ), array( 1, array(), false, false, null ) );
 $script = (string) file_get_contents( WPCREDITS_THEME_DIR . 'assets/js/mentor-impact.js' );
+ck( 'the script holds none of the chart\'s words', preg_match( '/[\'"](?:per month|cumulative|Joined|Graduated|Cumulative(?: joined)?)[\'"]/', $script ), 0 );
 ck( 'the script names its own attribute and canvas, never the stats page\'s, and holds no dash that is not a hyphen', array( substr_count( $script, '\'data-mentor-growth\'' ), substr_count( $script, '\'.wpc-mentor-growth\'' ), strpos( $script, 'data-growth' ), strpos( $script, 'wpct-growth' ), preg_match( '/[\x{2013}\x{2014}]/u', $script ) ), array( 1, 1, false, false, 0 ) );
 
 echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";

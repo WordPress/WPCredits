@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.36
+Stable tag: 1.32.37
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -225,6 +225,18 @@ WPCredits also bundles two libraries for the stats sections, unchanged, each wit
 * Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
 
 == Changelog ==
+
+= 1.32.37 =
+
+* The growth chart of WordPress Credits in numbers and the growth chart of the Mentor impact page now also give their monthly figures as a table. The table is folded under the chart, behind a row named Figures as a table. The row opens with the keyboard and without a script, and a screen reader reads the months and the counts that the chart could not say.
+* On a phone the table shows each month in its short form, so every row is one line. Where a screen has no room even for that, the table moves sideways inside its card. A screen reader still reads the month's full name.
+* The keyboard reaches the table's frame in every browser, Safari included, so a table wider than its card can be moved without a pointer. A screen reader says the frame's name.
+* In both growth charts the line is drawn over the bars.
+* The names of the series and the titles of the axes in both growth charts can now be translated.
+* The editor draws the sections of both pages as the site does. The chart itself is not drawn in the editor.
+* The Mentor impact page pattern puts its two buttons in the hero, under the line that says nobody is named. A page already made from the pattern keeps its own content.
+* The theme ships its translations into German and British English for the first time, taken from translate.wordpress.org. WordPress uses them wherever a page is shown in one of those languages. On the site, whose own language is English, they show once the WPCredits Program Manager carries the same language.
+* For developers: `wpcredits_stats_figures_html()` checks its own lists. With a month that is no text, or a series that has not one count for each month, it prints no table.
 
 = 1.32.36 =
 

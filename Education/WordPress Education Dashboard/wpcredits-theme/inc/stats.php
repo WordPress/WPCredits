@@ -35,6 +35,17 @@ function wpcredits_stats_register_style() {
 add_action( 'init', 'wpcredits_stats_register_style', 10 );
 
 /**
+ * The sections' stylesheet in the editor too, so a section's preview there, which is the server's own
+ * markup, is drawn as the page draws it. Core gives an editor style to every post the editor opens,
+ * not to one page: it changes nothing elsewhere because every rule names the page's own `wpc-stats`
+ * scope. It is added after the hub's sheet (inc/hub.php), which declares the two typefaces it names.
+ */
+function wpcredits_stats_editor_style() {
+	add_editor_style( 'assets/css/stats.css' );
+}
+add_action( 'after_setup_theme', 'wpcredits_stats_editor_style', 14 );
+
+/**
  * Register the script that draws the growth chart and the map, and the two libraries it draws them
  * with, Chart.js and Leaflet, at their own versions.
  */
@@ -360,9 +371,27 @@ function wpcredits_stats_voices() {
 }
 
 /**
- * The attribute that hands a section's script its figures: the growth chart's series, or the map's
- * markers, and nothing else of the answer. Both are built key by key, so a key the plugin adds later
- * is not made public by this theme.
+ * The words a growth chart prints on its canvas: its series' names, which a tooltip shows, and the
+ * titles of its two axes. A canvas cannot be translated where it is drawn, so the server looks the words
+ * up and hands them over with the chart's lists, and the script holds no word of its own. The mentor
+ * impact page's chart (inc/mentor-impact.php) takes its words here too, so the two charts' axes read
+ * alike.
+ *
+ * @param array $series The key of a series in the lists the script is handed => its name, as the
+ *                      chart's legend prints it; not escaped.
+ * @return array The names, then `perMonth` and `runningTotal`, the two axes' titles; not escaped.
+ */
+function wpcredits_stats_chart_words( array $series ): array {
+	return $series + array(
+		'perMonth'     => _x( 'per month', 'the title of a chart\'s axis: a count for each month', 'wpcredits-theme' ),
+		'runningTotal' => _x( 'cumulative', 'the title of a chart\'s axis: the running total', 'wpcredits-theme' ),
+	);
+}
+
+/**
+ * The attribute that hands a section's script its figures: the growth chart's series with the words
+ * the chart prints, or the map's markers, and nothing else of the answer. Both are built key by key, so
+ * a key the plugin adds later is not made public by this theme.
  *
  * @param string $section One of WPCREDITS_STATS_SECTIONS.
  * @param array  $stats   The figures, as wpcredits_program_stats() answers them; not empty.
@@ -377,6 +406,13 @@ function wpcredits_stats_data_attribute( $section, array $stats ) {
 			'joined'     => $stats['growth']['joined'],
 			'graduated'  => $stats['growth']['graduated'],
 			'cumulative' => $stats['growth']['cumulative'],
+			'words'      => wpcredits_stats_chart_words(
+				array(
+					'joined'     => __( 'Joined', 'wpcredits-theme' ),
+					'graduated'  => __( 'Graduated', 'wpcredits-theme' ),
+					'cumulative' => __( 'Cumulative joined', 'wpcredits-theme' ),
+				)
+			),
 		);
 	} elseif ( 'map' === $section ) {
 		$name = 'data-markers';
@@ -415,7 +451,7 @@ function wpcredits_stats_section_html( $section, array $stats ) {
 		case 'scale':
 			return wpcredits_stats_scale_html( $stats['scale'] );
 		case 'growth':
-			return wpcredits_stats_growth_html();
+			return wpcredits_stats_growth_html( $stats['growth'] );
 		case 'map':
 			return wpcredits_stats_map_html();
 		case 'field-of-study':
@@ -490,11 +526,13 @@ function wpcredits_stats_scale_html( array $scale ) {
 }
 
 /**
- * The growth chart's container.
+ * The growth chart's container: the frame a script draws the chart in, and under it the chart's
+ * figures as a table.
  *
+ * @param array $growth The `growth` part.
  * @return string
  */
-function wpcredits_stats_growth_html() {
+function wpcredits_stats_growth_html( array $growth ) {
 	return '<div class="chart-container">'
 		. '<h3>' . esc_html__( 'How the program is growing', 'wpcredits-theme' ) . '</h3>'
 		. '<div class="chart-sub">' . esc_html__( 'Students joining and graduating, month by month', 'wpcredits-theme' ) . '</div>'
@@ -504,7 +542,119 @@ function wpcredits_stats_growth_html() {
 		. '<span><i class="is-line is-cumulative"></i>' . esc_html__( 'Cumulative joined', 'wpcredits-theme' ) . '</span>'
 		. '</div>'
 		. '<div class="chart-canvas"><canvas class="wpct-growth" role="img" aria-label="' . esc_attr__( 'Bar chart of students joining and graduating each month, with a line for everyone who has joined to date.', 'wpcredits-theme' ) . '"></canvas></div>'
+		. wpcredits_stats_figures_html(
+			__( 'Students joining and graduating, month by month', 'wpcredits-theme' ),
+			$growth['months'],
+			array(
+				array( __( 'Joined', 'wpcredits-theme' ), $growth['joined'] ),
+				array( __( 'Graduated', 'wpcredits-theme' ), $growth['graduated'] ),
+				array( __( 'Cumulative joined', 'wpcredits-theme' ), $growth['cumulative'] ),
+			)
+		)
 		. '</div>';
+}
+
+/**
+ * A chart's figures as a table, folded under the chart until a reader opens it: a row a month, in the
+ * chart's order, and a column a series.
+ *
+ * A chart drawn on a canvas tells a screen reader what it depicts and nothing more, and it shows a
+ * month's numbers only under a pointer or a finger. The table says them in text, to anyone: it is the
+ * browser's own fold-out, so it opens with the keyboard and without a script, and it is there when the
+ * chart's library did not arrive. The mentor impact page's chart (inc/mentor-impact.php) prints its
+ * table here too.
+ *
+ * @param string $caption What the table holds, for a screen reader; not escaped.
+ * @param array  $months  The chart's months, each `YYYY-MM`.
+ * @param array  $series  The columns, in order: each a name, not escaped, and that series' counts, one
+ *                        for each month.
+ * @return string Escaped markup; '' with no month, and with lists that do not match.
+ */
+function wpcredits_stats_figures_html( string $caption, array $months, array $series ): string {
+	if ( ! $months ) {
+		return '';
+	}
+
+	// Both pages hand over lists their own checks have passed (wpcredits_stats_is_growth(),
+	// wpcredits_mentor_impact_is_growth()). The table asks the same of them itself: a count that is
+	// missing would be printed as a 0 the chart does not draw, and a month that is no text would stop
+	// the page. A table that cannot be right is not printed.
+	if ( count( $months ) !== count( array_filter( $months, 'is_string' ) ) ) {
+		return '';
+	}
+
+	foreach ( $series as $column ) {
+		if ( ! wpcredits_stats_is_list( $column[1] ) || count( $column[1] ) !== count( $months ) || ! wpcredits_stats_are_counts( $column[1], array_keys( $column[1] ) ) ) {
+			return '';
+		}
+	}
+
+	$head = '<th scope="col">' . esc_html__( 'Month', 'wpcredits-theme' ) . '</th>';
+
+	foreach ( $series as $column ) {
+		$head .= '<th scope="col">' . esc_html( $column[0] ) . '</th>';
+	}
+
+	$rows = '';
+
+	foreach ( array_values( $months ) as $at => $month ) {
+		$name  = wpcredits_stats_month_name( $month );
+		$short = wpcredits_stats_month_name( $month, true );
+
+		// A month is written in two forms where they differ. Its full name is the one a screen reader
+		// is read on every screen. The short one is for the eye alone: a phone shows it in place of
+		// the full name, which has no room there beside three counts (assets/css/stats.css).
+		if ( $short !== $name ) {
+			$name = '<span class="chart-figures-month">' . esc_html( $name ) . '</span>'
+				. '<span class="chart-figures-month-short" aria-hidden="true">' . esc_html( $short ) . '</span>';
+		} else {
+			$name = esc_html( $name );
+		}
+
+		$rows .= '<tr><th scope="row">' . $name . '</th>';
+
+		foreach ( $series as $column ) {
+			$rows .= '<td>' . esc_html( number_format_i18n( $column[1][ $at ] ) ) . '</td>';
+		}
+
+		$rows .= '</tr>';
+	}
+
+	// The table stands in a frame of its own. On a screen narrower than the table can be, or in a
+	// language of longer words, the table moves sideways inside the frame and the card stays whole. The
+	// frame is a stop of the keyboard, with a name a screen reader says: Chrome and Firefox let the
+	// keyboard into a frame that moves by themselves, and Safari does not, so without the stop a reader
+	// there could open the table and not reach its last column.
+	return '<details class="chart-figures"><summary>' . esc_html__( 'Figures as a table', 'wpcredits-theme' ) . '</summary>'
+		. '<div class="chart-figures-scroll" role="region" aria-label="' . esc_attr__( 'Figures as a table', 'wpcredits-theme' ) . '" tabindex="0">'
+		. '<table><caption class="screen-reader-text">' . esc_html( $caption ) . '</caption>'
+		. '<thead><tr>' . $head . '</tr></thead><tbody>' . $rows . '</tbody></table></div></details>';
+}
+
+/**
+ * A chart's month as a reader says it: "October 2026" for `2026-10`, in the site's language. Its short
+ * form, "Oct 2026", is for a screen with no room for the long one.
+ *
+ * @param string $month A month of a chart.
+ * @param bool   $short Whether the short form is asked for.
+ * @return string The month in words, not escaped; a value of another form as it is.
+ */
+function wpcredits_stats_month_name( string $month, bool $short = false ): string {
+	// A year below 1000 is no year of the program, and PHP would read one below 100 as another year.
+	if ( ! preg_match( '/^([1-9]\d{3})-(0[1-9]|1[0-2])$/D', $month, $parts ) ) {
+		return $month;
+	}
+
+	// Noon on the 15th is in the same month wherever the site keeps its clock.
+	$noon = gmmktime( 12, 0, 0, (int) $parts[2], 15, (int) $parts[1] );
+
+	if ( $short ) {
+		/* translators: a month and its year in a chart's table on a narrow screen, as PHP's date() writes them: "M Y" is "Oct 2026". */
+		return (string) wp_date( __( 'M Y', 'wpcredits-theme' ), $noon );
+	}
+
+	/* translators: a month and its year in a chart's table, as PHP's date() writes them: "F Y" is "October 2026". */
+	return (string) wp_date( __( 'F Y', 'wpcredits-theme' ), $noon );
 }
 
 /**

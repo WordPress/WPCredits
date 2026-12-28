@@ -55,6 +55,15 @@ function wpcredits_mentor_impact_register_assets() {
 add_action( 'init', 'wpcredits_mentor_impact_register_assets', 10 );
 
 /**
+ * The page's stylesheet in the editor too, as the stats page's is (inc/stats.php), and after it: it
+ * reads that sheet's custom properties.
+ */
+function wpcredits_mentor_impact_editor_style() {
+	add_editor_style( 'assets/css/mentor-impact.css' );
+}
+add_action( 'after_setup_theme', 'wpcredits_mentor_impact_editor_style', 15 );
+
+/**
  * Ask for what a section needs, when the block is about to print it.
  *
  * @param string $section One of WPCREDITS_MENTOR_IMPACT_SECTIONS. Every section takes the stats page's
@@ -204,8 +213,10 @@ function wpcredits_mentor_impact_take_notice_turn(): bool {
 }
 
 /**
- * The attribute that hands the growth chart's script its three lists, and nothing else of the answer.
- * It is built key by key, so a key the plugin adds later is not made public by this theme.
+ * The attribute that hands the growth chart's script its three lists with the words the chart prints,
+ * and nothing else of the answer. It is built key by key, so a key the plugin adds later is not made
+ * public by this theme. The words are the stats chart's (wpcredits_stats_chart_words(), inc/stats.php),
+ * with this chart's two series.
  *
  * @param string $section One of WPCREDITS_MENTOR_IMPACT_SECTIONS.
  * @param array  $answer  The figures, an answer wpcredits_mentor_impact_is_answer() passes.
@@ -221,6 +232,12 @@ function wpcredits_mentor_impact_data_attribute( string $section, array $answer 
 		'months'     => $answer['growth']['months'],
 		'joined'     => $answer['growth']['joined'],
 		'cumulative' => $answer['growth']['cumulative'],
+		'words'      => wpcredits_stats_chart_words(
+			array(
+				'joined'     => __( 'Joined', 'wpcredits-theme' ),
+				'cumulative' => __( 'Cumulative', 'wpcredits-theme' ),
+			)
+		),
 	);
 
 	// With each "&" written as \u0026, as the stats page's attributes are (inc/stats.php), the JSON
@@ -246,7 +263,7 @@ function wpcredits_mentor_impact_section_html( string $section, array $answer ):
 			return wpcredits_mentor_impact_mentoring_html( $answer['mentoring'] );
 		case 'growth':
 			// With no month there is no chart, and a heading over an empty frame says nothing.
-			return $answer['growth']['months'] ? wpcredits_mentor_impact_growth_html() : '';
+			return $answer['growth']['months'] ? wpcredits_mentor_impact_growth_html( $answer['growth'] ) : '';
 		case 'teams':
 			return wpcredits_mentor_impact_teams_html( $answer['teams'] );
 	}
@@ -286,11 +303,14 @@ function wpcredits_mentor_impact_mentoring_html( array $mentoring ): string {
 
 /**
  * The growth chart's container: the stats chart's frame, with a canvas of its own class, so each of
- * the two scripts draws its own chart and neither draws the other's.
+ * the two scripts draws its own chart and neither draws the other's. Under the canvas is the stats
+ * chart's table of figures (wpcredits_stats_figures_html(), inc/stats.php), with this chart's two
+ * series.
  *
+ * @param array $growth The `growth` part.
  * @return string
  */
-function wpcredits_mentor_impact_growth_html(): string {
+function wpcredits_mentor_impact_growth_html( array $growth ): string {
 	return '<div class="chart-container">'
 		. '<h3>' . esc_html__( 'How the mentor community has grown', 'wpcredits-theme' ) . '</h3>'
 		. '<div class="chart-sub">' . esc_html__( 'Today\'s active mentors by the month they joined', 'wpcredits-theme' ) . '</div>'
@@ -299,6 +319,14 @@ function wpcredits_mentor_impact_growth_html(): string {
 		. '<span><i class="is-line is-cumulative"></i>' . esc_html__( 'Cumulative', 'wpcredits-theme' ) . '</span>'
 		. '</div>'
 		. '<div class="chart-canvas"><canvas class="wpc-mentor-growth" role="img" aria-label="' . esc_attr__( 'Bar chart of today\'s active mentors by the month they joined, with a line for the running total.', 'wpcredits-theme' ) . '"></canvas></div>'
+		. wpcredits_stats_figures_html(
+			__( 'Today\'s active mentors by the month they joined', 'wpcredits-theme' ),
+			$growth['months'],
+			array(
+				array( __( 'Joined', 'wpcredits-theme' ), $growth['joined'] ),
+				array( __( 'Cumulative', 'wpcredits-theme' ), $growth['cumulative'] ),
+			)
+		)
 		. '</div>';
 }
 
