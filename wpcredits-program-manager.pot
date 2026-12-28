@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-28T18:04:05+00:00\n"
-"Project-Id-Version: WPCredits Program Manager 1.123.127\n"
+"POT-Creation-Date: 2026-12-28T21:53:08+00:00\n"
+"Project-Id-Version: WPCredits Program Manager 1.123.128\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/wpcredits-program-manager\n"
 "X-Domain: wpcredits-program-manager\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -71,59 +71,51 @@ msgstr ""
 msgid "Log in"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:245
-msgid "Education"
-msgstr ""
-
 #: includes/class-wpcpm-dashboard-frame.php:246
-msgid "Directory"
-msgstr ""
-
-#: includes/class-wpcpm-dashboard-frame.php:249
 msgid "Homepage"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:264
+#: includes/class-wpcpm-dashboard-frame.php:261
 msgid "Menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:324
-#: includes/class-wpcpm-dashboard-frame.php:336
+#: includes/class-wpcpm-dashboard-frame.php:321
+#: includes/class-wpcpm-dashboard-frame.php:333
 msgid "Ask about the program"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:328
+#: includes/class-wpcpm-dashboard-frame.php:325
 #: includes/tools/class-wpcpm-handbook-assistant.php:622
 #: includes/tools/class-wpcpm-handbook-assistant.php:1152
 #: includes/tools/class-wpcpm-handbook.php:794
 msgid "Ask"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:364
+#: includes/class-wpcpm-dashboard-frame.php:361
 msgid "Your account"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:366
+#: includes/class-wpcpm-dashboard-frame.php:363
 msgid "Log out"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:382
+#: includes/class-wpcpm-dashboard-frame.php:379
 msgid "Close menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:410
+#: includes/class-wpcpm-dashboard-frame.php:407
 msgid "Help"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:416
+#: includes/class-wpcpm-dashboard-frame.php:413
 msgid "Collapse menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:417
+#: includes/class-wpcpm-dashboard-frame.php:414
 msgid "Expand menu"
 msgstr ""
 
-#: includes/class-wpcpm-dashboard-frame.php:475
+#: includes/class-wpcpm-dashboard-frame.php:472
 msgid "(in wp-admin)"
 msgstr ""
 
@@ -404,11 +396,11 @@ msgstr ""
 msgid "The image could not be written to the uploads directory."
 msgstr ""
 
-#: includes/class-wpcpm-language.php:298
+#: includes/class-wpcpm-language.php:416
 msgid "Language:"
 msgstr ""
 
-#: includes/class-wpcpm-language.php:343
+#: includes/class-wpcpm-language.php:461
 msgid "Sign in to choose your language."
 msgstr ""
 
@@ -578,6 +570,55 @@ msgstr ""
 msgid "Program"
 msgstr ""
 
+#. translators: %s: how many things wait for the reader.
+#. translators: %s: how many decisions wait.
+#. translators: %s: how many things wait for the school's people.
+#. translators: %s: how many things wait for the sponsor's people.
+#: includes/class-wpcpm-report-card-frame.php:47
+#: includes/modules/class-wpcpm-administrators-dashboard.php:815
+#: includes/modules/class-wpcpm-institutions-dashboard.php:1610
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:687
+#, php-format
+msgid "%s waits"
+msgid_plural "%s wait"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: 1: current phase number, 2: total number of phases.
+#: includes/class-wpcpm-report-card-frame.php:387
+#: includes/modules/class-wpcpm-institutions-sync.php:490
+#: includes/modules/class-wpcpm-mentors-sync.php:701
+#: includes/modules/class-wpcpm-students-sync.php:795
+#: includes/tools/class-wpcpm-duplicates-scan.php:435
+#, php-format
+msgid "Step %1$d of %2$d"
+msgstr ""
+
+#: includes/class-wpcpm-report-card-frame.php:452
+#, php-format
+msgid "%1$s, step %2$d of %3$d"
+msgstr ""
+
+#: includes/class-wpcpm-report-card-frame.php:499
+#: includes/modules/class-wpcpm-administrators-dashboard.php:989
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2030
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1349
+msgid "Waiting for you"
+msgstr ""
+
+#: includes/class-wpcpm-report-card-frame.php:502
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2030
+#: includes/modules/class-wpcpm-sponsors-dashboard.php:1344
+msgid "Nothing waits for you."
+msgstr ""
+
+#: includes/class-wpcpm-report-card-frame.php:506
+#: includes/modules/class-wpcpm-institutions-dashboard.php:2036
+#: includes/modules/class-wpcpm-people-move-card.php:483
+#: includes/modules/class-wpcpm-people-move-card.php:487
+msgid "Good to know"
+msgstr ""
+
 #: includes/class-wpcpm-roles.php:54
 #: includes/mail/class-wpcpm-mail-catalog.php:99
 #: includes/modules/class-wpcpm-administrators-cards.php:4271
@@ -700,6 +741,30 @@ msgstr ""
 msgid "Nothing was saved, because WordPress would remove part of what you typed in \"%s\". To keep every word, put a space after each \"<\" (or write \"less than\") and after each \"%%\", then save again."
 msgstr ""
 
+#: includes/class-wpcpm-ui.php:468
+msgid "Optional"
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:692
+msgid "Choose a file"
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:693
+msgid "No file chosen"
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:740
+msgid "A Decide area needs an id of letters, digits, hyphens and underscores, unique per item."
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:743
+msgid "Decide"
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:756
+msgid "Each decision in a Decide area needs a key of its own."
+msgstr ""
+
 #: includes/class-wpcpm-ui.php:869
 #: includes/modules/class-wpcpm-call-calendar.php:1562
 #: includes/modules/class-wpcpm-call-calendar.php:1585
@@ -707,6 +772,10 @@ msgstr ""
 #: includes/modules/class-wpcpm-tutor-card.php:634
 #: includes/tools/class-wpcpm-handbook-assistant.php:156
 msgid "Cancel"
+msgstr ""
+
+#: includes/class-wpcpm-ui.php:1345
+msgid "Action"
 msgstr ""
 
 #: includes/class-wpcpm-updates.php:276
@@ -2201,7 +2270,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-administrators-cards.php:4274
 #: includes/modules/class-wpcpm-enrollment-card.php:533
-#: includes/modules/class-wpcpm-enrollments.php:3627
+#: includes/modules/class-wpcpm-enrollments.php:3631
 #: includes/modules/class-wpcpm-institution-export.php:185
 #: includes/modules/class-wpcpm-institution-roster-view.php:383
 #: includes/modules/class-wpcpm-mentors-dashboard.php:2438
@@ -2518,7 +2587,7 @@ msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:530
 #: includes/modules/class-wpcpm-enrollment-card.php:769
-#: includes/modules/class-wpcpm-enrollments.php:3624
+#: includes/modules/class-wpcpm-enrollments.php:3628
 #: includes/modules/class-wpcpm-institution-export.php:184
 #: includes/modules/class-wpcpm-institution-import-form.php:478
 #: includes/modules/class-wpcpm-institution-invite.php:492
@@ -2535,7 +2604,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-enrollment-card.php:733
 #: includes/modules/class-wpcpm-enrollment-card.php:960
 #: includes/modules/class-wpcpm-enrollment-card.php:1330
-#: includes/modules/class-wpcpm-institution-assignment.php:495
+#: includes/modules/class-wpcpm-institution-assignment.php:497
 #: includes/modules/class-wpcpm-institution-details-card.php:308
 #: includes/modules/class-wpcpm-institution-request.php:2717
 #: includes/modules/class-wpcpm-institution-request.php:2856
@@ -2616,10 +2685,10 @@ msgid "%1$s and %2$s"
 msgstr ""
 
 #: includes/modules/class-wpcpm-enrollment-card.php:2849
-#: includes/modules/class-wpcpm-enrollments.php:3958
+#: includes/modules/class-wpcpm-enrollments.php:3962
 #: includes/modules/class-wpcpm-mentor-calls.php:1715
 #: includes/modules/class-wpcpm-mentor-card.php:556
-#: includes/modules/class-wpcpm-mentor-records.php:1907
+#: includes/modules/class-wpcpm-mentor-records.php:1921
 #: includes/modules/class-wpcpm-people-privacy.php:1705
 #: includes/modules/class-wpcpm-person-notes.php:799
 msgid "This record is being erased. Run the erasure again in Tools > Erase Personal Data to finish it."
@@ -3008,7 +3077,7 @@ msgstr ""
 #: includes/modules/class-wpcpm-mentor-application-form.php:450
 #: includes/modules/class-wpcpm-mentor-card.php:1319
 #: includes/modules/class-wpcpm-mentor-card.php:1485
-#: includes/modules/class-wpcpm-mentor-records.php:1713
+#: includes/modules/class-wpcpm-mentor-records.php:1727
 #: includes/modules/class-wpcpm-mentors-view.php:464
 #: includes/modules/class-wpcpm-people-privacy.php:6029
 #: includes/modules/class-wpcpm-student-interest-form.php:427
@@ -6512,6 +6581,21 @@ msgstr ""
 msgid "GitHub"
 msgstr ""
 
+#: includes/modules/class-wpcpm-tutor-card.php:67
+#: includes/modules/class-wpcpm-tutor-card.php:122
+msgid "AI Mentor answers from the program's guides. It can be wrong; your mentor has the final word."
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:70
+#: includes/modules/class-wpcpm-tutor-card.php:125
+msgid "You are using AI Mentor as yourself, so this conversation is yours, not this student's."
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:78
+#: includes/modules/class-wpcpm-tutor-card.php:135
+msgid "Show earlier"
+msgstr ""
+
 #: includes/modules/class-wpcpm-tutor-card.php:89
 #: includes/modules/class-wpcpm-tutor-card.php:152
 #: includes/modules/class-wpcpm-tutor-card.php:630
@@ -6534,9 +6618,78 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
+#: includes/modules/class-wpcpm-tutor-card.php:174
+msgid "AI Mentor needs JavaScript to send your question. Turn JavaScript on in your browser, then reload this page."
+msgstr ""
+
+#. translators: %s: the AI provider's name, or "an outside AI service".
+#: includes/modules/class-wpcpm-tutor-card.php:199
+#, php-format
+msgid "Your messages are sent to %s to write the answers. They are kept for 90 days, and the program's Administrators can read them. Do not type anything confidential."
+msgstr ""
+
 #: includes/modules/class-wpcpm-tutor-card.php:200
 #: includes/tools/class-wpcpm-handbook-assistant.php:771
 msgid "an outside AI service"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:220
+#: includes/modules/class-wpcpm-tutor-card.php:255
+msgid "No AI Mentor messages in the last 90 days."
+msgstr ""
+
+#. translators: %d: how many messages the student sent the AI Mentor in the last 90 days.
+#: includes/modules/class-wpcpm-tutor-card.php:224
+#: includes/modules/class-wpcpm-tutor-card.php:259
+#, php-format
+msgid "%d AI Mentor message in the last 90 days."
+msgid_plural "%d AI Mentor messages in the last 90 days."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:242
+#: includes/modules/class-wpcpm-tutor-card.php:273
+msgid "Read the transcript"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:306
+#: includes/modules/class-wpcpm-tutor-card.php:386
+msgid "What the AI Mentor remembers about you"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:308
+#: includes/modules/class-wpcpm-tutor-card.php:389
+msgid "The AI Mentor keeps these notes from your earlier chats to help next time. Forget removes a note at once, and any session summary that repeats it. Administrators can read these notes. Your messages themselves are kept for 90 days."
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:328
+#: includes/modules/class-wpcpm-tutor-card.php:409
+msgid "Forget"
+msgstr ""
+
+#. translators: %s: date of the session summary in the site's date format.
+#: includes/modules/class-wpcpm-tutor-card.php:341
+#: includes/modules/class-wpcpm-tutor-card.php:432
+#, php-format
+msgid "Latest session summary (%s)"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:354
+#: includes/modules/class-wpcpm-tutor-card.php:449
+#: includes/modules/class-wpcpm-tutor-memory.php:4268
+msgid "Forget everything"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:507
+#: includes/modules/class-wpcpm-tutor-card.php:624
+#: includes/modules/class-wpcpm-tutor-store.php:489
+msgid "You"
+msgstr ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:513
+#: includes/modules/class-wpcpm-tutor-card.php:514
+#: includes/modules/class-wpcpm-tutor-card.php:629
+msgid "Not from the program's guides"
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:562
@@ -6546,6 +6699,18 @@ msgstr ""
 #: includes/tools/class-wpcpm-handbook.php:655
 #: includes/tools/class-wpcpm-handbook.php:836
 msgid "Sources"
+msgstr ""
+
+#. translators: 1: how many messages the student has left today, 2: how many they may send a day.
+#: includes/modules/class-wpcpm-tutor-card.php:588
+#, php-format
+msgid "%1$d of %2$d message left today"
+msgid_plural "%1$d of %2$d messages left today"
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/modules/class-wpcpm-tutor-card.php:628
+msgid "The AI Mentor is thinking..."
 msgstr ""
 
 #: includes/modules/class-wpcpm-tutor-card.php:631
