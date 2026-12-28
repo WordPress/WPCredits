@@ -5853,13 +5853,11 @@ msgctxt "a card's link to the page it names"
 msgid "Open"
 msgstr ""
 
-#. translators: The Students card's link for a signed-in reader who is not a student: a verb, it goes to the student registration form.
 #: blocks/sign-in/render.php:207
 msgctxt "a card's link to the way into the program it names"
 msgid "Register"
 msgstr ""
 
-#. translators: A card's link for a signed-in reader who is not in that role: a verb, it goes to that role's application form.
 #: blocks/sign-in/render.php:209
 msgctxt "a card's link to the way into the program it names"
 msgid "Apply"
