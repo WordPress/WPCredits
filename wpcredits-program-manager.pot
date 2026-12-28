@@ -6876,10 +6876,14 @@ msgstr ""
 msgid "The program in numbers"
 msgstr ""
 
-#: inc/site-menu.php:101
+#: inc/site-menu.php:84
+msgid "Mentor impact"
+msgstr ""
+
+#: inc/site-menu.php:102
 msgid "Impact"
 msgstr ""
 
-#: inc/site-menu.php:113
+#: inc/site-menu.php:114
 msgid "FAQ"
 msgstr ""
