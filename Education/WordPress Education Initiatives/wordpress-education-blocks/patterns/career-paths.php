@@ -210,7 +210,7 @@
 		<!-- wp:paragraph {"align":"center","className":"wpedu-paths__cta-lead"} --><p class="has-text-align-center wpedu-paths__cta-lead">Where it leads is a career decision — and one you get to start making now.</p><!-- /wp:paragraph -->
 		<!-- wp:buttons {"layout":{"type":"flex","justifyContent":"center"},"style":{"spacing":{"blockGap":"12px"}}} -->
 		<div class="wp-block-buttons">
-			<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/student-guide/">Apply to participate</a></div><!-- /wp:button -->
+			<!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="https://make.wordpress.org/community/handbook/education/credits/student-guide/">Apply to participate</a></div><!-- /wp:button -->
 			<!-- wp:button {"className":"wpedu-btn-ghost"} --><div class="wp-block-button wpedu-btn-ghost"><a class="wp-block-button__link wp-element-button" href="https://wordpress.slack.com/archives/C0959D2M3T8">Join the #wpcredits Slack</a></div><!-- /wp:button -->
 		</div>
 		<!-- /wp:buttons -->

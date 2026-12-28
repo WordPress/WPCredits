@@ -986,7 +986,7 @@ ck( 'the page at become-a-mentor is adopted as it is when it is there, made when
 ck(
 	'and a page it makes starts with the Airtable form\'s introduction, the call for mentors page linked by its words (a bare address is wider than a phone screen), then the form',
 	get_post( $made )->post_content,
-	"<!-- wp:paragraph -->\n<p>We are looking for dedicated mentors to guide the next generation of contributors in WordPress Credits, a flagship educational program of the WordPress Foundation.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>We cannot ensure sponsorship for mentors. By applying you confirm that you have at least two hours each week for your students. Before applying, read <a href=\"https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/call-for-mentors/\">the call for mentors page</a>.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:wpcpm/mentor-application /-->"
+	"<!-- wp:paragraph -->\n<p>We are looking for dedicated mentors to guide the next generation of contributors in WordPress Credits, a flagship educational program of the WordPress Foundation.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>We cannot ensure sponsorship for mentors. By applying you confirm that you have at least two hours each week for your students. Before applying, read <a href=\"https://make.wordpress.org/community/handbook/education/credits/how-to-participate/call-for-mentors/\">the call for mentors page</a>.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:wpcpm/mentor-application /-->"
 );
 ck( 'and it is never gated: no access level is written on it', isset( $GLOBALS['pmeta'][ $made ] ), false );
 // A cached copy of any page the form is drawn on would hand one visitor another's token, answers or

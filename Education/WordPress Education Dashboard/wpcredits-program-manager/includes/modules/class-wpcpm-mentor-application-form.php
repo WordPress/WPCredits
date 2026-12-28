@@ -100,7 +100,7 @@ final class WPCPM_Mentor_Application_Form {
 	const TRADEMARK_URL = 'https://wordpressfoundation.org/trademark-policy/';
 
 	/** The handbook's page about mentoring, which the page's introduction sends an applicant to first. */
-	const CALL_URL = 'https://make.wordpress.org/handbook/wordpress-credits-contribution-internship-program/call-for-mentors/';
+	const CALL_URL = 'https://make.wordpress.org/community/handbook/education/credits/how-to-participate/call-for-mentors/';
 
 	/** Another application still in play holds this address or this WordPress.org username. */
 	const SIGNAL_DUPLICATE = 'duplicate';
