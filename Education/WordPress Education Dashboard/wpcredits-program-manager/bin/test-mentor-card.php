@@ -1274,7 +1274,6 @@ if ( class_exists( 'WPCPM_Mentor_Card' ) ) {
 			'FLASH'          => 'private',
 			'KEPT_FORM'      => 'private',
 			'OPEN_DETAILS'   => 'private',
-			'ERASED_NAME'    => 'private',
 			'HOURS_MAX'      => 'private',
 			'KEY_MAX'        => 'private',
 			'FIELDS'         => 'private',

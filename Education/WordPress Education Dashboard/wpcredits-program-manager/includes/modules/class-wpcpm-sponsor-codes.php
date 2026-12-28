@@ -135,16 +135,18 @@ final class WPCPM_Sponsor_Codes {
 	 *
 	 * @param int   $offer_id Offer post ID.
 	 * @param array $pool     The pool.
+	 * @return bool Whether the pool is saved. `update_option()` answers false for a value the option already holds as
+	 *              well as for one the host refused, so it is read again.
 	 */
 	public static function write( $offer_id, array $pool ) {
 		$name      = self::option_name( $offer_id );
 		$pool['v'] = self::VERSION;
 
 		if ( false === get_option( $name ) && add_option( $name, $pool, '', false ) ) {
-			return;
+			return true;
 		}
 
-		update_option( $name, $pool, false );
+		return update_option( $name, $pool, false ) || get_option( $name ) === $pool;
 	}
 
 	/**
@@ -422,6 +424,74 @@ final class WPCPM_Sponsor_Codes {
 		// Parsing and fingerprinting touch no pool, so they happen before the lock is taken;
 		// the lock is held for the read-check-write alone.
 		$parsed = self::parse( $text );
+		$prints = self::fingerprints( $parsed );
+
+		if ( is_wp_error( $prints ) ) {
+			return $prints;
+		}
+
+		if ( ! self::lock( $offer_id ) ) {
+			return self::busy();
+		}
+
+		$pool    = self::read( $offer_id );
+		$refused = self::refused( $pool, $parsed, $prints );
+
+		if ( null !== $refused ) {
+			self::unlock( $offer_id );
+
+			return $refused;
+		}
+
+		foreach ( $parsed['codes'] as $k => $code ) {
+			$sealed = WPCPM_Secret::seal_for_option( $code );
+
+			if ( is_wp_error( $sealed ) ) {
+				self::unlock( $offer_id );
+
+				return $sealed;
+			}
+
+			if ( $hold ) {
+				$pool['held'][] = array(
+					's' => $sealed,
+					'h' => $prints[ $k ],
+				);
+
+				continue;
+			}
+
+			$pool['codes'][] = self::available_row( $sealed, $prints[ $k ] );
+		}
+
+		$saved = self::write( $offer_id, $pool );
+		self::unlock( $offer_id );
+
+		return $saved ? count( $parsed['codes'] ) : self::busy();
+	}
+
+	/**
+	 * Why a paste would add nothing, before anything is changed for it: what `add()` would answer to it now. The pool is
+	 * read, not locked, and `add()` checks it again under the lock.
+	 *
+	 * @param int    $offer_id Offer post ID.
+	 * @param string $text     The paste.
+	 * @return WP_Error|null Null when it would go in.
+	 */
+	public static function check( $offer_id, $text ) {
+		$parsed = self::parse( $text );
+		$prints = self::fingerprints( $parsed );
+
+		return is_wp_error( $prints ) ? $prints : self::refused( self::read( $offer_id ), $parsed, $prints );
+	}
+
+	/**
+	 * The fingerprint of each code of a paste.
+	 *
+	 * @param array $parsed parse()'s answer.
+	 * @return array|WP_Error By the code's place in the paste.
+	 */
+	private static function fingerprints( array $parsed ) {
 		$prints = array();
 
 		foreach ( $parsed['codes'] as $k => $code ) {
@@ -434,11 +504,18 @@ final class WPCPM_Sponsor_Codes {
 			$prints[ $k ] = $print;
 		}
 
-		if ( ! self::lock( $offer_id ) ) {
-			return self::busy();
-		}
+		return $prints;
+	}
 
-		$pool  = self::read( $offer_id );
+	/**
+	 * Why a paste is refused by what it holds and by the pool it would join.
+	 *
+	 * @param array $pool   The pool as read.
+	 * @param array $parsed parse()'s answer.
+	 * @param array $prints fingerprints() of it.
+	 * @return WP_Error|null Null when it may go in.
+	 */
+	private static function refused( array $pool, array $parsed, array $prints ) {
 		$known = array();
 
 		foreach ( $pool['codes'] as $entry ) {
@@ -475,49 +552,19 @@ final class WPCPM_Sponsor_Codes {
 		}
 
 		if ( ! empty( $parsed['errors'] ) ) {
-			self::unlock( $offer_id );
-
 			return self::refusal( $parsed );
 		}
 
 		if ( empty( $parsed['codes'] ) ) {
-			self::unlock( $offer_id );
-
 			return new WP_Error( 'wpcpm_codes_none', __( 'No codes were found in what you pasted.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( count( $pool['codes'] ) + count( $pool['held'] ) + count( $parsed['codes'] ) > self::CODES_MAX ) {
-			self::unlock( $offer_id );
-
 			/* translators: %d: the most codes an offer holds. */
 			return new WP_Error( 'wpcpm_codes_max', sprintf( __( 'An offer holds at most %d codes. Talk to the program about a larger pool.', 'wpcredits-program-manager' ), self::CODES_MAX ) );
 		}
 
-		foreach ( $parsed['codes'] as $k => $code ) {
-			$sealed = WPCPM_Secret::seal_for_option( $code );
-
-			if ( is_wp_error( $sealed ) ) {
-				self::unlock( $offer_id );
-
-				return $sealed;
-			}
-
-			if ( $hold ) {
-				$pool['held'][] = array(
-					's' => $sealed,
-					'h' => $prints[ $k ],
-				);
-
-				continue;
-			}
-
-			$pool['codes'][] = self::available_row( $sealed, $prints[ $k ] );
-		}
-
-		self::write( $offer_id, $pool );
-		self::unlock( $offer_id );
-
-		return count( $parsed['codes'] );
+		return null;
 	}
 
 	/**
@@ -700,7 +747,8 @@ final class WPCPM_Sponsor_Codes {
 			return self::changed();
 		}
 
-		$n = count( $pool['held'] );
+		$n     = count( $pool['held'] );
+		$saved = true;
 
 		foreach ( $pool['held'] as $entry ) {
 			$pool['codes'][] = self::available_row( isset( $entry['s'] ) ? $entry['s'] : '', isset( $entry['h'] ) ? $entry['h'] : '' );
@@ -708,12 +756,12 @@ final class WPCPM_Sponsor_Codes {
 
 		if ( $n > 0 ) {
 			$pool['held'] = array();
-			self::write( $offer_id, $pool );
+			$saved        = self::write( $offer_id, $pool );
 		}
 
 		self::unlock( $offer_id );
 
-		return $n;
+		return $saved ? $n : self::busy();
 	}
 
 	/**
@@ -740,16 +788,17 @@ final class WPCPM_Sponsor_Codes {
 			return self::changed();
 		}
 
-		$n = count( $pool['held'] );
+		$n     = count( $pool['held'] );
+		$saved = true;
 
 		if ( $n > 0 ) {
 			$pool['held'] = array();
-			self::write( $offer_id, $pool );
+			$saved        = self::write( $offer_id, $pool );
 		}
 
 		self::unlock( $offer_id );
 
-		return $n;
+		return $saved ? $n : self::busy();
 	}
 
 	/**
@@ -784,7 +833,8 @@ final class WPCPM_Sponsor_Codes {
 	 *
 	 * @param int $offer_id Offer post ID.
 	 * @param int $user_id  The claimant.
-	 * @return int|WP_Error The code's index.
+	 * @return int|WP_Error The code's index; `wpcpm_codes_empty` when none is left, `wpcpm_codes_busy` when the claim
+	 *                      could not be saved, and the code is still available.
 	 */
 	public static function take( $offer_id, $user_id ) {
 		$pool = self::read( $offer_id );
@@ -809,9 +859,7 @@ final class WPCPM_Sponsor_Codes {
 				'v'  => 0,
 			);
 
-			self::write( $offer_id, $pool );
-
-			return (int) $index;
+			return self::write( $offer_id, $pool ) ? (int) $index : self::busy();
 		}
 
 		return new WP_Error( 'wpcpm_codes_empty', __( 'This offer has no codes left.', 'wpcredits-program-manager' ) );
@@ -823,6 +871,7 @@ final class WPCPM_Sponsor_Codes {
 	 *
 	 * @param int $offer_id Offer post ID.
 	 * @param int $user_id  The claimant.
+	 * @return bool Whether the claim is saved.
 	 */
 	public static function record_shared( $offer_id, $user_id ) {
 		$pool             = self::read( $offer_id );
@@ -833,7 +882,34 @@ final class WPCPM_Sponsor_Codes {
 			'v'  => 0,
 		);
 
-		self::write( $offer_id, $pool );
+		return self::write( $offer_id, $pool );
+	}
+
+	/**
+	 * The claim the ledger keeps for a person, one taken back aside.
+	 *
+	 * @param int $offer_id Offer post ID.
+	 * @param int $user_id  The person.
+	 * @return int|null The code's index, or SHARED_INDEX; null for none.
+	 */
+	public static function claim_of( $offer_id, $user_id ) {
+		$pool  = self::read( $offer_id );
+		$index = null;
+
+		foreach ( $pool['claims'] as $claim ) {
+			if ( (int) $claim['u'] !== (int) $user_id || ! empty( $claim['v'] ) ) {
+				continue;
+			}
+
+			$at = (int) $claim['i'];
+
+			// A code of the pool is theirs while its own row says so too.
+			if ( self::SHARED_INDEX === $at || ( isset( $pool['codes'][ $at ]['st'], $pool['codes'][ $at ]['by'] ) && self::ST_CLAIMED === $pool['codes'][ $at ]['st'] && (int) $pool['codes'][ $at ]['by'] === (int) $user_id ) ) {
+				$index = $at;
+			}
+		}
+
+		return $index;
 	}
 
 	/**
@@ -879,7 +955,7 @@ final class WPCPM_Sponsor_Codes {
 	 *
 	 * @param int    $offer_id Offer post ID.
 	 * @param string $code     The shared code or link; '' clears it.
-	 * @return true|WP_Error
+	 * @return true|WP_Error `wpcpm_codes_busy` when another request holds the pool, or when it could not be saved.
 	 */
 	public static function set_shared( $offer_id, $code ) {
 		if ( ! self::lock( $offer_id ) ) {
@@ -903,10 +979,10 @@ final class WPCPM_Sponsor_Codes {
 			$pool['shared'] = $sealed;
 		}
 
-		self::write( $offer_id, $pool );
+		$saved = self::write( $offer_id, $pool );
 		self::unlock( $offer_id );
 
-		return true;
+		return $saved ? true : self::busy();
 	}
 
 	/**
@@ -923,8 +999,9 @@ final class WPCPM_Sponsor_Codes {
 			return self::busy();
 		}
 
-		$pool = self::read( $offer_id );
-		$n    = 0;
+		$pool  = self::read( $offer_id );
+		$n     = 0;
+		$saved = true;
 
 		foreach ( $pool['codes'] as $index => $entry ) {
 			// Guarded as take() is, and for the same reason.
@@ -935,12 +1012,12 @@ final class WPCPM_Sponsor_Codes {
 		}
 
 		if ( $n > 0 ) {
-			self::write( $offer_id, $pool );
+			$saved = self::write( $offer_id, $pool );
 		}
 
 		self::unlock( $offer_id );
 
-		return $n;
+		return $saved ? $n : self::busy();
 	}
 
 	/**
@@ -973,10 +1050,10 @@ final class WPCPM_Sponsor_Codes {
 			}
 		}
 
-		self::write( $offer_id, $pool );
+		$saved = self::write( $offer_id, $pool );
 		self::unlock( $offer_id );
 
-		return true;
+		return $saved ? true : self::busy();
 	}
 
 	/**
@@ -991,8 +1068,9 @@ final class WPCPM_Sponsor_Codes {
 			return self::busy();
 		}
 
-		$pool = self::read( $offer_id );
-		$done = false;
+		$pool  = self::read( $offer_id );
+		$done  = false;
+		$saved = true;
 
 		foreach ( $pool['claims'] as $k => $claim ) {
 			if ( (int) $claim['u'] === (int) $user_id && self::SHARED_INDEX === (int) $claim['i'] && empty( $claim['v'] ) ) {
@@ -1002,12 +1080,12 @@ final class WPCPM_Sponsor_Codes {
 		}
 
 		if ( $done ) {
-			self::write( $offer_id, $pool );
+			$saved = self::write( $offer_id, $pool );
 		}
 
 		self::unlock( $offer_id );
 
-		return $done;
+		return $saved ? $done : self::busy();
 	}
 
 	/**

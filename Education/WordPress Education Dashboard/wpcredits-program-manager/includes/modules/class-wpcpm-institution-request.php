@@ -113,8 +113,11 @@ class WPCPM_Institution_Request {
 	const META_CHANGES = '_wpcpm_req_changes';
 
 	/**
-	 * Post meta: the post ID of the school's list a request of kind `held` is about. Written by `raise_held()` alone,
-	 * and read by `held_for_batch()`; the list's rows hold the names and addresses, and this holds none.
+	 * Post meta: the post ID of the school's list a request of kind `held` or `add` is about. Written by `raise_held()`,
+	 * and by `raise()` for an add request the import raised with its list's number (close an import at once, 18 Dec
+	 * 2026); read by `held_for_batch()`, and by `group_key()`, which groups a list's add requests into one row on the
+	 * Administrator Dashboard's card. The list's rows hold the names and addresses, and this holds none. An add
+	 * request raised before then, or by anything but an import, has none.
 	 */
 	const META_BATCH = '_wpcpm_req_batch';
 
@@ -170,6 +173,12 @@ class WPCPM_Institution_Request {
 	/** A program manager closes one. Nonce keyed to the request. */
 	const ACTION_RESOLVE = 'wpcpm_resolve_request';
 
+	/**
+	 * An Administrator closes a group of a school's add requests as handled at once (`handle_resolve_all()`). Nonce
+	 * keyed to the group's first request, the oldest.
+	 */
+	const ACTION_RESOLVE_ALL = 'wpcpm_resolve_requests';
+
 	/** An Administrator approves or declines a details request. Nonce keyed to the request. */
 	const ACTION_DETAILS_DECIDE = 'wpcpm_decide_details';
 
@@ -206,6 +215,26 @@ class WPCPM_Institution_Request {
 	 * request's box and in no other.
 	 */
 	const TYPED_NOTE = 'request-close';
+
+	/**
+	 * What a refused Mark all as handled keeps its note under, before the group's first request, as `TYPED_NOTE` is for
+	 * one request: a group's box and its first request's own box keep apart. A press refused because its group shrank
+	 * to one request keeps the note under that request's `TYPED_NOTE` box, the one the card draws then.
+	 */
+	const TYPED_NOTE_ALL = 'request-close-all';
+
+	/**
+	 * Flash channel for what one press on a group came to beyond its outcome (`handle_resolve_all()`): the group it was
+	 * pressed on, and how many of its requests were closed of how many. Read once, by `group_open()` and
+	 * `sentence_for()`, so the card opens that group again and says the count.
+	 */
+	const FLASH_GROUP = 'institution_requests';
+
+	/**
+	 * The posted field Mark all as handled lists the requests it was drawn with in, one value each
+	 * (`render_group_decide()`). The press closes nothing unless they are the group as it stands (`handle_resolve_all()`).
+	 */
+	const DRAWN_REQUESTS_FIELD = 'requests';
 
 	/**
 	 * Flash channel for the school's side of a details request: what a withdrawal came to
@@ -267,6 +296,7 @@ class WPCPM_Institution_Request {
 	public static function init() {
 		add_action( 'init', array( __CLASS__, 'register_post_type' ) );
 		add_action( 'admin_post_' . self::ACTION_RESOLVE, array( __CLASS__, 'handle_resolve' ) );
+		add_action( 'admin_post_' . self::ACTION_RESOLVE_ALL, array( __CLASS__, 'handle_resolve_all' ) );
 		add_action( 'admin_post_' . self::ACTION_DETAILS_DECIDE, array( __CLASS__, 'handle_details_decide' ) );
 		add_action( 'admin_post_' . self::ACTION_DETAILS_WITHDRAW, array( __CLASS__, 'handle_details_withdraw' ) );
 	}
@@ -415,18 +445,25 @@ class WPCPM_Institution_Request {
 	 * site keeps the record, the site's own key, which a school's import raises `add` by. The institution is a record ID
 	 * as before.
 	 *
-	 * @param string $kind        One of `kinds()`.
-	 * @param string $institution Institutions record ID.
-	 * @param string $student     The enrollment's key the request is about.
-	 * @param int    $actor_id    Who raised it; 0 for a background job.
-	 * @param string $ground      The decision's ground; derived from the actor when it is not one.
+	 * **An add request keeps its list.** The import hands the school's list's post ID (`$batch`), kept in `META_BATCH`, so
+	 * the Administrator Dashboard's card shows a list's add requests as one row and closes them with one press
+	 * (`group_key()`). Only an add request keeps one, and only a whole number above zero: anything else keeps none, as a
+	 * request raised one at a time does.
+	 *
+	 * @param string     $kind        One of `kinds()`.
+	 * @param string     $institution Institutions record ID.
+	 * @param string     $student     The enrollment's key the request is about.
+	 * @param int        $actor_id    Who raised it; 0 for a background job.
+	 * @param string     $ground      The decision's ground; derived from the actor when it is not one.
+	 * @param int|string $batch       For an add request, the post ID of the school's list it was raised from; 0 for none.
 	 * @return int|WP_Error The post ID, or why not.
 	 */
-	public static function raise( $kind, $institution, $student, $actor_id, $ground = '' ) {
+	public static function raise( $kind, $institution, $student, $actor_id, $ground = '', $batch = 0 ) {
 		$kind        = sanitize_key( (string) $kind );
 		$institution = trim( (string) $institution );
 		$student     = trim( (string) $student );
 		$actor_id    = absint( $actor_id );
+		$list        = self::list_number( $batch );
 
 		if ( ! in_array( $kind, self::kinds(), true ) ) {
 			return new WP_Error( 'wpcpm_request_kind', __( 'That is not a kind of request this site keeps.', 'wpcredits-program-manager' ) );
@@ -468,7 +505,8 @@ class WPCPM_Institution_Request {
 				self::kind_label( $kind ),
 				$student,
 				$institution
-			)
+			),
+			self::KIND_ADD === $kind && $list > 0 ? array( self::META_BATCH => $list ) : array()
 		);
 
 		if ( is_wp_error( $post_id ) ) {
@@ -772,6 +810,22 @@ class WPCPM_Institution_Request {
 		}
 
 		return $found;
+	}
+
+	/**
+	 * The list's number an add request is raised with (`raise()`): a whole number above zero, given as a number or as
+	 * its digits, and 0 for anything else, which keeps none. Digits past the largest whole number PHP holds keep none
+	 * too: cast, they would be that largest number, and so another list's (as `posted_requests()` reads its digits).
+	 *
+	 * @param mixed $value What the caller handed.
+	 * @return int
+	 */
+	private static function list_number( $value ) {
+		if ( is_int( $value ) ) {
+			return max( 0, $value );
+		}
+
+		return is_string( $value ) && 1 === preg_match( '/^[1-9][0-9]*$/D', $value ) && (string) (int) $value === $value ? (int) $value : 0;
 	}
 
 	/**
@@ -1339,6 +1393,160 @@ class WPCPM_Institution_Request {
 	}
 
 	/**
+	 * The group an open add request is drawn in on the Administrator Dashboard's card, or '' for none: one row and one
+	 * press for a school's list (close an import at once, 18 Dec 2026).
+	 *
+	 * An add request the import raised with its list's number is grouped by its school and that list. One with no number,
+	 * raised before the list was kept or one at a time, is grouped by its school, the account that raised it and the day
+	 * it was raised, in the site's time zone (the owner's answer of 18 Dec 2026), so what one import raised before then
+	 * reads as one row too. A closed request, a request of another kind and one with no school have none.
+	 *
+	 * @param int $post_id The request.
+	 * @return string The group's key, or ''.
+	 */
+	public static function group_key( $post_id ) {
+		$post = self::post( $post_id );
+
+		if ( ! $post instanceof WP_Post || self::STATE_OPEN !== (string) get_post_meta( (int) $post->ID, self::META_STATE, true ) ) {
+			return '';
+		}
+
+		return self::group_of( $post );
+	}
+
+	/**
+	 * Every open request of an open add request's group, oldest first, or none: the whole of a list, past any window the
+	 * card reads.
+	 *
+	 * The query asks for the group's school and list, or its school and raiser, under the database's collation, which
+	 * matches a record ID in another case and a number with a space after it; each request found is kept only when its
+	 * own group is this one (`group_key()`), read from its meta as stored.
+	 *
+	 * @param int $post_id A request of the group.
+	 * @return int[] Post IDs.
+	 */
+	public static function group_members( $post_id ) {
+		$post = self::post( $post_id );
+		$key  = self::group_key( $post_id );
+
+		return $post instanceof WP_Post && '' !== $key ? self::members_of( $post, $key ) : array();
+	}
+
+	/**
+	 * Whether a group's row is drawn open: the reader's last press on it was refused and kept what they typed, or found
+	 * the group changed, or closed only some of it. Read and left (`WPCPM_Flash::peek()`), so the Decide area and the
+	 * card's message still read what the press left.
+	 *
+	 * @param int $post_id The group's first request, which its Decide area is drawn under.
+	 * @return bool
+	 */
+	public static function group_open( $post_id ) {
+		$key = self::group_key( $post_id );
+
+		if ( '' === $key ) {
+			return false;
+		}
+
+		$kept = WPCPM_Typed_Text::peek_kept( WPCPM_Typed_Text::box_form( self::TYPED_NOTE_ALL, $post_id ) );
+
+		if ( ! empty( $kept['typed'] ) ) {
+			return true;
+		}
+
+		$left = WPCPM_Flash::peek( self::FLASH_GROUP );
+
+		return is_array( $left )
+			&& in_array( (string) ( $left['status'] ?? '' ), array( 'requests-changed', 'requests-part' ), true )
+			&& (string) ( $left['group'] ?? '' ) === $key;
+	}
+
+	/**
+	 * The group of an add request, whatever its state: '' for another kind, for a school that is no record ID as written,
+	 * and for a list's number that is no whole number as written.
+	 *
+	 * @param WP_Post $post The request.
+	 * @return string
+	 */
+	private static function group_of( WP_Post $post ) {
+		$post_id     = (int) $post->ID;
+		$institution = (string) get_post_meta( $post_id, self::META_INSTITUTION, true );
+
+		if ( self::KIND_ADD !== (string) get_post_meta( $post_id, self::META_KIND, true ) || trim( $institution ) !== $institution || ! WPCPM_Mentors_Sync::is_record_id( $institution ) ) {
+			return '';
+		}
+
+		$list = (string) get_post_meta( $post_id, self::META_BATCH, true );
+
+		if ( '' !== $list ) {
+			return 1 === preg_match( '/^[1-9][0-9]*$/D', $list ) ? 'list:' . $institution . ':' . $list : '';
+		}
+
+		return 'day:' . $institution . ':' . (int) get_post_meta( $post_id, self::META_ACTOR, true ) . ':' . wp_date( 'Y-m-d', (int) get_post_time( 'U', true, $post ) );
+	}
+
+	/**
+	 * The open requests of a group, found from one request of it, oldest first (`group_members()`).
+	 *
+	 * @param WP_Post $post A request of the group, open or not.
+	 * @param string  $key  The group, as `group_of()` reads it from that request.
+	 * @return int[] Post IDs.
+	 */
+	private static function members_of( WP_Post $post, $key ) {
+		$post_id = (int) $post->ID;
+		$list    = (string) get_post_meta( $post_id, self::META_BATCH, true );
+		$clauses = array(
+			'relation' => 'AND',
+			array(
+				'key'   => self::META_KIND,
+				'value' => self::KIND_ADD,
+			),
+			array(
+				'key'   => self::META_STATE,
+				'value' => self::STATE_OPEN,
+			),
+			array(
+				'key'   => self::META_INSTITUTION,
+				'value' => (string) get_post_meta( $post_id, self::META_INSTITUTION, true ),
+			),
+			'' !== $list ? array(
+				'key'   => self::META_BATCH,
+				'value' => $list,
+			) : array(
+				'key'   => self::META_ACTOR,
+				'value' => (string) (int) get_post_meta( $post_id, self::META_ACTOR, true ),
+			),
+		);
+
+		// Unbounded, as a list is: a school's list holds at most `WPCPM_Institution_Import::MAX_ROWS` rows. Fresh, as the
+		// press reads it to tell a changed group from the one its page drew.
+		$found = get_posts(
+			array(
+				'post_type'        => self::POST_TYPE,
+				'post_status'      => self::POST_STATUS,
+				'numberposts'      => -1,
+				'fields'           => 'ids',
+				'orderby'          => array(
+					'date' => 'ASC',
+					'ID'   => 'ASC',
+				),
+				'suppress_filters' => false,
+				'cache_results'    => false,
+				'meta_query'       => $clauses,
+			)
+		);
+
+		$members = array();
+
+		foreach ( (array) $found as $id ) {
+			if ( self::group_key( (int) $id ) === (string) $key ) {
+				$members[] = (int) $id;
+			}
+		}
+
+		return $members;
+	}
+
+	/**
 	 * The requests somebody closed, the one closed last on top, capped.
 	 *
 	 * Handled, declined and withdrawn alike: the Administrator Dashboard shows the last few so a
@@ -1714,20 +1922,148 @@ class WPCPM_Institution_Request {
 			self::finish( 'request-held-more' );
 		}
 
-		$settled = self::settle(
+		// Under the request's lock, as Mark all closes each of its requests (`handle_resolve_all()`): a press at the moment
+		// another holds it is told someone else is deciding it, rather than closing it a second time with two history
+		// rows and the later note over the earlier. `settle()` reads the state again inside, so a request closed while
+		// this press waited is said to be closed.
+		$ground = isset( $decision['ground'] ) ? (string) $decision['ground'] : '';
+
+		$status = self::locked(
 			(int) $post->ID,
-			$state,
-			$note,
-			get_current_user_id(),
-			isset( $decision['ground'] ) ? (string) $decision['ground'] : '',
-			$typed
+			static function () use ( $post, $state, $note, $ground, $typed ) {
+				$settled = self::settle( (int) $post->ID, $state, $note, get_current_user_id(), $ground, $typed );
+
+				if ( is_wp_error( $settled ) ) {
+					return 'wpcpm_request_state' === $settled->get_error_code() ? 'request-closed' : 'error';
+				}
+
+				return self::STATE_DONE === $state ? 'request-done' : 'request-declined';
+			}
 		);
 
-		if ( is_wp_error( $settled ) ) {
-			self::finish( 'wpcpm_request_state' === $settled->get_error_code() ? 'request-closed' : 'error' );
+		// Another press holds the lock: nothing was done, and the note is the Administrator's to send again.
+		if ( 'details-busy' === $status ) {
+			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
 		}
 
-		self::finish( self::STATE_DONE === $state ? 'request-done' : 'request-declined' );
+		self::finish( $status );
+	}
+
+	/**
+	 * Handle Mark all as handled: close a group of a school's add requests as handled at once, with one note (close an
+	 * import at once, 18 Dec 2026).
+	 *
+	 * The capability and the nonce as `handle_resolve()`'s, the nonce keyed to the group's first request, the oldest, which
+	 * the form posts as `request`; the policy asked of every request. The form posts the requests its page drew
+	 * (`DRAWN_REQUESTS_FIELD`), and nothing is closed unless they are the group as it stands now: each open, an add
+	 * request, of this group, and no request of the group left out. A group that changed since its page was drawn is
+	 * drawn again first, as a list that held back more is (`request-held-more`), before its note is judged, and what
+	 * was typed waits in the box the card draws next: the group's, under its first request now, while two or more
+	 * stay open (`render_group_decide()`), and the request's own when one does (`render_decide_area()`). The note of
+	 * a group as it was drawn is refused as Mark as handled refuses it, in its words.
+	 *
+	 * Then each request is closed as Mark as handled closes it, one after another: through `settle()`, under its own lock,
+	 * each with its own history row. One that another Administrator is closing at that moment (its lock held) or closed
+	 * a moment before is left as it is, and the others are closed all the same: the outcome then says how many were
+	 * closed of how many (`sentence_for()`), and the card lists those still open.
+	 */
+	public static function handle_resolve_all() {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			wp_die( esc_html__( 'You do not have permission to manage the program.', 'wpcredits-program-manager' ), 403 );
+		}
+
+		$post_id = WPCPM_Request::posted_id( 'request' );
+
+		check_admin_referer( self::ACTION_RESOLVE_ALL . '_' . $post_id );
+
+		$post = self::post( $post_id );
+
+		if ( ! $post instanceof WP_Post ) {
+			self::finish_group( 'requests-changed' );
+		}
+
+		$decision = WPCPM_Institution_Policy::decide(
+			WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+			WPCPM_Institution_Policy::subject_post( $post, self::META_INSTITUTION )
+		);
+
+		if ( empty( $decision['allowed'] ) ) {
+			wp_die( esc_html( WPCPM_Institution_Policy::refusal()->get_error_message() ), 403 );
+		}
+
+		// What an earlier refusal of this form kept is stale once the form is posted again.
+		WPCPM_Typed_Text::forget( WPCPM_Typed_Text::box_form( self::TYPED_NOTE_ALL, $post->ID ) );
+
+		$typed = WPCPM_Request::posted_raw( 'wpcpm_request_note' );
+		$note  = self::posted_note();
+
+		// The group read from the first request whatever its state, so a first request closed since still names the
+		// group the page drew, and its members as they stand now.
+		$key     = self::group_of( $post );
+		$members = '' === $key ? array() : self::members_of( $post, $key );
+		$drawn   = self::posted_requests();
+
+		// A stale page is said before the note is judged: the note may be fine for the rows the card draws next.
+		if ( count( $members ) < 2 || null === $drawn || ! self::same_requests( $drawn, $members ) ) {
+			// The typing waits in the box the card draws next: the group's, under its first request now, while two or
+			// more stay open; the request's own Mark as handled box when one does; none when none does.
+			if ( count( $members ) > 1 ) {
+				WPCPM_Typed_Text::keep_box( WPCPM_Typed_Text::box_form( self::TYPED_NOTE_ALL, $members[0] ), 'note', $typed, self::MAX_NOTE );
+			} elseif ( 1 === count( $members ) ) {
+				WPCPM_Typed_Text::keep_box( WPCPM_Typed_Text::box_form( self::TYPED_NOTE, $members[0] ), 'note', $typed, self::MAX_NOTE );
+			}
+
+			self::finish_group( 'requests-changed', $key );
+		}
+
+		// The one note goes on every request and on each history row: refused as Mark as handled refuses it, and read
+		// back by these names in `render_group_decide()`, from the box of the group's first request as the card draws it.
+		$form = WPCPM_Typed_Text::box_form( self::TYPED_NOTE_ALL, $members[0] );
+
+		if ( WPCPM_Typed_Text::cleaner_loses( $typed, 'lines' ) ) {
+			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
+			self::finish_group( 'request-done-loss' );
+		}
+
+		if ( WPCPM_Typed_Text::box_length( $typed ) > self::MAX_NOTE ) {
+			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
+			self::finish_group( 'request-done-long' );
+		}
+
+		$grounds = array();
+
+		foreach ( $members as $member ) {
+			$one = self::post( $member );
+			$may = $one instanceof WP_Post ? WPCPM_Institution_Policy::decide(
+				WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+				WPCPM_Institution_Policy::subject_post( $one, self::META_INSTITUTION )
+			) : array();
+
+			if ( empty( $may['allowed'] ) ) {
+				wp_die( esc_html( WPCPM_Institution_Policy::refusal()->get_error_message() ), 403 );
+			}
+
+			$grounds[ $member ] = isset( $may['ground'] ) ? (string) $may['ground'] : '';
+		}
+
+		$closed = 0;
+		$actor  = get_current_user_id();
+
+		foreach ( $members as $member ) {
+			$ground = $grounds[ $member ];
+			$status = self::locked(
+				$member,
+				static function () use ( $member, $note, $actor, $ground, $typed ) {
+					return is_wp_error( self::settle( $member, self::STATE_DONE, $note, $actor, $ground, $typed ) ) ? 'request-closed' : 'request-done';
+				}
+			);
+
+			if ( 'request-done' === $status ) {
+				++$closed;
+			}
+		}
+
+		self::finish_group( count( $members ) === $closed ? 'requests-done' : 'requests-part', $key, $closed, count( $members ) );
 	}
 
 	/**
@@ -2009,7 +2345,7 @@ class WPCPM_Institution_Request {
 			);
 		}
 
-		self::mail_account(
+		$told = self::mail_account(
 			(int) get_post_meta( $post_id, self::META_ACTOR, true ),
 			self::MAIL_APPROVED,
 			static function () use ( $now ) {
@@ -2017,7 +2353,7 @@ class WPCPM_Institution_Request {
 			}
 		);
 
-		return 'details-approved';
+		return $told ? 'details-approved' : 'details-approved-untold';
 	}
 
 	/**
@@ -2046,7 +2382,7 @@ class WPCPM_Institution_Request {
 		// The note as the row keeps it, which is the note as the cleaner left it, cut at the limit.
 		$kept = (string) get_post_meta( $post_id, self::META_NOTE, true );
 
-		self::mail_account(
+		$told = self::mail_account(
 			(int) get_post_meta( $post_id, self::META_ACTOR, true ),
 			self::MAIL_DECLINED,
 			static function () use ( $kept ) {
@@ -2057,7 +2393,7 @@ class WPCPM_Institution_Request {
 			}
 		);
 
-		return 'details-declined';
+		return $told ? 'details-declined' : 'details-declined-untold';
 	}
 
 	/**
@@ -2430,6 +2766,137 @@ class WPCPM_Institution_Request {
 	}
 
 	/**
+	 * Mark all as handled for a group of a school's add requests, on the Administrator Dashboard's card (close an import
+	 * at once, 18 Dec 2026): one Decide area (`WPCPM_UI::decide()`) above the group's requests, its one decision the
+	 * primary, "Mark all N as handled", styled as Mark as handled, with Mark as handled's note box in its panel. No
+	 * Decline: a school is told why per student (the owner's answer of 18 Dec 2026). The form posts the group's first
+	 * request, which the nonce is keyed to, and every request the page drew (`handle_resolve_all()`).
+	 *
+	 * Drawn only for an Administrator the policy allows on every request, and only for two requests or more, each open,
+	 * an add request, of one group (`group_key()`): anything else draws nothing, and each request keeps its own buttons.
+	 *
+	 * @param int[]  $ids   The group's requests as the card drew them, oldest first.
+	 * @param string $where The way back, as `WPCPM_Return` reads it.
+	 */
+	public static function render_group_decide( array $ids, $where = '' ) {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return;
+		}
+
+		$ids = array_values( array_map( 'intval', $ids ) );
+
+		if ( count( $ids ) < 2 || count( array_unique( $ids ) ) !== count( $ids ) ) {
+			return;
+		}
+
+		$key = self::group_key( $ids[0] );
+
+		if ( '' === $key ) {
+			return;
+		}
+
+		foreach ( $ids as $id ) {
+			$post = self::post( $id );
+
+			if ( ! $post instanceof WP_Post || self::group_key( $id ) !== $key ) {
+				return;
+			}
+
+			$decision = WPCPM_Institution_Policy::decide(
+				WPCPM_Institution_Policy::ACT_EDIT_STUDENT,
+				WPCPM_Institution_Policy::subject_post( $post, self::META_INSTITUTION )
+			);
+
+			if ( empty( $decision['allowed'] ) ) {
+				return;
+			}
+		}
+
+		$first    = $ids[0];
+		$count    = count( $ids );
+		$field_id = 'wpcpm-request-note-all-' . $first;
+		$typed    = WPCPM_Typed_Text::box_form( self::TYPED_NOTE_ALL, $first );
+		$kept     = WPCPM_Typed_Text::kept_box( $typed, 'note' );
+		$problem  = '';
+
+		// What the press was refused for, read as `render_decide_area()` reads it: Mark as handled's two refusals, tied
+		// to this box only when it is the form the last refusal kept typing for.
+		if ( null !== $kept && class_exists( 'WPCPM_Institutions' ) ) {
+			$status   = sanitize_key( (string) WPCPM_Flash::take( WPCPM_Institutions::FLASH ) );
+			$messages = self::messages();
+
+			if ( in_array( $status, array( 'request-done-loss', 'request-done-long' ), true ) && isset( $messages[ $status ][1] ) && WPCPM_Typed_Text::is_last( $typed ) ) {
+				$problem = (string) $messages[ $status ][1];
+			}
+		}
+
+		if ( '' !== $problem && class_exists( 'WPCPM_Dashboard_Card' ) ) {
+			WPCPM_Dashboard_Card::lead_to( $field_id );
+		}
+
+		$area = WPCPM_UI::decide(
+			array(
+				'id'        => 'wpcpm-decide-reqs-' . $first,
+				'level'     => 'h5',
+				// Drawn on the Administrator Dashboard alone, which is never wp-admin.
+				'side'      => 'front',
+				'decisions' => array(
+					array(
+						'key'           => 'done',
+						'label'         => sprintf(
+							/* translators: %d: how many requests one press closes as handled. */
+							_n( 'Mark %d as handled', 'Mark all %d as handled', $count, 'wpcredits-program-manager' ),
+							$count
+						),
+						'kind'          => 'primary',
+						'form_attrs'    => array(
+							'method'          => 'post',
+							'action'          => admin_url( 'admin-post.php' ),
+							'data-wpcpm-once' => true,
+							'data-wpcpm-busy' => __( 'Saving', 'wpcredits-program-manager' ),
+						),
+						'hidden'        => static function () use ( $ids, $first, $where ) {
+							echo WPCPM_UI::nonce( self::ACTION_RESOLVE_ALL . '_' . $first ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
+							printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_RESOLVE_ALL ) );
+							printf( '<input type="hidden" name="request" value="%d" />', (int) $first );
+
+							foreach ( $ids as $id ) {
+								printf( '<input type="hidden" name="%s[]" value="%d" />', esc_attr( self::DRAWN_REQUESTS_FIELD ), (int) $id );
+							}
+
+							if ( class_exists( 'WPCPM_Return' ) ) {
+								WPCPM_Return::field( (string) $where, 'requests' );
+							}
+						},
+						'fields'        => WPCPM_UI::field(
+							array(
+								'id'      => $field_id,
+								'name'    => 'wpcpm_request_note',
+								'label'   => self::note_label(),
+								'hint'    => __( 'For the log. It is not sent to the institution.', 'wpcredits-program-manager' ),
+								'need'    => 'optional',
+								'type'    => 'textarea',
+								'rows'    => 2,
+								'value'   => null === $kept ? '' : $kept,
+								'attrs'   => array( 'maxlength' => self::MAX_NOTE ),
+								'problem' => $problem,
+							)
+						),
+						'confirm_label' => sprintf(
+							/* translators: %d: how many requests one press closes as handled. */
+							_n( 'Mark the %d request as handled', 'Mark the %d requests as handled', $count, 'wpcredits-program-manager' ),
+							$count
+						),
+						'open'          => null !== $kept,
+					),
+				),
+			)
+		);
+
+		echo $area; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::decide(); the hidden inputs in the decision's callable.
+	}
+
+	/**
 	 * A school's details request decided on the Administrator Dashboard's parts, as one Decide area
 	 * (`WPCPM_UI::decide()`, design 2.6): "Approve and update the records", the primary, a
 	 * form that posts at once; "Decline", the danger opener of its own panel and form, holding the note the school
@@ -2582,6 +3049,8 @@ class WPCPM_Institution_Request {
 			// A school's details request: the Approve, Decline and Withdraw outcomes an Administrator reads.
 			'details-approved'        => array( 'success', __( 'The records are updated and the school is told.', 'wpcredits-program-manager' ) ),
 			'details-declined'        => array( 'success', __( 'The request is declined and the school is told.', 'wpcredits-program-manager' ) ),
+			'details-approved-untold' => array( 'warning', __( 'The records are updated. The school was not told: the account that asked is gone, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
+			'details-declined-untold' => array( 'warning', __( 'The request is declined. The school was not told: the account that asked is gone, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
 			'details-airtable'        => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
@@ -2596,7 +3065,39 @@ class WPCPM_Institution_Request {
 			'details-withdrawn'       => array( 'info', __( 'Nothing was changed: the school withdrew this request.', 'wpcredits-program-manager' ) ),
 			'details-withdrawn-admin' => array( 'info', __( 'Nothing was changed: an Administrator withdrew this request.', 'wpcredits-program-manager' ) ),
 			'details-busy'            => array( 'error', __( 'Someone else is deciding this request at this moment, so nothing was done. Try again in a moment.', 'wpcredits-program-manager' ) ),
+			// Mark all as handled on a group of a school's add requests (`handle_resolve_all()`); how many of them one press
+			// closed is said by `sentence_for()`.
+			'requests-done'           => array( 'success', __( 'Those requests are closed as handled.', 'wpcredits-program-manager' ) ),
+			'requests-changed'        => array( 'error', __( 'Nothing was closed: these requests changed since this page was drawn. The card lists them as they stand now. Read them, then decide.', 'wpcredits-program-manager' ) ),
+			'requests-part'           => array( 'error', __( 'Not every request was closed: another Administrator closed some of them or was closing them at that moment. Those still open are listed: read them, then decide.', 'wpcredits-program-manager' ) ),
 		);
+	}
+
+	/**
+	 * The sentence a dashboard prints for an outcome, with how many requests one press on a group closed when it closed
+	 * only some (`handle_resolve_all()`): read once, on the one outcome being printed, and never inside `messages()`,
+	 * which anything that wants a sentence builds. Any other outcome keeps the sentence it is given, and what the press
+	 * left is let go all the same, so a later page never reads it.
+	 *
+	 * @param string $status   The outcome being printed.
+	 * @param string $sentence Its sentence, as `messages()` words it.
+	 * @return string
+	 */
+	public static function sentence_for( $status, $sentence ) {
+		$left = WPCPM_Flash::take( self::FLASH_GROUP );
+
+		if ( 'requests-part' !== (string) $status || ! is_array( $left ) || 'requests-part' !== (string) ( $left['status'] ?? '' ) || (int) ( $left['total'] ?? 0 ) < 1 ) {
+			return (string) $sentence;
+		}
+
+		$closed = (int) ( $left['closed'] ?? 0 );
+
+		return sprintf(
+			/* translators: 1: how many requests were closed, 2: how many the press was made on. */
+			_n( '%1$d of the %2$d requests was closed as handled.', '%1$d of the %2$d requests were closed as handled.', $closed, 'wpcredits-program-manager' ),
+			$closed,
+			(int) $left['total']
+		) . ' ' . __( 'The rest could not be: another Administrator closed them or was closing them at that moment. Those still open are listed: read them, then decide.', 'wpcredits-program-manager' );
 	}
 
 	/**
@@ -2745,6 +3246,73 @@ class WPCPM_Institution_Request {
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- As above.
 		return trim( sanitize_textarea_field( wp_unslash( $_POST['wpcpm_request_note'] ) ) );
+	}
+
+	/**
+	 * The requests Mark all as handled was drawn with (`DRAWN_REQUESTS_FIELD`), or null when what was posted is not
+	 * what its page posts: no list, an empty one, a value that is not a whole number above zero as written, or one
+	 * value twice. Nothing is repaired, so a press is never read as one on other requests than it was drawn with.
+	 *
+	 * @return int[]|null
+	 */
+	private static function posted_requests() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The calling handler verifies the nonce before reaching here.
+		if ( ! isset( $_POST[ self::DRAWN_REQUESTS_FIELD ] ) || ! is_array( $_POST[ self::DRAWN_REQUESTS_FIELD ] ) ) {
+			return null;
+		}
+
+		$ids = array();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- As above; each value is kept only when it is a whole number as written, and the list is matched against the store.
+		foreach ( wp_unslash( $_POST[ self::DRAWN_REQUESTS_FIELD ] ) as $value ) {
+			if ( ! is_string( $value ) || 1 !== preg_match( '/^[1-9][0-9]*$/D', $value ) || (string) (int) $value !== $value || isset( $ids[ (int) $value ] ) ) {
+				return null;
+			}
+
+			$ids[ (int) $value ] = true;
+		}
+
+		return empty( $ids ) ? null : array_keys( $ids );
+	}
+
+	/**
+	 * Whether the requests a page drew are a group's requests now, in any order.
+	 *
+	 * @param int[] $drawn   What the press posted.
+	 * @param int[] $members The group as it stands.
+	 * @return bool
+	 */
+	private static function same_requests( array $drawn, array $members ) {
+		sort( $drawn );
+		sort( $members );
+
+		return $drawn === $members;
+	}
+
+	/**
+	 * Record what one press on a group came to and return as `finish()` does: the outcome on the Institutions screen's
+	 * channel, and on `FLASH_GROUP` the group and how many of it were closed of how many, for `group_open()` and
+	 * `sentence_for()`. Written on every outcome, so what an earlier press left is never read for this one.
+	 *
+	 * **This does not return**, as `finish()` does not.
+	 *
+	 * @param string $status Outcome slug, a key of `messages()`.
+	 * @param string $group  The group pressed on, as `group_of()` reads it, or ''.
+	 * @param int    $closed How many of its requests were closed.
+	 * @param int    $total  How many the press was made on.
+	 */
+	private static function finish_group( $status, $group = '', $closed = 0, $total = 0 ) {
+		WPCPM_Flash::set(
+			self::FLASH_GROUP,
+			array(
+				'status' => (string) $status,
+				'group'  => (string) $group,
+				'closed' => (int) $closed,
+				'total'  => (int) $total,
+			)
+		);
+
+		self::finish( $status );
 	}
 
 	/**

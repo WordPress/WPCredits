@@ -2587,15 +2587,24 @@ final class WPCPM_People_Move {
 		}
 
 		// An archive is a run of its own: it shares no step with a read, a plan or a write.
+		// It reads the old base, as the comments run below does, so each opens the base when the site has closed it.
 		if ( array_key_exists( 'archive', $assoc_args ) ) {
-			self::archive_command( $assoc_args, $client );
+			WPCPM_Airtable::by_hand(
+				static function () use ( $assoc_args, $client ) {
+					self::archive_command( $assoc_args, $client );
+				}
+			);
 
 			return;
 		}
 
 		// The record comments alone: a run of its own, the one run allowed in site mode.
 		if ( ! empty( $assoc_args['comments-only'] ) ) {
-			$done = self::comments_only_command( $assoc_args, $client );
+			$done = WPCPM_Airtable::by_hand(
+				static function () use ( $assoc_args, $client ) {
+					return self::comments_only_command( $assoc_args, $client );
+				}
+			);
 
 			if ( null !== $done ) {
 				$last             = self::last_run();

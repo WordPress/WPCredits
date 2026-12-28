@@ -143,6 +143,7 @@ class WPCPM_Students_Sync {
 	const META_ACTIVE      = 'wpcpm_student_active';
 	const META_INSTITUTION = 'wpcpm_student_institution';
 	public static function get_program( $id ) { return isset( $GLOBALS['programs'][ $id ] ) ? $GLOBALS['programs'][ $id ] : array(); }
+	public static function get_mentor( $id ) { return array(); }
 	public static function status_of( $program ) { return isset( $program['program'] ) ? trim( $program['program'] ) : ''; }
 	public static function user_for_record( $record ) {
 		$id = $GLOBALS['accounts'][ (string) $record ] ?? 0;

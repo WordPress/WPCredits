@@ -471,7 +471,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-sync.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 // The Airtable copy's notice the screen draws under the not-connected one (release 2): nothing here is pending.
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-copy.php';
 // And the Monday email of follow-ups due (release 2), which boot() starts.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php';
@@ -1745,6 +1744,27 @@ $sync_on                                         = html_of( draw( screen( array(
 WPCPM_Settings::$values['institution_provision'] = false;
 
 ck( 'and when the sync creates them too, it says so', has( $sync_on, '<p class="description">The sync creates these accounts too, by the same rule, on top of anything made here.</p>' ), true );
+
+// The Institutions check (words only): once the site keeps the institutions' record the run that creates these accounts
+// syncs with nothing, and the line under the list names it, in both of its forms; with the setting off both are as above.
+$check_lines = in_site_mode(
+	static function () {
+		$off = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
+
+		WPCPM_Settings::$values['institution_provision'] = true;
+		$on                                              = html_of( draw( screen( array( 'wpcpm_view' => 'no-account' ) ) ) );
+		WPCPM_Settings::$values['institution_provision'] = false;
+
+		return array(
+			has( $off, '<p class="description">The Institutions check does not create accounts: this tab is the only way one is made.</p>' ),
+			has( $on, '<p class="description">The Institutions check creates these accounts too, by the same rule, on top of anything made here.</p>' ),
+			1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $off . $on ), ENT_QUOTES ) ),
+		);
+	}
+);
+ck( 'in site mode the line under the list names the Institutions check, whether it creates these accounts or not, and nothing on the view says sync; with the setting off the view says it',
+	array( $check_lines, 1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $html . $sync_on ), ENT_QUOTES ) ) ),
+	array( array( true, true, false ), true ) );
 ck( 'no address is printed on the view, only whether there is one', array( has( $html, '@' ), has( $all_view, '@' ) ), array( false, false ) );
 
 // The gate: École's agreement not recorded, and nobody acting for it.

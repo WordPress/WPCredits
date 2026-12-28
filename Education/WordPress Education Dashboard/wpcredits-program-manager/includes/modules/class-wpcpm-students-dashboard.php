@@ -1318,6 +1318,11 @@ class WPCPM_Students_Dashboard {
 		$end    = self::overview_date( (string) ( $program['end'] ?? '' ) );
 		$days   = null !== $end ? (int) current_datetime()->setTime( 0, 0 )->diff( $end )->format( '%r%a' ) : null;
 
+		// A program that is over has no days left, whatever its end date says: a student can graduate before it.
+		if ( 'Graduate' === trim( $status ) || self::ended( $status ) ) {
+			$days = null;
+		}
+
 		return array(
 			'track'  => WPCPM_Program::is_track( $status ) ? WPCPM_Program::label( $status ) : '',
 			'hours'  => is_numeric( $hours ) ? (int) $hours : null,
@@ -1761,13 +1766,14 @@ class WPCPM_Students_Dashboard {
 
 	/**
 	 * Whether the enrollment ended without graduating: no steps then, as the concepts of 10 Nov say ("A student who
-	 * dropped out sees no climb: the card reads as a record"). The two statuses the cohort code treats as ended.
+	 * dropped out sees no climb: the card reads as a record"). The two statuses the cohort code treats as ended, and
+	 * the one of a student who is not continuing, who has no next step either.
 	 *
 	 * @param string $status The student's status.
 	 * @return bool
 	 */
 	public static function ended( string $status ): bool {
-		return in_array( trim( $status ), array( 'Dropped out', 'Fail' ), true );
+		return in_array( trim( $status ), array( 'Dropped out', 'Fail', 'Not moving forward' ), true );
 	}
 
 	/**

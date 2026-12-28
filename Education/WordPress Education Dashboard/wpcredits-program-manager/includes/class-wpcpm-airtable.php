@@ -30,6 +30,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * because a 429 does not refuse one request, it refuses every request for the base for
  * thirty seconds - from every client - and two live-read paths on this site can be
  * reached by Subscriber-based accounts.
+ *
+ * **Closed once the site keeps both records** (`is_closed()`): no request leaves then, whoever asks, and each
+ * call answers `wpcpm_airtable_closed`. The one way past it is `by_hand()`, for the WP-CLI commands a person runs
+ * to read the old base. No filter and no setting opens it.
  */
 class WPCPM_Airtable {
 
@@ -175,6 +179,20 @@ class WPCPM_Airtable {
 	 * @var callable|null
 	 */
 	private static $can_wait = null;
+
+	/**
+	 * Whether a command run by hand holds the old base open. See by_hand().
+	 *
+	 * @var bool
+	 */
+	private static $by_hand = false;
+
+	/**
+	 * Whether by_hand() has asked to be closed when the request shuts down. Asked once.
+	 *
+	 * @var bool
+	 */
+	private static $closes_at_shutdown = false;
 
 	/**
 	 * Constructor.
@@ -743,7 +761,8 @@ class WPCPM_Airtable {
 	 * Settings screen, whose list this is, remembers it five minutes (`FAILED_TRANSIENT`).
 	 *
 	 * @return array<string, string>|WP_Error Base ID => its name, in Airtable's order; or the error:
-	 *                                        `wpcpm_no_token` with no token, the request's own error
+	 *                                        `wpcpm_no_token` with no token, `wpcpm_airtable_closed`
+	 *                                        once the site keeps both records, the request's own error
 	 *                                        (a refused token, a missing scope, an Airtable out of
 	 *                                        reach), or `wpcpm_airtable_bad_response`.
 	 */
@@ -751,7 +770,7 @@ class WPCPM_Airtable {
 		$guard = $this->guard();
 
 		// The bases are listed for the token alone: no base need be set yet to choose one.
-		if ( is_wp_error( $guard ) && 'wpcpm_no_token' === $guard->get_error_code() ) {
+		if ( is_wp_error( $guard ) && 'wpcpm_no_base' !== $guard->get_error_code() ) {
 			return $guard;
 		}
 
@@ -1005,6 +1024,10 @@ class WPCPM_Airtable {
 	 *                        publishing answers by reading that column rather than stopping.
 	 */
 	public function create_field( $table, array $field ) {
+		if ( self::is_closed() ) {
+			return self::closed_error();
+		}
+
 		if ( empty( $this->settings['schema_token'] ) ) {
 			return new WP_Error(
 				'wpcpm_no_schema_token',
@@ -1298,6 +1321,11 @@ class WPCPM_Airtable {
 	 * @return array|WP_Error Decoded response body.
 	 */
 	private function request( $url, $method = 'GET', $body = null, $token = '' ) {
+		// The last door, whatever the caller asked before it: nothing is sent once the site keeps both records.
+		if ( self::is_closed() ) {
+			return self::closed_error();
+		}
+
 		// A 429 seen earlier - by this process, or through the option by any other - is
 		// honored before anything is sent. Airtable counts the requests it refuses, so
 		// every one sent inside the window pushes the base's thirty seconds out again,
@@ -1656,11 +1684,75 @@ class WPCPM_Airtable {
 	}
 
 	/**
-	 * Bail early when the connection settings are incomplete.
+	 * Whether the old base is closed: the site keeps the record of students and mentors and that of institutions, and
+	 * no command run by hand holds the base open (`by_hand()`). With either record still in Airtable it is open.
+	 *
+	 * @phpstan-impure It reads two settings, which a request can change (the way back turns them off).
+	 *
+	 * @return bool
+	 */
+	public static function is_closed() {
+		return ! self::$by_hand && self::site_keeps_people() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+	}
+
+	/**
+	 * Run a WP-CLI command that needs the old base although it is closed, and close it again when the command ends or
+	 * stops part way.
+	 *
+	 * For a command a person runs, and for nothing else: `people_import --archive`, `people_import --comments-only`
+	 * and `mentor_airtable_row`. Outside WP-CLI it runs what it is given and opens nothing. The way back needs none
+	 * of this: it turns `people_on_site` off first, and the base is open from then on.
+	 *
+	 * @param callable $command What to run.
+	 * @return mixed What it answers.
+	 */
+	public static function by_hand( callable $command ) {
+		$before        = self::$by_hand;
+		self::$by_hand = defined( 'WP_CLI' ) && WP_CLI;
+
+		// A command that ends in `exit`, as `WP_CLI::error()` does, never reaches the `finally` below. The base is
+		// closed first of everything that runs at shutdown, so nothing that runs there finds it open.
+		if ( self::$by_hand && ! self::$closes_at_shutdown ) {
+			self::$closes_at_shutdown = true;
+
+			add_action( 'shutdown', array( __CLASS__, 'close_at_shutdown' ), PHP_INT_MIN );
+		}
+
+		try {
+			return call_user_func( $command );
+		} finally {
+			self::$by_hand = $before;
+		}
+	}
+
+	/**
+	 * Close the old base when the request shuts down: for a command run by hand that ended in `exit` inside
+	 * by_hand(), whose `finally` never ran.
+	 */
+	public static function close_at_shutdown() {
+		self::$by_hand = false;
+	}
+
+	/**
+	 * What every call answers while the old base is closed.
+	 *
+	 * @return WP_Error
+	 */
+	private static function closed_error() {
+		return new WP_Error( 'wpcpm_airtable_closed', __( 'The site works from its own records, so nothing is read from the old base or sent to it.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * Bail early when the old base is closed, or the connection settings are incomplete.
 	 *
 	 * @return true|WP_Error
 	 */
 	private function guard() {
+		// Before the token and the base are asked: once the site keeps both records, neither is anybody's to add.
+		if ( self::is_closed() ) {
+			return self::closed_error();
+		}
+
 		$site = self::site_keeps_people();
 
 		if ( $site && ( empty( $this->settings['api_token'] ) || empty( $this->settings['base_id'] ) ) ) {

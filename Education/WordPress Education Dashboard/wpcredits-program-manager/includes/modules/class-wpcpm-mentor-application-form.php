@@ -958,11 +958,18 @@ final class WPCPM_Mentor_Application_Form {
 		}
 
 		if ( empty( self::countries() ) ) {
-			return __( 'This form is not shown yet: the countries list is empty, and every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
+			// The run and its tab by the names they have on the Institutions screen in each state.
+			return WPCPM_Institutions_Index::on_site()
+				? __( 'This form is not shown yet: the countries list is empty, and every application names a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.', 'wpcredits-program-manager' )
+				: __( 'This form is not shown yet: the countries list is empty, and every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
 		}
 
 		if ( empty( self::teams() ) ) {
-			return __( 'This form is not shown yet: the contribution teams list is empty, and every application names the teams its mentor knows. Run the mentors sync on the Mentors screen\'s Sync tab.', 'wpcredits-program-manager' );
+			// The teams are the list the mentors sync read. Once the site keeps the mentors' record no sync runs and
+			// the Mentors screen has no Sync tab, so the sentence stops at what is missing.
+			return class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'This form is not shown yet: the contribution teams list is empty, and every application names the teams its mentor knows.', 'wpcredits-program-manager' )
+				: __( 'This form is not shown yet: the contribution teams list is empty, and every application names the teams its mentor knows. Run the mentors sync on the Mentors screen\'s Sync tab.', 'wpcredits-program-manager' );
 		}
 
 		return '';

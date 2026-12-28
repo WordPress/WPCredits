@@ -481,6 +481,21 @@ ck( 'a javascript: URL does not survive: refused, not emptied on the quiet (1.12
 ck( 'words with a space, or a host with no dot, are not an address: refused, the typing kept for the student to fix (1.123.59)', array( clean( 'my site', $url ), clean( 'mysite', $url ) ), array( array( false, null ), array( false, null ) ) );
 ck( 'and the field says what to give', WPCPM_Student_Report_Form::problem_text( 'bad_url', $url ), 'Enter a web address such as example.com.' );
 
+// The first question of every track says "Your profile page, or just your username.", so a username is an answer to it,
+// kept as the profile's address; to any other question of an address it still is not one.
+$profile_of = static function ( $typed, $name = 'WordPress Profile' ) {
+	$method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'clean_posted' );
+	if ( PHP_VERSION_ID < 80100 ) { $method->setAccessible( true ); }
+	$done = $method->invoke( null, array( $name => array( 'label' => 'A link', 'type' => 'url' ) ), array( WPCPM_Student_Report_Form::key( $name ) => $typed ), 'form' );
+	return array_key_exists( $name, $done['cells'] ) ? $done['cells'][ $name ] : $done['problems'];
+};
+$profile_no = array( WPCPM_Student_Report_Form::key( 'WordPress Profile' ) => 'Enter a web address such as example.com.' );
+ck( 'the profile question takes a username, with or without an @, in any case', array( $profile_of( 'student-one' ), $profile_of( ' @Student-One ' ), $profile_of( 'mentor-two' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/mentor-two/' ) );
+ck( 'and a profile page as it was typed', array( $profile_of( 'https://profiles.wordpress.org/student-one/' ), $profile_of( 'profiles.wordpress.org/student-one' ), $profile_of( '' ) ), array( 'https://profiles.wordpress.org/student-one/', 'https://profiles.wordpress.org/student-one', '' ) );
+ck( 'but not words, or no name at all', array( $profile_of( 'student one' ), $profile_of( '@' ), $profile_of( '...' ) ), array( $profile_no, $profile_no, $profile_no ) );
+ck( 'and a host on its own is nobody\'s username', $profile_of( 'profiles.wordpress.org' ), 'https://profiles.wordpress.org' );
+ck( 'a username is no answer to another question of an address', $profile_of( 'student-one', 'Closing post URL' ), array( WPCPM_Student_Report_Form::key( 'Closing post URL' ) => 'Enter a web address such as example.com.' ) );
+
 echo "\n=== Form keys ===\n";
 
 // Airtable names contain spaces, slashes and colons, and one ends in a space. The key has to be

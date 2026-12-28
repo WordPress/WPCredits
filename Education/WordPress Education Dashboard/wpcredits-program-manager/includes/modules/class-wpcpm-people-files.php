@@ -283,7 +283,8 @@ final class WPCPM_People_Files {
 	/**
 	 * Fetch and store each listed file that is neither stored nor refused, while the deadline holds.
 	 *
-	 * Nothing is fetched when `may_fetch()` is false. Each file is fetched outside the lock and its result applied
+	 * Nothing is fetched when `may_fetch()` is false, nor while the old base is closed (`WPCPM_Airtable::is_closed()`):
+	 * the files stay listed. Each file is fetched outside the lock and its result applied
 	 * right after, entry by entry, to the list read afresh under the lock (`modify()`), so a tick stopped part way
 	 * keeps what it stored. An entry that read afresh is gone, is stored already, or is held by an enrollment erased whole
 	 * or carrying an erasure mark (`WPCPM_People_Privacy::erased_rows()`) takes nothing: the file just stored is deleted
@@ -309,7 +310,7 @@ final class WPCPM_People_Files {
 					continue;
 				}
 
-				if ( $deadline > 0 && microtime( true ) >= $deadline ) {
+				if ( WPCPM_Airtable::is_closed() || ( $deadline > 0 && microtime( true ) >= $deadline ) ) {
 					break;
 				}
 
@@ -554,12 +555,13 @@ final class WPCPM_People_Files {
 	/**
 	 * One enrollment's screenshots, by column, for the Student Report Card once the site keeps the record.
 	 *
-	 * Of each column's list of entries, the last that holds an attachment above 0: a column the fill filled from a
-	 * cell of several files shows the last of them. A stored private file (`path`) is no image, so it is left out,
-	 * and so is a column with no image. Nothing is read but what is handed over, and nothing is written.
+	 * Of each column's list of entries, the last that is a picture: an attachment above 0, or a picture in the private
+	 * store (`WPCPM_Report_Pictures::is_picture()`), which is how the card stores one. A column the fill filled from a
+	 * cell of several files shows the last of them. A private file that is no picture is left out, and so is a column
+	 * with no picture. Nothing is read but what is handed over, and nothing is written.
 	 *
 	 * @param array $files An enrollment's `files`: column => list of entries.
-	 * @return array<string, int> Column => attachment ID.
+	 * @return array<string, int|array> Column => attachment ID, or the entry of a picture in the private store.
 	 */
 	public static function images_of( array $files ): array {
 		$out = array();
@@ -572,6 +574,8 @@ final class WPCPM_People_Files {
 			foreach ( $entries as $entry ) {
 				if ( is_array( $entry ) && ! isset( $entry['path'] ) && isset( $entry['attachment'] ) && is_numeric( $entry['attachment'] ) && (int) $entry['attachment'] > 0 ) {
 					$out[ $column ] = (int) $entry['attachment'];
+				} elseif ( class_exists( 'WPCPM_Report_Pictures' ) && WPCPM_Report_Pictures::is_picture( $entry ) ) {
+					$out[ $column ] = $entry;
 				}
 			}
 		}
@@ -694,7 +698,8 @@ final class WPCPM_People_Files {
 			return 'too_large';
 		}
 
-		if ( ! $image && ! in_array( $ext, WPCPM_Private_Files::EXTENSIONS, true ) ) {
+		// A file that is no picture is stored as a document, and a PDF is the one kind there is, whatever else the store takes.
+		if ( ! $image && 'pdf' !== $ext ) {
 			return 'extension';
 		}
 
@@ -755,6 +760,11 @@ final class WPCPM_People_Files {
 		// No redirect is followed by the request itself, which would follow it to any host: a redirect is followed
 		// here, at most `MAX_REDIRECTS` times, each next address held to https and Airtable's hosts (item 167).
 		for ( $hop = 0; ; ++$hop ) {
+			// The one request of this class, held to the client's rule: none once the site keeps both records.
+			if ( WPCPM_Airtable::is_closed() ) {
+				return 'closed';
+			}
+
 			$response = wp_safe_remote_get(
 				$link,
 				array(

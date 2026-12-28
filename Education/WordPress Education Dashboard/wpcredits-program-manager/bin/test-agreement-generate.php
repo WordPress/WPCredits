@@ -1563,27 +1563,21 @@ WPCPM_Agreement_Generate::generate();
 ck( 'the option is read before the index, because a site transition rewrites it first', isset( $GLOBALS['patched'][0][1][0]['fields']['Agreement Status'] ), false );
 ck( 'outside site mode no index row is kept in step', $GLOBALS['kept_index'], array() );
 
-foreach ( array( 'Not started' => 'the base took it', 'Accepted' => 'the status moved past open' ) as $status => $why ) {
+foreach ( array( 'Not started', 'Accepted' ) as $status ) {
 	reset_world();
 	seed_index( 'recMEMBEROWN00001', $status );
 	sign_in( 31, false, 'recMEMBEROWN00001' );
 	$GLOBALS['settings']['institutions_on_site'] = true;
+	$GLOBALS['airtable']                         = new WP_Error( 'wpcpm_airtable_http', 'the base did not answer' );
 	$_POST[ WPCPM_Agreement_Generate::FIELD_NAME ] = 'Universidad Example';
-	if ( 'Accepted' === $status ) {
-		$GLOBALS['airtable'] = new WP_Error( 'wpcpm_airtable_http', 'the base did not answer' );
-	}
 
 	WPCPM_Agreement_Generate::generate();
 
-	$cells = $GLOBALS['patched'][0][1][0]['fields'];
-	$want  = array(
-		'kind'             => $cells['Agreement Kind'],
-		'template_version' => $cells['Agreement Template Version'],
-	);
-	if ( isset( $cells['Agreement Status'] ) ) {
-		$want['status'] = $cells['Agreement Status'];
-	}
-	ck( "in site mode the index row takes the cells the generate wrote, whether or not the base took them ($why)", $GLOBALS['kept_index'], array( array( 'recMEMBEROWN00001', $want, '' ) ) );
+	$kept = isset( $GLOBALS['kept_index'][0] ) ? $GLOBALS['kept_index'][0] : array( null, array(), null );
+	$want = 'Accepted' === $status ? array( 'kind', 'template_version' ) : array( 'kind', 'template_version', 'status' );
+
+	ck( "in site mode nothing is sent to Airtable, and the index row takes the kind, the version and, over an open status alone, the status ($status)", array( $GLOBALS['patched'], count( $GLOBALS['kept_index'] ), $kept[0], array_keys( $kept[1] ), $kept[1]['kind'] ?? null ), array( array(), 1, 'recMEMBEROWN00001', $want, WPCPM_Agreement_Generate::AIRTABLE_KIND ) );
+	ck( "  and nothing is left owed to Airtable ($status)", count( array_filter( $GLOBALS['pmeta'], static function ( $meta ) { return isset( $meta['_wpcpm_agr_airtable_pending'] ); } ) ), 0 );
 }
 
 /* ---- regenerate ---------------------------------------------------------- */
@@ -1682,7 +1676,9 @@ $_POST[ WPCPM_Agreement_Generate::FIELD_LANGUAGE ] = 'fr';
 WPCPM_Agreement_Generate::generate();
 
 ck( 'a language with no template falls back to English rather than refusing', get_post_meta( 500, WPCPM_Institution_Agreement::META_LANGUAGE, true ), 'en' );
-ck( 'and the languages offered are the files that exist', WPCPM_Agreement_Template::languages(), array( 'en' ) );
+// The suites run side by side over one folder, and `test-agreement-template.php` keeps a scratch language of its own in
+// it for a while ('zz'). It is left out of what is compared, so that suite's file cannot fail this one.
+ck( 'and the languages offered are the files that exist', array_values( array_diff( WPCPM_Agreement_Template::languages(), array( 'zz' ) ) ), array( 'en' ) );
 
 /* ---- a post that will not save ------------------------------------------- */
 

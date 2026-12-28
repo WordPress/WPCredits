@@ -105,6 +105,30 @@ final class WPCPM_People {
 	}
 
 	/**
+	 * `on_site()` as the database has it now, past every copy this request holds: for a step that cannot be undone, in
+	 * a run long enough for another request to have turned the setting off meanwhile. A read that fails answers false.
+	 *
+	 * The list of options loaded at the start is dropped whole when it names the settings, and WordPress builds it from
+	 * the table again. It is never written back with the name taken out: another request may change another option
+	 * between the read of the list and that write, and the write would put that option's older value back.
+	 *
+	 * @phpstan-impure It reads the setting afresh, so two asks of one request can answer differently.
+	 *
+	 * @return bool
+	 */
+	public static function on_site_fresh(): bool {
+		wp_cache_delete( WPCPM_Settings::OPT_NAME, 'options' );
+
+		$loaded = wp_cache_get( 'alloptions', 'options', true );
+
+		if ( is_array( $loaded ) && array_key_exists( WPCPM_Settings::OPT_NAME, $loaded ) ) {
+			wp_cache_delete( 'alloptions', 'options' );
+		}
+
+		return self::on_site();
+	}
+
+	/**
 	 * The source a call reads.
 	 *
 	 * @param mixed $source '' (or nothing) to follow `on_site()`; `record` for the record; anything else is the copies.

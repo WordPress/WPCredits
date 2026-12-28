@@ -202,6 +202,10 @@ class WPCPM_Institution_Policy {
 	}
 }
 
+class WPCPM_Students_Dashboard {
+	/** As the class itself answers: the statuses of a program that ended without graduating. */
+	public static function ended( string $status ): bool { return in_array( trim( $status ), array( 'Dropped out', 'Fail', 'Not moving forward' ), true ); }
+}
 class WPCPM_Mentors_Dashboard {
 	/** The mentor card's own formatter, stubbed to something a test can read back. */
 	public static function format_dates( $start, $end ) {
@@ -1459,6 +1463,20 @@ ck( 'one day out', has( group_rows( render(), 'current' ), '1 day left' ), true 
 
 $GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['end'] = '2026-08-31';
 ck( 'a date that has passed', has( group_rows( render(), 'current' ), 'Ended 2 days ago' ), true );
+
+// Graduated, or gone, before the end date: there are no days left to count, and the date itself stays in Dates.
+$GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['end'] = '2026-09-30';
+$dl_kept = $GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['status'];
+foreach ( array( 'Graduate', 'Dropped out' ) as $dl_status ) {
+	$GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['status'] = $dl_status;
+	$dl_page = render();
+	ck( 'finished before the end date (' . $dl_status . '): Finished, and no days left', array( 1 === preg_match( '#Days left</th>\s*<td[^>]*>Finished</td>#', $dl_page ), has( $dl_page, '28 days left' ) ), array( true, false ) );
+}
+// Ended under a status the settings list as neither (Fail): under "Not on the program now", with no days left either.
+$GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['status'] = 'Fail';
+$dl_page = render();
+ck( 'ended before the end date (Fail): no days left, and not said to have finished', array( 1 === preg_match( '#Days left</th>\s*<td[^>]*>Finished</td>#', $dl_page ), has( $dl_page, '28 days left' ), has( $dl_page, 'Ada Example' ) ), array( false, false, true ) );
+$GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['status'] = $dl_kept;
 
 $GLOBALS['index'][ $A ]['rows']['recSTU00000000001']['end'] = '2026-02-31';
 ck( 'a date that never existed is not a number of days',

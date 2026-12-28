@@ -819,6 +819,57 @@ foreach ( $closed as $case => $close ) {
 	ck( sprintf( 'closed with %s: the public sees %s, an Administrator one sentence and no form', $case, 'the switch off' === $case ? 'that applications are closed' : 'nothing' ), array( $public, false !== strpos( $admin, 'wpcpm-application__notice' ), false !== strpos( $admin, '<form' ) ), array( 'the switch off' === $case ? $closed_said : '', true, false ) );
 }
 
+// The Institutions check (words only): with no country to offer an Administrator is told which run to try and on which
+// tab, the institutions sync on Sync and storage while Airtable keeps the institutions' record and the Institutions check
+// on Checks and storage once the site does.
+$no_countries = array();
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+	reset_world();
+	unset( $GLOBALS['opts'][ WPCPM_Countries::OPT_NAME ] );
+	$GLOBALS['settings']['institutions_on_site'] = $on;
+	$GLOBALS['uid']                              = 9;
+	$GLOBALS['manage']                           = array( 9 );
+	$no_countries[ $state ]                      = html_entity_decode( strip_tags( WPCPM_Mentor_Application_Form::render() ), ENT_QUOTES );
+}
+reset_world();
+ck( 'closed with no countries to offer: an Administrator is told which run to try, on which tab, in each state\'s words',
+	array(
+		false !== strpos( $no_countries['off'], 'every application names a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.' ),
+		false !== strpos( $no_countries['on'], 'every application names a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.' ),
+		1 === preg_match( '/sync/i', $no_countries['on'] ),
+	),
+	array( true, true, false ) );
+
+// The same with no team to offer. The teams are the list the mentors sync read; once the site keeps the mentors' record
+// no sync runs and the Mentors screen has no Sync tab, so the sentence may not send an Administrator to either.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** Who keeps the mentors' record, stood in here and not before, so every check above ran with it not loaded. */
+	final class WPCPM_People {
+		public static function on_site(): bool {
+			return ! empty( $GLOBALS['people_on_site'] );
+		}
+	}
+}
+
+$no_teams = array();
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+	reset_world();
+	unset( $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LOOKUPS ] );
+	$GLOBALS['people_on_site'] = $on;
+	$GLOBALS['uid']            = 9;
+	$GLOBALS['manage']         = array( 9 );
+	$no_teams[ $state ]        = html_entity_decode( strip_tags( WPCPM_Mentor_Application_Form::render() ), ENT_QUOTES );
+}
+$GLOBALS['people_on_site'] = false;
+reset_world();
+ck( 'closed with no teams to offer: an Administrator is sent to the mentors sync only while it runs',
+	array(
+		false !== strpos( $no_teams['off'], 'every application names the teams its mentor knows. Run the mentors sync on the Mentors screen\'s Sync tab.' ),
+		false !== strpos( $no_teams['on'], 'This form is not shown yet: the contribution teams list is empty, and every application names the teams its mentor knows.' ),
+		1 === preg_match( '/sync/i', $no_teams['on'] ),
+	),
+	array( true, true, false ) );
+
 // Since 1.123.24 the form links the WordPress.org privacy policy (the site's owner, 22 October
 // 2026), so a site with no privacy page of its own draws it all the same, for the public and for an
 // Administrator, with no sentence about a missing page.

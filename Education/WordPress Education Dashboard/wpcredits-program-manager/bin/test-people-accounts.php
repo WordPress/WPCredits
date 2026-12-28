@@ -593,7 +593,27 @@ function run_events( $hook ) {
 function get_userdata( $id ) {
 	$GLOBALS['reads'][] = 'get_userdata';
 
-	return isset( $GLOBALS['users'][ (int) $id ] ) ? new WP_User( (int) $id ) : false;
+	if ( ! isset( $GLOBALS['users'][ (int) $id ] ) ) {
+		return false;
+	}
+
+	$user = new WP_User( (int) $id );
+
+	// This request's own copy of the address, as core keeps the row it read once: another request's change is not in it.
+	if ( isset( $GLOBALS['user_copies'] ) ) {
+		$GLOBALS['user_copies'][ (int) $id ] = $GLOBALS['user_copies'][ (int) $id ] ?? $user->user_email;
+		$user->user_email                    = $GLOBALS['user_copies'][ (int) $id ];
+	}
+
+	return $user;
+}
+
+function wp_cache_delete( $key, $group = '' ) {
+	if ( 'users' === $group ) {
+		unset( $GLOBALS['user_copies'][ (int) $key ] );
+	}
+
+	return true;
 }
 
 // Each lookup recorded twice: as a lookup, and as the lookup of the class that asked (`get_user_by from <class>`), so a
@@ -1030,6 +1050,7 @@ const KEY_FOUR  = 'enrSITE0000000004';
 const STAMP     = 'wpcpm_student_record_id';
 const OWED      = 'wpcpm_people_invite_owed';
 const RETRY     = 'wpcpm_people_account_retry';
+const RETRY_ADDRESS = 'wpcpm_people_address_retry';
 
 const FENCED   = 'The address belongs to an account that cannot be a student\'s, so no account was given.';
 const MANAGER  = 'This address belongs to an Administrator\'s account, so no student account was given.';
@@ -1205,17 +1226,19 @@ foreach ( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 }
 ksort( $public );
 ck(
-	'init(), follow( $key ), follow_mentor( $key ), heal( $limit ), the four callbacks and the try again, every one static',
+	'init(), follow( $key ), follow_mentor( $key ), heal( $limit ), the callbacks and the two tries again, every one static',
 	$public,
 	array(
 		'follow'             => 'static ($key)',
 		'follow_mentor'      => 'static ($key)',
 		'heal'               => 'static ($limit)',
 		'init'               => 'static ()',
+		'on_address_retry'   => 'static ($user_id, $before)',
 		'on_enrollment_changed' => 'static ($key, $changes, $actor)',
 		'on_enrollment_made' => 'static ($key, $state, $actor, $source)',
 		'on_enrollment_moved' => 'static ($key, $from, $to, $actor)',
 		'on_mentor_rec_changed' => 'static ($key, $changes, $actor)',
+		'on_profile_update'  => 'static ($user_id, $old)',
 		'on_retry'           => 'static ($key)',
 	)
 );
@@ -1230,7 +1253,7 @@ ck( 'and one public constant, the name of the invitation owed, which the eraser 
 ck( 'its name is the one the account is written with', WPCPM_People_Accounts::META_INVITE_OWED, 'wpcpm_people_invite_owed' );
 
 ck(
-	'init() hooks the made and the moved actions with their four arguments, the changed action and a mentor record\'s with their three, and the try again with its key, and nothing else',
+	'init() hooks the made and the moved actions with their four arguments, the changed action and a mentor record\'s with their three, the try again with its key, and an account\'s own change with its try again, and nothing else',
 	array_values(
 		array_map(
 			static function ( $row ) {
@@ -1245,6 +1268,8 @@ ck(
 		array( 'wpcpm_enrollment_changed', array( 'WPCPM_People_Accounts', 'on_enrollment_changed' ), 10, 3 ),
 		array( RETRY, array( 'WPCPM_People_Accounts', 'on_retry' ), 10, 1 ),
 		array( 'wpcpm_mentor_rec_changed', array( 'WPCPM_People_Accounts', 'on_mentor_rec_changed' ), 10, 3 ),
+		array( 'profile_update', array( 'WPCPM_People_Accounts', 'on_profile_update' ), 10, 2 ),
+		array( RETRY_ADDRESS, array( 'WPCPM_People_Accounts', 'on_address_retry' ), 10, 2 ),
 	)
 );
 
@@ -1814,6 +1839,132 @@ enroll( KEY_ONE, 'zdzblo@example.org', 'enrolled', array( 'user_id' => $holder )
 filled( KEY_TWO, 'zdzblo@example.org' );
 ck( 'a Subscriber that holds another current enrollment (the second filled from Airtable): the store refuses the give', said( WPCPM_People_Accounts::follow( KEY_TWO ) )[0], 'wpcpm_enr_current' );
 ck( 'and no role was given', $GLOBALS['users'][ $holder ]['roles'], array( 'subscriber' ) );
+
+echo "\n=== The record follows an account's own address ===\n";
+
+/** Somebody changes the address on their account: WordPress writes it, then hands `profile_update` the account before. */
+function readdress( $user_id, $email ) {
+	$before                                  = (object) array( 'ID' => $user_id, 'user_email' => $GLOBALS['users'][ $user_id ]['email'] );
+	$GLOBALS['users'][ $user_id ]['email'] = $email;
+	wp_cache_delete( $user_id, 'users' );
+	do_action( 'profile_update', $user_id, $before );
+}
+
+/** One person who mentors and studies, their two enrollments and their mentor record; what each holds. */
+function person_of_three( $on_site = true, $other = 'ania@example.org' ) {
+	fresh( true );
+	$id = account( 'ania', 'ania@example.org', array( 'wpcpm_student', 'wpcpm_mentor' ) );
+	enroll( KEY_ONE, 'ania@example.org', 'graduated', array( 'user_id' => $id ) );
+	enroll( KEY_TWO, $other, 'enrolled', array( 'user_id' => $id ) );
+	WPCPM_Mentor_Records::insert( array( 'key' => 'mntADDR0000000001', 'state' => 'active', 'name' => 'Ania Example', 'email' => 'ania@example.org', 'user_id' => $id ), 0, 'system', 'activation' );
+	$GLOBALS['cron']    = array();
+	$GLOBALS['on_site'] = $on_site;
+	return $id;
+}
+$addresses = static function () {
+	return array( record( KEY_ONE )['email'], record( KEY_TWO )['email'], WPCPM_Mentor_Records::get( WPCPM_Mentor_Records::find_by_key( 'mntADDR0000000001' ) )['email'] );
+};
+$ania = person_of_three();
+$roles = $GLOBALS['users'][ $ania ]['roles'];
+readdress( $ania, ' Ania.New@example.org ' );
+ck( 'a person changes the address on their account: both enrollments and the mentor record hold the new one, in lower case', $addresses(), array( 'ania.new@example.org', 'ania.new@example.org', 'ania.new@example.org' ) );
+ck( 'each enrollment says so once in its history, the account keeps its roles and nothing is booked', array( count( rows( KEY_ONE ) ) - count( array_filter( rows( KEY_ONE ), static function ( $r ) { return false === stripos( $r[0], 'address' ); } ) ), $GLOBALS['users'][ $ania ]['roles'], $GLOBALS['cron'] ), array( 1, $roles, array() ) );
+$history = count( rows( KEY_TWO ) );
+readdress( $ania, 'ANIA.new@example.org' );
+ck( 'the same address in other letters changes nothing', array( $addresses(), count( rows( KEY_TWO ) ) ), array( array( 'ania.new@example.org', 'ania.new@example.org', 'ania.new@example.org' ), $history ) );
+
+$ania = person_of_three( true, 'ania.school@example.org' );
+readdress( $ania, 'ania.new@example.org' );
+ck( 'an enrollment kept at another address on purpose stays as it is', $addresses(), array( 'ania.new@example.org', 'ania.school@example.org', 'ania.new@example.org' ) );
+
+$ania = person_of_three( false );
+readdress( $ania, 'ania.new@example.org' );
+$GLOBALS['on_site'] = true;
+ck( 'while the site does not keep the record, nothing changes and nothing is booked', array( $addresses(), $GLOBALS['cron'] ), array( array( 'ania@example.org', 'ania@example.org', 'ania@example.org' ), array() ) );
+
+$ania = person_of_three();
+readdress( $ania, '' );
+ck( 'an account left with no address changes no record', $addresses(), array( 'ania@example.org', 'ania@example.org', 'ania@example.org' ) );
+
+// The person's lock held by another request: tried again a minute later, with a hash in the address's place.
+$ania  = person_of_three();
+$name  = WPCPM_Enrollments::lock_name( $ania );
+$token = WPCPM_Lock::take( $name, 30 );
+readdress( $ania, 'ania.new@example.org' );
+ck( 'a held lock keeps the enrollments as they were and books one try', array( $addresses(), count( $GLOBALS['cron'] ), $GLOBALS['cron'][0][0] ?? '', $GLOBALS['cron'][0][1] ?? null ), array( array( 'ania@example.org', 'ania@example.org', 'ania.new@example.org' ), 1, RETRY_ADDRESS, array( $ania, hash( 'sha256', 'ania@example.org' ) ) ) );
+WPCPM_Lock::release( $name, $token );
+run_events( RETRY_ADDRESS );
+ck( 'the try run with the lock free puts them right and books nothing more', array( $addresses(), $GLOBALS['cron'] ), array( array( 'ania.new@example.org', 'ania.new@example.org', 'ania.new@example.org' ), array() ) );
+
+$ania = person_of_three();
+freeze();
+freeze_new_request();
+readdress( $ania, 'ania.new@example.org' );
+ck( 'while the record is frozen nothing is written and one try is booked', array( $addresses(), array_column( $GLOBALS['cron'], 0 ) ), array( array( 'ania@example.org', 'ania@example.org', 'ania@example.org' ), array( RETRY_ADDRESS ) ) );
+unset( $GLOBALS['wp_options'][ WPCPM_People_Freeze::OPT ] );
+freeze_new_request();
+run_events( RETRY_ADDRESS );
+ck( 'and the try after it puts them right', $addresses(), array( 'ania.new@example.org', 'ania.new@example.org', 'ania.new@example.org' ) );
+
+// A record changed by another request between the look at it and the write: what it holds now is not the old address of this person.
+$ania   = person_of_three();
+$mentor = WPCPM_Mentor_Records::for_user( $ania );
+$GLOBALS['wpdb']->take_hook = static function () use ( $mentor ) { WPCPM_Mentor_Records::patch( $mentor, array( 'email' => 'ania.chosen@example.org' ), 0, 'system' ); };
+readdress( $ania, 'ania.new@example.org' );
+ck( 'a mentor record given another address meanwhile keeps it, and nothing is booked', array( $addresses()[2], $GLOBALS['cron'] ), array( 'ania.chosen@example.org', array() ) );
+
+$ania   = person_of_three();
+$mentor = WPCPM_Mentor_Records::for_user( $ania );
+$second = account( 'second', 'ania@example.org', array( 'wpcpm_mentor' ) );
+$GLOBALS['wpdb']->take_hook = static function () use ( $mentor, $second ) { WPCPM_Mentor_Records::fill( array( 'key' => 'mntADDR0000000001', 'user_id' => $second ), 'handed-over', $mentor ); };
+readdress( $ania, 'ania.new@example.org' );
+ck( 'one given to another account meanwhile keeps that person\'s address', array( WPCPM_Mentor_Records::get( $mentor )['user_id'], $addresses()[2] ), array( $second, 'ania@example.org' ) );
+
+$ania = person_of_three();
+WPCPM_Mentor_Records::remove( 'mntADDR0000000001' );
+$GLOBALS['wpdb']->take_hook = static function () { WPCPM_Enrollments::patch( WPCPM_Enrollments::find_by_key( KEY_ONE ), array( 'email' => 'ania.chosen@example.org' ), 0, 'system' ); };
+readdress( $ania, 'ania.new@example.org' );
+ck( 'an enrollment given another address meanwhile keeps it, and the other follows', array( record( KEY_ONE )['email'], record( KEY_TWO )['email'] ), array( 'ania.chosen@example.org', 'ania.new@example.org' ) );
+
+// An enrollment that stopped being this person's while their address was followed: given to another account, or to none.
+$ania_moved = array();
+foreach ( array( 'another account' => true, 'no account' => false ) as $moved_how => $moved_to ) {
+	$ania   = person_of_three();
+	$second = $moved_to ? account( 'second', 'ania@example.org', array( 'wpcpm_student' ) ) : 0;
+	WPCPM_Mentor_Records::remove( 'mntADDR0000000001' );
+	$GLOBALS['wpdb']->take_hook = static function () use ( $second ) { wp_update_post( array( 'ID' => WPCPM_Enrollments::find_by_key( KEY_TWO ), 'post_author' => $second ) ); };
+	readdress( $ania, 'ania.new@example.org' );
+	$ania_moved[ $moved_how ] = array( record( KEY_ONE )['email'], record( KEY_TWO )['user_id'] === $second, record( KEY_TWO )['email'], $GLOBALS['cron'] );
+}
+ck( 'an enrollment no longer theirs keeps its address, and their other one follows', $ania_moved, array_fill_keys( array( 'another account', 'no account' ), array( 'ania.new@example.org', true, 'ania@example.org', array() ) ) );
+
+// The address changed twice at once: the second change runs whole while the first one is writing. Once with a record's lock held too.
+$twice = array();
+foreach ( array( 'every lock free' => false, 'the enrollments locked' => true ) as $twice_how => $twice_held ) {
+	$ania = person_of_three();
+	$GLOBALS['user_copies']     = array();
+	$GLOBALS['wpdb']->take_hook = static function () use ( $ania ) {
+		$mine                   = $GLOBALS['user_copies'];
+		$GLOBALS['user_copies'] = array();
+		readdress( $ania, 'ania.second@example.org' );
+		$GLOBALS['user_copies'] = $mine;
+	};
+	$token = '';
+	if ( $twice_held ) {
+		$hook                       = $GLOBALS['wpdb']->take_hook;
+		$GLOBALS['wpdb']->take_hook = null;
+		$token                      = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $ania ), 30 );
+		$GLOBALS['wpdb']->take_hook = $hook;
+	}
+	readdress( $ania, 'ania.first@example.org' );
+	WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $ania ), $token );
+	$GLOBALS['user_copies'] = array(); // The try again is a request of its own.
+	run_events( RETRY_ADDRESS );
+	$twice[ $twice_how ] = array( $addresses(), $GLOBALS['cron'] );
+	unset( $GLOBALS['user_copies'] );
+}
+$twice_want = array( array( 'ania.second@example.org', 'ania.second@example.org', 'ania.second@example.org' ), array() );
+ck( 'an address changed again while the records follow the first change: they end on the account\'s own', $twice, array( 'every lock free' => $twice_want, 'the enrollments locked' => $twice_want ) );
 
 echo "\n=== A refused give is tried again by itself ===\n";
 

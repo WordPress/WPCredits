@@ -904,9 +904,8 @@ class WPCPM_Institution_Talks {
 	 * the index row (stage and country, one locked `patch()`); the record (the talks keys: when it cannot be kept after
 	 * the index change landed, its keys are left out of what is saved and named in `unsaved`); the assignment
 	 * (`WPCPM_Institution_Assignment::assign()`, its row and its email); one `talks_stage` row and one `talks_saved` row;
-	 * the gate closed for a move out (`WPCPM_Institutions_Sync::close_gate()`). Both locks are let go, then one copy of the
-	 * changed copy columns (`WPCPM_Institution_Copy::send()`, which reads the values at send time and never fails the
-	 * save), then a move back into the active stages opens the gate (`open_gate()`, which takes the agreement lock itself).
+	 * the gate closed for a move out (`WPCPM_Institutions_Sync::close_gate()`). Both locks are let go,
+	 * then a move back into the active stages opens the gate (`open_gate()`, which takes the agreement lock itself).
 	 *
 	 * For a lead, its fields through `WPCPM_Institution_Leads::update()` under the lead's own lock, then a stage through
 	 * `promote()`, each refusal in the method's own sentence.
@@ -922,8 +921,7 @@ class WPCPM_Institution_Talks {
 	 * @param int    $actor  Who saves.
 	 * @return array|WP_Error `changed` (the fields changed, as `editable()` names them), `said` (sentences to say after the
 	 *                        outcome), `mailed` (whether a new assignee was emailed) and `key` (the school's key after the
-	 *                        save: a promoted lead's record ID), `unsaved` (the fields the record could not keep) and `copy`
-	 *                        (the copy columns sent); or the refusal, nothing written: `wpcpm_talks_fields` with `problems`
+	 *                        save: a promoted lead's record ID), `unsaved` (the fields the record could not keep); or the refusal, nothing written: `wpcpm_talks_fields` with `problems`
 	 *                        (field to sentence) as its data, `wpcpm_talks_leave` (the question, its sentence, `stage` its
 	 *                        data), `wpcpm_talks_busy`, `wpcpm_talks_index`, `wpcpm_talks_record`, a lead method's own (with
 	 *                        `also` in its data when the lead's other fields were saved), and `wpcpm_talks_not_on_site` and
@@ -973,11 +971,6 @@ class WPCPM_Institution_Talks {
 			return $saved;
 		}
 
-		// The copy reads the site's values when it sends, so it is sent once both locks are let go (fix round 1, L4).
-		if ( array() !== $saved['copy'] ) {
-			WPCPM_Institution_Copy::send( $key, $saved['copy'] );
-		}
-
 		if ( $from === $to ) {
 			return $saved;
 		}
@@ -992,7 +985,8 @@ class WPCPM_Institution_Talks {
 					$saved['said'][] = __( 'Its Institution Dashboard is open again.', 'wpcredits-program-manager' );
 				}
 			} else {
-				$saved['said'][] = __( 'Its Institution Dashboard is still locked. It opens again with the next sync.', 'wpcredits-program-manager' );
+				// Said only once the site keeps the record (`save()` refuses before), where the run is the Institutions check.
+				$saved['said'][] = __( 'Its Institution Dashboard is still locked. It opens again with the next Institutions check.', 'wpcredits-program-manager' );
 			}
 
 			// The accounts the leaving removed stay former members, and only those are spoken of (the trial's round of
@@ -1058,7 +1052,7 @@ class WPCPM_Institution_Talks {
 	}
 
 	/**
-	 * An institution's save, with its two locks held: `save()`'s steps from the read to the copy.
+	 * An institution's save, with its two locks held: `save()`'s steps from the read to the history.
 	 *
 	 * @param string $key    The record ID.
 	 * @param array  $posted What was posted.
@@ -1230,13 +1224,6 @@ class WPCPM_Institution_Talks {
 		$out['said']    = array_values( $said );
 		$out['mailed']  = (bool) $mailed;
 		$out['unsaved'] = $unsaved;
-		$out['copy']    = array_values( array_intersect( array_keys( $changes ), array_keys( WPCPM_Institution_Copy::COLUMNS ) ) );
-
-		// The copy's mark is written with the change, inside both locks (it sends no request): a request that dies before
-		// its send() after the locks still leaves the keys owed, for the hourly retry (the outside review, O5).
-		if ( array() !== $out['copy'] ) {
-			WPCPM_Institution_Copy::mark( $key, $out['copy'] );
-		}
 
 		return $out;
 	}
@@ -1333,7 +1320,6 @@ class WPCPM_Institution_Talks {
 			'mailed'  => false,
 			'key'     => (string) $key,
 			'unsaved' => array(),
-			'copy'    => array(),
 		);
 	}
 

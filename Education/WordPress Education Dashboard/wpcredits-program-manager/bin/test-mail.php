@@ -3325,6 +3325,88 @@ unset( $GLOBALS['opts'][ WPCPM_Mail::QUEUE_LOCK ] );
 WPCPM_Mail::clear_queue();
 WPCPM_Mail::dismiss_run();
 
+echo "\n=== A person erased at their own request ===\n";
+/** Which accounts were erased, and as what; the class itself is held by bin/test-people-privacy.php. */
+class WPCPM_People_Privacy {
+	public static function account_erased( $user_id, $as = '' ) {
+		$was = $GLOBALS['erased_as'][ (int) $user_id ] ?? array();
+		// Asked with no kind, a living record of the other kind answers for the account.
+		return '' === $as ? array() !== $was && empty( $GLOBALS['living_as'][ (int) $user_id ] ) : in_array( $as, $was, true );
+	}
+}
+$GLOBALS['erased_as'] = array( 951 => array( 'student' ), 952 => array( 'mentor' ), 953 => array( 'student' ) );
+$GLOBALS['users'][951] = new WP_User( 951, 'Student Gone', 'gone.951@example.test', array( WPCPM_Roles::ROLE_STUDENT ) );
+$GLOBALS['users'][952] = new WP_User( 952, 'Mentor Gone', 'gone.952@example.test', array( WPCPM_Roles::ROLE_MENTOR ) );
+$GLOBALS['users'][953] = new WP_User( 953, 'Student And Sponsor', 'gone.953@example.test', array( WPCPM_Roles::ROLE_STUDENT, WPCPM_Roles::ROLE_SPONSOR ) );
+$GLOBALS['users'][954] = new WP_User( 954, 'Student Here', 'here.954@example.test', array( WPCPM_Roles::ROLE_STUDENT ) );
+$gone_built = 0;
+$gone_send  = static function ( $id, $context ) use ( &$gone_built ) {
+	$GLOBALS['mail'] = array();
+	$said            = WPCPM_Mail::send( $id, $context, static function () use ( &$gone_built ) { ++$gone_built; return array( 'subject' => 'S', 'body' => 'B' ); } );
+	return array( $said, count( $GLOBALS['mail'] ) );
+};
+$gone_no  = array( false, 0 );
+$gone_yes = array( true, 1 );
+ck( 'one erased as a student is sent nothing meant for a student, nor an event\'s email, and the email is not even built',
+	array( $gone_send( 951, 'student-quiet-student' ), $gone_send( 951, 'report-consent' ), $gone_send( 951, 'event-reminder' ), $gone_send( 951, 'session-cancelled' ), $gone_built ),
+	array( $gone_no, $gone_no, $gone_no, $gone_no, 0 ) );
+ck( 'one erased as a mentor is sent nothing meant for a mentor, and what they are sent as a student goes',
+	array( $gone_send( 952, 'student-question-mentor' ), $gone_send( 952, 'student-quiet-mentor' ), $gone_send( 952, 'call-booked-student' ) ),
+	array( $gone_no, $gone_no, $gone_yes ) );
+ck( 'a sponsor\'s member who was erased as a student still gets the sponsor\'s emails and an event\'s, and nothing meant for a student',
+	array( $gone_send( 953, 'sponsor-post-returned' ), $gone_send( 953, 'event-changed' ), $gone_send( 953, 'report-consent' ) ),
+	array( $gone_yes, $gone_yes, $gone_no ) );
+ck( 'anybody else is written to as before', array( $gone_send( 954, 'student-quiet-student' ), $gone_send( 954, 'event-reminder' ) ), array( $gone_yes, $gone_yes ) );
+$GLOBALS['invited'] = array();
+WPCPM_Mail::queue_invite( 951 );
+WPCPM_Mail::queue_invite( 954 );
+WPCPM_Mail::drain_queue();
+ck( 'the queue passes over somebody erased since they were queued, and counts them as not sent', array( $GLOBALS['invited'], WPCPM_Mail::queued(), get_user_meta( 951, 'wpcpm_student_invited', true ) ), array( array( 954 ), 0, '' ) );
+WPCPM_Mail::clear_queue();
+WPCPM_Mail::dismiss_run();
+
+// The queue and the invitation agree on the role the account is invited for: one erased is passed over, another one it holds is not.
+$GLOBALS['erased_as'][955] = array( 'student' );
+$GLOBALS['erased_as'][956] = array( 'mentor' );
+$GLOBALS['living_as']      = array( 956 => array( 'student' ) );
+$GLOBALS['erased_as'][957] = array( 'student' );
+$GLOBALS['users'][955] = new WP_User( 955, 'Student And School', 'both.955@example.test', array( WPCPM_Roles::ROLE_STUDENT, WPCPM_Roles::ROLE_INSTITUTION ) );
+$GLOBALS['users'][956] = new WP_User( 956, 'Student Again', 'again.956@example.test', array( WPCPM_Roles::ROLE_STUDENT, WPCPM_Roles::ROLE_MENTOR ) );
+$GLOBALS['users'][957] = new WP_User( 957, 'Student Left', 'left.957@example.test', array( 'subscriber' ) );
+$invite_as = static function ( $id ) {
+	WPCPM_Mail::welcome_email( array( 'to' => 'x@example.test', 'subject' => 'Core', 'message' => 'Core reset link', 'headers' => '' ), $GLOBALS['users'][ $id ], 'Credits' );
+	return WPCPM_Mail::take_context();
+};
+$GLOBALS['invited'] = array();
+foreach ( array( 952, 953, 955, 956, 957 ) as $gone_id ) {
+	WPCPM_Mail::queue_invite( $gone_id );
+}
+WPCPM_Mail::drain_queue();
+ck( 'a sponsor\'s and a school\'s member erased as a student are still invited, and so is a student who registered again after they were erased as a mentor; a mentor erased and somebody erased who holds no role are not',
+	$GLOBALS['invited'], array( 953, 955, 956 ) );
+ck( 'each is invited for the role they still hold, never the one that was erased; an Administrator\'s Resend to somebody erased from their only role is that role\'s, as before',
+	array( $invite_as( 953 ), $invite_as( 955 ), $invite_as( 956 ), $invite_as( 951 ), $invite_as( 952 ) ),
+	array( 'invite-sponsor', 'invite-institution', 'invite-student', 'invite-student', 'invite-mentor' ) );
+WPCPM_Mail::clear_queue();
+WPCPM_Mail::dismiss_run();
+
+// Who the email is for, when the sender knows better than the catalog.
+$GLOBALS['users'][958]     = new WP_User( 958, 'Mentor And Sponsor', 'host.958@example.test', array( WPCPM_Roles::ROLE_MENTOR, WPCPM_Roles::ROLE_SPONSOR ) );
+$GLOBALS['erased_as'][958] = array( 'mentor' );
+$gone_for = static function ( $id, $context, $as ) {
+	$GLOBALS['mail'] = array();
+	return array( WPCPM_Mail::send( $id, $context, static function () { return array( 'subject' => 'S', 'body' => 'B' ); }, $as ), count( $GLOBALS['mail'] ) );
+};
+ck( 'a group session\'s email to an erased mentor is held back though they are a sponsor\'s member too, and one to them as a student goes',
+	array( $gone_for( 958, 'session-reminder', 'mentor' ), $gone_for( 958, 'session-cancelled', 'mentor' ), $gone_for( 958, 'session-reminder', 'student' ) ),
+	array( $gone_no, $gone_no, $gone_yes ) );
+$GLOBALS['users'][959]     = new WP_User( 959, 'Administrator', 'admin.959@example.test', array( WPCPM_Roles::ROLE_STUDENT, WPCPM_Roles::ROLE_ADMIN ) );
+$GLOBALS['erased_as'][959] = array( 'student' );
+$GLOBALS['mail']           = array();
+ck( 'Send me a test goes to the Administrator who pressed it, whoever the email is written for and whatever record of their own was erased',
+	array( WPCPM_Mail_Templates::send_test( 'student-quiet-student', $GLOBALS['users'][959] ), count( $GLOBALS['mail'] ), $gone_send( 959, 'student-quiet-student' ) ),
+	array( true, 1, $gone_no ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 
 exit( $fail ? 1 : 0 );

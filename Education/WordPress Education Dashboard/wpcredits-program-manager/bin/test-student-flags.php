@@ -157,6 +157,7 @@ class WPCPM_Students_Sync {
 	const META_ACTIVE      = 'wpcpm_student_active';
 	const META_INSTITUTION = 'wpcpm_student_institution';
 	public static function get_program( $id ) { return isset( $GLOBALS['programs'][ $id ] ) ? $GLOBALS['programs'][ $id ] : array(); }
+	public static function get_mentor( $id ) { return isset( $GLOBALS['mentor_cards'][ $id ] ) ? $GLOBALS['mentor_cards'][ $id ] : array(); }
 	public static function status_of( $program ) { return isset( $program['program'] ) ? trim( $program['program'] ) : ''; }
 }
 class WPCPM_Program {
@@ -214,6 +215,8 @@ class WPCPM_Manager_Booking {
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-activity.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-flags.php';
 
 $fail = 0;
@@ -325,6 +328,12 @@ reset_all();
 student( 1, 30, 'In Sensei', '', 0 );
 student( 2, 30 );
 ck( 'an inactive account is not followed, an active one is', array( WPCPM_Student_Flags::is_followed( 1 ), WPCPM_Student_Flags::is_followed( 2 ), WPCPM_Student_Flags::is_followed( 99 ) ), array( false, true, false ) );
+
+reset_all();
+student( 1, 30 );
+student( 2, 30 );
+$GLOBALS['programs'][1] = array_merge( $GLOBALS['programs'][1], array( 'name' => 'Erased', 'email' => '', 'username' => '' ) );
+ck( 'a student erased at their own request is not followed, though the account and the status are still there', array( WPCPM_Student_Flags::is_followed( 1 ), ids_of( WPCPM_Student_Flags::rows( $T ) ) ), array( false, array( 2 ) ) );
 
 echo "\n=== A start still ahead, a new track, a call booked ahead (final review) ===\n";
 reset_all();

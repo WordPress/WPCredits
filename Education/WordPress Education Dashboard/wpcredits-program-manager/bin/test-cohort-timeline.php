@@ -305,6 +305,21 @@ ck( 'the note on registrations in review names Airtable before the switch; once 
 	),
 	array( true, 1, 1, 0 ) );
 
+// With no roster read, the one sentence in the words of each mode.
+$unread_report         = $report;
+$unread_report['read'] = 0;
+$unread_off            = draw( static function () use ( $unread_report ) { WPCPM_Cohort_Timeline_View::render_view( $unread_report ); } );
+WPCPM_People::$on      = true;
+$unread_on             = draw( static function () use ( $unread_report ) { WPCPM_Cohort_Timeline_View::render_view( $unread_report ); } );
+WPCPM_People::$on      = false;
+$unread_after          = static function ( $html ) { return html_entity_decode( (string) substr( $html, (int) strpos( $html, '</header>' ) ), ENT_QUOTES ); };
+ck( 'with no roster read and the setting off the view says the students sync has not read the Students table, as it did with no mode to ask',
+	array( $unread_off === $unread_view, $unread_after( $unread_off ) ),
+	array( true, '</header><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Nothing to show yet: the students sync has not read the Students table.</p></div>' ) );
+ck( 'with no roster read and the site keeping the record the view says the site has not read the students\' record, and names no sync',
+	$unread_after( $unread_on ),
+	'</header><p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Nothing to show yet: the site has not read the students\' record.</p></div>' );
+
 // The head is the frame's, the Reference view's (1.123.70): the page's name as the dashboard hands it in,
 // the view's in the serif, the lede and when the records were read; and no way back of its own, which
 // named the Administrator Dashboard a third time (the owner, 11 November 2026: "Duplicated").

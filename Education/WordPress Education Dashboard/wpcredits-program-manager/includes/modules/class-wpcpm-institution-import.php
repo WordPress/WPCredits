@@ -1444,7 +1444,7 @@ final class WPCPM_Institution_Import {
 	 * `held` (true; false on every other row judged here) and a `manager_reason`, which only the staged batch keeps,
 	 * for an Administrator, and from which the creation loop enrolls nobody. `detail` stays as an unknown row's. The
 	 * reasons, the first that holds named: `enrollment here, not on the roster` (an enrollment of this school that no
-	 * roster shows: one with no Students row that the site did not make, Spam or Duplicated), `enrollment elsewhere` (an
+	 * roster shows: Spam or Duplicated), `enrollment elsewhere` (an
 	 * enrollment of any state that stores the address, whoever holds it, or one held by the account that has the
 	 * address, whatever address it stores; at another school or at none), `username on a record` (an enrollment whose
 	 * WordPress.org username is the row's), `registration` (one that holds the address,
@@ -1699,8 +1699,8 @@ final class WPCPM_Institution_Import {
 
 		$reason = '';
 
-		// An enrollment of this school that no roster shows (one with no Students row the site did not make, Spam, or
-		// Duplicated) is named as here, so the Administrator who reads the staged list looks for it at this school.
+		// An enrollment of this school that no roster shows (Spam or Duplicated) is named as here, so the Administrator
+		// who reads the staged list looks for it at this school.
 		if ( in_array( $institution, $schools, true ) ) {
 			$reason = 'enrollment here, not on the roster';
 		} elseif ( ! empty( $schools ) ) {

@@ -269,6 +269,19 @@ class WP_Post {
  * that will not pass, so an accepted run stops at the reports with its state kept.
  */
 class WPCPM_Airtable {
+	/** Whether a command holds the old base open just now, and how many asked to. */
+	public static $open    = false;
+	public static $by_hand = 0;
+	public static function by_hand( callable $command ) {
+		++self::$by_hand;
+		self::$open = true;
+
+		try {
+			return $command();
+		} finally {
+			self::$open = false;
+		}
+	}
 	// Every request is kept in `$GLOBALS['cli_asked']`, so a check can say none was made.
 	public function fetch_schema() { $GLOBALS['cli_asked'][] = 'schema'; return new WP_Error( 'wpcpm_airtable_no_schema', 'No schema here.' ); }
 	public function fetch_all( $table, array $args = array() ) { $GLOBALS['cli_asked'][] = $table; return array(); }
@@ -375,8 +388,10 @@ class WPCPM_Mentor_Airtable_Row {
 	public static $asked   = array();
 	public static $reasons = array();
 	public static $lines_when_asked = array();
-	public static function preview( WP_Post $post, WPCPM_Airtable $airtable ) { self::$asked[] = array( 'preview', $post->ID ); return self::$preview; }
-	public static function check_row( $email, WPCPM_Airtable $airtable ) { self::$asked[] = array( 'check', $email ); self::$lines_when_asked = WP_CLI::$lines; return array_shift( self::$checks ); }
+	/** Whether each ask came while the command held the old base open (`WPCPM_Airtable::by_hand()`). */
+	public static $open    = array();
+	public static function preview( WP_Post $post, WPCPM_Airtable $airtable ) { self::$asked[] = array( 'preview', $post->ID ); self::$open[] = WPCPM_Airtable::$open; return self::$preview; }
+	public static function check_row( $email, WPCPM_Airtable $airtable ) { self::$asked[] = array( 'check', $email ); self::$open[] = WPCPM_Airtable::$open; self::$lines_when_asked = WP_CLI::$lines; return array_shift( self::$checks ); }
 	/** The real one's sentences for a name the base lacks and for columns that could not be read, with the reason when it is asked for, which is kept. */
 	public static function left_out_sentence( array $left_out, $reasons = false ) {
 		self::$reasons[] = $reasons;
@@ -428,16 +443,6 @@ class WPCPM_Institution_Agreement {
 		$GLOBALS['debts_forgotten'][] = ! empty( WPCPM_Settings::get()['institutions_on_site'] );
 		return true;
 	}
-}
-class WPCPM_Institution_Copy {
-	public static function forget_pending_marks() {
-		$GLOBALS['marks_forgotten'][] = ! empty( WPCPM_Settings::get()['institutions_on_site'] );
-		return true;
-	}
-	public static function pending_names() { return $GLOBALS['copy_names'] ?? array(); }
-}
-if ( ! function_exists( 'wp_sprintf_l' ) ) {
-	function wp_sprintf_l( $pattern, $args ) { $args = array_values( (array) $args ); if ( count( $args ) < 2 ) { return implode( '', $args ); } $last = array_pop( $args ); return implode( ', ', $args ) . ( count( $args ) > 1 ? ', and ' : ' and ' ) . $last; }
 }
 require_once __DIR__ . '/../includes/modules/class-wpcpm-institutions-switch.php';
 // The switch of the students' and mentors' record, real, and the reader it asks whether the setting is on.
@@ -824,6 +829,22 @@ ck( 'ticked and not connected both, the site\'s alone are named and the connecti
 	array(
 		'log: Checking the applications selected on this site for "The course" - report only.',
 		'log: Airtable is not connected: only the applications selected on this site are checked.',
+	) );
+
+// Once the site keeps the students' and mentors' record the run reads the applications alone, connected or not.
+$GLOBALS['settings'] = array( 'people_on_site' => true );
+$kept                = array( run_check_mentors( true, false ), run_check_mentors( false, false ) );
+$GLOBALS['settings'] = array();
+
+ck( 'in site mode the site\'s applications alone are named, connected or not, and nothing says Airtable is not connected',
+	array( array_slice( $kept[0], 0, 2 ), $kept[1] === $kept[0], preg_grep( '/Airtable/', $kept[1] ) ),
+	array(
+		array(
+			'log: Checking the applications selected on this site for "The course" - report only.',
+			'log: [  1] Mentor One                   completed        Moved from "Vetted - positive" to "Active".',
+		),
+		true,
+		array(),
 	) );
 
 $unread = run_check_mentors( true, false, false, 'Airtable is out of reach.' );
@@ -1782,6 +1803,10 @@ ck( 'and so does the check, before it logs an address',
 WPCPM_Settings::$connected = true;
 ck( 'an address given as a bare flag is no address', cli_lines( 'mentor_airtable_row', array(), array( 'check' => true, 'email' => true ) ), array( 'error: Give the test mailbox\'s address as --email=<address>.' ) );
 
+ck( 'the preview and the check each ask while the command holds the old base open, and it is closed again after',
+	array( count( WPCPM_Mentor_Airtable_Row::$open ) > 0, array_values( array_unique( WPCPM_Mentor_Airtable_Row::$open ) ), WPCPM_Airtable::$by_hand === count( WPCPM_Mentor_Airtable_Row::$open ), WPCPM_Airtable::$open ),
+	array( true, array( true ), true, false ) );
+
 restore_error_handler();
 
 ck( 'and the section raised no PHP warning, notice or deprecation', $row_warnings, array() );
@@ -2106,18 +2131,9 @@ ck( 'cli_switch_on: on with all clean stores it, the changes owed emptied first,
     cli_switch( 'on', false ),
     array( array( 'success: Changed institutions_on_site from off to on.' ), true, 1, 1, array( false ) ) );
 
-$GLOBALS['copy_names'] = array( 'Universidad Example' );
-$cli_off_one           = cli_switch( 'off', true );
-$GLOBALS['copy_names'] = array( 'School 1', 'School 2', 'School 3', 'School 4', 'School 5', 'School 6', 'School 7' );
-$cli_off_many          = cli_switch( 'off', true );
-$GLOBALS['copy_names'] = array();
-ck( 'cli_switch_off_warns: off with copies pending stores it, empties the changes owed, asks nothing, and warns after with the screen\'s sentence',
-    array( $cli_off_one, $cli_off_many[0], cli_switch( 'off', true )[0] ),
-    array(
-        array( array( 'success: Changed institutions_on_site from on to off.', 'warning: The site reads Airtable again. Airtable never received the last changes of Universidad Example, and the site will not send them later: write them in Airtable by hand if they matter.' ), false, 1, 0, array( true ) ),
-        array( 'success: Changed institutions_on_site from on to off.', 'warning: The site reads Airtable again. Airtable never received the last changes of 7 institutions (School 1, School 2, School 3, School 4, and School 5), and the site will not send them later: write them in Airtable by hand if they matter.' ),
-        array( 'success: Changed institutions_on_site from on to off.' ),
-    ) );
+ck( 'cli_switch_off_refused: off is always refused, in its own sentence: nothing stored, nothing emptied, the guard not asked; a dry run says the same',
+    array( cli_switch( 'off', true ), cli_switch( 'off', true, array( 'dry-run' => true ) ) ),
+    array_fill( 0, 2, array( array( 'error: The institutions\' record stays on the site: this cannot be turned off.' ), true, 0, 0, array() ) ) );
 
 $GLOBALS['move_answer'] = new WP_Error( 'wpcpm_move_running', $cli_refusals['running'] );
 $cli_dry_refused        = cli_switch( 'on', false, array( 'dry-run' => true ) );
@@ -2131,16 +2147,6 @@ ck( 'cli_switch_same: already on, set on asks nothing and empties nothing; get i
     array( cli_switch( 'on', true ), cli_lines( 'setting', array( 'get', 'institutions_on_site' ) ) ),
     array( array( array( 'log: institutions_on_site is already on. Nothing was written.' ), true, 0, 0, array() ), array( 'line: on' ) ) );
 $GLOBALS['move_answer'] = true;
-// T1: the copies owed to Airtable are emptied at every change, before the store turning on and after it going back; a
-// dry run and an unchanged value empty nothing.
-$cli_marks = array();
-foreach ( array( 'on' => array( 'on', false, array() ), 'off' => array( 'off', true, array() ), 'dry' => array( 'off', true, array( 'dry-run' => true ) ), 'same' => array( 'on', true, array() ) ) as $how => $call ) {
-	$GLOBALS['marks_forgotten'] = array();
-	cli_switch( $call[0], $call[1], $call[2] );
-	$cli_marks[ $how ] = $GLOBALS['marks_forgotten'];
-}
-ck( 'T1: cli_switch_marks: on empties the marks before the value is stored, off after it, a dry run and an unchanged value not at all', $cli_marks, array( 'on' => array( false ), 'off' => array( false ), 'dry' => array(), 'same' => array() ) );
-
 $GLOBALS['settings'] = array();
 
 // The students' and mentors' record (People R2): `setting set people_on_site` goes through the switch's one way of
@@ -2181,6 +2187,14 @@ ck( 'cli_people_on: setting set people_on_site 1 is the command\'s sentence as t
 ck( 'cli_people_off: 0 while on runs the way back: the change said, then what it kept and put back, one people_moved row to Airtable on the Administrator\'s ground',
     cli_people( '0', true ),
     array( array( 'success: Changed people_on_site from on to off.', 'log: Accounts kept by this way back: 0.', 'log: Registrations put back to waiting: 0.', 'log: Run the students sync now, so that the schools\' rosters follow Airtable again.' ), false, 1, array( array( 'people_moved', array( 'to' => 'airtable' ), 'manager' ) ) ) );
+// The outside review of 28 Dec 2026: the way back is made whatever the connection, and says at once when the sync it
+// asks for next cannot start, because the token was taken away once the site kept both records.
+WPCPM_Settings::$connected = false;
+$no_token                  = cli_people( '0', true );
+WPCPM_Settings::$connected = true;
+ck( 'cli_people_off with no token saved: the way back is made, and a warning names the token and the Connection tab before the sync is run',
+    array( $no_token[0], $no_token[1] ),
+    array( array( 'success: Changed people_on_site from on to off.', 'log: Accounts kept by this way back: 0.', 'log: Registrations put back to waiting: 0.', 'log: Run the students sync now, so that the schools\' rosters follow Airtable again.', 'warning: The connection to Airtable has no access token or no base ID, so no sync can start yet. Add them in Settings, on the Connection tab, before you run the students sync.' ), false ) );
 ck( 'cli_people_same: 0 while off says it is already off and writes nothing',
     cli_people( '0', false ),
     array( array( 'log: people_on_site is already off. Nothing was written.' ), false, 0, array() ) );

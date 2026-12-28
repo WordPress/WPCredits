@@ -178,9 +178,17 @@ $wpcpm_welcome = implode(
 	)
 ) . "\n";
 
+// Whether the site keeps the students' and mentors' record. No sync makes an account or reads who was assigned to whom
+// then, so what sends a student's and a mentor's invitation and the mentor's email about a new student is said in the
+// site's own words: the account of an enrolled student is the site's to make (`WPCPM_People_Accounts`), a mentor's
+// comes of an activated application, and a mentor is told a minute after the change (`WPCPM_Mentor_Assigned`).
+$wpcpm_site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+
 return array(
 	'invite-student'             => array(
-		'trigger'      => __( 'When a student is sent the invitation to their account: from the Students screen, or as the sync creates the account with invitation emails on.', 'wpcredits-program-manager' ),
+		'trigger'      => $wpcpm_site
+			? __( 'When a student is sent the invitation to their account: from the Students screen, or as the site creates the account of an enrolled student with invitation emails on.', 'wpcredits-program-manager' )
+			: __( 'When a student is sent the invitation to their account: from the Students screen, or as the sync creates the account with invitation emails on.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: %s: site name. */
 			__( '[%s] Welcome to the WordPress Credits Program', 'wpcredits-program-manager' ),
@@ -210,7 +218,9 @@ return array(
 		),
 	),
 	'invite-mentor'              => array(
-		'trigger'      => __( 'When a mentor is sent the invitation to their account: when an application to mentor is activated, from the Mentors screen, or as the sync creates the account, or makes an existing account an active mentor, with invitation emails on.', 'wpcredits-program-manager' ),
+		'trigger'      => $wpcpm_site
+			? __( 'When a mentor is sent the invitation to their account: when an application to mentor is activated, or from the Mentors screen.', 'wpcredits-program-manager' )
+			: __( 'When a mentor is sent the invitation to their account: when an application to mentor is activated, from the Mentors screen, or as the sync creates the account, or makes an existing account an active mentor, with invitation emails on.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: %s: site name. */
 			__( '[%s] Your mentor account is ready', 'wpcredits-program-manager' ),
@@ -231,7 +241,9 @@ return array(
 	// `eol`, so the list's line breaks stay as they are built; the sender fills `{count}` with a phrase
 	// ("1 student", "3 students") and `{students_list}` with one student to a line.
 	'student-assigned-mentor'    => array(
-		'trigger'      => __( 'When the mentors sync finds a current student assigned to a mentor who has not been emailed about them: one email per mentor per sync, listing every such student.', 'wpcredits-program-manager' ),
+		'trigger'      => $wpcpm_site
+			? __( 'About a minute after a current student is assigned to a mentor who has not been emailed about them: one email per mentor, listing every such student.', 'wpcredits-program-manager' )
+			: __( 'When the mentors sync finds a current student assigned to a mentor who has not been emailed about them: one email per mentor per sync, listing every such student.', 'wpcredits-program-manager' ),
 		'subject'      => sprintf(
 			/* translators: 1: the site's name, 2: a number of students, such as "3 students". */
 			__( '[%1$s] %2$s assigned to you', 'wpcredits-program-manager' ),

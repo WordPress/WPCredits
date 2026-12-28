@@ -745,7 +745,11 @@ final class WPCPM_Track_Definition {
 
 		foreach ( (array) $context['reserved_columns'] as $reserved ) {
 			if ( self::fold_column( (string) $reserved ) === $folded_column ) {
-				$errors[] = self::error( 'column_reserved', $column, __( 'This column belongs to the syncs. A question writing it would let a student change it.', 'wpcredits-program-manager' ) );
+				$sentence = self::site_mode()
+					? __( 'This column holds data the program keeps itself. A question writing it would let a student change it.', 'wpcredits-program-manager' )
+					: __( 'This column belongs to the syncs. A question writing it would let a student change it.', 'wpcredits-program-manager' );
+
+				$errors[] = self::error( 'column_reserved', $column, $sentence );
 				break;
 			}
 		}

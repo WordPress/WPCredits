@@ -414,6 +414,9 @@ if ( ! class_exists( 'WPCPM_Institution_Agreement' ) ) {
 		}
 		public static function rebuild( $record_id, array $airtable ) {
 			$GLOBALS['calls']['rebuild'][ $record_id ] = $airtable;
+			// A rebuild that answers nothing, as the real one does for a gate the site did not save and for a lock
+			// another request held (`$GLOBALS['rebuild_refused']` names the schools).
+			if ( in_array( $record_id, (array) ( $GLOBALS['rebuild_refused'] ?? array() ), true ) ) { return array(); }
 			$settled = in_array( $airtable['status'], self::AIRTABLE_SETTLED, true ) && ( 'On file' !== $airtable['status'] || '' !== $airtable['document'] );
 			$option  = array( 'v' => 1, 'settled' => $settled, 'airtable_status' => $airtable['status'], 'drive_url' => $airtable['document'], 'updated' => time() );
 			update_option( self::option_name( $record_id ), $option, false );
@@ -672,6 +675,9 @@ function wp_cache_delete( $key, $group = '' ) {
 	$GLOBALS['calls']['cache_delete'][] = $group . ':' . $key;
 	return true;
 }
+// The two lists WordPress asks before an option's own copy, which this suite keeps none of: the drop of an option reads them.
+function wp_cache_get( $key, $group = '' ) { return false; }
+function wp_cache_set( $key, $value, $group = '' ) { return true; }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/stubs/stamps.php';
@@ -1700,13 +1706,7 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
 $result = WPCPM_Institutions_Sync::start();
 ck( 'start() refuses an unconnected site', array( is_wp_error( $result ), WPCPM_Institutions_Sync::is_running() ), array( true, false ) );
 ck( 'and records why', array( '' !== get_option( WPCPM_Institutions_Sync::OPT_ERROR ) ), array( true ) );
-// 1.123.102, Part A, item 2: in site mode the run reads nothing from Airtable and still does not start without the connection
-// (a finding of 1.123.102, the behavior unchanged); the error says exactly that. With the setting off, the words are as before.
-ck( 'A2: with the setting off the refusal reads as before', $result->get_error_message(), 'Add an Airtable Personal Access Token and Base ID before syncing.' );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-$a2_result = WPCPM_Institutions_Sync::start();
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-ck( 'A2: in site mode start() still refuses an unconnected site, and says the institutions sync does not start until the old connection is set up', array( is_wp_error( $a2_result ), WPCPM_Institutions_Sync::is_running(), is_wp_error( $a2_result ) ? $a2_result->get_error_message() : '', get_option( WPCPM_Institutions_Sync::OPT_ERROR ) ), array( true, false, 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.', 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.' ) );
+ck( 'in the words that say what to add', $result->get_error_message(), 'Add an Airtable Personal Access Token and Base ID before syncing.' );
 
 /* ---- the progress payload ------------------------------------------------- */
 
@@ -2282,8 +2282,12 @@ $countries_before = serialize( get_option( WPCPM_Countries::OPT_NAME ) );
 $tests_before     = serialize( get_option( WPCPM_Test_Institutions::OPTION ) );
 $GLOBALS['calls'] = array();
 
-ck( 'the setting is what on_site() says', WPCPM_Institutions_Index::on_site(), true );
-ck( 'start() accepts a site-mode run', WPCPM_Institutions_Sync::start(), true );
+// And no connection is saved, in the whole of this section: a run that reads nothing from Airtable needs none.
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id']   = '';
+
+ck( 'the setting is what on_site() says, and Airtable is not connected', array( WPCPM_Institutions_Index::on_site(), WPCPM_Settings::is_connected() ), array( true, false ) );
+ck( 'start() accepts a site-mode run with no token and no base saved', array( WPCPM_Institutions_Sync::start(), WPCPM_Institutions_Sync::is_running(), get_option( WPCPM_Institutions_Sync::OPT_ERROR, '' ) ), array( true, true, '' ) );
 run_to_end();
 $site_report = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
 
@@ -2490,8 +2494,8 @@ $GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_REPORT ] = $p3_report;
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
 ck( 'p3_setting_off: with the setting off nothing is read and nothing is drawn', $p3_notice(), array( '', 0, 0 ) );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
-ck( 'p3_one_predicate: rebuild_slice() and the screen ask the one public predicate, and the screen draws it after the copy\'s notice, above the tabs',
-	array( 1 === preg_match( '/function rebuild_slice\(.*?self::is_behind\(/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php' ) ), 1 === preg_match( '/WPCPM_Institution_Copy::render_pending_notice\(\);\s*WPCPM_Institutions_Sync::render_behind_notice\(\);\s*WPCPM_Screen_Tabs::render\(/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php' ) ) ),
+ck( 'p3_one_predicate: rebuild_slice() and the screen ask the one public predicate, and the screen draws it above the tabs',
+	array( 1 === preg_match( '/function rebuild_slice\(.*?self::is_behind\(/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-sync.php' ) ), 1 === preg_match( '/render_not_connected\(\);\s*WPCPM_Institutions_Sync::render_behind_notice\(\);\s*WPCPM_Screen_Tabs::render\(/', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php' ) ) ),
 	array( true, true ) );
 WPCPM_Institutions_Index::patch( $p3_second, array( 'agreement' => $p3_second_block, 'stage' => $p3_second_stage ) );
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $p3_second ) ] = $p3_second_opt;
@@ -2549,8 +2553,10 @@ $GLOBALS['calls'] = array();
 WPCPM_Institutions_Sync::activate();
 ck( 'activate() in site mode schedules and reads no countries', array( isset( $GLOBALS['cron'][ WPCPM_Institutions_Sync::CRON_DAILY ] ), isset( $GLOBALS['calls']['countries_refresh'] ) ), array( true, false ) );
 
-// Off again: the sync reads Airtable again and rewrites the site's list, the new school with it.
+// Off again, and connected again: the sync reads Airtable again and rewrites the site's list, the new school with it.
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token']            = 'patTESTTOKEN';
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id']              = 'appIzQKfwTn5dyPVp';
 // O1 with the setting off: an option whose status is not the one read is rebuilt as today, nothing counted or said.
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::option_name( $o1_school ) ]['airtable_status'] = 'Some other status';
 $GLOBALS['calls'] = array();
@@ -2802,6 +2808,23 @@ run_to_end();
 ck( 'switch_guard_reads_list_clock: on, a run, off: the run in site mode moved the last run\'s time but not the list\'s, so the switch is refused as stale; a read of Airtable then makes it fresh',
 	array( $site_run_last, $site_run, move_answer() ),
 	array( true, array( 'wpcpm_move_stale', $move_stale ), true ) );
+
+// The outside review of the first fixes (ruling 3): a rebuild that answers nothing is not a school rebuilt. The run
+// asks for it, as for every school, and counts one fewer.
+reset_site( $seed );
+WPCPM_Institutions_Sync::start();
+run_to_end();
+$r3_all                     = (int) get_option( WPCPM_Institutions_Sync::OPT_REPORT )['stats']['rebuilt'];
+$r3_school                  = (string) array_key_first( $GLOBALS['calls']['rebuild'] );
+$GLOBALS['rebuild_refused'] = array( $r3_school );
+$GLOBALS['calls']           = array();
+WPCPM_Institutions_Sync::start();
+run_to_end();
+$GLOBALS['rebuild_refused'] = array();
+$r3_report                  = get_option( WPCPM_Institutions_Sync::OPT_REPORT );
+ck( 'Ruling 3: a rebuild that answers nothing is asked for and is not counted: the run counts one school fewer as rebuilt',
+	array( $r3_all > 1, array_key_exists( $r3_school, $GLOBALS['calls']['rebuild'] ?? array() ), count( $GLOBALS['calls']['rebuild'] ?? array() ), $r3_report['stats']['rebuilt'] ?? null ),
+	array( true, true, $r3_all, $r3_all - 1 ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

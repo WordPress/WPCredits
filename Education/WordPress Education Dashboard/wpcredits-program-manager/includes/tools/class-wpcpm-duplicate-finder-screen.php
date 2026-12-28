@@ -161,8 +161,8 @@ final class WPCPM_Duplicate_Finder_Screen {
 
 		// Once the site keeps the record the tool is retired: its sentence in place of the scan and the list, then the
 		// log of deletes as it is drawn today, its copies readable for their thirty days, when it holds anything; nothing
-		// else of the tool. It is also what a press of Scan now or Delete comes back to, so the outcome of that press,
-		// `retired`, is drawn here once and not again as a notice above it.
+		// else of the tool. A press of Scan now, Cancel or Delete comes back to the Tools screen then, which says its
+		// outcome (`render_unlisted_notice()`).
 		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
 			printf( '<p>%s</p>', esc_html( WPCPM_Duplicates_Scan::retired_sentence() ) );
 
@@ -385,6 +385,24 @@ final class WPCPM_Duplicate_Finder_Screen {
 	}
 
 	/**
+	 * The notice a press left, drawn on the Tools screen while the finder has no page of its own.
+	 *
+	 * The outcomes of a scan that point at the finder's page (its progress, its error) say the retired sentence there,
+	 * as a refused press does; every other outcome says what it says on the finder's own page.
+	 *
+	 * @param array $flash `status` and what it carries.
+	 */
+	public static function render_unlisted_notice( array $flash ) {
+		if ( isset( $flash['status'] ) && in_array( $flash['status'], array( 'retired', 'started', 'running', 'error' ), true ) ) {
+			printf( '<div class="notice notice-warning is-dismissible"><p>%s</p></div>', esc_html( WPCPM_Duplicates_Scan::retired_sentence() ) );
+
+			return;
+		}
+
+		self::render_notice( $flash );
+	}
+
+	/**
 	 * The notice a press left.
 	 *
 	 * @param array $flash `status` and what it carries.
@@ -432,7 +450,7 @@ final class WPCPM_Duplicate_Finder_Screen {
 				break;
 			case 'frozen':
 				// The freeze's line for a press that typed nothing, and '' once the freeze has been lifted before
-				// this drawing, when no notice is drawn. A `retired` outcome has no case: the retired page says it
+				// this drawing, when no notice is drawn. A `retired` outcome has no case: the Tools screen says it
 				// in site mode, and once the setting is off again it would say what no longer holds.
 				$type     = 'warning';
 				$sentence = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line() : '';

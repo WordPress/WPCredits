@@ -97,6 +97,27 @@ final class WPCPM_People_Keys {
 	}
 
 	/**
+	 * A new institution's record ID, made by the site: `recSite` and 10 random characters.
+	 *
+	 * The length and the first three letters are an Airtable record ID's on purpose: every test of an institution's ID
+	 * (`WPCPM_Mentors_Sync::is_record_id()`) goes on taking both kinds, the IDs the schools have today stay as they
+	 * are, and `Site` tells a reader where this one was made.
+	 *
+	 * Never the ID of an institution the site already lists: the callers take a row under the ID they are given for
+	 * their own, so an ID drawn twice would join a new school to another one. Drawn again until it is free.
+	 *
+	 * @return string
+	 * @throws Exception From `random_int()`, when the system has no source of randomness.
+	 */
+	public static function mint_institution(): string {
+		do {
+			$record_id = 'recSite' . substr( self::tail(), 0, 10 );
+		} while ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::has( $record_id ) );
+
+		return $record_id;
+	}
+
+	/**
 	 * Fourteen characters, each drawn from the 62 letters and digits.
 	 *
 	 * @return string

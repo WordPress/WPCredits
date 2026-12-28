@@ -85,7 +85,8 @@ class WPCPM_Admin {
 			array( $this, 'render_tools' )
 		);
 
-		foreach ( WPCPM_Tools::all() as $tool ) {
+		// The tools in sight: one that is not listed has no entry and no page (`WPCPM_Tool::listed()`).
+		foreach ( WPCPM_Tools::listed() as $tool ) {
 			add_submenu_page(
 				self::MENU_SLUG,
 				$tool->label(),
@@ -114,7 +115,16 @@ class WPCPM_Admin {
 	}
 
 	/**
-	 * The Tools screen: one card per tool.
+	 * The Tools screen's address.
+	 *
+	 * @return string
+	 */
+	public static function tools_url() {
+		return admin_url( 'admin.php?page=' . self::TOOLS_SLUG );
+	}
+
+	/**
+	 * The Tools screen: what a tool out of sight has to say, then one card per tool.
 	 */
 	public function render_tools() {
 		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
@@ -123,9 +133,17 @@ class WPCPM_Admin {
 
 		echo '<div class="wrap wpcpm-wrap">';
 		echo '<h1>' . esc_html__( 'Tools', 'wpcredits-program-manager' ) . '</h1>';
+
+		// A tool out of sight has no page, so what a press on a form of its own left is said here.
+		foreach ( WPCPM_Tools::all() as $tool ) {
+			if ( ! $tool->listed() ) {
+				$tool->render_unlisted_notice();
+			}
+		}
+
 		echo '<p class="wpcpm-lede">' . esc_html__( 'Parts of the program that can be switched on, run and configured on their own.', 'wpcredits-program-manager' ) . '</p>';
 
-		$tools = WPCPM_Tools::all();
+		$tools = WPCPM_Tools::listed();
 
 		if ( empty( $tools ) ) {
 			echo '<div class="wpcpm-card"><p>' . esc_html__( 'No tools are registered.', 'wpcredits-program-manager' ) . '</p></div>';

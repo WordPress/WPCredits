@@ -1141,6 +1141,10 @@ class WPCPM_Tracks {
 
 /** The institutions index, stood in: one school. */
 class WPCPM_Institutions_Index {
+	/** The institutions' record stays in Airtable here, so the client is open (`WPCPM_Airtable::is_closed()`). */
+	public static function on_site() {
+		return false;
+	}
 	public static function row( $record_id ) {
 		return 'recSCH00000000001' === $record_id ? array( 'name' => 'School A' ) : null;
 	}
@@ -1275,7 +1279,7 @@ if ( ! class_exists( 'WPCPM_People_Switch' ) ) {
 
 /** The private store, stood in: its files by path, and a file it is told to forget goes, or stays when planted to. */
 class WPCPM_Private_Files {
-	const EXTENSIONS = array( 'pdf' );
+	const EXTENSIONS = array( 'pdf', 'png', 'jpg', 'webp' );
 
 	public static $refuse = array();
 
@@ -1453,6 +1457,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-accounts.ph
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-assigned.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-files.php';
 // A mentor's notes and calls, called through their public methods and constants.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
@@ -1759,7 +1764,7 @@ foreach ( $reflection->getMethods( ReflectionMethod::IS_PUBLIC ) as $method ) {
 sort( $public );
 
 ck( 'the class is final', $reflection->isFinal(), true );
-ck( 'its public methods are init(), register_exporter(), export(), register_eraser(), erase(), is_erased(), erasing(), erased_rows() and retain(), and for the stores\' erase carries(), each static, and no other', $public, array( 'carries', 'erase', 'erased_rows', 'erasing', 'export', 'init', 'is_erased', 'register_eraser', 'register_exporter', 'retain' ) );
+ck( 'its public methods are init(), register_exporter(), export(), register_eraser(), erase(), is_erased(), erasing(), erased_rows(), account_erased() and retain(), and for the stores\' erase carries(), each static, and no other', $public, array( 'account_erased', 'carries', 'erase', 'erased_rows', 'erasing', 'export', 'init', 'is_erased', 'register_eraser', 'register_exporter', 'retain' ) );
 ck( 'retain() is callable from outside the class', is_callable( array( 'WPCPM_People_Privacy', 'retain' ) ), true );
 ck( 'ID, ACCESS_DAYS and SPAM_DAYS are public, with their values', array( WPCPM_People_Privacy::ID, WPCPM_People_Privacy::ACCESS_DAYS, WPCPM_People_Privacy::SPAM_DAYS ), array( 'wpcpm-people', 90, 30 ) );
 ck( 'the three are the only public constants', array_values( array_map( static function ( $constant ) { return $constant->getName(); }, array_filter( $reflection->getReflectionConstants(), static function ( $constant ) { return $constant->isPublic(); } ) ) ), array( 'ID', 'ACCESS_DAYS', 'SPAM_DAYS' ) );
@@ -3054,7 +3059,7 @@ sort( $naming );
 
 // The person notes' store since fix 6: `add()` reads a record's mark and whether it reads erased itself, past the
 // request's copy, behind the same `class_exists()` the others ask.
-ck( 'only the enrollments\' store, the mentors\' teller, the mentor card, the mentor records, the files\' sync, People Fill, the people import and the person notes call the privacy class directly outside its own file', $naming, array( 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-assigned.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people-move.php', 'includes/modules/class-wpcpm-person-notes.php' ) );
+ck( 'only the mail layer, the enrollments\' store, the mentors\' teller, the mentor card, the mentor records, the files\' sync, People Fill, the people import and the person notes call the privacy class directly outside its own file', $naming, array( 'includes/class-wpcpm-mail.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-assigned.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people-move.php', 'includes/modules/class-wpcpm-person-notes.php' ) );
 
 echo "\n=== The eraser: the people it starts from ===\n";
 
@@ -3830,6 +3835,11 @@ ck(
 
 wpcpm_test_restore( $GLOBALS['fixture_world'] );
 
+/** The quiet students' list, as far as the eraser touches it: whose row it was asked to drop. */
+class WPCPM_Student_Flags {
+	public static function forget_student( $user_id ) { $GLOBALS['quiet_forgotten'][] = (int) $user_id; }
+}
+
 /** is_erased() as a caller outside the class asks it, or what stands in the way. */
 function wpcpm_test_is_erased( array $record, $mentor = false ) {
 	return is_callable( array( 'WPCPM_People_Privacy', 'is_erased' ) ) ? WPCPM_People_Privacy::is_erased( $record, $mentor ) : 'not callable';
@@ -3999,6 +4009,62 @@ ck(
 	array( $half_mrec_was['name'], $half_mrec_was['email'], $half_mrec_marks, $half_mrec_again, $half_mrec_now['profile'], $half_mrec_now['answers'], wpcpm_test_where( 'HALF-MENTOR-ANSWER' ), wpcpm_test_marks( $half_mrec ) ),
 	array( 'Erased', 'half.mentor@example.org', array( wp_hash( 'half.mentor@example.org' ) ), $done_clean, '', array(), array(), array() )
 );
+
+// The account an erasure leaves behind, asked about before an email goes to it.
+wpcpm_test_eraser_world();
+wpcpm_test_user( 9101, 'both.records@example.org', 'Student R' );
+enroll( 'enrSITE0000ACCNT1', 9101, 'both.records@example.org', 'Student R Account' );
+mentor( 'mntSITE0000ACCNT2', 9101, 'both.records@example.org', 'Mentor R Account' );
+$acc_ask    = static function () { return array( WPCPM_People_Privacy::account_erased( 9101, 'student' ), WPCPM_People_Privacy::account_erased( 9101, 'mentor' ), WPCPM_People_Privacy::account_erased( 9101 ) ); };
+$acc_before = $acc_ask();
+$GLOBALS['quiet_forgotten'] = array();
+$acc_done   = wpcpm_test_erase_until_done( 'both.records@example.org' );
+$acc_after  = $acc_ask();
+WPCPM_People::$on = false;
+$acc_off    = $acc_ask();
+WPCPM_People::$on = true;
+enroll( 'enrSITE0000ACCNT3', 9101, 'both.records@example.org', 'Student R Again' );
+ck(
+	'account_erased(): no before the erasure, yes after it as a student, as a mentor and as either, no while the setting is off, and no as a student once they registered again',
+	array( $acc_before, end( $acc_done )['done'], $acc_after, $acc_off, $acc_ask(), WPCPM_People_Privacy::account_erased( 0 ), WPCPM_People_Privacy::account_erased( 987654 ) ),
+	array( array( false, false, false ), true, array( true, true, true ), array( false, false, false ), array( false, true, false ), false, false )
+);
+ck( 'and the erasure takes the account off the stored list of quiet students, which holds their name', array_values( array_unique( $GLOBALS['quiet_forgotten'] ) ), array( 9101 ) );
+
+// Asked in a long run, whose own copy of the lookup and of the posts is older than what another request wrote since.
+$acc_with_copies = static function ( callable $since ) {
+	$GLOBALS['qcache_on'] = true;
+	$GLOBALS['qcache']    = array();
+	WPCPM_Enrollments::by_person( 9201 );
+	WPCPM_Mentor_Records::for_user( 9201 );
+	$mine    = $GLOBALS['qcache'];
+	$changed = $GLOBALS['last_changed'];
+	$since();
+	$GLOBALS['qcache']       = $mine;
+	$GLOBALS['last_changed'] = $changed;
+	$said                    = array( WPCPM_People_Privacy::account_erased( 9201, 'student' ), WPCPM_People_Privacy::account_erased( 9201, 'mentor' ) );
+	$GLOBALS['qcache_on']    = false;
+	return $said;
+};
+$acc_erased_9201 = static function () {
+	wpcpm_test_eraser_world();
+	wpcpm_test_user( 9201, 'long.run@example.org', 'Student L' );
+	$made = array( enroll( 'enrSITE0000ACCNT4', 9201, 'long.run@example.org', 'Student L Account' ), mentor( 'mntSITE0000ACCNT5', 9201, 'long.run@example.org', 'Mentor L Account' ) );
+	wpcpm_test_erase_until_done( 'long.run@example.org' );
+	return $made;
+};
+$acc_erased_9201();
+$acc_same = $acc_with_copies( static function () {} );
+$acc_new  = $acc_with_copies( static function () { enroll( 'enrSITE0000ACCNT6', 9201, 'long.run@example.org', 'Student L Again' ); } );
+$acc_made = $acc_erased_9201();
+$acc_gone = $acc_with_copies( static function () use ( $acc_made ) {
+	foreach ( $acc_made as $acc_id ) {
+		$GLOBALS['post_copy'][ $acc_id ]          = clone $GLOBALS['posts'][ $acc_id ];
+		$GLOBALS['posts'][ $acc_id ]->post_author = '9202';
+	}
+} );
+ck( 'account_erased() reads the lookup itself afresh: a student who registered again in another request is written to, and an erased record that is another account\'s by now says nothing about this one', array( $acc_same, $acc_new, $acc_gone ), array( array( true, true ), array( false, true ), array( false, false ) ) );
+$GLOBALS['post_copy'] = array();
 
 // A person with no account, a WordPress.org username and a mentor record: the erasure stopped before each write of
 // either store's erase, then the same address erased again until a call is done with nothing retained. Stopped after
@@ -9839,6 +9905,32 @@ $exact = array_column( of_group( export_all( 'zdzblo@example.org' )['items'], $a
 
 ck( 'an application whose stored hash is one the database finds but is not the address\'s own hash is not the person\'s', $exact, array( $apps_all . '-901', $apps_all . '-902' ) );
 
+// The three events about the mentor's record, stored in the words of the old base, are said in the review queue's words.
+wpcpm_test_lists_world();
+$whats_of = static function ( $state ) use ( $hist_all ) {
+	$events = array();
+
+	foreach ( array( 'Airtable row written', 'Airtable row refused', 'Airtable row settled' ) as $event ) {
+		$events[] = array( 'event' => $event, 'at' => (int) strtotime( '2026-10-05 09:00:00 UTC' ), 'actor' => 0, 'note' => '' );
+	}
+
+	wpcpm_test_application( 905, 'active', array( 'name' => 'Źdźbło Łąkowe', 'email' => 'zdzblo@example.org' ), '2026-10-01 07:00:00', $events );
+	$GLOBALS['pmeta'][905][ WPCPM_Mentor_Application::META_AIRTABLE ] = array( array( 'state' => $state ) );
+
+	$whats = array();
+
+	foreach ( of_group( export_all( 'zdzblo@example.org' )['items'], $hist_all ) as $item ) {
+		if ( 0 === strpos( $item['item_id'], $hist_all . '-905-' ) ) {
+			$whats[] = lines( $item )[2];
+		}
+	}
+
+	return $whats;
+};
+
+ck( 'an event about the mentor\'s record is said in the review queue\'s words, never by the name it is stored under', $whats_of( 'found' ), array( 'What: wrote the mentor&#039;s record', 'What: the mentor&#039;s record could not be written', 'What: the mentor&#039;s record was linked by the mentors sync or by hand' ) );
+ck( 'and one settled because the account is gone says that', wpcpm_test_nth( $whats_of( 'gone' ), 2 ), 'What: the account is gone, so nothing more is written for it' );
+
 // An address nothing holds, and the export of one of the three others.
 $none = export_all( 'nobody.at.all@example.org' )['items'];
 
@@ -13336,5 +13428,136 @@ ck(
 	array()
 );
 
+// A screenshot in the private store is two files, the picture and its small copy, and both go; one another person's
+// enrollment also names stays, whole.
+$w = wpcpm_test_eraser_world();
+foreach ( array( 'own.png', 'own-small.png', 'shared.png', 'shared-small.png' ) as $pic_file ) {
+	$GLOBALS['private_files'][ '2026/' . $pic_file ] = 'BYTES';
+}
+$pic_entry = static function ( $name ) {
+	return array( 'airtable' => '', 'path' => "2026/{$name}.png", 'sha256' => str_repeat( 'a', 64 ), 'size' => 5, 'type' => 'image/png', 'name' => 'screenshot.png', 'small' => array( 'path' => "2026/{$name}-small.png", 'sha256' => str_repeat( 'b', 64 ), 'size' => 5 ) );
+};
+$pic_enr = enroll( 'enrSITE00000PICT1', 0, 'picture.owner@example.org', 'Student P', array( 'files' => array( 'Screenshot of the site' => array( $pic_entry( 'own' ) ), 'Second screenshot' => array( $pic_entry( 'shared' ) ) ), 'state' => 'enrolled' ) );
+$pic_oth = enroll( 'enrSITE00000PICT2', 0, 'picture.other@example.org', 'Student Q', array( 'files' => array( 'Screenshot of the site' => array( $pic_entry( 'shared' ) ) ), 'state' => 'enrolled' ) );
+WPCPM_People_Privacy::erase( 'picture.owner@example.org' );
+ck(
+	'an erased student\'s private screenshot goes with its small copy; one another enrollment names keeps both its files, and that enrollment is as it was',
+	array(
+		isset( $GLOBALS['private_files']['2026/own.png'] ),
+		isset( $GLOBALS['private_files']['2026/own-small.png'] ),
+		isset( $GLOBALS['private_files']['2026/shared.png'] ),
+		isset( $GLOBALS['private_files']['2026/shared-small.png'] ),
+		WPCPM_Enrollments::get( $pic_enr )['email'],
+		WPCPM_Enrollments::get( $pic_oth )['files'],
+	),
+	array( false, false, true, true, '', array( 'Screenshot of the site' => array( $pic_entry( 'shared' ) ) ) )
+);
+
+// The saved comparison deleted 30 days after the switch (owner, 16 Dec 2026): its option gone, the switch's record holding
+// the deletion and the counts. The export and the erasure work as with no comparison, every warning an error. The
+// deletion's class is loaded when it is there, so `save()` asks it, as on the site.
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
+}
+wpcpm_test_user( 1201, 'retention.student@example.org', 'Invented Retention Student' );
+enroll( 'enrRETENTION00001', 1201, 'retention.student@example.org', 'Invented Retention Student', array( 'airtable' => array( 'students' => 'recRETENTION00001', 'reports' => '', 'feedback' => '' ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_parity'] );
+$ret_steps = array();
+foreach ( range( 1, 8 ) as $ret_n ) {
+	$ret_steps[ $ret_n ] = array( 'at' => time() - 31 * DAY_IN_SECONDS + $ret_n * 60, 'by' => 199, 'facts' => array() );
+}
+$ret_steps['parity']                          = array( 'deleted' => time() - DAY_IN_SECONDS, 'built' => time() - 40 * DAY_IN_SECONDS, 'counts' => array( 'persons' => 3 ) );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $ret_steps;
+$ret_export                                   = wpcpm_fix11_strict( static function () { return WPCPM_People_Privacy::export( 'retention.student@example.org' ); } );
+$ret_erase                                    = wpcpm_fix11_strict( static function () { return WPCPM_People_Privacy::erase( 'retention.student@example.org' ); } );
+ck(
+	'item 5: the comparison deleted after the switch, the export works with no warning: the person\'s record, and no part of a comparison',
+	array( is_array( $ret_export ) ? of_group( $ret_export['data'], 'wpcpm-people-parity' ) : $ret_export, is_array( $ret_export ) && array() !== $ret_export['data'] ),
+	array( array(), true )
+);
+ck(
+	'item 5: and the erasure works with no warning, says nothing of a comparison, and puts none back; the switch\'s record as it was',
+	array( is_array( $ret_erase ) ? array_values( preg_grep( '/comparison/i', (array) $ret_erase['messages'] ) ) : $ret_erase, is_array( $ret_erase ) ? $ret_erase['items_removed'] : null, array_key_exists( 'wpcpm_people_parity', $GLOBALS['opts'] ), $GLOBALS['opts']['wpcpm_people_switch_steps'] ?? null ),
+	array( array(), true, false, $ret_steps )
+);
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'] );
+
+// Fix 4 of the look: the window between the deletion's two writes. The switch's record holds the deletion and the
+// comparison is still stored (a deletion run killed between its counts and its delete, or a delete refused). The export
+// lists nothing from it; the erasure deletes it whole under its locks and counts it erased, so it goes on to the
+// person's other data. Invented people only.
+/** A comparison naming the person in a good to know row, saved as a fill saves one, built at the time given. */
+function wpcpm_fix4_comparison( $email, $key, $built ) {
+	return WPCPM_People_Parity::save( array( 'built' => $built, 'parts' => array( 'students' => array( 'compared' => $built, 'started' => $built, 'problems' => array( array( 'case' => 'same_person', 'blocks' => false, 'who' => $email, 'records' => array( $key ), 'note' => 'Two accounts look like one person.' ) ), 'rows' => array(), 'answers' => array(), 'counts' => array(), 'flags' => array() ) ) ) );
+}
+/** The switch's record of a site that switched 31 days ago, its deletion recorded with the built time given. */
+function wpcpm_fix4_record( $built ) {
+	$steps = array();
+	foreach ( range( 1, 8 ) as $n ) {
+		$steps[ $n ] = array( 'at' => time() - 31 * DAY_IN_SECONDS + $n * 60, 'by' => 199, 'facts' => array() );
+	}
+	$steps['parity'] = array( 'deleted' => time() - 60, 'built' => $built, 'counts' => array( 'persons' => 1 ) );
+	return $steps;
+}
+WPCPM_People::$on = true;
+$f4_built         = time() - 40 * DAY_IN_SECONDS;
+wpcpm_test_user( 1401, 'fix4.window@example.org', 'Invented Fix Four Window' );
+$f4_id = enroll( 'enrFIXFOURWINDOW1', 1401, 'fix4.window@example.org', 'Invented Fix Four Window', array( 'airtable' => array( 'students' => 'recFIXFOURWINDOW1', 'reports' => '', 'feedback' => '' ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'], $GLOBALS['opts']['wpcpm_people_parity'] );
+$f4_saved                                     = wpcpm_fix4_comparison( 'fix4.window@example.org', 'enrFIXFOURWINDOW1', $f4_built );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = wpcpm_fix4_record( $f4_built );
+$f4_busy_token                                = WPCPM_Lock::take( 'wpcpm_people_fill', 120 );
+$f4_busy                                      = WPCPM_People_Privacy::erase( 'fix4.window@example.org' );
+WPCPM_Lock::release( 'wpcpm_people_fill', $f4_busy_token );
+ck(
+	'fix 4: in the window, with the fill\'s lock held, the erasure deletes nothing: the comparison waits for both locks, and the person is kept for a retry',
+	array( $f4_busy['items_retained'], in_array( 'The saved comparison is being changed. Run the erasure again.', (array) $f4_busy['messages'], true ), array_key_exists( 'wpcpm_people_parity', $GLOBALS['opts'] ), WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( $f4_id ) ) ),
+	array( true, true, true, false )
+);
+$f4_export                                    = wpcpm_fix11_strict( static function () { return WPCPM_People_Privacy::export( 'fix4.window@example.org' ); } );
+$f4_erase                                     = wpcpm_fix11_strict( static function () { return WPCPM_People_Privacy::erase( 'fix4.window@example.org' ); } );
+ck(
+	'fix 4: in the window, the export lists what the comparison still stores for the person, with no warning: it is on the site until the erasure or the next daily run deletes it',
+	array( $f4_saved, is_array( $f4_export ) ? count( of_group( $f4_export['data'], 'wpcpm-people-parity' ) ) > 0 : $f4_export ),
+	array( true, true )
+);
+ck(
+	'fix 4: and with both locks free the erasure deletes the comparison whole, counts it erased and goes on to the person\'s other data; no lock left held',
+	array( is_array( $f4_erase ) ? array( $f4_erase['items_removed'], $f4_erase['items_retained'], array_values( preg_grep( '/comparison/i', (array) $f4_erase['messages'] ) ) ) : $f4_erase, array_key_exists( 'wpcpm_people_parity', $GLOBALS['opts'] ), WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( $f4_id ) ), WPCPM_Lock::until( 'wpcpm_people_switch' ), WPCPM_Lock::until( 'wpcpm_people_fill' ), $GLOBALS['opts']['wpcpm_people_switch_steps'] === wpcpm_fix4_record( $f4_built ) ),
+	array( array( true, false, array() ), false, true, 0, 0, true )
+);
+
+// The delete refused in the window: the erasure keeps the person and says so, and the comparison is still there.
+wpcpm_test_user( 1402, 'fix4.refused@example.org', 'Invented Fix Four Refused' );
+$f4_refused_id = enroll( 'enrFIXFOURREFUSE1', 1402, 'fix4.refused@example.org', 'Invented Fix Four Refused', array( 'airtable' => array( 'students' => 'recFIXFOURREFUSE1', 'reports' => '', 'feedback' => '' ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'], $GLOBALS['opts']['wpcpm_people_parity'] );
+wpcpm_fix4_comparison( 'fix4.refused@example.org', 'enrFIXFOURREFUSE1', $f4_built );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = wpcpm_fix4_record( $f4_built );
+$GLOBALS['refuse_calls']                      = array( 'delete_option wpcpm_people_parity' );
+$f4_refused                                   = WPCPM_People_Privacy::erase( 'fix4.refused@example.org' );
+$GLOBALS['refuse_calls']                      = array();
+ck(
+	'fix 4: the comparison\'s delete refused: the person is kept for a retry, the erasure says so, the comparison is still there, and both locks are let go',
+	array( $f4_refused['items_retained'], in_array( 'The saved comparison could not be erased. Run the erasure again.', (array) $f4_refused['messages'], true ), array_key_exists( 'wpcpm_people_parity', $GLOBALS['opts'] ), WPCPM_People_Privacy::is_erased( WPCPM_Enrollments::get( $f4_refused_id ) ), WPCPM_Lock::until( 'wpcpm_people_switch' ), WPCPM_Lock::until( 'wpcpm_people_fill' ) ),
+	array( true, true, true, false, 0, 0 )
+);
+
+// A comparison saved again after the deletion, with the setting off (fix 3): it is not the one whose deletion is
+// recorded, so the export lists it and the erasure blanks the person in it as before.
+WPCPM_People::$on = false;
+wpcpm_test_user( 1403, 'fix4.again@example.org', 'Invented Fix Four Again' );
+enroll( 'enrFIXFOURAGAIN01', 1403, 'fix4.again@example.org', 'Invented Fix Four Again', array( 'airtable' => array( 'students' => 'recFIXFOURAGAIN01', 'reports' => '', 'feedback' => '' ) ) );
+unset( $GLOBALS['opts']['wpcpm_people_parity'] );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = wpcpm_fix4_record( $f4_built );
+$f4_again_saved                               = wpcpm_fix4_comparison( 'fix4.again@example.org', 'enrFIXFOURAGAIN01', time() - DAY_IN_SECONDS );
+$f4_again_export                              = WPCPM_People_Privacy::export( 'fix4.again@example.org' );
+$f4_again_erase                               = WPCPM_People_Privacy::erase( 'fix4.again@example.org' );
+ck(
+	'fix 4: a comparison saved again with the setting off after the deletion: the export lists the person in it, the erasure blanks them in it and keeps the rest',
+	array( $f4_again_saved, array() !== of_group( $f4_again_export['data'], 'wpcpm-people-parity' ), $f4_again_erase['items_retained'], false !== strpos( (string) json_encode( $GLOBALS['opts']['wpcpm_people_parity'] ?? null ), 'fix4.again@example.org' ), array_key_exists( 'wpcpm_people_parity', $GLOBALS['opts'] ) ),
+	array( true, true, false, false, true )
+);
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'], $GLOBALS['opts']['wpcpm_people_parity'] );
+WPCPM_People::$on = true;
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

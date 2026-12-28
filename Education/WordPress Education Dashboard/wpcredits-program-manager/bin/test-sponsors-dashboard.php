@@ -255,14 +255,66 @@ function get_user_by( $field, $value ) {
 function wp_login_url( $to = '' ) { return 'https://example.test/wp-login.php?redirect_to=' . rawurlencode( $to ); }
 function home_url( $p = '/' ) { return 'https://example.test' . $p; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
-// The array form too, as core takes it, for the report's printed document and PDF links, which
-// the Reports card draws (1.115.0); the key and value form every other caller uses is unchanged.
-function add_query_arg( $k, $v = '', $u = '' ) {
-	if ( is_array( $k ) ) {
-		$u = (string) $v;
-		return $u . ( false === strpos( $u, '?' ) ? '?' : '&' ) . http_build_query( $k );
+// `add_query_arg()` as WordPress builds it: one key and value or an array of them, set on the
+// URL's query (a key already there is replaced), the fragment kept at the end. Like WordPress it
+// re-encodes the query already in the URL (`urlencode_deep()`) and puts the new keys and values in
+// exactly as given, never encoded: a caller that does not encode them gets a broken address.
+function add_query_arg( ...$a ) {
+	if ( is_array( $a[0] ) ) {
+		$set = $a[0];
+		$url = isset( $a[1] ) ? (string) $a[1] : '';
+	} else {
+		$set = array( $a[0] => $a[1] );
+		$url = isset( $a[2] ) ? (string) $a[2] : '';
 	}
-	return $u . ( false === strpos( $u, '?' ) ? '?' : '&' ) . $k . '=' . $v;
+
+	$frag = '';
+	if ( false !== ( $h = strpos( $url, '#' ) ) ) {
+		$frag = substr( $url, $h );
+		$url  = substr( $url, 0, $h );
+	}
+
+	$query = array();
+	if ( false !== ( $q = strpos( $url, '?' ) ) ) {
+		parse_str( substr( $url, $q + 1 ), $query );
+		$query = wpcpm_test_urlencode_deep( $query );
+		$url   = substr( $url, 0, $q );
+	}
+
+	foreach ( $set as $k => $v ) {
+		if ( false === $v ) {
+			unset( $query[ $k ] );
+		} else {
+			$query[ $k ] = $v;
+		}
+	}
+
+	$pairs = wpcpm_test_build_query( $query );
+
+	// As core does after build_query(): an empty value loses its equals sign (`?flag`, `?new`).
+	$ret = preg_replace( '#=(&|$)#', '$1', implode( '&', $pairs ) );
+
+	return $url . ( '' === $ret ? '' : '?' . $ret ) . $frag;
+}
+// WordPress's `urlencode_deep()`: an array value already in the URL is encoded all the way down.
+function wpcpm_test_urlencode_deep( $v ) {
+	return is_array( $v ) ? array_map( 'wpcpm_test_urlencode_deep', $v ) : urlencode( (string) $v );
+}
+// WordPress's `build_query()` with nothing encoded: an array value becomes `name[key]=value` pairs, a null value is left out.
+function wpcpm_test_build_query( array $query, string $prefix = '' ): array {
+	$pairs = array();
+	foreach ( $query as $k => $v ) {
+		$name = '' === $prefix ? (string) $k : $prefix . '[' . $k . ']';
+		if ( null === $v ) {
+			continue; // core's _http_build_query() leaves a null value out.
+		}
+		if ( is_array( $v ) ) {
+			$pairs = array_merge( $pairs, wpcpm_test_build_query( $v, $name ) );
+		} else {
+			$pairs[] = $name . '=' . $v;
+		}
+	}
+	return $pairs;
 }
 function wp_nonce_url( $url, $action = -1 ) { return $url . '&_wpnonce=' . rawurlencode( (string) $action ); }
 function selected( $a, $b, $echo = true ) {
@@ -2706,6 +2758,85 @@ ck( 'the Sponsor Dashboard opens its frame for sponsors: its page\'s menu, the g
 	),
 	array( 'sponsor', 'sponsor', 'sponsor' ) );
 $GLOBALS['ask_url'] = '';
+
+// Hardening of keep_sponsor() and card_url(): mirror the Institution Dashboard's builders.
+// Well-formed sponsor keys and plain anchor items give the same address as before; malformed
+// records (ampersands, spaces, #, injected query arguments, non-ASCII) are never added, and a
+// hostile anchor item keeps only [A-Za-z0-9_-] or falls back to the card's own anchor.
+$guide_url = 'https://example.test/sponsor-guide/';
+ck( 'keep_sponsor() adds a well-formed record ID or site key (trimmed) and leaves empty URL or record alone', array(
+	$D::keep_sponsor( $guide_url, $A ),
+	$D::keep_sponsor( $guide_url, ' ' . $A . "\n" ),
+	$D::keep_sponsor( $guide_url, 'spoSITEMADE000001' ),
+	$D::keep_sponsor( $guide_url, '' ),
+	$D::keep_sponsor( '', $A ),
+), array(
+	$guide_url . '?wpcpm_sponsor_view=' . $A,
+	$guide_url . '?wpcpm_sponsor_view=' . $A,
+	$guide_url . '?wpcpm_sponsor_view=spoSITEMADE000001',
+	$guide_url,
+	'',
+) );
+$kept_query = array();
+$kept_url   = $D::keep_sponsor( $guide_url . '?wpcpm_note=Smith%20%26%20Sons%20Example#top', $A );
+parse_str( (string) parse_url( $kept_url, PHP_URL_QUERY ), $kept_query );
+ck( 'keep_sponsor() preserves existing query values and fragment when adding a valid key', array(
+	$kept_query,
+	(string) parse_url( $kept_url, PHP_URL_FRAGMENT ),
+), array(
+	array( 'wpcpm_note' => 'Smith & Sons Example', 'wpcpm_sponsor_view' => $A ),
+	'top',
+) );
+$hostile_records = array(
+	'an ampersand and a space'    => 'Smith & Sons Example',
+	'a hash'                      => 'Example #2',
+	'an injected second argument' => 'rec&evil=1',
+	'a non-ASCII value'           => 'Zażółć Example',
+	'a non-scalar value'          => array( $A ),
+);
+foreach ( $hostile_records as $what => $bad_record ) {
+	ck( "keep_sponsor() drops a record with $what", $D::keep_sponsor( $guide_url, $bad_record ), $guide_url );
+	ck( "view_url() drops a record with $what", $D::view_url( 'offers', $bad_record ), $page . '?wpcpm_view=offers' );
+}
+// The add_query_arg() stand-in itself, so the link checks above and below test what WordPress would build (Codex rvlb1):
+// a key already in the address is replaced, the fragment stays at the end, an array value already there survives, a
+// new value goes in exactly as given, an empty value loses its equals sign and a null value is left out (Codex rvlb2).
+ck( 'the add_query_arg() stand-in replaces a key, keeps the fragment last and an array value whole, and encodes nothing new', array(
+	add_query_arg( 'new', 'recEXAMPLE0000001', 'https://example.test/?new=old#top' ),
+	add_query_arg( array( 'new' => 'recEXAMPLE0000001' ), 'https://example.test/?new=old#top' ),
+	add_query_arg( 'new', 'recEXAMPLE0000001', 'https://example.test/?tags%5B%5D=a%20b#top' ),
+	add_query_arg( 'new', 'a b&c', 'https://example.test/' ),
+	add_query_arg( array( 'gone' => false ), 'https://example.test/?gone=1&kept=2' ),
+	add_query_arg( 'new', '', 'https://example.test/' ),
+	add_query_arg( array( 'empty' => '', 'null' => null, 'bool' => true ), 'https://example.test/' ),
+	add_query_arg( 'new', 'x', 'https://example.test/?flag#top' ),
+), array(
+	'https://example.test/?new=recEXAMPLE0000001#top',
+	'https://example.test/?new=recEXAMPLE0000001#top',
+	'https://example.test/?tags[0]=a+b&new=recEXAMPLE0000001#top',
+	'https://example.test/?new=a b&c',
+	'https://example.test/?kept=2',
+	'https://example.test/?new',
+	'https://example.test/?empty&bool=1',
+	'https://example.test/?flag&new=x#top',
+) );
+ck( 'card_url() keeps a plain item anchor (including underscores) and strips hostile characters from an anchor item', array(
+	$D::card_url( 'offers', $A, 'wpcpm-offer-12' ),
+	$D::card_url( 'offers', $A, 'wpcpm-offer_12' ),
+	$D::card_url( 'offers', $A, '"><script>' ),
+	$D::card_url( 'offers', $A, 'a b#c' ),
+	$D::card_url( 'offers', $A, '"><script>alert(1)</script>#x y' ),
+	$D::card_url( 'offers', $A, '"#<>& ' ),
+	$D::card_url( 'offers', 'rec&evil=1', 'wpcpm-offer-12' ),
+), array(
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#wpcpm-offer-12',
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#wpcpm-offer_12',
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#script',
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#abc',
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#scriptalert1scriptxy',
+	$page . '?wpcpm_view=offers&wpcpm_sponsor_view=' . $A . '#wpcpm-sponsor-offers',
+	$page . '?wpcpm_view=offers#wpcpm-offer-12',
+) );
 
 // Counted by ck() itself: a literal here read 45 while the file carried 49 (1.93.2), and a count
 // nobody maintains is a count nobody should trust.

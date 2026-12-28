@@ -119,6 +119,7 @@ The school is not emailed.
 1. On **Overview**, press **Review** on **Requests from institutions**.
 2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The school is emailed.
 3. For any other request, do what it asks, then press **Mark as handled**. The school is not emailed, so write to it yourself.
+4. A school's import is one row, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
 
 ### Correct a school's details and its tracks
 

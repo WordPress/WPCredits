@@ -215,9 +215,15 @@ class WPCPM_Mentor_Provision {
 
 		update_option( self::OPT_UNCONFIRMED, $waiting, false );
 
+		// Needs confirming is on the Mentors screen's Sync tab, which the screen has only while Airtable keeps the
+		// mentors' record. Once the site does, the one caller left is the activation of an application, which looks the
+		// account up itself before this step, so a second try finds the account and links it.
 		$report['notices'][] = sprintf(
-			/* translators: 1: the account's display name, 2: the mentor's WordPress.org username. */
-			__( '%1$s has the login of a mentor\'s WordPress.org username (%2$s) and nothing else. Nothing was linked: confirm it under Needs confirming on the Sync tab if it is the mentor\'s account.', 'wpcredits-program-manager' ),
+			class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				/* translators: 1: the account's display name, 2: the mentor's WordPress.org username. */
+				? __( '%1$s has the login of a mentor\'s WordPress.org username (%2$s) and nothing else. Nothing was linked. Try again if it is the mentor\'s account.', 'wpcredits-program-manager' )
+				/* translators: 1: the account's display name, 2: the mentor's WordPress.org username. */
+				: __( '%1$s has the login of a mentor\'s WordPress.org username (%2$s) and nothing else. Nothing was linked: confirm it under Needs confirming on the Sync tab if it is the mentor\'s account.', 'wpcredits-program-manager' ),
 			'' !== (string) $user->display_name ? $user->display_name : $user->user_login,
 			$login
 		);

@@ -243,7 +243,7 @@ final class WPCPM_Enrollment_Emails {
 		$post_id = WPCPM_Enrollments::find_by_key( trim( (string) $key ) );
 		$record  = self::fresh( $post_id );
 
-		if ( null === $record || $record['removed'] ) {
+		if ( ! self::may_write_about( $record ) ) {
 			return false;
 		}
 
@@ -257,7 +257,7 @@ final class WPCPM_Enrollment_Emails {
 			static function () use ( $post_id, $lock, $forced ) {
 				$now = self::fresh( $post_id );
 
-				if ( null === $now || $now['removed'] ) {
+				if ( ! self::may_write_about( $now ) ) {
 					return false;
 				}
 
@@ -342,7 +342,7 @@ final class WPCPM_Enrollment_Emails {
 		$post_id = WPCPM_Enrollments::find_by_key( trim( (string) $key ) );
 		$record  = self::fresh( $post_id );
 
-		if ( null === $record || $record['removed'] ) {
+		if ( ! self::may_write_about( $record ) ) {
 			return false;
 		}
 
@@ -355,7 +355,7 @@ final class WPCPM_Enrollment_Emails {
 			static function () use ( $post_id, $lock ) {
 				$current = self::fresh( $post_id );
 
-				if ( null === $current || $current['removed'] ) {
+				if ( ! self::may_write_about( $current ) ) {
 					return false;
 				}
 
@@ -628,7 +628,7 @@ final class WPCPM_Enrollment_Emails {
 		$post_id = WPCPM_Enrollments::find_by_key( trim( (string) $key ) );
 		$record  = self::fresh( $post_id );
 
-		if ( null === $record || $record['removed'] ) {
+		if ( ! self::may_write_about( $record ) ) {
 			return false;
 		}
 
@@ -641,7 +641,7 @@ final class WPCPM_Enrollment_Emails {
 			static function () use ( $post_id, $lock, $certificate, $moved ) {
 				$current = self::fresh( $post_id );
 
-				if ( null === $current || $current['removed'] ) {
+				if ( ! self::may_write_about( $current ) ) {
 					return false;
 				}
 
@@ -822,7 +822,7 @@ final class WPCPM_Enrollment_Emails {
 		}
 
 		$mentor_key = trim( (string) $enrollment['mentor'] );
-		$mentor     = '' !== $recipients['mentor'] && WPCPM_People_Keys::is_mentor_key( $mentor_key ) ? WPCPM_People::mentor( $mentor_key, WPCPM_People::SOURCE_RECORD ) : null;
+		$mentor     = '' !== $recipients['mentor'] ? self::mentor_of( $mentor_key ) : null;
 
 		return array(
 			'first_name'       => self::first_name( $enrollment ),
@@ -950,23 +950,34 @@ final class WPCPM_Enrollment_Emails {
 	}
 
 	/**
-	 * The names of the enrollments a list holds, read together and only for them.
+	 * The names of the enrollments a list holds, read together and only for them. An erased enrollment has none here:
+	 * no email is owed to its student, so no list asks an Administrator to send one.
 	 *
 	 * @param int[] $ids Post IDs.
-	 * @return array<int,string> Post ID => the student's name as the enrollment holds it.
+	 * @return array<int,string> Post ID => the student's name as the enrollment holds it, in the order given.
 	 */
 	private static function names_of( array $ids ): array {
-		$out = array();
+		$meta = self::meta_of( $ids, array( WPCPM_Enrollments::META_NAME, WPCPM_Enrollments::META_EMAIL, WPCPM_Enrollments::META_USERNAME ) );
+		$out  = array();
 
-		foreach ( self::meta_of( $ids, array( WPCPM_Enrollments::META_NAME ) ) as $post_id => $have ) {
-			$out[ $post_id ] = (string) ( $have[ WPCPM_Enrollments::META_NAME ] ?? '' );
+		foreach ( $ids as $post_id ) {
+			$have = array(
+				'name'     => (string) ( $meta[ $post_id ][ WPCPM_Enrollments::META_NAME ] ?? '' ),
+				'email'    => (string) ( $meta[ $post_id ][ WPCPM_Enrollments::META_EMAIL ] ?? '' ),
+				'username' => (string) ( $meta[ $post_id ][ WPCPM_Enrollments::META_USERNAME ] ?? '' ),
+			);
+
+			if ( ! WPCPM_Enrollments::is_erased( $have ) ) {
+				$out[ $post_id ] = $have['name'];
+			}
 		}
 
 		return $out;
 	}
 
 	/**
-	 * Welcomes from before the move whose owed stamp is still held.
+	 * Welcomes from before the move whose owed stamp is still held, for the students the card can send one to: the
+	 * Enrolled. A paused student, or one pending graduation, is listed again if they come back to Enrolled.
 	 *
 	 * @return array<string,array<string,string>> Enrollment key => `name`, in post order.
 	 */
@@ -975,11 +986,7 @@ final class WPCPM_Enrollment_Emails {
 			return array();
 		}
 
-		$states = array(
-			WPCPM_Enrollment_States::ENROLLED,
-			WPCPM_Enrollment_States::PAUSED,
-			WPCPM_Enrollment_States::PENDING,
-		);
+		$states = array( WPCPM_Enrollment_States::ENROLLED );
 		$found  = array();
 
 		foreach ( self::candidates( $states ) as $record ) {
@@ -993,8 +1000,8 @@ final class WPCPM_Enrollment_Emails {
 		$names = self::names_of( array_keys( $found ) );
 		$out   = array();
 
-		foreach ( $found as $post_id => $key ) {
-			$out[ $key ] = array( 'name' => $names[ $post_id ] ?? '' );
+		foreach ( $names as $post_id => $name ) {
+			$out[ $found[ $post_id ] ] = array( 'name' => $name );
 		}
 
 		return $out;
@@ -1033,10 +1040,10 @@ final class WPCPM_Enrollment_Emails {
 		$names = self::names_of( array_keys( $found ) );
 		$out   = array();
 
-		foreach ( $found as $post_id => $listed ) {
-			$out[ $listed[0] ] = array(
-				'name'  => $names[ $post_id ] ?? '',
-				'email' => $listed[1],
+		foreach ( $names as $post_id => $name ) {
+			$out[ $found[ $post_id ][0] ] = array(
+				'name'  => $name,
+				'email' => $found[ $post_id ][1],
 			);
 		}
 
@@ -1056,6 +1063,18 @@ final class WPCPM_Enrollment_Emails {
 		}
 
 		return $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
+	}
+
+	/**
+	 * Whether an enrollment may be written about: one that is there, and whose student was not erased. An erased
+	 * student's account may still hold the address, so a missing address on the enrollment alone does not stop an
+	 * email.
+	 *
+	 * @param array|null $enrollment Enrollment record.
+	 * @return bool
+	 */
+	private static function may_write_about( ?array $enrollment ): bool {
+		return null !== $enrollment && ! $enrollment['removed'] && ! WPCPM_Enrollments::is_erased( $enrollment );
 	}
 
 	/**
@@ -1085,8 +1104,7 @@ final class WPCPM_Enrollment_Emails {
 			}
 		}
 
-		$mentor_key = trim( (string) $enrollment['mentor'] );
-		$mentor     = WPCPM_People_Keys::is_mentor_key( $mentor_key ) ? WPCPM_People::mentor( $mentor_key, WPCPM_People::SOURCE_RECORD ) : null;
+		$mentor = self::mentor_of( trim( (string) $enrollment['mentor'] ) );
 
 		return array(
 			'first_name'       => is_array( $names ) && isset( $names[0] ) ? $names[0] : '',
@@ -1140,7 +1158,8 @@ final class WPCPM_Enrollment_Emails {
 	 * The student receives welcomes, leaving notices and certificates; Administrators receive registrations.
 	 *
 	 * Leaving notices copy the school's contact address and tutor; certificates copy the mentor. The school and
-	 * mentor are listed apart so an email names only those it copies.
+	 * mentor are listed apart so an email names only those it copies. Nobody is written to about an erased student, and
+	 * an erased mentor is not copied.
 	 *
 	 * @param string $id         Template ID.
 	 * @param array  $enrollment Enrollment record.
@@ -1163,6 +1182,11 @@ final class WPCPM_Enrollment_Emails {
 		);
 
 		$is_track_welcome = 0 === strpos( $id, self::WELCOME . '-' ) && strlen( $id ) > strlen( self::WELCOME . '-' );
+
+		// Nobody is written to about an erased student, Administrators included.
+		if ( WPCPM_Enrollments::is_erased( $enrollment ) ) {
+			return $out;
+		}
 
 		if ( self::REGISTERED === $id ) {
 			$institution   = trim( (string) ( $enrollment['institution'] ?? '' ) );
@@ -1209,9 +1233,8 @@ final class WPCPM_Enrollment_Emails {
 				$out['cc'][] = $tutor;
 			}
 		} elseif ( self::CERTIFICATE === $id ) {
-			$mentor_key = trim( (string) ( $enrollment['mentor'] ?? '' ) );
-			$mentor     = WPCPM_People_Keys::is_mentor_key( $mentor_key ) ? WPCPM_People::mentor( $mentor_key, WPCPM_People::SOURCE_RECORD ) : null;
-			$address    = is_array( $mentor ) ? self::address( $mentor['email'] ?? '' ) : '';
+			$mentor  = self::mentor_of( trim( (string) ( $enrollment['mentor'] ?? '' ) ) );
+			$address = is_array( $mentor ) ? self::address( $mentor['email'] ?? '' ) : '';
 
 			if ( '' === $address && is_array( $mentor ) ) {
 				$account = ! empty( $mentor['user_id'] ) ? get_userdata( (int) $mentor['user_id'] ) : false;
@@ -1225,6 +1248,19 @@ final class WPCPM_Enrollment_Emails {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The mentor an email may name and write to: none for a mentor erased at their own request, whose account may
+	 * still hold the address their record no longer does.
+	 *
+	 * @param string $mentor_key A mentor key.
+	 * @return array|null The mentor's row.
+	 */
+	private static function mentor_of( string $mentor_key ): ?array {
+		$mentor = WPCPM_People_Keys::is_mentor_key( $mentor_key ) ? WPCPM_People::mentor( $mentor_key, WPCPM_People::SOURCE_RECORD ) : null;
+
+		return null === $mentor || WPCPM_Mentor_Records::is_erased( $mentor ) ? null : $mentor;
 	}
 
 	/**

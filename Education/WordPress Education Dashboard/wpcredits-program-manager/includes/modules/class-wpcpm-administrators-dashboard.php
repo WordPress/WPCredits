@@ -448,7 +448,9 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
-	 * A view's address: the page's own, with `?wpcpm_view=` for any view but the Overview.
+	 * A view's address: the page's own, with `?wpcpm_view=` for any view but the Overview. Each argument's name
+	 * and value is encoded here, because `add_query_arg()` puts new ones in as given. The returned address is
+	 * not escaped: a caller uses `esc_url()` in markup and `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $view `overview`, `watch`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`.
 	 * @return string '' while the page has no address.
@@ -464,7 +466,7 @@ final class WPCPM_Administrators_Dashboard {
 			return $page;
 		}
 
-		return add_query_arg( self::VIEW_ARG, sanitize_key( (string) $view ), $page );
+		return (string) add_query_arg( rawurlencode( self::VIEW_ARG ), rawurlencode( sanitize_key( (string) $view ) ), $page );
 	}
 
 	/**
@@ -485,7 +487,9 @@ final class WPCPM_Administrators_Dashboard {
 
 	/**
 	 * A link to a card, at the view that draws it (1.123.71): the mails, the wp-admin screens, the assistant's
-	 * answers and every decision's way back land there.
+	 * answers and every decision's way back land there. `$item` is an anchor id: only its letters, digits,
+	 * hyphens and underscores are kept, and an item left with none is the card's own anchor. The returned
+	 * address is not escaped: a caller uses `esc_url()` in markup and `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $card The card's anchor key.
 	 * @param string $item An anchor inside the card in place of the card's own, or ''.
@@ -496,7 +500,9 @@ final class WPCPM_Administrators_Dashboard {
 			return '';
 		}
 
-		return self::view_url( self::view_of( $card ) ) . '#' . ( '' !== (string) $item ? (string) $item : 'wpcpm-' . sanitize_key( (string) $card ) );
+		$item = is_scalar( $item ) ? (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $item ) : '';
+
+		return self::view_url( self::view_of( $card ) ) . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( (string) $card ) );
 	}
 
 	/**
@@ -1497,6 +1503,10 @@ final class WPCPM_Administrators_Dashboard {
 				$messages = array_merge( $messages, (array) WPCPM_Sync_Module::sync_messages() );
 			}
 
+			// The channel read here is the Institutions screen's, so a run's outcome found on it is that screen's run:
+			// once the site keeps the institutions' record it is said in the Institutions check's words.
+			$messages = array_merge( $messages, WPCPM_Institutions::check_messages() );
+
 			if ( isset( $messages[ $status ] ) && is_array( $messages[ $status ] ) ) {
 				$sentence = (string) $messages[ $status ][1];
 
@@ -1506,6 +1516,12 @@ final class WPCPM_Administrators_Dashboard {
 				// anything that wants a sentence builds.
 				if ( class_exists( 'WPCPM_Sponsor_Application' ) && method_exists( 'WPCPM_Sponsor_Application', 'sentence_for' ) ) {
 					$sentence = (string) WPCPM_Sponsor_Application::sentence_for( $status, $sentence );
+				}
+
+				// So does a press on a school's list of add requests that closed only some of them: how many, of how many
+				// (`WPCPM_Institution_Request::sentence_for()`).
+				if ( is_callable( array( 'WPCPM_Institution_Request', 'sentence_for' ) ) ) {
+					$sentence = (string) WPCPM_Institution_Request::sentence_for( $status, $sentence );
 				}
 
 				WPCPM_Dashboard_Card::hold( $card, (string) $messages[ $status ][0], $sentence );

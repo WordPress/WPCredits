@@ -502,10 +502,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		WPCPM_Institutions_Sync::register_cron();
 
-		// Once the site keeps the record (release 2), the hourly retry of the copies Airtable did not take, and the
-		// Monday email of follow-ups due, on the clock in site mode only.
-		WPCPM_Institution_Copy::init();
+		// Once the site keeps the record (release 2), the Monday email of follow-ups due.
 		WPCPM_Institution_Talks_Weekly::init();
+
+		add_action( 'init', array( __CLASS__, 'drop_airtable_copy' ) );
 
 		add_action( 'admin_post_' . self::ACTION_SYNC, array( $this, 'handle_sync' ) );
 		add_action( 'admin_post_' . self::ACTION_CANCEL, array( $this, 'handle_cancel' ) );
@@ -624,7 +624,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Deactivation: the sync's schedule, the Airtable copy's hourly retry and the Monday email's daily event
+	 * Deactivation: the sync's schedule, what the old copy to Airtable left and the Monday email's daily event
 	 * (release 2), and the six daily jobs `schedule_cron()` puts on the clock.
 	 *
 	 * Off the clock with the plugin, as the Sponsors module takes its own: a daily event with no
@@ -635,12 +635,35 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 */
 	public function deactivate() {
 		WPCPM_Institutions_Sync::deactivate();
-		WPCPM_Institution_Copy::unschedule();
+		wp_clear_scheduled_hook( 'wpcpm_institution_copy_hourly' );
 		WPCPM_Institution_Talks_Weekly::unschedule();
 
 		foreach ( self::daily_jobs() as $hook ) {
 			wp_clear_scheduled_hook( $hook );
 		}
+	}
+
+	/**
+	 * Drop what the copy of institutions to Airtable left on an updated site: its hourly event, the list of copies
+	 * owed and its lock. The site sends Airtable nothing about institutions.
+	 *
+	 * While the event or the list is still there, and not once by the event alone: an earlier version deactivated had
+	 * cleared the event and kept the list, and a delete the database refused has to be tried again on the next page.
+	 * A site with neither does nothing here: the list's name is then among the options WordPress knows are absent.
+	 */
+	public static function drop_airtable_copy() {
+		$event = wp_next_scheduled( 'wpcpm_institution_copy_hourly' );
+
+		if ( ! $event && false === get_option( 'wpcpm_institution_copy_pending' ) ) {
+			return;
+		}
+
+		if ( $event ) {
+			wp_clear_scheduled_hook( 'wpcpm_institution_copy_hourly' );
+		}
+
+		delete_option( 'wpcpm_institution_copy_pending' );
+		delete_option( 'wpcpm_institution_copy_lock' );
 	}
 
 	/**
@@ -660,9 +683,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 		delete_option( WPCPM_Institutions_Index::OPT_NAME );
 		delete_option( WPCPM_Institutions_Index::OPT_LOCK );
-		// The copies Airtable has not taken yet (release 2), and their hourly retry.
-		delete_option( WPCPM_Institution_Copy::OPT_PENDING );
-		WPCPM_Institution_Copy::unschedule();
+		// What the copy of institutions to Airtable left, on a site that never ran after the update that dropped it.
+		delete_option( 'wpcpm_institution_copy_pending' );
+		wp_clear_scheduled_hook( 'wpcpm_institution_copy_hourly' );
 		// The Monday email's week, the lock a run that died left, and its daily event (release 2).
 		delete_option( WPCPM_Institution_Talks_Weekly::OPT_WEEK );
 		delete_option( WPCPM_Institution_Talks_Weekly::LOCK );
@@ -827,7 +850,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * The words the screen prints for institution accounts, in the places every accounts screen
 	 * prints its audience's: the keys `WPCPM_Accounts_Screen::screen_words()` lists. The warning
 	 * while Airtable is not connected is printed by this screen's frame, above every tab
-	 * (`render_admin_page()`), in these words.
+	 * (`render_admin_page()`), in these words; it has none once the site keeps the record, when
+	 * nothing here needs the connection.
 	 *
 	 * @return array<string, string>
 	 */
@@ -838,11 +862,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'heading_views'      => __( 'Filter institution accounts list', 'wpcredits-program-manager' ),
 			'heading_pagination' => __( 'Institution accounts list navigation', 'wpcredits-program-manager' ),
 			'heading_list'       => __( 'Institution accounts list', 'wpcredits-program-manager' ),
-			// Once the site keeps the record the sync reads nothing from Airtable and still does not start without it, and every
-			// action that writes Airtable first is refused (1.123.102). The notice ends in the link to the Settings screen.
-			'not_connected'      => $on_site
-				? __( 'The old connection is not set up. Until it is, the institutions sync does not start, an application for a new institution cannot be approved, a lead cannot be moved into the talks, and an agreement cannot be recorded on file, accepted, returned, revoked or reinstated. Other changes are saved here, and their copy to the old base waits.', 'wpcredits-program-manager' )
-				: __( 'Airtable is not connected yet, so no institutions can be synced.', 'wpcredits-program-manager' ),
+			'not_connected'      => $on_site ? '' : __( 'Airtable is not connected yet, so no institutions can be synced.', 'wpcredits-program-manager' ),
 			'list_heading'       => __( 'Institution accounts', 'wpcredits-program-manager' ),
 			'page_label'         => __( 'Institution Dashboard:', 'wpcredits-program-manager' ),
 			'page_missing'       => __( 'The Institution Dashboard page is missing. Re-activate the plugin to recreate it.', 'wpcredits-program-manager' ),
@@ -2877,12 +2897,18 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					? __( 'Nothing was created. The country on the application is not in the site\'s list of countries.', 'wpcredits-program-manager' )
 					: __( 'Nothing was created. The country on the application no longer resolves in the Countries table. Run a sync and try again.', 'wpcredits-program-manager' ),
 			),
-			'app-busy'             => array( 'error', __( 'Nothing happened. This application was already being approved, from a sync or from somebody else pressing the same button. Give it a minute and look at the row again.', 'wpcredits-program-manager' ) ),
+			// Once the site keeps the record the run this sentence names is the Institutions check (`check_messages()`).
+			'app-busy'             => array(
+				'error',
+				$on_site
+					? __( 'Nothing happened. This application was already being approved, from the Institutions check or from somebody else pressing the same button. Give it a minute and look at the row again.', 'wpcredits-program-manager' )
+					: __( 'Nothing happened. This application was already being approved, from a sync or from somebody else pressing the same button. Give it a minute and look at the row again.', 'wpcredits-program-manager' ),
+			),
 			'app-incomplete'       => array( 'error', __( 'Nothing was created. This application does not carry the name, the address or the answers a record is made from. Ask the applicant for what is missing, or reject it.', 'wpcredits-program-manager' ) ),
 			'app-failed'           => array(
 				'error',
 				$on_site
-					? __( 'The approval is not finished, because the old base or this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
+					? __( 'The approval is not finished, because this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
 					: __( 'Nothing was finished. Airtable or this site refused a write; whatever half landed is stamped, and pressing Approve again completes the rest.', 'wpcredits-program-manager' ),
 			),
 			'app-member-elsewhere' => array( 'error', __( 'Nothing was finished. The account for that address already acts for a different institution, so pressing Approve again cannot help: decide who that account belongs to first, and remove it from the other institution if this application is the right one.', 'wpcredits-program-manager' ) ),
@@ -2974,7 +3000,8 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'accounts'   => __( 'Accounts', 'wpcredits-program-manager' ),
 			'reports'    => __( 'Semester reports', 'wpcredits-program-manager' ),
 			'agreements' => __( 'Agreements', 'wpcredits-program-manager' ),
-			'sync'       => __( 'Sync and storage', 'wpcredits-program-manager' ),
+			// Once the site keeps the record the run on this tab syncs with nothing (`check_messages()`).
+			'sync'       => WPCPM_Institutions_Index::on_site() ? __( 'Checks and storage', 'wpcredits-program-manager' ) : __( 'Sync and storage', 'wpcredits-program-manager' ),
 		);
 
 		return array_merge( self::TABS, array_intersect_key( $translated, self::TABS ) );
@@ -3018,7 +3045,6 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 
 			$this->render_status_notice( $this->outcome_messages( $tab ) );
 			$this->render_not_connected();
-			WPCPM_Institution_Copy::render_pending_notice();
 			WPCPM_Institutions_Sync::render_behind_notice();
 
 			WPCPM_Screen_Tabs::render( $this->page_slug(), self::tab_labels(), $tab );
@@ -3120,7 +3146,31 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		/* translators: %s: how many accounts the sync created. */
 		$messages['finished'] = array( 'success', __( 'Sync finished. Accounts created: %s.', 'wpcredits-program-manager' ) );
 
-		return array_merge( $messages, $invitations );
+		return array_merge( $messages, self::check_messages(), $invitations );
+	}
+
+	/**
+	 * The outcomes of a run in the words they have once the site keeps the institutions' record; none while Airtable
+	 * keeps it.
+	 *
+	 * The run reads the site's own list then and syncs with nothing, so it is the Institutions check, and every sentence
+	 * a person reads about it says check where the shared words (`WPCPM_Sync_Module::sync_messages()`) say sync. Public
+	 * since the Administrator Dashboard reads this screen's channel too, and words an outcome it finds there.
+	 *
+	 * @return array<string, array{0: string, 1: string}> Status => notice type and sentence.
+	 */
+	public static function check_messages() {
+		if ( ! WPCPM_Institutions_Index::on_site() ) {
+			return array();
+		}
+
+		return array(
+			'started'   => array( 'success', __( 'Check started. Progress is shown below and updates as it runs.', 'wpcredits-program-manager' ) ),
+			'running'   => array( 'info', __( 'A check is already running. Its progress is shown below.', 'wpcredits-program-manager' ) ),
+			/* translators: %s: how many accounts the check created. */
+			'finished'  => array( 'success', __( 'Check finished. Accounts created: %s.', 'wpcredits-program-manager' ) ),
+			'cancelled' => array( 'info', __( 'Check canceled.', 'wpcredits-program-manager' ) ),
+		);
 	}
 
 	/**
@@ -3346,7 +3396,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		if ( ! empty( $progress['error'] ) ) {
 			printf(
 				'<div class="notice notice-error"><p><strong>%1$s</strong> %2$s</p></div>',
-				esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
+				WPCPM_Institutions_Index::on_site() ? esc_html__( 'Last check error:', 'wpcredits-program-manager' ) : esc_html__( 'Last sync error:', 'wpcredits-program-manager' ),
 				esc_html( (string) $progress['error'] )
 			);
 		}
@@ -3421,10 +3471,13 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * @param int   $last     Timestamp of the last completed run.
 	 */
 	private function render_sync_panel( array $progress, $last ) {
+		// Once the site keeps the record a run reads the site's own list (1.123.102). It syncs with nothing then, so
+		// the card is the Institutions check and each word below says check.
+		$check = WPCPM_Institutions_Index::on_site();
+
 		echo '<div class="wpcpm-card">';
-		// Once the site keeps the record a run reads the site's own list (1.123.102).
-		if ( WPCPM_Institutions_Index::on_site() ) {
-			echo '<h2>' . esc_html__( 'Institutions sync', 'wpcredits-program-manager' ) . '</h2>';
+		if ( $check ) {
+			echo '<h2>' . esc_html__( 'Institutions check', 'wpcredits-program-manager' ) . '</h2>';
 
 			echo '<p class="description">' . esc_html__( 'Reads the site\'s list of institutions and rebuilds each institution\'s agreement state and its access from it.', 'wpcredits-program-manager' ) . '</p>';
 		} else {
@@ -3439,7 +3492,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				esc_attr( self::ACTION_TICK ),
 				esc_attr( wp_create_nonce( self::ACTION_TICK ) ),
 				// Said by the poller as the run finishes, before it reloads the page (1.123.58).
-				esc_attr__( 'The sync has finished. The page will show its report.', 'wpcredits-program-manager' )
+				$check ? esc_attr__( 'The check has finished. The page will show its report.', 'wpcredits-program-manager' ) : esc_attr__( 'The sync has finished. The page will show its report.', 'wpcredits-program-manager' )
 			);
 
 			echo '<p class="wpcpm-progress__head"><span class="spinner is-active" aria-hidden="true"></span> ';
@@ -3452,7 +3505,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			printf(
 				'<progress class="wpcpm-bar" max="100" value="%1$d" aria-label="%2$s" data-wpcpm-bar></progress>',
 				(int) $percent,
-				esc_attr__( 'Sync progress', 'wpcredits-program-manager' )
+				$check ? esc_attr__( 'Check progress', 'wpcredits-program-manager' ) : esc_attr__( 'Sync progress', 'wpcredits-program-manager' )
 			);
 
 			echo '<p class="wpcpm-progress__meta">';
@@ -3480,7 +3533,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			wp_nonce_field( self::ACTION_CANCEL );
 			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_CANCEL ) . '" />';
 			$this->tab_field( 'sync' );
-			submit_button( __( 'Cancel sync', 'wpcredits-program-manager' ), 'secondary', 'submit', false );
+			submit_button( $check ? __( 'Cancel the check', 'wpcredits-program-manager' ) : __( 'Cancel sync', 'wpcredits-program-manager' ), 'secondary', 'submit', false );
 			echo '</form>';
 		} else {
 			if ( $last ) {
@@ -3496,14 +3549,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 					)
 				);
 			} else {
-				echo '<p>' . esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) . '</p>';
+				echo '<p>' . ( $check ? esc_html__( 'No check has run yet.', 'wpcredits-program-manager' ) : esc_html__( 'No sync has run yet.', 'wpcredits-program-manager' ) ) . '</p>';
 			}
 
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
 			wp_nonce_field( self::ACTION_SYNC );
 			echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SYNC ) . '" />';
 			$this->tab_field( 'sync' );
-			submit_button( __( 'Sync institutions now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
+			submit_button( $check ? __( 'Run the check now', 'wpcredits-program-manager' ) : __( 'Sync institutions now', 'wpcredits-program-manager' ), 'primary', 'submit', false );
 			echo '</form>';
 		}
 
@@ -3834,7 +3887,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		// submission is the context every other thing on the card is read in.
 		$this->render_signals( $post, $state );
 
-		echo '<p>' . esc_html( self::verification_line( $post, $state ) ) . '</p>';
+		echo '<p>' . esc_html( self::verification_line( $post ) ) . '</p>';
 
 		$this->render_application_answers( $post );
 		$this->render_duplicate_search( $post );
@@ -4146,45 +4199,26 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * Whether the applicant has confirmed the address, in a sentence that fits the state.
+	 * Whether the applicant has confirmed the address, in one sentence.
 	 *
 	 * Its own line above the answers rather than a column in them: approval refuses an
-	 * unconfirmed address, so this is the first thing a manager needs to know and the reason
+	 * unconfirmed address, so this is the first thing an Administrator needs to know and the reason
 	 * the Approve button will not work if they do not read it.
 	 *
-	 * A held row gets its own sentence. The one this used to print sent the manager off to
-	 * wait for "the link in their acknowledgement", and a held submission is the one nothing
-	 * was announced about, so it named a mail that may never have left. What is true of both
-	 * is that confirming is the applicant's own act, which is the whole point of it; what is
-	 * different is what an unconfirmed address on a held row is evidence of, which is
-	 * nothing. Held is not a state this refuses to describe a way out of: the link is signed
-	 * against the application and not against its state, so a held row can carry a
-	 * confirmation like any other and be approved on it.
+	 * Whether the applicant holds the link is one question with one answer, `acknowledged()`: a held
+	 * application was written to like any other, and one the form filed as spam was not, nor one past
+	 * the day's limit or refused by the mail server, until an Administrator's press sent the link.
 	 *
-	 * A row whose acknowledgement was not sent, past the day's limit for its form or for its address
-	 * (`mail-ceiling`) or refused by the mail server (`mail-failed`), and not sent since by an
-	 * Administrator's press, gets a line that claims no acknowledgement: the applicant has no link yet.
-	 * Once an Administrator's press has sent it (`acknowledged()`), the row gets the line an unheld
-	 * row gets, held or not: the acknowledgement carried the link, as the queue's history says. The
-	 * held sentence is left to a held row with neither signal.
-	 *
-	 * @param WP_Post $post  The application.
-	 * @param string  $state Its state.
+	 * @param WP_Post $post The application.
 	 * @return string
 	 */
-	private static function verification_line( WP_Post $post, $state ) {
+	private static function verification_line( WP_Post $post ) {
 		$verified = get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_VERIFIED, true );
 
 		if ( '' === trim( (string) $verified ) ) {
-			$unsent = array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), self::signals( $post ) );
-
-			if ( $unsent && ! self::acknowledged( $post ) ) {
-				return __( 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.', 'wpcredits-program-manager' );
-			}
-
-			return WPCPM_Institution_Application::STATE_HELD === (string) $state && ! $unsent
-				? __( 'The address has not been confirmed, and nothing on this row says the applicant was ever asked to: read the checks above before you read the silence. Approving mails a password-set link and is refused until the address is confirmed, and only the applicant can confirm it. Ask them something on the Administrator Dashboard if you need to, or decide the row on what is on it.', 'wpcredits-program-manager' )
-				: __( 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.', 'wpcredits-program-manager' );
+			return self::acknowledged( $post )
+				? __( 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.', 'wpcredits-program-manager' )
+				: __( 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.', 'wpcredits-program-manager' );
 		}
 
 		if ( is_numeric( $verified ) ) {
@@ -5947,7 +5981,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 							// Once the site keeps the record (release 2), the stage is moved on the school's Talks card.
 							WPCPM_Institutions_Index::on_site()
 								/* translators: %s: the institution's stage. */
-								? __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' )
+								? __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
 								/* translators: %s: the institution's Current Stage in Airtable. */
 								: __( 'At the stage "%s", which is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' ),
 							self::stage_label( $item['stage'] )
@@ -6386,7 +6420,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 				),
 				number_format_i18n( $count )
 			),
-			__( 'The institutions sync makes this account by itself only for an institution that has never had a member.', 'wpcredits-program-manager' )
+			WPCPM_Institutions_Index::on_site()
+				? __( 'The Institutions check makes this account by itself only for an institution that has never had a member.', 'wpcredits-program-manager' )
+				: __( 'The institutions sync makes this account by itself only for an institution that has never had a member.', 'wpcredits-program-manager' )
 		);
 
 		echo '</div>';
@@ -6485,7 +6521,9 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			WPCPM_Institutions_Index::on_site()
 				? __( 'A contact email that belongs to no member is the institution\'s contact address and nobody who can act for it here.', 'wpcredits-program-manager' )
 				: __( 'A Contact Email that belongs to no member is the address Airtable names for the institution and nobody who can act for it here.', 'wpcredits-program-manager' ),
-			__( 'The sync provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.', 'wpcredits-program-manager' )
+			WPCPM_Institutions_Index::on_site()
+				? __( 'The Institutions check provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.', 'wpcredits-program-manager' )
+				: __( 'The sync provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.', 'wpcredits-program-manager' )
 		);
 
 		$this->render_disagreements( $disagreements, $disagreeing );
@@ -7027,7 +7065,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			self::LINK_NO_EMAIL       => __( 'This row carries no address, and the address is the only join between the two tables, so the site cannot tell whether a Students Reports row already exists for it.', 'wpcredits-program-manager' ),
 			self::LINK_ALREADY        => __( 'This row already names an institution. This list is as old as the last sync; run one to rebuild it.', 'wpcredits-program-manager' ),
 			self::LINK_BAD_RECORD     => __( 'That control did not name a Students row and an institution this site can act on.', 'wpcredits-program-manager' ),
-			self::LINK_NO_INSTITUTION => __( 'That institution is not in the pipeline index. Run a sync and try again.', 'wpcredits-program-manager' ),
+			// The run that fills the pipeline index is the Institutions check once the site keeps that record (`check_messages()`).
+			self::LINK_NO_INSTITUTION => WPCPM_Institutions_Index::on_site()
+				? __( 'That institution is not in the pipeline index. Run the Institutions check and try again.', 'wpcredits-program-manager' )
+				: __( 'That institution is not in the pipeline index. Run a sync and try again.', 'wpcredits-program-manager' ),
 			self::LINK_NO_CHOICE      => __( 'Choose an institution first. Nothing was written.', 'wpcredits-program-manager' ),
 			self::LINK_READ_FAILED    => __( 'Airtable would not answer, so the checks that keep this control from creating a second Students Reports row could not be run.', 'wpcredits-program-manager' ),
 			self::LINK_WRITE_FAILED   => __( 'Airtable refused the change, so the row is exactly where it was.', 'wpcredits-program-manager' ),

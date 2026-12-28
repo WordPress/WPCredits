@@ -395,6 +395,13 @@ $report = array();
 WPCPM_Mentor_Provision::provision( mentor( 'recNEWMENTOR00001' ), $report );
 ck( 'and an account linked to another mentor\'s record is refused with what to check on the site', array( $report['stats']['conflicts'], $report['notices'] ), array( 1, array( 'Skipped Ada Example: the account "ada-example" is already linked to another mentor\'s record. Check which record is theirs, then try again.' ) ) );
 fresh();
+$GLOBALS['settings']['people_on_site'] = true;
+account( 46, 'ada-example', 'other@example.test', array( 'wpcpm_student' ) );
+$report = array();
+WPCPM_Mentor_Provision::provision( mentor( 'mntSITE0000000002' ), $report );
+ck( 'and a mentor found by login alone is not sent to the Sync tab, which the Mentors screen no longer has',
+	$report['notices'], array( 'Account 46 has the login of a mentor\'s WordPress.org username (ada-example) and nothing else. Nothing was linked. Try again if it is the mentor\'s account.' ) );
+fresh();
 $GLOBALS['settings']['people_on_site'] = false;
 $report                                = array();
 WPCPM_Mentor_Provision::provision( array_merge( mentor( 'recNEWMENTOR00001' ), array( 'email' => 'not-an-address' ) ), $report );

@@ -120,6 +120,16 @@ final class WPCPM_Sponsor_Offers {
 	 */
 	const SHEET_HOSTS = array( 'docs.google.com', 'drive.google.com' );
 
+	/** How long a press holds an offer at most, in seconds. */
+	private const HOLD_TTL = 30;
+
+	/**
+	 * The lock of the offer this request holds: its name and its token, or none.
+	 *
+	 * @var string[]
+	 */
+	private static $holds = array();
+
 	/**
 	 * The post type, and the five handlers.
 	 */
@@ -487,7 +497,8 @@ final class WPCPM_Sponsor_Offers {
 	 * @param int   $offer_id Offer post ID.
 	 * @param array $values   `title`, `text`, `instructions`, `url` and, for a shared offer, `shared`.
 	 * @param int   $by       The member who sent it.
-	 * @return true|WP_Error The seal's refusal, with nothing held.
+	 * @return true|WP_Error The seal's refusal, or `wpcpm_offer_unsaved` when the change could not be saved, with nothing
+	 *                       held.
 	 */
 	public static function propose( $offer_id, array $values, $by ) {
 		$values = array_map( 'strval', $values );
@@ -502,11 +513,33 @@ final class WPCPM_Sponsor_Offers {
 			$values['shared'] = $sealed;
 		}
 
-		update_post_meta( (int) $offer_id, self::META_PROPOSED, wp_slash( $values ) );
+		if ( ! self::put_meta( $offer_id, self::META_PROPOSED, $values ) ) {
+			return new WP_Error( 'wpcpm_offer_unsaved', __( 'The offer could not be saved right now. Try again later.', 'wpcredits-program-manager' ) );
+		}
+
 		self::stamp_submitted( (int) $offer_id, $by );
 		self::touch( (int) $offer_id, 'proposed' );
 
 		return true;
+	}
+
+	/**
+	 * Write one of the offer's values that a member's work or an Administrator's OK depends on, and say whether the
+	 * offer holds it: read again past this request's copy, since `update_post_meta()` answers false for a value already
+	 * there as well as for one that could not be written.
+	 *
+	 * @param int          $offer_id Offer post ID.
+	 * @param string       $key      The value's meta key.
+	 * @param string|array $value    The value, unslashed: text, or a list of text.
+	 * @return bool
+	 */
+	private static function put_meta( $offer_id, $key, $value ): bool {
+		$offer_id = (int) $offer_id;
+
+		update_post_meta( $offer_id, $key, wp_slash( $value ) );
+		wp_cache_delete( $offer_id, 'post_meta' );
+
+		return get_post_meta( $offer_id, $key, true ) === $value;
 	}
 
 	/**
@@ -1916,14 +1949,66 @@ final class WPCPM_Sponsor_Offers {
 	}
 
 	/**
+	 * Hold an offer for a press, from its reading until `let_go()`, so what the press decides on is what it changes:
+	 * a member's words saved between an Administrator's reading and their OK would go live on it unread. One request
+	 * holds an offer at a time; another waits two seconds for it, then is refused. The offer is read past this
+	 * request's copies afterwards. A request that dies holding one is taken over after `HOLD_TTL`.
+	 *
+	 * @param int $offer_id Offer post ID.
+	 * @return bool Whether this request holds it.
+	 */
+	public static function hold( $offer_id ): bool {
+		$name  = self::lock_name( $offer_id );
+		$token = WPCPM_Lock::take( $name, self::HOLD_TTL );
+
+		for ( $tries = 0; '' === $token && $tries < 20; $tries++ ) {
+			usleep( 100000 );
+			$token = WPCPM_Lock::take( $name, self::HOLD_TTL );
+		}
+
+		if ( '' === $token ) {
+			return false;
+		}
+
+		self::$holds = array( $name, $token );
+
+		wp_cache_delete( (int) $offer_id, 'posts' );
+		wp_cache_delete( (int) $offer_id, 'post_meta' );
+
+		return true;
+	}
+
+	/**
+	 * Let go of the offer this request holds, when it holds one.
+	 */
+	public static function let_go() {
+		if ( array() !== self::$holds ) {
+			WPCPM_Lock::release( self::$holds[0], self::$holds[1] );
+			self::$holds = array();
+		}
+	}
+
+	/**
+	 * The name of an offer's lock, under the pool locks' prefix.
+	 *
+	 * @param int $offer_id Offer post ID.
+	 * @return string
+	 */
+	private static function lock_name( $offer_id ): string {
+		return WPCPM_Sponsor_Codes::LOCK_PREFIX . 'offer_' . (int) $offer_id;
+	}
+
+	/**
 	 * The nonce, then the claim, then the offer belongs to the claimed sponsor, then the posted
 	 * fields: the order every handler here keeps, so a member cannot reach another sponsor's
-	 * offer and nothing posted is read before the sponsor is known.
+	 * offer and nothing posted is read before the sponsor is known. The offer is held from there
+	 * until the handler leaves (`hold()`).
 	 *
 	 * @param string $action   The handler's action constant.
 	 * @param string $policy   A WPCPM_Sponsor_Policy::ACT_* constant.
 	 * @param bool   $may_be_new Whether an offer ID of 0 (a new offer) is allowed.
-	 * @return array `record`, `decision`, `row`, `offer` (null for a new one).
+	 * @return array `record`, `decision`, `row`, `offer` (null for a new one), `busy` (true when another request holds
+	 *               the offer: only for a handler that may make a new one, the others are left here).
 	 */
 	private static function begin( $action, $policy, $may_be_new = false ) {
 		$offer_id = WPCPM_Request::posted_id( 'wpcpm_offer' );
@@ -1934,6 +2019,8 @@ final class WPCPM_Sponsor_Offers {
 		if ( is_wp_error( $claim ) ) {
 			self::leave( 'refused', '' );
 		}
+
+		$claim['busy'] = false;
 
 		if ( $offer_id < 1 ) {
 			if ( ! $may_be_new ) {
@@ -1947,8 +2034,17 @@ final class WPCPM_Sponsor_Offers {
 
 		$offer = self::find( $offer_id, $claim['record'] );
 
+		if ( null !== $offer ) {
+			$claim['busy'] = ! self::hold( $offer_id );
+			$offer         = $claim['busy'] ? $offer : self::find( $offer_id, $claim['record'] );
+		}
+
 		if ( null === $offer ) {
 			self::leave( 'refused', $claim['record'] );
+		}
+
+		if ( $claim['busy'] && ! $may_be_new ) {
+			self::leave( 'offer-busy', $claim['record'] );
 		}
 
 		$claim['offer'] = $offer;
@@ -1995,6 +2091,11 @@ final class WPCPM_Sponsor_Offers {
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- As above.
 		if ( isset( $_POST['wpcpm_kind'] ) ) {
 			$raw['kind'] = WPCPM_Request::posted_key( 'wpcpm_kind' );
+		}
+
+		if ( $claim['busy'] ) {
+			self::keep_typing( $form, $typed, $raw, $existing );
+			self::leave( 'offer-busy', $record );
 		}
 
 		// A typed box posted back as it was drawn is the stored text, by the test `clean()` reads an
@@ -2129,6 +2230,18 @@ final class WPCPM_Sponsor_Offers {
 				self::leave( 'offer-failed', $record );
 			}
 
+			if ( null !== $shared ) {
+				$stored = WPCPM_Sponsor_Codes::set_shared( $offer_id, $shared );
+
+				// Not half made: the offer goes, and the form has what was typed for the next try.
+				if ( is_wp_error( $stored ) ) {
+					WPCPM_Sponsor_Codes::delete( $offer_id );
+					wp_delete_post( $offer_id, true );
+					self::keep_typing( $form, $typed, $raw, $existing );
+					self::leave( 'offer-busy', $record );
+				}
+			}
+
 			// The list parsed cleanly above, so what is left to go wrong here is the pool's own
 			// answer: a list with no code in it at all, or a lock somebody else is holding.
 			if ( '' !== $codes_text ) {
@@ -2143,6 +2256,26 @@ final class WPCPM_Sponsor_Offers {
 			}
 		} else {
 			$offer_id = $existing['id'];
+			$changed  = null === $held && ! $staff && self::changes_words( $approved, $cleaned['fields'], $shared );
+
+			// A member's draft or offer waiting for review, changed: its words need the OK again. Taken away before
+			// anything is saved, and nothing is when it stays: the changed words would go live on the OK of the old ones.
+			// It is never put back here: by then another member's words may be the ones it would let through.
+			if ( $changed && ! self::put_meta( $offer_id, self::META_APPROVED, '0' ) ) {
+				self::keep_typing( $form, $typed, $raw, $existing );
+				self::leave( 'offer-failed', $record );
+			}
+
+			// The code first, and nothing else when it cannot be saved: an Administrator's save takes a member's
+			// waiting change away below, its code with it, and a busy pool must not cost anyone that code.
+			if ( null !== $shared ) {
+				$stored = WPCPM_Sponsor_Codes::set_shared( $offer_id, $shared );
+
+				if ( is_wp_error( $stored ) ) {
+					self::keep_typing( $form, $typed, $raw, $existing );
+					self::leave( 'offer-busy', $record );
+				}
+			}
 
 			if ( null !== $held ) {
 				self::save( $offer_id, array_diff_key( $cleaned['fields'], $held ) );
@@ -2155,9 +2288,6 @@ final class WPCPM_Sponsor_Offers {
 				// a member had waiting is the one the form drew, now saved.
 				update_post_meta( $offer_id, self::META_APPROVED, '1' );
 				self::discard( $offer_id );
-			} elseif ( null === $held && self::changes_words( $approved, $cleaned['fields'], $shared ) ) {
-				// A member's draft or offer waiting for review, changed: its words need the OK again.
-				update_post_meta( $offer_id, self::META_APPROVED, '0' );
 			}
 		}
 
@@ -2166,6 +2296,7 @@ final class WPCPM_Sponsor_Offers {
 		if ( null !== $held ) {
 			if ( self::changes_words( $approved, $held, isset( $held['shared'] ) ? $held['shared'] : null ) ) {
 				if ( is_wp_error( self::propose( $offer_id, $held, get_current_user_id() ) ) ) {
+					self::keep_typing( $form, $typed, $raw, $existing );
 					self::leave( 'offer-failed', $record );
 				}
 
@@ -2173,14 +2304,6 @@ final class WPCPM_Sponsor_Offers {
 			} elseif ( ! empty( $approved['proposed'] ) ) {
 				// Typed back to what students see: nothing is left to review.
 				self::discard( $offer_id );
-			}
-		}
-
-		if ( null !== $shared ) {
-			$stored = WPCPM_Sponsor_Codes::set_shared( $offer_id, $shared );
-
-			if ( is_wp_error( $stored ) ) {
-				self::leave( 'offer-busy', $record );
 			}
 		}
 
@@ -2231,8 +2354,8 @@ final class WPCPM_Sponsor_Offers {
 	}
 
 	/**
-	 * Whether cleaned fields change what students would see of an offer: its words, its link or, given,
-	 * its shared code.
+	 * Whether cleaned fields change what students would see of an offer: its words, its link, how its codes are given
+	 * or, given, its shared code.
 	 *
 	 * @param array       $offer  The offer, as approved.
 	 * @param array       $fields Cleaned fields; the reviewed ones are compared.
@@ -2240,6 +2363,11 @@ final class WPCPM_Sponsor_Offers {
 	 * @return bool
 	 */
 	private static function changes_words( array $offer, array $fields, $shared ) {
+		// A draft with no code yet can become the other kind, with a code nobody at the program has read.
+		if ( array_key_exists( 'kind', $fields ) && (string) $fields['kind'] !== (string) $offer['kind'] ) {
+			return true;
+		}
+
 		foreach ( self::REVIEWED as $key ) {
 			if ( array_key_exists( $key, $fields ) && (string) $fields[ $key ] !== (string) $offer[ $key ] ) {
 				return true;
@@ -2402,7 +2530,18 @@ final class WPCPM_Sponsor_Offers {
 
 		// The paste box, the uploaded file or both, read verbatim (see codes_text()).
 		$text  = self::codes_text();
-		$added = is_wp_error( $text ) ? $text : self::add_codes( $offer['id'], $text, $held_by );
+		$added = is_wp_error( $text ) ? $text : WPCPM_Sponsor_Codes::check( $offer['id'], $text );
+
+		if ( null === $added ) {
+			// A member's codes on a draft with the OK: it needs the OK again, taken away before they are added, and none
+			// is when it stays, since codes nobody read would go live on it. It is never put back here: a second press of
+			// the same list is refused for the codes the first one added.
+			if ( ! $staff && self::STATE_DRAFT === $offer['state'] && $offer['approved'] && ! self::put_meta( $offer['id'], self::META_APPROVED, '0' ) ) {
+				self::leave( 'offer-failed', $record );
+			}
+
+			$added = self::add_codes( $offer['id'], $text, $held_by );
+		}
 
 		if ( is_wp_error( $added ) ) {
 			$statuses = array(
@@ -2416,10 +2555,6 @@ final class WPCPM_Sponsor_Offers {
 			$detail   = in_array( $code, array( 'wpcpm_codes_refused', 'wpcpm_codes_upload' ), true ) ? self::codes_refusal_detail( $added ) : '';
 
 			self::leave( isset( $statuses[ $code ] ) ? $statuses[ $code ] : 'offer-failed', $record, $detail );
-		}
-
-		if ( ! $staff && self::STATE_DRAFT === $offer['state'] && $offer['approved'] ) {
-			update_post_meta( $offer['id'], self::META_APPROVED, '0' );
 		}
 
 		WPCPM_Institution_Audit::record_sponsor(
@@ -3032,8 +3167,12 @@ final class WPCPM_Sponsor_Offers {
 		}
 
 		if ( $is_new || self::KIND_SHARED === $offer['kind'] ) {
+			// A code waiting for review is drawn in place of the one students see, as the words are (`as_drawn()`), so
+			// the form saved again keeps it.
+			$shared = $is_new ? '' : ( isset( $offer['proposed']['shared'] ) ? (string) $offer['proposed']['shared'] : (string) WPCPM_Sponsor_Codes::shared( $offer['id'] ) );
+
 			echo '<div class="wpcpm-offer__for" data-wpcpm-shows-for="shared">';
-			$field( 'shared', __( 'The shared code or link', 'wpcredits-program-manager' ), sprintf( '<input type="text" id="wpcpm-offer-%1$s-shared" name="wpcpm_shared" value="%2$s" maxlength="%3$d"%4$s />', esc_attr( $id ), esc_attr( $is_new ? '' : WPCPM_Sponsor_Codes::shared( $offer['id'] ) ), (int) WPCPM_Sponsor_Codes::LINE_MAX, $marks( 'shared' ) ) );
+			$field( 'shared', __( 'The shared code or link', 'wpcredits-program-manager' ), sprintf( '<input type="text" id="wpcpm-offer-%1$s-shared" name="wpcpm_shared" value="%2$s" maxlength="%3$d"%4$s />', esc_attr( $id ), esc_attr( $shared ), (int) WPCPM_Sponsor_Codes::LINE_MAX, $marks( 'shared' ) ) );
 			echo '</div>';
 		}
 
@@ -3471,6 +3610,7 @@ final class WPCPM_Sponsor_Offers {
 	 * @param string[] $args   The values the status's sentence names, in its order, or none.
 	 */
 	private static function leave( $status, $record, $detail = '', array $args = array() ) {
+		self::let_go();
 		call_user_func( array( 'WPCPM_Sponsors_Dashboard', 'leave' ), $status, self::CARD, $record, $detail, $args );
 		exit;
 	}
@@ -3482,6 +3622,7 @@ final class WPCPM_Sponsor_Offers {
 	public static function delete_all() {
 		foreach ( self::all() as $offer ) {
 			WPCPM_Sponsor_Codes::delete( $offer['id'] );
+			delete_option( self::lock_name( $offer['id'] ) );
 			wp_delete_post( $offer['id'], true );
 		}
 	}

@@ -31,7 +31,7 @@ Fill it in a little at a time, after each lesson or piece of work.
 2. Type your answers. For a post, paste its web address.
 3. Press **Save my report**.
 
-Your mentor can read it and cannot change it. You can change your answers at any time.
+Your mentor can read it and cannot change it. You can change your answers at any time. Your mentor, your institution and the program's Administrators see the screenshots you add.
 
 **If it goes wrong:** The page marks each answer that needs a change. A screenshot must be a PNG, JPEG or WebP image.
 

@@ -358,7 +358,9 @@ foreach ( array( 0, 1, 2, 3, 4, 5, 6, 7 ) as $id ) {
 		$expected = '';
 		if ( 1 === $id || 4 === $id ) { $expected = $post === $student ? ( 4 === $id ? 'student' : '' ) : 'mentor'; }
 		if ( 2 === $id ) { $expected = $post === $mentor ? '' : 'student'; }
-		if ( 3 === $id && $post === $public ) { $expected = 'administrator'; }
+		// An Administrator reads it in the card's frame too: the mentors' before the students', and one their own
+		// dashboard lists stays there.
+		if ( 3 === $id ) { $expected = $post === $public ? 'administrator' : ( $post === $student ? 'student' : 'mentor' ); }
 		ck( "update audience reader $id post $post->ID", WPCPM_Administrator_Updates_View::audience_of( $post ), $expected );
 	}
 }
@@ -388,8 +390,17 @@ foreach ( array( 'mentor' => array( 1, 'wpcpm_mentor', $mentor ), 'student' => a
 	}
 	reader( $owner, array(), false );
 	ck( "$audience update without theme name", WPCPM_Administrator_Updates_View::audience_of( $post ), '' );
-	reader( 3, array( $arg => 5 ) );
-	ck( "$audience update invalid selection", WPCPM_Administrator_Updates_View::audience_of( $post ), '' );
+	// With no account chosen, or one that is nobody's card, an Administrator still has the menu, and no link names an account.
+	foreach ( array( 'no selection' => array(), 'invalid selection' => array( $arg => 5 ) ) as $case => $get ) {
+		reader( 3, $get );
+		ck( "$audience update $case", WPCPM_Administrator_Updates_View::audience_of( $post ), $audience );
+		$GLOBALS['req']['post'] = $post;
+		$html = WPCPM_Administrator_Updates_View::filter_content( '<p>Example update content.</p>' );
+		ck( "$audience update $case frame", has( $html, 'wpcpm-frame--' . $audience . '-updates' ), true );
+		ck( "$audience update $case menu", current_menu_label( $html ), 'Program updates' );
+		ck( "$audience update $case names no account", has( $html, $arg . '=' ), false );
+		ck( "$audience update $case keeps the post", has( $html, 'Example update content.' ), true );
+	}
 	reader( $owner );
 	foreach ( array( post_fixture( 400, 'example-private', $post->level, 'private' ), post_fixture( 401, 'example-draft', $post->level, 'draft' ), post_fixture( 402, 'example-other-category', $post->level, 'publish', false ), post_fixture( 403, 'example-blocked', $post->level, 'publish', true, true ) ) as $hidden ) {
 		ck( "$audience unlisted post $hidden->ID", WPCPM_Administrator_Updates_View::audience_of( $hidden ), '' );

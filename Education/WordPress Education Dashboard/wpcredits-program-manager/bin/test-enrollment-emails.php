@@ -1351,6 +1351,74 @@ em_test( 'certificate without a recorded day uses the send day at noon UTC and o
 	em_seed( array( 'state' => 'graduated', 'mentor' => '' ) );
 	return true === WPCPM_Enrollment_Emails::certificate( 'enrSITE0000000001' ) && false === strpos( $GLOBALS['mails'][0]['body'], 'Your mentor,' ) && in_array( array( 'F j, Y', strtotime( gmdate( 'Y-m-d' ) . ' 12:00:00 UTC' ), 'UTC' ), $GLOBALS['date_calls'], true );
 } );
+/** The mentor's record as an erasure leaves it: the name "Erased" and no address, with the account still there. */
+function em_erase_mentor() {
+	$id = WPCPM_Mentor_Records::find_by_key( 'mntSITE0000000001' );
+	$GLOBALS['users'][71] = new WP_User( 71, 'Źdźbło Łąkowe', 'zdzblo@example.org' );
+	$GLOBALS['posts'][ $id ]->post_author = '71';
+	update_post_meta( $id, WPCPM_Mentor_Records::META_NAME, 'Erased' );
+	update_post_meta( $id, WPCPM_Mentor_Records::META_EMAIL, '' );
+	return $id;
+}
+/** The enrollment as an erasure leaves it: no name, address or username, with the account still there. */
+function em_erase_student( $id ) {
+	update_post_meta( $id, WPCPM_Enrollments::META_NAME, 'Erased' );
+	update_post_meta( $id, WPCPM_Enrollments::META_EMAIL, '' );
+	update_post_meta( $id, WPCPM_Enrollments::META_USERNAME, '' );
+}
+em_test( 'an enrollment with no name: every email to the student opens with its news and greets nobody', static function () {
+	$out = array();
+	foreach ( array( 'graduated' => 'certificate', 'enrolled' => 'welcome' ) as $state => $send ) {
+		em_reset(); em_seed( array( 'state' => $state, 'name' => '' ) );
+		WPCPM_Enrollment_Emails::$send( 'enrSITE0000000001' );
+		$out[ $send ] = (string) ( $GLOBALS['mails'][0]['body'] ?? '' );
+	}
+	foreach ( array( 'dropped_out' => 'Withdrew', 'not_moving_forward' => 'Not a fit' ) as $state => $reason ) {
+		em_reset(); em_close( $state, $reason, array( 'name' => '' ) );
+		WPCPM_Enrollment_Emails::leaving( 'enrSITE0000000001' );
+		$out[ $state ] = (string) ( $GLOBALS['mails'][0]['body'] ?? '' );
+	}
+	foreach ( $out as $body ) {
+		if ( '' === trim( $body ) || 0 === strpos( ltrim( $body ), 'Hi' ) || false !== strpos( $body, ' ,' ) ) { echo json_encode( $out ), "\n"; return false; }
+	}
+	return true;
+} );
+em_test( 'an erased mentor is neither copied on a certificate nor named in it', static function () {
+	em_seed( array( 'state' => 'graduated' ) ); em_erase_mentor();
+	$record = WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( 'enrSITE0000000001' ) );
+	$to = WPCPM_Enrollment_Emails::recipients( 'enrollment-certificate', $record );
+	$sent = WPCPM_Enrollment_Emails::certificate( 'enrSITE0000000001' );
+	$mail = $GLOBALS['mails'][0] ?? array();
+	return em_recipients( array( 'padure@example.org' ) ) === $to && true === $sent && 1 === count( $GLOBALS['mails'] ) && false === strpos( serialize( $mail ), 'zdzblo@example.org' ) && false === strpos( $mail['body'], 'Your mentor' ) && false === strpos( $mail['body'], 'Erased' );
+} );
+em_test( 'a mentor record with no address but its own name still copies the account', static function () {
+	em_seed( array( 'state' => 'graduated' ) ); $id = em_erase_mentor();
+	update_post_meta( $id, WPCPM_Mentor_Records::META_NAME, 'Źdźbło Łąkowe' );
+	$record = WPCPM_Enrollments::get( WPCPM_Enrollments::find_by_key( 'enrSITE0000000001' ) );
+	return em_recipients( array( 'padure@example.org' ), array(), 'zdzblo@example.org' ) === WPCPM_Enrollment_Emails::recipients( 'enrollment-certificate', $record );
+} );
+em_test( 'a welcome names no erased mentor', static function () {
+	em_seed(); em_erase_mentor();
+	$sent = WPCPM_Enrollment_Emails::welcome( 'enrSITE0000000001', true ); $body = $GLOBALS['mails'][0]['body'] ?? '';
+	return true === $sent && '' !== $body && false === strpos( $body, 'Your mentor' ) && false === strpos( $body, 'Erased' );
+} );
+em_test( 'an erased student is sent no welcome, leaving notice or certificate, and is not listed as owed one', static function () {
+	$out = array();
+	foreach ( array( 'enrolled', 'not_moving_forward', 'dropped_out', 'graduated' ) as $state ) {
+		em_reset(); $id = em_seed( array( 'state' => $state, 'reason' => 'dropped_out' === $state ? 'Withdrew' : '' ) ); em_erase_student( $id );
+		$answer = 'enrolled' === $state ? WPCPM_Enrollment_Emails::welcome( 'enrSITE0000000001', true ) : ( 'graduated' === $state ? WPCPM_Enrollment_Emails::certificate( 'enrSITE0000000001' ) : WPCPM_Enrollment_Emails::leaving( 'enrSITE0000000001' ) );
+		$to = WPCPM_Enrollment_Emails::recipients( 'graduated' === $state ? 'enrollment-certificate' : ( 'enrolled' === $state ? 'enrollment-welcome-track-a' : 'enrollment-dropped-out' ), WPCPM_Enrollments::get( $id ) );
+		$out[ $state ] = array( $answer, $GLOBALS['mails'], em_mailed( $id ), $to['to'], em_unsent_ids() );
+	}
+	return array_fill_keys( array_keys( $out ), array( false, array(), array(), array(), array() ) ) === $out;
+} );
+em_test( 'closing an erased enrollment tells nobody, the school and the tutor included', static function () {
+	$id = em_seed( array( 'institution' => 'recSCHOOLA0000001', 'tutor' => array( 'name' => 'Tutor A', 'email' => 'tutor@example.org' ) ) ); em_erase_student( $id );
+	$GLOBALS['schools'] = array( 'recSCHOOLA0000001' => array( 'name' => 'School A', 'contact_email' => 'school@example.org' ) );
+	em_hand_close( $id, 'dropped_out', 'Withdrew' );
+	WPCPM_Enrollment_Emails::on_moved( 'enrSITE0000000001', 'enrolled', 'dropped_out', 0 ); do_action( 'shutdown' );
+	return array() === $GLOBALS['mails'];
+} );
 em_test( 'a before certificate survives Reopen while leaving stamps are cleared', static function () {
 	$id = em_seed( array( 'state' => 'graduated', 'closed_from' => 'enrolled', 'mailed' => array( 'enrollment-welcome' => em_stamp(), 'enrollment-not-moving-forward' => em_stamp(), 'enrollment-dropped-out' => em_stamp(), 'enrollment-withdrawn' => em_stamp(), 'enrollment-certificate' => em_stamp() ) ) );
 	$opened = em_move( 'enrolled' ); $after_open = em_mailed( $id );
@@ -1404,14 +1472,14 @@ em_test( 'unsent lists all closed notice types in post order and excludes sent i
 		'enrSITE0000000003' => array( 'name' => 'الواحة الخضراء', 'email' => 'enrollment-withdrawn' ),
 		'enrSITE0000000004' => array( 'name' => '架空 花子', 'email' => 'enrollment-certificate' ),
 	);
-	$cost_ok = 1 === count( $GLOBALS['queries'] ) && 'IN' === ( $GLOBALS['queries'][0]['meta_query'][0]['compare'] ?? '' ) && false === ( $GLOBALS['queries'][0]['update_post_meta_cache'] ?? null ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === array_sum( wpcpm_test_writes() ) && 2 === count( $selects ) && 4 === count( $selects[0]['keys'] ) && array( WPCPM_Enrollments::META_NAME ) === $selects[1]['keys'] && 4 === count( $selects[1]['ids'] );
+	$cost_ok = 1 === count( $GLOBALS['queries'] ) && 'IN' === ( $GLOBALS['queries'][0]['meta_query'][0]['compare'] ?? '' ) && false === ( $GLOBALS['queries'][0]['update_post_meta_cache'] ?? null ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === array_sum( wpcpm_test_writes() ) && 2 === count( $selects ) && 4 === count( $selects[0]['keys'] ) && array( WPCPM_Enrollments::META_NAME, WPCPM_Enrollments::META_EMAIL, WPCPM_Enrollments::META_USERNAME ) === $selects[1]['keys'] && 4 === count( $selects[1]['ids'] );
 	$reopened = em_move( 'enrolled', '', 'enrSITE0000000003' );
 	$after = WPCPM_Enrollment_Emails::unsent();
 	$whole = $want;
 	unset( $want['enrSITE0000000003'] );
 	return $got === $whole && $cost_ok && true === $reopened && $want === $after;
 } );
-em_test( 'doubtful returns only before owed welcomes in current welcome states in post order', static function () {
+em_test( 'doubtful returns only before owed welcomes the card can send, those of Enrolled students, in post order', static function () {
 	em_seed( array( 'key' => 'enrSITE0000000001', 'name' => 'Student One', 'user_id' => 0, 'email' => 's1@example.org', 'state' => 'enrolled', 'mentor' => '', 'mailed' => array( 'enrollment-welcome' => em_stamp( 'before', true ) ) ) );
 	em_seed( array( 'key' => 'enrSITE0000000002', 'name' => 'الواحة الخضراء', 'user_id' => 0, 'email' => 's2@example.org', 'state' => 'enrolled', 'mentor' => '', 'mailed' => array( 'enrollment-welcome' => em_stamp( 'before', true ) ) ) );
 	em_seed( array( 'key' => 'enrSITE0000000003', 'name' => 'Student Three', 'user_id' => 0, 'email' => 's3@example.org', 'state' => 'paused', 'mentor' => '', 'mailed' => array( 'enrollment-welcome' => em_stamp( 'before', true ) ) ) );
@@ -1432,10 +1500,8 @@ em_test( 'doubtful returns only before owed welcomes in current welcome states i
 	$expected = array(
 		'enrSITE0000000001' => array( 'name' => 'Student One' ),
 		'enrSITE0000000002' => array( 'name' => 'الواحة الخضراء' ),
-		'enrSITE0000000003' => array( 'name' => 'Student Three' ),
-		'enrSITE0000000004' => array( 'name' => '架空 花子' ),
 	);
-	return is_array( $stamped ) && $expected === $got && 1 === count( $GLOBALS['queries'] ) && WPCPM_Enrollments::POST_TYPE === $GLOBALS['queries'][0]['post_type'] && 'IN' === ( $GLOBALS['queries'][0]['meta_query'][0]['compare'] ?? '' ) && false === ( $GLOBALS['queries'][0]['update_post_meta_cache'] ?? null ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === array_sum( wpcpm_test_writes() ) && 2 === count( $selects ) && array( WPCPM_Enrollments::META_NAME ) === $selects[1]['keys'] && 4 === count( $selects[1]['ids'] );
+	return is_array( $stamped ) && $expected === $got && 1 === count( $GLOBALS['queries'] ) && WPCPM_Enrollments::POST_TYPE === $GLOBALS['queries'][0]['post_type'] && 'IN' === ( $GLOBALS['queries'][0]['meta_query'][0]['compare'] ?? '' ) && false === ( $GLOBALS['queries'][0]['update_post_meta_cache'] ?? null ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === array_sum( wpcpm_test_writes() ) && 2 === count( $selects ) && array( WPCPM_Enrollments::META_NAME, WPCPM_Enrollments::META_EMAIL, WPCPM_Enrollments::META_USERNAME ) === $selects[1]['keys'] && 2 === count( $selects[1]['ids'] );
 } );
 em_test( 'freeze refuses both notices before mode and enrollment reads', static function () {
 	em_seed(); em_frozen(); WPCPM_Settings::$on = false; em_reads_clear();
@@ -1567,9 +1633,9 @@ em_test( 'a graduate whose card shows no code is sent the certificate without th
 	}
 	return true;
 } );
-em_test( 'the certificate asks for its name, track and day, and not for the Student Report Card', static function () {
+em_test( 'the certificate asks for its track and day, and not for the Student Report Card', static function () {
 	$template = WPCPM_Mail_Templates::get( 'enrollment-certificate' );
-	return array( 'first_name', 'track_name', 'graduation_date' ) === WPCPM_Mail_Templates::required( $template['placeholders'] ) && isset( $template['placeholders']['report_card_link'] );
+	return array( 'track_name', 'graduation_date' ) === WPCPM_Mail_Templates::required( $template['placeholders'] ) && isset( $template['placeholders']['report_card_link'] );
 } );
 
 // ---- A Reopen that was refused does not silence the next close ----
@@ -1804,7 +1870,7 @@ em_test( 'with sixty enrollments and none listed the lists read four meta rows o
 	$four    = array( WPCPM_Enrollments::META_KEY, WPCPM_Enrollments::META_STATE, WPCPM_Enrollments::META_REASON, WPCPM_Enrollments::META_MAILED );
 	$answers = 0;
 	foreach ( $GLOBALS['reads'] as $read ) { if ( WPCPM_Enrollments::META_ANSWERS === ( $read[1] ?? '' ) ) { ++$answers; } }
-	return array() === $d && array() === $u && 2 === count( $selects ) && $four === $selects[0]['keys'] && $four === $selects[1]['keys'] && 30 === count( $selects[0]['ids'] ) && 30 === count( $selects[1]['ids'] ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === $answers && array() === $GLOBALS['wpdb']->unmodeled && 0 === array_sum( wpcpm_test_writes() );
+	return array() === $d && array() === $u && 2 === count( $selects ) && $four === $selects[0]['keys'] && $four === $selects[1]['keys'] && 10 === count( $selects[0]['ids'] ) && 30 === count( $selects[1]['ids'] ) && array() === wpcpm_test_primed() && array() === $GLOBALS['reads'] && 0 === $answers && array() === $GLOBALS['wpdb']->unmodeled && 0 === array_sum( wpcpm_test_writes() );
 } );
 em_test( 'the lists ask for the posts with the post and meta caches off', static function () {
 	em_sixty(); $GLOBALS['queries'] = array();
@@ -1820,7 +1886,7 @@ em_test( 'the names are read for the enrollments listed alone, in one more state
 	}
 	em_reads_clear(); $GLOBALS['wpdb']->meta_selects = array();
 	$got = WPCPM_Enrollment_Emails::doubtful(); $selects = $GLOBALS['wpdb']->meta_selects;
-	return array( 'enrSITE0000000003' => array( 'name' => 'Student 3' ), 'enrSITE0000000004' => array( 'name' => 'Student 4' ), 'enrSITE0000000005' => array( 'name' => 'Student 5' ) ) === $got && 2 === count( $selects ) && 5 === count( $selects[0]['ids'] ) && array( WPCPM_Enrollments::META_NAME ) === $selects[1]['keys'] && 3 === count( $selects[1]['ids'] ) && array() === $GLOBALS['reads'];
+	return array( 'enrSITE0000000003' => array( 'name' => 'Student 3' ), 'enrSITE0000000004' => array( 'name' => 'Student 4' ), 'enrSITE0000000005' => array( 'name' => 'Student 5' ) ) === $got && 2 === count( $selects ) && 5 === count( $selects[0]['ids'] ) && array( WPCPM_Enrollments::META_NAME, WPCPM_Enrollments::META_EMAIL, WPCPM_Enrollments::META_USERNAME ) === $selects[1]['keys'] && 3 === count( $selects[1]['ids'] ) && array() === $GLOBALS['reads'];
 } );
 em_test( 'a list with a padded key or no valid key is read as the store reads it', static function () {
 	$id = em_seed( array( 'key' => 'enrSITE0000000001', 'user_id' => 0, 'email' => 's1@example.org', 'mentor' => '', 'mailed' => array( 'enrollment-welcome' => em_stamp( 'before', true ) ) ) );
@@ -1947,6 +2013,13 @@ em_test( 'registration action routes once to the area Administrator with all val
 	$mail = $GLOBALS['mails'][0] ?? array(); $stamp = em_mailed( $id )['enrollment-registered'] ?? array();
 	em_made( 'enrSITE0000000001', 'registered', 'registration' );
 	return 1 === count( $GLOBALS['mails'] ) && 'administrator.seven@example.org' === ( $mail['to'] ?? '' ) && array() === em_copies( $mail ) && false !== strpos( $mail['body'], 'Źdźbło Łąkowe' ) && false !== strpos( $mail['body'], 'School A' ) && false !== strpos( $mail['body'], 'Track A' ) && false !== strpos( $mail['body'], 'wpcpm_view=students' ) && false !== strpos( $mail['body'], 'wpcpm_enrollment=enrSITE0000000001' ) && array( 'recCOUNTRY0000001' ) === $GLOBALS['area_calls'] && array( 'at', 'by', 'id', 'owed' ) === array_keys( $stamp ) && $stamp['at'] > 0 && 'site' === $stamp['by'] && 'enrollment-registered' === $stamp['id'] && false === $stamp['owed'];
+} );
+em_test( 'an erased student who still waits for a decision: Administrators are not told of the registration, and nobody would be written to', static function () {
+	em_school_fixture(); $id = em_registration();
+	$before = WPCPM_Enrollment_Emails::recipients( 'enrollment-registered', WPCPM_Enrollments::get( $id ) );
+	em_erase_student( $id );
+	$sent = em_registered();
+	return array( 'administrator.seven@example.org' ) === $before['to'] && false === $sent && array() === $GLOBALS['mails'] && array() === em_mailed( $id ) && array() === WPCPM_Enrollment_Emails::recipients( 'enrollment-registered', WPCPM_Enrollments::get( $id ) )['to'];
 } );
 em_test( 'registration with no area Administrator sends to every manager once per normalized address', static function () {
 	em_school_fixture(); $GLOBALS['area_accounts'] = array(); $GLOBALS['manager_accounts'][] = new WP_User( 9, 'Student D', 'ADMINISTRATOR.SEVEN@EXAMPLE.ORG' ); $GLOBALS['manager_accounts'][] = new WP_User( 10, 'Student E', 'invalid' );

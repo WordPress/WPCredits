@@ -2705,8 +2705,9 @@ final class WPCPM_People_Fill {
 			$report = self::report_plan( $plan, $run, $refused );
 
 			// A save refused without a throw leaves the older report stored, which condition 6 and the summary's line
-			// read: the run is then answered as one whose report could not be built.
-			if ( class_exists( 'WPCPM_People_Parity' ) && ! WPCPM_People_Parity::save( WPCPM_People_Parity::build( $report ) ) ) {
+			// read: the run is then answered as one whose report could not be built. Once the comparison was deleted
+			// after the switch, save() refuses by design and writes nothing, and the run is complete as before.
+			if ( class_exists( 'WPCPM_People_Parity' ) && ! WPCPM_People_Parity::save( WPCPM_People_Parity::build( $report ) ) && ! self::comparison_deleted() ) {
 				throw new RuntimeException( 'The report of differences was not saved.' );
 			}
 		} catch ( Throwable $thrown ) {
@@ -8242,5 +8243,15 @@ final class WPCPM_People_Fill {
 	 */
 	private static function filled( $value ): bool {
 		return '' !== (string) $value;
+	}
+
+	/**
+	 * Whether the switch's record holds the comparison's deletion, read past this request's copies as `save()` reads it:
+	 * a save refused then is the retention's, not a failed write.
+	 *
+	 * @return bool
+	 */
+	private static function comparison_deleted() {
+		return is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) && WPCPM_People_Parity_Retention::deleted( true ) > 0;
 	}
 }

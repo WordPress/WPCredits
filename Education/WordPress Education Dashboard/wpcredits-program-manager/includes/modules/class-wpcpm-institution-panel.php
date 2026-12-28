@@ -130,7 +130,14 @@ class WPCPM_Institution_Panel {
 					? __( 'Nothing was generated. That document is no longer on the site; reload the page to see the agreement as it stands.', 'wpcredits-program-manager' )
 					: __( 'Nothing was recorded. That institution is not in the pipeline index; run a sync and try again.', 'wpcredits-program-manager' ),
 			),
-			'agreement-busy'               => array( 'error', __( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from a sync or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ) ),
+			// Once the site keeps the record the run that writes an agreement syncs with nothing: it is the Institutions
+			// check, here and in the two sentences below that name the next run.
+			'agreement-busy'               => array(
+				'error',
+				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+					? __( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' )
+					: __( 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from a sync or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.', 'wpcredits-program-manager' ),
+			),
 			// Revoke and reinstate, T8 and T9. Named here with everything else the two agreement
 			// forms can flash, because a slug with no row prints nothing at all: the button
 			// redirects, the page looks untouched, and the manager presses it again.
@@ -144,18 +151,18 @@ class WPCPM_Institution_Panel {
 			'agreement-reinstate-left'     => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' )
+					? __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.', 'wpcredits-program-manager' )
 					: __( 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.', 'wpcredits-program-manager' ),
 			),
 			// A school the site's list no longer holds (round 3): the same sentence in both modes.
 			'agreement-reinstate-unlisted' => array( 'error', __( 'Nothing was reinstated. That institution is not in the site\'s list of institutions any more.', 'wpcredits-program-manager' ) ),
 			'agreement-reinstated'         => array( 'success', __( 'The agreement is back in force and the account is open again. Everybody at the institution has been emailed.', 'wpcredits-program-manager' ) ),
-			// Once the site keeps the record, the agreement columns are still written to Airtable first (design, section 9), and
-			// the sync reads the site's list, so only a second press finishes a site record not written (1.123.102).
+			// Once the site keeps the record no agreement step sends Airtable anything, so this is said only before that; the
+			// other sentence stands in case a step is ever refused there all the same.
 			'agreement-airtable'           => array(
 				'error',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The old base did not save the change, so nothing was saved here either, and nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
+					? __( 'The site did not save the change, so nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' )
 					: __( 'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.', 'wpcredits-program-manager' ),
 			),
 			'agreement-not-saved'          => array(
@@ -167,7 +174,7 @@ class WPCPM_Institution_Panel {
 			'agreement-later'              => array(
 				'info',
 				class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-					? __( 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' )
+					? __( 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.', 'wpcredits-program-manager' )
 					: __( 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.', 'wpcredits-program-manager' ),
 			),
 			'agreement-uploaded'           => array( 'success', __( 'The signed agreement is uploaded. An Administrator reviews it and you will get an email either way.', 'wpcredits-program-manager' ) ),

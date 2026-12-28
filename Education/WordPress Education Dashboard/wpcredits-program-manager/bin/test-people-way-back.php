@@ -372,6 +372,8 @@ function get_users( array $args ) {
  * is `$GLOBALS['settings']`; a request with its copy on reads it through the copy, as any option.
  */
 class WPCPM_Settings {
+	/** The connection is whole here: the warning of a missing token is bin/test-cli.php's to check. */
+	public static function is_connected() { return true; }
 	const NOTIFY_LISTS = array();
 	const OPT_NAME     = 'wpcpm_settings';
 	public static function defaults() {

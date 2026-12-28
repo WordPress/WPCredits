@@ -36,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **A school's roster rows** are computed from the record in `WPCPM_Roster_Index::KEYS`' shape, one row per
  * enrollment, filed and linked by the enrollment's own key, so two programs that came from one Students row are two
  * rows, each on its own school's roster; an enrollment from the base made from a report row alone has no Students
- * row and so no roster row. The status is the stored raw status while it still maps to the stored
+ * row, and a roster row only once the site keeps the record and it names a school. The status is the stored raw status while it still maps to the stored
  * state, so a row says what the base said, else the state's words
  * (`WPCPM_Enrollment_States::airtable_words()`, with the stored track status for an enrolled one, which says ''
  * when none is stored rather than invent a track). A Spam enrollment is left out, as `WPCPM_Roster_Index::NEVER_SHOWN`
@@ -1620,7 +1620,8 @@ final class WPCPM_People_Views {
 				WPCPM_Lock::release( self::VIEWS_LOCK, $views );
 			}
 
-			// The views lock ran out while it wrote and another request took it: what is left waits.
+			// The views lock ran out while it wrote and another request took it, or the host refused a save: what is
+			// left waits.
 			if ( $lost ) {
 				return self::views_deferred( $answer, $locked, $gone );
 			}
@@ -1805,12 +1806,13 @@ final class WPCPM_People_Views {
 	 * and the stored views read again first.
 	 *
 	 * Before each shared write the views lock is extended; once it cannot be (it ran out and another request took it),
-	 * nothing more is written and `$lost` says so. A mentor's students' rows are written here, their keys by the caller.
+	 * nothing more is written and `$lost` says so. It says so too when the host refused to save a roster, the counts or
+	 * the list view: the caller then tries the set again. A mentor's students' rows are written here, their keys by the caller.
 	 *
 	 * @param array  $subjects Own key => subject, each read under its person's lock, or a mentor's student.
 	 * @param array  $gone     Keys no record holds.
 	 * @param string $views    The views lock's token, by reference.
-	 * @param bool   $lost     Set to true when the views lock was lost, by reference.
+	 * @param bool   $lost     Set to true when the views lock was lost or a save refused, by reference.
 	 * @return WP_Error|null `wpcpm_people_views_off` when the setting was turned off meanwhile, else null.
 	 */
 	private static function write_shared( array $subjects, array $gone, &$views, &$lost ): ?WP_Error {
@@ -1830,6 +1832,7 @@ final class WPCPM_People_Views {
 		}
 
 		$stored   = get_option( self::OPT_LIST );
+		$unsaved  = false;
 		$schools  = array();
 		$mentors  = array();
 		$accounts = array();
@@ -1887,7 +1890,10 @@ final class WPCPM_People_Views {
 					return null;
 				}
 
-				WPCPM_Roster_Index::write_one( $school, $own );
+				// Refused by the host: the rest is written all the same, and the set is tried again.
+				if ( ! WPCPM_Roster_Index::write_one( $school, $own ) ) {
+					$unsaved = true;
+				}
 			}
 		}
 
@@ -1940,14 +1946,14 @@ final class WPCPM_People_Views {
 		}
 
 		// Last: the list view, in one write, so a rebuild cut short before it leaves the rows that name what each
-		// person left, for the catch-up to read.
-		if ( ! self::keep_views( $views ) ) {
+		// person left, for the catch-up to read. The same after a roster the host refused.
+		if ( $unsaved || ! self::keep_views( $views ) ) {
 			$lost = true;
 			return null;
 		}
 
 		if ( ! is_array( $stored ) || ! isset( $stored['enrollments'], $stored['mentors'] ) || ! is_array( $stored['enrollments'] ) || ! is_array( $stored['mentors'] ) ) {
-			self::write_list();
+			$lost = ! self::write_list();
 			return null;
 		}
 
@@ -1955,7 +1961,8 @@ final class WPCPM_People_Views {
 			$stored = self::list_patched( $stored, $key );
 		}
 
-		update_option( self::OPT_LIST, $stored, false );
+		// update_option() answers false for a value it already holds as well as for a refused write.
+		$lost = ! update_option( self::OPT_LIST, $stored, false ) && get_option( self::OPT_LIST ) !== $stored;
 
 		return null;
 	}
@@ -2565,20 +2572,21 @@ final class WPCPM_People_Views {
 	 * the base made by switching the same Students row is an enrollment of its own, so it has a row of its own, on its
 	 * own school's roster and in its own cohort, and a link from the row opens that enrollment. An enrollment made on
 	 * the site has no Students row (it stores no Airtable row at all) and still has its row, so a school sees a student
-	 * registered or imported after the move. An enrollment imported from a Students Reports row alone still has no
-	 * roster row, as before: the base showed it to no school.
+	 * registered or imported after the move. An enrollment imported from a Students Reports row alone has one once the
+	 * site keeps the record and the enrollment names a school (`school_of_a_report()`).
 	 *
 	 * @param array    $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
 	 * @param array    $names  Mentor key => the live mentor record's name.
 	 * @param string[] $tracks The live tracks' statuses, as `WPCPM_Tracks::live()` keys them.
-	 * @return array|null Null for an imported enrollment with no Students row, and for one no school is ever shown.
+	 * @return array|null Null for an imported enrollment with no Students row that `school_of_a_report()` keeps off the
+	 *                    rosters, and for one no school is ever shown.
 	 */
 	private static function roster_row( array $record, array $names, array $tracks ): ?array {
 		$airtable = is_array( $record['airtable'] ) ? $record['airtable'] : array();
 		$students = isset( $airtable['students'] ) ? self::text( $airtable['students'] ) : '';
 		$reports  = isset( $airtable['reports'] ) ? self::text( $airtable['reports'] ) : '';
 
-		if ( '' === $students && ! WPCPM_People_Keys::is_site_key( $record['key'] ) ) {
+		if ( '' === $students && ! WPCPM_People_Keys::is_site_key( $record['key'] ) && ! self::school_of_a_report( $record ) ) {
 			return null;
 		}
 
@@ -2620,6 +2628,18 @@ final class WPCPM_People_Views {
 		}
 
 		return $row;
+	}
+
+	/**
+	 * Whether an enrollment imported from a Students Reports row alone is on the roster of the school it names: once
+	 * the site keeps the record, since the enrollment is then the whole of what is known. Before that the rosters are
+	 * compared with the base's, which has no Students row to show for it.
+	 *
+	 * @param array $record An enrollment, as `WPCPM_Enrollments::get()` answers it.
+	 * @return bool
+	 */
+	private static function school_of_a_report( array $record ): bool {
+		return WPCPM_People::on_site() && WPCPM_Mentors_Sync::is_record_id( self::text( $record['institution'] ) );
 	}
 
 	/**

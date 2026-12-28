@@ -2036,6 +2036,9 @@ ck( 'on: one with a space in place of a character is refused',
 ck( 'on: and so is one with a space put inside it', refusal_of( WPCPM_Institution_Roster::claim( 'recSTU0000 000061B', $P::ACT_CHANGE_STATUS, 'student', 40 ) ),
 	$P::REFUSAL_CODE . '|That record is not on your roster.' );
 ck( 'on: both refusals are counted against the member', refusals_of( 40 ), 2 );
+ck( 'on: allows() answers as the claim does, for the member of the school, the other school\'s, a key nobody holds, a shape that is none and a type it cannot resolve, and counts none of them',
+	array( WPCPM_Institution_Roster::allows( $E61, $P::ACT_VIEW_REPORT, 'report', 40 ), WPCPM_Institution_Roster::allows( $E61, $P::ACT_VIEW_REPORT, 'report', 41 ), WPCPM_Institution_Roster::allows( 'enrNOBODYHOLDSIT1', $P::ACT_VIEW_REPORT, 'report', 40 ), WPCPM_Institution_Roster::allows( 'not a key', $P::ACT_VIEW_REPORT, 'report', 40 ), WPCPM_Institution_Roster::allows( $E61, $P::ACT_VIEW_REPORT, 'agreement', 40 ), refusals_of( 40 ), refusals_of( 41 ) ),
+	array( true, false, false, false, false, 2, 0 ) );
 ck( 'on: a type this class cannot resolve is refused and counted',
 	array( refusal_of( WPCPM_Institution_Roster::claim( $E61, $P::ACT_EDIT_STUDENT, 'agreement', 40 ) ), refusals_of( 40 ), roster_enrollment_for( $E61, 'agreement' ) ),
 	array( $P::REFUSAL_CODE . '|That record is not on your roster.', 3, null ) );
@@ -2340,6 +2343,12 @@ ck( 'on: twenty refusals fill the member\'s day', refusals_of( 40 ), 20 );
 ck( 'on: then their own school\'s student is refused too',
 	refusal_of( WPCPM_Institution_Roster::claim( $E62, $P::ACT_VIEW_REPORT, 'report', 40 ) ),
 	$P::REFUSAL_CODE . '|That record is not on your roster.' );
+ck( 'on: allows() refuses that member too, and nothing more is counted', array( WPCPM_Institution_Roster::allows( $E61, $P::ACT_VIEW_REPORT, 'report', 40 ), refusals_of( 40 ) ), array( false, 20 ) );
+$GLOBALS['people_on_site'] = false;
+ck( 'off: allows() is no way in while Airtable keeps the record', WPCPM_Institution_Roster::allows( $E61, $P::ACT_VIEW_REPORT, 'report', 1 ), false );
+$GLOBALS['people_on_site'] = true;
+$queries = $GLOBALS['post_queries'];
+WPCPM_Institution_Roster::claim( $E61, $P::ACT_EDIT_STUDENT, 'report', 40 );
 ck( 'on: before the record was looked in, and with nothing more counted', array( $GLOBALS['post_queries'] - $queries, refusals_of( 40 ) ), array( 0, 20 ) );
 forget_ceilings();
 

@@ -1383,7 +1383,10 @@ class WPCPM_Institution_Application {
 		}
 
 		if ( empty( $countries ) ) {
-			return __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
+			// The run and its tab by the names they have on the Institutions screen in each state.
+			return class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				? __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.', 'wpcredits-program-manager' )
+				: __( 'This form is not shown yet: the countries list is empty, and every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.', 'wpcredits-program-manager' );
 		}
 
 		return '';

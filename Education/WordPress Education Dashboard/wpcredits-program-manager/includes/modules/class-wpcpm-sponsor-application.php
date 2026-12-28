@@ -3465,6 +3465,7 @@ class WPCPM_Sponsor_Application {
 			'sapp-info'         => array( 'success', __( 'The question was sent, with your address to reply to. The application waits on the applicant.', 'wpcredits-program-manager' ) ),
 			'sapp-rejected'     => array( 'success', __( 'The application is rejected. The applicant got a short acknowledgement with no reason in it; your note stays on this site.', 'wpcredits-program-manager' ) ),
 			'sapp-spam'         => array( 'success', __( 'The application is marked as spam. Nothing was sent to the address on it.', 'wpcredits-program-manager' ) ),
+			'sapp-reject-quiet' => array( 'warning', __( 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.', 'wpcredits-program-manager' ) ),
 			'sapp-reopened'     => array( 'success', __( 'The application is back in the queue.', 'wpcredits-program-manager' ) ),
 			'sapp-purged'       => array( 'success', __( 'The application was deleted for good, and its logo files went with it. Only its reference and the date are kept.', 'wpcredits-program-manager' ) ),
 			'sapp-purged-kept'  => array( 'success', __( 'The application was deleted for good. Its logo files stay in the Media Library as the sponsor\'s logo. Only its reference and the date are kept.', 'wpcredits-program-manager' ) ),
@@ -3867,14 +3868,14 @@ class WPCPM_Sponsor_Application {
 			return WPCPM_Mail_Templates::mail( self::MAIL_DECLINED, array( 'site_name' => $site ) );
 		};
 
-		if ( is_email( $email ) ) {
-			WPCPM_Mail::send_to( $email, self::MAIL_DECLINED, $build );
-		}
+		// What the send did is told, as on the Institutions screen: an application with no usable address, or a mail host
+		// that refused, wrote to nobody.
+		$sent = is_email( $email ) && WPCPM_Mail::send_to( $email, self::MAIL_DECLINED, $build );
 
 		update_post_meta( (int) $post->ID, self::META_STATE, self::STATE_REJECTED );
 		self::record_event( (int) $post->ID, self::EVENT_REJECTED, $reason );
 
-		self::leave( 'sapp-rejected' );
+		self::leave( $sent ? 'sapp-rejected' : 'sapp-reject-quiet' );
 	}
 
 	/**

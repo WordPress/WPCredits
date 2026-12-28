@@ -2984,6 +2984,12 @@ $sw_f3_adm      = sw_save( 66, 'f3', $sw_f3_all, MANAGER );
 ck( 'site mode, an Administrator finishes Form 3 for a student: the answers and the move are both on the manager ground, by the Administrator',
 	array( $sw_f3_adm['flash'], sw_stored( $sw_f3_adm_post, 'state' ), array_map( static function ( $row ) { return array( $row[0], $row[1], $row[2] ); }, sw_rows( $sw_f3_adm['rows'] ) ) ),
 	array( 'feedback-saved', 'pending', array( array( 'enrollment_changed', 'manager', MANAGER ), array( 'enrollment_moved', 'manager', MANAGER ) ) ) );
+// Put back to Enrolled on the site after a pause: the raw status still says Paused, and the state decides.
+$sw_f3_back_post = sr_enrollment( 'enrSITE0000000076', 76, array( 'name' => 'Student P', 'email' => 'student.p@example.org', 'track' => '150h', 'status' => 'Paused', 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01' ) );
+$sw_f3_back      = sw_save( 76, 'f3', $sw_f3_all );
+ck( 'site mode, a student who was paused and is Enrolled again finishes Form 3: the enrollment moves to Pending graduation',
+	array( $sw_f3_back['flash'], sw_stored( $sw_f3_back_post, 'state' ) ),
+	array( 'feedback-saved', 'pending' ) );
 $sw_f3_lock_post = sr_enrollment( 'enrSITE0000000073', 73, array( 'name' => 'Student L', 'email' => 'student.l@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-10-01' ) );
 $sw_lock         = WPCPM_Enrollments::lock_name( 73, '' );
 $sw_token        = WPCPM_Lock::take( $sw_lock, 30 );

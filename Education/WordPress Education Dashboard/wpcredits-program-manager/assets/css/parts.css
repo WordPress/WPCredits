@@ -1166,6 +1166,15 @@
 	border-top: 0;
 }
 
+/* An inner fold, or a run of them, as the body's first block behind the phone's copy stands at the body's padding as
+   any first block does: its own 16px is for a block before it, and the copy is hidden here (the trial of 18 Dec 2026:
+   a list's group rows on the Requests card stood 37px under the head, every other card's first block 21px). */
+
+.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner,
+.wpcpm-ui-fold__help--phone + .wpcpm-ui-folds {
+	margin-top: 0;
+}
+
 /* An inner fold right after a card's last item is the card's own block, not the item's: it stands off the item as one
    item stands off the next, 24px over its hairline (the fold's own top line), its head as every inner head (Task 18f:
    Plan an event, the returned and revoked folds, Recently closed, the rejected applications). */
@@ -1289,6 +1298,11 @@
 	}
 
 	.wpcpm-ui-fold__help--phone + * {
+		margin-top: var( --wpcpm-f-block );
+	}
+
+	.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner,
+	.wpcpm-ui-fold__help--phone + .wpcpm-ui-folds {
 		margin-top: var( --wpcpm-f-block );
 	}
 
@@ -1422,6 +1436,11 @@
 	}
 
 	.wpcpm-ui-fold__help--phone + * {
+		margin-top: var( --wpcpm-f-block );
+	}
+
+	.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner,
+	.wpcpm-ui-fold__help--phone + .wpcpm-ui-folds {
 		margin-top: var( --wpcpm-f-block );
 	}
 

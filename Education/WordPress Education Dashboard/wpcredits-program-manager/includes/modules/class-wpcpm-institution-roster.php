@@ -563,29 +563,61 @@ class WPCPM_Institution_Roster {
 			return WPCPM_Institution_Policy::refusal();
 		}
 
-		// 1. An enrollment key, so a key the site made is taken as an Airtable ID is.
-		if ( ! WPCPM_People_Keys::is_enrollment_key( $record ) || ! in_array( $type, self::types(), true ) ) {
+		$claim = self::decided_on_site( $record, $action, $type, $user );
+
+		if ( null === $claim ) {
 			self::meter_refusal( $actor );
 
 			return WPCPM_Institution_Policy::refusal();
+		}
+
+		return $claim;
+	}
+
+	/**
+	 * Whether `claim()` would answer yes, once the site keeps the record, with nothing counted: for a request a page
+	 * makes by itself, such as each screenshot of a report, where a refusal is no attempt at somebody else's student. An
+	 * account whose day's refusals are spent is refused here too. Always false while Airtable keeps the record.
+	 *
+	 * @param string           $record An enrollment key.
+	 * @param string           $action One of the policy's ACT_* constants.
+	 * @param string           $type   `student` or `report`.
+	 * @param int|WP_User|null $user   The acting user; null for the current one.
+	 * @return bool
+	 */
+	public static function allows( $record, $action, $type = self::TYPE_STUDENT, $user = null ): bool {
+		return self::on_site() && self::record_loaded()
+			&& ! self::is_locked( WPCPM_Roles::resolve_user( $user ) )
+			&& null !== self::decided_on_site( trim( (string) $record ), $action, (string) $type, $user );
+	}
+
+	/**
+	 * The three steps of `claim_on_site()`, answered and not counted.
+	 *
+	 * @param string           $record The key asked, trimmed.
+	 * @param string           $action One of the policy's ACT_* constants.
+	 * @param string           $type   `student` or `report`.
+	 * @param int|WP_User|null $user   The acting user; null for the current one.
+	 * @return array|null As `claim_on_site()`; null for a refusal.
+	 */
+	private static function decided_on_site( $record, $action, $type, $user ) {
+		// 1. An enrollment key, so a key the site made is taken as an Airtable ID is.
+		if ( ! WPCPM_People_Keys::is_enrollment_key( $record ) || ! in_array( $type, self::types(), true ) ) {
+			return null;
 		}
 
 		// 2. The enrollment, from the record and from nothing else.
 		$enrollment = self::enrollment_for( $record, $type );
 
 		if ( null === $enrollment ) {
-			self::meter_refusal( $actor );
-
-			return WPCPM_Institution_Policy::refusal();
+			return null;
 		}
 
 		// 3. The one decision, on the school the enrollment names.
 		$decision = WPCPM_Institution_Policy::decide( $action, self::enrollment_subject( $type, $enrollment ), $user );
 
 		if ( empty( $decision['allowed'] ) ) {
-			self::meter_refusal( $actor );
-
-			return WPCPM_Institution_Policy::refusal();
+			return null;
 		}
 
 		return array(

@@ -1267,11 +1267,8 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 			$rows               = array();
 			foreach ( WPCPM_Enrollments::$records as $record ) {
 				// What the real `roster_row()` leaves out: a removed enrollment, one shown to no school (Spam, and
-				// Duplicated, whose state is archived), and one with no Students row that the site did not make.
+				// Duplicated, whose state is archived).
 				if ( ! empty( $record['removed'] ) || $record['institution'] !== $institution || 'spam' === $record['state'] || 'archived' === $record['state'] ) {
-					continue;
-				}
-				if ( '' === $record['airtable']['students'] && 0 !== strpos( $record['key'], 'enr' ) ) {
 					continue;
 				}
 				$id          = $record['key'];
@@ -1634,14 +1631,19 @@ ck( 'a roster line is read from this school\'s enrollment, not from another scho
 
 // An enrollment of this school that no roster shows is held under a reason of its own.
 record_world();
-enr( array( 'key' => 'recREPORTSONLY01', 'email' => 'reports-only@example.edu', 'institution' => $HERE, 'airtable' => array( 'students' => '', 'reports' => 'recREPORTSONLY01' ) ) );
 enr( array( 'email' => 'spam-here@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
 enr( array( 'email' => 'both-places@example.edu', 'institution' => $ELSE_SCHOOL ) );
 enr( array( 'email' => 'both-places@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
 $GLOBALS['accounts']['account-here@example.edu'] = 81;
 enr( array( 'user_id' => 81, 'email' => 'stored-other@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
-$not_shown = on_record( "Name,Email\nInvented One,reports-only@example.edu\nInvented Two,spam-here@example.edu\nInvented Three,both-places@example.edu\nInvented Four,account-here@example.edu\n" );
-ck( 'an enrollment here that the roster leaves out (no Students row, or Spam), by its address or its account\'s, is held as here and not on the roster, and tells the school nothing', array_map( 'judged', $not_shown ), array_fill( 0, 4, array( 'ok', array(), true, 'enrollment here, not on the roster' ) ) );
+$not_shown = on_record( "Name,Email\nInvented Two,spam-here@example.edu\nInvented Three,both-places@example.edu\nInvented Four,account-here@example.edu\n" );
+ck( 'an enrollment here that the roster leaves out (Spam), by its address or its account\'s, is held as here and not on the roster, and tells the school nothing', array_map( 'judged', $not_shown ), array_fill( 0, 3, array( 'ok', array(), true, 'enrollment here, not on the roster' ) ) );
+
+// One the old base knew from a report alone is on the roster of its school, so it is already here as any other.
+record_world();
+enr( array( 'key' => 'recREPORTSONLY01', 'email' => 'reports-only@example.edu', 'institution' => $HERE, 'airtable' => array( 'students' => '', 'reports' => 'recREPORTSONLY01' ) ) );
+$report_only = on_record( "Name,Email\nInvented One,reports-only@example.edu\n" );
+ck( 'an enrollment that came from a report alone is already here, and holds no mark', array( $report_only[0]['verdict'], $report_only[0]['detail']['record'], $report_only[0]['held'] ), array( 'exists-here', 'recREPORTSONLY01', false ) );
 
 echo "\n=== Every row costs the same reads, known or not ===\n";
 

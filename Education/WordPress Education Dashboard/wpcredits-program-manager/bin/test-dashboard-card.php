@@ -762,7 +762,8 @@ function shell_opens( $src ) {
 }
 // The shell defaults a key and a title to '', since a guard that refused to print would swallow the
 // card's body: so each call names both where nothing at run time can empty them, its key by a class
-// constant or a literal and its title by a literal through __().
+// constant or a literal and its title by a literal through __(), or by a choice between two such literals, as the card
+// whose name follows what the site keeps makes.
 $named          = array();
 $expected_named = array();
 foreach ( $drawers as $file => $cards ) {
@@ -770,7 +771,7 @@ foreach ( $drawers as $file => $cards ) {
 		static function ( $call ) {
 			return array(
 				1 === preg_match( "/'key'\\s*=>\\s*(?:self::[A-Z][A-Z_]*|'[a-z][a-z_-]*')\\s*,/", $call ),
-				1 === preg_match( "/'title'\\s*=>\\s*__\\(\\s*'[^']+',\\s*'wpcredits-program-manager'\\s*\\)\\s*,/", $call ),
+				1 === preg_match( "/'title'\\s*=>\\s*(?:\\\$[a-z_]+\\s*\\?\\s*__\\(\\s*'[^']+',\\s*'wpcredits-program-manager'\\s*\\)\\s*:\\s*)?__\\(\\s*'[^']+',\\s*'wpcredits-program-manager'\\s*\\)\\s*,/", $call ),
 			);
 		},
 		shell_opens( (string) file_get_contents( __DIR__ . '/../includes/modules/' . $file ) )

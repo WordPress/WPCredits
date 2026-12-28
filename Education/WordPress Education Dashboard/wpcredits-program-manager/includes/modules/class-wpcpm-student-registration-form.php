@@ -1221,7 +1221,10 @@ final class WPCPM_Student_Registration_Form {
 
 		// The public's list: a test institution offered to an Administrator does not open the form.
 		if ( empty( self::offered( false ) ) ) {
-			return __( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the institutions sync, every three hours.', 'wpcredits-program-manager' );
+			// The run by the name it has on the Institutions screen in each state.
+			return WPCPM_Institutions_Index::on_site()
+				? __( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the Institutions check, every three hours.', 'wpcredits-program-manager' )
+				: __( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the institutions sync, every three hours.', 'wpcredits-program-manager' );
 		}
 
 		if ( empty( self::languages() ) ) {

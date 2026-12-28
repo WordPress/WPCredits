@@ -373,21 +373,21 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
-	 * The graduation date's words: the day it happened, else the day it is planned for.
+	 * The graduation date's words: the day it is planned for while the student can still graduate on it, else the day
+	 * it happened. A Reopen keeps the day of the graduation before, and a student who left keeps the day once planned:
+	 * neither is what happens next, so the one is said only when no new day is chosen, and the other not at all.
 	 *
 	 * @param array $record The enrollment.
 	 * @return string '' for neither.
 	 */
 	private static function graduation_words( array $record ): string {
-		$done = self::day( self::graduation_of( $record )['date'] ?? '' );
+		$planned = WPCPM_Enrollment_States::is_current( self::text( $record['state'] ) ) ? self::day( $record['graduates_on'] ) : '';
 
-		if ( '' !== $done ) {
-			return $done;
+		if ( '' === $planned ) {
+			return self::day( self::graduation_of( $record )['date'] ?? '' );
 		}
 
-		$planned = self::day( $record['graduates_on'] );
-
-		return '' === $planned ? '' : sprintf(
+		return sprintf(
 			/* translators: %s: the day the student is due to graduate. */
 			__( 'Graduates on %s', 'wpcredits-program-manager' ),
 			$planned
@@ -634,7 +634,7 @@ final class WPCPM_Enrollment_Card {
 
 	/**
 	 * The options of the mentor field: "No mentor", the active mentor records by key, and the mentor as kept when that
-	 * record is inactive or none.
+	 * record is inactive, erased or none. A mentor erased at their own request is offered to no other student.
 	 *
 	 * @param string $stored The enrollment's mentor key.
 	 * @return array<string, string>
@@ -643,6 +643,10 @@ final class WPCPM_Enrollment_Card {
 		$options = array( '' => __( 'No mentor', 'wpcredits-program-manager' ) );
 
 		foreach ( WPCPM_People::mentors( WPCPM_Mentor_Records::ACTIVE, WPCPM_People::SOURCE_RECORD ) as $row ) {
+			if ( WPCPM_Mentor_Records::is_erased( $row ) ) {
+				continue;
+			}
+
 			$options[ (string) $row['key'] ] = '' !== self::text( $row['name'] ) ? self::text( $row['name'] ) : (string) $row['key'];
 		}
 
@@ -880,7 +884,7 @@ final class WPCPM_Enrollment_Card {
 				$offered,
 				static function ( string $decision ) use ( $targets, $moves, $record ): bool {
 					if ( 'welcome' === $decision ) {
-						return 'not_sent' === WPCPM_Enrollment_Emails::welcome_state( $record );
+						return 'not_sent' === WPCPM_Enrollment_Emails::welcome_state( $record ) && ! WPCPM_Enrollments::is_erased( $record );
 					}
 
 					return isset( $targets[ $decision ] ) && in_array( $targets[ $decision ], $moves, true );
@@ -1127,7 +1131,7 @@ final class WPCPM_Enrollment_Card {
 
 	/**
 	 * Whether a move to Enrolled would send the track's welcome: a mentor is held and no welcome stamp is. The same
-	 * condition the emails class meets when a move lands on Enrolled.
+	 * condition the emails class meets when a move lands on Enrolled. None is due to an erased student.
 	 *
 	 * @param array $record The enrollment.
 	 * @return bool
@@ -1135,18 +1139,24 @@ final class WPCPM_Enrollment_Card {
 	private static function welcome_due( array $record ): bool {
 		$mailed = is_array( $record['mailed'] ) ? $record['mailed'] : array();
 
-		return WPCPM_People_Keys::is_mentor_key( self::text( $record['mentor'] ) ) && ! array_key_exists( WPCPM_Enrollment_Emails::WELCOME, $mailed );
+		return WPCPM_People_Keys::is_mentor_key( self::text( $record['mentor'] ) ) && ! array_key_exists( WPCPM_Enrollment_Emails::WELCOME, $mailed ) && ! WPCPM_Enrollments::is_erased( $record );
 	}
 
 	/**
 	 * What the certificate email's day is told as: the student gets it, and the mentor is in copy only when the email
-	 * copies one.
+	 * copies one; nobody is emailed when the student was erased or has no address.
 	 *
 	 * @param array $record The enrollment.
 	 * @return string
 	 */
 	private static function graduate_words( array $record ): string {
-		return '' !== (string) WPCPM_Enrollment_Emails::recipients( WPCPM_Enrollment_Emails::CERTIFICATE, $record )['mentor']
+		$to = WPCPM_Enrollment_Emails::recipients( WPCPM_Enrollment_Emails::CERTIFICATE, $record );
+
+		if ( array() === $to['to'] ) {
+			return self::nobody_words();
+		}
+
+		return '' !== (string) $to['mentor']
 			? __( 'On that day the student gets the certificate email, with their mentor in copy.', 'wpcredits-program-manager' )
 			: __( 'On that day the student gets the certificate email.', 'wpcredits-program-manager' );
 	}
@@ -1956,7 +1966,12 @@ final class WPCPM_Enrollment_Card {
 			self::finish( $key, 'error', self::not_now_words() );
 		}
 
-		$key    = (string) $record['key'];
+		$key = (string) $record['key'];
+
+		if ( WPCPM_Enrollments::is_erased( $record ) ) {
+			self::finish( $key, 'error', __( 'Nothing was sent: this student\'s personal data has been erased.', 'wpcredits-program-manager' ) );
+		}
+
 		$answer = WPCPM_Enrollment_Emails::welcome( $key, true );
 
 		if ( is_wp_error( $answer ) ) {
@@ -2655,8 +2670,14 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		if ( 'graduate' === $decision ) {
-			$head   = __( 'The student is graduated.', 'wpcredits-program-manager' );
-			$sent   = isset( $mailed[ WPCPM_Enrollment_Emails::CERTIFICATE ] );
+			$head = __( 'The student is graduated.', 'wpcredits-program-manager' );
+			$sent = isset( $mailed[ WPCPM_Enrollment_Emails::CERTIFICATE ] );
+
+			// A Reopen keeps the certificate email's stamp, so a second graduation sends none.
+			if ( $sent && is_array( $record['mailed'] ) && isset( $record['mailed'][ WPCPM_Enrollment_Emails::CERTIFICATE ] ) ) {
+				return array( 'success', $head . ' ' . __( 'The certificate email went out before, so it is not sent again.', 'wpcredits-program-manager' ) );
+			}
+
 			$copied = null !== $now && '' !== (string) WPCPM_Enrollment_Emails::recipients( WPCPM_Enrollment_Emails::CERTIFICATE, $now )['mentor'];
 			$tail   = $copied
 				? __( 'The certificate email is sent, with their mentor in copy.', 'wpcredits-program-manager' )
@@ -2671,6 +2692,11 @@ final class WPCPM_Enrollment_Card {
 
 		if ( $sent ) {
 			return array( 'success', $head . ' ' . $tail );
+		}
+
+		// Nothing goes to an erased student, now or later, so nothing is said to be on its way.
+		if ( null !== $now && WPCPM_Enrollments::is_erased( $now ) ) {
+			return array( 'success', $head . ' ' . self::nobody_words() );
 		}
 
 		return array( 'warning', $head . ' ' . __( 'The email has not gone yet; if it does not go, the Watch card lists it.', 'wpcredits-program-manager' ) );
@@ -2688,6 +2714,15 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
+	 * The sentence for a notice that goes to nobody: the student was erased, or has no address on the site.
+	 *
+	 * @return string
+	 */
+	private static function nobody_words(): string {
+		return __( 'Nobody is emailed.', 'wpcredits-program-manager' );
+	}
+
+	/**
 	 * Who a leaving notice goes to, said as the notice's own recipients list them.
 	 *
 	 * @param string $id         The notice's id.
@@ -2695,7 +2730,12 @@ final class WPCPM_Enrollment_Card {
 	 * @return string
 	 */
 	private static function emailed_words( string $id, array $enrollment ): string {
-		$to     = WPCPM_Enrollment_Emails::recipients( $id, $enrollment );
+		$to = WPCPM_Enrollment_Emails::recipients( $id, $enrollment );
+
+		if ( array() === $to['to'] ) {
+			return self::nobody_words();
+		}
+
 		$school = array() !== $to['school'];
 		$tutor  = count( $to['cc'] ) > count( $to['school'] );
 
@@ -2959,7 +2999,7 @@ final class WPCPM_Enrollment_Card {
 	}
 
 	/**
-	 * Whether a key names an active mentor record.
+	 * Whether a key names an active mentor record that was not erased.
 	 *
 	 * @param string $key A mentor key.
 	 * @return bool
@@ -2971,7 +3011,7 @@ final class WPCPM_Enrollment_Card {
 
 		$row = WPCPM_People::mentor( $key, WPCPM_People::SOURCE_RECORD );
 
-		return is_array( $row ) && WPCPM_Mentor_Records::ACTIVE === (string) $row['state'];
+		return is_array( $row ) && WPCPM_Mentor_Records::ACTIVE === (string) $row['state'] && ! WPCPM_Mentor_Records::is_erased( $row );
 	}
 
 	/**
@@ -3104,6 +3144,14 @@ final class WPCPM_Enrollment_Card {
 		}
 
 		if ( self::is_owed( $key, $mentor ) ) {
+			$post_id    = WPCPM_Enrollments::find_by_key( $key );
+			$enrollment = $post_id > 0 ? WPCPM_Enrollments::get( $post_id ) : null;
+
+			// A mentor is told about the students they mentor, and one who waits for a decision is not one of them yet.
+			if ( null !== $enrollment && WPCPM_Enrollment_States::REGISTERED === $enrollment['state'] ) {
+				return __( 'The details are saved. The mentor is emailed once the student is enrolled.', 'wpcredits-program-manager' );
+			}
+
 			return __( 'The details are saved, and the mentor is emailed within a day.', 'wpcredits-program-manager' );
 		}
 

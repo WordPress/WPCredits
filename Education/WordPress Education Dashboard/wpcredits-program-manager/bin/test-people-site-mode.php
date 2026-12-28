@@ -1,6 +1,13 @@
 <?php
 /**
  * Registered screens, handlers, scheduled jobs and commands in site mode.
+ *
+ * Each entry runs with the old base held open (`WPCPM_Airtable::by_hand()`), so the recording transport sees any
+ * caller that still asks it for something. The screens, the scheduled jobs, the public pages and the commands then
+ * run once more as the site runs them, with the base closed and no token or base ID saved ("no connection"): none
+ * sends anything, and none says that a connection is missing. Last come the commands that read the base although it
+ * is closed ("by hand").
+ *
  * Run: php bin/test-people-site-mode.php; --list lists the named entries; --only isolates one.
  */
 if ( 'cli' !== PHP_SAPI ) {
@@ -139,6 +146,15 @@ foreach ( array( 'escaped', 'empty' ) as $case ) {
 foreach ( array( '00', '01', '10' ) as $flags ) {
 	$entries[ 'connection flags=' . $flags . ' WPCPM_Settings_Screen::render_settings' ] = array( array( new WPCPM_Settings_Screen(), 'render_settings' ), array() );
 }
+foreach ( array_keys( $entries ) as $entry_name ) {
+	$hook = strtok( $entry_name, ' ' );
+	if ( in_array( $hook, array( 'screen', 'rest', 'command' ), true ) || in_array( $hook, $scheduled, true ) || 0 === strpos( $hook, 'shortcode:' ) || 0 === strpos( $hook, 'block:' ) ) {
+		$entries[ 'no connection: ' . $entry_name ] = $entries[ $entry_name ];
+	}
+}
+foreach ( array( 'people_import --archive=-' => array( array(), array( 'archive' => '-' ) ), 'people_import --comments-only --yes' => array( array(), array( 'comments-only' => true, 'yes' => true ) ), 'mentor_airtable_row MAPP-2026-0503' => array( array( 'MAPP-2026-0503' ), array() ) ) as $typed => $arguments ) {
+	$entries[ 'by hand: ' . $typed ] = array( array( new WPCPM_CLI(), strtok( $typed, ' ' ) ), $arguments );
+}
 ksort( $entries );
 if ( '--manifest' === ( $argv[1] ?? '' ) ) {
 	$manifest = array();
@@ -173,6 +189,9 @@ if ( '--worker' !== ( $argv[1] ?? '' ) ) {
 		list( $output, $errors ) = wpcpm_test_read_pipes( $pipes[1], $pipes[2] );
 		$status = proc_close( $process );
 		$result = json_decode( $output, true );
+		// The three pins: the Connection tab with a switch off is the page it was. The pin with the students' and
+		// mentors' record on the site differs from the other two in one sentence, the line on the tools' settings,
+		// which no longer names the Student Duplicate Finder then (bin/test-settings.php holds its words).
 		if ( is_array( $result ) && 0 === strpos( $name, 'connection flags=' ) ) {
 			$pins = json_decode( file_get_contents( __DIR__ . '/fixtures/people-connection.json' ), true );
 			if ( ( $pins[ $name ] ?? null ) !== array( 'html_hash' => $result['html_hash'], 'http' => $result['http'] ) ) { $result['error'] = 'Connection output or requests changed with a switch off'; }
@@ -202,11 +221,22 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 		$result['error'] = $fatal['message'];
 	}
 	$result['requests'] = $GLOBALS['site_requests'];
-	if ( empty( $GLOBALS['connection_pin'] ) && $GLOBALS['site_requests'] !== $GLOBALS['copy_requests'] ) {
-		$result['error'] = $result['error'] ?: 'Unexpected client request: ' . json_encode( $GLOBALS['site_requests'] );
+	$by_hand = 0 === strpos( $GLOBALS['site_entry'], 'by hand: ' );
+	if ( $by_hand && ( array() === $GLOBALS['site_requests'] || ! WPCPM_Airtable::is_closed() ) ) {
+		$result['error'] = $result['error'] ?: 'A command run by hand did not reach the old base, or left it open: ' . $result['end'];
 	}
-	if ( false !== strpos( $GLOBALS['site_entry'], 'WPCPM_Institution_Copy::run_hourly' ) && 1 !== count( $GLOBALS['copy_requests'] ) ) {
-		$result['error'] = $result['error'] ?: 'The pending Institutions copy was not sent';
+	$unconnected = 0 === strpos( $GLOBALS['site_entry'], 'no connection: ' );
+	if ( $unconnected ) {
+		$errors = array( get_option( WPCPM_Institutions_Sync::OPT_ERROR, '' ), get_option( WPCPM_Students_Sync::OPT_ERROR, '' ), get_option( WPCPM_Mentors_Sync::OPT_ERROR, '' ) );
+		$said   = strtolower( html_entity_decode( $html, ENT_QUOTES ) . ' ' . $result['end'] . ' ' . implode( ' ', array_filter( $errors, 'is_string' ) ) );
+		foreach ( array( 'not connected', 'connection is not set up', 'add a personal access token', 'add an airtable personal access token', 'no personal access token is set', 'no base id is set' ) as $words ) {
+			if ( false !== strpos( $said, $words ) ) {
+				$result['error'] = $result['error'] ?: 'Says a connection is missing: ' . $words;
+			}
+		}
+	}
+	if ( ! $by_hand && empty( $GLOBALS['connection_pin'] ) && array() !== $GLOBALS['site_requests'] ) {
+		$result['error'] = $result['error'] ?: 'Unexpected client request: ' . json_encode( $GLOBALS['site_requests'] );
 	}
 	if ( false !== strpos( $GLOBALS['site_entry'], 'WPCPM_Student_Report_Form::handle_save' ) && 'fixture-student' !== ( WPCPM_Enrollments::get( 501 )['answers']['Slack Name'] ?? '' ) ) {
 		$result['error'] = $result['error'] ?: 'The student report was not saved on the enrollment';
@@ -214,7 +244,15 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 	if ( false !== strpos( $GLOBALS['site_entry'], 'WPCPM_Student_Feedback::handle_save' ) && empty( WPCPM_Enrollments::get( 501 )['feedback']['f1']['answers'] ) ) {
 		$result['error'] = $result['error'] ?: 'The feedback was not saved on the enrollment';
 	}
-	if ( in_array( $GLOBALS['site_entry'], array( 'screen wpcpm-settings WPCPM_Settings_Screen::render_settings', 'screen settings/connection WPCPM_Settings_Screen::render_settings', 'screen connection/escaped WPCPM_Settings_Screen::render_settings', 'screen connection/empty WPCPM_Settings_Screen::render_settings' ), true ) ) {
+	// The settings' own address opens Students and mentors once the site keeps both records, when the bar no longer
+	// lists Connection: none of the old connection's values is on that page, as text or as a field. The Connection
+	// tab's own address still shows each as plain text, which the three entries below it hold.
+	if ( 'screen wpcpm-settings WPCPM_Settings_Screen::render_settings' === $GLOBALS['site_entry'] ) {
+		if ( false === strpos( $html, 'name="' . WPCPM_Settings_Screen::SETTINGS_TAB_FIELD . '" value="people"' ) || false !== strpos( $html, '<span id="wpcpm-base_id">' ) || preg_match( '/<(?:input|select|textarea)\b[^>]*name=["\']base_id["\']/', $html ) ) {
+			$result['error'] = $result['error'] ?: 'The settings\' own address did not open Students and mentors, or drew a connection value';
+		}
+	}
+	if ( in_array( $GLOBALS['site_entry'], array( 'screen settings/connection WPCPM_Settings_Screen::render_settings', 'screen connection/escaped WPCPM_Settings_Screen::render_settings', 'screen connection/empty WPCPM_Settings_Screen::render_settings' ), true ) ) {
 		$settings = WPCPM_Settings::get();
 		foreach ( array( 'base_id', 'mentors_table', 'reports_table', 'students_table', 'institutions_table', 'institutions_name_field', 'teams_table', 'teams_name_field', 'tutors_table', 'feedback_table', 'countries_table', 'countries_name_field' ) as $key ) {
 			if ( false === strpos( $html, '<span id="wpcpm-' . $key . '">' . esc_html( $settings[ $key ] ) . '</span>' ) || preg_match( '/<(?:input|select|textarea)\b[^>]*name=["\']' . $key . '["\']/', $html ) ) {
@@ -225,7 +263,6 @@ register_shutdown_function( static function () use ( &$result, $level ) {
 
 	$result['html_hash'] = hash( 'sha256', $html );
 	if ( isset( $GLOBALS['posts'][501] ) ) { $result['student'] = WPCPM_Enrollments::get( 501 ); }
-	$result['copy_requests'] = $GLOBALS['copy_requests'];
 	$result['http'] = $GLOBALS['site_http'];
 	echo json_encode( $result ) . "\n";
 } );
@@ -260,10 +297,6 @@ try {
 		}
 		$_REQUEST = $_POST;
 	}
-	if ( false !== strpos( $name, 'WPCPM_Institution_Copy::run_hourly' ) ) {
-		$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] = array( 'v' => WPCPM_Institutions_Index::VERSION, 'read' => time(), 'rows' => array( 'recSITEINST000001' => array( 'name' => 'Fixture School' ) ) );
-		$GLOBALS['opts'][ WPCPM_Institution_Copy::OPT_PENDING ] = array( 'recSITEINST000001' => array( 'keys' => array( 'name' ), 'since' => time(), 'tries' => 0, 'tried' => 0, 'missing' => 0, 'error' => '' ) );
-	}
 	if ( false !== strpos( $name, 'WPCPM_Settings_Screen::handle_settings_save' ) ) {
 		$_POST = array( WPCPM_Settings_Screen::SETTINGS_NONCE => wp_create_nonce( WPCPM_Settings_Screen::SETTINGS_NONCE ), WPCPM_Settings_Screen::SETTINGS_TAB_FIELD => 'connection' );
 		$_REQUEST = $_POST;
@@ -275,8 +308,37 @@ try {
 		}
 	}
 	WPCPM_Airtable::for_tests( null, static function () {}, static function () { return false; } );
+	if ( 0 === strpos( $name, 'no connection: ' ) ) {
+		foreach ( array( 'api_token', 'schema_token', 'base_id' ) as $key ) {
+			$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ][ $key ] = '';
+		}
+	}
+	if ( 0 === strpos( $name, 'by hand: ' ) ) {
+		site_student_fixture();
+		$GLOBALS['pmeta'][501][ WPCPM_Enrollments::META_AIRTABLE ] = array( 'students:recSTU00000000001' );
+		$application              = new WP_Post();
+		$application->ID          = 502;
+		$application->post_type   = WPCPM_Mentor_Application::POST_TYPE;
+		$application->post_status = 'private';
+		$application->post_title  = 'MAPP-2026-0503';
+		$GLOBALS['posts'][502]    = $application;
+		$GLOBALS['pmeta'][502][ WPCPM_Mentor_Application::META_REFERENCE ] = array( 'MAPP-2026-0503' );
+	}
 	$result['reached'] = true;
-	call_user_func_array( $entries[ $name ][0], $entries[ $name ][1] );
+	$run               = static function () use ( $entries, $name ) {
+		call_user_func_array( $entries[ $name ][0], $entries[ $name ][1] );
+	};
+	if ( preg_match( '/^(?:no connection|by hand): /', $name ) ) {
+		$run();
+	} else {
+		WPCPM_Airtable::by_hand( $run );
+	}
+} catch ( WPCPM_Site_Request $sent ) {
+	// The transport recorded the request and stopped the entry there, which is all a command run by hand is here for.
+	$result['end'] = 'sent';
+	if ( 0 !== strpos( $name, 'by hand: ' ) ) {
+		$result['error'] = $sent->getMessage();
+	}
 } catch ( WPCPM_Test_Stop $stop ) {
 	$result['end'] = $stop->getMessage();
 } catch ( Throwable $error ) {

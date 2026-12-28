@@ -1,6 +1,6 @@
 ## Tools you run on their own
 
-Every tool is under `WPCredits Program > Tools`. The **Student Duplicate Finder** is still in the menu, but it is retired. For a student with two records, see [[Handle two records for one person]].
+Every tool is under `WPCredits Program > Tools`. For a student with two records, see [[Handle two records for one person]].
 
 ### Header notices
 
@@ -167,6 +167,7 @@ The checker reads WordPress.org profiles and looks for the mentors' course. It r
 | *Made a mentor* | Done |
 | *Skipped* | Already a mentor |
 | *Failed* | Read the reason beside it |
+| *Profile not found* | WordPress.org has no profile with that username. Check the one on the application |
 | *Could not check* | The profile's history is too long or did not load |
 
 See [[Make the applicant a mentor]].

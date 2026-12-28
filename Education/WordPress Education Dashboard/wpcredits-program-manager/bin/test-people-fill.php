@@ -4102,6 +4102,11 @@ echo "\n=== A15b fix round 2: the call site, with a stand-in of the report of di
 // After every check that needs it not loaded, and in no other suite: a whole-class stand-in, declared inside a block so
 // it is bound when this line runs and not when the file is compiled.
 if ( true ) {
+	// The switch's record of the comparison's deletion (parity retention): 0 while it was not deleted.
+	class WPCPM_People_Parity_Retention {
+		public static $deleted = 0;
+		public static function deleted( $fresh = false ) { return self::$deleted; }
+	}
 	class WPCPM_People_Parity {
 		public static $handed = array();
 		public static $throw  = false;
@@ -4156,6 +4161,24 @@ ck( 'after an error, array()', WPCPM_People_Parity::$handed, array( array() ) );
 $p_refused = array( rid( 'R', 1985 ) => 'wpcpm_fill_same_post' );
 $p_close( $c_plan, $facts( array( 'refused' => $p_refused ) ) );
 ck( 'after a whole fill, the plan with the refusal rows, build() then save() once each after the run row', array( WPCPM_People_Parity::$handed, $p_calls() ), array( array( fill_private( 'report_plan', $c_plan, array( 'groups' => array( 'students' ), 'short' => array(), 'error' => '' ), $p_refused ) ), array( 'update', 'build', 'save' ) ) );
+
+// The comparison deleted 30 days after the switch (owner, 16 Dec 2026): save() refuses, and the fill carries on as before.
+// The run rows are put back after it, so the checks below count theirs as before.
+$p_runs = $GLOBALS['opts'][ $opt ] ?? null;
+WPCPM_People_Parity::$refuse            = true;
+WPCPM_People_Parity_Retention::$deleted = time() - 60;
+$stage_both();
+$p_refused_row = $p_close( $c_plan, $facts() );
+WPCPM_People_Parity::$refuse            = false;
+WPCPM_People_Parity_Retention::$deleted = 0;
+ck( 'item 3: a save() that refuses, as it does once the comparison was deleted after the switch: close() answers the run row complete, with no error, stores it and clears the staging',
+	array( is_array( $p_refused_row ) ? array( $p_refused_row['complete'], $p_refused_row['error'] ) : $p_refused_row, $p_calls(), WPCPM_People_Fill::runs()[0] ?? null, array_values( array_filter( stage_names(), static function ( $n ) { return false !== strpos( $n, 'students' ); } ) ) ),
+	array( array( true, '' ), array( 'update', 'build', 'save' ), $p_refused_row, array() ) );
+if ( null === $p_runs ) {
+	unset( $GLOBALS['opts'][ $opt ] );
+} else {
+	$GLOBALS['opts'][ $opt ] = $p_runs;
+}
 
 WPCPM_People_Parity::$throw = true;
 $stage_both();

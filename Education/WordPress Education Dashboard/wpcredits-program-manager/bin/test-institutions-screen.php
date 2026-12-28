@@ -962,20 +962,6 @@ if ( ! class_exists( 'WPCPM_Manager_Booking' ) ) {
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-areas.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 
-if ( ! class_exists( 'WPCPM_Institution_Copy' ) ) {
-	/**
-	 * Stands in for the Airtable copy (release 2): its own suite, bin/test-institution-copy.php, pins
-	 * what it writes, retries and prints. Here only where the screen draws its notice, and that the
-	 * module starts it, takes it off the clock and forgets its list.
-	 */
-	class WPCPM_Institution_Copy {
-		const OPT_PENDING = 'wpcpm_institution_copy_pending';
-		public static function init() { $GLOBALS['calls'][] = array( 'WPCPM_Institution_Copy::init' ); }
-		public static function unschedule() { $GLOBALS['calls'][] = array( 'WPCPM_Institution_Copy::unschedule' ); }
-		public static function render_pending_notice() { echo isset( $GLOBALS['copy_notice'] ) ? $GLOBALS['copy_notice'] : ''; }
-	}
-}
-
 if ( ! class_exists( 'WPCPM_Institution_Talks_Weekly' ) ) {
 	/**
 	 * Stands in for the Monday email of follow-ups due (release 2): its own suite,
@@ -1299,6 +1285,23 @@ if ( ! class_exists( 'WPCPM_Institution_Approval' ) ) {
 // for the checks that press a resumed approval (`$GLOBALS['real_approval']`).
 if ( ! function_exists( 'delete_post_meta' ) ) {
 	function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return true; }
+}
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) { return true; }
+}
+if ( ! class_exists( 'WPCPM_Lock' ) ) {
+	/** The approval's lock: a row holding the time it runs to, given back by the token that took it. */
+	class WPCPM_Lock {
+		public static function take( $name, $ttl ) {
+			if ( isset( $GLOBALS['opts'][ $name ] ) && (int) $GLOBALS['opts'][ $name ] > time() ) { return ''; }
+			$GLOBALS['opts'][ $name ] = (string) ( time() + max( 1, (int) $ttl ) );
+			return $GLOBALS['opts'][ $name ];
+		}
+		public static function release( $name, $token ) {
+			if ( isset( $GLOBALS['opts'][ $name ] ) && (string) $GLOBALS['opts'][ $name ] === (string) $token ) { unset( $GLOBALS['opts'][ $name ] ); }
+			return true;
+		}
+	}
 }
 $wpcpm_test_approval_source = str_replace( "\nclass WPCPM_Institution_Approval {\n", "\nclass WPCPM_Test_Real_Approval {\n", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-approval.php' ), $wpcpm_test_approval_renamed );
 if ( 1 !== $wpcpm_test_approval_renamed ) {
@@ -2347,14 +2350,27 @@ foreach ( $slugs as $slug ) {
 }
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = 'pat';
 ck( 'while Airtable is not connected every tab says so, above its bar and its cards', $warned, array_fill_keys( $slugs, true ) );
-// 1.123.102, Part A, item 2: in site mode the warning says what the missing connection stops then.
+// Once the site keeps the record nothing on the screen needs the connection, so no tab asks for one.
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
-$a2_drawn = in_site_mode( static function () { return render_tab( 'queue' ); } );
+$site_base = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id'] ?? null;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id'] = '';
+$site_said = array();
+foreach ( $slugs as $slug ) {
+	$drawn              = in_site_mode( static function () use ( $slug ) { return render_tab( $slug ); } );
+	$site_said[ $slug ] = array(
+		false !== strpos( $drawn, '<nav class="nav-tab-wrapper' ),
+		substr_count( strtolower( $drawn ), 'not connected' ) + substr_count( strtolower( $drawn ), 'old connection' ),
+		strpos( $drawn, 'so no institutions can be synced' ),
+		strpos( substr( $drawn, 0, (int) strpos( $drawn, '<nav class="nav-tab-wrapper' ) ), 'notice-warning' ),
+	);
+}
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = 'pat';
-ck( 'A2: in site mode the warning says the institutions sync does not start, which actions wait and that the copy waits, the old words gone', array(
-	false !== strpos( $a2_drawn, '<div class="notice notice-warning"><p>' . esc_html( 'The old connection is not set up. Until it is, the institutions sync does not start, an application for a new institution cannot be approved, a lead cannot be moved into the talks, and an agreement cannot be recorded on file, accepted, returned, revoked or reinstated. Other changes are saved here, and their copy to the old base waits.' ) . ' <a href="https://example.test/wp-admin/admin.php?page=wpcpm-settings">Open settings</a></p></div>' ),
-	false !== strpos( $a2_drawn, 'so no institutions can be synced' ),
-), array( true, false ) );
+if ( null === $site_base ) {
+	unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id'] );
+} else {
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['base_id'] = $site_base;
+}
+ck( 'in site mode, with no token and no base saved, no tab says a connection is missing', $site_said, array_fill_keys( $slugs, array( true, 0, false, false ) ) );
 
 // A mentor request decided without the Administrator Dashboard's return field goes back to the
 // screen's own address, the queue, and its outcome is in the request class's words. Read as a
@@ -3570,8 +3586,8 @@ ck( 'a revoked school with no stage, and one at an active stage, keep the form',
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
 $site_card = render_tab( 'agreements' );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
-ck( 'F3: in site mode the line sends the Administrator to the Talks card, the rest word for word; off, it reads as before', array(
-	false !== strpos( $site_card, esc_html( 'At the stage "Not Moving Forward", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next institutions sync would close it again.' ) ),
+ck( 'F3: in site mode the line sends the Administrator to the Talks card and names the Institutions check, the rest word for word; off, it reads as before', array(
+	false !== strpos( $site_card, esc_html( 'At the stage "Not Moving Forward", which is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.' ) ),
 	false !== strpos( $site_card, 'in Airtable first' ),
 	false !== strpos( render_tab( 'agreements' ), $left_line ),
 ), array( true, false, true ) );
@@ -3855,12 +3871,12 @@ ck( 'the description says what the module holds, and where the institutions\' ac
 ck( 'and the screen prints it as its lede', false !== strpos( render_screen(), '<p class="wpcpm-lede">' . esc_html( $words_lede ) . '</p>' ), true );
 ck( 'the sync card says what the sync reads and rebuilds, in the program\'s words', false !== strpos( render_tab( 'sync' ), '<h2>Airtable sync</h2><p class="description">' . esc_html( $words_sync ) . '</p>' ), true );
 // 1.123.102, Part A, items 1 and 21: once the site keeps the record, the lede says so and names the Talks card, and the
-// sync card is the institutions sync, saying what a run does then.
+// run's card is the Institutions check, saying what a run does then.
 $a1_lede = 'Educational institutions, the students each one has in the program, and the state of every Collaboration Agreement. The site keeps their records: a school\'s stage, next step and notes are on its Talks card. Each institution has an Institution Dashboard, its own people and its students; their accounts are created and invited on the Accounts tab.';
 $a21_sync = 'Reads the site\'s list of institutions and rebuilds each institution\'s agreement state and its access from it.';
 list( $a1_desc, $a1_screen, $a21_tab ) = in_site_mode( static function () use ( $words_module ) { return array( $words_module->description(), render_screen(), render_tab( 'sync' ) ); } );
 ck( 'A1: in site mode the description and the lede say the site keeps the records, the old words gone', array( $a1_desc, false !== strpos( $a1_screen, '<p class="wpcpm-lede">' . esc_html( $a1_lede ) . '</p>' ), false !== strpos( $a1_screen, esc_html( $words_lede ) ) ), array( $a1_lede, true, false ) );
-ck( 'A21: in site mode the sync card is the Institutions sync, in its own words, and no longer Airtable sync', array( false !== strpos( $a21_tab, '<h2>Institutions sync</h2><p class="description">' . esc_html( $a21_sync ) . '</p>' ), false !== strpos( $a21_tab, 'Airtable sync' ), false !== strpos( $a21_tab, esc_html( $words_sync ) ) ), array( true, false, false ) );
+ck( 'A21: in site mode the run\'s card is the Institutions check, in its own words, and no longer Airtable sync', array( false !== strpos( $a21_tab, '<h2>Institutions check</h2><p class="description">' . esc_html( $a21_sync ) . '</p>' ), false !== strpos( $a21_tab, 'Airtable sync' ), false !== strpos( $a21_tab, esc_html( $words_sync ) ) ), array( true, false, false ) );
 ck( 'the checksum row says what the twelve characters are', false !== strpos( render_tab( 'agreements' ), '<th scope="row">Checksum</th><td><code>' . substr( WPCPM_Agreement_Template::checksum( WPCPM_Agreement_Template::load( 'en' ) ), 0, 12 ) . '</code> <span class="wpcpm-inst-muted">' . esc_html( $words_fprint ) . '</span></td>' ), true );
 
 $still_technical = array();
@@ -5389,19 +5405,10 @@ ck( 'a held one says why it is held, in the words of the checks that held it', a
 	false !== strpos( $open_held, 'Another application already named this institution or this address.' ),
 ), array( true, true, true, true, true, true, true ) );
 
-// The sentence this used to print sent the manager off to wait for the link in an
-// acknowledgement, and a held submission is the one nothing was announced about.
-ck( 'and its address line names no mail, points at the checks, and leaves the confirming to the applicant', array(
-	false !== strpos( $open_held, 'nothing on this row says the applicant was ever asked to' ),
-	false !== strpos( $open_held, 'read the checks above before you read the silence' ),
-	false !== strpos( $open_held, 'only the applicant can confirm it' ),
-	strpos( $open_held, 'link in their acknowledgement' ),
-), array( true, true, true, false ) );
-
-// The question is the Administrator Dashboard's to send, so the line names where it is asked.
-ck( 'and sends the question to the place it is asked, the Administrator Dashboard', array(
-	false !== strpos( $open_held, 'Ask them something on the Administrator Dashboard if you need to, or decide the row on what is on it.' ),
-	strpos( $open_held, 'Ask them something from here' ),
+// A held application is written to like any other, so its address line says where the link is.
+ck( 'and its address line says the acknowledgement carried the link, as an unheld one does', array(
+	false !== strpos( $open_held, 'The acknowledgement carried the link that confirms it' ),
+	strpos( $open_held, 'nothing on this row says the applicant was ever asked to' ),
 ), array( true, false ) );
 
 ck( 'one that was acknowledged is still sent to the link that acknowledgement carried', array(
@@ -5525,8 +5532,30 @@ foreach ( array( 593 => 'mail-failed', 594 => 'mail-ceiling' ) as $application_i
 }
 ck( 'F1: a held row marked mail-failed claims no link until the link is sent again, and then says the acknowledgement carried it, never that nothing says the applicant was asked', $held_resend['mail-failed'], array( array( false, false, true ), array( true, false, false ) ) );
 ck( 'F1: a held row marked mail-ceiling claims no link until the link is sent again, and then says the acknowledgement carried it, never that nothing says the applicant was asked', $held_resend['mail-ceiling'], array( array( false, false, true ), array( true, false, false ) ) );
-// A held row with neither mail signal keeps the held sentence it had (see the report on this point).
-ck( 'F1: a held row with neither mail signal keeps its held address line', $address_line( str_replace( '&#039;', "'", $open_held ) ), array( false, true, false ) );
+ck( 'F1: a held row with neither mail signal was written to when it arrived', $address_line( str_replace( '&#039;', "'", $open_held ) ), array( true, false, false ) );
+
+// One the form filed as spam was sent nothing, and its address line says so, until an Administrator sends the link.
+$spam_lines = array();
+foreach ( array( 595 => 'honeypot', 596 => 'dwell' ) as $application_id => $spam_signal ) {
+	seed_application(
+		$application_id,
+		'Archivada ' . $application_id . ' Example',
+		WPCPM_Institution_Application::STATE_SPAM,
+		$now - DAY_IN_SECONDS,
+		array(
+			WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'archivada' . $application_id . '@example.org' ),
+			WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0' . $application_id,
+			WPCPM_Institution_Application::META_SIGNALS   => array( $spam_signal ),
+		)
+	);
+	$before = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => $application_id ) ) );
+	add_post_meta( $application_id, WPCPM_Institution_Application::META_EVENT, array( 'event' => WPCPM_Institution_Acknowledgement::EVENT_REOPENED_ACKNOWLEDGED, 'actor' => 1, 'at' => $now ) );
+	$after = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => $application_id ) ) );
+
+	$spam_lines[ $spam_signal ] = array( $address_line( $before ), $address_line( $after ) );
+	unset( $GLOBALS['posts'][ $application_id ], $GLOBALS['pmeta'][ $application_id ] );
+}
+ck( 'one the form filed as spam claims no link, and after the queue sent it says where the link is', $spam_lines, array_fill_keys( array( 'honeypot', 'dwell' ), array( array( false, false, true ), array( true, false, false ) ) ) );
 
 // The two mail signals are written after the form chose the state, so neither held the row: the queue's
 // count of the checks that held it leaves them out, and they stay on the opened application (r29, F4).
@@ -6338,7 +6367,7 @@ ck( 'A6 to A10: in site mode approved, adopted, the country, the half-done refus
 	array( 'success', 'The application is approved. The site already held a record for this institution, so it was adopted rather than created; the account is made and the invitation is queued.' ),
 	array( 'error', 'Nothing was created. The country on the application is not in the site\'s list of countries.' ),
 	array( 'error', 'Nothing happened. Approving this application stopped partway: a record for the institution, and maybe its account, already exist. Press Approve again to finish.' ),
-	array( 'error', 'The approval is not finished, because the old base or this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it. If it keeps failing, tell the person who maintains the site.' ),
+	array( 'error', 'The approval is not finished, because this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it. If it keeps failing, tell the person who maintains the site.' ),
 ) );
 ck( 'in site mode no outcome of the queue names Airtable', array_keys( array_filter( $a6_on, static function ( $one ) { return false !== stripos( (string) $one[1], 'airtable' ); } ) ), array() );
 ck( 'A6 to A10: and with the setting off every one reads as before', array( $a6_off['app-failed'][1], $a6_off['app-approved'][1], $a6_off['app-adopted'][1], $a6_off['app-country'][1] ), array(
@@ -6638,7 +6667,9 @@ $hooks = array_map( function ( $c ) { return $c[1]; }, array_filter( $GLOBALS['c
 // and an unhooked `admin_post_` action is a decision that answers nothing, while an unhooked
 // cron is a retention rule that never runs.
 $wanted = array(
-	// First of all: the daily jobs, put back on the clock on every load (schedule_cron()).
+	// First of all: the daily jobs, put back on the clock on every load (schedule_cron()); then the one-time removal
+	// of what an old copy to Airtable left (drop_airtable_copy()).
+	'init',
 	'init',
 	'admin_post_wpcpm_institutions_sync', 'admin_post_wpcpm_institutions_cancel', 'admin_post_wpcpm_institutions_probe',
 	// The Accounts tab's presses that post to admin-post.php: one institution's Create account, a
@@ -6679,7 +6710,7 @@ ck( 'boots the post types and the Talks card\'s handlers, then every module this
 $started = array_map( function ( $c ) { return $c[0]; }, $GLOBALS['calls'] );
 ck( 'and starts the resend of a student\'s invitation right after graduate and withdraw, the card\'s other student control',
 	array_slice( $started, (int) array_search( 'students_init', $started, true ), 2 ), array( 'students_init', 'resend_init' ) );
-ck( 'and the Airtable copy\'s hourly retry and the Monday email of follow-ups due right after the sync\'s cron (release 2)', array_slice( $started, (int) array_search( 'WPCPM_Institutions_Sync::register_cron', $started, true ), 3 ), array( 'WPCPM_Institutions_Sync::register_cron', 'WPCPM_Institution_Copy::init', 'WPCPM_Institution_Talks_Weekly::init' ) );
+ck( 'and the Monday email of follow-ups due right after the sync\'s cron (release 2)', array_slice( $started, (int) array_search( 'WPCPM_Institutions_Sync::register_cron', $started, true ), 2 ), array( 'WPCPM_Institutions_Sync::register_cron', 'WPCPM_Institution_Talks_Weekly::init' ) );
 ck( 'and the school\'s details card, whose handlers post to the requests it raises, right after the requests', array_slice( $started, (int) array_search( 'request_init', $started, true ), 2 ), array( 'request_init', 'details_card_init' ) );
 
 // The six daily jobs are scheduled from boot as well as from activation, because the
@@ -6765,13 +6796,12 @@ $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
 $GLOBALS['calls'] = array();
 $module->deactivate();
 $cleared = array_map( function ( $c ) { return $c[1]; }, array_filter( $GLOBALS['calls'], function ( $c ) { return 'unschedule' === $c[0]; } ) );
-ck( 'deactivate() still hands the sync its own, the Airtable copy its hourly retry and the Monday email its daily event, and takes off the clock exactly the jobs schedule_cron() puts on it', array(
+ck( 'deactivate() still hands the sync its own and the Monday email its daily event, and takes off the clock the hourly event an old copy to Airtable left and exactly the jobs schedule_cron() puts on it', array(
 	in_array( array( 'WPCPM_Institutions_Sync::deactivate' ), $GLOBALS['calls'], true ),
-	in_array( array( 'WPCPM_Institution_Copy::unschedule' ), $GLOBALS['calls'], true ),
 	in_array( array( 'WPCPM_Institution_Talks_Weekly::unschedule' ), $GLOBALS['calls'], true ),
 	array_values( $cleared ),
 	count( $GLOBALS['calls'] ),
-), array( true, true, true, array_values( $scheduled ), 3 + count( $scheduled ) ) );
+), array( true, true, array_merge( array( 'wpcpm_institution_copy_hourly' ), array_values( $scheduled ) ), 3 + count( $scheduled ) ) );
 ck( 'both read the one list, and deactivate() names no job of its own', array(
 	false !== strpos( body_of_method( $institutions_src, 'schedule_cron' ), 'self::daily_jobs()' ),
 	false !== strpos( body_of_method( $institutions_src, 'deactivate' ), 'self::daily_jobs()' ),
@@ -6807,7 +6837,7 @@ ck( 'uninstall() drops the three options, every delete_all(), the membership sta
 	in_array( 'delete_metadata:wpcpm_institutions_per_page', $names, true ),
 ), array( true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true ) );
 ck( 'and the lock a patch of the index holds while it rewrites it, which a request that died holding it leaves', in_array( 'delete_option:wpcpm_institutions_index_lock', $names, true ), true );
-ck( 'and the list of copies Airtable has not taken yet (release 2), with the copy\'s hourly retry', array( in_array( 'delete_option:wpcpm_institution_copy_pending', $names, true ), in_array( 'WPCPM_Institution_Copy::unschedule', $names, true ) ), array( true, true ) );
+ck( 'and what an old copy to Airtable left: its list and its hourly event', array( in_array( 'delete_option:wpcpm_institution_copy_pending', $names, true ), in_array( 'unschedule:wpcpm_institution_copy_hourly', $names, true ) ), array( true, true ) );
 ck( 'and the Monday email\'s week and lock, with its daily event (release 2)', array( in_array( 'delete_option:wpcpm_institution_talks_week', $names, true ), in_array( 'delete_option:wpcpm_institution_talks_lock', $names, true ), in_array( 'WPCPM_Institution_Talks_Weekly::unschedule', $names, true ) ), array( true, true, true ) );
 ck( 'and leaves the signed files where they are', is_file( $base . 'agreements/2026/abc.pdf' ), true );
 // The form's page is the site's to keep, but the plugin's note of which page it is goes, and so does
@@ -7083,6 +7113,9 @@ $decided  = array(
 	'invite_selected: $status'                                          => array( 'accounts', body_of_method( $table_src, 'queue_ticked' ), $pairs ),
 	'handle_invite: WPCPM_Mail::invite_outcome($result)'                => array( 'accounts', body_of_method( $mail_src, 'invite_outcome' ), $returned ),
 	'handle_upload: $scan[\'reason\']'                                  => array( 'accounts', preg_match( '/const SCAN_REFUSALS = array\((.*?)\);/s', $pdf_src, $refusals ) ? $refusals[1] : '', $values ),
+	// Mark as handled settles under the request's lock: both sides of what the settling returns (read with a lookahead,
+	// so the `:` between them is not taken by the first), and the lock's own busy answer.
+	'handle_resolve: $status'                                           => array( 'queue', body_of_method( $request_src, 'handle_resolve' ) . body_of_method( $request_src, 'locked' ), "/(?:return\s+|[?:]\s*)'([a-z][a-z0-9-]*)'\s*(?=[;:])/" ),
 );
 foreach ( $decided as $code => $where ) {
 	preg_match_all( $where[2], $where[1], $decided_here );
@@ -7104,7 +7137,7 @@ ck( 'every outcome a press on the screen leaves on its channel, read off the sou
 ck( 'and the read reaches every source: a sample of each press\'s outcomes is among them',
 	array_values(
 		array_diff(
-			array( 'queue: app-reopened', 'queue: app-member-taken', 'queue: app-question-loss', 'queue: app-reason-long', 'queue: request-done', 'queue: request-declined-loss', 'queue: request-done-long', 'queue: error', 'sync: probed', 'sync: cancelled', 'accounts: provision-already', 'accounts: provision-blocked', 'accounts: invites-stopped', 'accounts: invite-too-soon', 'accounts: invites-none', 'accounts: agreement-launch', 'accounts: agreement-withdrawn' ),
+			array( 'queue: details-busy', 'queue: app-reopened', 'queue: app-member-taken', 'queue: app-question-loss', 'queue: app-reason-long', 'queue: request-done', 'queue: request-declined-loss', 'queue: request-done-long', 'queue: error', 'sync: probed', 'sync: cancelled', 'accounts: provision-already', 'accounts: provision-blocked', 'accounts: invites-stopped', 'accounts: invite-too-soon', 'accounts: invites-none', 'accounts: agreement-launch', 'accounts: agreement-withdrawn' ),
 			call_user_func_array(
 				'array_merge',
 				array_map(
@@ -8187,24 +8220,25 @@ ck( 'under the real switch the Institutions screen\'s Waiting for review tab is 
 	WPCPM_UI::surface(),
 ), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0, '' ) );
 
-/* ---- the Airtable copy's notice (release 2) ------------------------------- */
+echo "\n=== What an old copy to Airtable left ===\n";
 
-echo "\n=== The copies Airtable has not taken ===\n";
+$GLOBALS['cron']['wpcpm_institution_copy_hourly'] = 123;
+$GLOBALS['opts']['wpcpm_institution_copy_pending'] = array( 'recEXAMPLE0000001' => array( 'keys' => array( 'stage' ) ) );
+$GLOBALS['opts']['wpcpm_institution_copy_lock']    = '1';
+$GLOBALS['calls']                                  = array();
+WPCPM_Institutions::drop_airtable_copy();
+$copy_first       = array( isset( $GLOBALS['cron']['wpcpm_institution_copy_hourly'] ), get_option( 'wpcpm_institution_copy_pending', 'gone' ), get_option( 'wpcpm_institution_copy_lock', 'gone' ) );
+$GLOBALS['calls'] = array();
+WPCPM_Institutions::drop_airtable_copy();
+ck( 'the first load after the update takes its hourly event, its list and its lock away, and the next one does nothing', array( $copy_first, $GLOBALS['calls'] ), array( array( false, 'gone', 'gone' ), array() ) );
 
-// What the notice says, and when, is bin/test-institution-copy.php's; here, where it is drawn: under the
-// not-connected notice, over the tabs, on every tab.
-$GLOBALS['copy_notice']                                   = '<div class="notice notice-warning wpcpm-copy-pending">copy marker</div>';
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = '';
-$copy_html                                                = render_screen();
-$copy_tabs                                                = render_tab( 'pipeline' );
-$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['api_token'] = 'pat';
-unset( $GLOBALS['copy_notice'] );
-
-ck( 'the pending-copy notice is drawn after the not-connected notice and before the tabs, on the queue and on another tab', array(
-	false !== strpos( $copy_html, 'copy marker' ) && strpos( $copy_html, 'Open settings' ) < strpos( $copy_html, 'copy marker' ) && strpos( $copy_html, 'copy marker' ) < strpos( $copy_html, 'nav-tab-wrapper' ),
-	false !== strpos( $copy_tabs, 'copy marker' ) && strpos( $copy_tabs, 'copy marker' ) < strpos( $copy_tabs, 'nav-tab-wrapper' ),
-	false !== strpos( body_of_method( $module_src, 'render_admin_page' ), "\$this->render_not_connected();\n\t\t\tWPCPM_Institution_Copy::render_pending_notice();" ),
-), array( true, true, true ) );
+// The outside review of 28 Dec 2026 (F6): the event is not the only sign. An earlier version deactivated had cleared
+// it and kept the list, and a list still there is taken away on the next load.
+unset( $GLOBALS['cron']['wpcpm_institution_copy_hourly'] );
+$GLOBALS['opts']['wpcpm_institution_copy_pending'] = array( 'recEXAMPLE0000001' => array( 'keys' => array( 'stage' ) ) );
+$GLOBALS['opts']['wpcpm_institution_copy_lock']    = '1';
+WPCPM_Institutions::drop_airtable_copy();
+ck( 'a list left with no event is taken away too, with its lock', array( get_option( 'wpcpm_institution_copy_pending', 'gone' ), get_option( 'wpcpm_institution_copy_lock', 'gone' ) ), array( 'gone', 'gone' ) );
 
 echo "\n--- the freeze of the students' and mentors' record leaves the Institutions sync alone (People R2)\n";
 
@@ -8279,7 +8313,7 @@ ck( 'in site mode Sync and storage draws no Reconciliation card and none of its 
 ck( 'the contacts who are not members have a card of their own, saying what it means and the two ways in', array(
 	in_array( 'Contacts who are not members', $cards_of( $site_tab ), true ),
 	false !== strpos( $card_text( $site_tab, 'Contacts who are not members' ), count( $emailed_real ) . ' institutions have a contact email that belongs to none of their members, so the person at that address cannot act for them here.' ),
-	false !== strpos( $card_text( $site_tab, 'Contacts who are not members' ), 'The institutions sync makes this account by itself only for an institution that has never had a member.' ),
+	false !== strpos( $card_text( $site_tab, 'Contacts who are not members' ), 'The Institutions check makes this account by itself only for an institution that has never had a member.' ),
 ), array( true, true, true ) );
 ck( 'and so have the students with no institution: each by name and status, a control for the one the site can link, and whom to tell about the other', array(
 	in_array( 'Students with no institution', $cards_of( $site_tab ), true ),
@@ -8311,6 +8345,182 @@ if ( null === $kept_unlinked ) {
 } else {
 	$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_UNLINKED ] = $kept_unlinked;
 }
+
+echo "\n--- the Institutions check (words only): the run's words follow the institutions' record\n";
+
+// Once the site keeps the institutions' record the run reads the site's own list and syncs with nothing, so every
+// sentence the screen prints about it says check. While the record is in Airtable each one is as it was. The same
+// drawings in each state: the bar, the idle panel after a run that left an error, the running panel, the four outcomes
+// a run leaves, and the approval that lost to another. An outcome is read once for each user in a request, so each
+// drawing that prints one is a user who has read none.
+$check_reader = 9300;
+$check_flash  = static function ( array $flash ) use ( &$check_reader ) {
+	$GLOBALS['uid'] = ++$check_reader;
+	update_user_meta( $GLOBALS['uid'], WPCPM_Flash::META, $flash );
+	$html = render_tab( 'sync' );
+	delete_user_meta( $GLOBALS['uid'], WPCPM_Flash::META );
+	$GLOBALS['uid'] = 1;
+
+	return $html;
+};
+$check_said   = static function () use ( $check_flash ) {
+	$said = array();
+
+	$said['tab'] = preg_match( '#<a href="[^"]*tab=sync" class="nav-tab[^"]*"[^>]*>([^<]*)</a>#', render_screen(), $found ) ? $found[1] : null;
+
+	$GLOBALS['sync_last']     = 0;
+	$GLOBALS['sync_progress'] = array( 'error' => 'HTTP 503' );
+	$idle                     = render_tab( 'sync' );
+	$said['error']            = preg_match( '#<div class="notice notice-error"><p><strong>([^<]*)</strong> HTTP 503</p></div>#', $idle, $found ) ? $found[1] : null;
+	$said['card']             = preg_match( '#<div class="wpcpm-card"><h2>([^<]*)</h2><p class="description">Reads the #', $idle, $found ) ? $found[1] : null;
+	$said['never']            = preg_match( '#<p>(No [a-z]+ has run yet\.)</p>#', $idle, $found ) ? $found[1] : null;
+	$said['start']            = preg_match( '#value="wpcpm_institutions_sync" />.*?<button type="submit" class="button button-primary" name="submit">([^<]*)</button>#s', $idle, $found ) ? $found[1] : null;
+
+	$GLOBALS['sync_progress'] = array( 'running' => true, 'label' => 'Reading institution records…', 'step_label' => 'Step 2 of 4', 'percent' => 40, 'detail' => '53 of 106', 'elapsed' => 75, 'stalled' => false );
+	$running                  = render_tab( 'sync' );
+	$said['finished line']    = preg_match( '#data-poll="3" data-finished="([^"]*)"#', $running, $found ) ? $found[1] : null;
+	$said['bar']              = preg_match( '#<progress class="wpcpm-bar" max="100" value="40" aria-label="([^"]*)"#', $running, $found ) ? $found[1] : null;
+	$said['cancel']           = preg_match( '#value="wpcpm_institutions_cancel" />.*?<button type="submit" class="button button-secondary" name="submit">([^<]*)</button>#s', $running, $found ) ? $found[1] : null;
+	$GLOBALS['sync_progress'] = array();
+
+	foreach ( array( 'started', 'running', 'cancelled' ) as $status ) {
+		$said[ $status ] = preg_match( '#<div class="notice notice-[a-z]+ is-dismissible"><p>([^<]*)</p></div>#', $check_flash( array( 'institutions' => $status ) ), $found ) ? $found[1] : null;
+	}
+
+	$said['finished'] = preg_match( '#<div class="notice notice-success is-dismissible"><p>([^<]*)</p></div>#', $check_flash( array( WPCPM_Institutions::FLASH_SYNC_FINISHED => array( 'status' => 'finished', 'created' => 3 ) ) ), $found ) ? $found[1] : null;
+
+	$said['busy'] = WPCPM_Institutions::queue_messages()['app-busy'][1];
+
+	return $said;
+};
+$check_kept = array( $GLOBALS['sync_last'] ?? 0, $GLOBALS['sync_progress'] ?? array() );
+$check_off  = $check_said();
+$check_on   = in_site_mode( $check_said );
+
+list( $GLOBALS['sync_last'], $GLOBALS['sync_progress'] ) = $check_kept;
+
+ck( 'while Airtable keeps the institutions\' record every sentence about the run says sync, as it did',
+	$check_off,
+	array(
+		'tab'           => 'Sync and storage',
+		'error'         => 'Last sync error:',
+		'card'          => 'Airtable sync',
+		'never'         => 'No sync has run yet.',
+		'start'         => 'Sync institutions now',
+		'finished line' => 'The sync has finished. The page will show its report.',
+		'bar'           => 'Sync progress',
+		'cancel'        => 'Cancel sync',
+		'started'       => 'Sync started. Progress is shown below and updates as it runs.',
+		'running'       => 'A sync is already running. Its progress is shown below.',
+		'cancelled'     => 'Sync canceled.',
+		'finished'      => 'Sync finished. Accounts created: 3.',
+		'busy'          => 'Nothing happened. This application was already being approved, from a sync or from somebody else pressing the same button. Give it a minute and look at the row again.',
+	) );
+ck( 'once the site keeps it each says check: the tab is Checks and storage, the card the Institutions check, and its buttons Run the check now and Cancel the check',
+	$check_on,
+	array(
+		'tab'           => 'Checks and storage',
+		'error'         => 'Last check error:',
+		'card'          => 'Institutions check',
+		'never'         => 'No check has run yet.',
+		'start'         => 'Run the check now',
+		'finished line' => 'The check has finished. The page will show its report.',
+		'bar'           => 'Check progress',
+		'cancel'        => 'Cancel the check',
+		'started'       => 'Check started. Progress is shown below and updates as it runs.',
+		'running'       => 'A check is already running. Its progress is shown below.',
+		'cancelled'     => 'Check canceled.',
+		'finished'      => 'Check finished. Accounts created: 3.',
+		'busy'          => 'Nothing happened. This application was already being approved, from the Institutions check or from somebody else pressing the same button. Give it a minute and look at the row again.',
+	) );
+
+// The line under the count of contacts who are not members says which run makes that account by itself. It is drawn in
+// the Reconciliation card while Airtable keeps the students' record and in a card of its own once the site does, so
+// each is read with the institutions' record on either side.
+$check_routes = array();
+
+foreach ( array( 'neither' => array( false, false ), 'people only' => array( true, false ), 'institutions only' => array( false, true ), 'both' => array( true, true ) ) as $check_state => $check_keeps ) {
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site']       = $check_keeps[0];
+	$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = $check_keeps[1];
+
+	$check_tab = html_entity_decode( strip_tags( render_tab( 'sync' ) ), ENT_QUOTES );
+
+	$check_routes[ $check_state ] = array_values( array_filter(
+		array(
+			'The sync provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.',
+			'The Institutions check provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.',
+			'The institutions sync makes this account by itself only for an institution that has never had a member.',
+			'The Institutions check makes this account by itself only for an institution that has never had a member.',
+		),
+		static function ( $sentence ) use ( $check_tab ) {
+			return false !== strpos( $check_tab, $sentence );
+		}
+	) );
+}
+
+ck( 'the line on the account the run makes by itself names the sync until the site keeps the institutions\' record, and the Institutions check then, in whichever card draws it',
+	$check_routes,
+	array(
+		'neither'           => array( 'The sync provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.' ),
+		'people only'       => array( 'The institutions sync makes this account by itself only for an institution that has never had a member.' ),
+		'institutions only' => array( 'The Institutions check provisions the address on its own only for an institution that has never had a member, so a removed contact is not re-created on every run.' ),
+		'both'              => array( 'The Institutions check makes this account by itself only for an institution that has never had a member.' ),
+	) );
+
+// With both records on the site nothing is left that syncs: every tab, the running panel and each outcome of a run are
+// searched for the word, in what is read and in what a title, a label or the poller says.
+$check_words = static function ( $html ) {
+	$html = (string) preg_replace( '#<(script|style)\b.*?</\1>#s', '', $html );
+	preg_match_all( '/(?:title|aria-label|placeholder|data-finished|data-label|data-wpcpm-confirm)="([^"]*)"/', $html, $said );
+
+	return html_entity_decode( strip_tags( $html ) . ' ' . implode( ' ', $said[1] ), ENT_QUOTES );
+};
+$check_sweep = static function () use ( $slugs, $check_words, $check_flash ) {
+	$drawn = array();
+
+	foreach ( $slugs as $slug ) {
+		$drawn[ $slug ] = render_tab( $slug );
+	}
+
+	$GLOBALS['sync_last']     = 0;
+	$GLOBALS['sync_progress'] = array( 'error' => 'HTTP 503' );
+	$drawn['after an error']  = render_tab( 'sync' );
+	$GLOBALS['sync_progress'] = array( 'running' => true, 'label' => 'Reading institution records…', 'step_label' => 'Step 2 of 4', 'percent' => 40, 'detail' => '53 of 106', 'elapsed' => 75, 'stalled' => true );
+	$drawn['running']         = render_tab( 'sync' );
+	$GLOBALS['sync_progress'] = array();
+
+	foreach ( array( 'started', 'running', 'cancelled', 'error' ) as $status ) {
+		$drawn[ 'outcome ' . $status ] = $check_flash( array( 'institutions' => $status ) );
+	}
+
+	$drawn['outcome finished'] = $check_flash( array( WPCPM_Institutions::FLASH_SYNC_FINISHED => array( 'status' => 'finished', 'created' => 3 ) ) );
+
+	$naming = array();
+
+	foreach ( $drawn as $what => $html ) {
+		if ( preg_match_all( '/.{0,60}sync.{0,60}/is', $check_words( $html ), $found ) ) {
+			$naming[ $what ] = $found[0];
+		}
+	}
+
+	return array( count( $drawn ), $naming );
+};
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site']       = true;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = true;
+$check_swept                                                          = $check_sweep();
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site']       = false;
+$GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['institutions_on_site'] = false;
+$check_before                                                         = $check_sweep();
+
+unset( $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] );
+list( $GLOBALS['sync_last'], $GLOBALS['sync_progress'] ) = $check_kept;
+
+ck( 'with both records on the site no tab of the Institutions screen says sync, in its words, its titles and labels or the poller\'s line: not idle, after an error, while a run goes, nor in any outcome of a run',
+	$check_swept,
+	array( 13, array() ) );
+ck( 'and with neither there the same drawings say it, on the run\'s tab in each of them',
+	array( $check_before[0], array_values( array_diff( array( 'sync', 'after an error', 'running', 'outcome started', 'outcome running', 'outcome cancelled', 'outcome error', 'outcome finished' ), array_keys( $check_before[1] ) ) ) ),
+	array( 13, array() ) );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

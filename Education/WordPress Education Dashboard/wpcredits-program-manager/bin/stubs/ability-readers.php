@@ -1102,6 +1102,8 @@ class WPCPM_Mentor_Engagement {
 }
 
 class WPCPM_Institutions_Index {
+	/** The institutions' own switch: off unless a check turns it on. */
+	public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	public static function read() { return array( 'v' => 1, 'read' => $GLOBALS['readers']['institutions']['read'], 'rows' => $GLOBALS['readers']['institutions']['rows'] ); }
 	public static function rows() { return $GLOBALS['readers']['institutions']['rows']; }
 	public static function row( $record_id ) {

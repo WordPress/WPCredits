@@ -77,7 +77,8 @@ trait WPCPM_Accounts_Screen {
 	 *
 	 * - `heading_views`, `heading_pagination` and `heading_list`: the headings core prints for screen
 	 *   readers above the list's views, its pagination and the list itself (`load_screen()`);
-	 * - `not_connected`: the warning while Airtable is not connected (`render_not_connected()`);
+	 * - `not_connected`: the warning while Airtable is not connected (`render_not_connected()`), or ''
+	 *   for a screen that needs no connection, which prints none;
 	 * - `list_heading`, the list card's heading before its count; `page_label`, before the address of
 	 *   the audience's own page, and `page_missing`, the warning while that page is missing;
 	 *   `search`, the search box's label and button; and `list_note`, the paragraph under the list
@@ -582,7 +583,7 @@ trait WPCPM_Accounts_Screen {
 	public static function tab() {
 		$tab = WPCPM_Request::key( 'tab' );
 
-		return isset( static::TABS[ $tab ] ) ? $tab : (string) array_key_first( static::TABS );
+		return isset( static::tabs()[ $tab ] ) ? $tab : (string) array_key_first( static::tabs() );
 	}
 
 	/**
@@ -599,7 +600,7 @@ trait WPCPM_Accounts_Screen {
 			static::TAB_SYNC     => __( 'Sync', 'wpcredits-program-manager' ),
 		);
 
-		return array_merge( static::TABS, array_intersect_key( $translated, static::TABS ) );
+		return array_merge( static::tabs(), array_intersect_key( $translated, static::tabs() ) );
 	}
 
 	/**
@@ -659,7 +660,8 @@ trait WPCPM_Accounts_Screen {
 	/**
 	 * The warning while Airtable is not connected, on both tabs: the Sync tab's button cannot run
 	 * without the connection, and the accounts the Accounts tab lists and invites arrive only by the
-	 * sync, so the tab the screen opens on says why no more arrive.
+	 * sync, so the tab the screen opens on says why no more arrive. Nothing for a screen that has no
+	 * words for it (`screen_words()`).
 	 */
 	private function render_not_connected() {
 		if ( WPCPM_Settings::is_connected() ) {
@@ -667,6 +669,10 @@ trait WPCPM_Accounts_Screen {
 		}
 
 		$words = $this->screen_words();
+
+		if ( '' === $words['not_connected'] ) {
+			return;
+		}
 
 		printf(
 			'<div class="notice notice-warning"><p>%1$s <a href="%2$s">%3$s</a></p></div>',

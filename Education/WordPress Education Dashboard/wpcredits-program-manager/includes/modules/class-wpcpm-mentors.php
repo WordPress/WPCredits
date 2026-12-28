@@ -374,12 +374,12 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	 * whatever waits: core builds the list's sort and page links from the address the screen was
 	 * opened at, which from the menu names no tab.
 	 *
-	 * @return string A key of TABS.
+	 * @return string A key of `tabs()`.
 	 */
 	public static function tab() {
 		$tab = WPCPM_Request::key( 'tab' );
 
-		if ( isset( self::TABS[ $tab ] ) ) {
+		if ( isset( self::tabs()[ $tab ] ) ) {
 			return $tab;
 		}
 
@@ -393,7 +393,25 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * The tabs as the bar prints them: TABS, each label translated.
+	 * The tabs the screen has now: TABS, less the Sync tab once the site keeps the students' and mentors' record
+	 * (`WPCPM_People::on_site()`; never while that reader is not loaded). The sync reads nothing then, so its tab
+	 * has nothing to run and nothing to say: the bar does not list it, its address shows the tab the screen opens
+	 * on, and a press that names it comes back to the screen's own address.
+	 *
+	 * @return array<string, string>
+	 */
+	protected static function tabs() {
+		$tabs = self::TABS;
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			unset( $tabs[ self::TAB_SYNC ] );
+		}
+
+		return $tabs;
+	}
+
+	/**
+	 * The tabs as the bar prints them: the tabs the screen has now (`tabs()`), each label translated.
 	 *
 	 * @return array<string, string> Slug => label.
 	 */
@@ -405,7 +423,7 @@ class WPCPM_Mentors extends WPCPM_Sync_Module {
 			self::TAB_SYNC       => __( 'Sync', 'wpcredits-program-manager' ),
 		);
 
-		return array_merge( self::TABS, array_intersect_key( $translated, self::TABS ) );
+		return array_merge( self::tabs(), array_intersect_key( $translated, self::tabs() ) );
 	}
 
 	/**

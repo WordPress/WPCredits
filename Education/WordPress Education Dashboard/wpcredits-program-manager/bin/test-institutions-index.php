@@ -41,22 +41,74 @@ function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
 function apply_filters( $t, $v ) { return $v; }
 function add_action() {} function add_filter() {}
+// This request's cached copy of an option while `$GLOBALS['option_cache']` is on (the second review, F), as WordPress
+// keeps one: an option read once is read from the copy until the cache is told to drop it, and this request's own
+// writes land in it. Off, as every check before runs, each read is the table's.
 function get_option( $k, $d = false ) {
 	if ( 'wpcpm_institutions_index' === $k && is_array( $GLOBALS['events'] ) ) { $GLOBALS['events'][] = 'read index'; }
+	if ( ! empty( $GLOBALS['option_cache'] ) ) {
+		// WordPress asks two lists before an option's own copy: the options loaded at the start, then the names it
+		// knows absent (`$GLOBALS['lists']`).
+		if ( isset( $GLOBALS['lists']['alloptions'][ $k ] ) ) { return $GLOBALS['lists']['alloptions'][ $k ]; }
+		if ( isset( $GLOBALS['lists']['notoptions'][ $k ] ) ) { return $d; }
+		if ( ! array_key_exists( $k, $GLOBALS['ocache'] ?? array() ) ) {
+			if ( ! array_key_exists( $k, $GLOBALS['opts'] ) ) { return $d; }
+			$GLOBALS['ocache'][ $k ] = $GLOBALS['opts'][ $k ];
+		}
+		return $GLOBALS['ocache'][ $k ];
+	}
 	return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d;
 }
 function update_option( $k, $v, $a = null ) {
 	// Another request a check plants, played once in the moment before the index is written.
 	if ( 'wpcpm_institutions_index' === $k && is_callable( $GLOBALS['before_index_write'] ) ) { call_user_func( $GLOBALS['before_index_write'] ); }
 	if ( 'wpcpm_institutions_index' === $k && is_array( $GLOBALS['events'] ) ) { $GLOBALS['events'][] = 'write index'; }
+	// A write the database does not keep (`option_dropped`): answered false, nothing stored.
+	if ( ! empty( $GLOBALS['option_dropped'] ) ) { return false; }
+	if ( ! empty( $GLOBALS['option_cache'] ) ) { $GLOBALS['ocache'][ $k ] = $v; }
+	// A write the database drops without saying (`option_dropped_silently`): answered true, this request's cached copy
+	// changed, the table not.
+	if ( ! empty( $GLOBALS['option_dropped_silently'] ) ) { return true; }
+	// What the table hands back, while a check asks for it: an array through its serialized text, as WordPress keeps
+	// one (`option_from_table`), and the same value with its keys in the opposite order at every depth
+	// (`option_keys_reversed`).
+	if ( ! empty( $GLOBALS['option_from_table'] ) && is_array( $v ) ) { $v = unserialize( serialize( $v ) ); }
+	if ( ! empty( $GLOBALS['option_keys_reversed'] ) ) { $v = keys_reversed( $v ); }
 	$GLOBALS['opts'][ $k ] = $v;
 	$GLOBALS['autoload'][ $k ] = $a;
-	return true;
+	// Another request a check plants, played once in the moment after the index is written.
+	if ( 'wpcpm_institutions_index' === $k && is_callable( $GLOBALS['after_index_write'] ?? null ) ) {
+		$then                         = $GLOBALS['after_index_write'];
+		$GLOBALS['after_index_write'] = null;
+		$then();
+	}
+	// WordPress answers false for a write that changed nothing, though the value is held (`option_says_false`).
+	return empty( $GLOBALS['option_says_false'] );
 }
-function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
+function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['ocache'][ $k ] ); return true; }
+/** A value with its keys in the opposite order, at every depth: the same value to anything that reads it by key. */
+function keys_reversed( $v ) { return is_array( $v ) ? array_map( 'keys_reversed', array_reverse( $v, true ) ) : $v; }
 /** The options cache this request holds: a drop of the index's copy is what a read under a lock needs first. */
 function wp_cache_delete( $key, $group = '' ) {
 	if ( is_array( $GLOBALS['events'] ) ) { $GLOBALS['events'][] = 'forget ' . $group . ':' . $key; }
+	if ( 'options' === $group ) { unset( $GLOBALS['ocache'][ $key ], $GLOBALS['lists'][ $key ] ); }
+	return true;
+}
+/** The two lists WordPress keeps in the options cache, the names known absent and the options loaded at the start. */
+function wp_cache_get( $key, $group = '' ) {
+	$found = 'options' === $group && isset( $GLOBALS['lists'][ $key ] ) ? $GLOBALS['lists'][ $key ] : false;
+	// Another request a check plants, played once in the moment after this list is read (`after_list_read`).
+	if ( isset( $GLOBALS['after_list_read'][ $key ] ) ) {
+		$then = $GLOBALS['after_list_read'][ $key ];
+		unset( $GLOBALS['after_list_read'][ $key ] );
+		$then();
+	}
+	return $found;
+}
+// Every write is kept in `cache_sets`, for the checks that no list is ever written back.
+function wp_cache_set( $key, $value, $group = '' ) {
+	$GLOBALS['cache_sets'][] = $group . ':' . $key;
+	if ( 'options' === $group && in_array( $key, array( 'notoptions', 'alloptions' ), true ) ) { $GLOBALS['lists'][ $key ] = $value; }
 	return true;
 }
 /** The cron events scheduled, each its hook, its arguments and its time. */
@@ -637,6 +689,173 @@ WPCPM_Institutions_Index::write( $rows, $read_at );
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['v'] = 0;
 WPCPM_Institutions_Index::insert( $rows['recSEED0000000008'] );
 ck( 'insert() over a stale version writes a fresh index', array( WPCPM_Institutions_Index::read()['v'], count( WPCPM_Institutions_Index::rows() ) ), array( 1, 1 ) );
+
+// The outside review of 28 Dec 2026 (F4): the site keeps the record, so insert() and patch() answer from the table
+// read back, not from the write's own answer.
+WPCPM_Institutions_Index::write( $rows, $read_at );
+$before_drop               = serialize( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] );
+$GLOBALS['option_dropped'] = true;
+ck( 'insert() says false for a row the table did not keep, and patch() for a change it did not keep; the index is as it was',
+	array(
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000001', 'name' => 'Example Dropped School', 'stage' => 'Info Sent' ) ),
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000001', 'name' => 'Example Dropped School', 'stage' => 'Info Sent' ), true ),
+		WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'city' => 'A City Not Kept' ) ),
+		serialize( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] ) === $before_drop,
+	),
+	array( false, false, false, true ) );
+$GLOBALS['option_dropped']    = false;
+$GLOBALS['option_says_false'] = true;
+ck( 'a write answered false that the table does hold counts as held: an insert, and a patch that changes nothing',
+	array(
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000001', 'name' => 'Example Dropped School', 'stage' => 'Info Sent' ) ),
+		WPCPM_Institutions_Index::has( 'recDROPPED0000001' ),
+		WPCPM_Institutions_Index::patch( 'recDROPPED0000001', array( 'stage' => 'Info Sent' ) ),
+	),
+	array( true, true, true ) );
+$GLOBALS['option_says_false'] = false;
+
+// The second review of 28 Dec 2026 (F): the same with a write the database dropped without saying, and this request's
+// cached copy of the index kept as WordPress keeps one. Only a read back that drops the copy first is the table's.
+WPCPM_Institutions_Index::write( $rows, $read_at );
+$before_drop                        = serialize( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] );
+$GLOBALS['option_cache']            = true;
+$GLOBALS['ocache']                  = array();
+$GLOBALS['option_dropped_silently'] = true;
+ck( 'F: insert() says false for a row the database dropped without saying, and patch() for a change it dropped; the index in the table is as it was',
+	array(
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000002', 'name' => 'Example Silent School', 'stage' => 'Info Sent' ) ),
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000002', 'name' => 'Example Silent School', 'stage' => 'Info Sent' ), true ),
+		WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'city' => 'A City Not Kept' ) ),
+		serialize( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] ) === $before_drop,
+	),
+	array( false, false, false, true ) );
+$GLOBALS['option_dropped_silently'] = false;
+ck( 'F: and with the copy kept a healthy insert and a healthy patch are held: both in the table',
+	array(
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recDROPPED0000002', 'name' => 'Example Silent School', 'stage' => 'Info Sent' ) ),
+		WPCPM_Institutions_Index::patch( 'recSEED0000000008', array( 'city' => 'A City Kept' ) ),
+		isset( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recDROPPED0000002'] ),
+		$GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recSEED0000000008']['city'] ?? null,
+	),
+	array( true, true, true, 'A City Kept' ) );
+$GLOBALS['option_cache'] = false;
+$GLOBALS['ocache']       = array();
+
+// The outside review of the first fixes (ruling 1): the read back compares by value and by type. Two strings that read
+// as one number are two values, so a refused change from one to the other is a change not kept.
+WPCPM_Institutions_Index::write( $rows, $read_at );
+$strict = array( 'record_id' => 'recSTRICT00000001', 'name' => 'Example Strict School', 'city' => '01', 'consent' => true, 'agreement' => array( 'status' => 'Not started', 'template_version' => '1000' ) );
+WPCPM_Institutions_Index::insert( $strict );
+$GLOBALS['option_dropped'] = true;
+ck( 'Ruling 1: a refused change between two strings that read as one number is a change not kept: a cell, a cell of the agreement block and a whole row',
+	array(
+		WPCPM_Institutions_Index::patch( 'recSTRICT00000001', array( 'city' => '1' ) ),
+		WPCPM_Institutions_Index::patch( 'recSTRICT00000001', array( 'agreement' => array( 'status' => 'Not started', 'template_version' => '1e3' ) ) ),
+		WPCPM_Institutions_Index::insert( array_merge( $strict, array( 'city' => '1.0' ) ) ),
+		WPCPM_Institutions_Index::row( 'recSTRICT00000001' )['city'],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000001' )['agreement']['template_version'],
+	),
+	array( false, false, false, '01', '1000' ) );
+$GLOBALS['option_dropped'] = false;
+
+// And it never refuses a healthy write. The table hands an array back through its serialized text, which keeps every
+// type; and a row is shaped before it is stored, so what is compared is what was stored.
+$typed = array( 'v' => 1, 'read' => 1767000000, 'on' => true, 'off' => false, 'none' => null, 'half' => 0.5, 'texts' => array( '01', '1', '1e3', '1000', ' 7', '' ), 'rows' => array( 'recSTRICT00000001' => array( 'agreement' => array( 'status' => '42', 'has_document' => false ) ) ) );
+ck( 'Ruling 1: an array comes back from its serialized text with every type as it was: whole numbers, true and false, strings that read as numbers, arrays inside arrays', unserialize( serialize( $typed ) ) === $typed, true );
+$GLOBALS['option_from_table'] = true;
+ck( 'Ruling 1: a healthy write is held with the table handing the index back from its serialized text: an insert, the same insert again, two patches, and a row given a whole number, a word and a number where the index keeps a string, true or false, and a string',
+	array(
+		WPCPM_Institutions_Index::insert( array_merge( $strict, array( 'record_id' => 'recSTRICT00000002' ) ) ),
+		WPCPM_Institutions_Index::insert( array_merge( $strict, array( 'record_id' => 'recSTRICT00000002' ) ) ),
+		WPCPM_Institutions_Index::patch( 'recSTRICT00000002', array( 'city' => '1' ) ),
+		WPCPM_Institutions_Index::patch( 'recSTRICT00000002', array( 'agreement' => array( 'status' => 'Not started', 'template_version' => '1e3' ) ) ),
+		WPCPM_Institutions_Index::insert( array( 'record_id' => 'recSTRICT00000003', 'name' => 'Example Shaped School', 'city' => 12, 'consent' => 'yes', 'agreement' => array( 'status' => 42 ) ) ),
+		WPCPM_Institutions_Index::row( 'recSTRICT00000002' )['city'],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000002' )['agreement']['template_version'],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000003' )['city'],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000003' )['consent'],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000003' )['agreement']['status'],
+	),
+	array( true, true, true, true, true, '1', '1e3', '12', true, '42' ) );
+$GLOBALS['option_from_table']    = false;
+$GLOBALS['option_keys_reversed'] = true;
+ck( 'Ruling 1: and the order of keys is no difference at any depth: a row the table hands back with its keys in another order is the row written, for an insert and for a patch',
+	array(
+		WPCPM_Institutions_Index::insert( array_merge( $strict, array( 'record_id' => 'recSTRICT00000004' ) ) ),
+		WPCPM_Institutions_Index::patch( 'recSTRICT00000004', array( 'agreement' => array( 'status' => 'Accepted', 'template_version' => '01' ) ) ),
+		array_keys( WPCPM_Institutions_Index::row( 'recSTRICT00000004' ) )[0],
+		WPCPM_Institutions_Index::row( 'recSTRICT00000004' )['agreement']['template_version'],
+	),
+	array( true, true, 'agreement', '01' ) );
+$GLOBALS['option_keys_reversed'] = false;
+
+// The outside review of the first fixes (ruling 2): WordPress asks two lists before an option's own cached copy, the
+// names it knows absent and the options loaded at the start. Another request that read the index while there was none,
+// or holds an older one, can publish its list a moment after this request's write. The read back passes those lists.
+WPCPM_Institutions_Index::write( $rows, $read_at );
+$index_name              = WPCPM_Institutions_Index::OPT_NAME;
+$older                   = $GLOBALS['opts'][ $index_name ];
+$GLOBALS['option_cache'] = true;
+$GLOBALS['ocache']       = array();
+$GLOBALS['lists']        = array();
+$listed                  = static function ( $list, $value ) use ( $index_name ) {
+	return static function () use ( $list, $value, $index_name ) { $GLOBALS['lists'][ $list ][ $index_name ] = $value; };
+};
+
+$GLOBALS['after_index_write'] = $listed( 'notoptions', true );
+$inserted                     = WPCPM_Institutions_Index::insert( array( 'record_id' => 'recSTALE000000001', 'name' => 'Example Stale School', 'stage' => 'Info Sent' ) );
+$GLOBALS['after_index_write'] = $listed( 'notoptions', true );
+$patched                      = WPCPM_Institutions_Index::patch( 'recSTALE000000001', array( 'city' => 'A City Kept' ) );
+ck( 'Ruling 2: an insert and a patch are held though another request lists the index as absent a moment after each write: the read back drops that list',
+	array( $inserted, $patched, $GLOBALS['opts'][ $index_name ]['rows']['recSTALE000000001']['city'] ?? null, isset( $GLOBALS['lists']['notoptions'][ $index_name ] ) ),
+	array( true, true, 'A City Kept', false ) );
+
+$GLOBALS['after_index_write'] = $listed( 'alloptions', $older );
+$inserted                     = WPCPM_Institutions_Index::insert( array( 'record_id' => 'recSTALE000000002', 'name' => 'Example Older School', 'stage' => 'Info Sent' ) );
+ck( 'Ruling 2: and though another request publishes an older index among the options loaded at the start',
+	array( $inserted, isset( $GLOBALS['opts'][ $index_name ]['rows']['recSTALE000000002'] ), isset( $GLOBALS['lists']['alloptions'][ $index_name ] ) ),
+	array( true, true, false ) );
+
+// A list that names the index is dropped whole, and one that does not is left alone. Neither is ever written back.
+$absent                = array( 'another_option' => true );
+$loaded                = array( 'blogname' => 'Example' );
+$GLOBALS['cache_sets'] = array();
+$dropped               = array();
+foreach ( array( 'both' => array( true, true ), 'absent only' => array( true, false ), 'loaded only' => array( false, true ), 'neither' => array( false, false ) ) as $case => $names ) {
+	$GLOBALS['lists'] = array(
+		'notoptions' => $names[0] ? array_merge( $absent, array( $index_name => true ) ) : $absent,
+		'alloptions' => $names[1] ? array_merge( $loaded, array( $index_name => $older ) ) : $loaded,
+	);
+	WPCPM_Institutions_Index::forget_cached();
+	$dropped[ $case ] = array( $GLOBALS['lists'], WPCPM_Institutions_Index::has( 'recSTALE000000002' ) );
+}
+ck( 'Ruling 2: the drop deletes each list that names the index, and leaves a list that does not as it was',
+	$dropped,
+	array(
+		'both'        => array( array(), true ),
+		'absent only' => array( array( 'alloptions' => $loaded ), true ),
+		'loaded only' => array( array( 'notoptions' => $absent ), true ),
+		'neither'     => array( array( 'notoptions' => $absent, 'alloptions' => $loaded ), true ),
+	) );
+ck( 'Ruling 2: and the drop writes neither list back', $GLOBALS['cache_sets'], array() );
+
+// The next outside review: another request changes one option and creates another, and publishes both lists, in the
+// moment after the drop has read them. The older lists are not put back over the newer ones.
+$GLOBALS['opts']['blogname']       = 'Example, newer';
+$GLOBALS['opts']['another_option'] = 'just created';
+$GLOBALS['lists']                  = array( 'notoptions' => array_merge( $absent, array( $index_name => true ) ), 'alloptions' => array_merge( $loaded, array( $index_name => $older ) ) );
+$GLOBALS['after_list_read']        = array(
+	'notoptions' => static function () use ( $index_name ) { $GLOBALS['lists']['notoptions'] = array( $index_name => true ); },
+	'alloptions' => static function () use ( $index_name, $older ) { $GLOBALS['lists']['alloptions'] = array( $index_name => $older, 'blogname' => 'Example, newer' ); },
+);
+WPCPM_Institutions_Index::forget_cached();
+ck( 'Ruling 2: lists another request publishes after the drop has read them are not replaced by the older ones: the changed option reads its newer value and the option just created is there',
+	array( $GLOBALS['after_list_read'], get_option( 'blogname' ), get_option( 'another_option' ), $GLOBALS['lists'] ),
+	array( array(), 'Example, newer', 'just created', array() ) );
+unset( $GLOBALS['opts']['blogname'], $GLOBALS['opts']['another_option'] );
+$GLOBALS['option_cache'] = false;
+$GLOBALS['ocache']       = array();
+$GLOBALS['lists']        = array();
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -142,9 +142,6 @@ class WPCPM_Institution_Leads {
 	/** The talks keys a promoted lead's record keeps, beside `help_desk`, `lead_owner` and `assigned`. */
 	const RECORD_FIELDS = array( 'estimated_students', 'first_students', 'next_step', 'follow_up', 'last_contact', 'help_desk', 'lead_owner', 'program_details' );
 
-	/** The copy's columns a promoted lead sends after the create, which carries none of them (estimated students and the help desk link since the outside review, O9). */
-	const COPY_AFTER = array( 'next_step', 'follow_up', 'last_contact', 'estimated_students', 'help_desk' );
-
 	/** Every post status a lead can have, an unfinished draft among them, for `delete_all()`. */
 	const POST_STATUSES = array( 'publish', 'private', 'draft', 'pending', 'future', 'trash', 'auto-draft' );
 
@@ -1055,17 +1052,16 @@ class WPCPM_Institution_Leads {
 	}
 
 	/**
-	 * Promote a lead into the talks: Airtable makes its record, and the record ID is its key from then on.
+	 * Promote a lead into the talks: the site makes its record ID, which is its key from then on.
 	 *
 	 * Only in site mode (`WPCPM_Institutions_Index::on_site()`), refused before any request otherwise: before
 	 * the switch the sync rewrites the index from Airtable and the site's talks would not hold.
 	 *
 	 * In this order, under the lead's lock: the name checked again against the institutions and the other
-	 * leads; Airtable's create (`WPCPM_Institution_Copy::create()`), its record ID and the stage kept on the
+	 * leads; a record ID made by the site (`WPCPM_People_Keys::mint_institution()`), kept with the stage on the
 	 * lead at once; the index row at the stage (`insert()`, under the index's lock); the record (the talks
 	 * keys, the help desk link, the lead owner, the assignment and the source, each only where the record
-	 * holds none); the notes and the history rows given to the record; one `talks_stage` row (from Lead); the
-	 * copy asked for the talks columns the create does not carry (it sends only in site mode); the lead
+	 * holds none); the notes and the history rows given to the record; one `talks_stage` row (from Lead); the lead
 	 * deleted. Nobody is emailed: the assignee was told when the lead was assigned.
 	 *
 	 * **A promotion that stops goes on.** Once the record ID is kept on the lead, the next call goes on with
@@ -1353,30 +1349,28 @@ class WPCPM_Institution_Leads {
 		}
 
 		if ( '' === $record_id ) {
-			$created = WPCPM_Institution_Copy::create(
-				array(
-					'name'           => $lead['name'],
-					'stage'          => $stage,
-					'country'        => $lead['country'],
-					'city'           => $lead['city'],
-					'website'        => '',
-					'contact_person' => $lead['contact_person'],
-					'contact_email'  => $lead['contact_email'],
-				)
-			);
+			// The stage first, and read back before the school has an ID: a lead never holds an ID without the stage
+			// it was first asked for, so a promotion that goes on always finds both. Read back, because
+			// `update_post_meta()` answers false for a refused write and for a value already there.
+			update_post_meta( $post_id, self::META_PROMOTED_STAGE, $stage );
+			wp_cache_delete( $post_id, 'post_meta' );
 
-			if ( is_wp_error( $created ) || ! WPCPM_Airtable::is_record_id( $created ) ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Airtable may have made a record the site never heard of; the key is what an Administrator looks for, never a name or an address.
-				error_log( 'WPCredits Program Manager: Airtable did not answer the create of ' . $key . ' with a record; look in Airtable for a record made anyway before it is promoted again.' );
-
-				return new WP_Error( 'wpcpm_lead_create', __( 'The old base did not answer, so the institution\'s record was not made and it is still a lead. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.', 'wpcredits-program-manager' ) );
+			if ( (string) get_post_meta( $post_id, self::META_PROMOTED_STAGE, true ) !== (string) $stage ) {
+				return self::index_refused();
 			}
 
-			$record_id = trim( (string) $created );
+			// A promotion happens only once the site keeps the record, so the site makes the school's ID.
+			$record_id = WPCPM_People_Keys::mint_institution();
 
-			// Kept before anything else, so a request that dies from here on is gone on with, not repeated.
-			update_post_meta( $post_id, self::META_PROMOTED_STAGE, $stage );
+			// Kept before anything else, so a request that dies from here on is gone on with, not repeated. Read
+			// back as the stage was: a lead that does not hold it stops here, before the school has a row, and the
+			// next save starts again.
 			update_post_meta( $post_id, self::META_PROMOTED, $record_id );
+			wp_cache_delete( $post_id, 'post_meta' );
+
+			if ( (string) get_post_meta( $post_id, self::META_PROMOTED, true ) !== $record_id ) {
+				return self::index_refused();
+			}
 		}
 
 		WPCPM_Institutions_Index::forget_cached();
@@ -1454,23 +1448,10 @@ class WPCPM_Institution_Leads {
 			);
 		}
 
-		$after = array();
-
-		foreach ( self::COPY_AFTER as $field ) {
-			if ( '' !== $lead[ $field ] ) {
-				$after[] = $field;
-			}
-		}
-
 		// What the lead carried is the institution's only once all three finished; until then the lead is the only copy,
-		// and stays a lead with its record ID kept (`unfinished()`), which the next save goes on with. Nothing is sent
-		// then, so the copy goes once, with the save that finishes (the outside review, round 2, R2).
+		// and stays a lead with its record ID kept (`unfinished()`), which the next save goes on with.
 		if ( ! $finished ) {
 			return new WP_Error( 'wpcpm_lead_move_unfinished', self::unfinished_sentence() );
-		}
-
-		if ( ! empty( $after ) ) {
-			WPCPM_Institution_Copy::send( $record_id, $after );
 		}
 
 		// For good, not to the Trash: the institution holds everything the lead did, and a lead brought back from the

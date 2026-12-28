@@ -116,6 +116,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 		WPCPM_Students_Sync::register_cron();
 		WPCPM_Students_Dashboard::init();
 		WPCPM_Student_Report_Form::init();
+		WPCPM_Report_Pictures::init();
 		WPCPM_Student_Feedback::init();
 		WPCPM_Student_Registration::init();
 		WPCPM_Student_Registration_Process::init();
@@ -183,6 +184,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 		delete_option( WPCPM_Student_Flags::OPT_ON_SINCE );
 		delete_option( WPCPM_Student_Flags::OPT_WEEKLY );
 		delete_option( WPCPM_Student_Flags::LOCK );
+		delete_option( WPCPM_Student_Flags::LIST_LOCK );
 		// The first-week checklist's switch time, and the Start here and Team Matcher pages' IDs (the pages stay: they are content).
 		delete_option( WPCPM_Student_Checklist::OPT_ON_SINCE );
 		delete_option( WPCPM_Start_Pages::OPT_START );
@@ -229,7 +231,25 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 	}
 
 	/**
-	 * The tabs as the bar prints them: TABS, each label translated.
+	 * The tabs the screen has now: TABS, less the Sync tab once the site keeps the students' and mentors' record
+	 * (`WPCPM_People::on_site()`; never while that reader is not loaded). The sync reads nothing then, so its tab
+	 * has nothing to run and nothing to say: the bar does not list it, its address shows the screen's first tab,
+	 * and a press that names it comes back to the screen's own address.
+	 *
+	 * @return array<string, string>
+	 */
+	protected static function tabs() {
+		$tabs = self::TABS;
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			unset( $tabs[ self::TAB_SYNC ] );
+		}
+
+		return $tabs;
+	}
+
+	/**
+	 * The tabs as the bar prints them: the tabs the screen has now (`tabs()`), each label translated.
 	 *
 	 * @return array<string, string> Slug => label.
 	 */
@@ -241,7 +261,7 @@ class WPCPM_Students extends WPCPM_Sync_Module {
 			self::TAB_SYNC          => __( 'Sync', 'wpcredits-program-manager' ),
 		);
 
-		return array_merge( self::TABS, array_intersect_key( $translated, self::TABS ) );
+		return array_merge( self::tabs(), array_intersect_key( $translated, self::tabs() ) );
 	}
 
 	/**

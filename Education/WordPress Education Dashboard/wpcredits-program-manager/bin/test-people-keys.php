@@ -148,6 +148,37 @@ foreach ( array(
 ck( 'a minted enrollment key is no mentor key', WPCPM_People_Keys::is_mentor_key( WPCPM_People_Keys::mint_enrollment() ), false );
 ck( 'a minted mentor key is no enrollment key', WPCPM_People_Keys::is_enrollment_key( WPCPM_People_Keys::mint_mentor() ), false );
 
+// --- An institution's ID made by the site: an Airtable record ID's shape, and no student's or mentor's key. ---
+$schools = array();
+for ( $n = 0; $n < 200; $n++ ) {
+	$schools[] = WPCPM_People_Keys::mint_institution();
+}
+ck( 'a minted institution ID is recSite and 10 letters or digits, every time', count( preg_grep( '/^recSite[A-Za-z0-9]{10}$/D', $schools ) ), 200 );
+ck( 'and passes the test every reader of a record ID makes', count( preg_grep( '/^rec[A-Za-z0-9]{14}$/D', $schools ) ), 200 );
+ck( 'no two of 200 are the same', count( array_unique( $schools ) ), 200 );
+ck( 'and it is no key the site makes for a student or a mentor', count( array_filter( $schools, array( 'WPCPM_People_Keys', 'is_site_key' ) ) ), 0 );
+
+// The outside review of 28 Dec 2026 (F3): an ID the site already lists is never given out, because its callers take
+// a row under the ID they are given for their own. The list here says the first three IDs drawn are taken.
+if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	/** The list of institutions, answering only whether it holds an ID: the first `$taken` asked about are held. */
+	class WPCPM_Institutions_Index {
+		public static $asked = array();
+		public static $taken = 0;
+		public static function has( $record_id ) {
+			self::$asked[] = $record_id;
+			return count( self::$asked ) <= self::$taken;
+		}
+	}
+}
+WPCPM_Institutions_Index::$asked = array();
+WPCPM_Institutions_Index::$taken = 3;
+$free                            = WPCPM_People_Keys::mint_institution();
+ck( 'an ID the site already lists is drawn again: three taken, the fourth given, each asked about once',
+	array( count( WPCPM_Institutions_Index::$asked ), $free === end( WPCPM_Institutions_Index::$asked ), in_array( $free, array_slice( WPCPM_Institutions_Index::$asked, 0, 3 ), true ), count( array_unique( WPCPM_Institutions_Index::$asked ) ) ),
+	array( 4, true, false, 4 ) );
+WPCPM_Institutions_Index::$taken = 0;
+
 // --- The removed status. ---
 ck( 'STATUS_REMOVED is wpcpm_removed', WPCPM_People_Keys::STATUS_REMOVED, 'wpcpm_removed' );
 
@@ -159,7 +190,7 @@ foreach ( $ref->getMethods( ReflectionMethod::IS_PUBLIC ) as $m ) {
 	$methods[] = $m->getName();
 }
 sort( $methods );
-ck( 'the public methods are the five of the interface', $methods, array( 'is_enrollment_key', 'is_mentor_key', 'is_site_key', 'mint_enrollment', 'mint_mentor' ) );
+ck( 'the public methods are the six of the interface', $methods, array( 'is_enrollment_key', 'is_mentor_key', 'is_site_key', 'mint_enrollment', 'mint_institution', 'mint_mentor' ) );
 ck( 'the constants are the four of the interface', array_keys( $ref->getConstants() ), array( 'ENROLLMENT_PATTERN', 'MENTOR_PATTERN', 'SITE_PATTERN', 'STATUS_REMOVED' ) );
 
 // --- The draw, read off the source. ---

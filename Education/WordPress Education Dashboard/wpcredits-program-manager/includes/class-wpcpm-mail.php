@@ -206,7 +206,47 @@ class WPCPM_Mail {
 	 */
 
 	/**
-	 * Send one message to one person.
+	 * Whether an email is held back because its recipient was erased at their own request as the student or the mentor
+	 * it is for (`WPCPM_People_Privacy::account_erased()`): the account and its address stay, and anything that kept the
+	 * account's ID, a queue or a list made earlier, would still write to it. An email for the institution, the sponsor
+	 * or an Administrator goes: the person still holds that role. One the catalog names no reader for (an event's) is
+	 * held back only from an account that holds none of those roles.
+	 *
+	 * @param WP_User     $user    The recipient.
+	 * @param string      $context The email's id in `WPCPM_Mail_Catalog`.
+	 * @param string|null $as      What `send()` was told the person is written to as; null for what the catalog says.
+	 * @return bool
+	 */
+	private static function is_for_erased( WP_User $user, $context, $as = null ) {
+		if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
+			return false;
+		}
+
+		if ( null === $as ) {
+			$email = WPCPM_Mail_Catalog::get( $context );
+			$as    = is_array( $email ) ? (string) $email['audience'] : '';
+		}
+
+		if ( in_array( $as, array( WPCPM_Mail_Catalog::TYPE_STUDENT, WPCPM_Mail_Catalog::TYPE_MENTOR ), true ) ) {
+			return WPCPM_People_Privacy::account_erased( $user->ID, $as );
+		}
+
+		if ( '' !== $as ) {
+			return false;
+		}
+
+		foreach ( array( WPCPM_Roles::ROLE_INSTITUTION, WPCPM_Roles::ROLE_SPONSOR, WPCPM_Roles::ROLE_ADMIN ) as $role ) {
+			if ( WPCPM_Roles::user_has_role( $user, $role ) ) {
+				return false;
+			}
+		}
+
+		return WPCPM_People_Privacy::account_erased( $user->ID );
+	}
+
+	/**
+	 * Send one message to one person. One erased at their own request is sent nothing as the student or the mentor they
+	 * were (`is_for_erased()`), and the answer is false, as for an account that is gone.
 	 *
 	 * @param int|WP_User $recipient Who it is for. Their locale is used to build it.
 	 * @param string      $context   The email's id in `WPCPM_Mail_Catalog`, e.g. `call-booked-student`.
@@ -217,16 +257,19 @@ class WPCPM_Mail {
 	 *                               `footer_values` (the signature and footer's values in
 	 *                               place of the recipient's, see
 	 *                               `WPCPM_Mail_Templates::add_footer()`).
+	 * @param string|null $as        What the person is written to as, one of the catalog's `TYPE_`, when the sender
+	 *                               knows better than the catalog: a group session's email is one id for its mentor
+	 *                               and its students, and a test goes to an Administrator whoever it is written for.
 	 * @return bool Whether the message was handed off successfully.
 	 */
-	public static function send( $recipient, $context, $build ) {
+	public static function send( $recipient, $context, $build, $as = null ) {
 		$user = $recipient instanceof WP_User ? $recipient : get_user_by( 'id', (int) $recipient );
 
 		if ( ! $user instanceof WP_User || ! $user->exists() || '' === (string) $user->user_email ) {
 			return false;
 		}
 
-		if ( ! is_callable( $build ) ) {
+		if ( ! is_callable( $build ) || self::is_for_erased( $user, $context, $as ) ) {
 			return false;
 		}
 
@@ -998,6 +1041,12 @@ class WPCPM_Mail {
 			$user = get_user_by( 'id', $user_id );
 
 			if ( ! $user instanceof WP_User || self::is_held( $user->ID ) ) {
+				++$unsent;
+				continue;
+			}
+
+			// Erased at their own request since they were queued, and left with no role to be invited for.
+			if ( '' === self::invite_kind( $user ) && ( '' !== self::invite_kind( $user, true ) || ( class_exists( 'WPCPM_People_Privacy' ) && WPCPM_People_Privacy::account_erased( $user->ID ) ) ) ) {
 				++$unsent;
 				continue;
 			}
@@ -2092,6 +2141,42 @@ class WPCPM_Mail {
 	 */
 
 	/**
+	 * Which of the program's invitations an account is sent, one for each message, in this order, whatever the account
+	 * is stamped for: the template is what the person reads, while `stamp_invited()` stamps an account for each of the
+	 * four program roles it holds, because the stamps are what the lists read. A mentor can also be an institution's
+	 * member (membership is added to an existing account, never the other way round), and that account was a mentor's
+	 * before it was anything else. The same holds for a sponsor's representative who is also a mentor, so mentor wins
+	 * there too. A role whose record was erased at the person's own request is passed over, so somebody erased as a
+	 * mentor who registered as a student since is invited as the student they are.
+	 *
+	 * @param WP_User $user   The account.
+	 * @param bool    $erased Whether an erased role counts too.
+	 * @return string `mentor`, `institution`, `sponsor` or `student`; '' when it holds none that counts.
+	 */
+	private static function invite_kind( WP_User $user, $erased = false ) {
+		$roles = array(
+			WPCPM_Mail_Catalog::TYPE_MENTOR      => WPCPM_Roles::ROLE_MENTOR,
+			WPCPM_Mail_Catalog::TYPE_INSTITUTION => WPCPM_Roles::ROLE_INSTITUTION,
+			WPCPM_Mail_Catalog::TYPE_SPONSOR     => WPCPM_Roles::ROLE_SPONSOR,
+			WPCPM_Mail_Catalog::TYPE_STUDENT     => WPCPM_Roles::ROLE_STUDENT,
+		);
+
+		foreach ( $roles as $kind => $role ) {
+			if ( ! WPCPM_Roles::user_has_role( $user, $role ) ) {
+				continue;
+			}
+
+			if ( ! $erased && in_array( $kind, array( WPCPM_Mail_Catalog::TYPE_STUDENT, WPCPM_Mail_Catalog::TYPE_MENTOR ), true ) && class_exists( 'WPCPM_People_Privacy' ) && WPCPM_People_Privacy::account_erased( $user->ID, $kind ) ) {
+				continue;
+			}
+
+			return $kind;
+		}
+
+		return '';
+	}
+
+	/**
 	 * Give the login invitation some context.
 	 *
 	 * WordPress sends a username, a reset link and a login URL. Arriving cold that reads as
@@ -2121,31 +2206,16 @@ class WPCPM_Mail {
 			return $email;
 		}
 
-		$is_mentor      = WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_MENTOR );
-		$is_student     = WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_STUDENT );
-		$is_institution = WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_INSTITUTION );
-		$is_sponsor     = WPCPM_Roles::user_has_role( $user, WPCPM_Roles::ROLE_SPONSOR );
+		$kind = self::invite_kind( $user );
 
-		// Not one of ours. Somebody else's plugin, or a hand-made account.
-		if ( ! $is_mentor && ! $is_student && ! $is_institution && ! $is_sponsor ) {
-			return $email;
+		// Every role it holds was erased, and it is invited all the same: an Administrator's Resend, their decision.
+		if ( '' === $kind ) {
+			$kind = self::invite_kind( $user, true );
 		}
 
-		// One audience per message, in this order, whatever the account is stamped for: the
-		// template is what the person reads, while `stamp_invited()` stamps an account for each of
-		// the four program roles it holds, because the stamps are what the lists read. A mentor can
-		// also be an institution's member (membership is added to an existing account, never the
-		// other way round), and that account was a mentor's before it was anything else. The same
-		// holds for a sponsor's representative who is also a mentor - sponsorship is likewise added
-		// to an existing account, never the reverse - so mentor still wins there too.
-		if ( $is_mentor ) {
-			$kind = 'mentor';
-		} elseif ( $is_institution ) {
-			$kind = 'institution';
-		} elseif ( $is_sponsor ) {
-			$kind = 'sponsor';
-		} else {
-			$kind = 'student';
+		// Not one of ours. Somebody else's plugin, or a hand-made account.
+		if ( '' === $kind ) {
+			return $email;
 		}
 
 		$id = 'invite-' . $kind;

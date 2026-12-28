@@ -369,7 +369,7 @@ final class WPCPM_Sponsor_Agreement {
 	 * nothing on a request path asks this question.
 	 *
 	 * @param string $record Sponsor key.
-	 * @return array{state: string, kind: string, accepted_at: string, agreement_id: int, pending_id: int, drive_url: string, recorded_status: string}
+	 * @return array{state: string, kind: string, accepted_at: string, agreement_id: int, pending_id: int, returned_id: int, drive_url: string, recorded_status: string}
 	 */
 	public static function summary( $record ) {
 		$record = trim( (string) $record );
@@ -383,6 +383,7 @@ final class WPCPM_Sponsor_Agreement {
 			'accepted_at'     => $site['accepted_at'],
 			'agreement_id'    => $site['agreement_id'],
 			'pending_id'      => $site['pending_id'],
+			'returned_id'     => $site['returned_id'],
 			'drive_url'       => $site['drive_url'],
 			'recorded_status' => isset( $block['status'] ) ? trim( (string) $block['status'] ) : '',
 		);
@@ -1932,6 +1933,7 @@ final class WPCPM_Sponsor_Agreement {
 	private static function site_summary( array $posts ) {
 		$accepted = null;
 		$pending  = 0;
+		$returned = 0;
 		$latest   = '';
 
 		foreach ( $posts as $post ) {
@@ -1947,6 +1949,11 @@ final class WPCPM_Sponsor_Agreement {
 				$pending = (int) $post->ID;
 			}
 
+			// Newest first: a returned document met before the accepted one was sent to replace it.
+			if ( self::STATE_RETURNED === $state && null === $accepted && ! $pending && ! $returned ) {
+				$returned = (int) $post->ID;
+			}
+
 			if ( '' === $latest && in_array( $state, array( self::STATE_RETURNED, self::STATE_REVOKED ), true ) ) {
 				$latest = $state;
 			}
@@ -1957,6 +1964,7 @@ final class WPCPM_Sponsor_Agreement {
 			'kind'         => '',
 			'agreement_id' => 0,
 			'pending_id'   => $pending,
+			'returned_id'  => $returned,
 			'accepted_at'  => '',
 			'drive_url'    => '',
 		);

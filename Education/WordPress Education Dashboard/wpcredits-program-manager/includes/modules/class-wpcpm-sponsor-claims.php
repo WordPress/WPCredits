@@ -116,10 +116,14 @@ final class WPCPM_Sponsor_Claims {
 			);
 		}
 
+		// The ledger has a claim of theirs that their own copy lacks: the second write of a claim was refused. It is
+		// theirs whoever may claim now and whatever is left, and is given under the lock below.
+		$half = null !== WPCPM_Sponsor_Codes::claim_of( $offer['id'], $user->ID );
+
 		// The reason, not the yes or no: a pool that emptied since the page was drawn is not a
 		// refusal about this person, and saying so is the difference between "try again" and
 		// "your account may not" (finding 7).
-		$why = WPCPM_Sponsor_Tools::may_claim_reason( $user, $offer );
+		$why = $half ? '' : WPCPM_Sponsor_Tools::may_claim_reason( $user, $offer );
 
 		if ( 'empty' === $why ) {
 			return self::empty_pool();
@@ -130,7 +134,7 @@ final class WPCPM_Sponsor_Claims {
 		}
 
 		if ( ! WPCPM_Sponsor_Codes::lock( $offer['id'] ) ) {
-			return new WP_Error( 'wpcpm_claim_busy', __( 'Another claim was going through. Reload the page to see your code.', 'wpcredits-program-manager' ) );
+			return self::busy();
 		}
 
 		// Under the lock, once more: two presses inside a second both passed the lookup above. Read
@@ -150,17 +154,40 @@ final class WPCPM_Sponsor_Claims {
 			);
 		}
 
+		// Asked again of the ledger as the lock left it: another press of theirs may have been half saved meanwhile. The
+		// claim is written on them again rather than another one made.
+		$kept = WPCPM_Sponsor_Codes::claim_of( $offer['id'], $user->ID );
+
+		if ( null !== $kept ) {
+			self::remember( $user->ID, $offer['id'], $kept );
+			WPCPM_Sponsor_Codes::unlock( $offer['id'] );
+
+			return array(
+				'code'  => WPCPM_Sponsor_Codes::SHARED_INDEX === $kept ? WPCPM_Sponsor_Codes::shared( $offer['id'] ) : WPCPM_Sponsor_Codes::code_at( $offer['id'], $kept ),
+				'index' => $kept,
+				'new'   => false,
+			);
+		}
+
+		// Taken back since the lookup above, so whether they may claim was not asked: the next press asks.
+		if ( $half ) {
+			WPCPM_Sponsor_Codes::unlock( $offer['id'] );
+
+			return self::busy();
+		}
+
 		if ( WPCPM_Sponsor_Offers::KIND_SHARED === $offer['kind'] ) {
-			WPCPM_Sponsor_Codes::record_shared( $offer['id'], $user->ID );
-			$index = WPCPM_Sponsor_Codes::SHARED_INDEX;
+			$index = WPCPM_Sponsor_Codes::record_shared( $offer['id'], $user->ID ) ? WPCPM_Sponsor_Codes::SHARED_INDEX : WPCPM_Sponsor_Codes::busy();
 		} else {
 			$index = WPCPM_Sponsor_Codes::take( $offer['id'], $user->ID );
+		}
 
-			if ( is_wp_error( $index ) ) {
-				WPCPM_Sponsor_Codes::unlock( $offer['id'] );
+		// Nothing is left, or the claim could not be saved: a code given all the same would be given to the next
+		// person too.
+		if ( is_wp_error( $index ) ) {
+			WPCPM_Sponsor_Codes::unlock( $offer['id'] );
 
-				return self::empty_pool();
-			}
+			return 'wpcpm_codes_empty' === $index->get_error_code() ? self::empty_pool() : self::busy();
 		}
 
 		self::remember( $user->ID, $offer['id'], $index );
@@ -183,6 +210,15 @@ final class WPCPM_Sponsor_Claims {
 	 */
 	private static function refusal() {
 		return new WP_Error( 'wpcpm_claim_refused', __( 'That offer is not open to your account.', 'wpcredits-program-manager' ) );
+	}
+
+	/**
+	 * The answer while another request holds the pool, or when the claim could not be saved.
+	 *
+	 * @return WP_Error
+	 */
+	private static function busy() {
+		return new WP_Error( 'wpcpm_claim_busy', __( 'Another claim was going through. Reload the page to see your code.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
@@ -330,11 +366,16 @@ final class WPCPM_Sponsor_Claims {
 		$offer  = WPCPM_Sponsor_Offers::read( (int) $offer_id );
 		$claims = self::claims_of( $user_id );
 
-		if ( null === $offer || ! isset( $claims[ $offer['id'] ] ) ) {
+		if ( null === $offer ) {
 			return false;
 		}
 
-		$index = (int) $claims[ $offer['id'] ]['i'];
+		// A half-saved claim is on the ledger alone, and on the manager's list, which is drawn from there.
+		$index = isset( $claims[ $offer['id'] ] ) ? (int) $claims[ $offer['id'] ]['i'] : WPCPM_Sponsor_Codes::claim_of( $offer['id'], $user_id );
+
+		if ( null === $index ) {
+			return false;
+		}
 
 		if ( WPCPM_Sponsor_Codes::SHARED_INDEX === $index ) {
 			$voided = WPCPM_Sponsor_Codes::void_shared_claim( $offer['id'], $user_id );

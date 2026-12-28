@@ -65,7 +65,17 @@ $GLOBALS['opts'] = array();
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) { killed_before( $k, $v ); $GLOBALS['opts'][ $k ] = $v; $GLOBALS['autoload'][ $k ] = $a; logged( array( 'option', $k ) ); return true; }
 function add_option( $k, $v, $d = '', $a = null ) { killed_before( $k, $v ); $GLOBALS['opts'][ $k ] = $v; $GLOBALS['autoload'][ $k ] = $a; logged( array( 'option', $k ) ); return true; }
-function delete_option( $k ) { killed_before( $k, null ); unset( $GLOBALS['opts'][ $k ] ); logged( array( 'option', $k ) ); return true; }
+function delete_option( $k ) {
+	killed_before( $k, null );
+	// A check can make the database refuse one delete (`$GLOBALS['refuse_delete']`, the option's name).
+	if ( isset( $GLOBALS['refuse_delete'] ) && $GLOBALS['refuse_delete'] === $k ) {
+		logged( array( 'refused', $k ) );
+		return false;
+	}
+	unset( $GLOBALS['opts'][ $k ] );
+	logged( array( 'option', $k ) );
+	return true;
+}
 // The database, as far as the switch reads a row straight from the options table under its lock: this table. A check can
 // make the read of one row fail (`$GLOBALS['wpdb_fail_read']`, its name), as a lock wait does.
 require_once __DIR__ . '/stubs/options-lock-wpdb.php';
@@ -3437,6 +3447,364 @@ rmdir( $names_probe . '/bin' );
 rmdir( $names_probe );
 ck( 'and it counts what it is for, in any file, the constant with a leading backslash too, and nothing else', $names_found, array( 'includes/a.php' => array( 1, 1 ), 'includes/b.php' => array( 1, 1 ), 'includes/e.php' => array( 0, 1 ) ) );
 
+echo "\n=== The saved comparison, deleted once the 30 days after the switch end (owner, 16 Dec 2026) ===\n";
+// The comparison's class is the real one: `read()` puts the counts together from the stored parts, and reads nothing
+// else. The deletion's class is loaded when it is there, so each check below fails, and none dies, on a tree without it.
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-parity.php';
+$retention_file = __DIR__ . '/../includes/modules/class-wpcpm-people-parity-retention.php';
+if ( file_exists( $retention_file ) ) {
+	require_once $retention_file;
+}
+$retention_src = file_exists( $retention_file ) ? (string) file_get_contents( $retention_file ) : '';
+
+/** The deletion's daily run: what it answered, 'killed' when the process was killed, or 'missing' with no class. */
+function retention_run() {
+	if ( ! is_callable( array( 'WPCPM_People_Parity_Retention', 'run' ) ) ) {
+		return 'missing';
+	}
+	try {
+		return WPCPM_People_Parity_Retention::run();
+	} catch ( Killed $killed ) {
+		unset( $killed );
+		return 'killed';
+	}
+}
+
+/**
+ * A saved comparison of two invented students and one invented mentor, as `WPCPM_People_Parity::save()` keeps one: its
+ * rows name them, their addresses, a username, their keys and an answer; its counts hold, besides the numbers, a key
+ * that is an address, a key that is a person's key and a value that is a username, which the record must not keep.
+ */
+function retention_report() {
+	return array(
+		'built'    => 1797000000,
+		'fill'     => array( 'started' => 1796999900, 'finished' => 1796999990, 'groups' => array( 'students', 'mentors' ), 'complete' => true, 'short' => array(), 'written' => 3, 'unchanged' => 0, 'error' => '', 'skipped' => false ),
+		'compared' => array( 'students', 'mentors' ),
+		'parts'    => array(
+			'students' => array(
+				'compared' => 1796999990,
+				'started'  => 1796999900,
+				'problems' => array( array( 'case' => 'no_account', 'blocks' => true, 'who' => 'Zofia Wymyślona, zofia.wymyslona@example.org', 'records' => array( 'recINVENTEDZW0001' ), 'note' => 'zofiawymyslona holds no account yet.' ) ),
+				'rows'     => array( array( 'case' => 'answers_differ', 'blocks' => false, 'who' => 'ignacy.zmyslony@example.org', 'records' => array( 'enrINVENTEDIZ0002' ), 'note' => '' ) ),
+				'answers'  => array( array( 'key' => 'enrINVENTEDIZ0002', 'field' => 'name', 'copies' => 'Ignacy Zmyślony', 'record' => 'Ignacy Zmyslony' ) ),
+				'counts'   => array(
+					'students_rows'     => 2,
+					'persons'           => 2,
+					'by_state'          => array( 'enrolled' => 1, 'graduated' => 1, 'zofia.wymyslona@example.org' => 1 ),
+					'answers_compared'  => 2,
+					'compared_by_state' => array( 'copies' => array( 'enrolled' => 2 ), 'record' => array( 'enrolled' => 1, 'graduated' => 1 ) ),
+					'enrINVENTEDIZ0002' => 1,
+					'last_username'     => 'zofiawymyslona',
+				),
+				'flags'    => array(),
+			),
+			'mentors'  => array(
+				'compared' => 1796999990,
+				'started'  => 1796999900,
+				'problems' => array(),
+				'rows'     => array( array( 'case' => 'mentors_no_account', 'blocks' => false, 'who' => 'Marta Nieistniejąca, marta.nieistniejaca@example.org', 'records' => array( 'recINVENTEDMN0003' ), 'note' => '' ) ),
+				'answers'  => array(),
+				'counts'   => array( 'mentors_rows' => 1, 'mentors_by_state' => array( 'active' => 1 ), 'answers_compared' => 1 ),
+				'flags'    => array(),
+			),
+		),
+		'files'    => array(),
+	);
+}
+
+/** The words of the invented people a check looks for: names, addresses, the username and their keys. */
+$retention_words = array( 'Zofia', 'Wymyślona', 'Ignacy', 'Zmyślony', 'Zmyslony', 'Marta', 'Nieistniejąca', 'zofia.wymyslona', 'ignacy.zmyslony', 'marta.nieistniejaca', '@example.org', 'zofiawymyslona', 'INVENTED' );
+
+/** The words of `$words` the given value holds, serialized as the options table keeps it. */
+function retention_found( $value, array $words ) {
+	$stored = serialize( $value );
+	return array_values( array_filter( $words, static function ( $word ) use ( $stored ) { return false !== strpos( $stored, $word ); } ) );
+}
+
+/**
+ * A site that switched: steps 1 to 8 stamped, a minute apart, the eighth `$days` days ago; the setting as given; the
+ * saved comparison of the invented people; nothing booked, no lock held, an empty log.
+ *
+ * @param float $days How long ago the eighth step was stamped, in days.
+ * @param bool  $on   Whether the site keeps the record.
+ */
+function retention_site( $days, $on = true ) {
+	$open  = time() - (int) round( $days * DAY_IN_SECONDS );
+	$steps = array();
+	foreach ( range( 1, 8 ) as $n ) {
+		$steps[ $n ] = array( 'at' => $open - ( 8 - $n ) * 60, 'by' => 3, 'facts' => array() );
+	}
+	fresh( array( 'people_on_site' => $on ), array( WPCPM_People_Switch::OPT_STEPS => $steps, 'wpcpm_people_parity' => retention_report() ) );
+	WPCPM_Lock::$held     = array();
+	WPCPM_Lock::$ttls     = array();
+	$GLOBALS['kill_when']   = null;
+	$GLOBALS['kill_before'] = null;
+}
+
+/** The record the deletion kept in the switch's record, its time read as whether it is one, no later than now. */
+function retention_record() {
+	$steps  = get_option( WPCPM_People_Switch::OPT_STEPS, array() );
+	$record = is_array( $steps ) && isset( $steps['parity'] ) ? $steps['parity'] : null;
+	if ( is_array( $record ) && array_key_exists( 'deleted', $record ) ) {
+		$record['deleted'] = (int) $record['deleted'] > 0 && (int) $record['deleted'] <= time();
+	}
+	return $record;
+}
+
+/** The counts the deletion keeps of `retention_report()`: those `read()` puts together, numbers only. */
+$retention_counts = array(
+	'students_rows'     => 2,
+	'persons'           => 2,
+	'by_state'          => array( 'enrolled' => 1, 'graduated' => 1 ),
+	'answers_compared'  => 3,
+	'compared_by_state' => array( 'copies' => array( 'enrolled' => 2 ), 'record' => array( 'enrolled' => 1, 'graduated' => 1 ) ),
+	'mentors_rows'      => 1,
+	'mentors_by_state'  => array( 'active' => 1 ),
+	'answers_differ'    => 1,
+	'by_case'           => array(
+		'no_account'         => array( 'blocking' => 1, 'good_to_know' => 0 ),
+		'answers_differ'     => array( 'blocking' => 0, 'good_to_know' => 1 ),
+		'mentors_no_account' => array( 'blocking' => 0, 'good_to_know' => 1 ),
+	),
+);
+
+$retention_days = class_exists( 'WPCPM_People_Parity_Retention' ) && defined( 'WPCPM_People_Parity_Retention::DAYS' ) ? WPCPM_People_Parity_Retention::DAYS : null;
+ck( 'item 1: the 30 days are one named constant, whose docblock cites the design\'s sentence of the way back',
+	array( $retention_days, false !== strpos( $retention_src, '"Airtable' . "\n\t * is frozen, not deleted, for 30 days after the switch, and the syncs' code stays for those 30 days\"" ), substr_count( $retention_src, 'const DAYS' ) ),
+	array( 30, true, 1 ) );
+
+retention_site( 29 );
+$retention_29 = retention_run();
+ck( 'item 1: 29 days after the eighth step nothing is deleted, nothing is written and no lock is taken',
+	array( $retention_29, get_option( 'wpcpm_people_parity' ) === retention_report(), retention_record(), $GLOBALS['writes'] ),
+	array( 'not_due', true, null, array() ) );
+
+retention_site( 30 - 60 / DAY_IN_SECONDS );
+ck( 'item 1: a minute short of the 30 days, still nothing', array( retention_run(), get_option( 'wpcpm_people_parity' ) === retention_report() ), array( 'not_due', true ) );
+
+retention_site( 30 );
+$retention_30 = retention_run();
+ck( 'item 1 and 2: 30 days after the eighth step the comparison is deleted, and the run answers so',
+	array( $retention_30, get_option( 'wpcpm_people_parity', 'gone' ) ),
+	array( 'deleted', 'gone' ) );
+ck( 'item 2: under the switch\'s lock and then the fill\'s, as the erasure takes them, the counts kept before the one delete, the locks let go in the other order',
+	write_kinds(),
+	array( 'take:wpcpm_people_switch', 'take:wpcpm_people_fill', 'option:' . WPCPM_People_Switch::OPT_STEPS, 'option:wpcpm_people_parity', 'release:wpcpm_people_fill', 'release:wpcpm_people_switch' ) );
+ck( 'item 2: each lock taken for the erasure\'s two minutes, and none still held',
+	array( WPCPM_Lock::$ttls, WPCPM_Lock::$held ),
+	array( array( array( 'take', 'wpcpm_people_switch', 120 ), array( 'take', 'wpcpm_people_fill', 120 ) ), array() ) );
+ck( 'item 4: the switch\'s record keeps the deletion\'s time, the comparison\'s built time and its counts as read() puts them together, numbers only',
+	retention_record(),
+	array( 'deleted' => true, 'built' => 1797000000, 'counts' => $retention_counts ) );
+ck( 'item 4: and nothing else of the switch\'s record changed, its eight stamps kept as they were',
+	array_keys( (array) get_option( WPCPM_People_Switch::OPT_STEPS ) ),
+	array( 1, 2, 3, 4, 5, 6, 7, 8, 'parity' ) );
+ck( 'item 4: the stored record holds no name, address, username or key of the invented people, and no answer',
+	retention_found( get_option( WPCPM_People_Switch::OPT_STEPS ), $retention_words ),
+	array() );
+ck( 'item 4: the comparison held them all before, so the check looks for what was there',
+	retention_found( retention_report(), $retention_words ),
+	$retention_words );
+ck( 'item 4: the switch\'s step 1 keeps the comparing fill\'s facts, not these counts, so the counts are kept here and not left to it',
+	array( false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php' ), "foreach ( array( 'complete', 'changed', 'new', 'gone', 'seconds' ) as \$count ) {" ), preg_match_all( '/by_case|answers_compared|students_rows|WPCPM_People_Parity::read/', (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-people-switch.php' ) ) ),
+	array( true, 0 ) );
+
+$GLOBALS['writes'] = array();
+$retention_again   = retention_run();
+ck( 'item 2: run again, it finds the deletion made and does nothing: no lock, no write, the record as it was',
+	array( $retention_again, $GLOBALS['writes'], retention_record() ),
+	array( 'done', array(), array( 'deleted' => true, 'built' => 1797000000, 'counts' => $retention_counts ) ) );
+
+retention_site( 33 );
+ck( 'item 2: a run missed on the thirtieth day deletes at the next one',
+	array( retention_run(), get_option( 'wpcpm_people_parity', 'gone' ), retention_record()['built'] ?? null ),
+	array( 'deleted', 'gone', 1797000000 ) );
+
+retention_site( 31 );
+unset( $GLOBALS['opts']['wpcpm_people_parity'] );
+ck( 'item 2 and 4: no comparison saved at the time: the deletion is still kept, with no counts, and no delete is made',
+	array( retention_run(), retention_record(), in_array( 'option:wpcpm_people_parity', write_kinds(), true ) ),
+	array( 'deleted', array( 'deleted' => true, 'built' => 0, 'counts' => array() ), false ) );
+
+retention_site( 31 );
+WPCPM_Lock::$held['wpcpm_people_fill'] = 'a fill';
+$retention_busy                        = retention_run();
+ck( 'item 2: the fill\'s lock held: nothing deleted, nothing kept, the switch\'s lock let go',
+	array( $retention_busy, get_option( 'wpcpm_people_parity' ) === retention_report(), retention_record(), WPCPM_Lock::$held ),
+	array( 'busy', true, null, array( 'wpcpm_people_fill' => 'a fill' ) ) );
+WPCPM_Lock::$held = array();
+ck( 'item 2: and the next run deletes it', array( retention_run(), get_option( 'wpcpm_people_parity', 'gone' ) ), array( 'deleted', 'gone' ) );
+
+retention_site( 31 );
+$GLOBALS['kill_when'] = static function ( $entry ) { return array( 'option', WPCPM_People_Switch::OPT_STEPS ) === $entry; };
+$retention_killed     = retention_run();
+$retention_kept       = get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null;
+ck( 'item 2: killed between the counts and the delete: both locks let go in the finally, the comparison still there',
+	array( $retention_killed, WPCPM_Lock::$held, get_option( 'wpcpm_people_parity' ) === retention_report() ),
+	array( 'killed', array(), true ) );
+$GLOBALS['writes'] = array();
+ck( 'item 2: the next run deletes it and keeps the counts it kept, unchanged',
+	array( retention_run(), get_option( 'wpcpm_people_parity', 'gone' ), get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null, write_kinds() ),
+	array( 'deleted', 'gone', $retention_kept, array( 'take:wpcpm_people_switch', 'take:wpcpm_people_fill', 'option:wpcpm_people_parity', 'release:wpcpm_people_fill', 'release:wpcpm_people_switch' ) ) );
+
+retention_site( 45, false );
+$GLOBALS['cron']['wpcpm_people_parity_delete'] = array( 'at' => time(), 'every' => 'daily' );
+ck( 'item 1: the setting off, 45 days on: nothing deleted, nothing kept, and the event cleared',
+	array( retention_run(), get_option( 'wpcpm_people_parity' ) === retention_report(), retention_record(), write_kinds() ),
+	array( 'off', true, null, array( 'clear:wpcpm_people_parity_delete' ) ) );
+
+retention_site( 31 );
+$retention_steps = get_option( WPCPM_People_Switch::OPT_STEPS );
+unset( $retention_steps[8] );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $retention_steps;
+ck( 'item 1: the eighth step not stamped: nothing, however long ago the others were', array( retention_run(), retention_record() ), array( 'not_due', null ) );
+
+// A way back after the deletion, a real one: the sitting, its eighth step 31 days ago, the comparison deleted.
+sitting_through_seven( $client, $three_people, array( 'padure@example.org' ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][8] = array( 'at' => time() - 31 * DAY_IN_SECONDS, 'by' => 3, 'facts' => array() );
+$GLOBALS['opts']['wpcpm_people_parity']               = retention_report();
+$retention_deleted                                    = retention_run();
+$retention_back                                       = back_run();
+$retention_earlier                                    = WPCPM_People_Switch::earlier();
+$retention_set                                        = end( $retention_earlier );
+ck( 'way back: the sitting whose comparison was deleted goes back, and is set aside with its record of the deletion',
+	array( $retention_deleted, is_array( $retention_back ) && null === ( $retention_back['refusal'] ?? null ), option_keys(), isset( $retention_set['steps']['parity']['deleted'] ), $retention_set['steps']['parity']['built'] ?? null ),
+	array( 'deleted', true, array( 'earlier' ), true, 1797000000 ) );
+$GLOBALS['opts']['wpcpm_people_parity'] = retention_report();
+$GLOBALS['writes']                      = array();
+ck( 'way back: a comparison saved again after it is deleted by nothing, however long ago the set aside sitting\'s eighth step was, and the event is cleared',
+	array( retention_run(), get_option( 'wpcpm_people_parity' ) === retention_report(), is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) ? WPCPM_People_Parity_Retention::deleted() : null, write_kinds() ),
+	array( 'off', true, 0, array( 'clear:wpcpm_people_parity_delete' ) ) );
+
+// A later sitting: switched on again, its own eighth step 29 days ago, the set aside one 60 days ago.
+$retention_later = array( 'earlier' => $retention_earlier );
+foreach ( range( 1, 8 ) as $n ) {
+	$retention_later[ $n ] = array( 'at' => time() - 29 * DAY_IN_SECONDS - ( 8 - $n ) * 60, 'by' => 3, 'facts' => array() );
+}
+$retention_later['earlier'][ count( $retention_later['earlier'] ) - 1 ]['steps'][8]['at'] = time() - 60 * DAY_IN_SECONDS;
+fresh( array( 'people_on_site' => true ), array( WPCPM_People_Switch::OPT_STEPS => $retention_later, 'wpcpm_people_parity' => retention_report() ) );
+ck( 'way back: a later sitting counts its own 30 days, not the set aside one\'s, so 29 days after its eighth step nothing goes',
+	array( retention_run(), get_option( 'wpcpm_people_parity' ) === retention_report(), retention_record() ),
+	array( 'not_due', true, null ) );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ][8]['at'] = time() - 30 * DAY_IN_SECONDS;
+ck( 'way back: and at its own 30 days the comparison goes, the earlier sitting\'s record kept as it was set aside',
+	array( retention_run(), get_option( 'wpcpm_people_parity', 'gone' ), retention_record()['built'] ?? null, get_option( WPCPM_People_Switch::OPT_STEPS )['earlier'] === $retention_later['earlier'] ),
+	array( 'deleted', 'gone', 1797000000, true ) );
+
+// The booking. The switch books when it stamps its eighth step (the mail checks below run that step whole); a site that
+// switched before this release has its eighth step stamped and nothing booked, so `init` books while the setting is on.
+fresh( array( 'people_on_site' => true ) );
+$retention_book = is_callable( array( 'WPCPM_People_Parity_Retention', 'book' ) );
+if ( $retention_book ) {
+	WPCPM_People_Parity_Retention::book();
+	WPCPM_People_Parity_Retention::book();
+}
+ck( 'item 2: book() books one daily event, an hour on, however often it is asked',
+	array( $retention_book, write_kinds(), $GLOBALS['cron']['wpcpm_people_parity_delete']['every'] ?? null, ( $GLOBALS['cron']['wpcpm_people_parity_delete']['at'] ?? 0 ) - time() > 3500 ),
+	array( true, array( 'schedule:wpcpm_people_parity_delete' ), 'daily', true ) );
+fresh( array( 'people_on_site' => false ) );
+if ( is_callable( array( 'WPCPM_People_Parity_Retention', 'schedule' ) ) ) {
+	WPCPM_People_Parity_Retention::schedule();
+}
+$retention_off_cron = $GLOBALS['cron'];
+fresh( array( 'people_on_site' => true ) );
+if ( is_callable( array( 'WPCPM_People_Parity_Retention', 'schedule' ) ) ) {
+	WPCPM_People_Parity_Retention::schedule();
+}
+ck( 'item 2: on init it books nothing while the setting is off, and the daily event once it is on',
+	array( $retention_off_cron, array_keys( $GLOBALS['cron'] ) ),
+	array( array(), array( 'wpcpm_people_parity_delete' ) ) );
+
+$retention_main = (string) file_get_contents( __DIR__ . '/../wpcredits-program-manager.php' );
+ck( 'item 2: the daily event calls a listener that answers nothing, and that listener runs the deletion',
+	array(
+		false !== strpos( $retention_src, "add_action( self::CRON, array( __CLASS__, 'daily' ) );" ),
+		is_callable( array( 'WPCPM_People_Parity_Retention', 'daily' ) ) && 'void' === (string) ( new ReflectionMethod( 'WPCPM_People_Parity_Retention', 'daily' ) )->getReturnType(),
+		1 === preg_match( '/public static function daily\(\): void \{\s*self::run\(\);\s*\}/', $retention_src ),
+	),
+	array( true, true, true )
+);
+
+$retention_out  = (string) file_get_contents( __DIR__ . '/../uninstall.php' );
+$retention_cron = class_exists( 'WPCPM_People_Parity_Retention' ) ? WPCPM_People_Parity_Retention::CRON : '';
+ck( 'item 2: the plugin loads the class, starts it in wpcpm_bootstrap(), and clears its event at deactivation and at uninstall, by the name the class keeps',
+	array(
+		false !== strpos( $retention_main, "require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';" ),
+		1 === preg_match( '/function wpcpm_bootstrap\(\) \{(?:(?!\n\}).)*?\n\tWPCPM_People_Parity_Retention::init\(\);/s', $retention_main ),
+		1 === preg_match( "/function wpcpm_deactivate\\(\\) \\{(?:(?!\\n\\}).)*?\\n\\twp_unschedule_hook\\( '" . $retention_cron . "' \\);/s", $retention_main ),
+		substr_count( $retention_out, "wp_unschedule_hook( '" . $retention_cron . "' );" ),
+		$retention_cron,
+	),
+	array( true, true, true, 1, 'wpcpm_people_parity_delete' ) );
+
+$retention_locks = class_exists( 'WPCPM_People_Parity_Retention' ) ? ( new ReflectionClassConstant( 'WPCPM_People_Parity_Retention', 'LOCKS' ) )->getValue() : array();
+$retention_steps = class_exists( 'WPCPM_People_Parity_Retention' ) ? ( new ReflectionClassConstant( 'WPCPM_People_Parity_Retention', 'STEPS' ) )->getValue() : '';
+ck( 'item 2: the locks are the switch\'s and the fill\'s, in the erasure\'s order, and the record is the switch\'s own option',
+	array( $retention_locks, 1 === preg_match( "/const LOCK = 'wpcpm_people_fill';/", (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-people-fill.php' ) ), false !== strpos( (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-people-privacy.php' ), "foreach ( array( 'wpcpm_people_switch', 'wpcpm_people_fill' ) as \$lock ) {" ), $retention_steps ),
+	array( array( WPCPM_People_Switch::LOCK, 'wpcpm_people_fill' ), true, true, WPCPM_People_Switch::OPT_STEPS ) );
+ck( 'item 2: the one delete is the comparison\'s option, the one write the switch\'s record, and the locks are let go in a finally',
+	array( substr_count( $retention_src, 'delete_option(' ), substr_count( $retention_src, 'delete_option( WPCPM_People_Parity::OPT )' ), substr_count( $retention_src, 'update_option(' ), substr_count( $retention_src, 'update_option( self::STEPS, $steps, false )' ), preg_match_all( '/\badd_option\(|\bset_transient\(|\bdelete_transient\(|\bwp_delete_post\(|\bdelete_post_meta\(|\bdelete_user_meta\(/', $retention_src ), 1 === preg_match( '/\} finally \{\s*foreach \( array_reverse\( \$held, true \) as \$lock => \$token \) \{\s*WPCPM_Lock::release\( \$lock, \$token \);/', $retention_src ) ),
+	array( 1, 1, 1, 1, 0, true ) );
+ck( 'plain hyphens in the class: no em or en dash', preg_match( '/\x{2014}|\x{2013}/u', $retention_src ), 0 );
+// A cached list of options that names the option is dropped whole. It is never written back with the name taken out:
+// another request may change another option between the read of the list and that write.
+ck( 'item 2: letting go of an option\'s copies drops a cached list that names it and writes no list back',
+	array( substr_count( $retention_src, 'wp_cache_set(' ), substr_count( $retention_src, "wp_cache_delete( \$list, 'options' );" ), substr_count( $retention_src, "wp_cache_delete( \$name, 'options' );" ) ),
+	array( 0, 1, 1 ) );
+
+// Fix 4 of the look: the delete refused after the counts were kept. The run answers something other than `deleted`,
+// keeps the counts, lets both locks go, and the next daily run deletes the comparison and keeps the counts unchanged.
+retention_site( 31 );
+$GLOBALS['refuse_delete'] = 'wpcpm_people_parity';
+$retention_refused        = retention_run();
+$retention_refused_kept   = get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null;
+ck( 'fix 4: the delete refused: the run answers undeleted, the counts are kept, the comparison is still there, both locks let go',
+	array( $retention_refused, is_array( $retention_refused_kept ) && isset( $retention_refused_kept['deleted'] ), get_option( 'wpcpm_people_parity' ) === retention_report(), WPCPM_Lock::$held ),
+	array( 'undeleted', true, true, array() ) );
+unset( $GLOBALS['refuse_delete'] );
+ck( 'fix 4: the next daily run deletes it, the counts kept as the first run kept them',
+	array( retention_run(), get_option( 'wpcpm_people_parity', 'gone' ), get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null ),
+	array( 'deleted', 'gone', $retention_refused_kept ) );
+
+// Fix 3 of the look: the setting off in the sitting that was deleted (a way back cut short), a fill saves the comparison
+// again; on again in that sitting, the next daily run deletes it and keeps the counts it kept at the first deletion.
+retention_site( 31 );
+retention_run();
+$retention_first                                           = get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null;
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ]['back'] = array( 'at' => time() - 600, 'by' => 3, 'kept' => 0 );
+$GLOBALS['settings']['people_on_site']                     = false;
+$retention_resaved                                         = WPCPM_People_Parity::save( retention_report() );
+$retention_off                                             = is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) ? WPCPM_People_Parity_Retention::deleted() : null;
+$GLOBALS['settings']['people_on_site']                     = true;
+ck( 'fix 3: a way back cut short after the deletion: the comparison is saved again, deleted() says 0 with the setting off; on again, the next run deletes it, the first counts kept',
+	array( $retention_resaved, $retention_off, retention_run(), get_option( 'wpcpm_people_parity', 'gone' ), get_option( WPCPM_People_Switch::OPT_STEPS )['parity'] ?? null ),
+	array( true, 0, 'deleted', 'gone', $retention_first ) );
+
+// Fix 2 of the look: on a switched site once the comparison was deleted, the dry run's line for the report says when it
+// was deleted, in UTC, and asks for no fill; every other line is as before. Before the deletion, the guard's own line.
+$retention_met = static function ( $sixth ) {
+	$lines = array();
+	foreach ( range( 1, 12 ) as $n ) {
+		$lines[] = 6 === $n ? '6. ' . $sixth : $n . '. Met.';
+	}
+	$lines[] = 'The switch would clear the keys of 2 accounts that hold no record.';
+	return $lines;
+};
+ready();
+retention_site( 29 );
+$GLOBALS['guard_all'] = array_merge( array_fill_keys( WPCPM_People_Guard::CONDITIONS, true ), array( 'blocking' => new WP_Error( 'wpcpm_guard_blocking', $blocking_line ) ) );
+ck( 'fix 2: in the 30 days the dry run\'s line for the report is the guard\'s, as before', part( switch_run( array( 'dry' => true, 'yes' => true ) ), 'lines' ), $retention_met( $blocking_line ) );
+retention_site( 31 );
+retention_run();
+$retention_gone_at = (int) ( get_option( WPCPM_People_Switch::OPT_STEPS )['parity']['deleted'] ?? 0 );
+$GLOBALS['writes'] = array();
+ck( 'fix 2: once the comparison was deleted, the dry run\'s line for the report says when, in UTC, once 30 days had passed since the switch, and asks for no fill; nothing written',
+	array( part( switch_run( array( 'dry' => true, 'yes' => true ) ), 'lines' ), $retention_gone_at > 0, array_values( array_filter( write_kinds(), static function ( $kind ) { return 0 !== strpos( $kind, 'to_clear' ) && 0 !== strpos( $kind, 'facts' ) && 0 !== strpos( $kind, 'all' ); } ) ) ),
+	array( $retention_met( 'The saved comparison was deleted on ' . gmdate( 'l j F Y, H:i', $retention_gone_at ) . ' UTC, once 30 days had passed since the switch, as planned.' ), true, array() ) );
+
 /** The mail checks run over their own WordPress stand-ins and real stores in a fresh process. */
 function mail_switch_harness() {
 	return <<<'MAIL_SWITCH_PHP'
@@ -4313,6 +4681,14 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registrati
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-registration-process.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
+// The cron, as far as the eighth step books the daily deletion of the saved comparison: each event by its hook.
+$GLOBALS['sw_cron'] = array();
+function wp_next_scheduled( $hook ) { return $GLOBALS['sw_cron'][ $hook ]['at'] ?? false; }
+function wp_schedule_event( $at, $every, $hook ) { $GLOBALS['sw_cron'][ $hook ] = array( 'at' => (int) $at, 'every' => $every ); return true; }
+// Loaded when it is there, so the booking's check fails, and nothing dies, on a tree without it.
+if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php' ) ) {
+	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
+}
 WPCPM_Enrollment_Emails::init();
 WPCPM_Enrollments::register_post_status();
 $sw_checks = 0;
@@ -4332,7 +4708,7 @@ function sw_steps( $numbers ) {
 	return $steps;
 }
 function sw_world( $open = true ) {
-	foreach ( array( 'posts', 'pmeta', 'opts', 'calls', 'queries', 'reads', 'mails', 'events', 'pcopies', 'mcopies', 'qcopies', 'users', 'remote', 'fired', 'actions' ) as $key ) { $GLOBALS[ $key ] = array(); }
+	foreach ( array( 'posts', 'pmeta', 'opts', 'calls', 'queries', 'reads', 'mails', 'events', 'pcopies', 'mcopies', 'qcopies', 'users', 'remote', 'fired', 'actions', 'sw_cron' ) as $key ) { $GLOBALS[ $key ] = array(); }
 	$GLOBALS['request_copies'] = false;
 	$GLOBALS['posts_next_id'] = 100;
 	$GLOBALS['accept_mail'] = true;
@@ -4470,6 +4846,18 @@ sw_test( 'opening sends exactly the four owed emails in order with counts and on
 	sw_eq( get_post_meta( $ids[3], WPCPM_Student_Registration::META_OUTCOME, true ), $waiting );
 	foreach ( $GLOBALS['mails'] as $mail ) { sw_eq( preg_grep( '/^(?:Cc|Bcc):/i', (array) $mail['headers'] ), array() ); }
 	sw_eq( strpos( $GLOBALS['mails'][0]['body'], 'Źdźbło Łąkowe' ) !== false, true );
+} );
+sw_test( 'item 2: the eighth step books the daily event that deletes the saved comparison when it is stamped, once, and a step stopped before its stamp books nothing', static function () {
+	sw_fixture();
+	$GLOBALS['sw_fault'] = static function ( $kind, $name, $value ) { return 'option' === $kind && WPCPM_People_Switch::OPT_STEPS === $name && isset( $value[8] ); };
+	$stopped = false;
+	try { sw_run(); } catch ( Switch_Stopped $error ) { $stopped = true; }
+	sw_eq( array( $stopped, sw_facts( 8 ), $GLOBALS['sw_cron'] ), array( true, null, array() ) );
+	sw_eq( sw_refusal( sw_run() ), null );
+	sw_eq( array( isset( WPCPM_People_Switch::steps()[8]['at'] ), array_keys( $GLOBALS['sw_cron'] ), $GLOBALS['sw_cron']['wpcpm_people_parity_delete']['every'] ?? null ), array( true, array( 'wpcpm_people_parity_delete' ), 'daily' ) );
+	$booked = $GLOBALS['sw_cron'];
+	sw_run();
+	sw_eq( $GLOBALS['sw_cron'], $booked );
 } );
 foreach ( array( 'before any send', 'before lifting', 'before stamping' ) as $point ) {
 	sw_test( 'a stop ' . $point . ' resumes without repeating accepted emails or the lift row', static function () use ( $point, $expected_addresses ) {

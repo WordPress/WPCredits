@@ -175,22 +175,20 @@ Only the person who maintains the site can do steps 2 to 4.
 
 A student who meets the rule sees the code on their Student Report Card.
 
-### Read Syncs and health
+### Read Scheduled tasks and health
 
-1. On the Administrator Dashboard, choose **Watch** and open **Syncs and health**.
-2. Read **State** and **Last error**. A sync that says **Not used: the site keeps the record** needs nothing.
-3. If you see an error, press **Open** and run the sync again.
+1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
+2. Read **State** and **Last error**.
+3. If you see an error, press **Open** and run the check again.
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
-
-A notice on the Institutions screen lists schools whose changes wait to be copied. The site tries again by itself. If a school stays there for more than a day, tell the person who maintains the site.
 
 ### Check that agreement files are safe
 
 Do this after the site moves to a new host.
 
-1. Go to `WPCredits Program > Institutions`, tab **Sync and storage**.
+1. Go to `WPCredits Program > Institutions`, tab **Checks and storage**.
 2. Under **Storage**, press **Run probe**.
 
 "The host refuses direct requests to the private directory" is the answer you want. If you read anything else, tell the host.

@@ -227,7 +227,7 @@ final class WPCPM_Institution_Talks_Weekly {
 
 	/**
 	 * Drop what this request's cache holds of the week, its own key and its place in `notoptions` and `alloptions`, so
-	 * the next read is the table's (as `WPCPM_Institution_Copy` forgets its pending list): a process answered "absent"
+	 * the next read is the table's: a process answered "absent"
 	 * before another noted the week would otherwise send the week's emails again.
 	 */
 	private static function forget_week() {

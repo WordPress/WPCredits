@@ -145,6 +145,7 @@ function get_option( $k, $d = false ) {
 // it as it is", which is what core does. As core's, it compares with this request's copy: the
 // same value writes nothing, and an option this request reads as missing is added.
 function update_option( $k, $v, $a = null ) {
+	if ( isset( $GLOBALS['opts_refused'] ) && 0 === strpos( (string) $k, $GLOBALS['opts_refused'] ) ) { return false; }
 	$old = get_option( $k );
 	if ( $v === $old ) { return false; }
 	if ( false === $old ) { return add_option( $k, $v, '', null === $a ? 'yes' : $a ); }
@@ -161,6 +162,7 @@ function delete_option( $k ) {
 // $GLOBALS['before_add'], `array( option name, step )`, is another request's step run once just
 // before this one adds that option: a press landing just before this request takes a pool's lock.
 function add_option( $k, $v, $deprecated = '', $autoload = 'yes' ) {
+	if ( isset( $GLOBALS['opts_refused'] ) && 0 === strpos( (string) $k, $GLOBALS['opts_refused'] ) ) { return false; }
 	if ( isset( $GLOBALS['before_add'] ) && $k === $GLOBALS['before_add'][0] ) { $step = $GLOBALS['before_add'][1]; unset( $GLOBALS['before_add'] ); $step(); }
 	if ( ! isset( $GLOBALS['notoptions'][ $k ] ) && false !== get_option( $k ) ) { return false; }
 	$GLOBALS['opts'][ $k ] = $v; $GLOBALS['opt_cache'][ $k ] = $v; unset( $GLOBALS['notoptions'][ $k ] );
@@ -281,7 +283,8 @@ function wp_delete_post( $id, $force = false ) { unset( $GLOBALS['posts'][ (int)
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
 function get_post_meta( $id, $k, $single = false ) { return $GLOBALS['pmeta'][ (int) $id ][ $k ] ?? ''; }
 // As core's, what is written is unslashed first, at any depth, so words reach it as slashed copies.
-function update_post_meta( $id, $k, $v ) { $GLOBALS['pmeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
+// $GLOBALS['before_write'], `array( offer ID, meta key, step )`, is another request's step run once just before this one writes that key.
+function update_post_meta( $id, $k, $v ) { another_request( 'before_write', $id, $k ); if ( ( $GLOBALS['meta_refused'] ?? '' ) === $k ) { return false; } $GLOBALS['pmeta'][ (int) $id ][ $k ] = stripslashes_deep( $v ); return true; }
 // Another request's step, run once when this one reaches the moment `$GLOBALS[ $when ]` names.
 function another_request( $when, $id, $k ) {
 	if ( isset( $GLOBALS[ $when ] ) && (int) $GLOBALS[ $when ][0] === (int) $id && $k === $GLOBALS[ $when ][1] ) {
@@ -419,6 +422,7 @@ require_once __DIR__ . '/../includes/class-wpcpm-typed-text.php';
 // it handed back, so a redraw after a refusal goes through `next_request()` below.
 require_once __DIR__ . '/../includes/class-wpcpm-flash.php';
 require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
+require_once __DIR__ . '/stubs/offer-lock.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-sponsor-codes.php';
 // The shell the Offers and Usage cards are drawn in.
 require_once __DIR__ . '/../includes/class-wpcpm-dashboard-card.php';
@@ -742,10 +746,10 @@ $big['codes'] = array_fill( 0, 4999, array( 's' => 'x', 'h' => 'h', 'st' => 'ava
 WPCPM_Sponsor_Codes::write( 777, $big );
 ck( 'the five-thousandth code is the last one an offer takes', array( err_of( WPCPM_Sponsor_Codes::add( 777, "ONE\nTWO" ) ), WPCPM_Sponsor_Codes::add( 777, 'ONE' ) ), array( 'wpcpm_codes_max', 1 ) );
 WPCPM_Sponsor_Codes::delete( 777 );
-ck( 'take() hands out the first available code and records who', array( WPCPM_Sponsor_Codes::take( $a1, 20 ), WPCPM_Sponsor_Codes::read( $a1 )['codes'][0]['st'], WPCPM_Sponsor_Codes::read( $a1 )['codes'][0]['by'] ), array( 0, 'claimed', 20 ) );
+ck( 'take() hands out the first available code and records who', array( WPCPM_Sponsor_Codes::take( $a1, 25 ), WPCPM_Sponsor_Codes::read( $a1 )['codes'][0]['st'], WPCPM_Sponsor_Codes::read( $a1 )['codes'][0]['by'] ), array( 0, 'claimed', 25 ) );
 ck( 'the next take is the next code', WPCPM_Sponsor_Codes::take( $a1, 23 ), 1 );
 ck( 'code_at() unseals', WPCPM_Sponsor_Codes::code_at( $a1, 1 ), 'WPCE-0002' );
-ck( 'and the ledger has both', array_map( static function ( $c ) { return array( $c['u'], $c['i'] ); }, WPCPM_Sponsor_Codes::claims( $a1 ) ), array( array( 20, 0 ), array( 23, 1 ) ) );
+ck( 'and the ledger has both', array_map( static function ( $c ) { return array( $c['u'], $c['i'] ); }, WPCPM_Sponsor_Codes::claims( $a1 ) ), array( array( 25, 0 ), array( 23, 1 ) ) );
 ck( 'a manager voiding a claimed code flags its ledger row', array( WPCPM_Sponsor_Codes::void_index( $a1, 1 ), WPCPM_Sponsor_Codes::read( $a1 )['codes'][1]['st'], WPCPM_Sponsor_Codes::claims( $a1 )[1]['v'] > 0 ), array( true, 'void', true ) );
 ck( 'and cannot void what is not claimed', WPCPM_Sponsor_Codes::void_index( $a1, 2 ), false );
 ck( 'the sponsor voids what nobody holds', array( WPCPM_Sponsor_Codes::void_unclaimed( $a1 ), WPCPM_Sponsor_Codes::counts( $a1 ) ), array( 18, array( 'available' => 0, 'claimed' => 1, 'void' => 19, 'total' => 20 ) ) );
@@ -1084,7 +1088,7 @@ ck( 'the index carries no offer or more_info key to have mirrored into', array( 
 ck( 'and mirror() itself is gone', method_exists( 'WPCPM_Sponsor_Offers', 'mirror' ), false );
 
 echo "\n=== Claims: under the lock ===\n";
-// What the checks above left in the live offer: index 0 claimed by 20 (ledger only), index 1 void, 2 to 19 void, MORE-1 to MORE-3 available at 20 to 22.
+// What the checks above left in the live offer: index 0 claimed by 25 (ledger only), index 1 void, 2 to 19 void, MORE-1 to MORE-3 available at 20 to 22.
 $GLOBALS['sent'] = array();
 $first = WPCPM_Sponsor_Claims::claim( $a1, $GLOBALS['users'][22] );
 ck( 'a claim takes the first available code and says it is new', array( $first['new'], $first['code'], $first['index'] ), array( true, 'MORE-1', 20 ) );
@@ -1185,8 +1189,10 @@ ck( 'carries the titles and the month columns, and neutralises a title that star
 ck( 'and no address', preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/', $csv ), 0 );
 
 echo "\n=== The claimants, for a manager ===\n";
+$GLOBALS['users'][25] = new WP_User( 25, array( 'wpcpm_student' ), 'Student Fourth', 'administrator@example.test' );
 $who = WPCPM_Sponsor_Claims::claimants( $a1 );
-ck( 'the list names the people whose claims stand, oldest first, with the last four characters', array( count( $who ), $who[0]['name'], $who[0]['email'], $who[0]['last4'], $who[0]['index'] ), array( 5, 'Student Current', 'administrator@example.test', '0001', 0 ) );
+unset( $GLOBALS['users'][25] );
+ck( 'the list names the people whose claims stand, oldest first, with the last four characters', array( count( $who ), $who[0]['name'], $who[0]['email'], $who[0]['last4'], $who[0]['index'] ), array( 5, 'Student Fourth', 'administrator@example.test', '0001', 0 ) );
 ck( 'a voided claim is not in it', in_array( 20, array_map( static function ( $c ) { return $c['index']; }, $who ), true ), false );
 
 echo "\n=== The pool's lock guards every rewrite ===\n";
@@ -2012,6 +2018,21 @@ $html  = card( 'WPCPM_Sponsor_Offers', $A, $ctx_m );
 $boxes = wpcpm_test_boxes( $html, $rv1 );
 ck( 'the card says the change waits and students see the offer as it reads, its form draws the change, and Discard the changes is offered', array( false !== strpos( $html, 'Your changes wait for an Administrator&#039;s review. Until they are approved, students and mentors see the offer as it reads above.' ), $boxes['text']['shown'], false !== strpos( $html, 'value="wpcpm_offer_discard"' ), false !== strpos( $html, '>Discard the changes</button>' ) ), array( true, 'Two years of hosting.', true, true ) );
 ck( 'the card\'s line counts the waiting change as one waiting for review', (bool) preg_match( '#^\d+ live, 1 waiting for review, #', (string) rv_line( $html ) ), true );
+$rv_box = preg_match( '/id="wpcpm-offer-' . $rv1 . '-shared" name="wpcpm_shared" value="([^"]*)"/', $html, $rv_m ) ? html_entity_decode( $rv_m[1], ENT_QUOTES ) : '';
+ck( 'the edit form draws the waiting shared code, as it draws the waiting words', $rv_box, 'https://plugins.mango-example.com/checkout?c=REVIEW2' );
+$r = post( wpcpm_test_unedited( $A, $rv1, array( 'wpcpm_shared' => $rv_box ) ), $k_save );
+ck( 'the form saved again as drawn keeps the waiting code', array( $r[0], WPCPM_Sponsor_Offers::read( $rv1 )['proposed']['shared'] ), array( 'offer-changes-waiting', 'https://plugins.mango-example.com/checkout?c=REVIEW2' ) );
+// An Administrator saves it while the pool is being written: nothing of theirs is saved, so nothing waiting is lost.
+$GLOBALS['uid'] = 1;
+$GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $rv1 ] = time();
+$rv_was = WPCPM_Sponsor_Offers::read( $rv1 );
+$r      = post( wpcpm_test_unedited( $A, $rv1, array( 'wpcpm_text' => 'Three years of hosting.', 'wpcpm_shared' => $rv_box ) ), $k_save );
+unset( $GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $rv1 ] );
+$rv_now = WPCPM_Sponsor_Offers::read( $rv1 );
+ck( 'an Administrator\'s save that meets a held pool lock is told to try again, and the offer, the code students see and the waiting change are as they were', array( $r[0], $rv_now['text'], $rv_now['proposed'] === $rv_was['proposed'], '' !== (string) $rv_now['proposed']['shared'], WPCPM_Sponsor_Codes::shared( $rv1 ) === $rv_box, rv_waiting() ), array( 'offer-busy', 'A year of hosting.', true, true, false, array( array( $rv1, 'changes' ) ) ) );
+$rv_boxes = wpcpm_test_boxes( redrawn( 'WPCPM_Sponsor_Offers', $A, $ctx_m ), $rv1 );
+ck( 'and what they typed is in the form for the next try', $rv_boxes['text']['shown'] ?? null, 'Three years of hosting.' );
+$GLOBALS['uid'] = 5;
 $r = post( wpcpm_test_unedited( $A, $rv1, array( 'wpcpm_expires' => '2027-06-30' ) ), $k_save );
 ck( 'a change of the last day alone takes effect at once, and the waiting change stays as it was', array( $r[0], WPCPM_Sponsor_Offers::read( $rv1 )['expires'], WPCPM_Sponsor_Offers::read( $rv1 )['proposed']['text'], rv_waiting() ), array( 'offer-changes-waiting', '2027-06-30', 'Two years of hosting.', array( array( $rv1, 'changes' ) ) ) );
 
@@ -2038,6 +2059,160 @@ $r = post( wpcpm_test_unedited( $A, $rv1, array( 'wpcpm_text' => 'Two years of h
 $GLOBALS['uid'] = 1;
 $r = post( rv_fields( $rv1 ), $k_approve );
 ck( 'sent again and approved, the change is what students see now, and nothing is held any more', array( $r[0], WPCPM_Sponsor_Offers::read( $rv1 )['text'], WPCPM_Sponsor_Offers::read( $rv1 )['proposed'], rv_student_sees( $rv1 )[1] ), array( 'offer-approved', 'Two years of hosting, from the day you claim.', array(), 'Two years of hosting, from the day you claim.' ) );
+
+// A draft an Administrator made has the OK as it is made. A member who changes its code alone needs the OK again.
+$GLOBALS['uid'] = 1;
+$r       = post( array_merge( $rv_new, array( 'wpcpm_title' => 'Drafted for the company', 'wpcpm_shared' => 'STAFF-CODE' ) ), $k_save );
+$rv_own  = wpcpm_test_newest( $A );
+$rv_ok   = WPCPM_Sponsor_Offers::read( $rv_own );
+$GLOBALS['uid'] = 5;
+$r2      = post( wpcpm_test_unedited( $A, $rv_own, array( 'wpcpm_shared' => 'STAFF-CODE' ) ), $k_save );
+$rv_same = WPCPM_Sponsor_Offers::read( $rv_own );
+$r3      = post( wpcpm_test_unedited( $A, $rv_own, array( 'wpcpm_shared' => 'MEMBER-CODE' ) ), $k_save );
+ck( 'a draft an Administrator made has the OK; a member who saves it as it is keeps the OK, and one who changes its code alone needs it again', array( $r[0], $rv_ok['state'], $rv_ok['approved'], $r2[0], $rv_same['approved'], $r3[0], WPCPM_Sponsor_Offers::read( $rv_own )['approved'], WPCPM_Sponsor_Codes::shared( $rv_own ) ), array( 'offer-created', 'draft', true, 'offer-saved', true, 'offer-saved', false, 'MEMBER-CODE' ) );
+
+// An empty draft with the OK, made for one-time codes: a member who turns it into a shared code of their own needs the OK.
+$GLOBALS['uid'] = 1;
+post( array_merge( $rv_new, array( 'wpcpm_title' => 'Codes to come', 'wpcpm_kind' => 'codes', 'wpcpm_shared' => '' ) ), $k_save );
+$rv_kind = wpcpm_test_newest( $A );
+$rv_was  = WPCPM_Sponsor_Offers::read( $rv_kind );
+$GLOBALS['uid'] = 5;
+$r  = post( wpcpm_test_unedited( $A, $rv_kind, array( 'wpcpm_kind' => 'shared', 'wpcpm_shared' => 'UNREAD-CODE' ) ), $k_save );
+$r2 = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_kind, 'wpcpm_state' => 'live' ), $k_state );
+$rv_now = WPCPM_Sponsor_Offers::read( $rv_kind );
+ck( 'an approved draft with no code, turned by a member into a shared code of their own, waits for review and does not go live', array( $rv_was['approved'], $rv_was['kind'], $r[0], $rv_now['kind'], $rv_now['approved'], $r2[0], $rv_now['state'] ), array( true, 'codes', 'offer-saved', 'shared', false, 'offer-sent', 'review' ) );
+post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_kind, 'wpcpm_state' => 'draft' ), $k_state );
+
+// A new offer whose shared code cannot be saved is not left half made.
+$rv_ids = array_keys( $GLOBALS['posts'] );
+$GLOBALS['opts_refused'] = WPCPM_Sponsor_Codes::OPT_PREFIX;
+$r = post( array_merge( $rv_new, array( 'wpcpm_title' => 'Half made', 'wpcpm_shared' => 'NOT-KEPT' ) ), $k_save );
+unset( $GLOBALS['opts_refused'] );
+ck( 'a new offer whose shared code the host refuses to save: told to try again, and no offer without its code is left', array( $r[0], array_diff( array_keys( $GLOBALS['posts'] ), $rv_ids ) ), array( 'offer-busy', array() ) );
+
+// An existing one: the code students see is not said to be saved when it was not.
+$rv_kept = WPCPM_Sponsor_Codes::shared( $rv_own );
+$GLOBALS['opts_refused'] = WPCPM_Sponsor_Codes::OPT_PREFIX;
+$rv_said = WPCPM_Sponsor_Codes::set_shared( $rv_own, 'ANOTHER-CODE' );
+unset( $GLOBALS['opts_refused'] );
+ck( 'a shared code the host refuses to save is answered as not saved, and the one before it stays', array( is_wp_error( $rv_said ), WPCPM_Sponsor_Codes::shared( $rv_own ), WPCPM_Sponsor_Codes::set_shared( $rv_own, $rv_kept ) ), array( true, $rv_kept, true ) );
+
+// Every other change of the pool says so too, rather than telling somebody it was made.
+$k_codes    = array( 'WPCPM_Sponsor_Offers', 'handle_codes_add' );
+$rv_refused = static function ( callable $press ) { $GLOBALS['opts_refused'] = WPCPM_Sponsor_Codes::OPT_PREFIX; $said = $press(); unset( $GLOBALS['opts_refused'] ); return $said; };
+$GLOBALS['uid'] = 5;
+$r        = $rv_refused( static function () use ( $rv_new, $k_save ) { return post( array_merge( $rv_new, array( 'wpcpm_title' => 'Codes not kept', 'wpcpm_kind' => 'codes', 'wpcpm_shared' => '', 'wpcpm_codes' => "LOST-1\nLOST-2" ) ), $k_save ); } );
+$rv_pool  = wpcpm_test_newest( $A );
+$rv_empty = WPCPM_Sponsor_Codes::counts( $rv_pool )['available'];
+ck( 'a new offer whose one-time codes the host refuses to save says that the codes were not added, and holds none', array( $r[0], $rv_empty ), array( 'offer-created-no-codes', 0 ) );
+WPCPM_Sponsor_Codes::add( $rv_pool, "KEPT-1\nKEPT-2" );
+WPCPM_Sponsor_Codes::add( $rv_pool, 'HELD-1', true );
+WPCPM_Sponsor_Codes::take( $rv_pool, 7 );
+$rv_before = WPCPM_Sponsor_Codes::read( $rv_pool );
+$rv_said   = $rv_refused( static function () use ( $rv_pool ) {
+	return array( err_of( WPCPM_Sponsor_Codes::add( $rv_pool, 'MORE-1' ) ), err_of( WPCPM_Sponsor_Codes::take( $rv_pool, 8 ) ), err_of( WPCPM_Sponsor_Codes::release_held( $rv_pool ) ), err_of( WPCPM_Sponsor_Codes::drop_held( $rv_pool ) ), err_of( WPCPM_Sponsor_Codes::void_unclaimed( $rv_pool ) ), err_of( WPCPM_Sponsor_Codes::void_index( $rv_pool, 0 ) ), WPCPM_Sponsor_Codes::record_shared( $rv_pool, 8 ) );
+} );
+ck( 'codes added, handed out, approved, returned or voided while the host refuses the save are each answered as not saved, the pool as it was and its lock let go', array( $rv_said, WPCPM_Sponsor_Codes::read( $rv_pool ), WPCPM_Sponsor_Codes::lock( $rv_pool ) ), array( array_merge( array_fill( 0, 6, 'wpcpm_codes_busy' ), array( false ) ), $rv_before, true ) );
+WPCPM_Sponsor_Codes::unlock( $rv_pool );
+WPCPM_Sponsor_Codes::record_shared( $rv_pool, 9 );
+$rv_said = $rv_refused( static function () use ( $rv_pool ) { return err_of( WPCPM_Sponsor_Codes::void_shared_claim( $rv_pool, 9 ) ); } );
+ck( 'and so is a claim of a shared code voided for one person', $rv_said, 'wpcpm_codes_busy' );
+
+// An OK that cannot be taken away stops the save: changed words never go live on the OK of the ones before them.
+$GLOBALS['uid'] = 1;
+post( array_merge( $rv_new, array( 'wpcpm_title' => 'Approved as it is', 'wpcpm_shared' => 'APPROVED-CODE' ) ), $k_save );
+$rv_held = wpcpm_test_newest( $A );
+$GLOBALS['uid'] = 5;
+$rv_form = wpcpm_test_unedited( $A, $rv_held, array( 'wpcpm_text' => 'Words nobody read.', 'wpcpm_shared' => 'UNREAD-CODE' ) );
+$GLOBALS['meta_refused'] = WPCPM_Sponsor_Offers::META_APPROVED;
+$r = post( $rv_form, $k_save );
+unset( $GLOBALS['meta_refused'] );
+$rv_now = WPCPM_Sponsor_Offers::read( $rv_held );
+ck( 'a member\'s changed draft whose OK the host refuses to take away is not saved: neither its words nor its code, and the typing is kept', array( $r[0], $rv_now['approved'], $rv_now['text'], WPCPM_Sponsor_Codes::shared( $rv_held ), peek_kept( 'offer:' . $A . ':' . $rv_held )['values']['text'] ?? null ), array( 'offer-failed', true, 'A year of hosting.', 'APPROVED-CODE', 'Words nobody read.' ) );
+$r = $rv_refused( static function () use ( $rv_form, $k_save ) { return post( $rv_form, $k_save ); } );
+$rv_now = WPCPM_Sponsor_Offers::read( $rv_held );
+ck( 'one whose code the host refuses to save keeps its words and its code, and is read again before it goes live', array( $r[0], $rv_now['approved'], $rv_now['text'], WPCPM_Sponsor_Codes::shared( $rv_held ) ), array( 'offer-busy', false, 'A year of hosting.', 'APPROVED-CODE' ) );
+// One press on an offer at a time. While one is being decided, another request's on the same offer changes nothing and says so.
+$one_said = array();
+$one_step = static function ( $offer_id, $key, callable $press, callable $beside ) {
+	$GLOBALS['before_write'] = array( $offer_id, $key, static function () use ( $beside ) {
+		$mine = array( $_POST, $GLOBALS['left'] ?? null, $GLOBALS['redirected'] ?? null, $GLOBALS['uid'] );
+		$GLOBALS['one_beside'] = WPCPM_Lock::apart( static function () use ( $beside ) { return in_another_request( $beside ); } )[0];
+		list( $_POST, $GLOBALS['left'], $GLOBALS['redirected'], $GLOBALS['uid'] ) = $mine;
+	} );
+	$said = $press()[0];
+	$now  = WPCPM_Sponsor_Offers::read( $offer_id );
+	$out  = array( $said, $GLOBALS['one_beside'] ?? 'not reached', $now['state'], $now['approved'], $now['text'], WPCPM_Lock::$held );
+	unset( $GLOBALS['before_write'], $GLOBALS['one_beside'] );
+	return $out;
+};
+$one_live = static function ( $offer_id ) use ( $A, $k_state ) { return static function () use ( $A, $offer_id, $k_state ) { return post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $offer_id, 'wpcpm_state' => 'live' ), $k_state ); }; };
+$one_appr = WPCPM_Sponsor_Offers::META_APPROVED;
+// A member changes the words of a draft that has the OK, and a second press of theirs makes it live.
+update_post_meta( $rv_held, $one_appr, '1' );
+WPCPM_Sponsor_Offers::save( $rv_held, array( 'text' => 'Words with the OK.' ) );
+$one_said['the words'] = $one_step( $rv_held, $one_appr, static function () use ( $A, $rv_held, $k_save ) { return post( wpcpm_test_unedited( $A, $rv_held, array( 'wpcpm_text' => 'Words nobody read.' ) ), $k_save ); }, $one_live( $rv_held ) );
+// Two members save it: the second one is told, and keeps what they typed.
+update_post_meta( $rv_held, $one_appr, '1' );
+$one_said['two saves'] = $one_step( $rv_held, $one_appr, static function () use ( $A, $rv_held, $k_save ) { return post( wpcpm_test_unedited( $A, $rv_held, array( 'wpcpm_text' => 'The first one\'s words.' ) ), $k_save ); }, static function () use ( $A, $rv_held, $k_save ) { return post( wpcpm_test_unedited( $A, $rv_held, array( 'wpcpm_text' => 'The second one\'s words.' ) ), $k_save ); } );
+$one_kept = false !== strpos( serialize( $GLOBALS['umeta'][5] ?? array() ), 'The second one' );
+// The same draft, sent for review: a member's change of it and an Administrator's Approve, either one first.
+WPCPM_Sponsor_Offers::set_state( $rv_held, 'live' );
+update_post_meta( $rv_held, WPCPM_Sponsor_Offers::META_STATE, 'review' );
+$one_ok   = static function () use ( $rv_held, $k_approve ) { $GLOBALS['uid'] = 1; $said = post( rv_fields( $rv_held ), $k_approve ); $GLOBALS['uid'] = 5; return $said; };
+$one_edit = static function () use ( $A, $rv_held, $k_save ) { return post( wpcpm_test_unedited( $A, $rv_held, array( 'wpcpm_text' => 'Changed under review.' ) ), $k_save ); };
+update_post_meta( $rv_held, $one_appr, '1' );
+WPCPM_Sponsor_Offers::save( $rv_held, array( 'text' => 'Sent for review.' ) );
+$one_said['a change, then Approve'] = $one_step( $rv_held, $one_appr, $one_edit, $one_ok );
+update_post_meta( $rv_held, $one_appr, '1' );
+WPCPM_Sponsor_Offers::save( $rv_held, array( 'text' => 'Sent for review.' ) );
+$one_said['a change, then Return'] = $one_step( $rv_held, $one_appr, $one_edit, static function () use ( $rv_held, $k_return ) { $GLOBALS['uid'] = 1; $said = post( array( 'wpcpm_note' => 'A note typed meanwhile.' ) + rv_fields( $rv_held ), $k_return ); $GLOBALS['uid'] = 5; return $said; } );
+$one_note = false !== strpos( serialize( $GLOBALS['umeta'][1] ?? array() ), 'A note typed meanwhile.' );
+WPCPM_Sponsor_Offers::save( $rv_held, array( 'text' => 'Read by an Administrator.' ) );
+$one_said['Approve, then a change'] = $one_step( $rv_held, WPCPM_Sponsor_Offers::META_STATE, $one_ok, $one_edit );
+ck( 'a press on an offer another request is deciding changes nothing: no words nobody read go live, and no lock is left', $one_said, array(
+	'the words'              => array( 'offer-saved', 'offer-busy', 'draft', false, 'Words nobody read.', array() ),
+	'two saves'              => array( 'offer-saved', 'offer-busy', 'draft', false, 'The first one\'s words.', array() ),
+	'a change, then Approve' => array( 'offer-saved', 'offer-review-failed', 'review', false, 'Changed under review.', array() ),
+	'a change, then Return'  => array( 'offer-saved', 'offer-review-failed', 'review', false, 'Changed under review.', array() ),
+	'Approve, then a change' => array( 'offer-approved', 'offer-busy', 'live', true, 'Read by an Administrator.', array() ),
+) );
+ck( 'and the save and the note that were told so keep what was typed', array( $one_kept, $one_note ), array( true, true ) );
+$GLOBALS['uid'] = 1;
+post( array_merge( $rv_new, array( 'wpcpm_title' => 'Approved codes', 'wpcpm_kind' => 'codes', 'wpcpm_shared' => '', 'wpcpm_codes' => 'READ-1' ) ), $k_save );
+$rv_list = wpcpm_test_newest( $A );
+$GLOBALS['uid'] = 5;
+$GLOBALS['meta_refused'] = WPCPM_Sponsor_Offers::META_APPROVED;
+$r = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_list, 'wpcpm_codes' => 'UNREAD-1' ), $k_codes );
+unset( $GLOBALS['meta_refused'] );
+$rv_now = array( $r[0], WPCPM_Sponsor_Offers::read( $rv_list )['approved'], WPCPM_Sponsor_Codes::counts( $rv_list )['available'] );
+$r  = $rv_refused( static function () use ( $A, $rv_list, $k_codes ) { return post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_list, 'wpcpm_codes' => 'UNREAD-1' ), $k_codes ); } );
+ck( 'a member\'s codes are not added to a draft whose OK cannot be taken away, and one whose codes cannot be saved is read again before it goes live', array( $rv_now, $r[0], WPCPM_Sponsor_Offers::read( $rv_list )['approved'], WPCPM_Sponsor_Codes::counts( $rv_list )['available'] ), array( array( 'offer-failed', true, 1 ), 'offer-busy', false, 1 ) );
+// A list refused for what is in it changes nothing, the OK among it.
+update_post_meta( $rv_list, WPCPM_Sponsor_Offers::META_APPROVED, '1' );
+$rv_now = array();
+foreach ( array( 'READ-1', '' ) as $rv_text ) {
+	$rv_now[] = post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_list, 'wpcpm_codes' => $rv_text ), $k_codes )[0];
+	$rv_now[] = WPCPM_Sponsor_Offers::read( $rv_list )['approved'];
+}
+ck( 'a list with a code the offer has, or with none, is refused and the draft keeps its OK', $rv_now, array( 'codes-refused', true, 'codes-none', true ) );
+// One list pressed twice at once: it goes in once, and nobody has read it, so the draft waits for the OK.
+$rv_twice = static function () use ( $A, $rv_list, $k_codes ) { return post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_list, 'wpcpm_codes' => 'TWICE-1' ), $k_codes ); };
+$rv_now   = array_slice( $one_step( $rv_list, $one_appr, $rv_twice, $rv_twice ), 0, 4 );
+$rv_now[] = $rv_twice()[0];
+update_post_meta( $rv_list, $one_appr, '1' );
+$rv_live  = array_slice( $one_step( $rv_list, $one_appr, static function () use ( $A, $rv_list, $k_codes ) { return post( array( 'wpcpm_sponsor' => $A, 'wpcpm_offer' => $rv_list, 'wpcpm_codes' => 'UNREAD-2' ), $k_codes ); }, $one_live( $rv_list ) ), 0, 4 );
+ck( 'the same list pressed twice at once goes in once, and a press that makes the offer live meanwhile is refused: the draft waits for the OK', array( $rv_now, $rv_live, WPCPM_Sponsor_Codes::counts( $rv_list )['available'] ), array( array( 'codes-added', 'offer-busy', 'draft', false, 'codes-refused' ), array( 'codes-added', 'offer-busy', 'draft', false ), 3 ) );
+// A change for review that is not kept is not said to be waiting.
+WPCPM_Sponsor_Offers::set_state( $rv_held, 'live' );
+$GLOBALS['meta_refused'] = WPCPM_Sponsor_Offers::META_PROPOSED;
+$r = post( $rv_form, $k_save );
+unset( $GLOBALS['meta_refused'] );
+ck( 'a member\'s change to a live offer that the host refuses to keep is not said to wait for review, and the typing is kept', array( $r[0], WPCPM_Sponsor_Offers::read( $rv_held )['proposed'], peek_kept( 'offer:' . $A . ':' . $rv_held )['values']['text'] ?? null ), array( 'offer-failed', array(), 'Words nobody read.' ) );
+foreach ( array( $rv_pool, $rv_held, $rv_list ) as $rv_id ) {
+	WPCPM_Sponsor_Codes::delete( $rv_id );
+	wp_delete_post( $rv_id, true );
+}
 
 // A new offer returned with a note goes back to the member as a draft.
 $GLOBALS['uid'] = 5;

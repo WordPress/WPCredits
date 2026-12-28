@@ -693,6 +693,8 @@ $named_options = array(
 	'wpcpm_student_flags_on_since',        // WPCPM_Student_Flags::OPT_ON_SINCE.
 	'wpcpm_student_flags_weekly',          // WPCPM_Student_Flags::OPT_WEEKLY.
 	'wpcpm_student_flags_lock',            // WPCPM_Student_Flags::LOCK: a run that died holding it.
+	'wpcpm_student_flags_list_lock',       // WPCPM_Student_Flags::LIST_LOCK: a request that died changing the stored list.
+	'wpcpm_report_pictures_unnamed',       // WPCPM_Report_Pictures::OPT_UNNAMED: the screenshot files no record names.
 	'wpcpm_student_checklist_on_since',    // WPCPM_Student_Checklist::OPT_ON_SINCE.
 	'wpcpm_start_here_page_id',            // WPCPM_Start_Pages::OPT_START.
 	'wpcpm_team_matcher_page_id',          // WPCPM_Start_Pages::OPT_MATCHER.
@@ -827,6 +829,9 @@ set_transient( 'wpcpm_mapp_link_names', array( 'tblCOUNTRIES00001' => array( 're
 // The stats page's figures, kept an hour.
 set_transient( 'wpcpm_program_stats', array( 'source' => 'record' ), HOUR_IN_SECONDS );
 set_transient( 'wpcpm_program_stats_2', array( 'source' => 'record' ), HOUR_IN_SECONDS );
+
+// The partner places feed's answer, kept fifteen minutes.
+set_transient( 'wpcpm_partner_places_feed', array( 'places' => array() ), 15 * MINUTE_IN_SECONDS );
 
 // The minute the sponsors migration waits between runs while a row keeps failing (1.111.0): a
 // plugin removed inside that minute leaves the transient and its timeout behind.
@@ -1102,9 +1107,18 @@ $GLOBALS['cron'][] = array(
 	'hook' => 'wpcpm_people_account_retry',
 	'args' => array( 'enrABCDEFGHIJKLMN' ),
 );
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_people_address_retry',
+	'args' => array( 7, str_repeat( 'a', 64 ) ),
+);
 // The mentors set on a student on the site, told a minute on (People release 2): one single event, with no key.
 $GLOBALS['cron'][] = array(
 	'hook' => 'wpcpm_people_mentees_tell',
+	'args' => array(),
+);
+// The daily event that deletes the saved comparison 30 days after the switch (owner, 16 Dec 2026): no arguments.
+$GLOBALS['cron'][] = array(
+	'hook' => 'wpcpm_people_parity_delete',
 	'args' => array(),
 );
 
@@ -1275,7 +1289,9 @@ ck( 'and so is every hook the modules and the tools clear', array_values( array_
 ck( 'and so are the two single events scheduled with an ID, whatever it is', array_values( array_intersect( $single_hooks, scheduled() ) ), array() );
 ck( 'and so is the catch-up event of one person\'s views, whatever key it carries (People release 2)', in_array( 'wpcpm_people_views_catchup', scheduled(), true ), false );
 ck( 'and the event that tries one person\'s account again, whatever key it carries (People release 2)', in_array( 'wpcpm_people_account_retry', scheduled(), true ), false );
+ck( 'and the one that has a record follow a changed address again', in_array( 'wpcpm_people_address_retry', scheduled(), true ), false );
 ck( 'and the event that tells the mentors set on the site a minute on (People release 2)', in_array( 'wpcpm_people_mentees_tell', scheduled(), true ), false );
+ck( 'and the daily event that deletes the saved comparison 30 days after the switch', in_array( 'wpcpm_people_parity_delete', scheduled(), true ), false );
 ck( 'a hook of core\'s is left alone', scheduled(), array( 'wp_version_check' ) );
 
 echo "\n=== The meta ===\n";
@@ -1469,9 +1485,6 @@ $names = array(
 	'WPCPM_Institutions_Sync::AGAIN_ARGS'           => array( 'again' ),
 	'WPCPM_Institutions_Index::OPT_LOCK'            => 'wpcpm_institutions_index_lock',
 	'WPCPM_Test_Institutions::OPTION'              => 'wpcpm_test_institutions',
-	'WPCPM_Institution_Copy::OPT_PENDING'          => 'wpcpm_institution_copy_pending',
-	'WPCPM_Institution_Copy::CRON_HOURLY'          => 'wpcpm_institution_copy_hourly',
-	'WPCPM_Institution_Copy::LOCK'                 => 'wpcpm_institution_copy_lock',
 	'WPCPM_Institution_Talks_Weekly::CRON_DAILY'   => 'wpcpm_institution_talks_daily',
 	'WPCPM_Institution_Talks_Weekly::OPT_WEEK'     => 'wpcpm_institution_talks_week',
 	'WPCPM_Institution_Talks_Weekly::LOCK'         => 'wpcpm_institution_talks_lock',
@@ -1524,6 +1537,7 @@ $names = array(
 	'WPCPM_Mentor_Application::CRON_DAILY'          => 'wpcpm_mentor_applications_daily',
 	'WPCPM_Mentor_Application_Form::OPT_PAGE'       => 'wpcpm_mentor_application_page_id',
 	'WPCPM_Mentor_Application_Feed::TRANSIENT'      => 'wpcpm_mentor_applications_feed',
+	'WPCPM_Partner_Places_Feed::TRANSIENT'          => 'wpcpm_partner_places_feed',
 	'WPCPM_Mentor_Provision::USER_ROW_PENDING'      => 'wpcpm_mentor_row_pending',
 	'WPCPM_Mentor_Provision::USER_ACTIVATED_AT'     => 'wpcpm_mentor_activated_at',
 	'WPCPM_Mentor_Provision::USER_INVITE_HELD'      => 'wpcpm_mentor_invite_held',
@@ -1544,6 +1558,8 @@ $names = array(
 	'WPCPM_Student_Flags::OPT_ON_SINCE'             => 'wpcpm_student_flags_on_since',
 	'WPCPM_Student_Flags::OPT_WEEKLY'               => 'wpcpm_student_flags_weekly',
 	'WPCPM_Student_Flags::LOCK'                     => 'wpcpm_student_flags_lock',
+	'WPCPM_Student_Flags::LIST_LOCK'                => 'wpcpm_student_flags_list_lock',
+	'WPCPM_Report_Pictures::OPT_UNNAMED'            => 'wpcpm_report_pictures_unnamed',
 	'WPCPM_Student_Checklist::OPT_ON_SINCE'         => 'wpcpm_student_checklist_on_since',
 	'WPCPM_Start_Pages::OPT_START'                  => 'wpcpm_start_here_page_id',
 	'WPCPM_Start_Pages::OPT_MATCHER'                => 'wpcpm_team_matcher_page_id',
@@ -1571,7 +1587,10 @@ $GLOBALS['umeta'][ $student ]['wpcpm_checklist_ticks'] = array( 'welcome' => 179
 $GLOBALS['opts']['wpcpm_student_checklist_on_since'] = 1792000000;                         // WPCPM_Student_Checklist::OPT_ON_SINCE.
 $GLOBALS['opts']['wpcpm_start_here_page_id']         = 41;                                 // WPCPM_Start_Pages::OPT_START.
 $GLOBALS['opts']['wpcpm_team_matcher_page_id']       = 42;                                 // WPCPM_Start_Pages::OPT_MATCHER.
+$GLOBALS['opts']['wpcpm_student_flags_lock']         = '1792000030';                       // WPCPM_Student_Flags::LOCK.
+$GLOBALS['opts']['wpcpm_student_flags_list_lock']    = '1792000030';                       // WPCPM_Student_Flags::LIST_LOCK.
 ( new WPCPM_Students() )->uninstall();
+ck( 'and both locks of the quiet students\' list, which a request that died leaves', array( isset( $GLOBALS['opts']['wpcpm_student_flags_lock'] ), isset( $GLOBALS['opts']['wpcpm_student_flags_list_lock'] ) ), array( false, false ) );
 ck( 'module_uninstall_removes_checklist_data: the module\'s clean-up removes the checklist switch time, both start page IDs and each student\'s ticks', array(
 	isset( $GLOBALS['opts']['wpcpm_student_checklist_on_since'] ),
 	isset( $GLOBALS['opts']['wpcpm_start_here_page_id'] ),

@@ -1000,7 +1000,7 @@ ck(
 		'account_guard_name'   => 'static ($user_id)',
 		'assign_account'       => 'static ($post_id, $user_id, $actor, $ground)',
 		'by_email'             => 'static ($email)',
-		'by_person'            => 'static ($user_id)',
+		'by_person'            => 'static ($user_id, $fresh = false)',
 		'clear_access'         => 'static ($post_id, $actor = 0)',
 		'current_of'           => 'static ($user_id, $email = \'\')',
 		'current_of_person'    => 'static ($user_id, $email = \'\', $except = 0)',

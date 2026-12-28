@@ -947,7 +947,7 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	$GLOBALS['users'][30]->display_name = $kept_name;
 }
 $GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recINS00000000001';
-ck( 'with the setting off a school member reads no disclosure', card_row( page_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
+ck( 'with the setting off a school member reads that it is not shown to them, never None', card_row( page_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'Not shown to school members' );
 unset( $GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] );
 
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ]['people_on_site'] = true;
@@ -979,7 +979,7 @@ ck( 'another mentor reads no disclosure', card_row( $draw_for( 31 ), 'Ada Exampl
 ck( 'an Administrator can read the disclosure', card_row( $draw_for( 50 ), 'Ada Example', 'Accessibility needs' ), 'Current needs' );
 foreach ( array( 30, 50 ) as $viewer ) {
 	$GLOBALS['umeta'][ $viewer ][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recINS00000000001';
-	ck( 'a school member reads no disclosure even with another role: ' . $viewer, card_row( $draw_for( $viewer ), 'Ada Example', 'Accessibility needs' ), 'None' );
+	ck( 'a school member reads no disclosure even with another role, and is told it is not shown: ' . $viewer, card_row( $draw_for( $viewer ), 'Ada Example', 'Accessibility needs' ), 'Not shown to school members' );
 	unset( $GLOBALS['umeta'][ $viewer ][ WPCPM_Institution_Members::META_RECORD_ID ] );
 }
 $GLOBALS['access_record']['removed'] = true;

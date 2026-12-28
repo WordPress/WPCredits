@@ -103,15 +103,16 @@ class WPCPM_Abilities {
 	 * a list, and "keys of a" for a map whose keys are such text. Labels the plugin writes itself are listed
 	 * too where they sit beside such text, since one list that says too much costs nothing. An ability not
 	 * here answers in numbers, dates, record ids and fixed words alone. Institution next steps and talks
-	 * notes and permitted sign-up questions and answers are typed text too. Email addresses and phone
-	 * numbers in answers, notes and next steps are hidden before cleaning and cutting.
+	 * notes, permitted sign-up questions and answers, and an institution's contact person and their email
+	 * address are typed text too. Email addresses and phone numbers in answers, notes and next steps are
+	 * hidden before cleaning and cutting; the contact is never hidden.
 	 * The mentor applications' country and areas are checked against lists synced from the records, as an
 	 * institution's stage is, so they are listed; their languages are the form's own fixed choices.
 	 */
 	const TYPED = array(
 		'wpcpm/program-counts'        => array( 'keys of students.tracks', 'keys of institutions.by_stage', 'keys of sponsors.tiers' ),
 		'wpcpm/waiting-for-decision'  => array( 'tiles[].label', 'syncs[].label' ),
-		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer' ),
+		'wpcpm/institution-summary'   => array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ),
 		'wpcpm/assigned-institutions' => array( 'institutions[].name', 'institutions[].stage', 'institutions[].country', 'institutions[].city', 'institutions[].next_step' ),
 		'wpcpm/find-student'          => array( 'people[].tracks[].status', 'people[].tracks[].institution.name', 'people[].tracks[].team', 'people[].tracks[].waiting_course' ),
 		'wpcpm/mentor-students'       => array( 'students[].status' ),
@@ -245,6 +246,9 @@ class WPCPM_Abilities {
 		// (OWASP review of 27 November 2026, small items).
 		$logged = __( 'Each call is logged and counted, and nothing else on the site changes.', 'wpcredits-program-manager' );
 
+		// Once the site keeps both records nothing syncs: what runs is a scheduled task, as the Overview says it.
+		$site_keeps_all = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+
 		$words = array(
 			'wpcpm/program-counts'            => array(
 				__( 'Program counts', 'wpcredits-program-manager' ),
@@ -253,7 +257,9 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/waiting-for-decision'      => array(
 				__( 'What waits for an Administrator', 'wpcredits-program-manager' ),
-				__( 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next.', 'wpcredits-program-manager' ),
+				$site_keeps_all
+					? __( 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each scheduled task last ran and runs next.', 'wpcredits-program-manager' )
+					: __( 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next.', 'wpcredits-program-manager' ),
 				'waiting',
 			),
 			'wpcpm/mentor-engagement-summary' => array(
@@ -263,7 +269,7 @@ class WPCPM_Abilities {
 			),
 			'wpcpm/institution-summary'       => array(
 				__( 'One institution', 'wpcredits-program-manager' ),
-				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its contact or signer, with email addresses and phone numbers hidden. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
+				__( 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Talks card or else its sign-up form. A record marked Spam is never a match.', 'wpcredits-program-manager' ),
 				'institutions',
 			),
 			'wpcpm/assigned-institutions'     => array(
@@ -411,7 +417,8 @@ class WPCPM_Abilities {
 	 * (`PEOPLE`) keeps each string of its input only in its short form (`short_form()`), on every path that
 	 * logs: answered, refused at a ceiling and failed. A row that cannot be written does not take the answer
 	 * with it. A call returning institution talks notes also logs how many notes went out, across all
-	 * matches; one returning none has no notes key.
+	 * matches; one returning none has no notes key. A call returning an institution's contact also logs
+	 * how many matches had one (`contacts`), never the contact; one returning none has no contacts key.
 	 *
 	 * @param string     $ability The ability's name.
 	 * @param mixed      $input   What the call was given.
@@ -517,15 +524,18 @@ class WPCPM_Abilities {
 			return new WP_Error( 'wpcpm_mcp_failed', __( 'The site could not answer this time.', 'wpcredits-program-manager' ) );
 		}
 
-		$notes = 0;
+		$notes    = 0;
+		$contacts = 0;
 
 		if ( 'wpcpm/institution-summary' === $ability && isset( $built['answer']['matches'] ) && is_array( $built['answer']['matches'] ) ) {
+			// The notes that went out, and the matches whose contact did: never the contact itself.
 			foreach ( $built['answer']['matches'] as $match ) {
-				$notes += isset( $match['notes'] ) && is_array( $match['notes'] ) ? count( $match['notes'] ) : 0;
+				$notes    += isset( $match['notes'] ) && is_array( $match['notes'] ) ? count( $match['notes'] ) : 0;
+				$contacts += isset( $match['contact'] ) && is_array( $match['contact'] ) ? 1 : 0;
 			}
 		}
 
-		self::log( $ability, $input, 'answered', '', $begin, isset( $built['records'] ) ? $built['records'] : array(), '', $notes );
+		self::log( $ability, $input, 'answered', '', $begin, isset( $built['records'] ) ? $built['records'] : array(), '', $notes, $contacts );
 
 		return $built['answer'];
 	}
@@ -756,21 +766,23 @@ class WPCPM_Abilities {
 	}
 
 	/**
-	 * Write the row of one call, with a notes count only when notes went out.
+	 * Write the row of one call, with a notes count only when notes went out and a contacts count only
+	 * when contacts did.
 	 * A failure to write it is not the call's failure.
 	 *
-	 * @param string     $ability The ability's name.
-	 * @param mixed      $input   What the call was given.
-	 * @param string     $outcome `answered`, `refused` or `failed`.
-	 * @param string     $reason  '' for an answer, else the ground it was refused or failed on.
-	 * @param float|null $begin   When the call began, `microtime( true )`; null for a refusal at the door,
-	 *                            which has no call to time and takes no milliseconds.
-	 * @param mixed      $records The record ids of the rows that went out.
-	 * @param string     $route   The REST route a fenced request asked for; the row has a `route` only when
-	 *                            this is not empty.
-	 * @param int        $notes   How many institution talks notes went out; zero adds no key.
+	 * @param string     $ability  The ability's name.
+	 * @param mixed      $input    What the call was given.
+	 * @param string     $outcome  `answered`, `refused` or `failed`.
+	 * @param string     $reason   '' for an answer, else the ground it was refused or failed on.
+	 * @param float|null $begin    When the call began, `microtime( true )`; null for a refusal at the door,
+	 *                             which has no call to time and takes no milliseconds.
+	 * @param mixed      $records  The record ids of the rows that went out.
+	 * @param string     $route    The REST route a fenced request asked for; the row has a `route` only when
+	 *                             this is not empty.
+	 * @param int        $notes    How many institution talks notes went out; zero adds no key.
+	 * @param int        $contacts How many matches had their institution's contact go out; zero adds no key.
 	 */
-	private static function log( $ability, $input, $outcome, $reason, $begin, $records = array(), $route = '', $notes = 0 ) {
+	private static function log( $ability, $input, $outcome, $reason, $begin, $records = array(), $route = '', $notes = 0, $contacts = 0 ) {
 		$ids = array();
 
 		foreach ( (array) $records as $id ) {
@@ -798,6 +810,10 @@ class WPCPM_Abilities {
 
 		if ( $notes > 0 ) {
 			$data['notes'] = (int) $notes;
+		}
+
+		if ( $contacts > 0 ) {
+			$data['contacts'] = (int) $contacts;
 		}
 
 		// Only the fence has a route to say; a call or a refusal of the door has the same keys as ever.

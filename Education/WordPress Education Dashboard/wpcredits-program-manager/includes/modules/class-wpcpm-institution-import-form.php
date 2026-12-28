@@ -1042,6 +1042,15 @@ final class WPCPM_Institution_Import_Form {
 				return __( 'This student has a program record but no enrollment record. An Administrator needs to complete it.', 'wpcredits-program-manager' );
 			}
 
+			// A list checked before the site kept the record holds no status for a student nobody had decided about.
+			if ( '' === trim( isset( $detail['status'] ) ? (string) $detail['status'] : '' ) ) {
+				return sprintf(
+					/* translators: %s: the student's name as the program holds it. */
+					__( 'Already on your roster: %s.', 'wpcredits-program-manager' ),
+					isset( $detail['name'] ) ? (string) $detail['name'] : ''
+				);
+			}
+
 			return sprintf(
 				/* translators: 1: the student's name as the program holds it, 2: their status. */
 				__( 'Already on your roster: %1$s, %2$s.', 'wpcredits-program-manager' ),

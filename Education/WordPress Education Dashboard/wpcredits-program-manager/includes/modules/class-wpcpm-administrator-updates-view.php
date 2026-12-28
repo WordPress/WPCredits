@@ -80,8 +80,10 @@ class WPCPM_Administrator_Updates_View {
 	 * lists, read by a school's member, or by an Administrator when the Administrator Dashboard does not list it or the
 	 * address names a school (1.123.96: for an Administrator, a sponsor the address names first, then a school it
 	 * names, then an update their dashboard does not list, the sponsors' before the schools'; for anybody else the
-	 * sponsor first, as before); '' for anything else, or where the theme
-	 * does not name that frame's updates.
+	 * sponsor first, as before); `mentor` or `student` for one that Report Card lists, read by that mentor or student,
+	 * or by an Administrator when the address names a card or the Administrator Dashboard does not list it (1.123.126:
+	 * without a card in the address it drew outside any frame); '' for anything else, or where the theme does not name
+	 * that frame's updates.
 	 *
 	 * @param mixed $post A post, or anything else.
 	 * @return string
@@ -125,7 +127,17 @@ class WPCPM_Administrator_Updates_View {
 				return 'student';
 			}
 
-			return $administrators ? 'administrator' : '';
+			if ( $administrators ) {
+				return 'administrator';
+			}
+
+			// An update for mentors or students alone, opened at its own address: with no card chosen it still has the
+			// menu, as the guides do.
+			if ( $mentors ) {
+				return 'mentor';
+			}
+
+			return $students ? 'student' : '';
 		}
 
 		if ( $sponsors && class_exists( 'WPCPM_Sponsor_Members' ) && WPCPM_Sponsor_Members::is_member() ) {

@@ -1841,8 +1841,9 @@ foreach ( $it as $file ) {
 	}
 }
 sort( $callers );
-// Widened by each task that calls a writer, naming itself.
-ck( 'no file under includes/ but this class, the activation, the mentor card and the eraser of WordPress\'s privacy tools call insert(), patch(), set_state(), blank_address() or erase()', $callers, array( 'includes/modules/class-wpcpm-mentor-activation.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
+// Widened by each task that calls a writer, naming itself. The accounts' class writes the address alone, when its
+// person changes it on their account: it asks the setting and the freeze first (bin/test-people-accounts.php).
+ck( 'no file under includes/ but this class, the activation, the mentor card, the accounts\' class and the eraser of WordPress\'s privacy tools call insert(), patch(), set_state(), blank_address() or erase()', $callers, array( 'includes/modules/class-wpcpm-mentor-activation.php', 'includes/modules/class-wpcpm-mentor-card.php', 'includes/modules/class-wpcpm-people-accounts.php', 'includes/modules/class-wpcpm-people-privacy.php' ) );
 
 $blankers = array();
 $it       = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( WPCPM_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) );

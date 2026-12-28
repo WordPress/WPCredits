@@ -140,15 +140,26 @@ abstract class WPCPM_Module {
 	}
 
 	/**
+	 * The tabs the screen has now, slug => label: TABS, for every module but one whose screen keeps a
+	 * tab out of sight for a while, which leaves that tab out here. The bar, the tab an address opens
+	 * and the way back to a tab all read this, so a tab out of sight is one the screen does not have.
+	 *
+	 * @return array<string, string>
+	 */
+	protected static function tabs() {
+		return static::TABS;
+	}
+
+	/**
 	 * The module's screen at one of its tabs, or the screen's own address for a tab it does not have.
 	 *
-	 * @param string $tab A key of TABS.
+	 * @param string $tab A key of `tabs()`.
 	 * @return string
 	 */
 	protected function tab_url( $tab ) {
 		$tab = (string) $tab;
 
-		return isset( static::TABS[ $tab ] ) ? add_query_arg( 'tab', $tab, $this->admin_url() ) : $this->admin_url();
+		return isset( static::tabs()[ $tab ] ) ? add_query_arg( 'tab', $tab, $this->admin_url() ) : $this->admin_url();
 	}
 
 	/**

@@ -141,6 +141,10 @@ require_once __DIR__ . '/stubs/link-cleaners.php';
 function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
 function sanitize_html_class( $s ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $s ); }
 function wp_unslash( $v ) { return $v; }
+function wp_cache_delete( $k, $g = '' ) { return true; }
+// The two lists WordPress asks before an option's own copy, which this suite keeps none of: the drop of an option reads them.
+function wp_cache_get( $k, $g = '' ) { return false; }
+function wp_cache_set( $k, $v, $g = '' ) { return true; }
 function absint( $v ) { return abs( (int) $v ); }
 function wp_json_encode( $v ) { return json_encode( $v ); }
 function wpautop( $s ) { return '<p>' . str_replace( "\n", "<br />\n", (string) $s ) . '</p>'; }
@@ -5148,7 +5152,8 @@ ck( 'V2 to V4: in site mode generated-later is the plain success, agreement-unkn
 
 // 1.123.102, round 2, R1: in site mode the old base refusing says nothing changed, and what to do; a site record not written
 // after it took the change is finished by pressing Record it again (the site-mode sync reads the site's list, not Airtable);
-// a state being rebuilt opens after the next institutions sync in both modes. None of the three names Airtable then.
+// a state being rebuilt opens after the next run in both modes, the institutions sync off and the Institutions check in site
+// mode, where the run syncs with nothing. None of the three names Airtable then.
 $r1_off                   = WPCPM_Institution_Panel::messages();
 $GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
 $r1_on                    = WPCPM_Institution_Panel::messages();
@@ -5157,9 +5162,9 @@ ck( 'R1: in site mode agreement-airtable, agreement-not-saved and agreement-late
 	$r1_on['agreement-airtable'][1], $r1_on['agreement-not-saved'][1], $r1_on['agreement-later'], $r1_off['agreement-later'],
 	$r1_off['agreement-airtable'][1], $r1_off['agreement-not-saved'][1],
 ), array(
-	'The old base did not save the change, so nothing was saved here either, and nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.',
+	'The site did not save the change, so nothing changed for the institution. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.',
 	'The agreement is not recorded yet, because this site did not save it. Press Record it again to finish. If it keeps failing, tell the person who maintains the site.',
-	array( 'info', 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next institutions sync.' ),
+	array( 'info', 'The agreement is saved, but the site was updating this institution at that moment. The account opens after the next Institutions check.' ),
 	array( 'info', 'Airtable and the site record were both written, but this institution\'s state was being rebuilt at that moment. The account opens after the next institutions sync.' ),
 	'Airtable could not be updated, so nothing was recorded here either. The base is the record of this state, and the site does not open an account the base has not agreed to.',
 	'Airtable was updated but the record on this site could not be written. Run the institutions sync on the Institutions screen\'s Sync and storage tab: the next reconcile completes it.',
@@ -5208,11 +5213,25 @@ $b_off                    = WPCPM_Institution_Panel::messages()['agreement-reins
 $GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
 $b_on                     = WPCPM_Institution_Panel::messages()['agreement-reinstate-left'] ?? null;
 $GLOBALS['stub_settings'] = array();
-ck( 'B1: the refusal of a reinstatement outside the pipeline names Airtable with the setting off and the Talks card in site mode', array( $b_off, $b_on ), array(
+ck( 'B1: the refusal of a reinstatement outside the pipeline names Airtable and the institutions sync with the setting off, and the Talks card and the Institutions check in site mode', array( $b_off, $b_on ), array(
 	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage in Airtable first: reinstated now, the next institutions sync would close it again.' ),
-	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next institutions sync would close it again.' ),
+	array( 'error', 'Nothing was reinstated. The institution\'s stage is outside the pipeline. Move it to an active stage on its Talks card first: reinstated now, the next Institutions check would close it again.' ),
 ) );
 ck( 'B1: and, like agreement-reinstate-standing, no one form of the block owns it', array( 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-left'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ), 1 === preg_match( "/'on-file'\\s*=> array\\([^)]*'agreement-reinstate-standing'/", (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-panel.php' ) ) ), array( false, false ) );
+
+// The Institutions check (words only): a write that lost to another names the two writers it could have lost to, a sync
+// while Airtable keeps the institutions' record and the Institutions check once the site does; the rest word for word.
+$busy_off                 = WPCPM_Institution_Panel::messages()['agreement-busy'] ?? null;
+$GLOBALS['stub_settings'] = array( 'institutions_on_site' => true );
+$busy_on                  = WPCPM_Institution_Panel::messages();
+$GLOBALS['stub_settings'] = array();
+ck( 'a write that lost to another names a sync with the setting off and the Institutions check in site mode', array( $busy_off, $busy_on['agreement-busy'] ?? null ), array(
+	array( 'error', 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from a sync or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.' ),
+	array( 'error', 'Nothing was saved. Either another write to this institution\'s agreement was in flight, from the Institutions check or from somebody else pressing the same button, or this institution has used up the documents one day allows it to generate and upload. Try again in a moment, and tomorrow if it happens again.' ),
+) );
+ck( 'and in site mode no outcome of the agreement\'s forms says sync',
+	array_keys( array_filter( $busy_on, static function ( $message ) { return 1 === preg_match( '/sync/i', is_array( $message ) ? (string) ( $message[1] ?? '' ) : (string) $message ); } ) ),
+	array() );
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

@@ -194,6 +194,12 @@ class WP_Post {
 	public $post_author = '0';
 }
 
+// The object cache as far as the settings' copies go: what was dropped, and the lists held by group.
+$GLOBALS['cache_dropped'] = array();
+$GLOBALS['cached']        = array();
+function wp_cache_delete( $key, $group = '' ) { $GLOBALS['cache_dropped'][] = $group . ':' . $key; unset( $GLOBALS['cached'][ $group ][ $key ] ); return true; }
+function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { return $GLOBALS['cached'][ $group ][ $key ] ?? false; }
+function wp_cache_set( $key, $value, $group = '', $expire = 0 ) { $GLOBALS['cache_set'][] = $group . ':' . $key; $GLOBALS['cached'][ $group ][ $key ] = $value; return true; }
 function wp_cache_get_last_changed( $group ) { return 'posts' === $group ? '0.' . $GLOBALS['last_changed'] : '0.1'; }
 function posts_changed() { ++$GLOBALS['last_changed']; }
 function register_post_type( $type, $args = array() ) {}
@@ -946,6 +952,22 @@ ck(
 
 // The doors ask the reader first: with the setting on, which nothing does in release 1, they answer the record's.
 $GLOBALS['opts'][ $opt ] = array( 'people_on_site' => true );
+// Another request turned the setting off, and this one holds its copy of the options loaded at the start.
+$GLOBALS['cached']['options']['alloptions'] = array( $opt => 'the copy', 'blogname' => 'kept' );
+$reader_dropped                             = count( $GLOBALS['cache_dropped'] );
+$reader_fresh                               = WPCPM_People::on_site_fresh();
+// The list that names the settings is dropped whole and never written back with the name taken out: another request
+// may change another option between the read of the list and that write, and the write would put the older value back.
+ck( 'on_site_fresh() asks once this request\'s own copy of the settings and the list of loaded options that names them are let go, and writes no list back',
+	array( $reader_fresh, array_slice( $GLOBALS['cache_dropped'], $reader_dropped ), $GLOBALS['cached']['options']['alloptions'] ?? null, $GLOBALS['cache_set'] ?? array() ),
+	array( true, array( 'options:' . $opt, 'options:alloptions' ), null, array() ) );
+$GLOBALS['cached']['options']['alloptions'] = array( 'blogname' => 'kept' );
+$reader_dropped                             = count( $GLOBALS['cache_dropped'] );
+WPCPM_People::on_site_fresh();
+ck( 'and a list of loaded options that does not name the settings is left as it is',
+	array( array_slice( $GLOBALS['cache_dropped'], $reader_dropped ), $GLOBALS['cached']['options']['alloptions'], $GLOBALS['cache_set'] ?? array() ),
+	array( array( 'options:' . $opt ), array( 'blogname' => 'kept' ), array() ) );
+$GLOBALS['cached'] = array();
 ck( 'with people_on_site on, source() is record', array( WPCPM_People::on_site(), WPCPM_People::source(), WPCPM_People::source( 'copies' ) ), array( true, 'record', 'copies' ) );
 ck(
 	'and each door answers the reader\'s record answer: the doors ask WPCPM_People first',
@@ -1143,6 +1165,7 @@ ck(
 	$face,
 	array(
 		'static on_site(  ): bool',
+		'static on_site_fresh(  ): bool',
 		'static source( $source = \'\' ): string',
 		'static program_row( $user_id, $source = \'\' ): array',
 		'static enrollments_of( $user_id, $source = \'\' ): array',

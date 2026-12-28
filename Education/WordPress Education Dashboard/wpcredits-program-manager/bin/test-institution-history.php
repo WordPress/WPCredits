@@ -842,6 +842,17 @@ ck( 'T5: in site mode the revoked reason reads "Ended when the institution left 
 	'Ended by the institutions sync',
 ) );
 
+// The Institutions check (words only): once the site keeps the record the run that adds a member by itself syncs with
+// nothing, and the way it added one says so, in the label and the History row; the other ways and the setting off as before.
+$GLOBALS['t5_on_site'] = true;
+$check_on              = array( WPCPM_Institution_People::how_label( 'provisioned' ), $member_row( 'member_added', array( 'user' => 10, 'how' => 'provisioned' ) ), WPCPM_Institution_People::how_label( 'manager' ) );
+$GLOBALS['t5_on_site'] = false;
+ck( 'in site mode a member the run added reads "Added by the Institutions check", in the label and the History row; the other ways and the setting off as before', array( $check_on, WPCPM_Institution_People::how_label( 'provisioned' ), $member_row( 'member_added', array( 'user' => 10, 'how' => 'provisioned' ) ) ), array(
+	array( 'Added by the Institutions check', 'Renamed Member was added as a member. Added by the Institutions check.', 'Added by an Administrator' ),
+	'Added by the institutions sync',
+	'Renamed Member was added as a member. Added by the institutions sync.',
+) );
+
 $provisioned = $member_row( 'member_added', array( 'user' => 7, 'how' => 'provisioned' ), 'Test Member was added as a member (provisioned).' );
 ck( 'a stored "(provisioned)" never shows, nor its slug', array( $provisioned, false !== strpos( $provisioned, '(' ), false !== stripos( $provisioned, 'provisioned' ) ), array( 'Test Member was added as a member. Added by the institutions sync.', false, false ) );
 ck( 'the name is the account\'s now, and not the one the message stored', false !== strpos( $member_row( 'member_added', array( 'user' => 10, 'how' => 'manager' ), 'Old Name was added as a member (manager).' ), 'Old Name' ), false );

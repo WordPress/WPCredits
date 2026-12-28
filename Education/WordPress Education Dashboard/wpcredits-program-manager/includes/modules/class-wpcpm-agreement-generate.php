@@ -820,19 +820,7 @@ class WPCPM_Agreement_Generate {
 			$cells[ $fields['agr_status'] ] = self::AIRTABLE_STATUS;
 		}
 
-		$airtable = new WPCPM_Airtable( $settings );
-		$written  = $airtable->update_records(
-			$settings['institutions_table'],
-			array(
-				array(
-					'id'     => $record,
-					'fields' => $cells,
-				),
-			)
-		);
-
-		// Once the site keeps the record (release 2), its index row takes the same cells whether or not the
-		// base took them: the site is the record, and the pending mark retries the copy.
+		// Once the site keeps the record, its index row takes the same cells and nothing is sent to Airtable.
 		if ( WPCPM_Institutions_Index::on_site() ) {
 			$changed = array(
 				'kind'             => self::AIRTABLE_KIND,
@@ -844,7 +832,20 @@ class WPCPM_Agreement_Generate {
 			}
 
 			WPCPM_Institution_Agreement::keep_index( $record, $changed );
+
+			return true;
 		}
+
+		$airtable = new WPCPM_Airtable( $settings );
+		$written  = $airtable->update_records(
+			$settings['institutions_table'],
+			array(
+				array(
+					'id'     => $record,
+					'fields' => $cells,
+				),
+			)
+		);
 
 		// An empty result is a failure too: `update_records()` drops a record it cannot send
 		// and answers with the ones it did, so "nothing was updated" must not read as done.

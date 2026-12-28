@@ -2408,6 +2408,11 @@ final class WPCPM_People_Privacy {
 			return;
 		}
 
+		// The list of quiet students Administrators read, made each morning, holds the student's name.
+		if ( class_exists( 'WPCPM_Student_Flags' ) ) {
+			WPCPM_Student_Flags::forget_student( $user_id );
+		}
+
 		// The calls the account is on that no enrollment of the person reached: one booked under a key they no longer hold.
 		self::erase_mentoring( array(), $user_id, true, $run );
 
@@ -3240,6 +3245,11 @@ final class WPCPM_People_Privacy {
 			$targets[ 'p:' . $entry['path'] ] = array( 'path', $entry['path'] );
 		}
 
+		// The small copy of a screenshot is a file of its own, and goes with it.
+		if ( isset( $entry['small']['path'] ) && is_string( $entry['small']['path'] ) && '' !== $entry['small']['path'] ) {
+			$targets[ 'p:' . $entry['small']['path'] ] = array( 'path', $entry['small']['path'] );
+		}
+
 		return $targets;
 	}
 
@@ -3519,6 +3529,56 @@ final class WPCPM_People_Privacy {
 	 */
 	public static function is_erased( array $record, $mentor = false ): bool {
 		return ! in_array( false, self::blanks( $record, (bool) $mentor ), true );
+	}
+
+	/**
+	 * Whether an account belongs to a student or a mentor erased at their own request. An erasure leaves the account
+	 * and its address, which are WordPress's, so what the program would send to it is held back here
+	 * (`WPCPM_Mail::send()`, the invitations' queue). True when the account holds an erased record of the kind asked and
+	 * none that is not: a student erased who later registers again holds a new enrollment, and is written to again.
+	 * Always false until the site keeps the record. The account's records are looked up and read past this request's
+	 * copies, since a long run may have read them before the erasure, or before a new registration.
+	 *
+	 * @param mixed  $user_id An account's ID.
+	 * @param string $as      `student`, `mentor`, or '' for either, when the email does not say which it is for.
+	 * @return bool
+	 */
+	public static function account_erased( $user_id, $as = '' ): bool {
+		$user_id = is_numeric( $user_id ) ? (int) $user_id : 0;
+
+		if ( $user_id <= 0 || ! self::on_site() ) {
+			return false;
+		}
+
+		$found = false;
+
+		foreach ( array( 'student', 'mentor' ) as $kind ) {
+			if ( '' !== $as && $kind !== $as ) {
+				continue;
+			}
+
+			$mentor = 'mentor' === $kind;
+
+			foreach ( $mentor ? array( WPCPM_Mentor_Records::for_user( $user_id, true ) ) : WPCPM_Enrollments::by_person( $user_id, true ) as $post_id ) {
+				if ( $post_id <= 0 ) {
+					continue;
+				}
+
+				$record = $mentor ? WPCPM_Mentor_Records::get( $post_id ) : WPCPM_Enrollments::get( $post_id );
+
+				if ( null === $record || ! empty( $record['removed'] ) ) {
+					continue;
+				}
+
+				if ( ! self::is_erased( $record, $mentor ) ) {
+					return false;
+				}
+
+				$found = true;
+			}
+		}
+
+		return $found;
 	}
 
 	/**
@@ -4311,6 +4371,23 @@ final class WPCPM_People_Privacy {
 	}
 
 	/**
+	 * Whether a stored comparison is the one the switch's record says was deleted 30 days after the switch: the
+	 * record's current sitting holds the deletion (`WPCPM_People_Parity_Retention`), and the comparison was built no
+	 * later than the one whose counts it kept. Only a deletion run killed between its counts and its delete, or a delete
+	 * refused, leaves one; the next daily run deletes it. It reads the record alone, never the mode.
+	 *
+	 * @param array $report The stored comparison.
+	 * @param bool  $fresh  Whether to read the record past this request's copies, as the erasure does under its locks.
+	 * @return bool
+	 */
+	private static function parity_deleted( array $report, $fresh = false ): bool {
+		$steps = $fresh ? self::fresh_option( 'wpcpm_people_switch_steps', array() ) : get_option( 'wpcpm_people_switch_steps', array() );
+		$kept  = is_array( $steps ) && isset( $steps['parity'] ) && is_array( $steps['parity'] ) ? $steps['parity'] : array();
+
+		return isset( $kept['deleted'] ) && (int) $kept['deleted'] > 0 && isset( $report['built'] ) && (int) $report['built'] <= ( isset( $kept['built'] ) ? (int) $kept['built'] : 0 );
+	}
+
+	/**
 	 * Export the personal values saved for this person in the parity report.
 	 *
 	 * @param array $person The person.
@@ -4320,6 +4397,8 @@ final class WPCPM_People_Privacy {
 		$items  = array();
 		$report = get_option( 'wpcpm_people_parity', array() );
 
+		// While the comparison is stored it is exported, even once its deletion after the switch is recorded and the
+		// daily run has yet to delete it: the erasure deletes it whole.
 		if ( ! is_array( $report ) || empty( $report['parts'] ) || ! is_array( $report['parts'] ) ) {
 			return array();
 		}
@@ -4414,6 +4493,21 @@ final class WPCPM_People_Privacy {
 			$report = self::fresh_option( 'wpcpm_people_parity', array() );
 
 			if ( ! is_array( $report ) || empty( $report['parts'] ) || ! is_array( $report['parts'] ) ) {
+				return true;
+			}
+
+			// Deleted after the switch, as planned, and still stored (a deletion run killed between its counts and its
+			// delete, or a delete refused), or saved again where the deletion refuses its save: the whole comparison goes
+			// now, under the same locks, and the erasure goes on to the person's other data. The next daily run finds it gone.
+			if ( self::parity_deleted( $report, true ) || ( is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) && WPCPM_People_Parity_Retention::deleted( true ) > 0 ) ) {
+				if ( ! delete_option( 'wpcpm_people_parity' ) && self::option_held( 'wpcpm_people_parity' ) ) {
+					self::note_retained( $run, __( 'The saved comparison could not be erased. Run the erasure again.', 'wpcredits-program-manager' ), true );
+
+					return false;
+				}
+
+				$run['removed'] = true;
+
 				return true;
 			}
 
@@ -4801,6 +4895,31 @@ final class WPCPM_People_Privacy {
 	}
 
 	/**
+	 * An event of an application's history as it is kept, but the three about the mentor's record, which are kept under
+	 * the old base's name: those are said as the queue says them once the site keeps the record.
+	 *
+	 * @param string  $event An event of an application's history.
+	 * @param WP_Post $post  The application.
+	 * @return string
+	 */
+	private static function application_event( $event, WP_Post $post ): string {
+		switch ( (string) $event ) {
+			case WPCPM_Mentor_Application::EVENT_AIRTABLE_WRITTEN:
+				return __( 'wrote the mentor\'s record', 'wpcredits-program-manager' );
+			case WPCPM_Mentor_Application::EVENT_AIRTABLE_REFUSED:
+				return __( 'the mentor\'s record could not be written', 'wpcredits-program-manager' );
+			case WPCPM_Mentor_Application::EVENT_AIRTABLE_SETTLED:
+				$kept = WPCPM_Mentor_Application::airtable_of( $post );
+
+				return isset( $kept['state'] ) && 'gone' === $kept['state']
+					? __( 'the account is gone, so nothing more is written for it', 'wpcredits-program-manager' )
+					: __( 'the mentor\'s record was linked by the mentors sync or by hand', 'wpcredits-program-manager' );
+		}
+
+		return (string) $event;
+	}
+
+	/**
 	 * The words of each question of the application form, by its key.
 	 *
 	 * @return string[]
@@ -4876,7 +4995,7 @@ final class WPCPM_People_Privacy {
 					array(
 						array( __( 'Reference', 'wpcredits-program-manager' ), $reference, true ),
 						array( __( 'When', 'wpcredits-program-manager' ), $event['at'] > 0 ? self::utc( gmdate( 'Y-m-d H:i', $event['at'] ) ) : '' ),
-						array( __( 'What', 'wpcredits-program-manager' ), $event['event'], true ),
+						array( __( 'What', 'wpcredits-program-manager' ), self::application_event( $event['event'], $post ), true ),
 						array( __( 'Note', 'wpcredits-program-manager' ), $event['note'], true ),
 					)
 				);

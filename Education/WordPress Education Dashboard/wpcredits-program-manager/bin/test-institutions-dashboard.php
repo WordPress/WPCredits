@@ -120,7 +120,26 @@ function remove_accents( $s, $locale = '' ) { return (string) $s; }
 function wp_unslash( $v ) { return $v; }
 function absint( $v ) { return abs( (int) $v ); }
 function apply_filters( $t, $v ) { return $v; }
-function add_action( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_action', $h, $p ); }
+// Kept as well as recorded, so that a stand-in request can run the listeners of an action.
+function add_action( $h, $c, $p = 10, $n = 1 ) {
+	$GLOBALS['calls'][]           = array( 'add_action', $h, $p );
+	$GLOBALS['listeners'][ $h ][] = array( $c, $p, $n );
+}
+function remove_action( $h, $c, $p = 10 ) {
+	foreach ( $GLOBALS['listeners'][ $h ] ?? array() as $at => $kept ) {
+		if ( $kept[0] === $c && $kept[1] === $p ) {
+			array_splice( $GLOBALS['listeners'][ $h ], $at, 1 );
+			return true;
+		}
+	}
+	return false;
+}
+// As WordPress runs an action: each listener gets as many arguments as it asked for, and no more.
+function do_action_ref_array( $h, $args ) {
+	foreach ( $GLOBALS['listeners'][ $h ] ?? array() as $kept ) {
+		call_user_func_array( $kept[0], array_slice( $args, 0, $kept[2] ) );
+	}
+}
 function add_filter( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_filter', $h, $p ); }
 function add_shortcode( $tag, $c ) { $GLOBALS['calls'][] = array( 'add_shortcode', $tag ); }
 function register_block_type( $dir, $args = array() ) { $GLOBALS['calls'][] = array( 'register_block_type', $dir ); return true; }
@@ -152,13 +171,177 @@ function set_transient( $k, $v, $ttl = 0 ) {
 	$GLOBALS['calls'][]          = array( 'set_transient', $k, $ttl );
 	return true;
 }
+// The list of checks of a request, as WordPress and the Requests library keep it.
+require_once __DIR__ . '/stubs/request-hooks.php';
 function wp_safe_remote_get( $url, $args = array() ) {
-	$GLOBALS['fetched'][] = array( 'get', $url );
-	return isset( $GLOBALS['http'][ $url ] ) ? $GLOBALS['http'][ $url ] : new WP_Error( 'http', 'nothing seeded' );
+	return asked_as_wordpress_asks( 'get', $url, $args );
 }
 function wp_safe_remote_head( $url, $args = array() ) {
-	$GLOBALS['fetched'][] = array( 'head', $url );
-	return isset( $GLOBALS['http'][ $url ] ) ? $GLOBALS['http'][ $url ] : new WP_Error( 'http', 'nothing seeded' );
+	return asked_as_wordpress_asks( 'head', $url, $args );
+}
+/**
+ * One request, as far as the icon lookup can tell what WordPress does with it.
+ *
+ * WordPress makes the request's list of checks and hands the request to the Requests library, inside a `try`. The
+ * library's own exception is caught there and answered as an error. Any other failure passes.
+ *
+ * WordPress puts its own test of a hop on the list, where the library's checks stand unless told otherwise: at 0.
+ * That test looks the host's address up. `looked_up` keeps each host it was run for.
+ *
+ * `asked_with` keeps each request's method and the arguments it was asked with, and `lists` each request's list
+ * of checks. `answered_before`, when set, is other code that meets the request before WordPress makes it (the
+ * filter `pre_http_request`). What it returns is the answer; null leaves the request to WordPress.
+ */
+function asked_as_wordpress_asks( $method, $url, $args ) {
+	$GLOBALS['asked_with'][] = array( $method, $args );
+
+	if ( isset( $GLOBALS['answered_before'] ) ) {
+		$theirs = ( $GLOBALS['answered_before'] )( $method, $url, $args );
+
+		if ( null !== $theirs ) {
+			return $theirs;
+		}
+	}
+
+	$hooks              = new WP_HTTP_Requests_Hooks( $url, $args );
+	$GLOBALS['lists'][] = $hooks;
+
+	$hooks->register(
+		'requests.before_redirect',
+		static function ( $location ) {
+			$GLOBALS['looked_up'][] = (string) parse_url( $location, PHP_URL_HOST );
+		}
+	);
+
+	try {
+		return asked_as_the_library_asks( $method, $url, $hooks, (int) ( $args['redirection'] ?? 5 ) );
+	} catch ( WpOrg\Requests\Exception $refused ) {
+		return new WP_Error( 'http_request_failed', $refused->getMessage() );
+	}
+}
+/**
+ * The Requests library's part of a request: one address asked, and its redirect followed with the same list.
+ *
+ * Before an address is asked, the first and every hop, the list's step `requests.before_request` runs with what the
+ * request is made of. The list itself is among the fifth of those. A seeded answer with a `location` is a redirect.
+ * Told to follow none, the library gives the redirect itself, its `location` among the headers. Otherwise the step
+ * `requests.before_redirect` runs with the next address, made absolute, and the hop is asked: to any host, unless a
+ * check on the list throws. After a 302 or a 303 the hop is a GET. With no hop left, the library throws its own
+ * exception.
+ *
+ * `fetched` keeps every address asked, with its method. A seeded answer may be a function, called when its address
+ * is asked.
+ */
+function asked_as_the_library_asks( $method, $url, $hooks, $redirects, $redirected = 0 ) {
+	$headers = array();
+	$data    = array();
+	$options = array( 'hooks' => $hooks, 'redirects' => $redirects, 'redirected' => $redirected );
+
+	$hooks->dispatch( 'requests.before_request', array( &$url, &$headers, &$data, &$method, &$options ) );
+
+	$GLOBALS['fetched'][] = array( $method, $url );
+
+	if ( ! isset( $GLOBALS['http'][ $url ] ) ) {
+		return new WP_Error( 'http', 'nothing seeded' );
+	}
+
+	$answer = $GLOBALS['http'][ $url ];
+
+	if ( $answer instanceof Closure ) {
+		$answer = $answer();
+	}
+
+	if ( isset( $answer['throws'] ) ) {
+		throw $answer['throws'];
+	}
+
+	if ( ! isset( $answer['location'] ) ) {
+		return $answer;
+	}
+
+	if ( 0 === $redirects ) {
+		$answer['headers']['location'] = $answer['location'];
+		unset( $answer['location'] );
+
+		return $answer;
+	}
+
+	if ( $redirected >= $redirects ) {
+		throw new WpOrg\Requests\Exception( 'Too many redirects', 'toomanyredirects' );
+	}
+
+	$location = WP_Http::make_absolute_url( $answer['location'], $url );
+
+	$hooks->dispatch( 'requests.before_redirect', array( &$location, &$headers, &$data, &$options, $answer ) );
+
+	return asked_as_the_library_asks( in_array( $answer['code'], array( 302, 303 ), true ) ? 'get' : $method, $location, $hooks, $redirects, $redirected + 1 );
+}
+/**
+ * A way of making the address of a redirect absolute: WordPress's own helper, line for line as `WP_Http` has it.
+ * The library has its own way. Either will do for the addresses seeded here, and neither is the lookup's.
+ */
+class WP_Http {
+	public static function make_absolute_url( $maybe_relative_path, $url ) {
+		if ( empty( $url ) ) {
+			return $maybe_relative_path;
+		}
+
+		$url_parts = wp_parse_url( $url );
+		if ( ! $url_parts ) {
+			return $maybe_relative_path;
+		}
+
+		$relative_url_parts = wp_parse_url( $maybe_relative_path );
+		if ( ! $relative_url_parts ) {
+			return $maybe_relative_path;
+		}
+
+		if ( ! empty( $relative_url_parts['scheme'] ) ) {
+			return $maybe_relative_path;
+		}
+
+		$absolute_path = $url_parts['scheme'] . '://';
+
+		if ( isset( $relative_url_parts['host'] ) ) {
+			$absolute_path .= $relative_url_parts['host'];
+			if ( isset( $relative_url_parts['port'] ) ) {
+				$absolute_path .= ':' . $relative_url_parts['port'];
+			}
+		} else {
+			$absolute_path .= $url_parts['host'];
+			if ( isset( $url_parts['port'] ) ) {
+				$absolute_path .= ':' . $url_parts['port'];
+			}
+		}
+
+		$path = ! empty( $url_parts['path'] ) ? $url_parts['path'] : '/';
+
+		if ( ! empty( $relative_url_parts['path'] ) && '/' === $relative_url_parts['path'][0] ) {
+			$path = $relative_url_parts['path'];
+		} elseif ( ! empty( $relative_url_parts['path'] ) ) {
+			$path  = substr( $path, 0, strrpos( $path, '/' ) + 1 );
+			$path .= $relative_url_parts['path'];
+
+			while ( strpos( $path, '../' ) > 1 ) {
+				$path = preg_replace( '![^/]+/\.\./!', '', $path, -1, $segment_replacement_count );
+				if ( 0 === $segment_replacement_count ) {
+					break;
+				}
+			}
+
+			$path = preg_replace( '!^/(\.\./)+!', '', $path );
+		}
+
+		if ( ! empty( $relative_url_parts['query'] ) ) {
+			$path .= '?' . $relative_url_parts['query'];
+		}
+
+		if ( ! empty( $relative_url_parts['fragment'] ) ) {
+			$path .= '#' . $relative_url_parts['fragment'];
+		}
+
+		return $absolute_path . '/' . ltrim( $path, '/' );
+	}
 }
 function wp_remote_retrieve_body( $r ) {
 	return is_array( $r ) && isset( $r['body'] ) ? $r['body'] : '';
@@ -3254,6 +3437,333 @@ unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
 
 $GLOBALS['kept']   = array();
 $GLOBALS['manage'] = array( 4 );
+
+
+// The outside review of 28 Dec 2026: a school whose website is typed as an address at Airtable gets no icon and no
+// request. It was the one request a typed address could send there once the site keeps both records.
+$GLOBALS['fetched'] = array();
+$at_airtable        = array();
+foreach ( array( 'https://airtable.com/appEXAMPLE0000001', 'https://api.airtable.com/v0/fixture', 'v5.airtableusercontent.com/example.png' ) as $typed ) {
+	$at_airtable[] = false === strpos( main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => $typed ) ) ) ), 'wpcpm-institution__icon' );
+}
+ck( 'a website at Airtable gets no icon and no request, whatever host of it is typed', array( $at_airtable, $GLOBALS['fetched'] ), array( array( true, true, true ), array() ) );
+// The second review of 28 Dec 2026 (E): a host written with a closing dot is the same servers, in any case.
+$GLOBALS['fetched'] = array();
+$with_a_dot         = array();
+foreach ( array( 'https://airtable.com./appEXAMPLE0000001', 'https://API.Airtable.COM./v0/fixture', 'https://v5.airtableusercontent.com../example.png' ) as $typed ) {
+	$with_a_dot[] = false === strpos( main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => $typed ) ) ) ), 'wpcpm-institution__icon' );
+}
+ck( 'E: nor does a host of Airtable typed with a closing dot, in any case', array( $with_a_dot, $GLOBALS['fetched'] ), array( array( true, true, true ), array() ) );
+$GLOBALS['fetched'] = array();
+main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => 'https://notairtable.example./' ) ) ) );
+ck( 'E: and another host typed with a closing dot is still asked', count( $GLOBALS['fetched'] ) > 0, true );
+$GLOBALS['fetched'] = array();
+main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => 'https://notairtable.example/' ) ) ) );
+ck( 'and another host is still asked for its icon', count( $GLOBALS['fetched'] ) > 0, true );
+
+// The outside reviews (ruling 5): nor is a hop followed to a host of Airtable. The website's own host is not one, so
+// the lookup asks it, and the answer is a redirect. WordPress follows a redirect itself. The lookup puts one check on
+// the request's own list of checks, as WordPress puts its test of an unsafe address there, and the check refuses a
+// hop to a host of Airtable. The stand-ins above have WordPress follow a hop to any host unless a check throws.
+$ask_action = WPCPM_Institutions_Dashboard::ASK_ACTION;
+/** What the icon lookup does for one website, with nothing cached: whether an icon is drawn, and each request. */
+$icon_asks = static function ( $website ) use ( $rep ) {
+	$GLOBALS['transients'] = array();
+	$GLOBALS['fetched']    = array();
+	$GLOBALS['asked_with'] = array();
+	$GLOBALS['lists']      = array();
+	$GLOBALS['looked_up']  = array();
+	$html                  = main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => $website ) ) ) );
+
+	return array( false !== strpos( $html, 'wpcpm-institution__icon' ), $GLOBALS['fetched'] );
+};
+/** The hosts of Airtable among the requests made. */
+$at_airtable_among = static function ( array $fetched ) {
+	return array_values( array_filter( array_column( $fetched, 1 ), static function ( $url ) { return 1 === preg_match( '/(^|\.)airtable(usercontent)?\.com\.*$/i', rawurldecode( (string) parse_url( $url, PHP_URL_HOST ) ) ); } ) );
+};
+/** How many listeners the action has that WordPress fires before it asks an address. */
+$listening = static function () use ( $ask_action ) {
+	return count( $GLOBALS['listeners'][ $ask_action ] ?? array() );
+};
+/** How many checks of a hop each request's list holds, by where they stand on it: the lookup's ahead, WordPress's at 0. */
+$checks = static function () {
+	return array_map( static function ( $list ) { return $list->checks_of( 'requests.before_redirect' ); }, $GLOBALS['lists'] );
+};
+$page  = array( 'code' => 200, 'body' => '<html><head></head></html>' );
+$image = array( 'code' => 200, 'headers' => array( 'content-type' => 'image/png' ) );
+/** The websites that moved to Airtable, each with the address its redirect names. */
+$moved_to = array(
+	'https://moved.example'       => array( 302, 'https://api.airtable.com/v0/fixture' ),
+	'https://moved-dot.example'   => array( 302, 'https://API.Airtable.COM./v0/fixture' ),
+	'https://moved-files.example' => array( 301, 'https://v5.airtableusercontent.com/example.png' ),
+	'https://moved-bare.example'  => array( 307, '//api.airtable.com/v0/fixture' ),
+	'https://moved-port.example'  => array( 308, 'https://api.airtable.com:443/v0/fixture' ),
+	'https://moved-caps.example'  => array( 303, 'HTTPS://API.AIRTABLE.COM/v0/fixture' ),
+	// A dot written as a percent code, which the engine under WordPress would read as a dot.
+	'https://moved-coded.example' => array( 302, 'https://api.airtable%2Ecom/v0/fixture' ),
+);
+$hop_seeds = array(
+	// The page is the school's own, and the icon it declares moved to Airtable.
+	'https://crest.example'           => array( 'code' => 200, 'body' => '<html><head><link rel="icon" href="/crest.png"></head></html>' ),
+	'https://crest.example/crest.png' => array( 'code' => 302, 'location' => 'https://v5.airtableusercontent.com/example.png' ),
+	// The page moved to another host, which is followed; so is a hop to a host whose name only looks like Airtable's.
+	'https://old.example'                    => array( 'code' => 301, 'location' => 'https://airtable.com.new.example/home' ),
+	'https://airtable.com.new.example/home'  => $page,
+	'https://old.example/favicon.ico'        => array( 'code' => 302, 'location' => 'https://files.notairtable.com/icon.ico' ),
+	'https://files.notairtable.com/icon.ico' => array( 'code' => 200, 'headers' => array( 'content-type' => 'image/x-icon' ) ),
+	// Three hops for the page and two for the icon, each written another way: from the root, beside the address asked,
+	// and with a host and no scheme. That is as many as the lookup lets WordPress follow.
+	'https://three.example'              => array( 'code' => 302, 'location' => '/a/first' ),
+	'https://three.example/a/first'      => array( 'code' => 301, 'location' => 'second?x=1' ),
+	'https://three.example/a/second?x=1' => array( 'code' => 307, 'location' => '//three.example/third' ),
+	'https://three.example/third'        => $page,
+	'https://three.example/favicon.ico'  => array( 'code' => 303, 'location' => '/icons/one' ),
+	'https://three.example/icons/one'    => array( 'code' => 302, 'location' => 'two' ),
+	'https://three.example/icons/two'    => $image,
+	// One hop more of each.
+	'https://four.example'              => array( 'code' => 302, 'location' => '/a' ),
+	'https://four.example/a'            => array( 'code' => 302, 'location' => '/b' ),
+	'https://four.example/b'            => array( 'code' => 302, 'location' => '/c' ),
+	'https://four.example/c'            => array( 'code' => 302, 'location' => '/d' ),
+	'https://four.example/d'            => array( 'code' => 200, 'body' => '<html><head><link rel="icon" href="/declared.png"></head></html>' ),
+	'https://four.example/declared.png' => $image,
+	'https://four.example/favicon.ico'  => array( 'code' => 302, 'location' => '/i1' ),
+	'https://four.example/i1'           => array( 'code' => 302, 'location' => '/i2' ),
+	'https://four.example/i2'           => array( 'code' => 302, 'location' => '/i3' ),
+	'https://four.example/i3'           => $image,
+	// A site that says, each time it is asked, how many listeners the action has at that moment.
+	'https://during.example'             => static function () use ( $page, $listening ) {
+		$GLOBALS['heard_during'][] = $listening();
+
+		return $page;
+	},
+	'https://during.example/favicon.ico' => static function () use ( $image, $listening ) {
+		$GLOBALS['heard_during'][] = $listening();
+
+		return $image;
+	},
+	// What a hop to Airtable would have answered, had it been followed.
+	'https://api.airtable.com/v0/fixture'            => array( 'code' => 200, 'body' => '<html><head><link rel="icon" href="/followed.png"></head></html>' ),
+	'https://API.Airtable.COM./v0/fixture'           => $page,
+	'https://api.airtable.com:443/v0/fixture'        => $page,
+	'HTTPS://API.AIRTABLE.COM/v0/fixture'            => $page,
+	'https://api.airtable%2Ecom/v0/fixture'          => $page,
+	'https://v5.airtableusercontent.com/example.png' => $image,
+);
+foreach ( $moved_to as $website => $answer ) {
+	$hop_seeds[ $website ] = array( 'code' => $answer[0], 'location' => $answer[1] );
+}
+$GLOBALS['http'] = $hop_seeds;
+
+$moved = array();
+foreach ( array_keys( $moved_to ) as $website ) {
+	list( $drawn, $fetched ) = $icon_asks( $website );
+	$moved[ $website ]       = array( $drawn, $at_airtable_among( $fetched ), $fetched, $GLOBALS['looked_up'] );
+}
+$not_followed = array();
+foreach ( array_keys( $moved_to ) as $website ) {
+	// The page is asked once, its hop is not, and the usual address of an icon is asked on the school's own host.
+	// WordPress's own test never runs for the hop, so the host of Airtable is not looked up.
+	$not_followed[ $website ] = array( false, array(), array( array( 'get', $website ), array( 'head', $website . '/favicon.ico' ) ), array() );
+}
+ck( 'Ruling 5: a website that redirects to a host of Airtable is asked once, and the hop is neither followed nor looked up, however the address is written', $moved, $not_followed );
+
+list( $drawn, $fetched ) = $icon_asks( 'https://crest.example' );
+ck( 'Ruling 5: nor is the hop of a declared icon that redirects there: the icon is not drawn, and the usual address of an icon is asked next',
+	array( $drawn, $fetched, $GLOBALS['looked_up'] ),
+	array( false, array( array( 'get', 'https://crest.example' ), array( 'head', 'https://crest.example/crest.png' ), array( 'head', 'https://crest.example/favicon.ico' ) ), array() ) );
+
+list( $drawn, $fetched ) = $icon_asks( 'https://old.example' );
+ck( 'Ruling 5: a hop to another host is still followed, for the page and for the icon, also to a host whose name only looks like one of Airtable\'s',
+	array( $drawn, $fetched ),
+	array(
+		true,
+		array( array( 'get', 'https://old.example' ), array( 'get', 'https://airtable.com.new.example/home' ), array( 'head', 'https://old.example/favicon.ico' ), array( 'get', 'https://files.notairtable.com/icon.ico' ) ),
+	) );
+ck( 'Ruling 5: and WordPress\'s own test of a hop still runs for a hop the lookup lets pass', $GLOBALS['looked_up'], array( 'airtable.com.new.example', 'files.notairtable.com' ) );
+ck( 'Ruling 5: WordPress is asked once for the page and once for an icon, with the arguments the lookup has always given, and follows the hops itself',
+	$GLOBALS['asked_with'],
+	array(
+		array( 'get', array( 'timeout' => 4, 'redirection' => 3, 'limit_response_size' => WPCPM_Institutions_Dashboard::MAX_ICON_HTML, 'user-agent' => 'WPCreditsProgramManager/test; https://example.test/' ) ),
+		array( 'head', array( 'timeout' => 4, 'redirection' => 2 ) ),
+	) );
+
+list( $drawn, $fetched ) = $icon_asks( 'https://three.example' );
+ck( 'Ruling 5: three hops of the page and two of the icon are followed, each one past the check',
+	array( $drawn, $fetched ),
+	array(
+		true,
+		array(
+			array( 'get', 'https://three.example' ),
+			array( 'get', 'https://three.example/a/first' ),
+			array( 'get', 'https://three.example/a/second?x=1' ),
+			array( 'get', 'https://three.example/third' ),
+			array( 'head', 'https://three.example/favicon.ico' ),
+			array( 'get', 'https://three.example/icons/one' ),
+			array( 'get', 'https://three.example/icons/two' ),
+		),
+	) );
+ck( 'Ruling 5: the check is on the list of each request once, however many hops the request has, and ahead of WordPress\'s own', $checks(), array( array( -1 => 1, 0 => 1 ), array( -1 => 1, 0 => 1 ) ) );
+
+list( $drawn, $fetched ) = $icon_asks( 'https://four.example' );
+ck( 'Ruling 5: WordPress stops where it always stopped: a fourth hop of the page and a third of the icon are not asked, and no icon is drawn',
+	array( $drawn, $fetched ),
+	array(
+		false,
+		array(
+			array( 'get', 'https://four.example' ),
+			array( 'get', 'https://four.example/a' ),
+			array( 'get', 'https://four.example/b' ),
+			array( 'get', 'https://four.example/c' ),
+			array( 'head', 'https://four.example/favicon.ico' ),
+			array( 'get', 'https://four.example/i1' ),
+			array( 'get', 'https://four.example/i2' ),
+		),
+	) );
+
+// The lookup listens while its request runs, and no longer.
+$GLOBALS['heard_during'] = array();
+list( $drawn )           = $icon_asks( 'https://during.example' );
+ck( 'Ruling 5: the lookup listens while each of its requests runs, and to nothing once the request is back', array( $drawn, $GLOBALS['heard_during'], $listening() ), array( true, array( 1, 1 ), 0 ) );
+
+$GLOBALS['fetched'] = array();
+$GLOBALS['lists']   = array();
+$later              = wp_safe_remote_get( 'https://moved.example', array( 'redirection' => 3 ) );
+ck( 'Ruling 5: a request the site makes after the lookup does not meet the check: its hop is followed, as it was before',
+	array( is_wp_error( $later ), $GLOBALS['fetched'], $checks() ),
+	array( false, array( array( 'get', 'https://moved.example' ), array( 'get', 'https://api.airtable.com/v0/fixture' ) ), array( array( 0 => 1 ) ) ) );
+
+// Something going wrong inside a request is not the lookup's to answer: it passes as it is, whatever it says. One
+// failure is thrown where the address is asked. The other is the library's own kind of exception, saying what a
+// refused hop says, thrown by other code before WordPress makes the request, where WordPress catches nothing.
+/** One lookup that is expected to fail: what was thrown, and how many listeners the action has afterwards. */
+$failing = static function ( $website ) use ( $icon_asks, $listening ) {
+	$passed  = null;
+	$buffers = ob_get_level();
+	try {
+		$icon_asks( $website );
+	} catch ( Exception $other ) {
+		$passed = $other;
+	}
+	// The page was being drawn into a buffer when the failure passed; the suite closes what that left open.
+	while ( ob_get_level() > $buffers ) {
+		ob_end_clean();
+	}
+
+	return array( $passed, $listening() );
+};
+$theirs                                    = new RuntimeException( WPCPM_Institutions_Dashboard::HOP_REFUSED );
+$GLOBALS['http']['https://broken.example'] = array( 'throws' => $theirs );
+list( $passed, $left )                     = $failing( 'https://broken.example' );
+ck( 'Ruling 5: a failure inside a request passes through as the same object, also one that says what a refused hop says, and the lookup stops listening', array( $passed === $theirs, $left ), array( true, 0 ) );
+
+$alike                      = new WpOrg\Requests\Exception( WPCPM_Institutions_Dashboard::HOP_REFUSED, 'wpcpm.airtable_hop' );
+$GLOBALS['answered_before'] = static function () use ( $alike ) {
+	throw $alike;
+};
+list( $passed, $left )      = $failing( 'https://old.example' );
+unset( $GLOBALS['answered_before'] );
+ck( 'Ruling 5: so does an exception of the library\'s own kind that is not the lookup\'s own object, however alike', array( $passed === $alike, $left ), array( true, 0 ) );
+
+// Other code that runs the request itself, with a list of its own class and outside WordPress's catch. Its list gets
+// the check, the hop is refused, and the refusal comes back to the lookup, which answers it as the error.
+$GLOBALS['answered_before'] = static function ( $method, $url, $args ) {
+	$list               = new Hooks_With_No_Address();
+	$GLOBALS['lists'][] = $list;
+
+	return asked_as_the_library_asks( $method, $url, $list, (int) ( $args['redirection'] ?? 5 ) );
+};
+$escaped                    = null;
+try {
+	list( $drawn, $fetched ) = $icon_asks( 'https://moved.example' );
+} catch ( Exception $thrown ) {
+	$escaped = $thrown;
+}
+unset( $GLOBALS['answered_before'] );
+ck( 'Ruling 5: when other code runs the request itself, outside WordPress\'s catch, the hop is refused all the same and the refusal is answered as the error, not thrown into the page',
+	array( $escaped, $drawn, $fetched, $checks(), $listening() ),
+	array( null, false, array( array( 'get', 'https://moved.example' ), array( 'head', 'https://moved.example/favicon.ico' ) ), array( array( -1 => 1 ), array( -1 => 1 ) ), 0 ) );
+
+// A request other code makes from inside the lookup's own request. The action does not say whose request it is, so
+// that request gets the check as well.
+$inner                      = null;
+$GLOBALS['answered_before'] = static function ( $method, $url ) use ( &$inner ) {
+	if ( 'https://old.example' === $url ) {
+		$own = $GLOBALS['answered_before'];
+		unset( $GLOBALS['answered_before'] );
+		$inner                      = wp_safe_remote_get( 'https://moved.example', array( 'redirection' => 3 ) );
+		$GLOBALS['answered_before'] = $own;
+	}
+
+	return null;
+};
+list( $drawn, $fetched )    = $icon_asks( 'https://old.example' );
+unset( $GLOBALS['answered_before'] );
+ck( 'Ruling 5: a request other code makes from inside the lookup\'s own request gets the check as well, and the lookup\'s request goes on as before',
+	array( is_wp_error( $inner ) ? $inner->get_error_message() : $inner, $at_airtable_among( $fetched ), $drawn, $listening() ),
+	array( WPCPM_Institutions_Dashboard::HOP_REFUSED, array(), true, 0 ) );
+
+// The dashboard drawn from inside a lookup's own request, by other code. Each lookup has its own listener and takes
+// off its own.
+$heard                      = array();
+$inner_html                 = '';
+$GLOBALS['answered_before'] = static function ( $method, $url ) use ( &$heard, &$inner_html, $rep, $listening ) {
+	if ( 'https://old.example' === $url ) {
+		$own = $GLOBALS['answered_before'];
+		$GLOBALS['answered_before'] = static function () use ( &$heard, $listening ) {
+			$heard[] = $listening();
+
+			return null;
+		};
+		$inner_html                 = main_html( overview_as( $rep, school( array( 'name' => 'Example College', 'website' => 'https://crest.example' ) ) ) );
+		$GLOBALS['answered_before'] = $own;
+		$heard[]                    = $listening();
+	}
+
+	return null;
+};
+list( $drawn, $fetched )    = $icon_asks( 'https://old.example' );
+unset( $GLOBALS['answered_before'] );
+ck( 'Ruling 5: a lookup run from inside another lookup\'s request has its own listener, takes off its own, and both refuse and follow as they do alone',
+	array( $heard, false !== strpos( $inner_html, 'wpcpm-institution__icon' ), $at_airtable_among( $fetched ), $drawn, $listening() ),
+	// Two listeners while each of the inner lookup's three requests runs, one again once it is back, none at the end.
+	array( array( 2, 2, 2, 1 ), false, array(), true, 0 ) );
+
+// The action fired with less than a request is made of, with no list of checks, or with something that is not one.
+$said                       = array();
+$GLOBALS['answered_before'] = static function () use ( $ask_action ) {
+	$url     = 'https://old.example';
+	$headers = array();
+	$data    = array();
+	$type    = 'get';
+
+	do_action_ref_array( $ask_action, array( &$url ) );
+
+	foreach ( array( array(), array( 'hooks' => null ), array( 'hooks' => new stdClass() ), array( 'hooks' => 'WP_HTTP_Requests_Hooks' ), 'no options', null ) as $options ) {
+		do_action_ref_array( $ask_action, array( &$url, &$headers, &$data, &$type, &$options ) );
+	}
+
+	return null;
+};
+set_error_handler(
+	static function ( $level, $text ) use ( &$said ) {
+		$said[] = $text;
+
+		return true;
+	}
+);
+$escaped = null;
+try {
+	list( $drawn, $fetched ) = $icon_asks( 'https://old.example' );
+} catch ( Throwable $thrown ) {
+	$escaped = $thrown;
+}
+restore_error_handler();
+unset( $GLOBALS['answered_before'] );
+ck( 'Ruling 5: the action fired with no list of checks, or with something that is not one, is left alone, and the lookup goes on',
+	array( $escaped, $said, $drawn, $checks(), $listening() ),
+	array( null, array(), true, array( array( -1 => 1, 0 => 1 ), array( -1 => 1, 0 => 1 ) ), 0 ) );
+$GLOBALS['http'] = array();
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

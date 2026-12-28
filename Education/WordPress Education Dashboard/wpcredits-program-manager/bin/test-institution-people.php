@@ -510,6 +510,11 @@ ck( 'and not a member of another institution', has( $card, 'Cleo Beta' ), false 
 ck( 'each address is printed', array( has( $card, 'anna@example.test' ), has( $card, 'contact@example.test' ) ), array( true, true ) );
 ck( 'how: added by an Administrator', has( $card, 'Added by an Administrator' ), true );
 ck( 'how: added by the institutions sync', has( $card, 'Added by the institutions sync' ), true );
+// The Institutions check (words only): once the site keeps the institutions' record the card names the run by that name.
+$GLOBALS['on_site'] = true;
+$card_site          = render_card( 7, $A );
+$GLOBALS['on_site'] = false;
+ck( 'how: added by the Institutions check once the site keeps the record, and by the institutions sync until then', array( has( $card_site, 'Added by the Institutions check' ), has( $card_site, 'Added by the institutions sync' ), has( $card, 'Added by the Institutions check' ) ), array( true, false, false ) );
 ck( 'how: joined by invitation', has( $card, 'Joined by invitation' ), true );
 ck( 'since: the date the stamp was written, in the site\'s format', has( $card, gmdate( 'F j, Y' ) ), true );
 ck( 'and not as year-month-day', has( $card, gmdate( 'Y-m-d' ) ), false );

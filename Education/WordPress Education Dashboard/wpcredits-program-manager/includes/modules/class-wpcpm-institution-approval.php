@@ -69,6 +69,13 @@ class WPCPM_Institution_Approval {
 	 */
 	const LOCK_TIMEOUT = 60;
 
+	/**
+	 * The locks this request holds: application ID to the token `WPCPM_Lock::release()` takes.
+	 *
+	 * @var array<int, string>
+	 */
+	private static $held = array();
+
 	/** Where a record this handler creates starts, when the setting names nothing. */
 	const NEW_STAGE = 'First Contact Made';
 
@@ -135,10 +142,11 @@ class WPCPM_Institution_Approval {
 	 * button is; the actor it names is checked again here, because this is the method that
 	 * creates an Airtable record and mails somebody a link to set a password.
 	 *
-	 * Every refusal after the lock is taken gives it back through `refuse()`. The refusals
-	 * before it return on their own and must not touch it: a lock this call never took
-	 * belongs to another request, and deleting it would be the one bug the lock exists to
-	 * prevent.
+	 * Everything from the lock onwards is `approve_held()`, run inside `try`, and the lock is
+	 * given back in `finally`, as the lock's own contract asks: an exception gives it back too,
+	 * and the next press is not made to wait out the minute. The refusals before the lock return
+	 * on their own and must not touch it: a lock this call never took belongs to another
+	 * request, and deleting it would be the one bug the lock exists to prevent.
 	 *
 	 * @param int $application_id The `wpcpm_inst_app` post.
 	 * @param int $manager_id     The program manager pressing Approve.
@@ -183,6 +191,40 @@ class WPCPM_Institution_Approval {
 			return new WP_Error( 'wpcpm_app_busy', __( 'That application is being approved right now. Give it a minute, then look at it again.', 'wpcredits-program-manager' ) );
 		}
 
+		try {
+			return self::approve_held( $application_id, $manager_id );
+		} finally {
+			self::unlock( $application_id );
+		}
+	}
+
+	/**
+	 * What an approval does while it holds the lock: the record, the row and the account.
+	 *
+	 * Every refusal here gives the lock back at once through `refuse()`, and the last line gives it
+	 * back after the audit row. The caller's `finally` then finds nothing to give back. It is
+	 * there for the exit neither covers: an exception.
+	 *
+	 * @param int $application_id The `wpcpm_inst_app` post, already checked and locked.
+	 * @param int $manager_id     The Administrator pressing Approve, already checked.
+	 * @return array|WP_Error As `approve()` answers.
+	 */
+	private static function approve_held( $application_id, $manager_id ) {
+		// Read again under the lock: another press may have finished between this request's first read and its lock,
+		// and what it stamped is what this press goes on from. The state read before the lock was this request's copy.
+		wp_cache_delete( $application_id, 'post_meta' );
+
+		if ( ! in_array( (string) get_post_meta( $application_id, WPCPM_Institution_Application::META_STATE, true ), self::approvable(), true ) ) {
+			return self::refuse( $application_id, new WP_Error( 'wpcpm_app_state', __( 'That application has already been decided. Reopen it first.', 'wpcredits-program-manager' ) ) );
+		}
+
+		// The answers too: an application edited in between is approved from what it holds now.
+		$stored = get_post_meta( $application_id, WPCPM_Institution_Application::META_FIELDS, true );
+
+		if ( ! is_array( $stored ) || empty( $stored ) ) {
+			return self::refuse( $application_id, new WP_Error( 'wpcpm_app_fields', __( 'That application carries no answers, so there is nothing to create a record from.', 'wpcredits-program-manager' ) ) );
+		}
+
 		$fields = WPCPM_Institutions_Sync::fields();
 		$name   = self::cell( $stored, $fields['name'] );
 		$email  = sanitize_email( self::cell( $stored, $fields['contact_email'] ) );
@@ -218,7 +260,17 @@ class WPCPM_Institution_Approval {
 		// a record deleted or renamed in the Countries table since would make the link cell a
 		// 422 for the whole create, after the applicant has been told they are approved.
 		if ( '' === $country_id || ! isset( $countries[ $country_id ] ) ) {
-			return self::refuse( $application_id, new WP_Error( 'wpcpm_app_country', __( 'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.', 'wpcredits-program-manager' ) ) );
+			// The run and its tab by the names they have on the Institutions screen: the Institutions check on Checks and
+			// storage once the site keeps the institutions' record.
+			return self::refuse(
+				$application_id,
+				new WP_Error(
+					'wpcpm_app_country',
+					WPCPM_Institutions_Index::on_site()
+						? __( 'The country this application named no longer resolves. Run the Institutions check on the Institutions screen\'s Checks and storage tab, then try again.', 'wpcredits-program-manager' )
+						: __( 'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.', 'wpcredits-program-manager' )
+				)
+			);
 		}
 
 		$settings = WPCPM_Settings::get();
@@ -257,7 +309,10 @@ class WPCPM_Institution_Approval {
 				$adopted = true;
 				$fresh   = $facts;
 
-				update_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD, $record );
+				if ( ! self::stamp_record( $application_id, $record ) ) {
+					return self::refuse( $application_id, self::not_saved() );
+				}
+
 				self::event( $application_id, self::EVENT_RECORD_ADOPTED, $manager_id, $record );
 			} else {
 				$created = self::create( $airtable, $settings, $fields, $stored, $country_id );
@@ -271,8 +326,12 @@ class WPCPM_Institution_Approval {
 				// Stamped the moment it lands, before the row and long before the account: a
 				// request that dies on the next line has still recorded the one thing that
 				// cannot be undone, and the next press of Approve adopts nothing and creates
-				// nothing because this stamp is here.
-				update_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD, $record );
+				// nothing because this stamp is here. A stamp the application does not hold stops
+				// the approval before the institution's row or account exists.
+				if ( ! self::stamp_record( $application_id, $record ) ) {
+					return self::refuse( $application_id, self::not_saved() );
+				}
+
 				self::event( $application_id, self::EVENT_RECORD_CREATED, $manager_id, $record );
 			}
 		}
@@ -881,6 +940,12 @@ class WPCPM_Institution_Approval {
 	 * @return string|WP_Error The new record ID.
 	 */
 	private static function create( WPCPM_Airtable $airtable, array $settings, array $fields, array $stored, $country_id ) {
+		// Once the site keeps the record of institutions, the site makes the ID and nothing is sent: the index row, the
+		// institution's record and the application itself, which the site keeps, hold what the applicant gave.
+		if ( WPCPM_Institutions_Index::on_site() ) {
+			return WPCPM_People_Keys::mint_institution();
+		}
+
 		$stage = trim( (string) WPCPM_Settings::get_value( 'institution_new_stage', self::NEW_STAGE ) );
 
 		$cells = array_merge(
@@ -944,8 +1009,10 @@ class WPCPM_Institution_Approval {
 		if ( ! $adopted ) {
 			// `true`: a lock the index cannot take falls back to the write this always made, so an approval
 			// never loses its row or refuses over it (release 2).
-			if ( ! $has_row ) {
-				WPCPM_Institutions_Index::insert( self::row_from_application( $record, $fields, $stored, $country_id ), true );
+			// Once the site keeps the record, a row the table does not hold afterwards is repaired from nowhere, so the
+			// approval stops there and the next press writes it: no account is made for a school that is not listed.
+			if ( ! $has_row && ! WPCPM_Institutions_Index::insert( self::row_from_application( $record, $fields, $stored, $country_id ), true ) && WPCPM_Institutions_Index::on_site() ) {
+				return self::not_saved();
 			}
 
 			// Only when there is nothing readable there. `rebuild()` answers with an empty
@@ -1450,33 +1517,67 @@ class WPCPM_Institution_Approval {
 	/**
 	 * Take the approval lock for one application.
 	 *
-	 * `add_option()` is the test-and-set: one INSERT that reports failure when the row is
-	 * already there, so two managers pressing Approve in the same second cannot both find no
-	 * record and both create one. A lock older than `LOCK_TIMEOUT` belonged to a request that
-	 * died between taking and releasing it and is cleared, since the whole design of this
-	 * handler is that the next press finishes what that request began.
+	 * `WPCPM_Lock::take()` is the test-and-set: one statement the database answers by the option's name, so two
+	 * Administrators pressing Approve in the same second cannot both find no record and both make one. The site keeps
+	 * the record of institutions, so a second school made here would be a second school for good. A lock held past
+	 * `LOCK_TIMEOUT` belonged to a request that died before giving it back and is taken over, since the whole design
+	 * of this handler is that the next press finishes what that request began.
 	 *
 	 * @param int $application_id The application post.
 	 * @return bool Whether the lock was taken.
 	 */
 	private static function lock( $application_id ) {
-		$key  = self::lock_name( $application_id );
-		$held = get_option( $key );
+		$application_id = absint( $application_id );
+		$token          = WPCPM_Lock::take( self::lock_name( $application_id ), self::LOCK_TIMEOUT );
 
-		if ( false !== $held && ( time() - (int) $held ) > self::LOCK_TIMEOUT ) {
-			delete_option( $key );
+		if ( '' === $token ) {
+			return false;
 		}
 
-		return (bool) add_option( $key, time(), '', false );
+		self::$held[ $application_id ] = $token;
+
+		return true;
 	}
 
 	/**
-	 * Release the approval lock.
+	 * Release the approval lock, while it is still this request's.
 	 *
 	 * @param int $application_id The application post.
 	 */
 	private static function unlock( $application_id ) {
-		delete_option( self::lock_name( $application_id ) );
+		$application_id = absint( $application_id );
+
+		if ( isset( self::$held[ $application_id ] ) ) {
+			WPCPM_Lock::release( self::lock_name( $application_id ), self::$held[ $application_id ] );
+			unset( self::$held[ $application_id ] );
+		}
+	}
+
+	/**
+	 * Keep the record ID on the application, and say whether it is held.
+	 *
+	 * Read back, not taken from `update_post_meta()`: that answers false for a write the database refused and for a
+	 * value already there, and the approval goes on only from a stamp the application really holds. Without it the
+	 * institution would be made and the application left with no link to it.
+	 *
+	 * @param int    $application_id The application post.
+	 * @param string $record         The institution's record ID.
+	 * @return bool
+	 */
+	private static function stamp_record( $application_id, $record ) {
+		update_post_meta( $application_id, WPCPM_Institution_Application::META_RECORD, $record );
+		wp_cache_delete( $application_id, 'post_meta' );
+
+		return self::stamped_record( $application_id ) === (string) $record;
+	}
+
+	/**
+	 * The refusal for a change this site did not keep: the press is safe to repeat.
+	 *
+	 * @return WP_Error
+	 */
+	private static function not_saved() {
+		return new WP_Error( 'wpcpm_app_not_saved', __( 'The approval is not finished, because this site did not save a change. What was done is kept. Press Approve again in a few minutes to finish it.', 'wpcredits-program-manager' ) );
 	}
 
 	/**

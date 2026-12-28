@@ -207,7 +207,11 @@ final class WPCPM_Cohort_Timeline_View {
 		echo '</div></header>';
 
 		if ( empty( $report['months'] ) || empty( $report['read'] ) ) {
-			echo WPCPM_UI::intro( __( 'Nothing to show yet: the students sync has not read the Students table.', 'wpcredits-program-manager' ), 'muted' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			$unread = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'Nothing to show yet: the site has not read the students\' record.', 'wpcredits-program-manager' )
+				: __( 'Nothing to show yet: the students sync has not read the Students table.', 'wpcredits-program-manager' );
+
+			echo WPCPM_UI::intro( $unread, 'muted' ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 
 			return;
 		}

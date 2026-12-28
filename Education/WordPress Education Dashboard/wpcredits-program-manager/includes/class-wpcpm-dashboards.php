@@ -229,6 +229,13 @@ class WPCPM_Dashboards {
 			'sponsors'       => 'admin.php?page=wpcpm-sponsors&tab=accounts',
 		);
 
+		// Once the site keeps the students' and mentors' record neither of their screens has a Sync tab
+		// (`WPCPM_Students::tabs()`, `WPCPM_Mentors::tabs()`), so each is opened at its own address.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$screens['students'] = 'admin.php?page=wpcpm-students';
+			$screens['mentors']  = 'admin.php?page=wpcpm-mentors';
+		}
+
 		return esc_html( self::empty_sentence( $module ) ) . ' <a href="' . esc_url( admin_url( $screens[ $module ] ) ) . '">'
 			. esc_html__( 'Open that screen', 'wpcredits-program-manager' ) . '</a>';
 	}
@@ -244,9 +251,17 @@ class WPCPM_Dashboards {
 	 * @return string The sentence, translated and not escaped; '' for an ID no audience has.
 	 */
 	public static function empty_sentence( $module ) {
+		// Once the site keeps the students' and mentors' record no sync makes an account: an enrollment does, and an
+		// application to mentor. The link after each sentence opens the screen it names.
+		$site = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
+
 		$messages = array(
-			'students'       => __( 'No student accounts have been synced yet, so there is nothing to show. Run a sync on the Students screen and they will appear here.', 'wpcredits-program-manager' ),
-			'mentors'        => __( 'No mentor accounts have been synced yet, so there is nothing to show. Run a sync on the Mentors screen and they will appear here.', 'wpcredits-program-manager' ),
+			'students'       => $site
+				? __( 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed on the Students screen.', 'wpcredits-program-manager' )
+				: __( 'No student accounts have been synced yet, so there is nothing to show. Run a sync on the Students screen and they will appear here.', 'wpcredits-program-manager' ),
+			'mentors'        => $site
+				? __( 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, on the Mentors screen.', 'wpcredits-program-manager' )
+				: __( 'No mentor accounts have been synced yet, so there is nothing to show. Run a sync on the Mentors screen and they will appear here.', 'wpcredits-program-manager' ),
 			// Not "run a sync": the pipeline index can hold every institution in the base and
 			// this page still resolve to nothing, because a manager falls back to the first
 			// institution with a live member. What is missing is an account, not a read.

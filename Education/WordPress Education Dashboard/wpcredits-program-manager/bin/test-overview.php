@@ -166,9 +166,16 @@ class WPCPM_Institutions {
 	}
 }
 
-/** The tool registry: whichever tools a check puts in it. */
+/**
+ * The tool registry: whichever tools a check puts in it, every one of them in sight. The Overview draws the tools the
+ * registry lists (`WPCPM_Tools::listed()`); bin/test-admin-menu.php holds a tool out of sight, on the real registry.
+ */
 class WPCPM_Tools {
 	public static function all() {
+		return $GLOBALS['tools'];
+	}
+
+	public static function listed() {
 		return $GLOBALS['tools'];
 	}
 }
@@ -479,7 +486,8 @@ function chip_words( $card ) {
  *                 a cell that is nothing but a warning, `warning: ` and its words.
  */
 function rows_of( $card ) {
-	preg_match_all( '#<tr><th scope="row"><a href="([^"]*)">(.*?)</a></th>((?:<td>.*?</td>)+)</tr>#s', (string) $card, $found, PREG_SET_ORDER );
+	// A row's name is a link to its screen, or its name alone when it names no screen: the address is then empty.
+	preg_match_all( '#<tr><th scope="row">(?:<a href="([^"]*)">)?(.*?)(?:</a>)?</th>((?:<td>.*?</td>)+)</tr>#s', (string) $card, $found, PREG_SET_ORDER );
 
 	$rows = array();
 
@@ -1424,23 +1432,155 @@ $site_none = counts_for( $busy );
 ck( 'site mode, none waiting for a decision: the tile is not counted and the chip is not drawn', array( isset( $site_none['enrollments'] ), has( draw( $busy ), 'Students waiting for a decision' ) ), array( false, false ) );
 
 // With both records on the site (the stand-ins turn the institutions' switch with the students') the Overview's own
-// words name no Airtable: the Settings card says whose records the site works from, and the warning, drawn only while
-// the old connection is not set up, says what is not copied and links to the connection section.
+// words name no Airtable: the Settings card says whose records the site works from, and there is no warning, connected
+// or not, since nothing needs the connection then.
 $site_kept_settings = $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ];
 $site_not_connected = draw( $three );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = array( 'api_token' => 'patTEST00000000001', 'base_id' => 'appTEST00000000001' );
 $site_connected                              = draw( $three );
 $GLOBALS['opts'][ WPCPM_Settings::OPT_NAME ] = $site_kept_settings;
+// Less the line the stand-in for a tool that cannot run gives in either mode: the Overview prints a tool's own words.
+$site_words                                  = str_replace( 'Airtable is not connected yet, so this tool cannot run.', '', $site_not_connected . $site_connected );
 $site_card                                   = array( 'The site works from its own records of students, mentors and institutions.', array( array( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings', 'Open Settings' ) ) );
-ck( 'site mode: the Settings card says the site works from its own records, connected or not; the warning says what is not copied, with the way to the old connection, and is drawn only while it is not set up; and no Airtable in either',
+ck( 'site mode: the Settings card says the site works from its own records, connected or not; no warning in either, no word of a connection to set up, and no Airtable',
 	array(
 		settings_said( $site_not_connected ),
 		settings_said( $site_connected ),
-		1 === preg_match( '#<div class="notice notice-warning"><p>The old connection is not set up, so a change to an institution or its agreement cannot be copied to the old base\. <a href="https://site\.example/wp-admin/admin\.php\?page=wpcpm-settings">Open the old connection</a></p></div>#', $site_not_connected ),
+		has( $site_not_connected, 'notice-warning' ),
 		has( $site_connected, 'notice-warning' ),
-		substr_count( str_replace( 'Airtable is not connected yet, so this tool cannot run.', '', $site_not_connected . $site_connected ), 'Airtable' ),
+		substr_count( strtolower( $site_words ), 'not connected' ),
+		substr_count( strtolower( $site_words ), 'old connection' ),
+		substr_count( $site_words, 'Airtable' ),
 	),
-	array( $site_card, $site_card, true, false, 0 ) );
+	array( $site_card, $site_card, false, false, 0, 0, 0 ) );
+
+// The Syncs card once the site keeps the record: the students' and mentors' syncs never run again, so the card draws no
+// row for either, nothing on the screen leads to the Sync tab neither screen lists then, and neither is counted among
+// the syncs that need a look, whatever its last run left. Here both never ran and both left an error, the worst a sync
+// can say; the institutions' ran a minute ago. With the setting off the card and the count are as they were.
+$sight_kept_opts = $GLOBALS['opts'];
+unset( $GLOBALS['opts'][ WPCPM_Students_Sync::OPT_LAST ], $GLOBALS['opts'][ WPCPM_Mentors_Sync::OPT_LAST ] );
+$GLOBALS['opts'][ WPCPM_Institutions_Sync::OPT_LAST ] = time() - MINUTE_IN_SECONDS;
+
+$sight_world = array(
+	'progress' => array(
+		'students' => array( 'running' => false, 'phase' => '', 'label' => '', 'error' => 'HTTP 401 from the old base' ),
+		'mentors'  => array( 'running' => false, 'phase' => '', 'label' => '', 'error' => 'HTTP 429 from the old base' ),
+	),
+);
+$sight_rows  = array();
+$sight_said  = array();
+$sight_count = array();
+$sight_link  = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $sight_state => $sight_on ) {
+	$GLOBALS['people_on_site'] = $sight_on;
+	$sight_html                = draw( $sight_world );
+	$sight_tiles               = counts_for( $sight_world );
+
+	$sight_rows[ $sight_state ]  = array_column( rows_of( card( $sight_html, $sight_on ? 'Scheduled tasks' : 'Syncs' ) ), 0 );
+	$sight_link[ $sight_state ]  = array(
+		array_column( rows_of( card( $sight_html, $sight_on ? 'Scheduled tasks' : 'Syncs' ) ), 1, 0 )['Outcome figures'] ?? null,
+		has( $sight_html, 'tab=connection' ),
+		has( $sight_html, '<th scope="row">Outcome figures</th>' ),
+	);
+	$sight_said[ $sight_state ]  = array(
+		substr_count( $sight_html, 'Not used: the site keeps the record' ),
+		has( $sight_html, 'page=wpcpm-students&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-students&tab=sync' ) || has( $sight_html, 'page=wpcpm-students&amp;tab=sync' ),
+		has( $sight_html, 'page=wpcpm-mentors&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-mentors&tab=sync' ) || has( $sight_html, 'page=wpcpm-mentors&amp;tab=sync' ),
+		has( $sight_html, 'page=wpcpm-institutions&#038;tab=sync' ) || has( $sight_html, 'page=wpcpm-institutions&tab=sync' ) || has( $sight_html, 'page=wpcpm-institutions&amp;tab=sync' ),
+	);
+	$sight_count[ $sight_state ] = isset( $sight_tiles['syncs'] ) ? array( $sight_tiles['syncs']['n'], $sight_tiles['syncs']['label'] ) : null;
+}
+
+$GLOBALS['people_on_site'] = true;
+$GLOBALS['opts']           = $sight_kept_opts;
+
+ck( 'the Syncs card draws a row for the students\' and the mentors\' sync until the site keeps the record, and then the institutions\' and the outcome figures\' alone',
+	$sight_rows,
+	array( 'off' => array( 'Students', 'Mentors', 'Institutions', 'Outcome figures' ), 'on' => array( 'Institutions check', 'Outcome figures' ) ) );
+ck( 'then the screen says of no sync that it is not used and links neither Sync tab, and the institutions\' row keeps its link; before, the two rows link the two tabs',
+	$sight_said,
+	array( 'off' => array( 0, true, true, true ), 'on' => array( 0, false, false, true ) ) );
+ck( 'the outcome figures\' row opens the Connection tab until the site keeps the record; then it names no screen, its name is drawn alone, and nothing on the screen leads to that tab',
+	$sight_link,
+	array(
+		'off' => array( esc_url( 'https://site.example/wp-admin/admin.php?page=wpcpm-settings&tab=connection' ), true, false ),
+		'on'  => array( '', false, true ),
+	) );
+ck( 'two syncs that never ran and left an error are the two that need a look until the site keeps the record, and are not counted then: no tile is left',
+	$sight_count,
+	array( 'off' => array( 2, 'Syncs need a look' ), 'on' => null ) );
+
+// The Institutions check (words only). Once the site keeps both records, the one run of an audience left on this
+// screen syncs with nothing: the screen speaks of scheduled tasks and of the Institutions check, in its opening
+// sentence, the card's heading and first column, the run's row and the waiting list. In each of the three other states
+// every word is the one it had. Every run finished an hour ago and the institutions' left an error, so it is the one
+// that needs a look in each state.
+$task_kept_opts = $GLOBALS['opts'];
+
+foreach ( array( WPCPM_Students_Sync::OPT_LAST, WPCPM_Mentors_Sync::OPT_LAST, WPCPM_Institutions_Sync::OPT_LAST ) as $task_last ) {
+	$GLOBALS['opts'][ $task_last ] = time() - HOUR_IN_SECONDS;
+}
+
+$task_world = array( 'progress' => array( 'institutions' => array( 'running' => false, 'phase' => '', 'label' => '', 'error' => 'HTTP 503' ) ) );
+$task_said  = array();
+$task_clear = array();
+
+foreach ( array( 'neither' => array( false, false ), 'people only' => array( true, false ), 'institutions only' => array( false, true ), 'both' => array( true, true ) ) as $task_state => $task_on ) {
+	list( $GLOBALS['people_on_site'], $GLOBALS['institutions_on_site'] ) = $task_on;
+
+	$task_html  = draw( $task_world );
+	$task_card  = preg_match( '#<div class="wpcpm-card" id="wpcpm-syncs"><h2>(.*?)</h2>(.*?)</div>#s', $task_html, $task_found ) ? $task_found : array( '', '', '' );
+	$task_tiles = counts_for( $task_world );
+
+	$task_said[ $task_state ] = array(
+		'lede'    => preg_match( '#<p class="wpcpm-lede">(.*?)</p>#s', $task_html, $task_found ) ? words_of( $task_found[1] ) : null,
+		'cards'   => array_keys( cards_of( $task_html ) ),
+		'heading' => words_of( $task_card[1] ),
+		'column'  => preg_match( '#<thead><tr><th scope="col">(.*?)</th>#s', $task_card[2], $task_found ) ? words_of( $task_found[1] ) : null,
+		'row'     => array_values( array_diff( array_column( rows_of( $task_card[2] ), 0 ), array( 'Students', 'Mentors', 'Outcome figures' ) ) ),
+		'tile'    => isset( $task_tiles['syncs'] ) ? array( $task_tiles['syncs']['n'], $task_tiles['syncs']['label'] ) : null,
+		'waiting' => array_values( array_filter( array_column( waiting_of( card( $task_html, 'Waiting for a decision' ) ), 2 ), static function ( $label ) { return 1 === preg_match( '/need/i', $label ); } ) ),
+	);
+
+	// Everything the screen draws, as a person reads it, searched for the word.
+	$task_clear[ $task_state ] = 0 === preg_match( '/sync/i', words_of( $task_html ) );
+}
+
+unset( $GLOBALS['institutions_on_site'] );
+$GLOBALS['people_on_site'] = true;
+$GLOBALS['opts']           = $task_kept_opts;
+
+$task_before = array(
+	'lede'    => 'What waits for a decision, when each sync last ran and runs next, whether each tool can run, and the way to Settings.',
+	'cards'   => array( 'Waiting for a decision', 'Syncs', 'Tools', 'Settings' ),
+	'heading' => 'Syncs',
+	'column'  => 'Sync',
+	'row'     => array( 'Institutions' ),
+	'tile'    => array( 1, 'Sync needs a look' ),
+	'waiting' => array( 'Sync needs a look' ),
+);
+
+ck( 'the screen says sync, Syncs and Institutions until the site keeps both records; then its opening sentence says each scheduled task, the card is Scheduled tasks, its first column Task, the run\'s row Institutions check, and the waiting list counts a scheduled task that needs a look',
+	$task_said,
+	array(
+		'neither'           => $task_before,
+		'people only'       => $task_before,
+		'institutions only' => $task_before,
+		'both'              => array(
+			'lede'    => 'What waits for a decision, when each scheduled task last ran and runs next, whether each tool can run, and the way to Settings.',
+			'cards'   => array( 'Waiting for a decision', 'Scheduled tasks', 'Tools', 'Settings' ),
+			'heading' => 'Scheduled tasks',
+			'column'  => 'Task',
+			'row'     => array( 'Institutions check' ),
+			'tile'    => array( 1, 'Scheduled task needs a look' ),
+			'waiting' => array( 'Scheduled task needs a look' ),
+		),
+	) );
+ck( 'and once the site keeps both records nothing the screen draws says sync; in each other state it does',
+	$task_clear,
+	array( 'neither' => false, 'people only' => false, 'institutions only' => false, 'both' => true ) );
 
 $GLOBALS['people_on_site'] = false;
 unset( $GLOBALS['opts']['wpcpm_people_list'] );

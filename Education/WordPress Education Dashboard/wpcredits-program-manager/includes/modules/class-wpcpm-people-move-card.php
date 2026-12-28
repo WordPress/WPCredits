@@ -65,15 +65,20 @@ final class WPCPM_People_Move_Card {
 
 	/**
 	 * The card, from the report (`WPCPM_People_Parity::read()`); an empty report, before any fill, draws the card with
-	 * the sentence that says how a fill runs.
+	 * the sentence that says how a fill runs. Once the report was deleted 30 days after the switch
+	 * (`WPCPM_People_Parity_Retention`), the site's own lists are still drawn and counted (the welcomes that may be
+	 * owed, the emails not recorded as sent and the certificate codes that differ): with none waiting the head says the
+	 * report was deleted and the body holds the sitting's lines alone; with some, the head counts them as before and
+	 * the body says first that the report was deleted.
 	 *
 	 * @param array $report The report of differences, or array().
 	 */
 	public static function render( array $report ): void {
 		$report   = self::with_codes( $report );
 		$filled   = self::filled( $report );
-		$problems = $filled ? self::problems( $report ) : array( array(), array() );
-		$site     = $filled && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Enrollment_Emails' );
+		$deleted  = ! $filled && self::comparison_deleted();
+		$problems = $filled || $deleted ? self::problems( $report ) : array( array(), array() );
+		$site     = ( $filled || $deleted ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Enrollment_Emails' );
 		$doubtful = $site ? WPCPM_Enrollment_Emails::doubtful() : array();
 		$unsent   = $site ? WPCPM_Enrollment_Emails::unsent() : array();
 		$frozen   = class_exists( 'WPCPM_People_Freeze' ) && WPCPM_People_Freeze::holds();
@@ -105,8 +110,19 @@ final class WPCPM_People_Move_Card {
 		}
 
 		if ( ! $filled ) {
-			// The head already says no fill has run: the body says how one runs.
-			echo WPCPM_UI::intro( self::on_site() ? __( 'No report of the move is kept, so there is nothing to show here.', 'wpcredits-program-manager' ) : __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			// The head already says no fill has run: the body says how one runs. Once the report was deleted after the
+			// switch no fill is owed: with nothing waiting the head says it was deleted; with rows of the site's own
+			// lists waiting, the head counts them, so the body says it first, before them.
+			if ( ! $deleted ) {
+				echo WPCPM_UI::intro( self::on_site() ? __( 'No report of the move is kept, so there is nothing to show here.', 'wpcredits-program-manager' ) : __( 'Tick Fill the site\'s record from Airtable at each sync on Settings > Advanced and the site fills its record at each sync. To run a fill now, use wp wpcredits people_fill.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			} else {
+				$waiting = self::good_part( $problems[1], $doubtful, $unsent );
+
+				if ( '' !== $waiting ) {
+					echo WPCPM_UI::intro( self::deleted_words() ) . $waiting; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro() and in the parts.
+				}
+			}
+
 			WPCPM_Dashboard_Card::close();
 
 			return;
@@ -124,17 +140,7 @@ final class WPCPM_People_Move_Card {
 			$out .= self::table( $problems[0], array( 'labelledby' => $title ) );
 		}
 
-		if ( ! empty( $problems[1] ) || ! empty( $doubtful ) || ! empty( $unsent ) ) {
-			$out .= WPCPM_UI::inner_open( array( 'title' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
-
-			if ( ! empty( $problems[1] ) ) {
-				// Its own name, the fold's title as the caption, hidden: the inner fold's title carries no id to be named by.
-				$out .= self::table( $problems[1], array( 'caption' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
-			}
-
-			$out .= self::doubtful_part( $doubtful ) . self::unsent_part( $unsent ) . WPCPM_UI::inner_close();
-		}
-
+		$out .= self::good_part( $problems[1], $doubtful, $unsent );
 		$out .= self::counts( $report, $title );
 
 		foreach ( self::fill_lines( $fill, $when, ! empty( $problems[0] ) ) as $line ) {
@@ -149,14 +155,14 @@ final class WPCPM_People_Move_Card {
 	 * The report with one more row for each imported certificate code that differs from its track's typed code, once the
 	 * site keeps the record: a row that does not block, whose note says the enrollment's own code stays the one shown on
 	 * the Student Report Card. It only reads, so nothing is written while the Watch view is drawn; no code, and nothing
-	 * made of one, is in a row. With the setting off, with no way to ask, or before a fill has finished, the report is
-	 * given back as it came and nothing is read.
+	 * made of one, is in a row. With the setting off, with no way to ask, or before a fill has finished (unless the
+	 * report was deleted after the switch), the report is given back as it came and nothing is read.
 	 *
 	 * @param array $report The report of differences, or array().
 	 * @return array The report, with the rows added to its `problems`.
 	 */
 	private static function with_codes( array $report ): array {
-		if ( ! self::filled( $report ) || ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() || ! is_callable( array( 'WPCPM_Certificate_Codes', 'compare_imported' ) ) ) {
+		if ( ( ! self::filled( $report ) && ! self::comparison_deleted() ) || ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() || ! is_callable( array( 'WPCPM_Certificate_Codes', 'compare_imported' ) ) ) {
 			return $report;
 		}
 
@@ -230,13 +236,17 @@ final class WPCPM_People_Move_Card {
 	 * The phrase on the card's row: the rows that block the move, then the rows that are good to know, each counted with
 	 * its singular and plural, joined by a comma and a space; with none blocking, that nothing blocks, and whether one
 	 * row or some are good to know, with no number (two plain strings, not a plural form: a language whose first plural
-	 * form also covers 21 would read "one row" for 21 rows); before any fill, that none has run.
+	 * form also covers 21 would read "one row" for 21 rows); before any fill, that none has run; once the report was
+	 * deleted after the switch, the site's own lists counted as before, and with none of them waiting that the report
+	 * was deleted, with no number, as the badge beside it is 0.
 	 *
 	 * @param array $report The report of differences, or array().
 	 * @return string
 	 */
 	public static function phrase( array $report ): string {
-		if ( ! self::filled( $report ) ) {
+		$filled = self::filled( $report );
+
+		if ( ! $filled && ! self::comparison_deleted() ) {
 			return self::phrase_for( false, 0, 0 );
 		}
 
@@ -248,7 +258,7 @@ final class WPCPM_People_Move_Card {
 			$good += count( WPCPM_Enrollment_Emails::doubtful() ) + count( WPCPM_Enrollment_Emails::unsent() );
 		}
 
-		return self::phrase_for( true, $blocks, $good );
+		return self::phrase_for( $filled, $blocks, $good );
 	}
 
 	/**
@@ -261,7 +271,14 @@ final class WPCPM_People_Move_Card {
 	 */
 	private static function phrase_for( bool $filled, int $blocks, int $good ): string {
 		if ( ! $filled ) {
-			return __( 'No fill has run yet.', 'wpcredits-program-manager' );
+			if ( ! self::comparison_deleted() ) {
+				return __( 'No fill has run yet.', 'wpcredits-program-manager' );
+			}
+
+			// Deleted after the switch: the site's own lists still count, and the sentence stands alone with none waiting.
+			if ( 0 === $blocks + $good ) {
+				return self::deleted_words();
+			}
 		}
 
 		// With nothing blocking the phrase says no number: the 0 beside the title is the first and only one, as the page's
@@ -437,6 +454,50 @@ final class WPCPM_People_Move_Card {
 		}
 
 		return $lines;
+	}
+
+	/**
+	 * The words that say the report was deleted after the switch, with no number: the head's phrase when nothing else
+	 * waits, else the body's first sentence.
+	 *
+	 * @return string
+	 */
+	private static function deleted_words(): string {
+		return __( 'The report of the move was deleted, as planned. There is nothing to do.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * The closed inner fold "Good to know": the rows that do not block, then the welcomes that may be owed and the
+	 * emails not recorded as sent; nothing when all three are empty.
+	 *
+	 * @param array[] $rows     The rows that do not block.
+	 * @param array   $doubtful The welcomes that may be owed.
+	 * @param array   $unsent   The emails not recorded as sent.
+	 * @return string Escaped markup.
+	 */
+	private static function good_part( array $rows, array $doubtful, array $unsent ): string {
+		if ( empty( $rows ) && empty( $doubtful ) && empty( $unsent ) ) {
+			return '';
+		}
+
+		$out = WPCPM_UI::inner_open( array( 'title' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
+
+		if ( ! empty( $rows ) ) {
+			// Its own name, the fold's title as the caption, hidden: the inner fold's title carries no id to be named by.
+			$out .= self::table( $rows, array( 'caption' => __( 'Good to know', 'wpcredits-program-manager' ) ) );
+		}
+
+		return $out . self::doubtful_part( $doubtful ) . self::unsent_part( $unsent ) . WPCPM_UI::inner_close();
+	}
+
+	/**
+	 * Whether the report was deleted 30 days after the switch, in the sitting the switch's record holds now, while the
+	 * site keeps the record: with the setting off the card reads as for a site on Airtable.
+	 *
+	 * @return bool
+	 */
+	private static function comparison_deleted(): bool {
+		return is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) && WPCPM_People_Parity_Retention::deleted() > 0;
 	}
 
 	/**

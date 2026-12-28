@@ -76,9 +76,12 @@ class WPCPM_Test_Redirect extends Exception {}
 /** Enough of the REST response for WPCPM_Content_Access::filter_rest(). */
 class WP_REST_Response {
 	private $data;
-	public function __construct( array $data = array() ) { $this->data = $data; }
+	private $links = array();
+	public function __construct( array $data = array(), array $links = array() ) { $this->data = $data; $this->links = $links; }
 	public function get_data() { return $this->data; }
 	public function set_data( $data ) { $this->data = $data; }
+	public function get_links() { return $this->links; }
+	public function remove_link( $rel, $href = null ) { unset( $this->links[ $rel ] ); }
 }
 
 function __( $s, $d = null ) { return $s; }
@@ -223,8 +226,12 @@ function wp_insert_term( $name, $tax, $args = array() ) {
 }
 function wp_update_term( $id, $tax, $args = array() ) { foreach ( $args as $k => $v ) { $GLOBALS['terms'][ (int) $id ][ $k ] = in_array( $k, array( 'name', 'description' ), true ) ? stripslashes( (string) $v ) : $v; } $GLOBALS['calls'][] = array( 'wp_update_term', (int) $id, $args ); return array( 'term_id' => (int) $id ); }
 function wp_set_post_terms( $id, $terms, $tax, $append = false ) { $GLOBALS['obj_terms'][ (int) $id ] = array_values( array_map( 'intval', (array) $terms ) ); $GLOBALS['calls'][] = array( 'wp_set_post_terms', (int) $id, $GLOBALS['obj_terms'][ (int) $id ], $append ); return $GLOBALS['obj_terms'][ (int) $id ]; }
-function add_action( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_action', $h, $p, $n ); }
-function add_filter( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_filter', $h, $p, $n ); }
+function add_action( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_action', $h, $p, $n ); $GLOBALS['actions'][ $h ][] = array( is_string( $c ) ? $c : 'callable', (int) $p ); }
+function add_filter( $h, $c, $p = 10, $n = 1 ) { $GLOBALS['calls'][] = array( 'add_filter', $h, $p, $n ); $GLOBALS['filters'][ $h ][] = array( $c, (int) $n ); }
+function remove_filter( $h, $c, $p = 10 ) { $GLOBALS['removed'][] = array( $h, is_string( $c ) ? $c : 'callable', $p ); return true; }
+function remove_action( $h, $c, $p = 10 ) { return remove_filter( $h, $c, $p ); }
+/** Runs a hook's added callbacks as WordPress does: each one gets as many arguments as it was added with. */
+function dispatch_filter( $h, ...$args ) { $v = $args[0]; foreach ( isset( $GLOBALS['filters'][ $h ] ) ? $GLOBALS['filters'][ $h ] : array() as $f ) { $args[0] = $v; $v = call_user_func_array( $f[0], array_slice( $args, 0, max( 1, $f[1] ) ) ); } return $v; }
 function apply_filters( $h, $v ) { return $v; }
 function remove_meta_box( $id, $screen, $ctx ) { $GLOBALS['calls'][] = array( 'remove_meta_box', $id, $screen, $ctx ); }
 function remove_menu_page( $slug ) { $GLOBALS['calls'][] = array( 'remove_menu_page', $slug ); }
@@ -237,6 +244,20 @@ function is_main_query() { return true; }
 // the capability's refusal; what a handler reached before it dies is what that nonce failed to guard.
 function check_admin_referer( $a ) { $GLOBALS['calls'][] = array( 'nonce', $a ); if ( ! empty( $GLOBALS['nonce_fails'] ) ) { throw new WPCPM_Test_Redirect( 'The link you followed has expired.' ); } return true; }
 function wp_safe_redirect( $u ) { throw new WPCPM_Test_Redirect( $u ); }
+function status_header( $code ) { $GLOBALS['status'] = (int) $code; }
+function nocache_headers() { $GLOBALS['nocache'] = (int) ( isset( $GLOBALS['nocache'] ) ? $GLOBALS['nocache'] : 0 ) + 1; }
+// The block theme the refusal draws its page from: off unless a check turns it on; the templates by ID.
+function wp_is_block_theme() { return ! empty( $GLOBALS['block_theme'] ); }
+function get_stylesheet() { return 'wpcredits-theme'; }
+class WP_Block_Template { public $id; public $content = ''; }
+function get_block_template( $id, $type = 'wp_template' ) { if ( ! isset( $GLOBALS['templates'][ $id ] ) ) { return null; } $template = new WP_Block_Template(); $template->id = $id; $template->content = $GLOBALS['templates'][ $id ]; return $template; }
+function wp_style_engine_get_styles( $style ) { $css = ''; foreach ( isset( $style['spacing']['margin'] ) ? (array) $style['spacing']['margin'] : array() as $side => $value ) { $css .= 'margin-' . $side . ':' . $value . ';'; } return array( 'css' => $css ); }
+function _block_template_viewport_meta_tag() {}
+function _block_template_render_title_tag() {}
+// What the request asks for, as wp_die() reads it to pick its answer: '' a page, or 'json', 'jsonp', 'xml'.
+function wp_is_json_request() { return isset( $GLOBALS['wants'] ) && 'json' === $GLOBALS['wants']; }
+function wp_is_jsonp_request() { return isset( $GLOBALS['wants'] ) && 'jsonp' === $GLOBALS['wants']; }
+function wp_is_xml_request() { return isset( $GLOBALS['wants'] ) && 'xml' === $GLOBALS['wants']; }
 function wp_die( $m, $t = '', $a = array() ) { throw new WPCPM_Test_Redirect( 'die:' . ( is_int( $t ) ? $t : ( isset( $a['response'] ) ? (int) $a['response'] : 0 ) ) ); }
 
 class WPCPM_Roles {
@@ -1136,7 +1157,125 @@ $GLOBALS['uid']      = 0;
 ck( 'a signed-out visitor at the permalink meets the login form with a way back', guarded(), 'https://example.test/wp-login.php?redirect_to=' . rawurlencode( 'https://example.test/?p=' . $pid ) );
 $GLOBALS['uid'] = 30;
 may_read( false );
-ck( 'a signed-in reader without the level is refused with an explanation, not a login form', guarded(), 'die:403' );
+// A signed-in reader without the level used to get WordPress's bare refusal page (`wp_die()`): no
+// header, no menu, nothing of the site around it, with the same words. They now get the site's own
+// page around those words, with the same 403: the theme's page template, drawn and the request ended
+// there, as the bare page ended it. The fixture below stands in for core's canvas: it notes what it was
+// handed and ends the request, as the canvas's `exit` does.
+$canvas_dir = sys_get_temp_dir() . '/wpcpm-canvas-' . getmypid();
+if ( ! is_dir( $canvas_dir ) ) {
+	mkdir( $canvas_dir );
+}
+file_put_contents( $canvas_dir . '/template-canvas.php', '<?php $GLOBALS["canvas"] = array( "id" => $GLOBALS["_wp_current_template_id"], "content" => $GLOBALS["_wp_current_template_content"], "post" => $GLOBALS["post"], "posts" => $GLOBALS["posts"], "cleared" => $GLOBALS["wp_query"]->cleared, "queried" => get_queried_object() ); throw new WPCPM_Test_Redirect( "canvas" );' );
+register_shutdown_function( function () use ( $canvas_dir ) { unlink( $canvas_dir . '/template-canvas.php' ); rmdir( $canvas_dir ); } );
+// ABSPATH is this folder; WPINC climbs from it to the fixture's.
+define( 'WPINC', str_repeat( '../', substr_count( rtrim( ABSPATH, '/' ), '/' ) ) . ltrim( $canvas_dir, '/' ) );
+/** The main query as the refusal finds it: it can be cleared, and says how often it was. */
+function refusal_query() {
+	return new class() {
+		public $cleared = 0;
+		public $post    = 'the refused post';
+		public function init() { ++$this->cleared; $this->post = null; }
+	};
+}
+/** The theme's page template, as the site's theme writes it, with one block about the post beside the two the refusal fills. */
+$page_template = '<!-- wp:template-part {"slug":"wporg-header","className":"has-display-contents","theme":"wpcredits-theme"} /-->' . "\n\n"
+	. '<!-- wp:template-part {"slug":"header","tagName":"div","className":"wpc-header-part","area":"header"} /-->' . "\n\n"
+	. '<!-- wp:group {"tagName":"main","className":"wpc-main wpc-main--content","layout":{"type":"constrained"}} -->' . "\n"
+	. '<main class="wp-block-group wpc-main wpc-main--content"><!-- wp:post-title {"level":1,"style":{"spacing":{"margin":{"bottom":"24px"}}}} /-->' . "\n\n"
+	. '<!-- wp:post-featured-image /-->' . "\n\n"
+	. '<!-- wp:post-content {"className":"wpc-prose","layout":{"type":"constrained","contentSize":"1240px"}} /--></main>' . "\n"
+	. '<!-- /wp:group -->' . "\n"
+	. '<!-- wp:template-part {"slug":"wporg-footer","className":"has-display-contents","theme":"wpcredits-theme"} /-->';
+/** Refuse the sponsor post with these templates; where the request ends. The suite's posts live in the global the refusal clears, so they are put back after. */
+function refuse_with( array $templates, $block_theme = true, $query = null ) {
+	$store                     = $GLOBALS['posts'];
+	$GLOBALS['block_theme']    = $block_theme;
+	$GLOBALS['templates']      = $templates;
+	$GLOBALS['wp_query']       = null === $query ? refusal_query() : $query;
+	$GLOBALS['post']           = get_post( $GLOBALS['refusal_pid'] );
+	$GLOBALS['status']         = 0;
+	$GLOBALS['nocache']        = 0;
+	$GLOBALS['calls']          = array();
+	$GLOBALS['filters']        = array();
+	$GLOBALS['actions']        = array();
+	$GLOBALS['removed']        = array();
+	$GLOBALS['canvas']         = null;
+	$where                     = guarded();
+	$left                      = array( $GLOBALS['post'], $GLOBALS['wp_query'] );
+	$GLOBALS['posts']          = $store;
+	$GLOBALS['post']           = get_post( $GLOBALS['refusal_pid'] );
+	return array( $where, $left );
+}
+$GLOBALS['refusal_pid'] = $pid;
+$refused_page = refuse_with( array( 'wpcredits-theme//page' => $page_template ) );
+ck( 'a signed-in reader without the level is refused inside the site\'s own page: no login form, no bare refusal page, the page drawn and the request ended there, with a 403 nobody caches',
+	array( $refused_page[0], $GLOBALS['status'], $GLOBALS['nocache'] ), array( 'canvas', 403, 1 ) );
+$drawn = (string) $GLOBALS['canvas']['content'];
+ck( 'the page is the theme\'s page template with its header, menu and footer, Restricted content where the title goes and the level\'s notice where the body goes, each drawn with the block\'s class, spacing and level, and no title or body block left to fill',
+	array(
+		$GLOBALS['canvas']['id'],
+		substr_count( $drawn, '<!-- wp:template-part' ),
+		false !== strpos( $drawn, '<h1 class="wp-block-post-title" style="margin-bottom:24px;">Restricted content</h1>' ),
+		false !== strpos( $drawn, '<div class="entry-content wp-block-post-content wpc-prose"><p class="wpcpm-restricted">This content is limited to: Students and mentors. Your account does not have that level of access.</p></div>' ),
+		(bool) preg_match( '#wp:post-(title|content)#', $drawn ),
+	),
+	array( 'wpcredits-theme//page', 3, true, true, false ) );
+ck( 'and before it is drawn the request stops being about the post: the main query is cleared once, the global post and the list it was in are gone and nothing is queried, so no block, head tag or other plugin has the post to print, and its title is nowhere on the page',
+	array( $GLOBALS['canvas']['cleared'], $GLOBALS['canvas']['post'], $GLOBALS['canvas']['posts'], $GLOBALS['canvas']['queried'], '' !== get_post( $pid )->post_title, strpos( $drawn, get_post( $pid )->post_title ) ),
+	array( 1, null, array(), null, true, false ) );
+// The block about the post the template also holds stays as it is: with no post in the request, it
+// draws nothing.
+ck( 'and a block about the post the template also holds is left as it is, to draw nothing', substr_count( $drawn, '<!-- wp:post-featured-image /-->' ), 1 );
+ck( 'the page\'s head gets what core\'s block template loader gives its canvas, which the request no longer reaches: the phone\'s viewport and an unconditional title tag in place of the conditional one',
+	array( isset( $GLOBALS['actions']['wp_head'] ) ? $GLOBALS['actions']['wp_head'] : array(), $GLOBALS['removed'] ),
+	array( array( array( '_block_template_viewport_meta_tag', 0 ), array( '_block_template_render_title_tag', 1 ) ), array( array( 'wp_head', '_wp_render_title_tag', 1 ) ) ) );
+ck( 'and the browser tab says Restricted content, the site\'s name kept',
+	dispatch_filter( 'document_title_parts', array( 'title' => '', 'site' => 'Education Directory' ) ),
+	array( 'title' => 'Restricted content', 'site' => 'Education Directory' ) );
+$refuse_method = new ReflectionMethod( 'WPCPM_Content_Access', 'refuse_in_page' );
+$refuse_body   = implode( '', array_slice( file( $refuse_method->getFileName() ), $refuse_method->getStartLine() - 1, $refuse_method->getEndLine() - $refuse_method->getStartLine() + 1 ) );
+ck( 'and the page is sent as HTML whatever address it was asked at, a feed\'s included, while the headers are open, before the page is drawn (read off the source: this PHP cannot see a header)',
+	array(
+		(bool) preg_match( "/if \\( ! headers_sent\\(\\) \\) \\{\\s*header\\( 'Content-Type: ' \\. get_option\\( 'html_type' \\) \\. '; charset=' \\. get_option\\( 'blog_charset' \\) \\);/", $refuse_body ),
+		strpos( $refuse_body, "header( 'Content-Type: '" ) < strpos( $refuse_body, 'require ABSPATH' ),
+	),
+	array( true, true ) );
+// Where the page template has no body block, the singular template is the next a page is drawn from.
+refuse_with( array( 'wpcredits-theme//page' => '<!-- wp:post-title /-->', 'wpcredits-theme//singular' => '<!-- wp:post-title {"level":0,"textAlign":"center","className":"is-quiet"} /--><!-- wp:post-content /-->' ) );
+ck( 'a page template with no body gives way to the singular template, and a title block\'s own level, alignment and class are kept, level 0 a paragraph',
+	array( $GLOBALS['canvas']['id'], $GLOBALS['canvas']['content'] ),
+	array( 'wpcredits-theme//singular', '<p class="wp-block-post-title is-quiet has-text-align-center">Restricted content</p><div class="entry-content wp-block-post-content"><p class="wpcpm-restricted">This content is limited to: Students and mentors. Your account does not have that level of access.</p></div>' ) );
+refuse_with( array( 'wpcredits-theme//singular' => '<!-- wp:post-content /-->', 'wpcredits-theme//page' => $page_template ) );
+ck( 'and where both hold a body, the page template is the one drawn, as a page is looked up', $GLOBALS['canvas']['id'], 'wpcredits-theme//page' );
+// A template the Site Editor saved carries the presets the title was given, and may break a block's
+// attributes over lines; a loop of other posts keeps its own title and body blocks, and a second title
+// or body outside it draws nothing, as it would with no post.
+refuse_with( array( 'wpcredits-theme//page' => "<!-- wp:post-title {\"level\":1,\n\"fontSize\":\"xx-large\",\"textColor\":\"ink-60\",\"backgroundColor\":\"paper\",\"fontFamily\":\"garamond\"} /--><!-- wp:post-content /--><!-- wp:query {\"query\":{\"inherit\":false}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-content /--><!-- /wp:post-template --><!-- /wp:query --><!-- wp:query-title /--><!-- wp:post-content {\"className\":\"twice\"} /-->" ) );
+ck( 'the title keeps the presets it was given (size, colors, font), attributes over several lines read whole; a loop of other posts keeps its own title and body blocks; a second body outside it draws nothing',
+	$GLOBALS['canvas']['content'],
+	'<h1 class="wp-block-post-title has-xx-large-font-size has-ink-60-color has-text-color has-paper-background-color has-background has-garamond-font-family">Restricted content</h1><div class="entry-content wp-block-post-content"><p class="wpcpm-restricted">This content is limited to: Students and mentors. Your account does not have that level of access.</p></div><!-- wp:query {"query":{"inherit":false}} --><!-- wp:post-template --><!-- wp:post-title /--><!-- wp:post-content /--><!-- /wp:post-template --><!-- /wp:query --><!-- wp:query-title /-->' );
+// Where the site's page cannot be drawn, the bare refusal as before, with the request as it was.
+$bare = array(
+	'a classic theme'                          => refuse_with( array( 'wpcredits-theme//page' => $page_template ), false ),
+	'no template with a body'                  => refuse_with( array( 'wpcredits-theme//page' => '<!-- wp:post-title /-->' ) ),
+	'no template at all'                       => refuse_with( array() ),
+	'a main query that cannot be cleared'      => refuse_with( array( 'wpcredits-theme//page' => $page_template ), true, (object) array( 'post' => 'the refused post' ) ),
+);
+// A feed reader or a script asking for XML or JSON gets the bare refusal in its own format, as wp_die()
+// answers it, and not a page.
+foreach ( array( 'xml' => 'a feed reader asking for XML', 'json' => 'a script asking for JSON', 'jsonp' => 'a script asking for JSONP' ) as $wants => $why ) {
+	$GLOBALS['wants'] = $wants;
+	$bare[ $why ]     = refuse_with( array( 'wpcredits-theme//page' => $page_template ) );
+}
+$GLOBALS['wants'] = '';
+$bare_seen = array();
+foreach ( $bare as $why => $refusal ) {
+	$bare_seen[ $why ] = array( $refusal[0], $refusal[1][0] instanceof WP_Post, $refusal[1][1]->post, isset( $refusal[1][1]->cleared ) ? $refusal[1][1]->cleared : 0 );
+}
+ck( 'where the site\'s page cannot be drawn, a classic theme, no template with a body, none at all, a query that cannot be cleared, or where the request asks for XML or JSON, the reader gets the bare refusal as before, the request left as it was',
+	$bare_seen,
+	array_fill_keys( array_keys( $bare ), array( 'die:403', true, 'the refused post', 0 ) ) );
 $gated = WPCPM_Content_Access::filter_content( '<p>The whole guide.</p>' );
 ck( 'the content filter answers with the level\'s notice and not one word of the body', array( false !== strpos( $gated, 'This content is limited to: Students and mentors.' ), strpos( $gated, 'The whole guide.' ) ), array( true, false ) );
 $refused = WPCPM_Content_Access::filter_rest( rest_body( '<p>The whole guide.</p>' ), get_post( $pid ), null )->get_data();
@@ -1144,10 +1283,24 @@ ck( 'and REST carries the same notice, with the raw body dropped', array( false 
 // The fourth surface of the same gate, and the one nothing asserted either: a listing or a
 // search result prints excerpts, so an excerpt that came through would hand the opening of a
 // gated guide to the reader the three surfaces above just refused.
+// REST answered a refused reader with the post's own title and its featured image (the media ID and
+// the link to it) beside the body it masked: the page now hides both, so REST does too.
+$refused_rest = WPCPM_Content_Access::filter_rest( new WP_REST_Response( array( 'title' => array( 'rendered' => 'A sponsor guide', 'raw' => 'A sponsor guide' ), 'featured_media' => 99, 'content' => array( 'rendered' => '<p>The whole guide.</p>' ) ), array( 'https://api.w.org/featuredmedia' => array( array( 'href' => 'https://example.test/wp-json/wp/v2/media/99' ) ), 'self' => array( array( 'href' => 'https://example.test/wp-json/wp/v2/posts/' . $pid ) ) ) ), get_post( $pid ), null );
+$rest_data    = $refused_rest->get_data();
+ck( 'and REST titles the refused post as the page does and carries no featured image, its other links kept',
+	array( $rest_data['title'], $rest_data['featured_media'], array_keys( $refused_rest->get_links() ) ),
+	array( array( 'rendered' => 'Restricted content' ), 0, array( 'self' ) ) );
 ck( 'and the excerpt a listing prints is emptied rather than shortened', WPCPM_Content_Access::filter_excerpt( 'The first paragraph of the guide.' ), '' );
 may_read( true );
 $allowed = WPCPM_Content_Access::filter_rest( rest_body( '<p>The whole guide.</p>' ), get_post( $pid ), null )->get_data();
-ck( 'a reader the level admits passes all three untouched', array( guarded(), WPCPM_Content_Access::filter_content( '<p>The whole guide.</p>' ), $allowed['content']['rendered'] ), array( 'no redirect', '<p>The whole guide.</p>', '<p>The whole guide.</p>' ) );
+$allowed_rest = WPCPM_Content_Access::filter_rest( new WP_REST_Response( array( 'title' => array( 'rendered' => 'A sponsor guide' ), 'featured_media' => 99 ), array( 'https://api.w.org/featuredmedia' => array() ) ), get_post( $pid ), null );
+ck( 'and REST keeps the title and the featured image for a reader the level admits', array( $allowed_rest->get_data(), array_keys( $allowed_rest->get_links() ) ), array( array( 'title' => array( 'rendered' => 'A sponsor guide' ), 'featured_media' => 99 ), array( 'https://api.w.org/featuredmedia' ) ) );
+$admitted = refuse_with( array( 'wpcredits-theme//page' => $page_template ) );
+ck( 'a reader the level admits passes all three untouched', array( $admitted[0], WPCPM_Content_Access::filter_content( '<p>The whole guide.</p>' ), $allowed['content']['rendered'] ), array( 'no redirect', '<p>The whole guide.</p>', '<p>The whole guide.</p>' ) );
+ck( 'and their request is left about the post: no page drawn, the query not cleared, the post kept, nothing added to the head', array( $GLOBALS['canvas'], $admitted[1][1]->cleared, $admitted[1][0] instanceof WP_Post, $GLOBALS['actions'], $GLOBALS['removed'] ), array( null, 0, true, array(), array() ) );
+$GLOBALS['filters'] = array();
+add_filter( 'document_title_parts', array( 'WPCPM_Content_Access', 'refused_document_title' ) );
+ck( 'and a request the gate admits keeps its tab\'s title, though a refused request\'s filter is still added', dispatch_filter( 'document_title_parts', array( 'title' => 'A sponsor guide' ) ), array( 'title' => 'A sponsor guide' ) );
 $GLOBALS['singular'] = false;
 
 echo "\n=== The accounts attached before 1.95.0 ===\n";

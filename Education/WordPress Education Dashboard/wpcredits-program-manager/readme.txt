@@ -1,28 +1,28 @@
 === WPCredits Program Manager ===
 Contributors: gomp
-Tags: airtable, members, roles, education, wordpress-credits
+Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.125
+Stable tag: 1.123.126
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section, with role-based access and Airtable sync.
+Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section, with role-based access and the program's records kept on the site.
 
 == Description ==
 
 The plugin is organized around five audiences:
 
-1. **Students** - the Student role, Airtable account provisioning, and the Student Report Card, a private page with each student's program details and their assigned mentor. **Built.**
-2. **Mentors** - the Mentor role, Airtable account provisioning, the Mentor Report Card, a private page listing each mentor's assigned students, and the public mentor application form with its review queue on the Mentors screen. **Built.**
-3. **Institutions** - the Institution role, the Airtable sync of the institution records, account creation, the Institution Dashboard with its roster, student imports and semester reports, the public institution application form, the Collaboration Agreement, and the institution queues on the Administrator Dashboard. **Built.**
+1. **Students** - the Student role, the registration form, account creation, and the Student Report Card, a private page with each student's program details and their assigned mentor. **Built.**
+2. **Mentors** - the Mentor role, account creation, the Mentor Report Card, a private page listing each mentor's assigned students, and the public mentor application form with its review queue on the Mentors screen. **Built.**
+3. **Institutions** - the Institution role, the institution records, account creation, the Institution Dashboard with its roster, student imports and semester reports, the public institution application form, the Collaboration Agreement, and the institution queues on the Administrator Dashboard. **Built.**
 4. **Sponsors** - the Sponsor role, the sponsor records kept on the site, account creation, the Sponsor Dashboard, the public sponsor application form, the sponsors' guide, the public sponsors feed, and the sponsor queues on the Administrator Dashboard. **Built.**
 5. **Administrators** - the people who manage the program: the built-in WordPress Administrator role, granted the program capabilities.
 
 Students, Mentors, Institutions and Sponsors each get a custom role cloned from **Subscriber**, plus one marker capability that controls which content they can read. Administrators can read every level.
 
-Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. It currently holds six tools: **Header notices**, **Emails**, **Need help?**, the **Mentor Status Checker**, the **Student Duplicate Finder** and the **Track Builder**. Three of them, the Mentor Status Checker, the Student Duplicate Finder and Need help?, keep their settings in a Settings section on their own screens.
+Alongside them is a **Tools** section, for jobs you run *against* the program data rather than parts of the program itself. Keeping the two apart means the audiences stay a stable description of the program while tools come and go as needed. The tools are **Header notices**, **Emails**, **Need help?**, the **Mentor Status Checker** and the **Track Builder**.
 
 = Roles and capabilities =
 
@@ -50,11 +50,23 @@ Empty a notice to stop it showing; there is no separate switch.
 
 An empty notice is off. There is no separate switch, because a switch is one more thing to leave in the wrong position.
 
-**Anyone in two audiences sees both notices.** An administrator who also mentors gets the mentor notice and the administrator one, mentor first - they are reading as a mentor most of the time. The alternative, showing only the "most specific" audience, would withhold a notice from exactly the people holding two roles, who are the likeliest to need it. Audience membership uses the same tests the dashboards do, so an administrator matched to an Airtable mentor record counts as a mentor even though the sync never gives them the role.
+**Anyone in two audiences sees both notices.** An administrator who also mentors gets the mentor notice and the administrator one, mentor first - they are reading as a mentor most of the time. The alternative, showing only the "most specific" audience, would withhold a notice from exactly the people holding two roles, who are the likeliest to need it. Audience membership uses the same tests the dashboards do, so an administrator matched to a mentor's record counts as a mentor even though the site never gives them the role.
 
 Links and simple emphasis survive; scripts and other markup are stripped **on save**, so nothing dangerous is stored rather than merely hidden at render time.
 
 Prepended to the page's content, so a notice appears at the top of the page somebody is on rather than above the site header. A theme that wants them elsewhere can return false from `wpcpm_notices_auto_render` and call `WPCPM_Notices::render()` itself. Filter `wpcpm_current_notices` to change what a given person is shown.
+
+= The program's records =
+
+The site keeps the program's records itself: students, mentors, institutions, sponsors, agreements and reports. It sends nothing to an outside base and reads nothing from one.
+
+A person joins through a form on the site, and an Administrator decides. Each form leads to an account:
+
+* A student registers, and the site makes the account and the student's enrollment.
+* A person applies as a mentor, completes the *WordPress Credits Mentor's Course*, and an Administrator makes them a mentor.
+* An institution or a sponsor applies, and an Administrator approves it.
+
+Accounts are created with a random password. An invitation carries the link to set one. No account is ever deleted when somebody leaves the program: they lose the role, and with it access to that level's content, unless the settings say to leave it in place. Administrators' roles are never modified.
 
 = Content access levels =
 
@@ -64,36 +76,15 @@ Gating is applied in six places: front-end listings (restricted posts are filter
 
 = Mentors =
 
-**Account provisioning.** Every mentor in the Airtable Mentors table holding the status `Active` gets a WordPress account with the Mentor role. The username comes from their WordPress.org profile, so `https://profiles.wordpress.org/mentor-one/` becomes the username `mentor-one`. That column is free text and in practice contains full URLs, scheme-less URLs, `@handles`, bare usernames, URLs ending in `/profile/` and at least one misspelled host, so every shape is reduced to its last path segment.
+**The mentor page.** Activation creates a page called *Mentor Report Card* at `/mentor-dashboard/`, gated to Mentor level, containing the *Mentor Report Card* block. There is one page, not one per mentor: it renders against the logged-in user, so every mentor sees only their own students and no mentor can reach another's list by guessing a URL. Administrators can inspect any mentor's view with the *Viewing as mentor* control. An administrator who is also an active mentor sees their own students by default and appears in that switcher like anyone else - the site never gives an administrator the Mentor role, so they are recognized by their link to a mentor's record instead.
 
-Accounts are created with a random password and **no email is sent**. A first sync provisions around ninety accounts at once, so invitations are opt-in: either tick the setting, or use **Send invite** next to an individual mentor, which emails them a password-reset link.
-
-Existing accounts are matched in order of reliability - the stored Airtable record ID, then email address, then username. An account already linked to a different mentor record is reported as a conflict and left alone. Administrators' roles are never modified, and no account is ever deleted or demoted; when a mentor stops being `Active`, the plugin removes the Mentor role and clears their student list, or leaves the role in place, depending on the setting.
-
-**The mentor page.** Activation creates a page called *Mentor Report Card* at `/mentor-dashboard/`, gated to Mentor level, containing the *Mentor Report Card* block. There is one page, not one per mentor: it renders against the logged-in user, so every mentor sees only their own students and no mentor can reach another's list by guessing a URL. Administrators can inspect any mentor's view with the *Viewing as mentor* control. An administrator who is also an Active mentor in Airtable sees their own students by default and appears in that switcher like anyone else - the sync never gives an administrator the Mentor role, so they are recognized by their link to an Airtable mentor record instead.
-
-The mentor's own profile photo and name head the page. Each student then gets a card showing their photo, name and status, and a **table of their details** - each field and its value, with no header row:
-
-* Status (`In Sensei` or `In Sensei 50h`)
-* Hours, against the track's target where it has one
-* Internship start and end date
-* Tutor
-* Educational institution
-* WordPress.org
-* Email address, as a `mailto:` link
-* Slack, linked to the program's Slack channel
-* Main contribution team
-* Personal website URL
-
-Below the table is a **Student report form** button, linking to their prefilled reporting form - the Airtable *Personal link* for `In Sensei`, or *50h personal link* for `In Sensei 50h`, where the button reads **Student report form (50h)**.
+A side menu opens one view at a time: **Overview**, **My students**, **Calls**, **Availability**, **Events**, **Tools** and **Program updates**. Each student gets a card with their photo, name and status, and the details, report and notes that belong to them.
 
 = Current and past students =
 
-The page is split in two. **Currently mentoring** lists the students a mentor is working with now, ordered by internship end date - soonest deadline first, unknown dates last. **Past students** is a separate, collapsed section for students whose mentoring has finished, ordered most recently finished first. Their details and notes are kept for reference.
+The list of students is split in two. **Currently mentoring** lists the students a mentor is working with now, ordered by internship end date - soonest deadline first, unknown dates last. **Past students** is a separate, collapsed section for students whose mentoring has finished, ordered most recently finished first. Their details and notes are kept for reference.
 
-Which is which comes from the student's Airtable status, not from their end date: a student can be past their end date and still being mentored, or have graduated early. Two settings control it - *Currently mentoring* (`In Sensei`, `In Sensei 50h`) and *Past students* (`Graduate`, `Dropped out`). With no status in *Past students*, only current students are shown. A status listed in both counts as current, so a configuration slip can never quietly archive somebody's live student.
-
-Past students were previously not read from Airtable at all, so **run one sync after updating** for the Past section to appear. Until then everything shows as current, exactly as before.
+Which is which comes from the student's status, not from their end date: a student can be past their end date and still being mentored, or have graduated early.
 
 = Call notes =
 
@@ -103,9 +94,9 @@ A mentor can delete their own notes; an Administrator can delete any. Nobody can
 
 **Past students cannot receive new notes.** A student who has graduated is not going to be called again, so the *Add a note* form is not shown for anyone in the Past students section, and a request to add one is refused rather than merely hidden. Their existing history stays readable, and still deletable.
 
-**Who can see them.** Only mentors that student is actually assigned to, plus administrators. The check is made against the mentor's own synced student list on every read and every write, so a mentor cannot reach notes for somebody else's student even by crafting a request. A note for a whole group session is the one exception: the mentor whose session it was may write it for everybody who was on it, a student since moved to another mentor included.
+**Who can see them.** Only mentors that student is actually assigned to, plus administrators. The check is made against the mentor's own student list on every read and every write, so a mentor cannot reach notes for somebody else's student even by crafting a request. A note for a whole group session is the one exception: the mentor whose session it was may write it for everybody who was on it, a student since moved to another mentor included.
 
-**Where they live.** In their own private post type, not in the Airtable data or the cached student rows. That matters for two reasons: the sync rewrites the whole cached student list on every run, so a note kept there would be destroyed by the next sync; and notes are WordPress-side records, never written back to Airtable. They are removed only when the plugin is uninstalled.
+**Where they live.** In their own private post type, apart from the lists the site builds from its records, so building a list again never touches a note. They are removed only when the plugin is uninstalled.
 
 = Call calendar =
 
@@ -123,7 +114,7 @@ Daylight saving is handled rather than hoped for. Nothing is offered inside an h
 
 **Nothing here needs JavaScript.** Months and days are links and booking is a form post. The one script offers the browser's timezone to somebody who has not set one.
 
-Past students cannot book, for the reason they cannot receive new notes. Administrators can book on a student's behalf, which a student locked out of their account still needs. Calls live in their own private post type, are never written back to Airtable, and canceling keeps the record rather than erasing it.
+Past students cannot book, for the reason they cannot receive new notes. Administrators can book on a student's behalf, which a student locked out of their account still needs. Calls live in their own private post type, and canceling keeps the record rather than erasing it.
 
 = Each student collapses =
 
@@ -149,131 +140,56 @@ Turn the whole behavior off with **Mentor landing page**, on the Students and me
 
 Photos come from the person's WordPress.org profile. WordPress.org serves them through Gravatar, keyed on a hash of the *wordpress.org* account email - which this plugin never sees, so the hash cannot be worked out locally. Rather than scraping each profile page or caching a hash that goes stale the moment someone changes their picture, the plugin uses wordpress.org's own username-to-avatar redirect (`grav-redirect.php`). For anyone with no WordPress.org profile recorded, it falls back to a Gravatar of their program email address.
 
-= Field descriptions come from Airtable =
-
-Every row's Description column shows **the description written on that column in Airtable**, read from Airtable's schema endpoint during each sync. Write or edit a field description in Airtable and it appears on the mentor page after the next sync - no code change.
-
-None of these columns currently carries a description in Airtable, so what shows today is the plugin's own built-in wording ("The school or university the student comes from", and so on). Airtable's description always wins once one exists. Override the built-in text with the `wpcpm_field_descriptions` filter.
-
-Underneath each description is the exact source, for example *Airtable · Students Reports → Slack Name* - which is where to go when a value is wrong or missing. Tutor reads *Airtable · Students → Tutor*, because it is the one field joined from the other table.
-
-Reading descriptions needs the `schema.bases:read` scope on the token. Without it the sync carries on normally, notes it in the report, and shows the built-in descriptions - nothing else is affected.
-
 = Nothing is silently hidden =
 
 Fields are **never dropped when empty**. A blank value shows a muted "Not set" instead of the row disappearing, because a silently dropped row is indistinguishable from the page having forgotten the field.
 
 This surfaces real data problems. For instance, a student whose WordPress.org profile reads `https://someone.blog/` has put a personal blog in that column: there is no WordPress.org username to extract, so the plugin shows "Not set" rather than inventing a handle from the hostname.
 
-= Where the data comes from =
-
-| Shown on the page | Airtable table | Field |
-| --- | --- | --- |
-| Student name, status | Students Reports | Name, Status |
-| Hours | Students Reports | Hours |
-| Email address | Students Reports | Email |
-| Internship start / end | Students Reports | Internship Start Date / Internship End Date |
-| Educational institution | Students Reports | Educational institution |
-| WordPress.org | Students Reports | WordPress Profile |
-| Slack | Students Reports | Slack Name |
-| Main contribution team | Students Reports | Main Contribution Team |
-| Personal website | Students Reports | Personal Website URL |
-| Personal link / 50h link | Students Reports | Personal link / 50h personal link |
-| Mentor assignment | Students Reports | Mentor (linked record) |
-| **Tutor** | **Students** | **`Tutor `** |
-
-Tutor is the one field that does not exist on Students Reports, so the two tables are joined on email address. Note that the Students column really is named `Tutor ` with a trailing space; dropping it silently returns no tutor at all.
-
-Field *names* are used rather than IDs because Airtable's `filterByFormula` only accepts names. Override them with the `wpcpm_mentors_fields` filter.
-
 = Students =
 
-**Account provisioning.** Every student in the tracked statuses gets a WordPress account with the Student role, and can read Student-level content and nothing else. Usernames come from the student's WordPress.org profile where Airtable has one and from their email address otherwise - only about seven in ten students have a profile recorded, so the fallback is the common case rather than an edge one. Accounts are matched by their stored record ID and then by email, never by username: a login derived from an email address is far too weak a signal to claim an existing account on.
+**The student page.** Activation creates a page called *Student Report Card* at `/student-dashboard/`, gated to Student level. It renders against the logged-in user, so each student sees only their own. A side menu opens one view at a time: **Overview**, **My programs**, **Report form**, **My mentor**, **AI Mentor** when the program offers it, **Events**, **Tools** and **Program updates**.
 
-As with mentors, accounts are created with a random password and **no email is sent**, administrators' roles are never touched, and no account is ever deleted. A student who leaves the program loses the Student role, and with it access to Student-level content, unless you set *When a student leaves the program* to leave it in place.
-
-**The student page.** Activation creates a page called *Student Report Card* at `/student-dashboard/`, gated to Student level. Its sections are *My profile*, *My mentor*, *My course* (*My hours* when there is no course to open), *Report form* and *My mentor call*. It renders against the logged-in user, so each student sees only their own. It shows their program (`In Sensei` or `In Sensei 50h`), internship dates, tutor, educational institution, WordPress.org, Slack, contribution team and personal website. *My profile* is a record, not a form: everything a student can change about themselves is asked on the report form, so no column is written from two places.
-
-There is no *Program* column in Airtable, so the program shown is the student's status, which is also what decides which report form applies.
+What a student can change about themselves is asked on the report form, so no detail is written from two places.
 
 = Reaching the dashboards =
 
 Administrators see a **Dashboards** menu in the toolbar holding every dashboard they can reach. A mentor or student with one page gets a direct link to it instead, and somebody who is both gets both, each labeled as theirs.
 
-An administrator who opens a dashboard before any sync has run is told exactly that, with a link to the screen that runs one - not that they are missing a role.
-
 = The mentor's contact details =
 
 The student page shows the mentor assigned to them, with enough detail to actually reach them: name, email, Slack, WordPress.org, website and GitHub, plus their job line, location and contributor teams.
 
-Airtable's Mentors table holds only a name, an email and a profile URL, so **everything else is read from the mentor's WordPress.org profile** - one request per mentor during the students sync, which is where the mentor cards are built, cached for twelve hours and shared by every student assigned to them. Airtable stays authoritative for name and email; the profile only fills what Airtable has no column for and never overwrites a value that is already there.
-
-A mentor whose profile cannot be read keeps their Airtable details and is named in the sync warnings, rather than the run failing.
-
-= Sync behavior =
-
-The sync is a resumable state machine: roughly 90 mentors, 290 student reports and the whole Students table is more than one request can carry, so each tick works to a time budget, saves its position and starts the next one. Phases run in order - provision mentors, review mentors who are no longer active, read student reports, read tutors, assign - because a mentor not yet paged in would otherwise look inactive.
-
-It runs every three hours and on demand from **WPCredits Program > Mentors > Sync mentors now**.
-
-= Sync progress =
-
-A run never leaves you guessing whether it is working. Starting a sync returns immediately - no long blank request - and the Mentors screen then shows a live readout: a progress bar, the current step ("Step 2 of 5"), what that step has achieved so far ("91 mentors read · 12 created · 79 linked"), and a clock counting up every second.
-
-The screen both reports the progress *and* drives the work: each poll performs one slice, so the sync advances even where WP-Cron is unreliable, and the numbers move every few seconds rather than every eighteen. Cron remains the fallback if you close the tab, and a lock prevents the two from processing the same page twice. With JavaScript off the page refreshes itself instead and cron does the work.
-
-If a run genuinely stops advancing for more than two minutes, the screen says so rather than spinning forever. `wp wpcredits sync_mentors` prints the same percentage and counts, one line per slice.
+The name and the email address come from the mentor's record on the site. **Everything else is read from the mentor's WordPress.org profile**, kept for a while and shared by every student assigned to them. The profile never overwrites a value the record holds. A mentor whose profile cannot be read keeps the details from their record.
 
 = Tools: Mentor Status Checker =
 
-Was the standalone **Credits Program Mentor Checker** plugin; now a tool at **WPCredits Program > Tools > Mentor Status Checker**. Folded in so there is one Airtable connection, one store of settings and one place to look; its settings are in the Settings section at the top of its screen. **If you were running the standalone plugin, deactivate it** - otherwise both schedule their own automatic check and read the same WordPress.org profiles twice. The tool says so on screen if it finds the old plugin still active.
+**WPCredits Program > Tools > Mentor Status Checker** reads the mentor applications an Administrator has selected, looks up each applicant's WordPress.org history, and makes a mentor of each one who has completed the *WordPress Credits Mentor's Course*, once **Make mentors from applications** is on.
 
-It reads the mentor applications selected on this site and, until **Stop checking mentors in Airtable** is ticked, every mentor whose Airtable status is `Vetted - positive`, looks up their WordPress.org contribution history, and makes a mentor on this site of each applicant who has completed the *WordPress Credits Mentor's Course* (once **Make mentors from applications** is on) and moves each Airtable mentor who has to `Active`. The applications are checked without the Airtable connection.
-
-* **Report only** is the default and never promotes anyone or makes a mentor. A separate button promotes, and each row also has its own **Promote**.
-* Promotion **re-reads the record immediately before writing**, so a status somebody else changed in the meantime is left alone.
-* A mentor whose history is longer than the page cap is reported as *could not check*, never as *not completed* - a false negative would leave them waiting.
-* The completion phrase and the course link must appear in the **same** history entry, so a mentor who merely blogged about the course is not counted as having taken it.
+* **Report only** is the default and never makes a mentor. A separate button promotes, and each row also has its own **Promote**.
+* An applicant whose history is longer than the page cap is reported as *could not check*, never as *not completed* - a false negative would leave them waiting.
+* The completion phrase and the course link must appear in the **same** history entry, so somebody who merely blogged about the course is not counted as having taken it.
 * Runs are batched, with a progress bar, live counts and an ETA. The whole queue is listed up front and each row resolves in place, so the screen is never blank while work is happening.
 * A daily automatic run is available, off by default - as is letting that run promote.
-* **A Slack message after every promotion**, once a Slack incoming webhook is saved in the tool's settings: one message per run or press, calling the channel and naming each mentor moved, with their WordPress.org profile and, where their profile shows one, their Slack name, so an administrator adds them to the mentors' channel. A message Slack refuses is kept and sent with the next one.
-
-Promoting writes to Airtable, so it needs the `data.records:write` scope. So does making a mentor from an application, which writes one row to the Mentors table (or sets the Status of the row that already holds the person), and `wp wpcredits mentor_airtable_row --check`, which writes one check row and deletes it. Everything else is read-only.
+* **A Slack message after every promotion**, once a Slack incoming webhook is saved in the tool's settings: one message per run or press, calling the channel and naming each new mentor, with their WordPress.org profile and, where their profile shows one, their Slack name, so an administrator adds them to the mentors' channel. A message Slack refuses is kept and sent with the next one.
 
 `wp wpcredits check_mentors [--promote]` does the same from the command line.
-
-= Requirements =
-
-An Airtable Personal Access Token on the WPCredits base with:
-
-* `data.records:read` - **required.** Reading mentors, students and tutors.
-* `data.records:write` - **required by the Mentor Status Checker.** Changing a mentor's status when you promote them, and the Mentors row that making a mentor from an application writes (a new row, or the Status of the row that already holds the person). Without it the tool still runs in report-only mode, but promoting fails with a 403, and a mentor made from an application is made and invited all the same, with Airtable's refusal waiting on the application.
-* `schema.bases:read` - optional. Listing the bases, tables, columns, statuses and stages the Settings tabs and the Mentor Status Checker's screen offer, and reading each column's description from Airtable; without it each of those settings is typed, and the built-in descriptions are shown. It also lets the Mentors row of a mentor made from an application carry their answers; without it the row holds the name, profile, email and Status alone, and the site never updates it later.
-
-The scopes are listed on the Connection tab of **WPCredits Program > Settings** too. They cannot be verified from WordPress without writing to the base, so if a promotion fails with a permissions error the plugin names the scope that is missing rather than passing Airtable's message through unchanged.
-
-The token is stored in the database, is only ever rendered masked, and is never sent to the browser.
 
 == Installation ==
 
 1. Upload and activate the plugin. Activation registers the roles, grants the program capabilities to Administrator, and creates the *Mentor Report Card* page.
-2. Go to **WPCredits Program > Settings** and add your Airtable Personal Access Token on the Connection tab. The base and table IDs are pre-filled.
-3. Go to **WPCredits Program > Mentors** and choose **Sync mentors now**.
-4. Review the sync report, then invite mentors - individually, or by enabling invitation emails before a sync.
+2. Go to **WPCredits Program > Settings** and check each tab.
+3. Follow the Administrator guide in `docs/` to take in institutions, mentors and students.
 
 == Frequently Asked Questions ==
 
-= Does syncing email anyone? =
+= When is somebody emailed an invitation? =
 
-No. Accounts are created silently with a random password. Invitations are sent only when you enable the setting, press **Send invite** for a specific mentor, or, once **Make mentors from applications** is on, make a mentor of a selected applicant: that invitation carries the welcome and is queued whatever the setting says, except to an Administrator and while the account is not yet confirmed as the person's.
+When you send it, or when you turn on **Invitation emails** in the settings. A mentor made from an application is always invited, except an Administrator and while the account is not yet confirmed as the person's.
 
-= What happens to a mentor who is no longer Active in Airtable? =
+= What happens when a mentor stops mentoring? =
 
-Their Mentor role is removed and their student list cleared, so they can no longer read Mentor-level content. The account itself is kept. Set *When a mentor is no longer active* to *Leave the role in place* to disable this.
-
-= A mentor has no WordPress.org profile in Airtable. What happens? =
-
-They are skipped and named in the sync report's warnings, because the username is derived from that profile. The same applies to a mentor with no valid email address - WordPress cannot create an account without one.
+Their Mentor role is removed and their student list cleared, so they can no longer read Mentor-level content. The account itself is kept. A setting leaves the role in place instead.
 
 = Can mentors see each other's students? =
 
@@ -295,6 +211,37 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.126 =
+
+Schools' records kept on the site alone, corrections after the students' and mentors' records moved to the site, and screenshots in reports kept encrypted.
+
+* Institutions: approving a school, moving a lead into the talks and every step of a Collaboration Agreement are kept on the site alone. Nothing about them is sent to Airtable or waits for it.
+* The site works with no Airtable connection. Nothing is read from Airtable or sent to it, and no screen asks for a token.
+* Controls with nothing left to do are out of sight: the Connection tab of Settings, the Sync tab of the Students and the Mentors screens, the Student Duplicate Finder, and the students' and mentors' rows on the Overview and on the Administrator Dashboard. The old connection screen is linked from Settings > Advanced, for the way back.
+* The Institutions sync is now the Institutions check, on the tab Checks and storage. The Overview's card is Scheduled tasks, and the Administrator Dashboard's view is Scheduled tasks and health. It does what it did: every three hours it updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline.
+* Emails screen: the descriptions of the two invitations and of the mentor's email about a new student say what sends them now.
+* A public list of the program's confirmed partners, each with its city, country, website and place on the map, at /wp-json/wpcpm/v1/partner-places. The Education Programs Map reads it in place of Airtable.
+* Institutions: when the site cannot save an approval, a lead's move into the talks or a step of a Collaboration Agreement, it says so, and pressing again finishes it. Two Administrators approving the same application at the same moment make one school.
+* Institutions: an approval that stops on an error can be pressed again at once, without waiting a minute.
+* Administrator Dashboard, Requests from institutions: a school's import is one row, and you can mark all its students as handled at once.
+* Emails: nobody is written to about a student or a mentor whose data was erased at their own request, Administrators included. A greeting without a name no longer reads "Hi ,".
+* Emails screen and notices: three notices say when the email they speak of did not go.
+* Institution Dashboard, Students: a student the program knows only from an old report is on the list of the school that report names. No days left are counted for a student who finished or left before the end date.
+* Sponsor Dashboard: you can withdraw a newer Collaboration Agreement and read the note on one sent back, and the Overview says when one was sent back. A shared code that waits for review stays in the form.
+* Offers: changes to one offer are made one at a time. Somebody who has to wait too long is asked to try again, and nothing is lost. An offer whose kind changed is reviewed again before it is shown. A code is shown only once its claim is saved, and a change that could not be saved says so.
+* Student Report Card, booking calendar: a student who has not saved a timezone is told so (WordPress/WPCredits#348). Thanks to miyanialkesh7.
+* Student Report Card: a new screenshot is kept encrypted on the site, and the report loads a smaller copy of it.
+* Student Report Card: when two people have the same report open, each save keeps what the other changed.
+* When the host refuses to save a school's list, the site tries again a minute later.
+* Mentor Status Checker: a username with no WordPress.org profile now reads Profile not found (WordPress/WPCredits#339). Thanks to shamiulbishal.
+* Tests: checks for the Slack messages, the calendar files and the contribution teams (WordPress/WPCredits#332, #333 and #338). Thanks to shamiulbishal.
+* Program updates: an update for mentors or students opens with the menu for an Administrator too.
+* A signed-in reader who opens a page they have no access to sees the site's own page with the reason.
+* Institution applications: the line about the address says whether the applicant was sent the link.
+* Accounts: when a student or a mentor changes the email address on their own account, the program's record of them follows.
+* Claude access: One institution gives the school's contact person and their email address (WordPress/WPCredits#329).
+* The saved comparison of the site's records with the old base is deleted 30 days after the move.
 
 = 1.123.125 =
 

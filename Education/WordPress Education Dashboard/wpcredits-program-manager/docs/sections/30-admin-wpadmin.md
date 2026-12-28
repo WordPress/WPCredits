@@ -17,17 +17,16 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 
 ### Overview
 
-You decide nothing here. The **Syncs** card lists what the site runs by itself:
+You decide nothing here. The **Scheduled tasks** card lists what the site runs by itself:
 
 | Run | What it does |
 | --- | --- |
-| Students, Mentors | Nothing. The site does not need them. **Not scheduled** is right |
-| Institutions | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
+| Institutions check | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
 | Outcome figures | Every Monday: counts the three figures on the homepage |
 
 The homepage leaves out a figure with fewer than 30 answers. If the count is older than 29 days, it shows none.
 
-Step by step: [[Read Syncs and health]].
+Step by step: [[Read Scheduled tasks and health]].
 
 ### The audience screens
 
@@ -88,7 +87,7 @@ Step by step: [[Review a mentor application]], [[Make the applicant a mentor]], 
 | **Accounts** | Creates 25 accounts at a time. Press again for the rest |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Sync and storage** | **Run probe** checks that nobody can open an agreement file by its address |
+| **Checks and storage** | **Run probe** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 

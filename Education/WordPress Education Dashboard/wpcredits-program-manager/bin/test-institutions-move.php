@@ -149,6 +149,13 @@ function set_transient( $key, $value, $ttl = 0 ) {
 function wp_cache_delete( $key, $group = '' ) {
 	return true;
 }
+// The two lists WordPress asks before an option's own copy, which this suite keeps none of: the drop of an option reads them.
+function wp_cache_get( $key, $group = '' ) {
+	return false;
+}
+function wp_cache_set( $key, $value, $group = '' ) {
+	return true;
+}
 function sanitize_key( $key ) {
 	return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
 }
@@ -388,17 +395,6 @@ class WPCPM_Institutions_Sync {
 	public static function start( $first = false, $restart = false ) {
 		$GLOBALS['sync_started'] = true;
 		return true;
-	}
-}
-/** The copy, recorded: the import never calls it. */
-class WPCPM_Institution_Copy {
-	public static function create( array $row ) {
-		$GLOBALS['copied'][] = array( 'create', $row );
-		return new WP_Error( 'no', 'no' );
-	}
-	public static function send( $record_id, array $keys ) {
-		$GLOBALS['copied'][] = array( 'send', $record_id, $keys );
-		return false;
 	}
 }
 class WPCPM_Lock {

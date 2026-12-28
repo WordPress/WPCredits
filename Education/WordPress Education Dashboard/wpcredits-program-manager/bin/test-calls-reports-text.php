@@ -1078,6 +1078,20 @@ ck(
 	)
 );
 
+// A mentor erased at their own request who is a sponsor's member too: a group session's emails say no kind of reader in
+// the catalog, so the sender says which of them each is for.
+class WPCPM_People_Privacy {
+	public static function account_erased( $user_id, $as = '' ) { return ! empty( $GLOBALS['mentor_erased'] ) && 20 === (int) $user_id && 'mentor' === $as; }
+}
+$GLOBALS['users'][20]->roles = array( WPCPM_Roles::ROLE_MENTOR, WPCPM_Roles::ROLE_SPONSOR );
+$gone_to = static function ( $case ) use ( $cases ) { return array_column( emails_of( $cases[ $case ] ), 'to' ); };
+$gone_mentor = $GLOBALS['users'][20]->user_email;
+$GLOBALS['mentor_erased'] = true;
+$gone_all    = array( $gone_to( 'reminder-session-of-three' ), $gone_to( 'cancelled-session-by-an-administrator' ), $gone_to( 'reminder-call' ), $gone_to( 'cancelled-call-by-an-administrator' ) );
+ck( 'an erased mentor gets no reminder and no cancellation of a group session or a call, though they are a sponsor\'s member too, and the students still get theirs', array( array_map( 'count', $gone_all ), in_array( $gone_mentor, array_merge( ...$gone_all ), true ) ), array( array( 3, 2, 1, 1 ), false ) );
+$GLOBALS['mentor_erased']    = false;
+$GLOBALS['users'][20]->roles = array( WPCPM_Roles::ROLE_MENTOR );
+
 ck( 'and the recording holds no address, no real meeting code and no record ID but the seeds\'', is_file( $fixture ) ? array( preg_match( '/[A-Za-z0-9._%+-]*@[A-Za-z0-9-]+\.[A-Za-z]{2,}/', (string) file_get_contents( $fixture ) ), preg_match_all( '/pwd=([A-Za-z0-9-]+)/', (string) file_get_contents( $fixture ), $codes ) > 0 ? array_values( array_unique( $codes[1] ) ) : array(), preg_match( '/rec(?!SEED0\d{9})[A-Za-z0-9]{14}/', (string) file_get_contents( $fixture ) ) ) : null, array( 0, array( 'EXAMPLE-NOT-A-REAL-CODE' ), 0 ) );
 $text = is_file( $added ) ? (string) file_get_contents( $added ) : '';
 ck( 'and so does the recording of the cases 1.122.23 adds', is_file( $added ) ? array( preg_match( '/[A-Za-z0-9._%+-]*@[A-Za-z0-9-]+\.[A-Za-z]{2,}/', $text ), preg_match_all( '/pwd=([A-Za-z0-9-]+)/', $text, $codes ) > 0 ? array_values( array_unique( $codes[1] ) ) : array(), preg_match( '/rec(?!SEED0\d{9})[A-Za-z0-9]{14}/', $text ) ) : null, array( 0, array( 'EXAMPLE-NOT-A-REAL-CODE' ), 0 ) );

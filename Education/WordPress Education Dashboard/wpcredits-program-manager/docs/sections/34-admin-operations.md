@@ -91,7 +91,7 @@ See [[Make a semester report]].
 | **Students waiting to graduate** | *Before* and a date means the site does not know the exact day |
 | **New interests** | What sponsors wrote in the last 30 days |
 | **Sponsor terms ending** | The next 60 days |
-| **Syncs and health** | [[Read Syncs and health]] |
+| **Scheduled tasks and health** | [[Read Scheduled tasks and health]] |
 
 A school whose name starts with TEST has the mark **Test** and is not counted. A test sponsor is counted.
 

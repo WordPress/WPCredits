@@ -298,7 +298,9 @@ final class WPCPM_Sponsors_Dashboard {
 	 * A view's address: the page's own, with `?wpcpm_view=` for any view but the Overview, and, when given, the
 	 * sponsor an Administrator is looking at, so moving between views keeps it. A member's page never reads that
 	 * argument (`WPCPM_Sponsor_Roster::resolve_sponsor()`), so a mail sent to a sponsor's people and its
-	 * Administrator alike may carry it.
+	 * Administrator alike may carry it. Each argument's name and value is encoded here, because `add_query_arg()`
+	 * puts new ones in as given. The returned address is not escaped: a caller uses `esc_url()` in markup and
+	 * `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $view   A `VIEW_*` key.
 	 * @param string $record The sponsor's key, for an Administrator's link, or '' for a member's own page.
@@ -314,16 +316,16 @@ final class WPCPM_Sponsors_Dashboard {
 		$args = array();
 
 		if ( self::VIEW_OVERVIEW !== $view && array_key_exists( (string) $view, self::VIEW_CARDS ) ) {
-			$args[ self::VIEW_ARG ] = sanitize_key( (string) $view );
+			$args[ rawurlencode( self::VIEW_ARG ) ] = rawurlencode( sanitize_key( (string) $view ) );
 		}
 
 		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
 
 		if ( '' !== $record && WPCPM_Sponsors_Index::is_key( $record ) ) {
-			$args[ WPCPM_Sponsor_Roster::ARG_VIEW ] = $record;
+			$args[ rawurlencode( WPCPM_Sponsor_Roster::ARG_VIEW ) ] = rawurlencode( $record );
 		}
 
-		return array() === $args ? $url : add_query_arg( $args, $url );
+		return array() === $args ? $url : (string) add_query_arg( $args, $url );
 	}
 
 	/**
@@ -345,6 +347,9 @@ final class WPCPM_Sponsors_Dashboard {
 	/**
 	 * A link to a card at the view that draws it (1.123.78): the mails, the wp-admin screens, the assistant's
 	 * answers and every card's way back after a press land there, and the dashboards' opener opens the card.
+	 * `$item` is an anchor id: only its letters, digits, hyphens and underscores are kept, and an item left with
+	 * none is the card's own anchor. The returned address is not escaped: a caller uses `esc_url()` in markup
+	 * and `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $card   The card's anchor key.
 	 * @param string $record The sponsor's key, for an Administrator's link, or ''.
@@ -358,7 +363,9 @@ final class WPCPM_Sponsors_Dashboard {
 			return '';
 		}
 
-		return $url . '#' . ( '' !== (string) $item ? (string) $item : 'wpcpm-sponsor-' . sanitize_key( (string) $card ) );
+		$item = is_scalar( $item ) ? (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', (string) $item ) : '';
+
+		return $url . '#' . ( '' !== $item ? $item : 'wpcpm-sponsor-' . sanitize_key( (string) $card ) );
 	}
 
 	/**
@@ -797,16 +804,24 @@ final class WPCPM_Sponsors_Dashboard {
 
 	/**
 	 * A link that keeps the sponsor an Administrator is looking at (1.123.79): the address with the sponsor's
-	 * key, so the page it opens draws that sponsor's frame. As it is when there is no sponsor to keep.
+	 * key, so the page it opens draws that sponsor's frame. As it is when there is no address, or no sponsor
+	 * key to keep: a value that is not a well-formed sponsor key (`WPCPM_Sponsors_Index::is_key()`) is never
+	 * added, and the argument name and value are encoded with `rawurlencode()`. The returned address is not
+	 * escaped: a caller uses `esc_url()` in markup and `wp_safe_redirect()` for a redirect.
 	 *
 	 * @param string $url    The address.
 	 * @param string $record Sponsor key, or ''.
 	 * @return string
 	 */
 	public static function keep_sponsor( $url, $record ) {
-		$url = (string) $url;
+		$url    = (string) $url;
+		$record = is_scalar( $record ) ? trim( (string) $record ) : '';
 
-		return '' !== (string) $record && '' !== $url ? add_query_arg( WPCPM_Sponsor_Roster::ARG_VIEW, (string) $record, $url ) : $url;
+		if ( '' === $url || ! WPCPM_Sponsors_Index::is_key( $record ) ) {
+			return $url;
+		}
+
+		return (string) add_query_arg( rawurlencode( WPCPM_Sponsor_Roster::ARG_VIEW ), rawurlencode( $record ), $url );
 	}
 
 	/**

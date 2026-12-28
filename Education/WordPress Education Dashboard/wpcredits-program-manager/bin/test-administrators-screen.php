@@ -1333,5 +1333,55 @@ ck( 'under the real switch the Administrators screen\'s Accounts tab is its off 
 	WPCPM_UI::surface(),
 ), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0, '' ) );
 
+// The Institutions check (words only). The screen's opening sentence says an Administrator can run every sync. Once the
+// site keeps both records, the students' and mentors' and the institutions', no run syncs with anything, and the
+// sentence says every scheduled task. The two records' doors, stood in as their two switches; both off until here.
+class WPCPM_People {
+	public static function on_site() {
+		return ! empty( $GLOBALS['people_on_site'] );
+	}
+}
+class WPCPM_Institutions_Index {
+	public static function on_site() {
+		return ! empty( $GLOBALS['institutions_on_site'] );
+	}
+}
+
+$run_ledes = array();
+$run_clear = array();
+
+foreach ( array( 'neither' => array( false, false ), 'people only' => array( true, false ), 'institutions only' => array( false, true ), 'both' => array( true, true ) ) as $run_state => $run_on ) {
+	list( $GLOBALS['people_on_site'], $GLOBALS['institutions_on_site'] ) = $run_on;
+
+	$run_words = '';
+
+	foreach ( array( array(), array( 'tab' => 'capabilities' ) ) as $run_tab ) {
+		$run_html   = (string) html_of( page_for( screen( $run_tab ) ) );
+		$run_words .= ' ' . html_entity_decode( strip_tags( $run_html ), ENT_QUOTES );
+
+		$run_ledes[ $run_state ][] = preg_match( '#<p class="wpcpm-lede">(.*?)</p>#s', $run_html, $run_found ) ? $run_found[1] : null;
+	}
+
+	// Both tabs of the screen, as a person reads them, searched for the word.
+	$run_clear[ $run_state ] = 0 === preg_match( '/sync/i', $run_words );
+}
+
+list( $GLOBALS['people_on_site'], $GLOBALS['institutions_on_site'] ) = array( false, false );
+
+$run_before = 'Administrators use the built-in WordPress Administrator role. They can read every access level and run every sync.';
+$run_after  = 'Administrators use the built-in WordPress Administrator role. They can read every access level and run every scheduled task.';
+
+ck( 'on both tabs the opening sentence says an Administrator can run every sync until the site keeps both records, and every scheduled task then',
+	$run_ledes,
+	array(
+		'neither'           => array( $run_before, $run_before ),
+		'people only'       => array( $run_before, $run_before ),
+		'institutions only' => array( $run_before, $run_before ),
+		'both'              => array( $run_after, $run_after ),
+	) );
+ck( 'and once the site keeps both records neither tab says sync; in each other state the sentence does',
+	$run_clear,
+	array( 'neither' => false, 'people only' => false, 'institutions only' => false, 'both' => true ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

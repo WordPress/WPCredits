@@ -1164,9 +1164,9 @@ final class WPCPM_Institution_Create {
 	private static function blame( $error ) {
 		$code = $error instanceof WP_Error ? (string) $error->get_error_code() : '';
 
-		// Refused before a socket was opened: no token, no base, no table, or a backoff window
-		// this client is honoring on Airtable's own instruction.
-		if ( in_array( $code, array( 'wpcpm_no_token', 'wpcpm_no_base', 'wpcpm_no_table', 'wpcpm_airtable_rate_limited' ), true ) ) {
+		// Refused before a socket was opened: the base closed, no token, no base, no table, or a
+		// backoff window this client is honoring on Airtable's own instruction.
+		if ( in_array( $code, array( 'wpcpm_airtable_closed', 'wpcpm_no_token', 'wpcpm_no_base', 'wpcpm_no_table', 'wpcpm_airtable_rate_limited' ), true ) ) {
 			return self::BLAME_UNSENT;
 		}
 
@@ -1221,6 +1221,9 @@ final class WPCPM_Institution_Create {
 	 * (`wpcpm_enrollment_made`, rebuilt by the views). The request for a mentor is raised all the same, by the
 	 * enrollment's key.
 	 *
+	 * The request keeps the list's number, so the Administrator Dashboard shows a list's requests as one row, closed
+	 * with one press (`WPCPM_Institution_Request::group_key()`).
+	 *
 	 * @param string $institution Institutions record ID.
 	 * @param array  $batch       The batch, for its values.
 	 * @param array  $row         The created row.
@@ -1230,7 +1233,7 @@ final class WPCPM_Institution_Create {
 	 */
 	private static function announce( $institution, array $batch, array $row, $record, $actor, $ground ) {
 		if ( self::on_site() ) {
-			WPCPM_Institution_Request::raise( WPCPM_Institution_Request::KIND_ADD, $institution, $record, $actor, $ground );
+			WPCPM_Institution_Request::raise( WPCPM_Institution_Request::KIND_ADD, $institution, $record, $actor, $ground, (int) $batch['id'] );
 
 			return;
 		}
@@ -1242,7 +1245,7 @@ final class WPCPM_Institution_Create {
 		// A `WP_Error` here is not a reason to undo anything: the student exists, and the one
 		// thing that can go wrong is a request already open for them, which is the state this
 		// would have been asking for anyway.
-		WPCPM_Institution_Request::raise( WPCPM_Institution_Request::KIND_ADD, $institution, $record, $actor, $ground );
+		WPCPM_Institution_Request::raise( WPCPM_Institution_Request::KIND_ADD, $institution, $record, $actor, $ground, (int) $batch['id'] );
 	}
 
 	/**

@@ -239,19 +239,20 @@ class WPCPM_CLI {
 		$settings  = WPCPM_Mentor_Checker::config();
 		$runner    = new WPCPM_Mentor_Checker_Runner( $settings );
 		$seen      = 0;
+		$site      = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site();
 		$connected = WPCPM_Mentor_Checker::is_configured();
-		$reads     = $connected && empty( $settings['skip_airtable'] );
+		$reads     = ! $site && $connected && empty( $settings['skip_airtable'] );
 		$how       = $promote ? sprintf( ' - will promote to "%s".', $settings['target_status'] ) : ' - report only.';
 
 		// The sources the run reads, said first: the site's applications always, Airtable's mentors while
-		// it is connected and nobody has stopped checking them.
+		// it holds the record, is connected and nobody has stopped checking them.
 		if ( $reads ) {
 			WP_CLI::log( sprintf( 'Checking the applications selected on this site and the Airtable mentors with status "%1$s" for "%2$s"%3$s', $settings['source_status'], $settings['course_title'], $how ) );
 		} else {
 			WP_CLI::log( sprintf( 'Checking the applications selected on this site for "%1$s"%2$s', $settings['course_title'], $how ) );
 		}
 
-		if ( ! $connected ) {
+		if ( ! $site && ! $connected ) {
 			WP_CLI::log( 'Airtable is not connected: only the applications selected on this site are checked.' );
 		}
 
@@ -1451,8 +1452,8 @@ class WPCPM_CLI {
 		}
 
 		// The switch of the institutions' record goes through the module's one way of changing it, as the settings
-		// screen's save does (`WPCPM_Institutions_Switch::change()`): off to on asks the guard, and a refusal is the
-		// guard's own sentence; a change empties the index changes owed first; back to Airtable with copies owed warns.
+		// screen's save does (`WPCPM_Institutions_Switch::change()`): off to on asks the guard and empties the index
+		// changes owed first, on to off is always refused, and a refusal is said in its own sentence.
 		if ( 'institutions_on_site' === $key ) {
 			$this->set_record_switch( (bool) $value, $was, $dry );
 
@@ -1500,8 +1501,8 @@ class WPCPM_CLI {
 
 	/**
 	 * `setting set institutions_on_site`: the change made through `WPCPM_Institutions_Switch::change()`, the value
-	 * already known to differ from the one stored. A refusal is the guard's sentence as the error, nothing stored; a dry
-	 * run asks the guard and says what would change; the warning at going back follows the success.
+	 * already known to differ from the one stored. A refusal is its sentence as the error, nothing stored; a dry
+	 * run asks and says what would change.
 	 *
 	 * @param bool   $to  The value typed.
 	 * @param string $was The stored value, as `setting_shown()` says it.
@@ -1536,10 +1537,6 @@ class WPCPM_CLI {
 		}
 
 		WP_CLI::success( sprintf( 'Changed %1$s from %2$s to %3$s.', 'institutions_on_site', $was, $this->setting_shown( 'institutions_on_site', (bool) $out['stored'] ) ) );
-
-		if ( '' !== $out['warning'] ) {
-			WP_CLI::warning( $out['warning'] );
-		}
 	}
 
 	/**
@@ -1661,6 +1658,12 @@ class WPCPM_CLI {
 	private function say_way_back_rest( array $back ) {
 		foreach ( $back['lines'] as $line ) {
 			WP_CLI::log( $line );
+		}
+
+		// The way back never asks for the connection, so that it can always be made. The sync it asks for next does:
+		// said here, and not left for that sync to refuse.
+		if ( ! WPCPM_Settings::is_connected() ) {
+			WP_CLI::warning( 'The connection to Airtable has no access token or no base ID, so no sync can start yet. Add them in Settings, on the Connection tab, before you run the students sync.' );
 		}
 
 		if ( $back['stopped'] instanceof WP_Error ) {
@@ -1816,7 +1819,11 @@ class WPCPM_CLI {
 			WP_CLI::error( sprintf( 'No mentor application has the reference %s.', $reference ) );
 		}
 
-		$row = WPCPM_Mentor_Airtable_Row::preview( $post, new WPCPM_Airtable() );
+		$row = WPCPM_Airtable::by_hand(
+			static function () use ( $post ) {
+				return WPCPM_Mentor_Airtable_Row::preview( $post, new WPCPM_Airtable() );
+			}
+		);
 
 		foreach ( $row['cells'] as $column => $value ) {
 			if ( is_bool( $value ) ) {
@@ -1855,7 +1862,11 @@ class WPCPM_CLI {
 		// naming the address to look for in the Mentors table.
 		WP_CLI::log( sprintf( 'Writing the check row for %s. If this stops before it ends, look for that address in the Mentors table and delete the row by hand.', $email ) );
 
-		$check  = WPCPM_Mentor_Airtable_Row::check_row( $email, new WPCPM_Airtable() );
+		$check  = WPCPM_Airtable::by_hand(
+			static function () use ( $email ) {
+				return WPCPM_Mentor_Airtable_Row::check_row( $email, new WPCPM_Airtable() );
+			}
+		);
 		$record = (string) $check['record'];
 
 		if ( '' === $record ) {

@@ -21,6 +21,8 @@
  *   same ticks.
  * - The notice after a delete says what went, what was refused and why, and when to try again,
  *   and a press refused as a whole says why nothing was deleted.
+ * - **While the finder is not listed, every press comes back to the Tools screen, which says what happened once**: the
+ *   finder has no page then, and its own address would answer with WordPress's permission error.
  * - The log holds no name and no address, and offers View copy behind a nonce keyed to the copy;
  *   a copy opens whole for a manager, and not at all once it is erased.
  * - **Every table scrolls sideways in a box a keyboard reaches** (1.122.36): a tab stop named by
@@ -275,11 +277,20 @@ require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-vault.php'
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-delete.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder-screen.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-duplicate-finder.php';
+// The Tools screen, which the finder's presses come back to while it has no page of its own.
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php';
 // The reader, the freeze and the UTC form the freeze's line writes its time in: the setting off and nothing frozen in
 // every block but the one about them.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
+
+/** The registry, holding the finder alone: what the Tools screen draws its cards and its notices from. */
+class WPCPM_Tools {
+	public static function all() { return array( 'duplicate-finder' => $GLOBALS['finder'] ); }
+	public static function listed() { return array_filter( self::all(), static function ( $tool ) { return $tool->listed(); } ); }
+	public static function get( $id ) { return 'duplicate-finder' === $id ? $GLOBALS['finder'] : null; }
+}
 
 $fails = 0;
 $total = 0;
@@ -377,6 +388,23 @@ function page( array $get = array(), array $post = array() ) {
 }
 
 /**
+ * The notices the Tools screen draws for the next request of the person who pressed: somebody of an id of their own who
+ * holds the same user meta, since a flash is remembered for its reader for the length of a request.
+ *
+ * @return string[] Each notice's whole markup.
+ */
+function tools_notices() {
+	$from             = $GLOBALS['uid'];
+	$GLOBALS['uid']   = 1000 + $from;
+	$GLOBALS['umeta'][ $GLOBALS['uid'] ] = isset( $GLOBALS['umeta'][ $from ] ) ? $GLOBALS['umeta'][ $from ] : array();
+
+	door( array( new WPCPM_Admin(), 'render_tools' ) );
+	preg_match_all( '#<div class="notice .*?</div>#s', $GLOBALS['html'], $found );
+
+	return $found[0];
+}
+
+/**
  * Whether the markup holds this text.
  *
  * @param string $html   Markup.
@@ -451,6 +479,7 @@ $GLOBALS['usermeta'] = array( array( 'user_id' => 9, 'meta_key' => 'wpcpm_studen
 $finder = new WPCPM_Duplicate_Finder();
 $ada    = WPCPM_Duplicate_Rules::key( 'ada@example.test' );
 $url    = 'https://example.test/wp-admin/admin.php?page=wpcpm-tool-duplicate-finder';
+$tools  = 'https://example.test/wp-admin/admin.php?page=wpcpm-tools';
 
 /* ---- the tool ------------------------------------------------------------ */
 
@@ -756,19 +785,22 @@ $out                                         = door( array( $finder, 'handle_del
 $_POST                                       = array();
 unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
 $html = page();
-ck( 'a Delete pressed in site mode, frozen or not, comes back to the screen, which says the retired sentence once and nothing else',
+ck( 'a Delete pressed in site mode, frozen or not, deletes nothing and comes back to the Tools screen, and the finder\'s own page would still say the retired sentence once and nothing else',
 	array( $out, $html, WPCPM_Duplicates_Scan::report()['counts']['addresses'] ),
-	array( 'redirect ' . $url, $site_list, 3 ) );
+	array( 'redirect ' . $tools, $site_list, 3 ) );
 
 $GLOBALS['uid'] = 35;
 $out            = door( array( $finder, 'handle_scan' ) );
 $scan_flash     = WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH );
-ck( 'Scan now pressed in site mode starts nothing, leaves the outcome retired and not an error, and comes back to the retired sentence',
-	array( $out, $scan_flash, WPCPM_Duplicates_Scan::is_running(), page() ), array( 'redirect ' . $url, array( 'status' => 'retired' ), false, $site_list ) );
+ck( 'Scan now pressed in site mode starts nothing, leaves the outcome retired and not an error, and comes back to the Tools screen',
+	array( $out, $scan_flash, WPCPM_Duplicates_Scan::is_running(), page() ), array( 'redirect ' . $tools, array( 'status' => 'retired' ), false, $site_list ) );
 
 ck( 'the Tools screen\'s line for the tool says it is retired, before it asks whether Airtable is connected',
 	array( $finder->status_line(), ( static function () { $GLOBALS['connected'] = false; $line = $GLOBALS['finder']->status_line(); $GLOBALS['connected'] = true; return $line; } )() ),
 	array( 'Retired.', 'Retired.' ) );
+ck( 'and prints it as a plain line, not as the warning of a tool that cannot run: in site mode a tool needs no connection',
+	array( $finder->is_ready(), ( static function () { $GLOBALS['connected'] = false; $ready = $GLOBALS['finder']->is_ready(); $GLOBALS['connected'] = true; return $ready; } )() ),
+	array( true, true ) );
 
 // The log of deletes and its copies stay readable under the retired sentence for their thirty days.
 $GLOBALS['uid']        = 37;
@@ -816,6 +848,177 @@ ck( 'a retired notice left from a press in site mode is not drawn once the setti
 	array( has( $html, 'is-dismissible' ), has( $html, $retired ), has( $html, '<h2>Scan</h2>' ), has( $html, 'id="settings"' ) ),
 	array( false, false, true, true ) );
 $GLOBALS['uid'] = 1;
+
+/* ---- a form left open from before the switch ------------------------------------------------ */
+
+echo "\n=== A form left open from before the switch comes back to the Tools screen ===\n";
+
+$retired_notice = '<div class="notice notice-warning is-dismissible"><p>' . esc_html( $retired ) . '</p></div>';
+$cancel_notice  = '<div class="notice notice-info is-dismissible"><p>Scan canceled. The last list stays.</p></div>';
+$running_state  = array( 'phase' => 'students', 'started' => 1, 'touched' => 1 );
+$presses        = array(
+	'Scan now'                                     => array( 'handle_scan', null, $retired_notice ),
+	'Scan now, a scan still going from before'     => array( 'handle_scan', $running_state, $retired_notice ),
+	'Cancel'                                       => array( 'handle_cancel', $running_state, $cancel_notice ),
+	'Delete'                                       => array( 'handle_delete', null, $retired_notice ),
+);
+$press_uid      = 40;
+$switch_was     = $GLOBALS['switch'];
+
+// Deleting switched off, so a Delete with the setting off is refused before Airtable is asked.
+$GLOBALS['switch'] = false;
+
+foreach ( $presses as $pressed => $press ) {
+	foreach ( array( 'on' => true, 'off' => false ) as $press_state => $press_on ) {
+		$GLOBALS['uid']     = ++$press_uid;
+		$GLOBALS['on_site'] = $press_on;
+		delete_option( WPCPM_Duplicates_Scan::OPT_STATE );
+
+		if ( null !== $press[1] ) {
+			update_option( WPCPM_Duplicates_Scan::OPT_STATE, $press[1] );
+		}
+
+		$_POST = array( 'wpcpm_students' => array( $ada ) );
+		$out   = door( array( $finder, $press[0] ) );
+		$_POST = array();
+		$left  = WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH );
+
+		if ( $press_on ) {
+			$said = array( tools_notices(), tools_notices() );
+			ck( $pressed . ', the setting on: back to the Tools screen, which says what happened once and not a second time',
+				array( $out, $said ),
+				array( 'redirect ' . $tools, array( array( $press[2] ), array() ) ) );
+		} else {
+			ck( $pressed . ', the setting off: back to the finder\'s own screen, and the Tools screen neither says it nor uses it up',
+				array( $out, tools_notices(), is_array( $left ), WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH ) === $left ),
+				array( 'redirect ' . $url, array(), true, true ) );
+		}
+	}
+}
+
+// The tick answers with JSON and redirects nowhere, in either state; in site mode it ends a scan still going.
+foreach ( array( 'on' => true, 'off' => false ) as $press_state => $press_on ) {
+	$GLOBALS['uid']     = ++$press_uid;
+	$GLOBALS['on_site'] = $press_on;
+	delete_option( WPCPM_Duplicates_Scan::OPT_STATE );
+
+	if ( $press_on ) {
+		update_option( WPCPM_Duplicates_Scan::OPT_STATE, $running_state );
+	}
+
+	$out = door( array( $finder, 'handle_tick' ) );
+	ck( 'the progress tick, the setting ' . $press_state . ': JSON and no redirect, no scan left going, and no message for the Tools screen',
+		array( is_array( $out ) && true === $out['success'], WPCPM_Duplicates_Scan::is_running(), WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH ) ),
+		array( true, false, '' ) );
+}
+
+// The finder's own address, which WordPress refuses while the menu holds no page there: `admin_page_access_denied` is
+// its last word before the refusal, for a page opened and for a form posted to it alike.
+$GLOBALS['on_site'] = true;
+$GLOBALS['hooks']   = array();
+$finder->boot();
+$on_denied = isset( $GLOBALS['hooks']['admin_page_access_denied'] ) ? $GLOBALS['hooks']['admin_page_access_denied'] : array();
+ck( 'boot listens on admin_page_access_denied, with the setting on', array( $finder->listed(), $on_denied ), array( false, array( array( $finder, 'handle_denied_page' ) ) ) );
+
+$GLOBALS['on_site'] = false;
+$GLOBALS['hooks']   = array();
+$finder->boot();
+ck( 'and with the setting off', array( $finder->listed(), isset( $GLOBALS['hooks']['admin_page_access_denied'] ) ? $GLOBALS['hooks']['admin_page_access_denied'] : array() ), array( true, array( array( $finder, 'handle_denied_page' ) ) ) );
+
+/**
+ * WordPress refusing an admin page: what the listeners on the action do with it, and what each leaves.
+ *
+ * WordPress names the page it was asked for in `$plugin_page` before it reads the menu (`wp-admin/admin.php`): the
+ * address's own word as `plugin_basename()` leaves it, which takes the slashes round it off and keeps everything
+ * else, capitals and signs too.
+ *
+ * @param bool        $on    Whether the site keeps the students' and mentors' record.
+ * @param string|null $slug  The page asked for, or null for an address that names none.
+ * @param array       $post  What the request posted.
+ * @param bool        $caps  Whether the person can manage the program.
+ * @param bool        $named Whether WordPress named the page: false stands for the action fired from somewhere else.
+ * @return array How it ended, and the finder's waiting message.
+ */
+function denied( $on, $slug, array $post = array(), $caps = true, $named = true ) {
+	global $press_uid, $on_denied;
+
+	$GLOBALS['uid']         = ++$press_uid;
+	$GLOBALS['on_site']     = $on;
+	$GLOBALS['caps']        = $caps;
+	$GLOBALS['plugin_page'] = null === $slug || ! $named ? null : trim( str_replace( '\\', '/', $slug ), '/' );
+	$_GET                   = null === $slug ? array() : array( 'page' => $slug );
+	$_POST                  = $post;
+
+	$out = door(
+		static function () use ( $on_denied ) {
+			foreach ( $on_denied as $listener ) {
+				call_user_func( $listener );
+			}
+		}
+	);
+
+	$_GET                   = array();
+	$_POST                  = array();
+	$GLOBALS['caps']        = true;
+	$GLOBALS['plugin_page'] = null;
+
+	return array( $out, WPCPM_Flash::peek( WPCPM_Duplicate_Finder::FLASH ) );
+}
+
+$finder_page  = 'wpcpm-tool-duplicate-finder';
+$denied_posts = array(
+	'opened (GET)'                            => array(),
+	'posted to by Review selection (POST)'    => array( 'wpcpm_review' => '1', 'wpcpm_students' => array( $ada ) ),
+	'posted to by the settings Save (POST)'   => array( WPCPM_Settings_Screen::SETTINGS_NONCE => 'x', 'wpcpm_tab' => 'tool:duplicate-finder', 'duplicate_delete_enabled' => '1' ),
+);
+
+foreach ( $denied_posts as $asked_how => $denied_post ) {
+	$before = $GLOBALS['opts'];
+	$ended  = denied( true, $finder_page, $denied_post );
+	$kept   = $GLOBALS['opts'] === $before;
+	ck( 'the finder\'s address ' . $asked_how . ', the setting on: a manager is sent to the Tools screen, which says the retired sentence once and not a second time, and nothing is saved',
+		array( $ended[0], $kept, tools_notices(), tools_notices() ),
+		array( 'redirect ' . $tools, true, array( $retired_notice ), array() ) );
+}
+
+ck( 'a person who cannot manage the program is not redirected from the finder\'s address, and no message is left', array( denied( true, $finder_page, array(), false ), denied( true, $finder_page, $denied_posts['posted to by Review selection (POST)'], false ) ), array( array( 'returned', '' ), array( 'returned', '' ) ) );
+ck( 'another page refused, or an address that names none, is not redirected, and no message is left', array( denied( true, 'wpcpm-tool-nope' ), denied( true, null ) ), array( array( 'returned', '' ), array( 'returned', '' ) ) );
+
+// The page is the one WordPress named, letter for letter. A name that only reads as the finder's once its capitals and
+// signs are taken out is another page, and keeps WordPress's own refusal.
+$denied_aliases = array();
+foreach ( array( 'WPCPM-tool-duplicate-finder', 'wpcpm-tool-duplicate-finder!', ' wpcpm-tool-duplicate-finder', 'wpcpm-tool-duplicate-finder ', 'wpcpm tool duplicate finder', 'wpcpm-tool-duplicate-finder%', 'wpcpm-tool-duplicate-finder/x', 'x/wpcpm-tool-duplicate-finder' ) as $denied_alias ) {
+	$denied_aliases[ $denied_alias ] = denied( true, $denied_alias, $denied_posts['posted to by Review selection (POST)'] );
+}
+ck( 'a page whose name differs from the finder\'s by a capital, a space, a sign or a folder is not redirected, and no message is left',
+	array_unique( $denied_aliases, SORT_REGULAR ),
+	array( 'WPCPM-tool-duplicate-finder' => array( 'returned', '' ) ) );
+
+// A slash round the name is not part of it to WordPress, which would open the finder's page for such an address while
+// the finder is listed. It is the finder's page here too.
+$denied_slashed = array();
+foreach ( array( 'wpcpm-tool-duplicate-finder/', '/wpcpm-tool-duplicate-finder', '\\wpcpm-tool-duplicate-finder\\' ) as $slashed ) {
+	$denied_slashed[ $slashed ] = denied( true, $slashed );
+	$denied_slashed[ $slashed ] = array( $denied_slashed[ $slashed ][0], tools_notices() );
+}
+ck( 'the finder\'s name with a slash round it is the finder\'s page to WordPress, and is sent to the Tools screen like it',
+	array_unique( $denied_slashed, SORT_REGULAR ),
+	array( 'wpcpm-tool-duplicate-finder/' => array( 'redirect ' . $tools, array( $retired_notice ) ) ) );
+ck( 'the finder\'s name in the address alone, with no page named by WordPress, is not redirected', denied( true, $finder_page, array(), true, false ), array( 'returned', '' ) );
+ck( 'with the setting off the finder\'s address is not redirected, opened or posted to, and no message is left', array( denied( false, $finder_page ), denied( false, $finder_page, $denied_posts['posted to by Review selection (POST)'] ) ), array( array( 'returned', '' ), array( 'returned', '' ) ) );
+
+// A delete the switch overtook says on the Tools screen what it says on the finder's own.
+$GLOBALS['uid']     = ++$press_uid;
+$GLOBALS['on_site'] = true;
+WPCPM_Flash::set( WPCPM_Duplicate_Finder::FLASH, array( 'status' => 'deleted', 'deleted' => array( 'students' => 1 ), 'until' => 1798423200 ) );
+ck( 'a delete that went through before the switch says what it deleted, in its own words',
+	tools_notices(),
+	array( '<div class="notice notice-success is-dismissible"><p>Deleted 1 row: Students 1, Students Reports 0, Feedback 0. A sealed copy of each is kept until 28 December 2026.</p></div>' ) );
+
+delete_option( WPCPM_Duplicates_Scan::OPT_STATE );
+$GLOBALS['switch']  = $switch_was;
+$GLOBALS['on_site'] = false;
+$GLOBALS['uid']     = 1;
 
 /* ---- the log and View copy ------------------------------------------------------------------ */
 
@@ -1017,6 +1220,61 @@ ck( 'site mode: a copy says it is for reading only, letter for letter, and names
 	array( true, false, true ) );
 ck( 'both site-mode drawings, pinned', array( md5( $dl_site_log ), md5( $dl_site_copy ) ), array( '67e8f89287b9a660cf24e08615e51fab', '842303219d3ef1c0d6021e0d07ce2f09' ) );
 ck( 'and with the setting off again both are today\'s', $dl_draw( false ), array( $dl_off_log, $dl_off_copy ) );
+
+echo "\n=== Out of the menu once the site keeps the record, the daily erase still running ===\n";
+
+// The Tools registry lists a tool in the menu, on the Tools screen and on the Overview only while the tool says it is
+// listed (bin/test-admin-menu.php holds the three), and boots every tool it holds, listed or not. So the finder, out of
+// sight, is still booted, and its boot still puts the daily erase of the sealed copies on its hook and on the clock:
+// a copy past its thirty days is erased by the hook as it is with the tool in the menu.
+$listed_by_state = array();
+$erase_by_state  = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $listed_state => $listed_on ) {
+	$GLOBALS['on_site'] = $listed_on;
+	$GLOBALS['hooks']   = array();
+	$GLOBALS['cron']    = array();
+
+	$listed_by_state[ $listed_state ] = method_exists( $finder, 'listed' ) ? $finder->listed() : 'no such method';
+
+	$finder->boot();
+
+	foreach ( $GLOBALS['hooks']['init'] as $on_init ) {
+		if ( array( 'WPCPM_Duplicate_Vault', 'schedule' ) === $on_init ) {
+			call_user_func( $on_init );
+		}
+	}
+
+	// A copy of a confirmed delete, thirty days old and a minute.
+	$old_copy = WPCPM_Duplicate_Vault::keep( 'students', record( 'old' . $listed_state, '2026-01-05T10:00:00.000Z', array( 'Email' => 'old@example.test', 'Full Name' => 'Old Example' ) ), 7, time() );
+	WPCPM_Duplicate_Vault::confirm( array( $old_copy ) );
+	update_post_meta( $old_copy, WPCPM_Duplicate_Vault::META_EXPIRES, time() - MINUTE_IN_SECONDS );
+	$sealed_before = '' !== get_post( $old_copy )->post_content;
+
+	foreach ( isset( $GLOBALS['hooks'][ WPCPM_Duplicate_Vault::CRON_PURGE ] ) ? $GLOBALS['hooks'][ WPCPM_Duplicate_Vault::CRON_PURGE ] : array() as $on_purge ) {
+		call_user_func( $on_purge );
+	}
+
+	$erase_by_state[ $listed_state ] = array(
+		isset( $GLOBALS['hooks'][ WPCPM_Duplicate_Vault::CRON_PURGE ] ) ? $GLOBALS['hooks'][ WPCPM_Duplicate_Vault::CRON_PURGE ] : array(),
+		false !== wp_next_scheduled( WPCPM_Duplicate_Vault::CRON_PURGE ),
+		$sealed_before,
+		get_post( $old_copy ) instanceof WP_Post ? get_post( $old_copy )->post_content : 'the post is gone',
+		get_post_meta( $old_copy, WPCPM_Duplicate_Vault::META_STATE ),
+	);
+
+	wp_delete_post( $old_copy, true );
+}
+
+$GLOBALS['on_site'] = false;
+$erased_whole       = array( array( array( 'WPCPM_Duplicate_Vault', 'purge' ) ), true, true, '', 'erased' );
+
+ck( 'the finder is listed until the site keeps the students\' and mentors\' record, and not then',
+	$listed_by_state,
+	array( 'off' => true, 'on' => false ) );
+ck( 'listed or not, its boot hooks the daily erase and puts it on the clock, and the hook erases the sealed cells of a copy past its thirty days and keeps its log entry',
+	$erase_by_state,
+	array( 'off' => $erased_whole, 'on' => $erased_whole ) );
 
 echo "\n=== Uninstall ===\n";
 

@@ -278,6 +278,18 @@ final class WPCPM_Administrators_Cards {
 	}
 
 	/**
+	 * Whether the site keeps both records, the students' and mentors' and the institutions'. The one run of an audience
+	 * left then, the institutions', reads the site's own list and syncs with nothing, so the cards that list the runs
+	 * call it the Institutions check and speak of scheduled tasks. While either record is elsewhere a sync still runs,
+	 * and every word here is the one it was.
+	 *
+	 * @return bool
+	 */
+	public static function site_keeps_all() {
+		return self::site_keeps_record() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site();
+	}
+
+	/**
 	 * The counts that need an Administrator today, one tile each, from the arrays the cards draw, in
 	 * the order of the cards they link to, so a list of them reads the page from the top. The
 	 * Administrator Dashboard draws no strip of them since Task 18b: wp-admin's Overview lists them
@@ -466,8 +478,11 @@ final class WPCPM_Administrators_Cards {
 			// The syncs that need a look, the count the Syncs and health card's row gives, so the
 			// strip's sentence that nothing is waiting never sits over a card that says one does.
 			'syncs'              => array(
-				/* translators: the tile prints how many syncs need a look above these words, the count the Syncs and health card's row gives, so the two read as one line, "2 Syncs need a look". */
-				'label' => _n( 'Sync needs a look', 'Syncs need a look', $look, 'wpcredits-program-manager' ),
+				'label' => self::site_keeps_all()
+					/* translators: the tile prints how many scheduled tasks need a look above these words, the count the Scheduled tasks and health card's row gives, so the two read as one line, "2 Scheduled tasks need a look". */
+					? _n( 'Scheduled task needs a look', 'Scheduled tasks need a look', $look, 'wpcredits-program-manager' )
+					/* translators: the tile prints how many syncs need a look above these words, the count the Syncs and health card's row gives, so the two read as one line, "2 Syncs need a look". */
+					: _n( 'Sync needs a look', 'Syncs need a look', $look, 'wpcredits-program-manager' ),
 				'n'     => $look,
 				'card'  => 'health',
 			),
@@ -2769,7 +2784,8 @@ final class WPCPM_Administrators_Cards {
 				'screen'   => admin_url( 'admin.php?page=wpcpm-mentors&tab=sync' ),
 			),
 			'institutions' => array(
-				'label'    => __( 'Institutions', 'wpcredits-program-manager' ),
+				// Named for what it does once it syncs with nothing (`site_keeps_all()`).
+				'label'    => self::site_keeps_all() ? __( 'Institutions check', 'wpcredits-program-manager' ) : __( 'Institutions', 'wpcredits-program-manager' ),
 				'progress' => WPCPM_Institutions_Sync::progress(),
 				'last'     => (int) WPCPM_Institutions_Sync::last_read(),
 				'next'     => (int) wp_next_scheduled( WPCPM_Institutions_Sync::CRON_DAILY ),
@@ -2788,8 +2804,9 @@ final class WPCPM_Administrators_Cards {
 		}
 
 		// The outcome figures' weekly read (1.122.24), last, behind the same guard, in the shape every
-		// row has: its name opens the Connection tab of Settings, where a failure is fixed, and its note
-		// says what the last attempt did when that was not to store (`WPCPM_Outcome_Figures::sync_row()`).
+		// row has: while Airtable keeps the record its name opens the Connection tab of Settings, where a
+		// failure is fixed, and afterwards it names no screen; its note says what the last attempt did
+		// when that was not to store (`WPCPM_Outcome_Figures::sync_row()`).
 		if ( class_exists( 'WPCPM_Outcome_Figures' ) ) {
 			$syncs['outcome_figures'] = WPCPM_Outcome_Figures::sync_row();
 		}
@@ -3503,6 +3520,10 @@ final class WPCPM_Administrators_Cards {
 	 * (`render_details_request()`), drawn as the chosen mockup A; the others keep the request class's
 	 * "Mark as handled" and "Decline".
 	 *
+	 * A school's add requests of one group, two or more (`WPCPM_Institution_Request::group_key()`: one list, or one
+	 * raiser and day), are one row (`render_request_group()`), where the oldest of them stands; a group of one is the
+	 * single row it was. The card's count is still the requests'.
+	 *
 	 * @param array $data `open`, `closed` (facts rows), `overdue`.
 	 */
 	public static function render_requests( array $data ) {
@@ -3530,7 +3551,13 @@ final class WPCPM_Administrators_Cards {
 			self::empty_line( __( 'No request is open.', 'wpcredits-program-manager' ) );
 		}
 
-		foreach ( $open as $facts ) {
+		foreach ( self::request_rows( $open ) as $facts ) {
+			if ( isset( $facts['group'] ) ) {
+				self::render_request_group( $facts['group'] );
+
+				continue;
+			}
+
 			if ( WPCPM_Institution_Request::KIND_DETAILS === (string) $facts['kind'] ) {
 				self::render_details_request( $facts );
 
@@ -3546,6 +3573,129 @@ final class WPCPM_Administrators_Cards {
 
 		self::render_screen_line( $screen );
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The card's rows, in the order of the open requests: each request's facts, but a school's add requests of one group,
+	 * two or more, as one row (`array( 'group' => <their facts, oldest first> )`), where the oldest of them stands.
+	 *
+	 * The card reads the oldest `WPCPM_Institution_Request::QUEUE_MAX` open requests. While it holds fewer, it holds every
+	 * open request, and a group is its requests on the card; once it holds that many, a list may go on past them, and the
+	 * request class is asked for the whole group. Without the request class's groups (an older copy of it), every
+	 * request is its own row, as before.
+	 *
+	 * @param array[] $open The open requests' facts, oldest first.
+	 * @return array[]
+	 */
+	private static function request_rows( array $open ) {
+		if ( ! is_callable( array( 'WPCPM_Institution_Request', 'group_key' ) ) ) {
+			return $open;
+		}
+
+		$keys  = array();
+		$where = array();
+
+		foreach ( $open as $i => $facts ) {
+			$key = WPCPM_Institution_Request::KIND_DETAILS === (string) $facts['kind'] ? '' : (string) WPCPM_Institution_Request::group_key( (int) $facts['id'] );
+
+			$keys[ $i ] = $key;
+
+			if ( '' !== $key ) {
+				$where[ $key ][] = $i;
+			}
+		}
+
+		$full = defined( 'WPCPM_Institution_Request::QUEUE_MAX' ) && count( $open ) >= (int) WPCPM_Institution_Request::QUEUE_MAX;
+		$rows = array();
+		$done = array();
+
+		foreach ( $open as $i => $facts ) {
+			$key = $keys[ $i ];
+
+			if ( '' === $key ) {
+				$rows[] = $facts;
+
+				continue;
+			}
+
+			if ( isset( $done[ $key ] ) ) {
+				continue;
+			}
+
+			$done[ $key ] = true;
+			$members      = array();
+
+			foreach ( $where[ $key ] as $j ) {
+				$members[ (int) $open[ $j ]['id'] ] = $open[ $j ];
+			}
+
+			// A full window may have cut the list: its members past the window are read for their facts.
+			if ( $full ) {
+				$drawn   = $members;
+				$members = array();
+
+				foreach ( (array) WPCPM_Institution_Request::group_members( (int) $facts['id'] ) as $id ) {
+					$one = isset( $drawn[ (int) $id ] ) ? $drawn[ (int) $id ] : WPCPM_Institution_Request::facts( (int) $id );
+
+					if ( ! empty( $one ) ) {
+						$members[ (int) $id ] = $one;
+					}
+				}
+			}
+
+			$rows[] = count( $members ) > 1 ? array( 'group' => array_values( $members ) ) : $facts;
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * A school's add requests of one group as one row (close an import at once, 18 Dec 2026): an inner fold (design 2.3)
+	 * whose head is their count, "N students to add", then the school, who imported them and the day, in the fold's
+	 * second line, with the red tag "Overdue" while one of them is; opened, the request class's Mark all as handled
+	 * (`WPCPM_Institution_Request::render_group_decide()`), then each request as today's single row, with its own
+	 * Mark as handled and Decline. Drawn open when the reader's last press on it left something to read there.
+	 *
+	 * @param array[] $members The group's requests' facts, oldest first.
+	 */
+	private static function render_request_group( array $members ) {
+		$first  = $members[0];
+		$count  = count( $members );
+		$name   = self::institution_name( $first['institution'] );
+		$raiser = '' !== (string) $first['actor_name'] ? (string) $first['actor_name'] : __( 'somebody whose account is gone', 'wpcredits-program-manager' );
+		$late   = false;
+
+		foreach ( $members as $facts ) {
+			$late = $late || ! empty( $facts['overdue'] );
+		}
+
+		$fold = WPCPM_UI::inner_open(
+			array(
+				'title'       => sprintf(
+					/* translators: %d: how many students a school's list asks to add. */
+					_n( '%d student to add', '%d students to add', $count, 'wpcredits-program-manager' ),
+					$count
+				),
+				'second_html' => sprintf(
+					/* translators: 1: the school's name, 2: who imported the students, 3: the day they were imported. */
+					esc_html__( '%1$s, imported by %2$s on %3$s', 'wpcredits-program-manager' ),
+					esc_html( $name ) . WPCPM_Test_Institutions::mark( $name, WPCPM_Test_Institutions::MARK_DASHBOARD ),
+					esc_html( $raiser ),
+					esc_html( WPCPM_Dates::day( (int) $first['at'] ) )
+				),
+				'tag'         => $late ? WPCPM_UI::tag( __( 'Overdue', 'wpcredits-program-manager' ), 'red' ) : '',
+				'open'        => (bool) WPCPM_Institution_Request::group_open( (int) $first['id'] ),
+			)
+		);
+
+		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open(); the second line is built escaped above.
+		WPCPM_Institution_Request::render_group_decide( array_map( 'intval', array_column( $members, 'id' ) ), WPCPM_Return::DASHBOARD );
+
+		foreach ( $members as $facts ) {
+			self::render_request_parts( $facts );
+		}
+
+		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_close().
 	}
 
 	/**
@@ -4636,16 +4786,18 @@ final class WPCPM_Administrators_Cards {
 	 * @param WP_User[] $locked Accounts the roster's refusal ceiling locked today.
 	 */
 	public static function render_health( array $health, array $locked ) {
-		$syncs = isset( $health['syncs'] ) ? (array) $health['syncs'] : array();
+		$syncs = self::syncs_in_sight( isset( $health['syncs'] ) ? (array) $health['syncs'] : array() );
 		$row   = self::health_row( $health );
+		// Once the site keeps both records the runs listed here sync with nothing (`site_keeps_all()`).
+		$tasks = self::site_keeps_all();
 
 		WPCPM_Dashboard_Card::open(
 			array_merge(
 				self::SHELL,
 				array(
 					'key'   => 'health',
-					'title' => __( 'Syncs and health', 'wpcredits-program-manager' ),
-					'help'  => WPCPM_Guide_Jobs::link( 'syncs', __( 'Syncs and health', 'wpcredits-program-manager' ) ),
+					'title' => $tasks ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' ),
+					'help'  => WPCPM_Guide_Jobs::link( 'syncs', $tasks ? __( 'Scheduled tasks and health', 'wpcredits-program-manager' ) : __( 'Syncs and health', 'wpcredits-program-manager' ) ),
 					'count' => $row['count'],
 					'open'  => false,
 					'state' => $row['state'],
@@ -4655,6 +4807,24 @@ final class WPCPM_Administrators_Cards {
 
 		self::render_health_parts( $syncs, $locked, $health );
 		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The syncs a table draws a row for: every one `health()` returns but those it marks `retired`, the students'
+	 * and the mentors' once the site keeps their record. Nobody can run either then, and each one's screen no longer
+	 * lists its Sync tab, so a row for it would have nothing to do. `health()` still returns both, for a reader that
+	 * lists every sync, and neither is ever counted (`sync_needs_look()`).
+	 *
+	 * @param array[] $syncs `health()`'s `syncs`.
+	 * @return array[] The same, keys kept, less the retired ones.
+	 */
+	public static function syncs_in_sight( array $syncs ) {
+		return array_filter(
+			$syncs,
+			static function ( $sync ) {
+				return ! is_array( $sync ) || empty( $sync['retired'] );
+			}
+		);
 	}
 
 	/**
@@ -4682,7 +4852,7 @@ final class WPCPM_Administrators_Cards {
 				'header' => $header,
 			);
 		};
-		$sync   = $column( 'sync', __( 'Sync', 'wpcredits-program-manager' ), 'text', 'row' );
+		$sync   = $column( 'sync', self::site_keeps_all() ? __( 'Task', 'wpcredits-program-manager' ) : __( 'Sync', 'wpcredits-program-manager' ), 'text', 'row' );
 		$state  = $column( 'state', __( 'State', 'wpcredits-program-manager' ), 'text' );
 		$last   = $column( 'last', __( 'Last run', 'wpcredits-program-manager' ), 'date' );
 		$next   = $column( 'next', __( 'Next run', 'wpcredits-program-manager' ), 'date' );
@@ -5203,6 +5373,8 @@ final class WPCPM_Administrators_Cards {
 			$state = '';
 		} elseif ( 0 === $look && '' !== $figures ) {
 			$state = self::figures_phrase( $figures, $auto );
+		} elseif ( self::site_keeps_all() ) {
+			$state = self::tasks_phrase( $count, (bool) $auto, '' !== $figures );
 		} elseif ( ! $auto ) {
 			if ( 0 === $count ) {
 				$state = __( 'Automatic sync is off', 'wpcredits-program-manager' );
@@ -5234,6 +5406,49 @@ final class WPCPM_Administrators_Cards {
 		return array(
 			'count' => $count,
 			'state' => $state,
+		);
+	}
+
+	/**
+	 * The row's phrase once the site keeps both records (`site_keeps_all()`), from the same count: the one run of an
+	 * audience left is the Institutions check, so the row counts scheduled tasks, says the automatic check is off where
+	 * it said Automatic sync is, and names the check where it spoke of every sync in use. As there, the outcome figures'
+	 * read beside a run's error makes the count one of tasks that need a look: a held read is no error.
+	 *
+	 * @param int  $count   How many need a look.
+	 * @param bool $auto    Whether the check runs by itself.
+	 * @param bool $figures Whether the outcome figures' read is one of them.
+	 * @return string
+	 */
+	private static function tasks_phrase( $count, $auto, $figures ) {
+		if ( ! $auto && ! $figures ) {
+			if ( 0 === $count ) {
+				return __( 'The automatic check is off', 'wpcredits-program-manager' );
+			}
+
+			return sprintf(
+				/* translators: %s: how many scheduled tasks left an error on their last run. */
+				_n( 'The automatic check is off; %s scheduled task reports an error', 'The automatic check is off; %s scheduled tasks report an error', $count, 'wpcredits-program-manager' ),
+				number_format_i18n( $count )
+			);
+		}
+
+		if ( ! $auto ) {
+			return sprintf(
+				/* translators: %s: how many scheduled tasks need a look while the automatic check is off: the Institutions check when its last run left an error, and the outcome figures' weekly read when it was held or failed or has stopped. */
+				_n( 'The automatic check is off; %s scheduled task needs a look', 'The automatic check is off; %s scheduled tasks need a look', $count, 'wpcredits-program-manager' ),
+				number_format_i18n( $count )
+			);
+		}
+
+		if ( 0 === $count ) {
+			return __( 'The Institutions check ran in the last six hours', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			/* translators: %s: how many scheduled tasks need a look: the Institutions check when it left an error or finished no run in the last six hours, and the outcome figures' weekly read when it was held or failed or has stopped. */
+			_n( '%s scheduled task needs a look', '%s scheduled tasks need a look', $count, 'wpcredits-program-manager' ),
+			number_format_i18n( $count )
 		);
 	}
 
@@ -5317,16 +5532,31 @@ final class WPCPM_Administrators_Cards {
 	 * @return string
 	 */
 	private static function figures_phrase( $why, $auto ) {
+		// Once the site keeps both records the switch governs the Institutions check alone (`tasks_phrase()`).
+		$check = ! $auto && self::site_keeps_all();
+
 		if ( 'held' === $why ) {
+			if ( $check ) {
+				return __( 'The automatic check is off; the outcome figures are held for a look', 'wpcredits-program-manager' );
+			}
+
 			return $auto
 				? __( 'The outcome figures are held for a look', 'wpcredits-program-manager' )
 				: __( 'Automatic sync is off; the outcome figures are held for a look', 'wpcredits-program-manager' );
 		}
 
 		if ( 'failed' === $why ) {
+			if ( $check ) {
+				return __( 'The automatic check is off; the outcome figures\' last read failed', 'wpcredits-program-manager' );
+			}
+
 			return $auto
 				? __( 'The outcome figures\' last read failed', 'wpcredits-program-manager' )
 				: __( 'Automatic sync is off; the outcome figures\' last read failed', 'wpcredits-program-manager' );
+		}
+
+		if ( $check ) {
+			return __( 'The automatic check is off; the outcome figures are no longer shown on the homepage', 'wpcredits-program-manager' );
 		}
 
 		return $auto

@@ -31,7 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 $wpcpm_placeholders = static function () {
 	return array(
 		'first_name'       => array(
-			'means'     => __( 'The student\'s first name, as the enrollment holds it. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
+			'means'     => __( 'The student\'s first name, as the enrollment holds it. Left out, with the greeting, when there is none. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
 			'example'   => 'Ada',
 			'body_only' => true,
 		),
@@ -75,7 +75,7 @@ $wpcpm_placeholders = static function () {
 			'example' => 'December 20, 2026',
 		),
 		'student_name'     => array(
-			'means'     => __( 'The student\'s name, as they typed it on the form. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
+			'means'     => __( 'The student\'s name, as they typed it on the form. Left out, with its sentence, when there is none. It goes in the body, never in the subject, which the mail log keeps.', 'wpcredits-program-manager' ),
 			'example'   => 'Student A',
 			'body_only' => true,
 		),
@@ -112,7 +112,8 @@ $wpcpm_body = static function ( array $paragraphs ) {
 	return implode( "\n\n", $paragraphs );
 };
 
-// The opening every email to the student has.
+// The opening every email to the student has. The name is optional in each, so the greeting goes with it when a record
+// has none, rather than greet nobody.
 $wpcpm_hi = sprintf(
 	/* translators: %s: the student's first name. */
 	__( 'Hi %s,', 'wpcredits-program-manager' ),
@@ -153,7 +154,7 @@ $wpcpm_welcome = array(
 	),
 	'placeholders' => $wpcpm_take(
 		array( 'first_name', 'track_name', 'course_link', 'report_card_link', 'mentor_name', 'mentor_email', 'private_links' ),
-		array( 'first_name', 'track_name', 'course_link', 'report_card_link' )
+		array( 'track_name', 'course_link', 'report_card_link' )
 	),
 );
 
@@ -197,7 +198,7 @@ return $wpcpm_welcomes + array(
 				__( 'If you think this is a mistake, or would like to join again later, reply to this email.', 'wpcredits-program-manager' ),
 			)
 		),
-		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'first_name', 'track_name' ) ),
+		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'track_name' ) ),
 	),
 	'enrollment-dropped-out'        => array(
 		'trigger'      => __( 'When an enrollment moves to Dropped out for any reason but a withdrawal: to the student, with the institution\'s contacts and the tutor in copy.', 'wpcredits-program-manager' ),
@@ -217,7 +218,7 @@ return $wpcpm_welcomes + array(
 				__( 'If you would like to come back, reply to this email.', 'wpcredits-program-manager' ),
 			)
 		),
-		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'first_name', 'track_name' ) ),
+		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'track_name' ) ),
 	),
 	'enrollment-withdrawn'          => array(
 		'trigger'      => __( 'When an enrollment moves to Dropped out with the reason Withdrew: to the student, with the institution\'s contacts and the tutor in copy.', 'wpcredits-program-manager' ),
@@ -237,7 +238,7 @@ return $wpcpm_welcomes + array(
 				__( 'If you change your mind, reply to this email.', 'wpcredits-program-manager' ),
 			)
 		),
-		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'first_name', 'track_name' ) ),
+		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'institution_name' ), array( 'track_name' ) ),
 	),
 	'enrollment-certificate'        => array(
 		'trigger'      => __( 'When an enrollment becomes Graduated on its day: to the student, with the mentor in copy.', 'wpcredits-program-manager' ),
@@ -267,7 +268,7 @@ return $wpcpm_welcomes + array(
 				),
 			)
 		),
-		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'graduation_date', 'report_card_link', 'mentor_name' ), array( 'first_name', 'track_name', 'graduation_date' ) ),
+		'placeholders' => $wpcpm_take( array( 'first_name', 'track_name', 'graduation_date', 'report_card_link', 'mentor_name' ), array( 'track_name', 'graduation_date' ) ),
 	),
 	'enrollment-registered'         => array(
 		'trigger'      => __( 'When a registration made on the site waits for a decision: to the Administrator of the institution\'s area, else to every Administrator.', 'wpcredits-program-manager' ),
@@ -296,6 +297,6 @@ return $wpcpm_welcomes + array(
 				),
 			)
 		),
-		'placeholders' => $wpcpm_take( array( 'student_name', 'institution_name', 'track_name', 'queue_link' ), array( 'student_name', 'queue_link' ) ),
+		'placeholders' => $wpcpm_take( array( 'student_name', 'institution_name', 'track_name', 'queue_link' ), array( 'queue_link' ) ),
 	),
 );

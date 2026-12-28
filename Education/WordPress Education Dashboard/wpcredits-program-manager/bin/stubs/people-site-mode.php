@@ -1,7 +1,7 @@
 <?php
 /**
  * Site mode: registered screens, handlers, scheduled jobs and commands with a recording transport.
- * Only the Institutions copy may send its table's writes.
+ * Nothing may send Airtable a request.
  *
  * Run: php bin/test-people-site-mode.php
  */
@@ -104,7 +104,6 @@ function add_submenu_page( $parent, $title, $label, $cap, $slug, $callback = '' 
 
 class WPCPM_Site_Request extends RuntimeException {}
 $GLOBALS['site_requests'] = array();
-$GLOBALS['copy_requests'] = array();
 $GLOBALS['site_http'] = array();
 
 // Every client, including one made inside a handler, reaches this transport. Nothing reaches the network.
@@ -123,17 +122,6 @@ function wp_remote_request( $url, $args = array() ) {
 	$request = array( $args['method'] ?? 'GET', $url, $from );
 	$GLOBALS['site_requests'][] = $request;
 	$GLOBALS['site_http'][] = array( 'url' => $url, 'args' => $args );
-	$copy = false;
-	foreach ( $trace as $frame ) {
-		if ( 'WPCPM_Institution_Copy' === ( $frame['class'] ?? '' ) ) { $copy = true; }
-	}
-	$settings = WPCPM_Settings::get();
-	$copy_url = 'https://api.airtable.com/v0/' . rawurlencode( $settings['base_id'] ) . '/' . rawurlencode( $settings['institutions_table'] );
-	if ( $copy && $url === $copy_url && in_array( $request[0], array( 'POST', 'PATCH' ), true ) ) {
-		$GLOBALS['copy_requests'][] = $request;
-		$body = json_decode( $args['body'] ?? '{}', true );
-		return array( 'response' => array( 'code' => 200 ), 'headers' => array(), 'body' => json_encode( array( 'records' => $body['records'] ?? array() ) ) );
-	}
 	if ( ! empty( $GLOBALS['connection_pin'] ) ) {
 		$fixture_tables = array();
 		foreach ( array( 'Mentors', 'Students Reports', 'Students', 'Institutions', 'Contribution areas', 'Tutors', 'Feedback', 'Countries' ) as $number => $table_name ) {

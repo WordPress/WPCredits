@@ -14,7 +14,8 @@
  * - **The definitions stay in one place:** the record is read into Airtable's shape and `compute()` counts it, so a
  *   graduate with no name, a padded answer, a form kept by an enrollment that is not a graduate and an erased name
  *   count as the dashboard counts them.
- * - **A scheduled run** still waits for the dashboard's Monday build, as built.
+ * - **A scheduled run** reads the record at once in site mode, whenever the dashboard was last built and whether or not
+ *   its page answers, and asks it nothing; with the setting off it still waits for the dashboard's Monday build.
  * - **`field_names()` and `sync_row()`:** in site mode no field is asked of Airtable, the label says the site's
  *   record is counted, and "Not connected." is never said.
  * - **Off, and frozen:** with the setting off the two Airtable reads are made as they were, no enrollment is queried,
@@ -1000,7 +1001,7 @@ $run = WPCPM_Outcome_Figures::refresh( array( 'dry_run' => true ) );
 ck( 'a dry run counts from the record and stores nothing', array( $run['result'], $run['figures'], array_key_exists( WPCPM_Outcome_Figures::OPTION, $GLOBALS['opts'] ) ), array( 'dry_run', $record_figures, false ) );
 ck( 'and asks Airtable nothing', $GLOBALS['sent'], array() );
 
-echo "\n=== Site mode, the weekly run: the wait for the dashboard's build stays ===\n";
+echo "\n=== Site mode, the weekly run: no wait for the dashboard's build ===\n";
 
 begin( true, false );
 $GLOBALS['now']                                    = 1797231600; // 07:00.
@@ -1009,8 +1010,7 @@ $GLOBALS['opts'][ WPCPM_Outcome_Figures::OPTION ] = stored_set( 1797231600 - 7 *
 $run = WPCPM_Outcome_Figures::refresh( array( 'wait' => true ) );
 
 ck( 'the weekly run stores', $run['result'], 'stored' );
-ck( 'the dashboard\'s page was read once', count( $GLOBALS['visits'] ), 1 );
-ck( 'and it was the dashboard\'s address', $GLOBALS['visits'][0][0], WPCPM_Outcome_Figures::DASHBOARD_URL );
+ck( 'the dashboard\'s page was not read', $GLOBALS['visits'], array() );
 ck( 'Airtable was asked nothing', $GLOBALS['sent'], array() );
 ck( 'the set is stored, read at 07:00', $GLOBALS['opts'][ WPCPM_Outcome_Figures::OPTION ]['read'], 1797231600 );
 
@@ -1020,8 +1020,15 @@ $GLOBALS['page']                                   = dashboard( '2026-12-07' );
 $GLOBALS['opts'][ WPCPM_Outcome_Figures::OPTION ] = stored_set( 1797231600 - 7 * 86400, array( 60, 3, 5, 75, 3, 4, 50, 1, 2 ) );
 $run                                               = WPCPM_Outcome_Figures::refresh( array( 'wait' => true ) );
 
-ck( 'a dashboard last built the Monday before still makes the weekly run wait', array( $run['result'], $run['reason'] ), array( 'waiting', 'dashboard' ) );
-ck( 'and the record was not read while it waited', $GLOBALS['queries'], array() );
+ck( 'a dashboard last built the Monday before makes the weekly run wait for nothing: it stores, with one query of the record', array( $run['result'], $run['reason'], count( $GLOBALS['queries'] ), $GLOBALS['visits'] ), array( 'stored', '', 1, array() ) );
+
+begin( false, true );
+$GLOBALS['now']                                    = 1797231600;
+$GLOBALS['page']                                   = dashboard( '2026-12-07' );
+$GLOBALS['opts'][ WPCPM_Outcome_Figures::OPTION ] = stored_set( 1797231600 - 7 * 86400, array( 60, 3, 5, 75, 3, 4, 50, 1, 2 ) );
+$run                                               = WPCPM_Outcome_Figures::refresh( array( 'wait' => true ) );
+
+ck( 'with the setting off the same Monday makes it wait, the dashboard\'s page read once and Airtable asked nothing', array( $run['result'], $run['reason'], array_column( $GLOBALS['visits'], 0 ), $GLOBALS['sent'] ), array( 'waiting', 'dashboard', array( WPCPM_Outcome_Figures::DASHBOARD_URL ), array() ) );
 
 echo "\n=== Site mode: field_names() and sync_row() ===\n";
 
@@ -1040,7 +1047,7 @@ $row = WPCPM_Outcome_Figures::sync_row();
 ck( 'with the lock held the row says a run is under way', $row['progress']['running'], true );
 ck( 'and its label says the site\'s record is counted', $row['progress']['label'], 'Counting the site\'s record' );
 ck( 'with no token the note is empty: nothing is unconnected', array( $row['note'], $row['progress']['error'] ), array( '', '' ) );
-ck( 'the row keeps its name and its screen', array( $row['label'], $row['screen'] ), array( 'Outcome figures', WPCPM_Settings_Screen::settings_url( 'connection' ) ) );
+ck( 'the row keeps its name, and names no screen: the Connection tab holds nothing for a count of the site\'s own record', array( $row['label'], $row['screen'] ), array( 'Outcome figures', '' ) );
 
 begin( true, false );
 $GLOBALS['opts'][ WPCPM_Outcome_Figures::OPTION ] = stored_set( 1797235200 - 3600, array( 60, 3, 5, 75, 3, 4, 50, 1, 2 ) );
@@ -1093,6 +1100,7 @@ function off_answers() {
 	begin( false, true );
 	$GLOBALS['opts'][ WPCPM_Outcome_Figures::LOCK_OPTION ] = $GLOBALS['now'];
 	$taken['row_label']                                    = WPCPM_Outcome_Figures::sync_row()['progress']['label'];
+	$taken['row_screen']                                   = WPCPM_Outcome_Figures::sync_row()['screen'];
 
 	return $taken;
 }
@@ -1113,6 +1121,7 @@ ck( 'with no token the run answers not_connected', array( $off['no_token']['resu
 ck( 'and asks nothing and queries nothing', array( $off['no_token_sent'], $off['no_token_types'] ), array( array(), array() ) );
 ck( 'its row says "Reading Airtable" and "Not connected."', array( $off['no_token_row']['progress']['label'], $off['no_token_row']['note'] ), array( 'Reading Airtable', 'Not connected.' ) );
 ck( 'with the lock held its label is still "Reading Airtable"', $off['row_label'], 'Reading Airtable' );
+ck( 'and its name still opens the Connection tab of Settings, where a failure of that read is fixed', $off['row_screen'], WPCPM_Settings_Screen::settings_url( 'connection' ) );
 ck( 'field_names() asks the base\'s schema as it did', array( $off['field_names_error'], $off['meta_asked'] ), array( true, 1 ) );
 
 echo "\n=== Frozen: the setting off, the freeze's option stood in ===\n";

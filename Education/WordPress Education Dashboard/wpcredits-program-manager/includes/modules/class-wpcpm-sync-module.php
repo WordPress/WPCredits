@@ -297,6 +297,21 @@ abstract class WPCPM_Sync_Module extends WPCPM_Module {
 	}
 
 	/**
+	 * Print the notice for the outcome the last press flashed, as every module does, with one outcome more once the
+	 * site keeps the students' and mentors' record: `people-site`. The Sync tab that printed it is out of sight then
+	 * (`tabs()`), so a press it refused comes back to the tab the screen opens on, and that tab says why nothing ran.
+	 *
+	 * @param array $messages Status => notice type and sentence.
+	 */
+	protected function render_notice_from( array $messages ) {
+		if ( $this->people_site() ) {
+			$messages['people-site'] = self::sync_messages()['people-site'];
+		}
+
+		parent::render_notice_from( $messages );
+	}
+
+	/**
 	 * The outcomes every sync screen can flash, in one wording: the three every sync has, `running`
 	 * and `finished` (1.123.58), and Run anyway's two (1.123.58), which only a screen whose sync the
 	 * count check can stop flashes. `finished` carries its two counts on the flash, and is worded

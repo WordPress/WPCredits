@@ -16,7 +16,7 @@
  * - **Confirmed** is refused unless the school is at it, and nothing is saved.
  * - **Review Focus 1:** a move out of the active stages saves nothing until it is confirmed (the sentence names the
  *   accounts it takes the access of, or says the page locks), keeps what was typed, and once confirmed saves the stage,
- *   closes the gate (option deleted, members detached as the sync's revoke does) and copies `Current Stage`; the move
+ *   closes the gate (option deleted, members detached as the sync's revoke does); the move
  *   back opens the gate again from the site's own record, the Drive link included, and the members' gated actions are
  *   allowed again.
  * - **The locks:** the save takes the school's lock and its agreement lock, the one acceptance and recording on file
@@ -25,7 +25,6 @@
  * - **Revisit Later** proposes the follow-up 90 days ahead when the date was left as drawn; a date typed wins.
  * - **Rows:** one `talks_stage`, one `talks_saved` ("The talks were updated: ..."), one `assignment_changed` with its
  *   email; an unchanged save writes nothing and says "Nothing was changed."
- * - **The copy:** exactly the changed copy columns, in one send.
  * - **A lead:** its fields through the leads' update, a stage through promote, which lands on the new school's card;
  *   each refusal in the method's own sentence, over the form, the typing kept; Close this lead and Reopen this lead.
  * - **Notes:** one note, signed and dated, and no history row; an empty one refused; a second press within a minute
@@ -33,7 +32,7 @@
  * - **Layout:** the cases the harness draws (`wpcpm_layout_keep()`, surface `institution` by the file name).
  *
  * The real talks, leads, notes, record, index, agreement, assignment, audit, policy, sync, roles and the parts run here.
- * Stood in for at their contracts: the members, the copy, the mail, the countries, the two dashboards' addresses, the
+ * Stood in for at their contracts: the members, the mail, the countries, the two dashboards' addresses, the
  * flash (without its once-per-request memory) and the lock (`held`).
  *
  * Run from the plugin root:  php bin/test-institution-talks-card.php
@@ -57,7 +56,6 @@ $GLOBALS['opts']    = array();
 $GLOBALS['umeta']   = array();
 $GLOBALS['next']    = 100;
 $GLOBALS['mails']   = array();
-$GLOBALS['sent']    = array();
 $GLOBALS['held']    = array();
 $GLOBALS['users']   = array();
 $GLOBALS['manage']  = array( 7, 11, 12 );
@@ -301,17 +299,9 @@ class WPCPM_Countries {
 	public static function options() { return array( JP => '日本', PL => 'Polska', RO => 'România' ); }
 	public static function name_of( $id ) { return self::options()[ (string) $id ] ?? ''; }
 }
-/** The copy, recorded: every send, and the moment a check plants in it (inside the save's locks). */
-class WPCPM_Institution_Copy {
-	const COLUMNS = array( 'name' => 'Name', 'stage' => 'Current Stage', 'country' => 'Country', 'city' => 'City', 'website' => 'Website', 'contact_person' => 'Contact Person', 'contact_email' => 'Contact Email', 'confirmed_on' => 'Confirmed on', 'next_step' => 'Next Step', 'follow_up' => 'Follow-Up Date', 'last_contact' => 'Last Contact Date', 'estimated_students' => 'Estimated number of students who may be interested', 'help_desk' => 'FreeScout' );
-	public static function send( $record, array $keys ) {
-		if ( isset( $GLOBALS['during_send'] ) && is_callable( $GLOBALS['during_send'] ) ) { call_user_func( $GLOBALS['during_send'], $record ); }
-		$GLOBALS['sent'][] = array( $record, $keys );
-		return true;
-	}
-	public static function create( array $row ) { $GLOBALS['created'][] = $row; return $GLOBALS['answer'] ?? 'recNEW00000000001'; }
-	// Each mark noted, and beside it the locks held as it was made (the outside review, O5).
-	public static function mark( $record, array $keys ) { $GLOBALS['marked'][] = array( $record, $keys ); $GLOBALS['marked_holding'][] = array_keys( array_filter( (array) ( $GLOBALS['holding'] ?? array() ) ) ); $GLOBALS['marked_agreement_lock'][] = array_key_exists( WPCPM_Institution_Agreement::lock_name( $record ), $GLOBALS['opts'] ); return true; }
+/** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
+class WPCPM_People_Keys {
+	public static function mint_institution() { $GLOBALS['created'][] = 'made'; return (string) ( $GLOBALS['answer'] ?? 'recNEW00000000001' ); }
 }
 /** The lock, by name: one a check holds (`held`) is refused; every one taken is noted. */
 class WPCPM_Lock {
@@ -442,14 +432,12 @@ function fresh() {
 	$GLOBALS['pmeta']        = array();
 	$GLOBALS['umeta']        = array();
 	$GLOBALS['mails']        = array();
-	$GLOBALS['sent']         = array();
-	$GLOBALS['held']         = array();
+		$GLOBALS['held']         = array();
 	$GLOBALS['taken']        = array();
 	$GLOBALS['detach']       = array();
 	$GLOBALS['former']       = array();
 	$GLOBALS['nonces']       = array();
 	$GLOBALS['created']      = array();
-	$GLOBALS['during_send']  = null;
 	$GLOBALS['during_mail']  = null;
 	$GLOBALS['meta_fails']   = '';
 	$GLOBALS['post_cache']   = false;
@@ -486,8 +474,7 @@ function fresh() {
 	update_post_meta( $agreement, WPCPM_Institution_Agreement::META_DECIDED_AT, '2026-10-01' );
 	WPCPM_Institution_Record::set( S, array( WPCPM_Institution_Agreement::RECORD_DOCUMENT => 'https://drive.google.com/file/d/TALKSDOC001/view', 'next_step' => 'Send the brochure', 'follow_up' => '2026-11-01', 'estimated_students' => '40', 'assigned' => 11 ) );
 	WPCPM_Institution_Agreement::rebuild( S, WPCPM_Institutions_Index::rebuild_block( WPCPM_Institutions_Index::row( S ), WPCPM_Institution_Agreement::record_document( S ) ) );
-	$GLOBALS['sent']  = array();
-	$GLOBALS['taken'] = array();
+		$GLOBALS['taken'] = array();
 }
 
 /** The card, drawn for one reader, on the parts. */
@@ -578,7 +565,7 @@ $before = array( $GLOBALS['opts'], $GLOBALS['posts'], $GLOBALS['pmeta'] );
 $note   = array( 'action' => 'wpcpm_talks_note', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_note_' . S, 'note' => 'A member wrote this' );
 $close  = array( 'action' => 'wpcpm_talks_close', 'key' => 'lead-5', 'wpcpm_talks_lead_nonce' => 'nonce-wpcpm_talks_close_lead-5' );
 ck( 'a member\'s hand-made post with a valid nonce to each action answers 403', array( post_as( 40, 'handle_save', array_merge( $drawn, array( 'stage' => 'SPAM', 'leave' => '1' ) ) ), post_as( 40, 'handle_note', $note ), post_as( 40, 'handle_close', $close ), post_as( 40, 'handle_reopen', array_merge( $close, array( 'wpcpm_talks_lead_nonce' => 'nonce-wpcpm_talks_reopen_lead-5' ) ) ) ), array( $refusal, $refusal, $refusal, $refusal ) );
-ck( 'and nothing was written', array( $GLOBALS['opts'], $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['sent'], $GLOBALS['detach'] ), array_merge( $before, array( array(), array() ) ) );
+ck( 'and nothing was written', array( $GLOBALS['opts'], $GLOBALS['posts'], $GLOBALS['pmeta'], $GLOBALS['remote'], $GLOBALS['detach'] ), array_merge( $before, array( array(), array() ) ) );
 $GLOBALS['on_site'] = false;
 ck( 'outside site mode an Administrator\'s post is refused alike, nothing written', array( post_as( 7, 'handle_save', array_merge( $drawn, array( 'next_step' => 'Call' ) ) ), post_as( 7, 'handle_note', $note ), $GLOBALS['posts'] === $before[1] ), array( $refusal, $refusal, true ) );
 $GLOBALS['on_site'] = true;
@@ -631,7 +618,7 @@ echo "\n=== The stages follow the agreement (L2) ===\n";
 
 fresh();
 $before = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
-ck( 'Confirmed asked for a school not settled is refused under its box, nothing saved', array( save_as( 7, array( 'stage' => 'Confirmed', 'next_step' => 'Celebrate' ), LONG ), flash_of( 7 )['problems']['stage'] ?? null, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before, $GLOBALS['sent'] ), array( back( LONG ), 'Confirmed is set when the Collaboration Agreement is accepted or recorded as on file.', true, array() ) );
+ck( 'Confirmed asked for a school not settled is refused under its box, nothing saved', array( save_as( 7, array( 'stage' => 'Confirmed', 'next_step' => 'Celebrate' ), LONG ), flash_of( 7 )['problems']['stage'] ?? null, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before, $GLOBALS['remote'] ), array( back( LONG ), 'Confirmed is set when the Collaboration Agreement is accepted or recorded as on file.', true, array() ) );
 $refused = draw( 7, LONG );
 ck( 'the redraw says so as the form\'s first block, its sentence a link to the box (U6), the box tied, the typing kept, and the box shows the school\'s stage, not one it does not offer (U1)', array( has( $refused, '<a href="#wpcpm-talks-stage">Nothing was saved. Correct what is marked below and save again.</a>' ), has( $refused, 'id="wpcpm-talks-stage-problem"' ), as_drawn( $refused )['next_step'] ?? null, as_drawn( $refused )['stage'] ?? null ), array( true, true, 'Celebrate', 'Info Sent' ) );
 ck( 'Student asked for a school not settled: the same sentence', array( save_as( 7, array( 'stage' => 'Student' ), LONG ), flash_of( 7 )['problems']['stage'] ?? null ), array( back( LONG ), 'Confirmed is set when the Collaboration Agreement is accepted or recorded as on file.' ) );
@@ -656,41 +643,6 @@ $GLOBALS['held'][ WPCPM_Institutions_Index::OPT_LOCK ] = true;
 ck( 'a save while the change cannot be paid answers busy and writes nothing', array( save_as( 7, array( 'stage' => 'Confirmed' ), LONG ), flash_of( 7 )['status'] ?? null, stage_of( LONG ), WPCPM_Institution_Agreement::owes_index( LONG ) ), array( back( LONG ), 'busy', 'Info Sent', true ) );
 $GLOBALS['held'] = array();
 ck( 'a save pays it first, then follows it: Confirmed saves', array( save_as( 7, array( 'stage' => 'Confirmed' ), LONG ), stage_of( LONG ), WPCPM_Institution_Agreement::owes_index( LONG ), WPCPM_Institutions_Index::row( LONG )['agreement']['status'] ), array( back( LONG ), 'Confirmed', false, 'Accepted' ) );
-// Fix wave, D2: an owed acceptance that moves the stage, paid by the save, leaves no request inside the save's locks.
-fresh();
-$GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] = array( LONG => array( 'block' => array( 'status' => 'Accepted', 'kind' => 'Template', 'accepted_on' => '2026-11-18' ), 'confirm' => '2026-11-18', 'ground' => 'manager', 'actor' => 7 ) );
-$GLOBALS['at_sends']    = array();
-$GLOBALS['school_free'] = array();
-$GLOBALS['holding']     = array();
-$GLOBALS['marked']      = array();
-$GLOBALS['during_send'] = static function ( $record ) {
-	$free = WPCPM_Institution_Agreement::take_lock( $record );
-	if ( $free ) {
-		WPCPM_Institution_Agreement::release_lock( $record );
-	}
-	$GLOBALS['at_sends'][] = $free;
-	// And the Talks save's own school lock is let go too.
-	$GLOBALS['school_free'][] = empty( $GLOBALS['holding'][ WPCPM_Institution_Request::school_lock_name( $record ) ] );
-};
-$paid_save              = save_as( 7, array( 'stage' => 'Confirmed', 'next_step' => 'Book the signing' ), LONG );
-$GLOBALS['during_send'] = null;
-ck( 'D2: a save that pays an owed move to Confirmed marks the stage for the copy, and every send leaves after both locks are let go', array( $paid_save, stage_of( LONG ), $GLOBALS['marked'] ?? array(), $GLOBALS['at_sends'], array_map( static function ( $sent ) { return $sent[0]; }, $GLOBALS['sent'] ) ), array( back( LONG ), 'Confirmed', array( array( LONG, array( 'stage', 'confirmed_on' ) ), array( LONG, array( 'next_step' ) ) ), array( true ), array( LONG ) ) );
-ck( 'D2: and the school\'s own lock, the Talks save\'s, is free when the send leaves', $GLOBALS['school_free'], array( true ) );
-
-// The outside review, O5: the copy's mark is written inside the locks, right after the local write, so a request that
-// dies before its send() leaves the keys owed for the hourly retry.
-fresh();
-$GLOBALS['marked']         = array();
-$GLOBALS['marked_holding'] = array();
-$GLOBALS['marked_agreement_lock'] = array();
-$GLOBALS['during_send']    = static function ( $record ) {
-	throw new Exception( 'died before the send' );
-};
-$o5_died                   = save_as( 7, array( 'next_step' => 'Marked before the send' ) );
-$GLOBALS['during_send']    = null;
-ck( 'o5_talks_marked_in_locks: a save whose send() dies leaves its keys marked, the mark made while the school\'s lock and its agreement lock were held, the change saved',
-	array( $o5_died, $GLOBALS['marked'], array_values( array_intersect( array( WPCPM_Institution_Request::school_lock_name( S ) ), $GLOBALS['marked_holding'][0] ?? array() ) ), $GLOBALS['marked_agreement_lock'], WPCPM_Institution_Talks::facts( S )['next_step'] ),
-	array( 'died before the send', array( array( S, array( 'next_step' ) ) ), array( WPCPM_Institution_Request::school_lock_name( S ) ), array( true ), 'Marked before the send' ) );
 fresh();
 owe_accepted( LONG );
 ck( 'and an earlier stage is refused for it in the settled sentence', array( save_as( 7, array( 'stage' => 'Under Review' ), LONG ), flash_of( 7 )['problems']['stage'] ?? null, stage_of( LONG ) ), array( back( LONG ), 'This institution\'s Collaboration Agreement is settled, so its talks are at Confirmed or Student.', 'Info Sent' ) );
@@ -710,14 +662,8 @@ ck( 'the answer confirms that stage alone: SPAM posted with it asks again, nothi
 draw( 7 );
 save_as( 7, array( 'stage' => 'Not Moving Forward', 'next_step' => 'Ask once more in spring' ) );
 $asked = draw( 7 );
-$GLOBALS['during_send'] = static function ( $record ) {
-	$GLOBALS['at_send'] = WPCPM_Institution_Agreement::take_lock( $record );
-	WPCPM_Institution_Agreement::release_lock( $record );
-};
 ck( 'saved again with the question answered: the stage is saved', array( post_as( 7, 'handle_save', as_drawn( $asked ) ), stage_of( S ) ), array( back(), 'Not Moving Forward' ) );
-$GLOBALS['during_send'] = null;
 ck( 'close_gate() deleted the option and detached both, revoked, by the Administrator', array( array_key_exists( WPCPM_Institution_Agreement::option_name( S ), $GLOBALS['opts'] ), $GLOBALS['detach'] ), array( false, array( array( 40, 'revoked', 7 ), array( 41, 'revoked', 7 ) ) ) );
-ck( 'the copy sent Current Stage and the next step, in one send, once both locks were let go (L4)', array( $GLOBALS['sent'], $GLOBALS['at_send'] ?? null ), array( array( array( S, array( 'stage', 'next_step' ) ) ), true ) );
 $closed_text = plain( draw( 7 ) );
 ck( 'the outcome says the talks are saved and the access of the 2 accounts was removed', array( has( $closed_text, 'The talks are saved.' ), has( $closed_text, 'The access of its 2 accounts was removed.' ) ), array( true, true ) );
 $GLOBALS['members'] = array( 40 => S, 41 => S );
@@ -806,7 +752,7 @@ echo "\n=== The locks ===\n";
 fresh();
 $GLOBALS['opts'][ WPCPM_Institution_Agreement::lock_name( S ) ] = time();
 $before = $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ];
-ck( 'with the school\'s agreement lock held (an acceptance, a recording on file), the save answers busy and writes nothing', array( save_as( 7, array( 'stage' => 'Student', 'next_step' => 'Wait' ) ), flash_of( 7 )['status'] ?? null, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before, WPCPM_Institution_Talks::facts( S )['next_step'], $GLOBALS['sent'] ), array( back(), 'busy', true, 'Send the brochure', array() ) );
+ck( 'with the school\'s agreement lock held (an acceptance, a recording on file), the save answers busy and writes nothing', array( save_as( 7, array( 'stage' => 'Student', 'next_step' => 'Wait' ) ), flash_of( 7 )['status'] ?? null, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before, WPCPM_Institution_Talks::facts( S )['next_step'], $GLOBALS['remote'] ), array( back(), 'busy', true, 'Send the brochure', array() ) );
 $busy_page = draw( 7 );
 ck( 'it says so in words, and keeps the typing', array( has( plain( $busy_page ), 'Someone else is changing these talks just now, so nothing was saved. Try again in a moment.' ), as_drawn( $busy_page )['next_step'] ?? null, as_drawn( $busy_page )['stage'] ?? null ), array( true, 'Wait', 'Student' ) );
 unset( $GLOBALS['opts'][ WPCPM_Institution_Agreement::lock_name( S ) ] );
@@ -833,7 +779,7 @@ fresh();
 $GLOBALS['meta_fails'] = WPCPM_Institution_Record::META_ANSWERS;
 ck( 'the record\'s keys alone: refused in the details card\'s sentence (U9)', array( save_as( 7, array( 'next_step' => 'Lost' ) ), flash_of( 7 )['text'] ?? null ), array( back(), 'The change could not be saved on the site, so nothing was changed. Try again in a while.' ) );
 ck( 'with the stage too: the stage stands, the record\'s keys are named as not saved', array( save_as( 7, array( 'stage' => 'Student', 'next_step' => 'Lost', 'follow_up' => '2027-03-01' ) ), stage_of( S ), WPCPM_Institution_Talks::facts( S )['next_step'], flash_of( 7 )['status'] ?? null ), array( back(), 'Student', 'Send the brochure', 'partial' ) );
-ck( 'no talks_saved row and no copy names them', array( count( rows_of( S, 'talks_saved' ) ), $GLOBALS['sent'] ), array( 0, array( array( S, array( 'stage' ) ) ) ) );
+ck( 'no talks_saved row names them', count( rows_of( S, 'talks_saved' ) ), 0 );
 $GLOBALS['meta_fails'] = '';
 $partial = draw( 7 );
 ck( 'the outcome is ONE warning naming what was saved and what was not, and the typing stays in the form (R2)', array( substr_count( $partial, 'data-wpcpm-card-message' ), has( $partial, 'is-warning' ), has( plain( $partial ), 'Not everything was saved. Saved: Stage. Not saved: Next step and Follow up on. Save again.' ), has( plain( $partial ), 'The talks are saved.' ), as_drawn( $partial )['next_step'] ?? null, as_drawn( $partial )['follow_up'] ?? null ), array( 1, true, true, false, 'Lost', '2027-03-01' ) );
@@ -868,9 +814,9 @@ save_as( 7, array( 'stage' => 'Revisit Later', 'leave' => 'Revisit Later' ) );
 $two = draw( 7 );
 ck( 'one save, one message: the outcome, then the 90 days and the page locked as running text in its block (R4)', array( substr_count( $two, 'data-wpcpm-card-message' ), 1 === preg_match( '#is-success[^>]*>The talks are saved\. Follow up on is set to [^<]*, 90 days ahead\. Change it if you like\. Its Institution Dashboard is locked now\.</p>#', $two ) ), array( 1, true ) );
 
-/* ---- rows, the copy and the assignment --------------------------------- */
+/* ---- rows and the assignment -------------------------------------------- */
 
-echo "\n=== The rows and the copy ===\n";
+echo "\n=== The rows ===\n";
 
 fresh();
 $GLOBALS['mails'] = array();
@@ -881,16 +827,13 @@ ck( 'one talks_stage row, from and to', array( count( $stage_rows ), $stage_rows
 ck( 'one talks_saved row naming the fields as the lead\'s save does', array( count( $saved_rows ), $saved_rows[0]['message'] ?? null, $saved_rows[0]['data'] ?? null ), array( 1, 'The talks were updated: Next step and Follow up on.', array( 'changed' => array( 'next_step', 'follow_up' ) ) ) );
 ck( 'its History sentence', has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-history.php' ), "'talks_saved'           => __( 'The talks with the institution were updated.'" ), true );
 ck( 'one assignment_changed row, and the email to the new assignee with the Talks card\'s address', array( count( rows_of( S, 'assignment_changed' ) ), count( $GLOBALS['mails'] ), $GLOBALS['mails'][0][0] ?? null, $GLOBALS['mails'][0][2]['institution_link'] ?? null ), array( 1, 1, 12, 'https://example.test/institution-dashboard/?wpcpm_view=administrators&wpcpm_institution_view=' . S . '#wpcpm-talks' ) );
-ck( 'the copy sent exactly the changed copy columns, once', $GLOBALS['sent'], array( array( S, array( 'stage', 'next_step', 'follow_up' ) ) ) );
 ck( 'the outcome says the assignee was emailed', has( plain( draw( 7 ) ), 'The talks are saved, and the assigned Administrator has been emailed.' ), true );
-$GLOBALS['sent'] = array();
 $count = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
-ck( 'an unchanged save writes nothing and says Nothing was changed.', array( save_as( 7, array() ), count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), $GLOBALS['sent'], has( plain( draw( 7 ) ), 'Nothing was changed.' ) ), array( back(), $count, array(), true ) );
+ck( 'an unchanged save writes nothing and says Nothing was changed.', array( save_as( 7, array() ), count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), $GLOBALS['remote'], has( plain( draw( 7 ) ), 'Nothing was changed.' ) ), array( back(), $count, array(), true ) );
 save_as( 7, array( 'country' => RO, 'estimated_students' => '120', 'first_students' => '2027-02-01' ) );
 WPCPM_Institutions_Index::forget_cached();
-ck( 'the country goes to the index row with its name, and the copy sends Country and Estimated students, never First students begin (the outside review, O9)', array( WPCPM_Institutions_Index::row( S )['country'], WPCPM_Institutions_Index::row( S )['country_name'], $GLOBALS['sent'], WPCPM_Institution_Talks::facts( S )['estimated_students'], WPCPM_Institution_Talks::facts( S )['first_students'] ), array( RO, 'România', array( array( S, array( 'country', 'estimated_students' ) ) ), '120', '2027-02-01' ) );
-$GLOBALS['sent'] = array();
-ck( 'a field the rules refuse is refused under its box, nothing saved, the sentence a link to the first box marked', array( save_as( 7, array( 'estimated_students' => 'many', 'first_students' => '2027-02-31', 'next_step' => str_repeat( 'x', 201 ) ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), $GLOBALS['sent'], has( draw( 7 ), '<a href="#wpcpm-talks-next-step">Nothing was saved.' ) ), array( back(), array( 'next_step', 'estimated_students', 'first_students' ), array(), true ) );
+ck( 'the country goes to the index row with its name, and the record takes Estimated students and First students begin', array( WPCPM_Institutions_Index::row( S )['country'], WPCPM_Institutions_Index::row( S )['country_name'], WPCPM_Institution_Talks::facts( S )['estimated_students'], WPCPM_Institution_Talks::facts( S )['first_students'] ), array( RO, 'România', '120', '2027-02-01' ) );
+ck( 'a field the rules refuse is refused under its box, nothing saved, the sentence a link to the first box marked', array( save_as( 7, array( 'estimated_students' => 'many', 'first_students' => '2027-02-31', 'next_step' => str_repeat( 'x', 201 ) ) ), array_keys( flash_of( 7 )['problems'] ?? array() ), $GLOBALS['remote'], has( draw( 7 ), '<a href="#wpcpm-talks-next-step">Nothing was saved.' ) ), array( back(), array( 'next_step', 'estimated_students', 'first_students' ), array(), true ) );
 
 /* ---- a lead ------------------------------------------------------------- */
 
@@ -903,7 +846,7 @@ ck( 'a lead\'s stage offers Lead and the promotion stages, nothing else', option
 ck( 'its own fields after Country, its City first (Task 16 fix round 1, V7), Contact\'s email so named (U9), and Close this lead a quiet press of its own, with its own nonce', array( field_order( $lead_page ), has( $lead_page, ">Contact's email</label>" ) || has( $lead_page, '>Contact&#039;s email</label>' ), has( $lead_page, 'class="wpcpm-btn wpcpm-btn--quiet" name="action" value="wpcpm_talks_close">Close this lead' ), has( $lead_page, 'name="wpcpm_talks_lead_nonce" value="nonce-wpcpm_talks_close_' . $lead . '"' ) ), array( array( 'stage', 'next-step', 'follow-up', 'last-contact', 'assigned', 'country', 'city', 'contact-person', 'contact-email', 'help-desk', 'estimated-students', 'first-students', 'program-details' ), true, true, true ) );
 $lead_back = 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $lead . '#wpcpm-talks';
 ck( 'a lead\'s City is saved on its card (Task 16 fix round 1, V7); an institution\'s card has no City box', array( save_as( 7, array( 'city' => 'Nagoya' ), $lead ), WPCPM_Institution_Talks::facts( $lead )['city'], has( draw( 7 ), 'name="city"' ) ), array( 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $lead . '#wpcpm-talks', 'Nagoya', false ) );
-ck( 'its fields go through the leads\' update', array( save_as( 7, array( 'next_step' => 'Write to the rector', 'contact_email' => 'Rector@Example.test' ), $lead ), WPCPM_Institution_Talks::facts( $lead )['next_step'], WPCPM_Institution_Talks::facts( $lead )['contact_email'], $GLOBALS['sent'] ), array( $lead_back, 'Write to the rector', 'rector@example.test', array() ) );
+ck( 'its fields go through the leads\' update', array( save_as( 7, array( 'next_step' => 'Write to the rector', 'contact_email' => 'Rector@Example.test' ), $lead ), WPCPM_Institution_Talks::facts( $lead )['next_step'], WPCPM_Institution_Talks::facts( $lead )['contact_email'], $GLOBALS['remote'] ), array( $lead_back, 'Write to the rector', 'rector@example.test', array() ) );
 ck( 'Close this lead pressed with nothing typed closes it and says so as before', array( post_as( 7, 'handle_close', array_merge( as_drawn( draw( 7, $lead ) ), array( 'action' => 'wpcpm_talks_close' ) ) ), WPCPM_Institution_Talks::facts( $lead )['closed'], flash_of( 7 )['status'] ?? null ), array( $lead_back, true, 'closed' ) );
 $closed_page = draw( 7, $lead );
 ck( 'a closed lead: the neutral tag Closed with its line beside it, Lead alone offered, Reopen this lead (U8)', array( has( $closed_page, '<span class="wpcpm-status">Closed</span><span class="wpcpm-ui-item__run"><span class="wpcpm-ui-item__fact">Reopen this lead to move it on.</span>' ), options_of( $closed_page, 'stage' ), has( $closed_page, 'Reopen this lead</button>' ) ), array( true, array( 'Lead' ), true ) );
@@ -974,17 +917,10 @@ $GLOBALS['admin_cases']['a lead whose move did not finish, no tag'] = $half_plai
 
 /* ---- notes -------------------------------------------------------------- */
 
-echo "\n=== O9: Estimated students reaches the copy ===\n";
-
-fresh();
-save_as( 7, array( 'estimated_students' => '55' ) );
-ck( 'o9_talks_estimated_sent: a save that changes Estimated students sends it to the copy', array( WPCPM_Institution_Talks::facts( S )['estimated_students'], $GLOBALS['sent'] ), array( '55', array( array( S, array( 'estimated_students' ) ) ) ) );
-ck( 'and the stand-in\'s columns are the copy\'s', array_keys( WPCPM_Institution_Copy::COLUMNS ), array( 'name', 'stage', 'country', 'city', 'website', 'contact_person', 'contact_email', 'confirmed_on', 'next_step', 'follow_up', 'last_contact', 'estimated_students', 'help_desk' ) );
-
 echo "\n=== Last contact and the help desk link (round 2, Part IV) ===\n";
 
 // The owner, 20 November 2026: a school's Last contact and help desk link are changed on its Talks card, in its own form
-// and by its Save, through the lock, the stale-save check, the History row and Airtable's copy every other field has.
+// and by its Save, through the lock, the stale-save check, and the History row every other field has.
 $p4_today    = gmdate( 'Y-m-d' );
 // Round 4 (the review, point 4): a day is after today only when it is after today everywhere on Earth, at UTC+14.
 $p4_latest   = gmdate( 'Y-m-d', time() + 14 * HOUR_IN_SECONDS );
@@ -992,18 +928,14 @@ $p4_tomorrow = gmdate( 'Y-m-d', time() + 14 * HOUR_IN_SECONDS + DAY_IN_SECONDS )
 fresh();
 $p4_page = draw( 7 );
 ck( 'p4_boxes: Last contact a date box and the help desk link a text box for a web address, labelled as the card printed them', array( has( $p4_page, 'type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="wpcpm-talks-last-contact"' ), 1 === preg_match( '#for="wpcpm-talks-last-contact">Last contact</label>#', $p4_page ), 1 === preg_match( '#for="wpcpm-talks-help-desk">Help desk link</label>#', $p4_page ), 1 === preg_match( '#id="wpcpm-talks-help-desk" name="help_desk"[^>]*inputmode="url"#', $p4_page ) ), array( true, true, true, true ) );
-$GLOBALS['sent'] = array();
-ck( 'p4_saved: both saved and read back, the copy sends the two columns once, one talks_saved row names them', array( save_as( 7, array( 'last_contact' => '2026-11-02', 'help_desk' => 'https://helpdesk.example.org/conversation/12' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'], $GLOBALS['sent'], rows_of( S, 'talks_saved' )[0]['message'] ?? null ), array( back(), '2026-11-02', 'https://helpdesk.example.org/conversation/12', array( array( S, array( 'last_contact', 'help_desk' ) ) ), 'The talks were updated: Last contact and Help desk link.' ) );
-$GLOBALS['sent'] = array();
-ck( 'p4_one_column: a change of the link alone sends that column alone', array( save_as( 7, array( 'help_desk' => 'https://helpdesk.example.org/conversation/13' ) ), $GLOBALS['sent'] ), array( back(), array( array( S, array( 'help_desk' ) ) ) ) );
-$GLOBALS['sent'] = array();
+ck( 'p4_saved: both saved and read back, one talks_saved row names them', array( save_as( 7, array( 'last_contact' => '2026-11-02', 'help_desk' => 'https://helpdesk.example.org/conversation/12' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'], rows_of( S, 'talks_saved' )[0]['message'] ?? null ), array( back(), '2026-11-02', 'https://helpdesk.example.org/conversation/12', 'The talks were updated: Last contact and Help desk link.' ) );
+ck( 'p4_one_field: a change of the link alone names that field alone', array( save_as( 7, array( 'help_desk' => 'https://helpdesk.example.org/conversation/13' ) ), rows_of( S, 'talks_saved' )[0]['message'] ?? null ), array( back(), 'The talks were updated: Help desk link.' ) );
 ck( 'p4_utc14: the card judges after today at UTC+14, the latest today on Earth, for a school and a lead alike', 1 === preg_match( '/case \'last_contact\':.*?gmdate\( \'Y-m-d\', time\(\) \+ 14 \* HOUR_IN_SECONDS \)/s', (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' ) ), true );
 ck( 'p4_latest: the day that is today at UTC+14 is a last contact, from any time zone', array( save_as( 7, array( 'last_contact' => $p4_latest ) ), WPCPM_Institution_Talks::facts( S )['last_contact'] ), array( back(), $p4_latest ) );
 ck( 'p4_today: today is a last contact', array( save_as( 7, array( 'last_contact' => $p4_today ) ), WPCPM_Institution_Talks::facts( S )['last_contact'] ), array( back(), $p4_today ) );
 $p4_before = WPCPM_Institution_Talks::facts( S );
 $p4_rows   = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
-$GLOBALS['sent'] = array();
-ck( 'p4_future: the day after today at UTC+14 is refused at its box, nothing saved, nothing sent, no row', array( save_as( 7, array( 'last_contact' => $p4_tomorrow, 'next_step' => 'Typed with it' ) ), flash_of( 7 )['problems'] ?? null, WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['next_step'] === $p4_before['next_step'], $GLOBALS['sent'], count( WPCPM_Institution_Audit::entries_for( S, 0 ) ) ), array( back(), array( 'last_contact' => 'Last contact cannot be after today.' ), $p4_today, true, array(), $p4_rows ) );
+ck( 'p4_future: the day after today at UTC+14 is refused at its box, nothing saved, nothing sent, no row', array( save_as( 7, array( 'last_contact' => $p4_tomorrow, 'next_step' => 'Typed with it' ) ), flash_of( 7 )['problems'] ?? null, WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['next_step'] === $p4_before['next_step'], $GLOBALS['remote'], count( WPCPM_Institution_Audit::entries_for( S, 0 ) ) ), array( back(), array( 'last_contact' => 'Last contact cannot be after today.' ), $p4_today, true, array(), $p4_rows ) );
 $p4_refused = draw( 7 );
 ck( 'p4_future_kept: the redraw links the sentence to the box, and the typing is kept', array( has( $p4_refused, '<a href="#wpcpm-talks-last-contact">Nothing was saved.' ), has( $p4_refused, 'id="wpcpm-talks-last-contact-problem"' ), as_drawn( $p4_refused )['last_contact'] ?? null, as_drawn( $p4_refused )['next_step'] ?? null ), array( true, true, $p4_tomorrow, 'Typed with it' ) );
 $cases['Last contact refused, a day after today'] = $p4_refused;
@@ -1016,12 +948,10 @@ ck( 'p4_same_rule: the card asks the leads\' own check, and keeps no copy of the
 // Round 5: a text link, the field's hint line, no button (its padding put it off the form's edge).
 $p4_open = static function ( $html ) { return preg_match_all( '#<p class="wpcpm-ui-field__hint"><a href="([^"]*)" rel="noopener noreferrer" target="_blank">Open the help desk link</a></p>#', $html, $m ) ? $m[1] : array(); };
 ck( 'p4_open_link: the stored address, escaped, under the Help desk link box', array( $p4_open( draw( 7 ) ), 1 === preg_match( '#id="wpcpm-talks-help-desk"[^>]*><p class="wpcpm-ui-field__hint"><a [^>]*>Open the help desk link</a></p></div>#s', draw( 7 ) ) ), array( array( 'https://helpdesk.example.org/conversation/13' ), true ) );
-$GLOBALS['sent'] = array();
-ck( 'p4_cleared: empty clears each, and the copy sends the two', array( save_as( 7, array( 'last_contact' => '', 'help_desk' => '' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'], $GLOBALS['sent'] ), array( back(), '', '', array( array( S, array( 'last_contact', 'help_desk' ) ) ) ) );
+ck( 'p4_cleared: empty clears each', array( save_as( 7, array( 'last_contact' => '', 'help_desk' => '' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'] ), array( back(), '', '' ) );
 fresh();
 WPCPM_Institution_Record::set( S, array( 'last_contact' => '2099-01-01', 'help_desk' => 'an imported word' ) );
-$GLOBALS['sent'] = array();
-ck( 'p4_kept_as_imported: values the import left that the boxes would refuse, posted back as drawn, are left as they are and do not stop a save', array( save_as( 7, array( 'next_step' => 'Around the import' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'], $GLOBALS['sent'] ), array( back(), '2099-01-01', 'an imported word', array( array( S, array( 'next_step' ) ) ) ) );
+ck( 'p4_kept_as_imported: values the import left that the boxes would refuse, posted back as drawn, are left as they are and do not stop a save', array( save_as( 7, array( 'next_step' => 'Around the import' ) ), WPCPM_Institution_Talks::facts( S )['last_contact'], WPCPM_Institution_Talks::facts( S )['help_desk'], $GLOBALS['remote'] ), array( back(), '2099-01-01', 'an imported word', array() ) );
 ck( 'p4_open_none: no link while the stored value is no https address, nor while the box is empty', array( $p4_open( draw( 7 ) ), $p4_open( draw( 7, LONG ) ) ), array( array(), array() ) );
 fresh();
 $p4_form = as_drawn( draw( 7 ) );
@@ -1036,7 +966,7 @@ WPCPM_Institution_Record::set( LONG, array( 'help_desk' => 'https://helpdesk.exa
 $cases['Last contact and a very long help desk link, a 60-character name'] = draw( 7, LONG );
 $cases['Last contact and the help desk link empty'] = draw( 7 );
 $p4_lead = WPCPM_Institution_Leads::add( array( 'name' => 'Example Lead College', 'country' => PL, 'assigned' => 7, 'source' => 'test' ), 7, false );
-ck( 'p4_lead: a lead\'s Last contact is a box of its card too, saved through the leads\' update, a day after today refused alike', array( save_as( 7, array( 'last_contact' => '2026-10-15' ), $p4_lead ), WPCPM_Institution_Talks::facts( $p4_lead )['last_contact'], save_as( 7, array( 'last_contact' => $p4_tomorrow ), $p4_lead ), flash_of( 7 )['problems'] ?? null, WPCPM_Institution_Talks::facts( $p4_lead )['last_contact'], $GLOBALS['sent'] ), array( 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $p4_lead . '#wpcpm-talks', '2026-10-15', 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $p4_lead . '#wpcpm-talks', array( 'last_contact' => 'Last contact cannot be after today.' ), '2026-10-15', array() ) );
+ck( 'p4_lead: a lead\'s Last contact is a box of its card too, saved through the leads\' update, a day after today refused alike', array( save_as( 7, array( 'last_contact' => '2026-10-15' ), $p4_lead ), WPCPM_Institution_Talks::facts( $p4_lead )['last_contact'], save_as( 7, array( 'last_contact' => $p4_tomorrow ), $p4_lead ), flash_of( 7 )['problems'] ?? null, WPCPM_Institution_Talks::facts( $p4_lead )['last_contact'], $GLOBALS['remote'] ), array( 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $p4_lead . '#wpcpm-talks', '2026-10-15', 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $p4_lead . '#wpcpm-talks', array( 'last_contact' => 'Last contact cannot be after today.' ), '2026-10-15', array() ) );
 ck( 'p4_lead_link: a lead\'s help desk link keeps its own rule and sentence', array( save_as( 7, array( 'help_desk' => 'helpdesk.example.org', 'last_contact' => '2026-10-15' ), $p4_lead ), flash_of( 7 )['problems'] ?? null ), array( 'redirect:https://example.test/administrator-dashboard/?wpcpm_view=talks&wpcpm_lead=' . $p4_lead . '#wpcpm-talks', array( 'help_desk' => 'The help desk link must be an address that starts with https://.' ) ) );
 WPCPM_Institution_Leads::update( $p4_lead, array( 'help_desk' => 'https://helpdesk.example.org/lead?a=1&b=2' ), 7 );
 ck( 'p4_lead_open: a lead\'s page draws the link alike, its address escaped', $p4_open( draw( 7, $p4_lead ) ), array( 'https://helpdesk.example.org/lead?a=1&amp;b=2' ) );
@@ -1168,6 +1098,12 @@ echo "\n=== Words (U9) ===\n";
 $talks_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php' );
 ck( 'the four sentences of fix round 1 are gone and their new words are there', array( has( $talks_source, 'The talks could not be kept on the site' ), has( $talks_source, 'opens again with the next sync.\', \'wpcredits' ) && ! has( $talks_source, 'is still locked. It opens again with the next sync.' ), has( $talks_source, 'Given as %s' ), has( $talks_source, 'The lead is in the talks now' ), has( $talks_source, 'That note is added already.' ), has( $talks_source, 'The country was given as %s, which is not in the program\\\'s list. Choose one from the list.' ) ), array( false, false, false, false, false, true ) );
 
+// The Institutions check (words only). The talks are changed here only once the site keeps the institutions' record
+// (`wpcpm_talks_not_on_site` above), so the sentence for a gate still locked is drawn in that state alone: it names the
+// run by the name it has then, and the class says sync in no sentence.
+preg_match_all( "/(?:__|esc_html__|esc_attr__|_n|_x)\\(\\s*'((?:[^'\\\\]|\\\\.)*)'/", $talks_source, $talks_said );
+ck( 'a gate still locked opens again with the next Institutions check, and no sentence of the talks says sync', array( has( $talks_source, "__( 'Its Institution Dashboard is still locked. It opens again with the next Institutions check.', 'wpcredits-program-manager' )" ), array_values( preg_grep( '/sync/i', $talks_said[1] ) ) ), array( true, array() ) );
+
 ck( 'fix round 2: "These could not be saved: %s. Save again." is gone, the one warning in its place (R2)', array( has( $talks_source, 'These could not be saved' ), has( $talks_source, "'Not everything was saved. Saved: %1\$s. Not saved: %2\$s. Save again.'" ) ), array( false, true ) );
 
 /* ---- Program details (the owner's yes of 19 Nov 2026) --------------------- */
@@ -1185,8 +1121,7 @@ ck( 'a member of a school and a signed-out visitor never get it; outside site mo
 $GLOBALS['on_site'] = false;
 ck( 'outside site mode nothing is drawn and a post is refused', array( draw( 7 ), post_as( 7, 'handle_save', array( 'action' => 'wpcpm_talks_save', 'key' => S, '_wpnonce' => 'nonce-wpcpm_talks_save_' . S, 'program_details' => 'x' ) ), WPCPM_Institution_Talks::facts( S )['program_details'] ), array( '', $refusal, '' ) );
 $GLOBALS['on_site'] = true;
-$GLOBALS['sent']    = array();
-ck( 'a save with text stores it with its line breaks, the history row names the field and not the text, the copy holds none of it', array( save_as( 7, array( 'program_details' => str_replace( "\n", "\r\n", $details_text ) ) ), WPCPM_Institution_Talks::facts( S )['program_details'], rows_of( S, 'talks_saved' )[0]['message'] ?? null, false !== strpos( (string) json_encode( WPCPM_Institution_Audit::entries_for( S, 0 ) ), 'Hours: 120' ), $GLOBALS['sent'] ), array( back(), $details_text, 'The talks were updated: Program details.', false, array() ) );
+ck( 'a save with text stores it with its line breaks, the history row names the field and not the text', array( save_as( 7, array( 'program_details' => str_replace( "\n", "\r\n", $details_text ) ) ), WPCPM_Institution_Talks::facts( S )['program_details'], rows_of( S, 'talks_saved' )[0]['message'] ?? null, false !== strpos( (string) json_encode( WPCPM_Institution_Audit::entries_for( S, 0 ) ), 'Hours: 120' ), $GLOBALS['remote'] ), array( back(), $details_text, 'The talks were updated: Program details.', false, array() ) );
 ck( 'printed escaped, with its line breaks, inside the card\'s form', array( has( draw( 7 ), "rows=\"4\">\nHours: 120 a semester.\nReports: monthly, to the dean.\n" ), has( draw( 7 ), '<script' ) ), array( true, false ) );
 $pd_rows = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
 ck( 'a second identical save writes nothing', array( save_as( 7, array( 'program_details' => $details_text ) ), count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), flash_of( 7 )['status'] ?? null ), array( back(), $pd_rows, 'nothing' ) );
@@ -1221,7 +1156,6 @@ ck( 'a lead keeps it as its own field', WPCPM_Institution_Talks::facts( $pd_lead
 $GLOBALS['answer'] = 'recNEW00000000009';
 save_as( 7, array( 'stage' => 'First Contact Made' ), $pd_lead );
 ck( 'and a lead\'s text survives promotion, on the new school\'s record', array( WPCPM_Institution_Talks::facts( 'recNEW00000000009' )['program_details'] ?? null, WPCPM_Institution_Record::get( 'recNEW00000000009' )['program_details'] ?? null ), array( $details_text, $details_text ) );
-ck( 'never among the copy\'s columns', array_key_exists( 'program_details', WPCPM_Institution_Copy::COLUMNS ), false );
 $cases['Program details, several lines and a 40-character word'] = draw( 7, 'recNEW00000000009' );
 $pd_lead2 = WPCPM_Institution_Leads::add( array( 'name' => 'Universitatea Programului', 'country' => RO, 'assigned' => 7, 'source' => 'test', 'program_details' => $details_text ), 7, false );
 $cases['a lead\'s Program details, several lines and a 40-character word'] = draw( 7, $pd_lead2 );
@@ -1245,8 +1179,8 @@ $second_form = as_drawn( draw( 11 ) );
 ck( 'X1: the form carries the hash of the stored values it saves, the same for two readers', array( isset( $first_form[ WPCPM_Institution_Talks::FIELD_DRAWN ] ), 1 === preg_match( '/^[0-9a-f]{64}$/D', (string) ( $first_form[ WPCPM_Institution_Talks::FIELD_DRAWN ] ?? '' ) ), ( $first_form[ WPCPM_Institution_Talks::FIELD_DRAWN ] ?? 'a' ) === ( $second_form[ WPCPM_Institution_Talks::FIELD_DRAWN ] ?? 'b' ) ), array( true, true, true ) );
 ck( 'X1: the first of two cards opened at once saves', array( post_as( 7, 'handle_save', array_merge( $first_form, array( 'next_step' => 'The first one\'s step', 'follow_up' => '2027-01-10' ) ) ), flash_of( 7 )['status'] ?? null ), array( back(), 'saved' ) );
 $x1_rows = count( WPCPM_Institution_Audit::entries_for( S, 0 ) );
-$x1_sent = $GLOBALS['sent'];
-ck( 'X1: the second is refused with the sentence, nothing saved, no request, no row', array( post_as( 11, 'handle_save', array_merge( $second_form, array( 'next_step' => 'The second one\'s step', 'follow_up' => '2027-02-20' ) ) ), flash_of( 11 )['status'] ?? null, WPCPM_Institution_Talks::facts( S )['next_step'], WPCPM_Institution_Talks::facts( S )['follow_up'], count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), $GLOBALS['sent'] === $x1_sent, $GLOBALS['remote'] ), array( back(), 'changed', 'The first one\'s step', '2027-01-10', $x1_rows, true, array() ) );
+$x1_sent = $GLOBALS['remote'];
+ck( 'X1: the second is refused with the sentence, nothing saved, no request, no row', array( post_as( 11, 'handle_save', array_merge( $second_form, array( 'next_step' => 'The second one\'s step', 'follow_up' => '2027-02-20' ) ) ), flash_of( 11 )['status'] ?? null, WPCPM_Institution_Talks::facts( S )['next_step'], WPCPM_Institution_Talks::facts( S )['follow_up'], count( WPCPM_Institution_Audit::entries_for( S, 0 ) ), $GLOBALS['remote'] === $x1_sent, $GLOBALS['remote'] ), array( back(), 'changed', 'The first one\'s step', '2027-01-10', $x1_rows, true, array() ) );
 $x1_page = draw( 11 );
 ck( 'X1: the card is drawn with the values as stored now, what was typed not kept, under one error message', array( has( plain( $x1_page ), $changed_sentence ), substr_count( $x1_page, 'data-wpcpm-card-message' ), has( $x1_page, 'is-error' ), as_drawn( $x1_page )['next_step'] ?? null, as_drawn( $x1_page )['follow_up'] ?? null ), array( true, 1, true, 'The first one\'s step', '2027-01-10' ) );
 $cases['a save refused: the talks changed meanwhile'] = $x1_page;
@@ -1374,10 +1308,9 @@ post_as( 7, 'handle_delete', delete_form( draw( 7, $x4 ) ) );
 $x4_asked = draw( 7, $x4 );
 $x4_notes = array_map( static function ( $note ) { return (int) $note['id']; }, WPCPM_Institution_Talk_Notes::for_key( $x4 ) );
 $GLOBALS['remote'] = array();
-$GLOBALS['sent']   = array();
 ck( 'X4: the second press with the confirmation lands on the Talks view', post_as( 7, 'handle_delete', delete_form( $x4_asked ) ), $x4_view );
 ck( 'X4: the lead and each of its notes are in WordPress\'s Trash, their own previous status kept by WordPress, nothing deleted for good', array( lead_post( $x4 )->post_status, $GLOBALS['pmeta'][ (int) substr( $x4, 5 ) ]['_wp_trash_meta_status'] ?? null, array_map( static function ( $id ) { return $GLOBALS['posts'][ $id ]->post_status . '/' . ( $GLOBALS['pmeta'][ $id ]['_wp_trash_meta_status'] ?? '' ); }, $x4_notes ) ), array( 'trash', 'private', array( 'trash/private', 'trash/private', 'trash/private' ) ) );
-ck( 'X4: under the lead\'s lock, nothing sent to Airtable', array( in_array( WPCPM_Institution_Leads::LOCK_PREFIX . substr( $x4, 5 ), $GLOBALS['taken'], true ), $GLOBALS['remote'], $GLOBALS['sent'] ), array( true, array(), array() ) );
+ck( 'X4: under the lead\'s lock, nothing sent to Airtable', array( in_array( WPCPM_Institution_Leads::LOCK_PREFIX . substr( $x4, 5 ), $GLOBALS['taken'], true ), $GLOBALS['remote'] ), array( true, array() ) );
 $x4_logged = (string) file_get_contents( $x4_log );
 ck( 'X4: one line in the site\'s error log, with the lead\'s key and the account\'s ID, no name', array( substr_count( $x4_logged, 'WPCredits Program Manager: the lead ' . $x4 . ' was moved to the Trash with 3 notes by account 7.' ), false !== strpos( $x4_logged, 'Școala' ) || false !== strpos( $x4_logged, 'sters@' ) ), array( 1, false ) );
 ck( 'X4: the lead\'s name is left for the Talks view to say', $GLOBALS['umeta'][7]['wpcpm_flash']['institution_talks_deleted'] ?? null, array( 'name' => $x4_name ) );

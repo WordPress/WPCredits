@@ -242,18 +242,6 @@ ck( 'the types read on 2026-11-11 are in the Institutions fixture', array_inters
 	'Original program manager' => 'multipleRecordLinks',
 	'Your Email'               => 'email',
 ) );
-// The copy the site writes once it keeps the record (Institutions release 2): every column it sends is one
-// the table has, since a column spelled any other way is a 422 for the whole record.
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-copy.php';
-
-ck( 'every column of the Airtable copy is a field of the Institutions fixture', not_offered( array_values( WPCPM_Institution_Copy::COLUMNS ), $inst_fields ), array() );
-$copy_dates = array();
-
-foreach ( WPCPM_Institution_Copy::DATE_KEYS as $copy_key ) {
-	$copy_dates[ WPCPM_Institution_Copy::COLUMNS[ $copy_key ] ] = isset( $institutions['types'][ WPCPM_Institution_Copy::COLUMNS[ $copy_key ] ] ) ? $institutions['types'][ WPCPM_Institution_Copy::COLUMNS[ $copy_key ] ] : null;
-}
-
-ck( 'every column the copy sends as a date is a date column there, Confirmed on included', $copy_dates, array( 'Confirmed on' => 'date', 'Follow-Up Date' => 'date', 'Last Contact Date' => 'date' ) );
 ck( 'every type names a field the table has', array_values( array_diff( array_keys( isset( $institutions['types'] ) ? $institutions['types'] : array() ), $inst_fields ) ), array() );
 ck( 'the Outreach Tracker fixture was read on a date, and its table is the base\'s', array( isset( $outreach['read'] ) && 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $outreach['read'] ), isset( $outreach['outreach_tracker_table'] ) ? $outreach['outreach_tracker_table'] : null ), array( true, 'tblQssm68GvGEfAEH' ) );
 ck( 'its ten fields are listed once each, in byte order, and each has a type', array( count( isset( $outreach['fields'] ) ? $outreach['fields'] : array() ), in_byte_order( isset( $outreach['fields'] ) ? $outreach['fields'] : array() ), array_keys( isset( $outreach['types'] ) ? $outreach['types'] : array() ) === ( isset( $outreach['fields'] ) ? $outreach['fields'] : null ) ), array( 10, true, true ) );

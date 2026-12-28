@@ -21,10 +21,16 @@
  *   page by 25, and count only assigned open leads. Text is cleaned, then masked, then cut; Unicode
  *   addresses and unbounded phones are hidden; a long run stays only if all its parts are calendar parts.
  * - **An institution is found by its record ID or by part of its name,** at most five, a sixth says
- *   `more`. Its card contacts and the person who accepted its agreement never leave. Talks notes keep
+ *   `more`. The person who accepted its agreement never leaves. Talks notes keep
  *   names as written, with email addresses and phone numbers hidden; the Talks card's next step is masked
  *   too. A school has at most ten notes, newest first, with their dates, author kinds and cut flags.
  *   An institution name with a newline and 500 characters arrives as one clean line (Review Focus 4).
+ * - **An institution's contact** (WordPress/WPCredits#329) is the Talks card's contact person and
+ *   address when the card gives a name or an address `is_email()` takes, else the sign-up form's by the
+ *   same test (the application the sign-up answers come from), else null, never a name from one with an
+ *   address from the other, and never a contact with neither. The name is cleaned and cut at 120, the
+ *   address kept only when `is_email()` takes it, and neither is masked. The contact's role, the signer
+ *   and their title never leave.
  * - **A student's tracks are found by address, username, profile address, record ID or part of a name,**
  *   one entry per person (the rows sharing an address key), every track in start order, a `Duplicated` or
  *   `SPAM` row never (Review Focus 1); at most ten people, an eleventh says `more`, and two characters are
@@ -885,7 +891,7 @@ ck( 'the answer\'s keys', array_keys( $a ), array( 'matches', 'more', 'read_at',
 ck( 'a record ID finds that institution alone', array( count( $a['matches'] ), $a['more'] ), array( 1, false ) );
 ck( 'the roster\'s read time, in UTC', $a['read_at'], '2026-10-24T03:00:00+00:00' );
 ck( 'and the institutions\' own, the index the names, stages and agreements come from, beside it', $a['institutions_read_at'], '2026-10-24T01:00:00+00:00' );
-ck( 'a match: the keys', array_keys( $a['matches'][0] ), array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'talks', 'notes', 'notes_more', 'application', 'dashboard_url' ) );
+ck( 'a match: the keys', array_keys( $a['matches'][0] ), array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'talks', 'notes', 'notes_more', 'application', 'contact', 'dashboard_url' ) );
 ck( 'a match says it is not a test institution', $a['matches'][0]['test'], false );
 ck( 'a match: name, stage, country\'s name and city', array( $a['matches'][0]['record_id'], $a['matches'][0]['name'], $a['matches'][0]['stage'], $a['matches'][0]['country'], $a['matches'][0]['city'] ), array( 'recINST0000000001', 'University of Example', 'Confirmed', 'Exampleland', 'Sample City' ) );
 ck( 'its agreement: status, kind, three dates and whether a document is on file, and no one who accepted it', $a['matches'][0]['agreement'], array(
@@ -982,7 +988,7 @@ $GLOBALS['translations'] = array();
 $GLOBALS['readers']['institutions']['rows']['recINST0000000009'] = array_merge( $GLOBALS['readers']['institutions']['rows']['recINST0000000002'], array( 'record_id' => 'recINST0000000009', 'name' => 'TEST - Example Institution' ) );
 $by_id   = plain( build( 'institutions', array( 'institution' => 'recINST0000000009' ) )['answer'] );
 $by_name = plain( build( 'institutions', array( 'institution' => 'example' ) )['answer'] );
-ck( 'a test institution found by its record ID: test true, the keys as any match\'s', array( $by_id['matches'][0]['test'], array_keys( $by_id['matches'][0] ) ), array( true, array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'talks', 'notes', 'notes_more', 'application', 'dashboard_url' ) ) );
+ck( 'a test institution found by its record ID: test true, the keys as any match\'s', array( $by_id['matches'][0]['test'], array_keys( $by_id['matches'][0] ) ), array( true, array( 'record_id', 'name', 'test', 'stage', 'country', 'city', 'agreement', 'members', 'students', 'talks', 'notes', 'notes_more', 'application', 'contact', 'dashboard_url' ) ) );
 ck( 'and found by "example" among the others: only it is a test', array_column( $by_name['matches'], 'test', 'record_id' ), array( 'recINST0000000003' => false, 'recINST0000000009' => true, 'recINST0000000001' => false ) );
 ck( 'its name is as the index holds it', $by_id['matches'][0]['name'], 'TEST - Example Institution' );
 ck( 'nothing of a person on its answer either', array( false !== strpos( json_of( $by_id ), 'Contact Person Zeta' ), false !== strpos( json_of( $by_id ), 'contact-zeta' ), false !== strpos( json_of( $by_id ), 'Acceptor Name Omega' ) ), array( false, false, false ) );
@@ -997,8 +1003,9 @@ readers_reset();
 echo "\n--- One institution: nothing of a person, and typed text on one line (Review Focus 4) ---\n";
 $built = build( 'institutions', array( 'institution' => 'recINST0000000001' ) );
 $json  = json_of( $built );
-ck( 'neither the contact person, nor the contact\'s address, nor who accepted the agreement is in the JSON', array( false !== strpos( $json, 'Contact Person Zeta' ), false !== strpos( $json, 'contact-zeta' ), false !== strpos( $json, 'Acceptor Name Omega' ) ), array( false, false, false ) );
-ck( 'nor are the fields that hold them, nor any address', array( false !== strpos( $json, '"contact"' ), false !== strpos( $json, 'accepted_by' ), false !== strpos( $json, '@' ) ), array( false, false, false ) );
+// The index row holds a contact, and the stand-in Talks card none: the contact is read through the card alone (#329).
+ck( 'with no Talks card and no application, neither the index row\'s contact person, nor their address, nor who accepted the agreement is in the JSON', array( false !== strpos( $json, 'Contact Person Zeta' ), false !== strpos( $json, 'contact-zeta' ), false !== strpos( $json, 'Acceptor Name Omega' ) ), array( false, false, false ) );
+ck( 'the contact is null, the field that held who accepted is not there, nor any address', array( array_key_exists( 'contact', $built['answer']['matches'][0] ) ? $built['answer']['matches'][0]['contact'] : 'MISSING', false !== strpos( $json, 'accepted_by' ), false !== strpos( $json, '@' ) ), array( null, false, false ) );
 ck( 'nor a member: no login, no name, no address, only the count', array( false !== strpos( $json, 'member_login' ), false !== strpos( $json, 'Member Name' ), false !== strpos( $json, 'member-one' ) ), array( false, false, false ) );
 ck( 'nor a student, nor a mentor', array( false !== strpos( $json, 'Student Name' ), false !== strpos( $json, 'student_sigma' ), false !== strpos( $json, 'Mentor Name Tau' ) ), array( false, false, false ) );
 // The one address an answer holds is the school's page on this site; the website the record keeps is on the same host.
@@ -2724,7 +2731,11 @@ ck( 'talks: second tied note is import, masking before the cut and Unicode chara
 ck( 'talks: all remaining dates descend and the eleventh note is excluded', array_column( $notes, 'date' ), array( '2026-12-15T12:00:00+00:00', '2026-12-15T12:00:00+00:00', '2026-12-09T12:00:00+00:00', '2026-12-08T12:00:00+00:00', '2026-12-07T12:00:00+00:00', '2026-12-06T12:00:00+00:00', '2026-12-05T12:00:00+00:00', '2026-12-04T12:00:00+00:00', '2026-12-03T12:00:00+00:00', '2026-12-02T12:00:00+00:00' ) );
 ck( 'talks: cleaned note cut at 1500 after whitespace folding', isset( $notes[2] ) ? array( $notes[2]['text'], $notes[2]['cut'] ) : null, array( rtrim( str_repeat( 'a ', 750 ) ), true ) );
 ck( 'talks: exactly 1500 cleaned characters are uncut, including padded source', array( isset( $notes[3] ) ? $notes[3]['cut'] : null, isset( $notes[4] ) ? $notes[4]['cut'] : null ), array( false, false ) );
-ck( 'talks: private card fields and note author names stay out, names in note prose stay written', array( strpos( json_of( $m ), 'Private' ), strpos( json_of( $m ), 'private@example.org' ), strpos( json_of( $m ), 'Never Return This Author' ), false !== strpos( json_of( $m ), 'Mira Vale' ) ), array( false, false, false, true ) );
+// Since #329 the card's contact goes out, as the contact and nowhere else; every other private card field still stays out.
+$no_contact = $m;
+unset( $no_contact['contact'] );
+ck( 'talks: private card fields and note author names stay out, names in note prose stay written', array( strpos( json_of( $no_contact ), 'Private' ), strpos( json_of( $no_contact ), 'private@example.org' ), strpos( json_of( $m ), 'Never Return This Author' ), false !== strpos( json_of( $m ), 'Mira Vale' ) ), array( false, false, false, true ) );
+ck( 'talks: the card\'s contact goes out once, as the contact, from the card', array( isset( $m['contact'] ) ? $m['contact'] : 'MISSING', substr_count( json_of( $m ), 'Private Card Contact' ), substr_count( json_of( $m ), 'private@example.org' ), strpos( json_of( $m ), 'Private program details' ) ), array( array( 'name' => 'Private Card Contact', 'email' => 'private@example.org', 'from' => 'talks' ), 1, 1, false ) );
 ck( 'talks: card and note readers called with the record ID', array( in_array( array( 'talks_facts', 'recINST0000000001' ), $GLOBALS['reader_calls'], true ), in_array( array( 'talks_notes', 'recINST0000000001' ), $GLOBALS['reader_calls'], true ) ), array( true, true ) );
 foreach ( array( '2026-02-30', '2026-13-01', '2026-00-15', '2026-12-00', '2026-2-01', '', 'tomorrow', '2026-12-15 trailing' ) as $invalid ) {
 	foreach ( array( 'follow_up', 'last_contact', 'first_students' ) as $key ) { $GLOBALS['talks_facts']['recINST0000000001'][ $key ] = $invalid; }
@@ -3804,6 +3815,155 @@ restore_error_handler();
 ck( 'round 5 assigned page 1e20 clamps without warning and is empty', array( $page['page'], $page['institutions'], $warnings ), array( 1000000, array(), array() ) );
 readers_reset();
 
+echo "\n=== One institution: its contact (WordPress/WPCredits#329) ===\n";
+readers_reset();
+$GLOBALS['uid'] = 31;
+// Invented people, each value its own, so a check can say which source a contact came from. The sign-up form's
+// role, signer and title, and a role on the card, are there to be left out.
+$contact_school = 'recINST0000000001';
+$contact_card   = array( 'contact_person' => 'Ada Example', 'contact_email' => 'ada.card@example.edu', 'contact_role' => 'Card Role Lambda' );
+$contact_app    = static function ( $person, $email, $date, $status = 'private', $record = 'recINST0000000001' ) {
+	return array(
+		'record' => $record,
+		'status' => $status,
+		'state'  => 'approved',
+		'date'   => $date,
+		'fields' => array( 'Department' => 'Department of ' . $person, 'Contact Person' => $person, 'Contact Email' => $email ),
+		'site'   => array( 'contact_role' => 'Signup Role Lambda', 'signer_name' => 'Signer Kappa Example', 'signer_title' => 'Title Iota Example' ),
+	);
+};
+$contact_world = static function ( array $card, array $apps ) use ( $contact_school ) {
+	$GLOBALS['talks_facts']      = array( $contact_school => $card );
+	$GLOBALS['talks_notes']      = array();
+	$GLOBALS['institution_apps'] = $apps;
+};
+$contact_match = static function () use ( $contact_school ) {
+	$built = build( 'institutions', array( 'institution' => $contact_school ) );
+	$match = isset( $built['answer']['matches'][0] ) ? $built['answer']['matches'][0] : array();
+
+	return array_key_exists( 'contact', $match ) ? $match['contact'] : 'MISSING';
+};
+$contact_of = static function ( $key, array $facts ) {
+	if ( ! method_exists( 'WPCPM_Ability_Answers', 'contact_of' ) ) {
+		return 'METHOD MISSING';
+	}
+
+	$method = new ReflectionMethod( 'WPCPM_Ability_Answers', 'contact_of' );
+
+	// Needed on PHP 7.4, which this plugin still supports; a no-op since 8.1.
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+
+	return $method->invoke( null, $key, $facts );
+};
+$signup = array( 605 => $contact_app( 'Bea Signup', 'bea.signup@example.edu', '2026-12-15 10:00:00' ) );
+
+$contact_world( $contact_card, $signup );
+ck( 'contact: the Talks card\'s pair, whole, from the card, though the sign-up form names another', $contact_match(), array( 'name' => 'Ada Example', 'email' => 'ada.card@example.edu', 'from' => 'talks' ) );
+$contact_world( array( 'contact_person' => 'Ada Example', 'contact_email' => '' ), $signup );
+ck( 'contact: a card with only a name is still the card, its address null, never the sign-up form\'s address', $contact_match(), array( 'name' => 'Ada Example', 'email' => null, 'from' => 'talks' ) );
+$contact_world( array( 'contact_person' => " \n\u{200B} ", 'contact_email' => 'ada.card@example.edu' ), $signup );
+ck( 'contact: a card with only an address (its name white space) is still the card, its name null, never the sign-up form\'s name', $contact_match(), array( 'name' => null, 'email' => 'ada.card@example.edu', 'from' => 'talks' ) );
+$contact_world( array( 'contact_person' => '', 'contact_email' => '   ' ), $signup );
+ck( 'contact: an empty card gives the sign-up form\'s pair, from the sign-up form', $contact_match(), array( 'name' => 'Bea Signup', 'email' => 'bea.signup@example.edu', 'from' => 'sign-up' ) );
+$contact_world( array(), $signup );
+ck( 'contact: so does a school with no card fields at all', $contact_match(), array( 'name' => 'Bea Signup', 'email' => 'bea.signup@example.edu', 'from' => 'sign-up' ) );
+$contact_world( array(), array( 605 => $contact_app( 'Bea Signup', 'bea at example dot edu', '2026-12-15 10:00:00' ) ) );
+ck( 'contact: a sign-up address that is not an email address is null, the name still given', $contact_match(), array( 'name' => 'Bea Signup', 'email' => null, 'from' => 'sign-up' ) );
+$contact_world( array( 'contact_person' => 'Ada Example', 'contact_email' => 'not an address' ), $signup );
+ck( 'contact: so is a card address that is not one, and with the card\'s name the sign-up form\'s address is not taken instead', $contact_match(), array( 'name' => 'Ada Example', 'email' => null, 'from' => 'talks' ) );
+// A source counts only when it gives something: a name, or an address that is an email address.
+$contact_world( array( 'contact_person' => " \u{200B}", 'contact_email' => 'not an address' ), $signup );
+ck( 'contact: a card whose only text is an address that is not one gives nothing, so the sign-up form is the source and gives its own pair whole', $contact_match(), array( 'name' => 'Bea Signup', 'email' => 'bea.signup@example.edu', 'from' => 'sign-up' ) );
+$contact_world( array( 'contact_person' => '', 'contact_email' => 'not an address' ), array( 605 => $contact_app( '', 'bea at example dot edu', '2026-12-15 10:00:00' ) ) );
+ck( 'contact: and when the sign-up form\'s only text is no email address either, null: a contact with neither a name nor an address never goes out', $contact_match(), null );
+$contact_world( array( 'contact_person' => '', 'contact_email' => 'not an address' ), array() );
+ck( 'contact: so is a card whose only text is no email address, with no application', $contact_match(), null );
+$contact_world( array(), array() );
+ck( 'contact: no card contact and no application: null, the key still there', $contact_match(), null );
+$contact_world( array( 'application_answers' => array( 'your_email' => 'imported@example.edu', 'student_contact_name' => 'Imported Contact Example' ) ), array() );
+ck( 'contact: the imported sign-up answers are never a source: null', $contact_match(), null );
+$contact_world( array(), array( 605 => $contact_app( '', '', '2026-12-15 10:00:00' ) ) );
+ck( 'contact: an application with neither a contact person nor an address: null', $contact_match(), null );
+
+// Never mixed: over every pairing of a card's name and address with a sign-up form's, the two come from one source,
+// the first that gives a name or an email address, and an address that is no email address is null.
+$mixed    = array();
+$pairings = 0;
+foreach ( array( 'Ada Example', '' ) as $card_name ) {
+	foreach ( array( 'ada.card@example.edu', 'ada at example dot edu', '' ) as $card_email ) {
+		foreach ( array( 'Bea Signup', '' ) as $app_name ) {
+			foreach ( array( 'bea.signup@example.edu', 'bea at example dot edu', '' ) as $app_email ) {
+				++$pairings;
+				$contact_world( array( 'contact_person' => $card_name, 'contact_email' => $card_email ), array( 605 => $contact_app( $app_name, $app_email, '2026-12-15 10:00:00' ) ) );
+				$card_mail = false !== strpos( $card_email, '@' ) ? $card_email : '';
+				$app_mail  = false !== strpos( $app_email, '@' ) ? $app_email : '';
+				$card      = '' !== $card_name || '' !== $card_mail;
+				$form      = '' !== $app_name || '' !== $app_mail;
+				$name      = $card ? $card_name : $app_name;
+				$mail      = $card ? $card_mail : $app_mail;
+				$want      = $card || $form ? array( 'name' => '' !== $name ? $name : null, 'email' => '' !== $mail ? $mail : null, 'from' => $card ? 'talks' : 'sign-up' ) : null;
+				$got       = $contact_match();
+				if ( $got !== $want ) {
+					$mixed[] = array( $card_name, $card_email, $app_name, $app_email, $got );
+				}
+			}
+		}
+	}
+}
+ck( 'contact: over all thirty-six pairings of the card and the sign-up form (a name or none; an email address, an address that is none, or none), a name and an address always come from the first source that gives one, never one from each, never a contact with neither', array( $pairings, $mixed ), array( 36, array() ) );
+
+// The application is the one the sign-up answers come from: the newest linked, trash and other schools left out.
+$contact_world(
+	array(),
+	array(
+		610 => $contact_app( 'Old Signup', 'old.signup@example.edu', '2026-12-01 10:00:00' ),
+		605 => $contact_app( 'Bea Signup', 'bea.signup@example.edu', '2026-12-15 10:00:00' ),
+		620 => $contact_app( 'Trashed Signup', 'trashed.signup@example.edu', '2026-12-16 10:00:00', 'trash' ),
+		630 => $contact_app( 'Other School Signup', 'other.signup@example.edu', '2026-12-17 10:00:00', 'private', 'recINST0000000002' ),
+		640 => $contact_app( 'Case Signup', 'case.signup@example.edu', '2026-12-16 11:00:00', 'private', strtolower( $contact_school ) ),
+	)
+);
+$m = build( 'institutions', array( 'institution' => $contact_school ) )['answer']['matches'][0];
+ck( 'contact: the newest linked application wins; a trashed one, another school\'s and one linked in another case are never read', array_key_exists( 'contact', $m ) ? $m['contact'] : 'MISSING', array( 'name' => 'Bea Signup', 'email' => 'bea.signup@example.edu', 'from' => 'sign-up' ) );
+ck( 'contact: and it is the application the sign-up answers come from', isset( $m['application'][0] ) ? $m['application'][0] : null, array( 'question' => 'Department or faculty', 'answer' => 'Department of Bea Signup' ) );
+ck( 'contact: none of the other applications\' contacts is anywhere in the JSON', array( strpos( json_of( $m ), 'Old Signup' ), strpos( json_of( $m ), 'Trashed Signup' ), strpos( json_of( $m ), 'Other School' ), strpos( json_of( $m ), 'Case Signup' ) ), array( false, false, false, false ) );
+$GLOBALS['institution_apps'][605]['fields'] = array( 'Department' => 'Computing' );
+ck( 'contact: the newest application with no contact gives null, never an older application\'s contact', $contact_match(), null );
+
+// Cleaned and cut, never masked.
+$long_address = str_repeat( 'a', 64 ) . '@' . str_repeat( 'b', 60 ) . '.example.edu';
+$contact_world( array( 'contact_person' => "Ada\nExample " . str_repeat( 'x', 200 ), 'contact_email' => ' ' . $long_address . ' ' ), array() );
+$c = $contact_match();
+ck( 'contact: a name of more than 120 characters is one line cut at 120; a long address is trimmed and kept whole', array( is_array( $c ) ? mb_strlen( $c['name'] ) : null, is_array( $c ) && 0 === strpos( $c['name'], 'Ada Example xxx' ), is_array( $c ) ? $c['email'] : null ), array( 120, true, $long_address ) );
+$contact_world( array( 'contact_person' => 'Ada Example +48 600 100 200', 'contact_email' => 'ada.card@example.edu', 'next_step' => 'Write to ada.card@example.edu' ), array() );
+$GLOBALS['talks_notes'][ $contact_school ] = array( array( 'id' => 9501, 'date' => '2026-12-15 12:00:00', 'text' => 'Ada Example asked us to write to ada.card@example.edu or call +48 600 100 200' ) );
+$m = build( 'institutions', array( 'institution' => $contact_school ) )['answer']['matches'][0];
+ck( 'contact: the name and the address are given as they stand, while a note and the next step holding the same address still hide it', array( isset( $m['contact'] ) ? $m['contact'] : null, isset( $m['notes'][0]['text'] ) ? $m['notes'][0]['text'] : null, isset( $m['talks']['next_step'] ) ? $m['talks']['next_step'] : null ), array( array( 'name' => 'Ada Example +48 600 100 200', 'email' => 'ada.card@example.edu', 'from' => 'talks' ), 'Ada Example asked us to write to [email hidden] or call [phone hidden]', 'Write to [email hidden]' ) );
+
+// The role, the signer and their title, and who accepted the agreement, are in the fixtures and never in the answer.
+$contact_secrets = array( 'Card Role Lambda', 'Signup Role Lambda', 'Signer Kappa Example', 'Title Iota Example', 'Acceptor Name Omega' );
+foreach ( array( 'from the card' => array( $contact_card, 'Ada Example' ), 'from the sign-up form' => array( array( 'contact_role' => 'Card Role Lambda' ), 'Bea Signup' ) ) as $label => $world ) {
+	$contact_world( $world[0], $signup );
+	$built = build( 'institutions', array( 'institution' => $contact_school ) );
+	$json  = json_of( $built );
+	$found = array();
+	foreach ( $contact_secrets as $secret ) {
+		if ( false !== strpos( $json, $secret ) ) {
+			$found[] = $secret;
+		}
+	}
+	ck( "contact $label: the contact is given, and the contact's role, the signer, their title and who accepted the agreement are nowhere in the JSON", array( isset( $built['answer']['matches'][0]['contact']['name'] ) ? $built['answer']['matches'][0]['contact']['name'] : null, $found ), array( $world[1], array() ) );
+}
+
+// A lead: One institution never matches one, so its card is given to contact_of() directly.
+$contact_world( array(), $signup );
+ck( 'contact: a lead\'s card is a source as a school\'s is', $contact_of( 'lead-4101', array( 'key' => 'lead-4101', 'lead' => true, 'contact_person' => 'Lead Contact Example', 'contact_email' => 'lead.contact@example.edu' ) ), array( 'name' => 'Lead Contact Example', 'email' => 'lead.contact@example.edu', 'from' => 'talks' ) );
+ck( 'contact: a lead with no contact on its card is null, as no application is linked to a lead', $contact_of( 'lead-4101', array( 'key' => 'lead-4101', 'lead' => true, 'contact_person' => '', 'contact_email' => '' ) ), null );
+ck( 'contact: and contact_of() given a school\'s record and no card reads its sign-up form', $contact_of( $contact_school, array() ), array( 'name' => 'Bea Signup', 'email' => 'bea.signup@example.edu', 'from' => 'sign-up' ) );
+readers_reset();
+
 echo "\n=== House rules ===\n";
 $path   = WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ability-answers.php';
 $source = (string) file_get_contents( $path );
@@ -3823,10 +3983,26 @@ $matcher         = preg_match( $matcher_pattern, $source, $found_matcher ) ? $fo
 $elsewhere       = (string) preg_replace( $matcher_pattern, "\n", $source, 1 );
 // The two writes of a student take the student's own words (a question, a line they add) and answer with none of them.
 $elsewhere       = (string) preg_replace( '/\n\t(?:public|private) static function (?:student_message|mentor_note)(?:_input)?\(.*?\n\t\}\n/s', "\n", $elsewhere );
+// And the one method that reads an institution's contact, the Talks card's or the sign-up form's (WordPress/WPCredits#329).
+$contact_pattern = '/\n\tprivate static function contact_of\(.*?\n\t\}\n/s';
+$contact_body    = preg_match( $contact_pattern, $source, $found_contact ) ? $found_contact[0] : '';
+$elsewhere       = (string) preg_replace( $contact_pattern, "\n", $elsewhere, 1 );
+// And the output schema's one entry for the contact, whose address is a property named email (WordPress/WPCredits#329).
+$schema_pattern  = '/\n\tprivate static function institutions_schema\(.*?\n\t\}\n/s';
+$schema_body     = preg_match( $schema_pattern, $source, $found_schema ) ? $found_schema[0] : '';
+$contact_entries = preg_match_all( '/\n\t{7}\'contact\'\s+=> array_merge\(\n.*?\n\t{7}\),\n/s', $schema_body, $found_entry );
+$contact_entry   = 1 === $contact_entries ? $found_entry[0][0] : '';
+$entry_stripped  = 0;
+$elsewhere       = '' !== $contact_entry ? str_replace( $contact_entry, "\n", $elsewhere, $entry_stripped ) : $elsewhere;
 $never           = array( 'contact_person', 'contact_email', 'accepted_by', 'progress', 'note', 'screen', 'user_email', 'user_login', 'display_name', 'email', 'username', 'mentor_name', 'email_key', 'tutor', 'website', 'profile', 'login', 'slack', 'field_of_study', 'import_key', 'nicename', 'github', 'avatar', 'jobline', 'location', 'website_label', 'accessibility', 'wpcpm_student_program' );
 ck( 'the one method that compares a roster row with what was asked is there', '' !== $matcher, true );
-ck( 'the code never so much as names a field that holds a person (the comments may), but in that method', array_values( array_intersect( $strings_of( $elsewhere ), $never ) ), array() );
+ck( 'and the one method that reads an institution\'s contact', '' !== $contact_body, true );
+ck( 'and the output schema of One institution has one entry for the contact, set aside once', array( '' !== $schema_body, $contact_entries, $entry_stripped ), array( true, 1, 1 ) );
+ck( 'that entry names the address property, email, and no other field that holds a person', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $contact_entry ), $never ) ) ), array( 'email' ) );
+ck( 'the code never so much as names a field that holds a person (the comments may), but in those two methods and that schema entry', array_values( array_intersect( $strings_of( $elsewhere ), $never ) ), array() );
 ck( 'and that method names two of them, the address key and the username, to compare them with what was asked', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $matcher ), $never ) ) ), array( 'email_key', 'username' ) );
+ck( 'the contact\'s method names the card\'s two contact fields and the address of its answer, and no other of them', array_values( array_unique( array_intersect( $strings_of( '<?php ' . $contact_body ), $never ) ) ), array( 'contact_person', 'contact_email', 'email' ) );
+ck( 'and never the contact\'s role, the signer, their title or who accepted the agreement, there or anywhere in the class', array( array_values( array_intersect( $strings_of( '<?php ' . $contact_body ), array( 'contact_role', 'signer_name', 'signer_title', 'accepted_by' ) ) ), array_values( array_intersect( $strings_of( $source ), array( 'contact_role', 'signer_name', 'signer_title', 'accepted_by' ) ) ) ), array( array(), array() ) );
 ck( 'no answer reads the program row an account keeps, where the accessibility answer is', array( false !== strpos( $source, 'META_PROGRAM' ), false !== strpos( $source, 'wpcpm_student_program' ) ), array( false, false ) );
 ck( 'a waiting course is read through the screens\' own reader, WPCPM_Program::course_status(), and never off the account directly', array( false !== strpos( $source, 'WPCPM_Program::course_status(' ), false !== strpos( $source, 'META_COURSE' ) ), array( true, false ) );
 ck( 'every short text an answer carries goes through text()', substr_count( $source, 'WPCPM_Abilities::text(' ) >= 8, true );

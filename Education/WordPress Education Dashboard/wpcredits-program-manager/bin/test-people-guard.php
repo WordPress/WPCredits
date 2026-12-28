@@ -543,6 +543,33 @@ ck( 'and so, with a blocking row in it: a stale report\'s count is not told', on
 site();
 $GLOBALS['S']['report']['fill'] = array();
 ck( 'no report refuses: not built by the last fill', on_site(), array( 'wpcpm_guard_blocking', STALE ) );
+// The comparison deleted 30 days after the switch (owner, 16 Dec 2026): read() answers array(), and the switch's record
+// holds the deletion and its counts. The guard reads it as no report, with every warning an error.
+site();
+$GLOBALS['S']['report']                            = array();
+$GLOBALS['S']['opts']['wpcpm_people_switch_steps'] = array(
+	8        => array( 'at' => FROZE, 'by' => 1, 'facts' => array() ),
+	'parity' => array( 'deleted' => FROZE + 30 * DAY_IN_SECONDS, 'built' => NEWER, 'counts' => array( 'persons' => 3 ) ),
+);
+set_error_handler(
+	static function ( $number, $message ) {
+		throw new ErrorException( $message, 0, $number );
+	}
+);
+try {
+	$deleted_facts = WPCPM_People_Guard::facts( array( 'yes' => true ) );
+	$deleted_all   = WPCPM_People_Guard::all( $deleted_facts );
+	$deleted_said  = on_site();
+} catch ( Throwable $fault ) {
+	$deleted_facts = null;
+	$deleted_all   = null;
+	$deleted_said  = get_class( $fault ) . ': ' . $fault->getMessage();
+} finally {
+	restore_error_handler();
+}
+ck( 'item 5: the comparison deleted after the switch: the guard reads no report, with no warning, and refuses as with none',
+	array( $deleted_facts['blocking']['report'] ?? null, is_array( $deleted_all ) ? said( $deleted_all['blocking'] ) : $deleted_all, $deleted_said ),
+	array( array( 'started' => 0, 'blocking' => 0 ), array( 'wpcpm_guard_blocking', STALE ), array( 'wpcpm_guard_blocking', STALE ) ) );
 site();
 $GLOBALS['S']['report']['problems'] = array( array( 'case' => 'institution_disagree', 'blocks' => true, 'who' => '', 'records' => array(), 'note' => '' ), array( 'case' => 'no_address', 'blocks' => false, 'who' => '', 'records' => array(), 'note' => '' ) );
 ck( 'one blocking row: the singular', on_site(), array( 'wpcpm_guard_blocking', P . 'the report of differences has 1 row that blocks the move. Read them on the Administrator Dashboard, under Watch, then run the command again.' ) );

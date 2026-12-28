@@ -341,6 +341,61 @@ ck( 'a manager with no student account yet is sent to the Students screen\'s Syn
     ),
     array( true, true ) );
 
+// Once the site keeps the students' and mentors' record neither screen lists its Sync tab, so nothing may lead to it:
+// each link goes to the screen's own address. The reader of the setting, stood in here and not before, so the check
+// above ran with it not loaded; off, the links are the ones above.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+    class WPCPM_People {
+        public static $on = false;
+        public static function on_site() { return self::$on; }
+    }
+}
+
+$sync_links = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+    WPCPM_People::$on = $on;
+
+    foreach ( array( 'students', 'mentors', 'institutions', 'sponsors' ) as $audience ) {
+        $sync_links[ $state ][ $audience ] = preg_match( '#<a href="([^"]*)">#', WPCPM_Dashboards::nothing_to_show( $audience, true ), $found ) ? $found[1] : '';
+    }
+}
+
+WPCPM_People::$on = false;
+$admin            = 'https://example.test/wp-admin/admin.php?page=';
+ck( 'the two links go to the Sync tabs until the site keeps the students\' and mentors\' record, and to each screen\'s own address then; the other audiences\' links stay',
+    $sync_links,
+    array(
+        'off' => array( 'students' => $admin . 'wpcpm-students&tab=sync', 'mentors' => $admin . 'wpcpm-mentors&tab=sync', 'institutions' => $admin . 'wpcpm-institutions&tab=accounts', 'sponsors' => $admin . 'wpcpm-sponsors&tab=accounts' ),
+        'on'  => array( 'students' => $admin . 'wpcpm-students', 'mentors' => $admin . 'wpcpm-mentors', 'institutions' => $admin . 'wpcpm-institutions&tab=accounts', 'sponsors' => $admin . 'wpcpm-sponsors&tab=accounts' ),
+    ) );
+
+// The sentence before each link: once the site keeps the record no sync makes an account, so neither sentence may say to
+// run one. It says where an account comes from then, and names the screen the link opens.
+$empty_words = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+    WPCPM_People::$on = $on;
+
+    foreach ( array( 'students', 'mentors' ) as $audience ) {
+        $empty_words[ $state ][ $audience ] = WPCPM_Dashboards::empty_sentence( $audience );
+    }
+}
+
+WPCPM_People::$on = false;
+ck( 'a Report Card with nobody to show says to run a sync only while a sync makes the accounts; once the site keeps the record it says where an account comes from',
+    $empty_words,
+    array(
+        'off' => array(
+            'students' => 'No student accounts have been synced yet, so there is nothing to show. Run a sync on the Students screen and they will appear here.',
+            'mentors'  => 'No mentor accounts have been synced yet, so there is nothing to show. Run a sync on the Mentors screen and they will appear here.',
+        ),
+        'on'  => array(
+            'students' => 'No student accounts yet, so there is nothing to show. A student gets an account when they are enrolled, and is then listed on the Students screen.',
+            'mentors'  => 'No mentor accounts yet, so there is nothing to show. A mentor gets an account from their application, on the Mentors screen.',
+        ),
+    ) );
+
 echo "\n=== A user ID out of whatever get_users() returned ===\n";
 
 // This site's stack returns `stdClass` rows even when the query asked for `'ID'`, so the shape is

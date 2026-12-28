@@ -825,6 +825,16 @@ ck( 'phone: the link in the head\'s slot is hidden, and its copy is the body\'s 
 // The rules the phone copy needs come after the rules they override: the head's one class that hides the help
 // link on a phone, and the desktop rule that hides the copy.
 $raw_at = static function ( $needle ) use ( $raw ) { $p = strpos( $raw, $needle ); return false === $p ? -1 : $p; };
+// An inner fold, or a run of them, as the body's first block behind the phone's copy stands at the body's padding as any
+// first block does: its own 16px is for a block before it, and the copy is hidden at desktop widths. The trial of
+// 18 Dec 2026 measured a list's group rows 37px under the Requests card's head, every other card's first block 21px.
+ck( 'an inner fold or a run of them right after the phone copy takes no room above at desktop widths, and the block margin on a phone, the phone rule after the desktop one', array(
+	$has( '.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner', 'margin-top: 0' ),
+	$has( '.wpcpm-ui-fold__help--phone + .wpcpm-ui-folds', 'margin-top: 0' ),
+	$in( $m6, '.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner', 'margin-top: var( --wpcpm-f-block )' ),
+	$in( $m6, '.wpcpm-ui-fold__help--phone + .wpcpm-ui-folds', 'margin-top: var( --wpcpm-f-block )' ),
+	$raw_at( "\n\t.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner" ) > $raw_at( "\n.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner" ) && $raw_at( "\n.wpcpm-ui-fold__help--phone + .wpcpm-ui-fold--inner" ) > 0,
+), array( true, true, true, true, true ) );
 ck( 'the phone copy\'s rule comes after the rule that hides the help link on a phone, which it ties', $raw_at( "\t.wpcpm-ui-fold__help--phone {" ) > $raw_at( "\t.wpcpm-ui-fold__help,\n\t.wpcpm-ui-fold__help-slot {" ) && $raw_at( "\t.wpcpm-ui-fold__help,\n\t.wpcpm-ui-fold__help-slot {" ) > 0, true );
 // The row that does not open: the same box and head, its tag, then the Review link at the cues' width, then the
 // help slot and the external-link icon in the chevron's place.

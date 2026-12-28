@@ -677,6 +677,8 @@ ck( 'unlinked_for() leaves out an enrollment made on this site, keeps a rec repo
 	$found[9]['reports'],
 	$found[10]['reports'],
 ), array( false, array( 'recREPORT00000009' ), array(), array( 'recREPORT00000010' ) ) );
+WPCPM_Roster_Index::insert( $inst_a, row( 'recREPORT00000009', 'student-8@example.test', array( 'institution' => $inst_a ) ) );
+ck( 'unlinked_for() leaves out one whose own row is on the roster, under the key its account holds', array_keys( WPCPM_Roster_Index::unlinked_for( $inst_a ) ), array( 9, 10 ) );
 ck( 'and its rows carry no Students record ID, as before', array_values( array_unique( array_column( $found, 'record_id' ) ) ), array( '' ) );
 
 // The roster's own row is why the student is left out here, not the key's first letters: a roster whose write was lost

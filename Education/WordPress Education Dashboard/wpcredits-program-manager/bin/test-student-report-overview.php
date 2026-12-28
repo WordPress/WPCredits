@@ -562,6 +562,11 @@ ck( 'the end today has zero days in the lede', has( head_of( page( 30, false ) )
 unset( $GLOBALS['program']['end'] );
 $html = page( 30, false );
 ck( 'an absent end removes both the days figure and clause', array( has( head_of( $html ), 'days before' ), has( figures_of( $html ), 'days left on the internship' ) ), array( false, false ) );
+// A program that is over before its end date has no days left to count, for its student or for an Administrator.
+$GLOBALS['program'] = array_merge( $full_program, array( 'end' => '2026-12-30', 'status' => 'Graduate' ) );
+$html = page( 30, false );
+ck( 'a graduate whose end date is ahead reads no days left, in the sentence or in the figures', array( has( head_of( $html ), 'before your internship ends' ), has( figures_of( $html ), 'left on the internship' ) ), array( false, false ) );
+$GLOBALS['program'] = $full_program;
 $GLOBALS['program']['end'] = 'not-a-date';
 ck( 'an unreadable end is not a recorded day count', has( figures_of( page( 30, false ) ), 'days left on the internship' ), false );
 $GLOBALS['program'] = $full_program;
@@ -649,7 +654,7 @@ $GLOBALS['program']['program'] = 'Pending graduation';
 $head                          = head_of( page( 30, false ) );
 ck( 'Pending graduation puts the student on Graduate whatever is left, with the status in words',
 	array( has( $head, 'Step 4 of 4' ), has( $head, '<span class="wpcpm-climb__line">Pending graduation</span>' ) ), array( true, true ) );
-foreach ( array( 'Dropped out', 'Fail' ) as $ended ) {
+foreach ( array( 'Dropped out', 'Fail', 'Not moving forward' ) as $ended ) {
 	$GLOBALS['program']['status']  = $ended;
 	$GLOBALS['program']['program'] = $ended;
 	$head                          = head_of( page( 30, false ) );

@@ -358,7 +358,7 @@ class WPCPM_Roster_Index {
 	 * accounts. They are real students of this institution and are listed read-only, with
 	 * a line saying a program manager has to complete the record - because the alternative
 	 * is a school being told it has fewer students than it sent, with nothing to point at.
-	 * A student whose enrollment was made on this site is not one of them once the school's roster holds the row.
+	 * A student whose own row is on the school's roster, under the key the account holds, is never one of them.
 	 *
 	 * The database compares meta under its own collation, which does not tell `recABC`
 	 * from `recabc`; Airtable record IDs do, so every hit is checked again in PHP. Rows go
@@ -384,9 +384,9 @@ class WPCPM_Roster_Index {
 			)
 		);
 
-		$rows = array();
-		$own  = null;
-		$live = null;
+		$rows   = array();
+		$roster = self::rows( $record_id );
+		$live   = null;
 
 		foreach ( (array) $users as $user ) {
 			if ( ! $user instanceof WP_User || ! $user->exists() ) {
@@ -414,26 +414,28 @@ class WPCPM_Roster_Index {
 
 			$report = isset( $program['record_id'] ) ? (string) $program['record_id'] : '';
 
-			// An enrollment made on this site never had a Students row, and is on record all the same: where the roster
-			// holds its row, that row is the student's one place. A roster whose write was lost holds none, and the
-			// student stays listed here until it is written again, so nobody a school sent is on no list. One no school
-			// is ever shown is on neither. What the account holds can be older than the roster, when a rebuild was cut
-			// short between the two, so once the site keeps the record it is the enrollment itself that says whether
-			// the student is this school's: a removed one, or one that moved to another school, is not listed.
-			if ( self::is_student_key( $report ) && 0 === strpos( trim( $report ), 'enr' ) ) {
-				$own = null === $own ? self::rows( $record_id ) : $own;
+			// One whose own row is on the roster is in one place already, under the same key: an enrollment made on this
+			// site, which never had a Students row, and, once the site keeps the record, one that came from a report
+			// alone. A roster whose write was lost holds none, and the student stays listed here until it is written
+			// again, so nobody a school sent is on no list.
+			if ( isset( $roster[ trim( $report ) ] ) ) {
+				continue;
+			}
 
-				if ( isset( $own[ trim( $report ) ] ) || in_array( isset( $program['program'] ) ? $program['program'] : '', self::NEVER_SHOWN, true ) ) {
+			// One no school is ever shown is on neither.
+			if ( self::is_student_key( $report ) && 0 === strpos( trim( $report ), 'enr' ) && in_array( isset( $program['program'] ) ? $program['program'] : '', self::NEVER_SHOWN, true ) ) {
+				continue;
+			}
+
+			// What the account holds can be older than the roster, when a rebuild was cut short between the two, so once
+			// the site keeps the record it is the enrollment itself that says whether the student is this school's: a
+			// removed one, or one that moved to another school, is not listed. The school's rows from the record are read
+			// once, however many students are missing.
+			if ( self::is_student_key( $report ) && class_exists( 'WPCPM_People_Views' ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+				$live = null === $live ? WPCPM_People_Views::roster_rows_for( $record_id ) : $live;
+
+				if ( ! isset( $live[ trim( $report ) ] ) ) {
 					continue;
-				}
-
-				if ( class_exists( 'WPCPM_People_Views' ) && class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
-					// The school's rows from the record, read once however many students are missing.
-					$live = null === $live ? WPCPM_People_Views::roster_rows_for( $record_id ) : $live;
-
-					if ( ! isset( $live[ trim( $report ) ] ) ) {
-						continue;
-					}
 				}
 			}
 
@@ -578,7 +580,8 @@ class WPCPM_Roster_Index {
 	 *
 	 * @param mixed $institution An Institutions record ID, or '' for the rows that name no school.
 	 * @param array $rows        The school's rows in the index shape, in any key order.
-	 * @return bool Whether the option was written: false for a value that is neither a school's record ID nor ''.
+	 * @return bool Whether the rows, and a school's counts, are saved: false for a value that is neither a school's
+	 *              record ID nor '', and for a save the host refused.
 	 */
 	public static function write_one( $institution, array $rows ): bool {
 		if ( ! is_string( $institution ) ) {
@@ -600,18 +603,17 @@ class WPCPM_Roster_Index {
 			}
 		}
 
-		update_option(
+		$saved = self::saved(
 			$linked ? self::option_name( $institution ) : self::OPT_UNLINKED,
 			array(
 				'v'    => self::VERSION,
 				'read' => time(),
 				'rows' => $own,
-			),
-			false
+			)
 		);
 
-		if ( ! $linked ) {
-			return true;
+		if ( ! $linked || ! $saved ) {
+			return $saved;
 		}
 
 		$counts = self::counts();
@@ -638,10 +640,21 @@ class WPCPM_Roster_Index {
 
 		$counts['read'] = time();
 
-		update_option( self::OPT_COUNTS, $counts, false );
-
-		return true;
+		return self::saved( self::OPT_COUNTS, $counts );
 	}
+	/**
+	 * Save an option, and say whether it holds the value now. A host can refuse a save without an error (WordPress.com
+	 * does, past a limit on what is written to one option in a minute), and `update_option()` then answers false, as
+	 * it also does for a value the option already holds.
+	 *
+	 * @param string $name  The option.
+	 * @param array  $value What it is to hold.
+	 * @return bool
+	 */
+	private static function saved( $name, array $value ): bool {
+		return update_option( $name, $value, false ) || get_option( $name ) === $value;
+	}
+
 
 	/**
 	 * Write one institution's roster from the sync's rows, keeping what was written since the read.

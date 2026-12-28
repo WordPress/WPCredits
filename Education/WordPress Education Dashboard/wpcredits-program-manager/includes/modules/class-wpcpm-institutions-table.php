@@ -1092,14 +1092,19 @@ class WPCPM_Institutions_Table extends WPCPM_Accounts_Table {
 			return;
 		}
 
-		printf(
-			'<p class="description">%s</p>',
-			esc_html(
-				WPCPM_Settings::get_value( 'institution_provision' )
-					? __( 'The sync creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
-					: __( 'The sync does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' )
-			)
-		);
+		// Once the site keeps the record the run that creates these accounts syncs with nothing: it is the Institutions
+		// check, as its own tab names it.
+		if ( WPCPM_Institutions_Index::on_site() ) {
+			$said = WPCPM_Settings::get_value( 'institution_provision' )
+				? __( 'The Institutions check creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
+				: __( 'The Institutions check does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' );
+		} else {
+			$said = WPCPM_Settings::get_value( 'institution_provision' )
+				? __( 'The sync creates these accounts too, by the same rule, on top of anything made here.', 'wpcredits-program-manager' )
+				: __( 'The sync does not create accounts: this tab is the only way one is made.', 'wpcredits-program-manager' );
+		}
+
+		printf( '<p class="description">%s</p>', esc_html( $said ) );
 
 		$index = WPCPM_Institutions_Index::read();
 

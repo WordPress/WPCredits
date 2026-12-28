@@ -3356,8 +3356,37 @@ function m_site( $on ) {
 }
 
 /**
+ * The Sync tab as the module's own method draws it, with no screen around it: once the site keeps the record no address
+ * opens the tab (the checks under "The Sync tab is out of sight" hold that), and the module keeps what the tab would
+ * say, which the checks here still hold.
+ *
+ * @return string The markup.
+ */
+function m_sync_tab_itself() {
+	request( screen( array( 'tab' => 'sync' ) ) );
+
+	return html_of(
+		run(
+			function () {
+				$method = reach( 'render_tab_sync' );
+				ob_start();
+
+				try {
+					$method->invoke( new WPCPM_Mentors() );
+				} finally {
+					$html = (string) ob_get_clean();
+				}
+
+				return $html;
+			}
+		)
+	);
+}
+
+/**
  * The Mentors screen's Sync tab for a fresh Administrator, the setting as `$on` says, and a run's state and a last
- * error when given.
+ * error when given. With the setting off it is the screen at the tab's address; with it on, the tab as its own method
+ * draws it (`m_sync_tab_itself()`).
  *
  * @param int    $uid   The Administrator.
  * @param bool   $on    Whether the site keeps the record.
@@ -3378,7 +3407,7 @@ function m_site_sync_tab( $uid, $on, array $state = array(), $error = '' ) {
 		update_option( WPCPM_Mentors_Sync::OPT_ERROR, $error );
 	}
 
-	$html                   = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	$html                   = $on ? m_sync_tab_itself() : html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
 	WPCPM_Settings::$values = array();
 
 	return $html;
@@ -3392,7 +3421,7 @@ $site_line        = "The site keeps the students' and mentors' record since Mond
 $site_notice      = '<div class="notice notice-info is-dismissible"><p>' . esc_html( $site_line ) . '</p></div>';
 $site_tab         = m_site_sync_tab( 992, true );
 $site_stopped_tab = m_site_sync_tab( 993, true, $freeze_stopped, $stop_sentence );
-ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync mentors now was, and posts nothing',
+ck( 'in site mode the Sync tab, which the module still draws though no address opens it, says the site\'s line in a paragraph where Sync mentors now was, and posts nothing',
 	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Mentors::ACTION_SYNC ] ), has( $site_tab, 'Sync mentors now' ), has( $site_tab, '<h2>Mentors sync</h2>' ), has( $site_tab, 'There is nothing to run here. To change a mentor&#039;s details, open the mentor on the Mentors view of the Administrator Dashboard.' ), has( $site_tab, 'Airtable' ) ),
 	array( true, false, false, true, true, false ) );
 ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
@@ -3406,7 +3435,7 @@ manager( 994 );
 m_site( true );
 $GLOBALS['umeta'][11][ WPCPM_Mentors_Sync::META_MENTEES ] = array( array( 'name' => 'Sam Student', 'institution' => 'recINST0000000001' ) );
 update_option( WPCPM_Mentors_Sync::OPT_ERROR, 'Airtable answered 401.' );
-$site_names_tab = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+$site_names_tab = m_sync_tab_itself();
 WPCPM_Settings::$values = array();
 ck( 'in site mode the warning that names are still unread, which asks for a sync, is not drawn, nor the last run\'s error',
 	array( has( $site_names_tab, 'have not been read yet' ), has( $site_names_tab, 'Last sync error:' ), has( $site_names_tab, 'Airtable' ) ),
@@ -3414,7 +3443,8 @@ ck( 'in site mode the warning that names are still unread, which asks for a sync
 
 /**
  * One tab of the Mentors screen with the last run's error and report stored and Airtable not connected, the setting as
- * `$on` says.
+ * `$on` says: the screen at the tab's address, or, for the Sync tab once the site keeps the record, the tab as its own
+ * method draws it (`m_sync_tab_itself()`).
  *
  * @param int    $uid The Administrator.
  * @param bool   $on  Whether the site keeps the record.
@@ -3428,7 +3458,7 @@ function m_site_words_tab( $uid, $on, $tab ) {
 	WPCPM_Settings::$connected = false;
 	update_option( WPCPM_Mentors_Sync::OPT_ERROR, 'Airtable answered 401.' );
 	update_option( WPCPM_Mentors_Sync::OPT_REPORT, array( 'stats' => array( 'mentors_seen' => 3, 'unassigned' => 1 ), 'notices' => array( 'Skipped a row of Airtable.' ) ) );
-	$html                      = html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
+	$html                      = $on && 'sync' === $tab ? m_sync_tab_itself() : html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
 	$html                     .= '<p>' . ( new WPCPM_Mentors() )->description() . '</p>';
 	WPCPM_Settings::$connected = true;
 	WPCPM_Settings::$values    = array();
@@ -3502,22 +3532,30 @@ function m_site_press( $uid, $method, $action, array $state = array(), $on_after
 	return array( $landing, notices_in( $page ), $after, $page );
 }
 
+// The Sync tab is out of sight then, so a press that names it comes back to the screen's own address, and the tab the
+// screen opens on, Accounts while no application waits, says why the press did nothing.
 $site_pressed = m_site_press( 995, 'handle_sync', WPCPM_Mentors::ACTION_SYNC );
-ck( 'in site mode a hand-made post to Sync mentors now lands on the Sync tab with the site\'s line, and no run was started',
-	array( $site_pressed[0], $site_pressed[1], $site_pressed[2], WPCPM_Mentors_Sync::is_running() ),
-	array( $to_sync, $site_notice, false, false ) );
+ck( 'in site mode a hand-made post to Sync mentors now lands on the screen\'s own address, on Accounts, with the site\'s line, and no run was started',
+	array( $site_pressed[0], shown_tab( $site_pressed[3] ), $site_pressed[1], $site_pressed[2], WPCPM_Mentors_Sync::is_running() ),
+	array( $to_screen, 'Accounts', $site_notice, false, false ) );
 $site_pressed = m_site_press( 996, 'handle_accept', WPCPM_Mentors::ACTION_ACCEPT, $freeze_stopped );
-ck( 'in site mode a hand-made post to Run anyway on a stopped run lands on the Sync tab with the site\'s line, and the run keeps its guard',
-	array( $site_pressed[0], $site_pressed[1], $site_pressed[2] ),
-	array( $to_sync, $site_notice, $freeze_stopped ) );
+ck( 'in site mode a hand-made post to Run anyway on a stopped run lands there too with the site\'s line, and the run keeps its guard',
+	array( $site_pressed[0], shown_tab( $site_pressed[3] ), $site_pressed[1], $site_pressed[2] ),
+	array( $to_screen, 'Accounts', $site_notice, $freeze_stopped ) );
+WPCPM_Mentor_Application::$waiting = 2;
+$site_pressed                      = m_site_press( 1009, 'handle_sync', WPCPM_Mentors::ACTION_SYNC );
+WPCPM_Mentor_Application::$waiting = 0;
+ck( 'and with applications waiting the screen opens on Waiting for review, which says the site\'s line as well',
+	array( $site_pressed[0], shown_tab( $site_pressed[3] ), $site_pressed[1] ),
+	array( $to_screen, 'Waiting for review', $site_notice ) );
 $site_pressed = m_site_press( 997, 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array(), true, true );
 ck( 'frozen and in site mode at once, a post to Sync mentors now lands on the site\'s line, not the freeze\'s',
 	array( $site_pressed[1], has( $site_pressed[3], 'frozen for the move' ) ),
 	array( $site_notice, false ) );
 $site_pressed = m_site_press( 998, 'handle_sync', WPCPM_Mentors::ACTION_SYNC, array(), false );
-ck( 'a press refused in site mode, the setting off again before the page is drawn: the Sync tab draws no notice, and none empty',
-	array( $site_pressed[1], has( $site_pressed[3], '<p></p>' ), isset( forms_by_action( $site_pressed[3] )[ WPCPM_Mentors::ACTION_SYNC ] ) ),
-	array( '', false, true ) );
+ck( 'a press refused in site mode, the setting off again before the page is drawn: the tab it lands on draws no notice, and none empty, and Sync is back in the bar',
+	array( $site_pressed[0], $site_pressed[1], has( $site_pressed[3], '<p></p>' ), array_column( (array) bar_of( $site_pressed[3] )[1], 1 ) ),
+	array( $to_screen, '', false, array( 'Waiting for review', 'Accounts', 'Engagement', 'Sync' ) ) );
 
 // The poll's tick in site mode runs no slice: a run left going ends itself as a cancel ends it, and nothing is flashed.
 three_mentors();
@@ -3559,12 +3597,12 @@ $site_confirm = static function ( $uid, $on, $frozen ) use ( $freeze_waiting ) {
 	return array( $landing, $wrote, notices_in( $page ) );
 };
 $site_untouched = array( true, array( WPCPM_Roles::ROLE_STUDENT ), $freeze_waiting, array() );
-ck( 'in site mode a hand-made post to Confirm changes no meta, no role, no waiting entry, queues nothing, and lands on the Sync tab with the site\'s line',
+ck( 'in site mode a hand-made post to Confirm changes no meta, no role, no waiting entry, queues nothing, and lands on the screen\'s own address with the site\'s line',
 	$site_confirm( 1001, true, false ),
-	array( $to_sync, $site_untouched, $site_notice ) );
+	array( $to_screen, $site_untouched, $site_notice ) );
 ck( 'frozen and in site mode at once, Confirm lands on the site\'s line, not the freeze\'s',
 	$site_confirm( 1002, true, true ),
-	array( $to_sync, $site_untouched, $site_notice ) );
+	array( $to_screen, $site_untouched, $site_notice ) );
 $site_confirmed_off = $site_confirm( 1003, false, false );
 ck( 'with the setting off, Confirm links the account as before: the Mentor role given and the match no longer waiting',
 	array( in_array( WPCPM_Roles::ROLE_MENTOR, $site_confirmed_off[1][1], true ), $site_confirmed_off[1][2] ),
@@ -3576,7 +3614,7 @@ $site_card = static function ( $uid, $on ) use ( $freeze_waiting ) {
 	manager( $uid );
 	m_site( $on );
 	update_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED, $freeze_waiting );
-	$html = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	$html = $on ? m_sync_tab_itself() : html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
 	WPCPM_Settings::$values = array();
 	return array( $html, get_option( WPCPM_Mentor_Provision::OPT_UNCONFIRMED ) );
 };
@@ -3613,7 +3651,7 @@ $unwritten_tab = static function ( $uid, $on, $frozen, $count = 1 ) {
 		$GLOBALS['application_events'][] = 'settled';
 	};
 	$meta_before = $GLOBALS['umeta'][41];
-	$html        = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	$html        = $on ? m_sync_tab_itself() : html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
 	$after       = array( $GLOBALS['umeta'][41] === $meta_before, $GLOBALS['application_events'], WPCPM_Mentor_Activation::$counted );
 
 	WPCPM_Mentor_Activation::$unwritten = 0;
@@ -3653,6 +3691,101 @@ ck( 'frozen with the setting off, the whole Sync tab is the setting-off drawing,
 	array( 1, 1, true ) );
 delete_option( WPCPM_Mentors_Sync::OPT_STATE );
 delete_option( WPCPM_Mentors_Sync::OPT_ERROR );
+
+echo "\n=== The Sync tab is out of sight once the site keeps the record ===\n";
+
+// The tab has nothing to run and nothing to say then, so the bar does not list it, its address shows the tab the
+// screen opens on, and nothing the screen draws leads to it. With the setting off the screen is as it always was.
+$sight_bars  = array();
+$sight_shown = array();
+$sight_leads = array();
+$sight_named = array();
+$sight_urls  = array();
+$sight_asked = array(
+	'from the menu' => array( 'page' => 'wpcpm-mentors' ),
+	'queue'         => screen( array( 'tab' => 'queue' ) ),
+	'accounts'      => screen(),
+	'engagement'    => screen( array( 'tab' => 'engagement' ) ),
+	'sync'          => screen( array( 'tab' => 'sync' ) ),
+);
+
+// The Engagement tab reads the whole site; here it is asked for its bar alone, over no mentors.
+WPCPM_Mentor_Engagement::for_tests( array( 'accounts' => array(), 'notes' => array(), 'calls' => array() ) );
+
+foreach ( array( 'off' => false, 'on' => true ) as $sight_state => $sight_on ) {
+	foreach ( $sight_asked as $sight_case => $sight_query ) {
+		three_mentors();
+		manager( 1300 + count( $sight_bars, COUNT_RECURSIVE ) );
+		m_site( $sight_on );
+		$sight_html             = html_of( page_for( $sight_query ) );
+		$sight_url              = reach( 'tab_url' )->invoke( new WPCPM_Mentors(), 'sync' );
+		WPCPM_Settings::$values = array();
+
+		$sight_bar                                  = bar_of( $sight_html );
+		$sight_bars[ $sight_state ][ $sight_case ]  = null === $sight_bar ? null : array_column( $sight_bar[1], 1 );
+		$sight_shown[ $sight_state ][ $sight_case ] = shown_tab( $sight_html );
+		$sight_leads[ $sight_state ][ $sight_case ] = array( null !== $sight_bar && in_array( $home . '&tab=sync', array_column( $sight_bar[1], 0 ), true ), has( $sight_html, 'name="wpcpm_tab" value="sync"' ), has( $sight_html, 'Mentors sync</h2>' ) || has( $sight_html, 'Airtable sync</h2>' ) );
+		$sight_urls[ $sight_state ]                 = $sight_url;
+
+		// The tab's address anywhere in a page drawn at another address: in the bar's link alone before, nowhere after.
+		if ( 'sync' !== $sight_case ) {
+			$sight_named[ $sight_state ][ $sight_case ] = substr_count( $sight_html, 'tab=sync' );
+		}
+	}
+}
+
+WPCPM_Mentor_Engagement::for_tests( null );
+
+// With applications waiting, the tab the screen opens on is Waiting for review, and that is what the Sync tab's
+// address shows in site mode, as an address naming any tab the screen does not have does.
+three_mentors();
+manager( 1390 );
+m_site( true );
+WPCPM_Mentor_Application::$waiting = 2;
+$sight_waiting                     = array( shown_tab( html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) ) ), shown_tab( html_of( page_for( screen( array( 'tab' => 'nope' ) ) ) ) ) );
+WPCPM_Mentor_Application::$waiting = 0;
+
+// Drawn at the Sync tab's own address, the list's sort links and its forms' way back carry that address, since core
+// builds them from the address the screen was opened at: the page is the one an address naming a tab the screen does
+// not have draws, byte for byte, with that tab's name in the same places. The list table numbers its select-all box
+// from a counter that runs for the whole run, so that number alone is blanked on both sides.
+$sight_at_sync          = (string) preg_replace( '/cb-select-all-\d+/', 'cb-select-all-N', html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) ) );
+$sight_at_none          = (string) preg_replace( '/cb-select-all-\d+/', 'cb-select-all-N', html_of( page_for( screen( array( 'tab' => 'nope' ) ) ) ) );
+WPCPM_Settings::$values = array();
+
+$sight_all   = array( 'Waiting for review', 'Accounts', 'Engagement', 'Sync' );
+$sight_other = array( 'from the menu', 'queue', 'accounts', 'engagement' );
+
+ck( 'the bar lists Sync until the site keeps the record, and then lists the other three tabs alone, whichever tab is asked for',
+	$sight_bars,
+	array(
+		'off' => array_fill_keys( array_keys( $sight_asked ), $sight_all ),
+		'on'  => array_fill_keys( array_keys( $sight_asked ), array( 'Waiting for review', 'Accounts', 'Engagement' ) ),
+	) );
+ck( 'the address that names the Sync tab shows it until the site keeps the record, and then the tab the screen opens on, Accounts while no application waits; every other address shows what it showed',
+	$sight_shown,
+	array(
+		'off' => array( 'from the menu' => 'Accounts', 'queue' => 'Waiting for review', 'accounts' => 'Accounts', 'engagement' => 'Engagement', 'sync' => 'Sync' ),
+		'on'  => array( 'from the menu' => 'Accounts', 'queue' => 'Waiting for review', 'accounts' => 'Accounts', 'engagement' => 'Engagement', 'sync' => 'Accounts' ),
+	) );
+ck( 'and Waiting for review while applications wait, as an address naming a tab the screen does not have shows',
+	$sight_waiting,
+	array( 'Waiting for review', 'Waiting for review' ) );
+ck( 'once the site keeps the record nothing a tab draws leads to the Sync tab: the bar has no link to it, no form names it, no sync card is drawn; before, the bar links it from every tab and the tab itself draws its form and its card',
+	$sight_leads,
+	array(
+		'off' => array_fill_keys( $sight_other, array( true, false, false ) ) + array( 'sync' => array( true, true, true ) ),
+		'on'  => array_fill_keys( array_keys( $sight_asked ), array( false, false, false ) ),
+	) );
+ck( 'and a page drawn at another address names the Sync tab\'s address once before, in the bar, and nowhere after',
+	$sight_named,
+	array( 'off' => array_fill_keys( $sight_other, 1 ), 'on' => array_fill_keys( $sight_other, 0 ) ) );
+ck( 'at the Sync tab\'s own address in site mode the page is the one a tab the screen does not have draws, byte for byte, the name in the address apart: the Accounts tab, its list among it',
+	array( $sight_at_sync === str_replace( 'tab=nope', 'tab=sync', $sight_at_none ), has( $sight_at_none, 'tab=nope' ), has( $sight_at_sync, '<h2>Mentor accounts <span class="wpcpm-count">' ) ),
+	array( true, true, true ) );
+ck( 'and the way back to the Sync tab is the screen\'s own address then, as it is for any tab the screen does not have',
+	$sight_urls,
+	array( 'off' => $home . '&tab=sync', 'on' => $home ) );
 delete_option( WPCPM_People_Switch::OPT_STEPS );
 
 echo "\n=== The site keeps the record: the accounts a mentor list is read from ===\n";

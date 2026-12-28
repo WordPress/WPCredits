@@ -594,6 +594,8 @@ final class WPCPM_Sponsor_Offer_Review {
 	 * @param string $record The sponsor, for a manager's switcher.
 	 */
 	private static function leave( $status, $record = '' ) {
+		WPCPM_Sponsor_Offers::let_go();
+
 		if ( class_exists( 'WPCPM_Return' ) && WPCPM_Return::DASHBOARD === WPCPM_Request::posted_key( WPCPM_Return::FIELD ) ) {
 			WPCPM_Flash::set( WPCPM_Institutions::FLASH, $status );
 			wp_safe_redirect( WPCPM_Return::url( home_url( '/' ) ) );
@@ -606,10 +608,13 @@ final class WPCPM_Sponsor_Offer_Review {
 
 	/**
 	 * The shared opening of both presses: the nonce first, then the offer, the claim, an
-	 * Administrator's alone, on the offer's own sponsor, and whether anything of it waits.
+	 * Administrator's alone, on the offer's own sponsor, and whether anything of it waits. The offer
+	 * is held from there until the press leaves (`WPCPM_Sponsor_Offers::hold()`), so what is decided
+	 * is what was read.
 	 *
 	 * @param string $action `ACTION_APPROVE` or `ACTION_RETURN`.
-	 * @return array `offer`, `record`, `claim`; leaves on any refusal.
+	 * @return array `offer`, `record`, `claim`, `busy` (another request holds the offer, so nothing may be decided);
+	 *               leaves on any refusal.
 	 */
 	private static function begin( $action ) {
 		if ( ! is_user_logged_in() ) {
@@ -634,14 +639,19 @@ final class WPCPM_Sponsor_Offer_Review {
 			self::leave( 'refused' );
 		}
 
-		if ( ! WPCPM_Sponsor_Offers::is_waiting( $offer ) ) {
-			self::leave( 'offer-not-waiting', $offer['sponsor'] );
+		$record = (string) $offer['sponsor'];
+		$busy   = ! WPCPM_Sponsor_Offers::hold( $offer_id );
+		$offer  = $busy ? $offer : WPCPM_Sponsor_Offers::read( $offer_id );
+
+		if ( null === $offer || ! WPCPM_Sponsor_Offers::is_waiting( $offer ) ) {
+			self::leave( 'offer-not-waiting', $record );
 		}
 
 		return array(
 			'offer'  => $offer,
-			'record' => (string) $offer['sponsor'],
+			'record' => $record,
 			'claim'  => $claim,
+			'busy'   => $busy,
 		);
 	}
 
@@ -709,6 +719,11 @@ final class WPCPM_Sponsor_Offer_Review {
 	public static function handle_approve() {
 		$opened = self::begin( self::ACTION_APPROVE );
 		$offer  = $opened['offer'];
+
+		if ( $opened['busy'] ) {
+			self::leave( 'offer-review-failed', $opened['record'] );
+		}
+
 		$held   = self::as_shown( $opened );
 		$change = WPCPM_Sponsor_Offers::STATE_REVIEW === $offer['state'] ? 'new' : 'changes';
 		// For the trail: the held codes the approval releases, which the pool releases only while they
@@ -766,6 +781,12 @@ final class WPCPM_Sponsor_Offer_Review {
 		WPCPM_Typed_Text::forget( $form );
 
 		$typed = WPCPM_Request::posted_raw( 'wpcpm_note' );
+
+		if ( $opened['busy'] ) {
+			WPCPM_Typed_Text::keep_box( $form, 'note', $typed, self::MAX_NOTE );
+			self::leave( 'offer-review-failed', $opened['record'] );
+		}
+
 		$note  = isset( $_POST['wpcpm_note'] ) ? trim( sanitize_textarea_field( wp_unslash( $_POST['wpcpm_note'] ) ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- begin() verified the nonce.
 		$held  = self::as_shown( $opened, $form, $typed );
 

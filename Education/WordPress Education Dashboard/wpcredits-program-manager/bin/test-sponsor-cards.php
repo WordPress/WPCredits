@@ -2015,6 +2015,27 @@ ck( 'an accepted agreement names the date, offers the download and offers a repl
 	false !== strpos( $html, 'name="wpcpm_sponsor_agr_file"' ),
 ), array( true, true, true ) );
 
+// A newer agreement sent while an accepted one is in force: waiting, or sent back with a note.
+$agr_accepted       = $GLOBALS['summary'];
+$GLOBALS['summary'] = array_merge( $agr_accepted, array( 'pending_id' => 779 ) );
+$html               = agreement_card( $A );
+ck( 'an accepted agreement with a newer one waiting: the row and the card say so, Withdraw is offered, and no upload form that would be refused', array(
+	row_state( $html, 'agreement' ),
+	false !== strpos( $html, 'The program has not read it yet. Until it is accepted, the one above stays in force.' ),
+	false !== strpos( $html, 'value="wpcpm_sponsor_agr_withdraw"' ),
+	false !== strpos( $html, 'name="wpcpm_sponsor_agr_file"' ),
+), array( 'Accepted on September 6, 2026. A newer one waits for the program', true, true, false ) );
+$GLOBALS['summary'] = array_merge( $agr_accepted, array( 'returned_id' => 501 ) );
+$html               = agreement_card( $A );
+ck( 'an accepted agreement with a newer one sent back: the row says so, the note is on the card, and the upload form asks for the corrected one', array(
+	row_state( $html, 'agreement' ),
+	false !== strpos( $html, 'The one above stays in force.' ),
+	false !== strpos( $html, 'Please have the country director countersign page 2 and resend.' ),
+	false !== strpos( $html, 'name="wpcpm_sponsor_agr_file"' ),
+	false !== strpos( $html, 'value="wpcpm_sponsor_agr_withdraw"' ),
+), array( 'Accepted on September 6, 2026. A newer one was sent back to you', true, true, true, false ) );
+$GLOBALS['summary'] = $agr_accepted;
+
 $GLOBALS['summary'] = array_merge( $GLOBALS['summary'], array( 'state' => 'on_file', 'kind' => 'legacy', 'drive_url' => 'https://drive.google.com/drive/folders/abc' ) );
 $html               = agreement_card( $A );
 ck( 'an on-file agreement says the program holds it and offers no download of a file it has not got', array(
@@ -2067,6 +2088,13 @@ foreach ( array( 'none', 'submitted', 'returned', 'revoked', 'accepted', 'on_fil
 ck( 'waiting_state() says returned for an agreement sent back, revoked for one out of force, and nothing for none on file, one in review, an accepted one and one the program holds', $agr_waiting, array( 'none' => '', 'submitted' => '', 'returned' => 'returned', 'revoked' => 'revoked', 'accepted' => '', 'on_file' => '' ) );
 ck( 'and it is waiting in exactly the states whose row offers Upload', array_keys( array_filter( $agr_waiting ) ), array_keys( array_filter( $agr_rows, static function ( $row ) { return null !== $row[1]; } ) ) );
 $agr_before         = $GLOBALS['summary'];
+$agr_newer          = array();
+foreach ( array( 'sent back' => array( 'returned_id' => 501 ), 'waiting' => array( 'pending_id' => 779 ), 'both' => array( 'returned_id' => 501, 'pending_id' => 779 ), 'neither' => array() ) as $agr_name => $agr_more ) {
+	$GLOBALS['summary']     = array_merge( $agr_accepted, $agr_more );
+	$agr_newer[ $agr_name ] = array( WPCPM_Sponsor_Agreement_Card::waiting_state( $A ), (bool) preg_match( '#the signed Collaboration Agreement#', agreement_card( $A ) ) );
+}
+ck( 'beside an accepted agreement, a newer one sent back waits on the company, and its row offers Upload; one still waiting for the program does not', $agr_newer, array( 'sent back' => array( 'returned', true ), 'waiting' => array( '', false ), 'both' => array( '', false ), 'neither' => array( '', false ) ) );
+$GLOBALS['summary'] = $agr_before;
 $GLOBALS['summary'] = array_merge( $GLOBALS['summary'], array( 'state' => 'returned', 'accepted_at' => '' ) );
 ob_start();
 WPCPM_Sponsor_Agreement_Card::render( $A, array( 'can_manage' => false, 'open' => 'agreement', 'viewer' => wp_get_current_user() ) );

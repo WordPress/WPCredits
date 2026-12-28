@@ -6,7 +6,7 @@ Five guides, one per audience:
 | --- | --- | --- |
 | [Student guide](students.md) | The tasks a student does on the Student Report Card, as numbered steps. | `/student-guide/`, Student level |
 | [Mentor guide](mentors.md) | The tasks a mentor does on the Mentor Report Card, as numbered steps, then tips for the calls. | `/mentor-guide/`, Mentor level |
-| [Administrator guide](administrators.md) | The tasks an Administrator does as numbered steps, then a reference for wp-admin, settings, tools, access levels and the sync. It links to the Student and Mentor guides and does not repeat them. | `/administrator-guide/`, Administrators only |
+| [Administrator guide](administrators.md) | The tasks an Administrator does as numbered steps, then a reference for wp-admin, settings, tools, access levels and scheduled tasks. It links to the Student and Mentor guides and does not repeat them. | `/administrator-guide/`, Administrators only |
 | [Sponsor guide](sponsors.md) | The Sponsor Dashboard, the sponsorship and its events, offers and codes, posts, mentors, the company and its agreement, and what a company can see. | `/sponsor-guide/`, Sponsor level and Administrators, republished by each release |
 | [Institution guide](institutions.md) | The Institution Dashboard: students, enrollment, the semester report, the institution's details and the Collaboration Agreement. | `/institution-guide/`, Institution level and Administrators, republished by each release |
 

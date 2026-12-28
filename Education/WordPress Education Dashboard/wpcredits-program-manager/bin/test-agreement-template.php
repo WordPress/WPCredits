@@ -186,7 +186,12 @@ ck( 'an unknown language is refused', code_of( WPCPM_Agreement_Template::load( '
 ck( 'a code that is not a code is refused before it becomes a path',
     code_of( WPCPM_Agreement_Template::load( '../class-wpcpm-flash' ) ), 'wpcpm_template_language' );
 ck( 'an empty code is refused', code_of( WPCPM_Agreement_Template::load( '' ) ), 'wpcpm_template_language' );
-ck( 'languages() lists the files that exist', WPCPM_Agreement_Template::languages(), array( 'en' ) );
+// The suites run side by side over one folder, and `test-agreement-generate.php` keeps a scratch language of its own
+// in it for a while ('zy'). It is left out of what is compared, so that suite's file cannot fail this one.
+$listed = static function () {
+	return array_values( array_diff( WPCPM_Agreement_Template::languages(), array( 'zy' ) ) );
+};
+ck( 'languages() lists the files that exist', $listed(), array( 'en' ) );
 
 ck( 'merge() passes a load() error through', code_of( WPCPM_Agreement_Template::merge( WPCPM_Agreement_Template::load( 'xx' ), 'Name' ) ), 'wpcpm_template_language' );
 ck( 'and refuses what is neither an error nor a template', code_of( WPCPM_Agreement_Template::merge( 'text', 'Name' ) ), 'wpcpm_template_shape' );
@@ -202,7 +207,7 @@ $as_zz = $template;
 $as_zz['language'] = 'zz';
 
 $write_zz( $as_zz );
-ck( 'a second language file is listed', WPCPM_Agreement_Template::languages(), array( 'en', 'zz' ) );
+ck( 'a second language file is listed', $listed(), array( 'en', 'zz' ) );
 ck( 'and loads when well formed', is_wp_error( WPCPM_Agreement_Template::load( 'zz' ) ), false );
 
 $write_zz( 'not a template' );
@@ -242,7 +247,7 @@ $write_zz( $bad );
 ck( 'a token the generator does not fill is refused at load', code_of( WPCPM_Agreement_Template::load( 'zz' ) ), 'wpcpm_template_placeholder' );
 
 unlink( $zz );
-ck( 'the scratch language is gone again', WPCPM_Agreement_Template::languages(), array( 'en' ) );
+ck( 'the scratch language is gone again', $listed(), array( 'en' ) );
 
 /* ---- the Doc's load-bearing sentences ---------------------------------- */
 

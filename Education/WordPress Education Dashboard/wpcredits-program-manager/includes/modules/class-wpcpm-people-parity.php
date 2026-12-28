@@ -62,8 +62,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * **Where it runs.** `build()` and `save()` are called by the fill (`WPCPM_People_Fill::close()`) or by a command,
  * never by a page. It writes one thing, the report option (autoload off), and causes no other write, through core
- * either: it reads no transient (core deletes an expired one on read). No email, no Airtable request. The report holds
- * addresses and record IDs, as the fill's problems do; `lines( $report, true )`, the counts only, holds none.
+ * either: it reads no transient (core deletes an expired one on read). No email, no Airtable request. Once the 30 days
+ * after the switch end, `WPCPM_People_Parity_Retention` deletes the option, and `save()` writes it no more for that
+ * sitting while the site keeps the record. The report holds addresses and record IDs, as the fill's problems do; `lines( $report, true )`, the counts
+ * only, holds none.
  */
 final class WPCPM_People_Parity {
 
@@ -235,10 +237,19 @@ final class WPCPM_People_Parity {
 	 * Keep the report, with autoload off: the one write of this class. The option holds its parts; the problems, the
 	 * answers and the counts are put together again by `read()`.
 	 *
+	 * Once the report was deleted on schedule after the switch (`WPCPM_People_Parity_Retention::deleted()`, read past
+	 * the request's copies), nothing is written for that sitting while the site keeps the record: a fill still running
+	 * in the frozen days cannot put it back. With the setting off (a way back cut short, or turned off outside the
+	 * switch), and in a later sitting after a way back, it saves again.
+	 *
 	 * @param array $report What `build()` answered.
-	 * @return bool Whether the option holds it.
+	 * @return bool Whether the option holds it; false, with nothing written, once the report was deleted.
 	 */
 	public static function save( array $report ): bool {
+		if ( is_callable( array( 'WPCPM_People_Parity_Retention', 'deleted' ) ) && WPCPM_People_Parity_Retention::deleted( true ) > 0 ) {
+			return false;
+		}
+
 		unset( $report['problems'], $report['answers'], $report['counts'] );
 
 		// Core answers false for a value the option already holds as well as for a refused write.
@@ -347,7 +358,8 @@ final class WPCPM_People_Parity {
 
 	/**
 	 * The body of `wp wpcredits people_parity`: the stored report's lines, the counts alone with `--counts`. It builds
-	 * no report (the fill does); with none stored it says so.
+	 * no report (the fill does); with none stored it says so, and once it was deleted after the switch it says when,
+	 * `--counts` then printing the counts the switch's record kept.
 	 *
 	 * @param array $args       Positional arguments; none is read.
 	 * @param array $assoc_args `counts`, or nothing.
@@ -363,6 +375,22 @@ final class WPCPM_People_Parity {
 		}
 
 		$report = self::read();
+		$said   = array() === $report && is_callable( array( 'WPCPM_People_Parity_Retention', 'sentence' ) ) ? WPCPM_People_Parity_Retention::sentence() : '';
+
+		// Deleted after the switch, as planned: no fill is owed, and `--counts` prints the counts the switch's record kept.
+		if ( '' !== $said ) {
+			WP_CLI::log( $said );
+
+			if ( array_key_exists( 'counts', $assoc_args ) ) {
+				foreach ( WPCPM_People_Parity_Retention::kept()['counts'] as $key => $value ) {
+					foreach ( 1 === preg_match( '/^[a-z_]+$/', (string) $key ) ? self::count_lines( (string) $key, $value ) : array() as $line ) {
+						WP_CLI::log( $line );
+					}
+				}
+			}
+
+			return;
+		}
 
 		if ( array() === $report ) {
 			WP_CLI::log( __( 'No report of differences is stored yet: a fill builds one when it finishes. Run wp wpcredits people_fill to fill the record now.', 'wpcredits-program-manager' ) );

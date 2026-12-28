@@ -730,7 +730,7 @@ class WPCPM_Call_Calendar {
 		if ( ! $on_behalf && ! WPCPM_Mentor_Availability::has_timezone( $student->ID ) ) {
 			printf(
 				'<p class="wpcpm-slots__unsaved">%s</p>',
-				esc_html__( 'You have not saved a time zone, so these times are in the site\'s. Choose yours under Show times in, then press Use this timezone.', 'wpcredits-program-manager' )
+				esc_html__( 'You have not saved a timezone, so these times are in the site\'s. Choose yours under Show times in, then press Use this timezone.', 'wpcredits-program-manager' )
 			);
 		}
 

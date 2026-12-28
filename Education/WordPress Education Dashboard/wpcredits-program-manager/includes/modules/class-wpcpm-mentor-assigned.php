@@ -446,6 +446,11 @@ final class WPCPM_Mentor_Assigned {
 			return $drop;
 		}
 
+		// A student erased at their own request: nobody is told about what is left of the enrollment.
+		if ( WPCPM_Enrollments::is_erased( $record ) ) {
+			return $drop;
+		}
+
 		$enrollment = (string) $record['key'];
 		$mentor_id  = WPCPM_Mentor_Records::find_by_key( $mentor_key );
 		$mentor     = $mentor_id > 0 ? WPCPM_Mentor_Records::get( $mentor_id ) : null;

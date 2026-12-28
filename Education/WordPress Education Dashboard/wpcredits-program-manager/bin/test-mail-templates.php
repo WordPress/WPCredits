@@ -686,16 +686,16 @@ $shape = array(
 	// The confirmation of a registration's address: its link carries a secret, so it is needed, in the body alone.
 	'student-registration-confirm'  => array( "\n", array( 'confirm_link' ), array( 'confirm_link' ) ),
 	// The Enrollments: the student's first name, the student's name and the mentor's address in the body
-	// alone; each welcome needs its first name, its track, its course and its Student Report Card, the
-	// leaving notices their first name and their track, the certificate its first name, its track, its day
-	// and its Student Report Card, and the Administrators' notice the student's name and the registration.
-	'enrollment-welcome-track-a'    => array( "\n", array( 'first_name', 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
-	'enrollment-welcome-track-b'    => array( "\n", array( 'first_name', 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
-	'enrollment-not-moving-forward' => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
-	'enrollment-dropped-out'        => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
-	'enrollment-withdrawn'          => array( "\n", array( 'first_name', 'track_name' ), array( 'first_name' ) ),
-	'enrollment-certificate'        => array( "\n", array( 'first_name', 'track_name', 'graduation_date' ), array( 'first_name' ) ),
-	'enrollment-registered'         => array( "\n", array( 'student_name', 'queue_link' ), array( 'student_name' ) ),
+	// alone; each welcome needs its track, its course and its Student Report Card, the leaving notices their
+	// track, the certificate its track and its day, and the Administrators' notice the registration. No name
+	// is needed: a record without one greets nobody.
+	'enrollment-welcome-track-a'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
+	'enrollment-welcome-track-b'    => array( "\n", array( 'track_name', 'course_link', 'report_card_link' ), array( 'first_name', 'mentor_email' ) ),
+	'enrollment-not-moving-forward' => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
+	'enrollment-dropped-out'        => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
+	'enrollment-withdrawn'          => array( "\n", array( 'track_name' ), array( 'first_name' ) ),
+	'enrollment-certificate'        => array( "\n", array( 'track_name', 'graduation_date' ), array( 'first_name' ) ),
+	'enrollment-registered'         => array( "\n", array( 'queue_link' ), array( 'student_name' ) ),
 	// The Student interests (1.123.64): the student's name in the body alone, and the notice with
 	// nothing needed, as the mentor applications' notice has nothing.
 	'student-interest-received'     => array( "\n", array(), array( 'student_name' ) ),
@@ -2166,7 +2166,7 @@ ck( 'which are a welcome for each live track with a key, and the five others', $
 
 // What each placeholder means, as the texts' owner reads it in the editor, and its example.
 $means = array(
-	'first_name'       => 'The student\'s first name, as the enrollment holds it. It goes in the body, never in the subject, which the mail log keeps.',
+	'first_name'       => 'The student\'s first name, as the enrollment holds it. Left out, with the greeting, when there is none. It goes in the body, never in the subject, which the mail log keeps.',
 	'track_name'       => 'The track\'s name.',
 	'course_link'      => 'The track\'s course on Learn WordPress. It is the email\'s point, so the email needs it.',
 	'report_card_link' => 'The student\'s Student Report Card.',
@@ -2175,7 +2175,7 @@ $means = array(
 	'private_links'    => 'The private links an Administrator adds here in Tools > Emails. Empty as the plugin ships it.',
 	'institution_name' => 'The institution of the enrollment. Left out, with its sentence, when there is none.',
 	'graduation_date'  => 'The day the student graduated.',
-	'student_name'     => 'The student\'s name, as they typed it on the form. It goes in the body, never in the subject, which the mail log keeps.',
+	'student_name'     => 'The student\'s name, as they typed it on the form. Left out, with its sentence, when there is none. It goes in the body, never in the subject, which the mail log keeps.',
 	'queue_link'       => 'The registration on the Students view of the Administrator Dashboard. It is the email\'s point, so the email needs it.',
 );
 $examples_of_area = array(
@@ -2193,16 +2193,16 @@ $examples_of_area = array(
 );
 // Each email's placeholders, in their order; a name followed by "*" is required, and "^" goes in the
 // body alone.
-$welcome_list = 'first_name*^ track_name* course_link* report_card_link* mentor_name mentor_email^ private_links';
-$leaving_list = 'first_name*^ track_name* institution_name';
+$welcome_list = 'first_name^ track_name* course_link* report_card_link* mentor_name mentor_email^ private_links';
+$leaving_list = 'first_name^ track_name* institution_name';
 $lists        = array(
 	'enrollment-welcome-track-a'    => $welcome_list,
 	'enrollment-welcome-track-b'    => $welcome_list,
 	'enrollment-not-moving-forward' => $leaving_list,
 	'enrollment-dropped-out'        => $leaving_list,
 	'enrollment-withdrawn'          => $leaving_list,
-	'enrollment-certificate'        => 'first_name*^ track_name* graduation_date* report_card_link mentor_name',
-	'enrollment-registered'         => 'student_name*^ institution_name track_name queue_link*',
+	'enrollment-certificate'        => 'first_name^ track_name* graduation_date* report_card_link mentor_name',
+	'enrollment-registered'         => 'student_name^ institution_name track_name queue_link*',
 );
 $got_lists  = array();
 $want_lists = array();
@@ -2454,6 +2454,48 @@ foreach ( WPCPM_Mail_Templates::all() as $id => $entry ) {
 $GLOBALS['people_on_site'] = false;
 WPCPM_Mail_Templates::flush();
 ck( 'the institution\'s record is described in each mode\'s words, and in site mode no placeholder of an institution\'s email names Airtable', array( $means_off, $means_on, $naming_airtable ), array( array( 'The institution\'s Airtable record.' ), array( 'The institution\'s record ID.' ), array() ) );
+
+// What sends the two invitations and the mentor's email about a new student, as Tools > Emails says it: once the site
+// keeps the students' and mentors' record no sync makes an account or reads who was assigned to whom, so each sentence
+// says what the site does then. With the setting off each is the sentence the checks above hold, and the invitations
+// of the institutions and the sponsors, which no sync of students or mentors ever sent, say the same in both.
+$what_sends = static function () {
+	WPCPM_Mail_Templates::flush();
+	$said = array();
+	foreach ( array( 'invite-student', 'invite-mentor', 'student-assigned-mentor', 'invite-institution', 'invite-institution-settled', 'invite-sponsor' ) as $id ) {
+		$said[ $id ] = WPCPM_Mail_Templates::get( $id )['trigger'];
+	}
+	return $said;
+};
+$GLOBALS['people_on_site'] = false;
+$sends_off                 = $what_sends();
+$GLOBALS['people_on_site'] = true;
+$sends_on                  = $what_sends();
+$GLOBALS['people_on_site'] = false;
+WPCPM_Mail_Templates::flush();
+$sends_three = array( 'invite-student' => 1, 'invite-mentor' => 1, 'student-assigned-mentor' => 1 );
+ck(
+	'off: a student\'s and a mentor\'s invitation and the mentor\'s email about a new student say the sync sends them, in the words they had',
+	array_intersect_key( $sends_off, $sends_three ),
+	array(
+		'invite-student'          => 'When a student is sent the invitation to their account: from the Students screen, or as the sync creates the account with invitation emails on.',
+		'invite-mentor'           => 'When a mentor is sent the invitation to their account: when an application to mentor is activated, from the Mentors screen, or as the sync creates the account, or makes an existing account an active mentor, with invitation emails on.',
+		'student-assigned-mentor' => 'When the mentors sync finds a current student assigned to a mentor who has not been emailed about them: one email per mentor per sync, listing every such student.',
+	)
+);
+ck(
+	'site mode: each says what the site does, one sentence each, and none speaks of a sync',
+	array( array_intersect_key( $sends_on, $sends_three ), array_values( array_filter( array_intersect_key( $sends_on, $sends_three ), static function ( $sentence ) { return false !== stripos( $sentence, 'sync' ) || 1 !== preg_match( '/^[^.]+\.$/', $sentence ); } ) ) ),
+	array(
+		array(
+			'invite-student'          => 'When a student is sent the invitation to their account: from the Students screen, or as the site creates the account of an enrolled student with invitation emails on.',
+			'invite-mentor'           => 'When a mentor is sent the invitation to their account: when an application to mentor is activated, or from the Mentors screen.',
+			'student-assigned-mentor' => 'About a minute after a current student is assigned to a mentor who has not been emailed about them: one email per mentor, listing every such student.',
+		),
+		array(),
+	)
+);
+ck( 'and what sends the institutions\' and the sponsors\' invitations is said the same in both', array_diff_key( $sends_on, $sends_three ), array_diff_key( $sends_off, $sends_three ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 

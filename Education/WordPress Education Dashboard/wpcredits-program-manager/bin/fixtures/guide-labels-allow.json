@@ -27,6 +27,11 @@
 		"note": "An access level: the audience's name, then level.",
 		"pattern": "%s level"
 	},
+	"Mark all 127 as handled": {
+		"why": "placeholder",
+		"note": "The button on a school's import: the number of students the row holds.",
+		"pattern": "Mark all %d as handled"
+	},
 	"Screen Options": {
 		"why": "wordpress",
 		"note": "The tab WordPress puts at the top right of its list screens."

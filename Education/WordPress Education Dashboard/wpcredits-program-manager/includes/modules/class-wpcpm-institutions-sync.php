@@ -366,21 +366,17 @@ class WPCPM_Institutions_Sync {
 	 *
 	 * @param bool $run_first_tick Process one slice before returning, for WP-CLI.
 	 * @param bool $restart        Start again from the beginning even while a run is going.
-	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted.
+	 * @return true|WP_Error `wpcpm_sync_running` while a run is going and not restarted; `wpcpm_not_connected` with no
+	 *                       connection while the institutions' record is in Airtable.
 	 */
 	public static function start( $run_first_tick = false, $restart = false ) {
 		if ( ! $restart && self::is_going() ) {
 			return new WP_Error( 'wpcpm_sync_running', __( 'A sync is already running.', 'wpcredits-program-manager' ) );
 		}
 
-		// Once the site keeps the record a run reads nothing from Airtable, and it still does not start without the connection.
-		if ( ! WPCPM_Settings::is_connected() ) {
-			$error = new WP_Error(
-				'wpcpm_not_connected',
-				WPCPM_Institutions_Index::on_site()
-					? __( 'The institutions sync does not start until the old connection is set up. Add its access token and its base ID on the Connection tab of Settings.', 'wpcredits-program-manager' )
-					: __( 'Add an Airtable Personal Access Token and Base ID before syncing.', 'wpcredits-program-manager' )
-			);
+		// Once the site keeps the record a run reads nothing from Airtable, so it needs no connection.
+		if ( ! WPCPM_Institutions_Index::on_site() && ! WPCPM_Settings::is_connected() ) {
+			$error = new WP_Error( 'wpcpm_not_connected', __( 'Add an Airtable Personal Access Token and Base ID before syncing.', 'wpcredits-program-manager' ) );
 			update_option( self::OPT_ERROR, $error->get_error_message(), false );
 
 			return $error;
@@ -1242,7 +1238,11 @@ class WPCPM_Institutions_Sync {
 				)
 			);
 
-			++$state['stats']['rebuilt'];
+			// A rebuild that answers nothing wrote nothing (a lock another request held, a gate the site did not save):
+			// the school is not counted as rebuilt, and the next run rebuilds it.
+			if ( ! empty( $option ) ) {
+				++$state['stats']['rebuilt'];
+			}
 
 			if ( is_array( $option ) && ! empty( $option['settled'] ) ) {
 				++$state['stats']['settled'];
@@ -1285,7 +1285,7 @@ class WPCPM_Institutions_Sync {
 	/**
 	 * The Institutions screen's notice of the schools the site's list is behind on (round 3, P3): in site mode, and only
 	 * when the last finished run counted at least one (`behind` in its report), one warning notice in WordPress's own
-	 * markup, as `WPCPM_Institution_Copy::render_pending_notice()` draws its own, a line for each school `is_behind()`
+	 * markup, a line for each school `is_behind()`
 	 * answers for now, in the run's own sentence. Otherwise nothing is read and nothing is drawn. The run's report keeps
 	 * its lines as they are.
 	 */

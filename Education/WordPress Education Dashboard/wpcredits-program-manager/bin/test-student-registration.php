@@ -2243,6 +2243,22 @@ foreach ( $closed as $case => $set ) {
 	ck( sprintf( '   and a post is refused as closed, nothing stored', $case ), array( form_submit( form_posted() )['outcome'], count( form_regs() ) ), array( 'closed', 0 ) );
 }
 
+// The Institutions check (words only): with no institution to offer the reason names the run new partners arrive with,
+// the institutions sync while Airtable keeps the institutions' record (pinned above) and the Institutions check once the
+// site does.
+form_world();
+$GLOBALS['settings']['student_registration_stages'] = array( 'Pipeline Stage Nobody Holds' );
+$GLOBALS['settings']['institutions_on_site']        = true;
+$GLOBALS['uid']                                     = 9;
+$GLOBALS['manage']                                  = array( 9 );
+$admin                                              = WPCPM_Student_Registration_Form::render();
+ck( 'closed with no institution to offer once the site keeps the institutions\' record: new partners arrive with the Institutions check, and the reason says sync nowhere',
+	array(
+		false !== strpos( $admin, '<p class="wpcpm-application__notice">' . esc_html( 'This form is not shown yet: no institution the site holds is at a stage ticked under Institutions offered, on the Students and mentors tab of WPCredits Program > Settings. New partners arrive with the Institutions check, every three hours.' ) . '</p>' ),
+		1 === preg_match( '/sync/i', html_entity_decode( strip_tags( $admin ), ENT_QUOTES ) ),
+	),
+	array( true, false ) );
+
 form_world();
 $page = WPCPM_Student_Registration_Form::render();
 
@@ -6070,6 +6086,7 @@ ck( 'site mode: the four notices of the site, word for word, the rest as they we
 		'sreg-deleted'         => array( 'success', 'The registration is deleted for good.' ),
 		'sreg-unknown'         => array( 'error', 'There is no registration with that ID.' ),
 		'sreg-state'           => array( 'error', 'That registration is not in a state this press applies to. Reload the page to see where it got to.' ),
+		'sreg-written-unsent'  => array( 'warning', 'The registration made an enrollment waiting for a decision. The email to the student was not sent: its row says why.' ),
 		'sreg-link-sent'       => array( 'success', 'The registration is put back, not confirmed: its address is sent a link, and the registration counts once the link is followed.' ),
 		'sreg-link-covered'    => array( 'success', 'The registration is put back, not confirmed: the address holds a link that still works, and that link now confirms this registration, so no new link was sent.' ),
 		'sreg-link-superseded' => array( 'warning', 'The registration is put back, not confirmed: a registration from the same address sent after this one replaces it, so this one is sent no link and cannot be confirmed.' ),
@@ -6084,6 +6101,14 @@ $out                          = tab_press( 'handle_write', WPCPM_Student_Registr
 ck( 'site mode: Write it now on a failed registration makes the enrollment and asks Airtable nothing',
 	array( $out, reg_state( $tab_rows['failed'] ), tab_flashed(), count( $GLOBALS['enr_inserts'] ), $GLOBALS['sent'] ),
 	array( $back, 'written', 'sreg-written', 1, array() ) );
+
+$unsent_reg            = tab_reg( 'failed', array( 'email' => 'unsent-one@example.org', 'name' => 'Unsent Person' ) );
+$GLOBALS['mail_fails'] = true;
+tab_press( 'handle_write', WPCPM_Student_Registrations_Tab::ACTION_WRITE, $unsent_reg );
+$GLOBALS['mail_fails'] = false;
+ck( 'site mode: Write it now whose email the mail host refused makes the enrollment and says that the email was not sent',
+	array( reg_state( $unsent_reg ), tab_flashed() ),
+	array( 'written', 'sreg-written-unsent' ) );
 
 echo "\n--- The Registrations tab heads an entry by its own answers when it has them ---\n";
 

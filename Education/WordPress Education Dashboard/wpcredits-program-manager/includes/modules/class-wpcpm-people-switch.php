@@ -34,7 +34,8 @@ final class WPCPM_People_Switch {
 	 * The switch's steps: step => array( 'at', 'by', 'facts' ), and `kept`, the values its sixth step changed; the
 	 * fourth step's marker (`rebuilding`), kept with the sitting once that step began; and, while one is under way or
 	 * was cut short, the marker of the seventh step (`turning`), of the way back (`back`) and of an abandon
-	 * (`abandoning`); and `earlier`, the sittings a completed way back set aside (`earlier()`).
+	 * (`abandoning`); once the saved comparison was deleted after the eighth step, its counts (`parity`,
+	 * `WPCPM_People_Parity_Retention`); and `earlier`, the sittings a completed way back set aside (`earlier()`).
 	 */
 	const OPT_STEPS = 'wpcpm_people_switch_steps';
 
@@ -574,6 +575,11 @@ final class WPCPM_People_Switch {
 
 				$stored[ $step ] = self::stamp( $step, $actor, $done['facts'] );
 				$steps[ $step ]  = 'done';
+
+				// The sitting is finished: the saved comparison goes once the days after it have passed.
+				if ( 8 === $step && is_callable( array( 'WPCPM_People_Parity_Retention', 'book' ) ) ) {
+					WPCPM_People_Parity_Retention::book();
+				}
 				/* translators: 1: the step's number, 2: what the step does, as "comparing with Airtable". */
 				$tell( sprintf( __( 'Step %1$d, %2$s: done.', 'wpcredits-program-manager' ), $step, $words[ $step ] ) );
 
@@ -1048,7 +1054,8 @@ final class WPCPM_People_Switch {
 
 	/**
 	 * The dry run's lines: one for each condition of the guard, in the order it asks them, judged now with no comparing
-	 * fill; then how many accounts the rebuild would clear, unless the views refuse to say.
+	 * fill (the report's line, once the comparison was deleted after the switch, says when); then how many accounts the
+	 * rebuild would clear, unless the views refuse to say.
 	 *
 	 * @param bool $yes Whether `--yes` was given.
 	 * @return string[]
@@ -1069,6 +1076,12 @@ final class WPCPM_People_Switch {
 
 			if ( 'changed' === $condition && $half ) {
 				$line .= __( ' The comparing fill runs only in the real run, at its first step.', 'wpcredits-program-manager' );
+			}
+
+			// Once the comparison was deleted after the switch, no fill is owed: the line says when it was deleted.
+			if ( 'blocking' === $condition && true !== $said && is_callable( array( 'WPCPM_People_Parity_Retention', 'sentence' ) ) && '' !== WPCPM_People_Parity_Retention::sentence() ) {
+				/* translators: 1: the condition's number, 1 to 12, 2: when the saved comparison was deleted, in one sentence. */
+				$line = sprintf( __( '%1$d. %2$s', 'wpcredits-program-manager' ), $index + 1, WPCPM_People_Parity_Retention::sentence() );
 			}
 
 			$lines[] = $line;

@@ -313,6 +313,11 @@ function get_option( $name, $fallback = false ) {
 }
 
 function update_option( $name, $value, $autoload = null ) {
+	// A save the host refuses, as a check plants it: the old value stays and the answer is false.
+	if ( isset( $GLOBALS['opt_refused'] ) && in_array( $name, $GLOBALS['opt_refused'], true ) ) {
+		return false;
+	}
+
 	wpcpm_test_wrote( 'option', $name, 0 );
 	$GLOBALS['opt_writes'][] = array( $name, $autoload );
 	$GLOBALS['opts'][ $name ] = $value;
@@ -3812,7 +3817,28 @@ foreach ( array( 1, 40 ) as $person_many ) {
 ck( 'with 1 or 40 students missing from the roster the record is read the same number of times, twice at most, and a key no enrollment holds is not listed', array( $person_reads[0][0] === $person_reads[1][0], $person_reads[1][0] <= 2, $person_reads[0][1], $person_reads[1][1] ), array( true, true, array( 'Student 0099' ), array( 'Student 0099' ) ) );
 person_set( 'enrABCDEFGHIJKLMN', WPCPM_Enrollments::META_HOURS, '' );
 update_option( WPCPM_Roster_Index::option_name( $school_one ), $person_kept, false );
-ck( 'an imported enrollment with no Students row still has no roster row', array( in_array( 'recRUNREPORT77777', array_column( WPCPM_People_Views::roster_rows_for( $school_one ), 'record_id' ), true ), in_array( 'recRUNREPORT77777', array_column( $person_rows, 'record_id' ), true ) ), array( false, false ) );
+// The same for one that came from a report alone: the record says whether the student is this school's.
+$GLOBALS['users'][]        = 100098;
+$GLOBALS['umeta'][100098] = array(
+	WPCPM_Students_Sync::META_INSTITUTION => $school_one,
+	WPCPM_Students_Sync::META_PROGRAM     => array( 'institution_source' => 'reports', 'record_id' => 'recRUNREPORT77777', 'name' => 'Student 7777' ),
+);
+$person_lost = $person_kept;
+unset( $person_lost['rows']['recRUNREPORT77777'] );
+update_option( WPCPM_Roster_Index::option_name( $school_one ), $person_lost, false );
+ck( 'a student who came from a report alone, whose row was lost: listed here', $person_second( $school_one ), array( 'Student 7777' ) );
+person_set( 'recRUNREPORT77777', WPCPM_Enrollments::META_INSTITUTION, $school_two );
+ck( 'and not once the enrollment names another school', $person_second( $school_one ), array() );
+person_set( 'recRUNREPORT77777', WPCPM_Enrollments::META_INSTITUTION, $school_one );
+$GLOBALS['umeta'][100098][ WPCPM_Students_Sync::META_PROGRAM ]['record_id'] = 'recRUNREPORT66666';
+ck( 'nor one whose report no enrollment holds: the site keeps no record of such a student', $person_second( $school_one ), array() );
+unset( $GLOBALS['umeta'][100098] );
+$GLOBALS['users'] = array_values( array_diff( $GLOBALS['users'], array( 100098 ) ) );
+update_option( WPCPM_Roster_Index::option_name( $school_one ), $person_kept, false );
+ck( 'an imported enrollment with no Students row is on the roster of the school it names, once the site keeps the record', array( in_array( 'recRUNREPORT77777', array_column( WPCPM_People_Views::roster_rows_for( $school_one ), 'record_id' ), true ), in_array( 'recRUNREPORT77777', array_column( $person_rows, 'record_id' ), true ) ), array( true, true ) );
+$GLOBALS['people_on_site'] = false;
+ck( 'and on none while the site does not keep the record: the base has no Students row to compare it with', isset( WPCPM_People_Views::roster_rows_for( $school_one )['recRUNREPORT77777'] ), false );
+$GLOBALS['people_on_site'] = true;
 
 // An enrollment held by an address with no account: the list view, the roster and the mentor's list, under the
 // address's lock; no account key and no stamp, since there is no account to hold one.
@@ -4448,6 +4474,26 @@ person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, '12' );
 person_record();
 person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => '12' ) ), 0 );
 ck( 'the person\'s lock is taken first, the views lock after it and let go before it', person_locks(), array( array( 'take', 'wpcpm_person_100001' ), array( 'take', 'wpcpm_people_views' ), array( 'release', 'wpcpm_people_views' ), array( 'release', 'wpcpm_person_100001' ) ) );
+
+// A shared save the host refuses (WordPress.com's limit on how much is written to one option in a minute): the rest is
+// written, the list view keeps what the person left, and the person is tried again until the save is kept.
+foreach ( array( 'school\'s roster' => WPCPM_Roster_Index::option_name( $school_one ), 'counts' => WPCPM_Roster_Index::OPT_COUNTS, 'list view' => WPCPM_People_Views::OPT_LIST ) as $refused_name => $refused_option ) {
+	$GLOBALS['cron']        = array();
+	// Counts read long ago, so writing them again is a change to keep.
+	$GLOBALS['opts'][ WPCPM_Roster_Index::OPT_COUNTS ]['read'] = 1;
+	$refused_before         = get_option( $refused_option );
+	$refused_list           = get_option( WPCPM_People_Views::OPT_LIST );
+	$GLOBALS['opt_refused'] = array( $refused_option );
+	$refused_hours          = 'counts' === $refused_name ? '41' : ( 'list view' === $refused_name ? '42' : '43' );
+	person_set( 'recRUNREPORT00001', WPCPM_Enrollments::META_HOURS, $refused_hours );
+	person_fire( 'wpcpm_enrollment_changed', 'recRUNREPORT00001', array( 'hours' => array( 'from' => '3', 'to' => $refused_hours ) ), 0 );
+	$refused_kept = array( get_option( $refused_option ) === $refused_before, get_option( WPCPM_People_Views::OPT_LIST ) === $refused_list, $GLOBALS['umeta'][100001]['wpcpm_student_program']['hours'] ?? null );
+	person_fire( 'shutdown' );
+	ck( 'the ' . $refused_name . ' refused by the host: the account is written, the list view is not, and the person is booked again', array( $refused_kept, array_column( $GLOBALS['cron'], 'args' ) ), array( array( true, true, $refused_hours ), array( array( 'recRUNREPORT00001' ) ) ) );
+	unset( $GLOBALS['opt_refused'] );
+	person_run_event( 'wpcpm_people_views_catchup' );
+	ck( 'and once the host takes it, all of it holds the change', array( WPCPM_Roster_Index::rows( $school_one )['recRUNREPORT00001']['hours'] ?? null, get_option( WPCPM_People_Views::OPT_LIST ) !== $refused_list, $GLOBALS['cron'] ), array( $refused_hours, true, array() ) );
+}
 $shared_source = (string) file_get_contents( $views_file );
 $shared_takes  = array();
 foreach ( preg_split( '/\n\t(?=(?:public|private) static function )/', $shared_source ) as $chunk ) {

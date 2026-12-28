@@ -152,6 +152,8 @@ function register_post_type( $t, $a = array() ) { $GLOBALS['post_types'][ $t ] =
  */
 function get_option( $k, $d = false ) {
 	if ( ! empty( $GLOBALS['option_cache'] ) ) {
+		// The options loaded at the start are asked first, as WordPress asks them, then the names known absent.
+		if ( isset( $GLOBALS['ocache']['alloptions'][ $k ] ) ) { return $GLOBALS['ocache']['alloptions'][ $k ]; }
 		if ( isset( $GLOBALS['ocache']['notoptions'][ $k ] ) ) { return $d; }
 		if ( array_key_exists( $k, $GLOBALS['ocache']['options'] ) ) { return $GLOBALS['ocache']['options'][ $k ]; }
 		if ( ! array_key_exists( $k, $GLOBALS['opts'] ) ) { $GLOBALS['ocache']['notoptions'][ $k ] = true; return $d; }
@@ -166,17 +168,47 @@ function option_cached( $k, $v ) {
 	}
 }
 // A write the database refuses (the outside review, O6): while `$GLOBALS['write_fails']` names the option, the write answers
-// false and changes nothing.
-function update_option( $k, $v, $a = null ) { if ( in_array( $k, (array) ( $GLOBALS['write_fails'] ?? array() ), true ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; option_cached( $k, $v ); return true; }
-function wp_cache_get( $key, $group = '' ) {
-	return 'options' === $group && 'notoptions' === $key && ! empty( $GLOBALS['option_cache'] ) ? $GLOBALS['ocache']['notoptions'] : false;
+// false and changes nothing. A write it drops without saying (the second review, F): while `$GLOBALS['write_dropped']`
+// names the option, the write answers true and this request's cached copy changes, the table not.
+function update_option( $k, $v, $a = null ) {
+	if ( in_array( $k, (array) ( $GLOBALS['write_fails'] ?? array() ), true ) ) { return false; }
+	if ( in_array( $k, (array) ( $GLOBALS['write_dropped'] ?? array() ), true ) ) { option_cached( $k, $v ); return true; }
+	option_cached( $k, $v );
+	// What the table hands back, while a check asks for it: an array through its serialized text, as WordPress keeps
+	// one (`option_from_table`), and the same value with its keys in the opposite order at every depth
+	// (`option_keys_reversed`).
+	if ( ! empty( $GLOBALS['option_from_table'] ) && is_array( $v ) ) { $v = unserialize( serialize( $v ) ); }
+	if ( ! empty( $GLOBALS['option_keys_reversed'] ) ) { $v = keys_reversed( $v ); }
+	$GLOBALS['opts'][ $k ] = $v;
+	// Another request a check plants, played once in the moment after this option is written (`after_write`).
+	if ( isset( $GLOBALS['after_write'][ $k ] ) ) {
+		$then = $GLOBALS['after_write'][ $k ];
+		unset( $GLOBALS['after_write'][ $k ] );
+		$then();
+	}
+	return true;
 }
+/** A value with its keys in the opposite order, at every depth: the same value to anything that reads it by key. */
+function keys_reversed( $v ) { return is_array( $v ) ? array_map( 'keys_reversed', array_reverse( $v, true ) ) : $v; }
+function wp_cache_get( $key, $group = '' ) {
+	$found = 'options' === $group && in_array( $key, array( 'notoptions', 'alloptions' ), true ) && ! empty( $GLOBALS['option_cache'] ) ? ( $GLOBALS['ocache'][ $key ] ?? false ) : false;
+	// Another request a check plants, played once in the moment after this list is read (`after_list_read`).
+	if ( isset( $GLOBALS['after_list_read'][ $key ] ) ) {
+		$then = $GLOBALS['after_list_read'][ $key ];
+		unset( $GLOBALS['after_list_read'][ $key ] );
+		$then();
+	}
+	return $found;
+}
+// Every write is kept in `cache_sets`, for the checks that no list is ever written back.
 function wp_cache_set( $key, $value, $group = '' ) {
-	if ( 'options' === $group && 'notoptions' === $key ) { $GLOBALS['ocache']['notoptions'] = (array) $value; }
+	$GLOBALS['cache_sets'][] = $group . ':' . $key;
+	if ( 'options' === $group && in_array( $key, array( 'notoptions', 'alloptions' ), true ) ) { $GLOBALS['ocache'][ $key ] = (array) $value; }
 	return true;
 }
 function wp_cache_delete( $key, $group = '' ) {
 	if ( 'options' === $group ) { unset( $GLOBALS['ocache']['options'][ $key ] ); }
+	if ( 'options' === $group && in_array( $key, array( 'notoptions', 'alloptions' ), true ) ) { unset( $GLOBALS['ocache'][ $key ] ); }
 	return true;
 }
 function add_option( $k, $v, $x = '', $a = null ) {
@@ -195,6 +227,9 @@ function add_option( $k, $v, $x = '', $a = null ) {
 	$GLOBALS['opts'][ $k ] = $v; option_cached( $k, $v ); return true;
 }
 function delete_option( $k ) {
+	// A delete the database refuses (the second review, D): while `$GLOBALS['delete_fails']` names the option, the
+	// delete answers false and the row stays.
+	if ( in_array( $k, (array) ( $GLOBALS['delete_fails'] ?? array() ), true ) ) { return false; }
 	unset( $GLOBALS['opts'][ $k ] );
 	if ( ! empty( $GLOBALS['option_cache'] ) ) { unset( $GLOBALS['ocache']['options'][ $k ] ); $GLOBALS['ocache']['notoptions'][ $k ] = true; }
 	return true;
@@ -214,6 +249,12 @@ function get_post_meta( $id, $key = '', $single = false ) {
 // As core's: what is written is unslashed first, at any depth.
 function add_post_meta( $id, $key, $value, $unique = false ) { $GLOBALS['pmeta'][ (int) $id ][ $key ][] = stripslashes_deep( $value ); return true; }
 function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = array( stripslashes_deep( $value ) ); return true; }
+function delete_post_meta_by_key( $key ) {
+	foreach ( array_keys( $GLOBALS['pmeta'] ) as $id ) {
+		unset( $GLOBALS['pmeta'][ $id ][ $key ] );
+	}
+	return true;
+}
 function delete_post_meta( $id, $key ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return true; }
 
 function wp_insert_post( $a, $error = false ) {
@@ -824,7 +865,6 @@ if ( ! class_exists( 'WPCPM_Manager_Booking' ) ) {
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-pdf-check.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-copy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php';
 
 $fail = 0;
@@ -2392,9 +2432,9 @@ if ( ! function_exists( 'wp_cache_delete' ) ) {
 $id                                          = review_world( 'template', 'Not Moving Forward' );
 $GLOBALS['settings']['institutions_on_site'] = true;
 $outcome                                     = run( 'handle_accept' );
-ck( 'Review Focus 2: in site mode the acceptance reads the stage from the index row and asks Airtable nothing before its one PATCH',
-	array( $outcome, in_array( 'airtable-read', $GLOBALS['journal'], true ), count( $GLOBALS['patched'] ), patched_cells()['Current Stage'] ?? null, $GLOBALS['audit'][0]['evidence'] ?? null, $GLOBALS['audit'][0]['data']['stage'] ?? null ),
-	array( 'agreement-accepted', false, 1, 'Confirmed', 'index', 'Under Review' ) );
+ck( 'Review Focus 2: in site mode the acceptance reads the stage from the index row, and neither reads nor writes Airtable',
+	array( $outcome, in_array( 'airtable-read', $GLOBALS['journal'], true ), count( $GLOBALS['patched'] ), index_row()['stage'], accept_rows()[0]['evidence'] ?? null, accept_rows()[0]['data']['stage'] ?? null ),
+	array( 'agreement-accepted', false, 0, 'Confirmed', 'index', 'Under Review' ) );
 
 $id = review_world( 'template', 'Under Review' );
 seed_index( 'recAAAAAAAAAAAAA1', 'Universidad Example', 'Revisit Later' );
@@ -3129,7 +3169,7 @@ ck( 'revoke checks the state, then the policy, then the note, then the lock, the
 	strpos( $revoke_now, 'WPCPM_Institution_Policy::decide' ) < strpos( $revoke_now, 'cleaner_loses' ),
 	strpos( $revoke_now, 'cleaner_loses' ) < strpos( $revoke_now, 'box_length' ),
 	strpos( $revoke_now, 'box_length' ) < strpos( $revoke_now, 'self::lock(' ),
-	strpos( $revoke_now, 'self::lock(' ) < strpos( $revoke_now, 'update_records' ),
+	strpos( $revoke_now, 'self::lock(' ) < strpos( $revoke_now, 'self::write_base(' ),
 ), array( true, true, true, true, true ) );
 
 /* ---- reinstate ---------------------------------------------------------- */
@@ -3344,14 +3384,14 @@ foreach ( array( 'ACTION_REVOKE', 'ACTION_REINSTATE' ) as $action ) {
 
 // The order in the one handler on this page that takes access away is a property of the
 // text rather than of any one run, so it is asserted against the file.
-ck( 'revoke decides before it touches Airtable', strpos( $revoke, 'WPCPM_Institution_Policy::decide' ) < strpos( $revoke, 'WPCPM_Airtable' ), true );
-ck( 'and writes Airtable before it deletes the option', strpos( $revoke, 'update_records' ) < strpos( $revoke, 'delete_option' ), true );
+ck( 'revoke decides before it touches Airtable', strpos( $revoke, 'WPCPM_Institution_Policy::decide' ) < strpos( $revoke, 'self::write_base(' ), true );
+ck( 'and writes Airtable before it deletes the option', strpos( $revoke, 'self::write_base(' ) < strpos( $revoke, 'delete_option' ), true );
 ck( 'the option is deleted once and never rewritten', array( substr_count( $revoke, 'delete_option' ), strpos( $revoke, 'self::rebuild(' ) ), array( 1, false ) );
 ck( 'and the stage is not touched, because the plugin does not guess Not Moving Forward', array(
 	strpos( $revoke, 'STAGE_CONFIRMED' ),
 	strpos( $revoke, '$fields[\'stage\']' ),
 ), array( false, false ) );
-ck( 'reinstate decides before it touches Airtable too', strpos( $reinstate, 'WPCPM_Institution_Policy::decide' ) < strpos( $reinstate, 'WPCPM_Airtable' ), true );
+ck( 'reinstate decides before it touches Airtable too', strpos( $reinstate, 'WPCPM_Institution_Policy::decide' ) < strpos( $reinstate, 'self::write_base(' ), true );
 ck( 'and leaves the stage alone as well', strpos( $reinstate, '$fields[\'stage\']' ), false );
 
 foreach ( array( 'handle_revoke', 'handle_reinstate' ) as $handler ) {
@@ -4144,6 +4184,18 @@ function index_row( $record = 'recAAAAAAAAAAAAA1' ) {
 	return WPCPM_Institutions_Index::row( $record );
 }
 
+/** The rows of an acceptance the audit was handed. In site mode the row of the stage's move is handed first. */
+function accept_rows() {
+	return array_values(
+		array_filter(
+			$GLOBALS['audit'],
+			static function ( $row ) {
+				return WPCPM_Institution_Agreement::LOG_ACCEPT === $row['kind'];
+			}
+		)
+	);
+}
+
 /** The talks_stage rows the audit was handed. */
 function stage_rows() {
 	return array_values(
@@ -4173,10 +4225,8 @@ $today = gmdate( 'Y-m-d' );
 $id      = site_review_world();
 $outcome = run( 'handle_accept' );
 $row     = index_row();
-ck( 'an acceptance at Agreement Sent in site mode: one PATCH, carrying the stage and Confirmed on today',
-	array( $outcome, count( $GLOBALS['patched'] ), patched_cells()['Current Stage'] ?? null, patched_cells()['Confirmed on'] ?? null ),
-	array( 'agreement-accepted', 1, 'Confirmed', $today ) );
-ck( 'the index row is at Confirmed, confirmed on today, its agreement block Accepted with what the PATCH said',
+ck( 'an acceptance at Agreement Sent in site mode sends nothing to Airtable', array( $outcome, $GLOBALS['patched'] ), array( 'agreement-accepted', array() ) );
+ck( 'the index row is at Confirmed, confirmed on today, its agreement block Accepted with what the acceptance said',
 	array( $row['stage'], $row['confirmed_on'], $row['agreement']['status'], $row['agreement']['kind'], $row['agreement']['accepted_on'], $row['agreement']['accepted_by'], $row['agreement']['template_version'] ),
 	array( 'Confirmed', $today, 'Accepted', 'Program template', $today, 'Kasia Manager', '2025-11-04' ) );
 ck( 'and one talks_stage row says the stage moved, from and to, on the manager\'s ground',
@@ -4189,15 +4239,15 @@ ck( 'a site-mode sync after it neither unsettles the school nor detaches a membe
 
 $id = site_review_world( 'Under Review', '2024-05-01' );
 run( 'handle_accept' );
-ck( 'a school confirmed once before keeps its Confirmed on: the stage moves, the date is not sent and not replaced',
-	array( patched_cells()['Current Stage'] ?? null, array_key_exists( 'Confirmed on', patched_cells() ), index_row()['stage'], index_row()['confirmed_on'] ),
-	array( 'Confirmed', false, 'Confirmed', '2024-05-01' ) );
+ck( 'a school confirmed once before keeps its Confirmed on: the stage moves and the date is not replaced',
+	array( $GLOBALS['patched'], index_row()['stage'], index_row()['confirmed_on'] ),
+	array( array(), 'Confirmed', '2024-05-01' ) );
 
 $id = site_review_world( 'Confirmed', '2024-05-01' );
 run( 'handle_accept' );
 ck( 'a replacement accepted at Confirmed moves nothing: no stage, no date, no talks_stage row, and the block says Accepted',
-	array( array_key_exists( 'Current Stage', patched_cells() ), array_key_exists( 'Confirmed on', patched_cells() ), count( stage_rows() ), index_row()['confirmed_on'], index_row()['agreement']['status'] ),
-	array( false, false, 0, '2024-05-01', 'Accepted' ) );
+	array( $GLOBALS['patched'], index_row()['stage'], count( stage_rows() ), index_row()['confirmed_on'], index_row()['agreement']['status'] ),
+	array( array(), 'Confirmed', 0, '2024-05-01', 'Accepted' ) );
 
 $id = site_review_world( 'Revisit Later' );
 ck( 'an acceptance at Revisit Later is refused as today, and the index row is left as it was',
@@ -4231,9 +4281,9 @@ function site_on_file_world( $stage = 'Agreement Sent', $on_site = true ) {
 site_on_file_world();
 $outcome = run( 'handle_on_file' );
 $row     = index_row();
-ck( 'on file in site mode: one PATCH with the stage and Confirmed on, and the record keeps the Drive link',
-	array( $outcome, count( $GLOBALS['patched'] ), patched_cells()['Current Stage'] ?? null, patched_cells()['Confirmed on'] ?? null, WPCPM_Institution_Agreement::record_document( 'recAAAAAAAAAAAAA1' ) ),
-	array( 'agreement-on-file', 1, 'Confirmed', $today, 'https://drive.google.com/file/d/SITEDOC0003/view' ) );
+ck( 'on file in site mode: nothing is sent to Airtable, and the record keeps the Drive link',
+	array( $outcome, $GLOBALS['patched'], WPCPM_Institution_Agreement::record_document( 'recAAAAAAAAAAAAA1' ) ),
+	array( 'agreement-on-file', array(), 'https://drive.google.com/file/d/SITEDOC0003/view' ) );
 ck( 'the index row is at Confirmed, its block On file, Legacy, signed and holding a document',
 	array( $row['stage'], $row['confirmed_on'], $row['agreement']['status'], $row['agreement']['kind'], $row['agreement']['signed_on'], $row['agreement']['accepted_on'], $row['agreement']['has_document'] ),
 	array( 'Confirmed', $today, 'On file', 'Legacy', '2023-03-01', $today, true ) );
@@ -4427,25 +4477,6 @@ ck( 'M4: a change owed that finds the stage moved elsewhere writes no stage and 
 	array( count( stage_rows() ), index_row()['stage'], index_row()['agreement']['status'], WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ) ),
 	array( 0, 'Revisit Later', 'Accepted', false ) );
 
-echo "\n=== Fix round 1 (copy): a paid change that moves the stage sends the stage to the copy ===\n";
-
-$id = site_review_world();
-$GLOBALS['opts'][ WPCPM_Institution_Copy::OPT_PENDING ] = array( 'recAAAAAAAAAAAAA1' => array( 'keys' => array( 'stage' ), 'since' => time() - 3600, 'error' => '', 'tries' => 0, 'tried' => 0, 'missing' => 0 ) );
-$GLOBALS['index_lock_held'] = true;
-run( 'handle_accept' );
-WPCPM_Institution_Copy::retry();
-$retried                    = end( $GLOBALS['patched'] )[1][0]['fields']['Current Stage'] ?? null;
-$GLOBALS['index_lock_held'] = false;
-$patches_before             = count( $GLOBALS['patched'] );
-WPCPM_Institution_Agreement::pay_index_debts();
-$paid_sent = count( $GLOBALS['patched'] ) - $patches_before;
-$marked    = WPCPM_Institution_Copy::pending()['recAAAAAAAAAAAAA1']['keys'] ?? null;
-WPCPM_Institution_Copy::retry();
-$last = end( $GLOBALS['patched'] )[1][0];
-ck( 'the hourly retry sent the old stage; paying the change sends nothing and marks the stage and its date owed to the copy, and the next retry sends Confirmed, with Confirmed on',
-	array( $retried, $paid_sent, $marked, $last['id'], $last['fields']['Current Stage'] ?? null, $last['fields']['Confirmed on'] ?? null ),
-	array( 'Agreement Sent', 0, array( 'stage', 'confirmed_on' ), 'recAAAAAAAAAAAAA1', 'Confirmed', $today ) );
-
 echo "\n=== Fix wave (D2): no request leaves while the school's agreement lock is held ===\n";
 
 $id                         = site_review_world();
@@ -4457,9 +4488,9 @@ WPCPM_Institution_Agreement::take_lock( 'recAAAAAAAAAAAAA1' );
 WPCPM_Institution_Agreement::keep_index( 'recAAAAAAAAAAAAA1', array() );
 $under_lock = $GLOBALS['locked_requests'];
 WPCPM_Institution_Agreement::release_lock( 'recAAAAAAAAAAAAA1' );
-ck( 'D2: a change owed that moves the stage, paid under the agreement lock, sends no request there, and leaves the stage owed to the copy',
-	array( $under_lock, index_row()['stage'], WPCPM_Institution_Copy::pending()['recAAAAAAAAAAAAA1']['keys'] ?? null ),
-	array( array(), 'Confirmed', array( 'stage', 'confirmed_on' ) ) );
+ck( 'D2: a change owed that moves the stage, paid under the agreement lock, sends no request there',
+	array( $under_lock, index_row()['stage'] ),
+	array( array(), 'Confirmed' ) );
 
 $id                         = site_review_world();
 $GLOBALS['index_lock_held'] = true;
@@ -4471,34 +4502,9 @@ $_POST                      = array(
 	'wpcpm_agreement_note' => 'The rector has asked us to pause every agreement the university holds until the privacy review is finished.',
 );
 $revoked = run( 'handle_revoke' );
-ck( 'D2: an agreement write that pays it sends only its own PATCH while its lock is held',
+ck( 'D2: an agreement write that pays it sends nothing either',
 	array( $revoked, count( array_filter( $GLOBALS['locked_requests'] ) ), WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ) ),
-	array( 'agreement-revoked', 1, false ) );
-
-echo "\n=== Fix wave, round 2 (D2): a confirming debt is taken off only once its stage is marked for the copy ===\n";
-
-$id                         = site_review_world();
-$GLOBALS['index_lock_held'] = true;
-run( 'handle_accept' );
-$GLOBALS['index_lock_held'] = false;
-$rows_before                = count( stage_rows() );
-$patches_before             = count( $GLOBALS['patched'] );
-$GLOBALS['held_locks']      = array( WPCPM_Institution_Copy::LOCK );
-$log = sys_get_temp_dir() . '/wpcpm-agreement-mark-' . getmypid() . '.log';
-@unlink( $log );
-$was_log = ini_set( 'error_log', $log );
-WPCPM_Institution_Agreement::pay_index_debts();
-ini_set( 'error_log', (string) $was_log );
-$logged = array_values( array_filter( explode( "\n", (string) @file_get_contents( $log ) ) ) );
-@unlink( $log );
-$GLOBALS['held_locks'] = array();
-ck( 'mark_refused_keeps_debt: with the pending list\'s lock held, paying leaves the debt owed, sends no request, and writes one log line',
-	array( WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ), count( $GLOBALS['patched'] ) - $patches_before, count( $logged ), false !== strpos( $logged[0] ?? '', 'recAAAAAAAAAAAAA1' ), WPCPM_Institution_Copy::pending(), index_row()['stage'] ),
-	array( true, 0, 1, true, array(), 'Confirmed' ) );
-WPCPM_Institution_Agreement::pay_index_debts();
-ck( 'mark_written_then_paid: with the lock free the next payment marks stage and confirmed_on, takes the debt off, and adds no second stage row',
-	array( WPCPM_Institution_Copy::pending()['recAAAAAAAAAAAAA1']['keys'] ?? null, WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ), count( stage_rows() ) - $rows_before, count( $GLOBALS['patched'] ) - $patches_before ),
-	array( array( 'stage', 'confirmed_on' ), false, 1, 0 ) );
+	array( 'agreement-revoked', 0, false ) );
 
 echo "\n=== Fix wave (D1): a debt paid while it changed keeps only what differs from what was paid ===\n";
 
@@ -4625,6 +4631,41 @@ ck( 'and it is emptied under the list\'s own lock: asked first, and a lock held 
 	array( ( $GLOBALS['index_lock_asks'] ?? 0 ) - $w2_asked_before, $w2_unlocked, array_key_exists( WPCPM_Institution_Agreement::OPT_INDEX_OWED, $GLOBALS['opts'] ) ),
 	array( WPCPM_Institution_Agreement::INDEX_OWED_TRIES, false, false ) );
 
+// The second review of 28 Dec 2026 (D): after the delete without the lock the list is read again, and the log says
+// what is true. Three ways to an answer of false: the lock held by another request, the delete refused with the lock
+// free, and both.
+$d_said = array();
+foreach ( array( 'lock held' => array( true, false ), 'delete refused' => array( false, true ), 'both' => array( true, true ) ) as $d_case => $d_how ) {
+	$GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] = array( 'recAAAAAAAAAAAAA1' => array( 'block' => array( 'status' => 'Accepted' ), 'confirm' => '', 'ground' => '', 'actor' => 0 ) );
+	$GLOBALS['held_locks']   = $d_how[0] ? array( WPCPM_Institution_Agreement::INDEX_OWED_LOCK ) : array();
+	$GLOBALS['delete_fails'] = $d_how[1] ? array( WPCPM_Institution_Agreement::OPT_INDEX_OWED ) : array();
+	$log_file                = tempnam( sys_get_temp_dir(), 'wpcpm' );
+	$was_log                 = ini_set( 'error_log', $log_file );
+	$d_answer                = WPCPM_Institution_Agreement::forget_index_debts();
+	ini_set( 'error_log', (string) $was_log );
+	$said                    = (string) file_get_contents( $log_file );
+	unlink( $log_file );
+	$GLOBALS['held_locks']   = array();
+	$GLOBALS['delete_fails'] = array();
+	$d_said[ $d_case ]       = array(
+		$d_answer,
+		count( $GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] ?? array() ),
+		substr_count( $said, 'WPCredits: ' ),
+		false !== strpos( $said, 'was emptied without its lock' ),
+		false !== strpos( $said, 'could not be emptied at a change of the institutions\' record, under its lock or without it. Changes still owed: 1.' ),
+		false !== strpos( $said, 'another request held the lock' ),
+	);
+}
+unset( $GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] );
+
+ck( 'D: the log says what is true of the list after the delete without the lock: emptied when it is gone, not emptied and how many are still owed when it is there, in one line, and never a cause it does not know',
+	$d_said,
+	array(
+		'lock held'      => array( false, 0, 1, true, false, false ),
+		'delete refused' => array( false, 1, 1, false, true, false ),
+		'both'           => array( false, 1, 1, false, true, false ),
+	) );
+
 $GLOBALS['settings']['institutions_on_site'] = false;
 
 echo "\n=== Outside review (O2): paying an owed index change holds the school's agreement lock ===\n";
@@ -4663,24 +4704,342 @@ ck( 'o2_interleaving_ends_accepted: the acceptance in between is told busy, the 
 	array( $o2_between, $o2_again, index_row()['agreement']['status'], index_row()['stage'], WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ) ),
 	array( 'agreement-busy', 'agreement-accepted', 'Accepted', 'Confirmed', false ) );
 
-$GLOBALS['settings']['institutions_on_site'] = false;
+echo "\n=== Once the site keeps the record, no agreement step sends or needs Airtable ===\n";
 
-echo "\n=== Outside review (O6): a confirming debt whose copy mark was not stored stays owed ===\n";
+// Each step in a world where the base answers with an error: it lands all the same, sends nothing and owes nothing.
+$steps = array(
+	'an upload'       => array( 'handle_upload', 'agreement-uploaded', static function () { upload_world(); } ),
+	'an acceptance'   => array( 'handle_accept', 'agreement-accepted', static function () { site_review_world(); } ),
+	'a return'        => array( 'handle_return', 'agreement-returned', static function () { site_review_world(); $_POST['wpcpm_agreement_note'] = 'The signature on page three is missing.'; } ),
+	'on file'         => array( 'handle_on_file', 'agreement-on-file', static function () { site_on_file_world(); } ),
+	'a revocation'    => array( 'handle_revoke', 'agreement-revoked', static function () { settled_world(); } ),
+	'a reinstatement' => array( 'handle_reinstate', 'agreement-reinstated', static function () { revoked_world(); } ),
+);
 
-$id                         = site_review_world();
-$GLOBALS['index_lock_held'] = true;
+foreach ( $steps as $what => $step ) {
+	call_user_func( $step[2] );
+	$GLOBALS['settings']['institutions_on_site'] = true;
+	$GLOBALS['airtable']                         = new WP_Error( 'wpcpm_airtable_http', 'Service Unavailable' );
+	$GLOBALS['patched']                          = array();
+	$GLOBALS['journal']                          = array();
+	$outcome                                     = run( $step[0] );
+	$owed                                        = array_filter( $GLOBALS['pmeta'], static function ( $meta ) { return ! empty( $meta['_wpcpm_agr_airtable_pending'] ); } );
+
+	ck( "$what lands, sends nothing and leaves nothing owed", array( $outcome, $GLOBALS['patched'], array_intersect( $GLOBALS['journal'], array( 'airtable', 'airtable-read' ) ), count( $owed ) ), array( $step[1], array(), array(), 0 ) );
+}
+
+// A mark an earlier version left is taken off without a request.
+$marked = seed_post( 'recAAAAAAAAAAAAA1', 'submitted', 'own', array( '_wpcpm_agr_airtable_pending' => 1 ) );
+$GLOBALS['patched'] = array();
+ck( 'a mark left from before is taken off by the sync, and nothing is sent', array( WPCPM_Institution_Agreement::retry_airtable(), get_post_meta( $marked, '_wpcpm_agr_airtable_pending', true ), $GLOBALS['patched'] ), array( 0, '', array() ) );
+
+// The outside review of 28 Dec 2026 (F4, F5): the site keeps the record, so a write it did not keep is said, not
+// assumed. A gate the table does not hold is never reported as an open account; a change the index row did not take
+// is kept as owed, and one that could be kept nowhere is said false and logged.
+$gate = WPCPM_Institution_Agreement::option_name( 'recAAAAAAAAAAAAA1' );
+
+foreach ( array( 'an acceptance' => array( 'handle_accept', static function () { site_review_world(); } ), 'on file' => array( 'handle_on_file', static function () { site_on_file_world(); } ), 'a reinstatement' => array( 'handle_reinstate', static function () { revoked_world(); } ) ) as $what => $step ) {
+	call_user_func( $step[1] );
+	$GLOBALS['settings']['institutions_on_site'] = true;
+	$GLOBALS['write_fails']                      = array( $gate );
+	$log_file                                    = tempnam( sys_get_temp_dir(), 'wpcpm' );
+	$was_log                                     = ini_set( 'error_log', $log_file );
+	$outcome                                     = run( $step[0] );
+	ini_set( 'error_log', (string) $was_log );
+	$said                                        = (string) file_get_contents( $log_file );
+	unlink( $log_file );
+	$GLOBALS['write_fails']                      = array();
+	$held                                        = WPCPM_Institution_Agreement::option( 'recAAAAAAAAAAAAA1' );
+
+	ck( "F5: $what whose gate the site did not save is not reported as an open account, and the miss is logged by record ID",
+		array( $outcome, is_array( $held ) && ! empty( $held['settled'] ), false !== strpos( $said, 'the agreement gate of recAAAAAAAAAAAAA1 was not saved' ) ),
+		array( 'agreement-later', false, true ) );
+}
+
+site_review_world();
+$GLOBALS['settings']['institutions_on_site'] = true;
+$GLOBALS['write_fails']                      = array( WPCPM_Institutions_Index::OPT_NAME );
+$outcome                                     = run( 'handle_accept' );
+$GLOBALS['write_fails']                      = array();
+$owed                                        = get_option( WPCPM_Institution_Agreement::OPT_INDEX_OWED, array() );
+ck( 'F4: an acceptance whose index row the site did not save keeps the change as owed, instead of counting it written',
+	array( $outcome, 'Accepted' === ( WPCPM_Institutions_Index::row( 'recAAAAAAAAAAAAA1' )['agreement']['status'] ?? null ), isset( $owed['recAAAAAAAAAAAAA1'] ) ),
+	array( 'agreement-accepted', false, true ) );
+ck( 'and the sync pays it: the row says Accepted and nothing is owed any more',
+	array( WPCPM_Institution_Agreement::pay_index_debts(), WPCPM_Institutions_Index::row( 'recAAAAAAAAAAAAA1' )['agreement']['status'] ?? null, get_option( WPCPM_Institution_Agreement::OPT_INDEX_OWED, array() ) ),
+	array( 1, 'Accepted', array() ) );
+
+site_review_world();
+$GLOBALS['settings']['institutions_on_site'] = true;
+$GLOBALS['write_fails']                      = array( WPCPM_Institutions_Index::OPT_NAME, WPCPM_Institution_Agreement::OPT_INDEX_OWED );
+$log_file                                    = tempnam( sys_get_temp_dir(), 'wpcpm' );
+$was_log                                     = ini_set( 'error_log', $log_file );
+$kept                                        = WPCPM_Institution_Agreement::keep_index( 'recAAAAAAAAAAAAA1', array( 'status' => 'Accepted' ) );
+ini_set( 'error_log', (string) $was_log );
+$said                                        = (string) file_get_contents( $log_file );
+unlink( $log_file );
+$GLOBALS['write_fails']                      = array();
+ck( 'F4: a change neither the row nor the list of changes owed kept is answered false and logged, never counted as kept',
+	array( $kept, false !== strpos( $said, 'could not be written to its index row nor kept as owed' ), get_option( WPCPM_Institution_Agreement::OPT_INDEX_OWED, array() ) ),
+	array( false, true, array() ) );
+
+// The second review of 28 Dec 2026 (F): the same two with the write dropped without saying and this request's cache of
+// options on, as WordPress keeps one. Only a read back that drops the cached copy first is the table's.
+foreach ( array( 'an acceptance' => array( 'handle_accept', static function () { site_review_world(); } ), 'on file' => array( 'handle_on_file', static function () { site_on_file_world(); } ), 'a reinstatement' => array( 'handle_reinstate', static function () { revoked_world(); } ) ) as $what => $step ) {
+	call_user_func( $step[1] );
+	$GLOBALS['settings']['institutions_on_site'] = true;
+	$GLOBALS['option_cache']                     = true;
+	$GLOBALS['write_dropped']                    = array( $gate );
+	$log_file                                    = tempnam( sys_get_temp_dir(), 'wpcpm' );
+	$was_log                                     = ini_set( 'error_log', $log_file );
+	$outcome                                     = run( $step[0] );
+	ini_set( 'error_log', (string) $was_log );
+	$said                                        = (string) file_get_contents( $log_file );
+	unlink( $log_file );
+	$GLOBALS['write_dropped']                    = array();
+	$held                                        = $GLOBALS['opts'][ $gate ] ?? null;
+
+	ck( "F: $what whose gate the database dropped without saying is not reported as an open account, and the miss is logged by record ID",
+		array( $outcome, is_array( $held ) && ! empty( $held['settled'] ), false !== strpos( $said, 'the agreement gate of recAAAAAAAAAAAAA1 was not saved' ) ),
+		array( 'agreement-later', false, true ) );
+}
+
+site_review_world();
+$GLOBALS['settings']['institutions_on_site'] = true;
+$GLOBALS['option_cache']                     = true;
+$GLOBALS['write_fails']                      = array( WPCPM_Institutions_Index::OPT_NAME );
+$GLOBALS['write_dropped']                    = array( WPCPM_Institution_Agreement::OPT_INDEX_OWED );
+$log_file                                    = tempnam( sys_get_temp_dir(), 'wpcpm' );
+$was_log                                     = ini_set( 'error_log', $log_file );
+$kept                                        = WPCPM_Institution_Agreement::keep_index( 'recAAAAAAAAAAAAA1', array( 'status' => 'Accepted' ) );
+ini_set( 'error_log', (string) $was_log );
+$said                                        = (string) file_get_contents( $log_file );
+unlink( $log_file );
+$GLOBALS['write_fails']                      = array();
+$GLOBALS['write_dropped']                    = array();
+ck( 'F: a change the row did not take, whose place in the list of changes owed the database dropped without saying, is answered false and logged, never counted as owed',
+	array( $kept, false !== strpos( $said, 'could not be written to its index row nor kept as owed' ), $GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] ?? array() ),
+	array( false, true, array() ) );
+
+site_review_world();
+$GLOBALS['settings']['institutions_on_site'] = true;
+$GLOBALS['option_cache']                     = true;
+ck( 'F: and with the cache on a healthy acceptance opens the gate in the table and owes nothing',
+	array( run( 'handle_accept' ), ! empty( $GLOBALS['opts'][ $gate ]['settled'] ), $GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ] ?? array() ),
+	array( 'agreement-accepted', true, array() ) );
+
+$GLOBALS['option_cache']                     = false;
+$GLOBALS['ocache']                           = array( 'options' => array(), 'notoptions' => array() );
+
+// The outside review of the first fixes (ruling 1): the read backs compare by value and by type. Two strings that read
+// as one number are two values, so a refused change from one to the other is a change not kept.
+$strict = 'recAAAAAAAAAAAAA1';
+
+/** What a call writes to the site's error log. */
+function said_by( callable $call ) {
+	$log_file = tempnam( sys_get_temp_dir(), 'wpcpm' );
+	$was_log  = ini_set( 'error_log', $log_file );
+	$answer   = $call();
+	ini_set( 'error_log', (string) $was_log );
+	$said = (string) file_get_contents( $log_file );
+	unlink( $log_file );
+	return array( $answer, $said );
+}
+
+// The list of changes owed. A template version of 01 is owed; the list then refuses the change to 1.
+site_review_world();
+$GLOBALS['write_fails'] = array( WPCPM_Institutions_Index::OPT_NAME );
+WPCPM_Institution_Agreement::keep_index( $strict, array( 'template_version' => '01' ) );
+$GLOBALS['write_fails'] = array( WPCPM_Institutions_Index::OPT_NAME, WPCPM_Institution_Agreement::OPT_INDEX_OWED );
+list( $kept, $said )    = said_by( static function () use ( $strict ) { return WPCPM_Institution_Agreement::keep_index( $strict, array( 'template_version' => '1' ) ); } );
+$GLOBALS['write_fails'] = array();
+ck( 'Ruling 1: a change owed that the list refused, one string for another that reads as the same number, is logged as kept nowhere; the list holds the older one',
+	array( $kept, false !== strpos( $said, 'could not be written to its index row nor kept as owed' ), get_option( WPCPM_Institution_Agreement::OPT_INDEX_OWED, array() )[ $strict ]['block']['template_version'] ?? null ),
+	array( false, true, '01' ) );
+
+// The index row, through the agreement path: the row holds 01 and refuses the change to 1, which is then owed.
+site_review_world();
+WPCPM_Institutions_Index::patch( $strict, array( 'agreement' => array( 'status' => 'Template generated', 'template_version' => '01' ) ) );
+$GLOBALS['write_fails'] = array( WPCPM_Institutions_Index::OPT_NAME );
+$kept                   = WPCPM_Institution_Agreement::keep_index( $strict, array( 'template_version' => '1' ) );
+$GLOBALS['write_fails'] = array();
+ck( 'Ruling 1: a change the index row refused, one string for another that reads as the same number, is kept as owed and not counted as written',
+	array( $kept, index_row()['agreement']['template_version'], WPCPM_Institution_Agreement::owes_index( $strict ) ),
+	array( false, '01', true ) );
+
+// The gate. The two rebuilds have to fall in one second, or the time each gate holds tells them apart by itself.
+site_review_world();
+$tries = 0;
+
+do {
+	$GLOBALS['write_fails'] = array();
+	$first                  = WPCPM_Institution_Agreement::rebuild( $strict, array( 'status' => '01' ) );
+	$GLOBALS['write_fails'] = array( $gate );
+	list( $second, $said )  = said_by( static function () use ( $strict ) { return WPCPM_Institution_Agreement::rebuild( $strict, array( 'status' => '1' ) ); } );
+	$GLOBALS['write_fails'] = array();
+} while ( ++$tries < 5 && time() !== (int) ( $first['updated'] ?? 0 ) );
+
+ck( 'Ruling 1: a gate the table refused, one status for another that reads as the same number, is a rebuild not made, and is logged by record ID',
+	array( $second, false !== strpos( $said, 'the agreement gate of recAAAAAAAAAAAAA1 was not saved' ), $GLOBALS['opts'][ $gate ]['airtable_status'] ?? null ),
+	array( array(), true, '01' ) );
+
+// And none of the three refuses a healthy write: with the table handing each option back from its serialized text,
+// which keeps every type, and then with its keys in another order, which is no other value.
+foreach ( array( 'from its serialized text' => 'option_from_table', 'with its keys in another order' => 'option_keys_reversed' ) as $how => $flag ) {
+	site_review_world();
+	$GLOBALS['option_cache'] = true;
+	$GLOBALS[ $flag ]        = true;
+	list( $outcome, $said )  = said_by( static function () { return run( 'handle_accept' ); } );
+	$held                    = $GLOBALS['opts'][ $gate ] ?? array();
+	ck( "Ruling 1: a healthy acceptance is held with the table handing each option back $how: the gate is open, its whole numbers, its true and its strings as they were written, the row says Accepted, nothing is owed and nothing is logged",
+		array( $outcome, $held['settled'] ?? null, is_int( $held['v'] ?? null ), is_int( $held['agreement_id'] ?? null ) && $held['agreement_id'] > 0, is_int( $held['updated'] ?? null ), $held['airtable_status'] ?? null, index_row()['agreement']['status'], get_option( WPCPM_Institution_Agreement::OPT_INDEX_OWED, array() ), $said ),
+		array( 'agreement-accepted', true, true, true, true, 'Accepted', 'Accepted', array(), '' ) );
+
+	site_review_world();
+	$GLOBALS['option_cache'] = true;
+	$GLOBALS[ $flag ]        = true;
+	$GLOBALS['write_fails']  = array( WPCPM_Institutions_Index::OPT_NAME );
+	list( $kept, $said )     = said_by( static function () use ( $strict ) { return WPCPM_Institution_Agreement::keep_index( $strict, array( 'status' => 'Accepted', 'template_version' => '01' ), '2026-12-28', 'manager' ); } );
+	$GLOBALS['write_fails']  = array();
+	$owed                    = $GLOBALS['opts'][ WPCPM_Institution_Agreement::OPT_INDEX_OWED ][ $strict ] ?? array();
+	ck( "Ruling 1: a change owed is kept with the table handing the list back $how, and nothing is logged: its cells are strings, its actor a whole number",
+		array( $kept, $said, $owed['block']['template_version'] ?? null, $owed['confirm'] ?? null, is_int( $owed['actor'] ?? null ) ),
+		array( false, '', '01', '2026-12-28', true ) );
+	list( $paid, $said ) = said_by( static function () { return WPCPM_Institution_Agreement::pay_index_debts(); } );
+	ck( "Ruling 1: and it is paid and taken off the list, which is then deleted, with nothing logged ($how)",
+		array( $paid, $said, index_row()['agreement']['template_version'], array_key_exists( WPCPM_Institution_Agreement::OPT_INDEX_OWED, $GLOBALS['opts'] ) ),
+		array( 1, '', '01', false ) );
+
+	$GLOBALS[ $flag ]        = false;
+	$GLOBALS['option_cache'] = false;
+	$GLOBALS['ocache']       = array( 'options' => array(), 'notoptions' => array() );
+}
+
+// The outside review of the first fixes (ruling 2): WordPress asks two lists before an option's own cached copy, the
+// names it knows absent and the options loaded at the start. Another request that read the gate while there was none,
+// or holds an older one, can publish its list a moment after this request's write. The gate's read back passes both.
+foreach ( array( 'lists the gate as absent' => array( 'notoptions', true ), 'publishes an older gate among the options loaded at the start' => array( 'alloptions', array( 'v' => 1, 'settled' => false ) ) ) as $what => $stale ) {
+	site_review_world();
+	$GLOBALS['option_cache']         = true;
+	$GLOBALS['after_write'][ $gate ] = static function () use ( $gate, $stale ) { $GLOBALS['ocache'][ $stale[0] ][ $gate ] = $stale[1]; };
+	list( $outcome, $said )          = said_by( static function () { return run( 'handle_accept' ); } );
+	ck( "Ruling 2: an acceptance opens the account though another request $what a moment after the write: the gate is in the table, off that list, and nothing is logged",
+		array( $outcome, ! empty( $GLOBALS['opts'][ $gate ]['settled'] ), WPCPM_Institution_Agreement::is_settled( $strict ), isset( $GLOBALS['ocache'][ $stale[0] ][ $gate ] ), $said ),
+		array( 'agreement-accepted', true, true, false, '' ) );
+	$GLOBALS['option_cache'] = false;
+	$GLOBALS['ocache']       = array( 'options' => array(), 'notoptions' => array() );
+}
+
+// A list that names the option is dropped whole, and one that does not is left alone. Neither is ever written back, so
+// a list another request publishes in between is never replaced by the older one. For both options the drop is for.
+$forget = array(
+	'the gate option'          => array( $gate, Closure::bind( static function () use ( $gate ) { self::forget_option( $gate ); }, null, 'WPCPM_Institution_Agreement' ) ),
+	'the list of changes owed' => array( WPCPM_Institution_Agreement::OPT_INDEX_OWED, Closure::bind( static function () { self::forget_debts(); }, null, 'WPCPM_Institution_Agreement' ) ),
+);
+$absent = array( 'another_option' => true );
+$loaded = array( 'blogname' => 'Example' );
+
+foreach ( $forget as $what => $drop ) {
+	list( $name, $call )     = $drop;
+	$GLOBALS['option_cache'] = true;
+	$GLOBALS['cache_sets']   = array();
+	$dropped                 = array();
+
+	foreach ( array( 'both' => array( true, true ), 'absent only' => array( true, false ), 'loaded only' => array( false, true ), 'neither' => array( false, false ) ) as $case => $names ) {
+		$GLOBALS['ocache'] = array(
+			'options'    => array( $name => 'an older copy', 'another_name' => 'kept' ),
+			'notoptions' => $names[0] ? array_merge( $absent, array( $name => true ) ) : $absent,
+			'alloptions' => $names[1] ? array_merge( $loaded, array( $name => 'an older value' ) ) : $loaded,
+		);
+		$call();
+		$dropped[ $case ] = $GLOBALS['ocache'];
+	}
+
+	$own = array( 'options' => array( 'another_name' => 'kept' ) );
+	ck( "Ruling 2: the drop of $what deletes its own copy and each list that names it, and leaves a list that does not as it was",
+		$dropped,
+		array(
+			'both'        => $own,
+			'absent only' => $own + array( 'alloptions' => $loaded ),
+			'loaded only' => $own + array( 'notoptions' => $absent ),
+			'neither'     => $own + array( 'notoptions' => $absent, 'alloptions' => $loaded ),
+		) );
+	ck( "Ruling 2: and the drop of $what writes neither list back", $GLOBALS['cache_sets'], array() );
+
+	$GLOBALS['opts']['blogname']       = 'Example, newer';
+	$GLOBALS['opts']['another_option'] = 'just created';
+	$GLOBALS['ocache']                 = array( 'options' => array(), 'notoptions' => array_merge( $absent, array( $name => true ) ), 'alloptions' => array_merge( $loaded, array( $name => 'an older value' ) ) );
+	$GLOBALS['after_list_read']        = array(
+		'notoptions' => static function () use ( $name ) { $GLOBALS['ocache']['notoptions'] = array( $name => true ); },
+		'alloptions' => static function () use ( $name ) { $GLOBALS['ocache']['alloptions'] = array( $name => 'an older value', 'blogname' => 'Example, newer' ); },
+	);
+	$call();
+	ck( "Ruling 2: lists another request publishes after the drop of $what has read them are not replaced by the older ones: the changed option reads its newer value and the option just created is there",
+		array( $GLOBALS['after_list_read'], isset( $GLOBALS['ocache']['notoptions'] ), isset( $GLOBALS['ocache']['alloptions'] ), get_option( 'blogname' ), get_option( 'another_option' ) ),
+		array( array(), false, false, 'Example, newer', 'just created' ) );
+
+	unset( $GLOBALS['opts']['blogname'], $GLOBALS['opts']['another_option'] );
+	$GLOBALS['option_cache'] = false;
+	$GLOBALS['ocache']       = array( 'options' => array(), 'notoptions' => array() );
+}
+
+// The outside review of the first fixes (ruling 4): the history says the account opened only once the gate is kept. An
+// acceptance whose gate is still shut at the end of the request says only that the agreement was accepted.
+$accept_said = static function () {
+	return array_column( accept_rows(), 'message' );
+};
+
+site_review_world();
+$GLOBALS['write_fails'] = array( $gate );
+list( $outcome )        = said_by( static function () { return run( 'handle_accept' ); } );
+$GLOBALS['write_fails'] = array();
+ck( 'Ruling 4: an acceptance whose gate the site did not save says in the history only that the agreement was accepted, in one row',
+	array( $outcome, $accept_said() ),
+	array( 'agreement-later', array( 'A signed Collaboration Agreement was accepted.' ) ) );
+
+review_world();
+$GLOBALS['lock_claims'] = 0;
+$GLOBALS['lock_steal']  = 2;
+$outcome                = run( 'handle_accept' );
+$GLOBALS['lock_steal']  = 0;
+ck( 'Ruling 4: nor does one whose rebuild found the lock held say the account opened',
+	array( $outcome, $accept_said() ),
+	array( 'agreement-later', array( 'A signed Collaboration Agreement was accepted.' ) ) );
+
+site_review_world();
 run( 'handle_accept' );
-$GLOBALS['index_lock_held'] = false;
-$GLOBALS['write_fails']     = array( WPCPM_Institution_Copy::OPT_PENDING );
-WPCPM_Institution_Agreement::pay_index_debts();
-$GLOBALS['write_fails']     = array();
-ck( 'o6_debt_kept_when_mark_not_stored: the pending list\'s write refused, paying leaves the debt owed and nothing marked, and the row moved',
-	array( WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ), WPCPM_Institution_Copy::pending(), index_row()['stage'] ),
-	array( true, array(), 'Confirmed' ) );
-WPCPM_Institution_Agreement::pay_index_debts();
-ck( 'and the next payment, the write let through, marks stage and confirmed_on and takes the debt off',
-	array( WPCPM_Institution_Copy::pending()['recAAAAAAAAAAAAA1']['keys'] ?? null, WPCPM_Institution_Agreement::owes_index( 'recAAAAAAAAAAAAA1' ) ),
-	array( array( 'stage', 'confirmed_on' ), false ) );
+ck( 'Ruling 4: in site mode the history holds the move of the stage and then the acceptance, the two rows of one press',
+	array_column( $GLOBALS['audit'], 'kind' ),
+	array( WPCPM_Institution_Talks::LOG_STAGE, WPCPM_Institution_Agreement::LOG_ACCEPT ) );
+
+foreach ( array( 'in site mode' => 'site_review_world', 'outside site mode' => 'review_world' ) as $where => $world ) {
+	$world();
+	ck( "Ruling 4: a healthy acceptance $where says the account opened, in one row, and the gate is open",
+		array( run( 'handle_accept' ), $accept_said(), WPCPM_Institution_Agreement::is_settled( $strict ) ),
+		array( 'agreement-accepted', array( 'A signed Collaboration Agreement was accepted, and the institution\'s account opened.' ), true ) );
+}
+
+// The next outside review: a callback on an option's update may throw once the agreement is accepted. The exception
+// reaches the caller as it was, and the history holds the one row all the same, which does not say the account opened.
+foreach ( array( 'the gate' => $gate, 'the index row' => WPCPM_Institutions_Index::OPT_NAME ) as $what => $option_name ) {
+	$id                                     = site_review_world();
+	$thrown                                 = new RuntimeException( 'example option hook threw' );
+	$caught                                 = null;
+	$GLOBALS['after_write'][ $option_name ] = static function () use ( $thrown ) { throw $thrown; };
+	$_POST[ WPCPM_Request::CONFIRMED ]      = '1';
+
+	try {
+		WPCPM_Institution_Agreement::handle_accept();
+	} catch ( Exception $e ) {
+		$caught = $e;
+	}
+
+	$events = array_column( get_post_meta( $id, WPCPM_Institution_Agreement::META_EVENT ), 'event' );
+	ck( "Ruling 4: an acceptance whose write of $what throws passes the exception on as it was, stays accepted with its event, and is in the history in one row that does not say the account opened",
+		array( $caught === $thrown, $caught ? $caught->getMessage() : '', get_post_meta( $id, WPCPM_Institution_Agreement::META_STATE, true ), count( array_keys( $events, WPCPM_Institution_Agreement::EVENT_ACCEPTED, true ) ), $accept_said() ),
+		array( true, 'example option hook threw', 'accepted', 1, array( 'A signed Collaboration Agreement was accepted.' ) ) );
+	unset( $GLOBALS['after_write'][ $option_name ] );
+}
 
 $GLOBALS['settings']['institutions_on_site'] = false;
 

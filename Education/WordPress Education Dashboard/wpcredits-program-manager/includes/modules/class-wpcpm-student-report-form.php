@@ -24,7 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and lesson by lesson, as the design spec of 7 September 2026 section 4 writes it out. It brings
  * the form's two newest controls with it, a single select and a screenshot.
  *
- * **A screenshot is a public file, and that is the decision, not an oversight.** The picture is
+ * **While Airtable keeps the record a screenshot is a public file, and that is the decision, not an
+ * oversight.** The picture is
  * stored in the Media Library authored by the student, and Airtable is sent its URL rather than its
  * bytes: an attachment column is written with an address the base fetches for itself, which is how
  * `WPCPM_Sponsor_Logo` wrote a logo until 1.111.0, and the only way such a column can be written.
@@ -52,7 +53,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **Once the site keeps the record** (`WPCPM_People::on_site()`), the form reads and saves the enrollment the card
  * draws (`enrollment_key()`): its answers and hours are read from the record with no cache, and a save is one patch
  * of the enrollment with its history row, asking Airtable nothing. The screenshots are that enrollment's own `files`, added
- * and removed there and never in the account's map, which stays for the way back; a picture is deleted only when the
+ * and removed there and never in the account's map, which stays for the way back. A new one goes to the private store,
+ * encrypted, and is drawn through a handler that checks who asks (`WPCPM_Report_Pictures`); a picture is deleted only when the
  * card stored it and nothing else names it, and while the record is frozen the card offers no file control. A certificate code's question shows the code kept for the enrollment, read at the moment it is drawn, to its
  * own student or an Administrator once its day is recorded, and stored nowhere by this form. With the setting off,
  * everything here is as it was.
@@ -108,6 +110,9 @@ class WPCPM_Student_Report_Form {
 	/** Where a save was posted from: the hours box in *My course*, or the form (1.123.58, CARD-08). */
 	const FROM_HOURS = 'hours';
 	const FROM_FORM  = 'form';
+
+	/** What the page the form was on showed for each question (`drawn()`), once the site keeps the record. */
+	const DRAWN = 'wpcpm_drawn';
 
 	/** The id of the hours box's own outcome when the count was refused (1.123.58). */
 	const HOURS_MESSAGE_ID = 'wpcpm-hours-message';
@@ -257,7 +262,7 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * One student's screenshots: Airtable field name => attachment ID.
+	 * One student's screenshots: Airtable field name => attachment ID, or its entry when it is in the private store.
 	 *
 	 * With the setting off, or no key, the account's own map (`META_IMAGES`), as before. Once the site keeps the
 	 * record, the screenshots of the enrollment the key names (`WPCPM_People_Files::images_of()` of its `files`), when
@@ -266,7 +271,7 @@ class WPCPM_Student_Report_Form {
 	 *
 	 * @param int    $student_id Student user ID.
 	 * @param string $key        In site mode, the key of the enrollment the card draws (`enrollment_key()`).
-	 * @return array<string, int>
+	 * @return array<string, int|array> The attachment ID, or in site mode the entry of a picture in the private store.
 	 */
 	public static function images( $student_id, $key = '' ) {
 		$key = is_scalar( $key ) ? trim( (string) $key ) : '';
@@ -865,6 +870,12 @@ class WPCPM_Student_Report_Form {
 			printf( '<input type="hidden" name="student" value="%d" />', (int) $student->ID );
 			printf( '<input type="hidden" name="wpcpm_from" value="%s" />', esc_attr( self::FROM_FORM ) );
 
+			// What each question showed, so a save tells what its writer changed from what the page only held. A question
+			// drawn from kept typing that is not what is stored has none: whatever is sent for it is its writer's.
+			if ( $site ) {
+				printf( '<input type="hidden" name="%1$s" value="%2$s" />', esc_attr( self::DRAWN ), esc_attr( self::drawn( $fields, $values, $kept['values'] ) ) );
+			}
+
 			echo self::summary( $fields, $kept['problems'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
 		} else {
 			// The same class, so one set of layout rules dresses both.
@@ -1112,7 +1123,7 @@ class WPCPM_Student_Report_Form {
 	 * @param string[] $names  Airtable field names in the run.
 	 * @param array    $fields The form's fields, column name => spec.
 	 * @param array    $values Saved answers, column name => value.
-	 * @param array    $images Saved screenshot attachment IDs, column name => int.
+	 * @param array    $images Saved screenshots, column name => attachment ID or private entry (`images()`).
 	 * @param array    $files  Files the record holds for a picture question the card has no copy of, column name => count.
 	 * @return string `done` or `todo`.
 	 */
@@ -1139,9 +1150,7 @@ class WPCPM_Student_Report_Form {
 
 			if ( 'image' === $type ) {
 				// As the field draws it: a picture whose file has an address, or files on record the card cannot show.
-				$id = isset( $images[ $name ] ) ? (int) $images[ $name ] : 0;
-
-				if ( ( $id <= 0 || '' === (string) wp_get_attachment_url( $id ) ) && ( empty( $files[ $name ] ) || (int) $files[ $name ] <= 0 ) ) {
+				if ( ! self::picture_held( $images[ $name ] ?? 0 ) && ( empty( $files[ $name ] ) || (int) $files[ $name ] <= 0 ) ) {
 					return 'todo';
 				}
 
@@ -1688,10 +1697,12 @@ class WPCPM_Student_Report_Form {
 	 * mentor or a mentor with it on their list, else a school's member whose claim passes and whose school holds the
 	 * enrollment now. A refusal is false, as before.
 	 *
-	 * @param string $record The key asked.
+	 * @param string $record  The key asked.
+	 * @param bool   $counted Whether a refused claim of a school's member is counted against the day's limit. Not for what
+	 *                        a page they could open asks for by itself.
 	 * @return bool
 	 */
-	private static function site_permission( $record ) {
+	private static function site_permission( $record, $counted = true ) {
 		$enrollment = self::route_enrollment( $record );
 
 		if ( null === $enrollment ) {
@@ -1707,7 +1718,11 @@ class WPCPM_Student_Report_Form {
 			return false;
 		}
 
-		if ( is_wp_error( WPCPM_Institution_Roster::claim( trim( $record ), WPCPM_Institution_Policy::ACT_VIEW_REPORT, 'report' ) ) ) {
+		$allowed = $counted
+			? ! is_wp_error( WPCPM_Institution_Roster::claim( trim( $record ), WPCPM_Institution_Policy::ACT_VIEW_REPORT, 'report' ) )
+			: WPCPM_Institution_Roster::allows( trim( $record ), WPCPM_Institution_Policy::ACT_VIEW_REPORT, 'report' );
+
+		if ( ! $allowed ) {
 			return false;
 		}
 
@@ -1715,6 +1730,35 @@ class WPCPM_Student_Report_Form {
 		$holds  = is_scalar( $enrollment['institution'] ) ? trim( (string) $enrollment['institution'] ) : '';
 
 		return '' !== $school && $school === $holds;
+	}
+
+	/**
+	 * Whether the signed-in account reads one question of an enrollment's report, once the site keeps the record: the
+	 * student and an Administrator on the card, and the enrollment's mentor and a member of its institution in the
+	 * report the route draws for them, an institution without the questions it is not shown (`for_institution()`). What
+	 * the report links, a screenshot, is handed over on this answer: so of a student who has an account here, as the
+	 * report is drawn for no other, and of a question their track asks. A page asks for its pictures by itself, one
+	 * request each, so what is refused here is not counted against a school's member, unlike a refused claim; its
+	 * address, which holds a nonce made for this one question, cannot be used to try other students' keys.
+	 *
+	 * @param array  $enrollment An enrollment, as `WPCPM_People::enrollment()` answers it.
+	 * @param string $column     The question's column.
+	 * @return bool
+	 */
+	public static function may_read_question( array $enrollment, $column ): bool {
+		$student = WPCPM_People::user_for_key( $enrollment['key'], WPCPM_People::SOURCE_RECORD );
+		$fields  = self::fields( is_string( $enrollment['track'] ) ? trim( $enrollment['track'] ) : '' );
+
+		// Drawn for nobody (`site_report()`), or asked by no question of the track.
+		if ( ! $student instanceof WP_User || ! is_user_logged_in() || ! isset( $fields[ $column ] ) ) {
+			return false;
+		}
+
+		if ( self::user_can_edit( $student->ID ) || self::mentor_reads( $enrollment ) ) {
+			return true;
+		}
+
+		return self::site_permission( (string) $enrollment['key'], false ) && isset( self::for_institution( $fields )[ $column ] );
 	}
 
 	/**
@@ -2576,13 +2620,12 @@ class WPCPM_Student_Report_Form {
 	 * @param string $id      Control id.
 	 * @param array  $spec    Field spec.
 	 * @param bool   $can     Whether it may be changed.
-	 * @param array  $context `student` (int), `images` and `files` (both Airtable field name => int).
+	 * @param array  $context `student` (int), `images` (Airtable field name => a picture, as `images()` answers it), `files` (Airtable field name => int) and, in site mode, `enrollment` (the drawn enrollment's key).
 	 */
 	private static function render_image( $name, $key, $id, array $spec, $can, array $context ) {
 		$student = isset( $context['student'] ) ? (int) $context['student'] : 0;
-		$stored  = isset( $context['images'][ $name ] ) ? (int) $context['images'][ $name ] : 0;
-		$url     = $stored > 0 ? wp_get_attachment_url( $stored ) : '';
-		$url     = is_string( $url ) ? $url : '';
+		$stored  = $context['images'][ $name ] ?? 0;
+		$url     = self::picture_address( $stored, $key, $context );
 		$held    = isset( $context['files'][ $name ] ) ? (int) $context['files'][ $name ] : 0;
 
 		$parts = self::hours_parts();
@@ -2590,12 +2633,12 @@ class WPCPM_Student_Report_Form {
 		echo $parts ? '<div class="wpcpm-report__image">' : '<span class="wpcpm-report__image">';
 
 		if ( '' !== $url ) {
-			$thumb = wp_get_attachment_image_url( $stored, 'medium' );
+			$thumb = self::picture_address( $stored, $key, $context, true );
 
 			printf(
 				'<a class="wpcpm-report__image-link" href="%1$s" target="_blank" rel="noopener noreferrer"><img class="wpcpm-report__image-thumb" src="%2$s" alt="%3$s" /></a>',
 				esc_url( $url ),
-				esc_url( is_string( $thumb ) && '' !== $thumb ? $thumb : $url ),
+				esc_url( '' !== $thumb ? $thumb : $url ),
 				// The label says what the picture is; a screen reader reading the file name
 				// instead would hear the upload's name, which says nothing.
 				esc_attr( $spec['label'] )
@@ -2705,6 +2748,43 @@ class WPCPM_Student_Report_Form {
 		}
 
 		echo $parts ? '</div></div>' : '</span></span>';
+	}
+
+	/**
+	 * Whether a picture of `images()` can be shown: an attachment that has an address, or a private one whose file the
+	 * store still holds.
+	 *
+	 * @param int|array $picture An attachment ID, or the entry of a picture in the private store.
+	 * @return bool
+	 */
+	private static function picture_held( $picture ): bool {
+		if ( is_array( $picture ) ) {
+			return WPCPM_Report_Pictures::is_held( $picture );
+		}
+
+		return (int) $picture > 0 && '' !== (string) wp_get_attachment_url( (int) $picture );
+	}
+
+	/**
+	 * Where the card links or draws a picture from: a private one through its handler, which checks who asks, and an
+	 * attachment at its own address.
+	 *
+	 * @param int|array $picture An attachment ID, or the entry of a picture in the private store.
+	 * @param string    $key     The question's form key.
+	 * @param array     $context As `render_image()` takes it.
+	 * @param bool      $small   The small copy rather than the whole picture.
+	 * @return string '' when there is nothing to show.
+	 */
+	private static function picture_address( $picture, $key, array $context, bool $small = false ): string {
+		if ( ! self::picture_held( $picture ) ) {
+			return '';
+		}
+
+		if ( is_array( $picture ) ) {
+			return empty( $context['enrollment'] ) ? '' : WPCPM_Report_Pictures::address( $context['enrollment'], $key, $small );
+		}
+
+		return (string) ( $small ? wp_get_attachment_image_url( (int) $picture, 'medium' ) : wp_get_attachment_url( (int) $picture ) );
 	}
 
 	/**
@@ -3167,7 +3247,7 @@ class WPCPM_Student_Report_Form {
 				continue;
 			}
 
-			$result = self::clean_result( $posted[ $key ], $spec );
+			$result = self::clean_result( self::profile_typed( $name, $posted[ $key ] ), $spec );
 
 			// **"Rejected" and "cleared" cannot be the same answer.** Airtable empties a number
 			// column with `null`, so `null` is a legitimate value to send - and a first draft used
@@ -3251,10 +3331,9 @@ class WPCPM_Student_Report_Form {
 		$cleaned = self::clean_posted( $fields, $posted, $from );
 
 		// The screenshots, stored and put in the enrollment's files, which join the answers in the one patch.
-		$files_was = is_array( $enrollment['files'] ) ? $enrollment['files'] : array();
-		$files     = $files_was;
-		$images    = self::store_images_on_site( $student_id, $fields, $files );
-		$pictures  = $files !== $files_was;
+		$stored_in = array();
+		$images    = self::store_images_on_site( $student_id, $fields, $stored_in );
+		$pictures  = array() !== $stored_in;
 
 		if ( empty( $cleaned['cells'] ) && ! $pictures ) {
 			// The unreadable answer first, as with the setting off.
@@ -3271,6 +3350,112 @@ class WPCPM_Student_Report_Form {
 			self::bounce( empty( $cleaned['rejected'] ) ? 'report-nothing' : 'report-rejected', $from, $student_id );
 		}
 
+		// The form posts every question, changed or not. What its writer left as the page showed it is no answer of
+		// this save, whatever the record holds by now.
+		$cells   = self::touched_cells( $cleaned['cells'], $fields, $posted );
+		$changes = self::changes_on_site( $enrollment, $fields, $cells, $posted, $stored_in );
+
+		// This save's own answers are those of them that differ from the ones stored. A second try and the typing kept
+		// for the form hold these alone, so neither puts back what somebody else has changed since.
+		$own    = self::changed_cells( $cells, $enrollment, $changes );
+		$typing = array_intersect_key( $posted, array_flip( array_map( array( __CLASS__, 'key' ), array_keys( $own ) ) ) + $cleaned['problems'] );
+
+		if ( array() !== $changes ) {
+			$actor  = get_current_user_id();
+			$ground = (int) $actor === (int) $student_id ? 'student' : 'manager';
+
+			// Another save is being written: this one waits for it, a second at most. Another save changed one of the maps
+			// this one writes since they were read: this save's own changes are made again on what is held now, twice at
+			// most, so neither save loses what the other wrote. The track is compared with every save: on another one the
+			// questions are not the ones answered, and nothing is saved.
+			$waits = 5;
+			$again = 2;
+
+			while ( true ) {
+				// The form Airtable's "Student report last edited" is kept in by the fill.
+				$changes['edited'] = gmdate( 'Y-m-d\TH:i:s.000\Z' );
+
+				$result = WPCPM_Enrollments::patch( $post_id, $changes, $actor, $ground, array( 'track' => $enrollment['track'] ) + array_intersect_key( $enrollment, array_flip( array( 'answers', 'alumni', 'files' ) ), $changes ) );
+
+				$refused = is_wp_error( $result ) ? $result->get_error_code() : '';
+
+				if ( 'wpcpm_person_locked' === $refused && $waits > 0 ) {
+					--$waits;
+					usleep( 200000 );
+					continue;
+				}
+
+				if ( 'wpcpm_enr_changed' !== $refused || 0 === $again ) {
+					break;
+				}
+
+				--$again;
+				$held = WPCPM_Enrollments::get( $post_id );
+
+				// Another person's by now, or on another track, whose questions are not the ones answered.
+				if ( null === $held || $held['removed'] || (int) $held['user_id'] !== (int) $student_id || $held['track'] !== $enrollment['track'] ) {
+					break;
+				}
+
+				$enrollment = $held;
+				$changes    = self::changes_on_site( $enrollment, $fields, $own, $posted, $stored_in );
+
+				if ( array() === $changes ) {
+					$result = array();
+					break;
+				}
+			}
+
+			$files_was = is_array( $enrollment['files'] ) ? $enrollment['files'] : array();
+
+			// What stayed written is a change made, even when a later write of the same save was refused.
+			$data    = is_wp_error( $result ) ? $result->get_error_data() : null;
+			$written = is_wp_error( $result ) ? ( is_array( $data ) && isset( $data['changes'] ) && is_array( $data['changes'] ) ? $data['changes'] : array() ) : $result;
+
+			if ( array() !== $written ) {
+				WPCPM_Student_Activity::stamp_report( $student_id );
+				update_user_meta( (int) $student_id, WPCPM_Student_Activity::META_EDITED, time() );
+			}
+
+			// Once the patch is answered: a picture replaced, or one stored for a patch refused, that nothing names any
+			// more is deleted; one still named stays.
+			if ( $pictures ) {
+				self::let_go_pictures( $student_id, array_merge( self::picture_entries( $files_was ), array_values( $stored_in ) ) );
+			}
+
+			if ( is_wp_error( $result ) ) {
+				self::keep( $form, $typing, $cleaned['problems'] );
+				self::bounce( 'report-site-refused', $from, $student_id );
+			}
+		}
+
+		// A screenshot that could not be used is said on its own when it is the only thing that went wrong, as with the
+		// setting off.
+		if ( '' !== $images && empty( $cleaned['rejected'] ) ) {
+			self::bounce( $images, $from, $student_id );
+		}
+
+		// The refused answers alone come back as typed: the others are stored, and drawn from there.
+		if ( ! empty( $cleaned['rejected'] ) ) {
+			self::keep( $form, array_intersect_key( $posted, $cleaned['problems'] ), $cleaned['problems'] );
+		}
+
+		self::bounce( empty( $cleaned['rejected'] ) ? 'report-saved' : 'report-partly', $from, $student_id );
+	}
+
+	/**
+	 * What a save changes on an enrollment, once the site keeps the record: only the fields whose value differs from the
+	 * one stored, so an answer map read a moment ago is not written back over a save made in between unless this save
+	 * changed it too. Made again on a fresh read, it is this save's own changes on what is held then.
+	 *
+	 * @param array $enrollment The enrollment, as `WPCPM_Enrollments::get()` gives it.
+	 * @param array $fields     The track's field set.
+	 * @param array $cells      Column => the cleaned answer (`clean_posted()`).
+	 * @param array $posted     The answers as posted, by form key.
+	 * @param array $pictures   Column => the entry of a picture stored for it.
+	 * @return array Field of `WPCPM_Enrollments::FIELDS` => the value to write; `array()` when nothing changes.
+	 */
+	private static function changes_on_site( array $enrollment, array $fields, array $cells, array $posted, array $pictures ): array {
 		$stored  = is_array( $enrollment['answers'] ) ? $enrollment['answers'] : array();
 		$answers = $stored;
 		$hours   = null;
@@ -3280,7 +3465,7 @@ class WPCPM_Student_Report_Form {
 		$after_was     = is_array( $enrollment['alumni'] ) ? $enrollment['alumni'] : array();
 		$after         = $after_was;
 
-		foreach ( $cleaned['cells'] as $name => $value ) {
+		foreach ( $cells as $name => $value ) {
 			if ( 'Hours' === $name ) {
 				$hours = self::as_text( $value );
 				continue;
@@ -3319,8 +3504,6 @@ class WPCPM_Student_Report_Form {
 
 		$changes = array();
 
-		// Only what changed: an answer map read a moment ago is not written back over a save made in between unless
-		// this save changed it too.
 		if ( $answers !== $stored ) {
 			$changes['answers'] = $answers;
 		}
@@ -3339,8 +3522,8 @@ class WPCPM_Student_Report_Form {
 			$changes['hours'] = $hours;
 		}
 
-		if ( $pictures ) {
-			$changes['files'] = $files;
+		if ( array() !== $pictures ) {
+			$changes['files'] = self::with_pictures( is_array( $enrollment['files'] ) ? $enrollment['files'] : array(), $pictures );
 		}
 
 		// The profile the card links is the enrollment's username, taken from the answer as the save to Airtable takes
@@ -3353,45 +3536,134 @@ class WPCPM_Student_Report_Form {
 			$changes['username'] = WPCPM_Mentors_Sync::wporg_username( $typed );
 		}
 
-		if ( array() !== $changes ) {
-			// The form Airtable's "Student report last edited" is kept in by the fill.
-			$changes['edited'] = gmdate( 'Y-m-d\TH:i:s.000\Z' );
+		return $changes;
+	}
 
-			$actor  = get_current_user_id();
-			$result = WPCPM_Enrollments::patch( $post_id, $changes, $actor, (int) $actor === (int) $student_id ? 'student' : 'manager' );
+	/**
+	 * What the form showed, a short mark for each question: the stored answer as a save of it would store it
+	 * (`stored_as_saved()`), or for the teams the ones ticked. It goes with the form, and says nothing its reader does
+	 * not see there.
+	 *
+	 * @param array $fields The track's field set.
+	 * @param array $values Column => the stored answer.
+	 * @param array $kept   Form key => the kept typing drawn in place of the stored answer; no mark for these, but for
+	 *                      typing that is what is stored.
+	 * @return string `key:mark`, with a space between two.
+	 */
+	private static function drawn( array $fields, array $values, array $kept ): string {
+		$marks = array();
 
-			// What stayed written is a change made, even when a later write of the same save was refused.
-			$data    = is_wp_error( $result ) ? $result->get_error_data() : null;
-			$written = is_wp_error( $result ) ? ( is_array( $data ) && isset( $data['changes'] ) && is_array( $data['changes'] ) ? $data['changes'] : array() ) : $result;
+		foreach ( $fields as $name => $spec ) {
+			$type   = isset( $spec['type'] ) ? $spec['type'] : '';
+			$key    = self::key( $name );
+			$typed  = isset( $kept[ $key ] ) ? $kept[ $key ] : '';
+			$stored = isset( $values[ $name ] ) && is_scalar( $values[ $name ] ) ? (string) $values[ $name ] : '';
 
-			if ( array() !== $written ) {
-				WPCPM_Student_Activity::stamp_report( $student_id );
-				update_user_meta( (int) $student_id, WPCPM_Student_Activity::META_EDITED, time() );
+			if ( 'image' === $type || ! empty( $spec['read_only'] ) ) {
+				continue;
 			}
 
-			// Once the patch is answered: a picture replaced, or one stored for a patch refused, that nothing names any
-			// more is deleted; one still named stays.
-			if ( $pictures ) {
-				self::let_go_pictures( $student_id, array_merge( self::picture_entries( $files_was ), self::picture_entries( $files ) ) );
+			if ( 'team' === $type ) {
+				$teams = self::stored_teams( $stored, WPCPM_Contribution_Teams::options() );
+				$mark  = self::teams_mark( array_merge( $teams['ids'], $teams['names'] ) );
+				$typed = self::teams_mark( (array) $typed );
+			} else {
+				$mark  = self::mark( self::stored_as_saved( $stored, $spec ) );
+				$typed = is_string( $typed ) ? self::mark( self::stored_as_saved( $typed, $spec ) ) : '';
 			}
 
-			if ( is_wp_error( $result ) ) {
-				self::keep( $form, $posted, $cleaned['problems'] );
-				self::bounce( 'report-site-refused', $from, $student_id );
+			if ( ! array_key_exists( $key, $kept ) || $typed === $mark ) {
+				$marks[] = $key . ':' . $mark;
 			}
 		}
 
-		// A screenshot that could not be used is said on its own when it is the only thing that went wrong, as with the
-		// setting off.
-		if ( '' !== $images && empty( $cleaned['rejected'] ) ) {
-			self::bounce( $images, $from, $student_id );
+		return implode( ' ', $marks );
+	}
+
+	/**
+	 * Of a save's answers, those that are not what the page it was made on showed (`drawn()`). All of them for a page
+	 * that says nothing of it: the hours box, or one drawn by an earlier version.
+	 *
+	 * @param array $cells  Column => the cleaned answer.
+	 * @param array $fields The track's field set.
+	 * @param array $posted The answers as posted, by form key.
+	 * @return array Column => the cleaned answer.
+	 */
+	private static function touched_cells( array $cells, array $fields, array $posted ): array {
+		$sent  = isset( $_POST[ self::DRAWN ] ) && is_string( $_POST[ self::DRAWN ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::DRAWN ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- `handle_save()` checked the nonce before anything was read.
+		$marks = array();
+
+		if ( preg_match_all( '/(f[0-9a-f]{12}):([0-9a-f]{12})(?= |\z)/', $sent, $found ) ) {
+			$marks = array_combine( $found[1], $found[2] );
 		}
 
-		if ( ! empty( $cleaned['rejected'] ) ) {
-			self::keep( $form, $posted, $cleaned['problems'] );
+		foreach ( $cells as $name => $value ) {
+			$key  = self::key( $name );
+			$team = isset( $fields[ $name ]['type'] ) && 'team' === $fields[ $name ]['type'];
+			$mark = $team ? self::teams_mark( isset( $posted[ $key ] ) ? (array) $posted[ $key ] : array() ) : self::mark( self::as_text( $value ) );
+
+			if ( isset( $marks[ $key ] ) && $marks[ $key ] === $mark ) {
+				unset( $cells[ $name ] );
+			}
 		}
 
-		self::bounce( empty( $cleaned['rejected'] ) ? 'report-saved' : 'report-partly', $from, $student_id );
+		return $cells;
+	}
+
+	/**
+	 * The mark of one answer.
+	 *
+	 * @param string $text The answer.
+	 * @return string Twelve hexadecimal digits.
+	 */
+	private static function mark( $text ): string {
+		return substr( md5( (string) $text ), 0, 12 );
+	}
+
+	/**
+	 * The mark of a teams answer: the teams ticked, in any order, by the list's IDs and the stored names it lacks.
+	 *
+	 * @param array $ticked What the boxes hold.
+	 * @return string
+	 */
+	private static function teams_mark( array $ticked ): string {
+		$ticked = array_unique(
+			array_filter(
+				array_map( 'trim', array_filter( $ticked, 'is_string' ) ),
+				static function ( $name ) {
+					return '' !== $name;
+				}
+			)
+		);
+
+		sort( $ticked, SORT_STRING );
+
+		return self::mark( implode( "\n", $ticked ) );
+	}
+
+	/**
+	 * Of a save's answers, those it changes.
+	 *
+	 * @param array $cells      Column => the cleaned answer.
+	 * @param array $enrollment The enrollment the save was read against.
+	 * @param array $changes    What `changes_on_site()` answered for it.
+	 * @return array Column => the cleaned answer.
+	 */
+	private static function changed_cells( array $cells, array $enrollment, array $changes ): array {
+		$names = isset( $changes['hours'] ) ? array( 'Hours' => true ) : array();
+
+		foreach ( array( 'answers', 'alumni' ) as $map ) {
+			$was = is_array( $enrollment[ $map ] ) ? $enrollment[ $map ] : array();
+			$now = isset( $changes[ $map ] ) ? $changes[ $map ] : $was;
+
+			foreach ( array_keys( $now + $was ) as $name ) {
+				if ( ! isset( $now[ $name ], $was[ $name ] ) || $now[ $name ] !== $was[ $name ] ) {
+					$names[ $name ] = true;
+				}
+			}
+		}
+
+		return array_intersect_key( $cells, $names );
 	}
 
 	/**
@@ -4043,18 +4315,19 @@ class WPCPM_Student_Report_Form {
 	/**
 	 * Store the screenshots this save carried and put each in the enrollment's `files`, once the site keeps the record.
 	 *
-	 * Each picture is stored as before (`store_image()`: private, under a generated name, the student its author) and
-	 * becomes its column's one picture, as the fill writes the account's copies (`WPCPM_People_Files::copy_account_images()`):
-	 * `airtable` '', the attachment, and its file name. A stored private file of the column is no picture and stays.
-	 * Nothing is written here and nothing deleted: the caller patches the enrollment with `$files`, then lets go of
-	 * what the card stored and nothing names any more (`let_go_pictures()`). The account's map is never written.
+	 * Each picture goes to the private store (`WPCPM_Report_Pictures::store()`), since nothing outside the site fetches
+	 * it any more, and becomes its column's one picture, in place of an attachment or an earlier private one. A stored
+	 * private file of the column that is no picture stays.
+	 * Nothing is written here and nothing deleted: the caller patches the enrollment with them (`with_pictures()`), then
+	 * lets go of what the card stored and nothing names any more (`let_go_pictures()`). The account's map is never
+	 * written.
 	 *
 	 * @param int   $student_id Student user ID.
 	 * @param array $fields     The track's field set.
-	 * @param array $files      The enrollment's `files`, by reference.
+	 * @param array $kept       Column => the entry stored for it, by reference.
 	 * @return string '' when every file was stored, else the outcome flag to leave with.
 	 */
-	private static function store_images_on_site( $student_id, array $fields, array &$files ) {
+	private static function store_images_on_site( $student_id, array $fields, array &$kept ) {
 		$incoming = self::incoming_images( $student_id, $fields );
 
 		if ( ! is_array( $incoming ) ) {
@@ -4064,14 +4337,30 @@ class WPCPM_Student_Report_Form {
 		$refused = false;
 
 		foreach ( $incoming as $name => $file ) {
-			$id = self::store_image( $student_id, $fields[ $name ], $file );
+			$accepted = self::accept_image( $file );
+			$stored   = null === $accepted ? null : WPCPM_Report_Pictures::store( $accepted, $fields[ $name ]['label'] );
 
-			if ( 0 === $id ) {
+			if ( ! is_array( $stored ) ) {
 				$refused = true;
 				continue;
 			}
 
-			$path    = get_attached_file( $id );
+			$kept[ $name ] = $stored;
+		}
+
+		return $refused ? 'report-image-refused' : '';
+	}
+
+	/**
+	 * An enrollment's `files` with each of these the one picture of its column; a stored private file of the column that
+	 * is no picture stays.
+	 *
+	 * @param array $files The enrollment's `files`.
+	 * @param array $kept  Column => the entry of the picture.
+	 * @return array
+	 */
+	private static function with_pictures( array $files, array $kept ): array {
+		foreach ( $kept as $name => $picture ) {
 			$entries = array();
 
 			foreach ( isset( $files[ $name ] ) && is_array( $files[ $name ] ) ? $files[ $name ] : array() as $entry ) {
@@ -4080,15 +4369,11 @@ class WPCPM_Student_Report_Form {
 				}
 			}
 
-			$entries[]      = array(
-				'airtable'   => '',
-				'attachment' => $id,
-				'name'       => is_string( $path ) && '' !== $path ? basename( $path ) : '',
-			);
+			$entries[]      = $picture;
 			$files[ $name ] = $entries;
 		}
 
-		return $refused ? 'report-image-refused' : '';
+		return $files;
 	}
 
 	/**
@@ -4142,16 +4427,14 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * Store one screenshot in the Media Library: its attachment ID, or 0 when it cannot be used.
+	 * Check one upload and re-save it: what `WPCPM_Image_Upload::accept()` answers, or null when it cannot be used.
 	 *
-	 * @param int   $student_id Student user ID.
-	 * @param array $spec       The question it answers.
-	 * @param array $file       The upload, as `uploaded_images()` gives it.
-	 * @return int
+	 * @param array $file The upload, as `uploaded_images()` gives it.
+	 * @return array|null
 	 */
-	private static function store_image( $student_id, array $spec, array $file ) {
+	private static function accept_image( array $file ): ?array {
 		if ( UPLOAD_ERR_OK !== $file['error'] || $file['size'] < 1 || '' === $file['tmp_name'] || ! self::arrived_by_post( $file['tmp_name'] ) ) {
-			return 0;
+			return null;
 		}
 
 		$accepted = WPCPM_Image_Upload::accept(
@@ -4162,7 +4445,22 @@ class WPCPM_Student_Report_Form {
 			)
 		);
 
-		if ( is_wp_error( $accepted ) ) {
+		return is_wp_error( $accepted ) ? null : $accepted;
+	}
+
+	/**
+	 * Store one screenshot in the Media Library, at an address Airtable can fetch: its attachment ID, or 0 when it
+	 * cannot be used. Only while Airtable keeps the record.
+	 *
+	 * @param int   $student_id Student user ID.
+	 * @param array $spec       The question it answers.
+	 * @param array $file       The upload, as `uploaded_images()` gives it.
+	 * @return int
+	 */
+	private static function store_image( $student_id, array $spec, array $file ) {
+		$accepted = self::accept_image( $file );
+
+		if ( null === $accepted ) {
 			return 0;
 		}
 
@@ -4211,34 +4509,45 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
-	 * Whether an entry of an enrollment's `files` is a picture: an attachment above 0 and no stored private file, as
-	 * `WPCPM_People_Files::images_of()` reads one.
+	 * Whether an entry of an enrollment's `files` is a picture, as `WPCPM_People_Files::images_of()` reads one: an
+	 * attachment above 0, or a picture in the private store.
 	 *
 	 * @param mixed $entry An entry.
 	 * @return bool
 	 */
 	private static function is_picture( $entry ) {
+		return self::is_attachment( $entry ) || WPCPM_Report_Pictures::is_picture( $entry );
+	}
+
+	/**
+	 * Whether an entry of an enrollment's `files` names a picture in the Media Library: an attachment above 0 and no
+	 * stored private file.
+	 *
+	 * @param mixed $entry An entry.
+	 * @return bool
+	 */
+	private static function is_attachment( $entry ) {
 		return is_array( $entry ) && ! isset( $entry['path'] ) && isset( $entry['attachment'] ) && is_numeric( $entry['attachment'] ) && (int) $entry['attachment'] > 0;
 	}
 
 	/**
-	 * The attachment IDs of the pictures in an enrollment's `files`.
+	 * What names each picture in an enrollment's `files`: an attachment's ID, a private picture's path.
 	 *
 	 * @param array $files Column => list of entries.
-	 * @return int[]
+	 * @return array<int|string>
 	 */
-	private static function picture_ids( array $files ) {
-		$ids = array();
+	private static function picture_names( array $files ) {
+		return array_values( array_unique( array_map( array( __CLASS__, 'picture_name' ), self::picture_entries( $files ) ), SORT_REGULAR ) );
+	}
 
-		foreach ( $files as $entries ) {
-			foreach ( is_array( $entries ) ? $entries : array() as $entry ) {
-				if ( self::is_picture( $entry ) ) {
-					$ids[] = (int) $entry['attachment'];
-				}
-			}
-		}
-
-		return array_values( array_unique( $ids ) );
+	/**
+	 * What names a picture: its attachment's ID, or its path in the private store.
+	 *
+	 * @param array $entry A picture's entry (`is_picture()`).
+	 * @return int|string
+	 */
+	private static function picture_name( array $entry ) {
+		return self::is_attachment( $entry ) ? (int) $entry['attachment'] : (string) $entry['path'];
 	}
 
 	/**
@@ -4263,7 +4572,7 @@ class WPCPM_Student_Report_Form {
 
 	/**
 	 * Delete each of these pictures that the card stored itself and nothing names any more, once the site keeps the
-	 * record. An attachment is deleted only when all four hold, and otherwise left where it is, its entry taken off
+	 * record. A picture is deleted only when all four hold, and otherwise left where it is, its entry taken off
 	 * `files` all the same:
 	 *
 	 * - its entry's `airtable` is empty: a copy of an Airtable attachment is the fill's, kept in its registry
@@ -4277,10 +4586,23 @@ class WPCPM_Student_Report_Form {
 	 * So a picture an enrollment still names, the one the card draws included when its patch was refused, is never
 	 * deleted, and one the card stored for a patch refused, named by nothing, is.
 	 *
+	 * A picture in the private store has no author, so each of its files goes only when no enrollment at all names it
+	 * (`WPCPM_Report_Pictures::forget_unnamed()`), whoever holds that enrollment.
+	 *
 	 * @param int     $student_id Student user ID.
 	 * @param array[] $entries    The picture entries a save or a Remove let go of, and those it stored.
 	 */
 	private static function let_go_pictures( $student_id, array $entries ) {
+		$paths = array();
+
+		foreach ( $entries as $entry ) {
+			$paths = array_merge( $paths, class_exists( 'WPCPM_Report_Pictures' ) ? WPCPM_Report_Pictures::paths_of( $entry ) : array() );
+		}
+
+		if ( array() !== $paths ) {
+			WPCPM_Report_Pictures::forget_unnamed( $paths );
+		}
+
 		$named = array_values( self::images( $student_id ) );
 		$posts = get_posts(
 			array(
@@ -4299,16 +4621,16 @@ class WPCPM_Student_Report_Form {
 			$enrollment = WPCPM_Enrollments::get( (int) $post_id );
 
 			if ( null !== $enrollment && is_array( $enrollment['files'] ) ) {
-				$named = array_merge( $named, self::picture_ids( $enrollment['files'] ) );
+				$named = array_merge( $named, self::picture_names( $enrollment['files'] ) );
 			}
 		}
 
 		$asked = array();
 
 		foreach ( $entries as $entry ) {
-			$id = self::is_picture( $entry ) ? (int) $entry['attachment'] : 0;
+			$id = self::is_picture( $entry ) ? self::picture_name( $entry ) : 0;
 
-			if ( $id <= 0 || isset( $asked[ $id ] ) ) {
+			if ( ! is_int( $id ) || 0 === $id || isset( $asked[ $id ] ) ) {
 				continue;
 			}
 
@@ -4468,6 +4790,9 @@ class WPCPM_Student_Report_Form {
 		$files  = is_array( $enrollment['files'] ) ? $enrollment['files'] : array();
 		$column = '';
 
+		// The Remove was pressed on these files: one made meanwhile, on this question or another, is not taken with them.
+		$files_was = $files;
+
 		foreach ( $fields as $name => $spec ) {
 			if ( isset( $spec['type'] ) && 'image' === $spec['type'] && self::key( $name ) === $asked ) {
 				$column = $name;
@@ -4496,7 +4821,7 @@ class WPCPM_Student_Report_Form {
 		}
 
 		$actor  = get_current_user_id();
-		$result = WPCPM_Enrollments::patch( $post_id, array( 'files' => $files ), $actor, (int) $actor === (int) $student_id ? 'student' : 'manager' );
+		$result = WPCPM_Enrollments::patch( $post_id, array( 'files' => $files ), $actor, (int) $actor === (int) $student_id ? 'student' : 'manager', array( 'files' => $files_was ) );
 
 		// A refusal that left the files written is a Remove made; any other leaves the picture where it was.
 		$data    = is_wp_error( $result ) ? $result->get_error_data() : null;
@@ -4509,6 +4834,30 @@ class WPCPM_Student_Report_Form {
 		self::let_go_pictures( $student_id, $pictures );
 
 		self::bounce( 'report-image-removed', self::FROM_FORM, $student_id );
+	}
+
+	/**
+	 * What was typed for the WordPress.org profile, as the profile's address when it is a username alone: the question
+	 * takes either, and the record keeps an address. An address, an unreadable value and the answer to any other
+	 * question go through as they are.
+	 *
+	 * @param string $name The question's column.
+	 * @param mixed  $raw  Posted value.
+	 * @return mixed
+	 */
+	private static function profile_typed( $name, $raw ) {
+		if ( ! is_string( $raw ) || WPCPM_Mentors_Sync::fields()['report_profile'] !== $name || 1 !== preg_match( '/^\s*@?[A-Za-z0-9._-]+\s*\z/', $raw ) ) {
+			return $raw;
+		}
+
+		$username = WPCPM_Mentors_Sync::wporg_username( $raw );
+
+		// The site's own addresses have the shape of a username and name nobody.
+		if ( in_array( $username, array( 'wordpress.org', 'www.wordpress.org', 'profiles.wordpress.org' ), true ) || 1 !== preg_match( '/[a-z0-9]/', $username ) ) {
+			return $raw;
+		}
+
+		return 'https://profiles.wordpress.org/' . $username . '/';
 	}
 
 	/**

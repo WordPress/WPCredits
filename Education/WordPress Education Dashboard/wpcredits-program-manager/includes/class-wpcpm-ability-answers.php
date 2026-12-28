@@ -12,8 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The answers of Claude access: Phase A's four (1.123.30), counts, institution names, stages and labels,
  * with an institution's talks, talks notes and sign-up answers, and the schools assigned to the asking
- * account, since the design of 15 December 2026; and Phase B's lookups of people, which point to a person
- * by record ID and never by name.
+ * account, since the design of 15 December 2026, and an institution's contact, since its amendment of
+ * 17 December 2026; and Phase B's lookups of people, which point to a person by record ID and never by name.
  *
  * Each builder reads what the plugin already keeps and the dashboards already show, through the reader the
  * dashboard itself uses, so Claude's number and the screen's cannot differ: the Programs and Sponsors cards,
@@ -48,23 +48,27 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Three rules hold for every field, and the tests pin each:
  *
- * - **No person, but in written text.** An institution's contact, the person who accepted its agreement, an
- *   account that acts for it, a student, a mentor, a sponsor's contact and the words of a sync's error never
- *   leave: the answers count them, leave them out or, in a lookup of people, give their record IDs (the
- *   product owner's decision of 25 October 2026). A talks note, a next step and a permitted sign-up answer
- *   are given as written, with email addresses and phone numbers hidden (`masked()`), so a name written in
- *   one goes out (the product owner, 15 December 2026); the sign-up form's contact and signer fields never
- *   do. No code here so much as names a field that holds a person, but one method,
- *   `people_matching()`, which reads the address key and the username of a roster row to compare them with
- *   what was asked and gives back record IDs. A lookup of a mentor (`mentor()`) hands what was
+ * - **No person, but in written text and an institution's contact.** The person who accepted an
+ *   institution's agreement, an account that acts for it, a student, a mentor, a sponsor's contact and the
+ *   words of a sync's error never leave: the answers count them, leave them out or, in a lookup of people,
+ *   give their record IDs (the product owner's decision of 25 October 2026). A talks note, a next step and a
+ *   permitted sign-up answer are given as written, with email addresses and phone numbers hidden
+ *   (`masked()`), so a name written in one goes out (the product owner, 15 December 2026). An institution's
+ *   contact goes out as one field: the contact person and their email address of its Talks card, else of
+ *   its sign-up form, never masked (`contact_of()`, the product owner, 17 December 2026,
+ *   WordPress/WPCredits#329). The contact's role, the signer and their title never do. No code here so
+ *   much as names a field that holds a person, but two methods: `people_matching()`, which reads the
+ *   address key and the username of a roster row to compare them with what was asked and gives back record
+ *   IDs, and `contact_of()`, which reads the contact of the Talks card and of the sign-up form. A lookup of
+ *   a mentor (`mentor()`) hands what was
  *   asked to the command's own lookup of an account and reads of the account its Mentors record ID, its
  *   list of students and when it was written, of each student the record ID, status, hours, start and
  *   whether past, and of the mentor's row of the Engagement report its flags and two times.
  * - **Typed text is cleaned.** Every string a person or a sync wrote (an institution's name, a stage, a
- *   country, a city, a track or tier label, a next step, a talks note or a sign-up answer) goes through
- *   `WPCPM_Abilities::text()` before masking and cutting where applicable, so it is one line without
- *   control or zero-width characters, at most 120 characters except next steps (200), talks notes and
- *   sign-up answers (1,500) and guide passages (600).
+ *   country, a city, a track or tier label, a next step, a talks note, a sign-up answer or a contact)
+ *   goes through `WPCPM_Abilities::text()` before masking and cutting where applicable, so it is one line
+ *   without control or zero-width characters, at most 120 characters except next steps (200), talks notes
+ *   and sign-up answers (1,500), guide passages (600) and a contact's email address, which is never cut.
  * - **Times are ISO 8601 in UTC,** or null when the source has never been read, through
  *   `WPCPM_Abilities::time()`.
  *
@@ -975,17 +979,19 @@ class WPCPM_Ability_Answers {
 	 * and students per group, with its Talks card fields, newest talks notes and sign-up answers.
 	 *
 	 * Found by its record ID, or by three or more characters of its name (case-insensitive, in the name as
-	 * it is shown, cleaned). At most five come back, by name A to Z, and `more` says there were others. An
-	 * institution is an organization, so its contact, the person who accepted its agreement and the accounts
-	 * that act for it are left out: the members are counted and never named. The students are counted per
-	 * group, for the semester asked for or for every semester. Talks say whether the school is assigned
+	 * it is shown, cleaned). At most five come back, by name A to Z, and `more` says there were others. The
+	 * person who accepted its agreement and the accounts that act for it are left out: the members are
+	 * counted and never named. The students are counted per group, for the semester asked for or for
+	 * every semester. Talks say whether the school is assigned
 	 * to you, another account or nobody, its masked next step, valid days, estimated students and notes
 	 * count. The newest ten notes follow the reader's date and post ID descending order, with a UTC time,
 	 * an author kind and text cleaned, then masked by `masked()`, then cut at 1,500 characters. A note's
 	 * names stay as written. Next steps follow the same order with a 200-character cut.
 	 * `notes_more` says there were more than ten. `application` gives the sign-up answers of the permitted
-	 * questions (`application_of()`). The records of the matches go to the log, which also counts the notes
-	 * returned, across all matches.
+	 * questions (`application_of()`). `contact` says whom to write to (`contact_of()`): the contact person
+	 * and their email address of the Talks card, else of the sign-up form, never masked, or null; never the
+	 * contact's role or the signer. The records of the matches go to the log, which also counts the notes
+	 * returned and the matches with a contact, across all matches.
 	 * The answer says when each of its two sources was read: `read_at` is the roster's (the students per
 	 * group), `institutions_read_at` the institutions index's (the names, stages, places and agreements).
 	 *
@@ -1117,6 +1123,7 @@ class WPCPM_Ability_Answers {
 				'notes'         => $notes,
 				'notes_more'    => count( $all ) > 10,
 				'application'   => self::application_of( $match['id'] ),
+				'contact'       => self::contact_of( $match['id'], $facts ),
 				// The school's page as an Administrator opens it, the address its name links to on the
 				// Administrator Dashboard and the Institutions screen.
 				'dashboard_url' => self::address( WPCPM_Institutions_Dashboard::view_url( WPCPM_Institutions_Dashboard::VIEW_OVERVIEW, $match['id'] ) ),
@@ -1150,42 +1157,17 @@ class WPCPM_Ability_Answers {
 			return null;
 		}
 
-		$posts = get_posts(
-			array(
-				'post_type'   => WPCPM_Institution_Application::POST_TYPE,
-				'post_status' => 'any',
-				'numberposts' => 20,
-				'orderby'     => array(
-					'date' => 'DESC',
-					'ID'   => 'DESC',
-				),
-				'meta_query'  => array(
-					array(
-						'key'   => WPCPM_Institution_Application::META_RECORD,
-						'value' => $record_id,
-					),
-				),
-			)
-		);
-		// Meta comparisons in the database ignore case; record IDs do not.
-		$posts    = array_values(
-			array_filter(
-				$posts,
-				static function ( $post ) use ( $record_id ) {
-					return get_post_meta( $post->ID, WPCPM_Institution_Application::META_RECORD, true ) === $record_id;
-				}
-			)
-		);
+		$post     = self::newest_application( $record_id );
 		$fields   = array();
 		$site     = array();
 		$imported = array();
 
-		if ( empty( $posts ) ) {
+		if ( null === $post ) {
 			$facts    = WPCPM_Institution_Talks::facts( $record_id );
 			$imported = isset( $facts['application_answers'] ) && is_array( $facts['application_answers'] ) ? $facts['application_answers'] : array();
 		} else {
-			$fields = WPCPM_Institutions::application_fields( $posts[0] );
-			$site   = WPCPM_Institution_Application::site_answers( (int) $posts[0]->ID );
+			$fields = WPCPM_Institutions::application_fields( $post );
+			$site   = WPCPM_Institution_Application::site_answers( (int) $post->ID );
 		}
 
 		// Keys name the only form fields permitted; values name their imported equivalents, if any.
@@ -1206,7 +1188,7 @@ class WPCPM_Ability_Answers {
 				continue;
 			}
 
-			if ( empty( $posts ) ) {
+			if ( null === $post ) {
 				$value = '' !== $allowed[ $key ] && isset( $imported[ $allowed[ $key ] ] ) ? $imported[ $allowed[ $key ] ] : '';
 			} else {
 				$source = ! empty( $spec['site'] ) ? $site : $fields;
@@ -1225,6 +1207,93 @@ class WPCPM_Ability_Answers {
 		}
 
 		return empty( $answers ) ? null : $answers;
+	}
+
+	/**
+	 * The newest application linked to an institution's record, trash left out: the one application
+	 * `application_of()` and `contact_of()` both read, so the two never read different ones. Approval writes
+	 * the link; the application's state field is not read.
+	 *
+	 * @param string $record_id The institution's record ID.
+	 * @return WP_Post|null The application, or null when none is linked.
+	 */
+	private static function newest_application( $record_id ) {
+		$posts = get_posts(
+			array(
+				'post_type'   => WPCPM_Institution_Application::POST_TYPE,
+				'post_status' => 'any',
+				'numberposts' => 20,
+				'orderby'     => array(
+					'date' => 'DESC',
+					'ID'   => 'DESC',
+				),
+				'meta_query'  => array(
+					array(
+						'key'   => WPCPM_Institution_Application::META_RECORD,
+						'value' => $record_id,
+					),
+				),
+			)
+		);
+
+		// Meta comparisons in the database ignore case; record IDs do not.
+		foreach ( $posts as $post ) {
+			if ( get_post_meta( $post->ID, WPCPM_Institution_Application::META_RECORD, true ) === $record_id ) {
+				return $post;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whom to write to at an institution (the product owner, 17 December 2026, WordPress/WPCredits#329): the
+	 * contact person and their email address of one source, whole, or null.
+	 *
+	 * A source counts only when it gives something: a name, or an address `is_email()` takes. The Talks card
+	 * is the source when it does: for a school the institution record's, for a lead the lead's
+	 * (`WPCPM_Institution_Talks::facts()`). Else the `Contact Person` and `Contact Email` of the application
+	 * `application_of()` reads (`newest_application()`) are, by the same test. Else there is none, so a
+	 * contact with neither a name nor an address never goes out. A name from one source is never given with
+	 * an address from the other, and the imported sign-up answers are never a source.
+	 *
+	 * The name is cleaned and cut at 120 characters (`WPCPM_Abilities::text()`). The address is cleaned and
+	 * kept only when `is_email()` takes it, and never cut. Neither is masked. With `people_matching()`, this
+	 * is the one method that names a field holding a person; it never reads the contact's role, the signer
+	 * or their title.
+	 *
+	 * @param string $record_id The institution's record ID, or a lead key.
+	 * @param array  $facts     Its Talks card (`WPCPM_Institution_Talks::facts()`); empty when it has none.
+	 * @return array|null `name` (a string, or null when the source has none), `email` (a string, or null when
+	 *                    the source has none or it is not an email address) and `from` (`talks` or `sign-up`),
+	 *                    or null when neither source gives a name or an email address.
+	 */
+	private static function contact_of( $record_id, array $facts ) {
+		$from  = 'talks';
+		$name  = WPCPM_Abilities::text( isset( $facts['contact_person'] ) ? $facts['contact_person'] : '' );
+		$email = WPCPM_Abilities::text( isset( $facts['contact_email'] ) ? $facts['contact_email'] : '', PHP_INT_MAX );
+		$email = false !== is_email( $email ) ? $email : '';
+
+		// The card is the source when it gives a name or an email address; else the sign-up form is, whole,
+		// by the same test.
+		if ( '' === $name && '' === $email ) {
+			$post   = self::newest_application( $record_id );
+			$fields = null === $post ? array() : WPCPM_Institutions::application_fields( $post );
+			$from   = 'sign-up';
+			$name   = WPCPM_Abilities::text( isset( $fields['Contact Person'] ) ? $fields['Contact Person'] : '' );
+			$email  = WPCPM_Abilities::text( isset( $fields['Contact Email'] ) ? $fields['Contact Email'] : '', PHP_INT_MAX );
+			$email  = false !== is_email( $email ) ? $email : '';
+		}
+
+		if ( '' === $name && '' === $email ) {
+			return null;
+		}
+
+		return array(
+			'name'  => '' !== $name ? $name : null,
+			'email' => '' !== $email ? $email : null,
+			'from'  => $from,
+		);
 	}
 
 	/**
@@ -2815,6 +2884,28 @@ class WPCPM_Ability_Answers {
 							'notes_more'    => array(
 								'type'        => 'boolean',
 								'description' => __( 'True when the school has more than ten talks notes.', 'wpcredits-program-manager' ),
+							),
+							'contact'       => array_merge(
+								self::object(
+									array(
+										'name'  => array(
+											'type'        => array( 'string', 'null' ),
+											'description' => __( 'The contact person, cleaned and cut at 120 characters; null when the source has no name.', 'wpcredits-program-manager' ),
+										),
+										'email' => array(
+											'type'        => array( 'string', 'null' ),
+											'description' => __( 'The contact\'s email address, not hidden; null when the source has none, or when what it has is not an email address.', 'wpcredits-program-manager' ),
+										),
+										'from'  => array(
+											'type'        => 'string',
+											'enum'        => array( 'talks', 'sign-up' ),
+											'description' => __( 'Where the contact comes from: talks for the school\'s Talks card, sign-up for its sign-up form.', 'wpcredits-program-manager' ),
+										),
+									),
+									null,
+									__( 'Whom to write to at the school: the contact person and their email address of its Talks card, or else of its sign-up form, never one from each and never hidden. Null when neither gives a name or an email address. The contact\'s role and the signer are never given.', 'wpcredits-program-manager' )
+								),
+								array( 'type' => array( 'object', 'null' ) )
 							),
 							'dashboard_url' => self::address_of( __( 'The address of the institution\'s page on the Institution Dashboard, as an Administrator opens it: the page the Administrator Dashboard and the Institutions screen link its name to. It is the site\'s own address, never text from a record. Null when the site has no published Institution Dashboard page.', 'wpcredits-program-manager' ) ),
 						)

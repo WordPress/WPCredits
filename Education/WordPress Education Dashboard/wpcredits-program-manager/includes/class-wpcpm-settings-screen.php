@@ -73,8 +73,8 @@ class WPCPM_Settings_Screen {
 	const MCP_LOG_ROWS = 100;
 
 	/**
-	 * The four tools that keep settings of their own, in the order the Connection tab's first line
-	 * names them (`render_tools_lede()`): each keeps them in the Settings section of its own screen.
+	 * The four tools that keep settings of their own, in the order the first line of the tab the screen
+	 * opens on names them (`render_tools_lede()`): each keeps them in the Settings section of its own screen.
 	 * bin/test-admin-menu.php holds the list to the registry's tools that keep settings.
 	 */
 	const TOOLS_WITH_SETTINGS = array( 'mentor-status-checker', 'duplicate-finder', 'handbook', 'emails' );
@@ -305,15 +305,35 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The tab the settings screen shows: the one its address names, or Connection when the address
-	 * names none or one the screen does not have.
+	 * The tabs the bar lists under the tab shown: every tab, less Connection once the site keeps both
+	 * records, when that tab holds nothing anybody needs. Its address still opens it, for the way back
+	 * and for the links that lead to it, and the bar then lists it, so the screen has a tab marked as
+	 * the one shown.
+	 *
+	 * @param string $shown The tab shown, or '' for the bar an address that names no tab is given.
+	 * @return array<string, string> Slug => label.
+	 */
+	private static function bar_tabs( $shown = '' ) {
+		$tabs = self::settings_tabs();
+
+		if ( 'connection' !== $shown && self::site_keeps_all( WPCPM_Settings::get() ) ) {
+			unset( $tabs['connection'] );
+		}
+
+		return $tabs;
+	}
+
+	/**
+	 * The tab the settings screen shows: the one its address names, or the first tab of the bar when
+	 * the address names none or one the screen does not have. That is Connection, and Students and
+	 * mentors once the bar no longer lists Connection (`bar_tabs()`).
 	 *
 	 * @return string A key of `settings_tabs()`.
 	 */
 	private static function current_tab() {
 		$tab = WPCPM_Request::key( 'tab' );
 
-		return isset( self::settings_tabs()[ $tab ] ) ? $tab : 'connection';
+		return isset( self::settings_tabs()[ $tab ] ) ? $tab : (string) array_key_first( self::bar_tabs() );
 	}
 
 	/**
@@ -442,7 +462,7 @@ class WPCPM_Settings_Screen {
 		// is saved, and the row says how to go on. The command line asks no second time.
 		$unconfirmed = array();
 
-		foreach ( array( 'institutions_on_site', 'people_on_site' ) as $key ) {
+		foreach ( array( 'people_on_site' ) as $key ) {
 			if ( in_array( $key, $keys, true ) && false === self::record_switch( $input, $current, $key ) && empty( $_POST[ $key . self::BACK_SUFFIX ] ) ) {
 				$input[ $key ]       = true;
 				$unconfirmed[ $key ] = self::unconfirmed_sentence();
@@ -452,8 +472,8 @@ class WPCPM_Settings_Screen {
 		// The switch of the institutions' record, changed through the module's one way of changing it, which the command
 		// line takes too (`WPCPM_Institutions_Switch::change()`): turned from off to on it asks the guard first, and
 		// refused it stays off with the guard's sentence while the rest of the tab is saved, as a setting its rule
-		// refuses; a change either way empties the index changes owed first; turned off with copies owed to Airtable it
-		// stands, and a warning names the schools. Left as it is, nothing is asked.
+		// refuses, and the index changes owed are emptied first; from on to off it is always refused, the same way.
+		// Left as it is, nothing is asked.
 		$not_moved = '';
 		$saved     = null;
 		$save_tab  = static function () use ( &$input, &$saved, &$not_moved, $scope, $current ) {
@@ -467,9 +487,9 @@ class WPCPM_Settings_Screen {
 
 			$switched = WPCPM_Institutions_Switch::change(
 				$switch_to,
-				static function ( $allowed ) use ( &$input, &$saved, $scope ) {
+				static function ( $allowed ) use ( &$input, &$saved, $scope, $current ) {
 					if ( ! $allowed ) {
-						$input['institutions_on_site'] = false;
+						$input['institutions_on_site'] = ! empty( $current['institutions_on_site'] );
 					}
 
 					$saved = WPCPM_Settings::save( $input, $scope );
@@ -480,16 +500,6 @@ class WPCPM_Settings_Screen {
 
 			if ( $switched['refusal'] instanceof WP_Error ) {
 				$not_moved = $switched['refusal']->get_error_message();
-			}
-
-			if ( $switched['count'] > 0 ) {
-				WPCPM_Flash::set(
-					'settings-record-back',
-					array(
-						'count' => $switched['count'],
-						'names' => $switched['names'],
-					)
-				);
 			}
 		};
 
@@ -857,7 +867,9 @@ class WPCPM_Settings_Screen {
 	 *
 	 * A tool's scope names no tab: the address's `tab` is read through `sanitize_key()`, which would
 	 * take the colon out of `tool:handbook`, and the screen has no tab for a tool. The scope of a tool
-	 * that is not registered, whose screen is therefore not there, goes back to this screen.
+	 * that is not registered, whose screen is therefore not there, goes back to this screen, and the
+	 * scope of one that is registered and not listed, which has no page either, to the Tools screen,
+	 * which draws its notice (`WPCPM_Tool::render_unlisted_notice()`).
 	 *
 	 * @param string $scope A key of `WPCPM_Settings::scopes()`.
 	 * @return string
@@ -866,7 +878,7 @@ class WPCPM_Settings_Screen {
 		$tool = self::tool_of( $scope );
 
 		if ( null !== $tool ) {
-			return $tool->settings_url();
+			return $tool->listed() ? $tool->settings_url() : WPCPM_Admin::tools_url();
 		}
 
 		return 0 === strpos( (string) $scope, 'tool:' ) ? self::settings_url() : self::settings_url( $scope );
@@ -926,23 +938,6 @@ class WPCPM_Settings_Screen {
 				)
 			)
 		);
-	}
-
-	/**
-	 * What the save that turned the institutions' record back to Airtable left behind (the whole-branch wave of release
-	 * 2, W4): the schools whose last changes Airtable never received, which the next sync replaces on the site.
-	 */
-	private function render_record_back_notice() {
-		$back     = WPCPM_Flash::take( 'settings-record-back' );
-		$sentence = is_array( $back ) && isset( $back['count'], $back['names'] ) && is_array( $back['names'] )
-			? WPCPM_Institutions_Switch::back_sentence( (int) $back['count'], $back['names'] )
-			: '';
-
-		if ( '' === $sentence ) {
-			return;
-		}
-
-		printf( '<div class="notice notice-warning is-dismissible"><p>%s</p></div>', esc_html( $sentence ) );
 	}
 
 	/**
@@ -1087,7 +1082,6 @@ class WPCPM_Settings_Screen {
 		echo '<h1>' . esc_html__( 'Settings', 'wpcredits-program-manager' ) . '</h1>';
 
 		self::render_outcome_notice();
-		$this->render_record_back_notice();
 		$this->render_refused_notice();
 		$this->render_past_refused_notice();
 
@@ -1132,12 +1126,18 @@ class WPCPM_Settings_Screen {
 
 	/**
 	 * Draw one tab's sections, by the tab's slug, from the methods named here so each is called where
-	 * it can be found.
+	 * it can be found. The first tab of the bar opens with the line that says where the tools keep
+	 * their settings (`render_tools_lede()`).
 	 *
 	 * @param string $tab      A slug of `tab_section_slugs()`.
 	 * @param array  $settings Current settings.
 	 */
 	private function draw_tab_sections( $tab, array $settings ) {
+		// Where the tools keep their settings is said on the tab the screen opens on, the first of the bar.
+		if ( array_key_first( self::bar_tabs( $tab ) ) === $tab ) {
+			$this->render_tools_lede();
+		}
+
 		switch ( $tab ) {
 			case 'connection':
 				$this->render_tab_connection( $settings );
@@ -1206,7 +1206,7 @@ class WPCPM_Settings_Screen {
 	private function render_tab_bar( $current ) {
 		printf( '<nav class="nav-tab-wrapper wp-clearfix" aria-label="%s">', esc_attr__( 'Secondary menu', 'wpcredits-program-manager' ) );
 
-		foreach ( self::settings_tabs() as $slug => $label ) {
+		foreach ( self::bar_tabs( $current ) as $slug => $label ) {
 			printf(
 				'<a href="%1$s" class="nav-tab%2$s"%3$s>%4$s</a>',
 				esc_url( self::settings_url( $slug ) ),
@@ -1347,7 +1347,8 @@ class WPCPM_Settings_Screen {
 	/**
 	 * A section's heading and its intro: one sentence, then a link to the section's part of the
 	 * Administrator guide, where what the sentence leaves out is written down, or the sentence
-	 * alone when the site publishes no guide to link (`settings_guide()`). The link says
+	 * alone when the site publishes no guide to link (`settings_guide()`) or the guide has no part on
+	 * the section (no anchor). The link says
 	 * Administrator guide, and to a screen reader which section it opens the guide at, and that it
 	 * opens a new tab.
 	 *
@@ -1355,14 +1356,15 @@ class WPCPM_Settings_Screen {
 	 * @param string $intro  One sentence saying what the section is for.
 	 * @param string $anchor The ID bin/build-docs.php gives the section's heading in
 	 *                       docs/sections/31-admin-settings.md: bin/test-settings.php holds each to its
-	 *                       section's ID in that part of the built guide.
+	 *                       section's ID in that part of the built guide. '' for a section the guide
+	 *                       has no part on.
 	 */
 	public static function section_heading( $title, $intro, $anchor ) {
 		printf( '<h2>%s</h2>', esc_html( $title ) );
 
 		$guide = self::settings_guide();
 
-		if ( null === $guide ) {
+		if ( null === $guide || '' === (string) $anchor ) {
 			printf( '<p class="description wpcpm-settings__intro">%s</p>', esc_html( $intro ) );
 
 			return;
@@ -1467,8 +1469,7 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The Connection tab: where the four tools keep their settings, how the plugin reaches Airtable,
-	 * and which table of the base holds what.
+	 * The Connection tab: how the plugin reaches Airtable, and which table of the base holds what.
 	 *
 	 * The tutors, feedback and countries tables and the countries name column are drawn here for the
 	 * first time: they had no control, and a change to the base meant a change to code.
@@ -1476,25 +1477,29 @@ class WPCPM_Settings_Screen {
 	 * @param array $settings Current settings.
 	 */
 	private function render_tab_connection( array $settings ) {
-		$this->render_tools_lede();
-
 		// Once the site keeps both records, this section is the one place that names Airtable, and it opens with why it
 		// is still here. The base and its tables are then drawn as they are stored, with no control to change them.
 		$fixed = self::site_keeps_all( $settings );
+
+		// The Administrator guide describes the site that keeps its own records and has no part on this tab, so its
+		// two sections link none then (`section_heading()`).
+		$guide_part = $fixed ? '' : 'the-connection-tab';
 
 		$this->open_section(
 			$fixed ? __( 'The old connection to Airtable', 'wpcredits-program-manager' ) : __( 'Airtable', 'wpcredits-program-manager' ),
 			$fixed
 				? __( 'The site works from its own records, and this connection to Airtable stays only until the old base is deleted, so nothing here needs changing.', 'wpcredits-program-manager' )
 				: __( 'How the plugin reaches the program\'s Airtable base: the token it reads and writes with, the token that creates columns, and the base.', 'wpcredits-program-manager' ),
-			'the-connection-tab'
+			$guide_part
 		);
 
 		WPCPM_Settings_Rows::text_row(
 			'api_token',
 			__( 'Personal Access Token', 'wpcredits-program-manager' ),
 			WPCPM_Settings::masked_token(),
-			__( 'Stored in the database and never sent to the browser; leave blank to keep the current token.', 'wpcredits-program-manager' ),
+			$fixed
+				? __( 'Nothing on the site uses this token. Leave blank to keep it, or type remove to take it away.', 'wpcredits-program-manager' )
+				: __( 'Stored in the database and never sent to the browser; leave blank to keep the current token.', 'wpcredits-program-manager' ),
 			'password'
 		);
 
@@ -1524,7 +1529,7 @@ class WPCPM_Settings_Screen {
 			$fixed
 				? __( 'The tables of the old base, shown as they are set; nothing here needs changing.', 'wpcredits-program-manager' )
 				: __( 'Which table of the base holds each part of the program, by its ID, and which column holds the names of a linked table\'s rows.', 'wpcredits-program-manager' ),
-			'the-connection-tab'
+			$guide_part
 		);
 
 		// Each table is chosen from the base's own, its ID beside its name, and each name column from
@@ -1532,22 +1537,21 @@ class WPCPM_Settings_Screen {
 		$tables = $fixed ? array() : WPCPM_Settings_Choices::named_ids( WPCPM_Settings_Choices::tables() );
 		$by_id  = $fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'id', WPCPM_Settings_Choices::why_empty( 'tables' ) );
 
-		// What each table is used for is said while it is used: once the site keeps both records only the Institutions
-		// table is, for the copy.
-		$help = static function ( $before, $after = '' ) use ( $fixed ) {
-			return $fixed ? $after : $before;
+		// What each table is used for is said while it is used: once the site keeps both records none is.
+		$help = static function ( $before ) use ( $fixed ) {
+			return $fixed ? '' : $before;
 		};
 
 		WPCPM_Settings_Rows::select_row( 'mentors_table', __( 'Mentors table', 'wpcredits-program-manager' ), $settings['mentors_table'], $tables, '', $by_id );
 		WPCPM_Settings_Rows::select_row( 'reports_table', __( 'Students Reports table', 'wpcredits-program-manager' ), $settings['reports_table'], $tables, $help( __( 'Holds the internship dates, links and contribution team shown on the mentor page.', 'wpcredits-program-manager' ) ), $by_id );
 		WPCPM_Settings_Rows::select_row( 'students_table', __( 'Students table', 'wpcredits-program-manager' ), $settings['students_table'], $tables, $help( __( 'The students and mentors syncs read it, and an institution\'s student edits are written to it.', 'wpcredits-program-manager' ) ), $by_id );
-		WPCPM_Settings_Rows::select_row( 'institutions_table', __( 'Institutions table', 'wpcredits-program-manager' ), $settings['institutions_table'], $tables, $help( '', __( 'A change to an institution or its agreement is copied to this table.', 'wpcredits-program-manager' ) ), $by_id );
+		WPCPM_Settings_Rows::select_row( 'institutions_table', __( 'Institutions table', 'wpcredits-program-manager' ), $settings['institutions_table'], $tables, '', $by_id );
 		WPCPM_Settings_Rows::select_row(
 			'institutions_name_field',
 			__( 'Institutions name column', 'wpcredits-program-manager' ),
 			$settings['institutions_name_field'],
 			$fixed ? array() : self::name_columns( $settings['institutions_table'] ),
-			$help( __( 'The institutions sync reads each institution\'s name from it; the mentors sync uses it only when the token lacks <code>schema.bases:read</code>.', 'wpcredits-program-manager' ), __( 'The column of the Institutions table an institution\'s name is copied to.', 'wpcredits-program-manager' ) ),
+			$help( __( 'The institutions sync reads each institution\'s name from it; the mentors sync uses it only when the token lacks <code>schema.bases:read</code>.', 'wpcredits-program-manager' ) ),
 			$fixed ? array( 'fixed' => true ) : WPCPM_Settings_Rows::typed( 'column', WPCPM_Settings_Choices::why_empty( 'columns', $settings['institutions_table'] ) )
 		);
 		WPCPM_Settings_Rows::select_row( 'teams_table', __( 'Contribution areas table', 'wpcredits-program-manager' ), $settings['teams_table'], $tables, '', $by_id );
@@ -1588,17 +1592,25 @@ class WPCPM_Settings_Screen {
 	}
 
 	/**
-	 * The Connection tab's first line: the four tools that keep settings of their own keep them on
-	 * their own screens, each named with a link to its Settings section there, for the manager who
-	 * remembers them on this screen and opens it, on this tab, looking for them.
+	 * The first line of the tab the screen opens on: the four tools that keep settings of their own
+	 * keep them on their own screens, each named with a link to its Settings section there, for the
+	 * manager who remembers them on this screen and opens it looking for them.
 	 *
-	 * Drawn only while the registry holds all four: a tool a site's `wpcpm_tools` filter took away
-	 * has no screen to send anybody to, and the sentence names four.
+	 * Once the site keeps the students' and mentors' record, the Student Duplicate Finder has no
+	 * screen in the menu (`WPCPM_Duplicate_Finder::listed()`), so the line names the other three.
+	 *
+	 * Drawn only while the registry holds every tool it names: a tool a site's `wpcpm_tools` filter
+	 * took away has no screen to send anybody to, and the sentence names them all.
 	 */
 	private function render_tools_lede() {
-		$links = array();
+		$retired = self::site_keeps_people();
+		$links   = array();
 
 		foreach ( self::TOOLS_WITH_SETTINGS as $id ) {
+			if ( $retired && 'duplicate-finder' === $id ) {
+				continue;
+			}
+
 			$tool = self::tool_of( 'tool:' . $id );
 
 			if ( null === $tool ) {
@@ -1608,14 +1620,24 @@ class WPCPM_Settings_Screen {
 			$links[] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( $tool->settings_url() . '#settings' ), esc_html( $tool->label() ) );
 		}
 
-		$sentence = sprintf(
-			/* translators: 1: Mentor Status Checker, 2: Student Duplicate Finder, 3: Need help?, 4: Emails, each a tool's name as a link to the Settings section of its screen. */
-			esc_html__( 'The %1$s, the %2$s, %3$s and %4$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
-			$links[0],
-			$links[1],
-			$links[2],
-			$links[3]
-		);
+		if ( $retired ) {
+			$sentence = sprintf(
+				/* translators: 1: Mentor Status Checker, 2: Need help?, 3: Emails, each a tool's name as a link to the Settings section of its screen. */
+				esc_html__( 'The %1$s, %2$s and %3$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				$links[0],
+				$links[1],
+				$links[2]
+			);
+		} else {
+			$sentence = sprintf(
+				/* translators: 1: Mentor Status Checker, 2: Student Duplicate Finder, 3: Need help?, 4: Emails, each a tool's name as a link to the Settings section of its screen. */
+				esc_html__( 'The %1$s, the %2$s, %3$s and %4$s keep their settings on their own screens, under WPCredits Program > Tools.', 'wpcredits-program-manager' ),
+				$links[0],
+				$links[1],
+				$links[2],
+				$links[3]
+			);
+		}
 
 		printf( '<p class="wpcpm-lede">%s</p>', $sentence ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and each link built from escaped parts.
 	}
@@ -1946,7 +1968,10 @@ class WPCPM_Settings_Screen {
 			array(),
 			WPCPM_Settings_Rows::typed( 'stages', $why ),
 			array(),
-			__( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next institutions sync, every three hours.', 'wpcredits-program-manager' )
+			// The run that brings a new partner is the Institutions check once the site keeps the institutions' record.
+			self::site_keeps_institutions()
+				? __( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next Institutions check, every three hours.', 'wpcredits-program-manager' )
+				: __( 'With none ticked, or no institution at a ticked stage, the form says registrations are closed. A new partner appears after the next institutions sync, every three hours.', 'wpcredits-program-manager' )
 		);
 
 		$this->close_section();
@@ -2191,7 +2216,11 @@ class WPCPM_Settings_Screen {
 	private function render_institution_settings( array $settings ) {
 		$this->open_section(
 			__( 'Applications and enrollment', 'wpcredits-program-manager' ),
-			__( 'How schools join the program and put their students on it: the public application form, enrollment lists, and accounts the sync creates.', 'wpcredits-program-manager' ),
+			// Once the site keeps the institutions' record the run syncs with nothing: this tab names it the Institutions
+			// check, as its own screen does, in each sentence that speaks of it.
+			self::site_keeps_institutions()
+				? __( 'How schools join the program and put their students on it: the public application form, enrollment lists, and accounts the Institutions check creates.', 'wpcredits-program-manager' )
+				: __( 'How schools join the program and put their students on it: the public application form, enrollment lists, and accounts the sync creates.', 'wpcredits-program-manager' ),
 			'the-institutions-tab'
 		);
 
@@ -2244,7 +2273,9 @@ class WPCPM_Settings_Screen {
 			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox" name="institution_provision" value="1"%2$s> %3$s</label><p class="description">%4$s</p>',
 			esc_html( $provision ),
 			checked( ! empty( $settings['institution_provision'] ), true, false ),
-			esc_html__( 'Let the sync create the first account for a Confirmed institution', 'wpcredits-program-manager' ),
+			self::site_keeps_institutions()
+				? esc_html__( 'Let the Institutions check create the first account for a Confirmed institution', 'wpcredits-program-manager' )
+				: esc_html__( 'Let the sync create the first account for a Confirmed institution', 'wpcredits-program-manager' ),
 			// Once the site keeps the record, the address is the institution's own on the site (1.123.104, G10).
 			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
 				? esc_html__( 'From the institution\'s contact email on the site, and only for a Confirmed institution whose agreement is recorded and that has never had a member.', 'wpcredits-program-manager' )
@@ -2303,7 +2334,7 @@ class WPCPM_Settings_Screen {
 		WPCPM_Settings_Rows::close_row(
 			$its_people,
 			class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
-				? __( 'An institution leaves the pipeline when its stage is moved, on its Talks card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
+				? __( 'An institution leaves the pipeline when its stage is moved, on its Talks card, to one outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the Institutions check leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
 				: __( 'An institution leaves the pipeline when Airtable moves it to a stage outside the ones the program treats as active, which the Advanced tab lists. An institution with no stage at all has not left: the sync leaves it and its people alone. The accounts themselves are never deleted, and the agreement and the roster are kept.', 'wpcredits-program-manager' )
 		);
 
@@ -3067,18 +3098,13 @@ class WPCPM_Settings_Screen {
 	 * sign of the missing write scope would otherwise be a 403 halfway through
 	 * promoting a mentor.
 	 *
-	 * Once the site keeps both records the token does one thing, the copy of the institutions, so the fold says that,
-	 * and that the two read scopes are asked for only by a way back.
+	 * Once the site keeps both records nothing uses the token, so the fold says that each scope is asked for only by a
+	 * way back.
 	 *
 	 * @param bool $fixed Whether the site keeps both records (`site_keeps_all()`).
 	 */
 	private function render_scopes_row( $fixed ) {
 		$scopes = $fixed ? array(
-			array(
-				'scope'    => 'data.records:write',
-				'required' => __( 'Required', 'wpcredits-program-manager' ),
-				'note'     => __( 'Copying a change to an institution or its agreement to the old base.', 'wpcredits-program-manager' ),
-			),
 			array(
 				'scope'    => 'data.records:read',
 				'required' => __( 'Used only to go back', 'wpcredits-program-manager' ),
@@ -3088,6 +3114,11 @@ class WPCPM_Settings_Screen {
 				'scope'    => 'schema.bases:read',
 				'required' => __( 'Used only to go back', 'wpcredits-program-manager' ),
 				'note'     => __( 'Reading the names of its tables and columns, in the same case.', 'wpcredits-program-manager' ),
+			),
+			array(
+				'scope'    => 'data.records:write',
+				'required' => __( 'Used only to go back', 'wpcredits-program-manager' ),
+				'note'     => __( 'Writing to its records, in the same case.', 'wpcredits-program-manager' ),
 			),
 		) : array(
 			array(
@@ -3220,30 +3251,25 @@ class WPCPM_Settings_Screen {
 			'the-advanced-tab'
 		);
 
-		// Which side keeps the record of institutions (Institutions off Airtable, release 2): one switch,
-		// drawn by hand as the other checkboxes are, since the rows have no checkbox row.
-		$record = __( 'Institutions\' record', 'wpcredits-program-manager' );
+		// Which side keeps the record of institutions (Institutions off Airtable, release 2): one switch, drawn by hand
+		// as the other checkboxes are, since the rows have no checkbox row. Once on it stays on
+		// (`WPCPM_Institutions_Switch::change()`), so it has no row then and is carried as it is stored.
+		if ( ! empty( $settings['institutions_on_site'] ) ) {
+			self::carry_switch( 'institutions_on_site', $settings );
+		} else {
+			$record       = __( 'Institutions\' record', 'wpcredits-program-manager' );
+			$record_notes = WPCPM_Settings_Rows::control_notes( 'institutions_on_site', $record );
 
-		$record_notes = WPCPM_Settings_Rows::control_notes( 'institutions_on_site', $record );
-
-		printf(
-			'<tr><th scope="row">%1$s</th><td><label><input type="checkbox"%5$s name="institutions_on_site" value="1"%2$s> %3$s</label>%6$s<p class="description">%4$s</p>',
-			esc_html( $record ),
-			checked( ! empty( $settings['institutions_on_site'] ), true, false ),
-			$schools ? esc_html__( 'The site keeps the record, and the old base gets a copy', 'wpcredits-program-manager' ) : esc_html__( 'The site keeps the record, and Airtable gets a copy', 'wpcredits-program-manager' ),
-			$schools
-				? esc_html__( 'Keep this ticked: unticked and saved, the site goes back to the old base at once and rewrites its list of institutions from it.', 'wpcredits-program-manager' )
-				: esc_html__( 'On from the switch: the sync stops reading the Institutions and Countries tables, and every change Airtable has a column for is copied to Airtable.', 'wpcredits-program-manager' ),
-			$record_notes['marked'] ? ' id="wpcpm-institutions_on_site"' . $record_notes['attrs'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
-			$record_notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
-		);
-		self::back_box( 'institutions_on_site', ! empty( $settings['institutions_on_site'] ), $record_notes['problem'] );
-		WPCPM_Settings_Rows::close_row(
-			$record,
-			$schools
-				? __( 'A change to an institution is saved in the site\'s records first, and then copied to the old base.', 'wpcredits-program-manager' )
-				: __( 'Off, the sync reads Airtable again and rewrites the site\'s list.', 'wpcredits-program-manager' )
-		);
+			printf(
+				'<tr><th scope="row">%1$s</th><td><label><input type="checkbox"%4$s name="institutions_on_site" value="1"> %2$s</label>%5$s<p class="description">%3$s</p>',
+				esc_html( $record ),
+				esc_html__( 'The site keeps the record', 'wpcredits-program-manager' ),
+				esc_html__( 'On from the switch: the sync stops reading the Institutions and Countries tables, and no change is sent to Airtable.', 'wpcredits-program-manager' ),
+				$record_notes['marked'] ? ' id="wpcpm-institutions_on_site"' . $record_notes['attrs'] : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::attrs().
+				$record_notes['problem'] // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Form_Errors::problem().
+			);
+			WPCPM_Settings_Rows::close_row( $record, __( 'Off, the sync reads Airtable and rewrites the site\'s list. Once on, it stays on.', 'wpcredits-program-manager' ) );
+		}
 
 		// Whether each students and mentors sync also fills the site's own record of students and mentors (Students and
 		// mentors off Airtable, release 1), drawn as the row above is: the description's first sentence is the row's help,
@@ -3329,17 +3355,38 @@ class WPCPM_Settings_Screen {
 			echo '</ul>';
 		}
 
-		WPCPM_Settings_Rows::close_row(
-			$people,
-			$site ? array(
-				__( 'While this is ticked, every change to a student or a mentor is saved in the site\'s records, and the site sends their emails.', 'wpcredits-program-manager' ),
-				__( 'If you untick it and save, the students and mentors syncs read the old base again. Changes made on the site can disappear from its pages, and new changes have to be made in the old base.', 'wpcredits-program-manager' ),
-				__( 'It cannot be ticked again on this screen, so do not untick it to try it out.', 'wpcredits-program-manager' ),
-			) : array(
-				__( 'From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails.', 'wpcredits-program-manager' ),
-				__( 'Off, the syncs read Airtable again and rewrite the site\'s copies.', 'wpcredits-program-manager' ),
-			)
+		$details = $site ? array(
+			__( 'While this is ticked, every change to a student or a mentor is saved in the site\'s records, and the site sends their emails.', 'wpcredits-program-manager' ),
+			__( 'If you untick it and save, the students and mentors syncs read the old base again. Changes made on the site can disappear from its pages, and new changes have to be made in the old base.', 'wpcredits-program-manager' ),
+			__( 'It cannot be ticked again on this screen, so do not untick it to try it out.', 'wpcredits-program-manager' ),
+		) : array(
+			__( 'From then both syncs stop reading Airtable, every change is made on the site, and the site sends the students\' and mentors\' emails.', 'wpcredits-program-manager' ),
+			__( 'Off, the syncs read Airtable again and rewrite the site\'s copies.', 'wpcredits-program-manager' ),
 		);
+
+		// Once the site keeps both records the bar no longer lists the Connection tab (`bar_tabs()`), and the way back is
+		// the one task that still needs it, so the fold ends with where it is. The fold is drawn by hand then, as the
+		// token scopes' is, since the rows' own fold keeps no link.
+		if ( self::site_keeps_all( $settings ) ) {
+			WPCPM_Settings_Rows::open_details( $people );
+
+			foreach ( $details as $paragraph ) {
+				printf( '<p>%s</p>', esc_html( $paragraph ) );
+			}
+
+			$going_back = sprintf(
+				/* translators: %s: the words "the old connection screen", a link to the Connection tab of the Settings screen. */
+				esc_html__( 'Going back needs the old connection\'s token and base ID. They are on %s.', 'wpcredits-program-manager' ),
+				sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::settings_url( 'connection' ) ), esc_html__( 'the old connection screen', 'wpcredits-program-manager' ) )
+			);
+
+			printf( '<p>%s</p>', $going_back ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The sentence escaped above, and the link built from escaped parts.
+
+			WPCPM_Settings_Rows::close_details();
+			WPCPM_Settings_Rows::close_row( $people );
+		} else {
+			WPCPM_Settings_Rows::close_row( $people, $details );
+		}
 
 		$stages = WPCPM_Settings_Choices::institution_stages( $settings );
 		$why    = WPCPM_Settings_Choices::why_empty( 'institution_stages', $settings );
@@ -3355,7 +3402,9 @@ class WPCPM_Settings_Screen {
 			array(),
 			WPCPM_Settings_Rows::typed( 'stages', $why ),
 			array(),
-			__( 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.', 'wpcredits-program-manager' )
+			self::site_keeps_institutions()
+				? __( 'An institution with no stage at all is left alone: the Institutions check does not close its agreement or take its people off it.', 'wpcredits-program-manager' )
+				: __( 'An institution with no stage at all is left alone: the sync does not close its agreement or take its people off it.', 'wpcredits-program-manager' )
 		);
 
 		$this->close_section();

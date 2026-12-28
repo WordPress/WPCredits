@@ -1115,17 +1115,19 @@ class WPCPM_Student_Graduation {
 	 * 4. `roles`: `WPCPM_People_Accounts::heal()`'s answer; null when it is not there.
 	 * 5. `codes`: the answer of the certificate codes' `settle_imported()`; null when it is not there.
 	 * 6. `retained`: `WPCPM_People_Privacy::retain()`'s answer; `array()` when that class is not loaded.
-	 * 7. `views`: the whole rebuild booked as an event of its own a minute later (`booked`, never two), or what kept it
+	 * 7. `pictures`: how many screenshot files no enrollment names were deleted (`WPCPM_Report_Pictures::sweep()`); null
+	 *    when that class is not loaded.
+	 * 8. `views`: the whole rebuild booked as an event of its own a minute later (`booked`, never two), or what kept it
 	 *    from booking.
 	 *
-	 * Steps 1 to 6 run inside one `WPCPM_People_Views::batch()`, so the people they change are rebuilt once. A step
+	 * Steps 1 to 7 run inside one `WPCPM_People_Views::batch()`, so the people they change are rebuilt once. A step
 	 * that throws holds `wpcpm_daily_fault`, and one that answers an error holds its code; the steps after it run. The
 	 * mode and the freeze are asked afresh before each step and before each record of the first three: the setting
 	 * turned off, or a freeze begun, during the run stops it there, what was done is answered, and each step passed over
 	 * holds `wpcpm_daily_off` or `wpcpm_people_frozen`. Run twice in a day it changes nothing more.
 	 *
 	 * @param int $now Unix time of the run; 0 for now.
-	 * @return array `graduated` (int), `failed`, `dropped`, `sends`, `accounts`, `roles`, `codes`, `retained`, `views`.
+	 * @return array `graduated` (int), `failed`, `dropped`, `sends`, `accounts`, `roles`, `codes`, `retained`, `pictures`, `views`.
 	 */
 	public static function daily( $now = 0 ): array {
 		$answer = self::daily_zeros();
@@ -1153,6 +1155,9 @@ class WPCPM_Student_Graduation {
 				} : null,
 				'retained' => class_exists( 'WPCPM_People_Privacy' ) ? static function () use ( $now ) {
 					return call_user_func( array( 'WPCPM_People_Privacy', 'retain' ), $now );
+				} : null,
+				'pictures' => class_exists( 'WPCPM_Report_Pictures' ) ? static function () use ( $now ) {
+					return WPCPM_Report_Pictures::sweep( $now );
 				} : null,
 			);
 
@@ -1195,6 +1200,7 @@ class WPCPM_Student_Graduation {
 			'roles'     => null,
 			'codes'     => null,
 			'retained'  => array(),
+			'pictures'  => null,
 			'views'     => null,
 		);
 	}

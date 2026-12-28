@@ -44,6 +44,14 @@ class WPCPM_Content_Access {
 	const LEVEL_STUDENTS_MENTORS = 'students_mentors';
 
 	/**
+	 * The post `guard_singular()` refused to the signed-in reader on this request, or 0: while it is
+	 * set, the browser tab says what the page says (`refused_document_title()`).
+	 *
+	 * @var int
+	 */
+	private static $refused = 0;
+
+	/**
 	 * Hook everything up.
 	 */
 	public static function init() {
@@ -326,8 +334,23 @@ class WPCPM_Content_Access {
 	 * Logged-out visitors are sent to the login form and returned afterwards;
 	 * logged-in users who simply lack the level get an explanation, because
 	 * bouncing them to a login form they are already past reads as a bug.
+	 *
+	 * The explanation is the site's own page, with a 403 nobody caches: the theme's page template, its
+	 * header, menu and footer, with "Restricted content" where the title goes and the level's notice where
+	 * the body goes (`refuse_in_page()`). It used to be WordPress's bare refusal page (`wp_die()`), the same
+	 * words with nothing of the site around them and no way on but Back, and it still is where the site's
+	 * page cannot be drawn.
+	 *
+	 * Before the page is drawn the request stops being about the post: the main query and the global post
+	 * are cleared, so no block, tag in the page's head or other plugin has the post to print (its title,
+	 * excerpt, featured image, comments, a preview card's tags). And the page ends the request here, as the
+	 * bare refusal did, so none of the post's other views is reached: its feed and comments feed, its embed,
+	 * its trackback, an attachment's media, or a guard later on this hook.
 	 */
 	public static function guard_singular() {
+		// One request refuses one post; a second call in the same process starts again.
+		self::$refused = 0;
+
 		if ( ! is_singular() ) {
 			return;
 		}
@@ -343,14 +366,204 @@ class WPCPM_Content_Access {
 			exit;
 		}
 
+		$level = self::get_level( $post );
+
+		self::refuse_in_page( (int) $post->ID, $level );
+
+		// Only where the site's page cannot be drawn does the request get this far.
 		wp_die(
-			esc_html( self::denial_message( self::get_level( $post ) ) ),
+			esc_html( self::denial_message( $level ) ),
 			esc_html__( 'Restricted content', 'wpcredits-program-manager' ),
 			array(
 				'response'  => 403,
 				'back_link' => true,
 			)
 		);
+	}
+
+	/**
+	 * Draw the refusal as the site's own page and end the request.
+	 *
+	 * Returns, having changed nothing, where that page cannot be drawn: a theme without block templates,
+	 * one whose page template has no body to put the notice in, a WordPress without the block template
+	 * canvas's own head tags, or a main query that cannot be cleared; and where the request asks for no
+	 * page at all (a feed reader asking for XML, a script for JSON), which `wp_die()` answers in its own
+	 * format. The caller then answers with the bare refusal.
+	 *
+	 * @param int    $post_id The refused post.
+	 * @param string $level   Its access level.
+	 */
+	private static function refuse_in_page( $post_id, $level ) {
+		global $wp_query, $_wp_current_template_id, $_wp_current_template_content;
+
+		if (
+			! function_exists( 'wp_is_block_theme' ) || ! wp_is_block_theme()
+			|| wp_is_json_request() || wp_is_jsonp_request() || wp_is_xml_request()
+			|| ! function_exists( '_block_template_viewport_meta_tag' ) || ! function_exists( '_block_template_render_title_tag' )
+			|| ! is_object( $wp_query ) || ! method_exists( $wp_query, 'init' )
+		) {
+			return;
+		}
+
+		$template = self::refusal_template( $level );
+
+		if ( null === $template ) {
+			return;
+		}
+
+		// From here the request is no longer about the post. A cleared query is singular no more and names
+		// no post, so the page's head prints no canonical link, shortlink, comments feed or embed link for
+		// it, and a preview card's tags have nothing to read; with no global post, no block has a post to
+		// draw.
+		$wp_query->init();
+		$GLOBALS['post']  = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the refused post leaves the request.
+		$GLOBALS['posts'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- and so does the list it was in.
+
+		self::$refused = (int) $post_id;
+
+		status_header( 403 );
+		nocache_headers();
+
+		// The page is HTML whatever address it was asked at: a feed's address had its feed type sent
+		// already (`WP::send_headers()`), and `wp_die()` sets it again for its own page too.
+		if ( ! headers_sent() ) {
+			header( 'Content-Type: ' . get_option( 'html_type' ) . '; charset=' . get_option( 'blog_charset' ) );
+		}
+
+		// What core's block template loader adds for its canvas (`locate_block_template()`), which this
+		// request does not reach: the phone's viewport, and a title tag whatever the theme declares.
+		add_action( 'wp_head', '_block_template_viewport_meta_tag', 0 );
+		remove_action( 'wp_head', '_wp_render_title_tag', 1 );
+		add_action( 'wp_head', '_block_template_render_title_tag', 1 );
+		add_filter( 'document_title_parts', array( __CLASS__, 'refused_document_title' ) );
+
+		// Core's own two globals, which `get_the_block_template_html()` reads: the template the canvas draws.
+		$_wp_current_template_id      = $template['id']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		$_wp_current_template_content = $template['content']; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+
+		// Core's canvas, as `locate_block_template()` hands it to the template loader; WPINC is core's "wp-includes".
+		require ABSPATH . ( defined( 'WPINC' ) ? WPINC : 'wp-includes' ) . '/template-canvas.php';
+		exit;
+	}
+
+	/**
+	 * The theme's page template with the refusal in it: "Restricted content" where the title goes and the
+	 * level's notice where the body goes. The page template, else the singular one; null when neither
+	 * holds a body block.
+	 *
+	 * The two blocks are read as WordPress writes them, self-closing comments whose attributes never hold
+	 * "/-->" (`serialize_block_attributes()` escapes "--", "<" and ">"), and drawn with their class, text
+	 * alignment, spacing, heading level and preset size, colors and font; a layout the body block was
+	 * given is not drawn again, the notice being one paragraph. The first of each outside a query loop
+	 * is filled and a second draws nothing, as it would with no post; a loop's own are its posts' and are
+	 * left as they are. Every other block of the template is drawn as it is: with the post gone from the
+	 * request, a block about the post (its date, author, featured image, excerpt, comments) has nothing
+	 * to print.
+	 *
+	 * @param string $level Access level.
+	 * @return array{id: string, content: string}|null
+	 */
+	private static function refusal_template( $level ) {
+		if ( ! function_exists( 'get_block_template' ) || ! function_exists( 'get_stylesheet' ) ) {
+			return null;
+		}
+
+		foreach ( array( 'page', 'singular' ) as $slug ) {
+			$template = get_block_template( get_stylesheet() . '//' . $slug );
+
+			if ( ! $template instanceof WP_Block_Template || ! is_string( $template->content ) ) {
+				continue;
+			}
+
+			$found   = false;
+			$filled  = array();
+			$content = preg_replace_callback(
+				'#<!--\s+wp:(?:core/)?query\s.*?<!--\s+/wp:(?:core/)?query\s+-->|<!--\s+wp:(?:core/)?(post-title|post-content)(?:\s+(\{.*?\}))?\s+/-->#s',
+				static function ( $block ) use ( $level, &$found, &$filled ) {
+					// A query loop, whole: its title and body blocks are its own posts'.
+					if ( empty( $block[1] ) ) {
+						return $block[0];
+					}
+
+					if ( isset( $filled[ $block[1] ] ) ) {
+						return '';
+					}
+
+					$filled[ $block[1] ] = true;
+
+					$attrs = isset( $block[2] ) ? json_decode( $block[2], true ) : array();
+					$attrs = is_array( $attrs ) ? $attrs : array();
+					$class = '';
+					$style = '';
+
+					if ( isset( $attrs['className'] ) && is_string( $attrs['className'] ) ) {
+						foreach ( preg_split( '/\s+/', trim( $attrs['className'] ) ) as $name ) {
+							$class .= '' !== sanitize_html_class( $name ) ? ' ' . sanitize_html_class( $name ) : '';
+						}
+					}
+
+					if ( isset( $attrs['textAlign'] ) && is_string( $attrs['textAlign'] ) && '' !== sanitize_html_class( $attrs['textAlign'] ) ) {
+						$class .= ' has-text-align-' . sanitize_html_class( $attrs['textAlign'] );
+					}
+
+					$presets = array(
+						'fontSize'        => array( 'has-%s-font-size' ),
+						'textColor'       => array( 'has-%s-color', 'has-text-color' ),
+						'backgroundColor' => array( 'has-%s-background-color', 'has-background' ),
+						'fontFamily'      => array( 'has-%s-font-family' ),
+					);
+
+					foreach ( $presets as $key => $names ) {
+						if ( isset( $attrs[ $key ] ) && is_string( $attrs[ $key ] ) && '' !== sanitize_html_class( $attrs[ $key ] ) ) {
+							foreach ( $names as $name ) {
+								$class .= ' ' . sprintf( $name, sanitize_html_class( $attrs[ $key ] ) );
+							}
+						}
+					}
+
+					if ( isset( $attrs['style'] ) && is_array( $attrs['style'] ) && function_exists( 'wp_style_engine_get_styles' ) ) {
+						$css   = wp_style_engine_get_styles( $attrs['style'] );
+						$style = ! empty( $css['css'] ) ? ' style="' . esc_attr( $css['css'] ) . '"' : '';
+					}
+
+					if ( 'post-content' === $block[1] ) {
+						$found = true;
+
+						return '<div class="entry-content wp-block-post-content' . esc_attr( $class ) . '"' . $style . '>' . self::notice( $level ) . '</div>';
+					}
+
+					// The title block's own default is a second-level heading, and level 0 a paragraph.
+					$size = isset( $attrs['level'] ) ? (int) $attrs['level'] : 2;
+					$tag  = $size >= 1 && $size <= 6 ? 'h' . $size : 'p';
+
+					return '<' . $tag . ' class="wp-block-post-title' . esc_attr( $class ) . '"' . $style . '>' . esc_html__( 'Restricted content', 'wpcredits-program-manager' ) . '</' . $tag . '>';
+				},
+				$template->content
+			);
+
+			if ( $found && is_string( $content ) ) {
+				return array(
+					'id'      => (string) $template->id,
+					'content' => $content,
+				);
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The browser tab's title on a refused post: the same words, with the site's name kept.
+	 *
+	 * @param array $parts The parts `wp_get_document_title()` joins.
+	 * @return array
+	 */
+	public static function refused_document_title( $parts ) {
+		if ( self::$refused > 0 && is_array( $parts ) ) {
+			$parts['title'] = __( 'Restricted content', 'wpcredits-program-manager' );
+		}
+
+		return $parts;
 	}
 
 	/**
@@ -386,7 +599,8 @@ class WPCPM_Content_Access {
 	}
 
 	/**
-	 * Strip gated content from REST responses.
+	 * Strip gated content from REST responses: the body and the excerpt become the level's notice, the
+	 * title the bare refusal's, and the featured image goes, as on the refused page.
 	 *
 	 * @param WP_REST_Response $response Response object.
 	 * @param WP_Post          $post     Post being prepared.
@@ -409,7 +623,18 @@ class WPCPM_Content_Access {
 			}
 		}
 
+		// The title and the featured image as the refused page shows them (`guard_singular()`): the bare
+		// refusal's title, and no image, neither its ID nor the link a client would follow to it.
+		if ( isset( $data['title'] ) && is_array( $data['title'] ) ) {
+			$data['title'] = array( 'rendered' => __( 'Restricted content', 'wpcredits-program-manager' ) );
+		}
+
+		if ( isset( $data['featured_media'] ) ) {
+			$data['featured_media'] = 0;
+		}
+
 		$response->set_data( $data );
+		$response->remove_link( 'https://api.w.org/featuredmedia' );
 
 		return $response;
 	}

@@ -205,11 +205,35 @@ $empty = WPCPM_Private_Files::store( '', 'pdf' );
 ck( 'nothing is not a file', array( is_wp_error( $empty ), $empty->get_error_code() ), array( true, 'wpcpm_private_empty' ) );
 // The list is an allowlist, and `php` is the reason it is one: the directory sits under the
 // document root, so an accepted extension is a name the host could be asked to execute.
-foreach ( array( 'php', 'phtml', 'html', 'PDF', 'p hp', '../x', '', 'pdf.php' ) as $bad ) {
+foreach ( array( 'php', 'phtml', 'html', 'svg', 'PDF', 'jpeg', 'p hp', '../x', '', 'pdf.php' ) as $bad ) {
 	$refused = WPCPM_Private_Files::store( 'x', $bad );
 	ck( sprintf( 'the extension %s is refused', '' === $bad ? '(empty)' : $bad ), array( is_wp_error( $refused ), is_wp_error( $refused ) ? $refused->get_error_code() : '' ), array( true, 'wpcpm_private_extension' ) );
 }
-ck( 'and the allowlist is the whole story', WPCPM_Private_Files::EXTENSIONS, array( 'pdf' ) );
+ck( 'and the allowlist is the whole story', WPCPM_Private_Files::EXTENSIONS, array( 'pdf', 'png', 'jpg', 'webp' ) );
+$shot = WPCPM_Private_Files::store( 'a picture', 'png', 'screenshots' );
+$else = WPCPM_Private_Files::store( 'x', 'png', 'agreements' );
+ck( 'a folder of its own for the screenshots, and no other: its file reads back, and files_in() lists it alone', array( 1 === preg_match( '#^screenshots/\d{4}/[0-9a-f]{32}\.png\z#', $shot['path'] ), WPCPM_Private_Files::read( $shot['path'] ), WPCPM_Private_Files::files_in( 'screenshots' ), is_wp_error( $else ) ? $else->get_error_code() : '', WPCPM_Private_Files::files_in( '' ), WPCPM_Private_Files::files_in( '../' ) ), array( true, 'a picture', array( $shot['path'] ), 'wpcpm_private_folder', array(), array() ) );
+// forget_in() deletes that folder's own files. A link there goes itself, and what it leads to stays; a year that is a link is not the folder's.
+$kept = WPCPM_Private_Files::store( 'an agreement', 'pdf' );
+$link = dirname( $shot['path'] ) . '/' . str_repeat( 'b', 32 ) . '.png';
+symlink( WPCPM_Private_Files::path( $kept['path'] ), WPCPM_Private_Files::base() . $link );
+symlink( dirname( WPCPM_Private_Files::path( $kept['path'] ) ), WPCPM_Private_Files::base() . 'screenshots/1999' );
+$listed = WPCPM_Private_Files::files_in( 'screenshots' );
+sort( $listed );
+$paths = array( $shot['path'], $link );
+sort( $paths );
+ck( 'files_in() lists a link as itself, and nothing of a year that is a link', $listed, $paths );
+ck( 'forget_in() refuses a file of another folder, one asked by way of the folder, one through a year that is a link, a folder that is not the store\'s and nothing at all',
+	array( WPCPM_Private_Files::forget_in( 'screenshots', $kept['path'] ), WPCPM_Private_Files::forget_in( 'screenshots', 'screenshots/../' . $kept['path'] ), WPCPM_Private_Files::forget_in( 'screenshots', 'screenshots/1999/' . basename( $kept['path'] ) ), WPCPM_Private_Files::forget_in( '', $kept['path'] ), WPCPM_Private_Files::forget_in( 'screenshots', '' ), WPCPM_Private_Files::read( $kept['path'] ) ),
+	array( false, false, false, false, false, 'an agreement' ) );
+ck( 'it deletes the link and not what it leads to, then the file, and says of a second time that nothing was there',
+	array( WPCPM_Private_Files::forget_in( 'screenshots', $link ), is_link( WPCPM_Private_Files::base() . $link ), WPCPM_Private_Files::forget_in( 'screenshots', $shot['path'] ), WPCPM_Private_Files::forget_in( 'screenshots', $shot['path'] ), WPCPM_Private_Files::files_in( 'screenshots' ), WPCPM_Private_Files::read( $kept['path'] ) ),
+	array( true, false, true, false, array(), 'an agreement' ) );
+// forget(), which the eraser uses for a file of any folder: a link goes itself there too.
+symlink( WPCPM_Private_Files::path( $kept['path'] ), WPCPM_Private_Files::base() . $link );
+ck( 'forget() of a link deletes the link, and what it leads to stays', array( WPCPM_Private_Files::forget( $link ), is_link( WPCPM_Private_Files::base() . $link ), WPCPM_Private_Files::read( $kept['path'] ) ), array( true, false, 'an agreement' ) );
+unlink( WPCPM_Private_Files::base() . 'screenshots/1999' );
+WPCPM_Private_Files::forget( $kept['path'] );
 $ok = WPCPM_Private_Files::store( 'x', 'pdf' );
 ck( 'pdf is accepted', is_wp_error( $ok ), false );
 

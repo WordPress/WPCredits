@@ -328,6 +328,9 @@
 <!-- wp:list-item -->
 <li>For any other request, do what it asks, then press <strong>Mark as handled</strong>. The school is not emailed, so write to it yourself.</li>
 <!-- /wp:list-item -->
+<!-- wp:list-item -->
+<li>A school's import is one row, such as <em>127 students to add</em>. Once every student in it has a mentor, press <strong>Mark all 127 as handled</strong>.</li>
+<!-- /wp:list-item -->
 </ol>
 <!-- /wp:list -->
 
@@ -1719,20 +1722,20 @@
 <p>A student who meets the rule sees the code on their Student Report Card.</p>
 <!-- /wp:paragraph -->
 
-<!-- wp:heading {"level":3,"anchor":"read-syncs-and-health"} -->
-<h3 class="wp-block-heading" id="read-syncs-and-health">Read Syncs and health</h3>
+<!-- wp:heading {"level":3,"anchor":"read-scheduled-tasks-and-health"} -->
+<h3 class="wp-block-heading" id="read-scheduled-tasks-and-health">Read Scheduled tasks and health</h3>
 <!-- /wp:heading -->
 
 <!-- wp:list {"ordered":true} -->
 <ol class="wp-block-list">
 <!-- wp:list-item -->
-<li>On the Administrator Dashboard, choose <strong>Watch</strong> and open <strong>Syncs and health</strong>.</li>
+<li>On the Administrator Dashboard, choose <strong>Watch</strong> and open <strong>Scheduled tasks and health</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>Read <strong>State</strong> and <strong>Last error</strong>. A sync that says <strong>Not used: the site keeps the record</strong> needs nothing.</li>
+<li>Read <strong>State</strong> and <strong>Last error</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
-<li>If you see an error, press <strong>Open</strong> and run the sync again.</li>
+<li>If you see an error, press <strong>Open</strong> and run the check again.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>If emails failed, press <strong>Show the failed emails</strong> and read the reason.</li>
@@ -1742,10 +1745,6 @@
 
 <!-- wp:paragraph -->
 <p>An account under <strong>Locked accounts</strong> opens again by itself the next day.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:paragraph -->
-<p>A notice on the Institutions screen lists schools whose changes wait to be copied. The site tries again by itself. If a school stays there for more than a day, tell the person who maintains the site.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"check-that-agreement-files-are-safe"} -->
@@ -1759,7 +1758,7 @@
 <!-- wp:list {"ordered":true} -->
 <ol class="wp-block-list">
 <!-- wp:list-item -->
-<li>Go to <code>WPCredits Program &gt; Institutions</code>, tab <strong>Sync and storage</strong>.</li>
+<li>Go to <code>WPCredits Program &gt; Institutions</code>, tab <strong>Checks and storage</strong>.</li>
 <!-- /wp:list-item -->
 <!-- wp:list-item -->
 <li>Under <strong>Storage</strong>, press <strong>Run probe</strong>.</li>
@@ -1820,11 +1819,11 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>You decide nothing here. The <strong>Syncs</strong> card lists what the site runs by itself:</p>
+<p>You decide nothing here. The <strong>Scheduled tasks</strong> card lists what the site runs by itself:</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Run</th><th>What it does</th></tr></thead><tbody><tr><td>Students, Mentors</td><td>Nothing. The site does not need them. <strong>Not scheduled</strong> is right</td></tr><tr><td>Institutions</td><td>Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline</td></tr><tr><td>Outcome figures</td><td>Every Monday: counts the three figures on the homepage</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Run</th><th>What it does</th></tr></thead><tbody><tr><td>Institutions check</td><td>Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline</td></tr><tr><td>Outcome figures</td><td>Every Monday: counts the three figures on the homepage</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -1832,7 +1831,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:paragraph -->
-<p>Step by step: <a href="#read-syncs-and-health">Read Syncs and health</a>.</p>
+<p>Step by step: <a href="#read-scheduled-tasks-and-health">Read Scheduled tasks and health</a>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"the-audience-screens"} -->
@@ -1906,7 +1905,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Tab</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Waiting for review</strong></td><td>Lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14</td></tr><tr><td><strong>Pipeline</strong></td><td>Schools at <strong>SPAM</strong>, <strong>Not Moving Forward</strong>, <strong>Revisit Later</strong> or no stage are under <strong>Not counted above</strong></td></tr><tr><td><strong>Accounts</strong></td><td>Creates 25 accounts at a time. Press again for the rest</td></tr><tr><td><strong>Semester reports</strong></td><td>The site drafts 10 reports a night. <strong>Ask the students</strong> emails 25 at a time, and nobody twice in 30 days</td></tr><tr><td><strong>Agreements</strong></td><td><strong>Reinstate</strong> is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first</td></tr><tr><td><strong>Sync and storage</strong></td><td><strong>Run probe</strong> checks that nobody can open an agreement file by its address</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Tab</th><th>Good to know</th></tr></thead><tbody><tr><td><strong>Waiting for review</strong></td><td>Lists the oldest 50. An application or an agreement is overdue after 3 days, a request after 14</td></tr><tr><td><strong>Pipeline</strong></td><td>Schools at <strong>SPAM</strong>, <strong>Not Moving Forward</strong>, <strong>Revisit Later</strong> or no stage are under <strong>Not counted above</strong></td></tr><tr><td><strong>Accounts</strong></td><td>Creates 25 accounts at a time. Press again for the rest</td></tr><tr><td><strong>Semester reports</strong></td><td>The site drafts 10 reports a night. <strong>Ask the students</strong> emails 25 at a time, and nobody twice in 30 days</td></tr><tr><td><strong>Agreements</strong></td><td><strong>Reinstate</strong> is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first</td></tr><tr><td><strong>Checks and storage</strong></td><td><strong>Run probe</strong> checks that nobody can open an agreement file by its address</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -1970,7 +1969,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>Settings are at <code>WPCredits Program &gt; Settings</code>, in seven tabs. The tools keep their own settings on their screens under <code>WPCredits Program &gt; Tools</code>.</p>
+<p>Settings are at <code>WPCredits Program &gt; Settings</code>, in six tabs. The tools keep their own settings on their screens under <code>WPCredits Program &gt; Tools</code>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:list -->
@@ -1993,14 +1992,6 @@
 
 <!-- wp:paragraph -->
 <p>Step by step: <a href="#open-or-close-a-public-form">Open or close a public form</a>, <a href="#choose-who-is-emailed">Choose who is emailed</a>.</p>
-<!-- /wp:paragraph -->
-
-<!-- wp:heading {"level":3,"anchor":"the-connection-tab"} -->
-<h3 class="wp-block-heading" id="the-connection-tab">The Connection tab</h3>
-<!-- /wp:heading -->
-
-<!-- wp:paragraph -->
-<p>This tab connects the site to the old base. It stays until the old base is deleted, and you have nothing to do here.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"the-students-and-mentors-tab"} -->
@@ -2096,7 +2087,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>Keep the boxes under <strong>Institutions' record</strong> and <strong>Students' and mentors' record</strong> ticked. You cannot tick the second one again on this screen.</p>
+<p>Keep the box under <strong>Students' and mentors' record</strong> ticked. You cannot tick it again on this screen.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
@@ -2112,7 +2103,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:paragraph -->
-<p>Every tool is under <code>WPCredits Program &gt; Tools</code>. The <strong>Student Duplicate Finder</strong> is still in the menu, but it is retired. For a student with two records, see <a href="#handle-two-records-for-one-person">Handle two records for one person</a>.</p>
+<p>Every tool is under <code>WPCredits Program &gt; Tools</code>. For a student with two records, see <a href="#handle-two-records-for-one-person">Handle two records for one person</a>.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:heading {"level":3,"anchor":"header-notices"} -->
@@ -2224,7 +2215,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Result</th><th>What it means</th></tr></thead><tbody><tr><td><em>Awaiting promotion</em></td><td>The course shows. Press <strong>Promote</strong></td></tr><tr><td><em>Waiting</em></td><td>The course shows, but <strong>Make mentors from applications</strong> is off in Settings</td></tr><tr><td><em>Made a mentor</em></td><td>Done</td></tr><tr><td><em>Skipped</em></td><td>Already a mentor</td></tr><tr><td><em>Failed</em></td><td>Read the reason beside it</td></tr><tr><td><em>Could not check</em></td><td>The profile's history is too long or did not load</td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Result</th><th>What it means</th></tr></thead><tbody><tr><td><em>Awaiting promotion</em></td><td>The course shows. Press <strong>Promote</strong></td></tr><tr><td><em>Waiting</em></td><td>The course shows, but <strong>Make mentors from applications</strong> is off in Settings</td></tr><tr><td><em>Made a mentor</em></td><td>Done</td></tr><tr><td><em>Skipped</em></td><td>Already a mentor</td></tr><tr><td><em>Failed</em></td><td>Read the reason beside it</td></tr><tr><td><em>Profile not found</em></td><td>WordPress.org has no profile with that username. Check the one on the application</td></tr><tr><td><em>Could not check</em></td><td>The profile's history is too long or did not load</td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->
@@ -2560,7 +2551,7 @@
 <!-- /wp:heading -->
 
 <!-- wp:table -->
-<figure class="wp-block-table"><table><thead><tr><th>Card</th><th>What to know</th></tr></thead><tbody><tr><td>Applications, sponsor agreements, posts and offers</td><td>Lists the 50 oldest</td></tr><tr><td><strong>Requests from institutions</strong></td><td><em>Overdue</em> means older than 14 days</td></tr><tr><td><strong>Students waiting to graduate</strong></td><td><em>Before</em> and a date means the site does not know the exact day</td></tr><tr><td><strong>New interests</strong></td><td>What sponsors wrote in the last 30 days</td></tr><tr><td><strong>Sponsor terms ending</strong></td><td>The next 60 days</td></tr><tr><td><strong>Syncs and health</strong></td><td><a href="#read-syncs-and-health">Read Syncs and health</a></td></tr></tbody></table></figure>
+<figure class="wp-block-table"><table><thead><tr><th>Card</th><th>What to know</th></tr></thead><tbody><tr><td>Applications, sponsor agreements, posts and offers</td><td>Lists the 50 oldest</td></tr><tr><td><strong>Requests from institutions</strong></td><td><em>Overdue</em> means older than 14 days</td></tr><tr><td><strong>Students waiting to graduate</strong></td><td><em>Before</em> and a date means the site does not know the exact day</td></tr><tr><td><strong>New interests</strong></td><td>What sponsors wrote in the last 30 days</td></tr><tr><td><strong>Sponsor terms ending</strong></td><td>The next 60 days</td></tr><tr><td><strong>Scheduled tasks and health</strong></td><td><a href="#read-scheduled-tasks-and-health">Read Scheduled tasks and health</a></td></tr></tbody></table></figure>
 <!-- /wp:table -->
 
 <!-- wp:paragraph -->

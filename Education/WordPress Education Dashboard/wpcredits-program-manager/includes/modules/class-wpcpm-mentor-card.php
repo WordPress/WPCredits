@@ -103,9 +103,6 @@ final class WPCPM_Mentor_Card {
 	/** How many seconds the same words by the same Administrator are one note. */
 	private const NOTE_AGAIN = 60;
 
-	/** The name an erased record keeps. */
-	private const ERASED_NAME = 'Erased';
-
 	/** The most hours a week a mentor can give. */
 	private const HOURS_MAX = 40;
 
@@ -426,7 +423,7 @@ final class WPCPM_Mentor_Card {
 	 * @return string
 	 */
 	private static function note_refused_line( ?array $record ): string {
-		if ( null === $record || ! empty( $record['removed'] ) || self::erased( $record ) || ! class_exists( 'WPCPM_People_Privacy' ) ) {
+		if ( null === $record || ! empty( $record['removed'] ) || WPCPM_Mentor_Records::is_erased( $record ) || ! class_exists( 'WPCPM_People_Privacy' ) ) {
 			return self::erased_line();
 		}
 
@@ -454,7 +451,7 @@ final class WPCPM_Mentor_Card {
 	 * @return bool
 	 */
 	private static function taken( array $record ): bool {
-		if ( self::erased( $record ) ) {
+		if ( WPCPM_Mentor_Records::is_erased( $record ) ) {
 			return true;
 		}
 
@@ -986,17 +983,6 @@ final class WPCPM_Mentor_Card {
 		}
 
 		return array_values( $names );
-	}
-
-	/**
-	 * Whether the record was erased at the mentor's request: the name "Erased" and no address.
-	 *
-	 * @param array $record The mentor record.
-	 * @return bool
-	 */
-	private static function erased( array $record ): bool {
-		return self::ERASED_NAME === ( is_scalar( $record['name'] ) ? trim( (string) $record['name'] ) : '' )
-			&& '' === ( is_scalar( $record['email'] ) ? trim( (string) $record['email'] ) : '' );
 	}
 
 	/**

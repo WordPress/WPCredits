@@ -60,7 +60,7 @@ final class WPCPM_Sponsor_Agreement_Card {
 				'title'      => __( 'Collaboration Agreement', 'wpcredits-program-manager' ),
 				'open'       => $open,
 				'state'      => self::state_line( $summary, $state ),
-				'action'     => self::asks_for_file( $state ) ? array(
+				'action'     => '' !== self::asked_state( $summary, $state ) ? array(
 					'label'   => __( 'Upload', 'wpcredits-program-manager' ),
 					/* translators: read after "Upload" by a screen reader alone. */
 					'context' => __( 'the signed Collaboration Agreement', 'wpcredits-program-manager' ),
@@ -78,7 +78,7 @@ final class WPCPM_Sponsor_Agreement_Card {
 	/**
 	 * Whether the Collaboration Agreement waits on the company, and how, for the Sponsor Dashboard's
 	 * At a glance strip: `returned` or `revoked` while the card asks the company for a file
-	 * (`asks_for_file()`, the states whose row offers Upload), and '' for none on file, one in review,
+	 * (`asked_state()`, the states whose row offers Upload), and '' for none on file, one in review,
 	 * an accepted one and one the program holds. The strip counts through this, so a tile is drawn in
 	 * exactly the states the card's Upload is, from the same summary the card reads.
 	 *
@@ -89,7 +89,26 @@ final class WPCPM_Sponsor_Agreement_Card {
 		$summary = WPCPM_Sponsor_Agreement::summary( $record );
 		$state   = isset( $summary['state'] ) ? (string) $summary['state'] : WPCPM_Sponsor_Agreement::SUMMARY_NONE;
 
-		return self::asks_for_file( $state ) ? $state : '';
+		return self::asked_state( $summary, $state );
+	}
+
+	/**
+	 * What the company is asked to send again: the agreement sent back or out of force (`asks_for_file()`), or a newer
+	 * one sent back while the accepted one stays in force. A newer one the program has not read yet asks for nothing,
+	 * whatever was sent back before it.
+	 *
+	 * @param array  $summary From `WPCPM_Sponsor_Agreement::summary()`.
+	 * @param string $state   Its `SUMMARY_*` state.
+	 * @return string `returned`, `revoked` or ''.
+	 */
+	private static function asked_state( array $summary, $state ) {
+		if ( self::asks_for_file( $state ) ) {
+			return $state;
+		}
+
+		return WPCPM_Sponsor_Agreement::SUMMARY_ACCEPTED === $state && ! empty( $summary['returned_id'] ) && empty( $summary['pending_id'] )
+			? WPCPM_Sponsor_Agreement::SUMMARY_RETURNED
+			: '';
 	}
 
 	/**
@@ -150,7 +169,7 @@ final class WPCPM_Sponsor_Agreement_Card {
 					)
 				);
 				self::render_download( (int) $summary['agreement_id'], __( 'Download the copy we hold', 'wpcredits-program-manager' ) );
-				self::render_upload( $record, __( 'Upload a newer signed agreement to replace it.', 'wpcredits-program-manager' ) );
+				self::render_newer( $record, $summary );
 				break;
 
 			case WPCPM_Sponsor_Agreement::SUMMARY_ON_FILE:
@@ -173,6 +192,42 @@ final class WPCPM_Sponsor_Agreement_Card {
 				self::render_upload( $record, '' );
 				break;
 		}
+	}
+
+	/**
+	 * What stands beside an accepted agreement: a newer one waiting, with Withdraw; a newer one sent back, with its
+	 * note and the form; else the form alone. The upload is refused while one waits, so no form is drawn then.
+	 *
+	 * @param string $record  Sponsor key.
+	 * @param array  $summary From `WPCPM_Sponsor_Agreement::summary()`.
+	 */
+	private static function render_newer( $record, array $summary ) {
+		if ( ! empty( $summary['pending_id'] ) ) {
+			printf(
+				'<p class="wpcpm-agreement__lead">%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: the date the newer document arrived. */
+						__( 'You sent a newer agreement on %s. The program has not read it yet. Until it is accepted, the one above stays in force.', 'wpcredits-program-manager' ),
+						self::post_date( (int) $summary['pending_id'] )
+					)
+				)
+			);
+			self::render_download( (int) $summary['pending_id'], __( 'Download the newer agreement', 'wpcredits-program-manager' ) );
+			self::render_withdraw( (int) $summary['pending_id'] );
+
+			return;
+		}
+
+		if ( ! empty( $summary['returned_id'] ) ) {
+			printf( '<p class="wpcpm-agreement__lead">%s</p>', esc_html__( 'An Administrator read the newer agreement you sent and sent it back, with the note below. The one above stays in force.', 'wpcredits-program-manager' ) );
+			self::render_note( $record, WPCPM_Sponsor_Agreement::STATE_RETURNED );
+			self::render_upload( $record, __( 'Upload the corrected agreement, signed, as a PDF.', 'wpcredits-program-manager' ) );
+
+			return;
+		}
+
+		self::render_upload( $record, __( 'Upload a newer signed agreement to replace it.', 'wpcredits-program-manager' ) );
 	}
 
 	/**
@@ -211,6 +266,16 @@ final class WPCPM_Sponsor_Agreement_Card {
 		$day = isset( $summary['accepted_at'] ) ? (string) $summary['accepted_at'] : '';
 
 		if ( WPCPM_Sponsor_Tiers::is_date( $day ) ) {
+			if ( WPCPM_Sponsor_Agreement::SUMMARY_ACCEPTED === $state && ! empty( $summary['pending_id'] ) ) {
+				/* translators: %s: the day the agreement in force was accepted. */
+				return sprintf( __( 'Accepted on %s. A newer one waits for the program', 'wpcredits-program-manager' ), WPCPM_Sponsor_Tiers::format_day( $day ) );
+			}
+
+			if ( WPCPM_Sponsor_Agreement::SUMMARY_ACCEPTED === $state && ! empty( $summary['returned_id'] ) ) {
+				/* translators: %s: the day the agreement in force was accepted. */
+				return sprintf( __( 'Accepted on %s. A newer one was sent back to you', 'wpcredits-program-manager' ), WPCPM_Sponsor_Tiers::format_day( $day ) );
+			}
+
 			if ( WPCPM_Sponsor_Agreement::SUMMARY_ACCEPTED === $state ) {
 				/* translators: %s: the day the agreement was accepted. */
 				return sprintf( __( 'Accepted on %s', 'wpcredits-program-manager' ), WPCPM_Sponsor_Tiers::format_day( $day ) );

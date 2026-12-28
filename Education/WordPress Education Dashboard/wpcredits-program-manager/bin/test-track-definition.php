@@ -674,18 +674,21 @@ ck( 'the rule reaches no compiled form and no index row',
 	),
 	array( true, true ) );
 
-echo "\n=== The two refusals about the base, once the site keeps the record ===\n";
+echo "\n=== The three refusals about the base and the syncs, once the site keeps the record ===\n";
 
-/** What a definition with no status, and one with a column every write to is refused, are refused with. */
+/** What a definition with no status, one with a column every write to is refused, and one with a reserved column are refused with. */
 $said = static function () use ( $context, $note ) {
 	$no_status           = valid();
 	$no_status['status'] = '';
 	$computed            = valid();
 	only( array( 'Notes' => $note + array( 'airtable_type' => 'formula' ) ) )( $computed );
+	$reserved            = valid();
+	only( array( 'Status' => $note ) )( $reserved );
 
 	return array(
 		array_column( WPCPM_Track_Definition::validate( $no_status, $context ), 'message', 'code' )['status_empty'],
 		array_column( WPCPM_Track_Definition::validate( $computed, $context ), 'message', 'code' )['airtable_type'],
+		array_column( WPCPM_Track_Definition::validate( $reserved, $context ), 'message', 'code' )['column_reserved'],
 	);
 };
 $said_off = $said();
@@ -700,10 +703,14 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 }
 
 ck( 'with the setting off a track with no status and a column a form cannot write are refused in Airtable\'s words',
-	$said_off, array( 'The track needs its Airtable status.', 'A form cannot write this kind of Airtable column.' ) );
+	array_slice( $said_off, 0, 2 ), array( 'The track needs its Airtable status.', 'A form cannot write this kind of Airtable column.' ) );
 ck( 'in site mode the same two are refused with no word of Airtable',
-	$said(),
+	array_slice( $said(), 0, 2 ),
 	array( 'The track needs its status.', 'A form cannot save an answer in this kind of column.' ) );
+ck( 'with the setting off a reserved column is refused as the syncs\' own',
+	$said_off[2], 'This column belongs to the syncs. A question writing it would let a student change it.' );
+ck( 'in site mode a reserved column is refused as data the program keeps itself, with no word of the syncs',
+	$said()[2], 'This column holds data the program keeps itself. A question writing it would let a student change it.' );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

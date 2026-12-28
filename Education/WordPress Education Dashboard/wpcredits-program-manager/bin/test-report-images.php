@@ -109,7 +109,7 @@ function check_admin_referer( $a = -1 ) {
 }
 function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
 function get_current_user_id() { return (int) $GLOBALS['uid']; }
-function get_user_by( $f, $v ) { return new WP_User( (int) $v ); }
+function get_user_by( $f, $v ) { return in_array( (int) $v, $GLOBALS['users_gone'] ?? array(), true ) ? false : new WP_User( (int) $v ); }
 function get_user_meta( $id, $k, $single = false ) { return isset( $GLOBALS['umeta'][ (int) $id ][ $k ] ) ? $GLOBALS['umeta'][ (int) $id ][ $k ] : ''; }
 // Each write is kept in `$GLOBALS['meta_log']` while it is an array, so a check can compare what an upload or a Remove wrote.
 function update_user_meta( $id, $k, $v ) { if ( isset( $GLOBALS['meta_log'] ) && is_array( $GLOBALS['meta_log'] ) ) { $GLOBALS['meta_log'][] = array( (int) $id, $k, $v ); } $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
@@ -123,7 +123,13 @@ function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ] ); return true; }
 function get_transient( $k ) { return isset( $GLOBALS['opts'][ 'T_' . $k ] ) ? $GLOBALS['opts'][ 'T_' . $k ] : false; }
 function set_transient( $k, $v, $e = 0 ) { $GLOBALS['opts'][ 'T_' . $k ] = $v; return true; }
 function delete_transient( $k ) { unset( $GLOBALS['opts'][ 'T_' . $k ] ); return true; }
-function wp_upload_dir() { $d = wpcpm_test_temp_dir() . 'uploads'; if ( ! is_dir( $d ) ) { mkdir( $d ); } return array( 'path' => $d, 'url' => 'https://example.test/uploads', 'error' => false ); }
+function wp_upload_dir( $time = null, $create = true ) { $d = wpcpm_test_temp_dir() . 'uploads'; if ( ! is_dir( $d ) ) { mkdir( $d ); } return array( 'path' => $d, 'url' => 'https://example.test/uploads', 'basedir' => $d, 'baseurl' => 'https://example.test/uploads', 'error' => false ); }
+function wp_mkdir_p( $d ) { return is_dir( $d ) || mkdir( $d, 0777, true ); }
+function wp_is_writable( $d ) { return is_writable( $d ); }
+function wp_create_nonce( $a = -1 ) { return substr( md5( 'nonce' . $a . $GLOBALS['uid'] ), 0, 10 ); }
+function wp_login_url( $to = '' ) { return 'https://example.test/wp-login.php?redirect_to=' . rawurlencode( $to ); }
+function nocache_headers() {}
+function add_query_arg( $args, $url = '' ) { $q = array(); foreach ( (array) $args as $k => $v ) { $q[] = $k . '=' . $v; } return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . implode( '&', $q ); }
 function wp_unique_filename( $dir, $name ) { $i = 0; $try = $name; while ( file_exists( $dir . '/' . $try ) ) { $try = preg_replace( '/(\.[a-z]+)$/', '-' . ( ++$i ) . '$1', $name ); } return $try; }
 // A counter that only climbs, never `count( $GLOBALS['attachments'] )`: real WordPress post IDs
 // auto-increment and are never handed out twice, even after the row they named is deleted. A
@@ -134,7 +140,8 @@ function wp_insert_attachment( array $a, $file, $parent = 0, $wp_error = false )
 function wp_generate_attachment_metadata( $id, $file ) { return array( 'file' => basename( $file ) ); }
 function wp_update_attachment_metadata( $id, $data ) { return true; }
 function wp_delete_attachment( $id, $force = false ) { if ( ! empty( $GLOBALS['delete_fails'] ) ) { return false; } $GLOBALS['deleted'][] = (int) $id; unset( $GLOBALS['attachments'][ (int) $id ] ); return true; }
-function wp_delete_file( $p ) { if ( file_exists( $p ) ) { unlink( $p ); } }
+// `delete_fails`: the disk lets go of nothing of the private store.
+function wp_delete_file( $p ) { if ( ! empty( $GLOBALS['delete_fails'] ) && false !== strpos( $p, '.wpcpm-private' ) ) { return; } if ( file_exists( $p ) ) { unlink( $p ); } }
 function wp_get_attachment_url( $id ) { return isset( $GLOBALS['attachments'][ $id ] ) ? 'https://example.test/uploads/' . basename( $GLOBALS['attachments'][ $id ]['file'] ) : false; }
 function wp_get_attachment_image_url( $id, $size = 'medium' ) { return wp_get_attachment_url( $id ); }
 function wp_parse_url( $u, $c = -1 ) { return -1 === $c ? parse_url( (string) $u ) : parse_url( (string) $u, $c ); }
@@ -145,11 +152,14 @@ function wp_die( $m, $t = '', $a = array() ) { throw new WPCPM_Test_Redirect( 'd
 class WPCPM_Test_Editor {
 	private $path;
 	public function __construct( $path ) { $this->path = $path; }
-	public function save( $dest, $mime = null ) { copy( $this->path, $dest ); $s = getimagesize( $dest ); return array( 'path' => $dest, 'file' => basename( $dest ), 'width' => $s[0], 'height' => $s[1], 'mime-type' => $s['mime'] ); }
+	private $width = 0;
+	public function resize( $w, $h, $crop = false ) { if ( ! empty( $GLOBALS['resize_fails'] ) ) { return new WP_Error( 'image_resize_error', 'No.' ); } $this->width = (int) $w; return true; }
+	public function save( $dest, $mime = null ) { if ( $this->width > 0 ) { $s = getimagesize( $this->path ); imagepng( imagescale( imagecreatefrompng( $this->path ), $this->width ), $dest ); } else { copy( $this->path, $dest ); } $s = getimagesize( $dest ); return array( 'path' => $dest, 'file' => basename( $dest ), 'width' => $s[0], 'height' => $s[1], 'mime-type' => $s['mime'] ); }
 }
 function wp_get_image_editor( $path ) { return new WPCPM_Test_Editor( $path ); }
 
 class WPCPM_Settings {
+	const OPT_NAME = 'wpcpm_settings';
 	public static function get() { return $GLOBALS['settings']; }
 	public static function get_value( $k, $d = null ) { return isset( $GLOBALS['settings'][ $k ] ) ? $GLOBALS['settings'][ $k ] : $d; }
 }
@@ -222,7 +232,7 @@ class WPCPM_Mentors_Sync {
 	public static function wporg_username( $v ) { return ''; }
 }
 class WPCPM_Contribution_Teams {
-	public static function options() { return array( 'recTeam0000000001' => 'Design' ); }
+	public static function options() { return array( 'recTEAM0000000001' => 'Design' ) + ( empty( $GLOBALS['with_team'] ) ? array() : array( 'recTEAM0000000002' => 'Accessibility' ) ); }
 	public static function label_icon( $name ) { return ''; }
 }
 class WPCPM_Mentors_Dashboard {
@@ -235,10 +245,12 @@ require_once __DIR__ . '/stubs/temp-dir.php';
 require_once __DIR__ . '/stubs/compiled-seeds.php';
 require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
 require_once __DIR__ . '/../includes/class-wpcpm-flash.php';
+require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
 require_once __DIR__ . '/../includes/class-wpcpm-program.php';
 require_once __DIR__ . '/../includes/class-wpcpm-field-value.php';
 require_once __DIR__ . '/../includes/class-wpcpm-image-upload.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-student-activity.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-report-pictures.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php';
 
 // The program map and the Designer Track's form are the compiled tracks' (bin/stubs/compiled-seeds.php).
@@ -1428,6 +1440,10 @@ function update_meta_cache( $type, $ids ) {}
 function _prime_post_caches( $ids, $terms = true, $meta = true ) {}
 function wp_cache_get_last_changed( $group ) { return '0.1'; }
 function wp_cache_supports( $feature ) { return false; }
+// The request's copy of an option: a mode another request turned off shows once the copy is let go.
+function wp_cache_delete( $key, $group = '' ) { if ( WPCPM_Settings::OPT_NAME === $key && isset( $GLOBALS['settings_now'] ) ) { $GLOBALS['settings'] = $GLOBALS['settings_now'] + $GLOBALS['settings']; } return true; }
+function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { return false; }
+function wp_cache_set( $key, $value, $group = '', $expire = 0 ) { return true; }
 function wp_cache_flush_runtime() { return false; }
 function add_option( $k, $v = '', $d = '', $a = 'yes' ) { if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; } $GLOBALS['opts'][ $k ] = $v; return true; }
 function wp_insert_post( $postarr, $wp_error = false ) {
@@ -1489,10 +1505,57 @@ function sanitize_html_class( $class ) { return preg_replace( '/[^A-Za-z0-9_-]/'
 function get_attached_file( $id ) { return isset( $GLOBALS['attachments'][ (int) $id ] ) ? (string) $GLOBALS['attachments'][ (int) $id ]['file'] : false; }
 
 require_once __DIR__ . '/stubs/options-lock-wpdb.php';
-if ( ! isset( $GLOBALS['wpdb'] ) ) {
-	$GLOBALS['wpdb'] = new WPCPM_Test_Options_Wpdb();
+/**
+ * The lock's wpdb, and the one question the screenshots ask the database: the stored `files` of every enrollment that
+ * hold a text. `$files_fail` makes it fail, as a lost connection does.
+ */
+class Img_Wpdb extends WPCPM_Test_Options_Wpdb {
+	public $postmeta   = 'wp_postmeta';
+	public $files_fail = false;
+	/** @var bool Whether the rows counted do not come back, as a drop-in that answers badly can leave it. */
+	public $files_short = false;
+	/** @var callable|null Another request, played once right after the next answer. */
+	public $after_files = null;
+	private $column     = array();
+
+	/** @var callable|null Another request, played once in the moment before the next lock is taken. */
+	public $before_lock = null;
+	public function esc_like( $text ) { return addcslashes( $text, '_%\\' ); }
+	public function query( $sql ) {
+		if ( 1 !== preg_match( "/^SELECT meta_value FROM wp_postmeta WHERE meta_key = '([a-z_]+)' AND LOWER\( meta_value \) LIKE '%([a-z]+\/)%'$/", (string) $sql, $m ) ) {
+			if ( null !== $this->before_lock && 0 === strpos( (string) $sql, 'INSERT IGNORE' ) ) {
+				$run               = $this->before_lock;
+				$this->before_lock = null;
+				$run();
+			}
+			return parent::query( $sql );
+		}
+		if ( $this->files_fail ) {
+			return false;
+		}
+		$this->column = array();
+		foreach ( $GLOBALS['pmeta'] as $meta ) {
+			foreach ( $meta[ $m[1] ] ?? array() as $value ) {
+				if ( false !== stripos( serialize( $value ), $m[2] ) ) {
+					$this->column[] = serialize( $value );
+				}
+			}
+		}
+		$count = count( $this->column );
+		if ( $this->files_short ) {
+			$this->column = array();
+		}
+		if ( null !== $this->after_files ) {
+			$run               = $this->after_files;
+			$this->after_files = null;
+			$run();
+		}
+		return $count;
+	}
+	public function get_col( $sql = null ) { return $this->column; }
 }
-foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-secret.php', 'includes/class-wpcpm-dashboard-card.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-institution-audit.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-certificate-codes.php' ) as $img_file ) {
+$GLOBALS['wpdb'] = new Img_Wpdb();
+foreach ( array( 'includes/class-wpcpm-lock.php', 'includes/class-wpcpm-secret.php', 'includes/class-wpcpm-private-files.php', 'includes/class-wpcpm-dashboard-card.php', 'includes/modules/class-wpcpm-people-keys.php', 'includes/modules/class-wpcpm-enrollment-states.php', 'includes/modules/class-wpcpm-enrollments.php', 'includes/modules/class-wpcpm-mentor-records.php', 'includes/modules/class-wpcpm-institution-audit.php', 'includes/modules/class-wpcpm-people-fill.php', 'includes/modules/class-wpcpm-people.php', 'includes/modules/class-wpcpm-people-files.php', 'includes/modules/class-wpcpm-certificate-codes.php' ) as $img_file ) {
 	require_once __DIR__ . '/../' . $img_file;
 }
 
@@ -1532,6 +1595,23 @@ function img_attachment( $id, $author, $file ) {
 /** One stored screenshot entry, as the fill keeps one in an enrollment's `files`. */
 function img_entry( $id, $name, $airtable = '' ) {
 	return array( 'airtable' => $airtable, 'attachment' => (int) $id, 'name' => $name );
+}
+
+/** The files the private store holds, by their path in it, in order: what is on the disk, whatever a record says. */
+function img_stored() {
+	$found = array();
+	foreach ( array_merge( glob( WPCPM_Private_Files::base() . '2*/*' ), glob( WPCPM_Private_Files::base() . '*/2*/*' ) ) as $file ) {
+		$found[] = substr( $file, strlen( WPCPM_Private_Files::base() ) );
+	}
+	sort( $found );
+	return $found;
+}
+
+/** The two paths of a private picture's entry, in order, as `img_stored()` lists them. */
+function img_paths( $entry ) {
+	$paths = WPCPM_Report_Pictures::paths_of( $entry );
+	sort( $paths );
+	return $paths;
 }
 
 /** An enrollment's `files`, as the store reads them. */
@@ -1680,13 +1760,21 @@ $GLOBALS['meta_log'] = array();
 $img_went       = img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
 $img_meta       = $GLOBALS['meta_log'];
 unset( $GLOBALS['meta_log'] );
-$img_up         = (int) $GLOBALS['next_id'] - 1;
-$img_up_name    = isset( $GLOBALS['attachments'][ $img_up ] ) ? basename( $GLOBALS['attachments'][ $img_up ]['file'] ) : '';
 $img_files      = img_files_of( $PA_POST );
+$img_up         = $img_files[ $COL_STYLE ][0] ?? array();
+$img_up_name    = $img_up['name'] ?? 'no name';
 $img_new_rows   = array_slice( img_rows( $PA_KEY ), $img_rows );
-ck( 'the save lands on report-saved; the picture is stored private, the student its author, and is the column\'s entry in the drawn enrollment\'s files, the other column as it was',
-	array( $img_went, $GLOBALS['attachments'][ $img_up ]['post_status'] ?? '', $GLOBALS['attachments'][ $img_up ]['post_author'] ?? 0, $img_files ),
-	array( 'report-saved', 'private', $PA, array( $COL_LOCAL => array( img_entry( 502, 'drawn-local-shot.png' ) ), $COL_STYLE => array( img_entry( $img_up, $img_up_name ) ) ) ) );
+ck( 'the save lands on report-saved; the picture is the column\'s one entry in the drawn enrollment\'s files, the other column as it was; the Media Library gets nothing',
+	array( $img_went, array_keys( $img_files ), $img_files[ $COL_LOCAL ], count( $img_files[ $COL_STYLE ] ), array_keys( $GLOBALS['attachments'] ) ),
+	array( 'report-saved', array( $COL_LOCAL, $COL_STYLE ), array( img_entry( 502, 'drawn-local-shot.png' ) ), 1, array( 501, 502, 504 ) ) );
+ck( 'the entry names the picture and its small copy in the private store, its type and a name made of the question; the store holds those two files and no other',
+	array( array_keys( $img_up ), $img_up['airtable'], $img_up['type'], 0 === strpos( $img_up_name, 'Practical' ) || false !== strpos( $img_up_name, 'screenshot' ), array_keys( $img_up['small'] ), img_stored() === img_paths( $img_up ), count( img_stored() ) ),
+	array( array( 'airtable', 'path', 'sha256', 'size', 'type', 'name', 'small' ), '', 'image/png', true, array( 'path', 'sha256', 'size' ), true, 2 ) );
+$img_whole = getimagesizefromstring( (string) WPCPM_Private_Files::read( $img_up['path'] ) );
+$img_small = getimagesizefromstring( (string) WPCPM_Private_Files::read( $img_up['small']['path'] ) );
+ck( 'read back, the picture is 900 by 600 and its copy 600 by 400; on the disk neither is a picture',
+	array( array_slice( (array) $img_whole, 0, 2 ), array_slice( (array) $img_small, 0, 2 ), @getimagesize( WPCPM_Private_Files::path( $img_up['path'] ) ), @getimagesize( WPCPM_Private_Files::path( $img_up['small']['path'] ) ) ),
+	array( array( 900, 600 ), array( 600, 400 ), false, false ) );
 ck( 'the account\'s map is byte for byte as before and never written; the earlier enrollment is byte for byte as before; Airtable is asked nothing; nothing is deleted',
 	array( serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) ) === $img_map_before, in_array( WPCPM_Student_Report_Form::META_IMAGES, array_column( $img_meta, 1 ), true ), img_post_bytes( $PA_OLD_POST ) === $img_old_before, $GLOBALS['patched'], $GLOBALS['deleted'] ),
 	array( true, false, true, array(), array() ) );
@@ -1696,8 +1784,17 @@ ck( 'one history row, enrollment_changed on the student\'s ground, naming the fi
 ck( 'the save is the student\'s activity, as a report save is',
 	array( isset( $GLOBALS['umeta'][ $PA ]['wpcpm_last_report_save'] ), isset( $GLOBALS['umeta'][ $PA ][ WPCPM_Student_Activity::META_EDITED ] ) ),
 	array( true, true ) );
-ck( 'the card draws the new picture from the enrollment',
-	false !== strpos( img_control( img_card( $PA, $PA ), $COL_STYLE ), 'src="https://example.test/uploads/' . $img_up_name . '"' ), true );
+$img_drawn = img_control( img_card( $PA, $PA ), $COL_STYLE );
+ck( 'the card draws the new picture through its handler, the small copy as the thumbnail and the whole one as the link, with Replace and Remove; its path is nowhere on the card',
+	array(
+		false !== strpos( $img_drawn, 'src="' . esc_url( WPCPM_Report_Pictures::address( $PA_KEY, key_of( $COL_STYLE ), true ) ) . '"' ),
+		false !== strpos( $img_drawn, 'href="' . esc_url( WPCPM_Report_Pictures::address( $PA_KEY, key_of( $COL_STYLE ) ) ) . '"' ),
+		false !== strpos( $img_drawn, 'Replace it by choosing a new file.' ),
+		false !== strpos( $img_drawn, '>Remove</button>' ),
+		false !== strpos( img_card( $PA, $PA ), basename( $img_up['path'] ) ),
+		false !== strpos( img_card( $PA, $PA ), '/uploads/20' ),
+	),
+	array( true, true, true, true, false, false ) );
 
 echo "\n=== Remove takes the picture off the drawn enrollment only (People R2) ===\n";
 
@@ -1708,7 +1805,7 @@ $img_went       = img_post( 'handle_image_remove', $PA, array( 'field' => key_of
 $img_new_rows   = array_slice( img_rows( $PA_KEY ), $img_rows );
 ck( 'Remove on the card: report-image-removed, 502 off the drawn enrollment and deleted, 501 and the earlier enrollment untouched, Airtable asked nothing',
 	array( $img_went, img_files_of( $PA_POST ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][501] ), img_post_bytes( $PA_OLD_POST ) === $img_old_before, img_post_bytes( $PB_POST ) === $img_pb_before, $GLOBALS['patched'] ),
-	array( 'report-image-removed', array( $COL_STYLE => array( img_entry( $img_up, $img_up_name ) ) ), array( 502 ), true, true, true, array() ) );
+	array( 'report-image-removed', array( $COL_STYLE => array( $img_up ) ), array( 502 ), true, true, true, array() ) );
 ck( 'one history row on the student\'s ground; the account\'s map not written',
 	array( count( $img_new_rows ), $img_new_rows[0]['ground'] ?? '', serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) ) === $img_map_before ),
 	array( 1, 'student', true ) );
@@ -1723,30 +1820,38 @@ echo "\n=== A picture something else still names is never deleted (People R2) ==
 // The fill copied the account's own screenshot into the enrollment: the account's map names it, for the way back.
 img_attachment( 503, $PA, 'account-copy-shot.png' );
 update_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, array( $COL_LOCAL => 503 ) );
-WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 503, 'account-copy-shot.png' ) ), $COL_STYLE => array( img_entry( $img_up, $img_up_name ) ) ) ), 0, 'system' );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 503, 'account-copy-shot.png' ) ), $COL_STYLE => array( $img_up ) ) ), 0, 'system' );
 $img_map_before = serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) );
 ck( 'an image the account\'s map also names: Remove drops it from the files and keeps the attachment and the map',
 	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_LOCAL ) ) ), array_keys( img_files_of( $PA_POST ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][503] ), serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) ) === $img_map_before ),
 	array( 'report-image-removed', array( $COL_STYLE ), array(), true, true ) );
 
 // The earlier enrollment's picture, named by the drawn one too.
-WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 501, 'older-local-shot.png', 'attOLDERLOCAL0001' ) ), $COL_STYLE => array( img_entry( $img_up, $img_up_name ) ) ) ), 0, 'system' );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 501, 'older-local-shot.png', 'attOLDERLOCAL0001' ) ), $COL_STYLE => array( $img_up ) ) ), 0, 'system' );
 $img_old_before = img_post_bytes( $PA_OLD_POST );
 ck( 'an image another enrollment of the account names: Remove drops it from the drawn one and keeps the attachment and the other enrollment',
 	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_LOCAL ) ) ), array_keys( img_files_of( $PA_POST ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][501] ), img_post_bytes( $PA_OLD_POST ) === $img_old_before ),
 	array( 'report-image-removed', array( $COL_STYLE ), array(), true, true ) );
 
 // Replace: the picture of each column replaced; the one nothing names any more is deleted once the patch is taken.
-WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 501, 'older-local-shot.png', 'attOLDERLOCAL0001' ) ), $COL_STYLE => array( img_entry( $img_up, $img_up_name ) ) ) ), 0, 'system' );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 501, 'older-local-shot.png', 'attOLDERLOCAL0001' ) ), $COL_STYLE => array( $img_up ) ) ), 0, 'system' );
 $img_went  = img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 900, 600 ), $COL_STYLE => png( 900, 600 ) ) );
 $img_files = img_files_of( $PA_POST );
 ck( 'Replace of two columns: each column holds the new picture alone; the one only this enrollment named is deleted, the earlier enrollment\'s is kept',
 	array( $img_went, array_keys( $img_files ), count( $img_files[ $COL_LOCAL ] ), count( $img_files[ $COL_STYLE ] ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][501] ), img_post_bytes( $PA_OLD_POST ) === $img_old_before ),
-	array( 'report-saved', array( $COL_LOCAL, $COL_STYLE ), 1, 1, array( $img_up ), true, true ) );
-$img_up = (int) $img_files[ $COL_STYLE ][0]['attachment'];
+	array( 'report-saved', array( $COL_LOCAL, $COL_STYLE ), 1, 1, array(), true, true ) );
+$img_both = array_merge( img_paths( $img_files[ $COL_LOCAL ][0] ), img_paths( $img_files[ $COL_STYLE ][0] ) );
+sort( $img_both );
+ck( 'and the store holds the two new pictures with their copies: the replaced one is gone from it, both its files', array( img_stored() === $img_both, array_intersect( img_paths( $img_up ), img_stored() ) ), array( true, array() ) );
+
+// A picture from before, in the Media Library, that the account's map names for the way back.
+$img_up = 505;
+img_attachment( $img_up, $PA, 'map-style-shot.png' );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => $img_files[ $COL_LOCAL ], $COL_STYLE => array( img_entry( $img_up, 'map-style-shot.png' ) ) ) ), 0, 'system' );
+WPCPM_Report_Pictures::forget_unnamed( WPCPM_Report_Pictures::paths_of( $img_files[ $COL_STYLE ][0] ) );
 update_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, array( $COL_STYLE => $img_up ) );
 ck( 'Replace of a picture the account\'s map names: the new one is the column\'s, the old one kept',
-	array( img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][ $img_up ] ), (int) img_files_of( $PA_POST )[ $COL_STYLE ][0]['attachment'] !== $img_up ),
+	array( img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][ $img_up ] ), WPCPM_Report_Pictures::is_held( img_files_of( $PA_POST )[ $COL_STYLE ][0] ) ),
 	array( 'report-saved', array(), true, true ) );
 update_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, array() );
 $img_map_before = serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) );
@@ -1757,15 +1862,15 @@ $img_lock      = WPCPM_Enrollments::lock_name( $PA );
 $img_token     = WPCPM_Lock::take( $img_lock, 30 );
 $img_before    = img_post_bytes( $PA_POST );
 $img_held      = array_keys( $GLOBALS['attachments'] );
+$img_store     = img_stored();
 $img_rows      = count( img_rows( $PA_KEY ) );
 $img_went      = img_post( 'handle_save', $PA, array( 'report' => array( key_of( $COL_TOOL ) => 'DevKinsta' ) ), array( $COL_STYLE => png( 900, 600 ) ) );
-$img_stored    = (int) max( $GLOBALS['next_id'] - 1, 0 );
-ck( 'the person\'s lock held, an upload: report-site-refused; the enrollment byte for byte; no row; the picture just stored is deleted, since nothing names it; every other attachment kept',
-	array( $img_went, img_post_bytes( $PA_POST ) === $img_before, count( img_rows( $PA_KEY ) ) - $img_rows, $GLOBALS['deleted'], array_keys( $GLOBALS['attachments'] ) === $img_held ),
-	array( 'report-site-refused', true, 0, array( $img_stored ), true ) );
-$img_style = (int) img_files_of( $PA_POST )[ $COL_STYLE ][0]['attachment'];
+ck( 'the person\'s lock held, an upload: report-site-refused; the enrollment byte for byte; no row; the picture just stored is deleted, since nothing names it; every other picture kept, in the store and in the Media Library',
+	array( $img_went, img_post_bytes( $PA_POST ) === $img_before, count( img_rows( $PA_KEY ) ) - $img_rows, $GLOBALS['deleted'], array_keys( $GLOBALS['attachments'] ) === $img_held, img_stored() === $img_store ),
+	array( 'report-site-refused', true, 0, array(), true, true ) );
+$img_style = img_files_of( $PA_POST )[ $COL_STYLE ][0];
 ck( 'the person\'s lock held, a Remove: report-image-kept; the enrollment byte for byte; nothing deleted',
-	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_STYLE ) ) ), img_post_bytes( $PA_POST ) === $img_before, $GLOBALS['deleted'], isset( $GLOBALS['attachments'][ $img_style ] ) ),
+	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_STYLE ) ) ), img_post_bytes( $PA_POST ) === $img_before, $GLOBALS['deleted'], WPCPM_Report_Pictures::is_held( $img_style ) ),
 	array( 'report-image-kept', true, array(), true ) );
 WPCPM_Lock::release( $img_lock, $img_token );
 
@@ -1773,13 +1878,14 @@ echo "\n=== An Administrator on the student's card (People R2) ===\n";
 
 $img_rows = count( img_rows( $PA_KEY ) );
 ck( 'an Administrator\'s Remove: the row on the manager\'s ground, the Administrator its actor',
-	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_STYLE ) ), array(), $ADMIN ), array_column( array_slice( img_rows( $PA_KEY ), $img_rows ), 'ground' ), array_column( array_slice( img_rows( $PA_KEY ), $img_rows ), 'actor' ), $GLOBALS['deleted'] ),
-	array( 'report-image-removed', array( 'manager' ), array( $ADMIN ), array( $img_style ) ) );
+	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_STYLE ) ), array(), $ADMIN ), array_column( array_slice( img_rows( $PA_KEY ), $img_rows ), 'ground' ), array_column( array_slice( img_rows( $PA_KEY ), $img_rows ), 'actor' ), $GLOBALS['deleted'], array_intersect( img_paths( $img_style ), img_stored() ) ),
+	array( 'report-image-removed', array( 'manager' ), array( $ADMIN ), array(), array() ) );
 ck( 'and the account\'s map was never written in site mode', serialize( get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ) ) === $img_map_before, true );
 
 echo "\n=== Frozen, an upload and a Remove each say what is true of them (People R2) ===\n";
 
 $img_typed = array( key_of( $COL_TOOL ) => 'MAAMP' );
+$img_style = 506;
 WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( img_entry( $img_style, 'style.png' ) ) ) ), 0, 'system' );
 $GLOBALS['attachments'][ $img_style ] = array( 'post_title' => 'A screenshot', 'post_status' => 'private', 'post_author' => $PA, 'file' => wp_upload_dir()['path'] . '/style.png' );
 $GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416300, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
@@ -1955,9 +2061,9 @@ function img_unfrozen_card( $site ) {
 	return $html;
 }
 
-ck( 'with no freeze, the card drawn in site mode and with the setting off is byte for byte the drawing taken before the card knew the freeze',
-	array( sha1( img_unfrozen_card( true ) ), sha1( img_unfrozen_card( false ) ) ),
-	array( 'b0979f652cda2bc2851dc5f09c68ecdf800e21c8', 'd8801d61976df4bd18ace25823c08bbeb4bcd90c' ) );
+ck( 'with no freeze, the card drawn in site mode and with the setting off is byte for byte the drawing taken before the card knew the freeze, but for what the form says it showed',
+	array( sha1( preg_replace( '/<input type="hidden" name="wpcpm_drawn" value="[0-9a-f: ]+" \/>/', '', img_unfrozen_card( true ), 1 ) ), sha1( img_unfrozen_card( false ) ) ),
+	array( 'f5547a6927fe68b3f35ec4b47a6a38b5c2353303', '181541969b7580cc51f6dedb20d568996e61328c' ) );
 
 
 echo "\n=== The card deletes only a picture it stored itself and nothing else names (People R2) ===\n";
@@ -2031,7 +2137,7 @@ img_attachment( 9107, $PA, 'replaced-copy.png' );
 WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_LOCAL => array( img_entry( 9107, 'replaced-copy.png', 'attREPLACEDFILE01' ) ) ) ), 0, 'system' );
 $GLOBALS['ceiling'] = array();
 ck( 'a Replace of a copy of an Airtable file: the new picture is the column\'s, the copy kept',
-	array( img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 900, 600 ) ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][9107] ), (int) img_files_of( $PA_POST )[ $COL_LOCAL ][0]['attachment'] !== 9107 ),
+	array( img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 900, 600 ) ) ), $GLOBALS['deleted'], isset( $GLOBALS['attachments'][9107] ), WPCPM_Report_Pictures::is_held( img_files_of( $PA_POST )[ $COL_LOCAL ][0] ) ),
 	array( 'report-saved', array(), true, true ) );
 $GLOBALS['ceiling'] = array();
 
@@ -2054,12 +2160,12 @@ $GLOBALS['ceiling'] = array();
 $img_went  = img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 900, 600 ) ) );
 $img_local = img_files_of( $PA_POST )[ $COL_LOCAL ];
 ck( 'a Replace keeps the column\'s stored private file first and the new picture after it, and deletes the picture it replaced',
-	array( $img_went, count( $img_local ), $img_local[0], (int) $img_local[1]['attachment'] === (int) $GLOBALS['next_id'] - 1, $GLOBALS['deleted'] ),
+	array( $img_went, count( $img_local ), $img_local[0], WPCPM_Report_Pictures::is_held( $img_local[1] ), $GLOBALS['deleted'] ),
 	array( 'report-saved', 2, $img_path_entry, true, array( 9201 ) ) );
-$img_new = (int) $img_local[1]['attachment'];
+$img_new = $img_local[1];
 ck( 'a Remove keeps it too, and takes the picture off',
-	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_LOCAL ) ) ), img_files_of( $PA_POST )[ $COL_LOCAL ] ?? null, $GLOBALS['deleted'] ),
-	array( 'report-image-removed', array( $img_path_entry ), array( $img_new ) ) );
+	array( img_post( 'handle_image_remove', $PA, array( 'field' => key_of( $COL_LOCAL ) ) ), img_files_of( $PA_POST )[ $COL_LOCAL ] ?? null, $GLOBALS['deleted'], array_intersect( img_paths( $img_new ), img_stored() ) ),
+	array( 'report-image-removed', array( $img_path_entry ), array(), array() ) );
 
 // A Remove takes every picture of the column off.
 img_attachment( 9211, $PA, 'first-of-two.png' );
@@ -2092,11 +2198,10 @@ ck( 'in site mode a picture that cannot be used, alone in the save, answers the 
 
 $img_rows = count( img_rows( $PA_KEY ) );
 $img_went = img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ), $ADMIN );
-$img_up   = (int) $GLOBALS['next_id'] - 1;
 $img_new_rows = array_slice( img_rows( $PA_KEY ), $img_rows );
-ck( 'in site mode an Administrator\'s upload on the student\'s card: stored private with the student its author, the row on the manager\'s ground with the Administrator its actor, and neither account\'s map written',
-	array( $img_went, $GLOBALS['attachments'][ $img_up ]['post_author'] ?? 0, $GLOBALS['attachments'][ $img_up ]['post_status'] ?? '', array_column( $img_new_rows, 'ground' ), array_column( $img_new_rows, 'actor' ), get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ), get_user_meta( $ADMIN, WPCPM_Student_Report_Form::META_IMAGES, true ) ),
-	array( 'report-saved', $PA, 'private', array( 'manager' ), array( $ADMIN ), '', '' ) );
+ck( 'in site mode an Administrator\'s upload on the student\'s card: in the private store, the row on the manager\'s ground with the Administrator its actor, and neither account\'s map written',
+	array( $img_went, WPCPM_Report_Pictures::is_held( img_files_of( $PA_POST )[ $COL_STYLE ][0] ), array_column( $img_new_rows, 'ground' ), array_column( $img_new_rows, 'actor' ), get_user_meta( $PA, WPCPM_Student_Report_Form::META_IMAGES, true ), get_user_meta( $ADMIN, WPCPM_Student_Report_Form::META_IMAGES, true ) ),
+	array( 'report-saved', true, array( 'manager' ), array( $ADMIN ), '', '' ) );
 
 img_on_site( false );
 $GLOBALS['record'] = 'recDESIGNER000001';
@@ -2178,14 +2283,479 @@ $img_went       = img_post( 'handle_image_remove', $PE, array( 'field' => key_of
 $img_deleted    = $GLOBALS['deleted'];
 $_GET           = array( 'wpcpm_enrollment' => $PE_OLD );
 $img_up_went    = img_post( 'handle_save', $PE, array( 'wpcpm_enrollment' => $PE_OLD ), array( $COL_STYLE => png( 900, 600 ) ) );
-$img_up         = (int) $GLOBALS['next_id'] - 1;
 $_GET           = array();
 ck( 'Remove and an upload, the earlier key asked: each acts on the current enrollment, and the earlier two are byte for byte as they were, 612 kept',
-	array( $img_went, $img_deleted, array_keys( img_files_of( $PE_CUR_POST ) ), (int) ( img_files_of( $PE_CUR_POST )[ $COL_STYLE ][0]['attachment'] ?? 0 ) === $img_up, $img_up_went, img_post_bytes( $PE_OLD_POST ) === $img_old_before, img_post_bytes( $PE_GRD_POST ) === $img_grd_before, isset( $GLOBALS['attachments'][612] ) ),
+	array( $img_went, $img_deleted, array_keys( img_files_of( $PE_CUR_POST ) ), WPCPM_Report_Pictures::is_held( img_files_of( $PE_CUR_POST )[ $COL_STYLE ][0] ?? null ), $img_up_went, img_post_bytes( $PE_OLD_POST ) === $img_old_before, img_post_bytes( $PE_GRD_POST ) === $img_grd_before, isset( $GLOBALS['attachments'][612] ) ),
 	array( 'report-image-removed', array( 611 ), array( $COL_STYLE ), true, 'report-saved', true, true, true ) );
 img_on_site( false );
 wpcpm_seed_compiled_options( $GLOBALS['opts'] );
 WPCPM_Tracks::flush();
+
+echo "\n=== A private screenshot is handed to whoever reads it in the student's report, and to nobody else ===\n";
+
+// The handler ends the process once it has sent a picture. Below it is only ever asked for what it must refuse, so a
+// run that ends before the last line has handed one over: that is a failure, not a pass.
+$GLOBALS['pic_finished'] = false;
+register_shutdown_function(
+	static function () {
+		if ( ! $GLOBALS['pic_finished'] ) {
+			echo "\nFAIL the run ended early: the handler sent a picture it should have refused\n";
+			exit( 1 );
+		}
+	}
+);
+
+img_on_site( true );
+$GLOBALS['ceiling'] = array();
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array() ), 0, 'system' );
+img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+$pic = img_files_of( $PA_POST )[ $COL_STYLE ][0];
+
+/**
+ * What one account is answered for a picture, on a new request: the picture's size in pixels, or the refusal's code.
+ *
+ * @param int    $as    The account, 0 for nobody.
+ * @param string $key   The enrollment's key.
+ * @param string $field The question's form key.
+ * @param bool   $small The small copy.
+ * @return string
+ */
+function pic_answer( $as, $key, $field, $small = false ) {
+	img_new_request();
+	$GLOBALS['uid'] = $as;
+	$answer         = WPCPM_Report_Pictures::answer( $key, $field, $small );
+	if ( is_wp_error( $answer ) ) {
+		return $answer->get_error_code();
+	}
+	$size = getimagesizefromstring( $answer['bytes'] );
+	return $answer['type'] . ' ' . $size[0] . 'x' . $size[1];
+}
+
+$pic_field = key_of( $COL_STYLE );
+ck( 'its student gets the whole picture and the small copy, and so does an Administrator',
+	array( pic_answer( $PA, $PA_KEY, $pic_field ), pic_answer( $PA, $PA_KEY, $pic_field, true ), pic_answer( $ADMIN, $PA_KEY, $pic_field ), pic_answer( $ADMIN, $PA_KEY, $pic_field, true ) ),
+	array( 'image/png 900x600', 'image/png 600x400', 'image/png 900x600', 'image/png 600x400' ) );
+
+// The enrollment's own mentor and a member of its institution, whom the report's route draws the picture for.
+WPCPM_Mentor_Records::insert( array( 'key' => 'mntPICTURES000001', 'user_id' => 72, 'state' => 'active', 'name' => 'Mentor One', 'email' => 'mentor.one@example.org' ) );
+WPCPM_Mentor_Records::insert( array( 'key' => 'mntPICTURES000002', 'user_id' => 73, 'state' => 'active', 'name' => 'Mentor Two', 'email' => 'mentor.two@example.org' ) );
+WPCPM_Enrollments::patch( $PA_POST, array( 'mentor' => 'mntPICTURES000001', 'institution' => 'recPICTURESCHOOL1' ), 0, 'system' );
+/** The school's side as the report asks it: whose member an account is, and the claim, which counts what it refuses. */
+class WPCPM_Institution_Members {
+	public static function institution_of( $user ) { return array( 74 => 'recPICTURESCHOOL1', 75 => 'recPICTURESCHOOL2' )[ (int) $user ] ?? ''; }
+}
+class WPCPM_Institution_Policy {
+	const ACT_VIEW_REPORT = 'view_report';
+}
+class WPCPM_Institution_Roster {
+	public static $refused = array();
+	public static $open    = true;
+	public static function claim( $record, $action, $type ) {
+		$enrollment = WPCPM_People::enrollment( $record, WPCPM_People::SOURCE_RECORD );
+		if ( self::$open && 'report' === $type && null !== $enrollment && WPCPM_Institution_Members::institution_of( $GLOBALS['uid'] ) === $enrollment['institution'] ) {
+			return array( 'record' => array() );
+		}
+		self::$refused[] = $GLOBALS['uid'];
+		return new WP_Error( 'refused', 'No.' );
+	}
+	public static function allows( $record, $action, $type ) {
+		$counted       = self::$refused;
+		$said          = ! is_wp_error( self::claim( $record, $action, $type ) );
+		self::$refused = $counted;
+		return $said;
+	}
+}
+ck( 'the enrollment\'s own mentor and a member of its institution get it too, whole and small',
+	array( pic_answer( 72, $PA_KEY, $pic_field ), pic_answer( 72, $PA_KEY, $pic_field, true ), pic_answer( 74, $PA_KEY, $pic_field ), pic_answer( 74, $PA_KEY, $pic_field, true ) ),
+	array( 'image/png 900x600', 'image/png 600x400', 'image/png 900x600', 'image/png 600x400' ) );
+$pic_drawn = array();
+foreach ( array( 'mentor' => 72, 'institution' => 74 ) as $pic_as => $pic_reader ) {
+	$pic_row              = img_card( $PA, $pic_reader, true, $pic_as );
+	$pic_drawn[ $pic_as ] = array( false !== strpos( $pic_row, 'src="' . esc_url( WPCPM_Report_Pictures::address( $PA_KEY, $pic_field, true ) ) . '"' ), false !== strpos( $pic_row, 'type="file"' ) );
+}
+ck( 'and that is what the report they read draws: the picture, and nothing to change it with', $pic_drawn, array( 'mentor' => array( true, false ), 'institution' => array( true, false ) ) );
+ck( 'another mentor, a member of another institution, and a member once their institution\'s claim is refused: refused',
+	array( pic_answer( 73, $PA_KEY, $pic_field ), pic_answer( 75, $PA_KEY, $pic_field ), ( static function () use ( $PA_KEY, $pic_field ) { WPCPM_Institution_Roster::$open = false; $said = pic_answer( 74, $PA_KEY, $pic_field ); WPCPM_Institution_Roster::$open = true; return $said; } )() ),
+	array_fill( 0, 3, 'wpcpm_picture_none' ) );
+add_filter( 'wpcpm_report_form_fields', static function ( $fields ) use ( $COL_STYLE ) {
+	if ( ! empty( $GLOBALS['hide_from_schools'] ) && isset( $fields[ $COL_STYLE ] ) ) {
+		$fields[ $COL_STYLE ]['hide_from_institution'] = true;
+	}
+	unset( $fields[ $GLOBALS['retired_question'] ?? '' ] );
+	if ( ! empty( $GLOBALS['with_team'] ) ) {
+		$fields['Main Contribution Team'] = array( 'label' => 'Your team', 'type' => 'team', 'group' => 'project' );
+	}
+	return $fields;
+}, 99 );
+$GLOBALS['hide_from_schools'] = true;
+ck( 'a question an institution is not shown keeps its picture from them, and not from the mentor', array( pic_answer( 74, $PA_KEY, $pic_field ), pic_answer( 72, $PA_KEY, $pic_field ) ), array( 'wpcpm_picture_none', 'image/png 900x600' ) );
+unset( $GLOBALS['hide_from_schools'] );
+WPCPM_Institution_Roster::$refused = array();
+ck( 'another student, a mentor with no record, an account with no part in it and nobody at all are refused, the same way for both sizes',
+	array( pic_answer( $PB, $PA_KEY, $pic_field ), pic_answer( $MENTOR, $PA_KEY, $pic_field ), pic_answer( 4040, $PA_KEY, $pic_field ), pic_answer( 0, $PA_KEY, $pic_field ), pic_answer( $PB, $PA_KEY, $pic_field, true ) ),
+	array_fill( 0, 5, 'wpcpm_picture_none' ) );
+WPCPM_Institution_Roster::$open = false;
+pic_answer( 74, $PA_KEY, $pic_field );
+WPCPM_Institution_Roster::$open = true;
+ck( 'and none of them is counted as a refused claim of an institution, nor is a member\'s own student\'s once the agreement lapsed: a page asks for its pictures by itself', WPCPM_Institution_Roster::$refused, array() );
+$GLOBALS['users_gone'] = array( $PA );
+ck( 'a student whose account was deleted: the report is drawn for nobody, and neither is the picture handed to anybody', array( pic_answer( 72, $PA_KEY, $pic_field ), pic_answer( 74, $PA_KEY, $pic_field ), pic_answer( $ADMIN, $PA_KEY, $pic_field, true ) ), array_fill( 0, 3, 'wpcpm_picture_none' ) );
+unset( $GLOBALS['users_gone'] );
+$GLOBALS['retired_question'] = $COL_STYLE;
+ck( 'a question the track no longer asks: its picture is on no page, and is handed to nobody', array( pic_answer( $PA, $PA_KEY, $pic_field ), pic_answer( 72, $PA_KEY, $pic_field ), pic_answer( $ADMIN, $PA_KEY, $pic_field ) ), array_fill( 0, 3, 'wpcpm_picture_none' ) );
+unset( $GLOBALS['retired_question'] );
+ck( 'what is not there is refused with the same words: an enrollment nobody holds, a key of another shape, a question with no picture, a question of no form, and the other student\'s own key with this question',
+	array( pic_answer( $PA, 'enrNOBODYHOLDSIT1', $pic_field ), pic_answer( $PA, 'recSTUDENTREPORT1', $pic_field ), pic_answer( $PA, $PA_KEY, key_of( $COL_LOCAL ) ), pic_answer( $PA, $PA_KEY, 'f000000000000' ), pic_answer( $PB, $PB_KEY, $pic_field ) ),
+	array_fill( 0, 5, 'wpcpm_picture_none' ) );
+img_on_site( false );
+ck( 'with the record back at Airtable the handler hands over nothing', pic_answer( $PA, $PA_KEY, $pic_field ), 'wpcpm_picture_none' );
+img_on_site( true );
+$GLOBALS['posts'][ $PA_POST ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+ck( 'nor for an enrollment that was removed', pic_answer( $PA, $PA_KEY, $pic_field ), 'wpcpm_picture_none' );
+$GLOBALS['posts'][ $PA_POST ]->post_status = 'private';
+
+// A stored file that is no picture, and an entry whose type is not one of the three.
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( $img_path_entry ), $COL_LOCAL => array( array_merge( $pic, array( 'type' => 'image/svg+xml' ) ) ) ) ), 0, 'system' );
+ck( 'a stored file that is no picture is never handed over as one, whatever type it claims', array( pic_answer( $PA, $PA_KEY, $pic_field ), pic_answer( $PA, $PA_KEY, key_of( $COL_LOCAL ) ) ), array( 'wpcpm_picture_none', 'wpcpm_picture_none' ) );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( $pic ) ) ), 0, 'system' );
+
+// The bytes changed on the disk: authenticated encryption refuses them.
+$pic_disk = WPCPM_Private_Files::path( $pic['path'] );
+$pic_kept = file_get_contents( $pic_disk );
+file_put_contents( $pic_disk, substr( $pic_kept, 0, -1 ) . chr( ord( substr( $pic_kept, -1 ) ) ^ 1 ) );
+ck( 'a picture changed on the disk is not handed over; its small copy, untouched, is', array( pic_answer( $PA, $PA_KEY, $pic_field ), pic_answer( $PA, $PA_KEY, $pic_field, true ) ), array( 'wpcpm_picture_unread', 'image/png 600x400' ) );
+file_put_contents( $pic_disk, $pic_kept );
+
+// What the store gives back is not the file the entry records.
+$pic_doc = WPCPM_Private_Files::store( '%PDF-1.7 an agreement', 'pdf' );
+$pic_as  = static function ( array $entry, $small = false ) use ( $PA, $PA_KEY, $PA_POST, $COL_STYLE, $pic_field ) {
+	WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( $entry ) ) ), 0, 'system' );
+	return pic_answer( $PA, $PA_KEY, $pic_field, $small );
+};
+$pic_other = WPCPM_Private_Files::store( png( 700, 500 ), 'png', 'screenshots' );
+ck( 'a document of the store called a picture, whole or as the small copy, is never handed over: none, and the whole picture in place of the copy',
+	array( $pic_as( array( 'type' => 'image/png' ) + $pic_doc ), $pic_as( array( 'small' => $pic_doc ) + $pic, true ) ),
+	array( 'wpcpm_picture_none', 'image/png 900x600' ) );
+ck( 'a picture under another type\'s name, or one whose recorded size or digest is another\'s, is not handed over',
+	array( $pic_as( array( 'type' => 'image/jpeg' ) + $pic ), $pic_as( array( 'size' => $pic['size'] + 1 ) + $pic ), $pic_as( array( 'sha256' => str_repeat( '0', 64 ) ) + $pic ), $pic_as( array( 'path' => $pic_other['path'] ) + $pic ), $pic_as( array( 'small' => array( 'path' => $pic_other['path'] ) + $pic['small'] ) + $pic, true ) ),
+	array_fill( 0, 5, 'wpcpm_picture_unread' ) );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( $pic ) ) ), 0, 'system' );
+WPCPM_Private_Files::forget( $pic_doc['path'] );
+WPCPM_Private_Files::forget( $pic_other['path'] );
+
+echo "\n=== No screenshot is lost, and none is left behind ===\n";
+
+$GLOBALS['ceiling'] = array();
+$pic_on_disk        = static function ( $entry ) { return array_map( static function ( $path ) { return false !== WPCPM_Private_Files::path( $path ); }, WPCPM_Report_Pictures::paths_of( $entry ) ); };
+// Student B's enrollment names the whole picture, and an enrollment held by an address alone only the small copy.
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array( $COL_LOCAL => array( array_diff_key( $pic, array( 'small' => 1 ) ) ) ) ), 0, 'system' );
+$pic_said = img_post( 'handle_image_remove', $PA, array( 'field' => $pic_field ) );
+$pic_one  = $pic_on_disk( $pic );
+ck( 'Remove of a picture another student\'s enrollment names: its file stays, and the copy nobody names goes', array( $pic_said, $pic_one ), array( 'report-image-removed', array( true, false ) ) );
+img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+$pic = img_files_of( $PA_POST )[ $COL_STYLE ][0];
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array() ), 0, 'system' );
+WPCPM_Enrollments::patch( $ADDR_POST, array( 'files' => array( $COL_LOCAL => array( array( 'type' => 'image/png', 'airtable' => '' ) + $pic['small'] ) ) ), 0, 'system' );
+$pic_said = img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+ck( 'Replace of one whose copy an enrollment held by an address alone names: the copy stays, the whole picture goes', array( $pic_said, $pic_on_disk( $pic ) ), array( 'report-saved', array( false, true ) ) );
+WPCPM_Enrollments::patch( $ADDR_POST, array( 'files' => array() ), 0, 'system' );
+
+// Two saves at once, each of its own question: the second made after the first read the enrollment.
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array() ), 0, 'system' );
+$GLOBALS['wpdb']->before_lock = static function () use ( $PA, $COL_LOCAL ) {
+	$was = array( $_POST, $_FILES );
+	img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 800, 500 ) ) );
+	list( $_POST, $_FILES ) = $was;
+};
+$pic_said = img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+$pic_both = img_files_of( $PA_POST );
+ck( 'two saves at the same moment, each with a picture for its own question: both are on the record and in the store', array( $pic_said, array_map( static function ( $list ) use ( $pic_on_disk ) { return $pic_on_disk( $list[0] ); }, array( $pic_both[ $COL_STYLE ] ?? array( null ), $pic_both[ $COL_LOCAL ] ?? array( null ) ) ) ), array( 'report-saved', array( array( true, true ), array( true, true ) ) ) );
+// And typed answers with them: the form posts every question, so each save carries the other's question as it was read.
+$pic_answers = static function () use ( $PA_POST ) { return array_intersect_key( WPCPM_Enrollments::get( $PA_POST )['answers'], array( 'Slack Name' => 1, 'Personal Website URL' => 1 ) ); };
+$pic_was     = WPCPM_Enrollments::get( $PA_POST )['answers'];
+$pic_typed   = static function ( $slack, $site ) { return array( 'report' => array( key_of( 'Slack Name' ) => $slack, key_of( 'Personal Website URL' ) => $site ) ); };
+WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'as read' ) + array_diff_key( $pic_was, array( 'Personal Website URL' => 1 ) ) ), 0, 'system' );
+$pic_pairs = array();
+foreach ( array( 'with a picture' => array( $COL_STYLE => png( 900, 600 ) ), 'typed alone' => array() ) as $pic_case => $pic_with ) {
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array_diff_key( array( 'Slack Name' => 'as read' ) + WPCPM_Enrollments::get( $PA_POST )['answers'], array( 'Personal Website URL' => 1 ) ) ), 0, 'system' );
+	$GLOBALS['wpdb']->before_lock = static function () use ( $PA, $COL_LOCAL, $pic_typed, $pic_with ) {
+		$was = array( $_POST, $_FILES );
+		img_post( 'handle_save', $PA, $pic_typed( 'as read', 'https://example.org/new' ), array() === $pic_with ? array() : array( $COL_LOCAL => png( 800, 500 ) ) );
+		list( $_POST, $_FILES ) = $was;
+	};
+	$pic_pairs[ $pic_case ] = array( img_post( 'handle_save', $PA, $pic_typed( 'typed now', '' ), $pic_with ), $pic_answers() );
+}
+ck( 'two saves at the same moment, each of its own typed answer, with a picture or without: both answers are kept', array_map( static function ( $pair ) { ksort( $pair[1] ); return $pair; }, $pic_pairs ), array_fill_keys( array( 'with a picture', 'typed alone' ), array( 'report-saved', array( 'Personal Website URL' => 'https://example.org/new', 'Slack Name' => 'typed now' ) ) ) );
+// A form opened before somebody else's save, and saved after it, however much later: only what its writer changed is taken.
+$pic_form = static function () use ( $PA ) {
+	preg_match( '/<input type="hidden" name="wpcpm_drawn" value="([^"]*)"/', img_card( $PA, $PA ), $found );
+	return array( 'wpcpm_drawn' => $found[1] ?? '' );
+};
+$pic_team  = 'Main Contribution Team';
+$pic_late  = array();
+$GLOBALS['with_team'] = true;
+foreach ( array( 'changed elsewhere' => 'typed later', 'cleared elsewhere' => 'typed again later' ) as $pic_case => $pic_text ) {
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'as drawn', 'Personal Website URL' => 'https://example.org/old', $pic_team => 'Design, Accessibility' ) ), 0, 'system' );
+	$pic_drawn_form = $pic_form();
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'as drawn' ) + ( 'changed elsewhere' === $pic_case ? array( 'Personal Website URL' => 'https://example.org/new', $pic_team => 'Docs' ) : array() ) ), 0, 'system' );
+	$pic_sent = $pic_typed( $pic_text, 'https://example.org/old' );
+	$pic_sent['report'][ key_of( $pic_team ) ] = array( '', 'recTEAM0000000001', 'recTEAM0000000002' );
+	$pic_late[ $pic_case ] = array( img_post( 'handle_save', $PA, $pic_drawn_form + $pic_sent ), WPCPM_Enrollments::get( $PA_POST )['answers'] );
+	ksort( $pic_late[ $pic_case ][1] );
+}
+ck( 'a page drawn before somebody else changed two answers, or cleared them, puts neither back when it is saved', $pic_late, array(
+	'changed elsewhere' => array( 'report-saved', array( $pic_team => 'Docs', 'Personal Website URL' => 'https://example.org/new', 'Slack Name' => 'typed later' ) ),
+	'cleared elsewhere' => array( 'report-saved', array( 'Slack Name' => 'typed again later' ) ),
+) );
+$pic_drawn_form = $pic_form();
+$pic_said       = img_post( 'handle_save', $PA, $pic_drawn_form + $pic_typed( 'typed again later', '' ) );
+ck( 'one saved with nothing changed says it is saved, and changes nothing', array( $pic_said, $pic_answers() ), array( 'report-saved', array( 'Slack Name' => 'typed again later' ) ) );
+img_on_site( false );
+$pic_off = $pic_form();
+img_on_site( true );
+unset( $GLOBALS['with_team'] );
+ck( 'before the move the form says nothing of what it showed', $pic_off, array( 'wpcpm_drawn' => '' ) );
+
+// The other save is still being written when this one comes: it waits a moment and is made after it.
+WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'as read' ) ), 0, 'system' );
+$pic_held = '';
+$pic_hold = static function ( $then ) use ( $PA, &$pic_held ) {
+	return static function () use ( $PA, &$pic_held, $then ) {
+		$pic_held                     = WPCPM_Lock::take( WPCPM_Enrollments::lock_name( $PA ), 60 );
+		$GLOBALS['wpdb']->before_lock = $then;
+	};
+};
+$pic_let  = static function () use ( $PA, &$pic_held ) { WPCPM_Lock::release( WPCPM_Enrollments::lock_name( $PA ), $pic_held ); };
+$GLOBALS['wpdb']->before_lock = $pic_hold( $pic_let );
+$pic_said = img_post( 'handle_save', $PA, $pic_typed( 'after a moment', '' ), array( $COL_STYLE => png( 900, 600 ) ) );
+ck( 'a save that comes while another is being written waits for it, and is made', array( $pic_said, $pic_answers(), $pic_on_disk( img_files_of( $PA_POST )[ $COL_STYLE ][0] ) ), array( 'report-saved', array( 'Slack Name' => 'after a moment' ), array( true, true ) ) );
+// Still held after that: refused, and the form keeps this save's own answers alone. The other's, saved meanwhile, is drawn as stored.
+$pic_form = img_files_of( $PA_POST );
+$GLOBALS['wpdb']->before_lock = $pic_hold( null );
+$pic_said = img_post( 'handle_save', $PA, $pic_typed( 'typed again', '' ) );
+$pic_let();
+$pic_kept_in = array_values( array_filter( get_user_meta( $PA, WPCPM_Flash::META, true ), static function ( $entry ) { return is_array( $entry ) && isset( $entry['values'] ); } ) );
+ck( 'one refused at the end keeps what its writer changed and nothing they left as it was, so a second press undoes nobody\'s answer', array( $pic_said, array_map( static function ( $entry ) { return $entry['values']; }, $pic_kept_in ), $pic_answers() ), array( 'report-site-refused', array( array( key_of( 'Slack Name' ) => 'typed again' ) ), array( 'Slack Name' => 'after a moment' ) ) );
+// The form drawn with that typing, and the typing changed back to what was stored: an answer of its writer like any other.
+$pic_again = array();
+foreach ( array( 'typed again', 'after a moment' ) as $pic_text ) {
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'after a moment' ) ), 0, 'system' );
+	delete_user_meta( $PA, WPCPM_Flash::META );
+	$GLOBALS['wpdb']->before_lock = $pic_hold( null );
+	img_post( 'handle_save', $PA, $pic_typed( 'typed again', '' ) );
+	$pic_let();
+	$pic_page = img_card( $PA, $PA );
+	preg_match( '/<input type="hidden" name="wpcpm_drawn" value="([^"]*)"/', $pic_page, $pic_found );
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'by another', 'Personal Website URL' => 'https://example.org/another' ) ), 0, 'system' );
+	$pic_again[] = array( false !== strpos( $pic_page, 'value="typed again"' ), img_post( 'handle_save', $PA, array( 'wpcpm_drawn' => $pic_found[1] ?? '' ) + $pic_typed( $pic_text, '' ) ), $pic_answers() );
+}
+$pic_other = array( 'Personal Website URL' => 'https://example.org/another' );
+ck( 'typing kept by a refusal, saved as it is or changed back to what was stored, is saved either way, and the rest of the form puts nothing back', $pic_again, array( array( true, 'report-saved', array( 'Slack Name' => 'typed again' ) + $pic_other ), array( true, 'report-saved', array( 'Slack Name' => 'after a moment' ) + $pic_other ) ) );
+delete_user_meta( $PA, WPCPM_Flash::META );
+// Two ways typing is kept beside answers that are as stored: a save that refused one answer and saved the other, and one met by
+// a freeze. Somebody else changes the stored one while the form is open again, and the next press does not touch it.
+$pic_partly = array();
+foreach ( array( 'one answer refused' => 'report-partly', 'the record frozen' => 'report-frozen' ) as $pic_case => $pic_want ) {
+	$pic_frozen = 'report-frozen' === $pic_want;
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => $pic_frozen ? 'saved first' : 'as read' ) ), 0, 'system' );
+	if ( $pic_frozen ) {
+		$GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => time(), 'until' => time() + 600, 'reason' => 'a move' );
+	}
+	$pic_said = img_post( 'handle_save', $PA, $pic_typed( 'saved first', $pic_frozen ? 'https://example.org/typed' : 'no address' ) );
+	unset( $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+	$pic_kept_in = array_values( array_filter( get_user_meta( $PA, WPCPM_Flash::META, true ), static function ( $entry ) { return is_array( $entry ) && isset( $entry['values'] ); } ) );
+	$pic_page    = img_card( $PA, $PA );
+	preg_match( '/<input type="hidden" name="wpcpm_drawn" value="([^"]*)"/', $pic_page, $pic_found );
+	WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'by another' ) ), 0, 'system' );
+	$pic_partly[ $pic_case ] = array( $pic_said, false !== strpos( $pic_page, $pic_frozen ? 'value="https://example.org/typed"' : 'value="no address"' ), img_post( 'handle_save', $PA, array( 'wpcpm_drawn' => $pic_found[1] ?? '' ) + $pic_typed( 'saved first', 'https://example.org/right' ) ), $pic_answers(), array_map( static function ( $entry ) { return count( $entry['values'] ); }, $pic_kept_in ) );
+	delete_user_meta( $PA, WPCPM_Flash::META );
+}
+$pic_both = array( 'Slack Name' => 'by another', 'Personal Website URL' => 'https://example.org/right' );
+ck( 'an answer kept beside the typing, as stored already, is not its writer\'s: what somebody else saved for it since stays; of a save made in part, the refused answer alone is kept', $pic_partly, array( 'one answer refused' => array( 'report-partly', true, 'report-saved', $pic_both, array( 1 ) ), 'the record frozen' => array( 'report-frozen', true, 'report-saved', $pic_both, array( 2 ) ) ) );
+// The student moved to another track while the save was on its way: the answers and the picture are not that track's.
+WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => array( 'Slack Name' => 'as read' ) ), 0, 'system' );
+$pic_form  = img_files_of( $PA_POST );
+$pic_track = WPCPM_Enrollments::get( $PA_POST )['track'];
+$pic_disk  = count( img_stored() );
+$GLOBALS['wpdb']->before_lock = static function () use ( $PA_POST ) { WPCPM_Enrollments::patch( $PA_POST, array( 'track' => '150h' ), 0, 'system' ); };
+$pic_said = img_post( 'handle_save', $PA, $pic_typed( 'for the old track', '' ), array( $COL_STYLE => png( 900, 600 ) ) );
+ck( 'a save that meets a change of the track alone is refused: neither its answer nor its picture is stored', array( $pic_said, WPCPM_Enrollments::get( $PA_POST )['track'], $pic_answers(), img_files_of( $PA_POST ) === $pic_form, count( img_stored() ) - $pic_disk ), array( 'report-site-refused', '150h', array( 'Slack Name' => 'as read' ), true, 0 ) );
+WPCPM_Enrollments::patch( $PA_POST, array( 'track' => $pic_track ), 0, 'system' );
+delete_user_meta( $PA, WPCPM_Flash::META );
+WPCPM_Enrollments::patch( $PA_POST, array( 'answers' => $pic_was ), 0, 'system' );
+$pic_both = img_files_of( $PA_POST );
+$GLOBALS['wpdb']->before_lock = static function () use ( $PA, $COL_STYLE ) {
+	$was = array( $_POST, $_FILES );
+	img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 700, 500 ) ) );
+	list( $_POST, $_FILES ) = $was;
+};
+$pic_said = img_post( 'handle_image_remove', $PA, array( 'field' => $pic_field ) );
+$pic_new  = img_files_of( $PA_POST )[ $COL_STYLE ][0] ?? null;
+ck( 'a Remove pressed while a new picture was saved: the new one is not taken, and the student is told it was kept', array( $pic_said, $pic_on_disk( $pic_new ), $pic_on_disk( $pic_both[ $COL_STYLE ][0] ) ), array( 'report-image-kept', array( true, true ), array( false, false ) ) );
+
+// A file the disk would not let go of, then the daily run.
+$GLOBALS['delete_fails'] = true;
+$pic_said                = img_post( 'handle_image_remove', $PA, array( 'field' => $pic_field ) );
+unset( $GLOBALS['delete_fails'] );
+$pic_left  = $pic_on_disk( $pic_new );
+$pic_today = WPCPM_Report_Pictures::sweep( time() );
+$pic_still = $pic_on_disk( $pic_new );
+$pic_local = img_files_of( $PA_POST )[ $COL_LOCAL ][0];
+WPCPM_Enrollments::patch( $REM_POST, array( 'files' => array() ), 0, 'system' );
+$pic_kept  = img_files_of( $PA_POST );
+$GLOBALS['wpdb']->files_fail = true;
+$pic_blind = array( WPCPM_Report_Pictures::sweep( time() + 2 * DAY_IN_SECONDS ), $pic_on_disk( $pic_new ), $pic_on_disk( $pic_local ) );
+$GLOBALS['wpdb']->files_fail = false;
+$GLOBALS['posts'][ $PA_POST ]->post_status = WPCPM_People_Keys::STATUS_REMOVED;
+$pic_doc   = WPCPM_Private_Files::store( '%PDF-1.7 an agreement', 'pdf' );
+img_on_site( false );
+$pic_back  = WPCPM_Report_Pictures::sweep( time() + 2 * DAY_IN_SECONDS );
+img_on_site( true );
+$pic_swept = WPCPM_Report_Pictures::sweep( time() + 2 * DAY_IN_SECONDS );
+$GLOBALS['posts'][ $PA_POST ]->post_status = 'private';
+ck( 'a Remove whose files the disk kept: off the record at once, still there the same day', array( $pic_said, $pic_left, $pic_today, $pic_still ), array( 'report-image-removed', array( true, true ), 0, array( true, true ) ) );
+ck( 'when the database will not say what is named, or the record is back at Airtable, the daily run deletes nothing', array( $pic_blind, $pic_back ), array( array( 0, array( true, true ), array( true, true ) ), 0 ) );
+ck( 'a day on it deletes what no enrollment names, and keeps what one names, a removed one too, and every document', array( $pic_swept >= 2, $pic_on_disk( $pic_new ), $pic_on_disk( $pic_local ), false !== WPCPM_Private_Files::path( $pic_doc['path'] ), array_filter( img_stored(), static function ( $path ) { return 0 === strpos( $path, 'screenshots/' ) && ! img_stored_anywhere( $path ); } ) ), array( true, array( false, false ), array( true, true ), true, array() ) );
+WPCPM_Private_Files::forget( $pic_doc['path'] );
+
+// The day a file has counts from the daily run that first found it unnamed, whatever the file's own age or the clock.
+delete_option( WPCPM_Report_Pictures::OPT_UNNAMED );
+$pic_noted = static function () { return get_option( WPCPM_Report_Pictures::OPT_UNNAMED, array() ); };
+$pic_loose = WPCPM_Private_Files::store( png( 40, 40 ), 'png', 'screenshots' )['path'];
+$pic_is    = static function ( $path ) { return false !== WPCPM_Private_Files::path( $path ); };
+$pic_day   = time() + 30 * DAY_IN_SECONDS;
+touch( WPCPM_Private_Files::path( $pic_loose ), time() - 90 * DAY_IN_SECONDS );
+$pic_runs = array( array( WPCPM_Report_Pictures::sweep( $pic_day ), $pic_noted() ) );
+foreach ( array( 'the same day' => 3 * HOUR_IN_SECONDS, 'the clock set back' => -5 * DAY_IN_SECONDS, 'that day' => -5 * DAY_IN_SECONDS + 19 * HOUR_IN_SECONDS ) as $pic_after ) {
+	$pic_runs[] = array( WPCPM_Report_Pictures::sweep( $pic_day + $pic_after ), $pic_is( $pic_loose ) );
+}
+$pic_runs[] = array( WPCPM_Report_Pictures::sweep( $pic_day - 5 * DAY_IN_SECONDS + 23 * HOUR_IN_SECONDS ), $pic_is( $pic_loose ), array_key_exists( WPCPM_Report_Pictures::OPT_UNNAMED, $GLOBALS['opts'] ) );
+ck( 'the first daily run that finds a file unnamed only notes it, however old it is, and the next day\'s deletes it, no list left', $pic_runs, array( array( 0, array( $pic_loose => $pic_day ) ), array( 0, true ), array( 0, true ), array( 0, true ), array( 1, false, false ) ) );
+// A time in the list that is none: the file is taken as found today.
+$pic_runs = array();
+foreach ( array( 'damaged', 0, -5, '12', null, array() ) as $pic_time ) {
+	$pic_loose = WPCPM_Private_Files::store( png( 40, 40 ), 'png', 'screenshots' )['path'];
+	$GLOBALS['opts'][ WPCPM_Report_Pictures::OPT_UNNAMED ] = array( $pic_loose => $pic_time );
+	$pic_runs[] = array( WPCPM_Report_Pictures::sweep( $pic_day ), $pic_noted() === array( $pic_loose => $pic_day ), WPCPM_Report_Pictures::sweep( $pic_day + DAY_IN_SECONDS ) );
+}
+ck( 'a file noted at a time that is none is noted anew and kept that day', $pic_runs, array_fill( 0, 6, array( 0, true, 1 ) ) );
+// Noted, then named again: off the list, and its day starts anew once it is unnamed again.
+$pic_loose = WPCPM_Private_Files::store( png( 40, 40 ), 'png', 'screenshots' );
+WPCPM_Report_Pictures::sweep( $pic_day );
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array( $COL_LOCAL => array( array( 'type' => 'image/png', 'airtable' => '' ) + $pic_loose ) ) ), 0, 'system' );
+$pic_runs = array( WPCPM_Report_Pictures::sweep( $pic_day + DAY_IN_SECONDS ), $pic_noted() );
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array() ), 0, 'system' );
+$pic_runs[] = WPCPM_Report_Pictures::sweep( $pic_day + 2 * DAY_IN_SECONDS );
+$pic_runs[] = $pic_is( $pic_loose['path'] );
+ck( 'a file named again meanwhile is off the list', $pic_runs, array( 0, array(), 0, true ) );
+// What another request does between the run's look and the deletion: the record is asked again right before each file.
+$pic_turns = array(
+	'named'      => static function () use ( $PB_POST, $COL_LOCAL, $pic_loose ) { WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array( $COL_LOCAL => array( array( 'type' => 'image/png', 'airtable' => '' ) + $pic_loose ) ) ), 0, 'system' ); },
+	'way back'   => static function () { $GLOBALS['settings_now'] = array( 'people_on_site' => false ); },
+	'frozen'     => static function () { $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] = array( 'since' => time(), 'reason' => 'a move' ); },
+	'short read' => static function () { $GLOBALS['wpdb']->files_short = true; },
+);
+$pic_runs = array();
+foreach ( $pic_turns as $pic_case => $pic_turn ) {
+	$GLOBALS['wpdb']->after_files = $pic_turn;
+	$pic_runs[ $pic_case ]        = array( WPCPM_Report_Pictures::sweep( $pic_day + 4 * DAY_IN_SECONDS ), $pic_is( $pic_loose['path'] ) );
+	unset( $GLOBALS['settings_now'], $GLOBALS['opts'][ WPCPM_People_Freeze::OPT ] );
+	$GLOBALS['wpdb']->files_short = false;
+	img_on_site( true );
+	WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array() ), 0, 'system' );
+	$GLOBALS['opts'][ WPCPM_Report_Pictures::OPT_UNNAMED ] = array( $pic_loose['path'] => $pic_day );
+}
+ck( 'named, back at Airtable, frozen or answered badly right after the run looked: nothing is deleted', $pic_runs, array_fill_keys( array_keys( $pic_turns ), array( 0, true ) ) );
+// A spelling the disk may take for the same file, and a link that leads out of the folder.
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array( $COL_LOCAL => array( array( 'path' => strtoupper( $pic_loose['path'] ) ) ) ) ), 0, 'system' );
+$pic_runs = array( WPCPM_Report_Pictures::forget_unnamed( array( $pic_loose['path'] ) ), $pic_is( $pic_loose['path'] ) );
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array() ), 0, 'system' );
+$pic_doc  = WPCPM_Private_Files::store( '%PDF-1.7 an agreement', 'pdf' );
+$pic_link = dirname( $pic_loose['path'] ) . '/' . str_repeat( 'a', 32 ) . '.png';
+symlink( WPCPM_Private_Files::path( $pic_doc['path'] ), WPCPM_Private_Files::base() . $pic_link );
+$pic_runs[] = WPCPM_Report_Pictures::forget_unnamed( array( $pic_link, $pic_loose['path'] ) );
+ck( 'a file a record names in capitals stays; a link in the folder goes itself, and the agreement it leads to stays', array( $pic_runs, is_link( WPCPM_Private_Files::base() . $pic_link ), $pic_is( $pic_loose['path'] ), $pic_is( $pic_doc['path'] ) ), array( array( 0, true, 2 ), false, false, true ) );
+symlink( WPCPM_Private_Files::path( $pic_doc['path'] ), WPCPM_Private_Files::base() . $pic_link );
+$GLOBALS['pic_linked'] = array( $pic_link, $pic_doc['path'] );
+delete_option( WPCPM_Report_Pictures::OPT_UNNAMED );
+$GLOBALS['ceiling'] = array();
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array() ), 0, 'system' );
+img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+$pic = img_files_of( $PA_POST )[ $COL_STYLE ][0];
+
+/**
+ * Ask the handler itself as an account, and report how it refused or where it sent the reader.
+ *
+ * @param int   $as  The account, 0 for nobody.
+ * @param array $get The address's fields.
+ * @return string
+ */
+function pic_ask( $as, array $get ) {
+	img_new_request();
+	$GLOBALS['uid']   = $as;
+	$GLOBALS['nonce'] = array();
+	$_GET             = $get;
+	try {
+		WPCPM_Report_Pictures::handle();
+	} catch ( WPCPM_Test_Redirect $e ) {
+		$_GET = array();
+		return $e->getMessage();
+	}
+	$_GET = array();
+	return 'no answer';
+}
+
+$pic_get = array( 'enrollment' => $PA_KEY, 'field' => $pic_field );
+ck( 'nobody signed in: sent to sign in and to the card, before anything is read', array( pic_ask( 0, $pic_get ), $GLOBALS['nonce'] ), array( wp_login_url( WPCPM_Students_Dashboard::card_url( 0 ) ), array() ) );
+$GLOBALS['nonce_fails'] = true;
+ck( 'a nonce that fails: refused, whoever asks', pic_ask( $PA, $pic_get ), 'die:The link has expired. Please try again.' );
+$GLOBALS['nonce_fails'] = false;
+ck( 'another student, with a nonce that passes: refused in words that say nothing of the picture; the nonce asked for is this question\'s of this enrollment',
+	array( pic_ask( $PB, $pic_get ), $GLOBALS['nonce'] ), array( 'die:That screenshot is not one you can open.', array( 'wpcpm_report_picture_' . $PA_KEY . '_' . $pic_field ) ) );
+ck( 'an address with nothing in it, or with lists where words belong: refused the same way', array( pic_ask( $PA, array() ), pic_ask( $PA, array( 'enrollment' => array( $PA_KEY ), 'field' => array( $pic_field ), 'size' => array( 'small' ) ) ) ), array_fill( 0, 2, 'die:That screenshot is not one you can open.' ) );
+
+// PHP under CLI discards response headers and a success ends the process, so the headers are read off the source.
+$pic_source = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-report-pictures.php' );
+foreach ( array( "header( 'Content-Type: ' . \$answer['type'] );", "header( 'X-Content-Type-Options: nosniff' );", "default-src 'none'; style-src 'unsafe-inline'; sandbox", "header( 'Cache-Control: private, no-store' );", 'nocache_headers();' ) as $pic_line ) {
+	ck( 'the response carries ' . $pic_line, false !== strpos( $pic_source, $pic_line ), true );
+}
+ck( 'the name a picture is saved under holds nothing that could end the header', array( WPCPM_Report_Pictures::answer( '', '' ) instanceof WP_Error, ( static function () use ( $PA, $PA_KEY, $PA_POST, $COL_STYLE, $pic, $pic_field ) {
+	WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( array_merge( $pic, array( 'name' => "a\"b\r\nX: y.png" ) ) ) ) ), 0, 'system' );
+	img_new_request();
+	$GLOBALS['uid'] = $PA;
+	return WPCPM_Report_Pictures::answer( $PA_KEY, $pic_field )['name'];
+} )() ), array( true, 'abXy.png' ) );
+WPCPM_Enrollments::patch( $PA_POST, array( 'files' => array( $COL_STYLE => array( $pic ) ) ), 0, 'system' );
+
+echo "\n=== A narrow picture, a copy that cannot be made, a file that is gone, and the uninstall ===\n";
+
+$GLOBALS['ceiling'] = array();
+img_post( 'handle_save', $PA, array(), array( $COL_LOCAL => png( 500, 300 ) ) );
+$pic_narrow = img_files_of( $PA_POST )[ $COL_LOCAL ][0];
+$GLOBALS['resize_fails'] = true;
+img_post( 'handle_save', $PA, array(), array( $COL_STYLE => png( 900, 600 ) ) );
+unset( $GLOBALS['resize_fails'] );
+$pic_plain = img_files_of( $PA_POST )[ $COL_STYLE ][0];
+ck( 'a picture no wider than the copy, or one whose copy could not be made, has no copy, and the small size answers the whole picture',
+	array( isset( $pic_narrow['small'] ), isset( $pic_plain['small'] ), pic_answer( $PA, $PA_KEY, key_of( $COL_LOCAL ), true ), pic_answer( $PA, $PA_KEY, $pic_field, true ) ),
+	array( false, false, 'image/png 500x300', 'image/png 900x600' ) );
+ck( 'and no temporary file is left behind', glob( get_temp_dir() . 'wpcpm-image-*' ), array() );
+
+WPCPM_Private_Files::forget( $pic_plain['path'] );
+$pic_gone = img_control( img_card( $PA, $PA ), $COL_STYLE );
+ck( 'a picture whose file is gone is not drawn, and not offered for Remove', array( strpos( $pic_gone, 'wpcpm_report_picture' ), strpos( $pic_gone, '>Remove</button>' ) ), array( false, false ) );
+
+// An uninstall takes the screenshots' folder: what an enrollment names, what none does, and what an entry miscalls.
+$pic_agreement = WPCPM_Private_Files::store( '%PDF-1.7 an agreement', 'pdf' );
+$pic_orphan    = WPCPM_Private_Files::store( png( 40, 40 ), 'png', 'screenshots' );
+WPCPM_Enrollments::patch( $PB_POST, array( 'files' => array( $COL_LOCAL => array( array( 'type' => 'image/png' ) + $pic_agreement, array( 'type' => 'application/pdf' ) + $pic ) ) ), 0, 'system' );
+$pic_before = array_values( array_filter( img_stored(), static function ( $path ) { return 0 === strpos( $path, 'screenshots/' ); } ) );
+$pic_others = array_values( array_diff( img_stored(), $pic_before ) );
+$pic_went   = WPCPM_Report_Pictures::delete_all();
+ck( 'the uninstall deletes every screenshot, whatever names it or miscalls it, and leaves every document', array( in_array( $pic_orphan['path'], $pic_before, true ), $pic_went, img_stored() ), array( true, count( $pic_before ), $pic_others ) );
+ck( 'the agreement among them, and one a link in the folder led to, the link itself gone', array( in_array( $pic_agreement['path'], $pic_others, true ), in_array( $GLOBALS['pic_linked'][1], img_stored(), true ), is_link( WPCPM_Private_Files::base() . $GLOBALS['pic_linked'][0] ) ), array( true, true, false ) );
+img_on_site( false );
+$GLOBALS['pic_finished'] = true;
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $checks );
 

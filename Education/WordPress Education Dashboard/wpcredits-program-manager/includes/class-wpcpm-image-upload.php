@@ -147,6 +147,31 @@ final class WPCPM_Image_Upload {
 	}
 
 	/**
+	 * A smaller copy of an accepted image, in a temporary file of the same type.
+	 *
+	 * @param array $accepted What `accept()` returned; its file is read and left where it is.
+	 * @param int   $width    The width of the copy; the height follows.
+	 * @return string The copy's path, the caller's to store or delete; '' when the image is no wider, or no copy was made.
+	 */
+	public static function smaller( array $accepted, $width ): string {
+		if ( (int) $accepted['width'] <= (int) $width ) {
+			return '';
+		}
+
+		$editor = wp_get_image_editor( $accepted['path'] );
+
+		if ( is_wp_error( $editor ) || ! is_object( $editor ) || is_wp_error( $editor->resize( (int) $width, null ) ) ) {
+			return '';
+		}
+
+		$placeholder = tempnam( get_temp_dir(), 'wpcpm-image-' );
+		wp_delete_file( $placeholder );
+		$saved = $editor->save( $placeholder . '.' . $accepted['ext'], $accepted['mime'] );
+
+		return is_array( $saved ) && ! empty( $saved['path'] ) && is_file( $saved['path'] ) ? (string) $saved['path'] : '';
+	}
+
+	/**
 	 * Put an accepted image into the Media Library.
 	 *
 	 * Two options, both added by the S5 review for files a stranger uploaded through a public

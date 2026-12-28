@@ -812,6 +812,16 @@ class WPCPM_Settings {
 	}
 
 	/**
+	 * Whether a posted value is what a person types into a field: text or a number.
+	 *
+	 * @param mixed $value The value as posted.
+	 * @return bool
+	 */
+	private static function is_typed( $value ) {
+		return is_string( $value ) || is_int( $value ) || is_float( $value );
+	}
+
+	/**
 	 * Sanitize and store the settings a save or a patch reads, and leave every other setting as
 	 * stored.
 	 *
@@ -832,25 +842,40 @@ class WPCPM_Settings {
 		self::$kept    = array();
 
 		// An empty token field means "leave the stored token alone" - the UI only
-		// ever renders a masked placeholder, so blank must not wipe the secret.
-		if ( isset( $input['api_token'] ) ) {
-			$token = trim( wp_unslash( $input['api_token'] ) );
-			if ( '' !== $token && ! self::is_mask( $token ) ) {
-				$clean['api_token'] = sanitize_text_field( $token );
+		// ever renders a masked placeholder, so blank must not wipe the secret. Once the site keeps
+		// both records nothing uses the token, and the word "remove" takes it away, as for the
+		// schema token below. The word is never stored as a token: while a record is still in
+		// Airtable the syncs need the token, and it stays as it is. A value that cleans to nothing
+		// is no token either, and leaves the stored one alone. The word and the mask are told by
+		// the cleaned value as well as the typed one, since the cleaned value is what would be
+		// stored: tags around either are gone by then. A token is typed text: anything else posted
+		// under its name, a list for one, is no value.
+		if ( isset( $input['api_token'] ) && self::is_typed( $input['api_token'] ) ) {
+			$typed = trim( (string) wp_unslash( $input['api_token'] ) );
+			$token = sanitize_text_field( $typed );
+
+			if ( 'remove' === strtolower( $typed ) || 'remove' === strtolower( $token ) ) {
+				if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && ! empty( $current['institutions_on_site'] ) ) {
+					$clean['api_token'] = '';
+				}
+			} elseif ( '' !== $token && ! self::is_mask( $typed ) && ! self::is_mask( $token ) ) {
+				$clean['api_token'] = $token;
 			}
 		}
 
 		// The schema token is the same secret in a second field, kept apart so the everyday
 		// token never carries the right to change the base's structure (the design's 7.2).
 		// Blank leaves it alone, as above, and the word "remove" clears it, because a field
-		// that only ever shows a mask has no other way to say "take it away".
-		if ( isset( $input['schema_token'] ) ) {
-			$schema = trim( wp_unslash( $input['schema_token'] ) );
+		// that only ever shows a mask has no other way to say "take it away". The word, the
+		// mask and a blank are told by the cleaned value as well as the typed one, as above.
+		if ( isset( $input['schema_token'] ) && self::is_typed( $input['schema_token'] ) ) {
+			$schema = trim( (string) wp_unslash( $input['schema_token'] ) );
+			$kept   = sanitize_text_field( $schema );
 
-			if ( 'remove' === strtolower( $schema ) ) {
+			if ( 'remove' === strtolower( $schema ) || 'remove' === strtolower( $kept ) ) {
 				$clean['schema_token'] = '';
-			} elseif ( '' !== $schema && ! self::is_mask( $schema ) ) {
-				$clean['schema_token'] = sanitize_text_field( $schema );
+			} elseif ( '' !== $kept && ! self::is_mask( $schema ) && ! self::is_mask( $kept ) ) {
+				$clean['schema_token'] = $kept;
 			}
 		}
 
@@ -1854,7 +1879,10 @@ class WPCPM_Settings {
 		}
 
 		if ( in_array( 'institution_active_stages', $restored, true ) ) {
-			$message .= ' ' . __( 'With no stage in the pipeline, the institutions sync would count every institution as having left it.', 'wpcredits-program-manager' );
+			// The run that would count them is the Institutions check once the site keeps the institutions' record.
+			$message .= ' ' . ( class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				? __( 'With no stage in the pipeline, the Institutions check would count every institution as having left it.', 'wpcredits-program-manager' )
+				: __( 'With no stage in the pipeline, the institutions sync would count every institution as having left it.', 'wpcredits-program-manager' ) );
 		}
 
 		if ( in_array( 'institution_new_stage', $restored, true ) ) {

@@ -338,9 +338,25 @@ class WPCPM_Institutions_Index {
 	 * The option is read through the options cache, which holds what this request read first for the
 	 * rest of it. A read under a lock, after another request may have written the index, has to be the
 	 * table's, or it is the copy from before that write.
+	 *
+	 * WordPress asks two lists before the option's own copy: the names it knows absent (`notoptions`) and the
+	 * options loaded at the start (`alloptions`). A list that names the index is dropped whole, or one another request
+	 * published, from a read made while there was no index or an older one, would answer in the table's place.
+	 * WordPress builds it from the table again on later reads. A list that does not name the index is left alone.
+	 *
+	 * A list is never written back with the name taken out: another request may change another option between the read
+	 * of the list and that write, and the write would put that option's older value, or its absence, back.
 	 */
 	public static function forget_cached() {
 		wp_cache_delete( self::OPT_NAME, 'options' );
+
+		foreach ( array( 'notoptions', 'alloptions' ) as $list ) {
+			$cached = wp_cache_get( $list, 'options' );
+
+			if ( is_array( $cached ) && array_key_exists( self::OPT_NAME, $cached ) ) {
+				wp_cache_delete( $list, 'options' );
+			}
+		}
 	}
 
 	/**
@@ -444,7 +460,8 @@ class WPCPM_Institutions_Index {
 	 *
 	 * @param array $row         The row.
 	 * @param bool  $or_unlocked Whether a lock that cannot be taken falls back to the unlocked write.
-	 * @return bool Whether the row was written; false for a row with no record ID and for a lock not taken.
+	 * @return bool Whether the index holds the row as it was given, read back from the table after the write; false
+	 *              for a row with no record ID, for a lock not taken and for a write the table did not keep.
 	 */
 	public static function insert( array $row, $or_unlocked = false ) {
 		$row = self::shape( $row );
@@ -463,31 +480,90 @@ class WPCPM_Institutions_Index {
 			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- A write made without the lock is said where an operator reads it; only the record ID, never a name.
 			error_log( 'WPCredits Program Manager: the institutions index was written without its lock for ' . $row['record_id'] );
 			self::forget_cached();
-			self::insert_unlocked( $row );
 
-			return true;
+			return self::insert_unlocked( $row );
 		}
+
+		$held = false;
 
 		try {
 			self::forget_cached();
-			self::insert_unlocked( $row );
+
+			$held = self::insert_unlocked( $row );
 		} finally {
 			WPCPM_Lock::release( self::OPT_LOCK, $token );
 		}
 
-		return true;
+		return $held;
 	}
 
 	/**
 	 * The write `insert()` makes: the index as read, with the row added or replaced.
 	 *
 	 * @param array $row The row, shaped, with a record ID.
+	 * @return bool Whether the table holds the row afterwards.
 	 */
 	private static function insert_unlocked( array $row ) {
 		$index                              = self::read();
 		$index['rows'][ $row['record_id'] ] = $row;
 
 		update_option( self::OPT_NAME, $index, false );
+
+		return self::holds( $row['record_id'], $row );
+	}
+
+	/**
+	 * Whether the table holds one row as it was just written: the index read again from the table, not from this
+	 * request's copy.
+	 *
+	 * The site keeps the record of institutions, so a write the database refused or dropped is repaired from nowhere
+	 * else; `update_option()` also answers false for a value that did not change. The read back is the one answer
+	 * that is true in both cases.
+	 *
+	 * The two rows are compared by value and by type (`same_stored()`). A healthy write is never refused by that:
+	 * the row handed in is the shaped one, every cell a string or true or false, and it is the one just stored; the
+	 * table hands an array back from its serialized text with every type as it was.
+	 *
+	 * @param string $record_id The row's record ID.
+	 * @param array  $row       The row as it was written, shaped.
+	 * @return bool
+	 */
+	private static function holds( $record_id, array $row ) {
+		self::forget_cached();
+
+		$index = self::read();
+
+		return isset( $index['rows'][ $record_id ] ) && is_array( $index['rows'][ $record_id ] ) && self::same_stored( $index['rows'][ $record_id ], $row );
+	}
+
+	/**
+	 * Whether two values are the same as stored: the same keys holding the same values of the same types, at every
+	 * depth, in any order of keys.
+	 *
+	 * The type counts, because two strings that read as one number are two values here ("01" and "1" are two template
+	 * versions) and a loose comparison takes them for one: a refused change from one to the other would read as kept.
+	 * The order of keys does not count: it says nothing of what a row holds.
+	 *
+	 * @param mixed $one   A value.
+	 * @param mixed $other Another.
+	 * @return bool
+	 */
+	private static function same_stored( $one, $other ) {
+		if ( ! is_array( $one ) || ! is_array( $other ) ) {
+			return $one === $other;
+		}
+
+		if ( count( $one ) !== count( $other ) ) {
+			return false;
+		}
+
+		foreach ( $one as $key => $value ) {
+			if ( ! array_key_exists( $key, $other ) || ! self::same_stored( $value, $other[ $key ] ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -578,7 +654,7 @@ class WPCPM_Institutions_Index {
 
 				update_option( self::OPT_NAME, $index, false );
 
-				$patched = true;
+				$patched = self::holds( $record_id, $index['rows'][ $record_id ] );
 			}
 		} finally {
 			WPCPM_Lock::release( self::OPT_LOCK, $token );

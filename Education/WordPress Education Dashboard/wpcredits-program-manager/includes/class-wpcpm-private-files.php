@@ -72,10 +72,16 @@ class WPCPM_Private_Files {
 	 *
 	 * An allowlist rather than a shape test, because the directory lives under the document
 	 * root: a name like `x.php` is a name the host could be asked to execute, and no rule about
-	 * letters and digits refuses it. The signed agreement is a PDF; that is the whole list until
-	 * something else genuinely needs storing.
+	 * letters and digits refuses it. The signed agreements are PDFs, and the students' screenshots
+	 * are the three kinds of picture `WPCPM_Image_Upload` re-saves.
 	 */
-	const EXTENSIONS = array( 'pdf' );
+	const EXTENSIONS = array( 'pdf', 'png', 'jpg', 'webp' );
+
+	/**
+	 * The folders under `base()` that hold one kind of file each, so where a file sits says what it is: the students'
+	 * screenshots (`WPCPM_Report_Pictures`). Everything else sits in the year folders under `base()` itself.
+	 */
+	const FOLDERS = array( 'screenshots' );
 
 	/** How long the probe waits for its own site to answer, in seconds. */
 	const PROBE_TIMEOUT = 10;
@@ -399,10 +405,12 @@ class WPCPM_Private_Files {
 	 *
 	 * @param string $bytes     The file's contents.
 	 * @param string $extension Extension without the dot, letters and digits only.
+	 * @param string $folder    One of `FOLDERS`, or '' for the year folders under the base.
 	 * @return array{path: string, sha256: string, size: int}|WP_Error
 	 */
-	public static function store( $bytes, $extension = 'pdf' ) {
-		$bytes = (string) $bytes;
+	public static function store( $bytes, $extension = 'pdf', $folder = '' ) {
+		$bytes  = (string) $bytes;
+		$folder = (string) $folder;
 
 		if ( '' === $bytes ) {
 			return new WP_Error( 'wpcpm_private_empty', __( 'There was nothing to store.', 'wpcredits-program-manager' ) );
@@ -410,6 +418,10 @@ class WPCPM_Private_Files {
 
 		if ( ! in_array( (string) $extension, self::EXTENSIONS, true ) ) {
 			return new WP_Error( 'wpcpm_private_extension', __( 'That is not a file extension this store accepts.', 'wpcredits-program-manager' ) );
+		}
+
+		if ( '' !== $folder && ! in_array( $folder, self::FOLDERS, true ) ) {
+			return new WP_Error( 'wpcpm_private_folder', __( 'That is not a folder this store keeps.', 'wpcredits-program-manager' ) );
 		}
 
 		$ensured = self::ensure();
@@ -426,7 +438,7 @@ class WPCPM_Private_Files {
 
 		// Year folders keep one directory from growing without limit, and the retention rules
 		// in the design spec are expressed in years too.
-		$relative = gmdate( 'Y' ) . '/' . bin2hex( random_bytes( 16 ) ) . '.' . $extension;
+		$relative = ( '' === $folder ? '' : $folder . '/' ) . gmdate( 'Y' ) . '/' . bin2hex( random_bytes( 16 ) ) . '.' . $extension;
 		$absolute = self::base() . $relative;
 
 		if ( ! wp_mkdir_p( dirname( $absolute ) ) ) {
@@ -515,7 +527,8 @@ class WPCPM_Private_Files {
 	}
 
 	/**
-	 * Delete a stored file. Returns true when it is gone, including when it never existed.
+	 * Delete a stored file. Returns true when it is gone, including when it never existed. A link goes itself, and what
+	 * it leads to, a file of the store with an owner of its own, stays.
 	 *
 	 * @param string $relative Path relative to the base.
 	 * @return bool
@@ -527,9 +540,93 @@ class WPCPM_Private_Files {
 			return true;
 		}
 
+		$given = self::base() . ltrim( (string) $relative, '/\\' );
+
+		if ( is_link( $given ) ) {
+			wp_delete_file( $given );
+
+			// Asked of the disk again: PHP remembers the answer it gave about a path until it is told to forget it.
+			clearstatcache( true, $given );
+
+			return ! is_link( $given );
+		}
+
 		wp_delete_file( $absolute );
 
 		return ! file_exists( $absolute );
+	}
+
+	/**
+	 * Every file of one of the store's own folders, whatever any record says of it. A link in it is listed as itself,
+	 * wherever it leads; a year folder that is a link to another one is not looked into.
+	 *
+	 * @param string $folder One of `FOLDERS`.
+	 * @return string[] Paths, as `store()` answered them. None for a folder that is not the store's own or cannot be
+	 *                  read.
+	 */
+	public static function files_in( $folder ): array {
+		$files = array();
+
+		if ( ! in_array( $folder, self::FOLDERS, true ) || ! is_dir( self::base() . $folder ) ) {
+			return $files;
+		}
+
+		foreach ( (array) scandir( self::base() . $folder ) as $year ) {
+			if ( ! is_string( $year ) || 1 !== preg_match( '/^\d{4}\z/', $year ) || '' === self::own_year( $folder, $year ) ) {
+				continue;
+			}
+
+			foreach ( (array) scandir( self::base() . $folder . '/' . $year ) as $name ) {
+				$full = self::base() . $folder . '/' . $year . '/' . $name;
+
+				if ( is_link( $full ) || is_file( $full ) ) {
+					$files[] = $folder . '/' . $year . '/' . $name;
+				}
+			}
+		}
+
+		return $files;
+	}
+
+	/**
+	 * Delete one file of one of the store's own folders, and nothing outside it: a link there goes itself, and what it
+	 * leads to stays. `forget()` takes a path anywhere in the store, through a folder that is a link too.
+	 *
+	 * @param string $folder   One of `FOLDERS`.
+	 * @param string $relative A path `files_in()` listed, or `store()` answered for that folder.
+	 * @return bool Whether it was there and is gone.
+	 */
+	public static function forget_in( $folder, $relative ): bool {
+		if ( ! in_array( $folder, self::FOLDERS, true ) || 1 !== preg_match( '#^' . $folder . '/(\d{4})/([^/\\\\\0]+)\z#', (string) $relative, $part ) ) {
+			return false;
+		}
+
+		$year = self::own_year( $folder, $part[1] );
+		$full = $year . '/' . $part[2];
+
+		if ( '' === $year || ! ( is_link( $full ) || is_file( $full ) ) ) {
+			return false;
+		}
+
+		wp_delete_file( $full );
+
+		return ! is_link( $full ) && ! file_exists( $full );
+	}
+
+	/**
+	 * A year folder of one of the store's own folders, resolved, when it is where it says: neither it nor the folder it
+	 * is in a link to somewhere else.
+	 *
+	 * @param string $folder One of `FOLDERS`.
+	 * @param string $year   Four digits.
+	 * @return string The directory, or ''.
+	 */
+	private static function own_year( $folder, $year ): string {
+		$base = realpath( self::base() );
+		$full = realpath( self::base() . $folder . '/' . $year );
+		$own  = rtrim( (string) $base, '/\\' ) . DIRECTORY_SEPARATOR . $folder . DIRECTORY_SEPARATOR . $year;
+
+		return false !== $base && $own === $full && is_dir( $own ) ? $own : '';
 	}
 
 	/**

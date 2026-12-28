@@ -378,9 +378,8 @@ if ( ! class_exists( 'WPCPM_People' ) ) {
 		public static function roster_rows( $institution, $source = '' ): array {
 			$rows = array();
 			foreach ( WPCPM_Enrollments::$records as $record ) {
-				// What the real `roster_row()` leaves out: one shown to no school (Spam, and Duplicated, archived),
-				// and one with no Students row that the site did not make (its key not the site's own).
-				if ( $record['institution'] !== $institution || in_array( $record['state'], array( 'spam', 'archived' ), true ) || 0 !== strpos( $record['key'], 'enr' ) ) {
+				// What the real `roster_row()` leaves out: one shown to no school (Spam, and Duplicated, archived).
+				if ( $record['institution'] !== $institution || in_array( $record['state'], array( 'spam', 'archived' ), true ) ) {
 					continue;
 				}
 				$rows[ $record['key'] ] = array(
@@ -2729,6 +2728,12 @@ post_check( batch_fields( array( 'paste' => "Name,Email\nŹdźbło Łąkowe,zdzb
 $own = draw_section( $HERE );
 ck( 'a row on this roster says so with the state\'s word, and a resemblance warns, as today', array( has( $own, 'Already on your roster: Źdźbło Łąkowe, Enrolled.' ), has( $own, 'Similar name on your roster: Pădure Înaltă. This one will still be created.' ) ), array( true, true ) );
 
+// A list checked before the site kept the record has no status for a student nobody had decided about: the name ends the
+// sentence.
+$bare_words = new ReflectionMethod( 'WPCPM_Institution_Import_Form', 'sentence_for' );
+if ( PHP_VERSION_ID < 80100 ) { $bare_words->setAccessible( true ); }
+ck( 'a row on this roster with no status names the student and leaves no hole', $bare_words->invoke( null, array( 'verdict' => WPCPM_Institution_Import::EXISTS_HERE, 'detail' => array( 'name' => 'Źdźbło Łąkowe', 'status' => '' ) ) ), 'Already on your roster: Źdźbło Łąkowe.' );
+
 // Six ways the site knows a person from outside this school, and one row nobody knows.
 site_world();
 form_enr( array( 'email' => 'at-another@example.edu', 'institution' => $ELSE_SCHOOL ) );
@@ -2778,7 +2783,7 @@ $resembling_list = "Name,Email\nPădure Înaltă,known@example.edu\nInvented Hid
 site_world();
 form_enr( array( 'name' => 'Pădure Înaltă', 'email' => 'padure-here@example.edu', 'institution' => $HERE ) );
 form_enr( array( 'email' => 'known@example.edu', 'institution' => $ELSE_SCHOOL ) );
-form_enr( array( 'key' => 'recREPORTSONLY01', 'email' => 'hidden@example.edu', 'institution' => $HERE ) );
+form_enr( array( 'email' => 'hidden@example.edu', 'institution' => $HERE, 'state' => 'spam' ) );
 post_check( batch_fields( array( 'paste' => $resembling_list ) ) );
 $resembling_batch = WPCPM_Institution_Import::batch( WPCPM_Institution_Import::active_for( $HERE ) );
 $resembling_page  = draw_section( $HERE );

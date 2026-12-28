@@ -74,6 +74,13 @@ final class WPCPM_Student_Flags {
 	const LOCK_TTL = 600;
 
 	/**
+	 * The lock each change of the stored list is made under, for the moment it takes to read the list and write it
+	 * (`change_list()`): the daily run, "We've already talked" and an erasure change it from different requests.
+	 */
+	const LIST_LOCK     = 'wpcpm_student_flags_list_lock';
+	const LIST_LOCK_TTL = 30;
+
+	/**
 	 * Quiet days used when the setting holds nothing usable.
 	 */
 	const DEFAULT_DAYS = 14;
@@ -159,7 +166,9 @@ final class WPCPM_Student_Flags {
 	/**
 	 * Whether a student is one the line watches: a student account that is active and whose status
 	 * is on a track. A paused or pending student (states on no track), a past status and an account
-	 * with no program row are left out, since nobody expects activity from them.
+	 * with no program row are left out, since nobody expects activity from them. So is a student erased
+	 * at their own request: the enrollment and the account are still there, and nobody is to be written
+	 * to, or told, about them.
 	 *
 	 * @param int $user_id The account.
 	 * @return bool
@@ -175,9 +184,25 @@ final class WPCPM_Student_Flags {
 			return false;
 		}
 
-		$status = WPCPM_Students_Sync::status_of( WPCPM_Students_Sync::get_program( $user_id ) );
+		$program = WPCPM_Students_Sync::get_program( $user_id );
+
+		if ( self::is_erased( $program ) ) {
+			return false;
+		}
+
+		$status = WPCPM_Students_Sync::status_of( $program );
 
 		return '' !== $status && '' !== WPCPM_Program::track( $status );
+	}
+
+	/**
+	 * Whether a student's program row is one erased at their own request.
+	 *
+	 * @param mixed $program What `WPCPM_Students_Sync::get_program()` answered.
+	 * @return bool
+	 */
+	private static function is_erased( $program ) {
+		return is_array( $program ) && array() !== $program && class_exists( 'WPCPM_Enrollments' ) && WPCPM_Enrollments::is_erased( $program );
 	}
 
 	/**
@@ -435,14 +460,29 @@ final class WPCPM_Student_Flags {
 				return;
 			}
 
-			update_option(
-				self::OPT_SNAPSHOT,
-				array(
-					'at'   => $now,
-					'rows' => $rows,
-				),
-				false
+			self::change_list(
+				static function () use ( $now, $rows ) {
+					return array(
+						'at'   => $now,
+						'rows' => $rows,
+					);
+				}
 			);
+
+			// Each student read again once the list is stored: one erased at their own request while it was made is off
+			// it again. An erasure blanks the record first and takes the student off the list after (`forget_student()`),
+			// so whichever of the two came second sees the other. A press of "We've already talked" does the same.
+			foreach ( $rows as $row ) {
+				$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+				self::forget_cached( $user_id );
+
+				$last_at = isset( $row['last_at'] ) ? (int) $row['last_at'] : 0;
+
+				if ( self::is_erased( WPCPM_Students_Sync::get_program( $user_id ) ) || WPCPM_Student_Activity::times( $user_id, $now )['talked'] > $last_at ) {
+					self::forget_student( $user_id );
+				}
+			}
 
 			if ( self::MODE_ON !== $switch['mode'] ) {
 				return;
@@ -471,30 +511,91 @@ final class WPCPM_Student_Flags {
 	 * Put the reminders' time on their rows of the stored list. The list is read again from its row
 	 * first, and only the rows still in it are touched (Release B, from the release review): a press
 	 * of "We've already talked" made in another request while the mail went took its row off, and
-	 * this request's own copy of the list, made before, must not put it back. Nothing is written once
-	 * the switch is Off, which deleted the list.
+	 * this request's own copy of the list, made before, must not put it back.
 	 *
 	 * @param array<int,array> $sent The rows `remind()` stamped, by student ID.
 	 * @param int              $now  Unix time of the run.
 	 */
 	private static function note_reminders( array $sent, $now ) {
-		if ( array() === $sent || self::MODE_OFF === self::fresh_switch()['mode'] ) {
+		if ( array() === $sent ) {
 			return;
 		}
 
-		$stored = self::fresh_option( self::OPT_SNAPSHOT );
+		self::change_list(
+			static function ( array $stored ) use ( $sent, $now ) {
+				if ( array() === $stored['rows'] ) {
+					return null;
+				}
 
-		if ( ! is_array( $stored ) || ! isset( $stored['rows'] ) || ! is_array( $stored['rows'] ) ) {
-			return;
+				foreach ( $stored['rows'] as $n => $row ) {
+					if ( isset( $row['user_id'] ) && isset( $sent[ (int) $row['user_id'] ] ) ) {
+						$stored['rows'][ $n ]['reminded_at'] = (int) $now;
+					}
+				}
+
+				return $stored;
+			}
+		);
+	}
+
+	/**
+	 * Change the stored list: read as the database holds it now, changed and written under its lock, so two requests
+	 * that change it at the same moment each change what the other left. Nothing is written once the switch is Off,
+	 * which takes the list away under the same lock (`follow_switch()`).
+	 *
+	 * @param callable $change Receives the list, `rows` an array whatever is stored, and answers the one to store, or
+	 *                         null to write nothing.
+	 */
+	private static function change_list( $change ) {
+		self::with_list(
+			static function () use ( $change ) {
+				if ( self::MODE_OFF === self::fresh_switch()['mode'] ) {
+					return;
+				}
+
+				$stored = self::fresh_option( self::OPT_SNAPSHOT );
+				$stored = is_array( $stored ) ? $stored : array();
+
+				if ( ! isset( $stored['rows'] ) || ! is_array( $stored['rows'] ) ) {
+					$stored['rows'] = array();
+				}
+
+				$changed = call_user_func( $change, $stored );
+
+				if ( null === $changed ) {
+					return;
+				}
+
+				// `update_option()` writes nothing when the value is the one in this request's copy, which another
+				// request may have changed since.
+				wp_cache_delete( self::OPT_SNAPSHOT, 'options' );
+				update_option( self::OPT_SNAPSHOT, $changed, false );
+			}
+		);
+	}
+
+	/**
+	 * Run something that writes the stored list while no other request does. A lock another request still holds after
+	 * two seconds is a request that died, or one far slower than this work is: the work is done all the same, since a
+	 * student who asked to be erased must come off the list.
+	 *
+	 * @param callable $work The work.
+	 */
+	private static function with_list( $work ) {
+		$token = WPCPM_Lock::take( self::LIST_LOCK, self::LIST_LOCK_TTL );
+
+		for ( $tries = 0; '' === $token && $tries < 20; $tries++ ) {
+			usleep( 100000 );
+			$token = WPCPM_Lock::take( self::LIST_LOCK, self::LIST_LOCK_TTL );
 		}
 
-		foreach ( $stored['rows'] as $n => $row ) {
-			if ( isset( $row['user_id'] ) && isset( $sent[ (int) $row['user_id'] ] ) ) {
-				$stored['rows'][ $n ]['reminded_at'] = (int) $now;
+		try {
+			call_user_func( $work );
+		} finally {
+			if ( '' !== $token ) {
+				WPCPM_Lock::release( self::LIST_LOCK, $token );
 			}
 		}
-
-		update_option( self::OPT_SNAPSHOT, $stored, false );
 	}
 
 	/**
@@ -625,12 +726,19 @@ final class WPCPM_Student_Flags {
 	/**
 	 * A student's mentor, when it is somebody else. A student whose program row names their own
 	 * mentor record (an account that is both) has no mentor here (Release B, the trial's F3): they are
-	 * not told "Your mentor, <their own name>" and get no digest about themself.
+	 * not told "Your mentor, <their own name>" and get no digest about themself. Nor has a student whose
+	 * mentor was erased at their own request: the account may still be there, and it is told nothing.
 	 *
 	 * @param int $user_id The student's account.
 	 * @return WP_User|null
 	 */
 	private static function mentor_of( $user_id ) {
+		$card = WPCPM_Students_Sync::get_mentor( (int) $user_id );
+
+		if ( is_array( $card ) && array() !== $card && class_exists( 'WPCPM_Mentor_Records' ) && WPCPM_Mentor_Records::is_erased( $card ) ) {
+			return null;
+		}
+
 		$mentor = WPCPM_Mentor_Calls::mentor_for_student( (int) $user_id );
 
 		return ( $mentor && (int) $mentor->ID !== (int) $user_id ) ? $mentor : null;
@@ -827,7 +935,7 @@ final class WPCPM_Student_Flags {
 	/**
 	 * Drop this request's copies of what the send-time check reads about one student, so it reads the
 	 * database: the account's user meta (its sign-in, visit, report and talked stamps, its active flag,
-	 * its program row and institution), and the cached call queries, by moving the posts' last-changed
+	 * its program row and institution), the account's enrollments, and the cached call queries, by moving the posts' last-changed
 	 * time, so a call booked meanwhile is found. A cron request keeps both from the moment the list was
 	 * made, and another request's save is not in them.
 	 *
@@ -835,7 +943,37 @@ final class WPCPM_Student_Flags {
 	 */
 	private static function forget_cached( $user_id ) {
 		wp_cache_delete( (int) $user_id, 'user_meta' );
+
+		if ( class_exists( 'WPCPM_People' ) && class_exists( 'WPCPM_Enrollments' ) && WPCPM_People::on_site() ) {
+			foreach ( WPCPM_Enrollments::by_person( $user_id ) as $post_id ) {
+				wp_cache_delete( (int) $post_id, 'posts' );
+				wp_cache_delete( (int) $post_id, 'post_meta' );
+			}
+		}
+
 		wp_cache_set_posts_last_changed();
+	}
+
+	/**
+	 * The rows of a list about to be emailed whose student is still followed, each read again: a student erased at their
+	 * own request, or one whose program ended, since the list was made is not named in it.
+	 *
+	 * @param array[] $rows The list's rows.
+	 * @return array[]
+	 */
+	private static function still_followed( array $rows ): array {
+		return array_values(
+			array_filter(
+				$rows,
+				static function ( $row ) {
+					$user_id = isset( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+					self::forget_cached( $user_id );
+
+					return self::is_followed( $user_id );
+				}
+			)
+		);
 	}
 
 	/**
@@ -899,6 +1037,12 @@ final class WPCPM_Student_Flags {
 		foreach ( $by_mentor as $mentor_id => $list ) {
 			if ( ! self::still_on( $since ) ) {
 				return;
+			}
+
+			$list = self::still_followed( $list );
+
+			if ( array() === $list ) {
+				continue;
 			}
 
 			WPCPM_Mail::send(
@@ -971,6 +1115,12 @@ final class WPCPM_Student_Flags {
 				return;
 			}
 
+			$list = self::still_followed( $list );
+
+			if ( array() === $list ) {
+				continue;
+			}
+
 			WPCPM_Mail::send(
 				$manager_id,
 				'student-quiet-weekly',
@@ -1027,26 +1177,25 @@ final class WPCPM_Student_Flags {
 	 * @param int $user_id The student's account.
 	 */
 	public static function forget_student( $user_id ) {
-		$stored = get_option( self::OPT_SNAPSHOT, array() );
+		self::change_list(
+			static function ( array $stored ) use ( $user_id ) {
+				$kept = array();
 
-		if ( ! is_array( $stored ) || empty( $stored['rows'] ) || ! is_array( $stored['rows'] ) ) {
-			return;
-		}
+				foreach ( $stored['rows'] as $row ) {
+					if ( ! isset( $row['user_id'] ) || (int) $row['user_id'] !== (int) $user_id ) {
+						$kept[] = $row;
+					}
+				}
 
-		$kept = array();
+				if ( count( $kept ) === count( $stored['rows'] ) ) {
+					return null;
+				}
 
-		foreach ( $stored['rows'] as $row ) {
-			if ( ! isset( $row['user_id'] ) || (int) $row['user_id'] !== (int) $user_id ) {
-				$kept[] = $row;
+				$stored['rows'] = $kept;
+
+				return $stored;
 			}
-		}
-
-		if ( count( $kept ) === count( $stored['rows'] ) ) {
-			return;
-		}
-
-		$stored['rows'] = $kept;
-		update_option( self::OPT_SNAPSHOT, $stored, false );
+		);
 	}
 
 	/**
@@ -1465,8 +1614,9 @@ final class WPCPM_Student_Flags {
 	/**
 	 * Follow a save of the settings. A move into On, from Off or Preview, writes its time as the
 	 * on-since time, so only a stretch that reaches the threshold after it is mailed; a save that
-	 * leaves the switch On keeps the time. A save of Off deletes the stored list, so a list from
-	 * before Off never comes back with the switch: the next run makes a fresh one.
+	 * leaves the switch On keeps the time. A save of Off deletes the stored list, and so does the move
+	 * out of Off, for a list a slow request wrote in between: a list from before Off never comes back
+	 * with the switch, and the next run makes a fresh one.
 	 *
 	 * @param mixed $before The settings before the save.
 	 * @param mixed $after  The settings after it.
@@ -1475,9 +1625,12 @@ final class WPCPM_Student_Flags {
 		$was = self::mode_of( $before );
 		$now = self::mode_of( $after );
 
-		if ( self::MODE_OFF === $now ) {
-			delete_option( self::OPT_SNAPSHOT );
-			return;
+		if ( self::MODE_OFF === $now || self::MODE_OFF === $was ) {
+			self::with_list(
+				static function () {
+					delete_option( self::OPT_SNAPSHOT );
+				}
+			);
 		}
 
 		if ( self::MODE_ON === $now && self::MODE_ON !== $was ) {

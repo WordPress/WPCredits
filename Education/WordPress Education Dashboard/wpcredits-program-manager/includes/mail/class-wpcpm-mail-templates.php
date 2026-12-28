@@ -1451,7 +1451,8 @@ final class WPCPM_Mail_Templates {
 			return false;
 		}
 
-		return WPCPM_Mail::send( $to, $id, self::test_of( $id, null ) );
+		// To the Administrator who pressed it, whoever the email is written for.
+		return WPCPM_Mail::send( $to, $id, self::test_of( $id, null ), WPCPM_Mail_Catalog::TYPE_ADMIN );
 	}
 
 	/**

@@ -145,6 +145,7 @@ The school is not emailed.
 1. On **Overview**, press **Review** on **Requests from institutions**.
 2. For a change of details, press **Approve and update the records**, or **Decline** with a note. The school is emailed.
 3. For any other request, do what it asks, then press **Mark as handled**. The school is not emailed, so write to it yourself.
+4. A school's import is one row, such as *127 students to add*. Once every student in it has a mentor, press **Mark all 127 as handled**.
 
 ### Correct a school's details and its tracks
 
@@ -705,22 +706,20 @@ Only the person who maintains the site can do steps 2 to 4.
 
 A student who meets the rule sees the code on their Student Report Card.
 
-### Read Syncs and health
+### Read Scheduled tasks and health
 
-1. On the Administrator Dashboard, choose **Watch** and open **Syncs and health**.
-2. Read **State** and **Last error**. A sync that says **Not used: the site keeps the record** needs nothing.
-3. If you see an error, press **Open** and run the sync again.
+1. On the Administrator Dashboard, choose **Watch** and open **Scheduled tasks and health**.
+2. Read **State** and **Last error**.
+3. If you see an error, press **Open** and run the check again.
 4. If emails failed, press **Show the failed emails** and read the reason.
 
 An account under **Locked accounts** opens again by itself the next day.
-
-A notice on the Institutions screen lists schools whose changes wait to be copied. The site tries again by itself. If a school stays there for more than a day, tell the person who maintains the site.
 
 ### Check that agreement files are safe
 
 Do this after the site moves to a new host.
 
-1. Go to `WPCredits Program > Institutions`, tab **Sync and storage**.
+1. Go to `WPCredits Program > Institutions`, tab **Checks and storage**.
 2. Under **Storage**, press **Run probe**.
 
 "The host refuses direct requests to the private directory" is the answer you want. If you read anything else, tell the host.
@@ -754,17 +753,16 @@ You decide things on the Administrator Dashboard. The screens under `WPCredits P
 
 ### Overview
 
-You decide nothing here. The **Syncs** card lists what the site runs by itself:
+You decide nothing here. The **Scheduled tasks** card lists what the site runs by itself:
 
 | Run | What it does |
 | --- | --- |
-| Students, Mentors | Nothing. The site does not need them. **Not scheduled** is right |
-| Institutions | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
+| Institutions check | Every three hours: updates each school's access, creates first accounts if you allowed it, and closes schools that left the pipeline |
 | Outcome figures | Every Monday: counts the three figures on the homepage |
 
 The homepage leaves out a figure with fewer than 30 answers. If the count is older than 29 days, it shows none.
 
-Step by step: [Read Syncs and health](#read-syncs-and-health).
+Step by step: [Read Scheduled tasks and health](#read-scheduled-tasks-and-health).
 
 ### The audience screens
 
@@ -825,7 +823,7 @@ Step by step: [Review a mentor application](#review-a-mentor-application), [Make
 | **Accounts** | Creates 25 accounts at a time. Press again for the rest |
 | **Semester reports** | The site drafts 10 reports a night. **Ask the students** emails 25 at a time, and nobody twice in 30 days |
 | **Agreements** | **Reinstate** is there only for the last revoked agreement, when the school has no other. Move the school to a pipeline stage first |
-| **Sync and storage** | **Run probe** checks that nobody can open an agreement file by its address |
+| **Checks and storage** | **Run probe** checks that nobody can open an agreement file by its address |
 
 **No account** gives one of these reasons:
 
@@ -863,7 +861,7 @@ Step by step: [Give a sponsor an account](#give-a-sponsor-an-account), [Review a
 
 ## Settings
 
-Settings are at `WPCredits Program > Settings`, in seven tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+Settings are at `WPCredits Program > Settings`, in six tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
 
 - **Save settings** saves the tab you are on, and only what you changed.
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
@@ -872,10 +870,6 @@ Settings are at `WPCredits Program > Settings`, in seven tabs. The tools keep th
 The tables below list only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
 Step by step: [Open or close a public form](#open-or-close-a-public-form), [Choose who is emailed](#choose-who-is-emailed).
-
-### The Connection tab
-
-This tab connects the site to the old base. It stays until the old base is deleted, and you have nothing to do here.
 
 ### The Students and mentors tab
 
@@ -941,7 +935,7 @@ Step by step: [See what the site sent to someone](#see-what-the-site-sent-to-som
 
 ### The Advanced tab
 
-Keep the boxes under **Institutions' record** and **Students' and mentors' record** ticked. You cannot tick the second one again on this screen.
+Keep the box under **Students' and mentors' record** ticked. You cannot tick it again on this screen.
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |
@@ -960,7 +954,7 @@ Step by step: [Choose how long things are kept](#choose-how-long-things-are-kept
 
 ## Tools you run on their own
 
-Every tool is under `WPCredits Program > Tools`. The **Student Duplicate Finder** is still in the menu, but it is retired. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
+Every tool is under `WPCredits Program > Tools`. For a student with two records, see [Handle two records for one person](#handle-two-records-for-one-person).
 
 ### Header notices
 
@@ -1127,6 +1121,7 @@ The checker reads WordPress.org profiles and looks for the mentors' course. It r
 | *Made a mentor* | Done |
 | *Skipped* | Already a mentor |
 | *Failed* | Read the reason beside it |
+| *Profile not found* | WordPress.org has no profile with that username. Check the one on the application |
 | *Could not check* | The profile's history is too long or did not load |
 
 See [Make the applicant a mentor](#make-the-applicant-a-mentor).
@@ -1367,7 +1362,7 @@ See [Make a semester report](#make-a-semester-report).
 | **Students waiting to graduate** | *Before* and a date means the site does not know the exact day |
 | **New interests** | What sponsors wrote in the last 30 days |
 | **Sponsor terms ending** | The next 60 days |
-| **Syncs and health** | [Read Syncs and health](#read-syncs-and-health) |
+| **Scheduled tasks and health** | [Read Scheduled tasks and health](#read-scheduled-tasks-and-health) |
 
 A school whose name starts with TEST has the mark **Test** and is not counted. A test sponsor is counted.
 

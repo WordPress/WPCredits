@@ -2130,7 +2130,8 @@ class WPCPM_Mentor_Calls {
 							'cleanup'     => $invite,
 						)
 					);
-				}
+				},
+				$to_mentor ? WPCPM_Mail_Catalog::TYPE_MENTOR : WPCPM_Mail_Catalog::TYPE_STUDENT
 			);
 		}
 	}
@@ -2277,7 +2278,8 @@ class WPCPM_Mentor_Calls {
 						) + self::call_values( $facts, $recipient, $to_mentor ),
 						array( 'headers' => WPCPM_Mail::reply_to( $other ) )
 					);
-				}
+				},
+				$to_mentor ? WPCPM_Mail_Catalog::TYPE_MENTOR : WPCPM_Mail_Catalog::TYPE_STUDENT
 			);
 		}
 	}

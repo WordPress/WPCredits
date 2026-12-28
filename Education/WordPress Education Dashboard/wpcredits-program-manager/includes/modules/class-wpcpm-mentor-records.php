@@ -288,27 +288,41 @@ final class WPCPM_Mentor_Records {
 	 * The account's one record.
 	 *
 	 * @param mixed $user_id An account's ID.
+	 * @param bool  $fresh   Whether the lookup and each post it finds are read from the database itself, past this
+	 *                       request's copies, for a long run that asks about somebody another request may have changed
+	 *                       since.
 	 * @return int The post ID, 0 for none.
 	 */
-	public static function for_user( $user_id ): int {
+	public static function for_user( $user_id, $fresh = false ): int {
 		$user_id = is_numeric( $user_id ) ? (int) $user_id : 0;
 
 		if ( $user_id <= 0 ) {
 			return 0;
 		}
 
-		$ids = get_posts(
-			array(
-				'post_type'        => self::POST_TYPE,
-				'post_status'      => self::READ_STATUSES,
-				'author'           => $user_id,
-				'fields'           => 'ids',
-				'numberposts'      => -1,
-				'orderby'          => 'ID',
-				'order'            => 'ASC',
-				'suppress_filters' => true,
-			)
+		$query = array(
+			'post_type'        => self::POST_TYPE,
+			'post_status'      => self::READ_STATUSES,
+			'author'           => $user_id,
+			'fields'           => 'ids',
+			'numberposts'      => -1,
+			'orderby'          => 'ID',
+			'order'            => 'ASC',
+			'suppress_filters' => true,
 		);
+
+		if ( $fresh ) {
+			$query['cache_results'] = false;
+		}
+
+		$ids = get_posts( $query );
+
+		if ( $fresh ) {
+			foreach ( (array) $ids as $id ) {
+				wp_cache_delete( (int) $id, 'posts' );
+				wp_cache_delete( (int) $id, 'post_meta' );
+			}
+		}
 
 		// A post whose key was never written is half a record, taken up by the next fill of its key: no reader
 		// answers it.
@@ -801,12 +815,15 @@ final class WPCPM_Mentor_Records {
 	 * @param array  $changes Field name => new value.
 	 * @param mixed  $actor   Who changes it, 0 for the system.
 	 * @param string $ground  The audit's ground.
+	 * @param array  $expect  Field name, or `user_id`, => the value the change was made on, compared with the one the
+	 *                        record holds under the lock; none for no comparison.
 	 * @return array|WP_Error Field => `array( 'from' => as `get()` read it, 'to' => as given )`, `array()` when
 	 *                        nothing changed; or why nothing was changed: `wpcpm_move_ground`, `wpcpm_audit_ground`,
-	 *                        `wpcpm_mrec_field`, `wpcpm_mrec_unknown` (an unknown or removed record),
+	 *                        `wpcpm_mrec_field`, `wpcpm_mrec_changed` (a value of `$expect` the record no longer
+	 *                        holds), `wpcpm_mrec_unknown` (an unknown or removed record),
 	 *                        `wpcpm_mrec_erased` (erasure begun or done), `wpcpm_mrec_locked`, `wpcpm_mrec_write`.
 	 */
-	public static function patch( $post_id, array $changes, $actor, $ground ) {
+	public static function patch( $post_id, array $changes, $actor, $ground, array $expect = array() ) {
 		$refused = self::refuse_actor_ground( $actor, $ground );
 
 		if ( null !== $refused ) {
@@ -815,6 +832,12 @@ final class WPCPM_Mentor_Records {
 
 		foreach ( array_keys( $changes ) as $field ) {
 			if ( ! isset( self::FIELDS[ $field ] ) || in_array( $field, self::NOT_PATCHED, true ) ) {
+				return self::no_field( $field );
+			}
+		}
+
+		foreach ( array_keys( $expect ) as $field ) {
+			if ( ! isset( self::FIELDS[ $field ] ) && 'user_id' !== $field ) {
 				return self::no_field( $field );
 			}
 		}
@@ -828,7 +851,7 @@ final class WPCPM_Mentor_Records {
 		$actor  = (int) $actor;
 		$result = self::with_lock(
 			$record['key'],
-			static function () use ( $record, $changes, $actor, $ground ) {
+			static function () use ( $record, $changes, $actor, $ground, $expect ) {
 				self::forget( $record['post_id'] );
 
 				$now = self::get( $record['post_id'] );
@@ -846,6 +869,12 @@ final class WPCPM_Mentor_Records {
 
 				if ( class_exists( 'WPCPM_People_Privacy' ) && WPCPM_People_Privacy::is_erased( $now, true ) ) {
 					return self::erased();
+				}
+
+				foreach ( $expect as $field => $value ) {
+					if ( self::as_stored( $now[ $field ] ) !== self::as_stored( $value ) ) {
+						return new WP_Error( 'wpcpm_mrec_changed', __( 'This mentor\'s record was changed in the meantime, so nothing was saved.', 'wpcredits-program-manager' ) );
+					}
 				}
 
 				$diff = array();
@@ -1824,6 +1853,27 @@ final class WPCPM_Mentor_Records {
 			wp_cache_delete( (int) $post_id, 'posts' );
 			wp_cache_delete( (int) $post_id, 'post_meta' );
 		}
+	}
+
+	/**
+	 * Whether a mentor was erased at their own request, told by the name and the address alone: "Erased" and none.
+	 * `erase()` writes those two last, so a record reads so only when nothing about the person is left on it. For the
+	 * views, whose rows (`WPCPM_People::mentor()`) hold no more; a mentor whose name is "Erased" and who still holds
+	 * an address is no erased mentor. The record stays active, and the account it belongs to may still exist.
+	 *
+	 * @param array $row A mentor record, or a mentor's row, with `name` and `email`.
+	 * @return bool
+	 */
+	public static function is_erased( array $row ): bool {
+		foreach ( array( 'name', 'email' ) as $field ) {
+			$value = isset( $row[ $field ] ) && is_scalar( $row[ $field ] ) ? trim( (string) $row[ $field ] ) : '';
+
+			if ( self::ERASED[ $field ] !== $value ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

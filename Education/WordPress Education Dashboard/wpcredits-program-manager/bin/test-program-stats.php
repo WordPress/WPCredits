@@ -15,7 +15,7 @@
  * - **The answer.** On a stand-in site: `copies` and nothing read while the site runs on Airtable's copies; on the
  *   record one query, the figures kept an hour, test schools left out whether or not an enrollment holds them, the
  *   published shares and the alias filter handed to `build()`, no notice on a record of the wrong shape, and one
- *   filter hooked.
+ *   filter hooked. The partner schools, which the partner places feed lists, are the map's.
  * - **Objects where a record holds arrays.** Meta comes back as it was stored, so a part of a record can be an
  *   object. Through `answer()` and `build()` alike, each is counted as the same record with that part empty.
  * - **What the read keeps.** Of each enrollment only what `build()` reads: no name, address, username or typed link.
@@ -536,6 +536,7 @@ ck( 'on: no name, key or record ID of the stand-in site leaves', preg_match( '/S
 ck( 'on: a removed, a spam and a test school\'s enrollment are counted nowhere, and a post that is no enrollment is passed over', array( $answer['scale']['in_program'], $answer['scale']['joined'], $answer['outcomes']['graduates'] ), array( 2, 3, 1 ) );
 ck( 'on: a marker for the confirmed school in a city of the shipped list, the unknown city named', array( array_column( $answer['map']['markers'], 'institutions' ), $answer['map']['skipped'] ), array( array( array( 'Stand-in University' ) ), array( 'Nowhereville, Spain' ) ) );
 ck( 'on: a test school with no enrollment adds neither a marker nor a country', array( $answer['scale']['countries'], array_column( $answer['map']['markers'], 'city' ) ), array( 1, array( 'Madrid' ) ) );
+ck( 'on: the partner schools are the map\'s, the confirmed ones that are not tests, by record ID, as the index holds them', method_exists( 'WPCPM_Program_Stats', 'partner_schools' ) ? array( array_keys( WPCPM_Program_Stats::partner_schools() ), WPCPM_Program_Stats::partner_schools()[ sch( 1 ) ] === WPCPM_Institutions_Index::rows()[ sch( 1 ) ] ) : null, array( array( sch( 1 ), sch( 2 ) ), true ) );
 ck( 'on: the published share is handed over', $answer['outcomes']['graduated_pct'], 75 );
 ck( 'on: two schools are two schools while no alias joins them', array( $answer['outcomes']['repeat_pct'], $answer['outcomes']['repeat_total'] ), array( 0, 2 ) );
 

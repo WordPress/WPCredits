@@ -95,6 +95,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **Put right each day.** `heal()` finds, with one query a kind, the accounts whose role the record contradicts and
  * puts each right by the same rule and lock; the daily run calls it.
  *
+ * **The record follows an account's own address.** When somebody's address changes on their account (they confirm a
+ * new one on their profile, or an Administrator corrects it), each record of theirs that held the old address, their
+ * enrollments and their mentor record, takes the new one, so the lists, the student's welcome email and the copy of a
+ * certificate email name the address they use. A record kept at another address on purpose stays as it is. A lock
+ * held, or a frozen record, books one try a minute later, which carries a hash of the old address and never the
+ * address.
+ *
  * **A refusal is written once.** The fenced row and the row for an address no account can be made for are written
  * only when the enrollment's newest history row is not already that sentence.
  *
@@ -120,6 +127,9 @@ final class WPCPM_People_Accounts {
 	/** The single event that tries a refused give again, its one argument the enrollment's key. */
 	private const RETRY = 'wpcpm_people_account_retry';
 
+	/** The single event that has the record follow a changed address again: the account, a hash of the old address. */
+	private const RETRY_ADDRESS = 'wpcpm_people_address_retry';
+
 	/** How long after a refusal the give is tried again, in seconds. */
 	private const RETRY_AFTER = 60;
 
@@ -136,8 +146,8 @@ final class WPCPM_People_Accounts {
 	private const HEAL_LIMIT = 200;
 
 	/**
-	 * Hook the actions an enrolled student is made, moved or corrected by, the try again, and a mentor record's
-	 * change. Called from `wpcpm_bootstrap()`.
+	 * Hook the actions an enrolled student is made, moved or corrected by, the try again, a mentor record's change, and
+	 * a change of an account's own address with its try again. Called from `wpcpm_bootstrap()`.
 	 *
 	 * @return void
 	 */
@@ -147,6 +157,8 @@ final class WPCPM_People_Accounts {
 		add_action( 'wpcpm_enrollment_changed', array( __CLASS__, 'on_enrollment_changed' ), 10, 3 );
 		add_action( self::RETRY, array( __CLASS__, 'on_retry' ), 10, 1 );
 		add_action( 'wpcpm_mentor_rec_changed', array( __CLASS__, 'on_mentor_rec_changed' ), 10, 3 );
+		add_action( 'profile_update', array( __CLASS__, 'on_profile_update' ), 10, 2 );
+		add_action( self::RETRY_ADDRESS, array( __CLASS__, 'on_address_retry' ), 10, 2 );
 	}
 
 	/**
@@ -254,6 +266,154 @@ final class WPCPM_People_Accounts {
 
 			self::book( $key, $until > time() ? $until + self::RETRY_AFTER : 0 );
 		}
+	}
+
+	/**
+	 * `profile_update`: an account whose address changed has its records follow it. Reads the two addresses alone, and
+	 * nothing at all while the site does not keep the record.
+	 *
+	 * @param mixed $user_id The account.
+	 * @param mixed $old     The account as it was before, as WordPress hands it.
+	 * @return void
+	 */
+	public static function on_profile_update( $user_id, $old ): void {
+		if ( ! self::on_site() || ! is_object( $old ) || ! isset( $old->user_email ) ) {
+			return;
+		}
+
+		$before = self::address( $old->user_email );
+		$user   = get_userdata( (int) $user_id );
+
+		if ( '' === $before || ! $user || self::address( $user->user_email ) === $before ) {
+			return;
+		}
+
+		self::follow_address( (int) $user_id, self::address_hash( $before ) );
+	}
+
+	/**
+	 * The try again of records a lock or the freeze kept at an account's old address.
+	 *
+	 * @param mixed $user_id The account.
+	 * @param mixed $before  The hash of its address before the change.
+	 * @return void
+	 */
+	public static function on_address_retry( $user_id, $before ): void {
+		if ( self::on_site() && is_numeric( $user_id ) && is_string( $before ) && '' !== $before ) {
+			self::follow_address( (int) $user_id, $before );
+		}
+	}
+
+	/**
+	 * Write an account's address to each of its records that holds the one it had before.
+	 *
+	 * Each record is changed through its store, under that store's lock and with its one history row, and only while it
+	 * still holds the address read here, a mentor record the account too. A record erased or being erased, one changed
+	 * since, and one the store refuses for the person it would join, is left as it is; one a lock or the freeze kept is
+	 * tried again (`RETRY_ADDRESS`).
+	 *
+	 * @param int    $user_id The account.
+	 * @param string $before  `address_hash()` of its address before the change.
+	 * @return void
+	 */
+	private static function follow_address( int $user_id, string $before ): void {
+		if ( self::frozen() ) {
+			$state = WPCPM_People_Freeze::state();
+			$until = isset( $state['until'] ) ? (int) $state['until'] : 0;
+
+			self::book_address( $user_id, $before, $until > time() ? $until + self::RETRY_AFTER : 0 );
+
+			return;
+		}
+
+		$user = get_userdata( $user_id );
+		$now  = $user ? self::address( $user->user_email ) : '';
+
+		if ( ! is_email( $now ) ) {
+			return;
+		}
+
+		$answers = array();
+		$mentor  = WPCPM_Mentor_Records::for_user( $user_id );
+		$record  = $mentor > 0 ? WPCPM_Mentor_Records::get( $mentor ) : null;
+
+		if ( is_array( $record ) && self::address_hash( $record['email'] ) === $before ) {
+			$answers[] = WPCPM_Mentor_Records::patch(
+				$mentor,
+				array( 'email' => $now ),
+				get_current_user_id(),
+				WPCPM_Institution_Audit::GROUND_SYSTEM,
+				array(
+					'email'   => $record['email'],
+					'user_id' => $user_id,
+				)
+			);
+		}
+
+		foreach ( WPCPM_Enrollments::by_person( $user_id ) as $post_id ) {
+			$enrollment = WPCPM_Enrollments::get( $post_id );
+
+			if ( is_array( $enrollment ) && ! $enrollment['removed'] && self::address_hash( $enrollment['email'] ) === $before ) {
+				$answers[] = WPCPM_Enrollments::patch(
+					$post_id,
+					array( 'email' => $now ),
+					get_current_user_id(),
+					WPCPM_Institution_Audit::GROUND_SYSTEM,
+					array(
+						'email'   => $enrollment['email'],
+						'user_id' => $user_id,
+					)
+				);
+			}
+		}
+
+		foreach ( $answers as $answer ) {
+			if ( is_wp_error( $answer ) && in_array( $answer->get_error_code(), array( 'wpcpm_person_locked', 'wpcpm_mrec_locked' ), true ) ) {
+				self::book_address( $user_id, $before );
+
+				break;
+			}
+		}
+
+		// The account's address changed again while this one was written: that change found the records at the address
+		// before this one, so they are taken on from here.
+		if ( array() !== $answers ) {
+			wp_cache_delete( $user_id, 'users' );
+
+			$user = get_userdata( $user_id );
+
+			if ( $user && self::address( $user->user_email ) !== $now ) {
+				self::follow_address( $user_id, self::address_hash( $now ) );
+			}
+		}
+	}
+
+	/**
+	 * Book the try again of an account's changed address, once.
+	 *
+	 * @param int    $user_id The account.
+	 * @param string $before  The hash of its address before the change.
+	 * @param int    $at      When, 0 for `RETRY_AFTER` seconds from now.
+	 * @return void
+	 */
+	private static function book_address( int $user_id, string $before, int $at = 0 ): void {
+		$args = array( $user_id, $before );
+
+		if ( false === wp_next_scheduled( self::RETRY_ADDRESS, $args ) ) {
+			wp_schedule_single_event( $at > 0 ? $at : time() + self::RETRY_AFTER, self::RETRY_ADDRESS, $args );
+		}
+	}
+
+	/**
+	 * A hash of an address, trimmed and in lower case, '' for none: what the try again carries in the address's place.
+	 *
+	 * @param mixed $email The address.
+	 * @return string
+	 */
+	private static function address_hash( $email ): string {
+		$address = self::address( $email );
+
+		return '' === $address ? '' : hash( 'sha256', $address );
 	}
 
 	/**

@@ -2460,6 +2460,16 @@ class WPCPM_Institutions_Dashboard {
 			return '';
 		}
 
+		// A school whose website is given as an address at Airtable gets no icon: the site asks Airtable nothing, and
+		// this is the one request a typed address could send there. The host is tested in lower case and without
+		// its closing dots, since a name written with one reaches the same servers.
+		//
+		// The hops of a redirect are tested the same way, each before WordPress follows it: a website that answers
+		// with a redirect to Airtable is not followed there (`ask_no_airtable_hop()`).
+		if ( self::at_airtable( $host ) ) {
+			return '';
+		}
+
 		$key    = 'wpcpm_icon_' . md5( $host );
 		$cached = get_transient( $key );
 
@@ -2476,6 +2486,108 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
+	 * What a refused hop says to whoever reads the request's error, a debugging tool for one.
+	 *
+	 * @var string
+	 */
+	const HOP_REFUSED = 'WPCredits Program Manager: a redirect to an address at Airtable is not followed.';
+
+	/**
+	 * The action WordPress fires before it asks an address: the first of a request, and every hop after it.
+	 *
+	 * @var string
+	 */
+	const ASK_ACTION = 'requests-requests.before_request';
+
+	/**
+	 * Where the lookup's check stands on a request's list: ahead of WordPress's own checks of a hop, which stand at 0.
+	 *
+	 * @var int
+	 */
+	const BEFORE_WORDPRESS = -1;
+
+	/**
+	 * Whether a host is one of Airtable's.
+	 *
+	 * @param mixed $host A host name, in any case, with or without closing dots, and with or without characters
+	 *                    written as percent codes.
+	 * @return bool
+	 */
+	private static function at_airtable( $host ) {
+		return is_string( $host ) && 1 === preg_match( '/(^|\.)airtable(usercontent)?\.com$/', rtrim( strtolower( rawurldecode( $host ) ), '.' ) );
+	}
+
+	/**
+	 * One request of the icon lookup, with no hop followed to a host of Airtable.
+	 *
+	 * WordPress follows the redirect, as it does for any request. Which answers are redirects, how the next address
+	 * is read, which method and which cookies go on, and when it gives up are all its own. The lookup adds one
+	 * check, the way WordPress adds its own test of an address that is not safe to ask: on the request's own list
+	 * of checks, run before each hop. A hop to a host of Airtable is refused with the exception of the Requests
+	 * library, which WordPress catches and answers as an error. The check runs ahead of WordPress's own test, which
+	 * looks the host's address up: a host of Airtable is not looked up either.
+	 *
+	 * WordPress makes that list inside the request and shows it only in the action it fires before an address is
+	 * asked. So the lookup listens to that action while its request runs, and no longer. Every request that starts
+	 * in that time gets the check on its list: the lookup's own, and one that other code makes from inside it,
+	 * since the action does not say whose request it is. The check stays on the list it was put on and goes with
+	 * that request. A request made before or after never meets it.
+	 *
+	 * The refusal is an object the lookup keeps. Should it arrive here, because other code ran the request outside
+	 * WordPress's catch, that object is answered as the same error. Any other failure passes through as it is.
+	 *
+	 * @param string $method 'GET' or 'HEAD'.
+	 * @param string $url    The address to ask.
+	 * @param array  $args   The request's arguments, handed to WordPress as they are.
+	 * @return array|WP_Error What WordPress answered; an error for a refused hop.
+	 * @throws WpOrg\Requests\Exception What a request threw of that kind that was not the lookup's own refusal.
+	 */
+	private static function ask_no_airtable_hop( $method, $url, array $args ) {
+		$refused = new SplObjectStorage();
+		$checked = new SplObjectStorage();
+
+		// The check, as the Requests library calls it before a hop: the next address comes first.
+		$check = static function ( $location ) use ( $refused ) {
+			if ( ! is_string( $location ) || ! self::at_airtable( wp_parse_url( $location, PHP_URL_HOST ) ) ) {
+				return;
+			}
+
+			$refusal             = new WpOrg\Requests\Exception( self::HOP_REFUSED, 'wpcpm.airtable_hop' );
+			$refused[ $refusal ] = true;
+
+			throw $refusal;
+		};
+
+		// The listener, as WordPress calls it before an address is asked: what the request is made of comes fifth,
+		// its list of checks among it. A hop is asked with the list of its request, which has the check already.
+		$listener = static function ( ...$made_of ) use ( $check, $checked ) {
+			$hooks = isset( $made_of[4] ) && is_array( $made_of[4] ) && isset( $made_of[4]['hooks'] ) ? $made_of[4]['hooks'] : null;
+
+			if ( ! $hooks instanceof WpOrg\Requests\HookManager || isset( $checked[ $hooks ] ) ) {
+				return;
+			}
+
+			$checked[ $hooks ] = true;
+
+			$hooks->register( 'requests.before_redirect', $check, self::BEFORE_WORDPRESS );
+		};
+
+		add_action( self::ASK_ACTION, $listener, 10, 5 );
+
+		try {
+			return 'HEAD' === $method ? wp_safe_remote_head( $url, $args ) : wp_safe_remote_get( $url, $args );
+		} catch ( WpOrg\Requests\Exception $thrown ) {
+			if ( ! isset( $refused[ $thrown ] ) ) {
+				throw $thrown;
+			}
+
+			return new WP_Error( 'http_request_failed', self::HOP_REFUSED );
+		} finally {
+			remove_action( self::ASK_ACTION, $listener, 10 );
+		}
+	}
+
+	/**
 	 * Ask one site for its icon.
 	 *
 	 * Two requests at most, both short and both with a small ceiling on what is read back: a
@@ -2486,7 +2598,8 @@ class WPCPM_Institutions_Dashboard {
 	 * @return string
 	 */
 	private static function discover_icon( $website, $host ) {
-		$response = wp_safe_remote_get(
+		$response = self::ask_no_airtable_hop(
+			'GET',
 			$website,
 			array(
 				'timeout'             => 4,
@@ -2561,7 +2674,8 @@ class WPCPM_Institutions_Dashboard {
 				continue;
 			}
 
-			$head = wp_safe_remote_head(
+			$head = self::ask_no_airtable_hop(
+				'HEAD',
 				$url,
 				array(
 					'timeout'     => 4,

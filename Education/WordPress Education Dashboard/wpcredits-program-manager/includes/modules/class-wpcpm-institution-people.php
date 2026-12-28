@@ -860,7 +860,10 @@ class WPCPM_Institution_People {
 	 */
 	public static function how_label( $how ) {
 		$labels = array(
-			WPCPM_Institution_Members::HOW_PROVISIONED => __( 'Added by the institutions sync', 'wpcredits-program-manager' ),
+			// Once the site keeps the record the run that adds a member by itself syncs with nothing: the Institutions check.
+			WPCPM_Institution_Members::HOW_PROVISIONED => class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site()
+				? __( 'Added by the Institutions check', 'wpcredits-program-manager' )
+				: __( 'Added by the institutions sync', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_APPROVED    => __( 'Added when the application was approved', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_MANAGER     => __( 'Added by an Administrator', 'wpcredits-program-manager' ),
 			WPCPM_Institution_Members::HOW_INVITED     => __( 'Joined by invitation', 'wpcredits-program-manager' ),

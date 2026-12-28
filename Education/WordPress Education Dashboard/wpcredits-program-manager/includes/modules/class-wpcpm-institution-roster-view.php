@@ -881,7 +881,7 @@ class WPCPM_Institution_Roster_View {
 		return array(
 			'students|Status'                => array( self::program_parts( (string) $values['program'], (string) $values['status'], (string) $values['course'], ! empty( $values['enrolled'] ) ), '' ),
 			'students|Start Date'            => array( self::dates_parts( (string) $values['start'], (string) $values['end'] ), '' ),
-			'students|End Date'              => array( self::days_cell( (string) $values['end'] ), '' ),
+			'students|End Date'              => array( self::days_cell( (string) $values['end'], (string) $values['status'] ), '' ),
 			// Today's sentence when there is no name, in words and muted (the empty kind).
 			'students|Mentor'                => '' !== $mentor
 				? array( esc_html( $mentor ), '' )
@@ -1410,15 +1410,27 @@ class WPCPM_Institution_Roster_View {
 	}
 
 	/**
-	 * The days-left cell, counted from the end date.
+	 * The days-left cell, counted from the end date. A student who finished before it, a graduate or one who left, has
+	 * none to count: the cell says Finished, the word of the group they are in. Nor has one whose status ended the
+	 * program without the settings listing it as a past one (Fail): they are under "Not on the program now", and the
+	 * cell is empty.
 	 *
-	 * @param string $end End date, `Y-m-d`.
+	 * @param string $end    End date, `Y-m-d`.
+	 * @param string $status The enrollment's status.
 	 * @return string
 	 */
-	private static function days_cell( $end ) {
+	private static function days_cell( $end, $status = '' ) {
 		$days = self::days_between( wp_date( 'Y-m-d' ), $end );
 
 		if ( null === $days ) {
+			return '';
+		}
+
+		if ( $days >= 0 && in_array( trim( $status ), (array) WPCPM_Mentors_Sync::tracked_statuses()['past'], true ) ) {
+			return esc_html__( 'Finished', 'wpcredits-program-manager' );
+		}
+
+		if ( $days >= 0 && class_exists( 'WPCPM_Students_Dashboard' ) && WPCPM_Students_Dashboard::ended( $status ) ) {
 			return '';
 		}
 

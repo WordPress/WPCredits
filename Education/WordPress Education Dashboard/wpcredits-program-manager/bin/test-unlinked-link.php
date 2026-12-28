@@ -300,8 +300,8 @@ if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
 		public static function row( $r ) { return $GLOBALS['index'][ $r ] ?? null; }
 		public static function has( $r ) { return isset( $GLOBALS['index'][ $r ] ); }
 		public static function read() { return array( 'v' => 1, 'read' => 1756800000, 'rows' => $GLOBALS['index'] ); }
-		// The record of institutions is Airtable's here, as on the live site today (asked since 1.123.102).
-		public static function on_site() { return false; }
+		// The record of institutions is Airtable's here unless a check says the site keeps it (asked since 1.123.102).
+		public static function on_site() { return ! empty( $GLOBALS['institutions_on_site'] ); }
 	}
 }
 
@@ -1499,6 +1499,12 @@ ck( 'site: a student or a school the site has no record of is said so, and what 
 
 $GLOBALS['people_on_site'] = false;
 ck( 'and before the switch both are said as they were', array( $said_link( WPCPM_Institutions::LINK_BAD_RECORD ), $said_link( WPCPM_Institutions::LINK_NO_INSTITUTION ) ), array( 'That control did not name a Students row and an institution this site can act on.', 'That institution is not in the pipeline index. Run a sync and try again.' ) );
+
+// The Institutions check (words only): with the students' record still in Airtable and the institutions' on the site,
+// the run that fills the pipeline index syncs with nothing, and the refusal names it; the other is as it was.
+$GLOBALS['institutions_on_site'] = true;
+ck( 'and once the site keeps the institutions\' record, the students\' still in Airtable, the refusal names the Institutions check', array( $said_link( WPCPM_Institutions::LINK_BAD_RECORD ), $said_link( WPCPM_Institutions::LINK_NO_INSTITUTION ) ), array( 'That control did not name a Students row and an institution this site can act on.', 'That institution is not in the pipeline index. Run the Institutions check and try again.' ) );
+$GLOBALS['institutions_on_site'] = false;
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

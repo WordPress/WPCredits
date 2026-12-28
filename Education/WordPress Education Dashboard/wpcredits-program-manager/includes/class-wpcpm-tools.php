@@ -49,6 +49,25 @@ class WPCPM_Tools {
 	}
 
 	/**
+	 * The tools in sight, in menu order: the ones the menu, the Tools screen and the Overview list
+	 * (`WPCPM_Tool::listed()`). Everything else here reads `all()`, so a tool out of sight is still
+	 * booted, activated, deactivated and uninstalled.
+	 *
+	 * @return WPCPM_Tool[]
+	 */
+	public static function listed() {
+		$listed = array();
+
+		foreach ( self::all() as $id => $tool ) {
+			if ( $tool->listed() ) {
+				$listed[ $id ] = $tool;
+			}
+		}
+
+		return $listed;
+	}
+
+	/**
 	 * Fetch one tool.
 	 *
 	 * @param string $id Tool ID.

@@ -93,13 +93,9 @@ class WPCPM_Guide_Jobs {
 			'anchor' => 'close-reopen-or-delete-a-lead',
 			'title'  => 'Close, reopen or delete a lead',
 		),
-		'airtable-copy'           => array(
-			'anchor' => 'read-syncs-and-health',
-			'title'  => 'Read Syncs and health',
-		),
 		'syncs'                   => array(
-			'anchor' => 'read-syncs-and-health',
-			'title'  => 'Read Syncs and health',
+			'anchor' => 'read-scheduled-tasks-and-health',
+			'title'  => 'Read Scheduled tasks and health',
 		),
 		'mentor-application'      => array(
 			'anchor' => 'review-a-mentor-application',

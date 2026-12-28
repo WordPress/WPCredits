@@ -366,6 +366,10 @@ if ( ! class_exists( 'WPCPM_Enrollments' ) ) {
 				'removed' => ! empty( $e['removed'] ),
 			);
 		}
+		/** The rule of the class itself: the erasure's name, and no address and no username. */
+		public static function is_erased( array $record ): bool {
+			return 'Erased' === $record['name'] && '' === trim( (string) ( $record['email'] ?? '' ) ) && '' === trim( (string) ( $record['username'] ?? '' ) );
+		}
 	}
 }
 
@@ -1887,6 +1891,15 @@ changed( $e1, $m1 );
 $GLOBALS['mrec'][ $m1 ] = array_merge( $GLOBALS['mrec'][ $m1 ], $erased_fields );
 event();
 ck( 'an owed row, the mentor erased: the next event sends nothing and leaves no row', array( mails(), pairs() ), array( array(), array() ) );
+
+// The student erased instead: the mentor set on what is left of the enrollment is told nothing about it.
+site_fresh();
+mrec( $m1, 41 );
+enrol( $e1, $m1 );
+changed( $e1, $m1 );
+$GLOBALS['enr'][ $e1 ] = array_merge( $GLOBALS['enr'][ $e1 ], array( 'name' => 'Erased', 'email' => '', 'username' => '' ) );
+event();
+ck( 'an owed row, the student erased: the next event sends nothing and leaves no row', array( mails(), pairs() ), array( array(), array() ) );
 
 // Half erased (its name and address blank, its profile not): not yet erased, so told as before.
 site_fresh();

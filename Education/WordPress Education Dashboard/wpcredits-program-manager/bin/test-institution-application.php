@@ -1159,6 +1159,29 @@ ck( 'with no countries map the public are shown nothing', WPCPM_Institution_Appl
 $GLOBALS['caps'] = true;
 ck( 'and a manager is told the list is empty', false !== strpos( WPCPM_Institution_Application::render(), 'countries list is empty' ), true );
 
+// The Institutions check (words only): the sentence names the run to try and its tab by the names they have on the
+// Institutions screen, the institutions sync on Sync and storage while Airtable keeps the institutions' record and the
+// Institutions check on Checks and storage once the site does.
+if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	/** The one test of the institutions' state, read from the suite's settings as the real class reads it. */
+	class WPCPM_Institutions_Index {
+		public static function on_site() {
+			return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) );
+		}
+	}
+}
+$empty_off                                   = html_entity_decode( strip_tags( WPCPM_Institution_Application::render() ), ENT_QUOTES );
+$GLOBALS['settings']['institutions_on_site'] = true;
+$empty_on                                    = html_entity_decode( strip_tags( WPCPM_Institution_Application::render() ), ENT_QUOTES );
+unset( $GLOBALS['settings']['institutions_on_site'] );
+ck( 'and which run to try, on which tab, in each state\'s words',
+	array(
+		false !== strpos( $empty_off, 'every application has to name a country. Run the institutions sync on the Institutions screen\'s Sync and storage tab.' ),
+		false !== strpos( $empty_on, 'every application has to name a country. Run the Institutions check on the Institutions screen\'s Checks and storage tab.' ),
+		1 === preg_match( '/sync/i', $empty_on ),
+	),
+	array( true, true, false ) );
+
 reset_world();
 $form = WPCPM_Institution_Application::render();
 

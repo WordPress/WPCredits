@@ -1,6 +1,6 @@
 ## Settings
 
-Settings are at `WPCredits Program > Settings`, in seven tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
+Settings are at `WPCredits Program > Settings`, in six tabs. The tools keep their own settings on their screens under `WPCredits Program > Tools`.
 
 - **Save settings** saves the tab you are on, and only what you changed.
 - If somebody else changed the same setting, theirs stays and a warning names it. Save again to use yours.
@@ -9,10 +9,6 @@ Settings are at `WPCredits Program > Settings`, in seven tabs. The tools keep th
 The tables below list only what the screen does not tell you. The column *Starts as* is the value on a new site.
 
 Step by step: [[Open or close a public form]], [[Choose who is emailed]].
-
-### The Connection tab
-
-This tab connects the site to the old base. It stays until the old base is deleted, and you have nothing to do here.
 
 ### The Students and mentors tab
 
@@ -78,7 +74,7 @@ Step by step: [[See what the site sent to someone]], [[Edit an email]].
 
 ### The Advanced tab
 
-Keep the boxes under **Institutions' record** and **Students' and mentors' record** ticked. You cannot tick the second one again on this screen.
+Keep the box under **Students' and mentors' record** ticked. You cannot tick it again on this screen.
 
 | Setting | Starts as | Good to know |
 | --- | --- | --- |

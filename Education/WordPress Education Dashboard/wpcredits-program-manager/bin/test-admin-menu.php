@@ -1027,6 +1027,158 @@ sort( $named_there );
 ck( 'the tools the Connection tab names as keeping their settings on their own screens are the registry\'s tools that keep settings, all four of them',
     array( $named_there, count( $keeping_own ) ), array( $keeping_own, 4 ) );
 
+echo "\n=== The Student Duplicate Finder is out of sight once the site keeps the students' and mentors' record ===\n";
+
+/**
+ * The reader of the setting and the list view the cards read once it is on, stood in for this section alone: every
+ * check above ran without them, which is the plugin with the setting off. The switch is the one the shared stand-ins'
+ * institutions index reads, `$GLOBALS['people_on_site']`.
+ */
+class WPCPM_People {
+	public static function on_site() {
+		return ! empty( $GLOBALS['people_on_site'] );
+	}
+}
+class WPCPM_People_Views {
+	public static function list_view() {
+		return array( 'enrollments' => array(), 'mentors' => array() );
+	}
+
+	public static function account_keys_for( $user_id, $profiles = true ) {
+		return array();
+	}
+}
+
+/** The Administrator Dashboard's page, which the Overview's map asks for once the setting is on: this site has none. */
+function get_permalink( $post = 0 ) {
+	return false;
+}
+
+// What a press on a form of the finder's left, which the Tools screen reads while the finder is out of sight: nothing here
+// (bin/test-duplicate-finder.php presses each one).
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
+
+function get_user_meta( $id, $k, $single = false ) {
+	return '';
+}
+
+$finder_slug = 'wpcpm-tool-duplicate-finder';
+$tools_there = array();
+$named_there = array();
+$held_there  = array();
+
+foreach ( array( 'off' => false, 'on' => true ) as $state => $on ) {
+	$GLOBALS['people_on_site'] = $on;
+	$GLOBALS['menu']           = array();
+	$GLOBALS['submenu']        = array();
+
+	( new WPCPM_Admin() )->register_menu();
+
+	$pages     = array_column( $GLOBALS['submenu'], 2 );
+	$tools_now = draw( 'render_tools' );
+	$over_now  = draw( 'render_overview' );
+
+	$tools_there[ $state ] = array(
+		'menu'     => array_values( array_filter( $pages, static function ( $page ) { return 0 === strpos( $page, 'wpcpm-tool-' ); } ) ),
+		'cards'    => array_keys( card_lines( $tools_now ) ),
+		'overview' => array_keys( overview_lines( $over_now ) ),
+	);
+	// The finder's name and its address anywhere on the two screens, and whether the menu holds a page at its address,
+	// beside an address no tool has.
+	$named_there[ $state ] = array(
+		false !== strpos( $tools_now . $over_now, 'Student Duplicate Finder' ),
+		false !== strpos( $tools_now . $over_now, $finder_slug ),
+		in_array( $finder_slug, $pages, true ),
+		in_array( 'wpcpm-tool-nope', $pages, true ),
+	);
+	$held_there[ $state ]  = array( array_keys( WPCPM_Tools::all() ), WPCPM_Tools::get( 'duplicate-finder' ) instanceof WPCPM_Duplicate_Finder );
+}
+
+$GLOBALS['people_on_site'] = false;
+$GLOBALS['menu']           = array();
+$GLOBALS['submenu']        = array();
+( new WPCPM_Admin() )->register_menu();
+
+$six_tools  = array( 'wpcpm-tool-header-notices', 'wpcpm-tool-emails', 'wpcpm-tool-handbook', 'wpcpm-tool-mentor-status-checker', $finder_slug, 'wpcpm-tool-track-builder' );
+$six_names  = array( 'Header notices', 'Emails', 'Need help?', 'Mentor Status Checker', 'Student Duplicate Finder', 'Track Builder' );
+$five_tools = array_values( array_diff( $six_tools, array( $finder_slug ) ) );
+$five_names = array_values( array_diff( $six_names, array( 'Student Duplicate Finder' ) ) );
+
+ck( 'the menu, the Tools screen and the Overview\'s Tools card list the six tools until the site keeps the record, and the five others then, in the same order',
+    $tools_there,
+    array(
+        'off' => array( 'menu' => $six_tools, 'cards' => $six_names, 'overview' => $six_names ),
+        'on'  => array( 'menu' => $five_tools, 'cards' => $five_names, 'overview' => $five_names ),
+    ) );
+ck( 'then neither screen names the finder or holds its address, and the menu has no page at its address, as it has none at an address no tool has; before, both name it and the menu holds its page',
+    $named_there,
+    array( 'off' => array( true, true, true, false ), 'on' => array( false, false, false, false ) ) );
+ck( 'the address the finder\'s presses go back to then is the Tools screen\'s, a page the menu holds, under Tools',
+    array( WPCPM_Admin::tools_url(), array_values( array_filter( $GLOBALS['submenu'], static function ( $entry ) { return WPCPM_Admin::tools_url() === admin_url( 'admin.php?page=' . $entry[2] ); } ) )[0][0] ),
+    array( 'https://example.test/wp-admin/admin.php?page=wpcpm-tools', 'Tools' ) );
+ck( 'and the registry holds the finder in either state, so its boot, its schedules and its stored copies are as they were',
+    $held_there,
+    array(
+        'off' => array( array( 'header-notices', 'emails', 'handbook', 'mentor-status-checker', 'duplicate-finder', 'track-builder' ), true ),
+        'on'  => array( array( 'header-notices', 'emails', 'handbook', 'mentor-status-checker', 'duplicate-finder', 'track-builder' ), true ),
+    ) );
+
+/**
+ * Two tools that count their boots: one listed, as every tool is unless it says otherwise, and one that says it is not.
+ */
+class WPCPM_Test_Listed_Tool extends WPCPM_Tool {
+	public static $booted = array();
+	public function id() { return 'probe-listed'; }
+	public function label() { return 'Listed probe'; }
+	public function description() { return 'A tool for the suite.'; }
+	public function boot() { self::$booted[] = $this->id(); }
+	public function render_admin_page() {}
+}
+class WPCPM_Test_Unlisted_Tool extends WPCPM_Test_Listed_Tool {
+	public function id() { return 'probe-unlisted'; }
+	public function label() { return 'Unlisted probe'; }
+	public function listed() { return false; }
+}
+
+$GLOBALS['filters']['wpcpm_tools'] = function () {
+	return array( new WPCPM_Test_Listed_Tool(), new WPCPM_Test_Unlisted_Tool() );
+};
+forget_tools();
+
+$GLOBALS['menu']    = array();
+$GLOBALS['submenu'] = array();
+( new WPCPM_Admin() )->register_menu();
+WPCPM_Tools::boot();
+
+$probe_pages = array_values( array_filter( array_column( $GLOBALS['submenu'], 2 ), static function ( $page ) { return 0 === strpos( $page, 'wpcpm-tool-' ); } ) );
+$probe_cards = array_keys( card_lines( draw( 'render_tools' ) ) );
+$probe_rows  = array_keys( overview_lines( draw( 'render_overview' ) ) );
+$probe_held  = array( array_keys( WPCPM_Tools::all() ), method_exists( 'WPCPM_Tools', 'listed' ) ? array_keys( WPCPM_Tools::listed() ) : 'no such method' );
+
+// And with every tool the registry holds out of sight, the Tools screen and the Overview's card say what they say of an empty registry.
+$GLOBALS['filters']['wpcpm_tools'] = function () {
+	return array( new WPCPM_Test_Unlisted_Tool() );
+};
+forget_tools();
+
+$none_listed = array(
+	words_of( preg_match( '#<div class="wpcpm-card"><p>(.*?)</p></div>#s', draw( 'render_tools' ), $none ) ? $none[1] : '' ),
+	words_of( preg_match( '#<div class="wpcpm-card"><h2>Tools</h2><p>(.*?)</p></div>#s', draw( 'render_overview' ), $none ) ? $none[1] : '' ),
+);
+
+unset( $GLOBALS['filters']['wpcpm_tools'] );
+forget_tools();
+$GLOBALS['menu']    = array();
+$GLOBALS['submenu'] = array();
+( new WPCPM_Admin() )->register_menu();
+
+ck( 'a tool that says it is not listed is booted with the rest and held by the registry, and has no page in the menu, no card on the Tools screen and no row on the Overview',
+    array( WPCPM_Test_Listed_Tool::$booted, $probe_held, $probe_pages, $probe_cards, $probe_rows ),
+    array( array( 'probe-listed', 'probe-unlisted' ), array( array( 'probe-listed', 'probe-unlisted' ), array( 'probe-listed' ) ), array( 'wpcpm-tool-probe-listed' ), array( 'Listed probe' ), array( 'Listed probe' ) ) );
+ck( 'with no tool listed, the Tools screen and the Overview\'s card say there are none, as with none registered',
+    $none_listed,
+    array( 'No tools are registered.', 'No tools are registered.' ) );
+
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 
 exit( $fail ? 1 : 0 );

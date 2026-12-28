@@ -69,6 +69,12 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['h
 // copy does not, as WordPress's options cache does not. A write of this request's own reaches both.
 function get_option( $key, $default = false ) { return array_key_exists( $key, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $key ] : $default; }
 function update_option( $key, $value, $autoload = null ) {
+	// What another request does between the list being made and its being stored (one time only).
+	if ( WPCPM_Student_Flags::OPT_SNAPSHOT === $key && isset( $GLOBALS['before_store'] ) ) {
+		$step = $GLOBALS['before_store'];
+		unset( $GLOBALS['before_store'] );
+		$step();
+	}
 	$GLOBALS['opts'][ $key ] = $value;
 	$GLOBALS['autoload'][ $key ] = $autoload;
 	unset( $GLOBALS['db_opts'][ $key ], $GLOBALS['db_gone'][ $key ] );
@@ -81,7 +87,7 @@ function update_option( $key, $value, $autoload = null ) {
 	}
 	return true;
 }
-function delete_option( $key ) { unset( $GLOBALS['opts'][ $key ], $GLOBALS['db_opts'][ $key ] ); $GLOBALS['db_gone'][ $key ] = true; return true; }
+function delete_option( $key ) { $GLOBALS['deleted_under'][ $key ] = class_exists( 'WPCPM_Lock' ) ? array_keys( WPCPM_Lock::$held ) : array(); unset( $GLOBALS['opts'][ $key ], $GLOBALS['db_opts'][ $key ] ); $GLOBALS['db_gone'][ $key ] = true; return true; }
 function maybe_unserialize( $data ) { return is_string( $data ) && preg_match( '/^(a|s|i|b|d|N):/', $data ) ? unserialize( $data ) : $data; }
 
 /** The options table as the database holds it, for the rows the flags read past this request's copy. */
@@ -238,6 +244,7 @@ class WPCPM_Students_Sync {
 	const META_ACTIVE      = 'wpcpm_student_active';
 	const META_INSTITUTION = 'wpcpm_student_institution';
 	public static function get_program( $id ) { return isset( $GLOBALS['programs'][ $id ] ) ? $GLOBALS['programs'][ $id ] : array(); }
+	public static function get_mentor( $id ) { return isset( $GLOBALS['mentor_cards'][ $id ] ) ? $GLOBALS['mentor_cards'][ $id ] : array(); }
 	public static function status_of( $program ) { return isset( $program['program'] ) ? trim( $program['program'] ) : ''; }
 }
 class WPCPM_Program {
@@ -312,16 +319,26 @@ class WPCPM_Lock {
 		if ( isset( self::$held[ $name ] ) ) {
 			return '';
 		}
-		self::$held[ $name ]       = true;
-		$GLOBALS['meta_cache_on'] = true;
-		$GLOBALS['meta_cache']    = array();
+		self::$held[ $name ] = true;
+		// What another request did right before this one got the list's lock (one time only).
+		if ( WPCPM_Student_Flags::LIST_LOCK === $name && isset( $GLOBALS['before_list'] ) ) {
+			$step = $GLOBALS['before_list'];
+			unset( $GLOBALS['before_list'] );
+			$step();
+		}
+		if ( WPCPM_Student_Flags::LOCK === $name ) {
+			$GLOBALS['meta_cache_on'] = true;
+			$GLOBALS['meta_cache']    = array();
+		}
 		return '123';
 	}
 	public static function release( $name, $token ) {
 		unset( self::$held[ $name ] );
-		++self::$released;
-		$GLOBALS['meta_cache_on'] = false;
-		$GLOBALS['meta_cache']    = array();
+		if ( WPCPM_Student_Flags::LOCK === $name ) {
+			++self::$released;
+			$GLOBALS['meta_cache_on'] = false;
+			$GLOBALS['meta_cache']    = array();
+		}
 		return true;
 	}
 }
@@ -370,6 +387,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-catalog.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/mail/class-wpcpm-mail-templates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-activity.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-assignment.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollments.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-records.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-flags.php';
 
 $fail = 0;
@@ -892,6 +911,89 @@ mentor_of( 1, 1 ); // Their student row names their own mentor record.
 WPCPM_Student_Flags::run_daily( $T );
 $self = sent( 'student-quiet-student' );
 ck( 'self_mentor_no_mentor_sentence_no_digest: they are reminded with no mentor sentence, sent to the Student Report Card to book, and get no digest about themself', array( to_of( $self ), false === strpos( $self[0]['body'], 'Your mentor' ), false === strpos( $self[0]['body'], '#wpcpm-module-calls' ), sent( 'student-quiet-mentor' ) ), array( array( 1 ), true, true, array() ) );
+
+echo "\n=== A mentor erased at their own request ===\n";
+reset_all();
+person( 77 );
+student( 1, 20 );
+mentor_of( 1, 77 );
+$GLOBALS['mentor_cards'] = array( 1 => array( 'record_id' => 'recMENTOR00000077', 'name' => 'Erased', 'email' => '' ) );
+WPCPM_Student_Flags::run_daily( $T );
+$self = sent( 'student-quiet-student' );
+ck( 'the student is reminded with no mentor sentence, and nobody gets a digest at the account the mentor left', array( to_of( $self ), false === strpos( $self[0]['body'] ?? '', 'Your mentor' ), sent( 'student-quiet-mentor' ) ), array( array( 1 ), true, array() ) );
+$GLOBALS['mentor_cards'] = array();
+
+echo "\n=== A student erased while the run goes on ===\n";
+$gone = static function ( $id ) { $GLOBALS['programs'][ $id ] = array_merge( $GLOBALS['programs'][ $id ], array( 'name' => 'Erased', 'email' => '', 'username' => '' ) ); };
+$named = static function ( $id, $who ) { return array_values( array_map( static function ( $m ) use ( $who ) { return false !== strpos( $m['body'], $who ); }, sent( $id ) ) ); };
+reset_all();
+person( 77 );
+manager( 60 );
+student( 1, 20, $real_inst );
+student( 2, 25, $real_inst );
+mentor_of( 1, 77 );
+mentor_of( 2, 77 );
+$GLOBALS['on_store'] = static function () use ( $gone ) { $gone( 1 ); };
+WPCPM_Student_Flags::run_daily( $M );
+ck( 'erased after the list was made: no reminder, and neither the mentor\'s list nor the Monday one names them', array( to_of( sent( 'student-quiet-student' ) ), $named( 'student-quiet-mentor', 'Student 1' ), $named( 'student-quiet-weekly', 'Student 1' ), $named( 'student-quiet-weekly', 'Student 2' ) ), array( array( 2 ), array( false ), array( false ), array( true ) ) );
+reset_all();
+person( 77 );
+manager( 60 );
+student( 1, 20, $real_inst );
+mentor_of( 1, 77 );
+$GLOBALS['on_send'] = static function ( $n ) use ( $gone ) { if ( 1 === $n ) { $gone( 1 ); } };
+WPCPM_Student_Flags::run_daily( $M );
+ck( 'erased right after their reminder: a list with nobody left on it is not sent', array( to_of( sent( 'student-quiet-student' ) ), sent( 'student-quiet-mentor' ), sent( 'student-quiet-weekly' ) ), array( array( 1 ), array(), array() ) );
+
+// The whole erasure, its own cleanup of the list among it, between the list being made and its being stored.
+foreach ( array( WPCPM_Student_Flags::MODE_ON, WPCPM_Student_Flags::MODE_PREVIEW ) as $gone_mode ) {
+	reset_all();
+	$GLOBALS['settings']['student_flags_mode'] = $gone_mode;
+	student( 1, 20, $real_inst );
+	student( 2, 25, $real_inst );
+	$GLOBALS['before_store'] = static function () use ( $gone ) { $gone( 1 ); WPCPM_Student_Flags::forget_student( 1 ); };
+	WPCPM_Student_Flags::run_daily( $M );
+	ck( 'erased while the list was being made, ' . $gone_mode . ': the stored list does not name them again, and keeps everybody else', array_column( WPCPM_Student_Flags::snapshot()['rows'], 'user_id' ), array( 2 ) );
+}
+// The switch set to Off while the mail goes takes the list away; noting the reminders' times does not put an empty one back.
+reset_all();
+student( 1, 20 );
+$GLOBALS['on_send'] = static function ( $n ) { delete_option( WPCPM_Student_Flags::OPT_SNAPSHOT ); };
+WPCPM_Student_Flags::run_daily( $T );
+ck( 'a list taken away while the mail goes is not written again', array( count( sent( 'student-quiet-student' ) ), array_key_exists( WPCPM_Student_Flags::OPT_SNAPSHOT, $GLOBALS['opts'] ) ), array( 1, false ) );
+unset( $GLOBALS['on_send'] );
+// Two requests that change the stored list at the same moment: each change is made to the list as the database holds it.
+reset_all();
+$GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ]    = array( 'at' => 1, 'rows' => array( array( 'user_id' => 1 ), array( 'user_id' => 2 ), array( 'user_id' => 3 ) ) );
+$GLOBALS['db_opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] = array( 'at' => 1, 'rows' => array( array( 'user_id' => 2 ), array( 'user_id' => 3 ) ) );
+WPCPM_Student_Flags::forget_student( 3 );
+ck( 'a student another request took off the list since this one read it stays off when this one takes off another', array_column( WPCPM_Student_Flags::snapshot()['rows'], 'user_id' ), array( 2 ) );
+
+// The switch saved as Off, and the list taken away with it, between a run's look at the switch and its write of the list.
+reset_all();
+student( 1, 20, $real_inst );
+$GLOBALS['before_list'] = static function () { $GLOBALS['db_settings'] = array( 'student_flags_mode' => 'off' ); delete_option( WPCPM_Student_Flags::OPT_SNAPSHOT ); };
+WPCPM_Student_Flags::run_daily( $M );
+ck( 'the switch saved as Off right before the list is written: no list is left for a later On to show, and nobody is mailed', array( isset( $GLOBALS['before_list'] ), array_key_exists( WPCPM_Student_Flags::OPT_SNAPSHOT, $GLOBALS['opts'] ), $GLOBALS['mails'] ), array( false, false, array() ) );
+reset_all();
+$GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] = array( 'at' => 1, 'rows' => array( array( 'user_id' => 1 ) ) );
+WPCPM_Student_Flags::follow_switch( array( 'student_flags_mode' => 'on' ), array( 'student_flags_mode' => 'off' ) );
+ck( 'a save of Off takes the list away under the list\'s own lock, so not between another request\'s read and its write', array( array_key_exists( WPCPM_Student_Flags::OPT_SNAPSHOT, $GLOBALS['opts'] ), $GLOBALS['deleted_under'][ WPCPM_Student_Flags::OPT_SNAPSHOT ], WPCPM_Lock::$held ), array( false, array( WPCPM_Student_Flags::LIST_LOCK ), array() ) );
+reset_all();
+$GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] = array( 'at' => 1, 'rows' => array( array( 'user_id' => 1 ) ) );
+WPCPM_Student_Flags::follow_switch( array( 'student_flags_mode' => 'off' ), array( 'student_flags_mode' => 'preview' ) );
+$off_left = array_key_exists( WPCPM_Student_Flags::OPT_SNAPSHOT, $GLOBALS['opts'] );
+$GLOBALS['opts'][ WPCPM_Student_Flags::OPT_SNAPSHOT ] = array( 'at' => 1, 'rows' => array( array( 'user_id' => 1 ) ) );
+WPCPM_Student_Flags::follow_switch( array( 'student_flags_mode' => 'preview' ), array( 'student_flags_mode' => 'on' ) );
+ck( 'the move out of Off takes away a list a slow request left behind it; a move from Preview to On keeps the list', array( $off_left, array_key_exists( WPCPM_Student_Flags::OPT_SNAPSHOT, $GLOBALS['opts'] ) ), array( false, true ) );
+// "We've already talked" pressed while the list was being made: off the list that is stored, and no reminder. An older press is not that.
+reset_all();
+student( 1, 20, $real_inst );
+student( 2, 25, $real_inst );
+update_user_meta( 2, WPCPM_Student_Activity::META_TALKED, array( 'at' => $M - 40 * $D, 'by' => 60 ) );
+$GLOBALS['before_store'] = static function () use ( $M ) { update_user_meta( 1, WPCPM_Student_Activity::META_TALKED, array( 'at' => $M, 'by' => 60 ) ); WPCPM_Student_Flags::forget_student( 1 ); };
+WPCPM_Student_Flags::run_daily( $M );
+ck( 'pressed while the list was being made: the stored list does not name them again, and nobody else leaves it', array( array_column( WPCPM_Student_Flags::snapshot()['rows'], 'user_id' ), to_of( sent( 'student-quiet-student' ) ) ), array( array( 2 ), array( 2 ) ) );
 
 echo "\n=== The digest lists only the students actually mailed (Release B, parked item 12) ===\n";
 reset_all();

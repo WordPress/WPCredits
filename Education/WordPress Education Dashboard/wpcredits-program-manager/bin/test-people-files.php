@@ -396,7 +396,7 @@ class WPCPM_Settings {
 
 // Stood in whole, with the real class's signature and its one-extension rule: the encrypted store.
 class WPCPM_Private_Files {
-	const EXTENSIONS = array( 'pdf' );
+	const EXTENSIONS = array( 'pdf', 'png', 'jpg', 'webp' );
 
 	public static function store( $bytes, $extension = 'pdf' ) {
 		wpcpm_test_call( 'private_store', array( strlen( (string) $bytes ), $extension ) );
@@ -521,7 +521,9 @@ class WPCPM_Lock {
 	}
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-image-upload.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-report-pictures.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
 
@@ -739,6 +741,35 @@ foreach ( array( 'local', 'development' ) as $env ) {
 
 $GLOBALS['env'] = 'production';
 
+echo "\n=== Nothing is fetched once the site keeps both records ===\n";
+
+// The two records' own switches, as far as the client asks: declared here, so every check above ran without them.
+if ( ! class_exists( 'WPCPM_People' ) && ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	class WPCPM_People {
+		public static $on = false;
+		public static function on_site() { return self::$on; }
+	}
+	class WPCPM_Institutions_Index {
+		public static $on = false;
+		public static function on_site() { return self::$on; }
+	}
+}
+
+$listed_before                = serialize( get_option( WPCPM_People_Files::OPT ) );
+$GLOBALS['http']              = array();
+WPCPM_People::$on             = true;
+WPCPM_Institutions_Index::$on = true;
+ck( 'nothing fetched, nothing failed, four left', WPCPM_People_Files::fetch_listed( 0 ), array( 'fetched' => 0, 'failed' => 0, 'left' => 4 ) );
+ck( 'no request made, no temporary file, and the list left as it was, no file marked refused', array( http_calls(), leftovers(), serialize( get_option( WPCPM_People_Files::OPT ) ) === $listed_before ), array( 0, array(), true ) );
+
+$download = new ReflectionMethod( 'WPCPM_People_Files', 'download' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$download->setAccessible( true );
+}
+ck( 'the download itself refuses too, before its request', array( $download->invoke( null, 'https://v5.airtableusercontent.com/invented/a2', '', 0.0 ), http_calls() ), array( 'closed', 0 ) );
+WPCPM_People::$on             = false;
+WPCPM_Institutions_Index::$on = false;
+
 echo "\n=== A deadline in the past fetches nothing ===\n";
 
 $GLOBALS['http'] = array();
@@ -830,7 +861,8 @@ $odd = array(
 				attachment( 'attCCCCCCCCCCCCC1', 'https://v5.airtableusercontent.com/invented/c1', 'screenshot-d.png', 'image/png', 40 ),
 				attachment( 'attCCCCCCCCCCCCC2', 'http://v5.airtableusercontent.com/invented/c2', 'screenshot-e.png', 'image/png', 40 ),
 				attachment( 'attCCCCCCCCCCCCC3', 'https://v5.airtableusercontent.com/invented/c3', 'huge.png', 'image/png', 200 * 1024 * 1024 ),
-				attachment( 'attCCCCCCCCCCCCC4', 'https://v5.airtableusercontent.com/invented/c4', 'notes.txt', 'text/plain', 12 ),
+				// Named as a picture and listed as something else: the store takes a PNG, but not from here.
+				attachment( 'attCCCCCCCCCCCCC4', 'https://v5.airtableusercontent.com/invented/c4', 'notes.png', 'text/plain', 12 ),
 				attachment( 'attCCCCCCCCCCCCC5', 'https://v5.airtableusercontent.com/invented/c5', 'screenshot-f.png', 'image/png', 40 ),
 				attachment( 'not-an-attachment-id', 'https://v5.airtableusercontent.com/invented/c6', 'screenshot-g.png', 'image/png', 40 ),
 				// Hosts that are not Airtable's attachment hosts (item 167), each a look-alike but the first.
@@ -1064,13 +1096,17 @@ ck( 'a column with two images answers the last; a stored private file is no imag
 	WPCPM_People_Files::images_of( $enr_files ),
 	array( $col_a => 912, $col_c => 913 ) );
 ck( 'no files answer nothing', WPCPM_People_Files::images_of( array() ), array() );
+$enr_private = array( 'airtable' => '', 'path' => 'screenshots/2026/' . str_repeat( 'd', 32 ) . '.png', 'sha256' => str_repeat( 'c', 64 ), 'size' => 10, 'type' => 'image/png', 'name' => 'shot.png' );
+ck( 'a picture in the private store answers its entry, the last of its column whether it follows an attachment or comes before one',
+	WPCPM_People_Files::images_of( array( $col_a => array( $enr_files[ $col_a ][0], $enr_private ), $col_b => array( $enr_private, $enr_files[ $col_a ][0] ), $col_c => array( array_merge( $enr_private, array( 'type' => 'application/pdf' ) ) ) ) ),
+	array( $col_a => $enr_private, $col_b => 911 ) );
 ck( 'it reads what it is handed and writes nothing', array( $GLOBALS['calls'], $enr_files[ $col_a ][1]['attachment'] ), array( array(), '912' ) );
 
 echo "\n=== Nothing leaves the site but the GETs of the listed links ===\n";
 
 ck( 'no email', $GLOBALS['mails'], array() );
 ck( 'every request was a GET of a listed link', array_values( array_unique( array_column( $GLOBALS['http'], 0 ) ) ), array( 'wp_safe_remote_get' ) );
-ck( 'the class names no Airtable client and no write call', array( false !== strpos( $src, 'WPCPM_Airtable' ), 1 === preg_match( '/\b(wp_remote_post|wp_safe_remote_post|wp_remote_request|wp_safe_remote_request|wp_mail)\s*\(/', $src ) ), array( false, false ) );
+ck( 'the class makes no Airtable client, names it only to ask whether the old base is closed, and holds no write call', array( preg_match_all( '/\bWPCPM_Airtable\b(?!::is_closed\(\))/', $src ), 1 === preg_match( '/\b(wp_remote_post|wp_safe_remote_post|wp_remote_request|wp_safe_remote_request|wp_mail)\s*\(/', $src ) ), array( 0, false ) );
 ck( 'nothing is deleted while it works: no delete_option() called, no attachment delete; the class deletes an attachment in one place only, the file it has just stored and no longer lists', array( wpcpm_test_calls( 'delete_option' ), wpcpm_test_calls( 'wp_delete_attachment' ), 1 === preg_match( '/\b(wp_delete_post|delete_user_meta|update_user_meta)\s*\(/', $src ), preg_match_all( '/\bwp_delete_attachment\s*\(/', $src ), 1 === preg_match( '/function discard\(.*?wp_delete_attachment\(/s', $src ) ), array( 0, 0, false, 1, true ) );
 ck( 'the one delete_option() in the class is of its own option', preg_match_all( '/\bdelete_option\s*\(/', $src ), preg_match_all( '/\bdelete_option\(\s*self::OPT\s*\)/', $src ) );
 ck( 'the option is only ever written with autoload off, over the whole run', array( count( $GLOBALS['option_writes'] ) > 5, array_values( array_unique( array_map( static function ( $w ) { return $w[0] . ' ' . $w[1][0] . ' ' . var_export( $w[1][1], true ); }, $GLOBALS['option_writes'] ) ) ) ), array( true, array( 'update_option wpcpm_people_files false' ) ) );

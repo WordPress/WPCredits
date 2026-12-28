@@ -133,6 +133,8 @@ function wp_json_encode( $v ) { return json_encode( $v ); }
 
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 function update_option( $k, $v, $a = null ) {
+	// A write the database does not keep (`option_dropped`): answered false, nothing stored.
+	if ( in_array( $k, (array) ( $GLOBALS['option_dropped'] ?? array() ), true ) ) { return false; }
 	$GLOBALS['opts'][ $k ]          = $v;
 	$GLOBALS['opts_autoload'][ $k ] = $a;
 	return true;
@@ -143,17 +145,39 @@ function add_option( $k, $v, $x = '', $a = null ) {
 	$GLOBALS['opts_autoload'][ $k ] = $a;
 	return true;
 }
-function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ] ); return true; }
+function delete_post_meta( $id, $key, $value = '' ) { unset( $GLOBALS['pmeta'][ (int) $id ][ $key ], $GLOBALS['mcache'][ (int) $id ][ $key ] ); return true; }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['opts_autoload'][ $k ] ); return true; }
 
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
+// This request's copy of a post's meta while `$GLOBALS['meta_cache']` is on (the second review, F), as WordPress keeps
+// one: meta read once is read from the copy until the cache is told to drop it, and this request's own writes land in
+// it. Another request's write is one to `$GLOBALS['pmeta']` alone, which the copy never sees. Off, as every check
+// before runs, each read is the table's.
 function get_post_meta( $id, $key = '', $single = false ) {
-	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
+	if ( ! empty( $GLOBALS['meta_cache'] ) ) {
+		if ( ! isset( $GLOBALS['mcache'][ (int) $id ] ) ) { $GLOBALS['mcache'][ (int) $id ] = $GLOBALS['pmeta'][ (int) $id ] ?? array(); }
+		$rows = $GLOBALS['mcache'][ (int) $id ][ $key ] ?? array();
+	} else {
+		$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
+	}
 	if ( $single ) { return $rows ? $rows[0] : ''; }
 	return $rows;
 }
-function add_post_meta( $id, $key, $value, $unique = false ) { $GLOBALS['pmeta'][ (int) $id ][ $key ][] = $value; return true; }
-function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value ); return true; }
+function add_post_meta( $id, $key, $value, $unique = false ) {
+	$GLOBALS['pmeta'][ (int) $id ][ $key ][] = $value;
+	if ( isset( $GLOBALS['mcache'][ (int) $id ] ) ) { $GLOBALS['mcache'][ (int) $id ][ $key ][] = $value; }
+	return true;
+}
+function update_post_meta( $id, $key, $value ) {
+	// A stamp the database does not keep (`meta_refused`): answered false, nothing stored.
+	if ( in_array( $key, (array) ( $GLOBALS['meta_refused'] ?? array() ), true ) ) { return false; }
+	if ( isset( $GLOBALS['mcache'][ (int) $id ] ) ) { $GLOBALS['mcache'][ (int) $id ][ $key ] = array( $value ); }
+	// A stamp the database drops without saying (`meta_dropped`): answered true, this request's copy changed, the
+	// table not.
+	if ( in_array( $key, (array) ( $GLOBALS['meta_dropped'] ?? array() ), true ) ) { return true; }
+	$GLOBALS['pmeta'][ (int) $id ][ $key ] = array( $value );
+	return true;
+}
 function wp_insert_post( $a, $error = false ) {
 	$post                          = new WP_Post();
 	$post->ID                      = $GLOBALS['next_id']++;
@@ -216,6 +240,8 @@ function wp_slash( $v ) { return $v; }
 function wp_insert_user( $a ) {
 	if ( $GLOBALS['insert_dies'] ) {
 		$GLOBALS['insert_dies'] = false;
+		// The options as they stood when the request died, and whether each autoloads: its lock is among them.
+		$GLOBALS['opts_at_death'] = array( $GLOBALS['opts'], $GLOBALS['opts_autoload'] );
 		throw new Exception( 'the request died before the account was made' );
 	}
 	if ( get_user_by( 'email', $a['user_email'] ?? '' ) ) {
@@ -644,12 +670,36 @@ if ( ! class_exists( 'WPCPM_Institution_Audit' ) ) {
 /** The lock the index is written under (release 2): free, unless a check holds it for good. */
 $GLOBALS['index_lock_held'] = false;
 if ( ! function_exists( 'wp_cache_delete' ) ) {
-	/** No object cache here: every read is the table's. */
-	function wp_cache_delete( $key, $group = '' ) { return true; }
+	/** The one cache here is this request's copy of a post's meta (`meta_cache`), which this drops. */
+	function wp_cache_delete( $key, $group = '' ) {
+		if ( 'post_meta' === $group ) { unset( $GLOBALS['mcache'][ (int) $key ] ); }
+		return true;
+	}
 }
+// The two lists WordPress asks before an option's own copy, which this suite keeps none of: the drop of an option reads them.
+function wp_cache_get( $key, $group = '' ) { return false; }
+function wp_cache_set( $key, $value, $group = '' ) { return true; }
+/**
+ * The index's lock as before; every other lock is a row holding the time it runs to, as the real class writes it:
+ * taken while no row stands or its time has passed, given back only by the token that took it.
+ */
 class WPCPM_Lock {
-	public static function take( $name, $ttl ) { return $GLOBALS['index_lock_held'] ? '' : 'token'; }
-	public static function release( $name, $token ) { return true; }
+	public static function take( $name, $ttl ) {
+		if ( WPCPM_Institutions_Index::OPT_LOCK === $name ) { return $GLOBALS['index_lock_held'] ? '' : 'token'; }
+		// What another request did between this one's first read and its lock (`before_lock`), run once.
+		if ( isset( $GLOBALS['before_lock'] ) ) { $then = $GLOBALS['before_lock']; unset( $GLOBALS['before_lock'] ); $then(); }
+		$now = time();
+		if ( isset( $GLOBALS['opts'][ $name ] ) && (int) $GLOBALS['opts'][ $name ] > $now ) { return ''; }
+		$GLOBALS['opts'][ $name ]          = (string) ( $now + max( 1, (int) $ttl ) );
+		$GLOBALS['opts_autoload'][ $name ] = false;
+		return $GLOBALS['opts'][ $name ];
+	}
+	public static function release( $name, $token ) {
+		if ( WPCPM_Institutions_Index::OPT_LOCK !== $name && isset( $GLOBALS['opts'][ $name ] ) && (string) $GLOBALS['opts'][ $name ] === (string) $token ) {
+			unset( $GLOBALS['opts'][ $name ], $GLOBALS['opts_autoload'][ $name ] );
+		}
+		return true;
+	}
 }
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-countries.php';
@@ -715,6 +765,10 @@ function reset_world() {
 	$GLOBALS['create_answer'] = null;
 	$GLOBALS['record_answer'] = null;
 	$GLOBALS['insert_dies']   = false;
+	$GLOBALS['opts_at_death'] = array( array(), array() );
+	$GLOBALS['meta_cache']    = false;
+	$GLOBALS['mcache']        = array();
+	$GLOBALS['meta_dropped']  = array();
 	$GLOBALS['attach_fails']  = 0;
 	$GLOBALS['manager_can']   = true;
 	$GLOBALS['next_id']       = 300;
@@ -1052,17 +1106,28 @@ try {
 }
 
 ck( 'the run died where the account is made', $died, 'the request died before the account was made' );
+// The second review of 28 Dec 2026 (F): the lock as it stood while the approval ran, read where the request died.
+ck( 'F: while the approval ran its lock stood, running to LOCK_TIMEOUT seconds from when it was taken (within 2 s), in a row that never autoloads',
+	array( abs( (int) ( $GLOBALS['opts_at_death'][0][ WPCPM_Institution_Approval::lock_name( $app ) ] ?? 0 ) - time() - WPCPM_Institution_Approval::LOCK_TIMEOUT ) <= 2, $GLOBALS['opts_at_death'][1][ WPCPM_Institution_Approval::lock_name( $app ) ] ?? null ),
+	array( true, false ) );
 ck( 'the record half had already landed and is stamped', get_post_meta( $app, WPCPM_Institution_Application::META_RECORD, true ), $institution );
 ck( 'the index row had already landed', WPCPM_Institutions_Index::has( $institution ), true );
 ck( 'no account exists', count( $GLOBALS['users'] ), 0 );
 ck( 'the application is still undecided', get_post_meta( $app, WPCPM_Institution_Application::META_STATE, true ), 'new' );
-ck( 'the dead request left its lock behind', false !== get_option( WPCPM_Institution_Approval::lock_name( $app ) ), true );
-ck( 'and that lock was never autoloaded', $GLOBALS['opts_autoload'][ WPCPM_Institution_Approval::lock_name( $app ) ] ?? 'missing', false );
+// The second review of 28 Dec 2026 (A): what is done under the lock runs inside try and the lock is let go in finally,
+// as the lock's own contract asks, so a press that threw does not make the next one wait out the minute.
+ck( 'A: an exception gives the lock back, so no row is left for the next press to wait on', get_option( WPCPM_Institution_Approval::lock_name( $app ) ), false );
 ck( 'and the queue can see the approval is half done', WPCPM_Institution_Approval::is_half_done( $app ), true );
+
+// A request that ended without reaching its finally (a fatal error, a killed process) is the one that leaves its row.
+// Seeded by hand, as the lock writes it: the time it runs to, in a row that never autoloads.
+$GLOBALS['opts'][ WPCPM_Institution_Approval::lock_name( $app ) ]          = (string) ( time() + WPCPM_Institution_Approval::LOCK_TIMEOUT );
+$GLOBALS['opts_autoload'][ WPCPM_Institution_Approval::lock_name( $app ) ] = false;
 
 $second = WPCPM_Institution_Approval::approve( $app, 7 );
 
 ck( 'a second press inside the minute is refused rather than served twice', is_wp_error( $second ) ? $second->get_error_code() : $second, 'wpcpm_app_busy' );
+ck( 'and the dead request\'s lock is left where it is', false !== get_option( WPCPM_Institution_Approval::lock_name( $app ) ), true );
 
 // What waiting out `LOCK_TIMEOUT` looks like from here: the row a dead request left is
 // aged rather than deleted, so the stale clear is what lets the next press through.
@@ -1702,6 +1767,19 @@ ck( 'a country that stopped resolving refuses', $out->get_error_code(), 'wpcpm_a
 ck( 'before any read of the base', count( $GLOBALS['searched'] ), 0 );
 ck( 'and gives the lock back', get_option( WPCPM_Institution_Approval::lock_name( $app ) ), false );
 
+// The Institutions check (words only): the refusal names the run to try and the tab that holds it, the institutions sync
+// on Sync and storage while Airtable keeps the institutions' record, the Institutions check on Checks and storage once
+// the site does.
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$out_site                  = WPCPM_Institution_Approval::approve( seed_application( 'new', array( WPCPM_Institution_Application::META_COUNTRY => rid( 'GONE' ) ) ), 7 );
+unset( $GLOBALS['extra_settings'] );
+
+ck( 'and names the run to try and its tab in each state\'s words', array( $out->get_error_message(), is_wp_error( $out_site ) ? $out_site->get_error_message() : $out_site ), array(
+	'The country this application named no longer resolves. Run the institutions sync on the Institutions screen\'s Sync and storage tab, then try again.',
+	'The country this application named no longer resolves. Run the Institutions check on the Institutions screen\'s Checks and storage tab, then try again.',
+) );
+
 foreach ( array( 'approved', 'rejected', 'spam' ) as $state ) {
 	reset_world();
 	$app = seed_application( $state );
@@ -1813,7 +1891,9 @@ function method_body( $src, $name ) {
 	return substr( $body, 0, (int) strpos( $body, "\n\t}\n" ) );
 }
 
-$approve = method_body( $src, 'approve' );
+// The approval is two methods: the checks and the lock, then everything done while the lock is held.
+$outer   = method_body( $src, 'approve' );
+$approve = $outer . method_body( $src, 'approve_held' );
 $create  = method_body( $src, 'create' );
 
 $offsets = array(
@@ -1830,7 +1910,7 @@ $offsets = array(
 	'kept'     => strpos( $approve, 'WPCPM_Institution_Record::get(' ),
 	'state_on' => strpos( $approve, 'STATE_APPROVED' ),
 	'audit'    => strpos( $approve, 'WPCPM_Institution_Audit::record(' ),
-	'unlock'   => strpos( $approve, 'self::unlock(' ),
+	'unlock'   => strrpos( $approve, 'self::unlock(' ),
 );
 $sorted  = $offsets;
 asort( $sorted );
@@ -1848,10 +1928,18 @@ ck( 'the create merges rather than adds, so the server values win', array( subst
 $after = substr( $approve, (int) strpos( $approve, 'wpcpm_app_busy' ) );
 
 ck( 'every refusal from the lock onwards hands it back', substr_count( $after, 'return new WP_Error(' ), 0 );
-ck( 'and there is one for every way the halves can stop', substr_count( $after, 'return self::refuse(' ), 13 );
+ck( 'and there is one for every way the halves can stop', substr_count( $after, 'return self::refuse(' ), 17 );
 ck( 'the audit row is written before the lock is released', strpos( $approve, 'WPCPM_Institution_Audit::record(' ) < strrpos( $approve, 'self::unlock(' ), true );
+ck( 'A: everything from the lock onwards is one call inside try, and the finally lets the lock go',
+	array(
+		preg_match( '/self::lock\( \$application_id \) \) \{\s+return new WP_Error\( \'wpcpm_app_busy\'[^\n]+\n\t\t\}\s+(?:\/\/[^\n]*\s+)*try \{\s+return self::approve_held\( \$application_id, \$manager_id \);\s+\} finally \{\s+self::unlock\( \$application_id \);\s+\}\s*$/', $outer ),
+		substr_count( $src, 'self::approve_held(' ),
+	),
+	array( 1, 1 ) );
 
-ck( 'the class writes no option that autoloads', substr_count( $src, "add_option( \$key, time(), '', false )" ), 1 );
+ck( 'the lock is the shared one, whose rows never autoload, and the class writes no option of its own',
+	array( substr_count( $src, 'WPCPM_Lock::take( self::lock_name(' ), substr_count( $src, 'WPCPM_Lock::release( self::lock_name(' ), preg_match( '/\b(add|update)_option\(/', $src ) ),
+	array( 1, 1, 0 ) );
 ck( 'it is not a form handler and checks no nonce of its own', strpos( $src, 'check_admin_referer' ), false );
 ck( 'it prints nothing', strpos( $src, 'echo ' ), false );
 ck( 'it never names accessibility', strpos( $src, 'accessibility' ), false );
@@ -1865,6 +1953,14 @@ ck( 'no institution ID is compared in this class', preg_match( '/\$record\s*(===
 
 echo "\n-- site mode (R2): approval reads nothing of Institutions; a new school is one create, an adopted one no request --\n";
 
+/** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
+class WPCPM_People_Keys {
+	public static function mint_institution() {
+		$GLOBALS['journal'][] = 'made';
+		return (string) $GLOBALS['create_answer'];
+	}
+}
+
 /** The Airtable calls the journal holds, in order. */
 function airtable_calls() {
 	return array_values( array_intersect( $GLOBALS['journal'], array( 'search', 'read', 'create' ) ) );
@@ -1877,9 +1973,9 @@ $GLOBALS['search_answer'] = array( array( 'id' => $other, 'fields' => adopted_ce
 $GLOBALS['create_answer'] = $institution;
 $site_new                 = WPCPM_Institution_Approval::approve( seed_application(), 7 );
 
-ck( 'Review Focus 2: a new institution\'s approval makes one Airtable request, its create_records(), and no search or read',
-	array( airtable_calls(), is_array( $site_new ) ? array( $site_new['record'], $site_new['adopted'] ) : $site_new ),
-	array( array( 'create' ), array( $institution, false ) ) );
+ck( 'Review Focus 2: a new institution\'s approval makes no Airtable request at all: the site makes its ID, once',
+	array( airtable_calls(), count( array_keys( $GLOBALS['journal'], 'made', true ) ), is_array( $site_new ) ? array( $site_new['record'], $site_new['adopted'] ) : $site_new ),
+	array( array(), 1, array( $institution, false ) ) );
 ck( 'and the new institution is in the index, as approval puts it there today, the audit row naming the index as its evidence',
 	array( WPCPM_Institutions_Index::has( $institution ), end( $GLOBALS['audit'] )['evidence'] ?? null ),
 	array( true, 'index' ) );
@@ -1930,6 +2026,92 @@ $second             = WPCPM_Institution_Approval::approve( $second_app, 7 );
 ck( 'one matched by its trimmed name alone, whose agreement is on file, is refused as a name-only match, with no request, no rebuild and no stamp',
 	array( airtable_calls(), $GLOBALS['rebuilt'], is_wp_error( $second ) ? $second->get_error_code() : $second, get_post_meta( $second_app, WPCPM_Institution_Application::META_RECORD, true ), count( $GLOBALS['users'] ) ),
 	array( array(), array(), 'wpcpm_app_name_only', '', 0 ) );
+
+// The outside review of 28 Dec 2026 (F1, F2, F4): the site keeps the record, so a write it did not keep is repaired
+// from nowhere else. Each stops the approval before the account, and the next press finishes it with one school.
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$GLOBALS['meta_refused']   = array( WPCPM_Institution_Application::META_RECORD );
+$unstamped                 = seed_application();
+$first                     = WPCPM_Institution_Approval::approve( $unstamped, 7 );
+ck( 'F1: a record ID the application did not keep stops the approval: no row, no account, the application open, the lock given back',
+	array( is_wp_error( $first ) ? $first->get_error_code() : $first, WPCPM_Institutions_Index::has( $institution ), count( $GLOBALS['users'] ), get_post_meta( $unstamped, WPCPM_Institution_Application::META_STATE, true ), get_option( WPCPM_Institution_Approval::lock_name( $unstamped ) ) ),
+	array( 'wpcpm_app_not_saved', false, 0, 'new', false ) );
+$GLOBALS['meta_refused'] = array();
+$again                   = WPCPM_Institution_Approval::approve( $unstamped, 7 );
+ck( 'and the next press finishes it: one school, one account, the application linked to it',
+	array( is_array( $again ) ? $again['record'] : $again, count( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ), get_post_meta( $unstamped, WPCPM_Institution_Application::META_RECORD, true ) ),
+	array( $institution, 1, 1, $institution ) );
+
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$GLOBALS['option_dropped'] = array( WPCPM_Institutions_Index::OPT_NAME );
+$unlisted                  = seed_application();
+$first                     = WPCPM_Institution_Approval::approve( $unlisted, 7 );
+ck( 'F4: a row the list of institutions did not keep stops the approval: the ID stamped, no account, no membership, the lock given back',
+	array( is_wp_error( $first ) ? $first->get_error_code() : $first, get_post_meta( $unlisted, WPCPM_Institution_Application::META_RECORD, true ), count( $GLOBALS['users'] ), count( $GLOBALS['attached'] ), get_option( WPCPM_Institution_Approval::lock_name( $unlisted ) ) ),
+	array( 'wpcpm_app_not_saved', $institution, 0, 0, false ) );
+$GLOBALS['option_dropped'] = array();
+$GLOBALS['create_answer']  = rid( 'NEVERMADE' );
+$again                     = WPCPM_Institution_Approval::approve( $unlisted, 7 );
+ck( 'and the next press goes on from the stamp: the same ID, made once, one school, one account',
+	array( is_array( $again ) ? $again['record'] : $again, array_keys( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ) ),
+	array( $institution, array( $institution ), 1 ) );
+
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$raced                     = seed_application();
+$GLOBALS['before_lock']    = static function () use ( $raced ) {
+	$GLOBALS['pmeta'][ $raced ][ WPCPM_Institution_Application::META_STATE ] = array( 'approved' );
+};
+$late                      = WPCPM_Institution_Approval::approve( $raced, 7 );
+ck( 'F2: a press that took the lock after another had finished reads the application again: decided, nothing made, the lock given back',
+	array( is_wp_error( $late ) ? $late->get_error_code() : $late, count( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ), get_option( WPCPM_Institution_Approval::lock_name( $raced ) ) ),
+	array( 'wpcpm_app_state', 0, 0, false ) );
+
+// The second review of 28 Dec 2026 (F): the same two with this request's copy of the application's meta kept, as
+// WordPress keeps one. Only a read that drops the copy first is the table's.
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$GLOBALS['meta_cache']     = true;
+$raced                     = seed_application();
+$GLOBALS['before_lock']    = static function () use ( $raced ) {
+	$GLOBALS['pmeta'][ $raced ][ WPCPM_Institution_Application::META_STATE ] = array( 'approved' );
+};
+$late                      = WPCPM_Institution_Approval::approve( $raced, 7 );
+ck( 'F: a press that took the lock after another had finished, still holding its own copy of the application from before, drops the copy and reads the table: decided, nothing made, the lock given back',
+	array( is_wp_error( $late ) ? $late->get_error_code() : $late, count( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ), get_option( WPCPM_Institution_Approval::lock_name( $raced ) ) ),
+	array( 'wpcpm_app_state', 0, 0, false ) );
+
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$GLOBALS['meta_cache']     = true;
+$GLOBALS['meta_dropped']   = array( WPCPM_Institution_Application::META_RECORD );
+$dropped                   = seed_application();
+$first                     = WPCPM_Institution_Approval::approve( $dropped, 7 );
+ck( 'F: a record ID the database dropped without saying (answered true, this request\'s copy changed, the table not) stops the approval: no row, no account, no ID in the table, the lock given back',
+	array( is_wp_error( $first ) ? $first->get_error_code() : $first, WPCPM_Institutions_Index::has( $institution ), count( $GLOBALS['users'] ), $GLOBALS['pmeta'][ $dropped ][ WPCPM_Institution_Application::META_RECORD ] ?? null, get_option( WPCPM_Institution_Approval::lock_name( $dropped ) ) ),
+	array( 'wpcpm_app_not_saved', false, 0, null, false ) );
+$GLOBALS['meta_dropped'] = array();
+$again                   = WPCPM_Institution_Approval::approve( $dropped, 7 );
+ck( 'F: and with the copy kept a healthy press finishes it: one school, one account, the application linked to it in the table',
+	array( is_array( $again ) ? $again['record'] : $again, count( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ), $GLOBALS['pmeta'][ $dropped ][ WPCPM_Institution_Application::META_RECORD ] ?? null ),
+	array( $institution, 1, 1, array( $institution ) ) );
+
+reset_world();
+$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+$GLOBALS['create_answer']  = $institution;
+$busy                      = seed_application();
+$GLOBALS['opts'][ WPCPM_Institution_Approval::lock_name( $busy ) ] = (string) ( time() + 30 );
+$second                    = WPCPM_Institution_Approval::approve( $busy, 7 );
+ck( 'F2: while another request holds the lock a press is told so, makes nothing, and leaves that lock where it is',
+	array( is_wp_error( $second ) ? $second->get_error_code() : $second, count( WPCPM_Institutions_Index::rows() ), false !== get_option( WPCPM_Institution_Approval::lock_name( $busy ) ) ),
+	array( 'wpcpm_app_busy', 0, true ) );
 
 // The owner's wave, round 2, L2: the index's matching folds a name as the leads' search does, so a moved lead's row,
 // two spaces in its name, is the institution an application typed with one is adopted into.
@@ -2459,6 +2641,39 @@ ck( 'matched_by(): the name folded, the address lowercase, both, or neither', ar
 	WPCPM_Institution_Approval::matched_by( 'Universidad Example', 'contact@example.edu', 'universidad example', 'CONTACT@example.edu' ),
 	WPCPM_Institution_Approval::matched_by( 'Other', '', 'universidad example', '' ),
 ), array( 'name', 'email', 'both', '' ) );
+
+// The outside review of the first fixes (ruling 6): the answers are read again under the lock, as the state is. An
+// application edited between this request's first read and its lock is approved from what it holds now, with each
+// read the table's and with this request holding its own copy of the application from before.
+foreach ( array( 'each read the table\'s' => false, 'this request holding its own copy from before' => true ) as $how => $copy ) {
+	reset_world();
+	$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+	$GLOBALS['create_answer']  = $institution;
+	$GLOBALS['meta_cache']     = $copy;
+	$edited                    = seed_application();
+	$GLOBALS['before_lock']    = static function () use ( $edited ) {
+		$GLOBALS['pmeta'][ $edited ][ WPCPM_Institution_Application::META_FIELDS ] = array( array_merge( seeded_answers(), array( 'Name' => 'Example Institute', 'City' => 'Gdansk', 'Contact Email' => 'office@example.org' ) ) );
+	};
+	$made                      = WPCPM_Institution_Approval::approve( $edited, 7 );
+	$row                       = WPCPM_Institutions_Index::row( $institution );
+	ck( "Ruling 6: an application edited between the first read and the lock is approved from its answers as they are now: the school's name and city, and the account's address ($how)",
+		array( is_array( $made ) ? $made['record'] : $made->get_error_code(), $row['name'] ?? null, $row['city'] ?? null, array_values( array_map( static function ( $user ) { return $user->user_email; }, $GLOBALS['users'] ) ) ),
+		array( $institution, 'Example Institute', 'Gdansk', array( 'office@example.org' ) ) );
+
+	reset_world();
+	$GLOBALS['extra_settings'] = array( 'institutions_on_site' => true );
+	$GLOBALS['create_answer']  = $institution;
+	$GLOBALS['meta_cache']     = $copy;
+	$emptied                   = seed_application();
+	$GLOBALS['before_lock']    = static function () use ( $emptied ) {
+		$GLOBALS['pmeta'][ $emptied ][ WPCPM_Institution_Application::META_FIELDS ] = array( array() );
+	};
+	$none                      = WPCPM_Institution_Approval::approve( $emptied, 7 );
+	ck( "Ruling 6: and one whose answers were taken away meanwhile is refused: no school, no account, the lock given back ($how)",
+		array( is_wp_error( $none ) ? $none->get_error_code() : $none, count( WPCPM_Institutions_Index::rows() ), count( $GLOBALS['users'] ), get_option( WPCPM_Institution_Approval::lock_name( $emptied ) ) ),
+		array( 'wpcpm_app_fields', 0, 0, false ) );
+}
+$GLOBALS['meta_cache'] = false;
 
 echo "\n" . ( $fail ? "$fail FAILURE(S)\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

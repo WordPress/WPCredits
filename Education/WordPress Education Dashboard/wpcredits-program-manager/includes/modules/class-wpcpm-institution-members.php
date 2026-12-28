@@ -316,7 +316,13 @@ class WPCPM_Institution_Members {
 		}
 
 		if ( ! WPCPM_Institutions_Index::has( $record_id ) ) {
-			return new WP_Error( 'wpcpm_member_not_indexed', __( 'That institution is not in the pipeline index yet. Run the institutions sync, then try again.', 'wpcredits-program-manager' ) );
+			// Once the site keeps the institutions' record the run this names syncs with nothing: the Institutions check.
+			return new WP_Error(
+				'wpcpm_member_not_indexed',
+				WPCPM_Institutions_Index::on_site()
+					? __( 'That institution is not in the pipeline index yet. Run the Institutions check, then try again.', 'wpcredits-program-manager' )
+					: __( 'That institution is not in the pipeline index yet. Run the institutions sync, then try again.', 'wpcredits-program-manager' )
+			);
 		}
 
 		$user = self::account( $user_id );

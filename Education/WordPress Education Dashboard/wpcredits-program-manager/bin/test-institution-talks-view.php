@@ -265,16 +265,6 @@ class WPCPM_Countries {
 	public static function options() { return array( JP => '日本', PL => 'Polska', RO => 'România' ); }
 	public static function name_of( $id ) { return self::options()[ (string) $id ] ?? ''; }
 }
-/** The copy, recorded: every send, and the moment a check plants in it (inside the save's locks). */
-class WPCPM_Institution_Copy {
-	const COLUMNS = array( 'name' => 'Name', 'stage' => 'Current Stage', 'country' => 'Country', 'city' => 'City', 'website' => 'Website', 'contact_person' => 'Contact Person', 'contact_email' => 'Contact Email', 'confirmed_on' => 'Confirmed on', 'next_step' => 'Next Step', 'follow_up' => 'Follow-Up Date', 'last_contact' => 'Last Contact Date' );
-	public static function send( $record, array $keys ) {
-		if ( isset( $GLOBALS['during_send'] ) && is_callable( $GLOBALS['during_send'] ) ) { call_user_func( $GLOBALS['during_send'], $record ); }
-		$GLOBALS['sent'][] = array( $record, $keys );
-		return true;
-	}
-	public static function create( array $row ) { $GLOBALS['created'][] = $row; return $GLOBALS['answer'] ?? 'recNEW00000000001'; }
-}
 /** The lock, by name: one a check holds (`held`) is refused; every one taken is noted. */
 class WPCPM_Lock {
 	public static function take( $name, $ttl ) { $GLOBALS['taken'][] = $name; return empty( $GLOBALS['held'][ $name ] ) ? 'token' : ''; }

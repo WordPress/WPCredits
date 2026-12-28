@@ -1444,7 +1444,7 @@ fill_ran( $both );
 
 echo "\n=== Its queries (item 113) ===\n";
 
-ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 25 ) );
+ck( 'the agreeing site of three students, two mentors and one school: post queries, user queries, option reads (round 1: no heal(), no profile cache)', $cost, array( 13, 3, 26 ) );
 
 echo "\n=== The source ===\n";
 
@@ -1460,6 +1460,124 @@ $public     = array_map( static function ( $m ) { return $m->getName(); }, array
 sort( $public );
 ck( 'the typo of the first round is gone', false !== strpos( $src, 'disagreing' ), false );
 ck( 'the public face is 4.11\'s seven static methods', $public, array( 'blocking', 'build', 'command', 'good_to_know', 'lines', 'read', 'save' ) );
+
+echo "\n=== Never written back once deleted 30 days after the switch (owner, 16 Dec 2026) ===\n";
+// Loaded here, after every check above, when it is there: the checks below fail, and none dies, on a tree without it.
+$retention_file = WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
+if ( file_exists( $retention_file ) ) {
+	require_once $retention_file;
+}
+// The object cache, as far as a read past the request's copies lets one go: each key let go is kept.
+$GLOBALS['cache_deletes'] = array();
+if ( ! function_exists( 'wp_cache_delete' ) ) {
+	function wp_cache_delete( $key, $group = '' ) { $GLOBALS['cache_deletes'][] = $group . ':' . $key; return true; }
+}
+if ( ! function_exists( 'wp_cache_get' ) ) {
+	function wp_cache_get( $key, $group = '', $force = false, &$found = null ) { $found = false; return false; }
+}
+if ( ! function_exists( 'wp_cache_set' ) ) {
+	function wp_cache_set( $key, $value, $group = '', $expire = 0 ) { return true; }
+}
+$kept_report = array(
+	'built'    => 1797000000,
+	'fill'     => array( 'started' => 1796999900, 'finished' => 1796999990, 'groups' => array( 'students' ), 'complete' => true ),
+	'compared' => array( 'students' ),
+	'parts'    => array( 'students' => array( 'problems' => array( array( 'case' => 'no_account', 'blocks' => true, 'who' => 'Zofia Wymyślona, zofia.wymyslona@example.org', 'records' => array( 'recINVENTEDZW0001' ), 'note' => '' ) ) ) ),
+	'files'    => array(),
+);
+$switched = array();
+foreach ( range( 1, 8 ) as $n ) {
+	$switched[ $n ] = array( 'at' => time() - 31 * DAY_IN_SECONDS + $n * 60, 'by' => 3, 'facts' => array() );
+}
+$gone = array_replace( $switched, array( 'parity' => array( 'deleted' => time() - DAY_IN_SECONDS, 'built' => 1796000000, 'counts' => array( 'persons' => 2 ) ) ) );
+// The site keeps the record: the deletion holds only then (fix 3 of the look).
+$GLOBALS['opts']['wpcpm_settings'] = array_merge( isset( $GLOBALS['opts']['wpcpm_settings'] ) && is_array( $GLOBALS['opts']['wpcpm_settings'] ) ? $GLOBALS['opts']['wpcpm_settings'] : array(), array( 'people_on_site' => true ) );
+
+unset( $GLOBALS['opts'][ WPCPM_People_Parity::OPT ] );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $gone;
+$GLOBALS['writes']                            = array();
+$GLOBALS['oreads']                            = array();
+$refused                                      = WPCPM_People_Parity::save( $kept_report );
+$refused_reads                                = array( $GLOBALS['cache_deletes'], $GLOBALS['oreads'] );
+ck( 'item 3: once the switch\'s record holds the deletion, save() answers false and writes nothing, so the comparison stays deleted',
+	array( $refused, $GLOBALS['writes'], array_key_exists( WPCPM_People_Parity::OPT, $GLOBALS['opts'] ), WPCPM_People_Parity::read() ),
+	array( false, array(), false, array() ) );
+ck( 'item 3: and it reads the setting and the switch\'s record past the request\'s copies, so a long fill that read them early cannot write it back',
+	$refused_reads,
+	array( array( 'options:wpcpm_settings', 'options:wpcpm_people_switch_steps' ), array( 'wpcpm_settings', 'wpcpm_people_switch_steps' ) ) );
+ck( 'item 3: the switch\'s record is left as it was', $GLOBALS['opts']['wpcpm_people_switch_steps'], $gone );
+
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $switched;
+$GLOBALS['writes']                            = array();
+ck( 'item 3: before the deletion, in the 30 days, save() writes as before',
+	array( WPCPM_People_Parity::save( $kept_report ), $GLOBALS['writes'], ( WPCPM_People_Parity::read()['built'] ?? 0 ) ),
+	array( true, array( array( 'update_option', WPCPM_People_Parity::OPT ) ), 1797000000 ) );
+
+unset( $GLOBALS['opts'][ WPCPM_People_Parity::OPT ] );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = array( 'earlier' => array( array( 'at' => time() - 2 * DAY_IN_SECONDS, 'by' => 3, 'back' => array(), 'steps' => $gone ) ) );
+$GLOBALS['writes']                            = array();
+ck( 'item 3: a sitting a way back set aside with its deletion holds back nothing: the next sitting\'s fills save again',
+	array( WPCPM_People_Parity::save( $kept_report ), $GLOBALS['writes'] ),
+	array( true, array( array( 'update_option', WPCPM_People_Parity::OPT ) ) ) );
+
+// Fix 3 of the look: while the site does not keep the record, the deletion holds nothing back. A way back cut short
+// (its marker kept, the sitting not yet set aside) and the setting turned off outside the switch read Airtable again,
+// so a fill's comparison is saved and the command reads as before the switch; on again in that sitting, it holds again.
+$GLOBALS['opts']['wpcpm_settings']['people_on_site'] = false;
+foreach ( array(
+	'a way back cut short after the deletion, its marker kept'     => $gone + array( 'back' => array( 'at' => time() - 600, 'by' => 3, 'kept' => 0 ) ),
+	'no way back begun after the deletion'                         => $gone,
+) as $cut_label => $cut_record ) {
+	unset( $GLOBALS['opts'][ WPCPM_People_Parity::OPT ] );
+	$GLOBALS['opts']['wpcpm_people_switch_steps'] = $cut_record;
+	$GLOBALS['writes']                            = array();
+	$GLOBALS['cli']                               = array();
+	WPCPM_People_Parity::command( array(), array() );
+	ck( 'fix 3: ' . $cut_label . ', the setting off: save() saves again, people_parity says no report is stored, and the record is left as it was',
+		array( WPCPM_People_Parity::save( $kept_report ), $GLOBALS['writes'], array_column( $GLOBALS['cli'], 1 ), $GLOBALS['opts']['wpcpm_people_switch_steps'] === $cut_record ),
+		array( true, array( array( 'update_option', WPCPM_People_Parity::OPT ) ), array( 'No report of differences is stored yet: a fill builds one when it finishes. Run wp wpcredits people_fill to fill the record now.' ), true ) );
+}
+$GLOBALS['opts']['wpcpm_settings']['people_on_site'] = true;
+$GLOBALS['writes']                                   = array();
+ck( 'fix 3: turned on again in the sitting that was deleted, save() refuses again and writes nothing',
+	array( WPCPM_People_Parity::save( array_replace( $kept_report, array( 'built' => 1797000002 ) ) ), $GLOBALS['writes'] ),
+	array( false, array() ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Parity::OPT ] );
+
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = 'not a record';
+ck( 'item 3: a switch\'s record that is no array holds no deletion', WPCPM_People_Parity::save( array_replace( $kept_report, array( 'built' => 1797000001 ) ) ), true );
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'] );
+
+// Fix 2 of the look: `wp wpcredits people_parity` once the comparison was deleted after the switch, on a site that keeps
+// the record: when it was deleted, in UTC, in one sentence that asks for no fill; with --counts, the counts kept.
+$GLOBALS['opts']['wpcpm_settings'] = array_merge( isset( $GLOBALS['opts']['wpcpm_settings'] ) && is_array( $GLOBALS['opts']['wpcpm_settings'] ) ? $GLOBALS['opts']['wpcpm_settings'] : array(), array( 'people_on_site' => true ) );
+unset( $GLOBALS['opts'][ WPCPM_People_Parity::OPT ] );
+$gone_counts = array( 'persons' => 2, 'students_rows' => 3, 'by_state' => array( 'enrolled' => 1, 'graduated' => 1 ), 'by_case' => array( 'no_account' => array( 'blocking' => 1, 'good_to_know' => 0 ) ) );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = array_replace( $switched, array( 'parity' => array( 'deleted' => gmmktime( 3, 10, 0, 1, 25, 2027 ), 'built' => 1796000000, 'counts' => $gone_counts ) ) );
+$gone_line         = 'The saved comparison was deleted on Monday 25 January 2027, 03:10 UTC, once 30 days had passed since the switch, as planned.';
+$GLOBALS['cli']    = array();
+$GLOBALS['writes'] = array();
+WPCPM_People_Parity::command( array(), array() );
+ck( 'fix 2: once the comparison was deleted after the switch, people_parity says when, in UTC, in one sentence that asks for no fill, and writes nothing',
+	array( $GLOBALS['cli'], $GLOBALS['writes'] ),
+	array( array( array( 'log', $gone_line ) ), array() ) );
+$GLOBALS['cli'] = array();
+WPCPM_People_Parity::command( array(), array( 'counts' => true ) );
+ck( 'fix 2: with --counts, that sentence, then the counts the switch\'s record kept, each line as the report\'s counts print it',
+	array_column( $GLOBALS['cli'], 1 ),
+	array_merge( array( $gone_line ), array_slice( WPCPM_People_Parity::lines( array( 'counts' => $gone_counts ), true ), 5, -1 ) ) );
+$gone_src = file_exists( $retention_file ) ? (string) file_get_contents( $retention_file ) : '';
+ck( 'fix 2: the sentence holds no dash, and the deletion\'s class says it in the plugin\'s text domain', array( preg_match( '/\x{2014}|\x{2013}|-/u', $gone_line ), false !== strpos( $gone_src, "'The saved comparison was deleted on %s, once 30 days had passed since the switch, as planned.', 'wpcredits-program-manager'" ) ), array( 0, true ) );
+$GLOBALS['opts']['wpcpm_people_switch_steps'] = $switched;
+$GLOBALS['cli']                               = array();
+WPCPM_People_Parity::command( array(), array() );
+ck( 'fix 2: in the 30 days, with no report stored, it says no report is stored, as before', array_column( $GLOBALS['cli'], 1 ), array( 'No report of differences is stored yet: a fill builds one when it finishes. Run wp wpcredits people_fill to fill the record now.' ) );
+unset( $GLOBALS['opts']['wpcpm_people_switch_steps'] );
+
+$fill_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-fill.php' );
+ck( 'item 3: the fill reads save()\'s answer as a failed build only while the comparison was not deleted, so a save the deletion refuses changes nothing else of its run (bin/test-people-fill.php runs both)',
+	array( substr_count( $fill_src, 'WPCPM_People_Parity::save(' ), 1 === preg_match( '/! WPCPM_People_Parity::save\( WPCPM_People_Parity::build\( \$report \) \) && ! self::comparison_deleted\(\) \)/', $fill_src ), 1 === preg_match( '/WPCPM_People_Parity_Retention::deleted\( true \) > 0/', $fill_src ) ),
+	array( 1, true, true ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

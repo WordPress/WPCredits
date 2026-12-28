@@ -29,7 +29,8 @@ final class WPCPM_Overview {
 
 	/**
 	 * Draw the screen: its heading and what it holds, the warning while Airtable is not connected,
-	 * then the four cards.
+	 * then the four cards. Once the site keeps the records nothing needs the connection, so there is
+	 * no warning.
 	 *
 	 * The cards class reads every dataset once, and the syncs come with the rest (`collect()` holds
 	 * `health()`), so the cards and the syncs are read once.
@@ -41,25 +42,23 @@ final class WPCPM_Overview {
 		// screen under it carries its own name.
 		echo '<div class="wrap wpcpm-wrap">';
 		echo '<h1>' . esc_html__( 'Overview', 'wpcredits-program-manager' ) . '</h1>';
-		echo '<p class="wpcpm-lede">' . esc_html__( 'What waits for a decision, when each sync last ran and runs next, whether each tool can run, and the way to Settings.', 'wpcredits-program-manager' ) . '</p>';
+		// Once the site keeps both records no run on this screen syncs with anything (`render_syncs()`).
+		echo '<p class="wpcpm-lede">' . ( self::on_site() ? esc_html__( 'What waits for a decision, when each scheduled task last ran and runs next, whether each tool can run, and the way to Settings.', 'wpcredits-program-manager' ) : esc_html__( 'What waits for a decision, when each sync last ran and runs next, whether each tool can run, and the way to Settings.', 'wpcredits-program-manager' ) ) . '</p>';
 
-		if ( ! WPCPM_Settings::is_connected() ) {
-			$site = self::on_site();
-
-			// Once the site keeps the records, the connection carries only the copy of the institutions.
+		if ( ! self::on_site() && ! WPCPM_Settings::is_connected() ) {
 			printf(
 				'<div class="notice notice-warning"><p>%1$s <a href="%2$s">%3$s</a></p></div>',
-				$site
-					? esc_html__( 'The old connection is not set up, so a change to an institution or its agreement cannot be copied to the old base.', 'wpcredits-program-manager' )
-					: esc_html( self::connection( false ) ),
+				esc_html( self::connection( false ) ),
 				esc_url( WPCPM_Settings_Screen::settings_url() ),
-				$site ? esc_html__( 'Open the old connection', 'wpcredits-program-manager' ) : esc_html__( 'Add a Personal Access Token', 'wpcredits-program-manager' )
+				esc_html__( 'Add a Personal Access Token', 'wpcredits-program-manager' )
 			);
 		}
 
 		self::render_waiting( WPCPM_Administrators_Cards::counts( $data ) );
-		self::render_syncs( isset( $data['health']['syncs'] ) ? (array) $data['health']['syncs'] : array() );
-		self::render_tools( WPCPM_Tools::all() );
+		// A row for each sync that still runs: the students' and the mentors' are out of sight once the site keeps
+		// their record, as on the dashboard's card (`WPCPM_Administrators_Cards::syncs_in_sight()`).
+		self::render_syncs( WPCPM_Administrators_Cards::syncs_in_sight( isset( $data['health']['syncs'] ) ? (array) $data['health']['syncs'] : array() ) );
+		self::render_tools( WPCPM_Tools::listed() );
 		self::render_settings();
 
 		echo '</div>';
@@ -222,11 +221,12 @@ final class WPCPM_Overview {
 	/**
 	 * Syncs: a row for each audience's sync, its name opening the screen the sync is run from, then
 	 * when it last ran and when it runs next, each in the site's date and time; and the outcome
-	 * figures' weekly read (1.122.24), its name opening the Connection tab of Settings.
+	 * figures' weekly read (1.122.24), its name opening the Connection tab of Settings while Airtable
+	 * keeps the record. A row that names no screen prints its name alone, with no link.
 	 *
 	 * A sync running now says so in place of its next run, since that run is the one under way, and
 	 * the screen its name opens follows it. The students and mentors syncs, once the site keeps the
-	 * record (`retired`), say there that they are not used, in the words of the dashboard's card. A row that carries a note, which only the outcome figures'
+	 * record (`retired`), are not handed to this card (`render()`); one handed to it says there that it is not used, in the words of the dashboard's card. A row that carries a note, which only the outcome figures'
 	 * row does, prints it on a line of its own under the last run: why the last attempt was held or
 	 * failed, or that it waits for the public dashboard's build. The other rows are drawn as before.
 	 *
@@ -238,10 +238,14 @@ final class WPCPM_Overview {
 	 *                     outcome figures' `note`.
 	 */
 	public static function render_syncs( array $syncs ) {
+		// Once the site keeps both records the one run of an audience left reads the site's own list: it is the
+		// Institutions check (`WPCPM_Administrators_Cards::site_keeps_all()`), and the card lists scheduled tasks.
+		$tasks = self::on_site();
+
 		printf( '<div class="wpcpm-card" id="%s">', esc_attr( self::SYNCS_ANCHOR ) );
-		echo '<h2>' . esc_html__( 'Syncs', 'wpcredits-program-manager' ) . '</h2>';
+		echo '<h2>' . ( $tasks ? esc_html__( 'Scheduled tasks', 'wpcredits-program-manager' ) : esc_html__( 'Syncs', 'wpcredits-program-manager' ) ) . '</h2>';
 		echo '<table class="widefat striped wpcpm-list"><thead><tr>';
-		printf( '<th scope="col">%s</th>', esc_html__( 'Sync', 'wpcredits-program-manager' ) );
+		printf( '<th scope="col">%s</th>', $tasks ? esc_html__( 'Task', 'wpcredits-program-manager' ) : esc_html__( 'Sync', 'wpcredits-program-manager' ) );
 		printf( '<th scope="col">%s</th>', esc_html__( 'Last run', 'wpcredits-program-manager' ) );
 		printf( '<th scope="col">%s</th>', esc_html__( 'Next run', 'wpcredits-program-manager' ) );
 		echo '</tr></thead><tbody>';
@@ -259,10 +263,12 @@ final class WPCPM_Overview {
 				$next = self::when( (int) $sync['next'] );
 			}
 
+			$screen = isset( $sync['screen'] ) ? (string) $sync['screen'] : '';
+
 			printf(
-				'<tr><th scope="row"><a href="%1$s">%2$s</a></th><td>%3$s%5$s</td><td>%4$s</td></tr>',
-				esc_url( $sync['screen'] ),
-				esc_html( $sync['label'] ),
+				'<tr><th scope="row">%1$s</th><td>%2$s%4$s</td><td>%3$s</td></tr>',
+				// A row that names no screen prints its name alone: a link would lead nowhere.
+				'' === $screen ? esc_html( $sync['label'] ) : '<a href="' . esc_url( $screen ) . '">' . esc_html( $sync['label'] ) . '</a>',
 				esc_html( empty( $sync['last'] ) ? __( 'Never', 'wpcredits-program-manager' ) : self::when( (int) $sync['last'] ) ),
 				esc_html( $next ),
 				empty( $sync['note'] ) ? '' : '<br /><span class="description">' . esc_html( (string) $sync['note'] ) . '</span>'
@@ -278,7 +284,7 @@ final class WPCPM_Overview {
 	 * screen's card prints it, the warning for a tool that cannot run included
 	 * (`WPCPM_Admin::render_tool_status()`), or Ready for a tool with nothing to report.
 	 *
-	 * @param WPCPM_Tool[] $tools The registered tools, in the menu's order.
+	 * @param WPCPM_Tool[] $tools The tools the menu lists, in its order.
 	 */
 	public static function render_tools( array $tools ) {
 		echo '<div class="wpcpm-card">';
@@ -346,7 +352,7 @@ final class WPCPM_Overview {
 	/**
 	 * Whether Airtable is connected, as the screen says it: in the Settings card either way, and in
 	 * the warning above the cards while it is not. Once the site keeps the records, the card says that
-	 * instead, and the warning has words of its own (`render()`).
+	 * instead, and there is no warning (`render()`).
 	 *
 	 * @param bool $connected Whether it is.
 	 * @return string

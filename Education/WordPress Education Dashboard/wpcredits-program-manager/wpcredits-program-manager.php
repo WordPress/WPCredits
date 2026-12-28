@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
- * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Provisions role-based accounts from Airtable, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.125
+ * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
+ * Version:           1.123.126
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.125' );
+define( 'WPCPM_VERSION', '1.123.126' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -105,6 +105,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-emails.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-accounts.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-report-pictures.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-graduation.php';
@@ -146,6 +147,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-grad-snapshots.php
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-graduates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-activation.php';
@@ -176,7 +178,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-copy.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tracks.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-tutors.php';
@@ -185,6 +186,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-seed.p
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-move.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-parity-retention.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-move-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';
@@ -391,6 +393,9 @@ function wpcpm_bootstrap() {
 	WPCPM_Certificate_Codes::init();
 	// The program's figures for the public site, by one public route, kept a day (outcome figures, release 2).
 	WPCPM_Program_Figures_Feed::init();
+	// The confirmed partner schools and where they are, by one public route, for the Education Programs Map plugin
+	// on another site; while the site does not keep the record it lists none.
+	WPCPM_Partner_Places_Feed::init();
 	// The post-graduation snapshots: their post type, the two private routes the snapshot script uses, and the
 	// snapshots' Export and Erase Personal Data tools. Booted here rather than by a module, as the record is.
 	WPCPM_Grad_Snapshots::init();
@@ -398,6 +403,9 @@ function wpcpm_bootstrap() {
 	// module, as the record is: a person can ask for their data whichever modules run and whether or not the site
 	// keeps the record yet.
 	WPCPM_People_Privacy::init();
+	// The saved comparison of the move, deleted by its daily event once the 30 days after the switch end (owner, 16
+	// December 2026). Booted here rather than by a module, as the record is.
+	WPCPM_People_Parity_Retention::init();
 	// Need help?'s index of the guides, the FAQ and the handbook, booted here rather than by the tool, so the
 	// ability and the CLI find it whether or not the tool is switched on (AI Mentor R1).
 	WPCPM_Guide_Sources::init();
@@ -478,8 +486,11 @@ function wpcpm_deactivate() {
 	WPCPM_Student_Graduation::unschedule();
 	// One person's account tried again a minute after a refusal (People release 2): a single event per key, as above.
 	wp_unschedule_hook( 'wpcpm_people_account_retry' );
+	wp_unschedule_hook( 'wpcpm_people_address_retry' );
 	// The mentors set on a student on the site, told a minute on (People release 2): one single event.
 	wp_unschedule_hook( 'wpcpm_people_mentees_tell' );
+	// The daily event that deletes the saved comparison 30 days after the switch (`WPCPM_People_Parity_Retention::CRON`).
+	wp_unschedule_hook( 'wpcpm_people_parity_delete' );
 
 	// The sponsor badge's rule, added by this request's init, leaves the rules before they are
 	// written: flushed with it, the stored rules would keep it once the plugin is gone, its query

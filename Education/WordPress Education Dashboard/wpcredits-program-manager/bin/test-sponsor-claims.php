@@ -95,6 +95,8 @@ function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['o
 // dropped the argument would have gone unseen (queued item C). No third argument means "leave
 // it as it is", which is what core does.
 function update_option( $k, $v, $a = null ) {
+	// A save the host refuses: the option keeps what it held.
+	if ( isset( $GLOBALS['opts_refused'] ) && 0 === strpos( (string) $k, $GLOBALS['opts_refused'] ) ) { return false; }
 	$changed               = ! array_key_exists( $k, $GLOBALS['opts'] ) || $GLOBALS['opts'][ $k ] !== $v;
 	$GLOBALS['opts'][ $k ] = $v;
 	if ( 3 <= func_num_args() ) { $GLOBALS['autoload'][ $k ] = ( 'yes' === $a || true === $a ); }
@@ -102,6 +104,8 @@ function update_option( $k, $v, $a = null ) {
 }
 function delete_option( $k ) { unset( $GLOBALS['opts'][ $k ], $GLOBALS['autoload'][ $k ] ); return true; }
 function add_option( $k, $v, $deprecated = '', $autoload = 'yes' ) {
+	// Another request's step, run once just before this one adds that option: `array( option name, step )`.
+	if ( isset( $GLOBALS['before_add'] ) && $k === $GLOBALS['before_add'][0] ) { $step = $GLOBALS['before_add'][1]; unset( $GLOBALS['before_add'] ); $step(); }
 	if ( array_key_exists( $k, $GLOBALS['opts'] ) ) { return false; }
 	$GLOBALS['opts'][ $k ] = $v; $GLOBALS['autoload'][ $k ] = ( 'yes' === $autoload || true === $autoload ); return true;
 }
@@ -117,7 +121,7 @@ function get_user_meta( $id, $k, $single = false ) {
 	if ( ! array_key_exists( (int) $id, $GLOBALS['umeta_cache'] ) ) { $GLOBALS['umeta_cache'][ (int) $id ] = $GLOBALS['umeta'][ (int) $id ] ?? array(); }
 	return $GLOBALS['umeta_cache'][ (int) $id ][ $k ] ?? '';
 }
-function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; unset( $GLOBALS['umeta_cache'][ (int) $id ] ); return true; }
+function update_user_meta( $id, $k, $v ) { if ( ( $GLOBALS['umeta_refused'] ?? '' ) === $k ) { return false; } $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; unset( $GLOBALS['umeta_cache'][ (int) $id ] ); return true; }
 function delete_user_meta( $id, $k ) { unset( $GLOBALS['umeta'][ (int) $id ][ $k ], $GLOBALS['umeta_cache'][ (int) $id ] ); return true; }
 function delete_metadata( $type, $id, $k, $v = '', $all = false ) { foreach ( $GLOBALS['umeta'] as $uid => $m ) { unset( $GLOBALS['umeta'][ $uid ][ $k ] ); } $GLOBALS['umeta_cache'] = array(); return true; }
 /** Run a step as another request: with a user meta cache of its own, so its writes reach the table and this request's copies stay as they were. */
@@ -337,11 +341,27 @@ function ck( $label, $actual, $expected ) {
 	}
 }
 
+$GLOBALS['uid'] = 0;
+
 $g1 = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'A year of the plugin', 'kind' => 'codes', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
 WPCPM_Sponsor_Offers::add_codes( $g1, "G-1\nG-2" );
 WPCPM_Sponsor_Offers::set_state( $g1, 'live' );
 
-echo "=== One press ===\n";
+echo "=== A claim the host refuses to save ===\n";
+$g0 = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'One shared code', 'kind' => 'shared', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
+WPCPM_Sponsor_Codes::set_shared( $g0, 'G-SHARED' );
+WPCPM_Sponsor_Offers::set_state( $g0, 'live' );
+$g_pools = array( WPCPM_Sponsor_Codes::read( $g1 ), WPCPM_Sponsor_Codes::read( $g0 ) );
+$GLOBALS['opts_refused'] = WPCPM_Sponsor_Codes::OPT_PREFIX;
+$g_said = array();
+foreach ( array( $g1, $g0 ) as $g_id ) {
+	$g_claim  = WPCPM_Sponsor_Claims::claim( $g_id, $GLOBALS['users'][20] );
+	$g_said[] = is_wp_error( $g_claim ) ? $g_claim->get_error_code() : $g_claim;
+}
+unset( $GLOBALS['opts_refused'] );
+ck( 'a one-time code and a shared one whose claim could not be saved are given to nobody: told to try again, nothing on the person, the pools as they were and their locks let go', array( $g_said, WPCPM_Sponsor_Claims::claims_of( 20 ), array( WPCPM_Sponsor_Codes::read( $g1 ), WPCPM_Sponsor_Codes::read( $g0 ) ), isset( $GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $g1 ] ), isset( $GLOBALS['opts'][ WPCPM_Sponsor_Codes::LOCK_PREFIX . $g0 ] ) ), array( array( 'wpcpm_claim_busy', 'wpcpm_claim_busy' ), array(), $g_pools, false, false ) );
+
+echo "\n=== One press ===\n";
 $first = WPCPM_Sponsor_Claims::claim( $g1, $GLOBALS['users'][20] );
 ck( 'the first press takes the first code and records it on the person', array( $first['new'], $first['code'], $first['index'], WPCPM_Sponsor_Claims::claims_of( 20 )[ $g1 ]['i'] ), array( true, 'G-1', 0, 0 ) );
 
@@ -448,6 +468,71 @@ echo "\n=== The usage CSV reads as typed ===\n";
 // character.
 $q_csv = WPCPM_Sponsor_Claims::csv( WPCPM_Sponsor_Claims::stats( $G ) );
 ck( 'the offer\'s title is written as typed, with no entity in the file', array( false !== strpos( $q_csv, $q_typed . ',' ), preg_match( '/&(?:lt|gt|amp|quot|#0?39);/', $q_csv ) ), array( true, 0 ) );
+
+echo "\n=== A claim whose second half could not be saved ===\n";
+// The pool's ledger has the claim, the person's own copy does not: the code is theirs, and the next press gives it again.
+$kept_said = array();
+foreach ( array( 'codes' => 'ONLY-ONE', 'shared' => 'FOR-ALL' ) as $kept_kind => $kept_code ) {
+	$kept = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'Half saved ' . $kept_kind, 'kind' => $kept_kind, 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
+	'codes' === $kept_kind ? WPCPM_Sponsor_Offers::add_codes( $kept, $kept_code ) : WPCPM_Sponsor_Codes::set_shared( $kept, $kept_code );
+	WPCPM_Sponsor_Offers::set_state( $kept, 'live' );
+	$GLOBALS['umeta_refused'] = WPCPM_Sponsor_Claims::META_CLAIMS;
+	$kept_first = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+	unset( $GLOBALS['umeta_refused'] );
+	$kept_mine  = isset( WPCPM_Sponsor_Claims::claims_of( 20 )[ $kept ] );
+	$kept_again = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+	$kept_other = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][23] );
+	$kept_said[ $kept_kind ] = array( $kept_first['code'], $kept_mine, is_wp_error( $kept_again ) ? $kept_again->get_error_code() : array( $kept_again['code'], $kept_again['new'] ), isset( WPCPM_Sponsor_Claims::claims_of( 20 )[ $kept ] ), count( array_filter( WPCPM_Sponsor_Codes::claims( $kept ), static function ( $row ) { return 20 === (int) $row['u']; } ) ), is_wp_error( $kept_other ) ? $kept_other->get_error_code() : $kept_other['code'] );
+}
+ck( 'the next press gives the same code again, writes it on the person and claims no second one; somebody else gets their own answer', $kept_said, array(
+	'codes'  => array( 'ONLY-ONE', false, array( 'ONLY-ONE', false ), true, 1, 'wpcpm_claim_empty' ),
+	'shared' => array( 'FOR-ALL', false, array( 'FOR-ALL', false ), true, 1, 'FOR-ALL' ),
+) );
+// An Administrator takes a half-saved claim back: it is on their list, so Void works on it as on a whole one.
+$kept_void = array();
+foreach ( array( 'codes', 'shared' ) as $kept_kind ) {
+	$half = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'Half voided ' . $kept_kind, 'kind' => $kept_kind, 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
+	'codes' === $kept_kind ? WPCPM_Sponsor_Offers::add_codes( $half, "HALF-1\nHALF-2" ) : WPCPM_Sponsor_Codes::set_shared( $half, 'HALF' );
+	WPCPM_Sponsor_Offers::set_state( $half, 'live' );
+	$GLOBALS['umeta_refused'] = WPCPM_Sponsor_Claims::META_CLAIMS;
+	WPCPM_Sponsor_Claims::claim( $half, $GLOBALS['users'][20] );
+	unset( $GLOBALS['umeta_refused'] );
+	$half_rows = count( $GLOBALS['audit'] );
+	$half_done = WPCPM_Sponsor_Claims::void_claim( $half, 20, 1 );
+	$half_next = WPCPM_Sponsor_Claims::claim( $half, $GLOBALS['users'][20] );
+	$kept_void[ $kept_kind ] = array( $half_done, count( $GLOBALS['audit'] ) - $half_rows, $half_next['code'], $half_next['new'], WPCPM_Sponsor_Claims::void_claim( $half, 23, 1 ) );
+}
+ck( 'a half-saved claim is voided like any other, the log says so and the person claims anew; somebody with no claim has none to void', $kept_void, array( 'codes' => array( true, 1, 'HALF-2', true, false ), 'shared' => array( true, 1, 'HALF', true, false ) ) );
+$kept_freed = WPCPM_Sponsor_Claims::void_claim( $kept, 20, 1 );
+$kept_new   = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+ck( 'a claim taken back is not given again: the person claims anew', array( $kept_freed, $kept_new['new'], count( WPCPM_Sponsor_Codes::claims( $kept ) ) ), array( true, true, 3 ) );
+
+// Two presses of one person at once, the first one's half saved: the second waits for the lock and finds its code.
+$kept_two = array();
+foreach ( array( 'codes', 'shared' ) as $kept_kind ) {
+	$kept = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'Two presses ' . $kept_kind, 'kind' => $kept_kind, 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
+	'codes' === $kept_kind ? WPCPM_Sponsor_Offers::add_codes( $kept, "TWO-1\nTWO-2" ) : WPCPM_Sponsor_Codes::set_shared( $kept, 'TWO' );
+	WPCPM_Sponsor_Offers::set_state( $kept, 'live' );
+	$GLOBALS['before_add'] = array( WPCPM_Sponsor_Codes::LOCK_PREFIX . $kept, static function () use ( $kept ) {
+		$GLOBALS['umeta_refused'] = WPCPM_Sponsor_Claims::META_CLAIMS;
+		$GLOBALS['kept_inner']    = in_another_request( static function () use ( $kept ) { return WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] ); } );
+		unset( $GLOBALS['umeta_refused'] );
+	} );
+	$kept_outer = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+	$kept_two[ $kept_kind ] = array( $kept_outer['code'] === $GLOBALS['kept_inner']['code'], $kept_outer['new'], count( WPCPM_Sponsor_Codes::claims( $kept ) ), isset( WPCPM_Sponsor_Claims::claims_of( 20 )[ $kept ] ) );
+}
+ck( 'two presses at once, the first one half saved: one code and one claim', $kept_two, array( 'codes' => array( true, false, 1, true ), 'shared' => array( true, false, 1, true ) ) );
+// The half-saved claim is taken back just before the next press takes the lock: the press gives nothing that was taken back.
+$kept = WPCPM_Sponsor_Offers::create( $G, array( 'title' => 'Taken back', 'kind' => 'codes', 'text' => '', 'instructions' => '', 'url' => '', 'audience' => array(), 'low' => 0, 'expires' => '' ) );
+WPCPM_Sponsor_Offers::add_codes( $kept, "BACK-1\nBACK-2" );
+WPCPM_Sponsor_Offers::set_state( $kept, 'live' );
+$GLOBALS['umeta_refused'] = WPCPM_Sponsor_Claims::META_CLAIMS;
+WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+unset( $GLOBALS['umeta_refused'] );
+$GLOBALS['before_add'] = array( WPCPM_Sponsor_Codes::LOCK_PREFIX . $kept, static function () use ( $kept ) { WPCPM_Sponsor_Codes::void_index( $kept, 0 ); } );
+$kept_back = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+$kept_next = WPCPM_Sponsor_Claims::claim( $kept, $GLOBALS['users'][20] );
+ck( 'a half-saved claim taken back meanwhile is not given: the press is told to try again, and the next one claims anew', array( is_wp_error( $kept_back ) ? $kept_back->get_error_code() : $kept_back, $kept_next['code'], $kept_next['new'] ), array( 'wpcpm_claim_busy', 'BACK-2', true ) );
 
 echo "\n=== House rules ===\n";
 $claims_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-claims.php' );

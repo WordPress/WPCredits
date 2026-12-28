@@ -97,6 +97,12 @@ class WPCPM_Administrators extends WPCPM_Module {
 	 * @return string
 	 */
 	public function description() {
+		// Once the site keeps both records, the students' and mentors' and the institutions', no run syncs with
+		// anything: what an Administrator can start is a scheduled task.
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() && class_exists( 'WPCPM_Institutions_Index' ) && WPCPM_Institutions_Index::on_site() ) {
+			return __( 'Administrators use the built-in WordPress Administrator role. They can read every access level and run every scheduled task.', 'wpcredits-program-manager' );
+		}
+
 		return __( 'Administrators use the built-in WordPress Administrator role. They can read every access level and run every sync.', 'wpcredits-program-manager' );
 	}
 

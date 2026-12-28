@@ -2750,8 +2750,13 @@ class WPCPM_Mentors_Dashboard {
 
 		$access = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ? WPCPM_People::access_of( $record ) : $get( 'accessibility' );
 
+		// Blank is an answer, not a gap: the student has none. But a mentor whose account is also a school's member is
+		// shown no disclosure, and is told so: "None" would say that a student who wrote one has no needs.
+		$no_access = __( 'None', 'wpcredits-program-manager' );
+
 		if ( class_exists( 'WPCPM_Institution_Members' ) && '' !== trim( (string) get_user_meta( get_current_user_id(), WPCPM_Institution_Members::META_RECORD_ID, true ) ) ) {
-			$access = '';
+			$access    = '';
+			$no_access = __( 'Not shown to school members', 'wpcredits-program-manager' );
 		}
 
 		// Declared as data so each field is one line to read. Rows are rendered even
@@ -2837,8 +2842,7 @@ class WPCPM_Mentors_Dashboard {
 			array(
 				'label' => __( 'Accessibility needs', 'wpcredits-program-manager' ),
 				'value' => $access,
-				// Blank here is an answer, not a gap: the student has none.
-				'blank' => __( 'None', 'wpcredits-program-manager' ),
+				'blank' => $no_access,
 			),
 		);
 

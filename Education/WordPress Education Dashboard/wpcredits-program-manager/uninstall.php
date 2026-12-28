@@ -113,6 +113,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people.
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollment-emails.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-accounts.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-report-pictures.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-report-form.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-feedback.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-student-graduation.php';
@@ -159,6 +160,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-grad-sn
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-directory.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-graduates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-stats.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-activation.php';
@@ -189,7 +191,6 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-talks-weekly.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-details.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-copy.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-switch.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-tracks.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-tutors.php';
@@ -198,6 +199,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institu
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-move.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-parity-retention.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-move-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollment-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-view.php';
@@ -318,6 +320,9 @@ WPCPM_Roster_Index::delete_all();
 // a query keeps only the statuses registered when it runs and drops the rest without a word, and this request runs no
 // init, so without it every removed one would stay behind.
 WPCPM_Enrollments::register_post_status();
+// The students' screenshots: their folder of the private store, which stays for the agreements.
+WPCPM_Report_Pictures::delete_all();
+delete_option( WPCPM_Report_Pictures::OPT_UNNAMED );
 WPCPM_Enrollments::delete_all();
 WPCPM_Mentor_Records::delete_all();
 WPCPM_Person_Notes::delete_all();
@@ -365,6 +370,7 @@ delete_option( WPCPM_Student_Flags::OPT_SNAPSHOT );
 delete_option( WPCPM_Student_Flags::OPT_ON_SINCE );
 delete_option( WPCPM_Student_Flags::OPT_WEEKLY );
 delete_option( WPCPM_Student_Flags::LOCK );
+delete_option( WPCPM_Student_Flags::LIST_LOCK );
 delete_metadata( 'user', 0, WPCPM_Student_Flags::META_REMINDED, '', true );
 // The first-week checklist: the time the switch first went on and each student's own ticks.
 delete_option( WPCPM_Student_Checklist::OPT_ON_SINCE );
@@ -455,7 +461,7 @@ WPCPM_People_Files::delete_all();
 // named `wpcpm_people_` (the list view, the fill's staging pages, its runs and its lock, the parity report, the file
 // progress, the import's last read), and the person's lock, one row per account or address. And a mentor record's lock
 // (People release 2), one row per mentor key, which the fill takes around each mentor record it writes.
-foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, WPCPM_Institution_Copy::LOCK, WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_' ) as $wpcpm_prefix ) {
+foreach ( array( 'wpcpm_institution_modules_', 'wpcpm_sponsor_modules_', WPCPM_Tracks::OPT_FIELDS_PREFIX, '_transient_wpcpm_learn_', '_transient_timeout_wpcpm_learn_', WPCPM_Mail::INVITE_LOCK, WPCPM_Mentor_Application::LOCK_PREFIX, WPCPM_Student_Registration::LOCK_PREFIX, WPCPM_Institution_Request::LOCK_PREFIX, WPCPM_Sponsor_Mentors::INTEREST_LOCK, 'wpcpm_institution_copy_lock', WPCPM_Institution_Leads::LOCK_PREFIX, 'wpcpm_people_', WPCPM_Enrollments::LOCK_PREFIX, 'wpcpm_mrec_', 'wpcpm_account_delete_' ) as $wpcpm_prefix ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Sweep stored lock rows and options past the cache during uninstall.
 	foreach ( (array) $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $wpcpm_prefix ) . '%' ) ) as $wpcpm_swept_option ) {
 		delete_option( $wpcpm_swept_option );
@@ -490,6 +496,9 @@ delete_transient( WPCPM_Mentor_Airtable_Row::LINKS_TRANSIENT );
 // The program's figures feed keeps its answer a day (outcome figures, release 2).
 WPCPM_Program_Figures_Feed::delete_all();
 
+// The partner places feed keeps its answer fifteen minutes.
+delete_transient( WPCPM_Partner_Places_Feed::TRANSIENT );
+
 delete_option( WPCPM_Notices::OPT_PLAIN );
 delete_metadata( 'post', 0, WPCPM_Notices::META_AUDIENCE, '', true );
 
@@ -515,7 +524,7 @@ wp_clear_scheduled_hook( WPCPM_Institutions_Sync::CRON_DAILY );
 wp_clear_scheduled_hook( WPCPM_Institutions_Sync::CRON_DAILY, WPCPM_Institutions_Sync::AGAIN_ARGS );
 wp_clear_scheduled_hook( WPCPM_Institutions_Sync::CRON_TICK );
 // The Airtable copy's hourly retry (Institutions release 2), which the module's deactivate() clears too.
-wp_clear_scheduled_hook( WPCPM_Institution_Copy::CRON_HOURLY );
+wp_clear_scheduled_hook( 'wpcpm_institution_copy_hourly' );
 // The Monday email of follow-ups due (Institutions release 2), which the module's deactivate() clears too.
 wp_clear_scheduled_hook( WPCPM_Institution_Talks_Weekly::CRON_DAILY );
 // The Claude access log's daily sweep (1.123.30), which `WPCPM_MCP::deactivate()` clears too.
@@ -526,9 +535,13 @@ wp_unschedule_hook( 'wpcpm_people_views_catchup' );
 // One person's account tried again a minute after a refusal (People release 2): a single event per key, which
 // deactivation clears too. Named as a literal: the accounts' class keeps the name to itself.
 wp_unschedule_hook( 'wpcpm_people_account_retry' );
+wp_unschedule_hook( 'wpcpm_people_address_retry' );
 // The mentors set on a student on the site, told a minute on (People release 2): a single event, which deactivation
 // clears too. Named as a literal, as the two above.
 wp_unschedule_hook( 'wpcpm_people_mentees_tell' );
+// The daily event that deletes the saved comparison 30 days after the switch, which deactivation clears too. Named as
+// a literal, as the three above.
+wp_unschedule_hook( 'wpcpm_people_parity_delete' );
 // The enrollments' daily run and the whole rebuild it books (People release 2), which deactivation clears too.
 wp_clear_scheduled_hook( WPCPM_Student_Graduation::CRON_DAILY );
 wp_clear_scheduled_hook( WPCPM_Student_Graduation::CRON_REBUILD );

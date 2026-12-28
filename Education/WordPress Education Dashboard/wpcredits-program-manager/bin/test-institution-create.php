@@ -425,7 +425,9 @@ class WPCPM_Institution_Audit {
 class WPCPM_Institution_Request {
 	const KIND_ADD  = 'add';
 	const KIND_HELD = 'held';
-	public static function raise( $k, $i, $s, $a, $g = '' ) { $GLOBALS['requests'][] = array( $k, $i, $s, $a, $g ); return 1; }
+	// The list's number an add request is raised with (close an import at once, 18 Dec 2026) is kept apart, so the
+	// checks of the other five arguments read as they did.
+	public static function raise( $k, $i, $s, $a, $g = '', $b = 0 ) { $GLOBALS['requests'][] = array( $k, $i, $s, $a, $g ); $GLOBALS['request_lists'][] = func_num_args() > 5 ? $b : 'no list'; return 1; }
 	/**
 	 * Every request about a list asked for, with its arguments (`held_asked`), and the store's rule kept as the real class
 	 * keeps it: never two open for one list, and a new one only when the list's own held and failed rows now are more
@@ -808,6 +810,7 @@ function fresh() {
 	$GLOBALS['calls']    = array();
 	$GLOBALS['audit']    = array();
 	$GLOBALS['requests'] = array();
+	$GLOBALS['request_lists'] = array();
 	$GLOBALS['held_asked']  = array();
 	$GLOBALS['held_locked'] = array();
 	$GLOBALS['held_raised'] = array();
@@ -1356,6 +1359,7 @@ ck( 'and a request is opened for a mentor', count( $GLOBALS['requests'] ), 1 );
 ck( 'of the add kind, about this student', array( $GLOBALS['requests'][0][0], $GLOBALS['requests'][0][2] ), array( 'add', $GLOBALS['base'][0]['id'] ) );
 // The ground is re-derived every slice, so the queue says which ground actually carried it.
 ck( 'raised on the ground this slice was allowed on', $GLOBALS['requests'][0][4], 'member' );
+ck( 'and with its list\'s number, so the Administrator Dashboard can close the list\'s requests at once', $GLOBALS['request_lists'], array( $batch_id ) );
 
 ck( 'one audit row for the batch', count( $GLOBALS['audit'] ), 1 );
 ck( 'saying the import finished', $GLOBALS['audit'][0]['kind'], WPCPM_Institution_Create::LOG_CREATED );
@@ -2335,6 +2339,7 @@ $four_out = WPCPM_Institution_Create::create_slice( $batch_id );
 ck( 'the list of four: one enrolled, two held, one failed, and done', array( $four_out['problem'], $four_out['created'], $four_out['held'], $four_out['failed'], row_states( $batch_id ) ), array( 'created', 1, 2, 1, array( 'created', 'held', 'held', 'failed' ) ) );
 ck( 'the enrolled student is asked a mentor for by the enrollment\'s key, as account 7, on the slice\'s ground', array( $GLOBALS['requests'], WPCPM_People_Keys::is_site_key( rows_of( $batch_id )[0]['record_id'] ) ), array( array( array( 'add', $SCHOOL, rows_of( $batch_id )[0]['record_id'], 7, 'member' ) ), true ) );
 ck( 'and one request about the list is asked for: the school, the batch, the three rows held or failed, account 7, the slice\'s ground', $GLOBALS['held_asked'], array( array( $SCHOOL, $batch_id, 3, 7, 'member' ) ) );
+ck( 'the enrolled student\'s request carries the list\'s number here too', $GLOBALS['request_lists'], array( $batch_id ) );
 ck( 'asked while the school\'s import lock is held, which is let go after it', array( $GLOBALS['held_locked'], array_key_exists( 'wpcpm_import_lock_' . $SCHOOL, $GLOBALS['opts'] ) ), array( array( true ), false ) );
 $confirmed_at = (int) get_post_meta( $batch_id, '_wpcpm_batch_confirmed_at', true );
 ck( 'the list keeps the moment it was confirmed, which its request is dated at', abs( time() - $confirmed_at ) <= 5, true );

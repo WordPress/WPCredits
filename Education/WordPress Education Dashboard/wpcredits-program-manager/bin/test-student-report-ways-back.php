@@ -58,6 +58,9 @@ function wp_safe_redirect( $url ) {
 	throw new WaysBackLeft( $GLOBALS['redirect'] );
 }
 
+function wp_cache_delete( $key, $group = '' ) { return true; }
+function wp_cache_set_posts_last_changed() {}
+
 /** WordPress encodes existing arguments, but adds new names and values as given. */
 function add_query_arg( ...$a ) {
 	if ( is_array( $a[0] ) ) {
@@ -95,7 +98,9 @@ class WPCPM_Students_Sync {
 	const META_RECORD_ID   = 'wpcpm_student_record_id';
 	const META_ACTIVE      = 'wpcpm_student_active';
 	const META_INSTITUTION = 'wpcpm_student_institution';
-	public static function get_program( $id ) { return array(); }
+	public static function get_program( $id ) { return isset( $GLOBALS['program_of'][ $id ] ) ? array( 'program' => $GLOBALS['program_of'][ $id ] ) : array(); }
+	public static function status_of( $program ) { return isset( $program['program'] ) ? $program['program'] : ''; }
+	public static function get_mentor( $id ) { return array(); }
 }
 class WPCPM_Call_Calendar {
 	const ANCHOR    = 'wpcpm-calls';
@@ -125,6 +130,7 @@ class WPCPM_People {
 }
 class WPCPM_Program {
 	public static function labels() { return array(); }
+	public static function track( $status ) { return '' === $status ? '' : 'track-a'; }
 }
 
 foreach ( array(
@@ -236,7 +242,9 @@ ck( 'the booking link names the view', WPCPM_Student_Flags::booking_link( 12 ), 
 unset( $GLOBALS['mentor_of'][12] );
 ck( 'the booking link of a student with no mentor and no booking page is the card', WPCPM_Student_Flags::booking_link( 12 ), $page );
 
-boundary( 'WPCPM_Student_Flags', 'digest', array( array( array( 'mailed' => true, 'mentor_id' => 30, 'record' => $record, 'name' => 'Example Student', 'days' => 20 ) ), 100 ) );
+$GLOBALS['program_of'][12] = 'Example track'; // Read again before the digest goes.
+$GLOBALS['umeta'][12][ WPCPM_Students_Sync::META_ACTIVE ] = 1;
+boundary( 'WPCPM_Student_Flags', 'digest', array( array( array( 'user_id' => 12, 'mailed' => true, 'mentor_id' => 30, 'record' => $record, 'name' => 'Example Student', 'days' => 20 ) ), 100 ) );
 $mentors = WPCPM_Mentors_Dashboard::page_url();
 ck( 'the digest links the student on My students, with the card focused',
 	$GLOBALS['mail']['students_list'] ?? '',

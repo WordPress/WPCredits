@@ -609,7 +609,7 @@ $words = array(
 	'wpcpm/program-counts'            => array( 'Program counts', 'The program\'s figures for the current semester, as the Administrator Dashboard counts them: students per track, mentors, institutions per stage, sponsors per tier, mentor applications and the outcome figures, with when each was last read.' ),
 	'wpcpm/waiting-for-decision'      => array( 'What waits for an Administrator', 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next.' ),
 	'wpcpm/mentor-engagement-summary' => array( 'Mentor engagement', 'How many active mentors signed in, were seen, acted or stayed idle, as the Engagement tab counts them, as of a day.' ),
-	'wpcpm/institution-summary'       => array( 'One institution', 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its contact or signer, with email addresses and phone numbers hidden. A record marked Spam is never a match.' ),
+	'wpcpm/institution-summary'       => array( 'One institution', 'One institution\'s pipeline stage, Collaboration Agreement, member count and students per group, found by its record id or part of its name, for one semester or all, each with the address of its page on the site. Each also gives its talks: whether it is assigned to you, its next step, its follow-up, last contact and first students dates, its estimated students and how many talks notes it has, and its newest talks notes, with email addresses and phone numbers hidden. It also gives the answers the institution gave on the sign-up form, without its signer or the contact\'s role, with email addresses and phone numbers hidden. It gives its contact person and their email address too, not hidden, from its Talks card or else its sign-up form. A record marked Spam is never a match.' ),
 	'wpcpm/assigned-institutions'     => array( 'Schools assigned to you', 'Every institution whose Talks card is assigned to you, 25 a page, the soonest follow-up first and those with none last: each one\'s record id, name, stage, country, city, next step, follow-up, last contact and first students dates, estimated students, how many talks notes it has and the day of the newest, with the address of its page on the site. Open leads assigned to you are counted, not listed. Ask One institution by record id for its notes and sign-up answers. A record marked Spam is never listed.' ),
 	'wpcpm/find-student'              => array( 'A student\'s tracks', 'Every track a student holds, found by an email address, a WordPress.org username or profile address, a Students record id or part of a name: each track\'s record id, status, institution, cohort, dates, hours, reports and whether a mentor is assigned, with the mentor\'s record id, and each student with the address of their Student Report Card on the site. People are given by record id, never by name: look the name up on the site.' ),
 	'wpcpm/mentor-students'           => array( 'A mentor\'s students', 'A mentor\'s students as the Mentor Report Card lists them, by record id, with each one\'s status, hours and start, and the mentor\'s own record id, whether active, the dates of the last sign-in and the last visit and the Engagement view, each person with the address of their Student Report Card or Mentor Report Card on the site. People are given by record id, never by name: look the name up on the site.' ),
@@ -1805,7 +1805,7 @@ $types = static function ( $schema ) {
 ck( 'talks schema: every card field has its exact type and nullable dates and estimate', $types( isset( $match['properties']['talks'] ) ? $match['properties']['talks'] : array() ), array( 'assigned' => 'string', 'next_step' => 'string', 'follow_up' => array( 'string', 'null' ), 'last_contact' => array( 'string', 'null' ), 'first_students' => array( 'string', 'null' ), 'estimated_students' => array( 'integer', 'null' ), 'notes_total' => 'integer' ) );
 ck( 'talks schema: every note field has its exact type', $types( isset( $match['properties']['notes']['items'] ) ? $match['properties']['notes']['items'] : array() ), array( 'date' => array( 'string', 'null' ), 'by' => 'string', 'text' => 'string', 'cut' => 'boolean' ) );
 ck( 'talks schema: notes is an array and notes_more a boolean', array( isset( $match['properties']['notes']['type'] ) ? $match['properties']['notes']['type'] : null, isset( $match['properties']['notes_more']['type'] ) ? $match['properties']['notes_more']['type'] : null ), array( 'array', 'boolean' ) );
-ck( 'talks typed text: exact fields include next step and each note text', WPCPM_Abilities::TYPED['wpcpm/institution-summary'], array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer' ) );
+ck( 'talks typed text: exact fields include next step, each note text and the contact\'s name and address', WPCPM_Abilities::TYPED['wpcpm/institution-summary'], array( 'matches[].name', 'matches[].stage', 'matches[].country', 'matches[].city', 'matches[].agreement.status', 'matches[].agreement.kind', 'matches[].talks.next_step', 'matches[].notes[].text', 'matches[].application[].question', 'matches[].application[].answer', 'matches[].contact.name', 'matches[].contact.email' ) );
 $GLOBALS['validated'] = array();
 $with = call_user_func( $institution['execute_callback'], array( 'institution' => 'univ' ) );
 $with_answer = is_array( $with ) ? $with : array();
@@ -1826,6 +1826,105 @@ $other = call_user_func( $institution['execute_callback'], array( 'institution' 
 $other_answer = is_array( $other ) ? $other : array();
 ck( 'talks access: another allowed Administrator also receives notes with no separate list or people ceiling', array( isset( $other_answer['matches'][0]['notes'] ) ? count( $other_answer['matches'][0]['notes'] ) : null, isset( $other_answer['matches'][0]['talks']['assigned'] ) ? $other_answer['matches'][0]['talks']['assigned'] : null, last_row()['data']['outcome'] ), array( 10, 'another', 'answered' ) );
 readers_reset();
+
+echo "\n=== An institution's contact through the registered schema and the real audit writer (WordPress/WPCredits#329) ===\n";
+WPCPM_Settings::patch( array( 'mcp_enabled' => true, 'mcp_users' => array( 95, 96 ), 'mcp_calls_per_hour' => 120, 'mcp_calls_per_day' => 600 ) );
+sign_in( 95 );
+readers_reset();
+readers_talks_fixture();
+$definitions = WPCPM_Abilities::definitions();
+$institution = $definitions['wpcpm/institution-summary'];
+wp_register_ability( 'wpcpm/institution-summary', $institution );
+$schema       = $GLOBALS['registered']['wpcpm/institution-summary']['output_schema'];
+$match        = $schema['properties']['matches']['items'];
+$contact      = isset( $match['properties']['contact'] ) ? $match['properties']['contact'] : array();
+$contacts_of  = static function ( $answer ) {
+	return array_map(
+		static function ( $one ) { return array_key_exists( 'contact', $one ) ? $one['contact'] : 'MISSING'; },
+		is_array( $answer ) && isset( $answer['matches'] ) ? $answer['matches'] : array()
+	);
+};
+ck( 'contact schema: an object or null, closed, with name, email and from, all three required, described, and required of a match',
+	array( isset( $contact['type'] ) ? $contact['type'] : null, isset( $contact['properties'] ) ? array_keys( $contact['properties'] ) : null, isset( $contact['required'] ) ? $contact['required'] : null, array_key_exists( 'additionalProperties', $contact ) ? $contact['additionalProperties'] : 'missing', ! empty( $contact['description'] ), in_array( 'contact', $match['required'], true ) ),
+	array( array( 'object', 'null' ), array( 'name', 'email', 'from' ), array( 'name', 'email', 'from' ), false, true, true ) );
+ck( 'contact schema: name and email each a string or null, from one of talks and sign-up, each described',
+	array( $types( $contact ), isset( $contact['properties']['from']['enum'] ) ? $contact['properties']['from']['enum'] : null, isset( $contact['properties'] ) ? count( array_filter( array_column( $contact['properties'], 'description' ) ) ) : 0 ),
+	array( array( 'name' => array( 'string', 'null' ), 'email' => array( 'string', 'null' ), 'from' => 'string' ), array( 'talks', 'sign-up' ), 3 ) );
+
+// The card's contact on one match and none on the other, through the registered callback and its schema check.
+$GLOBALS['validated'] = array();
+$with                 = call_user_func( $institution['execute_callback'], array( 'institution' => 'univ' ) );
+$row                  = last_row();
+ck( 'contact through the registered callback: the card\'s contact on one match, null on the other, and the answer fits the registered schema',
+	array( is_array( $with ), $contacts_of( $with ), $GLOBALS['validated'], $row['data']['outcome'] ),
+	array( true, array( null, array( 'name' => 'Private Card Contact', 'email' => 'private@example.org', 'from' => 'talks' ) ), array( $schema ), 'answered' ) );
+ck( 'contact audit: the row counts the matches whose contact went out, beside the notes it counts', array( isset( $row['data']['contacts'] ) ? $row['data']['contacts'] : null, isset( $row['data']['notes'] ) ? $row['data']['notes'] : null ), array( 1, 11 ) );
+ck( 'contact audit: and never holds the contact itself', array( strpos( (string) json_encode( $row['data'] ), 'Private Card Contact' ), strpos( (string) json_encode( $row['data'] ), 'private@example.org' ) ), array( false, false ) );
+$bad = decoded( $with );
+if ( isset( $bad->matches[1]->contact ) && is_object( $bad->matches[1]->contact ) ) {
+	$bad->matches[1]->contact->role = 'Signup Role Lambda';
+}
+ck( 'contact schema: a role on the contact does not fit it', misfits( $schema, $bad, '$', false ), array( '$.matches[1].contact.role is not in the schema' ) );
+
+// A sign-up contact whose address is not one. The application's ID is far above the audit rows' own.
+$GLOBALS['talks_facts']['recINST0000000001']['contact_person'] = '';
+$GLOBALS['talks_facts']['recINST0000000001']['contact_email']  = '';
+$GLOBALS['institution_apps'] = array(
+	990505 => array(
+		'record' => 'recINST0000000001',
+		'status' => 'private',
+		'state'  => 'approved',
+		'date'   => '2026-12-15 10:00:00',
+		'fields' => array( 'Contact Person' => 'Bea Signup', 'Contact Email' => 'bea at example dot edu' ),
+		'site'   => array( 'contact_role' => 'Signup Role Lambda', 'signer_name' => 'Signer Kappa Example', 'signer_title' => 'Title Iota Example' ),
+	),
+);
+$GLOBALS['pmeta'][990505][ WPCPM_Institution_Application::META_RECORD ] = 'recINST0000000001';
+$GLOBALS['validated'] = array();
+$signed               = call_user_func( $institution['execute_callback'], array( 'institution' => 'recINST0000000001' ) );
+ck( 'contact through the registered callback: a sign-up contact whose address is no email address fits the schema, its email null',
+	array( is_array( $signed ), $contacts_of( $signed ), $GLOBALS['validated'], isset( last_row()['data']['contacts'] ) ? last_row()['data']['contacts'] : null ),
+	array( true, array( array( 'name' => 'Bea Signup', 'email' => null, 'from' => 'sign-up' ) ), array( $schema ), 1 ) );
+ck( 'contact through the registered callback: nothing of the role, the signer or their title', array( strpos( (string) json_encode( $signed ), 'Signup Role Lambda' ), strpos( (string) json_encode( $signed ), 'Signer Kappa Example' ), strpos( (string) json_encode( $signed ), 'Title Iota Example' ) ), array( false, false, false ) );
+
+// No contact anywhere: null, and the row has no contacts key, as a row with no notes has no notes key.
+$GLOBALS['validated'] = array();
+$none                 = call_user_func( $institution['execute_callback'], array( 'institution' => 'recINST0000000003' ) );
+ck( 'contact through the registered callback: no contact is null and fits the schema, and the row has no contacts key',
+	array( is_array( $none ), $contacts_of( $none ), $GLOBALS['validated'], array_key_exists( 'contacts', last_row()['data'] ) ),
+	array( true, array( null ), array( $schema ), false ) );
+unset( $GLOBALS['pmeta'][990505] );
+readers_reset();
+
+echo "\n=== What waits for an Administrator, in the words of each mode ===\n";
+
+// The reader stands in from here only: every check above ran without it, as the suite always did.
+if ( ! class_exists( 'WPCPM_People' ) ) {
+	/** The students' and mentors' own switch: off unless a check turns it on. */
+	final class WPCPM_People {
+		public static function on_site() {
+			return ! empty( $GLOBALS['people_on_site'] );
+		}
+	}
+}
+
+$waiting_said = array();
+
+foreach ( array( 'neither' => array( false, false ), 'people only' => array( true, false ), 'institutions only' => array( false, true ), 'both' => array( true, true ) ) as $state => $on ) {
+	$GLOBALS['people_on_site']       = $on[0];
+	$GLOBALS['institutions_on_site'] = $on[1];
+	$waiting_said[ $state ]          = WPCPM_Abilities::definitions()['wpcpm/waiting-for-decision']['description'];
+}
+
+unset( $GLOBALS['people_on_site'], $GLOBALS['institutions_on_site'] );
+
+$waiting_syncs = 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each sync last ran and runs next. ' . $LOGGED . ' ' . $NOTICE;
+$waiting_tasks = 'What the Administrator Dashboard lists as waiting for a decision, with how many and where to open it, and when each scheduled task last ran and runs next. ' . $LOGGED . ' ' . $NOTICE;
+
+ck( 'waiting-for-decision says each sync until the site keeps both records',
+	array_diff_key( $waiting_said, array( 'both' => 1 ) ),
+	array( 'neither' => $waiting_syncs, 'people only' => $waiting_syncs, 'institutions only' => $waiting_syncs ) );
+ck( 'and each scheduled task once the site keeps both', $waiting_said['both'], $waiting_tasks );
 
 printf( "\n%s\n", $fail ? "$fail FAILED" : 'ALL PASS' );
 exit( $fail ? 1 : 0 );

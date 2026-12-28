@@ -198,8 +198,21 @@ function wp_update_post( $postarr, $wp_error = false ) {
 function get_post( $id ) { return $GLOBALS['posts'][ (int) $id ] ?? null; }
 function get_post_time( $f, $gmt = false, $post = null, $translate = false ) { return strtotime( $post->post_date_gmt . ' UTC' ); }
 function get_post_meta( $id, $key = '', $single = false ) {
+	// What the policy alone is shown, where a check places a request elsewhere for the fence only (`$GLOBALS['policy_sees']`).
+	if ( ! empty( $GLOBALS['policy_sees'][ (int) $id ] ) && isset( $GLOBALS['policy_sees'][ (int) $id ][ $key ] ) && policy_is_reading() ) {
+		return $single ? $GLOBALS['policy_sees'][ (int) $id ][ $key ] : array( $GLOBALS['policy_sees'][ (int) $id ][ $key ] );
+	}
 	$rows = $GLOBALS['pmeta'][ (int) $id ][ $key ] ?? array();
 	return $single ? ( $rows ? $rows[0] : '' ) : $rows;
+}
+/** Whether the institution policy is the one reading, a few calls up. */
+function policy_is_reading() {
+	foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 5 ) as $frame ) {
+		if ( 'WPCPM_Institution_Policy' === ( $frame['class'] ?? '' ) ) {
+			return true;
+		}
+	}
+	return false;
 }
 // As core's: what is written is unslashed first, at any depth.
 function update_post_meta( $id, $key, $value ) { $GLOBALS['pmeta'][ (int) $id ][ $key ] = array( stripslashes_deep( $value ) ); return true; }
@@ -474,6 +487,7 @@ if ( ! class_exists( 'WPCPM_Mail' ) ) {
 		public static function site_name() { return 'Example Site'; }
 		private static function record( $to, $context, $mail ) {
 			$mail                = (array) $mail;
+			if ( ! empty( $GLOBALS['mail_fails'] ) ) { return false; }
 			$GLOBALS['mail'][]   = array( 'to' => $to, 'context' => $context, 'subject' => (string) ( $mail['subject'] ?? '' ), 'body' => (string) ( $mail['body'] ?? '' ) );
 			$GLOBALS['events'][] = 'mail ' . $context;
 			return true;
@@ -946,6 +960,21 @@ $_POST          = array( 'request' => (int) $first, 'state' => 'done' );
 run( 'handle_resolve' );
 ck( 'the second manager to press it is told it was already closed', flash_for( 2, 'institutions' ), 'request-closed' );
 
+// The single press takes the request's lock, as Mark all takes each member's: a press at the moment another holds it
+// (Mark all reaching this student, or a second single press) closes nothing and says so, rather than closing it a
+// second time with two history rows and the later note over the earlier (close an import at once, review 2).
+clear_flash( 2 );
+$GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $third ) ] = (string) ( time() + 300 );
+$busy_rows = count( log_for( $A ) );
+$_POST     = array( 'request' => (int) $third, 'state' => 'done', 'wpcpm_request_note' => 'Pressed at the same moment.' );
+run( 'handle_resolve' );
+ck( 'a press while another holds the request\'s lock closes nothing, writes no row, and says someone else is deciding it', array( flash_for( 2, 'institutions' ), stored()[ $third ]['state'], count( log_for( $A ) ) - $busy_rows ), array( 'details-busy', 'open', 0 ) );
+ck( 'and what was typed is given back to its box, to send again', $GLOBALS['umeta'][2]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'request-close:' . $third ]['typed'] ?? null, array( 'note' => 'Pressed at the same moment.' ) );
+unset( $GLOBALS['umeta'][2]['wpcpm_flash'] );
+ck( 'and the lock it found held is left to the press that holds it', isset( $GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $third ) ] ), true );
+unset( $GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $third ) ] );
+ck( 'a press that closed its request let the lock go', isset( $GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $first ) ] ), false );
+
 clear_flash( 2 );
 $_POST = array( 'request' => (int) $third, 'state' => 'open' );
 run( 'handle_resolve' );
@@ -1062,9 +1091,10 @@ ck( 'every state change goes through the two writers', preg_match_all( '/update_
 
 $GLOBALS['hooks'] = array();
 WPCPM_Institution_Request::init();
-ck( 'the post type and the three handlers are registered, and nothing posts a school\'s mentor request', $GLOBALS['hooks'], array(
+ck( 'the post type and the four handlers are registered, one of them closing a list\'s requests at once, and nothing posts a school\'s mentor request', $GLOBALS['hooks'], array(
 	'init',
 	'admin_post_wpcpm_resolve_request',
+	'admin_post_wpcpm_resolve_requests',
 	'admin_post_wpcpm_decide_details',
 	'admin_post_wpcpm_withdraw_details',
 ) );
@@ -1857,7 +1887,18 @@ ck( 'the asking account is told, once, the note in its words and the way back to
 	'[Example Site] Your request to correct your institution\'s details',
 	"An Administrator did not make the change you asked for, and wrote:\r\n\r\n" . $note . "\r\n\r\nThe details on record are unchanged. You can ask again from the Institution Dashboard: https://example.test/institution-dashboard/",
 ) );
-ck( 'the school may ask again once it is declined', is_int( det_raise( $decline_school ) ), true );
+$again = det_raise( $decline_school );
+ck( 'the school may ask again once it is declined', is_int( $again ), true );
+$GLOBALS['mail_fails'] = true;
+unset( $GLOBALS['umeta'][1]['wpcpm_flash'] );
+det_decide( 1, $again, 'decline', $note );
+$declined_untold = flash_for( 1, 'institutions' );
+$again           = det_raise( $decline_school );
+unset( $GLOBALS['umeta'][1]['wpcpm_flash'] );
+det_decide( 1, $again, 'approve' );
+$approved_untold       = flash_for( 1, 'institutions' );
+$GLOBALS['mail_fails'] = false;
+ck( 'a decision whose email the mail host refused stands, and the Administrator reads that the school was not told', array( $declined_untold, $approved_untold, det_state( $again ) ), array( 'details-declined-untold', 'details-approved-untold', 'done' ) );
 
 foreach ( array( 20, WPCPM_Institution_Request::MAX_NOTE ) as $length ) {
 	$edge_school = det_school( 13 + $length );
@@ -2345,9 +2386,11 @@ ck( 'the lock is taken, this request\'s copy of the meta dropped, and only then 
 ck( 'and the outcome is left with after the lock is let go, never inside the try: the redirect ends the request and runs no finally', array(
 	before( $decide_body, 'self::locked(', 'self::finish( $status )' ),
 	before( $withdraw_body, 'self::locked(', 'self::bounce_details(' ),
+	before( $resolve_body, 'self::locked(', 'self::finish( $status )' ),
+	substr_count( $resolve_body, 'self::finish(' ) - substr_count( substr( $resolve_body, 0, (int) strpos( $resolve_body, 'self::locked(' ) ), 'self::finish(' ),
 	has( $locked_body, 'finish(' ),
 	has( $locked_body, 'bounce_details(' ),
-), array( true, true, false, false ) );
+), array( true, true, true, 1, false, false ) );
 ck( 'the state is read inside the work and not before the lock', array(
 	has( $decide_body, 'META_STATE' ),
 	has( $withdraw_body, 'META_STATE' ),
@@ -2359,10 +2402,14 @@ echo "\n=== The words ===\n";
 ck( 'the Administrator\'s sentences for a details request are the plan\'s', array(
 	WPCPM_Institution_Request::messages()['details-approved'] ?? null,
 	WPCPM_Institution_Request::messages()['details-declined'] ?? null,
+	WPCPM_Institution_Request::messages()['details-approved-untold'] ?? null,
+	WPCPM_Institution_Request::messages()['details-declined-untold'] ?? null,
 	WPCPM_Institution_Request::messages()['details-airtable'] ?? null,
 ), array(
 	array( 'success', 'The records are updated and the school is told.' ),
 	array( 'success', 'The request is declined and the school is told.' ),
+	array( 'warning', 'The records are updated. The school was not told: the account that asked is gone, or the mail host refused the message.' ),
+	array( 'warning', 'The request is declined. The school was not told: the account that asked is gone, or the mail host refused the message.' ),
 	array( 'error', 'Airtable could not be updated, so nothing was changed here either. The request stays open.' ),
 ) );
 $GLOBALS['index_on_site'] = true;
@@ -3724,6 +3771,395 @@ ck( 'an add request with the setting off says today\'s sentence; once the site k
 
 $GLOBALS['users'][7] = $was_member;
 $GLOBALS['uid']      = 1;
+
+echo "\n=== A school's import closed at once: one row per list, one press for all of it ===\n";
+
+// The approved design of 18 Dec 2026 (close an import at once): an add request keeps its list's number; the card groups
+// a school's open add requests by list, or, with no number, by school, raiser and day; one press closes the group, each
+// request through `settle()` under its own lock. Readers of their own for each press and each page after it:
+// `WPCPM_Flash::take()` memoizes per person and channel for the whole run, as the blocks above say.
+foreach ( range( 201, 260 ) as $grp_reader ) {
+	$GLOBALS['users'][ $grp_reader ] = new WP_User( $grp_reader, 'Group Manager ' . $grp_reader, 'administrator+group' . $grp_reader . '@example.test', array( 'administrator' ) );
+}
+$GLOBALS['manage'] = array_merge( $GLOBALS['manage'], range( 201, 260 ) );
+
+$GRP       = 'recGRP00000000001';
+$GRP_OTHER = 'recGRP00000000002';
+$GRP_KEEP  = 'recGRP00000000003';
+
+$l61 = array();
+foreach ( array( 1, 2, 3 ) as $grp_n ) {
+	$l61[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLIST%010d', $grp_n ), 7, 'member', 61 );
+}
+ck( 'an add request raised with its list\'s number keeps the number', array_map( static function ( $id ) { return is_int( $id ) ? get_post_meta( $id, '_wpcpm_req_batch', true ) : $id; }, $l61 ), array( 61, 61, 61 ) );
+$keep_none = array(
+	'no number'    => WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000001', 7 ),
+	'zero'         => WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000002', 7, '', 0 ),
+	'below one'    => WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000003', 7, '', -4 ),
+	'a word'       => WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000004', 7, '', 'sixty' ),
+	'another kind' => WPCPM_Institution_Request::raise( 'mentor', $GRP_KEEP, 'recKEEP0000000005', 7, '', 61 ),
+	// One past the largest whole number PHP holds: cast, it would be that largest number, another list's.
+	'too large'    => WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000006', 7, '', '9223372036854775808' ),
+);
+ck( 'raised without one, with 0, below one, a word or digits past the largest whole number, and a request of another kind given one, keeps none', array_map( static function ( $id ) { return is_int( $id ) && ! array_key_exists( '_wpcpm_req_batch', $GLOBALS['pmeta'][ $id ] ); }, $keep_none ), array( 'no number' => true, 'zero' => true, 'below one' => true, 'a word' => true, 'another kind' => true, 'too large' => true ) );
+$keep_digits = array(
+	WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000007', 7, '', '61' ),
+	WPCPM_Institution_Request::raise( 'add', $GRP_KEEP, 'enrKEEP0000000008', 7, '', (string) PHP_INT_MAX ),
+);
+ck( 'a number given as its digits keeps it, the largest whole number too', array_map( static function ( $id ) { return is_int( $id ) ? get_post_meta( $id, '_wpcpm_req_batch', true ) : $id; }, $keep_digits ), array( 61, PHP_INT_MAX ) );
+
+// The groups: two lists of one school, and requests with no list, by raiser, day and school.
+$l62        = WPCPM_Institution_Request::raise( 'add', $GRP, 'enrLIST0000000062', 7, 'member', 62 );
+$day        = array(
+	WPCPM_Institution_Request::raise( 'add', $GRP, 'enrDAYS0000000001', 7 ),
+	WPCPM_Institution_Request::raise( 'add', $GRP, 'enrDAYS0000000002', 7 ),
+);
+$day_raiser = WPCPM_Institution_Request::raise( 'add', $GRP, 'enrDAYS0000000003', 2 );
+$day_later  = WPCPM_Institution_Request::raise( 'add', $GRP, 'enrDAYS0000000004', 7 );
+$GLOBALS['posts'][ $day_later ]->post_date_gmt = gmdate( 'Y-m-d H:i:s', strtotime( $GLOBALS['posts'][ $day[0] ]->post_date_gmt . ' UTC' ) + DAY_IN_SECONDS );
+$day_school = WPCPM_Institution_Request::raise( 'add', $GRP_OTHER, 'enrDAYS0000000005', 7 );
+$day_mentor = WPCPM_Institution_Request::raise( 'mentor', $GRP, 'recDAYS0000000006', 7 );
+ck( 'the requests of one list are one group, oldest first; another list is a group of its own', array( req_ask( 'group_members', $l61[2] ), req_ask( 'group_members', $l62 ) ), array( $l61, array( $l62 ) ) );
+ck( 'with no list: one school, one raiser and one day are one group, never with a list\'s; another raiser, another day or another school is a group of its own', array( req_ask( 'group_members', $day[1] ), req_ask( 'group_members', $day_raiser ), req_ask( 'group_members', $day_later ), req_ask( 'group_members', $day_school ) ), array( $day, array( $day_raiser ), array( $day_later ), array( $day_school ) ) );
+ck( 'a request of another kind has no group, nor a post that is no request', array( req_ask( 'group_key', $day_mentor ), req_ask( 'group_members', $day_mentor ), req_ask( 'group_members', 999999 ) ), array( '', array(), array() ) );
+
+// Matched exactly, as the store's other lookups are: the database's collation would match these.
+$grp_case = seed_open( 'ADD', $GRP, 'enrCASE0000000001' );
+update_post_meta( $grp_case, '_wpcpm_req_batch', 61 );
+$grp_lower = seed_open( 'add', strtolower( $GRP ), 'enrCASE0000000002' );
+update_post_meta( $grp_lower, '_wpcpm_req_batch', 61 );
+$grp_pad = seed_open( 'add', $GRP, 'enrCASE0000000003' );
+update_post_meta( $grp_pad, '_wpcpm_req_batch', '61 ' );
+ck( 'nothing joins a list the way the database would match it: a kind or a school in another case, a number with a space', req_ask( 'group_members', $l61[0] ), $l61 );
+
+// The card reads 200 open requests; a list may hold 300 rows. Its group is the list, all of it.
+$wide = array();
+for ( $grp_n = 1; $grp_n <= 205; $grp_n++ ) {
+	$wide[] = seed_open( 'add', $GRP_OTHER, sprintf( 'enrWIDE%010d', $grp_n ) );
+	update_post_meta( end( $wide ), '_wpcpm_req_batch', 70 );
+}
+ck( 'a list longer than the card\'s window of 200 is one group, all of it, oldest first', array( req_ask( 'group_members', $wide[204] ) === $wide, count( (array) req_ask( 'group_members', $wide[0] ) ) ), array( true, 205 ) );
+
+/**
+ * The group's Decide area, drawn for one reader on the Administrator Dashboard's surface.
+ *
+ * @param int   $viewer Who reads.
+ * @param int[] $ids    The group's requests as the card hands them, oldest first.
+ * @return string
+ */
+function req_group_drawn( $viewer, array $ids ) {
+	$GLOBALS['uid'] = (int) $viewer;
+	WPCPM_UI::set_live( array( 'administrator' ) );
+	WPCPM_UI::enter( 'administrator' );
+	ob_start();
+	try {
+		if ( is_callable( array( 'WPCPM_Institution_Request', 'render_group_decide' ) ) ) {
+			WPCPM_Institution_Request::render_group_decide( $ids, WPCPM_Return::DASHBOARD );
+		}
+	} finally {
+		$html = (string) ob_get_clean();
+		parts_inventory_add( $html );
+		layout_keep_once( 'Administrator Dashboard, Overview: a list\'s requests, closed at once', $html, 'administrator/overview' );
+		WPCPM_UI::leave();
+		WPCPM_UI::set_live( null );
+	}
+	return $html;
+}
+/**
+ * Press Mark all as handled on a group from the dashboard, as `$from`.
+ *
+ * @param int        $from   Who presses.
+ * @param int        $anchor The group's first request, which the nonce is keyed to.
+ * @param mixed|null $ids    What the form posts as the requests it drew; null for nothing posted.
+ * @param string     $note   The note.
+ * @return array How the press ended, and the outcome it left.
+ */
+function req_press_all( $from, $anchor, $ids, $note = '' ) {
+	$GLOBALS['uid'] = (int) $from;
+	clear_flash( $from );
+	$_POST = array(
+		'request'            => (string) $anchor,
+		'wpcpm_request_note' => $note,
+		'wpcpm_return'       => 'dashboard',
+		'wpcpm_return_to'    => 'requests',
+	);
+	if ( null !== $ids ) {
+		$_POST['requests'] = $ids;
+	}
+	$went  = is_callable( array( 'WPCPM_Institution_Request', 'handle_resolve_all' ) ) ? run( 'handle_resolve_all' ) : 'no such handler';
+	$_POST = array();
+	return array( $went, flash_for( $from, 'institutions' ) );
+}
+/** Post IDs as a browser posts them. */
+function req_ids( array $ids ) {
+	return array_map( 'strval', $ids );
+}
+/** Some requests' meta and the count of a school's history rows, for "nothing was written". */
+function req_group_state( array $ids, $school ) {
+	$meta = array();
+	foreach ( $ids as $id ) {
+		$meta[ $id ] = $GLOBALS['pmeta'][ $id ] ?? array();
+	}
+	return serialize( array( $meta, count( WPCPM_Institution_Audit::entries_for( $school, 0 ) ) ) );
+}
+/** The states of some requests, in order. */
+function req_states( array $ids ) {
+	return array_map( static function ( $id ) { return (string) get_post_meta( $id, '_wpcpm_req_state', true ); }, $ids );
+}
+$grp_back = 'redirect:https://example.test/administrator-dashboard/#wpcpm-requests';
+
+$grp_html = req_group_drawn( 201, $l61 );
+$grp_x    = req_doc( $grp_html );
+ck( 'an Administrator is drawn one Decide area for the group: Mark all 3 as handled, its panel holding the act in full, and no Decline', array(
+	$grp_x->query( '//div[@class="wpcpm-ui-decide"][@id="wpcpm-decide-reqs-' . $l61[0] . '"]' )->length,
+	req_buttons( $grp_x, '//button' ),
+	has( $grp_html, 'Decline' ),
+), array( 1, array( 'primary: Mark all 3 as handled (hidden)', 'primary: Mark the 3 requests as handled', 'quiet: Cancel (hidden)' ), false ) );
+ck( 'its one form posts what the handler reads: admin-post.php, the once guard, the nonce keyed to the group\'s first request, that request, every request the page drew, the way back to the card, and the one note box under its name and bound', req_posted( $grp_html ), array(
+	array(
+		'posts'   => 'post https://example.test/wp-admin/admin-post.php ',
+		'guard'   => 'once Saving',
+		'hidden'  => array_merge(
+			array( '_wpnonce=nonce-wpcpm_resolve_requests_' . $l61[0], '_wp_http_referer=/administrator-dashboard/', 'action=wpcpm_resolve_requests', 'request=' . $l61[0] ),
+			array_map( static function ( $id ) { return 'requests[]=' . $id; }, $l61 ),
+			array( 'wpcpm_return=dashboard', 'wpcpm_return_to=requests' )
+		),
+		'boxes'   => array( 'wpcpm_request_note maxlength=2000' ),
+		'submits' => array( '=' ),
+		'asks'    => '',
+	),
+) );
+ck( 'the note box is Mark as handled\'s: its label and its hint, in a box of the group\'s own', array( has( $grp_html, 'What you did about it' ), has( $grp_html, 'For the log. It is not sent to the institution.' ), has( $grp_html, 'id="wpcpm-request-note-all-' . $l61[0] . '"' ) ), array( true, true, true ) );
+
+// The policy is asked of an account `current_user_can()` lets through: the capability's flag on, account 9, which acts
+// for another school.
+$GLOBALS['caps'] = true;
+$grp_policy_html = req_group_drawn( 9, $l61 );
+unset( $GLOBALS['caps'] );
+ck( 'no Decide area for an account that may not manage the program, one the policy refuses, a group holding a request of another kind, requests of two groups, or one request', array(
+	req_group_drawn( 7, $l61 ),
+	$grp_policy_html,
+	req_group_drawn( 202, array( $l61[0], $l61[1], $day_mentor ) ),
+	req_group_drawn( 202, array( $l61[0], $l62 ) ),
+	req_group_drawn( 202, array( $l62 ) ),
+), array( '', '', '', '', '' ) );
+
+// One press closes them all, each with its own history row.
+$grp_rows   = count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) );
+$grp_note   = "Added to the records.\nAll three of them.";
+$grp_closed = req_press_all( 203, $l61[0], req_ids( $l61 ), $grp_note );
+$grp_new    = array_slice( WPCPM_Institution_Audit::entries_for( $GRP, 0 ), 0, count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) ) - $grp_rows );
+$grp_logged = array_map( static function ( $row ) { return array( $row['kind'] ?? null, (int) ( $row['data']['request'] ?? 0 ), $row['data']['state'] ?? null, $row['message'] ?? null ); }, $grp_new );
+usort( $grp_logged, static function ( $a, $b ) { return $a[1] <=> $b[1]; } );
+ck( 'one press as an Administrator closes every request of the list as handled, each with the one note, under the nonce keyed to the first, and comes back to the card', array(
+	$grp_closed,
+	array_map( static function ( $id ) { return stored()[ $id ]['state'] . ' | ' . stored()[ $id ]['note']; }, $l61 ),
+	end( $GLOBALS['referer'] ),
+), array( array( $grp_back, 'requests-done' ), array_fill( 0, 3, 'done | ' . $grp_note ), 'wpcpm_resolve_requests_' . $l61[0] ) );
+ck( 'each request has one history row of its own: closed as handled, the note under the sentence', $grp_logged, array_map( static function ( $id ) use ( $grp_note ) { return array( 'request_resolved', $id, 'done', "An Administrator closed this request as handled.\n" . $grp_note ); }, $l61 ) );
+ck( 'closed, the list\'s requests are no group, and no Decide area is drawn for them', array( req_ask( 'group_key', $l61[0] ), req_ask( 'group_members', $l61[0] ), req_group_drawn( 204, $l61 ) ), array( '', array(), '' ) );
+
+// The stale page: a request closed since, or one added since, and nothing is closed.
+$l63 = array();
+foreach ( array( 1, 2, 3 ) as $grp_n ) {
+	$l63[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTB%010d', $grp_n ), 7, 'member', 63 );
+}
+WPCPM_Institution_Request::settle( $l63[1], 'done', '', 2 );
+$grp_before = req_group_state( $l63, $GRP );
+$grp_stale  = req_press_all( 205, $l63[0], req_ids( $l63 ), 'Closing the rest.' );
+ck( 'a request of the list closed since the page was drawn: nothing is closed, nothing written, and the card says the list changed', array( $grp_stale, req_group_state( $l63, $GRP ) === $grp_before, req_states( $l63 ) ), array( array( $grp_back, 'requests-changed' ), true, array( 'open', 'done', 'open' ) ) );
+ck( 'and what was typed waits for the group\'s box', $GLOBALS['umeta'][205]['wpcpm_flash'][ WPCPM_Typed_Text::KEPT_CHANNEL . 'request-close-all:' . $l63[0] ]['typed'] ?? null, array( 'note' => 'Closing the rest.' ) );
+
+$l64 = array();
+foreach ( array( 1, 2 ) as $grp_n ) {
+	$l64[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTC%010d', $grp_n ), 7, 'member', 64 );
+}
+$l64_drawn  = $l64;
+$l64[]      = WPCPM_Institution_Request::raise( 'add', $GRP, 'enrLSTC0000000003', 7, 'member', 64 );
+$grp_before = req_group_state( $l64, $GRP );
+$grp_added  = req_press_all( 206, $l64[0], req_ids( $l64_drawn ) );
+ck( 'a request added to the list since: nothing is closed, nothing written, and the card says the list changed', array( $grp_added, req_group_state( $l64, $GRP ) === $grp_before, req_states( $l64 ) ), array( array( $grp_back, 'requests-changed' ), true, array( 'open', 'open', 'open' ) ) );
+
+// What the page never draws: a request of another kind, of another group, a first request that is none of them.
+$l65 = array();
+foreach ( array( 1, 2 ) as $grp_n ) {
+	$l65[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTD%010d', $grp_n ), 7, 'member', 65 );
+}
+$grp_watch  = array_merge( $l65, array( $day_mentor, $l62, $day[0], $day[1] ) );
+$grp_before = req_group_state( $grp_watch, $GRP );
+ck( 'a request of another kind, of another list, or with no list among them, or another kind as the first: each refused as a changed list, and nothing written', array(
+	req_press_all( 207, $l65[0], req_ids( array_merge( $l65, array( $day_mentor ) ) ) ),
+	req_press_all( 208, $l65[0], req_ids( array_merge( $l65, array( $l62 ) ) ) ),
+	req_press_all( 209, $l65[0], req_ids( array_merge( $l65, array( $day[0] ) ) ) ),
+	req_press_all( 210, $day_mentor, req_ids( array( $day_mentor, $l65[0], $l65[1] ) ) ),
+	req_group_state( $grp_watch, $GRP ) === $grp_before,
+), array( array( $grp_back, 'requests-changed' ), array( $grp_back, 'requests-changed' ), array( $grp_back, 'requests-changed' ), array( $grp_back, 'requests-changed' ), true ) );
+
+// Who may press: the capability, then the policy.
+$GLOBALS['caps'] = true;
+$grp_policy      = req_press_all( 9, $l65[0], req_ids( $l65 ) );
+unset( $GLOBALS['caps'] );
+ck( 'an account that may not manage the program is refused, and so is one the policy refuses; nothing written', array( req_press_all( 7, $l65[0], req_ids( $l65 ) )[0], $grp_policy[0], req_group_state( $grp_watch, $GRP ) === $grp_before ), array( 'wp_die:You do not have permission to manage the program.', 'wp_die:That record is not on your roster.', true ) );
+
+// A posted list the page never sends.
+$grp_hostile = array(
+	'none posted'    => null,
+	'a string'       => implode( ',', req_ids( $l65 ) ),
+	'a word'         => array( (string) $l65[0], 'abc' ),
+	'below one'      => array( (string) $l65[0], (string) $l65[1], '-3' ),
+	'a zero'         => array( '0', (string) $l65[0], (string) $l65[1] ),
+	'padded'         => array( ' ' . $l65[0], (string) $l65[1] ),
+	'twice'          => array( (string) $l65[0], (string) $l65[1], (string) $l65[1] ),
+	'a list inside'  => array( (string) $l65[0], array( (string) $l65[1] ) ),
+	'empty'          => array(),
+	'one of the two' => array( (string) $l65[0] ),
+	'and another'    => array( (string) $l65[0], (string) $l65[1], (string) $l62 ),
+);
+$grp_answers = array();
+$grp_from    = 211;
+foreach ( $grp_hostile as $grp_how => $grp_posted ) {
+	$grp_answers[ $grp_how ] = req_press_all( $grp_from++, $l65[0], $grp_posted )[1];
+}
+ck( 'a posted list that is missing, not a list, holds anything but whole numbers above zero, holds one twice, or is not the group: refused as a changed list, and nothing written', array( $grp_answers, req_group_state( $grp_watch, $GRP ) === $grp_before ), array( array_fill_keys( array_keys( $grp_hostile ), 'requests-changed' ), true ) );
+ck( 'a list in another order is the same list: the page draws the group oldest first, and the store is asked again', req_press_all( 222, $l65[0], req_ids( array_reverse( $l65 ) ) )[1] ?? null, 'requests-done' );
+
+// The note is refused as Mark as handled refuses it, and given back to the group's box.
+$l67 = array();
+foreach ( array( 1, 2 ) as $grp_n ) {
+	$l67[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTE%010d', $grp_n ), 7, 'member', 67 );
+}
+$grp_long   = str_repeat( 'n', WPCPM_Institution_Request::MAX_NOTE + 1 );
+$grp_before = req_group_state( $l67, $GRP );
+ck( 'a note over 2000 characters, or one the cleaner would take words from, is refused in Mark as handled\'s words, and nothing written', array(
+	req_press_all( 223, $l67[0], req_ids( $l67 ), $grp_long ),
+	req_press_all( 224, $l67[0], req_ids( $l67 ), $lossy_close ),
+	req_group_state( $l67, $GRP ) === $grp_before,
+), array( array( $grp_back, 'request-done-long' ), array( $grp_back, 'request-done-loss' ), true ) );
+$GLOBALS['umeta'][225]['wpcpm_flash'] = $GLOBALS['umeta'][223]['wpcpm_flash'] ?? array();
+$grp_again                            = req_group_drawn( 225, $l67 );
+$grp_box                              = preg_match( '#<textarea [^>]*id="wpcpm-request-note-all-' . $l67[0] . '"[^>]*>(.*?)</textarea>#s', $grp_again, $grp_m ) ? $grp_m[1] : null;
+ck( 'drawn again, the group\'s box holds the typing, cut at the box\'s limit as every kept note is, in its open panel, tied to the refusal', array(
+	$grp_box === "\n" . substr( $grp_long, 0, WPCPM_Institution_Request::MAX_NOTE ),
+	has( $grp_again, 'data-wpcpm-open' ),
+	has( $grp_again, 'aria-invalid="true"' ),
+	has( $grp_again, esc_html( WPCPM_Institution_Request::messages()['request-done-long'][1] ) ),
+), array( true, true, true, true ) );
+
+// The row is drawn open where the reader has something in it: kept typing, or the list changed.
+$GLOBALS['umeta'][226]['wpcpm_flash'] = $GLOBALS['umeta'][224]['wpcpm_flash'] ?? array();
+$GLOBALS['umeta'][227]['wpcpm_flash'] = $GLOBALS['umeta'][206]['wpcpm_flash'] ?? array();
+$grp_open                             = array();
+foreach ( array( 'kept typing' => array( 226, $l67[0] ), 'the list changed' => array( 227, $l64[0] ), 'nothing' => array( 228, $l64[0] ) ) as $grp_how => $grp_read ) {
+	$GLOBALS['uid']        = $grp_read[0];
+	$grp_open[ $grp_how ] = req_ask( 'group_open', $grp_read[1] );
+}
+ck( 'the group\'s row is drawn open after a refusal that kept typing and after a changed list, and closed otherwise', $grp_open, array( 'kept typing' => true, 'the list changed' => true, 'nothing' => false ) );
+
+// One request whose lock another press holds: the others close, that one stays open, and the card says how many.
+$l66 = array();
+foreach ( array( 1, 2, 3 ) as $grp_n ) {
+	$l66[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTF%010d', $grp_n ), 7, 'member', 66 );
+}
+$grp_rows = count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) );
+$GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $l66[1] ) ] = (string) ( time() + 300 );
+$grp_part = req_press_all( 229, $l66[0], req_ids( $l66 ), 'Most of them.' );
+unset( $GLOBALS['opts'][ WPCPM_Institution_Request::lock_name( $l66[1] ) ] );
+ck( 'a request held by another press part way: the others are closed, each with its row, that one is left open, and the outcome says not every request was closed', array( $grp_part, req_states( $l66 ), count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) ) - $grp_rows ), array( array( $grp_back, 'requests-part' ), array( 'done', 'open', 'done' ), 2 ) );
+$GLOBALS['umeta'][230]['wpcpm_flash'] = $GLOBALS['umeta'][229]['wpcpm_flash'] ?? array();
+$GLOBALS['umeta'][231]['wpcpm_flash'] = $GLOBALS['umeta'][229]['wpcpm_flash'] ?? array();
+$GLOBALS['uid']                       = 230;
+$grp_said                             = req_ask( 'sentence_for', 'requests-part', WPCPM_Institution_Request::messages()['requests-part'][1] ?? '' );
+$GLOBALS['uid']                       = 231;
+$grp_other                            = req_ask( 'sentence_for', 'requests-done', 'As given.' );
+ck( 'the card says how many of them were closed and that those still open are listed; another outcome keeps its sentence, and the count is taken with it', array( $grp_said, $grp_other, isset( $GLOBALS['umeta'][231]['wpcpm_flash']['institution_requests'] ) ), array( '2 of the 3 requests were closed as handled. The rest could not be: another Administrator closed them or was closing them at that moment. Those still open are listed: read them, then decide.', 'As given.', false ) );
+ck( 'and the one left open is a row of its own again', req_ask( 'group_members', $l66[1] ), array( $l66[1] ) );
+ck( 'the outcomes of one press, in their words', array_intersect_key( WPCPM_Institution_Request::messages(), array_flip( array( 'requests-done', 'requests-changed', 'requests-part' ) ) ), array(
+	'requests-done'    => array( 'success', 'Those requests are closed as handled.' ),
+	'requests-changed' => array( 'error', 'Nothing was closed: these requests changed since this page was drawn. The card lists them as they stand now. Read them, then decide.' ),
+	'requests-part'    => array( 'error', 'Not every request was closed: another Administrator closed some of them or was closing them at that moment. Those still open are listed: read them, then decide.' ),
+) );
+
+// A press on a page gone stale is told so first, whatever its note, and the typing waits in the box the card draws next:
+// the group's, under its first request now, while two or more stay open; the request's own when one does.
+$l71 = array();
+foreach ( array( 1, 2, 3 ) as $grp_n ) {
+	$l71[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTG%010d', $grp_n ), 7, 'member', 71 );
+}
+WPCPM_Institution_Request::settle( $l71[0], 'done', '', 2 );
+$grp_before = req_group_state( $l71, $GRP );
+$grp_moved  = req_press_all( 232, $l71[0], req_ids( $l71 ), $lossy_close );
+$GLOBALS['umeta'][233]['wpcpm_flash'] = $GLOBALS['umeta'][232]['wpcpm_flash'] ?? array();
+$grp_moved_html                       = req_group_drawn( 233, array_slice( $l71, 1 ) );
+$grp_moved_box                        = preg_match( '#<textarea [^>]*id="wpcpm-request-note-all-' . $l71[1] . '"[^>]*>(.*?)</textarea>#s', $grp_moved_html, $grp_m ) ? html_entity_decode( $grp_m[1], ENT_QUOTES ) : null;
+ck( 'the first of three closed since, and a note the cleaner would take words from: the changed list is said before the note is judged, nothing is written, and the two left draw the typing in their box, open', array(
+	$grp_moved,
+	req_group_state( $l71, $GRP ) === $grp_before,
+	req_states( $l71 ),
+	$grp_moved_box === "\n" . str_replace( "\r\n", "\n", $lossy_close ),
+	has( $grp_moved_html, 'data-wpcpm-open' ),
+	has( $grp_moved_html, 'aria-invalid="true"' ),
+), array( array( $grp_back, 'requests-changed' ), true, array( 'done', 'open', 'open' ), true, true, false ) );
+
+$l72 = array();
+foreach ( array( 1, 2 ) as $grp_n ) {
+	$l72[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLSTH%010d', $grp_n ), 7, 'member', 72 );
+}
+WPCPM_Institution_Request::settle( $l72[0], 'done', '', 2 );
+$grp_before = req_group_state( $l72, $GRP );
+$grp_alone  = req_press_all( 234, $l72[0], req_ids( $l72 ), 'Please keep this note.' );
+$GLOBALS['umeta'][235]['wpcpm_flash'] = $GLOBALS['umeta'][234]['wpcpm_flash'] ?? array();
+$grp_alone_html                       = req_drawn( 235, $l72[1], 'administrator' );
+$grp_alone_box                        = preg_match( '#<textarea [^>]*id="wpcpm-request-note-' . $l72[1] . '"[^>]*>(.*?)</textarea>#s', $grp_alone_html, $grp_m ) ? html_entity_decode( $grp_m[1], ENT_QUOTES ) : null;
+ck( 'the first of two closed since, and an ordinary note: the changed list is said, nothing is written, no group is drawn, and the one left draws the typing in its own box, open', array(
+	$grp_alone,
+	req_group_state( $l72, $GRP ) === $grp_before,
+	req_group_drawn( 236, array( $l72[1] ) ),
+	$grp_alone_box === "\n" . 'Please keep this note.',
+	has( $grp_alone_html, 'data-wpcpm-open' ),
+), array( array( $grp_back, 'requests-changed' ), true, '', true, true ) );
+
+// Each request's own answer from the policy is read, and one refusal stops the press before anything closes. The
+// requests are one school's, so the fence is shown another school for some of them (`$GLOBALS['policy_sees']`): the
+// member of that school is let through on them by the member ground, and refused on the one it is not shown.
+$grp_fenced = array();
+foreach ( array( 'every one let through' => 73, 'the last refused' => 74, 'the middle refused' => 75 ) as $grp_how => $grp_list ) {
+	$grp_ids = array();
+	foreach ( array( 1, 2, 3 ) as $grp_n ) {
+		$grp_ids[] = WPCPM_Institution_Request::raise( 'add', $GRP, sprintf( 'enrLST%d%09d', $grp_list, $grp_n ), 7, 'member', $grp_list );
+	}
+	$grp_shown = array(
+		'every one let through' => $grp_ids,
+		'the last refused'      => array( $grp_ids[0], $grp_ids[1] ),
+		'the middle refused'    => array( $grp_ids[0], $grp_ids[2] ),
+	)[ $grp_how ];
+	foreach ( $grp_shown as $grp_id ) {
+		$GLOBALS['policy_sees'][ $grp_id ]['_wpcpm_req_institution'] = $B;
+	}
+	$grp_rows        = count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) );
+	$GLOBALS['caps'] = true;
+	$grp_press       = req_press_all( 9, $grp_ids[0], req_ids( $grp_ids ), 'Fenced.' );
+	unset( $GLOBALS['caps'] );
+	$GLOBALS['policy_sees'] = array();
+	$grp_fenced[ $grp_how ] = array( $grp_press[0], req_states( $grp_ids ), count( WPCPM_Institution_Audit::entries_for( $GRP, 0 ) ) - $grp_rows );
+}
+ck( 'each request\'s policy answer is read: let through on all three, the member closes them; refused on the last or the middle one, the press is refused and none of the three is closed or logged', $grp_fenced, array(
+	'every one let through' => array( $grp_back, array( 'done', 'done', 'done' ), 3 ),
+	'the last refused'      => array( 'wp_die:That record is not on your roster.', array( 'open', 'open', 'open' ), 0 ),
+	'the middle refused'    => array( 'wp_die:That record is not on your roster.', array( 'open', 'open', 'open' ), 0 ),
+) );
+
+$grp_body = method_body( $src, 'handle_resolve_all' );
+ck( 'one press finds the group as it stands before it judges the note, so a stale page is said first', array(
+	before( (string) $grp_body, 'self::same_requests(', 'WPCPM_Typed_Text::cleaner_loses(' ),
+	before( (string) $grp_body, 'self::same_requests(', 'WPCPM_Typed_Text::box_length(' ),
+), array( true, true ) );
+ck( 'one press checks the capability before the nonce and the nonce before the policy, refuses on the policy\'s own answer, and closes each through settle() under the request\'s own lock', array(
+	before( $grp_body, 'current_user_can', 'check_admin_referer' ),
+	before( $grp_body, 'check_admin_referer', 'WPCPM_Institution_Policy::decide' ),
+	(bool) preg_match( '/if \( empty\( \$decision\[\'allowed\'\] \) \) \{\s*wp_die\(/', (string) $grp_body ),
+	before( $grp_body, 'self::locked(', 'self::settle(' ),
+), array( true, true, true, true ) );
+$GLOBALS['uid'] = 1;
 
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.

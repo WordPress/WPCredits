@@ -14,12 +14,12 @@
  *   both; the resolved name is read before the text.
  * - **Never counted, never shown, never offered, never written:** after leads are added, changed, closed and
  *   reopened the index option is as it was, the forms are offered no lead, the stage groups hold none, and no
- *   request reached Airtable or the copy.
+ *   request reached Airtable.
  * - **`update()` and `close()`, `reopen()`** write rows under the lead's own key (`talks_saved`,
  *   `assignment_changed`) that no institution reader lists.
  * - **Closed (PROVISIONAL, owner question 3):** a closed lead keeps everything, is still read by `all_facts()`
  *   (marked closed), is refused promotion until it is reopened.
- * - **`promote()`** takes its key from Airtable's create; then the index row at the stage, the record, the notes,
+ * - **`promote()`** takes its key from the site; then the index row at the stage, the record, the notes,
  *   the rows and one `talks_stage` row are the new record's, and the lead is gone. A refused create leaves the
  *   lead a lead; a promotion stopped after the create resumes with the same record and never creates a second.
  *   Confirmed, the three closing stages, Lead and a stage the talks do not know are refused, and so is a lead
@@ -45,7 +45,6 @@ $GLOBALS['next']     = 5;
 $GLOBALS['mails']    = array();
 $GLOBALS['remote']   = array();
 $GLOBALS['created']  = array();
-$GLOBALS['sent']     = array();
 $GLOBALS['types']    = array();
 $GLOBALS['held']     = array();
 $GLOBALS['answer']   = 'recNEW00000000001';
@@ -122,6 +121,10 @@ function get_option( $key, $default = false ) {
 }
 
 function update_option( $key, $value, $autoload = null ) {
+	// A write the database does not keep (`option_dropped`): answered false, nothing stored.
+	if ( in_array( $key, (array) ( $GLOBALS['option_dropped'] ?? array() ), true ) ) {
+		return false;
+	}
 	$GLOBALS['opts'][ $key ] = $value;
 	return true;
 }
@@ -138,6 +141,15 @@ function wp_cache_delete( $key, $group = '' ) {
 	if ( 'posts' === $group ) {
 		unset( $GLOBALS['pcache'][ (int) $key ] );
 	}
+	return true;
+}
+
+// The two lists WordPress asks before an option's own copy, which this suite keeps none of: the drop of an option reads them.
+function wp_cache_get( $key, $group = '' ) {
+	return false;
+}
+
+function wp_cache_set( $key, $value, $group = '' ) {
 	return true;
 }
 
@@ -270,6 +282,14 @@ function update_post_meta( $id, $key, $value ) {
 	// A write a check refuses, by the meta key (the outside review, O4).
 	if ( ( $GLOBALS['meta_fails_key'] ?? '' ) === $key ) {
 		return false;
+	}
+	// A write the database drops without saying, by the meta key (the second review, F): answered true, this request's
+	// copy changed, the table not.
+	if ( ( $GLOBALS['meta_dropped_key'] ?? '' ) === $key ) {
+		if ( isset( $GLOBALS['mcache'][ (int) $id ] ) ) {
+			$GLOBALS['mcache'][ (int) $id ][ $key ] = stripslashes_deep( $value );
+		}
+		return true;
 	}
 	$GLOBALS['pmeta'][ (int) $id ][ $key ] = stripslashes_deep( $value );
 	if ( isset( $GLOBALS['mcache'][ (int) $id ] ) ) {
@@ -415,15 +435,11 @@ class WPCPM_Countries {
 	}
 }
 
-/** The copy, recorded: what the create was asked, and every send; the create answers as told. */
-class WPCPM_Institution_Copy {
-	public static function create( array $row ) {
-		$GLOBALS['created'][] = $row;
-		return is_wp_error( $GLOBALS['answer'] ) ? $GLOBALS['answer'] : (string) $GLOBALS['answer'];
-	}
-	public static function send( $record_id, array $keys ) {
-		$GLOBALS['sent'][] = array( $record_id, $keys );
-		return false;
+/** The maker of a school's ID, told what to answer; its own suite is bin/test-people-keys.php. */
+class WPCPM_People_Keys {
+	public static function mint_institution() {
+		$GLOBALS['created'][] = 'made';
+		return (string) $GLOBALS['answer'];
 	}
 }
 
@@ -657,7 +673,7 @@ echo "\n=== Never counted, never shown, never offered, never written ===\n";
 ck( 'the index option is as it was', $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ], $index_before );
 ck( 'the forms are offered no lead, at any stage', WPCPM_Institutions_Index::offered_to_forms( WPCPM_Institution_Talks::stages(), true ), array( $school => 'Example University' ) );
 ck( 'the stage groups hold no lead', array_keys( WPCPM_Institutions_Index::by_stage() ), array( 'Info Sent' ) );
-ck( 'no request reached Airtable, and nothing was asked of the copy', array( $GLOBALS['remote'], $GLOBALS['created'], $GLOBALS['sent'] ), array( array(), array(), array() ) );
+ck( 'no request reached Airtable, and no school\'s ID was made', array( $GLOBALS['remote'], $GLOBALS['created'] ), array( array(), array() ) );
 
 echo "\n=== facts() and all_facts() read the leads ===\n";
 
@@ -731,31 +747,13 @@ $GLOBALS['on_site'] = true;
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA00000000009'] = row( 'recEXA00000000009', ' EXAMPLE polytechnic', 'Info Sent' );
 ck( 'promote_checks_the_name_again: a name an institution has taken since is refused under the lock', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_taken', 'A school of that name is already in the talks.' ) );
 unset( $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows']['recEXA00000000009'] );
-ck( 'none of those asked Airtable for anything', $GLOBALS['created'], array() );
-
-$GLOBALS['answer'] = new WP_Error( 'airtable_refused', 'INVALID_VALUE' );
-ck( 'a refused create leaves a lead a lead', said( WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 ) ), array( 'wpcpm_lead_create', 'The old base did not answer, so the institution\'s record was not made and it is still a lead. Try again in a few minutes. If it keeps failing, tell the person who maintains the site.' ) );
-ck( 'untouched: the lead, the index, its notes and its rows', array( WPCPM_Institution_Leads::get( 'lead-5' ) === $before_lead, $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ] === $before_index, count( WPCPM_Institution_Talk_Notes::for_key( 'lead-5' ) ), count( WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ) ) ), array( true, true, 2, 4 ) );
+ck( 'none of those made a school\'s ID', $GLOBALS['created'], array() );
 
 $GLOBALS['answer']  = 'recNEW00000000001';
 $GLOBALS['created'] = array();
 $new                = WPCPM_Institution_Leads::promote( 'lead-5', 'First Contact Made', 7 );
-ck( 'promote() returns the record ID Airtable made', $new, 'recNEW00000000001' );
-ck(
-	'Airtable was asked once, with the lead\'s name, stage, country, city and contact',
-	$GLOBALS['created'],
-	array(
-		array(
-			'name'           => 'Example Polytechnic',
-			'stage'          => 'First Contact Made',
-			'country'        => 'recCTY0000000PL01',
-			'city'           => 'Example City',
-			'website'        => '',
-			'contact_person' => 'Example Contact, Second Contact',
-			'contact_email'  => 'contact@polytechnic.example',
-		),
-	)
-);
+ck( 'promote() returns the ID the site made', $new, 'recNEW00000000001' );
+ck( 'one was made, and no request reached Airtable', array( $GLOBALS['created'], $GLOBALS['remote'] ), array( array( 'made' ), array() ) );
 $irow = WPCPM_Institutions_Index::row( $new );
 ck(
 	'the index holds the row at that stage, with the agreement not started',
@@ -778,11 +776,10 @@ ck( 'a moved row is about the record now', array( $moved[1]['institution'] ?? nu
 ck( 'and the lead has none', WPCPM_Institution_Audit::entries_for_lead( 'lead-5', 0 ), array() );
 ck( 'the lead is gone', array( WPCPM_Institution_Leads::get( 'lead-5' ), isset( $GLOBALS['posts'][5] ), WPCPM_Institution_Leads::by_source( 'outreach:recOUT00000000001' ) ), array( null, false, $new ) );
 ck( 'facts() of the record read it as an institution', array( WPCPM_Institution_Talks::facts( $new )['lead'] ?? null, WPCPM_Institution_Talks::facts( $new )['stage'] ?? null, WPCPM_Institution_Talks::facts( $new )['assigned'] ?? null, WPCPM_Institution_Talks::facts( $new )['next_step'] ?? null ), array( false, 'First Contact Made', 12, 'Call the dean' ) );
-ck( 'the copy is asked for the talks columns the create does not carry, estimated students and the help desk link among them (the outside review, O9)', $GLOBALS['sent'], array( array( $new, array( 'next_step', 'follow_up', 'last_contact', 'estimated_students', 'help_desk' ) ) ) );
 ck( 'no assignment email went with the promotion', count( $GLOBALS['mails'] ), 1 );
 ck( 'the name is an institution\'s now', WPCPM_Institution_Leads::name_taken( 'Example Polytechnic' ), $new );
 
-echo "\n=== A promotion stopped after Airtable's create resumes ===\n";
+echo "\n=== A promotion stopped after its ID was made resumes ===\n";
 
 $GLOBALS['answer'] = 'recNEW00000000002';
 $GLOBALS['created'] = array();
@@ -792,7 +789,7 @@ $half_id = (int) substr( $half, 5 );
 update_post_meta( $half_id, WPCPM_Institution_Leads::META_PROMOTED, 'recNEW00000000003' );
 update_post_meta( $half_id, WPCPM_Institution_Leads::META_PROMOTED_STAGE, 'Info Sent' );
 $resumed = WPCPM_Institution_Leads::promote( $half, 'Call Scheduled', 7 );
-ck( 'promote_resumes_at_the_first_stage: the record already made, Airtable not asked again, at the first attempt\'s stage', array( $resumed, $GLOBALS['created'], WPCPM_Institutions_Index::row( 'recNEW00000000003' )['stage'] ?? null, WPCPM_Institution_Leads::get( $half ) ), array( 'recNEW00000000003', array(), 'Info Sent', null ) );
+ck( 'promote_resumes_at_the_first_stage: the record already made, no second one, at the first attempt\'s stage', array( $resumed, $GLOBALS['created'], WPCPM_Institutions_Index::row( 'recNEW00000000003' )['stage'] ?? null, WPCPM_Institution_Leads::get( $half ) ), array( 'recNEW00000000003', array(), 'Info Sent', null ) );
 ck( 'with its one talks_stage row', array_column( WPCPM_Institution_Audit::entries_for( 'recNEW00000000003', 0 ), 'kind' ), array( 'talks_stage' ) );
 
 // The index's lock held for good: the create is made, its record and stage kept, nothing deleted; the next
@@ -807,6 +804,95 @@ unset( $GLOBALS['held']['wpcpm_institutions_index_lock'] );
 ck( 'promote_keeps_the_lead_when_the_index_refuses: the error, the record and stage kept on the lead, nothing in the index', array( $first, get_post_meta( $locked_id, WPCPM_Institution_Leads::META_PROMOTED, true ), get_post_meta( $locked_id, WPCPM_Institution_Leads::META_PROMOTED_STAGE, true ), WPCPM_Institutions_Index::has( 'recNEW00000000004' ), is_array( WPCPM_Institution_Leads::get( $locked ) ), count( $GLOBALS['created'] ) ), array( array( 'wpcpm_lead_index', 'The school could not be added to the site\'s list of institutions, so it is still a lead. Try again in a while.' ), 'recNEW00000000004', 'Under Review', false, true, 1 ) );
 $GLOBALS['answer'] = 'recNEW00000000099';
 ck( 'and the next try resumes with the same record at the same stage, and no second create', array( WPCPM_Institution_Leads::promote( $locked, 'Call Scheduled', 7 ), count( $GLOBALS['created'] ), WPCPM_Institutions_Index::row( 'recNEW00000000004' )['stage'] ?? null, WPCPM_Institution_Leads::get( $locked ) ), array( 'recNEW00000000004', 1, 'Under Review', null ) );
+
+// The outside review of 28 Dec 2026 (F1, F4): a stamp the lead did not keep, and a row the list did not keep. Each
+// leaves the lead a lead, makes no school, and the next try finishes with one.
+$GLOBALS['answer']         = 'recNEW00000000021';
+$GLOBALS['created']        = array();
+$unstamped                 = WPCPM_Institution_Leads::add( array( 'name' => 'Example Hochschule Stempel', 'country' => 'recCTY0000000PL01' ), 7, false );
+$unstamped_id              = (int) substr( $unstamped, 5 );
+$GLOBALS['meta_fails_key'] = WPCPM_Institution_Leads::META_PROMOTED;
+$first                     = said( WPCPM_Institution_Leads::promote( $unstamped, 'Info Sent', 7 ) );
+$GLOBALS['meta_fails_key'] = '';
+ck( 'F1: a record ID the lead did not keep stops the promotion before the school has a row: the error, no row, the lead still a lead',
+	array( $first[0] ?? null, WPCPM_Institutions_Index::has( 'recNEW00000000021' ), null !== WPCPM_Institution_Leads::get( $unstamped ), isset( $GLOBALS['posts'][ $unstamped_id ] ) ),
+	array( 'wpcpm_lead_index', false, true, true ) );
+$GLOBALS['answer'] = 'recNEW00000000022';
+ck( 'and the next try makes the school once, under the ID it kept',
+	array( WPCPM_Institution_Leads::promote( $unstamped, 'Info Sent', 7 ), WPCPM_Institutions_Index::has( 'recNEW00000000022' ), WPCPM_Institutions_Index::has( 'recNEW00000000021' ), WPCPM_Institution_Leads::get( $unstamped ) ),
+	array( 'recNEW00000000022', true, false, null ) );
+
+// The second review of 28 Dec 2026 (C): the stage is stamped and read back before the ID is, so a lead never holds
+// an ID without the stage it was first asked for.
+$GLOBALS['answer']         = 'recNEW00000000024';
+$GLOBALS['created']        = array();
+$unstaged                  = WPCPM_Institution_Leads::add( array( 'name' => 'Example Hochschule Stufe', 'country' => 'recCTY0000000PL01' ), 7, false );
+$unstaged_id               = (int) substr( $unstaged, 5 );
+$GLOBALS['meta_fails_key'] = WPCPM_Institution_Leads::META_PROMOTED_STAGE;
+$first                     = said( WPCPM_Institution_Leads::promote( $unstaged, 'Info Sent', 7 ) );
+$GLOBALS['meta_fails_key'] = '';
+ck( 'C: a stage the lead did not keep stops the promotion before an ID is stamped: the error, no ID on the lead, no row, the lead still a lead',
+	array( $first[0] ?? null, get_post_meta( $unstaged_id, WPCPM_Institution_Leads::META_PROMOTED, true ), WPCPM_Institutions_Index::has( 'recNEW00000000024' ), null !== WPCPM_Institution_Leads::get( $unstaged ) ),
+	array( 'wpcpm_lead_index', '', false, true ) );
+ck( 'and the next try stamps both and makes the school once, at the stage asked for then',
+	array( WPCPM_Institution_Leads::promote( $unstaged, 'Call Scheduled', 7 ), WPCPM_Institutions_Index::row( 'recNEW00000000024' )['stage'] ?? null, array_column( array_column( WPCPM_Institution_Audit::entries_for( 'recNEW00000000024', 0 ), 'data' ), 'to' ), WPCPM_Institution_Leads::get( $unstaged ) ),
+	array( 'recNEW00000000024', 'Call Scheduled', array( 'Call Scheduled' ), null ) );
+
+// The outside review of the first fixes (ruling 9): the stage stamp refused on two tries in a row. Neither try
+// stamps an ID or makes a school, the lead stays a lead, and the try after them finishes with one school.
+$GLOBALS['answer']         = 'recNEW00000000027';
+$GLOBALS['created']        = array();
+$twice                     = WPCPM_Institution_Leads::add( array( 'name' => 'Example Hochschule Zweimal', 'country' => 'recCTY0000000PL01' ), 7, false );
+$twice_id                  = (int) substr( $twice, 5 );
+$GLOBALS['meta_fails_key'] = WPCPM_Institution_Leads::META_PROMOTED_STAGE;
+$tries                     = array();
+foreach ( array( 'Info Sent', 'Under Review' ) as $asked ) {
+	$try     = said( WPCPM_Institution_Leads::promote( $twice, $asked, 7 ) );
+	$tries[] = array( $try[0] ?? null, get_post_meta( $twice_id, WPCPM_Institution_Leads::META_PROMOTED, true ), get_post_meta( $twice_id, WPCPM_Institution_Leads::META_PROMOTED_STAGE, true ), WPCPM_Institutions_Index::has( 'recNEW00000000027' ), null !== WPCPM_Institution_Leads::get( $twice ), isset( $GLOBALS['posts'][ $twice_id ] ) );
+}
+$GLOBALS['meta_fails_key'] = '';
+ck( 'Ruling 9: a stage the lead did not keep on two tries in a row stops both the same way: the error, no ID and no stage on the lead, no school, the lead still a lead',
+	$tries,
+	array_fill( 0, 2, array( 'wpcpm_lead_index', '', '', false, true, true ) ) );
+ck( 'Ruling 9: and the try after them makes the school once, at the stage asked for then',
+	array( WPCPM_Institution_Leads::promote( $twice, 'Call Scheduled', 7 ), WPCPM_Institutions_Index::row( 'recNEW00000000027' )['stage'] ?? null, array_column( array_column( WPCPM_Institution_Audit::entries_for( 'recNEW00000000027', 0 ), 'data' ), 'to' ), WPCPM_Institution_Leads::get( $twice ) ),
+	array( 'recNEW00000000027', 'Call Scheduled', array( 'Call Scheduled' ), null ) );
+
+// The second review of 28 Dec 2026 (F): a stamp the database dropped without saying, with this request's copy of the
+// lead's meta kept as WordPress keeps one. Only a read back that drops the copy first is the table's.
+foreach ( array( 'stage' => WPCPM_Institution_Leads::META_PROMOTED_STAGE, 'record ID' => WPCPM_Institution_Leads::META_PROMOTED ) as $what => $dropped_key ) {
+	$GLOBALS['answer']           = 'record ID' === $what ? 'recNEW00000000025' : 'recNEW00000000026';
+	$GLOBALS['created']          = array();
+	$silent                      = WPCPM_Institution_Leads::add( array( 'name' => 'Example Hochschule Still ' . $what, 'country' => 'recCTY0000000PL01' ), 7, false );
+	$silent_id                   = (int) substr( $silent, 5 );
+	$GLOBALS['post_cache']       = true;
+	$GLOBALS['mcache']           = array();
+	$GLOBALS['pcache']           = array();
+	$GLOBALS['meta_dropped_key'] = $dropped_key;
+	$first                       = said( WPCPM_Institution_Leads::promote( $silent, 'Info Sent', 7 ) );
+	$GLOBALS['meta_dropped_key'] = '';
+	$GLOBALS['post_cache']       = false;
+	$GLOBALS['mcache']           = array();
+	$GLOBALS['pcache']           = array();
+	ck( "F: a $what the database dropped without saying stops the promotion before the school has a row: the error, no row, no ID in the table, the lead still a lead",
+		array( $first[0] ?? null, WPCPM_Institutions_Index::has( $GLOBALS['answer'] ), $GLOBALS['pmeta'][ $silent_id ][ WPCPM_Institution_Leads::META_PROMOTED ] ?? '', null !== WPCPM_Institution_Leads::get( $silent ) ),
+		array( 'wpcpm_lead_index', false, '', true ) );
+}
+
+$GLOBALS['answer']         = 'recNEW00000000023';
+$GLOBALS['created']        = array();
+$unlisted                  = WPCPM_Institution_Leads::add( array( 'name' => 'Example Hochschule Liste', 'country' => 'recCTY0000000PL01' ), 7, false );
+$unlisted_id               = (int) substr( $unlisted, 5 );
+$GLOBALS['option_dropped'] = array( WPCPM_Institutions_Index::OPT_NAME );
+$first                     = said( WPCPM_Institution_Leads::promote( $unlisted, 'Info Sent', 7 ) );
+$GLOBALS['option_dropped'] = array();
+ck( 'F4: a row the list of institutions did not keep leaves the lead a lead, its ID and stage kept: nothing is deleted for a school that is not listed',
+	array( $first[0] ?? null, WPCPM_Institutions_Index::has( 'recNEW00000000023' ), isset( $GLOBALS['posts'][ $unlisted_id ] ), get_post_meta( $unlisted_id, WPCPM_Institution_Leads::META_PROMOTED, true ), get_post_meta( $unlisted_id, WPCPM_Institution_Leads::META_PROMOTED_STAGE, true ) ),
+	array( 'wpcpm_lead_index', false, true, 'recNEW00000000023', 'Info Sent' ) );
+$GLOBALS['answer'] = 'recNEW00000000098';
+ck( 'and the next try goes on with the same ID and no second one made',
+	array( WPCPM_Institution_Leads::promote( $unlisted, 'Call Scheduled', 7 ), count( $GLOBALS['created'] ), WPCPM_Institutions_Index::row( 'recNEW00000000023' )['stage'] ?? null, WPCPM_Institution_Leads::get( $unlisted ) ),
+	array( 'recNEW00000000023', 1, 'Info Sent', null ) );
 
 // A resume that finds the row in the index already (a request that died after the insert): the row is left as
 // it is now, and no second stage row is written.
@@ -852,7 +938,6 @@ foreach ( array(
 	++$o4_n;
 	$GLOBALS['answer']  = 'recO4A0000000000' . $o4_n;
 	$GLOBALS['created'] = array();
-	$GLOBALS['sent']    = array();
 	$o4_lead            = WPCPM_Institution_Leads::add( array( 'name' => 'Example O4 School ' . $o4_n, 'country' => 'recCTY0000000PL01', 'next_step' => 'Send the plan' ), 7, false );
 	WPCPM_Institution_Leads::update( $o4_lead, array( 'follow_up' => '2026-12-12' ), 7 );
 	WPCPM_Institution_Talk_Notes::add( $o4_lead, 'A note the lead carries.', 7 );
@@ -861,15 +946,15 @@ foreach ( array(
 	$GLOBALS['meta_fails_key'] = '';
 	$o4_kept                   = WPCPM_Institution_Leads::get( $o4_lead );
 	ck(
-		"o4_{$o4_n}: {$o4_what} not moved leaves the lead whole and unfinished, says the move did not finish, and sends nothing (R2)",
-		array( $o4_first, is_array( $o4_kept ), WPCPM_Institution_Leads::unfinished( $o4_lead ), $o4_kept['next_step'] ?? null, $GLOBALS['sent'] ),
-		array( $o4_refusal, true, true, 'Send the plan', array() )
+		"o4_{$o4_n}: {$o4_what} not moved leaves the lead whole and unfinished, and says the move did not finish (R2)",
+		array( $o4_first, is_array( $o4_kept ), WPCPM_Institution_Leads::unfinished( $o4_lead ), $o4_kept['next_step'] ?? null ),
+		array( $o4_refusal, true, true, 'Send the plan' )
 	);
 	$o4_second = WPCPM_Institution_Leads::promote( $o4_lead, 'Info Sent', 7 );
 	ck(
-		"o4_{$o4_n}: the next promotion finishes it with no second create and one send: the record, the note and the rows the school's, the lead gone",
-		array( $o4_second, count( $GLOBALS['created'] ), count( $GLOBALS['sent'] ), WPCPM_Institution_Record::get( $GLOBALS['answer'] )['next_step'] ?? null, count( WPCPM_Institution_Talk_Notes::for_key( $GLOBALS['answer'] ) ), count( WPCPM_Institution_Talk_Notes::for_key( $o4_lead ) ), WPCPM_Institution_Audit::entries_for_lead( $o4_lead, 0 ), in_array( 'talks_saved', array_column( WPCPM_Institution_Audit::entries_for( $GLOBALS['answer'], 0 ), 'kind' ), true ), WPCPM_Institution_Leads::get( $o4_lead ) ),
-		array( $GLOBALS['answer'], 1, 1, 'Send the plan', 1, 0, array(), true, null )
+		"o4_{$o4_n}: the next promotion finishes it with no second ID made: the record, the note and the rows the school's, the lead gone",
+		array( $o4_second, count( $GLOBALS['created'] ), WPCPM_Institution_Record::get( $GLOBALS['answer'] )['next_step'] ?? null, count( WPCPM_Institution_Talk_Notes::for_key( $GLOBALS['answer'] ) ), count( WPCPM_Institution_Talk_Notes::for_key( $o4_lead ) ), WPCPM_Institution_Audit::entries_for_lead( $o4_lead, 0 ), in_array( 'talks_saved', array_column( WPCPM_Institution_Audit::entries_for( $GLOBALS['answer'], 0 ), 'kind' ), true ), WPCPM_Institution_Leads::get( $o4_lead ) ),
+		array( $GLOBALS['answer'], 1, 'Send the plan', 1, 0, array(), true, null )
 	);
 }
 
@@ -889,18 +974,10 @@ ck( 'and a resume whose record the index does not hold yet is still checked: a s
 // Fix wave, E4: the stage is kept on the lead before the record ID, so a resume always has the stage it was made at.
 $order_src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-leads.php' );
 ck( 'promote_stage_kept_first: META_PROMOTED_STAGE is written before META_PROMOTED', strpos( $order_src, 'update_post_meta( $post_id, self::META_PROMOTED_STAGE, $stage );' ) < strpos( $order_src, 'update_post_meta( $post_id, self::META_PROMOTED, $record_id );' ), true );
-
-echo "\n=== A refused or timed-out create is logged by the lead's key ===\n";
-
-$GLOBALS['answer'] = new WP_Error( 'http_request_failed', 'Operation timed out' );
-$quietly           = WPCPM_Institution_Leads::add( array( 'name' => 'Example Timed Out School', 'contact_email' => 'someone@timedout.example' ), 7, false );
-$log_file          = tempnam( sys_get_temp_dir(), 'wpcpm-lead-log-' );
-$was_log           = ini_set( 'error_log', $log_file );
-WPCPM_Institution_Leads::promote( $quietly, 'Info Sent', 7 );
-ini_set( 'error_log', (string) $was_log );
-$logged = (string) file_get_contents( $log_file );
-unlink( $log_file );
-ck( 'promote_logs_a_failed_create_by_key: the key is logged, never the name or the address', array( false !== strpos( $logged, $quietly ), false !== strpos( $logged, 'Example Timed Out School' ), false !== strpos( $logged, 'timedout.example' ) ), array( true, false, false ) );
+$stage_read = strpos( $order_src, 'get_post_meta( $post_id, self::META_PROMOTED_STAGE, true ) !== (string) $stage' );
+ck( 'C: and read back before META_PROMOTED is written',
+	false !== $stage_read && strpos( $order_src, 'update_post_meta( $post_id, self::META_PROMOTED_STAGE, $stage );' ) < $stage_read && $stage_read < strpos( $order_src, 'update_post_meta( $post_id, self::META_PROMOTED, $record_id );' ),
+	true );
 
 echo "\n=== Two leads of one name, added at once ===\n";
 
@@ -1106,7 +1183,7 @@ $GLOBALS['post_cache'] = true;
 WPCPM_Institution_Leads::get( $o3_promote );
 $o3_elsewhere( $o3_promote, array( 'closed' => '2026-11-18' ) );
 $o3_created = count( $GLOBALS['created'] );
-ck( 'O3 promote: a lead another request closed meanwhile is refused as closed, no create asked', array( said( WPCPM_Institution_Leads::promote( $o3_promote, 'First Contact Made', 7 ) )[0] ?? null, count( $GLOBALS['created'] ) - $o3_created ), array( 'wpcpm_lead_closed', 0 ) );
+ck( 'O3 promote: a lead another request closed meanwhile is refused as closed, no ID made', array( said( WPCPM_Institution_Leads::promote( $o3_promote, 'First Contact Made', 7 ) )[0] ?? null, count( $GLOBALS['created'] ) - $o3_created ), array( 'wpcpm_lead_closed', 0 ) );
 $GLOBALS['post_cache'] = false;
 
 $o3_erase = WPCPM_Institution_Leads::add( array( 'name' => 'Example Erased Elsewhere', 'contact_email' => 'o3.erase@example.test', 'contact_person' => 'Example Person' ), 7, false );

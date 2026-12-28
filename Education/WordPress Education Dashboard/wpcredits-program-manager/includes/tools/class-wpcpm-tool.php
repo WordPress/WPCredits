@@ -62,12 +62,31 @@ abstract class WPCPM_Tool {
 	public function uninstall() {}
 
 	/**
-	 * Whether the tool has everything it needs to run.
+	 * Whether the tool is in sight: an entry in the menu, a card on the Tools screen and a row on the
+	 * Overview (`WPCPM_Tools::listed()`). A tool that answers no has no page at its address either,
+	 * and is booted, activated and uninstalled with the rest, so its hooks and schedules stay.
+	 *
+	 * @return bool
+	 */
+	public function listed() {
+		return true;
+	}
+
+	/**
+	 * The notice the Tools screen draws for the tool while it is not listed: what its handlers left for
+	 * the person who pressed, since there is no page of its own to say it on. Nothing by default.
+	 */
+	public function render_unlisted_notice() {}
+
+	/**
+	 * Whether the tool has everything it needs to run: the Airtable connection, or nothing at all once
+	 * the site keeps the record of students and mentors (`WPCPM_People::on_site()`), when no tool reads
+	 * Airtable.
 	 *
 	 * @return bool
 	 */
 	public function is_ready() {
-		return WPCPM_Settings::is_connected();
+		return ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) || WPCPM_Settings::is_connected();
 	}
 
 	/**

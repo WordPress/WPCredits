@@ -1253,5 +1253,95 @@ if ( function_exists( 'wpcpm_layout_keep' ) ) {
 WPCPM_Certificate_Codes::$rows = array();
 WPCPM_People::$on              = false;
 
+echo "\n=== Once the comparison was deleted 30 days after the switch (owner, 16 Dec 2026) ===\n";
+// The switch's record holds the deletion, and the Watch view hands the card an empty report, as `read()` answers once
+// the option is gone. The deletion's class is loaded when it is there, so the checks fail, and none dies, without it.
+if ( file_exists( __DIR__ . '/../includes/modules/class-wpcpm-people-parity-retention.php' ) ) {
+	require_once __DIR__ . '/../includes/modules/class-wpcpm-people-parity-retention.php';
+}
+$deleted_sentence = 'The report of the move was deleted, as planned. There is nothing to do.';
+$deleted_steps    = array();
+foreach ( range( 1, 8 ) as $n ) {
+	$deleted_steps[ $n ] = array( 'at' => 1798419120 + $n * 60, 'by' => 3, 'facts' => array() );
+}
+$deleted_steps['parity']    = array( 'deleted' => 1798419120 + 31 * 86400, 'built' => 1798419000, 'counts' => array( 'persons' => 12 ) );
+$GLOBALS['opts']            = array( 'wpcpm_people_switch_steps' => $deleted_steps );
+WPCPM_People::$on           = true;
+$deleted_card               = card( array() );
+preg_match_all( '#<p class="wpcpm-ui-intro">Step (\d), #', $deleted_card, $deleted_lines );
+ck( 'item 5: the head says the comparison was deleted after the switch, not that no fill has run', array(
+	has( $deleted_card, '<span class="wpcpm-ui-fold__phrase">' . $deleted_sentence . '</span>' ),
+	has( $deleted_card, 'No fill has run yet.' ),
+	WPCPM_People_Move_Card::phrase( array() ),
+), array( true, false, $deleted_sentence ) );
+ck( 'item 5: the body holds the eight steps\' lines and no sentence asking for a fill', array(
+	$deleted_lines[1],
+	has( $deleted_card, 'Tick Fill' ),
+	has( $deleted_card, 'people_fill' ),
+	substr( $deleted_card, -strlen( '</div></details></section>' ) ) === '</div></details></section>',
+), array( array( '1', '2', '3', '4', '5', '6', '7', '8' ), false, false, true ) );
+ck( 'item 5: the sentence says no number, so the 0 beside the title is the only one; no dash; the plugin\'s text domain', array(
+	preg_match( '/[0-9]/', $deleted_sentence ),
+	preg_match( '/\x{2014}|\x{2013}|-/u', $deleted_sentence ),
+	has( $src, "__( '" . $deleted_sentence . "', 'wpcredits-program-manager' )" ),
+), array( 0, 0, true ) );
+ck( 'item 5: a report still there, as when a run was killed between the counts and the delete, is drawn as before', WPCPM_People_Move_Card::phrase( $one_two ), '1 row blocks the move, 2 are good to know.' );
+// Fix 1 of the look: the site's own lists (the emails not recorded as sent, the welcomes that may be owed, the codes
+// that differ) need no comparison, so they are drawn and counted after the deletion as before it. Invented people only.
+WPCPM_Enrollment_Emails::$unsent   = array( 'enrFIXONEUNSENT01' => array( 'name' => 'Invented Leaver Onefix', 'email' => 'enrollment-certificate' ) );
+WPCPM_Enrollment_Emails::$doubtful = array( 'enrFIXONEWELCOME1' => array( 'name' => 'Invented Welcomee Onefix' ) );
+WPCPM_Certificate_Codes::$rows     = array( array( 'key' => 'enrFIXONECODE0001', 'track' => 'track-fixone' ) );
+$lists_kept    = card( $one_two );
+$lists_deleted = card( array() );
+$lists_head    = $head_of( $lists_deleted );
+ck( 'fix 1: after the deletion the card still lists the email not recorded as sent, the welcome that may be owed and the code that differs, in its closed Good to know fold', array(
+	has( $lists_deleted, 'Emails not recorded as sent' ),
+	has( $lists_deleted, 'Invented Leaver Onefix' ),
+	has( $lists_deleted, 'Welcomes that may be owed' ),
+	has( $lists_deleted, 'Invented Welcomee Onefix' ),
+	has( $lists_deleted, 'enrFIXONECODE0001' ),
+	has( $lists_deleted, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ),
+), array( true, true, true, true, true, true ) );
+ck( 'fix 1: and the head counts them as when the comparison is kept: nothing blocks, some rows are good to know; phrase() the same', array(
+	has( $lists_head, '<span class="wpcpm-ui-fold__phrase">Nothing blocks the move; some rows are good to know.</span>' ),
+	has( $lists_head, $deleted_sentence ),
+	WPCPM_People_Move_Card::phrase( array() ),
+), array( true, false, 'Nothing blocks the move; some rows are good to know.' ) );
+ck( 'fix 1: the body says first that the comparison was deleted, after the steps\' lines and before the fold, and asks for no fill', array(
+	substr_count( $lists_deleted, '<p class="wpcpm-ui-intro">' . $deleted_sentence . '</p>' ),
+	before_in( $lists_deleted, 'Step 8, ', $deleted_sentence ),
+	before_in( $lists_deleted, $deleted_sentence, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ),
+	has( $lists_deleted, 'Tick Fill' ),
+), array( 1, true, true, false ) );
+ck( 'fix 1: the lists are the same parts as with the comparison kept: the fold\'s markup, from its opening to its close, is the same', ( static function ( $html ) { return 1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">.*?Emails not recorded as sent.*?</details>#s', $html, $m ) ? $m[0] : ''; } )( $lists_deleted ) === ( static function ( $html ) { return 1 === preg_match( '#<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">.*?Emails not recorded as sent.*?</details>#s', $html, $m ) ? $m[0] : ''; } )( card( array( 'fill' => $fill, 'problems' => array() ) ) ), true );
+WPCPM_Enrollment_Emails::$doubtful = array();
+WPCPM_Certificate_Codes::$rows     = array();
+ck( 'fix 1: one row waiting: the head\'s singular', $head_of( card( array() ) ) !== '' && has( $head_of( card( array() ) ), 'Nothing blocks the move; one row is good to know.' ), true );
+WPCPM_Enrollment_Emails::$unsent = array();
+ck( 'fix 1: none waiting: the deleted sentence is the head again, and the body holds the steps\' lines alone', array( WPCPM_People_Move_Card::phrase( array() ), has( card( array() ), '<p class="wpcpm-ui-intro">' . $deleted_sentence . '</p>' ) ), array( $deleted_sentence, false ) );
+unset( $lists_kept );
+// Fix 3 of the look: with the setting off and the sitting not yet set aside (a way back cut short, or the setting turned
+// off outside the switch), the site reads Airtable again: the card reads as for a site on Airtable.
+WPCPM_People::$on = false;
+foreach ( array(
+	'a way back cut short, its marker kept'  => $deleted_steps + array( 'back' => array( 'at' => 1798419120 + 32 * 86400, 'by' => 3, 'kept' => 0 ) ),
+	'no way back begun'     => $deleted_steps,
+) as $cut_label => $cut_record ) {
+	$GLOBALS['opts'] = array( 'wpcpm_people_switch_steps' => $cut_record );
+	$cut_card        = card( array() );
+	ck( 'fix 3: ' . $cut_label . ', the setting off: no fill has run yet, the body says how one runs, and nothing says the comparison was deleted', array(
+		WPCPM_People_Move_Card::phrase( array() ),
+		has( $head_of( $cut_card ), 'No fill has run yet.' ),
+		has( $cut_card, 'Tick Fill' ),
+		has( $cut_card, $deleted_sentence ),
+	), array( 'No fill has run yet.', true, true, false ) );
+}
+WPCPM_People::$on = true;
+ck( 'fix 3: on again in that sitting, the card says again that the comparison was deleted', WPCPM_People_Move_Card::phrase( array() ), $deleted_sentence );
+$GLOBALS['opts'] = array( 'wpcpm_people_switch_steps' => array( 'earlier' => array( array( 'at' => 1798419120 + 40 * 86400, 'by' => 3, 'back' => array(), 'steps' => $deleted_steps ) ) ) );
+WPCPM_People::$on = false;
+ck( 'item 5: after a way back set the sitting aside, a site with no report is before any fill again', array( WPCPM_People_Move_Card::phrase( array() ), has( card( array() ), 'Tick Fill' ) ), array( 'No fill has run yet.', true ) );
+$GLOBALS['opts'] = array();
+
 echo "\n" . ( 0 === $fail ? "ALL PASS ($checks checks)" : "$fail of $checks checks FAILED" ) . "\n";
 exit( 0 === $fail ? 0 : 1 );

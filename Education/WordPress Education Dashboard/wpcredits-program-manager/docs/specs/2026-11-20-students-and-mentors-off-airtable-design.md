@@ -960,7 +960,9 @@ not know it. **The stamp ends** when the changes list has been typed back: `wp w
 task A30) removes every stamp and prints each account it cleared, so a kept student who later leaves in the base is
 revoked by the next sync and a school's fence closes again. A registration made in site mode goes back to waiting
 (`WPCPM_Student_Registration::STATE_WAITING`) on a way back, so the hourly retry writes it to the base. The record stays on the site, unread. Airtable is frozen, not deleted, for 30 days after the switch, and
-the syncs' code stays for those 30 days.
+the syncs' code stays for those 30 days. The saved comparison (`wpcpm_people_parity`) is kept for those 30 days too and
+then deleted by the site itself, its counts kept in the switch's record with no personal value
+(`WPCPM_People_Parity_Retention`, as the product owner decided on 16 December 2026).
 
 What Airtable never receives: every change made on the site since the switch. `wp wpcredits people_changes
 --since=<time>` (**new**) prints them from the history rows as CSV, for an Administrator to type into the base by hand.

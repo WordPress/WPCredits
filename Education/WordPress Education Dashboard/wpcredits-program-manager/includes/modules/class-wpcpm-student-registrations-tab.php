@@ -146,6 +146,10 @@ class WPCPM_Student_Registrations_Tab {
 			'sreg-state'   => array( 'error', __( 'That registration is not in a state this press applies to. Reload the page to see where it got to.', 'wpcredits-program-manager' ) ),
 		);
 
+		if ( $site ) {
+			$messages['sreg-written-unsent'] = array( 'warning', __( 'The registration made an enrollment waiting for a decision. The email to the student was not sent: its row says why.', 'wpcredits-program-manager' ) );
+		}
+
 		// While an address is confirmed, a spam registration put back asks for its link (`handle_restore()`): what became
 		// of the link. With the setting off and nothing frozen there is no such press, and no such notice.
 		if ( self::confirms() ) {
@@ -247,7 +251,7 @@ class WPCPM_Student_Registrations_Tab {
 			WPCPM_Student_Registration::remove_signal( (int) $post->ID, WPCPM_Student_Registration_Process::SIGNAL_HELD );
 		}
 
-		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ) ) );
+		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ) );
 	}
 
 	/**
@@ -286,7 +290,7 @@ class WPCPM_Student_Registrations_Tab {
 			self::leave( self::link_status( WPCPM_Student_Registration_Process::send_confirmation( (int) $post->ID ), $back ) );
 		}
 
-		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ) ) );
+		self::leave( self::outcome_status( WPCPM_Student_Registration_Process::process( (int) $post->ID ), (int) $post->ID ) );
 	}
 
 	/**
@@ -369,17 +373,18 @@ class WPCPM_Student_Registrations_Tab {
 	/**
 	 * The notice a try at writing leaves, by what the process answered.
 	 *
-	 * @param string $answer What `WPCPM_Student_Registration_Process::process()` answered.
+	 * @param string $answer  What `WPCPM_Student_Registration_Process::process()` answered.
+	 * @param int    $post_id The registration.
 	 * @return string A key of `messages()`.
 	 */
-	private static function outcome_status( $answer ) {
+	private static function outcome_status( $answer, $post_id ) {
 		if ( WPCPM_Student_Registration::STATE_WAITING === $answer && self::frozen() ) {
 			return 'sreg-frozen';
 		}
 
 		switch ( $answer ) {
 			case WPCPM_Student_Registration::STATE_WRITTEN:
-				return 'sreg-written';
+				return self::on_site() && self::unsent( $post_id ) ? 'sreg-written-unsent' : 'sreg-written';
 			case WPCPM_Student_Registration::STATE_ACCOUNT:
 			case WPCPM_Student_Registration::STATE_ALREADY:
 				return 'sreg-settled';
@@ -392,6 +397,21 @@ class WPCPM_Student_Registrations_Tab {
 		}
 
 		return 'sreg-state';
+	}
+
+	/**
+	 * Whether the email that tells the student what became of a registration did not go: the day's limit was spent, or
+	 * the mail host refused it.
+	 *
+	 * @param int $post_id The registration.
+	 * @return bool
+	 */
+	private static function unsent( $post_id ) {
+		WPCPM_Student_Registration::forget_cached( $post_id );
+
+		$post = WPCPM_Student_Registration::registration( $post_id );
+
+		return null !== $post && in_array( (string) WPCPM_Student_Registration::outcome_of( $post )['mail'], array( 'ceiling', 'failed' ), true );
 	}
 
 	/**

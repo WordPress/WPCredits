@@ -325,7 +325,8 @@ final class WPCPM_Outcome_Figures {
 	}
 
 	/**
-	 * The weekly event and its retries: a run that waits for the dashboard's Monday build.
+	 * The weekly event and its retries: a run that, while the record is in Airtable, waits for the
+	 * dashboard's Monday build.
 	 */
 	public static function run_scheduled() {
 		self::refresh( array( 'wait' => true ) );
@@ -341,14 +342,14 @@ final class WPCPM_Outcome_Figures {
 	 * nothing is asked of Airtable, so no token or base is needed. The name is read
 	 * only to test that it is there and is never kept: the set and the run hold counts alone.
 	 *
-	 * A scheduled run (`wait`) first reads the public dashboard's build date, in site mode as well as
-	 * with the setting off. When the dashboard has not built yet that Monday it reads nothing, neither
-	 * Airtable nor the record, and tries again an hour later; when the page cannot be read, or at the
-	 * try at 12:00 UTC, it reads anyway. A scheduled run that
-	 * fails, or finds another read running, tries again an hour later too, the last try at 12:00 UTC;
-	 * a held one does not: a person decides. A scheduled run never stores the first set: with no set
-	 * stored yet it is held, so a person compares its counts with the dashboard's and stores it. A run
-	 * from WP-CLI reads at once and schedules nothing.
+	 * With the setting off, a scheduled run (`wait`) first reads the public dashboard's build date. When
+	 * the dashboard has not built yet that Monday it reads nothing and tries again an hour later; when
+	 * the page cannot be read, or at the try at 12:00 UTC, it reads anyway. In site mode it reads the
+	 * record at once and asks the dashboard nothing. In either mode a scheduled run that fails, or finds
+	 * another read running, tries again an hour later too, the last try at 12:00 UTC; a held one does
+	 * not: a person decides. A scheduled run never stores the first set: with no set stored yet it is
+	 * held, so a person compares its counts with the dashboard's and stores it. A run from WP-CLI reads
+	 * at once and schedules nothing.
 	 *
 	 * @param array $args {
 	 *     Optional.
@@ -356,9 +357,9 @@ final class WPCPM_Outcome_Figures {
 	 *     @type bool $dry_run Count and report, and store nothing: neither the set nor the attempt.
 	 *     @type bool $accept  Store the set although guards 3 and 4 trip, after a person has checked
 	 *                         it: true and nothing else. A zero numerator is never stored.
-	 *     @type bool $wait    Wait for the dashboard's Monday build, and try again on a failure: the
-	 *                         weekly event's run. Ignored with `dry_run`: a dry run reads at once and
-	 *                         records and schedules nothing.
+	 *     @type bool $wait    Wait for the dashboard's Monday build (not in site mode), and try again on
+	 *                         a failure: the weekly event's run. Ignored with `dry_run`: a dry run
+	 *                         reads at once and records and schedules nothing.
 	 * }
 	 * @return array {
 	 *     What the run did.
@@ -523,8 +524,9 @@ final class WPCPM_Outcome_Figures {
 	 * The figures' row in the syncs `WPCPM_Administrators_Cards::health()` returns, so the Overview and
 	 * the Administrator Dashboard both show it, in the shape every sync's row has.
 	 *
-	 * Its name opens the Connection tab of Settings, where the token and the base a failure names are
-	 * fixed. Its last run is when the stored set was read, so a run that failed or was held does not
+	 * While Airtable keeps the record its name opens the Connection tab of Settings, where the token and
+	 * the base a failure names are fixed. Once the figures are counted from the site's record that tab
+	 * holds nothing for them, and the row names no screen (`screen` is empty). Its last run is when the stored set was read, so a run that failed or was held does not
 	 * read as a fresh figure; its next run is the next try, a retry or the weekly event. Its note says
 	 * what the last attempt did when that was not to store: held, with the guard's reason and counts,
 	 * failed, with the error's sentence, or waiting for the dashboard's build, for as long as the try
@@ -556,7 +558,7 @@ final class WPCPM_Outcome_Figures {
 			),
 			'last'     => self::is_set( $set ) ? (int) $set['read'] : 0,
 			'next'     => array() === $tries ? 0 : min( $tries ),
-			'screen'   => WPCPM_Settings_Screen::settings_url( 'connection' ),
+			'screen'   => self::from_record() ? '' : WPCPM_Settings_Screen::settings_url( 'connection' ),
 			'note'     => $note,
 		);
 	}
@@ -775,7 +777,8 @@ final class WPCPM_Outcome_Figures {
 		$scheduled = ! empty( $args['wait'] );
 		$last_try  = self::is_last_try( $now );
 
-		if ( $scheduled && ! $last_try ) {
+		// Only a read of Airtable waits for the dashboard's build: the site's own record needs neither.
+		if ( $scheduled && ! $last_try && ! $site ) {
 			$built = self::dashboard_built();
 
 			if ( '' !== $built && $built < gmdate( 'Y-m-d', self::monday_of( $now ) ) ) {

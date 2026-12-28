@@ -233,7 +233,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-record
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-application.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-details.php';
 // The Airtable copy the site writes in site mode (Institutions release 2), through the same journaled client.
-require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-copy.php';
 
 $fail = 0;
 function ck( $label, $actual, $expected ) {
@@ -1026,7 +1025,7 @@ $result = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::chan
 
 ck( 'after an Airtable change the base took, a record the site could not keep leaves the change standing, as it cannot be undone with the base', array( $result, WPCPM_Institutions_Index::row( REC )['city'], $GLOBALS['journal'], count( audit_rows() ) ), array( true, 'Heredia', array( 'airtable', 'option:wpcpm_institutions_index', 'audit' ), 1 ) );
 
-echo "\n-- write() in site mode: the site first, then the copy --------------------------\n";
+echo "\n-- write() in site mode: the site alone ------------------------------------------\n";
 
 reset_world();
 $GLOBALS['settings']['institutions_on_site'] = true;
@@ -1034,45 +1033,12 @@ $GLOBALS['settings']['institutions_on_site'] = true;
 $changes = WPCPM_Institution_Details::changes( REC, array( 'contact_person' => 'Eva Example', 'contact_role' => 'Registrar', 'city' => 'Heredia' ) );
 
 ck( 'in site mode a change is written and says true', WPCPM_Institution_Details::write( REC, $changes, 7, 'member' ), true );
-ck( 'the index comes first and the copy\'s mark with it (the outside review, O5), then the record, the history and the one PATCH to Airtable', $GLOBALS['journal'], array( 'option:wpcpm_institutions_index', 'option:wpcpm_institution_copy_pending', 'record', 'audit', 'airtable' ) );
-ck(
-	'the copy is one PATCH of exactly the changed columns, from the site\'s values',
-	$GLOBALS['patched'],
-	array( array( 'tblInstitutions1', array( array( 'id' => REC, 'fields' => array( 'City' => 'Heredia', 'Contact Person' => 'Eva Example' ) ) ) ) )
-);
-ck( 'and nothing is pending', WPCPM_Institution_Copy::pending(), array() );
-
-// O5: a request that dies as its send() begins, after the site's change: the keys are marked already, and the hourly
-// retry sends them.
-reset_world();
-$GLOBALS['settings']['institutions_on_site'] = true;
-$GLOBALS['die_at_lock'] = WPCPM_Institution_Copy::LOCK . '_' . REC;
-$o5_died                = '';
-try {
-	WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'city' => 'Heredia' ) ), 7, 'member' );
-} catch ( Exception $e ) {
-	$o5_died = $e->getMessage();
-}
-$GLOBALS['die_at_lock'] = '';
-$o5_marked              = WPCPM_Institution_Copy::pending()[ REC ]['keys'] ?? null;
-$o5_retried             = WPCPM_Institution_Copy::retry();
-ck( 'o5_details_marked_with_change: a write whose send() dies leaves the city marked, and the hourly retry sends it',
-	array( $o5_died, WPCPM_Institutions_Index::row( REC )['city'], $o5_marked, $GLOBALS['patched'], $o5_retried, WPCPM_Institution_Copy::pending() ),
-	array( 'died', 'Heredia', array( 'city' ), array( array( 'tblInstitutions1', array( array( 'id' => REC, 'fields' => array( 'City' => 'Heredia' ) ) ) ) ), 1, array() ) );
-
-reset_world();
-$GLOBALS['settings']['institutions_on_site'] = true;
-$GLOBALS['airtable']                         = new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' );
-
-$result = WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'contact_person' => 'Eva Example', 'contact_role' => 'Registrar', 'city' => 'Heredia' ) ), 7, 'member' );
-
-ck( 'a copy Airtable does not take still returns true: the site\'s change is made', $result, true );
+ck( 'the index comes first, then the record and the history, and nothing is sent to Airtable', array( $GLOBALS['journal'], $GLOBALS['patched'] ), array( array( 'option:wpcpm_institutions_index', 'record', 'audit' ), array() ) );
 ck(
 	'the index, the record and the history hold it',
 	array( WPCPM_Institutions_Index::row( REC )['city'], WPCPM_Institutions_Index::row( REC )['contact_person'], WPCPM_Institution_Record::get( REC )['contact_role'], count( audit_rows() ) ),
 	array( 'Heredia', 'Eva Example', 'Registrar', 1 )
 );
-ck( 'and the school is pending for the two columns, with the error', array( WPCPM_Institution_Copy::pending()[ REC ]['keys'], WPCPM_Institution_Copy::pending()[ REC ]['error'], WPCPM_Institution_Copy::pending()[ REC ]['tries'] ), array( array( 'city', 'contact_person' ), 'cURL error 28: Operation timed out', 1 ) );
 
 reset_world();
 $GLOBALS['settings']['institutions_on_site'] = true;
@@ -1090,9 +1056,9 @@ ck(
 	array( 'wpcpm_details_index', 'The change could not be saved on the site, so nothing was changed. Try again in a while.' )
 );
 ck(
-	'and nothing was sent or written: no copy, no index change, no record, no history, nothing pending',
-	array( $GLOBALS['patched'], $GLOBALS['opts']['wpcpm_institutions_index'] === $index_before, WPCPM_Institution_Record::get( REC ) === $record_before, audit_rows(), WPCPM_Institution_Copy::pending() ),
-	array( array(), true, true, array(), array() )
+	'and nothing was sent or written: no request, no index change, no record, no history',
+	array( $GLOBALS['patched'], $GLOBALS['opts']['wpcpm_institutions_index'] === $index_before, WPCPM_Institution_Record::get( REC ) === $record_before, audit_rows() ),
+	array( array(), true, true, array() )
 );
 
 unset( $GLOBALS['opts']['wpcpm_institutions_index_lock'] );
@@ -1100,7 +1066,7 @@ unset( $GLOBALS['opts']['wpcpm_institutions_index_lock'] );
 reset_world();
 $GLOBALS['settings']['institutions_on_site'] = true;
 
-ck( 'in site mode a change of the record\'s answers alone sends no copy', array( WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'contact_role' => 'Registrar' ) ), 7, 'member' ), $GLOBALS['patched'], $GLOBALS['journal'] ), array( true, array(), array( 'record', 'audit' ) ) );
+ck( 'in site mode a change of the record\'s answers alone sends nothing', array( WPCPM_Institution_Details::write( REC, WPCPM_Institution_Details::changes( REC, array( 'contact_role' => 'Registrar' ) ), 7, 'member' ), $GLOBALS['patched'], $GLOBALS['journal'] ), array( true, array(), array( 'record', 'audit' ) ) );
 
 echo "\n-- the source ------------------------------------------------------------\n";
 

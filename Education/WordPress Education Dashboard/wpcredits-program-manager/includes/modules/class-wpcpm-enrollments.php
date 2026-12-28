@@ -792,12 +792,14 @@ final class WPCPM_Enrollments {
 	 * WordPress moves or leaves its posts, in either mode. Removed enrollments and posts without a key are not read.
 	 *
 	 * @param mixed $user_id An account's ID, as an integer or its digits.
+	 * @param bool  $fresh   Whether the list and each post on it are read from the database itself, past this request's
+	 *                       copies, for a long run that asks about somebody another request may have changed since.
 	 * @return int[] Post IDs, by start date ascending, an enrollment with no start date after every dated one, then by
 	 *               post ID; `array()` for 0 (a person with no account is found by `by_email()`) and for anything that
 	 *               is no account's ID.
 	 */
-	public static function by_person( $user_id ): array {
-		return self::held_by( $user_id, false );
+	public static function by_person( $user_id, $fresh = false ): array {
+		return self::held_by( $user_id, (bool) $fresh );
 	}
 
 	/**
@@ -1231,7 +1233,8 @@ final class WPCPM_Enrollments {
 	 * value (as `as_read()` reads it, so an address in other letters or with spaces is the same, and by its contents,
 	 * `by_contents()`, so a map's keys may come back in any order while a list keeps its own) is not the one expected
 	 * refuses the save (`wpcpm_enr_changed`): nothing is written, no history row, no action, and the page shows the
-	 * enrollment as it is now. With none, nothing is compared.
+	 * enrollment as it is now. `user_id`, whose enrollment it was then, may be named too. With none, nothing is
+	 * compared.
 	 *
 	 * @param mixed  $post_id An enrollment's post ID.
 	 * @param array  $changes Field name => new value. `state`, `current` and `closed_from` move only through
@@ -1260,8 +1263,9 @@ final class WPCPM_Enrollments {
 			return $refused;
 		}
 
-		// The values the save was made on are checked as the values it writes are.
-		foreach ( array( $changes, $expect ) as $given ) {
+		// The values the save was made on are checked as the values it writes are; the account, which no patch writes, is
+		// compared alone.
+		foreach ( array( $changes, array_diff_key( $expect, array( 'user_id' => true ) ) ) as $given ) {
 			foreach ( array_keys( $given ) as $field ) {
 				if ( in_array( $field, self::MOVED_ONLY, true ) ) {
 					return new WP_Error( 'wpcpm_enr_use_move', __( 'Change the state with a move.', 'wpcredits-program-manager' ) );

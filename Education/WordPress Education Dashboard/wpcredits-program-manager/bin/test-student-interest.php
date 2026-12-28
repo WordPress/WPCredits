@@ -1195,6 +1195,27 @@ ck( 'while it cannot be drawn the form says one sentence that it is closed, to e
 		'no country to offer, to an Administrator' => '<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the institutions sync on the Institutions screen&#039;s Sync and storage tab.</p></div>',
 	) );
 
+// The Institutions check (words only): the Administrator's second sentence names the run to try and its tab by the names
+// they have on the Institutions screen, the Institutions check on Checks and storage once the site keeps the institutions'
+// record; with Airtable keeping it the sentence is the one pinned above.
+if ( ! class_exists( 'WPCPM_Institutions_Index' ) ) {
+	/** The one test of the institutions' state, read from the suite's settings as the real class reads it. */
+	class WPCPM_Institutions_Index {
+		public static function on_site() {
+			return ! empty( WPCPM_Settings::get_value( 'institutions_on_site', false ) );
+		}
+	}
+}
+$GLOBALS['settings']['institutions_on_site'] = true;
+$closed_site                                 = WPCPM_Student_Interest_Form::render();
+$GLOBALS['settings']['institutions_on_site'] = false;
+ck( 'and once the site keeps the institutions\' record that second sentence names the Institutions check and its tab, Checks and storage; until then it is as it was',
+	array( $closed_site, WPCPM_Student_Interest_Form::render() ),
+	array(
+		'<div class="wpcpm-application" id="wpcpm-student-interest">' . $closed_said . '<p class="wpcpm-application__notice">This form is not shown yet: the countries list is empty, and every interest has to name a country. Run the Institutions check on the Institutions screen&#039;s Checks and storage tab.</p></div>',
+		$closed['no country to offer, to an Administrator'],
+	) );
+
 echo "\n--- The thank-you, and the page's other words ---\n";
 
 world();

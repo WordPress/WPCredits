@@ -33,7 +33,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * joined by name through the filter `wpcpm_program_stats_school_aliases`.
  *
  * `build()` is pure: it reads what it is handed and nothing else. No write, no email, no request. `coords()` reads
- * the shipped list, for the caller to hand over.
+ * the shipped list, for the caller to hand over. `partner_schools()` reads the schools the map draws, for the partner
+ * places feed (`WPCPM_Partner_Places_Feed`), which lists them one by one.
  *
  * **The filter** `wpcpm_program_stats` (`answer()`) is how another part of the site asks, and it gives one of three
  * answers. While the site runs on Airtable's copies, `array( 'source' => 'copies' )`, and nothing is read. On the
@@ -424,6 +425,35 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
+	 * The schools the partner map draws, read from the site: the index's rows that are confirmed and not tests. The
+	 * partner places feed lists these, so the map and the feed follow the one rule, which stays in this class.
+	 *
+	 * @return array Record ID => row, as `WPCPM_Institutions_Index::rows()` holds it.
+	 */
+	public static function partner_schools(): array {
+		$schools = WPCPM_Institutions_Index::rows();
+
+		return self::confirmed_schools(
+			self::usable(
+				array(
+					'schools'      => $schools,
+					'test_schools' => self::test_schools( $schools ),
+				)
+			)
+		);
+	}
+
+	/**
+	 * Which of some schools are tests, by the rule every count of the site follows (`WPCPM_Test_Institutions`).
+	 *
+	 * @param array $by_record Anything keyed by a school's record ID.
+	 * @return array Record ID => true.
+	 */
+	private static function test_schools( array $by_record ): array {
+		return array_fill_keys( array_keys( array_diff_key( $by_record, WPCPM_Test_Institutions::real_keys( $by_record ) ) ), true );
+	}
+
+	/**
 	 * What `build()` takes, read from the site: the live enrollments, found in one query and read with their meta
 	 * primed, and what is known of their schools.
 	 *
@@ -485,8 +515,7 @@ final class WPCPM_Program_Stats {
 
 		// A test school is one whether or not an enrollment holds it: the countries and the map count schools.
 		$schools = WPCPM_Institutions_Index::rows();
-		$every   = $schools + $held;
-		$tests   = array_fill_keys( array_keys( array_diff_key( $every, WPCPM_Test_Institutions::real_keys( $every ) ) ), true );
+		$tests   = self::test_schools( $schools + $held );
 
 		// The account that has an address, among the enrollments that count. Two accounts with one address leave open
 		// whose an enrollment without an account is, so it then stays apart, whichever is read first.

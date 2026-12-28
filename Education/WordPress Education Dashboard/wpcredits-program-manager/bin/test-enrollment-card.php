@@ -1756,6 +1756,15 @@ ck( 'a new mentor and no row for the pair, or a row that names another mentor: o
 unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
 $owed = save( $e1, array( 'mentor' => $m1 ) );
 ck( 'the pair left owed after the save: "The details are saved, and the mentor is emailed within a day."', $owed['text'], 'The details are saved, and the mentor is emailed within a day.' );
+// A mentor hears about a student once the student is enrolled, so a mentor set while the registration still waits is not
+// said to be emailed within a day.
+$wait_was = get_post_meta( $id1, WPCPM_Enrollments::META_STATE, true );
+update_post_meta( $id1, WPCPM_Enrollments::META_STATE, WPCPM_Enrollment_States::REGISTERED );
+unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
+$waiting = save( $e1, array( 'mentor' => $m2 ) );
+ck( 'a mentor set on a registration that waits for a decision: emailed once the student is enrolled', array( $waiting['text'], stored_of( $id1 )['mentor'] ), array( 'The details are saved. The mentor is emailed once the student is enrolled.', $m2 ) );
+save( $e1, array( 'mentor' => $m1 ) );
+update_post_meta( $id1, WPCPM_Enrollments::META_STATE, $wait_was );
 unset( $GLOBALS['opts'][ WPCPM_Mentor_Assigned::OWED_PREFIX . $e1 ] );
 stored_of( $id1 );
 $GLOBALS['actions'] = array();
@@ -1778,6 +1787,19 @@ ck( 'the key of an inactive mentor that is not the stored one is refused, and no
 $removed_mentor = save( $e1, array( 'mentor' => $m4 ) );
 $unknown_mentor = save( $e1, array( 'mentor' => 'mntSITE0000000999' ) );
 ck( 'a removed mentor and an unknown key are refused alike', array( $removed_mentor['text'], $unknown_mentor['text'] ), array( 'Choose a mentor from the list.', 'Choose a mentor from the list.' ) );
+// A mentor erased at their own request: the record stays active, with the name "Erased" and no address.
+$m6    = 'mntSITE0000000006';
+$m6_id = mentor( $m6, 'Erased', 'active', 26 );
+$GLOBALS['pmeta'][ $m6_id ][ WPCPM_Mentor_Records::META_EMAIL ] = array( '' );
+$m7_id = mentor( 'mntSITE0000000007', 'Erased', 'active', 27 );
+$offer = draw( $e1, 7, true );
+ck( 'an erased mentor is not offered in the mentor list; one only named so, with an address, is', array( substr_count( $offer, 'value="' . $m6 . '"' ), substr_count( $offer, 'value="mntSITE0000000007"' ) > 0 ), array( 0, true ) );
+$erased_mentor = save( $e1, array( 'mentor' => $m6 ) );
+ck( 'an erased mentor chosen on a page opened before the erasure is refused, and nothing is written', array( $erased_mentor['text'], stored_of( $id1 )['mentor'] ), array( 'Choose a mentor from the list.', $m1 ) );
+$GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::META_MENTOR ] = array( $m6 );
+ck( 'an enrollment that already has the erased mentor still shows it chosen, so saving the rest changes nothing about the mentor', 1 === preg_match( '#<option value="' . $m6 . '" selected="selected">Erased</option>#', draw( $e1, 7, true ) ), true );
+$GLOBALS['pmeta'][ $id1 ][ WPCPM_Enrollments::META_MENTOR ] = array( $m1 );
+unset( $GLOBALS['posts'][ $m6_id ], $GLOBALS['posts'][ $m7_id ], $GLOBALS['pmeta'][ $m6_id ], $GLOBALS['pmeta'][ $m7_id ] );
 $stranger = save( $e1, array( 'tutor' => 'nobody@example.edu' ) );
 $school_x = save( $e1, array( 'institution' => 'recSCH00000009999' ) );
 $track_x  = save( $e1, array( 'track' => 'No Such Track' ) );
@@ -3203,6 +3225,22 @@ ck(
 	array( 'The student is graduated. The certificate email is sent.', false, 'The student graduates on ' . WPCPM_Dates::day( $day_ahead ) . '. On that day they get the certificate email.', 'The student is graduated. The certificate email is sent, with their mentor in copy.', true )
 );
 
+// ---- a certificate email already sent before a Reopen is not sent again, and is not said to be
+$GLOBALS['mails'] = array();
+$gr_back          = press_move( $gy_key, 'reopen', array( 'why' => 'Graduated on the wrong day' ) );
+$gr_plan          = press_move( $gy_key, 'graduate', array( 'graduates_on' => $day_ahead ) );
+$gr_ahead         = kv( draw( $gy_key, 7, true ), 'Graduation date' );
+$gr_again         = press_move( $gy_key, 'graduate', array( 'graduates_on' => $today ) );
+ck(
+	'graduated, reopened, graduated again: no second certificate email, and the sentence says it went before',
+	array( $gr_back['flash']['tone'] ?? '', $gr_again['text'], count( mails_of( 'enrollment-certificate' ) ) ),
+	array( 'success', 'The student is graduated. The certificate email went out before, so it is not sent again.', 0 )
+);
+ck( 'reopened with a later day chosen: the card shows the new day, not the old graduation', array( $gr_plan['flash']['tone'] ?? '', $gr_ahead ), array( 'success', 'Graduates on ' . WPCPM_Dates::day( $day_ahead ) ) );
+list( $gp_key, $gp_id ) = handler_case( 299, array( 'mentor' => $m1, 'graduates_on' => $day_ahead ) );
+press_move( $gp_key, 'drop_out', array( 'reason' => 'Withdrew' ) );
+ck( 'a planned day is not shown once the student has left', array( state_of_card( $gp_id ), kv( draw( $gp_key, 7, true ), 'Graduation date' ) ), array( WPCPM_Enrollment_States::DROPPED_OUT, kv( draw( $e3, 7, true ), 'Graduation date' ) ) );
+
 // The warning tone of an email that has not gone.
 ck( 'an email that has not gone is told in the warning tone, for a leaving notice and for a certificate', array( $nx['flash']['tone'] ?? '', $gx['flash']['tone'] ?? '' ), array( 'warning', 'warning' ) );
 
@@ -3895,6 +3933,11 @@ class WPCPM_People_Privacy {
 		return is_string( $mark ) && '' !== $mark && get_post_meta( (int) $post_id, '_wpcpm_erasing', true ) === $mark;
 	}
 
+	/** The mail layer asks before each email; nobody here is erased whole. */
+	public static function account_erased( $user_id, $as = '' ) {
+		return false;
+	}
+
 	/** The mentors' teller asks whether a mentor record was erased: none in this suite is. */
 	public static function is_erased( array $record, $mentor = false ): bool {
 		return false;
@@ -4376,6 +4419,43 @@ enroll( 'enrSITE0000008913', 184, array( 'email' => 'role.alone@example.org', 's
 enroll( 'enrSITE0000008914', 0, array( 'email' => 'role.alone@example.org', 'mentor' => '' ) );
 $lead_role = draw( 'enrSITE0000008914', 7, true );
 ck( 'an account that is an Administrator\'s by the role alone is not taken', fold_second( $lead_role, 'Earlier enrollments' ), '0 enrollments' );
+
+// ==================================================================== An erased student: nothing is sent, and the card says so
+$erased_card = static function ( $n, array $over = array() ) use ( $m1 ) {
+	$key = 'enrSITE00000092' . $n;
+	enroll( $key, 0, array_merge( array( 'name' => 'Erased', 'email' => '', 'username' => '', 'mentor' => $m1, 'institution' => 'recSCH00000000003' ), $over ) );
+	return $key;
+};
+$gone_a = $erased_card( '01' );
+$area_a = decide_of( draw( $gone_a, 7, true ) );
+$pane_a = decide_panels( $area_a );
+ck( 'an erased student: no button sends the welcome', in_array( 'welcome', array_column( decide_buttons( $area_a ), 3 ), true ) || false !== strpos( $area_a, 'handle_welcome' ) || false !== strpos( $area_a, 'wpcpm_enrollment_welcome' ), false );
+ck(
+	'an erased student: the panels of Graduate, Drop out and Not continuing say nobody is emailed',
+	array( substr_count( $pane_a['graduate']['body'], 'Nobody is emailed.' ), substr_count( $pane_a['drop_out']['body'], 'Nobody is emailed. The note stays here and is sent to nobody.' ), substr_count( $pane_a['not_continuing']['body'], 'Nobody is emailed. The note is sent to nobody.' ) ),
+	array( 1, 1, 1 )
+);
+$GLOBALS['mails'] = array();
+$sent_a = press( 'handle_welcome', $gone_a, array() );
+$left_a = press_move( $gone_a, 'drop_out', array( 'reason' => 'Withdrew' ) );
+$gone_b = $erased_card( '02' );
+$grad_b = press_move( $gone_b, 'graduate', array( 'graduates_on' => gmdate( 'Y-m-d' ) ) );
+$gone_c = $erased_card( '03' );
+$ahead  = gmdate( 'Y-m-d', time() + 3 * DAY_IN_SECONDS );
+$plan_c = press_move( $gone_c, 'graduate', array( 'graduates_on' => $ahead ) );
+ck(
+	'an erased student: a stale page\'s welcome, a leaving and a graduation each say what happened, a later graduation day is refused, and no email goes',
+	array( $sent_a['text'], $left_a['text'], $grad_b['text'], $plan_c['text'], mails_of() ),
+	array(
+		'Nothing was sent: this student\'s personal data has been erased.',
+		'The student is recorded as dropped out. Nobody is emailed.',
+		'The student is graduated. Nobody is emailed.',
+		'Nothing was changed: the record refused the change.',
+		array(),
+	)
+);
+$back_a = decide_of( draw( $gone_a, 7, true ) );
+ck( 'an erased student: Reopen promises no welcome email', array( false !== strpos( $back_a, 'Nobody is emailed. The student' ), false !== strpos( $back_a, 'welcome email is sent' ) ), array( true, false ) );
 
 echo "\n" . ( 0 === $fail ? 'ALL OK' : $fail . ' FAILED' ) . ' (' . $total . " checks)\n";
 exit( 0 === $fail ? 0 : 1 );

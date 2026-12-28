@@ -135,6 +135,10 @@ class WPCPM_Students_Dashboard {
 class WPCPM_Student_Report_Form {
 	public static function init() {}
 }
+class WPCPM_Report_Pictures {
+	public static $booted = 0;
+	public static function init() { ++self::$booted; }
+}
 class WPCPM_Student_Feedback {
 	public static function init() {}
 }
@@ -2683,6 +2687,7 @@ foreach ( isset( $GLOBALS['hooks']['admin_menu'] ) ? $GLOBALS['hooks']['admin_me
 	$on_menu[] = array( is_array( $added[0] ) ? ( is_object( $added[0][0] ) ? get_class( $added[0][0] ) : $added[0][0] ) . '::' . $added[0][1] : 'another callback', $added[1] );
 }
 
+ck( 'at boot, the module hooks the handler that hands a report\'s private screenshot over, or none would ever open', WPCPM_Report_Pictures::$booted > 0, true );
 ck( 'at boot, the module hooks its screen to the menu, after the menu is built', $on_menu, array( array( 'WPCPM_Students::hook_screen', 11 ) ) );
 ck( 'which WPCPM_Admin builds at the default priority, 10',
 	has( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-admin.php' ), "add_action( 'admin_menu', array( \$this, 'register_menu' ) );" ),
@@ -3774,9 +3779,53 @@ echo "\n=== The site keeps the record (People R2) ===\n";
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
 
+// The list view the Accounts tab reads once the site keeps the record, stood in as one stored option, and each read
+// counted, for the section on the accounts a student list is read from. Here and not there, since a press on the Sync
+// tab now comes back to the Accounts tab in site mode, which the checks below draw.
+if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
+	class WPCPM_People_Views {
+		public static function list_view() {
+			$GLOBALS['site_reads'][] = 'list_view';
+			$stored                  = get_option( 'wpcpm_people_list', false );
+			return is_array( $stored ) ? $stored : array( 'built' => 0, 'enrollments' => array(), 'mentors' => array() );
+		}
+		// The keys the views write on an account: none, the roster the search reads then holds no program row.
+		public static function account_keys_for( $user_id ) { return array(); }
+	}
+}
+
+/**
+ * The Sync tab as the module's own method draws it, with no screen around it: once the site keeps the record no address
+ * opens the tab (the checks under "The Sync tab is out of sight" hold that), and the module keeps what the tab would
+ * say, which the checks here still hold.
+ *
+ * @return string The markup.
+ */
+function sync_tab_itself() {
+	request( screen( array( 'tab' => 'sync' ) ) );
+
+	return html_of(
+		run(
+			function () {
+				$method = reach( 'render_tab_sync' );
+				ob_start();
+
+				try {
+					$method->invoke( new WPCPM_Students() );
+				} finally {
+					$html = (string) ob_get_clean();
+				}
+
+				return $html;
+			}
+		)
+	);
+}
+
 /**
  * The Students screen's Sync tab for a fresh Administrator, the setting as `$on` says, the switch's seventh step stamped
- * at Monday 28 December 2026, 02:05 UTC, and a run's state and a last error when given.
+ * at Monday 28 December 2026, 02:05 UTC, and a run's state and a last error when given. With the setting off it is the
+ * screen at the tab's address; with it on, the tab as its own method draws it (`sync_tab_itself()`).
  *
  * @param int    $uid   The Administrator.
  * @param bool   $on    Whether the site keeps the record.
@@ -3798,7 +3847,7 @@ function site_sync_tab( $uid, $on, array $state = array(), $error = '' ) {
 		update_option( WPCPM_Students_Sync::OPT_ERROR, $error );
 	}
 
-	$html                   = html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
+	$html                   = $on ? sync_tab_itself() : html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) );
 	WPCPM_Settings::$values = array();
 
 	return $html;
@@ -3813,7 +3862,7 @@ $site_notice      = '<div class="notice notice-info is-dismissible"><p>' . esc_h
 $site_stop        = WPCPM_Sync_Guard::sentence( 'students', 0, 140 );
 $site_tab         = site_sync_tab( 992, true );
 $site_stopped_tab = site_sync_tab( 993, true, $freeze_stopped, $site_stop );
-ck( 'in site mode the Sync tab\'s card says the site\'s line in a paragraph where Sync students now was, and posts nothing',
+ck( 'in site mode the Sync tab, which the module still draws though no address opens it, says the site\'s line in a paragraph where Sync students now was, and posts nothing',
 	array( has( $site_tab, '<p>' . esc_html( $site_line ) . '</p>' ), isset( forms_by_action( $site_tab )[ WPCPM_Students::ACTION_SYNC ] ), has( $site_tab, 'Sync students now' ), has( $site_tab, '<h2>Students sync</h2>' ), has( $site_tab, 'There is nothing to run here. To change a student&#039;s details, open the student on the Students view of the Administrator Dashboard.' ), has( $site_tab, 'Airtable' ) ),
 	array( true, false, false, true, true, false ) );
 ck( 'in site mode a run the count check stopped draws no Run anyway and not the stop\'s sentence that asks for it, and the card says the site\'s line',
@@ -3835,7 +3884,8 @@ ck( 'and once the site keeps the record it says an account comes with the enroll
 
 /**
  * One tab of the Students screen with the last run's error and report stored and Airtable not connected, the setting as
- * `$on` says.
+ * `$on` says: the screen at the tab's address, or, for the Sync tab once the site keeps the record, the tab as its own
+ * method draws it (`sync_tab_itself()`).
  *
  * @param int    $uid The Administrator.
  * @param bool   $on  Whether the site keeps the record.
@@ -3850,7 +3900,7 @@ function site_words_tab( $uid, $on, $tab ) {
 	update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
 	update_option( WPCPM_Students_Sync::OPT_ERROR, 'Airtable answered 401.' );
 	update_option( WPCPM_Students_Sync::OPT_REPORT, array( 'stats' => array( 'students_seen' => 3 ), 'notices' => array( 'Skipped a row of Airtable.' ) ) );
-	$html                      = html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
+	$html                      = $on && 'sync' === $tab ? sync_tab_itself() : html_of( page_for( screen( array( 'tab' => $tab ) ) ) );
 	$html                     .= '<p>' . ( new WPCPM_Students() )->description() . '</p>';
 	WPCPM_Settings::$connected = true;
 	WPCPM_Settings::$values    = array();
@@ -3928,26 +3978,112 @@ function site_press( $uid, $method, $action, array $state = array(), $on_after =
 	return array( $landing, notices_in( $page ), $after, $page );
 }
 
+// The Sync tab is out of sight then, so a press that names it comes back to the screen's own address, and the tab the
+// screen opens on says why the press did nothing.
 $site_pressed = site_press( 995, 'handle_sync', WPCPM_Students::ACTION_SYNC );
-ck( 'in site mode a hand-made post to Sync students now lands on the Sync tab with the site\'s line, and no run was started',
-	array( $site_pressed[0], $site_pressed[1], $site_pressed[2], WPCPM_Students_Sync::is_running() ),
-	array( $to_sync, $site_notice, false, false ) );
+ck( 'in site mode a hand-made post to Sync students now lands on the screen\'s own address, on Accounts, with the site\'s line, and no run was started',
+	array( $site_pressed[0], shown_tab( $site_pressed[3] ), $site_pressed[1], $site_pressed[2], WPCPM_Students_Sync::is_running() ),
+	array( $to_screen, 'Accounts', $site_notice, false, false ) );
 $site_pressed = site_press( 996, 'handle_accept', WPCPM_Students::ACTION_ACCEPT, $freeze_stopped );
-ck( 'in site mode a hand-made post to Run anyway on a stopped run lands on the Sync tab with the site\'s line, and the run keeps its guard',
-	array( $site_pressed[0], $site_pressed[1], $site_pressed[2] ),
-	array( $to_sync, $site_notice, $freeze_stopped ) );
+ck( 'in site mode a hand-made post to Run anyway on a stopped run lands there too with the site\'s line, and the run keeps its guard',
+	array( $site_pressed[0], shown_tab( $site_pressed[3] ), $site_pressed[1], $site_pressed[2] ),
+	array( $to_screen, 'Accounts', $site_notice, $freeze_stopped ) );
 $site_pressed = site_press( 997, 'handle_sync', WPCPM_Students::ACTION_SYNC, array(), true, true );
 ck( 'frozen and in site mode at once, a post to Sync students now lands on the site\'s line, not the freeze\'s',
 	array( $site_pressed[1], has( $site_pressed[3], 'frozen for the move' ) ),
 	array( $site_notice, false ) );
 // The record gone back to Airtable between the press and the drawing of the page it lands on: no notice is drawn,
-// rather than one whose time no longer holds, and Sync students now is drawn again.
+// rather than one whose time no longer holds, and the bar lists the Sync tab again.
 $site_pressed = site_press( 998, 'handle_sync', WPCPM_Students::ACTION_SYNC, array(), false );
-ck( 'a press refused in site mode, the setting off again before the page is drawn: the Sync tab draws no notice, and none empty',
-	array( $site_pressed[1], has( $site_pressed[3], '<p></p>' ), isset( forms_by_action( $site_pressed[3] )[ WPCPM_Students::ACTION_SYNC ] ) ),
-	array( '', false, true ) );
+ck( 'a press refused in site mode, the setting off again before the page is drawn: the tab it lands on draws no notice, and none empty, and Sync is back in the bar',
+	array( $site_pressed[0], $site_pressed[1], has( $site_pressed[3], '<p></p>' ), array_column( (array) bar_of( $site_pressed[3] )[1], 1 ) ),
+	array( $to_screen, '', false, array( 'Accounts', 'Registrations', 'Interests', 'Sync' ) ) );
 delete_option( WPCPM_Students_Sync::OPT_STATE );
 delete_option( WPCPM_Students_Sync::OPT_ERROR );
+
+echo "\n=== The Sync tab is out of sight once the site keeps the record ===\n";
+
+// The tab has nothing to run and nothing to say then, so the bar does not list it, its address shows the tab the
+// screen opens on, and nothing the screen draws leads to it. With the setting off the screen is as it always was.
+$sight_tabs  = array( 'accounts' => 'Accounts', 'registrations' => 'Registrations', 'interests' => 'Interests', 'sync' => 'Sync' );
+$sight_bars  = array();
+$sight_shown = array();
+$sight_leads = array();
+$sight_named = array();
+$sight_urls  = array();
+$sight_asked = array(
+	'from the menu' => array( 'page' => 'wpcpm-students' ),
+	'accounts'      => screen(),
+	'registrations' => screen( array( 'tab' => 'registrations' ) ),
+	'interests'     => screen( array( 'tab' => 'interests' ) ),
+	'sync'          => screen( array( 'tab' => 'sync' ) ),
+);
+
+foreach ( array( 'off' => false, 'on' => true ) as $sight_state => $sight_on ) {
+	foreach ( $sight_asked as $sight_case => $sight_query ) {
+		three_students();
+		manager( 1300 + count( $sight_bars, COUNT_RECURSIVE ) );
+		update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+		WPCPM_Settings::$values = array( 'people_on_site' => $sight_on );
+		$sight_html             = html_of( page_for( $sight_query ) );
+		$sight_url              = reach( 'tab_url' )->invoke( new WPCPM_Students(), 'sync' );
+		WPCPM_Settings::$values = array();
+
+		$sight_bar                                  = bar_of( $sight_html );
+		$sight_bars[ $sight_state ][ $sight_case ]  = null === $sight_bar ? null : array_column( $sight_bar[1], 1 );
+		$sight_shown[ $sight_state ][ $sight_case ] = shown_tab( $sight_html );
+		$sight_leads[ $sight_state ][ $sight_case ] = array( null !== $sight_bar && in_array( $home . '&tab=sync', array_column( $sight_bar[1], 0 ), true ), has( $sight_html, 'name="wpcpm_tab" value="sync"' ), has( $sight_html, 'Students sync</h2>' ) || has( $sight_html, 'Airtable sync</h2>' ) );
+		$sight_urls[ $sight_state ]                 = $sight_url;
+
+		// The tab's address anywhere in a page drawn at another address: in the bar's link alone before, nowhere after.
+		if ( 'sync' !== $sight_case ) {
+			$sight_named[ $sight_state ][ $sight_case ] = substr_count( $sight_html, 'tab=sync' );
+		}
+	}
+}
+
+// Drawn at the Sync tab's own address, the list's sort links and its forms' way back carry that address, since core
+// builds them from the address the screen was opened at: the page is the one an address naming a tab the screen does
+// not have draws, byte for byte, with that tab's name in the same places. The list table numbers its select-all box
+// from a counter that runs for the whole run, so that number alone is blanked on both sides.
+three_students();
+manager( 1390 );
+update_option( WPCPM_People_Switch::OPT_STEPS, array( 7 => array( 'at' => 1798423500, 'by' => 3, 'facts' => array() ) ) );
+WPCPM_Settings::$values = array( 'people_on_site' => true );
+$sight_at_sync          = (string) preg_replace( '/cb-select-all-\d+/', 'cb-select-all-N', html_of( page_for( screen( array( 'tab' => 'sync' ) ) ) ) );
+$sight_at_none          = (string) preg_replace( '/cb-select-all-\d+/', 'cb-select-all-N', html_of( page_for( screen( array( 'tab' => 'nope' ) ) ) ) );
+WPCPM_Settings::$values = array();
+
+ck( 'the bar lists Sync until the site keeps the record, and then lists the other three tabs alone, whichever tab is asked for',
+	$sight_bars,
+	array(
+		'off' => array_fill_keys( array_keys( $sight_asked ), array_values( $sight_tabs ) ),
+		'on'  => array_fill_keys( array_keys( $sight_asked ), array( 'Accounts', 'Registrations', 'Interests' ) ),
+	) );
+ck( 'the address that names the Sync tab shows it until the site keeps the record, and Accounts, the screen\'s first tab, then; every other address shows what it showed',
+	$sight_shown,
+	array(
+		'off' => array( 'from the menu' => 'Accounts', 'accounts' => 'Accounts', 'registrations' => 'Registrations', 'interests' => 'Interests', 'sync' => 'Sync' ),
+		'on'  => array( 'from the menu' => 'Accounts', 'accounts' => 'Accounts', 'registrations' => 'Registrations', 'interests' => 'Interests', 'sync' => 'Accounts' ),
+	) );
+ck( 'once the site keeps the record nothing a tab draws leads to the Sync tab: the bar has no link to it, no form names it, no sync card is drawn; before, the bar links it from every tab and the tab itself draws its form and its card',
+	$sight_leads,
+	array(
+		'off' => array_fill_keys( array( 'from the menu', 'accounts', 'registrations', 'interests' ), array( true, false, false ) ) + array( 'sync' => array( true, true, true ) ),
+		'on'  => array_fill_keys( array_keys( $sight_asked ), array( false, false, false ) ),
+	) );
+ck( 'and a page drawn at another address names the Sync tab\'s address once before, in the bar, and nowhere after',
+	$sight_named,
+	array(
+		'off' => array_fill_keys( array( 'from the menu', 'accounts', 'registrations', 'interests' ), 1 ),
+		'on'  => array_fill_keys( array( 'from the menu', 'accounts', 'registrations', 'interests' ), 0 ),
+	) );
+ck( 'at the Sync tab\'s own address in site mode the page is the one a tab the screen does not have draws, byte for byte, the name in the address apart: the Accounts tab, its list among it',
+	array( $sight_at_sync === str_replace( 'tab=nope', 'tab=sync', $sight_at_none ), has( $sight_at_none, 'tab=nope' ), has( $sight_at_sync, '<h2>Student accounts <span class="wpcpm-count">' ) ),
+	array( true, true, true ) );
+ck( 'and the way back to the Sync tab is the screen\'s own address then, as it is for any tab the screen does not have',
+	$sight_urls,
+	array( 'off' => $home . '&tab=sync', 'on' => $home ) );
 delete_option( WPCPM_People_Switch::OPT_STEPS );
 
 echo "\n=== The site keeps the record: the accounts a student list is read from ===\n";
@@ -3955,19 +4091,8 @@ echo "\n=== The site keeps the record: the accounts a student list is read from 
 // What this section changes, put back at its end.
 $kept_site = array( $GLOBALS['users'], $GLOBALS['umeta'], $GLOBALS['opts'], $GLOBALS['reads'], $GLOBALS['queries'], WPCPM_Settings::$values );
 
-// The reader's other doors, stood in only when the real classes are not loaded: the list view as one stored option, and
-// the enrollments of a key. Each read is counted.
-if ( ! class_exists( 'WPCPM_People_Views', false ) ) {
-	class WPCPM_People_Views {
-		public static function list_view() {
-			$GLOBALS['site_reads'][] = 'list_view';
-			$stored                  = get_option( 'wpcpm_people_list', false );
-			return is_array( $stored ) ? $stored : array( 'built' => 0, 'enrollments' => array(), 'mentors' => array() );
-		}
-		// The keys the views write on an account: none, the roster the search reads then holds no program row.
-		public static function account_keys_for( $user_id ) { return array(); }
-	}
-}
+// The reader's other doors, stood in only when the real classes are not loaded: the list view as one stored option,
+// above, where the Accounts tab is first drawn in site mode, and the enrollments of a key. Each read is counted.
 if ( ! class_exists( 'WPCPM_Enrollments', false ) ) {
 	class WPCPM_Enrollments {
 		public static function find_by_key( $key ) {

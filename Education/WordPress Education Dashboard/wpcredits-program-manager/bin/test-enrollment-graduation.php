@@ -1238,7 +1238,7 @@ function grad( $key, $day, array $args = array() ) {
 
 /** `daily()`, or a word saying it is not there. */
 function run_day( $now = 0 ) {
-	$keys = array( 'graduated', 'failed', 'dropped', 'sends', 'accounts', 'roles', 'codes', 'retained', 'views' );
+	$keys = array( 'graduated', 'failed', 'dropped', 'sends', 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' );
 	if ( ! method_exists( 'WPCPM_Student_Graduation', 'daily' ) ) {
 		return array_fill_keys( $keys, 'no daily()' );
 	}
@@ -1425,7 +1425,7 @@ foreach ( array_keys( $GLOBALS['umeta'] ) as $id ) {
 }
 
 /** The keys of a daily answer, in order. */
-define( 'DAILY_KEYS', array( 'graduated', 'failed', 'dropped', 'sends', 'accounts', 'roles', 'codes', 'retained', 'views' ) );
+define( 'DAILY_KEYS', array( 'graduated', 'failed', 'dropped', 'sends', 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' ) );
 
 enroll( 100, 'enrSITE0000000011', 'enrolled' );
 enroll( 101, 'enrSITE0000000012', 'pending' );
@@ -1750,6 +1750,17 @@ if ( ! class_exists( 'WPCPM_People_Privacy' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WPCPM_Report_Pictures' ) ) {
+	final class WPCPM_Report_Pictures {
+		public static $now = null;
+		public static function sweep( $now ) {
+			self::$now          = $now;
+			$GLOBALS['steps'][] = array( 'pictures', batch_depth() );
+			return 3;
+		}
+	}
+}
+
 $GLOBALS['on_action'] = static function ( $tag, $args ) {
 	if ( 'wpcpm_enrollment_moved' === $tag ) {
 		$GLOBALS['steps'][] = array( 'graduated' === $args[2] ? 'graduated' : 'sends', batch_depth() );
@@ -1769,7 +1780,7 @@ unset( $GLOBALS['cron']['wpcpm_enrollments_rebuild'] );
 $GLOBALS['wpdb']->statements = array();
 $GLOBALS['steps']             = array();
 $steps_day                    = run_day( time() );
-ck( 'the steps in order: the day\'s graduation, the kept send, an account for each Enrolled enrollment no account holds, the roles, the codes, the retention, each inside one batch', $GLOBALS['steps'], array(
+ck( 'the steps in order: the day\'s graduation, the kept send, an account for each Enrolled enrollment no account holds, the roles, the codes, the retention, the screenshots, each inside one batch', $GLOBALS['steps'], array(
 	array( 'graduated', 1 ),
 	array( 'sends', 1 ),
 	array( 'accounts', 1 ),
@@ -1778,6 +1789,7 @@ ck( 'the steps in order: the day\'s graduation, the kept send, an account for ea
 	array( 'roles', 1 ),
 	array( 'codes', 1 ),
 	array( 'retained', 1 ),
+	array( 'pictures', 1 ),
 ) );
 ck( 'then the whole rebuild booked, not run, and outside the batch', array( $steps_day['views'], isset( $GLOBALS['cron']['wpcpm_enrollments_rebuild'] ), whole_rebuilds(), batch_depth() ), array( 'booked', true, 0, 0 ) );
 ck( 'the answer: one graduated, the send set, three asked and two given an account (an address it cannot serve is no failure), heal\'s, the codes\', the retention\'s', array(
@@ -1792,6 +1804,7 @@ ck( 'the answer: one graduated, the send set, three asked and two given an accou
 ), array( 1, array(), array(), array( 'set' => 1 ), array( 'asked' => 3, 'given' => 2 ), array( 'students' => 1, 'mentors' => 0, 'busy' => 0 ), array( 'dropped' => 2, 'differs' => 1, 'left' => 0 ), array( 'access_cleared' => 1, 'spam_deleted' => 0 ) ) );
 ck( 'the accounts were asked for the three Enrolled enrollments held by an address, in order, never one Waiting for a decision', WPCPM_People_Accounts::$asked, array( 'enrSITE0000000031', 'enrSITE0000000032', 'enrSITE0000000033' ) );
 ck( 'the retention is given the run\'s time', is_int( WPCPM_People_Privacy::$now ) && WPCPM_People_Privacy::$now > 1000000000, true );
+ck( 'the screenshots nothing names are cleaned up after it, at the run\'s time, and the answer says how many went', array( $steps_day['pictures'], WPCPM_Report_Pictures::$now === WPCPM_People_Privacy::$now ), array( 3, true ) );
 ck( 'the kept send was moved and its stamp is gone', array( state_of( 'enrSITE0000000022' ), sent_stamp( 105 ) ), array( 'pending', '' ) );
 
 echo "\n=== A step that fails does not stop the ones after it ===\n";
@@ -1803,7 +1816,7 @@ $GLOBALS['steps']                   = array();
 $failing_day                        = run_day( time() );
 WPCPM_People_Accounts::$heal_throws = false;
 WPCPM_Certificate_Codes::$throws    = false;
-ck( 'heal() throws, and so does the codes\' step: each key holds the fault\'s code, and the steps after each ran, the rebuild booked', array( $failing_day['roles'], $failing_day['codes'], $failing_day['views'], array_column( $GLOBALS['steps'], 0 ) ), array( 'wpcpm_daily_fault', 'wpcpm_daily_fault', 'booked', array( 'accounts', 'accounts', 'accounts', 'roles', 'codes', 'retained' ) ) );
+ck( 'heal() throws, and so does the codes\' step: each key holds the fault\'s code, and the steps after each ran, the rebuild booked', array( $failing_day['roles'], $failing_day['codes'], $failing_day['views'], array_column( $GLOBALS['steps'], 0 ) ), array( 'wpcpm_daily_fault', 'wpcpm_daily_fault', 'booked', array( 'accounts', 'accounts', 'accounts', 'roles', 'codes', 'retained', 'pictures' ) ) );
 
 // One account's follow() throws: the two after it are still asked and given.
 WPCPM_People_Accounts::$asked     = array();
@@ -1833,7 +1846,7 @@ $GLOBALS['fail_due'] = true;
 $GLOBALS['steps']    = array();
 $query_night         = run_day( time() );
 $GLOBALS['fail_due'] = false;
-ck( 'the day\'s query throws: graduated holds the code, and the kept sends, the accounts, the roles, the codes and the retention still run', array( $query_night['graduated'], array_values( array_unique( array_column( $GLOBALS['steps'], 0 ) ) ), $query_night['views'] ), array( 'wpcpm_daily_fault', array( 'accounts', 'roles', 'codes', 'retained' ), 'booked' ) );
+ck( 'the day\'s query throws: graduated holds the code, and the kept sends, the accounts, the roles, the codes and the retention still run', array( $query_night['graduated'], array_values( array_unique( array_column( $GLOBALS['steps'], 0 ) ) ), $query_night['views'] ), array( 'wpcpm_daily_fault', array( 'accounts', 'roles', 'codes', 'retained', 'pictures' ), 'booked' ) );
 
 echo "\n=== A freeze or the setting turned off during the run stops it there ===\n";
 
@@ -1877,10 +1890,10 @@ ck( 'frozen after the second graduation: two graduated, the third left Enrolled 
 	$frozen_graduations['graduated'],
 	$frozen_graduations['failed'],
 	array( state_of( 'enrSITE0000000041' ), state_of( 'enrSITE0000000042' ), state_of( 'enrSITE0000000043' ), state_of( 'enrSITE0000000044' ) ),
-	passed_over( $frozen_graduations, array( 'sends', 'accounts', 'roles', 'codes', 'retained', 'views' ) ),
+	passed_over( $frozen_graduations, array( 'sends', 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' ) ),
 	$frozen_steps,
 	isset( $GLOBALS['cron']['wpcpm_enrollments_rebuild'] ),
-), array( 2, array(), array( 'graduated', 'graduated', 'enrolled', 'enrolled' ), array_fill_keys( array( 'sends', 'accounts', 'roles', 'codes', 'retained', 'views' ), 'wpcpm_people_frozen' ), array(), false ) );
+), array( 2, array(), array( 'graduated', 'graduated', 'enrolled', 'enrolled' ), array_fill_keys( array( 'sends', 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' ), 'wpcpm_people_frozen' ), array(), false ) );
 close_all( array( 'enrSITE0000000043' ) );
 
 // The setting turned off at the first graduation: the second is not graduated, and the rest is passed over.
@@ -1916,9 +1929,9 @@ set_frozen( false );
 ck( 'frozen after the second kept send: two set, the third kept, and the accounts and the rest passed over', array(
 	$frozen_sends['sends'],
 	array( state_of( 'enrSITE0000000044' ), state_of( 'enrSITE0000000107' ), state_of( 'enrSITE0000000108' ), is_int( sent_stamp( 108 ) ) ),
-	passed_over( $frozen_sends, array( 'accounts', 'roles', 'codes', 'retained', 'views' ) ),
+	passed_over( $frozen_sends, array( 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' ) ),
 	WPCPM_People_Accounts::$asked,
-), array( array( 'set' => 2 ), array( 'pending', 'pending', 'enrolled', true ), array_fill_keys( array( 'accounts', 'roles', 'codes', 'retained', 'views' ), 'wpcpm_people_frozen' ), array() ) );
+), array( array( 'set' => 2 ), array( 'pending', 'pending', 'enrolled', true ), array_fill_keys( array( 'accounts', 'roles', 'codes', 'retained', 'pictures', 'views' ), 'wpcpm_people_frozen' ), array() ) );
 delete_user_meta( 108, SENT_KEY );
 $GLOBALS['on_action'] = null;
 
@@ -1935,9 +1948,9 @@ set_frozen( false );
 ck( 'frozen after the second account: two asked, two given, the third not asked, and the roles and the rest passed over', array(
 	$frozen_accounts['accounts'],
 	WPCPM_People_Accounts::$asked,
-	passed_over( $frozen_accounts, array( 'roles', 'codes', 'retained', 'views' ) ),
+	passed_over( $frozen_accounts, array( 'roles', 'codes', 'retained', 'pictures', 'views' ) ),
 	array_column( $GLOBALS['steps'], 0 ),
-), array( array( 'asked' => 2, 'given' => 2 ), array( 'enrSITE0000000051', 'enrSITE0000000052' ), array_fill_keys( array( 'roles', 'codes', 'retained', 'views' ), 'wpcpm_people_frozen' ), array( 'accounts', 'accounts' ) ) );
+), array( array( 'asked' => 2, 'given' => 2 ), array( 'enrSITE0000000051', 'enrSITE0000000052' ), array_fill_keys( array( 'roles', 'codes', 'retained', 'pictures', 'views' ), 'wpcpm_people_frozen' ), array( 'accounts', 'accounts' ) ) );
 close_all( array( 'enrSITE0000000051', 'enrSITE0000000052', 'enrSITE0000000053' ) );
 
 // Between two steps: the freeze begins while the roles are put right.
@@ -1948,9 +1961,9 @@ WPCPM_People_Accounts::$heal_freezes = false;
 set_frozen( false );
 ck( 'frozen while the roles are put right: the roles answered, and the codes, the retention and the booking passed over', array(
 	$frozen_roles['roles'],
-	passed_over( $frozen_roles, array( 'codes', 'retained', 'views' ) ),
+	passed_over( $frozen_roles, array( 'codes', 'retained', 'pictures', 'views' ) ),
 	array_column( $GLOBALS['steps'], 0 ),
-), array( array( 'students' => 1, 'mentors' => 0, 'busy' => 0 ), array_fill_keys( array( 'codes', 'retained', 'views' ), 'wpcpm_people_frozen' ), array( 'roles' ) ) );
+), array( array( 'students' => 1, 'mentors' => 0, 'busy' => 0 ), array_fill_keys( array( 'codes', 'retained', 'pictures', 'views' ), 'wpcpm_people_frozen' ), array( 'roles' ) ) );
 
 echo "\n=== The whole rebuild, an event of its own ===\n";
 
@@ -2031,6 +2044,7 @@ $zeros = array(
 	'roles'     => null,
 	'codes'     => null,
 	'retained'  => array(),
+	'pictures'  => null,
 	'views'     => null,
 );
 $before = record_print();

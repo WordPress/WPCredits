@@ -591,9 +591,9 @@ ck( 'no word on the tab says module, and no em or en dash', array( preg_match_al
 $welcome_editor = screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'templates', 'edit' => 'enrollment-welcome-track-b' ) );
 preg_match_all( '#<tr><td><code>\{([a-z_]+)\}</code>( <span class="wpcpm-emails__required">Required</span>)?</td><td>([^<]*)</td><td>([^<]*)</td></tr>#', $welcome_editor, $welcome_rows, PREG_SET_ORDER );
 ck(
-	'a track\'s welcome opens in the editor every email has, named for its track, its boxes holding the shipped text, and its seven placeholders listed in their order, the four it needs marked required',
+	'a track\'s welcome opens in the editor every email has, named for its track, its boxes holding the shipped text, and its seven placeholders listed in their order, the three it needs marked required',
 	array( false !== strpos( $welcome_editor, '<h2>Track welcome: Pădure Înaltă, to the student</h2>' ), box( $welcome_editor, 'wpcpm-email-subject' ), box( $welcome_editor, 'wpcpm-email-body' ) === WPCPM_Mail_Templates::get( 'enrollment-welcome-track-b' )['body'], array_map( function ( $row ) { return array( $row[1], '' !== $row[2] ); }, $welcome_rows ) ),
-	array( true, 'Welcome to {track_name} - WordPress Credits Program', true, array( array( 'first_name', true ), array( 'track_name', true ), array( 'course_link', true ), array( 'report_card_link', true ), array( 'mentor_name', false ), array( 'mentor_email', false ), array( 'private_links', false ) ) )
+	array( true, 'Welcome to {track_name} - WordPress Credits Program', true, array( array( 'first_name', false ), array( 'track_name', true ), array( 'course_link', true ), array( 'report_card_link', true ), array( 'mentor_name', false ), array( 'mentor_email', false ), array( 'private_links', false ) ) )
 );
 ck( 'an Edit link naming an email the registry does not hold opens the list', false !== strpos( screen( array( 'page' => 'wpcpm-tool-emails', 'tab' => 'templates', 'edit' => 'call-booked' ) ), '<h2 id="wpcpm-emails-area-invitations">Invitations</h2>' ), true );
 

@@ -2124,6 +2124,25 @@ ck( 'and the scan is the extraction\'s, not a second copy', preg_match( '/functi
 ck( 'no pending mark, no retry and no mention of Airtable exists in the class', preg_match( '/airtable/i', $source ), 0 );
 ck( 'no Airtable class exists', class_exists( 'WPCPM_Airtable' ), false );
 
+// Beside an accepted agreement, the newer document: `returned_id` names one sent back, `pending_id` one waiting.
+$nw = 'recSPN00000000072';
+seed_index( $nw, 'Newer Sponsor' );
+$nw_ids  = array();
+$nw_said = array();
+$nw_day  = 1;
+foreach ( array( 'returned before' => 'returned', 'accepted' => 'accepted', 'sent back' => 'returned', 'sent again' => 'submitted' ) as $nw_name => $nw_state ) {
+	$nw_ids[ $nw_name ] = sa_document( $nw, $nw_state, WPCPM_Sponsor_Agreement::KIND_OWN );
+	$GLOBALS['posts'][ $nw_ids[ $nw_name ] ]->post_date = '2026-11-0' . $nw_day++ . ' 09:00:00';
+	$nw_sum = WPCPM_Sponsor_Agreement::summary( $nw );
+	$nw_said[ $nw_name ] = array( $nw_sum['state'], $nw_sum['returned_id'], $nw_sum['pending_id'] );
+}
+ck( 'a document sent back counts as the newer one only after the accepted one, and no longer once another waits', $nw_said, array(
+	'returned before' => array( 'returned', $nw_ids['returned before'], 0 ),
+	'accepted'        => array( 'accepted', 0, 0 ),
+	'sent back'       => array( 'accepted', $nw_ids['sent back'], 0 ),
+	'sent again'      => array( 'accepted', 0, $nw_ids['sent again'] ),
+) );
+
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.
 ck( 'the inventory: the old classes printed inside the parts are exactly the ones named in bin/stubs/parts-inventory.php', parts_inventory_found(), parts_inventory_pinned( 'sponsor-agreement' ) );

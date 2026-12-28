@@ -3930,5 +3930,15 @@ ck( 'F4: links with mail-failed says one check held it', $held_lines['Links Fail
 ck( 'F4: links with mail-ceiling says one check held it', $held_lines['Links Ceiling Example'] ?? null, '1 check held it; open the application to read it.' );
 ck( 'F4: a held row with only mail-failed, or only mail-ceiling, gets the sentence for no check recorded', array( $held_lines['Failed Only Example'] ?? null, $held_lines['Ceiling Only Example'] ?? null ), array( 'Held with no check recorded against it. Open it and decide it on what is on it.', 'Held with no check recorded against it. Open it and decide it on what is on it.' ) );
 
+echo "\n-- a rejection nobody could be told of ------------------------------------\n";
+
+reset_world();
+as_manager();
+$unsent_id             = seed_application();
+$GLOBALS['mail_fails'] = true;
+$unsent                = decide( 'handle_reject', $unsent_id, array( 'wpcpm_reason' => 'Their product is not GPL.' ) );
+$GLOBALS['mail_fails'] = false;
+ck( 'a rejection whose email the mail host refused rejects all the same, and says that nobody was told', array( flashed( $unsent ), get_post_meta( $unsent_id, WPCPM_Sponsor_Application::META_STATE, true ), WPCPM_Sponsor_Application::manager_messages()['sapp-reject-quiet'] ?? null ), array( 'sapp-reject-quiet', 'rejected', array( 'warning', 'The application is rejected. No acknowledgement could be sent: the application has no usable address, or the mail host refused the message.' ) ) );
+
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );
