@@ -190,6 +190,22 @@ ck( 'accounts( 30 ) leaves out what is older and counts only the window', WPCPM_
 $tool_only = WPCPM_Tutor_Store::add( 12, 'recD', 'tool', 'x', array(), 'find_steps' );
 ck( 'an account with only a tool row has no turns', array_values( array_filter( WPCPM_Tutor_Store::accounts(), function ( $e ) { return 12 === $e['user_id']; } ) )[0]['turns'], 0 );
 
+// An Administrator's own conversation is stored under their account with no student record. It is nobody's
+// transcript: no record reads it, and the Administrators' list of accounts does not carry it.
+$admin_a = WPCPM_Tutor_Store::add( 30, '', 'student', 'An Administrator asks' );
+$admin_b = WPCPM_Tutor_Store::add( 30, '', 'mentor_ai', 'The AI Mentor answers' );
+ck( 'rows with no record are kept under the account', array_column( WPCPM_Tutor_Store::recent( 30, 10 ), 'body' ), array( 'An Administrator asks', 'The AI Mentor answers' ) );
+ck( 'and since() and count_since() read them for that account', array( count( WPCPM_Tutor_Store::since( 30 ) ), WPCPM_Tutor_Store::count_since( 30 ) ), array( 2, 1 ) );
+ck( 'by_record() of an empty record is empty, never every row kept with none', WPCPM_Tutor_Store::by_record( '' ), array() );
+ck( 'a student\'s record never holds them', array_values( array_unique( array_column( WPCPM_Tutor_Store::by_record( 'recA' ), 'user_id' ) ) ), array( 7 ) );
+ck( 'accounts() leaves an account with no record out, and the others stay as they were', array_column( WPCPM_Tutor_Store::accounts(), 'user_id' ), array( 12, 9, 8, 7 ) );
+WPCPM_Tutor_Store::add( 31, 'recE', 'student', 'Asked as a student' );
+WPCPM_Tutor_Store::add( 31, '', 'student', 'The same account, once with no record' );
+$both = array_values( array_filter( WPCPM_Tutor_Store::accounts(), function ( $e ) { return 31 === $e['user_id']; } ) )[0];
+ck( 'an account with rows of both kinds keeps its record and counts only the rows that have one', array( $both['student_record'], $both['turns'] ), array( 'recE', 1 ) );
+WPCPM_Tutor_Store::delete_rows( 31 );
+ck( 'and the privacy tools still reach the Administrator\'s rows by account', WPCPM_Tutor_Store::delete_rows( 30 ), 2 );
+
 echo "\n=== The text is kept as written ===\n";
 
 fresh_table();

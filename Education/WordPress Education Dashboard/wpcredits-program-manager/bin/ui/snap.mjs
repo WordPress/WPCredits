@@ -3,7 +3,7 @@
 // (scale 1) and 390 wide (scale 2), and 768 for release 2's wp-admin tabs when --sizes asks for it; nothing
 // drawn over the page. On the local copy only, prepared by bin/ui/copy.sh prepare.
 //
-//   node bin/ui/snap.mjs --out <folder> [--only <comma list>] [--skip-seed] [--sizes 1280,390] [--no-extra] [--state a,p0] [--no-pictures] [--beside]
+//   node bin/ui/snap.mjs --out <folder> [--only <comma list>] [--skip-seed] [--sizes 1280,390] [--no-extra] [--state a,p0] [--no-pictures] [--beside] [--dump <folder>]
 //
 // --state (gate 7, with --skip-seed) puts the copy, once ui-ready is back, in one state of the events and one of
 // the students (bin/ui/states.php), and a students state with somebody pending adds its scenes.
@@ -29,9 +29,9 @@ import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ADMIN_LOGIN, BASE, DOCKER, cookiesFor, frozenNow, refreshRig, refuseUnlessCopy, rigLoaded, waitForCopy, wp } from './copy.mjs';
-import { SIZES, brokenImages, checkExpect, fileName, fill, gateMeasures, overflowFacts, overflowLines, prepare, scenes, sectionBox, sizeOf, stage, still, takenAt, widthsOf } from './scenes.mjs';
-import { INVENTED, WORK, applyState, lookups, seed } from './seed.mjs';
-import { RHYTHM, collect, gateLine } from './collect.mjs';
+import { SIZES, brokenImages, checkExpect, fileName, fill, gateMeasures, gateWhy, overflowFacts, overflowLines, prepare, scenes, sectionBox, sizeOf, stage, still, takenAt, widthsOf } from './scenes.mjs';
+import { INVENTED, WORK, applyState, ensureEventState, ensureGroupSession, ensureMentorCall, ensureMentorNote, ensureQuietStudent, ensureSessionAttendee, ensureStudentCall, ensureStudentSession, ensureToolState, ensureTutorMemory, lookups, seed } from './seed.mjs';
+import { RHYTHM, collect, dumpPayload, gateLine } from './collect.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PLAYWRIGHT = process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs');
@@ -47,6 +47,11 @@ const only = typeof opt('only') === 'string' ? opt('only').split(',').filter(Boo
 const STATE = typeof opt('state') === 'string' ? opt('state') : '';
 if (opt('beside') && (!opt('skip-seed') || STATE)) throw new Error('refusing: --beside goes with --skip-seed and no --state');
 const NO_PICTURES = !!opt('no-pictures');
+// --dump <folder> (Gate B's fix rounds): each scene's frame markup, as the page holds it once staged, saved as
+// <file>.html after the names to refuse are read (a page with one is never saved), for the layout harness to draw
+// again with the sheets of the working copy. Under .superpowers/ or outside the repository, never committed.
+const DUMP = typeof opt('dump') === 'string' ? resolve(opt('dump')) : '';
+if (DUMP) mkdirSync(DUMP, { recursive: true });
 const FIRED_SEEN = new Set(); // --no-pictures: the lines a picture was saved for, by scene, kind and element
 if (STATE && !opt('skip-seed')) throw new Error('refusing: --state goes with --skip-seed (a state is made on ui-ready)');
 const SCENES = scenes({ graduation: /,p(2|60)$/.test(STATE) });
@@ -171,6 +176,27 @@ try {
     const row = { file: file + '.png', path: scene.path, open: scene.state, prepared: scene.note || '', how: '', ...(scene.panelBuild ? { build: scene.panelBuild } : {}) };
     const filled = fill(scene, values);
     if (!filled) { row.skipped = 'not captured: an invented item it needs is not on the copy'; results.push(row); console.log('  FAIL', file, row.skipped); return; }
+    if (filled.resetTicks && values.STUDENT_ID) try { wp(['user', 'meta', 'delete', values.STUDENT_ID, 'wpcpm_checklist_ticks']); } catch {}
+    if (filled.resetSession && values.MENTOR_ID) try { ensureGroupSession(values.MENTOR_ID); } catch {}
+    if (filled.resetMentorCall && values.MENTOR_ID) try { ensureMentorCall(values.MENTOR_ID); } catch {}
+    if (filled.resetStudentCall && values.STUDENT_ID) try { ensureStudentCall(values.STUDENT_ID, filled.resetStudentCall); } catch {}
+    if (filled.resetEvent) {
+      const uid = filled.area === 'mentor-report-card' ? values.MENTOR_ID : values.STUDENT_ID;
+      if (uid) try { ensureEventState(uid, filled.resetEvent); } catch {}
+    }
+    if (filled.resetTool) {
+      const isMentor = filled.area === 'mentor-report-card';
+      const uid = isMentor ? values.MENTOR_ID : values.STUDENT_ID;
+      if (uid) try { ensureToolState(uid, isMentor ? 'mentors' : 'students', filled.resetTool); } catch {}
+    }
+    if (filled.resetNote && values.MENTOR_ID && values.MENTEE_RECORD) try { ensureMentorNote(values.MENTOR_ID, values.MENTEE_RECORD); } catch {}
+    if (filled.resetSessionAttendee && values.MENTOR_ID && values.DREW_ID) try { ensureSessionAttendee(values.MENTOR_ID, values.DREW_ID); } catch {}
+    if (filled.resetStudentSession && values.STUDENT_ID) try { ensureStudentSession(values.STUDENT_ID, filled.resetStudentSession); } catch {}
+    if (filled.resetQuiet) {
+      const sid = filled.resetQuiet === 'mentor' ? values.QUIET_STUDENT_ID : values.STUDENT_ID;
+      if (sid) try { ensureQuietStudent(sid); } catch {}
+    }
+    if (filled.resetTutorMemory && values.STUDENT_ID) try { ensureTutorMemory(values.STUDENT_ID); } catch {}
     row.path = filled.path;
     const context = await newContext({ login: filled.login || ADMIN_LOGIN, size, noScript: !!filled.noScript });
     await prepare(context, filled);
@@ -189,6 +215,14 @@ try {
       else if (lost.length) { row.skipped = `not saved: a picture of the copy did not load (${lost.map(u => u.slice(BASE.length)).join(', ')})`; results.push(row); console.log('  SKIP', file, row.skipped); return; }
       const bad = problem(text);
       if (bad) { row.skipped = `not saved: ${bad} on the page`; results.push(row); console.log('  SKIP', file, row.skipped); return; }
+      // The markup is kept only when all of it passes the names check, its hidden values, closed folds, attributes and
+      // comments too (Codex rvgb3 finding 1); a scene that fails it keeps no markup and says so.
+      if (DUMP) {
+        const pay = await page.evaluate(dumpPayload);
+        const badDump = problem(pay.text);
+        if (badDump) { row.dumpSkipped = `markup not kept: ${badDump} in it`; console.log('  NO DUMP', file, row.dumpSkipped); }
+        else writeFileSync(join(DUMP, file.replace(/\.png$/, '.html')), pay.html);
+      }
       // The overflow check, against the emulated window's width: a line per fault in overflow.txt, none when nothing is wider.
       row.overflow = overflowLines(file, await page.evaluate(overflowFacts, size.width));
       for (const l of row.overflow) console.log('  ' + l);
@@ -198,6 +232,8 @@ try {
         const raw = await page.evaluate(collect, size.width);
         const g = gateMeasures(raw);
         row.gate = gateLine(file, g);
+        // The elements behind a measure that is OFF, by measure (gateWhy()), kept in results.json beside the line.
+        if (/ OFF/.test(row.gate)) row.why = gateWhy(raw);
         row.offRhythm = raw.gaps.filter(x => x.kind !== 'picker-row' && !(RHYTHM[x.kind] || []).includes(x.px)).map(x => `${x.kind} ${x.px}px ${x.el}`);
         if (/ OFF/.test(row.gate)) fired.push(row.gate);
         for (const x of row.offRhythm) fired.push(`GAP ${file}: ${x}`);

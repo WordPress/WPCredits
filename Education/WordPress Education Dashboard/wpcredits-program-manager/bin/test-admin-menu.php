@@ -968,8 +968,8 @@ echo "\n=== A menu path is written one way ===\n";
 
 // Each step of a menu path follows "WPCredits Program" after ">", a plain character any encoding
 // carries, in the plugin's strings, the guides and the readme before its changelog alike. The arrow
-// stays where it is not a menu path: the mentor page's source line, a table and its column, and two
-// of the readme's own lines. A released changelog entry keeps the words of its day.
+// stays in two of the readme's own lines, which are no menu path. A released changelog entry keeps
+// the words of its day.
 $separators = array();
 $paths      = 0;
 
@@ -1003,9 +1003,9 @@ foreach ( array_merge( array_values( $texts ), $plugin_says ) as $text ) {
 
 ck( 'and every path through WordPress\'s own Settings menu the plugin\'s strings, the guides and the readme write steps with ">" too',
     array_values( array_diff( $core_separators, array( '>' ) ) ), array() );
-ck( 'no guide section holds the arrow, and the one string that does is the mentor page\'s source line, a table and its column rather than a menu path',
+ck( 'no guide section and none of the plugin\'s strings holds the arrow',
     array( $arrows, array_values( array_filter( $plugin_says, function ( $string ) { return false !== strpos( $string, '→' ); } ) ) ),
-    array( array(), array( 'Airtable · %1$s → %2$s' ) ) );
+    array( array(), array() ) );
 
 echo "\n=== The Settings screen names the tools that keep their own settings ===\n";
 

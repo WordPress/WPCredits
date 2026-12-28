@@ -1572,6 +1572,6 @@ final class WPCPM_Administrators_Dashboard {
 			$html .= '<p><a class="wpcpm-button" href="' . esc_url( $action_url ) . '">' . esc_html( $action_text ) . '</a></p>';
 		}
 
-		return $html . '</div>';
+		return WPCPM_Dashboard_Frame::notice( 'administrator', self::title(), $html . '</div>' );
 	}
 }

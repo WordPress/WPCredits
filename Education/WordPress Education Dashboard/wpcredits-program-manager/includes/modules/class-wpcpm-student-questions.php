@@ -781,7 +781,9 @@ class WPCPM_Student_Questions {
 		}
 
 		// The way back is rebuilt here, never taken from the request.
-		wp_safe_redirect( add_query_arg( $args, '' === $page ? home_url( '/' ) : $page ) . '#' . WPCPM_Mentor_Notes::anchor( $student ) );
+		$url = WPCPM_Mentors_Dashboard::view_card_url( 'student', 0, WPCPM_Mentor_Notes::anchor( $student ), $args );
+
+		wp_safe_redirect( '' !== $url ? $url : add_query_arg( $args, '' === $page ? home_url( '/' ) : $page ) . '#' . WPCPM_Mentor_Notes::anchor( $student ) );
 		exit;
 	}
 
@@ -881,7 +883,7 @@ class WPCPM_Student_Questions {
 		$student = $who['student'];
 		$card    = (string) WPCPM_Mentors_Dashboard::page_url();
 		$record  = (string) $who['student_record'];
-		$url     = '' !== $card ? add_query_arg( 'wpcpm_student', $record, $card ) . '#' . WPCPM_Mentor_Notes::anchor( $record ) : home_url( '/' );
+		$url     = '' !== $card ? WPCPM_Mentors_Dashboard::view_card_url( 'student', 0, WPCPM_Mentor_Notes::anchor( $record ), array( 'wpcpm_student' => $record ) ) : home_url( '/' );
 
 		return (bool) WPCPM_Mail::send(
 			$who['mentor'],

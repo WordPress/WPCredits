@@ -205,6 +205,16 @@ class WPCPM_Students_Dashboard {
 	public static function card_url( $student_id ) {
 		return ( (int) $student_id > 0 && (int) $student_id !== get_current_user_id() && current_user_can( 'wpcpm_manage_program' ) ) ? self::page_url() . '?wpcpm_student_view=' . (int) $student_id : self::page_url();
 	}
+	public static function managed_student( $student_id ) {
+		return (int) $student_id > 0 && (int) $student_id !== get_current_user_id() && current_user_can( 'wpcpm_manage_program' ) ? (int) $student_id : 0;
+	}
+	// The real address: the view that holds the card, then the student an Administrator is viewing.
+	public static function view_card_url( $card, $student_id = 0, $item = '', $args = array() ) {
+		$views = array( 'report-form' => 'report', 'module-forms' => 'report', 'feedback' => 'report', 'module-course' => 'program' );
+		$query = isset( $views[ $card ] ) ? '?wpcpm_view=' . $views[ $card ] : '';
+		$query .= (int) $student_id > 0 ? ( '' === $query ? '?' : '&' ) . 'wpcpm_student_view=' . (int) $student_id : '';
+		return self::page_url() . $query . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card );
+	}
 }
 class WPCPM_Mentors_Sync {
 	public static function fields() { return array( 'report_profile' => 'WordPress Profile', 'report_slack' => 'Slack Name', 'report_team' => 'Main Contribution Team', 'report_website' => 'Personal Website URL', 'report_hours' => 'Hours' ); }

@@ -67,6 +67,8 @@ function __( $s, $d = null ) { return $s; }
 function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function esc_html__( $s, $d = null ) { return esc_html( $s ); }
+function sanitize_html_class( $s ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $s ); }
+function get_avatar_url( $id, $args = array() ) { return 'https://example.test/avatar.png'; }
 function esc_attr( $s ) { return esc_html( $s ); }
 function esc_url( $s ) { return (string) $s; }
 function esc_url_raw( $u, $p = null ) { return (string) $u; }
@@ -121,6 +123,20 @@ function wp_create_nonce( $a = -1 ) { return 'nonce'; }
 function wp_style_is( $h, $l = 'enqueued' ) { return false; }
 function wp_register_style() {} function wp_enqueue_style() {}
 function wp_localize_script() {}
+// What the frame the page opens reads.
+function get_theme_support( $f ) { return false; }
+function wp_logout_url( $to = '' ) { return 'https://example.test/wp-login.php?action=logout'; }
+function get_avatar( $id, $size = 96, $d = '', $alt = '', $args = array() ) { return ''; }
+function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
+function wp_parse_str( $s, &$out ) { parse_str( $s, $out ); }
+function add_query_arg( $key, $value = '', $url = '' ) {
+	$pairs = array();
+	foreach ( is_array( $key ) ? $key : array( $key => $value ) as $name => $item ) {
+		$pairs[] = $name . '=' . $item;
+	}
+	$url = is_array( $key ) ? $value : $url;
+	return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . implode( '&', $pairs );
+}
 
 // The script functions keep what they were asked, so the page can be read for what it loads.
 function wp_register_script( $handle, $src = '', $deps = array(), $ver = false, $in_footer = false ) {
@@ -152,9 +168,13 @@ class WPCPM_Two_Factor {
 }
 class WPCPM_Handbook_Assistant {
 	public static function render_resources( $audience ) { return ''; }
+	public static function guides() { return array(); }
 }
 class WPCPM_Call_Calendar {
-	public static function render_mentor( $mentor ) {}
+	const ARG_MONTH = 'wpcpm_month';
+	const ARG_DAY   = 'wpcpm_day';
+	public static function render_mentor_calls( $mentor ) {}
+	public static function render_mentor_availability( $mentor ) {}
 }
 /** The questions: how many wait per record (`$GLOBALS['waiting']`), and a marker for the list. */
 class WPCPM_Student_Questions {
@@ -163,9 +183,12 @@ class WPCPM_Student_Questions {
 }
 class WPCPM_Mentor_Notes {
 	const AUDIENCE_MENTOR = 'mentor';
-	public static function focused_student() { return ''; }
+	public static function focused_student() { return isset( $_GET['wpcpm_student'] ) ? (string) $_GET['wpcpm_student'] : ''; }
+	public static function can_add_note( $record, $mentor_id = 0 ) { return '' !== $record && empty( $GLOBALS['deny_note'] ); }
 	public static function anchor( $record ) { return 'student-' . $record; }
 	public static function count_notes( $record, $audience = '' ) { return (int) ( $GLOBALS['notes'][ $record ] ?? 0 ); }
+	// The notes themselves, as far as the triage rule reads them: as many as the count says, none with a date it can read.
+	public static function get_notes( $record, $audience = '', $with_need_help = false ) { return array_fill( 0, self::count_notes( $record ), (object) array( 'post_date_gmt' => '' ) ); }
 	public static function render( $record, $name, $mentor_id, $before = '' ) { echo '<section class="wpcpm-notes">' . $before . '<h4 class="wpcpm-notes__title">Notes</h4></section>'; }
 }
 
@@ -179,6 +202,27 @@ class WPCPM_Student_Flags {
 	public static function may_say_talked_as_mentor( $mentor_id ) { self::$asked[] = (int) $mentor_id; return (int) $GLOBALS['uid'] === (int) $mentor_id || current_user_can( 'wpcpm_manage_program' ); }
 	public static function mentee_line( $student_id, $may_say = null, $now = 0 ) { self::$lines[] = array( (int) $student_id, $may_say ); return empty( $GLOBALS['quiet'][ $student_id ] ) ? '' : '<div class="wpcpm-quiet__notice"><!-- quiet ' . (int) $student_id . ' --></div>'; }
 	public static function said_for( $student_id ) { return isset( $GLOBALS['said'] ) && (int) $GLOBALS['said'] === (int) $student_id; }
+	// What the menu's counts read (the Overview's rows have their own suite): nobody is quiet here, nothing was just said.
+	public static function said() { return null; }
+	public static function may_say_talked( $student_id ) { return false; }
+	public static function quiet_line( $days ) { return ''; }
+	public static function notice_row( $student_id ) { return null; }
+	public static function talked_form( $student_id ) { return ''; }
+}
+/** The mentor's diary, the sessions and the availability: empty, as the menu's counts read them. */
+class WPCPM_Mentor_Calls {
+	public static function for_record( $record, $upcoming = true ) { return $GLOBALS['record_calls'][ $record ] ?? array(); }
+	public static function for_mentor( $id, $upcoming = true ) { return array(); }
+	public static function details( $call ) { return (array) $call; }
+	public static function format_range( $start, $end, DateTimeZone $zone ) { return ''; }
+}
+class WPCPM_Group_Sessions {
+	public static function for_mentor( $id ) { return array(); }
+}
+class WPCPM_Mentor_Availability {
+	public static function is_published( $id ) { return true; }
+	public static function summary( $id ) { return ''; }
+	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
 }
 
 /** The accounts behind the records: record ID => user ID, from `$GLOBALS['accounts']`. */
@@ -197,10 +241,17 @@ require_once __DIR__ . '/stubs/compiled-seeds.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+// The checks of the old markup draw the roster's old branch, which stays: every surface on but the Report Cards. The
+// real switch, the Report Cards on, is drawn where a check names it.
+$report_cards_off = array( 'administrator', 'institution' );
+WPCPM_UI::set_live( $report_cards_off );
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboards.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-contribution-teams.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
 // The forms the tracks compile to: the Hours row is drawn only where a student's form asks hours.
@@ -234,6 +285,8 @@ function ck( $label, $actual, $expected = true ) {
  */
 function page_for( $uid, array $known = array() ) {
 	$GLOBALS['uid']        = $uid;
+	// The students' cards are drawn on the My students view.
+	$_GET['wpcpm_view']    = 'students';
 	$GLOBALS['scripts']    = array();
 	$GLOBALS['registered'] = array_fill_keys( $known, array( 'src' => 'registered-earlier', 'deps' => array(), 'ver' => false, 'footer' => true ) );
 
@@ -355,6 +408,74 @@ $GLOBALS['umeta'][45][ WPCPM_Students_Sync::META_PROGRAM ] = array( 'program' =>
 
 $page = page_for( 30 );
 
+/** The closed row has its own labels; the column head is visual only. */
+function summary_of( $html, $name ) {
+	$card = card_of( $html, $name );
+	preg_match( '#<summary class="wpcpm-mentee__summary">(.*?)</summary>#s', $card, $match );
+	return $match[1] ?? '';
+}
+$summary = summary_of( $page, 'Ada Example' );
+ck( 'the roster has six span column heads, hidden from screen readers', 1 === preg_match( '#<div class="wpcpm-roster__head" aria-hidden="true"><span>Student</span><span>Team</span><span>Hours</span><span>Last call</span><span>Ends</span><span></span></div>#', $page ) );
+ck( 'the list explains its grouping before the filter', strpos( $page, 'Grouped by what they need from you, soonest internship end first.' ) < strpos( $page, 'wpcpm-ui-filter' ) && false !== strpos( $page, 'wpcpm-ui-filter' ) );
+ck( 'the filter has All and only groups with students, then the search', array( substr_count( $page, 'data-wpcpm-filter=' ), false !== strpos( $page, 'data-wpcpm-filter="all"' ), strpos( $page, 'wpcpm-ui-filter' ) < strpos( $page, 'id="wpc-student-search"' ) ), array( 2, true, true ) );
+ck( 'the server draws the group and its rule without a script', false !== strpos( $page, 'wpcpm-roster__group' ) && false !== strpos( $page, 'No note in the last 30 days, or no note yet.' ) );
+ck( 'the closed row has a 40px face and its hours bar', array( false !== strpos( $summary, 'wpcpm-face--40' ), false !== strpos( $summary, 'wpcpm-bar__track' ), trim( strip_tags( $summary ) ) !== '' ), array( true, true, true ) );
+ck( 'the row has labels for Team, Hours, Last call and Ends', substr_count( $summary, 'class="wpcpm-roster__label"' ), 4 );
+ck( 'a row without calls says No call yet', false !== strpos( $summary, 'No call yet' ) );
+ck( 'a row without hours or an end date has no invented value', array( false === strpos( summary_of( $page, 'Di Example' ), 'wpcpm-bar' ), false === strpos( $summary, 'wpcpm-ui-whole' ) ), array( true, true ) );
+ck( 'empty row values are marked for omission in the phone layout', substr_count( $summary, 'data-wpcpm-empty' ), 2 );
+ck( 'the no-target row keeps fractional hours and says no target', false !== strpos( strip_tags( summary_of( $page, 'Bo Example' ) ), '7.5 h, no target' ) );
+ck( 'every eligible row offers a secondary note link to its existing field', array( substr_count( $page, 'data-wpcpm-note-link' ), false !== strpos( $summary, 'wpcpm-btn--secondary' ), false !== strpos( $summary, 'href="#wpcpm-note-recREP00000000001"' ) ), array( 4, true, true ) );
+ck( 'the note action names its student for a screen reader', false !== strpos( $summary, 'aria-label="Add a note for Ada Example"' ) );
+$GLOBALS['deny_note'] = true;
+ck( 'a reader without note permission gets no row note action', false === strpos( page_for( 30 ), 'data-wpcpm-note-link' ) );
+unset( $GLOBALS['deny_note'] );
+$now = time();
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 12 * DAY_IN_SECONDS ), array( 'start' => $now - 3 * DAY_IN_SECONDS ) );
+ck( 'the newest past call supplies its age even when the store is unsorted', false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '3 days ago' ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - DAY_IN_SECONDS - 60 ) );
+ck( 'a call one day back reads 1 day ago', false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '>1 day ago<' ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 1800 ) );
+ck( 'a call earlier today reads Today, never 0 days ago', array( false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '>Today<' ), false !== strpos( summary_of( page_for( 30 ), 'Ada Example' ), '0 days ago' ) ), array( true, false ) );
+$GLOBALS['record_calls']['recREP00000000001'] = array( array( 'start' => $now - 12 * DAY_IN_SECONDS ), array( 'start' => $now - 3 * DAY_IN_SECONDS ) );
+$GLOBALS['record_calls']['recREP00000000001'][] = array( 'start' => $now + 5 * DAY_IN_SECONDS );
+ck( 'an upcoming booking wins over a past call, with its date whole', 1 === preg_match( '#Booked <span class="wpcpm-ui-whole">[^<]+</span>#', summary_of( page_for( 30 ), 'Ada Example' ) ) );
+unset( $GLOBALS['record_calls'] );
+$_GET['wpcpm_student'] = 'recREP00000000001';
+ck( 'the student argument opens its row', false !== strpos( card_of( page_for( 30 ), 'Ada Example' ), '<details class="wpcpm-mentee__disclosure" open>' ) );
+unset( $_GET['wpcpm_student'] );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['institution'] = 'Example University';
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['team'] = 'Example Core, Example Training';
+$school_summary = summary_of( page_for( 30 ), 'Ada Example' );
+ck( 'the school is muted below the name, and each team has a tag', array( false !== strpos( $school_summary, '<span class="wpcpm-roster__school">Example University</span>' ), substr_count( $school_summary, 'class="wpcpm-status"' ) ), array( true, 2 ) );
+unset( $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['institution'], $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['team'] );
+
+$original_rows = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ];
+$original_notes = $GLOBALS['notes'] ?? array();
+$group_rows = array();
+foreach ( array( array( 'Example Far', 100, 1 ), array( 'Example Near', 10, 1 ), array( 'Example Call Later', 20, 0 ), array( 'Example Call First', 5, 0 ) ) as $i => $spec ) {
+	$row = mentee( 'recEXAMPLEGROUP' . $i, $spec[0], 'In Sensei', '12' );
+	$row['end'] = gmdate( 'Y-m-d', time() + $spec[1] * DAY_IN_SECONDS );
+	$group_rows[] = $row;
+	$GLOBALS['notes'][ $row['record_id'] ] = $spec[2];
+}
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $group_rows;
+$grouped = page_for( 30 );
+ck( 'the server orders call, ending and on track, with the soonest end first inside each', strpos( $grouped, '>Example Call First</h3>' ) < strpos( $grouped, '>Example Call Later</h3>' ) && strpos( $grouped, '>Example Call Later</h3>' ) < strpos( $grouped, '>Example Near</h3>' ) && strpos( $grouped, '>Example Near</h3>' ) < strpos( $grouped, '>Example Far</h3>' ) );
+ck( 'the ending and on-track bands state their rules', array( false !== strpos( $grouped, 'Internship ends within 60 days.' ), false !== strpos( $grouped, 'Notes are up to date.' ) ), array( true, true ) );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $original_rows;
+$GLOBALS['notes'] = $original_notes;
+$saved_rows = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ];
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = array();
+$empty_roster = page_for( 30 );
+ck( 'an empty roster keeps its heading, zero count and All filter', array( false !== strpos( $empty_roster, 'Currently mentoring <span class="wpcpm-group__count">0</span>' ), false !== strpos( $empty_roster, 'data-wpcpm-filter="all"' ), false === strpos( $empty_roster, '<article class="wpcpm-mentee"' ) ), array( true, true, true ) );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $saved_rows;
+$_GET['wpcpm_mentor'] = 30;
+$admin_roster = page_for( 50 );
+ck( 'an Administrator gets neutral grouping words', array( false !== strpos( $admin_roster, 'Grouped by what they need, soonest internship end first.' ), false === strpos( $admin_roster, 'Grouped by what they need from you' ) ), array( true, true ) );
+unset( $_GET['wpcpm_mentor'] );
+
+
 $GLOBALS['waiting'] = array();
 $none               = card_of( page_for( 30 ), 'Ada Example' );
 ck( 'with no question waiting, the row carries no tag', false === strpos( $none, 'Question waiting' ) );
@@ -363,11 +484,11 @@ $tagged             = card_of( page_for( 30 ), 'Ada Example' );
 ck( 'a student with a question waiting has one tag "Question waiting", its own wpcpm-question-tag and no wpcpm-badge (the theme hides the badges in the summary on wide screens)', 1 === substr_count( $tagged, '<span class="wpcpm-question-tag">Question waiting</span>' ) && false === strpos( $tagged, 'wpcpm-badge--question' ) );
 $css_dash = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard.css' );
 ck( 'the stylesheet draws the tag with its own rule, not grouped with .wpcpm-badge', 1 === preg_match( '/^\.wpcpm-question-tag \{[^}]*border-radius: var\( --wpc-radius-control \);[^}]*white-space: nowrap;[^}]*\}/m', $css_dash ) && 1 !== preg_match( '/\.wpcpm-badge[^{]*\.wpcpm-question-tag|\.wpcpm-question-tag[^{]*\.wpcpm-badge/', $css_dash ) );
-ck( 'right after the status chip, in the summary, before the details', strpos( $tagged, 'wpcpm-badge--sensei' ) < strpos( $tagged, 'Question waiting' ) && strpos( $tagged, 'Question waiting' ) < strpos( $tagged, '</summary>' ) );
+ck( 'the question tag stays beside the identity before the labeled values', strpos( $tagged, 'Question waiting' ) < strpos( $tagged, 'wpcpm-roster__label' ) && strpos( $tagged, 'Question waiting' ) < strpos( $tagged, '</summary>' ) );
 ck( 'and another student\'s row carries none', false === strpos( card_of( page_for( 30 ), 'Bo Example' ), 'Question waiting' ) );
 ck( 'the list is drawn once, inside the notes container (the theme\'s grid places that block), first, before the notes heading', 1 === substr_count( $tagged, '<!-- questions recREP00000000001 -->' ) && 1 === substr_count( $tagged, '<section class="wpcpm-notes"><!-- questions recREP00000000001 --><h4 class="wpcpm-notes__title">' ) && strpos( $tagged, '</summary>' ) < strpos( $tagged, '<!-- questions' ) );
 $GLOBALS['notes'] = array( 'recREP00000000001' => 2 );
-ck( 'a waiting question leaves the row\'s "N notes" as the notes make it', 1 === substr_count( card_of( page_for( 30 ), 'Ada Example' ), '2 notes' ) );
+ck( 'a waiting question adds no note-count column to the closed row', substr_count( summary_of( page_for( 30 ), 'Ada Example' ), '2 notes' ), 0 );
 $GLOBALS['notes'] = array();
 $GLOBALS['waiting'] = array();
 
@@ -388,19 +509,22 @@ $GLOBALS['umeta'][41][ WPCPM_Students_Sync::META_PROGRAM ]['hours'] = '0';
 
 ck( 'and a count cleared to 0 there wins rather than falling through to the older one', hours_row( page_for( 30 ), 'Ada Example' ), '0 of 150' );
 
-// The shared parts' switch under the real constant (Task 18a): the Administrator Dashboard is on, the Report Cards are
-// off for this whole build. With no set_live() at all the Mentor Report Card is its off drawing of this run, byte for
-// byte, with no switch class and no part.
+// Under the real switch the Report Cards are on: the roster is its on drawing, the switch's class on its root, and not
+// the drawing with every surface off.
 WPCPM_UI::set_live( array() );
 $card_off = page_for( 30 );
+WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards' ) );
+$card_hand = page_for( 30 );
 WPCPM_UI::set_live( null );
 $card_real = page_for( 30 );
-ck( 'under the real switch the Mentor Report Card is its off drawing, byte for byte, with no switch class and no part', array(
+ck( 'under the real switch the roster is its on drawing, with the switch\'s class on its root', array(
 	WPCPM_UI::live(),
+	$card_real === $card_hand,
 	$card_real === $card_off,
-	false !== strpos( $card_real, '<div class="wpcpm-dashboard">' ),
+	false !== strpos( $card_real, '<div class="wpcpm-dashboard wpcpm-mentor wpcpm-mentor--students wpcpm-ui-on">' ),
 	preg_match( '/wpcpm-ui-/', $card_real ),
-), array( array( 'administrator', 'institution' ), true, true, 0 ) );
+), array( array( 'administrator', 'institution', 'report-cards' ), true, false, true, 1 ) );
+WPCPM_UI::set_live( $report_cards_off );
 
 echo "\n--- The count the card shows, read on its own (the abilities read it too) ---\n";
 
@@ -572,7 +696,7 @@ function card_row( $html, $name, $label ) {
  * @return string|null
  */
 function summary_badge( $html, $name ) {
-	return preg_match( '#<h3 class="wpcpm-mentee__name">' . preg_quote( $name, '#' ) . '</h3>(<span class="wpcpm-badge[^"]*">[^<]*</span>)#', $html, $m ) ? $m[1] : null;
+	return preg_match( '#(<span class="wpcpm-status">Pending graduation</span>)#', summary_of( $html, $name ), $m ) ? $m[1] : null;
 }
 
 // A third mentor, whose students are all waiting to graduate. Each account remembers the track the
@@ -600,14 +724,14 @@ $link    = static function ( $status ) {
 ck( 'the Developer Track has a course to link to, so the checks below can see it', '' !== WPCPM_Program::course_url( 'Developer Track' ), true );
 ck( 'a pending Developer Track student\'s Program row names and links the course, as a current student\'s does, with the Pending graduation badge beside it',
 	card_row( $pending, 'Gus Example', 'Program' ), $link( 'Developer Track' ) . ' ' . $badge );
-ck( 'and the card still wears the Pending graduation badge beside the name', summary_badge( $pending, 'Gus Example' ), $badge );
+ck( 'the Team cell carries the Pending graduation tag', summary_badge( $pending, 'Gus Example' ), '<span class="wpcpm-status">Pending graduation</span>' );
 ck( 'and the hours are read against the Developer Track, which has no target', hours_row( $pending, 'Gus Example' ), '12 h' );
 ck( 'a pending 50-hour student keeps their course and its target',
 	array( card_row( $pending, 'Hana Example', 'Program' ), hours_row( $pending, 'Hana Example' ) ),
 	array( $link( 'In Sensei 50h' ) . ' ' . $badge, '20 of 50' ) );
 ck( 'a pending student with no known course shows Pending graduation alone, with no link',
 	array( card_row( $pending, 'Ian Example', 'Program' ), hours_row( $pending, 'Ian Example' ), summary_badge( $pending, 'Ian Example' ) ),
-	array( 'Pending graduation', '5 h', $badge ) );
+	array( 'Pending graduation', '5 h', '<span class="wpcpm-status">Pending graduation</span>' ) );
 
 // Paused is on no track and keeps no course, whatever the account remembers.
 $GLOBALS['umeta'][32][ WPCPM_Mentors_Sync::META_MENTEES ][0]['status'] = 'Paused';
@@ -630,16 +754,17 @@ $switched             = page_for( 50 );
 unset( $_GET['wpcpm_mentor'] );
 $GLOBALS['listed'] = array();
 
-preg_match( '#<select name="wpcpm_mentor" id="wpcpm-mentor-switcher" autocomplete="off">(.*?)</select>#s', $switched, $list );
+// The Report Card in the frame draws the compact control, as the Institution Dashboard does.
+preg_match( '#<select class="wpcpm-ui-viewing__box" name="wpcpm_mentor" id="wpcpm-mentor-switcher" autocomplete="off"[^>]*>(.*?)</select>#s', $switched, $list );
 preg_match_all( '#<option value="(\d+)"( selected=\'selected\')?>([^<]*)</option>#', $list[1] ?? '', $entries, PREG_SET_ORDER );
 
 ck( 'a manager\'s Mentor Report Card draws the switcher, every mentor A to Z', array_column( $entries, 3 ), array( 'Ágata Mentor', 'Max Mentor', 'Mentor 2', 'Mentor 10', 'Mia Mentor' ) );
 ck( 'with the mentor being viewed selected, and only that one', array_column( array_filter( $entries, function ( $entry ) { return '' !== $entry[2]; } ), 1 ), array( '31' ) );
 ck(
-	'with the one field that finds and picks a mentor, the note, and the page loads the script that makes the field work',
+	'with the one field that finds and picks a mentor, the note for screen readers, and the page loads the script that makes the field work',
 	array(
-		false !== strpos( $switched, 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="wpcpm-mentor-switcher-list" autocomplete="off" spellcheck="false" placeholder="Find a mentor" />' ),
-		false !== strpos( $switched, '<span class="wpcpm-dashboard__switcher-note">Only Administrators see this control.</span>' ),
+		false !== strpos( $switched, 'role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="wpcpm-mentor-switcher-list" autocomplete="off" spellcheck="false" placeholder="Find a mentor"' ),
+		false !== strpos( $switched, '<span class="screen-reader-text" id="wpcpm-mentor-switcher-note">Only Administrators see this control. Choosing a mentor opens their page.</span>' ),
 		in_array( 'wpcpm-switcher', $GLOBALS['scripts'], true ),
 	),
 	array( true, true, true )
@@ -719,7 +844,108 @@ $off_page = page_for( 30 );
 ck( 'with the setting off the card draws the escaped copy disclosure', card_row( $off_page, 'Ada Example', 'Accessibility needs' ), '&lt;p&gt;Copy needs &amp; details&lt;/p&gt;' );
 ck( 'with the setting off the empty disclosure still means None', card_row( $off_page, 'Bo Example', 'Accessibility needs' ), 'None' );
 ck( 'with the setting off drawing the card reads no enrollment', $GLOBALS['access_reads'], array() );
-ck( 'the off card drawing stays pinned', md5( $off_page ), 'fe2926e6c64ff45e7274e403516ea4a1' );
+ck( 'the off card drawing stays pinned', md5( $off_page ), 'ba8de2153e51666f2fd87d8a1fbb09d7' );
+// The release surface owns the new roster drawing.
+WPCPM_UI::set_live( array( 'report-cards' ) );
+$parts_page = page_for( 30 );
+ck( 'the live roster draws shared items', false !== strpos( $parts_page, 'wpcpm-mentee wpcpm-ui-item' ), true );
+ck( 'student folds use the shared fold head', false !== strpos( $parts_page, 'wpcpm-mentee__summary wpcpm-ui-fold__head' ), true );
+ck( 'program details use the shared key and value table', false !== strpos( $parts_page, 'wpcpm-ui-table--keyvalue' ), true );
+ck( 'the bulk control is one toggle', array( substr_count( $parts_page, 'data-wpcpm-roster-toggle' ), substr_count( $parts_page, 'data-wpcpm-collapse' ) ), array( 1, 0 ) );
+ck( 'the new roster differs from the pinned drawing', $parts_page === $off_page, false );
+// Gate B, 18 Dec (owner: "Make it match the rest of the UI design to match its importance"): in a list row the action
+// is the quiet button (design 2.1, the row action rule), so each row's Add a note is quiet on the parts, the 40px box of
+// every button there; with the parts off the row keeps today's secondary button.
+ck( 'on the parts each row\'s Add a note is the quiet row action; off the parts it stays the secondary button', array(
+	substr_count( $parts_page, 'data-wpcpm-note-link' ),
+	preg_match_all( '#<a class="wpcpm-btn wpcpm-btn--quiet" href="\#wpcpm-note-[^"]*"[^>]*data-wpcpm-note-link#', $parts_page ),
+	preg_match_all( '#<a class="wpcpm-btn wpcpm-btn--secondary" href="\#wpcpm-note-[^"]*"[^>]*data-wpcpm-note-link#', $off_page ),
+), array( 4, 4, 4 ) );
+$question_record = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['record_id'];
+$GLOBALS['waiting'][ $question_record ] = 1;
+$identity_row = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0];
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['institution'] = 'Example University';
+$identity_parts = page_for( 30 );
+ck( 'the shared fold retains its portrait, school and waiting question', array( false !== strpos( $identity_parts, 'wpcpm-ui-fold__portrait' ), false !== strpos( $identity_parts, 'wpcpm-roster__school' ), false !== strpos( $identity_parts, 'wpcpm-question-tag' ) ), array( true, true, true ) );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['start'] = '2026-01-02';
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['end'] = '2026-12-17';
+$GLOBALS['opts']['date_format'] = 'M j, Y';
+$dated_parts = page_for( 30 );
+ck( 'the shared program details keep each date whole', false !== strpos( $dated_parts, WPCPM_UI::whole( date_i18n( get_option( 'date_format' ), strtotime( '2026-01-02' ) ) ) . ' to ' . WPCPM_UI::whole( date_i18n( get_option( 'date_format' ), strtotime( '2026-12-17' ) ) ) ), true );
+unset( $GLOBALS['opts']['date_format'] );
+unset( $GLOBALS['waiting'][ $question_record ] );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0] = $identity_row;
+$roster_draw = new ReflectionMethod( 'WPCPM_Mentors_Dashboard', 'render_students' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$roster_draw->setAccessible( true );
+}
+$draw_roster = static function () use ( $roster_draw ) {
+	ob_start();
+	$roster_draw->invoke( null, $GLOBALS['users'][30], WPCPM_Mentors_Dashboard::get_mentees( 30 ) );
+	return ob_get_clean();
+};
+WPCPM_UI::enter( 'administrator' );
+WPCPM_UI::set_live( array( 'administrator', 'report-cards' ) );
+ck( 'another live surface keeps the old roster', strpos( $draw_roster(), 'wpcpm-mentee wpcpm-ui-item' ), false );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'report-cards' ) );
+$past_mentees = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ];
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['is_past'] = true;
+$past_parts = page_for( 30 );
+ck( 'past students use a closed shared fold', false !== strpos( $past_parts, '<details class="wpcpm-group__disclosure wpcpm-ui-fold wpcpm-ui-fold--inner">' ), true );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $past_mentees;
+// The fold a note or "We've already talked" returns to stays open: a fragment never reaches the server.
+$fold_open_for = static function ( $html, $record ) {
+	$at = strpos( $html, $record );
+	$d  = false === $at ? false : strpos( $html, '<details class="wpcpm-mentee__disclosure', $at );
+	return false === $d ? null : false !== strpos( substr( $html, $d, strpos( $html, '>', $d ) - $d ), ' open' );
+};
+$focus_a = (string) $past_mentees[0]['record_id'];
+$focus_b = (string) $past_mentees[1]['record_id'];
+$_GET['wpcpm_student'] = $focus_b;
+$focus_parts = page_for( 30 );
+ck( 'the live roster opens the focused student\'s fold and leaves another closed', array( count( $past_mentees ) > 1, $fold_open_for( $focus_parts, $focus_b ), $fold_open_for( $focus_parts, $focus_a ) ), array( true, true, false ) );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['is_past'] = true;
+$_GET['wpcpm_student'] = $focus_a;
+$focus_past = page_for( 30 );
+ck( 'the live roster opens Past students and the fold of a focused past student', array( false !== strpos( $focus_past, '<details class="wpcpm-group__disclosure wpcpm-ui-fold wpcpm-ui-fold--inner" open>' ), $fold_open_for( $focus_past, $focus_a ) ), array( true, true ) );
+unset( $_GET['wpcpm_student'] );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $past_mentees;
+// A detail with no value reads Not set, marked empty, in the key and value table.
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['institution'] = '';
+ck( 'a student with no school reads Not set in an empty cell', 1 === preg_match( '/<td class="[^"]*wpcpm-ui-cell--empty[^"]*" role="cell"[^>]*>Not set<\/td>/', page_for( 30 ) ), true );
+// A name is a name even when it reads as false in PHP.
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ][0]['name'] = '0';
+ck( 'a student named 0 keeps the name', array( false !== strpos( page_for( 30 ), '<span class="wpcpm-ui-fold__title">0</span>' ) ), array( true ) );
+$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $past_mentees;
+WPCPM_UI::set_live( array() );
+ck( 'switching the surface off restores every byte', md5( page_for( 30 ) ), md5( $off_page ) );
+WPCPM_UI::set_live( $report_cards_off );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	$kept_mentees = $GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ];
+	$long_mentees = array();
+	$kept_calls = $GLOBALS['record_calls'] ?? array();
+	$kept_name = $GLOBALS['users'][30]->display_name;
+	$GLOBALS['users'][30]->display_name = 'Examplementorwithaveryveryverylongnamexy';
+	for ( $index = 0; $index < 19; ++$index ) {
+		$long_row = $kept_mentees[0];
+		$long_row['record_id'] = 'recEXAMPLE' . str_pad( (string) $index, 7, '0', STR_PAD_LEFT );
+		$long_row['name'] = 'Examplestudentwithaveryveryverylongnamex';
+		$long_row['email'] = 'averyveryveryverylongmailboxname1234@example.org';
+		$long_row['is_past'] = $index >= 13;
+		$long_mentees[] = $long_row;
+		if ( $index < 4 ) {
+			$GLOBALS['record_calls'][ $long_row['record_id'] ] = array( array( 'start' => time() + ( $index + 1 ) * DAY_IN_SECONDS, 'end' => time() + ( $index + 1 ) * DAY_IN_SECONDS + HOUR_IN_SECONDS ) );
+		}
+	}
+	$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $long_mentees;
+	WPCPM_UI::set_live( array( 'report-cards' ) );
+	wpcpm_layout_keep( 'Mentor students, shared parts, long', page_for( 30 ), 'mentor' );
+	WPCPM_UI::set_live( $report_cards_off );
+	$GLOBALS['umeta'][30][ WPCPM_Mentors_Sync::META_MENTEES ] = $kept_mentees;
+	$GLOBALS['record_calls'] = $kept_calls;
+	$GLOBALS['users'][30]->display_name = $kept_name;
+}
 $GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] = 'recINS00000000001';
 ck( 'with the setting off a school member reads no disclosure', card_row( page_for( 30 ), 'Ada Example', 'Accessibility needs' ), 'None' );
 unset( $GLOBALS['umeta'][30][ WPCPM_Institution_Members::META_RECORD_ID ] );

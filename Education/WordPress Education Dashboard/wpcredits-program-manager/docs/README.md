@@ -4,24 +4,22 @@ Five guides, one per audience:
 
 | Guide | Contains | Published as |
 | --- | --- | --- |
-| [Student guide](students.md) | The Student Report Card, booking a call and what to expect from the program. | `/student-guide/`, Student level |
-| [Mentor guide](mentors.md) | The Mentor Report Card, availability, mentoring tips, check-in templates and a checklist, **and the whole student guide**. | `/mentor-guide/`, Mentor level |
-| [Administrator guide](administrators.md) | The jobs an Administrator does as numbered steps, then a reference for wp-admin, settings, tools, access levels and the sync. It links to the Student and Mentor guides and does not repeat them. | `/administrator-guide/`, Administrators only |
+| [Student guide](students.md) | The tasks a student does on the Student Report Card, as numbered steps. | `/student-guide/`, Student level |
+| [Mentor guide](mentors.md) | The tasks a mentor does on the Mentor Report Card, as numbered steps, then tips for the calls. | `/mentor-guide/`, Mentor level |
+| [Administrator guide](administrators.md) | The tasks an Administrator does as numbered steps, then a reference for wp-admin, settings, tools, access levels and the sync. It links to the Student and Mentor guides and does not repeat them. | `/administrator-guide/`, Administrators only |
 | [Sponsor guide](sponsors.md) | The Sponsor Dashboard, the sponsorship and its events, offers and codes, posts, mentors, the company and its agreement, and what a company can see. | `/sponsor-guide/`, Sponsor level and Administrators, republished by each release |
 | [Institution guide](institutions.md) | The Institution Dashboard: students, enrollment, the semester report, the institution's details and the Collaboration Agreement. | `/institution-guide/`, Institution level and Administrators, republished by each release |
 
 ## Which guide carries which
 
 The plugin's access levels do not nest. A mentor holds `wpcpm_view_mentor_content` and nothing
-else, so a mentor opening a Student-level page gets the restricted notice. A Mentor guide that
-only linked to the Student guide would send them somewhere they cannot go. So the Mentor guide
-carries the whole Student guide.
+else, so a mentor opening a Student-level page gets the restricted notice. So the Mentor guide
+stands alone and does not link to the Student guide.
 
 An Administrator can open every level: a user with the manage capability reads every page
 (`can_view()` in `includes/class-wpcpm-content-access.php`). So the Administrator guide no longer
-repeats the Student and Mentor guides. It links to them. The Sponsor and Institution guides stand
-alone: they carry the signing-in section they share with the others and nothing of the Student
-or Mentor guides.
+repeats the Student and Mentor guides. It links to them. Every other guide
+stands alone: its tasks, and the signing-in section all five share.
 
 The guides' contents live in `bin/docs-guides.php`, one table the builder and the tests read. A guide's
 `reference` list names the parts whose `##` headings the block output marks with the class `wpcpm-guide-ref`.

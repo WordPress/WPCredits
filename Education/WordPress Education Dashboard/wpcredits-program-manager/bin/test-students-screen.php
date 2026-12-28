@@ -4061,7 +4061,10 @@ $GLOBALS['opts']['wpcpm_people_list']                        = array(
 );
 
 $all_students = static function () {
-	$out = real_dashboard_method( 'all_students' )->invoke( null );
+	// Each read stands for a request of its own: the card keeps the list for one request (forget() ends it).
+	$method = real_dashboard_method( 'all_students' );
+	WPCPM_Students_Dashboard_Real::forget();
+	$out = $method->invoke( null );
 
 	return array_map(
 		static function ( $user ) {
@@ -4160,7 +4163,7 @@ ck( 'under the real switch the Students screen\'s Accounts tab is its off drawin
 	'' !== trim( (string) $tab_real ),
 	preg_match( '/wpcpm-ui-/', (string) $tab_real ),
 	WPCPM_UI::surface(),
-), array( array( 'administrator', 'institution' ), true, true, 0, '' ) );
+), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0, '' ) );
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 exit( $fails ? 1 : 0 );

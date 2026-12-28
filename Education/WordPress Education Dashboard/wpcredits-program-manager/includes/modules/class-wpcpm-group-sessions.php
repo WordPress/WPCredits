@@ -1594,6 +1594,12 @@ class WPCPM_Group_Sessions {
 	 * @param WP_User $mentor The mentor.
 	 */
 	public static function render_mentor_panel( WP_User $mentor ) {
+		if ( self::parts() ) {
+			self::render_mentor_panel_parts( $mentor );
+
+			return;
+		}
+
 		$sessions = self::for_mentor( $mentor->ID );
 		$zone     = WPCPM_Mentor_Availability::viewer_timezone( $mentor->ID );
 
@@ -1628,6 +1634,26 @@ class WPCPM_Group_Sessions {
 	}
 
 	/**
+	 * The mentor's controls on one session: who has joined, the note for them, the change and the cancel.
+	 *
+	 * What a row of the sessions list holds besides its time and places, for a row that draws those itself.
+	 *
+	 * @param WP_Post $session The session.
+	 * @param array   $facts   From `WPCPM_Mentor_Calls::details()`.
+	 */
+	public static function render_mentor_controls( WP_Post $session, array $facts ): void {
+		if ( self::parts() ) {
+			self::render_mentor_controls_parts( $session, $facts );
+
+			return;
+		}
+
+		self::render_attendees( $facts );
+		self::render_note_form( $session, $facts );
+		self::render_mentor_actions( $session, $facts );
+	}
+
+	/**
 	 * The panel that plans one, for the column beside the diary.
 	 *
 	 * Split from the list on purpose: what is in the calendar reads down the left with the booked
@@ -1638,6 +1664,12 @@ class WPCPM_Group_Sessions {
 	 * @param WP_User $mentor The mentor whose sessions these are.
 	 */
 	public static function render_mentor_planner( WP_User $mentor ) {
+		if ( self::parts() ) {
+			self::render_mentor_planner_parts( $mentor );
+
+			return;
+		}
+
 		$settings = WPCPM_Mentor_Availability::get( $mentor->ID );
 
 		echo '<div class="wpcpm-sessions wpcpm-sessions--planner">';
@@ -1883,6 +1915,12 @@ class WPCPM_Group_Sessions {
 	 *                                   the student off a session on their behalf (HOTFIX-1).
 	 */
 	public static function render_student_list( WP_User $student, $viewer_is_student, $can_manage = false ) {
+		if ( self::parts() ) {
+			self::render_student_list_parts( $student, $viewer_is_student, $can_manage );
+
+			return;
+		}
+
 		$sessions = self::for_student( $student->ID );
 
 		if ( empty( $sessions ) ) {
@@ -1923,6 +1961,124 @@ class WPCPM_Group_Sessions {
 
 		echo '</ul>';
 		echo '</div>';
+	}
+
+	/**
+	 * Student sessions as shared rows, retaining each session's join and leave policy.
+	 *
+	 * @param WP_User $student           Whose sessions to draw.
+	 * @param bool    $viewer_is_student Whether the reader is the student.
+	 * @param bool    $can_manage        Whether the reader manages the program.
+	 */
+	private static function render_student_list_parts( WP_User $student, bool $viewer_is_student, bool $can_manage ): void {
+		$sessions = self::for_student( $student->ID );
+		if ( empty( $sessions ) ) {
+			return;
+		}
+		$zone      = WPCPM_Mentor_Availability::viewer_timezone( $student->ID );
+		$mentor    = WPCPM_Mentor_Calls::mentor_for_student( $student->ID );
+		$own       = $mentor instanceof WP_User ? (int) $mentor->ID : 0;
+		$elsewhere = false;
+		foreach ( $sessions as $session ) {
+			if ( (int) get_post_meta( $session->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) !== $own ) {
+				$elsewhere = true;
+			}
+		}
+		echo '<section class="wpcpm-ui-block wpcpm-sessions wpcpm-sessions--student wpcpm-sessions--parts">';
+		echo WPCPM_UI::heading( $elsewhere ? __( 'Group sessions', 'wpcredits-program-manager' ) : __( 'Group sessions with your mentor', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		foreach ( self::grouped( $sessions ) as $group ) {
+			$first   = reset( $group['sessions'] );
+			$heading = null;
+			if ( $group['series'] > 0 ) {
+				$heading = trim( (string) $first->post_content );
+				$last    = end( $group['sessions'] );
+				$count   = count( $group['sessions'] );
+				$format  = get_option( 'date_format', 'F j, Y' );
+				/* translators: %d: how many sessions. */
+				$how_many = esc_html( sprintf( _n( '%d session', '%d sessions', $count, 'wpcredits-program-manager' ), $count ) );
+				$from     = WPCPM_UI::whole( wp_date( $format, (int) get_post_meta( $first->ID, WPCPM_Mentor_Calls::META_START, true ), $zone ) );
+				$to       = WPCPM_UI::whole( wp_date( $format, (int) get_post_meta( $last->ID, WPCPM_Mentor_Calls::META_START, true ), $zone ) );
+				/* translators: 1: "1 session", 2: its date. */
+				$summary = $count < 2 ? sprintf( esc_html__( '%1$s, on %2$s', 'wpcredits-program-manager' ), $how_many, $from )
+					/* translators: 1: how many sessions, 2: the first date, 3: the last date. */
+					: sprintf( esc_html__( '%1$s, %2$s to %3$s', 'wpcredits-program-manager' ), $how_many, $from, $to );
+				echo WPCPM_UI::intro( '', '', '', $summary ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Summary uses escaped words and whole dates.
+				if ( '' !== $heading ) {
+					echo WPCPM_UI::note( $heading ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared note escapes its text.
+				}
+				$theirs = (int) get_post_meta( $first->ID, WPCPM_Mentor_Calls::META_MENTOR, true ) === $own;
+				if ( $viewer_is_student && $theirs && array() !== self::joinable( $group['sessions'], $student->ID )['take'] ) {
+					self::student_action_parts( self::ACTION_JOIN_SERIES, 'series', self::series_of( $first->ID ), $student, __( 'Join all', 'wpcredits-program-manager' ), __( 'Joining…', 'wpcredits-program-manager' ) );
+				}
+			}
+			echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+			foreach ( $group['sessions'] as $session ) {
+				$facts   = WPCPM_Mentor_Calls::details( $session );
+				$joined  = self::has_joined( $session->ID, $student->ID );
+				$theirs  = (int) $facts['mentor_id'] === $own;
+				$started = (int) $facts['start'] <= time();
+				$runs    = ! $theirs ? get_user_by( 'id', (int) $facts['mentor_id'] ) : null;
+				$when    = WPCPM_Mentor_Calls::format_range( $facts['start'], $facts['end'], $zone );
+				/* translators: %s: human time difference. */
+				$relative = sprintf( $started ? __( 'started %s ago', 'wpcredits-program-manager' ) : __( 'in %s', 'wpcredits-program-manager' ), human_time_diff( $facts['start'] ) );
+				/* translators: 1: places taken, 2: places in total. */
+				$places    = sprintf( __( '%1$s of %2$s places taken', 'wpcredits-program-manager' ), number_format_i18n( count( $facts['attendees'] ) ), number_format_i18n( $facts['capacity'] ) );
+				$row_facts = array( $relative, $places );
+				if ( $runs instanceof WP_User ) {
+					/* translators: %s: mentor's name. */
+					$row_facts[] = array( 'html' => WPCPM_UI::breakable( sprintf( __( 'With %s', 'wpcredits-program-manager' ), $runs->display_name ) ) );
+				}
+				ob_start();
+				if ( $viewer_is_student ) {
+					self::render_student_actions( $session, $facts, $student, $joined, $started, $theirs );
+				} elseif ( $joined ) {
+					echo WPCPM_UI::intro( __( 'They are on this session.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+					if ( $can_manage && ! $started ) {
+						self::render_leave_form( $session, $student, __( 'Take them off the session', 'wpcredits-program-manager' ), __( 'Take them off this session? Their place goes back.', 'wpcredits-program-manager' ) );
+					}
+				}
+				$controls = (string) ob_get_clean();
+				$shared   = WPCPM_UI::row(
+					array(
+						'name_html' => WPCPM_UI::whole( $when ),
+						'facts'     => $row_facts,
+						'note'      => trim( (string) $facts['topic'] ) !== $heading ? $facts['topic'] : '',
+						'more'      => $controls,
+					)
+				);
+				echo $shared; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared row and its builders escape their contents.
+			}
+			echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+		}
+		echo '</section>';
+	}
+
+	/**
+	 * A student's session action with the existing posted contract.
+	 *
+	 * @param string  $action   Handler action and nonce action.
+	 * @param string  $key      Session or series field name.
+	 * @param int     $id       Session or series ID.
+	 * @param WP_User $student  Whose place changes.
+	 * @param string  $label    Button text.
+	 * @param string  $busy     Busy text.
+	 * @param string  $question Confirmation, when leaving.
+	 */
+	private static function student_action_parts( string $action, string $key, int $id, WP_User $student, string $label, string $busy, string $question = '' ): void {
+		$form = '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-wpcpm-once data-wpcpm-busy="' . esc_attr( $busy ) . '">'
+			. WPCPM_UI::nonce( $action )
+			. '<input type="hidden" name="action" value="' . esc_attr( $action ) . '" />'
+			. '<input type="hidden" name="' . esc_attr( $key ) . '" value="' . (int) $id . '" />'
+			. '<input type="hidden" name="student" value="' . (int) $student->ID . '" />'
+			. WPCPM_UI::button(
+				array(
+					'label'   => $label,
+					'kind'    => '' !== $question ? 'quiet-danger' : 'secondary',
+					'confirm' => $question,
+					'side'    => 'front',
+				)
+			) . '</form>';
+		echo WPCPM_UI::actions( array( $form ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts and escaped attributes above build the form.
 	}
 
 	/**
@@ -2389,6 +2545,12 @@ class WPCPM_Group_Sessions {
 		// Neither joining nor leaving a session under way is a thing anybody means to do, and the
 		// handlers refuse both (`session()`); the row says why the buttons are not there (1.108.1).
 		if ( $started ) {
+			if ( self::parts() ) {
+				echo WPCPM_UI::intro( __( 'This session has started.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+
+				return;
+			}
+
 			printf( '<p class="wpcpm-sessions__state">%s</p>', esc_html__( 'This session has started.', 'wpcredits-program-manager' ) );
 
 			return;
@@ -2407,7 +2569,19 @@ class WPCPM_Group_Sessions {
 		}
 
 		if ( $facts['places'] < 1 ) {
+			if ( self::parts() ) {
+				echo WPCPM_UI::intro( __( 'This session is full.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+
+				return;
+			}
+
 			printf( '<p class="wpcpm-sessions__state">%s</p>', esc_html__( 'This session is full.', 'wpcredits-program-manager' ) );
+
+			return;
+		}
+
+		if ( self::parts() ) {
+			self::student_action_parts( self::ACTION_JOIN, 'session', $session->ID, $student, __( 'Join this session', 'wpcredits-program-manager' ), __( 'Joining…', 'wpcredits-program-manager' ) );
 
 			return;
 		}
@@ -2438,6 +2612,12 @@ class WPCPM_Group_Sessions {
 	 * @param string  $question What the button asks before it posts.
 	 */
 	private static function render_leave_form( WP_Post $session, WP_User $student, $label, $question ) {
+		if ( self::parts() ) {
+			self::student_action_parts( self::ACTION_LEAVE, 'session', $session->ID, $student, $label, __( 'Leaving…', 'wpcredits-program-manager' ), $question );
+
+			return;
+		}
+
 		printf(
 			'<form class="wpcpm-call__cancel" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
 			esc_url( admin_url( 'admin-post.php' ) ),
@@ -2518,5 +2698,413 @@ class WPCPM_Group_Sessions {
 	 */
 	private static function bounce( $status, array $args = array() ) {
 		WPCPM_Mentor_Calls::bounce_to( $status, $args );
+	}
+
+	/**
+	 * Whether mentor session controls use the shared parts.
+	 *
+	 * @return bool
+	 */
+	private static function parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
+	 * Draw the mentor planner on the shared parts.
+	 *
+	 * @param WP_User $mentor Mentor.
+	 */
+	private static function render_mentor_planner_parts( WP_User $mentor ): void {
+		echo '<div class="wpcpm-sessions wpcpm-sessions--planner wpcpm-sessions--parts">';
+		self::render_create_form_parts( $mentor, WPCPM_Mentor_Availability::get( $mentor->ID ) );
+		echo WPCPM_UI::intro( __( 'An open session your students can join, at a time you choose. It also blocks that time from one-to-one booking, so nobody books you privately over it.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by intro().
+		echo '</div>';
+	}
+
+	/**
+	 * Draw the mentor panel on the shared parts.
+	 *
+	 * @param WP_User $mentor Mentor.
+	 */
+	private static function render_mentor_panel_parts( WP_User $mentor ): void {
+		$sessions = self::for_mentor( $mentor->ID );
+		$zone     = WPCPM_Mentor_Availability::viewer_timezone( $mentor->ID );
+		echo '<div class="wpcpm-sessions wpcpm-sessions--parts">';
+		echo WPCPM_UI::heading( __( 'Group sessions', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by heading().
+		printf( '<span class="wpcpm-calls__count">%s</span>', esc_html( number_format_i18n( count( $sessions ) ) ) );
+		if ( empty( $sessions ) ) {
+			echo WPCPM_UI::list_empty( __( 'No sessions planned.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by list_empty().
+		} else {
+			$list_open = false;
+			foreach ( self::grouped( $sessions ) as $group ) {
+				if ( $group['series'] > 0 ) {
+					if ( $list_open ) {
+						echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+						$list_open = false;
+					}
+					$first        = reset( $group['sessions'] );
+					$series_topic = $first instanceof WP_Post ? trim( (string) $first->post_content ) : '';
+					echo WPCPM_UI::heading( self::series_heading( $group['sessions'], $zone ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by heading().
+					if ( '' !== $series_topic ) {
+						echo WPCPM_UI::note( $series_topic ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by note().
+					}
+					echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+					foreach ( $group['sessions'] as $session ) {
+						self::render_mentor_panel_row_parts( $session, $zone, $series_topic );
+					}
+					echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+				} else {
+					if ( ! $list_open ) {
+						echo WPCPM_UI::list_open( array( 'facts' => 'under' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+						$list_open = true;
+					}
+					self::render_mentor_panel_row_parts( $group['sessions'][0], $zone, null );
+				}
+			}
+			if ( $list_open ) {
+				echo WPCPM_UI::list_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+			}
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Draw one session row inside the mentor panel on the shared parts.
+	 *
+	 * @param WP_Post      $session      Session.
+	 * @param DateTimeZone $zone         Viewer's timezone.
+	 * @param string|null  $series_topic Topic printed once above the series, or null for a lone session.
+	 */
+	private static function render_mentor_panel_row_parts( WP_Post $session, DateTimeZone $zone, ?string $series_topic ): void {
+		$facts   = WPCPM_Mentor_Calls::details( $session );
+		$moments = WPCPM_Mentor_Calls::range_moments( $facts['start'], $facts['end'], $zone );
+		/* translators: 1: start date and time, 2: end time, with its date when the session crosses midnight. */
+		$when = sprintf( esc_html__( '%1$s to %2$s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $moments['from'] ), WPCPM_UI::whole( $moments['to'] ) );
+		/* translators: %s: human time difference. */
+		$relative = $facts['start'] <= time() ? __( 'started %s ago', 'wpcredits-program-manager' ) : __( 'in %s', 'wpcredits-program-manager' );
+		/* translators: 1: places taken, 2: places in total. */
+		$places  = sprintf( __( '%1$s of %2$s places taken', 'wpcredits-program-manager' ), number_format_i18n( count( $facts['attendees'] ) ), number_format_i18n( $facts['capacity'] ) );
+		$topic   = trim( (string) $facts['topic'] );
+		$heading = null === $series_topic ? null : trim( $series_topic );
+		$note    = '' !== $topic && $topic !== $heading ? $topic : '';
+
+		ob_start();
+		self::render_mentor_controls_parts( $session, $facts );
+		$controls = (string) ob_get_clean();
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::row() and helpers.
+		echo WPCPM_UI::row(
+			array(
+				'name_html' => $when,
+				'facts'     => array(
+					sprintf( $relative, human_time_diff( $facts['start'] ) ),
+					$places,
+				),
+				'note'      => $note,
+				'more'      => $controls,
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+	}
+
+	/**
+	 * Draw the session controls on the shared parts.
+	 *
+	 * @param WP_Post $session Session.
+	 * @param array   $facts Session details.
+	 */
+	private static function render_mentor_controls_parts( WP_Post $session, array $facts ): void {
+		self::render_attendees( $facts );
+		self::render_note_form_parts( $session, $facts );
+		self::render_edit_form_parts( $session, $facts );
+		printf( '<form class="wpcpm-call__cancel" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Canceling…', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::nonce( WPCPM_Mentor_Calls::ACTION_CANCEL . '_' . $session->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by nonce().
+		printf( '<input type="hidden" name="action" value="%s" /><input type="hidden" name="call" value="%d" />', esc_attr( WPCPM_Mentor_Calls::ACTION_CANCEL ), (int) $session->ID );
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::button(
+			array(
+				'label'   => __( 'Cancel the session', 'wpcredits-program-manager' ),
+				'kind'    => 'quiet-danger',
+				'confirm' => __( 'Cancel this session for everybody on it?', 'wpcredits-program-manager' ),
+				'side'    => 'front',
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by button().
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</form>';
+	}
+
+	/**
+	 * Draw the planner with the shared fields, retaining the refused values and field IDs.
+	 *
+	 * @param WP_User $mentor Mentor.
+	 * @param array   $settings Availability settings.
+	 */
+	private static function render_create_form_parts( WP_User $mentor, array $settings ) {
+		$kept     = WPCPM_Flash::kept( self::planner_form( $mentor->ID ) );
+		$typed    = $kept['values'];
+		$problems = $kept['problems'];
+		$zone     = WPCPM_Mentor_Availability::timezone( $settings['timezone'] );
+		printf( '<details class="wpcpm-ui-fold wpcpm-sessions__new"%s><summary class="wpcpm-ui-fold__head">', array() !== $typed || array() !== $problems ? ' open' : '' );
+		echo WPCPM_UI::fold_head( array( 'title' => __( 'Plan a group session', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		echo '</summary><div class="wpcpm-ui-fold__body">';
+		printf( '<form class="wpcpm-sessions__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Creating…', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::nonce( self::ACTION_CREATE ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		printf( '<input type="hidden" name="action" value="%s" /><input type="hidden" name="mentor" value="%d" />', esc_attr( self::ACTION_CREATE ), (int) $mentor->ID );
+		$labels = array(
+			'wpcpm-session-date'   => array(
+				'id'    => 'wpcpm-session-date',
+				'label' => __( 'Date', 'wpcredits-program-manager' ),
+			),
+			'wpcpm-session-repeat' => array(
+				'id'    => 'wpcpm-session-repeat',
+				'label' => __( 'Repeat', 'wpcredits-program-manager' ),
+			),
+		);
+		for ( $box = 2; $box <= self::MORE_BOXES + 1; ++$box ) {
+			/* translators: %d: the date's place in the series, from 2. */
+			$labels[ self::more_box_id( $box ) ] = array(
+				'id'    => self::more_box_id( $box ),
+				/* translators: %d: the date's place in the series, from 2. */
+				'label' => sprintf( __( 'Date %d', 'wpcredits-program-manager' ), $box ),
+			);
+		}
+		if ( array() !== $problems ) {
+			echo WPCPM_Form_Errors::summary( $problems, $labels, array( 'level' => 4 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		}
+		$link_line = '' !== ( $settings['meeting_url'] ?? '' )
+			? __( 'The link to the call is the one in Where we meet, under Your availability for calls. A session has no link of its own.', 'wpcredits-program-manager' )
+			: __( 'You have not set a meeting link yet. Add one in Where we meet, under Your availability for calls, so the students who join get it. A session has no link of its own.', 'wpcredits-program-manager' );
+		echo WPCPM_UI::intro( $link_line, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		// The repeat fields and extra dates sit between Date and Start time, matching the old form's order.
+		ob_start();
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::field(
+			array(
+				'id'      => 'wpcpm-session-repeat',
+				'name'    => 'repeat',
+				'type'    => 'select',
+				'label'   => __( 'Repeat', 'wpcredits-program-manager' ),
+				'value'   => $typed['repeat'] ?? '',
+				'options' => self::repeat_rules(),
+				'problem' => $problems['wpcpm-session-repeat'] ?? '',
+			)
+		);
+		echo WPCPM_UI::field(
+			array(
+				'id'      => 'wpcpm-session-repeat-count',
+				'name'    => 'repeat_count',
+				'type'    => 'number',
+				'label'   => __( 'Sessions', 'wpcredits-program-manager' ),
+				'value'   => $typed['repeat_count'] ?? '',
+				'hint'    => sprintf(
+					/* translators: %d: how many sessions a series holds at most. */
+					__( 'Counting the first date. Up to %d. The box opens once a rule is picked.', 'wpcredits-program-manager' ),
+					(int) self::MAX_SERIES
+				),
+				'attrs'   => array(
+					'min'  => 2,
+					'max'  => (int) self::MAX_SERIES,
+					'step' => 1,
+				),
+				'data'    => array( 'wpcpm-needs' => 'repeat' ),
+				'problem' => $problems['wpcpm-session-repeat-count'] ?? '',
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '<fieldset class="wpcpm-ui-field wpcpm-sessions__more">';
+		printf( '<legend class="wpcpm-ui-choices__legend">%s</legend>', esc_html__( 'More dates', 'wpcredits-program-manager' ) );
+		echo '<div class="wpcpm-sessions__more-boxes">';
+		for ( $box = 2; $box <= self::MORE_BOXES + 1; ++$box ) {
+			$id      = self::more_box_id( $box );
+			$problem = $problems[ $id ] ?? '';
+			echo '<div class="wpcpm-sessions__more-item">';
+			printf(
+				'<input type="date" class="wpcpm-ui-field__control wpcpm-ui-field__control--date" id="%1$s" name="more_dates[]" value="%2$s" aria-label="%3$s"%4$s />',
+				esc_attr( $id ),
+				esc_attr( $typed['more_dates'][ $box - 2 ] ?? '' ),
+				esc_attr( $labels[ $id ]['label'] ),
+				WPCPM_Form_Errors::attrs( $id, $problem, 'wpcpm-sessions-more-hint' ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- attrs escapes its arguments.
+			);
+			echo WPCPM_Form_Errors::problem( $id, $problem ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+			echo '</div>';
+		}
+		echo '</div>';
+		printf( '<p class="wpcpm-ui-field__hint" id="wpcpm-sessions-more-hint">%s</p></fieldset>', esc_html__( 'Leave the ones you do not need empty. The same time, length, places and topic apply to every date.', 'wpcredits-program-manager' ) );
+		$after_date = (string) ob_get_clean();
+		self::session_fields_parts( 'wpcpm-session', $typed, $zone, self::MIN_CAPACITY, $problems, 0, $after_date );
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::actions(
+			array(
+				WPCPM_UI::button(
+					array(
+						'label' => __( 'Create the sessions', 'wpcredits-program-manager' ),
+						'side'  => 'front',
+					)
+				),
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helpers.
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</form></div></details>';
+	}
+
+	/**
+	 * The fields shared by a new session and an existing session.
+	 *
+	 * @param string       $id         Prefix for field IDs.
+	 * @param array        $values     Form values.
+	 * @param DateTimeZone $zone       Mentor's timezone.
+	 * @param int          $floor      Minimum places.
+	 * @param array        $problems   Refused fields.
+	 * @param int          $taken      Attendees on an existing session.
+	 * @param string       $after_date Escaped markup printed between Date and Start time.
+	 */
+	private static function session_fields_parts( string $id, array $values, DateTimeZone $zone, int $floor, array $problems = array(), int $taken = 0, string $after_date = '' ): void {
+		/* translators: %s: timezone name. */
+		$clock  = sprintf( __( 'In your own timezone, %s. Your students see it in theirs.', 'wpcredits-program-manager' ), WPCPM_Mentor_Availability::zone_label( $zone->getName() ) );
+		$places = __( 'How many students may join.', 'wpcredits-program-manager' );
+		if ( $taken > 0 ) {
+			/* translators: %s: how many students are already on the session. */
+			$places = sprintf( _n( '%s student is already on it, so the places cannot go below that.', '%s students are already on it, so the places cannot go below that.', $taken, 'wpcredits-program-manager' ), number_format_i18n( $taken ) );
+
+		}
+		$fields = array(
+			'date'     => array(
+				'label' => __( 'Date', 'wpcredits-program-manager' ),
+				'type'  => 'date',
+			),
+			'time'     => array(
+				'label' => __( 'Start time', 'wpcredits-program-manager' ),
+				'type'  => 'time',
+				'hint'  => $clock,
+			),
+			'minutes'  => array(
+				'label' => __( 'Length in minutes', 'wpcredits-program-manager' ),
+				'type'  => 'number',
+				'attrs' => array(
+					'min'  => self::MIN_MINUTES,
+					'max'  => self::MAX_MINUTES,
+					'step' => self::MIN_MINUTES,
+				),
+			),
+			'capacity' => array(
+				'label' => __( 'Places', 'wpcredits-program-manager' ),
+				'type'  => 'number',
+				'hint'  => $places,
+				'attrs' => array(
+					'min' => $floor,
+					'max' => self::MAX_CAPACITY,
+				),
+			),
+			'topic'    => array(
+				'label' => __( 'What it is about', 'wpcredits-program-manager' ),
+				'type'  => 'textarea',
+				'rows'  => 3,
+				'attrs' => array( 'maxlength' => WPCPM_Mentor_Calls::MAX_TOPIC ),
+			),
+		);
+		if ( 'wpcpm-session' === $id ) {
+			$fields['capacity']['hint'] = __( 'How many students may join.', 'wpcredits-program-manager' );
+			$fields['topic']['hint']    = __( 'Shown to your students beside the session, so they know whether it is for them.', 'wpcredits-program-manager' );
+		}
+		foreach ( $fields as $key => $field ) {
+			$field['id']      = $id . '-' . $key;
+			$field['name']    = $key;
+			$field['value']   = $values[ $key ] ?? ( 'minutes' === $key ? '60' : ( 'capacity' === $key ? '6' : '' ) );
+			$field['problem'] = $problems[ $field['id'] ] ?? '';
+			$field['need']    = 'topic' === $key ? 'optional' : 'required';
+			echo WPCPM_UI::field( $field ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+			if ( 'date' === $key && '' !== $after_date ) {
+				echo $after_date; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by caller.
+			}
+		}
+	}
+
+	/**
+	 * Draw the note form on the shared parts.
+	 *
+	 * @param WP_Post $session Session.
+	 * @param array   $facts Session details.
+	 */
+	private static function render_note_form_parts( WP_Post $session, array $facts ) {
+		if ( empty( $facts['attendees'] ) ) {
+			return;
+		}
+		echo WPCPM_UI::inner_open( array( 'title' => __( 'Add a note for everybody on this session', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		printf( '<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Saving…', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::nonce( self::ACTION_NOTE . '_' . $session->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		printf( '<input type="hidden" name="action" value="%s" /><input type="hidden" name="session" value="%d" />', esc_attr( self::ACTION_NOTE ), (int) $session->ID );
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::field(
+			array(
+				'id'    => 'wpcpm-session-note-' . $session->ID,
+				'name'  => 'note',
+				'label' => __( 'Note', 'wpcredits-program-manager' ),
+				'type'  => 'textarea',
+				'rows'  => 3,
+				'attrs' => array(
+					'maxlength'   => WPCPM_Mentor_Notes::MAX_LENGTH,
+					'placeholder' => __( 'What did you cover with the group?', 'wpcredits-program-manager' ),
+				),
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		/* translators: %s: number of students. */
+		$consequence = sprintf( _n( 'Saved once and shown on %s student\'s card.', 'Saved once and shown on all %s students\' cards.', count( $facts['attendees'] ), 'wpcredits-program-manager' ), number_format_i18n( count( $facts['attendees'] ) ) );
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::actions(
+			array(
+				WPCPM_UI::button(
+					array(
+						'label' => __( 'Save the note', 'wpcredits-program-manager' ),
+						'side'  => 'front',
+					)
+				),
+			),
+			$consequence
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helpers.
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</form>';
+		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
+	}
+
+	/**
+	 * Draw the edit form on the shared parts.
+	 *
+	 * @param WP_Post $session Session.
+	 * @param array   $facts Session details.
+	 */
+	private static function render_edit_form_parts( WP_Post $session, array $facts ) {
+		$zone   = WPCPM_Mentor_Availability::timezone( WPCPM_Mentor_Availability::get( (int) $facts['mentor_id'] )['timezone'] );
+		$start  = ( new DateTimeImmutable( '@' . (int) $facts['start'] ) )->setTimezone( $zone );
+		$values = array(
+			'date'     => $start->format( 'Y-m-d' ),
+			'time'     => $start->format( 'H:i' ),
+			'minutes'  => max( 1, (int) round( ( $facts['end'] - $facts['start'] ) / MINUTE_IN_SECONDS ) ),
+			'capacity' => $facts['capacity'],
+			'topic'    => $facts['topic'],
+		);
+		echo WPCPM_UI::inner_open( array( 'title' => __( 'Change this session', 'wpcredits-program-manager' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		printf( '<form class="wpcpm-sessions__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">', esc_url( admin_url( 'admin-post.php' ) ), esc_attr__( 'Saving…', 'wpcredits-program-manager' ) );
+		echo WPCPM_UI::nonce( self::ACTION_EDIT . '_' . $session->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		printf( '<input type="hidden" name="action" value="%s" /><input type="hidden" name="session" value="%d" />', esc_attr( self::ACTION_EDIT ), (int) $session->ID );
+		$taken = count( $facts['attendees'] );
+		self::session_fields_parts( 'wpcpm-session-' . $session->ID, $values, $zone, max( self::MIN_CAPACITY, $taken ), array(), $taken );
+		if ( $taken > 0 ) {
+			echo WPCPM_UI::intro( __( 'If you change the time, everybody on the session is emailed a new invitation that replaces the one in their calendar.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helper.
+		}
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::actions(
+			array(
+				WPCPM_UI::button(
+					array(
+						'label' => __( 'Save the changes', 'wpcredits-program-manager' ),
+						'side'  => 'front',
+					)
+				),
+			)
+		); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by helpers.
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</form>';
+		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup.
 	}
 }

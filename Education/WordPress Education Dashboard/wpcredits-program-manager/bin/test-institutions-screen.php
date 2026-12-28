@@ -466,6 +466,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-module.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sync-module.php';
 // Before the module, which uses it: PHP declares a class only once the traits it uses are declared.
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/trait-wpcpm-accounts-screen.php';
+// Whether an applicant was acknowledged: the queue's answer and the form's second press's, the real one.
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-acknowledgement.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions.php';
 // The real rule for a test name, which the one helper asks (Ruling 21).
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php';
@@ -5460,6 +5462,109 @@ ck( 'a held row past the limit says no message was sent and to send the link aga
 ), array( true, true, true, false ) );
 unset( $GLOBALS['posts'][591], $GLOBALS['pmeta'][591] );
 
+// The same for an acknowledgement the mail server refused, in words that do not blame the day's limit.
+seed_application(
+	592,
+	'Correo Fallido Example',
+	WPCPM_Institution_Application::STATE_HELD,
+	$now - DAY_IN_SECONDS,
+	array(
+		WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'fallido@example.edu' ),
+		WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0092',
+		WPCPM_Institution_Application::META_SIGNALS   => array( 'mail-failed' ),
+	)
+);
+$failed_unsent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 592 ) ) );
+add_post_meta( 592, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
+$failed_resent = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 592 ) ) );
+ck( 'a held row whose acknowledgement could not be handed off says so, names no limit, and claims no link', array(
+	false !== strpos( $failed_unsent, '<li>No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ),
+	false !== strpos( $failed_unsent, 'Except this one: the acknowledgement could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.' ),
+	false !== strpos( $failed_unsent, 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.' ),
+	strpos( $failed_unsent, "the day's limit" ),
+), array( true, true, true, false ) );
+ck( 'and once the link is sent again it asks for nothing more', array(
+	false !== strpos( $failed_resent, '<li>No acknowledgement was sent when it arrived: the email could not be handed off.</li>' ),
+	strpos( $failed_resent, 'Except this one' ),
+	strpos( $failed_resent, 'No acknowledgement was sent, so the applicant has no link' ),
+), array( true, false, false ) );
+unset( $GLOBALS['posts'][592], $GLOBALS['pmeta'][592] );
+
+// A held row whose acknowledgement did not go, and whose link an Administrator then sent again, has been
+// asked to confirm like any other: its address line says the acknowledgement carried the link, as an unheld
+// row's does, and not that nothing on the row says the applicant was ever asked to (r29, F1).
+$acknowledged_line = 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.';
+$held_line         = 'The address has not been confirmed, and nothing on this row says the applicant was ever asked to';
+$no_link_line      = 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.';
+$address_line      = static function ( $html ) use ( $acknowledged_line, $held_line, $no_link_line ) {
+	return array(
+		false !== strpos( $html, $acknowledged_line ),
+		false !== strpos( $html, $held_line ),
+		false !== strpos( $html, $no_link_line ),
+	);
+};
+$held_resend = array();
+foreach ( array( 593 => 'mail-failed', 594 => 'mail-ceiling' ) as $application_id => $mail_signal ) {
+	seed_application(
+		$application_id,
+		'Reenviada ' . $application_id . ' Example',
+		WPCPM_Institution_Application::STATE_HELD,
+		$now - DAY_IN_SECONDS,
+		array(
+			WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'reenviada' . $application_id . '@example.org' ),
+			WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0' . $application_id,
+			WPCPM_Institution_Application::META_SIGNALS   => array( 'links', $mail_signal ),
+		)
+	);
+	$before = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => $application_id ) ) );
+	add_post_meta( $application_id, WPCPM_Institution_Application::META_EVENT, array( 'event' => 'confirmation link sent again', 'actor' => 1, 'at' => $now ) );
+	$after = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => $application_id ) ) );
+
+	$held_resend[ $mail_signal ] = array( $address_line( $before ), $address_line( $after ) );
+	unset( $GLOBALS['posts'][ $application_id ], $GLOBALS['pmeta'][ $application_id ] );
+}
+ck( 'F1: a held row marked mail-failed claims no link until the link is sent again, and then says the acknowledgement carried it, never that nothing says the applicant was asked', $held_resend['mail-failed'], array( array( false, false, true ), array( true, false, false ) ) );
+ck( 'F1: a held row marked mail-ceiling claims no link until the link is sent again, and then says the acknowledgement carried it, never that nothing says the applicant was asked', $held_resend['mail-ceiling'], array( array( false, false, true ), array( true, false, false ) ) );
+// A held row with neither mail signal keeps the held sentence it had (see the report on this point).
+ck( 'F1: a held row with neither mail signal keeps its held address line', $address_line( str_replace( '&#039;', "'", $open_held ) ), array( false, true, false ) );
+
+// The two mail signals are written after the form chose the state, so neither held the row: the queue's
+// count of the checks that held it leaves them out, and they stay on the opened application (r29, F4).
+$mail_counted = array(
+	595 => array( 'links', 'mail-failed' ),
+	596 => array( 'links', 'mail-ceiling' ),
+	597 => array( 'mail-failed' ),
+	598 => array( 'mail-ceiling' ),
+);
+foreach ( $mail_counted as $application_id => $counted_signals ) {
+	seed_application(
+		$application_id,
+		'Contada ' . $application_id . ' Example',
+		WPCPM_Institution_Application::STATE_HELD,
+		$now - DAY_IN_SECONDS,
+		array(
+			WPCPM_Institution_Application::META_FIELDS    => array( 'Contact Email' => 'contada' . $application_id . '@example.org' ),
+			WPCPM_Institution_Application::META_REFERENCE => 'APP-2026-0' . $application_id,
+			WPCPM_Institution_Application::META_SIGNALS   => $counted_signals,
+		)
+	);
+}
+$counted_held = array();
+foreach ( queue_chunks( render_screen() ) as $chunk ) {
+	if ( preg_match( '#<span class="wpcpm-inst-name__text">Contada (\d+) Example</span>#', $chunk, $found ) ) {
+		$counted_held[ (int) $found[1] ] = preg_match( '#>held</span> ([^<]*)</p>#', $chunk, $line ) ? $line[1] : '';
+	}
+}
+ksort( $counted_held );
+ck( 'F4: links with mail-failed says one check held it', $counted_held[595] ?? null, '1 check held it; open the application to read it.' );
+ck( 'F4: links with mail-ceiling says one check held it', $counted_held[596] ?? null, '1 check held it; open the application to read it.' );
+ck( 'F4: a held row with only mail-failed, or only mail-ceiling, gets the sentence for no check recorded', array( $counted_held[597] ?? null, $counted_held[598] ?? null ), array( 'Held with no check recorded against it. Open it and read what is on it; it is decided on the Administrator Dashboard.', 'Held with no check recorded against it. Open it and read what is on it; it is decided on the Administrator Dashboard.' ) );
+$counted_open = str_replace( '&#039;', "'", render_screen( array( WPCPM_Institutions::ARG_APPLICATION => 595 ) ) );
+ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( $counted_open, '<li>No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.</li>' ), true );
+foreach ( array_keys( $mail_counted ) as $application_id ) {
+	unset( $GLOBALS['posts'][ $application_id ], $GLOBALS['pmeta'][ $application_id ] );
+}
+
 // A held row can be confirmed like any other - the link is signed against the application and
 // not against its state - and the line has to say the confirmed thing when it is confirmed,
 // or a manager reads "held" as "cannot be approved" and rejects something approvable. The
@@ -8080,7 +8185,7 @@ ck( 'under the real switch the Institutions screen\'s Waiting for review tab is 
 	'' !== trim( (string) $tab_real ),
 	preg_match( '/wpcpm-ui-/', (string) $tab_real ),
 	WPCPM_UI::surface(),
-), array( array( 'administrator', 'institution' ), true, true, 0, '' ) );
+), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0, '' ) );
 
 /* ---- the Airtable copy's notice (release 2) ------------------------------- */
 

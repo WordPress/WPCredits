@@ -2759,7 +2759,8 @@
 	grid-column: 2;
 }
 
-.wpcpm-ui-list__row--media > .wpcpm-ui-list__note {
+.wpcpm-ui-list__row--media > .wpcpm-ui-list__note,
+.wpcpm-ui-list__row--media > .wpcpm-ui-list__more {
 	grid-column: 2;
 }
 

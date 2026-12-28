@@ -49,7 +49,6 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-icons.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-ui.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-request.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-return.php';
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-module-order.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-flash.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-ceiling.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-abilities.php';
@@ -83,6 +82,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-form-guard.php'
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-form-stash.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-dashboard-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-dashboard-frame.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-report-card-frame.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/class-wpcpm-screen-tabs.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-palette.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/tracks/class-wpcpm-track-columns.php';
@@ -162,6 +162,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-activation.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institution-acknowledgement.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-countries.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-institutions-index.php';
@@ -480,6 +481,7 @@ delete_transient( WPCPM_Airtable::FAILED_TRANSIENT );
 
 // The stats page's figures, kept an hour.
 delete_transient( WPCPM_Program_Stats::TRANSIENT );
+delete_transient( 'wpcpm_program_stats' ); // The name before the answer's shape changed.
 
 // The names of the tables a Mentors row links to (the countries and the languages), kept a day by
 // the table so that a row is not written with a read of each (1.122.33).

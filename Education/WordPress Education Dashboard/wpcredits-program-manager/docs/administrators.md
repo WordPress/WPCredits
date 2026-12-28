@@ -8,8 +8,6 @@ Find your task in the list or with the search box, and follow the steps. The ref
 
 Sign in with your own account and open the Administrator Dashboard at /administrator-dashboard/. Only Administrators can open it.
 
-The tasks for students and mentors work from Monday 28 December 2026, when the site starts to keep their records.
-
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
 | Menu | What you do there |
@@ -53,7 +51,7 @@ You get the email "New institution application from {school}" or "{school} is as
 
 Once you approve, you cannot remove the school's record.
 
-**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again.
 
 ### Find an application that is not on the card
 
@@ -277,7 +275,7 @@ The student's access returns at once. No **Reopen** button means the student has
 **Students waiting to graduate** on **Overview** lists them.
 
 1. Press the student's name and read the Student Report Card.
-2. Approve the student's quiz on Learn.
+2. Approve the student's quiz in [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading).
 3. Back on the card, press **Graduate** on the student's row.
 4. Choose the **Graduation date** and press **Graduate the student**.
 

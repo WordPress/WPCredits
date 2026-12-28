@@ -207,6 +207,18 @@ ck( 'a select marks its selected option and escapes the labels', $s,
 	'<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="tr">Track <span class="wpcpm-ui-field__need">Required</span></label>'
 	. '<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="tr" name="tr" required><option value="a">Alpha</option><option value="b" selected>B &amp; Co</option></select></div>' );
 ck( 'a long select', false !== strpos( WPCPM_UI::field( array( 'id' => 'tr', 'name' => 'tr', 'label' => 'T', 'type' => 'select', 'long' => true, 'options' => array() ) ), 'wpcpm-ui-field__control--select wpcpm-ui-field__control--long' ), true );
+// Gate B, 18 Dec (fix round 3): a box keeps its script's hooks as data attributes, by button()'s rule: a name of
+// lowercase words joined by hyphens, true for the name alone, false or null for none; a value is escaped.
+$dt = WPCPM_UI::field( array( 'id' => 'tz', 'name' => 'timezone', 'label' => 'Show times in', 'type' => 'select', 'options' => array( 'UTC' => 'UTC' ), 'data' => array( 'wpcpm-zone' => 'Europe/"Warsaw', 'wpcpm-copy-from' => true, 'wpcpm-off' => false, 'Bad Name' => 'x' ) ) );
+$dn = WPCPM_UI::field( array( 'id' => 'rc', 'name' => 'repeat_count', 'label' => 'Sessions', 'type' => 'number', 'data' => array( 'wpcpm-needs' => 'repeat' ) ) );
+ck( 'a field\'s box carries its data attributes, escaped, and only names of lowercase words', array(
+	false !== strpos( $dt, '<select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="tz" name="timezone" data-wpcpm-zone="Europe/&quot;Warsaw" data-wpcpm-copy-from' ),
+	false !== strpos( $dt, 'data-wpcpm-off' ),
+	false !== strpos( $dt, 'Bad' ),
+	false !== strpos( $dn, 'id="rc" name="repeat_count" data-wpcpm-needs="repeat"' ),
+	false !== strpos( WPCPM_UI::field( array( 'id' => 'p', 'name' => 'p', 'label' => 'P' ) ), 'data-' ),
+), array( true, false, false, true, false ) );
+
 $x = WPCPM_UI::field( array( 'id' => 'x"', 'name' => 'n"', 'label' => '<b>L</b>', 'value' => '"><i>', 'hint' => '<u>h</u>', 'attrs' => array( 'placeholder' => 'p"<' ) ) );
 ck( 'label, value, hint, id, name and attributes are escaped', array(
 	false !== strpos( $x, '&lt;b&gt;L&lt;/b&gt;' ), false !== strpos( $x, 'value="&quot;&gt;&lt;i&gt;"' ), false !== strpos( $x, '&lt;u&gt;h&lt;/u&gt;' ),
@@ -821,6 +833,14 @@ ck( 'a row with media: the box first in the row, before the line, the markup as 
 	'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--media"><span class="wpcpm-ui-list__media">' . $media . '</span><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">Example Co</span><span class="wpcpm-ui-list__facts"></span></div></li>',
 	'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--note wpcpm-ui-list__row--media"><span class="wpcpm-ui-list__media"><span class="wpcpm-ui-list__media-initials" aria-hidden="true">A</span></span><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">A</span><span class="wpcpm-ui-list__facts"></span></div><p class="wpcpm-ui-list__note">Hello.</p></li>',
 ) );
+// A row with media is a grid of the 40px box and the text: everything a row prints under its line stands in the
+// text's column or spans the row, so nothing it holds falls into the box's column (a claimed offer's line did, 40px
+// wide, from 800px of main area up).
+$parts_css = (string) file_get_contents( __DIR__ . '/../assets/css/parts.css' );
+ck( 'a row with media places its note and its more in the text column and its form across the row', array(
+	(bool) preg_match( '/\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__note,\s*\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__more\s*\{\s*grid-column: 2;/', $parts_css ),
+	(bool) preg_match( '/\.wpcpm-ui-list__row--media > \.wpcpm-ui-list__form\s*\{\s*grid-column: 1 \/ -1;/', $parts_css ),
+), array( true, true ) );
 ck( 'a row without media, or with empty media, prints byte for byte what it printed before', array(
 	WPCPM_UI::row( array( 'name' => 'Example Co', 'tag' => array( 'words' => 'Signed', 'tone' => 'green' ), 'facts' => array( '2026', array( 'html' => '<b>x</b>' ) ), 'actions' => array( $act ), 'media' => '' ) ),
 	WPCPM_UI::row( array( 'name' => 'A', 'note' => 'Page two is missing.', 'form' => '<form></form>', 'form_id' => 'n-1' ) ),
@@ -918,6 +938,11 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	// Institution Dashboard, Task 17: Enroll students is the view's content, a block with no head (M22); its two field sets
 	// are the choice group's fieldset with an in-card heading as their legend, 24px under the field above (no part prints
 	// a set of fields).
+	// The planner's disclosure shell stays closed until chosen or refused. Its More dates is one field of eight date boxes
+	// under a legend with one hint (Gate B, 18 Dec): no part prints a group of boxes, so the field's own classes are
+	// written by hand on the fieldset, the legend, the boxes and the hint.
+	'includes/modules/class-wpcpm-call-calendar.php' => array( 'wpcpm-ui-block' ),
+	'includes/modules/class-wpcpm-group-sessions.php' => array( 'wpcpm-ui-block', 'wpcpm-ui-choices__legend', 'wpcpm-ui-field', 'wpcpm-ui-field__control', 'wpcpm-ui-field__control--date', 'wpcpm-ui-field__hint', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head' ),
 	'includes/modules/class-wpcpm-institution-import-form.php'  => array( 'wpcpm-ui-block', 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-h' ),
 	'includes/modules/class-wpcpm-institution-panel.php'        => array( 'wpcpm-ui-block', 'wpcpm-ui-item__part' ),
 	// Institution Dashboard, Task 16: the sign-in line is a block of the student's card, and so is the card itself.
@@ -930,6 +955,10 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	// the head's one small control in the Viewing as control's classes, its label and a quiet link; Find is a row of fields,
 	// as the Students view's filter bar (fix round 1, V1).
 	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-viewing', 'wpcpm-ui-viewing__label' ),
+	// The editor's disclosure shell and field sets are containers for shared fields.
+	'includes/modules/class-wpcpm-mentor-availability.php'      => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-h' ),
+	// The filter and search helpers do not print their surrounding bar.
+	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'wpcpm-ui-bar' ),
 	// The Mentors view (task B11): its Find and Show bar, a row of fields as the Talks view's, written by hand as its entry says.
 	'includes/modules/class-wpcpm-mentors-view.php'             => array( 'wpcpm-ui-bar' ),
 	// Institution Dashboard, Task 18: Semester reports is the view's content, a block with no head (M22); the report's document, as it prints, in a block that lets a long word break.
@@ -937,8 +966,16 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-sponsor-application.php'      => array( 'wpcpm-ui-logo', 'wpcpm-ui-logo--white', 'wpcpm-ui-logo__caption', 'wpcpm-ui-logo__img', 'wpcpm-ui-logos' ),
 	'includes/modules/class-wpcpm-sponsor-event-list.php'       => array( 'wpcpm-ui-block' ), // Institution Dashboard, Task 22: the Events view's content, a block with no head.
 	'includes/modules/class-wpcpm-sponsor-offer-review.php'     => array( 'wpcpm-ui-code' ),
+	'includes/modules/class-wpcpm-sponsor-tools.php'            => array( 'wpcpm-ui-block', 'wpcpm-ui-list__media-img', 'wpcpm-ui-list__media-initials' ),
 	// People release 2: the Students view's bar is the one div the filter and the search sit in, as the Mentors view's (the part prints neither).
+	// The checklist is a view block; no helper prints that shell.
+	'includes/modules/class-wpcpm-student-checklist.php'        => array( 'wpcpm-ui-block' ),
+	// My program uses block shells around shared headings, lists, fields and tables.
+	'includes/modules/class-wpcpm-student-flags.php' => array( 'wpcpm-ui-block' ),
+	'includes/modules/class-wpcpm-students-dashboard.php'      => array( 'wpcpm-ui-block' ),
 	'includes/modules/class-wpcpm-students-view.php'            => array( 'wpcpm-ui-bar' ),
+	// The chat has a block shell and a nameless, script-bound textarea. field() always prints a name and has no script-hook argument.
+	'includes/modules/class-wpcpm-tutor-card.php'               => array( 'wpcpm-ui-block', 'wpcpm-ui-field', 'wpcpm-ui-field__control', 'wpcpm-ui-field__control--textarea', 'wpcpm-ui-field__label' ),
 ) );
 
 
@@ -982,9 +1019,9 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // table (a data table's cell) and the head's title (the layout harness faults without it, Task 22b), and the Talks card's
 // school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Talks view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
-ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses) and the mentor card (a student\'s name) alone', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, and the Calls agenda', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-administrators-cards.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-view.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed

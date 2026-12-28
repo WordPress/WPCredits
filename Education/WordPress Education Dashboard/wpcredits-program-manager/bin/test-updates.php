@@ -143,7 +143,7 @@ function get_the_title( $post = null ) {
 	return $post->post_title;
 }
 function get_the_date( $format = '', $post = null ) { $post = get_post( $post ); return $post ? $post->post_date : ''; }
-function get_term_link( $term ) { return 'https://example.test/category/' . ( is_object( $term ) ? $term->slug : $term ) . '/'; }
+function get_term_link( $term ) { return $GLOBALS['term_link_error'] ?? 'https://example.test/category/' . ( is_object( $term ) ? $term->slug : $term ) . '/'; }
 
 function get_term_by( $field, $value, $taxonomy = 'category' ) {
 	foreach ( $GLOBALS['terms'] as $term ) {
@@ -497,6 +497,20 @@ ck( 'the column shows the limit and no more',
 ck( 'newest first',
     false !== strpos( $column, 'Filler 8' ) && false === strpos( $column, 'Filler 1' ), true );
 ck( 'and offers the archive when there is more', false !== strpos( $column, 'All updates' ), true );
+
+// Core answers a WP_Error for a term whose link it cannot build, and one cast to a string is a fatal error.
+$GLOBALS['term_link_error'] = new WP_Error( 'invalid_term', 'Empty Term.' );
+
+try {
+	$column = WPCPM_Updates::render_column();
+	$drawn  = array( substr_count( $column, 'wpcpm-updates__item' ), false !== strpos( $column, 'All updates' ) );
+} catch ( Throwable $thrown ) {
+	$drawn = $thrown->getMessage();
+}
+
+ck( 'an archive whose link cannot be built is not offered, and the column is still drawn', $drawn, array( WPCPM_Updates::LIMIT, false ) );
+
+unset( $GLOBALS['term_link_error'] );
 
 // The "All updates" link must follow what *this* reader can see, not the term's own count -
 // which includes levels they may not read.

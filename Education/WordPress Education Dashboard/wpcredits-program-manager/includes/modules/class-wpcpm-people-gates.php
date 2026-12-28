@@ -13,10 +13,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The table of gates: each place that asks "is this a student" or "is this a mentor" has one row, and the row's rule
  * says which question the record answers there.
  *
- * - **A student gate** (`S1` to `S10`) has the rule `card` (`WPCPM_People::has_card()`: an enrollment at any state but
+ * - **A student gate** (`S1` to `S11`) has the rule `card` (`WPCPM_People::has_card()`: an enrollment at any state but
  *   Waiting for a decision and Spam), `record` (`WPCPM_People::is_student()`: a current or Graduated enrollment) or
  *   `role` (the question as it was asked before the record, `WPCPM_Students_Dashboard::is_student()`).
- * - **A mentor gate** (`M1` to `M9`) has the rule `mentor` (`WPCPM_People::is_mentor()`: an active mentor record) or
+ * - **A mentor gate** (`M1` to `M10`) has the rule `mentor` (`WPCPM_People::is_mentor()`: an active mentor record) or
  *   `role` (`WPCPM_Mentors_Dashboard::is_mentor()`).
  *
  * Every row is `card` or `mentor`. A rule changes in this table and nowhere else.
@@ -44,6 +44,7 @@ final class WPCPM_People_Gates {
 		'S8'  => 'card',
 		'S9'  => 'card',
 		'S10' => 'card',
+		'S11' => 'card',
 		'M1'  => 'mentor',
 		'M2'  => 'mentor',
 		'M3'  => 'mentor',
@@ -53,6 +54,7 @@ final class WPCPM_People_Gates {
 		'M7'  => 'mentor',
 		'M8'  => 'mentor',
 		'M9'  => 'mentor',
+		'M10' => 'mentor',
 	);
 
 	/**

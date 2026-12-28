@@ -107,24 +107,29 @@ Keeping WPCredits-Tracker and changing its source was ruled out by the owner: th
 site's own: Waiting for a decision, Enrolled, Paused, Pending graduation (the four current ones),
 Graduated, Dropped out, Not continuing, Did not complete, Spam.
 
+**Students are people** (the owner, 28 December 2026: "all the program data needs to be accurate"). A person
+with two enrollments is one student. A student has joined once the start date has come, is in the program when
+such an enrollment is still running, and is counted in the same field of study ring, chart and card. The last
+column holds the counts of 28 December by these rules.
+
 A row marked Duplicated in Airtable is never an enrollment in the record, so the problem 1.8.7 fixed
 cannot come back.
 
-| Section | Figure | Rule on the new page | Today's page | From the record, 23 Dec |
+| Section | Figure | Rule on the new page | The page on 23 Dec | From the record, 28 Dec |
 |---|---|---|---|---|
-| Scale | Students currently in the program | Counted, in Enrolled, Paused or Pending graduation: the feed's rule for a running enrollment | 735 | 765 |
-| Scale | Students who have joined to date | The number the growth chart ends on | 1171 | 1203 |
+| Scale | Students currently in the program | People counted, Enrolled, Paused or Pending graduation, whose start date has come | 735 | 635 |
+| Scale | Students who have joined to date | People counted, Enrolled, Paused, Pending graduation, Graduated, Dropped out or Did not complete, whose start date has come. One with no start date has joined, as the state says | 1171 | 1204 |
 | Scale | Countries | Distinct countries of confirmed schools that are not tests | 17 | 17 |
-| Growth | Joined, per month | Counted, in Enrolled, Paused, Pending graduation, Graduated, Dropped out or Did not complete, by the month of the start date. A month that has not come is left out | 16 months, September 2025 on | The same months; 12 of 16 identical, December 26 against 2 |
-| Growth | Graduated, per month | Counted, Graduated, by the month of the graduation date, or of the end date when there is none | 434 in all | 442 in all |
-| Growth | Cumulative joined | Running sum of Joined | ends on 1171 | ends on 1203 |
-| Map | Markers | Confirmed schools that are not tests, grouped by city, placed by the shipped city list | 56 schools in 47 cities, of 67 | The same list, so the same |
-| Field of study | The donut | Counted, in the program or Graduated, by the registration answer "Your field of study"; none is "Unspecified" | 1172 students, 6 Unspecified | 1209 students, 16 Unspecified |
-| Produce | First contributions made | Counted, any state, with an answer to "Post Reflection: Your First Contribution" | 750 | 750 |
-| Produce | WordPress sites created | Counted, any state, with a "Personal Website URL" | 809 | 809 |
-| Produce | WordPress teams contributed to | Distinct names in "Main Contribution Team" among those in the program or Graduated | 20 | 20 |
+| Growth | Joined, per month | The people of the joined card, by the month of their first start date | 16 months, September 2025 on | The same months |
+| Growth | Graduated, per month | The people of the graduates card, by the month of their first graduation date, or of the end date when there is none | 434 in all | 444 in all |
+| Growth | Cumulative joined | Running sum of Joined | ends on 1171 | ends on 1204 |
+| Map | Markers | Confirmed schools that are not tests, grouped by city, placed by the shipped city list | 56 schools in 47 cities, of 67 | 68 schools in 58 cities, none left off |
+| Field of study | The donut | The people of the joined card, by their latest registration answer "Your field of study"; none, or one the form does not offer, is "Unspecified" | 1172 students, 6 Unspecified | 1204 students, 15 Unspecified |
+| Produce | First contributions made | People counted, any state, whose answer to "Post Reflection: Your First Contribution" holds a word | 750 | 750 |
+| Produce | WordPress sites created | Different addresses in "Personal Website URL", any state; a profile page or a shared document is no site | 809 | 795 |
+| Produce | WordPress teams contributed to | Distinct names in "Main Contribution Team" among those in the program, once their start date has come, or Graduated | 20 | 20 |
 | Outcomes | Graduated from the program | The site's published outcome figure `graduation` | 78% (437 of 559) | 78% (444 of 569) |
-| Outcomes | Graduates to date | Counted, Graduated | 437 | 444 |
+| Outcomes | Graduates to date | People counted, Graduated | 437 | 444 |
 | Outcomes | How impactful graduates rate their contributions | Mean of the Feedback form 3 answers to the impact question, one decimal, over every counted enrollment that answered | 4.6 of 5 (574 answers) | 4.6 of 5 (568) |
 | Outcomes | Would recommend the program | The site's published outcome figure `recommend` | 89% (558 answers) | 91% (496 of 548) |
 | Outcomes | Plan to keep contributing | The site's published outcome figure `keep` | 82% (553) | 82% (449 of 547) |
@@ -135,17 +140,15 @@ cannot come back.
 
 Notes on the rules
 
-Joined counts enrollments, as the tracker counts rows, so a person on two tracks is two. Today that is
-one person: 1203 enrollments, 1202 people.
+One person holds two enrollments that joined, and is one student.
 
-129 of the 765 in the program have a start month after December 2026. They count as in the program,
-as on today's page and in the feed, and join the chart and the joined card in their month.
+129 enrollments have a start date after 28 December 2026. Those students join the cards, the ring and the
+chart on their day.
 
-Three enrollments in the program have no start date. They are in the cards that need no date and in
-no month, so the joined card leaves them out until somebody gives them a date. The tracker puts such
-a row in the month its Airtable row was created.
+Every student in the cards holds a start date, so the chart ends on the card's number. The two that had none were
+given one on 28 December 2026.
 
-One of the 444 graduates holds a graduation date, and 441 of the others hold an end date. The months
+Three of the 444 graduates hold a graduation date, and the other 441 hold an end date. The months
 the end dates give match today's chart closely (April 105 against 104, August 150 against 145).
 Graduations made on the site after the switch write the graduation date. Two graduates hold neither
 date: they are in the graduates card and in no month.
@@ -191,9 +194,9 @@ with these exceptions.
   sees them. The sizes match exactly, and the site's own report of its last fill agrees: 101 Students
   rows have no report row, the number of enrollments that hold none. Their state is the Status their
   Students row holds.
-- Joined, 1171 to 1203, a difference of 32: the 24, the 1, the 7 and the 3 above, less the 3
-  enrollments with no start date. Paused students count as joined on both pages.
-- The chart's graduated bars, 434 to 442.
+- Joined, 1171 to 1203 before the start dates were set, a difference of 32: the 24, the 1, the 7 and the 3
+  above, less the 3 enrollments that had no start date. Paused students count as joined on both pages.
+- The chart's graduated bars, 434 to 444.
 - Would recommend, 89% to 91%: the record holds ten fewer answers than Airtable's Feedback table (548
   against 558). The site's report of its last fill (23 December, 09:19 UTC) says why: of 1,464
   Feedback rows, 28 are on no enrollment. 23 carry an address that no student row holds, and 5 are a
@@ -321,7 +324,7 @@ In this order, each step on the owner's yes:
 1. The outcome shares come from the site's published outcome figures, not from a fresh count, so the
    homepage and the stats page agree. The other way round they could differ by a point for up to a
    week.
-2. "In the program" follows the feed and counts Paused and students who have not started.
+2. "In the program" counts Paused, and not students who have not started (changed 28 December 2026).
 3. Graduated bars fall back to the end date.
 4. The sections are drawn on the server, not in the browser.
 5. The city list lives with the reader, not in the theme.
@@ -332,7 +335,7 @@ In this order, each step on the owner's yes:
    school alias carries over. This keeps the figure at 53%. Merging the two school records in the
    record would make the alias unnecessary.
 10. Student Impact's shared graduates figure follows the stats page, not `wpcpm_graduates`.
-11. A joined student with no start date is in no month. The tracker dates such a row by the day
+11. A joined student with no start date is on the card and in no month. The tracker dates such a row by the day
     its Airtable row was made.
 
 ## 10. Open, for the owner

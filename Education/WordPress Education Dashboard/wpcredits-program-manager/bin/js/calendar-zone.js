@@ -88,12 +88,12 @@ function fromMarkup( html ) {
 	const selectTag = html.match( /<select ([^>]*)>/ );
 	const options = [];
 
-	html.replace( /<option value="([^"]*)"( selected='selected')?>([^<]*)<\/option>/g, ( all, value, chosen, label ) => {
+	html.replace( /<option value="([^"]*)"( selected(?:='selected')?)?>([^<]*)<\/option>/g, ( all, value, chosen, label ) => {
 		options.push( { value, label, chosen: !! chosen } );
 	} );
 
 	const formTag = html.match( /<form ([^>]*)>/ );
-	const hintTag = html.match( /<span ([^>]*data-wpcpm-zone-hint[^>]*)>/ );
+	const hintTag = html.match( /<(?:span|div) ([^>]*data-wpcpm-zone-hint[^>]*)>/ );
 	const textTag = html.match( /<span ([^>]*data-wpcpm-zone-text[^>]*)>/ );
 	const saveTag = html.match( /<button ([^>]*data-wpcpm-zone-save[^>]*)>([^<]*)<\/button>/ );
 

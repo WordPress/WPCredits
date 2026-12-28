@@ -280,6 +280,9 @@ class WPCPM_Students_Sync {
 	/**
 	 * Add the three-hour interval.
 	 *
+	 * Its name is translated from `init` on and plain before it: scheduling on `plugins_loaded`
+	 * (`WPCPM_Tutor::init()`) reads every interval, and a translation that early is a core notice.
+	 *
 	 * @param array $schedules Registered schedules.
 	 * @return array
 	 */
@@ -288,7 +291,7 @@ class WPCPM_Students_Sync {
 
 		$schedules[ self::EVERY_THREE_HOURS ] = array(
 			'interval' => 3 * HOUR_IN_SECONDS,
-			'display'  => __( 'Every three hours', 'wpcredits-program-manager' ),
+			'display'  => did_action( 'init' ) ? __( 'Every three hours', 'wpcredits-program-manager' ) : 'Every three hours',
 		);
 
 		return $schedules;

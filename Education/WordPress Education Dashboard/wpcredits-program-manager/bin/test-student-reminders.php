@@ -229,6 +229,7 @@ class WPCPM_Return {
 }
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student/'; }
+	public static function view_card_url( $card, $student_id = 0, $item = '', $args = array() ) { return 'module-calls' === $card ? self::page_url() . '?wpcpm_view=mentor#' . $item : self::page_url() . '#' . $item; }
 	public static function is_student( $id ) { return isset( $GLOBALS['users'][ $id ] ) && in_array( WPCPM_Roles::ROLE_STUDENT, $GLOBALS['users'][ $id ]->roles, true ); }
 	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
@@ -351,6 +352,7 @@ class WPCPM_Flash {
 }
 class WPCPM_Mentors_Dashboard {
 	public static function page_url() { return 'https://example.test/mentor/'; }
+	public static function view_card_url( $card, $mentor_id = 0, $item = '', $args = array() ) { return self::page_url() . '?wpcpm_view=students&wpcpm_student=' . $args['wpcpm_student'] . '#' . $item; }
 }
 class WPCPM_Mentor_Notes {
 	public static function anchor( $record ) { return 'wpcpm-student-' . $record; }
@@ -501,7 +503,7 @@ WPCPM_Student_Flags::run_daily( $T );
 $to_student = sent( 'student-quiet-student' );
 $to_mentor  = sent( 'student-quiet-mentor' );
 ck( 'on_reminds_student_and_mentor: one reminder to the student and one digest to the mentor', array( to_of( $to_student ), to_of( $to_mentor ), count( $GLOBALS['mails'] ) ), array( array( 1 ), array( 77 ), 2 ) );
-ck( 'the digest names the student, with how long and a link to them on the Mentor Report Card', false !== strpos( $to_mentor[0]['body'], 'Student 1, 20 days: https://example.test/mentor/?wpcpm_student=recSTUDENT00001#wpcpm-student-recSTUDENT00001' ), true );
+ck( 'the digest names the student, with how long and a link to them on the Mentor Report Card', false !== strpos( $to_mentor[0]['body'], 'Student 1, 20 days: https://example.test/mentor/?wpcpm_view=students&wpcpm_student=recSTUDENT00001#wpcpm-student-recSTUDENT00001' ), true );
 ck( 'the stamp holds the spell\'s time (the last sign-in) and the time sent', get_user_meta( 1, WPCPM_Student_Flags::META_REMINDED ), array( 'for' => $T - 20 * $D, 'at' => $T ) );
 ck( 'the lock was taken and let go', array( WPCPM_Lock::$held, WPCPM_Lock::$released ), array( array(), 1 ) );
 ck( 'the snapshot is stored again with the reminder\'s time on the row', WPCPM_Student_Flags::snapshot()['rows'][0]['reminded_at'], $T );
@@ -693,11 +695,11 @@ $GLOBALS['calendly'] = 'https://calendly.test/country';
 $GLOBALS['booking']  = array( 60 => 'https://calendly.test/admin' );
 ck( 'no mentor and an assigned Administrator with a booking page, that page', WPCPM_Student_Flags::booking_link( 1 ), 'https://calendly.test/admin' );
 mentor_of( 1, 77 );
-ck( 'a mentor, the calls section of the Student Report Card, whatever the country has', WPCPM_Student_Flags::booking_link( 1 ), 'https://example.test/student/#wpcpm-module-calls' );
+ck( 'a mentor, the calls section of the Student Report Card, whatever the country has', WPCPM_Student_Flags::booking_link( 1 ), 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' );
 WPCPM_Student_Flags::run_daily( $T );
 $body = sent( 'student-quiet-student' )[0]['body'];
 ck( 'and it is in the reminder, with how long, the dashboard link and the button\'s name', array(
-	false !== strpos( $body, 'https://example.test/student/#wpcpm-module-calls' ),
+	false !== strpos( $body, 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' ),
 	false !== strpos( $body, '20 days' ),
 	false !== strpos( $body, 'Student Report Card:' . "\n" . 'https://example.test/student/' ),
 	false !== strpos( $body, 'We\'ve already talked' ),
@@ -942,8 +944,8 @@ list( $with_page, $with_page_note )     = booking_case( 'calendly' );
 list( $with_none, $with_none_note )     = booking_case( 'none' );
 list( $bare, $bare_note )               = booking_case( 'none', '' );
 ck( 'booking_offered_only_where_bookable: with a mentor the reminder and the note send the student to the calls section, with the assigned Administrator\'s booking page only to that page, and say nothing of the contact address', array(
-	false !== strpos( $with_mentor, "You can book one here:\nhttps://example.test/student/#wpcpm-module-calls" ),
-	false !== strpos( $with_mentor_note, 'A short call is the easiest way to get going again. <a href="https://example.test/student/#wpcpm-module-calls">Book a call</a>' ),
+	false !== strpos( $with_mentor, "You can book one here:\nhttps://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls" ),
+	false !== strpos( $with_mentor_note, 'A short call is the easiest way to get going again. <a href="https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls">Book a call</a>' ),
 	false !== strpos( $with_page, "You can book one here:\nhttps://calendly.test/admin" ),
 	false !== strpos( $with_page_note, '<a href="https://calendly.test/admin">Book a call</a>' ),
 	false === strpos( $with_mentor . $with_page, 'There is no call' ),
@@ -985,13 +987,13 @@ ck( 'the reminder\'s body, in full: a student seen before, with a mentor and an 
 	'It has been 23 days since we last saw you on the program site, so we wanted to check in and see how you are doing.',
 	'Your mentor, Person 77, is there to help, whatever stage you are at.',
 	'Person 60, the Administrator for your institution, is glad to help. Questions are always welcome.',
-	"A short call is the easiest way to get going. You can book one here:\nhttps://example.test/student/#wpcpm-module-calls",
+	"A short call is the easiest way to get going. You can book one here:\nhttps://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls",
 	"If you have already talked with someone from the program, tell us by using the \"We've already talked\" button on your Student Report Card:\nhttps://example.test/student/",
 ) ) );
 ck( 'one_student_digest_reads_right: the mentor\'s email for one student, in full', $GLOBALS['mails'][1]['body'], implode( "\n\n", array(
 	'Hello,',
 	'Students of yours not seen on the program site for a while: 1. We have sent a friendly note to every student listed here, and a word from you can mean even more.',
-	'Student 1, 23 days: https://example.test/mentor/?wpcpm_student=recSTUDENT00001#wpcpm-student-recSTUDENT00001',
+	'Student 1, 23 days: https://example.test/mentor/?wpcpm_view=students&wpcpm_student=recSTUDENT00001#wpcpm-student-recSTUDENT00001',
 	"If you have already talked with a student listed here, the Mentor Report Card has a \"We've already talked\" button on their card:\nhttps://example.test/mentor/",
 ) ) );
 ck( 'and the Monday email for one student, in full', $GLOBALS['mails'][2]['body'], implode( "\n\n", array(
@@ -1036,11 +1038,12 @@ $ex_mentor  = WPCPM_Mail_Templates::example_values( 'student-quiet-mentor' );
 $ex_weekly  = WPCPM_Mail_Templates::example_values( 'student-quiet-weekly' );
 ck( 'examples_point_at_right_pages: each email\'s preview links where that email does: the student\'s to the Student Report Card, the mentor\'s to the Mentor Report Card and its students there, the Monday list\'s to each student\'s Student Report Card', array(
 	$ex_student['dashboard_link'],
+	$ex_student['booking_link'],
 	$ex_mentor['dashboard_link'],
-	false !== strpos( $ex_mentor['students_list'], 'https://example.test/mentor/?wpcpm_student=' ),
+	false !== strpos( $ex_mentor['students_list'], 'https://example.test/mentor/?wpcpm_view=students&wpcpm_student=recEXAMPLE000001#wpcpm-student-recEXAMPLE000001' ),
 	false === strpos( $ex_mentor['students_list'], 'example.test/mentor/' . "\n" ),
 	false !== strpos( $ex_weekly['students_list'], 'https://example.test/student/?wpcpm_student_view=' ),
-), array( 'https://example.test/student/', 'https://example.test/mentor/', true, true, true ) );
+), array( 'https://example.test/student/', 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls', 'https://example.test/mentor/', true, true, true ) );
 
 echo "\n=== The notice on the Report Cards ===\n";
 reset_all();
@@ -1053,9 +1056,29 @@ $GLOBALS['uid'] = 1;
 $notice = WPCPM_Student_Flags::student_notice( $student_user, 1, $T );
 ck( 'the student sees how long it has been, the way to book and the button', array(
 	false !== strpos( $notice, 'It has been 20 days since we last saw you here.' ),
-	false !== strpos( $notice, 'href="https://example.test/student/#wpcpm-module-calls"' ),
+	false !== strpos( $notice, 'href="https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls"' ),
 	false !== strpos( $notice, 'name="action" value="wpcpm_student_talked"' ),
 ), array( true, true, true ) );
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
+ck( 'quiet notice legacy md5', md5( $notice ), '37e6ae596b628c4bbb5025ec4ae57787' );
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+ck( 'disabled quiet notice keeps bytes', WPCPM_Student_Flags::student_notice( $student_user, 1, $T ), $notice );
+WPCPM_UI::leave();
+WPCPM_UI::enter( 'institution' );
+ck( 'another live surface keeps quiet notice bytes', WPCPM_Student_Flags::student_notice( $student_user, 1, $T ), $notice );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$parts_notice = WPCPM_Student_Flags::student_notice( $student_user, 1, $T );
+ck( 'quiet notice uses shared intro and actions', array( strpos( $parts_notice, 'wpcpm-ui-intro' ) !== false, strpos( $parts_notice, 'wpcpm-ui-actions' ) !== false, strpos( $parts_notice, 'wpcpm-btn' ) !== false ), array( true, true, true ) );
+ck( 'quiet notice retains action and nonce', array( strpos( $parts_notice, 'name="action" value="wpcpm_student_talked"' ) !== false, strpos( $parts_notice, 'name="_wpnonce"' ) !== false ), array( true, true ) );
+preg_match( '/name="_wpnonce" value="([^"]*)"/', $notice, $old_nonce );
+preg_match( '/name="_wpnonce" value="([^"]*)"/', $parts_notice, $parts_nonce );
+ck( 'quiet notice nonce is the old form\'s, the talked action for that student', array( $parts_nonce[1] ?? null, $parts_nonce[1] ?? null ), array( 'nonce-' . WPCPM_Student_Flags::ACTION_TALKED . '_' . (int) $student_user->ID, $old_nonce[1] ?? null ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: parts quiet notice', $parts_notice, 'student/mentor' ); }
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 $GLOBALS['uid'] = 5;
 ck( 'a person who may not press sees the paragraph and no button', array( false !== strpos( WPCPM_Student_Flags::student_notice( $student_user, 5, $T ), 'Student 1 has not been seen here for 20 days.' ), false === strpos( WPCPM_Student_Flags::student_notice( $student_user, 5, $T ), '<form' ) ), array( true, true ) );
 $GLOBALS['uid'] = 77;

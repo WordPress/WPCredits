@@ -208,7 +208,8 @@ final class WPCPM_Tutor {
 	}
 
 	/**
-	 * Whether a person may chat with the AI Mentor: the first failing check, in order, is the answer.
+	 * Whether a person may chat with the AI Mentor: the first failing check, in order, is the answer. An
+	 * account that manages the program passes the student, record and listing checks, and meets the provider's.
 	 *
 	 * @param int|WP_User|null $user A user ID, a user, or null for the current user.
 	 * @return true|WP_Error True, or why not; the message is for a log, not for the student.
@@ -220,16 +221,20 @@ final class WPCPM_Tutor {
 			$user = get_userdata( (int) $user );
 		}
 
-		if ( ! $user instanceof WP_User || ! $user->exists() || ! in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true ) ) {
-			return new WP_Error( 'wpcpm_tutor_not_student', 'The account is not a signed-in student.' );
-		}
+		// An account that manages the program is above the student, record and listing checks: it uses the AI Mentor
+		// as itself. Every other account is answered by the three checks below, in their order.
+		if ( ! ( $user instanceof WP_User && $user->exists() && self::manages( $user ) ) ) {
+			if ( ! $user instanceof WP_User || ! $user->exists() || ! in_array( WPCPM_Roles::ROLE_STUDENT, (array) $user->roles, true ) ) {
+				return new WP_Error( 'wpcpm_tutor_not_student', 'The account is not a signed-in student.' );
+			}
 
-		if ( '' === WPCPM_Mentor_Calls::student_record( $user->ID ) ) {
-			return new WP_Error( 'wpcpm_tutor_no_record', 'The student has no record in the Students table.' );
-		}
+			if ( '' === WPCPM_Mentor_Calls::student_record( $user->ID ) ) {
+				return new WP_Error( 'wpcpm_tutor_no_record', 'The student has no record in the Students table.' );
+			}
 
-		if ( ! self::is_listed( $user ) ) {
-			return new WP_Error( 'wpcpm_tutor_not_listed', 'The account is not in the AI Mentor for these accounts setting.' );
+			if ( ! self::is_listed( $user ) ) {
+				return new WP_Error( 'wpcpm_tutor_not_listed', 'The account is not in the AI Mentor for these accounts setting.' );
+			}
 		}
 
 		// `unreachable` is a lookup that failed, kept for 15 minutes: no sign the provider cannot answer, and a
@@ -249,6 +254,29 @@ final class WPCPM_Tutor {
 	 */
 	public static function is_listed( WP_User $user ): bool {
 		return in_array( strtolower( trim( (string) $user->user_login ) ), self::accounts(), true );
+	}
+
+	/**
+	 * Whether an account manages the program, so it uses the AI Mentor as itself: its own conversation,
+	 * its own day's messages, and never a student's history.
+	 *
+	 * @param WP_User $user The account.
+	 * @return bool
+	 */
+	public static function manages( WP_User $user ): bool {
+		return $user->exists() && user_can( $user, WPCPM_Roles::CAP_MANAGE );
+	}
+
+	/**
+	 * Whether an account, by ID, manages the program.
+	 *
+	 * @param int $user_id The account.
+	 * @return bool
+	 */
+	private static function manages_account( int $user_id ): bool {
+		$user = get_userdata( $user_id );
+
+		return $user instanceof WP_User && self::manages( $user );
 	}
 
 	/**
@@ -554,9 +582,54 @@ final class WPCPM_Tutor {
 	 */
 
 	/**
+	 * Whether the AI Mentor card prints, without building its panel or count line.
+	 *
+	 * @param WP_User $student    The student whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the reader manages the program.
+	 * @return bool
+	 */
+	public static function shows_card( WP_User $student, WP_User $viewer, bool $can_manage ): bool {
+		if ( ! self::$booted ) {
+			return false;
+		}
+
+		$own     = (int) $viewer->ID === (int) $student->ID;
+		$manager = $can_manage && self::manages( $viewer );
+
+		if ( $manager || $own ) {
+			$chat = self::may_chat( $viewer );
+
+			// Somebody who manages the program and may chat uses the AI Mentor as themselves, on any student's card.
+			if ( $manager && true === $chat ) {
+				return true;
+			}
+
+			if ( $own ) {
+				return true === $chat;
+			}
+		}
+
+		if ( ! $can_manage ) {
+			return false;
+		}
+
+		$kept = WPCPM_Tutor_Store::count_since( $student->ID, WPCPM_Tutor_Store::KEEP_DAYS );
+
+		if ( $kept < 1 && ! self::is_listed( $student ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
 	 * The AI Mentor card on the Student Report Card: for the student themselves, while they may chat, the
-	 * panel; for somebody who manages the program viewing a student who is listed or has a message kept,
-	 * one line with the count and the link to the transcript, never the conversation; for anybody else,
+	 * panel; for somebody who manages the program and may chat, the panel as themselves (their own
+	 * conversation, their own day's messages, a line saying so), then, for a student who is listed or has a
+	 * message kept, the count line; for somebody who manages the program and may not chat, viewing a student
+	 * who is listed or has a message kept, one line with the count and the link to the transcript, never
+	 * the conversation; for anybody else,
 	 * and for everybody while Need help? is off, nothing, so the module is left out.
 	 *
 	 * @param WP_User $student    The student whose card it is.
@@ -565,23 +638,28 @@ final class WPCPM_Tutor {
 	 * @return string Escaped markup, or ''.
 	 */
 	public static function render_card( WP_User $student, WP_User $viewer, bool $can_manage ): string {
-		if ( ! self::$booted ) {
+		if ( ! self::shows_card( $student, $viewer, $can_manage ) ) {
 			return '';
+		}
+
+		// A manager who may chat gets the panel as themselves, then the line about the student where it showed before.
+		if ( $can_manage && self::manages( $viewer ) && true === self::may_chat( $viewer ) ) {
+			$own  = (int) $viewer->ID === (int) $student->ID;
+			$out  = WPCPM_Tutor_Card::panel( $viewer, ! $own );
+			$kept = WPCPM_Tutor_Store::count_since( $student->ID, WPCPM_Tutor_Store::KEEP_DAYS );
+
+			if ( ! $own && ( $kept > 0 || self::is_listed( $student ) ) ) {
+				$out .= WPCPM_Tutor_Card::count_line( $student, $kept );
+			}
+
+			return $out;
 		}
 
 		if ( (int) $viewer->ID === (int) $student->ID ) {
-			return true === self::may_chat( $student ) ? WPCPM_Tutor_Card::panel( $student ) : '';
-		}
-
-		if ( ! $can_manage ) {
-			return '';
+			return WPCPM_Tutor_Card::panel( $student );
 		}
 
 		$kept = WPCPM_Tutor_Store::count_since( $student->ID, WPCPM_Tutor_Store::KEEP_DAYS );
-
-		if ( $kept < 1 && ! self::is_listed( $student ) ) {
-			return '';
-		}
 
 		return WPCPM_Tutor_Card::count_line( $student, $kept );
 	}
@@ -638,6 +716,11 @@ final class WPCPM_Tutor {
 				)
 			),
 		);
+
+		// The hand-off sends a student's question to their mentor: an account that manages the program has none.
+		if ( self::manages_account( $user_id ) ) {
+			return $out;
+		}
 
 		if ( WPCPM_Handbook_Assistant::user_can_ask( $user_id ) && ! is_wp_error( WPCPM_Student_Questions::mentor_of( $user_id ) ) ) {
 			$out[] = new \WordPress\AiClient\Tools\DTO\FunctionDeclaration(
@@ -733,7 +816,11 @@ final class WPCPM_Tutor {
 		try {
 			$student = get_userdata( $user_id );
 			$student = $student instanceof WP_User ? $student : new WP_User( 0 );
-			$record  = WPCPM_Mentor_Calls::student_record( $user_id );
+
+			// An account that manages the program chats as itself: no student record on its rows, so they are in no
+			// student's transcript, and no learner memory in its prompt.
+			$manages = self::manages( $student );
+			$record  = $manages ? '' : WPCPM_Mentor_Calls::student_record( $user_id );
 
 			// Read before the message is stored, so the message is in the history once, last.
 			$history   = self::history( $user_id );
@@ -741,7 +828,7 @@ final class WPCPM_Tutor {
 
 			WPCPM_Tutor_Store::add( $user_id, $record, WPCPM_Tutor_Store::ROLE_STUDENT, $message );
 
-			$system       = self::system_instruction( $user_id );
+			$system       = self::system_instruction( $manages ? 0 : $user_id );
 			$declarations = self::declarations( $user_id );
 			$declared     = array();
 

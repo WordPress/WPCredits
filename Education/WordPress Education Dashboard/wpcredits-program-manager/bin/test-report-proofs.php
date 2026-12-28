@@ -1,0 +1,598 @@
+<?php
+/**
+ * The report form as the list of what it asks for: runs, states, markup and layout cases.
+ *
+ * Run from the plugin root:  php bin/test-report-proofs.php
+ *
+ * @package WPCreditsProgramManager
+ */
+
+// phpcs:disable
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit( 1 );
+}
+
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
+define( 'MINUTE_IN_SECONDS', 60 );
+
+$GLOBALS['opts']        = array();
+$GLOBALS['umeta']       = array();
+$GLOBALS['attachments'] = array();
+$GLOBALS['filters']     = array();
+$GLOBALS['uid']         = 0;
+$GLOBALS['caps']        = false;
+
+class WP_Error {
+	private $code, $message, $data;
+	public function __construct( $c = '', $m = '', $d = '' ) {
+		$this->code    = $c;
+		$this->message = $m;
+		$this->data    = $d;
+	}
+	public function get_error_message() { return $this->message; }
+	public function get_error_code() { return $this->code; }
+	public function get_error_data( $c = '' ) { return $this->data; }
+}
+
+class WP_User {
+	public $ID = 0, $display_name = '';
+	public function __construct( $id = 0, $name = '' ) {
+		$this->ID           = (int) $id;
+		$this->display_name = (string) $name;
+	}
+	public function exists() { return $this->ID > 0; }
+}
+
+function is_wp_error( $t ) { return $t instanceof WP_Error; }
+function __( $s, $d = null ) { return $s; }
+function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
+function _x( $s, $c, $d = null ) { return $s; }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_html__( $s, $d = null ) { return esc_html( $s ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_attr__( $s, $d = null ) { return esc_html( $s ); }
+function esc_textarea( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_url( $s ) { return (string) $s; }
+function esc_url_raw( $s, $p = null ) { return trim( (string) $s ); }
+function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function absint( $v ) { return abs( (int) $v ); }
+function add_action() {}
+function add_filter( $tag, $cb, $prio = 10, $args = 1 ) { $GLOBALS['filters'][ (string) $tag ][] = $cb; }
+function apply_filters( $tag, $value, ...$rest ) {
+	foreach ( $GLOBALS['filters'][ (string) $tag ] ?? array() as $cb ) {
+		$value = $cb( $value, ...$rest );
+	}
+	return $value;
+}
+function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
+function home_url( $p = '' ) { return 'https://example.test' . $p; }
+function number_format_i18n( $n, $d = 0 ) { return (string) round( (float) $n, (int) $d ); }
+function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
+function update_option( $k, $v, $a = null ) { $GLOBALS['opts'][ $k ] = $v; return true; }
+function get_transient( $k ) { return $GLOBALS['opts'][ 'T_' . $k ] ?? false; }
+function set_transient( $k, $v, $e = 0 ) { $GLOBALS['opts'][ 'T_' . $k ] = $v; return true; }
+function delete_transient( $k ) { unset( $GLOBALS['opts'][ 'T_' . $k ] ); return true; }
+function get_user_meta( $id, $k, $single = false ) { return $GLOBALS['umeta'][ (int) $id ][ $k ] ?? ''; }
+function update_user_meta( $id, $k, $v ) { $GLOBALS['umeta'][ (int) $id ][ $k ] = $v; return true; }
+function delete_user_meta( $id, $k ) { unset( $GLOBALS['umeta'][ (int) $id ][ $k ] ); return true; }
+function wp_slash( $v ) { return $v; }
+function get_current_user_id() { return (int) $GLOBALS['uid']; }
+function is_user_logged_in() { return (int) $GLOBALS['uid'] > 0; }
+function current_user_can( $cap ) { return (bool) $GLOBALS['caps']; }
+function is_admin() { return false; }
+function wp_create_nonce( $a = -1 ) { return 'nonce-' . (string) $a; }
+function wp_nonce_field( $a = -1, $n = '_wpnonce', $r = true, $echo = true ) {
+	$field = sprintf( '<input type="hidden" name="%s" value="%s" />', esc_attr( $n ), esc_attr( wp_create_nonce( $a ) ) );
+	if ( $echo ) {
+		echo $field;
+	}
+	return $field;
+}
+function checked( $a, $b = true, $echo = true ) {
+	$r = ( (string) $a === (string) $b ) ? ' checked="checked"' : '';
+	if ( $echo ) {
+		echo $r;
+	}
+	return $r;
+}
+function selected( $a, $b = true, $echo = true ) {
+	$r = ( (string) $a === (string) $b ) ? " selected='selected'" : '';
+	if ( $echo ) {
+		echo $r;
+	}
+	return $r;
+}
+function wp_get_attachment_url( $id ) { return $GLOBALS['attachments'][ (int) $id ] ?? ''; }
+function wp_get_attachment_image_url( $id, $size = 'thumbnail' ) { return $GLOBALS['attachments'][ (int) $id ] ?? ''; }
+
+require_once __DIR__ . '/../includes/class-wpcpm-roles.php';
+require_once __DIR__ . '/../includes/class-wpcpm-settings.php';
+require_once __DIR__ . '/../includes/class-wpcpm-flash.php';
+require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
+require_once __DIR__ . '/../includes/class-wpcpm-field-value.php';
+require_once __DIR__ . '/../includes/class-wpcpm-image-upload.php';
+require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-program.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-students-sync.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-people-keys.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-calls.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php';
+
+$fail = 0;
+$n    = 0;
+
+function ck( $label, $got, $want ) {
+	global $fail, $n;
+	++$n;
+	if ( $got === $want ) {
+		echo "ok   $label\n";
+		return;
+	}
+	++$fail;
+	echo "FAIL $label\n     got:  " . var_export( $got, true ) . "\n     want: " . var_export( $want, true ) . "\n";
+}
+
+function reset_flash_cache() {
+	$prop = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$prop->setAccessible( true );
+	}
+	$prop->setValue( null, array() );
+}
+
+function render_report( WP_User $student, array $program, bool $proofs = false ) {
+	reset_flash_cache();
+	ob_start();
+	if ( $proofs ) {
+		WPCPM_Student_Report_Form::render( $student, $program, '', true );
+	} else {
+		WPCPM_Student_Report_Form::render( $student, $program );
+	}
+	return (string) ob_get_clean();
+}
+
+function extract_names( string $html ): array {
+	preg_match_all( '/\bname="([^"]+)"/', $html, $m );
+	$names = $m[1];
+	sort( $names );
+	return $names;
+}
+
+function extract_hidden_inputs( string $html ): array {
+	preg_match_all( '/<input\b[^>]*type="hidden"[^>]*>/', $html, $m );
+	return $m[0];
+}
+
+function extract_forms( string $html ): array {
+	preg_match_all( '/<form\b[^>]*>/', $html, $m );
+	return $m[0];
+}
+
+function keep_case( string $name, string $report_html ): void {
+	if ( function_exists( 'wpcpm_layout_keep' ) ) {
+		// The view's own chrome: render_module()'s wrapper, then render_report_form()'s section and heading.
+		$wrapped = '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--report">'
+			. '<div class="wpcpm-module wpcpm-module--forms" id="wpcpm-module-forms">'
+			. '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form">'
+			. '<h3 class="wpcpm-student__heading">Report form</h3>'
+			. $report_html
+			. '</section></div></div>';
+		wpcpm_layout_keep( $name, $wrapped, 'student' );
+	}
+}
+
+$standin_fields = array(
+	'Hours'          => array(
+		'label' => 'Hours contributed',
+		'type'  => 'number',
+		'step'  => '1',
+		'min'   => 0,
+		'max'   => 10000,
+		'group' => 'hours',
+	),
+	'Profile URL'    => array(
+		'label' => 'WordPress.org profile',
+		'type'  => 'url',
+		'group' => 'onboarding',
+		'row'   => 'contact',
+	),
+	'Slack Handle'   => array(
+		'label' => 'Slack name',
+		'type'  => 'text',
+		'group' => 'onboarding',
+		'row'   => 'contact',
+	),
+	'Grade One'      => array(
+		'label'    => 'First course grade',
+		'subgroup' => 'Course grades',
+		'type'     => 'number',
+		'step'     => '0.01',
+		'min'      => 0,
+		'max'      => 100,
+		'group'    => 'onboarding',
+		'row'      => 'grades',
+	),
+	'Grade Two'      => array(
+		'label' => 'Second course grade',
+		'type'  => 'number',
+		'step'  => '0.01',
+		'min'   => 0,
+		'max'   => 100,
+		'group' => 'onboarding',
+		'row'   => 'grades',
+	),
+	'Optional Grade' => array(
+		'label' => 'Optional course grade',
+		'lead'  => 'Optional courses',
+		'type'  => 'number',
+		'step'  => '1',
+		'min'   => 0,
+		'max'   => 100,
+		'group' => 'onboarding',
+	),
+	'Site Shot'      => array(
+		'label'    => 'Homepage screenshot',
+		'subgroup' => 'Site screenshot',
+		'type'     => 'image',
+		'group'    => 'project',
+		'help'     => 'Upload a PNG or JPEG.',
+	),
+	'Closing Post'   => array(
+		'label' => 'Closing post',
+		'type'  => 'url',
+		'group' => 'wrapup',
+		'note'  => 'Share the published post address.',
+	),
+);
+
+$GLOBALS['active_fields'] = $standin_fields;
+add_filter(
+	'wpcpm_report_form_fields',
+	static function () {
+		return $GLOBALS['active_fields'];
+	}
+);
+
+$student = new WP_User( 41, 'Examplestudentwithaveryveryverylongnamex' );
+$record  = 'recEXREPORT000041';
+$program = array( 'program' => 'In Sensei', 'record_id' => $record );
+
+$GLOBALS['umeta'][41] = array(
+	WPCPM_Students_Sync::META_RECORD_ID    => $record,
+	WPCPM_Student_Report_Form::META_IMAGES => array( 'Site Shot' => 501 ),
+);
+$GLOBALS['attachments'][501] = 'https://example.test/wp-content/uploads/example-shot.png';
+
+$stored_values = array(
+	'Hours'          => '42',
+	'Profile URL'    => 'https://profiles.example.org/examplestudentwithaveryveryverylongnamex',
+	'Slack Handle'   => 'averyveryveryverylongmailboxname1234@example.org',
+	'Grade One'      => '95',
+	'Grade Two'      => '',
+	'Optional Grade' => '',
+	'Closing Post'   => '',
+);
+set_transient( WPCPM_Student_Report_Form::CACHE_PREFIX . md5( $record ), $stored_values, 300 );
+
+echo "=== Base render() output without proofs ===\n";
+$GLOBALS['uid']  = 41;
+$GLOBALS['caps'] = false;
+$without_proofs  = render_report( $student, $program, false );
+$base_md5        = '3380e8e8fb41c9890ba496d08246b675';
+ck( 'without proofs: output md5 matches the base commit', md5( $without_proofs ), $base_md5 );
+
+echo "\n=== proof_runs() ===\n";
+ck( 'proof_runs() method exists', method_exists( 'WPCPM_Student_Report_Form', 'proof_runs' ), true );
+
+if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_runs' ) ) {
+	$runs = WPCPM_Student_Report_Form::proof_runs( $standin_fields, false );
+	ck(
+		'six runs in group order without hours: two unheaded fields, subgroup of two, lead, image under subgroup, field with a note',
+		$runs,
+		array(
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'WordPress.org profile',
+				'names'   => array( 'Profile URL' ),
+			),
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'Slack name',
+				'names'   => array( 'Slack Handle' ),
+			),
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'Course grades',
+				'names'   => array( 'Grade One', 'Grade Two' ),
+			),
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'Optional courses',
+				'names'   => array( 'Optional Grade' ),
+			),
+			array(
+				'group'   => 'project',
+				'section' => 'Project',
+				'title'   => 'Site screenshot',
+				'names'   => array( 'Site Shot' ),
+			),
+			array(
+				'group'   => 'wrapup',
+				'section' => 'Wrap-up',
+				'title'   => 'Closing post',
+				'names'   => array( 'Closing Post' ),
+			),
+		)
+	);
+
+	$runs_with_hours = WPCPM_Student_Report_Form::proof_runs( $standin_fields, true );
+	ck(
+		'with_hours true prepends the Total hours run',
+		array( count( $runs_with_hours ), $runs_with_hours[0] ),
+		array(
+			7,
+			array(
+				'group'   => 'hours',
+				'section' => 'Total hours',
+				'title'   => 'Hours contributed',
+				'names'   => array( 'Hours' ),
+			),
+		)
+	);
+
+	$edge_fields = array(
+		'Unlabeled Field' => array(
+			'type'  => 'text',
+			'group' => 'onboarding',
+		),
+		'Lead One'        => array(
+			'label' => 'First',
+			'lead'  => 'Choose one',
+			'type'  => 'text',
+			'group' => 'onboarding',
+		),
+		'Lead Two'        => array(
+			'label' => 'Second',
+			'type'  => 'text',
+			'group' => 'onboarding',
+			'note'  => 'Complete one of the above.',
+		),
+	);
+	ck(
+		'a field with no label uses its name, and a field with a note stays in its run',
+		WPCPM_Student_Report_Form::proof_runs( $edge_fields, false ),
+		array(
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'Unlabeled Field',
+				'names'   => array( 'Unlabeled Field' ),
+			),
+			array(
+				'group'   => 'onboarding',
+				'section' => 'Onboarding',
+				'title'   => 'Choose one',
+				'names'   => array( 'Lead One', 'Lead Two' ),
+			),
+		)
+	);
+}
+
+echo "\n=== proof_state() ===\n";
+ck( 'proof_state() method exists', method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ), true );
+
+if ( method_exists( 'WPCPM_Student_Report_Form', 'proof_state' ) ) {
+	$state_fields = array(
+		'Score' => array( 'type' => 'number' ),
+		'Text'  => array( 'type' => 'text' ),
+		'Teams' => array( 'type' => 'team' ),
+		'Shot'  => array( 'type' => 'image' ),
+	);
+	ck( 'saved integer 0 is done', WPCPM_Student_Report_Form::proof_state( array( 'Score' ), $state_fields, array( 'Score' => 0 ), array() ), 'done' );
+	ck( 'saved string "0" is done', WPCPM_Student_Report_Form::proof_state( array( 'Score' ), $state_fields, array( 'Score' => '0' ), array() ), 'done' );
+	ck( 'blank text is todo', WPCPM_Student_Report_Form::proof_state( array( 'Text' ), $state_fields, array( 'Text' => " \t\n " ), array() ), 'todo' );
+	ck( 'empty string is todo', WPCPM_Student_Report_Form::proof_state( array( 'Text' ), $state_fields, array( 'Text' => '' ), array() ), 'todo' );
+	ck( 'empty array is todo', WPCPM_Student_Report_Form::proof_state( array( 'Teams' ), $state_fields, array( 'Teams' => array() ), array() ), 'todo' );
+	ck( 'non-empty array is done', WPCPM_Student_Report_Form::proof_state( array( 'Teams' ), $state_fields, array( 'Teams' => array( 'recTEAM1' ) ), array() ), 'done' );
+	ck( 'image with a picture is done', WPCPM_Student_Report_Form::proof_state( array( 'Shot' ), $state_fields, array(), array( 'Shot' => 501 ) ), 'done' );
+	ck( 'image without a picture is todo', WPCPM_Student_Report_Form::proof_state( array( 'Shot' ), $state_fields, array(), array() ), 'todo' );
+	ck( 'image with zero id is todo', WPCPM_Student_Report_Form::proof_state( array( 'Shot' ), $state_fields, array(), array( 'Shot' => 0 ) ), 'todo' );
+	$GLOBALS['attachments'][502] = '';
+	ck( 'image whose file is gone (no address) is todo, as the field says "No screenshot yet"', WPCPM_Student_Report_Form::proof_state( array( 'Shot' ), $state_fields, array(), array( 'Shot' => 502 ) ), 'todo' );
+	ck( 'image with files on record the card cannot show is done, as the field says so', WPCPM_Student_Report_Form::proof_state( array( 'Shot' ), $state_fields, array(), array(), array( 'Shot' => 2 ) ), 'done' );
+	$state_fields['Program Note'] = array( 'type' => 'text', 'read_only' => true );
+	ck( 'a question the program fills in does not hold back a run the student answered', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Program Note' ), $state_fields, array( 'Score' => '7', 'Program Note' => '' ), array() ), 'done' );
+	ck( 'a run of program-filled questions alone follows their values', array( WPCPM_Student_Report_Form::proof_state( array( 'Program Note' ), $state_fields, array( 'Program Note' => '' ), array() ), WPCPM_Student_Report_Form::proof_state( array( 'Program Note' ), $state_fields, array( 'Program Note' => 'Filled' ), array() ) ), array( 'todo', 'done' ) );
+	ck( 'multi-field run needs every field answered', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => '' ), array() ), 'todo' );
+	ck( 'multi-field run with all answered is done', WPCPM_Student_Report_Form::proof_state( array( 'Score', 'Text' ), $state_fields, array( 'Score' => '0', 'Text' => 'ok' ), array() ), 'done' );
+}
+
+echo "\n=== render() with proofs ===\n";
+$GLOBALS['uid']  = 41;
+$GLOBALS['caps'] = false;
+$with_proofs     = render_report( $student, $program, true );
+
+ck( 'same set of name="..." attributes with and without proofs', extract_names( $with_proofs ), extract_names( $without_proofs ) );
+ck( 'same two forms with the image field: save form and Remove form after it', array( count( extract_forms( $with_proofs ) ), extract_forms( $with_proofs ) ), array( 2, extract_forms( $without_proofs ) ) );
+ck( 'same hidden inputs and nonces with and without proofs', extract_hidden_inputs( $with_proofs ), extract_hidden_inputs( $without_proofs ) );
+ck( 'one Save my report button, matching without proofs', array( substr_count( $with_proofs, 'Save my report' ), substr_count( $without_proofs, 'Save my report' ) ), array( 1, 1 ) );
+
+ck( 'prints the muted intro line and the done count', array(
+	false !== strpos( $with_proofs, 'Your report form, as the list of what it asks for, in the order you meet it. Each row opens its questions.' ),
+	false !== strpos( $with_proofs, '3 of 6 done' ),
+), array( true, true ) );
+ck( 'no outer report disclosure, no group fieldsets, no subgroup h4 headings', array(
+	substr_count( $with_proofs, 'wpcpm-report__disclosure' ),
+	substr_count( $with_proofs, 'wpcpm-report__group' ),
+	substr_count( $with_proofs, '<h4 class="wpcpm-report__sub">' ),
+), array( 0, 0, 0 ) );
+
+preg_match_all( '/<details class="wpcpm-proof\b[^"]*"[^>]*>.*?<\/details>/s', $with_proofs, $row_matches );
+$rows = $row_matches[0];
+ck( 'six proof rows printed', count( $rows ), 6 );
+ck( 'no row is open by default', substr_count( $with_proofs, '<details class="wpcpm-proof' ) - substr_count( preg_replace( '/<details class="wpcpm-proof[^"]*" open>/', '', $with_proofs ), '<details class="wpcpm-proof' ), 0 );
+
+if ( 6 === count( $rows ) ) {
+	ck( 'row 1 (done): done class, Onboarding · done, View action (link look)', array(
+		false !== strpos( $rows[0], 'wpcpm-proof--done' ),
+		false !== strpos( $rows[0], 'Onboarding' ) && false !== strpos( $rows[0], 'done' ),
+		false !== strpos( $rows[0], '>View<' ),
+		false === strpos( $rows[0], 'wpcpm-proof__action--next' ),
+	), array( true, true, true, true ) );
+
+	ck( 'row 3 (first todo): todo and next classes, Onboarding · next, Answer action in secondary button look', array(
+		false !== strpos( $rows[2], 'wpcpm-proof--todo' ),
+		false !== strpos( $rows[2], 'wpcpm-proof--next' ),
+		false !== strpos( $rows[2], 'Onboarding' ) && false !== strpos( $rows[2], 'next' ),
+		false !== strpos( $rows[2], 'wpcpm-proof__action--next">Answer<' ),
+	), array( true, true, true, true ) );
+
+	ck( 'row 4 (later todo): todo without next, Onboarding · to do, Answer action in link look', array(
+		false !== strpos( $rows[3], 'wpcpm-proof--todo' ),
+		false === strpos( $rows[3], 'wpcpm-proof--next' ),
+		false !== strpos( $rows[3], 'Onboarding' ) && false !== strpos( $rows[3], 'to do' ),
+		false !== strpos( $rows[3], 'wpcpm-proof__action">Answer<' ),
+	), array( true, true, true, true ) );
+
+	ck( 'row 5 (done image): done class, Project · done, View action', array(
+		false !== strpos( $rows[4], 'wpcpm-proof--done' ),
+		false !== strpos( $rows[4], 'Project' ) && false !== strpos( $rows[4], 'done' ),
+		false !== strpos( $rows[4], '>View<' ),
+	), array( true, true, true ) );
+
+	ck( 'row 6 (todo with note): Wrap-up · to do, Answer action, keeps its note in the body', array(
+		false !== strpos( $rows[5], 'wpcpm-proof--todo' ),
+		false !== strpos( $rows[5], 'Wrap-up' ) && false !== strpos( $rows[5], 'to do' ),
+		false !== strpos( $rows[5], 'wpcpm-proof__action">Answer<' ),
+		false !== strpos( $rows[5], '<p class="wpcpm-report__note">Share the published post address.</p>' ),
+	), array( true, true, true, true ) );
+}
+
+keep_case( 'Student report proofs, all closed', $with_proofs );
+
+echo "\n=== Refused save opens only the row holding a problem ===\n";
+$opt_key = WPCPM_Student_Report_Form::key( 'Optional Grade' );
+WPCPM_Flash::keep(
+	WPCPM_Student_Report_Form::KEPT_FORM . $record,
+	array( $opt_key => 'not-a-number' ),
+	array( $opt_key => 'Enter a number from 0 to 100.' )
+);
+$with_problem = render_report( $student, $program, true );
+preg_match_all( '/<details class="wpcpm-proof\b[^"]*"[^>]*>/', $with_problem, $open_matches );
+$open_flags = array_map(
+	static function ( $tag ) {
+		return false !== strpos( $tag, ' open>' );
+	},
+	$open_matches[0]
+);
+ck( 'error summary is printed and links to the refused field', false !== strpos( $with_problem, '#wpcpm-report-' . $opt_key ), true );
+ck( 'only the row holding the refused field is open', $open_flags, array( false, false, false, true, false, false ) );
+
+keep_case( 'Student report proofs, one open with a problem', $with_problem );
+
+echo "\n=== Typing kept by a refusal that names no field ===\n";
+$closing_key = WPCPM_Student_Report_Form::key( 'Closing Post' );
+WPCPM_Flash::keep(
+	WPCPM_Student_Report_Form::KEPT_FORM . $record,
+	array( $closing_key => 'https://example.test/typed-closing/', WPCPM_Student_Report_Form::key( 'Grade Two' ) => '' ),
+	array()
+);
+$kept_typing = render_report( $student, $program, true );
+preg_match_all( '/<details class="wpcpm-proof\b[^"]*"[^>]*>/', $kept_typing, $kept_matches );
+ck( 'the row holding unsaved typing is open, and only it (a kept value equal to the saved one opens nothing)',
+	array_map( static function ( $tag ) { return false !== strpos( $tag, ' open>' ); }, $kept_matches[0] ),
+	array( false, false, false, false, false, true ) );
+ck( 'the typing is drawn back in its field, and the count and states read the saved answers only',
+	array( false !== strpos( $kept_typing, 'value="https://example.test/typed-closing/"' ), false !== strpos( $kept_typing, '3 of 6 done' ), substr_count( $kept_typing, 'wpcpm-proof wpcpm-proof--done' ) ),
+	array( true, true, 3 ) );
+
+echo "\n=== Reader who may not edit ===\n";
+$GLOBALS['uid']  = 99;
+$GLOBALS['caps'] = false;
+$readonly_proofs = render_report( $student, $program, true );
+ck( 'no form, no Save button, no nonce for a reader who may not edit', array(
+	substr_count( $readonly_proofs, '<form' ),
+	substr_count( $readonly_proofs, 'Save my report' ),
+	substr_count( $readonly_proofs, '_wpnonce' ),
+), array( 0, 0, 0 ) );
+ck( 'six proof rows with View on every row and no Answer or next-button action', array(
+	substr_count( $readonly_proofs, '<details class="wpcpm-proof' ),
+	substr_count( $readonly_proofs, '>View<' ),
+	substr_count( $readonly_proofs, '>Answer<' ),
+	substr_count( $readonly_proofs, 'wpcpm-proof__action--next' ),
+), array( 6, 6, 0, 0 ) );
+
+echo "\n=== A run the student cannot answer ===\n";
+$GLOBALS['uid']           = 41;
+$GLOBALS['caps']          = false;
+$GLOBALS['active_fields'] = array(
+	'Program Note' => array( 'label' => 'Filled in by the program', 'type' => 'text', 'read_only' => true, 'group' => 'onboarding' ),
+	'Closing Post' => $standin_fields['Closing Post'],
+);
+$program_only = render_report( $student, $program, true );
+preg_match_all( '/<details class="(wpcpm-proof\b[^"]*)"[^>]*>.*?<span class="(wpcpm-proof__action[^"]*)">([^<]+)</s', $program_only, $rows, PREG_SET_ORDER );
+ck( 'a run of program-filled questions reads View and is not next; the next row is the first the student can answer',
+	array_map( static function ( $r ) { return array( $r[1], $r[3] ); }, $rows ),
+	array( array( 'wpcpm-proof wpcpm-proof--todo', 'View' ), array( 'wpcpm-proof wpcpm-proof--todo wpcpm-proof--next', 'Answer' ) ) );
+$GLOBALS['active_fields'] = $standin_fields;
+
+echo "\n=== Long title layout case ===\n";
+$GLOBALS['uid']           = 41;
+$GLOBALS['caps']          = false;
+$GLOBALS['active_fields'] = array(
+	'Long Title Field' => array(
+		'label'    => 'Your reflection for Examplestudentwithaveryveryverylongnamex',
+		'subgroup' => 'Examplestudentwithaveryveryverylongnamex and averyveryveryverylongmailboxname1234@example.org',
+		'type'     => 'url',
+		'group'    => 'onboarding',
+		'help'     => 'Send your link for averyveryveryverylongmailboxname1234@example.org.',
+	),
+	'Second Item'      => array(
+		'label' => 'Another question',
+		'type'  => 'text',
+		'group' => 'project',
+	),
+);
+$long_proofs = render_report( $student, $program, true );
+ck( 'long title case draws both proof rows', substr_count( $long_proofs, '<details class="wpcpm-proof' ), 2 );
+keep_case( 'Student report proofs, long title', $long_proofs );
+$GLOBALS['active_fields'] = $standin_fields;
+
+echo "\n=== CSS rules under .wpcpm-frame--student ===\n";
+$css = (string) file_get_contents( __DIR__ . '/../assets/css/student.css' );
+preg_match_all( '/^[^{}]*\.wpcpm-proof[^{}]*\{/m', $css, $css_rules );
+$unscoped = array_values(
+	array_filter(
+		$css_rules[0],
+		static function ( $selector_block ) {
+			foreach ( explode( ',', rtrim( $selector_block, '{' ) ) as $sel ) {
+				if ( false !== strpos( $sel, '.wpcpm-proof' ) && false === strpos( $sel, '.wpcpm-frame--student' ) ) {
+					return true;
+				}
+			}
+			return false;
+		}
+	)
+);
+ck( 'proof CSS rules exist in assets/css/student.css', count( $css_rules[0] ) > 0, true );
+ck( 'every proof selector in assets/css/student.css is scoped under .wpcpm-frame--student', $unscoped, array() );
+ck( 'rows have a soft line between them and none above the first; a row\'s body has 8px above and 16px below',
+	array(
+		(bool) preg_match( '/\.wpcpm-frame--student \.wpcpm-proof \{\s*border-top: 1px solid var\( --wpcpm-f-line-soft \);/', $css ),
+		(bool) preg_match( '/\.wpcpm-frame--student \.wpcpm-proof:first-child \{\s*border-top: 0;\s*\}/', $css ),
+		(bool) preg_match( '/\.wpcpm-frame--student \.wpcpm-proof__body \{[^}]*padding: 8px 0 16px;/', $css ),
+		(bool) preg_match( '/\.wpcpm-frame--student \.wpcpm-proof__mark \{[^}]*height: 20px;[^}]*width: 20px;/', $css ),
+	),
+	array( true, true, true, true ) );
+
+printf( "\n%s (%d checks)\n", $fail ? "$fail of $n checks failed" : "all passed", $n );
+exit( $fail ? 1 : 0 );

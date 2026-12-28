@@ -314,12 +314,16 @@ class WPCPM_Updates {
 
 		if ( $more ) {
 			$term = self::term();
+			$link = $term ? get_term_link( $term ) : '';
 
-			$out .= sprintf(
-				'<p class="wpcpm-student__note"><a class="wpcpm-updates__more" href="%1$s">%2$s</a></p>',
-				esc_url( $term ? (string) get_term_link( $term ) : '' ),
-				esc_html__( 'All updates', 'wpcredits-program-manager' )
-			);
+			// Core answers a WP_Error when it cannot build the link, and a link to nowhere is not worth offering.
+			if ( is_string( $link ) && '' !== $link ) {
+				$out .= sprintf(
+					'<p class="wpcpm-student__note"><a class="wpcpm-updates__more" href="%1$s">%2$s</a></p>',
+					esc_url( $link ),
+					esc_html__( 'All updates', 'wpcredits-program-manager' )
+				);
+			}
 		}
 
 		return $out . '</div>';

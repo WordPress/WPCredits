@@ -13,7 +13,15 @@ const WP = DOCKER + '/bin/wp';
 
 /** Run WP-CLI on the copy; answers stdout's last non-empty line, or all of it when `all` is asked for. */
 export function wp(args, { all = false } = {}) {
-  const out = execFileSync(WP, args, { cwd: DOCKER, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  let out;
+  try {
+    out = execFileSync(WP, args, { cwd: DOCKER, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+  } catch (e) {
+    // A failed call says why: the uncaught error's own line (the rig's PHP throws with plain words), nothing else.
+    const why = String(e.stderr || '').split('\n').filter(l => /Uncaught|^Error:/.test(l)).map(l => l.trim().slice(0, 300));
+    if (why.length) e.message = `${e.message.split('\n')[0]}\n${why.join('\n')}`;
+    throw e;
+  }
   if (all) return out;
   const lines = out.split('\n').map(s => s.trim()).filter(Boolean);
   return lines.length ? lines[lines.length - 1] : '';

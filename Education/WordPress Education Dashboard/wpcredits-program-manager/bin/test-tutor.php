@@ -114,7 +114,11 @@ function esc_html__( $s, $d = null ) { return esc_html( $s ); }
 function esc_url( $s ) { return str_replace( array( '&', "'" ), array( '&#038;', '&#039;' ), (string) $s ); }
 function esc_url_raw( $s ) { return (string) $s; }
 function rest_url( $path = '' ) { return 'https://example.test/wp-json/' . ltrim( (string) $path, '/' ); }
+function admin_url( $path = '' ) { return 'https://example.test/wp-admin/' . ltrim( (string) $path, '/' ); }
 function wp_create_nonce( $action = -1 ) { return 'nonce-' . $action; }
+function wp_referer_field( $display = true ) { return '<input type="hidden" name="_wp_http_referer" value="/student-dashboard/?wpcpm_view=ai-mentor" />'; }
+function is_admin() { return false; }
+function number_format_i18n( $n ) { return number_format( (float) $n ); }
 function add_query_arg( $k, $v, $url ) { return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . rawurlencode( (string) $v ); }
 function wp_register_script( $h, $src, $deps = array(), $ver = false, $footer = false ) { $GLOBALS['assets']['scripts'][ $h ] = array( 'src' => $src, 'deps' => $deps, 'ver' => $ver, 'footer' => $footer ); return true; }
 function wp_register_style( $h, $src, $deps = array(), $ver = false ) { $GLOBALS['assets']['styles'][ $h ] = array( 'src' => $src, 'deps' => $deps, 'ver' => $ver ); return true; }
@@ -133,7 +137,10 @@ $GLOBALS['wpdb'] = new WPCPM_Test_Wpdb();
 $GLOBALS['wpdb']->create_tutor_turns();
 $GLOBALS['wpdb']->create_tutor_memory();
 
-class WPCPM_Roles { const ROLE_STUDENT = 'wpcpm_student'; }
+class WPCPM_Roles { const ROLE_STUDENT = 'wpcpm_student'; const CAP_MANAGE = 'wpcpm_manage_program'; }
+// The accounts that manage the program: the IDs in `$GLOBALS['managers']`, none until a check names one.
+$GLOBALS['managers'] = array();
+function user_can( $user, $cap ) { return WPCPM_Roles::CAP_MANAGE === $cap && $user instanceof WP_User && in_array( $user->ID, $GLOBALS['managers'], true ); }
 class WPCPM_Mentor_Calls {
 	public static function student_record( $id ) { return $GLOBALS['records'][ (int) $id ] ?? ''; }
 }
@@ -283,6 +290,8 @@ class WPCPM_Handbook_Answer {
 
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require WPCPM_PLUGIN_DIR . 'includes/tools/class-wpcpm-ai-call.php';
 require WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-store.php';
@@ -442,6 +451,29 @@ ck( 'the order: a student with no record and not listed is told about the record
 $GLOBALS['state'] = 'not_set_up';
 ck( 'and the provider is asked last: an unlisted student is told so before it', code_of( WPCPM_Tutor::may_chat( 2 ) ), 'wpcpm_tutor_not_listed' );
 $GLOBALS['state'] = 'ready';
+
+echo "\n=== Who may chat: an account that manages the program ===\n";
+
+make_user( 40, 'admin-own', array( 'administrator' ) );
+make_user( 41, 'admin-other', array( 'administrator' ) );
+$GLOBALS['managers']         = array( 40, 41 );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a' );
+ck( 'an Administrator who is not listed and has no record may chat while the provider is ready', WPCPM_Tutor::may_chat( 40 ), true );
+ck( 'and as a user, and as the current user', array( WPCPM_Tutor::may_chat( $GLOBALS['users'][41] ), ( function () { $GLOBALS['current'] = 40; $r = WPCPM_Tutor::may_chat(); $GLOBALS['current'] = 0; return $r; } )() ), array( true, true ) );
+$GLOBALS['state'] = 'unreachable';
+ck( 'a provider whose last lookup failed is chatted with, as it is for a student', WPCPM_Tutor::may_chat( 40 ), true );
+foreach ( array( 'not_set_up', 'not_offered', 'refused', 'rejected' ) as $state ) {
+	$GLOBALS['state'] = $state;
+	ck( 'an Administrator with a provider that is ' . $state . ': not ready, as for a student', code_of( WPCPM_Tutor::may_chat( 40 ) ), 'wpcpm_tutor_not_ready' );
+}
+$GLOBALS['state'] = 'ready';
+ck( 'an unlisted student is still told so', code_of( WPCPM_Tutor::may_chat( 2 ) ), 'wpcpm_tutor_not_listed' );
+ck( 'a student with no record is still told so', code_of( WPCPM_Tutor::may_chat( 6 ) ), 'wpcpm_tutor_no_record' );
+ck( 'a mentor is still not a student', code_of( WPCPM_Tutor::may_chat( 3 ) ), 'wpcpm_tutor_not_student' );
+ck( 'an Administrator role without the program\'s capability is still not a student', code_of( WPCPM_Tutor::may_chat( 4 ) ), 'wpcpm_tutor_not_student' );
+ck( 'nobody signed in and an unknown ID are still not a student', array( code_of( WPCPM_Tutor::may_chat( 0 ) ), code_of( WPCPM_Tutor::may_chat( 98 ) ) ), array( 'wpcpm_tutor_not_student', 'wpcpm_tutor_not_student' ) );
+$GLOBALS['managers']         = array();
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'STUDENT-A' );
 
 echo "\n=== init() ===\n";
 
@@ -2349,6 +2381,490 @@ ck( 'an account not on the list, passed by its ID alone: its rows go and the set
 ck( 'unlist() says whether the login was on the list, and an unknown account is on none',
     array( WPCPM_Tutor::unlist( $GLOBALS['users'][5] ), WPCPM_Tutor::unlist( $GLOBALS['users'][5] ), WPCPM_Tutor::unlist( 404 ), WPCPM_Tutor::accounts() ), array( true, false, false, array( 'mentor-a' ) ) );
 unset( $GLOBALS['users'][9], $GLOBALS['records'][9] );
+
+echo "\n=== An Administrator uses the AI Mentor as themselves: the card ===\n";
+
+fresh();
+$GLOBALS['state']            = 'ready';
+$GLOBALS['managers']         = array( 40 );
+$GLOBALS['current']          = 0;
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => "student-a\nstudent-c" );
+$GLOBALS['records']          = array( 1 => 'rec0000000000000A', 2 => 'rec0000000000000B', 5 => '', 6 => '' );
+make_user( 1, 'student-a', array( 'wpcpm_student' ) );
+make_user( 2, 'student-b', array( 'wpcpm_student' ) );
+make_user( 5, 'student-c', array( 'wpcpm_student' ) );
+make_user( 6, 'student-d', array( 'wpcpm_student' ) );
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_STUDENT, 'Student question' );
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_MENTOR, 'Student answer' );
+WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_STUDENT, 'Administrator question' );
+WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_MENTOR, 'Administrator answer' );
+$yours = '<p class="wpcpm-student__note wpcpm-tutor__yours">You are using AI Mentor as yourself, so this conversation is yours, not this student&#039;s.</p>';
+$count = '<p class="wpcpm-student__note wpcpm-tutor__count">1 AI Mentor message in the last 90 days. <a href="https://example.test/administrator-dashboard/?wpcpm_view=ai-mentor&#038;wpcpm_tutor_record=rec0000000000000A">Read the transcript</a></p>';
+
+ck( 'shows_card(): a manager who may chat sees the card of a listed student, an unlisted one with nothing kept, and one with no record',
+    array( WPCPM_Tutor::shows_card( $GLOBALS['users'][1], $GLOBALS['users'][40], true ), WPCPM_Tutor::shows_card( $GLOBALS['users'][2], $GLOBALS['users'][40], true ), WPCPM_Tutor::shows_card( $GLOBALS['users'][6], $GLOBALS['users'][40], true ) ),
+    array( true, true, true ) );
+$GLOBALS['state'] = 'not_set_up';
+ck( 'shows_card(): a manager who may not chat, the provider not set up, gets today\'s answer: the line for a listed student or one with a message kept, nothing for another',
+    array( WPCPM_Tutor::shows_card( $GLOBALS['users'][1], $GLOBALS['users'][40], true ), WPCPM_Tutor::shows_card( $GLOBALS['users'][2], $GLOBALS['users'][40], true ), WPCPM_Tutor::shows_card( $GLOBALS['users'][5], $GLOBALS['users'][40], true ) ),
+    array( true, false, true ) );
+ck( 'and its card is the student\'s count line alone, no panel and nothing loaded',
+    array( card( 1, 40, true ), card( 2, 40, true ), $GLOBALS['assets']['enqueued'] ), array( $count, '', array() ) );
+$GLOBALS['state'] = 'ready';
+ck( 'shows_card(): a student and anybody else are as they were',
+    array( WPCPM_Tutor::shows_card( $GLOBALS['users'][1], $GLOBALS['users'][1], false ), WPCPM_Tutor::shows_card( $GLOBALS['users'][2], $GLOBALS['users'][2], false ), WPCPM_Tutor::shows_card( $GLOBALS['users'][1], $GLOBALS['users'][3], false ), WPCPM_Tutor::shows_card( $GLOBALS['users'][1], $GLOBALS['users'][4], false ), WPCPM_Tutor::shows_card( $GLOBALS['users'][2], $GLOBALS['users'][4], true ) ),
+    array( true, false, false, false, false ) );
+
+$panel = card( 1, 40, true );
+$mine  = card( 1, 1, false );
+ck( 'on a listed student\'s card, a manager gets the panel for themselves: their own conversation and never the student\'s',
+    array( false !== strpos( $panel, 'data-wpcpm-tutor-form' ), substr_count( $panel, 'Administrator question' ), substr_count( $panel, 'Administrator answer' ), substr_count( $panel, 'Student question' ), substr_count( $panel, 'Student answer' ) ),
+    array( true, 1, 1, 0, 0 ) );
+ck( 'with the line that says so under the panel\'s intro, and nowhere else',
+    array( 1 === preg_match( '#<p class="wpcpm-student__note wpcpm-tutor__intro">[^<]*</p>' . preg_quote( $yours, '#' ) . '#', $panel ), substr_count( $panel, 'wpcpm-tutor__yours' ) ), array( true, 1 ) );
+ck( 'then the student\'s count line after the panel, as it showed before',
+    '</section>' . $count === substr( $panel, -strlen( '</section>' . $count ) ), true );
+ck( 'the student\'s own panel has no such line and no count line',
+    array( substr_count( $mine, 'wpcpm-tutor__yours' ), substr_count( $mine, 'wpcpm-tutor__count' ), substr_count( $mine, 'Administrator question' ) ), array( 0, 0, 0 ) );
+ck( 'the panel is drawn for the manager\'s account: their day\'s messages left, not the student\'s',
+    array( WPCPM_Tutor::left_today( 40 ), false !== strpos( $panel, '30 of 30 messages left today' ) ), array( 30, true ) );
+$before_claims = $GLOBALS['opts'];
+WPCPM_Ceiling::claim( WPCPM_Ceiling::key( 'tutor_day_40' ), 30, DAY_IN_SECONDS, 30 );
+ck( 'and the manager\'s own limit closes the manager\'s box only',
+    array( WPCPM_Tutor::left_today( 40 ), 1 === preg_match( '/<textarea[^>]* disabled/', card( 1, 40, true ) ), 0 === preg_match( '/<textarea[^>]* disabled/', card( 1, 1, false ) ) ), array( 0, true, true ) );
+$GLOBALS['opts'] = $before_claims;
+$unlisted_none = card( 6, 40, true );
+ck( 'on the card of a student neither listed nor with a message kept: the panel and the line, no count line',
+    array( false !== strpos( $unlisted_none, 'data-wpcpm-tutor-form' ), substr_count( $unlisted_none, 'wpcpm-tutor__yours' ), substr_count( $unlisted_none, 'wpcpm-tutor__count' ) ), array( true, 1, 0 ) );
+ck( 'on the card of a listed student with nothing kept, the count line says so, after the panel',
+    1 === preg_match( '#</section><p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days\.</p>$#', card( 5, 40, true ) ), true );
+ck( 'on the card of an unlisted student with a message kept, the line after the panel',
+    1 === preg_match( '#</section><p class="wpcpm-student__note wpcpm-tutor__count">1 AI Mentor message#', ( function () { WPCPM_Tutor_Store::add( 2, 'rec0000000000000B', WPCPM_Tutor_Store::ROLE_STUDENT, 'Before the list changed' ); return card( 2, 40, true ); } )() ), true );
+ck( 'the script and the style are loaded for the panel', array( in_array( 'script:wpcpm-tutor', $GLOBALS['assets']['enqueued'], true ), in_array( 'style:wpcpm-tutor', $GLOBALS['assets']['enqueued'], true ) ), array( true, true ) );
+ck( 'a manager on their own card (as the student, if they are one) gets the panel and no line about the student',
+    array( substr_count( card( 40, 40, true ), 'wpcpm-tutor__yours' ), substr_count( card( 40, 40, true ), 'wpcpm-tutor__count' ), false !== strpos( card( 40, 40, true ), 'data-wpcpm-tutor-form' ) ), array( 0, 0, true ) );
+ck( 'the panel draws no learner-memory fold for a manager', substr_count( $panel, 'wpcpm-tutor__memory' ), 0 );
+
+echo "\n=== An Administrator uses the AI Mentor as themselves: a turn ===\n";
+
+fresh();
+$GLOBALS['managers']         = array( 40 );
+$GLOBALS['mentors']          = array( 1 => true, 40 => true );
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => 'student-a' );
+$GLOBALS['wpdb']->create_tutor_turns();
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_STUDENT, 'Student question' );
+WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_MENTOR, 'Student answer' );
+$GLOBALS['asked_for'] = array();
+ck( 'the hand-off is never declared for a manager, though a student with the same mentor setup has it, and mentor_of() is not asked about them',
+    array( declared_for( 40 ), $GLOBALS['asked_for'], declared_for( 1 ) ), array( array( 'search_guides' ), array(), array( 'search_guides', 'offer_mentor_handoff' ) ) );
+
+// A record on the manager's account is no reason to file their conversation under it.
+$GLOBALS['records'][40] = 'rec0000000000000X';
+script( says( 'Open Program in the side menu.' ) );
+$GLOBALS['current'] = 40;
+ck( 'the route lets a manager in', permission(), true );
+$reply = WPCPM_Tutor::rest_turn( new WP_REST_Request( array( 'message' => 'Where do I find the program?' ) ) );
+ck( 'a manager\'s turn is answered: the text, no hand-off, the day\'s messages left of their own',
+    array( $reply instanceof WP_REST_Response ? $reply->get_status() : $reply, $reply->get_data()['text'], $reply->get_data()['handoff'], $reply->get_data()['left'], isset( $reply->get_data()['question'] ) ), array( 200, 'Open Program in the side menu.', false, 29, false ) );
+$mine = WPCPM_Tutor_Store::since( 40 );
+ck( 'it is stored under the manager\'s account, with no student record',
+    array_map( static function ( $r ) { return array( $r['user_id'], $r['student_record'], $r['role'], $r['body'] ); }, $mine ),
+    array( array( 40, '', 'student', 'Where do I find the program?' ), array( 40, '', 'mentor_ai', 'Open Program in the side menu.' ) ) );
+ck( 'and never in a student\'s transcript: the student\'s record holds the student\'s rows alone, a record on the manager\'s account holds none, and an empty record reads nothing',
+    array( array_column( WPCPM_Tutor_Store::by_record( 'rec0000000000000A' ), 'body' ), WPCPM_Tutor_Store::by_record( 'rec0000000000000X' ), WPCPM_Tutor_Store::by_record( '' ) ), array( array( 'Student question', 'Student answer' ), array(), array() ) );
+ck( 'nor in the Administrators\' list of accounts', array_column( WPCPM_Tutor_Store::accounts(), 'user_id' ), array( 1 ) );
+ck( 'the student\'s own panel does not show it, nor the student\'s count',
+    array( substr_count( card( 1, 1, false ), 'Where do I find' ), WPCPM_Tutor_Store::count_since( 1 ), left_of( 1 ) ), array( 0, 1, 30 ) );
+ck( 'the hand-off was not declared to the model, and no student\'s history, name or record went with it',
+    array( array_map( static function ( $d ) { return $d->getName(); }, $GLOBALS['seen'][0]['declarations'] ), texts_of( $GLOBALS['seen'][0]['history'] ), $GLOBALS['asked_for'] ),
+    array( array( 'search_guides' ), array( 'Where do I find the program?' ), array() ) );
+ck( 'the system instruction is the persona and the rules, with no learner memory', $GLOBALS['seen'][0]['system'] === WPCPM_Tutor::system_instruction(), true );
+ck( 'no learner memory is written or read for a manager: none eligible, none held, none in the prompt',
+    array( WPCPM_Tutor_Memory::is_eligible_account( 40 ), WPCPM_Tutor_Memory::has_memory( 40 ), WPCPM_Tutor_Memory::prompt_block( 40 ) ), array( false, false, '' ) );
+
+script( asks( array( array( 'c1', 'offer_mentor_handoff', array() ) ) ), says( 'There is nothing to hand off.' ) );
+$again = WPCPM_Tutor::turn( 40, 'Send this to a mentor' );
+ck( 'a model that calls the hand-off anyway is answered unknown tool, and the reply offers none',
+    array( $again['handoff'], responses_in( end( $GLOBALS['seen'][1]['history'] ) )[0]['response'] ), array( false, array( 'error' => 'unknown tool' ) ) );
+ck( 'and its search reads as the manager: the asker is their account',
+    ( function () { script( asks( array( array( 'c1', 'search_guides', array( 'words' => 'program' ) ) ) ), says( 'Done.' ) ); WPCPM_Tutor::turn( 40, 'Search please' ); return $GLOBALS['finds'][0][1]; } )(), 40 );
+unset( $GLOBALS['records'][40] );
+$GLOBALS['current'] = 0;
+ck( 'a student\'s turn is as it was: their record, and the hand-off while they have a mentor',
+    ( function () { script( asks( array( array( 'c1', 'offer_mentor_handoff', array() ) ) ), says( 'Shall I?' ) ); $o = WPCPM_Tutor::turn( 1, 'Can I ask my mentor?' ); $rows = WPCPM_Tutor_Store::by_record( 'rec0000000000000A' ); return array( $o['handoff'], $rows[ count( $rows ) - 1 ]['user_id'], count( $rows ) ); } )(), array( true, 1, 5 ) );
+
+echo "\n=== The AI Mentor card: shared parts branch and old-branch pin ===\n";
+
+$GLOBALS['state']            = 'ready';
+$GLOBALS['provider_label']   = 'Google';
+$GLOBALS['no_dashboard']     = false;
+$GLOBALS['managers']         = array( 40 );
+$GLOBALS['records']          = array( 1 => 'rec0000000000000A', 5 => '' );
+$GLOBALS['opts']['date_format'] = 'j F Y';
+$GLOBALS['opts']['settings'] = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => false );
+make_user( 1, 'Example-student-a', array( 'wpcpm_student' ) );
+$GLOBALS['users'][1]->display_name = 'Examplestudentwithaveryveryverylongnamex';
+$GLOBALS['users'][1]->user_email   = 'averyveryveryverylongmailboxname1234@example.org';
+make_user( 4, 'Example-admin-a', array( 'administrator' ) );
+make_user( 5, 'Example-student-c', array( 'wpcpm_student' ) );
+make_user( 40, 'Example-admin-b', array( 'administrator' ) );
+
+$parts_src1 = array( 'title' => 'Student guide: Reports', 'link' => 'https://example.test/student-guide/#reports', 'extract' => 'Send one report each month.' );
+
+$seed_turns = static function () use ( $parts_src1 ) {
+	fresh();
+	$GLOBALS['opts']['date_format'] = 'j F Y';
+	$GLOBALS['opts']['settings']    = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => false );
+	for ( $i = 1; $i <= 32; $i++ ) {
+		WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_STUDENT, sprintf( 'Question %02d', $i ) );
+		WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_MENTOR, sprintf( 'Answer %02d', $i ), 0 === $i % 2 ? array( $parts_src1 ) : array() );
+	}
+};
+
+$seed_memory = static function () use ( $parts_src1 ) {
+	fresh();
+	$GLOBALS['opts']['date_format'] = 'j F Y';
+	$GLOBALS['opts']['settings']    = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => true );
+	WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_STUDENT, 'How do I send a report?' );
+	WPCPM_Tutor_Store::add( 1, 'rec0000000000000A', WPCPM_Tutor_Store::ROLE_MENTOR, 'Open Report form [1].', array( $parts_src1 ) );
+	$GLOBALS['wpdb']->create_tutor_memory();
+	$GLOBALS['wpdb']->insert(
+		WPCPM_Tutor_Memory::table(),
+		array(
+			'user_id'        => 1,
+			'student_record' => 'rec0000000000000A',
+			'kind'           => WPCPM_Tutor_Memory::KIND_PROFILE,
+			'day'            => '',
+			'body'           => wp_json_encode( array( 'mastered' => array( 'Git commits' ), 'shaky' => array( 'Writing unit tests' ), 'preferences' => array(), 'blockers' => array(), 'forgotten' => array() ) ),
+			'updated_at'     => '2026-12-06 10:00:00',
+		),
+		array( '%d', '%s', '%s', '%s', '%s', '%s' )
+	);
+	$GLOBALS['wpdb']->insert(
+		WPCPM_Tutor_Memory::table(),
+		array(
+			'user_id'        => 1,
+			'student_record' => 'rec0000000000000A',
+			'kind'           => WPCPM_Tutor_Memory::KIND_SUMMARY,
+			'day'            => '2026-12-06',
+			'body'           => 'Worked through the report form.',
+			'updated_at'     => '2026-12-06 10:05:00',
+		),
+		array( '%d', '%s', '%s', '%s', '%s', '%s' )
+	);
+};
+
+$tutor_pins = array(
+	'panel_empty'   => '6342c53914190b4b7880169637bc6734',
+	'panel_student' => 'd1c60799aaabbd225cc116a15efffbc2',
+	'count_link'    => '4b253b04e4cc4772fd850385991ff821',
+	'count_zero'    => 'cc7b6e471bb1269d59b4970041ea2573',
+	'count_no_dash' => 'af58c7f6e14e51ff772a74d9aaa5f4f6',
+	'panel_admin'   => 'a5ee6af643493748cb52dbe368174b06',
+	'panel_limit'   => '501458a25f48e7fcdd0646590bcfb474',
+	'panel_memory'  => 'a480bf61ce8e97138b56b99ecc6a59d8',
+);
+
+// Report-cards off in LIVE: every drawing matches the base byte for byte.
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+try {
+	fresh();
+	$GLOBALS['opts']['date_format'] = 'j F Y';
+	$GLOBALS['opts']['settings']    = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => false );
+	ck( 'report-cards off: empty student panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_empty'] );
+
+	$seed_turns();
+	ck( 'report-cards off: 32-turn student panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_student'] );
+	ck( 'report-cards off: manager count line with transcript link prints byte for byte as on the base', md5( card( 1, 4, true ) ), $tutor_pins['count_link'] );
+	ck( 'report-cards off: manager count line with zero messages prints byte for byte as on the base', md5( card( 5, 4, true ) ), $tutor_pins['count_zero'] );
+	$GLOBALS['no_dashboard'] = true;
+	ck( 'report-cards off: manager count line without dashboard page prints byte for byte as on the base', md5( card( 1, 4, true ) ), $tutor_pins['count_no_dash'] );
+	$GLOBALS['no_dashboard'] = false;
+
+	WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_STUDENT, 'Administrator question' );
+	WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_MENTOR, 'Administrator answer' );
+	ck( 'report-cards off: administrator panel and count line print byte for byte as on the base', md5( card( 1, 40, true ) ), $tutor_pins['panel_admin'] );
+
+	WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 30 );
+	ck( 'report-cards off: at-limit panel prints byte for byte as on the base', md5( card( 1, 1, false ) ), $tutor_pins['panel_limit'] );
+
+	$seed_memory();
+	$off_memory = card( 1, 1, false );
+	ck( 'report-cards off: student panel with memory fold prints byte for byte as on the base', array( md5( $off_memory ), false !== strpos( $off_memory, 'What the AI Mentor remembers about you' ) ), array( $tutor_pins['panel_memory'], true ) );
+} finally {
+	WPCPM_UI::leave();
+}
+
+// Report-cards live: only the report-cards surface takes the parts branch; other surfaces and no surface stay on the old branch.
+WPCPM_UI::set_live( array( 'institution', 'administrator', 'report-cards' ) );
+try {
+	$seed_turns();
+	ck( 'no surface named: tutor card prints old branch byte for byte', array( md5( card( 1, 1, false ) ), md5( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
+	foreach ( array( 'institution', 'administrator' ) as $other_surface ) {
+		WPCPM_UI::enter( $other_surface );
+		try {
+			ck( $other_surface . ' surface: tutor card prints old branch byte for byte', array( md5( card( 1, 1, false ) ), md5( card( 1, 4, true ) ) ), array( $tutor_pins['panel_student'], $tutor_pins['count_link'] ) );
+		} finally {
+			WPCPM_UI::leave();
+		}
+	}
+
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		$seed_turns();
+		$p_student = card( 1, 1, false );
+		$p_data    = $GLOBALS['assets']['localized']['wpcpm-tutor'][1] ?? array();
+		foreach ( $p_data as $k => $v ) {
+			if ( is_scalar( $v ) ) {
+				$p_data[ $k ] = (string) $v;
+			}
+		}
+
+		ck(
+			'parts branch: panel uses wpcpm-ui-block, wpcpm-ui-h, wpcpm-ui-intro and no legacy student card or button classes',
+			array(
+				0 === strpos( $p_student, '<section class="wpcpm-ui-block wpcpm-tutor" id="wpcpm-tutor" data-wpcpm-tutor>' ),
+				false !== strpos( $p_student, '<h3 class="wpcpm-ui-h" id="wpcpm-tutor-title">AI Mentor</h3>' ),
+				false !== strpos( $p_student, '<p class="wpcpm-ui-intro wpcpm-tutor__intro">AI Mentor answers from the program&#039;s guides. It can be wrong; your mentor has the final word.</p>' ),
+				false === strpos( $p_student, 'wpcpm-student__section' ),
+				false === strpos( $p_student, 'wpcpm-student__heading' ),
+				false === strpos( $p_student, 'wpcpm-student__note' ),
+				false === strpos( $p_student, 'class="wpcpm-button' ),
+			),
+			array( true, true, true, true, true, true, true )
+		);
+		ck(
+			'parts branch: Show earlier uses a quiet button, unsourced and working lines use muted intro, and text stays in pre',
+			array(
+				false !== strpos( $p_student, '<p class="wpcpm-tutor__more"><button type="button" class="wpcpm-btn wpcpm-btn--quiet" data-wpcpm-tutor-earlier>Show earlier</button></p>' ),
+				substr_count( $p_student, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__unsourced">Not from the program&#039;s guides</p>' ),
+				false !== strpos( $p_student, '<p data-wpcpm-tutor-working role="status" hidden class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__working"></p>' ),
+				false !== strpos( $p_student, '<pre class="wpcpm-tutor__text">Question 03</pre>' ),
+				false !== strpos( $p_student, '<pre class="wpcpm-tutor__extract">Send one report each month.</pre>' ),
+			),
+			array( true, 16, true, true, true )
+		);
+		ck(
+			'parts branch: form uses shared field and action row, textarea keeps no name attribute, Send is primary button, and footnote uses muted intro',
+			array(
+				false !== strpos( $p_student, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-tutor-message">Your question</label><textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="1200"></textarea></div>' ),
+				0 === preg_match( '/<textarea[^>]* name=/', $p_student ),
+				false !== strpos( $p_student, '<div class="wpcpm-tutor__actions wpcpm-ui-actions"><button type="submit" class="wpcpm-btn" data-wpcpm-tutor-send>Send</button><span data-wpcpm-tutor-left class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__left">30 of 30 messages left today</span></div>' ),
+				false !== strpos( $p_student, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__footnote">Your messages are sent to Google to write the answers. They are kept for 90 days, and the program&#039;s Administrators can read them. Do not type anything confidential.</p>' ),
+			),
+			array( true, true, true, true )
+		);
+		$parts_hooks = array();
+		foreach ( array( 'data-wpcpm-tutor', 'data-wpcpm-tutor-form', 'data-wpcpm-tutor-input', 'data-wpcpm-tutor-send', 'data-wpcpm-tutor-log', 'data-wpcpm-tutor-turns', 'data-wpcpm-tutor-working', 'data-wpcpm-tutor-failed', 'data-wpcpm-tutor-limit', 'data-wpcpm-tutor-left', 'data-wpcpm-tutor-earlier' ) as $hook ) {
+			$parts_hooks[ $hook ] = 1 === preg_match( '/ ' . preg_quote( $hook, '/' ) . '[ >]/', $p_student );
+		}
+		ck( 'parts branch: every script hook is present on the parts panel', array( 0 === strpos( $p_student, '<section class="wpcpm-ui-block' ), $parts_hooks ), array( true, array_fill_keys( array_keys( $parts_hooks ), true ) ) );
+
+		// At daily limit: textarea and primary Send button disabled, limit line shown.
+		WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 29 );
+		// The log and the limit line: the log is a focusable region, hidden while empty; the limit line is hidden under the limit.
+		ck(
+			'parts branch: the log is focusable and shown with turns, and the limit line is hidden under the daily limit',
+			array(
+				false !== strpos( $p_student, 'data-wpcpm-tutor-log role="log" aria-labelledby="wpcpm-tutor-title" tabindex="0">' ),
+				false !== strpos( $p_student, 'data-wpcpm-tutor-limit role="status" hidden>' ),
+			),
+			array( true, true )
+		);
+		$p_last = card( 1, 1, false );
+		WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 1 );
+		$p_limit = card( 1, 1, false );
+		ck(
+			'parts branch: at daily limit the textarea and primary button are disabled and the limit sentence is shown',
+			array(
+				false !== strpos( $p_limit, 'data-wpcpm-tutor-input rows="3" maxlength="1200" disabled></textarea>' ),
+				false !== strpos( $p_limit, '<button type="submit" class="wpcpm-btn" data-wpcpm-tutor-send disabled>Send</button>' ),
+				false !== strpos( $p_limit, '<p class="wpcpm-tutor__limit" data-wpcpm-tutor-limit role="status">' ),
+			),
+			array( true, true, true )
+		);
+
+		// Manager count lines on the parts branch: with link, zero messages, without dashboard page.
+		$p_count_link = card( 1, 4, true );
+		$p_count_zero = card( 5, 4, true );
+		$GLOBALS['no_dashboard'] = true;
+		$p_count_no_dash = card( 1, 4, true );
+		$GLOBALS['no_dashboard'] = false;
+		ck(
+			'parts branch: manager count lines use muted intro with count, transcript link, zero state and no-dashboard state',
+			array( $p_count_link, $p_count_zero, $p_count_no_dash ),
+			array(
+				'<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__count">32 AI Mentor messages in the last 90 days. <a href="https://example.test/administrator-dashboard/?wpcpm_view=ai-mentor&#038;wpcpm_tutor_record=rec0000000000000A">Read the transcript</a></p>',
+				'<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p>',
+				'<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__count">32 AI Mentor messages in the last 90 days.</p>',
+			)
+		);
+
+		// Administrator viewing a student: panel with muted yours line + parts count line, no memory fold.
+		WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_STUDENT, 'Administrator question' );
+		WPCPM_Tutor_Store::add( 40, '', WPCPM_Tutor_Store::ROLE_MENTOR, 'Administrator answer' );
+		$p_admin = card( 1, 40, true );
+		ck(
+			'parts branch: administrator viewing a student gets muted yours line and parts count line after the panel, with no memory fold',
+			array(
+				false !== strpos( $p_admin, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__yours">You are using AI Mentor as yourself, so this conversation is yours, not this student&#039;s.</p>' ),
+				'</section>' . $p_count_link === substr( $p_admin, -strlen( '</section>' . $p_count_link ) ),
+				false === strpos( $p_admin, 'What the AI Mentor remembers about you' ),
+			),
+			array( true, true, true )
+		);
+
+		// Without the script the form posts nothing and the question is lost (the rig, 17 Dec; the owner's yes, 18 Dec):
+		// one line, shown only while JavaScript is off, says so above the box, for a student and an Administrator alike.
+		$noscript_line = '<noscript><p class="wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__noscript">AI Mentor needs JavaScript to send your question. Turn JavaScript on in your browser, then reload this page.</p></noscript>';
+		ck(
+			'parts branch: with JavaScript off, one line above the box says AI Mentor needs it, for a student and an Administrator',
+			array(
+				substr_count( $p_student, $noscript_line ),
+				false !== strpos( $p_student, $noscript_line . '<form class="wpcpm-tutor__form"' ),
+				substr_count( $p_admin, $noscript_line ),
+				false !== strpos( $p_admin, $noscript_line . '<form class="wpcpm-tutor__form"' ),
+				substr_count( $p_student, '<noscript>' ),
+				substr_count( $p_admin, '<noscript>' ),
+			),
+			array( 1, true, 1, true, 1, 1 )
+		);
+
+		// Learner memory fold on the parts branch: inner fold, headings, list rows with quiet-danger Forget, note for summary, danger Forget everything.
+		$seed_memory();
+		$p_memory = card( 1, 1, false );
+		$git_hash = WPCPM_Tutor_Memory::item_hash( 'Git commits' );
+		ck(
+			'parts branch: learner memory fold uses inner fold, shared headings, under-facts list, quiet-danger Forget, note for summary and danger Forget everything',
+			array(
+				false !== strpos( $p_memory, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ),
+				false !== strpos( $p_memory, '<span class="wpcpm-ui-fold__title">What the AI Mentor remembers about you</span>' ),
+				false !== strpos( $p_memory, '<h4 class="wpcpm-ui-h">Topics you know well</h4>' ),
+				false !== strpos( $p_memory, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ),
+				false !== strpos( $p_memory, 'name="action" value="' . WPCPM_Tutor_Memory::ACTION_FORGET . '"' ),
+				false !== strpos( $p_memory, 'name="item" value="' . $git_hash . '"' ),
+				false !== strpos( $p_memory, 'class="wpcpm-btn wpcpm-btn--quiet wpcpm-btn--danger">Forget<span class="screen-reader-text"> Git commits</span></button>' ),
+				false !== strpos( $p_memory, '<h4 class="wpcpm-ui-h">Latest session summary (6 December 2026)</h4><p class="wpcpm-ui-note">Worked through the report form.</p>' ),
+				false !== strpos( $p_memory, 'class="wpcpm-btn wpcpm-btn--danger">Forget everything</button>' ),
+				substr_count( $p_memory, 'id="_wpnonce"' ),
+				false === strpos( $p_memory, 'wpcpm-student__note' ),
+			),
+			array( true, true, true, true, true, true, true, true, true, 0, true )
+		);
+
+		// Each Forget form posts the nonce its handler checks, with a referer field beside it.
+		$p_fold = (string) substr( $p_memory, (int) strpos( $p_memory, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ) );
+		ck(
+			'parts branch: the Forget and Forget everything forms post their own nonce actions for the student, each with a referer field',
+			array(
+				false !== strpos( $p_fold, 'name="_wpnonce" value="nonce-' . WPCPM_Tutor_Memory::ACTION_FORGET . '_1"' ),
+				false !== strpos( $p_fold, 'name="_wpnonce" value="nonce-' . WPCPM_Tutor_Memory::ACTION_FORGET_ALL . '_1"' ),
+				substr_count( $p_fold, '<form ' ) > 1,
+				substr_count( $p_fold, 'name="_wpnonce"' ) === substr_count( $p_fold, '<form ' ),
+				substr_count( $p_fold, 'name="_wp_http_referer"' ) === substr_count( $p_fold, '<form ' ),
+			),
+			array( true, true, true, true, true )
+		);
+
+		// An Administrator who has a memory of their own still sees no memory fold on a student's card.
+		$GLOBALS['wpdb']->insert(
+			WPCPM_Tutor_Memory::table(),
+			array(
+				'user_id'        => 40,
+				'student_record' => '',
+				'kind'           => WPCPM_Tutor_Memory::KIND_PROFILE,
+				'day'            => '',
+				'body'           => wp_json_encode( array( 'mastered' => array( 'Code review' ), 'shaky' => array(), 'preferences' => array(), 'blockers' => array(), 'forgotten' => array() ) ),
+				'updated_at'     => '2026-12-06 10:00:00',
+			),
+			array( '%d', '%s', '%s', '%s', '%s', '%s' )
+		);
+		$p_admin_memory = card( 1, 40, true );
+		ck(
+			'parts branch: an Administrator with a stored memory gets the panel and no memory fold',
+			array(
+				WPCPM_Tutor_Memory::has_memory( 40 ),
+				false !== strpos( $p_admin_memory, 'wpcpm-tutor__yours' ),
+				false === strpos( $p_admin_memory, 'What the AI Mentor remembers about you' ),
+				false === strpos( $p_admin_memory, WPCPM_Tutor_Memory::ACTION_FORGET ),
+			),
+			array( true, true, true, true )
+		);
+
+		// A student with no turns yet: the log stays hidden until the first reply.
+		fresh();
+		$GLOBALS['opts']['date_format'] = 'j F Y';
+		$GLOBALS['opts']['settings']    = array( 'tutor_accounts' => "Example-student-a\nExample-student-c", 'tutor_turns' => 30, 'tutor_memory' => false );
+		$p_empty = card( 1, 1, false );
+		ck(
+			'parts branch: with no turns the log is drawn hidden, still focusable',
+			array(
+				false !== strpos( $p_empty, '<section class="wpcpm-ui-block' ),
+				false !== strpos( $p_empty, 'data-wpcpm-tutor-log role="log" aria-labelledby="wpcpm-tutor-title" tabindex="0" hidden>' ),
+			),
+			array( true, true )
+		);
+		$seed_memory();
+
+		// Run the JS harness on the parts branch panel (with 32 turns and the learner memory fold present so SVG chevron tags are exercised too).
+		if ( '' !== $node ) {
+			$seed_turns();
+			$GLOBALS['opts']['settings']['tutor_memory'] = true;
+			$GLOBALS['wpdb']->create_tutor_memory();
+			$GLOBALS['wpdb']->insert(
+				WPCPM_Tutor_Memory::table(),
+				array(
+					'user_id'        => 1,
+					'student_record' => 'rec0000000000000A',
+					'kind'           => WPCPM_Tutor_Memory::KIND_PROFILE,
+					'day'            => '',
+					'body'           => wp_json_encode( array( 'mastered' => array( 'Git commits' ), 'shaky' => array(), 'preferences' => array(), 'blockers' => array(), 'forgotten' => array() ) ),
+					'updated_at'     => '2026-12-06 10:00:00',
+				),
+				array( '%d', '%s', '%s', '%s', '%s', '%s' )
+			);
+			$parts_harness_page = card( 1, 1, false );
+			WPCPM_Ceiling::claim( day_key_a(), 30, DAY_IN_SECONDS, 29 );
+			$parts_harness_last = card( 1, 1, false );
+
+			$process = proc_open(
+				escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/tutor-card.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/tutor.js' ) . ' 2>&1',
+				array( 0 => array( 'pipe', 'r' ), 1 => array( 'pipe', 'w' ) ),
+				$pipes
+			);
+			fwrite( $pipes[0], (string) json_encode( array( 'page' => $parts_harness_page, 'last' => $parts_harness_last, 'config' => $p_data ) ) );
+			fclose( $pipes[0] );
+			$parts_out    = explode( "\n", rtrim( (string) stream_get_contents( $pipes[1] ) ) );
+			fclose( $pipes[1] );
+			$parts_status = proc_close( $process );
+			$parts_ran    = 0;
+			$parts_differ = 0;
+			foreach ( $parts_out as $line ) {
+				if ( 0 === strpos( $line, 'ok   ' ) ) {
+					++$parts_ran;
+				} elseif ( 0 === strpos( $line, 'FAIL ' ) ) {
+					++$parts_ran;
+					++$parts_differ;
+					echo $line . "\n";
+				}
+			}
+			ck( 'parts branch: assets/js/tutor.js passes every node harness scenario on the parts panel', array( $parts_ran > 0, $parts_differ, $parts_status, false !== strpos( $parts_harness_page, 'wpcpm-ui-block' ) ), array( true, 0, 0, true ) );
+		}
+
+		if ( function_exists( 'wpcpm_layout_keep' ) ) {
+			wpcpm_layout_keep( 'AI Mentor: student panel with conversation and memory', $p_memory, 'student/ai-mentor' );
+			wpcpm_layout_keep( 'AI Mentor: student panel with memory open', str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $p_memory ), 'student/ai-mentor' );
+			wpcpm_layout_keep( 'AI Mentor: student panel at daily limit', $p_limit, 'student/ai-mentor' );
+			wpcpm_layout_keep( 'AI Mentor: administrator panel and count line', $p_admin, 'student/ai-mentor' );
+			wpcpm_layout_keep( 'AI Mentor: manager count line alone', $p_count_link, 'student/ai-mentor' );
+		}
+	} finally {
+		WPCPM_UI::leave();
+	}
+} finally {
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+}
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

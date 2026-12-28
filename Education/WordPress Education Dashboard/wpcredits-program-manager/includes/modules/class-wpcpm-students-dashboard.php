@@ -40,25 +40,18 @@ class WPCPM_Students_Dashboard {
 	const OPT_TITLE_FIXED = 'wpcpm_student_page_title_fixed';
 
 	/**
-	 * The student's own order of the movable modules under the reference columns (1.95.11, per
-	 * student since 1.95.12): user meta on the student, a list of module keys, which
-	 * `module_order()` repairs.
+	 * The user meta that held a student's own order of the modules (1.95.11 to the frame), which nothing reads now:
+	 * kept for its name, which uninstall deletes.
 	 */
 	const META_MODULES = 'wpcpm_student_modules';
 
-	/** The script that moves a module in place and saves the order in the background. */
-	const SCRIPT_MODULES = 'wpcpm-modules';
+	/** The `wpcpm/cheer` Interactivity API store (`assets/js/cheer.js`): the climb's wapuu and confetti, and a graduate's. */
+	const SCRIPT_CHEER = 'wpcpm/cheer';
 
-	/** Somebody moving a module one place up or down. */
-	const ACTION_MOVE = 'wpcpm_student_module_move';
+	/** User meta: the record ID of the enrollment whose graduation the student has had their confetti for. */
+	const META_CHEERED = 'wpcpm_graduation_cheered';
 
-	/** The posted fields the mover sends. */
-	const FIELD_MODULE    = 'wpcpm_module';
-	const FIELD_DIRECTION = 'wpcpm_direction';
-	const FIELD_STUDENT   = 'wpcpm_student';
-	const FIELD_ASYNC     = 'wpcpm_async';
-
-	/** The modules. The constants are the keys the order is saved by, so they never change. */
+	/** The modules. The constants are the keys of the `wpcpm-module-<key>` anchors, so they never change. */
 	const MODULE_START   = 'start';
 	const MODULE_UPDATES = 'updates';
 	const MODULE_COURSE  = 'course';
@@ -66,6 +59,38 @@ class WPCPM_Students_Dashboard {
 	const MODULE_CALLS   = 'calls';
 	const MODULE_TOOLS   = 'tools';
 	const MODULE_TUTOR   = 'tutor';
+
+	/** The views and the arguments their addresses carry. */
+	const VIEW_ARG       = 'wpcpm_view';
+	const VIEW_OVERVIEW  = 'overview';
+	const VIEW_PROGRAM   = 'program';
+	const VIEW_REPORT    = 'report';
+	const VIEW_MENTOR    = 'mentor';
+	const VIEW_AI_MENTOR = 'ai-mentor';
+	const VIEW_EVENTS    = 'events';
+	const VIEW_TOOLS     = 'tools';
+	const VIEW_GUIDE     = 'guide';
+	const VIEW_UPDATES   = 'updates';
+	const FRAME_PAGE     = 'student';
+	const STUDENT_ARG    = 'wpcpm_student_view';
+
+	/** Card anchors, without `wpcpm-`, grouped by the view that draws them. */
+	const VIEW_CARDS = array(
+		'program'   => array( 'module-course' ),
+		'report'    => array( 'report-form', 'module-forms', 'feedback' ),
+		'mentor'    => array( 'calls', 'module-calls' ),
+		'ai-mentor' => array( 'tutor', 'module-tutor' ),
+		'events'    => array( 'sevents' ),
+		'tools'     => array( 'tools', 'module-tools' ),
+	);
+
+	/**
+	 * Answers kept for this request: the views, by student, viewer and management capability (view keys), and the
+	 * list of students under `all-students` (WP_User objects).
+	 *
+	 * @var array<string, array<int, mixed>>
+	 */
+	private static $memo = array();
 
 	/** The current title revision. Bump this whenever the page's title changes. */
 	const TITLE_VERSION = 3;
@@ -90,7 +115,6 @@ class WPCPM_Students_Dashboard {
 		add_action( 'init', array( __CLASS__, 'maybe_rename_page' ), 20 );
 		add_filter( 'login_redirect', array( __CLASS__, 'login_redirect' ), 10, 3 );
 		add_action( 'admin_init', array( __CLASS__, 'replace_admin_dashboard' ) );
-		add_action( 'admin_post_' . self::ACTION_MOVE, array( __CLASS__, 'handle_move' ) );
 	}
 
 	/**
@@ -155,14 +179,9 @@ class WPCPM_Students_Dashboard {
 			);
 		}
 
-		if ( ! wp_script_is( self::SCRIPT_MODULES, 'registered' ) ) {
-			wp_register_script(
-				self::SCRIPT_MODULES,
-				WPCPM_PLUGIN_URL . 'assets/js/modules.js',
-				array(),
-				WPCPM_VERSION,
-				true
-			);
+		// A script module on the Interactivity API, as the site's new front-end interactivity is built (owner, 6 Dec 2026).
+		if ( function_exists( 'wp_register_script_module' ) ) {
+			wp_register_script_module( self::SCRIPT_CHEER, WPCPM_PLUGIN_URL . 'assets/js/cheer.js', array( '@wordpress/interactivity' ), WPCPM_VERSION );
 		}
 
 		add_shortcode( self::SHORTCODE, array( __CLASS__, 'render' ) );
@@ -212,7 +231,7 @@ class WPCPM_Students_Dashboard {
 	 * (`WPCPM_People_Gates`, the gate's row), `is_student()` otherwise. The guard is here once, so a suite that loads
 	 * this dashboard alone goes on asking the old question.
 	 *
-	 * @param string           $gate A gate of `WPCPM_People_Gates`, `S1` to `S10`.
+	 * @param string           $gate A gate of `WPCPM_People_Gates`, `S1` to `S11`.
 	 * @param int|WP_User|null $user Optional user; defaults to the current user.
 	 * @return bool
 	 */
@@ -220,6 +239,714 @@ class WPCPM_Students_Dashboard {
 		return class_exists( 'WPCPM_People_Gates' ) && WPCPM_People_Gates::decides( $gate )
 			? WPCPM_People_Gates::student( $gate, $user )
 			: self::is_student( $user );
+	}
+
+	/**
+	 * The view an address asks for, with old calendar addresses opening My mentor.
+	 * An explicit but unknown view opens the Overview without inferring an old address.
+	 *
+	 * @return string A `VIEW_*` key.
+	 */
+	public static function asked_view(): string {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only view state.
+		if ( isset( $_GET[ self::VIEW_ARG ] ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+			$asked = is_scalar( $_GET[ self::VIEW_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::VIEW_ARG ] ) ) : '';
+
+			return array_key_exists( $asked, self::VIEW_CARDS ) ? $asked : self::VIEW_OVERVIEW;
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- As above.
+		if ( isset( $_GET[ WPCPM_Call_Calendar::ARG_MONTH ] ) || isset( $_GET[ WPCPM_Call_Calendar::ARG_DAY ] ) ) {
+			return self::VIEW_MENTOR;
+		}
+
+		return self::VIEW_OVERVIEW;
+	}
+
+	/**
+	 * A view's address, with the Overview on the bare page. Arguments are encoded once,
+	 * then the chosen student is added. Callers escape the result when printing it.
+	 *
+	 * @param string $view       A `VIEW_*` key.
+	 * @param int    $student_id Student an Administrator is viewing, or 0 for the reader's own card.
+	 * @param array  $args       Additional unencoded query arguments; empty or nonscalar values are omitted.
+	 * @return string Unescaped address, or '' when the page is not published.
+	 */
+	public static function view_url( string $view = self::VIEW_OVERVIEW, int $student_id = 0, array $args = array() ): string {
+		$url = self::page_url();
+
+		if ( '' === $url ) {
+			return '';
+		}
+
+		$query = array();
+
+		if ( self::VIEW_OVERVIEW !== $view && array_key_exists( $view, self::VIEW_CARDS ) ) {
+			$query[ self::VIEW_ARG ] = sanitize_key( $view );
+		}
+
+		foreach ( $args as $name => $value ) {
+			// The view is the first argument's to name; an argument of the same name never replaces it.
+			if ( self::VIEW_ARG !== (string) $name && is_scalar( $value ) && '' !== (string) $value ) {
+				$query[ rawurlencode( (string) $name ) ] = rawurlencode( (string) $value );
+			}
+		}
+
+		if ( $student_id > 0 ) {
+			$query[ self::STUDENT_ARG ] = $student_id;
+		}
+
+		return array() === $query ? $url : (string) add_query_arg( $query, $url );
+	}
+
+	/**
+	 * The view that draws a card, or the Overview for a card no view lists.
+	 *
+	 * @param string $card Card anchor without `wpcpm-`.
+	 * @return string A `VIEW_*` key.
+	 */
+	public static function view_of( string $card ): string {
+		foreach ( self::VIEW_CARDS as $view => $cards ) {
+			if ( in_array( $card, $cards, true ) ) {
+				return $view;
+			}
+		}
+
+		return self::VIEW_OVERVIEW;
+	}
+
+	/**
+	 * A link to the view and anchor that hold a card, or an item inside it.
+	 *
+	 * @param string $card       Card anchor without `wpcpm-`.
+	 * @param int    $student_id Student an Administrator is viewing, or 0.
+	 * @param string $item       An item id replacing the card anchor, or ''.
+	 * @param array  $args       Query arguments as `view_url()` takes them.
+	 * @return string Unescaped address, or '' when the page is not published.
+	 */
+	public static function view_card_url( string $card, int $student_id = 0, string $item = '', array $args = array() ): string {
+		$url = self::view_url( self::view_of( $card ), $student_id, $args );
+
+		if ( '' === $url ) {
+			return '';
+		}
+
+		$item = (string) preg_replace( '/[^A-Za-z0-9_\-]/', '', $item );
+
+		return $url . '#' . ( '' !== $item ? $item : 'wpcpm-' . sanitize_key( $card ) );
+	}
+
+	/**
+	 * The student an Administrator's query names, validated through the card's own gate.
+	 * Other readers never select somebody else's card.
+	 *
+	 * @return int Student account ID, or 0.
+	 */
+	public static function requested_student(): int {
+		if ( ! current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
+			return 0;
+		}
+
+		$requested = WPCPM_Request::id( self::STUDENT_ARG );
+
+		if ( ! $requested ) {
+			return 0;
+		}
+
+		$student = get_user_by( 'id', $requested );
+
+		return $student instanceof WP_User && self::card_gate( 'S4', $student ) ? (int) $student->ID : 0;
+	}
+
+	/**
+	 * The student to carry on an Administrator's link, as the legacy return helper does.
+	 *
+	 * @param int $student_id The student whose card is being read.
+	 * @return int Student ID for somebody else's card, or 0 for the reader's own.
+	 */
+	public static function managed_student( int $student_id ): int {
+		return $student_id > 0 && get_current_user_id() !== $student_id && current_user_can( WPCPM_Roles::CAP_MANAGE ) ? $student_id : 0;
+	}
+
+	/**
+	 * Views the reader may open, in menu order, without drawing their cards.
+	 *
+	 * @param WP_User $student    Whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @return string[] View keys.
+	 */
+	public static function views_for( WP_User $student, WP_User $viewer, bool $can_manage ): array {
+		$key = 'views|' . (int) $student->ID . '|' . (int) $viewer->ID . '|' . ( $can_manage ? '1' : '0' );
+
+		if ( isset( self::$memo[ $key ] ) ) {
+			return self::$memo[ $key ];
+		}
+
+		$views = array( self::VIEW_OVERVIEW, self::VIEW_PROGRAM );
+
+		if ( ! empty( WPCPM_Students_Sync::get_program( $student->ID ) ) ) {
+			$views[] = self::VIEW_REPORT;
+		}
+
+		$views[] = self::VIEW_MENTOR;
+
+		if ( WPCPM_Tutor::shows_card( $student, $viewer, $can_manage ) ) {
+			$views[] = self::VIEW_AI_MENTOR;
+		}
+
+		if ( (int) $viewer->ID === (int) $student->ID ) {
+			if ( WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
+				$views[] = self::VIEW_EVENTS;
+			}
+
+			if ( WPCPM_Sponsor_Tools::enabled( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS ) ) {
+				$views[] = self::VIEW_TOOLS;
+			}
+		}
+
+		self::$memo[ $key ] = $views;
+
+		return $views;
+	}
+
+	/**
+	 * The requested view while the reader may open it, otherwise the Overview.
+	 *
+	 * @param WP_User $student    Whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @return string A `VIEW_*` key.
+	 */
+	public static function view( WP_User $student, WP_User $viewer, bool $can_manage ): string {
+		$asked = self::asked_view();
+
+		return in_array( $asked, self::views_for( $student, $viewer, $can_manage ), true ) ? $asked : self::VIEW_OVERVIEW;
+	}
+
+	/**
+	 * What the card says while no mentor is assigned, unescaped.
+	 *
+	 * @return string
+	 */
+	public static function no_mentor_sentence(): string {
+		return __( 'No mentor is assigned to you yet. An Administrator will introduce you to one.', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * What waits for the reader on the student's card, then what is good to know. On the student's own card a row that
+	 * needs them is tagged "Waits" and counts; for anybody else it is neutral, tagged "With the student", and counts 0.
+	 *
+	 * @param WP_User $student    Whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @param int     $now        Unix time; 0 for the current time.
+	 * @return array[] Each `key`, `card` (a card anchor without `wpcpm-`), `href`, `title`, `why`, `action`, `kind`, `tag`,
+	 *                 `tone`, `count` and `markup`.
+	 */
+	public static function waiting_items( WP_User $student, WP_User $viewer, bool $can_manage, int $now = 0 ): array {
+		$id      = (int) $student->ID;
+		$now     = $now > 0 ? $now : time();
+		$own     = (int) $viewer->ID === $id;
+		$who     = $own ? 0 : $id;
+		$program = WPCPM_Students_Sync::get_program( $id );
+		$program = is_array( $program ) ? $program : array();
+		$waits   = array();
+		$known   = array();
+
+		$wait = static function ( string $key, string $card, string $item, string $title, string $why, string $action ) use ( $own, $who ): array {
+			return array(
+				'key'    => $key,
+				'card'   => $card,
+				'href'   => self::view_card_url( $card, $who, $item ),
+				'title'  => $title,
+				'why'    => $why,
+				'action' => $action,
+				'kind'   => $own ? WPCPM_Report_Card_Frame::KIND_WAITS : WPCPM_Report_Card_Frame::KIND_NEUTRAL,
+				'tag'    => $own ? __( 'Waits', 'wpcredits-program-manager' ) : __( 'With the student', 'wpcredits-program-manager' ),
+				'tone'   => $own ? 'red' : '',
+				'count'  => $own ? 1 : 0,
+				'markup' => '',
+			);
+		};
+
+		if ( WPCPM_Student_Checklist::applies( $student ) ) {
+			$open = WPCPM_Student_Checklist::open_count( $student );
+
+			if ( $open > 0 ) {
+				$row          = $wait( 'checklist', 'checklist', 'wpcpm-checklist', __( 'Your first weeks', 'wpcredits-program-manager' ), WPCPM_Student_Checklist::summary( $student ), __( 'See the list', 'wpcredits-program-manager' ) );
+				$row['count'] = $own ? $open : 0;
+				$waits[]      = $row;
+			}
+		}
+
+		foreach ( WPCPM_Student_Feedback::waiting_forms( $student, $program ) as $form ) {
+			$waits[] = $wait( 'feedback-' . $form['key'], 'feedback', 'wpcpm-feedback-' . $form['key'], $form['title'], __( 'Unlocked and not sent yet.', 'wpcredits-program-manager' ), __( 'Open the form', 'wpcredits-program-manager' ) );
+		}
+
+		if ( ! empty( $program ) && ! WPCPM_Student_Checklist::report_started( $id ) ) {
+			$waits[] = $wait( 'report-form', 'report-form', '', __( 'Start your report form', 'wpcredits-program-manager' ), __( 'Nothing is saved in it yet.', 'wpcredits-program-manager' ), __( 'Open the report form', 'wpcredits-program-manager' ) );
+		}
+
+		$mentor = WPCPM_Mentor_Calls::mentor_for_student( $id );
+
+		if ( $mentor instanceof WP_User && array() !== WPCPM_Mentor_Availability::slots( (int) $mentor->ID ) && array() === WPCPM_Mentor_Calls::for_student( $id, false ) ) {
+			$waits[] = $wait( 'first-call', 'module-calls', '', __( 'Book your first call', 'wpcredits-program-manager' ), __( 'Your mentor has open times on the calendar.', 'wpcredits-program-manager' ), __( 'Book a call', 'wpcredits-program-manager' ) );
+		}
+
+		$plain = static function ( string $key, string $card, string $title, string $why, string $action ) use ( $who ): array {
+			return array(
+				'key'    => $key,
+				'card'   => $card,
+				'href'   => '' !== $action ? self::view_card_url( $card, $who ) : '',
+				'title'  => $title,
+				'why'    => $why,
+				'action' => $action,
+				'kind'   => WPCPM_Report_Card_Frame::KIND_NEUTRAL,
+				'tag'    => '',
+				'tone'   => '',
+				'count'  => 0,
+				'markup' => '',
+			);
+		};
+
+		$zone   = WPCPM_Mentor_Availability::viewer_timezone( $id );
+		$coming = array();
+
+		foreach ( WPCPM_Mentor_Calls::for_student( $id, true ) as $call ) {
+			$facts = WPCPM_Mentor_Calls::details( $call );
+
+			if ( (int) $facts['start'] > $now && empty( $facts['is_group'] ) ) {
+				$coming[] = $facts;
+			}
+		}
+
+		usort(
+			$coming,
+			static function ( $a, $b ) {
+				return (int) $a['start'] <=> (int) $b['start'];
+			}
+		);
+
+		if ( array() !== $coming ) {
+			$known[] = $plain( 'next-call', 'calls', __( 'Next call', 'wpcredits-program-manager' ), WPCPM_Mentor_Calls::format_range( (int) $coming[0]['start'], (int) $coming[0]['end'], $zone ), __( 'See the calls', 'wpcredits-program-manager' ) );
+		}
+
+		$sessions = array();
+
+		foreach ( WPCPM_Group_Sessions::for_student( $id ) as $session ) {
+			if ( WPCPM_Group_Sessions::has_joined( $session->ID, $id ) ) {
+				$facts = WPCPM_Mentor_Calls::details( $session );
+
+				if ( (int) $facts['start'] > $now ) {
+					$facts['id'] = (int) $session->ID;
+					$sessions[]  = $facts;
+				}
+			}
+		}
+
+		usort(
+			$sessions,
+			static function ( $a, $b ) {
+				return (int) $a['start'] <=> (int) $b['start'];
+			}
+		);
+
+		foreach ( $sessions as $facts ) {
+			$known[] = $plain( 'session-' . (int) $facts['id'], 'calls', __( 'Group session', 'wpcredits-program-manager' ), WPCPM_Mentor_Calls::format_range( (int) $facts['start'], (int) $facts['end'], $zone ), __( 'See the calls', 'wpcredits-program-manager' ) );
+		}
+
+		if ( null === $mentor && empty( WPCPM_Students_Sync::get_mentor( $id ) ) ) {
+			$known[] = $plain( 'no-mentor', 'module-calls', __( 'No mentor yet', 'wpcredits-program-manager' ), self::no_mentor_sentence(), '' );
+		}
+
+		if ( WPCPM_Student_Report_Form::hours_unlogged( $student, $program ) ) {
+			$known[] = $plain( 'hours', 'module-course', __( 'No hours logged yet', 'wpcredits-program-manager' ), '', __( 'Log your hours', 'wpcredits-program-manager' ) );
+		}
+
+		$news = array();
+
+		if ( $own ) {
+			$recent   = static function ( $post, int $approved = 0 ) use ( $now ): bool {
+				if ( ! $post instanceof WP_Post ) {
+					return false;
+				}
+
+				// An event reaches the list when it is approved, so it is new from then; a post's date counts only
+				// when it carries no approval time, and an empty date is no date (strtotime() reads it as now).
+				if ( $approved > 0 ) {
+					$published = $approved;
+				} else {
+					$date      = trim( (string) $post->post_date_gmt );
+					$published = '' === $date ? false : strtotime( $date . ' UTC' );
+				}
+
+				return false !== $published && $published <= $now && $published >= $now - 30 * DAY_IN_SECONDS;
+			};
+			$news_row = static function ( string $key, string $card, string $title, string $why, string $action ): array {
+				return array(
+					'key'    => $key,
+					'card'   => $card,
+					'href'   => self::view_card_url( $card ),
+					'title'  => $title,
+					'why'    => $why,
+					'action' => $action,
+					'kind'   => WPCPM_Report_Card_Frame::KIND_NEWS,
+					'tag'    => __( 'New', 'wpcredits-program-manager' ),
+					'count'  => 0,
+					'markup' => '',
+				);
+			};
+
+			if ( class_exists( 'WPCPM_Sponsor_Event_List' ) && WPCPM_Sponsor_Event_List::shows( $viewer ) ) {
+				foreach ( WPCPM_Sponsor_Event::open_for( $viewer ) as $event ) {
+					$facts = $event instanceof WP_Post ? WPCPM_Sponsor_Event::facts( $event ) : array();
+					if ( $recent( $event, (int) ( $facts['decision']['at'] ?? 0 ) ) ) {
+						$news[] = $news_row(
+							'event-' . (int) $event->ID,
+							'sevents',
+							/* translators: %s: an event's title. */
+							sprintf( __( 'New event: %s', 'wpcredits-program-manager' ), $event->post_title ),
+							WPCPM_Mentor_Calls::format_range( $facts['start'], $facts['end'], $zone ),
+							__( 'See the events', 'wpcredits-program-manager' )
+						);
+					}
+				}
+			}
+
+			if ( class_exists( 'WPCPM_Sponsor_Tools' ) && WPCPM_Sponsor_Tools::enabled( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS ) ) {
+				foreach ( WPCPM_Sponsor_Tools::offers_for( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer ) as $offer ) {
+					if ( $recent( get_post( (int) $offer['id'] ) ) ) {
+						$news[] = $news_row(
+							'offer-' . (int) $offer['id'],
+							'tools',
+							/* translators: %s: a tool's name. */
+							sprintf( __( 'New offer: %s', 'wpcredits-program-manager' ), $offer['title'] ),
+							'',
+							__( 'See the offers', 'wpcredits-program-manager' )
+						);
+					}
+				}
+			}
+		}
+
+		return array_merge( $waits, $known, $news );
+	}
+
+	/**
+	 * How much waits in each view, for the menu's counts: the sum of `count` of the rows that wait, by the view that
+	 * holds their card, and one more on the Overview while the quiet notice waits.
+	 *
+	 * @param WP_User $student    Whose card it is.
+	 * @param WP_User $viewer     Who reads it.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @return array<string, int> View key to count.
+	 */
+	public static function waiting_by_view( WP_User $student, WP_User $viewer, bool $can_manage ): array {
+		$counts = array();
+
+		foreach ( self::waiting_items( $student, $viewer, $can_manage ) as $item ) {
+			if ( WPCPM_Report_Card_Frame::KIND_WAITS !== $item['kind'] ) {
+				continue;
+			}
+
+			$view            = self::view_of( (string) $item['card'] );
+			$counts[ $view ] = ( isset( $counts[ $view ] ) ? $counts[ $view ] : 0 ) + (int) $item['count'];
+		}
+
+		if ( self::notice_lead( $student, $viewer )['waits'] ) {
+			$counts[ self::VIEW_OVERVIEW ] = ( isset( $counts[ self::VIEW_OVERVIEW ] ) ? $counts[ self::VIEW_OVERVIEW ] : 0 ) + 1;
+		}
+
+		return $counts;
+	}
+
+	/**
+	 * The quiet notice the calls module prints today, and whether it waits for this reader: the student, or somebody
+	 * who may say the student has already talked with the program.
+	 *
+	 * @param WP_User $student Whose card it is.
+	 * @param WP_User $viewer  Who reads it.
+	 * @param int     $now     Unix time; 0 for the current time.
+	 * @return array{markup:string,waits:bool} The markup is escaped by its builder.
+	 */
+	public static function notice_lead( WP_User $student, WP_User $viewer, int $now = 0 ): array {
+		$markup = class_exists( 'WPCPM_Student_Flags' ) ? (string) WPCPM_Student_Flags::student_notice( $student, (int) $viewer->ID, $now ) : '';
+
+		// Right after "We've already talked" the notice is its confirmation: shown, and waiting for nobody.
+		$said  = '' !== $markup && WPCPM_Student_Flags::said_for( (int) $student->ID );
+		$waits = '' !== $markup && ! $said && ( (int) $viewer->ID === (int) $student->ID || WPCPM_Student_Flags::may_say_talked( (int) $student->ID ) );
+
+		return array(
+			'markup' => $markup,
+			'waits'  => $waits,
+		);
+	}
+
+	/**
+	 * Where the quiet notice is printed on the Overview, so its sentence is printed once: right after "We've already
+	 * talked" the confirmation leads Waiting for you; while the notice waits for the reader it leads Waiting for you;
+	 * for a reader who may not say it, it leads Good to know.
+	 *
+	 * @param WP_User $student Whose card it is.
+	 * @param WP_User $viewer  Who reads it.
+	 * @param int     $now     Unix time; 0 for the current time.
+	 * @return array{waiting?:string,known?:string} Markup by group, escaped by its builder.
+	 */
+	private static function notice_leads( WP_User $student, WP_User $viewer, int $now = 0 ): array {
+		$lead = self::notice_lead( $student, $viewer, $now );
+
+		if ( '' === $lead['markup'] ) {
+			return array();
+		}
+
+		if ( WPCPM_Student_Flags::said_for( (int) $student->ID ) ) {
+			return array( 'waiting' => WPCPM_Student_Flags::said_line( (int) $viewer->ID === (int) $student->ID ) );
+		}
+
+		return array( ( $lead['waits'] ? 'waiting' : 'known' ) => $lead['markup'] );
+	}
+
+	/**
+	 * The address of the student's course, the one `render_links()` opens: the course they are on, or for a student
+	 * waiting to graduate the one they took.
+	 *
+	 * @param array   $program The student's cached program row.
+	 * @param WP_User $student The student.
+	 * @return string The address, or '' for a student with no course the site knows.
+	 */
+	private static function course_address( array $program, WP_User $student ): string {
+		$status = ! empty( $program['status'] ) ? (string) $program['status'] : ( isset( $program['program'] ) ? (string) $program['program'] : '' );
+
+		return (string) WPCPM_Program::course_url( WPCPM_Program::course_status( $status, $student->ID ) );
+	}
+
+	/** Forget this request's view answers between suite scenes. */
+	public static function forget(): void {
+		self::$memo = array();
+	}
+
+	/**
+	 * The card's full name.
+	 *
+	 * @return string
+	 */
+	public static function title(): string {
+		return __( 'Student Report Card', 'wpcredits-program-manager' );
+	}
+
+	/**
+	 * Whether the reader is asked to choose a student rather than drawn one: the page's decision, and the menu's
+	 * (`menu_args()`), so the two never differ. An Administrator whose address names nobody, who is not a student
+	 * themselves, and with more than one student to choose from. With one, that one opens as before.
+	 *
+	 * @param WP_User $viewer     The person looking.
+	 * @param bool    $can_manage Whether the viewer may manage the program.
+	 * @return bool
+	 */
+	private static function choosing( WP_User $viewer, bool $can_manage ): bool {
+		if ( ! $can_manage || 0 !== self::requested_student() || count( self::all_students() ) < 2 ) {
+			return false;
+		}
+
+		// A manager who is no student of the program has no page of their own to open: `resolve_student()` would
+		// fall to the first student on the list. Asking it, not the gate, keeps the one place that decides who is one.
+		$own = self::resolve_student( $viewer, true );
+
+		return ! ( $own instanceof WP_User && (int) $own->ID === (int) $viewer->ID );
+	}
+
+	/**
+	 * The views a reader asked to choose a student is listed: the Overview alone, as on the Mentor Report Card, since
+	 * every other view's address names nobody and would land on the same choice.
+	 *
+	 * @return string[] View keys.
+	 */
+	private static function choice_views(): array {
+		return array( self::VIEW_OVERVIEW );
+	}
+
+	/**
+	 * Each view's menu words and icon.
+	 *
+	 * @return array<string, array{0:string,1:string}> View key to the words and the icon's key.
+	 */
+	private static function view_names(): array {
+		return array(
+			self::VIEW_OVERVIEW  => array( __( 'Overview', 'wpcredits-program-manager' ), 'home' ),
+			self::VIEW_PROGRAM   => array( __( 'My programs', 'wpcredits-program-manager' ), 'profile' ),
+			self::VIEW_REPORT    => array( __( 'Report form', 'wpcredits-program-manager' ), 'file' ),
+			self::VIEW_MENTOR    => array( __( 'My mentor', 'wpcredits-program-manager' ), 'users' ),
+			self::VIEW_AI_MENTOR => array( __( 'AI Mentor', 'wpcredits-program-manager' ), 'chat' ),
+			self::VIEW_EVENTS    => array( __( 'Events', 'wpcredits-program-manager' ), 'calendar' ),
+			self::VIEW_TOOLS     => array( __( 'Tools', 'wpcredits-program-manager' ), 'tag' ),
+		);
+	}
+
+	/**
+	 * The sentence under a view's title; the AI Mentor view has none, its card titles itself.
+	 *
+	 * @param string $view A `VIEW_*` key.
+	 * @return string
+	 */
+	private static function view_lede( string $view ): string {
+		switch ( $view ) {
+			case self::VIEW_PROGRAM:
+				return __( 'Your programs, past and current, then the course or the hours on record and your profile.', 'wpcredits-program-manager' );
+			case self::VIEW_REPORT:
+				return __( 'The report form and the feedback forms.', 'wpcredits-program-manager' );
+			case self::VIEW_MENTOR:
+				return __( 'The mentor, then the calendar to book a call.', 'wpcredits-program-manager' );
+			case self::VIEW_EVENTS:
+				return __( 'Events the program\'s sponsors host for students.', 'wpcredits-program-manager' );
+			case self::VIEW_TOOLS:
+				return __( 'Offers from the program\'s sponsors for students.', 'wpcredits-program-manager' );
+		}
+
+		return '';
+	}
+
+	/**
+	 * The menu for a page of its own drawn in this page's frame: the Student guide and the program's updates for
+	 * students. The same items and counts as the page's own for the same reader, with that page marked as where the
+	 * reader is. A student's own page gets their own; an Administrator the student the address names, carried by the
+	 * menu's links; an Administrator the page would ask to choose gets the views a student may have, without counts.
+	 *
+	 * @param string       $current The view being read, a `VIEW_*` key (`VIEW_GUIDE` or `VIEW_UPDATES` for the pages of their own).
+	 * @param WP_User|null $student The student whose card it is, or null for the one the page would draw.
+	 * @return array What `WPCPM_Dashboard_Frame::open()` takes.
+	 */
+	public static function menu_args( string $current, ?WP_User $student = null ): array {
+		$viewer = wp_get_current_user();
+		$manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
+
+		if ( ! $student instanceof WP_User ) {
+			if ( self::choosing( $viewer, $manage ) ) {
+				return self::frame_args( $current, null, self::choice_views(), array() );
+			}
+
+			$student = self::resolve_student( $viewer, $manage );
+		}
+
+		// A reader with no card is drawn the page's "nothing to show", so their menu has no view.
+		if ( ! $student instanceof WP_User ) {
+			return self::frame_args( $current, null, array(), array() );
+		}
+
+		return self::frame_args(
+			$current,
+			$student,
+			self::views_for( $student, $viewer, $manage ),
+			self::waiting_by_view( $student, $viewer, $manage )
+		);
+	}
+
+	/**
+	 * The menu: the reader's views in their order beside the count of what waits in each, in the frame's red tag, the
+	 * Overview's the sum; then Program updates while students have one; under Help the Student guide, Start here
+	 * while that page is published, and the program's Slack channel in the guide's own words. The Ask box is the
+	 * frame's. An Administrator's links keep the student they look at; a student's name none.
+	 *
+	 * @param string       $current    The view being read, a `VIEW_*` key, `VIEW_GUIDE` or `VIEW_UPDATES`.
+	 * @param WP_User|null $student    Whose card it is, or null while none is chosen.
+	 * @param string[]     $views      The reader's views.
+	 * @param array        $counts     What waits in each view, `waiting_by_view()`.
+	 * @return array What `WPCPM_Dashboard_Frame::open()` takes.
+	 */
+	private static function frame_args( string $current, ?WP_User $student, array $views, array $counts ): array {
+		$managed = $student instanceof WP_User ? self::managed_student( (int) $student->ID ) : 0;
+		$names   = self::view_names();
+		$items   = array();
+
+		foreach ( $views as $key ) {
+			if ( ! isset( $names[ $key ] ) ) {
+				continue;
+			}
+
+			// The Overview's count is everything that waits; a view's is what waits in it.
+			$n = self::VIEW_OVERVIEW === $key ? (int) array_sum( $counts ) : ( isset( $counts[ $key ] ) ? (int) $counts[ $key ] : 0 );
+
+			$items[] = WPCPM_Dashboard_Frame::item(
+				$names[ $key ][0],
+				self::view_url( $key, $managed ),
+				$names[ $key ][1],
+				array(
+					'current' => $key === $current,
+					'badge'   => WPCPM_Report_Card_Frame::badge( $n ),
+					'tone'    => 'red',
+				)
+			);
+		}
+
+		// The program's updates for students, after the views: the newest one, with the student an Administrator is
+		// looking at. Only while there is one.
+		$newest = class_exists( 'WPCPM_Updates' ) ? WPCPM_Updates::posts( 1, 'student' ) : array();
+
+		if ( ! empty( $newest ) ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Program updates', 'wpcredits-program-manager' ), self::keep_student( (string) get_permalink( $newest[0] ), $managed ), 'inbox', array( 'current' => self::VIEW_UPDATES === $current ) );
+		}
+
+		$help   = array();
+		$guides = class_exists( 'WPCPM_Handbook_Assistant' ) ? (array) WPCPM_Handbook_Assistant::guides() : array();
+		$guide  = isset( $guides['student'] ) && is_array( $guides['student'] ) ? $guides['student'] : array();
+		$url    = isset( $guide['url'] ) ? trim( (string) $guide['url'] ) : '';
+
+		if ( '' !== $url ) {
+			// This site's own Student guide draws in this page's frame, so it keeps the student; the handbook's page, the
+			// address until this site publishes its own, is another site's and is linked as it is.
+			$own = get_page_by_path( WPCPM_Handbook_Assistant::STUDENT_GUIDE_PATH );
+
+			if ( $own instanceof WP_Post && 'publish' === $own->post_status && (string) get_permalink( $own ) === $url ) {
+				$url = self::keep_student( $url, $managed );
+			}
+
+			$label  = isset( $guide['label'] ) && '' !== (string) $guide['label'] ? (string) $guide['label'] : __( 'Student guide', 'wpcredits-program-manager' );
+			$help[] = WPCPM_Dashboard_Frame::item( $label, $url, 'book', array( 'current' => self::VIEW_GUIDE === $current ) );
+		}
+
+		$start = class_exists( 'WPCPM_Start_Pages' ) ? (string) WPCPM_Start_Pages::start_url() : '';
+
+		if ( '' !== $start ) {
+			$help[] = WPCPM_Dashboard_Frame::item( __( 'Start here', 'wpcredits-program-manager' ), $start, 'route' );
+		}
+
+		$slack = isset( $guide['slack'] ) ? trim( (string) $guide['slack'] ) : '';
+
+		if ( '' !== $slack ) {
+			$chat   = isset( $guide['chat'] ) && '' !== (string) $guide['chat'] ? (string) $guide['chat'] : __( 'Ask in the WordPress Credits Slack channel', 'wpcredits-program-manager' );
+			$help[] = WPCPM_Dashboard_Frame::item( $chat, $slack, 'slack' );
+		}
+
+		$pages = array(
+			self::VIEW_GUIDE   => self::FRAME_PAGE . '-guide',
+			self::VIEW_UPDATES => self::FRAME_PAGE . '-updates',
+		);
+
+		return array(
+			'page'     => isset( $pages[ $current ] ) ? $pages[ $current ] : self::FRAME_PAGE,
+			'label'    => self::title(),
+			'groups'   => array(
+				array(
+					'heading' => '',
+					'items'   => $items,
+				),
+			),
+			'help'     => $help,
+			// Whose guide the frame's Ask box has a question answered from first.
+			'audience' => 'student',
+		);
+	}
+
+	/**
+	 * An address with the student an Administrator is looking at, or as it is for a student's own card.
+	 *
+	 * @param string $url     The address.
+	 * @param int    $managed Student ID for somebody else's card, or 0.
+	 * @return string Not escaped.
+	 */
+	private static function keep_student( string $url, int $managed ): string {
+		return $managed > 0 ? (string) add_query_arg( self::STUDENT_ARG, $managed, $url ) : $url;
 	}
 
 	/**
@@ -254,27 +981,47 @@ class WPCPM_Students_Dashboard {
 
 		$viewer     = wp_get_current_user();
 		$can_manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
-		$student    = self::resolve_student( $viewer, $can_manage );
 
-		if ( ! $student instanceof WP_User ) {
+		// Asked to choose a student, or drawn one: `choosing()`, the one decision `menu_args()` asks too.
+		$choosing = self::choosing( $viewer, $can_manage );
+		$student  = $choosing ? null : self::resolve_student( $viewer, $can_manage );
+
+		if ( ! $choosing && ! $student instanceof WP_User ) {
 			return self::notice( WPCPM_Dashboards::nothing_to_show( 'students', $can_manage ), '', '', false );
 		}
 
-		$program = WPCPM_Students_Sync::get_program( $student->ID );
-		$mentor  = WPCPM_Students_Sync::get_mentor( $student->ID );
-		$updated = (int) get_user_meta( $student->ID, WPCPM_Students_Sync::META_UPDATED, true );
+		if ( $student instanceof WP_User ) {
+			$view   = self::view( $student, $viewer, $can_manage );
+			$views  = self::views_for( $student, $viewer, $can_manage );
+			$counts = self::waiting_by_view( $student, $viewer, $can_manage );
+		} else {
+			// No student, so no card's counts: the views a student may have, the Overview current.
+			$view   = self::VIEW_OVERVIEW;
+			$views  = self::choice_views();
+			$counts = array();
+		}
 
-		// The Report Cards name themselves to the switch of the shared parts (design 3.5): off for this whole build.
+		// The reader's own language: theirs, never the student's being looked at. In the account menu while the theme
+		// draws the bar, at the top of the page as it always was when it does not; never twice.
+		$owned  = WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE );
+		$picker = WPCPM_Report_Card_Frame::language( $viewer );
+		$menu   = self::frame_args( $view, $student, $views, $counts );
+
+		$menu['account'] = $owned ? $picker : '';
+
+		// The Report Cards enter their surface of the shared parts, which WPCPM_UI::LIVE turns on.
 		WPCPM_UI::enter( 'report-cards' );
 
 		try {
 			ob_start();
 
-			echo '<div class="wpcpm-dashboard wpcpm-student' . esc_attr( WPCPM_UI::root_class() ) . '">';
+			WPCPM_Dashboard_Frame::open( $menu );
 
-			// The reader's own language, a small switcher at the top of the page (1.123.73): theirs,
-			// never the student's being looked at.
-			WPCPM_Language::picker( $viewer );
+			echo '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--' . esc_attr( $view ) . esc_attr( WPCPM_UI::root_class() ) . '">';
+
+			if ( ! $owned ) {
+				echo $picker; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The picker's own markup, escaped where it was built.
+			}
 
 			// As on the Mentor Report Card: the setup screen is in wp-admin, and a student has no
 			// reason to go there, so the invitation comes to them. The reader's own account, never
@@ -285,95 +1032,843 @@ class WPCPM_Students_Dashboard {
 				echo '<h2 class="wpcpm-student__title">' . esc_html( $atts['title'] ) . '</h2>';
 			}
 
-			if ( $can_manage ) {
-				self::render_switcher( $student );
-				self::render_enrollment_link( $student );
-			}
+			if ( ! $student instanceof WP_User ) {
+				// The choice is the whole main area: no view is drawn.
+				self::render_choice();
+			} else {
+				$viewing = '';
 
-			// While the record is frozen for the move, one line says that everything can be read and until when saving
-			// waits, on the reader's own clock where they chose one. It is a block of the card's own, so it takes the
-			// card's inset and its hairline at every width, with the line in the card's note voice. The class is
-			// release 2's, and the files that load this card alone may not load it.
-			$frozen = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line( $viewer ) : '';
-
-			if ( '' !== $frozen ) {
-				echo '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">' . esc_html( $frozen ) . '</p></div>';
-			}
-
-			echo '<div class="wpcpm-student__grid">';
-
-			// Unconditional now. The section owns the student's own identity card, so it has to
-			// render even when there is no program data yet - otherwise a student waiting on
-			// their first sync sees a page with nobody on it.
-			self::render_program( $program, $student );
-
-			self::render_mentor( $mentor );
-
-			echo '</div>';
-
-			// Under the reference columns the page is modules - the updates with the resources
-			// first until somebody moves them, then the course, the forms, the mentor call and the
-			// sponsors' tools - in the order this student keeps. The student arranges their own
-			// page, and a program manager arranges it for them, the way the block editor moves
-			// blocks; the arrangement is the student's and nobody else's.
-			$order    = self::module_order( $student->ID );
-			$can_move = $can_manage || $viewer->ID === $student->ID;
-
-			if ( $can_move ) {
-				wp_enqueue_script( self::SCRIPT_MODULES );
-			}
-
-			// The bodies first, the page after. A module with nothing to print is left out, and the
-			// arrows have to belong to the page that is drawn rather than to the saved order: given
-			// the whole order's index and count, the first module on the page still offered Move up
-			// when something above it had been dropped, and the last one's Move down stayed enabled
-			// when something below it had - a student whose program has not synced yet has neither
-			// course nor forms, and most students' Tools module prints nothing while the offers pool
-			// is empty (deep check FADMN-5). The saved order is untouched, and the handler moves
-			// among the modules the page drew (`moved_among()`): what changes is which arrows the page
-			// offers, and the arrows say which modules those are.
-			$rendered = array();
-			$names    = array();
-
-			foreach ( $order as $key ) {
-				ob_start();
-				$name = self::render_module_body( $key, $program, $student, $viewer, $can_manage );
-				$body = trim( (string) ob_get_clean() );
-
-				if ( '' !== $body ) {
-					$rendered[ $key ] = $body;
-					$names[ $key ]    = $name;
+				if ( $can_manage ) {
+					$viewing = self::prepare_viewing( $student, $view );
+					self::render_enrollment_link( $student );
 				}
-			}
 
-			$index = 0;
-			$count = count( $rendered );
-			$drawn = array_keys( $rendered );
-
-			foreach ( $rendered as $key => $body ) {
-				self::render_module( $key, $body, $index, $count, $student, $can_move, $names[ $key ], $drawn );
-				++$index;
-			}
-
-			if ( $updated ) {
-				printf(
-					'<p class="wpcpm-dashboard__updated">%s</p>',
-					esc_html(
-						sprintf(
-							/* translators: %s: human-readable time difference. */
-							__( 'Last updated %s ago.', 'wpcredits-program-manager' ),
-							human_time_diff( $updated, time() )
-						)
-					)
-				);
+				self::render_view( $view, $student, $viewer, $can_manage, $viewing );
 			}
 
 			echo '</div>';
+
+			WPCPM_Dashboard_Frame::close();
 		} finally {
 			WPCPM_UI::leave();
 		}
 
 		return (string) ob_get_clean();
+	}
+
+	/**
+	 * The choice an Administrator with no student chosen is drawn, in the frame `render()` opens over the views a
+	 * student may have: the head, "Choose a student" and one sentence, then the switcher, which keeps the view asked
+	 * for, so the student chosen opens on it. No card is drawn and nothing is read for a student.
+	 */
+	private static function render_choice(): void {
+		ob_start();
+		self::render_switcher( null, self::asked_view() );
+		$switcher = (string) ob_get_clean();
+
+		$markup = WPCPM_Report_Card_Frame::choice(
+			self::FRAME_PAGE,
+			self::title(),
+			__( 'Choose a student', 'wpcredits-program-manager' ),
+			__( 'Pick the student whose page you want to see. Only Administrators see this.', 'wpcredits-program-manager' ),
+			$switcher
+		);
+		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
+	}
+
+	/**
+	 * Where an old anchor-only link goes on the Student Report Card: every card of `VIEW_CARDS` whose view the
+	 * reader may open (including `wpcpm-module-calls`, sent by earlier reminders, to My mentor), plus each feedback
+	 * form (`wpcpm-feedback-<key>`) of the student's forms to Report form, keeping the student an Administrator is
+	 * looking at.
+	 *
+	 * @param string[] $views   The reader's views, `views_for()`.
+	 * @param int      $managed The student an Administrator is looking at, or 0 for the reader's own card.
+	 * @param array    $program The student's cached program row.
+	 * @return array<string, string> Anchor to view address, unescaped, in `VIEW_CARDS` order.
+	 */
+	private static function anchor_views( array $views, int $managed, array $program ): array {
+		$map = array();
+
+		foreach ( self::VIEW_CARDS as $view => $cards ) {
+			if ( ! in_array( $view, $views, true ) ) {
+				continue;
+			}
+
+			$url = self::view_url( $view, $managed );
+
+			if ( '' === $url ) {
+				continue;
+			}
+
+			foreach ( $cards as $card ) {
+				$map[ 'wpcpm-' . $card ] = $url;
+			}
+
+			if ( self::VIEW_REPORT === $view ) {
+				foreach ( WPCPM_Student_Feedback::forms_for( $program ) as $key ) {
+					$map[ 'wpcpm-feedback-' . sanitize_key( (string) $key ) ] = $url;
+				}
+			}
+		}
+
+		return $map;
+	}
+
+	/**
+	 * One view: its head, then its cards. Each module is drawn through `render_module()` with no arrows, so every
+	 * `wpcpm-module-<key>` anchor stays on the view that holds it.
+	 *
+	 * @param string  $view       The view to draw, a `VIEW_*` key the reader may open.
+	 * @param WP_User $student    The student whose card it is.
+	 * @param WP_User $viewer     The reader.
+	 * @param bool    $can_manage Whether the reader may manage the program.
+	 * @param string  $viewing    The Administrator's compact Viewing as student control for the head's first row, or ''.
+	 */
+	private static function render_view( string $view, WP_User $student, WP_User $viewer, bool $can_manage, string $viewing = '' ): void {
+		$program = WPCPM_Students_Sync::get_program( $student->ID );
+		$frozen  = class_exists( 'WPCPM_People_Freeze' ) ? WPCPM_People_Freeze::card_line( $viewer ) : '';
+
+		if ( self::VIEW_OVERVIEW === $view ) {
+			// A refused save can return here when there is no report view for the student yet.
+			if ( 'report-no-record' === WPCPM_Flash::peek( 'report' ) ) {
+				$message = WPCPM_Student_Report_Form::message( WPCPM_Student_Report_Form::status() );
+				echo WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-calls__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared message escapes its words.
+			}
+
+			$facts  = array();
+			$data   = self::overview_data( $program, $student );
+			$report = self::overview_report( $program, $student );
+			$own    = (int) $student->ID === (int) $viewer->ID;
+			$name   = trim( (string) $student->display_name );
+			$name   = '' !== $name ? $name : (string) $student->user_login;
+			$first  = trim( (string) get_user_meta( $student->ID, 'first_name', true ) );
+			$first  = self::overview_name_words( '' !== $first ? $first : $name );
+			$email  = ! empty( $program['email'] ) ? (string) $program['email'] : (string) $student->user_email;
+			$photo  = WPCPM_Mentors_Dashboard::avatar_url( isset( $program['username'] ) ? $program['username'] : '', $email, 96 );
+
+			if ( '' !== $frozen ) {
+				$facts[] = $frozen;
+			}
+
+			// The head's one primary action opens the course, while the student has one.
+			$actions = array();
+			$course  = self::course_address( $program, $student );
+
+			if ( '' !== $course ) {
+				$actions[] = WPCPM_UI::button(
+					array(
+						'kind'   => 'primary',
+						'href'   => $course,
+						'label'  => $own ? __( 'Open your course', 'wpcredits-program-manager' ) : __( 'Open the course', 'wpcredits-program-manager' ),
+						'target' => '_blank',
+						'rel'    => 'noopener noreferrer',
+						'side'   => 'front',
+					)
+				);
+			}
+
+			$hours_url = ! empty( $report['hours'] ) ? self::view_card_url( 'module-course', self::managed_student( $student->ID ), 'wpcpm-module-' . self::MODULE_COURSE ) : '';
+
+			// No address while the card's page is not published: then no action, never a submit button outside a form.
+			if ( '' !== $hours_url ) {
+				$actions[] = WPCPM_UI::button(
+					array(
+						'kind'  => 'secondary',
+						'href'  => $hours_url,
+						'label' => __( 'Log hours', 'wpcredits-program-manager' ),
+						'side'  => 'front',
+					)
+				);
+			}
+
+			$climb  = self::overview_climb( $report, ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' ) );
+			$markup = WPCPM_Report_Card_Frame::head(
+				array(
+					'frame_page' => self::FRAME_PAGE,
+					'page_title' => self::title(),
+					'title_html' => WPCPM_UI::breakable( $name ),
+					'photo'      => WPCPM_Report_Card_Frame::face( $name, $photo, 96 ),
+					'lede'       => self::overview_lede( $data, $first, $own ),
+					'facts'      => $facts,
+					'actions'    => $actions,
+					'climb'      => $climb,
+					'viewing'    => $viewing,
+				)
+			);
+			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
+
+			if ( '' !== $climb ) {
+				self::enqueue_cheer();
+			}
+
+			if ( $own ) {
+				echo self::graduation_cheer( $student, $program ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Fixed markup.
+			}
+
+			$markup = self::overview_figures( $data, $report, $student );
+			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared figures escape their words.
+
+			$markup = WPCPM_Report_Card_Frame::groups(
+				self::FRAME_PAGE,
+				self::waiting_items( $student, $viewer, $can_manage ),
+				self::notice_leads( $student, $viewer )
+			);
+			echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
+
+			// The first weeks' checklist, while it applies: the "See the list" row points at it on this page.
+			self::render_modules( array( self::MODULE_START ), $program, $student, $viewer, $can_manage );
+
+			// An old link names only an anchor on the bare page, which is now this view: the map sends it on.
+			$views = self::views_for( $student, $viewer, $can_manage );
+
+			if ( class_exists( 'WPCPM_Institutions_Dashboard' ) ) {
+				echo WPCPM_Institutions_Dashboard::anchor_views_script( $views, '', self::anchor_views( $views, self::managed_student( $student->ID ), $program ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON encoded with JSON_HEX_TAG and JSON_HEX_AMP by anchor_views_script().
+			}
+
+			if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
+				WPCPM_Dashboard_Card::enqueue_opener();
+			}
+
+			return;
+		}
+
+		$names = self::view_names();
+
+		$markup = WPCPM_Report_Card_Frame::head(
+			array(
+				'frame_page' => self::FRAME_PAGE,
+				'page_title' => self::title(),
+				'title_html' => esc_html( isset( $names[ $view ] ) ? $names[ $view ][0] : '' ),
+				'lede'       => self::view_lede( $view ),
+				'viewing'    => $viewing,
+			)
+		);
+		echo $markup; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the frame's own drawing.
+
+		// While the record is frozen for the move, one line says that everything can be read and until when saving
+		// waits. It is a block of the card's own, so it takes the card's inset and its hairline at every width, with the
+		// line in the card's note voice. The class is release 2's, and the files that load this card alone may not
+		// load it.
+		if ( '' !== $frozen ) {
+			echo '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">' . esc_html( $frozen ) . '</p></div>';
+		}
+
+		switch ( $view ) {
+			case self::VIEW_PROGRAM:
+				// Unconditional: the section owns the student's own identity card, so it has to render even when there is
+				// no program data yet, or a student waiting on their first sync sees a page with nobody on it.
+				// Programs, then the course or the hours of the current one, then the profile: what the student is in,
+				// what they do in it, then the reference rows (owner, 15 Dec 2026). Two grids around the module, as the
+				// module is never placed into one; only the first block after the head takes the frame's room under it.
+				echo '<div class="wpcpm-student__grid">';
+				self::render_programs( $program, $student );
+				echo '</div>';
+				self::render_modules( array( self::MODULE_COURSE ), $program, $student, $viewer, $can_manage );
+				echo '<div class="wpcpm-student__grid">';
+				self::render_program( $program, $student );
+				echo '</div>';
+				break;
+
+			case self::VIEW_REPORT:
+				self::render_modules( array( self::MODULE_FORMS ), $program, $student, $viewer, $can_manage );
+				break;
+
+			case self::VIEW_MENTOR:
+				self::render_mentor( WPCPM_Students_Sync::get_mentor( $student->ID ), $student, $viewer );
+				// The events list is the Events view's, so the calendar leaves it out here; the notice stays its lead.
+				self::render_modules( array( self::MODULE_CALLS ), $program, $student, $viewer, $can_manage, false );
+				break;
+
+			case self::VIEW_AI_MENTOR:
+				self::render_modules( array( self::MODULE_TUTOR ), $program, $student, $viewer, $can_manage );
+				break;
+
+			case self::VIEW_EVENTS:
+				if ( class_exists( 'WPCPM_Sponsor_Event_List' ) ) {
+					WPCPM_Sponsor_Event_List::render( $student, WPCPM_Sponsor_Event_List::BACK_STUDENT );
+				}
+				break;
+
+			case self::VIEW_TOOLS:
+				ob_start();
+				self::render_modules( array( self::MODULE_TOOLS ), $program, $student, $viewer, $can_manage );
+				$tools = (string) ob_get_clean();
+
+				if ( '' === trim( $tools ) ) {
+					printf( '<p class="wpcpm-overview__quiet">%s</p>', esc_html__( 'Nothing to show here yet.', 'wpcredits-program-manager' ) );
+				} else {
+					echo $tools; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by render_modules(), which escapes what it interpolates.
+				}
+				break;
+		}
+	}
+
+	/**
+	 * The recorded facts used by the Overview's head and figures.
+	 *
+	 * @param array   $program The student's program row.
+	 * @param WP_User $student The student whose record is read.
+	 * @return array
+	 */
+	private static function overview_data( array $program, WP_User $student ): array {
+		$status = ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' );
+		$hours  = WPCPM_Mentors_Dashboard::logged_count( $program, $student );
+		$start  = self::overview_date( (string) ( $program['start'] ?? '' ) );
+		$end    = self::overview_date( (string) ( $program['end'] ?? '' ) );
+		$days   = null !== $end ? (int) current_datetime()->setTime( 0, 0 )->diff( $end )->format( '%r%a' ) : null;
+
+		return array(
+			'track'  => WPCPM_Program::is_track( $status ) ? WPCPM_Program::label( $status ) : '',
+			'hours'  => is_numeric( $hours ) ? (int) $hours : null,
+			'target' => WPCPM_Program::hours_target( $status ),
+			'start'  => null !== $start ? self::overview_date_words( $start->getTimestamp() ) : '',
+			'end'    => null !== $end ? self::overview_date_words( $end->getTimestamp() ) : '',
+			'days'   => $days,
+		);
+	}
+
+	/**
+	 * Read a program date without turning a missing or invalid date into today.
+	 *
+	 * @param string $raw The ISO date from the program row.
+	 * @return DateTimeImmutable|null
+	 */
+	private static function overview_date( string $raw ): ?DateTimeImmutable {
+		$raw = substr( trim( $raw ), 0, 10 );
+
+		if ( '' === $raw ) {
+			return null;
+		}
+
+		$date = DateTimeImmutable::createFromFormat( '!Y-m-d', $raw, wp_timezone() );
+
+		return false !== $date && $date->format( 'Y-m-d' ) === $raw ? $date : null;
+	}
+
+	/**
+	 * A whole date in the site's format and time zone, also safe in the head's plain text.
+	 *
+	 * @param int $time A timestamp.
+	 * @return string
+	 */
+	private static function overview_date_words( int $time ): string {
+		return str_replace( ' ', "\u{00a0}", wp_date( (string) get_option( 'date_format' ), $time, wp_timezone() ) );
+	}
+
+	/**
+	 * Keep the shared name's break opportunities in a lede that accepts only plain text.
+	 *
+	 * @param string $name The person's name.
+	 * @return string Plain text, escaped later by head().
+	 */
+	private static function overview_name_words( string $name ): string {
+		return html_entity_decode( str_replace( '<wbr>', "\u{200b}", WPCPM_UI::breakable( $name ) ), ENT_QUOTES, 'UTF-8' );
+	}
+
+	/**
+	 * The head's sentence, with each clause supported by a recorded value.
+	 *
+	 * @param array  $data  The facts from overview_data().
+	 * @param string $first The student's first name, or their display name.
+	 * @param bool   $own   Whether the student is reading their own card.
+	 * @return string
+	 */
+	private static function overview_lede( array $data, string $first, bool $own ): string {
+		$line = '';
+
+		if ( '' !== $data['track'] ) {
+			$line = $own
+				? sprintf(
+					/* translators: %s: the track's name. */
+					__( 'You are on the %s', 'wpcredits-program-manager' ),
+					$data['track']
+				)
+				: sprintf(
+					/* translators: 1: the student's first name, 2: the track's name. */
+					__( '%1$s is on the %2$s', 'wpcredits-program-manager' ),
+					$first,
+					$data['track']
+				);
+		}
+
+		if ( null !== $data['hours'] ) {
+			$hours = $data['target'] > 0
+				? sprintf(
+					/* translators: 1: hours contributed, 2: the track's hours target. */
+					_n( '%1$d of %2$d hour', '%1$d of %2$d hours', $data['target'], 'wpcredits-program-manager' ),
+					$data['hours'],
+					$data['target']
+				)
+				: sprintf(
+					/* translators: %d: hours contributed. */
+					_n( '%d hour contributed', '%d hours contributed', $data['hours'], 'wpcredits-program-manager' ),
+					$data['hours']
+				);
+
+			if ( '' !== $line ) {
+				/* translators: 1: the sentence naming the student's track, 2: their contributed hours. */
+				$line = sprintf( __( '%1$s: %2$s', 'wpcredits-program-manager' ), $line, $hours );
+			} else {
+				$line = $own
+					? sprintf(
+						/* translators: %d: hours contributed. */
+						_n( 'You have contributed %d hour', 'You have contributed %d hours', $data['hours'], 'wpcredits-program-manager' ),
+						$data['hours']
+					)
+					: sprintf(
+						/* translators: 1: the student's first name, 2: hours contributed. */
+						_n( '%1$s has contributed %2$d hour', '%1$s has contributed %2$d hours', $data['hours'], 'wpcredits-program-manager' ),
+						$first,
+						$data['hours']
+					);
+			}
+		}
+
+		if ( null !== $data['days'] && $data['days'] >= 0 ) {
+			$days = $own
+				? sprintf(
+					/* translators: 1: whole days remaining, 2: the internship's end date. */
+					_n( '%1$d day before your internship ends on %2$s', '%1$d days before your internship ends on %2$s', $data['days'], 'wpcredits-program-manager' ),
+					$data['days'],
+					$data['end']
+				)
+				: sprintf(
+					/* translators: 1: whole days remaining, 2: the internship's end date. */
+					_n( '%1$d day before the internship ends on %2$s', '%1$d days before the internship ends on %2$s', $data['days'], 'wpcredits-program-manager' ),
+					$data['days'],
+					$data['end']
+				);
+
+			if ( '' === $line ) {
+				return $own
+					? sprintf(
+						/* translators: %s: the days remaining and the internship's end date. */
+						__( 'There are %s.', 'wpcredits-program-manager' ),
+						$days
+					)
+					: sprintf(
+						/* translators: 1: the student's first name, 2: the days remaining and end date. */
+						__( '%1$s has %2$s.', 'wpcredits-program-manager' ),
+						$first,
+						$days
+					);
+			}
+
+			if ( '' !== $data['track'] && null !== $data['hours'] ) {
+				/* translators: 1: the student's track and contributed hours, 2: the days remaining and end date. */
+				return sprintf( __( '%1$s, and %2$s.', 'wpcredits-program-manager' ), $line, $days );
+			}
+
+			/* translators: 1: the student's track or contributed hours, 2: the days remaining and end date. */
+			return sprintf( __( '%1$s, with %2$s.', 'wpcredits-program-manager' ), $line, $days );
+		}
+
+		/* translators: %s: the student's track and/or contributed hours. */
+		return '' !== $line ? sprintf( __( '%s.', 'wpcredits-program-manager' ), $line ) : '';
+	}
+
+	/**
+	 * The figures whose data is on record, in the concepts' order.
+	 *
+	 * @param array   $data    The head's facts.
+	 * @param array   $report  The report's fields and saved values.
+	 * @param WP_User $student The student whose record is read.
+	 * @return string Escaped markup.
+	 */
+	private static function overview_figures( array $data, array $report, WP_User $student ): string {
+		$figures = array();
+
+		if ( null !== $data['hours'] ) {
+			$figure = array(
+				'value' => $data['hours'],
+				'label' => _n( 'hour contributed', 'hours contributed', $data['hours'], 'wpcredits-program-manager' ),
+			);
+
+			if ( $data['target'] > 0 ) {
+				$figure['of']  = $data['target'];
+				$figure['sub'] = sprintf(
+					/* translators: 1: hours remaining, 2: the track's hours target. */
+					__( '%1$d to go on this %2$d-hour track', 'wpcredits-program-manager' ),
+					max( 0, $data['target'] - $data['hours'] ),
+					$data['target']
+				);
+			} elseif ( '' !== $data['track'] ) {
+				$figure['sub'] = __( 'no hours target on this track', 'wpcredits-program-manager' );
+			}
+
+			$figures[] = $figure;
+		}
+
+		if ( null !== $data['days'] ) {
+			$figure = array(
+				'value' => max( 0, $data['days'] ),
+				'label' => _n( 'day left on the internship', 'days left on the internship', max( 0, $data['days'] ), 'wpcredits-program-manager' ),
+			);
+
+			if ( '' !== $data['start'] ) {
+				/* translators: 1: the internship's start date, 2: its end date. */
+				$figure['sub'] = sprintf( __( '%1$s to %2$s', 'wpcredits-program-manager' ), $data['start'], $data['end'] );
+			}
+
+			$figures[] = $figure;
+		}
+
+		$questions = self::overview_questions( $report );
+
+		if ( array() !== $questions ) {
+			$figures[] = $questions;
+		}
+
+		if ( WPCPM_Mentor_Calls::mentor_for_student( $student->ID ) ) {
+			$count = 0;
+			$last  = 0;
+
+			// for_student() reads live private bookings only, leaving canceled bookings in the trash out.
+			foreach ( WPCPM_Mentor_Calls::for_student( $student->ID, false ) as $call ) {
+				$facts = WPCPM_Mentor_Calls::details( $call );
+				$start = (int) $facts['start'];
+
+				if ( $start > 0 && $start < time() ) {
+					++$count;
+					$last = max( $last, $start );
+				}
+			}
+
+			$figure = array(
+				'value' => $count,
+				'label' => _n( 'call with the mentor', 'calls with the mentor', $count, 'wpcredits-program-manager' ),
+			);
+
+			if ( $last ) {
+				/* translators: %s: the most recent past call's date. */
+				$figure['sub'] = sprintf( __( 'the last on %s', 'wpcredits-program-manager' ), self::overview_date_words( $last ) );
+			}
+
+			$figures[] = $figure;
+		}
+
+		if ( array() === $figures ) {
+			return '';
+		}
+
+		/* translators: %s: today's date in the site's time zone. */
+		$source = sprintf( __( 'As of %s.', 'wpcredits-program-manager' ), self::overview_date_words( current_datetime()->getTimestamp() ) );
+
+		return WPCPM_Report_Card_Frame::figures( $figures, __( 'Student program figures', 'wpcredits-program-manager' ), $source );
+	}
+
+	/**
+	 * Read the records, fields and values used by the form and its private hours_box() predicate.
+	 *
+	 * No form is rendered here: rendering can consume a pending save's message and kept input.
+	 *
+	 * @param array   $program The student's program row.
+	 * @param WP_User $student The student whose answers are read.
+	 * @return array Readable report fields and values, and whether the hours box is drawn.
+	 */
+	private static function overview_report( array $program, WP_User $student ): array {
+		$record       = WPCPM_Mentor_Calls::student_record( $student->ID );
+		$hours_record = (string) ( $program['record_id'] ?? '' );
+		$track        = WPCPM_Program::track( WPCPM_Program::course_status( (string) ( $program['program'] ?? '' ), $student->ID ) );
+		$earlier      = false;
+
+		if ( class_exists( 'WPCPM_People' ) && WPCPM_People::on_site() ) {
+			$record       = WPCPM_Student_Report_Form::shown_key( $student->ID );
+			$hours_record = WPCPM_Student_Report_Form::enrollment_key( $student->ID );
+			$earlier      = $hours_record !== $record;
+			$enrollment   = '' !== $record ? WPCPM_People::enrollment( $record, WPCPM_People::SOURCE_RECORD ) : null;
+			$track        = null !== $enrollment ? (string) $enrollment['track'] : '';
+		}
+
+		if ( '' === $record && '' === $hours_record ) {
+			return array();
+		}
+
+		$fields = WPCPM_Student_Report_Form::fields( $track );
+
+		if ( array() === $fields ) {
+			return array();
+		}
+
+		$values       = '' !== $record ? WPCPM_Student_Report_Form::values( $record ) : null;
+		$hours_values = null;
+
+		if ( ! $earlier && '' !== $hours_record && isset( $fields['Hours'] ) ) {
+			// The legacy hours box reads the program copy's key; the report can read a newer account key.
+			$hours_values = $hours_record === $record ? $values : WPCPM_Student_Report_Form::values( $hours_record );
+		}
+
+		return array(
+			'fields' => is_array( $values ) ? $fields : array(),
+			'values' => is_array( $values ) ? $values : array(),
+			'hours'  => is_array( $hours_values ),
+		);
+	}
+
+	/**
+	 * Questions the student answers, counted from the form's fields and saved values.
+	 *
+	 * @param array $report The report's fields and saved values.
+	 * @return array One figure, or none when there are no questions or the record cannot be read.
+	 */
+	private static function overview_questions( array $report ): array {
+		if ( array() === $report ) {
+			return array();
+		}
+
+		// The questions the student answers in the form: not the fields the program fills in, not the hours, which have
+		// their own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a
+		// picture question, whose screenshots are kept apart from the saved answers and would never count as given.
+		$fields = array_filter( $report['fields'], array( __CLASS__, 'asks_student' ), ARRAY_FILTER_USE_BOTH );
+
+		if ( array() === $fields ) {
+			return array();
+		}
+
+		$values = $report['values'];
+
+		$count = 0;
+		$next  = '';
+
+		foreach ( $fields as $name => $spec ) {
+			if ( self::answered( $values[ $name ] ?? '' ) ) {
+				++$count;
+			} elseif ( '' === $next ) {
+				$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
+			}
+		}
+
+		return array(
+			'value' => $count,
+			'of'    => count( $fields ),
+			'label' => __( 'questions answered in the report form', 'wpcredits-program-manager' ),
+			/* translators: %s: the label of the next question the student has not answered in the report form. */
+			'sub'   => '' !== $next ? sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $next ) : '',
+		);
+	}
+
+	/**
+	 * Whether the student answers a report question: not a field the program fills in, not the hours, which have their
+	 * own figure and are logged in My programs (so saved hours alone never read as an answered form), and not a picture
+	 * question, whose screenshots are kept apart from the saved answers and would never count as given.
+	 *
+	 * @param array      $spec The question's field.
+	 * @param string|int $name The question's name.
+	 * @return bool
+	 */
+	public static function asks_student( array $spec, $name ): bool {
+		return empty( $spec['read_only'] ) && 'Hours' !== $name && 'image' !== ( $spec['type'] ?? '' );
+	}
+
+	/**
+	 * Whether a saved answer says something: a zero does, spaces alone and an empty list do not.
+	 *
+	 * @param mixed $value The saved value.
+	 * @return bool
+	 */
+	private static function answered( $value ): bool {
+		return is_array( $value ) ? array() !== $value : ( is_scalar( $value ) && '' !== trim( (string) $value ) );
+	}
+
+	/**
+	 * Where the student stands in the program's steps, read from their report form.
+	 *
+	 * Each group of questions the student answers is a step, in the form's order, and Graduate comes last. The current
+	 * step is the first with a question left unanswered; with none left, or once the student is Pending graduation or
+	 * Graduated, it is Graduate. The questions are the ones the Overview's questions figure counts, so the two agree.
+	 *
+	 * @param array $report   The report's fields and saved values, as overview_report() reads them.
+	 * @param bool  $finished Whether the student's status says the work is finished.
+	 * @return array {
+	 *     The steps, or an empty array when the form asks the student nothing in any group.
+	 *
+	 *     @type string[] $names   The steps' names, in order.
+	 *     @type int      $current The current step, counted from 0.
+	 *     @type string   $next    The label of the next question left, or ''.
+	 * }
+	 */
+	public static function steps( array $report, bool $finished = false ): array {
+		$fields = isset( $report['fields'] ) && is_array( $report['fields'] ) ? $report['fields'] : array();
+		$values = isset( $report['values'] ) && is_array( $report['values'] ) ? $report['values'] : array();
+
+		if ( array() === $fields ) {
+			return array();
+		}
+
+		$groups = WPCPM_Student_Report_Form::groups();
+		$names  = array();
+		$at     = null;
+		$next   = '';
+
+		unset( $groups['hours'] );
+
+		foreach ( $groups as $group => $legend ) {
+			$asked = array_filter(
+				$fields,
+				static function ( $spec, $name ) use ( $group ): bool {
+					return is_array( $spec ) && isset( $spec['group'] ) && $group === $spec['group'] && self::asks_student( $spec, $name );
+				},
+				ARRAY_FILTER_USE_BOTH
+			);
+
+			if ( array() === $asked ) {
+				continue;
+			}
+
+			$names[] = (string) $legend;
+
+			if ( null !== $at ) {
+				continue;
+			}
+
+			foreach ( $asked as $name => $spec ) {
+				if ( ! self::answered( $values[ $name ] ?? '' ) ) {
+					$at   = count( $names ) - 1;
+					$next = isset( $spec['label'] ) ? (string) $spec['label'] : (string) $name;
+					break;
+				}
+			}
+		}
+
+		if ( array() === $names ) {
+			return array();
+		}
+
+		$names[] = __( 'Graduate', 'wpcredits-program-manager' );
+
+		if ( $finished || null === $at ) {
+			$at   = count( $names ) - 1;
+			$next = '';
+		}
+
+		return array(
+			'names'   => $names,
+			'current' => $at,
+			'next'    => $next,
+		);
+	}
+
+	/**
+	 * Whether a status says the student's work is finished: Pending graduation or Graduated.
+	 *
+	 * @param string $status The student's status.
+	 * @return bool
+	 */
+	public static function finished( string $status ): bool {
+		return WPCPM_Program::STATUS_PENDING === trim( $status ) || 'Graduate' === trim( $status );
+	}
+
+	/**
+	 * Whether the enrollment ended without graduating: no steps then, as the concepts of 10 Nov say ("A student who
+	 * dropped out sees no climb: the card reads as a record"). The two statuses the cohort code treats as ended.
+	 *
+	 * @param string $status The student's status.
+	 * @return bool
+	 */
+	public static function ended( string $status ): bool {
+		return in_array( trim( $status ), array( 'Dropped out', 'Fail' ), true );
+	}
+
+	/**
+	 * One student's steps, for the mentor's table: the report read as the student's own Overview reads it.
+	 *
+	 * @param WP_User $student The student.
+	 * @param string  $status  The student's status as the mentor's row has it.
+	 * @return array The steps (steps()), or an empty array.
+	 */
+	public static function step_of( WP_User $student, string $status ): array {
+		if ( self::ended( $status ) ) {
+			return array();
+		}
+
+		return self::steps( self::overview_report( WPCPM_Students_Sync::get_program( $student->ID ), $student ), self::finished( $status ) );
+	}
+
+	/**
+	 * Load the `wpcpm/cheer` store, where WordPress has script modules (6.5 and later).
+	 */
+	private static function enqueue_cheer(): void {
+		if ( function_exists( 'wp_enqueue_script_module' ) ) {
+			wp_enqueue_script_module( self::SCRIPT_CHEER );
+		}
+	}
+
+	/**
+	 * The full-screen confetti a graduate gets the first time they open their own card after their status becomes
+	 * Graduated (owner, 14 Dec 2026): the marker the `wpcpm/cheer` store sets off, printed once for each enrollment.
+	 * The enrollment's record ID is kept, so the next look has none and another enrollment's graduation has its own.
+	 * The caller draws it on the student's own card only, so an Administrator opening the card uses nothing up.
+	 *
+	 * @param WP_User $student The student, who is the reader.
+	 * @param array   $program Their program row.
+	 * @return string The marker, or ''.
+	 */
+	private static function graduation_cheer( WP_User $student, array $program ): string {
+		$status = ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' );
+
+		if ( 'Graduate' !== trim( $status ) ) {
+			return '';
+		}
+
+		$key = ! empty( $program['record_id'] ) ? (string) $program['record_id'] : 'graduated';
+
+		if ( (string) get_user_meta( $student->ID, self::META_CHEERED, true ) === $key ) {
+			return '';
+		}
+
+		update_user_meta( $student->ID, self::META_CHEERED, $key );
+		self::enqueue_cheer();
+
+		return '<div class="wpcpm-cheer" data-wp-interactive="wpcpm/cheer" data-wp-init="callbacks.graduated" hidden></div>';
+	}
+
+	/**
+	 * The climb beside the Overview's head: the steps, with the card's line saying what comes next.
+	 *
+	 * @param array  $report The report's fields and saved values.
+	 * @param string $status The student's status.
+	 * @return string Markup, or ''.
+	 */
+	private static function overview_climb( array $report, string $status ): string {
+		$steps = self::ended( $status ) ? array() : self::steps( $report, self::finished( $status ) );
+
+		if ( array() === $steps ) {
+			return '';
+		}
+
+		if ( '' !== $steps['next'] ) {
+			/* translators: %s: the label of the next question the student has not answered in the report form. */
+			$line = sprintf( __( 'Next: %s', 'wpcredits-program-manager' ), $steps['next'] );
+		} elseif ( self::finished( $status ) ) {
+			$line = WPCPM_Program::label( $status );
+		} else {
+			$line = __( 'Every question in the report form is answered.', 'wpcredits-program-manager' );
+		}
+
+		return WPCPM_Report_Card_Frame::climb( $steps['names'], $steps['current'], $line );
+	}
+
+	/**
+	 * Draw modules in their wrappers, with no arrows. A module with nothing to print is left out.
+	 *
+	 * @param string[] $keys       The modules, by key.
+	 * @param array    $program    The student's cached program row.
+	 * @param WP_User  $student    The student.
+	 * @param WP_User  $viewer     The reader.
+	 * @param bool     $can_manage Whether the reader is a program manager.
+	 * @param bool     $events     Whether the calls module draws the sponsor events list.
+	 */
+	private static function render_modules( array $keys, array $program, WP_User $student, WP_User $viewer, bool $can_manage, bool $events = true ): void {
+		foreach ( $keys as $key ) {
+			ob_start();
+			self::render_module_body( $key, $program, $student, $viewer, $can_manage, $events );
+			$body = trim( (string) ob_get_clean() );
+
+			if ( '' !== $body ) {
+				self::render_module( $key, $body );
+			}
+		}
 	}
 
 	/**
@@ -386,12 +1881,12 @@ class WPCPM_Students_Dashboard {
 	private static function resolve_student( WP_User $viewer, $can_manage ) {
 		// Only a manager may look at somebody else's page, so the argument is not even read
 		// for anyone else.
-		$requested = $can_manage ? WPCPM_Request::id( 'wpcpm_student_view' ) : 0;
+		$requested = $can_manage ? self::requested_student() : 0;
 
 		if ( $requested ) {
 			$candidate = get_user_by( 'id', $requested );
 
-			if ( $candidate instanceof WP_User && self::card_gate( 'S4', $candidate ) ) {
+			if ( $candidate instanceof WP_User ) {
 				return $candidate;
 			}
 		}
@@ -422,6 +1917,20 @@ class WPCPM_Students_Dashboard {
 	 * @return WP_User[]
 	 */
 	private static function all_students() {
+		// The choice, the student it resolves and the switcher each ask for this list in one request: read once.
+		if ( ! isset( self::$memo['all-students'] ) ) {
+			self::$memo['all-students'] = self::read_students();
+		}
+
+		return self::$memo['all-students'];
+	}
+
+	/**
+	 * The list all_students() keeps for the request, read.
+	 *
+	 * @return WP_User[]
+	 */
+	private static function read_students() {
 		if ( class_exists( 'WPCPM_People' ) && class_exists( 'WPCPM_People_Views' ) && WPCPM_People::on_site() ) {
 			$list = WPCPM_People_Views::list_view();
 			$ids  = array();
@@ -495,166 +2004,17 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * The modules under the reference columns, in their default order, each with the name the
-	 * mover's labels use.
+	 * One module: its wrapper and the body `render()` has already built. A module whose body came out empty - a
+	 * student whose program has not synced yet has no course to open - never reaches here, so nothing empty is drawn.
 	 *
-	 * @return array<string, string>
+	 * @param string $key  Module key.
+	 * @param string $body What the module's sections printed.
 	 */
-	public static function modules() {
-		return array(
-			self::MODULE_START   => __( 'Your first weeks', 'wpcredits-program-manager' ),
-			self::MODULE_UPDATES => __( 'Program updates and resources', 'wpcredits-program-manager' ),
-			self::MODULE_COURSE  => __( 'My course', 'wpcredits-program-manager' ),
-			self::MODULE_FORMS   => __( 'Report form and feedback forms', 'wpcredits-program-manager' ),
-			self::MODULE_CALLS   => __( 'My mentor call', 'wpcredits-program-manager' ),
-			self::MODULE_TOOLS   => __( 'Tools from our sponsors', 'wpcredits-program-manager' ),
-			self::MODULE_TUTOR   => __( 'AI Mentor', 'wpcredits-program-manager' ),
-		);
-	}
-
-	/**
-	 * One student's order, repaired: unknown keys are dropped, a module the saved order does
-	 * not know joins at the end in the default order, and nothing appears twice. A student who
-	 * has never moved anything gets the default: the updates first.
-	 *
-	 * @param int $student_id The student whose page it is.
-	 * @return string[]
-	 */
-	public static function module_order( $student_id ) {
-		$saved = $student_id ? get_user_meta( (int) $student_id, self::META_MODULES, true ) : array();
-
-		return WPCPM_Module_Order::repair( $saved, array_keys( self::modules() ) );
-	}
-
-	/**
-	 * One module moved one place. At the edge, or for a key the order does not hold, the order
-	 * comes back unchanged.
-	 *
-	 * @param string[] $order     The order to move within.
-	 * @param string   $key       Module key.
-	 * @param string   $direction `up` or `down`.
-	 * @return string[]
-	 */
-	public static function moved( array $order, $key, $direction ) {
-		return WPCPM_Module_Order::moved( $order, $key, $direction );
-	}
-
-	/**
-	 * One module moved one place among the modules the page draws: it swaps with the nearest one
-	 * the page draws in that direction, and the modules left out keep their places. With no list
-	 * of what was drawn the answer is `moved()`'s.
-	 *
-	 * @param string[] $order     The order to move within.
-	 * @param string   $key       Module key.
-	 * @param string   $direction `up` or `down`.
-	 * @param string[] $drawn     The keys of the modules the page drew.
-	 * @return string[]
-	 */
-	public static function moved_among( array $order, $key, $direction, array $drawn ) {
-		return WPCPM_Module_Order::moved_among( $order, $key, $direction, $drawn );
-	}
-
-	/**
-	 * Somebody pressed one of the arrows: save the student's new order. The script that moved
-	 * the module in place asks for the order back as JSON; without it, the form comes back to
-	 * the module that moved, on the same student's page.
-	 *
-	 * Whose order: a program manager arranges the student named by the form; anybody else
-	 * arranges their own page and nobody's else, whatever the form says.
-	 */
-	public static function handle_move() {
-		check_admin_referer( self::ACTION_MOVE );
-
-		$viewer     = wp_get_current_user();
-		$can_manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
-		$asked      = WPCPM_Request::posted_id( self::FIELD_STUDENT );
-		$student    = null;
-
-		if ( $can_manage && $asked ) {
-			$candidate = get_user_by( 'id', $asked );
-			$student   = $candidate instanceof WP_User && self::card_gate( 'S5', $candidate ) ? $candidate : null;
-		}
-
-		if ( ! $student instanceof WP_User && self::card_gate( 'S5', $viewer ) ) {
-			$student = $viewer;
-		}
-
-		if ( ! $student instanceof WP_User ) {
-			wp_die( esc_html__( 'Only a student, or an Administrator on their behalf, can arrange a Student Report Card.', 'wpcredits-program-manager' ), '', array( 'response' => 403 ) );
-		}
-
-		$key       = WPCPM_Request::posted_key( self::FIELD_MODULE );
-		$direction = WPCPM_Request::posted_key( self::FIELD_DIRECTION );
-		$known     = array_key_exists( $key, self::modules() );
-
-		if ( $known && in_array( $direction, array( 'up', 'down' ), true ) ) {
-			update_user_meta( $student->ID, self::META_MODULES, self::moved_among( self::module_order( $student->ID ), $key, $direction, WPCPM_Module_Order::posted_drawn( array_keys( self::modules() ) ) ) );
-		}
-
-		if ( '1' === WPCPM_Request::posted_key( self::FIELD_ASYNC ) ) {
-			wp_send_json_success( array( 'order' => self::module_order( $student->ID ) ) );
-		}
-
-		$url = self::card_url( $student->ID );
-
-		if ( $known ) {
-			$url .= '#wpcpm-module-' . $key;
-		}
-
-		wp_safe_redirect( $url );
-		exit;
-	}
-
-	/**
-	 * One module: its wrapper, the mover when the reader may arrange the page, and the body
-	 * `render()` has already built. A module whose body came out empty - a student whose
-	 * program has not synced yet has no course to open - never reaches here, so nothing empty
-	 * is offered to move; the index, the count and the list of keys are the drawn page's, for the
-	 * same reason.
-	 *
-	 * @param string   $key      Module key.
-	 * @param string   $body     What the module's sections printed.
-	 * @param int      $index    Its place among the modules the page draws, from 0.
-	 * @param int      $count    How many modules the page draws.
-	 * @param WP_User  $student  The student whose page this is.
-	 * @param bool     $can_move Whether the reader may arrange this page.
-	 * @param string   $name     What the module drew, when that is not the name `modules()` gives
-	 *                           it; empty for that name.
-	 * @param string[] $drawn    The keys of the modules the page draws, which the arrows post so a
-	 *                           move can pass a module the page leaves out.
-	 */
-	private static function render_module( $key, $body, $index, $count, WP_User $student, $can_move, $name, array $drawn ) {
+	private static function render_module( $key, $body ) {
 		printf( '<div class="wpcpm-module wpcpm-module--%1$s" id="wpcpm-module-%1$s">', esc_attr( $key ) );
-
-		if ( $can_move ) {
-			self::render_mover( $key, (int) $index, (int) $count, $student, $name, $drawn );
-		}
 
 		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the section renderers, each of which escapes what it prints.
 		echo '</div>';
-	}
-
-	/**
-	 * A manager's one line on somebody else's card (the AI Mentor's count, the sponsors' tools count) in the
-	 * section and under the heading every other module has, so the line keeps the card's inset and the
-	 * module's arrows stand beside the heading instead of under the line (13 December 2026).
-	 *
-	 * @param string $key  The module's key.
-	 * @param string $line The line's markup, already escaped; '' when there is none.
-	 * @return string The section, or '' when there is no line, so the module is left out.
-	 */
-	private static function manager_line( $key, $line ) {
-		if ( '' === trim( (string) $line ) ) {
-			return '';
-		}
-
-		$names = self::modules();
-
-		return sprintf(
-			'<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">%1$s</h3>%2$s</section>',
-			esc_html( isset( $names[ $key ] ) ? $names[ $key ] : '' ),
-			$line
-		);
 	}
 
 	/**
@@ -665,12 +2025,9 @@ class WPCPM_Students_Dashboard {
 	 * @param WP_User $student    The student.
 	 * @param WP_User $viewer     The reader.
 	 * @param bool    $can_manage Whether the reader is a program manager.
-	 * @return string The name of the section the module drew, for its mover; empty when the name
-	 *                `modules()` gives it is the one.
+	 * @param bool    $events     Whether the calls module draws the sponsor events list.
 	 */
-	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage ) {
-		$name = '';
-
+	private static function render_module_body( $key, array $program, WP_User $student, WP_User $viewer, $can_manage, bool $events = true ): void {
 		switch ( $key ) {
 			case self::MODULE_START:
 				// The first-week checklist: only for a new student while its switch is on, else nothing
@@ -682,10 +2039,10 @@ class WPCPM_Students_Dashboard {
 
 			case self::MODULE_COURSE:
 				// The course and the hours: what a student opens this page to reach. With no course
-				// the module is the hours alone, and its mover says so (TRACKS-3). A track's partners
-				// ride in whichever section it draws, or in one of their own (1.114.0).
+				// the module is the hours alone (TRACKS-3). A track's partners ride in whichever
+				// section it draws, or in one of their own (1.114.0).
 				if ( ! empty( $program ) ) {
-					$name = self::render_links( $program, $student );
+					self::render_links( $program, $student );
 				}
 				break;
 
@@ -705,40 +2062,17 @@ class WPCPM_Students_Dashboard {
 				WPCPM_Call_Calendar::render_student(
 					$student,
 					$can_manage,
-					class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::student_notice( $student, (int) $viewer->ID ) : ''
+					class_exists( 'WPCPM_Student_Flags' ) ? WPCPM_Student_Flags::student_notice( $student, (int) $viewer->ID ) : '',
+					$events
 				);
 				break;
 
-			case self::MODULE_UPDATES:
-				// Always rendered: the section holds the Student guide, which is a plain link and
-				// has nothing to do with whether an AI provider is configured. Whether the "Need help?"
-				// button appears beside it is decided inside, from the audience setting - asked of the
-				// audience rather than of the viewer, so a manager inspecting a student does not see it
-				// on the student's own page while the student never would.
-				// Not through `wp_kses_post()`: it strips `<svg>` outright, which would silently
-				// remove the Slack mark. This is the plugin's own markup, escaped as it is built.
-				// The Start here page's link rides under the buttons while that page is published.
-				$start_url = WPCPM_Start_Pages::start_url();
-				$extra     = '' !== $start_url
-					? '<p class="wpcpm-student__note"><a href="' . esc_url( $start_url ) . '">' . esc_html__( 'New here? Start here for your first week.', 'wpcredits-program-manager' ) . '</a></p>'
-					: '';
-
-				echo WPCPM_Handbook_Assistant::render_resources( 'student', $extra ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by render_resources(), which escapes every value it interpolates; the extra is escaped above.
-				break;
-
 			case self::MODULE_TOOLS:
-				// Tools from our sponsors (spec 6.5): on the student's own card only. On a manager's
-				// view of somebody else's card one muted line says how many they claimed, because
-				// support needs the count and nobody needs the codes. Guarded so this page renders
-				// without the module - and then the module is not printed at all.
-				if ( class_exists( 'WPCPM_Sponsor_Tools' ) ) {
-					if ( $viewer->ID === $student->ID ) {
-						WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
-					} elseif ( $can_manage ) {
-						ob_start();
-						WPCPM_Sponsor_Tools::render_count_line( $student );
-						echo self::manager_line( self::MODULE_TOOLS, (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_count_line() escapes its line; manager_line() escapes the heading.
-					}
+				// Tools from our sponsors (spec 6.5): on the student's own card only, and the Tools view is listed
+				// for no one else, so an Administrator on somebody else's card is never drawn it. Guarded so this
+				// page renders without the module - and then the module is not printed at all.
+				if ( class_exists( 'WPCPM_Sponsor_Tools' ) && $viewer->ID === $student->ID ) {
+					WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, $viewer );
 				}
 				break;
 
@@ -746,65 +2080,27 @@ class WPCPM_Students_Dashboard {
 				// The AI Mentor (AI Mentor R3): the chat on the student's own card while they may chat; on a
 				// manager's view of a student who is listed or has a message kept, one line with the count and
 				// the link to the transcript, never the conversation; for anybody else, and while Need help? is
-				// off, nothing, so the module is left out. Guarded as the sponsors' tools are. The chat is its own
-				// section; a manager's line is put in one.
+				// off, nothing, so the module is left out. Guarded as the sponsors' tools are. In the frame the view's
+				// title names the module, so a manager's line stands under it as it is, with no heading of its own.
 				if ( class_exists( 'WPCPM_Tutor' ) ) {
-					$tutor = WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage );
-					echo $viewer->ID === $student->ID ? $tutor : self::manager_line( self::MODULE_TUTOR, $tutor ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints; manager_line() escapes the heading.
+					echo WPCPM_Tutor::render_card( $student, $viewer, (bool) $can_manage ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Tutor_Card, which escapes every value it prints.
 				}
 				break;
 		}
-
-		return $name;
-	}
-
-	/**
-	 * The two arrows at a module's top right: one form, two submit buttons, the outer one
-	 * disabled at the edge, as the block editor's mover does it. The student whose page it is
-	 * travels with the form, so a manager's move lands on the right student and a student's
-	 * move is checked against themselves.
-	 *
-	 * @param string   $key     Module key.
-	 * @param int      $index   Its place in the order, from 0.
-	 * @param int      $count   How many modules the page has.
-	 * @param WP_User  $student The student whose page this is.
-	 * @param string   $name    The name of the section the module drew; empty for the name
-	 *                          `modules()` gives it.
-	 * @param string[] $drawn   The keys of the modules the page draws, which the arrows post so a
-	 *                          move can pass a module the page leaves out.
-	 */
-	private static function render_mover( $key, $index, $count, WP_User $student, $name, array $drawn ) {
-		$labels = self::modules();
-
-		// The section the module drew names it: the arrows' labels, their tooltips and what the
-		// script announces all say it, and over My hours a mover saying My course named a section
-		// the page does not have (TRACKS-3).
-		if ( '' === (string) $name ) {
-			$name = isset( $labels[ $key ] ) ? $labels[ $key ] : $key;
-		}
-
-		WPCPM_Module_Order::render_mover(
-			self::ACTION_MOVE,
-			$key,
-			$index,
-			$count,
-			array(
-				self::FIELD_STUDENT             => (int) $student->ID,
-				WPCPM_Module_Order::FIELD_DRAWN => implode( ',', $drawn ),
-			),
-			$name
-		);
 	}
 
 	/**
 	 * A "view as" control for program managers.
 	 *
 	 * Drawn by `WPCPM_Dashboards`, the one form all four dashboards share: sorted A to Z, in one
-	 * field that drops down, takes typing and narrows its list as the Administrator types.
+	 * field that drops down, takes typing and narrows its list as the Administrator types. The form
+	 * keeps the view being read, so an Administrator moving to another student stays on the same
+	 * view. While no student is chosen `$current` is null and nothing is selected.
 	 *
-	 * @param WP_User $current Student being viewed.
+	 * @param WP_User|null $current Student being viewed, or null while none is chosen.
+	 * @param string       $view    The view being read, a `VIEW_*` key.
 	 */
-	private static function render_switcher( WP_User $current ) {
+	private static function render_switcher( ?WP_User $current, string $view = self::VIEW_OVERVIEW ) {
 		$options = array();
 
 		foreach ( self::all_students() as $student ) {
@@ -816,10 +2112,14 @@ class WPCPM_Students_Dashboard {
 				'id'      => 'wpcpm-student-switcher',
 				'name'    => 'wpcpm_student_view',
 				'options' => $options,
-				'current' => (int) $current->ID,
+				'current' => $current instanceof WP_User ? (int) $current->ID : '',
 				'label'   => __( 'Viewing as student', 'wpcredits-program-manager' ),
 				'find'    => __( 'Find a student', 'wpcredits-program-manager' ),
 				'none'    => __( 'No students match that search.', 'wpcredits-program-manager' ),
+				'keep'    => self::VIEW_OVERVIEW !== $view ? array( self::VIEW_ARG => $view ) : array(),
+				// The empty first option while no student is chosen.
+				'blank'   => __( 'Choose a student', 'wpcredits-program-manager' ),
+				'compact' => true,
 			)
 		);
 	}
@@ -862,70 +2162,202 @@ class WPCPM_Students_Dashboard {
 	}
 
 	/**
-	 * Once the site keeps the record, the inner fold "Earlier tracks" under the identity block: the tracks the student
-	 * was on (`WPCPM_Student_Report_Form::tracks_of()`, in its order: the current one first, then the newest start
-	 * first) but the one the card draws (`enrollment_key()`), each a row of its track's name, its state's word as a tag
-	 * in its tone (none for a state with no word), its dates as the Internship duration row writes them, and the link
-	 * "Open", which draws that enrollment on this card, read-only, and names the track and its dates for a screen
-	 * reader. The row of the track opened now is the current item and has no "Open". No row, no fold.
+	 * Draw or capture the Administrator's Viewing as student control for a student's card.
 	 *
-	 * @param WP_User $student The student whose card this is.
+	 * While the Report Cards' surface is off (or another surface is drawing), it prints above the head before the
+	 * enrollment link and returns ''; once `report-cards` is on and active, it returns the control's markup for the
+	 * head's first row, leaving the enrollment link at the top of the main area.
+	 *
+	 * @param WP_User $student The student whose card is open.
+	 * @param string  $view    The view being read.
+	 * @return string Markup for the head's first row, or ''.
 	 */
-	private static function render_earlier( WP_User $student ) {
-		if ( ! class_exists( 'WPCPM_People' ) || ! WPCPM_People::on_site() ) {
-			return;
+	private static function prepare_viewing( WP_User $student, string $view ): string {
+		if ( ! self::program_parts() ) {
+			self::render_switcher( $student, $view );
+
+			return '';
 		}
 
-		$drawn = WPCPM_Student_Report_Form::enrollment_key( $student->ID );
-		$rows  = array();
+		ob_start();
+		self::render_switcher( $student, $view );
 
-		foreach ( WPCPM_Student_Report_Form::tracks_of( $student->ID ) as $enrollment ) {
-			$key = isset( $enrollment['key'] ) && is_string( $enrollment['key'] ) ? $enrollment['key'] : '';
+		return (string) ob_get_clean();
+	}
 
-			if ( '' !== $key && $key !== $drawn ) {
-				$rows[] = $enrollment;
+	/**
+	 * Whether the My program view draws on the shared parts.
+	 *
+	 * @return bool
+	 */
+	private static function program_parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
+	 * Open one block of the My program view, keeping the old section markup while the surface is off.
+	 *
+	 * @param string $title        Block heading.
+	 * @param string $legacy_names Extra classes for the legacy section, with leading space.
+	 * @param string $parts_names  Extra classes for the shared block, with leading space.
+	 */
+	private static function program_open( string $title, string $legacy_names = '', string $parts_names = '' ): void {
+		if ( self::program_parts() ) {
+			echo '<section class="wpcpm-ui-block wpcpm-student-program__block' . esc_attr( $parts_names ) . '">' . WPCPM_UI::heading( $title, 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		} else {
+			echo '<section class="wpcpm-student__section' . esc_attr( $legacy_names ) . '">';
+			echo '<h3 class="wpcpm-student__heading">' . esc_html( $title ) . '</h3>';
+		}
+	}
+
+	/**
+	 * Format an enrollment date range with each date wrapped in a non-breaking run so a range can break between dates.
+	 *
+	 * @param string $start Start date string.
+	 * @param string $end   End date string.
+	 * @param string $dates Formatted plain-text date range from format_dates().
+	 * @return string Escaped markup, or '' when there are no dates.
+	 */
+	private static function program_dates_html( string $start, string $end, string $dates ): string {
+		if ( '' === $dates ) {
+			return '';
+		}
+
+		if ( function_exists( 'date_i18n' ) ) {
+			$format = (string) get_option( 'date_format' );
+			$from   = '' !== $start ? (string) date_i18n( $format, strtotime( $start ) ) : '';
+			$to     = '' !== $end ? (string) date_i18n( $format, strtotime( $end ) ) : '';
+
+			if ( '' !== $from && '' !== $to ) {
+				/* translators: 1: start date, 2: end date. Joined by the word "to", not a hyphen: WordPress would texturize a spaced hyphen into an en dash once this renders on the page. */
+				return sprintf( esc_html__( '%1$s to %2$s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $from ), WPCPM_UI::whole( $to ) );
+			}
+
+			if ( '' !== $from ) {
+				/* translators: %s: start date. */
+				return sprintf( esc_html__( 'From %s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $from ) );
+			}
+
+			if ( '' !== $to ) {
+				/* translators: %s: end date. */
+				return sprintf( esc_html__( 'Until %s', 'wpcredits-program-manager' ), WPCPM_UI::whole( $to ) );
 			}
 		}
 
-		if ( array() === $rows ) {
+		return WPCPM_UI::whole( $dates );
+	}
+
+	/**
+	 * The programs list, the view's first block: every enrollment tracks_of() returns, in its order, including the
+	 * drawn one. The shown enrollment, or the first row when none is shown, is the current item; every other one
+	 * opens its Report form view while that view and its address are available. Names are plain text in every row:
+	 * the course opens from My course, the block right under the list (owner, 15 Dec 2026), so a link on one name
+	 * only repeated it. Without enrollments, the program array supplies one named row with its nonempty dates, and a
+	 * pending tag when the shared Program field would badge its remembered course. No Open on that fallback row; no
+	 * fallback list without a name, and no list without either source.
+	 *
+	 * @param array   $program Program details for the drawn enrollment, or the synced program off site mode.
+	 * @param WP_User $student The student whose card this is.
+	 */
+	private static function render_programs( array $program, WP_User $student ) {
+		$rows = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+			? WPCPM_Student_Report_Form::tracks_of( $student->ID ) : array();
+		$site = array() !== $rows;
+
+		if ( ! $site && empty( $program ) ) {
 			return;
 		}
 
-		$shown  = WPCPM_Student_Report_Form::shown_key( $student->ID );
-		$names  = WPCPM_Program::labels();
-		$card   = self::card_url( $student->ID );
-		$listed = '';
+		$status = trim( ! empty( $program['status'] ) ? (string) $program['status'] : (string) ( $program['program'] ?? '' ) );
+		$field  = WPCPM_Program::program_field( $status, $student->ID );
+		$shown  = $site ? WPCPM_Student_Report_Form::shown_key( $student->ID ) : '';
+		$names  = $site ? WPCPM_Program::labels() : array();
+		$course = ! $site ? WPCPM_Program::course_status( $status, $student->ID ) : '';
+		// The same decision as program_field(): a remembered course beside a different status needs its badge.
+		$pending = ! $site && '' !== $course && $course !== $status;
 
-		foreach ( $rows as $enrollment ) {
-			$key    = $enrollment['key'];
-			$status = isset( $enrollment['status'] ) && is_scalar( $enrollment['status'] ) ? trim( (string) $enrollment['status'] ) : '';
-			$name   = isset( $names[ $status ] ) ? (string) $names[ $status ] : $status;
-			$state  = isset( $enrollment['state'] ) && is_string( $enrollment['state'] ) ? $enrollment['state'] : '';
-			$word   = WPCPM_Enrollment_States::words( $state );
-			$dates  = WPCPM_Mentors_Dashboard::format_dates(
-				isset( $enrollment['start'] ) && is_scalar( $enrollment['start'] ) ? (string) $enrollment['start'] : '',
-				isset( $enrollment['end'] ) && is_scalar( $enrollment['end'] ) ? (string) $enrollment['end'] : ''
-			);
-			$open   = $key === $shown;
-			$item   = WPCPM_UI::inner_item();
+		if ( ! $site ) {
+			if ( '' === $field['value'] ) {
+				return;
+			}
 
-			$listed .= ( $open ? (string) preg_replace( '/^(<li [^>]*)>/', '$1 aria-current="true">', $item, 1 ) : $item )
-				. '<p class="wpcpm-student__earlier"><span class="wpcpm-student__earlier-name">' . esc_html( $name ) . '</span>'
-				. ( '' !== $word ? ' ' . WPCPM_UI::tag( $word, WPCPM_Enrollment_States::tone( $state ) ) : '' )
-				. ( '' !== $dates ? ' <span class="wpcpm-student__earlier-dates">' . esc_html( $dates ) . '</span>' : '' )
-				. ( $open ? '' : sprintf(
-					' <a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
-					esc_url( add_query_arg( 'wpcpm_enrollment', $key, $card ) . '#wpcpm-report-form' ),
-					esc_html__( 'Open', 'wpcredits-program-manager' ),
-					esc_html( '' !== $dates ? $name . ', ' . $dates : $name )
-				) )
-				. '</p>' . WPCPM_UI::inner_item_close();
+			$rows = array( $program );
 		}
 
-		$fold = WPCPM_UI::inner_open( array( 'title' => __( 'Earlier tracks', 'wpcredits-program-manager' ) ) )
-			. WPCPM_UI::inner_list() . $listed . WPCPM_UI::inner_list_close() . WPCPM_UI::inner_close();
+		$first = true;
+		$parts = self::program_parts();
 
-		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_UI, which escapes every value it prints, and rows that escape their own text.
+		self::program_open( __( 'My programs', 'wpcredits-program-manager' ), '', ' wpcpm-student-program__list' );
+		echo $parts ? WPCPM_UI::list_open( array( 'facts' => 'under' ) ) : '<ul class="wpcpm-student__programs">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static list opening markup.
+
+		foreach ( $rows as $enrollment ) {
+			$key    = isset( $enrollment['key'] ) && is_string( $enrollment['key'] ) ? $enrollment['key'] : '';
+			$status = isset( $enrollment['status'] ) && is_scalar( $enrollment['status'] ) ? trim( (string) $enrollment['status'] ) : '';
+			$name   = $site ? ( $names[ $status ] ?? $status ) : $field['value'];
+			$state  = $site ? ( isset( $enrollment['state'] ) && is_string( $enrollment['state'] ) ? $enrollment['state'] : '' )
+				: ( $pending ? WPCPM_Enrollment_States::PENDING : '' );
+			$word   = $site || $pending ? WPCPM_Enrollment_States::words( $state ) : '';
+			$start  = isset( $enrollment['start'] ) && is_scalar( $enrollment['start'] ) ? (string) $enrollment['start'] : '';
+			$end    = isset( $enrollment['end'] ) && is_scalar( $enrollment['end'] ) ? (string) $enrollment['end'] : '';
+			$dates  = WPCPM_Mentors_Dashboard::format_dates( $start, $end );
+			$open   = $site && ( '' !== $shown ? $key === $shown : $first );
+			$first  = false;
+			$report = $site && ! $open && ! empty( $program )
+				? self::view_url( self::VIEW_REPORT, self::managed_student( (int) $student->ID ), array( 'wpcpm_enrollment' => $key ) ) : '';
+
+			if ( $parts ) {
+				$dates_html = self::program_dates_html( $start, $end, $dates );
+				$row        = WPCPM_UI::row(
+					array(
+						'name_html' => WPCPM_UI::breakable( $name ),
+						'tag'       => '' !== $word ? array(
+							'words' => $word,
+							'tone'  => WPCPM_Enrollment_States::tone( $state ),
+						) : null,
+						'facts'     => '' !== $dates_html ? array( array( 'html' => $dates_html ) ) : array(),
+						'actions'   => '' !== $report ? array(
+							WPCPM_UI::button(
+								array(
+									'href'    => $report,
+									'label'   => __( 'Open', 'wpcredits-program-manager' ),
+									'context' => '' !== $dates ? $name . ', ' . $dates : $name,
+									'kind'    => 'quiet',
+									'side'    => 'front',
+								)
+							),
+						) : array(),
+					)
+				);
+				echo $open ? (string) preg_replace( '/^<li /', '<li aria-current="true" ', $row, 1 ) : $row; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared row escapes its values.
+				continue;
+			}
+
+			echo '<li class="wpcpm-student__program"' . ( $open ? ' aria-current="true"' : '' ) . '>';
+			echo '<span class="wpcpm-student__program-title"><span class="wpcpm-student__program-name">' . esc_html( $name ) . '</span>';
+
+			if ( '' !== $word ) {
+				echo ' ' . WPCPM_UI::tag( $word, WPCPM_Enrollment_States::tone( $state ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared tag escapes its text and tone.
+			}
+
+			echo '</span>';
+
+			if ( '' !== $dates ) {
+				echo '<span class="wpcpm-student__program-dates">' . esc_html( $dates ) . '</span>';
+			}
+
+			if ( '' !== $report ) {
+				printf(
+					'<a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
+					esc_url( $report ),
+					esc_html__( 'Open', 'wpcredits-program-manager' ),
+					esc_html( '' !== $dates ? $name . ', ' . $dates : $name )
+				);
+			}
+
+			echo '</li>';
+		}
+
+		echo $parts ? WPCPM_UI::list_close() . '</section>' : '</ul></section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static list closing markup.
 	}
 
 	/**
@@ -937,38 +2369,28 @@ class WPCPM_Students_Dashboard {
 	private static function render_identity( WP_User $student, array $program ) {
 		$username = isset( $program['username'] ) ? (string) $program['username'] : '';
 
-		// The same three-element shape as the mentor card - portrait, body, name - and the
-		// same classes on the portrait, so the two columns are built the same way rather
-		// than merely looking similar. It used to be a full-width `<header>` above both
-		// columns, which is why it was sized like a page header.
+		// The face beside the name, as the Report Card's other people are drawn: the first letter on the brand tint
+		// with the photo over it. The photo is asked at twice the drawn size, from a fixed-size endpoint, so a
+		// retina screen does not get a soft image.
 		echo '<div class="wpcpm-student__card">';
 
-		printf(
-			'<img class="wpcpm-avatar wpcpm-avatar--lg" src="%1$s" width="88" height="88" alt="%2$s" loading="lazy" decoding="async" />',
-			// Requested at twice the rendered size: these come from a fixed-size endpoint,
-			// and asking for 88 gives a soft image on any retina screen.
-			esc_url( WPCPM_Mentors_Dashboard::avatar_url( $username, $student->user_email, 176 ) ),
-			esc_attr(
-				sprintf(
-					/* translators: %s: student name. */
-					__( 'Profile photo of %s', 'wpcredits-program-manager' ),
-					$student->display_name
-				)
-			)
-		);
+		echo WPCPM_Report_Card_Frame::face( (string) $student->display_name, WPCPM_Mentors_Dashboard::avatar_url( $username, $student->user_email, 112 ), 56 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by the frame, which escapes every value it prints.
 
 		echo '<div class="wpcpm-student__card-body">';
 		// A paragraph, not a heading. It sits *inside* the section whose `<h3>` is directly
 		// above it, and the `<h2>` it used to be would have nested a higher level inside a
 		// lower one - which is a real outline error, not a styling preference.
-		printf( '<p class="wpcpm-student__name">%s</p>', esc_html( $student->display_name ) );
+		printf(
+			'<p class="wpcpm-student__name">%s</p>',
+			self::program_parts() ? WPCPM_UI::breakable( (string) $student->display_name ) : esc_html( $student->display_name ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::breakable() or esc_html().
+		);
 		echo '</div>';
 
 		echo '</div>';
 	}
 
 	/**
-	 * The student's program details.
+	 * The student's profile: identity and personal details, with the empty notice until the program data arrives.
 	 *
 	 * @param array   $program Program details.
 	 * @param WP_User $student The student whose page this is.
@@ -983,20 +2405,7 @@ class WPCPM_Students_Dashboard {
 		$website  = $get( 'website' );
 		$email    = '' !== $get( 'email' ) ? $get( 'email' ) : (string) $student->user_email;
 		$team     = WPCPM_Mentors_Sync::resolve_stored( $get( 'team' ), 'teams' );
-		// `program` is the display name the sync stored; `status` is the raw Airtable
-		// value the label and the course link are both keyed on.
-		$status = '' !== $get( 'status' ) ? $get( 'status' ) : $get( 'program' );
-
-		$fields = array(
-			// The Learn WordPress course for their track, so the syllabus is one click from the page
-			// that says which track they are on. The cards' shared row: for a student waiting to
-			// graduate it names the course they took, with the Pending graduation badge beside it.
-			WPCPM_Program::program_field( $status, $student_id ),
-			array(
-				'label' => __( 'Internship duration', 'wpcredits-program-manager' ),
-				'value' => WPCPM_Mentors_Dashboard::format_dates( $get( 'start' ), $get( 'end' ) ),
-				'icon'  => 'calendar',
-			),
+		$fields   = array(
 			array(
 				'label' => __( 'Field of study', 'wpcredits-program-manager' ),
 				'value' => $get( 'field_of_study' ),
@@ -1051,35 +2460,37 @@ class WPCPM_Students_Dashboard {
 			),
 		);
 
-		echo '<section class="wpcpm-student__section">';
-		echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'My profile', 'wpcredits-program-manager' ) . '</h3>';
+		$parts = self::program_parts();
+
+		self::program_open( __( 'My profile', 'wpcredits-program-manager' ), '', ' wpcpm-student-program__profile' );
 
 		self::render_identity( $student, $program );
 
-		// Once the site keeps the record, a student's other enrollments, each to open read-only.
-		self::render_earlier( $student );
-
 		// Nothing synced yet. The identity card above still stands, so the section is not
-		// empty - and rendering the table here would draw ten rows of "Not set", which
+		// empty - and rendering the table here would draw eight rows of "Not set", which
 		// looks like missing data rather than data that has not arrived.
 		if ( empty( $program ) ) {
-			echo '<p class="wpcpm-dashboard__empty">' . (
-				class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
-					? esc_html__( 'Your program details are not here yet. They appear here once you are enrolled.', 'wpcredits-program-manager' )
-					: esc_html__( 'Your program details have not been read from Airtable yet. They appear here after the next sync.', 'wpcredits-program-manager' )
-			) . '</p>';
+			$waiting = class_exists( 'WPCPM_People' ) && WPCPM_People::on_site()
+				? __( 'Your program details are not here yet. They appear here once you are enrolled.', 'wpcredits-program-manager' )
+				: __( 'Your program details have not been read from Airtable yet. They appear here after the next sync.', 'wpcredits-program-manager' );
+
+			if ( $parts ) {
+				echo WPCPM_UI::intro( $waiting, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the component.
+			} else {
+				echo '<p class="wpcpm-dashboard__empty">' . esc_html( $waiting ) . '</p>';
+			}
 			echo '</section>';
 
 			return;
 		}
 
-		echo '<table class="wpcpm-student__table"><tbody>';
+		echo $parts ? WPCPM_UI::table_open( array(), array( 'keyvalue' => true ) ) : '<table class="wpcpm-student__table"><tbody>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static table opening markup.
 
 		foreach ( $fields as $field ) {
 			self::render_row( $field, $program, $student_id );
 		}
 
-		echo '</tbody></table>';
+		echo $parts ? WPCPM_UI::table_close() : '</tbody></table>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static table closing markup.
 		echo '</section>';
 	}
 
@@ -1114,9 +2525,6 @@ class WPCPM_Students_Dashboard {
 	 * (`WPCPM_Program::course_status()`). The section is drawn only when the box is, so a form with
 	 * no Hours question, or a record that cannot be read, leaves no empty heading.
 	 *
-	 * The section's heading is also what its module's mover calls it, so the arrows over My hours
-	 * say My hours (TRACKS-3).
-	 *
 	 * **A track's partners ride in the section drawn** (1.114.0). The partnership line
 	 * `WPCPM_Track_Partners::render_line()` builds belongs in the course module (the sponsor tiers
 	 * design, section 9), and on a track with no course that module is My hours, so the line follows
@@ -1132,8 +2540,8 @@ class WPCPM_Students_Dashboard {
 	private static function render_links( array $program, WP_User $student ) {
 		$status = ! empty( $program['status'] ) ? (string) $program['status'] : ( isset( $program['program'] ) ? (string) $program['program'] : '' );
 		// The course they are on, or for a student waiting to graduate the one they took, so the
-		// course stays one click away for as long as the Program row names it.
-		$course = WPCPM_Program::course_url( WPCPM_Program::course_status( $status, $student->ID ) );
+		// course stays one click away for as long as the programs list names it.
+		$course = self::course_address( $program, $student );
 		$report = isset( $program['link'] ) ? (string) $program['link'] : '';
 		$name   = '';
 
@@ -1144,17 +2552,35 @@ class WPCPM_Students_Dashboard {
 		$track    = WPCPM_Program::track( WPCPM_Program::course_status( $status, $student->ID ) );
 		$partners = '' !== $track && class_exists( 'WPCPM_Track_Partners' ) ? WPCPM_Track_Partners::render_line( $track ) : '';
 
+		$parts = self::program_parts();
+
 		if ( '' !== $course ) {
 			$name = __( 'My course', 'wpcredits-program-manager' );
 
 			// Two columns: the button that opens the course, and the one number a student
 			// updates without having anything else to report. Anything more would be the
 			// report form, which is the section below.
-			echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--course">';
-			echo '<h3 class="wpcpm-student__heading">' . esc_html( $name ) . '</h3>';
+			self::program_open( $name, ' wpcpm-student__links wpcpm-student__links--course', ' wpcpm-student-program__course' );
 			echo '<div class="wpcpm-student__course-cols">';
 
-			self::render_course_button( $course );
+			if ( $parts ) {
+				$course_actions = WPCPM_UI::actions(
+					array(
+						WPCPM_UI::button(
+							array(
+								'label'  => __( 'Open your course', 'wpcredits-program-manager' ),
+								'href'   => $course,
+								'target' => '_blank',
+								'rel'    => 'noopener noreferrer',
+								'side'   => 'front',
+							)
+						),
+					)
+				);
+				echo $course_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the link and label.
+			} else {
+				self::render_course_button( $course );
+			}
 			WPCPM_Student_Report_Form::render_hours( $student, $program );
 
 			echo '</div>';
@@ -1168,16 +2594,14 @@ class WPCPM_Students_Dashboard {
 			if ( '' !== $hours ) {
 				$name = __( 'My hours', 'wpcredits-program-manager' );
 
-				echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--hours">';
-				echo '<h3 class="wpcpm-student__heading">' . esc_html( $name ) . '</h3>';
+				self::program_open( $name, ' wpcpm-student__links wpcpm-student__links--hours', ' wpcpm-student-program__hours' );
 				echo $hours; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Printed by render_hours(), which escapes every value it prints.
 				echo $partners; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Track_Partners::render_line(), which escapes every value it prints.
 				echo '</section>';
 			} elseif ( '' !== $partners ) {
 				$name = __( 'Partners of your track', 'wpcredits-program-manager' );
 
-				echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--partners">';
-				echo '<h3 class="wpcpm-student__heading">' . esc_html( $name ) . '</h3>';
+				self::program_open( $name, ' wpcpm-student__links wpcpm-student__links--partners', ' wpcpm-student-program__partners' );
 				echo $partners; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Track_Partners::render_line(), which escapes every value it prints.
 				echo '</section>';
 			}
@@ -1214,10 +2638,14 @@ class WPCPM_Students_Dashboard {
 		// The prefilled Airtable form is deliberately *not* linked from here any more. The fields
 		// below are the report now, and offering a second route to the same record invited two
 		// people - or one person twice - to fill the same thing in two ways.
-		echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form">';
-		echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'Report form', 'wpcredits-program-manager' ) . '</h3>';
+		if ( self::program_parts() ) {
+			echo '<section class="wpcpm-ui-block" id="wpcpm-report-form">' . WPCPM_UI::heading( __( 'Report form', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes the title.
+		} else {
+			echo '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form">';
+			echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'Report form', 'wpcredits-program-manager' ) . '</h3>';
+		}
 
-		WPCPM_Student_Report_Form::render( $student, $program );
+		WPCPM_Student_Report_Form::render( $student, $program, '', true );
 
 		// Under the report, in the same section and in disclosures of the same kind - because to a
 		// student they are the same errand: the things this page asks them to fill in. They are not
@@ -1232,18 +2660,25 @@ class WPCPM_Students_Dashboard {
 	/**
 	 * The mentor assigned to this student.
 	 *
-	 * @param array $mentor Mentor contact card.
+	 * @param array   $mentor  Mentor contact card.
+	 * @param WP_User $student The student whose card it is.
+	 * @param WP_User $viewer  The reader.
 	 */
-	private static function render_mentor( array $mentor ) {
-		echo '<section class="wpcpm-student__section wpcpm-student__section--mentor">';
-		echo '<h3 class="wpcpm-student__heading">' . esc_html__( 'My mentor', 'wpcredits-program-manager' ) . '</h3>';
+	private static function render_mentor( array $mentor, WP_User $student, WP_User $viewer ) {
+		if ( self::program_parts() ) {
+			echo '<section class="wpcpm-ui-block wpcpm-student-mentor">';
+			echo WPCPM_UI::heading( __( 'My mentor', 'wpcredits-program-manager' ), 'h3' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+		} else {
+			echo '<section class="wpcpm-student-mentor">';
+			echo '<h3 class="wpcpm-student-mentor__heading">' . esc_html__( 'My mentor', 'wpcredits-program-manager' ) . '</h3>';
+		}
 
 		// Parenthesized deliberately. PHP binds `&&` tighter than `||`, so this already
 		// meant "no mentor at all, or one with neither a name nor a handle" - but a reader
 		// has to know the precedence table to be sure, and a later edit that adds a third
 		// clause would change the meaning silently.
 		if ( empty( $mentor ) || ( empty( $mentor['name'] ) && empty( $mentor['username'] ) ) ) {
-			echo '<p class="wpcpm-dashboard__empty">' . esc_html__( 'No mentor is assigned to you yet. An Administrator will introduce you to one.', 'wpcredits-program-manager' ) . '</p>';
+			echo self::program_parts() ? WPCPM_UI::list_empty( self::no_mentor_sentence() ) : '<p class="wpcpm-student-mentor__empty">' . esc_html( self::no_mentor_sentence() ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both branches escape their text.
 			echo '</section>';
 
 			return;
@@ -1253,95 +2688,217 @@ class WPCPM_Students_Dashboard {
 			return isset( $mentor[ $key ] ) ? (string) $mentor[ $key ] : '';
 		};
 
-		$username = $get( 'username' );
-		$name     = $get( 'name' );
+		$username  = trim( $get( 'username' ) );
+		$name      = trim( $get( 'name' ) );
+		$email     = trim( $get( 'email' ) );
+		$face_name = '' !== $name ? $name : $username;
+		$display   = '' !== $name ? $name : '@' . $username;
+		$avatar    = '' !== trim( $get( 'avatar' ) )
+			? trim( $get( 'avatar' ) )
+			: WPCPM_Mentors_Dashboard::avatar_url( $username, $email, 112 );
 
-		echo '<div class="wpcpm-mentor-card">';
+		// 56px, the concept's size for a person inside a card (the head keeps its 96px face).
+		echo '<div class="wpcpm-student-mentor__person">';
+		echo WPCPM_Report_Card_Frame::face( $face_name, $avatar, 56 ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_Report_Card_Frame::face().
 
-		printf(
-			'<img class="wpcpm-avatar wpcpm-avatar--lg" src="%1$s" width="88" height="88" alt="%2$s" loading="lazy" decoding="async" />',
-			esc_url( '' !== $get( 'avatar' ) ? $get( 'avatar' ) : WPCPM_Mentors_Dashboard::avatar_url( $username, $get( 'email' ), 176 ) ),
-			esc_attr(
-				sprintf(
-					/* translators: %s: mentor name. */
-					__( 'Profile photo of %s', 'wpcredits-program-manager' ),
-					$name ? $name : $username
-				)
-			)
-		);
+		echo '<div class="wpcpm-student-mentor__body">';
+		echo '<p class="wpcpm-student-mentor__name">' . WPCPM_UI::breakable( $display ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::breakable().
 
-		echo '<div class="wpcpm-mentor-card__body">';
-		printf( '<p class="wpcpm-mentor-card__name">%s</p>', esc_html( $name ? $name : '@' . $username ) );
-
-		if ( '' !== $get( 'jobline' ) ) {
-			printf( '<p class="wpcpm-mentor-card__jobline">%s</p>', esc_html( $get( 'jobline' ) ) );
+		$jobline = trim( $get( 'jobline' ) );
+		if ( '' !== $jobline ) {
+			echo '<p class="wpcpm-student-mentor__jobline">' . WPCPM_UI::breakable( $jobline ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::breakable().
 		}
 
-		if ( '' !== $get( 'location' ) ) {
-			printf( '<p class="wpcpm-mentor-card__location">%s</p>', esc_html( $get( 'location' ) ) );
+		$location = trim( $get( 'location' ) );
+		if ( '' !== $location ) {
+			echo '<p class="wpcpm-student-mentor__location">' . WPCPM_UI::breakable( $location ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::breakable().
 		}
 
-		$teams = ( isset( $mentor['teams'] ) && is_array( $mentor['teams'] ) ) ? $mentor['teams'] : array();
+		$teams     = ( isset( $mentor['teams'] ) && is_array( $mentor['teams'] ) ) ? $mentor['teams'] : array();
+		$team_tags = array();
 
-		if ( ! empty( $teams ) ) {
-			echo '<p class="wpcpm-mentor-card__teams">';
-			printf( '<span class="wpcpm-mentor-card__teams-label">%s</span> ', esc_html__( 'Teams', 'wpcredits-program-manager' ) );
-			foreach ( $teams as $team ) {
-				// Linked for the same reason the student's team is: a team name is only
-				// useful next to the place you would go to join it. `links()` escapes.
-				printf( '<span class="wpcpm-badge">%s</span> ', wp_kses_post( WPCPM_Contribution_Teams::links( $team ) ) );
+		foreach ( $teams as $team ) {
+			$team = trim( (string) $team );
+
+			if ( '' !== $team ) {
+				$team_tags[] = WPCPM_UI::tag( $team );
 			}
-			echo '</p>';
+		}
+
+		if ( array() !== $team_tags ) {
+			echo '<div class="wpcpm-student-mentor__teams">' . implode( ' ', $team_tags ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::tag().
 		}
 
 		echo '</div>';
 		echo '</div>';
 
-		echo '<table class="wpcpm-student__table"><tbody>';
+		$mentor_user = WPCPM_Mentor_Calls::mentor_for_student( (int) $student->ID );
+		$next_call   = null;
 
-		self::render_row(
+		if ( $mentor_user instanceof WP_User ) {
+			$now    = time();
+			$coming = array();
+
+			foreach ( WPCPM_Mentor_Calls::for_student( (int) $student->ID, true ) as $call ) {
+				if ( ! $call instanceof WP_Post ) {
+					continue;
+				}
+
+				$facts = WPCPM_Mentor_Calls::details( $call );
+				$start = isset( $facts['start'] ) ? (int) $facts['start'] : 0;
+				$end   = isset( $facts['end'] ) ? (int) $facts['end'] : 0;
+
+				if ( ! empty( $facts['is_group'] ) || (int) ( $facts['mentor_id'] ?? 0 ) !== (int) $mentor_user->ID ) {
+					continue;
+				}
+
+				if ( $end > $start ? $end <= $now : $start <= $now ) {
+					continue;
+				}
+
+				$coming[] = $facts;
+			}
+
+			usort(
+				$coming,
+				static function ( array $a, array $b ): int {
+					return (int) $a['start'] <=> (int) $b['start'];
+				}
+			);
+
+			if ( array() !== $coming ) {
+				$next_call = $coming[0];
+			}
+		}
+
+		if ( null !== $next_call && $mentor_user instanceof WP_User ) {
+			// The student's zone, as the calendar under this card prints the same call; an Administrator reads it there too.
+			$own         = (int) $viewer->ID === (int) $student->ID;
+			$zone        = WPCPM_Mentor_Availability::viewer_timezone( (int) $student->ID );
+			$next_start  = (int) $next_call['start'];
+			$next_end    = (int) $next_call['end'];
+			$date_format = trim( (string) get_option( 'date_format', 'F j, Y' ) );
+			$time_format = trim( (string) get_option( 'time_format', 'H:i' ) );
+			$date_format = '' !== $date_format ? $date_format : 'F j, Y';
+			$time_format = '' !== $time_format ? $time_format : 'H:i';
+			$when_html   = '<strong>'
+				. WPCPM_UI::whole( (string) wp_date( $date_format, $next_start, $zone ) )
+				. ' '
+				. WPCPM_UI::whole( (string) wp_date( $time_format, $next_start, $zone ) )
+				. '</strong>';
+			$minutes     = $next_end > $next_start
+				? max( 1, (int) round( ( $next_end - $next_start ) / 60 ) )
+				: (int) WPCPM_Mentor_Availability::get( (int) $mentor_user->ID )['duration'];
+
+			$callout = $own
+				? sprintf(
+					/* translators: 1: date and time of the call, 2: length of the call in minutes. */
+					esc_html__( 'Your next call: %1$s, %2$d minutes.', 'wpcredits-program-manager' ),
+					$when_html,
+					$minutes
+				)
+				: sprintf(
+					/* translators: 1: date and time of the call, 2: length of the call in minutes. */
+					esc_html__( 'Next call: %1$s, %2$d minutes.', 'wpcredits-program-manager' ),
+					$when_html,
+					$minutes
+				);
+
+			$meeting = trim( (string) WPCPM_Mentor_Availability::meeting_place( (int) $mentor_user->ID ) );
+
+			if ( '' !== $meeting ) {
+				$callout .= sprintf(
+					' <a class="wpcpm-student-mentor__meeting" href="%1$s" target="_blank" rel="noopener noreferrer"><span class="wpcpm-student-mentor__meeting-text">%2$s</span> <span class="wpcpm-student-mentor__newtab">%3$s</span></a>',
+					esc_url( $meeting ),
+					esc_html__( 'Open the meeting link', 'wpcredits-program-manager' ),
+					esc_html__( '(opens in a new tab)', 'wpcredits-program-manager' )
+				);
+			}
+
+			echo WPCPM_Report_Card_Frame::callout( $callout ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Report_Card_Frame::callout() from escaped parts.
+		}
+
+		if ( $mentor_user instanceof WP_User && '' === WPCPM_Mentor_Calls::why_not_bookable( (int) $student->ID, $mentor_user ) ) {
+			$anchor = '#' . ( defined( 'WPCPM_Call_Calendar::ANCHOR' ) ? WPCPM_Call_Calendar::ANCHOR : 'wpcpm-calls' );
+			$button = WPCPM_UI::button(
+				array(
+					'kind'  => 'secondary',
+					'href'  => $anchor,
+					'label' => null !== $next_call
+						? __( 'Book another call', 'wpcredits-program-manager' )
+						: __( 'Book a call', 'wpcredits-program-manager' ),
+					'side'  => 'front',
+				)
+			);
+
+			echo '<div class="wpcpm-student-mentor__actions">';
+			echo $button; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_UI::button().
+			echo '</div>';
+		}
+
+		$slack         = trim( $get( 'slack' ) );
+		$website       = trim( $get( 'website' ) );
+		$website_label = trim( $get( 'website_label' ) );
+		$github        = trim( $get( 'github' ) );
+
+		$contact_rows = array(
 			array(
 				'label'    => __( 'Email', 'wpcredits-program-manager' ),
-				'value'    => $get( 'email' ),
-				'url'      => $get( 'email' ) ? 'mailto:' . $get( 'email' ) : '',
+				'value'    => $email,
+				'url'      => '' !== $email ? 'mailto:' . $email : '',
 				'external' => false,
-				'icon'     => 'email',
-			)
-		);
-		self::render_row(
+			),
 			array(
-				'label' => __( 'Slack', 'wpcredits-program-manager' ),
-				'value' => $get( 'slack' ),
-				'url'   => $get( 'slack' ) ? WPCPM_Mentors_Dashboard::slack_url() : '',
-				'icon'  => 'slack',
-			)
-		);
-		self::render_row(
+				'label'    => __( 'Slack', 'wpcredits-program-manager' ),
+				'value'    => $slack,
+				'url'      => '' !== $slack ? (string) WPCPM_Mentors_Dashboard::slack_url() : '',
+				'external' => true,
+			),
 			array(
-				'label' => __( 'WordPress.org', 'wpcredits-program-manager' ),
-				'value' => '' !== $username ? '@' . $username : '',
-				'url'   => $get( 'profile' ),
-				'icon'  => 'profile',
-			)
-		);
-		self::render_row(
+				'label'    => __( 'WordPress.org', 'wpcredits-program-manager' ),
+				'value'    => '' !== $username ? '@' . $username : '',
+				'url'      => trim( $get( 'profile' ) ),
+				'external' => true,
+			),
 			array(
-				'label' => __( 'Website', 'wpcredits-program-manager' ),
-				'value' => $get( 'website_label' ),
-				'url'   => $get( 'website' ),
-				'icon'  => 'website',
-			)
-		);
-		self::render_row(
+				'label'    => __( 'Website', 'wpcredits-program-manager' ),
+				'value'    => '' !== $website_label ? $website_label : ( '' !== $website ? (string) preg_replace( '#^https?://#', '', untrailingslashit( $website ) ) : '' ),
+				'url'      => $website,
+				'external' => true,
+			),
 			array(
-				'label' => __( 'GitHub', 'wpcredits-program-manager' ),
-				'value' => '' !== $get( 'github' ) ? preg_replace( '#^https?://#', '', untrailingslashit( $get( 'github' ) ) ) : '',
-				'url'   => $get( 'github' ),
-				'icon'  => 'code',
-			)
+				'label'    => __( 'GitHub', 'wpcredits-program-manager' ),
+				'value'    => '' !== $github ? (string) preg_replace( '#^https?://#', '', untrailingslashit( $github ) ) : '',
+				'url'      => $github,
+				'external' => true,
+			),
 		);
 
-		echo '</tbody></table>';
+		$links = array();
+
+		foreach ( $contact_rows as $row ) {
+			if ( '' === $row['value'] ) {
+				continue;
+			}
+
+			$value_html = WPCPM_UI::breakable( $row['value'] );
+			$item_html  = '' !== $row['url']
+				? sprintf(
+					'<a href="%1$s"%2$s>%3$s</a>',
+					esc_url( $row['url'] ),
+					$row['external'] ? ' target="_blank" rel="noopener noreferrer"' : '',
+					$value_html
+				)
+				: $value_html;
+
+			$links[] = array( 'html' => esc_html( $row['label'] ) . ' ' . $item_html );
+		}
+
+		$links_html = WPCPM_UI::facts_line( $links, 'wpcpm-student-mentor__links' );
+
+		if ( '' !== $links_html ) {
+			echo $links_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_UI::facts_line() from escaped parts.
+		}
 
 		echo '</section>';
 	}
@@ -1363,6 +2920,32 @@ class WPCPM_Students_Dashboard {
 		// A cell the caller built itself, for a value that is several links rather than
 		// one - see the note on the mentor table's own version.
 		$html = isset( $field['html'] ) ? (string) $field['html'] : '';
+
+		if ( self::program_parts() ) {
+			if ( $empty ) {
+				$shown = esc_html__( 'Not set', 'wpcredits-program-manager' );
+			} elseif ( '' !== $html ) {
+				$shown = wp_kses_post( $html );
+			} elseif ( '' !== $url ) {
+				$shown = sprintf(
+					'<a href="%1$s"%2$s>%3$s</a>',
+					esc_url( $url ),
+					$external ? ' target="_blank" rel="noopener noreferrer"' : '',
+					WPCPM_UI::breakable( $value )
+				);
+			} else {
+				$shown = WPCPM_UI::breakable( $value );
+			}
+
+			// The shared key and value table prints words-only labels so every row header starts on one edge.
+			$row_html = WPCPM_UI::row_open()
+				. WPCPM_UI::cell( array( 'header' => true ), esc_html( $label ) )
+				. WPCPM_UI::cell( array(), $shown, $empty ? 'empty' : '' )
+				. WPCPM_UI::row_close();
+			echo $row_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared row and cells receive escaped values.
+
+			return;
+		}
 
 		// `icon_html` for a row whose icon depends on its value - the contribution team's
 		// changes with the team, and is a question mark when none is chosen. `icon` is the
@@ -1423,7 +3006,7 @@ class WPCPM_Students_Dashboard {
 			$html .= '<p><a class="wpcpm-button" href="' . esc_url( $action_url ) . '">' . esc_html( $action_text ) . '</a></p>';
 		}
 
-		return $html . '</div>';
+		return WPCPM_Dashboard_Frame::notice( self::FRAME_PAGE, self::title(), $html . '</div>' );
 	}
 
 	/**

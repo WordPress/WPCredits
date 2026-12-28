@@ -17,9 +17,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ADMIN_LOGIN, BASE, DOCKER, cookiesFor, frozenNow, refreshRig, refuseUnlessCopy, rigLoaded, waitForCopy } from './copy.mjs';
+import { ADMIN_LOGIN, BASE, DOCKER, cookiesFor, frozenNow, refreshRig, refuseUnlessCopy, rigLoaded, waitForCopy, wp } from './copy.mjs';
 import { fileName, fill, gateMeasures, prepare, scenes, sizeOf, stage, still, takenAt } from './scenes.mjs';
-import { lookups } from './seed.mjs';
+import { ensureEventState, ensureGroupSession, ensureMentorCall, ensureMentorNote, ensureQuietStudent, ensureSessionAttendee, ensureStudentCall, ensureStudentSession, ensureToolState, ensureTutorMemory, lookups } from './seed.mjs';
 import { collect, gateLine, summarize } from './collect.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -58,6 +58,27 @@ try {
       if (only && !only.some(o => key.includes(o))) continue;
       const filled = fill(scene, values);
       if (!filled) { failed[key] = 'an invented item it needs is not on the copy'; continue; }
+      if (filled.resetTicks && values.STUDENT_ID) try { wp(['user', 'meta', 'delete', values.STUDENT_ID, 'wpcpm_checklist_ticks']); } catch {}
+      if (filled.resetSession && values.MENTOR_ID) try { ensureGroupSession(values.MENTOR_ID); } catch {}
+      if (filled.resetMentorCall && values.MENTOR_ID) try { ensureMentorCall(values.MENTOR_ID); } catch {}
+      if (filled.resetStudentCall && values.STUDENT_ID) try { ensureStudentCall(values.STUDENT_ID, filled.resetStudentCall); } catch {}
+      if (filled.resetEvent) {
+        const uid = filled.area === 'mentor-report-card' ? values.MENTOR_ID : values.STUDENT_ID;
+        if (uid) try { ensureEventState(uid, filled.resetEvent); } catch {}
+      }
+      if (filled.resetTool) {
+        const isMentor = filled.area === 'mentor-report-card';
+        const uid = isMentor ? values.MENTOR_ID : values.STUDENT_ID;
+        if (uid) try { ensureToolState(uid, isMentor ? 'mentors' : 'students', filled.resetTool); } catch {}
+      }
+      if (filled.resetNote && values.MENTOR_ID && values.MENTEE_RECORD) try { ensureMentorNote(values.MENTOR_ID, values.MENTEE_RECORD); } catch {}
+      if (filled.resetSessionAttendee && values.MENTOR_ID && values.DREW_ID) try { ensureSessionAttendee(values.MENTOR_ID, values.DREW_ID); } catch {}
+      if (filled.resetStudentSession && values.STUDENT_ID) try { ensureStudentSession(values.STUDENT_ID, filled.resetStudentSession); } catch {}
+      if (filled.resetQuiet) {
+        const sid = filled.resetQuiet === 'mentor' ? values.QUIET_STUDENT_ID : values.STUDENT_ID;
+        if (sid) try { ensureQuietStudent(sid); } catch {}
+      }
+      if (filled.resetTutorMemory && values.STUDENT_ID) try { ensureTutorMemory(values.STUDENT_ID); } catch {}
       const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1, isMobile: size.width < 600, hasTouch: size.width < 600, locale: 'en-US', timezoneId: 'UTC', javaScriptEnabled: !scene.noScript });
       await context.route('**/*', r => { const u = new URL(r.request().url()); if (u.origin === BASE || u.protocol === 'data:') return r.continue(); if (r.request().resourceType() === 'image') return r.fulfill({ status: 200, contentType: 'image/gif', body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64') }); return r.abort(); });
       await context.addCookies(cookiesFor(filled.login || ADMIN_LOGIN));

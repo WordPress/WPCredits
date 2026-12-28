@@ -148,6 +148,7 @@ class WPCPM_Return {
 }
 class WPCPM_Students_Dashboard {
 	public static function page_url() { return 'https://example.test/student/'; }
+	public static function view_card_url( $card, $student_id = 0, $item = '', $args = array() ) { return 'module-calls' === $card ? self::page_url() . '?wpcpm_view=mentor#' . $item : self::page_url() . '#' . $item; }
 	public static function is_student( $id ) { return isset( $GLOBALS['users'][ $id ] ) && in_array( WPCPM_Roles::ROLE_STUDENT, $GLOBALS['users'][ $id ]->roles, true ); }
 	public static function card_gate( $gate, $id = null ) { return self::is_student( $id ); }
 }
@@ -488,7 +489,7 @@ ck( 'can_book_three_cases: with a mentor the calls section, with the assigned Ad
 	array( WPCPM_Student_Flags::can_book( 2 ), WPCPM_Student_Flags::booking_link( 2 ) ),
 	$none_yet,
 ) : 'missing', array(
-	array( true, 'https://example.test/student/#wpcpm-module-calls' ),
+	array( true, 'https://example.test/student/?wpcpm_view=mentor#wpcpm-module-calls' ),
 	array( true, 'https://calendly.test/admin' ),
 	array( false, 'https://example.test/student/' ),
 ) );

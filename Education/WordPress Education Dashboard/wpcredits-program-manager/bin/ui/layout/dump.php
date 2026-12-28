@@ -27,6 +27,9 @@ if ( ! function_exists( 'wpcpm_layout_keep' ) ) {
 	 * (test-sponsor-event-list, whose `t22_case( ..., 'parts' )` enters `institution`) and the agreement's file box
 	 * (test-parts-file).
 	 *
+	 * The Mentor Report Card's suites (test-mentor-report-*) are drawn on `mentor`, the Student Report Card's
+	 * (test-student-report-*) on `student`.
+	 *
 	 * @param string $script The suite's path.
 	 * @return string
 	 */
@@ -34,6 +37,12 @@ if ( ! function_exists( 'wpcpm_layout_keep' ) ) {
 		$file = basename( (string) $script );
 		if ( preg_match( '/^test-institutions?-[a-z0-9-]+\.php$/', $file ) || in_array( $file, array( 'test-semester-report.php', 'test-sponsor-event-list.php', 'test-parts-file.php' ), true ) ) {
 			return 'institution';
+		}
+		if ( preg_match( '/^test-mentor-report-[a-z0-9-]+\.php$/', $file ) ) {
+			return 'mentor';
+		}
+		if ( preg_match( '/^test-student-report-[a-z0-9-]+\.php$/', $file ) ) {
+			return 'student';
 		}
 		return '';
 	}

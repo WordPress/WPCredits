@@ -69,6 +69,16 @@ function rgb_of( $hex ) {
 	return 6 === strlen( $hex ) ? sprintf( 'rgb(%d, %d, %d)', hexdec( substr( $hex, 0, 2 ) ), hexdec( substr( $hex, 2, 2 ) ), hexdec( substr( $hex, 4, 2 ) ) ) : '';
 }
 
+// The environment override is local to the report-card drawing.
+$node_options = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
+if ( '' !== $node_options ) {
+	$option_script = wpcpm_test_temp_dir() . 'live-options.mjs';
+	file_put_contents( $option_script, "import { reportCardLive } from " . json_encode( $layout . '/run.mjs' ) . ";\nconsole.log(JSON.stringify(['mentor','student','mentor/students','administrator','sponsor'].map(s => reportCardLive(s, {WPCPM_LAYOUT_LIVE:'1'}))));\nconsole.log(JSON.stringify(['mentor','student'].map(s => reportCardLive(s, {}))));\nconsole.log(JSON.stringify(['mentor','student'].map(s => reportCardLive(s, {WPCPM_LAYOUT_LIVE:'true'}))));" );
+	$option_lines = array();
+	exec( escapeshellarg( $node_options ) . ' ' . escapeshellarg( $option_script ) . ' 2>&1', $option_lines, $option_status );
+	ck( 'the live override selects only the two report-card surfaces and requires 1', array( $option_status, $option_lines ), array( 0, array( '[true,true,true,false,false]', '[false,false]', '[false,false]' ) ) );
+}
+
 // ------------------------------------------------------------------ the fixture
 echo "--- the fixture\n";
 $gs     = read_layout( "$layout/global-styles.css" );
@@ -334,7 +344,9 @@ out(nest(sponsor, 'wpcpm-frame--sponsor', 'wpcpm-dashboard wpcpm-sponsor wpcpm-s
 const refused = (cases, label, words) => { let e = ''; try { mod.page(cases, [800], fresh); } catch (x) { e = String(x.message || x); } out(e.includes(words), label, e); };
 refused([{ name: 'r', html: '<div class="wpcpm-dashboard wpcpm-institution"><p>x</p></div>', surface: 'administrator' }], 'an Institution Dashboard root drawn on the Administrator Dashboard stops the page', 'name its surface');
 refused([{ name: 'a', html: '<p>x</p>', surface: 'administrator' }, { name: 'b', html: '<p>x</p>' }], 'and so do cases of two surfaces on one page', 'one page draws one surface');
-refused([{ name: 'rc', html: '<p>x</p>', surface: 'student' }], 'and a Report Card, which has no frame', 'not drawn in the frame');
+const reportCard = (key, label, root) => { let h = ''; try { h = mod.page([{ name: 'rc', html: '<p>x</p>', surface: key }], [800], fresh); } catch (e) { h = String(e.message || e); } out(nest(h, 'wpcpm-frame--' + key + ' wpcpm-ui-on', root) && h.includes(label === '' ? 'x' : 'wpc-' + key + '-page'), 'and the ' + label + ' is drawn in its own frame and root, with the switch\'s class, which is on there (WPCPM_UI::LIVE)', h.slice(h.indexOf('<div class="h-case"'), h.indexOf('<div class="h-case"') + 300)); };
+reportCard('mentor', 'Mentor Report Card', 'wpcpm-dashboard wpcpm-mentor wpcpm-mentor--overview wpcpm-ui-on');
+reportCard('student', 'Student Report Card', 'wpcpm-dashboard wpcpm-student wpcpm-student--overview wpcpm-ui-on');
 // Chrome: the theme button computes to theme.json's look.
 let chromium = null;
 try { ({ chromium } = await import(pathToFileURL(process.env.WPCPM_PLAYWRIGHT || join(homedir(), 'Projects/wpcredits-release/a11y/node_modules/playwright-core/index.mjs')).href)); } catch (e) { chromium = null; }
@@ -836,7 +848,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'thirty-two suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view and the mentor card', count( $suites ), 32 );
+ck( 'fifty-one suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view, the mentor card, the Report Cards\' shared frame drawing, the Mentor Report Card\'s calendar pieces, the Student Report Card\'s waiting rows, the Mentor Report Card in the frame, the Mentor Report Card\'s Overview, the Student Report Card in the frame, the Student Report Card\'s Overview, the Student Report Card\'s feedback forms, the Student Report Card\'s My mentor card, the Student Report Card\'s report form with My program and the report form as a proof list, the Report Card frame pages, the Mentor Report Card news rows, the mentor session forms, the Report Cards tools, the Student Report Card\'s AI Mentor card and first-week checklist and the Mentor Report Card roster and the student quiet notice', count( $suites ), 51 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";

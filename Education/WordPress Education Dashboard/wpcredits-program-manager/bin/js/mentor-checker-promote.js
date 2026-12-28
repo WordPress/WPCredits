@@ -5,7 +5,7 @@
  *
  *   php bin/test-mentor-checker.php
  *
- * which runs this file the way bin/test-student-modules.php runs bin/js/modules-arrange.js:
+ * which runs this file the way bin/test-dashboard-switcher.php runs bin/js/switcher-filter.js:
  *
  *   node bin/js/mentor-checker-promote.js <path to mentor-checker.js>
  *

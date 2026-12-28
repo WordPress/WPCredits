@@ -468,15 +468,15 @@ foreach ( array(
 $source_of = static function ( $file ) { return (string) file_get_contents( WPCPM_PLUGIN_DIR . $file ); };
 ck( 'the Student Report Card shows an Administrator the account wpcpm_student_view names, only when it is a student\'s, and the Administrator Dashboard links a student\'s name to that address',
 	array(
-		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_student_view' ) : 0;" ),
-		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$candidate instanceof WP_User && self::card_gate( \'S4\', $candidate )' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "\$requested = \$can_manage ? self::requested_student() : 0;" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), "const STUDENT_ARG    = 'wpcpm_student_view';" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$requested = WPCPM_Request::id( self::STUDENT_ARG );' ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-students-dashboard.php' ), '$student instanceof WP_User && self::card_gate( \'S4\', $student )' ),
 		substr_count( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), "add_query_arg( 'wpcpm_student_view', \$id, \$page )" ) >= 2,
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-administrators-cards.php' ), '$page    = (string) WPCPM_Students_Dashboard::page_url();' ),
 	),
 	array( true, true, true, true ) );
 ck( 'the Mentor Report Card shows an Administrator the account wpcpm_mentor names, only when it is a mentor\'s, and the Engagement tab\'s View page link opens that address',
 	array(
-		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "\$requested = \$can_manage ? WPCPM_Request::id( 'wpcpm_mentor' ) : 0;" ),
+		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "\$requested = \$can_manage ? self::requested_mentor() : 0;" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), "const MENTOR_ARG        = 'wpcpm_mentor';" ) && false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), '$requested = WPCPM_Request::id( self::MENTOR_ARG );' ),
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentors-dashboard.php' ), '$candidate instanceof WP_User && self::mentor_gate( \'M8\', $candidate )' ),
 		false !== strpos( $source_of( 'includes/modules/class-wpcpm-mentor-engagement-table.php' ), "add_query_arg( 'wpcpm_mentor', (int) \$item['id'], \$this->mentor_page )" ),
 	),

@@ -619,6 +619,16 @@ class WPCPM_Students_Dashboard {
 	public static function card_url( $student_id ) {
 		return ( (int) $student_id > 0 && (int) $student_id !== get_current_user_id() && current_user_can( 'wpcpm_manage_program' ) ) ? add_query_arg( 'wpcpm_student_view', (int) $student_id, self::page_url() ) : self::page_url();
 	}
+	public static function managed_student( $student_id ) {
+		return (int) $student_id > 0 && (int) $student_id !== get_current_user_id() && current_user_can( 'wpcpm_manage_program' ) ? (int) $student_id : 0;
+	}
+	// The real address: the view that holds the card, then the student an Administrator is viewing.
+	public static function view_card_url( $card, $student_id = 0, $item = '', $args = array() ) {
+		$views = array( 'report-form' => 'report', 'module-forms' => 'report', 'feedback' => 'report', 'module-course' => 'program' );
+		$query = isset( $views[ $card ] ) ? '?wpcpm_view=' . $views[ $card ] : '';
+		$query .= (int) $student_id > 0 ? ( '' === $query ? '?' : '&' ) . 'wpcpm_student_view=' . (int) $student_id : '';
+		return self::page_url() . $query . '#' . ( '' !== $item ? $item : 'wpcpm-' . $card );
+	}
 }
 
 class WPCPM_Settings {
@@ -5135,9 +5145,9 @@ ck( 'no dash but the plain hyphen in any of the three files', $dashes, array() )
 // The promise in the students' handbook is that an institution never sees the feedback forms.
 // These two questions are the exception to it, and a promise with an unnamed exception is not a
 // promise. Changed in the same release, which is what this asserts.
-$handbook = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/13-student-feedback.md' );
+$handbook = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/sections/10-student-jobs.md' );
 
-ck( 'the students\' handbook names the semester report exception', has( strtolower( $handbook ), 'semester report' ), true );
+ck( 'the Student guide names the exception beside the promise', has( $handbook, 'Your institution does not see your answers. Under **Permissions**, you choose if it may name you or quote you.' ), true );
 
 // 1.123.58, IDB-09: the screen's outcome is printed in its own class, toned, heard and focusable.
 $GLOBALS['flash'] = array( WPCPM_Semester_Report_Screen::FLASH => array( 'status' => 'refused' ) );

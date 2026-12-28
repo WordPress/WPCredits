@@ -581,7 +581,9 @@ final class WPCPM_Student_Flags {
 		$card = (string) WPCPM_Students_Dashboard::page_url();
 
 		if ( self::mentor_of( (int) $user_id ) ) {
-			return '' !== $card ? $card . '#wpcpm-module-calls' : home_url( '/' );
+			$calls = (string) WPCPM_Students_Dashboard::view_card_url( 'module-calls', 0, 'wpcpm-module-calls' );
+
+			return '' !== $calls ? $calls : home_url( '/' );
 		}
 
 		$calendly = self::calendly_of( (int) $user_id );
@@ -909,7 +911,7 @@ final class WPCPM_Student_Flags {
 						$url = '';
 
 						if ( '' !== $card && '' !== (string) $row['record'] ) {
-							$url = add_query_arg( 'wpcpm_student', $row['record'], $card ) . '#' . WPCPM_Mentor_Notes::anchor( $row['record'] );
+							$url = (string) WPCPM_Mentors_Dashboard::view_card_url( 'student', 0, WPCPM_Mentor_Notes::anchor( $row['record'] ), array( 'wpcpm_student' => $row['record'] ) );
 						}
 
 						$lines[] = self::list_line( (string) $row['name'], (int) $row['days'], $url );
@@ -1294,8 +1296,9 @@ final class WPCPM_Student_Flags {
 	 * @return string Escaped markup, or ''.
 	 */
 	public static function student_notice( WP_User $student, $viewer, $now = 0 ) {
-		$own  = (int) $viewer === (int) $student->ID;
-		$said = self::said();
+		$parts = class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+		$own   = (int) $viewer === (int) $student->ID;
+		$said  = self::said();
 
 		if ( null !== $said && $said['student'] === (int) $student->ID ) {
 			return self::said_markup( self::said_sentence( $said['name'], $own ) );
@@ -1320,7 +1323,7 @@ final class WPCPM_Student_Flags {
 				$book = ' ' . esc_html( $lead ) . ' <a href="' . esc_url( self::booking_link( (int) $student->ID ) ) . '">' . esc_html__( 'Book a call', 'wpcredits-program-manager' ) . '</a>';
 			}
 
-			$out = '<div class="wpcpm-quiet__notice"><p>' . esc_html( $text ) . $book . '</p>'; // The booking part is escaped above.
+			$out = $parts ? '<div class="wpcpm-ui-block wpcpm-quiet__notice">' . WPCPM_UI::intro( '', '', '', esc_html( $text ) . $book ) : '<div class="wpcpm-quiet__notice"><p>' . esc_html( $text ) . $book . '</p>'; // The booking part is escaped above.
 		} else {
 			$text = sprintf(
 				/* translators: 1: a student's name, 2: a number of days. */
@@ -1328,11 +1331,27 @@ final class WPCPM_Student_Flags {
 				(string) $student->display_name,
 				$days
 			);
-			$out = '<div class="wpcpm-quiet__notice"><p>' . esc_html( $text ) . '</p>';
+			$out = $parts ? '<div class="wpcpm-ui-block wpcpm-quiet__notice">' . WPCPM_UI::intro( $text ) : '<div class="wpcpm-quiet__notice"><p>' . esc_html( $text ) . '</p>';
 		}
 
 		if ( self::may_say_talked( (int) $student->ID ) ) {
-			$out .= self::talked_form( (int) $student->ID );
+			if ( $parts ) {
+				$form = '<form class="wpcpm-quiet__talked" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" data-wpcpm-once data-wpcpm-busy="' . esc_attr__( 'Saving', 'wpcredits-program-manager' ) . '">'
+					. WPCPM_UI::nonce( self::ACTION_TALKED . '_' . (int) $student->ID )
+					. '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_TALKED ) . '" />'
+					. '<input type="hidden" name="student" value="' . (int) $student->ID . '" />'
+					. WPCPM_UI::button(
+						array(
+							'label'   => __( 'We\'ve already talked', 'wpcredits-program-manager' ),
+							'kind'    => 'secondary',
+							'context' => sprintf( /* translators: %s: student's name. */ __( 'for %s', 'wpcredits-program-manager' ), $student->display_name ),
+							'side'    => 'front',
+						)
+					) . '</form>';
+				$out .= WPCPM_UI::actions( array( $form ) );
+			} else {
+				$out .= self::talked_form( (int) $student->ID );
+			}
 		}
 
 		return $out . '</div>';
@@ -1373,6 +1392,38 @@ final class WPCPM_Student_Flags {
 	}
 
 	/**
+	 * What a mentor reads about a student who has gone quiet: how long they have not been seen on the site.
+	 * One sentence for the line on a mentee's card and for the Overview's row.
+	 *
+	 * @param int $days Days quiet.
+	 * @return string Not escaped.
+	 */
+	public static function quiet_line( int $days ): string {
+		return sprintf(
+			/* translators: %d: a number of days. */
+			_n( 'Not seen on the site for %d day.', 'Not seen on the site for %d days.', $days, 'wpcredits-program-manager' ),
+			$days
+		);
+	}
+
+	/**
+	 * The line saying a press was noted, as a mentee's card prints it after one: the press this person just made,
+	 * drawn on its own, for the Overview. Empty when there was none.
+	 *
+	 * @param bool $own Whether the student is the reader, who is thanked rather than told the student is off the list.
+	 * @return string Escaped markup, or ''.
+	 */
+	public static function said_line( bool $own = false ): string {
+		$said = self::said();
+
+		if ( null === $said ) {
+			return '';
+		}
+
+		return self::said_markup( self::said_sentence( $said['name'], $own ) );
+	}
+
+	/**
 	 * The line on a mentee's card of the Mentor Report Card for a student who has gone quiet, with the
 	 * button "We've already talked"; right after a press for this student, the line saying it was
 	 * noted instead. Empty for a student who is not in the snapshot or is active again.
@@ -1402,13 +1453,7 @@ final class WPCPM_Student_Flags {
 			return '';
 		}
 
-		$days = (int) $row['days'];
-		$text = sprintf(
-			/* translators: %d: a number of days. */
-			_n( 'Not seen on the site for %d day.', 'Not seen on the site for %d days.', $days, 'wpcredits-program-manager' ),
-			$days
-		);
-		$out = '<div class="wpcpm-quiet__notice"><p>' . esc_html( $text ) . '</p>';
+		$out = '<div class="wpcpm-quiet__notice"><p>' . esc_html( self::quiet_line( (int) $row['days'] ) ) . '</p>';
 
 		if ( null === $may_say ? self::may_say_talked( $student_id ) : (bool) $may_say ) {
 			$out .= self::talked_form( $student_id );

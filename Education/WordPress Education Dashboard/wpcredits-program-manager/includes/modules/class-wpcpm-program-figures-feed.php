@@ -19,13 +19,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * guess: they hold no time of a move, no track of a paused student, no country of a student outside a school and no
  * feedback, so the five student figures of every month, the tracks, the countries, the two student counts and the
  * feedback are `null` until the site keeps the record, and an outside reader reads Airtable until `by_track` is no
- * longer `null`. In site mode the history counts from the switch's month on: the fill wrote no move, so a month
- * before it cannot be told and its five are `null`.
+ * longer `null`. In site mode the history counts from the switch on: the fill wrote no move, so it cannot tell what
+ * came before. The switch's own month adds the history to what was counted for it by hand (`BEFORE_THE_SWITCH`), so it
+ * shows the whole month to date. A month before it has `null` for its five, and so has the month of a switch nobody
+ * counted for, whose few days would read as a month's figures, unless it came in the month's first second.
  *
  * **Who is counted.** An enrollment counts when it is live (a removed one is in no list), is not spam, and is not at
  * a test school (`WPCPM_Test_Institutions`, the rule every count of the site follows). Today's figures count the
  * current enrollments less the registered ones, which wait for a decision: the roster the copies keep does not count
- * those either, so a school's figure does not jump at the switch.
+ * those either, so a school's figure does not jump at the switch. They hold the students enrolled ahead of their start
+ * date too; `now.starting_later` says how many those are. Without them the total is the stats page's students in the
+ * program, except that a person with two enrollments under way is two here and one there.
  *
  * **Counts, never people.** The route is public, so the answer holds month keys, track keys, country names, the
  * names of confirmed schools, the feedback's question columns and the answers each question offers, and numbers:
@@ -35,8 +39,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A reader: `build()` writes nothing, and runs in either mode and while the record is frozen. Every broken-down
  * count in `now.by_country`, `now.by_institution` and `feedback` is given as `"<5"` from 1 to 4 and rounded to the
- * nearest 5 from 5 up, so subtracting the figures shown from a total gives a range, never a hidden count. The route
- * is metered per address through `WPCPM_Ceiling` and caches the built answer in a transient for fifteen minutes.
+ * nearest 5 from 5 up. The whole program's totals (`months`, `by_track`, `mentors`, `starting_later`) are exact. The
+ * route is metered per address through `WPCPM_Ceiling` and caches the built answer in a transient for fifteen minutes.
  */
 final class WPCPM_Program_Figures_Feed {
 
@@ -44,7 +48,7 @@ final class WPCPM_Program_Figures_Feed {
 	const ROUTE = '/program-figures';
 
 	/** The built answer, held for a while. */
-	const TRANSIENT = 'wpcpm_program_figures_feed_2';
+	const TRANSIENT = 'wpcpm_program_figures_feed_3';
 
 	/** This route's own name for the per-address ceiling. */
 	const CEILING = 'program-figures-feed';
@@ -76,6 +80,23 @@ final class WPCPM_Program_Figures_Feed {
 	private const MADE_AS = array(
 		'registration' => 'registered',
 		'import'       => 'enrolled',
+	);
+
+	/**
+	 * The switch's month before the switch: the moment of the switch these were counted up to => its five figures.
+	 *
+	 * Counted once, on 28 December 2026, enrollment by enrollment, as the feed counts (no spam, no test school): a
+	 * registration by the day its row was made, an import as enrolled, and an end by the first of the two old tables to
+	 * record it. For a switch at any other moment they do not hold, and its month is `null`.
+	 */
+	private const BEFORE_THE_SWITCH = array(
+		1798412719 => array( // 27 December 2026, 23:05:19 UTC.
+			'registered'     => 34,
+			'enrolled'       => 156,
+			'graduated'      => 35,
+			'dropped_out'    => 15,
+			'not_continuing' => 3,
+		),
 	);
 
 	/** Rows read and released together while walking the record. */
@@ -142,6 +163,7 @@ final class WPCPM_Program_Figures_Feed {
 	 */
 	public static function delete_all(): void {
 		delete_transient( self::TRANSIENT );
+		delete_transient( 'wpcpm_program_figures_feed_2' );
 		delete_transient( 'wpcpm_program_figures_feed' );
 	}
 
@@ -151,7 +173,7 @@ final class WPCPM_Program_Figures_Feed {
 	 * @param int $now A Unix time, or 0 for now.
 	 * @return array `v`, `built` (`c`, UTC), `months` (`Y-m` => `registered`, `enrolled`, `graduated`, `dropped_out`,
 	 *               `not_continuing`, `mentors_activated`; an object while there are none), `now` (`by_track`,
-	 *               `by_country`, `by_institution`, `mentors`) and `feedback` (column => answer => count).
+	 *               `by_country`, `by_institution`, `mentors`, `starting_later`) and `feedback` (column => answer => count).
 	 */
 	public static function build( $now = 0 ): array {
 		$now     = $now > 0 ? (int) $now : time();
@@ -166,7 +188,7 @@ final class WPCPM_Program_Figures_Feed {
 			'v'        => self::VERSION,
 			'built'    => gmdate( 'c', $now ),
 			'months'   => empty( $months ) ? new stdClass() : $months,
-			'now'      => $on_site ? self::now_from_record( $view, $counted ) : self::now_from_copies(),
+			'now'      => $on_site ? self::now_from_record( $view, $counted, $now ) : self::now_from_copies(),
 			'feedback' => $on_site ? self::feedback( $counted ) : null,
 		);
 
@@ -176,7 +198,7 @@ final class WPCPM_Program_Figures_Feed {
 	/**
 	 * Apply the small-count rule as the build's last act to every count of `now.by_country`, `now.by_institution`
 	 * and each question of `feedback`: 1 to SMALL - 1 becomes `"<5"`, SMALL or more is rounded to the nearest
-	 * multiple of SMALL. Zero and `null` stay as they are; `months`, `by_track` and `mentors` are left untouched.
+	 * multiple of SMALL. Zero and `null` stay as they are; the whole program's totals are left untouched.
 	 *
 	 * @param array $answer The built answer.
 	 * @return array
@@ -273,10 +295,11 @@ final class WPCPM_Program_Figures_Feed {
 	 * Every calendar month from the first one a figure counts in to this one, each with its six figures.
 	 *
 	 * The mentors activated are the applications feed's, added as it adds them, on the site's clock, so the two feeds
-	 * agree. The five student figures are UTC months of the history, counted only in site mode and only from the
-	 * switch's month on; any other month holds `null` for them. A month is walked by its number, from the first that
-	 * counts to the later of this month in UTC and on the site's clock, so a key that is no month of the year, or comes
-	 * after this month, is never reached.
+	 * agree. The five student figures are UTC months of the history, counted only in site mode: from the switch on,
+	 * with the switch's month before it added, where that was counted; else from the first whole month after the switch.
+	 * Any other month holds `null` for them. A month is walked by its number, from the first that counts to the later of
+	 * this month in UTC and on the site's clock, so a key that is no month of the year, or comes after this month, is
+	 * never reached.
 	 *
 	 * @param int   $now     A Unix time.
 	 * @param bool  $on_site Whether the site keeps the record.
@@ -286,11 +309,14 @@ final class WPCPM_Program_Figures_Feed {
 	private static function months( $now, $on_site, array $counted ): array {
 		$activated = self::activations();
 		$switched  = $on_site && class_exists( 'WPCPM_People_Switch' ) ? WPCPM_People_Switch::switched_at() : 0;
-		$history   = $switched > 0 ? self::history( $switched, $counted ) : array();
+		$switched  = $switched <= $now ? $switched : 0;
+		$before    = isset( self::BEFORE_THE_SWITCH[ $switched ] ) ? array( gmdate( 'Y-m', $switched ) => self::BEFORE_THE_SWITCH[ $switched ] ) : array();
+		$start     = $switched > 0 && empty( $before ) ? self::first_whole_month( $switched ) : $switched;
+		$history   = $start > 0 && $start <= $now ? self::history( $start, $counted ) : array();
 		$last      = max( self::month_index( gmdate( 'Y-m', $now ) ), self::month_index( wp_date( 'Y-m', $now ) ) );
 		$first     = -1;
 
-		foreach ( array_merge( array_keys( array_filter( $activated ) ), array_keys( $history ) ) as $month ) {
+		foreach ( array_merge( array_keys( array_filter( $activated ) ), array_keys( $history ), array_keys( $before ) ) as $month ) {
 			$at = self::month_index( $month );
 
 			if ( $at >= 0 && $at <= $last && ( $first < 0 || $at < $first ) ) {
@@ -303,7 +329,7 @@ final class WPCPM_Program_Figures_Feed {
 		}
 
 		// The first month the history speaks for; none while no switch is stamped.
-		$from = $switched > 0 ? self::month_index( gmdate( 'Y-m', $switched ) ) : $last + 1;
+		$from = $start > 0 ? self::month_index( gmdate( 'Y-m', $start ) ) : $last + 1;
 		$out  = array();
 
 		for ( $at = $first; $at <= $last; $at++ ) {
@@ -311,7 +337,8 @@ final class WPCPM_Program_Figures_Feed {
 			$row   = array();
 
 			foreach ( self::STUDENT_FIGURES as $figure ) {
-				$row[ $figure ] = $at >= $from ? ( isset( $history[ $month ][ $figure ] ) ? count( $history[ $month ][ $figure ] ) : 0 ) : null;
+				$earlier        = isset( $before[ $month ][ $figure ] ) ? $before[ $month ][ $figure ] : 0;
+				$row[ $figure ] = $at >= $from ? $earlier + ( isset( $history[ $month ][ $figure ] ) ? count( $history[ $month ][ $figure ] ) : 0 ) : null;
 			}
 
 			$row['mentors_activated'] = isset( $activated[ $month ] ) ? $activated[ $month ] : 0;
@@ -319,6 +346,21 @@ final class WPCPM_Program_Figures_Feed {
 		}
 
 		return $out;
+	}
+
+	/**
+	 * The first second, in UTC, of the first month the site kept the record all through: the switch's own month when it
+	 * came in that second, else the next one.
+	 *
+	 * @param int $switched When the switch turned the setting on.
+	 * @return int A Unix time.
+	 */
+	private static function first_whole_month( $switched ): int {
+		$month = (int) gmdate( 'n', $switched );
+		$year  = (int) gmdate( 'Y', $switched );
+		$start = gmmktime( 0, 0, 0, $month, 1, $year );
+
+		return $switched > $start ? gmmktime( 0, 0, 0, $month + 1, 1, $year ) : $start;
 	}
 
 	/**
@@ -349,14 +391,13 @@ final class WPCPM_Program_Figures_Feed {
 
 	/**
 	 * The five student figures by UTC month, from the history, in pages of 500 rows by ascending ID: the rows of the
-	 * two enrollment kinds dated from the first second of the switch's month on, each enrollment once per figure in a month.
+	 * two enrollment kinds dated from a moment on, each enrollment once per figure in a month.
 	 *
-	 * @param int   $switched When the switch turned the setting on.
-	 * @param array $counted  The enrollments counted, by key.
+	 * @param int   $start   The first second counted: the switch's own, or its first whole month's.
+	 * @param array $counted The enrollments counted, by key.
 	 * @return array<string, array<string, array<string, true>>> Month => figure => enrollment key => true.
 	 */
-	private static function history( $switched, array $counted ): array {
-		$start = gmmktime( 0, 0, 0, (int) gmdate( 'n', $switched ), 1, (int) gmdate( 'Y', $switched ) );
+	private static function history( $start, array $counted ): array {
 		$seen  = array();
 		$after = 0;
 
@@ -457,9 +498,10 @@ final class WPCPM_Program_Figures_Feed {
 	 *
 	 * @param array $view    The list view.
 	 * @param array $counted The enrollments counted, by key.
+	 * @param int   $now     A Unix time.
 	 * @return array
 	 */
-	private static function now_from_record( array $view, array $counted ): array {
+	private static function now_from_record( array $view, array $counted, $now ): array {
 		$tracks = array();
 
 		foreach ( WPCPM_Tracks::live() as $track ) {
@@ -500,9 +542,14 @@ final class WPCPM_Program_Figures_Feed {
 			}
 		}
 
-		$with = 0;
+		$with  = 0;
+		$later = 0;
 
 		foreach ( $current as $row ) {
+			if ( WPCPM_Program_Stats::starts_later( isset( $row['start'] ) ? $row['start'] : '', $now ) ) {
+				++$later;
+			}
+
 			$track            = isset( $row['track'] ) && is_string( $row['track'] ) ? $row['track'] : '';
 			$track            = 1 === preg_match( WPCPM_Track_Palette::KEY_PATTERN, $track ) ? $track : self::NONE;
 			$tracks[ $track ] = ( isset( $tracks[ $track ] ) ? $tracks[ $track ] : 0 ) + 1;
@@ -533,6 +580,7 @@ final class WPCPM_Program_Figures_Feed {
 				'students_with_mentor'    => $with,
 				'students_without_mentor' => count( $current ) - $with,
 			),
+			'starting_later' => $later,
 		);
 	}
 
@@ -573,6 +621,7 @@ final class WPCPM_Program_Figures_Feed {
 				'students_with_mentor'    => null,
 				'students_without_mentor' => null,
 			),
+			'starting_later' => null,
 		);
 	}
 

@@ -73,7 +73,11 @@ $wpcpm_placeholders = static function ( $email ) {
 			'example' => static function () {
 				$card = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_STUDENT );
 
-				return '' !== $card ? $card . '#wpcpm-module-calls' : '';
+				if ( '' === $card ) {
+					return '';
+				}
+
+				return $card . '?wpcpm_view=mentor#wpcpm-module-calls';
 			},
 		),
 		'contact_address'    => array(
@@ -92,7 +96,7 @@ $wpcpm_placeholders = static function ( $email ) {
 				if ( 'mentor' === $email ) {
 					$card = WPCPM_Mail_Templates::page_of_type( WPCPM_Mail_Catalog::TYPE_MENTOR );
 					$link = static function ( $record ) use ( $card ) {
-						return '' !== $card ? ': ' . $card . '?wpcpm_student=' . $record . '#wpcpm-student-' . $record : '';
+						return '' !== $card ? ': ' . $card . '?wpcpm_view=students&wpcpm_student=' . $record . '#wpcpm-student-' . $record : '';
 					};
 
 					return 'Ada Okonjo, 15 days' . $link( 'recEXAMPLE000001' ) . "\n" . 'Sam Reyes, 21 days' . $link( 'recEXAMPLE000002' );

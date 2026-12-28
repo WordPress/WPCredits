@@ -16,6 +16,9 @@
  * - **Site mode, by month.** From the history, from the switch's month on (UTC), each enrollment once per figure in
  *   a month; a month before the switch's month is `null` for the five; the mentors activated as the applications
  *   feed counts them, month for month, on either clock.
+ * - **The switch's own month.** The switch of 27 December 2026, 23:05:19 UTC, adds what was counted by hand for the days
+ *   before it, so December shows its number to date; a switch at any other moment has no such count, and its month is
+ *   `null`.
  * - **Feedback.** The rating and choice questions, the consents left out, each answer as the question offers it, in
  *   its order; a free text and an answer the question does not offer are never in the answer.
  * - **Never a person.** The serialized answer is searched for every name, address, username, key, reason, note,
@@ -504,6 +507,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-audit.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-agreement.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institution-student-form.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-sponsors-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-test-institutions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-feedback.php';
@@ -571,8 +575,11 @@ function utc( $year, $month, $day, $hour = 12, $minute = 0, $second = 0 ) {
 /** The feed's moment: 28 January 2027, two in the morning UTC. */
 const NOW = 1801101600;
 
-/** The switch's seventh step: 28 December 2026, two in the morning UTC. */
-const SWITCHED = 1798423200;
+/** The switch's seventh step: the first second of December 2026 in UTC, so that December is a whole month. */
+const SWITCHED = 1796083200;
+
+/** The live site's own switch: 27 December 2026, 23:05:19 UTC. December before it was counted by hand. */
+const SWITCHED_LIVE = 1798412719;
 
 /** An enrollment's key, a mentor record's key and a school's record ID, as the record keeps them. */
 function enr( $n ) { return sprintf( 'enrSTUDENT%07d', $n ); }
@@ -1200,7 +1207,7 @@ echo "=== The route ===\n";
 ck(
 	'the seven constants of the interface',
 	array( WPCPM_Program_Figures_Feed::ROUTE, WPCPM_Program_Figures_Feed::TRANSIENT, WPCPM_Program_Figures_Feed::CEILING, WPCPM_Program_Figures_Feed::PER_HOUR, WPCPM_Program_Figures_Feed::CACHE_SECONDS, WPCPM_Program_Figures_Feed::SMALL, WPCPM_Program_Figures_Feed::VERSION ),
-	array( '/program-figures', 'wpcpm_program_figures_feed_2', 'program-figures-feed', 60, 900, 5, 1 )
+	array( '/program-figures', 'wpcpm_program_figures_feed_3', 'program-figures-feed', 60, 900, 5, 1 )
 );
 
 $GLOBALS['hooked'] = array();
@@ -1285,6 +1292,7 @@ ck(
 				'students_with_mentor'    => null,
 				'students_without_mentor' => null,
 			),
+			'starting_later' => null,
 		),
 		'feedback' => null,
 	)
@@ -1308,10 +1316,31 @@ $site_primed  = $GLOBALS['primed'];
 ck( 'a build writes nothing: no option, no post, no meta', array( $GLOBALS['writes'], $GLOBALS['opts'] === $opts_before, $GLOBALS['pmeta'] === $meta_before, count( $GLOBALS['posts'] ) ), array( 0, true, true, $posts_before ) );
 ck( 'the answer\'s parts, in order', array_keys( $site_answer ), array( 'v', 'built', 'months', 'now', 'feedback' ) );
 ck( 'v and built', array( $site_answer['v'], $site_answer['built'] ), array( 1, '2027-01-28T02:00:00+00:00' ) );
-ck( 'today\'s parts, in order', array_keys( $site_answer['now'] ), array( 'by_track', 'by_country', 'by_institution', 'mentors' ) );
+ck( 'today\'s parts, in order', array_keys( $site_answer['now'] ), array( 'by_track', 'by_country', 'by_institution', 'mentors', 'starting_later' ) );
 ck( 'by track: each live track, the current enrollments on it; a registered, a spam, a removed and a test school\'s one counted nowhere', $site_answer['now']['by_track'], array( 'track-a' => 4, 'track-b' => 3 ) );
 ck( 'the stats page counts as in the program exactly the enrollments the feed counts on its tracks', WPCPM_Program_Stats::answer( null )['scale']['in_program'], array_sum( $site_answer['now']['by_track'] ) );
 delete_transient( WPCPM_Program_Stats::TRANSIENT ); // The checks after this one find the store as it was.
+ck( 'nobody starts later while no start date is held', $site_answer['now']['starting_later'], 0 );
+// One current enrollment starts tomorrow, one today, one on no real day; a registered one next month.
+$held_meta = $GLOBALS['pmeta'];
+foreach ( array( 1 => '2027-01-29', 3 => '2027-01-28', 4 => '2027-02-30', 10 => '2027-02-15' ) as $n => $start ) {
+	foreach ( $GLOBALS['posts'] as $post ) {
+		if ( WPCPM_Enrollments::POST_TYPE === $post->post_type && enr( $n ) === $post->post_title ) {
+			$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Enrollments::FIELDS['start'] ] = array( $start );
+		}
+	}
+}
+forget();
+$starts = WPCPM_Program_Figures_Feed::build( NOW )['now'];
+ck( 'starting later: the current one of tomorrow alone, still counted on its track', array( $starts['starting_later'], array_sum( $starts['by_track'] ) ), array( 1, array_sum( $site_answer['now']['by_track'] ) ) );
+$stats_read = new ReflectionMethod( 'WPCPM_Program_Stats', 'read' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$stats_read->setAccessible( true );
+}
+$stats_read = $stats_read->invoke( null );
+ck( 'and without it the total is the stats page\'s students in the program at that moment', WPCPM_Program_Stats::build( $stats_read[0], array( 'now' => NOW ) + $stats_read[1] )['scale']['in_program'], array_sum( $starts['by_track'] ) - $starts['starting_later'] );
+$GLOBALS['pmeta'] = $held_meta;
+forget();
 ck( 'by country: the country of each current enrollment\'s school, any stage; no school under none, last', $site_answer['now']['by_country'], array( 'Poland' => '<5', 'Romania' => '<5', 'none' => '<5' ) );
 ck( 'by institution: each confirmed school by name, one with none at 0; no school at another stage and no test school', $site_answer['now']['by_institution'], array( 'Szkoła Źdźbło' => '<5', 'Uniwersytet Przykładowy' => 0 ) );
 ck( 'mentors: the records by state; the current enrollments on an active mentor (a key held with spaces is that mentor\'s) and the rest', $site_answer['now']['mentors'], array( 'active' => 2, 'inactive' => 1, 'students_with_mentor' => 5, 'students_without_mentor' => 2 ) );
@@ -1350,6 +1379,55 @@ ck( 'November, before the switch\'s month: the five null, and its two activation
 ck( 'December: one registration (a spam and a removed one not), two enrolled (a new enrollment twice, an import once), one graduated, the dropped out of its first second; a switch\'s own, a row made by Administrators, an empty source, a fill\'s row, a patch and a pause count for nothing', $site_answer['months']['2026-12'], $site_months['2026-12'] );
 ck( 'January: a dropped out and a not continuing; a failed is no figure, and a row after this month is not counted', $site_answer['months']['2027-01'], $site_months['2027-01'] );
 ck( 'the whole of the months', $site_answer['months'], $site_months );
+
+// A switch later in its month, one nobody counted for: that month's few days are no month's figures.
+$held_steps = $GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ];
+$switched   = static function ( $at, $now = NOW ) {
+	$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => $at ) );
+	$GLOBALS['pqueries']                               = array();
+	forget();
+	return WPCPM_Program_Figures_Feed::build( $now )['months'];
+};
+$late       = $switched( SWITCHED + 27 * DAY_IN_SECONDS );
+$late_reads = array_values( array_filter( $GLOBALS['pqueries'], static function ( $q ) { return isset( $q['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $q['post_type']; } ) );
+ck( 'a switch on 28 December: December\'s five are null, not the zeros of its last days, and its mentors stay', $late['2026-12'], six( null, null, null, null, null, $site_months['2026-12']['mentors_activated'] ) );
+ck( 'and January, the first whole month, is counted as before', $late['2027-01'], $site_months['2027-01'] );
+ck( 'the history is asked from the first second of January', $late_reads[0]['date_query'][0]['after'] ?? null, '2027-01-01 00:00:00' );
+ck( 'one second into December is too late for December, the first second is not', array( $switched( SWITCHED + 1 )['2026-12']['registered'], $switched( SWITCHED )['2026-12']['registered'] ), array( null, 1 ) );
+$same_month = $switched( SWITCHED + 27 * DAY_IN_SECONDS, SWITCHED + 28 * DAY_IN_SECONDS );
+ck( 'the day after the switch no month has the five figures, and the history is not read', array( array_filter( array_column( $same_month, 'registered' ), 'is_int' ), count( array_filter( $GLOBALS['pqueries'], static function ( $q ) { return isset( $q['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $q['post_type']; } ) ) ), array( array(), 0 ) );
+
+// The live site's own switch: December is what was counted for the days before it, and the history from it on.
+$counted_before = array( 34, 156, 35, 15, 3 );
+$december       = static function ( array $since, $activated ) use ( $counted_before ) {
+	return six( $counted_before[0] + $since[0], $counted_before[1] + $since[1], $counted_before[2] + $since[2], $counted_before[3] + $since[3], $counted_before[4] + $since[4], $activated );
+};
+$zero           = $site_months['2026-12']['mentors_activated'];
+ck( 'the live switch: December holds the count of the days before it, and none of the moves the history holds from those days', $switched( SWITCHED_LIVE )['2026-12'], $december( array( 0, 0, 0, 0, 0 ), $zero ) );
+$live_reads = array_values( array_filter( $GLOBALS['pqueries'], static function ( $q ) { return isset( $q['post_type'] ) && WPCPM_Institution_Audit::POST_TYPE === $q['post_type']; } ) );
+ck( 'the history is asked from the second of the switch', $live_reads[0]['date_query'][0]['after'] ?? null, '2026-12-27 23:05:19' );
+ck( 'ten minutes after the switch December already shows its number to date', $switched( SWITCHED_LIVE, SWITCHED_LIVE + 600 )['2026-12'], $december( array( 0, 0, 0, 0, 0 ), $zero ) );
+$held_posts = $GLOBALS['posts'];
+$held_meta  = $GLOBALS['pmeta'];
+$held_now   = $GLOBALS['now'];
+moved( SWITCHED_LIVE - 1, 4, WPCPM_Enrollment_States::ENROLLED, WPCPM_Enrollment_States::DROPPED_OUT );
+moved( SWITCHED_LIVE, 1, WPCPM_Enrollment_States::PENDING, WPCPM_Enrollment_States::GRADUATED );
+made( utc( 2026, 12, 29 ), 5, 'registration' );
+moved( utc( 2026, 12, 30 ), 5, WPCPM_Enrollment_States::REGISTERED, WPCPM_Enrollment_States::ENROLLED );
+moved( utc( 2026, 12, 31, 23, 59, 59 ), 3, WPCPM_Enrollment_States::ENROLLED, WPCPM_Enrollment_States::NOT_MOVING_FORWARD );
+$GLOBALS['now'] = $held_now;
+$with_moves     = $switched( SWITCHED_LIVE );
+ck( 'what the site records from the switch\'s second to the last of December is added; the second before it is not', $with_moves['2026-12'], $december( array( 1, 1, 1, 0, 1 ), $zero ) );
+ck( 'January and November are as they were: nothing of the count reaches them', array( $with_moves['2027-01'], $with_moves['2026-11'] ), array( $site_months['2027-01'], $site_months['2026-11'] ) );
+$GLOBALS['posts'] = $held_posts;
+$GLOBALS['pmeta'] = $held_meta;
+ck( 'a switch a second later, a minute earlier or a day after has no such count: its December is null', array( $switched( SWITCHED_LIVE + 1 )['2026-12']['graduated'], $switched( SWITCHED_LIVE - 60 )['2026-12']['graduated'], $switched( SWITCHED_LIVE + DAY_IN_SECONDS )['2026-12']['graduated'] ), array( null, null, null ) );
+ck( 'a switch still to come counts nothing yet: the second before it December is null, at it the count is there', array( $switched( SWITCHED_LIVE, SWITCHED_LIVE - 1 )['2026-12']['graduated'], $switched( SWITCHED_LIVE, SWITCHED_LIVE )['2026-12']['graduated'] ), array( null, 35 ) );
+$GLOBALS['site_offset'] = 2 * HOUR_IN_SECONDS;
+ck( 'nor does a switch of 1 January while the site\'s clock, ahead of UTC, already shows January', $switched( gmmktime( 0, 0, 0, 1, 1, 2027 ), gmmktime( 23, 0, 0, 12, 31, 2026 ) )['2027-01']['graduated'], null );
+$GLOBALS['site_offset'] = 0;
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = $held_steps;
+forget();
 
 // The mentors activated agree with the applications feed's, month for month, on either clock.
 foreach ( array( 0, 2 * HOUR_IN_SECONDS ) as $offset ) {
@@ -1642,6 +1720,12 @@ ck( 'site mode, nothing held: the months, the three maps and the mentors\' count
 set_on_site( false );
 $empty_off = WPCPM_Program_Figures_Feed::build( NOW );
 ck( 'off, nothing held: the months and the schools are empty objects', array( $empty_off['months'] instanceof stdClass, $empty_off['now']['by_institution'] instanceof stdClass ), array( true, true ) );
+
+set_on_site( true );
+$GLOBALS['opts'][ WPCPM_People_Switch::OPT_STEPS ] = array( 7 => array( 'at' => SWITCHED_LIVE ) );
+forget();
+ck( 'the live switch, nothing recorded since: December is still there with what was counted before it, January with zeros', WPCPM_Program_Figures_Feed::build( NOW )['months'], array( '2026-12' => six( 34, 156, 35, 15, 3, 0 ), '2027-01' => six( 0, 0, 0, 0, 0, 0 ) ) );
+set_on_site( false );
 
 // ---- Small-count rule -----------------------------------------------------------------------
 
@@ -2025,11 +2109,12 @@ $expected_answer = WPCPM_Program_Figures_Feed::build( NOW );
 $old_answer = $expected_answer;
 $old_answer['now']['by_country'] = array( 'Cached Country' => 8 );
 set_transient( 'wpcpm_program_figures_feed', $old_answer, 900 );
+set_transient( 'wpcpm_program_figures_feed_2', $old_answer, 900 );
 $GLOBALS['build_count'] = 0;
 $fresh_response = WPCPM_Program_Figures_Feed::rest_figures( new WP_REST_Request() );
 ck(
 	'an unexpired answer under the old name is ignored and a fresh rounded answer is stored under the new name',
-	array( $fresh_response->status, $fresh_response->data['now'] === $expected_answer['now'], json_encode( $fresh_response->data['feedback'] ) === json_encode( $expected_answer['feedback'] ), $GLOBALS['build_count'], get_transient( 'wpcpm_program_figures_feed_2' ) === $fresh_response->data ),
+	array( $fresh_response->status, $fresh_response->data['now'] === $expected_answer['now'], json_encode( $fresh_response->data['feedback'] ) === json_encode( $expected_answer['feedback'] ), $GLOBALS['build_count'], get_transient( 'wpcpm_program_figures_feed_3' ) === $fresh_response->data ),
 	array( 200, true, true, 1, true )
 );
 
@@ -2113,9 +2198,10 @@ $after_expiry    = WPCPM_Program_Figures_Feed::rest_figures( new WP_REST_Request
 ck( 'after 901 seconds it builds again and keeps the Cache-Control header', array( $after_expiry->status, $GLOBALS['build_count'], $after_expiry->headers ), array( 200, 2, array( 'Cache-Control' => 'public, max-age=900' ) ) );
 
 set_transient( 'wpcpm_program_figures_feed', $old_answer, 900 );
+set_transient( 'wpcpm_program_figures_feed_2', $old_answer, 900 );
 WPCPM_Program_Figures_Feed::delete_all();
 ck( 'delete_all() removes the transient', get_transient( WPCPM_Program_Figures_Feed::TRANSIENT ), false );
-ck( 'delete_all() also removes the old transient', get_transient( 'wpcpm_program_figures_feed' ), false );
+ck( 'delete_all() also removes the two old transients', array( get_transient( 'wpcpm_program_figures_feed' ), get_transient( 'wpcpm_program_figures_feed_2' ) ), array( false, false ) );
 $after_delete = WPCPM_Program_Figures_Feed::rest_figures( new WP_REST_Request() );
 ck( 'a call after delete_all() builds fresh', array( $after_delete->status, $GLOBALS['build_count'] ), array( 200, 3 ) );
 

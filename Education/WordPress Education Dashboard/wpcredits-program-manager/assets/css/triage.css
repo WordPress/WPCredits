@@ -1,239 +1,491 @@
-/**
- * Mentor Report Card - the triage, counts and search the script lays over the list.
- *
- * A **baseline**, deliberately, not a copy of what wpcredits-theme draws. The script moved into
- * this plugin in 1.64.0 so that a theme change could not take the triage and the search with it;
- * this sheet is what makes that true for the look as well as the behaviour. Under any theme the
- * band, the counts and the search box are legible and usable on their own.
- *
- * It is registered as depending on the dashboard stylesheet and therefore prints before a theme's
- * own skin, so a theme that wants a richer treatment - as wpcredits-theme does - overrides these
- * on a plain tie rather than having to outrank them. Nothing here uses `!important`, and nothing
- * is prefixed with a page class, for that reason.
- *
- * Colours come from the tokens in dashboard.css, which resolve against whatever text colour the
- * theme sets. There are no fixed greys here: a plugin cannot know it is being read on a light
- * background.
- */
-
-/* The band across the top of the list: who is being shown, and the three counts. */
-.wpc-dash__band {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 12px 20px;
-	margin: 0 0 1em;
+/** Mentor roster, drawn within its frame. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	margin: 0 0 24px;
+	min-width: 0;
+	padding: 20px 0 0;
 }
 
-/* The counts. Buttons, because each one filters the list to its own group. */
-.wpc-triage {
-	display: flex;
-	flex-wrap: wrap;
+/* This sheet is enqueued while the view renders, so WordPress prints it in the footer, after dashboard-frame.css: the
+   margin above ties with the frame's room under the head and wins it there. The first group takes that room back
+   here, with more weight, whatever order the sheets print in. */
+.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + .wpcpm-group {
+	margin-block-start: 28px;
+}
+
+@media ( max-width: 782px ) {
+	.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + .wpcpm-group {
+		margin-block-start: 24px;
+	}
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__title {
+	font: 600 14px/20px var( --wpcpm-f-sans );
 	gap: 8px;
+	letter-spacing: 0.06em;
 	margin: 0;
-	padding: 0;
-	list-style: none;
+	padding: 0 24px;
+	text-transform: uppercase;
 }
 
-.wpc-triage__item {
-	background: none;
-	border: 1px solid var( --wpcpm-border );
-	border-radius: 999px;
-	color: inherit;
-	cursor: pointer;
-	display: inline-flex;
-	align-items: baseline;
-	gap: 0.4em;
-	font: inherit;
-	padding: 0.25em 0.85em;
-}
-
-.wpc-triage__item:hover,
-.wpc-triage__item:focus-visible {
-	background: var( --wpcpm-surface );
-}
-
-/* The chosen filter has to be legible as chosen without colour alone, so it takes a heavier
-   border as well as the fill. */
-.wpc-triage__item.is-active {
-	background: var( --wpcpm-surface );
-	border-color: currentColor;
-	font-weight: 600;
-}
-
-.wpc-triage__count {
-	font-weight: 700;
-}
-
-.wpc-triage__label {
-	opacity: 0.75;
-}
-
-/* Search, and the count of what it matched. */
-.wpc-dash__toolbar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 16px;
-	margin: 0 0 1em;
-}
-
-.wpc-search {
-	position: relative;
-	display: inline-flex;
-	align-items: center;
-	flex: 1 1 18em;
-	max-width: 28em;
-}
-
-/* The glyph sits inside the field, so the field is padded to leave room for it rather than the
-   two being laid out side by side - a flex row would let the box slide off the icon at any width
-   the theme happens to give this column. */
-.wpc-search .wpcpm-icon {
-	position: absolute;
-	left: 0.6em;
-	opacity: 0.6;
-	pointer-events: none;
-}
-
-.wpc-search__input {
-	box-sizing: border-box;
-	width: 100%;
-	padding: 0.4em 2em 0.4em 2.2em;
-}
-
-.wpc-search__clear {
-	position: absolute;
-	right: 0.4em;
-	background: none;
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__count {
+	background: var( --wpcpm-f-line-soft );
 	border: 0;
-	color: inherit;
+	border-radius: 2px;
+	font: 500 12px/18px var( --wpcpm-f-sans );
+	letter-spacing: 0;
+	padding: 0 6px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__lede {
+	color: var( --wpcpm-f-muted );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 4px 24px 14px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-ui-bar {
+	margin: 0 24px 16px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-ui-filter__item {
+	background: transparent;
 	cursor: pointer;
-	display: inline-flex;
-	opacity: 0.6;
-	padding: 0.2em;
+	font-family: var( --wpcpm-f-sans );
+	text-align: start;
 }
 
-.wpc-search__clear:hover,
-.wpc-search__clear:focus-visible {
-	opacity: 1;
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-ui-filter__item--current {
+	background: var( --wpcpm-f-brand-tint );
 }
 
-.wpc-dash__count,
-.wpc-dash__hint,
-.wpc-dash__ordering {
-	font-size: 0.9em;
-	margin: 0;
-	opacity: 0.75;
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-dashboard__bulk {
+	gap: 8px;
+	margin: 0 24px 16px;
 }
 
-/* A group heading, inserted into the list ahead of the students in that pile.
- *
- * **Single-class, like every rule in this sheet.** wpcredits-theme styles `.wpc-group` too - as a
- * sticky uppercase bar with a 32px inset - and this sheet prints first, so a plain tie hands the
- * theme the win. Written as `.wpc-dash-enhanced .wpc-group` it out-ranked the theme instead and
- * took the inset off the bar, which put the count out past the edge of the cards. Anything here
- * that needs to beat a theme is a bug in this sheet, not a case for more specificity. */
-.wpc-group {
-	align-items: baseline;
-	border-bottom: 1px solid var( --wpcpm-border );
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.5em 0.75em;
-	justify-content: space-between;
-	margin: 1.25em 0 0.6em;
-	padding: 0 0 0.35em;
-}
-
-.wpc-group__label {
-	font-weight: 600;
-}
-
-.wpc-group__count {
-	opacity: 0.7;
-}
-
-/* Hidden rather than removed, so a search that matches nothing in one group leaves the others
-   where they were instead of the whole list jumping. */
-.wpc-dash-enhanced [hidden] {
-	display: none;
-}
-
-/* The per-row action the script adds - "Add a note", "Details". */
-.wpc-row__action {
-	background: none;
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-dashboard__bulk .wpcpm-button,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__clear {
+	background: transparent;
 	border: 0;
-	color: inherit;
+	color: var( --wpcpm-f-ink-2 );
 	cursor: pointer;
-	font: inherit;
-	padding: 0;
+	font: 400 12px/18px var( --wpcpm-f-sans );
+	padding: 4px 0;
 	text-decoration: underline;
 }
 
-.wpc-row__action:hover,
-.wpc-row__action:focus-visible {
-	text-decoration: none;
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentees {
+	display: block;
 }
 
-@media ( max-width: 600px ) {
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee {
+	border: 0;
+	border-radius: 0;
+	margin: 0;
+	min-width: 0;
+	padding: 0;
+}
 
-	/* The counts are the first thing worth reading on a phone, and three pills wrap into a
-	   ragged block. One per line, full width, so they read as a summary. */
-	.wpc-triage {
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__head,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary {
+	align-items: center;
+	display: grid;
+	gap: 12px;
+	/* Last call and Ends hold a date kept whole ("Booked Mon 14 Dec 2026", "17 Oct 2026"), Team the longest word a tag
+	   holds ("Graduation", in capitals) and the last column its Add a note button, so those columns never shrink below
+	   them; pixels, because the head (12px) and the rows (14px) share this template. */
+	grid-template-columns: minmax( 0, 1.8fr ) minmax( 96px, 1fr ) minmax( 0, 1.3fr ) minmax( 120px, 1.2fr ) minmax( 84px, 0.9fr ) minmax( 88px, 1fr );
+	padding: 10px 24px;
+}
+
+/* Once the site keeps the record the concepts' Step column joins after Team: the dots (66px) beside the step's name,
+   the name wrapping under the dots where the column is narrow, so 80px holds the dots and the longest name,
+   Onboarding, and the Student column keeps room for a face and a word on a tablet's 808px main area. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__head--steps,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps {
+	grid-template-columns: minmax( 0, 1.8fr ) minmax( 96px, 1fr ) minmax( 80px, 1.3fr ) minmax( 0, 1.3fr ) minmax( 120px, 1.2fr ) minmax( 84px, 0.9fr ) minmax( 88px, 1fr );
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__head {
+	color: var( --wpcpm-f-muted );
+	font: 500 12px/18px var( --wpcpm-f-sans );
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+/* The theme draws each row as an inset rounded box (a full border, a surface, a 20px margin and 4px around the row);
+   in the table a row is a band under one line, its cells on the head row's columns. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary {
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	border-top: 1px solid var( --wpcpm-f-line );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary:hover {
+	background: var( --wpcpm-f-band );
+}
+
+/* A tag keeps its words whole: in a narrow Team column a two-word tag wraps at its space, never inside a word. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary .wpcpm-status {
+	overflow-wrap: normal;
+	white-space: normal;
+}
+
+/* The search's match count and its hint, on any page: the theme styles them on its own pages only. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpc-dash__count,
+.wpcpm-frame--mentor .wpcpm-mentor .wpc-dash__hint {
+	color: var( --wpcpm-f-muted );
+	font: 400 13px/18px var( --wpcpm-f-sans );
+	margin: 0;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpc-dash__count:empty {
+	display: none;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary > *,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__value {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__student {
+	align-items: center;
+	display: flex;
+	gap: 12px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__identity {
+	align-items: start;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__name {
+	flex: 0 1 auto;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	margin: 0;
+	/* The theme's roster keeps a name on one line at least 160px wide, or 150px wide under 1180px; in the table's
+	   column it takes the column, wrapping between words, and inside a word only when the word alone is wider.
+	   Above 1180px the theme also sets nowrap, which held a name whole past a 134px Student column. */
+	min-width: 0;
+	overflow-wrap: break-word;
+	white-space: normal;
+	width: auto;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__school,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__muted,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__rule {
+	color: var( --wpcpm-f-muted );
+	font: 400 13px/18px var( --wpcpm-f-sans );
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__value {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__value .wpcpm-status,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-question-tag {
+	border-radius: 2px;
+	font: 400 12px/18px var( --wpcpm-f-sans );
+	max-width: 100%;
+	white-space: normal;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__value .wpcpm-bar {
+	flex-wrap: wrap;
+	max-width: 100%;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__muted .wpcpm-bar__num {
+	color: var( --wpcpm-f-ink );
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__label {
+	clip: rect( 0, 0, 0, 0 );
+	clip-path: inset( 50% );
+	height: 1px;
+	overflow: hidden;
+	position: absolute;
+	width: 1px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__action .wpcpm-btn--secondary {
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	color: var( --wpcpm-f-brand );
+	font: 500 12px/18px var( --wpcpm-f-sans );
+	min-height: 32px;
+	padding: 6px 8px;
+	text-align: center;
+}
+
+/* On the parts the row's Add a note is the quiet row action (the parts' design 2.1, the row action rule): the parts'
+   40px quiet button with no side padding, so its words line up with the row's text (Gate B, 18 Dec). */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor .wpcpm-roster__action .wpcpm-btn--quiet {
+	padding-left: 0;
+	padding-right: 0;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__group {
+	background: var( --wpcpm-f-line-soft );
+	border-block: 1px solid var( --wpcpm-f-line );
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	padding: 10px 24px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__group-name {
+	font: 600 12px/18px var( --wpcpm-f-sans );
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__rule {
+	flex-basis: 100%;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__body {
+	border-top: 1px solid var( --wpcpm-f-line );
+	min-width: 0;
+	padding: 24px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group--past {
+	padding: 0;
+}
+
+/* The row's 24px indent is on the summary: the theme sets a fold title's padding to none at the same weight and after
+   this sheet, so the title in it adds none here either, with more weight, on the theme's pages and off them. */
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__summary {
+	border: 0;
+	border-radius: 2px;
+	padding: 16px 24px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__summary .wpcpm-group__title {
+	padding: 0;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__body {
+	padding: 0;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group__body > p,
+.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-group > .wpcpm-dashboard__empty {
+	margin: 16px 24px;
+}
+
+.wpcpm-frame--mentor .wpcpm-mentor [hidden] {
+	display: none;
+}
+
+/* Seven columns need 880px of main area for a face and a word in the Student column: below that, a table with the
+   Step column stacks into its labeled rows, as every row does below 800px. Before the narrow form, which wins below
+   800px; here the rows keep the groups' 24px inset. */
+@container wpcpm-main ( max-width: 879.98px ) {
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__head--steps,
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps .wpcpm-roster__cell[data-wpcpm-empty] {
+		display: none;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps {
+		gap: 14px;
+		grid-template-columns: minmax( 0, 1fr );
+		padding: 16px 24px;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps .wpcpm-roster__cell {
+		align-items: baseline;
 		display: grid;
-		gap: 6px;
-		grid-template-columns: 1fr;
+		gap: 12px;
+		grid-template-columns: 80px minmax( 0, 1fr );
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps .wpcpm-roster__label {
+		clip: auto;
+		clip-path: none;
+		color: var( --wpcpm-f-muted );
+		height: auto;
+		position: static;
+		width: auto;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary--steps .wpcpm-roster__action .wpcpm-btn--secondary {
+		display: block;
+		width: 100%;
+	}
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__cell[data-wpcpm-empty],
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__head {
+		display: none;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__summary {
+		gap: 14px;
+		grid-template-columns: minmax( 0, 1fr );
+		padding: 16px;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__cell {
+		align-items: baseline;
+		display: grid;
+		gap: 12px;
+		grid-template-columns: 80px minmax( 0, 1fr );
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__label {
+		clip: auto;
+		clip-path: none;
+		color: var( --wpcpm-f-muted );
+		height: auto;
+		position: static;
+		width: auto;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__action .wpcpm-btn--secondary {
+		display: block;
 		width: 100%;
 	}
 
-	.wpc-triage__item {
-		border-radius: var( --wpcpm-radius );
-		justify-content: space-between;
-	}
-
-	.wpc-search {
-		max-width: none;
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__group,
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-mentee__body {
+		padding: 16px;
 	}
 }
 
-/* Print: the controls are all pointer-operated and say nothing on paper. The plugin's own print
-   sheet hides the rest of the furniture; this covers what the script adds. */
 @media print {
-
-	.wpc-dash__toolbar,
-	.wpc-triage,
-	.wpc-dash__hint,
-	.wpc-row__action {
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-ui-bar,
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-roster__action,
+	.wpcpm-frame--mentor .wpcpm-mentor .wpcpm-dashboard__bulk {
 		display: none;
 	}
 }
 
-/* The head of the current group (1.96.2): the heading on the left, the toolbar on the right,
-   wrapping under it when the row is narrow. The toolbar's own bottom margin goes, since the
-   row has the group's rhythm. */
-.wpc-dash__head {
-	align-items: center;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 16px;
-	justify-content: space-between;
+/* The shared roster keeps one plain box per row and the filter above the search. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-item {
+	border: 0;
+	border-block-start: 1px solid var( --wpcpm-f-line );
+	border-radius: 0;
 }
 
-.wpc-dash__head > .wpc-dash__toolbar {
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-fold {
+	border: 0;
 	margin: 0;
 }
 
-/* The lead: the heading with the ordering sentence under it (1.96.3). */
-.wpc-dash__lead {
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-bar {
+	align-items: start;
 	display: flex;
-	flex: 1 1 280px;
 	flex-direction: column;
-	gap: 4px;
+	gap: 12px;
 }
 
-.wpc-dash__lead > .wpcpm-group__title,
-.wpc-dash__lead > .wpc-dash__ordering {
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students [data-wpcpm-roster-toggle] {
+	background: transparent;
+	border: 0;
+	color: var( --wpcpm-f-ink-2 );
+	cursor: pointer;
+	font: 400 12px/18px var( --wpcpm-f-sans );
+	padding: 4px 0;
+	text-decoration: underline;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-table {
+	margin: 0;
+	width: 100%;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes__list {
+	list-style: none;
 	margin: 0;
 	padding: 0;
 }
 
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-note {
+	border: 0;
+	border-block-start: 1px solid var( --wpcpm-f-line );
+	border-radius: 0;
+	padding: 16px 0;
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-mentee__summary {
+	display: flex;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-ui-fold__second {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__head {
+	display: none;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__label {
+	clip: auto;
+	clip-path: none;
+	color: var( --wpcpm-f-muted );
+	height: auto;
+	position: static;
+	width: auto;
+}
+
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-roster__cell {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+/* Keep the parts' in-card heading rhythm (24px above, 8px below) over any old heading rule. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes > .wpcpm-ui-h {
+	margin: var( --wpcpm-f-apart ) 0 8px;
+}
+
+/* Take no room above the heading when it starts the notes section. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes > .wpcpm-ui-h:first-child {
+	margin-top: 0;
+}
+
+/* Drop any top margin on the block after the heading so it stays 8px under it. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes > .wpcpm-ui-h + * {
+	margin-top: 0;
+}
+
+/* Drop dashboard.css's grid and 0.5em gap so the field fills its width and the action row keeps its 16px top margin. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes__form {
+	display: block;
+	gap: 0;
+	justify-items: normal;
+}
+
+/* Keep the parts' 6px label-to-box tie over any theme label margin in the notes form. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes__form .wpcpm-ui-field__label {
+	margin: 0 0 var( --wpcpm-f-tie );
+}
+
+/* Keep the parts' textarea corners (2px), minimum height (96px) and zero margins over any old form-control rule. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes__form .wpcpm-ui-field__control--textarea {
+	border-radius: 2px;
+	margin: 0;
+	min-height: 96px;
+}
+
+/* Keep the parts' 16px action-row gap under the note field over any old form rule. */
+.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students .wpcpm-notes__form .wpcpm-ui-actions {
+	margin-top: var( --wpcpm-f-block );
+}

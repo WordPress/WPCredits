@@ -22,6 +22,9 @@ require_once dirname( __DIR__ ) . '/class-wpcpm-form-errors.php';
 // list for the two forms, read where it is kept. Loaded here for the same reason as the two above,
 // so every suite that requires this file has the list the form draws.
 require_once __DIR__ . '/class-wpcpm-mentor-application-form.php';
+// Whether the applicant was acknowledged, the one answer this form's second press and the queue
+// both read. Loaded here for the same reason again.
+require_once __DIR__ . '/class-wpcpm-institution-acknowledgement.php';
 
 /**
  * The form an institution fills in to ask to join the program, and everything that guards it.
@@ -2248,7 +2251,13 @@ class WPCPM_Institution_Application {
 			// leaves the row exactly as it is and records why, so the queue shows a manager
 			// that this applicant is waiting on a message the site declined to send.
 			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, self::MAIL_PER_DAY, self::email_of( $values ) ) ) {
-				self::mail_applicant( $post_id );
+				// A hand-off the mail server refuses leaves the applicant with no message, as the day's
+				// limit does: the row says why, and the page claims no acknowledgement was sent.
+				if ( ! self::mail_applicant( $post_id ) ) {
+					self::add_signal( $post_id, 'mail-failed' );
+
+					$suppressed = true;
+				}
 			} else {
 				self::add_signal( $post_id, 'mail-ceiling' );
 
@@ -3075,7 +3084,9 @@ class WPCPM_Institution_Application {
 	 * Answer the second press of a token (1.123.58, FORM-04): wait for the row the first press
 	 * stores and bounce to its own confirmation, its reference included, as the first press was
 	 * answered; with no row, the first press bounced, and this one is `stale`, with its answers.
-	 * Nothing is stored for it.
+	 * Nothing is stored for it. A first press whose acknowledgement did not go was answered
+	 * `sent-quiet`; once the queue has sent the link since (`WPCPM_Institution_Acknowledgement`), the
+	 * applicant has the acknowledgement, and the second press is answered `sent`.
 	 *
 	 * @param string $key    The token's key.
 	 * @param array  $posted The posted answers, keyed by form key, unslashed.
@@ -3085,10 +3096,12 @@ class WPCPM_Institution_Application {
 		$post = $row ? get_post( $row ) : null;
 
 		if ( $post instanceof WP_Post && self::POST_TYPE === $post->post_type ) {
+			// The stored signal is history and stays; whether the applicant has the acknowledgement now is
+			// the one answer the queue reads too, so a link the queue has sent since is not denied here.
 			$fields    = get_post_meta( $row, self::META_FIELDS, true );
 			$signals   = get_post_meta( $row, self::META_SIGNALS, true );
 			$reference = (string) get_post_meta( $row, self::META_REFERENCE, true );
-			$quiet     = self::STATE_SPAM !== (string) get_post_meta( $row, self::META_STATE, true ) && is_array( $signals ) && in_array( 'mail-ceiling', $signals, true );
+			$quiet     = self::STATE_SPAM !== (string) get_post_meta( $row, self::META_STATE, true ) && is_array( $signals ) && array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), $signals ) && ! WPCPM_Institution_Acknowledgement::given( $post );
 
 			self::bounce(
 				$quiet ? 'sent-quiet' : 'sent',

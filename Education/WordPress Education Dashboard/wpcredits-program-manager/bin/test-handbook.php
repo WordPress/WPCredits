@@ -2334,10 +2334,10 @@ ck( 'and call it by one name',
     array( 'Ask in the WordPress Credits Slack channel' ) );
 ck( 'the mentors\' own channel is another one, with its own name', array( $guides['mentor']['slack'], $guides['mentor']['chat'] ), array( 'https://wordpress.slack.com/archives/C09KYQLS7F1', 'Ask in the mentors Slack channel' ) );
 
-// The Student Report Card's guide says the same words, and so do the three guides built from it.
-$student_guide = (string) file_get_contents( __DIR__ . '/../docs/sections/10-student-card.md' );
-ck( 'the guide names the channel the card links: the WordPress Credits Slack channel',
-    array( false !== strpos( $student_guide, 'the WordPress Credits Slack channel, the Student guide, and **Need' ), false !== strpos( $student_guide, 'students Slack channel' ) ),
+// The Student guide says the same words, and so do the three guides built with it.
+$student_guide = (string) file_get_contents( __DIR__ . '/../docs/sections/10-student-jobs.md' );
+ck( 'the Student guide names the channel the card links: the WordPress Credits Slack channel',
+    array( false !== strpos( $student_guide, 'Press **Ask in the WordPress Credits Slack channel** under **Help**.' ), false !== strpos( $student_guide, 'students Slack channel' ) ),
     array( true, false ) );
 $built_with_it = array();
 foreach ( array( 'students', 'mentors', 'administrators' ) as $built_guide ) {
@@ -2790,53 +2790,42 @@ ck( 'with the page gone the entry goes back to the handbook\'s page', WPCPM_Hand
 $set_guide_page( 'institution-guide', 4321, 'publish', $institution_address );
 $set_guide_page( 'sponsor-guide', 4322, 'publish', $sponsor_address );
 
-// What the handbook's Mentor guide and its two subpages told mentors is in the guide now (WordPress/
-// WPCredits#283), in both guides that carry the mentors' sections, after the page's own sections and
-// before what the students see, which runs straight on into the student guide.
-$mentor_new_parts = array( '23-mentor-tips', '24-mentor-check-ins', '25-mentor-checklist' );
-$mentor_order     = array( '22-mentor-help', '23-mentor-tips', '24-mentor-check-ins', '25-mentor-checklist', '26-mentor-student-view', '27-mentor-students-read', '10-student-card' );
-$admin_order      = array( '22-mentor-help', '23-mentor-tips', '24-mentor-check-ins', '25-mentor-checklist', '26-mentor-student-view', '10-student-card', '11-student-booking' );
-$mentor_build     = (string) file_get_contents( __DIR__ . '/docs-guides.php' );
-preg_match_all( "/'(\d\d-[a-z-]+)'/", $mentor_build, $mentor_listed );
-$mentor_runs = array();
-foreach ( array_keys( $mentor_listed[1], '22-mentor-help', true ) as $start ) {
-	$mentor_runs[] = array_slice( $mentor_listed[1], $start, count( $mentor_order ) );
+// The Student guide and the Mentor guide are short jobs with numbered steps, as the other three are: where to start,
+// the jobs, and, for a mentor, the tips for the calls. Neither repeats the other's jobs, and signing in is one shared part.
+$reader_guides = require __DIR__ . '/docs-guides.php';
+$jobs_text     = array();
+foreach ( array( 'students' => '10-student-jobs', 'mentors' => '20-mentor-jobs' ) as $reader_key => $reader_part ) {
+	$jobs_text[ $reader_key ] = (string) file_get_contents( __DIR__ . '/../docs/sections/' . $reader_part . '.md' );
+	ck( "the $reader_key guide is its jobs and signing in, in that order, with nothing nested or marked as reference",
+	    array( $reader_guides[ $reader_key ]['parts'], isset( $reader_guides[ $reader_key ]['demote'] ), isset( $reader_guides[ $reader_key ]['reference'] ) ),
+	    array( array( $reader_part, '00-signing-in' ), false, false ) );
+	ck( "the $reader_key guide starts with Start here and then the jobs", array( 0 === strpos( $jobs_text[ $reader_key ], "## Start here\n" ), 1 === substr_count( $jobs_text[ $reader_key ], "\n## Your tasks\n" ) ), array( true, true ) );
+	ck( "the $reader_key guide says none of what the site has replaced, holds no address and asks for no number of hours",
+	    array( stripos( $jobs_text[ $reader_key ], 'airtable' ), stripos( $jobs_text[ $reader_key ], 'tracking form' ), stripos( $jobs_text[ $reader_key ], 'personal link' ), stripos( $jobs_text[ $reader_key ], 'mentee' ), stripos( $jobs_text[ $reader_key ], 'final presentation' ), preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $jobs_text[ $reader_key ] ), preg_match( '/\b(?:50|100|150)[- ]hours?\b/', $jobs_text[ $reader_key ] ) ),
+	    array( false, false, false, false, false, 0, 0 ) );
+	ck( "the $reader_key guide stays short: no more than 1,600 words", str_word_count( $jobs_text[ $reader_key ] ) <= 1600, true );
 }
-ck( 'the Mentor guide and the Administrator guide list the three sections in that place only in the Mentor guide (the Administrator guide links to it and no longer repeats it), and the Mentor guide alone puts its own heading before the student part (1.123.53, WordPress/WPCredits#283)', $mentor_runs, array( $mentor_order ) );
-
-$mentor_new_text = '';
-foreach ( $mentor_new_parts as $part ) {
-	$mentor_new_text .= (string) @file_get_contents( __DIR__ . '/../docs/sections/' . $part . '.md' ) . "\n";
-}
-ck( 'the sections carry the handbook\'s headings',
-    array(
-		false !== strpos( $mentor_new_text, '## Mentoring tips' ),
-		false !== strpos( $mentor_new_text, '## Mentor check-in templates' ),
-		false !== strpos( $mentor_new_text, '### Weeks 5 to 12 (project phase)' ),
-		false !== strpos( $mentor_new_text, '## Mentor checklist' ),
-		false !== strpos( $mentor_new_text, '#### Tracking and verification' ),
-	),
-    array( true, true, true, true, true ) );
-ck( 'and none of what the site has replaced: no Airtable, no tracking link, no personal link, no "mentee"',
-    array(
-		stripos( $mentor_new_text, 'airtable' ),
-		stripos( $mentor_new_text, 'tracking link' ),
-		stripos( $mentor_new_text, 'tracking form' ),
-		stripos( $mentor_new_text, 'personal link' ),
-		stripos( $mentor_new_text, 'mentee' ),
-	),
-    array( false, false, false, false, false ) );
-ck( 'a report is read on the Mentor Report Card and revised by the student on their own',
-    array( false !== strpos( $mentor_new_text, 'open the student on your Mentor Report Card and press **Report form**' ), false !== strpos( $mentor_new_text, 'ask them to revise it in their report form' ) ),
+ck( 'a mentor reads the report and asks the student to correct it, and the student says who can read and change it',
+    array( false !== strpos( $jobs_text['mentors'], 'You cannot change the report. Ask the student to correct it.' ), false !== strpos( $jobs_text['students'], 'Your mentor can read it and cannot change it.' ) ),
     array( true, true ) );
-ck( 'the feedback forms are mentioned once and never chased, as *Their feedback forms* says',
-    array( false !== strpos( $mentor_new_text, 'Mention the three feedback forms' ), false !== strpos( $mentor_new_text, 'do not chase' ), false !== strpos( (string) @file_get_contents( __DIR__ . '/../docs/sections/26-mentor-student-view.md' ), 'Please do not chase them.' ) ),
-    array( true, true, true ) );
+ck( 'the Student guide says the institution does not see the feedback answers, and names the exception beside it',
+    false !== strpos( $jobs_text['students'], 'Your institution does not see your answers. Under **Permissions**, you choose if it may name you or quote you.' ), true );
+ck( 'the Mentor guide keeps the tips for the calls after the jobs', strpos( $jobs_text['mentors'], '## Tips for your calls' ) > strpos( $jobs_text['mentors'], '## Your tasks' ), true );
 
-$mentor_card_guide = (string) file_get_contents( __DIR__ . '/../docs/sections/20-mentor-card.md' );
-ck( 'the Mentor Report Card\'s own section names the Mentor guide and no longer places it in the handbook',
-    array( false !== strpos( $mentor_card_guide, 'the mentors Slack channel, the Mentor guide, and **Need' ), false !== strpos( $mentor_card_guide, 'in the handbook' ) ),
-    array( true, false ) );
+// The Administrator guide's reference describes the Student Report Card's menu and views, not the modules the
+// frame replaced (the whole-branch review, I2): no section of 33-admin-access.md that names the card speaks of
+// modules, their arrows or their order.
+$admin_access    = (string) file_get_contents( __DIR__ . '/../docs/sections/33-admin-access.md' );
+$access_old_talk = array();
+foreach ( (array) preg_split( '/^(?=### )/m', $admin_access ) as $access_section ) {
+    if ( false === strpos( (string) $access_section, 'Student Report Card' ) ) {
+        continue;
+    }
+    if ( preg_match_all( '/\b(?:modules?|arrows?|order)\b/i', (string) $access_section, $access_words ) ) {
+        $access_old_talk[] = trim( (string) strtok( (string) $access_section, "\n" ) ) . ': ' . implode( ', ', array_unique( array_map( 'strtolower', $access_words[0] ) ) );
+    }
+}
+ck( 'the Administrator guide no longer calls the Student Report Card\'s parts modules, with arrows or an order (I2)', $access_old_talk, array() );
 
 $mentor_outputs = array(
 	(string) file_get_contents( __DIR__ . '/../docs/mentors.md' ),
@@ -2844,136 +2833,23 @@ $mentor_outputs = array(
 	(string) file_get_contents( __DIR__ . '/../docs/administrators.md' ),
 	(string) file_get_contents( __DIR__ . '/../docs/build/administrators.html' ),
 );
-ck( 'the Mentor guide is built with them, in both outputs, and the Administrator guide no longer repeats them (guides clarity, M1)',
-    array( false !== strpos( $mentor_outputs[0], '## Mentoring tips' ), false !== strpos( $mentor_outputs[1], 'Mentoring tips</h2>' ), false !== strpos( $mentor_outputs[2], '## Mentoring tips' ), false !== strpos( $mentor_outputs[3], 'Mentoring tips</h2>' ) ),
+ck( 'the Mentor guide is built with its tips, in both outputs, and the Administrator guide does not repeat them (guides clarity, M1)',
+    array( false !== strpos( $mentor_outputs[0], '## Tips for your calls' ), false !== strpos( $mentor_outputs[1], 'Tips for your calls</h2>' ), false !== strpos( $mentor_outputs[2], '## Tips for your calls' ), false !== strpos( $mentor_outputs[3], 'Tips for your calls</h2>' ) ),
     array( true, true, false, false ) );
 ck( 'the mirror\'s privacy guard refuses an email address in a tracked .html file: neither built guide holds one',
     array( preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $mentor_outputs[1] ), preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $mentor_outputs[3] ) ),
     array( 0, 0 ) );
 
-// What the handbook's introduction told a student on the program, and the site's guide did not, is in the
-// guide now (1.123.50), in the three guides that carry the students' sections, after the card's own. What
-// it told people not on the program yet stays on the public handbook, because this guide needs a sign-in.
-$student_runs = array();
-foreach ( array_keys( $mentor_listed[1], '12-student-help', true ) as $start ) {
-	$student_runs[] = array_slice( $mentor_listed[1], $start, 2 );
-}
-ck( 'the Student and Mentor guides list the new section after If something looks wrong, and the Mentor guide\'s list of the sections it nests (1.123.53) does too; the Administrator guide no longer carries it',
-    $student_runs,
-    array( array( '12-student-help', '14-student-program' ), array( '12-student-help', '14-student-program' ), array( '12-student-help', '14-student-program' ) ) );
-
-$student_new_text = (string) @file_get_contents( __DIR__ . '/../docs/sections/14-student-program.md' );
-ck( 'the section carries the handbook\'s headings',
-    array(
-		false !== strpos( $student_new_text, '## What is WordPress Credits?' ),
-		false !== strpos( $student_new_text, '### What to expect' ),
-		false !== strpos( $student_new_text, '### What we mean by contributing to WordPress' ),
-		false !== strpos( $student_new_text, '### Immediate contribution opportunities' ),
-		false !== strpos( $student_new_text, '### Your responsibilities' ),
-		false !== strpos( $student_new_text, '### What you will gain' ),
-		false !== strpos( $student_new_text, '### Inside the course' ),
-		false !== strpos( $student_new_text, '### Remember' ),
-	),
-    array( true, true, true, true, true, true, true, true ) );
-ck( 'the hours are the track\'s, not one figure for everybody',
-    array( false !== strpos( $student_new_text, 'depend on your track' ), false !== strpos( $student_new_text, 'Over the course of 150 hours' ) ),
-    array( true, false ) );
-ck( 'and none of what is for people not on the program yet: no interest form, no application, no Airtable, no address',
-    array( stripos( $student_new_text, 'interest form' ), stripos( $student_new_text, 'application' ), stripos( $student_new_text, 'airtable' ), preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $student_new_text ) ),
-    array( false, false, false, 0 ) );
-
 $student_outputs = array(
 	(string) file_get_contents( __DIR__ . '/../docs/students.md' ),
 	(string) file_get_contents( __DIR__ . '/../docs/build/students.html' ),
 );
-
-// Tracks by kind, not by hours (1.123.53, the mentor coordinator on WordPress/WPCredits#283): the full
-// tracks (Foundations, Design, Developer, Translation) and the Intro tracks, in every section a student
-// or a mentor reads. A Haaga-Helia student's 100 hours were neither of the old two figures.
-$track_sections = array( '10-student-card', '14-student-program', '24-mentor-check-ins', '25-mentor-checklist' );
-$track_text     = '';
-foreach ( $track_sections as $part ) {
-	$track_text .= (string) @file_get_contents( __DIR__ . '/../docs/sections/' . $part . '.md' ) . "\n";
-}
-ck( 'the student and mentor sections name no track by its hours: no "150-hour" and no "50-hour" left',
-    array( substr_count( $track_text, '150-hour' ), substr_count( $track_text, '50-hour' ) ),
-    array( 0, 0 ) );
-ck( 'they say the full tracks and the Intro tracks instead, in each place the hours were',
-    array(
-		substr_count( $track_text, 'full tracks' ) >= 5,
-		substr_count( $track_text, 'Intro tracks' ) >= 5,
-		false !== strpos( $track_text, 'The WordPress Credits Course full tracks ask for the reflection posts and the' ),
-		false !== strpos( $track_text, 'the Intro tracks ask instead for one final project report' ),
-		false !== strpos( $track_text, 'On the WordPress Credits Course full tracks this usually means about 8 to 12 hours per week' ),
-	),
-    array( true, true, true, true, true ) );
-
-// The student part of the Mentor guide under a heading of its own (1.123.53): mentors cannot open the
-// Student guide page, so the guide keeps the whole of it, and the contents list now shows where it starts.
-$students_read = (string) @file_get_contents( __DIR__ . '/../docs/sections/27-mentor-students-read.md' );
-ck( 'the Mentor guide\'s student part starts with its own heading and one sentence saying what follows',
-    array( 0 === strpos( $students_read, "## What your students read\n" ), false !== strpos( $students_read, 'the Student guide, as your students read it' ) ),
-    array( true, true ) );
-ck( 'in the Mentor guide the student sections sit one level under it, and the Student guide keeps them as it had them; the Administrator guide no longer holds them',
-    array(
-		false !== strpos( $mentor_outputs[0], "\n### What is on your Student Report Card\n" ),
-		false !== strpos( $mentor_outputs[0], "\n## What is on your Student Report Card\n" ),
-		false !== strpos( $mentor_outputs[0], "\n#### Arranging your Student Report Card\n" ),
-		false !== strpos( $student_outputs[0], "\n## What is on your Student Report Card\n" ),
-		false !== strpos( $mentor_outputs[2], "\n## What is on your Student Report Card\n" ),
-	),
-    array( true, false, true, true, false ) );
-ck( 'and keep their anchors, so a link into a section of the Mentor guide still lands',
-    array(
-		false !== strpos( $mentor_outputs[1], '<h3 class="wp-block-heading" id="what-is-on-your-student-report-card">What is on your Student Report Card</h3>' ),
-		false !== strpos( $mentor_outputs[1], '<h2 class="wp-block-heading" id="what-your-students-read">What your students read</h2>' ),
-		false !== strpos( $mentor_outputs[1], 'id="their-feedback-forms">Their feedback forms</h2>' ),
-	),
-    array( true, true, true ) );
-ck( 'the Student and Mentor guides are built with it, and the Administrator guide is not',
-    array( false !== strpos( $student_outputs[0], '## What is WordPress Credits?' ), false !== strpos( $student_outputs[1], 'What is WordPress Credits?</h2>' ), false !== strpos( $mentor_outputs[0], '## What is WordPress Credits?' ), false !== strpos( $mentor_outputs[2], '## What is WordPress Credits?' ) ),
-    array( true, true, true, false ) );
+ck( 'the Student guide is built with its jobs, in both outputs, and the Mentor and Administrator guides do not repeat them',
+    array( false !== strpos( $student_outputs[0], '### Record your hours' ), false !== strpos( $student_outputs[1], 'id="record-your-hours">Record your hours</h3>' ), false !== strpos( $mentor_outputs[0], '### Record your hours' ), false !== strpos( $mentor_outputs[2], '### Record your hours' ) ),
+    array( true, true, false, false ) );
 ck( 'and the built Student guide holds no email address, for the same reason',
     array( preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $student_outputs[0] ), preg_match( '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $student_outputs[1] ) ),
     array( 0, 0 ) );
-
-// A student's track decides what they hand in, not the 150-hour course the handbook's pages were written
-// for (1.123.51): no report form asks for weekly updates or a presentation, the 50-hour tracks end in one
-// final project report, and on some tracks the personal website is optional. So the guides send the reader
-// to the report form, and promise no weekly meeting: a student books their calls.
-$student_track_text = (string) file_get_contents( __DIR__ . '/../docs/sections/14-student-program.md' );
-ck( 'the Student guide says what is handed in depends on the track',
-    array(
-		false !== strpos( $student_track_text, 'What you hand in depends on your track' ),
-		false !== strpos( $student_track_text, 'one final project report' ),
-		false !== strpos( $student_track_text, 'the website is optional' ),
-	),
-    array( true, true, true ) );
-ck( 'and promises none of the 150-hour shape to everybody: no weekly updates, no final presentation, no weekly mentor meeting',
-    array( stripos( $student_track_text, 'weekly updates' ), stripos( $student_track_text, 'final presentation' ), stripos( $student_track_text, 'once per week' ) ),
-    array( false, false, false ) );
-ck( 'mentorship is the calls a student books, with no meeting promised',
-    array( false !== strpos( $student_track_text, 'calls you book on your Student Report Card' ) ),
-    array( true ) );
-$mentor_check_ins = (string) file_get_contents( __DIR__ . '/../docs/sections/24-mentor-check-ins.md' );
-$mentor_checklist = (string) file_get_contents( __DIR__ . '/../docs/sections/25-mentor-checklist.md' );
-ck( 'the check-in templates and the checklist say they follow the course\'s full tracks (1.123.53) and point to the report form',
-    array(
-		false !== strpos( $mentor_check_ins, 'The weeks follow the WordPress Credits Course full tracks' ),
-		false !== strpos( $mentor_check_ins, 'press **Report form**' ),
-		false !== strpos( $mentor_checklist, 'This checklist follows the full tracks of the' ),
-		false !== strpos( $mentor_checklist, 'report form shows what their track asks for' ),
-	),
-    array( true, true, true, true ) );
-ck( 'the website is asked for by track, and the wrap-up names both endings',
-    array(
-		false !== strpos( $mentor_check_ins, 'Where their track asks for a personal website' ),
-		false !== strpos( $mentor_check_ins, 'wrap-up tasks their track asks for' ),
-		false !== strpos( $mentor_check_ins, 'the final project report' ),
-		false !== strpos( $mentor_checklist, 'the closing post or, on the Intro tracks, the final project report' ),
-		stripos( $mentor_check_ins, 'weekly updates' ),
-	),
-    array( true, true, true, true, false ) );
 
 // A filter on the guides is handed the final addresses of both entries, the pages' when they are published
 // and the handbook's when they are not, and what it returns is what the dashboards link.

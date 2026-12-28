@@ -66,6 +66,7 @@ class WP_User {
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
+function did_action( $hook ) { return 1; }
 function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
 function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }

@@ -175,6 +175,38 @@ function wpcpm_ui_rig_student_fields( $table, $record ) {
 }
 
 /**
+ * Feedback answers for an invented student's feedback record (`recRc` prefix, owned by an example.org student),
+ * so feedback forms f2 and f3 stay unlocked after a save clears the record transient.
+ *
+ * @param string $table  The table's ID, as the request names it.
+ * @param string $record The record's ID.
+ * @return array Field name => value; none for any other record.
+ */
+function wpcpm_ui_rig_feedback_fields( $table, $record ) {
+	if ( 0 !== strpos( (string) $record, 'recRc' ) || ! class_exists( 'WPCPM_Settings' ) || ! class_exists( 'WPCPM_Student_Feedback' ) ) {
+		return array();
+	}
+	$settings = WPCPM_Settings::get();
+	if ( ! isset( $settings['feedback_table'] ) || (string) $settings['feedback_table'] !== (string) $table ) {
+		return array();
+	}
+	$users = get_users(
+		array(
+			'meta_key'   => WPCPM_Student_Feedback::META_RECORD, // phpcs:ignore WordPress.DB.SlowDBQuery
+			'meta_value' => (string) $record, // phpcs:ignore WordPress.DB.SlowDBQuery
+			'number'     => 2,
+		)
+	);
+	if ( 1 !== count( $users ) || ! preg_match( '/@example\.org$/i', (string) $users[0]->user_email ) ) {
+		return array();
+	}
+	return array(
+		'F2 - Overall experience so far' => 4,
+		'F3 - Overall experience so far' => 5,
+	);
+}
+
+/**
  * The stand-in itself.
  *
  * @param false|array|WP_Error $pre  What earlier filters answered.
@@ -219,6 +251,9 @@ function wpcpm_ui_rig_airtable( $pre, $args, $url ) {
 		$answer = array( 'records' => array() );
 	} elseif ( 'GET' === $method ) {
 		$fields = wpcpm_ui_rig_student_fields( $table, $record );
+		if ( array() === $fields ) {
+			$fields = wpcpm_ui_rig_feedback_fields( $table, $record );
+		}
 		$answer = array(
 			'id'          => $record,
 			'createdTime' => $now,

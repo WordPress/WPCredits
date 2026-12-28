@@ -81,6 +81,12 @@
 	margin: 0.25em 0 0;
 }
 
+/* In the Mentor Report Card's Calls view a long name or topic breaks rather than push the row past a phone's width. */
+.wpcpm-calls--frame .wpcpm-call__who,
+.wpcpm-calls--frame .wpcpm-call__topic {
+	overflow-wrap: anywhere;
+}
+
 .wpcpm-call__their-zone,
 .wpcpm-call__topic {
 	font-size: 0.92em;
@@ -142,6 +148,41 @@
    is drawn hidden and only the script opens it. */
 .wpcpm-calls__zone-hint[hidden] {
 	display: none;
+}
+
+/* On the shared parts, the timezone select is a field with its label above it, Use this timezone
+   sits 16px under the box in its action row, and the device hint sits 16px under that row with
+   its secondary button 8px under the muted sentence (Gate B). */
+.wpcpm-calls__zone--parts {
+	display: block;
+	margin: 0 0 16px;
+}
+
+.wpcpm-ui-note + .wpcpm-calls__zone--parts {
+	margin-top: 16px;
+}
+
+.wpcpm-calls__zone--parts .wpcpm-ui-field .wpcpm-ui-field__control--long {
+	max-width: min( 100%, 640px );
+	min-width: min( 200px, 100% );
+}
+
+.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint {
+	align-items: flex-start;
+	display: flex;
+	flex-direction: column;
+	font-size: inherit;
+	gap: 8px;
+	margin-top: 16px;
+	opacity: 1;
+}
+
+.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint[hidden] {
+	display: none;
+}
+
+.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint > .wpcpm-ui-intro--muted {
+	margin: 0;
 }
 
 /* --------------------------------------------------------------------------
@@ -312,6 +353,29 @@
 .wpcpm-slots__until {
 	font-size: 0.8em;
 	opacity: 0.72;
+}
+
+/* On the shared parts a slot is the shared button, which keeps its words on one line (a label never wraps,
+   parts design 2) and is 40px high. Each track takes the room the longest English slot needs, "10:00 am to
+   10:30 am" (145px of words, 32px of padding, 2px of border: 13em at the list's 14px) and may shrink to the
+   window, where the slots stack in one column; the button fills its cell. Matched by the shared button itself,
+   which only the parts print in a slot, so today's slots keep their grid. */
+.wpcpm-slots__list:has( > .wpcpm-slots__item > .wpcpm-btn ) {
+	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 13em ), 1fr ) );
+}
+
+.wpcpm-slots__list > .wpcpm-slots__item:has( > .wpcpm-btn ) {
+	min-width: 0;
+}
+
+.wpcpm-slots__list > .wpcpm-slots__item > .wpcpm-btn {
+	width: 100%;
+}
+
+/* On the student's My mentor the slots are the booking form's action row, 16px under its topic box (parts design 2.5;
+   Gate B, 18 Dec). */
+.wpcpm-slots__form > .wpcpm-ui-field + .wpcpm-slots__list {
+	margin-top: 16px;
 }
 
 /* --------------------------------------------------------------------------
@@ -486,16 +550,6 @@
 	margin: 0.5em 0 0;
 }
 
-/* The diary and the sessions in one box on the left, the hours on the right. A box rather than
-   two rows of this grid: a spanning item has its height divided between the rows it covers, so
-   an open availability form put the sessions as far down the page as the form is tall. */
-.wpcpm-calls__side {
-	display: grid;
-	gap: 1.5em;
-	grid-template-rows: min-content;
-	min-width: 0;
-}
-
 /* The editor is the whole of its column, so the margin that separated it from the
    diary when they were stacked is now a gap the grid supplies. */
 .wpcpm-calls--mentor .wpcpm-availability {
@@ -596,16 +650,6 @@
 	font-size: 0.85em;
 	margin: 0.3em 0 0;
 	opacity: 0.72;
-}
-
-/* --------------------------------------------------------------------------
-   Larger portraits
-   -------------------------------------------------------------------------- */
-.wpcpm-avatar--lg {
-	border-radius: 50%;
-	flex: none;
-	height: auto;
-	max-width: 100%;
 }
 
 /* --------------------------------------------------------------------------
@@ -889,11 +933,16 @@
 	width: 100%;
 }
 
+/* Quieter than the field it explains by its ink, never by `opacity`: opacity fades everything
+   inside the hint, and a link in a hint of the public forms came out at 3.28:1 on white that way,
+   where WCAG 1.4.3 asks 4.5:1 (application.css, 1.123.113). No hint this sheet dresses holds a
+   link; the rule is the forms' all the same, so one that gains a link is not faded with it. The
+   token is dashboard.css's, declared on the dashboard root every form here is drawn inside. */
 .wpcpm-field__hint {
 	display: block;
 	font-size: 0.875em;
 	margin-top: 0.2rem;
-	opacity: 0.72;
+	color: var( --wpcpm-ink-muted );
 }
 
 /* A read-only field is a row: the label in the label's voice, the value under it, the
@@ -1397,4 +1446,191 @@
 
 .wpcpm-hours input[type="number"] {
 	width: 5em;
+}
+
+/* The report-card parts carry their own markers, so the legacy calendars keep their styles. */
+.wpcpm-frame .wpcpm-agenda--parts,
+.wpcpm-frame .wpcpm-hourscard--parts {
+	padding: 16px;
+}
+
+.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__row {
+	padding-block: 16px;
+}
+
+.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text > * + * {
+	margin-top: 14px;
+}
+
+.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold {
+	margin-top: 16px;
+}
+
+/* A session's two folds are a run of inner folds: they share their hairlines with no gap (parts design 2.3), the 16px
+   above standing over the run's first fold only (Gate B, 17 Dec: the rule above made them 16px apart). */
+.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold--inner + .wpcpm-ui-fold--inner {
+	margin-top: 0;
+}
+
+.wpcpm-frame .wpcpm-availability--parts,
+.wpcpm-frame .wpcpm-sessions--parts {
+	border: 0;
+	border-radius: 0;
+	min-width: 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-sessions--parts {
+	margin: 0;
+}
+
+/* Inside the calls block the student's group sessions start with their heading 24px under the slots, as an in-card
+   heading over its block (parts design 2.11). A session row's Join or Leave stands 8px under its line or note and 8px
+   over the row's hairline, the room a phone row gives its action (Task 18d); a series' summary stands 16px under the
+   list before it, and its own list 16px under Join all (Gate B, 18 Dec). */
+.wpcpm-frame .wpcpm-calls--parts > .wpcpm-sessions--student {
+	margin-top: 24px;
+}
+
+.wpcpm-sessions--student .wpcpm-ui-list__more > .wpcpm-ui-actions {
+	margin: 0;
+	padding-bottom: 8px;
+}
+
+.wpcpm-sessions--student > .wpcpm-ui-list + .wpcpm-ui-intro,
+.wpcpm-sessions--student > .wpcpm-ui-actions + .wpcpm-ui-list {
+	margin-top: 16px;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__windows-parts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__window-parts {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__time {
+	box-sizing: border-box;
+	font: inherit;
+	max-width: 100%;
+	min-width: 0;
+	width: 120px;
+}
+
+/* Copy hours row on the shared parts: the two fields stand side by side 14px apart and wrap under
+   each other on narrow screens, with the Copy button 12px beside the second box, bottoms aligned (Gate B). */
+.wpcpm-availability--parts .wpcpm-availability__copy--parts {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+	margin-top: 16px;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__copy--parts[hidden] {
+	display: none;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field {
+	margin-top: 0;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field__control--select {
+	max-width: min( 100%, 320px );
+	min-width: min( 200px, 100% );
+}
+
+.wpcpm-availability--parts .wpcpm-availability__copy-end {
+	align-items: flex-end;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	max-width: 100%;
+	min-width: 0;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__week-parts,
+.wpcpm-availability--parts .wpcpm-availability__options-parts {
+	margin: 16px 0;
+	min-width: 0;
+}
+
+.wpcpm-availability--parts .wpcpm-availability__options-parts > .wpcpm-ui-field + .wpcpm-ui-field,
+.wpcpm-sessions--parts .wpcpm-ui-field + .wpcpm-ui-field {
+	margin-top: 14px;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__form {
+	margin-top: 0;
+}
+
+/* More dates on the parts (design 2.4; Gate B, 18 Dec): one borderless fieldset, its legend in the
+   field label's look 6px over the boxes, eight 200px date boxes wrapping 14px apart both ways with
+   each box's refusal under it, and one hint 6px under the last row. */
+.wpcpm-sessions--parts .wpcpm-sessions__more {
+	border: 0;
+	display: block;
+	min-width: 0;
+	padding: 0;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__more > .wpcpm-ui-choices__legend {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	margin: 0 0 var( --wpcpm-f-tie );
+	padding: 0;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__more-boxes {
+	align-items: flex-start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var( --wpcpm-f-field );
+	min-width: 0;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__more-item {
+	display: flex;
+	flex-direction: column;
+	max-width: 100%;
+	min-width: 0;
+	width: 200px;
+}
+
+.wpcpm-sessions--parts .wpcpm-ui-field,
+.wpcpm-sessions--parts .wpcpm-sessions__more,
+.wpcpm-sessions--parts .wpcpm-ui-actions {
+	margin: 14px 0 0;
+}
+
+.wpcpm-sessions--parts .wpcpm-ui-fold__body,
+.wpcpm-agenda--parts .wpcpm-ui-fold__body {
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__form,
+.wpcpm-agenda--parts .wpcpm-sessions__form {
+	display: block;
+}
+
+.wpcpm-sessions--parts .wpcpm-sessions__form > * + *,
+.wpcpm-agenda--parts .wpcpm-sessions__form > * + * {
+	margin-top: 14px;
+}
+
+/* The planner's action row stands 16px under its last field, the parts' action row (design 2.5; Gate B, 18 Dec). */
+.wpcpm-sessions--parts .wpcpm-sessions__form > .wpcpm-ui-actions {
+	margin-top: 16px;
+}
+
+.wpcpm-agenda--parts .wpcpm-sessions__form .wpcpm-ui-field {
+	margin-bottom: 0;
 }

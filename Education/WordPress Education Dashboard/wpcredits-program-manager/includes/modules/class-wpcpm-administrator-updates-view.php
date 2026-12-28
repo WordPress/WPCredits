@@ -93,6 +93,8 @@ class WPCPM_Administrator_Updates_View {
 
 		$sponsors = class_exists( 'WPCPM_Sponsors_Dashboard' ) && WPCPM_Dashboard_Frame::owns_page( WPCPM_Sponsors_Dashboard::FRAME_PAGE . '-updates' ) && WPCPM_Updates::lists( $post, 'sponsor' );
 		$schools  = class_exists( 'WPCPM_Institutions_Dashboard' ) && WPCPM_Dashboard_Frame::owns_page( WPCPM_Institutions_Dashboard::FRAME_PAGE . '-updates' ) && WPCPM_Updates::lists( $post, 'institution' );
+		$mentors  = class_exists( 'WPCPM_Mentors_Dashboard' ) && WPCPM_Dashboard_Frame::owns_page( WPCPM_Mentors_Dashboard::FRAME_PAGE . '-updates' ) && WPCPM_Updates::lists( $post, 'mentor' );
+		$students = class_exists( 'WPCPM_Students_Dashboard' ) && WPCPM_Dashboard_Frame::owns_page( WPCPM_Students_Dashboard::FRAME_PAGE . '-updates' ) && WPCPM_Updates::lists( $post, 'student' );
 
 		if ( current_user_can( WPCPM_Roles::CAP_MANAGE ) ) {
 			$administrators = WPCPM_Dashboard_Frame::owns_page( self::FRAME_PAGE ) && WPCPM_Updates::lists( $post, 'administrator' );
@@ -115,6 +117,14 @@ class WPCPM_Administrator_Updates_View {
 				return 'institution';
 			}
 
+			if ( $mentors && WPCPM_Mentors_Dashboard::requested_mentor() > 0 ) {
+				return 'mentor';
+			}
+
+			if ( $students && WPCPM_Students_Dashboard::requested_student() > 0 ) {
+				return 'student';
+			}
+
 			return $administrators ? 'administrator' : '';
 		}
 
@@ -122,17 +132,29 @@ class WPCPM_Administrator_Updates_View {
 			return 'sponsor';
 		}
 
-		return $schools && WPCPM_Institutions_Dashboard::is_member() ? 'institution' : '';
+		if ( $schools && WPCPM_Institutions_Dashboard::is_member() ) {
+			return 'institution';
+		}
+
+		if ( $mentors && WPCPM_Mentors_Dashboard::mentor_gate( 'M10' ) ) {
+			return 'mentor';
+		}
+
+		return $students && WPCPM_Students_Dashboard::card_gate( 'S11' ) ? 'student' : '';
 	}
 
 	/**
 	 * Whose frame, menu, list and surface of the shared parts: `administrator`, `sponsor` or `institution`, and
-	 * `administrator` for anything else (and for `institution` when the Institution Dashboard is not there).
+	 * `report-cards` for a mentor or student; `administrator` for anything else (and for `institution` when its dashboard is absent).
 	 *
 	 * @param string $audience What `audience_of()` answered, or anything else.
 	 * @return string
 	 */
 	private static function surface_of( $audience ) {
+		if ( in_array( $audience, array( 'mentor', 'student' ), true ) ) {
+			return 'report-cards';
+		}
+
 		if ( 'sponsor' === $audience ) {
 			return 'sponsor';
 		}
@@ -184,16 +206,20 @@ class WPCPM_Administrator_Updates_View {
 	 *
 	 * @param string  $content  The post, rendered.
 	 * @param WP_Post $post     The post.
-	 * @param string  $audience `administrator`, `sponsor` or `institution`: whose frame, menu and list.
+	 * @param string  $audience `administrator`, `sponsor`, `institution`, `mentor` or `student`: whose frame, menu and list.
 	 * @return string
 	 */
 	public static function render( $content, WP_Post $post, $audience = 'administrator' ) {
-		$audience = self::surface_of( $audience );
+		$audience = in_array( $audience, array( 'mentor', 'student' ), true ) ? $audience : self::surface_of( $audience );
 
 		if ( 'sponsor' === $audience ) {
 			$menu = WPCPM_Sponsors_Dashboard::menu_args( WPCPM_Sponsors_Dashboard::VIEW_UPDATES );
 		} elseif ( 'institution' === $audience ) {
 			$menu = WPCPM_Institutions_Dashboard::menu_args( WPCPM_Institutions_Dashboard::VIEW_UPDATES );
+		} elseif ( 'mentor' === $audience ) {
+			$menu = WPCPM_Mentors_Dashboard::menu_args( WPCPM_Mentors_Dashboard::VIEW_UPDATES );
+		} elseif ( 'student' === $audience ) {
+			$menu = WPCPM_Students_Dashboard::menu_args( WPCPM_Students_Dashboard::VIEW_UPDATES );
 		} else {
 			$menu = WPCPM_Administrators_Dashboard::menu_args( WPCPM_Administrators_Dashboard::VIEW_UPDATES );
 		}
@@ -223,9 +249,15 @@ class WPCPM_Administrator_Updates_View {
 				esc_html( (string) get_the_date( '', $post ) )
 			);
 
-			self::others( $post, $audience );
+			if ( ! in_array( $audience, array( 'mentor', 'student' ), true ) ) {
+				self::others( $post, $audience );
+			}
 
 			echo '<div class="wpcpm-guide__body">' . $content . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The post's own content, filtered by the_content.
+
+			if ( in_array( $audience, array( 'mentor', 'student' ), true ) ) {
+				self::others( $post, $audience );
+			}
 
 			echo '</div>';
 
@@ -242,10 +274,10 @@ class WPCPM_Administrator_Updates_View {
 	 * area, as the guide's does; a list of the one post alone is not drawn.
 	 *
 	 * @param WP_Post $current  The post being read.
-	 * @param string  $audience `administrator`, `sponsor` or `institution`: whose list.
+	 * @param string  $audience `administrator`, `sponsor`, `institution`, `mentor` or `student`: whose list.
 	 */
 	private static function others( WP_Post $current, $audience = 'administrator' ) {
-		$audience = self::surface_of( $audience );
+		$audience = in_array( $audience, array( 'mentor', 'student' ), true ) ? $audience : self::surface_of( $audience );
 		$posts    = WPCPM_Updates::posts( self::LIST_MAX, $audience );
 
 		// In a sponsor's frame each link keeps the sponsor an Administrator is looking at (1.123.79), in a school's
@@ -256,11 +288,22 @@ class WPCPM_Administrator_Updates_View {
 			$keep = WPCPM_Sponsors_Dashboard::requested_record();
 		} elseif ( 'institution' === $audience ) {
 			$keep = WPCPM_Institutions_Dashboard::requested_record();
+		} elseif ( 'mentor' === $audience ) {
+			$keep = (string) WPCPM_Mentors_Dashboard::requested_mentor();
+		} elseif ( 'student' === $audience ) {
+			$keep = (string) WPCPM_Students_Dashboard::requested_student();
 		}
 
 		// The update being read is always in the list: one older than the newest twenty takes the last
 		// place, so the list keeps its length and its order (the release's review, 1.123.71).
-		if ( ! in_array( (int) $current->ID, array_map( 'intval', wp_list_pluck( $posts, 'ID' ) ), true ) ) {
+		$ids = array_map(
+			static function ( $id ) {
+				return (int) $id;
+			},
+			wp_list_pluck( $posts, 'ID' )
+		);
+
+		if ( ! in_array( (int) $current->ID, $ids, true ) ) {
 			$posts   = array_slice( $posts, 0, self::LIST_MAX - 1 );
 			$posts[] = $current;
 		}
@@ -299,13 +342,19 @@ class WPCPM_Administrator_Updates_View {
 	 * An update's address, keeping the sponsor or the school an Administrator is looking at; as it is with none.
 	 *
 	 * @param string $url      The update's address.
-	 * @param string $audience `administrator`, `sponsor` or `institution`.
+	 * @param string $audience `administrator`, `sponsor`, `institution`, `mentor` or `student`.
 	 * @param string $keep     The record to keep, or ''.
 	 * @return string Not escaped.
 	 */
 	private static function kept( $url, $audience, $keep ) {
 		if ( '' === $keep ) {
 			return $url;
+		}
+
+		if ( 'mentor' === $audience || 'student' === $audience ) {
+			$arg = 'mentor' === $audience ? WPCPM_Mentors_Dashboard::MENTOR_ARG : WPCPM_Students_Dashboard::STUDENT_ARG;
+
+			return (int) $keep > 0 ? (string) add_query_arg( $arg, (int) $keep, $url ) : $url;
 		}
 
 		return 'institution' === $audience ? WPCPM_Institutions_Dashboard::keep_institution( $url, $keep ) : WPCPM_Sponsors_Dashboard::keep_sponsor( $url, $keep );

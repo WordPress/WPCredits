@@ -230,6 +230,11 @@
 	position: relative;
 }
 
+/* A page with nothing to show for this account (notice()): the bar and the main area, no menu. */
+.wpcpm-frame--bare .wpcpm-frame__body {
+	grid-template-columns: minmax( 0, 1fr );
+}
+
 .wpcpm-frame__menu {
 	background: var( --wpcpm-f-surface );
 	border-inline-end: 1px solid var( --wpcpm-f-line );
@@ -776,6 +781,449 @@
 	padding: 10px 0;
 }
 
+/* ---------- The concepts' pieces (10 November 2026): a target's bar, a face, a date tile, a callout ---------- */
+
+.wpcpm-figure__bar {
+	background: var( --wpcpm-f-line-soft );
+	height: 4px;
+	margin: 10px 0 0;
+}
+
+.wpcpm-figure__bar span {
+	background: var( --wpcpm-f-brand );
+	display: block;
+	height: 100%;
+}
+
+.wpcpm-bar {
+	align-items: center;
+	display: inline-flex;
+	gap: 8px;
+}
+
+.wpcpm-bar__track {
+	background: var( --wpcpm-f-line-soft );
+	display: inline-block;
+	flex: none;
+	height: 4px;
+	width: 64px;
+}
+
+.wpcpm-bar__track span {
+	background: var( --wpcpm-f-brand );
+	display: block;
+	height: 100%;
+}
+
+.wpcpm-bar__num {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.wpcpm-bar__num small {
+	color: var( --wpcpm-f-muted );
+	font-size: 13px;
+}
+
+/* People are round, from their WordPress.org profile (Gravatar); the first letter of the name shows where there is
+   no photo, because the photo is asked for with a blank image as its default. */
+.wpcpm-face {
+	background: var( --wpcpm-f-brand-tint );
+	border-radius: 999px;
+	box-shadow: 0 0 0 1px var( --wpcpm-f-line );
+	display: inline-grid;
+	flex: none;
+	overflow: hidden;
+	place-items: center;
+	position: relative;
+}
+
+.wpcpm-face img {
+	border-radius: 999px;
+	display: block;
+	height: 100%;
+	inset: 0;
+	object-fit: cover;
+	position: absolute;
+	width: 100%;
+}
+
+.wpcpm-face__initials {
+	color: var( --wpcpm-f-brand );
+	font-family: var( --wpcpm-f-sans );
+	font-weight: 600;
+	line-height: 1;
+}
+
+.wpcpm-face--28 {
+	font-size: 12px;
+	height: 28px;
+	width: 28px;
+}
+
+.wpcpm-face--40 {
+	font-size: 15px;
+	height: 40px;
+	width: 40px;
+}
+
+.wpcpm-face--56 {
+	font-size: 20px;
+	height: 56px;
+	width: 56px;
+}
+
+.wpcpm-face--96 {
+	font-size: 34px;
+	height: 96px;
+	width: 96px;
+}
+
+.wpcpm-head--photo {
+	align-items: start;
+}
+
+.wpcpm-date-tile {
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	display: inline-grid;
+	flex: none;
+	justify-items: center;
+	padding: 6px 0 7px;
+	width: 52px;
+}
+
+.wpcpm-date-tile__day {
+	color: var( --wpcpm-f-muted );
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 1.3;
+	text-transform: uppercase;
+}
+
+.wpcpm-date-tile__num {
+	color: var( --wpcpm-f-ink );
+	font-family: var( --wpcpm-f-serif );
+	font-size: 24px;
+	font-variant-numeric: lining-nums;
+	line-height: 1.1;
+}
+
+.wpcpm-callout {
+	background: var( --wpcpm-f-brand-tint );
+	border-radius: 2px;
+	color: var( --wpcpm-f-ink );
+	font-size: 14px;
+	line-height: 1.5;
+	padding: 10px 12px;
+}
+
+.wpcpm-callout b,
+.wpcpm-callout strong {
+	font-weight: 600;
+}
+
+/* ---------- The steps: the student's climb in the head, the mentor's dots in a row ---------- */
+
+/* A third column for the climb, as the concepts draw it beside the photo head. */
+.wpcpm-head--climb {
+	grid-template-columns: 96px minmax( 0, 1fr ) minmax( 260px, 340px );
+}
+
+.wpcpm-climb {
+	min-height: 240px;
+	position: relative;
+}
+
+.wpcpm-climb__path {
+	height: 100%;
+	inset: 0;
+	overflow: visible;
+	position: absolute;
+	width: 100%;
+}
+
+.wpcpm-climb__done {
+	fill: none;
+	stroke: var( --wpcpm-f-brand );
+	stroke-width: 2;
+}
+
+.wpcpm-climb__ahead {
+	fill: none;
+	stroke: var( --wpcpm-f-brand );
+	stroke-dasharray: 4 5;
+	stroke-width: 1.5;
+}
+
+.wpcpm-climb__node circle {
+	fill: var( --wpcpm-f-surface );
+	stroke: var( --wpcpm-f-control );
+	stroke-width: 1.5;
+}
+
+.wpcpm-climb__node--done circle {
+	fill: var( --wpcpm-f-brand );
+	stroke: var( --wpcpm-f-brand );
+}
+
+.wpcpm-climb__node--done path {
+	fill: none;
+	stroke: var( --wpcpm-f-surface );
+	stroke-width: 2;
+}
+
+.wpcpm-climb__node--current circle {
+	stroke: var( --wpcpm-f-brand );
+	stroke-width: 3;
+}
+
+.wpcpm-climb__node--current .wpcpm-climb__core {
+	fill: var( --wpcpm-f-brand );
+	stroke: none;
+}
+
+.wpcpm-climb__node line {
+	stroke: var( --wpcpm-f-ink );
+	stroke-width: 1.5;
+}
+
+.wpcpm-climb__flag {
+	fill: var( --wpcpm-f-brand );
+}
+
+.wpcpm-climb__label {
+	fill: var( --wpcpm-f-muted );
+	font: 400 12px var( --wpcpm-f-sans );
+}
+
+.wpcpm-climb__label--current {
+	fill: var( --wpcpm-f-ink );
+	font-size: 13px;
+	font-weight: 600;
+}
+
+/* The current step's dot pulses: a Blueberry halo grows out from behind it and fades (owner, 14 Dec 2026). */
+.wpcpm-climb__node--current .wpcpm-climb__pulse {
+	animation: wpcpm-climb-pulse 2.4s cubic-bezier( 0.2, 0.6, 0.4, 1 ) infinite;
+	fill: var( --wpcpm-f-brand );
+	opacity: 0;
+	stroke: none;
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
+@keyframes wpcpm-climb-pulse {
+
+	0% {
+		opacity: 0.35;
+		transform: scale( 1 );
+	}
+
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale( 2.6 );
+	}
+}
+
+/* The flag sets off confetti when clicked: a pointer over it, and an invisible area round the pole and the flag that
+   takes the click. */
+.wpcpm-climb__goal,
+.wpcpm-climb__node--current {
+	cursor: pointer;
+}
+
+.wpcpm-climb__node .wpcpm-climb__hit {
+	fill: transparent;
+	pointer-events: all;
+	stroke: none;
+}
+
+/* Clicking the current step's dot shows the wapuu for three seconds (owner, 14 Dec 2026): 56px wide, standing on the
+   dot with the W on its chest straight above it, and no speech bubble. The box is a point at the W's middle, 38px above
+   the dot: the script puts the dot's place in the two properties, in pixels of the climb's box, and the picture is
+   placed from that point. The numbers come from the picture: the W's middle is 29.8px from its left and 31.6px from its
+   top, and its feet 26px below it, so they end 12px above the dot's middle. */
+.wpcpm-climb__wapuu {
+	height: 0;
+	left: var( --wpcpm-wapuu-x, 0px );
+	pointer-events: none;
+	position: absolute;
+	top: calc( var( --wpcpm-wapuu-y, 0px ) - 38px );
+	width: 0;
+	z-index: 2;
+}
+
+.wpcpm-climb__wapuu img {
+	display: block;
+	height: auto;
+	left: -29.8px;
+	max-width: none;
+	position: absolute;
+	top: -31.6px;
+	transform-origin: 29.8px 31.6px;
+	width: 56px;
+}
+
+.wpcpm-climb__wapuu--in img {
+	animation: wpcpm-wapuu-in 380ms cubic-bezier( 0.34, 1.4, 0.64, 1 ) both;
+}
+
+.wpcpm-climb__wapuu--out {
+	animation: wpcpm-wapuu-out 240ms ease-in both;
+}
+
+@keyframes wpcpm-wapuu-in {
+
+	from {
+		opacity: 0;
+		transform: scale( 0.3 );
+	}
+
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+@keyframes wpcpm-wapuu-out {
+
+	to {
+		opacity: 0;
+	}
+}
+
+@media ( prefers-reduced-motion: reduce ) {
+
+	.wpcpm-climb__node--current .wpcpm-climb__pulse,
+	.wpcpm-climb__wapuu--in img,
+	.wpcpm-climb__wapuu--out {
+		animation: none;
+	}
+}
+
+/* The homepage's step card over the path's top corner; the name in Inter, as the 10 Nov decisions keep the serif for
+   the large name and the figures. */
+.wpcpm-climb__card {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-ink );
+	box-sizing: border-box;
+	display: grid;
+	gap: 4px;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	margin: 0;
+	padding: 12px 14px 14px;
+	position: absolute;
+	width: 58%;
+}
+
+.wpcpm-climb__small {
+	color: var( --wpcpm-f-muted );
+	font: 600 12px/16px var( --wpcpm-f-sans );
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.wpcpm-climb__name {
+	color: var( --wpcpm-f-ink );
+	font: 600 18px/24px var( --wpcpm-f-sans );
+}
+
+.wpcpm-climb__line {
+	color: var( --wpcpm-f-ink );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	overflow-wrap: anywhere;
+}
+
+[dir="rtl"] .wpcpm-climb__path {
+	transform: scaleX( -1 );
+}
+
+[dir="rtl"] .wpcpm-climb__path text {
+	transform: scaleX( -1 );
+	transform-box: fill-box;
+	transform-origin: center;
+}
+
+/* Under 900px of main area the copy needs the width: the climb drops under the head as its card alone, as the
+   concepts draw it on a phone. At 1280px of window the main area is 960px, and the climb stays beside the copy. */
+@container wpcpm-main ( max-width: 899.98px ) {
+	.wpcpm-head--photo.wpcpm-head--climb {
+		grid-template-columns: 96px minmax( 0, 1fr );
+	}
+
+	.wpcpm-head--climb .wpcpm-climb {
+		grid-column: 1 / -1;
+		min-height: 0;
+	}
+
+	.wpcpm-climb__path {
+		display: none;
+	}
+
+	.wpcpm-climb__card {
+		max-width: 380px;
+		position: static;
+		width: auto;
+	}
+}
+
+.wpcpm-steps {
+	align-items: center;
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 4px 10px;
+}
+
+.wpcpm-steps__dots {
+	align-items: center;
+	display: inline-flex;
+	gap: 10px;
+}
+
+.wpcpm-steps__dot {
+	background: var( --wpcpm-f-surface );
+	border: 1.5px solid var( --wpcpm-f-control );
+	border-radius: 999px;
+	box-sizing: border-box;
+	display: block;
+	height: 9px;
+	position: relative;
+	width: 9px;
+}
+
+.wpcpm-steps__dot + .wpcpm-steps__dot::before {
+	border-top: 1.5px dashed var( --wpcpm-f-control );
+	content: "";
+	inset-block-start: 2.25px;
+	inset-inline-end: 100%;
+	position: absolute;
+	width: 11.5px;
+}
+
+.wpcpm-steps__dot--done,
+.wpcpm-steps__dot--current {
+	background: var( --wpcpm-f-brand );
+	border-color: var( --wpcpm-f-brand );
+}
+
+.wpcpm-steps__dot--done + .wpcpm-steps__dot::before {
+	border-color: var( --wpcpm-f-brand );
+	border-top-style: solid;
+}
+
+.wpcpm-steps__dot--current {
+	box-shadow: 0 0 0 3px var( --wpcpm-f-brand-tint );
+}
+
+.wpcpm-steps__label {
+	color: var( --wpcpm-f-ink );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+}
+
 @container wpcpm-main ( max-width: 760px ) {
 	.wpcpm-head,
 	.wpcpm-head--photo,
@@ -785,6 +1233,16 @@
 
 	.wpcpm-head--photo,
 	.wpcpm-head--logo {
+		grid-template-columns: 64px minmax( 0, 1fr );
+	}
+
+	.wpcpm-head--photo .wpcpm-face--96 {
+		height: 64px;
+		width: 64px;
+		font-size: 24px;
+	}
+
+	.wpcpm-head--photo.wpcpm-head--climb {
 		grid-template-columns: 64px minmax( 0, 1fr );
 	}
 
@@ -856,5 +1314,655 @@
 	.wpcpm-head__copy > .wpcpm-ui-head-row ~ .wpcpm-head__actions {
 		margin-top: 6px;
 		order: 2;
+	}
+}
+
+/* ---------- The two Report Cards' head ----------
+   A name printed through `WPCPM_UI::breakable()` breaks a word only where it would overflow its line, as the
+   Institution Dashboard's head does (institution.css), and a fact holding an address may break anywhere. */
+
+.wpcpm-frame--mentor .wpcpm-head__title,
+.wpcpm-frame--student .wpcpm-head__title,
+.wpcpm-frame--mentor .wpcpm-head__facts,
+.wpcpm-frame--student .wpcpm-head__facts {
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--mentor .wpcpm-head__facts .wpcpm-ui-item__fact,
+.wpcpm-frame--student .wpcpm-head__facts .wpcpm-ui-item__fact,
+.wpcpm-frame--mentor .wpcpm-head__lede,
+.wpcpm-frame--mentor .wpcpm-figure__base {
+	overflow-wrap: anywhere;
+}
+
+/* In the parts' phone form the facts line takes the facts' 16px gutter (parts.css); the frame's head rule sets the
+   line's margin to 0, so the gutter is given back here, or the facts would start 16px in from the name, as the
+   Institution Dashboard's head does it (institution.css). */
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame--mentor .wpcpm-head__facts,
+	.wpcpm-frame--student .wpcpm-head__facts {
+		margin-inline-start: -16px;
+	}
+}
+
+/* What follows the head, at the frame's own room between its rows (28px, 24px in a window of 782px or less), as the
+   Institution Dashboard's views stand under theirs: every view's first block, and the Overview's figures, its two
+   groups and the first weeks' checklist under the head and under each other. */
+.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *,
+.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-figures,
+.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__waiting,
+.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__known,
+.wpcpm-frame--student .wpcpm-student > .wpcpm-head + *,
+.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__waiting,
+.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__known,
+.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module {
+	margin-block-start: 28px;
+}
+
+@media ( max-width: 782px ) {
+	.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-head + *,
+	.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-figures,
+	.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__waiting,
+	.wpcpm-frame--mentor .wpcpm-mentor > .wpcpm-report-card__known,
+	.wpcpm-frame--student .wpcpm-student > .wpcpm-head + *,
+	.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__waiting,
+	.wpcpm-frame--student .wpcpm-student > .wpcpm-report-card__known,
+	.wpcpm-frame--student .wpcpm-student--overview > .wpcpm-module {
+		margin-block-start: 24px;
+	}
+}
+
+/* The link to the enrollment card an Administrator reads over a student's head starts where the head would, at the
+   top of the main area, and stands 16px above it. */
+.wpcpm-frame--student .wpcpm-student > .wpcpm-student__note:first-child {
+	margin-block: 0 16px;
+}
+
+/* My programs leads with the programs list, then My course, then the profile. Each section spans the grid with its
+   top line at every width, and uses normal block flow instead of the theme's shared heading, card and table row
+   lines. Five classes win over the theme's placements (four at most) wherever the sheets load. */
+.wpcpm-frame.wpcpm-frame--student .wpcpm-student .wpcpm-student__grid {
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+/* Every block of a view starts on the head's left edge, as the concepts draw them. The theme insets each section 32px
+   for the old card look (20px under 600px); inside the frame the main column is the inset, so the sections keep their
+   top and bottom space and drop the sides. Three classes, so this wins over the theme's two at every width. The Mentor
+   Report Card draws the sponsors' Tools in the same section, so it takes the same rule (owner, 14 Dec 2026). */
+.wpcpm-frame.wpcpm-frame--mentor .wpcpm-student__section,
+.wpcpm-frame.wpcpm-frame--student .wpcpm-student__section {
+	padding-inline: 0;
+}
+
+.wpcpm-frame.wpcpm-frame--student .wpcpm-student .wpcpm-student__grid > .wpcpm-student__section {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+	display: block;
+	grid-column: 1 / -1;
+	grid-row: auto;
+	grid-template-rows: none;
+}
+
+/* The programs list shares the profile's 16px values, muted 14px dates and soft row lines. The list resets
+   keep the theme's list indentation off the head's left edge. Phone wrapping comes from student.css. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__programs {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__program {
+	border-bottom: 1px solid var( --wpcpm-f-line-soft );
+	line-height: 24px;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__program:last-child {
+	border-bottom: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__program-name {
+	font-size: 16px;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__program-dates {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+}
+
+/* My course sits between the programs' grid and the profile's, so it is no longer the last module of its kind and
+   student.css's last-of-type reset misses it: the sections' own top lines and padding are the room between them. */
+.wpcpm-frame--student .wpcpm-student--program > .wpcpm-module {
+	margin-block: 0;
+}
+
+/* One edge for the whole view (owner, 15 Dec 2026: "disorganized and random"): the profile's label column is 200px,
+   so above a phone the programs' name column ends 16px short of it and the state tags start on the profile values'
+   edge, as the hours box does in My course below. A longer name wraps in its column. Under 600px the phone rules in
+   student.css hold, two lines a row; this query is their exact complement, so a zoomed width between 600 and 601px
+   falls on one side. */
+@media not all and ( max-width: 600px ) {
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__programs {
+		grid-template-columns: 184px max-content minmax( 0, 1fr ) max-content;
+	}
+
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__program {
+		grid-template-columns: 184px max-content minmax( 0, 1fr ) max-content;
+		grid-template-columns: subgrid;
+	}
+}
+
+/* My profile as a key and value list, as the concepts draw one: the label column muted at 14px, the value at 16px, one
+   soft line between rows, and a muted "Not set" where a row is empty. The table, its rows and each row's own controls
+   are the card's; only their look is set here. These come before the phone rules below, which share their selectors
+   and so win under 600px, where each row is two lines of one box. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table {
+	background: none;
+	border: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody th,
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {
+	border-bottom: 1px solid var( --wpcpm-f-line-soft );
+	padding: 12px 16px 12px 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody tr:last-child th,
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody th {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 24px;
+	width: 200px;
+}
+
+/* The concept's list is words only: five labels carry a contact-kind icon and three do not, which started those three
+   23px left of the rest, so in the frame the icons stay out and the label column has one edge. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__label > * {
+	display: none;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__table .wpcpm-student__value {
+	color: var( --wpcpm-f-ink );
+	font-size: 16px;
+	line-height: 24px;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__row.is-empty {
+	background: none;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__row.is-empty td {
+	font-style: normal;
+	opacity: 1;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__missing {
+	color: var( --wpcpm-f-muted );
+	font-style: normal;
+}
+
+/* The identity block over the list: the face at 56 beside the name. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__card {
+	align-items: center;
+	gap: 16px;
+	margin: 0 0 var( --wpcpm-f-block );
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__name {
+	font-size: 18px;
+	font-weight: 600;
+	line-height: 24px;
+}
+
+/* My course: the course button over the hours box, side by side from 800px of main area. The hours form is drawn
+   by the report form's class, and takes the parts' field look: a 40px box with the control border and 2px corners,
+   its label 14px bold, its hint muted. Side by side, the button's column is the profile's label column, so the hours
+   box starts on the profile values' edge and the programs' tags; a wider button widens its column rather than meet
+   the box. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__course-cols {
+	align-items: start;
+	display: grid;
+	gap: var( --wpcpm-f-block );
+	grid-template-columns: minmax( 0, 1fr );
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__course-cols > .wpcpm-student__actions {
+	margin: 0;
+}
+
+@container wpcpm-main ( min-width: 800px ) {
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__course-cols {
+		gap: var( --wpcpm-f-apart ) 16px;
+		grid-template-columns: minmax( 184px, max-content ) minmax( 0, 1fr );
+	}
+
+	/* The button stands level with the box: the label's line and its 6px under it. Only while the hours box is
+	   there with nothing over its label: alone, or under a saved message, the button keeps the top. */
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__course-cols:has( > .wpcpm-hours ):not( :has( .wpcpm-hours__message ) ) > .wpcpm-student__actions {
+		margin-block-start: 26px;
+	}
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours {
+	gap: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours__label {
+	color: var( --wpcpm-f-ink );
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	margin: 0 0 var( --wpcpm-f-tie );
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours__entry {
+	align-items: center;
+	gap: var( --wpcpm-f-gap );
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="number"],
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="text"] {
+	background-color: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-control );
+	border-radius: 2px;
+	box-sizing: border-box;
+	color: var( --wpcpm-f-ink );
+	font-family: inherit;
+	font-size: 14px;
+	font-weight: 400;
+	line-height: 20px;
+	min-height: 40px;
+	padding: 9px 12px;
+	width: 120px;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="number"]:focus,
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours input[type="text"]:focus {
+	border-color: var( --wpcpm-f-brand );
+	outline: 2px solid var( --wpcpm-f-brand );
+	outline-offset: 2px;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours .wpcpm-field__hint {
+	color: var( --wpcpm-f-muted );
+	font: 400 14px/20px var( --wpcpm-f-sans );
+	margin: var( --wpcpm-f-tie ) 0 0;
+}
+
+/* My course's two buttons, as the Overview's pair: Open your course the parts' primary, Save hours the parts'
+   secondary, 40px like the box beside it, so the view has one primary. The theme sizes both at its own weight and after
+   this sheet (the course button 17px with 15px by 32px of padding, Save hours 6px by 12px), so these carry more. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__actions .wpcpm-button {
+	align-items: center;
+	background: var( --wpcpm-f-brand );
+	border: 1px solid var( --wpcpm-f-brand );
+	border-radius: 2px;
+	box-shadow: none;
+	color: #ffffff;
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	padding: 9px 16px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+/* Save my report, and the feedback forms' save: the theme sizes them as it sizes the course button and calendar.css
+   centers the row, so the report's one action hung in the middle at 56px. In the frame it is the parts' primary at
+   the start of its row, as every other form's action. */
+.wpcpm-frame--student .wpcpm-student .wpcpm-report__submit {
+	text-align: start;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-report__submit .wpcpm-button {
+	align-items: center;
+	background: var( --wpcpm-f-brand );
+	border: 1px solid var( --wpcpm-f-brand );
+	border-radius: 2px;
+	box-shadow: none;
+	color: #ffffff;
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	padding: 9px 16px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-report__submit .wpcpm-button:hover {
+	background: var( --wpcpm-f-primary-hover );
+	border-color: var( --wpcpm-f-primary-hover );
+	color: #ffffff;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-student__actions .wpcpm-button:hover {
+	background: var( --wpc-brand-dark, #213fd4 );
+	border-color: var( --wpc-brand-dark, #213fd4 );
+	color: #ffffff;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours__entry .wpcpm-button {
+	align-items: center;
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-brand );
+	border-radius: 2px;
+	box-shadow: none;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	padding: 9px 16px;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.wpcpm-frame--student .wpcpm-student .wpcpm-hours__entry .wpcpm-button:hover {
+	background: var( --wpcpm-f-brand-tint );
+	color: var( --wpc-brand-dark, #213fd4 );
+}
+
+/* On a phone the theme spans the course button across the column; the Overview's keeps its own width, so this one does
+   too. */
+@media ( max-width: 600px ) {
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__actions .wpcpm-button {
+		flex: 0 0 auto;
+	}
+}
+
+/* On a phone student.css stacks a profile row as its label over its value, but the theme's cell rules are heavier
+   and kept the label's 170px width, its padding and a line under it, so each row drew a half-width line between the
+   label and its value and two more under it. Here the label and the value are lines of one row, and the row takes
+   the table's cell room and draws the one line. */
+@media ( max-width: 600px ) {
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody th,
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {
+		border-bottom: 0;
+		padding: 0;
+		width: auto;
+	}
+
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__table tbody td {
+		padding-top: 2px;
+	}
+
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__row {
+		border-bottom: 1px solid var( --wpcpm-f-line-soft );
+		padding: 9px 0;
+	}
+
+	.wpcpm-frame--student .wpcpm-student .wpcpm-student__row:last-child {
+		border-bottom: 0;
+	}
+}
+
+/* ---------- The Mentor Report Card's Calls and Availability views ----------
+   Calls: one card, "This week and later", a row to a call (a date tile, the title over its time and length, then the
+   controls that call has), and under it the planner behind a secondary button. Availability: the card that says the
+   hours in a sentence, and the editor under it. The concepts' agenda and hours card, in the frame's tokens. */
+
+.wpcpm-frame .wpcpm-calls--frame {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: minmax( 0, 1fr );
+	margin: 0;
+}
+
+/* The agenda card stands right under the head, on its left edge, as the hours card does on Availability: no theme
+   hairline over it and no 32px inset (the theme's two-class rule for the old Calls section). */
+.wpcpm-frame .wpcpm-calls.wpcpm-calls--frame {
+	border-top: 0;
+	padding: 0;
+}
+
+/* Under the hours card, the editor's fold keeps its title and drops the schedule line beside it: the card above says
+   the same hours in a sentence. */
+.wpcpm-frame .wpcpm-mentor--availability:has( .wpcpm-hourscard ) .wpcpm-availability__state {
+	display: none;
+}
+
+.wpcpm-frame .wpcpm-agenda,
+.wpcpm-frame .wpcpm-hourscard {
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	min-width: 0;
+	padding: 20px 24px 22px;
+}
+
+.wpcpm-frame .wpcpm-agenda__name,
+.wpcpm-frame .wpcpm-hourscard__title {
+	align-items: center;
+	color: var( --wpcpm-f-ink );
+	display: flex;
+	flex-wrap: wrap;
+	font: 600 13px/1.4 var( --wpcpm-f-sans );
+	gap: 8px;
+	letter-spacing: 0.08em;
+	margin: 0 0 16px;
+	text-transform: uppercase;
+}
+
+.wpcpm-frame .wpcpm-hourscard__title {
+	margin-bottom: 4px;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-calls__count {
+	background: var( --wpcpm-f-band );
+	border: 0;
+	border-radius: 999px;
+	color: var( --wpcpm-f-ink-2 );
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0;
+	padding: 0 8px;
+}
+
+.wpcpm-frame .wpcpm-agenda .wpcpm-calls__empty {
+	color: var( --wpcpm-f-ink-2 );
+	margin: 0;
+	opacity: 1;
+}
+
+.wpcpm-frame .wpcpm-agenda__list {
+	display: grid;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-agenda__row {
+	border-top: 1px solid var( --wpcpm-f-line );
+	display: grid;
+	gap: 14px;
+	grid-template-columns: 52px minmax( 0, 1fr );
+	padding: 12px 0;
+}
+
+.wpcpm-frame .wpcpm-agenda__row:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.wpcpm-frame .wpcpm-agenda__row > .wpcpm-date-tile {
+	align-self: start;
+}
+
+.wpcpm-frame .wpcpm-agenda__text {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* A call's own lines (its title, its facts, its note) keep no margin; the paragraphs in a session's folds are the
+   parts' (a field's hint, a button's consequence, an intro) and keep theirs (Gate B, 18 Dec). */
+.wpcpm-frame .wpcpm-agenda__text > p {
+	margin: 0;
+}
+
+.wpcpm-frame .wpcpm-agenda__title {
+	color: var( --wpcpm-f-ink );
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 1.5;
+}
+
+.wpcpm-frame .wpcpm-agenda__when,
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-call__their-zone,
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-call__topic,
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-sessions__attendees {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	line-height: 1.5;
+	opacity: 1;
+}
+
+.wpcpm-frame .wpcpm-agenda__when {
+	column-gap: 12px;
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-sessions__state {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	margin: 0;
+	opacity: 1;
+}
+
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-call__cancel,
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-sessions__note,
+.wpcpm-frame .wpcpm-agenda__text .wpcpm-sessions__edit {
+	margin-top: 8px;
+}
+
+.wpcpm-frame .wpcpm-hourscard__line,
+.wpcpm-frame .wpcpm-hourscard__sentence {
+	margin: 0;
+}
+
+.wpcpm-frame .wpcpm-hourscard__line {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+}
+
+.wpcpm-frame .wpcpm-hourscard__sentence {
+	color: var( --wpcpm-f-ink );
+	font-size: 15px;
+	margin-top: 16px;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame .wpcpm-hourscard + .wpcpm-availability {
+	margin-top: 16px;
+}
+
+/* The planner is the one secondary button, and its form opens in place under it. */
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions--planner {
+	border: 0;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__new {
+	margin: 0;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__new-toggle {
+	align-items: center;
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-brand );
+	border-radius: 2px;
+	color: var( --wpcpm-f-brand );
+	cursor: pointer;
+	display: inline-flex;
+	font: 600 14px/20px var( --wpcpm-f-sans );
+	list-style: none;
+	padding: 9px 16px;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__new-toggle::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__new-toggle:hover,
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__new[open] > .wpcpm-sessions__new-toggle {
+	background: var( --wpcpm-f-brand-tint );
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions__form {
+	margin-top: 16px;
+}
+
+.wpcpm-frame .wpcpm-calls--frame .wpcpm-sessions--planner .wpcpm-calls__intro {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	margin: 12px 0 0;
+	opacity: 1;
+}
+
+@container wpcpm-main ( max-width: 560px ) {
+	.wpcpm-frame .wpcpm-agenda,
+	.wpcpm-frame .wpcpm-hourscard {
+		padding: 16px;
+	}
+
+	.wpcpm-frame .wpcpm-agenda__row {
+		gap: 12px;
+		grid-template-columns: 48px minmax( 0, 1fr );
+	}
+
+	.wpcpm-frame .wpcpm-agenda__row > .wpcpm-date-tile {
+		width: 48px;
+	}
+}
+
+/* A status tag is 22px and an inner head's line 20px: the end group gives 1px back above and below, so a head with a
+   tag is 44px like one without, the tag 11px from the head's edges (Gate B, 17 Dec retake: the Report form's sections
+   were 46px). In the stacked form the group draws no box and the tag is a line of its own. The two Report Cards only:
+   every other surface looks as before (their design 2.11). */
+.wpcpm-frame--mentor .wpcpm-ui-fold--inner > .wpcpm-ui-fold__head > .wpcpm-ui-fold__end,
+.wpcpm-frame--student .wpcpm-ui-fold--inner > .wpcpm-ui-fold__head > .wpcpm-ui-fold__end {
+	margin-block: -1px;
+}
+
+/* In Tools a row's action holds the claim form; its old margin (dashboard.css: 0.25em above) made the row's action
+   line 43.5px and stretched More information beside it. In a row's action the form keeps no margin of its own, so both
+   buttons are the parts' 40px (Gate B, 18 Dec). */
+.wpcpm-frame--mentor .wpcpm-ui-list__act > .wpcpm-tools__form,
+.wpcpm-frame--student .wpcpm-ui-list__act > .wpcpm-tools__form {
+	margin: 0;
+}
+
+/* Waiting for you heads its quiet line 8px over it, as an in-card heading heads its block (design 2.11): the theme
+   prints administrator.css on every frame page, whose 12px above the quiet line goes here (Gate B, 18 Dec). */
+.wpcpm-frame--mentor .wpcpm-report-card__waiting > .wpcpm-ui-h + .wpcpm-overview__quiet,
+.wpcpm-frame--student .wpcpm-report-card__waiting > .wpcpm-ui-h + .wpcpm-overview__quiet {
+	margin-block-start: 0;
+}
+
+/* ---------- Printing the two Report Cards ----------
+   The page of a mentor or a student prints as the card alone: no bar, no menu, and the main area the page's
+   whole width. Every other frame prints as it did. */
+
+/* The two Report Cards' print rules. The menu's selectors are as strong as the phone rules that open it
+ * (.wpcpm-frame.is-open), and come later, so a narrow page prints no menu and no shade. */
+@media print {
+	.wpcpm-frame--mentor .wpcpm-frame__bar,
+	.wpcpm-frame--student .wpcpm-frame__bar,
+	.wpcpm-frame--mentor.wpcpm-frame .wpcpm-frame__menu,
+	.wpcpm-frame--student.wpcpm-frame .wpcpm-frame__menu,
+	.wpcpm-frame--mentor.is-open::after,
+	.wpcpm-frame--student.is-open::after {
+		display: none;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-frame__body,
+	.wpcpm-frame--student .wpcpm-frame__body {
+		display: block;
+	}
+
+	.wpcpm-frame--mentor .wpcpm-frame__main,
+	.wpcpm-frame--student .wpcpm-frame__main {
+		margin: 0;
+		max-width: none;
+		padding: 0;
+		width: 100%;
 	}
 }

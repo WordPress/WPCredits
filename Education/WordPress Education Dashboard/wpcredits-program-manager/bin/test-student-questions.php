@@ -210,6 +210,11 @@ class WPCPM_Flash {
 class WPCPM_Mentors_Dashboard {
 	public static function get_mentees( $mentor_id ) { return $GLOBALS['mentees'][ (int) $mentor_id ] ?? array(); }
 	public static function page_url() { return 'https://example.test/mentor-report-card/'; }
+	public static function view_card_url( string $card, int $mentor_id = 0, string $item = '', array $args = array() ): string {
+		$query = array_merge( array( 'wpcpm_view' => 'students' ), $args );
+		if ( $mentor_id > 0 ) { $query['wpcpm_mentor'] = $mentor_id; }
+		return add_query_arg( $query, self::page_url() ) . '#' . $item;
+	}
 }
 /** The dashboards the mail registry's examples link, and the sentence-case words it reads. */
 class WPCPM_Students_Dashboard {
@@ -394,7 +399,7 @@ ck( 'the subject is the spec\'s, no site name before it', $mail['subject'] ?? nu
 $want_body = "Hi Mentor,\n\nStudent A asked Need help? a question it could not fully answer:\n\nHow do I start\nthe final project?\n\nI read the guide twice.\n\nNeed help? showed them:\n"
 	. "https://example.test/guides/first/\nhttps://example.test/guides/second/\nhttps://make.wordpress.org/community/handbook/education/credits/third/\nhttps://example.test/guides/fourth/\nhttps://example.test/guides/fifth/\n\n"
 	. "Reply to this email to answer. Your reply goes to Student A.\n\n"
-	. "The question is also on your Mentor Report Card: https://example.test/mentor-report-card/?wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010";
+	. "The question is also on your Mentor Report Card: https://example.test/mentor-report-card/?wpcpm_view=students&wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010";
 ck( 'the body is the spec\'s words, filled: the mentor\'s first name, the student\'s display name as the fallback, the question, the line, the links, the card', substr( (string) ( $mail['body'] ?? '' ), 0, strlen( $want_body ) ), $want_body );
 $GLOBALS['mail_dump'] = $mail['body'] ?? '';
 
@@ -404,7 +409,7 @@ $GLOBALS['mail'] = array();
 $bare = WPCPM_Student_Questions::send( 10, 'Where is the checklist?' );
 $mail = $GLOBALS['mail'][0] ?? array();
 $want_bare = "Hi Mentor,\n\nStudent A asked Need help? a question it could not fully answer:\n\nWhere is the checklist?\n\nReply to this email to answer. Your reply goes to Student A.\n\n"
-	. "The question is also on your Mentor Report Card: https://example.test/mentor-report-card/?wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010";
+	. "The question is also on your Mentor Report Card: https://example.test/mentor-report-card/?wpcpm_view=students&wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010";
 ck( 'with no line and no links, their lines and "Need help? showed them:" are gone', substr( (string) ( $mail['body'] ?? '' ), 0, strlen( $want_bare ) ), $want_bare );
 ck( 'and the record holds an empty line and no links', array( get_post_meta( $bare['question_id'], '_wpcpm_question_note', true ), get_post_meta( $bare['question_id'], '_wpcpm_question_links', true ) ), array( '', array() ) );
 
@@ -573,7 +578,7 @@ ck( 'the nonce checked is the one of this question', $GLOBALS['nonce_for'], 'wpc
 ck( 'the student\'s mentor marks it: answered, by them, now',
 	array( $state( $q_wait ), abs( (int) get_post_meta( $q_wait, '_wpcpm_question_answered_at', true ) - time() ) < 5 ), array( array( 'answered', 30 ), true ) );
 ck( 'and goes back to the card with the student reopened, to its anchor, with a short flash',
-	array( $res, $GLOBALS['flash'] ), array( 'redirect https://example.test/mentor-report-card/?wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010', array( 'question' => 'answered' ) ) );
+	array( $res, $GLOBALS['flash'] ), array( 'redirect https://example.test/mentor-report-card/?wpcpm_view=students&wpcpm_student=recSTU00000000010#wpcpm-student-recSTU00000000010', array( 'question' => 'answered' ) ) );
 ck( 'the waiting count drops', WPCPM_Student_Questions::waiting_count( 'recSTU00000000010' ), 1 );
 
 $at = get_post_meta( $q_wait, '_wpcpm_question_answered_at', true );
@@ -583,7 +588,7 @@ ck( 'a question already answered is left as it is, and the redirect still happen
 
 $adm = $press( 50, $q_wait2, true, array( 'mentor' => '30' ) );
 ck( 'an Administrator marks one, and returns to the mentor they were inspecting', array( $state( $q_wait2 ), $adm ),
-	array( array( 'answered', 50 ), 'redirect https://example.test/mentor-report-card/?wpcpm_student=recSTU00000000010&wpcpm_mentor=30#wpcpm-student-recSTU00000000010' ) );
+	array( array( 'answered', 50 ), 'redirect https://example.test/mentor-report-card/?wpcpm_view=students&wpcpm_student=recSTU00000000010&wpcpm_mentor=30#wpcpm-student-recSTU00000000010' ) );
 ck( 'with none waiting, the tag count is 0', WPCPM_Student_Questions::waiting_count( 'recSTU00000000010' ), 0 );
 
 $GLOBALS['me'] = 30;

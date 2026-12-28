@@ -525,9 +525,6 @@
 		"includes/modules/class-wpcpm-mentor-application-queue.php": [
 			"A mentor on this site already: nothing was sent, and nothing was written to Airtable."
 		],
-		"includes/modules/class-wpcpm-mentors-dashboard.php": [
-			"Airtable · %1$s → %2$s"
-		],
 		"includes/modules/class-wpcpm-people-fill.php": [
 			"Filled from Airtable.",
 			"No state holds this row's status, so the row was not placed. Give it one of the program's statuses in Airtable.",

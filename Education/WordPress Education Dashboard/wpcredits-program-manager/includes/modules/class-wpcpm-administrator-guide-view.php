@@ -109,12 +109,24 @@ class WPCPM_Administrator_Guide_View {
 				'reader'    => 'institution',
 				'title'     => __( 'Institution guide', 'wpcredits-program-manager' ),
 			),
+			( defined( 'WPCPM_Handbook_Assistant::MENTOR_GUIDE_PATH' ) ? WPCPM_Handbook_Assistant::MENTOR_GUIDE_PATH : 'mentor-guide' ) => array(
+				'frame'     => 'mentor-guide',
+				'dashboard' => 'WPCPM_Mentors_Dashboard',
+				'reader'    => 'mentor',
+				'title'     => __( 'Mentor guide', 'wpcredits-program-manager' ),
+			),
+			( defined( 'WPCPM_Handbook_Assistant::STUDENT_GUIDE_PATH' ) ? WPCPM_Handbook_Assistant::STUDENT_GUIDE_PATH : 'student-guide' ) => array(
+				'frame'     => 'student-guide',
+				'dashboard' => 'WPCPM_Students_Dashboard',
+				'reader'    => 'student',
+				'title'     => __( 'Student guide', 'wpcredits-program-manager' ),
+			),
 		);
 	}
 
 	/**
 	 * The surface of the shared parts a guide names while it draws: its dashboard's. Only `administrator`, `sponsor`
-	 * or `institution`, and `administrator` for a dashboard it does not know.
+	 * or `institution`, `report-cards` for either Report Card, and `administrator` for a dashboard it does not know.
 	 *
 	 * @param string $dashboard A guide's `dashboard`, as `guides()` lists it.
 	 * @return string
@@ -123,6 +135,8 @@ class WPCPM_Administrator_Guide_View {
 		$surfaces = array(
 			'WPCPM_Sponsors_Dashboard'     => 'sponsor',
 			'WPCPM_Institutions_Dashboard' => 'institution',
+			'WPCPM_Mentors_Dashboard'      => 'report-cards',
+			'WPCPM_Students_Dashboard'     => 'report-cards',
 		);
 
 		return isset( $surfaces[ $dashboard ] ) ? $surfaces[ $dashboard ] : 'administrator';
@@ -197,6 +211,14 @@ class WPCPM_Administrator_Guide_View {
 
 		if ( 'sponsor' === $reader ) {
 			return class_exists( 'WPCPM_Sponsor_Members' ) && WPCPM_Sponsor_Members::is_member();
+		}
+
+		if ( 'mentor' === $reader ) {
+			return class_exists( 'WPCPM_Mentors_Dashboard' ) && WPCPM_Mentors_Dashboard::mentor_gate( 'M10' );
+		}
+
+		if ( 'student' === $reader ) {
+			return class_exists( 'WPCPM_Students_Dashboard' ) && WPCPM_Students_Dashboard::card_gate( 'S11' );
 		}
 
 		// A school's representative or tutor: both are members of the school while their stamp is active.

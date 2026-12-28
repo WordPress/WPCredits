@@ -4,7 +4,7 @@
  *
  *   php bin/test-track-builder.php
  *
- * which runs this file the way bin/test-student-modules.php runs bin/js/modules-arrange.js:
+ * which runs this file the way bin/test-dashboard-switcher.php runs bin/js/switcher-filter.js:
  *
  *   node bin/js/track-editor-move.js <path to track-editor.js>
  *

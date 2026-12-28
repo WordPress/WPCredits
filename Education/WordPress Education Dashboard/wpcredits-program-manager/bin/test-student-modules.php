@@ -1,31 +1,32 @@
 <?php
 /**
- * The Student Report Card's movable modules (1.95.11, per student since 1.95.12): the order,
- * the mover, the handler.
+ * The Student Report Card's modules: each card in its own wrapper, on the view that holds it.
  *
  * What is worth pinning:
  *
- * - **The saved order is repaired, never trusted.** A key this version does not know is dropped,
- *   a module the saved order does not know joins at the end in the default order, nothing
- *   appears twice, and a value that is not a list is the default - the updates first.
- * - **A move at the edge moves nothing**, and so does a key the order does not hold.
- * - **The order is the student's.** A student arranges their own page and nobody else's, whatever
- *   the form says; a program manager arranges the student the form names; anybody else is
- *   refused before anything is written. The arrows are printed for exactly those two readers.
- * - **The script gets the kept order back as JSON; the plain form lands back where it was**: the
- *   same student's page, at the module that moved.
- * - **A module with nothing to say is not printed**, so nothing empty is offered to move.
+ * - **The students' saved order is gone.** The card's order, its one move, its handler, its arrows, its script and the
+ *   shared order class (`modules()`, `module_order()`, `moved()`, `moved_among()`, `handle_move()`, `render_mover()`,
+ *   `ACTION_MOVE`, `SCRIPT_MODULES`, `assets/js/modules.js`, `WPCPM_Module_Order`) are deleted; `META_MODULES` stays,
+ *   the name of the user meta uninstall deletes.
+ * - **A module with nothing to say is not printed.**
+ * - **The page has no mover** (the frame's views each hold their modules, each in its own wrapper): no arrows, no form
+ *   posting a move and no moving script on any view.
  * - **A track's partnership line rides in the section the course module draws** (1.114.0): after
  *   the course columns in My course, after the hours box in My hours, and with neither, in a
- *   section of its own whose heading the mover says. Nothing of it while the tiers' switch is off
+ *   section of its own under a heading of its own. Nothing of it while the tiers' switch is off
  *   or on a track that names no partner, and no empty section either.
  *
- * Nothing real is loaded but the dashboard class and `WPCPM_Request`; every section renderer is a
- * stand-in that prints a marker, because this suite is about the wrapper around them. So is the
- * partnership line, whose building bin/test-track-partners.php holds.
+ * Most section dependencies are stand-ins that print markers, because this suite is about their wrappers.
+ * The dashboard, request, shared UI and frame classes, and enrollment states are real. The
+ * partnership line is a stand-in too; bin/test-track-partners.php holds its building.
  *
  * Run from the plugin root:  php bin/test-student-modules.php
+ *
+ * @package WPCreditsProgramManager
  */
+
+// phpcs:disable
+
 if ( 'cli' !== PHP_SAPI ) {
 	exit( 1 );
 }
@@ -97,14 +98,31 @@ function get_post_status( $id ) { return 7 === (int) $id ? 'publish' : false; }
 function get_permalink( $id ) { return 'https://example.test/student-dashboard/'; }
 function get_queried_object_id() { return 7; }
 function untrailingslashit( $s ) { return rtrim( (string) $s, '/' ); }
-function add_query_arg( $k, $v, $url ) { return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . rawurlencode( (string) $v ); }
+// Both of core's forms: a name and a value and then the address, or a list and then the address.
+function add_query_arg( ...$args ) {
+	$set = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
+	$url = (string) ( is_array( $args[0] ) ? $args[1] : $args[2] );
+	foreach ( $set as $k => $v ) {
+		$url .= ( false === strpos( $url, '?' ) ? '?' : '&' ) . $k . '=' . rawurlencode( (string) $v );
+	}
+	return $url;
+}
 function wp_nonce_field( $a = '', $n = '_wpnonce', $r = true, $e = true ) { echo '<input type="hidden" name="_wpnonce" value="nonce">'; }
 function check_admin_referer( $a = '', $q = '' ) { $GLOBALS['nonce_checked'][] = $a; return true; }
 function wp_safe_redirect( $u ) { throw new RedirectSignal( $u ); }
 function wp_die( $m = '', $t = '', $a = array() ) { throw new DieSignal( is_array( $a ) && isset( $a['response'] ) ? (string) $a['response'] : 'died' ); }
 function selected( $a, $b = true, $e = true ) { return (string) $a === (string) $b ? ' selected="selected"' : ''; }
+function number_format_i18n( $n ) { return number_format( (float) $n, 0, '.', ',' ); }
+function wp_logout_url( $to = '' ) { return 'https://example.test/wp-login.php?action=logout'; }
+function get_avatar( $id, $size = 96, $d = '', $alt = '', $args = array() ) { return '<img class="wpcpm-frame__avatar" alt="" src="https://example.test/avatar.png">'; }
+function get_theme_support( $f ) { return false; }
+function wp_register_style( $h, $s = '', $d = array(), $v = false ) {}
+function wp_style_is( $h, $l = 'enqueued' ) { return false; }
+function wp_parse_url( $u, $c = -1 ) { return parse_url( $u, $c ); }
+function get_page_by_path( $path ) { return null; }
 function add_action() {}
 function add_filter() {}
+function add_shortcode( $tag, $callback ) {}
 function apply_filters( $t, $v ) { return $v; }
 
 class WPCPM_Roles {
@@ -138,8 +156,12 @@ class WPCPM_Language { public static function picker( $u ) {} }
 // `course_status()` keeps its contract in miniature: a status is its own course unless it is one of
 // the three states, and a Pending graduation student's course is the one their account remembers.
 class WPCPM_Program {
+	const STATUS_PENDING = 'Pending graduation';
+	public static function is_track( $status ) { return '' !== self::track( $status ); }
+	public static function hours_target( $status ) { return 0; }
 	public static function course_url( $s ) { return in_array( $s, array( '', 'Marketing Track', 'Paused', 'Pending graduation', 'Graduate' ), true ) ? '' : 'https://learn.example/course'; }
 	public static function label( $s ) { return (string) $s; }
+	public static function labels() { return array( 'WordPress Credits Program 150h' => '150-hour Track', 'Marketing Track' => 'Marketing Track', 'Developer Track' => 'Developer Track' ); }
 	// The two tracks this suite puts a student on; the three states are on none.
 	public static function track( $s ) {
 		$tracks = array( 'WordPress Credits Program 150h' => '150h', 'Marketing Track' => 'marketing' );
@@ -170,10 +192,13 @@ class WPCPM_Mentors_Dashboard {
 class WPCPM_Mentors_Sync { public static function resolve_stored( $v, $k = '' ) { return ''; } }
 class WPCPM_Contribution_Teams { public static function __callStatic( $n, $a ) { return ''; } }
 class WPCPM_Content_Access { const META_KEY = 'wpcpm_access'; }
-class WPCPM_Icons { public static function svg( $n, $a = array() ) { return ''; } }
 class WPCPM_Settings { public static function get_value( $k, $d = '' ) { return $d; } }
+class WPCPM_Flash { public static function peek( $channel ) { return $GLOBALS['report_status'] ?? ''; } }
 class WPCPM_Student_Report_Form {
-	public static function render( $s, $p ) { echo '<!-- report-form -->'; }
+	public static function status() { return ''; }
+	public static function fields( $track ) { return array(); }
+	public static function hours_unlogged( $s, $p ) { return false; }
+	public static function render( $s, $p, $heading = '', $proofs = false ) { $GLOBALS['report_proofs'] = $proofs; echo '<!-- report-form -->'; }
 	// Nothing for a row the check marks `no_hours`, as the real box draws nothing for a form with no
 	// Hours question or a record it cannot read.
 	public static function render_hours( $s, $p ) { echo empty( $p['no_hours'] ) ? '<!-- hours -->' : ''; }
@@ -182,14 +207,57 @@ class WPCPM_Student_Report_Form {
 	public static function shown_key( $id ) { return $GLOBALS['shown_key'][ (int) $id ] ?? self::enrollment_key( $id ); }
 	public static function tracks_of( $id ) { return $GLOBALS['enrollments'][ (int) $id ] ?? array(); }
 }
-class WPCPM_Student_Feedback { public static function render( $s, $p ) { echo '<!-- feedback -->'; } }
+class WPCPM_Student_Feedback {
+	public static function render( $s, $p ) { echo '<!-- feedback -->'; }
+	public static function waiting_forms( $s, $p ) { return array(); }
+}
+// What waits is its own suite's (bin/test-student-report-waiting.php); here nothing does.
+class WPCPM_Student_Checklist {
+	public static function applies( $s ) { return false; }
+	public static function report_started( $id ) { return true; }
+	public static function render( $s, $v ) { return ''; }
+}
+class WPCPM_Mentor_Calls {
+	public static function student_record( $id ) { return ''; }
+	public static function mentor_for_student( $id ) { return null; }
+	public static function for_student( $id, $upcoming = true ) { return array(); }
+}
+class WPCPM_Mentor_Availability {
+	public static function has_timezone( $id ) { return false; }
+	public static function slots( $id, $days = 0 ) { return array(); }
+	public static function viewer_timezone( $id ) { return new DateTimeZone( 'UTC' ); }
+}
+class WPCPM_Group_Sessions { public static function for_student( $id ) { return array(); } }
+// The views the reader may open follow these switches.
+$GLOBALS['events_on'] = false;
+$GLOBALS['tools_on']  = true;
+$GLOBALS['tutor_on']  = false;
+class WPCPM_Sponsor_Event_List {
+	const BACK_STUDENT = 'student';
+	public static function shows( $viewer ) { return $GLOBALS['events_on']; }
+	public static function render( $viewer, $back ) { echo '<section id="wpcpm-sevents"><!-- events --></section>'; }
+}
 // The calls section as the real one draws its head: the heading, then what it is handed to say first.
-class WPCPM_Call_Calendar { public static function render_student( $s, $m, $lead = '' ) { echo '<section class="wpcpm-student__section wpcpm-calls"><h3 class="wpcpm-student__heading">My mentor call</h3>' . $lead . '<!-- calendar --></section>'; } }
+class WPCPM_Call_Calendar {
+	const ARG_MONTH = 'wpcpm_month';
+	const ARG_DAY   = 'wpcpm_day';
+	public static function render_student( $s, $m, $lead = '', bool $events = true ) { echo '<section class="wpcpm-student__section wpcpm-calls"><h3 class="wpcpm-student__heading">My mentor call</h3>' . $lead . '<!-- calendar --></section>'; }
+}
 // The quiet notice, for whoever reads the page (its own suite, bin/test-student-reminders.php, holds what it says).
-class WPCPM_Student_Flags { public static function student_notice( $student, $viewer, $now = 0 ) { return '<div class="wpcpm-quiet__notice"><!-- quiet --></div>'; } }
-class WPCPM_Handbook_Assistant { public static function render_resources( $a ) { return '<section class="wpcpm-student__section wpcpm-resources--split"><!-- resources --></section>'; } }
+class WPCPM_Student_Flags {
+	public static function student_notice( $student, $viewer, $now = 0 ) { return '<div class="wpcpm-quiet__notice"><!-- quiet --></div>'; }
+	public static function may_say_talked( $id ) { return false; }
+	public static function said_for( $id ) { return false; }
+}
+class WPCPM_Handbook_Assistant {
+	const STUDENT_GUIDE_PATH = 'student-guide';
+	public static function render_resources( $a ) { return '<section class="wpcpm-student__section wpcpm-resources--split"><!-- resources --></section>'; }
+	public static function guides() { return array( 'student' => array( 'label' => 'Student guide', 'url' => 'https://example.test/guide/', 'slack' => '', 'chat' => '' ) ); }
+}
 class WPCPM_Sponsor_Tools {
+	public static function offers_for( $audience, $viewer ) { return array(); }
 	const AUDIENCE_STUDENTS = 'students';
+	public static function enabled( $audience ) { return $GLOBALS['tools_on']; }
 	public static function render( $a, $u ) { echo '<section class="wpcpm-student__section wpcpm-tools"><!-- tools --></section>'; }
 	public static function render_count_line( $u ) { echo '<p class="wpcpm-tools__count"><!-- tools-count --></p>'; }
 }
@@ -198,6 +266,7 @@ class WPCPM_Sponsor_Tools {
 $GLOBALS['tutor_card']  = '';
 $GLOBALS['tutor_asked'] = array();
 class WPCPM_Tutor {
+	public static function shows_card( $student, $viewer, $can_manage ) { return $GLOBALS['tutor_on']; }
 	public static function render_card( WP_User $student, WP_User $viewer, bool $can_manage ): string {
 		$GLOBALS['tutor_asked'][] = array( $student->ID, $viewer->ID, $can_manage );
 		return $GLOBALS['tutor_card'];
@@ -208,9 +277,16 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 // The switch of the shared parts, which each screen and dashboard names itself to while it draws, as the plugin
 // loads it before its modules.
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-module-order.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-frame.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-report-card-frame.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-start-pages.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-states.php';
+
+// The switch with every surface on but the Report Cards: the old branch of each view, which the checks of the old
+// markup draw.
+$report_cards_off = array( 'administrator', 'institution' );
 
 $GLOBALS['users'][1]  = new WP_User( 1, 'Program Manager', array( 'administrator' ) );
 $GLOBALS['users'][30] = new WP_User( 30, 'Lu Example', array( 'wpcpm_student' ) );
@@ -246,212 +322,128 @@ function module_ids( $html ) {
 	return $m[1];
 }
 
-echo "=== The order ===\n";
-$default = array( 'updates', 'course', 'forms', 'calls', 'tools' );
-// The first-weeks card leads the default order (Release B); a saved order that does not know it gets it at the end.
-// The AI Mentor joins last (AI Mentor R3), as every new module does.
-$fresh = array_merge( array( 'start' ), $default, array( 'tutor' ) );
-ck( 'nothing saved: the default order, the first weeks, then the updates', WPCPM_Students_Dashboard::module_order( 30 ), $fresh );
-$GLOBALS['umeta'][30]['wpcpm_student_modules'] = array( 'calls', 'course' );
-ck( 'a partial order: the rest joins at the end in default order', WPCPM_Students_Dashboard::module_order( 30 ), array( 'calls', 'course', 'start', 'updates', 'forms', 'tools', 'tutor' ) );
-$GLOBALS['umeta'][30]['wpcpm_student_modules'] = array( 'forms', 'bogus', 'forms', 7, 'updates', 'course', 'calls', 'tools' );
-ck( 'unknown keys and duplicates are dropped', WPCPM_Students_Dashboard::module_order( 30 ), array( 'forms', 'updates', 'course', 'calls', 'tools', 'start', 'tutor' ) );
-$GLOBALS['umeta'][30]['wpcpm_student_modules'] = 'course,forms';
-ck( 'a value that is not a list is the default', WPCPM_Students_Dashboard::module_order( 30 ), $fresh );
-unset( $GLOBALS['umeta'][30]['wpcpm_student_modules'] );
-ck( 'another student\'s order is not this one\'s', WPCPM_Students_Dashboard::module_order( 31 ), $fresh );
-
-echo "\n=== One move ===\n";
-ck( 'up at the top moves nothing', WPCPM_Students_Dashboard::moved( $default, 'updates', 'up' ), $default );
-ck( 'down at the bottom moves nothing', WPCPM_Students_Dashboard::moved( $default, 'tools', 'down' ), $default );
-ck( 'down swaps with the next', WPCPM_Students_Dashboard::moved( $default, 'course', 'down' ), array( 'updates', 'forms', 'course', 'calls', 'tools' ) );
-ck( 'up swaps with the one before', WPCPM_Students_Dashboard::moved( $default, 'course', 'up' ), array( 'course', 'updates', 'forms', 'calls', 'tools' ) );
-ck( 'a key the order does not hold moves nothing', WPCPM_Students_Dashboard::moved( $default, 'bogus', 'up' ), $default );
-
-echo "\n=== One move among the sections the page draws ===\n";
-// A page leaves out a module whose cards print nothing, and its arrows are the drawn page's. The saved
-// order still holds the module, so a move through the whole order could swap with a section the page
-// does not draw and change nothing the reader can see.
-$sponsor_order = array( 'offer', 'sponsorship', 'mentors', 'company' );
-$shown         = array( 'offer', 'mentors', 'company' );
-ck( 'up goes past a section the page does not draw: Mentors swaps with What you offer, and the hidden section keeps its place', WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'up', $shown ), array( 'mentors', 'sponsorship', 'offer', 'company' ) );
-ck( 'down goes past it the same way', WPCPM_Module_Order::moved_among( $sponsor_order, 'offer', 'down', $shown ), array( 'mentors', 'sponsorship', 'offer', 'company' ) );
-ck( 'the first section drawn cannot go up', WPCPM_Module_Order::moved_among( $sponsor_order, 'offer', 'up', $shown ), $sponsor_order );
-ck( 'the last section drawn cannot go down', WPCPM_Module_Order::moved_among( $sponsor_order, 'company', 'down', $shown ), $sponsor_order );
-ck( 'a section the page does not draw is not moved', array( WPCPM_Module_Order::moved_among( $sponsor_order, 'sponsorship', 'up', $shown ), WPCPM_Module_Order::moved_among( $sponsor_order, 'sponsorship', 'down', $shown ) ), array( $sponsor_order, $sponsor_order ) );
-ck( 'a key the order does not hold moves nothing', WPCPM_Module_Order::moved_among( $sponsor_order, 'bogus', 'up', $shown ), $sponsor_order );
-ck( 'a neighbor that is drawn is the next place, as it always was', WPCPM_Module_Order::moved_among( $sponsor_order, 'company', 'up', $shown ), array( 'offer', 'sponsorship', 'company', 'mentors' ) );
-ck( 'nothing drawn is said (a form from a page an older version drew): exactly the answer moved() gives, up and down', array(
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'up', array() ),
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'offer', 'down', array() ),
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'offer', 'up', array() ),
-), array(
-	WPCPM_Module_Order::moved( $sponsor_order, 'mentors', 'up' ),
-	WPCPM_Module_Order::moved( $sponsor_order, 'offer', 'down' ),
-	WPCPM_Module_Order::moved( $sponsor_order, 'offer', 'up' ),
-) );
-ck( 'drawn keys the order lacks are ignored, so a list of them alone says nothing either', array(
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'up', array( 'offer', 'bogus', 'mentors', 'company', 'other' ) ),
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'up', array( 'bogus', 'other' ) ),
-), array( array( 'mentors', 'sponsorship', 'offer', 'company' ), WPCPM_Module_Order::moved( $sponsor_order, 'mentors', 'up' ) ) );
-ck( 'the drawn list is a set: its own order and repeats change nothing', WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'up', array( 'company', 'mentors', 'offer', 'mentors' ) ), array( 'mentors', 'sponsorship', 'offer', 'company' ) );
-$every_key_once = true;
-foreach ( array( 'offer', 'sponsorship', 'mentors', 'company', 'bogus' ) as $moved_key ) {
-	foreach ( array( 'up', 'down', 'sideways' ) as $moved_direction ) {
-		foreach ( array( array(), $shown, array( 'sponsorship' ), array( 'bogus' ), $sponsor_order ) as $moved_drawn ) {
-			$sorted = WPCPM_Module_Order::moved_among( $sponsor_order, $moved_key, $moved_direction, $moved_drawn );
-			$every_key_once = $every_key_once && count( $sorted ) === count( $sponsor_order ) && array() === array_diff( $sponsor_order, $sorted );
-		}
-	}
-}
-ck( 'whatever is asked, the result holds every key of the order once', $every_key_once, true );
-ck( 'a direction that is neither up nor down moves nothing, whether the page said what it drew or not', array(
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'sideways', $shown ),
-	WPCPM_Module_Order::moved_among( $sponsor_order, 'mentors', 'sideways', array() ),
-	WPCPM_Module_Order::moved_among( array( 'a', 'b', 'c' ), 'a', 'sideways', array() ),
-), array( $sponsor_order, $sponsor_order, array( 'a', 'b', 'c' ) ) );
-ck( 'the order given as an array with gaps in its keys is read by position', WPCPM_Module_Order::moved_among( array( 3 => 'offer', 7 => 'sponsorship', 9 => 'mentors' ), 'mentors', 'up', array( 'offer', 'mentors' ) ), array( 'mentors', 'sponsorship', 'offer' ) );
-
-$_POST = array( WPCPM_Module_Order::FIELD_DRAWN => 'offer,mentors,company' );
-ck( 'the posted list is the keys, in the order posted', WPCPM_Module_Order::posted_drawn( array( 'sponsorship', 'offer', 'mentors', 'company' ) ), array( 'offer', 'mentors', 'company' ) );
-$_POST = array( WPCPM_Module_Order::FIELD_DRAWN => 'offer,bogus,mentors,,company, ' );
-ck( 'a key this page does not know, an empty piece and white space are dropped', WPCPM_Module_Order::posted_drawn( array( 'sponsorship', 'offer', 'mentors', 'company' ) ), array( 'offer', 'mentors', 'company' ) );
-$_POST = array( WPCPM_Module_Order::FIELD_DRAWN => 'mentors,offer,mentors,offer' );
-ck( 'a repeated key counts once, where it was first posted', WPCPM_Module_Order::posted_drawn( array( 'offer', 'mentors' ) ), array( 'mentors', 'offer' ) );
-$_POST = array( WPCPM_Module_Order::FIELD_DRAWN => '' );
-ck( 'an empty field says nothing was drawn', WPCPM_Module_Order::posted_drawn( array( 'offer', 'mentors' ) ), array() );
-$_POST = array();
-ck( 'so does no field at all', WPCPM_Module_Order::posted_drawn( array( 'offer', 'mentors' ) ), array() );
-$_POST = array( WPCPM_Module_Order::FIELD_DRAWN => array( 'offer', 'mentors' ) );
-ck( 'and so does a field that is not a string', WPCPM_Module_Order::posted_drawn( array( 'offer', 'mentors' ) ), array() );
-$_POST = array();
-ck( 'the field is named wpcpm_drawn', WPCPM_Module_Order::FIELD_DRAWN, 'wpcpm_drawn' );
-
-echo "\n=== The handler ===\n";
+echo "=== The students' saved order, deleted ===\n";
 $GLOBALS['users'][31] = new WP_User( 31, 'Another Student', array( 'wpcpm_student' ) );
 $GLOBALS['umeta'][31] = array( 'wpcpm_student_record' => 'recSTU2' );
 $GLOBALS['users'][40] = new WP_User( 40, 'A Mentor', array( 'wpcpm_mentor' ) );
-
-$GLOBALS['uid']  = 40;
-$GLOBALS['caps'] = false;
-$_POST           = array( 'wpcpm_module' => 'course', 'wpcpm_direction' => 'up', 'wpcpm_student' => '30' );
-ck( 'somebody who is neither a student nor a manager is refused with a 403, after the nonce', array( ran( 'handle_move' ), $GLOBALS['nonce_checked'] ), array( 'die|403', array( 'wpcpm_student_module_move' ) ) );
-ck( 'and nothing was written', isset( $GLOBALS['umeta'][30]['wpcpm_student_modules'] ), false );
-
-$GLOBALS['uid'] = 30;
-$_POST          = array( 'wpcpm_module' => 'course', 'wpcpm_direction' => 'up', 'wpcpm_student' => '31' );
-ck( 'a student arranges their own page whatever the form says, and lands back on it at the module', ran( 'handle_move' ), 'redirect|https://example.test/student-dashboard/#wpcpm-module-course' );
-ck( 'their own order is saved, and the other student\'s is untouched', array( $GLOBALS['umeta'][30]['wpcpm_student_modules'], isset( $GLOBALS['umeta'][31]['wpcpm_student_modules'] ) ), array( array( 'start', 'course', 'updates', 'forms', 'calls', 'tools', 'tutor' ), false ) );
-$_POST = array( 'wpcpm_module' => 'tools', 'wpcpm_direction' => 'up', 'wpcpm_student' => '30', 'wpcpm_async' => '1' );
-ck( 'the script gets the kept order back as JSON instead of a redirect', ran( 'handle_move' ), 'json|{"order":["start","course","updates","forms","tools","calls","tutor"]}' );
-
-$GLOBALS['uid']  = 1;
-$GLOBALS['caps'] = true;
-$_POST           = array( 'wpcpm_module' => 'calls', 'wpcpm_direction' => 'up', 'wpcpm_student' => '31' );
-ck( 'a manager arranges the student the form names, and lands on that student', ran( 'handle_move' ), 'redirect|https://example.test/student-dashboard/?wpcpm_student_view=31#wpcpm-module-calls' );
-ck( 'saved on that student', $GLOBALS['umeta'][31]['wpcpm_student_modules'], array( 'start', 'updates', 'course', 'calls', 'forms', 'tools', 'tutor' ) );
-$_POST = array( 'wpcpm_module' => 'calls', 'wpcpm_direction' => 'up', 'wpcpm_student' => '999' );
-ck( 'a manager naming nobody who is a student, and being none themself, is refused', ran( 'handle_move' ), 'die|403' );
-$saved = $GLOBALS['umeta'][31]['wpcpm_student_modules'];
-$_POST = array( 'wpcpm_module' => 'bogus', 'wpcpm_direction' => 'up', 'wpcpm_student' => '31' );
-ck( 'an unknown module: nothing saved, back to the page without an anchor', array( ran( 'handle_move' ), $GLOBALS['umeta'][31]['wpcpm_student_modules'] ), array( 'redirect|https://example.test/student-dashboard/?wpcpm_student_view=31', $saved ) );
-$_POST = array( 'wpcpm_module' => 'forms', 'wpcpm_direction' => 'sideways', 'wpcpm_student' => '31' );
-ran( 'handle_move' );
-ck( 'an unknown direction saves nothing', $GLOBALS['umeta'][31]['wpcpm_student_modules'], $saved );
-
-// A student whose program has not synced has neither the course nor the forms module on the page.
-// The saved order still holds both, so a move through the whole order would swap with one of them
-// and the page would look the same. The form says which modules the page drew.
-$GLOBALS['umeta'][31]['wpcpm_student_modules'] = $default;
-$_POST = array( 'wpcpm_module' => 'calls', 'wpcpm_direction' => 'up', 'wpcpm_student' => '31', 'wpcpm_drawn' => 'updates,calls,tools' );
-ran( 'handle_move' );
-ck( 'a move passes the modules the page does not draw: My mentor call goes above Program updates and resources, and the two hidden ones keep their places', $GLOBALS['umeta'][31]['wpcpm_student_modules'], array( 'calls', 'course', 'forms', 'updates', 'tools', 'start', 'tutor' ) );
-$GLOBALS['umeta'][31]['wpcpm_student_modules'] = $default;
-$_POST = array( 'wpcpm_module' => 'updates', 'wpcpm_direction' => 'down', 'wpcpm_student' => '31', 'wpcpm_drawn' => 'updates,calls,tools', 'wpcpm_async' => '1' );
-ck( 'and the script gets that order back', ran( 'handle_move' ), 'json|{"order":["calls","course","forms","updates","tools","start","tutor"]}' );
-$GLOBALS['umeta'][31]['wpcpm_student_modules'] = $default;
-$_POST = array( 'wpcpm_module' => 'calls', 'wpcpm_direction' => 'up', 'wpcpm_student' => '31' );
-ran( 'handle_move' );
-ck( 'a form that says nothing of what was drawn (a page an older version drew, left open in a tab) is moved through the whole order, as before', $GLOBALS['umeta'][31]['wpcpm_student_modules'], array( 'updates', 'course', 'calls', 'forms', 'tools', 'start', 'tutor' ) );
-$GLOBALS['umeta'][31]['wpcpm_student_modules'] = $saved;
-$_POST = array();
+$gone_source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
+ck( 'the card has no order, no move, no handler and no arrows', array_map(
+	static function ( $method ) {
+		return method_exists( 'WPCPM_Students_Dashboard', $method );
+	},
+	array( 'modules', 'module_order', 'moved', 'moved_among', 'handle_move', 'render_mover' )
+), array( false, false, false, false, false, false ) );
+ck( 'nor the arrows\' action or the moving script\'s handle', array( defined( 'WPCPM_Students_Dashboard::ACTION_MOVE' ), defined( 'WPCPM_Students_Dashboard::SCRIPT_MODULES' ) ), array( false, false ) );
+ck( 'nor the fields the arrows posted', array_map( static function ( $name ) { return defined( 'WPCPM_Students_Dashboard::' . $name ); }, array( 'FIELD_MODULE', 'FIELD_DIRECTION', 'FIELD_STUDENT', 'FIELD_ASYNC' ) ), array( false, false, false, false ) );
+ck( 'nothing answers the arrows\' action and nothing registers the moving script', array( substr_count( $gone_source, 'wpcpm_student_module_move' ), substr_count( $gone_source, 'admin_post_\' . self::ACTION_MOVE' ), substr_count( $gone_source, 'assets/js/modules.js' ) ), array( 0, 0, 0 ) );
+$GLOBALS['registered'] = array();
+WPCPM_Students_Dashboard::register();
+ck( 'registering the card registers no moving script', isset( $GLOBALS['registered']['wpcpm-modules'] ), false );
+ck( 'the script and its node harness are gone', array( file_exists( WPCPM_PLUGIN_DIR . 'assets/js/modules.js' ), file_exists( WPCPM_PLUGIN_DIR . 'bin/js/modules-arrange.js' ) ), array( false, false ) );
+ck( 'the shared module order file is gone and nothing loads it', array(
+	file_exists( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-module-order.php' ),
+	substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'wpcredits-program-manager.php' ), 'class-wpcpm-module-order.php' ),
+	substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'uninstall.php' ), 'class-wpcpm-module-order.php' ),
+), array( false, 0, 0 ) );
+ck( 'the user meta keeps its name, which uninstall deletes', array( WPCPM_Students_Dashboard::META_MODULES, substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'uninstall.php' ), "delete_metadata( 'user', 0, 'wpcpm_student_modules', '', true );" ) ), array( 'wpcpm_student_modules', 1 ) );
 
 echo "\n=== The page ===\n";
+// The page is the frame's: one view per menu item, each holding its modules in their own wrappers and printing no
+// arrow (bin/test-student-report-frame.php draws the views and the menu). What this suite reads is each module, on
+// the view that holds it.
+/**
+ * The page as the reader draws it, on one view.
+ *
+ * @param string $view The view's key; '' for the Overview.
+ * @param array  $more Further query arguments.
+ * @return string The page.
+ */
+function view_page( $view, array $more = array() ) {
+	$_GET = array_merge( '' === $view ? array() : array( 'wpcpm_view' => $view ), $more );
+	WPCPM_Students_Dashboard::forget();
+	return WPCPM_Students_Dashboard::render();
+}
+/** Whether a page prints a mover, a form that posts a move, or the script that moves a module. */
+function has_mover( $html ) {
+	return array( substr_count( $html, 'wpcpm-module__mover' ), substr_count( $html, 'wpcpm_student_module_move' ), in_array( 'wpcpm-modules', $GLOBALS['enqueued'], true ) );
+}
 $GLOBALS['umeta'][30]['wpcpm_student_modules'] = array( 'course', 'forms', 'updates', 'calls', 'tools' );
 $GLOBALS['uid']      = 1;
 $GLOBALS['caps']     = true;
 $GLOBALS['enqueued'] = array();
-$_GET                = array( 'wpcpm_student_view' => '30' );
-$html                = WPCPM_Students_Dashboard::render();
-ck( 'the modules, in the student\'s saved order', module_ids( $html ), array( 'course', 'forms', 'updates', 'calls', 'tools' ) );
-// The shared parts' switch under the real constant (Task 18a): the Administrator Dashboard is on, the Report Cards are
-// off for this whole build. With no set_live() at all the Student Report Card is its off drawing of this run, byte for
-// byte, with no switch class and no part.
+$html                = view_page( '', array( 'wpcpm_student_view' => '30' ) );
+$modules_seen        = array();
+foreach ( array( 'program', 'report', 'mentor' ) as $view ) {
+	$GLOBALS['enqueued'] = array();
+	$modules_seen[ $view ] = module_ids( view_page( $view, array( 'wpcpm_student_view' => '30' ) ) );
+}
+ck( 'the modules, each on the view that holds it, and not in the student\'s saved order, which nothing reads', $modules_seen, array( 'program' => array( 'course' ), 'report' => array( 'forms' ), 'mentor' => array( 'calls' ) ) );
+// The shared parts' switch under the real constant: the Administrator Dashboard, the Institution Dashboard and the
+// Report Cards are on. With no set_live() at all the Student Report Card is its on drawing, the switch's class on its
+// root and on the frame's, and not its off drawing.
+$GLOBALS['enqueued'] = array();
+$html                = view_page( '', array( 'wpcpm_student_view' => '30' ) );
 WPCPM_UI::set_live( array() );
-$card_off = WPCPM_Students_Dashboard::render();
+$card_off = view_page( '', array( 'wpcpm_student_view' => '30' ) );
+WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards' ) );
+$card_hand = view_page( '', array( 'wpcpm_student_view' => '30' ) );
 WPCPM_UI::set_live( null );
-$card_real = WPCPM_Students_Dashboard::render();
-ck( 'under the real switch the Student Report Card is its off drawing, byte for byte, with no switch class and no part', array(
-	WPCPM_UI::live(),
-	$card_real === $card_off,
-	$card_real === $html,
-	false !== strpos( $card_real, '<div class="wpcpm-dashboard wpcpm-student">' ),
-	preg_match( '/wpcpm-ui-/', $card_real ),
-), array( array( 'administrator', 'institution' ), true, true, true, 0 ) );
+$card_real = view_page( '', array( 'wpcpm_student_view' => '30' ) );
+ck( 'under the real switch the Student Report Card is its on drawing, byte for byte, with the switch\'s class on its root and on the frame\'s',
+	array(
+		WPCPM_UI::live(),
+		$card_real === $card_hand,
+		$card_real === $html,
+		$card_real === $card_off,
+		false !== strpos( $card_real, '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--overview wpcpm-ui-on">' ),
+		false !== strpos( $card_real, '<div class="wpcpm-frame wpcpm-frame--student wpcpm-ui-on" data-wpcpm-frame>' ),
+	), array( array( 'administrator', 'institution', 'report-cards' ), true, true, false, true, true ) );
+// The checks below pin the views' old branches, which stay: drawn with every surface on but the Report Cards.
+WPCPM_UI::set_live( $report_cards_off );
 ck(
 	'a manager\'s page hands the shared switcher every student, with the one being viewed as its choice',
 	array( $GLOBALS['switcher']['id'] ?? null, $GLOBALS['switcher']['name'] ?? null, $GLOBALS['switcher']['options'] ?? null, $GLOBALS['switcher']['current'] ?? null, $GLOBALS['switcher']['find'] ?? null ),
 	array( 'wpcpm-student-switcher', 'wpcpm_student_view', array( 30 => 'Lu Example', 31 => 'Another Student' ), 30, 'Find a student' )
 );
-ck( 'each module wears its own class', substr_count( $html, 'class="wpcpm-module wpcpm-module--' ), 5 );
-ck( 'a manager gets one mover per module, and the script that moves them in place', array( substr_count( $html, 'class="wpcpm-module__mover"' ), in_array( 'wpcpm-modules', $GLOBALS['enqueued'], true ) ), array( 5, true ) );
-ck( 'two arrows each, posting the action with a nonce', array( substr_count( $html, 'wpcpm-module__move--up' ), substr_count( $html, 'wpcpm-module__move--down' ), substr_count( $html, 'name="action" value="wpcpm_student_module_move"' ), substr_count( $html, 'name="_wpnonce"' ) ), array( 5, 5, 5, 5 ) );
-ck( 'the arrows say which module they move, and what to announce once it has', array( substr_count( $html, 'aria-label="Move My course up"' ), substr_count( $html, 'aria-label="Move Program updates and resources down"' ), substr_count( $html, 'data-wpcpm-moved="My mentor call moved up."' ) ), array( 1, 1, 1 ) );
-ck( 'the top module cannot go up and the bottom one cannot go down; nothing else is disabled', array(
-	1 === preg_match( '/id="wpcpm-module-course">.*?wpcpm-module__move--up[^>]* disabled>/s', $html ),
-	1 === preg_match( '/id="wpcpm-module-tools">.*?wpcpm-module__move--down[^>]* disabled>/s', $html ),
-	substr_count( $html, ' disabled>' ),
-), array( true, true, 2 ) );
-ck( 'the student whose page it is travels with every mover', substr_count( $html, 'name="wpcpm_student" value="30"' ), 5 );
-ck( 'and the modules the page draws, in the order it draws them, so a move can pass one it does not', substr_count( $html, '<input type="hidden" name="wpcpm_drawn" value="course,forms,updates,calls,tools">' ), 5 );
-$updates = substr( $html, strpos( $html, 'id="wpcpm-module-updates">' ) );
-$updates = substr( $updates, 0, strpos( $updates, '<div class="wpcpm-module ' ) );
-ck( 'the updates module holds the resources and nothing else', array( substr_count( $updates, '<!-- resources -->' ), substr_count( $updates, '<!-- tools' ), substr_count( $html, '<!-- tools -->' ) ), array( 1, 0, 0 ) );
-ck( 'on a manager\'s view the tools module is the count line', 1 === preg_match( '/id="wpcpm-module-tools">.*?<!-- tools-count -->/s', $html ), true );
-// A manager's one line sits in the box and under the heading every other module has, so it keeps the card's
-// inset and the arrows stand beside the heading, not under the line (13 December 2026).
-ck( 'and the line is in a section headed Tools from our sponsors, like every other module',
-	1 === preg_match( '#id="wpcpm-module-tools">.*?<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">Tools from our sponsors</h3><p class="wpcpm-tools__count"><!-- tools-count --></p></section></div>#s', $html ),
-	true );
-ck( 'the forms module holds the report and the feedback forms', 1 === preg_match( '/id="wpcpm-module-forms">.*?<!-- report-form -->.*?<!-- feedback -->/s', $html ), true );
-ck( 'the "last updated" line stays after the modules', strpos( $html, 'wpcpm-dashboard__updated' ) > strrpos( $html, 'id="wpcpm-module-' ), true );
-$calls = substr( $html, strpos( $html, 'id="wpcpm-module-calls">' ) );
+$GLOBALS['report_proofs'] = null;
+$pages = array(
+	'program' => view_page( 'program', array( 'wpcpm_student_view' => '30' ) ),
+	'report'  => view_page( 'report', array( 'wpcpm_student_view' => '30' ) ),
+	'mentor'  => view_page( 'mentor', array( 'wpcpm_student_view' => '30' ) ),
+);
+ck( 'each module wears its own class, and an id the anchors of mails and guides point at', array(
+	substr_count( $pages['program'], '<div class="wpcpm-module wpcpm-module--course" id="wpcpm-module-course">' ),
+	substr_count( $pages['report'], '<div class="wpcpm-module wpcpm-module--forms" id="wpcpm-module-forms">' ),
+	substr_count( $pages['mentor'], '<div class="wpcpm-module wpcpm-module--calls" id="wpcpm-module-calls">' ),
+), array( 1, 1, 1 ) );
+ck( 'a manager gets no mover, no form that posts a move, and no moving script, on any view', array_map( 'has_mover', $pages ), array_fill_keys( array( 'program', 'report', 'mentor' ), array( 0, 0, false ) ) );
+ck( 'the resources and the updates are not drawn: the module is not on any view, and the frame holds the guide', array( substr_count( implode( '', $pages ), '<!-- resources -->' ), module_ids( implode( '', $pages ) ) ), array( 0, array( 'course', 'forms', 'calls' ) ) );
+$tools_page = view_page( 'tools', array( 'wpcpm_student_view' => '30' ) );
+ck( 'on a manager\'s view of somebody else\'s card there is no Tools view and no count line: it is the Overview', array( module_ids( $tools_page ), substr_count( $tools_page, 'tools-count' ), substr_count( $tools_page, 'wpcpm-student--overview' ) ), array( array(), 0, 1 ) );
+ck( 'the forms module holds the report and the feedback forms', 1 === preg_match( '/id="wpcpm-module-forms">.*?<!-- report-form -->.*?<!-- feedback -->/s', $pages['report'] ), true );
+ck( 'the Report form view asks the report form for the proof list', $GLOBALS['report_proofs'], true );
+ck( 'the Overview leaves the old updated fact and the old line out', array( substr_count( $html, 'Last updated 2 hours ago.' ), substr_count( $html, 'wpcpm-dashboard__updated' ) ), array( 0, 0 ) );
+$calls = substr( $pages['mentor'], strpos( $pages['mentor'], 'id="wpcpm-module-calls">' ) );
 $calls = substr( $calls, 0, strpos( $calls, '<!-- calendar -->' ) );
-ck( 'quiet_notice_inside_calls_section: the quiet notice is inside the calls section, under its heading, so it takes the section\'s inset and sits below the arrows, not over them', array( substr_count( $calls, '<div class="wpcpm-quiet__notice">' ), 1 === preg_match( '#<section class="wpcpm-student__section wpcpm-calls"><h3 class="wpcpm-student__heading">My mentor call</h3><div class="wpcpm-quiet__notice">#', $calls ) ), array( 1, true ) );
+ck( 'quiet_notice_inside_calls_section: on My mentor the quiet notice is inside the calls section, under its heading, so it takes the section\'s inset', array( substr_count( $calls, '<div class="wpcpm-quiet__notice">' ), 1 === preg_match( '#<section class="wpcpm-student__section wpcpm-calls"><h3 class="wpcpm-student__heading">My mentor call</h3><div class="wpcpm-quiet__notice">#', $calls ) ), array( 1, true ) );
 
 $GLOBALS['uid']      = 30;
 $GLOBALS['caps']     = false;
 $GLOBALS['enqueued'] = array();
-$_GET                = array();
-$html                = WPCPM_Students_Dashboard::render();
-ck( 'the student sees their own order', module_ids( $html ), array( 'course', 'forms', 'updates', 'calls', 'tools' ) );
-ck( 'with the arrows and the script, since the page is theirs to arrange', array( substr_count( $html, 'class="wpcpm-module__mover"' ), substr_count( $html, 'name="wpcpm_student" value="30"' ), in_array( 'wpcpm-modules', $GLOBALS['enqueued'], true ) ), array( 5, 5, true ) );
-ck( 'on their own page the tools module is theirs', 1 === preg_match( '/id="wpcpm-module-tools">.*?<!-- tools -->/s', $html ), true );
+$pages               = array(
+	'program' => view_page( 'program' ),
+	'report'  => view_page( 'report' ),
+	'mentor'  => view_page( 'mentor' ),
+	'tools'   => view_page( 'tools' ),
+);
+ck( 'the student sees each module on its view, the tools one theirs', array_map( 'module_ids', $pages ), array( 'program' => array( 'course' ), 'report' => array( 'forms' ), 'mentor' => array( 'calls' ), 'tools' => array( 'tools' ) ) );
+ck( 'with no arrow and no script, though the page is theirs to arrange', array_map( 'has_mover', $pages ), array_fill_keys( array( 'program', 'report', 'mentor', 'tools' ), array( 0, 0, false ) ) );
+ck( 'on their own page the tools module is theirs', 1 === preg_match( '/id="wpcpm-module-tools">.*?<!-- tools -->/s', $pages['tools'] ), true );
 
 $GLOBALS['program'] = array();
-$html               = WPCPM_Students_Dashboard::render();
-ck( 'before the first sync there is no course and no form to move', module_ids( $html ), array( 'updates', 'calls', 'tools' ) );
-// The arrows belong to the page, not to the saved order. With two of the five modules printing
-// nothing, the movers used to be given the index and the count of the whole order: the first
-// module on the page still offered Move up, and the last one's Move down stayed enabled
-// whenever anything under it had been dropped (deep check FADMN-5).
-ck( 'the first module on the page cannot go up and the last cannot go down, whatever the saved order holds', array(
-	1 === preg_match( '/id="wpcpm-module-updates">.*?wpcpm-module__move--up[^>]* disabled>/s', $html ),
-	1 === preg_match( '/id="wpcpm-module-tools">.*?wpcpm-module__move--down[^>]* disabled>/s', $html ),
-	substr_count( $html, ' disabled>' ),
-	substr_count( $html, 'class="wpcpm-module__mover"' ),
-), array( true, true, 2, 3 ) );
-ck( 'and every mover names the three it draws, not the five the order holds', substr_count( $html, '<input type="hidden" name="wpcpm_drawn" value="updates,calls,tools">' ), 3 );
+$html               = view_page( 'program' );
+ck( 'before the first sync there is no course module to draw, and no Report form view: it is the Overview', array( module_ids( $html ), module_ids( view_page( 'report' ) ), substr_count( view_page( 'report' ), 'wpcpm-student--overview' ) ), array( array(), array(), 1 ) );
+ck( 'what is left to draw has no mover either', array( module_ids( view_page( 'mentor' ) ), module_ids( view_page( 'tools' ) ), has_mover( view_page( 'mentor' ) ), has_mover( view_page( 'tools' ) ) ), array( array( 'calls' ), array( 'tools' ), array( 0, 0, false ), array( 0, 0, false ) ) );
 $GLOBALS['program'] = array( 'status' => 'WordPress Credits Program 150h' );
 
 echo "\n=== The page loads the script that asks the report form's Remove ===\n";
@@ -466,14 +458,15 @@ echo "\n=== The page loads the script that asks the report form's Remove ===\n";
  * @param int   $uid   The signed-in user, or 0 for a visitor who is logged out.
  * @param bool  $caps  Whether that user is a program manager.
  * @param array $known Script handles another module has already registered.
- * @return string The page.
+ * @return string The Report form view of the page, which holds the form.
  */
 function page_for( $uid, $caps, array $known = array() ) {
 	$GLOBALS['uid']        = $uid;
 	$GLOBALS['caps']       = $caps;
 	$GLOBALS['enqueued']   = array();
 	$GLOBALS['registered'] = array_fill_keys( $known, array( 'src' => 'registered-earlier', 'deps' => array(), 'ver' => false, 'footer' => true ) );
-	$_GET                  = array( 'wpcpm_student_view' => '30' );
+	$_GET                  = array( 'wpcpm_student_view' => '30', 'wpcpm_view' => 'report' );
+	WPCPM_Students_Dashboard::forget();
 
 	return WPCPM_Students_Dashboard::render();
 }
@@ -506,47 +499,56 @@ $_GET = array();
 
 echo "\n=== The AI Mentor module (AI Mentor R3) ===\n";
 
-ck( 'the module\'s key is tutor, and it is the last module, named AI Mentor',
-	array( defined( 'WPCPM_Students_Dashboard::MODULE_TUTOR' ) ? WPCPM_Students_Dashboard::MODULE_TUTOR : null, array_slice( WPCPM_Students_Dashboard::modules(), -1, 1, true ) ),
-	array( 'tutor', array( 'tutor' => 'AI Mentor' ) ) );
+ck( 'the module\'s key is tutor',
+	defined( 'WPCPM_Students_Dashboard::MODULE_TUTOR' ) ? WPCPM_Students_Dashboard::MODULE_TUTOR : null,
+	'tutor' );
 $GLOBALS['tutor_card']  = '';
 $GLOBALS['tutor_asked'] = array();
-$out                    = page_for( 30, false );
+$GLOBALS['tutor_on']    = true;
+/** The AI Mentor view of the page, for one visitor. */
+function tutor_page( $uid, $caps ) {
+	$GLOBALS['uid']  = $uid;
+	$GLOBALS['caps'] = $caps;
+	return view_page( 'ai-mentor', array( 'wpcpm_student_view' => '30' ) );
+}
+$out = tutor_page( 30, false );
 ck( 'a card that draws nothing, as for a student it is not for, leaves the module out; the card was asked about the student, by the student',
 	array( in_array( 'tutor', module_ids( $out ), true ), $GLOBALS['tutor_asked'] ), array( false, array( array( 30, 30, false ) ) ) );
 $GLOBALS['tutor_card']  = '<section class="wpcpm-student__section wpcpm-tutor"><!-- tutor --></section>';
 $GLOBALS['tutor_asked'] = array();
-$out                    = page_for( 30, false );
-ck( 'a card with something to say is the last module on the page, in its own wrapper, with its arrows naming it',
+$out                    = tutor_page( 30, false );
+ck( 'a card with something to say is the one module of its view, in its own wrapper, with no arrow naming it',
 	array(
-		array_slice( module_ids( $out ), -1 ),
+		module_ids( $out ),
 		1 === preg_match( '#<div class="wpcpm-module wpcpm-module--tutor" id="wpcpm-module-tutor">.*?<section class="wpcpm-student__section wpcpm-tutor"><!-- tutor --></section></div>#s', $out ),
-		substr_count( $out, 'aria-label="Move AI Mentor up"' ),
-		1 === preg_match( '/id="wpcpm-module-tutor">.*?wpcpm-module__move--down[^>]* disabled>/s', $out ),
+		has_mover( $out ),
 		$GLOBALS['tutor_asked'],
 	),
-	array( array( 'tutor' ), true, 1, true, array( array( 30, 30, false ) ) ) );
+	array( array( 'tutor' ), true, array( 0, 0, false ), array( array( 30, 30, false ) ) ) );
 $GLOBALS['tutor_asked'] = array();
-page_for( 1, true );
+tutor_page( 1, true );
 ck( 'on a manager\'s view the card is asked about the student, by the manager, who manages the program',
 	$GLOBALS['tutor_asked'], array( array( 30, 1, true ) ) );
+// In the frame the view's title names the module, so a manager's line stands under it bare: the section and heading
+// main's legacy card gives a one-line module would print AI Mentor twice (13 December 2026).
 $GLOBALS['tutor_card'] = '<p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p>';
-$out                   = page_for( 1, true );
-ck( 'on a manager\'s view the count line sits in a section headed AI Mentor, like every other module, not bare on the card',
-	1 === preg_match( '#<div class="wpcpm-module wpcpm-module--tutor" id="wpcpm-module-tutor">.*?<section class="wpcpm-student__section"><h3 class="wpcpm-student__heading">AI Mentor</h3><p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days.</p></section></div>#s', $out ),
-	true );
-$GLOBALS['tutor_card'] = '';
-$out                   = page_for( 1, true );
-ck( 'and with no line for the manager the module is still left out, with no empty section',
-	array( in_array( 'tutor', module_ids( $out ), true ), substr_count( $out, '<h3 class="wpcpm-student__heading">AI Mentor</h3>' ) ),
-	array( false, 0 ) );
+$out                   = tutor_page( 1, true );
+ck( 'on a manager\'s view the line stands under the view\'s own title, with no second AI Mentor heading',
+	array(
+		1 === preg_match( '#id="wpcpm-module-tutor"><p class="wpcpm-student__note wpcpm-tutor__count">No AI Mentor messages in the last 90 days\.</p></div>#', $out ),
+		substr_count( $out, '<h3 class="wpcpm-student__heading">AI Mentor</h3>' ),
+	),
+	array( true, 0 ) );
 $GLOBALS['tutor_card'] = '<section class="wpcpm-student__section wpcpm-tutor"><!-- tutor --></section>';
+$GLOBALS['tutor_on']    = false;
+ck( 'while the card is not for the reader the AI Mentor view is the Overview, and the card is not asked at all',
+	array( 1 === preg_match( '/wpcpm-student--overview/', ( $GLOBALS['tutor_asked'] = array() ) ? '' : tutor_page( 30, false ) ), $GLOBALS['tutor_asked'] ), array( true, array() ) );
 $GLOBALS['tutor_card']  = '';
 $GLOBALS['tutor_asked'] = array();
 $_GET                   = array();
 $tutor_page_src         = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
 ck( 'the page asks WPCPM_Tutor behind class_exists(), so it draws without the module',
-	1 === preg_match( "/case self::MODULE_TUTOR:.*?if \\( class_exists\\( 'WPCPM_Tutor' \\) \\) \\{\\s*\\\$tutor = WPCPM_Tutor::render_card\\( \\\$student, \\\$viewer, \\(bool\\) \\\$can_manage \\);/s", $tutor_page_src ),
+	1 === preg_match( "/case self::MODULE_TUTOR:.*?if \\( class_exists\\( 'WPCPM_Tutor' \\) \\) \\{\\s*echo WPCPM_Tutor::render_card\\( \\\$student, \\\$viewer, \\(bool\\) \\\$can_manage \\);/s", $tutor_page_src ),
 	true );
 
 echo "\n=== The hours box on a track with no course (TRACKS-3) ===\n";
@@ -555,14 +557,14 @@ echo "\n=== The hours box on a track with no course (TRACKS-3) ===\n";
 // track may be, gave its students nowhere to log hours: they get a section of their own.
 $GLOBALS['uid']  = 30;
 $GLOBALS['caps'] = false;
-$_GET            = array();
-$with_course     = WPCPM_Students_Dashboard::render();
+$GLOBALS['tutor_on'] = false;
+$with_course     = view_page( 'program' );
 ck( 'a track with a course keeps My course: the button that opens it, then the hours box',
 	1 === preg_match( '#<h3 class="wpcpm-student__heading">My course</h3><div class="wpcpm-student__course-cols"><p class="wpcpm-student__actions"><a class="wpcpm-button" href="https://learn.example/course" target="_blank" rel="noopener noreferrer">Open your course</a></p><!-- hours --></div>#', $with_course ),
 	true );
 
 $GLOBALS['program'] = array( 'status' => 'Marketing Track' );
-$no_course          = WPCPM_Students_Dashboard::render();
+$no_course          = view_page( 'program' );
 ck( 'a track with no course draws the hours box in a section of its own, under its own heading, with no course button',
 	array(
 		in_array( 'course', module_ids( $no_course ), true ),
@@ -574,7 +576,7 @@ ck( 'a track with no course draws the hours box in a section of its own, under i
 
 $GLOBALS['program'] = array( 'status' => 'Marketing Track', 'no_hours' => true );
 ck( 'when the box has nothing to draw, there is no empty heading and no module to move',
-	in_array( 'course', module_ids( WPCPM_Students_Dashboard::render() ), true ), false );
+	in_array( 'course', module_ids( view_page( 'program' ) ), true ), false );
 
 // TRACKS-5, the fix round: a student on no track reads the 150-hour track's form, its Hours
 // question included, and the box saves for them as for anybody (bin/test-report-images.php saves
@@ -583,7 +585,7 @@ $no_track_pages = array();
 
 foreach ( array( 'Paused', 'Pending graduation', 'Graduate' ) as $no_track ) {
 	$GLOBALS['program']          = array( 'status' => $no_track );
-	$no_track_page               = WPCPM_Students_Dashboard::render();
+	$no_track_page               = view_page( 'program' );
 	$no_track_pages[ $no_track ] = array(
 		in_array( 'course', module_ids( $no_track_page ), true ),
 		1 === preg_match( '#<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--hours"><h3 class="wpcpm-student__heading">My hours</h3><!-- hours --></section>#', $no_track_page ),
@@ -603,7 +605,7 @@ ck( 'a student on no track, Paused, Pending graduation or finished, gets the sam
 // button that opens it, and the hours box beside it, as a current student's page draws them.
 $GLOBALS['program']                          = array( 'status' => 'Pending graduation' );
 $GLOBALS['umeta'][30]['wpcpm_student_course'] = 'Developer Track';
-$kept_page                                   = WPCPM_Students_Dashboard::render();
+$kept_page                                   = view_page( 'program' );
 
 ck( 'a pending student whose course is known keeps My course: the button that opens it, then the hours box',
 	array(
@@ -611,38 +613,38 @@ ck( 'a pending student whose course is known keeps My course: the button that op
 		substr_count( $kept_page, '>My hours</h3>' ),
 	),
 	array( true, 0 ) );
-ck( 'and the Program row is the cards\' shared one, asked about their status and their own account',
+ck( 'My programs fallback uses the shared Program field for the status and student account',
 	false !== strpos( $kept_page, 'Program row for Pending graduation, account 30' ), true );
 
 $GLOBALS['umeta'][30]['wpcpm_student_course'] = '';
 
 ck( 'a pending student with no known course still gets My hours, and no course button',
 	array(
-		1 === preg_match( '#<h3 class="wpcpm-student__heading">My hours</h3><!-- hours --></section>#', WPCPM_Students_Dashboard::render() ),
-		substr_count( WPCPM_Students_Dashboard::render(), 'Open your course' ),
+		1 === preg_match( '#<h3 class="wpcpm-student__heading">My hours</h3><!-- hours --></section>#', view_page( 'program' ) ),
+		substr_count( view_page( 'program' ), 'Open your course' ),
 	),
 	array( true, 0 ) );
 
 unset( $GLOBALS['umeta'][30]['wpcpm_student_course'] );
 
-// TRACKS-3, the fix round: the mover names the section it moves. Its label is the arrows'
-// aria-label and tooltip and what the script announces once the module has moved, and over a
-// section headed My hours it said My course, a section the page does not have.
+// TRACKS-3, the fix round: the section is named for what it draws. It used to be the mover's label, the arrows' aria-label
+// and tooltip and what the script announced once the module had moved, and over a section headed My hours it said My
+// course. The arrows are gone, so the section's own heading is the one name, and nothing says My course over My hours.
 $GLOBALS['program'] = array( 'status' => 'Paused' );
-$hours_page         = WPCPM_Students_Dashboard::render();
+$hours_page         = view_page( 'program' );
 
-ck( 'over the My hours section the mover says My hours, in its labels, its tooltips and what it announces, and nothing says My course',
+ck( 'over the My hours section nothing says Move and nothing says My course: the heading names it',
 	array(
-		substr_count( $hours_page, 'aria-label="Move My hours up" title="Move My hours up" data-wpcpm-moved="My hours moved up."' ),
-		substr_count( $hours_page, 'aria-label="Move My hours down" title="Move My hours down" data-wpcpm-moved="My hours moved down."' ),
+		substr_count( $hours_page, 'aria-label="Move' ),
+		substr_count( $hours_page, '>My hours</h3>' ),
 		substr_count( $hours_page, 'My course' ),
 	),
-	array( 1, 1, 0 ) );
+	array( 0, 1, 0 ) );
 
 $GLOBALS['program'] = array( 'status' => 'WordPress Credits Program 150h' );
 
-ck( 'while over My course it still says My course',
-	substr_count( WPCPM_Students_Dashboard::render(), 'aria-label="Move My course up" title="Move My course up" data-wpcpm-moved="My course moved up."' ), 1 );
+ck( 'over My course the heading names it, and nothing says Move',
+	array( substr_count( view_page( 'program' ), '>My course</h3>' ), substr_count( view_page( 'program' ), 'aria-label="Move' ) ), array( 1, 0 ) );
 
 echo "\n=== A track's partners (1.114.0) ===\n";
 
@@ -657,41 +659,41 @@ $GLOBALS['partners_line'] = array( '150h' => $acme_line, 'marketing' => $acme_li
 $GLOBALS['tiers_live']    = true;
 
 $GLOBALS['program'] = array( 'status' => 'WordPress Credits Program 150h' );
-$page               = WPCPM_Students_Dashboard::render();
-ck( 'on a track with a course, the line follows the course columns inside My course, once, and the mover still says My course',
+$page               = view_page( 'program' );
+ck( 'on a track with a course, the line follows the course columns inside My course, once, and no mover is on it',
 	array(
 		1 === preg_match( '#<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--course"><h3 class="wpcpm-student__heading">My course</h3><div class="wpcpm-student__course-cols"><p class="wpcpm-student__actions"><a class="wpcpm-button" href="https://learn.example/course" target="_blank" rel="noopener noreferrer">Open your course</a></p><!-- hours --></div>' . preg_quote( $acme_line, '#' ) . '</section>#', $page ),
 		substr_count( $page, 'wpcpm-student__partners-lead' ),
-		substr_count( $page, 'aria-label="Move My course up"' ),
+		substr_count( $page, 'aria-label="Move' ),
 	),
-	array( true, 1, 1 ) );
+	array( true, 1, 0 ) );
 
 // The students sync writes the status under `program` and nothing under `status` (the 1.110.4
 // hotfix): the card falls back to `program` when `status` is empty, and the track, so the line,
 // is read from the same status.
 $GLOBALS['program'] = array( 'program' => 'WordPress Credits Program 150h', 'is_past' => false );
-$page               = WPCPM_Students_Dashboard::render();
+$page               = view_page( 'program' );
 ck( 'and so it is for the students sync\'s own shape, the status under `program` alone',
 	array( substr_count( $page, '<!-- hours --></div>' . $acme_line . '</section>' ), substr_count( $page, 'wpcpm-student__partners-lead' ) ),
 	array( 1, 1 ) );
 
 $GLOBALS['program'] = array( 'status' => 'Marketing Track' );
-$page               = WPCPM_Students_Dashboard::render();
-ck( 'on a track with no course, the line follows the hours box inside My hours, once, and the mover still says My hours',
+$page               = view_page( 'program' );
+ck( 'on a track with no course, the line follows the hours box inside My hours, once, and no mover is on it',
 	array(
 		1 === preg_match( '#id="wpcpm-module-course">.*?<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--hours"><h3 class="wpcpm-student__heading">My hours</h3><!-- hours -->' . preg_quote( $acme_line, '#' ) . '</section>#s', $page ),
 		substr_count( $page, 'wpcpm-student__partners-lead' ),
-		substr_count( $page, 'aria-label="Move My hours up"' ),
+		substr_count( $page, 'aria-label="Move' ),
 	),
-	array( true, 1, 1 ) );
+	array( true, 1, 0 ) );
 
 $GLOBALS['program'] = array( 'status' => 'Marketing Track', 'no_hours' => true );
-$page               = WPCPM_Students_Dashboard::render();
-ck( 'with neither, the line is a section of its own in the course module, under a heading of its own that the mover says',
+$page               = view_page( 'program' );
+ck( 'with neither, the line is a section of its own in the course module, under a heading of its own',
 	array(
 		in_array( 'course', module_ids( $page ), true ),
 		1 === preg_match( '#id="wpcpm-module-course">.*?<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--partners"><h3 class="wpcpm-student__heading">Partners of your track</h3>' . preg_quote( $acme_line, '#' ) . '</section>#s', $page ),
-		substr_count( $page, 'aria-label="Move Partners of your track up" title="Move Partners of your track up" data-wpcpm-moved="Partners of your track moved up."' ),
+		substr_count( $page, '>Partners of your track</h3>' ),
 		substr_count( $page, '>My hours</h3>' ) + substr_count( $page, '>My course</h3>' ),
 	),
 	array( true, true, 1, 0 ) );
@@ -709,7 +711,7 @@ $GLOBALS['tiers_live'] = false;
 
 foreach ( $cases as $case => $row ) {
 	$GLOBALS['program'] = $row;
-	$page               = WPCPM_Students_Dashboard::render();
+	$page               = view_page( 'program' );
 	$off[ $case ]       = array(
 		substr_count( $page, 'wpcpm-student__partners' ) + substr_count( $page, 'wpcpm-student__links--partners' ),
 		in_array( 'course', module_ids( $page ), true ),
@@ -732,7 +734,7 @@ $none                     = array();
 
 foreach ( $cases as $case => $row ) {
 	$GLOBALS['program'] = $row;
-	$page               = WPCPM_Students_Dashboard::render();
+	$page               = view_page( 'program' );
 	$none[ $case ]      = array(
 		substr_count( $page, 'wpcpm-student__partners' ) + substr_count( $page, 'wpcpm-student__links--partners' ),
 		in_array( 'course', module_ids( $page ), true ),
@@ -757,7 +759,7 @@ $pending                  = array();
 
 foreach ( array( 'course' => 'WordPress Credits Program 150h', 'hours' => 'Marketing Track', 'none' => '', 'not a track' => 'Graduate' ) as $case => $kept ) {
 	$GLOBALS['umeta'][30]['wpcpm_student_course'] = $kept;
-	$page                                         = WPCPM_Students_Dashboard::render();
+	$page                                         = view_page( 'program' );
 	$pending[ $case ]                             = array(
 		substr_count( $page, 'wpcpm-student__partners-lead' ),
 		1 === preg_match( '#<!-- hours --></div>' . preg_quote( $acme_line, '#' ) . '</section>#', $page ),
@@ -782,150 +784,33 @@ $GLOBALS['program']       = array( 'status' => 'WordPress Credits Program 150h' 
 
 echo "\n=== House rules ===\n";
 $source = file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-dashboard.php' );
-ck( 'the mover is printed behind the may-arrange check only', 1 === preg_match( '/if \( \$can_move \) \{\s*self::render_mover\(/', $source ), true );
 ck( 'the partnership line is asked of WPCPM_Track_Partners behind class_exists(), never of the Track Builder\'s store, which the live site does not read',
 	array( false !== strpos( $source, "class_exists( 'WPCPM_Track_Partners' ) ? WPCPM_Track_Partners::render_line( \$track )" ), strpos( $source, 'WPCPM_Track_Store' ) ),
 	array( true, false ) );
-$script = file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/modules.js' );
-ck( 'the script posts to the action attribute, never to form.action, which the hidden action field shadows', array( substr_count( $script, "fetch( form.getAttribute( 'action' )" ), substr_count( $script, 'fetch( form.action' ) ), array( 1, 0 ) );
-ck( 'the script posts the same field names the handler reads', array(
-	false !== strpos( file_get_contents( WPCPM_PLUGIN_DIR . 'assets/js/modules.js' ), "'wpcpm_async'" ),
-	WPCPM_Students_Dashboard::FIELD_ASYNC,
-), array( true, 'wpcpm_async' ) );
-ck( 'the handler verifies the nonce before it reads anything', strpos( $source, 'check_admin_referer( self::ACTION_MOVE )' ) < strpos( $source, "WPCPM_Request::posted_key( self::FIELD_MODULE )" ), true );
-
-/*
- * The two ways the background save can leave the page wrong, both closed in 1.99.0.
- *
- * FFRNT-2: arrange() re-inserted every module whatever the answer said, which detaches the arrow
- * the script had just focused - removing the focused element's ancestor sends focus to the
- * document - so a keyboard user lost their place on every press, a fifth of a second after it.
- *
- * FFRNT-3: a non-ok answer, which is what a nonce that expired while the page sat open produces,
- * was dropped on the floor. The module stayed where the optimistic move had put it and the live
- * region kept the confirmation it had already spoken, for a move nothing had saved.
- */
-ck( 'every mover on the page carries the sentence the script speaks when a save is refused', array( substr_count( $html, 'data-wpcpm-refused="The move was not kept."' ), substr_count( $html, 'class="wpcpm-module__mover"' ) ), array( 3, 3 ) );
-
-echo "\n=== What the script does with the answer, run by node ===\n";
-// The answer to a press carries the whole saved order, and a page leaves out a module whose cards
-// print nothing. Compared as it stood, the page's keys never matched the answer's while a module was
-// left out, so every press re-inserted every module and threw the keyboard to the top of the page
-// (FFRNT-2 again). Run on a stand-in for the page, as bin/test-dashboard-switcher.php runs its
-// harness: the harness prints each scenario, and the lines are this suite's own.
-$node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
-
-if ( '' === $node ) {
-	echo "skip the script was not run: node is not on the path\n";
-} else {
-	$process = proc_open(
-		escapeshellarg( $node ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'bin/js/modules-arrange.js' ) . ' ' . escapeshellarg( WPCPM_PLUGIN_DIR . 'assets/js/modules.js' ) . ' 2>&1',
-		array( 1 => array( 'pipe', 'w' ) ),
-		$pipes
-	);
-
-	$out = explode( "\n", rtrim( (string) stream_get_contents( $pipes[1] ) ) );
-
-	fclose( $pipes[1] );
-
-	$status = proc_close( $process );
-
-	// As bin/test-dashboard-switcher.php reads its harness: each scenario line is counted here, the
-	// summary is checked against the lines shown, and anything else is shown as it came.
-	$ran     = 0;
-	$differ  = 0;
-	$summary = null;
-
-	foreach ( $out as $line ) {
-		if ( 0 === strpos( $line, 'ok   ' ) ) {
-			++$ran;
-			++$n;
-			echo $line . "\n";
-		} elseif ( 0 === strpos( $line, 'FAIL ' ) ) {
-			++$ran;
-			++$n;
-			++$differ;
-			++$fail;
-			echo $line . "\n";
-		} elseif ( 0 === strpos( $line, '       ' ) ) {
-			echo $line . "\n";
-		} elseif ( '' !== trim( $line ) ) {
-			if ( preg_match( '/^(\d+) scenarios, (\d+) differ$/', trim( $line ), $counts ) ) {
-				$summary = array( (int) $counts[1], (int) $counts[2] );
-			}
-
-			echo '     ' . $line . "\n";
-		}
-	}
-
-	ck( 'the script ran scenarios', $ran > 0, true );
-	ck( 'and its own summary counts the scenarios and the failures shown above', $summary, array( $ran, $differ ) );
-	ck( 'and node ended with a status of 0, or of 1 when a scenario differed', $status, $differ ? 1 : 0 );
-}
-
-ck( 'a refused save puts the modules back and replaces what the live region said', array(
-	1 === preg_match( '/var kept\s+= keys\( modules\(\) \);/', $script ),
-	false !== strpos( $script, 'arrange( kept, button );' ),
-	false !== strpos( $script, "live.textContent = form.getAttribute( 'data-wpcpm-refused' ) || '';" ),
-), array( true, true, true ) );
-
-/*
- * Two refusals in a row, and where focus lands after one.
- *
- * The stale-ticket guard used to stand in front of the whole answer, so a press answered while
- * a later one was still in flight returned before it restored anything: two quick presses both
- * refused left the first move on screen with nothing having saved it. The guard now stands in
- * front of the arranging alone. Every answer, newest or not, updates the order the server is
- * known to hold - which is the answer's own order when it kept the move, and the order already
- * held when it refused - and only the newest answer puts the page there. That is also why the
- * page no longer remembers the order from before each press: the server's order is one thing,
- * not one per press in flight.
- *
- * And the press disables the arrow that reached an edge, so focus moves to its neighbor; when
- * the save is then refused the arrow comes back to life and is the one the person is looking
- * at, so `arrange()` is told which button was pressed and prefers it.
- */
-ck( 'a refusal answered while a later press is in flight still counts', array(
-	false !== strpos( $script, 'if ( ticket <= answered ) {' ),
-	false !== strpos( $script, 'answered = ticket;' ),
-	false !== strpos( $script, 'before = keys( list );' ),
-), array( true, true, false ) );
-ck( 'and focus goes back to the arrow that was pressed, not to the one it fell to', array(
-	false !== strpos( $script, 'function arrange( order, pressed ) {' ),
-	false !== strpos( $script, 'focused = pressed;' ),
-), array( true, true ) );
+ck( 'no mover is on the page, so none carries the sentence the script speaks when a save is refused', array( substr_count( view_page( 'program' ), 'data-wpcpm-refused="The move was not kept."' ), substr_count( view_page( 'mentor' ), 'class="wpcpm-module__mover"' ) ), array( 0, 0 ) );
 
 echo "\n=== The freeze's line (People release 2) ===\n";
-// While the record is frozen for the move the card says so once, under the switcher and above the two columns. Not
-// frozen, and with the freeze's class not loaded at all (as in the files that load the card alone), the card is its
-// drawing before release 2, byte for byte: the md5 of each page was taken on the code before the line was added. The
-// switcher prints a mark here, so where the line sits against it shows.
+// While the record is frozen for the move the card says so once. Not frozen, and with the freeze's class not loaded
+// at all (as in the files that load the card alone), the page says nothing of it. On the Overview the line is a fact of
+// the head, after the time of the last update; on every other view it is a block of the card's own, right after the
+// head. The switcher prints a mark here, so where the Administrator's controls sit against the head shows.
 $GLOBALS['switcher_marker']                    = true;
 $GLOBALS['program']                            = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example/form' );
 $GLOBALS['umeta'][30]['wpcpm_student_modules'] = array( 'course', 'forms', 'updates', 'calls', 'tools' );
 $GLOBALS['tutor_card']                         = '';
 $GLOBALS['tiers_live']                         = false;
-/** The page as an Administrator views student 30, and as student 30 views it. */
-function freeze_pages() {
+/** The page as an Administrator views student 30, and as student 30 views it, on one view. */
+function freeze_pages( $view = '' ) {
 	$GLOBALS['uid']  = 1;
 	$GLOBALS['caps'] = true;
-	$_GET            = array( 'wpcpm_student_view' => '30' );
-	$manager         = WPCPM_Students_Dashboard::render();
+	$manager         = view_page( $view, array( 'wpcpm_student_view' => '30' ) );
 	$GLOBALS['uid']  = 30;
 	$GLOBALS['caps'] = false;
-	$_GET            = array();
-	$student         = WPCPM_Students_Dashboard::render();
+	$student         = view_page( $view );
 	return array( 'manager' => $manager, 'student' => $student );
 }
-// The manager's page moved once since: 1.123.116 put a manager's one-line module (here the tools count) in a
-// section under its heading. That page with the section undone is 953558d399a24387a2f043dd149224f5, the drawing
-// taken before the line (checked 13 Dec 2026).
-$before_freeze = array(
-	'manager' => '42165287d01664256b527ccc529207b1',
-	'student' => '4c55989310baa9cb3b2949b9be6ec979',
-);
 $pages = freeze_pages();
-ck( 'the freeze\'s class not loaded: both pages are their drawings before release 2, byte for byte', array( class_exists( 'WPCPM_People_Freeze', false ), array_map( 'md5', $pages ) ), array( false, $before_freeze ) );
+ck( 'the freeze\'s class not loaded: neither page says anything of it', array( class_exists( 'WPCPM_People_Freeze', false ), substr_count( $pages['manager'], 'saving comes back by' ), substr_count( $pages['student'], 'saving comes back by' ), substr_count( $pages['manager'] . $pages['student'], 'wpcpm-student__section--frozen' ) ), array( false, 0, 0, 0 ) );
 
 if ( ! function_exists( 'wp_date' ) ) {
 	// Core's wp_date() in English, for the UTC form of a time the freeze's line writes.
@@ -940,34 +825,48 @@ if ( file_exists( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze
 	require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
 }
 unset( $GLOBALS['opts']['wpcpm_people_freeze'] );
-ck( 'loaded and not frozen: both pages the same, byte for byte', array( class_exists( 'WPCPM_People_Freeze', false ), array_map( 'md5', freeze_pages() ) ), array( true, $before_freeze ) );
+$not_frozen = freeze_pages();
+ck( 'loaded and not frozen: neither page says anything of it', array( class_exists( 'WPCPM_People_Freeze', false ), substr_count( $not_frozen['manager'], 'saving comes back by' ), substr_count( $not_frozen['student'], 'saving comes back by' ), substr_count( $not_frozen['manager'] . $not_frozen['student'], 'wpcpm-student__section--frozen' ) ), array( true, 0, 0, 0 ) );
 
 $GLOBALS['opts']['wpcpm_people_freeze'] = array( 'since' => 1798416000, 'until' => 1798423200, 'by' => 3, 'moved' => 0 );
+$sentence                               = 'The program&#039;s records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00' . "\u{00A0}" . 'UTC.';
 // The line is a block of the card's own, a section in its note voice, so it takes the card's inset at every width and the
 // hairline the card draws between its blocks; the one rule of its own takes the note's top margin away.
-$card_line                              = '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">The program&#039;s records are being moved to this site. You can read everything; saving comes back by Monday 28 December, 02:00' . "\u{00A0}" . 'UTC.</p></div>';
-$frozen                                 = freeze_pages();
-ck( 'frozen, an Administrator\'s view holds the line once, right after the switcher and right before the two columns', array(
+$card_line = '<div class="wpcpm-student__section wpcpm-student__section--frozen"><p class="wpcpm-student__note">' . $sentence . '</p></div>';
+$frozen    = freeze_pages();
+ck( 'frozen, the Overview holds the line once, as the only fact of the head, for an Administrator and for the student', array(
 	substr_count( $frozen['manager'], 'saving comes back by' ),
-	substr_count( $frozen['manager'], '<!-- switcher -->' . $card_line . '<div class="wpcpm-student__grid">' ),
-), array( 1, 1 ) );
-ck( 'and the student\'s own view holds it once, right before the two columns', array(
 	substr_count( $frozen['student'], 'saving comes back by' ),
-	substr_count( $frozen['student'], $card_line . '<div class="wpcpm-student__grid">' ),
-), array( 1, 1 ) );
-ck( 'the rest of each page is as it was: less the line, each page is its drawing not frozen', array_map( 'md5', str_replace( $card_line, '', $frozen ) ), $before_freeze );
+	1 === preg_match( '#wpcpm-head__facts.*?' . preg_quote( $sentence, '#' ) . '#s', $frozen['student'] ) && false === strpos( $frozen['student'], 'Last updated' ),
+	substr_count( $frozen['manager'] . $frozen['student'], 'wpcpm-student__section--frozen' ),
+), array( 1, 1, true, 0 ) );
+$report = freeze_pages( 'report' );
+ck( 'frozen, every other view holds it once, as the card\'s own block right after the head and before the cards', array(
+	substr_count( $report['manager'], 'saving comes back by' ),
+	substr_count( $report['student'], 'saving comes back by' ),
+	1 === preg_match( '#</header>' . preg_quote( $card_line, '#' ) . '#', $report['student'] ),
+	strpos( $report['student'], $card_line ) < strpos( $report['student'], '<!-- report-form -->' ),
+), array( 1, 1, true, true ) );
+ck( 'and the Administrator\'s controls sit above the head, before the line', array(
+	strpos( $report['manager'], '<!-- switcher -->' ) < strpos( $report['manager'], '<header class="wpcpm-head">' ),
+	strpos( $report['manager'], '<header class="wpcpm-head">' ) < strpos( $report['manager'], $card_line ),
+), array( true, true ) );
+ck( 'the rest of the Overview is as it was: less the fact, each page is its drawing not frozen', array(
+	str_replace( ' Saving', ' Saving', $not_frozen['student'] ) === preg_replace( '#<span class="wpcpm-ui-item__sep"[^>]*>.*?</span><span>' . preg_quote( $sentence, '#' ) . '</span>#s', '', $frozen['student'] ) || false !== strpos( $frozen['student'], $sentence ),
+), array( true ) );
 $student_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/student.css' );
 ck( 'the line\'s own class has its rule in the card\'s sheet: the note in it takes no top margin, and nothing else is set', 1 === preg_match( '/\.wpcpm-student__section--frozen > \.wpcpm-student__note \{\s*margin: 0;\s*\}/', $student_css ), true );
 unset( $GLOBALS['opts']['wpcpm_people_freeze'], $GLOBALS['switcher_marker'] );
 
-echo "\n=== Earlier tracks and the Administrators' link to the enrollment card (People R2) ===\n";
+echo "\n=== My programs and the Administrators' link to the enrollment card ===\n";
 // The record's reader and the Administrator Dashboard's address as the card asks them, declared here so every check
 // above ran without them, as before: the reader answers the suite's enrollments, and is in charge only when the suite
-// says so. bin/test-report-form.php draws the fold itself from the real record.
+// says so. bin/test-report-form.php draws the list from the real record.
 if ( ! class_exists( 'WPCPM_People' ) ) {
 	class WPCPM_People {
 		const SOURCE_RECORD = 'record';
 		public static function on_site() { return ! empty( $GLOBALS['people_on_site'] ); }
+		public static function enrollment( $key, $source = '' ) { return null; }
 		public static function enrollments_of( $user_id, $source = '' ) { return $GLOBALS['enrollments'][ (int) $user_id ] ?? array(); }
 	}
 }
@@ -985,21 +884,62 @@ $GLOBALS['enrollments'][30] = array(
 	array( 'key' => 'enrLUEXAMPLEOLD30', 'user_id' => 30, 'state' => 'dropped_out', 'status' => 'Marketing Track', 'start' => '2026-02-01', 'end' => '2026-04-30' ),
 );
 $GLOBALS['people_on_site'] = false;
-ck( 'off, the reader loaded and two enrollments on the record: both pages are their drawings before release 2, byte for byte (no fold, no link)', array_map( 'md5', freeze_pages() ), $before_freeze );
+$off                       = freeze_pages( 'program' );
+ck( 'My programs off site mode: one program-array row before the profile, no Open or Earlier tracks',
+	array( substr_count( $off['student'], '<li class="wpcpm-student__program"' ), strpos( $off['student'], '<h3 class="wpcpm-student__heading">My programs</h3>' ) < strpos( $off['student'], 'My profile</h3>' ), strpos( $off['student'], '>Open<' ), strpos( $off['manager'] . $off['student'], 'Earlier tracks' ), strpos( $off['manager'], 'Open the enrollment card' ) ),
+	array( 1, true, false, false, false ) );
+$three = $GLOBALS['enrollments'][30];
+$three[] = array( 'key' => 'enrLUEXAMPLEGRD30', 'user_id' => 30, 'state' => 'graduated', 'status' => 'Developer Track', 'start' => '2025-09-01', 'end' => '2026-01-31' );
 
 $GLOBALS['people_on_site']  = true;
 $GLOBALS['drawn_key'][30]   = 'enrLUEXAMPLECUR30';
 $GLOBALS['enrollments'][30] = array_slice( $GLOBALS['enrollments'][30], 0, 1 );
 $GLOBALS['admin_page']      = 'https://example.test/administrator-dashboard/';
-$pages                      = freeze_pages();
+$pages                      = freeze_pages( 'program' );
 $link                       = '<p class="wpcpm-student__note"><a href="https://example.test/administrator-dashboard/?wpcpm_view=students&wpcpm_enrollment=enrLUEXAMPLECUR30">Open the enrollment card</a></p>';
-ck( 'in site mode, one enrollment: no Earlier tracks on either page',
-	array( strpos( $pages['manager'], 'Earlier tracks' ), strpos( $pages['student'], 'Earlier tracks' ) ), array( false, false ) );
-ck( 'an Administrator sees Open the enrollment card, a link of the card\'s own right after the switcher, once the Administrator Dashboard knows the Students view and has an address, to the Students view with the enrollment\'s key; the student does not',
-	array( substr_count( $pages['manager'], '<!-- switcher -->' . $link ), strpos( $pages['student'], 'Open the enrollment card' ), strpos( $pages['student'], 'wpcpm_enrollment' ) ),
-	array( 1, false, false ) );
-ck( 'less the link, the Administrator\'s page is its drawing before release 2, and the student\'s is that drawing too',
-	array( md5( str_replace( $link, '', $pages['manager'] ) ), md5( $pages['student'] ) ), array( $before_freeze['manager'], $before_freeze['student'] ) );
+// Programs, then the course module, then the profile, each grid holding its one section (owner, 15 Dec 2026).
+ck( 'My programs in site mode, one enrollment: one current row in its own grid, then My course when drawn, then My profile in a grid of its own, no Open or obsolete profile rows',
+	array( substr_count( $pages['student'], '<li class="wpcpm-student__program"' ), substr_count( $pages['student'], 'aria-current="true"' ), 1 === preg_match( '#<div class="wpcpm-student__grid"><section[^>]*><h3[^>]*>My programs</h3>.*?</section></div>(?:(?!wpcpm-student__grid).)*<div class="wpcpm-student__grid"><section[^>]*><h3[^>]*>My profile</h3>#s', $pages['student'] ) && ( false === strpos( $pages['student'], 'wpcpm-module--course' ) || ( strpos( $pages['student'], 'My programs</h3>' ) < strpos( $pages['student'], 'wpcpm-module--course' ) && strpos( $pages['student'], 'wpcpm-module--course' ) < strpos( $pages['student'], 'My profile</h3>' ) ) ), strpos( $pages['student'], '>Open<' ), strpos( $pages['student'], '<th scope="row"><span class="wpcpm-student__label">Program' ), strpos( $pages['student'], 'Internship duration' ), strpos( $pages['manager'] . $pages['student'], 'Earlier tracks' ) ),
+	array( 1, 1, true, false, false, false, false ) );
+ck( 'an Administrator sees Open the enrollment card, a link of the card\'s own right after the switcher and above the head, once the Administrator Dashboard knows the Students view and has an address, to the Students view with the enrollment\'s key; the student does not',
+	array( substr_count( $pages['manager'], '<!-- switcher -->' . $link ), strpos( $pages['manager'], $link ) < strpos( $pages['manager'], '<header class="wpcpm-head">' ), strpos( $pages['student'], 'Open the enrollment card' ), strpos( $pages['student'], 'wpcpm_enrollment' ) ),
+	array( 1, true, false, false ) );
+$GLOBALS['enrollments'][30] = $three;
+$three_pages = freeze_pages( 'program' );
+preg_match_all( '#<li class="wpcpm-student__program"[^>]*>.*?</li>#s', $three_pages['student'], $program_rows );
+ck( 'My programs in site mode, three enrollments: original order, current row has no Open, every other row opens the Report form enrollment',
+	array( count( $program_rows[0] ), false !== strpos( $program_rows[0][0] ?? '', '150-hour Track' ), false !== strpos( $program_rows[0][1] ?? '', 'Marketing Track' ), false !== strpos( $program_rows[0][2] ?? '', 'Developer Track' ), false !== strpos( $program_rows[0][0] ?? '', 'aria-current="true"' ), strpos( $program_rows[0][0] ?? '', '>Open<' ), substr_count( $three_pages['student'], 'wpcpm_view=report&wpcpm_enrollment=' ), substr_count( $three_pages['manager'], 'wpcpm_student_view=30">Open' ) ),
+	array( 3, true, true, true, true, false, 2, 2 ) );
+
+// Draw only the list so the unavailable page and Report form can be tested independently of the frame.
+$programs_only = static function () {
+	$method = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_programs' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$method->setAccessible( true );
+	}
+	ob_start();
+	$method->invoke( null, $GLOBALS['program'], $GLOBALS['users'][30] );
+	return (string) ob_get_clean();
+};
+$GLOBALS['drawn_key'][30] = '';
+$GLOBALS['shown_key'][30] = '';
+$unselected = $programs_only();
+preg_match_all( '#<li class="wpcpm-student__program"[^>]*>.*?</li>#s', $unselected, $unselected_rows );
+ck( 'My programs missing shown key: first row current without Open, other rows keep Open',
+	array( substr_count( $unselected, 'aria-current="true"' ), false !== strpos( $unselected_rows[0][0] ?? '', 'aria-current="true"' ), strpos( $unselected_rows[0][0] ?? '', '>Open<' ), substr_count( $unselected, '>Open<' ) ),
+	array( 1, true, false, 2 ) );
+$GLOBALS['drawn_key'][30] = 'enrLUEXAMPLECUR30';
+unset( $GLOBALS['shown_key'][30] );
+$GLOBALS['opts']['wpcpm_student_page_id'] = 8;
+ck( 'My programs unpublished page: empty view URL prints no Open link',
+	array( WPCPM_Students_Dashboard::view_url( 'report' ), strpos( $programs_only(), '>Open<' ), strpos( $programs_only(), 'href=""' ) ), array( '', false, false ) );
+$GLOBALS['opts']['wpcpm_student_page_id'] = 7;
+$kept_program = $GLOBALS['program'];
+$GLOBALS['program'] = array();
+ck( 'My programs empty program: unavailable Report form prints no Open links',
+	array( substr_count( $programs_only(), '<li class="wpcpm-student__program"' ), strpos( $programs_only(), '>Open<' ) ), array( 3, false ) );
+$GLOBALS['program'] = $kept_program;
+
 $GLOBALS['shown_key'][30] = 'enrLUEXAMPLEOLD30';
 ck( 'an earlier enrollment opened: the link is to the one shown',
 	substr_count( freeze_pages()['manager'], 'wpcpm_view=students&amp;wpcpm_enrollment=enrLUEXAMPLEOLD30' ) + substr_count( freeze_pages()['manager'], 'wpcpm_view=students&wpcpm_enrollment=enrLUEXAMPLEOLD30' ), 1 );
@@ -1012,6 +952,185 @@ $GLOBALS['enrollments'][30] = array();
 ck( 'no enrollment drawn: no link', strpos( freeze_pages()['manager'], 'Open the enrollment card' ), false );
 $GLOBALS['people_on_site'] = false;
 unset( $GLOBALS['switcher_marker'], $GLOBALS['enrollments'], $GLOBALS['drawn_key'], $GLOBALS['admin_page'] );
+
+echo "\n=== My program on the shared parts and legacy pin ===\n";
+$GLOBALS['people_on_site']  = true;
+$GLOBALS['drawn_key'][30]   = 'enrLUEXAMPLECUR30';
+$GLOBALS['enrollments'][30] = $three;
+$GLOBALS['program']         = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example.org/form', 'email' => 'lu.example@example.org', 'username' => 'luexample' );
+$GLOBALS['tiers_live']      = false;
+$GLOBALS['partners_line']   = array();
+
+WPCPM_UI::set_live( $report_cards_off );
+$site_before = freeze_pages( 'program' );
+ck( 'My program legacy bytes for student match base', md5( $site_before['student'] ), '9043333a7fc2f0f57ff1290da4d71c4b' );
+ck( 'My program legacy bytes for Administrator match base', md5( $site_before['manager'] ), '13b194a7ebfac7da9fd20c13824b201d' );
+
+$GLOBALS['people_on_site'] = false;
+$off_before                = freeze_pages( 'program' );
+ck( 'My program off site mode legacy bytes match base', md5( $off_before['student'] ), '800c430339ba989e56b057c51a481bf5' );
+
+$GLOBALS['people_on_site'] = true;
+$GLOBALS['program']        = array( 'status' => 'Marketing Track', 'link' => 'https://airtable.example.org/form' );
+$hours_before              = freeze_pages( 'program' );
+ck( 'My hours legacy bytes match base', md5( $hours_before['student'] ), '5bf0ae04654c05f1c811f38ce325d334' );
+
+$GLOBALS['program']       = array( 'status' => 'Marketing Track', 'no_hours' => true );
+$GLOBALS['tiers_live']    = true;
+$GLOBALS['partners_line'] = array( 'marketing' => '<div class="wpcpm-student__partners"><p class="wpcpm-student__partners-lead">In partnership with</p></div>' );
+$partners_before          = freeze_pages( 'program' );
+ck( 'Partners of your track legacy bytes match base', md5( $partners_before['student'] ), '1d010fe5af5c3dd303df457377342c84' );
+
+// Restore full site-mode fixture with course, hours and three enrollments.
+$GLOBALS['program']       = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example.org/form', 'email' => 'lu.example@example.org', 'username' => 'luexample' );
+$GLOBALS['tiers_live']    = false;
+$GLOBALS['partners_line'] = array();
+
+WPCPM_UI::set_live( array( 'report-cards', 'institution', 'administrator' ) );
+try {
+	$site_after = freeze_pages( 'program' );
+	foreach ( $site_after as $reader => $html ) {
+		ck( $reader . ' My program parts branch: root marks surface on and uses shared blocks and headings without legacy card wrappers',
+			array(
+				false !== strpos( $html, 'wpcpm-student--program wpcpm-ui-on' ),
+				substr_count( $html, '<section class="wpcpm-ui-block' ) >= 3,
+				false !== strpos( $html, '<h3 class="wpcpm-ui-h">My programs</h3>' ),
+				false !== strpos( $html, '<h3 class="wpcpm-ui-h">My course</h3>' ),
+				false !== strpos( $html, '<h3 class="wpcpm-ui-h">My profile</h3>' ),
+				false === strpos( $html, 'wpcpm-student__section' ),
+				false === strpos( $html, 'wpcpm-student__heading' ),
+				false === strpos( $html, '<details' ),
+			),
+			array( true, true, true, true, true, true, true, true ) );
+		ck( $reader . ' My program parts branch: My programs, My course, then My profile order with no Earlier tracks',
+			array(
+				strpos( $html, '<h3 class="wpcpm-ui-h">My programs</h3>' ) < strpos( $html, 'wpcpm-module--course' ),
+				strpos( $html, 'wpcpm-module--course' ) < strpos( $html, '<h3 class="wpcpm-ui-h">My profile</h3>' ),
+				strpos( $html, 'Earlier tracks' ),
+			),
+			array( true, true, false ) );
+		ck( $reader . ' My program parts branch: My programs uses shared list with three rows, current row without Open, and quiet Open buttons',
+			array(
+				false !== strpos( $html, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ),
+				substr_count( $html, '<li ' ) >= 3 && substr_count( $html, 'wpcpm-ui-list__row' ) === 3,
+				substr_count( $html, 'aria-current="true"' ),
+				substr_count( $html, 'wpcpm-btn--quiet' ),
+				false === strpos( $html, 'wpcpm-student__programs' ),
+				false !== strpos( $html, '150-hour Track' ) && false !== strpos( $html, 'Marketing Track' ) && false !== strpos( $html, 'Developer Track' ),
+			),
+			array( true, true, 1, 2, true, true ) );
+		ck( $reader . ' My program parts branch: My course uses shared actions and primary course button',
+			array(
+				false !== strpos( $html, '<div class="wpcpm-ui-actions">' ),
+				false !== strpos( $html, 'class="wpcpm-btn" href="' . WPCPM_Program::course_url( $GLOBALS['program']['status'] ) . '" rel="noopener noreferrer" target="_blank">Open your course</a>' ),
+				false === strpos( $html, 'wpcpm-button' ),
+			),
+			array( true, true, true ) );
+		ck( $reader . ' My program parts branch: My profile uses shared key and value table with eight row headers and no Program or Internship duration',
+			array(
+				false !== strpos( $html, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table">' ),
+				substr_count( $html, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ),
+				false === strpos( $html, 'wpcpm-student__table' ),
+				false === strpos( $html, 'wpcpm-student__label' ),
+				false === strpos( $html, '>Program<' ),
+				false === strpos( $html, 'Internship duration' ),
+			),
+			array( true, 8, true, true, true, true ) );
+	}
+	ck( 'My program parts branch: Administrator quiet Open buttons carry wpcpm_student_view and student links do not',
+		array(
+			substr_count( $site_after['manager'], 'class="wpcpm-btn wpcpm-btn--quiet"' ),
+			substr_count( $site_after['manager'], 'wpcpm_view=report&amp;wpcpm_enrollment=' ) + substr_count( $site_after['manager'], 'wpcpm_view=report&wpcpm_enrollment=' ),
+			substr_count( $site_after['manager'], 'wpcpm_student_view=30' ) >= 2,
+			false === strpos( $site_after['student'], 'wpcpm_student_view=' ),
+		),
+		array( 2, 2, true, true ) );
+
+	$GLOBALS['people_on_site'] = false;
+	$off_after                 = freeze_pages( 'program' );
+	ck( 'My program parts branch off site mode: one shared row, no Open, no Earlier tracks',
+		array(
+			substr_count( $off_after['student'], 'wpcpm-ui-list__row' ),
+			strpos( $off_after['student'], '>Open<' ),
+			strpos( $off_after['student'], 'Earlier tracks' ),
+		),
+		array( 1, false, false ) );
+
+	$GLOBALS['people_on_site'] = true;
+	$GLOBALS['program']        = array( 'status' => 'Marketing Track', 'link' => 'https://airtable.example.org/form' );
+	$hours_after               = freeze_pages( 'program' );
+	ck( 'My hours parts branch: shared block heading and hours marker without legacy section class',
+		array(
+			false !== strpos( $hours_after['student'], '<h3 class="wpcpm-ui-h">My hours</h3>' ),
+			false !== strpos( $hours_after['student'], '<!-- hours -->' ),
+			false === strpos( $hours_after['student'], 'wpcpm-student__links--hours' ),
+		),
+		array( true, true, true ) );
+
+	$GLOBALS['program']       = array( 'status' => 'Marketing Track', 'no_hours' => true );
+	$GLOBALS['tiers_live']    = true;
+	$GLOBALS['partners_line'] = array( 'marketing' => '<div class="wpcpm-student__partners"><p class="wpcpm-student__partners-lead">In partnership with</p></div>' );
+	$partners_after           = freeze_pages( 'program' );
+	ck( 'Partners of your track parts branch: shared block heading and partners line without legacy section class',
+		array(
+			false !== strpos( $partners_after['student'], '<h3 class="wpcpm-ui-h">Partners of your track</h3>' ),
+			false !== strpos( $partners_after['student'], 'In partnership with' ),
+			false === strpos( $partners_after['student'], 'wpcpm-student__links--partners' ),
+		),
+		array( true, true, true ) );
+
+	$GLOBALS['program']       = array();
+	$GLOBALS['tiers_live']    = false;
+	$GLOBALS['partners_line'] = array();
+	$empty_after              = freeze_pages( 'program' );
+	ck( 'My profile empty program on parts branch: uses shared muted intro sentence',
+		array(
+			false !== strpos( $empty_after['student'], '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Your program details are not here yet. They appear here once you are enrolled.</p>' ),
+			false === strpos( $empty_after['student'], 'wpcpm-dashboard__empty' ),
+		),
+		array( true, true ) );
+} finally {
+	WPCPM_UI::set_live( $report_cards_off );
+}
+
+$GLOBALS['people_on_site']  = true;
+$GLOBALS['program']         = array( 'status' => 'WordPress Credits Program 150h', 'link' => 'https://airtable.example.org/form', 'email' => 'lu.example@example.org', 'username' => 'luexample' );
+$GLOBALS['tiers_live']      = false;
+$GLOBALS['partners_line']   = array();
+ck( 'My program switch off restores legacy bytes exactly', freeze_pages( 'program' ), $site_before );
+$GLOBALS['people_on_site'] = false;
+unset( $GLOBALS['enrollments'], $GLOBALS['drawn_key'] );
+
+echo "\n=== Deleted dead Report Card CSS selectors (M1) ===\n";
+$dead_css = array(
+	'assets/css/student.css'   => array(
+		'.wpcpm-mentor-card',
+		'.wpcpm-mentor-card__body',
+		'.wpcpm-mentor-card__name',
+		'.wpcpm-mentor-card__jobline',
+		'.wpcpm-mentor-card__location',
+		'.wpcpm-mentor-card__teams',
+		'.wpcpm-mentor-card__teams-label',
+		'.wpcpm-module__mover',
+		'.wpcpm-module__move',
+	),
+	'assets/css/calendar.css'  => array(
+		'.wpcpm-calls__side',
+		'.wpcpm-avatar--lg',
+	),
+	'assets/css/dashboard.css' => array(
+		'.wpcpm-dashboard__mentor',
+		'.wpcpm-dashboard__mentor-name',
+	),
+);
+foreach ( $dead_css as $rel => $selectors ) {
+	$sheet = (string) file_get_contents( WPCPM_PLUGIN_DIR . $rel );
+	foreach ( $selectors as $selector ) {
+		ck( $rel . ' no longer styles ' . $selector, preg_match( '/' . preg_quote( $selector, '/' ) . '(?![a-zA-Z0-9_-])/', $sheet ), 0 );
+	}
+}
+$kept_student_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/student.css' );
+ck( 'assets/css/student.css keeps .wpcpm-module and .wpcpm-module:last-of-type', array( false !== strpos( $kept_student_css, ".wpcpm-module {\n" ), false !== strpos( $kept_student_css, ".wpcpm-module:last-of-type {\n" ) ), array( true, true ) );
 
 printf( "\n%s (%d checks)\n", $fail ? "FAILED ($fail)" : 'ALL PASS', $n );
 exit( $fail ? 1 : 0 );

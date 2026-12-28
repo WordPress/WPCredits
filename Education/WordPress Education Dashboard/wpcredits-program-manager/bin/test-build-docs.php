@@ -110,10 +110,10 @@ ck( 'it holds none of the mentor or student sections',
 ck( 'the other four guides keep their parts',
 	array( $guides['students']['parts'] ?? null, $guides['institutions']['parts'] ?? null, $guides['sponsors']['parts'] ?? null, count( $guides['mentors']['parts'] ?? array() ), isset( $guides['students']['reference'], $guides['mentors']['reference'], $guides['institutions']['reference'], $guides['sponsors']['reference'] ) ),
 	array(
-		array( '00-signing-in', '10-student-card', '11-student-booking', '13-student-feedback', '12-student-help', '14-student-program' ),
+		array( '10-student-jobs', '00-signing-in' ),
 		array( '50-institution-dashboard', '51-institution-students', '52-institution-details', '00-signing-in' ),
 		array( '40-sponsor-dashboard', '42-sponsor-offers', '41-sponsor-sponsorship', '45-sponsor-company', '00-signing-in' ),
-		14,
+		2,
 		false,
 	)
 );
@@ -310,10 +310,10 @@ ck( 'a shared section\'s pointer resolves in every guide that carries it',
 );
 cleanup( $root );
 
-$root = scratch_tree( null, array( '00-signing-in' => 'See [[Start here]].' ) );
+$root = scratch_tree( null, array( '00-signing-in' => 'See [[Your tasks]].' ) );
 list( $status, $log ) = build( $root );
 ck( 'a shared section\'s pointer to a heading another guide lacks stops the build, naming the guide that lacks it',
-	array( $status, false !== strpos( $log, 'students' ), outputs( $root ) ),
+	array( $status, false !== strpos( $log, 'administrators' ), outputs( $root ) ),
 	array( 1, true, array() )
 );
 cleanup( $root );

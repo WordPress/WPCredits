@@ -812,6 +812,17 @@ ck( 'logged out: one sentence and a sign-in link, no form', false !== strpos( $o
 $GLOBALS['logged_in'] = true; $GLOBALS['uid'] = 9;
 $out = $D::render();
 ck( 'a stranger: the sponsors refusal, no form, no frame and no head', false !== strpos( $out, 'This page is for the program sponsors.' ) && false === strpos( $out, '<form' ) && false === strpos( $out, 'wpcpm-frame' ) && false === strpos( $out, 'wpcpm-head' ), true );
+require_once __DIR__ . '/stubs/frame-notice.php';
+$notice_draw = function ( array $pages ) use ( $D ) {
+	$GLOBALS['theme_support']['wpcpm-dashboard-frame'] = array( $pages );
+	$html = $D::render();
+	unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
+	return $html;
+};
+ck( 'the refusal stands under the page\'s own top bar when the theme leaves the page to the frame, with its name and Log out', wpcpm_test_frame_notice( $notice_draw, 'sponsor', 'Sponsor Dashboard', 'This page is for the program sponsors.', true ), array() );
+$GLOBALS['uid'] = 0; $GLOBALS['logged_in'] = false;
+ck( 'and so does a visitor\'s, with the way to sign in and no account menu', wpcpm_test_frame_notice( $notice_draw, 'sponsor', 'Sponsor Dashboard', 'Sign in to see the Sponsor Dashboard.', false ), array() );
+$GLOBALS['logged_in'] = true;
 $GLOBALS['uid'] = 5; $GLOBALS['resources'] = array(); $GLOBALS['styles'] = array(); $GLOBALS['scripts'] = array();
 $D::register();
 $out = $D::render();
@@ -2659,7 +2670,7 @@ ck( 'under the real switch (the Administrator Dashboard on) every view of the Sp
 	$real_views === $switch_off_views,
 	count( $real_views ) > 0,
 	preg_match( '/wpcpm-ui-/', implode( '', $real_views ) ),
-), array( array( 'administrator', 'institution' ), true, true, 0 ) );
+), array( array( 'administrator', 'institution', 'report-cards' ), true, true, 0 ) );
 
 
 // AI Mentor R1, Task 5: the frame's Ask box sends along which dashboard's guide the question belongs to, as the

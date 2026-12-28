@@ -44,6 +44,7 @@ class WP_Post {
 
 function is_wp_error( $t ) { return $t instanceof WP_Error; }
 function __( $s, $d = null ) { return $s; }
+function did_action( $hook ) { return 1; }
 function _n( $a, $b, $n, $d = null ) { return 1 === (int) $n ? $a : $b; }
 function _x( $s, $c, $d = null ) { return $s; }
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
@@ -778,6 +779,113 @@ ck( 'nor one with no account to ask', WPCPM_Program::course_status( 'Pending gra
 ck( 'a paused student is on no course, as before', WPCPM_Program::course_status( 'Paused', 910 ), '' );
 ck( 'nor is a graduate', WPCPM_Program::course_status( 'Graduate', 910 ), '' );
 ck( 'the pending state is the one the badges paint', isset( WPCPM_Program::states()[ WPCPM_Program::STATUS_PENDING ] ), true );
+
+echo "\n=== My profile rows on the shared parts and legacy pin ===\n";
+if ( ! function_exists( 'wp_kses_post' ) ) {
+	// A stand-in for the filter: it drops script elements, the one thing the checks below feed it.
+	function wp_kses_post( $s ) { return (string) preg_replace( '#<script\b[^>]*>.*?</script>#is', '', (string) $s ); }
+}
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-icons.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php';
+$row_method = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_row' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$row_method->setAccessible( true );
+}
+$draw_rows = static function () use ( $row_method ) {
+	$cases = array(
+		array( 'label' => 'Email', 'value' => 'averyveryveryverylongmailboxname1234@example.org', 'url' => 'mailto:averyveryveryverylongmailboxname1234@example.org', 'external' => false, 'icon' => 'email' ),
+		array( 'label' => 'WordPress.org', 'value' => '@Examplestudentwithaveryveryverylongnamex-example', 'url' => 'https://profiles.example.org/Examplestudentwithaveryveryverylongnamex/', 'external' => true, 'icon' => 'profile' ),
+		array( 'label' => 'Field of study', 'value' => '' ),
+		array( 'label' => 'Contribution teams', 'value' => 'Core', 'html' => '<a href="https://make.wordpress.org/core/">Core</a>', 'icon_html' => '<svg aria-hidden="true"></svg>' ),
+	);
+	$out = array();
+	foreach ( $cases as $index => $field ) {
+		ob_start();
+		$row_method->invoke( null, $field );
+		$out[ $index ] = (string) ob_get_clean();
+	}
+	return $out;
+};
+
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$legacy_rows = $draw_rows();
+ck( 'profile rows legacy bytes match base', md5( implode( '', $legacy_rows ) ), 'c726bb73f55dfcdcf33b191757f7b62a' );
+
+WPCPM_UI::enter( 'report-cards' );
+try {
+	ck( 'profile rows report-cards surface off keeps legacy bytes', $draw_rows(), $legacy_rows );
+} finally {
+	WPCPM_UI::leave();
+}
+
+WPCPM_UI::set_live( array( 'report-cards', 'institution', 'administrator' ) );
+try {
+	ck( 'profile rows with no surface named keep legacy bytes', $draw_rows(), $legacy_rows );
+	foreach ( array( 'institution', 'administrator' ) as $other_surface ) {
+		WPCPM_UI::enter( $other_surface );
+		try {
+			ck( 'profile rows on ' . $other_surface . ' surface keep legacy bytes', $draw_rows(), $legacy_rows );
+		} finally {
+			WPCPM_UI::leave();
+		}
+	}
+
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		$parts_rows = $draw_rows();
+		$all_parts  = implode( '', $parts_rows );
+		ck( 'profile rows parts branch: uses shared row and cell markup without legacy row classes or label icons',
+			array(
+				substr_count( $all_parts, '<tr role="row">' ),
+				substr_count( $all_parts, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ),
+				false === strpos( $all_parts, 'wpcpm-student__row' ),
+				false === strpos( $all_parts, 'wpcpm-student__label' ),
+				false === strpos( $all_parts, '<svg' ),
+			),
+			array( 4, 4, true, true, true ) );
+		ck( 'profile email row parts branch: breaks long address and keeps mailto in same tab',
+			array(
+				false !== strpos( $parts_rows[0], '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Email</th>' ),
+				false !== strpos( $parts_rows[0], '<wbr>' ),
+				false !== strpos( $parts_rows[0], 'href="mailto:averyveryveryverylongmailboxname1234@example.org"' ),
+				false === strpos( $parts_rows[0], 'target=' ),
+			),
+			array( true, true, true, true ) );
+		ck( 'profile external row parts branch: breaks long handle and opens in new tab with rel',
+			array(
+				false !== strpos( $parts_rows[1], '<wbr>' ),
+				false !== strpos( $parts_rows[1], 'target="_blank" rel="noopener noreferrer"' ),
+			),
+			array( true, true ) );
+		ck( 'profile empty row parts branch: uses shared empty cell with Not set',
+			array(
+				false !== strpos( $parts_rows[2], 'class="wpcpm-ui-cell--text wpcpm-ui-cell--empty"' ),
+				false !== strpos( $parts_rows[2], '>Not set</td>' ),
+				false === strpos( $parts_rows[2], 'wpcpm-student__missing' ),
+			),
+			array( true, true, true ) );
+		ck( 'profile html row parts branch: prints linked teams without icon in header cell',
+			array(
+				false !== strpos( $parts_rows[3], '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">Contribution teams</th>' ),
+				false !== strpos( $parts_rows[3], '<a href="https://make.wordpress.org/core/">Core</a>' ),
+			),
+			array( true, true ) );
+		ob_start();
+		$row_method->invoke( null, array( 'label' => 'Contribution teams', 'value' => 'Core', 'html' => '<a href="https://example.org/">Core</a><script>alert(1)</script>' ) );
+		$hostile_row = (string) ob_get_clean();
+		ck( 'profile html row parts branch: the caller\'s cell goes through the post filter',
+			array(
+				false !== strpos( $hostile_row, '<a href="https://example.org/">Core</a>' ),
+				false === stripos( $hostile_row, '<script' ),
+			),
+			array( true, true ) );
+	} finally {
+		WPCPM_UI::leave();
+	}
+} finally {
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+}
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

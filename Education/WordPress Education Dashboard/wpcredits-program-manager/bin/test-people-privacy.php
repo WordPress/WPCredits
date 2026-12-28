@@ -10909,6 +10909,12 @@ if ( ! class_exists( 'WPCPM_Mentors_Dashboard', false ) ) {
 		public static function page_url() {
 			return '';
 		}
+
+		// The Report Cards frame sends a save back through the view's own address; the stand-in has none, so the
+		// caller falls back to the page address.
+		public static function view_card_url( string $card, int $mentor_id = 0, string $item = '', array $args = array() ): string {
+			return '';
+		}
 	}
 }
 

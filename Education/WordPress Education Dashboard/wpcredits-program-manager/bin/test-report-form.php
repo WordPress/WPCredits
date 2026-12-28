@@ -36,7 +36,7 @@ class WP_Error {
 	public function get_error_data( $c = '' ) { return $this->data; }
 }
 class WP_User {
-	public $ID = 0, $display_name = '';
+	public $ID = 0, $display_name = '', $user_email = 'example@example.org';
 	public function __construct( $id = 0 ) { $this->ID = $id; }
 	public function exists() { return $this->ID > 0; }
 }
@@ -187,6 +187,7 @@ require_once __DIR__ . '/../includes/modules/class-wpcpm-people-keys.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-notes.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentor-calls.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php';
+require_once __DIR__ . '/../includes/modules/class-wpcpm-enrollment-states.php';
 // The mentee lists the report route reads to tell a mentor's own student from anybody else's.
 require_once __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php';
 require_once __DIR__ . '/../includes/class-wpcpm-field-value.php';
@@ -194,6 +195,9 @@ require_once __DIR__ . '/../includes/class-wpcpm-field-value.php';
 require_once __DIR__ . '/../includes/class-wpcpm-image-upload.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-student-activity.php';
 require_once __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php';
+// The face the student's identity block draws, and the part it asks for the first letter.
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+require_once __DIR__ . '/../includes/class-wpcpm-report-card-frame.php';
 
 // The four original tracks as the site runs them, compiled from their seeds: every form below is
 // the compiled one, reached as the site reaches it (bin/stubs/compiled-seeds.php).
@@ -619,6 +623,369 @@ $GLOBALS['rec'] = $record;
 
 $read = body( true, true );   // A manager reading a mentor's page: the worst case.
 $edit = body( false, true );  // The same manager on the student's own card.
+
+require_once __DIR__ . '/../includes/class-wpcpm-form-errors.php';
+
+// Keep the report's complete form contract across the surface switch.
+function rf_report_contract( $html ) {
+	$doc = new DOMDocument();
+	@$doc->loadHTML( '<?xml encoding="UTF-8">' . $html );
+	$out = array();
+	foreach ( $doc->getElementsByTagName( '*' ) as $node ) {
+		if ( ! in_array( $node->tagName, array( 'form', 'input', 'textarea', 'select', 'option', 'button' ), true ) ) {
+			continue;
+		}
+		$row = array( 'tag' => $node->tagName );
+		foreach ( array( 'name', 'id', 'type', 'value', 'method', 'action', 'enctype', 'form', 'min', 'max', 'step', 'maxlength', 'rows', 'inputmode', 'autocomplete', 'data-wpcpm-once', 'data-wpcpm-busy', 'data-wpcpm-confirm' ) as $attr ) {
+			if ( $node->hasAttribute( $attr ) && ! ( 'id' === $attr && '[]' === substr( $node->getAttribute( 'name' ), -2 ) ) ) {
+				$row[ $attr ] = $node->getAttribute( $attr );
+			}
+		}
+		foreach ( array( 'checked', 'selected', 'disabled', 'required' ) as $attr ) {
+			$row[ $attr ] = $node->hasAttribute( $attr );
+		}
+		if ( in_array( $node->tagName, array( 'textarea', 'option', 'button' ), true ) ) {
+			$row['text'] = ltrim( $node->textContent, "\n" );
+		}
+		$out[] = $row;
+	}
+	return $out;
+}
+require_once __DIR__ . '/../includes/modules/class-wpcpm-student-feedback.php';
+function wp_style_is() { return true; }
+function wp_script_is() { return true; }
+function wp_enqueue_script() {}
+function wp_get_attachment_url() { return $GLOBALS['report_image_url'] ?? ''; }
+function wp_get_attachment_image_url() { return wp_get_attachment_url(); }
+$rf_view_draw = static function () use ( $sid ) {
+	$GLOBALS['uid'] = 99;
+	$GLOBALS['caps'] = true;
+	$m = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_report_form' );
+	if ( PHP_VERSION_ID < 80100 ) { $m->setAccessible( true ); }
+	ob_start();
+	$m->invoke( null, array( 'program' => WPCPM_Program::STATUS_DEV ), new WP_User( $sid ) );
+	return (string) ob_get_clean();
+};
+$rf_view_legacy = $rf_view_draw();
+ck( 'Report form view legacy bytes match base', md5( $rf_view_legacy ), '313b31e748a0d39fc90a1e29c379a8ff' );
+$rf_report_legacy = body( false, true );
+ck( 'report form legacy bytes match base', md5( $rf_report_legacy ), 'b0408a864953f2e9fa978d16e76e359c' );
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+ck( 'report form disabled surface preserves legacy bytes', body( false, true ), $rf_report_legacy );
+ck( 'Report form view disabled surface preserves legacy bytes', $rf_view_draw(), $rf_view_legacy );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'report-cards', 'administrator', 'institution' ) );
+foreach ( array( '', 'administrator', 'institution' ) as $surface ) {
+	WPCPM_UI::enter( $surface );
+	ck( 'report form other surface preserves legacy bytes: ' . $surface, body( false, true ), $rf_report_legacy );
+	ck( 'Report form view other surface preserves legacy bytes: ' . $surface, $rf_view_draw(), $rf_view_legacy );
+	WPCPM_UI::leave();
+}
+WPCPM_UI::enter( 'report-cards' );
+$rf_report_parts = body( false, true );
+$rf_view_parts = $rf_view_draw();
+ck( 'Report form view uses shared block and keeps its anchor', strpos( $rf_view_parts, '<section class="wpcpm-ui-block" id="wpcpm-report-form">' ) === 0, true );
+ck( 'Report form view uses shared heading', strpos( $rf_view_parts, '<h3 class="wpcpm-ui-h">Report form</h3>' ) !== false, true );
+ck( 'report contribution teams use shared choices', strpos( $rf_report_parts, 'wpcpm-ui-choices__legend' ) !== false, true );
+ck( 'report form uses shared fields', strpos( $rf_report_parts, 'wpcpm-ui-field__control' ) !== false, true );
+ck( 'report form uses shared save action', strpos( $rf_report_parts, '<button type="submit" class="wpcpm-btn"' ) !== false, true );
+foreach ( rf_report_contract( $rf_report_legacy ) as $index => $control ) {
+	ck( 'report form posted control unchanged: ' . $index . ' ' . ( $control['name'] ?? $control['tag'] ), rf_report_contract( $rf_report_parts )[ $index ] ?? null, $control );
+}
+ck( 'report form control count unchanged', count( rf_report_contract( $rf_report_parts ) ), count( rf_report_contract( $rf_report_legacy ) ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Student Report form: editable questions', '<section class="wpcpm-ui-block">' . $rf_report_parts . '</section>', 'student' );
+}
+ob_start();
+$rf_image_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_field' );
+if ( PHP_VERSION_ID < 80100 ) { $rf_image_method->setAccessible( true ); }
+$rf_image_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot' ), '', true );
+$rf_image_parts = ob_get_clean();
+ck( 'report screenshot uses shared file control', strpos( $rf_image_parts, 'wpcpm-ui-file__input' ) !== false, true );
+ob_start();
+$rf_image_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot', 'required' => true ), '', true, array( 'problems' => array( WPCPM_Student_Report_Form::key( 'Example screenshot' ) => 'Example refusal' ) ) );
+$rf_refused_image = ob_get_clean();
+ck( 'required screenshot keeps its refusal and partial saves', strpos( $rf_refused_image, 'aria-invalid="true"' ) !== false && strpos( $rf_refused_image, '>Required<' ) !== false && preg_match( '/\srequired(?:[ >])/', $rf_refused_image ) === 0, true );
+ob_start();
+$rf_image_method->invoke( null, 'Example team', array( 'type' => 'team', 'label' => 'Example team' ), '', true, array( 'problems' => array( WPCPM_Student_Report_Form::key( 'Example team' ) => 'Example refusal' ) ) );
+$rf_refused_team = ob_get_clean();
+ck( 'team choices keep the refusal sentence', strpos( $rf_refused_team, 'Example refusal' ) !== false, true );
+ob_start();
+$rf_image_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot' ), '', false, array( 'problems' => array( WPCPM_Student_Report_Form::key( 'Example screenshot' ) => 'Example refusal' ) ) );
+ck( 'read-only screenshot keeps the refusal sentence', strpos( ob_get_clean(), 'Example refusal' ) !== false, true );
+$rf_saved_lookups = get_option( WPCPM_Mentors_Sync::OPT_LOOKUPS );
+delete_option( WPCPM_Mentors_Sync::OPT_LOOKUPS );
+ob_start();
+$rf_image_method->invoke( null, 'Example team', array( 'type' => 'team', 'label' => 'Example team' ), '', true, array( 'problems' => array( WPCPM_Student_Report_Form::key( 'Example team' ) => 'Example refusal' ) ) );
+ck( 'unavailable team choices keep the refusal sentence', strpos( ob_get_clean(), 'Example refusal' ) !== false, true );
+update_option( WPCPM_Mentors_Sync::OPT_LOOKUPS, $rf_saved_lookups );
+$GLOBALS['report_image_url'] = 'https://example.org/example.png';
+ob_start();
+$rf_image_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot' ), '', true, array( 'student' => $sid, 'images' => array( 'Example screenshot' => 1 ) ) );
+$rf_stored_image = ob_get_clean();
+unset( $GLOBALS['report_image_url'] );
+ck( 'report screenshot removal uses shared button and keeps its form, field and value', strpos( $rf_stored_image, 'class="wpcpm-btn wpcpm-btn--quiet wpcpm-btn--danger"' ) !== false && strpos( $rf_stored_image, 'name="field" value="' . WPCPM_Student_Report_Form::key( 'Example screenshot' ) . '" form="wpcpm-report-remove-' . $sid . '"' ) !== false, true );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Student Report form: view with feedback forms', str_replace( '<details ', '<details open ', $rf_view_parts ), 'student' );
+	wpcpm_layout_keep( 'Student Report form: screenshot control', $rf_image_parts, 'student' );
+}
+WPCPM_UI::leave();
+$rf_proof_draw = static function ( $read = false ) use ( $sid ) {
+	$GLOBALS['uid'] = 99;
+	$GLOBALS['caps'] = true;
+	$m = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_body' );
+	if ( PHP_VERSION_ID < 80100 ) { $m->setAccessible( true ); }
+	ob_start();
+	$m->invoke( null, new WP_User( $sid ), array( 'program' => WPCPM_Program::STATUS_DEV ), $read, 'own', null, true );
+	return (string) ob_get_clean();
+};
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$rf_proof_legacy = $rf_proof_draw();
+ck( 'proof report legacy bytes match base', md5( $rf_proof_legacy ), 'f44f7d41a3aaf9c9bd156fd3b621d8fd' );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$rf_proof_parts = $rf_proof_draw();
+ck( 'proof report uses shared disclosures', strpos( $rf_proof_parts, 'wpcpm-ui-fold--inner' ) !== false, true );
+ck( 'proof report keeps disclosure state count', substr_count( $rf_proof_parts, '<details' ), substr_count( $rf_proof_legacy, '<details' ) );
+ck( 'read-only report uses shared value blocks', strpos( $rf_proof_draw( true ), 'wpcpm-ui-intro' ) !== false, true );
+$rf_field_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_field' );
+if ( PHP_VERSION_ID < 80100 ) { $rf_field_method->setAccessible( true ); }
+$rf_refused_spec = array( 'label' => 'Example grade', 'type' => 'number', 'min' => 0, 'max' => 100, 'required' => true, 'help' => 'Example help' );
+ob_start();
+$rf_field_method->invoke( null, 'Example grade', $rf_refused_spec, 'invalid', true, array( 'problems' => array( WPCPM_Student_Report_Form::key( 'Example grade' ) => 'Example refusal' ) ) );
+$rf_refused_field = ob_get_clean();
+ck( 'refused report field uses shared control and keeps typed text', preg_match( '/class="wpcpm-ui-field__control"[^>]*value="invalid"/', $rf_refused_field ) === 1, true );
+ck( 'refused report field names its problem first', strpos( $rf_refused_field, 'aria-invalid="true"' ) !== false, true );
+ck( 'partial report save has no required browser validation', preg_match( '/\srequired(?:[ >])/', $rf_report_parts ), 0 );
+ob_start();
+foreach ( array( 'text', 'url', 'email', 'textarea', 'richtext', 'select', 'checkbox' ) as $rf_type ) {
+	$rf_long = 'email' === $rf_type ? 'averyveryveryverylongmailboxname1234@example.org' : 'Examplestudentwithaveryveryverylongnamex';
+	$rf_field_method->invoke( null, 'Example ' . $rf_type, array( 'label' => 'Example ' . $rf_type, 'type' => $rf_type, 'options' => array( $rf_long ), 'required' => true ), $rf_long, true );
+}
+$rf_long_fields = ob_get_clean();
+ck( 'long report answers use shared text, select and checkbox controls', array( substr_count( $rf_long_fields, 'wpcpm-ui-field__control' ), strpos( $rf_long_fields, 'wpcpm-ui-choice__input' ) !== false ), array( 9, true ) );
+$rf_noted_fields = array(
+	'Closing post URL' => array(
+		'group' => 'wrapup',
+		'lead'  => 'Closing post',
+		'label' => 'Your closing post',
+		'type'  => 'url',
+		'note'  => 'Share the published post address.',
+	),
+	'Event URL'        => array(
+		'group' => 'wrapup',
+		'label' => 'Event link',
+		'type'  => 'url',
+	),
+);
+$rf_groups_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_groups' );
+$rf_proofs_method = new ReflectionMethod( 'WPCPM_Student_Report_Form', 'render_proofs' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$rf_groups_method->setAccessible( true );
+	$rf_proofs_method->setAccessible( true );
+}
+ob_start();
+$rf_groups_method->invoke( null, $rf_noted_fields, array(), true, array(), false );
+$rf_noted_grouped = (string) ob_get_clean();
+ob_start();
+$rf_proofs_method->invoke( null, $rf_noted_fields, array(), true, array(), false );
+$rf_noted_proofs = (string) ob_get_clean();
+$rf_note_markup  = '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Share the published post address.</p>';
+$rf_closing_id   = 'id="wpcpm-report-' . WPCPM_Student_Report_Form::key( 'Closing post URL' ) . '"';
+$rf_event_id     = 'id="wpcpm-report-' . WPCPM_Student_Report_Form::key( 'Event URL' ) . '"';
+ck(
+	'grouped report draw on shared parts prints a question note after its field',
+	array(
+		false !== strpos( $rf_noted_grouped, $rf_note_markup ),
+		strpos( $rf_noted_grouped, $rf_closing_id ) < strpos( $rf_noted_grouped, $rf_note_markup ),
+		strpos( $rf_noted_grouped, $rf_note_markup ) < strpos( $rf_noted_grouped, $rf_event_id ),
+	),
+	array( true, true, true )
+);
+ck(
+	'proof-row report draw on shared parts prints a question note after its field',
+	array(
+		false !== strpos( $rf_noted_proofs, $rf_note_markup ),
+		strpos( $rf_noted_proofs, $rf_closing_id ) < strpos( $rf_noted_proofs, $rf_note_markup ),
+		strpos( $rf_noted_proofs, $rf_note_markup ) < strpos( $rf_noted_proofs, $rf_event_id ),
+	),
+	array( true, true, true )
+);
+$rf_has_browser_required = static function ( $html ) {
+	return 1 === preg_match( '/<(?:input|select|textarea)\b[^>]*\srequired(?=[\s>\/])/', (string) $html );
+};
+$rf_required_controls = array();
+foreach ( array( 'text', 'number', 'select', 'textarea' ) as $rf_req_type ) {
+	ob_start();
+	$rf_field_method->invoke(
+		null,
+		'Example ' . $rf_req_type,
+		array(
+			'label'    => 'Example ' . $rf_req_type,
+			'type'     => $rf_req_type,
+			'options'  => array( 'Example option' ),
+			'required' => true,
+		),
+		'',
+		true
+	);
+	$rf_req_html                         = (string) ob_get_clean();
+	$rf_required_controls[ $rf_req_type ] = array(
+		! $rf_has_browser_required( $rf_req_html ),
+		false !== strpos( $rf_req_html, 'aria-required="true"' ),
+		false !== strpos( $rf_req_html, '>Required<' ),
+	);
+}
+ck(
+	'required text, number, select and textarea controls omit browser required and carry aria-required',
+	array( $rf_required_controls, ! $rf_has_browser_required( $rf_long_fields ) ),
+	array(
+		array(
+			'text'     => array( true, true, true ),
+			'number'   => array( true, true, true ),
+			'select'   => array( true, true, true ),
+			'textarea' => array( true, true, true ),
+		),
+		true,
+	)
+);
+ob_start();
+$rf_field_method->invoke( null, 'Example consent', array( 'label' => 'Example consent', 'type' => 'checkbox', 'required' => true ), '', true );
+$rf_req_consent = (string) ob_get_clean();
+ob_start();
+$rf_field_method->invoke( null, 'Example screenshot', array( 'label' => 'Example screenshot', 'type' => 'image', 'required' => true ), '', true );
+$rf_req_screenshot = (string) ob_get_clean();
+ck(
+	'required consent checkbox and screenshot box carry aria-required without browser required',
+	array(
+		! $rf_has_browser_required( $rf_req_consent ),
+		1 === preg_match( '/<input\b[^>]*\btype="checkbox"[^>]*\baria-required="true"/', $rf_req_consent ),
+		! $rf_has_browser_required( $rf_req_screenshot ),
+		1 === preg_match( '/<input\b[^>]*\btype="file"[^>]*\baria-required="true"/', $rf_req_screenshot ),
+	),
+	array( true, true, true, true )
+);
+ob_start();
+$rf_field_method->invoke( null, 'Example CSS', array( 'label' => 'Example CSS', 'type' => 'textarea', 'mono' => true ), '.example { gap: 16px; }', true );
+$rf_code_textarea = (string) ob_get_clean();
+ck(
+	'code textarea on shared parts keeps monospace class and disables spellcheck',
+	array(
+		1 === preg_match( '/<textarea\b[^>]*\bclass="[^"]*\bwpcpm-report__code\b/', $rf_code_textarea ),
+		1 === preg_match( '/<textarea\b[^>]*\bspellcheck="false"/', $rf_code_textarea ),
+	),
+	array( true, true )
+);
+$rf_typing_fields = array(
+	'Slack Name'       => array(
+		'group' => 'onboarding',
+		'label' => 'Your Slack name',
+		'type'  => 'text',
+	),
+	'Closing post URL' => array(
+		'group' => 'wrapup',
+		'label' => 'Your closing post',
+		'type'  => 'url',
+	),
+);
+ob_start();
+$rf_proofs_method->invoke(
+	null,
+	$rf_typing_fields,
+	array(
+		'Slack Name'       => '',
+		'Closing post URL' => 'https://example.org/kept-closing/',
+	),
+	true,
+	array( 'saved' => array() ),
+	false
+);
+$rf_typing_proofs = (string) ob_get_clean();
+preg_match_all( '/<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"[^>]*>/', $rf_typing_proofs, $rf_typing_rows );
+ck(
+	'proof row on shared parts opens when it holds kept typing',
+	array(
+		array_map(
+			static function ( $tag ) {
+				return false !== strpos( $tag, ' open>' );
+			},
+			$rf_typing_rows[0]
+		),
+		false !== strpos( $rf_typing_proofs, 'value="https://example.org/kept-closing/"' ),
+	),
+	array( array( false, true ), true )
+);
+ob_start();
+$rf_field_method->invoke(
+	null,
+	'Main Contribution Team',
+	array(
+		'label' => 'Main contribution team',
+		'type'  => 'team',
+		'help'  => 'Example team help.',
+	),
+	array( 'recTeam0000000001' ),
+	false
+);
+$rf_ro_team      = (string) ob_get_clean();
+$rf_ro_team_key  = WPCPM_Student_Report_Form::key( 'Main Contribution Team' );
+$rf_ro_proof_all = $rf_proof_draw( true );
+preg_match_all( '/<input\b[^>]*>/', $rf_ro_team, $rf_ro_team_inputs );
+ck(
+	'read-only team question on shared parts prints shared heading then disabled fieldset',
+	array(
+		0 === strpos( $rf_ro_team, '<h4 class="wpcpm-ui-h">Main contribution team</h4><fieldset class="wpcpm-report__teams" aria-describedby="wpcpm-report-' . $rf_ro_team_key . '-hint"><legend class="screen-reader-text">Main contribution team</legend>' ),
+		false === strpos( $rf_ro_team, 'wpcpm-field--team' ),
+		false === strpos( $rf_ro_team, 'wpcpm-field__label' ),
+		false === strpos( $rf_ro_team, 'type="hidden"' ),
+		count( $rf_ro_team_inputs[0] ) > 0 && count( preg_grep( '/disabled="disabled"/', $rf_ro_team_inputs[0] ) ) === count( $rf_ro_team_inputs[0] ),
+		false !== strpos( $rf_ro_team, 'value="recTeam0000000001" checked="checked" disabled="disabled"' ),
+		false !== strpos( $rf_ro_team, '<p class="wpcpm-ui-intro" id="wpcpm-report-' . $rf_ro_team_key . '-hint">Example team help.</p>' ),
+		false === strpos( $rf_ro_proof_all, 'wpcpm-field--team' ),
+		false !== strpos( $rf_ro_proof_all, '<h4 class="wpcpm-ui-h">Main contribution team</h4><fieldset class="wpcpm-report__teams"' ),
+	),
+	array( true, true, true, true, true, true, true, true, true )
+);
+$rf_form_file = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-student-report-form.php' );
+$rf_old_comment = preg_match( '/\} else \{\n\t\t\t\t(\/\/ The old drawing\'s words[^\n]+)\n\t\t\t\tif \( \'done\' === \$state \|\| ! \$can \|\| ! \$theirs \) \{\n\t\t\t\t\t\$action_text\s*= __\( \'View\'/', $rf_form_file, $rf_old_m ) ? $rf_old_m[1] : '';
+ck(
+	'proof-row View and Answer words live in the old branch with its marker and do not print on shared parts',
+	array(
+		md5( $rf_old_comment ),
+		false === strpos( $rf_proof_parts, 'wpcpm-proof__action' ),
+	),
+	array( '5475d73b63e6c8a5821713a8d886089a', true )
+);
+ob_start();
+$rf_field_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot' ), '', false );
+$rf_ro_image_parts = (string) ob_get_clean();
+WPCPM_UI::leave();
+ob_start();
+$rf_field_method->invoke( null, 'Example screenshot', array( 'type' => 'image', 'label' => 'Example screenshot' ), '', true );
+$rf_legacy_image_field = (string) ob_get_clean();
+WPCPM_UI::enter( 'report-cards' );
+ck(
+	'screenshot wrappers are div elements on shared parts with no div inside a span, and stay spans on legacy',
+	array(
+		0 === strpos( $rf_image_parts, '<div class="wpcpm-report__image">' ),
+		false !== strpos( $rf_image_parts, '<div class="wpcpm-report__image-actions">' ),
+		'</div></div>' === substr( $rf_image_parts, -12 ),
+		0 === preg_match( '/<span\b[^>]*>(?:(?!<\/span>).)*<div\b/s', $rf_image_parts ),
+		false !== strpos( $rf_ro_image_parts, '<div class="wpcpm-report__image">' ) && false === strpos( $rf_ro_image_parts, '<span class="wpcpm-report__image">' ),
+		false !== strpos( $rf_legacy_image_field, '<span class="wpcpm-report__image">' ) && false !== strpos( $rf_legacy_image_field, '<span class="wpcpm-report__image-actions">' ),
+	),
+	array( true, true, true, true, true, true )
+);
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Student Report form: proof rows open', str_replace( '<details ', '<details open ', $rf_proof_parts ), 'student' );
+	wpcpm_layout_keep( 'Student Report form: read-only proof rows open', str_replace( '<details ', '<details open ', $rf_proof_draw( true ) ), 'student' );
+	wpcpm_layout_keep( 'Student Report form: refused grade', $rf_refused_field, 'student' );
+	wpcpm_layout_keep( 'Student Report form: long answers and address', '<section class="wpcpm-ui-block">' . $rf_long_fields . '</section>', 'student' );
+}
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 
 // A single-line answer asks for the plain keyboard. Every text box carried `inputmode="url"`,
 // which belongs to the URL boxes alone (they are `type="text"` so that a scheme-less address is
@@ -1419,6 +1786,7 @@ ck( 'every hint has an id, and every id is a control the form describes', array(
 // `array_keys( WPCPM_Student_Report_Form::fields( '150h' ) )` through `key()` once.
 ck( 'the WordPress profile field points at its own hint', false !== strpos( $edit, 'id="wpcpm-report-f530f19efdee8" name="report[f530f19efdee8]"' ) && preg_match( '/id="wpcpm-report-f530f19efdee8"[^>]*aria-describedby="wpcpm-report-f530f19efdee8-hint"/', $edit ) === 1, true );
 ck( 'the team list is described by its hint as a group', preg_match( '/<fieldset class="wpcpm-report__teams" aria-describedby="wpcpm-report-f6235011762aa-hint">/', $edit ) === 1, true );
+ck( 'a team tile is at least thirteen and a half ems wide, room for a tick, an icon and the longest one-word names', preg_match( '/\.wpcpm-report__teams \{[^}]*minmax\( 13\.5em, 1fr \)/', (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/calendar.css' ) ), 1 );
 
 // "Open source basics and WordPress - final grade" carries no `help`: there is no Tutor field
 // on this form, so this is the stand-in the brief asked for when that one is not present.
@@ -1734,6 +2102,13 @@ $own_box        = (string) ob_get_clean();
 $GLOBALS['uid'] = 60;
 
 ck( 'the student\'s own box holds the same 42', preg_match( '#<input type="number" id="wpcpm-report-[a-f0-9]+" name="report\[[a-f0-9]+\]" value="42"#', $own_box ), 1 );
+// My course as the Student Report Card prints it, for the layout harness: the course button and this real hours box
+// with its Save hours button, inside the section render_links() draws (test-student-modules pins that wrapper).
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	ob_start();
+	WPCPM_Students_Dashboard::render_course_button( 'https://learn.example/course' );
+	wpcpm_layout_keep( 'student my course, the button and the hours box', '<section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--course"><h3 class="wpcpm-student__heading">My course</h3><div class="wpcpm-student__course-cols">' . ob_get_clean() . $own_box . '</div></section>', 'student' );
+}
 
 // Zero is an answer: the student logged none, which is not "Not filled in".
 set_transient( 'wpcpm_report_' . md5( 'recStudent0000002' ), array( 'Hours' => 0 ) );
@@ -1801,7 +2176,10 @@ class WPCPM_Test_Card_Student extends WP_User {
 }
 
 $program_table = static function ( array $program ) use ( $sid ) {
-	$method = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_program' );
+	if ( ! method_exists( 'WPCPM_Students_Dashboard', 'render_programs' ) ) {
+		return '';
+	}
+	$method = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_programs' );
 
 	if ( PHP_VERSION_ID < 80100 ) {
 		$method->setAccessible( true );
@@ -1813,14 +2191,15 @@ $program_table = static function ( array $program ) use ( $sid ) {
 	return (string) ob_get_clean();
 };
 $program_cell = static function ( $html ) {
-	return preg_match( '#<span class="wpcpm-student__label">Program</span></th><td><div class="wpcpm-student__cell"><span class="wpcpm-student__value">(.*?)</span></div></td>#s', $html, $m ) ? $m[1] : null;
+	return preg_match( '#<span class="wpcpm-student__program-name">(.*?)</span>#s', $html, $m ) ? $m[1] : null;
 };
 
 $GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_COURSE ] = WPCPM_Program::STATUS_DEV;
 
-ck( 'a pending student\'s own card names and links the course they took, with the Pending graduation badge beside it',
+// Names are plain text (owner, 15 Dec 2026): the course opens from My course, right under the list.
+ck( 'My programs fallback names a pending student\'s course, as plain text',
     $program_cell( $program_table( array( 'program' => WPCPM_Program::STATUS_PENDING, 'record_id' => $record, 'username' => 'pendingstudent' ) ) ),
-    '<a href="' . WPCPM_Program::course_url( WPCPM_Program::STATUS_DEV ) . '" target="_blank" rel="noopener noreferrer">' . WPCPM_Program::label( WPCPM_Program::STATUS_DEV ) . '</a> <span class="wpcpm-badge wpcpm-badge--pending">Pending graduation</span>' );
+    esc_html( WPCPM_Program::label( WPCPM_Program::STATUS_DEV ) ) );
 
 $GLOBALS['umeta'][ $sid ][ WPCPM_Students_Sync::META_COURSE ] = '';
 
@@ -2142,8 +2521,10 @@ try {
 }
 unset( $GLOBALS['rf_as'] );
 $f5_view = add_query_arg( 'wpcpm_student_view', $rf_sid, '' !== $f5_page ? $f5_page : home_url( '/' ) );
-ck( 'F5: an Administrator\'s report save, hours save, empty save and image removal carry the student they were viewing, anchors as they were', $f5_admin, array( $f5_view . '#wpcpm-report-form', $f5_view . '#wpcpm-module-course', $f5_view . '#wpcpm-report-form', $f5_view . '#wpcpm-report-form' ) );
-ck( 'F5: the student saving their own form is sent exactly where they were before', $f5_own, array( ( '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-report-form', ( '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-module-course' ) );
+$f5_form = add_query_arg( 'wpcpm_student_view', $rf_sid, add_query_arg( 'wpcpm_view', 'report', '' !== $f5_page ? $f5_page : home_url( '/' ) ) );
+$f5_hrs  = add_query_arg( 'wpcpm_student_view', $rf_sid, add_query_arg( 'wpcpm_view', 'program', '' !== $f5_page ? $f5_page : home_url( '/' ) ) );
+ck( 'F5: an Administrator\'s report save, hours save, empty save and image removal carry the student they were viewing, each on the view that holds its card, anchors as they were', $f5_admin, array( $f5_form . '#wpcpm-report-form', $f5_hrs . '#wpcpm-module-course', $f5_form . '#wpcpm-report-form', $f5_form . '#wpcpm-report-form' ) );
+ck( 'F5: the student saving their own form is sent to the view that holds its card, with no student in the address, anchors as they were', $f5_own, array( add_query_arg( 'wpcpm_view', 'report', '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-report-form', add_query_arg( 'wpcpm_view', 'program', '' !== $f5_page ? $f5_page : home_url( '/' ) ) . '#wpcpm-module-course' ) );
 echo '     the page: ' . $f5_page . "\n";
 
 echo "\n=== With no freeze, a refused save keeps its typing as before (People R2) ===\n";
@@ -2470,7 +2851,7 @@ ck( 'off: a save of three answers and the hours is one PATCH, the stamp and the 
 // write for write, and the student's page, byte for byte.
 ck( 'off: the recording of values(), handle_save() and the drawing is the one taken before the record could be kept on the site',
 	array( sha1( serialize( array( $rf_off['values_cached'], $rf_off['values_read'], $rf_off['save'] ) ) ), sha1( $rf_off['page'] ) ),
-	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
+	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
 
 echo "\n=== The site's own record: the stores, the reader and the views, loaded (People R2) ===\n";
 
@@ -2756,7 +3137,7 @@ ck( 'off: enrollment_key() is empty, whatever the record holds', WPCPM_Student_R
 $rf_off_again = rf_off_recording();
 ck( 'off, with the record, the reader and the views loaded: the recording and the drawing are the same, byte for byte',
 	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
-	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
+	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', 'bb1e00e0a1349bc0f307c59d007ae44e77866b58' ) );
 
 echo "\n=== In site mode the Student Report Card reads and saves the answers and hours on the enrollment (People R2) ===\n";
 
@@ -3284,7 +3665,7 @@ $rf_off_again = rf_off_recording();
 // here on the form as it stood before the copies' form could read the enrollment's channel.
 ck( 'off with no switch ever, the switch\'s class loaded: the recording of values(), handle_save() and the drawing are today\'s',
 	array( sha1( serialize( array( $rf_off_again['values_cached'], $rf_off_again['values_read'], $rf_off_again['save'] ) ) ), sha1( $rf_off_again['page'] ) ),
-	array( 'bc80cf64beb93b7263ad50ab263c5f653c90587e', '9e8005866a5744a5c868f85c1934d969cf0e2904' ) );
+	array( 'b15ce0da520d8150498edadd4c512babbeb949d7', '9e8005866a5744a5c868f85c1934d969cf0e2904' ) );
 
 // An enrollment whose key is its Students ID, its Students Reports row the one the copies name.
 $rf_pp        = 73;
@@ -3572,7 +3953,7 @@ if ( ! function_exists( 'get_avatar_url' ) ) {
 	}
 }
 if ( ! function_exists( 'date_i18n' ) ) {
-	// Core's, in English, for the dates the card's Internship duration row writes.
+	// Core's, in English, for the dates in the programs list.
 	function date_i18n( $format, $timestamp = false, $gmt = false ) {
 		return gmdate( '' !== (string) $format ? (string) $format : 'F j, Y', false === $timestamp ? time() : (int) $timestamp );
 	}
@@ -3604,21 +3985,29 @@ function rf_text_column( $track ) {
 	return '';
 }
 
-/** The card's program table and what sits under the identity block, as the card draws it for a student. */
-function rf_profile_of( $sid, $as = 0 ) {
+/** The card's profile or programs block, drawn for a student or an Administrator. */
+function rf_profile_of( $sid, $as = 0, $block = 'render_program', $program = null ) {
+	if ( ! method_exists( 'WPCPM_Students_Dashboard', $block ) ) {
+		return '';
+	}
 	rf_new_request();
 	$GLOBALS['uid']  = $as ? $as : $sid;
 	$GLOBALS['caps'] = (bool) $as;
-	$method          = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_program' );
+	$method          = new ReflectionMethod( 'WPCPM_Students_Dashboard', $block );
 	if ( PHP_VERSION_ID < 80100 ) {
 		$method->setAccessible( true );
 	}
 	ob_start();
-	$method->invoke( null, WPCPM_Students_Sync::get_program( $sid ), new WPCPM_Test_Card_Student( $sid ) );
+	$method->invoke( null, null === $program ? WPCPM_Students_Sync::get_program( $sid ) : $program, new WPCPM_Test_Card_Student( $sid ) );
 	$html            = (string) ob_get_clean();
 	$GLOBALS['uid']  = 0;
 	$GLOBALS['caps'] = false;
 	return $html;
+}
+
+/** The list that leads My programs, using the same reader as the profile. */
+function rf_programs_of( $sid, $as = 0, $program = null ) {
+	return rf_profile_of( $sid, $as, 'render_programs', $program );
 }
 
 /** The route, as an account asks it: the permission, the audience and the body drawn. */
@@ -3665,13 +4054,13 @@ $rf_dev_only = (string) ( array_values( array_diff_key( WPCPM_Student_Report_For
 // graduated track's Students Reports row, as a sync wrote it.
 $GLOBALS['umeta'][ $rf_e ][ WPCPM_Students_Sync::META_PROGRAM ] = array( 'record_id' => $rf_e_grd, 'program' => WPCPM_Program::STATUS_DEV, 'username' => 'kakuuhanako', 'start' => '2025-09-01', 'end' => '2026-01-31' );
 rf_on_site( false );
-ck( 'off, a student with three enrollments on the record: shown_key() is empty and the profile is its drawing before release 2, byte for byte (no fold)',
-	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), sha1( rf_profile_of( $rf_e ) ), sha1( rf_profile_of( $rf_e, 7 ) ) ),
-	array( '', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa' ) );
+$rf_off_profile = rf_profile_of( $rf_e );
+ck( 'off, a student with three enrollments: no shown key, the personal profile has no Program or Internship duration rows and is the same for an Administrator',
+	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), substr_count( $rf_off_profile, '<th scope="row">' ), strpos( $rf_off_profile, 'Internship duration' ), strpos( $rf_off_profile, '<span class="wpcpm-student__label">Program</span>' ), rf_profile_of( $rf_e, 7 ) === $rf_off_profile ),
+	array( '', 8, false, false, true ) );
 $_GET = array( 'wpcpm_enrollment' => $rf_e_drp );
-ck( 'off, with an earlier key asked in the address: shown_key() is still empty and the profile the same',
-	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), sha1( rf_profile_of( $rf_e ) ) ),
-	array( '', '6ebe784275edafb0ed9fc07bc59ca8d1cd8761fa' ) );
+ck( 'off, with an earlier key in the address: shown_key stays empty and the personal profile is unchanged',
+	array( WPCPM_Student_Report_Form::shown_key( $rf_e ), rf_profile_of( $rf_e ) === $rf_off_profile ), array( '', true ) );
 $_GET = array();
 
 rf_on_site( true );
@@ -3789,49 +4178,476 @@ ck( 'the source: the two handlers and every function of the class they call name
 	),
 	array( true, true, array(), true ) );
 
-echo "\n--- Earlier tracks, under the identity block of My profile ---\n";
+echo "\n--- My program and hours box on the shared parts, and legacy pins ---\n";
+
+$rf_program_blocks = static function () use ( $rf_e ) {
+	return rf_programs_of( $rf_e ) . rf_profile_of( $rf_e, 0, 'render_links' ) . rf_profile_of( $rf_e );
+};
+$rf_hours_only = static function () use ( $rf_e ) {
+	$no_course = WPCPM_Students_Sync::get_program( $rf_e );
+	$no_course['status']  = 'Paused';
+	$no_course['program'] = 'Paused';
+	return rf_profile_of( $rf_e, 0, 'render_links', $no_course );
+};
+$rf_hours_readonly = static function () use ( $rf_e ) {
+	rf_new_request();
+	$GLOBALS['uid']  = 999;
+	$GLOBALS['caps'] = false;
+	ob_start();
+	WPCPM_Student_Report_Form::render_hours( new WPCPM_Test_Card_Student( $rf_e ), WPCPM_Students_Sync::get_program( $rf_e ) );
+	$html = (string) ob_get_clean();
+	$GLOBALS['uid']  = 0;
+	$GLOBALS['caps'] = false;
+	return $html;
+};
+$rf_hours_refused = static function () use ( $rf_e, $rf_k_hours ) {
+	rf_site_post( $rf_e, array( $rf_k_hours => 'not-a-number' ), 'hours' );
+	return rf_box_of( rf_site_page( $rf_e ) );
+};
+$rf_preview_html = static function () {
+	ob_start();
+	WPCPM_Student_Report_Form::render_preview( WPCPM_Student_Report_Form::fields( '150h' ), WPCPM_Program::course_url( WPCPM_Program::STATUS_150H ) );
+	return (string) ob_get_clean();
+};
+
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$rf_legacy_program  = $rf_program_blocks();
+$rf_legacy_hours    = $rf_hours_only();
+$rf_legacy_readonly = $rf_hours_readonly();
+$rf_legacy_refused  = $rf_hours_refused();
+$rf_legacy_preview  = $rf_preview_html();
+
+ck( 'My program blocks legacy bytes match base', md5( $rf_legacy_program ), '4785a4e8453e73e83432dddbcd30356e' );
+ck( 'My hours legacy bytes match base', md5( $rf_legacy_hours ), '3a9c9bbf6c8e2fa4b18979d3f4b16ee0' );
+ck( 'read-only hours legacy bytes match base', md5( $rf_legacy_readonly ), '161736e11ee8a767a5597a921fef8e68' );
+ck( 'refused hours legacy bytes match base', md5( $rf_legacy_refused ), 'a629df90d0d19e75a4eb95e9bef44882' );
+
+WPCPM_UI::enter( 'report-cards' );
+try {
+	ck( 'My program report-cards surface off keeps legacy bytes', $rf_program_blocks(), $rf_legacy_program );
+	ck( 'My hours report-cards surface off keeps legacy bytes', $rf_hours_only(), $rf_legacy_hours );
+} finally {
+	WPCPM_UI::leave();
+}
+
+WPCPM_UI::set_live( array( 'report-cards', 'institution', 'administrator' ) );
+try {
+	ck( 'My program with no surface named keeps legacy bytes', $rf_program_blocks(), $rf_legacy_program );
+	ck( 'Track Builder preview with no surface named keeps legacy bytes', $rf_preview_html(), $rf_legacy_preview );
+
+	foreach ( array( 'institution', 'administrator' ) as $rf_other_surface ) {
+		WPCPM_UI::enter( $rf_other_surface );
+		try {
+			ck( 'My program on ' . $rf_other_surface . ' surface keeps legacy bytes', $rf_program_blocks(), $rf_legacy_program );
+			ck( 'Track Builder preview on ' . $rf_other_surface . ' surface keeps legacy bytes', $rf_preview_html(), $rf_legacy_preview );
+		} finally {
+			WPCPM_UI::leave();
+		}
+	}
+
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		$rf_parts_program = $rf_program_blocks();
+		$rf_parts_list    = rf_programs_of( $rf_e );
+		$rf_parts_course  = rf_profile_of( $rf_e, 0, 'render_links' );
+		$rf_parts_profile = rf_profile_of( $rf_e );
+		$rf_parts_hours   = $rf_hours_only();
+		$rf_parts_ro      = $rf_hours_readonly();
+		$rf_parts_refused = $rf_hours_refused();
+
+		ck( 'My program parts branch: blocks use shared block wrapper and h3 headings, stay open, keep list course profile order, omit Earlier tracks',
+			array(
+				substr_count( $rf_parts_program, '<section class="wpcpm-ui-block' ),
+				substr_count( $rf_parts_program, '<h3 class="wpcpm-ui-h">' ),
+				false === strpos( $rf_parts_program, 'wpcpm-student__section' ),
+				false === strpos( $rf_parts_program, 'wpcpm-student__heading' ),
+				false === strpos( $rf_parts_program, '<details' ),
+				strpos( $rf_parts_program, 'My programs' ) < strpos( $rf_parts_program, 'My course' ) && strpos( $rf_parts_program, 'My course' ) < strpos( $rf_parts_program, 'My profile' ),
+				false === strpos( $rf_parts_program, 'Earlier tracks' ),
+			),
+			array( 3, 3, true, true, true, true, true ) );
+
+		ck( 'My programs list parts branch: three shared rows in order, current without Open, quiet Open buttons, each date kept whole separately',
+			array(
+				false !== strpos( $rf_parts_list, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ),
+				substr_count( $rf_parts_list, 'wpcpm-ui-list__row' ),
+				substr_count( $rf_parts_list, 'aria-current="true"' ),
+				substr_count( $rf_parts_list, 'wpcpm-btn--quiet' ),
+				false !== strpos( $rf_parts_list, '<span class="wpcpm-ui-whole">' . esc_html( date_i18n( get_option( 'date_format' ), strtotime( '2026-02-01' ) ) ) . '</span> to <span class="wpcpm-ui-whole">' . esc_html( date_i18n( get_option( 'date_format' ), strtotime( '2026-04-30' ) ) ) . '</span>' ),
+				false === strpos( $rf_parts_list, 'wpcpm-student__programs' ),
+			),
+			array( true, 3, 1, 2, true, true ) );
+
+		ck( 'My course parts branch: primary Open your course button and hours form with shared field and secondary Save hours button',
+			array(
+				false !== strpos( $rf_parts_course, '<h3 class="wpcpm-ui-h">My course</h3>' ),
+				false !== strpos( $rf_parts_course, 'class="wpcpm-btn" href="' ),
+				false !== strpos( $rf_parts_course, 'target="_blank">Open your course</a>' ),
+				false !== strpos( $rf_parts_course, '<div class="wpcpm-ui-field">' ),
+				false !== strpos( $rf_parts_course, 'wpcpm-ui-field__control wpcpm-ui-field__control--number' ),
+				false !== strpos( $rf_parts_course, 'class="wpcpm-btn wpcpm-btn--secondary">Save hours</button>' ),
+				false === strpos( $rf_parts_course, 'wpcpm-button' ),
+				false !== strpos( $rf_parts_course, 'name="action"' ) && false !== strpos( $rf_parts_course, 'name="student"' ) && false !== strpos( $rf_parts_course, 'name="wpcpm_from" value="hours"' ),
+			),
+			array( true, true, true, true, true, true, true, true ) );
+
+		ck( 'My hours parts branch: shared heading and hours form with no course button',
+			array(
+				false !== strpos( $rf_parts_hours, '<h3 class="wpcpm-ui-h">My hours</h3>' ),
+				false !== strpos( $rf_parts_hours, '<div class="wpcpm-ui-field">' ),
+				false === strpos( $rf_parts_hours, 'Open your course' ),
+			),
+			array( true, true, true ) );
+
+		ck( 'read-only hours parts branch: disabled shared field and no Save hours button',
+			array(
+				false !== strpos( $rf_parts_ro, '<div class="wpcpm-ui-field">' ),
+				false !== strpos( $rf_parts_ro, ' disabled' ),
+				false === strpos( $rf_parts_ro, 'Save hours' ),
+			),
+			array( true, true, true ) );
+
+		ck( 'refused hours parts branch: uses shared field and keeps alert message id, text input with typed value, aria-invalid and message first in aria-describedby',
+			array(
+				false !== strpos( $rf_parts_refused, '<div class="wpcpm-ui-field">' ),
+				false !== strpos( $rf_parts_refused, 'wpcpm-ui-field__control' ),
+				false !== strpos( $rf_parts_refused, 'id="wpcpm-hours-message"' ),
+				false !== strpos( $rf_parts_refused, 'type="text"' ),
+				false !== strpos( $rf_parts_refused, 'value="not-a-number"' ),
+				false !== strpos( $rf_parts_refused, 'aria-invalid="true"' ),
+				1 === preg_match( '/aria-describedby="wpcpm-hours-message(?:\s+wpcpm-report-[a-z0-9-]+-hint)?"/', $rf_parts_refused ),
+			),
+			array( true, true, true, true, true, true, true ) );
+
+		// The hours box's own attributes, read off its tag: the phone keyboard, the browser's range and the
+		// descriptions a screen reader hears must be the old box's on the shared parts too.
+		$rf_input_attrs = static function ( $html ) {
+			$found = array();
+			if ( preg_match( '/<input\b[^>]*\bname="report\[[^"]+\]"[^>]*>/', (string) $html, $tag ) ) {
+				foreach ( array( 'type', 'step', 'min', 'max', 'inputmode', 'aria-describedby', 'aria-invalid', 'value' ) as $attr ) {
+					$found[ $attr ] = preg_match( '/\s' . preg_quote( $attr, '/' ) . '="([^"]*)"/', $tag[0], $one ) ? $one[1] : null;
+				}
+			}
+			return $found;
+		};
+		ck( 'hours box parts branch: keeps the old box\'s type, step, range, keyboard and descriptions',
+			array( $rf_input_attrs( $rf_parts_hours ), $rf_input_attrs( $rf_parts_course ) ),
+			array( $rf_input_attrs( $rf_legacy_hours ), $rf_input_attrs( $rf_legacy_hours ) ) );
+		ck( 'refused hours box parts branch: keeps the old box\'s attributes, the message read first and then the hint',
+			$rf_input_attrs( $rf_parts_refused ),
+			$rf_input_attrs( $rf_legacy_refused ) );
+		$rf_old_refused = $rf_input_attrs( $rf_legacy_refused );
+		ck( 'hours box parts branch: the old box\'s attributes were read, so the comparisons above compare something',
+			array(
+				$rf_input_attrs( $rf_legacy_hours )['inputmode'],
+				$rf_input_attrs( $rf_legacy_hours )['step'],
+				$rf_input_attrs( $rf_legacy_hours )['min'],
+				$rf_input_attrs( $rf_legacy_hours )['max'],
+				1 === preg_match( '/^wpcpm-hours-message wpcpm-report-[a-z0-9]+-hint$/', (string) $rf_old_refused['aria-describedby'] ),
+			),
+			array( 'numeric', '1', '0', '10000', true ) );
+
+		preg_match_all( '#>Open<span class="screen-reader-text"> ([^<]*)</span>#', $rf_parts_list, $rf_open_context );
+		ck( 'My programs list parts branch: each Open names its program and dates to a screen reader',
+			$rf_open_context[1],
+			array(
+				'WordPress Credits Program 50h, ' . date_i18n( get_option( 'date_format' ), strtotime( '2026-02-01' ) ) . ' to ' . date_i18n( get_option( 'date_format' ), strtotime( '2026-04-30' ) ),
+				'Developer Track, ' . date_i18n( get_option( 'date_format' ), strtotime( '2025-09-01' ) ) . ' to ' . date_i18n( get_option( 'date_format' ), strtotime( '2026-01-31' ) ),
+			) );
+
+		$rf_long_identity = new WPCPM_Test_Card_Student( $rf_e );
+		$rf_long_identity->display_name = 'Examplestudentwithaveryveryverylongnamex';
+		$rf_id_method = new ReflectionMethod( 'WPCPM_Students_Dashboard', 'render_identity' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$rf_id_method->setAccessible( true );
+		}
+		ob_start();
+		$rf_id_method->invoke( null, $rf_long_identity, WPCPM_Students_Sync::get_program( $rf_e ) );
+		$rf_parts_identity = (string) ob_get_clean();
+		ck( 'My profile identity parts branch: face at 56 and breakable long student name',
+			array(
+				false !== strpos( $rf_parts_identity, 'wpcpm-face--56' ),
+				false !== strpos( $rf_parts_identity, '<p class="wpcpm-student__name">Examplestu<wbr>dentwithav<wbr>eryveryver<wbr>ylongnamex</p>' ),
+			),
+			array( true, true ) );
+
+		ck( 'My profile parts branch: face at 56, key and value table with eight row headers and no icons',
+			array(
+				false !== strpos( $rf_parts_profile, '<h3 class="wpcpm-ui-h">My profile</h3>' ),
+				false !== strpos( $rf_parts_profile, 'wpcpm-face--56' ),
+				false !== strpos( $rf_parts_profile, '<table class="wpcpm-ui-table wpcpm-ui-table--keyvalue" role="table">' ),
+				substr_count( $rf_parts_profile, '<th scope="row" role="rowheader" class="wpcpm-ui-cell--text">' ),
+				false === strpos( $rf_parts_profile, 'wpcpm-student__table' ),
+				false === strpos( $rf_parts_profile, '<svg' ),
+			),
+			array( true, true, true, 8, true, true ) );
+
+		$rf_parts_empty_profile = rf_profile_of( 999, 0, 'render_program', array() );
+		ck( 'My profile empty program parts branch: uses shared muted intro',
+			array(
+				false !== strpos( $rf_parts_empty_profile, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">Your program details are not here yet. They appear here once you are enrolled.</p>' ),
+				false === strpos( $rf_parts_empty_profile, 'wpcpm-dashboard__empty' ),
+			),
+			array( true, true ) );
+
+		ob_start();
+		$rf_field_method->invoke(
+			null,
+			'Example theme choice',
+			array(
+				'label'   => 'Example theme choice',
+				'type'    => 'select',
+				'options' => array( 'Block theme', 'Classic theme' ),
+			),
+			'Example retired option',
+			true
+		);
+		$rf_stale_select = (string) ob_get_clean();
+		ck(
+			'stored select value no longer in its list stays selected on shared parts',
+			false !== strpos( $rf_stale_select, '<option value="Example retired option" selected>Example retired option</option>' ),
+			true
+		);
+
+		ob_start();
+		$rf_field_method->invoke(
+			null,
+			'Main Contribution Team',
+			array(
+				'label' => 'Main contribution team',
+				'type'  => 'team',
+			),
+			'Polyglots, Example Retired Team',
+			true
+		);
+		$rf_stale_teams = (string) ob_get_clean();
+		ck(
+			'stored team names no longer in the list stay checked on shared parts',
+			array(
+				1 === preg_match( '/<input\b[^>]*\bvalue="Example Retired Team"[^>]*\bchecked(?=[ >])/', $rf_stale_teams ),
+				1 === preg_match( '/<input\b[^>]*\bvalue="recTEAMPOLYGLOTS1"[^>]*\bchecked(?=[ >])/', $rf_stale_teams ),
+				0 === preg_match( '/<input\b[^>]*\bvalue="recTEAMTRAINING01"[^>]*\bchecked(?=[ >])/', $rf_stale_teams ),
+			),
+			array( true, true, true )
+		);
+
+		ob_start();
+		$rf_field_method->invoke(
+			null,
+			'Main Contribution Team',
+			array(
+				'label' => 'Main contribution team',
+				'type'  => 'team',
+			),
+			'C++ Example, C# Example',
+			true
+		);
+		$rf_colliding_teams = (string) ob_get_clean();
+		$rf_team_doc        = new DOMDocument();
+		@$rf_team_doc->loadHTML( '<?xml encoding="UTF-8">' . $rf_colliding_teams );
+		$rf_team_ids    = array();
+		$rf_team_by_val = array();
+		$rf_labels_for  = array();
+		foreach ( $rf_team_doc->getElementsByTagName( '*' ) as $rf_node ) {
+			if ( $rf_node->hasAttribute( 'id' ) ) {
+				$rf_team_ids[] = $rf_node->getAttribute( 'id' );
+			}
+			if ( 'label' === $rf_node->tagName && $rf_node->hasAttribute( 'for' ) ) {
+				$rf_labels_for[ trim( $rf_node->textContent ) ] = $rf_node->getAttribute( 'for' );
+			}
+			if ( 'input' === $rf_node->tagName && 'checkbox' === $rf_node->getAttribute( 'type' ) ) {
+				$rf_team_by_val[ $rf_node->getAttribute( 'value' ) ] = array(
+					'id'      => $rf_node->getAttribute( 'id' ),
+					'name'    => $rf_node->getAttribute( 'name' ),
+					'checked' => $rf_node->hasAttribute( 'checked' ),
+				);
+			}
+		}
+		$rf_expected_team_name = 'report[' . WPCPM_Student_Report_Form::key( 'Main Contribution Team' ) . '][]';
+		ck(
+			'two stale team names that clean to the same id get distinct ids and keep their posted name and stored value',
+			array(
+				WPCPM_UI::choice_id( 'x', 'C++ Example' ) === WPCPM_UI::choice_id( 'x', 'C# Example' ),
+				count( $rf_team_ids ) === count( array_unique( $rf_team_ids ) ),
+				isset( $rf_team_by_val['C++ Example'], $rf_team_by_val['C# Example'] ),
+				( $rf_team_by_val['C++ Example']['id'] ?? '' ) !== '' && ( $rf_team_by_val['C# Example']['id'] ?? '' ) !== '' && ( $rf_team_by_val['C++ Example']['id'] ?? '' ) !== ( $rf_team_by_val['C# Example']['id'] ?? '' ),
+				( $rf_labels_for['C++ Example'] ?? null ) === ( $rf_team_by_val['C++ Example']['id'] ?? '' ),
+				( $rf_labels_for['C# Example'] ?? null ) === ( $rf_team_by_val['C# Example']['id'] ?? '' ),
+				array( $rf_team_by_val['C++ Example']['name'] ?? '', $rf_team_by_val['C++ Example']['checked'] ?? false ),
+				array( $rf_team_by_val['C# Example']['name'] ?? '', $rf_team_by_val['C# Example']['checked'] ?? false ),
+			),
+			array( true, true, true, true, true, true, array( $rf_expected_team_name, true ), array( $rf_expected_team_name, true ) )
+		);
+
+		// Long-fixture cases for the layout harness.
+		if ( function_exists( 'wpcpm_layout_keep' ) ) {
+			$rf_long_user               = new WPCPM_Test_Card_Student( $rf_e );
+			$rf_long_user->display_name = 'Examplestudentwithaveryveryverylongnamex';
+			$rf_long_user->user_email   = 'averyveryveryverylongmailboxname1234@example.org';
+			$rf_long_program            = array_merge(
+				WPCPM_Students_Sync::get_program( $rf_e ),
+				array(
+					'email'          => 'averyveryveryverylongmailboxname1234@example.org',
+					'username'       => 'Examplestudentwithaveryveryverylongnamex-example',
+					'field_of_study' => 'Computer Science and Distributed Web Engineering at Example University',
+					'tutor'          => 'Examplementorwithaveryveryverylongnamexy',
+					'website'        => 'https://averyveryveryverylongsubdomainname.example.org/portfolio/student-work',
+					'slack'          => '@Examplestudentwithaveryveryverylongnamex-example',
+				)
+			);
+			$rf_draw_long = static function ( $block, $prog ) use ( $rf_long_user, $rf_e ) {
+				rf_new_request();
+				$GLOBALS['uid']  = $rf_e;
+				$GLOBALS['caps'] = false;
+				$method          = new ReflectionMethod( 'WPCPM_Students_Dashboard', $block );
+				if ( PHP_VERSION_ID < 80100 ) {
+					$method->setAccessible( true );
+				}
+				ob_start();
+				$method->invoke( null, $prog, $rf_long_user );
+				$out             = (string) ob_get_clean();
+				$GLOBALS['uid']  = 0;
+				$GLOBALS['caps'] = false;
+				return $out;
+			};
+			$rf_long_view = '<div class="wpcpm-student__grid">' . $rf_draw_long( 'render_programs', $rf_long_program ) . '</div>'
+				. '<div class="wpcpm-module wpcpm-module--course" id="wpcpm-module-course">' . $rf_draw_long( 'render_links', $rf_long_program ) . '</div>'
+				. '<div class="wpcpm-student__grid">' . $rf_draw_long( 'render_program', $rf_long_program ) . '</div>';
+			$rf_long_no_course            = $rf_long_program;
+			$rf_long_no_course['status']  = 'Paused';
+			$rf_long_no_course['program'] = 'Paused';
+			wpcpm_layout_keep( 'Student My program: list, course with hours, and profile (long)', $rf_long_view, 'student' );
+			wpcpm_layout_keep( 'Student My program: hours only, editable (long)', '<div class="wpcpm-module wpcpm-module--course" id="wpcpm-module-course">' . $rf_draw_long( 'render_links', $rf_long_no_course ) . '</div>', 'student' );
+			wpcpm_layout_keep( 'Student My program: hours refused (long)', '<section class="wpcpm-ui-block">' . $rf_parts_refused . '</section>', 'student' );
+			wpcpm_layout_keep( 'Student My program: profile empty notice (long)', '<div class="wpcpm-student__grid">' . $rf_draw_long( 'render_program', array() ) . '</div>', 'student' );
+		}
+	} finally {
+		WPCPM_UI::leave();
+	}
+} finally {
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+}
+
+echo "\n--- My profile: the identity block and the key and value list ---\n";
+
+$rf_kv = rf_profile_of( $rf_e );
+// My profile as the card prints it, inside the grid the My programs view opens, for the layout harness.
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'student my profile, the identity block and the list', '<div class="wpcpm-student__grid">' . $rf_kv . '</div>', 'student' );
+}
+ck( 'the identity block draws the student\'s face at 56 beside the name, and no longer the 88px portrait',
+	array(
+		substr_count( $rf_kv, '<span class="wpcpm-face wpcpm-face--56" aria-hidden="true">' ),
+		strpos( $rf_kv, 'wpcpm-face--56' ) < strpos( $rf_kv, '<p class="wpcpm-student__name">' ),
+		substr_count( $rf_kv, 'wpcpm-avatar--lg' ),
+		substr_count( $rf_kv, 'Profile photo of' ),
+	),
+	array( 1, true, 0, 0 ) );
+ck( 'the list keeps its table, one row per field with the label as a row header, and every empty row says Not set',
+	array(
+		substr_count( $rf_kv, '<table class="wpcpm-student__table">' ),
+		substr_count( $rf_kv, '<th scope="row">' ),
+		substr_count( $rf_kv, '<tr class="wpcpm-student__row is-empty">' ) === substr_count( $rf_kv, '<span class="wpcpm-student__missing">Not set</span>' ),
+	),
+	array( 1, 8, true ) );
+
+ck( 'My profile keeps identity and personal rows, with no Program, Internship duration or Earlier tracks',
+	array( strpos( $rf_kv, '<th scope="row"><span class="wpcpm-student__label">Program' ), strpos( $rf_kv, 'Internship duration' ), strpos( $rf_kv, 'Earlier tracks' ), false !== strpos( $rf_kv, 'Field of study' ), false !== strpos( $rf_kv, 'WordPress.org' ) ),
+	array( false, false, false, true, true ) );
+
+echo "\n--- My programs, past and current ---\n";
 
 // Student F (account 82) holds one enrollment.
 $rf_f = 82;
 rf_enrollment( 'enrONLYONETRACK82', $rf_f, array( 'name' => 'Student F', 'email' => 'student.f@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01' ) );
-ck( 'one enrollment: no Earlier tracks', strpos( rf_profile_of( $rf_f ), 'Earlier tracks' ), false );
+$rf_one = rf_programs_of( $rf_f );
+ck( 'My programs, one enrollment: one current row, no Open and no Earlier tracks',
+	array( substr_count( $rf_one, '<li class="wpcpm-student__program"' ), substr_count( $rf_one, 'aria-current="true"' ), strpos( $rf_one, '>Open<' ), strpos( $rf_one . rf_profile_of( $rf_f ), 'Earlier tracks' ) ),
+	array( 1, 1, false, false ) );
 
-$rf_names   = WPCPM_Program::labels();
-$rf_profile = rf_profile_of( $rf_e );
-$rf_fold    = substr( $rf_profile, (int) strpos( $rf_profile, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ) );
-$rf_fold    = substr( $rf_fold, 0, (int) strpos( $rf_fold, '</details>' ) + 10 );
-$rf_open_of = static function ( $key ) use ( $rf_e ) {
-	return add_query_arg( 'wpcpm_enrollment', $key, WPCPM_Students_Dashboard::card_url( $rf_e ) ) . '#wpcpm-report-form';
+$rf_names = WPCPM_Program::labels();
+$rf_list  = rf_programs_of( $rf_e );
+$rf_open_of = static function ( $key, $as = 0 ) use ( $rf_e ) {
+	return WPCPM_Students_Dashboard::view_url( WPCPM_Students_Dashboard::VIEW_REPORT, $as ? $rf_e : 0, array( 'wpcpm_enrollment' => $key ) );
 };
-$rf_open_link = static function ( $key, $name, $dates ) use ( $rf_open_of ) {
-	return '<a href="' . $rf_open_of( $key ) . '">Open<span class="screen-reader-text"> ' . esc_html( $name . ', ' . $dates ) . '</span></a>';
+$rf_open_link = static function ( $key, $name, $dates, $as = 0 ) use ( $rf_open_of ) {
+	return '<a href="' . esc_url( $rf_open_of( $key, $as ) ) . '">Open<span class="screen-reader-text"> ' . esc_html( '' !== $dates ? $name . ', ' . $dates : $name ) . '</span></a>';
 };
-ck( 'three enrollments: one fold, Earlier tracks, after the identity block and before the table, listing the two not drawn',
+preg_match_all( '#<li class="wpcpm-student__program"[^>]*>.*?</li>#s', $rf_list, $rf_items );
+ck( 'My programs, three enrollments: every track in tracks_of order, the shown row current with no Open',
 	array(
-		substr_count( $rf_profile, 'Earlier tracks' ),
-		strpos( $rf_profile, '<p class="wpcpm-student__name">' ) < strpos( $rf_profile, 'Earlier tracks' ) && strpos( $rf_profile, 'Earlier tracks' ) < strpos( $rf_profile, '<table class="wpcpm-student__table">' ),
-		substr_count( $rf_fold, '<li class="wpcpm-ui-folds__item">' ),
-		strpos( $rf_fold, $rf_e_cur ),
-	),
-	array( 1, true, 2, false ) );
-ck( 'each row, newest first after the current one: the track\'s name, the state\'s word as a tag in its tone, the dates as the Internship duration row writes them, and Open, a link of the card\'s own naming the track and its dates for a screen reader',
-	array(
-		false !== strpos( $rf_fold, esc_html( $rf_names[ WPCPM_Program::STATUS_50H ] ?? WPCPM_Program::STATUS_50H ) ),
-		false !== strpos( $rf_fold, WPCPM_UI::tag( WPCPM_Enrollment_States::words( 'dropped_out' ), WPCPM_Enrollment_States::tone( 'dropped_out' ) ) ),
-		false !== strpos( $rf_fold, esc_html( WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ) ),
-		false !== strpos( $rf_fold, $rf_open_link( $rf_e_drp, $rf_names[ WPCPM_Program::STATUS_50H ] ?? WPCPM_Program::STATUS_50H, WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ) ),
-		false !== strpos( $rf_fold, esc_html( $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV ) ),
-		false !== strpos( $rf_fold, WPCPM_UI::tag( WPCPM_Enrollment_States::words( 'graduated' ), WPCPM_Enrollment_States::tone( 'graduated' ) ) ),
-		false !== strpos( $rf_fold, esc_html( WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
-		false !== strpos( $rf_fold, $rf_open_link( $rf_e_grd, $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV, WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
-		array( WPCPM_Enrollment_States::words( 'dropped_out' ), WPCPM_Enrollment_States::words( 'graduated' ) ),
-		strpos( $rf_fold, $rf_e_drp ) < strpos( $rf_fold, $rf_e_grd ),
-		substr_count( $rf_fold, '<p class="wpcpm-student__earlier">' ),
-	),
-	array( true, true, true, true, true, true, true, true, array( 'Dropped out', 'Graduated' ), true, 2 ) );
-ck( 'an Administrator viewing the card sees the same fold, its Open links keeping the student viewed',
-	array( substr_count( rf_profile_of( $rf_e, 7 ), 'Earlier tracks' ), false !== strpos( rf_profile_of( $rf_e, 7 ), 'wpcpm_student_view=' . $rf_e ) ),
-	array( 1, true ) );
+		count( $rf_items[0] ),
+		false !== strpos( $rf_items[0][0] ?? '', esc_html( $rf_names[ WPCPM_Program::STATUS_150H ] ) ),
+		false !== strpos( $rf_items[0][1] ?? '', esc_html( $rf_names[ WPCPM_Program::STATUS_50H ] ) ),
+		false !== strpos( $rf_items[0][2] ?? '', esc_html( $rf_names[ WPCPM_Program::STATUS_DEV ] ) ),
+		substr_count( $rf_list, 'aria-current="true"' ),
+		false !== strpos( $rf_items[0][0] ?? '', 'aria-current="true"' ),
+		strpos( $rf_items[0][0] ?? '', '>Open<' ),
+		strpos( $rf_list . rf_profile_of( $rf_e ), 'Earlier tracks' ),
+	), array( 3, true, true, true, 1, true, false, false ) );
+foreach ( WPCPM_Student_Report_Form::tracks_of( $rf_e ) as $rf_index => $rf_track ) {
+	$rf_name = $rf_names[ $rf_track['status'] ] ?? $rf_track['status'];
+	$rf_dates = WPCPM_Mentors_Dashboard::format_dates( $rf_track['start'], $rf_track['end'] );
+	$rf_item = $rf_items[0][ $rf_index ] ?? '';
+	ck( 'My programs row ' . $rf_index . ': name, state tag in its tone, dates, and Report form Open for every other row',
+		array( false !== strpos( $rf_item, esc_html( $rf_name ) ), false !== strpos( $rf_item, WPCPM_UI::tag( WPCPM_Enrollment_States::words( $rf_track['state'] ), WPCPM_Enrollment_States::tone( $rf_track['state'] ) ) ), false !== strpos( $rf_item, esc_html( $rf_dates ) ), 0 === $rf_index || false !== strpos( $rf_item, $rf_open_link( $rf_track['key'], $rf_name, $rf_dates ) ) ),
+		array( true, true, true, true ) );
+}
+$rf_field = WPCPM_Program::program_field( WPCPM_Program::STATUS_150H, $rf_e );
+ck( 'My programs: no name is a link, the drawn track\'s course address appears nowhere in the list (My course opens it)',
+	array( '' !== $rf_field['url'], strpos( implode( '', $rf_items[0] ?? array() ), 'href="' . esc_url( $rf_field['url'] ) . '"' ), 1 === preg_match( '#<span class="wpcpm-student__program-name">[^<]*<a #', implode( '', $rf_items[0] ?? array() ) ) ), array( true, false, false ) );
+$rf_admin_list = rf_programs_of( $rf_e, 7 );
+ck( 'My programs: an Administrator Open keeps wpcpm_student_view and selects the Report form enrollment',
+	array( false !== strpos( $rf_admin_list, $rf_open_link( $rf_e_drp, $rf_names[ WPCPM_Program::STATUS_50H ], WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ), 7 ) ), false !== strpos( $rf_admin_list, 'wpcpm_student_view=' . $rf_e ), false !== strpos( $rf_admin_list, 'wpcpm_view=report' ) ),
+	array( true, true, true ) );
+foreach ( array( 0, 7 ) as $rf_as ) {
+	preg_match( '#href="([^"]*wpcpm_enrollment=' . $rf_e_drp . '[^"]*)"#', rf_programs_of( $rf_e, $rf_as ), $rf_href );
+	parse_str( (string) parse_url( html_entity_decode( $rf_href[1] ?? '' ), PHP_URL_QUERY ), $rf_query );
+	$_GET = $rf_query;
+	$rf_followed = rf_site_page( $rf_e, $rf_as );
+	ck( 'My programs Open followed as ' . ( $rf_as ? 'Administrator' : 'student' ) . ': Report form selects the earlier enrollment read-only',
+		array( $rf_query['wpcpm_view'] ?? '', WPCPM_Student_Report_Form::shown_key( $rf_e ), false !== strpos( $rf_followed, 'drop-answer' ), strpos( $rf_followed, 'Save my report' ), strpos( $rf_followed, '<form' ), $rf_query['wpcpm_student_view'] ?? '' ),
+		array( 'report', $rf_e_drp, true, false, false, $rf_as ? (string) $rf_e : '' ) );
+	$_GET = array();
+}
+$rf_fallback = array( 'status' => WPCPM_Program::STATUS_150H, 'start' => '2026-09-01', 'end' => '2026-12-01' );
+rf_on_site( false );
+$rf_off = rf_programs_of( $rf_e, 0, $rf_fallback );
+ck( 'My programs off site mode: one program-array row with its plain name and dates, no link, tag or Open',
+	array( substr_count( $rf_off, '<li class="wpcpm-student__program"' ), false !== strpos( $rf_off, esc_html( $rf_field['value'] ) ), false === strpos( $rf_off, esc_url( $rf_field['url'] ) ), false !== strpos( $rf_off, esc_html( WPCPM_Mentors_Dashboard::format_dates( $rf_fallback['start'], $rf_fallback['end'] ) ) ), strpos( $rf_off, 'wpcpm-status' ), strpos( $rf_off, '>Open<' ), rf_programs_of( $rf_e, 0, array() ) ),
+	array( 1, true, true, true, false, false, '' ) );
+rf_on_site( true );
+ck( 'My programs in site mode without enrollments: one program-array row, no Open; no program data leaves the profile empty notice',
+	array( substr_count( rf_programs_of( 999, 0, $rf_fallback ), '<li class="wpcpm-student__program"' ), strpos( rf_programs_of( 999, 0, $rf_fallback ), '>Open<' ), rf_programs_of( 999, 0, array() ), false !== strpos( rf_profile_of( 999, 0, 'render_program', array() ), 'Your program details are not here yet.' ) ),
+	array( 1, false, '', true ) );
+
+// The fallback follows the shared Program field's remembered-course decision, in either mode.
+foreach ( array( false, true ) as $rf_site ) {
+	rf_on_site( $rf_site );
+	$GLOBALS['umeta'][999][ WPCPM_Students_Sync::META_COURSE ] = WPCPM_Program::STATUS_DEV;
+	$rf_pending_program = array( 'status' => ' Pending graduation ' );
+	$rf_pending_field = WPCPM_Program::program_field( WPCPM_Program::STATUS_PENDING, 999 );
+	$rf_pending_list = rf_programs_of( 999, 0, $rf_pending_program );
+	$rf_pending_tag = WPCPM_UI::tag( __( 'Pending graduation', 'wpcredits-program-manager' ), WPCPM_Enrollment_States::tone( WPCPM_Enrollment_States::PENDING ) );
+	ck( 'My programs pending fallback ' . ( $rf_site ? 'site mode without enrollments' : 'off site mode' ) . ': the course named as plain text and the shared pending tag',
+		array( false !== strpos( $rf_pending_list, '<span class="wpcpm-student__program-name">' . esc_html( $rf_pending_field['value'] ) . '</span>' ), strpos( $rf_pending_list, esc_url( $rf_pending_field['url'] ) ), substr_count( $rf_pending_list, $rf_pending_tag ), strpos( $rf_pending_list, 'wpcpm-badge' ) ), array( true, false, 1, false ) );
+	unset( $GLOBALS['umeta'][999][ WPCPM_Students_Sync::META_COURSE ] );
+	$rf_unknown_course = rf_programs_of( 999, 0, $rf_pending_program );
+	ck( 'My programs pending fallback with no remembered course has the status alone',
+		array( false !== strpos( $rf_unknown_course, '>Pending graduation</span>' ), strpos( $rf_unknown_course, 'wpcpm-status' ), strpos( $rf_unknown_course, '<a ' ) ), array( true, false, false ) );
+}
+rf_on_site( false );
+ck( 'My programs empty dates: no dates element',
+	strpos( rf_programs_of( 999, 0, array( 'status' => WPCPM_Program::STATUS_DEV ) ), 'wpcpm-student__program-dates' ), false );
+ck( 'My programs blank fallback name: no list',
+	rf_programs_of( 999, 0, array( 'status' => '', 'start' => '2026-09-01' ) ), '' );
+rf_on_site( true );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'student my programs, three enrollments and profile', '<div class="wpcpm-student__grid">' . $rf_list . $rf_kv . '</div>', 'student' );
+	wpcpm_layout_keep( 'student my programs, one enrollment', '<div class="wpcpm-student__grid">' . $rf_one . '</div>', 'student' );
+	wpcpm_layout_keep( 'student my programs, off site mode', '<div class="wpcpm-student__grid">' . $rf_off . '</div>', 'student' );
+}
 
 echo "\n--- The route by key ---\n";
 
@@ -3948,7 +4764,7 @@ $rf_note      = 'This is the student&#039;s own report, so it is shown here but 
 $rf_close_of  = static function ( $as ) use ( $rf_e ) {
 	$GLOBALS['uid']  = $as ? $as : $rf_e;
 	$GLOBALS['caps'] = (bool) $as;
-	$url             = WPCPM_Students_Dashboard::card_url( $rf_e ) . '#wpcpm-report-form';
+	$url             = add_query_arg( 'wpcpm_view', 'report', WPCPM_Students_Dashboard::page_url() ) . ( $as ? '&wpcpm_student_view=' . $rf_e : '' ) . '#wpcpm-report-form';
 	$GLOBALS['uid']  = 0;
 	$GLOBALS['caps'] = false;
 	return $url;
@@ -3970,16 +4786,18 @@ ck( 'the old note stays where it is drawn today: over the route for a mentor and
 	array( true, true, false, false, false ) );
 
 $_GET        = array( 'wpcpm_enrollment' => $rf_e_drp );
-$rf_open_now = rf_profile_of( $rf_e );
+$rf_open_now = rf_programs_of( $rf_e );
 $_GET        = array();
-ck( 'in the fold the open track\'s row draws no Open and is the current item; the other row keeps its Open',
+ck( 'My programs opened track: current row has no Open, every other row including the drawn track has Open',
 	array(
-		1 === preg_match( '#<li class="wpcpm-ui-folds__item" aria-current="true"><p class="wpcpm-student__earlier">[^<]*<span class="wpcpm-student__earlier-name">' . preg_quote( esc_html( $rf_drp_name ), '#' ) . '</span>(?:(?!</li>).)*</li>#s', $rf_open_now, $rf_open_row ),
+		1 === preg_match( '#<li class="wpcpm-student__program" aria-current="true">(?:(?!</li>).)*<span class="wpcpm-student__program-name">' . preg_quote( esc_html( $rf_drp_name ), '#' ) . '</span>(?:(?!</li>).)*</li>#s', $rf_open_now, $rf_open_row ),
 		false !== strpos( $rf_open_row[0] ?? '', '<a ' ),
 		substr_count( $rf_open_now, 'aria-current' ),
+		substr_count( $rf_open_now, '>Open<' ),
+		false !== strpos( $rf_open_now, 'wpcpm_enrollment=' . $rf_e_cur ),
 		false !== strpos( $rf_open_now, $rf_open_link( $rf_e_grd, $rf_names[ WPCPM_Program::STATUS_DEV ] ?? WPCPM_Program::STATUS_DEV, WPCPM_Mentors_Dashboard::format_dates( '2025-09-01', '2026-01-31' ) ) ),
 	),
-	array( true, false, 1, true ) );
+	array( true, false, 1, 2, true, true ) );
 
 // Student W (account 104): enrolled now, a registration waiting for a decision, one marked Spam and one dropped out.
 $rf_w = 104;
@@ -3987,30 +4805,30 @@ rf_enrollment( 'enrWAITINGCUR0104', $rf_w, array( 'name' => 'Student W', 'email'
 rf_enrollment( 'enrWAITINGREG0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'registered', 'current' => '', 'start' => '2026-08-01', 'answers' => array( $rf_col_drp => 'w-reg-answer' ) ) );
 rf_enrollment( 'enrWAITINGSPM0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'spam', 'start' => '2026-07-01', 'answers' => array( $rf_col_grd => 'w-spam-answer' ) ) );
 rf_enrollment( 'enrWAITINGDRP0104', $rf_w, array( 'name' => 'Student W', 'email' => 'student.w@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
-$rf_w_fold = rf_profile_of( $rf_w );
+$rf_w_list = rf_programs_of( $rf_w );
 $rf_w_page = static function ( $asked ) use ( $rf_w ) {
 	$_GET = array( 'wpcpm_enrollment' => $asked );
 	$out  = array( WPCPM_Student_Report_Form::shown_key( $rf_w ), rf_site_page( $rf_w ) );
 	$_GET = array();
 	return $out;
 };
-ck( 'a registration waiting for a decision and a spam one: neither in the fold (the dropped one is), and neither opened by its key, which draws the current card',
+ck( 'a registration waiting for a decision and a spam one: neither in My programs (the current and dropped ones are), and neither opened by its key, which draws the current card',
 	array(
 		WPCPM_Student_Report_Form::enrollment_key( $rf_w ),
-		substr_count( $rf_w_fold, '<li class="wpcpm-ui-folds__item"' ),
-		strpos( $rf_w_fold, 'enrWAITINGREG0104' ), strpos( $rf_w_fold, 'enrWAITINGSPM0104' ), false !== strpos( $rf_w_fold, 'enrWAITINGDRP0104' ),
+		substr_count( $rf_w_list, '<li class="wpcpm-student__program"' ),
+		strpos( $rf_w_list, 'enrWAITINGREG0104' ), strpos( $rf_w_list, 'enrWAITINGSPM0104' ), false !== strpos( $rf_w_list, 'enrWAITINGDRP0104' ),
 		$rf_w_page( 'enrWAITINGREG0104' )[0], false !== strpos( $rf_w_page( 'enrWAITINGREG0104' )[1], 'Save my report' ), strpos( $rf_w_page( 'enrWAITINGREG0104' )[1], 'w-reg-answer' ),
 		$rf_w_page( 'enrWAITINGSPM0104' )[0], strpos( $rf_w_page( 'enrWAITINGSPM0104' )[1], 'w-spam-answer' ),
 		$rf_w_page( 'enrWAITINGDRP0104' )[0],
 	),
-	array( 'enrWAITINGCUR0104', 1, false, false, true, 'enrWAITINGCUR0104', true, false, 'enrWAITINGCUR0104', false, 'enrWAITINGDRP0104' ) );
+	array( 'enrWAITINGCUR0104', 2, false, false, true, 'enrWAITINGCUR0104', true, false, 'enrWAITINGCUR0104', false, 'enrWAITINGDRP0104' ) );
 
 // Student T (account 105): two earlier enrollments on one track, told apart by their dates.
 $rf_t = 105;
 rf_enrollment( 'enrSAMETRACKC0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '150h', 'status' => WPCPM_Program::STATUS_150H, 'state' => 'enrolled', 'current' => '1', 'start' => '2026-09-01' ) );
 rf_enrollment( 'enrSAMETRACKA0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
 rf_enrollment( 'enrSAMETRACKB0105', $rf_t, array( 'name' => 'Student T', 'email' => 'student.t@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'dropped_out', 'start' => '2025-02-01', 'end' => '2025-04-30' ) );
-preg_match_all( '#>Open<span class="screen-reader-text">([^<]*)</span></a>#', rf_profile_of( $rf_t ), $rf_t_names );
+preg_match_all( '#>Open<span class="screen-reader-text">([^<]*)</span></a>#', rf_programs_of( $rf_t ), $rf_t_names );
 ck( 'two enrollments on one track: each Open has its own accessible name, the track\'s name and its dates',
 	array( count( $rf_t_names[1] ), count( array_unique( $rf_t_names[1] ) ), $rf_t_names[1][0] ?? '', $rf_t_names[1][1] ?? '' ),
 	array( 2, 2, ' ' . esc_html( $rf_drp_name . ', ' . WPCPM_Mentors_Dashboard::format_dates( '2026-02-01', '2026-04-30' ) ), ' ' . esc_html( $rf_drp_name . ', ' . WPCPM_Mentors_Dashboard::format_dates( '2025-02-01', '2025-04-30' ) ) ) );
@@ -4033,7 +4851,7 @@ rf_enrollment( 'enrSTATESCUR00107', $rf_v, array( 'name' => 'Student V', 'email'
 rf_enrollment( 'enrDECLINEDNMF107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'not_moving_forward', 'closed_from' => 'registered', 'start' => '2026-06-01', 'answers' => array( $rf_col_drp => 'v-declined-answer' ) ) );
 rf_enrollment( 'enrBEGUNNMF000107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => '50h', 'status' => WPCPM_Program::STATUS_50H, 'state' => 'not_moving_forward', 'closed_from' => 'enrolled', 'start' => '2026-02-01', 'end' => '2026-04-30' ) );
 rf_enrollment( 'enrMADEUPSTATE107', $rf_v, array( 'name' => 'Student V', 'email' => 'student.v@example.org', 'track' => 'dev', 'status' => WPCPM_Program::STATUS_DEV, 'state' => 'on_a_long_holiday', 'start' => '2025-09-01', 'answers' => array( $rf_col_grd => 'v-madeup-answer' ) ) );
-$rf_v_fold   = rf_profile_of( $rf_v );
+$rf_v_list   = rf_programs_of( $rf_v );
 $rf_v_shown  = static function ( $asked ) use ( $rf_v ) {
 	$_GET = array( 'wpcpm_enrollment' => $asked );
 	$out  = array( WPCPM_Student_Report_Form::shown_key( $rf_v ), rf_site_page( $rf_v ) );
@@ -4042,13 +4860,13 @@ $rf_v_shown  = static function ( $asked ) use ( $rf_v ) {
 };
 ck( 'Not continuing closed straight from Waiting for a decision: neither listed nor opened by its key (the current card is drawn); one closed from Enrolled beside it is listed and opened',
 	array(
-		strpos( $rf_v_fold, 'enrDECLINEDNMF107' ), $rf_v_shown( 'enrDECLINEDNMF107' )[0], strpos( $rf_v_shown( 'enrDECLINEDNMF107' )[1], 'v-declined-answer' ),
-		false !== strpos( $rf_v_fold, 'enrBEGUNNMF000107' ), $rf_v_shown( 'enrBEGUNNMF000107' )[0],
+		strpos( $rf_v_list, 'enrDECLINEDNMF107' ), $rf_v_shown( 'enrDECLINEDNMF107' )[0], strpos( $rf_v_shown( 'enrDECLINEDNMF107' )[1], 'v-declined-answer' ),
+		false !== strpos( $rf_v_list, 'enrBEGUNNMF000107' ), $rf_v_shown( 'enrBEGUNNMF000107' )[0],
 	),
 	array( false, 'enrSTATESCUR00107', false, true, 'enrBEGUNNMF000107' ) );
 ck( 'a state the states class does not hold: not listed, and not opened by its key',
-	array( strpos( $rf_v_fold, 'enrMADEUPSTATE107' ), $rf_v_shown( 'enrMADEUPSTATE107' )[0], strpos( $rf_v_shown( 'enrMADEUPSTATE107' )[1], 'v-madeup-answer' ), substr_count( $rf_v_fold, '<li class="wpcpm-ui-folds__item"' ) ),
-	array( false, 'enrSTATESCUR00107', false, 1 ) );
+	array( strpos( $rf_v_list, 'enrMADEUPSTATE107' ), $rf_v_shown( 'enrMADEUPSTATE107' )[0], strpos( $rf_v_shown( 'enrMADEUPSTATE107' )[1], 'v-madeup-answer' ), substr_count( $rf_v_list, '<li class="wpcpm-student__program"' ) ),
+	array( false, 'enrSTATESCUR00107', false, 2 ) );
 
 echo "\n--- Over the route an earlier track keeps the old note ---\n";
 
@@ -4103,7 +4921,7 @@ $no_program      = array();
 
 foreach ( array( 'off' => false, 'on' => true ) as $no_program_when => $no_program_on ) {
 	rf_on_site( $no_program_on );
-	$no_program[ $no_program_when ] = $program_table( array() );
+	$no_program[ $no_program_when ] = rf_profile_of( 999, 0, 'render_program', array() );
 }
 
 rf_on_site( false );

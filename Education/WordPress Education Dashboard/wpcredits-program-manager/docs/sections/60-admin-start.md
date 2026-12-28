@@ -2,8 +2,6 @@
 
 Sign in with your own account and open the Administrator Dashboard at /administrator-dashboard/. Only Administrators can open it.
 
-The tasks for students and mentors work from Monday 28 December 2026, when the site starts to keep their records.
-
 A red number in the side menu counts decisions that wait for you. An amber number counts things to look at.
 
 | Menu | What you do there |

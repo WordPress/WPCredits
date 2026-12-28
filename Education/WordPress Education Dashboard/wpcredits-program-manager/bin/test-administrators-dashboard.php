@@ -2990,6 +2990,16 @@ $GLOBALS['manage'] = array();
 $out = WPCPM_Administrators_Dashboard::render( array() );
 ck( 'a signed-in non-manager gets the refusal and no form', has( $out, 'cannot manage the program' ) && ! has( $out, '<form' ), true );
 ck( 'and none of the page\'s frame or head either', array( has( $out, 'wpcpm-frame' ), has( $out, 'wpcpm-head' ) ), array( false, false ) );
+require_once __DIR__ . '/stubs/frame-notice.php';
+$notice_draw = function ( array $pages ) {
+	$GLOBALS['theme_support'] = array( WPCPM_Dashboard_Frame::THEME_SUPPORT => array( $pages ) );
+	$html                     = WPCPM_Administrators_Dashboard::render( array() );
+	unset( $GLOBALS['theme_support'] );
+	return $html;
+};
+ck( 'when the theme leaves the page to the frame, the refusal stands under the page\'s own top bar, with its name and Log out', wpcpm_test_frame_notice( $notice_draw, 'administrator', 'Administrator Dashboard', 'cannot manage the program', true ), array() );
+$GLOBALS['uid'] = 0;
+ck( 'and so does a visitor\'s, with the way to log in and no account menu', wpcpm_test_frame_notice( $notice_draw, 'administrator', 'Administrator Dashboard', 'Log in to see the Administrator Dashboard.', false ), array() );
 
 $GLOBALS['uid']       = 3;
 $GLOBALS['manage']    = array( 3 );
@@ -8123,7 +8133,7 @@ ck( 'under the real switch the Administrator Dashboard is drawn on: The program 
 	$ov_real === $ov_off,
 	has( $ov_real, 'wpcpm-administrator wpcpm-administrator--overview wpcpm-ui-on' ),
 	parts_outside_switch( $ov_real )[0],
-), array( array( 'administrator', 'institution' ), true, true, false, true, array() ) );
+), array( array( 'administrator', 'institution', 'report-cards' ), true, true, false, true, array() ) );
 
 /* ---- the students waiting to graduate (1.123.93) -------------------------- */
 

@@ -81,7 +81,14 @@ function number_format_i18n( $n ) { return (string) $n; }
 function wpautop( $s ) { return '<p>' . $s . '</p>'; }
 function wp_kses_post( $s ) { return $s; }
 function admin_url( $p = '' ) { return 'https://example.test/wp-admin/' . $p; }
-function wp_nonce_field( $a = -1 ) { echo '<input type="hidden" name="_wpnonce" value="nonce" />'; }
+function wp_nonce_field( $a = -1 ) { echo '<input type="hidden" id="_wpnonce" name="_wpnonce" value="nonce" />'; }
+function wp_create_nonce( $a = -1 ) { return 'nonce:' . $a; }
+function wp_referer_field( $echo = true ) {
+	$out = '<input type="hidden" name="_wp_http_referer" value="/mentors/" />';
+	if ( $echo ) { echo $out; }
+	return $out;
+}
+function is_admin() { return false; }
 function wp_date( $f, $t = null ) { return gmdate( $f, null === $t ? $GLOBALS['clock'] : $t ); }
 function apply_filters( $t, $v ) { return $v; }
 function add_action( $hook, $cb, $p = 10, $a = 1 ) {}
@@ -189,6 +196,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ceiling.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-typed-text.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-form-errors.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-questions.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-keys.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-notes.php';
@@ -463,6 +472,103 @@ $by_mentor_key = WPCPM_Mentor_Notes::add_for_records( 701, 'Not a student.', arr
 ck( 'a student on the mentor\'s own session by an enrollment key is noted by attendance; a mentor key is refused',
 	array( is_wp_error( $by_attendance ) ? $by_attendance->get_error_code() : get_post_meta( $by_attendance, WPCPM_Mentor_Notes::META_STUDENT, false ), code_of( $by_mentor_key ) ),
 	array( array( 'enrSITE0000000003' ), 'wpcpm_note_denied' ) );
+
+echo "\n=== Report Card shared parts (Gate B) ===\n";
+
+$parts_rec_a = 'enrSITE0000000009';
+$parts_rec_b = 'enrSITE0000000010';
+$GLOBALS['mentees'][30][] = array( 'record_id' => $parts_rec_a, 'name' => 'Student Example', 'is_past' => false );
+$GLOBALS['mentees'][30][] = array( 'record_id' => $parts_rec_b, 'name' => 'Second Example', 'is_past' => false );
+$GLOBALS['uid']           = 30;
+
+// Pin the old markup byte for byte off the Report Card (no surface, another live surface, and report-cards off).
+$legacy_expected = '<section class="wpcpm-notes">'
+	. '<h4 class="wpcpm-notes__title">Notes <span class="wpcpm-notes__count">0</span></h4>'
+	. '<p class="wpcpm-notes__empty">No notes yet. Add one after your next call.</p>'
+	. '<form class="wpcpm-notes__form" method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Saving the note">'
+	. '<input type="hidden" id="_wpnonce" name="_wpnonce" value="nonce" />'
+	. '<input type="hidden" name="action" value="wpcpm_add_note" />'
+	. '<input type="hidden" name="student" value="enrSITE0000000009" />'
+	. '<input type="hidden" name="student_name" value="Student Example" />'
+	. '<input type="hidden" name="mentor" value="30" />'
+	. '<label class="wpcpm-notes__label" for="wpcpm-note-enrSITE0000000009">Add a note</label>'
+	. '<textarea class="wpcpm-notes__input" id="wpcpm-note-enrSITE0000000009" name="note" rows="3" maxlength="5000" placeholder="What did you discuss on this call?" required></textarea>'
+	. '<button type="submit" class="wpcpm-button">Save note</button>'
+	. '</form></section>';
+
+$render_notes = static function ( string $rec, string $name, string $before = '' ): string {
+	ob_start();
+	WPCPM_Mentor_Notes::render( $rec, $name, 30, $before );
+	return (string) ob_get_clean();
+};
+
+ck( 'off the Report Card (no surface): old markup byte for byte', $render_notes( $parts_rec_a, 'Student Example' ), $legacy_expected );
+
+WPCPM_UI::enter( 'administrator' );
+$other_surface_html = $render_notes( $parts_rec_a, 'Student Example' );
+WPCPM_UI::leave();
+ck( 'on another live surface (administrator): old markup byte for byte', $other_surface_html, $legacy_expected );
+
+WPCPM_UI::set_live( array() );
+WPCPM_UI::enter( 'report-cards' );
+$rc_off_html = $render_notes( $parts_rec_a, 'Student Example' );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( null );
+ck( 'on report-cards while WPCPM_UI::on() is false: old markup byte for byte', $rc_off_html, $legacy_expected );
+
+// On the Report Card while WPCPM_UI::on() is true: heading, field, primary action row, and id-free nonce.
+WPCPM_UI::enter( 'report-cards' );
+$rc_html   = $render_notes( $parts_rec_a, 'Student Example' );
+$rc_before = $render_notes( $parts_rec_a, 'Student Example', '<div class="wpcpm-questions-block">Q</div>' );
+$rc_two    = $render_notes( $parts_rec_a, 'Student Example' ) . $render_notes( $parts_rec_b, 'Second Example' );
+WPCPM_UI::leave();
+
+ck( 'on the Report Card: heading is h4.wpcpm-ui-h with the count span inside and no wpcpm-notes__title',
+	false !== strpos( $rc_html, '<h4 class="wpcpm-ui-h">Notes <span class="wpcpm-notes__count">0</span></h4>' )
+	&& false === strpos( $rc_html, 'wpcpm-notes__title' ) );
+
+ck( 'on the Report Card: $before still prints first before h4.wpcpm-ui-h',
+	0 === strpos( $rc_before, '<section class="wpcpm-notes"><div class="wpcpm-questions-block">Q</div><h4 class="wpcpm-ui-h">' ) );
+
+ck( 'on the Report Card: form keeps class, method, action, data-wpcpm-once, data-wpcpm-busy and every hidden field',
+	false !== strpos( $rc_html, '<form class="wpcpm-notes__form" method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Saving the note">' )
+	&& false !== strpos( $rc_html, '<input type="hidden" name="action" value="wpcpm_add_note" />' )
+	&& false !== strpos( $rc_html, '<input type="hidden" name="student" value="enrSITE0000000009" />' )
+	&& false !== strpos( $rc_html, '<input type="hidden" name="student_name" value="Student Example" />' )
+	&& false !== strpos( $rc_html, '<input type="hidden" name="mentor" value="30" />' ) );
+
+ck( 'on the Report Card: nonce uses WPCPM_UI::nonce() with the same action and no id attribute',
+	false !== strpos( $rc_html, '<input type="hidden" name="_wpnonce" value="nonce:wpcpm_add_note_enrSITE0000000009">' )
+	&& false !== strpos( $rc_html, 'name="_wp_http_referer"' )
+	&& false === strpos( $rc_html, 'id="_wpnonce"' ) );
+
+preg_match_all( '/\bid="([^"]+)"/', $rc_two, $rc_ids );
+ck( 'on the Report Card: two rows on one page print no repeated id attribute',
+	count( $rc_ids[1] ) === count( array_unique( $rc_ids[1] ) ) && count( $rc_ids[1] ) === 2 );
+
+ck( 'on the Report Card: field is WPCPM_UI::field() textarea with id, name, label, Required, rows, maxlength, placeholder and no old label/input classes',
+	false !== strpos( $rc_html, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-note-enrSITE0000000009">Add a note <span class="wpcpm-ui-field__need">Required</span></label>' )
+	&& false !== strpos( $rc_html, '<textarea class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea" id="wpcpm-note-enrSITE0000000009" name="note" required maxlength="5000" placeholder="What did you discuss on this call?" rows="3">' )
+	&& false === strpos( $rc_html, 'wpcpm-notes__label' )
+	&& false === strpos( $rc_html, 'wpcpm-notes__input' ) );
+
+ck( 'on the Report Card: Save note is WPCPM_UI::actions() holding primary WPCPM_UI::button() and no old wpcpm-button',
+	false !== strpos( $rc_html, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save note</button></div></form>' )
+	&& false === strpos( $rc_html, 'wpcpm-button' ) );
+
+// triage.css rules scoped to My students on the Report Card.
+$triage_css = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'assets/css/triage.css' );
+$scope      = '.wpcpm-frame--mentor.wpcpm-ui-on .wpcpm-mentor--students';
+ck( 'triage.css drops dashboard.css grid and gap on .wpcpm-notes__form under the My students scope',
+	1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes__form\s*\{[^}]*display:\s*block;[^}]*gap:\s*0;/s', $triage_css ) );
+ck( 'triage.css keeps the parts heading rhythm (24px above, 8px below, 0 on first-child, 0 above next sibling)',
+	1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes\s*>\s*\.wpcpm-ui-h\s*\{[^}]*margin:\s*var\(\s*--wpcpm-f-apart\s*\)\s+0\s+8px;/s', $triage_css )
+	&& 1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes\s*>\s*\.wpcpm-ui-h:first-child\s*\{[^}]*margin-top:\s*0;/s', $triage_css )
+	&& 1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes\s*>\s*\.wpcpm-ui-h\s*\+\s*\*\s*\{[^}]*margin-top:\s*0;/s', $triage_css ) );
+ck( 'triage.css pins the parts field label tie (6px), textarea (2px corners, 0 margin, 96px min-height) and action row (16px above)',
+	1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes__form\s+\.wpcpm-ui-field__label\s*\{[^}]*margin:\s*0\s+0\s+var\(\s*--wpcpm-f-tie\s*\);/s', $triage_css )
+	&& 1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes__form\s+\.wpcpm-ui-field__control--textarea\s*\{[^}]*border-radius:\s*2px;[^}]*margin:\s*0;[^}]*min-height:\s*96px;/s', $triage_css )
+	&& 1 === preg_match( '/' . preg_quote( $scope, '/' ) . '\s+\.wpcpm-notes__form\s+\.wpcpm-ui-actions\s*\{[^}]*margin-top:\s*var\(\s*--wpcpm-f-block\s*\);/s', $triage_css ) );
 
 echo "\n" . ( $fail ? "FAILURES: $fail\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

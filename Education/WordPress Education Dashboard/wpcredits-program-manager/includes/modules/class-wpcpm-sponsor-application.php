@@ -2181,7 +2181,13 @@ class WPCPM_Sponsor_Application {
 
 		if ( self::STATE_NEW === $state || self::STATE_HELD === $state ) {
 			if ( WPCPM_Form_Guard::claim_mail( self::MAIL_KEY, WPCPM_Form_Guard::MAIL_PER_DAY, self::email_of( $values ) ) ) {
-				self::mail_applicant( $post_id );
+				// A hand-off the mail server refuses leaves the applicant with no message, as the day's
+				// limit does: the row says why, and the page claims no acknowledgement was sent.
+				if ( ! self::mail_applicant( $post_id ) ) {
+					self::add_signal( $post_id, 'mail-failed' );
+
+					$suppressed = true;
+				}
 			} else {
 				self::add_signal( $post_id, 'mail-ceiling' );
 
@@ -3232,7 +3238,7 @@ class WPCPM_Sponsor_Application {
 		if ( $post instanceof WP_Post && self::POST_TYPE === $post->post_type ) {
 			$fields  = get_post_meta( $row, self::META_FIELDS, true );
 			$signals = self::signals_of( $post );
-			$quiet   = self::STATE_SPAM !== (string) get_post_meta( $row, self::META_STATE, true ) && in_array( 'mail-ceiling', $signals, true );
+			$quiet   = self::STATE_SPAM !== (string) get_post_meta( $row, self::META_STATE, true ) && array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), $signals );
 
 			self::bounce(
 				$quiet ? 'sent-quiet' : 'sent',
@@ -4810,7 +4816,9 @@ class WPCPM_Sponsor_Application {
 		// The three flags are not holds, and neither is `files-skipped`: that one says what the
 		// day's degrade did to the logo files, and the `site-ceiling` beside it is the check
 		// that held the row. Counting it would tell a manager two checks held a row one did.
-		$held_by = array_values( array_diff( $signals, array( self::SIGNAL_DUPLICATE, self::SIGNAL_IN_BASE, self::SIGNAL_ACCOUNT, 'files-skipped' ) ) );
+		// Nor are `mail-failed` and `mail-ceiling`, which the form writes after it chose the state:
+		// they say what became of the acknowledgement, and the opened application still lists them.
+		$held_by = array_values( array_diff( $signals, array( self::SIGNAL_DUPLICATE, self::SIGNAL_IN_BASE, self::SIGNAL_ACCOUNT, 'files-skipped', 'mail-failed', 'mail-ceiling' ) ) );
 
 		echo '<li class="wpcpm-queue-item">';
 
@@ -5409,7 +5417,13 @@ class WPCPM_Sponsor_Application {
 		);
 
 		if ( $held ) {
-			echo '<p>' . esc_html__( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' ) . '</p>';
+			// A row marked `mail-failed` or `mail-ceiling` was sent no acknowledgement, so its paragraph does
+			// not say it was; every other held row keeps the paragraph it had.
+			echo '<p>' . esc_html(
+				array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), $signals )
+					? __( 'Holding spares the Administrators a message and nothing more. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' )
+					: __( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' )
+			) . '</p>';
 		}
 
 		if ( empty( $signals ) ) {
@@ -5474,6 +5488,7 @@ class WPCPM_Sponsor_Application {
 			),
 			'files-skipped'          => __( 'The site had already taken the day\'s applications when this one arrived, so the logo files it came with were not read or kept. The company can send the logo after approval; nothing else about the application was affected.', 'wpcredits-program-manager' ),
 			'mail-ceiling'           => __( 'The day\'s limit on acknowledgements had been reached when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
+			'mail-failed'            => __( 'The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.', 'wpcredits-program-manager' ),
 			self::SIGNAL_DUPLICATE   => __( 'Another open application already named this company or this address. Nothing is ever merged: open both and decide.', 'wpcredits-program-manager' ),
 			self::SIGNAL_IN_BASE     => __( 'The site already holds a sponsor with this name or website. Approving creates a second record.', 'wpcredits-program-manager' ),
 			self::SIGNAL_LOGO_FAILED => __( 'A logo file was accepted but the Media Library refused to store it. The company can upload it again after approval.', 'wpcredits-program-manager' ),

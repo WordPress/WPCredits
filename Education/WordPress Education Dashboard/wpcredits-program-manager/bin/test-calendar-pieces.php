@@ -1,0 +1,728 @@
+<?php
+/**
+ * The call calendar's separate views and the addresses that keep them open.
+ *
+ * Run from the plugin root: php bin/test-calendar-pieces.php
+ *
+ * @package WPCreditsProgramManager
+ */
+
+// phpcs:disable -- CLI stand-ins declare WordPress names and inspect requests directly, as the other standalone suites do.
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit( 1 );
+}
+
+define( 'ABSPATH', __DIR__ . '/' );
+define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
+define( 'WPCPM_VERSION', '1.0.0' );
+define( 'MINUTE_IN_SECONDS', 60 );
+define( 'HOUR_IN_SECONDS', 3600 );
+define( 'DAY_IN_SECONDS', 86400 );
+
+// WordPress stand-ins follow the calendar drawings in test-handlers.php.
+class WP_User {
+	public $ID, $display_name, $user_email;
+	public function __construct( $id, $name, $email = '' ) {
+		$this->ID = $id;
+		$this->display_name = $name;
+		$this->user_email = $email;
+	}
+	public function exists() { return $this->ID > 0; }
+}
+class WP_Post {
+	public $ID;
+	public function __construct( $id ) { $this->ID = $id; }
+}
+class WP_Locale {
+	public function get_weekday( $i ) {
+		return array( 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday' )[ $i ];
+	}
+	public function get_weekday_initial( $name ) { return substr( $name, 0, 1 ); }
+}
+$GLOBALS['wp_locale'] = new WP_Locale();
+$GLOBALS['wp']        = (object) array( 'request' => 'mentor-report-card' );
+$GLOBALS['uid']       = 7;
+$GLOBALS['manage']    = array( 1 );
+$GLOBALS['umeta']     = array();
+$GLOBALS['styles']    = array();
+$GLOBALS['scripts']   = array();
+
+function __( $s, $domain = null ) { return $s; }
+function _n( $a, $b, $n, $domain = null ) { return 1 === (int) $n ? $a : $b; }
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_html__( $s, $domain = null ) { return esc_html( $s ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_attr__( $s, $domain = null ) { return esc_attr( $s ); }
+function esc_url( $s ) { return (string) $s; }
+function esc_url_raw( $s, $protocols = array() ) { return (string) $s; }
+function esc_textarea( $s ) { return esc_html( $s ); }
+function selected( $a, $b, $echo = true ) { return (string) $a === (string) $b ? ' selected' : ''; }
+function sanitize_text_field( $s ) { return trim( strip_tags( (string) $s ) ); }
+function sanitize_textarea_field( $s ) { return trim( strip_tags( (string) $s ) ); }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function wp_unslash( $s ) { return $s; }
+function absint( $v ) { return abs( (int) $v ); }
+function wp_kses_post( $s ) { return $s; }
+function apply_filters( $tag, $value ) { return $value; }
+function home_url( $path = '/' ) { return 'https://example.test/' . ltrim( $path, '/' ); }
+function admin_url( $path = '' ) { return 'https://example.test/wp-admin/' . $path; }
+function user_trailingslashit( $path ) { return rtrim( $path, '/' ) . '/'; }
+function number_format_i18n( $n ) { return (string) $n; }
+function get_current_user_id() { return $GLOBALS['uid']; }
+function get_user_meta( $id, $key, $single = false ) { return $GLOBALS['umeta'][ $id ][ $key ] ?? ''; }
+function get_user_by( $field, $id ) { return $GLOBALS['users'][ $id ] ?? false; }
+function wp_timezone_string() { return 'UTC'; }
+function wp_timezone() { return new DateTimeZone( 'UTC' ); }
+function wp_date( $format, $time = null, $zone = null ) {
+	$date = new DateTimeImmutable( '@' . ( null === $time ? time() : $time ) );
+	return $date->setTimezone( $zone ? $zone : wp_timezone() )->format( $format );
+}
+function get_option( $key, $default = false ) {
+	$options = array( 'date_format' => 'F j, Y', 'time_format' => 'H:i', 'start_of_week' => 1 );
+	return $options[ $key ] ?? $default;
+}
+function wp_nonce_field( $action = '', $name = '', $referer = true, $echo = true ) {
+	echo '<input type="hidden" name="_wpnonce" value="' . esc_attr( $action ) . '" />';
+}
+function wp_create_nonce( $action = -1 ) { return 'nonce_' . (string) $action; }
+function wp_referer_field( $echo = true ) {
+	$field = '<input type="hidden" name="_wp_http_referer" value="/mentor-report-card/" />';
+	if ( $echo ) { echo $field; }
+	return $field;
+}
+function is_admin() { return false; }
+function sanitize_html_class( $class ) { return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $class ); }
+function _doing_it_wrong( $fn, $message, $version ) {}
+function wp_style_is( $handle, $list = 'enqueued' ) { return false; }
+function wp_script_is( $handle, $list = 'enqueued' ) { return false; }
+function wp_register_style( $handle, $src = '', $deps = array(), $ver = false ) {}
+function wp_register_script( $handle, $src = '', $deps = array(), $ver = false, $in_footer = false ) {}
+function wp_enqueue_style( $handle ) { $GLOBALS['styles'][] = $handle; }
+function wp_enqueue_script( $handle ) { $GLOBALS['scripts'][] = $handle; }
+function add_query_arg( ...$args ) {
+	if ( is_array( $args[0] ) ) {
+		$query = $args[0];
+		$url = $args[1];
+	} else {
+		$query = array( $args[0] => $args[1] );
+		$url = $args[2];
+	}
+	$parts = explode( '?', $url, 2 );
+	parse_str( $parts[1] ?? '', $old );
+	return $parts[0] . '?' . http_build_query( array_merge( $old, $query ) );
+}
+function remove_query_arg( $keys, $url ) {
+	$parts = explode( '?', $url, 2 );
+	parse_str( $parts[1] ?? '', $query );
+	foreach ( (array) $keys as $key ) { unset( $query[ $key ] ); }
+	return $parts[0] . ( $query ? '?' . http_build_query( $query ) : '' );
+}
+require_once __DIR__ . '/stubs/caps.php';
+
+class WPCPM_Roles {
+	const CAP_MANAGE = 'wpcpm_manage_program';
+	public static function resolve_user( $user ) { return $user instanceof WP_User ? $user : get_user_by( 'id', get_current_user_id() ); }
+}
+class WPCPM_Mentors_Dashboard {
+	public static function mentor_gate( $gate, $user ) { return 7 === (int) $user->ID; }
+}
+class WPCPM_Flash {
+	public static $status = array();
+	public static function take( $key ) {
+		$value = isset( self::$status[ $key ] ) ? self::$status[ $key ] : '';
+		unset( self::$status[ $key ] );
+		return $value;
+	}
+	public static function kept( $key ) { return array( 'values' => array(), 'problems' => array() ); }
+}
+class WPCPM_Sponsor_Event_List {
+	const BACK_STUDENT = 'student';
+	const BACK_MENTOR  = 'mentor';
+	public static function render( $user, $back ) { echo '<section class="wpcpm-sevents" id="wpcpm-sevents">Example event</section>'; }
+}
+
+class WPCPM_Mentor_Notes {
+	const MAX_LENGTH = 2000;
+}
+
+// Only the call data is canned; the calendar, editor and session planner draw their real markup.
+class WPCPM_Mentor_Calls {
+	const ACTION_CANCEL = 'wpcpm_cancel_call';
+	const ACTION_BOOK   = 'wpcpm_book_call';
+	const ACTION_ZONE   = 'wpcpm_set_timezone';
+	const MAX_TOPIC     = 1000;
+	public static $calls = array();
+	public static $mentor;
+	public static $reason = '';
+	public static $taken = true;
+	public static $facts = array();
+	public static function for_mentor( $id, $upcoming = true ) { return self::$calls; }
+	public static $student_calls = array();
+	public static function for_student( $id, $upcoming = true ) { return self::$student_calls; }
+	public static function capacity( $id ) { return isset( self::$facts[ $id ]['capacity'] ) ? self::$facts[ $id ]['capacity'] : 1; }
+	public static function attendees( $id ) { return isset( self::$facts[ $id ]['attendees'] ) ? self::$facts[ $id ]['attendees'] : array(); }
+	public static function mentor_for_student( $id ) { return self::$mentor; }
+	public static function why_not_bookable( $id, $mentor ) { return self::$reason; }
+	public static function taken_spans( $id, $from, $to ) { return array(); }
+	public static function overlaps( $start, $end, $spans ) { return self::$taken; }
+	public static $status = '';
+	public static $message = array();
+	public static function status() { return self::$status; }
+	public static function args() { return array(); }
+	public static function message( $status, $args ) { return '' !== $status ? self::$message : array(); }
+	public static function kept_topic( $id ) { return ''; }
+	public static function details( $call ) {
+		$start = strtotime( '2026-12-14 09:00:00 UTC' ) + ( $call->ID - 1 ) * DAY_IN_SECONDS;
+		$facts = array(
+			'start' => $start, 'end' => $start + 30 * MINUTE_IN_SECONDS, 'mentor_id' => 7,
+			'is_group' => false, 'name' => 'Examplestudentwithaveryveryverylongnamex',
+			'zone' => 'UTC', 'topic' => 'Example topic', 'attendees' => array(), 'capacity' => 1,
+		);
+		return array_merge( $facts, isset( self::$facts[ $call->ID ] ) ? self::$facts[ $call->ID ] : array() );
+	}
+	public static function format_range( $start, $end, $zone ) { return wp_date( 'F j, Y H:i', $start, $zone ) . '-' . wp_date( 'H:i', $end, $zone ); }
+	public static $can_cancel = true;
+	public static function relative( $start ) { return 'In 2 days'; }
+	public static function user_can_cancel( $call ) { return self::$can_cancel; }
+}
+
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-icons.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-form-errors.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-ui.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-dashboard-card.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-request.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-mentor-availability.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-group-sessions.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-report-card-frame.php';
+require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-call-calendar.php';
+
+$fail = 0;
+$total = 0;
+function ck( $label, $actual, $expected ) {
+	global $fail, $total;
+	++$total;
+	$ok = $actual === $expected;
+	$fail += $ok ? 0 : 1;
+	echo ( $ok ? 'ok   ' : 'FAIL ' ) . $label . "\n";
+	if ( ! $ok ) {
+		if ( is_string( $actual ) && strlen( $actual ) > 500 ) { $actual = 'md5: ' . md5( $actual ); }
+		if ( is_string( $expected ) && strlen( $expected ) > 500 ) { $expected = 'md5: ' . md5( $expected ); }
+		echo '     expected: ' . var_export( $expected, true ) . ' got: ' . var_export( $actual, true ) . "\n";
+	}
+}
+function drawing( $method, ...$args ) {
+	if ( ! method_exists( 'WPCPM_Call_Calendar', $method ) ) { return ''; }
+	ob_start();
+	call_user_func_array( array( 'WPCPM_Call_Calendar', $method ), $args );
+	return (string) ob_get_clean();
+}
+function form_contracts( $html ) {
+	preg_match_all( '/<form\b[^>]*>.*?<\/form>/s', $html, $forms );
+	$out = array();
+	foreach ( $forms[0] as $form ) {
+		$hidden = array();
+		if ( preg_match_all( '/<input\b[^>]*>/i', $form, $inputs ) ) {
+			foreach ( $inputs[0] as $input ) {
+				if ( preg_match( '/\bname="([^"]+)"/', $input, $nm ) && preg_match( '/\bvalue="([^"]*)"/', $input, $vm ) ) {
+					$hidden[ $nm[1] ] = $vm[1];
+				}
+			}
+		}
+		$row = array(
+			'action'   => $hidden['action'] ?? '',
+			'_wpnonce' => $hidden['_wpnonce'] ?? '',
+		);
+		foreach ( array( 'call', 'session', 'mentor' ) as $id_key ) {
+			if ( isset( $hidden[ $id_key ] ) ) {
+				$row[ $id_key ] = $hidden[ $id_key ];
+			}
+		}
+		$out[] = $row;
+	}
+	return $out;
+}
+function form_field_names( $html ) {
+	if ( ! preg_match( '/<form\b[^>]*>.*?<\/form>/s', $html, $form ) ) {
+		return array();
+	}
+	preg_match_all( '/<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"/', $form[0], $m );
+	return array_values( array_diff( $m[1], array( '_wp_http_referer' ) ) );
+}
+
+$mentor  = new WP_User( 7, 'Examplementorwithaveryveryverylongnamexy', 'averyveryveryverylongmailboxname1234@example.org' );
+$student = new WP_User( 12, 'Examplestudentwithaveryveryverylongnamex', 'student.example@example.test' );
+$GLOBALS['users'] = array( 7 => $mentor, 12 => $student, 1 => new WP_User( 1, 'Example Administrator' ) );
+$schedule = array( 'timezone' => 'UTC', 'weekly' => array( 1 => array( array( 'start' => '09:00', 'end' => '12:00' ) ) ) );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+WPCPM_Mentor_Calls::$mentor = $mentor;
+WPCPM_Mentor_Calls::$calls  = array( new WP_Post( 1 ), new WP_Post( 2 ) );
+$_GET = array();
+
+// The whole mentor calendar the old page drew is gone: the Calls and Availability views draw its pieces.
+ck( 'the whole mentor calendar is gone', method_exists( 'WPCPM_Call_Calendar', 'render_mentor' ), false );
+
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ) );
+$calls = drawing( 'render_mentor_calls', $mentor );
+/**
+ * The markup without the zones nobody chose. The list is PHP's own and changes with its releases (Coyhaique came in
+ * 2025), so a pin on every byte would fail on another PHP with nothing changed in the plugin.
+ */
+function without_zone_list( $html ) {
+	return (string) preg_replace( '#<option value="[A-Za-z_]+/[^"]*">[^<]*</option>\s*#', '', (string) $html );
+}
+
+ck( 'the calls piece on the old branch stays byte for byte', md5( $calls ), 'edc4aa4363471cf8631b77ad79df98ca' );
+ck( 'the calls piece has its section and frame class', strpos( $calls, '<section class="wpcpm-calls wpcpm-calls--mentor wpcpm-calls--frame" id="wpcpm-calls">' ), 0 );
+ck( 'the calls piece is one list headed This week and later, with its count', array( false !== strpos( $calls, 'This week and later' ), false !== strpos( $calls, '<span class="wpcpm-calls__count">2</span>' ), strpos( $calls, 'Upcoming calls' ), strpos( $calls, '>Group sessions<' ) ), array( true, true, false, false ) );
+ck( 'each call is a row with a date tile', array( substr_count( $calls, '<li class="wpcpm-agenda__row">' ), substr_count( $calls, 'class="wpcpm-date-tile"' ), false !== strpos( $calls, '<span class="wpcpm-date-tile__day">Mon</span><span class="wpcpm-date-tile__num">14</span>' ) ), array( 2, 2, true ) );
+ck( 'a call reads Call with the student, its times beside the date tile and its length', array( false !== strpos( $calls, 'Call with Examplestudentwithaveryveryverylongnamex' ), (bool) preg_match( '#<p class="wpcpm-agenda__when"><time datetime="[^"]+">09:00 to 09:30</time>#', $calls ), false !== strpos( $calls, 'December 14, 2026' ), false !== strpos( $calls, '30 minutes' ) ), array( true, true, false, true ) );
+$agenda_time = new ReflectionMethod( 'WPCPM_Call_Calendar', 'agenda_time' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$agenda_time->setAccessible( true );
+}
+ck( 'a call that crosses midnight keeps both dates, as the calendar prints it', $agenda_time->invoke( null, 1797634800, 1797638400, new DateTimeZone( 'UTC' ) ), WPCPM_Mentor_Calls::format_range( 1797634800, 1797638400, new DateTimeZone( 'UTC' ) ) );
+ck( 'each call keeps its cancel form and its confirm question', array( substr_count( $calls, 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ), substr_count( $calls, 'Cancel this call? The slot goes back on the calendar.' ) ), array( 2, 2 ) );
+ck( 'a call keeps its topic and the student\'s own clock', array( substr_count( $calls, 'Example topic' ), strpos( $calls, 'For them:' ) ), array( 2, false ) );
+ck( 'the planner sits behind the one Plan a group session disclosure after the list', array( substr_count( $calls, '<summary class="wpcpm-sessions__new-toggle">Plan a group session</summary>' ), strpos( $calls, 'wpcpm-sessions__new' ) > strpos( $calls, 'wpcpm-agenda__row' ), false !== strpos( $calls, 'name="action" value="' . WPCPM_Group_Sessions::ACTION_CREATE . '"' ) ), array( 1, true, true ) );
+ck( 'the calls piece leaves out the editor and sponsor events', array( strpos( $calls, 'id="wpcpm-availability"' ), strpos( $calls, 'wpcpm-sevents' ) ), array( false, false ) );
+
+// Calls and sessions stand in one list, in date order, whichever order the store gives them.
+WPCPM_Mentor_Calls::$facts = array(
+	2 => array( 'is_group' => true, 'capacity' => 6, 'attendees' => array( 12, 13 ), 'topic' => 'Example first strings' ),
+	3 => array( 'is_group' => true, 'capacity' => 4, 'attendees' => array(), 'topic' => '' ),
+);
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 3 ), new WP_Post( 1 ), new WP_Post( 2 ) );
+$mixed = drawing( 'render_mentor_calls', $mentor );
+ck( 'the mixed calls and sessions piece on the old branch stays byte for byte', md5( $mixed ), '233321c7da883301d6d3ff5bd5c514d1' );
+preg_match_all( '/<p class="wpcpm-agenda__title">([^<]*)</', $mixed, $titles );
+ck( 'one list holds calls and group sessions in date order', $titles[1], array( 'Call with Examplestudentwithaveryveryverylongnamex', 'Example first strings', 'Group session' ) );
+ck( 'a group session says its places and carries no student name', array( false !== strpos( $mixed, '2 of 6 places taken' ), false !== strpos( $mixed, '0 of 4 places taken' ), substr_count( $mixed, 'Call with ' ) ), array( true, true, 1 ) );
+ck( 'a group session keeps the session\'s own controls, one cancel each', array( substr_count( $mixed, 'Cancel the session' ), substr_count( $mixed, 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ) ), array( 2, 3 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor calls: calls and group sessions in one list', $mixed, 'mentor' ); }
+ck( 'a group session row keeps who joined and, once somebody has, its note form', array( substr_count( $mixed, '<p class="wpcpm-sessions__attendees">' ), substr_count( $mixed, 'name="action" value="' . WPCPM_Group_Sessions::ACTION_NOTE . '"' ), substr_count( $mixed, 'Nobody has joined yet.' ) ), array( 1, 1, 1 ) );
+
+// Two that start together keep the order the store gives them.
+$nine = strtotime( '2026-12-14 09:00:00 UTC' );
+WPCPM_Mentor_Calls::$facts = array(
+	4 => array( 'is_group' => true, 'capacity' => 4, 'start' => $nine, 'end' => $nine + 1800, 'topic' => 'Example session A' ),
+	5 => array( 'is_group' => true, 'capacity' => 4, 'start' => $nine, 'end' => $nine + 1800, 'topic' => 'Example session B' ),
+);
+foreach ( array( array( 4, 5 ), array( 5, 4 ) ) as $order ) {
+	WPCPM_Mentor_Calls::$calls = array( new WP_Post( $order[0] ), new WP_Post( $order[1] ) );
+	preg_match_all( '/<p class="wpcpm-agenda__title">([^<]*)</', drawing( 'render_mentor_calls', $mentor ), $tied );
+	ck( 'two that start together keep the store\'s order, ' . implode( ' then ', $order ), $tied[1], 4 === $order[0] ? array( 'Example session A', 'Example session B' ) : array( 'Example session B', 'Example session A' ) );
+}
+WPCPM_Mentor_Calls::$facts = array();
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ) );
+$_GET = array();
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ), new WP_Post( 3 ), new WP_Post( 4 ) );
+	wpcpm_layout_keep( 'Mentor calls: long names and planner', drawing( 'render_mentor_calls', $mentor ), 'mentor' );
+}
+
+WPCPM_Mentor_Calls::$calls = array();
+$published = drawing( 'render_mentor_calls', $mentor );
+ck( 'the empty published diary on the old branch stays byte for byte', md5( $published ), '23d030939a52dcf5be913fa8dd50e067' );
+ck( 'the empty diary with published hours names Availability', false !== strpos( $published, 'Nothing booked yet. Students pick from the hours you set under Availability.' ), true );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
+$unpublished = drawing( 'render_mentor_calls', $mentor );
+ck( 'the empty unpublished diary on the old branch stays byte for byte', md5( $unpublished ), '9c5bea967bc7e66f150a2d8c8ef45ccc' );
+ck( 'the empty diary without hours offers setting availability', false !== strpos( $unpublished, 'Nothing booked yet. Set your availability and your students can start picking times.' ), true );
+ck( 'and neither sentence that named the editor beside the diary is left', substr_count( (string) file_get_contents( dirname( __DIR__ ) . '/includes/modules/class-wpcpm-call-calendar.php' ), 'beside this' ), 0 );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+$GLOBALS['styles'] = array();
+$GLOBALS['scripts'] = array();
+$availability = drawing( 'render_mentor_availability', $mentor );
+ck( 'the availability view on the old branch stays byte for byte', md5( without_zone_list( $availability ) ), 'e175a1fdb3f01354f32a62f779224717' );
+ck( 'off the parts the copy row keeps its legacy labels, name-less selects and secondary button', array(
+	false !== strpos( $availability, '<div class="wpcpm-availability__copy" data-wpcpm-copy data-wpcpm-windows="2"' ),
+	false !== strpos( $availability, '<label class="wpcpm-availability__copy-label" for="wpcpm-av-copy-from">Copy hours from</label><select id="wpcpm-av-copy-from" data-wpcpm-copy-from>' ),
+	false !== strpos( $availability, '<label class="wpcpm-availability__copy-label" for="wpcpm-av-copy-to">to</label><select id="wpcpm-av-copy-to" data-wpcpm-copy-to>' ),
+	false !== strpos( $availability, '<button type="button" class="wpcpm-button wpcpm-button--secondary" data-wpcpm-copy-go>Copy</button>' ),
+), array( true, true, true, true ) );
+$enqueued     = array( $GLOBALS['styles'], $GLOBALS['scripts'] );
+ck( 'availability is the hours card and the editor, and nothing of the calls', array( false !== strpos( $availability, 'id="wpcpm-availability"' ), strpos( $availability, 'id="wpcpm-calls"' ), strpos( $availability, 'wpcpm-sessions' ), strpos( $availability, 'wpcpm-sevents' ) ), array( true, false, false, false ) );
+ck( 'the hours card comes first and says the saved hours in one sentence', array( 0 === strpos( $availability, '<div class="wpcpm-hourscard">' ), strpos( $availability, 'class="wpcpm-hourscard"' ) < strpos( $availability, 'id="wpcpm-availability"' ), false !== strpos( $availability, '<h3 class="wpcpm-hourscard__title">Your hours for calls</h3>' ), false !== strpos( $availability, '<p class="wpcpm-hourscard__line">Students book from these; a group session blocks its time.</p>' ), false !== strpos( $availability, '<p class="wpcpm-hourscard__sentence">30-minute calls on Monday from 09:00 to 12:00, UTC.</p>' ) ), array( true, true, true, true, true ) );
+$card_of = static function ( $html ) {
+	$from = strpos( $html, 'class="wpcpm-hourscard"' );
+	$to   = strpos( $html, 'id="wpcpm-availability"' );
+	return substr( $html, $from, $to - $from );
+};
+ck( 'the hours card is drawn once, whole', substr_count( $availability, 'class="wpcpm-hourscard"' ), 1 );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
+$none_own = drawing( 'render_mentor_availability', $mentor );
+ck( 'unpublished availability on the old branch stays byte for byte', md5( without_zone_list( $none_own ) ), '2ab79c462ac131c2ff4e0cb89161eca8' );
+ck( 'with no hours published the card says so, to the mentor', array( false !== strpos( $none_own, '<p class="wpcpm-hourscard__sentence">Your hours are not published yet, so students cannot book a call.</p>' ), false !== strpos( $none_own, 'Your hours for calls' ) ), array( true, true ) );
+$GLOBALS['uid'] = 1;
+$none_admin = drawing( 'render_mentor_availability', $mentor );
+ck( 'with no hours published the card says so in the third person to an Administrator', array( false !== strpos( $none_admin, '<p class="wpcpm-hourscard__sentence">The mentor&#039;s hours are not published yet, so students cannot book a call.</p>' ), false !== strpos( $none_admin, '<h3 class="wpcpm-hourscard__title">Their hours for calls</h3>' ), preg_match( '/\\b(you|your)\\b/i', $card_of( $none_admin ) ) ), array( true, true, 0 ) );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+$admin_set = drawing( 'render_mentor_availability', $mentor );
+ck( 'Administrator availability on the old branch stays byte for byte', md5( without_zone_list( $admin_set ) ), 'd87cffa69a5dd2a6d078e61a8d0b1413' );
+ck( 'an Administrator reads the saved hours in the third person', array( false !== strpos( $admin_set, '<h3 class="wpcpm-hourscard__title">Their hours for calls</h3>' ), false !== strpos( $admin_set, '30-minute calls on Monday from 09:00 to 12:00, UTC.' ), preg_match( '/\\b(you|your)\\b/i', $card_of( $admin_set ) ) ), array( true, true, 0 ) );
+$GLOBALS['uid'] = 7;
+
+// The sentence is built from the saved hours: the length, the days, the times, the zone.
+$say = static function ( array $weekly, array $more = array() ) use ( $schedule ) {
+	$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array_merge( $schedule, array( 'weekly' => $weekly ), $more );
+	return WPCPM_Mentor_Availability::sentence( 7 );
+};
+$nine = array( array( 'start' => '09:00', 'end' => '12:00' ) );
+$two  = array( array( 'start' => '14:00', 'end' => '16:00' ) );
+ck( 'the sentence names one day', $say( array( 1 => $nine ) ), '30-minute calls on Monday from 09:00 to 12:00, UTC.' );
+ck( 'two days with the same times share one phrase', $say( array( 1 => $nine, 3 => $nine ) ), '30-minute calls on Monday and Wednesday from 09:00 to 12:00, UTC.' );
+ck( 'three days are listed with a comma and an and', $say( array( 1 => $nine, 2 => $nine, 5 => $nine ) ), '30-minute calls on Monday, Tuesday and Friday from 09:00 to 12:00, UTC.' );
+ck( 'every day of the week is every day', $say( array_fill( 1, 7, $nine ) ), '30-minute calls every day from 09:00 to 12:00, UTC.' );
+ck( 'two windows on a day are one phrase', $say( array( 1 => array_merge( $nine, $two ) ) ), '30-minute calls on Monday from 09:00 to 12:00 and 14:00 to 16:00, UTC.' );
+ck( 'days with different times are phrases of their own', $say( array( 1 => $nine, 5 => $two ) ), '30-minute calls on Monday from 09:00 to 12:00; on Friday from 14:00 to 16:00, UTC.' );
+ck( 'the length and the zone are the saved ones', $say( array( 1 => $nine ), array( 'duration' => 45, 'timezone' => 'Asia/Kolkata' ) ), '45-minute calls on Monday from 09:00 to 12:00, Asia / Kolkata.' );
+ck( 'no hours is an empty sentence', $say( array() ), '' );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+
+ck( 'availability loads its style and copy hours script', $enqueued, array( array( WPCPM_Call_Calendar::STYLE ), array( WPCPM_Call_Calendar::SCRIPT ) ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'Mentor availability: editor', $availability, 'mentor' ); }
+
+// Every exit of the student's calendar goes through the events choice.
+$GLOBALS['uid'] = 12;
+foreach ( array( 'no mentor', 'booking refused', 'no slots', 'open slots' ) as $path ) {
+	WPCPM_Mentor_Calls::$mentor = 'no mentor' === $path ? null : $mentor;
+	WPCPM_Mentor_Calls::$reason = 'booking refused' === $path ? 'Example booking reason.' : '';
+	WPCPM_Mentor_Calls::$taken  = 'open slots' !== $path;
+	$default = drawing( 'render_student', $student, false );
+	$yes = drawing( 'render_student', $student, false, '', true );
+	$no = drawing( 'render_student', $student, false, '', false );
+	ck( $path . ': events still print by default', false !== strpos( $default, 'wpcpm-sevents' ), true );
+	ck( $path . ': explicit events keep the default bytes', $yes, $default );
+	ck( $path . ': only the events list disappears when disabled', $no, str_replace( '<section class="wpcpm-sevents" id="wpcpm-sevents">Example event</section>', '', $default ) );
+}
+
+// An Administrator reading the student's page sees no events list, even with events asked for: the list is the student's own.
+$GLOBALS['uid'] = 1;
+WPCPM_Mentor_Calls::$mentor = $mentor;
+WPCPM_Mentor_Calls::$reason = '';
+WPCPM_Mentor_Calls::$taken  = false;
+ck( 'an Administrator on the student\'s page gets no events list with events on', strpos( drawing( 'render_student', $student, true, '', true ), 'wpcpm-sevents' ), false );
+$GLOBALS['uid'] = 12;
+
+// Exercise the real month and day link builder with fixed months, independent of today's slots.
+$by_day = array( '2026-12-14' => array( array() ), '2027-01-11' => array( array() ) );
+$month = new ReflectionMethod( 'WPCPM_Call_Calendar', 'render_month' );
+if ( PHP_VERSION_ID < 80100 ) { $month->setAccessible( true ); }
+foreach ( array( array( 'calls', 'wpcpm_mentor', 7 ), array( 'mentor', 'wpcpm_student_view', 12 ) ) as $view ) {
+	foreach ( array( '2026-12', '2027-01' ) as $shown ) {
+		$_GET = array( 'wpcpm_view' => $view[0], $view[1] => $view[2], 'wpcpm_month' => $shown, 'wpcpm_day' => '2026-12-14' );
+		ob_start();
+		$month->invoke( null, $by_day, $shown, new DateTimeZone( 'UTC' ) );
+		$html = (string) ob_get_clean();
+		preg_match_all( '/href="([^"]+)"/', $html, $links );
+		ck( $view[0] . ' ' . $shown . ': navigation and a day are linked', count( $links[1] ), 2 );
+		foreach ( $links[1] as $link ) {
+			parse_str( (string) parse_url( html_entity_decode( $link ), PHP_URL_QUERY ), $query );
+			ck( $view[0] . ' ' . $shown . ': paging keeps the view and person', array( $query['wpcpm_view'] ?? '', $query[ $view[1] ] ?? '', substr( $link, -12 ) ), array( $view[0], (string) $view[2], '#wpcpm-calls' ) );
+			ck( 'paging replaces the month and drops the stale day on month links', array( $query['wpcpm_month'] ?? '', $query['wpcpm_day'] ?? '' ), false !== strpos( $link, 'wpcpm_day=' ) ? array( $shown, '2026-12' === $shown ? '2026-12-14' : '2027-01-11' ) : array( '2026-12' === $shown ? '2027-01' : '2026-12', '' ) );
+		}
+	}
+}
+$_GET = array( 'wpcpm_view' => 'CALLS<script>!' );
+$current = new ReflectionMethod( 'WPCPM_Call_Calendar', 'current_url' );
+if ( PHP_VERSION_ID < 80100 ) { $current->setAccessible( true ); }
+parse_str( (string) parse_url( $current->invoke( null ), PHP_URL_QUERY ), $query );
+ck( 'the kept view is sanitized as a key', $query['wpcpm_view'] ?? '', 'callsscript' );
+$_GET = array();
+ck( 'without a view the current address stays bare', $current->invoke( null ), 'https://example.test/mentor-report-card/' );
+
+// Surface gating and shared parts branches for Mentor Calls and Availability.
+$GLOBALS['uid'] = 7;
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+WPCPM_Mentor_Calls::$taken = true;
+WPCPM_Mentor_Calls::$facts = array();
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ) );
+
+// With report-cards off (the default LIVE constant), entering report-cards still draws the old branch byte for byte.
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+ck( 'entering report-cards while it is off keeps Calls byte for byte', md5( drawing( 'render_mentor_calls', $mentor ) ), 'edc4aa4363471cf8631b77ad79df98ca' );
+ck( 'entering report-cards while it is off keeps Availability byte for byte', md5( without_zone_list( drawing( 'render_mentor_availability', $mentor ) ) ), 'e175a1fdb3f01354f32a62f779224717' );
+WPCPM_UI::leave();
+
+// Another live surface (institution) never triggers the report-cards parts branch.
+WPCPM_UI::enter( 'institution' );
+ck( 'another live surface still draws Calls on the old branch', md5( drawing( 'render_mentor_calls', $mentor ) ), 'edc4aa4363471cf8631b77ad79df98ca' );
+ck( 'another live surface still draws Availability on the old branch', md5( without_zone_list( drawing( 'render_mentor_availability', $mentor ) ) ), 'e175a1fdb3f01354f32a62f779224717' );
+WPCPM_UI::leave();
+
+// With report-cards live and active, both views draw on the shared parts.
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+
+// Calls view: mixed one-to-one call (different student timezone) and two group sessions (one with attendees, one empty).
+$student_two = new WP_User( 13, 'Exampleotherstudentwithalongname', 'other.example@example.test' );
+$GLOBALS['users'][13] = $student_two;
+WPCPM_Mentor_Calls::$facts = array(
+	1 => array( 'zone' => 'Asia/Kolkata', 'topic' => 'Example preparation topic' ),
+	2 => array( 'is_group' => true, 'capacity' => 6, 'attendees' => array( 12, 13 ), 'topic' => 'Example group walkthrough' ),
+	3 => array( 'is_group' => true, 'capacity' => 4, 'attendees' => array(), 'topic' => '' ),
+);
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 3 ), new WP_Post( 1 ), new WP_Post( 2 ) );
+WPCPM_Mentor_Calls::$status = 'cancelled';
+WPCPM_Mentor_Calls::$message = array( 'success', 'Call canceled. The slot is open again.' );
+$parts_mixed = drawing( 'render_mentor_calls', $mentor );
+WPCPM_Mentor_Calls::$status = '';
+WPCPM_Mentor_Calls::$message = array();
+
+ck( 'parts Calls keeps the section anchor and adds the parts agenda class', array( false !== strpos( $parts_mixed, 'id="wpcpm-calls"' ), false !== strpos( $parts_mixed, 'wpcpm-agenda--parts' ) ), array( true, true ) );
+ck( 'parts Calls draws the outcome through the shared message markup', array( false !== strpos( $parts_mixed, 'wpcpm-dashboard__message--success' ), false !== strpos( $parts_mixed, 'data-wpcpm-card-message' ), false !== strpos( $parts_mixed, 'Call canceled. The slot is open again.' ) ), array( true, true, true ) );
+ck( 'parts Calls breaks long names in titles and keeps dates whole in facts lines', array( false !== strpos( $parts_mixed, '<wbr>' ), false !== strpos( $parts_mixed, 'wpcpm-ui-item__facts' ), false !== strpos( $parts_mixed, 'wpcpm-ui-whole' ), false !== strpos( $parts_mixed, 'For them:' ) ), array( true, true, true, true ) );
+ck( 'parts Calls uses the shared note and quiet-danger button for one-to-one cancel', array( false !== strpos( $parts_mixed, '<p class="wpcpm-ui-note">Example preparation topic</p>' ), false !== strpos( $parts_mixed, 'wpcpm-btn wpcpm-btn--quiet wpcpm-btn--danger' ), false !== strpos( $parts_mixed, 'Cancel this call? The slot goes back on the calendar.' ) ), array( true, true, true ) );
+ck( 'parts Calls draws session note and edit forms as inner folds with shared fields and actions', array( substr_count( $parts_mixed, 'wpcpm-ui-fold wpcpm-ui-fold--inner' ), false !== strpos( $parts_mixed, 'Add a note for everybody on this session' ), false !== strpos( $parts_mixed, 'Change this session' ), false !== strpos( $parts_mixed, 'wpcpm-ui-consequence' ), false !== strpos( $parts_mixed, 'Save the changes' ), false !== strpos( $parts_mixed, 'Cancel the session' ) ), array( 3, true, true, true, true, true ) );
+ck( 'parts Calls uses WPCPM_UI::nonce without duplicate _wpnonce id across forms', array( substr_count( $parts_mixed, 'id="_wpnonce"' ), false !== strpos( $parts_mixed, 'value="nonce_' ), false !== strpos( $parts_mixed, 'name="_wp_http_referer"' ) ), array( 0, true, true ) );
+ck( 'parts Calls draws the planner as a shared card fold with shared fields and primary submit', array( false !== strpos( $parts_mixed, '<details class="wpcpm-ui-fold wpcpm-sessions__new">' ), false !== strpos( $parts_mixed, '<h3 class="wpcpm-ui-fold__title">Plan a group session</h3>' ), false !== strpos( $parts_mixed, 'wpcpm-ui-field__control' ), false !== strpos( $parts_mixed, 'data-wpcpm-needs="repeat"' ), false !== strpos( $parts_mixed, '>Create the sessions</button>' ) ), array( true, true, true, true, true ) );
+ck( 'parts Calls forms keep the hidden action, id and nonce action on cancel, note, edit and planner', form_contracts( $parts_mixed ), array(
+	array( 'action' => WPCPM_Mentor_Calls::ACTION_CANCEL, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Calls::ACTION_CANCEL . '_1', 'call' => '1' ),
+	array( 'action' => WPCPM_Group_Sessions::ACTION_NOTE, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_NOTE . '_2', 'session' => '2' ),
+	array( 'action' => WPCPM_Group_Sessions::ACTION_EDIT, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_EDIT . '_2', 'session' => '2' ),
+	array( 'action' => WPCPM_Mentor_Calls::ACTION_CANCEL, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Calls::ACTION_CANCEL . '_2', 'call' => '2' ),
+	array( 'action' => WPCPM_Group_Sessions::ACTION_EDIT, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_EDIT . '_3', 'session' => '3' ),
+	array( 'action' => WPCPM_Mentor_Calls::ACTION_CANCEL, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Calls::ACTION_CANCEL . '_3', 'call' => '3' ),
+	array( 'action' => WPCPM_Group_Sessions::ACTION_CREATE, '_wpnonce' => 'nonce_' . WPCPM_Group_Sessions::ACTION_CREATE, 'mentor' => '7' ),
+) );
+WPCPM_Mentor_Calls::$can_cancel = false;
+WPCPM_Mentor_Calls::$facts      = array();
+WPCPM_Mentor_Calls::$calls      = array( new WP_Post( 1 ) );
+$parts_no_cancel                = drawing( 'render_mentor_calls', $mentor );
+WPCPM_Mentor_Calls::$can_cancel = true;
+ck( 'parts Calls hides one-to-one cancel when user_can_cancel refuses', false === strpos( $parts_no_cancel, WPCPM_Mentor_Calls::ACTION_CANCEL ), true );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor calls: parts, mixed calls and group sessions', $parts_mixed, 'mentor/calls' );
+}
+
+// Long fixture with 4 calls for layout harness.
+WPCPM_Mentor_Calls::$facts = array();
+WPCPM_Mentor_Calls::$calls = array( new WP_Post( 1 ), new WP_Post( 2 ), new WP_Post( 3 ), new WP_Post( 4 ) );
+$parts_four = drawing( 'render_mentor_calls', $mentor );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor calls: parts, four calls and planner', $parts_four, 'mentor/calls' );
+}
+
+// Empty diary states on parts use WPCPM_UI::list_empty().
+WPCPM_Mentor_Calls::$calls = array();
+$parts_empty_pub = drawing( 'render_mentor_calls', $mentor );
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
+$parts_empty_unpub = drawing( 'render_mentor_calls', $mentor );
+ck( 'parts Calls empty states use the shared empty line with the existing sentences', array( false !== strpos( $parts_empty_pub, '<p class="wpcpm-ui-list__empty">Nothing booked yet. Students pick from the hours you set under Availability.</p>' ), false !== strpos( $parts_empty_unpub, '<p class="wpcpm-ui-list__empty">Nothing booked yet. Set your availability and your students can start picking times.</p>' ) ), array( true, true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor calls: parts, empty with published hours', $parts_empty_pub, 'mentor/calls' );
+}
+
+$parts_styles = file_get_contents( dirname( __DIR__ ) . '/assets/css/calendar.css' );
+
+// Gate B, 17 Dec retake (Codex, rvgb1 finding 2): on the parts a slot is the shared button, which never wraps its words,
+// so each track takes the longest English slot, "10:00 am to 10:30 am" (13em at the list's 14px), and the button
+// fills its cell with no white-space of its own (the slots were 60px on two lines in tracks of 10em).
+$slot_rule = function ( $selector ) use ( $parts_styles ) {
+	$at = strpos( (string) $parts_styles, $selector . ' {' );
+	return false === $at ? '' : substr( (string) $parts_styles, $at, strpos( (string) $parts_styles, '}', $at ) - $at );
+};
+ck( 'on the parts a slot track takes the longest English slot and the slot button keeps its words on one line', array(
+	false !== strpos( $slot_rule( '.wpcpm-slots__list:has( > .wpcpm-slots__item > .wpcpm-btn )' ), 'grid-template-columns: repeat( auto-fill, minmax( min( 100%, 13em ), 1fr ) );' ),
+	false !== strpos( $slot_rule( '.wpcpm-slots__list > .wpcpm-slots__item > .wpcpm-btn' ), 'width: 100%;' ),
+	false !== strpos( $slot_rule( '.wpcpm-slots__list > .wpcpm-slots__item > .wpcpm-btn' ), 'white-space' ),
+), array( true, true, false ) );
+
+// Gate B, 18 Dec (fix round 3): on the student's My mentor the slots are the booking form's action row, 16px under its
+// topic box (parts design 2.5); the group sessions under them start with their heading 24px under the slots (design
+// 2.11); a session row's Join or Leave stands 8px under its line or note and 8px over the row's hairline (the phone
+// row's room, Task 18d); a series' summary stands 16px under the list before it, and its own list 16px under Join all.
+ck( 'on My mentor the slots stand 16px under the topic box, the group sessions\' heading 24px under the slots, a row\'s Join 8px over its hairline, a series 16px apart', array(
+	$slot_rule( '.wpcpm-slots__form > .wpcpm-ui-field + .wpcpm-slots__list' ),
+	$slot_rule( '.wpcpm-frame .wpcpm-calls--parts > .wpcpm-sessions--student' ),
+	$slot_rule( '.wpcpm-sessions--student .wpcpm-ui-list__more > .wpcpm-ui-actions' ),
+	$slot_rule( '.wpcpm-sessions--student > .wpcpm-ui-list + .wpcpm-ui-intro,' . "\n" . '.wpcpm-sessions--student > .wpcpm-ui-actions + .wpcpm-ui-list' ),
+), array(
+	".wpcpm-slots__form > .wpcpm-ui-field + .wpcpm-slots__list {\n\tmargin-top: 16px;\n",
+	".wpcpm-frame .wpcpm-calls--parts > .wpcpm-sessions--student {\n\tmargin-top: 24px;\n",
+	".wpcpm-sessions--student .wpcpm-ui-list__more > .wpcpm-ui-actions {\n\tmargin: 0;\n\tpadding-bottom: 8px;\n",
+	".wpcpm-sessions--student > .wpcpm-ui-list + .wpcpm-ui-intro,\n.wpcpm-sessions--student > .wpcpm-ui-actions + .wpcpm-ui-list {\n\tmargin-top: 16px;\n",
+) );
+
+// Gate B, 18 Dec (fix round 3): in the agenda a call's own lines (its title, its facts, its note) are the text's own
+// paragraphs and keep no margin; the paragraphs inside a session's folds are the parts' (a field's hint 6px under its
+// box, a button's consequence, an intro) and keep theirs: the frame's rule reaches the text's own paragraphs only.
+// The planner's action row stands 16px under its last field, the parts' action row (design 2.5), not the 14 between fields.
+ck( 'the planner\'s Create the sessions stands 16px under its last field', $slot_rule( '.wpcpm-sessions--parts .wpcpm-sessions__form > .wpcpm-ui-actions' ), ".wpcpm-sessions--parts .wpcpm-sessions__form > .wpcpm-ui-actions {\n\tmargin-top: 16px;\n" );
+$frame_styles = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/dashboard-frame.css' );
+ck( 'in the agenda only the text\'s own paragraphs lose their margin, so a field\'s hint in a session\'s fold stands 6px under its box', array(
+	false !== strpos( $frame_styles, ".wpcpm-frame .wpcpm-agenda__text > p {\n\tmargin: 0;\n}" ),
+	false !== strpos( $frame_styles, ".wpcpm-frame .wpcpm-agenda__text p {" ),
+), array( true, false ) );
+
+// Gate B, 17 Dec (fix round 2): a session's two folds in the agenda ("Add a note for everybody on this session",
+// "Change this session") are a run of inner folds, which shares its hairlines with no gap (parts design 2.3): the
+// agenda's 16px stands above the run's first fold only (the agenda's own rule outweighed the run's 0, 16px apart).
+ck( 'in the agenda a run of inner folds keeps the parts\' 0 between them and the agenda\'s 16px only above the first', array(
+	false !== strpos( $slot_rule( '.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold' ), 'margin-top: 16px;' ),
+	false !== strpos( $slot_rule( '.wpcpm-frame .wpcpm-agenda--parts .wpcpm-agenda__text .wpcpm-ui-fold--inner + .wpcpm-ui-fold--inner' ), 'margin-top: 0;' ),
+), array( true, true ) );
+ck( 'parts calendar styles scope the editor windows and planner fields', array( false !== strpos( $parts_styles, '.wpcpm-availability--parts .wpcpm-availability__windows-parts' ), false !== strpos( $parts_styles, '.wpcpm-sessions--parts .wpcpm-ui-field' ) ), array( true, true ) );
+
+// Availability view on the shared parts.
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule;
+WPCPM_Flash::$status['availability'] = 'saved';
+$parts_avail = drawing( 'render_mentor_availability', $mentor );
+ck( 'parts Availability draws the hours card with shared heading and muted intro', array( false !== strpos( $parts_avail, 'wpcpm-hourscard--parts' ), false !== strpos( $parts_avail, '<h3 class="wpcpm-ui-h">Your hours for calls</h3>' ), false !== strpos( $parts_avail, '30-minute calls on Monday from 09:00 to 12:00, UTC.' ) ), array( true, true, true ) );
+ck( 'parts Availability draws the saved notice outside the fold through shared message markup', array( false !== strpos( $parts_avail, 'wpcpm-dashboard__message--success' ), false !== strpos( $parts_avail, 'data-wpcpm-card-message' ), strpos( $parts_avail, 'Availability saved.' ) < strpos( $parts_avail, '<details class="wpcpm-ui-fold' ) ), array( true, true, true ) );
+ck( 'parts Availability draws the editor as a shared card fold with keyvalue week table, copy control and shared fields', array( false !== strpos( $parts_avail, 'id="wpcpm-availability"' ), false !== strpos( $parts_avail, '<details class="wpcpm-ui-fold wpcpm-availability__disclosure">' ), false !== strpos( $parts_avail, '<h3 class="wpcpm-ui-fold__title">Your availability for calls</h3>' ), false !== strpos( $parts_avail, 'wpcpm-ui-table wpcpm-ui-table--keyvalue' ), false !== strpos( $parts_avail, 'id="wpcpm-av-1-0-start"' ), false !== strpos( $parts_avail, 'data-wpcpm-copy-go' ), false !== strpos( $parts_avail, 'id="wpcpm-av-timezone"' ), false !== strpos( $parts_avail, 'id="wpcpm-av-meeting"' ), false !== strpos( $parts_avail, 'wpcpm-btn">Save availability</button>' ), substr_count( $parts_avail, 'id="_wpnonce"' ) ), array( true, true, true, true, true, true, true, true, true, 0 ) );
+// Gate B: on the parts the copy row draws each select as a shared field ("Copy hours from" and "To" above its box),
+// keeps empty names so neither posts, pairs the second field with the secondary Copy button and keeps the status line under.
+ck( 'parts Availability copy row draws both selects as shared fields with Copy hours from and To above them, paired with Copy and status under', array(
+	false !== strpos( $parts_avail, '<div class="wpcpm-availability__copy wpcpm-availability__copy--parts" data-wpcpm-copy data-wpcpm-windows="2"' ),
+	false !== strpos( $parts_avail, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-av-copy-from">Copy hours from</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-av-copy-from" name="" data-wpcpm-copy-from><option value="1">Monday</option>' ),
+	false !== strpos( $parts_avail, '<div class="wpcpm-availability__copy-end"><div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-av-copy-to">To</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select" id="wpcpm-av-copy-to" name="" data-wpcpm-copy-to><option value="all">every day</option><option value="weekdays">weekdays</option><option value="weekend">the weekend</option></select></div><button type="button" class="wpcpm-btn wpcpm-btn--secondary" data-wpcpm-copy-go>Copy</button></div>' ),
+	false !== strpos( $parts_avail, '<p class="wpcpm-availability__copy-status" role="status" data-wpcpm-copy-status></p></div>' ),
+	false === strpos( $parts_avail, 'wpcpm-availability__copy-label' ),
+	false === strpos( $parts_avail, 'wpcpm-availability__copy-select' ),
+), array( true, true, true, true, true, true ) );
+ck( 'parts copy row CSS aligns bottoms, separates the two fields by 14px and puts Copy 12px beside the second box', array(
+	$slot_rule( '.wpcpm-availability--parts .wpcpm-availability__copy--parts' ),
+	$slot_rule( '.wpcpm-availability--parts .wpcpm-availability__copy--parts[hidden]' ),
+	$slot_rule( '.wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field' ),
+	$slot_rule( '.wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field__control--select' ),
+	$slot_rule( '.wpcpm-availability--parts .wpcpm-availability__copy-end' ),
+), array(
+	".wpcpm-availability--parts .wpcpm-availability__copy--parts {\n\talign-items: flex-end;\n\tdisplay: flex;\n\tflex-wrap: wrap;\n\tgap: 14px;\n\tmargin-top: 16px;\n",
+	".wpcpm-availability--parts .wpcpm-availability__copy--parts[hidden] {\n\tdisplay: none;\n",
+	".wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field {\n\tmargin-top: 0;\n\tmax-width: 100%;\n\tmin-width: 0;\n",
+	".wpcpm-availability--parts .wpcpm-availability__copy--parts .wpcpm-ui-field__control--select {\n\tmax-width: min( 100%, 320px );\n\tmin-width: min( 200px, 100% );\n",
+	".wpcpm-availability--parts .wpcpm-availability__copy-end {\n\talign-items: flex-end;\n\tdisplay: flex;\n\tflex-wrap: wrap;\n\tgap: 12px;\n\tmax-width: 100%;\n\tmin-width: 0;\n",
+) );
+ck( 'parts Availability form keeps the hidden action, mentor id and nonce action', form_contracts( $parts_avail ), array(
+	array( 'action' => WPCPM_Mentor_Availability::ACTION_SAVE, '_wpnonce' => 'nonce_' . WPCPM_Mentor_Availability::ACTION_SAVE . '_7', 'mentor' => '7' ),
+) );
+ck( 'parts Availability form posts the exact field names of the old branch', form_field_names( $parts_avail ), form_field_names( $availability ) );
+ck( 'parts Availability reads Weekly hours once in its legend with no screen-reader caption', array( substr_count( $parts_avail, 'Weekly hours' ), false !== strpos( $parts_avail, '<legend class="wpcpm-ui-h">Weekly hours</legend>' ), false === strpos( $parts_avail, '<caption' ) ), array( 1, true, true ) );
+ck( 'parts Availability keeps the old meeting-link placeholder', array( false !== strpos( $parts_avail, 'placeholder="https://meet.example.com/your-room"' ), false === strpos( $parts_avail, 'meet.example.org/example-room' ) ), array( true, true ) );
+ck( 'parts Availability keeps the mentor\'s own words when viewing their own schedule', array( false !== strpos( $parts_avail, '<h3 class="wpcpm-ui-fold__title">Your availability for calls</h3>' ), false !== strpos( $parts_avail, 'for="wpcpm-av-timezone">Your timezone</label>' ), false !== strpos( $parts_avail, 'Two ranges per day let you split a morning from an afternoon.' ), false !== strpos( $parts_avail, 'Your video room. It goes in the booking confirmation and the calendar invitation, so neither of you has to arrange it afterward.' ) ), array( true, true, true, true ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor availability: parts, hours card and editor', $parts_avail, 'mentor/availability' );
+}
+
+// Administrator reading Availability on the parts: third person throughout the hours card and editor.
+$GLOBALS['uid'] = 1;
+$GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = array();
+$parts_admin_avail = drawing( 'render_mentor_availability', $mentor );
+$parts_card_only   = substr( $parts_admin_avail, 0, strpos( $parts_admin_avail, 'id="wpcpm-availability"' ) );
+$admin_no_ph       = preg_replace( '/\bplaceholder="[^"]*"/', '', $parts_admin_avail );
+ck( 'parts Availability for an Administrator uses third person in the hours card', array( false !== strpos( $parts_admin_avail, '<h3 class="wpcpm-ui-h">Their hours for calls</h3>' ), false !== strpos( $parts_admin_avail, 'The mentor&#039;s hours are not published yet, so students cannot book a call.' ), preg_match( '/\b(you|your)\b/i', $parts_card_only ) ), array( true, true, 0 ) );
+ck( 'parts Availability for an Administrator uses third person in the editor fold, timezone label and hints', array( false !== strpos( $parts_admin_avail, '<h3 class="wpcpm-ui-fold__title">Their availability for calls</h3>' ), false !== strpos( $parts_admin_avail, 'for="wpcpm-av-timezone">Their timezone</label>' ), false !== strpos( $parts_admin_avail, 'Leave a day blank to take no calls that day. Two ranges per day split a morning from an afternoon.' ), false !== strpos( $parts_admin_avail, 'Their video room. It goes in the booking confirmation and the calendar invitation, so neither person has to arrange it afterward.' ), preg_match( '/\b(you|your)\b/i', $admin_no_ph ) ), array( true, true, true, true, 0 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor availability: parts, Administrator view unset', $parts_admin_avail, 'mentor/availability' );
+}
+
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$GLOBALS['uid'] = 7;
+
+// The student's calendar keeps its old bytes on every early exit.
+$GLOBALS['uid'] = 12;
+WPCPM_Mentor_Calls::$facts = array();
+WPCPM_Mentor_Calls::$calls = array();
+foreach ( array( 'no mentor', 'booking refused', 'no slots', 'open slots' ) as $path ) {
+	WPCPM_Mentor_Calls::$mentor = 'no mentor' === $path ? null : $mentor;
+	WPCPM_Mentor_Calls::$reason = 'booking refused' === $path ? 'Example booking reason.' : '';
+	WPCPM_Mentor_Calls::$taken = 'open slots' !== $path;
+	if ( 'open slots' === $path ) { $GLOBALS['umeta'][7][ WPCPM_Mentor_Availability::META ] = $schedule; }
+	// No slots makes a deterministic byte pin, independent of the current date.
+	$old = drawing( 'render_student', $student, false, '', false );
+	if ( 'open slots' !== $path ) { ck( $path . ': student legacy md5', md5( without_zone_list( $old ) ), array( 'no mentor' => '059253af2181f75e21dd4417fbbeadba', 'booking refused' => 'f4b617b6b72ea5d4a3ef308856555460', 'no slots' => 'a7bf1d0757ad3367d0b9ea5152b8c1c9' )[ $path ] ); }
+	WPCPM_UI::enter( 'report-cards' );
+	ck( $path . ': disabled student surface keeps the bytes', drawing( 'render_student', $student, false, '', false ), $old );
+	WPCPM_UI::leave();
+	WPCPM_UI::enter( 'institution' );
+	ck( $path . ': another live surface keeps student bytes', drawing( 'render_student', $student, false, '', false ), $old );
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( array( 'report-cards' ) );
+	WPCPM_UI::enter( 'report-cards' );
+	$new = drawing( 'render_student', $student, false, '', false );
+	ck( $path . ': student call card uses the shared heading', strpos( $new, '<h3 class="wpcpm-ui-h">My mentor call</h3>' ) !== false, true );
+	ck( $path . ': student empty diary uses shared empty line', strpos( $new, '<p class="wpcpm-ui-list__empty">Nothing booked yet.</p>' ) !== false, true );
+	ck( $path . ': student forms keep their contracts', form_contracts( $new ), array_map( static function ( $row ) { $row['_wpnonce'] = 'nonce_' . $row['_wpnonce']; return $row; }, form_contracts( $old ) ) );
+	ck( $path . ': student forms keep posted field names', form_field_names( $new ), form_field_names( $old ) );
+	ck( $path . ': student nonce ids are unique', substr_count( $new, 'id="_wpnonce"' ), 0 );
+	if ( 'open slots' === $path ) {
+		ck( 'student booking uses shared field and slot buttons', array( strpos( $new, 'wpcpm-ui-field__control--textarea' ) !== false, strpos( $new, 'wpcpm-btn' ) !== false ), array( true, true ) );
+		ck( 'student timezone form on the parts uses a long shared select, quiet action and secondary device button', array(
+			false !== strpos( $new, '<form class="wpcpm-calls__zone wpcpm-calls__zone--parts"' ),
+			false !== strpos( $new, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-call-zone">Show times in</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select wpcpm-ui-field__control--long" id="wpcpm-call-zone" name="timezone" data-wpcpm-zone="UTC" data-wpcpm-zone-label="UTC">' ),
+			false !== strpos( $new, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Use this timezone</button></div>' ),
+			false !== strpos( $new, '<div class="wpcpm-calls__zone-hint" data-wpcpm-zone-hint hidden><p class="wpcpm-ui-intro wpcpm-ui-intro--muted"><span data-wpcpm-zone-text' ),
+			false !== strpos( $new, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary" name="timezone" data-wpcpm-zone-save' ),
+		), array( true, true, true, true, true ) );
+	}
+	if ( 'open slots' === $path ) {
+		$first_slot = WPCPM_Mentor_Availability::slots( $mentor->ID )[0];
+		$slot_label = '';
+		if ( preg_match( '/<button\b[^>]*name="start"[^>]*value="' . (int) $first_slot['start'] . '"[^>]*>(.*?)<\/button>/s', $new, $slot_match ) ) {
+			$slot_label = html_entity_decode( strip_tags( $slot_match[1] ) );
+		}
+		ck( 'student slot button reads the start, a space and "to" with the end', array( $first_slot['end'] !== $first_slot['start'], $slot_label ), array( true, wp_date( 'H:i', $first_slot['start'], wp_timezone() ) . ' to ' . wp_date( 'H:i', $first_slot['end'], wp_timezone() ) ) );
+	}
+	if ( function_exists( 'wpcpm_layout_keep' ) ) { wpcpm_layout_keep( 'My mentor: parts calendar ' . $path, $new, 'student/mentor' ); }
+	WPCPM_UI::leave();
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+}
+
+// A booked diary and an Administrator's booking keep the same form contract.
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+WPCPM_Mentor_Calls::$student_calls = array( new WP_Post( 1 ), new WP_Post( 2 ), new WP_Post( 3 ), new WP_Post( 4 ) );
+WPCPM_Mentor_Calls::$mentor = $mentor;
+WPCPM_Mentor_Calls::$reason = '';
+WPCPM_Mentor_Calls::$taken = false;
+$booked_parts = drawing( 'render_student', $student, false, '', false );
+ck( 'student booked diary uses four shared rows and whole dates', array( substr_count( $booked_parts, 'class="wpcpm-ui-list__row' ), strpos( $booked_parts, 'wpcpm-ui-whole' ) !== false, strpos( $booked_parts, '<wbr>' ) !== false ), array( 4, true, true ) );
+ck( 'student booked diary uses quiet cancellation buttons', substr_count( $booked_parts, 'wpcpm-btn--quiet wpcpm-btn--danger' ), 4 );
+WPCPM_Mentor_Calls::$can_cancel = false;
+ck( 'student diary honors cancel permission', strpos( drawing( 'render_student', $student, false, '', false ), 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_CANCEL . '"' ), false );
+WPCPM_Mentor_Calls::$can_cancel = true;
+$GLOBALS['uid'] = 1;
+$admin_booking = drawing( 'render_student', $student, true, '', false );
+ck( 'Administrator booking retains student field and omits own timezone form', array( strpos( $admin_booking, 'name="student" value="12"' ) !== false, strpos( $admin_booking, 'Booking on behalf of' ) !== false, strpos( $admin_booking, 'name="action" value="' . WPCPM_Mentor_Calls::ACTION_ZONE . '"' ) === false ), array( true, true, true ) );
+// The booked rows keep a machine-readable time, with the old branch's value, inside the whole-date span.
+$GLOBALS['uid'] = 12;
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$booked_old = drawing( 'render_student', $student, false, '', false );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$booked_new = drawing( 'render_student', $student, false, '', false );
+preg_match_all( '/<time\b[^>]*datetime="([^"]*)"/', $booked_old, $times_old );
+preg_match_all( '/<span class="wpcpm-ui-whole"><time datetime="([^"]*)">/', $booked_new, $times_new );
+ck( 'student booked rows keep the old time values inside the whole-date span', array( count( $times_new[1] ), $times_new[1] === $times_old[1] ), array( 4, true ) );
+
+// Sponsor events follow the reader on both branches: the student's own page lists them, a manager's page does not.
+$events_draw = static function ( $viewer, $manage ) use ( $student ) {
+	$GLOBALS['uid'] = $viewer;
+	return drawing( 'render_student', $student, $manage, '', true );
+};
+$events_parts_own     = $events_draw( 12, false );
+$events_parts_manager = $events_draw( 1, true );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+$events_old_own     = $events_draw( 12, false );
+$events_old_manager = $events_draw( 1, true );
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+ck( 'sponsor events print on the student\'s own page on both branches', array( false !== strpos( $events_parts_own, 'id="wpcpm-sevents"' ), false !== strpos( $events_old_own, 'id="wpcpm-sevents"' ) ), array( true, true ) );
+ck( 'sponsor events stay off a manager\'s page on both branches', array( false === strpos( $events_parts_manager, 'id="wpcpm-sevents"' ), false === strpos( $events_old_manager, 'id="wpcpm-sevents"' ) ), array( true, true ) );
+$GLOBALS['uid'] = 1;
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'My mentor: parts four booked calls and booking', $booked_parts, 'student/mentor' );
+	wpcpm_layout_keep( 'My mentor: parts Administrator booking', $admin_booking, 'student/mentor' );
+}
+WPCPM_UI::leave();
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+
+echo $fail ? "$fail of $total checks failed\n" : "all passed ($total checks)\n";
+exit( $fail ? 1 : 0 );

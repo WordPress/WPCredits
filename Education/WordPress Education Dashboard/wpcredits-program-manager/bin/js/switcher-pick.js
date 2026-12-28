@@ -538,6 +538,8 @@ function page( name, more ) {
 		press: () => ! form.fire( 'submit' ).defaultPrevented,
 		show: () => form.querySelector( '[data-wpcpm-noscript]' ),
 		listed: () => ( list.hidden ? [] : rows().map( ( row ) => row.textContent ) ),
+		// Every named control the GET form carries, in document order, as `name=value`.
+		query: () => form.descendants().filter( ( node ) => ( 'INPUT' === node.tagName || 'SELECT' === node.tagName ) && node.getAttribute( 'name' ) ).map( ( node ) => node.getAttribute( 'name' ) + '=' + ( 'SELECT' === node.tagName ? node.value : ( node.getAttribute( 'value' ) || node.value || '' ) ) ),
 		click() {
 			document.activeElement = input;
 			input.fire( 'mousedown' );
@@ -572,10 +574,15 @@ function page( name, more ) {
 	};
 }
 
-const SCHOOL = 'Exampleinstituteforappliedwebengineerings';
-const SECOND = 'Exampleinstituteforappliedwebengineerings Second Campus';
-const REC = 'recEXA00000000001';
-const REC2 = 'recEXA00000000002';
+const inspected = new Document();
+read( inspected, markup.marked || '' );
+const markedOptions = ( inspected.body.querySelector( 'select' ) ? inspected.body.querySelector( 'select' ).options : [] ).filter( ( option ) => ! option.hasAttribute( 'data-wpcpm-blank' ) );
+const markedInput = inspected.body.querySelector( '[role="combobox"]' );
+const SCHOOL = markedOptions[ 0 ] ? markedOptions[ 0 ].text : 'Exampleinstituteforappliedwebengineerings';
+const SECOND = markedOptions[ 1 ] ? markedOptions[ 1 ].text : 'Exampleinstituteforappliedwebengineerings Second Campus';
+const REC = markedOptions[ 0 ] ? markedOptions[ 0 ].value : 'recEXA00000000001';
+const REC2 = markedOptions[ 1 ] ? markedOptions[ 1 ].value : 'recEXA00000000002';
+const FIND = markedInput && markedInput.getAttribute( 'placeholder' ) ? markedInput.getAttribute( 'placeholder' ) : 'Find an institution';
 
 /* ---- the markup ---- */
 
@@ -631,7 +638,7 @@ scenario( 'a pick of the school already shown submits nothing', [], () => {
 
 	p.click();
 	p.choose( SCHOOL );
-	p.type( 'applied' );
+	p.type( SCHOOL.slice( 0, 7 ).toLowerCase() );
 	p.key( 'Enter' );
 
 	return p.sent;
@@ -651,7 +658,7 @@ scenario( 'a page brought back from the back-forward cache submits again on a ne
 
 /* ---- the choice state ---- */
 
-scenario( 'the choice: the field is empty, its placeholder the server\'s, and the empty option is never listed', { field: '', placeholder: 'Find an institution', listed: [ SCHOOL, SECOND ], value: '' }, () => {
+scenario( 'the choice: the field is empty, its placeholder the server\'s, and the empty option is never listed', { field: '', placeholder: FIND, listed: [ SCHOOL, SECOND ], value: '' }, () => {
 	const p = page( 'choice' );
 	const field = p.input.value;
 
@@ -677,6 +684,16 @@ scenario( 'a pick on the choice opens that school: the first school too', [ REC 
 	p.choose( SCHOOL );
 
 	return p.sent;
+} );
+
+scenario( 'a pick keeps every hidden field the form carries, so the chosen page opens on the same view', true, () => {
+	const p = page( 'choice' );
+	const kept = p.query().filter( ( pair ) => 0 !== pair.indexOf( p.select.getAttribute( 'name' ) + '=' ) );
+
+	p.click();
+	p.choose( SECOND );
+
+	return 1 === p.sent.length && kept.length > 0 && JSON.stringify( p.query() ) === JSON.stringify( kept.concat( [ p.select.getAttribute( 'name' ) + '=' + REC2 ] ) );
 } );
 
 /* ---- an unmarked form, today's switcher ---- */

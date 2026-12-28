@@ -45,7 +45,9 @@ $GLOBALS['cron']            = array();
 $GLOBALS['cron_recurrence'] = array();
 $GLOBALS['filters']         = array();
 
-function __( $s, $d = null ) { return $s; }
+// Counted, because core loads a text domain at the first translation, and one before `init` is a notice.
+function __( $s, $d = null ) { $GLOBALS['translated'][] = $s; return $s; }
+function did_action( $hook ) { return empty( $GLOBALS['did'][ $hook ] ) ? 0 : 1; }
 function apply_filters( $t, $v ) { return $v; }
 function get_option( $k, $d = false ) { return array_key_exists( $k, $GLOBALS['opts'] ) ? $GLOBALS['opts'][ $k ] : $d; }
 
@@ -212,6 +214,17 @@ ck( 'unschedule() drops both mentors events', array( isset( $GLOBALS['cron'][ WP
 
 $GLOBALS['cron']            = array();
 $GLOBALS['cron_recurrence'] = array();
+
+echo "\n=== The interval's name waits for init ===\n";
+
+// `WPCPM_Tutor::init()` schedules on `plugins_loaded`, and `wp_schedule_event()` reads every interval.
+$GLOBALS['translated'] = array();
+$GLOBALS['did']        = array();
+$early                 = WPCPM_Students_Sync::cron_interval( array() )[ WPCPM_Students_Sync::EVERY_THREE_HOURS ];
+ck( 'before init the interval is there and named, and nothing is translated', array( $early, $GLOBALS['translated'] ), array( array( 'interval' => 3 * HOUR_IN_SECONDS, 'display' => 'Every three hours' ), array() ) );
+$GLOBALS['did']['init'] = true;
+$late                   = WPCPM_Students_Sync::cron_interval( array() )[ WPCPM_Students_Sync::EVERY_THREE_HOURS ];
+ck( 'from init on its name is translated', array( $late, $GLOBALS['translated'] ), array( $early, array( 'Every three hours' ) ) );
 
 echo "\n=== The mentors sync's sponsorship row ===\n";
 

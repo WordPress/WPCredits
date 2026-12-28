@@ -109,6 +109,77 @@ final class WPCPM_Student_Checklist {
 	}
 
 	/**
+	 * Whether the student has started their report form: the report was saved, or edited.
+	 *
+	 * @param int $student_id The student.
+	 * @return bool
+	 */
+	public static function report_started( int $student_id ): bool {
+		return (int) get_user_meta( $student_id, WPCPM_Student_Activity::META_REPORT, true ) > 0
+			|| (int) get_user_meta( $student_id, WPCPM_Student_Activity::META_EDITED, true ) > 0;
+	}
+
+	/**
+	 * The sentence the card prints over the list, unescaped.
+	 *
+	 * @param WP_User $student The student.
+	 * @return string
+	 */
+	public static function summary( WP_User $student ): string {
+		return self::summary_of( self::items( $student ) );
+	}
+
+	/**
+	 * The sentence for a list of items already read.
+	 *
+	 * @param array $items What `items()` returned.
+	 * @return string
+	 */
+	private static function summary_of( array $items ): string {
+		$open = count(
+			array_filter(
+				$items,
+				static function ( $item ) {
+					return ! $item['done'];
+				}
+			)
+		);
+
+		if ( 0 === $open ) {
+			return __( 'All done. You have everything on the list.', 'wpcredits-program-manager' );
+		}
+
+		return sprintf(
+			/* translators: 1: items done, 2: items in all. */
+			__( '%1$d of %2$d done. The site ticks what it can see; you tick the rest.', 'wpcredits-program-manager' ),
+			count( $items ) - $open,
+			count( $items )
+		);
+	}
+
+	/**
+	 * How many open items the student can tick: those they tick themselves, and the team while it has a link.
+	 *
+	 * @param WP_User $student The student.
+	 * @return int
+	 */
+	public static function open_count( WP_User $student ): int {
+		$count = 0;
+
+		foreach ( self::items( $student ) as $item ) {
+			if ( ! empty( $item['done'] ) ) {
+				continue;
+			}
+
+			if ( 'student' === $item['by'] || ( 'team' === $item['key'] && '' !== (string) $item['link'] ) ) {
+				++$count;
+			}
+		}
+
+		return $count;
+	}
+
+	/**
 	 * The items, in the order the card lists them.
 	 *
 	 * @param WP_User $student The student.
@@ -122,8 +193,7 @@ final class WPCPM_Student_Checklist {
 		// The team item links the Team Matcher page while that page is published.
 		$course  = WPCPM_Program::course_url( isset( $program['program'] ) ? (string) $program['program'] : '' );
 
-		$report = (int) get_user_meta( $id, WPCPM_Student_Activity::META_REPORT, true ) > 0
-			|| (int) get_user_meta( $id, WPCPM_Student_Activity::META_EDITED, true ) > 0;
+		$report = self::report_started( $id );
 		$calls  = WPCPM_Mentor_Calls::for_student( $id, false );
 
 		return array(
@@ -187,6 +257,15 @@ final class WPCPM_Student_Checklist {
 	}
 
 	/**
+	 * Whether the card draws on the shared parts: only when the Report Cards surface is active and live.
+	 *
+	 * @return bool
+	 */
+	private static function parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
 	 * The card, or an empty string where it does not apply. Whoever may tick for this student (the
 	 * student, or somebody who manages the program) gets the buttons.
 	 *
@@ -208,6 +287,10 @@ final class WPCPM_Student_Checklist {
 			}
 		);
 
+		if ( self::parts() ) {
+			return self::render_parts( $student, $items, $open, $may );
+		}
+
 		$list = '<ul class="wpcpm-checklist__list">';
 
 		foreach ( $items as $item ) {
@@ -220,20 +303,96 @@ final class WPCPM_Student_Checklist {
 		$out .= '<h3 class="wpcpm-student__heading">' . esc_html__( 'Your first weeks', 'wpcredits-program-manager' ) . '</h3>';
 
 		if ( empty( $open ) ) {
-			$out .= '<p class="wpcpm-checklist__summary">' . esc_html__( 'All done. You have everything on the list.', 'wpcredits-program-manager' ) . '</p>';
+			$out .= '<p class="wpcpm-checklist__summary">' . esc_html( self::summary_of( $items ) ) . '</p>';
 			$out .= '<details class="wpcpm-checklist__fold"><summary>' . esc_html__( 'Show the list', 'wpcredits-program-manager' ) . '</summary>' . $list . '</details>';
 		} else {
-			$out .= '<p class="wpcpm-checklist__summary">' . esc_html(
-				sprintf(
-					/* translators: 1: items done, 2: items in all. */
-					__( '%1$d of %2$d done. The site ticks what it can see; you tick the rest.', 'wpcredits-program-manager' ),
-					count( $items ) - count( $open ),
-					count( $items )
-				)
-			) . '</p>' . $list;
+			$out .= '<p class="wpcpm-checklist__summary">' . esc_html( self::summary_of( $items ) ) . '</p>' . $list;
 		}
 
 		return $out . '</section>';
+	}
+
+	/**
+	 * The card on the shared parts: a block with the checklist anchor, its heading, its summary line,
+	 * and either the list of items or a closed inner fold holding it once every item is done.
+	 *
+	 * @param WP_User $student The student.
+	 * @param array   $items   What `items()` returned.
+	 * @param array   $open    Items not yet done.
+	 * @param bool    $may     Whether the reader may tick.
+	 * @return string
+	 */
+	private static function render_parts( WP_User $student, array $items, array $open, bool $may ): string {
+		$list = WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+
+		foreach ( $items as $item ) {
+			$list .= self::render_item_parts( $item, $student, $may );
+		}
+
+		$list .= WPCPM_UI::list_close();
+
+		$out  = '<section class="wpcpm-ui-block" id="wpcpm-checklist">';
+		$out .= WPCPM_UI::heading( __( 'Your first weeks', 'wpcredits-program-manager' ), 'h2' );
+		$out .= WPCPM_UI::intro( self::summary_of( $items ) );
+
+		if ( empty( $open ) ) {
+			$out .= WPCPM_UI::inner_open(
+				array(
+					'title' => __( 'Show the list', 'wpcredits-program-manager' ),
+				)
+			) . $list . WPCPM_UI::inner_close();
+		} else {
+			$out .= $list;
+		}
+
+		return $out . '</section>';
+	}
+
+	/**
+	 * One checklist row on the shared parts: the item's label (linked when it has an address), its Done
+	 * or To do status tag, and the quiet tick form for an open item the student ticks.
+	 *
+	 * @param array   $item    The item.
+	 * @param WP_User $student The student.
+	 * @param bool    $may     Whether the reader may tick.
+	 * @return string
+	 */
+	private static function render_item_parts( array $item, WP_User $student, bool $may ): string {
+		$done    = ! empty( $item['done'] );
+		$actions = array();
+
+		if ( ! $done && 'student' === $item['by'] && $may ) {
+			$actions[] = sprintf(
+				'<form method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">%3$s<input type="hidden" name="action" value="%4$s" /><input type="hidden" name="student" value="%5$d" /><input type="hidden" name="item" value="%6$s" />%7$s</form>',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr__( 'Saving', 'wpcredits-program-manager' ),
+				WPCPM_UI::nonce( self::ACTION_TICK . '_' . (int) $student->ID ),
+				esc_attr( self::ACTION_TICK ),
+				(int) $student->ID,
+				esc_attr( (string) $item['key'] ),
+				WPCPM_UI::button(
+					array(
+						'label'   => __( 'Mark as done', 'wpcredits-program-manager' ),
+						'kind'    => 'quiet',
+						'type'    => 'submit',
+						'context' => (string) $item['label'],
+						'side'    => 'front',
+					)
+				)
+			);
+		}
+
+		return WPCPM_UI::row(
+			array(
+				'name'    => (string) $item['label'],
+				'href'    => (string) $item['link'],
+				'tag'     => array(
+					'words' => $done ? __( 'Done', 'wpcredits-program-manager' ) : __( 'To do', 'wpcredits-program-manager' ),
+					'tone'  => $done ? 'green' : '',
+				),
+				'actions' => $actions,
+			)
+		);
 	}
 
 	/**

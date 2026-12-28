@@ -48,6 +48,25 @@ function wp_nonce_field( $action = -1 ) {
 function selected( $a, $b, $echo = true ) {
 	return (string) $a === (string) $b ? " selected='selected'" : '';
 }
+function is_admin() {
+	return false;
+}
+function esc_textarea( $text ) {
+	return esc_html( $text );
+}
+function sanitize_html_class( $class ) {
+	return preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $class );
+}
+function wp_create_nonce( $action = -1 ) {
+	return 'nonce-' . (string) $action;
+}
+function wp_referer_field( $echo = true ) {
+	$field = '<input type="hidden" name="_wp_http_referer" value="/student-report-card/" />';
+	if ( $echo ) {
+		echo $field;
+	}
+	return $field;
+}
 
 /** Stand-ins for the two classes the form reads (both held by another release, so not loaded here). */
 class WPCPM_Mentor_Calls {
@@ -63,6 +82,8 @@ class WPCPM_Mentor_Availability {
 	}
 }
 
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-form-errors.php';
+require_once dirname( __DIR__ ) . '/includes/class-wpcpm-ui.php';
 require_once dirname( __DIR__ ) . '/includes/modules/class-wpcpm-call-calendar.php';
 
 $fail = 0;
@@ -116,6 +137,77 @@ ck( 'a raw UTC offset the list does not hold is printed as the select\'s one sel
 $chose = zone_form( true, 'America/Chicago' );
 ck( 'a student who chose a zone gets no hint and no second button', array( strpos( $chose, 'data-wpcpm-zone-hint' ), strpos( $chose, 'data-wpcpm-zone-save' ) ), array( false, false ) );
 
+/**
+ * The markup without the zones nobody chose. The list is PHP's own and changes with its releases (Coyhaique came in
+ * 2025), so a pin on every byte would fail on another PHP with nothing changed in the plugin.
+ */
+function without_zone_list( $html ) {
+	return (string) preg_replace( '#<option value="[A-Za-z_]+/[^"]*">[^<]*</option>\s*#', '', (string) $html );
+}
+
+// Pin the off-the-parts output byte for byte before changing anything.
+ck( 'off the parts the zone form stays byte for byte', array( md5( without_zone_list( $fresh ) ), md5( without_zone_list( $offset ) ), md5( without_zone_list( $chose ) ) ), array( '4197ffe4ccdd61b51c43a1f6e3c2b10b', 'a619e1a8eaa13b35b6d7cb644cbee1b6', 'b305d501d14a67e1ab532cac919222c7' ) );
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+ck( 'entering report-cards while it is off keeps the zone form byte for byte', zone_form( false, 'UTC' ), $fresh );
+WPCPM_UI::leave();
+WPCPM_UI::enter( 'institution' );
+ck( 'another live surface keeps the zone form byte for byte', zone_form( false, 'UTC' ), $fresh );
+WPCPM_UI::leave();
+
+// Gate B: on the parts branch, the select is a long shared field with its label above it, Use this timezone
+// stays quiet in the action row, and the device hint uses the parts' muted intro and secondary button.
+WPCPM_UI::set_live( array( 'report-cards' ) );
+WPCPM_UI::enter( 'report-cards' );
+$parts_fresh  = zone_form( false, 'UTC' );
+$parts_offset = zone_form( false, '+05:45' );
+$parts_chose  = zone_form( true, 'America/Chicago' );
+WPCPM_UI::leave();
+WPCPM_UI::set_live( null );
+
+ck( 'on the parts the zone form carries the parts marker, shared nonce and hidden action', array(
+	false !== strpos( $parts_fresh, '<form class="wpcpm-calls__zone wpcpm-calls__zone--parts" method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-once data-wpcpm-busy="Saving…">' ),
+	0 === substr_count( $parts_fresh, 'id="_wpnonce"' ),
+	false !== strpos( $parts_fresh, '<input type="hidden" name="action" value="wpcpm_set_timezone" />' ),
+), array( true, true, true ) );
+ck( 'on the parts the timezone select is a long shared field with Show times in above it and both script hooks', array(
+	false !== strpos( $parts_fresh, '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-call-zone">Show times in</label><select class="wpcpm-ui-field__control wpcpm-ui-field__control--select wpcpm-ui-field__control--long" id="wpcpm-call-zone" name="timezone" data-wpcpm-zone="UTC" data-wpcpm-zone-label="UTC">' ),
+	1 === substr_count( $parts_fresh, '<option value="UTC" selected>UTC</option>' ),
+	1 === preg_match_all( '/<option value="[^"]*" selected>/', $parts_fresh ),
+), array( true, true, true ) );
+ck( 'on the parts Use this timezone stays the quiet button in the action row', false !== strpos( $parts_fresh, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Use this timezone</button></div>' ), true );
+ck( 'on the parts a student with no saved zone gets the hint with muted intro and secondary submit button', array(
+	false !== strpos( $parts_fresh, '<div class="wpcpm-calls__zone-hint" data-wpcpm-zone-hint hidden>' ),
+	false !== strpos( $parts_fresh, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted"><span data-wpcpm-zone-text data-wpcpm-words="Your device is set to %1$s, and the times here are in %2$s."></span></p>' ),
+	false !== strpos( $parts_fresh, '<button type="submit" class="wpcpm-btn wpcpm-btn--secondary" name="timezone" data-wpcpm-zone-save data-wpcpm-words="Show times in %s">Use my device&#039;s timezone</button></div>' ),
+	false === strpos( $parts_fresh, 'wpcpm-button--secondary' ),
+	false === strpos( $parts_fresh, 'data-wpcpm-label' ),
+	strpos( $parts_fresh, 'data-wpcpm-zone-save' ) > strpos( $parts_fresh, '</select>' ),
+	strpos( $parts_fresh, 'data-wpcpm-zone-save' ) < strpos( $parts_fresh, '</form>' ),
+), array( true, true, true, true, true, true, true ) );
+ck( 'on the parts a raw UTC offset prints first as the one selected option with both script hooks', array(
+	false !== strpos( $parts_offset, 'id="wpcpm-call-zone" name="timezone" data-wpcpm-zone="+05:45" data-wpcpm-zone-label="+05:45"><option value="+05:45" selected>+05:45</option>' ),
+	1 === preg_match_all( '/<option value="[^"]*" selected>/', $parts_offset ),
+), array( true, true ) );
+ck( 'on the parts a student who chose a zone gets no hint and no second button', array( strpos( $parts_chose, 'data-wpcpm-zone-hint' ), strpos( $parts_chose, 'data-wpcpm-zone-save' ) ), array( false, false ) );
+
+$parts_zone_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts' );
+$parts_long_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-ui-field .wpcpm-ui-field__control--long' );
+$parts_hint_rule = scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint' );
+ck( 'on the parts the zone form stacks as a block, caps the long select to its card and sets the hint 16px under the action row with 8px to its button', array(
+	$parts_zone_rule,
+	$parts_long_rule,
+	array_intersect_key( $parts_hint_rule, array_flip( array( 'align-items', 'display', 'flex-direction', 'font-size', 'gap', 'margin-top', 'opacity' ) ) ),
+	scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint[hidden]' ),
+	scroll_css_decls( $calendar_css, '.wpcpm-calls__zone--parts .wpcpm-calls__zone-hint > .wpcpm-ui-intro--muted' ),
+), array(
+	array( 'display' => 'block', 'margin' => '0 0 16px' ),
+	array( 'max-width' => 'min( 100%, 640px )', 'min-width' => 'min( 200px, 100% )' ),
+	array( 'align-items' => 'flex-start', 'display' => 'flex', 'flex-direction' => 'column', 'font-size' => 'inherit', 'gap' => '8px', 'margin-top' => '16px', 'opacity' => '1' ),
+	array( 'display' => 'none' ),
+	array( 'margin' => '0' ),
+) );
+
 $node = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 
 if ( '' === $node ) {
@@ -138,6 +230,24 @@ if ( '' === $node ) {
 	}
 	$fail += $bad;
 	ck( 'calendar.js ran its scenarios, the drawn forms among them, and node agreed with what it printed', array( $ran >= 7, $status ), array( true, $bad ? 1 : 0 ) );
+
+	$parts_out    = array();
+	$parts_status = 0;
+	exec( escapeshellarg( $node ) . ' ' . escapeshellarg( __DIR__ . '/js/calendar-zone.js' ) . ' ' . escapeshellarg( dirname( __DIR__ ) . '/assets/js/calendar.js' ) . ' ' . escapeshellarg( $parts_fresh ) . ' ' . escapeshellarg( $parts_offset ) . ' 2>&1', $parts_out, $parts_status );
+
+	$parts_ran = 0;
+	$parts_bad = 0;
+	foreach ( $parts_out as $line ) {
+		if ( 0 === strpos( $line, 'ok   ' ) || 0 === strpos( $line, 'FAIL ' ) ) {
+			++$parts_ran;
+			$parts_bad += 0 === strpos( $line, 'FAIL ' ) ? 1 : 0;
+		}
+		if ( '' !== trim( $line ) ) {
+			echo $line . "\n";
+		}
+	}
+	$fail += $parts_bad;
+	ck( 'calendar.js ran its scenarios on the parts zone forms too, and node agreed with what it printed', array( $parts_ran >= 7, $parts_status ), array( true, $parts_bad ? 1 : 0 ) );
 }
 
 echo $fail ? "\n$fail FAILED\n" : "\nALL PASS\n";

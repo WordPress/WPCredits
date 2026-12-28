@@ -53,8 +53,7 @@
  *   locked account and the Administrator alike. What the opener does with an anchor is pinned in
  *   bin/test-dashboard-card.php.
  * - **No arrows** (builder's call 1): no view draws a module or a mover, and nothing handles the arrows'
- *   action. The shared printer (`WPCPM_Module_Order::render_module()`) keeps what it prints for the arguments it
- *   was built for.
+ *   action.
  *
  * Run from the plugin root:  php bin/test-institutions-dashboard.php
  */
@@ -312,7 +311,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roles.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-module-order.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-dashboard-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-cohort.php';
 // The frame the page is drawn in (Task 5), its icons, and the flash its cards take their messages from.
@@ -1073,6 +1071,18 @@ ck( 'which register_assets() registered for it', isset( $GLOBALS['styles'][ WPCP
 $out = render_as( 0 );
 ck( 'a logged-out visitor is asked to log in', false !== strpos( $out, 'Log in to see your institution on this site.' ), true );
 ck( 'and is told about no institution at all', false !== strpos( $out, 'Politechnika Example' ), false );
+require_once __DIR__ . '/stubs/frame-notice.php';
+/** What is wrong with the page's notice for one reader, bare and in the frame (stubs/frame-notice.php). */
+function notice_faults( $uid, $sentence ) {
+	$draw = function ( array $pages ) use ( $uid ) {
+		$GLOBALS['theme_support']['wpcpm-dashboard-frame'] = array( $pages );
+		$html = render_as( $uid );
+		unset( $GLOBALS['theme_support']['wpcpm-dashboard-frame'] );
+		return $html;
+	};
+	return wpcpm_test_frame_notice( $draw, 'institution', 'Institution Dashboard', $sentence, $uid > 0 );
+}
+ck( 'under the page\'s own top bar when the theme leaves the page to the frame', notice_faults( 0, 'Log in to see your institution on this site.' ), array() );
 
 /* ---- a locked member: the head, the panel, and nothing else -------------- */
 
@@ -1380,6 +1390,7 @@ ck( 'and what nothing read since the arrows went is gone: modules(), the student
 $out = render_as( 5 );
 ck( 'a stranger is told this page is not theirs', false !== strpos( $out, WPCPM_Dashboards::nothing_to_show( 'institutions', false ) ), true );
 ck( 'in the shared words and no others', false !== strpos( $out, 'not linked to one' ), false );
+ck( 'under the page\'s own top bar, with its name and Log out', notice_faults( 5, WPCPM_Dashboards::nothing_to_show( 'institutions', false ) ), array() );
 ck( 'and no institution is named', array( false !== strpos( $out, 'Politechnika Example' ), false !== strpos( $out, 'Institute Example' ) ), array( false, false ) );
 ck( 'and no card ran', cards_run(), array() );
 ck( 'the details card included', false !== strpos( $out, 'data-card="details"' ), false );
@@ -1400,6 +1411,7 @@ $out = render_as( 4 );
 ck( 'a manager with no institution to show gets the shared wording too', false !== strpos( $out, WPCPM_Dashboards::nothing_to_show( 'institutions', true ) ), true );
 ck( 'which is a link to the Institutions screen\'s Accounts tab, where accounts are created', false !== strpos( $out, 'admin.php?page=wpcpm-institutions&tab=accounts' ), true );
 ck( 'and never says "add one from"', false !== strpos( $out, 'Add one from' ), false );
+ck( 'and reads it under the same top bar', notice_faults( 4, WPCPM_Dashboards::nothing_to_show( 'institutions', true ) ), array() );
 ck( 'and no card ran for them either', cards_run(), array() );
 $GLOBALS['opts'][ WPCPM_Institutions_Index::OPT_NAME ]['rows'] = $rows;
 
@@ -1779,112 +1791,6 @@ $GLOBALS['calls'] = array();
 WPCPM_Institutions_Dashboard::init();
 ck( 'and nothing handles the arrows\' action any more', has_hook_call( 'admin_post_wpcpm_institution_module_move' ), false );
 
-/**
- * The markup a module has always been drawn in by the shared printer (`WPCPM_Module_Order::render_module()`), with
- * the arguments this page gave it: written out here and not asked of the code. The page no longer draws modules;
- * the printer is shared, and these checks keep what it prints for the arguments it was built for.
- *
- * @param string $key      Module key.
- * @param string $title    The title and the arrows' name.
- * @param string $lead     The lead, or '' for none.
- * @param bool   $arrows   Whether the arrows are drawn.
- * @param bool   $up_off   Whether Move up is disabled.
- * @param bool   $down_off Whether Move down is disabled.
- * @param string $drawn    The keys of the modules the page draws, as the arrows post them.
- * @return string
- */
-function module_expected( $key, $title, $lead, $arrows, $up_off, $down_off, $drawn = 'students,report,people' ) {
-	global $krakow;
-	$out = '<div class="wpcpm-module wpcpm-module--' . $key . '" id="wpcpm-module-' . $key . '">';
-	if ( $arrows ) {
-		$out .= '<form class="wpcpm-module__mover" method="post" action="https://example.test/wp-admin/admin-post.php" data-wpcpm-refused="The move was not kept.">'
-			. '<input type="hidden" name="action" value="wpcpm_institution_module_move"><input type="hidden" name="_wpnonce" value="nonce">'
-			. '<input type="hidden" name="wpcpm_module" value="' . $key . '"><input type="hidden" name="wpcpm_institution" value="' . $krakow . '"><input type="hidden" name="wpcpm_drawn" value="' . $drawn . '">'
-			. '<button type="submit" class="wpcpm-module__move wpcpm-module__move--up" name="wpcpm_direction" value="up" aria-label="Move ' . $title . ' up" title="Move ' . $title . ' up" data-wpcpm-moved="' . $title . ' moved up."' . ( $up_off ? ' disabled' : '' ) . '><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.5 14.5 12 9l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
-			. '<button type="submit" class="wpcpm-module__move wpcpm-module__move--down" name="wpcpm_direction" value="down" aria-label="Move ' . $title . ' down" title="Move ' . $title . ' down" data-wpcpm-moved="' . $title . ' moved down."' . ( $down_off ? ' disabled' : '' ) . '><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M6.5 9.5 12 15l5.5-5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
-			. '</form>';
-	}
-	$out .= '<h2 class="wpcpm-student__heading wpcpm-institution__module-title">' . $title . '</h2>';
-	if ( '' !== $lead ) {
-		$out .= '<p class="wpcpm-student__note wpcpm-institution__module-lead">' . $lead . '</p>';
-	}
-	return $out . '<p>BODY</p></div>';
-}
-$students_lead = 'Your students on the program, by cohort and by where they are, with the export and the enrollment form.';
-$report_lead   = 'The report the program prepares for your institution each semester, to read and download as a PDF once an Administrator has approved it.';
-$people_lead   = 'Who at your institution can see this page, invitations to colleagues, and the Collaboration Agreement.';
-
-echo "\n=== The printer both dashboards draw a module with (Institutions release 3) ===\n";
-// The Sponsor Dashboard's four sections are drawn by the printer this dashboard's three modules are,
-// `WPCPM_Module_Order::render_module()`; the two pages differ in the arguments only: the action and the
-// hidden fields the arrows post, and the two classes after the shared ones.
-ck( 'the printer is on the shared class', method_exists( 'WPCPM_Module_Order', 'render_module' ), true );
-/**
- * What the shared printer prints for one module.
- *
- * @param array $args The printer's arguments.
- * @return string
- */
-function shared_module( array $args ) {
-	if ( ! method_exists( 'WPCPM_Module_Order', 'render_module' ) ) {
-		return '(no printer)';
-	}
-	ob_start();
-	WPCPM_Module_Order::render_module( $args );
-	return (string) ob_get_clean();
-}
-$institution_args = static function ( $key, $title, $lead, $index, $count, $can_move ) {
-	global $krakow;
-	return array(
-		'key'         => $key,
-		'title'       => $title,
-		'lead'        => $lead,
-		'body'        => '<p>BODY</p>',
-		'index'       => $index,
-		'count'       => $count,
-		'action'      => 'wpcpm_institution_module_move',
-		'fields'      => array( 'wpcpm_institution' => $krakow, 'wpcpm_drawn' => 'students,report,people' ),
-		'can_move'    => $can_move,
-		'title_class' => 'wpcpm-institution__module-title',
-		'lead_class'  => 'wpcpm-institution__module-lead',
-	);
-};
-ck( 'given this dashboard\'s arguments it prints the markup this dashboard has always printed: the first module, the last, one alone, and one the reader may not arrange', array(
-	shared_module( $institution_args( 'students', 'Students', $students_lead, 0, 3, true ) ),
-	shared_module( $institution_args( 'people', 'Representatives and agreement', $people_lead, 2, 3, true ) ),
-	shared_module( $institution_args( 'people', 'Representatives and agreement', $people_lead, 0, 1, true ) ),
-	shared_module( $institution_args( 'students', 'Students', $students_lead, 0, 3, false ) ),
-), array(
-	module_expected( 'students', 'Students', $students_lead, true, true, false ),
-	module_expected( 'people', 'Representatives and agreement', $people_lead, true, false, true ),
-	module_expected( 'people', 'Representatives and agreement', $people_lead, true, true, true ),
-	module_expected( 'students', 'Students', $students_lead, false, false, false ),
-) );
-$sponsor_module = shared_module( array(
-	'key'         => 'offer',
-	'title'       => 'What you offer',
-	'lead'        => 'What your company gives.',
-	'body'        => '<section>CARDS</section>',
-	'index'       => 1,
-	'count'       => 3,
-	'action'      => 'wpcpm_sponsor_module_move',
-	'fields'      => array( 'wpcpm_sponsor' => 'recSPONSOR0000001', 'wpcpm_extra' => 'x' ),
-	'can_move'    => true,
-	'title_class' => 'wpcpm-sponsor__module-title',
-	'lead_class'  => 'wpcpm-sponsor__module-lead',
-) );
-ck( 'the action, the hidden fields and the two classes come from the arguments, the body is printed as it is given and the wrapper is the same', array(
-	0 === strpos( $sponsor_module, '<div class="wpcpm-module wpcpm-module--offer" id="wpcpm-module-offer"><form class="wpcpm-module__mover"' ),
-	false !== strpos( $sponsor_module, '<input type="hidden" name="action" value="wpcpm_sponsor_module_move">' ),
-	false !== strpos( $sponsor_module, '<input type="hidden" name="wpcpm_module" value="offer"><input type="hidden" name="wpcpm_sponsor" value="recSPONSOR0000001"><input type="hidden" name="wpcpm_extra" value="x">' ),
-	false !== strpos( $sponsor_module, 'aria-label="Move What you offer up"' ) && false !== strpos( $sponsor_module, 'aria-label="Move What you offer down"' ),
-	false !== strpos( $sponsor_module, '</form><h2 class="wpcpm-student__heading wpcpm-sponsor__module-title">What you offer</h2><p class="wpcpm-student__note wpcpm-sponsor__module-lead">What your company gives.</p><section>CARDS</section></div>' ),
-	false === strpos( $sponsor_module, 'wpcpm-institution__module' ),
-), array( true, true, true, true, true, true ) );
-ck( 'a middle module has neither arrow disabled', substr_count( $sponsor_module, ' disabled' ), 0 );
-$bare = shared_module( array( 'key' => 'mentors', 'title' => 'Q & A', 'lead' => '', 'body' => '<p>BODY</p>', 'index' => 0, 'count' => 1, 'action' => 'a', 'fields' => array(), 'can_move' => false, 'title_class' => 'x', 'lead_class' => 'y' ) );
-ck( 'with no lead no sentence is printed, with no right to move no arrows, and a title is escaped', $bare, '<div class="wpcpm-module wpcpm-module--mentors" id="wpcpm-module-mentors"><h2 class="wpcpm-student__heading x">Q &amp; A</h2><p>BODY</p></div>' );
-
 echo "\n=== The events from the program's sponsors (1.117.0) ===\n";
 
 // Declared here and not with the other cards, so every render above ran without it, as a checkout
@@ -1965,6 +1871,7 @@ $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array( 'v' => 1, 'settled' =>
 $locked_tutor = render_as( 10 );
 ck( 'a tutor of a school whose agreement is not settled is told there is nothing to show, as somebody with no claim is, and is drawn no card, no panel and no agreement', array( false !== strpos( $locked_tutor, WPCPM_Dashboards::nothing_to_show( 'institutions', false ) ), cards_run() ), array( true, array() ) );
 ck( 'which is the notice a stranger is given, byte for byte', $locked_tutor, render_as( 5 ) );
+ck( 'and it stands under the top bar too', notice_faults( 10, WPCPM_Dashboards::nothing_to_show( 'institutions', false ) ), array() );
 $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] = array( 'v' => 1, 'settled' => true, 'site_state' => WPCPM_Institution_Agreement::SUMMARY_ACCEPTED, 'airtable_status' => 'Accepted' );
 $GLOBALS['uid'] = 0;
 unset( $GLOBALS['opts'][ 'wpcpm_agreement_' . $krakow ] );
@@ -2175,7 +2082,7 @@ ck( 'under the real switch the Institution Dashboard is drawn on the parts, for 
 		false !== strpos( $inst_real[0], '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' ),
 		false !== strpos( $inst_real[1], '<div class="wpcpm-dashboard wpcpm-institution wpcpm-ui-on">' ),
 	),
-	array( array( 'administrator', 'institution' ), true, true, true, true ) );
+	array( array( 'administrator', 'institution', 'report-cards' ), true, true, true, true ) );
 
 echo "\n=== In the dashboards' frame, a view at a time (Task 5) ===\n";
 

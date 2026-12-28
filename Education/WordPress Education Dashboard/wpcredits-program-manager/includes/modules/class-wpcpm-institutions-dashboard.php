@@ -1842,16 +1842,18 @@ class WPCPM_Institutions_Dashboard {
 	}
 
 	/**
-	 * The map `anchor_views()` builds, as data for the dashboards' opener: a `<script type="application/json">` no
-	 * browser runs, its text encoded with `JSON_HEX_TAG | JSON_HEX_AMP`, so no address in it can close the tag or
-	 * start an entity. Nothing when the map is empty.
+	 * The map `anchor_views()` builds, or one a caller hands in (the Report Cards' Overviews), as data for the
+	 * dashboards' opener: a `<script type="application/json">` no browser runs, its text encoded with
+	 * `JSON_HEX_TAG | JSON_HEX_AMP`, so no address in it can close the tag or start an entity. Nothing when the
+	 * map is empty.
 	 *
-	 * @param string[] $views   The reader's views, `views_for()`.
-	 * @param string   $managed The school an Administrator is looking at, or ''.
+	 * @param string[]                   $views   The reader's views, `views_for()`.
+	 * @param string                     $managed The school an Administrator is looking at, or ''.
+	 * @param array<string, string>|null $map     Optional prebuilt anchor-to-address map; null builds the Institution's own.
 	 * @return string The tag, or ''.
 	 */
-	public static function anchor_views_script( array $views, string $managed ): string {
-		$map  = self::anchor_views( $views, $managed );
+	public static function anchor_views_script( array $views, string $managed, ?array $map = null ): string {
+		$map  = null === $map ? self::anchor_views( $views, $managed ) : $map;
 		$json = array() === $map ? false : wp_json_encode( $map, JSON_HEX_TAG | JSON_HEX_AMP );
 
 		if ( ! is_string( $json ) ) {
@@ -2852,7 +2854,7 @@ class WPCPM_Institutions_Dashboard {
 			$html .= '<p><a class="wpcpm-button" href="' . esc_url( $action_url ) . '">' . esc_html( $action_text ) . '</a></p>';
 		}
 
-		return $html . '</div>';
+		return WPCPM_Dashboard_Frame::notice( self::FRAME_PAGE, self::title(), $html . '</div>' );
 	}
 
 	/**

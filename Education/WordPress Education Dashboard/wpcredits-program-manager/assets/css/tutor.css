@@ -13,6 +13,11 @@
 	margin: 0 0 16px;
 }
 
+/* The line an Administrator reads under the intro: the conversation is theirs. It keeps the intro's gap to the log. */
+.wpcpm-tutor .wpcpm-tutor__yours {
+	margin: -8px 0 16px;
+}
+
 /* The conversation: one hairline panel that scrolls, so thirty turns do not push the box off the page.
    Positioned, so the screen-reader names inside it are held by it and never widen the page. */
 .wpcpm-tutor__log {

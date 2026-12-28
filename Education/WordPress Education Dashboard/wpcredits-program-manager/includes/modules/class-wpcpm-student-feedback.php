@@ -981,16 +981,15 @@ class WPCPM_Student_Feedback {
 	 */
 
 	/**
-	 * Every form this student is asked, each in a disclosure of its own.
-	 *
-	 * **One Airtable read for all of them**, because they are four views of one record - so
-	 * opening the section costs what opening one form costs, and the answers a student already gave
-	 * are in the boxes rather than asked for twice.
+	 * What `render()` reads before it draws: the record, the enrollment the card shows, the forms this student is asked,
+	 * their answers and which of the forms are open.
 	 *
 	 * @param WP_User $student The student.
 	 * @param array   $program Their cached program row.
+	 * @return array{site:bool,record:mixed,shown:string,drawn:string,earlier:bool,enrollment:mixed,keys:string[],ready:bool,forms:array,can:bool,values:array,unread:bool,unlocked:string[]}
+	 *               `ready` is false while there is no record to draw the forms from.
 	 */
-	public static function render( WP_User $student, array $program ) {
+	private static function read_forms( WP_User $student, array $program ) {
 		$site = self::on_site();
 
 		// Once the site keeps the record, the forms and the answers drawn are those of the enrollment the card shows
@@ -1004,23 +1003,24 @@ class WPCPM_Student_Feedback {
 		$earlier    = $site && $shown !== $drawn;
 		$enrollment = $site ? self::enrollment_of( $shown ) : null;
 		$keys       = $site ? self::forms_for_state( $enrollment ) : self::forms_for( $program );
+		$read       = array(
+			'site'       => $site,
+			'record'     => $record,
+			'shown'      => $shown,
+			'drawn'      => $drawn,
+			'earlier'    => $earlier,
+			'enrollment' => $enrollment,
+			'keys'       => $keys,
+			'ready'      => false,
+			'forms'      => array(),
+			'can'        => false,
+			'values'     => array(),
+			'unread'     => false,
+			'unlocked'   => array(),
+		);
 
-		if ( empty( $keys ) ) {
-			return;
-		}
-
-		// No enrollment of the card's own and none shown: nothing can be read or changed here, so the section says so
-		// rather than drawing blank forms a save could not land anywhere.
-		if ( $site && '' === $drawn && '' === $shown ) {
-			self::render_message();
-
-			printf(
-				'<h4 class="wpcpm-student__heading wpcpm-feedback__title">%s</h4>',
-				esc_html__( 'Feedback forms', 'wpcredits-program-manager' )
-			);
-			printf( '<p class="wpcpm-student__note">%s</p>', esc_html( is_wp_error( $record ) ? $record->get_error_message() : '' ) );
-
-			return;
+		if ( empty( $keys ) || ( $site && '' === $drawn && '' === $shown ) ) {
+			return $read;
 		}
 
 		$forms = self::forms();
@@ -1032,12 +1032,6 @@ class WPCPM_Student_Feedback {
 			$values = is_wp_error( $record ) ? array() : self::values( $record );
 		}
 
-		// `user_can_edit()` is true for a program manager as well as for the student, and one box
-		// on this page turns on which of the two is reading: a permission is only a permission
-		// when the person it is about gave it. So who the reader is travels down with `$can`
-		// rather than being asked again three functions lower, where it would be easy to forget.
-		$is_self = self::is_self( $student->ID );
-
 		// A record that could not be read is not the same as a student who has not answered yet.
 		// The forms still render - they are blank either way - but a failed read must not be shown
 		// as "you have answered nothing", which invites somebody to type it all in again over
@@ -1045,11 +1039,134 @@ class WPCPM_Student_Feedback {
 		$unread = is_wp_error( $values );
 		$values = $unread ? array() : $values;
 
+		$read['ready']    = true;
+		$read['forms']    = $forms;
+		$read['can']      = $can;
+		$read['values']   = $values;
+		$read['unread']   = $unread;
+		$read['unlocked'] = self::unlocked( $keys, $forms, $values );
+
+		return $read;
+	}
+
+	/**
+	 * The forms this student has open and has not finished, of the record `render()` draws.
+	 *
+	 * @param WP_User $student The student.
+	 * @param array   $program Their cached program row.
+	 * @return array<int, array{key:string,title:string}> Empty while the record or its answers cannot be read, or when
+	 *                                                  an earlier track is the one drawn.
+	 */
+	public static function waiting_forms( WP_User $student, array $program ): array {
+		$read = self::read_forms( $student, $program );
+
+		if ( ! $read['ready'] || $read['unread'] || $read['earlier'] || is_wp_error( $read['record'] ) ) {
+			return array();
+		}
+
+		$waiting = array();
+
+		foreach ( $read['unlocked'] as $key ) {
+			if ( isset( $read['forms'][ $key ] ) && ! self::is_complete( $read['forms'][ $key ], $read['values'] ) ) {
+				$waiting[] = array(
+					'key'   => (string) $key,
+					'title' => isset( $read['forms'][ $key ]['title'] ) ? (string) $read['forms'][ $key ]['title'] : '',
+				);
+			}
+		}
+
+		return $waiting;
+	}
+
+	/**
+	 * Whether the feedback forms are drawn on the shared parts: only while the
+	 * report-cards surface is active and on.
+	 *
+	 * @return bool
+	 */
+	private static function parts() {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
+	 * Insert pre-escaped HTML attributes right after an opening prefix.
+	 *
+	 * @param string $html   Escaped markup.
+	 * @param string $prefix Exact prefix to insert after.
+	 * @param string $attrs  Pre-escaped attributes, starting with a space.
+	 * @return string
+	 */
+	private static function inject_attrs( $html, $prefix, $attrs ) {
+		if ( '' === $attrs ) {
+			return $html;
+		}
+
+		$at = strpos( $html, $prefix );
+
+		if ( false === $at ) {
+			return $html;
+		}
+
+		return substr_replace( $html, $prefix . $attrs, $at, strlen( $prefix ) );
+	}
+
+	/**
+	 * Every form this student is asked, each in a disclosure of its own.
+	 *
+	 * **One Airtable read for all of them**, because they are four views of one record - so
+	 * opening the section costs what opening one form costs, and the answers a student already gave
+	 * are in the boxes rather than asked for twice.
+	 *
+	 * @param WP_User $student The student.
+	 * @param array   $program Their cached program row.
+	 */
+	public static function render( WP_User $student, array $program ) {
+		$read = self::read_forms( $student, $program );
+
+		if ( empty( $read['keys'] ) ) {
+			return;
+		}
+
+		if ( self::parts() ) {
+			self::render_parts( $student, $read );
+
+			return;
+		}
+
+		$record = $read['record'];
+
+		// No enrollment of the card's own and none shown: nothing can be read or changed here, so the section says so
+		// rather than drawing blank forms a save could not land anywhere.
+		if ( ! $read['ready'] ) {
+			self::render_message();
+
+			printf(
+				'<h4 class="wpcpm-student__heading wpcpm-feedback__title">%s</h4>',
+				esc_html__( 'Feedback forms', 'wpcredits-program-manager' )
+			);
+			printf( '<p class="wpcpm-student__note">%s</p>', esc_html( is_wp_error( $record ) ? $record->get_error_message() : '' ) );
+
+			return;
+		}
+
+		$earlier  = $read['earlier'];
+		$keys     = $read['keys'];
+		$forms    = $read['forms'];
+		$can      = $read['can'];
+		$values   = $read['values'];
+		$unread   = $read['unread'];
+		$unlocked = $read['unlocked'];
+
+		// `user_can_edit()` is true for a program manager as well as for the student, and one box
+		// on this page turns on which of the two is reading: a permission is only a permission
+		// when the person it is about gave it. So who the reader is travels down with `$can`
+		// rather than being asked again three functions lower, where it would be easy to forget.
+		$is_self = self::is_self( $student->ID );
+
 		// The outcome of a send is said inside the form it was sent from, which is drawn open, and
 		// a refused form is drawn from what was sent (1.123.58, CARD-01 and CARD-09). Said above the
 		// heading only when that form is not drawn on this page.
 		$sent_from = $earlier ? '' : self::sent_from();
-		$unlocked  = self::unlocked( $keys, $forms, $values );
 
 		if ( ! $earlier && ! in_array( $sent_from, $unlocked, true ) ) {
 			self::render_message();
@@ -1651,8 +1768,9 @@ class WPCPM_Student_Feedback {
 	 * @param mixed  $value   Current answer.
 	 * @param bool   $can     Whether it may be answered.
 	 * @param string $problem The sentence it was refused with on the last send, or '' (1.123.58).
+	 * @param bool   $legend  Whether the scale needs its own question legend.
 	 */
-	private static function render_rating( $key, array $spec, $value, $can, $problem = '' ) {
+	private static function render_rating( $key, array $spec, $value, $can, $problem = '', $legend = true ) {
 		$max  = isset( $spec['max'] ) ? (int) $spec['max'] : 5;
 		$ends = isset( $spec['ends'] ) ? $spec['ends'] : array( '', '' );
 
@@ -1672,9 +1790,9 @@ class WPCPM_Student_Feedback {
 		$id = 'wpcpm-feedback-' . $key;
 
 		printf(
-			'<fieldset class="wpcpm-rating"%3$s data-wpcpm-field="%1$s"%4$s><legend class="screen-reader-text">%2$s</legend>',
+			'<fieldset class="wpcpm-rating"%3$s data-wpcpm-field="%1$s"%4$s>%2$s',
 			esc_attr( $key ),
-			esc_html( $spec['label'] ),
+			$legend ? '<legend class="screen-reader-text">' . esc_html( $spec['label'] ) . '</legend>' : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Label escaped here.
 			// A radio group, where `aria-invalid` is a state the role takes.
 			'' === $problem ? '' : ' id="' . esc_attr( $id ) . '" role="radiogroup"',
 			'' === $problem ? '' : WPCPM_Form_Errors::attrs( $id, $problem ) // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built by WPCPM_Form_Errors::attrs(), which escapes.
@@ -1739,6 +1857,353 @@ class WPCPM_Student_Feedback {
 			esc_attr( $message[0] ),
 			esc_html( $message[1] )
 		);
+	}
+
+	/**
+	 * The feedback section on the shared parts (`WPCPM_UI`).
+	 *
+	 * @param WP_User $student The student.
+	 * @param array   $read    What `read_forms()` read for this render.
+	 */
+	private static function render_parts( WP_User $student, array $read ) {
+		$record = $read['record'];
+
+		if ( ! $read['ready'] ) {
+			self::render_message_parts();
+
+			echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+			echo WPCPM_UI::intro( is_wp_error( $record ) ? $record->get_error_message() : '', 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			return;
+		}
+
+		$earlier  = $read['earlier'];
+		$keys     = $read['keys'];
+		$forms    = $read['forms'];
+		$can      = $read['can'];
+		$values   = $read['values'];
+		$unread   = $read['unread'];
+		$unlocked = $read['unlocked'];
+		$is_self  = self::is_self( $student->ID );
+
+		$sent_from = $earlier ? '' : self::sent_from();
+
+		if ( ! $earlier && ! in_array( $sent_from, $unlocked, true ) ) {
+			self::render_message_parts();
+		}
+
+		echo WPCPM_UI::heading( __( 'Feedback forms', 'wpcredits-program-manager' ), 'h4' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading().
+		echo WPCPM_UI::intro( __( 'The forms below are feedback about the program itself. They are not part of your report, they are not marked, and your institution does not see them, so please say what you actually think. The one exception is the permissions box at the end of the last form: it asks what your institution may put in its own semester report, and nothing from it is shared unless you say yes.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+		if ( $unread ) {
+			$sentence = sprintf(
+				/* translators: %s: the reason the record could not be read. */
+				__( 'Your earlier answers could not be loaded just now: %s Anything you have already sent is safe. Try reloading the page before filling these in again.', 'wpcredits-program-manager' ),
+				$values instanceof WP_Error ? $values->get_error_message() : ''
+			);
+
+			echo WPCPM_UI::intro( $sentence, '', '', '', 'wpcpm-report__error' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+
+		foreach ( $unlocked as $key ) {
+			if ( isset( $forms[ $key ] ) ) {
+				$held = $can ? self::held( $key, $student->ID ) : null;
+
+				self::render_form_parts( $key, $forms[ $key ], $student, $values, $can, $is_self, $key === $sent_from || null !== $held, $held, ! $earlier );
+			}
+		}
+
+		if ( $can && count( $unlocked ) < count( $keys ) ) {
+			echo WPCPM_UI::intro( __( 'The next form appears once you have answered everything in this one. There is no rush: they are asked at different points in the program.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		}
+	}
+
+	/**
+	 * One feedback form on the shared parts (`WPCPM_UI`).
+	 *
+	 * @param string     $key     Form key.
+	 * @param array      $form    Form definition.
+	 * @param WP_User    $student The student.
+	 * @param array      $values  Answers already on the record.
+	 * @param bool       $can     Whether it may be filled in.
+	 * @param bool       $is_self Whether the reader is the student themselves.
+	 * @param bool       $sent    Whether the last send came from this form.
+	 * @param array|null $held    What a send refused under the freeze kept for this form, or null.
+	 * @param bool       $note    Whether a form that may not be filled in says why.
+	 */
+	private static function render_form_parts( $key, array $form, WP_User $student, array $values, $can, $is_self, $sent = false, $held = null, $note = true ) {
+		list( $answered, $asking ) = self::progress( $form, $values );
+
+		if ( is_array( $held ) ) {
+			$kept = $held;
+		} else {
+			$kept = $sent && $can ? WPCPM_Flash::kept( self::kept_form( $key, $student->ID ) ) : array(
+				'values'   => array(),
+				'problems' => array(),
+			);
+		}
+
+		foreach ( array_keys( $form['fields'] ) as $name ) {
+			$field_key = self::key( $name );
+
+			if ( array_key_exists( $field_key, $kept['values'] ) ) {
+				$values[ $name ] = $kept['values'][ $field_key ];
+			}
+		}
+
+		$problems = $kept['problems'];
+		$second   = '';
+
+		if ( $answered ) {
+			$second = $answered >= $asking
+				? __( 'all answered', 'wpcredits-program-manager' )
+				: sprintf(
+					/* translators: 1: number of questions answered, 2: number of questions being asked. */
+					__( '%1$s of %2$s answered', 'wpcredits-program-manager' ),
+					number_format_i18n( $answered ),
+					number_format_i18n( $asking )
+				);
+		}
+
+		$fold = WPCPM_UI::inner_open(
+			array(
+				'title'  => (string) $form['title'],
+				'second' => $second,
+				'open'   => (bool) $sent,
+				'id'     => 'wpcpm-feedback-' . $key,
+			)
+		);
+
+		echo $fold; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::inner_open().
+
+		if ( $sent ) {
+			self::render_message_parts( is_array( $held ) && self::frozen() ? 'feedback-frozen' : '' );
+		}
+
+		echo WPCPM_UI::intro( (string) $form['note'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+		if ( $can ) {
+			printf(
+				'<form class="wpcpm-feedback__form" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s" data-wpcpm-feedback>',
+				esc_url( admin_url( 'admin-post.php' ) ),
+				esc_attr__( 'Sending…', 'wpcredits-program-manager' )
+			);
+
+			wp_nonce_field( self::ACTION_SAVE . '_' . (int) $student->ID . '_' . $key, self::nonce_name( $key ) );
+			printf( '<input type="hidden" name="action" value="%s" />', esc_attr( self::ACTION_SAVE ) );
+			printf( '<input type="hidden" name="student" value="%d" />', (int) $student->ID );
+			printf( '<input type="hidden" name="form" value="%s" />', esc_attr( $key ) );
+
+			echo self::summary( $form, $problems ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Form_Errors::summary() escapes every value it prints.
+		} else {
+			if ( $note ) {
+				echo WPCPM_UI::intro( __( 'This is the student\'s own feedback, so it is shown here but not editable.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			}
+
+			echo '<div class="wpcpm-feedback__form wpcpm-report--readonly">';
+		}
+
+		$anchors = array_filter(
+			$form['fields'],
+			static function ( $spec ) {
+				return ! empty( $spec['anchor'] );
+			}
+		);
+
+		if ( ! empty( $anchors ) ) {
+			echo self::group_open( __( 'The same three, every time', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices().
+			echo WPCPM_UI::intro( __( 'Asked at each stage on the same scale, so your answers can be read as a line rather than as three separate snapshots.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			foreach ( $anchors as $name => $spec ) {
+				self::render_field_parts( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : null, $can, self::problem_for( $name, $problems ) );
+			}
+
+			echo '</fieldset>';
+		}
+
+		$rest        = array_diff_key( $form['fields'], $anchors );
+		$permissions = array();
+
+		echo self::group_open( __( 'This stage', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices().
+
+		foreach ( $rest as $name => $spec ) {
+			if ( isset( $spec['group'] ) && 'permissions' === $spec['group'] ) {
+				$permissions[ $name ] = $spec;
+				continue;
+			}
+
+			self::render_field_parts( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : null, $can, self::problem_for( $name, $problems ) );
+		}
+
+		echo '</fieldset>';
+
+		if ( ! empty( $permissions ) ) {
+			echo self::group_open( __( 'Permissions', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices().
+			echo WPCPM_UI::intro( __( 'Optional, and separate from the feedback above. These are the only answers on this page that anyone outside the program sees, and only if you say yes. Leaving them blank changes nothing about your report or your place on the program.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+
+			if ( $can && ! $is_self ) {
+				echo WPCPM_UI::intro( __( 'Only the student can answer these. Their answers are shown here so you can see what they said.', 'wpcredits-program-manager' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			}
+
+			foreach ( $permissions as $name => $spec ) {
+				self::render_field_parts( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : null, $can && $is_self, self::problem_for( $name, $problems ) );
+			}
+
+			echo '</fieldset>';
+		}
+
+		if ( $can ) {
+			$actions = WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Save my answers', 'wpcredits-program-manager' ),
+							'side'  => 'front',
+						)
+					),
+				)
+			);
+
+			echo $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions() and WPCPM_UI::button().
+		}
+
+		echo $can ? '</form>' : '</div>';
+		echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Literal closing markup from WPCPM_UI::inner_close().
+	}
+
+	/**
+	 * Open a field group using the shared choices wrapper and legend.
+	 *
+	 * @param string $title The group's title.
+	 * @return string Escaped opening markup.
+	 */
+	private static function group_open( $title ) {
+		$group = WPCPM_UI::choices( array( 'legend' => $title ) );
+
+		return substr( $group, 0, -strlen( '</fieldset>' ) );
+	}
+
+	/**
+	 * One question on the shared parts (`WPCPM_UI`).
+	 *
+	 * @param string $name    Airtable field name.
+	 * @param array  $spec    Field spec.
+	 * @param mixed  $value   Current answer.
+	 * @param bool   $can     Whether it may be answered.
+	 * @param string $problem The sentence it was refused with on the last send, or ''.
+	 */
+	private static function render_field_parts( $name, array $spec, $value, $can, $problem = '' ) {
+		$key         = self::key( $name );
+		$id          = 'wpcpm-feedback-' . $key;
+		$type        = isset( $spec['type'] ) ? $spec['type'] : 'textarea';
+		$conditional = '';
+
+		if ( ! empty( $spec['when'] ) ) {
+			$rules = array();
+
+			foreach ( $spec['when'] as $rule ) {
+				$rules[] = array(
+					'field'  => self::key( $rule['field'] ),
+					'values' => array_values( (array) $rule['values'] ),
+				);
+			}
+
+			$conditional = sprintf( ' data-wpcpm-when="%s"', esc_attr( wp_json_encode( $rules ) ) );
+		}
+
+		if ( 'rating' === $type ) {
+			echo self::inject_attrs( self::group_open( (string) $spec['label'] ), '<fieldset', $conditional ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in group_open() and above.
+			self::render_rating( $key, $spec, $value, $can, $problem, false );
+			echo '' === $problem ? '' : WPCPM_Form_Errors::problem( $id, $problem ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by WPCPM_Form_Errors::problem().
+			echo '</fieldset>';
+
+			return;
+		}
+
+		if ( 'checkbox' === $type ) {
+			$field = WPCPM_UI::choices(
+				array(
+					'id'      => $id,
+					'name'    => 'feedback[' . $key . ']',
+					'type'    => 'checkbox',
+					'options' => array( '1' => (string) $spec['label'] ),
+					'checked' => self::is_ticked( $value ) ? array( '1' ) : array(),
+					'problem' => $problem,
+				)
+			);
+
+			if ( ! $can ) {
+				$field = self::inject_attrs( $field, 'value="1"', ' disabled' );
+			}
+
+			$field = self::inject_attrs( $field, '<div', $conditional );
+
+			echo $field; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::choices() and above.
+
+			return;
+		}
+
+		if ( 'select' === $type ) {
+			$options = array( '' => __( 'No answer', 'wpcredits-program-manager' ) );
+
+			foreach ( $spec['choices'] as $choice ) {
+				$options[ (string) $choice ] = self::choice_label( $choice );
+			}
+
+			$field = WPCPM_UI::field(
+				array(
+					'id'       => $id,
+					'name'     => 'feedback[' . $key . ']',
+					'label'    => (string) $spec['label'],
+					'type'     => 'select',
+					'options'  => $options,
+					'value'    => null === $value ? '' : (string) $value,
+					'disabled' => ! $can,
+					'problem'  => $problem,
+				)
+			);
+
+			$field = self::inject_attrs( $field, '<select', ' data-wpcpm-field="' . esc_attr( $key ) . '"' );
+			$field = self::inject_attrs( $field, '<div', $conditional );
+
+			echo $field; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field() and above.
+
+			return;
+		}
+
+		$field = WPCPM_UI::field(
+			array(
+				'id'       => $id,
+				'name'     => 'feedback[' . $key . ']',
+				'label'    => (string) $spec['label'],
+				'type'     => 'textarea',
+				'rows'     => 3,
+				'value'    => is_scalar( $value ) ? (string) $value : '',
+				'disabled' => ! $can,
+				'attrs'    => array( 'maxlength' => (int) self::MAX_TEXT ),
+				'problem'  => $problem,
+			)
+		);
+
+		$field = self::inject_attrs( $field, '<div', $conditional );
+
+		echo $field; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field() and above.
+	}
+
+	/**
+	 * The outcome of the last send on the shared parts, always through the shared message printer.
+	 *
+	 * @param string $otherwise The outcome said when the last send left none.
+	 */
+	private static function render_message_parts( $otherwise = '' ) {
+		$status  = self::status();
+		$message = self::message( '' !== $status ? $status : $otherwise );
+
+		if ( empty( $message ) ) {
+			return;
+		}
+
+		echo WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-calls__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 	}
 
 
@@ -2261,9 +2726,13 @@ class WPCPM_Student_Feedback {
 		WPCPM_Flash::set( 'feedback-form', sanitize_key( (string) $form_key ) );
 
 		// Back to the card the form was on: an Administrator keeps the student they were viewing (1.123.99).
-		$page = WPCPM_Students_Dashboard::card_url( $student_id );
+		$managed = WPCPM_Students_Dashboard::managed_student( (int) $student_id );
+		$url     = '' !== $form_key
+			? WPCPM_Students_Dashboard::view_card_url( 'feedback', $managed, 'wpcpm-feedback-' . $form_key )
+			: WPCPM_Students_Dashboard::view_card_url( 'report-form', $managed, 'wpcpm-report-form' );
 
-		wp_safe_redirect( $page . ( '' !== $form_key ? '#wpcpm-feedback-' . $form_key : '#wpcpm-report-form' ) );
+		// A copy with no published page keeps the address the form always went back to.
+		wp_safe_redirect( '' !== $url ? $url : WPCPM_Students_Dashboard::card_url( $student_id ) . ( '' !== $form_key ? '#wpcpm-feedback-' . $form_key : '#wpcpm-report-form' ) );
 		exit;
 	}
 

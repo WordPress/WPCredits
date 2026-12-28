@@ -19,6 +19,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 $GLOBALS['hooks']    = array();
+$GLOBALS['filters']  = array();
 $GLOBALS['manage']   = false;
 $GLOBALS['uid']      = 0;
 $GLOBALS['author']   = false;
@@ -70,7 +71,7 @@ class FakeDB {
 $wpdb = new FakeDB();
 
 function add_action( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = array( $hook, $priority ); }
-function add_filter( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = array( $hook, $priority ); }
+function add_filter( $hook, $callback, $priority = 10, $args = 1 ) { $GLOBALS['hooks'][] = array( $hook, $priority ); $GLOBALS['filters'][ $hook ] = array( $callback, $args ); }
 function is_author() { return $GLOBALS['author']; }
 require_once __DIR__ . '/stubs/caps.php';
 function is_user_logged_in() { return $GLOBALS['uid'] > 0; }
@@ -238,6 +239,32 @@ ck( 'a handler that is no method passes', WPCPM_Privacy_Guard::refuse_user_handl
 ck( 'an answer another filter gave goes through', $handler_answer( $users, 'get_items', '/x', array(), 'decided' ), 'decided' );
 ck( 'and the filter is taken on rest_request_before_callbacks', in_array( array( 'rest_request_before_callbacks', 10 ), $GLOBALS['hooks'], true ), true );
 $GLOBALS['uid'] = 7;
+
+echo "\n=== Core's user abilities are offered to nobody ===\n";
+
+// WordPress 7.2 registers `core/users-query`, public, and answers it to any signed-in account with
+// the people who have published; the ones WordPress is adding, to create, change and delete a user,
+// are named `core/user-*`. `public` offers an ability to clients such as an AI app, `show_in_rest` gives it a
+// REST route, and `mcp.public` is the MCP Adapter's own flag, which wins over `public` there.
+$offered = array( 'label' => 'Query Users', 'category' => 'user', 'meta' => array( 'public' => true, 'show_in_rest' => true, 'mcp' => array( 'public' => true, 'type' => 'tool' ), 'annotations' => array( 'readonly' => true ) ) );
+$closed  = array( 'label' => 'Query Users', 'category' => 'user', 'meta' => array( 'public' => false, 'show_in_rest' => false, 'mcp' => array( 'public' => false, 'type' => 'tool' ), 'annotations' => array( 'readonly' => true ) ) );
+foreach ( array( 'core/users-query', 'core/user-create', 'core/user-update', 'core/user-delete' ) as $name ) {
+	ck( "$name is closed, and nothing else about it changes", WPCPM_Privacy_Guard::close_user_abilities( $offered, $name ), $closed );
+}
+$flags = array( 'public' => false, 'show_in_rest' => false, 'mcp' => array( 'public' => false ) );
+ck( 'one registered with no meta is closed too', WPCPM_Privacy_Guard::close_user_abilities( array( 'label' => 'x' ), 'core/users-query' ), array( 'label' => 'x', 'meta' => $flags ) );
+ck( 'and one whose meta is no array', WPCPM_Privacy_Guard::close_user_abilities( array( 'meta' => 'x' ), 'core/users-query' ), array( 'meta' => $flags ) );
+ck( 'and one whose MCP meta is no array', WPCPM_Privacy_Guard::close_user_abilities( array( 'meta' => array( 'mcp' => true ) ), 'core/users-query' ), array( 'meta' => array( 'mcp' => array( 'public' => false ), 'public' => false, 'show_in_rest' => false ) ) );
+foreach ( array( 'core/get-user-info', 'core/content-query', 'core/settings-get', 'wpcpm/program-counts', 'example/core/users-query' ) as $name ) {
+	ck( "$name is left as it was registered", WPCPM_Privacy_Guard::close_user_abilities( $offered, $name ), $offered );
+}
+ck( 'arguments that are no array go through', WPCPM_Privacy_Guard::close_user_abilities( null, 'core/users-query' ), null );
+ck( 'and a name that is no string', WPCPM_Privacy_Guard::close_user_abilities( $offered, null ), $offered );
+ck( 'the filter is taken last, so no other filter opens them again', in_array( array( 'wp_register_ability_args', PHP_INT_MAX ), $GLOBALS['hooks'], true ), true );
+list( $callback, $accepted ) = $GLOBALS['filters']['wp_register_ability_args'];
+ck( 'by a method that exists', is_callable( $callback ), true );
+ck( 'which is given the arguments and the name, both of which it needs', $accepted, 2 );
+ck( 'and closes the list when core calls it that way', call_user_func_array( $callback, array_slice( array( $offered, 'core/users-query' ), 0, $accepted ) ), $closed );
 
 echo "\n=== The rows written before the guard are flipped once ===\n";
 

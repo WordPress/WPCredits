@@ -318,7 +318,9 @@ KEY user_created (user_id,created_gmt)
 	}
 
 	/**
-	 * The accounts that used the chat over the last days, for the Administrators' view.
+	 * The accounts that used the chat over the last days, for the Administrators' view. A row kept with no
+	 * student record is an Administrator's own conversation, nobody's transcript, so it is left out, and
+	 * so is an account that has no other.
 	 *
 	 * @param int $days How many days back.
 	 * @return array<int,array{user_id:int,student_record:string,turns:int,last:string}> One entry per
@@ -332,7 +334,7 @@ KEY user_created (user_id,created_gmt)
 		}
 
 		$table = self::table();
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT t.user_id AS user_id, SUM( CASE WHEN t.role = %s THEN 1 ELSE 0 END ) AS turns, MAX( t.created_gmt ) AS last, ( SELECT l.student_record FROM {$table} l WHERE l.user_id = t.user_id ORDER BY l.created_gmt DESC, l.id DESC LIMIT 1 ) AS student_record FROM {$table} t WHERE t.created_gmt >= %s GROUP BY t.user_id ORDER BY last DESC, t.user_id DESC", self::ROLE_STUDENT, self::cutoff( $days ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- The table is ours.
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT t.user_id AS user_id, SUM( CASE WHEN t.role = %s THEN 1 ELSE 0 END ) AS turns, MAX( t.created_gmt ) AS last, ( SELECT l.student_record FROM {$table} l WHERE l.user_id = t.user_id AND l.student_record <> '' ORDER BY l.created_gmt DESC, l.id DESC LIMIT 1 ) AS student_record FROM {$table} t WHERE t.created_gmt >= %s AND t.student_record <> '' GROUP BY t.user_id ORDER BY last DESC, t.user_id DESC", self::ROLE_STUDENT, self::cutoff( $days ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- The table is ours.
 		$out   = array();
 
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
@@ -348,7 +350,8 @@ KEY user_created (user_id,created_gmt)
 	}
 
 	/**
-	 * Everything said on one student's record, tool calls included.
+	 * Everything said on one student's record, tool calls included. An empty record is nobody's, so it
+	 * reads nothing: the rows kept with none are an Administrator's own conversation.
 	 *
 	 * @param string $record The student's record.
 	 * @return array<int,array> All three roles, oldest first.
@@ -356,7 +359,7 @@ KEY user_created (user_id,created_gmt)
 	public static function by_record( $record ) {
 		global $wpdb;
 
-		if ( ! self::exists() ) {
+		if ( '' === (string) $record || ! self::exists() ) {
 			return array();
 		}
 

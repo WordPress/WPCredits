@@ -12,8 +12,11 @@
 //          { openFirst: scope }   the first closed fold inside the scope opens
 //          { openFold: { text, scope } } the fold whose head reads text opens (the closed folds around it first)
 //          { pick: selector }     the second entry of a Viewing as list is picked (then `open` may follow)
-//          { refuse: { form, fill } } Gate B: the form is filled and posted, to be refused, and the page it lands on is the
-//                                 picture (a refused form keeps its typing for the one drawing that follows, so the scene
+//          { refuse: { form, fill, noValidate? } } Gate B: the form is filled and posted, to be refused, and the page it lands on is the
+//                                 picture; a fill entry is [selector, value] or [selector, value, how], how 'text' (a number box retyped as
+//                                 text, as a hand-made post is) or 'set' (the control's value set whatever its list holds), the folds around
+//                                 each box opened first; noValidate sends the form past the browser's own checks, so the server's refusal is
+//                                 photographed (a refused form keeps its typing for the one drawing that follows, so the scene
 //                                 posts again at each width); only a scene whose expect names the problem under a box posts
 //          { choose: { input, name, mimeType, text } } Gate B: a file is chosen in the file box, nothing posted
 //   gateB, who                    Gate B's state (GATE_B_STATES) and the reader who sees it (GATE_B_READERS)
@@ -38,9 +41,14 @@
 //                                 `selector` an element that must exist, `selectors` a list of which every one must
 //                                 (a view read from the address is proved by the frame's current menu item and the view's card). A scene whose expect fails is reported, never saved as a picture.
 
-import { LONGWORD, LONG_STUDENT, LONG_TUTOR } from './seed.mjs';
+import { createHash } from 'node:crypto';
+import { LONGWORD, LONG_STUDENT, LONG_TUTOR, LONG_MENTOR, LONG_CARD_STUDENT } from './seed.mjs';
 
 export const SIZES = [{ width: 1280, height: 800, scale: 1 }, { width: 390, height: 844, scale: 2 }, { width: 768, height: 1024, scale: 1 }];
+
+export const REPORT_CARD_WIDTHS = [390, 601, 700, 716, 768, 782, 783, 880, 900, 927, 928, 1000, 1015, 1024, 1110, 1200, 1280];
+export const MENTOR_VIEWS = ['overview', 'students', 'calls', 'availability', 'events', 'tools'];
+export const STUDENT_VIEWS = ['overview', 'program', 'report', 'mentor', 'ai-mentor', 'events', 'tools'];
 
 /**
  * Why a loaded page fails its scene's `expect`, or '' when it holds: `facts` is what the page answered, { address, found }
@@ -331,6 +339,394 @@ function gateScenes() {
   return out;
 }
 
+// ------------------------------------------------------------------ Both Report Cards on the shared parts
+// Extends the Report Cards' views and six readers with every open inner fold, the compact Viewing as control, the long words
+// (LONG_MENTOR and LONG_CARD_STUDENT), a refusal kept on the report form and on a feedback form, the menu folded at 1110 and
+// 1200, and the no-script pass.
+export const CARD_PAGES = { mentor: '/mentor-dashboard/', student: '/student-dashboard/' };
+export const CARD_ARGS = { mentor: 'wpcpm_mentor', student: 'wpcpm_student_view' };
+export const CARD_CHOICES = { mentor: 'Choose a mentor', student: 'Choose a student' };
+export const CARD_READERS = {
+  'mentor': { card: 'mentor', login: '{MENTOR_LOGIN}', views: MENTOR_VIEWS },
+  'admin-viewing-mentor': { card: 'mentor', login: '', who: '{MENTOR_ID}', views: MENTOR_VIEWS.slice(0, 4) },
+  'admin-no-mentor': { card: 'mentor', login: '', choice: true },
+  'student': { card: 'student', login: '{STUDENT_LOGIN}', views: STUDENT_VIEWS },
+  'admin-viewing-student': { card: 'student', login: '', who: '{STUDENT_ID}', views: STUDENT_VIEWS.slice(0, 5) },
+  'admin-no-student': { card: 'student', login: '', choice: true },
+  'long-mentor': { card: 'mentor', login: '{LONG_MENTOR_LOGIN}', views: ['overview', 'students'] },
+  'admin-viewing-long-mentor': { card: 'mentor', login: '', who: '{LONG_MENTOR_ID}', views: ['overview', 'students'] },
+  'long-student': { card: 'student', login: '{LONG_CARD_STUDENT_LOGIN}', views: ['overview', 'program', 'mentor'] },
+  'admin-viewing-long-student': { card: 'student', login: '', who: '{LONG_CARD_STUDENT_ID}', views: ['overview', 'program', 'mentor'] },
+};
+export const CARD_SIX = ['mentor', 'admin-viewing-mentor', 'admin-no-mentor', 'student', 'admin-viewing-student', 'admin-no-student'];
+/** A Report Card scene's address: the view (none for the Overview), its own arguments, then whom an Administrator names. */
+export function cardPath(reader, view = 'overview', args = {}) {
+  const r = CARD_READERS[reader];
+  const q = [];
+  if (view !== 'overview') q.push(`wpcpm_view=${view}`);
+  for (const [k, v] of Object.entries(args)) q.push(`${k}=${v}`);
+  if (r.who) q.push(`${CARD_ARGS[r.card]}=${r.who}`);
+  return CARD_PAGES[r.card] + (q.length ? '?' + q.join('&') : '');
+}
+const M = 'mentor', AM = 'admin-viewing-mentor', S = 'student', AS = 'admin-viewing-student';
+const LM = ['long-mentor', 'admin-viewing-long-mentor'], LS = ['long-student', 'admin-viewing-long-student'];
+// Compact Viewing as in the head row when viewing a person, and in the choice wrapper when nobody is chosen.
+export const CARD_VIEWING = card => `.wpcpm-head .wpcpm-ui-head-row form.wpcpm-ui-viewing select[name="${CARD_ARGS[card]}"]`;
+export const CARD_VIEWING_SHOW = '.wpcpm-head form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button';
+export const CARD_CHOICE_VIEWING = card => `.wpcpm-report-card__choice form.wpcpm-ui-viewing select[name="${CARD_ARGS[card]}"]`;
+export const CARD_CHOICE_SHOW = '.wpcpm-report-card__choice form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button';
+const md5key = name => 'f' + createHash('md5').update(name).digest('hex').slice(0, 12);
+// The refusals: a rendered grade field on the report form typed as words, and form 1's select given a choice outside its list.
+const HOURS_KEY = md5key('Hours');
+const GRADE_KEY = md5key('Open source basics and WordPress - final grade');
+const CLEAR_KEY = md5key('F1 - How clear was choosing your contribution and project?');
+const F2_HOURS_KEY = md5key('F2 - Do the required hours feel achievable?');
+const F3_RECOMMEND_KEY = md5key('F3 - How likely are you to recommend WP Credits to another student?');
+export const CARD_REFUSALS = {
+  'report-refused': {
+    form: '#wpcpm-report-form form:has(input[name="wpcpm_from"][value="form"])', noValidate: true, fill: [[`#wpcpm-report-${GRADE_KEY}`, 'not a number', 'text']],
+    problem: `#wpcpm-report-form p.wpcpm-field__problem#wpcpm-report-${GRADE_KEY}-problem`, invalid: `#wpcpm-report-form #wpcpm-report-${GRADE_KEY}[aria-invalid="true"]`,
+  },
+  'feedback-refused': {
+    form: '#wpcpm-feedback-f1 form', noValidate: true, fill: [[`#wpcpm-feedback-${CLEAR_KEY}`, 'Not one of the answers', 'set']],
+    problem: `#wpcpm-feedback-f1 p.wpcpm-field__problem#wpcpm-feedback-${CLEAR_KEY}-problem`, invalid: `#wpcpm-feedback-f1 #wpcpm-feedback-${CLEAR_KEY}[aria-invalid="true"]`,
+  },
+};
+export const REPORT_CARD_STATES = {
+  'student-fold': { card: 'mentor', view: 'students', readers: [M, AM] },
+  'past-students': { card: 'mentor', view: 'students', readers: [M, AM] },
+  'planner': { card: 'mentor', view: 'calls', readers: [M, AM] },
+  'availability-editor': { card: 'mentor', view: 'availability', readers: [M, AM] },
+  'viewing-as-mentor': { card: 'mentor', view: 'overview', readers: [AM] },
+  'long-words-overview': { card: 'mentor', view: 'overview', readers: LM },
+  'long-words-students': { card: 'mentor', view: 'students', readers: LM },
+  'long-words-choice': { card: 'mentor', view: 'overview', readers: ['admin-no-mentor'] },
+  'report-sections': { card: 'student', view: 'report', readers: [S, AS] },
+  'feedback-f1': { card: 'student', view: 'report', readers: [S, AS] },
+  'feedback-f2': { card: 'student', view: 'report', readers: [S, AS] },
+  'feedback-f3': { card: 'student', view: 'report', readers: [S, AS] },
+  'report-refused': { card: 'student', view: 'report', readers: [S, AS] },
+  'feedback-refused': { card: 'student', view: 'report', readers: [S, AS] },
+  'viewing-as-student': { card: 'student', view: 'overview', readers: [AS] },
+  'long-words-student-overview': { card: 'student', view: 'overview', readers: LS },
+  'long-words-student-program': { card: 'student', view: 'program', readers: LS },
+  'long-words-mentor': { card: 'student', view: 'mentor', readers: LS },
+  'long-words-pick': { card: 'student', view: 'overview', readers: ['admin-no-student'] },
+};
+/** Every open state of both Report Cards on the parts, with how each is reached and what proves it. */
+function reportCardStateScenes() {
+  const open = (text, scope, opens, texts = []) => ({ state: 'open', act: { openFold: { text, scope } }, opens, texts });
+  const feedback = key => ({ state: 'open', act: { openFold: { text: '.', scope: `#wpcpm-feedback-${key}` } }, opens: [`details#wpcpm-feedback-${key}[open]`], texts: [] });
+  const refused = key => ({ state: 'refused', act: { refuse: { form: CARD_REFUSALS[key].form, fill: CARD_REFUSALS[key].fill, noValidate: CARD_REFUSALS[key].noValidate } }, opens: [CARD_REFUSALS[key].problem, CARD_REFUSALS[key].invalid], texts: [] });
+  const how = {
+    'student-fold': () => open('Drew Example', 'main', ['article.wpcpm-mentee details.wpcpm-ui-fold[open]'], [['main', 'Example note: Drew picked a first ticket']]),
+    'past-students': () => open('^Past students', 'section.wpcpm-group--past', ['section.wpcpm-group--past details.wpcpm-ui-fold[open]'], [['section.wpcpm-group--past', 'Xan Example']]),
+    'planner': () => open('^Plan a group session', '#wpcpm-calls', ['#wpcpm-calls details.wpcpm-sessions__new[open] form.wpcpm-sessions__form']),
+    'availability-editor': () => open('availability', '#wpcpm-availability', ['#wpcpm-availability details.wpcpm-availability__disclosure[open] form.wpcpm-availability__form-parts']),
+    'viewing-as-mentor': () => ({ state: 'as-loaded', opens: [CARD_VIEWING('mentor')], texts: [] }),
+    'long-words-overview': () => ({ state: 'as-loaded', opens: [], texts: [['.wpcpm-head', LONG_MENTOR.name]] }),
+    'long-words-students': () => ({ state: 'all-open', act: { open: 'main' }, opens: [], texts: [['main', LONG_CARD_STUDENT.name]] }),
+    'long-words-choice': () => ({ state: 'all-open', act: { open: 'main' }, opens: [CARD_CHOICE_VIEWING('mentor')], texts: [['main', CARD_CHOICES.mentor], ['select[name="wpcpm_mentor"]', LONG_MENTOR.name]] }),
+    'report-sections': () => ({ state: 'all-open', act: { open: '#wpcpm-report-form form.wpcpm-report' }, opens: ['#wpcpm-report-form form.wpcpm-report details.wpcpm-ui-fold[open]'], texts: [] }),
+    'feedback-f1': () => feedback('f1'), 'feedback-f2': () => feedback('f2'), 'feedback-f3': () => feedback('f3'),
+    'report-refused': () => refused('report-refused'), 'feedback-refused': () => refused('feedback-refused'),
+    'viewing-as-student': () => ({ state: 'as-loaded', opens: [CARD_VIEWING('student')], texts: [] }),
+    'long-words-student-overview': () => ({ state: 'as-loaded', opens: [], texts: [['.wpcpm-head', LONG_CARD_STUDENT.name]] }),
+    'long-words-student-program': () => ({ state: 'all-open', act: { open: 'main' }, opens: [], texts: [['main', LONG_CARD_STUDENT.name]] }),
+    'long-words-mentor': () => ({ state: 'all-open', act: { open: 'main' }, opens: [], texts: [['main', LONG_MENTOR.name], ['main', LONG_MENTOR.email]] }),
+    'long-words-pick': () => ({ state: 'all-open', act: { open: 'main' }, opens: [CARD_CHOICE_VIEWING('student')], texts: [['main', CARD_CHOICES.student], ['select[name="wpcpm_student_view"]', LONG_CARD_STUDENT.name]] }),
+  };
+  const out = [];
+  for (const [key, { card, view, readers }] of Object.entries(REPORT_CARD_STATES)) {
+    for (const who of readers) out.push({ rcState: key, rcReader: who, card, view, ...how[key](who) });
+  }
+  return out;
+}
+/**
+ * Appends the open-state, folded-menu and no-script scenes for both Report Cards on the shared parts.
+ * Non-refusal scenes (and their folded twins) are placed before refusal posts so a refusal's cache clear never hides a fold.
+ */
+function reportCardStageBScenes(existing) {
+  const out = [];
+  const add = (card, screen, state, path, how = {}) => out.push({ area: `${card}-report-card`, screen, state, path, panelBuild: 'after', ...how });
+  // Choice states keeping a requested view.
+  for (const [reader, keeps] of [['admin-no-mentor', 'students'], ['admin-no-student', 'program']]) {
+    const r = CARD_READERS[reader];
+    add(r.card, `${reader}-choice-keeps-${keeps}`, 'all-open', cardPath(reader, keeps), {
+      rcReader: reader, rcView: keeps, choice: true, onlyWidths: REPORT_CARD_WIDTHS, act: { open: 'main' },
+      expect: { selectors: [CARD_CHOICE_VIEWING(r.card)], texts: [['main', CARD_CHOICES[r.card]]] },
+      note: `${reader}: nobody named, on ?wpcpm_view=${keeps}: the choice keeps the view`,
+    });
+  }
+  const states = reportCardStateScenes();
+  const buildState = g => {
+    const r = CARD_READERS[g.rcReader];
+    const login = r.login ? { login: r.login } : {};
+    const view = r.choice ? null : g.view;
+    return {
+      area: `${g.card}-report-card`, screen: `${g.rcReader}-${g.rcState}`, state: g.state, path: cardPath(g.rcReader, r.choice ? 'overview' : g.view),
+      panelBuild: 'after', rcState: g.rcState, rcReader: g.rcReader, rcView: g.view, ...login, ...(g.act ? { act: g.act } : {}),
+      onlyWidths: REPORT_CARD_WIDTHS,
+      expect: { selectors: [...(view ? [currentItem(view)] : []), ...g.opens], ...(g.texts && g.texts.length ? { texts: g.texts } : {}) },
+      note: `${g.rcState}: ${g.rcReader}`,
+    };
+  };
+  const nonRefusal = states.filter(g => !CARD_REFUSALS[g.rcState]).map(buildState);
+  out.push(...nonRefusal);
+  // Folded menu at 1110 and 1200 for every open view, guide, update, choice-keeps-view and non-refusal open state.
+  const toFold = [
+    ...existing.filter(x => ((x.reportCard && x.state === 'all-open') || x.area === 'report-card-pages') && x.onlyWidths === REPORT_CARD_WIDTHS),
+    ...out,
+  ];
+  for (const s of toFold) {
+    out.push({ ...s, state: s.state + '-menu-folded', onlyWidths: FOLDED_WIDTHS, folded: true, note: (s.note ? s.note + '; ' : '') + 'the side menu folded (Collapse menu)' });
+  }
+  // Refusal scenes and their folded twins after all non-refusal scenes.
+  const refusalScenes = states.filter(g => CARD_REFUSALS[g.rcState]).map(buildState);
+  out.push(...refusalScenes);
+  for (const s of refusalScenes) {
+    out.push({ ...s, state: s.state + '-menu-folded', onlyWidths: FOLDED_WIDTHS, folded: true, note: s.note + '; the side menu folded (Collapse menu)' });
+  }
+  // No-script pass at 390, 768 and 1280: every view as it loads, Viewing as with Show (viewing and choice), and both refusals.
+  for (const reader of [M, AM, S, AS]) {
+    const r = CARD_READERS[reader];
+    for (const view of r.views) {
+      add(r.card, `noscript-${reader}-${view}`, 'as-loaded', cardPath(reader, view), {
+        noScript: true, reportCard: true, reader, view, rcState: 'noscript', rcReader: reader, rcView: view,
+        ...(r.login ? { login: r.login } : {}), onlyWidths: NOSCRIPT_WIDTHS,
+        expect: { selectors: [currentItem(view)] }, note: `${reader}: the ${view} view as it loads with JavaScript off`,
+      });
+    }
+  }
+  for (const reader of [AM, AS, 'admin-no-mentor', 'admin-no-student']) {
+    const r = CARD_READERS[reader];
+    const selectors = r.choice ? [CARD_CHOICE_VIEWING(r.card), CARD_CHOICE_SHOW] : [CARD_VIEWING(r.card), CARD_VIEWING_SHOW];
+    add(r.card, `noscript-${reader}-viewing-as`, 'as-loaded', cardPath(reader), {
+      noScript: true, rcState: 'noscript-viewing-as', rcReader: reader, rcView: 'overview',
+      onlyWidths: NOSCRIPT_WIDTHS, expect: { selectors },
+      note: `${reader}: the Viewing as select and its Show, with JavaScript off`,
+    });
+  }
+  // No-script Viewing as GET submissions (read-only: does not change ui-ready).
+  for (const [reader, view, targetId, targetName] of [
+    [AM, 'students', '{MENTOR_ID}', 'Linden Example'],
+    ['admin-no-mentor', 'overview', '{MENTOR_ID}', 'Linden Example'],
+    [AS, 'program', '{STUDENT_ID}', 'Beginner Example'],
+    ['admin-no-student', 'overview', '{STUDENT_ID}', 'Beginner Example'],
+  ]) {
+    const r = CARD_READERS[reader];
+    const form = r.choice ? '.wpcpm-report-card__choice form.wpcpm-ui-viewing' : '.wpcpm-head form.wpcpm-ui-viewing';
+    const arg = CARD_ARGS[r.card];
+    add(r.card, `noscript-${reader}-viewing-as-submit`, 'submitted', cardPath(reader, view), {
+      noScript: true, rcState: 'noscript-viewing-as-submit', rcForm: `${r.card}-viewing-as`, rcReader: reader, rcView: view,
+      onlyWidths: NOSCRIPT_WIDTHS,
+      act: { submit: { form, fill: [[`select[name="${arg}"]`, targetId, 'select']], submit: '.wpcpm-ui-viewing__show button' } },
+      expect: { address: `${arg}=${targetId}`, selectors: [currentItem(view), CARD_VIEWING(r.card)], texts: [['.wpcpm-head', targetName]] },
+      note: `${reader}: submit Viewing as with Show, with JavaScript off`,
+    });
+  }
+  // No-script Help Ask box GET submissions (read-only: posts with nonce to Need help? and renders the server answer).
+  for (const reader of [M, AM, 'admin-no-mentor', AS, 'admin-no-student']) {
+    const r = CARD_READERS[reader];
+    add(r.card, `noscript-${reader}-ask-submit`, 'submitted', cardPath(reader, 'overview'), {
+      noScript: true, rcState: 'noscript-ask-submit', rcForm: `${r.card}-ask`, rcReader: reader, rcView: 'overview',
+      ...(r.login ? { login: r.login } : {}), onlyWidths: NOSCRIPT_WIDTHS,
+      act: { submit: { form: 'form.wpcpm-frame__ask', fill: [['#wpcpm-frame-ask', 'How do mentor calls work?']], submit: 'enter' } },
+      expect: { address: `wpcpm_ask_for=${r.card}`, selectors: ['.wpcpm-handbook', '.wpcpm-handbook__answer', '.wpcpm-handbook__text'], absent: ['.wpcpm-handbook__hint'], texts: [['.wpcpm-handbook', 'Need help?']] },
+      note: `${reader}: submit the sidebar Help Ask box with JavaScript off`,
+    });
+  }
+  // No-script AI Mentor chat composer (JS-only REST form: no action attribute and no name on textarea; photographs what the reader sees with JavaScript off).
+  for (const reader of [S, AS]) {
+    const r = CARD_READERS[reader];
+    add('student', `noscript-${reader}-tutor-composer`, 'no-script', cardPath(reader, 'ai-mentor'), {
+      noScript: true, rcState: 'noscript-tutor-composer', rcForm: 'student-tutor-composer', rcReader: reader, rcView: 'ai-mentor',
+      ...(r.login ? { login: r.login } : {}), onlyWidths: NOSCRIPT_WIDTHS,
+      expect: { ...(reader === AS ? { address: 'wpcpm_student_view={STUDENT_ID}' } : {}), selectors: [currentItem('ai-mentor'), '#wpcpm-tutor form.wpcpm-tutor__form[method="post"]:not([action])', '#wpcpm-tutor textarea#wpcpm-tutor-message:not([name])'], texts: [['#wpcpm-tutor', 'AI Mentor'], ['#wpcpm-tutor .wpcpm-tutor__noscript', 'AI Mentor needs JavaScript']] },
+      note: `${reader}: AI Mentor composer with JavaScript off (no server-side POST handler; the line shown only without JavaScript says so; photographs what the reader sees)`,
+    });
+  }
+  for (const reader of [S, AS]) {
+    const r = CARD_READERS[reader];
+    for (const key of Object.keys(CARD_REFUSALS)) {
+      const x = CARD_REFUSALS[key];
+      add('student', `noscript-${reader}-${key}`, 'refused', cardPath(reader, 'report'), {
+        noScript: true, rcState: `noscript-${key}`, rcReader: reader, rcView: 'report',
+        ...(r.login ? { login: r.login } : {}), act: { refuse: { form: x.form, fill: x.fill, noValidate: x.noValidate } },
+        onlyWidths: NOSCRIPT_WIDTHS, expect: { selectors: [currentItem('report'), x.problem, x.invalid] },
+        note: `${reader}: ${key}, posted with JavaScript off`,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * No-script form-submission scenes that write to ui-ready: appended at the very end of scenes()
+ * so every scene in the rig that reads the seed as it was runs before any form writes.
+ */
+function reportCardNoScriptWriteScenes() {
+  const out = [];
+  const add = (card, reader, formKey, screen, view, act, expect, extra = {}) => {
+    const r = CARD_READERS[reader];
+    out.push({
+      area: `${card}-report-card`, screen, state: 'submitted', path: cardPath(reader, view),
+      panelBuild: 'after', noScript: true, rcWrite: true, rcForm: formKey, rcState: screen, rcReader: reader, rcView: view,
+      ...(r.login ? { login: r.login } : {}), act, onlyWidths: NOSCRIPT_WIDTHS, expect, ...extra,
+    });
+  };
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-note', `noscript-${reader}-note`, 'students',
+      { submit: { form: '#wpcpm-student-{MENTEE_RECORD} form.wpcpm-notes__form', fill: [['textarea[name="note"]', 'Example note posted without script.']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=students', selectors: [currentItem('students'), '#wpcpm-student-{MENTEE_RECORD} .wpcpm-notes__message.is-success'], texts: [['#wpcpm-student-{MENTEE_RECORD} .wpcpm-notes__message', 'Note saved.']] },
+      { note: `${reader}: add a student note with JavaScript off` });
+    add('mentor', reader, 'mentor-note-delete', `noscript-${reader}-note-delete`, 'students',
+      { submit: { form: '#wpcpm-student-{MENTEE_RECORD} form.wpcpm-note__delete', fill: [] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=students', selectors: [currentItem('students'), '#wpcpm-student-{MENTEE_RECORD} .wpcpm-notes__message.is-success'], texts: [['#wpcpm-student-{MENTEE_RECORD} .wpcpm-notes__message', 'Note deleted.']] },
+      { resetNote: true, note: `${reader}: delete a student note with JavaScript off` });
+    add('mentor', reader, 'mentor-availability', `noscript-${reader}-availability-save`, 'availability',
+      { submit: { form: '#wpcpm-availability form.wpcpm-availability__form-parts', fill: [['#wpcpm-av-1-0-start', '09:00'], ['#wpcpm-av-1-0-end', '11:00'], ['#wpcpm-av-note', 'Example availability note without script.']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=availability', selectors: [currentItem('availability'), '#wpcpm-availability .wpcpm-dashboard__message--success'], texts: [['#wpcpm-availability .wpcpm-dashboard__message--success', 'Availability saved. Students can book the slots it opens.']] },
+      { note: `${reader}: save mentor availability with JavaScript off` });
+    add('mentor', reader, 'mentor-planner', `noscript-${reader}-planner-save`, 'calls',
+      { submit: { form: '#wpcpm-calls details.wpcpm-sessions__new form.wpcpm-sessions__form', fill: [['#wpcpm-session-date', reader === M ? 14 : 17, 'future-date'], ['#wpcpm-session-time', '10:00'], ['#wpcpm-session-topic', 'Example group session without script.']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Your group session is created. Your students can see it and join.']] },
+      { note: `${reader}: plan a group session with JavaScript off` });
+  }
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-session-note', `noscript-${reader}-session-note`, 'calls',
+      { submit: { form: '#wpcpm-calls form:has(input[name="action"][value="wpcpm_session_note"])', fill: [['textarea[name="note"]', reader === M ? 'Example session note posted without script.' : 'Example session note posted by Administrator without script.']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Your note is saved, and it is on every card of everybody who was there.']] },
+      { resetSessionAttendee: true, note: `${reader}: add a group session note with JavaScript off` });
+  }
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-session-edit', `noscript-${reader}-session-edit`, 'calls',
+      { submit: { form: '#wpcpm-calls form.wpcpm-sessions__form:has(input[name="action"][value="wpcpm_edit_session"])', fill: [['textarea[name="topic"]', reader === M ? 'Example group session edited without script.' : 'Example group session edited by Administrator without script.']] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Your group session is updated. If the time changed, everybody on it has been emailed a new invitation.']] },
+      { resetSession: true, note: `${reader}: edit a group session with JavaScript off` });
+  }
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-session-cancel', `noscript-${reader}-session-cancel`, 'calls',
+      { submit: { form: '#wpcpm-calls li.wpcpm-agenda__row:has(input[name="action"][value="wpcpm_edit_session"]) form.wpcpm-call__cancel', fill: [] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'That session is canceled, and everybody who was on it has been emailed.']] },
+      { resetSession: true, note: `${reader}: cancel a group session with JavaScript off` });
+  }
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-call-cancel', `noscript-${reader}-call-cancel`, 'calls',
+      { submit: { form: '#wpcpm-calls li.wpcpm-agenda__row:not(:has(input[name="action"][value="wpcpm_edit_session"])) form.wpcpm-call__cancel', fill: [] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_view=calls', selectors: [currentItem('calls'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'That call is canceled and the slot is free again.']] },
+      { resetMentorCall: true, note: `${reader}: cancel a one-to-one call with JavaScript off` });
+  }
+  add('mentor', M, 'mentor-event-join', 'noscript-mentor-event-join', 'events',
+    { submit: { form: '#wpcpm-sevents form:has(input[name="action"][value="wpcpm_sevent_join"])', fill: [] } },
+    { address: 'wpcpm_view=events', selectors: [currentItem('events'), '#wpcpm-sevents .wpcpm-sevent__message--success'], texts: [['#wpcpm-sevents .wpcpm-sevent__message--success', 'You joined the event.']] },
+    { resetEvent: 'unjoined', note: 'mentor: join an event with JavaScript off' });
+  add('mentor', M, 'mentor-event-leave', 'noscript-mentor-event-leave', 'events',
+    { submit: { form: '#wpcpm-sevents form:has(input[name="action"][value="wpcpm_sevent_leave"])', fill: [] } },
+    { address: 'wpcpm_view=events', selectors: [currentItem('events'), '#wpcpm-sevents .wpcpm-sevent__message--success'], texts: [['#wpcpm-sevents .wpcpm-sevent__message--success', 'You left the event, and your place is free for somebody else.']] },
+    { resetEvent: 'joined', note: 'mentor: leave an event with JavaScript off' });
+  add('mentor', M, 'mentor-tool-claim', 'noscript-mentor-tool-claim', 'tools',
+    { submit: { form: '#wpcpm-tools form.wpcpm-tools__form:has(input[name="action"][value="wpcpm_claim_tool"])', fill: [] } },
+    { address: 'wpcpm_view=tools', selectors: [currentItem('tools'), '#wpcpm-tools .wpcpm-dashboard__message--success'], texts: [['#wpcpm-tools .wpcpm-dashboard__message--success', 'Your code is below. It is yours to keep, and it stays on this page.']] },
+    { resetTool: 'claimable', note: 'mentor: claim a sponsor tool code with JavaScript off' });
+  add('mentor', M, 'mentor-tool-problem', 'noscript-mentor-tool-problem', 'tools',
+    { submit: { form: '#wpcpm-tools form.wpcpm-tools__form--problem:has(input[name="action"][value="wpcpm_claim_problem"])', fill: [] } },
+    { address: 'wpcpm_view=tools', selectors: [currentItem('tools'), '#wpcpm-tools .wpcpm-dashboard__message--success'], texts: [['#wpcpm-tools .wpcpm-dashboard__message--success', 'Thank you. Your program contact has been told and will get back to you.']] },
+    { resetTool: 'claimed', note: 'mentor: report a problem with a claimed tool code with JavaScript off' });
+  for (const reader of [S, AS]) {
+    add('student', reader, 'student-hours', `noscript-${reader}-hours`, 'program',
+      { submit: { form: 'form.wpcpm-hours', fill: [[`#wpcpm-report-${HOURS_KEY}`, reader === S ? '12' : '14']] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=program', selectors: [currentItem('program'), 'form.wpcpm-hours .wpcpm-hours__message.is-success'], texts: [['form.wpcpm-hours .wpcpm-hours__message', 'Hours saved.']] },
+      { note: `${reader}: save hours on My program with JavaScript off` });
+    add('student', reader, 'student-report', `noscript-${reader}-report-save`, 'report',
+      { submit: { form: '#wpcpm-report-form form:has(input[name="wpcpm_from"][value="form"])', fill: [[`#wpcpm-report-${GRADE_KEY}`, '92', 'open']] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=report', selectors: [currentItem('report'), '#wpcpm-report-form .wpcpm-calls__message--success'], texts: [['#wpcpm-report-form .wpcpm-calls__message--success', 'Your report form is saved, and your mentor can see it.']] },
+      { note: `${reader}: save the report form with JavaScript off` });
+    add('student', reader, 'student-feedback', `noscript-${reader}-feedback-send`, 'report',
+      { submit: { form: '#wpcpm-feedback-f1 form', fill: [[`#wpcpm-feedback-${CLEAR_KEY}`, 'Very clear', 'select']] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=report', selectors: [currentItem('report'), '#wpcpm-feedback-f1 .wpcpm-calls__message--success'], texts: [['#wpcpm-feedback-f1 .wpcpm-calls__message', 'Thank you. Your answers have been sent. You can change them at any time.']] },
+      { note: `${reader}: send feedback form 1 with JavaScript off` });
+    add('student', reader, 'student-feedback-f2', `noscript-${reader}-feedback-f2-send`, 'report',
+      { submit: { form: '#wpcpm-feedback-f2 form', fill: [[`#wpcpm-feedback-${F2_HOURS_KEY}`, 'Yes', 'select']] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=report', selectors: [currentItem('report'), '#wpcpm-feedback-f2 .wpcpm-calls__message--success'], texts: [['#wpcpm-feedback-f2 .wpcpm-calls__message', 'Thank you. Your answers have been sent. You can change them at any time.']] },
+      { note: `${reader}: send feedback form 2 with JavaScript off` });
+    add('student', reader, 'student-feedback-f3', `noscript-${reader}-feedback-f3-send`, 'report',
+      { submit: { form: '#wpcpm-feedback-f3 form', fill: [[`#wpcpm-feedback-${F3_RECOMMEND_KEY}`, 'Likely', 'select']] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=report', selectors: [currentItem('report'), '#wpcpm-feedback-f3 .wpcpm-calls__message--success'], texts: [['#wpcpm-feedback-f3 .wpcpm-calls__message', 'Thank you. Your answers have been sent. You can change them at any time.']] },
+      { note: `${reader}: send feedback form 3 with JavaScript off` });
+    const slackRowDone = '#wpcpm-checklist li.wpcpm-ui-list__row:has(a[href="https://make.wordpress.org/chat/"]) .wpcpm-status--green';
+    add('student', reader, 'student-checklist', `noscript-${reader}-checklist`, 'overview',
+      { submit: { form: '#wpcpm-checklist form:has(input[name="item"][value="slack"])', fill: [] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : '/student-dashboard/', selectors: [currentItem('overview'), slackRowDone], absent: ['#wpcpm-checklist form:has(input[name="item"][value="slack"])'], texts: [[slackRowDone, 'Done']] },
+      { resetTicks: true, note: `${reader}: tick a checklist step with JavaScript off` });
+  }
+  add('student', S, 'student-timezone', 'noscript-student-timezone', 'mentor',
+    { submit: { form: '#wpcpm-calls form.wpcpm-calls__zone', fill: [['#wpcpm-call-zone', 'UTC', 'select']], submit: '.wpcpm-ui-actions button[type="submit"]' } },
+    { address: 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Times are now shown in your timezone.']] },
+    { resetStudentCall: 'none', note: 'student: save display timezone on My mentor with JavaScript off' });
+  for (const reader of [S, AS]) {
+    add('student', reader, 'student-book-call', `noscript-${reader}-book-call`, 'mentor',
+      { submit: { form: '#wpcpm-calls form.wpcpm-slots__form', fill: [['#wpcpm-call-topic', reader === AS ? 'Example topic booked by Administrator without script.' : 'Example topic booked without script.']], submit: 'button[name="start"]' } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'Your call is booked. It is in the list above, and your mentor can see it too.']] },
+      { resetStudentCall: 'none', note: `${reader}: book a one-to-one call with JavaScript off` });
+    add('student', reader, 'student-call-cancel', `noscript-${reader}-call-cancel`, 'mentor',
+      { submit: { form: '#wpcpm-calls form.wpcpm-call__cancel', fill: [] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'That call is canceled and the slot is free again.']] },
+      { resetStudentCall: 'booked', note: `${reader}: cancel a one-to-one call with JavaScript off` });
+  }
+  add('student', S, 'student-session-join', 'noscript-student-session-join', 'mentor',
+    { submit: { form: '#wpcpm-calls .wpcpm-sessions--student form:has(input[name="action"][value="wpcpm_join_session"])', fill: [] } },
+    { address: 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'You are on the session. It is in your list above, and there is an invitation in your email.']] },
+    { resetStudentSession: 'joinable', note: 'student: join a group session with JavaScript off' });
+  add('student', S, 'student-series-join', 'noscript-student-series-join', 'mentor',
+    { submit: { form: '#wpcpm-calls .wpcpm-sessions--student form:has(input[name="action"][value="wpcpm_join_series"])', fill: [] } },
+    { address: 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'They are in your list above, and one email holds the ones you joined just now for your calendar.']] },
+    { resetStudentSession: 'series', note: 'student: join a group session series with JavaScript off' });
+  for (const reader of [S, AS]) {
+    add('student', reader, 'student-session-leave', `noscript-${reader}-session-leave`, 'mentor',
+      { submit: { form: '#wpcpm-calls .wpcpm-sessions--student form:has(input[name="action"][value="wpcpm_leave_session"])', fill: [] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : 'wpcpm_view=mentor', selectors: [currentItem('mentor'), '#wpcpm-calls .wpcpm-dashboard__message--success'], texts: [['#wpcpm-calls .wpcpm-dashboard__message--success', 'You have left that session, and your place is free for somebody else.']] },
+      { resetStudentSession: 'joined', note: `${reader}: leave a group session with JavaScript off` });
+  }
+  add('student', S, 'student-event-join', 'noscript-student-event-join', 'events',
+    { submit: { form: '#wpcpm-sevents form:has(input[name="action"][value="wpcpm_sevent_join"])', fill: [] } },
+    { address: 'wpcpm_view=events', selectors: [currentItem('events'), '#wpcpm-sevents .wpcpm-sevent__message--success'], texts: [['#wpcpm-sevents .wpcpm-sevent__message--success', 'You joined the event.']] },
+    { resetEvent: 'unjoined', note: 'student: join an event with JavaScript off' });
+  add('student', S, 'student-event-leave', 'noscript-student-event-leave', 'events',
+    { submit: { form: '#wpcpm-sevents form:has(input[name="action"][value="wpcpm_sevent_leave"])', fill: [] } },
+    { address: 'wpcpm_view=events', selectors: [currentItem('events'), '#wpcpm-sevents .wpcpm-sevent__message--success'], texts: [['#wpcpm-sevents .wpcpm-sevent__message--success', 'You left the event, and your place is free for somebody else.']] },
+    { resetEvent: 'joined', note: 'student: leave an event with JavaScript off' });
+  add('student', S, 'student-tool-claim', 'noscript-student-tool-claim', 'tools',
+    { submit: { form: '#wpcpm-tools form.wpcpm-tools__form:has(input[name="action"][value="wpcpm_claim_tool"])', fill: [] } },
+    { address: 'wpcpm_view=tools', selectors: [currentItem('tools'), '#wpcpm-tools .wpcpm-dashboard__message--success'], texts: [['#wpcpm-tools .wpcpm-dashboard__message--success', 'Your code is below. It is yours to keep, and it stays on this page.']] },
+    { resetTool: 'claimable', note: 'student: claim a sponsor tool code with JavaScript off' });
+  add('student', S, 'student-tool-problem', 'noscript-student-tool-problem', 'tools',
+    { submit: { form: '#wpcpm-tools form.wpcpm-tools__form--problem:has(input[name="action"][value="wpcpm_claim_problem"])', fill: [] } },
+    { address: 'wpcpm_view=tools', selectors: [currentItem('tools'), '#wpcpm-tools .wpcpm-dashboard__message--success'], texts: [['#wpcpm-tools .wpcpm-dashboard__message--success', 'Thank you. Your program contact has been told and will get back to you.']] },
+    { resetTool: 'claimed', note: 'student: report a problem with a claimed tool code with JavaScript off' });
+  add('student', S, 'student-memory-forget', 'noscript-student-memory-forget', 'ai-mentor',
+    { submit: { form: '#wpcpm-tutor form:has(input[name="action"][value="wpcpm_tutor_memory_forget"])', fill: [] } },
+    { address: 'wpcpm_view=ai-mentor', selectors: [currentItem('ai-mentor'), '#wpcpm-tutor', '#wpcpm-tutor form:has(input[name="action"][value="wpcpm_tutor_memory_forget"])'], absent: ['#wpcpm-tutor li.wpcpm-ui-list__row:nth-child(2)'], texts: [['#wpcpm-tutor .wpcpm-ui-list__row .wpcpm-ui-list__name', 'Comfortable running the standalone PHP test suites']] },
+    { resetTutorMemory: true, note: 'student: forget one AI Mentor memory item with JavaScript off' });
+  add('student', S, 'student-memory-forget-all', 'noscript-student-memory-forget-all', 'ai-mentor',
+    { submit: { form: '#wpcpm-tutor form:has(input[name="action"][value="wpcpm_tutor_memory_forget_all"])', fill: [], confirm: true } },
+    { address: 'wpcpm_view=ai-mentor', selectors: [currentItem('ai-mentor'), '#wpcpm-tutor'], absent: ['#wpcpm-tutor form:has(input[name="action"][value="wpcpm_tutor_memory_forget_all"])', '#wpcpm-tutor form:has(input[name="action"][value="wpcpm_tutor_memory_forget"])'], texts: [['#wpcpm-tutor', 'AI Mentor']] },
+    { resetTutorMemory: true, note: 'student: forget all AI Mentor memory through the no-script ask_first confirmation page' });
+  for (const reader of [M, AM]) {
+    add('mentor', reader, 'mentor-talked', `noscript-${reader}-talked`, 'overview',
+      { submit: { form: 'main form.wpcpm-quiet__talked:has(input[name="action"][value="wpcpm_student_talked"])', fill: [] } },
+      { address: reader === AM ? 'wpcpm_mentor={MENTOR_ID}' : '/mentor-dashboard/', selectors: [currentItem('overview'), '.wpcpm-quiet__notice .wpcpm-notes__message.is-success'], texts: [['.wpcpm-quiet__notice .wpcpm-notes__message.is-success', 'Noted. Nia Example is off the list until they go quiet again.']] },
+      { resetQuiet: 'mentor', note: `${reader}: press We've already talked for a quiet mentee with JavaScript off` });
+  }
+  for (const reader of [S, AS]) {
+    add('student', reader, 'student-talked', `noscript-${reader}-talked`, 'overview',
+      { submit: { form: 'main form.wpcpm-quiet__talked:has(input[name="action"][value="wpcpm_student_talked"])', fill: [] } },
+      { address: reader === AS ? 'wpcpm_student_view={STUDENT_ID}' : '/student-dashboard/', selectors: [currentItem('overview'), '.wpcpm-quiet__notice .wpcpm-notes__message.is-success'], texts: [['.wpcpm-quiet__notice .wpcpm-notes__message.is-success', reader === S ? 'Noted, thank you for letting us know.' : 'Noted. Beginner Example is off the list until they go quiet again.']] },
+      { resetQuiet: 'student', note: `${reader}: press We've already talked on the quiet notice with JavaScript off` });
+  }
+  return out;
+}
+
 const DASH = '/administrator-dashboard/';
 const ADMIN = (page, tab = '') => '/wp-admin/admin.php?page=' + page + (tab ? '&tab=' + tab : '');
 
@@ -491,6 +887,49 @@ export function scenes({ graduation = false } = {}) {
     add('sponsor-dashboard', label, 'all-open', '/sponsor-dashboard/' + (v ? `?wpcpm_view=${v}` : ''), { act: { open: 'main' }, note: "the copy's first sponsor (scrubbed, names replaced)" });
   }
 
+  // The Report Cards' available views are read again by fill() from the seed lookups.
+  const reportReaders = [
+    ['mentor', 'mentor', MENTOR_VIEWS, '{MENTOR_LOGIN}'],
+    ['admin-viewing-mentor', 'mentor', MENTOR_VIEWS.slice(0, 4)],
+    ['admin-no-mentor', 'mentor', ['overview']],
+    ['student', 'student', STUDENT_VIEWS, '{STUDENT_LOGIN}'],
+    ['admin-viewing-student', 'student', STUDENT_VIEWS.slice(0, 5)],
+    ['admin-no-student', 'student', ['overview']],
+  ];
+  for (const [reader, audience, views, login] of reportReaders) {
+    for (const view of views) {
+      const args = [];
+      if (view !== 'overview') args.push('wpcpm_view=' + view);
+      if (reader.startsWith('admin-viewing')) args.push(audience === 'mentor' ? 'wpcpm_mentor={MENTOR_ID}' : 'wpcpm_student_view={STUDENT_ID}');
+      const path = `/${audience}-dashboard/` + (args.length ? '?' + args.join('&') : '');
+      for (const state of ['closed', 'all-open']) {
+        add(`${audience}-report-card`, `${reader}-${view}`, state, path, {
+          reportCard: true, reader, view, login, choice: reader.startsWith('admin-no'), onlyWidths: REPORT_CARD_WIDTHS,
+          expect: { selectors: [reader.startsWith('admin-no') ? `select[name="${audience === 'mentor' ? 'wpcpm_mentor' : 'wpcpm_student_view'}"]` : currentItem(view)] },
+          ...(state === 'all-open' ? { act: { open: 'main' } } : {}),
+        });
+      }
+    }
+  }
+  for (const [audience, screen, path, view, card, wait] of [
+    ['mentor', 'student-old-address', '/mentor-dashboard/?wpcpm_student={MENTEE_RECORD}#wpcpm-student-{MENTEE_RECORD}', 'students', '#wpcpm-student-{MENTEE_RECORD}', false],
+    ['mentor', 'month-old-address', '/mentor-dashboard/?wpcpm_month=2026-12', 'calls', '#wpcpm-calls', false],
+    ['student', 'month-old-address', '/student-dashboard/?wpcpm_month=2026-12', 'mentor', '#wpcpm-calls', false],
+    ['mentor', 'availability-old-address', '/mentor-dashboard/#wpcpm-availability', 'availability', '#wpcpm-availability', true],
+    ['student', 'report-old-address', '/student-dashboard/#wpcpm-report-form', 'report', '#wpcpm-report-form', true],
+  ]) {
+    add(`${audience}-report-card`, screen, 'old-address', path, {
+      reportCard: true, reader: audience, view, login: audience === 'mentor' ? '{MENTOR_LOGIN}' : '{STUDENT_LOGIN}',
+      onlyWidths: REPORT_CARD_WIDTHS, act: { open: 'main' },
+      expect: { selectors: [currentItem(view), card], ...(wait ? { wait: true, address: 'wpcpm_view=' + view } : {}) },
+    });
+  }
+  for (const audience of ['mentor', 'student']) {
+    const login = audience === 'mentor' ? '{MENTOR_LOGIN}' : '{STUDENT_LOGIN}';
+    add('report-card-pages', `${audience}-guide`, 'as-loaded', `/${audience}-guide/`, { login, onlyWidths: REPORT_CARD_WIDTHS, viewportOnly: true, firstPx: 2400, expect: { selector: '.wpcpm-frame' } });
+    add('report-card-pages', `${audience}-update`, 'as-loaded', audience === 'mentor' ? '{MENTOR_UPDATE_PATH}' : '{STUDENT_UPDATE_PATH}', { login, onlyWidths: REPORT_CARD_WIDTHS, expect: { selector: '.wpcpm-frame' } });
+  }
+
   // D. Both Report Cards, as the Administrator viewing the second entry of the Viewing as list.
   add('mentor-report-card', 'admin-viewing-mentor', 'all-open', '/mentor-dashboard/', { act: { pick: 'select[name="wpcpm_mentor"]', open: 'main' } });
   add('student-report-card', 'admin-viewing-student', 'all-open', '/student-dashboard/', { act: { pick: 'select[name="wpcpm_student_view"]', open: 'main' } });
@@ -498,21 +937,24 @@ export function scenes({ graduation = false } = {}) {
   // posted), for the invented mentor with a meeting link set and for the one with none, at the Institution Dashboard's
   // seventeen widths. The fold and its form are drawn by both builds; the line over the first field by the new one alone.
   for (const [who, login] of [['link', '{PLANNER_LINK_LOGIN}'], ['none', '{PLANNER_NONE_LOGIN}']]) {
-    add('mentor-report-card', `planner-${who}`, 'fold-open', '/mentor-dashboard/', { login, planner: true, onlyWidths: INSTITUTION_WIDTHS, act: { openFold: { text: '^Plan a group session', scope: '.wpcpm-calls' } }, expect: { selectors: ['details.wpcpm-sessions__new[open] form.wpcpm-sessions__form'] }, note: `1.123.99: the planner open, the mentor ${who === 'link' ? 'with a meeting link set' : 'with no meeting link'}` });
+    add('mentor-report-card', `planner-${who}`, 'fold-open', '/mentor-dashboard/?wpcpm_view=calls', { login, planner: true, onlyWidths: INSTITUTION_WIDTHS, act: { openFold: { text: '^Plan a group session', scope: '.wpcpm-calls' } }, expect: { selectors: ['details.wpcpm-sessions__new[open] form.wpcpm-sessions__form'] }, note: `1.123.99: the planner open, the mentor ${who === 'link' ? 'with a meeting link set' : 'with no meeting link'}` });
   }
   // Both Report Cards as they are today, with the seed's content (seed-states.php, `report-cards`): the planner's mentor
   // Linden Example with three current students and a past one, and Drew Example, one of them. Each as its own reader and as
   // an Administrator viewing it; a fold opened only by pressing its summary, nothing posted.
   add('mentor-report-card', 'today-mentor', 'as-loaded', '/mentor-dashboard/', { login: '{PLANNER_LINK_LOGIN}', note: 'the mentor on their own card, as it loads' });
-  add('mentor-report-card', 'today-mentor', 'mentee-open', '/mentor-dashboard/', { login: '{PLANNER_LINK_LOGIN}', act: { openFold: { text: 'Drew Example', scope: 'main' } }, note: "Drew Example's row opened, its Report form fold left closed" });
+  add('mentor-report-card', 'today-mentor', 'mentee-open', '/mentor-dashboard/?wpcpm_view=students', { login: '{PLANNER_LINK_LOGIN}', act: { openFold: { text: 'Drew Example', scope: 'main' } }, note: "Drew Example's row opened, its Report form fold left closed" });
   add('mentor-report-card', 'today-admin-viewing-mentor', 'as-loaded', '/mentor-dashboard/?wpcpm_mentor={PLANNER_LINK_ID}', { note: 'an Administrator viewing the mentor, as it loads' });
   add('student-report-card', 'today-student', 'as-loaded', '/student-dashboard/', { login: '{DREW_LOGIN}', note: 'the student on their own card, as it loads' });
-  add('student-report-card', 'today-student', 'report-open', '/student-dashboard/', { login: '{DREW_LOGIN}', act: { openFold: { text: '.', scope: 'details.wpcpm-report__disclosure' } }, note: 'the Report form fold opened' });
+  add('student-report-card', 'today-student', 'report-open', '/student-dashboard/?wpcpm_view=report', { login: '{DREW_LOGIN}', act: { openFold: { text: '.', scope: 'details.wpcpm-report__disclosure' } }, note: 'the Report form fold opened' });
   add('student-report-card', 'today-admin-viewing-student', 'as-loaded', '/student-dashboard/?wpcpm_student_view={DREW_ID}', { note: 'an Administrator viewing the student, as it loads' });
   if (graduation) {
     add('student-report-card', 'admin-viewing-pending-student', 'all-open', '/student-dashboard/?wpcpm_student_view={PENDING_STUDENT}', { act: { open: 'main' }, note: 'the pending student the state made, Riley Example' });
     add('mentor-report-card', 'admin-viewing-pending-mentor', 'all-open', '/mentor-dashboard/?wpcpm_mentor={PENDING_MENTOR}', { act: { open: 'main' }, note: "the pending student's mentor, Harper Example" });
   }
+
+  // Both Report Cards on the shared parts: open states, refusals, long words, folded menu and no-script.
+  list.push(...reportCardStageBScenes(list));
 
   // E. Every wp-admin tab of every plugin screen, and the open states the releases change.
   add('wpadmin', 'overview', 'default', ADMIN('wpcpm'));
@@ -553,6 +995,9 @@ export function scenes({ graduation = false } = {}) {
   add('admin-pages', 'program-updates', 'as-loaded', '{UPDATES_PATH}', { note: 'the newest Program update in the frame, as it loads' });
   // The updates page's list is headed by its own name, Program updates.
   add('admin-pages', 'program-updates', 'fold-open', '{UPDATES_PATH}', { press: { scope: '.wpcpm-guide__contents', text: '^Program updates', ifShown: true }, note: 'the Program updates list pressed open where it is folded; drawn open on a wide window' });
+
+  // No-script form submissions that write to ui-ready: placed last, after every scene that reads the seed as it was.
+  list.push(...reportCardNoScriptWriteScenes());
 
   for (const s of list) {
     if (s.area !== 'wpadmin') continue;
@@ -674,40 +1119,81 @@ export function overflowLines(file, facts) {
  * (`.wpcpm-ui-field__control`, field() and the combo's select, class-wpcpm-ui.php:508) all of one height, a text area
  * aside; and no row action (`.wpcpm-ui-list__act`, class-wpcpm-ui.php:1474) drawn with a border.
  */
+// Each measure's test of one element, shared by gateMeasures() and gateWhy().
+// The Overview's rows carry the one secondary button the design gives them (design 5): that one is not a bordered row
+// action. Any other bordered one is, a second one on such a row too (Gate B's fix round).
+const bordered = a => a.border > 0 && !(a.overview && a.secondary && a.alone);
+// A card head is 56px; under 800px of main area its stacked form is 70px (Gate B's fix round: the parts' narrow form),
+// and a head of one line, with no phrase and no tag, stays 56px there (round 2, F8; `words` false).
+const cardHeadOk = h => h.h === (h.narrow && h.words !== false ? 70 : 56);
+// An inner fold head of words is 44px in the one-row form, its second piece on the title's line (round 2, F1): under
+// the title there only when the line has no room for both. Otherwise, and in the stacked form, it is its text
+// column's lines and the head's padding (66px with a second piece stacked). A head that holds a photo is the photo
+// and the head's own padding, the same above and below its content, and nothing touches the edge (Gate B, B3,
+// ruled): 68px, or its stacked lines.
+const innerHeadOk = h => {
+  if (h.photo) return h.photo.above === h.photo.below && h.photo.above >= 8;
+  if (h.lead === undefined) return h.h === 44;
+  if (h.second && h.second.under && h.second.fits && !h.stacked) return false;
+  // The parts' padding, 12px above and below (round 3, R1: the box model makes any head its lead plus its padding),
+  // and a lead that is its lines: 20px each, and 2px between the title and a second piece drawn under it.
+  const lines = h.lines === undefined ? Math.round((h.lead - (h.second && h.second.under ? 2 : 0)) / 20) : h.lines;
+  const lead = 20 * lines + (h.second && h.second.under ? 2 : 0);
+  // In the stacked form a status tag is the line under the text column (parts.css, task V1 ruling 1): the grid's 6px
+  // row gap and the tag's 22px are part of the head (Gate B, 17 Dec retake). Only there: in the wide form the tag is on
+  // the head's one row, so a tag under the title is off (Codex, rvgb1 finding 1).
+  const tag = h.tagUnder ? (h.stacked && 6 === h.tagUnder.gap && 22 === h.tagUnder.h ? 28 : NaN) : 0;
+  return 24 === h.pad && h.lead === lead && Math.round(h.h) === h.lead + tag + h.pad;
+};
+const partsButtons = r => (r.buttons || []).filter(b => b.parts);
+const partsFields = r => (r.fields || []).filter(f => f.parts && f.tag !== 'textarea');
+
 export function gateMeasures(r) {
   const nums = a => [...new Set(a)].sort((x, y) => x - y);
-  const buttonHeights = nums((r.buttons || []).filter(b => b.parts).map(b => b.h));
+  const buttonHeights = nums(partsButtons(r).map(b => b.h));
   const cards = (r.heads || []).filter(h => h.kind === 'card');
   const cardHeads = nums(cards.map(h => h.h));
   const inner = (r.heads || []).filter(h => h.kind === 'inner');
   const innerHeads = nums(inner.map(h => h.h));
-  const fieldHeights = nums((r.fields || []).filter(f => f.parts && f.tag !== 'textarea').map(f => f.h));
-  // The Overview's rows carry the one secondary button the design gives them (design 5): that one is not a bordered row
-  // action. Any other bordered one is, a second one on such a row too (Gate B's fix round).
-  const rowActionBorders = (r.rowActions || []).filter(a => a.border > 0 && !(a.overview && a.secondary && a.alone)).length;
+  const fieldHeights = nums(partsFields(r).map(f => f.h));
+  const rowActionBorders = (r.rowActions || []).filter(bordered).length;
   return {
     buttonHeights, oneButtonHeight: buttonHeights.length <= 1,
-    // A card head is 56px; under 800px of main area its stacked form is 70px (Gate B's fix round: the parts' narrow form),
-    // and a head of one line, with no phrase and no tag, stays 56px there (round 2, F8; `words` false).
-    cardHeads, cardHeads56: cards.every(h => h.h === (h.narrow && h.words !== false ? 70 : 56)),
-    // An inner fold head of words is 44px in the one-row form, its second piece on the title's line (round 2, F1): under
-    // the title there only when the line has no room for both. Otherwise, and in the stacked form, it is its text
-    // column's lines and the head's padding (66px with a second piece stacked). A head that holds a photo is the photo
-    // and the head's own padding, the same above and below its content, and nothing touches the edge (Gate B, B3,
-    // ruled): 68px, or its stacked lines.
-    innerHeads, innerHeads44: inner.every(h => {
-      if (h.photo) return h.photo.above === h.photo.below && h.photo.above >= 8;
-      if (h.lead === undefined) return h.h === 44;
-      if (h.second && h.second.under && h.second.fits && !h.stacked) return false;
-      // The parts' padding, 12px above and below (round 3, R1: the box model makes any head its lead plus its padding),
-      // and a lead that is its lines: 20px each, and 2px between the title and a second piece drawn under it.
-      const lines = h.lines === undefined ? Math.round((h.lead - (h.second && h.second.under ? 2 : 0)) / 20) : h.lines;
-      const lead = 20 * lines + (h.second && h.second.under ? 2 : 0);
-      return 24 === h.pad && h.lead === lead && Math.round(h.h) === h.lead + h.pad;
-    }),
+    cardHeads, cardHeads56: cards.every(cardHeadOk),
+    innerHeads, innerHeads44: inner.every(innerHeadOk),
     fieldHeights, oneFieldHeight: fieldHeights.length <= 1,
     rowActionBorders, rowActionsBorder0: 0 === rowActionBorders,
   };
+}
+
+/**
+ * The elements behind each Gate B measure that is OFF in one page's collect() (gateMeasures()), so a run names what to
+ * fix: the parts' buttons and boxes off the page's most common height (40px when no height is the most common), the card
+ * and inner fold heads that miss their rule, and the bordered row actions. Each element as collect() describes it, with
+ * its height (or border); at most 12 of each. An empty object when every measure holds.
+ */
+export function gateWhy(r) {
+  const g = gateMeasures(r);
+  const mode = list => {
+    const n = new Map();
+    for (const x of list) n.set(x, (n.get(x) || 0) + 1);
+    const top = [...n.entries()].sort((a, b) => b[1] - a[1] || Math.abs(a[0] - 40) - Math.abs(b[0] - 40));
+    return top.length > 1 && top[0][1] === top[1][1] ? 40 : (top[0] || [40])[0];
+  };
+  const cap = a => a.slice(0, 12);
+  const why = {};
+  if (!g.oneButtonHeight) {
+    const m = mode(partsButtons(r).map(b => b.h));
+    why.btn = cap(partsButtons(r).filter(b => b.h !== m).map(b => `${b.h} ${b.el}`));
+  }
+  if (!g.cardHeads56) why.card = cap((r.heads || []).filter(h => h.kind === 'card' && !cardHeadOk(h)).map(h => `${h.h} ${h.el}`));
+  if (!g.innerHeads44) why.inner = cap((r.heads || []).filter(h => h.kind === 'inner' && !innerHeadOk(h)).map(h => `${h.h} ${h.el}`));
+  if (!g.oneFieldHeight) {
+    const m = mode(partsFields(r).map(f => f.h));
+    why.field = cap(partsFields(r).filter(f => f.h !== m).map(f => `${f.h} ${f.el}`));
+  }
+  if (!g.rowActionsBorder0) why.rowbd = cap((r.rowActions || []).filter(bordered).map(a => `${a.border} ${a.el}`));
+  return why;
 }
 
 /** A scene's file name at a size, without the extension. */
@@ -733,9 +1219,32 @@ export async function prepare(context, scene) {
 
 /** The scene with its tokens filled; null when a token has no value on this copy. */
 export function fill(scene, values) {
+  // null: the plugin has no view lists (the base of a comparison), so the view is taken as that plugin draws the address.
+  if (scene.reportCard && !scene.choice && values.REPORT_CARD_VIEWS !== null && !(values.REPORT_CARD_VIEWS?.[scene.reader] || []).includes(scene.view)) return null;
   let missing = false;
   const sub = s => (typeof s === 'string' ? s.replace(/\{([A-Z_]+)\}/g, (m, k) => { if (!values[k]) missing = true; return k.endsWith('_PATH') ? String(values[k] || '') : encodeURIComponent(values[k] || ''); }) : s); // a _PATH token is a whole path
   const out = { ...scene, path: sub(scene.path), login: sub(scene.login) };
+  if (scene.act && (scene.act.submit || scene.act.refuse)) {
+    const subPost = p => ({
+      ...p,
+      form: sub(p.form),
+      ...(p.submit ? { submit: sub(p.submit) } : {}),
+      ...(p.fill ? { fill: p.fill.map(([sel, val, how]) => (how === undefined ? [sub(sel), sub(val)] : [sub(sel), sub(val), how])) } : {}),
+    });
+    out.act = {
+      ...scene.act,
+      ...(scene.act.submit ? { submit: subPost(scene.act.submit) } : {}),
+      ...(scene.act.refuse ? { refuse: subPost(scene.act.refuse) } : {}),
+    };
+  }
+  if (scene.expect) out.expect = {
+    ...scene.expect,
+    ...(scene.expect.address ? { address: sub(scene.expect.address) } : {}),
+    ...(scene.expect.selector ? { selector: sub(scene.expect.selector) } : {}),
+    ...(scene.expect.selectors ? { selectors: scene.expect.selectors.map(sub) } : {}),
+    ...(scene.expect.absent ? { absent: scene.expect.absent.map(sub) } : {}),
+    ...(scene.expect.texts ? { texts: scene.expect.texts.map(([sel, words]) => [sub(sel), sub(words)]) } : {}),
+  };
   return missing ? null : out;
 }
 
@@ -821,18 +1330,45 @@ async function openAround(page, selector) {
 }
 
 /**
- * Post a form to be refused, as the scene's reader: its folds opened, its boxes filled, its first submit pressed, the page it
- * lands on waited for. Only a refusal scene does this (its expect names the problem under a box, so a post that was taken is
- * never saved as a picture); WPCPM_Flash::keep() hands the typing back to the one drawing that follows, which is this one.
+ * Fill and submit a form as the scene's reader: its folds opened, its boxes filled, its submit pressed, the page it
+ * lands on waited for. Used both for refusal scenes (where expect names the problem under a box) and for no-script
+ * submission scenes (where expect names the landed view, person kept and outcome).
  */
-async function refuse(page, { form, fill = [], submit = '[type="submit"]' }) {
+export async function refuse(page, { form, fill = [], submit = '[type="submit"]', noValidate = false, confirm = false }) {
   if (!(await page.locator(form).count())) throw new Error(`no form ${form} to post`);
   await openAround(page, form);
   const f = page.locator(form).first();
-  for (const [sel, value] of fill) await f.locator(sel).first().fill(value);
+  if (noValidate) await f.evaluate(e => { e.noValidate = true; });
+  const widthSlot = { 390: 0, 768: 1, 1280: 2 };
+  let lastBox = null;
+  for (const [sel, value, how] of fill) {
+    // A box with a way of its own sits in a row that may be closed: the folds around it open first.
+    if (how) await openAround(page, `${form} ${sel}`);
+    const box = f.locator(sel).first();
+    if (how === 'text') { await box.evaluate(e => { e.type = 'text'; }); await box.fill(value); }
+    else if (how === 'set') await box.evaluate((e, v) => { if (e.tagName === 'SELECT') e.add(new Option(v, v)); if (e.type === 'radio' || e.type === 'checkbox') e.checked = true; e.value = v; }, value);
+    else if (how === 'select') await box.selectOption(String(value));
+    else if (how === 'future-date') {
+      const vp = typeof page.viewportSize === 'function' ? page.viewportSize() : null;
+      const offset = Number(value) + (vp && widthSlot[vp.width] !== undefined ? widthSlot[vp.width] : 0);
+      const day = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+      await box.fill(day);
+    }
+    else await box.fill(value);
+    lastBox = box;
+  }
   page.once('dialog', d => d.accept());
-  await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }), f.locator(submit).first().click()]);
+  const trigger = submit === 'enter'
+    ? (lastBox || f.locator('input:not([type="hidden"])').first()).press('Enter')
+    : f.locator(submit).first().click();
+  await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }), trigger]);
   await settle(page);
+  if (confirm) {
+    const confirmForm = page.locator('form:has(input[name="wpcpm_confirmed"][value="1"])').first();
+    if (!(await confirmForm.count())) throw new Error(`no confirmation form after ${form}`);
+    await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }), confirmForm.locator('[type="submit"]').first().click()]);
+    await settle(page);
+  }
 }
 
 async function press(page, { scope, text, nth = 0, item = '', ifShown = false }) {
@@ -918,6 +1454,7 @@ export async function stage(page, scene, base) {
     if (await s.count()) { await s.scrollIntoViewIfNeeded(); await s.click(); await settle(page); }
   }
   if (act.refuse) { await refuse(page, act.refuse); how.push('posted the form to be refused'); }
+  if (act.submit) { await refuse(page, act.submit); how.push('submitted the form'); }
   if (act.choose) { if (!(await page.locator(act.choose.input).count())) throw new Error(`no file box ${act.choose.input} on the page`); await openAround(page, act.choose.input); await page.locator(act.choose.input).first().setInputFiles({ name: act.choose.name, mimeType: act.choose.mimeType, buffer: Buffer.from(act.choose.text || '') }, { timeout: 5000 }); await page.waitForTimeout(250); how.push('chose a file, posted nothing'); }
   if (act.openFold) {
     const s = page.locator(`${act.openFold.scope} summary`, { hasText: new RegExp(act.openFold.text, 'i') }).first();

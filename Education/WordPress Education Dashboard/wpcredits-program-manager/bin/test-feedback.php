@@ -1179,6 +1179,10 @@ function render_as( $actor, $manage, array $values ) {
 
 	// Seeded straight into the record cache, so drawing the page makes no request at all.
 	$GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] = $values;
+	if ( $read_fails ) {
+		unset( $GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] );
+		$GLOBALS['queue'] = array_fill( 0, 4, response( 500, array( 'error' => 'EXAMPLE_READ_FAILED' ) ) );
+	}
 
 	ob_start();
 	WPCPM_Student_Feedback::render( new WP_User( STUDENT ), program_row() );
@@ -1189,6 +1193,13 @@ function render_as( $actor, $manage, array $values ) {
 $answered = $two + fill( 'f3', $forms );
 $own      = render_as( STUDENT, false, $answered );
 $theirs   = render_as( MANAGER, true, $answered );
+
+// The whole form, as the student reads it in the Report form view and in the section that view draws it in, for the
+// layout harness: its scales and dropdowns beside their questions while the frame's main area is wide, one column once
+// it is narrow, whatever the window.
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Student Report Card, the feedback forms in the Report form view', '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--report"><div class="wpcpm-module wpcpm-module--forms" id="wpcpm-module-forms"><section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form"><h3 class="wpcpm-student__heading">Report form</h3>' . $own . '</section></div></div>', 'student' );
+}
 
 ck( 'the student may answer both', array( control_for( $own, $list_column ), control_for( $own, $quote_column ) ),
     array( 'editable', 'editable' ) );
@@ -1921,9 +1932,9 @@ $f5_admin_unknown = $GLOBALS['redirect'];
 post_form( STUDENT, false, $f5_answer, true, 'f1' );
 $f5_own = $GLOBALS['redirect'];
 ck( 'F5: an Administrator\'s feedback save, and one refused as an unknown form, carry the student they were viewing; the student\'s own as before', array( $f5_admin, $f5_admin_unknown, $f5_own ), array(
-	'https://example.test/student-report-card/?wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-f1',
-	'https://example.test/student-report-card/?wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-nonsense',
-	'https://example.test/student-report-card/#wpcpm-feedback-f1',
+	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-f1',
+	'https://example.test/student-report-card/?wpcpm_view=report&wpcpm_student_view=' . STUDENT . '#wpcpm-feedback-nonsense',
+	'https://example.test/student-report-card/?wpcpm_view=report#wpcpm-feedback-f1',
 ) );
 
 echo "\n=== While the record is frozen for the move, a send waits with what was typed (People R2) ===\n";
@@ -2739,7 +2750,7 @@ ck( 'off: a student\'s save of Form 3 with the consents is one PATCH carrying th
 // each save went, what it left cached and every action's name and argument count in order.
 ck( 'off: the requests, account meta writes and actions of both saves are the ones recorded on the class before',
 	sha1( serialize( array( $sw_off['f1']['requests'], $sw_off['f1']['meta'], $sw_off['f1']['went'], $sw_off['f1']['cached'], $sw_off['f1']['actions'], $sw_off['f3']['requests'], $sw_off['f3']['meta'], $sw_off['f3']['went'], $sw_off['f3']['cached'], $sw_off['f3']['actions'] ) ) ),
-	'dcafa0f5aed72794805fea53d4c83643d5f3b874' );
+	'590044a3f60e4816e07b75dea2c8093f9eded3b5' );
 feedback_post( array( 'F1 - What helped you most in getting started?' => 'The mentor calls.' ), 'f1', 422 );
 ck( 'off: a write Airtable refuses keeps its outcome and its sentence, letter for letter',
 	array( $GLOBALS['umeta'][ STUDENT ]['wpcpm_flash']['feedback'] ?? null, WPCPM_Student_Feedback::message( 'feedback-refused' ) ),
@@ -3153,6 +3164,496 @@ ck( 'the save reads the student, the form and its answers from the post and noth
 
 sr_on_site( false );
 $GLOBALS['refuse_unqueued'] = false;
+
+echo "\n=== Feedback forms on the shared parts (old branch pinned, parts branch gated on report-cards) ===\n";
+
+require_once __DIR__ . '/../includes/class-wpcpm-ui.php';
+
+$parts_student               = new WP_User( STUDENT );
+$parts_student->display_name = 'Examplestudentwithaveryveryverylongnamex';
+$parts_student->user_email   = 'averyveryveryverylongmailboxname1234@example.org';
+
+/**
+ * Draw the feedback section on a fresh flash state for the parts and pin checks.
+ *
+ * @param int        $actor   Current user ID.
+ * @param bool       $manage  Whether the viewer holds CAP_MANAGE.
+ * @param array      $values  Cached feedback values.
+ * @param array|null $program Program row, or null for the default long-fixture student.
+ * @param array      $flash   Pending flash data for the viewer.
+ * @param bool       $read_fails Whether the feedback read fails.
+ * @return string
+ */
+function parts_draw( $actor, $manage, array $values, ?array $program = null, array $flash = array(), bool $read_fails = false ) {
+	global $parts_student;
+
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+
+	$GLOBALS['uid']   = $actor;
+	$GLOBALS['caps']  = $manage;
+	$GLOBALS['sent']  = array();
+	$GLOBALS['queue'] = array();
+
+	$prog = null === $program
+		? array(
+			'email'   => 'averyveryveryverylongmailboxname1234@example.org',
+			'name'    => 'Examplestudentwithaveryveryverylongnamex',
+			'program' => 'In Sensei',
+		)
+		: $program;
+
+	$GLOBALS['umeta'][ STUDENT ] = array(
+		'wpcpm_student_program'     => $prog,
+		'wpcpm_student_institution' => HERE,
+		'wpcpm_feedback_record'     => 'recFB0000000000AA',
+		'wpcpm_feedback_record_for' => HERE,
+	);
+
+	if ( array() !== $flash ) {
+		$GLOBALS['umeta'][ $actor ]['wpcpm_flash'] = $flash;
+	} else {
+		unset( $GLOBALS['umeta'][ $actor ]['wpcpm_flash'] );
+	}
+
+	$GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] = $values;
+	if ( $read_fails ) {
+		unset( $GLOBALS['opts'][ 'T_wpcpm_feedback_' . md5( 'recFB0000000000AA' ) ] );
+		$GLOBALS['queue'] = array_fill( 0, 4, response( 500, array( 'error' => 'EXAMPLE_READ_FAILED' ) ) );
+	}
+
+	ob_start();
+	WPCPM_Student_Feedback::render( $parts_student, $prog );
+
+	return (string) ob_get_clean();
+}
+
+/**
+ * Draw the not-ready (no enrollment) feedback state in site mode.
+ *
+ * @return string
+ */
+function parts_draw_not_ready() {
+	sr_on_site( true );
+	$GLOBALS['uid']  = 71;
+	$GLOBALS['caps'] = false;
+
+	$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+	if ( PHP_VERSION_ID < 80100 ) {
+		$memo->setAccessible( true );
+	}
+	$memo->setValue( null, array() );
+
+	ob_start();
+	WPCPM_Student_Feedback::render( new WP_User( 71 ), WPCPM_Students_Sync::get_program( 71 ) );
+	$html = (string) ob_get_clean();
+
+	sr_on_site( false );
+	$GLOBALS['uid'] = 0;
+
+	return $html;
+}
+
+/**
+ * Run a drawing callback under a chosen WPCPM_UI surface and live list, then restore both.
+ *
+ * @param string|null $surface Surface to enter, or null for none.
+ * @param array|null  $live    Live surfaces override, or null for default LIVE.
+ * @param callable    $fn      Callback returning the rendered HTML.
+ * @return string
+ */
+function parts_under( ?string $surface, ?array $live, callable $fn ) {
+	WPCPM_UI::set_live( $live );
+	if ( null !== $surface ) {
+		WPCPM_UI::enter( $surface );
+	}
+
+	try {
+		return (string) $fn();
+	} finally {
+		if ( null !== $surface ) {
+			WPCPM_UI::leave();
+		}
+		WPCPM_UI::set_live( null );
+	}
+}
+
+/**
+ * Extract the posted form contract from rendered HTML: hidden fields, input/select/textarea names,
+ * radio/checkbox values, select option values, disabled state, and data-wpcpm-when / data-wpcpm-field hooks.
+ *
+ * @param string $html Rendered feedback HTML.
+ * @return array
+ */
+function parts_posted_contract( $html ) {
+	$hidden = array();
+	preg_match_all( '/<input\b[^>]*type="hidden"[^>]*>/', $html, $hm );
+	foreach ( $hm[0] as $tag ) {
+		$name  = preg_match( '/\bname="([^"]*)"/', $tag, $nm ) ? $nm[1] : '';
+		$value = preg_match( '/\bvalue="([^"]*)"/', $tag, $vm ) ? $vm[1] : '';
+		$hidden[] = array( $name, $value );
+	}
+
+	$controls = array();
+	preg_match_all( '/<(input|select|textarea)\b([^>]*)>/', $html, $cm, PREG_SET_ORDER );
+	foreach ( $cm as $m ) {
+		$tag   = $m[1];
+		$attrs = $m[2];
+		if ( 'input' === $tag && false !== strpos( $attrs, 'type="hidden"' ) ) {
+			continue;
+		}
+		$name     = preg_match( '/\bname="([^"]*)"/', $attrs, $nm ) ? $nm[1] : '';
+		$type     = 'input' === $tag && preg_match( '/\btype="([^"]*)"/', $attrs, $tm ) ? $tm[1] : $tag;
+		$value    = 'input' === $tag && preg_match( '/\bvalue="([^"]*)"/', $attrs, $vm ) ? $vm[1] : '';
+		$disabled = 1 === preg_match( '/\bdisabled\b/', $attrs );
+		$checked  = 1 === preg_match( '/\bchecked\b/', $attrs );
+		$field_k  = preg_match( '/\bdata-wpcpm-field="([^"]*)"/', $attrs, $fm ) ? $fm[1] : '';
+		$maxlen   = preg_match( '/\bmaxlength="([^"]*)"/', $attrs, $mm ) ? $mm[1] : '';
+		$controls[] = array( $tag, $type, $name, $value, $disabled, $checked, $field_k, $maxlen );
+	}
+
+	$select_options = array();
+	preg_match_all( '/<select\b([^>]*)>(.*?)<\/select>/s', $html, $sm, PREG_SET_ORDER );
+	foreach ( $sm as $s ) {
+		$name = preg_match( '/\bname="([^"]*)"/', $s[1], $nm ) ? $nm[1] : '';
+		$opts = array();
+		preg_match_all( '/<option\b([^>]*)>(.*?)<\/option>/s', $s[2], $om, PREG_SET_ORDER );
+		foreach ( $om as $o ) {
+			$val    = preg_match( '/\bvalue="([^"]*)"/', $o[1], $vm ) ? $vm[1] : '';
+			$sel    = 1 === preg_match( '/\bselected\b/', $o[1] );
+			$opts[] = array( $val, $sel, $o[2] );
+		}
+		$select_options[ $name ] = $opts;
+	}
+
+	preg_match_all( '/\bdata-wpcpm-when="([^"]*)"/', $html, $wm );
+
+	return array(
+		'hidden'   => $hidden,
+		'controls' => $controls,
+		'options'  => $select_options,
+		'when'     => $wm[1],
+	);
+}
+
+$parts_f1       = fill( 'f1', $forms );
+$parts_f2       = fill( 'f2', $forms );
+$parts_f3       = fill( 'f3', $forms );
+$parts_all      = $parts_f1 + $parts_f2 + $parts_f3 + array(
+	$list_column => 'Yes, with my name',
+	$contact     => true,
+);
+$parts_left_prg = array(
+	'email'   => 'averyveryveryverylongmailboxname1234@example.org',
+	'name'    => 'Examplestudentwithaveryveryverylongnamex',
+	'program' => 'Dropped out',
+	'is_past' => true,
+);
+$parts_ref_key  = WPCPM_Student_Feedback::key( 'F3 - Overall experience so far' );
+$parts_ref_fl   = array(
+	'feedback'                           => 'feedback-partly',
+	'feedback-form'                      => 'f3',
+	'kept:feedback:f3:user-' . STUDENT => array(
+		'at'       => time(),
+		'values'   => array(
+			$parts_ref_key                             => '9',
+			WPCPM_Student_Feedback::key( $proud )      => 'Kept answer text.',
+		),
+		'problems' => array(
+			$parts_ref_key => 'Choose a rating from 1 to 5.',
+		),
+	),
+);
+
+$parts_base_pins = array(
+	'own_all_three'  => 'b5d5bd3d65441ba00906ff13f87a6efd',
+	'own_first_only' => '6f4655020179bb421362bd9cc93cb2e7',
+	'admin_viewing'  => 'be17424bf34d66861b2a46903feb7f95',
+	'readonly'       => 'be97b737fc57c2a1bcfddf4d9932cfd8',
+	'left_f4'        => '54d4bb4fa4a2d8148476812764b21256',
+	'saved_f2'       => '9064d6bb58b39581c9ab7b34984e74b5',
+	'refused_f3'     => 'dab413502786834a0b5eba46366d8b28',
+	'not_ready'      => '69eb8262b3ee6613cd5eeb984c22436f',
+);
+
+$parts_off_drawings = array(
+	'own_all_three'  => parts_under( null, null, static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all ); } ),
+	'own_first_only' => parts_under( null, null, static function () { return parts_draw( STUDENT, false, array( 'F1- Overall experience so far' => 4 ) ); } ),
+	'admin_viewing'  => parts_under( null, null, static function () use ( $parts_all ) { return parts_draw( MANAGER, true, $parts_all ); } ),
+	'readonly'       => parts_under( null, null, static function () use ( $parts_all ) { return parts_draw( 99, false, $parts_all ); } ),
+	'left_f4'        => parts_under( null, null, static function () use ( $parts_left_prg ) { return parts_draw( STUDENT, false, array(), $parts_left_prg ); } ),
+	'saved_f2'       => parts_under( null, null, static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all, null, array( 'feedback' => 'feedback-saved', 'feedback-form' => 'f2' ) ); } ),
+	'refused_f3'     => parts_under( null, null, static function () use ( $parts_f1, $parts_f2, $parts_ref_fl ) { return parts_draw( STUDENT, false, $parts_f1 + $parts_f2, null, $parts_ref_fl ); } ),
+	'not_ready'      => parts_under( null, null, static function () { return parts_draw_not_ready(); } ),
+);
+
+foreach ( $parts_base_pins as $pin_name => $pin_hash ) {
+	ck( 'report-cards off: old branch matches base md5 pin (' . $pin_name . ')', md5( $parts_off_drawings[ $pin_name ] ), $pin_hash );
+}
+
+$parts_rc_off = parts_under( 'report-cards', array( 'administrator', 'institution' ), static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all ); } );
+ck( 'report-cards entered while not in LIVE: old branch prints byte for byte as on base', md5( $parts_rc_off ), $parts_base_pins['own_all_three'] );
+
+$parts_other_live = parts_under( 'institution', array( 'institution' ), static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all ); } );
+ck( 'another live surface (institution) still takes the old branch byte for byte', md5( $parts_other_live ), $parts_base_pins['own_all_three'] );
+
+$parts_on = static function ( callable $fn ) {
+	return parts_under( 'report-cards', array( 'report-cards' ), $fn );
+};
+
+$parts_own   = $parts_on( static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all ); } );
+$parts_first = $parts_on( static function () { return parts_draw( STUDENT, false, array( 'F1- Overall experience so far' => 4 ) ); } );
+$parts_admin = $parts_on( static function () use ( $parts_all ) { return parts_draw( MANAGER, true, $parts_all ); } );
+$parts_ro    = $parts_on( static function () use ( $parts_all ) { return parts_draw( 99, false, $parts_all ); } );
+$parts_f4    = $parts_on( static function () use ( $parts_left_prg ) { return parts_draw( STUDENT, false, array(), $parts_left_prg ); } );
+$parts_saved = $parts_on( static function () use ( $parts_all ) { return parts_draw( STUDENT, false, $parts_all, null, array( 'feedback' => 'feedback-saved', 'feedback-form' => 'f2' ) ); } );
+$parts_ref   = $parts_on( static function () use ( $parts_f1, $parts_f2, $parts_ref_fl ) { return parts_draw( STUDENT, false, $parts_f1 + $parts_f2, null, $parts_ref_fl ); } );
+$parts_nr    = $parts_on( static function () { return parts_draw_not_ready(); } );
+
+ck( 'parts branch: section heading, intro, inner folds, fieldsets, and primary button use shared parts with no legacy shell classes',
+	array(
+		false !== strpos( $parts_own, '<h4 class="wpcpm-ui-h">Feedback forms</h4>' ),
+		false !== strpos( $parts_own, '<p class="wpcpm-ui-intro">The forms below are feedback about the program itself.' ),
+		false !== strpos( $parts_own, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f1">' ),
+		false !== strpos( $parts_own, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f2">' ),
+		false !== strpos( $parts_own, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f3">' ),
+		false !== strpos( $parts_own, '<span class="wpcpm-ui-fold__title">Getting started</span><span class="wpcpm-ui-fold__second">all answered</span>' ),
+		false !== strpos( $parts_own, '<fieldset class="wpcpm-ui-choices"><legend class="wpcpm-ui-choices__legend">The same three, every time</legend>' ),
+		false !== strpos( $parts_own, '<fieldset class="wpcpm-ui-choices"><legend class="wpcpm-ui-choices__legend">This stage</legend>' ),
+		false !== strpos( $parts_own, '<fieldset class="wpcpm-ui-choices"><legend class="wpcpm-ui-choices__legend">Permissions</legend>' ),
+		false !== strpos( $parts_own, '<div class="wpcpm-ui-actions"><button type="submit" class="wpcpm-btn">Save my answers</button></div>' ),
+		false === strpos( $parts_own, 'wpcpm-report__disclosure' ) && false === strpos( $parts_own, 'wpcpm-report__group' ) && false === strpos( $parts_own, 'wpcpm-button' ),
+	),
+	array_fill( 0, 11, true ) );
+
+ck( 'parts branch: every posted hidden field, control name, value, select option, disabled/checked state, and conditional hook matches the old branch (student)',
+	array(
+		$parts_own !== $parts_off_drawings['own_all_three'],
+		parts_posted_contract( $parts_own ) === parts_posted_contract( $parts_off_drawings['own_all_three'] ),
+	),
+	array( true, true ) );
+
+ck( 'parts branch: every posted field and disabled permission control matches the old branch (administrator)',
+	array(
+		$parts_admin !== $parts_off_drawings['admin_viewing'],
+		parts_posted_contract( $parts_admin ) === parts_posted_contract( $parts_off_drawings['admin_viewing'] ),
+	),
+	array( true, true ) );
+
+ck( 'parts branch: exit survey Form 4 posted fields match the old branch and omit anchors and permissions groups',
+	array(
+		$parts_f4 !== $parts_off_drawings['left_f4'],
+		parts_posted_contract( $parts_f4 ) === parts_posted_contract( $parts_off_drawings['left_f4'] ),
+		false !== strpos( $parts_f4, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f4">' ),
+		false === strpos( $parts_f4, 'The same three, every time' ),
+		false === strpos( $parts_f4, '>Permissions</legend>' ),
+	),
+	array( true, true, true, true, true ) );
+
+ck( 'parts branch: partial first form shows progress count in inner fold head and muted locked note below',
+	array(
+		false !== strpos( $parts_first, '<span class="wpcpm-ui-fold__title">Getting started</span><span class="wpcpm-ui-fold__second">1 of 8 answered</span>' ),
+		false === strpos( $parts_first, 'id="wpcpm-feedback-f2"' ),
+		false !== strpos( $parts_first, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">The next form appears once you have answered everything in this one. There is no rush: they are asked at different points in the program.</p>' ),
+	),
+	array( true, true, true ) );
+
+ck( 'parts branch: administrator viewing disables all four permissions controls and prints the permissions explanation inside Permissions',
+	array(
+		control_for( $parts_admin, $list_column ),
+		control_for( $parts_admin, $quote_column ),
+		control_for( $parts_admin, $contact ),
+		control_for( $parts_admin, $quote_text ),
+		control_for( $parts_admin, $proud ),
+		false !== strpos( $parts_admin, '<p class="wpcpm-ui-intro">Only the student can answer these. Their answers are shown here so you can see what they said.</p>' ),
+		false === strpos( $parts_own, 'Only the student can answer these.' ),
+	),
+	array( 'disabled', 'disabled', 'disabled', 'disabled', 'editable', true, true ) );
+
+ck( 'parts branch: read-only viewer sees muted note, readonly wrapper, disabled controls, and no form or submit button',
+	array(
+		false === strpos( $parts_ro, '<form' ),
+		false === strpos( $parts_ro, 'Save my answers' ),
+		false !== strpos( $parts_ro, '<div class="wpcpm-feedback__form wpcpm-report--readonly">' ),
+		false !== strpos( $parts_ro, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">This is the student&#039;s own feedback, so it is shown here but not editable.</p>' ),
+		parts_posted_contract( $parts_ro ) === parts_posted_contract( $parts_off_drawings['readonly'] ),
+	),
+	array( true, true, true, true, true ) );
+
+$parts_saved_f2   = disclosure( $parts_saved, 'f2' );
+$parts_saved_head = substr( $parts_saved, 0, (int) strpos( $parts_saved, '<h4 class="wpcpm-ui-h">Feedback forms</h4>' ) );
+ck( 'parts branch: saved form opens its inner fold with shared status message inside and none above the heading',
+	array(
+		false !== strpos( $parts_saved_f2, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-feedback-f2">' ),
+		false !== strpos( $parts_saved_f2, 'wpcpm-calls__message--success is-success" role="status" tabindex="-1" data-wpcpm-card-message>Thank you. Your answers have been sent.' ),
+		false === strpos( $parts_saved_head, 'wpcpm-calls__message' ),
+		false !== strpos( $parts_saved, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" id="wpcpm-feedback-f1">' ),
+	),
+	array( true, true, true, true ) );
+
+$parts_ref_f3 = disclosure( $parts_ref, 'f3' );
+ck( 'parts branch: refused form opens with summary, error marking on the rating group, problem text, and kept textarea answer',
+	array(
+		false !== strpos( $parts_ref_f3, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open id="wpcpm-feedback-f3">' ),
+		false !== strpos( $parts_ref_f3, '<h3 class="wpcpm-errors__title">One answer needs a change</h3>' ),
+		false !== strpos( $parts_ref_f3, '<a href="#wpcpm-feedback-' . $parts_ref_key . '">' ),
+		1 === preg_match( '/<fieldset class="wpcpm-rating" id="wpcpm-feedback-' . $parts_ref_key . '" role="radiogroup" data-wpcpm-field="' . $parts_ref_key . '" aria-invalid="true" aria-describedby="wpcpm-feedback-' . $parts_ref_key . '-problem">/', $parts_ref_f3 ),
+		false !== strpos( $parts_ref_f3, '<p class="wpcpm-field__problem" id="wpcpm-feedback-' . $parts_ref_key . '-problem">Choose a rating from 1 to 5.</p>' ),
+		false !== strpos( $parts_ref_f3, "\nKept answer text.</textarea>" ),
+	),
+	array( true, true, true, true, true, true ) );
+
+$parts_select_key = WPCPM_Student_Feedback::key( 'F1 - How clear was choosing your contribution and project?' );
+$parts_select_ref = $parts_on(
+	static function () use ( $parts_select_key ) {
+		return parts_draw(
+			STUDENT,
+			false,
+			array(),
+			null,
+			array(
+				'feedback'                           => 'feedback-partly',
+				'feedback-form'                      => 'f1',
+				'kept:feedback:f1:user-' . STUDENT => array(
+					'at'       => time(),
+					'values'   => array(),
+					'problems' => array(
+						$parts_select_key => 'Pick one of the choices shown.',
+					),
+				),
+			)
+		);
+	}
+);
+ck( 'parts branch: refused select uses WPCPM_UI::field() error marking and keeps data-wpcpm-field for conditional rules',
+	array(
+		false !== strpos( $parts_select_ref, 'wpcpm-ui-field__control--select' ),
+		false !== strpos( $parts_select_ref, 'data-wpcpm-field="' . $parts_select_key . '"' ),
+		false !== strpos( $parts_select_ref, 'id="wpcpm-feedback-' . $parts_select_key . '"' ),
+		false !== strpos( $parts_select_ref, 'aria-invalid="true" aria-describedby="wpcpm-feedback-' . $parts_select_key . '-problem"' ),
+		false !== strpos( $parts_select_ref, '<p class="wpcpm-field__problem" id="wpcpm-feedback-' . $parts_select_key . '-problem">Pick one of the choices shown.</p>' ),
+	),
+	array( true, true, true, true, true ) );
+
+// Also check a refused checkbox in Permissions on the parts branch (WPCPM_UI::choices alone + problem).
+$parts_cb_key = WPCPM_Student_Feedback::key( $contact );
+$parts_cb_ref = $parts_on(
+	static function () use ( $parts_f1, $parts_f2, $parts_cb_key ) {
+		return parts_draw(
+			STUDENT,
+			false,
+			$parts_f1 + $parts_f2,
+			null,
+			array(
+				'feedback'                           => 'feedback-partly',
+				'feedback-form'                      => 'f3',
+				'kept:feedback:f3:user-' . STUDENT => array(
+					'at'       => time(),
+					'values'   => array(),
+					'problems' => array(
+						$parts_cb_key => 'Check this answer again.',
+					),
+				),
+			)
+		);
+	}
+);
+ck( 'parts branch: refused checkbox uses WPCPM_UI::choices() error marking and keeps its id and posted name',
+	array(
+		false !== strpos( $parts_cb_ref, 'class="wpcpm-ui-choices wpcpm-ui-choices--alone wpcpm-ui-field"' ),
+		false !== strpos( $parts_cb_ref, 'id="wpcpm-feedback-' . $parts_cb_key . '" name="feedback[' . $parts_cb_key . ']" value="1" aria-invalid="true" aria-describedby="wpcpm-feedback-' . $parts_cb_key . '-problem"' ),
+		false !== strpos( $parts_cb_ref, '<p class="wpcpm-field__problem" id="wpcpm-feedback-' . $parts_cb_key . '-problem">Check this answer again.</p>' ),
+	),
+	array( true, true, true ) );
+
+ck( 'parts branch: no-record state uses shared heading and muted intro with no form',
+	array(
+		false !== strpos( $parts_nr, '<h4 class="wpcpm-ui-h">Feedback forms</h4>' ),
+		false !== strpos( $parts_nr, '<p class="wpcpm-ui-intro wpcpm-ui-intro--muted">You have no feedback record yet.</p>' ),
+		false === strpos( $parts_nr, '<form' ),
+		false === strpos( $parts_nr, '<details' ),
+	),
+	array( true, true, true, true ) );
+
+// A failed read is information, with no focus or announcement hooks on either branch.
+foreach ( array( false, true ) as $use_parts ) {
+	$unread_html = parts_under( $use_parts ? 'report-cards' : null, $use_parts ? array( 'report-cards' ) : null, static function () {
+		return parts_draw( STUDENT, false, array(), null, array(), true );
+	} );
+	$unread_sentence = 'Your earlier answers could not be loaded just now:  Anything you have already sent is safe. Try reloading the page before filling these in again.';
+	preg_match( '/<p\b([^>]*)>' . preg_quote( $unread_sentence, '/' ) . '<\/p>/', $unread_html, $unread_p );
+	ck( 'unread answers are printed once without alert or focus hooks (' . ( $use_parts ? 'parts' : 'old' ) . ')',
+		array( count( $GLOBALS['sent'] ) > 0, substr_count( $unread_html, $unread_sentence ), isset( $unread_p[1] ), isset( $unread_p[1] ) && ! preg_match( '/role="alert"|tabindex|data-wpcpm-card-message/', $unread_p[1] ) ),
+		array( true, 1, true, true ) );
+}
+
+$parts_ro_first = $parts_on( static function () { return parts_draw( 99, false, array( 'F1- Overall experience so far' => 4 ) ); } );
+ck( 'the next form explanation prints only for an editing reader',
+	array( substr_count( $parts_first, 'The next form appears once' ), substr_count( $parts_ro_first, 'The next form appears once' ) ),
+	array( 1, 0 ) );
+
+// Draw an earlier enrollment with an outcome waiting for a different form on the current card.
+foreach ( array( false, true ) as $use_parts ) {
+	$earlier_html = parts_under( $use_parts ? 'report-cards' : null, $use_parts ? array( 'report-cards' ) : null, static function () use ( $sr_old ) {
+		sr_on_site( true );
+		sr_reset();
+		$memo = new ReflectionProperty( 'WPCPM_Flash', 'taken' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$memo->setAccessible( true );
+		}
+		$memo->setValue( null, array() );
+		$GLOBALS['uid'] = SR_SID;
+		$GLOBALS['caps'] = false;
+		WPCPM_Flash::set( 'feedback', 'feedback-saved' );
+		WPCPM_Flash::set( 'feedback-form', 'f2' );
+		$_GET = array( 'wpcpm_enrollment' => $sr_old );
+		ob_start();
+		WPCPM_Student_Feedback::render( new WP_User( SR_SID ), WPCPM_Students_Sync::get_program( SR_SID ) );
+		$html = (string) ob_get_clean();
+		$_GET = array();
+		sr_on_site( false );
+		return $html;
+	} );
+	$earlier_head = substr( $earlier_html, 0, (int) strpos( $earlier_html, '<h4' ) );
+	ck( 'an earlier track has no outcome above the heading and no not-editable note (' . ( $use_parts ? 'parts' : 'old' ) . ')',
+		array( false !== strpos( $earlier_html, 'Exams' ), false !== strpos( $earlier_html, 'Feedback forms</h4>' ), strpos( $earlier_head, 'wpcpm-calls__message' ), strpos( $earlier_head, 'Thank you.' ), strpos( $earlier_html, 'not editable' ) ),
+		array( true, true, false, false, false ) );
+}
+
+$rating_legends = array();
+foreach ( array( 'f1', 'f2', 'f3' ) as $rating_form ) {
+	foreach ( $forms[ $rating_form ]['fields'] as $rating_spec ) {
+		if ( 'rating' === ( $rating_spec['type'] ?? '' ) ) {
+			preg_match_all( '/<legend\b[^>]*>' . preg_quote( esc_html( $rating_spec['label'] ), '/' ) . '<\/legend>/', disclosure( $parts_own, $rating_form ), $legends );
+			$rating_legends[] = count( $legends[0] );
+		}
+	}
+}
+ck( 'each parts rating question has one legend', $rating_legends, array_fill( 0, count( $rating_legends ), 1 ) );
+ck( 'parts ratings keep their visible question', false !== strpos( $parts_own, '<legend class="wpcpm-ui-choices__legend">' . esc_html( $forms['f1']['fields']['F1- Overall experience so far']['label'] ) . '</legend>' ), true );
+
+$rating_css = preg_replace( '~/\*.*?\*/~s', '', (string) file_get_contents( __DIR__ . '/../assets/css/student.css' ) );
+preg_match( '/\.wpcpm-rating \.wpcpm-rating__step\s*\{([^}]+)\}/s', $rating_css, $step_rule );
+$step_body = preg_replace( '~/\*.*?\*/~s', '', $step_rule[1] ?? '' );
+preg_match_all( '/([a-z-]+)\s*:\s*([^;]+);/', $step_body, $step_values, PREG_SET_ORDER );
+$step_actual = array();
+foreach ( $step_values as $step_value ) {
+	$step_actual[ $step_value[1] ] = trim( $step_value[2] );
+}
+ck( 'the rating-scoped step rule keeps the fixed box values', $step_actual,
+	array( 'box-sizing' => 'border-box', 'display' => 'inline-flex', 'flex' => '0 0 var( --wpcpm-scale-step, 3rem )', 'justify-content' => 'center', 'padding-left' => '0', 'padding-right' => '0', 'text-align' => 'center' ) );
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	$parts_wrap = static function ( $inner ) {
+		return '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--report wpcpm-ui-on"><div class="wpcpm-module wpcpm-module--forms" id="wpcpm-module-forms"><section class="wpcpm-student__section wpcpm-student__links wpcpm-student__links--report" id="wpcpm-report-form"><h3 class="wpcpm-student__heading">Report form</h3>' . $inner . '</section></div></div>';
+	};
+	wpcpm_layout_keep( 'Student Report Card, feedback forms on the shared parts (student)', $parts_wrap( $parts_own ), 'student' );
+	wpcpm_layout_keep( 'Student Report Card, feedback forms on the shared parts (administrator)', $parts_wrap( $parts_admin ), 'student' );
+	wpcpm_layout_keep( 'Student Report Card, feedback forms on the shared parts (refused)', $parts_wrap( $parts_ref ), 'student' );
+}
 
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILED', $fails ) : 'ALL PASS', $total );
 

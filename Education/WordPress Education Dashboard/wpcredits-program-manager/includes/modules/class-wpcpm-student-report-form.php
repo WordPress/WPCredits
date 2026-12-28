@@ -397,7 +397,7 @@ class WPCPM_Student_Report_Form {
 	 *
 	 * The key asked in the address (`wpcpm_enrollment`, read from the query string alone, trimmed), when it is an
 	 * enrollment key and one of the tracks this student was on (`tracks_of()`), so a student or an
-	 * Administrator can open an earlier track from "Earlier tracks"; else `enrollment_key()`. **Only drawing code reads
+	 * Administrator can open an earlier track from "My programs"; else `enrollment_key()`. **Only drawing code reads
 	 * this.** Every writer reads `enrollment_key()`, the server's own choice, so a forged or stale request naming an
 	 * earlier enrollment never writes it; a shown enrollment that is not the server's choice is drawn read-only for
 	 * everybody, Administrators included.
@@ -439,7 +439,7 @@ class WPCPM_Student_Report_Form {
 	 * (`WPCPM_People::enrollments_of()`, in its order: the current ones first, then the newest start first) but one
 	 * that never was a track. Left out: a registration waiting for a decision (`registered`), one marked Spam, one
 	 * archived or at a state the states class does not hold, and one Not continuing that was closed straight from the
-	 * registration (`closed_from` `registered`), since it was declined before it began. "Earlier tracks" lists from
+	 * registration (`closed_from` `registered`), since it was declined before it began. "My programs" lists from
 	 * this, and `shown_key()` opens only a key it holds. With the setting off, none.
 	 *
 	 * The record of before the move cannot tell a declined application from a track that was begun (the fill writes
@@ -654,11 +654,13 @@ class WPCPM_Student_Report_Form {
 	 * @param array   $program Their cached program row, for the track.
 	 * @param string  $heading Optional label for the disclosure; the student's own wording by
 	 *                         default, so a mentor reading one is not told it is theirs.
+	 * @param bool    $proofs  Optional. Draw the form as the proof list rather than grouped fieldsets
+	 *                         inside a disclosure. Default false.
 	 */
-	public static function render( WP_User $student, array $program, $heading = '' ) {
+	public static function render( WP_User $student, array $program, $heading = '', bool $proofs = false ) {
 		$record = self::record_of( $student->ID );
 
-		// An earlier enrollment opened from "Earlier tracks" is a record to read, for everybody: no outcome of a save,
+		// An earlier enrollment opened from "My programs" is a record to read, for everybody: no outcome of a save,
 		// no kept typing, and the disclosure open, since opening it is what was asked.
 		$shown   = self::on_site() ? self::shown_of( $student->ID, $record ) : $record;
 		$earlier = $shown !== $record;
@@ -669,6 +671,11 @@ class WPCPM_Student_Report_Form {
 		// form as it was (1.123.58, CARD-08).
 		if ( self::FROM_HOURS === self::from_for( $record, $can ) ) {
 			$message = array();
+		}
+
+		if ( $proofs ) {
+			self::render_body( $student, $program, false, 'own', $shown, true );
+			return;
 		}
 
 		// What a save refused under the freeze kept is drawn back in an open form, with or without a word: after the
@@ -730,7 +737,7 @@ class WPCPM_Student_Report_Form {
 	 * mentor's only when it is on their own list.
 	 *
 	 * Once the site keeps the record the body draws the enrollment `$shown` names: the card's own choice, an earlier
-	 * enrollment opened from "Earlier tracks" (`shown_key()`), or the one the route's key names. One that is not the
+	 * enrollment opened from "My programs" (`shown_key()`), or the one the route's key names. One that is not the
 	 * card's own choice (`enrollment_key()`) is a record for everybody: its own track's questions, its answers, its
 	 * hours, its pictures and its code, with no form, no Save, no file control and no kept typing.
 	 *
@@ -739,8 +746,9 @@ class WPCPM_Student_Report_Form {
 	 * @param bool        $read_only Force a record rather than a form, whatever the viewer may do.
 	 * @param string      $audience  `own`, `mentor`, `manager` or `institution`.
 	 * @param string|null $shown     In site mode, the key of the student's enrollment to draw; null for `shown_key()`.
+	 * @param bool        $proofs    Optional. Draw the runs as proof rows instead of fieldsets. Default false.
 	 */
-	private static function render_body( WP_User $student, array $program, $read_only = false, $audience = 'own', $shown = null ) {
+	private static function render_body( WP_User $student, array $program, $read_only = false, $audience = 'own', $shown = null, bool $proofs = false ) {
 		$record  = self::record_of( $student->ID );
 		$site    = self::on_site();
 		$shown   = $site ? ( null === $shown ? self::shown_of( $student->ID, $record ) : (string) $shown ) : $record;
@@ -863,13 +871,37 @@ class WPCPM_Student_Report_Form {
 			echo '<div class="wpcpm-report wpcpm-report--readonly">';
 		}
 
+		// The proof list's states and count read the saved answers; the kept typing is drawn in the fields.
+		if ( $proofs ) {
+			$context['saved'] = $values;
+		}
+
 		$values              = self::with_kept( $fields, $values, $kept['values'] );
 		$context['problems'] = $kept['problems'];
 
 		// An earlier enrollment opened on the card has no hours box beside it, so its count is drawn with the rest.
-		self::render_groups( $fields, $values, $can, $context, $read_only ? in_array( $audience, array( 'mentor', 'manager' ), true ) : $earlier );
+		$with_hours = $read_only ? in_array( $audience, array( 'mentor', 'manager' ), true ) : $earlier;
 
-		if ( $can ) {
+		if ( $proofs ) {
+			self::render_proofs( $fields, $values, $can, $context, $with_hours );
+		} else {
+			self::render_groups( $fields, $values, $can, $context, $with_hours );
+		}
+
+		if ( $can && self::hours_parts() ) {
+			$part = WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Save my report', 'wpcredits-program-manager' ),
+							'kind'  => 'primary',
+							'side'  => 'front',
+						)
+					),
+				)
+			);
+			echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the label.
+		} elseif ( $can ) {
 			printf(
 				'<p class="wpcpm-report__submit"><button type="submit" class="wpcpm-button">%s</button></p>',
 				esc_html__( 'Save my report', 'wpcredits-program-manager' )
@@ -926,7 +958,7 @@ class WPCPM_Student_Report_Form {
 		$names      = WPCPM_Program::labels();
 		$name       = isset( $names[ $status ] ) ? (string) $names[ $status ] : $status;
 		$state      = null !== $enrollment && is_string( $enrollment['state'] ) && class_exists( 'WPCPM_Enrollment_States' ) ? WPCPM_Enrollment_States::words( $enrollment['state'] ) : '';
-		$card       = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::card_url( $student->ID ) . '#wpcpm-report-form' : '';
+		$card       = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_card_url( 'report-form', WPCPM_Students_Dashboard::managed_student( (int) $student->ID ), 'wpcpm-report-form' ) : '';
 		$close      = '' === $card ? '' : sprintf(
 			' <a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
 			esc_url( $card ),
@@ -997,6 +1029,457 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * The form's questions grouped into proof rows, in the order `render_groups()` prints them.
+	 *
+	 * A run starts wherever `render_groups()` prints a subheading (`subgroup` change or `lead`),
+	 * titled by that heading's words; a field before any heading in its group is a run of its own,
+	 * titled by its label (or its field name if it has none). A field with a note stays in its run.
+	 *
+	 * @param array $fields     The fields, column name => spec.
+	 * @param bool  $with_hours Whether the Total hours group is included.
+	 * @return array<int, array{group: string, section: string, title: string, names: string[]}>
+	 */
+	public static function proof_runs( array $fields, bool $with_hours ): array {
+		$runs = array();
+
+		foreach ( self::groups() as $group => $legend ) {
+			if ( 'hours' === $group && ! $with_hours ) {
+				continue;
+			}
+
+			$in_group = array_filter(
+				$fields,
+				static function ( $spec ) use ( $group ) {
+					return isset( $spec['group'] ) && $group === $spec['group'];
+				}
+			);
+
+			if ( empty( $in_group ) ) {
+				continue;
+			}
+
+			$subgroup = '';
+			$current  = null;
+
+			foreach ( $in_group as $name => $spec ) {
+				$name    = (string) $name;
+				$heading = '';
+
+				if ( ! empty( $spec['subgroup'] ) && $spec['subgroup'] !== $subgroup ) {
+					$subgroup = (string) $spec['subgroup'];
+					$heading  = $subgroup;
+				}
+
+				if ( ! empty( $spec['lead'] ) ) {
+					$heading = (string) $spec['lead'];
+				}
+
+				if ( '' !== $heading ) {
+					if ( null !== $current ) {
+						$runs[] = $current;
+					}
+
+					$current = array(
+						'group'   => $group,
+						'section' => $legend,
+						'title'   => $heading,
+						'names'   => array( $name ),
+					);
+				} elseif ( null !== $current ) {
+					$current['names'][] = $name;
+				} else {
+					$label  = isset( $spec['label'] ) && '' !== trim( (string) $spec['label'] ) ? (string) $spec['label'] : $name;
+					$runs[] = array(
+						'group'   => $group,
+						'section' => $legend,
+						'title'   => $label,
+						'names'   => array( $name ),
+					);
+				}
+			}
+
+			if ( null !== $current ) {
+				$runs[] = $current;
+			}
+		}
+
+		return $runs;
+	}
+
+	/**
+	 * Whether every field named in a proof run has an answer on record.
+	 *
+	 * @param string[] $names  Airtable field names in the run.
+	 * @param array    $fields The form's fields, column name => spec.
+	 * @param array    $values Saved answers, column name => value.
+	 * @param array    $images Saved screenshot attachment IDs, column name => int.
+	 * @param array    $files  Files the record holds for a picture question the card has no copy of, column name => count.
+	 * @return string `done` or `todo`.
+	 */
+	public static function proof_state( array $names, array $fields, array $values, array $images, array $files = array() ): string {
+		if ( array() === $names ) {
+			return 'todo';
+		}
+
+		// A question the program fills in (read only) is not the student's to answer: it does not hold back a run the
+		// student answered. A run made of such questions alone follows their values, so it can still read done.
+		$theirs = array_values(
+			array_filter(
+				$names,
+				static function ( $name ) use ( $fields ) {
+					return empty( $fields[ $name ]['read_only'] );
+				}
+			)
+		);
+		$names  = array() !== $theirs ? $theirs : $names;
+
+		foreach ( $names as $name ) {
+			$spec = isset( $fields[ $name ] ) && is_array( $fields[ $name ] ) ? $fields[ $name ] : array();
+			$type = isset( $spec['type'] ) ? (string) $spec['type'] : 'text';
+
+			if ( 'image' === $type ) {
+				// As the field draws it: a picture whose file has an address, or files on record the card cannot show.
+				$id = isset( $images[ $name ] ) ? (int) $images[ $name ] : 0;
+
+				if ( ( $id <= 0 || '' === (string) wp_get_attachment_url( $id ) ) && ( empty( $files[ $name ] ) || (int) $files[ $name ] <= 0 ) ) {
+					return 'todo';
+				}
+
+				continue;
+			}
+
+			if ( ! array_key_exists( $name, $values ) ) {
+				return 'todo';
+			}
+
+			$value = $values[ $name ];
+
+			if ( is_array( $value ) ) {
+				if ( array() === $value ) {
+					return 'todo';
+				}
+			} elseif ( is_scalar( $value ) ) {
+				if ( '' === trim( (string) $value ) ) {
+					return 'todo';
+				}
+			} else {
+				return 'todo';
+			}
+		}
+
+		return 'done';
+	}
+
+	/**
+	 * An answer as text, to tell kept typing from the saved answer: a list joined by lines, anything else trimmed.
+	 *
+	 * @param mixed $value A saved or kept answer.
+	 * @return string
+	 */
+	private static function answer_text( $value ): string {
+		if ( is_array( $value ) ) {
+			return implode( "\n", array_map( 'strval', array_filter( $value, 'is_scalar' ) ) );
+		}
+
+		return is_scalar( $value ) ? trim( (string) $value ) : '';
+	}
+
+	/**
+	 * Print one slice of fields with their pairs, stacks and notes, and optionally their subheadings.
+	 *
+	 * Shared by `render_groups()` and `render_proofs()` so every field keeps identical markup, pairs,
+	 * stacks and notes in both layouts.
+	 *
+	 * @param array $slice    Field name => spec, in display order.
+	 * @param array $values   The student's answers, column name => value.
+	 * @param bool  $can      Whether the controls are drawn editable.
+	 * @param array $context  `student`, `images`, `files` and `problems`, as `render_field()` reads them.
+	 * @param bool  $headings Whether to print `<h4 class="wpcpm-report__sub">` on subgroup changes and leads.
+	 */
+	private static function render_field_slice( array $slice, array $values, $can, array $context, bool $headings = true ) {
+		if ( self::hours_parts() ) {
+			$subgroup = '';
+			foreach ( $slice as $name => $spec ) {
+				if ( $headings && ! empty( $spec['subgroup'] ) && $subgroup !== $spec['subgroup'] ) {
+					$subgroup = $spec['subgroup'];
+					echo WPCPM_UI::heading( $subgroup ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+				}
+				if ( $headings && ! empty( $spec['lead'] ) ) {
+					echo WPCPM_UI::heading( $spec['lead'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+				}
+				self::render_field( $name, $spec, $values[ $name ] ?? '', $can, $context );
+				if ( ! empty( $spec['note'] ) ) {
+					echo WPCPM_UI::intro( $spec['note'], 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+				}
+			}
+			return;
+		}
+
+		$subgroup = '';
+		$row      = '';
+		$stacked  = false;
+
+		foreach ( $slice as $name => $spec ) {
+			if ( $headings && ! empty( $spec['subgroup'] ) && $spec['subgroup'] !== $subgroup ) {
+				$subgroup = $spec['subgroup'];
+
+				// A heading closes whatever row was open: the lesson below it starts a new one.
+				if ( '' !== $row ) {
+					if ( $stacked ) {
+						echo '</div>';
+						$stacked = false;
+					}
+
+					echo '</div>';
+					$row = '';
+				}
+
+				// A heading element, not a styled paragraph: a screen reader moving by headings
+				// lands on the lesson, as a sighted reader's eye does (1.94.3).
+				printf(
+					'<h4 class="wpcpm-report__sub">%s</h4>',
+					esc_html( $subgroup )
+				);
+			}
+
+			// A run's opening sentence and a lesson's name are the same kind of heading: both
+			// introduce what follows, and printing them as two different classes read as two
+			// rules rather than one. The owner asked for a single treatment - capitals, the
+			// rule above - for both, so this prints the same class `subgroup` does above (the
+			// consistency pass of 6 September 2026; this heading had a class of its own from
+			// 1.94.3 until here).
+			if ( $headings && ! empty( $spec['lead'] ) ) {
+				if ( '' !== $row ) {
+					if ( $stacked ) {
+						echo '</div>';
+						$stacked = false;
+					}
+
+					echo '</div>';
+					$row = '';
+				}
+
+				printf( '<h4 class="wpcpm-report__sub">%s</h4>', esc_html( $spec['lead'] ) );
+			}
+
+			$wants = isset( $spec['row'] ) ? (string) $spec['row'] : '';
+
+			if ( $wants !== $row ) {
+				if ( '' !== $row ) {
+					if ( $stacked ) {
+						echo '</div>';
+						$stacked = false;
+					}
+
+					echo '</div>';
+				}
+
+				// Its own grid inside the group's, so a pair stays a pair: the group packs
+				// whatever fits into a row, which is how the Slack box ended up in the middle
+				// of a run of course marks.
+				if ( '' !== $wants ) {
+					printf( '<div class="wpcpm-report__pair wpcpm-report__pair--%s">', esc_attr( $wants ) );
+				}
+
+				$row = $wants;
+			}
+
+			// Everything marked `stack` shares one column of the pair, in order. Opened at the
+			// first of them and closed with the row.
+			if ( ! empty( $spec['stack'] ) && ! $stacked ) {
+				echo '<div class="wpcpm-report__stack">';
+				$stacked = true;
+			}
+
+			self::render_field( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : '', $can, $context );
+
+			// A note under the run rather than a heading over it: "complete one of the
+			// following" is a condition on the answers above, not a name for them.
+			if ( ! empty( $spec['note'] ) ) {
+				if ( '' !== $row ) {
+					if ( $stacked ) {
+						echo '</div>';
+						$stacked = false;
+					}
+
+					echo '</div>';
+					$row = '';
+				}
+
+				printf( '<p class="wpcpm-report__note">%s</p>', esc_html( $spec['note'] ) );
+			}
+		}
+
+		if ( '' !== $row ) {
+			if ( $stacked ) {
+				echo '</div>';
+				$stacked = false;
+			}
+
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * The form's runs drawn as expandable proof rows in place of `render_groups()`'s fieldsets.
+	 *
+	 * @param array $fields     The fields, column name => spec.
+	 * @param array $values     The student's answers, column name => value.
+	 * @param bool  $can        Whether the controls are drawn editable.
+	 * @param array $context    `student`, `images`, `files` and `problems`, as `render_field()` reads them.
+	 * @param bool  $with_hours Whether the Total hours group is drawn with the others.
+	 */
+	private static function render_proofs( array $fields, array $values, $can, array $context, bool $with_hours ) {
+		$runs = self::proof_runs( $fields, $with_hours );
+
+		if ( array() === $runs ) {
+			return;
+		}
+
+		$images   = isset( $context['images'] ) && is_array( $context['images'] ) ? $context['images'] : array();
+		$files    = isset( $context['files'] ) && is_array( $context['files'] ) ? $context['files'] : array();
+		$problems = isset( $context['problems'] ) && is_array( $context['problems'] ) ? $context['problems'] : array();
+		$saved    = isset( $context['saved'] ) && is_array( $context['saved'] ) ? $context['saved'] : $values;
+		$states   = array();
+		$done     = 0;
+
+		// Done and to do are what is saved: typing a refused save kept is drawn in its field, and counts only once saved.
+		foreach ( $runs as $index => $run ) {
+			$state            = self::proof_state( $run['names'], $fields, $saved, $images, $files );
+			$states[ $index ] = $state;
+
+			if ( 'done' === $state ) {
+				++$done;
+			}
+		}
+
+		echo '<div class="wpcpm-proofs__head">';
+		printf(
+			'<p class="wpcpm-proofs__lead">%s</p>',
+			esc_html__( 'Your report form, as the list of what it asks for, in the order you meet it. Each row opens its questions.', 'wpcredits-program-manager' )
+		);
+		printf(
+			'<p class="wpcpm-proofs__count">%s</p>',
+			esc_html(
+				sprintf(
+					/* translators: 1: number of answered rows in the report form, 2: total number of rows. */
+					__( '%1$d of %2$d done', 'wpcredits-program-manager' ),
+					$done,
+					count( $runs )
+				)
+			)
+		);
+		echo '</div>';
+
+		echo '<div class="wpcpm-proofs">';
+
+		$next_seen = false;
+
+		foreach ( $runs as $index => $run ) {
+			$state       = $states[ $index ];
+			$has_problem = false;
+			$has_typing  = false;
+			$theirs      = false;
+			$slice       = array();
+
+			foreach ( $run['names'] as $name ) {
+				if ( isset( $fields[ $name ] ) ) {
+					$slice[ $name ] = $fields[ $name ];
+				}
+
+				// A question the program fills in is not the student's: a run of those alone is read, never answered.
+				if ( empty( $fields[ $name ]['read_only'] ) ) {
+					$theirs = true;
+				}
+
+				$key = self::key( $name );
+
+				if ( isset( $problems[ $key ] ) && '' !== (string) $problems[ $key ] ) {
+					$has_problem = true;
+				}
+
+				// Typing a refused save kept that differs from what is saved opens its row, as the whole form opened
+				// before: what the student typed is never kept behind a closed row.
+				if ( self::answer_text( $values[ $name ] ?? '' ) !== self::answer_text( $saved[ $name ] ?? '' ) ) {
+					$has_typing = true;
+				}
+			}
+
+			$is_next = 'todo' === $state && $theirs && ! $next_seen;
+
+			if ( $is_next ) {
+				$next_seen = true;
+			}
+
+			if ( 'done' === $state ) {
+				$row_class  = 'wpcpm-proof wpcpm-proof--done';
+				$state_word = __( 'done', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--done" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" focusable="false"><path d="M2 6.2l2.6 2.6L10 3.4" fill="none" stroke="currentColor" stroke-width="1.8" /></svg></span>';
+			} elseif ( $is_next ) {
+				$row_class  = 'wpcpm-proof wpcpm-proof--todo wpcpm-proof--next';
+				$state_word = __( 'next', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--next" aria-hidden="true"></span>';
+			} else {
+				$row_class  = 'wpcpm-proof wpcpm-proof--todo';
+				$state_word = __( 'to do', 'wpcredits-program-manager' );
+				$mark       = '<span class="wpcpm-proof__mark wpcpm-proof__mark--todo" aria-hidden="true"></span>';
+			}
+
+			if ( self::hours_parts() ) {
+				$part = WPCPM_UI::inner_open(
+					array(
+						'title'  => $run['title'],
+						'second' => $run['section'],
+						'tag'    => WPCPM_UI::tag( $state_word ),
+						'open'   => $has_problem || $has_typing,
+					)
+				);
+				echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the title, section and state.
+			} else {
+				// The old drawing's words, printed only while report-cards is off.
+				if ( 'done' === $state || ! $can || ! $theirs ) {
+					$action_text  = __( 'View', 'wpcredits-program-manager' );
+					$action_class = 'wpcpm-proof__action';
+				} else {
+					$action_text  = __( 'Answer', 'wpcredits-program-manager' );
+					$action_class = $is_next ? 'wpcpm-proof__action wpcpm-proof__action--next' : 'wpcpm-proof__action';
+				}
+
+				printf(
+					'<details class="%1$s"%2$s>',
+					esc_attr( $row_class ),
+					$has_problem || $has_typing ? ' open' : ''
+				);
+				echo '<summary class="wpcpm-proof__summary">';
+				echo $mark; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup built above.
+				printf(
+					'<span class="wpcpm-proof__text"><span class="wpcpm-proof__title">%1$s</span><span class="wpcpm-proof__meta">%2$s <span class="wpcpm-proof__sep" aria-hidden="true">&middot;</span> %3$s</span></span>',
+					esc_html( $run['title'] ),
+					esc_html( $run['section'] ),
+					esc_html( $state_word )
+				);
+				printf(
+					'<span class="%1$s">%2$s</span>',
+					esc_attr( $action_class ),
+					esc_html( $action_text )
+				);
+				echo '</summary>';
+				echo '<div class="wpcpm-proof__body">';
+			}
+
+			self::render_field_slice( $slice, $values, $can, $context, false );
+			if ( self::hours_parts() ) {
+				echo WPCPM_UI::inner_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static shared markup.
+			} else {
+				echo '</div>';
+				echo '</details>';
+			}
+		}
+
+		echo '</div>';
+	}
+
+	/**
 	 * The groups of a report form, each a fieldset of its fields, as the student's page draws them.
 	 *
 	 * The loop `render_body()` ran in place until 1.106.0, taking what it gathers - the field set,
@@ -1040,109 +1523,7 @@ class WPCPM_Student_Report_Form {
 				esc_html( $legend )
 			);
 
-			$subgroup = '';
-			$row      = '';
-			$stacked  = false;
-
-			foreach ( $in_group as $name => $spec ) {
-				if ( ! empty( $spec['subgroup'] ) && $spec['subgroup'] !== $subgroup ) {
-					$subgroup = $spec['subgroup'];
-
-					// A heading closes whatever row was open: the lesson below it starts a new one.
-					if ( '' !== $row ) {
-						if ( $stacked ) {
-							echo '</div>';
-							$stacked = false;
-						}
-
-						echo '</div>';
-						$row = '';
-					}
-
-					// A heading element, not a styled paragraph: a screen reader moving by headings
-					// lands on the lesson, as a sighted reader's eye does (1.94.3).
-					printf(
-						'<h4 class="wpcpm-report__sub">%s</h4>',
-						esc_html( $subgroup )
-					);
-				}
-
-				// A run's opening sentence and a lesson's name are the same kind of heading: both
-				// introduce what follows, and printing them as two different classes read as two
-				// rules rather than one. The owner asked for a single treatment - capitals, the
-				// rule above - for both, so this prints the same class `subgroup` does above (the
-				// consistency pass of 6 September 2026; this heading had a class of its own from
-				// 1.94.3 until here).
-				if ( ! empty( $spec['lead'] ) ) {
-					if ( '' !== $row ) {
-						if ( $stacked ) {
-							echo '</div>';
-							$stacked = false;
-						}
-
-						echo '</div>';
-						$row = '';
-					}
-
-					printf( '<h4 class="wpcpm-report__sub">%s</h4>', esc_html( $spec['lead'] ) );
-				}
-
-				$wants = isset( $spec['row'] ) ? (string) $spec['row'] : '';
-
-				if ( $wants !== $row ) {
-					if ( '' !== $row ) {
-						if ( $stacked ) {
-							echo '</div>';
-							$stacked = false;
-						}
-
-						echo '</div>';
-					}
-
-					// Its own grid inside the group's, so a pair stays a pair: the group packs
-					// whatever fits into a row, which is how the Slack box ended up in the middle
-					// of a run of course marks.
-					if ( '' !== $wants ) {
-						printf( '<div class="wpcpm-report__pair wpcpm-report__pair--%s">', esc_attr( $wants ) );
-					}
-
-					$row = $wants;
-				}
-
-				// Everything marked `stack` shares one column of the pair, in order. Opened at the
-				// first of them and closed with the row.
-				if ( ! empty( $spec['stack'] ) && ! $stacked ) {
-					echo '<div class="wpcpm-report__stack">';
-					$stacked = true;
-				}
-
-				self::render_field( $name, $spec, isset( $values[ $name ] ) ? $values[ $name ] : '', $can, $context );
-
-				// A note under the run rather than a heading over it: "complete one of the
-				// following" is a condition on the answers above, not a name for them.
-				if ( ! empty( $spec['note'] ) ) {
-					if ( '' !== $row ) {
-						if ( $stacked ) {
-							echo '</div>';
-							$stacked = false;
-						}
-
-						echo '</div>';
-						$row = '';
-					}
-
-					printf( '<p class="wpcpm-report__note">%s</p>', esc_html( $spec['note'] ) );
-				}
-			}
-
-			if ( '' !== $row ) {
-				if ( $stacked ) {
-					echo '</div>';
-					$stacked = false;
-				}
-
-				echo '</div>';
-			}
+			self::render_field_slice( $in_group, $values, $can, $context, true );
 
 			echo '</fieldset>';
 		}
@@ -1442,6 +1823,71 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * What the hours box is drawn from: the record, the track's fields and the values read, or null where the box is not
+	 * drawn (an earlier enrollment is opened, no record, the track has no `Hours` question, or the values could not be read).
+	 *
+	 * @param WP_User $student The student whose report this is.
+	 * @param array   $program Their cached program row.
+	 * @return array{record:string,fields:array,values:array}|null
+	 */
+	private static function hours_box( WP_User $student, array $program ) {
+		// In site mode the box reads the enrollment the card draws, as the form does, and is not drawn while an earlier
+		// enrollment is opened: that one is a record to read, its hours among its answers.
+		if ( self::on_site() ) {
+			$record = self::enrollment_key( $student->ID );
+
+			if ( self::shown_of( $student->ID, $record ) !== $record ) {
+				return null;
+			}
+		} else {
+			$record = isset( $program['record_id'] ) ? (string) $program['record_id'] : '';
+		}
+
+		if ( '' === $record ) {
+			return null;
+		}
+
+		$fields = self::fields( self::track_of( $program, $student->ID ) );
+
+		if ( ! isset( $fields['Hours'] ) ) {
+			return null;
+		}
+
+		$values = self::values( $record );
+
+		// A failure is left to the form below, which says so properly. Showing an empty box here
+		// would read as "you have logged nothing", which is a different and alarming statement.
+		if ( is_wp_error( $values ) ) {
+			return null;
+		}
+
+		return array(
+			'record' => $record,
+			'fields' => $fields,
+			'values' => $values,
+		);
+	}
+
+	/**
+	 * Whether `render_hours()` would draw the box and the record's Hours is empty or 0.
+	 *
+	 * @param WP_User $student The student whose report this is.
+	 * @param array   $program Their cached program row.
+	 * @return bool
+	 */
+	public static function hours_unlogged( WP_User $student, array $program ): bool {
+		$box = self::hours_box( $student, $program );
+
+		if ( null === $box ) {
+			return false;
+		}
+
+		$hours = isset( $box['values']['Hours'] ) ? $box['values']['Hours'] : '';
+
+		return is_scalar( $hours ) && ( '' === trim( (string) $hours ) || 0.0 === (float) $hours );
+	}
+
+	/**
 	 * The hours box, for *My course* rather than for the form.
 	 *
 	 * The one number a student updates most often, and the only one they update without having
@@ -1456,35 +1902,14 @@ class WPCPM_Student_Report_Form {
 	 * @param array   $program Their cached program row.
 	 */
 	public static function render_hours( WP_User $student, array $program ) {
-		// In site mode the box reads the enrollment the card draws, as the form does, and is not drawn while an earlier
-		// enrollment is opened: that one is a record to read, its hours among its answers.
-		if ( self::on_site() ) {
-			$record = self::enrollment_key( $student->ID );
+		$box = self::hours_box( $student, $program );
 
-			if ( self::shown_of( $student->ID, $record ) !== $record ) {
-				return;
-			}
-		} else {
-			$record = isset( $program['record_id'] ) ? (string) $program['record_id'] : '';
-		}
-
-		if ( '' === $record ) {
+		if ( null === $box ) {
 			return;
 		}
 
-		$fields = self::fields( self::track_of( $program, $student->ID ) );
-
-		if ( ! isset( $fields['Hours'] ) ) {
-			return;
-		}
-
-		$values = self::values( $record );
-
-		// A failure is left to the form below, which says so properly. Showing an empty box here
-		// would read as "you have logged nothing", which is a different and alarming statement.
-		if ( is_wp_error( $values ) ) {
-			return;
-		}
+		$fields = $box['fields'];
+		$values = $box['values'];
 
 		$can = self::user_can_edit( $student->ID );
 
@@ -1554,6 +1979,15 @@ class WPCPM_Student_Report_Form {
 	}
 
 	/**
+	 * Whether the hours box draws on the shared parts.
+	 *
+	 * @return bool
+	 */
+	private static function hours_parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
 	 * The hours box's label, input and hint, as the student's page draws them.
 	 *
 	 * Split out of `render_hours()` in 1.106.0 for the same reason the groups were: the Track
@@ -1574,6 +2008,56 @@ class WPCPM_Student_Report_Form {
 		// Same id scheme as render_field(), so a screen reader hears this box described the same
 		// way as every other control on the card (phase two of the type review, 1.94.6).
 		$hint_id = $id . '-hint';
+
+		if ( self::hours_parts() ) {
+			$field = WPCPM_UI::field(
+				array(
+					'id'       => $id,
+					'name'     => 'report[' . self::key( 'Hours' ) . ']',
+					'label'    => isset( $spec['label'] ) ? (string) $spec['label'] : '',
+					'type'     => self::number_box_type( $value ),
+					'value'    => is_scalar( $value ) ? (string) $value : '',
+					'disabled' => ! $can,
+					'hint'     => isset( $spec['help'] ) ? (string) $spec['help'] : '',
+					'attrs'    => array(
+						'step'      => isset( $spec['step'] ) ? $spec['step'] : 'any',
+						'min'       => isset( $spec['min'] ) ? (string) $spec['min'] : '',
+						'max'       => isset( $spec['max'] ) ? (string) $spec['max'] : '',
+						'inputmode' => 'numeric',
+					),
+				)
+			);
+
+			if ( $refused ) {
+				// Keep the hours outcome paragraph as the input's first accessible description.
+				$field = (string) preg_replace( '/ aria-describedby="[^"]*"/', '', $field, 1 );
+				$field = (string) preg_replace(
+					'/<input /',
+					'<input aria-invalid="true"' . self::described_by( array( $problem_id, empty( $spec['help'] ) ? '' : $hint_id ) ) . ' ',
+					$field,
+					1
+				);
+			}
+
+			echo $field; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared field escapes its values; description ids are escaped by described_by().
+
+			if ( $can && $with_button ) {
+				$actions = WPCPM_UI::actions(
+					array(
+						WPCPM_UI::button(
+							array(
+								'label' => __( 'Save hours', 'wpcredits-program-manager' ),
+								'kind'  => 'secondary',
+								'side'  => 'front',
+							)
+						),
+					)
+				);
+				echo $actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared parts escape the button label.
+			}
+
+			return;
+		}
 
 		printf(
 			'<label class="wpcpm-hours__label" for="%1$s">%2$s</label>',
@@ -1737,6 +2221,108 @@ class WPCPM_Student_Report_Form {
 		// the controls this row can show alone (`WPCPM_Track_Definition::READ_ONLY_TYPES`).
 		if ( ! empty( $spec['read_only'] ) && ! in_array( $type, array( 'team', 'image' ), true ) ) {
 			self::render_read_only( $id, $spec, $value, $type, true );
+			return;
+		}
+
+		if ( self::hours_parts() && ! in_array( $type, array( 'team', 'image', 'checkbox' ), true ) ) {
+			$options = array( '' => __( 'Choose one', 'wpcredits-program-manager' ) );
+			foreach ( isset( $spec['options'] ) ? (array) $spec['options'] : array() as $option ) {
+				$options[ (string) $option ] = (string) $option;
+			}
+			$chosen = is_scalar( $value ) ? (string) $value : '';
+			if ( 'select' === $type && self::on_site() && '' !== $chosen && ! isset( $options[ $chosen ] ) ) {
+				$options[ $chosen ] = $chosen;
+			}
+			$attrs = array();
+			if ( 'number' === $type ) {
+				$attrs = array(
+					'step'      => $spec['step'] ?? 'any',
+					'min'       => $spec['min'] ?? '',
+					'max'       => $spec['max'] ?? '',
+					'inputmode' => 'decimal',
+				);
+			} elseif ( 'email' === $type ) {
+				$attrs = array(
+					'inputmode'    => 'email',
+					'autocomplete' => 'email',
+				);
+			} elseif ( 'url' === $type ) {
+				$attrs = array( 'inputmode' => 'url' );
+			} elseif ( in_array( $type, array( 'textarea', 'richtext' ), true ) ) {
+				$attrs = array( 'maxlength' => self::MAX_TEXT );
+			}
+			$html = WPCPM_UI::field(
+				array(
+					'id'            => $id,
+					'name'          => 'report[' . $key . ']',
+					'label'         => $spec['label'],
+					'type'          => 'number' === $type ? self::number_box_type( $value ) : ( 'richtext' === $type ? 'textarea' : ( 'url' === $type ? 'text' : $type ) ),
+					'value'         => $chosen,
+					'need'          => empty( $spec['required'] ) ? '' : 'required',
+					'required_attr' => false,
+					'hint'          => $spec['help'] ?? '',
+					'problem'       => $problem,
+					'options'       => $options,
+					'rows'          => 'richtext' === $type ? 8 : 4,
+					'attrs'         => $attrs,
+				)
+			);
+			if ( ! empty( $spec['mono'] ) ) {
+				$html = str_replace( '<textarea ', '<textarea spellcheck="false" ', $html );
+				$html = (string) preg_replace( '/(<textarea[^>]*class=")/', '$1wpcpm-report__code ', $html );
+			}
+			echo $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared field escapes every value.
+			return;
+		}
+
+		if ( self::hours_parts() && 'checkbox' === $type ) {
+			printf( '<input type="hidden" name="report[%s]" value="0" />', esc_attr( $key ) );
+			$html = WPCPM_UI::choices(
+				array(
+					'id'      => $id,
+					'name'    => 'report[' . $key . ']',
+					'options' => array(
+						'1' => array(
+							'label' => $spec['label'],
+							'hint'  => $spec['help'] ?? '',
+						),
+					),
+					'checked' => self::is_ticked( $value ) ? array( '1' ) : array(),
+					'need'    => empty( $spec['required'] ) ? '' : 'required',
+					'problem' => $problem,
+				)
+			);
+			// Report answers can be saved before every required question is complete.
+			echo (string) preg_replace( '/(<input\b[^>]*?) required(?=[ >])/', '$1 aria-required="true"', $html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared choices escape every value.
+			return;
+		}
+
+		if ( self::hours_parts() && 'team' === $type ) {
+			if ( ! $can ) {
+				echo WPCPM_UI::heading( $spec['label'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+			} else {
+				$spec['problem'] = $problem;
+			}
+			self::render_teams( $key, $value, $can, $spec );
+			if ( ! $can ) {
+				echo WPCPM_Form_Errors::problem( $id, $problem ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared problem escapes its text.
+				if ( ! empty( $spec['help'] ) ) {
+					echo WPCPM_UI::intro( $spec['help'], '', $hint_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+				}
+			}
+			return;
+		}
+		if ( self::hours_parts() && 'image' === $type ) {
+			if ( ! $can ) {
+				echo WPCPM_UI::heading( $spec['label'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its text.
+			}
+			self::render_image( $name, $key, $id, $spec, $can, $context );
+			if ( ! $can ) {
+				echo WPCPM_Form_Errors::problem( $id, $problem ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared problem escapes its text.
+				if ( ! empty( $spec['help'] ) ) {
+					echo WPCPM_UI::intro( $spec['help'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared intro escapes its text.
+				}
+			}
 			return;
 		}
 
@@ -1999,7 +2585,9 @@ class WPCPM_Student_Report_Form {
 		$url     = is_string( $url ) ? $url : '';
 		$held    = isset( $context['files'][ $name ] ) ? (int) $context['files'][ $name ] : 0;
 
-		echo '<span class="wpcpm-report__image">';
+		$parts = self::hours_parts();
+
+		echo $parts ? '<div class="wpcpm-report__image">' : '<span class="wpcpm-report__image">';
 
 		if ( '' !== $url ) {
 			$thumb = wp_get_attachment_image_url( $stored, 'medium' );
@@ -2044,12 +2632,12 @@ class WPCPM_Student_Report_Form {
 		}
 
 		if ( ! $can ) {
-			echo '</span>';
+			echo $parts ? '</div>' : '</span>';
 
 			return;
 		}
 
-		echo '<span class="wpcpm-report__image-actions">';
+		echo $parts ? '<div class="wpcpm-report__image-actions">' : '<span class="wpcpm-report__image-actions">';
 
 		if ( '' !== $url ) {
 			printf(
@@ -2058,13 +2646,28 @@ class WPCPM_Student_Report_Form {
 			);
 		}
 
-		printf(
-			'<input type="file" id="%1$s" name="%2$s[%3$s]" accept="image/png,image/jpeg,image/webp"%4$s />',
-			esc_attr( $id ),
-			esc_attr( self::FILES_KEY ),
-			esc_attr( $key ),
-			empty( $spec['help'] ) ? '' : ' aria-describedby="' . esc_attr( $id . '-hint' ) . '"'
-		);
+		if ( self::hours_parts() ) {
+			$part = WPCPM_UI::file(
+				array(
+					'id'      => $id,
+					'name'    => self::FILES_KEY . '[' . $key . ']',
+					'label'   => $spec['label'],
+					'accept'  => 'image/png,image/jpeg,image/webp',
+					'hint'    => $spec['help'] ?? '',
+					'need'    => empty( $spec['required'] ) ? '' : 'required',
+					'problem' => $context['problems'][ $key ] ?? '',
+				)
+			);
+			echo (string) preg_replace( '/(<input\b[^>]*?) required(?=[ >])/', '$1 aria-required="true"', $part ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared file escapes every value.
+		} else {
+			printf(
+				'<input type="file" id="%1$s" name="%2$s[%3$s]" accept="image/png,image/jpeg,image/webp"%4$s />',
+				esc_attr( $id ),
+				esc_attr( self::FILES_KEY ),
+				esc_attr( $key ),
+				empty( $spec['help'] ) ? '' : ' aria-describedby="' . esc_attr( $id . '-hint' ) . '"'
+			);
+		}
 
 		// Only where this site holds the file. A cell whose only copy is in the base is the
 		// program's record of something, and emptying it from here would be the site deciding
@@ -2079,15 +2682,29 @@ class WPCPM_Student_Report_Form {
 		// The button sits inside the report form, so its own form is a sibling printed after
 		// it and named by id: a `<form>` inside a `<form>` is markup no browser keeps.
 		if ( '' !== $url ) {
-			printf(
-				'<button type="submit" class="wpcpm-report__image-remove" form="wpcpm-report-remove-%1$d" name="field" value="%2$s">%3$s</button>',
-				(int) $student,
-				esc_attr( $key ),
-				esc_html__( 'Remove', 'wpcredits-program-manager' )
-			);
+			if ( self::hours_parts() ) {
+				$button = WPCPM_UI::button(
+					array(
+						'label' => __( 'Remove', 'wpcredits-program-manager' ),
+						'kind'  => 'quiet-danger',
+						'side'  => 'front',
+						'form'  => 'wpcpm-report-remove-' . $student,
+						'name'  => 'field',
+						'value' => $key,
+					)
+				);
+				echo $button; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared button escapes every attribute and its label.
+			} else {
+				printf(
+					'<button type="submit" class="wpcpm-report__image-remove" form="wpcpm-report-remove-%1$d" name="field" value="%2$s">%3$s</button>',
+					(int) $student,
+					esc_attr( $key ),
+					esc_html__( 'Remove', 'wpcredits-program-manager' )
+				);
+			}
 		}
 
-		echo '</span></span>';
+		echo $parts ? '</div></div>' : '</span></span>';
 	}
 
 	/**
@@ -2147,6 +2764,11 @@ class WPCPM_Student_Report_Form {
 			$html .= '<span class="wpcpm-field__hint">' . esc_html( $spec['help'] ) . '</span>';
 		}
 
+		if ( self::hours_parts() ) {
+			echo '<div id="' . esc_attr( $id ) . '">' . WPCPM_UI::heading( $spec['label'] ) . WPCPM_UI::intro( '', '', '', $html ) . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared heading escapes its label; value HTML is escaped above.
+			return;
+		}
+
 		printf(
 			'<p class="wpcpm-field wpcpm-field--read%5$s wpcpm-field--%1$s" id="%2$s"><span class="wpcpm-field__label">%3$s</span>%4$s</p>',
 			esc_attr( $type ),
@@ -2203,6 +2825,10 @@ class WPCPM_Student_Report_Form {
 					: esc_html__( 'The team list has not been read from Airtable yet. Run a sync and this becomes editable.', 'wpcredits-program-manager' )
 			);
 
+			if ( self::hours_parts() ) {
+				echo WPCPM_Form_Errors::problem( 'wpcpm-report-' . $key, $spec['problem'] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared problem escapes its text.
+			}
+
 			return;
 		}
 
@@ -2228,6 +2854,60 @@ class WPCPM_Student_Report_Form {
 			} elseif ( is_string( $id ) && '' !== trim( $id ) && self::on_site() ) {
 				$others[] = trim( $id );
 			}
+		}
+
+		if ( self::hours_parts() && $can ) {
+			$base       = 'wpcpm-report-' . $key;
+			$field_name = 'report[' . $key . '][]';
+			$used_ids   = array();
+			$rewritten  = array();
+
+			foreach ( array_keys( $teams ) as $record_id ) {
+				$used_ids[ WPCPM_UI::choice_id( $base, (string) $record_id ) ] = true;
+			}
+
+			foreach ( array_unique( $others ) as $team_name ) {
+				$choice_id = WPCPM_UI::choice_id( $base, $team_name );
+				if ( isset( $used_ids[ $choice_id ] ) || $base . '-' === $choice_id || isset( $teams[ $team_name ] ) ) {
+					$empty  = $base . '-' === $choice_id;
+					$prefix = $empty ? 'other' : substr( $choice_id, strlen( $base ) + 1 );
+					$number = $empty ? 1 : 2;
+					do {
+						$option_key = $prefix . '-' . $number;
+						$choice_id  = WPCPM_UI::choice_id( $base, $option_key );
+						++$number;
+					} while ( isset( $used_ids[ $choice_id ] ) || isset( $teams[ $option_key ] ) );
+					$rewritten[ $choice_id ] = array( $option_key, $team_name );
+				} else {
+					$option_key = $team_name;
+				}
+				$used_ids[ $choice_id ] = true;
+				$teams[ $option_key ]   = $team_name;
+				$selected[]             = $option_key;
+			}
+
+			$part = WPCPM_UI::choices(
+				array(
+					'id'            => $base,
+					'name'          => $field_name,
+					'legend'        => $spec['label'],
+					'options'       => $teams,
+					'checked'       => $selected,
+					'hint'          => $spec['help'] ?? '',
+					'need'          => empty( $spec['required'] ) ? '' : 'required',
+					'group_problem' => $spec['problem'] ?? '',
+				)
+			);
+			foreach ( $rewritten as $choice_id => $pair ) {
+				$part = str_replace(
+					' id="' . esc_attr( $choice_id ) . '" name="' . esc_attr( $field_name ) . '" value="' . esc_attr( $pair[0] ) . '"',
+					' id="' . esc_attr( $choice_id ) . '" name="' . esc_attr( $field_name ) . '" value="' . esc_attr( $pair[1] ) . '"',
+					$part
+				);
+			}
+			echo $part; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared choices and esc_attr() escape every value.
+			printf( '<input type="hidden" name="report[%s][]" value="" />', esc_attr( $key ) );
+			return;
 		}
 
 		// Same id scheme as a single control: the fieldset stands in for one, so its hint points
@@ -3886,7 +4566,13 @@ class WPCPM_Student_Report_Form {
 		WPCPM_Flash::set( 'report-from', $hours ? self::FROM_HOURS : self::FROM_FORM );
 
 		// Back to the card the form was on: an Administrator keeps the student they were viewing (1.123.99).
-		wp_safe_redirect( WPCPM_Students_Dashboard::card_url( $student_id ) . ( $hours ? '#wpcpm-module-' . WPCPM_Students_Dashboard::MODULE_COURSE : '#wpcpm-report-form' ) );
+		$managed = WPCPM_Students_Dashboard::managed_student( (int) $student_id );
+		$url     = $hours
+			? WPCPM_Students_Dashboard::view_card_url( 'module-course', $managed, 'wpcpm-module-' . WPCPM_Students_Dashboard::MODULE_COURSE )
+			: WPCPM_Students_Dashboard::view_card_url( 'report-form', $managed, 'wpcpm-report-form' );
+
+		// A copy with no published page keeps the address the form always went back to.
+		wp_safe_redirect( '' !== $url ? $url : WPCPM_Students_Dashboard::card_url( $student_id ) . ( $hours ? '#wpcpm-module-' . WPCPM_Students_Dashboard::MODULE_COURSE : '#wpcpm-report-form' ) );
 		exit;
 	}
 

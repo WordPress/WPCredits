@@ -19,6 +19,7 @@
 	}
 
 	var strings = config.strings || {};
+	var parts = card.className.indexOf( 'wpcpm-ui-block' ) !== -1;
 	var form = card.querySelector( '[data-wpcpm-tutor-form]' );
 	var input = card.querySelector( '[data-wpcpm-tutor-input]' );
 	var send = card.querySelector( '[data-wpcpm-tutor-send]' );
@@ -184,7 +185,7 @@
 		}
 
 		if ( data.unsourced ) {
-			reply.appendChild( make( 'p', 'wpcpm-student__note wpcpm-tutor__unsourced', strings.unsourced || '' ) );
+			reply.appendChild( make( 'p', ( parts ? 'wpcpm-ui-intro wpcpm-ui-intro--muted' : 'wpcpm-student__note' ) + ' wpcpm-tutor__unsourced', strings.unsourced || '' ) );
 		}
 
 		if ( data.nothing && data.channel ) {
@@ -220,11 +221,11 @@
 	function preview( host, data ) {
 		var box = make( 'div', 'wpcpm-tutor__preview', '' );
 		var id = 'wpcpm-tutor-note-' + ( ++notes );
-		var label = make( 'label', 'wpcpm-tutor__preview-label', strings.noteLabel || '' );
-		var note = make( 'textarea', 'wpcpm-tutor__preview-note', '' );
-		var actions = make( 'p', 'wpcpm-tutor__preview-actions', '' );
-		var submit = make( 'button', 'wpcpm-button', strings.submit || '' );
-		var cancel = make( 'button', 'wpcpm-tutor__cancel', strings.cancel || '' );
+		var label = make( 'label', ( parts ? 'wpcpm-ui-field__label ' : '' ) + 'wpcpm-tutor__preview-label', strings.noteLabel || '' );
+		var note = make( 'textarea', ( parts ? 'wpcpm-ui-field__control wpcpm-ui-field__control--textarea ' : '' ) + 'wpcpm-tutor__preview-note', '' );
+		var actions = make( parts ? 'div' : 'p', ( parts ? 'wpcpm-ui-actions ' : '' ) + 'wpcpm-tutor__preview-actions', '' );
+		var submit = make( 'button', parts ? 'wpcpm-btn' : 'wpcpm-button', strings.submit || '' );
+		var cancel = make( 'button', ( parts ? 'wpcpm-btn wpcpm-btn--quiet ' : '' ) + 'wpcpm-tutor__cancel', strings.cancel || '' );
 		var sending = false;
 		var question = 'string' === typeof data.question ? data.question : '';
 

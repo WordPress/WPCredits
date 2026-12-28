@@ -18,11 +18,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-// The surfaces a case is drawn on: the three dashboards in the plugin's frame. Each as its page prints it:
+// The surfaces a case is drawn on: the dashboards and the two Report Cards in the plugin's frame. Each as its page prints it:
 //
 // - the frame, as `WPCPM_Dashboard_Frame::open()` prints it: `.wpcpm-frame.wpcpm-frame--<page>` (with the switch's
-//   class while the surface is live, `WPCPM_UI::LIVE`: the Administrator and Institution Dashboards, not the
-//   Sponsor Dashboard), then `.wpcpm-frame__body`, then `.wpcpm-frame__main`, whose container `wpcpm-main` the
+//   class while the surface is live, `WPCPM_UI::LIVE`: the Administrator and Institution Dashboards and the two
+//   Report Cards, not the Sponsor Dashboard), then `.wpcpm-frame__body`, then `.wpcpm-frame__main`, whose container `wpcpm-main` the
 //   sheets' container queries name (dashboard-frame.css sets it; the harness sets it on the element too). The top
 //   bar and the menu are not drawn: the bar sits above the body, the menu beside the main area, and no rule of the
 //   main area keys on either;
@@ -52,8 +52,13 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 //   (which depends on it), then open() dashboard-frame.css; institution.css prints later, among the theme's.
 // - Sponsor Dashboard: render() enqueues sponsor.css, which depends on administrator.css, then open()
 //   dashboard-frame.css; institution.css prints among the theme's.
-// The Student and Mentor Report Cards are not drawn in the frame (their render calls no `open()`, and their templates
-// are the theme's .wpc-main--dashboard card): the harness, whose widths are the frame's main area's, does not draw them.
+// - Mentor Report Card: render() enqueues dashboard.css, triage.css and calendar.css, then open() dashboard-frame.css.
+// - Student Report Card: render() enqueues student.css, which depends on dashboard.css (the Mentor Report Card's
+//   sheet, WPCPM_Students_Dashboard::register_assets()), so dashboard.css prints first; then calendar.css and the AI
+//   Mentor's tutor.css, then open() dashboard-frame.css. Both then list report-print.css as the Institution Dashboard
+//   does, in the same place, and the theme's then print the dashboard sheets each has not printed (Gate B, 18 Dec):
+//   the Mentor Report Card's student.css, institution.css, administrator.css and sponsor.css, the Student Report
+//   Card's same three but student.css (triage.css, scoped to the Mentor Report Card's frame, is left out there).
 const WORDPRESS = [['fixture', 'block-library.css'], ['fixture', 'global-styles.css'], ['theme', 'style.css']];
 const THEME_TAIL = [['theme', 'assets/css/dashboard.css'], ['theme', 'assets/css/hub.css']];
 const plugin = (...f) => f.map(x => ['plugin', x + '.css']);
@@ -65,6 +70,14 @@ export const SURFACES = {
 	administrator: {
 		label: 'Administrator Dashboard', page: 'administrator', live: true, view: 'overview',
 		sheets: [...plugin('parts', 'dashboard', 'administrator', 'cohort-timeline', 'dashboard-frame'), ...WORDPRESS, ...plugin('student', 'institution', 'sponsor'), ...THEME_TAIL],
+	},
+	mentor: {
+		label: 'Mentor Report Card', page: 'mentor', live: true, view: 'overview',
+		sheets: [...plugin('parts', 'dashboard', 'triage', 'calendar', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...plugin('student', 'institution', 'administrator', 'sponsor'), ...THEME_TAIL],
+	},
+	student: {
+		label: 'Student Report Card', page: 'student', live: true, view: 'overview',
+		sheets: [...plugin('parts', 'dashboard', 'student', 'calendar', 'tutor', 'dashboard-frame', 'administrator-guide', 'report-print'), ...WORDPRESS, ...plugin('institution', 'administrator', 'sponsor'), ...THEME_TAIL],
 	},
 	sponsor: {
 		label: 'Sponsor Dashboard', page: 'sponsor', live: false, view: 'overview',
@@ -86,7 +99,6 @@ const FIXTURE_SHEETS = ALL(SHEETS).filter(([from]) => 'fixture' === from).map(([
  */
 export function surfaceOf(name) {
 	const [key, view] = String(name || DEFAULT_SURFACE).split('/');
-	if (/^(student|mentor)/.test(key)) throw new Error(`surface "${name}": the Report Cards are not drawn in the frame, and the harness does not draw them`);
 	const spec = SURFACES[key];
 	if (!spec) throw new Error(`surface "${name}" is not one the harness draws (${Object.keys(SURFACES).join(', ')})`);
 	if (view && !spec.view) throw new Error(`surface "${name}": the ${spec.label}'s root names no view`);
@@ -158,9 +170,9 @@ export function bodyClasses(slug, surface = DEFAULT_SURFACE) {
  * the main grid track whatever the menu's track is (the menu is not drawn). A case that starts with a dashboard's
  * root is used as its own root.
  */
-export function frameFor(c, w, surface = DEFAULT_SURFACE, off = false) {
+export function frameFor(c, w, surface = DEFAULT_SURFACE, off = false, live = false) {
 	const { key, view, spec } = surfaceOf(surface);
-	const on = !off && spec.live ? ' wpcpm-ui-on' : '';
+	const on = !off && (spec.live || live) ? ' wpcpm-ui-on' : '';
 	const root = /^\s*<div class="wpcpm-dashboard wpcpm-([a-z]+)\b/.exec(c.html);
 	if (root && root[1] !== key) throw new Error(`case "${c.name}" is the ${root[1]} dashboard's root, drawn on the ${spec.label}: name its surface`);
 	const rootOpen = root ? '' : `<div class="wpcpm-dashboard wpcpm-${key}${view ? ` wpcpm-${key}--${view}` : ''}${on}">`;
@@ -174,7 +186,7 @@ export function frameFor(c, w, surface = DEFAULT_SURFACE, off = false) {
  * The page for cases of one surface (each case's `surface`, or the `surface` option, or DEFAULT_SURFACE): throws
  * when the cases name more than one, since a page has one body.
  */
-export function page(cases, widths, { pluginDir = REPO, themeDir = process.env.WPCPM_THEME_DIR || join(homedir(), 'GitHub/wpcredits-theme'), fixtureDir = HERE, off = false, extraCss = '', surface = DEFAULT_SURFACE } = {}) {
+export function page(cases, widths, { pluginDir = REPO, themeDir = process.env.WPCPM_THEME_DIR || join(homedir(), 'GitHub/wpcredits-theme'), fixtureDir = HERE, off = false, live = false, extraCss = '', surface = DEFAULT_SURFACE } = {}) {
 	const list = Array.isArray(cases) ? cases : Object.entries(cases).map(([name, html]) => ({ name, html }));
 	const named = [...new Set(list.map(c => c.surface || surface))];
 	if (named.length > 1) throw new Error('one page draws one surface; these cases name ' + named.join(', '));
@@ -186,7 +198,7 @@ export function page(cases, widths, { pluginDir = REPO, themeDir = process.env.W
 	let body = '';
 	for (const w of widths) {
 		for (const c of list) {
-			const f = frameFor(c, w, on, off);
+			const f = frameFor(c, w, on, off, live);
 			body += `<div class="h-case" data-name="${esc(c.name)}" data-w="${w}" data-surface="${esc(on)}">${f.open}${c.html}${f.close}</div>`;
 		}
 	}

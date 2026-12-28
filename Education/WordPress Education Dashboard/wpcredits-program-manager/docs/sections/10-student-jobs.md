@@ -1,0 +1,104 @@
+## Start here
+
+Your Student Report Card is your own page on the Education Directory. Book calls with your mentor, log your hours and write your report there.
+
+The program makes your account and sends you an email, **Welcome to the WordPress Credits Program**. Open the link in it within a day and set your password. If the link has stopped working, press **Lost your password?** on the login page.
+
+| Menu | What you do there |
+|---|---|
+| **Overview** | Start here. **Waiting for you** lists what to do now |
+| **My programs** | See your track and your course, and log your hours |
+| **Report form** | Write your report and send your feedback forms |
+| **My mentor** | Contact your mentor and book calls |
+| **AI Mentor** | Ask a chat, if the program offers it to you |
+| **Events** | Join an event, when there is one |
+| **Tools** | Take an offer from a sponsor, when there is one |
+| **Program updates** | Read the program's news |
+
+## Your tasks
+
+### Record your hours
+
+1. Open **My programs** and find **Hours contributed**.
+2. Type your total so far. If it says 10 and you worked 4 more hours, type 14.
+3. Press **Save hours**.
+
+### Write your report
+
+Fill it in a little at a time, after each lesson or piece of work.
+
+1. Open **Report form** and press the row marked **next**.
+2. Type your answers. For a post, paste its web address.
+3. Press **Save my report**.
+
+Your mentor can read it and cannot change it. You can change your answers at any time.
+
+**If it goes wrong:** The page marks each answer that needs a change. A screenshot must be a PNG, JPEG or WebP image.
+
+### Book a call with your mentor
+
+1. Open **My mentor** and check the time zone above the calendar.
+2. Write what you want to talk about, if you like.
+3. Press a time. This books the call at once.
+
+You both get an email with a calendar invitation, and a reminder the day before if you booked early enough.
+
+**If it goes wrong:** No times? Write to your mentor and ask for some.
+
+### Move or cancel a call
+
+1. Open **My mentor**, find the call and press **Cancel**.
+2. To move it, press a new time in the calendar.
+
+Your mentor gets an email.
+
+### Take a place in a group session
+
+1. Open **My mentor** and find **Group sessions with your mentor**.
+2. Press **Join this session**, or **Join all** if it repeats.
+
+To give up your place, press **Leave the session**.
+
+### Ask your mentor
+
+Open **My mentor** and press **Email** or **Slack**. Say what you tried and what happened, and add a link.
+
+No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help**.
+
+### Correct your details
+
+- Your website, contribution team, Slack name or WordPress.org profile: change it in **Report form** and press **Save my report**.
+- Your name, dates or field of study: write to your institution.
+- Anything else: tell your mentor.
+
+### Tell us you are still here
+
+You get an email, **Checking in**, when the site has not seen you for a while.
+
+Open **Overview** and press **Book a call**. If you and your mentor have already spoken, press **We've already talked**.
+
+### Send your feedback forms
+
+1. Open **Report form** and go down to **Feedback forms**.
+2. Open the form, answer the questions and press **Save my answers**.
+
+Your institution does not see your answers. Under **Permissions**, you choose if it may name you or quote you.
+
+Complete **Finishing up** only when your work and your report are done. It tells the program that you have finished.
+
+### Finish the program
+
+1. Check that every row in **Report form** is done.
+2. Complete the last feedback form, **Finishing up**.
+
+An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. Your certificate code is on your Student Report Card.
+
+### Take a break or leave
+
+Tell your mentor. If you leave and want to come back, reply to the email about leaving.
+
+### Take an offer or join an event
+
+- Open **Tools** and press **Get my code** or **Show me the code**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
+- Open **Events** and press **Join**. You get an email with a file for your calendar.
+

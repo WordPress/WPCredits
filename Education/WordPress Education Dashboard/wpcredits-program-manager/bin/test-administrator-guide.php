@@ -358,7 +358,7 @@ ck( 'each guide is known by its page\'s path, a top-level page, and frame_for() 
 	WPCPM_Administrator_Guide_View::guide_of( page( 'sponsor-guide', 12 ) ),
 	WPCPM_Administrator_Guide_View::guide_of( page( 'mentor-guide' ) ),
 	WPCPM_Administrator_Guide_View::is_guide( $sponsor_guide() ),
-), array( 'administrator-guide', 'sponsor-guide', '', '', false ) );
+), array( 'administrator-guide', 'sponsor-guide', '', 'mentor-guide', false ) );
 
 $sponsor_cases = array(
 	'somebody who acts for a sponsor'              => array( 'manager' => false, 'member' => true ),

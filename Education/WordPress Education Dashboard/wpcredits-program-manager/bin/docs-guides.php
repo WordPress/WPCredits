@@ -12,34 +12,15 @@
 return array(
 	'students'       => array(
 		'title' => 'Student guide',
-		'lede'  => 'Everything on your Student Report Card, how to book a call with your mentor, and what to expect from the program.',
-		'intro' => "Welcome to the Education Directory. This is where your place on the WordPress Credits Program lives while you are on it: your program details, who your mentor is, and the calendar you book your calls from.\n\nThis guide is written for students. Your mentor and the Administrators have their own.",
-		'parts' => array( '00-signing-in', '10-student-card', '11-student-booking', '13-student-feedback', '12-student-help', '14-student-program' ),
+		'lede'  => 'Your hours, your report and your calls, step by step.',
+		'intro' => "Welcome to the WordPress Credits Program. Find your task in the list and follow the steps.",
+		'parts' => array( '10-student-jobs', '00-signing-in' ),
 	),
 	'mentors'        => array(
 		'title' => 'Mentor guide',
-		'lede'  => 'Your Mentor Report Card, setting the hours students can book, tips, check-ins and a checklist for your mentoring, and what your students see on their own page.',
-		'intro' => "Thank you for mentoring on the WordPress Credits Program. This guide covers your own Mentor Report Card, tips, check-in templates and a checklist for working with your students, and, at the end, what your students see on their Student Report Card - you cannot open a student's page yourself, so the whole of it is repeated here.\n\nIf you read one section today, make it *Setting your availability*: until you publish some hours, nobody can book a call with you.",
-		'parts' => array(
-			'00-signing-in',
-			'20-mentor-card',
-			'21-mentor-availability',
-			'22-mentor-help',
-			'23-mentor-tips',
-			'24-mentor-check-ins',
-			'25-mentor-checklist',
-			'26-mentor-student-view',
-			'27-mentor-students-read',
-			'10-student-card',
-			'11-student-booking',
-			'13-student-feedback',
-			'12-student-help',
-			'14-student-program',
-		),
-		// The Student guide's sections sit one heading level down here, under *What your students
-		// read*, so the contents list shows where the mentors' part ends (1.123.53, #283). Their
-		// headings keep their words, so their anchors do not change.
-		'demote' => array( '10-student-card', '11-student-booking', '13-student-feedback', '12-student-help', '14-student-program' ),
+		'lede'  => 'Your students, your calls and your notes, step by step.',
+		'intro' => "Thank you for mentoring on the WordPress Credits Program. Find your task in the list and follow the steps.",
+		'parts' => array( '20-mentor-jobs', '00-signing-in' ),
 	),
 	'administrators' => array(
 		'title'     => 'Administrator guide',

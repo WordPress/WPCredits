@@ -953,7 +953,9 @@ class WPCPM_Mentor_Notes {
 			}
 		}
 
-		wp_safe_redirect( add_query_arg( $args, $page ) . '#' . self::anchor( $student ) );
+		$url = WPCPM_Mentors_Dashboard::view_card_url( 'student', 0, self::anchor( $student ), $args );
+
+		wp_safe_redirect( '' !== $url ? $url : add_query_arg( $args, $page ) . '#' . self::anchor( $student ) );
 		exit;
 	}
 
@@ -980,6 +982,17 @@ class WPCPM_Mentor_Notes {
 		$student = WPCPM_Request::text( 'wpcpm_student' );
 
 		return WPCPM_People_Keys::is_enrollment_key( trim( (string) $student ) ) ? $student : '';
+	}
+
+	/**
+	 * Whether the notes box is drawn on the shared parts (the Report Cards' surface while on).
+	 *
+	 * @return bool
+	 */
+	private static function parts(): bool {
+		return class_exists( 'WPCPM_UI', false )
+			&& WPCPM_UI::on()
+			&& 'report-cards' === WPCPM_UI::surface();
 	}
 
 	/**
@@ -1022,11 +1035,17 @@ class WPCPM_Mentor_Notes {
 
 		echo $before; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped where it is built.
 
-		printf(
-			'<h4 class="wpcpm-notes__title">%1$s <span class="wpcpm-notes__count">%2$s</span></h4>',
-			esc_html__( 'Notes', 'wpcredits-program-manager' ),
-			esc_html( number_format_i18n( count( $notes ) ) )
-		);
+		if ( self::parts() ) {
+			$count   = ' <span class="wpcpm-notes__count">' . esc_html( number_format_i18n( count( $notes ) ) ) . '</span>';
+			$heading = str_replace( '</h4>', $count . '</h4>', WPCPM_UI::heading( __( 'Notes', 'wpcredits-program-manager' ), 'h4' ) );
+			echo $heading; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::heading() and esc_html().
+		} else {
+			printf(
+				'<h4 class="wpcpm-notes__title">%1$s <span class="wpcpm-notes__count">%2$s</span></h4>',
+				esc_html__( 'Notes', 'wpcredits-program-manager' ),
+				esc_html( number_format_i18n( count( $notes ) ) )
+			);
+		}
 
 		$messages = array(
 			'saved'   => array( 'success', __( 'Note saved.', 'wpcredits-program-manager' ) ),
@@ -1193,6 +1212,7 @@ class WPCPM_Mentor_Notes {
 	 */
 	private static function render_form( $student_record, $student_name, $mentor_id ) {
 		$field_id = 'wpcpm-note-' . sanitize_html_class( $student_record );
+		$parts    = self::parts();
 
 		// Guarded like every other form on the card: a double click filed the note twice
 		// (1.123.58, CARD-05). `handle_add()` refuses the second copy as well.
@@ -1201,29 +1221,64 @@ class WPCPM_Mentor_Notes {
 			esc_url( admin_url( 'admin-post.php' ) ),
 			esc_attr__( 'Saving the note', 'wpcredits-program-manager' )
 		);
-		wp_nonce_field( self::ACTION_ADD . '_' . $student_record );
+		if ( $parts ) {
+			echo WPCPM_UI::nonce( self::ACTION_ADD . '_' . $student_record ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared nonce escapes its attributes.
+		} else {
+			wp_nonce_field( self::ACTION_ADD . '_' . $student_record );
+		}
 		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_ADD ) . '" />';
 		printf( '<input type="hidden" name="student" value="%s" />', esc_attr( $student_record ) );
 		printf( '<input type="hidden" name="student_name" value="%s" />', esc_attr( $student_name ) );
 		printf( '<input type="hidden" name="mentor" value="%d" />', (int) $mentor_id );
 
-		printf(
-			'<label class="wpcpm-notes__label" for="%1$s">%2$s</label>',
-			esc_attr( $field_id ),
-			esc_html__( 'Add a note', 'wpcredits-program-manager' )
-		);
+		if ( $parts ) {
+			$field = WPCPM_UI::field(
+				array(
+					'id'    => $field_id,
+					'name'  => 'note',
+					'type'  => 'textarea',
+					'label' => __( 'Add a note', 'wpcredits-program-manager' ),
+					'need'  => 'required',
+					'rows'  => 3,
+					'attrs' => array(
+						'maxlength'   => (int) self::MAX_LENGTH,
+						'placeholder' => __( 'What did you discuss on this call?', 'wpcredits-program-manager' ),
+					),
+				)
+			);
+			$save  = WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Save note', 'wpcredits-program-manager' ),
+							'kind'  => 'primary',
+							'type'  => 'submit',
+							'side'  => 'front',
+						)
+					),
+				)
+			);
 
-		printf(
-			'<textarea class="wpcpm-notes__input" id="%1$s" name="note" rows="3" maxlength="%2$d" placeholder="%3$s" required></textarea>',
-			esc_attr( $field_id ),
-			(int) self::MAX_LENGTH,
-			esc_attr__( 'What did you discuss on this call?', 'wpcredits-program-manager' )
-		);
+			echo $field . $save; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field(), actions() and button().
+		} else {
+			printf(
+				'<label class="wpcpm-notes__label" for="%1$s">%2$s</label>',
+				esc_attr( $field_id ),
+				esc_html__( 'Add a note', 'wpcredits-program-manager' )
+			);
 
-		printf(
-			'<button type="submit" class="wpcpm-button">%s</button>',
-			esc_html__( 'Save note', 'wpcredits-program-manager' )
-		);
+			printf(
+				'<textarea class="wpcpm-notes__input" id="%1$s" name="note" rows="3" maxlength="%2$d" placeholder="%3$s" required></textarea>',
+				esc_attr( $field_id ),
+				(int) self::MAX_LENGTH,
+				esc_attr__( 'What did you discuss on this call?', 'wpcredits-program-manager' )
+			);
+
+			printf(
+				'<button type="submit" class="wpcpm-button">%s</button>',
+				esc_html__( 'Save note', 'wpcredits-program-manager' )
+			);
+		}
 
 		echo '</form>';
 	}

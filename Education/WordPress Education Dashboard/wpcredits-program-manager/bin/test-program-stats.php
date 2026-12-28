@@ -148,16 +148,18 @@ $context   = array(
 );
 $got = WPCPM_Program_Stats::build( $records, $context );
 
-ck( 'scale: in the program, joined, countries', $got['scale'], array( 'in_program' => 17, 'joined' => 19, 'countries' => 3 ) );
+// 20 dated and begun, the one with no start date and the one whose start is not a date; not the one of January.
+ck( 'scale: in the program, joined, countries', $got['scale'], array( 'in_program' => 16, 'joined' => 21, 'countries' => 3 ) );
 ck( 'growth: every month from the first to this one', $got['growth']['months'], array( '2025-09', '2025-10', '2025-11', '2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12' ) );
 ck( 'growth: joined', $got['growth']['joined'], array( 1, 1, 1, 0, 0, 2, 1, 0, 1, 0, 1, 0, 2, 2, 6, 1 ) );
-ck( 'growth: cumulative ends on the joined card', $got['growth']['cumulative'], array( 1, 2, 3, 3, 3, 5, 6, 6, 7, 7, 8, 8, 10, 12, 18, 19 ) );
+ck( 'growth: cumulative ends on the joined card, less the two in no month', $got['growth']['cumulative'], array( 1, 2, 3, 3, 3, 5, 6, 6, 7, 7, 8, 8, 10, 12, 18, 19 ) );
 ck( 'growth: graduated by the graduation date, else the end date, else no month', $got['growth']['graduated'], array( 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0 ) );
 ck( 'field of study: largest first, a group under five folded into Unspecified', $got['field_of_study'], array(
-	array( 'name' => 'Technology & Engineering', 'in_program' => 9, 'graduated' => 2 ),
-	array( 'name' => 'Unspecified', 'in_program' => 8, 'graduated' => 1 ),
+	array( 'name' => 'Technology & Engineering', 'students' => 11, 'in_program' => 9, 'graduated' => 2 ),
+	array( 'name' => 'Unspecified', 'students' => 10, 'in_program' => 7, 'graduated' => 1 ),
 ) );
-ck( 'produce: any counted state; the teams string split at its commas', $got['produce'], array( 'first_contributions' => 3, 'sites' => 3, 'teams' => 3 ) );
+ck( 'field of study: its students are the joined card\'s, those who left included', array_sum( array_column( $got['field_of_study'], 'students' ) ), $got['scale']['joined'] );
+ck( 'produce: any counted state; one address is one site; the teams string split at its commas', $got['produce'], array( 'first_contributions' => 3, 'sites' => 1, 'teams' => 3 ) );
 ck( 'outcomes', $got['outcomes'], array( 'graduates' => 3, 'graduated_pct' => 75, 'impact' => 4.5, 'recommend_pct' => null, 'keep_pct' => 82, 'repeat_pct' => 75, 'repeat_total' => 4 ) );
 ck( 'built is the clock it was handed', $got['built'], $now );
 ck( 'nothing about a person leaves', preg_match( '/@|Student \d|student\d|"k\d+"/', (string) wp_json_encode( $got ) ), 0 );
@@ -165,6 +167,90 @@ ck( 'nothing about a person leaves', preg_match( '/@|Student \d|student\d|"k\d+"
 // Without the alias the two school records are two schools with one quarter each.
 $plain = WPCPM_Program_Stats::build( $records, array( 'aliases' => array() ) + $context );
 ck( 'repeat schools without the alias', array( $plain['outcomes']['repeat_pct'], $plain['outcomes']['repeat_total'] ), array( 40, 5 ) );
+
+// ---- People, not enrollments ------------------------------------------------------------------
+//
+// One person can hold several enrollments: a second track after graduating, or a second try. The page says
+// "students", so each is counted once, in the month they first joined.
+$text   = array( 'Post Reflection: Your First Contribution' => 'Text' );
+$design = array( 'Your field of study' => 'Design & Creative Media' );
+$people = static function ( array $records ) use ( $context ) {
+	$got = WPCPM_Program_Stats::build( $records, $context );
+	return array( $got['scale']['in_program'], $got['scale']['joined'], $got['outcomes']['graduates'], array_sum( array_column( $got['field_of_study'], 'students' ) ), array_sum( $got['growth']['joined'] ), array_sum( $got['growth']['graduated'] ), $got['produce']['first_contributions'] );
+};
+$again  = array(
+	enr( array( 'person' => 7, 'state' => 'graduated', 'start' => '2026-02-01', 'end' => '2026-04-20', 'registration' => $tech, 'answers' => $text ) ),
+	enr( array( 'person' => 7, 'start' => '2026-09-01', 'registration' => $tech, 'answers' => $text ) ),
+);
+ck( 'a graduate on a second track is one student: in the program, joined, a graduate, once in the ring', $people( $again ), array( 1, 1, 1, 1, 1, 1, 1 ) );
+$twice = WPCPM_Program_Stats::build( $again, $context );
+ck( 'and joined in the month of the first start, whichever enrollment is read first', array( $twice['growth']['months'][0], $twice['growth']['joined'][0], WPCPM_Program_Stats::build( array_reverse( $again ), $context )['growth'] ), array( '2026-02', 1, $twice['growth'] ) );
+ck( 'one who stopped and joined again is one student', $people( array( enr( array( 'person' => 7, 'state' => 'dropped_out' ) ), enr( array( 'person' => 7 ) ) ) ), array( 1, 1, 0, 1, 1, 0, 0 ) );
+ck( 'one who graduated on two tracks is one graduate, in the month of the first', $people( array( enr( array( 'person' => 7, 'state' => 'graduated', 'end' => '2026-06-20' ) ), enr( array( 'person' => 7, 'state' => 'graduated', 'end' => '2026-04-20' ) ) ) ), array( 0, 1, 1, 1, 1, 1, 0 ) );
+$two_ends = array( enr( array( 'person' => 7, 'state' => 'graduated', 'end' => '2026-06-20' ) ), enr( array( 'person' => 7, 'state' => 'graduated', 'end' => '2026-04-20' ) ) );
+$first_of = static function ( array $records ) use ( $context ) {
+	$growth = WPCPM_Program_Stats::build( $records, $context )['growth'];
+	return array_keys( array_filter( array_combine( $growth['months'], $growth['graduated'] ) ) );
+};
+ck( 'that month is the first graduation, whichever enrollment is read first', array( $first_of( $two_ends ), $first_of( array_reverse( $two_ends ) ) ), array( array( '2026-04' ), array( '2026-04' ) ) );
+ck( 'one who left one track and is on another is in the program, whichever is read first', array( $people( array( enr( array( 'person' => 7, 'state' => 'enrolled' ) ), enr( array( 'person' => 7, 'state' => 'dropped_out' ) ) ) )[0], $people( array( enr( array( 'person' => 7, 'state' => 'dropped_out' ) ), enr( array( 'person' => 7, 'state' => 'enrolled' ) ) ) )[0] ), array( 1, 1 ) );
+ck( 'two people are two, and an enrollment with no person named is a person of its own', $people( array( enr( array( 'person' => 7 ) ), enr( array( 'person' => 8 ) ), enr(), enr() ) ), array( 4, 4, 0, 4, 4, 0, 0 ) );
+$fields_of = static function ( array $records ) use ( $context, $tech ) {
+	// Five more in each field, so that no group is folded.
+	for ( $i = 0; $i < 5; $i++ ) {
+		$records[] = enr( array( 'registration' => $tech ) );
+		$records[] = enr( array( 'registration' => array( 'Your field of study' => 'Design & Creative Media' ) ) );
+	}
+	return array_column( WPCPM_Program_Stats::build( $records, $context )['field_of_study'], 'students', 'name' );
+};
+$moved = array( enr( array( 'person' => 7, 'start' => '2026-02-01', 'registration' => $tech ) ), enr( array( 'person' => 7, 'start' => '2026-09-01', 'registration' => $design ) ), enr( array( 'person' => 7, 'start' => '2026-10-01' ) ) );
+$tied = array(
+	enr( array( 'person' => 9, 'start' => '2026-05-01', 'registration' => $tech ) ),
+	enr( array( 'person' => 9, 'start' => '2026-05-01', 'registration' => array( 'Your field of study' => 'Design & Creative Media' ) ) ),
+);
+foreach ( array( $tech, array( 'Your field of study' => 'Design & Creative Media' ) ) as $k => $told ) {
+	for ( $i = 0; $i < 5; $i++ ) {
+		$tied[] = enr( array( 'person' => 20 + 10 * $k + $i, 'registration' => $told ) );
+	}
+}
+ck( 'two answers of one day: the enrollment made later', array_column( WPCPM_Program_Stats::build( $tied, $context )['field_of_study'], 'students', 'name' ), array( 'Design & Creative Media' => 6, 'Technology & Engineering' => 5 ) );
+ck( 'the field of study is the latest one the person gave', array( $fields_of( $moved ), $fields_of( array_reverse( $moved ) ) ), array( array( 'Design & Creative Media' => 6, 'Technology & Engineering' => 5 ), array( 'Design & Creative Media' => 6, 'Technology & Engineering' => 5 ) ) );
+
+// ---- Only those who have started ---------------------------------------------------------------
+ck( 'a start later than today is not in the program yet and has not joined, whatever the month', $people( array( enr( array( 'start' => '2026-12-24' ) ), enr( array( 'start' => '2027-01-11', 'state' => 'pending' ) ) ) ), array( 0, 0, 0, 0, 0, 0, 0 ) );
+ck( 'a start today has joined', $people( array( enr( array( 'start' => '2026-12-23' ) ) ) ), array( 1, 1, 0, 1, 1, 0, 0 ) );
+ck( 'no start date: in the program and joined, as the state says, and in no month', $people( array( enr( array( 'start' => '' ) ) ) ), array( 1, 1, 0, 1, 0, 0, 0 ) );
+ck( 'a graduate has joined, whatever the start date says', $people( array( enr( array( 'state' => 'graduated', 'start' => '2027-02-01', 'end' => '2026-12-01' ) ) ) ), array( 0, 1, 1, 1, 0, 1, 0 ) );
+ck( 'one track running and another that starts later is one student in the program', $people( array( enr( array( 'person' => 7 ) ), enr( array( 'person' => 7, 'start' => '2027-01-11' ) ) ) ), array( 1, 1, 0, 1, 1, 0, 0 ) );
+ck( 'registered, not moving forward and spam have not joined', $people( array( enr( array( 'state' => 'registered' ) ), enr( array( 'state' => 'not_moving_forward' ) ), enr( array( 'state' => 'spam' ) ) ) ), array( 0, 0, 0, 0, 0, 0, 0 ) );
+
+// ---- What counts as a contribution and as a website --------------------------------------------
+$made = static function ( array $answers, $column ) use ( $context ) {
+	$records = array();
+	foreach ( $answers as $answer ) {
+		$records[] = enr( array( 'answers' => array( $column => $answer ) ) );
+	}
+	return WPCPM_Program_Stats::build( $records, $context )['produce'];
+};
+ck( 'a first contribution is told in words, in any script: a number or a stroke is no answer', $made( array( 'Text', '100', '/', ' ', 'Переклад', array( 'A', 'B' ), array( '1' ) ), 'Post Reflection: Your First Contribution' )['first_contributions'], 3 );
+$sites = static function ( array $answers ) use ( $made ) {
+	return $made( $answers, 'Personal Website URL' )['sites'];
+};
+ck( 'one address however it is typed is one site', $sites( array( 'https://www.Example.test/', 'example.test', 'http://example.test', ' https://example.test ', 'https://example.test/?p=1', 'example.test/#top' ) ), 1 );
+ck( 'sites of one host are told apart by their path, and an admin address is its site', $sites( array( 'https://example.test/one', 'https://example.test/two/', 'https://example.test/two/wp-admin/index.php', 'https://a.example.test' ) ), 3 );
+ck( 'an address inside other text is found', $sites( array( 'My site: https://one.example.test', '[https://two.example.test](https://two.example.test)' ) ), 2 );
+ck( 'no address, an email address, a number and a list of nothing are no site', $sites( array( 'not yet', 'student@example.test', '2026.12', 'localhost', 'Not yet.Soon', array(), '' ) ), 0 );
+ck( 'a profile or a shared document is no site the student made', $sites( array( 'https://profiles.wordpress.org/student-one/', 'https://www.linkedin.com/in/student-one', 'github.com/student-one', 'https://docs.google.com/document/d/1', 'https://es.linkedin.com/in/student-one', 'https://www.facebook.com/student-one' ) ), 0 );
+ck( 'an address with an invisible character in it is that address', $sites( array( "https://example\xC2\xAD.test/", 'https://example.test', "\xE2\x80\x8Bexample.test" ) ), 1 );
+ck( 'and counts when it is the only one', array( $sites( array( "https://example\xC2\xAD.test/" ) ), $sites( array( "\xE2\x80\x8Bexample.test" ) ) ), array( 1, 1 ) );
+ck( 'a page whose name only begins like the admin address is a site of its own', $sites( array( 'https://example.test/', 'https://example.test/wp-admin-guide', 'https://example.test/wp-admin/post.php', 'https://example.test/wp-login.php?x=1' ) ), 2 );
+$soon = static function ( $start ) use ( $context ) {
+	$got = WPCPM_Program_Stats::build( array( enr( array( 'start' => '2026-09-01' ) ), enr( array( 'start' => $start, 'answers' => array( 'Main Contribution Team' => 'Core' ) ) ) ), $context );
+	return array( $got['produce']['teams'], $got['outcomes']['repeat_pct'], $got['outcomes']['repeat_total'] );
+};
+ck( 'a student who starts next week brings no team yet, and the school no second cohort; from the day itself both', array( $soon( '2026-12-30' ), $soon( '2026-12-23' ) ), array( array( 0, 0, 1 ), array( 1, 100, 1 ) ) );
+ck( 'an address in letters of another script is one', $sites( array( 'https://приклад.test', 'приклад.test' ) ), 1 );
+ck( 'a site hosted by GitHub or WordPress.com is one', $sites( array( 'https://student-one.github.io', 'https://student-one.wordpress.com' ) ), 2 );
 
 // Review focus 1, 3 and 5.
 $bare = WPCPM_Program_Stats::build( array(), array( 'published' => array(), 'schools' => array() ) + $context );
@@ -184,15 +270,15 @@ $odd = WPCPM_Program_Stats::build(
 ck(
 	'fields of the wrong types: counted where no date or answer is needed, and nowhere else',
 	array( $odd['scale']['in_program'], $odd['scale']['joined'], $odd['growth']['months'], $odd['field_of_study'], $odd['produce'] ),
-	array( 1, 0, array(), array( array( 'name' => 'Unspecified', 'in_program' => 1, 'graduated' => 0 ) ), array( 'first_contributions' => 0, 'sites' => 0, 'teams' => 0 ) )
+	array( 1, 1, array(), array( array( 'name' => 'Unspecified', 'students' => 1, 'in_program' => 1, 'graduated' => 0 ) ), array( 'first_contributions' => 0, 'sites' => 0, 'teams' => 0 ) )
 );
 
 // A year before 2000 is a typing slip, not a date: it must not stretch the chart back to it.
 $slip = WPCPM_Program_Stats::build( array_merge( $records, array( enr( array( 'start' => '0225-03-01' ) ) ) ), $context );
 ck(
-	'a start before 2000 is no date: the same months, joined card and last cumulative',
+	'a start before 2000 is no date: the same months and last cumulative, and one more on the card',
 	array( $slip['growth']['months'], $slip['scale']['joined'], end( $slip['growth']['cumulative'] ) ),
-	array( $got['growth']['months'], $got['scale']['joined'], end( $got['growth']['cumulative'] ) )
+	array( $got['growth']['months'], $got['scale']['joined'] + 1, end( $got['growth']['cumulative'] ) )
 );
 $slip = WPCPM_Program_Stats::build( array_merge( $records, array( enr( array( 'state' => 'graduated', 'start' => '', 'graduation' => array( 'date' => '1026-05-01' ) ) ) ) ), $context );
 ck(
@@ -248,12 +334,12 @@ ck( 'city key: lower case, no accents, nothing after a comma', WPCPM_Program_Sta
 ck( 'city key: nothing without both parts', array( WPCPM_Program_Stats::city_key( '', 'Spain' ), WPCPM_Program_Stats::city_key( 'Madrid', null ) ), array( '', '' ) );
 $listed = WPCPM_Program_Stats::coords();
 $placed = array_filter( $listed, static function ( $p ) { return isset( $p['lat'], $p['lng'] ) && is_numeric( $p['lat'] ) && is_numeric( $p['lng'] ); } );
-ck( 'the shipped list holds 53 cities, each with a latitude and a longitude', array( count( $listed ), count( $placed ) ), array( 53, 53 ) );
+ck( 'the shipped list holds 64 cities, each with a latitude and a longitude', array( count( $listed ), count( $placed ) ), array( 64, 64 ) );
 
 $filters['wpcpm_program_stats_city_coords'] = static function ( $coords ) {
 	return $coords + array( 'nowhere|japan' => array( 'city' => 'Nowhere', 'lat' => 1, 'lng' => 2 ) );
 };
-ck( 'the shipped list goes through its filter', array( count( WPCPM_Program_Stats::coords() ), isset( WPCPM_Program_Stats::coords()['nowhere|japan'] ) ), array( 54, true ) );
+ck( 'the shipped list goes through its filter', array( count( WPCPM_Program_Stats::coords() ), isset( WPCPM_Program_Stats::coords()['nowhere|japan'] ) ), array( 65, true ) );
 $filters['wpcpm_program_stats_city_coords'] = static function () {
 	return 'not a list';
 };
@@ -348,7 +434,7 @@ class WPCPM_Outcome_Figures {
 }
 
 require_once __DIR__ . '/stubs/compiled-seeds.php';
-foreach ( array( 'class-wpcpm-ceiling', 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people-keys', 'modules/class-wpcpm-enrollment-states', 'modules/class-wpcpm-enrollments', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-test-institutions' ) as $class_file ) {
+foreach ( array( 'class-wpcpm-ceiling', 'class-wpcpm-settings', 'class-wpcpm-airtable', 'modules/class-wpcpm-mentors-sync', 'modules/class-wpcpm-people-keys', 'modules/class-wpcpm-enrollment-states', 'modules/class-wpcpm-enrollments', 'modules/class-wpcpm-people', 'modules/class-wpcpm-sponsors-index', 'modules/class-wpcpm-institutions-index', 'modules/class-wpcpm-test-institutions', 'modules/class-wpcpm-institution-student-form' ) as $class_file ) {
 	require_once WPCPM_PLUGIN_DIR . 'includes/' . $class_file . '.php';
 }
 WPCPM_Enrollments::register_post_status();
@@ -447,7 +533,7 @@ ck( 'on: the second call within the hour reads nothing', array( WPCPM_Program_St
 ck( 'on: kept for one hour', $GLOBALS['transient_seconds'][ WPCPM_Program_Stats::TRANSIENT ], HOUR_IN_SECONDS );
 ck( 'on: nothing about a person leaves', preg_match( '/@|"k\d+"|https?:/', (string) wp_json_encode( $answer ) ), 0 );
 ck( 'on: no name, key or record ID of the stand-in site leaves', preg_match( '/Stand-in Student|standin\d|enrSTUDENT|recSCH/', (string) wp_json_encode( $answer ) ), 0 );
-ck( 'on: a removed, a spam and a test school\'s enrollment are counted nowhere, and a post that is no enrollment is passed over', array( $answer['scale']['in_program'], $answer['scale']['joined'], $answer['outcomes']['graduates'] ), array( 2, 2, 1 ) );
+ck( 'on: a removed, a spam and a test school\'s enrollment are counted nowhere, and a post that is no enrollment is passed over', array( $answer['scale']['in_program'], $answer['scale']['joined'], $answer['outcomes']['graduates'] ), array( 2, 3, 1 ) );
 ck( 'on: a marker for the confirmed school in a city of the shipped list, the unknown city named', array( array_column( $answer['map']['markers'], 'institutions' ), $answer['map']['skipped'] ), array( array( array( 'Stand-in University' ) ), array( 'Nowhereville, Spain' ) ) );
 ck( 'on: a test school with no enrollment adds neither a marker nor a country', array( $answer['scale']['countries'], array_column( $answer['map']['markers'], 'city' ) ), array( 1, array( 'Madrid' ) ) );
 ck( 'on: the published share is handed over', $answer['outcomes']['graduated_pct'], 75 );
@@ -593,8 +679,8 @@ $want        = array(
 	1,
 	1,
 	array(
-		array( 'name' => 'Technology & Engineering', 'in_program' => 5, 'graduated' => 1 ),
-		array( 'name' => 'Unspecified', 'in_program' => 1, 'graduated' => 0 ),
+		array( 'name' => 'Technology & Engineering', 'students' => 6, 'in_program' => 5, 'graduated' => 1 ),
+		array( 'name' => 'Unspecified', 'students' => 1, 'in_program' => 1, 'graduated' => 0 ),
 	),
 	array( 'first_contributions' => 2, 'sites' => 1, 'teams' => 1 ),
 	4.0,
@@ -612,6 +698,45 @@ ck(
 
 restore_error_handler();
 ck( 'no notice or warning on any of them', $raised, array() );
+
+// ---- One person, several enrollments, through the read --------------------------------------------
+//
+// The account says whose an enrollment is, and the address does for one that has no account yet.
+$run      = array( 'state' => 'enrolled', 'institution' => sch( 1 ), 'start' => '2026-01-05' );
+$students = static function ( array $enrollments, array $authors ) {
+	$GLOBALS['posts']      = array();
+	$GLOBALS['pmeta']      = array();
+	$GLOBALS['transients'] = array();
+	new_request();
+	foreach ( $enrollments as $i => $fields ) {
+		an_enrollment( $i + 1, $fields );
+		$GLOBALS['posts'][ 101 + $i ]->post_author = $authors[ $i ];
+	}
+	$got = WPCPM_Program_Stats::answer( null );
+	return array( $got['scale']['in_program'], $got['scale']['joined'] );
+};
+ck( 'two enrollments of one account are one student, whatever their addresses', $students( array( $run, $run ), array( 5, 5 ) ), array( 1, 1 ) );
+ck( 'two accounts are two', $students( array( $run, $run ), array( 5, 6 ) ), array( 2, 2 ) );
+$same = array( 'email' => 'Standin@example.test' ) + $run;
+$low  = array( 'email' => 'standin@example.test ' ) + $run;
+ck( 'no account: one address, however it is typed, is one student', $students( array( $same, $low ), array( 0, 0 ) ), array( 1, 1 ) );
+ck( 'an account and an earlier enrollment that has only its address are one student, in either order', array( $students( array( $same, $low ), array( 0, 5 ) ), $students( array( $same, $low ), array( 5, 0 ) ) ), array( array( 1, 1 ), array( 1, 1 ) ) );
+$gone = array( 'email' => '' ) + $run;
+ck( 'two erased people are two', $students( array( $gone, $gone ), array( 0, 0 ) ), array( 2, 2 ) );
+ck( 'an address two accounts have says nothing of whose an enrollment without one is: three, in every order', array( $students( array( $same, $low, $same ), array( 5, 6, 0 ) ), $students( array( $same, $low, $same ), array( 6, 0, 5 ) ), $students( array( $same, $low, $same, $same ), array( 5, 6, 5, 0 ) ) ), array( array( 3, 3 ), array( 3, 3 ), array( 3, 3 ) ) );
+$unwanted = array( 'state' => 'spam' ) + $same;
+$tested   = array( 'institution' => sch( 9 ) ) + $same;
+ck( 'nor does an account on a spam enrollment, or on one at a test school, take part', array( $students( array( $same, $unwanted, $low ), array( 5, 6, 0 ) ), $students( array( $same, $tested, $low ), array( 5, 6, 0 ) ) ), array( array( 1, 1 ), array( 1, 1 ) ) );
+$GLOBALS['posts']      = array();
+$GLOBALS['pmeta']      = array();
+$GLOBALS['transients'] = array();
+new_request();
+for ( $i = 1; $i <= 6; $i++ ) {
+	an_enrollment( $i, array( 'registration' => array( 'Your field of study' => 'standin@example.test' ) ) + $run );
+	$GLOBALS['posts'][ 100 + $i ]->post_author = $i;
+}
+$told = WPCPM_Program_Stats::answer( null );
+ck( 'a field the form does not offer is printed nowhere, however many hold it', array( $told['field_of_study'], false !== strpos( serialize( $GLOBALS['transients'] ), 'standin' ) ), array( array( array( 'name' => 'Unspecified', 'students' => 6, 'in_program' => 6, 'graduated' => 0 ) ), false ) );
 
 // ---- What the read keeps -----------------------------------------------------------------------
 //
@@ -651,7 +776,7 @@ if ( PHP_VERSION_ID < 80100 ) {
 }
 $handed = $read->invoke( null )[0];
 
-$allowed = array_flip( array( 'removed', 'state', 'institution', 'start', 'end', 'answers', 'registration', 'graduation', 'feedback' ) );
+$allowed = array_flip( array( 'removed', 'state', 'institution', 'start', 'end', 'answers', 'site', 'registration', 'graduation', 'feedback', 'person' ) );
 $extra   = array();
 foreach ( $handed as $record ) {
 	$extra = array_merge(
@@ -869,7 +994,7 @@ $with_row = built( $records, array( 'schools' => $context['schools'] + array( 'r
 ck( 'a school row that is an object is passed over', is_array( $with_row ) ? array( $with_row['scale']['countries'], count( $with_row['map']['markers'] ) ) : $with_row, array( 3, 2 ) );
 
 $with_record = built( array_merge( $records, array( new stdClass(), 'x' ) ), $context );
-ck( 'a record that is no array is passed over', is_array( $with_record ) ? array( $with_record['scale']['in_program'], $with_record['scale']['joined'] ) : $with_record, array( 17, 19 ) );
+ck( 'a record that is no array is passed over', is_array( $with_record ) ? array( $with_record['scale']['in_program'], $with_record['scale']['joined'] ) : $with_record, array( 16, 21 ) );
 
 // ---- Aliases as a filter may write them --------------------------------------------------------
 

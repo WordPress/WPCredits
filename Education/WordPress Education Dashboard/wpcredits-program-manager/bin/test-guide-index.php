@@ -288,10 +288,10 @@ $by_head  = array();
 foreach ( WPCPM_Guide_Text::passages( (string) $students ) as $row ) {
 	$by_head[ $row['heading'] ] = $row;
 }
-ck( 'the Student guide has Report form under the Student Report Card',
-    isset( $by_head['What is on your Student Report Card > Report form'] ) ? $by_head['What is on your Student Report Card > Report form']['anchor'] : null,
-    'report-form' );
-ck( 'and that passage has text', '' !== ( isset( $by_head['What is on your Student Report Card > Report form'] ) ? $by_head['What is on your Student Report Card > Report form']['body'] : '' ), true );
+ck( 'the Student guide has Write your report under the tasks',
+    isset( $by_head['Your tasks > Write your report'] ) ? $by_head['Your tasks > Write your report']['anchor'] : null,
+    'write-your-report' );
+ck( 'and that passage has text', '' !== ( isset( $by_head['Your tasks > Write your report'] ) ? $by_head['Your tasks > Write your report']['body'] : '' ), true );
 ck( 'no passage of the Student guide has an empty body or runs past the limit',
     array_filter( WPCPM_Guide_Text::passages( (string) $students ), function ( $row ) use ( $wc ) {
         return '' === $row['body'] || $wc( $row['body'] ) > WPCPM_Guide_Text::PASSAGE_WORDS;

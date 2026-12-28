@@ -1230,8 +1230,9 @@ in classes of their own and in their own repositories.
 `WPCPM_Mentor_Application_Feed`: public, metered per address through `WPCPM_Ceiling`, built once every 15 minutes, from
 the reader (so before the switch it answers from the copies and its figures do not jump on the day). It holds `v`,
 `built`, `months` (per calendar month: registered, enrolled, graduated, dropped out, not continuing, mentors
-activated), `now` (current enrollments by track, by country, by institution for confirmed schools; mentors active and
-inactive; students with and with no mentor), and `feedback` (the counts of each answer of the rating and choice
+activated; the five student figures are `null` before the switch's month, and that month, December 2026, is the
+count made for the days before the switch plus what the site has recorded since), `now` (current enrollments by track, by country, by institution for confirmed schools; mentors active and
+inactive; students with and with no mentor; how many of the current students start later), and `feedback` (the counts of each answer of the rating and choice
 questions the public dashboard reads). **Never:** a name, an address, a username, a key, a free text answer, a note, a
 reason, an accessibility answer. A count under 5 broken down by country, institution or answer is given as `"<5"`
 (decision list, 23).

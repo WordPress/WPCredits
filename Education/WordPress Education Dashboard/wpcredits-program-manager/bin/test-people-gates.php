@@ -4,7 +4,7 @@
  *
  * What each block pins, and why:
  *
- * - **The table.** `rule()` answers each of the 19 gates' row, gate by gate; a gate the table does not hold answers
+ * - **The table.** `rule()` answers each of the 21 gates' row, gate by gate; a gate the table does not hold answers
  *   '' and decides nothing.
  * - **Off.** With the setting off, for every gate and every account, `card_gate()` and `mentor_gate()` answer what
  *   `WPCPM_Students_Dashboard::is_student()` and `WPCPM_Mentors_Dashboard::is_mentor()` answer, and no enrollment or
@@ -341,7 +341,6 @@ require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-settings.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-airtable.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-request.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-flash.php';
-require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-module-order.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-program.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-roster-index.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-sync.php';
@@ -545,8 +544,8 @@ $mentor_page  = 'https://example.test/page-702/';
 $student_accounts = array( 51, 52, 53, 54, 55, 61, 62, 63, 64, 65, 68 );
 $mentor_accounts  = array( 51, 52, 53, 54, 55, 61, 62, 63, 64, 65, 68 );
 
-$student_gates = array( 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10' );
-$mentor_gates  = array( 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9' );
+$student_gates = array( 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11' );
+$mentor_gates  = array( 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9', 'M10' );
 
 // ---- The table ------------------------------------------------------------------------------
 
@@ -565,6 +564,7 @@ $table = array(
 	'S8'  => 'card',
 	'S9'  => 'card',
 	'S10' => 'card',
+	'S11' => 'card',
 	'M1'  => 'mentor',
 	'M2'  => 'mentor',
 	'M3'  => 'mentor',
@@ -574,6 +574,7 @@ $table = array(
 	'M7'  => 'mentor',
 	'M8'  => 'mentor',
 	'M9'  => 'mentor',
+	'M10' => 'mentor',
 );
 
 ck( 'the class is loaded and final', class_exists( 'WPCPM_People_Gates' ) && ( new ReflectionClass( 'WPCPM_People_Gates' ) )->isFinal(), true );
@@ -583,16 +584,16 @@ foreach ( $table as $gate => $rule ) {
 	ck( 'decides( ' . $gate . ' ) in site mode', gates( 'decides', $gate ), true );
 }
 
-ck( 'the table holds 19 gates and no other', class_exists( 'WPCPM_People_Gates' ) ? array_keys( ( new ReflectionClass( 'WPCPM_People_Gates' ) )->getReflectionConstant( 'GATES' )->getValue() ) : null, array_keys( $table ) );
-ck( 'rule( S11 ) is empty', gates( 'rule', 'S11' ), '' );
-ck( 'decides( S11 ) is false in site mode', gates( 'decides', 'S11' ), false );
-ck( 'card_gate( S11, 51 ) answers is_student( 51 )', ask_student( 'S11', 51 ), WPCPM_Students_Dashboard::is_student( 51 ) );
-ck( 'card_gate( S11, 52 ) answers is_student( 52 )', ask_student( 'S11', 52 ), WPCPM_Students_Dashboard::is_student( 52 ) );
-ck( 'mentor_gate( M10, 62 ) answers is_mentor( 62 )', ask_mentor( 'M10', 62 ), WPCPM_Mentors_Dashboard::is_mentor( 62 ) );
-ck( 'mentor_gate( M10, 61 ) answers is_mentor( 61 )', ask_mentor( 'M10', 61 ), WPCPM_Mentors_Dashboard::is_mentor( 61 ) );
+ck( 'the table holds 21 gates and no other', class_exists( 'WPCPM_People_Gates' ) ? array_keys( ( new ReflectionClass( 'WPCPM_People_Gates' ) )->getReflectionConstant( 'GATES' )->getValue() ) : null, array_keys( $table ) );
+ck( 'rule( S99 ) is empty', gates( 'rule', 'S99' ), '' );
+ck( 'decides( S99 ) is false in site mode', gates( 'decides', 'S99' ), false );
+ck( 'card_gate( S99, 51 ) answers is_student( 51 )', ask_student( 'S99', 51 ), WPCPM_Students_Dashboard::is_student( 51 ) );
+ck( 'card_gate( S99, 52 ) answers is_student( 52 )', ask_student( 'S99', 52 ), WPCPM_Students_Dashboard::is_student( 52 ) );
+ck( 'mentor_gate( M99, 62 ) answers is_mentor( 62 )', ask_mentor( 'M99', 62 ), WPCPM_Mentors_Dashboard::is_mentor( 62 ) );
+ck( 'mentor_gate( M99, 61 ) answers is_mentor( 61 )', ask_mentor( 'M99', 61 ), WPCPM_Mentors_Dashboard::is_mentor( 61 ) );
 
-ck( 'student( S11, 52 ) answers false: the table does not hold it', gates( 'student', 'S11', 52 ), false );
-ck( 'mentor( M10, 61 ) answers false: the table does not hold it', gates( 'mentor', 'M10', 61 ), false );
+ck( 'student( S99, 52 ) answers false: the table does not hold it', gates( 'student', 'S99', 52 ), false );
+ck( 'mentor( M99, 61 ) answers false: the table does not hold it', gates( 'mentor', 'M99', 61 ), false );
 ck( 'student( M1, 51 ) answers false: a mentor rule is no student rule', gates( 'student', 'M1', 51 ), false );
 ck( 'mentor( S1, 61 ) answers false: a student rule is no mentor rule', gates( 'mentor', 'S1', 61 ), false );
 
@@ -622,7 +623,7 @@ foreach ( $student_gates as $gate ) {
 	}
 }
 
-ck( 'off: the 10 student gates answer is_student() for the eleven accounts', $off_wrong, array() );
+ck( 'off: the 11 student gates answer is_student() for the eleven accounts', $off_wrong, array() );
 
 $off_wrong = array();
 
@@ -637,7 +638,7 @@ foreach ( $mentor_gates as $gate ) {
 	}
 }
 
-ck( 'off: the 9 mentor gates answer is_mentor() for the eleven accounts', $off_wrong, array() );
+ck( 'off: the 10 mentor gates answer is_mentor() for the eleven accounts', $off_wrong, array() );
 ck( 'off: no enrollment and no mentor record was read', record_reads_since(), 0 );
 
 $off_wrong = array();
@@ -771,6 +772,10 @@ foreach ( $iterator as $file ) {
 sort( $passed );
 
 $expected = array(
+	'class-wpcpm-administrator-guide-view.php:may_read:S11',
+	'class-wpcpm-administrator-guide-view.php:may_read:M10',
+	'class-wpcpm-administrator-updates-view.php:audience_of:S11',
+	'class-wpcpm-administrator-updates-view.php:audience_of:M10',
 	'class-wpcpm-notices.php:applies_to:S1',
 	'class-wpcpm-notices.php:applies_to:M1',
 	'class-wpcpm-dashboards.php:links:S2',
@@ -778,11 +783,9 @@ $expected = array(
 	'class-wpcpm-handbook-assistant.php:user_can_ask:S3',
 	'class-wpcpm-handbook-assistant.php:user_can_ask:M3',
 	'class-wpcpm-handbook-assistant.php:user_can_ask:M3',
-	'class-wpcpm-students-dashboard.php:resolve_student:S4',
+	'class-wpcpm-students-dashboard.php:requested_student:S4',
 	'class-wpcpm-students-dashboard.php:resolve_student:S4',
 	'class-wpcpm-ability-answers.php:student_card:S4',
-	'class-wpcpm-students-dashboard.php:handle_move:S5',
-	'class-wpcpm-students-dashboard.php:handle_move:S5',
 	'class-wpcpm-students-dashboard.php:should_route:S6',
 	'class-wpcpm-students-dashboard.php:admin_bar_link:S7',
 	'class-wpcpm-student-flags.php:is_followed:S8',
@@ -792,7 +795,7 @@ $expected = array(
 	'class-wpcpm-institutions-dashboard.php:should_route:M5',
 	'class-wpcpm-mentor-availability.php:user_can_edit:M6',
 	'class-wpcpm-mentors-dashboard.php:admin_bar_link:M7',
-	'class-wpcpm-mentors-dashboard.php:resolve_mentor:M8',
+	'class-wpcpm-mentors-dashboard.php:requested_mentor:M8',
 	'class-wpcpm-mentors-dashboard.php:resolve_mentor:M8',
 	'class-wpcpm-mentors-dashboard.php:openable_mentors:M8',
 	'class-wpcpm-mentors-dashboard.php:openable_mentors:M8',
@@ -801,7 +804,7 @@ $expected = array(
 );
 sort( $expected );
 
-ck( 'each of the 25 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
+ck( 'each of the 29 places that ask passes the gate of its own row, and the narrowing of the mentors a page opens passes M8', $passed, $expected );
 
 // ---- Site mode, every gate ----------------------------------------------------------------------
 
@@ -925,18 +928,8 @@ ck( 'S4: student_card( 52 ) answers 52\'s address', call_private( 'WPCPM_Ability
 ck( 'S4: student_card( 54 ) answers null', call_private( 'WPCPM_Ability_Answers', 'student_card', array( 54 ) ), null );
 act_as( 0 );
 
-// S5: 52 saves the order; 53 is refused.
-$_POST = array( WPCPM_Students_Dashboard::FIELD_MODULE => WPCPM_Students_Dashboard::MODULE_COURSE, WPCPM_Students_Dashboard::FIELD_DIRECTION => 'up' );
-act_as( 52 );
-$result = outcome( static function () { WPCPM_Students_Dashboard::handle_move(); return 'returned'; } );
-ck( 'S5: 52 saves the order and is sent back to the card', 0 === strpos( (string) $result, 'redirect:' . $student_page ), true );
-ck( 'S5: the order was written for 52', isset( $GLOBALS['umeta'][52][ WPCPM_Students_Dashboard::META_MODULES ] ), true );
-act_as( 53 );
-$result = outcome( static function () { WPCPM_Students_Dashboard::handle_move(); return 'returned'; } );
-ck( 'S5: 53 is refused', $result, 'die' );
-ck( 'S5: nothing was written for 53', isset( $GLOBALS['umeta'][53][ WPCPM_Students_Dashboard::META_MODULES ] ), false );
-$_POST = array();
-act_as( 0 );
+// S5: the mover handler is gone with the students' saved order; only the meta name stays for uninstall.
+ck( 'S5: handle_move() is gone and META_MODULES stays', array( method_exists( 'WPCPM_Students_Dashboard', 'handle_move' ), WPCPM_Students_Dashboard::META_MODULES ), array( false, 'wpcpm_student_modules' ) );
 
 // S6: 55 is routed, 53 is not.
 ck( 'S6: 55 is routed to the card', call_private( 'WPCPM_Students_Dashboard', 'should_route', array( 55 ) ), true );

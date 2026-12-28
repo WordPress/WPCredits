@@ -278,9 +278,9 @@ final class WPCPM_Sponsor_Event_List {
 	 * event that is not approved, for nobody signed in, or with nothing to press. The Administrator
 	 * Dashboard's card draws this on each event under Coming up, and the call link itself; while that
 	 * dashboard's switch is on, nothing is printed here: the card puts Join or Leave in the event's own
-	 * Decide row (`decision_parts()`, Task 18d). On the Institution Dashboard, while its surface is on,
-	 * the row's presses and call link are the shared parts' (Task 22); the Student and Mentor Report
-	 * Cards' lists draw today's markup.
+	 * Decide row (`decision_parts()`). On the Institution Dashboard and on the Mentor and Student
+	 * Report Cards, while their surface is on, the row's presses and call link are the shared parts';
+	 * otherwise today's markup is drawn.
 	 *
 	 * @param WP_Post      $event  The event, one a list or the program's card read as not over yet.
 	 * @param WP_User|null $viewer The person looking, who presses as themselves; nothing is drawn
@@ -295,14 +295,14 @@ final class WPCPM_Sponsor_Event_List {
 		}
 
 		// On the Administrator Dashboard's card while its switch is on, Join or Leave is a decision of the event's own
-		// Decide row, which the card draws (`decision_parts()`). The Institution Dashboard on its parts draws the row's
-		// presses below; the Report Cards' lists draw today's markup, the call link with it.
+		// Decide row, which the card draws (`decision_parts()`). The Institution Dashboard and the Report Cards draw
+		// the row's presses on the shared parts below while their surface is on; otherwise today's markup prints.
 		if ( self::BACK_ADMIN === $back && class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() ) {
 			return;
 		}
 
-		// On the Institution Dashboard's parts (Task 22): the row's presses and its call link, the parts' buttons; the
-		// mark that the reader is on the event is the row's note, which the row draws.
+		// On the shared parts: the row's presses and its call link, the parts' buttons; the mark that the reader is on
+		// the event is the row's note, which the row draws.
 		if ( self::parts() ) {
 			echo implode( '', self::actions_parts( $event, $press, $back ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::button() and WPCPM_UI::nonce().
 
@@ -486,19 +486,18 @@ final class WPCPM_Sponsor_Event_List {
 
 	/*
 	 * --------------------------------------------------------------------
-	 * The list on the Institution Dashboard's parts (Task 22), and the rules both drawings ask
+	 * The list on the shared parts, and the rules both drawings ask
 	 * --------------------------------------------------------------------
 	 */
 
 	/**
-	 * Whether the list is drawn on the shared parts: the Institution Dashboard's surface named and on. Every other page
-	 * that draws the list (the Student and Mentor Report Cards' calendars) and the program's card on the Administrator
-	 * Dashboard keep today's markup, whatever else is on.
+	 * Whether the list is drawn on the shared parts: the Institution Dashboard's or the Report Cards' surface named and
+	 * on. Every other surface and the program's card on the Administrator Dashboard keep today's markup.
 	 *
 	 * @return bool
 	 */
 	private static function parts() {
-		return class_exists( 'WPCPM_UI', false ) && class_exists( 'WPCPM_Dashboard_Card', false ) && WPCPM_UI::on() && 'institution' === WPCPM_UI::surface();
+		return class_exists( 'WPCPM_UI', false ) && class_exists( 'WPCPM_Dashboard_Card', false ) && WPCPM_UI::on() && in_array( WPCPM_UI::surface(), array( 'institution', 'report-cards' ), true );
 	}
 
 	/**
@@ -886,8 +885,8 @@ final class WPCPM_Sponsor_Event_List {
 			return;
 		}
 
-		// On the Institution Dashboard's parts, the shell's outcome in the list's tone: a refusal alerts and takes the
-		// focus, a success is polite (Task 22).
+		// On the shared parts, the shell's outcome in the list's tone: a refusal alerts and takes the focus, a success
+		// is polite.
 		if ( self::parts() ) {
 			echo WPCPM_Dashboard_Card::message( $message[0], $message[1], 'wpcpm-sevent__message' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_Dashboard_Card::message() escapes what it prints.
 
@@ -1120,10 +1119,10 @@ final class WPCPM_Sponsor_Event_List {
 
 		switch ( $key ) {
 			case self::BACK_STUDENT:
-				$page = class_exists( 'WPCPM_Students_Dashboard' ) ? (string) WPCPM_Students_Dashboard::page_url() : '';
+				$page = class_exists( 'WPCPM_Students_Dashboard' ) ? WPCPM_Students_Dashboard::view_url( WPCPM_Students_Dashboard::VIEW_EVENTS ) : '';
 				break;
 			case self::BACK_MENTOR:
-				$page = class_exists( 'WPCPM_Mentors_Dashboard' ) ? (string) WPCPM_Mentors_Dashboard::page_url() : '';
+				$page = class_exists( 'WPCPM_Mentors_Dashboard' ) ? WPCPM_Mentors_Dashboard::view_url( WPCPM_Mentors_Dashboard::VIEW_EVENTS ) : '';
 				break;
 			case self::BACK_INSTITUTION:
 				// The Institution Dashboard draws one view at a time: the Events view, at the list (`card_url()`).

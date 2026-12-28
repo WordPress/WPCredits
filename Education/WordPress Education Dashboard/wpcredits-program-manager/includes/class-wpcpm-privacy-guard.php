@@ -29,6 +29,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - `/wp/v2/users` is refused, except one's own record, which core screens read, by the route
  *   and by the handler core matched it to.
  *
+ * And one for everybody, Administrators included: core's own abilities about users, whose names
+ * start with `core/user`, are not marked as open to clients, because an AI app that reaches them
+ * does so past the plugin's own Claude access, with its allowed list, its password and its log.
+ *
  * The other half is the records themselves. The plugin's calls, notes, group sessions and
  * audit rows are posts whose author is the person who acted, and they used to be inserted
  * `publish`, which is the one status core reads as "this person has published". They are
@@ -72,6 +76,9 @@ class WPCPM_Privacy_Guard {
 		add_filter( 'wp_sitemaps_add_provider', array( __CLASS__, 'drop_users_sitemap' ), 10, 2 );
 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'refuse_user_routes' ), 10, 3 );
 		add_filter( 'rest_request_before_callbacks', array( __CLASS__, 'refuse_user_handler' ), 10, 3 );
+		// Core applies this once, as each ability is registered, so it has to be on by then; last, so
+		// that no other filter offers them again.
+		add_filter( 'wp_register_ability_args', array( __CLASS__, 'close_user_abilities' ), PHP_INT_MAX, 2 );
 
 		// Same moment as the roles and settings upgrades, and before anything reads the
 		// records: the modules' queries ask for `private` rows from this version on.
@@ -221,6 +228,38 @@ class WPCPM_Privacy_Guard {
 		}
 
 		return self::users_refusal();
+	}
+
+	/**
+	 * `wp_register_ability_args`: mark core's user abilities as closed to clients.
+	 *
+	 * `core/users-query` answers any signed-in account with the people who have published, and to an
+	 * Administrator with everybody, names and email addresses included. It is the only one in
+	 * WordPress 7.2; the ones being added, to create, change and delete a user, are named
+	 * `core/user-*`. They stay registered, so code on the site can still call them, and an MCP server
+	 * that lists one by name still serves it: what goes is `public`, which offers an ability to clients,
+	 * `show_in_rest`, which gives it a REST route, and `mcp.public`, the MCP Adapter's own flag, which
+	 * wins over `public` there. `core/get-user-info`, a person's own profile, is left alone.
+	 *
+	 * @param mixed $args The arguments the ability is being registered with.
+	 * @param mixed $name The ability's name, with its namespace.
+	 * @return mixed
+	 */
+	public static function close_user_abilities( $args, $name ) {
+		if ( ! is_array( $args ) || ! is_string( $name ) || 0 !== strpos( $name, 'core/user' ) ) {
+			return $args;
+		}
+
+		$meta = isset( $args['meta'] ) && is_array( $args['meta'] ) ? $args['meta'] : array();
+		$mcp  = isset( $meta['mcp'] ) && is_array( $meta['mcp'] ) ? $meta['mcp'] : array();
+
+		$mcp['public']        = false;
+		$meta['public']       = false;
+		$meta['show_in_rest'] = false;
+		$meta['mcp']          = $mcp;
+		$args['meta']         = $meta;
+
+		return $args;
 	}
 
 	/**

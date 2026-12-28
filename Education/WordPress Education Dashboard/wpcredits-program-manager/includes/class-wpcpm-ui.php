@@ -14,14 +14,15 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A screen names itself when its render begins, `enter()`, and leaves at the end, `leave()`; the parts'
  * branch of a renderer asks `on()`. `LIVE` lists the surfaces and the wp-admin tabs (`<page slug>/<tab>`)
- * that are on: the Administrator Dashboard since release 1, the Institution Dashboard since its frame's release;
- * every other one is off until a release adds its own,
+ * that are on: the Administrator Dashboard since release 1, the Institution Dashboard since its frame's release, the
+ * Mentor Report Card and the Student Report Card (`report-cards`) since theirs; every other one is off until a release
+ * adds its own,
  * so every other page renders as before.
  */
 final class WPCPM_UI {
 
-	/** The surfaces and wp-admin tabs that are on: the Administrator Dashboard (release 1), the Institution Dashboard. */
-	const LIVE = array( 'administrator', 'institution' );
+	/** The surfaces and wp-admin tabs that are on: the Administrator Dashboard (release 1), the Institution Dashboard, the Report Cards. */
+	const LIVE = array( 'administrator', 'institution', 'report-cards' );
 
 	/** The surfaces outside wp-admin; a wp-admin tab is named `<page slug>/<tab>`. */
 	const SURFACES = array( 'administrator', 'sponsor', 'institution', 'report-cards' );
@@ -351,6 +352,11 @@ final class WPCPM_UI {
 	 *                    word after the label, the hint and the refusal under it and tied to both boxes; it also takes
 	 *                    options (value to label, in the order to draw them), find, none and count (the field's words);
 	 *                    `required_attr` false prints no `required` on its select, as for any box. Task 19.
+	 *                    `data`: the box's data attributes, name (without `data-`) to value, by button()'s rule: a name of
+	 *                    lowercase words joined by hyphens, true for the name alone, false or null for none, printed after
+	 *                    the name, so a box keeps its script's hooks (Gate B, 18 Dec: the planner's repeat count, the time
+	 *                    zone, the hours' copy selects). Without it the box is as before. A `combo` takes none: its
+	 *                    select is the shared combobox's, which carries no hooks of the caller's.
 	 *                    `after`: one link, `array( 'href' => ..., 'label' => ..., 'outside' => bool )`, drawn as the field's
 	 *                    last line: a text link in the hint's paragraph, so its first letter is on the box's edge and it
 	 *                    stands at a hint's distance (1.123.104: Open the help desk link). An outside link opens in a tab of
@@ -386,6 +392,8 @@ final class WPCPM_UI {
 		}
 
 		$common = ' id="' . esc_attr( $id ) . '" name="' . esc_attr( $name ) . '"';
+		// The box's script hooks, by button()'s rule (Gate B, 18 Dec).
+		$common .= self::data_attrs( $args['data'] ?? array() );
 		if ( 'required' === $need && false !== ( $args['required_attr'] ?? true ) ) {
 			$common .= ' required';
 		} elseif ( 'required' === $need ) {

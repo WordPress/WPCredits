@@ -12,21 +12,21 @@
 
 return array(
 	// Student guide, asked by a student.
-	array( 'student', 'How do I book a call with my mentor?', 'book call mentor calendar time', array( 'student-guide/#booking-a-call-with-your-mentor' ), array( 'student-guide/' ), true ),
+	array( 'student', 'How do I book a call with my mentor?', 'book call mentor calendar time', array( 'student-guide/#book-a-call-with-your-mentor' ), array( 'student-guide/' ), true ),
 	array( 'student', 'I never got the sign-in code by email. What can I do?', 'sign in code email not arrived resend', array( 'student-guide/#sign-in-with-a-code' ), array( 'student-guide/' ), true ),
-	array( 'student', '¿Cómo relleno mi informe en la Student Report Card?', 'fill in report form Student Report Card', array( 'student-guide/#report-form', 'faq/#report-form' ), array( 'student-guide/', 'faq/' ), false ),
-	array( 'student', 'Devo lasciare il programma prima della fine. Cosa devo fare?', 'leave program early stop pause', array( 'student-guide/#leaving-the-program', 'faq/#pause-or-stop' ), array( 'student-guide/', 'faq/' ), false ),
-	array( 'student', 'My status says Pending graduation. Am I still on the program?', 'pending graduation status still on program', array( 'student-guide/#when-your-graduation-is-pending' ), array( 'student-guide/' ), true ),
-	array( 'student', 'My institution and my dates are wrong on my card.', 'wrong institution dates card correct', array( 'student-guide/#if-something-looks-wrong', 'faq/#details-wrong' ), array( 'student-guide/', 'faq/' ), true ),
-	array( 'student', '¿Tendré un mentor?', 'will I have a mentor', array( 'faq/#mentor', 'student-guide/#my-mentor' ), array( 'faq/', 'student-guide/' ), false ),
+	array( 'student', '¿Cómo relleno mi informe en la Student Report Card?', 'fill in report form Student Report Card', array( 'student-guide/#write-your-report', 'faq/#report-form' ), array( 'student-guide/', 'faq/' ), false ),
+	array( 'student', 'Devo lasciare il programma prima della fine. Cosa devo fare?', 'leave program early stop pause', array( 'student-guide/#take-a-break-or-leave', 'faq/#pause-or-stop' ), array( 'student-guide/', 'faq/' ), false ),
+	array( 'student', 'My status says Pending graduation. Am I still on the program?', 'pending graduation status still on program', array( 'student-guide/#finish-the-program' ), array( 'student-guide/', 'faq/' ), true ),
+	array( 'student', 'My institution and my dates are wrong on my card.', 'wrong institution dates card correct', array( 'student-guide/#correct-your-details', 'faq/#details-wrong' ), array( 'student-guide/', 'faq/' ), true ),
+	array( 'student', '¿Tendré un mentor?', 'will I have a mentor', array( 'faq/#mentor', 'student-guide/#ask-your-mentor' ), array( 'faq/', 'student-guide/' ), false ),
 	array( 'student', 'Who gives the academic credit for the program?', 'academic credit who gives school', array( 'faq/#academic-credit' ), array( 'faq/', 'handbook:' ), true ),
 
 	// Mentor guide, asked by a mentor.
-	array( 'mentor', 'How do I set my availability so students can book calls?', 'set availability hours students book calls', array( 'mentor-guide/#setting-your-availability-so-students-can-book' ), array( 'mentor-guide/' ), true ),
-	array( 'mentor', 'What should I talk about in the first check-in with a new student?', 'first check-in new student questions cover', array( 'mentor-guide/#first-check-in', 'handbook:mentor-guide/mentor-check-in-templates/' ), array( 'mentor-guide/', 'handbook:mentor-guide/mentor-check-in-templates/' ), true ),
-	array( 'mentor', 'Come vedo quali studenti non si fanno vivi da settimane?', 'students gone quiet not seen days', array( 'mentor-guide/#students-who-have-gone-quiet' ), array( 'mentor-guide/' ), false ),
-	array( 'mentor', '¿Puedo escribir una sola nota para todos los estudiantes de una sesión de grupo?', 'one note whole group session attendees', array( 'mentor-guide/#one-note-for-the-whole-group' ), array( 'mentor-guide/' ), false ),
-	array( 'mentor', 'How do I check that a student\'s contributions are genuine?', 'verify contributions genuine report tracking verification', array( 'mentor-guide/#tracking-and-verification' ), array( 'mentor-guide/', 'handbook:mentor-guide/mentor-checklist/' ), false ),
+	array( 'mentor', 'How do I set my availability so students can book calls?', 'set availability hours students book calls', array( 'mentor-guide/#set-your-availability' ), array( 'mentor-guide/' ), true ),
+	array( 'mentor', 'What should I talk about in the first check-in with a new student?', 'first check-in new student questions cover', array( 'mentor-guide/#the-first-call', 'handbook:mentor-guide/mentor-check-in-templates/' ), array( 'mentor-guide/', 'handbook:mentor-guide/mentor-check-in-templates/' ), true ),
+	array( 'mentor', 'Come vedo quali studenti non si fanno vivi da settimane?', 'students gone quiet not seen days', array( 'mentor-guide/#help-a-student-who-has-gone-quiet' ), array( 'mentor-guide/' ), false ),
+	array( 'mentor', '¿Puedo escribir una sola nota para todos los estudiantes de una sesión de grupo?', 'one note whole group session attendees', array( 'mentor-guide/#write-one-note-for-a-whole-group' ), array( 'mentor-guide/' ), false ),
+	array( 'mentor', 'How do I check that a student\'s contributions are genuine?', 'verify contributions genuine report tracking verification', array( 'mentor-guide/#read-a-student-s-report' ), array( 'mentor-guide/', 'handbook:mentor-guide/mentor-checklist/' ), false ),
 
 	// Institution guide, asked by an institution's member.
 	array( 'institution', 'How do we enroll our students?', 'enroll students add list', array( 'institution-guide/#enroll-students', 'faq/#school-enrolls-students' ), array( 'institution-guide/', 'faq/' ), true ),
@@ -44,7 +44,8 @@ return array(
 
 	// The handbook, which nobody's own guide covers.
 	array( 'student', 'How can I become a mentor for the program?', 'become mentor apply call for mentors', array( 'handbook:how-to-participate/call-for-mentors/' ), array( 'handbook:how-to-participate/call-for-mentors/', 'handbook:mentor-guide/' ), true ),
-	array( 'student', 'How can a company sponsor WordPress Credits?', 'company partner sponsor program', array( 'handbook:how-to-participate/sponsors/' ), array( 'handbook:how-to-participate/sponsors/' ), true ),
+	// Asked in its own words, the handbook's first page comes before the sponsors' page by a tenth; both are among the five.
+	array( 'student', 'How can a company sponsor WordPress Credits?', 'company partner sponsor program', array( 'handbook:how-to-participate/sponsors/' ), array( 'handbook:' ), true ),
 	// Asked in its own words, a passage of the Student guide ties with the handbook page that answers it; the page is still among the five.
 	array( 'student', 'My university wants to launch a WordPress Credits program. What does it need to do?', 'university launch program institution join', array( 'handbook:how-to-participate/institutions/', 'faq/#who-can-join' ), array( 'handbook:how-to-participate/institutions/', 'faq/', 'student-guide/' ), true ),
 

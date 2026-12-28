@@ -219,7 +219,7 @@ foreach ( $php_files as $f ) {
 	// like a form with no busy label at all.
 	$busy += preg_match_all( '/data-wpcpm-busy="%\d+\$s"/', $src );
 }
-ck( 'every guarded form declares a busy label', array( $once, $busy ), array( 7, 7 ) );
+ck( 'every guarded form declares a busy label', array( $once, $busy ), array( 9, 9 ) );
 ck( 'the booking form declares a visible status',
     (bool) strpos( file_get_contents( $php_files[0] ), 'data-wpcpm-status=' ) );
 ck( 'and renders the live region it goes in',
@@ -736,8 +736,9 @@ $loaders = array(
 	'calendar'                => array(
 		'the pages that draw the call calendar, the Student Report Card and the Mentor Report Card, whose calendar script names it as a dependency',
 		array(
-			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function render_student( WP_User $student, $can_manage, $lead = \'\' )', 'wp_enqueue_script( self::SCRIPT );', 'before the first return' ),
-			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function render_mentor( WP_User $mentor )', 'wp_enqueue_script( self::SCRIPT );', 'before the first return' ),
+			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function render_student( WP_User $student, $can_manage, $lead = \'\', bool $events = true )', 'wp_enqueue_script( self::SCRIPT );', 'before the first return' ),
+			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function render_mentor_calls( WP_User $mentor ): void', 'wp_enqueue_script( self::SCRIPT );', 'before the first return' ),
+			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function render_mentor_availability( WP_User $mentor ): void', 'wp_enqueue_script( self::SCRIPT );', 'before the first return' ),
 			array( 'includes/modules/class-wpcpm-call-calendar.php', 'public static function register_assets()', "array( 'wpcpm-forms' ),", 'anywhere' ),
 		),
 	),
@@ -775,8 +776,8 @@ $surfaces = array(
 	// Run anyway, on the Mentors and Students screens' Sync tabs (1.123.58).
 	'includes/modules/class-wpcpm-sync-module.php'                       => array( 'admin' ),
 	// Leave is drawn wherever the list or an event's actions are: the Administrator Dashboard's Events
-	// card, through the queue's Coming up; the Institution Dashboard's own page; and the Student Report
-	// Card and the Mentor Report Card, through the calendar's render_student() and render_mentor().
+	// card, through the queue's Coming up; the Institution Dashboard's own page; the Student Report Card,
+	// through the calendar's render_student(); and the Mentor Report Card's Events view.
 	'includes/modules/class-wpcpm-sponsor-event-list.php'                => array( 'administrator-dashboard', 'institution-dashboard', 'calendar' ),
 	// Cancel the event is drawn by the tier card's planner on the Sponsor Dashboard. The Administrator
 	// Dashboard's Events card draws the planner's rows through render_fields(), which asks nothing.

@@ -910,14 +910,15 @@ function body_of( $src, $signature ) {
 }
 
 $funnel  = body_of( $calendar_src, 'private static function close_student(' );
-$diary   = body_of( $calendar_src, 'public static function render_mentor(' );
+$diary   = body_of( $calendar_src, 'public static function render_mentor_calls(' );
+$mentors_src = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php' );
 $modules = body_of( $school_src, 'public static function render( $atts = array() )' );
 
 ck(
-	'the calendar calls the list behind class_exists(): after the student\'s sessions and inside the pair, for the student themselves; in the mentor\'s sessions column after the panel, for the mentor themselves',
+	'the calendar calls the list behind class_exists(): after the student\'s sessions and inside the pair, for the student themselves; the mentor\'s Calls view calls none, and the Mentor Report Card\'s Events view draws it behind class_exists()',
 	array(
-		1 === preg_match( "/render_student_sessions\\([^;]*;\\s*\\}\\s*(?:\\/\\/[^\\n]*\\n\\s*)*if \\( \\\$viewer_is_student && \\\$student instanceof WP_User && class_exists\\( 'WPCPM_Sponsor_Event_List' \\) \\) \\{\\s*WPCPM_Sponsor_Event_List::render\\( \\\$student, WPCPM_Sponsor_Event_List::BACK_STUDENT \\);\\s*\\}\\s*echo '<\\/div>';\\s*echo '<\\/section>';/", $funnel ),
-		1 === preg_match( "/WPCPM_Group_Sessions::render_mentor_panel\\( \\\$mentor \\);\\s*(?:\\/\\/[^\\n]*\\n\\s*)*if \\( get_current_user_id\\(\\) === \\(int\\) \\\$mentor->ID && class_exists\\( 'WPCPM_Sponsor_Event_List' \\) \\) \\{\\s*WPCPM_Sponsor_Event_List::render\\( \\\$mentor, WPCPM_Sponsor_Event_List::BACK_MENTOR \\);\\s*\\}\\s*echo '<\\/div>';/", $diary ),
+		1 === preg_match( "/render_student_sessions\\([^;]*;\\s*\\}\\s*(?:\\/\\/[^\\n]*\\n\\s*)*if \\( \\\$events && \\\$viewer_is_student && \\\$student instanceof WP_User && class_exists\\( 'WPCPM_Sponsor_Event_List' \\) \\) \\{\\s*WPCPM_Sponsor_Event_List::render\\( \\\$student, WPCPM_Sponsor_Event_List::BACK_STUDENT \\);\\s*\\}\\s*echo '<\\/div>';\\s*echo '<\\/section>';/", $funnel ),
+		'' !== $diary && false === strpos( $diary, 'WPCPM_Sponsor_Event_List' ) && 1 === preg_match( "/case self::VIEW_EVENTS:\\s*if \\( class_exists\\( 'WPCPM_Sponsor_Event_List' \\) \\) \\{\\s*WPCPM_Sponsor_Event_List::render\\( \\\$mentor, WPCPM_Sponsor_Event_List::BACK_MENTOR \\);/", $mentors_src ),
 	),
 	array( true, true )
 );
@@ -1233,7 +1234,7 @@ ck(
 		$GLOBALS['nonces'] = array();
 		return array( press( 'handle_join', pressing( 99999 ), STUDENT ), press( 'handle_join', pressing( 7001 ), STUDENT ), press( 'handle_leave', array(), STUDENT ), $GLOBALS['nonces'], store_state() === $before );
 	},
-	array( array( 'gone', 'https://site.example/student-dashboard/#wpcpm-sevents' ), array( 'gone', 'https://site.example/student-dashboard/#wpcpm-sevents' ), array( 'gone', 'https://site.example/student-dashboard/#wpcpm-sevents' ), array( 'wpcpm_sevent_join_99999', 'wpcpm_sevent_join_7001', 'wpcpm_sevent_leave_0' ), true )
+	array( array( 'gone', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array( 'gone', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array( 'gone', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array( 'wpcpm_sevent_join_99999', 'wpcpm_sevent_join_7001', 'wpcpm_sevent_leave_0' ), true )
 );
 
 /* ---- joining ------------------------------------------------------------------ */
@@ -1243,7 +1244,7 @@ echo "\n=== Joining ===\n";
 $GLOBALS['sent'] = array();
 $joined          = attempt( static function () use ( $partner ) { return press( 'handle_join', pressing( $partner ), STUDENT ); } );
 
-ck( 'the student joins the Partner\'s event: joined, back on the Student Report Card at the list', $joined, array( 'joined', 'https://site.example/student-dashboard/#wpcpm-sevents' ) );
+ck( 'the student joins the Partner\'s event: joined, back on the Student Report Card at the list', $joined, array( 'joined', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ) );
 ck( 'the store put them on it, and raised the event\'s version', static function () use ( $partner ) { return array( on( $partner ), meta( $partner, '_wpcpm_sevent_revision' ) ); }, array( array( STUDENT ), '2' ) );
 ck(
 	'they are mailed once, logged as event-joined, the template of a sponsor\'s event: whose event, which, when on their clock, how long, the call link, and the calendar file that adds it',
@@ -1282,7 +1283,7 @@ ck(
 ck(
 	'joining again is said as already on it, and nothing is written or mailed',
 	static function () use ( $partner ) { $before = store_state(); return array( press( 'handle_join', pressing( $partner ), STUDENT ), store_state() === $before ); },
-	array( array( 'already', 'https://site.example/student-dashboard/#wpcpm-sevents' ), true )
+	array( array( 'already', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), true )
 );
 
 ck(
@@ -1306,7 +1307,7 @@ ck(
 ck(
 	'full now: the mentor is told it filled up, and nothing is written or mailed',
 	static function () use ( $partner ) { $before = store_state(); return array( press( 'handle_join', pressing( $partner, 'mentor' ), MENTOR ), store_state() === $before ); },
-	array( array( 'full', 'https://site.example/mentor-dashboard/#wpcpm-sevents' ), true )
+	array( array( 'full', 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents' ), true )
 );
 ck(
 	'the other refusals, each in the list\'s words: a graduate is no audience; a sponsor\'s own member meets its own event; a waiting event is not open; a held lock is busy',
@@ -1372,7 +1373,7 @@ echo "\n=== Leaving ===\n";
 $GLOBALS['sent'] = array();
 $left            = attempt( static function () use ( $partner ) { return press( 'handle_leave', pressing( $partner ), STUDENT ); } );
 
-ck( 'the student leaves: left, back on their page at the list', $left, array( 'left', 'https://site.example/student-dashboard/#wpcpm-sevents' ) );
+ck( 'the student leaves: left, back on their page at the list', $left, array( 'left', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ) );
 ck( 'off the event, the place free at once, and the version raised again', static function () use ( $partner ) { return array( on( $partner ), meta( $partner, '_wpcpm_sevent_revision' ), meta( $partner, '_wpcpm_sevent_state' ) ); }, array( array( JOINER_TWO ), '4', 'approved' ) );
 ck(
 	'they are mailed once, logged as event-left: whose event they left, and the file that takes it off their calendar',
@@ -1391,7 +1392,7 @@ ck(
 ck(
 	'leaving again is said as not on it, and nothing is written or mailed',
 	static function () use ( $partner ) { $before = store_state(); return array( press( 'handle_leave', pressing( $partner ), STUDENT ), store_state() === $before ); },
-	array( array( 'not-joined', 'https://site.example/student-dashboard/#wpcpm-sevents' ), true )
+	array( array( 'not-joined', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), true )
 );
 ck(
 	'with no calendar file to be had, a join and a leave say nothing of one and attach none',
@@ -1446,7 +1447,7 @@ ck(
 		$ics             = isset( $GLOBALS['sent'][0]['files'][0]['ics'] ) ? (string) $GLOBALS['sent'][0]['files'][0]['ics'] : '';
 		return array( $left, on( $paused ), sent_to(), false !== strpos( $ics, "METHOD:CANCEL\r\n" ), strpos( draw( STUDENT, 'student' ), 'Paused workshop' ) );
 	},
-	array( array( 'left', 'https://site.example/student-dashboard/#wpcpm-sevents' ), array(), array( 'sam.current@people.example' ), true, false )
+	array( array( 'left', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array(), array( 'sam.current@people.example' ), true, false )
 );
 
 /* ---- a Leave on an event canceled since the page was drawn ------------------------ */
@@ -1471,7 +1472,7 @@ ck(
 		$left            = press( 'handle_leave', pressing( $calloff ), STUDENT );
 		return array( is_int( $calloff ), $left, WPCPM_Sponsor_Event_List::messages()['canceled'], on( $calloff ), array( meta( $calloff, '_wpcpm_sevent_revision' ), meta( $calloff, '_wpcpm_sevent_state' ) ) === $before, $GLOBALS['sent'] );
 	},
-	array( true, array( 'canceled', 'https://site.example/student-dashboard/#wpcpm-sevents' ), array( 'error', 'That event is canceled.' ), array( STUDENT ), true, array() )
+	array( true, array( 'canceled', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array( 'error', 'That event is canceled.' ), array( STUDENT ), true, array() )
 );
 
 /* ---- the way back -------------------------------------------------------------- */
@@ -1483,7 +1484,7 @@ ck(
 	static function () {
 		return array( WPCPM_Sponsor_Event_List::back_to( 'student', STUDENT ), WPCPM_Sponsor_Event_List::back_to( 'mentor', STUDENT ), WPCPM_Sponsor_Event_List::back_to( 'institution', STUDENT ), WPCPM_Sponsor_Event_List::back_to( 'admin', STUDENT ) );
 	},
-	array( 'https://site.example/student-dashboard/#wpcpm-sevents', 'https://site.example/mentor-dashboard/#wpcpm-sevents', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events' )
+	array( 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events' )
 );
 ck(
 	'a posted address is never followed: it goes to the page the person\'s audience implies, as an unknown key and no key do',
@@ -1495,7 +1496,7 @@ ck(
 			WPCPM_Sponsor_Event_List::back_to( '', STUDENT ),
 		);
 	},
-	array( array( 'joined', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents' ), 'https://site.example/mentor-dashboard/#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events', 'https://site.example/student-dashboard/#wpcpm-sevents' )
+	array( array( 'joined', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents' ), 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events', 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents' )
 );
 ck(
 	'a page that is not published sends the press to the page the audience implies, and with none of those, or nobody\'s, to the front page',
@@ -1506,7 +1507,7 @@ ck(
 		$GLOBALS['posts'][7002]->post_status = 'publish';
 		return array( $mentor, $own, WPCPM_Sponsor_Event_List::back_to( 'nowhere', STRANGER ), WPCPM_Sponsor_Event_List::back_to( 'nowhere', 0 ) );
 	},
-	array( 'https://site.example/student-dashboard/#wpcpm-sevents', 'https://site.example/', 'https://site.example/', 'https://site.example/' )
+	array( 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/', 'https://site.example/', 'https://site.example/' )
 );
 ck(
 	'each audience\'s own page, as the store reads who a person is, the one the Partners page sends a signed-in viewer to: a student\'s, a mentor\'s and an institution contact\'s at the list, a manager\'s at the program\'s card; nothing for somebody no event is for, for an audience the store never answers, or for a page that is not published',
@@ -1525,7 +1526,7 @@ ck(
 
 		return $pages;
 	},
-	array( 'https://site.example/student-dashboard/#wpcpm-sevents', 'https://site.example/mentor-dashboard/#wpcpm-sevents', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events', '', '', '' )
+	array( 'https://site.example/student-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/institution-dashboard/?wpcpm_view=events#wpcpm-sevents', 'https://site.example/administrator-dashboard/#wpcpm-sponsor-events', '', '', '' )
 );
 
 /* ---- the flash ----------------------------------------------------------------- */
@@ -1751,7 +1752,7 @@ ck(
 		return array( $left, on( $program_event ), sent_to(), $mail['subject'], $mail['body'], count( $mail['files'] ) );
 	},
 	array(
-		array( 'joined', 'https://site.example/mentor-dashboard/#wpcpm-sevents' ),
+		array( 'joined', 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents' ),
 		array( MENTOR_REP ),
 		array( 'mel.mentorrep@people.example' ),
 		'[WordPress Education] You joined: The partners session',
@@ -1771,7 +1772,7 @@ ck(
 		$mail = isset( $GLOBALS['sent'][0] ) ? $GLOBALS['sent'][0] : array( 'subject' => '', 'body' => '', 'files' => array() );
 		return array( $left, on( $program_event ), $mail['subject'], $mail['body'], count( $mail['files'] ) );
 	},
-	array( array( 'left', 'https://site.example/mentor-dashboard/#wpcpm-sevents' ), array(), '[WordPress Education] You left: The partners session', 'You left an event hosted by the WordPress Credits Program. The calendar file attached takes it off your calendar.', 1 )
+	array( array( 'left', 'https://site.example/mentor-dashboard/?wpcpm_view=events#wpcpm-sevents' ), array(), '[WordPress Education] You left: The partners session', 'You left an event hosted by the WordPress Credits Program. The calendar file attached takes it off your calendar.', 1 )
 );
 ck(
 	'a person no event is for is told so in words that fit the program\'s events as well as a sponsor\'s',
@@ -1909,7 +1910,7 @@ function ra_actions( $id, $uid, $back, $surface ) {
 		$html = (string) ob_get_clean();
 		if ( '' !== $surface ) {
 			WPCPM_UI::leave();
-			WPCPM_UI::set_live( null );
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 		}
 	}
 	return $html;
@@ -2000,7 +2001,7 @@ ck(
 				$pinned = draw( $case[0], $back );
 			} finally {
 				WPCPM_UI::leave();
-				WPCPM_UI::set_live( null );
+				WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 			}
 			$out[ $back ] = array( $pinned === $off, false !== strpos( $off, 'class="wpcpm-sevent__actions"' ), false !== strpos( $off, '>Join the call<' ) );
 		}
@@ -2030,7 +2031,7 @@ ck(
 			$not_on_it = (string) ob_get_clean();
 		} finally {
 			WPCPM_UI::leave();
-			WPCPM_UI::set_live( null );
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 		}
 		return array( $list === $off, $on_it === $ra_off['institution, on it'], $not_on_it === $ra_off['institution, not on it'], false !== strpos( $on_it, '>Join the call<' ), 0 === strpos( $list, '<section class="wpcpm-ui-block" id="wpcpm-sevents">' ) );
 	},
@@ -2065,7 +2066,7 @@ function ra_decide( $id, $uid ) {
 		);
 	} finally {
 		WPCPM_UI::leave();
-		WPCPM_UI::set_live( null );
+		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 	}
 	return array( $html, $mine['joined'] );
 }
@@ -2215,7 +2216,7 @@ function t22_leave( $surface ) {
 		return;
 	}
 	WPCPM_UI::leave();
-	WPCPM_UI::set_live( null );
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 }
 
 /** Join or Leave for one event, as `render_actions()` draws it for one person on one page, under a surface. */
@@ -2778,6 +2779,276 @@ ck(
 		'<li class="wpcpm-ui-list__row wpcpm-ui-list__row--note wpcpm-ui-list__row--more"><div class="wpcpm-ui-list__line"><span class="wpcpm-ui-list__name">E</span><span class="wpcpm-ui-list__facts"></span></div><p class="wpcpm-ui-list__note">N</p><div class="wpcpm-ui-list__more"><p class="wpcpm-ui-note">D</p></div><div class="wpcpm-ui-list__form" id="f"><form></form></div></li>',
 	)
 );
+
+
+/* ---- Events on the shared parts for the Report Cards -------------------------- */
+
+echo "\n=== Events on the shared parts for the Mentor Report Card and Student Report Card ===\n";
+
+/**
+ * Draw the event list under the Report Cards surface, either with the live constant as shipped (report-cards off) or
+ * with report-cards switched on for the test.
+ *
+ * @param int    $uid   Who looks, on their own page.
+ * @param string $back  Which page: mentor or student.
+ * @param bool   $live  Whether report-cards is live.
+ * @param string $flash An outcome waiting on the list's channel, or ''.
+ * @return string
+ */
+function rc_events_draw( $uid, $back, $live, $flash = '' ) {
+	unset( $GLOBALS['flash'][ (int) $uid ] );
+	if ( '' !== $flash ) {
+		$GLOBALS['flash'][ (int) $uid ]['sevent-list'] = $flash;
+	}
+	if ( $live ) {
+		WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards' ) );
+	}
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		return draw( $uid, $back );
+	} finally {
+		WPCPM_UI::leave();
+		if ( $live ) {
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+		}
+	}
+}
+
+/** Draw render_actions() under the Report Cards surface. */
+function rc_events_actions( $id, $uid, $back, $live ) {
+	$GLOBALS['uid'] = (int) $uid;
+	if ( $live ) {
+		WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards' ) );
+	}
+	WPCPM_UI::enter( 'report-cards' );
+	ob_start();
+	try {
+		WPCPM_Sponsor_Event_List::render_actions( get_post( $id ), $GLOBALS['users'][ (int) $uid ], $back );
+	} finally {
+		$html = (string) ob_get_clean();
+		WPCPM_UI::leave();
+		if ( $live ) {
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+		}
+	}
+	return $html;
+}
+
+/** Strip the old branch heading printed for mentor or student so words can be compared against the headless parts block. */
+function rc_events_unheaded( $html ) {
+	return (string) preg_replace( '#<h[34] class="wpcpm-sevents__heading wpcpm-calls__(?:sub)?heading">[^<]*</h[34]>#', '', (string) $html );
+}
+
+$rc_off_keys = array(
+	'student, Student Report Card'             => array( 'list', STUDENT, 'student', '' ),
+	'mentor, Mentor Report Card'               => array( 'list', MENTOR, 'mentor', '' ),
+	'student, a full one, Student Report Card' => array( 'list', JOINER_TWO, 'student', '' ),
+	'actions, on it, student'                  => array( 'actions', STUDENT, 'student', (int) $t22_on ),
+	'actions, on it, mentor'                   => array( 'actions', MENTOR, 'mentor', (int) $t22_on ),
+	'actions, full, student'                   => array( 'actions', STUDENT, 'student', (int) $t22_full ),
+	'actions, full, mentor'                    => array( 'actions', MENTOR, 'mentor', (int) $t22_full ),
+	'actions, long, student'                   => array( 'actions', STUDENT, 'student', (int) $t22_long ),
+	'actions, long, mentor'                    => array( 'actions', MENTOR, 'mentor', (int) $t22_long ),
+);
+foreach ( $t22_statuses as $rc_status ) {
+	$rc_off_keys[ 'student, ' . $rc_status ] = array( 'list', STUDENT, 'student', $rc_status );
+}
+
+ck(
+	'with report-cards off in WPCPM_UI::LIVE, Mentor and Student lists, outcomes and actions print the base md5 byte for byte',
+	static function () use ( $rc_off_keys ) {
+		$got  = array();
+		$want = array();
+		foreach ( $rc_off_keys as $name => $case ) {
+			$html          = 'list' === $case[0] ? rc_events_draw( $case[1], $case[2], false, $case[3] ) : rc_events_actions( $case[3], $case[1], $case[2], false );
+			$got[ $name ]  = md5( $html );
+			$want[ $name ] = T22_BASE[ $name ];
+		}
+		return $got === $want;
+	},
+	true
+);
+
+ck(
+	'when report-cards is live, other non-parts surfaces still draw the old branch byte for byte',
+	static function () use ( $t22_off ) {
+		$differ = array();
+		WPCPM_UI::set_live( array( 'administrator', 'institution', 'report-cards', 'sponsor', 'wpcpm-sponsors/queue' ) );
+		try {
+			foreach ( array( 'sponsor', 'administrator', 'wpcpm-sponsors/queue' ) as $surface ) {
+				WPCPM_UI::enter( $surface );
+				try {
+					if ( draw( STUDENT, 'student' ) !== $t22_off['student, Student Report Card'] ) {
+						$differ[] = $surface . ': student';
+					}
+					if ( draw( MENTOR, 'mentor' ) !== $t22_off['mentor, Mentor Report Card'] ) {
+						$differ[] = $surface . ': mentor';
+					}
+				} finally {
+					WPCPM_UI::leave();
+				}
+			}
+		} finally {
+			WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+		}
+		return $differ;
+	},
+	array()
+);
+
+$rc_mentor_parts  = rc_events_draw( MENTOR, 'mentor', true );
+$rc_student_parts = rc_events_draw( STUDENT, 'student', true );
+$rc_joiner2_parts = rc_events_draw( JOINER_TWO, 'student', true );
+
+ck(
+	'with report-cards live and entered, Mentor and Student Events draw the shared parts headless block with no heading and no legacy classes',
+	static function () use ( $rc_mentor_parts, $rc_student_parts ) {
+		$out = array();
+		foreach ( array( 'mentor' => $rc_mentor_parts, 'student' => $rc_student_parts ) as $who => $html ) {
+			$out[ $who ] = array(
+				1 === preg_match( '#^<section class="wpcpm-ui-block" id="wpcpm-sevents"><p class="wpcpm-ui-intro">Times are in your time zone, [^<]+</p><ul class="wpcpm-ui-list wpcpm-ui-list--under">#', $html ),
+				substr( $html, -10 ),
+				preg_match( '/<h[1-6]|Events from our sponsors/', $html ),
+				preg_match( '/wpcpm-sevent__|wpcpm-sevents__|wpcpm-button|wpcpm-inline-form|wpcpm-student__/', $html ),
+				substr_count( $html, '<wbr>' ),
+			);
+		}
+		return $out;
+	},
+	array(
+		'mentor'  => array( true, '</section>', 0, 0, 0 ),
+		'student' => array( true, '</section>', 0, 0, 0 ),
+	)
+);
+
+ck(
+	'on report-cards parts, Mentor, Student and a student on the full workshop each see their own rows, facts and actions',
+	array( wpcpm_list_rows( $rc_mentor_parts ), wpcpm_list_rows( $rc_student_parts ), wpcpm_list_rows( $rc_joiner2_parts ) ),
+	array(
+		array(
+			'Program office hours & "more" | the WordPress Credits Program; March 10, 2027 7:00 pm to 8:00 pm; 60 minutes; 2 places left | Leave, Join the call',
+			'A full workshop | the WordPress Credits Program; March 15, 2027 6:00 pm to 7:30 pm; 90 minutes; Full | ',
+			'Exampleworkshoponappliedwebengineeringxx | Examplesponsorforappliedwebengineeringco; March 21, 2027 7:30 am to 9:30 am; 120 minutes; Open to everyone | Join',
+		),
+		array(
+			'Program office hours & "more" | the WordPress Credits Program; March 10, 2027 5:00 am to 6:00 am; 60 minutes; 2 places left | Leave, Join the call',
+			'A full workshop | the WordPress Credits Program; March 15, 2027 5:00 am to 6:30 am; 90 minutes; Full | ',
+			'Exampleworkshoponappliedwebengineeringxx | Examplesponsorforappliedwebengineeringco; March 20, 2027 6:30 pm to 8:30 pm; 120 minutes; Open to everyone | Join',
+		),
+		array(
+			'Program office hours & "more" | the WordPress Credits Program; March 10, 2027 10:00 am to 11:00 am; 60 minutes; 2 places left | Join',
+			'A full workshop | the WordPress Credits Program; March 15, 2027 9:00 am to 10:30 am; 90 minutes; Full | Leave, Join the call',
+			'Exampleworkshoponappliedwebengineeringxx | Examplesponsorforappliedwebengineeringco; March 20, 2027 10:30 pm to March 21, 2027 12:30 am; 120 minutes; Open to everyone | Join',
+		),
+	)
+);
+
+ck(
+	'on report-cards parts, Mentor and Student Join and Leave forms post identical fields and call links as the old branch, with no repeated ids',
+	static function () use ( $t22_on, $t22_long ) {
+		$GLOBALS['faithful_nonces'] = true;
+		try {
+			$m_old = rc_events_draw( MENTOR, 'mentor', false );
+			$m_new = rc_events_draw( MENTOR, 'mentor', true );
+			$s_old = rc_events_draw( STUDENT, 'student', false );
+			$s_new = rc_events_draw( STUDENT, 'student', true );
+		} finally {
+			unset( $GLOBALS['faithful_nonces'] );
+		}
+		preg_match_all( '/ id="([^"]+)"/', $m_new, $m_ids );
+		preg_match_all( '/ id="([^"]+)"/', $s_new, $s_ids );
+		return array(
+			ra_posted( $m_new ) === ra_posted( $m_old ),
+			ra_posted( $s_new ) === ra_posted( $s_old ),
+			t22_offers( $m_new ) === t22_offers( $m_old ),
+			t22_offers( $s_new ) === t22_offers( $s_old ),
+			substr_count( $m_new . $s_new, 'id="_wpnonce"' ),
+			count( $m_ids[1] ) === count( array_unique( $m_ids[1] ) ),
+			count( $s_ids[1] ) === count( array_unique( $s_ids[1] ) ),
+			ra_posted( $m_new )[0]['hidden'][4] ?? '',
+			ra_posted( $s_new )[0]['hidden'][4] ?? '',
+			ra_posted( $m_new )[1]['hidden'][3] ?? '',
+			ra_posted( $s_new )[0]['hidden'][3] ?? '',
+		);
+	},
+	array( true, true, true, true, 0, true, true, 'wpcpm_sevent_back=mentor', 'wpcpm_sevent_back=student', 'wpcpm_sevent_id=' . $t22_long, 'wpcpm_sevent_id=' . $t22_on )
+);
+
+ck(
+	'on report-cards parts, every flash status prints the card shell message for Mentor and Student, with events and alone',
+	static function () use ( $t22_statuses ) {
+		$differ = array();
+		foreach ( $t22_statuses as $status ) {
+			$said = WPCPM_Sponsor_Event_List::messages()[ $status ];
+			$want = WPCPM_Dashboard_Card::message( $said[0], $said[1], 'wpcpm-sevent__message' );
+			foreach ( array( 'mentor' => MENTOR, 'student' => STUDENT ) as $back => $uid ) {
+				$old_w = rc_events_draw( $uid, $back, false, $status );
+				$new_w = rc_events_draw( $uid, $back, true, $status );
+				if ( 1 !== substr_count( $new_w, $want ) || t22_words( $new_w ) !== t22_words( rc_events_unheaded( $old_w ) ) ) {
+					$differ[] = $back . ' ' . $status;
+				}
+			}
+			$alone = rc_events_draw( GRADUATE, 'student', true, $status );
+			if ( $alone !== '<section class="wpcpm-ui-block" id="wpcpm-sevents">' . $want . '</section>' ) {
+				$differ[] = 'alone ' . $status;
+			}
+		}
+		return $differ;
+	},
+	array()
+);
+
+ck(
+	'on report-cards parts, render_actions() prints the parts presses and call link for Mentor and Student, and nothing for a full event',
+	static function () use ( $t22_on, $t22_full, $t22_long ) {
+		$m_on   = rc_events_actions( $t22_on, MENTOR, 'mentor', true );
+		$s_on   = rc_events_actions( $t22_on, STUDENT, 'student', true );
+		$m_full = rc_events_actions( $t22_full, MENTOR, 'mentor', true );
+		$s_long = rc_events_actions( $t22_long, STUDENT, 'student', true );
+		return array(
+			false !== strpos( $m_on, 'wpcpm-btn--quiet wpcpm-btn--danger' ),
+			false !== strpos( $m_on, '>Join the call<' ),
+			false !== strpos( $s_on, 'wpcpm-btn--quiet wpcpm-btn--danger' ),
+			false !== strpos( $s_on, '>Join the call<' ),
+			strpos( $m_on . $s_on, 'wpcpm-sevent__' ),
+			$m_full,
+			false !== strpos( $s_long, 'class="wpcpm-btn wpcpm-btn--quiet">Join<' ),
+		);
+	},
+	array( true, true, true, true, false, '', true )
+);
+
+$rc_mentor_head  = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Mentor Report Card</h1><h2 class="wpcpm-head__title">Events</h2><p class="wpcpm-head__lede">Events the program&#039;s sponsors host for mentors.</p></div></header>';
+$rc_student_head = '<header class="wpcpm-head"><div class="wpcpm-head__copy"><h1 class="wpcpm-head__eyebrow">Student Report Card</h1><h2 class="wpcpm-head__title">Events</h2><p class="wpcpm-head__lede">Events the program&#039;s sponsors host for students.</p></div></header>';
+$rc_open_fold    = static function ( $html ) {
+	return str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', (string) $html );
+};
+$rc_mentor_flash  = rc_events_draw( MENTOR, 'mentor', true, 'joined' );
+$rc_student_flash = rc_events_draw( STUDENT, 'student', true, 'joined' );
+$rc_alone_flash   = rc_events_draw( GRADUATE, 'student', true, 'full' );
+
+ck(
+	'Mentor and Student Events views on the shared parts have no outline, heading or duplicate-id faults',
+	array(
+		wpcpm_view_faults( $rc_mentor_head . $rc_open_fold( $rc_mentor_parts ) ),
+		wpcpm_view_faults( $rc_mentor_head . $rc_open_fold( $rc_mentor_flash ) ),
+		wpcpm_view_faults( $rc_student_head . $rc_open_fold( $rc_student_parts ) ),
+		wpcpm_view_faults( $rc_student_head . $rc_open_fold( $rc_student_flash ) ),
+		wpcpm_view_faults( $rc_student_head . $rc_open_fold( $rc_joiner2_parts ) ),
+		wpcpm_view_faults( $rc_student_head . $rc_alone_flash ),
+	),
+	array( array(), array(), array(), array(), array(), array() )
+);
+
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor Events: three events, long', $rc_mentor_head . $rc_open_fold( $rc_mentor_parts ), 'mentor' );
+	wpcpm_layout_keep( 'Mentor Events: three events, joined', $rc_mentor_head . $rc_open_fold( $rc_mentor_flash ), 'mentor' );
+	wpcpm_layout_keep( 'Mentor Events: no event, full', $rc_mentor_head . rc_events_draw( GRADUATE, 'mentor', true, 'full' ), 'mentor' );
+	wpcpm_layout_keep( 'Student Events: three events, long', $rc_student_head . $rc_open_fold( $rc_student_parts ), 'student' );
+	wpcpm_layout_keep( 'Student Events: three events, joined', $rc_student_head . $rc_open_fold( $rc_student_flash ), 'student' );
+	wpcpm_layout_keep( 'Student Events: a full one', $rc_student_head . $rc_open_fold( $rc_joiner2_parts ), 'student' );
+	wpcpm_layout_keep( 'Student Events: no event, full', $rc_student_head . $rc_alone_flash, 'student' );
+}
 
 $GLOBALS['sent'] = $t22_sent;
 if ( null !== $t22_recorded ) {

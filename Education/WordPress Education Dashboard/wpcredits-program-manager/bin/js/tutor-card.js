@@ -300,11 +300,11 @@ function decode( text ) {
 	} );
 }
 
-// The server's own markup, which is well formed: tags, quoted attributes, bare attributes, text.
+// The server's own markup, which is well formed: tags, quoted attributes, bare attributes, self-closing tags, text.
 function parse( html, doc, parent ) {
 	const voids = [ 'br', 'input', 'img', 'hr' ];
 	const stack = [ parent ];
-	const tokens = /<!--[\s\S]*?-->|<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*\/?>|([^<]+)/gi;
+	const tokens = /<!--[\s\S]*?-->|<\/([a-z0-9]+)\s*>|<([a-z0-9]+)((?:\s+[^\s=>/]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/gi;
 	let match;
 
 	while ( ( match = tokens.exec( html ) ) ) {
@@ -325,11 +325,11 @@ function parse( html, doc, parent ) {
 
 			stack[ stack.length - 1 ].appendChild( element );
 
-			if ( voids.indexOf( match[ 2 ].toLowerCase() ) === -1 ) {
+			if ( ! match[ 4 ] && voids.indexOf( match[ 2 ].toLowerCase() ) === -1 ) {
 				stack.push( element );
 			}
-		} else if ( match[ 4 ] ) {
-			stack[ stack.length - 1 ].appendChild( new Text( decode( match[ 4 ] ) ) );
+		} else if ( match[ 5 ] ) {
+			stack[ stack.length - 1 ].appendChild( new Text( decode( match[ 5 ] ) ) );
 		}
 	}
 
@@ -558,6 +558,18 @@ async function handedOff() {
 	await scenario( 'a reply is drawn from its text, in a pre with its line breaks, and never from its html', DRAWN, () => drawnFromText( source ) );
 
 	await scenario(
+		'new unsourced replies use the panel note style',
+		input.page.includes( 'class="wpcpm-ui-block' ) ? 'wpcpm-ui-intro wpcpm-ui-intro--muted wpcpm-tutor__unsourced' : 'wpcpm-student__note wpcpm-tutor__unsourced',
+		async () => {
+			const page = build( input.page, source );
+			page.press( 'Example question?' );
+			page.answer( page.requests[ 0 ], 200, reply( 'Example answer.', { unsourced: true } ) );
+			await settle();
+			return page.last().querySelector( '.wpcpm-tutor__unsourced' ).className;
+		}
+	);
+
+	await scenario(
 		'an unsourced reply is marked "Not from the program\'s guides", and a sourced one lists its http sources as links',
 		{
 			unsourced: { mark: config.strings.unsourced, links: [] },
@@ -719,6 +731,21 @@ async function handedOff() {
 			got.again = page.requests.length;
 
 			return got;
+		}
+	);
+
+	await scenario(
+		'the hand-off preview uses the panel controls and field styles',
+		input.page.includes( 'class="wpcpm-ui-block' )
+			? [ 'wpcpm-ui-field__label wpcpm-tutor__preview-label', 'wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__preview-note', 'wpcpm-ui-actions wpcpm-tutor__preview-actions', 'wpcpm-btn', 'wpcpm-btn wpcpm-btn--quiet wpcpm-tutor__cancel' ]
+			: [ 'wpcpm-tutor__preview-label', 'wpcpm-tutor__preview-note', 'wpcpm-tutor__preview-actions', 'wpcpm-button', 'wpcpm-tutor__cancel' ],
+		async () => {
+			const page = build( input.page, source );
+			page.press( 'Example question?' );
+			page.answer( page.requests[ 0 ], 200, reply( 'Example answer.', { handoff: true, question: 'Example question?' } ) );
+			await settle();
+			const box = page.last().querySelector( '.wpcpm-tutor__preview' );
+			return [ box.querySelector( 'label' ).className, box.querySelector( 'textarea' ).className, box.querySelector( '.wpcpm-tutor__preview-actions' ).className, ...box.querySelectorAll( 'button' ).map( b => b.className ) ];
 		}
 	);
 

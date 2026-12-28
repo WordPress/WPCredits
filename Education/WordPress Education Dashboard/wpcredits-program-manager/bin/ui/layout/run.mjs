@@ -23,6 +23,11 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEFAULT_SURFACE, page, sheetsFor, surfaceOf } from './page.mjs';
 
+/** Opt in to the report-card parts for this measurement only. */
+export function reportCardLive(surface, env = process.env) {
+	return env.WPCPM_LAYOUT_LIVE === '1' && ['mentor', 'student'].includes(String(surface).split('/')[0]);
+}
+
 export const WIDTHS = [358, 569, 736, 799, 800, 880, 936, 960];
 
 /**
@@ -172,7 +177,7 @@ export async function measureCases(cases, widths, { off = false, extraCss = '', 
 		for (const w of widths) {
 			for (const [key, list] of groups) {
 				const file = join(dir, `page-${key.replace(/[^a-z-]/g, '-')}-${w}.html`);
-				writeFileSync(file, page(list, [w], { ...opts, surface: key }));
+				writeFileSync(file, page(list, [w], { ...opts, surface: key, live: reportCardLive(key) }));
 				for (const { label, win } of windowsFor(w)) {
 					const tab = await browser.newPage({ viewport: { width: win, height: 1000 } });
 					await tab.goto(pathToFileURL(file).href, { waitUntil: 'load' });

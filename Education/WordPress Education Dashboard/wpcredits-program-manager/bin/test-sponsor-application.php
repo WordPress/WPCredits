@@ -3873,5 +3873,62 @@ ck( 'past a flood, a second application from an address is still flagged, the ad
 	array_values( array_filter( $flood_reads, static function ( $read ) { return $read[1] < 1 || $read[1] > WPCPM_Sponsor_Application::QUEUE_MAX; } ) ),
 ), array( array( 'duplicate' ), true, array() ) );
 
+echo "\n-- an acknowledgement the mail server refuses ----------------------------\n";
+
+// A hand-off the mail server refuses is said too: the applicant is not promised an email that never left.
+reset_world();
+$GLOBALS['mail_fails'] = true;
+$token   = dwell_token( 60 );
+$refused = submit( answers(), array( 'token' => $token ) );
+$again   = submit( answers(), array( 'token' => $token ) );
+$GLOBALS['mail_fails'] = false;
+ck( 'an acknowledgement the mail server refuses leaves the application stored and new, marked mail-failed and not as past the limit, and the applicant is told plainly', array( count( stored() ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_STATE, true ), get_post_meta( only_row()->ID, WPCPM_Sponsor_Application::META_SIGNALS, true ), $refused['outcome'] ), array( 1, 'new', array( 'mail-failed' ), 'sent-quiet' ) );
+ck( 'a second press of the same form is told the same', $again['outcome'], 'sent-quiet' );
+ck( 'the queue has a sentence for it', WPCPM_Sponsor_Application::signal_labels()['mail-failed'] ?? '', 'The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.' );
+
+echo "\n-- a held application whose acknowledgement did not go -------------------\n";
+
+// A held row marked mail-failed or mail-ceiling was not acknowledged, so its paragraph about holding does not
+// say it was; every other held row keeps its paragraph word for word (r29, F3). Neither mail signal held the
+// row, either: the form writes them after it chose the state, so the queue's count of the checks that held it
+// leaves them out, and the opened application still lists them (r29, F4).
+reset_world();
+as_manager();
+$held_paragraph   = '<p>Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and none of these checks refused anything: each one holds a row for a person to look at, which is what this is.</p>';
+$unsent_paragraph = '<p>Holding spares the Administrators a message and nothing more. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.</p>';
+$held_rows        = array();
+foreach ( array(
+	'Links Failed Example'  => array( 'links', 'mail-failed' ),
+	'Links Ceiling Example' => array( 'links', 'mail-ceiling' ),
+	'Failed Only Example'   => array( 'mail-failed' ),
+	'Ceiling Only Example'  => array( 'mail-ceiling' ),
+	'Links Only Example'    => array( 'links' ),
+	'Nothing Example'       => array(),
+) as $company => $held_signals ) {
+	$id = seed_stored( $company, WPCPM_Sponsor_Application::STATE_HELD, 1700000000 + count( $held_rows ) );
+	update_post_meta( $id, WPCPM_Sponsor_Application::META_FIELDS, array( 'Company Name' => $company, 'Contact Email' => strtolower( strtok( $company, ' ' ) ) . '.' . count( $held_rows ) . '@example.org' ) );
+	update_post_meta( $id, WPCPM_Sponsor_Application::META_SIGNALS, $held_signals );
+	$held_rows[ $company ] = $id;
+}
+$paragraph_of = static function ( $company ) use ( $held_rows, $held_paragraph, $unsent_paragraph ) {
+	$html = opened( $held_rows[ $company ] );
+	return array( false !== strpos( $html, $held_paragraph ), false !== strpos( $html, $unsent_paragraph ), false !== strpos( $html, 'The applicant was acknowledged' ) );
+};
+ck( 'F3: a held application marked mail-failed never says the applicant was acknowledged', array( $paragraph_of( 'Links Failed Example' ), $paragraph_of( 'Failed Only Example' ) ), array( array( false, true, false ), array( false, true, false ) ) );
+ck( 'F3: a held application marked mail-ceiling never says the applicant was acknowledged', array( $paragraph_of( 'Links Ceiling Example' ), $paragraph_of( 'Ceiling Only Example' ) ), array( array( false, true, false ), array( false, true, false ) ) );
+ck( 'F3: a held application with no mail signal keeps its paragraph word for word', array( $paragraph_of( 'Links Only Example' ), $paragraph_of( 'Nothing Example' ) ), array( array( true, false, true ), array( true, false, true ) ) );
+ck( 'F4: the mail signal stays in the opened application\'s list of signals', false !== strpos( opened( $held_rows['Links Failed Example'] ), '<li>The acknowledgement could not be handed off when it arrived, so no message was sent to the applicant.</li>' ), true );
+ob_start();
+WPCPM_Sponsor_Application::render_queue( 'https://example.test/wp-admin/admin.php?page=wpcpm-sponsors' );
+$held_lines = array();
+foreach ( array_slice( explode( '<li class="wpcpm-queue-item">', (string) ob_get_clean() ), 1 ) as $item ) {
+	if ( preg_match( '#<span class="wpcpm-inst-name__text">([^<]*)</span>#', $item, $found ) ) {
+		$held_lines[ $found[1] ] = preg_match( '#>held</span> ([^<]*)</p>#', $item, $line ) ? $line[1] : '';
+	}
+}
+ck( 'F4: links with mail-failed says one check held it', $held_lines['Links Failed Example'] ?? null, '1 check held it; open the application to read it.' );
+ck( 'F4: links with mail-ceiling says one check held it', $held_lines['Links Ceiling Example'] ?? null, '1 check held it; open the application to read it.' );
+ck( 'F4: a held row with only mail-failed, or only mail-ceiling, gets the sentence for no check recorded', array( $held_lines['Failed Only Example'] ?? null, $held_lines['Ceiling Only Example'] ?? null ), array( 'Held with no check recorded against it. Open it and decide it on what is on it.', 'Held with no check recorded against it. Open it and decide it on what is on it.' ) );
+
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

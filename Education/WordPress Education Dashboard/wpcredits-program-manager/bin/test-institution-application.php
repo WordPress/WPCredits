@@ -3086,6 +3086,47 @@ ck( 'and still new, not held or spammed for it', get_post_meta( $row->ID, WPCPM_
 ck( 'the queue is told why', in_array( 'mail-ceiling', (array) get_post_meta( $row->ID, WPCPM_Institution_Application::META_SIGNALS, true ), true ), true );
 ck( 'and the applicant is told plainly rather than promised a message that will not come', $capped['outcome'], 'sent-quiet' );
 
+// A hand-off the mail server refuses is said too: the applicant is not promised a link that never left.
+reset_world();
+$GLOBALS['mail_fails'] = true;
+$token   = dwell_token( 60 );
+$refused = submit( answers(), array( 'token' => $token ) );
+$again   = submit( answers(), array( 'token' => $token ) );
+$GLOBALS['mail_fails'] = false;
+$signals = (array) get_post_meta( only_row()->ID, WPCPM_Institution_Application::META_SIGNALS, true );
+ck( 'an acknowledgement the mail server refuses leaves the application stored and new, marked mail-failed and not as past the limit, and the applicant is told plainly', array( count( stored() ), get_post_meta( only_row()->ID, WPCPM_Institution_Application::META_STATE, true ), in_array( 'mail-failed', $signals, true ), in_array( 'mail-ceiling', $signals, true ), $refused['outcome'] ), array( 1, WPCPM_Institution_Application::STATE_NEW, true, false, 'sent-quiet' ) );
+ck( 'a second press of the same form is told the same', $again['outcome'], 'sent-quiet' );
+
+// Once the queue has sent the link again, the applicant has the acknowledgement: a second press of the
+// same form is answered as an acknowledged one, from the one answer the queue reads too, while the
+// stored signal stays as history (r29, F2). A resend that also failed leaves it quiet.
+$press_after = static function ( $resend_fails ) {
+	reset_world();
+	$GLOBALS['mail_fails'] = true;
+	$token                 = dwell_token( 60 );
+	$first                 = submit( answers(), array( 'token' => $token ) );
+	$row                   = only_row();
+	$GLOBALS['mail_fails'] = $resend_fails;
+	$resent                = WPCPM_Institution_Application::acknowledge_again( $row->ID );
+	if ( 'sent' === $resent ) {
+		// What the queue's Send the confirmation link again records on a send that went.
+		WPCPM_Institution_Application::add_event( $row->ID, 'confirmation link sent again', 1, '' );
+	}
+	$GLOBALS['mail_fails'] = false;
+	$second                = submit( answers(), array( 'token' => $token ) );
+	$signals               = (array) get_post_meta( $row->ID, WPCPM_Institution_Application::META_SIGNALS, true );
+
+	return array( $first['outcome'], $resent, $second['outcome'], in_array( 'mail-failed', $signals, true ) );
+};
+ck( 'F2: a failure, a successful resend, and a second press of the same form answers sent, the stored signal kept', $press_after( false ), array( 'sent-quiet', 'sent', 'sent', true ) );
+ck( 'F2: a failure, a resend that also failed, and a second press of the same form answers sent-quiet', $press_after( true ), array( 'sent-quiet', 'failed', 'sent-quiet', true ) );
+reset_world();
+$GLOBALS['mail_fails'] = true;
+$token                 = dwell_token( 60 );
+submit( answers(), array( 'token' => $token ) );
+$GLOBALS['mail_fails'] = false;
+ck( 'F2: a failure and a second press of the same form, with no resend, answers sent-quiet', submit( answers(), array( 'token' => $token ) )['outcome'], 'sent-quiet' );
+
 echo "\n=== The confirmation link, sent again at an Administrator's press ===\n";
 
 // Approve refuses until the address is confirmed, and only the acknowledgement's link confirms it.

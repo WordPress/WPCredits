@@ -28,16 +28,28 @@ final class WPCPM_Tutor_Card {
 	const SHOWN = 30;
 
 	/**
+	 * Whether the card draws on the shared parts: only when the Report Cards surface is active and live.
+	 *
+	 * @return bool
+	 */
+	private static function parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
+	}
+
+	/**
 	 * The panel: the heading and the line that says what the AI Mentor is, the conversation (the newest
 	 * turns shown, the older ones drawn hidden), the working, failure and limit lines the script shows,
 	 * the box with **Send** and the day's messages left, and under it the note of where the messages go.
 	 * Past the day's limit the box and **Send** are disabled and the limit sentence is shown. The caller
 	 * has checked `may_chat()`.
 	 *
-	 * @param WP_User $student The student, who is the reader.
+	 * @param WP_User $student       The account whose conversation it is: the student, who is the reader, or an
+	 *                               Administrator using the AI Mentor as themselves.
+	 * @param bool    $administrator Whether an Administrator is reading it on a student's card: the line that says the
+	 *                               conversation is theirs is added under the intro, and no learner memory is drawn.
 	 * @return string Escaped markup.
 	 */
-	public static function panel( WP_User $student ): string {
+	public static function panel( WP_User $student, bool $administrator = false ): string {
 		$turns  = WPCPM_Tutor::turns_a_day();
 		$left   = WPCPM_Tutor::left_today( (int) $student->ID );
 		$closed = $left < 1 ? ' disabled' : '';
@@ -46,9 +58,17 @@ final class WPCPM_Tutor_Card {
 
 		self::enqueue( $turns );
 
+		if ( self::parts() ) {
+			return self::panel_parts( $student, $administrator, $turns, $left, $closed, $all, $older );
+		}
+
 		$out  = '<section class="wpcpm-student__section wpcpm-tutor" id="wpcpm-tutor" data-wpcpm-tutor>';
 		$out .= '<h3 class="wpcpm-student__heading" id="wpcpm-tutor-title">' . esc_html__( 'AI Mentor', 'wpcredits-program-manager' ) . '</h3>';
 		$out .= '<p class="wpcpm-student__note wpcpm-tutor__intro">' . esc_html__( 'AI Mentor answers from the program\'s guides. It can be wrong; your mentor has the final word.', 'wpcredits-program-manager' ) . '</p>';
+
+		if ( $administrator ) {
+			$out .= '<p class="wpcpm-student__note wpcpm-tutor__yours">' . esc_html__( 'You are using AI Mentor as yourself, so this conversation is yours, not this student\'s.', 'wpcredits-program-manager' ) . '</p>';
+		}
 
 		// A log, so what the script adds is announced, and focusable, so a keyboard can scroll it. Hidden
 		// while there is nothing in it; the script shows it with the first turn.
@@ -77,7 +97,89 @@ final class WPCPM_Tutor_Card {
 		$out .= '<span class="wpcpm-student__note wpcpm-tutor__left" data-wpcpm-tutor-left>' . esc_html( sprintf( self::left_template( $turns ), $left, $turns ) ) . '</span></p>';
 		$out .= '</form>';
 		$out .= '<p class="wpcpm-student__note wpcpm-tutor__footnote">' . esc_html( self::footnote() ) . '</p>';
-		$out .= self::memory_fold( $student );
+		$out .= $administrator ? '' : self::memory_fold( $student );
+
+		return $out . '</section>';
+	}
+
+	/**
+	 * The panel on the shared parts: the same conversation, hooks and rules, using the shared block,
+	 * heading, intro, field, buttons and inner fold.
+	 *
+	 * @param WP_User $student       The account whose conversation it is.
+	 * @param bool    $administrator Whether an Administrator is reading it on a student's card.
+	 * @param int     $turns         How many messages a student may send a day.
+	 * @param int     $left          How many messages are left today.
+	 * @param string  $closed        `' disabled'` past the limit, or `''`.
+	 * @param array   $all           The conversation as turns, oldest first.
+	 * @param int     $older         How many turns sit behind "Show earlier".
+	 * @return string Escaped markup.
+	 */
+	private static function panel_parts( WP_User $student, bool $administrator, int $turns, int $left, string $closed, array $all, int $older ): string {
+		$out  = '<section class="wpcpm-ui-block wpcpm-tutor" id="wpcpm-tutor" data-wpcpm-tutor>';
+		$out .= '<div class="wpcpm-ui-block">';
+		$out .= WPCPM_UI::heading( __( 'AI Mentor', 'wpcredits-program-manager' ), 'h3', 'wpcpm-tutor-title' );
+		$out .= WPCPM_UI::intro( __( 'AI Mentor answers from the program\'s guides. It can be wrong; your mentor has the final word.', 'wpcredits-program-manager' ), '', '', '', 'wpcpm-tutor__intro' );
+
+		if ( $administrator ) {
+			$out .= WPCPM_UI::intro( __( 'You are using AI Mentor as yourself, so this conversation is yours, not this student\'s.', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__yours' );
+		}
+
+		// A log, so what the script adds is announced, and focusable, so a keyboard can scroll it. Hidden
+		// while there is nothing in it; the script shows it with the first turn.
+		$out .= '<div class="wpcpm-tutor__log" data-wpcpm-tutor-log role="log" aria-labelledby="wpcpm-tutor-title" tabindex="0"' . ( array() === $all ? ' hidden' : '' ) . '>';
+
+		if ( $older > 0 ) {
+			$out .= '<p class="wpcpm-tutor__more">' . WPCPM_UI::button(
+				array(
+					'label' => __( 'Show earlier', 'wpcredits-program-manager' ),
+					'kind'  => 'quiet',
+					'type'  => 'button',
+					'side'  => 'front',
+					'data'  => array( 'wpcpm-tutor-earlier' => true ),
+				)
+			) . '</p>';
+		}
+
+		$out .= '<ol class="wpcpm-tutor__turns" data-wpcpm-tutor-turns>';
+
+		foreach ( $all as $index => $turn ) {
+			$out .= self::turn( $turn, $index < $older, true );
+		}
+
+		$out .= '</ol></div>';
+		$out .= str_replace( '<p ', '<p data-wpcpm-tutor-working role="status" hidden ', WPCPM_UI::intro( '', 'muted', '', '', 'wpcpm-tutor__working' ) );
+		$out .= '<p class="wpcpm-tutor__failed" data-wpcpm-tutor-failed role="alert" hidden>' . esc_html__( 'That did not work. Try again in a moment.', 'wpcredits-program-manager' ) . '</p>';
+		$out .= '<p class="wpcpm-tutor__limit" data-wpcpm-tutor-limit role="status"' . ( '' === $closed ? ' hidden' : '' ) . '>' . esc_html( WPCPM_Tutor::limit_sentence( $turns ) ) . '</p>';
+
+		$send = WPCPM_UI::button(
+			array(
+				'label' => __( 'Send', 'wpcredits-program-manager' ),
+				'kind'  => 'primary',
+				'type'  => 'submit',
+				'side'  => 'front',
+				'data'  => array( 'wpcpm-tutor-send' => true ),
+			)
+		);
+
+		if ( '' !== $closed ) {
+			$send = str_replace( 'data-wpcpm-tutor-send>', 'data-wpcpm-tutor-send disabled>', $send );
+		}
+
+		$left_line = WPCPM_UI::intro( sprintf( self::left_template( $turns ), $left, $turns ), 'muted', '', '', 'wpcpm-tutor__left' );
+		$left_line = str_replace( array( '<p ', '</p>' ), array( '<span data-wpcpm-tutor-left ', '</span>' ), $left_line );
+
+		// No name on the box, so a form posted without the script carries nothing of what was typed; the line
+		// above it, shown only while JavaScript is off, says so before anything is typed (the owner, 18 Dec 2026).
+		$out .= '<noscript>' . WPCPM_UI::intro( __( 'AI Mentor needs JavaScript to send your question. Turn JavaScript on in your browser, then reload this page.', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__noscript' ) . '</noscript>';
+		$out .= '<form class="wpcpm-tutor__form" data-wpcpm-tutor-form method="post">';
+		$out .= '<div class="wpcpm-ui-field"><label class="wpcpm-ui-field__label" for="wpcpm-tutor-message">' . esc_html__( 'Your question', 'wpcredits-program-manager' ) . '</label>';
+		$out .= '<textarea id="wpcpm-tutor-message" class="wpcpm-ui-field__control wpcpm-ui-field__control--textarea wpcpm-tutor__input" data-wpcpm-tutor-input rows="3" maxlength="' . (int) WPCPM_Tutor::MESSAGE_MAX . '"' . $closed . '></textarea></div>';
+		$out .= str_replace( '<div class="', '<div class="wpcpm-tutor__actions ', WPCPM_UI::actions( array( $send, $left_line ) ) );
+		$out .= '</form>';
+		$out .= WPCPM_UI::intro( self::footnote(), 'muted', '', '', 'wpcpm-tutor__footnote' );
+		$out .= '</div>';
+		$out .= $administrator ? '' : self::memory_fold_parts( $student );
 
 		return $out . '</section>';
 	}
@@ -110,6 +212,10 @@ final class WPCPM_Tutor_Card {
 	 * @return string Escaped markup.
 	 */
 	public static function count_line( WP_User $student, int $kept ): string {
+		if ( self::parts() ) {
+			return self::count_line_parts( $student, $kept );
+		}
+
 		if ( $kept < 1 ) {
 			return '<p class="wpcpm-student__note wpcpm-tutor__count">' . esc_html__( 'No AI Mentor messages in the last 90 days.', 'wpcredits-program-manager' ) . '</p>';
 		}
@@ -135,6 +241,38 @@ final class WPCPM_Tutor_Card {
 			esc_url( $url ),
 			esc_html__( 'Read the transcript', 'wpcredits-program-manager' )
 		);
+	}
+
+	/**
+	 * The manager count line on the shared parts: the same wording and link in the shared muted intro.
+	 *
+	 * @param WP_User $student The student whose card it is.
+	 * @param int     $kept    How many of their messages the last 90 days keep.
+	 * @return string Escaped markup.
+	 */
+	private static function count_line_parts( WP_User $student, int $kept ): string {
+		if ( $kept < 1 ) {
+			return WPCPM_UI::intro( __( 'No AI Mentor messages in the last 90 days.', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__count' );
+		}
+
+		/* translators: %d: how many messages the student sent the AI Mentor in the last 90 days. */
+		$count = sprintf( _n( '%d AI Mentor message in the last 90 days.', '%d AI Mentor messages in the last 90 days.', $kept, 'wpcredits-program-manager' ), $kept );
+		$url   = WPCPM_Administrators_Dashboard::view_url( 'ai-mentor' );
+
+		if ( '' === $url ) {
+			return WPCPM_UI::intro( $count, 'muted', '', '', 'wpcpm-tutor__count' );
+		}
+
+		$record = WPCPM_Mentor_Calls::student_record( (int) $student->ID );
+
+		// A student with no record yet is listed and nothing more: the link opens the list of accounts.
+		if ( '' !== $record ) {
+			$url = add_query_arg( 'wpcpm_tutor_record', $record, $url );
+		}
+
+		$html = esc_html( $count ) . ' <a href="' . esc_url( $url ) . '">' . esc_html__( 'Read the transcript', 'wpcredits-program-manager' ) . '</a>';
+
+		return WPCPM_UI::intro( '', 'muted', '', $html, 'wpcpm-tutor__count' );
 	}
 
 	/**
@@ -220,6 +358,108 @@ final class WPCPM_Tutor_Card {
 	}
 
 	/**
+	 * The learner memory fold on the shared parts: a closed inner fold holding the explanatory intro,
+	 * each non-empty category as a heading and under-facts list with quiet-danger Forget forms, the
+	 * latest session summary as a note, and the danger Forget everything form.
+	 *
+	 * @param WP_User $student The student whose memory is drawn.
+	 * @return string Escaped markup, or ''.
+	 */
+	private static function memory_fold_parts( WP_User $student ): string {
+		if ( ! class_exists( 'WPCPM_Tutor_Memory' ) || ! WPCPM_Tutor_Memory::is_enabled() ) {
+			return '';
+		}
+
+		$uid = (int) $student->ID;
+
+		if ( ! WPCPM_Tutor_Memory::has_memory( $uid ) ) {
+			return '';
+		}
+
+		$profile  = WPCPM_Tutor_Memory::get_profile( $uid );
+		$summary  = WPCPM_Tutor_Memory::latest_summary( $uid );
+		$headings = WPCPM_Tutor_Memory::list_headings();
+		$post_url = esc_url( admin_url( 'admin-post.php' ) );
+
+		$out  = WPCPM_UI::inner_open(
+			array(
+				'title' => __( 'What the AI Mentor remembers about you', 'wpcredits-program-manager' ),
+			)
+		);
+		$out .= WPCPM_UI::intro( __( 'The AI Mentor keeps these notes from your earlier chats to help next time. Forget removes a note at once, and any session summary that repeats it. Administrators can read these notes. Your messages themselves are kept for 90 days.', 'wpcredits-program-manager' ), 'muted' );
+
+		foreach ( $headings as $key => $heading ) {
+			if ( empty( $profile[ $key ] ) ) {
+				continue;
+			}
+
+			$out .= WPCPM_UI::heading( (string) $heading, 'h4' );
+			$out .= WPCPM_UI::list_open( array( 'facts' => 'under' ) );
+
+			foreach ( $profile[ $key ] as $item ) {
+				$forget = sprintf(
+					'<form method="post" action="%1$s"><input type="hidden" name="action" value="%2$s" />%3$s<input type="hidden" name="list" value="%4$s" /><input type="hidden" name="item" value="%5$s" />%6$s</form>',
+					$post_url,
+					esc_attr( WPCPM_Tutor_Memory::ACTION_FORGET ),
+					WPCPM_UI::nonce( WPCPM_Tutor_Memory::ACTION_FORGET . '_' . $uid ),
+					esc_attr( (string) $key ),
+					esc_attr( WPCPM_Tutor_Memory::item_hash( (string) $item ) ),
+					WPCPM_UI::button(
+						array(
+							'label'   => __( 'Forget', 'wpcredits-program-manager' ),
+							'kind'    => 'quiet-danger',
+							'type'    => 'submit',
+							'context' => (string) $item,
+							'side'    => 'front',
+						)
+					)
+				);
+				$out   .= WPCPM_UI::row(
+					array(
+						'name'    => (string) $item,
+						'actions' => array( $forget ),
+					)
+				);
+			}
+
+			$out .= WPCPM_UI::list_close();
+		}
+
+		if ( is_array( $summary ) && '' !== $summary['body'] ) {
+			$out .= WPCPM_UI::heading(
+				sprintf(
+					/* translators: %s: date of the session summary in the site's date format. */
+					__( 'Latest session summary (%s)', 'wpcredits-program-manager' ),
+					WPCPM_Tutor_Memory::format_day( (string) $summary['day'] )
+				),
+				'h4'
+			);
+			$out .= WPCPM_UI::note( (string) $summary['body'] );
+		}
+
+		$out .= sprintf(
+			'<form method="post" action="%1$s"><input type="hidden" name="action" value="%2$s" />%3$s%4$s</form>',
+			$post_url,
+			esc_attr( WPCPM_Tutor_Memory::ACTION_FORGET_ALL ),
+			WPCPM_UI::nonce( WPCPM_Tutor_Memory::ACTION_FORGET_ALL . '_' . $uid ),
+			WPCPM_UI::actions(
+				array(
+					WPCPM_UI::button(
+						array(
+							'label' => __( 'Forget everything', 'wpcredits-program-manager' ),
+							'kind'  => 'danger',
+							'type'  => 'submit',
+							'side'  => 'front',
+						)
+					),
+				)
+			)
+		);
+
+		return $out . WPCPM_UI::inner_close();
+	}
+
+	/**
 	 * The conversation as turns, oldest first: a student's message and the reply after it. A reply with
 	 * no message before it (the message gone at the 90 days' edge) and a message with no reply after it
 	 * (a turn cut short) are each a turn of their own.
@@ -257,9 +497,10 @@ final class WPCPM_Tutor_Card {
 	 *
 	 * @param array $turn   `message` and `reply`, each a row or null.
 	 * @param bool  $hidden Whether it is one of the older turns behind "Show earlier".
+	 * @param bool  $parts  Whether to draw the unsourced note with the shared parts' intro.
 	 * @return string Escaped markup.
 	 */
-	private static function turn( array $turn, bool $hidden ): string {
+	private static function turn( array $turn, bool $hidden, bool $parts = false ): string {
 		$out = '<li class="wpcpm-tutor__turn"' . ( $hidden ? ' hidden' : '' ) . '>';
 
 		if ( null !== $turn['message'] ) {
@@ -267,10 +508,13 @@ final class WPCPM_Tutor_Card {
 		}
 
 		if ( null !== $turn['reply'] ) {
-			$sources = self::sources( (array) $turn['reply']['sources'] );
+			$sources   = self::sources( (array) $turn['reply']['sources'] );
+			$unsourced = $parts
+				? WPCPM_UI::intro( __( 'Not from the program\'s guides', 'wpcredits-program-manager' ), 'muted', '', '', 'wpcpm-tutor__unsourced' )
+				: '<p class="wpcpm-student__note wpcpm-tutor__unsourced">' . esc_html__( 'Not from the program\'s guides', 'wpcredits-program-manager' ) . '</p>';
 
 			$out .= '<div class="wpcpm-tutor__reply"><span class="screen-reader-text">' . esc_html__( 'AI Mentor', 'wpcredits-program-manager' ) . '</span>' . self::text( (string) $turn['reply']['body'] );
-			$out .= '' !== $sources ? $sources : '<p class="wpcpm-student__note wpcpm-tutor__unsourced">' . esc_html__( 'Not from the program\'s guides', 'wpcredits-program-manager' ) . '</p>';
+			$out .= '' !== $sources ? $sources : $unsourced;
 			$out .= '</div>';
 		}
 

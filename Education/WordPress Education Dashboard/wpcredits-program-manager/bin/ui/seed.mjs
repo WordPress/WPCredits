@@ -53,7 +53,11 @@ export const OVERVIEW_MORE = { names: 'Nia Example, Oakley Example, Penn Example
 export const PLANNER_MENTORS = { link: { name: 'Linden Example', email: 'planner-link.example@example.org' }, none: { name: 'Nolan Example', email: 'planner-none.example@example.org' } };
 // 1.123.99, S1: a settled school whose contact's account was removed from it (seed-states.php, `removed-contact`).
 export const REMOVED_CONTACT = { name: 'Example Conservatory of Film', city: 'Examplemere', website: 'film.example.org', contact: 'Rory Example', email: 'rory.example@example.org' };
-export const INVENTED = { REMOVED_CONTACT, PLANNER_LINK: PLANNER_MENTORS.link, PLANNER_NONE: PLANNER_MENTORS.none, PEOPLE0, OVERVIEW_MORE, STATE_COLLEGE, UNIVERSITY, DESIGN, INSTITUTE, COMMUNITY, TAYLOR, TUTOR, NOAGREEMENT, UPDATE, GENERATED, RETURNED, REVOKED, LONGWORD, LONG_STUDENT, LONG_TUTOR, LONG_OTHER, GATE_B: { names: 'Enrollee Example, Refused Example, Exampleside, Hillford, Drew Example, Sky Example' }, OTHERS: { names: 'Drew Example, Sky Example, Pat Example, Lee Example, Ash Example, Blake Example, Emery Example, Finley Example, Example Polytechnic, Example Academy of Arts, Example Technical School, Example Hosting Co, Example Plugins Ltd, Jamie Example, Taylor Sample, Casey Example, Morgan Example, Riley Example' }, GATE_7: { names: 'Riley Example, Examplegraduatewaitingonthefinalquizpass Example, Sage Example, TEST Example Academy, Example Academy of Arts, Harper Example, Exampleinstituteforappliedwebengineering, Christopherexample Wojciechowskaexample, Unlisted Example, TEST Example Academy of Design Media and the Applied Arts, Rowan Mentor Example, Indigo Example, Marlowe Example, Learner Example' } };
+// Long words for both Report Cards: one mentor and one student whose name is a single word of 40 characters and whose
+// address is 48 characters at example.org (states.php, `long_cards`). The student is the mentor's only student.
+export const LONG_MENTOR = { name: 'Examplementorwithaveryveryverylongnamexy', email: 'averyveryveryverylongmailboxname1234@example.org' };
+export const LONG_CARD_STUDENT = { name: 'Examplestudentwithaveryveryverylongnamex', email: 'averyveryveryverylongstudentmailbox1@example.org' };
+export const INVENTED = { LONG_MENTOR, LONG_CARD_STUDENT, REMOVED_CONTACT, PLANNER_LINK: PLANNER_MENTORS.link, PLANNER_NONE: PLANNER_MENTORS.none, PEOPLE0, OVERVIEW_MORE, STATE_COLLEGE, UNIVERSITY, DESIGN, INSTITUTE, COMMUNITY, TAYLOR, TUTOR, NOAGREEMENT, UPDATE, GENERATED, RETURNED, REVOKED, LONGWORD, LONG_STUDENT, LONG_TUTOR, LONG_OTHER, GATE_B: { names: 'Enrollee Example, Refused Example, Exampleside, Hillford, Drew Example, Sky Example' }, OTHERS: { names: 'Drew Example, Sky Example, Pat Example, Lee Example, Ash Example, Blake Example, Emery Example, Finley Example, Example Polytechnic, Example Academy of Arts, Example Technical School, Example Hosting Co, Example Plugins Ltd, Jamie Example, Taylor Sample, Casey Example, Morgan Example, Riley Example' }, GATE_7: { names: 'Riley Example, Examplegraduatewaitingonthefinalquizpass Example, Sage Example, TEST Example Academy, Example Academy of Arts, Harper Example, Exampleinstituteforappliedwebengineering, Christopherexample Wojciechowskaexample, Unlisted Example, TEST Example Academy of Design Media and the Applied Arts, Rowan Mentor Example, Indigo Example, Marlowe Example, Learner Example' } };
 // The two pictures the invented sponsor application's logos are, written into a folder the copy has already.
 export const LOGOS = { colour: 'uploads/2026/10/ui-rig-logo-colour.png', white: 'uploads/2026/10/ui-rig-logo-white.png' };
 // The two site icons the Institution Dashboard's head is drawn beside (1.123.97), each a path under the copy's own
@@ -118,9 +122,11 @@ export function batchOf(record) {
 /** The values the scenes' tokens stand for: {DESIGN_RECORD}, {DESIGN_LOGIN}, {UNIVERSITY_LOGIN}, {NOAGREEMENT_LOGIN}, {DESIGN_BATCH}, {DESIGN_TUTOR_LOGIN}, {DESIGN_STUDENT}, {UPDATES_PATH}, {INSTITUTION_UPDATES_PATH}, {INSTITUTION_UPDATES_VIEWING_PATH}. */
 export function lookups() {
   summaries.clear();
+  longCardsKnown = null;
   const update = institutionUpdatesPath();
   const record = recordOf(DESIGN.name);
   return {
+    ...reportCardLookups(),
     INSTITUTION_UPDATES_VIEWING_PATH: update && record ? update + (update.includes('?') ? '&' : '?') + 'wpcpm_institution_view=' + encodeURIComponent(record) : '', DESIGN_RECORD: record, DESIGN_LOGIN: loginOf(DESIGN.email), DESIGN_BATCH: batchOf(record), DESIGN_TUTOR_LOGIN: loginOf(TUTOR.email), // The import makes student records, not accounts: an invented student has no user ID, and the address before the frame is
     // then asked with 0, which still names a student (the Students view must be drawn, with no card).
     DESIGN_STUDENT: userIdOf('drew.example@example.org') || '0', UPDATES_PATH: updatesPath(), INSTITUTION_UPDATES_PATH: update,
@@ -144,7 +150,48 @@ export function lookups() {
     // 1.123.99, S1: the school whose contact's account was removed, while that account is a former member of it.
     REMOVED_CONTACT_RECORD: removedContactRecord(),
     // The Report Cards today: Drew Example's account, the student the planner's mentor (Linden Example) mentors.
-    DREW_ID: userIdOf('drew.example@example.org'), DREW_LOGIN: loginOf('drew.example@example.org'), PLANNER_LINK_ID: userIdOf(PLANNER_MENTORS.link.email) };
+    DREW_ID: userIdOf('drew.example@example.org'), DREW_LOGIN: loginOf('drew.example@example.org'), PLANNER_LINK_ID: userIdOf(PLANNER_MENTORS.link.email),
+    // The long-word mentor and student of the Report Cards, answered only once both accounts exist (longCardsMade()).
+    LONG_MENTOR_LOGIN: longCards(() => loginOf(LONG_MENTOR.email)), LONG_MENTOR_ID: longCards(() => userIdOf(LONG_MENTOR.email)),
+    LONG_CARD_STUDENT_LOGIN: longCards(() => loginOf(LONG_CARD_STUDENT.email)), LONG_CARD_STUDENT_ID: longCards(() => userIdOf(LONG_CARD_STUDENT.email)) };
+}
+
+/** Report Card readers, their actual view permissions and the newest update for each audience. */
+export function reportCardLookups() {
+  const mentor = userIdOf(PLANNER_MENTORS.link.email);
+  const student = userIdOf('beginner.example@example.org');
+  const mentorLogin = loginOf(PLANNER_MENTORS.link.email);
+  const studentLogin = loginOf('beginner.example@example.org');
+  const facts = JSON.parse(php(`
+    $mentor = get_user_by( 'id', (int) ${JSON.stringify(mentor)} );
+    $student = get_user_by( 'id', (int) ${JSON.stringify(student)} );
+    $admin = get_user_by( 'login', ${JSON.stringify(process.env.WPCPM_UI_LOGIN || 'wpcredits-local')} );
+    $out = array( 'views' => array(), 'record' => '', 'updates' => array() );
+    // A plugin from before the frame (the base of a comparison) has no view lists: null says so, and every view is taken.
+    $frame = method_exists( 'WPCPM_Mentors_Dashboard', 'views_for' ) && method_exists( 'WPCPM_Students_Dashboard', 'views_for' );
+    if ( ! $frame ) {
+      $out['views'] = null;
+    }
+    foreach ( array( 'mentor' => $mentor, 'student' => $student ) as $audience => $person ) {
+      if ( ! $person || ! $admin ) { continue; }
+      foreach ( $frame ? array( $audience => $person, 'admin-viewing-' . $audience => $admin ) : array() as $reader => $viewer ) {
+        wp_set_current_user( $viewer->ID );
+        $manage = current_user_can( WPCPM_Roles::CAP_MANAGE );
+        $out['views'][ $reader ] = 'mentor' === $audience ? WPCPM_Mentors_Dashboard::views_for( $person, $viewer, $manage ) : WPCPM_Students_Dashboard::views_for( $person, $viewer, $manage );
+      }
+      wp_set_current_user( $person->ID );
+      $posts = WPCPM_Updates::posts( 1, $audience );
+      $out['updates'][ $audience ] = $posts ? wp_make_link_relative( get_permalink( $posts[0] ) ) : '';
+    }
+    if ( $mentor ) {
+      $rows = WPCPM_Mentors_Dashboard::get_mentees( $mentor->ID );
+      $out['record'] = $rows ? (string) $rows[0]['record_id'] : '';
+    }
+    echo wp_json_encode( $out );
+  `));
+  return { MENTOR_ID: mentor, STUDENT_ID: student, QUIET_STUDENT_ID: userIdOf('nia.example@example.org'), MENTOR_LOGIN: mentorLogin, STUDENT_LOGIN: studentLogin,
+    MENTEE_RECORD: facts.record, REPORT_CARD_VIEWS: facts.views,
+    MENTOR_UPDATE_PATH: facts.updates.mentor || '', STUDENT_UPDATE_PATH: facts.updates.student || '' };
 }
 
 /** The record of the settled school whose only person is its contact (PEOPLE0), while nobody holds its contact's address; or ''. */
@@ -177,6 +224,15 @@ function longWords(read) {
   if (!record || agreementFact(LONGWORD.name, 'state') !== 'accepted') return '';
   const made = php(`$r = ${JSON.stringify(record)}; $student = in_array( ${JSON.stringify(LONG_STUDENT.email)}, array_column( WPCPM_Roster_Index::rows( $r ), 'email' ), true ); $tutor = in_array( ${JSON.stringify(LONG_TUTOR.email)}, array_column( WPCPM_Institution_Tutors::list_for( $r ), 'email' ), true ); echo $student && $tutor ? 'yes' : 'no';`);
   return made === 'yes' ? read() : '';
+}
+
+// Whether both long-word accounts of the Report Cards are on the copy, asked once per lookups() call.
+let longCardsKnown = null;
+
+/** What `read` answers while the long-word mentor and the long-word student both have accounts on the copy; '' otherwise. */
+function longCards(read) {
+  if (longCardsKnown === null) longCardsKnown = php(`echo get_user_by( 'email', ${JSON.stringify(LONG_MENTOR.email)} ) && get_user_by( 'email', ${JSON.stringify(LONG_CARD_STUDENT.email)} ) ? 'yes' : 'no';`) === 'yes';
+  return longCardsKnown ? read() : '';
 }
 
 /**
@@ -818,6 +874,10 @@ async function make(newContext, BASE) {
   removedContact();
   // Both Report Cards with real content: the planner's mentor and the design school's students.
   reportCards();
+  // The long words of both Report Cards: a mentor and a student whose names are one unbroken word of 40 characters.
+  await soft('long-report-cards', async () => { longCardsMade(); });
+  // Seed the states required by the Report Card no-script forms: a session with an attendee, student group sessions and a series, and AI Mentor memory.
+  await soft('report-card-form-states', async () => { reportCardFormStates(); });
 }
 
 /**
@@ -895,7 +955,205 @@ export function reportCards() {
   for (const line of out.slice(0, -1)) console.log('  report cards: ' + line);
   const missed = out.filter(l => l.startsWith('not made'));
   if (missed.length || !out[out.length - 1].startsWith('[')) throw new Error(`the Report Cards' content was not made: ${missed.join('; ') || out[out.length - 1]}`);
+  reportCardFrameSeed();
   return JSON.parse(out[out.length - 1]);
+}
+
+/**
+ * The long-word mentor and the long-word student of both Report Cards (states.php, `long_cards`): two invented
+ * accounts written as the syncs write them, the student the mentor's only one. Throws when they were not made.
+ */
+export function longCardsMade() {
+  const stage = join(DOCKER, 'release/ui-rig');
+  mkdirSync(stage, { recursive: true });
+  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'states.php'), join(stage, 'states.php'));
+  const out = wp(['eval-file', join(stage, 'states.php'), JSON.stringify({ long_cards: true, schools: { [DESIGN.name]: recordOf(DESIGN.name) } })], { all: true }).trim().split('\n');
+  for (const line of out.slice(0, -1)) console.log('  long cards: ' + line);
+  const last = out[out.length - 1];
+  if (!last.startsWith('{')) throw new Error(`the long-word mentor and student were not made: ${last}`);
+  return JSON.parse(last);
+}
+
+/** Run a single states.php helper payload on the local copy. */
+function runStatesHelper(payload) {
+  const stage = join(DOCKER, 'release/ui-rig');
+  mkdirSync(stage, { recursive: true });
+  copyFileSync(join(dirname(fileURLToPath(import.meta.url)), 'states.php'), join(stage, 'states.php'));
+  wp(['eval-file', join(stage, 'states.php'), JSON.stringify(payload)]);
+}
+
+/** Ensure an invented Example mentor has an upcoming group session before a cancel scene runs (states.php, `ensure_session`). */
+export function ensureGroupSession(mentorId) {
+  const id = Number(mentorId);
+  if (!Number.isInteger(id) || id <= 0) return;
+  runStatesHelper({ ensure_session: true, mentor: id });
+}
+
+/** Ensure an invented Example mentor has an upcoming one-to-one call before a cancel scene runs (states.php, `ensure_mentor_call`). */
+export function ensureMentorCall(mentorId) {
+  const id = Number(mentorId);
+  if (!Number.isInteger(id) || id <= 0) return;
+  runStatesHelper({ ensure_mentor_call: true, mentor: id });
+}
+
+/** Put an invented Example student's one-to-one call in `none` (ready to book) or `booked` (ready to cancel) state (states.php, `ensure_student_call`). */
+export function ensureStudentCall(studentId, mode) {
+  const id = Number(studentId);
+  if (!Number.isInteger(id) || id <= 0 || !['none', 'booked'].includes(mode)) return;
+  runStatesHelper({ ensure_student_call: true, student: id, mode });
+}
+
+/** Ensure an invented Example reader has an `unjoined` or `joined` open event before join/leave runs (states.php, `ensure_event`). */
+export function ensureEventState(userId, mode) {
+  const id = Number(userId);
+  if (!Number.isInteger(id) || id <= 0 || !['unjoined', 'joined'].includes(mode)) return;
+  runStatesHelper({ ensure_event: true, user: id, mode });
+}
+
+/** Ensure an invented Example reader has a `claimable` or `claimed` sponsor tool offer before claim/problem runs (states.php, `ensure_tool`). */
+export function ensureToolState(userId, audience, mode) {
+  const id = Number(userId);
+  if (!Number.isInteger(id) || id <= 0 || !['mentors', 'students'].includes(audience) || !['claimable', 'claimed'].includes(mode)) return;
+  runStatesHelper({ ensure_tool: true, user: id, audience, mode });
+}
+
+/** Ensure an invented Example mentor has a deletable mentor note on a student record before delete runs (states.php, `ensure_note`). */
+export function ensureMentorNote(mentorId, record) {
+  const id = Number(mentorId);
+  if (!Number.isInteger(id) || id <= 0 || !record) return;
+  runStatesHelper({ ensure_note: true, mentor: id, record: String(record) });
+}
+
+/** Ensure an invented Example mentor's upcoming group session has an invented attendee before session-note runs (states.php, `ensure_session_attendee`). */
+export function ensureSessionAttendee(mentorId, studentId) {
+  const mid = Number(mentorId);
+  const sid = Number(studentId);
+  if (!Number.isInteger(mid) || mid <= 0 || !Number.isInteger(sid) || sid <= 0) return;
+  runStatesHelper({ ensure_session_attendee: true, mentor: mid, student: sid });
+}
+
+/** Ensure an invented Example student and their mentor hold a `joinable`, `series` or `joined` group session state (states.php, `ensure_student_session`). */
+export function ensureStudentSession(studentId, mode) {
+  const sid = Number(studentId);
+  if (!Number.isInteger(sid) || sid <= 0 || !['joinable', 'series', 'joined'].includes(mode)) return;
+  runStatesHelper({ ensure_student_session: true, student: sid, mode });
+}
+
+/** Ensure an invented Example student is flagged quiet with student_flags_mode on before a talked scene runs (states.php, `ensure_quiet`). */
+export function ensureQuietStudent(studentId) {
+  const sid = Number(studentId);
+  if (!Number.isInteger(sid) || sid <= 0) return;
+  runStatesHelper({ ensure_quiet: true, student: sid });
+}
+
+/** Ensure an invented Example student holds stored AI Mentor memories before memory forget scenes run (states.php, `ensure_tutor_memory`). */
+export function ensureTutorMemory(studentId) {
+  const sid = Number(studentId);
+  if (!Number.isInteger(sid) || sid <= 0) return;
+  runStatesHelper({ ensure_tutor_memory: true, student: sid });
+}
+
+/** Seed the additional Report Card form states on ui-ready through states.php: attendee on mentor's session, student's mentor sessions and series, and AI Mentor memory. */
+export function reportCardFormStates() {
+  const mentorId = userIdOf(PLANNER_MENTORS.link.email);
+  const drewId = userIdOf('drew.example@example.org');
+  const studentId = userIdOf('beginner.example@example.org');
+  if (mentorId && drewId) ensureSessionAttendee(mentorId, drewId);
+  if (studentId) {
+    ensureStudentSession(studentId, 'joinable');
+    ensureStudentSession(studentId, 'series');
+    ensureTutorMemory(studentId);
+  }
+}
+
+/** The frame's fixture: an unpublished mentor, one quiet mentee and a new student with a bookable mentor. */
+export function reportCardFrameSeed() {
+  const out = php(`
+    remove_all_actions( 'user_register' );
+    remove_all_actions( 'set_user_role' );
+    remove_all_actions( 'added_user_meta' );
+    remove_all_actions( 'updated_user_meta' );
+    remove_all_filters( 'option_wpcpm_settings' );
+    $mentor = get_user_by( 'email', 'planner-link.example@example.org' );
+    $open = get_user_by( 'email', 'planner-none.example@example.org' );
+    $quiet = get_user_by( 'email', 'nia.example@example.org' );
+    $drew = get_user_by( 'email', 'drew.example@example.org' );
+    if ( ! $mentor || ! $open || ! $quiet || ! $drew ) { throw new RuntimeException( 'The Example Report Card accounts are missing.' ); }
+    $av = WPCPM_Mentor_Availability::get( $mentor->ID );
+    $av['weekly'] = array();
+    update_user_meta( $mentor->ID, WPCPM_Mentor_Availability::META, $av );
+    $av = WPCPM_Mentor_Availability::get( $open->ID );
+    $av['weekly'] = array_fill( 1, 7, array( array( 'start' => '09:00', 'end' => '17:00' ) ) );
+    $av['meeting_url'] = 'https://meet.example.org/nolan-example';
+    update_user_meta( $open->ID, WPCPM_Mentor_Availability::META, $av );
+    $student = get_user_by( 'email', 'beginner.example@example.org' );
+    $uid = $student ? (int) $student->ID : wp_insert_user( array( 'user_login' => 'beginner.example', 'user_email' => 'beginner.example@example.org', 'user_pass' => wp_generate_password( 32 ), 'display_name' => 'Beginner Example', 'first_name' => 'Beginner', 'last_name' => 'Example', 'role' => WPCPM_Roles::ROLE_STUDENT ) );
+    if ( is_wp_error( $uid ) || ! $uid ) { throw new RuntimeException( 'The new Example student could not be made.' ); }
+    $record = 'recRc' . substr( md5( 'beginner.example@example.org' ), 0, 12 );
+    $school = (string) get_user_meta( $drew->ID, WPCPM_Students_Sync::META_INSTITUTION, true );
+    $program = (array) get_user_meta( $drew->ID, WPCPM_Students_Sync::META_PROGRAM, true );
+    // Drew Example's start keeps the school's roster on the cohort its scenes read (a start in this semester
+    // would open it on Beginner Example alone); the end lies ahead, so the program reads as current.
+    $start = ( isset( $program['start'] ) && '' !== (string) $program['start'] ) ? (string) $program['start'] : gmdate( 'Y-m-d' );
+    $program = array_merge( $program, array( 'record_id' => $record, 'name' => 'Beginner Example', 'email' => 'beginner.example@example.org', 'start' => $start, 'end' => gmdate( 'Y-m-d', time() + 182 * DAY_IN_SECONDS ), 'is_past' => false ) );
+    update_user_meta( $uid, WPCPM_Students_Sync::META_RECORD_ID, $record );
+    update_user_meta( $uid, WPCPM_Students_Sync::META_INSTITUTION, $school );
+    update_user_meta( $uid, WPCPM_Students_Sync::META_PROGRAM, $program );
+    update_user_meta( $uid, WPCPM_Students_Sync::META_ACTIVE, 1 );
+    $row = array_merge( $program, array( 'institution' => $school, 'user_id' => $uid, 'status' => 'In Sensei', 'has_mentor' => true, 'mentor_name' => 'Nolan Example', 'hours' => '', 'reports' => array() ) );
+    WPCPM_Roster_Index::insert( $school, $row );
+    update_user_meta( $open->ID, WPCPM_Mentors_Sync::META_MENTEES, array( $program ) );
+    update_user_meta( $uid, WPCPM_Students_Sync::META_MENTOR, array( 'record_id' => (string) get_user_meta( $open->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ), 'name' => 'Nolan Example', 'email' => 'planner-none.example@example.org' ) );
+    update_user_meta( $quiet->ID, WPCPM_Students_Sync::META_MENTOR, array( 'record_id' => (string) get_user_meta( $mentor->ID, WPCPM_Mentors_Sync::META_RECORD_ID, true ), 'name' => 'Linden Example', 'email' => 'planner-link.example@example.org' ) );
+    $old = time() - 90 * DAY_IN_SECONDS;
+    wp_update_user( array( 'ID' => $quiet->ID, 'user_registered' => gmdate( 'Y-m-d H:i:s', $old ) ) );
+    foreach ( array( WPCPM_Sign_Ins::META_SIGN_IN, WPCPM_Sign_Ins::META_VISIT, WPCPM_Student_Activity::META_REPORT, WPCPM_Student_Activity::META_EDITED, WPCPM_Student_Activity::META_TALKED ) as $key ) { delete_user_meta( $quiet->ID, $key ); }
+    $settings = (array) get_option( 'wpcpm_settings', array() );
+    $settings['student_checklist_enabled'] = true;
+    // The Tools view for students and mentors, and the student's AI Mentor view as an Administrator reads it: the
+    // copy's own settings leave all three off, so the readers' menus would never list them. Beside the accounts
+    // already listed for the AI Mentor, never in place of them.
+    $settings['tools_students'] = true;
+    $settings['tools_mentors']  = true;
+    $login    = strtolower( (string) ( get_userdata( $uid )->user_login ?? 'beginner.example' ) );
+    $accounts = array_values( array_filter( array_map( 'trim', preg_split( '/\\R/', (string) ( $settings['tutor_accounts'] ?? '' ) ) ) ) );
+    if ( ! in_array( $login, array_map( 'strtolower', $accounts ), true ) ) {
+      $accounts[] = $login;
+    }
+    $settings['tutor_accounts'] = implode( "\n", $accounts );
+    update_option( 'wpcpm_settings', $settings );
+    // Equal-second registrations must stay outside the checklist, including on a repeated seed.
+    $since = time();
+    foreach ( get_users( array( 'exclude' => array( $uid ) ) ) as $account ) {
+      $since = max( $since, (int) strtotime( $account->user_registered . ' UTC' ) );
+    }
+    update_option( WPCPM_Student_Checklist::OPT_ON_SINCE, $since );
+    wp_update_user( array( 'ID' => $uid, 'user_registered' => gmdate( 'Y-m-d H:i:s', $since + 1 ) ) );
+    delete_user_meta( $uid, WPCPM_Student_Checklist::META_TICKS );
+    wp_cache_flush();
+    $rows = WPCPM_Student_Flags::rows();
+    $quiet_rows = array_filter( $rows, static function ( $r ) use ( $quiet ) { return (int) $r['user_id'] === (int) $quiet->ID; } );
+    $others_qualify = false;
+    foreach ( get_users( array( 'role' => WPCPM_Roles::ROLE_STUDENT, 'exclude' => array( $uid ) ) ) as $account ) {
+      // Only the rig's invented accounts (example.org) are drawn. The copy's own students are scrubbed people,
+      // and some are new by their start dates.
+      if ( '@example.org' !== substr( strtolower( (string) $account->user_email ), -12 ) ) { continue; }
+      $others_qualify = $others_qualify || WPCPM_Student_Checklist::applies( $account );
+    }
+    if ( $others_qualify || empty( $quiet_rows ) || WPCPM_Mentor_Availability::is_published( $mentor->ID ) || ! WPCPM_Mentor_Availability::slots( $open->ID ) || ! WPCPM_Student_Checklist::applies( get_userdata( $uid ) ) ) {
+      throw new RuntimeException( 'The Example Report Card fixture states are incomplete.' );
+    }
+    $term = WPCPM_Updates::term();
+    if ( ! $term ) { throw new RuntimeException( 'The Example update category is missing.' ); }
+    $existing = get_page_by_path( 'example-report-card-update', OBJECT, 'post' );
+    $post = array( 'post_type' => 'post', 'post_status' => 'publish', 'post_name' => 'example-report-card-update', 'post_title' => 'Example Report Card update', 'post_content' => 'Example update: check the program calendar for the next group session.', 'post_category' => array( (int) $term->term_id ) );
+    if ( $existing ) { $post['ID'] = (int) $existing->ID; }
+    $post_id = wp_insert_post( wp_slash( $post ), true );
+    if ( is_wp_error( $post_id ) ) { throw new RuntimeException( 'The Example Report Card update could not be made.' ); }
+    update_post_meta( $post_id, WPCPM_Content_Access::META_KEY, WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS );
+    echo 'Example Report Card fixture ready.';
+  `);
+  if (out !== 'Example Report Card fixture ready.') throw new Error(out || 'The Example Report Card fixture was not made.');
 }
 
 /** The record of the school whose contact's account was removed (REMOVED_CONTACT), while that account is a former member of it; or ''. */

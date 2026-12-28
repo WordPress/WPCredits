@@ -341,15 +341,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	const EVENT_SPAM     = 'marked as spam';
 	const EVENT_REOPENED = 'reopened';
 
-	/** The two that send the acknowledgement after the form did, or in its place (1.123.26). */
-	const EVENT_LINK_SENT             = 'confirmation link sent again';
-	const EVENT_REOPENED_ACKNOWLEDGED = 'reopened, acknowledgement sent';
-
-	/**
-	 * The form's signals that mean the acknowledgement never went: the two that file a submission
-	 * as spam, which is told nothing, and the day's limit on acknowledgements.
+	/*
+	 * The two that send the acknowledgement after the form did, or in its place (1.123.26), are
+	 * `WPCPM_Institution_Acknowledgement::EVENT_LINK_SENT` and `EVENT_REOPENED_ACKNOWLEDGED`, kept with
+	 * the one answer that reads them.
 	 */
-	const SIGNALS_UNACKNOWLEDGED = array( 'honeypot', 'dwell', 'mail-ceiling' );
 
 	/** The form's own word for "this one looks like another one", on `META_SIGNALS`. */
 	const SIGNAL_DUPLICATE = 'duplicate';
@@ -1746,7 +1742,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		update_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_STATE, WPCPM_Institution_Application::STATE_NEW );
-		self::record_event( (int) $post->ID, $send ? self::EVENT_REOPENED_ACKNOWLEDGED : self::EVENT_REOPENED, '' );
+		self::record_event( (int) $post->ID, $send ? WPCPM_Institution_Acknowledgement::EVENT_REOPENED_ACKNOWLEDGED : self::EVENT_REOPENED, '' );
 
 		$this->redirect_back( $send ? 'app-reopened-sent' : 'app-reopened' );
 	}
@@ -1797,7 +1793,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$this->redirect_back( 'ceiling' === $sent ? 'app-resend-ceiling' : 'app-ack-not-sent' );
 		}
 
-		self::record_event( (int) $post->ID, self::EVENT_LINK_SENT, '' );
+		self::record_event( (int) $post->ID, WPCPM_Institution_Acknowledgement::EVENT_LINK_SENT, '' );
 
 		$this->redirect_back( 'app-link-sent' );
 	}
@@ -2355,27 +2351,14 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	/**
 	 * Whether the applicant was sent the acknowledgement, with the link that confirms the address.
 	 *
-	 * Every application but one the form's checks filed as spam or one that came past the day's
-	 * limit on acknowledgements (`SIGNALS_UNACKNOWLEDGED`), until one of the queue's two sends
-	 * made up for it, which its history records. The form does not record a hand-off its mail
-	 * server refused, so such an application reads as acknowledged here; its applicant is the
-	 * one Send the confirmation link again is for.
+	 * The one answer (`WPCPM_Institution_Acknowledgement::given()`), which a second press of the form
+	 * reads too, so the queue and the form never disagree about it.
 	 *
 	 * @param WP_Post $post The application.
 	 * @return bool
 	 */
 	private static function acknowledged( WP_Post $post ) {
-		if ( array() === array_intersect( self::SIGNALS_UNACKNOWLEDGED, self::signals( $post ) ) ) {
-			return true;
-		}
-
-		foreach ( (array) get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_EVENT, false ) as $row ) {
-			if ( is_array( $row ) && isset( $row['event'] ) && in_array( (string) $row['event'], array( self::EVENT_LINK_SENT, self::EVENT_REOPENED_ACKNOWLEDGED ), true ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		return WPCPM_Institution_Acknowledgement::given( $post );
 	}
 
 	/**
@@ -3703,7 +3686,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		}
 
 		if ( WPCPM_Institution_Application::STATE_HELD === (string) $row['state'] ) {
-			$signals = isset( $row['signals'] ) ? (array) $row['signals'] : array();
+			// `mail-failed` and `mail-ceiling` say what became of the acknowledgement, written after the
+			// form chose the state: neither held the row, so neither is counted as a check that did. The
+			// opened application still lists them.
+			$signals = isset( $row['signals'] ) ? array_values( array_diff( (array) $row['signals'], array( 'mail-failed', 'mail-ceiling' ) ) ) : array();
 
 			printf(
 				'<p><span class="wpcpm-inst-mark wpcpm-inst-mark--held" title="%1$s">%2$s</span> %3$s</p>',
@@ -4040,6 +4026,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			$labels['mail-ceiling'] = __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached.', 'wpcredits-program-manager' );
 		}
 
+		if ( in_array( 'mail-failed', $signals, true ) && self::acknowledged( $post ) ) {
+			$labels['mail-failed'] = __( 'No acknowledgement was sent when it arrived: the email could not be handed off.', 'wpcredits-program-manager' );
+		}
+
 		printf(
 			'<h3>%s</h3>',
 			esc_html(
@@ -4058,8 +4048,10 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			echo '<p>' . esc_html__( 'Holding spares the Administrators a message and nothing more. The applicant was acknowledged exactly as any other was, and holds the link that confirms their address, so this application can be approved once that link is used. None of these checks refused anything: each one holds a row for a person to look at, which is what this is.', 'wpcredits-program-manager' ) . '</p>';
 
 			if ( in_array( 'mail-ceiling', $signals, true ) && ! self::acknowledged( $post ) ) {
-				// The one exception, and the only case where nobody wrote to them, until the link is sent again.
+				// The two exceptions, and the only cases where nobody wrote to them, until the link is sent again.
 				echo '<p>' . esc_html__( 'Except this one: the day\'s limit on acknowledgements had been reached when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
+			} elseif ( in_array( 'mail-failed', $signals, true ) && ! self::acknowledged( $post ) ) {
+				echo '<p>' . esc_html__( 'Except this one: the acknowledgement could not be handed off when it arrived, so no message was sent and the address is unconfirmed. Send the confirmation link again before approving.', 'wpcredits-program-manager' ) . '</p>';
 			}
 		}
 
@@ -4125,6 +4117,7 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 			'no-mx'                => __( 'Nothing at the domain of the address they gave looks able to receive mail, so a reply may reach nobody.', 'wpcredits-program-manager' ),
 			'name-is-contact'      => __( 'The institution and the person to contact were given the same name, which is what a script with one string to offer does.', 'wpcredits-program-manager' ),
 			'mail-ceiling'         => __( 'No acknowledgement was sent when it arrived: the day\'s limit for this form or for this address was reached. Send the confirmation link again.', 'wpcredits-program-manager' ),
+			'mail-failed'          => __( 'No acknowledgement was sent when it arrived: the email could not be handed off. Send the confirmation link again.', 'wpcredits-program-manager' ),
 			'site-ceiling'         => sprintf(
 				/* translators: %s: how many applications a day the site accepts before it starts holding them. */
 				__( 'The site had already taken %s applications that day, so this one was kept and held instead of being refused. It says nothing about the application itself.', 'wpcredits-program-manager' ),
@@ -4169,8 +4162,11 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 	 * confirmation like any other and be approved on it.
 	 *
 	 * A row whose acknowledgement was not sent, past the day's limit for its form or for its address
-	 * (`mail-ceiling`), and not sent since by an Administrator's press, gets a line that claims no
-	 * acknowledgement: the applicant has no link yet.
+	 * (`mail-ceiling`) or refused by the mail server (`mail-failed`), and not sent since by an
+	 * Administrator's press, gets a line that claims no acknowledgement: the applicant has no link yet.
+	 * Once an Administrator's press has sent it (`acknowledged()`), the row gets the line an unheld
+	 * row gets, held or not: the acknowledgement carried the link, as the queue's history says. The
+	 * held sentence is left to a held row with neither signal.
 	 *
 	 * @param WP_Post $post  The application.
 	 * @param string  $state Its state.
@@ -4180,11 +4176,13 @@ class WPCPM_Institutions extends WPCPM_Sync_Module {
 		$verified = get_post_meta( (int) $post->ID, WPCPM_Institution_Application::META_VERIFIED, true );
 
 		if ( '' === trim( (string) $verified ) ) {
-			if ( in_array( 'mail-ceiling', self::signals( $post ), true ) && ! self::acknowledged( $post ) ) {
+			$unsent = array() !== array_intersect( array( 'mail-failed', 'mail-ceiling' ), self::signals( $post ) );
+
+			if ( $unsent && ! self::acknowledged( $post ) ) {
 				return __( 'No acknowledgement was sent, so the applicant has no link to confirm the address yet.', 'wpcredits-program-manager' );
 			}
 
-			return WPCPM_Institution_Application::STATE_HELD === (string) $state
+			return WPCPM_Institution_Application::STATE_HELD === (string) $state && ! $unsent
 				? __( 'The address has not been confirmed, and nothing on this row says the applicant was ever asked to: read the checks above before you read the silence. Approving mails a password-set link and is refused until the address is confirmed, and only the applicant can confirm it. Ask them something on the Administrator Dashboard if you need to, or decide the row on what is on it.', 'wpcredits-program-manager' )
 				: __( 'The address has not been confirmed yet. The acknowledgement carried the link that confirms it, and approving mails a password-set link, so approval is refused until the applicant follows that link.', 'wpcredits-program-manager' );
 		}

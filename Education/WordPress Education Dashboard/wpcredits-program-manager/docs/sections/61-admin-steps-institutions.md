@@ -25,7 +25,7 @@ You get the email "New institution application from {school}" or "{school} is as
 
 Once you approve, you cannot remove the school's record.
 
-**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. An approval that stopped halfway? Press **Approve** again.
+**If it goes wrong:** **Send the confirmation link again** means the contact has not confirmed the email address. Press it, and approve once they have. Do the same when the page says **No acknowledgement was sent when it arrived**. An approval that stopped halfway? Press **Approve** again.
 
 ### Find an application that is not on the card
 

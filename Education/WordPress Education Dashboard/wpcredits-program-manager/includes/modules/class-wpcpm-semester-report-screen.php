@@ -1803,7 +1803,7 @@ final class WPCPM_Semester_Report_Screen {
 	 * **Consent is re-read here, on every single render.** The snapshot says who agreed on
 	 * the day it was generated; `consent_check()` says who agrees now. A student who changes
 	 * their answer to No disappears from this drawing and from the next print without
-	 * anybody regenerating anything, which is the promise `13-student-feedback.md` makes on
+	 * anybody regenerating anything, which is the promise the Student guide makes on
 	 * the site's behalf. The snapshot is still what supplies the numbers, the teams and the
 	 * events, because those are facts about a term rather than statements about a person.
 	 *

@@ -87,7 +87,7 @@ The student's access returns at once. No **Reopen** button means the student has
 **Students waiting to graduate** on **Overview** lists them.
 
 1. Press the student's name and read the Student Report Card.
-2. Approve the student's quiz on Learn.
+2. Approve the student's quiz in [Sensei grading on Learn](https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading).
 3. Back on the card, press **Graduate** on the student's row.
 4. Choose the **Graduation date** and press **Graduate the student**.
 

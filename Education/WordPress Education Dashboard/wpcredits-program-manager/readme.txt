@@ -4,7 +4,7 @@ Tags: airtable, members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.124
+Stable tag: 1.123.125
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -295,6 +295,29 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.125 =
+
+Mentors and students: the Mentor Report Card and the Student Report Card in the dashboards' frame.
+
+* Both cards have a menu down the side and a page for each item. Mentors have Overview, My students, Calls, Availability, Events and Tools. Students have Overview, My programs, Report form, My mentor, AI Mentor, Events and Tools. Events and AI Mentor show only while there is something to show, and Tools while the program has it switched on. A link you already have, from an email or a guide, still lands on the right page. Every page uses the buttons, lists and sections of the other dashboards, so they look and work alike.
+* The Overview opens on what waits for you, then what is good to know. A red number beside a menu item says how much waits on that page.
+* Availability is a page of its own, apart from Calls and the group sessions.
+* You choose your language in the account menu, and the arrows that moved the parts of the Student Report Card are gone, because each part now has its own page.
+* An Administrator who has not chosen a mentor or a student sees Choose a mentor or Choose a student first.
+* The Mentor guide, the Student guide and Program updates open in the same frame. Both guides are rewritten as short tasks with numbered steps, about 1,000 and 1,500 words.
+* Group session forms: a hint under a field is a solid gray in place of a faded one, so it reads the same as on the public forms.
+* Connected AI apps: WordPress's own list of the site's users is offered to no app.
+* Every dashboard and Report Card: when your account has nothing to show there, the page keeps the site's name, Homepage and Log out at the top.
+* Institution Dashboard, Students: a closed row also shows the student's team and hours, so you can compare students without opening each one.
+* Become a mentor: the page the plugin makes links to the call for mentors at its current address in the handbook.
+* Applications from sponsors and institutions: when the acknowledgement cannot be sent, the page now says so and asks the applicant to keep the reference, and the queue says why.
+* Administrator guide: the task Graduate a student links Sensei grading on Learn, where the quiz is approved (WordPress/WPCredits#331).
+* Activating the plugin no longer leaves a translation notice in the debug log.
+* Program updates: the column of updates still shows when WordPress cannot build the link to all of them.
+* WordPress Credits in numbers: every student is counted once, also with a second track, and only from the day they start. The number of students who joined, the chart and the fields of study now count the same people.
+* WordPress Credits in numbers: the map shows every confirmed partner whose city is known, 11 cities more. A website counts once, and a profile page or a shared document no longer counts as one.
+* Public feed of the program's figures: December 2026 shows its number to date, the days before the site kept the record included. It said zero. It also says how many of today's enrolled students start later.
 
 = 1.123.124 =
 

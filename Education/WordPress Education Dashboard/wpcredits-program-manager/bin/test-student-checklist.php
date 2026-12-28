@@ -25,6 +25,8 @@ if ( 'cli' !== PHP_SAPI ) {
 
 define( 'ABSPATH', dirname( __DIR__ ) . '/' );
 define( 'WPCPM_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
+define( 'WPCPM_PLUGIN_URL', 'https://example.test/wp-content/plugins/wpcredits-program-manager/' );
+define( 'WPCPM_VERSION', 'test' );
 define( 'DAY_IN_SECONDS', 86400 );
 
 $GLOBALS['umeta']    = array();
@@ -65,6 +67,9 @@ function esc_attr__( $s ) { return htmlspecialchars( $s, ENT_QUOTES | ENT_SUBSTI
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_attr( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401 ); }
 function esc_url( $s ) { return (string) $s; }
+function is_admin() { return false; }
+function sanitize_key( $s ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $s ) ); }
+function number_format_i18n( $n ) { return number_format( (float) $n ); }
 
 class WPCPM_Settings {
 	const OPT_NAME = 'wpcpm_settings';
@@ -97,6 +102,8 @@ class WPCPM_Program {
 	public static function course_url( $status ) { return 'WordPress Credits Program 150h' === $status ? 'https://learn.example/course' : ''; }
 }
 
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-icons.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-ui.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-activity.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-student-checklist.php';
 
@@ -242,6 +249,87 @@ ck( 'the first save on writes the time', $first > 0, true );
 $GLOBALS['opts'][ WPCPM_Student_Checklist::OPT_ON_SINCE ] = 5;
 WPCPM_Student_Checklist::follow_switch( array( 'student_checklist_enabled' => false ), array( 'student_checklist_enabled' => true ) );
 ck( 'and a later save on keeps it', $GLOBALS['opts'][ WPCPM_Student_Checklist::OPT_ON_SINCE ], 5 );
+
+echo "\n=== The shared parts branch and old-branch pin ===\n";
+$GLOBALS['opts'][ WPCPM_Student_Checklist::OPT_ON_SINCE ]   = $on_since;
+$GLOBALS['settings']['student_checklist_enabled']           = true;
+$GLOBALS['program']                                         = array( 'profile' => 'https://example.test/Example-profile/', 'team' => 'Training', 'program' => 'WordPress Credits Program 150h' );
+$GLOBALS['signed']                                          = array( 20 );
+$GLOBALS['umeta'][20][ WPCPM_Student_Activity::META_EDITED ] = 1800000200;
+$GLOBALS['calls'][20]                                       = array( 501 );
+$GLOBALS['matcher_url']                                     = '';
+$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array();
+
+$pin_unfinished_self    = 'b32f2a34b658b4173735a6eed9f2c7c5';
+$pin_unfinished_other   = '9407a27a860d796591c6957bb0c496a6';
+$pin_unfinished_manager = 'b32f2a34b658b4173735a6eed9f2c7c5';
+$pin_all_done_self      = '4fc80d260562f389bca9d1396bd8ae36';
+
+// With report-cards off in LIVE, every surface draws the old branch byte for byte.
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+WPCPM_UI::enter( 'report-cards' );
+try {
+	ck( 'report-cards off: unfinished card for student prints byte for byte as on the base', md5( WPCPM_Student_Checklist::render( $student, $viewer_self ) ), $pin_unfinished_self );
+	ck( 'report-cards off: unfinished card for another reader prints byte for byte as on the base', md5( WPCPM_Student_Checklist::render( $student, $other ) ), $pin_unfinished_other );
+	ck( 'report-cards off: unfinished card for a manager prints byte for byte as on the base', md5( WPCPM_Student_Checklist::render( $student, $manager ) ), $pin_unfinished_manager );
+	$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array( 'slack', 'channel', 'learn' );
+	ck( 'report-cards off: all-done card prints byte for byte as on the base', md5( WPCPM_Student_Checklist::render( $student, $viewer_self ) ), $pin_all_done_self );
+} finally {
+	WPCPM_UI::leave();
+}
+
+$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array();
+
+// With report-cards live, other surfaces and no surface still take the old branch.
+WPCPM_UI::set_live( array( 'institution', 'administrator', 'report-cards' ) );
+try {
+	ck( 'no surface named: old branch byte for byte', md5( WPCPM_Student_Checklist::render( $student, $viewer_self ) ), $pin_unfinished_self );
+	foreach ( array( 'institution', 'administrator' ) as $other_surface ) {
+		WPCPM_UI::enter( $other_surface );
+		try {
+			ck( $other_surface . ' surface: old branch byte for byte', md5( WPCPM_Student_Checklist::render( $student, $viewer_self ) ), $pin_unfinished_self );
+		} finally {
+			WPCPM_UI::leave();
+		}
+	}
+
+	WPCPM_UI::enter( 'report-cards' );
+	try {
+		$parts_open  = WPCPM_Student_Checklist::render( $student, $viewer_self );
+		$parts_other = WPCPM_Student_Checklist::render( $student, $other );
+		$parts_mgr   = WPCPM_Student_Checklist::render( $student, $manager );
+		$parts_none  = WPCPM_Student_Checklist::render( $old_account, $old_account );
+
+		ck( 'parts branch: block section with the checklist anchor and no legacy card classes', array( 0 === strpos( $parts_open, '<section class="wpcpm-ui-block" id="wpcpm-checklist">' ), false === strpos( $parts_open, 'wpcpm-student__section' ), false === strpos( $parts_open, 'wpcpm-checklist__list' ), false === strpos( $parts_open, 'wpcpm-button' ) ), array( true, true, true, true ) );
+		ck( 'parts branch: heading and summary sentence use the shared parts', array( false !== strpos( $parts_open, '<h2 class="wpcpm-ui-h">Your first weeks</h2>' ), false !== strpos( $parts_open, '<p class="wpcpm-ui-intro">5 of 8 done. The site ticks what it can see; you tick the rest.</p>' ) ), array( true, true ) );
+		ck( 'parts branch: eight rows in the under-facts list with green Done and neutral To do tags', array( false !== strpos( $parts_open, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), substr_count( $parts_open, '<li class="wpcpm-ui-list__row">' ), substr_count( $parts_open, '<span class="wpcpm-status wpcpm-status--green">Done</span>' ), substr_count( $parts_open, '<span class="wpcpm-status">To do</span>' ) ), array( true, 8, 5, 3 ) );
+		ck( 'parts branch: item links are kept on the row names', array( false !== strpos( $parts_open, '<span class="wpcpm-ui-list__name"><a href="https://make.wordpress.org/chat/">You joined the Making WordPress Slack</a></span>' ), false !== strpos( $parts_open, '<span class="wpcpm-ui-list__name"><a href="' . WPCPM_Program::course_url( $GLOBALS['program']['program'] ) . '">You enrolled in the Learn course</a></span>' ) ), array( true, true ) );
+		ck( 'parts branch: three tick forms with quiet buttons, screen-reader context, nonce without id and busy guard', array( substr_count( $parts_open, 'name="action" value="wpcpm_checklist_tick"' ), substr_count( $parts_open, 'name="_wpnonce" value="nonce-wpcpm_checklist_tick_20">' ), substr_count( $parts_open, 'id="_wpnonce"' ), substr_count( $parts_open, 'data-wpcpm-once data-wpcpm-busy="Saving"' ), substr_count( $parts_open, 'class="wpcpm-btn wpcpm-btn--quiet">Mark as done<span class="screen-reader-text">' ) ), array( 3, 3, 0, 3, 3 ) );
+		ck( 'parts branch: unfinished card renders its list directly with no fold', array( false !== strpos( $parts_open, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), false === strpos( $parts_open, '<details' ) ), array( true, true ) );
+		ck( 'parts branch: another reader gets the parts list with no tick forms, a manager gets three quiet buttons, and an ineligible student gets empty string', array( false !== strpos( $parts_other, '<ul class="wpcpm-ui-list wpcpm-ui-list--under">' ), substr_count( $parts_other, '<form' ), substr_count( $parts_mgr, 'class="wpcpm-btn wpcpm-btn--quiet">' ), $parts_none ), array( true, 0, 3, '' ) );
+
+		$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array( 'slack', 'channel', 'learn' );
+		$parts_done = WPCPM_Student_Checklist::render( $student, $viewer_self );
+		ck( 'parts branch: all done folds into a closed inner fold with the eight Done rows and no forms', array( false !== strpos( $parts_done, '<p class="wpcpm-ui-intro">All done. You have everything on the list.</p>' ), false !== strpos( $parts_done, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">' ), false === strpos( $parts_done, '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>' ), false !== strpos( $parts_done, '<span class="wpcpm-ui-fold__title">Show the list</span>' ), substr_count( $parts_done, '<span class="wpcpm-status wpcpm-status--green">Done</span>' ), substr_count( $parts_done, '<form' ) ), array( true, true, true, true, 8, 0 ) );
+
+		if ( function_exists( 'wpcpm_layout_keep' ) ) {
+			$long_student = new WP_User( 20, gmdate( 'Y-m-d H:i:s', $on_since + 10 ) );
+			$long_student->display_name = 'Examplestudentwithaveryveryverylongnamex';
+			$GLOBALS['matcher_url'] = 'https://example.test/find-your-team/';
+			$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array();
+			wpcpm_layout_keep( 'Student checklist: unfinished, with tick buttons', WPCPM_Student_Checklist::render( $long_student, $long_student ), 'student' );
+			$GLOBALS['umeta'][20][ WPCPM_Student_Checklist::META_TICKS ] = array( 'slack', 'channel', 'learn' );
+			$layout_done = WPCPM_Student_Checklist::render( $long_student, $long_student );
+			wpcpm_layout_keep( 'Student checklist: all done, folded', $layout_done, 'student' );
+			wpcpm_layout_keep( 'Student checklist: all done, open', str_replace( '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">', '<details class="wpcpm-ui-fold wpcpm-ui-fold--inner" open>', $layout_done ), 'student' );
+			$GLOBALS['matcher_url'] = '';
+		}
+	} finally {
+		WPCPM_UI::leave();
+	}
+} finally {
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+}
 
 echo "\n" . ( $fail ? "FAILED ({$fail})\n" : "ALL PASS\n" );
 exit( $fail ? 1 : 0 );

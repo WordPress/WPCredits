@@ -101,8 +101,33 @@ $sites            = 0;
 $teams            = array();
 $impact           = array();
 $school_quarters  = array();
+$ones_in_program  = array();
+$ones_joined      = array();
+$ones_graduated   = array();
+$ones_field       = array();
+$ones_first       = array();
+$addresses        = array();
+$today            = gmdate( 'Y-m-d' );
 $outcome_reports  = array();
 $outcome_feedback = array();
+
+// Students are people: the account, or the address of one who has none. An address an account also uses is that account.
+$account_of = array();
+foreach ( $records as $record ) {
+	if ( (int) $record['user_id'] > 0 && '' !== trim( (string) $record['email'] ) ) {
+		$account_of[ strtolower( trim( $record['email'] ) ) ] = (int) $record['user_id'];
+	}
+}
+$one_of = static function ( array $record ) use ( $account_of ) {
+	$email = strtolower( trim( (string) $record['email'] ) );
+	if ( (int) $record['user_id'] > 0 ) {
+		return 'a' . (int) $record['user_id'];
+	}
+	if ( '' === $email ) {
+		return 'k' . $record['post_id'];
+	}
+	return isset( $account_of[ $email ] ) ? 'a' . $account_of[ $email ] : 'e' . $email;
+};
 
 foreach ( $records as $record ) {
 	$state = is_string( $record['state'] ) ? trim( $record['state'] ) : '';
@@ -140,11 +165,18 @@ foreach ( $records as $record ) {
 	$answers     = is_array( $record['answers'] ) ? $record['answers'] : array();
 	$start_month = $month_of( $record['start'] );
 
-	if ( $is_running ) {
-		++$in_program;
-	}
-	if ( $is_graduate ) {
-		++$graduates;
+	// A student has joined once the start date has come; with none, the state says it, and a graduate has joined.
+	$one   = $one_of( $record );
+	$begun = '' === $start_month || substr( trim( $record['start'] ), 0, 10 ) <= $today;
+	if ( $is_joined && ( $begun || $is_graduate ) ) {
+		$ones_joined[ $one ][] = '' === $start_month || ! $begun ? '9999-99' : $start_month;
+		if ( $is_running ) {
+			$ones_in_program[ $one ] = true;
+		}
+		$told = isset( $record['registration']['Your field of study'] ) && is_scalar( $record['registration']['Your field of study'] ) ? trim( (string) $record['registration']['Your field of study'] ) : '';
+		if ( '' !== $told ) {
+			$ones_field[ $one ][ ( '' === $start_month ? '0' : $record['start'] ) . sprintf( ' %09d', 999999999 - (int) $record['post_id'] ) ] = $told;
+		}
 	}
 	if ( 'dropped_out' === $state ) {
 		++$dropouts;
@@ -156,8 +188,6 @@ foreach ( $records as $record ) {
 			++$joined_undated;
 		} elseif ( $start_month > $this_month ) {
 			++$joined_to_come;
-		} else {
-			$joined_by_month[ $start_month ] = ( isset( $joined_by_month[ $start_month ] ) ? $joined_by_month[ $start_month ] : 0 ) + 1;
 		}
 	}
 
@@ -167,25 +197,16 @@ foreach ( $records as $record ) {
 		if ( '' === $grad_month ) {
 			$grad_month = $month_of( $record['end'] );
 		}
+		$ones_graduated[ $one ][] = '' === $grad_month || $grad_month > $this_month ? '9999-99' : $grad_month;
 		if ( '' === $grad_month ) {
 			++$grad_undated;
 		} elseif ( $grad_month > $this_month ) {
 			++$grad_to_come;
-		} else {
-			$grad_by_month[ $grad_month ] = ( isset( $grad_by_month[ $grad_month ] ) ? $grad_by_month[ $grad_month ] : 0 ) + 1;
 		}
 	}
 
-	// Field of study and teams: students in the program and graduates.
-	if ( $is_running || $is_graduate ) {
-		$registration = is_array( $record['registration'] ) ? $record['registration'] : array();
-		$field        = isset( $registration['Your field of study'] ) && is_scalar( $registration['Your field of study'] ) ? trim( (string) $registration['Your field of study'] ) : '';
-		$field        = '' === $field ? 'Unspecified' : $field;
-		if ( ! isset( $field_of_study[ $field ] ) ) {
-			$field_of_study[ $field ] = array( 'in_program' => 0, 'graduated' => 0 );
-		}
-		++$field_of_study[ $field ][ $is_graduate ? 'graduated' : 'in_program' ];
-
+	// Teams: students in the program and graduates.
+	if ( ( $is_running && $begun ) || $is_graduate ) {
 		// The record holds the teams as one comma-joined string.
 		$team_names = isset( $answers['Main Contribution Team'] ) ? $answers['Main Contribution Team'] : '';
 		$team_names = is_array( $team_names ) ? $team_names : explode( ',', (string) $team_names );
@@ -198,11 +219,16 @@ foreach ( $records as $record ) {
 	}
 
 	// What students produce: any state.
-	if ( $filled( isset( $answers['Post Reflection: Your First Contribution'] ) ? $answers['Post Reflection: Your First Contribution'] : '' ) ) {
-		++$first;
+	$reflection = isset( $answers['Post Reflection: Your First Contribution'] ) ? $answers['Post Reflection: Your First Contribution'] : '';
+	if ( $filled( $reflection ) && preg_match( '/\p{L}/u', is_array( $reflection ) ? implode( ' ', $reflection ) : $reflection ) ) {
+		$ones_first[ $one ] = true;
 	}
-	if ( $filled( isset( $answers['Personal Website URL'] ) ? $answers['Personal Website URL'] : '' ) ) {
-		++$sites;
+	$typed   = isset( $answers['Personal Website URL'] ) && is_scalar( $answers['Personal Website URL'] ) ? trim( preg_replace( '/\p{Cf}+/u', '', (string) $answers['Personal Website URL'] ) ) : '';
+	$typed   = preg_match( '~https?://[^\s\])]+~i', $typed, $m ) ? $m[0] : ( preg_match( '~\s|@~', $typed ) ? '' : 'http://' . $typed );
+	$address = wp_parse_url( strtolower( $typed ) );
+	$host    = isset( $address['host'] ) ? preg_replace( '/^www\./', '', $address['host'] ) : '';
+	if ( preg_match( '/\.\p{L}[\p{L}\p{N}-]+$/u', $host ) && ! preg_match( '/(^|\.)(profiles\.wordpress\.org|linkedin\.com|github\.com|facebook\.com|instagram\.com|x\.com|twitter\.com|docs\.google\.com|drive\.google\.com)$/', $host ) ) {
+		$addresses[ $host . rtrim( preg_replace( '~/wp-(admin|login).*~', '', isset( $address['path'] ) ? $address['path'] : '' ), '/' ) ] = true;
 	}
 
 	// Impact: every counted enrollment that answered Feedback form 3's question with a number.
@@ -211,12 +237,33 @@ foreach ( $records as $record ) {
 		$impact[] = (float) $rating;
 	}
 
-	// Repeat schools: the quarters in which a school's joined students started, up to this quarter.
-	if ( $is_joined && '' !== $record['institution'] && '' !== $start_month && $quarter_of( $start_month ) <= $this_quarter ) {
+	// Repeat schools: the quarters in which a school's joined students started.
+	if ( $is_joined && $begun && '' !== $record['institution'] && '' !== $start_month ) {
 		$school_quarters[ $school_name( $record['institution'] ) ][ $quarter_of( $start_month ) ] = true;
 	}
 }
 
+// Each student once, in the month of the first start and of the first graduation; 9999-99 is no month.
+$in_program      = count( $ones_in_program );
+$graduates       = count( $ones_graduated );
+$first           = count( $ones_first );
+$sites           = count( $addresses );
+$joined_by_month = array_count_values( array_map( 'min', $ones_joined ) );
+$grad_by_month   = array_count_values( array_map( 'min', $ones_graduated ) );
+unset( $joined_by_month['9999-99'], $grad_by_month['9999-99'] );
+foreach ( array_keys( $ones_joined ) as $one ) {
+	$field = 'Unspecified';
+	if ( isset( $ones_field[ $one ] ) ) {
+		krsort( $ones_field[ $one ], SORT_STRING );
+		$field = reset( $ones_field[ $one ] );
+	}
+	if ( ! isset( $field_of_study[ $field ] ) ) {
+		$field_of_study[ $field ] = array( 'students' => 0, 'in_program' => 0, 'graduated' => 0 );
+	}
+	++$field_of_study[ $field ]['students'];
+	$field_of_study[ $field ]['in_program'] += isset( $ones_in_program[ $one ] ) ? 1 : 0;
+	$field_of_study[ $field ]['graduated']  += isset( $ones_graduated[ $one ] ) ? 1 : 0;
+}
 ksort( $joined_by_month );
 ksort( $grad_by_month );
 $cumulative = array();
@@ -229,12 +276,10 @@ foreach ( $joined_by_month as $month => $count ) {
 // A field of study with fewer than five students joins Unspecified.
 $folded = 0;
 foreach ( $field_of_study as $field => $counts ) {
-	if ( 'Unspecified' !== $field && $counts['in_program'] + $counts['graduated'] < $small_group ) {
-		if ( ! isset( $field_of_study['Unspecified'] ) ) {
-			$field_of_study['Unspecified'] = array( 'in_program' => 0, 'graduated' => 0 );
+	if ( 'Unspecified' !== $field && $counts['students'] < $small_group ) {
+		foreach ( $counts as $part => $count ) {
+			$field_of_study['Unspecified'][ $part ] = ( isset( $field_of_study['Unspecified'][ $part ] ) ? $field_of_study['Unspecified'][ $part ] : 0 ) + $count;
 		}
-		$field_of_study['Unspecified']['in_program'] += $counts['in_program'];
-		$field_of_study['Unspecified']['graduated']  += $counts['graduated'];
 		unset( $field_of_study[ $field ] );
 		++$folded;
 	}
@@ -242,7 +287,7 @@ foreach ( $field_of_study as $field => $counts ) {
 uasort(
 	$field_of_study,
 	static function ( $a, $b ) {
-		return ( $b['in_program'] + $b['graduated'] ) <=> ( $a['in_program'] + $a['graduated'] );
+		return $b['students'] <=> $a['students'];
 	}
 );
 
@@ -280,7 +325,7 @@ echo wp_json_encode(
 		'counted'         => $counted,
 		'scale'           => array(
 			'in_program' => $in_program,
-			'joined'     => $sum,
+			'joined'     => count( $ones_joined ),
 			'countries'  => count( $countries ),
 		),
 		'growth'          => array(
@@ -297,7 +342,7 @@ echo wp_json_encode(
 			'confirmed_schools' => count( $confirmed ),
 		),
 		'field_of_study'  => array(
-			'students'      => $in_program + $graduates,
+			'students'      => array_sum( array_column( $field_of_study, 'students' ) ),
 			'groups'        => $field_of_study,
 			'groups_folded' => $folded,
 		),

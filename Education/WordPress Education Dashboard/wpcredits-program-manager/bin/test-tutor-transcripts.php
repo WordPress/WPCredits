@@ -447,6 +447,32 @@ ck( 'the list links an enrollment key to its transcript and prints a mentor key 
 	array( true, true, false ) );
 unset( $_GET['wpcpm_tutor_record'] );
 
+echo "\n=== An Administrator's own conversation ===\n";
+
+// An Administrator uses the AI Mentor as themselves: their rows are kept under their account with no student
+// record. They are nobody's transcript, so the list does not carry them and no record opens them.
+fresh_table();
+$GLOBALS['logins'] = array();
+$GLOBALS['uid']    = 11;
+WPCPM_Tutor_Store::add( 30, '', 'student', 'An Administrator asks where the program is' );
+WPCPM_Tutor_Store::add( 30, '', 'mentor_ai', 'An Administrator reads the answer' );
+ck( 'the menu item does not show for an Administrator\'s conversation alone', WPCPM_Tutor_Transcripts_View::shown(), false );
+$only_admin = draw();
+ck( 'the list with only an Administrator\'s conversation says there is none and breaks on nothing',
+	array( has( $only_admin, 'No AI Mentor conversations in the last 90 days.' ), has( $only_admin, 'An Administrator asks' ), has( $only_admin, '<table' ) ), array( true, false, false ) );
+WPCPM_Tutor_Store::add( 7, $A, 'student', 'A student asks' );
+WPCPM_Tutor_Store::add( 7, $A, 'mentor_ai', 'A student reads the answer' );
+$mixed = draw();
+ck( 'beside a student\'s, the list carries the student alone, with one message',
+	array( has( $mixed, 'wpcpm_tutor_record=' . $A ), has( $mixed, 'An Administrator' ), substr_count( $mixed, '<tr' ) ), array( true, false, 2 ) );
+$transcript = draw( $A );
+ck( 'a student\'s transcript holds the student\'s rows and none of the Administrator\'s',
+	array( has( $transcript, 'A student asks' ), has( $transcript, 'A student reads the answer' ), has( $transcript, 'An Administrator' ) ), array( true, true, false ) );
+$empty_record = draw( '' );
+ck( 'an empty record in the address draws the list, not the Administrator\'s rows, and writes no audit row',
+	array( has( $empty_record, 'Transcript of' ), has( $empty_record, 'An Administrator' ), has( $empty_record, 'wpcpm_tutor_record=' . $A ) ), array( false, false, true ) );
+unset( $_GET['wpcpm_tutor_record'] );
+
 echo "\n=== House rules ===\n";
 
 $src = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-tutor-transcripts-view.php' );

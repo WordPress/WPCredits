@@ -299,6 +299,8 @@ class WPCPM_Dashboards {
 	 *                              page shows besides whose page it is, such as a dashboard's view.
 	 *     @type string     $blank   The words of the empty first option the compact control lists while no entry
 	 *                              is chosen, or ''. Read by the compact control alone; today's switcher prints none.
+	 *     @type bool       $compact Draw the compact control whatever the surface: the Mentor and Student Report
+	 *                              Cards in the frame, as the Institution Dashboard does. False by default.
 	 * }
 	 */
 	public static function render_switcher( array $args ) {
@@ -313,6 +315,7 @@ class WPCPM_Dashboards {
 				'none'    => '',
 				'keep'    => array(),
 				'blank'   => '',
+				'compact' => false,
 			),
 			$args
 		);
@@ -326,7 +329,8 @@ class WPCPM_Dashboards {
 		// The Institution Dashboard on the shared parts: the compact control (Task 14). Every other surface, and the
 		// Institution Dashboard while its surface is off, draws today's switcher below; so does a caller that loaded no
 		// switch at all (a suite of the switcher alone).
-		if ( class_exists( 'WPCPM_UI' ) && WPCPM_UI::on() && 'institution' === WPCPM_UI::surface() ) {
+		// The two Report Cards ask for it themselves: their frame draws its new blocks with the parts already.
+		if ( class_exists( 'WPCPM_UI' ) && ( ! empty( $args['compact'] ) || ( WPCPM_UI::on() && 'institution' === WPCPM_UI::surface() ) ) ) {
 			self::render_viewing( $args, $options );
 			return;
 		}
@@ -376,6 +380,24 @@ class WPCPM_Dashboards {
 	}
 
 	/**
+	 * The compact control's sentence for screen readers: what a pick opens, by the field's name.
+	 *
+	 * @param string $name The query argument the list posts.
+	 * @return string
+	 */
+	private static function viewing_note( string $name ): string {
+		// The helper keeps the sentence, as it keeps today's note: the field's name says whose page a pick opens.
+		switch ( $name ) {
+			case 'wpcpm_mentor':
+				return __( 'Only Administrators see this control. Choosing a mentor opens their page.', 'wpcredits-program-manager' );
+			case 'wpcpm_student_view':
+				return __( 'Only Administrators see this control. Choosing a student opens their page.', 'wpcredits-program-manager' );
+			default:
+				return __( 'Only Administrators see this control. Choosing an institution opens its page.', 'wpcredits-program-manager' );
+		}
+	}
+
+	/**
 	 * Viewing as institution on the shared parts (Task 14, design 7): one small control, the label muted beside its
 	 * box (the parts' one exception, parts design 2.4), the one combobox and no Show of its own once the parts' script
 	 * runs. The form is marked `data-wpcpm-pick-submits`: switcher.js announces a pick, and the parts' script submits
@@ -410,7 +432,7 @@ class WPCPM_Dashboards {
 				)
 			)
 		);
-		printf( '<span class="screen-reader-text" id="%1$s">%2$s</span>', esc_attr( $note ), esc_html__( 'Only Administrators see this control. Choosing an institution opens its page.', 'wpcredits-program-manager' ) );
+		printf( '<span class="screen-reader-text" id="%1$s">%2$s</span>', esc_attr( $note ), esc_html( self::viewing_note( (string) $args['name'] ) ) );
 		echo WPCPM_UI::viewing_show(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WPCPM_UI::button() escapes.
 		echo '</form>';
 	}

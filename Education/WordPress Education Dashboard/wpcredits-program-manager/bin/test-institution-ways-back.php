@@ -160,8 +160,16 @@ preg_match( "/const FLASH\s*=\s*'([^']+)'/", (string) file_get_contents( WPCPM_P
 eval( 'class WPCPM_Institutions { const FLASH = ' . var_export( $institutions_flash[1], true ) . '; }' );
 
 // The other three pages an event list is drawn on.
-class WPCPM_Students_Dashboard { public static function page_url() { return 'https://example.test/student-report-card/'; } }
-class WPCPM_Mentors_Dashboard { public static function page_url() { return 'https://example.test/mentor-report-card/'; } }
+class WPCPM_Students_Dashboard {
+	const VIEW_EVENTS = 'events';
+	public static function page_url() { return 'https://example.test/student-report-card/'; }
+	public static function view_url( string $view ): string { return add_query_arg( 'wpcpm_view', $view, self::page_url() ); }
+}
+class WPCPM_Mentors_Dashboard {
+	const VIEW_EVENTS = 'events';
+	public static function page_url() { return 'https://example.test/mentor-report-card/'; }
+	public static function view_url( string $view ): string { return add_query_arg( 'wpcpm_view', $view, self::page_url() ); }
+}
 class WPCPM_Administrators_Dashboard { public static function page_url() { return 'https://example.test/administrator-dashboard/'; } }
 
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-institutions-dashboard.php';
@@ -579,8 +587,8 @@ $GLOBALS['uid']    = 4;
 $manage_members    = 'https://example.test/wp-admin/admin.php?page=wpcpm-institutions&tab=accounts&wpcpm_institution=' . $rec . '#wpcpm-people';
 ck( 'an invitation pressed on Manage members goes back there', exit_url( 'invite finish', 'admin', $rec, false, array( 'wpcpm_from' => WPCPM_Institution_People::RETURN_ADMIN ) ), $manage_members );
 ck( 'and a People press', exit_url( 'people finish', 'admin', $rec, false, array( 'wpcpm_from' => WPCPM_Institution_People::RETURN_ADMIN ) ), $manage_members );
-ck( 'the Student Report Card\'s event list', WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_STUDENT, 20 ), 'https://example.test/student-report-card/#wpcpm-sevents' );
-ck( 'the Mentor Report Card\'s', WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_MENTOR, 20 ), 'https://example.test/mentor-report-card/#wpcpm-sevents' );
+ck( 'the Student Report Card\'s event list', WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_STUDENT, 20 ), 'https://example.test/student-report-card/?wpcpm_view=events#wpcpm-sevents' );
+ck( 'the Mentor Report Card\'s', WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_MENTOR, 20 ), 'https://example.test/mentor-report-card/?wpcpm_view=events#wpcpm-sevents' );
 ck( 'the Administrator Dashboard\'s', WPCPM_Sponsor_Event_List::back_to( WPCPM_Sponsor_Event_List::BACK_ADMIN, 20 ), 'https://example.test/administrator-dashboard/#' . WPCPM_Sponsor_Event_List::ADMIN_ANCHOR );
 ck( 'the invitation accepted lands on the people card that says its welcome, through welcome()', false !== strpos( (string) method_body( 'WPCPM_Institution_Invite', 'complete_accept' ), 'self::welcome( $record );' ), true );
 

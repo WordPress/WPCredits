@@ -458,6 +458,12 @@ class WPCPM_Sponsor_Tools {
 }
 
 class WPCPM_Mentors_Dashboard {
+	const VIEW_EVENTS = 'events';
+
+	public static function view_url( string $view ): string {
+		return '' === self::page_url() ? '' : self::page_url() . '?wpcpm_view=' . $view;
+	}
+
 	public static function is_active_mentor( $user = null ) {
 		return listing_viewer_is( $user, 'mentor' );
 	}
@@ -474,8 +480,14 @@ class WPCPM_Institution_Roster {
 }
 
 class WPCPM_Students_Dashboard {
+	const VIEW_EVENTS = 'events';
+
 	public static function page_url() {
 		return $GLOBALS['pages']['student'];
+	}
+
+	public static function view_url( string $view ): string {
+		return '' === self::page_url() ? '' : self::page_url() . '?wpcpm_view=' . $view;
 	}
 }
 
@@ -968,8 +980,8 @@ ck(
 	array( $way_lines[31], $way_lines[32], $way_lines[33], $way_lines[34] ),
 	array(
 		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/administrator-dashboard/#wpcpm-sponsor-events">Join it on your Administrator Dashboard</a></p>' ),
-		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/student-report-card/#wpcpm-sevents">Join it on your Student Report Card</a></p>' ),
-		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/mentor-report-card/#wpcpm-sevents">Join it on your Mentor Report Card</a></p>' ),
+		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/student-report-card/?wpcpm_view=events#wpcpm-sevents">Join it on your Student Report Card</a></p>' ),
+		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/mentor-report-card/?wpcpm_view=events#wpcpm-sevents">Join it on your Mentor Report Card</a></p>' ),
 		array( '<p class="wpcpm-sponsors__join"><a href="https://example.test/?page_id=41&#038;lang=en&#038;wpcpm_view=events#wpcpm-sevents">Join it on your Institution Dashboard</a></p>' ),
 	)
 );
@@ -1004,7 +1016,7 @@ ck(
 
 $signed_at = strpos( $way_full[32], '<section class="wpcpm-sponsors__events">' );
 preg_match_all( '/href="([^"]*)"/', false !== $signed_at ? substr( $way_full[32], $signed_at ) : '', $signed_links );
-ck( 'and a signed-in viewer\'s section links to the host\'s website and to their own page alone', $signed_links[1], array( 'https://zeta.example/', 'https://example.test/student-report-card/#wpcpm-sevents' ) );
+ck( 'and a signed-in viewer\'s section links to the host\'s website and to their own page alone', $signed_links[1], array( 'https://zeta.example/', 'https://example.test/student-report-card/?wpcpm_view=events#wpcpm-sevents' ) );
 
 // A student whose Student Report Card is not published: no page of theirs lists the events, and
 // the login screen, to somebody signed in already, would read as a failed login.

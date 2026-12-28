@@ -141,6 +141,9 @@ function current_user_can( $cap ) {
 	$u = wp_get_current_user();
 	return $u->exists() && ! empty( $u->caps[ $cap ] );
 }
+function user_can( $user, $cap ) {
+	return $user instanceof WP_User && $user->exists() && ! empty( $user->caps[ $cap ] );
+}
 function admin_url( $p = '' ) { return 'https://example.org/wp-admin/' . ltrim( (string) $p, '/' ); }
 function home_url( $p = '' ) { return 'https://example.org/' . ltrim( (string) $p, '/' ); }
 function rest_url( $p = '' ) { return 'https://example.org/wp-json/' . ltrim( (string) $p, '/' ); }
@@ -997,7 +1000,7 @@ ck( 'student sees the fold with explanatory note, four headings, latest summary 
 	array( true, true, true, true, true, true, true, true, false, true, false, true, true, false, true, true, false ) );
 
 $panel_admin = WPCPM_Tutor::render_card( $GLOBALS['users'][1], $GLOBALS['users'][4], true );
-ck( 'Administrator viewing as student sees only the count line and transcript link, never the memory fold',
+ck( 'Administrator viewing as student gets the working panel as themselves and the count line with the transcript link, never the student\'s memory fold',
 	array(
 		has( $panel_admin, 'Read the transcript' ),
 		has( $panel_admin, 'What the AI Mentor remembers about you' ),
@@ -1006,7 +1009,7 @@ ck( 'Administrator viewing as student sees only the count line and transcript li
 		has( $panel_admin, 'Forget everything' ),
 		has( $panel_admin, 'wpcpm_tutor_memory_forget' ),
 	),
-	array( true, false, false, false, false, false ) );
+	array( true, false, false, true, false, false ) );
 
 // Capability and nonce checks on handle_forget().
 $GLOBALS['current']     = 0;
@@ -1415,6 +1418,28 @@ ck( 'turning off Remember earlier sessions mid-run writes nothing and stops furt
 	array( $done_mid_off, count( $GLOBALS['seen'] ), mem( 'has_memory', 1 ), mem( 'has_memory', 2 ) ),
 	array( 0, 1, false, false ) );
 $GLOBALS['opts']['settings']['tutor_memory'] = true;
+
+// An Administrator chats as themselves: no learner memory is written, read or drawn for them, and the turn
+// is stored with no student record, so the consolidation, which reads rows by account and record, has none to read.
+fresh_tables();
+$GLOBALS['opts']['settings']['tutor_accounts'] = 'student-one';
+mem( 'save_profile', 1, 'recSTUDENT0000001', array( 'mastered' => array( 'Student 1 topic' ) ) );
+$q_admin_before = count( $GLOBALS['wpdb']->queries );
+$admin_block    = mem( 'prompt_block', 4 );
+$admin_state    = array( mem( 'is_eligible_account', 4 ), mem( 'has_memory', 4 ), mem( 'can_forget', 4 ) );
+ck( 'an Administrator is not eligible for learner memory, holds none and has none in a prompt',
+	array( $admin_block, $admin_state, WPCPM_Tutor::system_instruction( 0 ) === WPCPM_Tutor::system_instruction() ),
+	array( '', array( false, false, false ), true ) );
+$GLOBALS['current'] = 4;
+$GLOBALS['script']  = array( says( 'Open Program in the side menu.' ) );
+$GLOBALS['seen']    = array();
+WPCPM_Tutor::turn( 4, 'Where is the program?' );
+$admin_prompt = (string) ( $GLOBALS['seen'][0]['system'] ?? '' );
+ck( 'an Administrator\'s turn sends no learner memory of any student and writes none',
+	array( has( $admin_prompt, 'Student 1 topic' ), has( $admin_prompt, 'What you know about this student from earlier sessions' ), mem( 'has_memory', 4 ), count( WPCPM_Tutor_Store::since( 4 ) ) ),
+	array( false, false, false, 2 ) );
+ck( 'and the student\'s memory is untouched by it', mem( 'get_profile', 1 )['mastered'], array( 'Student 1 topic' ) );
+$GLOBALS['current'] = 0;
 
 // Unlisted account: prompt_block reads nothing (0 queries), render_card draws nothing; setting off: transcript view reads/draws no memory.
 fresh_tables();

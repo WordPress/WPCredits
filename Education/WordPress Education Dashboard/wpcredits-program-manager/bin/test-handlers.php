@@ -2490,19 +2490,25 @@ check( 'on a student\'s page a manager sees no session in the booked column, and
 $GLOBALS['uid']  = 20;
 $GLOBALS['caps'] = false;
 ob_start();
-WPCPM_Call_Calendar::render_mentor( $GLOBALS['users'][20] );
+WPCPM_Call_Calendar::render_mentor_calls( $GLOBALS['users'][20] );
 $mentor_page = ob_get_clean();
-$diary       = (string) strstr( $mentor_page, 'wpcpm-calls__col--sessions', true );
+$diary       = (string) strstr( $mentor_page, 'wpcpm-calls__col--planner', true );
 
-check( 'the mentor\'s diary names a session a group session with its places, never "Unnamed student", and its Cancel asks about the session',
+check( 'the mentor\'s Calls view names a session a group session with its places, never "Unnamed student", and its Cancel asks about the session',
     array(
         substr_count( $diary, 'Unnamed student' ),
-        substr_count( $diary, '<p class="wpcpm-call__who">Group session</p>' ),
+        substr_count( $diary, '<p class="wpcpm-agenda__title">Group session</p>' ),
         substr_count( $diary, '1 of 6 places taken' ),
         substr_count( $diary, 'data-wpcpm-confirm="' . esc_attr( 'Cancel this session for everybody on it?' ) . '"' ),
         substr_count( $diary, 'Cancel this call? The slot goes back on the calendar.' ),
     ),
     array( 0, 1, 1, 1, 0 ) );
+check( 'the whole mentor calendar is gone, and with it the two sentences that named the editor beside the diary',
+    array(
+        method_exists( 'WPCPM_Call_Calendar', 'render_mentor' ),
+        substr_count( (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-call-calendar.php' ), 'beside this' ),
+    ),
+    array( false, 0 ) );
 
 // The reminder of a session says so, and the mentor's copy replies to nobody in particular rather
 // than to whoever joined first.
@@ -3206,7 +3212,7 @@ $_GET = array();
 /**
  * One of the two calendars, drawn for one person signed in.
  *
- * @param string  $which  `render_student` or `render_mentor`.
+ * @param string  $which  `render_student` or `render_mentor_calls`.
  * @param WP_User $person Whose page it is.
  * @param int     $uid    Who is signed in.
  * @return string
@@ -3218,15 +3224,15 @@ function list_calendar( $which, WP_User $person, $uid ) {
 	if ( 'render_student' === $which ) {
 		WPCPM_Call_Calendar::render_student( $person, 1 === (int) $uid );
 	} else {
-		WPCPM_Call_Calendar::render_mentor( $person );
+		WPCPM_Call_Calendar::render_mentor_calls( $person );
 	}
 	return (string) ob_get_clean();
 }
 
 $list_own_student     = list_calendar( 'render_student', $GLOBALS['users'][30], 30 );
 $list_managed_student = list_calendar( 'render_student', $GLOBALS['users'][30], 1 );
-$list_own_mentor      = list_calendar( 'render_mentor', $GLOBALS['users'][20], 20 );
-$list_managed_mentor  = list_calendar( 'render_mentor', $GLOBALS['users'][20], 1 );
+$list_own_mentor      = list_calendar( 'render_mentor_calls', $GLOBALS['users'][20], 20 );
+$list_managed_mentor  = list_calendar( 'render_mentor_calls', $GLOBALS['users'][20], 1 );
 
 check( 'the student on their own page gets the list once, inside the column pair after the picking column, closing the call section', array(
 	substr_count( $list_own_student, '<section class="wpcpm-sevents" id="wpcpm-sevents">' ),
@@ -3235,13 +3241,8 @@ check( 'the student on their own page gets the list once, inside the column pair
 	substr_count( $list_own_student, 'name="wpcpm_sevent_id" value="791"' ),
 ), array( 1, true, true, 1 ) );
 check( 'a program manager reading the student\'s page gets no list: a Join there would be their own', strpos( $list_managed_student, 'wpcpm-sevents' ), false );
-check( 'the mentor on their own page gets the list once, in the sessions column after the panel, before the availability', array(
-	substr_count( $list_own_mentor, '<section class="wpcpm-sevents" id="wpcpm-sevents">' ),
-	strpos( $list_own_mentor, 'wpcpm-calls__col--sessions' ) < strpos( $list_own_mentor, '<section class="wpcpm-sevents"' ),
-	strpos( $list_own_mentor, '<section class="wpcpm-sevents"' ) < strpos( $list_own_mentor, 'wpcpm-calls__col--availability' ),
-	substr_count( $list_own_mentor, 'name="wpcpm_sevent_back" value="mentor"' ),
-), array( 1, true, true, 1 ) );
-check( 'a program manager viewing the mentor\'s page gets no list either', strpos( $list_managed_mentor, 'wpcpm-sevents' ), false );
+check( 'the mentor\'s own Calls view draws no list: the list is the Events view\'s', strpos( $list_own_mentor, 'wpcpm-sevents' ), false );
+check( 'a program manager viewing the mentor\'s Calls view gets no list either', strpos( $list_managed_mentor, 'wpcpm-sevents' ), false );
 
 unset( $GLOBALS['posts'][790], $GLOBALS['posts'][791], $GLOBALS['pmeta'][790], $GLOBALS['pmeta'][791], $GLOBALS['query_by_type'] );
 WPCPM_Sponsors_Index::forget();

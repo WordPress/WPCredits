@@ -487,6 +487,25 @@ ck(
 	)
 );
 ck( 'and the one-record GET answers with those fields', false !== strpos( $rig_texts['bin/ui/wpcpm-ui-rig.php'], "\$fields = wpcpm_ui_rig_student_fields( \$table, \$record );" ) );
+$feedback_stubs = <<<'PHP'
+class WPCPM_Settings { public static function get() { return array( 'feedback_table' => 'tblFeedback' ); } }
+class WPCPM_Student_Feedback { const META_RECORD = 'wpcpm_feedback_record'; }
+function get_users( $a ) { $u = array( 'recRcFeedbackAAAAA' => 'beginner.example@example.org', 'recRealFeedback001' => 'real.example@example.org', 'recRcFeedbackBBBBB' => 'someone@elsewhere.test' ); return isset( $u[ $a['meta_value'] ] ) ? array( (object) array( 'ID' => 9, 'display_name' => 'Beginner Example', 'user_email' => $u[ $a['meta_value'] ] ) ) : array(); }
+PHP;
+list( $out, , $err ) = run_php( $stubs . "\n" . $feedback_stubs . "\ninclude " . var_export( "$ui/wpcpm-ui-rig.php", true ) . ";\necho json_encode( array( wpcpm_ui_rig_feedback_fields( 'tblFeedback', 'recRcFeedbackAAAAA' ), wpcpm_ui_rig_feedback_fields( 'tblFeedback', 'recRealFeedback001' ), wpcpm_ui_rig_feedback_fields( 'tblFeedback', 'recRcFeedbackBBBBB' ), wpcpm_ui_rig_feedback_fields( 'tblOther', 'recRcFeedbackAAAAA' ) ) );" );
+ck(
+	'the feedback stand-in answers f2 and f3 for an invented example.org student feedback record, and nothing for any other record, email or table',
+	array( json_decode( $out, true ), $err ),
+	array(
+		array(
+			array( 'F2 - Overall experience so far' => 4, 'F3 - Overall experience so far' => 5 ),
+			array(),
+			array(),
+			array(),
+		),
+		'',
+	)
+);
 
 // ------------------------------------------------------------------ the layout harness (institution dashboard frame, Task 1)
 echo "--- bin/ui/layout\n";

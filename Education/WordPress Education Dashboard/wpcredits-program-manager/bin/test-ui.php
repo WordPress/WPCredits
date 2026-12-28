@@ -4,10 +4,11 @@
  *
  * What each block pins, and why:
  *
- * - **The Administrator Dashboard and the Institution Dashboard are on, every other surface is off.** `LIVE` is
- *   `array( 'administrator', 'institution' )` in the source (release 1's Task 18, then the Institution Dashboard's
- *   Task 23): `on()` is true for those two surfaces alone, and false for every other surface and every wp-admin tab
- *   until a release adds its own, so every other page of the site renders as before.
+ * - **The Administrator Dashboard, the Institution Dashboard and the Report Cards are on, every other surface is off.**
+ *   `LIVE` is `array( 'administrator', 'institution', 'report-cards' )` in the source (release 1's Task 18, then the
+ *   Institution Dashboard's Task 23, then the Report Cards): `on()` is true for those three surfaces alone, and false
+ *   for every other surface and every wp-admin tab until a release adds its own, so every other page of the site
+ *   renders as before.
  * - **The surface is a stack.** `enter()` names the surface that is drawing, `leave()` returns to the one
  *   named before; none named is ''.
  * - **`set_live()` is the suites' own** and `null` puts the constant back; `root_class()` is the one
@@ -88,19 +89,21 @@ if ( ! class_exists( 'WPCPM_UI' ) ) {
 	exit( 1 );
 }
 
-// The constant, from the source: the Administrator Dashboard (Task 18, release 1) and the Institution Dashboard (Task 23).
+// The constant, from the source: the Administrator Dashboard (Task 18, release 1), the Institution Dashboard (Task 23) and
+// the two Report Cards.
 $source = (string) file_get_contents( __DIR__ . '/../includes/class-wpcpm-ui.php' );
-ck( 'LIVE is the Administrator Dashboard and the Institution Dashboard in the source', 1 === preg_match( "/^\tconst LIVE = array\( 'administrator', 'institution' \);$/m", $source ), true );
-ck( 'LIVE is the Administrator Dashboard and the Institution Dashboard', WPCPM_UI::LIVE, array( 'administrator', 'institution' ) );
+ck( 'LIVE is the Administrator Dashboard, the Institution Dashboard and the Report Cards in the source', 1 === preg_match( "/^\tconst LIVE = array\( 'administrator', 'institution', 'report-cards' \);$/m", $source ), true );
+ck( 'LIVE is the Administrator Dashboard, the Institution Dashboard and the Report Cards', WPCPM_UI::LIVE, array( 'administrator', 'institution', 'report-cards' ) );
 ck( 'the surfaces', WPCPM_UI::SURFACES, array( 'administrator', 'sponsor', 'institution', 'report-cards' ) );
 ck( 'the style handle', WPCPM_UI::STYLE, 'wpcpm-parts' );
 ck( 'the script handle', WPCPM_UI::SCRIPT, 'wpcpm-parts' );
 
-// Under the real constant: the two dashboards are on, every other surface and tab off, and none named is ''.
+// Under the real constant: the two dashboards and the Report Cards are on, every other surface and tab off, and none
+// named is ''.
 ck( 'no surface named', WPCPM_UI::surface(), '' );
 ck( 'off with none named', WPCPM_UI::on(), false );
 foreach ( array_merge( WPCPM_UI::SURFACES, array( 'wpcpm-institutions/pipeline', 'wpcpm-sponsors/queue', 'administrator/x', 'Administrator' ) ) as $name ) {
-	$is_on = in_array( $name, array( 'administrator', 'institution' ), true );
+	$is_on = in_array( $name, array( 'administrator', 'institution', 'report-cards' ), true );
 	WPCPM_UI::enter( $name );
 	ck( "$name is named", WPCPM_UI::surface(), $name );
 	ck( $is_on ? "$name is on" : "$name is off", WPCPM_UI::on(), $is_on );
@@ -121,7 +124,7 @@ WPCPM_UI::leave();
 ck( 'leave on an empty stack stays at none', WPCPM_UI::surface(), '' );
 
 // The suites' own live list.
-ck( 'live is the constant', WPCPM_UI::live(), array( 'administrator', 'institution' ) );
+ck( 'live is the constant', WPCPM_UI::live(), array( 'administrator', 'institution', 'report-cards' ) );
 WPCPM_UI::set_live( array() );
 WPCPM_UI::enter( 'administrator' );
 ck( 'an empty list puts the Administrator Dashboard off, as a suite draws its off branch', array( WPCPM_UI::on(), WPCPM_UI::root_class() ), array( false, '' ) );
@@ -139,7 +142,7 @@ WPCPM_UI::leave();
 ck( 'on again after leaving', WPCPM_UI::on(), true );
 WPCPM_UI::leave();
 WPCPM_UI::set_live( null );
-ck( 'null puts the constant back', WPCPM_UI::live(), array( 'administrator', 'institution' ) );
+ck( 'null puts the constant back', WPCPM_UI::live(), array( 'administrator', 'institution', 'report-cards' ) );
 WPCPM_UI::enter( 'administrator' );
 ck( 'on again, by the constant', WPCPM_UI::on(), true );
 WPCPM_UI::enter( 'sponsor' );
@@ -229,8 +232,8 @@ foreach ( array(
 	'includes/modules/class-wpcpm-administrators-dashboard.php' => "printf( '<div class=\"wpcpm-dashboard wpcpm-administrator wpcpm-administrator--%1\$s%2\$s\">', esc_attr( \$view ), esc_attr( WPCPM_UI::root_class() ) );",
 	'includes/modules/class-wpcpm-sponsors-dashboard.php'       => "printf( '<div class=\"wpcpm-dashboard wpcpm-sponsor wpcpm-sponsor--%1\$s%2\$s\">', esc_attr( \$view ), esc_attr( WPCPM_UI::root_class() ) );",
 	'includes/modules/class-wpcpm-institutions-dashboard.php'   => "echo '<div class=\"wpcpm-dashboard wpcpm-institution' . esc_attr( WPCPM_UI::root_class() ) . '\">';",
-	'includes/modules/class-wpcpm-mentors-dashboard.php'        => "echo '<div class=\"wpcpm-dashboard' . esc_attr( WPCPM_UI::root_class() ) . '\">';",
-	'includes/modules/class-wpcpm-students-dashboard.php'       => "echo '<div class=\"wpcpm-dashboard wpcpm-student' . esc_attr( WPCPM_UI::root_class() ) . '\">';",
+	'includes/modules/class-wpcpm-mentors-dashboard.php'        => "printf( '<div class=\"wpcpm-dashboard wpcpm-mentor wpcpm-mentor--%1\$s%2\$s\">', esc_attr( \$view ), esc_attr( WPCPM_UI::root_class() ) );",
+	'includes/modules/class-wpcpm-students-dashboard.php'       => "echo '<div class=\"wpcpm-dashboard wpcpm-student wpcpm-student--' . esc_attr( \$view ) . esc_attr( WPCPM_UI::root_class() ) . '\">';",
 	'includes/class-wpcpm-dashboard-frame.php'                  => "'<div class=\"wpcpm-frame wpcpm-frame--%1\$s%2\$s\" data-wpcpm-frame>',",
 ) as $file => $line ) {
 	$roots[ $file ] = substr_count( (string) file_get_contents( __DIR__ . '/../' . $file ), $line );

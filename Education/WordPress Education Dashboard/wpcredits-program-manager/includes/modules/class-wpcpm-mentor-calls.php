@@ -1456,6 +1456,12 @@ class WPCPM_Mentor_Calls {
 		// arguments ended up in the URL (the final review of 1.108.0).
 		$query = array();
 
+		if ( '' !== $mentor_page && $page === $mentor_page ) {
+			$query['wpcpm_view'] = WPCPM_Mentors_Dashboard::VIEW_CALLS;
+		} elseif ( '' !== $student_page && $page === $student_page ) {
+			$query['wpcpm_view'] = WPCPM_Students_Dashboard::VIEW_MENTOR;
+		}
+
 		// Keep a manager on whichever person they were inspecting, rather than bouncing
 		// them to their own page after every action. Taken from the referer so all three
 		// forms get it without each carrying hidden fields.

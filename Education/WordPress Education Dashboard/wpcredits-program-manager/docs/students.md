@@ -1,10 +1,112 @@
 # Student guide
 
-*Everything on your Student Report Card, how to book a call with your mentor, and what to expect from the program.*
+*Your hours, your report and your calls, step by step.*
 
-Welcome to the Education Directory. This is where your place on the WordPress Credits Program lives while you are on it: your program details, who your mentor is, and the calendar you book your calls from.
+Welcome to the WordPress Credits Program. Find your task in the list and follow the steps.
 
-This guide is written for students. Your mentor and the Administrators have their own.
+## Start here
+
+Your Student Report Card is your own page on the Education Directory. Book calls with your mentor, log your hours and write your report there.
+
+The program makes your account and sends you an email, **Welcome to the WordPress Credits Program**. Open the link in it within a day and set your password. If the link has stopped working, press **Lost your password?** on the login page.
+
+| Menu | What you do there |
+|---|---|
+| **Overview** | Start here. **Waiting for you** lists what to do now |
+| **My programs** | See your track and your course, and log your hours |
+| **Report form** | Write your report and send your feedback forms |
+| **My mentor** | Contact your mentor and book calls |
+| **AI Mentor** | Ask a chat, if the program offers it to you |
+| **Events** | Join an event, when there is one |
+| **Tools** | Take an offer from a sponsor, when there is one |
+| **Program updates** | Read the program's news |
+
+## Your tasks
+
+### Record your hours
+
+1. Open **My programs** and find **Hours contributed**.
+2. Type your total so far. If it says 10 and you worked 4 more hours, type 14.
+3. Press **Save hours**.
+
+### Write your report
+
+Fill it in a little at a time, after each lesson or piece of work.
+
+1. Open **Report form** and press the row marked **next**.
+2. Type your answers. For a post, paste its web address.
+3. Press **Save my report**.
+
+Your mentor can read it and cannot change it. You can change your answers at any time.
+
+**If it goes wrong:** The page marks each answer that needs a change. A screenshot must be a PNG, JPEG or WebP image.
+
+### Book a call with your mentor
+
+1. Open **My mentor** and check the time zone above the calendar.
+2. Write what you want to talk about, if you like.
+3. Press a time. This books the call at once.
+
+You both get an email with a calendar invitation, and a reminder the day before if you booked early enough.
+
+**If it goes wrong:** No times? Write to your mentor and ask for some.
+
+### Move or cancel a call
+
+1. Open **My mentor**, find the call and press **Cancel**.
+2. To move it, press a new time in the calendar.
+
+Your mentor gets an email.
+
+### Take a place in a group session
+
+1. Open **My mentor** and find **Group sessions with your mentor**.
+2. Press **Join this session**, or **Join all** if it repeats.
+
+To give up your place, press **Leave the session**.
+
+### Ask your mentor
+
+Open **My mentor** and press **Email** or **Slack**. Say what you tried and what happened, and add a link.
+
+No mentor yet? Press **Ask in the WordPress Credits Slack channel** under **Help**.
+
+### Correct your details
+
+- Your website, contribution team, Slack name or WordPress.org profile: change it in **Report form** and press **Save my report**.
+- Your name, dates or field of study: write to your institution.
+- Anything else: tell your mentor.
+
+### Tell us you are still here
+
+You get an email, **Checking in**, when the site has not seen you for a while.
+
+Open **Overview** and press **Book a call**. If you and your mentor have already spoken, press **We've already talked**.
+
+### Send your feedback forms
+
+1. Open **Report form** and go down to **Feedback forms**.
+2. Open the form, answer the questions and press **Save my answers**.
+
+Your institution does not see your answers. Under **Permissions**, you choose if it may name you or quote you.
+
+Complete **Finishing up** only when your work and your report are done. It tells the program that you have finished.
+
+### Finish the program
+
+1. Check that every row in **Report form** is done.
+2. Complete the last feedback form, **Finishing up**.
+
+An Administrator then confirms that you graduated, and you get an email. While you wait, your status says **Pending graduation**, and you are still on the program. Your certificate code is on your Student Report Card.
+
+### Take a break or leave
+
+Tell your mentor. If you leave and want to come back, reply to the email about leaving.
+
+### Take an offer or join an event
+
+- Open **Tools** and press **Get my code** or **Show me the code**. If it does not work, press **Report a problem with this code**. The program gets an email and can reply to you.
+- Open **Events** and press **Join**. You get an email with a file for your calendar.
 
 ## Signing in
 
@@ -40,459 +142,3 @@ An authenticator app on your phone is quicker than an email.
 2. Choose the emailed code, if you see it, or type one of your recovery codes.
 
 If nothing works, tell the program your username.
-
-## What is on your Student Report Card
-
-![Your details on the left, your mentor on the right, and the two buttons you came for underneath. Names shown are examples.](images/student-report-card-profile.png)
-
-*Your details on the left, your mentor on the right, and the two buttons you came for underneath. Names shown are examples.*
-
-A card at the top of the page may invite you to set up a code for signing in, or tell you the
-program asks for one: *Signing in*, at the start of this guide, covers it.
-
-### Your first weeks
-
-If you are new to the program, and the program has switched the checklist on, a block called
-**Your first weeks** (first on a new page, and movable like the others) holds eight small steps for the start. The site ticks five of them by itself
-when it sees them done: your WordPress.org profile is on record, you signed in here, you started your
-report form, you booked your first call, and you chose your contribution team. You tick the other
-three yourself with **Mark as done**, because the site cannot see them: joining the Making WordPress
-Slack, joining the #wpcredits channel, and enrolling in the Learn course. A step that has a page to go
-to, such as the Team Matcher or your course, is a link. Nothing waits on the list: you can do the steps
-in any order, or leave some for later, and the rest of your page works as usual. When every step is
-done, the block folds to one line, "All done. You have everything on the list.", and **Show the list**
-opens it again. A tick you make cannot be undone, so press **Mark as done** when it is true.
-
-The program also keeps two public pages for newcomers, which you can open without signing in. **Start
-here** (the address ends /start-here/) lists the same eight steps in order, says where things are and
-who to ask. The **Team Matcher** (/find-your-team/) asks a few short questions and suggests the
-contribution teams that fit you; until it exists, the Start here page tells you to ask your mentor or
-an Administrator instead. Your welcome email links to Start here, the page you see after registering links to the Team Matcher, and
-under **Resources** at the foot of your page a line says *New here? Start here for your first week.*
-
-### If the program has not seen you for a while
-
-While the program has its list of quiet students switched on, a note may appear in your **My mentor
-call** block, under its heading, when you have not signed in, visited, booked a call or changed your
-report for the set number of days, 14 unless the program changed it. A change to your report counts
-whether you saved it here or edited it through another of the program's forms. The note says how many
-days it has been since you were last here, or, when we have not seen you since your track started or
-your account was made, how many days ago that was, and, when you have a call to book, a **Book a call**
-link; where you have no mentor and your Administrator has no booking page, the link is left out and the
-email names the program's contact address instead. A call you have booked for a later date counts as being in touch, and the days are counted from
-your track's start date when it comes after your last visit, so nobody is quiet before their track
-begins. It is a nudge, never a
-penalty. The site may also send you one friendly email about it for each stretch of quiet, and the
-email brings you to this note. Signing in to read it does not take the note away, so its button is
-there when you arrive; saving your report or booking a call takes it away at once.
-
-If you have already talked with your mentor or with the program, press **We've already talked**
-under the note. That counts as being in touch: the note gives way to a line saying it was noted, and
-no more is sent about that stretch. Your mentor and the program's Administrators can press it for
-you. A new stretch of quiet, and with it one more email, starts only once you have been active again
-after the email went.
-
-### Arranging your Student Report Card
-
-Below your profile and your mentor, the page is a stack of blocks: the program updates with the
-resources, your course, your report form with the feedback forms, your mentor call, and the tools
-our sponsors offer. Each block has two small arrows at its top right. Press one and the block moves
-up or down at once, and the page remembers your order the next time you open it. The program updates
-come first until you move them.
-
-### My profile
-
-Your program details as the program records hold them: your track, your internship dates, your
-educational institution, your tutor and your field of study, followed by your WordPress.org profile,
-your Slack name, your contribution teams and your personal website.
-
-Nothing here is typed in on this table. The last four come from your **report form** below - fill
-them in there and they appear here as soon as you save. The rest - your dates, your institution,
-your tutor - come from the program records and cannot be changed from this site at all. If one of
-them is wrong, see *If something looks wrong* below.
-
-### My mentor
-
-Who your mentor is and how to reach them: their WordPress.org profile, their Slack handle, their
-website, and the contribution teams they work in. This is the person to ask first about anything
-to do with your contributions.
-
-### My course
-
-**Open your course** takes you to your course on Learn WordPress - the syllabus for the track you
-are on.
-
-Beside it is **Hours contributed**: the running total of the hours you have put in. It is the one
-number you will come back to change most often, so it sits here on its own rather than inside the
-report form. Type the new total, press **Save hours**, and that is the whole errand.
-
-If your track has no Learn course, or you are not on a track at the moment (paused, for example),
-there is no course to open, and the hours box is a section of its own, **My hours**.
-
-### Earlier tracks
-
-Since 1.123.119, once the site keeps the record, a student who has had more than one track sees **Earlier tracks**, a closed fold under the identity block, with each other track of the student, its state and its dates, and an **Open** link for each. An opened track is the student's report for that enrollment.
-
-### When your graduation is pending
-
-Once you have finished the work and your graduation has not been recorded yet, the program records
-hold your status as **Pending graduation**. It is a waiting state, not an ending. You are still on
-the program and still your mentor's student.
-
-The status shows on the **Program** row of *My profile*: the row still names the course you took,
-linked to Learn WordPress as before, with a **Pending graduation** badge beside it. Everything else
-stays as it was while you were working through the course: your course and your hours, your report
-form with your course's questions and the answers you saved, and the calendar for booking a call.
-
-If this site has no record of the course you took, the Program row says **Pending graduation**
-alone, with no link, your hours have a section of their own, *My hours*, and the report form asks
-the questions of the WordPress Credits Course full tracks.
-
-The status is not yours to change, and not your mentor's either. The program's Administrators move
-it on by recording your graduation in the program records, and your card catches up at the next
-sync. From then on your time on the program counts as finished, and calls can no longer be booked.
-If your graduation looks overdue, ask your mentor, or whoever runs the program.
-
-If your track has partners, you see **In partnership with** and their logos here or in **My
-hours** - or, when neither section is on your card, under a heading of their own, **Partners of
-your track**.
-
-### Report form
-
-Your report, filled in here on the page. It is the record of your work on the program, and it is
-what your mentor reads. When a mentor or an Administrator opens your card, your report appears as
-plain text rows rather than as a form, so nothing there can be edited by mistake.
-
-Open **Your report form** and the questions are grouped in the order you meet them:
-
-- **Onboarding** - your WordPress.org profile and Slack name, the final grade for each course
-  module, and your personal website with the reflection post about building it.
-- **Project** - your **contribution team**, what you contributed, the meetings and discussions you
-  took part in, and the reflection posts for each stage.
-- **Wrap-up** - your closing post.
-
-What is asked depends on your track. The WordPress Credits Course full tracks ask for the reflection posts and the
-module grades; the Intro tracks ask instead for one final project report; the Developer Track
-asks the full tracks' questions with seven more of its own; and the Designer Track follows its own
-Learn course lesson by lesson - the course grades and your portfolio first, then the eight practical
-lessons, each with its own notes and its own screenshots, then your contribution team and project,
-then your reflection posts, the alumni program section with the meetings you took part in, the event
-you attended and your closing post.
-
-**Screenshots, on the Designer Track.** The practical lessons ask you to show your work, so those
-questions take a picture instead of a link: a PNG, JPEG or WebP file of up to 4 MB, and twenty
-uploads a day across all of them. The file is kept on this site and a copy is sent to the program
-records, which is why the picture on your card is this site's copy and still there tomorrow.
-Under each picture, choosing a new file **replaces** what is there, and **Remove** deletes it from
-both places at once. Your mentor and the Administrators see your screenshots when they open your
-Student Report Card, so treat one as part of your report rather than as a private note.
-
-The grades are yours to copy across from wherever you were marked - this form records them, it does
-not decide them. Fill in what you have and press **Save my report**; you can come back and add the
-rest whenever. Everything goes straight into the program records, so your mentor sees it as soon as
-you save, and the four fields that also appear in *My profile* above update there at the same time.
-
-Since 1.123.58 a report that could not be saved comes back with every answer you typed, and the
-answer that needs a change is marked, with a list of them at the top. Saving your hours keeps you in
-My course and says "Hours saved." there.
-
-Since 1.123.119, once the site keeps the record, a report save is kept on the site, on the enrollment the card shows. If a save cannot be made just then, the card comes back with every answer you typed. While the program's records are being moved, the card says "The program's records are being moved to this site. You can read everything; saving comes back by" a time, and what you typed is kept.
-
-### Feedback forms
-
-Under your report, and nothing to do with it: three short forms asking how the program is going for
-you. See *Telling us how it is going* below.
-
-Since 1.123.119, once the site keeps the record, your answers are kept on the site, on your enrollment. A form that could not be saved comes back with your answers.
-
-### Tools from our sponsors
-
-The program's sponsors offer their tools to current students: a year of hosting, a premium plugin, a course. When a sponsor switches an offer on, it appears here with the sponsor's logo, what you get and how to redeem it. Press *Get my code*, beside the offer's *More information* link, and your code appears below, under *Your codes*, yours to keep; where the sponsor gives one link for everyone, *Show me the code* puts it there. Once you have claimed an offer, its card shows only the offer and the day you claimed it. Everything you have claimed stays under *Your codes*, even after an offer ends.
-
-Only you see your codes. Nobody is sent a code by mail, and sponsors see how many people claimed, never who. If a code does not work, press *Report a problem with this code* beside it: your program contact is told the offer and the last four characters and gets back to you. An Administrator looking at your card sees only how many tools you claimed.
-
-### Resources
-
-At the foot of the page: the WordPress Credits Slack channel, the Student guide, and **Need
-help?** - a question box answered from this site's guides and the WordPress Credits handbook, with
-links to where each answer came from, if the program has switched it on. Your question and the
-parts of the guides that match it go to the AI service the program has set up, so do not type
-anything confidential. Before you type, the box shows three questions to try, such as *How do I book a call with my mentor?*, *My status says Pending graduation. Am I still on the program?* and *Do I need to know how to code?*. Press one to ask it. Beside them, **Program updates and announcements** lists anything recently posted for you.
-
-## Booking a call with your mentor
-
-Your mentor publishes the hours they are free, and you pick from them. There is no email back and
-forth about what suits.
-
-![Days with times available are highlighted. Pick a day, then a time.](images/student-report-card-booking-a-call.png)
-
-*Days with times available are highlighted. Pick a day, then a time.*
-
-Days with something open carry a count. Press one and the times for that day appear underneath.
-Booking is a single press, with an optional note about what you would like to discuss - worth
-writing, because it is what lets your mentor prepare.
-
-Both of you get an email with a calendar invitation attached, so the call lands in your calendar
-rather than only on this page. A reminder goes out 24 hours before.
-
-If something comes up you can cancel from the same section, and the slot goes straight back on
-your mentor's calendar for somebody else.
-
-A few things worth knowing:
-
-- Slots closer than your mentor's shortest notice are not offered at all.
-- Your mentor sets how far ahead you can book, so the calendar stops at some point in the future.
-- There may be a limit on how many calls you can hold at once. Cancel one you no longer need and
-  the next becomes bookable.
-- Times are shown in the timezone named above them, and in your mentor's on their side. Until you save one, it is the site's; if your device is set to another, the page says so and offers **Show times in** your device's zone with one press.
-
-**If your mentor has published nothing yet**, the section says so. That is not a fault on your
-side - ask them in Slack to set their hours.
-
-## Group sessions
-
-Your mentor may run a session for several students at once - a walkthrough, a question hour,
-something for everybody who started the same week. Those appear under *My mentor call* in a list of
-their own, *Group sessions with your mentor*, apart from the calls you book, with what the session
-is about and how many places are left.
-
-**Join this session** puts you on it, and you get an email with a calendar invitation the same as a
-private call. If something changes, **Leave the session** asks first, then takes you off and frees
-your place for somebody else. Once a session has started, its row says so instead of offering either
-button, and its time reads how long ago it began; the row stays on your list for an hour so you can
-still find the link.
-
-A session does not count towards the number of upcoming calls you may hold at once: join every
-session that has a place, and your one-to-one booking is unaffected.
-
-Your mentor may plan a **series**: several sessions on several dates, with the same topic, length
-and places. The list shows a series under one heading, each date as its own row. **Join all** puts
-you on every date that still has a place and sends you one email with one calendar file that plans
-them all; a date that is already full is skipped, and the message says so. You can still join or
-leave a single date from its row.
-
-If your mentor changes, a session of your former mentor's that you are on stays on your list, with
-their name and **Leave the session**, and the list is headed simply *Group sessions*. Once the
-program records show the change for you and for both mentors, you are taken off it and sent an email
-whose calendar file takes it out of your calendar. Your upcoming one-to-one calls with your former
-mentor are canceled at the same time, unless one has already started, and you both get an email with
-the calendar file; book your next call with your new mentor.
-
-## Events from our sponsors
-
-The program's sponsors may hold a webinar or another online event with the program. Once the program
-has approved one, it appears under *My mentor call*, below your group sessions, in a list of its
-own, *Events from our sponsors*, in your own time zone: the title and the sponsor's name, when it
-runs and for how long, the places left - *Open to everyone* when there is no limit, *Full*, with no
-**Join**, when every place is taken - and what it is about.
-
-The program holds online events of its own too. They are listed in the same place, each naming the
-WordPress Credits Program where a sponsor's event names the sponsor, and while one of them is listed
-the list is headed *Events from our sponsors and the program*. You join and leave them in the same
-way.
-
-**Join** takes a place and sends you an email with a calendar invitation and the link to the call;
-the event then says *You are on it.*, with a **Join the call** link. If something changes, **Leave**
-asks first, then frees your place for somebody else and sends you the calendar file that takes the
-event out of your calendar. You can join or leave until the event ends. If the sponsor or the
-program changes the event or cancels it, you are told by email, with a calendar file that brings
-your calendar up to date. Usually the day before the event, an email reminds you of it, with the
-link to the call.
-
-The list names each event's sponsor and nobody else: it does not show who has joined.
-Administrators can see who is on an event; the sponsor sees how many people joined, never who. If a
-sponsor stops offering events, an event of theirs that you are on stays on your list, marked
-*No longer offered*, with **Leave** alone.
-
-## Telling us how it is going
-
-Under your report form are three short forms - **Getting started**, **Half way** and **Finishing
-up** - one for each stage of the program. Each takes a couple of minutes.
-
-**They open one at a time.** *Half way* appears once you have answered everything in *Getting
-started*, and *Finishing up* once you have finished both. That is not a hoop to jump through: the
-three forms ask the same three questions at three different points, and the answers are only worth
-anything if they are given months apart rather than all on your last day.
-
-They are feedback about the program, not part of your report. They are not marked, your institution
-does not see them apart from the one exception below, and leaving them alone has no effect on your
-place on the program or on your credits. That is the whole reason they are separate: they are only
-useful if you say what you actually think.
-
-**The exception is yours to grant, and nobody can grant it for you.** At the end of a term the
-program drafts a semester report about the students your institution sent - how many took part,
-which teams they contributed to, and what they published. An Administrator reviews and approves
-it, and only then can your institution read it. Two questions on the *Finishing up* form, and
-only those two, decide what of yours goes into it - whether your institution may list you (by name,
-or by your blog address alone), and whether it may quote your feedback (with your name, or without
-it). Nothing else you write in these forms is shown to your institution, and a quote you have not
-released is not shown to them either: not as a draft, and not to ask. Answer *No*, or leave both
-alone, and the report is built without you.
-
-You can change your mind at any time. Reopen *Finishing up*, change the answer, and you drop out of
-your institution's report the next time anyone opens it - including a report that was written weeks
-ago and has already been printed once.
-
-### What they ask
-
-Three questions repeat word for word in all three forms - your overall experience, how confident you
-feel contributing, and how much your mentor's support is helping. Answering the same three at each
-stage is what lets the program see how the experience changes over time rather than only how it
-ended.
-
-The rest are about the stage you are at: how easy it was to get started, whether you feel part of the
-WordPress community, whether the hours feel achievable, what you would change. A few questions only
-appear when they apply - say the hours are hard to reach and a box opens asking why.
-
-**Finishing up** ends with four optional permissions, in a box of their own: whether a quote about
-your experience may be shared publicly, whether the program may contact you about WordPress events
-and opportunities, and the two questions above about your institution's semester report. All four
-are yours to decline, and declining changes nothing else. Only you can answer them - an
-Administrator looking at your form sees them and cannot fill them in for you.
-
-### Filling one in
-
-Open the form for the stage you are at, answer what you want to answer, and press **Save my
-answers**. Nothing is required - a form with two answers in it is worth more than one nobody filled
-in.
-
-You can change any answer later: open the form again and your answers are still there. The form's
-title tells you how many of its questions you have answered, and says *all answered* when you have
-finished it - which is also when the next one appears.
-
-Since 1.123.58 a feedback form that could not be sent comes back with your answers, and the form you
-saved opens again with its message inside it.
-
-The count only ever includes the questions you are actually being asked. A follow-up that did not
-apply to you is not a question you have left blank.
-
-Your mentor does not see these answers on their page.
-
-### Leaving the program
-
-If you finish early or do not complete the program, the three forms above are replaced by a single
-short one, **Leaving the program** - four questions about how far you got and what stopped you. It
-is the part of the program we hear about least, and the part most worth hearing about.
-
-## If something looks wrong
-
-Your program details come from the program records, so if your dates, institution or tutor are not
-right, that is where it has to be corrected - changing it here would be overwritten at the next
-sync. Ask your mentor, or whoever runs the program.
-
-Your WordPress.org profile, Slack name, contribution team and personal website are the exceptions.
-Those four are asked for on your **report form**, and saving it writes them back to the records - so
-they are yours to keep current, and the way to correct them is to correct them there.
-
-If the page shows nothing at all, or says it cannot find your record, your account exists but is
-not linked to a program record yet. That is one for the Administrators.
-
-## What is WordPress Credits?
-
-WordPress Credits is an educational program of the WordPress Foundation. It gives students the
-opportunity to practice their skills in a real, global, open source environment. Over the course of
-the program, you contribute to WordPress projects, guided by an experienced mentor, while learning
-how to collaborate in a distributed team.
-
-### What to expect
-
-- **Mentorship.** Your mentor guides you throughout the program, through
-  calls you book on your Student Report Card and asynchronous support, on Slack or other
-  communication channels.
-- **Time commitment.** The hours depend on your track and are flexible to meet each institution's
-  needs. On the WordPress Credits Course full tracks this usually means about 8 to 12 hours per week, over 13 to 18 weeks.
-  You can spread your hours flexibly, but you are expected to stay consistent. The program includes a
-  theoretical onboarding phase and hands-on, practical activities.
-- **Projects.** You design and carry out a contribution project aligned with your studies and
-  interests. Projects can involve many areas of WordPress, from community and events to education,
-  documentation, accessibility and more.
-- **Community involvement.** You join the [WordPress.org Slack](https://wordpress.slack.com/), attend
-  team meetings when possible and interact with global contributors. This is a chance to build
-  connections and learn how an open source community works.
-- **Deliverables.** What you hand in depends on your track, and your report form shows exactly what
-  yours asks for. Most tracks ask for reflection posts on your personal website and a closing post;
-  the Intro tracks ask instead for one final project report, and on some tracks
-  the website is optional. Whatever your track, your work earns contribution credits in the WordPress
-  ecosystem.
-
-### What we mean by contributing to WordPress
-
-Contributing to WordPress means taking part in a global open source project where everyone can play
-a role. It is not limited to writing code: there are many ways to contribute based on individual
-interests and abilities.
-
-Through the program, you will discover that contribution is about engaging with the official teams
-that support the project. For example:
-
-- **Core** develops and maintains the WordPress software itself, improving performance, fixing bugs
-  and introducing new features that keep the platform stable and modern.
-- **Polyglots** work on translations, making WordPress available in different languages.
-- **Documentation** reviews and improves guides, ensuring instructions remain accurate and clear.
-- **Support** answers questions in the forums, helping users solve problems.
-- **Community** organizes local events and meetups, showing how collaboration helps projects grow.
-  That is the team behind WordPress Credits.
-- **Training** creates learning materials for learn.wordpress.org, turning knowledge into shared
-  resources.
-
-These activities are essential to WordPress. By contributing, you will learn to collaborate with
-people from different backgrounds, practice communication, and understand how projects are organized
-on a global scale.
-
-Contributing does not require building a plugin or fixing code. It means choosing a team, learning
-how it works, and dedicating time to support its goals. This is a practical way to gain experience
-and develop skills that are useful both inside and outside the WordPress community.
-
-### Immediate contribution opportunities
-
-The WordPress project thrives on contributions from people all over the world. With WordPress
-Credits, we aim to guide you toward meaningful and accessible ways to get involved in the WordPress
-ecosystem. These are some of the
-[immediate contribution areas](https://make.wordpress.org/handbook/pathways/) where you can start
-your journey:
-
-- [Build](https://make.wordpress.org/handbook/pathways/build/): for developers and tinkerers who want
-  to write code, build tools or improve existing projects.
-- [Design](https://make.wordpress.org/handbook/pathways/design/): for designers, photographers and
-  anyone with an eye for how things look and work.
-- [Write](https://make.wordpress.org/handbook/pathways/write/): for writers and editors who want to
-  improve documentation, create guides or develop learning content.
-- [Test](https://make.wordpress.org/handbook/pathways/test/): for detail-oriented people who want to
-  find bugs, verify fixes or review guides.
-- [Translate](https://make.wordpress.org/handbook/pathways/translate/): for multilingual contributors
-  who want to make WordPress accessible in more languages.
-- [Organize](https://make.wordpress.org/handbook/pathways/organize/): for people who like
-  coordinating, triaging and keeping things running smoothly.
-- [Promote](https://make.wordpress.org/handbook/pathways/promote/): for communicators who want to
-  help spread the word and support community events.
-
-### Your responsibilities
-
-- Dedicate the required time and stay consistent with your contributions.
-- Communicate proactively with your mentor and team members.
-- Share progress updates regularly.
-- Respect the community's
-  [Code of Conduct](https://make.wordpress.org/handbook/community-code-of-conduct/).
-- Approach challenges with curiosity, responsibility and openness.
-
-### What you will gain
-
-By the end of the program, you will:
-
-- Gain hands-on experience in open source collaboration.
-- Build technical and professional skills like project management, communication, problem solving
-  and teamwork.
-- Connect with mentors, peers and professionals in the WordPress ecosystem.
-- Create a portfolio of contributions you can showcase in your career path.
-
-### Inside the course
-
-[Watch the video](https://video.wordpress.com/embed/2bRfan4J) for a look inside the WordPress Credits
-Course.
-
-### Remember
-
-This program is not just about completing hours. It is about learning, growing and contributing
-meaningfully. Take initiative, stay engaged, and use this opportunity to connect your studies with
-real-world practice.
-
-We are excited to have you on the program and cannot wait to see what you will create!

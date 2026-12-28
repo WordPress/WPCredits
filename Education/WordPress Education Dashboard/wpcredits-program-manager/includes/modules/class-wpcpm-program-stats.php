@@ -19,6 +19,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  * **Who is counted:** an enrollment that is not removed, not spam and not at a test school. The class holds this rule
  * itself, since the program figures feed's `counted()` is private.
  *
+ * **Students are people.** A person with two enrollments, a second track or a second try, is one student in every
+ * figure that says students or graduates. A student has joined once the start date has come, and is in the program
+ * when one that has joined is still running; those who start later are in neither. The joined card, the ring of the
+ * fields of study and the chart are the same people, except that a student with no start date is in no month.
+ *
  * **The answer** holds counts and public names only: no person's name, address, username or key, no free text and no
  * link a student typed. A field of study is named only when `SMALL_GROUP` or more students are in its group.
  *
@@ -38,8 +43,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * error log, at most one an hour, counted in one `WPCPM_Ceiling` row. The transient and that row are all this class
  * writes. Within one request the count is made at most once, whatever its outcome.
  *
- * The transient's name carries no version: on the day the answer's shape changes, rename it as the feed did
- * (`wpcpm_program_figures_feed_2`) and remove the old name on uninstall.
+ * The transient's name carries the version of the answer's shape. The first one, `wpcpm_program_stats`, ends by
+ * itself an hour after it was kept.
  */
 final class WPCPM_Program_Stats {
 
@@ -47,7 +52,7 @@ final class WPCPM_Program_Stats {
 	const FILTER = 'wpcpm_program_stats';
 
 	/** The transient the figures are kept in. */
-	const TRANSIENT = 'wpcpm_program_stats';
+	const TRANSIENT = 'wpcpm_program_stats_2';
 
 	/** How long they are kept. */
 	const TTL = HOUR_IN_SECONDS;
@@ -67,6 +72,13 @@ final class WPCPM_Program_Stats {
 	/** The group of the students with no field of study, or with one too small to show. */
 	private const UNSPECIFIED = 'Unspecified';
 
+	/** A group of the fields of study before anybody is counted in it. A graduate on a new track is in both parts. */
+	private const NO_STUDENTS = array(
+		'students'   => 0,
+		'in_program' => 0,
+		'graduated'  => 0,
+	);
+
 	/** The field of study's question on the registration. */
 	private const FIELD_OF_STUDY = 'Your field of study';
 
@@ -78,6 +90,9 @@ final class WPCPM_Program_Stats {
 	private const COLUMN_TEAM  = 'Main Contribution Team';
 	private const COLUMN_FIRST = 'Post Reflection: Your First Contribution';
 	private const COLUMN_SITE  = 'Personal Website URL';
+
+	/** Hosts whose pages are a profile or a shared document, not a website a student made. */
+	private const NOT_A_SITE = array( 'profiles.wordpress.org', 'linkedin.com', 'github.com', 'facebook.com', 'instagram.com', 'x.com', 'twitter.com', 'docs.google.com', 'drive.google.com' );
 
 	/** Feedback form 3's question on how much the contributions mattered. */
 	private const QUESTION_IMPACT = 'F3 - How impactful do you feel your contributions were?';
@@ -177,7 +192,9 @@ final class WPCPM_Program_Stats {
 	/**
 	 * Count the figures.
 	 *
-	 * @param array $records Enrollments in the shape `WPCPM_Enrollments::get()` gives.
+	 * @param array $records Enrollments in the shape `WPCPM_Enrollments::get()` gives. `person`, when there is one, is
+	 *                       the same number on every enrollment of one person; without it an enrollment is a person
+	 *                       of its own. In the order they were made: of two that say the same day, the later counts.
 	 * @param array $context `now` (Unix time); `schools` (record ID => row with `name`, `stage`, `country_name`,
 	 *                       `city`); `test_schools` (record ID => true); `published` (what
 	 *                       `WPCPM_Outcome_Figures::published()` gave, or an empty array); `coords` (city key =>
@@ -194,18 +211,14 @@ final class WPCPM_Program_Stats {
 		$this_month   = gmdate( 'Y-m', $context['now'] );
 		$this_quarter = self::quarter_of( $this_month );
 
-		$in_program      = 0;
-		$graduates       = 0;
-		$joined_by_month = array();
-		$grad_by_month   = array();
-		$fields          = array();
-		$first           = 0;
-		$sites           = 0;
+		$students        = array();
+		$contributors    = array();
+		$sites           = array();
 		$teams           = array();
 		$impact          = array();
 		$school_quarters = array();
 
-		foreach ( $records as $record ) {
+		foreach ( $records as $index => $record ) {
 			if ( ! is_array( $record ) ) {
 				continue;
 			}
@@ -217,47 +230,59 @@ final class WPCPM_Program_Stats {
 			}
 
 			$is_running  = in_array( $state, self::RUNNING, true );
-			$is_joined   = in_array( $state, self::JOINED, true );
 			$is_graduate = 'graduated' === $state;
 			$answers     = self::part( $record['answers'] ?? null );
 			$start_month = self::month_of( $record['start'] ?? '' );
+			$person      = isset( $record['person'] ) && is_int( $record['person'] ) ? 'p' . $record['person'] : 'r' . $index;
 
-			if ( $is_running ) {
-				++$in_program;
-			}
-			if ( $is_graduate ) {
-				++$graduates;
-			}
+			// Joined: the state says so and the start date has come. With no date to go by, the state alone says it,
+			// and a graduate has joined whatever the date says.
+			$start     = '' === $start_month ? '' : substr( trim( $record['start'] ), 0, 10 );
+			$has_begun = ! self::starts_later( $start, $context['now'] );
+			$is_joined = in_array( $state, self::JOINED, true );
 
-			// Growth: joined, by the month of the start date. A month that has not come is left out.
-			if ( $is_joined && '' !== $start_month && $start_month <= $this_month ) {
-				$joined_by_month[ $start_month ] = ( $joined_by_month[ $start_month ] ?? 0 ) + 1;
-			}
-
-			// Growth: graduated, by the month of the graduation date, or of the end date when there is none.
-			if ( $is_graduate ) {
-				$month = self::month_of( self::part( $record['graduation'] ?? null )['date'] ?? '' );
-				if ( '' === $month ) {
-					$month = self::month_of( $record['end'] ?? '' );
-				}
-				if ( '' !== $month && $month <= $this_month ) {
-					$grad_by_month[ $month ] = ( $grad_by_month[ $month ] ?? 0 ) + 1;
-				}
-			}
-
-			// Field of study and teams: students in the program and graduates.
-			if ( $is_running || $is_graduate ) {
-				$field = self::text( self::part( $record['registration'] ?? null )[ self::FIELD_OF_STUDY ] ?? '' );
-				$field = '' === $field ? self::UNSPECIFIED : $field;
-				if ( ! isset( $fields[ $field ] ) ) {
-					$fields[ $field ] = array(
-						'in_program' => 0,
-						'graduated'  => 0,
+			if ( $is_joined && ( $has_begun || $is_graduate ) ) {
+				if ( ! isset( $students[ $person ] ) ) {
+					$students[ $person ] = array(
+						'joined'      => '',
+						'running'     => false,
+						'graduate'    => false,
+						'graduated'   => '',
+						'field'       => '',
+						'field_start' => '',
 					);
 				}
-				++$fields[ $field ][ $is_graduate ? 'graduated' : 'in_program' ];
+				$student = $students[ $person ];
 
-				// The record holds the teams as one comma-joined string.
+				// The month a person first joined. A start that has not come is no month yet.
+				if ( '' !== $start && $has_begun && ( '' === $student['joined'] || $start_month < $student['joined'] ) ) {
+					$student['joined'] = $start_month;
+				}
+				$student['running'] = $student['running'] || $is_running;
+
+				if ( $is_graduate ) {
+					// The month of the graduation date, or of the end date when there is none; the first one of a person.
+					$month = self::month_of( self::part( $record['graduation'] ?? null )['date'] ?? '' );
+					if ( '' === $month ) {
+						$month = self::month_of( $record['end'] ?? '' );
+					}
+					$student['graduate'] = true;
+					if ( '' !== $month && $month <= $this_month && ( '' === $student['graduated'] || $month < $student['graduated'] ) ) {
+						$student['graduated'] = $month;
+					}
+				}
+
+				// The latest field of study the person gave; of two from one day, the enrollment made later.
+				$field = self::text( self::part( $record['registration'] ?? null )[ self::FIELD_OF_STUDY ] ?? '' );
+				if ( '' !== $field && ( '' === $student['field'] || $start >= $student['field_start'] ) ) {
+					$student['field']       = $field;
+					$student['field_start'] = $start;
+				}
+				$students[ $person ] = $student;
+			}
+
+			// Teams: students in the program and graduates. The record holds the teams as one comma-joined string.
+			if ( ( $is_running && $has_begun ) || $is_graduate ) {
 				$names = $answers[ self::COLUMN_TEAM ] ?? '';
 				$names = is_array( $names ) ? $names : explode( ',', self::text( $names ) );
 				foreach ( $names as $name ) {
@@ -268,12 +293,13 @@ final class WPCPM_Program_Stats {
 				}
 			}
 
-			// What students produce: any state.
-			if ( self::filled( $answers[ self::COLUMN_FIRST ] ?? '' ) ) {
-				++$first;
+			// What students produce: any state. A site is counted by its address, so one two people share is one.
+			if ( self::in_words( $answers[ self::COLUMN_FIRST ] ?? '' ) ) {
+				$contributors[ $person ] = true;
 			}
-			if ( self::filled( $answers[ self::COLUMN_SITE ] ?? '' ) ) {
-				++$sites;
+			$site = isset( $record['site'] ) && is_string( $record['site'] ) ? $record['site'] : self::site_of( $answers[ self::COLUMN_SITE ] ?? '' );
+			if ( '' !== $site ) {
+				$sites[ $site ] = true;
 			}
 
 			// Impact: every counted enrollment that answered with a rating, a number from 1 to 5.
@@ -282,9 +308,37 @@ final class WPCPM_Program_Stats {
 				$impact[] = (float) $rating;
 			}
 
-			// Repeat schools: the quarters in which a school's joined students started, up to this quarter.
-			if ( $is_joined && '' !== $school && '' !== $start_month && self::quarter_of( $start_month ) <= $this_quarter ) {
+			// Repeat schools: the quarters in which a school's joined students started.
+			if ( $is_joined && $has_begun && '' !== $school && '' !== $start_month ) {
 				$school_quarters[ self::school_name( $school, $context ) ][ self::quarter_of( $start_month ) ] = true;
+			}
+		}
+
+		$in_program      = 0;
+		$graduates       = 0;
+		$joined_by_month = array();
+		$grad_by_month   = array();
+		$fields          = array();
+		foreach ( $students as $student ) {
+			if ( '' !== $student['joined'] ) {
+				$joined_by_month[ $student['joined'] ] = ( $joined_by_month[ $student['joined'] ] ?? 0 ) + 1;
+			}
+			if ( '' !== $student['graduated'] ) {
+				$grad_by_month[ $student['graduated'] ] = ( $grad_by_month[ $student['graduated'] ] ?? 0 ) + 1;
+			}
+
+			$field = '' === $student['field'] ? self::UNSPECIFIED : $student['field'];
+			if ( ! isset( $fields[ $field ] ) ) {
+				$fields[ $field ] = self::NO_STUDENTS;
+			}
+			++$fields[ $field ]['students'];
+			if ( $student['running'] ) {
+				++$in_program;
+				++$fields[ $field ]['in_program'];
+			}
+			if ( $student['graduate'] ) {
+				++$graduates;
+				++$fields[ $field ]['graduated'];
 			}
 		}
 
@@ -305,15 +359,15 @@ final class WPCPM_Program_Stats {
 			'built'          => $context['now'],
 			'scale'          => array(
 				'in_program' => $in_program,
-				'joined'     => array_sum( $joined_by_month ),
+				'joined'     => count( $students ),
 				'countries'  => self::countries( $context ),
 			),
 			'growth'         => $growth,
 			'map'            => self::map( $context ),
 			'field_of_study' => self::field_of_study( $fields ),
 			'produce'        => array(
-				'first_contributions' => $first,
-				'sites'               => $sites,
+				'first_contributions' => count( $contributors ),
+				'sites'               => count( $sites ),
 				'teams'               => count( $teams ),
 			),
 			'outcomes'       => array(
@@ -398,9 +452,11 @@ final class WPCPM_Program_Stats {
 			_prime_post_caches( $ids, false, true );
 		}
 
-		$records = array();
-		$held    = array();
-		$read    = 0;
+		$records  = array();
+		$people   = array();
+		$accounts = array();
+		$held     = array();
+		$read     = 0;
 		foreach ( $ids as $id ) {
 			$record = WPCPM_Enrollments::get( $id );
 			if ( null === $record ) {
@@ -411,8 +467,14 @@ final class WPCPM_Program_Stats {
 				continue;
 			}
 			$records[] = self::needed( $record );
+
+			// Whose enrollment it is: the account, and the address for one that has none.
+			$account  = isset( $record['user_id'] ) && is_numeric( $record['user_id'] ) ? (int) $record['user_id'] : 0;
+			$email    = strtolower( self::text( $record['email'] ?? '' ) );
+			$school   = is_string( $record['institution'] ) ? trim( $record['institution'] ) : '';
+			$people[] = array( $account, $email, 'spam' === $record['state'], $school );
 			if ( is_string( $record['institution'] ) ) {
-				$held[ trim( $record['institution'] ) ] = true;
+				$held[ $school ] = true;
 			}
 		}
 
@@ -425,6 +487,26 @@ final class WPCPM_Program_Stats {
 		$schools = WPCPM_Institutions_Index::rows();
 		$every   = $schools + $held;
 		$tests   = array_fill_keys( array_keys( array_diff_key( $every, WPCPM_Test_Institutions::real_keys( $every ) ) ), true );
+
+		// The account that has an address, among the enrollments that count. Two accounts with one address leave open
+		// whose an enrollment without an account is, so it then stays apart, whichever is read first.
+		foreach ( $people as list( $account, $email, $is_spam, $school ) ) {
+			if ( $account > 0 && '' !== $email && ! $is_spam && ! isset( $tests[ $school ] ) ) {
+				$accounts[ $email ] = ( $accounts[ $email ] ?? $account ) === $account ? $account : 0;
+			}
+		}
+
+		// One number a person, so that who it is goes no further than this method. An enrollment that names neither an
+		// account nor an address, as after an erasure, stays a person of its own.
+		$numbers = array();
+		foreach ( $people as $index => list( $account, $email ) ) {
+			$account = $account > 0 ? $account : ( $accounts[ $email ] ?? 0 );
+			$who     = $account > 0 ? 'account ' . $account : $email;
+			if ( '' !== $who ) {
+				$numbers[ $who ]             = $numbers[ $who ] ?? count( $numbers );
+				$records[ $index ]['person'] = $numbers[ $who ];
+			}
+		}
 
 		return array(
 			$records,
@@ -449,10 +531,9 @@ final class WPCPM_Program_Stats {
 		$answers = self::part( $record['answers'] ?? null );
 		$kept    = array( self::COLUMN_TEAM => $answers[ self::COLUMN_TEAM ] ?? '' );
 
-		// Of what a student wrote or linked, only that there is something.
-		foreach ( array( self::COLUMN_FIRST, self::COLUMN_SITE ) as $column ) {
-			$kept[ $column ] = self::filled( $answers[ $column ] ?? '' ) ? '1' : '';
-		}
+		// Of what a student wrote, only that it is told in words; of the site, a mark that tells two addresses apart.
+		$kept[ self::COLUMN_FIRST ] = self::in_words( $answers[ self::COLUMN_FIRST ] ?? '' ) ? 'yes' : '';
+		$site                       = self::site_of( $answers[ self::COLUMN_SITE ] ?? '' );
 
 		return array(
 			'removed'      => false,
@@ -461,10 +542,22 @@ final class WPCPM_Program_Stats {
 			'start'        => $record['start'] ?? '',
 			'end'          => $record['end'] ?? '',
 			'answers'      => $kept,
-			'registration' => array( self::FIELD_OF_STUDY => self::part( $record['registration'] ?? null )[ self::FIELD_OF_STUDY ] ?? '' ),
+			'site'         => '' === $site ? '' : md5( $site ),
+			'registration' => array( self::FIELD_OF_STUDY => self::known_field( $record ) ),
 			'graduation'   => array( 'date' => self::part( $record['graduation'] ?? null )['date'] ?? '' ),
 			'feedback'     => array( 'f3' => array( 'answers' => array( self::QUESTION_IMPACT => self::rating( $record ) ) ) ),
 		);
+	}
+
+	/**
+	 * A record's field of study, when it is one the registration form offers: the ring prints it on a public page, so
+	 * nothing else that a record may hold there is passed on.
+	 *
+	 * @param array $record An enrollment.
+	 */
+	private static function known_field( array $record ): string {
+		$field = self::text( self::part( $record['registration'] ?? null )[ self::FIELD_OF_STUDY ] ?? '' );
+		return in_array( $field, WPCPM_Institution_Student_Form::choices( 'field_of_study' ), true ) ? $field : '';
 	}
 
 	/**
@@ -517,6 +610,17 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
+	 * Whether a start date is still to come, by the UTC day. What is not a date is no day to wait for. The public feed
+	 * asks this too, so the two count the same students as in the program.
+	 *
+	 * @param mixed $start A start date as the record holds it.
+	 * @param int   $now   A Unix time.
+	 */
+	public static function starts_later( $start, $now ): bool {
+		return '' !== self::month_of( $start ) && substr( trim( $start ), 0, 10 ) > gmdate( 'Y-m-d', $now );
+	}
+
+	/**
 	 * The month of a date, `YYYY-MM`, or '' for what is not a date, a year before `FIRST_YEAR` included.
 	 *
 	 * @param mixed $date A date as the record holds it, `YYYY-MM-DD` first.
@@ -558,15 +662,48 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
-	 * Whether an answer holds anything.
+	 * An answer as one text, or '' for what cannot be read as text.
 	 *
 	 * @param mixed $value The answer: text, or a list of choices.
 	 */
-	private static function filled( $value ): bool {
-		if ( is_array( $value ) ) {
-			$value = implode( ' ', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) );
+	private static function answer_text( $value ): string {
+		return is_array( $value ) ? trim( implode( ' ', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) ) ) : self::text( $value );
+	}
+
+	/**
+	 * Whether an answer says something: a letter of any script. A number or a stroke alone fills a field and tells
+	 * nothing.
+	 *
+	 * @param mixed $value The answer.
+	 */
+	private static function in_words( $value ): bool {
+		return 1 === preg_match( '/\p{L}/u', self::answer_text( $value ) );
+	}
+
+	/**
+	 * The website an answer names, spelled one way: host and path, without the scheme, "www.", an admin address's
+	 * own part or a closing slash. '' when there is no address in it, or when it is one of `NOT_A_SITE`.
+	 *
+	 * @param mixed $value The answer.
+	 */
+	private static function site_of( $value ): string {
+		// A pasted address can carry characters nobody sees, such as a soft hyphen before the dot.
+		$text = trim( (string) preg_replace( '/\p{Cf}+/u', '', self::answer_text( $value ) ) );
+		$text = function_exists( 'mb_strtolower' ) ? mb_strtolower( $text, 'UTF-8' ) : strtolower( $text );
+		$host = '((?:[\p{L}\p{N}_-]+\.)+\p{L}[\p{L}\p{N}-]+)(?::\d+)?(/[^\s?#\])]*)?';
+		// An address with its scheme is found anywhere in the answer; one without it only when it is the whole answer,
+		// since two sentences with no space between them look like a host too.
+		if ( 1 !== preg_match( '~https?://' . $host . '~u', $text, $found ) && 1 !== preg_match( '~^' . $host . '(?:[?#]\S*)?$~u', $text, $found ) ) {
+			return '';
 		}
-		return is_scalar( $value ) && '' !== trim( (string) $value );
+
+		$host = preg_replace( '/^www\./', '', $found[1] );
+		foreach ( self::NOT_A_SITE as $other ) {
+			if ( $host === $other || substr( $host, -strlen( $other ) - 1 ) === '.' . $other ) {
+				return '';
+			}
+		}
+		return $host . rtrim( preg_replace( '~/wp-(?:admin|login\.php)(?:/.*)?$~', '', $found[2] ?? '' ), '/' );
 	}
 
 	/**
@@ -588,8 +725,8 @@ final class WPCPM_Program_Stats {
 	/**
 	 * The growth chart's lists: every month from the first one anything happened in to this one.
 	 *
-	 * @param array  $joined     Month => enrollments that joined in it.
-	 * @param array  $graduated  Month => enrollments that graduated in it.
+	 * @param array  $joined     Month => students who joined in it.
+	 * @param array  $graduated  Month => students who graduated in it.
 	 * @param string $this_month `YYYY-MM`.
 	 */
 	private static function growth( array $joined, array $graduated, string $this_month ): array {
@@ -708,21 +845,19 @@ final class WPCPM_Program_Stats {
 	 * The field of study groups as the answer lists them: a group under `SMALL_GROUP` added to Unspecified, the
 	 * largest first, then by name.
 	 *
-	 * @param array $fields Field => `in_program` and `graduated` counts.
+	 * @param array $fields Field => counts, in the shape of `NO_STUDENTS`.
 	 */
 	private static function field_of_study( array $fields ): array {
 		foreach ( $fields as $field => $counts ) {
-			if ( self::UNSPECIFIED === $field || $counts['in_program'] + $counts['graduated'] >= self::SMALL_GROUP ) {
+			if ( self::UNSPECIFIED === $field || $counts['students'] >= self::SMALL_GROUP ) {
 				continue;
 			}
 			if ( ! isset( $fields[ self::UNSPECIFIED ] ) ) {
-				$fields[ self::UNSPECIFIED ] = array(
-					'in_program' => 0,
-					'graduated'  => 0,
-				);
+				$fields[ self::UNSPECIFIED ] = self::NO_STUDENTS;
 			}
-			$fields[ self::UNSPECIFIED ]['in_program'] += $counts['in_program'];
-			$fields[ self::UNSPECIFIED ]['graduated']  += $counts['graduated'];
+			foreach ( $counts as $part => $count ) {
+				$fields[ self::UNSPECIFIED ][ $part ] += $count;
+			}
 			unset( $fields[ $field ] );
 		}
 
@@ -733,7 +868,7 @@ final class WPCPM_Program_Stats {
 		usort(
 			$groups,
 			static function ( $a, $b ) {
-				$by_size = ( $b['in_program'] + $b['graduated'] ) <=> ( $a['in_program'] + $a['graduated'] );
+				$by_size = $b['students'] <=> $a['students'];
 				return 0 !== $by_size ? $by_size : strcmp( $a['name'], $b['name'] );
 			}
 		);

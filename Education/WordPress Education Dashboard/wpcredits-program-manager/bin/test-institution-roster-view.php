@@ -957,6 +957,31 @@ ck( 'the closed row names the hours', has( closed_row( 'Ada Example' ), 'Hours: 
 ck( 'and the team', has( closed_row( 'Ada Example' ), 'Documentation Team' ), true );
 ck( 'a student with no account gets theirs off the index', has( closed_row( 'Bo Example' ), 'Hours: 12 of 150' ), true );
 
+// The closed row reads the same columns the opened one does: a reader the fence gives fewer is shown neither there.
+$fields_before     = $GLOBALS['fields'] ?? null;
+$GLOBALS['fields'] = array( 'students|Status', 'students|Start Date', 'reports|Hours' );
+ck( 'a reader without the Team column sees no team on the closed row, and still the hours', array( has( closed_row( 'Ada Example' ), 'Documentation Team' ), has( closed_row( 'Ada Example' ), 'Hours: 12 of 150' ) ), array( false, true ) );
+$GLOBALS['fields'] = array( 'students|Status', 'students|Start Date', 'reports|Main Contribution Team' );
+ck( 'and one without the Hours column sees no hours, and still the team', array( has( closed_row( 'Ada Example' ), 'Documentation Team' ), has( closed_row( 'Ada Example' ), '12 of 150' ) ), array( true, false ) );
+$GLOBALS['fields'] = $fields_before;
+
+// Escaped once on the closed row itself: the opened row holds the same text, so a look at the whole page would pass
+// with the closed row wrong.
+ada_program( array( 'hours' => '<b>12 & 3</b>', 'team' => 'Docs <i>&</i> Training' ) );
+$closed = card_summary( render(), 'current', 'Ada Example' );
+ck( 'a team and hours that carry markup reach the closed row as text, escaped once', array(
+	has( $closed, '· Docs &lt;i&gt;&amp;&lt;/i&gt; Training · Hours: &lt;b&gt;12 &amp; 3&lt;/b&gt;</span>' ),
+	has( $closed, '&amp;lt;' ),
+), array( true, false ) );
+ada_program( array( 'hours' => '12' ) );
+
+// A finished student is on no track. The hours they were recorded with stay on the closed row, where a school checks
+// them for the credit; with none recorded there is nothing to say, as on the opened row.
+$GLOBALS['index'][ $A ]['rows']['recSTU00000000004']['hours'] = '150';
+ck( 'a finished student\'s closed row reads the hours on record', has( closed_row( 'Dee Example', 'finished' ), 'Hours: 150 h' ), true );
+unset( $GLOBALS['index'][ $A ]['rows']['recSTU00000000004']['hours'] );
+ck( 'and says nothing of hours when none are', 1 === preg_match( '/hours/i', closed_row( 'Dee Example', 'finished' ) ), false );
+
 unset( $GLOBALS['index'][ $A ]['rows']['recSTU00000000002']['hours'] );
 ck( 'an unlogged student\'s closed row says so in words, with no label before them',
 	has( closed_row( 'Bo Example' ), 'No hours logged yet' ) && false === strpos( closed_row( 'Bo Example' ), 'Hours:' ), true );
@@ -2251,6 +2276,13 @@ ck( 'the one registered on the site reads "Waiting for a decision", amber, the s
 	has( parts_student( $site, 'Źdźbło Łąkowe' ), $waiting_tag ),
 	substr_count( $site, 'Waiting for a decision' ),
 ), array( true, 1 ) );
+/** The closed row of one student on a page already drawn, as it is printed. */
+function closed_part( $html, $name ) { return (string) strstr( parts_student( $html, $name ), '</summary>', true ); }
+ck( 'once the site keeps the record the closed row reads its enrollment\'s own hours: the graduate\'s 150, none for the one on no track', array(
+	has( closed_part( $site, 'Pădure Înaltă' ), ' · Hours: 150 h</span>' ),
+	1 === preg_match( '/hours/i', closed_part( $site, 'Źdźbło Łąkowe' ) ),
+	has( closed_part( $site, 'Źdźbło Łąkowe' ), 'Źdźbło Łąkowe' ),
+), array( true, false, true ) );
 $bare_was = $GLOBALS['index'][ $school_a ]['rows'];
 
 foreach ( $GLOBALS['index'][ $school_a ]['rows'] as $bare_id => $bare_row ) {

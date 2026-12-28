@@ -33,6 +33,11 @@
 	grid-area: head;
 }
 
+/* A guide's or an update's title is the post's own, so a long word in it breaks where it would overflow its line. */
+.wpcpm-guide__head .wpcpm-head__title {
+	overflow-wrap: anywhere;
+}
+
 /* ---------- The list of sections ---------- */
 
 .wpcpm-guide__contents {
@@ -675,6 +680,15 @@
 		grid-template-columns: minmax( 0, 1fr );
 		grid-template-rows: auto;
 		row-gap: 24px;
+	}
+
+	/* Report Card updates put the post before the other updates on a phone. */
+	.wpcpm-frame--mentor-updates .wpcpm-guide--updates,
+	.wpcpm-frame--student-updates .wpcpm-guide--updates {
+		grid-template-areas:
+			"head"
+			"body"
+			"contents";
 	}
 
 	.wpcpm-guide__contents {

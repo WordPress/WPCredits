@@ -133,5 +133,13 @@ foreach ( $it as $f ) {
 ck( 'each key in the list has a call', array_values( array_diff( array_keys( WPCPM_Guide_Jobs::JOBS ), array_keys( $used ) ) ), array() );
 ck( 'no call names a key that is not in the list', array_values( array_diff( array_keys( $used ), array_keys( WPCPM_Guide_Jobs::JOBS ) ) ), array() );
 
+echo "\n-- the quiz is approved in Sensei grading, and the task links it ---------\n";
+
+// WordPress/WPCredits#331: the course page on Learn cannot approve a quiz, so the task links the screen that can.
+// A rewrite of the guide dropped the link once.
+$guide = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'docs/build/administrators.html' );
+$task  = preg_match( '/id="graduate-a-student".*?(?=<h[1-3]\b)/s', $guide, $m ) ? $m[0] : '';
+ck( 'the task Graduate a student links Sensei grading on Learn', false !== strpos( $task, '<a href="https://learn.wordpress.org/wp-admin/admin.php?page=sensei_grading">Sensei grading on Learn</a>' ), true );
+
 echo $fails ? "\n$fails FAILED\n" : "\nAll guide-jobs checks passed.\n";
 exit( $fails ? 1 : 0 );

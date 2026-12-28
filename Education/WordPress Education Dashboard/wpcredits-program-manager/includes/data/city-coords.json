@@ -4,10 +4,20 @@
   "lat": 43.3466,
   "lng": -8.4127
  },
+ "ajmer|india": {
+  "city": "Ajmer",
+  "lat": 26.4499,
+  "lng": 74.6399
+ },
  "albuquerque|united states": {
   "city": "Albuquerque",
   "lat": 35.0841,
   "lng": -106.651
+ },
+ "alicante|spain": {
+  "city": "Alicante",
+  "lat": 38.3452,
+  "lng": -0.481
  },
  "athens|greece": {
   "city": "Athens",
@@ -69,6 +79,11 @@
   "lat": 41.8781,
   "lng": -87.6298
  },
+ "cincinnati|united states": {
+  "city": "Cincinnati",
+  "lat": 39.1031,
+  "lng": -84.512
+ },
  "cochabamba|bolivia": {
   "city": "Cochabamba",
   "lat": -17.4012,
@@ -84,10 +99,20 @@
   "lat": 36.4268,
   "lng": -5.1468
  },
+ "feni|bangladesh": {
+  "city": "Feni",
+  "lat": 23.0186,
+  "lng": 91.3966
+ },
  "ferrara|italy": {
   "city": "Ferrara",
   "lat": 44.8381,
   "lng": 11.6198
+ },
+ "gainesville|united states": {
+  "city": "Gainesville",
+  "lat": 29.6516,
+  "lng": -82.3248
  },
  "genoa|italy": {
   "city": "Genoa",
@@ -128,6 +153,11 @@
   "city": "Katowice",
   "lat": 50.2649,
   "lng": 19.0238
+ },
+ "kebumen|indonesia": {
+  "city": "Kebumen",
+  "lat": -7.6681,
+  "lng": 109.6525
  },
  "kishoreganj|bangladesh": {
   "city": "Kishoreganj",
@@ -184,6 +214,11 @@
   "lat": 43.4715,
   "lng": 10.6798
  },
+ "poznan|poland": {
+  "city": "Poznań",
+  "lat": 52.4064,
+  "lng": 16.9252
+ },
  "pula|croatia": {
   "city": "Pula",
   "lat": 44.8702,
@@ -193,6 +228,11 @@
   "city": "Purwokerto",
   "lat": -7.4214,
   "lng": 109.2343
+ },
+ "rajshahi|bangladesh": {
+  "city": "Rajshahi",
+  "lat": 24.3745,
+  "lng": 88.6042
  },
  "riga|latvia": {
   "city": "Riga",
@@ -234,6 +274,11 @@
   "lat": -6.12,
   "lng": 106.1503
  },
+ "surabaya|indonesia": {
+  "city": "Surabaya",
+  "lat": -7.2575,
+  "lng": 112.7521
+ },
  "tangerang selatan|indonesia": {
   "city": "Tangerang Selatan",
   "lat": -6.2886,
@@ -243,6 +288,11 @@
   "city": "Toledo",
   "lat": 39.8559,
   "lng": -4.0243
+ },
+ "torino|italy": {
+  "city": "Torino",
+  "lat": 45.0703,
+  "lng": 7.6869
  },
  "trento|italy": {
   "city": "Trento",
@@ -258,6 +308,11 @@
   "city": "Valencia",
   "lat": 39.4699,
   "lng": -0.3763
+ },
+ "youngwood|united states": {
+  "city": "Youngwood",
+  "lat": 40.2403,
+  "lng": -79.5767
  },
  "zaragoza|spain": {
   "city": "Zaragoza",

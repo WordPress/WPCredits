@@ -163,6 +163,15 @@ $source = (string) file_get_contents( WPCPM_PLUGIN_DIR . 'includes/class-wpcpm-d
 $body   = preg_match( '/function render_switcher\(.*?\n\t}\n/s', $source, $found ) ? $found[0] : '';
 ck( 'render_switcher() draws its label, list and field through render_combo(), and prints none of them itself', array( false !== strpos( $body, 'self::render_combo(' ), strpos( $body, '<select' ), strpos( $body, '<label' ), strpos( $body, 'role="combobox"' ) ), array( true, false, false, false ) );
 
+// Gate B, 18 Dec (Codex rvgb3 finding 4): WPCPM_UI::field()'s `data` is for the boxes it draws itself; a combo is the
+// shared combobox's, which takes no hooks of the caller's, so a combo with `data` prints exactly as one without.
+foreach ( array( 'includes/class-wpcpm-form-errors.php', 'includes/class-wpcpm-ui.php' ) as $part_file ) {
+	require_once WPCPM_PLUGIN_DIR . $part_file;
+}
+$combo_args = array( 'id' => 'wpcpm-test-pick', 'name' => 'pick', 'label' => 'Pick', 'type' => 'combo', 'options' => array( 'a' => 'Alpha' ), 'find' => 'Find', 'none' => 'None', 'count' => 'Count' );
+$combo_with = WPCPM_UI::field( $combo_args + array( 'data' => array( 'wpcpm-zone' => 'x' ) ) );
+ck( 'a combo field with data prints exactly as one without, and carries none', array( $combo_with === WPCPM_UI::field( $combo_args ), false !== strpos( $combo_with, 'data-wpcpm-zone' ), false !== strpos( $combo_with, 'id="wpcpm-test-pick' ) ), array( true, false, true ) );
+
 printf( "\n%s (%d checks)\n", $fails ? sprintf( '%d FAILURE(S)', $fails ) : 'ALL PASS', $total );
 
 exit( $fails ? 1 : 0 );

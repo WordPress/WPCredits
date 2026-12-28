@@ -51,7 +51,8 @@ function scenario( name, want, got ) {
 	const all = sc.scenes();
 	// The Institution Dashboard's views and pages carry their own widths (seventeen), pinned below, not these lists'.
 	// 1.123.99's planner scenes (`planner`) carry the same seventeen widths.
-	const isInstitutionScene = s => !! s.reader || !! s.gateB || !! s.noScript || !! s.planner || s.area === 'institution-pages';
+	// The Report Cards' open states carry the same seventeen widths (`rcReader`).
+	const isInstitutionScene = s => !! s.reader || !! s.gateB || !! s.noScript || !! s.planner || !! s.rcReader || s.area === 'institution-pages' || s.area === 'report-card-pages';
 	scenario( 'scenes() lists scenes', true, Array.isArray( all ) && all.length > 50 );
 	scenario( 'every scene has an area, a screen, a state and a path on the site (or a _PATH token)', [], all.filter( s => ! s.area || ! s.screen || ! s.state || typeof s.path !== 'string' || ! ( s.path.startsWith( '/' ) || /^\{[A-Z_]+_PATH\}$/.test( s.path ) ) ).map( s => s.screen || '?' ) );
 
@@ -220,6 +221,87 @@ function scenario( name, want, got ) {
 	const rigSource = [ 'bin/ui/scenes.mjs', 'bin/ui/seed.mjs', 'bin/js/ui-rig.js' ].map( f => ( { f, text: require( 'fs' ).readFileSync( path.join( ROOT, f ), 'utf8' ) } ) );
 	scenario( 'every email address in a rig file ends at example.org, example.com or example.test', [], rigSource.flatMap( ( { f, text } ) => ( text.match( /[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g ) || [] ).filter( m => ! /@example\.(org|com|test)$/i.test( m ) ).map( m => f + ' ' + m ) ) );
 	const seedText = rigSource[ 1 ].text;
+
+	// Both Report Cards in the frame, including the readers who must choose somebody.
+	const reportWidths = [ 390, 601, 700, 716, 768, 782, 783, 880, 900, 927, 928, 1000, 1015, 1024, 1110, 1200, 1280 ];
+	const mentorViews = [ 'overview', 'students', 'calls', 'availability', 'events', 'tools' ];
+	const studentViews = [ 'overview', 'program', 'report', 'mentor', 'ai-mentor', 'events', 'tools' ];
+	scenario( 'REPORT_CARD_WIDTHS are the seventeen widths', reportWidths, sc.REPORT_CARD_WIDTHS );
+	scenario( 'MENTOR_VIEWS follow the mentor menu', mentorViews, sc.MENTOR_VIEWS );
+	scenario( 'STUDENT_VIEWS follow the student menu', studentViews, sc.STUDENT_VIEWS );
+	const reportScenes = all.filter( s => s.reportCard && [ 'closed', 'all-open' ].includes( s.state ) );
+	const reportReaders = {
+		mentor: mentorViews,
+		'admin-viewing-mentor': mentorViews.slice( 0, 4 ),
+		'admin-no-mentor': [ 'overview' ],
+		student: studentViews,
+		'admin-viewing-student': studentViews.slice( 0, 5 ),
+		'admin-no-student': [ 'overview' ],
+	};
+	scenario( 'both Report Cards have exactly six readers', Object.keys( reportReaders ).sort(), [ ...new Set( reportScenes.map( s => s.reader ) ) ].sort() );
+	for ( const [ reader, views ] of Object.entries( reportReaders ) ) {
+		const rows = reportScenes.filter( s => s.reader === reader );
+		scenario( `${ reader }: every available view closed and all open, with no other view`, views.flatMap( v => [ `${ v } closed`, `${ v } all-open` ] ), rows.map( s => `${ s.view } ${ s.state }` ) );
+		const mentor = reader.includes( 'mentor' );
+		const page = mentor ? '/mentor-dashboard/' : '/student-dashboard/';
+		const who = mentor ? 'wpcpm_mentor' : 'wpcpm_student_view';
+		const id = mentor ? '{MENTOR_ID}' : '{STUDENT_ID}';
+		const login = reader === 'mentor' ? '{MENTOR_LOGIN}' : reader === 'student' ? '{STUDENT_LOGIN}' : undefined;
+		scenario( `${ reader }: the address, account, open state and widths match the scene`, [ views.length * 2, [] ], [ rows.length, rows.filter( s => {
+			const q = addrOf( s );
+			return ! s.path.startsWith( page ) || ( s.view === 'overview' ? q.has( 'wpcpm_view' ) : q.get( 'wpcpm_view' ) !== s.view ) ||
+				( reader.startsWith( 'admin-viewing' ) ? q.get( who ) !== id : q.has( who ) ) || s.login !== login ||
+				JSON.stringify( s.onlyWidths ) !== JSON.stringify( reportWidths ) ||
+				( s.state === 'all-open' ? ! s.act || s.act.open !== 'main' : !! s.act );
+		} ).map( s => s.screen ) ] );
+	}
+	scenario( 'each Report Card view proves its selected menu item', [], reportScenes.filter( s => ! s.choice && ! ( s.expect?.selectors || [] ).includes( sc.currentItem( s.view ) ) ).map( s => s.screen ) );
+	for ( const width of reportWidths ) {
+		const at = all.filter( s => sc.takenAt( s, sc.sizeOf( width ) ) );
+		const names = at.map( s => sc.fileName( s, sc.sizeOf( width ) ) );
+		scenario( `Report Card scenes exist and all filenames are unique at ${ width }`, [ 48, [] ], [ at.filter( s => reportScenes.includes( s ) ).length, names.filter( ( n, i ) => names.indexOf( n ) !== i ) ] );
+	}
+	const oldReport = all.filter( s => s.reportCard && s.state === 'old-address' );
+	scenario( 'the old Report Card addresses pin their landing view, card, reader, account, widths and open state', [
+		[ '/mentor-dashboard/?wpcpm_student={MENTEE_RECORD}#wpcpm-student-{MENTEE_RECORD}', 'students', '#wpcpm-student-{MENTEE_RECORD}', false, 'mentor', '{MENTOR_LOGIN}', reportWidths, 'main' ],
+		[ '/mentor-dashboard/?wpcpm_month=2026-12', 'calls', '#wpcpm-calls', false, 'mentor', '{MENTOR_LOGIN}', reportWidths, 'main' ],
+		[ '/student-dashboard/?wpcpm_month=2026-12', 'mentor', '#wpcpm-calls', false, 'student', '{STUDENT_LOGIN}', reportWidths, 'main' ],
+		[ '/mentor-dashboard/#wpcpm-availability', 'availability', '#wpcpm-availability', true, 'mentor', '{MENTOR_LOGIN}', reportWidths, 'main' ],
+		[ '/student-dashboard/#wpcpm-report-form', 'report', '#wpcpm-report-form', true, 'student', '{STUDENT_LOGIN}', reportWidths, 'main' ],
+	], oldReport.map( s => [ s.path, s.view, ( s.expect.selectors || [] )[ 1 ], !! s.expect.wait, s.reader, s.login, s.onlyWidths, s.act?.open ] ) );
+	scenario( 'old addresses prove the current menu item and every hash landing waits for its view address', [ 5, [] ], [ oldReport.length, oldReport.filter( s => s.expect.selectors[ 0 ] !== sc.currentItem( s.view ) || ( s.expect.wait && s.expect.address !== 'wpcpm_view=' + s.view ) ).map( s => s.screen ) ] );
+	const reportPages = all.filter( s => s.area === 'report-card-pages' );
+	scenario( 'the two guides and one update for each audience use all seventeen widths', [
+		[ 'mentor-guide', '/mentor-guide/' ], [ 'mentor-update', '{MENTOR_UPDATE_PATH}' ],
+		[ 'student-guide', '/student-guide/' ], [ 'student-update', '{STUDENT_UPDATE_PATH}' ],
+	], reportPages.filter( s => JSON.stringify( s.onlyWidths ) === JSON.stringify( reportWidths ) ).map( s => [ s.screen, s.path ] ) );
+	for ( const reader of [ 'admin-no-mentor', 'admin-no-student' ] ) {
+		const selector = reader === 'admin-no-mentor' ? 'select[name="wpcpm_mentor"]' : 'select[name="wpcpm_student_view"]';
+		scenario( `${ reader }: both choice states expect the chooser`, [ { selectors: [ selector ] }, { selectors: [ selector ] } ], reportScenes.filter( s => s.reader === reader ).map( s => s.expect ) );
+	}
+	for ( const page of reportPages ) {
+		scenario( `${ page.screen }: expects its frame`, { selector: '.wpcpm-frame' }, page.expect );
+	}
+
+	scenario( 'fill resolves a student record inside landing selectors too', [ '#wpcpm-student-example-record' ], ( sc.fill( { path: '/mentor-dashboard/', expect: { selectors: [ '#wpcpm-student-{MENTEE_RECORD}' ] } }, { MENTEE_RECORD: 'example-record' } ).expect || {} ).selectors );
+	const conditional = { reportCard: true, reader: 'student', view: 'ai-mentor', path: '/student-dashboard/?wpcpm_view=ai-mentor' };
+	scenario( 'a conditional view with no permission lookup or a refused lookup is skipped', [ null, null ], [ sc.fill( conditional, {} ), sc.fill( conditional, { REPORT_CARD_VIEWS: { student: [ 'overview' ] } } ) ] );
+	// The base of a comparison is a plugin from before the frame: it has no view lists, and its pictures are the "before".
+	scenario( 'on a plugin with no view lists (the base), a conditional view is still taken', conditional, sc.fill( conditional, { REPORT_CARD_VIEWS: null } ) );
+	scenario( 'the lookups ask for the view lists only where the plugin has them, and say null where it has not', [ true, true ], [
+		/method_exists\( 'WPCPM_Mentors_Dashboard', 'views_for' \) && method_exists\( 'WPCPM_Students_Dashboard', 'views_for' \)/.test( seedText ),
+		/\$out\['views'\] = null;/.test( seedText ),
+	] );
+	scenario( 'a conditional view is kept only while the reader has it', [ conditional, null ], [ sc.fill( conditional, { REPORT_CARD_VIEWS: { student: [ 'ai-mentor' ] } } ), sc.fill( { ...conditional, reader: 'admin-viewing-student', view: 'tools' }, { REPORT_CARD_VIEWS: { 'admin-viewing-student': [ 'overview' ] } } ) ] );
+	scenario( 'the seed makes an update both audiences can read', true, /Example Report Card update/.test( seedText ) && /WPCPM_Content_Access::LEVEL_STUDENTS_MENTORS/.test( seedText ) );
+	scenario( 'the seed supplies the required fixture states and reads the real view gates', [ true, true, true, true, true, true ], [
+		/function reportCardFrameSeed/.test( seedText ) && /reportCardFrameSeed\(\);/.test( seedText ),
+		/\$av\['weekly'\] = array\(\);/.test( seedText ),
+		/WPCPM_Student_Checklist::OPT_ON_SINCE/.test( seedText ) && /student_checklist_enabled/.test( seedText ),
+		/WPCPM_Student_Flags::rows\(\)/.test( seedText ) && ! /update_option\( WPCPM_Student_Flags::OPT_SNAPSHOT|\$settings\['student_flags_mode'\]\s*=/.test( seedText ),
+		/WPCPM_Mentor_Availability::slots\(/.test( seedText ),
+		/WPCPM_Students_Dashboard::views_for/.test( seedText ) && /WPCPM_Mentors_Dashboard::views_for/.test( seedText ),
+	] );
 	scenario( 'the seed adds one invented tutor, tutor.example@example.org, and lookups() answers {DESIGN_TUTOR_LOGIN}, {DESIGN_STUDENT}, {INSTITUTION_UPDATES_PATH} and {INSTITUTION_UPDATES_VIEWING_PATH}', [ true, true, true, true ], [
 		seedText.includes( "email: 'tutor.example@example.org'" ), /DESIGN_TUTOR_LOGIN: loginOf\(TUTOR\.email\)/.test( seedText ), /DESIGN_STUDENT:/.test( seedText ), /INSTITUTION_UPDATES_PATH:/.test( seedText ) && /INSTITUTION_UPDATES_VIEWING_PATH:/.test( seedText ),
 	] );
@@ -312,7 +394,7 @@ function scenario( name, want, got ) {
 	// the scene itself at every width (the kept typing is handed back once), and the scene expects the sentence under its box.
 	const refusals = [ 'invite-refused', 'tutor-add-refused', 'details-refused', 'student-correct-refused' ];
 	scenario( 'each refusal scene posts its form itself (act.refuse) and expects the problem printed under a box (wpcpm-field__problem)', [], gate.filter( s => refusals.includes( s.gateB ) && ! ( s.act && s.act.refuse && s.act.refuse.form && ( s.act.refuse.fill || [] ).length && ( ( s.expect || {} ).selectors || [] ).some( x => /\.wpcpm-field__problem/.test( x ) ) ) ).map( s => s.gateB + ' ' + s.who ) );
-	scenario( 'and only a refusal scene posts', [], all.filter( s => s.act && s.act.refuse && ! refusals.includes( s.gateB ) ).map( s => s.screen ) );
+	scenario( 'and only a refusal scene posts', [], all.filter( s => s.act && s.act.refuse && ! refusals.includes( s.gateB ) && ! Object.keys( sc.CARD_REFUSALS || {} ).some( k => ( s.rcState || '' ).endsWith( k ) ) ).map( s => s.screen ) );
 	const folds = [ 'student-drew', 'student-sky', 'student-report-card', 'student-correct', 'details-correct-now', 'details-ask-checked', 'details-correct-checked', 'details-tracks', 'details-assignment', 'report-revisions' ];
 	scenario( 'each inner fold of Gate B\'s list is opened by its words (openFold) and expected open', [], gate.filter( s => folds.includes( s.gateB ) && ! ( s.act && s.act.openFold && s.act.openFold.text && ( ( s.expect || {} ).selectors || [] ).some( x => /\[open\]/.test( x ) ) ) ).map( s => s.gateB + ' ' + s.who ) );
 	scenario( 'the file box is taken after a file is chosen (act.choose, nothing posted), on Enroll students and on an unsettled Agreement', [], gate.filter( s => /file-chosen$/.test( s.gateB ) && ! ( s.act && s.act.choose && s.act.choose.input && s.act.choose.name ) ).map( s => s.gateB + ' ' + s.who ) );
@@ -461,7 +543,7 @@ function scenario( name, want, got ) {
 	] );
 	// Point 7. With no script: each view of the representative and of an Administrator viewing the school at 390, 768 and 1280
 	// as it loads, the Viewing as select with its Show, and one refusal of each form kind posted with no script.
-	const ns = all.filter( s => s.noScript );
+	const ns = all.filter( s => s.noScript && s.area === 'institution-dashboard' );
 	const nsWant = [
 		...[ 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'events' ].map( v => 'representative ' + v + ' as-loaded' ),
 		...[ 'overview', 'students', 'enroll', 'reports', 'institution', 'agreement', 'administrators' ].map( v => 'admin-viewing-school ' + v + ' as-loaded' ),
@@ -484,6 +566,11 @@ function scenario( name, want, got ) {
 		firedAt( "if (!fired.length) { row.measured = 'no picture: nothing fired';" ) > 0 && firedAt( "if (!fired.length) { row.measured = 'no picture: nothing fired';" ) < firedAt( 'await page.screenshot(' ),
 		firedAt( 'const bad = problem(text);' ) > 0 && firedAt( 'const bad = problem(text);' ) < firedAt( "if (!fired.length) { row.measured" ),
 		/const fresh = fired\.map\(.*\.filter\(k => !FIRED_SEEN\.has\(k\)\);/.test( snapText ) && firedAt( 'if (!fresh.length)' ) < firedAt( 'await page.screenshot(' ),
+	] );
+	scenario( 'snap.mjs --dump keeps a scene\'s markup only when its whole payload passes the names check (Codex rvgb3 finding 1)', [ true, true, false ], [
+		/const pay = await page\.evaluate\(dumpPayload\);/.test( snapText ),
+		/const badDump = problem\(pay\.text\);[\s\S]{0,240}else writeFileSync\(join\(DUMP, file\.replace\([^\n]*\), pay\.html\);/.test( snapText ),
+		/writeFileSync\(join\(DUMP[^\n]*outerHTML/.test( snapText ),
 	] );
 	scenario( 'snap.mjs and measure.mjs open a context with JavaScript off for a no-script scene', [ true, true, true ], [
 		/javaScriptEnabled: !noScript/.test( snapText ) && /newContext\(\{ login: filled\.login \|\| ADMIN_LOGIN, size, noScript: !!filled\.noScript \}\)/.test( snapText ),
@@ -547,6 +634,30 @@ function scenario( name, want, got ) {
 		gm( { heads: [ { kind: 'inner', h: 66, lead: 42, pad: 24, lines: 2, stacked: true, second: { under: true, fits: true } } ] } ).innerHeads44,
 	] );
 
+	// Gate B, 17 Dec retake: a measure that is OFF names its elements (gateWhy(), kept in results.json), so the run says what
+	// to fix; nothing when every measure holds.
+	scenario( 'gateWhy(): the elements behind each measure that is OFF, by measure; an empty object when all hold', [
+		{},
+		{ btn: [ '43.5 button.wpcpm-btn "Show me the code"' ], card: [ '57 summary.a' ], inner: [ '20 summary.b' ], field: [ '36 input#c' ], rowbd: [ '4 a.wpcpm-btn "Add a note"' ] },
+		{ btn: [ '36 a' ], field: [ '38 b' ] },
+	], typeof sc.gateWhy === 'function' ? [
+		sc.gateWhy( goodRaw ),
+		sc.gateWhy( { buttons: [ { h: 40, parts: true, el: 'a' }, { h: 40, parts: true, el: 'b' }, { h: 43.5, parts: true, el: 'button.wpcpm-btn "Show me the code"' }, { h: 60, parts: false, el: 'c' } ], fields: [ { h: 40, tag: 'input', parts: true, el: 'd' }, { h: 40, tag: 'input', parts: true, el: 'e' }, { h: 36, tag: 'input', parts: true, el: 'input#c' }, { h: 90, tag: 'textarea', parts: true, el: 'f' } ], heads: [ { kind: 'card', h: 56, el: 'g' }, { kind: 'card', h: 57, el: 'summary.a' }, { kind: 'inner', h: 44, el: 'h' }, { kind: 'inner', h: 20, el: 'summary.b' } ], rowActions: [ { border: 4, overview: true, secondary: true, alone: true, el: 'i' }, { border: 4, el: 'a.wpcpm-btn "Add a note"' } ] } ),
+		sc.gateWhy( { buttons: [ { h: 40, parts: true, el: 'b' }, { h: 36, parts: true, el: 'a' } ], fields: [ { h: 40, tag: 'input', parts: true, el: 'a' }, { h: 38, tag: 'input', parts: true, el: 'b' } ], heads: [], rowActions: [] } ),
+	] : 'no gateWhy' );
+
+	// Gate B, 17 Dec retake: in the stacked form a fold head's status tag is the grid's line 2 (parts.css, task V1 ruling 1),
+	// 6px under the text column; the head is its lead, that gap, the 22px tag and its padding. A tag with another gap, or a
+	// one-row head the tag stretches (46px), is off; so is a tag pushed under the title in the wide form, where the tag
+	// belongs on the head's one row (Codex, rvgb1 finding 1).
+	scenario( 'gateMeasures(): a stacked inner head with its tag on the line under the text column is its lead, 6, the tag and the padding; another gap, a one-row head of 46, or a wide head with its tag under the title, is off', [ true, false, false, true, false ], [
+		gm( { heads: [ { kind: 'inner', h: 94, lead: 42, pad: 24, lines: 2, stacked: true, second: { under: true, fits: true }, tagUnder: { gap: 6, h: 22 } } ] } ).innerHeads44,
+		gm( { heads: [ { kind: 'inner', h: 98, lead: 42, pad: 24, lines: 2, stacked: true, second: { under: true, fits: true }, tagUnder: { gap: 10, h: 22 } } ] } ).innerHeads44,
+		gm( { heads: [ { kind: 'inner', h: 46, lead: 20, pad: 24, lines: 1, stacked: false } ] } ).innerHeads44,
+		gm( { heads: [ { kind: 'inner', h: 44, lead: 20, pad: 24, lines: 1, stacked: false } ] } ).innerHeads44,
+		gm( { heads: [ { kind: 'inner', h: 72, lead: 20, pad: 24, lines: 1, stacked: false, tagUnder: { gap: 6, h: 22 } } ] } ).innerHeads44,
+	] );
+
 	// 4. The guide pages' own headings are prose, read as an article: not measured against a dashboard block's rhythm.
 	// And what collect() reads for the three above, in Chrome on a page of its own (skipped without Playwright).
 	const col = await import( pathToFileURL( path.join( ROOT, 'bin/ui/collect.mjs' ) ).href );
@@ -569,8 +680,8 @@ function scenario( name, want, got ) {
 			await tab.setContent( `<body style="margin:0"><main>
 				<div class="wpcpm-frame__main" style="width:1000px"><section class="wpcpm-ui-fold-card"><details class="wpcpm-ui-fold">${ head( 56, '<span>Wide card</span>' ) }</details></section></div>
 				<div class="wpcpm-frame__main" style="width:600px"><section class="wpcpm-ui-fold-card"><details class="wpcpm-ui-fold">${ head( 70, '<span>Narrow card</span><span class="wpcpm-ui-fold__phrase">2 students</span>' ) }</details></section>
-				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait">${ head( 68, '<span class="wpcpm-ui-fold__portrait" style="display:block;width:44px;height:44px"></span><span>Ama</span>' ) }</details>
-				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait">${ head( 72, '<span class="wpcpm-ui-fold__portrait" style="display:block;width:44px;height:44px"></span><span>Ama</span>' ) }</details>
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait">${ head( 68, '<span class="wpcpm-ui-fold__portrait" style="display:block;width:44px;height:44px"></span><span>Ama Example</span>' ) }</details>
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait">${ head( 72, '<span class="wpcpm-ui-fold__portrait" style="display:block;width:44px;height:44px"></span><span>Ama Example</span>' ) }</details>
 				<section class="wpcpm-institution__waiting"><ul class="wpcpm-ui-list"><li><div class="wpcpm-ui-list__act"><a class="wpcpm-btn wpcpm-btn--secondary" style="border:1px solid" href="#a">Open the list</a></div></li></ul></section>
 				<ul class="wpcpm-ui-list"><li><div class="wpcpm-ui-list__act"><a class="wpcpm-btn wpcpm-btn--secondary" style="border:1px solid" href="#b">Resend</a></div></li></ul>
 				<div class="wpcpm-guide__body"><p style="margin:0">Prose.</p><h3 style="margin:36px 0 8px">Signing in with a code</h3><p style="margin:0">More prose.</p></div>
@@ -589,6 +700,171 @@ function scenario( name, want, got ) {
 				col.summarize( raw ).offRhythmList.filter( l => l.startsWith( 'heading-above' ) ),
 				{ cardHeads56: g.cardHeads56, innerHeads44: g.innerHeads44, rowActionBorders: g.rowActionBorders },
 			] );
+			// Gate B, 17 Dec retake: a card fold a module prints on its own (`details.wpcpm-ui-fold`, no `--inner`, outside the
+			// shell's `.wpcpm-ui-fold-card`: Availability's and Calls' sections) is a card, as parts.css draws it (the card is the
+			// base, --inner the smaller size); an inner fold inside it stays inner.
+			const tab0 = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0.setContent( `<body style="margin:0"><main><div class="wpcpm-frame__main" style="width:1000px">
+				<details class="wpcpm-ui-fold" open>${ head( 56, '<h3 class="wpcpm-ui-fold__title" style="margin:0">Plan a group session</h3>' ) }
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">${ head( 44, '<span>Repeat it</span>' ) }</details></details>
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner">${ head( 44, '<span>Correct these</span>' ) }</details>
+				</div></main></body>` );
+			const raw0 = await tab0.evaluate( col.collect, 1280 );
+			const tab0b = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0b.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:358px">
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary class="wpcpm-ui-fold__head" style="display:grid;gap:6px 12px;grid-template-columns:minmax(0,auto) 1fr 20px;padding:12px 16px"><span class="wpcpm-ui-fold__lead" style="display:block;grid-column:1/3"><span class="wpcpm-ui-fold__title" style="display:block">Alumni Program Project</span><span class="wpcpm-ui-fold__second" style="display:block;margin-top:2px">Project</span></span><span class="wpcpm-ui-fold__end" style="display:contents"><span class="wpcpm-status" style="display:block;justify-self:start;font:500 12px/18px sans-serif;padding:1px 8px;border:1px solid;grid-column:1;grid-row:2">To do</span></span><span class="wpcpm-ui-fold__chev" style="display:block;width:20px;height:20px;grid-column:3;grid-row:1"></span></summary></details>
+				<section class="wpcpm-report-card__waiting"><ul class="wpcpm-ui-list"><li><div class="wpcpm-ui-list__act"><a class="wpcpm-btn wpcpm-btn--secondary" style="border:1px solid" href="#c">Set your availability</a></div></li></ul></section>
+				<section class="wpcpm-report-card__known"><ul class="wpcpm-ui-list"><li><div class="wpcpm-ui-list__act"><a class="wpcpm-btn wpcpm-btn--secondary" style="border:1px solid" href="#d">See the list</a></div></li></ul></section>
+				<section class="wpcpm-report-card__known"><ul class="wpcpm-ui-list"><li><div class="wpcpm-ui-list__act"><a class="wpcpm-btn" style="border:1px solid" href="#e">Open</a></div></li></ul></section>
+				</div></main></body>` );
+			const raw0b = await tab0b.evaluate( col.collect, 1280 );
+			// Gate B, 17 Dec retake: a table row's hairline (My students, R11) is the row's edge, not room above its content:
+			// the photo rule reads the room inside the head's border.
+			const tab0c = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0c.setContent( `<body style="margin:0"><main><div class="wpcpm-frame__main" style="width:1000px">
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner wpcpm-ui-fold--portrait"><summary class="wpcpm-ui-fold__head" style="display:flex;align-items:center;box-sizing:border-box;padding:16px 0;border-top:1px solid"><span class="wpcpm-ui-fold__portrait" style="display:block;width:44px;height:44px"></span><span class="wpcpm-ui-fold__lead" style="display:block;height:54px">Ama Example</span></summary></details>
+				</div></main></body>` );
+			const raw0c = await tab0c.evaluate( col.collect, 1280 );
+			// Gate B, 17 Dec retake: a title in a block of its own that wraps to two lines is two lines (the session note fold at
+			// 358px, 64px high): the lines are read from the text, not from the title's box.
+			const tab0d = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0d.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:300px">
+				<details class="wpcpm-ui-fold wpcpm-ui-fold--inner"><summary class="wpcpm-ui-fold__head" style="display:grid;grid-template-columns:200px 20px;gap:6px 12px;padding:12px 0"><span class="wpcpm-ui-fold__lead" style="display:block"><span class="wpcpm-ui-fold__title" style="display:block">Add a note for everybody on this session</span></span><span class="wpcpm-ui-fold__chev" style="display:block;width:20px;height:20px"></span></summary></details>
+				</div></main></body>` );
+			const raw0d = await tab0d.evaluate( col.collect, 1280 );
+			// Gate B, 17 Dec (fix round 2): the Calls agenda card's own label, "This week and later", is the card's head, 16px
+			// over its body as the concept card draws it (Stage C, R12: the card's 16px gap); an in-card heading 16px over
+			// its block is still off (8).
+			const tab0e = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0e.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:600px">
+				<div class="wpcpm-agenda" style="padding:16px"><h3 class="wpcpm-agenda__name" style="margin:0 0 16px;font-size:13px">This week and later</h3><ul class="wpcpm-agenda__list" style="margin:0;padding:0"><li>A call</li></ul></div>
+				<div style="padding:16px"><h3 class="wpcpm-ui-h" style="margin:0 0 16px">Notes</h3><p style="margin:0">A note</p></div>
+				</div></main></body>` );
+			const raw0e = await tab0e.evaluate( col.collect, 1280 );
+			// Gate B, 18 Dec (fix round 3; design 7, the parts' 2.4): the compact Viewing as is one row that wraps its Show
+			// under the box with the parts' tie, not a form's last field over its action row; an ordinary form's is still read.
+			const tab0f = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0f.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:600px">
+				<form class="wpcpm-ui-viewing" style="display:flex;flex-wrap:wrap;gap:6px 16px;width:300px"><label class="wpcpm-ui-viewing__label" for="vx">Viewing as student</label><select class="wpcpm-ui-viewing__box" id="vx" style="width:280px;height:40px"><option>Ama Example</option></select><button type="submit" style="height:40px">Show</button></form>
+				<form><label for="vy" style="display:block;margin:0 0 6px">Topic</label><select id="vy" style="display:block;width:280px;height:40px;margin:0"><option>A</option></select><button type="submit" style="display:block;height:40px;margin:6px 0 0">Save</button></form>
+				</div></main></body>` );
+			const raw0f = await tab0f.evaluate( col.collect, 1280 );
+			// Gate B, 18 Dec (fix round 3): the calendar's month sits in one row between its Earlier and Later: the row's
+			// title, no in-card heading over a block; an in-card heading over its block is still read.
+			const tab0g = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0g.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:600px">
+				<div class="wpcpm-calendar"><div class="wpcpm-calendar__head" style="display:flex;justify-content:space-between;align-items:center"><span class="wpcpm-calendar__nav"></span><h4 class="wpcpm-calendar__month" style="margin:0">December 2026</h4><a class="wpcpm-calendar__nav" href="#">Later</a></div><table><tr><td>1</td></tr></table></div>
+				<div><h3 class="wpcpm-ui-h" style="margin:0 0 8px">My mentor</h3><p style="margin:0">Text</p></div>
+				</div></main></body>` );
+			const raw0g = await tab0g.evaluate( col.collect, 1280 );
+			// Gate B, 18 Dec (fix round 3): a group of boxes under one legend with one hint (the planner's More dates) is one
+			// field: the legend is the label of its first row, 6px over it; the hint is read once, 6px under the last row; the
+			// field before it stands 14px over the legend. A hint 14px under the last row is off.
+			const tab0h = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			const grp = ( id, hintGap ) => `<form><div class="wpcpm-ui-field" style="margin:0"><label for="${ id }a" style="display:block;margin:0 0 6px;line-height:20px">Sessions</label><input type="number" id="${ id }a" style="display:block;height:40px;width:200px;box-sizing:border-box;margin:0"></div>
+				<fieldset style="margin:14px 0 0;padding:0;border:0;min-width:0"><legend style="padding:0;margin:0;line-height:20px;float:left;width:100%">More dates</legend><div style="clear:both;display:flex;flex-wrap:wrap;gap:14px;width:420px;padding-top:6px">${ [ 1, 2, 3, 4 ].map( n => `<input type="date" id="${ id }${ n }" aria-label="Date ${ n }" aria-describedby="${ id }h" style="height:40px;width:200px;box-sizing:border-box;margin:0">` ).join( '' ) }</div><p id="${ id }h" style="margin:${ hintGap }px 0 0;line-height:20px">Leave the ones you do not need empty.</p></fieldset></form>`;
+			await tab0h.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:600px">${ grp( 'g', 6 ) }${ grp( 'k', 14 ) }</div></main></body>` );
+			const raw0h = await tab0h.evaluate( col.collect, 1280 );
+			const gk = p => raw0h.gaps.filter( g => g.el.startsWith( 'input#' + p ) ).map( g => [ g.kind, g.px, g.el.split( ' ' )[ 0 ] ] );
+			scenario( 'collect() in Chrome: a group of boxes under one legend with one hint is one field: its legend 6px over the first row, its hint once 6px under the last, 14px under the field before it', [
+				[ [ 'field-field', 14, 'input#g1' ], [ 'field-hint', 6, 'input#g4' ], [ 'label-field', 6, 'input#g1' ], [ 'label-field', 6, 'input#g2' ], [ 'label-field', 6, 'input#ga' ] ],
+				[ 'field-hint 14px input#k4 ""' ],
+			], [ gk( 'g' ).sort( ( x, y ) => ( x[ 0 ] + x[ 2 ] ).localeCompare( y[ 0 ] + y[ 2 ] ) ), col.summarize( raw0h ).offRhythmList.filter( l => /#k/.test( l ) ) ] );
+			// Codex rvgb3 finding 3: only a legend's group shares its hint. Two fields with labels of their own, no fieldset, tied
+			// to one hint are two fields: each is read to the hint, so the first one's distance is not hidden.
+			const tab0i = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0i.setContent( `<body style="margin:0;font:400 14px/20px sans-serif"><main><div class="wpcpm-frame__main" style="width:600px"><form>${ [ 1, 2 ].map( n => `<div style="margin:${ 1 === n ? 0 : 14 }px 0 0"><label for="s${ n }" style="display:block;margin:0 0 6px;line-height:20px">Box ${ n }</label><input type="date" id="s${ n }" aria-describedby="sh" style="display:block;height:40px;width:200px;box-sizing:border-box;margin:0"></div>` ).join( '' ) }<p id="sh" style="margin:6px 0 0;line-height:20px">One hint.</p></form></div></main></body>` );
+			const raw0i = await tab0i.evaluate( col.collect, 1280 );
+			// A box with a label of its own, even one only a screen reader hears (the Weekly hours' times), is not the legend's:
+			// the legend is a group's label only for boxes with none (Gate B, 18 Dec).
+			const tab0k = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0k.setContent( '<body style="margin:0;font:400 14px/20px sans-serif"><style>.screen-reader-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style><main><div class="wpcpm-frame__main" style="width:600px"><form><fieldset style="margin:0;padding:0;border:0"><legend style="padding:0;line-height:20px">Weekly hours</legend><div style="padding-top:20px"><label class="screen-reader-text" for="w1">Start time on Monday</label><input type="time" id="w1" style="height:40px;margin:0"></div></fieldset></form></div></main></body>' );
+			const raw0k = await tab0k.evaluate( col.collect, 1280 );
+			scenario( 'collect() in Chrome: a box with a label only a screen reader hears is not measured from a legend', [], raw0k.gaps.filter( g => g.el.startsWith( 'input#w1' ) && 'label-field' === g.kind ).map( g => g.px ) );
+			// Codex rvgb3 finding 1: the markup --dump keeps is checked as a whole. dumpPayload() returns the frame's markup and
+			// every word in it a reader may not see: hidden inputs, closed folds, attributes, comments (class and style are code).
+			const tab0j = await browser.newPage( { viewport: { width: 1280, height: 900 } } );
+			await tab0j.setContent( '<body><p>out of the frame</p><div class="wpcpm-frame" data-x="Attr Example"><!-- Comment Example --><input type="hidden" name="h" value="Hidden Example"><details><summary>S</summary><p>Closed Example</p></details><span title="Title Example" class="Class Example" style="color:red">v</span><textarea>Typed Example</textarea></div></body>' );
+			const pay = await tab0j.evaluate( col.dumpPayload );
+			// Codex rvgb4 finding 1: words of two blocks side by side stay two words, and a template is read as its own markup
+			// (its decoded text, attributes and comments), not as raw HTML.
+			await tab0j.setContent( '<body><div class="wpcpm-frame"><div hidden>Refused Example</div><p>Next</p><template><span title="Tpl Attr">Tpl &amp; Text</span><!-- Tpl Comment --></template></div></body>' );
+			const pay2 = await tab0j.evaluate( col.dumpPayload );
+			scenario( 'dumpPayload() in Chrome: a hidden block\'s words end at the block, and a template\'s text, attributes and comments are read decoded', [ true, true, true, true ], [ /Refused Example(?![\p{L}\p{N}])/u.test( pay2.text ), pay2.text.includes( 'Tpl Attr' ), pay2.text.includes( 'Tpl & Text' ), pay2.text.includes( 'Tpl Comment' ) ] );
+			// Codex rvgb5 finding 1: a name split across inline elements, in a block between two other blocks, is read whole
+			// and ends at its block, in the frame and in a template.
+			await tab0j.setContent( '<body><div class="wpcpm-frame"><p>Before</p><div hidden><span>Refused</span> Example</div><p>After</p><template><p>Top</p><div><b>Tpl</b> Name</div><p>End</p></template></div></body>' );
+			const pay3 = await tab0j.evaluate( col.dumpPayload );
+			const whole = ( s, n ) => new RegExp( '(?<![\\p{L}\\p{N}])' + n + '(?![\\p{L}\\p{N}])', 'u' ).test( s );
+			scenario( 'dumpPayload() in Chrome: a name split across inline elements in a block between blocks is read whole, in the frame and in a template', [ true, true ], [ whole( pay3.text, 'Refused Example' ), whole( pay3.text, 'Tpl Name' ) ] );
+			// Codex rvgb6 finding 1: no tag list decides it. A block the list does not name (search), between inline neighbours,
+			// in the frame, in nested templates and on a page with no frame; a name cut mid-word by a known inline element beside
+			// an unnamed block; and one cut by an unnamed element between known blocks.
+			const pays6 = [];
+			for ( const html of [
+				'<body><div class="wpcpm-frame"><span>Before</span><search hidden><span>Refused</span> Example</search><span>After</span></div></body>',
+				'<body><div class="wpcpm-frame"><template><template><span>Before</span><search><span>Refused</span> Example</search><span>After</span></template></template></div></body>',
+				'<body><main><span>Before</span><search hidden><span>Refused</span> Example</search><span>After</span></main></body>',
+				'<body><div class="wpcpm-frame"><search>Before</search><span>Refu</span>sed Example<search>After</search></div></body>',
+				'<body><div class="wpcpm-frame"><p>Before</p><x-i>Refu</x-i>sed Example<p>After</p></div></body>',
+			] ) {
+				await tab0j.setContent( html );
+				pays6.push( whole( ( await tab0j.evaluate( col.dumpPayload ) ).text, 'Refused Example' ) );
+			}
+			scenario( 'dumpPayload() in Chrome: a split name is read whole beside a block no list names, in templates, with no frame, and cut mid-word', [ true, true, true, true, true ], pays6 );
+			// Codex rvgb7 finding 1: spans the page's style makes blocks, around a name cut mid-word by another span, in the
+			// frame, in nested templates and with no frame. No tag decides it: neighbouring pieces of text are read joined.
+			const pays7 = [];
+			const B = '<span style="display:block">Before</span><span>Refu</span>sed Example<span style="display:block">After</span>';
+			for ( const html of [ '<body><div class="wpcpm-frame">' + B + '</div></body>', '<body><div class="wpcpm-frame"><template><template>' + B + '</template></template></div></body>', '<body><main>' + B + '</main></body>' ] ) {
+				await tab0j.setContent( html );
+				pays7.push( whole( ( await tab0j.evaluate( col.dumpPayload ) ).text, 'Refused Example' ) );
+			}
+			scenario( 'dumpPayload() in Chrome: a name cut mid-word between spans styled as blocks is read whole, in the frame, in templates and with no frame', [ true, true, true ], pays7 );
+			// Codex rvgb8 finding 1: a name in four pieces of text with its space a piece of its own, between spans styled as
+			// blocks, in the frame, in nested templates and with no frame: the space between pieces is kept.
+			const pays8 = [];
+			const B8 = '<span style="display:block">Before</span><span>Refu</span><span>sed</span> <span>Example</span><span style="display:block">After</span>';
+			for ( const html of [ '<body><div class="wpcpm-frame">' + B8 + '</div></body>', '<body><div class="wpcpm-frame"><template><template>' + B8 + '</template></template></div></body>', '<body><main>' + B8 + '</main></body>' ] ) {
+				await tab0j.setContent( html );
+				pays8.push( whole( ( await tab0j.evaluate( col.dumpPayload ) ).text, 'Refused Example' ) );
+			}
+			scenario( 'dumpPayload() in Chrome: a name whose space is a piece of its own is read whole between spans styled as blocks, in the frame, in templates and with no frame', [ true, true, true ], pays8 );
+			// Codex rvgb9 finding 1: an element gives the space between a name's pieces (a line break, an empty block), between
+			// spans styled as blocks, in the frame, in nested templates and with no frame.
+			const pays9 = [];
+			for ( const sep of [ '<br>', '<div></div>' ] ) {
+				const B9 = '<span style="display:block">Before</span><span>Refu</span><span>sed</span>' + sep + '<span>Example</span><span style="display:block">After</span>';
+				for ( const html of [ '<body><div class="wpcpm-frame">' + B9 + '</div></body>', '<body><div class="wpcpm-frame"><template><template>' + B9 + '</template></template></div></body>', '<body><main>' + B9 + '</main></body>' ] ) {
+					await tab0j.setContent( html );
+					pays9.push( whole( ( await tab0j.evaluate( col.dumpPayload ) ).text, 'Refused Example' ) );
+				}
+			}
+			scenario( 'dumpPayload() in Chrome: a name whose space is a line break or an empty block is read whole, in the frame, in templates and with no frame', [ true, true, true, true, true, true ], pays9 );
+			// Codex rvgb10 finding 1: an element no list names, styled inline, inside the name, with its space a text space, a
+			// line break or an empty block, in the frame, in nested templates and with no frame. Every boundary between a
+			// run's pieces is read both joined and apart, so no tag, style or separator decides.
+			const pays10 = [];
+			for ( const sep of [ ' ', '<br>', '<div></div>' ] ) {
+				const B10 = '<span style="display:block">Before</span><span>Refu</span><x-box style="display:inline">sed</x-box>' + sep + '<span>Example</span><span style="display:block">After</span>';
+				for ( const html of [ '<body><div class="wpcpm-frame">' + B10 + '</div></body>', '<body><div class="wpcpm-frame"><template><template>' + B10 + '</template></template></div></body>', '<body><main>' + B10 + '</main></body>' ] ) {
+					await tab0j.setContent( html );
+					pays10.push( whole( ( await tab0j.evaluate( col.dumpPayload ) ).text, 'Refused Example' ) );
+				}
+			}
+			scenario( 'dumpPayload() in Chrome: a name cut by an element no list names is read whole whatever gives its space, in the frame, in templates and with no frame', Array( 9 ).fill( true ), pays10 );
+			scenario( 'dumpPayload() in Chrome: the frame\'s markup, and its text with hidden values, closed folds, attributes and comments, but not class or style', [ true, true, true, true, true, true, true, true, false, false, false ], [ pay.html.startsWith( '<div class="wpcpm-frame"' ) && pay.html.endsWith( '</div>' ), ...[ 'Attr', 'Comment', 'Hidden', 'Closed', 'Title', 'Typed' ].map( w => pay.text.includes( w + ' Example' ) ), pay.text.includes( 'S' ), pay.text.includes( 'Class Example' ), pay.text.includes( 'color:red' ), pay.text.includes( 'out of the frame' ) ] );
+			scenario( 'collect() in Chrome: two fields with labels of their own and no legend, tied to one hint, are each read to it', [ [ 'field-hint', 'input#s1' ], [ 'field-hint', 'input#s2' ] ], raw0i.gaps.filter( g => 'field-hint' === g.kind ).map( g => [ g.kind, g.el.split( ' ' )[ 0 ] ] ) );
+			scenario( 'collect() in Chrome: the calendar\'s month between Earlier and Later is the row\'s title, no heading measured; an in-card heading still is', [ 'h3.wpcpm-ui-h "My mentor"' ], raw0g.headings.map( h => h.el ) );
+			scenario( 'collect() in Chrome: the Viewing as row\'s Show wrapped under its box is no action row of a form; an ordinary form\'s button 6px under its field is off', [ [ [ 'field-actions', 6, 'select#vy' ] ], [ 'field-actions 6px select#vy "A"' ] ], [ raw0f.gaps.filter( g => /actions/.test( g.kind ) ).map( g => [ g.kind, g.px, g.el.split( ' ' )[ 0 ] ] ), col.summarize( raw0f ).offRhythmList.filter( l => /actions/.test( l ) ) ] );
+			scenario( 'collect() in Chrome: the agenda card\'s own label is its head, 16px over its body, on the rhythm; an in-card heading 16px over its block is off', [ [ [ 'card-label-below', 16 ], [ 'heading-below', 16 ] ], [ 'heading-below 16px h3.wpcpm-ui-h "Notes"' ] ], [ raw0e.gaps.filter( g => /below/.test( g.kind ) ).map( g => [ g.kind, g.px ] ), col.summarize( raw0e ).offRhythmList ] );
+			scenario( 'collect() in Chrome: a title in a block of its own that wraps is read as its two lines, and the 64px head passes', [ [ [ 2, 40, 64 ] ], true ], [ raw0d.heads.map( h => [ h.lines, h.lead, Math.round( h.h ) ] ), sc.gateMeasures( raw0d ).innerHeads44 ] );
+			scenario( 'collect() in Chrome: a photo row with a hairline on top reads its room inside the border, 16 and 16, and passes', [ [ { above: 16, below: 16 } ], true ], [ raw0c.heads.map( h => h.photo ), sc.gateMeasures( raw0c ).innerHeads44 ] );
+			// Design 2.7 (dashboards look alike): the Report Cards' Overview rows, Waiting for you and Good to know, carry the
+			// one secondary button the Institution Overview's rows carry; a primary there is still off.
+			scenario( 'collect() in Chrome: a Report Card Overview row\'s one secondary button is its action, as on the Institution Overview; a primary there is off', [ [ true, true, true ], 1 ], [ raw0b.rowActions.map( a => !! a.overview ), sc.gateMeasures( raw0b ).rowActionBorders ] );
+			scenario( 'collect() in Chrome: a stacked inner head knows its tag is on the line under the text column, 6px under it, 22px high, and passes', [ [ { gap: 6, h: 22 } ], true ], [ raw0b.heads.map( h => h.tagUnder ), sc.gateMeasures( raw0b ).innerHeads44 ] );
+			scenario( 'collect() in Chrome: a module\'s own card fold (no --inner, no shell around it) is a card head; the inner folds in and beside it stay inner', [ [ 'card', 56 ], [ 'inner', 44 ], [ 'inner', 44 ] ], raw0.heads.map( h => [ h.kind, h.h ] ) );
 			// Round 2, F8: the same reading on the parts' own markup: a wrapped portrait row (its second piece's text two
 			// lines), whose room above and below is read by the boxes of the portrait, the lead, the end and the chevron; a
 			// one-line card head and one with a phrase in the narrow form; an inner head of words with its second piece under
@@ -715,6 +991,21 @@ function scenario( name, want, got ) {
 	scenario( 'refuseUnlessCopy refuses when the copy answers another siteurl', 'refused', outcome( copy.BASE, answering( 'https://example.org', copy.BASE ) ) );
 	scenario( 'refuseUnlessCopy refuses when the copy answers another home', 'refused', outcome( copy.BASE, answering( copy.BASE, 'https://example.org' ) ) );
 	scenario( 'refuseUnlessCopy returns when both siteurl and home are BASE, having asked for both', [ 'returned', [ 'option get siteurl', 'option get home' ] ], ( () => { const st = answering( copy.BASE, copy.BASE ); return [ outcome( copy.BASE, st ), st.asked ]; } )() );
+	{
+		// A stand-in WP-CLI that fails as an uncaught exception in eval does.
+		const fs = require( 'fs' );
+		const fake = fs.mkdtempSync( path.join( require( 'os' ).tmpdir(), 'ui-rig-wp-' ) );
+		fs.mkdirSync( path.join( fake, 'bin' ) );
+		fs.writeFileSync( path.join( fake, 'bin/wp' ), '#!/bin/sh\necho "PHP Warning:  a notice" >&2\necho "PHP Fatal error:  Uncaught RuntimeException: The Example update category is missing. in /x:3" >&2\nexit 255\n', { mode: 0o755 } );
+		const before = process.env.WPCPM_DOCKER;
+		process.env.WPCPM_DOCKER = fake;
+		const standIn = await import( pathToFileURL( path.join( ROOT, 'bin/ui/copy.mjs' ) ).href + '?stand-in' );
+		if ( undefined === before ) { delete process.env.WPCPM_DOCKER; } else { process.env.WPCPM_DOCKER = before; }
+		let said = '';
+		try { standIn.wp( [ 'eval', 'x' ] ); } catch ( e ) { said = String( e.message ); }
+		fs.rmSync( fake, { recursive: true, force: true } );
+		scenario( 'a failed WP-CLI call carries the uncaught error line and no other stderr', [ true, false ], [ said.includes( 'Uncaught RuntimeException: The Example update category is missing.' ), said.includes( 'a notice' ) ] );
+	}
 
 	// ------------------------------------------------------------ error pages and the proxy after a restore
 	scenario( 'errorPage: the proxy\'s 502 is refused by its answer', 'the page answered 502', sc.errorPage( { status: 502, title: '502 Bad Gateway', text: '502 Bad Gateway nginx' } ) );
@@ -743,6 +1034,18 @@ function scenario( name, want, got ) {
 	const doc = lay.page( [ { name: 'Case one', html: '<p>x</p>' } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } );
 	scenario( 'layout page(): one case at one width holds its width once', 1, ( doc.match( /width:358px/g ) || [] ).length );
 	scenario( 'layout page(): and its main-area container once', 1, ( doc.match( /container:wpcpm-main\/inline-size/g ) || [] ).length );
+	scenario( 'layout surfaceOf(): mentor and student answer their specs, both live', [ [ 'mentor', 'overview', 'Mentor Report Card', 'mentor', true ], [ 'student', 'overview', 'Student Report Card', 'student', true ] ], [ 'mentor', 'student' ].map( k => { const s = lay.surfaceOf( k ); return [ s.key, s.view, s.spec.label, s.spec.page, s.spec.live ]; } ) );
+	scenario( 'layout surfaceOf(): a Report Card can name its view, and a surface that is none stops', [ 'calls', true ], [ lay.surfaceOf( 'mentor/calls' ).view, ( () => { try { lay.surfaceOf( 'teacher' ); return false; } catch ( e ) { return /is not one the harness draws/.test( e.message ); } } )() ] );
+	scenario( 'layout frameFor(): a case on mentor sits in wpcpm-frame--mentor and the root wpcpm-dashboard wpcpm-mentor wpcpm-mentor--overview, both with the switch\'s class', [ '<div class="wpcpm-frame wpcpm-frame--mentor wpcpm-ui-on" data-wpcpm-frame>', '<div class="wpcpm-dashboard wpcpm-mentor wpcpm-mentor--overview wpcpm-ui-on">' ], ( () => { const f = lay.frameFor( { name: 'a', html: '<p>x</p>' }, 800, 'mentor' ); return [ f.open.slice( 0, f.open.indexOf( '<div class="wpcpm-frame__body">' ) ), f.open.slice( f.open.indexOf( '<div class="wpcpm-dashboard' ) ) ]; } )() );
+	scenario( 'layout frameFor(): and a case on student in wpcpm-frame--student and the root wpcpm-dashboard wpcpm-student wpcpm-student--overview, both with the switch\'s class', [ true, true ], ( () => { const f = lay.frameFor( { name: 'a', html: '<p>x</p>' }, 800, 'student' ); return [ f.open.includes( '<div class="wpcpm-frame wpcpm-frame--student wpcpm-ui-on" data-wpcpm-frame>' ), f.open.endsWith( '<div class="wpcpm-dashboard wpcpm-student wpcpm-student--overview wpcpm-ui-on">' ) ]; } )() );
+	scenario( 'layout page(): a Report Card page loads its own sheets in the Institution Dashboard\'s order: the parts, the card\'s, the frame\'s, report-print, the theme\'s tail', [ true, true ], ( () => { const order = ( key, names ) => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: key } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); const at = names.map( n => html.indexOf( '/assets/css/' + n + '.css"' ) ); return at.every( ( v, i ) => v > 0 && ( 0 === i || v > at[ i - 1 ] ) ); }; return [ order( 'mentor', [ 'parts', 'dashboard', 'triage', 'calendar', 'dashboard-frame', 'report-print' ] ), order( 'student', [ 'parts', 'dashboard', 'student', 'calendar', 'tutor', 'dashboard-frame', 'report-print' ] ) ]; } )() );
+	// student.css declares dashboard.css (the Mentor Report Card's sheet) its dependency (WPCPM_Students_Dashboard::register_assets()), so
+	// WordPress prints dashboard.css first and once (Gate B, 18 Dec, Codex rvgb3 finding 2).
+	scenario( 'layout page(): the Student Report Card loads dashboard.css once, before student.css, as its dependency', [ 1, true ], ( () => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: 'student' } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); return [ html.split( '/assets/css/dashboard.css"' ).length - 1, html.indexOf( '/assets/css/dashboard.css"' ) < html.indexOf( '/assets/css/student.css"' ) ]; } )() );
+	// Gate B, 18 Dec (fix round 3): the theme's wpcredits_dashboard_assets() then prints, on every frame page, the
+	// dashboard sheets the page has not printed yet (inc/dashboard.php): on a Report Card administrator.css among them,
+	// whose 12px above the quiet line the copy measured under Waiting for you and the harness did not.
+	scenario( 'layout page(): and then the dashboard sheets the theme prints on every frame page, as the copy loads them', [ true, true ], ( () => { const order = ( key, names ) => { const html = lay.page( [ { name: 'a', html: '<p>x</p>', surface: key } ], [ 358 ], { pluginDir: ROOT, themeDir: path.join( ROOT, 'no-such-theme' ) } ); const at = names.map( n => html.indexOf( '/assets/css/' + n + '.css"' ) ); return at.every( ( v, i ) => v > 0 && ( 0 === i || v > at[ i - 1 ] ) ); }; return [ order( 'mentor', [ 'report-print', 'student', 'institution', 'administrator', 'sponsor' ] ), order( 'student', [ 'report-print', 'institution', 'administrator', 'sponsor' ] ) ]; } )() );
 
 	// ------------------------------------------------------------ the layout harness, in Chrome
 	const run = await import( pathToFileURL( path.join( ROOT, 'bin/ui/layout/run.mjs' ) ).href );
@@ -848,6 +1151,680 @@ function scenario( name, want, got ) {
 			scenario( 'layout censusRows(): a row per gap and edge off, and one count of the edges on, each with its case, surface and window', [ true, true, true ], ( () => { const rows = run.censusRows( seeded.results ); return [ rows.some( x => 'gap' === x.type && 'touch' === x.case && 'institution' === x.surface && 390 === x.win ), rows.some( x => 'edge' === x.type && 'legend' === x.k && 2 === x.at ), rows.some( x => 'zero edges' === x.type && x.count > 0 ) ]; } )() );
 		}
 	}
+
+	// ------------------------------------------------------------ Both Report Cards on the shared parts: open states, refusals, long words, folded menu and no-script
+	const rcOpen = all.filter( s => s.rcReader && ! s.folded && ! s.noScript );
+	const rcAny = all.filter( s => s.rcReader );
+	const [ rM, rAM, rS, rAS ] = [ 'mentor', 'admin-viewing-mentor', 'student', 'admin-viewing-student' ];
+	const rcLong = [ 'long-mentor', 'admin-viewing-long-mentor' ], rcLongS = [ 'long-student', 'admin-viewing-long-student' ];
+	const rcWant = {
+		'student-fold': [ rM, rAM ], 'past-students': [ rM, rAM ], 'planner': [ rM, rAM ], 'availability-editor': [ rM, rAM ], 'viewing-as-mentor': [ rAM ],
+		'long-words-overview': rcLong, 'long-words-students': rcLong, 'long-words-choice': [ 'admin-no-mentor' ],
+		'report-sections': [ rS, rAS ], 'feedback-f1': [ rS, rAS ], 'feedback-f2': [ rS, rAS ], 'feedback-f3': [ rS, rAS ], 'report-refused': [ rS, rAS ], 'feedback-refused': [ rS, rAS ],
+		'viewing-as-student': [ rAS ], 'long-words-student-overview': rcLongS, 'long-words-student-program': rcLongS, 'long-words-mentor': rcLongS, 'long-words-pick': [ 'admin-no-student' ],
+	};
+	const rcViewOf = { 'student-fold': 'students', 'past-students': 'students', 'planner': 'calls', 'availability-editor': 'availability', 'long-words-students': 'students', 'report-sections': 'report', 'feedback-f1': 'report', 'feedback-f2': 'report', 'feedback-f3': 'report', 'report-refused': 'report', 'feedback-refused': 'report', 'long-words-student-program': 'program', 'long-words-mentor': 'mentor' };
+	const rcStates = rcOpen.filter( s => s.rcState );
+	scenario( 'an Administrator with nobody named has the choice keeping a view on each Report Card', [
+		[ 'admin-no-mentor-choice-keeps-students', '/mentor-dashboard/?wpcpm_view=students', 'Choose a mentor' ],
+		[ 'admin-no-student-choice-keeps-program', '/student-dashboard/?wpcpm_view=program', 'Choose a student' ],
+	], rcOpen.filter( s => s.choice && ! s.rcState ).map( s => [ s.screen, s.path, ( ( s.expect || {} ).texts || [] ).map( t => t[ 1 ] )[ 0 ] || '' ] ) );
+	scenario( 'REPORT_CARD_STATES lists every open state of both Report Cards on the parts, and nothing else', Object.keys( rcWant ).sort(), Object.keys( sc.REPORT_CARD_STATES || {} ).sort() );
+	scenario( 'each Report Card open state has a scene for every reader who can see it and for no other', [], Object.entries( rcWant ).filter( ( [ k, want ] ) => JSON.stringify( [ ...want ].sort() ) !== JSON.stringify( [ ...new Set( rcStates.filter( s => s.rcState === k ).map( s => s.rcReader ) ) ].sort() ) ).map( ( [ k ] ) => k ) );
+	scenario( 'and one scene per Report Card state and reader, each on its view and on the card\'s own page', [ [], [] ], [
+		rcStates.filter( ( s, i ) => rcStates.findIndex( o => o.rcState === s.rcState && o.rcReader === s.rcReader ) !== i ).map( s => s.rcState + ' ' + s.rcReader ),
+		rcStates.filter( s => { const want = rcViewOf[ s.rcState ] || 'overview'; const q = new URLSearchParams( s.path.split( '?' )[ 1 ] || '' ); return ( q.get( 'wpcpm_view' ) || 'overview' ) !== want || ! s.path.startsWith( 'mentor' === s.area.split( '-' )[ 0 ] ? '/mentor-dashboard/' : '/student-dashboard/' ); } ).map( s => s.rcState + ' ' + s.rcReader ),
+	] );
+	const rcFoldable = [
+		...reportScenes.filter( s => s.state === 'all-open' ),
+		...reportPages.filter( s => ! s.folded ),
+		...rcOpen,
+	];
+	const rcFolded = all.filter( s => s.folded && ( /-report-card$/.test( s.area ) || s.area === 'report-card-pages' ) );
+	scenario( 'every open Report Card view, guide, update and open state is taken at the seventeen widths, and again with the menu folded at 1110 and 1200 alone', [ [], [], [] ], [
+		rcOpen.filter( s => ! s.onlyWidths || s.onlyWidths.join() !== reportWidths.join() || s.panelBuild !== 'after' ).map( s => s.screen + ' ' + s.state ),
+		rcFoldable.filter( s => ! rcFolded.some( f => f.area === s.area && f.screen === s.screen && f.state === s.state + '-menu-folded' && f.onlyWidths.join() === '1110,1200' && f.path === s.path ) ).map( s => s.screen + ' ' + s.state ),
+		rcFolded.filter( f => ! /-menu-folded$/.test( f.state ) || f.onlyWidths.join() !== '1110,1200' ).map( f => f.screen + ' ' + f.state ),
+	] );
+	const rcNames = reportWidths.flatMap( w => all.filter( s => ( /-report-card$/.test( s.area ) || s.area === 'report-card-pages' ) && sc.takenAt( s, sc.sizeOf( w ) ) ).map( s => sc.fileName( s, sc.sizeOf( w ) ) ) );
+	scenario( 'every Report Card file name is unique at every one of the seventeen widths', [], rcNames.filter( ( n, i ) => rcNames.indexOf( n ) !== i ) );
+	const rcWho = {
+		'mentor': [ '{MENTOR_LOGIN}', '' ], 'admin-viewing-mentor': [ undefined, 'wpcpm_mentor={MENTOR_ID}' ], 'admin-no-mentor': [ undefined, '' ],
+		'student': [ '{STUDENT_LOGIN}', '' ], 'admin-viewing-student': [ undefined, 'wpcpm_student_view={STUDENT_ID}' ], 'admin-no-student': [ undefined, '' ],
+		'long-mentor': [ '{LONG_MENTOR_LOGIN}', '' ], 'admin-viewing-long-mentor': [ undefined, 'wpcpm_mentor={LONG_MENTOR_ID}' ],
+		'long-student': [ '{LONG_CARD_STUDENT_LOGIN}', '' ], 'admin-viewing-long-student': [ undefined, 'wpcpm_student_view={LONG_CARD_STUDENT_ID}' ],
+	};
+	scenario( 'each Report Card open-state and no-script scene signs in as its reader and names whom an Administrator views in the address', [], rcAny.filter( s => {
+		const want = rcWho[ s.rcReader ];
+		const q = new URLSearchParams( s.path.split( '?' )[ 1 ] || '' );
+		const named = q.get( 'wpcpm_mentor' ) ? 'wpcpm_mentor=' + q.get( 'wpcpm_mentor' ) : ( q.get( 'wpcpm_student_view' ) ? 'wpcpm_student_view=' + q.get( 'wpcpm_student_view' ) : '' );
+		return ! want || s.login !== want[ 0 ] || named !== want[ 1 ];
+	} ).map( s => s.screen ) );
+	const viewingSel = card => `.wpcpm-head .wpcpm-ui-head-row form.wpcpm-ui-viewing select[name="${ 'mentor' === card ? 'wpcpm_mentor' : 'wpcpm_student_view' }"]`;
+	const choiceViewingSel = card => `.wpcpm-report-card__choice form.wpcpm-ui-viewing select[name="${ 'mentor' === card ? 'wpcpm_mentor' : 'wpcpm_student_view' }"]`;
+	scenario( 'the compact Viewing as is a scene for an Administrator viewing each Report Card, expecting the select in the head row', [ true, true ], [
+		rcStates.filter( s => s.rcState === 'viewing-as-mentor' ).length === 1 && rcStates.filter( s => s.rcState === 'viewing-as-mentor' ).every( s => ( s.expect.selectors || [] ).includes( viewingSel( 'mentor' ) ) ),
+		rcStates.filter( s => s.rcState === 'viewing-as-student' ).length === 1 && rcStates.filter( s => s.rcState === 'viewing-as-student' ).every( s => ( s.expect.selectors || [] ).includes( viewingSel( 'student' ) ) ),
+	] );
+	scenario( 'each inner fold on both Report Cards is opened by its words or form and expected open on the shared parts', [], rcStates.filter( s => [ 'student-fold', 'past-students', 'planner', 'availability-editor', 'feedback-f1', 'feedback-f2', 'feedback-f3', 'report-sections' ].includes( s.rcState ) && ! ( s.act && ( ( s.act.openFold && s.act.openFold.text ) || s.act.open ) && ( s.expect.selectors || [] ).some( x => /\[open\]/.test( x ) ) ) ).map( s => s.rcState + ' ' + s.rcReader ) );
+	const allMatch = ( list, fn ) => list.length > 0 && list.every( fn );
+	scenario( 'the mentor inner folds expect the live parts markup for notes, Past students, the planner and the availability editor', [ true, true, true, true ], [
+		allMatch( rcStates.filter( s => s.rcState === 'student-fold' ), s => ( s.expect.selectors || [] ).includes( 'article.wpcpm-mentee details.wpcpm-ui-fold[open]' ) && ( s.expect.texts || [] ).some( ( [ , w ] ) => /Drew picked a first ticket/.test( w ) ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'past-students' ), s => ( s.expect.selectors || [] ).includes( 'section.wpcpm-group--past details.wpcpm-ui-fold[open]' ) && ( s.expect.texts || [] ).some( ( [ , w ] ) => w === 'Xan Example' ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'planner' ), s => ( s.expect.selectors || [] ).includes( '#wpcpm-calls details.wpcpm-sessions__new[open] form.wpcpm-sessions__form' ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'availability-editor' ), s => ( s.expect.selectors || [] ).includes( '#wpcpm-availability details.wpcpm-availability__disclosure[open] form.wpcpm-availability__form-parts' ) ),
+	] );
+	scenario( 'the report sections and feedback forms f1 to f3 each expect their open fold, and feedback folds run before feedback-refused', [ true, true, true, true, true ], [
+		allMatch( rcStates.filter( s => s.rcState === 'report-sections' ), s => s.act.open === '#wpcpm-report-form form.wpcpm-report' && ( s.expect.selectors || [] ).includes( '#wpcpm-report-form form.wpcpm-report details.wpcpm-ui-fold[open]' ) ),
+		...[ 'f1', 'f2', 'f3' ].map( k => allMatch( rcStates.filter( s => s.rcState === 'feedback-' + k ), s => s.act.openFold.scope === `#wpcpm-feedback-${ k }` && ( s.expect.selectors || [] ).includes( `details#wpcpm-feedback-${ k }[open]` ) ) ),
+		all.some( s => s.rcState === 'feedback-refused' ) && Math.max( ...all.map( ( s, i ) => /^feedback-f[123]$/.test( s.rcState || '' ) ? i : -1 ) ) < Math.min( ...all.map( ( s, i ) => s.rcState === 'feedback-refused' ? i : Infinity ) ),
+	] );
+	const cryptoRc = require( 'crypto' );
+	const rcKey = name => 'f' + cryptoRc.createHash( 'md5' ).update( name ).digest( 'hex' ).slice( 0, 12 );
+	const rcRefused = rcAny.filter( s => /report-refused$|feedback-refused$/.test( s.rcState || '' ) );
+	scenario( 'each Report Card refusal scene posts its form past the browser\'s checks and expects the problem under the box and aria-invalid', [], rcRefused.filter( s => ! ( s.act && s.act.refuse && s.act.refuse.form && s.act.refuse.noValidate && ( s.act.refuse.fill || [] ).length && ( s.expect.selectors || [] ).some( x => /\.wpcpm-field__problem/.test( x ) ) && ( s.expect.selectors || [] ).some( x => /\[aria-invalid="true"\]/.test( x ) ) ) ).map( s => s.screen ) );
+	scenario( 'the report form refusal types a rendered grade field as text, and the feedback form refusal sets an invalid choice on form 1', [ true, true ], [
+		rcRefused.filter( s => /report-refused$/.test( s.rcState ) ).length > 0 && rcRefused.filter( s => /report-refused$/.test( s.rcState ) ).every( s => s.act.refuse.fill.length === 1 && s.act.refuse.fill[ 0 ][ 0 ] === `#wpcpm-report-${ rcKey( 'Open source basics and WordPress - final grade' ) }` && s.act.refuse.fill[ 0 ][ 2 ] === 'text' && ! /^[0-9.,\s-]*$/.test( s.act.refuse.fill[ 0 ][ 1 ] ) && s.act.refuse.form.includes( '[value="form"]' ) ),
+		rcRefused.filter( s => /feedback-refused$/.test( s.rcState ) ).length > 0 && rcRefused.filter( s => /feedback-refused$/.test( s.rcState ) ).every( s => s.act.refuse.fill.length === 1 && s.act.refuse.fill[ 0 ][ 0 ] === `#wpcpm-feedback-${ rcKey( 'F1 - How clear was choosing your contribution and project?' ) }` && s.act.refuse.fill[ 0 ][ 2 ] === 'set' && ! [ 'Very clear', 'Clear enough', 'Neutral', 'Somewhat unclear', 'Very unclear' ].includes( s.act.refuse.fill[ 0 ][ 1 ] ) && s.act.refuse.form === '#wpcpm-feedback-f1 form' ),
+	] );
+	scenario( 'both refusals are captured for the student and an Administrator viewing the student, at the seventeen widths and with no script', [ 4, 4 ], [ rcStates.filter( s => /refused$/.test( s.rcState ) ).length, rcAny.filter( s => s.noScript && /refused$/.test( s.rcState ) ).length ] );
+	// Execute refuse() against a small fake DOM/page: closed fold opening, number box retyped as text, select set to a value outside its list, checkbox set, existing select option picked, future dates by width, and submit clicked.
+	const fakeDomPage = ( { formSel, boxSel, box, submitSel = '[type="submit"]', width = 1280, closedFold = false, hasConfirm = false } ) => {
+		const fold = closedFold ? { tagName: 'DETAILS', open: false, parentElement: null, closest( s ) { return s === 'details' ? this : null; } } : null;
+		const summary = fold ? {
+			tagName: 'SUMMARY',
+			parentElement: fold,
+			getBoundingClientRect: () => ( { left: 0, top: 0, width: 100, height: 32 } ),
+			contains: () => false,
+		} : null;
+		const summaryHandle = summary ? {
+			scrollIntoViewIfNeeded: async () => {},
+			evaluate: async ( fn, arg ) => fn( summary, arg ),
+			click: async () => { fold.open = ! fold.open; },
+		} : null;
+		if ( fold ) fold.querySelector = s => ( s === ':scope > summary' ? summary : null );
+		const formEl = { tagName: 'FORM', noValidate: false, parentElement: null, closest() { return null; } };
+		box.parentElement = fold || formEl;
+		box.closest = s => ( s === 'details' ? fold : null );
+		if ( fold ) fold.parentElement = formEl;
+		const state = { fold, formEl, box, submitClicked: false, pressedKey: null, confirmClicked: false, navigated: false, navCount: 0, selectedOption: null };
+		const makeBoxLocator = () => ( {
+			count: async () => 1,
+			first: () => ( {
+				evaluate: async ( fn, arg ) => fn( box, arg ),
+				evaluateHandle: async ( fn, arg ) => {
+					const got = fn( box, arg );
+					return { asElement: () => ( got === summary ? summaryHandle : null ) };
+				},
+				fill: async v => {
+					if ( box.type === 'number' && ! /^-?\d*(\.\d+)?$/.test( String( v ) ) ) throw new Error( 'Cannot type text into input[type=number]' );
+					box.value = String( v );
+				},
+				press: async key => { state.pressedKey = String( key ); },
+				selectOption: async v => {
+					const ok = ( box.options || [] ).some( o => o.value === String( v ) );
+					if ( ! ok ) throw new Error( `No option ${ v }` );
+					box.value = String( v );
+					state.selectedOption = String( v );
+				},
+			} ),
+		} );
+		const submitLocator = {
+			first: () => ( {
+				click: async () => { state.submitClicked = true; },
+				count: async () => 1,
+			} ),
+		};
+		const confirmFormLocator = {
+			count: async () => ( hasConfirm && state.navCount > 0 ? 1 : 0 ),
+			first: () => ( {
+				count: async () => ( hasConfirm && state.navCount > 0 ? 1 : 0 ),
+				locator: s => ( s === '[type="submit"]' ? { first: () => ( { click: async () => { state.confirmClicked = true; } } ) } : { first: () => ( {} ) } ),
+			} ),
+		};
+		const formLocator = {
+			count: async () => 1,
+			first: () => ( {
+				evaluate: async ( fn, arg ) => fn( formEl, arg ),
+				evaluateHandle: async ( fn, arg ) => {
+					const got = fn( formEl, arg );
+					return { asElement: () => ( got === summary ? summaryHandle : null ) };
+				},
+				locator: s => {
+					if ( s === boxSel ) return makeBoxLocator();
+					if ( s === submitSel ) return submitLocator;
+					return { count: async () => 0, first: () => ( {} ) };
+				},
+			} ),
+		};
+		const page = {
+			locator: s => {
+				if ( s === formSel ) return formLocator;
+				if ( s === `${ formSel } ${ boxSel }` || s === boxSel ) return makeBoxLocator();
+				if ( s === 'form:has(input[name="wpcpm_confirmed"][value="1"])' ) return confirmFormLocator;
+				return { count: async () => 0, first: () => ( {} ) };
+			},
+			once: () => {},
+			waitForNavigation: async () => { state.navigated = true; state.navCount += 1; },
+			waitForLoadState: async () => {},
+			evaluate: async fn => fn(),
+			waitForTimeout: async () => {},
+			viewportSize: () => ( { width, height: 800 } ),
+		};
+		return { page, state };
+	};
+	const runRefuseCase = async opts => {
+		const prevOption = globalThis.Option;
+		const prevDoc = globalThis.document;
+		globalThis.Option = class Option { constructor( text, value ) { this.text = text; this.value = value; } };
+		globalThis.document = { elementFromPoint: () => null, querySelectorAll: () => [], images: [], fonts: null };
+		try {
+			const built = fakeDomPage( opts );
+			await sc.refuse( built.page, opts.spec );
+			return built.state;
+		} finally {
+			if ( prevOption === undefined ) delete globalThis.Option; else globalThis.Option = prevOption;
+			if ( prevDoc === undefined ) delete globalThis.document; else globalThis.document = prevDoc;
+		}
+	};
+	scenario( 'refuse() is exported and runs against a page', 'function', typeof sc.refuse );
+	if ( typeof sc.refuse === 'function' ) {
+		const numState = await runRefuseCase( {
+			formSel: '#f', boxSel: '#grade', closedFold: true,
+			box: { tagName: 'INPUT', type: 'number', value: '' },
+			spec: { form: '#f', noValidate: true, fill: [ [ '#grade', 'not a number', 'text' ] ] },
+		} );
+		scenario( 'refuse() opens a closed fold around a number input, sets noValidate, retypes as text, fills it and presses submit', [ true, true, 'text', 'not a number', true, true ], [
+			numState.fold.open, numState.formEl.noValidate, numState.box.type, numState.box.value, numState.submitClicked, numState.navigated,
+		] );
+		const selBox = {
+			tagName: 'SELECT', type: 'select-one', value: 'Very clear',
+			options: [ { text: 'Very clear', value: 'Very clear' } ],
+			add( opt ) { this.options.push( opt ); },
+		};
+		const selState = await runRefuseCase( {
+			formSel: '#fb', boxSel: '#clear', closedFold: true,
+			box: selBox,
+			spec: { form: '#fb', noValidate: true, fill: [ [ '#clear', 'Not one of the answers', 'set' ] ] },
+		} );
+		scenario( 'refuse() opens a closed fold around a select, adds the out-of-list option, selects it as value and presses submit', [ true, 2, 'Not one of the answers', true, true ], [
+			selState.fold.open, selState.box.options.length, selState.box.value, selState.submitClicked, selState.navigated,
+		] );
+		const chkState = await runRefuseCase( {
+			formSel: '#fc', boxSel: '#agree',
+			box: { tagName: 'INPUT', type: 'checkbox', checked: false, value: '' },
+			spec: { form: '#fc', fill: [ [ '#agree', 'yes', 'set' ] ] },
+		} );
+		scenario( 'refuse() checks a checkbox and sets its value when how is set', [ true, 'yes', true ], [
+			chkState.box.checked, chkState.box.value, chkState.submitClicked,
+		] );
+		const pickBox = {
+			tagName: 'SELECT', type: 'select-one', value: '',
+			options: [ { text: 'Choose', value: '' }, { text: 'Very clear', value: 'Very clear' } ],
+		};
+		const pickState = await runRefuseCase( {
+			formSel: '#fv', boxSel: '#choice', submitSel: '.show-btn',
+			box: pickBox,
+			spec: { form: '#fv', submit: '.show-btn', fill: [ [ '#choice', 'Very clear', 'select' ] ] },
+		} );
+		scenario( 'refuse() selects an existing option when how is select and presses the named submit control', [ 'Very clear', 'Very clear', true, true ], [
+			pickState.selectedOption, pickState.box.value, pickState.submitClicked, pickState.navigated,
+		] );
+		const dates = [];
+		for ( const w of [ 390, 768, 1280 ] ) {
+			const dState = await runRefuseCase( {
+				formSel: '#fp', boxSel: '#when', width: w, closedFold: true,
+				box: { tagName: 'INPUT', type: 'date', value: '' },
+				spec: { form: '#fp', fill: [ [ '#when', 14, 'future-date' ] ] },
+			} );
+			dates.push( { ok: /^\d{4}-\d{2}-\d{2}$/.test( dState.box.value ) && dState.fold.open && dState.submitClicked, value: dState.box.value } );
+		}
+		scenario( 'refuse() fills distinct future YYYY-MM-DD dates across 390, 768 and 1280 when how is future-date', [ true, 3 ], [
+			dates.every( d => d.ok ), new Set( dates.map( d => d.value ) ).size,
+		] );
+		const enterState = await runRefuseCase( {
+			formSel: '#fa', boxSel: '#ask',
+			box: { tagName: 'INPUT', type: 'search', value: '' },
+			spec: { form: '#fa', submit: 'enter', fill: [ [ '#ask', 'How do mentor calls work?' ] ] },
+		} );
+		scenario( 'refuse() presses Enter on the filled field when submit is enter', [ 'How do mentor calls work?', 'Enter', false, 1 ], [
+			enterState.box.value, enterState.pressedKey, enterState.submitClicked, enterState.navCount,
+		] );
+		const confirmState = await runRefuseCase( {
+			formSel: '#fm', boxSel: '#unused', hasConfirm: true,
+			box: { tagName: 'INPUT', type: 'hidden', value: '' },
+			spec: { form: '#fm', confirm: true, fill: [] },
+		} );
+		scenario( 'refuse() submits the ask_first confirmation form when confirm is true', [ true, true, 2 ], [
+			confirmState.submitClicked, confirmState.confirmClicked, confirmState.navCount,
+		] );
+	}
+	// fill() resolves tokens inside expect.address, expect.absent, expect.texts and act.submit.
+	const filledSubmit = sc.fill( {
+		path: '/mentor-dashboard/?wpcpm_view=students&wpcpm_mentor={MENTOR_ID}',
+		act: { submit: { form: '#wpcpm-student-{MENTEE_RECORD} form', fill: [ [ 'select[name="wpcpm_mentor"]', '{MENTOR_ID}', 'select' ] ], submit: '.show' } },
+		expect: { address: 'wpcpm_mentor={MENTOR_ID}', selectors: [ '#wpcpm-student-{MENTEE_RECORD}' ], absent: [ '#gone-{MENTEE_RECORD}' ], texts: [ [ '#wpcpm-student-{MENTEE_RECORD} p', 'Note saved.' ] ] },
+	}, { MENTOR_ID: '77', MENTEE_RECORD: 'recEx000000000001' } );
+	scenario( 'fill() substitutes tokens in expect.address, expect.absent, expect.texts and act.submit', [
+		'wpcpm_mentor=77',
+		[ '#gone-recEx000000000001' ],
+		[ [ '#wpcpm-student-recEx000000000001 p', 'Note saved.' ] ],
+		'#wpcpm-student-recEx000000000001 form',
+		'77',
+		null,
+	], [
+		filledSubmit.expect.address,
+		filledSubmit.expect.absent,
+		filledSubmit.expect.texts,
+		filledSubmit.act.submit.form,
+		filledSubmit.act.submit.fill[ 0 ][ 1 ],
+		sc.fill( { path: '/mentor-dashboard/', expect: { address: 'wpcpm_mentor={MENTOR_ID}' } }, {} ),
+	] );
+	// No-script form inventory: every Report Card form for every reader of the six who sees it, with no exemption list.
+	const rcNoScriptFormInventory = [
+		{ form: 'mentor-note', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-note', view: 'students', writes: true, printed: 'mentor:wpcpm_add_note' },
+		{ form: 'mentor-note-delete', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-note-delete', view: 'students', writes: true, printed: 'mentor:wpcpm_delete_note' },
+		{ form: 'mentor-note', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-note', view: 'students', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_add_note' },
+		{ form: 'mentor-note-delete', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-note-delete', view: 'students', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_delete_note' },
+		{ form: 'mentor-availability', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-availability-save', view: 'availability', writes: true, printed: 'mentor:wpcpm_save_availability' },
+		{ form: 'mentor-availability', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-availability-save', view: 'availability', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_save_availability' },
+		{ form: 'mentor-planner', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-planner-save', view: 'calls', writes: true, printed: 'mentor:wpcpm_create_session' },
+		{ form: 'mentor-planner', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-planner-save', view: 'calls', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_create_session' },
+		{ form: 'mentor-session-note', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-session-note', view: 'calls', writes: true, printed: 'mentor:wpcpm_session_note' },
+		{ form: 'mentor-session-note', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-session-note', view: 'calls', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_session_note' },
+		{ form: 'mentor-session-edit', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-session-edit', view: 'calls', writes: true, printed: 'mentor:wpcpm_edit_session' },
+		{ form: 'mentor-session-edit', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-session-edit', view: 'calls', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_edit_session' },
+		{ form: 'mentor-session-cancel', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-session-cancel', view: 'calls', writes: true, printed: 'mentor:wpcpm_cancel_call:session' },
+		{ form: 'mentor-session-cancel', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-session-cancel', view: 'calls', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_cancel_call:session' },
+		{ form: 'mentor-call-cancel', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-call-cancel', view: 'calls', writes: true, printed: 'mentor:wpcpm_cancel_call:one-to-one' },
+		{ form: 'mentor-call-cancel', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-call-cancel', view: 'calls', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_cancel_call:one-to-one' },
+		{ form: 'mentor-event-join', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-event-join', view: 'events', writes: true, printed: 'mentor:wpcpm_sevent_join' },
+		{ form: 'mentor-event-leave', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-event-leave', view: 'events', writes: true, printed: 'mentor:wpcpm_sevent_leave' },
+		{ form: 'mentor-tool-claim', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-tool-claim', view: 'tools', writes: true, printed: 'mentor:wpcpm_claim_tool' },
+		{ form: 'mentor-tool-problem', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-tool-problem', view: 'tools', writes: true, printed: 'mentor:wpcpm_claim_problem' },
+		{ form: 'mentor-talked', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-talked', view: 'overview', writes: true, printed: 'mentor:wpcpm_student_talked' },
+		{ form: 'mentor-talked', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-talked', view: 'overview', writes: true, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_student_talked' },
+		{ form: 'mentor-ask', card: 'mentor', reader: 'mentor', screen: 'noscript-mentor-ask-submit', view: 'overview', writes: false, leavesCard: true, keepArg: 'wpcpm_ask_for=mentor', printed: 'mentor:class:wpcpm-frame__ask' },
+		{ form: 'mentor-ask', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-ask-submit', view: 'overview', writes: false, leavesCard: true, keepArg: 'wpcpm_ask_for=mentor', printed: 'mentor:class:wpcpm-frame__ask' },
+		{ form: 'mentor-ask', card: 'mentor', reader: 'admin-no-mentor', screen: 'noscript-admin-no-mentor-ask-submit', view: 'overview', writes: false, leavesCard: true, keepArg: 'wpcpm_ask_for=mentor', printed: 'mentor:class:wpcpm-frame__ask' },
+		{ form: 'mentor-viewing-as', card: 'mentor', reader: 'admin-viewing-mentor', screen: 'noscript-admin-viewing-mentor-viewing-as-submit', view: 'students', writes: false, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_mentor' },
+		{ form: 'mentor-viewing-as', card: 'mentor', reader: 'admin-no-mentor', screen: 'noscript-admin-no-mentor-viewing-as-submit', view: 'overview', writes: false, keepArg: 'wpcpm_mentor={MENTOR_ID}', printed: 'mentor:wpcpm_mentor' },
+		{ form: 'student-hours', card: 'student', reader: 'student', screen: 'noscript-student-hours', view: 'program', writes: true, printed: 'student:wpcpm_student_report_save:hours' },
+		{ form: 'student-hours', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-hours', view: 'program', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_student_report_save:hours' },
+		{ form: 'student-report', card: 'student', reader: 'student', screen: 'noscript-student-report-save', view: 'report', writes: true, printed: 'student:wpcpm_student_report_save:form' },
+		{ form: 'student-report', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-report-save', view: 'report', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_student_report_save:form' },
+		{ form: 'student-feedback', card: 'student', reader: 'student', screen: 'noscript-student-feedback-send', view: 'report', writes: true, printed: 'student:wpcpm_save_feedback:f1' },
+		{ form: 'student-feedback', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-feedback-send', view: 'report', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_save_feedback:f1' },
+		{ form: 'student-feedback-f2', card: 'student', reader: 'student', screen: 'noscript-student-feedback-f2-send', view: 'report', writes: true, printed: 'student:wpcpm_save_feedback:f2' },
+		{ form: 'student-feedback-f2', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-feedback-f2-send', view: 'report', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_save_feedback:f2' },
+		{ form: 'student-feedback-f3', card: 'student', reader: 'student', screen: 'noscript-student-feedback-f3-send', view: 'report', writes: true, printed: 'student:wpcpm_save_feedback:f3' },
+		{ form: 'student-feedback-f3', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-feedback-f3-send', view: 'report', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_save_feedback:f3' },
+		{ form: 'student-checklist', card: 'student', reader: 'student', screen: 'noscript-student-checklist', view: 'overview', writes: true, printed: 'student:wpcpm_checklist_tick' },
+		{ form: 'student-checklist', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-checklist', view: 'overview', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_checklist_tick' },
+		{ form: 'student-timezone', card: 'student', reader: 'student', screen: 'noscript-student-timezone', view: 'mentor', writes: true, printed: 'student:wpcpm_set_timezone' },
+		{ form: 'student-book-call', card: 'student', reader: 'student', screen: 'noscript-student-book-call', view: 'mentor', writes: true, printed: 'student:wpcpm_book_call' },
+		{ form: 'student-call-cancel', card: 'student', reader: 'student', screen: 'noscript-student-call-cancel', view: 'mentor', writes: true, printed: 'student:wpcpm_cancel_call:one-to-one' },
+		{ form: 'student-book-call', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-book-call', view: 'mentor', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_book_call' },
+		{ form: 'student-call-cancel', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-call-cancel', view: 'mentor', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_cancel_call:one-to-one' },
+		{ form: 'student-session-join', card: 'student', reader: 'student', screen: 'noscript-student-session-join', view: 'mentor', writes: true, printed: 'student:wpcpm_join_session' },
+		{ form: 'student-series-join', card: 'student', reader: 'student', screen: 'noscript-student-series-join', view: 'mentor', writes: true, printed: 'student:wpcpm_join_series' },
+		{ form: 'student-session-leave', card: 'student', reader: 'student', screen: 'noscript-student-session-leave', view: 'mentor', writes: true, printed: 'student:wpcpm_leave_session' },
+		{ form: 'student-session-leave', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-session-leave', view: 'mentor', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_leave_session' },
+		{ form: 'student-event-join', card: 'student', reader: 'student', screen: 'noscript-student-event-join', view: 'events', writes: true, printed: 'student:wpcpm_sevent_join' },
+		{ form: 'student-event-leave', card: 'student', reader: 'student', screen: 'noscript-student-event-leave', view: 'events', writes: true, printed: 'student:wpcpm_sevent_leave' },
+		{ form: 'student-tool-claim', card: 'student', reader: 'student', screen: 'noscript-student-tool-claim', view: 'tools', writes: true, printed: 'student:wpcpm_claim_tool' },
+		{ form: 'student-tool-problem', card: 'student', reader: 'student', screen: 'noscript-student-tool-problem', view: 'tools', writes: true, printed: 'student:wpcpm_claim_problem' },
+		{ form: 'student-memory-forget', card: 'student', reader: 'student', screen: 'noscript-student-memory-forget', view: 'ai-mentor', writes: true, printed: 'student:wpcpm_tutor_memory_forget' },
+		{ form: 'student-memory-forget-all', card: 'student', reader: 'student', screen: 'noscript-student-memory-forget-all', view: 'ai-mentor', writes: true, printed: 'student:wpcpm_tutor_memory_forget_all' },
+		{ form: 'student-talked', card: 'student', reader: 'student', screen: 'noscript-student-talked', view: 'overview', writes: true, printed: 'student:wpcpm_student_talked' },
+		{ form: 'student-talked', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-talked', view: 'overview', writes: true, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_student_talked' },
+		{ form: 'student-tutor-composer', card: 'student', reader: 'student', screen: 'noscript-student-tutor-composer', view: 'ai-mentor', writes: false, submits: false, printed: 'student:class:wpcpm-tutor__form' },
+		{ form: 'student-tutor-composer', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-tutor-composer', view: 'ai-mentor', writes: false, submits: false, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:class:wpcpm-tutor__form' },
+		{ form: 'student-ask', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-ask-submit', view: 'overview', writes: false, leavesCard: true, keepArg: 'wpcpm_ask_for=student', printed: 'student:class:wpcpm-frame__ask' },
+		{ form: 'student-ask', card: 'student', reader: 'admin-no-student', screen: 'noscript-admin-no-student-ask-submit', view: 'overview', writes: false, leavesCard: true, keepArg: 'wpcpm_ask_for=student', printed: 'student:class:wpcpm-frame__ask' },
+		{ form: 'student-viewing-as', card: 'student', reader: 'admin-viewing-student', screen: 'noscript-admin-viewing-student-viewing-as-submit', view: 'program', writes: false, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_student_view' },
+		{ form: 'student-viewing-as', card: 'student', reader: 'admin-no-student', screen: 'noscript-admin-no-student-viewing-as-submit', view: 'overview', writes: false, keepArg: 'wpcpm_student_view={STUDENT_ID}', printed: 'student:wpcpm_student_view' },
+	];
+	const rcNs = rcAny.filter( s => s.noScript );
+	const rcNsFormScenes = rcNs.filter( s => typeof s.rcForm === 'string' && s.rcForm.length > 0 );
+	const rcNsSubmits = rcNs.filter( s => s.act && s.act.submit );
+	const expectedSubmits = rcNoScriptFormInventory.filter( x => x.submits !== false );
+	scenario( 'every Report Card form has a no-script scene for each applicable reader of the six, with no missing form', [], rcNoScriptFormInventory.filter( item => ! rcNsFormScenes.some( s => s.rcForm === item.form && s.rcReader === item.reader && s.screen === item.screen && s.rcView === item.view && s.area === `${ item.card }-report-card` && Boolean( s.rcWrite ) === item.writes && ( item.submits === false ? ! ( s.act && s.act.submit ) : Boolean( s.act && s.act.submit ) ) ) ).map( item => `${ item.form } ${ item.reader } (${ item.screen })` ) );
+	scenario( 'every no-script form scene matches the inventory, submits (or photographs the JS-only composer), and expects its view, person kept and outcome', [ rcNoScriptFormInventory.length, expectedSubmits.length, [] ], [
+		rcNsFormScenes.length,
+		rcNsSubmits.length,
+		rcNsFormScenes.filter( s => {
+			const item = rcNoScriptFormInventory.find( x => x.form === s.rcForm && x.reader === s.rcReader && x.screen === s.screen );
+			if ( ! item ) return true;
+			const exp = s.expect || {};
+			const sels = exp.selectors || [];
+			const hasOutcome = Array.isArray( exp.texts ) && exp.texts.length > 0;
+			if ( item.submits === false ) {
+				const hasView = sels.includes( sc.currentItem( item.view ) );
+				const hasPerson = ! item.keepArg || exp.address === item.keepArg;
+				const hasNoAction = sels.includes( '#wpcpm-tutor form.wpcpm-tutor__form[method="post"]:not([action])' );
+				const hasNoName = sels.includes( '#wpcpm-tutor textarea#wpcpm-tutor-message:not([name])' );
+				// The line shown only while JavaScript is off says why nothing is sent (the owner, 18 Dec 2026).
+				const hasNotice = ( exp.texts || [] ).some( ( pair ) => Array.isArray( pair ) && '#wpcpm-tutor .wpcpm-tutor__noscript' === pair[0] && 'AI Mentor needs JavaScript' === pair[1] );
+				return ! hasView || ! hasPerson || ! hasOutcome || ! hasNoAction || ! hasNoName || ! hasNotice || s.state !== 'no-script' || Boolean( s.act && s.act.submit );
+			}
+			const hasForm = s.act && s.act.submit && typeof s.act.submit.form === 'string' && s.act.submit.form.length > 0;
+			if ( item.leavesCard ) {
+				const hasAnswer = sels.includes( '.wpcpm-handbook' ) && sels.includes( '.wpcpm-handbook__answer' ) && sels.includes( '.wpcpm-handbook__text' );
+				const hasNoHint = ( exp.absent || [] ).includes( '.wpcpm-handbook__hint' );
+				const hasFor = ! item.keepArg || exp.address === item.keepArg;
+				return ! hasAnswer || ! hasNoHint || ! hasFor || ! hasOutcome || ! hasForm || s.state !== 'submitted';
+			}
+			const hasView = sels.includes( sc.currentItem( item.view ) );
+			const hasPerson = ! item.keepArg || exp.address === item.keepArg;
+			return ! hasView || ! hasPerson || ! hasOutcome || ! hasForm || s.state !== 'submitted';
+		} ).map( s => s.screen ),
+	] );
+	// Extract every <form> element printed in the parts markup rendered by the PHP suites and require every one to be in the inventory, with no exemption list.
+	const { execFile } = require( 'child_process' );
+	const osMod = require( 'os' );
+	const fsMod = require( 'fs' );
+	const identifyPrintedForm = ( formHtml, card ) => {
+		const act = ( formHtml.match( /name="action"[^>]*value="([^"]+)"/i ) || formHtml.match( /value="([^"]+)"[^>]*name="action"/i ) || [] )[ 1 ] || '';
+		if ( act === 'wpcpm_save_feedback' ) {
+			const fk = ( formHtml.match( /name="form"[^>]*value="([^"]+)"/i ) || formHtml.match( /value="([^"]+)"[^>]*name="form"/i ) || [] )[ 1 ] || '';
+			return `${ card }:${ act }:${ fk }`;
+		}
+		if ( act === 'wpcpm_student_report_save' ) {
+			const from = ( formHtml.match( /name="wpcpm_from"[^>]*value="([^"]+)"/i ) || formHtml.match( /value="([^"]+)"[^>]*name="wpcpm_from"/i ) || [] )[ 1 ] || '';
+			return `${ card }:${ act }:${ from }`;
+		}
+		if ( act === 'wpcpm_cancel_call' ) {
+			return `${ card }:${ act }:${ /Cancel this session/i.test( formHtml ) ? 'session' : 'one-to-one' }`;
+		}
+		if ( act ) return `${ card }:${ act }`;
+		const sel = ( formHtml.match( /<select[^>]*name="(wpcpm_mentor|wpcpm_student_view)"/i ) || [] )[ 1 ] || '';
+		if ( sel ) return `${ card }:${ sel }`;
+		const cls = ( formHtml.match( /^<form[^>]*class="([^"]+)"/i ) || [] )[ 1 ] || '';
+		return `${ card }:class:${ cls.trim().split( /\s+/ )[ 0 ] || 'unnamed' }`;
+	};
+	const rcPartsSuites = [
+		{
+			suite: 'bin/test-feedback.php',
+			cases: {
+				'Student Report Card, feedback forms on the shared parts (student)': { card: 'student', readers: [ 'student' ] },
+				'Student Report Card, feedback forms on the shared parts (administrator)': { card: 'student', readers: [ 'admin-viewing-student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-group-sessions.php',
+			cases: {
+				'Group sessions: parts, planner with refused date': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
+				'Group sessions: parts, mentor panel with series and lone session': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
+				'My mentor: parts student sessions': { card: 'student', readers: [ 'student' ] },
+				'My mentor: parts student session series': { card: 'student', readers: [ 'student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-calendar-pieces.php',
+			cases: {
+				'Mentor calls: parts, mixed calls and group sessions': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
+				'Mentor calls: parts, four calls and planner': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
+				'Mentor calls: parts, empty with published hours': { card: 'mentor', readers: [ 'mentor', 'admin-viewing-mentor' ] },
+				'Mentor availability: parts, hours card and editor': { card: 'mentor', readers: [ 'mentor' ] },
+				'Mentor availability: parts, Administrator view unset': { card: 'mentor', readers: [ 'admin-viewing-mentor' ] },
+				'My mentor: parts calendar no slots': { card: 'student', readers: [ 'student' ] },
+				'My mentor: parts calendar open slots': { card: 'student', readers: [ 'student' ] },
+				'My mentor: parts four booked calls and booking': { card: 'student', readers: [ 'student' ] },
+				'My mentor: parts Administrator booking': { card: 'student', readers: [ 'admin-viewing-student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-report-form.php',
+			cases: {
+				'Student Report form: editable questions': { card: 'student', readers: [ 'student', 'admin-viewing-student' ] },
+				'Student Report form: view with feedback forms': { card: 'student', readers: [ 'student', 'admin-viewing-student' ] },
+				'Student My program: list, course with hours, and profile (long)': { card: 'student', readers: [ 'student', 'admin-viewing-student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-student-checklist.php',
+			cases: {
+				'Student checklist: unfinished, with tick buttons': { card: 'student', readers: [ 'student', 'admin-viewing-student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-student-reminders.php',
+			cases: {
+				'My mentor: parts quiet notice': { card: 'student', readers: [ 'student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-student-report-frame.php',
+			cases: {
+				'Viewing as student: Administrator viewing the 40-character student, Overview head': { card: 'student', readers: [ 'admin-viewing-student' ] },
+				'Viewing as student: the choice state': { card: 'student', readers: [ 'admin-no-student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-mentor-report-frame.php',
+			cases: {
+				'Mentor Report Card in the frame: the Overview': { card: 'mentor', readers: [ 'mentor' ] },
+				'Mentor Report Card in the frame: an Administrator viewing the Overview': { card: 'mentor', readers: [ 'admin-viewing-mentor' ] },
+				'Mentor Report Card in the frame: the choice': { card: 'mentor', readers: [ 'admin-no-mentor' ] },
+				'Viewing as mentor: Administrator viewing the 40-character mentor, Overview head': { card: 'mentor', readers: [ 'admin-viewing-mentor' ] },
+				'Viewing as mentor: the choice state': { card: 'mentor', readers: [ 'admin-no-mentor' ] },
+			},
+		},
+		{
+			suite: 'bin/test-sponsor-event-list.php',
+			cases: {
+				'Mentor Events: three events, long': { card: 'mentor', readers: [ 'mentor' ] },
+				'Student Events: three events, long': { card: 'student', readers: [ 'student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-sponsor-tools.php',
+			cases: {
+				'Mentors Tools: offers and codes': { card: 'mentor', readers: [ 'mentor' ] },
+				'Mentor Tools: long claimed code': { card: 'mentor', readers: [ 'mentor' ] },
+				'Students Tools: offers and codes': { card: 'student', readers: [ 'student' ] },
+			},
+		},
+		{
+			suite: 'bin/test-tutor.php',
+			cases: {
+				'AI Mentor: student panel with conversation and memory': { card: 'student', readers: [ 'student' ] },
+				'AI Mentor: administrator panel and count line': { card: 'student', readers: [ 'admin-viewing-student' ] },
+			},
+		},
+	];
+	const dumpPartsForms = async () => {
+		const phpBin = process.env.PHP_BINARY || 'php';
+		const dumpPrepend = path.join( ROOT, 'bin/ui/layout/dump.php' );
+		const tmpDir = fsMod.mkdtempSync( path.join( osMod.tmpdir(), 'wpcpm-rc-forms-' ) );
+		try {
+			const pairs = new Map();
+			await Promise.all( rcPartsSuites.map( ( entry, idx ) => new Promise( ( resolve, reject ) => {
+				const outFile = path.join( tmpDir, `suite-${ idx }.json` );
+				execFile( phpBin, [ '-d', `auto_prepend_file=${ dumpPrepend }`, path.join( ROOT, entry.suite ) ], {
+					cwd: ROOT,
+					env: { ...process.env, WPCPM_LAYOUT_OUT: outFile },
+					maxBuffer: 16 * 1024 * 1024,
+				}, err => {
+					if ( err ) return reject( new Error( `${ entry.suite } failed: ${ err.message }` ) );
+					const dumped = fsMod.existsSync( outFile ) ? JSON.parse( fsMod.readFileSync( outFile, 'utf8' ) ) : {};
+					for ( const [ caseName, meta ] of Object.entries( entry.cases ) ) {
+						const html = dumped[ caseName ] && dumped[ caseName ].html ? dumped[ caseName ].html : '';
+						if ( ! html ) return reject( new Error( `${ entry.suite } did not keep "${ caseName }"` ) );
+						const forms = [ ...html.matchAll( /<form\b[^>]*>[\s\S]*?<\/form>/gi ) ];
+						for ( const m of forms ) {
+							const printed = identifyPrintedForm( m[ 0 ], meta.card );
+							for ( const reader of meta.readers ) {
+								const key = `${ reader } ${ printed }`;
+								const had = pairs.get( key );
+								pairs.set( key, { reader, printed, suite: entry.suite, html: ( had ? had.html + '\n' : '' ) + m[ 0 ] } );
+							}
+						}
+					}
+					resolve();
+				} );
+			} ) ) );
+			return [ ...pairs.values() ];
+		} finally {
+			fsMod.rmSync( tmpDir, { recursive: true, force: true } );
+		}
+	};
+	const unaccountedPrintedForms = ( printedList, inventory, nsScenes = rcNsFormScenes ) => printedList
+		.filter( p => ! inventory.some( x => x.printed === p.printed && x.reader === p.reader && nsScenes.some( s => s.rcForm === x.form && s.rcReader === x.reader && s.screen === x.screen && ( x.submits === false ? ! ( s.act && s.act.submit ) : Boolean( s.act && s.act.submit ) ) ) ) )
+		.map( p => `${ p.reader } ${ p.printed }` )
+		.sort();
+	const printedForms = await dumpPartsForms();
+	const printedKeys = new Set( printedForms.map( p => `${ p.reader } ${ p.printed }` ) );
+	scenario( 'rendered parts markup distinguishes one-to-one cancel from group session cancel and prints every Report Card form including session note, student sessions, talked, memory deletion, Ask and AI Mentor composer', [ true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true ], [
+		printedKeys.has( 'student student:wpcpm_save_feedback:f1' ),
+		printedKeys.has( 'student student:wpcpm_save_feedback:f2' ),
+		printedKeys.has( 'student student:wpcpm_save_feedback:f3' ),
+		printedKeys.has( 'admin-viewing-student student:wpcpm_save_feedback:f1' ),
+		printedKeys.has( 'admin-viewing-student student:wpcpm_save_feedback:f2' ),
+		printedKeys.has( 'admin-viewing-student student:wpcpm_save_feedback:f3' ),
+		printedKeys.has( 'mentor mentor:wpcpm_edit_session' ),
+		printedKeys.has( 'admin-viewing-mentor mentor:wpcpm_edit_session' ),
+		printedKeys.has( 'mentor mentor:wpcpm_cancel_call:session' ),
+		printedKeys.has( 'admin-viewing-mentor mentor:wpcpm_cancel_call:session' ),
+		printedKeys.has( 'mentor mentor:wpcpm_cancel_call:one-to-one' ),
+		printedKeys.has( 'admin-viewing-mentor mentor:wpcpm_cancel_call:one-to-one' ),
+		printedKeys.has( 'student student:wpcpm_cancel_call:one-to-one' ),
+		printedKeys.has( 'admin-viewing-student student:wpcpm_cancel_call:one-to-one' ),
+		printedKeys.has( 'mentor mentor:wpcpm_sevent_join' ),
+		printedKeys.has( 'mentor mentor:wpcpm_sevent_leave' ),
+		printedKeys.has( 'student student:wpcpm_sevent_join' ),
+		printedKeys.has( 'student student:wpcpm_sevent_leave' ),
+		printedKeys.has( 'mentor mentor:wpcpm_claim_tool' ),
+		printedKeys.has( 'mentor mentor:wpcpm_claim_problem' ),
+		printedKeys.has( 'student student:wpcpm_claim_tool' ),
+		printedKeys.has( 'student student:wpcpm_claim_problem' ),
+		printedKeys.has( 'student student:wpcpm_set_timezone' ) && printedKeys.has( 'student student:wpcpm_book_call' ) && printedKeys.has( 'admin-viewing-student student:wpcpm_book_call' ),
+		printedKeys.has( 'mentor mentor:wpcpm_session_note' ) && printedKeys.has( 'admin-viewing-mentor mentor:wpcpm_session_note' ),
+		printedKeys.has( 'student student:wpcpm_join_session' ) && printedKeys.has( 'student student:wpcpm_join_series' ) && printedKeys.has( 'student student:wpcpm_leave_session' ),
+		printedKeys.has( 'student student:wpcpm_student_talked' ),
+		printedKeys.has( 'student student:wpcpm_tutor_memory_forget' ) && printedKeys.has( 'student student:wpcpm_tutor_memory_forget_all' ),
+		printedKeys.has( 'mentor mentor:class:wpcpm-frame__ask' ) && printedKeys.has( 'admin-viewing-mentor mentor:class:wpcpm-frame__ask' ) && printedKeys.has( 'admin-no-mentor mentor:class:wpcpm-frame__ask' ) && printedKeys.has( 'student student:class:wpcpm-tutor__form' ) && printedKeys.has( 'admin-viewing-student student:class:wpcpm-tutor__form' ),
+	] );
+	scenario( 'every form element printed in the Report Card parts markup is in the no-script inventory, with no exemption list', [], unaccountedPrintedForms( printedForms, rcNoScriptFormInventory ) );
+	// A no-script scene fills fields by selector; each `[name="..."]` or `#id` it fills must be a field of the form the
+	// parts markup prints for that reader, so a renamed or mistyped field fails here and not only in the browser.
+	const fieldIn = ( html, sel ) => {
+		const named = /\[name="([^"]+)"\]/.exec( sel );
+		const id = /^#([A-Za-z0-9_-]+)/.exec( sel );
+		if ( named ) return new RegExp( `name="${ named[ 1 ].replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }"` ).test( html );
+		if ( id ) return html.includes( `id="${ id[ 1 ] }"` );
+		return true;
+	};
+	const unfilledFields = ( scenes = rcNsSubmits ) => scenes.flatMap( s => {
+		const item = rcNoScriptFormInventory.find( x => x.form === s.rcForm && x.reader === s.rcReader && x.screen === s.screen );
+		const dumped = item && printedForms.find( p => p.reader === item.reader && p.printed === item.printed );
+		if ( ! dumped || ! s.act || ! s.act.submit || ! Array.isArray( s.act.submit.fill ) ) return [];
+		return s.act.submit.fill.filter( f => ! fieldIn( dumped.html, String( f[ 0 ] ) ) ).map( f => `${ s.screen } ${ f[ 0 ] }` );
+	} );
+	scenario( 'every field a no-script scene fills is a field of the form the parts markup prints for its reader', [], unfilledFields() );
+	scenario( 'the field check fails a session note scene that fills a field its form does not print', true, (() => {
+		const note = rcNsSubmits.filter( s => s.rcForm === 'mentor-session-note' );
+		const bent = note.map( s => ( { ...s, act: { ...s.act, submit: { ...s.act.submit, fill: [ [ 'textarea[name="missing_note"]', 'x' ] ] } } } ) );
+		return note.length === 2 && unfilledFields( note ).length === 0 && unfilledFields( bent ).length === 2;
+	})() );
+	const idxOf = screen => all.findIndex( s => s.screen === screen );
+	const lastReadIdx = Math.max( ...all.map( ( s, i ) => ! s.rcWrite ? i : -1 ) );
+	const firstWriteIdx = Math.min( ...all.map( ( s, i ) => s.rcWrite ? i : Infinity ) );
+	const lastSessionNoteIdx = Math.max( ...all.map( ( s, i ) => s.rcForm === 'mentor-session-note' ? i : -1 ) );
+	const lastSessionEditIdx = Math.max( ...all.map( ( s, i ) => s.rcForm === 'mentor-session-edit' ? i : -1 ) );
+	const firstSessionCancelIdx = Math.min( ...all.map( ( s, i ) => s.rcForm === 'mentor-session-cancel' ? i : Infinity ) );
+	const sessionCancelScenes = all.filter( s => s.rcForm === 'mentor-session-cancel' );
+	const mentorCallCancelScenes = all.filter( s => s.rcForm === 'mentor-call-cancel' );
+	const studentCallCancelScenes = all.filter( s => s.rcForm === 'student-call-cancel' );
+	scenario( 'every writing no-script scene runs after every scene in scenes() that reads the seed as it was', [ 51, true ], [
+		all.filter( s => s.rcWrite ).length,
+		lastReadIdx < firstWriteIdx,
+	] );
+	scenario( 'one-to-one cancel and group session cancel are distinct scenes with complementary selectors and distinct messages', [ true, true, true, true ], [
+		sessionCancelScenes.length === 2 && sessionCancelScenes.every( s => s.act.submit.form.includes( ':has(input[name="action"][value="wpcpm_edit_session"])' ) && ! s.act.submit.form.includes( ':not(' ) && s.expect.texts.some( ( [ , t ] ) => t.includes( 'That session is canceled' ) ) ),
+		mentorCallCancelScenes.length === 2 && mentorCallCancelScenes.every( s => s.act.submit.form.includes( ':not(:has(input[name="action"][value="wpcpm_edit_session"]))' ) && s.expect.texts.some( ( [ , t ] ) => t.includes( 'That call is canceled and the slot is free again.' ) ) ),
+		studentCallCancelScenes.length === 2 && studentCallCancelScenes.every( s => s.act.submit.form === '#wpcpm-calls form.wpcpm-call__cancel' && s.expect.texts.some( ( [ , t ] ) => t.includes( 'That call is canceled and the slot is free again.' ) ) ),
+		unaccountedPrintedForms( printedForms, rcNoScriptFormInventory.filter( x => x.form !== 'mentor-call-cancel' ) ).length > 0 &&
+		unaccountedPrintedForms( printedForms, rcNoScriptFormInventory.filter( x => x.form !== 'mentor-session-cancel' ) ).length > 0,
+	] );
+	scenario( 'paired writes run in repeatable order: note before delete, session note and edit before cancel, join before leave, claim before problem, timezone before book before cancel, student sessions join before series before leave, forget before forget-all, checklist before talked', [ true, true, true, true, true, true, true, true, true, true, true, true, true, true, true ], [
+		idxOf( 'noscript-mentor-note' ) >= 0 && idxOf( 'noscript-mentor-note' ) < idxOf( 'noscript-mentor-note-delete' ),
+		idxOf( 'noscript-admin-viewing-mentor-note' ) >= 0 && idxOf( 'noscript-admin-viewing-mentor-note' ) < idxOf( 'noscript-admin-viewing-mentor-note-delete' ),
+		lastSessionNoteIdx >= 0 && lastSessionNoteIdx < firstSessionCancelIdx,
+		lastSessionEditIdx >= 0 && firstSessionCancelIdx < Infinity && lastSessionEditIdx < firstSessionCancelIdx,
+		idxOf( 'noscript-mentor-event-join' ) >= 0 && idxOf( 'noscript-mentor-event-join' ) < idxOf( 'noscript-mentor-event-leave' ),
+		idxOf( 'noscript-student-event-join' ) >= 0 && idxOf( 'noscript-student-event-join' ) < idxOf( 'noscript-student-event-leave' ),
+		idxOf( 'noscript-mentor-tool-claim' ) >= 0 && idxOf( 'noscript-mentor-tool-claim' ) < idxOf( 'noscript-mentor-tool-problem' ),
+		idxOf( 'noscript-student-tool-claim' ) >= 0 && idxOf( 'noscript-student-tool-claim' ) < idxOf( 'noscript-student-tool-problem' ),
+		idxOf( 'noscript-student-timezone' ) >= 0 && idxOf( 'noscript-student-timezone' ) < idxOf( 'noscript-student-book-call' ),
+		idxOf( 'noscript-student-book-call' ) >= 0 && idxOf( 'noscript-student-book-call' ) < idxOf( 'noscript-student-call-cancel' ),
+		idxOf( 'noscript-admin-viewing-student-book-call' ) >= 0 && idxOf( 'noscript-admin-viewing-student-book-call' ) < idxOf( 'noscript-admin-viewing-student-call-cancel' ),
+		idxOf( 'noscript-student-session-join' ) >= 0 && idxOf( 'noscript-student-session-join' ) < idxOf( 'noscript-student-series-join' ) && idxOf( 'noscript-student-series-join' ) < idxOf( 'noscript-student-session-leave' ) && idxOf( 'noscript-student-session-leave' ) < idxOf( 'noscript-admin-viewing-student-session-leave' ),
+		idxOf( 'noscript-student-memory-forget' ) >= 0 && idxOf( 'noscript-student-memory-forget' ) < idxOf( 'noscript-student-memory-forget-all' ),
+		idxOf( 'noscript-student-checklist' ) >= 0 && idxOf( 'noscript-student-checklist' ) < idxOf( 'noscript-student-talked' ),
+		idxOf( 'noscript-admin-viewing-student-checklist' ) >= 0 && idxOf( 'noscript-admin-viewing-student-checklist' ) < idxOf( 'noscript-admin-viewing-student-talked' ),
+	] );
+	scenario( 'every write scene that consumes a fixture resets its state through the copy\'s own PHP in seed.mjs, snap.mjs, measure.mjs and states.php', [ true, true, true, true, true, true, true, true, true, true, true, true, true, true, true ], [
+		sessionCancelScenes.length === 2 && sessionCancelScenes.every( s => s.resetSession === true ),
+		mentorCallCancelScenes.length === 2 && mentorCallCancelScenes.every( s => s.resetMentorCall === true ),
+		all.filter( s => s.rcForm === 'mentor-note-delete' ).length === 2 && all.filter( s => s.rcForm === 'mentor-note-delete' ).every( s => s.resetNote === true ),
+		all.filter( s => s.rcForm === 'mentor-session-note' ).length === 2 && all.filter( s => s.rcForm === 'mentor-session-note' ).every( s => s.resetSessionAttendee === true ),
+		all.filter( s => s.rcForm === 'student-book-call' ).length === 2 && all.filter( s => s.rcForm === 'student-book-call' ).every( s => s.resetStudentCall === 'none' ) && studentCallCancelScenes.every( s => s.resetStudentCall === 'booked' ),
+		all.filter( s => s.rcForm === 'student-session-join' ).every( s => s.resetStudentSession === 'joinable' ) && all.filter( s => s.rcForm === 'student-series-join' ).every( s => s.resetStudentSession === 'series' ) && all.filter( s => s.rcForm === 'student-session-leave' ).length === 2 && all.filter( s => s.rcForm === 'student-session-leave' ).every( s => s.resetStudentSession === 'joined' ),
+		all.filter( s => s.rcForm === 'mentor-talked' ).length === 2 && all.filter( s => s.rcForm === 'mentor-talked' ).every( s => s.resetQuiet === 'mentor' ) && all.filter( s => s.rcForm === 'student-talked' ).length === 2 && all.filter( s => s.rcForm === 'student-talked' ).every( s => s.resetQuiet === 'student' ),
+		all.filter( s => s.rcForm === 'student-memory-forget' ).every( s => s.resetTutorMemory === true ) && all.filter( s => s.rcForm === 'student-memory-forget-all' ).every( s => s.resetTutorMemory === true && s.act && s.act.submit && s.act.submit.confirm === true ),
+		all.filter( s => /-event-join$/.test( s.rcForm || '' ) ).every( s => s.resetEvent === 'unjoined' ) && all.filter( s => /-event-leave$/.test( s.rcForm || '' ) ).every( s => s.resetEvent === 'joined' ),
+		all.filter( s => /-tool-claim$/.test( s.rcForm || '' ) ).every( s => s.resetTool === 'claimable' ) && all.filter( s => /-tool-problem$/.test( s.rcForm || '' ) ).every( s => s.resetTool === 'claimed' ),
+		/export function ensureGroupSession\(/.test( seedText ) && /export function ensureMentorCall\(/.test( seedText ) && /export function ensureStudentCall\(/.test( seedText ) && /export function ensureEventState\(/.test( seedText ) && /export function ensureToolState\(/.test( seedText ) && /export function ensureMentorNote\(/.test( seedText ) && /export function ensureSessionAttendee\(/.test( seedText ) && /export function ensureStudentSession\(/.test( seedText ) && /export function ensureQuietStudent\(/.test( seedText ) && /export function ensureTutorMemory\(/.test( seedText ),
+		/export function reportCardFormStates\(/.test( seedText ) && /reportCardFormStates\(\)/.test( seedText ),
+		/ensureGroupSession\(/.test( snapText ) && /ensureMentorCall\(/.test( snapText ) && /ensureStudentCall\(/.test( snapText ) && /ensureEventState\(/.test( snapText ) && /ensureToolState\(/.test( snapText ) && /ensureMentorNote\(/.test( snapText ) && /ensureSessionAttendee\(/.test( snapText ) && /ensureStudentSession\(/.test( snapText ) && /ensureQuietStudent\(/.test( snapText ) && /ensureTutorMemory\(/.test( snapText ),
+		/ensureGroupSession\(/.test( measureText ) && /ensureMentorCall\(/.test( measureText ) && /ensureStudentCall\(/.test( measureText ) && /ensureEventState\(/.test( measureText ) && /ensureToolState\(/.test( measureText ) && /ensureMentorNote\(/.test( measureText ) && /ensureSessionAttendee\(/.test( measureText ) && /ensureStudentSession\(/.test( measureText ) && /ensureQuietStudent\(/.test( measureText ) && /ensureTutorMemory\(/.test( measureText ),
+		/if \( ! empty\( \$in\['ensure_session'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_mentor_call'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_student_call'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_event'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_tool'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_note'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_session_attendee'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_student_session'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_quiet'\] \) \) \{/.test( statesText ) && /if \( ! empty\( \$in\['ensure_tutor_memory'\] \) \) \{/.test( statesText ),
+	] );
+	scenario( 'stage() handles act.submit through refuse(), and snap.mjs and measure.mjs clear checklist ticks before a resetTicks scene', [ true, true, true ], [
+		/if \(act\.submit\) \{ await refuse\(page, act\.submit\);/.test( scenesText ),
+		/if \(filled\.resetTicks && values\.STUDENT_ID\)/.test( snapText ),
+		/if \(filled\.resetTicks && values\.STUDENT_ID\)/.test( measureText ),
+	] );
+	const rcNsWant = [
+		...mentorViews.map( v => 'mentor ' + v ), ...mentorViews.slice( 0, 4 ).map( v => 'admin-viewing-mentor ' + v ),
+		...studentViews.map( v => 'student ' + v ), ...studentViews.slice( 0, 5 ).map( v => 'admin-viewing-student ' + v ),
+		'admin-viewing-mentor overview', 'admin-viewing-student overview', 'admin-no-mentor overview', 'admin-no-student overview',
+		'student report', 'student report', 'admin-viewing-student report', 'admin-viewing-student report',
+		...rcNoScriptFormInventory.map( x => `${ x.reader } ${ x.view }` ),
+	].sort();
+	scenario( 'the Report Cards\' no-script pass covers every view of each reader, every Viewing as select with its Show, both refusals and every form submission', rcNsWant, rcNs.map( s => `${ s.rcReader } ${ s.rcView }` ).sort() );
+	scenario( 'each Report Card no-script scene uses widths 390, 768 and 1280 alone, presses no fold and names no-script in its screen', [], rcNs.filter( s => ! s.onlyWidths || s.onlyWidths.join() !== '390,768,1280' || ( s.act && ( s.act.open || s.act.openFold || s.act.openCard ) ) || ! /^noscript-/.test( s.screen ) || s.panelBuild !== 'after' ).map( s => s.screen ) );
+	scenario( 'no-script Viewing as expects the select and its Show inside the head when viewing, and inside the choice wrapper when choosing', [ true, true, true, true ], [
+		rcNs.some( s => s.rcReader === 'admin-viewing-mentor' && s.rcState === 'noscript-viewing-as' && ( s.expect.selectors || [] ).includes( viewingSel( 'mentor' ) ) && ( s.expect.selectors || [] ).includes( '.wpcpm-head form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button' ) ),
+		rcNs.some( s => s.rcReader === 'admin-viewing-student' && s.rcState === 'noscript-viewing-as' && ( s.expect.selectors || [] ).includes( viewingSel( 'student' ) ) && ( s.expect.selectors || [] ).includes( '.wpcpm-head form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button' ) ),
+		rcNs.some( s => s.rcReader === 'admin-no-mentor' && s.rcState === 'noscript-viewing-as' && ( s.expect.selectors || [] ).includes( choiceViewingSel( 'mentor' ) ) && ( s.expect.selectors || [] ).includes( '.wpcpm-report-card__choice form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button' ) ),
+		rcNs.some( s => s.rcReader === 'admin-no-student' && s.rcState === 'noscript-viewing-as' && ( s.expect.selectors || [] ).includes( choiceViewingSel( 'student' ) ) && ( s.expect.selectors || [] ).includes( '.wpcpm-report-card__choice form.wpcpm-ui-viewing .wpcpm-ui-viewing__show button' ) ),
+	] );
+	const lm = inv.LONG_MENTOR || {}, ls = inv.LONG_CARD_STUDENT || {};
+	scenario( 'the Report Cards\' long words in INVENTED: 40-character mentor and student names with Example, and 48-character example.org addresses', [ true, true, true, true, true ], [
+		/^Example/.test( lm.name ) && 40 === lm.name.length && ! /\s/.test( lm.name ),
+		/^Example/.test( ls.name ) && 40 === ls.name.length && ! /\s/.test( ls.name ),
+		/^[a-z0-9.]+@example\.org$/.test( lm.email || '' ) && 48 === ( lm.email || '' ).length,
+		/^[a-z0-9.]+@example\.org$/.test( ls.email || '' ) && 48 === ( ls.email || '' ).length,
+		lm.name === 'Examplementorwithaveryveryverylongnamexy' && ls.name === 'Examplestudentwithaveryveryverylongnamex' && lm.email === 'averyveryveryverylongmailboxname1234@example.org',
+	] );
+	scenario( 'the seed creates the long-word pair through states.php with valid record IDs, unlocks all three stage feedback forms on the student fixture, and gates long-word lookups', [ true, true, true, true, true ], [
+		/export function longCardsMade\(\)/.test( seedText ) && /long_cards: true/.test( seedText ) && /reportCards\(\);\n[^\n]*\n[^\n]*longCardsMade\(\)/.test( seedText ),
+		/if \( ! empty\( \$in\['long_cards'\] \) \) \{/.test( statesText ) && statesText.includes( lm.name ) && statesText.includes( lm.email ) && statesText.includes( ls.name ) && statesText.includes( ls.email ),
+		/'record'\s*=>\s*'recRc'\s*\.\s*substr\(\s*md5\(/.test( statesText.slice( statesText.indexOf( "long_cards'] ) )" ) ) ) && /WPCPM_Roles::ROLE_MENTOR/.test( statesText.slice( statesText.indexOf( "long_cards'] ) )" ) ) ) && /WPCPM_Students_Sync::META_MENTOR/.test( statesText.slice( statesText.indexOf( "long_cards'] ) )" ) ) ),
+		/WPCPM_Student_Feedback::META_RECORD/.test( statesText.slice( statesText.indexOf( "long_cards'] ) )" ) ) ) && /WPCPM_Student_Feedback::CACHE_PREFIX/.test( statesText.slice( statesText.indexOf( "long_cards'] ) )" ) ) ),
+		[ 'LONG_MENTOR_LOGIN', 'LONG_MENTOR_ID', 'LONG_CARD_STUDENT_LOGIN', 'LONG_CARD_STUDENT_ID' ].every( k => new RegExp( `\\b${ k }: longCards\\(\\(\\) => ` ).test( seedText ) ) && /function longCards\(read\)[\s\S]{0,400}LONG_MENTOR\.email[\s\S]{0,200}LONG_CARD_STUDENT\.email/.test( seedText ),
+	] );
+	scenario( 'every email address in states.php ends at example.org, example.com or example.test', [], ( statesText.match( /[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g ) || [] ).filter( m => ! /@example\.(org|com|test)$/i.test( m ) ) );
+	scenario( 'the long-word scenes expect the long mentor name, student name and address where each card prints them', [ true, true, true, true, true ], [
+		allMatch( rcStates.filter( s => s.rcState === 'long-words-overview' ), s => JSON.stringify( s.expect.texts ) === JSON.stringify( [ [ '.wpcpm-head', lm.name ] ] ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'long-words-students' ), s => JSON.stringify( s.expect.texts ) === JSON.stringify( [ [ 'main', ls.name ] ] ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'long-words-student-overview' ), s => JSON.stringify( s.expect.texts ) === JSON.stringify( [ [ '.wpcpm-head', ls.name ] ] ) ),
+		allMatch( rcStates.filter( s => s.rcState === 'long-words-mentor' ), s => JSON.stringify( s.expect.texts ) === JSON.stringify( [ [ 'main', lm.name ], [ 'main', lm.email ] ] ) ),
+		allMatch( rcStates.filter( s => /^long-words-(choice|pick)$/.test( s.rcState ) ), s => ( s.expect.texts || [] ).some( ( [ sel, w ] ) => /^select\[name="/.test( sel ) && ( w === lm.name || w === ls.name ) ) ),
+	] );
 
 	// ------------------------------------------------------------ the comparer
 	scenario( 'verdict: average:inf and the same sizes is same', 'same', cmp.verdict( '[Parsed_psnr_0 @ 0x1] PSNR r:inf g:inf b:inf average:inf min:inf max:inf', '1280x900', '1280x900' ) );

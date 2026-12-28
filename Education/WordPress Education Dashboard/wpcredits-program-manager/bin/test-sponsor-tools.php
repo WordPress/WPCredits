@@ -781,8 +781,8 @@ echo "\n=== The call sites ===\n";
 $students = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-students-dashboard.php' );
 $own      = strpos( $students, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_STUDENTS, \$viewer )" );
 $count    = strpos( $students, 'WPCPM_Sponsor_Tools::render_count_line( $student )' );
-ck( 'the Student Report Card draws the section as a module of its own (1.95.12)', $own > strpos( $students, 'case self::MODULE_TOOLS:' ) && $own < strpos( $students, 'private static function render_mover(' ), true );
-ck( 'on the student\'s own card only, with the count line for a manager viewing somebody else', $count > 0 && false !== strpos( $students, '$viewer->ID === $student->ID' ) && $count > $own, true );
+ck( 'the Student Report Card draws the section as a module of its own (1.95.12)', $own > strpos( $students, 'case self::MODULE_TOOLS:' ) && $own < strpos( $students, 'private static function render_switcher(' ), true );
+ck( 'on the student\'s own card only, and no count line for a manager viewing somebody else', false === $count && false !== strpos( $students, '$viewer->ID === $student->ID' ), true );
 $tools = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-sponsor-tools.php' );
 ck( 'the Student Report Card\'s partnership line and this section read a student\'s track by one rule, the course a student waiting to graduate took, so the two name the same partners, and neither reads it of the status alone',
 	array(
@@ -793,7 +793,7 @@ ck( 'the Student Report Card\'s partnership line and this section read a student
 	array( 1, 1, 0 ) );
 $mentors = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-mentors-dashboard.php' );
 $call    = strpos( $mentors, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MENTORS, \$viewer )" );
-ck( 'the Mentor Report Card draws it after the past students, as the last section, for the mentor themself (the updates and resources lead the page since 1.95.14)', $call > strpos( $mentors, "esc_html__( 'Past students', 'wpcredits-program-manager' )" ) && $call > strpos( $mentors, "WPCPM_Handbook_Assistant::render_resources( 'mentor' )" ) && strpos( $mentors, "WPCPM_Handbook_Assistant::render_resources( 'mentor' )" ) < strpos( $mentors, 'WPCPM_Call_Calendar::render_mentor( $mentor )' ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
+ck( 'the Mentor Report Card draws it on its Tools from our sponsors view, for the mentor themself, and no Resources column prints (the guide and the updates are in its menu)', $call > strpos( $mentors, 'case self::VIEW_TOOLS:' ) && $call < strpos( $mentors, 'private static function render_students(' ) && false === strpos( $mentors, "WPCPM_Handbook_Assistant::render_resources( 'mentor' )" ) && false !== strpos( $mentors, '$viewer->ID === $mentor->ID' ), true );
 $admin = (string) file_get_contents( __DIR__ . '/../includes/modules/class-wpcpm-administrators-dashboard.php' );
 $acall = strpos( $admin, "WPCPM_Sponsor_Tools::render( WPCPM_Sponsor_Tools::AUDIENCE_MANAGERS, \$viewer )" );
 $agroups = strpos( $admin, "'id'    => 'reference'," );
@@ -997,7 +997,7 @@ $t16_ways = static function () use ( $t16_draw ) {
 	$ways['on'] = $t16_draw();
 	parts_inventory_add( $ways['on'] );
 	WPCPM_UI::leave();
-	WPCPM_UI::set_live( null );
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 	return $ways;
 };
 $t16_before = $t16_ways();
@@ -1010,7 +1010,7 @@ $t16_faithful = static function () {
 	WPCPM_UI::enter( 'administrator' );
 	$new = section( 'managers', 1 );
 	WPCPM_UI::leave();
-	WPCPM_UI::set_live( null );
+	WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 	unset( $GLOBALS['faithful_nonces'] );
 	return array( tools_posts( $new ) === tools_posts( $old ), tools_posts( $new ), strpos( $new, 'id="_wpnonce"' ) );
 };
@@ -1108,7 +1108,7 @@ WPCPM_UI::set_live( array( 'administrator' ) );
 WPCPM_UI::enter( 'administrator' );
 $t16_both = section( 'managers', 1 );
 WPCPM_UI::leave();
-WPCPM_UI::set_live( null );
+WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
 $t16_bx  = tools_doc( $t16_both );
 $t16_bid = array_map( static function ( $n ) { return $n->getAttribute( 'id' ); }, iterator_to_array( $t16_bx->query( '//*[@id]' ) ) );
 $t16_claims = array();
@@ -1133,5 +1133,96 @@ ck( 'every part sits inside the switch\'s root and none is drawn but inside one;
 // The inventory (UI shared parts, Task 17b; bin/stubs/parts-inventory.php): every old class this suite's drawings on
 // the Administrator Dashboard's parts print inside the switch's root is one the inventory names, and no other.
 ck( 'the inventory: the old classes printed inside the parts are exactly the ones named in bin/stubs/parts-inventory.php', parts_inventory_found(), parts_inventory_pinned( 'sponsor-tools' ) );
+/* ---- Report Card tools on the shared parts ---- */
+
+/** Draw one person's tools with an explicit surface and switch. */
+function rc_tools_draw( $audience, $uid, $live, $surface = 'report-cards' ) {
+	WPCPM_UI::set_live( $live ? array( 'administrator', 'institution', 'report-cards' ) : array( 'administrator', 'institution' ) );
+	WPCPM_UI::enter( $surface );
+	try {
+		return section( $audience, $uid );
+	} finally {
+		WPCPM_UI::leave();
+		WPCPM_UI::set_live( array( 'administrator', 'institution' ) );
+	}
+}
+
+$rc_tools_old = array();
+foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
+	$rc_tools_old[ $rc_audience ] = rc_tools_draw( $rc_audience, $rc_uid, false );
+}
+// Only the date of a claim made during this run varies.
+$rc_tools_hashes = array_map( static function ( $html ) use ( $t16_today ) { return md5( str_replace( $t16_today, 'TODAY', $html ) ); }, $rc_tools_old );
+ck( 'Report Card tools with their surface off keep the base output md5', $rc_tools_hashes, array( 'students' => '96e6b081a960499a2bbf9f1c0d437df3', 'mentors' => 'a284278fd28f2f3a0156fb852f90b226' ) );
+foreach ( array( 'students' => 20, 'mentors' => 30 ) as $rc_audience => $rc_uid ) {
+	$rc_old = $rc_tools_old[ $rc_audience ];
+	$rc_new = rc_tools_draw( $rc_audience, $rc_uid, true );
+	ck( $rc_audience . ' tools use a headless shared block and list rows only on the enabled Report Cards surface', array(
+		0 === strpos( $rc_new, '<section class="wpcpm-ui-block" id="wpcpm-tools">' ),
+		tools_has( $rc_new, 'wpcpm-ui-list__row' ),
+		tools_has( $rc_new, 'wpcpm-tools__offer' ),
+		tools_has( $rc_new, 'wpcpm-student__heading' ),
+	), array( true, true, false, false ) );
+	$GLOBALS['faithful_nonces'] = true;
+	ck( $rc_audience . ' tools post identical claim and problem forms on both branches', tools_posts( rc_tools_draw( $rc_audience, $rc_uid, true ) ), tools_posts( rc_tools_draw( $rc_audience, $rc_uid, false ) ) );
+	unset( $GLOBALS['faithful_nonces'] );
+	$rc_x = tools_doc( $rc_new );
+	$rc_ids = array_map( static function ( $node ) { return $node->getAttribute( 'id' ); }, iterator_to_array( $rc_x->query( '//*[@id]' ) ) );
+	ck( $rc_audience . ' tools keep ids unique and codes described by one hint', array( count( $rc_ids ) === count( array_unique( $rc_ids ) ), $rc_x->query( '//*[@data-wpcpm-select and @aria-describedby="wpcpm-tools-code-hint"]' )->length > 0, substr_count( $rc_new, 'id="wpcpm-tools-code-hint"' ) ), array( true, tools_doc( $rc_old )->query( '//*[@data-wpcpm-select]' )->length > 0, substr_count( $rc_old, 'id="wpcpm-tools-code-hint"' ) ) );
+	ck( $rc_audience . ' tools draw Your codes with the heading part and keep the code selection button', array( tools_has( $rc_new, 'class="wpcpm-ui-h"' ), tools_has( $rc_new, 'data-wpcpm-select' ) ), array( tools_has( $rc_old, 'Your codes' ), tools_has( $rc_old, 'data-wpcpm-select' ) ) );
+	WPCPM_Flash::set( WPCPM_Sponsor_Tools::FLASH, array( 'status' => 'claimed' ), $rc_uid );
+	$rc_flash = rc_tools_draw( $rc_audience, $rc_uid, true );
+	ck( $rc_audience . ' tools keep the shell outcome once', substr_count( $rc_flash, WPCPM_Dashboard_Card::message( WPCPM_Sponsor_Tools::messages()['claimed'][0], WPCPM_Sponsor_Tools::messages()['claimed'][1] ) ), 1 );
+	if ( function_exists( 'wpcpm_layout_keep' ) ) {
+		wpcpm_layout_keep( ucfirst( $rc_audience ) . ' Tools: offers and codes', $rc_new, 'students' === $rc_audience ? 'student' : 'mentor' );
+		wpcpm_layout_keep( ucfirst( $rc_audience ) . ' Tools: claimed outcome', $rc_flash, 'students' === $rc_audience ? 'student' : 'mentor' );
+	}
+}
+
+$rc_long_id = $mk( $A, 'Exampletoolwithaveryveryverylongnamexy', array( 'mentors' ), "Examplelongcode1234567890123456789012345678901234567890", 'live' );
+$GLOBALS['uid'] = 30;
+WPCPM_Sponsor_Claims::claim( $rc_long_id, $GLOBALS['users'][30] );
+$rc_long_html = rc_tools_draw( 'mentors', 30, true );
+ck( 'a mentor claimed code uses a shared row with its whole date and problem form', array( tools_has( $rc_long_html, 'Examplelongcode1234567890123456789012345678901234567890' ), tools_has( $rc_long_html, 'wpcpm-ui-whole' ), tools_has( $rc_long_html, 'wpcpm-ui-list__row' ), tools_doc( $rc_long_html )->query( '//*[@data-wpcpm-select and @aria-describedby="wpcpm-tools-code-hint"]' )->length ), array( true, true, true, 1 ) );
+if ( function_exists( 'wpcpm_layout_keep' ) ) {
+	wpcpm_layout_keep( 'Mentor Tools: long claimed code', $rc_long_html, 'mentor' );
+}
+// Your codes, drawn with nonces as WordPress prints them: each row's problem form is the parts form (no core nonce id,
+// the quiet row action of the parts) and each row's claim date is whole.
+$GLOBALS['faithful_nonces'] = true;
+$rc_codes = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h3>' );
+unset( $GLOBALS['faithful_nonces'] );
+ck( 'Report Card Your codes rows post the parts problem form with the quiet row action and a whole date', array(
+	substr_count( $rc_codes, '<form ' ) > 0,
+	substr_count( $rc_codes, 'id="_wpnonce"' ),
+	substr_count( $rc_codes, '<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">Report a problem with this code</button>' ) === substr_count( $rc_codes, '<form ' ),
+	false === strpos( $rc_codes, 'wpcpm-button' ),
+	substr_count( $rc_codes, 'wpcpm-ui-whole' ) >= substr_count( $rc_codes, '<form ' ),
+), array( true, 0, true, true, true ) );
+// Gate B, 18 Dec (owner: "Make it match the rest of the UI design to match its importance"): in a list row the action
+// is the quiet button (design 2.1, the row action rule), so on the Report Cards an offer's claim is quiet beside its
+// quiet More information, and no row holds a primary or a secondary; the Administrator Dashboard keeps its drawing (below).
+$rc_offers_html = (string) strstr( rc_tools_draw( 'mentors', 30, true ), '>Your codes</h3>', true );
+ck( 'Report Card offers claim with the quiet row action, and their rows hold no bordered button', array(
+	1 <= preg_match_all( '#<button type="submit" class="wpcpm-btn wpcpm-btn--quiet">(Show me the code|Get my code)</button>#', $rc_offers_html ),
+	preg_match_all( '#class="wpcpm-btn"|wpcpm-btn--secondary|wpcpm-btn--primary#', rc_tools_draw( 'mentors', 30, true ) ),
+	preg_match_all( '#class="wpcpm-btn"|wpcpm-btn--secondary|wpcpm-btn--primary#', rc_tools_draw( 'students', 20, true ) ),
+), array( true, 0, 0 ) );
+ck( 'Report Card offers retain sponsor media in the shared list', tools_has( rc_tools_draw( 'mentors', 30, true ), 'wpcpm-ui-list__media' ), true );
+foreach ( WPCPM_Sponsor_Tools::messages() as $rc_status => $rc_message ) {
+	WPCPM_Flash::set( WPCPM_Sponsor_Tools::FLASH, array( 'status' => $rc_status ), 30 );
+	ck( 'Report Card tools outcome ' . $rc_status . ' uses the shell once', substr_count( rc_tools_draw( 'mentors', 30, true ), WPCPM_Dashboard_Card::message( $rc_message[0], $rc_message[1] ) ), 1 );
+}
+ck( 'Report Card tools retain the sponsor guides lead once across multiple offers', substr_count( rc_tools_draw( 'mentors', 30, true ), 'Guides from Mango Example' ), 1 );
+ck( 'Report Card claimed offers keep the claim date whole within the existing sentence', tools_has( rc_tools_draw( 'mentors', 30, true ), 'Claimed <span class="wpcpm-ui-whole">' ), true );
+ck( 'Report Card sponsor initials use the shared media styling', tools_has( rc_tools_draw( 'mentors', 30, true ), 'class="wpcpm-ui-list__media-initials"' ), true );
+ck( 'an enabled Administrator surface retains its existing Tools drawing', rc_tools_draw( 'students', 20, true, 'administrator' ), rc_tools_draw( 'students', 20, false, 'administrator' ) );
+$rc_sponsor_rows = WPCPM_Sponsors_Index::rows();
+$rc_blank_rows = $rc_sponsor_rows;
+$rc_blank_rows[ $A ]['name'] = '';
+WPCPM_Sponsors_Index::write( $rc_blank_rows, time() );
+$rc_blank_sponsor = rc_tools_draw( 'mentors', 30, true );
+ck( 'a Report Card offer with a blank sponsor name keeps the existing fallback', tools_has( $rc_blank_sponsor, 'A sponsor' ), true );
+WPCPM_Sponsors_Index::write( $rc_sponsor_rows, time() );
 printf( "\n%s (%d checks)\n", $fail ? "$fail FAILED" : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

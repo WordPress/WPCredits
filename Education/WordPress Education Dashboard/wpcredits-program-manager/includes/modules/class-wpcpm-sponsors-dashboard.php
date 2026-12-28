@@ -1793,6 +1793,6 @@ final class WPCPM_Sponsors_Dashboard {
 			$html .= '<p><a class="wpcpm-button" href="' . esc_url( $action_url ) . '">' . esc_html( $action_text ) . '</a></p>';
 		}
 
-		return $html . '</div>';
+		return WPCPM_Dashboard_Frame::notice( self::FRAME_PAGE, self::title(), $html . '</div>' );
 	}
 }

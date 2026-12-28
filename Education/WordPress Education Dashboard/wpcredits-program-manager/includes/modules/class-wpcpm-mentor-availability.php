@@ -701,7 +701,9 @@ class WPCPM_Mentor_Availability {
 			$args['wpcpm_mentor'] = (int) $mentor;
 		}
 
-		wp_safe_redirect( add_query_arg( $args, $page ) . '#wpcpm-availability' );
+		$url = WPCPM_Mentors_Dashboard::view_card_url( 'availability', isset( $args['wpcpm_mentor'] ) ? $args['wpcpm_mentor'] : 0, 'wpcpm-availability' );
+
+		wp_safe_redirect( '' !== $url ? $url : add_query_arg( $args, $page ) . '#wpcpm-availability' );
 		exit;
 	}
 
@@ -746,6 +748,97 @@ class WPCPM_Mentor_Availability {
 	}
 
 	/**
+	 * The saved hours as one plain sentence: the length of a call, the days, the times and the zone.
+	 *
+	 * Days that share the same times share one phrase, and a week with every day is "every day". Plain text, not
+	 * escaped: the caller escapes it. '' when no hours are published.
+	 *
+	 * @param int $mentor_id Mentor user ID.
+	 * @return string
+	 */
+	public static function sentence( int $mentor_id ): string {
+		$schedule = self::get( $mentor_id );
+		$names    = self::weekdays();
+		$by_times = array();
+
+		foreach ( $schedule['weekly'] as $day => $windows ) {
+			$times = array();
+
+			foreach ( $windows as $window ) {
+				$times[] = sprintf(
+					/* translators: 1: the time a window starts, 2: the time it ends, as 09:00. */
+					__( '%1$s to %2$s', 'wpcredits-program-manager' ),
+					$window['start'],
+					$window['end']
+				);
+			}
+
+			$key = implode( ' and ', $times );
+
+			$by_times[ $key ]['times']  = $times;
+			$by_times[ $key ]['days'][] = (int) $day;
+		}
+
+		if ( array() === $by_times ) {
+			return '';
+		}
+
+		$phrases = array();
+
+		foreach ( $by_times as $group ) {
+			$days = array();
+
+			foreach ( $group['days'] as $day ) {
+				$days[] = $names[ $day ];
+			}
+
+			if ( 7 === count( $days ) ) {
+				$when = __( 'every day', 'wpcredits-program-manager' );
+			} else {
+				$last = array_pop( $days );
+				$list = array() === $days
+					? $last
+					: sprintf(
+						/* translators: 1: weekday names separated by commas, 2: the last weekday name. */
+						__( '%1$s and %2$s', 'wpcredits-program-manager' ),
+						implode( ', ', $days ),
+						$last
+					);
+				$when = sprintf(
+					/* translators: %s: a weekday name, or a list of them, such as Monday and Wednesday. */
+					__( 'on %s', 'wpcredits-program-manager' ),
+					$list
+				);
+			}
+
+			$last_time = array_pop( $group['times'] );
+			$clock     = array() === $group['times']
+				? $last_time
+				: sprintf(
+					/* translators: 1: time ranges separated by commas, 2: the last time range. */
+					__( '%1$s and %2$s', 'wpcredits-program-manager' ),
+					implode( ', ', $group['times'] ),
+					$last_time
+				);
+
+			$phrases[] = sprintf(
+				/* translators: 1: the days, such as "on Monday", 2: the times, such as "09:00 to 12:00". */
+				__( '%1$s from %2$s', 'wpcredits-program-manager' ),
+				$when,
+				$clock
+			);
+		}
+
+		return sprintf(
+			/* translators: 1: slot length in minutes, 2: the days and times, 3: timezone name. */
+			__( '%1$s-minute calls %2$s, %3$s.', 'wpcredits-program-manager' ),
+			number_format_i18n( $schedule['duration'] ),
+			implode( '; ', $phrases ),
+			self::zone_label( $schedule['timezone'] )
+		);
+	}
+
+	/**
 	 * A timezone name as a person reads it.
 	 *
 	 * @param string $name Timezone name.
@@ -753,6 +846,15 @@ class WPCPM_Mentor_Availability {
 	 */
 	public static function zone_label( $name ) {
 		return str_replace( array( '_', '/' ), array( ' ', ' / ' ), self::timezone_name( $name ) );
+	}
+
+	/**
+	 * Whether the availability editor draws on the shared parts.
+	 *
+	 * @return bool
+	 */
+	private static function parts(): bool {
+		return class_exists( 'WPCPM_UI', false ) && WPCPM_UI::on() && 'report-cards' === WPCPM_UI::surface();
 	}
 
 	/**
@@ -765,10 +867,16 @@ class WPCPM_Mentor_Availability {
 			return;
 		}
 
+		if ( self::parts() ) {
+			self::render_editor_parts( $mentor );
+
+			return;
+		}
+
 		$schedule = self::get( $mentor->ID );
 		$names    = self::weekdays();
 		$is_self  = ( get_current_user_id() === (int) $mentor->ID );
-		$status = sanitize_key( (string) WPCPM_Flash::take( 'availability' ) );
+		$status   = sanitize_key( (string) WPCPM_Flash::take( 'availability' ) );
 
 		$published = self::is_published( $mentor->ID );
 
@@ -776,7 +884,7 @@ class WPCPM_Mentor_Availability {
 		// it looks like, and one of them is a theme's.
 		printf(
 			'<section class="wpcpm-availability%s" id="wpcpm-availability">',
-			$published ? '' : ' wpcpm-availability--unset'
+			$published ? '' : ' wpcpm-availability--unset' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static class names.
 		);
 
 		// The confirmation sits *outside* the disclosure, so it is readable with the panel
@@ -1154,5 +1262,408 @@ class WPCPM_Mentor_Availability {
 				)
 			)
 		);
+	}
+
+	/**
+	 * Render the schedule editor on the shared parts.
+	 *
+	 * @param WP_User $mentor Mentor whose schedule this is.
+	 */
+	private static function render_editor_parts( WP_User $mentor ): void {
+		$schedule  = self::get( $mentor->ID );
+		$names     = self::weekdays();
+		$is_self   = ( get_current_user_id() === (int) $mentor->ID );
+		$status    = sanitize_key( (string) WPCPM_Flash::take( 'availability' ) );
+		$published = self::is_published( $mentor->ID );
+
+		printf(
+			'<section class="wpcpm-availability wpcpm-availability--parts%s" id="wpcpm-availability">',
+			$published ? '' : ' wpcpm-availability--unset' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static class names.
+		);
+
+		if ( 'saved' === $status ) {
+			$saved = __( 'Availability saved. Students can book the slots it opens.', 'wpcredits-program-manager' );
+
+			if ( class_exists( 'WPCPM_Dashboard_Card' ) ) {
+				echo WPCPM_Dashboard_Card::message( 'success', $saved ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_Dashboard_Card::message().
+			} else {
+				printf(
+					'<p class="wpcpm-dashboard__message wpcpm-dashboard__message--success is-success" role="status" tabindex="-1" data-wpcpm-card-message>%s</p>',
+					esc_html( $saved )
+				);
+			}
+		}
+
+		echo '<details class="wpcpm-ui-fold wpcpm-availability__disclosure">';
+		echo '<summary class="wpcpm-ui-fold__head">';
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::fold_head().
+		echo WPCPM_UI::fold_head(
+			array(
+				'title' => $is_self
+					? __( 'Your availability for calls', 'wpcredits-program-manager' )
+					: __( 'Their availability for calls', 'wpcredits-program-manager' ),
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+		echo '</summary>';
+		echo '<div class="wpcpm-ui-fold__body">';
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::intro( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			$is_self
+				? __( 'Set the hours you are free each week. Students assigned to you pick a slot inside them, and you keep every booking on this page.', 'wpcredits-program-manager' )
+				: __( 'Set the hours this mentor is free each week. Their students pick a slot inside them.', 'wpcredits-program-manager' )
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		printf(
+			'<form class="wpcpm-availability__form-parts" method="post" action="%1$s" data-wpcpm-once data-wpcpm-busy="%2$s">',
+			esc_url( admin_url( 'admin-post.php' ) ),
+			esc_attr__( 'Saving…', 'wpcredits-program-manager' )
+		);
+		echo WPCPM_UI::nonce( self::ACTION_SAVE . '_' . $mentor->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::nonce().
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::ACTION_SAVE ) . '" />';
+		printf( '<input type="hidden" name="mentor" value="%d" />', (int) $mentor->ID );
+
+		self::render_week_parts( $schedule, $names, $is_self );
+		self::render_options_parts( $schedule, $mentor->ID, $is_self );
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::actions( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::actions() and button().
+			array(
+				WPCPM_UI::button(
+					array(
+						'label' => __( 'Save availability', 'wpcredits-program-manager' ),
+						'kind'  => 'primary',
+						'side'  => 'front',
+					)
+				),
+			)
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		echo '</form>';
+		echo '</div>';
+		echo '</details>';
+		echo '</section>';
+	}
+
+	/**
+	 * Render the seven weekday rows on the shared parts using the key-value table part.
+	 *
+	 * @param array $schedule Schedule.
+	 * @param array $names    Weekday names.
+	 * @param bool  $is_self  Whether the viewer is the mentor themselves.
+	 */
+	private static function render_week_parts( array $schedule, array $names, bool $is_self = true ): void {
+		$day_col  = array(
+			'key'    => 'day',
+			'header' => true,
+			'kind'   => 'text',
+		);
+		$time_col = array(
+			'key'  => 'hours',
+			'kind' => 'text',
+		);
+
+		echo '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--set wpcpm-availability__week-parts">';
+		printf(
+			'<legend class="wpcpm-ui-h">%s</legend>',
+			esc_html__( 'Weekly hours', 'wpcredits-program-manager' )
+		);
+
+		$table = WPCPM_UI::table_open(
+			array( $day_col, $time_col ),
+			array(
+				'keyvalue' => true,
+			)
+		);
+
+		for ( $day = 1; $day <= 7; $day++ ) {
+			$windows = isset( $schedule['weekly'][ $day ] ) ? $schedule['weekly'][ $day ] : array();
+			$cell    = '<div class="wpcpm-availability__windows-parts">';
+
+			for ( $index = 0; $index < self::WINDOWS_PER_DAY; $index++ ) {
+				$start = isset( $windows[ $index ]['start'] ) ? $windows[ $index ]['start'] : '';
+				$end   = isset( $windows[ $index ]['end'] ) ? $windows[ $index ]['end'] : '';
+				$base  = sprintf( 'availability[weekly][%1$d][%2$d]', $day, $index );
+				$id    = sprintf( 'wpcpm-av-%1$d-%2$d', $day, $index );
+
+				$cell .= '<span class="wpcpm-availability__window-parts">';
+				$cell .= sprintf(
+					'<label class="screen-reader-text" for="%1$s-start">%2$s</label>',
+					esc_attr( $id ),
+					/* translators: %s: weekday name. */
+					esc_html( sprintf( __( 'Start time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
+				);
+				$cell .= sprintf(
+					'<input type="time" class="wpcpm-availability__time" id="%1$s-start" name="%2$s[start]" value="%3$s" step="900" />',
+					esc_attr( $id ),
+					esc_attr( $base ),
+					esc_attr( $start )
+				);
+				$cell .= '<span class="wpcpm-availability__to" aria-hidden="true">-</span>';
+				$cell .= sprintf(
+					'<label class="screen-reader-text" for="%1$s-end">%2$s</label>',
+					esc_attr( $id ),
+					/* translators: %s: weekday name. */
+					esc_html( sprintf( __( 'End time on %s', 'wpcredits-program-manager' ), $names[ $day ] ) )
+				);
+				$cell .= sprintf(
+					'<input type="time" class="wpcpm-availability__time" id="%1$s-end" name="%2$s[end]" value="%3$s" step="900" />',
+					esc_attr( $id ),
+					esc_attr( $base ),
+					esc_attr( $end )
+				);
+				$cell .= '</span>';
+			}
+
+			$cell  .= '</div>';
+			$table .= WPCPM_UI::row_open( array( 'class' => 'wpcpm-availability__day' ) )
+				. WPCPM_UI::cell( $day_col, esc_html( $names[ $day ] ) )
+				. WPCPM_UI::cell( $time_col, $cell )
+				. WPCPM_UI::row_close();
+		}
+
+		echo $table . WPCPM_UI::table_close(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in table parts and above.
+
+		self::render_copy_parts( $names );
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by intro().
+		echo WPCPM_UI::intro(
+			$is_self
+				? __( 'Leave a day blank to take no calls that day. Two ranges per day let you split a morning from an afternoon.', 'wpcredits-program-manager' )
+				: __( 'Leave a day blank to take no calls that day. Two ranges per day split a morning from an afternoon.', 'wpcredits-program-manager' ),
+			'muted'
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		echo '</fieldset>';
+	}
+
+	/**
+	 * Render the scripted copy-hours control on the shared parts.
+	 *
+	 * @param array $names Weekday names.
+	 */
+	private static function render_copy_parts( array $names ): void {
+		$days = array();
+		for ( $day = 1; $day <= 7; $day++ ) {
+			$days[ (string) $day ] = $names[ $day ];
+		}
+
+		$targets = array(
+			'all'      => __( 'every day', 'wpcredits-program-manager' ),
+			'weekdays' => __( 'weekdays', 'wpcredits-program-manager' ),
+			'weekend'  => __( 'the weekend', 'wpcredits-program-manager' ),
+		);
+
+		printf(
+			'<div class="wpcpm-availability__copy wpcpm-availability__copy--parts" data-wpcpm-copy data-wpcpm-windows="%1$d" data-wpcpm-copied="%2$s" data-wpcpm-blank="%3$s" hidden>',
+			(int) self::WINDOWS_PER_DAY,
+			/* translators: 1: weekday name, 2: which days it was copied to. */
+			esc_attr__( 'Copied %1$s to %2$s. Press Save availability to keep it.', 'wpcredits-program-manager' ),
+			/* translators: %s: weekday name. */
+			esc_attr__( '%s has no hours set, so there was nothing to copy.', 'wpcredits-program-manager' )
+		);
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared field and button escape their arguments.
+		// Empty names keep both scripted selects out of the form's posted fields.
+		echo WPCPM_UI::field(
+			array(
+				'id'      => 'wpcpm-av-copy-from',
+				'name'    => '',
+				'label'   => __( 'Copy hours from', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $days,
+				'data'    => array( 'wpcpm-copy-from' => true ),
+			)
+		);
+
+		echo '<div class="wpcpm-availability__copy-end">';
+		echo WPCPM_UI::field(
+			array(
+				'id'      => 'wpcpm-av-copy-to',
+				'name'    => '',
+				/* translators: Label that heads the second day list in the copy-hours row, after "Copy hours from". */
+				'label'   => __( 'To', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'options' => $targets,
+				'data'    => array( 'wpcpm-copy-to' => true ),
+			)
+		);
+
+		echo WPCPM_UI::button(
+			array(
+				'label' => __( 'Copy', 'wpcredits-program-manager' ),
+				'kind'  => 'secondary',
+				'type'  => 'button',
+				'data'  => array( 'wpcpm-copy-go' => true ),
+				'side'  => 'front',
+			)
+		);
+		echo '</div>';
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
+
+		echo '<p class="wpcpm-availability__copy-status" role="status" data-wpcpm-copy-status></p>';
+		echo '</div>';
+	}
+
+	/**
+	 * Render the slot length, notice and horizon fields on the shared parts.
+	 *
+	 * @param array $schedule  Schedule.
+	 * @param int   $mentor_id Mentor user ID.
+	 * @param bool  $is_self   Whether the viewer is the mentor themselves.
+	 */
+	private static function render_options_parts( array $schedule, int $mentor_id, bool $is_self = true ): void {
+		$zones = array();
+
+		foreach ( timezone_identifiers_list() as $zone ) {
+			$zones[ $zone ] = self::zone_label( $zone );
+		}
+
+		$durations = array();
+
+		foreach ( self::durations() as $minutes ) {
+			$durations[ (string) (int) $minutes ] = sprintf(
+				/* translators: %s: number of minutes. */
+				_n( '%s minute', '%s minutes', $minutes, 'wpcredits-program-manager' ),
+				number_format_i18n( $minutes )
+			);
+		}
+
+		echo '<fieldset class="wpcpm-ui-choices wpcpm-ui-choices--set wpcpm-availability__options-parts">';
+		printf(
+			'<legend class="wpcpm-ui-h">%s</legend>',
+			esc_html__( 'How calls are offered', 'wpcredits-program-manager' )
+		);
+
+		$fields = array(
+			array(
+				'id'      => 'wpcpm-av-timezone',
+				'name'    => 'availability[timezone]',
+				'label'   => $is_self
+					? __( 'Your timezone', 'wpcredits-program-manager' )
+					: __( 'Their timezone', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'value'   => (string) $schedule['timezone'],
+				'options' => $zones,
+				'hint'    => __( 'The hours above are in this timezone. Students see the same slots on their own clock.', 'wpcredits-program-manager' ),
+			),
+			array(
+				'id'      => 'wpcpm-av-duration',
+				'name'    => 'availability[duration]',
+				'label'   => __( 'Call length', 'wpcredits-program-manager' ),
+				'type'    => 'select',
+				'value'   => (string) (int) $schedule['duration'],
+				'options' => $durations,
+			),
+			array(
+				'id'    => 'wpcpm-av-lead',
+				'name'  => 'availability[lead_hours]',
+				'label' => __( 'Shortest notice', 'wpcredits-program-manager' ),
+				'type'  => 'number',
+				'value' => (string) (int) $schedule['lead_hours'],
+				'hint'  => __( 'Hours. Slots closer than this are not offered.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'min'  => 0,
+					'max'  => 336,
+					'step' => 1,
+				),
+			),
+			array(
+				'id'    => 'wpcpm-av-horizon',
+				'name'  => 'availability[horizon]',
+				'label' => __( 'How far ahead', 'wpcredits-program-manager' ),
+				'type'  => 'number',
+				'value' => (string) (int) $schedule['horizon'],
+				'hint'  => __( 'Days. How far into the future students can book.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'min'  => 1,
+					'max'  => (int) self::MAX_HORIZON,
+					'step' => 1,
+				),
+			),
+			array(
+				'id'    => 'wpcpm-av-per-student',
+				'name'  => 'availability[per_student]',
+				'label' => __( 'Bookings per student', 'wpcredits-program-manager' ),
+				'type'  => 'number',
+				'value' => (string) (int) $schedule['per_student'],
+				'hint'  => __( 'How many upcoming one-to-one calls one student may hold at once. Group sessions do not count.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'min'  => 1,
+					'max'  => 10,
+					'step' => 1,
+				),
+			),
+			array(
+				'id'    => 'wpcpm-av-blocked',
+				'name'  => 'availability[blocked]',
+				'label' => __( 'Days off', 'wpcredits-program-manager' ),
+				'type'  => 'textarea',
+				'need'  => 'optional',
+				'rows'  => 2,
+				'value' => implode( "\n", $schedule['blocked'] ),
+				'hint'  => __( 'One date per line, as 2026-12-24. Nothing is offered on these days.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'placeholder' => '2026-12-24',
+				),
+			),
+			array(
+				'id'    => 'wpcpm-av-meeting',
+				'name'  => 'availability[meeting_url]',
+				'label' => __( 'Where we meet', 'wpcredits-program-manager' ),
+				'type'  => 'url',
+				'need'  => 'optional',
+				'value' => (string) $schedule['meeting_url'],
+				'hint'  => $is_self
+					? __( 'Your video room. It goes in the booking confirmation and the calendar invitation, so neither of you has to arrange it afterward.', 'wpcredits-program-manager' )
+					: __( 'Their video room. It goes in the booking confirmation and the calendar invitation, so neither person has to arrange it afterward.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'placeholder' => 'https://meet.example.com/your-room',
+					'inputmode'   => 'url',
+				),
+			),
+			array(
+				'id'    => 'wpcpm-av-note',
+				'name'  => 'availability[note]',
+				'label' => __( 'Note for students', 'wpcredits-program-manager' ),
+				'type'  => 'textarea',
+				'need'  => 'optional',
+				'rows'  => 2,
+				'value' => (string) $schedule['note'],
+				'hint'  => __( 'Shown on the booking calendar, above the slots.', 'wpcredits-program-manager' ),
+				'attrs' => array(
+					'maxlength'   => 500,
+					'placeholder' => __( 'Bring a link to whatever you are working on.', 'wpcredits-program-manager' ),
+				),
+			),
+		);
+
+		foreach ( $fields as $field ) {
+			echo WPCPM_UI::field( $field ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::field().
+		}
+
+		echo '</fieldset>';
+
+		$open = count( self::slots( $mentor_id ) );
+
+		// phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- The shared helper escapes its arguments.
+		echo WPCPM_UI::intro( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			sprintf(
+				/* translators: %s: number of slots. */
+				_n(
+					'%s slot is open for booking right now.',
+					'%s slots are open for booking right now.',
+					$open,
+					'wpcredits-program-manager'
+				),
+				number_format_i18n( $open )
+			),
+			'muted'
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 }

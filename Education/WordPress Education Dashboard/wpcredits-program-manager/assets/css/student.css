@@ -165,94 +165,91 @@
 	opacity: 0.72;
 }
 
-/* Earlier tracks (People release 2): one row per track in the fold's list, spaced and divided as the updates list
-   above is, its name, tag, dates and link on one line with one gap and the link at the row's end. On a phone the name
-   and tag take a first line and the dates and link a second (below). */
-.wpcpm-student__earlier {
+/* Programs, past and current, as the owner's sketch draws them (14 Dec 2026): the name, the state, the dates and
+   Open, each in a column every row shares, so the tags and the dates start on one edge. The title's box steps aside
+   (display: contents) so the name and its tag are cells of the row; each cell names its column, so a row with no
+   tag or no dates leaves its cell empty rather than moving the next one left. The name column stops at 40% of the
+   list, so a long name wraps instead of taking the dates' room (the frame sets its own 184px). The same soft line separates these
+   rows and the profile rows. On phones the name and its tag take the first line, the dates and Open the second. */
+.wpcpm-student__programs {
+	column-gap: 16px;
+	display: grid;
+	grid-template-columns: fit-content( 40% ) max-content minmax( 0, 1fr ) max-content;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wpcpm-student__program {
 	align-items: baseline;
-	border-top: 1px solid var( --wpcpm-border );
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.5em 1em;
+	border-bottom: 1px solid var( --wpcpm-border );
+	display: grid;
+	gap: 8px 16px;
+	grid-column: 1 / -1;
+	grid-template-columns: fit-content( 40% ) max-content minmax( 0, 1fr ) max-content;
+	grid-template-columns: subgrid;
 	margin: 0;
-	padding: 0.6em 0;
+	padding: 12px 0;
 }
 
-.wpcpm-ui-folds__item:first-child > .wpcpm-student__earlier {
-	border-top: 0;
-	padding-top: 0;
+.wpcpm-student__program:last-child {
+	border-bottom: 0;
 }
 
-.wpcpm-ui-folds__item:last-child > .wpcpm-student__earlier {
-	padding-bottom: 0;
+.wpcpm-student__program-title {
+	display: contents;
 }
 
-.wpcpm-student__earlier-name {
-	font-weight: 600;
+.wpcpm-student__program-name {
+	font-size: 1em;
+	grid-column: 1;
 	min-width: 0;
-	overflow-wrap: break-word;
+	overflow-wrap: anywhere;
 }
 
-.wpcpm-student__earlier-dates {
+.wpcpm-student__program-title > .wpcpm-status {
+	grid-column: 2;
+	justify-self: start;
+}
+
+.wpcpm-student__program-dates {
 	color: var( --wpcpm-ink-muted );
-	font-size: 0.85em;
+	font-size: 0.875em;
+	grid-column: 3;
 }
 
-.wpcpm-student__earlier > a {
-	margin-left: auto;
-}
-
-/* The mentor's contact card. */
-.wpcpm-mentor-card {
-	display: flex;
-	gap: 1em;
-}
-
-.wpcpm-mentor-card__body {
-	min-width: 0;
-}
-
-.wpcpm-mentor-card__name {
-	font-size: 1.1em;
-	font-weight: 700;
-	margin: 0;
-}
-
-.wpcpm-mentor-card__jobline,
-.wpcpm-mentor-card__location {
-	color: inherit;
-	margin: 0.1em 0 0;
-	opacity: 0.8;
-}
-
-.wpcpm-mentor-card__teams {
-	align-items: center;
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4em;
-	margin: 0.6em 0 1em;
-}
-
-.wpcpm-mentor-card__teams-label {
-	color: inherit;
-	font-size: 0.78em;
-	letter-spacing: 0.03em;
-	opacity: 0.72;
-	text-transform: uppercase;
+.wpcpm-student__program > a {
+	grid-column: 4;
+	justify-self: end;
 }
 
 /* Stack the tables on narrow screens, exactly as the mentor page does. */
 @media ( max-width: 600px ) {
 
-	.wpcpm-student__earlier {
-		display: grid;
-		grid-template-columns: minmax( 0, 1fr ) auto;
+	.wpcpm-student__programs {
+		grid-template-columns: minmax( 0, 1fr ) max-content;
 	}
 
-	.wpcpm-student__earlier > .wpcpm-status,
-	.wpcpm-student__earlier > a {
-		justify-self: end;
-		margin-left: 0;
+	.wpcpm-student__program {
+		grid-template-columns: minmax( 0, 1fr ) max-content;
+		grid-template-columns: subgrid;
+	}
+
+	.wpcpm-student__program-title {
+		align-items: baseline;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		grid-column: 1 / -1;
+		min-width: 0;
+	}
+
+	.wpcpm-student__program-dates {
+		grid-column: 1;
+	}
+
+	.wpcpm-student__program > a {
+		grid-column: 2;
 	}
 
 	.wpcpm-student__table th,
@@ -268,10 +265,6 @@
 		border-bottom: 1px solid var( --wpcpm-border );
 		display: block;
 		padding: 0.75em 0;
-	}
-
-	.wpcpm-mentor-card {
-		flex-direction: column;
 	}
 
 	/* Halves do not fit; they stack, updates under resources. */
@@ -299,6 +292,8 @@
 .wpcpm-student__name {
 	font-weight: 700;
 	margin: 0;
+	/* A name of one long word breaks rather than push the profile past a phone's width (the Report Card in the frame). */
+	overflow-wrap: anywhere;
 }
 
 /* --------------------------------------------------------------------------
@@ -532,6 +527,38 @@
 	}
 }
 
+/* The same narrow form while the frame's main area is under 880px, whatever the window: in a window of 783px or
+   more the frame's menu stands beside the main area, so a laptop with the menu open gives the form less room than
+   the window says, and the questions with their answers beside them ran out of their box (the Report form view at
+   783px to 1110px). Outside the frame there is no `wpcpm-main` container and this block never applies; the frame's
+   suite holds the two blocks equal. Under 880px rather than 800px: "Very confident", the longest end of a scale,
+   fell under its low end while the main area was 865px to 877px wide (windows of 929px to 941px). */
+@container wpcpm-main ( max-width: 879.98px ) {
+
+	.wpcpm-report__group.wpcpm-feedback__group {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-feedback__group > .wpcpm-field--rating,
+	.wpcpm-feedback__group > .wpcpm-field--select {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+
+	.wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--textarea {
+		grid-column: 1 / -1;
+	}
+
+	/* No question column to line up with, so no indent - and a dropdown takes the width it has, up to 22em. */
+	.wpcpm-feedback__group > .wpcpm-field--select select {
+		margin-left: 0;
+		width: 100%;
+	}
+
+	.wpcpm-report__group.wpcpm-feedback__group > .wpcpm-field--select select {
+		max-width: 22em;
+	}
+}
+
 /* --------------------------------------------------------------------------
    The one-to-five scales
 
@@ -576,7 +603,8 @@
    box carries a hidden radio as well as the number, and the number sat 8px from the left edge with
    35px of space after it. Centring the text inside a span that fills the box does not care what
    else is in there. */
-.wpcpm-feedback__group .wpcpm-rating__step {
+.wpcpm-feedback__group .wpcpm-rating__step,
+.wpcpm-rating .wpcpm-rating__step {
 	/* `.wpcpm-field label { display: block }` in `calendar.css` is more specific than the rule that
 	   makes a step a flex box, so the step was not one - which is why `justify-content: center` did
 	   nothing and the digit sat against the left edge. */
@@ -657,52 +685,6 @@
 	margin-bottom: 0;
 }
 
-.wpcpm-module__mover {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	margin: 0;
-	position: absolute;
-	right: 1.25em;
-	top: 1.25em;
-	z-index: 2;
-}
-
-.wpcpm-module__move {
-	align-items: center;
-	background: transparent;
-	border: 1px solid var( --wpcpm-control-border );
-	border-radius: 2px;
-	color: inherit;
-	cursor: pointer;
-	display: flex;
-	height: 24px;
-	justify-content: center;
-	line-height: 0;
-	margin: 0;
-	padding: 0;
-	width: 24px;
-}
-
-.wpcpm-module__move:hover {
-	border-color: currentColor;
-}
-
-.wpcpm-module__move:focus-visible {
-	outline: 2px solid currentColor;
-	outline-offset: 2px;
-}
-
-.wpcpm-module__move[disabled] {
-	cursor: default;
-	opacity: 0.4;
-}
-
-.wpcpm-module__move svg {
-	height: 16px;
-	width: 16px;
-}
-
 /* The hours box's own outcome, printed inside the box after a save from it (1.123.58, CARD-08):
    the rules the notes' outcome is drawn with, under the box's own name. */
 .wpcpm-hours__message {
@@ -776,4 +758,434 @@
 .wpcpm-checklist__fold > summary {
 	cursor: pointer;
 	margin-bottom: 0.5em;
+}
+
+/* --------------------------------------------------------------------------
+   My mentor card in the frame
+   -------------------------------------------------------------------------- */
+.wpcpm-frame--student .wpcpm-student-mentor {
+	align-content: start;
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-line );
+	border-radius: 2px;
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+	padding: 20px 24px 22px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor + .wpcpm-module {
+	margin-block-start: 28px;
+}
+
+/* The card is a grid with a 16px gap: its heading gives 8px of it back, so it stands 8px over the mentor as an
+   in-card heading over its block (parts design 2.11; Gate B, 18 Dec). */
+.wpcpm-frame--student .wpcpm-student-mentor > .wpcpm-ui-h {
+	margin-block-end: -8px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__heading {
+	color: var( --wpcpm-f-ink );
+	font: 600 13px/1.4 var( --wpcpm-f-sans );
+	letter-spacing: 0.08em;
+	margin: 0;
+	text-transform: uppercase;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__empty {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	line-height: 1.5;
+	margin: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__person {
+	align-items: center;
+	display: grid;
+	gap: 16px;
+	grid-template-columns: 56px minmax( 0, 1fr );
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__body {
+	display: grid;
+	gap: 4px;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__name {
+	color: var( --wpcpm-f-ink );
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.35;
+	margin: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__jobline,
+.wpcpm-frame--student .wpcpm-student-mentor__location {
+	color: var( --wpcpm-f-muted );
+	font-size: 14px;
+	line-height: 1.45;
+	margin: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__teams {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-top: 4px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__teams .wpcpm-status {
+	max-width: 100%;
+	overflow-wrap: break-word;
+	white-space: normal;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor .wpcpm-callout {
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__meeting {
+	text-decoration: none;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__meeting-text {
+	color: var( --wpcpm-f-brand );
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__meeting:hover .wpcpm-student-mentor__meeting-text {
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__newtab {
+	color: var( --wpcpm-f-muted );
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__links {
+	margin-block: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__links .wpcpm-ui-item__fact {
+	overflow-wrap: anywhere;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__links a {
+	color: var( --wpcpm-f-brand );
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.wpcpm-frame--student .wpcpm-student-mentor__links a:hover {
+	color: var( --wpcpm-f-primary-hover );
+}
+
+@media ( max-width: 782px ) {
+	.wpcpm-frame--student .wpcpm-student-mentor + .wpcpm-module {
+		margin-block-start: 24px;
+	}
+}
+
+@container wpcpm-main ( max-width: 799.98px ) {
+	.wpcpm-frame--student .wpcpm-student-mentor {
+		padding: 16px;
+	}
+}
+
+/* --------------------------------------------------------------------------
+   Report form proof list in the frame
+   -------------------------------------------------------------------------- */
+/* The Report form's heading stands 8px over its body, as an in-card heading over its block (design 2.11): the
+   calendar sheet's 0.75em above the body goes under that heading (Gate B, 18 Dec). */
+.wpcpm-frame--student .wpcpm-ui-block > .wpcpm-ui-h + .wpcpm-report__body {
+	margin-top: 0;
+}
+
+/* A save's outcome (Saved, or a refusal) is the body's first line: the browser's own 1em above a paragraph (14px) goes
+   under the heading too, so the heading stands 8px over it (Gate B, 18 Dec, run 7). */
+.wpcpm-frame--student .wpcpm-ui-block > .wpcpm-ui-h + .wpcpm-report__body > .wpcpm-calls__message:first-child {
+	margin-top: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proofs__head {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	justify-content: space-between;
+	margin: 0 0 16px;
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proofs__lead {
+	color: var( --wpcpm-f-muted );
+	flex: 1 1 240px;
+	font-size: 14px;
+	line-height: 1.5;
+	margin: 0;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proofs__count {
+	color: var( --wpcpm-f-muted );
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+	margin: 0;
+	white-space: nowrap;
+}
+
+.wpcpm-frame--student .wpcpm-proofs {
+	display: grid;
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof {
+	border-top: 1px solid var( --wpcpm-f-line-soft );
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof:first-child {
+	border-top: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof__summary {
+	align-items: center;
+	cursor: pointer;
+	display: grid;
+	gap: 12px;
+	grid-template-columns: 20px minmax( 0, 1fr ) auto;
+	list-style: none;
+	min-width: 0;
+	padding: 11px 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof:first-child > .wpcpm-proof__summary {
+	padding-top: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof__summary::-webkit-details-marker {
+	display: none;
+}
+
+.wpcpm-frame--student .wpcpm-proof__mark {
+	border-radius: 999px;
+	display: grid;
+	height: 20px;
+	place-items: center;
+	width: 20px;
+}
+
+.wpcpm-frame--student .wpcpm-proof__mark--done {
+	background: var( --wpcpm-f-green-tint );
+	border: 1px solid var( --wpcpm-f-green-border );
+	color: var( --wpcpm-f-green );
+}
+
+.wpcpm-frame--student .wpcpm-proof__mark--todo {
+	border: 1.5px solid var( --wpcpm-f-control );
+}
+
+.wpcpm-frame--student .wpcpm-proof__mark--next {
+	border: 1.5px solid var( --wpcpm-f-brand );
+	box-shadow: inset 0 0 0 4px var( --wpcpm-f-surface ), inset 0 0 0 10px var( --wpcpm-f-brand );
+}
+
+.wpcpm-frame--student .wpcpm-proof__text {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proof__title {
+	color: var( --wpcpm-f-ink );
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 1.4;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proof--done .wpcpm-proof__title {
+	color: var( --wpcpm-f-ink-2 );
+}
+
+.wpcpm-frame--student .wpcpm-proof__meta {
+	color: var( --wpcpm-f-muted );
+	font-size: 13px;
+	line-height: 1.4;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proof__action {
+	color: var( --wpcpm-f-brand );
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 1.4;
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	white-space: nowrap;
+}
+
+.wpcpm-frame--student .wpcpm-proof__summary:hover .wpcpm-proof__action {
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-frame--student .wpcpm-proof__action--next {
+	align-items: center;
+	background: var( --wpcpm-f-surface );
+	border: 1px solid var( --wpcpm-f-brand );
+	border-radius: 2px;
+	color: var( --wpcpm-f-brand );
+	display: inline-flex;
+	font: 600 13px/18px var( --wpcpm-f-sans );
+	padding: 4px 10px;
+	text-decoration: none;
+}
+
+.wpcpm-frame--student .wpcpm-proof__summary:hover .wpcpm-proof__action--next {
+	background: var( --wpcpm-f-brand-tint );
+	color: var( --wpcpm-f-primary-hover );
+}
+
+.wpcpm-frame--student .wpcpm-proof__body {
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+	overflow-wrap: break-word;
+	padding: 8px 0 16px;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field {
+	margin: 0;
+	max-width: 100%;
+	min-width: 0;
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field input,
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field textarea,
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field select {
+	max-width: 100%;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--number {
+	display: block;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--number input {
+	appearance: textfield;
+	-moz-appearance: textfield;
+	text-align: left;
+	width: 5.5em;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--number input::-webkit-outer-spin-button,
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--number input::-webkit-inner-spin-button {
+	appearance: none;
+	margin: 0;
+	-webkit-appearance: none;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--select select {
+	width: min( 22em, 100% );
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--checkbox {
+	align-items: baseline;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 0.55em;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--checkbox label {
+	flex: 1 1 16em;
+	font-weight: 400;
+	margin-bottom: 0;
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--checkbox input[type="checkbox"] {
+	flex: 0 0 auto;
+	margin-inline-start: 0;
+	width: auto;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field--checkbox .wpcpm-field__hint {
+	flex: 1 1 100%;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field__required {
+	font-weight: 400;
+	opacity: 0.72;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-field__hint {
+	overflow-wrap: break-word;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-report__pair {
+	grid-template-columns: repeat( auto-fit, minmax( min( 16em, 100% ), 1fr ) );
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-report__teams {
+	grid-template-columns: repeat( auto-fit, minmax( min( 13em, 100% ), 1fr ) );
+}
+
+.wpcpm-frame--student .wpcpm-proof__body .wpcpm-report__note {
+	margin: 0;
+}
+
+.wpcpm-frame--student .wpcpm-proofs + .wpcpm-report__submit {
+	margin-top: 20px;
+}
+
+/* --------------------------------------------------------------------------
+   My program view on the shared parts (scoped under .wpcpm-ui-on)
+   -------------------------------------------------------------------------- */
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-student-program__block {
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-student__grid:last-child > .wpcpm-student-program__block {
+	margin-bottom: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-student__card-body {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-student__course-cols > .wpcpm-ui-actions {
+	margin-top: 0;
+}
+
+@container wpcpm-main ( min-width: 800px ) {
+	.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-student__course-cols:has( > .wpcpm-hours ):not( :has( .wpcpm-hours__message ) ) > .wpcpm-ui-actions {
+		margin-block-start: 26px;
+	}
+}
+
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-hours {
+	display: block;
+	min-width: 0;
+}
+
+.wpcpm-frame--student .wpcpm-student.wpcpm-ui-on .wpcpm-hours .wpcpm-ui-field .wpcpm-ui-field__control {
+	max-width: 100%;
+	width: 200px;
 }

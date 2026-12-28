@@ -4,7 +4,7 @@
  * Each row carries two arrows, a form that posts "move this question up or down" and comes back
  * to the page. Without this file that round trip is the whole feature, and it works. With it the
  * row moves in place the moment an arrow is pressed and the same form is posted in the background
- * to remember the order (`assets/js/modules.js` is the pattern, and the reasons there hold here).
+ * to remember the order, so the page never waits on the server to show what the person did.
  * The answer carries the order the server kept, and the page is put in that order.
  *
  * A move stays inside the question's group: the server swaps a question with its neighbor in the
@@ -114,7 +114,7 @@
 		 * a joined string, because a column name can hold a space; and the lookup has no
 		 * prototype, so a column named like one of its properties cannot be mistaken for a
 		 * row (the Task 6 review). When something really moves - on this page that means the
-		 * save was refused - focus goes back where it was, as in modules.js.
+		 * save was refused - focus goes back where it was, so a keyboard user is not left on a moved row.
 		 *
 		 * @param {string[]}     order   Column names, in the order the server kept.
 		 * @param {Element|null} pressed The arrow the person pressed, when there was one.
