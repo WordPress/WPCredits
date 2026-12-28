@@ -372,6 +372,54 @@ foreach ( $hub_dressed as $class => $where ) {
 
 printf( "%d hub and figure classes dressed, %d printed by nothing.\n", count( $hub_dressed ), $hub_misses );
 
+// The old dashboards' own family (theme 1.32.33): `.wpc-dash`, `.wpc-dash__*`, `.wpc-dash-enhanced`, `.wpc-triage*`,
+// `.wpc-row*` and `.wpc-search*`. The plugin's triage script once built most of them, and the theme's templates and
+// `inc/` print the rest, so each has to be printed by the plugin's PHP, JS or HTML or by the theme's templates, parts,
+// patterns, blocks, `inc/` or scripts, read without their comments. A name right after a `.` is a selector the script
+// looks for, not a class it prints, so it vouches for nothing. A modifier assembled at run time passes as above.
+$dash_corpus = '';
+
+foreach ( array( $plugin . '/includes', $plugin . '/assets/js', $plugin . '/templates', $theme . '/templates', $theme . '/parts', $theme . '/patterns', $theme . '/blocks', $theme . '/inc', $theme . '/assets/js' ) as $folder ) {
+	if ( is_dir( $folder ) ) {
+		foreach ( wpcredits_source_files( $folder, array( 'php', 'js', 'html', 'json' ) ) as $path ) {
+			$dash_corpus .= "\n" . wpcredits_without_comments( (string) file_get_contents( $path ), strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) );
+		}
+	}
+}
+
+$dash_printed = static function ( $name ) use ( $dash_corpus ) {
+	return (bool) preg_match( '/(?<![A-Za-z0-9_.-])' . preg_quote( $name, '/' ) . '(?![A-Za-z0-9_-])/', $dash_corpus );
+};
+
+$dash_dressed = array();
+
+foreach ( $sheets as $sheet ) {
+	foreach ( wpcredits_classes_dressed( (string) file_get_contents( $sheet ), '/\.(wpc-(?:dash(?:__[A-Za-z0-9_-]+|-enhanced)?|triage[A-Za-z0-9_-]*|row(?:__|--)[A-Za-z0-9_-]+|row|search[A-Za-z0-9_-]*))(?![A-Za-z0-9_-])/' ) as $row ) {
+		$dash_dressed[ $row['class'] ][] = substr( $sheet, strlen( $theme ) + 1 ) . ':' . $row['line'];
+	}
+}
+
+ksort( $dash_dressed );
+
+$dash_misses = 0;
+
+foreach ( $dash_dressed as $class => $where ) {
+	if ( $dash_printed( $class ) ) {
+		continue;
+	}
+
+	$at = strpos( $class, '--' );
+
+	if ( false !== $at && $dash_printed( substr( $class, 0, $at + 2 ) ) && preg_match( '/[\'"]' . preg_quote( substr( $class, $at + 2 ), '/' ) . '[\'"]/', $dash_corpus ) ) {
+		continue;
+	}
+
+	++$dash_misses;
+	printf( "  MISS   .%-44s no plugin markup or script and no theme template prints it  (%s)\n", $class, implode( ', ', $where ) );
+}
+
+printf( "%d old dashboard classes dressed, %d printed by nothing.\n", count( $dash_dressed ), $dash_misses );
+
 // Every custom property the theme reads must be one it declares. A `var( --wpc-x )` that is
 // never defined resolves to its fallback or to nothing, and the browser says nothing: 1.19.2
 // found the report card's input borders drawn in the card hairline and the rating stars
@@ -937,4 +985,4 @@ if ( $dashes ) {
 }
 echo "No em or en dashes in the theme.\n";
 
-exit( $misses || $hub_misses || $script_misses ? 1 : 0 );
+exit( $misses || $hub_misses || $dash_misses || $script_misses ? 1 : 0 );

@@ -33,11 +33,9 @@
 
 /* Muted text is a color in this design, not a transparency. Left dimmed, the
    grays below would compound with it. */
-.wpc-dashboard-page .wpcpm-dashboard__intro,
 .wpc-dashboard-page .wpcpm-dashboard__empty,
 .wpc-dashboard-page .wpcpm-dashboard__updated,
 .wpc-dashboard-page .wpcpm-dashboard__switcher-note,
-.wpc-dashboard-page .wpcpm-mentee__preview,
 .wpc-dashboard-page .wpcpm-mentee__row.is-empty .wpcpm-mentee__value,
 .wpc-dashboard-page .wpcpm-badge {
 	opacity: 1;
@@ -152,46 +150,8 @@
 }
 
 /* ==========================================================================
-   Header band - who this list belongs to, and the triage counts
+   Profile photos and updated timestamp
    ========================================================================== */
-/* The plugin's own triage.css gives this a 1em (14px) bottom margin as its theme-agnostic
-   baseline; zeroed here so the border above is the one line before the first section, not
-   a bar with a white gap and a second line after it (consistency pass, 1.21.0). */
-.wpc-dash__band {
-	align-items: center;
-	background: var( --wpc-surface-soft );
-	border-bottom: 1px solid var( --wpc-line );
-	/* A hairline above the mentor's photo too, the one the Student Report Card's first section
-	   draws under the title (owner, 1.23.7). */
-	border-top: 1px solid var( --wpc-line-soft );
-	display: flex;
-	flex-wrap: wrap;
-	gap: 16px;
-	margin-bottom: 0;
-	padding: 22px 32px;
-}
-
-/* Padded on its own, because the band that would otherwise provide the inset is
-   only built once there are students to group. A mentor with none still gets a
-   header, and it should not hug the card's edge. */
-.wpcpm-dashboard__mentor {
-	align-items: center;
-	display: flex;
-	flex: 1 1 340px;
-	gap: 16px;
-	margin: 0;
-	padding: 18px 32px 22px;
-}
-
-.wpc-dash__band .wpcpm-dashboard__mentor {
-	padding: 0;
-}
-
-/* The same hairline when there is no band: a mentor with no students to group gets the
-   header on its own (1.23.7). */
-.wpc-dashboard-page .wpcpm-dashboard > .wpcpm-dashboard__mentor {
-	border-top: 1px solid var( --wpc-line-soft );
-}
 
 /* Profile photos wear the credits-program-mentors mount - a white ring with a
    hairline outside it - so a mentor recognizes the same face treatment on both
@@ -205,40 +165,7 @@
 	object-fit: cover;
 }
 
-.wpcpm-dashboard__mentor .wpcpm-avatar {
-	flex: none;
-	height: 80px;
-	width: 80px;
-}
-
-.wpcpm-dashboard__mentor-identity {
-	align-items: baseline;
-	column-gap: 5px;
-	display: flex;
-	flex-wrap: wrap;
-	min-width: 0;
-}
-
-/* The mentor's name sits under the page's title, Mentor Report Card, as a paragraph the
-   plugin prints: 22px, the title's size, above 900px, and a little smaller below it. The
-   facts about the list sit under it as one quiet line. */
-.wpcpm-dashboard__mentor-name {
-	color: var( --wpc-ink );
-	flex-basis: 100%;
-	font: 700 22px/28px var( --wpc-font );
-	letter-spacing: -.01em;
-	margin: 0 0 2px;
-}
-
-/* The intro is the page's own voice: prose, at the body size. The updated line is a
-   timestamp: one step down and one shade lighter (the type review of 5 September 2026 -
-   both were 13px meta before). */
-.wpcpm-dashboard__intro {
-	color: var( --wpc-ink-70 );
-	font: 16px/24px var( --wpc-font );
-	margin: 0;
-}
-
+/* The updated line is a timestamp: one step down and one shade lighter. */
 .wpcpm-dashboard__updated {
 	color: var( --wpc-ink-60 );
 	font: 14px/20px var( --wpc-font );
@@ -246,194 +173,8 @@
 }
 
 /* ==========================================================================
-   Triage strip - the counts double as filters
+   Match count, bulk buttons and hints
    ========================================================================== */
-.wpc-triage {
-	display: flex;
-	flex: none;
-	gap: 14px;
-}
-
-.wpc-triage__item {
-	background: none;
-	border: 0;
-	border-radius: var( --wpc-radius-control );
-	cursor: pointer;
-	display: block;
-	font: inherit;
-	padding: 2px 6px;
-	text-align: right;
-}
-
-.wpc-triage__item:hover {
-	background: var( --wpc-surface-band );
-}
-
-.wpc-triage__item.is-active {
-	background: var( --wpc-brand-tint );
-	box-shadow: inset 0 0 0 1px var( --wpc-brand );
-}
-
-.wpc-triage__count {
-	display: block;
-	font: 700 18px/22px var( --wpc-font );
-}
-
-.wpc-triage__item--call .wpc-triage__count {
-	color: var( --wpc-red );
-}
-
-.wpc-triage__item--ending .wpc-triage__count {
-	color: var( --wpc-amber );
-}
-
-.wpc-triage__item--ok .wpc-triage__count {
-	color: var( --wpc-green );
-}
-
-.wpc-triage__label {
-	color: var( --wpc-ink-60 );
-	display: block;
-	font: 14px/20px var( --wpc-font );
-	white-space: nowrap;
-}
-
-/* ==========================================================================
-   Toolbar - search, match count, the plugin's bulk buttons
-   ========================================================================== */
-.wpc-dash__toolbar {
-	align-items: center;
-	border-bottom: 1px solid var( --wpc-line-soft );
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	padding: 16px 32px;
-}
-
-.wpc-search {
-	align-items: center;
-	border: 1px solid var( --wpc-control-border );
-	border-radius: var( --wpc-radius-control );
-	display: flex;
-	flex: 1 1 260px;
-	gap: 8px;
-	padding: 6px 10px;
-}
-
-/* The toolbar in the current group's heading row (plugin 1.96.2, owner's request): the search
-   belongs to the list it filters, so it sits at the right of "Currently mentoring" instead of
-   in a band above the groups. The head row takes the title's 32px inset (20px under 900px)
-   and the title's own top and bottom padding, so the heading keeps its place to the pixel;
-   the toolbar drops its band border and padding, the count stays beside the field, and the
-   row wraps under the heading when it is too narrow for both. */
-.wpc-dashboard-page .wpc-dash__head {
-	align-items: flex-end;
-	border-top: 1px solid var( --wpc-line-soft );
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 24px;
-	justify-content: space-between;
-	padding: 20px 32px 14px;
-}
-
-/* The lead: the heading with the ordering sentence under it (plugin 1.96.3). Both lose the
-   padding they carry on their own, the row has it. */
-.wpc-dashboard-page .wpc-dash__lead {
-	display: flex;
-	flex: 1 1 280px;
-	flex-direction: column;
-	gap: 4px;
-}
-
-.wpc-dashboard-page .wpc-dash__lead > .wpcpm-group__title,
-.wpc-dashboard-page .wpc-dash__lead > .wpc-dash__ordering {
-	margin: 0;
-	padding: 0;
-}
-
-/* Centered on the ordering sentence, the owner's line: the row aligns its two halves at the
-   bottom, and the field (36px: 6px of padding each side of a 20px line, plus the border)
-   hangs 8px lower than the sentence's 20px line, which puts the two centers on one level.
-   The 14px bottom padding above absorbs it. The hairline the toolbar's band used to draw
-   above the group is the row's own top border now (1.23.3). */
-.wpc-dashboard-page .wpc-dash__head > .wpc-dash__toolbar {
-	border-bottom: 0;
-	flex: 1 1 320px;
-	justify-content: flex-end;
-	margin: 0 0 -8px;
-	max-width: 560px;
-	padding: 0;
-}
-
-/* Wrapped under the heading on a narrow row, the field has no sentence to center on. */
-@media ( max-width: 900px ) {
-
-	.wpc-dashboard-page .wpc-dash__head > .wpc-dash__toolbar {
-		margin-bottom: 0;
-	}
-}
-
-.wpc-dashboard-page .wpc-dash__head .wpc-search {
-	flex: 1 1 240px;
-	max-width: 360px;
-}
-
-.wpc-search:focus-within {
-	border-color: var( --wpc-brand );
-	outline: 2px solid var( --wpc-brand );
-	outline-offset: 1px;
-}
-
-/* The plugin's own stylesheet lays this control out as an overlay: the input is padded to
-   leave a gutter down each side and the glyph and the clear button are positioned absolutely
-   into it. This theme lays it out as a flex row instead, with the border on the wrapper and a
-   gap between the three parts, and it reset the input's padding without standing the
-   positioning down. So the glyph stayed absolute and painted itself over the first letter of
-   the placeholder, which is what a reader sees as a strange character in the search box, and
-   the clear button sat on the field's right edge whenever there was anything to clear - unseen
-   until somebody typed. Stood down here rather than in the plugin: the row is this theme's
-   arrangement, and the overlay is the right shape for a site that does not dress this page. */
-.wpc-dashboard-page .wpc-search .wpcpm-icon,
-.wpc-dashboard-page .wpc-search .wpc-search__clear {
-	position: static;
-}
-
-.wpc-search svg {
-	color: var( --wpc-ink-60 );
-	flex: none;
-}
-
-.wpc-search__input {
-	background: none;
-	border: 0;
-	flex: 1;
-	font: 14px/20px var( --wpc-font );
-	min-width: 0;
-	padding: 1px 0;
-}
-
-.wpc-search__input:focus {
-	outline: 0;
-}
-
-.wpc-search__input::placeholder {
-	color: var( --wpc-ink-60 );
-	opacity: 1;
-}
-
-.wpc-search__clear {
-	background: none;
-	border: 0;
-	color: var( --wpc-ink-60 );
-	cursor: pointer;
-	line-height: 0;
-	padding: 0;
-}
-
-.wpc-search__clear:hover {
-	color: var( --wpc-ink );
-}
-
 .wpc-dash__count {
 	color: var( --wpc-ink-70 );
 	font: 13px/20px var( --wpc-font );
@@ -481,8 +222,7 @@
 	color: var( --wpc-ink );
 }
 
-.wpc-dash__hint,
-.wpc-dash__ordering {
+.wpc-dash__hint {
 	color: var( --wpc-ink-60 );
 	font: 14px/20px var( --wpc-font );
 	margin: 0;
@@ -492,14 +232,6 @@
 .wpc-dash__hint {
 	background: var( --wpc-surface-soft );
 	border-bottom: 1px solid var( --wpc-line-soft );
-}
-
-/* Above the list now, not under it (triage.js inserts it before the list as of the
-   consistency pass, 1.21.0) - sits right under the group heading, whose 10px bottom
-   padding gives room above; the shared rule's bottom padding gives room below; no rule
-   divides it from anything. */
-.wpc-dash__ordering {
-	padding-top: 0;
 }
 
 /* ==========================================================================
@@ -754,12 +486,6 @@
 	margin: 0;
 }
 
-.wpc-dashboard-page .wpcpm-module__mover {
-	flex-direction: row;
-	right: 32px;
-	top: 18px;
-}
-
 .wpc-student-page .wpcpm-module > .wpcpm-student__section:first-of-type .wpcpm-student__heading:first-of-type,
 .wpc-dashboard-page .wpcpm-module > .wpcpm-student__heading:first-of-type {
 	padding-right: 60px;
@@ -819,29 +545,6 @@
 	padding: 14px 32px 18px;
 }
 
-.wpc-dashboard-page .wpcpm-module__move {
-	border-color: var( --wpc-control-border );
-	color: var( --wpc-ink-70 );
-}
-
-.wpc-dashboard-page .wpcpm-module__move:hover {
-	border-color: var( --wpc-ink );
-	color: var( --wpc-ink );
-}
-
-.wpc-dashboard-page .wpcpm-module__move:focus-visible {
-	outline: 2px solid var( --wpc-brand );
-	outline-offset: 2px;
-}
-
-/* The inset narrows to 20px with the sections under 900px, and the arrows follow it. */
-@media ( max-width: 900px ) {
-
-	.wpc-dashboard-page .wpcpm-module__mover {
-		right: 20px;
-	}
-}
-
 /* "Your program" and "Your mentor" sit side by side.
 
    The grid is declared on the root because the plugin renders the two sections as
@@ -882,7 +585,7 @@
 }
 
 /* The dashboard shell carries no global padding of its own: every block in it sets its own 32px,
-   the way `.wpc-dash__band` and `.wpcpm-student__section` above do.
+   the way `.wpcpm-student__section` above does.
 
    The sections take padding, so the rules above them keep running the full width of the
    card - that full-bleed hairline over inset content is the shape the other two dashboards
@@ -926,21 +629,6 @@
 
 .wpc-student-page .wpcpm-student__section:first-of-type {
 	border-top: 1px solid var( --wpc-line-soft );
-}
-
-/* The divider between the page's two columns. Only the mentor section carries it now -
-   the call section left the grid, and a full-width section with a left border would draw
-   a stray rule down the middle of the card. */
-.wpc-student-page .wpcpm-student__section--mentor {
-	border-left: 1px solid var( --wpc-line-soft );
-}
-
-/* Only matches when the program section is absent - it has not synced yet, and
-   the plugin prints a notice in its place. Nothing to divide, and half a card of
-   white beside it would read as something failing to load. */
-.wpc-student-page .wpcpm-student__section--mentor:first-of-type {
-	border-left: 0;
-	grid-column: 1 / -1;
 }
 
 .wpc-dashboard-page .wpcpm-student__heading {
@@ -1110,77 +798,9 @@
 	background: var( --wpc-amber-tint );
 }
 
-/* Except in the mentor card. The amber means "this is yours to fill in" - which is true
-   of the student's own rows, three of which have an Edit control right there - and false
-   of their mentor's. A student cannot add their mentor's website, so flagging its absence
-   asks them for something they cannot give. The row still reads "Not set"; it just stops
-   being a task.
-
-   Keyed on the section class the plugin already emits, so no new markup was needed. */
-.wpc-dashboard-page .wpcpm-student__section--mentor .wpcpm-student__row.is-empty {
-	background: none;
-}
-
-/* The icon dims on an empty row elsewhere. Here that would be the last trace of a flag on
-   a row that is deliberately not flagged, so it stays at full strength with the others. */
-.wpc-dashboard-page .wpcpm-student__section--mentor .wpcpm-student__row.is-empty .wpcpm-icon {
-	opacity: 1;
-}
-
 .wpc-dashboard-page .wpcpm-student__missing {
 	color: var( --wpc-ink-60 );
 	font-style: italic;
-}
-
-/* The mentor contact card: portrait beside name, jobline, location and teams. The
-   contact table is a *sibling* of this, not a child of its body - inside the body it
-   was indented by the portrait's width and read as belonging to the text column rather
-   than to the card. */
-.wpc-dashboard-page .wpcpm-mentor-card {
-	display: flex;
-	gap: 16px;
-	margin-bottom: 16px;
-}
-
-/* Size only, for the reason above. Large enough to read as a portrait of the person
-   the student is about to book a call with, rather than a thumbnail beside a table. */
-.wpc-dashboard-page .wpcpm-mentor-card .wpcpm-avatar {
-	flex: none;
-	height: 88px;
-	width: 88px;
-}
-
-.wpc-dashboard-page .wpcpm-mentor-card__name {
-	color: var( --wpc-ink );
-	font: 700 14px/20px var( --wpc-font );
-	margin: 0;
-}
-
-.wpc-dashboard-page .wpcpm-mentor-card__jobline,
-.wpc-dashboard-page .wpcpm-mentor-card__location {
-	color: var( --wpc-ink-60 );
-	font: 14px/20px var( --wpc-font );
-	margin: 0;
-	opacity: 1;
-}
-
-.wpc-dashboard-page .wpcpm-mentor-card__teams {
-	margin: 8px 0 14px;
-}
-
-.wpc-dashboard-page .wpcpm-mentor-card__teams-label {
-	color: var( --wpc-ink-70 );
-	/* Twelve pixels is the floor for a chip-sized label; it was 0.78em of a 13px line, about
-	   10px of light gray capitals (the type review of 5 September 2026; 1.19.5). */
-	font: 700 12px/20px var( --wpc-font );
-	letter-spacing: .04em;
-	opacity: 1;
-}
-
-/* The team names are links a person reads and presses: the row text size, no tracking. */
-.wpc-dashboard-page .wpcpm-mentor-card__teams a {
-	font: 500 14px/20px var( --wpc-font );
-	letter-spacing: 0;
 }
 
 /* The note voice the dashboards share: a gray, never a dimmed ink (the rule at the top of this
@@ -1352,10 +972,6 @@
 	.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section {
 		grid-column: 1;
 		grid-row: auto;
-	}
-
-	.wpc-student-page .wpcpm-student__section--mentor {
-		border-left: 0;
 	}
 
 	/* Stacked again, so the divider is the top rule and the upper section drops it. Scoped to
@@ -3059,105 +2675,6 @@
 	background: var( --wpc-track-design );
 }
 
-/* The plugin's own one-line preview. Hidden only while the script's columns are
-   carrying the same facts. */
-.wpc-dash-enhanced .wpcpm-mentee__preview {
-	display: none;
-}
-
-.wpcpm-mentee__preview {
-	color: var( --wpc-ink-60 );
-	font: 14px/20px var( --wpc-font );
-}
-
-.wpc-row__where {
-	color: var( --wpc-ink-60 );
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.wpc-row__where mark {
-	background: var( --wpc-amber-chip );
-	color: var( --wpc-ink );
-	padding: 0 2px;
-}
-
-/* A fixed column so the dates line up down the list, and never wrapped - a date
-   broken over two lines makes every row a different height. Wider than the
-   design's 132px because a spelled-out locale date, "until September 12, 2026",
-   is longer than the "until 2 Nov 2026" it was drawn with. */
-.wpc-row__until {
-	color: var( --wpc-ink-60 );
-	flex: none;
-	white-space: nowrap;
-	width: 168px;
-}
-
-.wpc-row__flag {
-	border-radius: var( --wpc-radius-control );
-	box-sizing: border-box;
-	flex: none;
-	font: 500 12px/18px var( --wpc-font );
-	padding: 2px 7px;
-	text-align: center;
-	width: 88px;
-}
-
-.wpc-row__flag.is-overdue {
-	background: var( --wpc-red-chip );
-	color: var( --wpc-red );
-}
-
-.wpc-row__flag.is-ending {
-	background: var( --wpc-amber-tint );
-	color: var( --wpc-amber );
-}
-
-.wpc-row__flag.is-quiet {
-	color: var( --wpc-ink-60 );
-	font-weight: 400;
-	font-size: 12px;
-}
-
-.wpc-row__flag:empty {
-	display: none;
-}
-
-.wpc-row__action {
-	background: var( --wpc-surface );
-	border: 1px solid var( --wpc-brand );
-	border-radius: var( --wpc-radius-control );
-	color: var( --wpc-brand );
-	cursor: pointer;
-	flex: none;
-	font: 500 14px/20px var( --wpc-font );
-	padding: 5px 10px;
-	text-decoration: none;
-	white-space: nowrap;
-}
-
-.wpc-row__action:hover,
-.wpc-row__action:focus {
-	background: var( --wpc-brand-tint );
-	color: var( --wpc-brand-dark );
-}
-
-.wpc-row__action--note {
-	background: var( --wpc-brand );
-	border-color: var( --wpc-brand );
-	color: var( --wpc-surface );
-}
-
-.wpc-row__action--note:hover,
-.wpc-row__action--note:focus {
-	background: var( --wpc-brand-dark );
-	border-color: var( --wpc-brand-dark );
-	color: var( --wpc-surface );
-}
-
 /* The disclosure triangle. The plugin draws it as two rotated borders pushed to
    the right of the row; this design wants the WordPress chevron at the front, so
    the borders and the rotation are cleared and a masked glyph takes over. */
@@ -3223,11 +2740,6 @@
 	border-bottom: 1px solid var( --wpc-brand-border );
 	border-radius: 0;
 	margin: 0;
-}
-
-.wpcpm-mentee__disclosure[open] > .wpcpm-mentee__summary .wpc-row__where,
-.wpcpm-mentee__disclosure[open] > .wpcpm-mentee__summary .wpc-row__until {
-	color: var( --wpc-ink-70 );
 }
 
 /* Details and notes share the width evenly. `minmax( 0, 1fr )` rather than plain
@@ -3471,17 +2983,6 @@
 	padding: 20px 32px 24px;
 }
 
-/* Without this the section drew its own top rule right under the band's bottom border
-   (above, `.wpc-dash__band`), so a mentor saw two hairlines touching rather than one.
-   Same specificity as the rule above (two classes each), so it has to come after it in
-   the file to win the tie - consistency pass, 1.21.0. Any section, not only the calls,
-   since plugin 1.95.14 put the updates and resources first on the Mentor Report Card
-   (1.22.15). */
-.wpc-dash__band + .wpcpm-student__section,
-.wpc-dash__band + .wpcpm-calls {
-	border-top: 0;
-}
-
 /* Under 900px every other block on the Mentor Report Card stands 20px in, so the calls section
    does too: until theme 1.32.32 its headings and its empty lines stood 32px in on a phone. */
 @media ( max-width: 900px ) {
@@ -3496,11 +2997,6 @@
    because the month grid inside it wants more width than half a card gives it. */
 .wpc-student-page .wpcpm-student__grid > .wpcpm-student__section:first-of-type {
 	grid-column: 1;
-	grid-row: 1;
-}
-
-.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section--mentor {
-	grid-column: 2;
 	grid-row: 1;
 }
 
@@ -3520,8 +3016,7 @@
 	   track by default, and the shared table track is as tall as the longer table, so the
 	   mentor's table was drawn at the student table's height with every row pulled taller.
 	   Only the tables' top edges are meant to meet; each table keeps its own height (1.23.6). */
-	.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section:first-of-type,
-	.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section--mentor {
+	.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section:first-of-type {
 		align-content: start;
 		align-items: start;
 		display: grid;
@@ -3539,8 +3034,7 @@
 		   the 900px block that stacks the sections, so the mentor kept its second column on a
 		   phone and the two stood side by side, squeezed, instead of one under the other.
 		   Restated here, last in the file, so the stack wins (1.23.4). */
-		.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section:first-of-type,
-		.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section--mentor {
+		.wpc-student-page .wpcpm-student__grid > .wpcpm-student__section:first-of-type {
 			display: block;
 			grid-column: 1;
 			grid-row: auto;
@@ -3979,43 +3473,10 @@
 	padding-right: 0;
 }
 
-.wpc-dashboard-page .wpcpm-calls__col--availability {
-	border-left: 1px solid var( --wpc-line-soft );
-	padding-left: 24px;
-}
-
-/* The diary opens with a section label and the availability column does not, so the two panels
-   start a label apart - the disclosure would sit level with the word "UPCOMING CALLS" while the
-   first call card begins below it, and two panels meant to be read together look staggered.
-
-   The offset is that label's own box: 16px of line plus its 12px margin, both set on
-   `.wpcpm-calls__heading` a few rules up. It is a number tied to another number, which is why
-   they are stated together here - change one and this has to follow. */
-.wpc-dashboard-page .wpcpm-calls__col--availability {
-	margin-top: 28px;
-}
-
-/* The left-hand side carries the diary's inset now that it is a box of its own, and the two
-   things inside it are separated by the gap rather than by margins. */
-.wpc-dashboard-page .wpcpm-calls__side {
-	gap: 24px;
-	padding-right: 24px;
-}
-
 @media ( max-width: 900px ) {
 
-	/* Stacked, so the divider is a rule above rather than beside, and there is no longer a
-	   label in an adjacent column to start level with. */
 	.wpc-dashboard-page .wpcpm-calls__col--diary {
 		padding-right: 0;
-	}
-
-	.wpc-dashboard-page .wpcpm-calls__col--availability {
-		border-left: 0;
-		border-top: 1px solid var( --wpc-line-soft );
-		margin-top: 0;
-		padding-left: 0;
-		padding-top: 20px;
 	}
 }
 
@@ -4070,19 +3531,8 @@
 
 /* ==========================================================================
    Between the design's width and the tablet layout
-
-   The design's row is drawn at 1120px, where every column fits. Narrower than
-   that something has to give, and the end date is the column to lose: it is the
-   one fact also spelled out in the opened card's Internship row, and for the
-   students who are actually running out of time the chip beside it already says
-   how many days are left. Losing it keeps the institution readable instead of
-   squeezing every column into an ellipsis.
    ========================================================================== */
 @media ( max-width: 1180px ) {
-	.wpc-dash-enhanced .wpc-row__until {
-		display: none;
-	}
-
 	/* From here down a name kept on one line ran past its column: over the institution beside it
 	   on the mentor page while the cap holds, and past the card's edge on a phone. A long name
 	   wraps instead, at a space, and inside a word only when one word alone is wider than the
@@ -4111,12 +3561,8 @@
 
 	/* The summary is not in this list: it reaches the same 20px inset through a
 	   margin plus a padding, so it gets its own pair of halves further down. */
-	.wpc-dash__band,
-	.wpc-dash__toolbar,
-	.wpc-dash__head,
 	.wpc-group,
 	.wpc-dash__hint,
-	.wpc-dash__ordering,
 	.wpcpm-dashboard__empty,
 	.wpc-administrator-page .wpcpm-administrator__card,
 	.wpc-sponsor-page .wpcpm-sponsor__card,
@@ -4133,54 +3579,6 @@
 	.wpc-administrator-page .wpcpm-administrator > .wpcpm-dashboard__message {
 		margin-left: 20px;
 		margin-right: 20px;
-	}
-
-	.wpcpm-dashboard__mentor .wpcpm-avatar {
-		height: 42px;
-		width: 42px;
-	}
-
-	.wpcpm-dashboard__mentor-name {
-		font-size: 20px;
-		line-height: 26px;
-	}
-
-	/* The counts become cards, because at this width they are the first thing on
-	   screen rather than a footnote to the right of a name. */
-	.wpc-triage {
-		flex: 1 1 100%;
-		gap: 8px;
-	}
-
-	.wpc-triage__item {
-		background: var( --wpc-surface );
-		border: 1px solid var( --wpc-line-card );
-		border-radius: var( --wpc-radius-card );
-		flex: 1;
-		padding: 9px 12px;
-		text-align: left;
-	}
-
-	.wpc-triage__item--call {
-		border-color: var( --wpc-red-border );
-	}
-
-	.wpc-triage__item--ending {
-		border-color: var( --wpc-amber-border );
-	}
-
-	.wpc-triage__item--ok {
-		border-color: var( --wpc-green-border );
-	}
-
-	.wpc-triage__count {
-		font-size: 17px;
-		line-height: 21px;
-	}
-
-	.wpc-triage__label {
-		color: var( --wpc-ink-70 );
-		white-space: normal;
 	}
 
 	/* Two lines: identity on the first, the plugin's own summary line on the
@@ -4207,27 +3605,6 @@
 	.wpcpm-mentee__name {
 		flex: 1;
 		width: auto;
-	}
-
-	.wpc-dash-enhanced .wpc-row__where,
-	.wpc-dash-enhanced .wpc-row__until {
-		display: none;
-	}
-
-	.wpc-dash-enhanced .wpcpm-mentee__preview {
-		display: block;
-		flex-basis: 100%;
-		order: 9;
-		padding-left: 60px;
-	}
-
-	.wpc-row__flag {
-		order: 3;
-		width: auto;
-	}
-
-	.wpc-row__action {
-		order: 4;
 	}
 
 	/* Halved with the inset: the open disclosure is 10px in here, not 20px. */
@@ -4273,20 +3650,6 @@
 	.wpc-dashboard-page .wpcpm-mentee__table tbody td {
 		border: 0;
 		padding: 3px 12px;
-	}
-}
-
-@media ( max-width: 600px ) {
-	.wpc-triage {
-		flex-wrap: wrap;
-	}
-
-	.wpc-triage__item {
-		flex-basis: calc( 50% - 4px );
-	}
-
-	.wpc-dash-enhanced .wpcpm-mentee__preview {
-		padding-left: 0;
 	}
 }
 

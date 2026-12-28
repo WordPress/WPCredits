@@ -1,0 +1,444 @@
+/*
+ * Stats section styles, taken from WPCredits-Tracker's front-end sheet.
+ *
+ * The look is WordPress.org's own, as the Education Directory (wordpresseducation.org) wears it:
+ * headings and figures in EB Garamond at regular weight, everything else in Inter, one blue
+ * (Blueberry) for what matters, white cards on 1px hairlines with 2px corners and no shadow,
+ * as the homepage's own cards are. Every selector is scoped under
+ * .wpc-stats (or is the theme's own .wpc-stats-updated and .wpc-stats-skipped), so the sections
+ * never leak into the rest of the theme.
+ *
+ * Sizes: 16px prose, 14px labels and hints, 13px uppercase eyebrows, 12px chips; nothing smaller.
+ */
+
+.wpc-stats,
+.wpc-stats-updated,
+.wpc-stats-skipped {
+	--wpct-brand: #3858e9;
+	--wpct-brand-dark: #213fd4;
+	--wpct-brand-tint: #eff2ff;
+	--wpct-brand-border: #c7d1ff;
+	--wpct-ink: #1e1e1e;
+	--wpct-ink-secondary: #40464d;
+	--wpct-ink-muted: #656a71;
+	--wpct-surface: #fff;
+	--wpct-line: #e6e6e6;
+	--wpct-line-card: #e4e4e4;
+	--wpct-radius: 2px;
+	--wpct-sans: Inter, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+	--wpct-serif: "EB Garamond", Georgia, "Times New Roman", serif;
+}
+
+.wpc-stats {
+	color: var( --wpct-ink );
+	font-family: var( --wpct-sans );
+	font-size: 16px;
+	line-height: 1.6;
+}
+
+.wpc-stats *,
+.wpc-stats *::before,
+.wpc-stats *::after {
+	box-sizing: border-box;
+}
+
+.wpc-stats h3 {
+	color: var( --wpct-ink );
+	font-family: var( --wpct-serif );
+	font-size: 26px;
+	font-weight: 400;
+	letter-spacing: -.01em;
+	line-height: 1.15;
+	margin: 0;
+}
+
+/* The eyebrow over a group of cards. */
+.wpc-stats .act-label,
+.wpc-stats .skills-head {
+	color: var( --wpct-ink-muted );
+	font: 600 13px/1.4 var( --wpct-sans );
+	letter-spacing: .12em;
+	margin: 0 0 12px;
+	text-transform: uppercase;
+}
+
+/* The cards: white on a 1px hairline, 2px corners, no shadow. */
+.wpc-stats .card,
+.wpc-stats .chart-container,
+.wpc-stats .voice {
+	background: var( --wpct-surface );
+	border: 1px solid var( --wpct-line-card );
+	border-radius: var( --wpct-radius );
+	padding: 24px;
+}
+
+.wpc-stats .cards {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat( 3, minmax( 0, 1fr ) );
+}
+
+@media ( max-width: 820px ) {
+	.wpc-stats .cards-outcomes {
+		grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+	}
+}
+
+@media ( max-width: 600px ) {
+	.wpc-stats .cards,
+	.wpc-stats .cards-outcomes {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+}
+
+/* A figure in the serif, in brand (5.61:1 on white), as the Education Directory prints its own. */
+.wpc-stats .card .num {
+	color: var( --wpct-brand );
+	font: 400 clamp( 44px, 4.6vw, 58px )/1 var( --wpct-serif );
+	font-variant-numeric: lining-nums tabular-nums;
+	letter-spacing: -.01em;
+}
+
+.wpc-stats .cards-outcomes .card .num {
+	font-size: 44px;
+}
+
+.wpc-stats .card .num-of {
+	color: var( --wpct-ink-muted );
+	font-size: 24px;
+}
+
+.wpc-stats .card .lbl {
+	color: var( --wpct-ink-secondary );
+	font-size: 14px;
+	line-height: 1.5;
+	margin-top: 8px;
+}
+
+.wpc-stats .card .act-sub {
+	color: var( --wpct-ink-muted );
+	font-size: 14px;
+	line-height: 1.5;
+	margin-top: 4px;
+}
+
+/* The one card that matters most in its group: the brand hairline, no tinted panel. */
+.wpc-stats .card.hl {
+	border-color: var( --wpct-brand );
+}
+
+.wpc-stats .card.hl .num {
+	color: var( --wpct-brand-dark );
+}
+
+/* A chart or a panel: its title, a line saying what it holds, then the thing. */
+.wpc-stats .chart-sub {
+	color: var( --wpct-ink-muted );
+	font-size: 14px;
+	line-height: 1.5;
+	margin: 4px 0 16px;
+}
+
+.wpc-stats .chart-legend {
+	color: var( --wpct-ink-secondary );
+	display: flex;
+	flex-wrap: wrap;
+	font-size: 14px;
+	gap: 8px 16px;
+	line-height: 1.5;
+	margin-bottom: 12px;
+}
+
+.wpc-stats .chart-legend span {
+	align-items: center;
+	display: inline-flex;
+	gap: 8px;
+}
+
+.wpc-stats .chart-legend i {
+	border-radius: 2px;
+	height: 10px;
+	width: 10px;
+}
+
+.wpc-stats .chart-legend i.is-line {
+	height: 2px;
+	width: 16px;
+}
+
+.wpc-stats .chart-legend .is-joined { background: var( --wpct-brand ); }
+.wpc-stats .chart-legend .is-graduated { background: var( --wpct-ink ); }
+.wpc-stats .chart-legend .is-cumulative { background: var( --wpct-ink-muted ); }
+
+.wpc-stats .chart-canvas {
+	height: 320px;
+	position: relative;
+}
+
+/* Field of study: the ring and its list. */
+.wpc-stats .fos {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 24px 32px;
+}
+
+.wpc-stats .fos-ring {
+	flex: none;
+	height: 180px;
+	position: relative;
+	width: 180px;
+}
+
+.wpc-stats .fos-ring svg {
+	display: block;
+}
+
+.wpc-stats .fos-total {
+	left: 50%;
+	position: absolute;
+	text-align: center;
+	top: 50%;
+	transform: translate( -50%, -50% );
+}
+
+.wpc-stats .fos-total b {
+	display: block;
+	font: 400 32px/1 var( --wpct-serif );
+	font-variant-numeric: lining-nums;
+}
+
+.wpc-stats .fos-total span {
+	color: var( --wpct-ink-muted );
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: .06em;
+	text-transform: uppercase;
+}
+
+.wpc-stats .fos-list {
+	flex: 1;
+	list-style: none;
+	margin: 0;
+	min-width: 220px;
+	padding: 0;
+}
+
+.wpc-stats .fos-list li {
+	align-items: baseline;
+	border-bottom: 1px solid var( --wpct-line );
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	margin: 0;
+	padding: 8px 0;
+}
+
+.wpc-stats .fos-list li:last-child {
+	border-bottom: 0;
+}
+
+.wpc-stats .fos-dot {
+	border-radius: 2px;
+	flex: none;
+	height: 12px;
+	width: 12px;
+}
+
+.wpc-stats .fos-name {
+	flex: 1 1 10em;
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.wpc-stats .fos-count {
+	margin-left: auto;
+	font-size: 16px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.wpc-stats .fos-count small {
+	color: var( --wpct-ink-muted );
+	font-size: 12px;
+	font-weight: 400;
+}
+
+/* Skills: two lists of chips. */
+.wpc-stats .skills-grid {
+	display: grid;
+	gap: 24px 32px;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+}
+
+@media ( max-width: 760px ) {
+	.wpc-stats .skills-grid {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+}
+
+.wpc-stats .skills .chart-sub {
+	color: var( --wpct-ink-secondary );
+	font-size: 16px;
+	line-height: 1.6;
+	margin: 0 0 24px;
+}
+
+.wpc-stats .skills-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.wpc-stats .skill,
+.wpc-stats .voice-tag {
+	border: 1px solid var( --wpct-line-card );
+	border-radius: var( --wpct-radius );
+	color: var( --wpct-ink );
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 18px;
+	padding: 1px 8px;
+}
+
+/* The partner map. */
+.wpc-stats .wpct-map {
+	border: 1px solid var( --wpct-line-card );
+	border-radius: var( --wpct-radius );
+	height: 460px;
+	width: 100%;
+	z-index: 1;
+}
+
+@media ( max-width: 600px ) {
+	.wpc-stats .wpct-map {
+		height: 340px;
+	}
+}
+
+.wpc-stats .wpct-marker {
+	align-items: center;
+	background: var( --wpct-brand );
+	border: 3px solid #fff;
+	border-radius: 50%;
+	box-shadow: 0 1px 3px rgba( 0, 0, 0, .3 );
+	color: #fff;
+	display: flex;
+	font: 600 14px/1 var( --wpct-sans );
+	height: 100%;
+	justify-content: center;
+	width: 100%;
+}
+
+.wpc-stats .leaflet-container {
+	font-family: var( --wpct-sans );
+}
+
+.wpc-stats .leaflet-popup-content-wrapper {
+	border-radius: var( --wpct-radius );
+	box-shadow: 0 4px 14px rgba( 0, 0, 0, .07 );
+}
+
+.wpc-stats .leaflet-popup-content {
+	color: var( --wpct-ink );
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.wpc-stats .leaflet-popup-content h4 {
+	border-bottom: 1px solid var( --wpct-line );
+	font: 600 14px/1.5 var( --wpct-sans );
+	margin: 0 0 8px;
+	padding-bottom: 4px;
+}
+
+.wpc-stats .leaflet-popup-content ul {
+	margin: 0;
+	padding: 0 0 0 16px;
+}
+
+.wpc-stats .leaflet-popup-content li {
+	margin: 2px 0;
+}
+
+/* Voices. */
+.wpc-stats .voices-sub {
+	color: var( --wpct-ink-muted );
+	font-size: 14px;
+	line-height: 1.5;
+	margin: 4px 0 16px;
+}
+
+.wpc-stats .voices-grid {
+	display: grid;
+	gap: 16px;
+	grid-template-columns: repeat( 2, minmax( 0, 1fr ) );
+}
+
+@media ( max-width: 760px ) {
+	.wpc-stats .voices-grid {
+		grid-template-columns: minmax( 0, 1fr );
+	}
+}
+
+.wpc-stats .voice {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+}
+
+.wpc-stats .voice-q {
+	flex: 1;
+	font-size: 16px;
+	line-height: 1.6;
+	margin: 0;
+}
+
+.wpc-stats .voice-meta {
+	align-items: center;
+	color: var( --wpct-ink-muted );
+	display: flex;
+	flex-wrap: wrap;
+	font-size: 14px;
+	gap: 8px;
+	line-height: 1.5;
+	margin-top: 16px;
+}
+
+.wpc-stats .voice-tag {
+	align-items: center;
+	display: inline-flex;
+	gap: 6px;
+	white-space: nowrap;
+}
+
+/* The flag is an emoji, so it is drawn by the reader's own system font, a touch larger than the name. */
+.wpc-stats .voice-flag {
+	font-size: 14px;
+	line-height: 1;
+}
+
+/* Section blocks placed one after another on a page: a block that opens a new group (its own
+   eyebrow or heading) stands 32px from the block before it, where the page's own gap between
+   blocks of one group is smaller. Two classes deep, over the block layout's own gap rule
+   (`:root :where( .is-layout-flow ) > *`). */
+.wpc-stats-block + .wpc-stats-block--produce,
+.wpc-stats-block + .wpc-stats-block--skills,
+.wpc-stats-block + .wpc-stats-block--outcomes,
+.wpc-stats-block + .wpc-stats-block--scale,
+.wpc-stats-block + .wpc-stats-block--voices {
+	margin-block-start: 32px;
+}
+
+/* "Figures last updated on <date>." */
+.wpc-stats-updated {
+	color: var( --wpct-ink-muted );
+	font: 400 14px/1.5 var( --wpct-sans );
+	margin: 16px 0 0;
+}
+
+.wpc-stats-skipped {
+	color: var( --wpct-ink-muted );
+	font: 400 14px/1.5 var( --wpct-sans );
+}

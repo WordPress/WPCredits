@@ -1,0 +1,26 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "wpcredits/stats-section",
+	"title": "Stats section",
+	"category": "theme",
+	"icon": "chart-bar",
+	"description": "One section of the stats page, such as the program's scale, its growth or the map, drawn from figures the WPCredits Program Manager counts.",
+	"keywords": [ "stats", "statistics", "figures", "chart", "map", "impact" ],
+	"textdomain": "wpcredits-theme",
+	"attributes": {
+		"section": {
+			"type": "string",
+			"default": "scale"
+		}
+	},
+	"supports": {
+		"html": false,
+		"align": [ "wide", "full" ],
+		"spacing": {
+			"margin": true
+		}
+	},
+	"editorScript": "file:./index.js",
+	"render": "file:./render.php"
+}

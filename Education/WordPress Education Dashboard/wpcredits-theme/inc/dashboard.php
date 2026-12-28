@@ -85,13 +85,11 @@ function wpcredits_dashboard_assets() {
 		$deps[] = WPCPM_Call_Calendar::STYLE;
 	}
 
-	// The triage sheet, for the same kind of tie: this theme's `.wpc-dash__band { margin-bottom:
-	// 0 }` beats triage.css's own `margin: 0 0 1em` only by print order today, and the dependency
-	// makes that a certainty rather than an accident. Every selector in triage.css is prefixed
-	// `.wpc-dash`, `.wpc-triage` or `.wpc-row`, except the ones the triage script itself
-	// assembles at run time (`.wpc-search*`, `.wpc-group*`) - nothing else in the plugin or the
-	// theme ever prints that markup, so this costs nothing on a page the triage script never
-	// runs on. The sheet now loads on every dashboard page, as the calendar's already does.
+	// The triage sheet, for the same reason as the ones above: declaring it as a dependency
+	// loads it before the theme's sheet on every dashboard page, as the calendar's already does,
+	// so any theme rule that matches a selector in triage.css wins by print order. Every
+	// selector in triage.css is scoped to `.wpcpm-frame--mentor`, so loading it costs nothing
+	// on a page without that frame.
 	if ( class_exists( 'WPCPM_Mentors_Dashboard' ) && wp_style_is( WPCPM_Mentors_Dashboard::TRIAGE_STYLE, 'registered' ) ) {
 		$deps[] = WPCPM_Mentors_Dashboard::TRIAGE_STYLE;
 	}
@@ -196,6 +194,8 @@ function wpcredits_is_frame_page() {
 	return ( wpcredits_frame_names( 'administrator' ) && wpcredits_is_administrator_page() )
 		|| ( wpcredits_frame_names( 'sponsor' ) && wpcredits_is_sponsor_page() )
 		|| ( wpcredits_frame_names( 'institution' ) && wpcredits_is_institution_page() )
+		|| ( wpcredits_frame_names( 'mentor' ) && wpcredits_is_mentor_page() )
+		|| ( wpcredits_frame_names( 'student' ) && wpcredits_is_student_page() )
 		|| wpcredits_is_guide_frame_page()
 		|| wpcredits_is_update_frame_page();
 }
@@ -216,7 +216,7 @@ function wpcredits_frame_names( $page ) {
 /**
  * The frame a guide being viewed is drawn in, as functions.php names it: `administrator-guide` for the
  * Administrator guide (plugin 1.123.70), `sponsor-guide` for the Sponsor guide (plugin 1.123.78),
- * `institution-guide` for the Institution guide, or '' for any other page. Only while a plugin that can
+ * `institution-guide` for the Institution guide, `mentor-guide` or `student-guide` for a Report Card's, or '' for any other page. Only while a plugin that can
  * draw it is active and draws it for this reader, so a site without one, and a reader the plugin does not
  * draw it for, keep the guide on the Documentation template the page names.
  *
@@ -276,7 +276,7 @@ add_filter( 'page_template_hierarchy', 'wpcredits_guide_frame_template' );
 
 /**
  * Whose frame a program update being viewed is drawn in: `administrator` (plugin 1.123.71), `sponsor`
- * (plugin 1.123.78), `institution`, or '' for any other post. The plugin decides, post by post and reader
+ * (plugin 1.123.78), `institution`, `mentor`, `student`, or '' for any other post. The plugin decides, post by post and reader
  * by reader: a public update is read by everybody, and only an Administrator, or somebody who acts for a
  * sponsor, gets a frame.
  *

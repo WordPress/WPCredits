@@ -1,0 +1,25 @@
+{
+	"data": {
+		"global": {
+			"activeStudents": 765, "studentsJoined": 1203, "graduates": 444, "dropouts": 125,
+			"instCountries": { "Spain": 2, "Japan": 1, "United States": 2 },
+			"firstContributions": 1234, "sitesCreated": 809,
+			"teamDistribution": { "Core": 5, "Docs": 3, "Polyglots": 2 },
+			"repeatSchools": { "pct": 53, "total": 30 }
+		},
+		"feedback": { "ratings": { "impact": { "avg": 4.6 } }, "keep": { "pct": 82 } },
+		"growth": { "months": [ "2026-10", "2026-11", "2026-12" ], "joined": [ 2, 6, 1 ], "graduated": [ 0, 1, 0 ], "cumulativeJoined": [ 2, 8, 9 ] },
+		"fos": [
+			{ "name": "Technology & Engineering", "in_program": 9, "graduated": 2 },
+			{ "name": "Arts <b>& Crafts</b>", "in_program": 6, "graduated": 0 },
+			{ "name": "Unspecified", "in_program": 8, "graduated": 1 }
+		]
+	},
+	"markers": [
+		{ "city": "Madrid", "country": "Spain", "lat": 40.4168, "lng": -3.7038, "institutions": [ "Example University", "Sample College" ] }
+	],
+	"voices": [
+		{ "q": "It's the first time my work was used by other people.", "who": "Student, Example University", "country": "Spain", "cc": "ES", "lang": "" },
+		{ "q": "Aprendí a pedir ayuda & a darla.", "who": "Graduate", "country": "", "cc": "", "lang": "es" }
+	]
+}

@@ -1,0 +1,166 @@
+<?php
+/**
+ * Runs the stats page's script (assets/js/stats.js) in node, on the growth and map sections as the
+ * theme draws them.
+ *
+ * Run from the theme root:  php bin/test-stats-js.php
+ *
+ * The pages are what the block prints for a made-up answer (every school and city is invented or a
+ * plain place name). They are handed to bin/js/stats-harness.js on stdin, which runs the script with
+ * stand-ins for Chart.js and Leaflet and prints what each was given as JSON, checked here.
+ *
+ * A machine without node on the path gets one `skip` line and an exit of 0.
+ *
+ * @package WPCredits_Theme
+ */
+
+// phpcs:ignoreFile -- a command-line check, not theme code.
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit( 1 );
+}
+
+require_once __DIR__ . '/stubs/hub-wp.php';
+require_once __DIR__ . '/stubs/node-suite.php';
+
+if ( '' === wpcredits_node() ) {
+	echo "skip the stats page's script was not run: node is not on the path\n";
+	exit( 0 );
+}
+
+if ( ! function_exists( 'wp_register_script' ) ) {
+	function wp_register_script( $handle, $src, $deps = array(), $ver = false, $args = array() ) { return true; }
+}
+
+require_once WPCREDITS_THEME_DIR . 'inc/stats.php';
+
+$fail  = 0;
+$total = 0;
+
+function ck( $label, $actual, $expected ) {
+	global $fail, $total;
+
+	++$total;
+
+	$ok = $actual === $expected;
+
+	if ( ! $ok ) {
+		++$fail;
+	}
+
+	echo ( $ok ? 'ok   ' : 'FAIL ' ) . $label . "\n";
+
+	if ( ! $ok ) {
+		echo '       expected: ' . var_export( $expected, true ) . "\n";
+		echo '       actual:   ' . var_export( $actual, true ) . "\n";
+	}
+}
+
+add_filter( 'wpcpm_program_stats', static function () { return $GLOBALS['stats_answer']; } );
+
+$stats = array(
+	'source' => 'record', 'built' => gmmktime( 9, 0, 0, 12, 23, 2026 ),
+	'scale'  => array( 'in_program' => 765, 'joined' => 1203, 'countries' => 3 ),
+	'growth' => array( 'months' => array( '2026-10', '2026-11', '2026-12' ), 'joined' => array( 2, 6, 1 ), 'graduated' => array( 0, 1, 0 ), 'cumulative' => array( 2, 8, 9 ) ),
+	'map'    => array(
+		'markers' => array(
+			array( 'city' => 'Madrid', 'country' => 'Spain', 'lat' => 40.4168, 'lng' => -3.7038, 'institutions' => array( 'Example University', 'Sample College' ) ),
+			array( 'city' => 'Lyon', 'country' => 'France', 'lat' => 45.764, 'lng' => 4.8357, 'institutions' => array( 'School <script>alert(1)</script> & Co' ) ),
+		),
+		'skipped' => array(),
+	),
+	'field_of_study' => array(),
+	'produce'  => array( 'first_contributions' => 0, 'sites' => 0, 'teams' => 0 ),
+	'outcomes' => array( 'graduates' => 0, 'graduated_pct' => null, 'impact' => null, 'recommend_pct' => null, 'keep_pct' => null, 'repeat_pct' => null, 'repeat_total' => 0 ),
+);
+
+function wpcredits_test_sections( array $answer ) {
+	$GLOBALS['stats_answer'] = $answer;
+
+	return wpcredits_test_block( 'wpcredits/stats-section', array( 'section' => 'growth' ) )
+		. wpcredits_test_block( 'wpcredits/stats-section', array( 'section' => 'map' ) );
+}
+
+$whole  = wpcredits_test_sections( $stats );
+$quiet  = wpcredits_test_sections( array( 'growth' => array( 'months' => array(), 'joined' => array(), 'graduated' => array(), 'cumulative' => array() ) ) + $stats );
+$inside = '<canvas class="wpct-growth"></canvas></div><div class="wpc-stats" data-markers="%2$s"><div class="wpct-map"></div></div>';
+$odd    = '<div class="wpc-stats" data-growth="%1$s">' . $inside;
+
+// One city and country with markup and a quote character in them.
+$hostile                              = $stats;
+$hostile['map']['markers']            = array( array( 'city' => 'Made <b>"Up"</b>', 'country' => 'No<i>where</i> & "Co"' ) + $stats['map']['markers'][0] );
+$good   = array( 'city' => 'Lyon', 'country' => 'France', 'lat' => 45.764, 'lng' => 4.8357, 'institutions' => array( 'Sample College' ) );
+$json   = static function ( $part ) { return esc_attr( json_encode( $part ) ); };
+$growth = $json( $stats['growth'] );
+$pages  = array(
+	'whole'     => $whole,
+	'bare'      => $quiet,
+	'broken'    => sprintf( $odd, '{not json', '{not json' ),
+	'nolibs'    => $whole,
+	'still'     => $whole,
+	'shapeless' => sprintf( $odd, 'null', '{}' ),
+	'hostile'   => wpcredits_test_sections( $hostile ),
+	'oddmarker' => sprintf( $odd, $growth, $json( array( null, array( 'city' => 'X' ), array( 'institutions' => 'X' ) + $good, array( 'lat' => '45' ) + $good, array( 'lng' => null ) + $good, $good ) ) ),
+	'badmap'    => sprintf( $odd, $growth, $json( array( null, 7, 'X' ) ) ),
+	'badchart'  => $whole,
+);
+
+$pipes   = array();
+$process = proc_open(
+	escapeshellarg( wpcredits_node() ) . ' ' . escapeshellarg( __DIR__ . '/js/stats-harness.js' ) . ' ' . escapeshellarg( WPCREDITS_THEME_DIR ),
+	array(
+		0 => array( 'pipe', 'r' ),
+		1 => array( 'pipe', 'w' ),
+		2 => array( 'pipe', 'w' ),
+	),
+	$pipes
+);
+
+fwrite( $pipes[0], (string) json_encode( $pages ) );
+fclose( $pipes[0] );
+
+$out    = stream_get_contents( $pipes[1] );
+$errors = stream_get_contents( $pipes[2] );
+
+fclose( $pipes[1] );
+fclose( $pipes[2] );
+
+$status = proc_close( $process );
+$ran    = json_decode( $out, true );
+
+if ( 0 !== $status || ! is_array( $ran ) ) {
+	echo "FAIL the harness did not run\n" . $errors;
+	exit( 1 );
+}
+
+$got    = $ran['whole'];
+$bare   = $ran['bare'];
+$broken = $ran['broken'];
+
+ck( 'one chart on the growth canvas', count( $got['charts'] ), 1 );
+ck( 'its labels and three series', array( $got['charts'][0]['data']['labels'], array_column( $got['charts'][0]['data']['datasets'], 'label' ), array_column( $got['charts'][0]['data']['datasets'], 'data' ) ), array( array( '2026-10', '2026-11', '2026-12' ), array( 'Joined', 'Graduated', 'Cumulative joined' ), array( array( 2, 6, 1 ), array( 0, 1, 0 ), array( 2, 8, 9 ) ) ) );
+ck( 'the brand, the ink and the muted color', array_column( $got['charts'][0]['data']['datasets'], 'backgroundColor' ), array( '#3858e9', '#1e1e1e', '#656a71' ) );
+ck( 'bars by the month, a line for the total, each on its own axis', array( $got['charts'][0]['canvas'], array_column( $got['charts'][0]['data']['datasets'], 'type' ), array_column( $got['charts'][0]['data']['datasets'], 'yAxisID' ), $got['charts'][0]['options']['scales']['y']['title']['text'], $got['charts'][0]['options']['scales']['y1']['title']['text'] ), array( 'wpct-growth', array( 'bar', 'bar', 'line' ), array( 'y', 'y', 'y1' ), 'per month', 'cumulative' ) );
+ck( 'the chart fills its box, with the page\'s own legend and Inter', array( $got['charts'][0]['options']['maintainAspectRatio'], $got['charts'][0]['options']['plugins']['legend']['display'], $got['charts'][0]['options']['scales']['x']['ticks']['font'] ), array( false, false, array( 'family' => 'Inter, -apple-system, system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif', 'size' => 12 ) ) );
+ck( 'less motion asked for: the chart does not animate', array( array_key_exists( 'animation', $got['charts'][0]['options'] ), $ran['still']['charts'][0]['options']['animation'] ?? null ), array( false, false ) );
+
+ck( 'one map, on OpenStreetMap\'s tiles', array( count( $got['maps'] ), $got['tiles'][0]['url'] ), array( 1, 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' ) );
+ck( 'the map\'s view, its attribution and its zoom', array( $got['maps'][0], $got['tiles'][0]['options'] ), array( array( 'element' => 'wpct-map', 'options' => array( 'scrollWheelZoom' => false, 'zoomControl' => true ), 'center' => array( 30, 10 ), 'zoom' => 2 ), array( 'attribution' => '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', 'maxZoom' => 19 ) ) );
+ck( 'a marker a city, numbered when it holds more than one school', array( $got['markers'][0]['latlng'], $got['markers'][0]['html'] ), array( array( 40.4168, -3.7038 ), '<div class="wpct-marker">2</div>' ) );
+ck( 'the two icons\' sizes and anchors', array_map( static function ( $m ) { return array( $m['className'], $m['html'], $m['iconSize'], $m['iconAnchor'], $m['popupAnchor'] ); }, $got['markers'] ), array( array( 'wp-marker', '<div class="wpct-marker">2</div>', array( 32, 32 ), array( 16, 16 ), array( 0, -18 ) ), array( 'wp-marker', '<div class="wpct-marker"></div>', array( 28, 28 ), array( 14, 14 ), array( 0, -16 ) ) ) );
+ck( 'a school\'s name is text in the popup', $got['popups'][1], '<h4>Lyon, France</h4><ul><li>School &lt;script&gt;alert(1)&lt;/script&gt; &amp; Co</li></ul>' );
+ck( 'popups 280 wide, and the map measured again after 200ms', array( $got['maxWidths'], $got['delays'], $got['resized'], $got['error'] ), array( array( 280, 280 ), array( 200 ), 1, null ) );
+
+ck( 'no growth data: no chart, no error', array( $bare['charts'], $bare['error'] ), array( array(), null ) );
+ck( 'and the map is drawn all the same', count( $bare['maps'] ), 1 );
+ck( 'data that is not JSON: no chart, no map, no error', array( $broken['charts'], $broken['maps'], $broken['error'] ), array( array(), array(), null ) );
+ck( 'neither library: no chart, no map, no error', array( $ran['nolibs']['charts'], $ran['nolibs']['maps'], $ran['nolibs']['error'] ), array( array(), array(), null ) );
+ck( 'data of another shape: no chart, no map, no error', array( $ran['shapeless']['charts'], $ran['shapeless']['maps'], $ran['shapeless']['error'] ), array( array(), array(), null ) );
+ck( 'a city and a country are text in the popup', $ran['hostile']['popups'], array( '<h4>Made &lt;b&gt;"Up"&lt;/b&gt;, No&lt;i&gt;where&lt;/i&gt; &amp; "Co"</h4><ul><li>Example University</li><li>Sample College</li></ul>' ) );
+ck( 'markers that are none are passed over, the good one is drawn, no error', array( array_column( $ran['oddmarker']['markers'], 'latlng' ), count( $ran['oddmarker']['popups'] ), $ran['oddmarker']['resized'], $ran['oddmarker']['error'], $ran['oddmarker']['logged'] ), array( array( array( 45.764, 4.8357 ) ), 1, 1, null, array() ) );
+ck( 'the map\'s data unusable: the growth chart is drawn all the same, no error', array( count( $ran['badmap']['charts'] ), $ran['badmap']['markers'], $ran['badmap']['error'], $ran['badmap']['logged'] ), array( 1, array(), null, array() ) );
+ck( 'a chart that fails: the map after it is drawn, and the console says what failed', array( count( $ran['badchart']['maps'] ), count( $ran['badchart']['markers'] ), $ran['badchart']['error'], $ran['badchart']['logged'] ), array( 1, 2, null, array( 'the chart failed' ) ) );
+
+echo "\n" . ( $total - $fail ) . '/' . $total . " checks passed\n";
+
+exit( $fail ? 1 : 0 );

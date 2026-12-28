@@ -4,7 +4,7 @@ Contributors: gomp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.32.32
+Stable tag: 1.32.34
 License: GNU General Public License v2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Tags: education, full-site-editing, block-patterns, custom-colors, custom-logo, custom-menu, translation-ready, full-width-template, block-styles
@@ -219,7 +219,25 @@ WPCredits bundles two typefaces for the Education Hub's pages, each under the SI
 * EB Garamond, Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12), in `assets/fonts/eb-garamond/`.
 * Inter, Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter), in `assets/fonts/inter/`.
 
+WPCredits also bundles two libraries for the stats sections, unchanged, each with its license beside it:
+
+* Chart.js 4.4.1 (MIT), in `assets/lib/chart.umd.min.js`, for the growth chart. Copyright (c) 2014-2022 Chart.js Contributors (https://github.com/chartjs/Chart.js). Its license is `assets/lib/chart.umd.min.js.LICENSE.txt`.
+* Leaflet 1.9.4 (BSD-2-Clause), in `assets/lib/leaflet/`, for the partner map. Copyright (c) 2010-2023, Volodymyr Agafonkin, and Copyright (c) 2010-2011, CloudMade (https://github.com/Leaflet/Leaflet). Its license is `assets/lib/leaflet/LICENSE.txt`. The map's tiles are loaded by each visitor's browser from OpenStreetMap (tile.openstreetmap.org).
+
 == Changelog ==
+
+= 1.32.34 =
+
+* The Mentor Report Card, the Student Report Card, their guides and their program updates now open in the dashboards' frame, drawn on its bare canvas with the menu down the side.
+* The old Mentor Report Card's search box, triage counts and student rows are gone from the dashboard sheets: nothing prints them any more.
+* WordPress Credits in numbers: the ring of the fields of study counts the same students as the joined card, each once.
+
+= 1.32.33 =
+
+* A new block, Stats section, draws one part of the stats page from the figures the WPCredits Program Manager counts from the site's own record. It has nine parts: when the figures were counted, the program's scale, the growth chart, the map of partner schools, fields of study, outcomes, what students produce, the skills students build, and students' quotes. No page holds the block yet, so nothing on the site changes in this version.
+* The growth chart and the map use Chart.js 4.4.1 and Leaflet 1.9.4, which now come with the theme, each with its license beside it. They load only on a page that draws the chart or the map.
+* A part prints nothing when the WPCredits Program Manager has no figures to give. When the record could not be read, or the figures are ones the theme cannot draw, an Administrator sees one line that says so, and a visitor sees nothing.
+* For translators: the translation template holds the new block's strings, and it reads nothing from the two libraries.
 
 = 1.32.32 =
 

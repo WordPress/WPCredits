@@ -1,0 +1,711 @@
+<?php
+/**
+ * The stats page's sections, drawn on the server.
+ *
+ * The WPCredits Program Manager answers the filter `wpcpm_program_stats` with counts and public names
+ * from its own record. Each section here prints the inner markup the WPCredits-Tracker's script
+ * (assets/js/dashboard.js) prints for the same figures, class names and words included, so the page
+ * keeps its look. The growth chart and the map are containers a script fills; the students' quotes
+ * are the theme's own (assets/data/stats-voices.json).
+ *
+ * @package WPCredits_Theme
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/** The page's sections, in page order. */
+const WPCREDITS_STATS_SECTIONS = array( 'updated', 'scale', 'growth', 'map', 'field-of-study', 'outcomes', 'produce', 'skills', 'voices' );
+
+/** The most quotes the page shows. */
+const WPCREDITS_STATS_VOICES_MAX = 12;
+
+/**
+ * Register the sections' stylesheet, after the hub's, which declares the two typefaces it names.
+ */
+function wpcredits_stats_register_style() {
+	wp_register_style(
+		'wpcredits-stats',
+		get_theme_file_uri( 'assets/css/stats.css' ),
+		array( 'wpcredits-hub' ),
+		WPCREDITS_VERSION
+	);
+}
+add_action( 'init', 'wpcredits_stats_register_style', 10 );
+
+/**
+ * Register the script that draws the growth chart and the map, and the two libraries it draws them
+ * with, Chart.js and Leaflet, at their own versions.
+ */
+function wpcredits_stats_register_scripts() {
+	wp_register_script( 'wpcredits-stats-chart', get_theme_file_uri( 'assets/lib/chart.umd.min.js' ), array(), '4.4.1', true );
+	wp_register_style( 'wpcredits-stats-leaflet', get_theme_file_uri( 'assets/lib/leaflet/leaflet.css' ), array(), '1.9.4' );
+	wp_register_script( 'wpcredits-stats-leaflet', get_theme_file_uri( 'assets/lib/leaflet/leaflet.js' ), array(), '1.9.4', true );
+
+	// Both libraries are its dependencies, so it is printed after them and whatever defers or delays
+	// scripts keeps the order: run before its library, it would leave the chart or the map empty.
+	wp_register_script(
+		'wpcredits-stats',
+		get_theme_file_uri( 'assets/js/stats.js' ),
+		array( 'wpcredits-stats-chart', 'wpcredits-stats-leaflet' ),
+		WPCREDITS_VERSION,
+		array(
+			'strategy'  => 'defer',
+			'in_footer' => true,
+		)
+	);
+}
+add_action( 'init', 'wpcredits_stats_register_scripts', 10 );
+
+/**
+ * Ask for what a section needs, when the block is about to print it.
+ *
+ * @param string $section One of WPCREDITS_STATS_SECTIONS. Every section takes the stylesheet; the
+ *                        growth chart and the map take the script, which brings both libraries, and
+ *                        the map takes Leaflet's stylesheet.
+ */
+function wpcredits_stats_enqueue( string $section ): void {
+	if ( 'growth' === $section || 'map' === $section ) {
+		wp_enqueue_script( 'wpcredits-stats' );
+	}
+
+	if ( 'map' === $section ) {
+		wp_enqueue_style( 'wpcredits-stats-leaflet' );
+	}
+
+	wp_enqueue_style( 'wpcredits-stats' );
+}
+
+/**
+ * What the WPCredits Program Manager answers, unchecked: the figures (`source` `record`), `copies`
+ * while the site runs on Airtable's copies, `unavailable` when the record could not be read on this
+ * request, or null when nobody answers.
+ *
+ * @return mixed
+ */
+function wpcredits_stats_answer() {
+	return apply_filters( 'wpcpm_program_stats', null ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- the WPCredits Program Manager's filter.
+}
+
+/**
+ * The program's figures, as the WPCredits Program Manager answers them.
+ *
+ * What the filter hands over is checked, so a section only ever draws whole figures: with no plugin,
+ * an older one, a site still on Airtable's copies, or anything that is not the contract, there is
+ * nothing to draw.
+ *
+ * @return array The answer as it was handed, `source` `record`; else empty.
+ */
+function wpcredits_program_stats() {
+	$stats = wpcredits_stats_answer();
+
+	return wpcredits_stats_is_answer( $stats ) ? $stats : array();
+}
+
+/**
+ * Whether what the filter handed over is the record's answer, whole.
+ *
+ * @param mixed $stats What the filter handed over.
+ * @return bool
+ */
+function wpcredits_stats_is_answer( $stats ) {
+	if ( ! is_array( $stats ) || ! isset( $stats['source'], $stats['built'] ) || 'record' !== $stats['source'] || ! is_int( $stats['built'] ) || $stats['built'] <= 0 ) {
+		return false;
+	}
+
+	foreach ( array( 'scale', 'growth', 'map', 'field_of_study', 'produce', 'outcomes' ) as $part ) {
+		if ( ! isset( $stats[ $part ] ) || ! is_array( $stats[ $part ] ) ) {
+			return false;
+		}
+	}
+
+	return wpcredits_stats_are_counts( $stats['scale'], array( 'in_program', 'joined', 'countries' ) )
+		&& wpcredits_stats_are_counts( $stats['produce'], array( 'first_contributions', 'sites', 'teams' ) )
+		&& wpcredits_stats_is_growth( $stats['growth'] )
+		&& wpcredits_stats_is_map( $stats['map'] )
+		&& wpcredits_stats_are_fields( $stats['field_of_study'] )
+		&& wpcredits_stats_are_outcomes( $stats['outcomes'] );
+}
+
+/**
+ * Why no figures are drawn, in words for an Administrator: the record could not be read, or its answer
+ * is not one this theme can draw. A visitor is never told, and nobody is while there is no answer to
+ * expect, with no plugin or on Airtable's copies.
+ *
+ * @param mixed $answer           What wpcredits_stats_answer() answers.
+ * @param bool  $is_administrator Whether the reader is an Administrator.
+ * @return string The line, not escaped; '' when there is nothing to say.
+ */
+function wpcredits_stats_why_not_drawn( $answer, bool $is_administrator ): string {
+	$source = is_array( $answer ) && isset( $answer['source'] ) ? $answer['source'] : '';
+
+	if ( ! $is_administrator ) {
+		return '';
+	}
+
+	if ( 'unavailable' === $source ) {
+		return __( 'Program figures are not drawn: the WPCredits Program Manager could not read the record just now.', 'wpcredits-theme' );
+	}
+
+	if ( 'record' === $source && ! wpcredits_stats_is_answer( $answer ) ) {
+		return __( 'Program figures are not drawn: the WPCredits Program Manager answered figures this theme cannot read.', 'wpcredits-theme' );
+	}
+
+	return '';
+}
+
+/**
+ * Whether the line of wpcredits_stats_why_not_drawn() is still to be printed on this page. Asking takes
+ * the turn: the first block that has the line prints it, and the blocks after it do not.
+ *
+ * @return bool
+ */
+function wpcredits_stats_take_notice_turn(): bool {
+	static $taken = false;
+
+	$free  = ! $taken;
+	$taken = true;
+
+	return $free;
+}
+
+/**
+ * Whether each of these keys holds a count, a whole number of zero or more.
+ *
+ * @param mixed $set  The array to look in.
+ * @param array $keys The keys.
+ * @return bool
+ */
+function wpcredits_stats_are_counts( $set, array $keys ) {
+	foreach ( $keys as $key ) {
+		if ( ! isset( $set[ $key ] ) || ! is_int( $set[ $key ] ) || $set[ $key ] < 0 ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Whether this is a list: an array with the keys 0 up in order, so that it encodes as a JSON array for
+ * the chart's and the map's scripts. An empty array is one. PHP 7.4 has no array_is_list().
+ *
+ * @param mixed $value The value.
+ * @return bool
+ */
+function wpcredits_stats_is_list( $value ) {
+	return is_array( $value ) && ( array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 ) );
+}
+
+/**
+ * Whether this is a list of strings.
+ *
+ * @param mixed $values The list.
+ * @return bool
+ */
+function wpcredits_stats_are_strings( $values ) {
+	return wpcredits_stats_is_list( $values ) && count( $values ) === count( array_filter( $values, 'is_string' ) );
+}
+
+/**
+ * Whether the growth chart's four lists are there, of one length: the months, and a count for each.
+ *
+ * @param array $growth The `growth` part.
+ * @return bool
+ */
+function wpcredits_stats_is_growth( array $growth ) {
+	if ( ! isset( $growth['months'] ) || ! wpcredits_stats_are_strings( $growth['months'] ) ) {
+		return false;
+	}
+
+	foreach ( array( 'joined', 'graduated', 'cumulative' ) as $key ) {
+		if ( ! isset( $growth[ $key ] ) || ! wpcredits_stats_is_list( $growth[ $key ] ) || count( $growth[ $key ] ) !== count( $growth['months'] )
+			|| ! wpcredits_stats_are_counts( $growth[ $key ], array_keys( $growth[ $key ] ) ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Whether the map's markers are each a place with its institutions, and the skipped places are names.
+ *
+ * @param array $map The `map` part.
+ * @return bool
+ */
+function wpcredits_stats_is_map( array $map ) {
+	if ( ! isset( $map['markers'], $map['skipped'] ) || ! wpcredits_stats_is_list( $map['markers'] ) || ! wpcredits_stats_are_strings( $map['skipped'] ) ) {
+		return false;
+	}
+
+	foreach ( $map['markers'] as $marker ) {
+		if ( ! is_array( $marker ) || ! isset( $marker['city'], $marker['country'], $marker['lat'], $marker['lng'], $marker['institutions'] )
+			|| ! is_string( $marker['city'] ) || ! is_string( $marker['country'] )
+			|| ! ( is_int( $marker['lat'] ) || is_float( $marker['lat'] ) ) || ! ( is_int( $marker['lng'] ) || is_float( $marker['lng'] ) )
+			// NAN and INF are floats that wp_json_encode() cannot write for the map's script.
+			|| ! is_finite( $marker['lat'] ) || ! is_finite( $marker['lng'] )
+			|| ! wpcredits_stats_are_strings( $marker['institutions'] ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Whether the fields of study are a list, each with a name and its two counts. The number of its students
+ * may be missing: an older answer does not hold it.
+ *
+ * @param array $fields The `field_of_study` part.
+ * @return bool
+ */
+function wpcredits_stats_are_fields( array $fields ) {
+	if ( ! wpcredits_stats_is_list( $fields ) ) {
+		return false;
+	}
+
+	foreach ( $fields as $field ) {
+		if ( ! is_array( $field ) || ! isset( $field['name'] ) || ! is_string( $field['name'] ) || ! wpcredits_stats_are_counts( $field, array_merge( array( 'in_program', 'graduated' ), array_key_exists( 'students', $field ) ? array( 'students' ) : array() ) ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Whether the outcomes are two counts, four shares of 0 to 100 and a rating of 0 to 5, where each
+ * share and the rating may be null, a figure that is not published.
+ *
+ * @param array $outcomes The `outcomes` part.
+ * @return bool
+ */
+function wpcredits_stats_are_outcomes( array $outcomes ) {
+	if ( ! wpcredits_stats_are_counts( $outcomes, array( 'graduates', 'repeat_total' ) ) ) {
+		return false;
+	}
+
+	foreach ( array( 'graduated_pct', 'recommend_pct', 'keep_pct', 'repeat_pct' ) as $key ) {
+		if ( ! array_key_exists( $key, $outcomes ) ) {
+			return false;
+		}
+
+		$share = $outcomes[ $key ];
+
+		if ( null !== $share && ( ! is_int( $share ) || $share < 0 || $share > 100 ) ) {
+			return false;
+		}
+	}
+
+	if ( ! array_key_exists( 'impact', $outcomes ) ) {
+		return false;
+	}
+
+	$impact = $outcomes['impact'];
+
+	return null === $impact || ( ( is_int( $impact ) || is_float( $impact ) ) && $impact >= 0 && $impact <= 5 );
+}
+
+/**
+ * The students' quotes: the ones the theme ships, as the `wpcredits_stats_voices` filter leaves them,
+ * cleaned by the rules the WPCredits-Tracker cleans them by. A row without a quote is dropped, a
+ * country code is two capital letters or nothing, a language is a short tag or nothing, and at most
+ * WPCREDITS_STATS_VOICES_MAX rows are kept.
+ *
+ * @return array Each `array( 'q', 'who', 'country', 'cc', 'lang' )`.
+ */
+function wpcredits_stats_voices() {
+	$file = get_theme_file_path( 'assets/data/stats-voices.json' );
+	$rows = is_readable( $file ) ? json_decode( file_get_contents( $file ), true ) : array(); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+
+	/**
+	 * The students' quotes on the stats page, before they are cleaned.
+	 *
+	 * @param mixed $rows The quotes the theme ships.
+	 */
+	$rows   = apply_filters( 'wpcredits_stats_voices', $rows );
+	$voices = array();
+
+	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
+
+		$text = array();
+
+		foreach ( array( 'q', 'who', 'country', 'cc', 'lang' ) as $key ) {
+			$value        = isset( $row[ $key ] ) && is_string( $row[ $key ] ) ? $row[ $key ] : '';
+			$text[ $key ] = trim( 'q' === $key ? sanitize_textarea_field( $value ) : sanitize_text_field( $value ) );
+		}
+
+		if ( '' === $text['q'] ) {
+			continue;
+		}
+
+		$cc   = strtoupper( $text['cc'] );
+		$lang = strtolower( $text['lang'] );
+
+		$text['cc']   = preg_match( '/^[A-Z]{2}$/', $cc ) ? $cc : '';
+		$text['lang'] = preg_match( '/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/', $lang ) ? $lang : '';
+		$voices[]     = $text;
+
+		if ( count( $voices ) >= WPCREDITS_STATS_VOICES_MAX ) {
+			break;
+		}
+	}
+
+	return $voices;
+}
+
+/**
+ * The attribute that hands a section's script its figures: the growth chart's series, or the map's
+ * markers, and nothing else of the answer. Both are built key by key, so a key the plugin adds later
+ * is not made public by this theme.
+ *
+ * @param string $section One of WPCREDITS_STATS_SECTIONS.
+ * @param array  $stats   The figures, as wpcredits_program_stats() answers them; not empty.
+ * @return string The attribute, escaped, with its leading space; '' for a section with nothing to draw
+ *                in the browser, and for a growth chart with no month yet.
+ */
+function wpcredits_stats_data_attribute( $section, array $stats ) {
+	if ( 'growth' === $section && $stats['growth']['months'] ) {
+		$name = 'data-growth';
+		$part = array(
+			'months'     => $stats['growth']['months'],
+			'joined'     => $stats['growth']['joined'],
+			'graduated'  => $stats['growth']['graduated'],
+			'cumulative' => $stats['growth']['cumulative'],
+		);
+	} elseif ( 'map' === $section ) {
+		$name = 'data-markers';
+		$part = array_map(
+			static function ( array $marker ) {
+				return array(
+					'city'         => $marker['city'],
+					'country'      => $marker['country'],
+					'lat'          => $marker['lat'],
+					'lng'          => $marker['lng'],
+					'institutions' => $marker['institutions'],
+				);
+			},
+			$stats['map']['markers']
+		);
+	} else {
+		return '';
+	}
+
+	// esc_attr() leaves an entity that is already spelled, which the browser would decode inside the
+	// JSON: with each "&" written as \u0026, a name stays as it is written and the JSON stays whole.
+	return ' ' . $name . '="' . esc_attr( wp_json_encode( $part, JSON_HEX_AMP ) ) . '"';
+}
+
+/**
+ * A section's inner markup.
+ *
+ * @param string $section One of WPCREDITS_STATS_SECTIONS.
+ * @param array  $stats   The figures, as wpcredits_program_stats() answers them; not empty.
+ * @return string Escaped markup; '' for a section it does not know.
+ */
+function wpcredits_stats_section_html( $section, array $stats ) {
+	switch ( $section ) {
+		case 'updated':
+			return wpcredits_stats_updated_html( $stats['built'] );
+		case 'scale':
+			return wpcredits_stats_scale_html( $stats['scale'] );
+		case 'growth':
+			return wpcredits_stats_growth_html();
+		case 'map':
+			return wpcredits_stats_map_html();
+		case 'field-of-study':
+			return wpcredits_stats_field_of_study_html( $stats['field_of_study'] );
+		case 'outcomes':
+			return wpcredits_stats_outcomes_html( $stats['outcomes'] );
+		case 'produce':
+			return wpcredits_stats_produce_html( $stats['produce'] );
+		case 'skills':
+			return wpcredits_stats_skills_html();
+		case 'voices':
+			return wpcredits_stats_voices_html( wpcredits_stats_voices() );
+	}
+
+	return '';
+}
+
+/**
+ * The line that says how fresh the figures are.
+ *
+ * @param int $built The Unix time the figures were counted.
+ * @return string
+ */
+function wpcredits_stats_updated_html( $built ) {
+	$time = '<time datetime="' . esc_attr( wp_date( 'Y-m-d', $built ) ) . '">'
+		. esc_html( wp_date( (string) get_option( 'date_format', 'F j, Y' ), $built ) )
+		. '</time>';
+
+	/* translators: %s: the date the figures were counted. */
+	$line = sprintf( esc_html__( 'Figures last updated on %s.', 'wpcredits-theme' ), $time );
+
+	return '<p class="wpc-stats-updated">' . $line . '</p>';
+}
+
+/**
+ * A number as text with a decimal point. Before PHP 8.0 a float turned into a string takes the decimal
+ * mark of the server's locale, and a comma breaks the donut's lengths.
+ *
+ * @param int|float $number The number.
+ * @return string
+ */
+function wpcredits_stats_number( $number ): string {
+	return str_replace( localeconv()['decimal_point'], '.', (string) $number );
+}
+
+/**
+ * A card: its figure and what the figure counts.
+ *
+ * @param string $figure The figure's escaped markup.
+ * @param string $label  The label, escaped.
+ * @param string $more   Escaped markup under the label.
+ * @param string $extra  A further class of the card's.
+ * @return string
+ */
+function wpcredits_stats_card_html( $figure, $label, $more = '', $extra = '' ) {
+	return '<div class="card' . ( '' === $extra ? '' : ' ' . esc_attr( $extra ) ) . '"><div class="num">' . $figure . '</div><div class="lbl">' . $label . '</div>' . $more . '</div>';
+}
+
+/**
+ * Scale and momentum.
+ *
+ * @param array $scale The `scale` part.
+ * @return string
+ */
+function wpcredits_stats_scale_html( array $scale ) {
+	return '<div class="act-label">' . esc_html__( 'Scale & momentum', 'wpcredits-theme' ) . '</div>'
+		. '<div class="cards">'
+		. wpcredits_stats_card_html( esc_html( $scale['in_program'] ), esc_html__( 'Students currently in the program', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( esc_html( $scale['joined'] ), esc_html__( 'Students who have joined to date', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( esc_html( $scale['countries'] ), esc_html__( 'Countries', 'wpcredits-theme' ) )
+		. '</div>';
+}
+
+/**
+ * The growth chart's container.
+ *
+ * @return string
+ */
+function wpcredits_stats_growth_html() {
+	return '<div class="chart-container">'
+		. '<h3>' . esc_html__( 'How the program is growing', 'wpcredits-theme' ) . '</h3>'
+		. '<div class="chart-sub">' . esc_html__( 'Students joining and graduating, month by month', 'wpcredits-theme' ) . '</div>'
+		. '<div class="chart-legend">'
+		. '<span><i class="is-joined"></i>' . esc_html__( 'Joined', 'wpcredits-theme' ) . '</span>'
+		. '<span><i class="is-graduated"></i>' . esc_html__( 'Graduated', 'wpcredits-theme' ) . '</span>'
+		. '<span><i class="is-line is-cumulative"></i>' . esc_html__( 'Cumulative joined', 'wpcredits-theme' ) . '</span>'
+		. '</div>'
+		. '<div class="chart-canvas"><canvas class="wpct-growth" role="img" aria-label="' . esc_attr__( 'Bar chart of students joining and graduating each month, with a line for everyone who has joined to date.', 'wpcredits-theme' ) . '"></canvas></div>'
+		. '</div>';
+}
+
+/**
+ * The map's container.
+ *
+ * @return string
+ */
+function wpcredits_stats_map_html() {
+	return '<div class="chart-container"><h3>' . esc_html__( 'Where our partners are', 'wpcredits-theme' ) . '</h3>'
+		. '<div class="chart-sub">' . esc_html__( 'Partner institutions around the world', 'wpcredits-theme' ) . '</div>'
+		. '<div class="wpct-map"></div></div>';
+}
+
+/**
+ * The fields of study: a ring of each field's share, and its legend, the largest first.
+ *
+ * @param array $fields The `field_of_study` part.
+ * @return string
+ */
+function wpcredits_stats_field_of_study_html( array $fields ) {
+	// A fixed list, so only these values can reach a style or stroke attribute; a name is text from a form.
+	$colors = array(
+		'Technology & Engineering'           => '#3858E9',
+		'Design & Creative Media'            => '#6B4E9E',
+		'Languages, Communication & Writing' => '#2F7D5B',
+		'Education & Learning'               => '#2A7B8C',
+		'Business, Marketing & Management'   => '#B07A22',
+		'Humanities & Social Sciences'       => '#C0563A',
+		'Arts & Architecture'                => '#A34568',
+		'Natural Sciences & Mathematics'     => '#6E7B36',
+		'Health & Medicine'                  => '#4E7A9E',
+		'Unspecified'                        => '#979aa1',
+	);
+
+	// The students of a field are more than those in the program and the graduates together, as some have left, and
+	// a graduate on a new track is in both.
+	$sum = static function ( array $field ) {
+		return isset( $field['students'] ) ? $field['students'] : $field['in_program'] + $field['graduated'];
+	};
+
+	usort(
+		$fields,
+		static function ( $a, $b ) use ( $sum ) {
+			// By name on a tie: PHP 7.4's sort does not keep the order the rows came in.
+			return $sum( $b ) - $sum( $a ) ? $sum( $b ) - $sum( $a ) : strcmp( $a['name'], $b['name'] );
+		}
+	);
+
+	$total  = array_sum( array_map( $sum, $fields ) );
+	$around = 2 * M_PI * 70;
+	$offset = 0;
+	$ring   = '';
+	$legend = '';
+
+	foreach ( $fields as $field ) {
+		$count = $sum( $field );
+		$color = isset( $colors[ $field['name'] ] ) ? $colors[ $field['name'] ] : '#979aa1';
+
+		if ( $count ) {
+			$length  = $around * $count / $total;
+			$ring   .= '<circle cx="90" cy="90" r="70" fill="none" stroke="' . esc_attr( $color ) . '" stroke-width="24" stroke-dasharray="' . esc_attr( wpcredits_stats_number( $length ) . ' ' . wpcredits_stats_number( $around - $length ) ) . '" stroke-dashoffset="' . esc_attr( wpcredits_stats_number( 0 - $offset ) ) . '" transform="rotate(-90 90 90)"/>';
+			$offset += $length;
+		}
+
+		$note = '';
+
+		if ( $field['graduated'] > 0 ) {
+			/* translators: %s: how many students of a field of study have graduated. */
+			$note = ' <small>(' . sprintf( esc_html__( '%s graduated', 'wpcredits-theme' ), esc_html( $field['graduated'] ) ) . ')</small>';
+		}
+
+		$legend .= '<li><span class="fos-dot" style="background:' . esc_attr( $color ) . '"></span><span class="fos-name">' . esc_html( $field['name'] ) . '</span>'
+			. '<span class="fos-count">' . esc_html( $count ) . ' <small>(' . esc_html( $total ? (int) round( $count / $total * 100 ) : 0 ) . '%)</small>' . $note . '</span></li>';
+	}
+
+	return '<div class="chart-container"><h3>' . esc_html__( 'Who\'s joining us', 'wpcredits-theme' ) . '</h3>'
+		. '<div class="chart-sub">' . esc_html__( 'The academic backgrounds students bring', 'wpcredits-theme' ) . '</div>'
+		. '<div class="wpct-fos"><div class="fos"><div class="fos-ring"><svg viewBox="0 0 180 180" aria-hidden="true">' . $ring . '</svg>'
+		. '<div class="fos-total"><b>' . esc_html( $total ) . '</b><span>' . esc_html__( 'Students', 'wpcredits-theme' ) . '</span></div></div>'
+		. '<ul class="fos-list">' . $legend . '</ul></div></div></div>';
+}
+
+/**
+ * Outcomes and quality. A figure that is not published reads "-".
+ *
+ * @param array $outcomes The `outcomes` part.
+ * @return string
+ */
+function wpcredits_stats_outcomes_html( array $outcomes ) {
+	$share = static function ( $value ) {
+		return null === $value ? '-' : esc_html( $value . '%' );
+	};
+
+	$impact = null === $outcomes['impact'] ? '-' : esc_html( wpcredits_stats_number( $outcomes['impact'] ) ) . '<span class="num-of">/5</span>';
+	$of     = '';
+
+	if ( $outcomes['repeat_total'] ) {
+		/* translators: %s: how many schools have been in the program long enough to return. */
+		$line = _n( 'of the %s school with us long enough to return', 'of the %s schools with us long enough to return', $outcomes['repeat_total'], 'wpcredits-theme' );
+		$of   = '<div class="act-sub">' . sprintf( esc_html( $line ), esc_html( $outcomes['repeat_total'] ) ) . '</div>';
+	}
+
+	return '<div class="act-label">' . esc_html__( 'Outcomes & quality', 'wpcredits-theme' ) . '</div>'
+		. '<div class="cards cards-outcomes">'
+		. wpcredits_stats_card_html( $share( $outcomes['graduated_pct'] ), esc_html__( 'Graduated from the program', 'wpcredits-theme' ), '', 'hl' )
+		. wpcredits_stats_card_html( esc_html( $outcomes['graduates'] ), esc_html__( 'Graduates to date', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( $impact, esc_html__( 'How impactful graduates rate their contributions', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( $share( $outcomes['recommend_pct'] ), esc_html__( 'Graduates who would recommend the program', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( $share( $outcomes['keep_pct'] ), esc_html__( 'Graduates who plan to keep contributing to WordPress', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( $share( $outcomes['repeat_pct'] ), esc_html__( 'Schools that have run more than one cohort', 'wpcredits-theme' ), $of )
+		. '</div>';
+}
+
+/**
+ * What students produce.
+ *
+ * @param array $produce The `produce` part.
+ * @return string
+ */
+function wpcredits_stats_produce_html( array $produce ) {
+	return '<div class="act-label">' . esc_html__( 'What students produce', 'wpcredits-theme' ) . '</div>'
+		. '<div class="cards">'
+		. wpcredits_stats_card_html( esc_html( number_format_i18n( $produce['first_contributions'] ) ), esc_html__( 'First contributions made', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( esc_html( number_format_i18n( $produce['sites'] ) ), esc_html__( 'WordPress sites created', 'wpcredits-theme' ) )
+		. wpcredits_stats_card_html( esc_html( $produce['teams'] ), esc_html__( 'WordPress teams contributed to', 'wpcredits-theme' ) )
+		. '</div>';
+}
+
+/**
+ * The skills students build: words only, no figures.
+ *
+ * @return string
+ */
+function wpcredits_stats_skills_html() {
+	$chips = static function ( array $skills ) {
+		return '<div class="skills-chips"><span class="skill">' . implode( '</span><span class="skill">', $skills ) . '</span></div>';
+	};
+
+	return '<div class="act-label">' . esc_html__( 'Skills unlocked', 'wpcredits-theme' ) . '</div>'
+		. '<div class="chart-container skills">'
+		. '<div class="chart-sub">' . esc_html__( 'Technical and transferable skills students build through real open-source work.', 'wpcredits-theme' ) . '</div>'
+		. '<div class="skills-grid">'
+		. '<div><div class="skills-head">' . esc_html__( 'Technical', 'wpcredits-theme' ) . '</div>'
+		. $chips(
+			array(
+				esc_html__( 'Website building & customization', 'wpcredits-theme' ),
+				esc_html__( 'Localization & translation', 'wpcredits-theme' ),
+				esc_html__( 'Design & visual media', 'wpcredits-theme' ),
+				esc_html__( 'Content & documentation', 'wpcredits-theme' ),
+				esc_html__( 'Quality, testing & accessibility', 'wpcredits-theme' ),
+			)
+		)
+		. '</div>'
+		. '<div class="skills-transferable"><div class="skills-head">' . esc_html__( 'Transferable', 'wpcredits-theme' ) . '</div>'
+		. $chips(
+			array(
+				esc_html__( 'Open-source collaboration, tools & workflow', 'wpcredits-theme' ),
+				esc_html__( 'Professional communication', 'wpcredits-theme' ),
+				esc_html__( 'Project & time management', 'wpcredits-theme' ),
+				esc_html__( 'Giving & receiving feedback', 'wpcredits-theme' ),
+				esc_html__( 'Public speaking & community participation', 'wpcredits-theme' ),
+			)
+		)
+		. '</div>'
+		. '</div>'
+		. '</div>';
+}
+
+/**
+ * What students say: each quote with who said it and their country.
+ *
+ * @param array $voices As wpcredits_stats_voices() answers them.
+ * @return string '' when there are none.
+ */
+function wpcredits_stats_voices_html( array $voices ) {
+	if ( ! $voices ) {
+		return '';
+	}
+
+	$figures = '';
+
+	foreach ( $voices as $voice ) {
+		$tag = '';
+
+		if ( '' !== $voice['country'] ) {
+			$flag = '';
+
+			if ( '' !== $voice['cc'] ) {
+				// The flag is the code's two letters as regional indicators. It is decoration: the country's
+				// name is spelled out beside it, so a screen reader is told to skip it.
+				$flag = '<span class="voice-flag" aria-hidden="true">&#' . ( 0x1F1E6 + ord( $voice['cc'][0] ) - 65 ) . ';&#' . ( 0x1F1E6 + ord( $voice['cc'][1] ) - 65 ) . ';</span>';
+			}
+
+			$tag = '<span class="voice-tag">' . $flag . esc_html( $voice['country'] ) . '</span>';
+		}
+
+		$figures .= '<figure class="voice"><blockquote class="voice-q"' . ( '' !== $voice['lang'] ? ' lang="' . esc_attr( $voice['lang'] ) . '"' : '' ) . '>“' . esc_html( $voice['q'] ) . '”</blockquote>'
+			. '<figcaption class="voice-meta"><span>' . esc_html( $voice['who'] ) . '</span>' . $tag . '</figcaption></figure>';
+	}
+
+	return '<h3>' . esc_html__( 'What students say', 'wpcredits-theme' ) . '</h3>'
+		. '<p class="voices-sub">' . esc_html__( 'In students’ own words, shared with their consent.', 'wpcredits-theme' ) . '</p>'
+		. '<div class="voices-grid">' . $figures . '</div>';
+}

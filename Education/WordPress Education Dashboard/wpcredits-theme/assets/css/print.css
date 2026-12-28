@@ -24,13 +24,10 @@ body {
 .global-footer,
 .wp-block-wporg-global-header,
 #wpadminbar,
-.wpc-dash__toolbar,
 .wpc-dash__hint,
-.wpc-triage,
 .wpcpm-dashboard__switcher,
 .wpcpm-notes__form,
 .wpcpm-note__delete,
-.wpc-row__action,
 .wpcpm-mentee__toggle,
 /* The calendar's *controls* go, but the booked-call list stays: a mentor printing
    their students wants the diary on the sheet, and has no use on paper for a month
@@ -57,27 +54,6 @@ body {
 	padding: 0;
 }
 
-/* A rule under the title, with who and when, the way a handout is headed. */
-.wpc-dash__band {
-	background: none;
-	border-bottom: 1px solid #1e1e1e;
-	display: block;
-	padding: 0 0 8px;
-}
-
-.wpc-dash__band .wpcpm-avatar {
-	display: none;
-}
-
-/* The mentor's name is the line the sheet is headed by, under the page's title, at
-   15pt. It used to be a gray 9pt line beside the title. */
-.wpcpm-dashboard__mentor-name {
-	color: #1e1e1e;
-	font-size: 15pt;
-	margin-bottom: 2px;
-}
-
-.wpcpm-dashboard__intro,
 .wpcpm-dashboard__updated {
 	color: #4a4a4a;
 	font-size: 9pt;
@@ -127,33 +103,15 @@ body {
 	width: auto;
 }
 
-.wpcpm-badge,
-.wpc-row__flag {
+.wpcpm-badge {
 	background: none !important;
 	color: #4a4a4a !important;
 	padding: 0;
 	width: auto;
 }
 
-.wpcpm-badge::before,
-.wpc-row__flag::before {
+.wpcpm-badge::before {
 	content: " - ";
-}
-
-.wpc-row__where,
-.wpc-row__until {
-	color: #4a4a4a;
-	display: inline;
-	overflow: visible;
-	white-space: normal;
-	width: auto;
-}
-
-/* The columns run together on one line here, so each needs its own separator -
-   on screen the gaps between flex items did that job. */
-.wpc-row__where::before,
-.wpc-row__until::before {
-	content: " · ";
 }
 
 /* The bubble around the note count is a screen affordance. */
@@ -243,13 +201,6 @@ body {
 	display: inline;
 }
 
-.wpc-dash__ordering {
-	border-top: 1px solid #dbdbdb;
-	font-size: 8pt;
-	margin-top: 10px;
-	padding: 6px 0 0;
-}
-
 /* The student page puts "Your program" and "Your mentor" in two columns, which
    this sheet undoes for the same reason it undoes the rest of the screen layout: a
    column half a card wide is half a page wide on paper, and the tables in it are
@@ -262,9 +213,8 @@ body {
 	display: block;
 }
 
-/* On screen the mentor section carries the column divider and the call section splits into
-   two of its own. On paper both are one column, divided by a rule above. */
-.wpc-student-page .wpcpm-student__section--mentor,
+/* On screen the call section splits into two columns. On paper it is one column,
+   divided by a rule above. */
 .wpc-student-page .wpcpm-calls {
 	border-left: 0;
 	border-top: 1px solid #dbdbdb;

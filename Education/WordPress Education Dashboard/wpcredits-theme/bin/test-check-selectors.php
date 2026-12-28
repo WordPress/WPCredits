@@ -307,6 +307,35 @@ ck( 'and the check still fails on it',
 	$code,
 	1 );
 
+// The old dashboards' family (theme 1.32.33): `.wpc-dash*`, `.wpc-triage*`, `.wpc-row*` and `.wpc-search*` have to
+// be printed by the plugin's markup or scripts or by the theme's templates. `.wpc-dash-enhanced` is printed only by
+// the plugin's triage script; `.wpc-dash__title` only by the theme's own template.
+$dash_line = static function ( array $files, $class ) {
+	$root   = made_up_plugin( $files );
+	$output = array();
+
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/check-selectors.php' ) . ' ' . escapeshellarg( $root ) . ' 2>&1', $output );
+	remove_tree( $root );
+
+	return (bool) preg_grep( '/^  MISS   \.' . preg_quote( $class, '/' ) . '\s+no plugin markup or script and no theme template prints it /', $output );
+};
+
+ck( 'a plugin whose script adds .wpc-dash-enhanced: not a miss',
+	$dash_line( array( 'assets/js/triage.js' => "root.classList.add( 'wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
+	false );
+
+ck( 'a plugin that only looks for .wpc-dash-enhanced with a selector: a miss',
+	$dash_line( array( 'assets/js/triage.js' => "document.querySelector( '.wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
+	true );
+
+ck( 'a plugin that names .wpc-dash-enhanced only in a comment: a miss',
+	$dash_line( array( 'assets/js/triage.js' => "// root.classList.add( 'wpc-dash-enhanced' );\n" ), 'wpc-dash-enhanced' ),
+	true );
+
+ck( 'the theme\'s own template prints .wpc-dash__title, whatever the plugin: not a miss',
+	$dash_line( array(), 'wpc-dash__title' ),
+	false );
+
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILURE(S)', $fail ) : 'ALL PASS', $total );
 
 exit( $fail ? 1 : 0 );

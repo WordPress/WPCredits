@@ -48,6 +48,7 @@ require_once get_theme_file_path( 'inc/header.php' );
 require_once get_theme_file_path( 'inc/get-involved.php' );
 require_once get_theme_file_path( 'inc/site-menu.php' );
 require_once get_theme_file_path( 'inc/faq.php' );
+require_once get_theme_file_path( 'inc/stats.php' );
 require_once get_theme_file_path( 'inc/partners.php' );
 require_once get_theme_file_path( 'inc/migrate-1-32-0.php' );
 require_once get_theme_file_path( 'inc/migrate-1-32-1.php' );
@@ -75,8 +76,9 @@ function wpcredits_setup() {
 	// Administrator guide is drawn in the Administrator Dashboard's frame too (plugin 1.123.70), and each
 	// program update an Administrator reads (plugin 1.123.71). The Sponsor Dashboard, the Sponsor guide and each
 	// update a sponsor reads follow in the Sponsor Dashboard's frame (plugin 1.123.78), and the Institution
-	// Dashboard, the Institution guide and each update an institution reads in the Institution Dashboard's.
-	add_theme_support( 'wpcpm-dashboard-frame', array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates' ) );
+	// Dashboard, the Institution guide and each update an institution reads in the Institution Dashboard's, and the
+	// Mentor Report Card and the Student Report Card, their guides and their updates in a frame of their own.
+	add_theme_support( 'wpcpm-dashboard-frame', array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates', 'mentor', 'mentor-guide', 'mentor-updates', 'student', 'student-guide', 'student-updates' ) );
 
 	// The chrome's own styles apply inside the editor, so the Site Editor shows
 	// the sticky bar and the landing sections as the front end renders them.
@@ -125,6 +127,7 @@ function wpcredits_register_blocks() {
 	register_block_type( get_theme_file_path( 'blocks/handbook-launcher' ) );
 	register_block_type( get_theme_file_path( 'blocks/guide-toc' ) );
 	register_block_type( get_theme_file_path( 'blocks/program-stat' ) );
+	register_block_type( get_theme_file_path( 'blocks/stats-section' ) );
 	register_block_type( get_theme_file_path( 'blocks/program-index' ), array( 'skip_inner_blocks' => true ) );
 	register_block_type( get_theme_file_path( 'blocks/pathway' ) );
 	register_block_type( get_theme_file_path( 'blocks/sign-in' ) );

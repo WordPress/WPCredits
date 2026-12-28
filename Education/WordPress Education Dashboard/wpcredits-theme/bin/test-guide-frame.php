@@ -34,6 +34,10 @@ function wpcredits_is_administrator_page() { return $GLOBALS['req']['dashboard']
 function wpcredits_is_sponsor_page() { return ! empty( $GLOBALS['req']['sponsor_dashboard'] ); }
 // The real test also asks for the plugin's class, `WPCPM_Institutions_Dashboard`; here that is a switch too.
 function wpcredits_is_institution_page() { return ! empty( $GLOBALS['req']['institution_dashboard'] ) && empty( $GLOBALS['req']['no_institutions_class'] ); }
+// The Mentor Report Card's and the Student Report Card's page tests are template-tags.php's too (each asks for the
+// plugin's class, `WPCPM_Mentors_Dashboard` and `WPCPM_Students_Dashboard`); here they are switches.
+function wpcredits_is_mentor_page() { return ! empty( $GLOBALS['req']['mentor_card'] ); }
+function wpcredits_is_student_page() { return ! empty( $GLOBALS['req']['student_card'] ); }
 
 class WP_Post {
 	public $post_name = '';
@@ -53,6 +57,12 @@ class WPCPM_Administrator_Guide_View {
 		if ( 'institution-guide' === $post->post_name ) {
 			return ! empty( $GLOBALS['req']['institution_reader'] ) ? 'institution-guide' : '';
 		}
+		if ( 'mentor-guide' === $post->post_name && ! empty( $GLOBALS['req']['mentor_reader'] ) ) {
+			return 'mentor-guide';
+		}
+		if ( 'student-guide' === $post->post_name && ! empty( $GLOBALS['req']['student_reader'] ) ) {
+			return 'student-guide';
+		}
 		return 'sponsor-guide' === $post->post_name && ! empty( $GLOBALS['req']['sponsor_reader'] ) ? 'sponsor-guide' : '';
 	}
 }
@@ -70,6 +80,12 @@ class WPCPM_Administrator_Updates_View {
 		}
 		if ( ! empty( $GLOBALS['req']['member'] ) ) {
 			return 'sponsor';
+		}
+		if ( ! empty( $GLOBALS['req']['mentor_reader'] ) ) {
+			return 'mentor';
+		}
+		if ( ! empty( $GLOBALS['req']['student_reader'] ) ) {
+			return 'student';
 		}
 		return ! empty( $GLOBALS['req']['school_contact'] ) ? 'institution' : '';
 	}
@@ -162,7 +178,7 @@ foreach ( $kept as $name => $case ) {
 ck( 'anywhere else the post keeps the templates core made for it', $as_core, array_fill_keys( array_keys( $kept ), array( true, false ) ) );
 ck( 'the update\'s canvas is the dashboard\'s, and functions.php names the updates for the frame', array(
 	file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-administrator-update.html' ) === str_replace( 'wpc-main--administrator', 'wpc-main--administrator-update', file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-administrator-dashboard.html' ) ),
-	false !== strpos( file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ), "add_theme_support( 'wpcpm-dashboard-frame', array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates' ) );" ),
+	false !== strpos( file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ), "add_theme_support( 'wpcpm-dashboard-frame', array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates', 'mentor', 'mentor-guide', 'mentor-updates', 'student', 'student-guide', 'student-updates' ) );" ),
 ), array( true, true ) );
 
 // Theme 1.32.27, with the plugin's 1.123.78: the Sponsor Dashboard, the Sponsor guide and each update a sponsor
@@ -204,7 +220,7 @@ ck( 'the Sponsor Dashboard\'s, the Sponsor guide\'s and a sponsor\'s update\'s c
 // Dashboard's frame, each on a bare canvas of its own: the sponsor's, with `sponsor` read as `institution`.
 $every = array( array( 'administrator', 'administrator-guide', 'administrator-updates', 'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates' ) );
 
-ck( 'functions.php names the Institution Dashboard, its guide and its updates for the frame, after the sponsor\'s', false !== strpos( file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ), "'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates' ) );" ), true );
+ck( 'functions.php names the Institution Dashboard, its guide and its updates for the frame, after the sponsor\'s', false !== strpos( file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ), "'sponsor', 'sponsor-guide', 'sponsor-updates', 'institution', 'institution-guide', 'institution-updates'" ), true );
 
 on( 'institution-dashboard', array( 'institution_dashboard' => true, 'support' => $every ) );
 ck( 'the Institution Dashboard is a page in the frame while the plugin\'s class exists and functions.php names it', wpcredits_is_frame_page(), true );
@@ -276,6 +292,75 @@ ck( 'the Institution Dashboard\'s canvas holds the app\'s main area, the WordPre
 	false !== strpos( $institution_page, 'wp:post-title' ),
 ), array( true, 1, false, false ) );
 ck( 'the body class wpc-institution-page still comes from the institution page test', 1 === preg_match( "/if \( wpcredits_is_institution_page\(\) \) \{\s*\\\$classes\[\] = 'wpc-institution-page';/", file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' ) ), true );
+
+// The Mentor Report Card and the Student Report Card, their guides and the updates their readers see, in their
+// own frames, each on a bare canvas: the institution's, with `institution` read as `mentor` or `student`.
+$six   = array( 'mentor', 'mentor-guide', 'mentor-updates', 'student', 'student-guide', 'student-updates' );
+$cards = array( array_merge( $every[0], $six ) );
+$functions_php = (string) file_get_contents( WPCREDITS_THEME_DIR . 'functions.php' );
+
+ck( 'functions.php names the two cards, their guides and their updates for the frame, after the institution\'s', false !== strpos( $functions_php, "'institution', 'institution-guide', 'institution-updates', 'mentor', 'mentor-guide', 'mentor-updates', 'student', 'student-guide', 'student-updates' ) );" ), true );
+
+foreach ( array( 'mentor' => 'mentor_card', 'student' => 'student_card' ) as $card => $switch ) {
+	on( $card . '-dashboard', array( $switch => true, 'support' => $cards ) );
+	ck( 'the ' . $card . ' card page is a page in the frame while functions.php names it', wpcredits_is_frame_page(), true );
+	on( $card . '-dashboard', array( $switch => true, 'support' => $every ) );
+	ck( 'and is not while it does not (a theme that names the institution\'s pages only)', wpcredits_is_frame_page(), false );
+	on( $card . '-dashboard', array( $switch => true, 'support' => array( array( $card . '-guide', $card . '-updates' ) ) ) );
+	ck( 'and is not on the guide\'s and the updates\' names alone', wpcredits_is_frame_page(), false );
+	on( $card . '-dashboard', array( 'support' => $cards ) );
+	ck( 'and is not a page in the frame on any other page', wpcredits_is_frame_page(), false );
+
+	$guide_hierarchy = array( 'page-documentation', 'page-' . $card . '-guide.php', 'page-1990.php', 'page.php' );
+	on( $card . '-guide', array( $card . '_reader' => true, 'support' => $cards ) );
+	ck( 'the ' . $card . ' guide, for a reader the plugin draws it for, is moved onto page-' . $card . '-guide, once, ahead of the Documentation template, and is a page in the frame', array( wpcredits_guide_frame_template( $guide_hierarchy ), wpcredits_is_frame_page() ), array( array( 'page-' . $card . '-guide.php', 'page-documentation', 'page-1990.php', 'page.php' ), true ) );
+	on( $card . '-guide', array( 'support' => $cards ) );
+	$no_reader = array( wpcredits_guide_frame_template( $guide_hierarchy ) === $guide_hierarchy, wpcredits_is_guide_frame_page() );
+	on( $card . '-guide', array( $card . '_reader' => true, 'support' => $every ) );
+	ck( 'anywhere else the ' . $card . ' guide keeps the Documentation template it names (a reader the plugin does not draw it for; a theme that does not name it)', array( $no_reader, wpcredits_guide_frame_template( $guide_hierarchy ) === $guide_hierarchy, wpcredits_is_guide_frame_page() ), array( array( true, false ), true, false ) );
+
+	on( 'site-update', array( 'is_page' => false, 'is_single' => true, $card . '_reader' => true, 'support' => $cards ) );
+	ck( 'an update a ' . $card . ' reads is on single-' . $card . '-update, first, and is a page in the frame', array( wpcredits_update_frame_template( $single ), wpcredits_is_frame_page() ), array( array( 'single-' . $card . '-update.php', 'single-post-site-update.php', 'single-post.php', 'single.php' ), true ) );
+	on( 'site-update', array( 'is_page' => false, 'is_single' => true, $card . '_reader' => true, 'support' => $every ) );
+	ck( 'and keeps its own templates while functions.php does not name the ' . $card . '\'s updates', array( wpcredits_update_frame_template( $single ) === $single, wpcredits_is_update_frame_page() ), array( true, false ) );
+
+	$canvas = (string) @file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-' . $card . '-dashboard.html' );
+	ck( 'the ' . $card . ' card\'s, its guide\'s and a ' . $card . '\'s update\'s canvases are the institution\'s, with `institution` read as `' . $card . '` in the class only', array(
+		$canvas === str_replace( 'wpc-main--institution', 'wpc-main--' . $card, $institution_page ),
+		@file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-' . $card . '-guide.html' ) === str_replace( 'wpc-main--institution-guide', 'wpc-main--' . $card . '-guide', file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-institution-guide.html' ) ),
+		@file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-' . $card . '-update.html' ) === str_replace( 'wpc-main--institution-update', 'wpc-main--' . $card . '-update', file_get_contents( WPCREDITS_THEME_DIR . 'templates/single-institution-update.html' ) ),
+	), array( true, true, true ) );
+	ck( 'the ' . $card . ' card\'s canvas holds wpc-main--app wpc-main--' . $card . ', the WordPress.org bar once, and no site header part, post title or wpc-dash', array(
+		false !== strpos( $canvas, 'wpc-main wpc-main--app wpc-main--' . $card . '"' ),
+		substr_count( $canvas, '"slug":"wporg-header"' ),
+		false !== strpos( $canvas, '"slug":"header"' ),
+		false !== strpos( $canvas, 'post-title' ),
+		false !== strpos( $canvas, 'wpc-dash' ),
+	), array( true, 1, false, false, false ) );
+}
+
+// The two cards' answers do not move the other pages' answers.
+$unmoved = array();
+foreach ( array( 'before' => $every[0], 'after' => $cards[0] ) as $when => $names_list ) {
+	$answers = array();
+	on( 'institution-dashboard', array( 'institution_dashboard' => true, 'support' => array( $names_list ) ) );
+	$answers['Institution Dashboard'] = wpcredits_is_frame_page();
+	on( 'institution-guide', array( 'institution_reader' => true, 'support' => array( $names_list ) ) );
+	$answers['Institution guide'] = array( wpcredits_guide_frame_template( $institution_hierarchy ), wpcredits_is_frame_page() );
+	on( 'site-update', array( 'is_page' => false, 'is_single' => true, 'school_contact' => true, 'support' => array( $names_list ) ) );
+	$answers['an institution\'s update'] = array( wpcredits_update_frame_template( $single ), wpcredits_is_frame_page() );
+	$unmoved[ $when ] = $answers;
+}
+ck( 'the institution\'s pages answer as they did before the two cards\' names', $unmoved['after'], $unmoved['before'] );
+
+// The body classes come from functions.php and the page tests, which this task leaves alone.
+ck( 'the body classes the cards\' rules key off still come from functions.php: wpc-dashboard-page for both (the page test holds the mentor page), wpc-student-page for the student page; the mentor page has no wpc-mentor-page class of its own', array(
+	1 === preg_match( "/if \( wpcredits_is_dashboard_page\(\) \) \{\s*\\\$classes\[\] = 'wpc-dashboard-page';/", $functions_php ),
+	1 === preg_match( "/if \( wpcredits_is_student_page\(\) \) \{\s*\\\$classes\[\] = 'wpc-student-page';/", $functions_php ),
+	false !== strpos( file_get_contents( WPCREDITS_THEME_DIR . 'inc/template-tags.php' ), 'return wpcredits_is_mentor_page() || wpcredits_is_student_page() ||' ),
+	false === strpos( $functions_php, 'wpc-mentor-page' ),
+), array( true, true, true, true ) );
+
 
 printf( "\n%s (%d checks)\n", $fail ? sprintf( '%d FAILED', $fail ) : 'ALL PASS', $checks );
 exit( $fail ? 1 : 0 );

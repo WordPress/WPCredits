@@ -19,10 +19,11 @@ if [ ! -f "style.css" ]; then
 	exit 1
 fi
 
-# bin/ holds the checks and the suites, none of them shipped or translated: both runs leave it out.
+# bin/ holds the checks and the suites, none of them shipped or translated, and assets/lib/ holds
+# other projects' libraries, which carry no string of the theme's: both runs leave both out.
 if command -v wp >/dev/null 2>&1; then
 	echo "WP-CLI found - using it, which is the canonical path."
-	wp i18n make-pot . "$OUT" --slug="$SLUG" --domain="$SLUG" --exclude=bin
+	wp i18n make-pot . "$OUT" --slug="$SLUG" --domain="$SLUG" --exclude=bin,assets/lib
 	exit 0
 fi
 
@@ -49,7 +50,7 @@ KEYWORDS="
 --keyword=_nx_noop:1,2,3c
 "
 
-find . -name '*.php' -not -path './languages/*' -not -path './bin/*' | sort > /tmp/wpct-php.list
+find . -name '*.php' -not -path './languages/*' -not -path './bin/*' -not -path './assets/lib/*' | sort > /tmp/wpct-php.list
 
 # shellcheck disable=SC2086
 xgettext $KEYWORDS \

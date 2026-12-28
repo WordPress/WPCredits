@@ -2,21 +2,21 @@
 /**
  * Where an anchored card lands on a page with no sticky header (theme 1.32.31).
  *
- * The Administrator Dashboard, the Institution Dashboard and the Sponsor Dashboard are drawn in the plugin's
+ * The Administrator Dashboard, the Institution Dashboard and the Sponsor Dashboard (and, since the Report Cards joined, those two) are drawn in the plugin's
  * frame, on a bare canvas: the WordPress.org bar, which is not pinned, the content and the footer, and no
  * `.wpc-header-part`. The landing offset, `--wpc-landing-offset`, is the sticky bar's height and 28px of air,
  * and until 1.32.30 it reserved a bar's height there too, so a card reached by its anchor landed 104px below
  * the top of the window at desktop width and 208px on a phone, with nothing above it but the admin bar, which
  * WordPress makes room for itself. A page in the frame now carries `wpc-frame-page` on the body, and there the
- * offset is the air alone. The Mentor Report Card and the Student Report Card keep their sticky header, and
- * their offset is as it was.
+ * offset is the air alone. The Mentor Report Card and the Student Report Card joined them, with their guides and
+ * updates, once functions.php named them for the frame; a theme that does not name them keeps the class off.
  *
  * Read from the theme as it is written: the body class from `wpcredits_body_class()` in functions.php, run on
  * switches for the page tests; the templates, for which of them pins the header; the sheets, comments
  * stripped, for the rule and the offsets it leaves alone. The landing itself is measured in a browser.
  *
  * What this does not hold: the class on the three guides and the three updates in the frame. Their page tests
- * are stubbed here (no guide or update is ever the page), so only the three dashboards' class is checked, against
+ * are stubbed here (no guide or update is ever the page), so only the five dashboards' class is checked, against
  * the list functions.php gives `add_theme_support( 'wpcpm-dashboard-frame' )`.
  *
  * Usage: php bin/test-landing-offset.php
@@ -94,12 +94,14 @@ function classes_on( $page, array $change = array() ) {
 }
 
 $frame = array();
-foreach ( array( 'administrator' => 'Administrator Dashboard', 'institution' => 'Institution Dashboard', 'sponsor' => 'Sponsor Dashboard' ) as $page => $name ) {
+foreach ( array( 'administrator' => 'Administrator Dashboard', 'institution' => 'Institution Dashboard', 'sponsor' => 'Sponsor Dashboard', 'mentor' => 'Mentor Report Card', 'student' => 'Student Report Card' ) as $page => $name ) {
 	$frame[ $name ] = in_array( 'wpc-frame-page', classes_on( $page ), true );
 }
-ck( 'the three dashboards in the frame carry wpc-frame-page, so their header gets no room', $frame, array( 'Administrator Dashboard' => true, 'Institution Dashboard' => true, 'Sponsor Dashboard' => true ) );
+ck( 'the five dashboards in the frame carry wpc-frame-page, so their header gets no room', $frame, array( 'Administrator Dashboard' => true, 'Institution Dashboard' => true, 'Sponsor Dashboard' => true, 'Mentor Report Card' => true, 'Student Report Card' => true ) );
 
-ck( 'the Mentor Report Card and the Student Report Card keep their classes, and no wpc-frame-page', array( classes_on( 'mentor' ), classes_on( 'student' ) ), array( array( 'wpc-dashboard-page', 'wpc-signed-in' ), array( 'wpc-dashboard-page', 'wpc-student-page', 'wpc-signed-in' ) ) );
+ck( 'the Mentor Report Card and the Student Report Card keep their classes, with wpc-frame-page added', array( classes_on( 'mentor' ), classes_on( 'student' ) ), array( array( 'wpc-dashboard-page', 'wpc-frame-page', 'wpc-signed-in' ), array( 'wpc-dashboard-page', 'wpc-student-page', 'wpc-frame-page', 'wpc-signed-in' ) ) );
+
+ck( 'a Report Card the theme does not name for the frame keeps its header, and has no wpc-frame-page', array( classes_on( 'mentor', array( 'support' => array( array( 'administrator', 'sponsor', 'institution' ) ) ) ), classes_on( 'student', array( 'support' => array( array( 'administrator', 'sponsor', 'institution' ) ) ) ) ), array( array( 'wpc-dashboard-page', 'wpc-signed-in' ), array( 'wpc-dashboard-page', 'wpc-student-page', 'wpc-signed-in' ) ) );
 
 ck( 'a frame dashboard keeps every class it had, the frame\'s added last but one', classes_on( 'administrator' ), array( 'wpc-dashboard-page', 'wpc-administrator-page', 'wpc-frame-page', 'wpc-signed-in' ) );
 
@@ -107,7 +109,7 @@ ck( 'a dashboard the theme does not name for the frame is drawn with the header,
 
 ck( 'any other page has no wpc-frame-page', classes_on( 'none' ), array( 'wpc-signed-in' ) );
 
-// Which templates pin the header: every one but the frame's nine bare canvases.
+// Which templates pin the header: every one but the frame's fifteen bare canvases.
 $bare = array();
 foreach ( glob( WPCREDITS_THEME_DIR . 'templates/*.html' ) as $file ) {
 	if ( false === strpos( (string) file_get_contents( $file ), '"className":"wpc-header-part"' ) ) {
@@ -122,12 +124,12 @@ foreach ( $bare as $canvas ) {
 		$unnamed[] = $canvas;
 	}
 }
-ck( 'each of the nine canvases is named for the frame in functions.php', $unnamed, array() );
-ck( 'the templates without the sticky header are the frame\'s nine canvases', $bare, array( 'page-administrator-dashboard', 'page-administrator-guide', 'page-institution-dashboard', 'page-institution-guide', 'page-sponsor-dashboard', 'page-sponsor-guide', 'single-administrator-update', 'single-institution-update', 'single-sponsor-update' ) );
-ck( 'the two Report Cards\' templates pin the header', array(
+ck( 'each of the fifteen canvases is named for the frame in functions.php', $unnamed, array() );
+ck( 'the templates without the sticky header are the frame\'s fifteen canvases', $bare, array( 'page-administrator-dashboard', 'page-administrator-guide', 'page-institution-dashboard', 'page-institution-guide', 'page-mentor-dashboard', 'page-mentor-guide', 'page-sponsor-dashboard', 'page-sponsor-guide', 'page-student-dashboard', 'page-student-guide', 'single-administrator-update', 'single-institution-update', 'single-mentor-update', 'single-sponsor-update', 'single-student-update' ) );
+ck( 'the two Report Cards\' templates no longer pin the header', array(
 	false !== strpos( (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-mentor-dashboard.html' ), '"className":"wpc-header-part"' ),
 	false !== strpos( (string) file_get_contents( WPCREDITS_THEME_DIR . 'templates/page-student-dashboard.html' ), '"className":"wpc-header-part"' ),
-), array( true, true ) );
+), array( false, false ) );
 
 // The sheet: one rule, outside every at-rule so it holds at a phone's width too, the air alone.
 $style = sheet( 'style.css' );

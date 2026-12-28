@@ -2,40 +2,40 @@
 # This file is distributed under the GNU General Public License v2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: WPCredits 1.32.30\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-18T16:53:11+00:00\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
+"POT-Creation-Date: 2026-12-23T18:43:43+00:00\n"
+"Project-Id-Version: WPCredits 1.32.34\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/theme/wpcredits-theme\n"
 "X-Domain: wpcredits-theme\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Theme Name of the theme
-#: style.css
+#: style.css:2
 msgid "WPCredits"
 msgstr ""
 
 #. Theme URI of the theme
-#: style.css
+#: style.css:3
 msgid "https://example.com/wpcredits-theme"
 msgstr ""
 
 #. Description of the theme
-#: style.css
+#: style.css:6
 msgid "A block theme and the front end for the WPCredits Program Manager plugin. Gives the program a landing page built from patterns, a branded login, and a full-width \"Mentor Report Card\" template that dresses the plugin's own page as a compact, triaged, printable list. Chrome follows the WordPress Education Initiatives site; inside the dashboard the patterns are wp-admin native."
 msgstr ""
 
 #. Author of the theme
-#: style.css
+#: style.css:4
 msgid "Maciej Pilarski"
 msgstr ""
 
 #. Author URI of the theme
-#: style.css
+#: style.css:5
 msgid "https://example.com"
 msgstr ""
 
@@ -284,6 +284,7 @@ msgstr ""
 #: blocks/sign-in/render.php:65
 #: inc/hub-content.php:359
 #: inc/site-menu.php:49
+#: inc/stats.php:583
 #: patterns/audiences.php:20
 msgid "Students"
 msgstr ""
@@ -427,13 +428,11 @@ msgctxt "a card's link to the page it names"
 msgid "Open"
 msgstr ""
 
-#. translators: The Students card's link for a signed-in reader who is not a student: a verb, it goes to the student registration form.
 #: blocks/sign-in/render.php:207
 msgctxt "a card's link to the way into the program it names"
 msgid "Register"
 msgstr ""
 
-#. translators: A card's link for a signed-in reader who is not in that role: a verb, it goes to that role's application form.
 #: blocks/sign-in/render.php:209
 msgctxt "a card's link to the way into the program it names"
 msgid "Apply"
@@ -446,6 +445,11 @@ msgstr ""
 #: blocks/sponsor-card/render.php:35
 #: inc/get-involved.php:105
 msgid "Become a sponsor"
+msgstr ""
+
+#: blocks/stats-section/render.php:61
+#, php-format
+msgid "Not on the map yet: %s."
 msgstr ""
 
 #: blocks/viewer-chip/render.php:30
@@ -464,28 +468,28 @@ msgstr ""
 msgid "Profile photo of %s"
 msgstr ""
 
-#: functions.php:157
+#: functions.php:160
 msgid "WPCredits program"
 msgstr ""
 
-#: functions.php:158
+#: functions.php:161
 msgid "Sections for the program’s landing page."
 msgstr ""
 
-#: functions.php:173
+#: functions.php:176
 msgid "Card"
 msgstr ""
 
-#: functions.php:181
+#: functions.php:184
 msgid "Pale band"
 msgstr ""
 
-#: functions.php:189
+#: functions.php:192
 #: blocks/course-band/index.js:74
 msgid "Eyebrow"
 msgstr ""
 
-#: functions.php:197
+#: functions.php:200
 msgid "Pill"
 msgstr ""
 
@@ -1469,7 +1473,6 @@ msgstr ""
 msgid "The theme's update to 1.32.1 changed the saved Partners template, so its partnership levels are edited here and the sponsor application shows the same ones: %s."
 msgstr ""
 
-#. translators: %s: what the update changed in the template, a list.
 #: inc/migrate-1-32-1.php:529
 #, php-format
 msgid "The theme's update to 1.32.1 left the saved Partners template as it was: %s."
@@ -1481,7 +1484,6 @@ msgstr ""
 msgid "The theme's update to 1.32.1 changed the saved Education Hub template: %s."
 msgstr ""
 
-#. translators: %s: what the update changed in the template, a list.
 #: inc/migrate-1-32-1.php:531
 #, php-format
 msgid "The theme's update to 1.32.1 left the saved Education Hub template as it was: %s."
@@ -1730,6 +1732,199 @@ msgstr ""
 msgid "FAQ"
 msgstr ""
 
+#: inc/stats.php:148
+msgid "Program figures are not drawn: the WPCredits Program Manager could not read the record just now."
+msgstr ""
+
+#: inc/stats.php:152
+msgid "Program figures are not drawn: the WPCredits Program Manager answered figures this theme cannot read."
+msgstr ""
+
+#. translators: %s: the date the figures were counted.
+#: inc/stats.php:447
+#, php-format
+msgid "Figures last updated on %s."
+msgstr ""
+
+#: inc/stats.php:483
+msgid "Scale & momentum"
+msgstr ""
+
+#: inc/stats.php:485
+msgid "Students currently in the program"
+msgstr ""
+
+#: inc/stats.php:486
+msgid "Students who have joined to date"
+msgstr ""
+
+#: inc/stats.php:487
+msgid "Countries"
+msgstr ""
+
+#: inc/stats.php:498
+msgid "How the program is growing"
+msgstr ""
+
+#: inc/stats.php:499
+msgid "Students joining and graduating, month by month"
+msgstr ""
+
+#: inc/stats.php:501
+msgid "Joined"
+msgstr ""
+
+#: inc/stats.php:502
+msgid "Graduated"
+msgstr ""
+
+#: inc/stats.php:503
+msgid "Cumulative joined"
+msgstr ""
+
+#: inc/stats.php:505
+msgid "Bar chart of students joining and graduating each month, with a line for everyone who has joined to date."
+msgstr ""
+
+#: inc/stats.php:515
+msgid "Where our partners are"
+msgstr ""
+
+#: inc/stats.php:516
+msgid "Partner institutions around the world"
+msgstr ""
+
+#. translators: %s: how many students of a field of study have graduated.
+#: inc/stats.php:573
+#, php-format
+msgid "%s graduated"
+msgstr ""
+
+#: inc/stats.php:580
+msgid "Who's joining us"
+msgstr ""
+
+#: inc/stats.php:581
+msgid "The academic backgrounds students bring"
+msgstr ""
+
+#. translators: %s: how many schools have been in the program long enough to return.
+#: inc/stats.php:603
+#, php-format
+msgid "of the %s school with us long enough to return"
+msgid_plural "of the %s schools with us long enough to return"
+msgstr[0] ""
+msgstr[1] ""
+
+#: inc/stats.php:607
+msgid "Outcomes & quality"
+msgstr ""
+
+#: inc/stats.php:609
+msgid "Graduated from the program"
+msgstr ""
+
+#: inc/stats.php:610
+msgid "Graduates to date"
+msgstr ""
+
+#: inc/stats.php:611
+msgid "How impactful graduates rate their contributions"
+msgstr ""
+
+#: inc/stats.php:612
+msgid "Graduates who would recommend the program"
+msgstr ""
+
+#: inc/stats.php:613
+msgid "Graduates who plan to keep contributing to WordPress"
+msgstr ""
+
+#: inc/stats.php:614
+msgid "Schools that have run more than one cohort"
+msgstr ""
+
+#: inc/stats.php:625
+#: blocks/stats-section/index.js:34
+msgid "What students produce"
+msgstr ""
+
+#: inc/stats.php:627
+msgid "First contributions made"
+msgstr ""
+
+#: inc/stats.php:628
+msgid "WordPress sites created"
+msgstr ""
+
+#: inc/stats.php:629
+msgid "WordPress teams contributed to"
+msgstr ""
+
+#: inc/stats.php:643
+msgid "Skills unlocked"
+msgstr ""
+
+#: inc/stats.php:645
+msgid "Technical and transferable skills students build through real open-source work."
+msgstr ""
+
+#: inc/stats.php:647
+msgid "Technical"
+msgstr ""
+
+#: inc/stats.php:650
+msgid "Website building & customization"
+msgstr ""
+
+#: inc/stats.php:651
+msgid "Localization & translation"
+msgstr ""
+
+#: inc/stats.php:652
+msgid "Design & visual media"
+msgstr ""
+
+#: inc/stats.php:653
+msgid "Content & documentation"
+msgstr ""
+
+#: inc/stats.php:654
+msgid "Quality, testing & accessibility"
+msgstr ""
+
+#: inc/stats.php:658
+msgid "Transferable"
+msgstr ""
+
+#: inc/stats.php:661
+msgid "Open-source collaboration, tools & workflow"
+msgstr ""
+
+#: inc/stats.php:662
+msgid "Professional communication"
+msgstr ""
+
+#: inc/stats.php:663
+msgid "Project & time management"
+msgstr ""
+
+#: inc/stats.php:664
+msgid "Giving & receiving feedback"
+msgstr ""
+
+#: inc/stats.php:665
+msgid "Public speaking & community participation"
+msgstr ""
+
+#: inc/stats.php:705
+msgid "What students say"
+msgstr ""
+
+#: inc/stats.php:706
+msgid "In students’ own words, shared with their consent."
+msgstr ""
+
 #: inc/template-tags.php:290
 msgid "Education"
 msgstr ""
@@ -1778,12 +1973,12 @@ msgctxt "a share, as a percentage"
 msgid "%s%%"
 msgstr ""
 
-#: patterns/audiences.php
+#: patterns/audiences.php:3
 msgctxt "Pattern title"
 msgid "Four audiences"
 msgstr ""
 
-#: patterns/audiences.php
+#: patterns/audiences.php:6
 msgctxt "Pattern description"
 msgid "A pale band with one column per audience the program serves - students, mentors, institutions and administrators."
 msgstr ""
@@ -1808,12 +2003,12 @@ msgstr ""
 msgid "Run the program: review applications, open accounts and promote vetted mentors."
 msgstr ""
 
-#: patterns/cta.php
+#: patterns/cta.php:3
 msgctxt "Pattern title"
 msgid "Mentor call to action"
 msgstr ""
 
-#: patterns/cta.php
+#: patterns/cta.php:6
 msgctxt "Pattern description"
 msgid "A brand-blue band pointing mentors at their Mentor Report Card."
 msgstr ""
@@ -1830,22 +2025,22 @@ msgstr ""
 msgid "Already mentoring?"
 msgstr ""
 
-#: patterns/faq-question.php
+#: patterns/faq-question.php:3
 msgctxt "Pattern title"
 msgid "Speech bubble of words"
 msgstr ""
 
-#: patterns/faq-question.php
+#: patterns/faq-question.php:6
 msgctxt "Pattern description"
 msgid "A speech bubble cut from the homepage's field of role words, a large question mark inside it in the brand blue and one label, for the picture's column of the FAQ page."
 msgstr ""
 
-#: patterns/hero.php
+#: patterns/hero.php:3
 msgctxt "Pattern title"
 msgid "Program hero"
 msgstr ""
 
-#: patterns/hero.php
+#: patterns/hero.php:6
 msgctxt "Pattern description"
 msgid "Headline, standfirst and two calls to action beside a photo with a floating statistic."
 msgstr ""
@@ -1879,12 +2074,12 @@ msgstr ""
 msgid "mentors currently active in the program"
 msgstr ""
 
-#: patterns/hub-back-soon.php
+#: patterns/hub-back-soon.php:3
 msgctxt "Pattern title"
 msgid "Back soon notice"
 msgstr ""
 
-#: patterns/hub-back-soon.php
+#: patterns/hub-back-soon.php:8
 msgctxt "Pattern description"
 msgid "A page's content for the Notice template: this page is being updated, back soon, with a way to the programs and a way to write to the education team."
 msgstr ""
@@ -1912,12 +2107,12 @@ msgstr ""
 msgid "Write to us"
 msgstr ""
 
-#: patterns/hub-cta.php
+#: patterns/hub-cta.php:3
 msgctxt "Pattern title"
 msgid "Education Hub closing band"
 msgstr ""
 
-#: patterns/hub-cta.php
+#: patterns/hub-cta.php:6
 msgctxt "Pattern description"
 msgid "Two cards to close the page: companies looking for WordPress talent, and sponsors and schools who want to help."
 msgstr ""
@@ -1954,12 +2149,12 @@ msgstr ""
 msgid "Sponsor"
 msgstr ""
 
-#: patterns/hub-hero.php
+#: patterns/hub-hero.php:3
 msgctxt "Pattern title"
 msgid "Education Hub hero"
 msgstr ""
 
-#: patterns/hub-hero.php
+#: patterns/hub-hero.php:6
 msgctxt "Pattern description"
 msgid "The Education Hub's opening: what the programs offer, two ways in, a picture made of WordPress editor pieces, and the program's three outcome figures with their source in a row under it."
 msgstr ""
@@ -1987,7 +2182,6 @@ msgstr ""
 msgid "Explore the pathway"
 msgstr ""
 
-#. translators: 1: a step's number, 2: how many steps there are.
 #: patterns/hub-hero.php:59
 msgid "From first workshop to first job"
 msgstr ""
@@ -1996,22 +2190,22 @@ msgstr ""
 msgid "On your WordPress.org profile"
 msgstr ""
 
-#: patterns/hub-mountain.php
+#: patterns/hub-mountain.php:3
 msgctxt "Pattern title"
 msgid "Mountain of role words"
 msgstr ""
 
-#: patterns/hub-mountain.php
+#: patterns/hub-mountain.php:7
 msgctxt "Pattern description"
 msgid "The homepage hero's mountain of role words, for the picture's column of the Notice and 404 pages."
 msgstr ""
 
-#: patterns/hub-not-found.php
+#: patterns/hub-not-found.php:3
 msgctxt "Pattern title"
 msgid "Page not found"
 msgstr ""
 
-#: patterns/hub-not-found.php
+#: patterns/hub-not-found.php:7
 msgctxt "Pattern description"
 msgid "The page-not-found page in the homepage hero's layout: what happened, two ways on, and the hero's mountain of role words."
 msgstr ""
@@ -2032,12 +2226,12 @@ msgstr ""
 msgid "Go to the homepage"
 msgstr ""
 
-#: patterns/hub-pathway.php
+#: patterns/hub-pathway.php:3
 msgctxt "Pattern title"
 msgid "Education Hub pathway"
 msgstr ""
 
-#: patterns/hub-pathway.php
+#: patterns/hub-pathway.php:6
 msgctxt "Pattern description"
 msgid "The pathway from a first workshop to a first job, and an institution's four partner levels, with a switch between the two."
 msgstr ""
@@ -2046,12 +2240,12 @@ msgstr ""
 msgid "The pathway"
 msgstr ""
 
-#: patterns/hub-programs.php
+#: patterns/hub-programs.php:3
 msgctxt "Pattern title"
 msgid "Education Hub programs"
 msgstr ""
 
-#: patterns/hub-programs.php
+#: patterns/hub-programs.php:6
 msgctxt "Pattern description"
 msgid "Every education program in one list, filtered by audience, and the fields of study WordPress Credits matches students to."
 msgstr ""
@@ -2080,32 +2274,32 @@ msgstr ""
 msgid "You work in the area of WordPress that fits your degree, so a design student shows design work and a CS student shows reviewed code."
 msgstr ""
 
-#: patterns/hub-roles.php
+#: patterns/hub-roles.php:3
 msgctxt "Pattern title"
 msgid "Ways to take part"
 msgstr ""
 
-#: patterns/hub-roles.php
+#: patterns/hub-roles.php:6
 msgctxt "Pattern description"
 msgid "A band of role cards under the hero, one each for students, mentors, institutions and sponsors: an icon, a title, one line and a link. The sponsors' card shows only while the Partners page is public."
 msgstr ""
 
-#: patterns/mentors-mountain.php
+#: patterns/mentors-mountain.php:3
 msgctxt "Pattern title"
 msgid "Mountain with a guide and students"
 msgstr ""
 
-#: patterns/mentors-mountain.php
+#: patterns/mentors-mountain.php:6
 msgctxt "Pattern description"
 msgid "The homepage hero's mountain with a guide leading three students up its trail, for the picture's column of the mentors' page."
 msgstr ""
 
-#: patterns/partners-apply.php
+#: patterns/partners-apply.php:3
 msgctxt "Pattern title"
 msgid "Partners page, become a partner"
 msgstr ""
 
-#: patterns/partners-apply.php
+#: patterns/partners-apply.php:6
 msgctxt "Pattern description"
 msgid "The application form and the education team's address to close the page, and the note on tax deductibility."
 msgstr ""
@@ -2130,12 +2324,12 @@ msgstr ""
 msgid "WordPress Credits is a program of the WordPress Foundation, a 501(c)(3) nonprofit organization. Donations may be tax deductible to the extent allowed by law, less the value of any benefits received, and we will note that value in your acknowledgment letter. Donated products and services are not tax deductible. Please check with your own tax advisor."
 msgstr ""
 
-#: patterns/partners-commons.php
+#: patterns/partners-commons.php:3
 msgctxt "Pattern title"
 msgid "Partners page, products, student work and the founding members"
 msgstr ""
 
-#: patterns/partners-commons.php
+#: patterns/partners-commons.php:6
 msgctxt "Pattern description"
 msgid "How donated products are offered and how student work is used, then the program's founding members."
 msgstr ""
@@ -2168,12 +2362,12 @@ msgstr ""
 msgid "Automattic and Weglot have supported WordPress Credits since it was an idea on a page, sponsoring the people who designed and built the program and the mentors who guide students cohort after cohort. None of the numbers on this page would exist without them, and the levels above are built on what they made possible."
 msgstr ""
 
-#: patterns/partners-funds.php
+#: patterns/partners-funds.php:3
 msgctxt "Pattern title"
 msgid "Partners page, what support funds"
 msgstr ""
 
-#: patterns/partners-funds.php
+#: patterns/partners-funds.php:6
 msgctxt "Pattern description"
 msgid "What partner support pays for, in three cards."
 msgstr ""
@@ -2210,12 +2404,12 @@ msgstr ""
 msgid "The program has reached the size where curriculum, translation, tooling, and the work of bringing new institutions on board all need steady funding behind them. Partner contributions go into that work directly."
 msgstr ""
 
-#: patterns/partners-hero.php
+#: patterns/partners-hero.php:3
 msgctxt "Pattern title"
 msgid "Partners page hero"
 msgstr ""
 
-#: patterns/partners-hero.php
+#: patterns/partners-hero.php:6
 msgctxt "Pattern description"
 msgid "The Partners page's opening: what the program is and what partner support funds, the two ways to start, and two figures of the program's size."
 msgstr ""
@@ -2265,12 +2459,12 @@ msgstr ""
 msgid "WordPress Credits dashboard"
 msgstr ""
 
-#: patterns/partners-levels.php
+#: patterns/partners-levels.php:3
 msgctxt "Pattern title"
 msgid "Partners page, the partnership levels"
 msgstr ""
 
-#: patterns/partners-levels.php
+#: patterns/partners-levels.php:6
 msgctxt "Pattern description"
 msgid "The pilot year, the five partnership levels with what each gives, and a table comparing them."
 msgstr ""
@@ -2300,12 +2494,12 @@ msgstr ""
 msgid "Levels at a glance"
 msgstr ""
 
-#: patterns/steps.php
+#: patterns/steps.php:3
 msgctxt "Pattern title"
 msgid "How an internship runs"
 msgstr ""
 
-#: patterns/steps.php
+#: patterns/steps.php:6
 msgctxt "Pattern description"
 msgid "Four numbered cards walking through an internship, from placement to the final report."
 msgstr ""
@@ -2350,12 +2544,12 @@ msgstr ""
 msgid "Read the handbook"
 msgstr ""
 
-#: patterns/students-graduation.php
+#: patterns/students-graduation.php:3
 msgctxt "Pattern title"
 msgid "Graduation cap of words"
 msgstr ""
 
-#: patterns/students-graduation.php
+#: patterns/students-graduation.php:6
 msgctxt "Pattern description"
 msgid "A graduation cap cut from the homepage's field of role words, its board in the brand blue and a dashed tassel hanging from it, for the picture's column of the students' page."
 msgstr ""
@@ -2579,6 +2773,38 @@ msgstr ""
 
 #: blocks/sponsor-card/index.js:23
 msgid "The Sponsors card shows here while the Partners page is public."
+msgstr ""
+
+#: blocks/stats-section/index.js:28
+msgid "Last updated"
+msgstr ""
+
+#: blocks/stats-section/index.js:29
+msgid "Program scale"
+msgstr ""
+
+#: blocks/stats-section/index.js:30
+msgid "Growth over time"
+msgstr ""
+
+#: blocks/stats-section/index.js:31
+msgid "Where students are"
+msgstr ""
+
+#: blocks/stats-section/index.js:32
+msgid "Fields of study"
+msgstr ""
+
+#: blocks/stats-section/index.js:33
+msgid "Outcomes"
+msgstr ""
+
+#: blocks/stats-section/index.js:35
+msgid "Skills"
+msgstr ""
+
+#: blocks/stats-section/index.js:36
+msgid "Voices"
 msgstr ""
 
 #: blocks/course-band/block.json
@@ -3042,6 +3268,46 @@ msgstr ""
 #: blocks/sponsor-card/block.json
 msgctxt "block keyword"
 msgid "roles"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block title"
+msgid "Stats section"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block description"
+msgid "One section of the stats page, such as the program's scale, its growth or the map, drawn from figures the WPCredits Program Manager counts."
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "stats"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "statistics"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "figures"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "chart"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "map"
+msgstr ""
+
+#: blocks/stats-section/block.json
+msgctxt "block keyword"
+msgid "impact"
 msgstr ""
 
 #: blocks/viewer-chip/block.json

@@ -5203,11 +5203,16 @@ echo "\n=== The translation template ===\n";
 
 $make_pot = theme_file( 'bin/make-pot.sh' );
 
-ck( 'the translation template takes nothing from bin/: the WP-CLI run leaves it out, as the gettext run does',
-	array( (bool) preg_match( '#^\s*wp i18n make-pot \. "\$OUT" .*--exclude=bin$#m', $make_pot ), (bool) preg_match( "#^find \. -name '\*\.php' .*-not -path '\./bin/\*'#m", $make_pot ) ),
+ck( 'the translation template takes nothing from bin/ nor from the libraries in assets/lib/: the WP-CLI run leaves both out, as the gettext run does',
+	array(
+		(bool) preg_match( '#^\s*wp i18n make-pot \. "\$OUT" .*--exclude=bin,assets/lib$#m', $make_pot ),
+		(bool) preg_match( "#^find \. -name '\*\.php' .*-not -path '\./bin/\*' -not -path '\./assets/lib/\*'#m", $make_pot ),
+	),
 	array( true, true ) );
 
 $pot = theme_file( 'languages/wpcredits-theme.pot' );
+
+ck( 'no string of the translation template is read from bin/ or from assets/lib/', preg_match( '#^\#: (?:bin|assets/lib)/#m', $pot ), 0 );
 
 /**
  * Whether the translation template holds a string, with its context when it has one.
