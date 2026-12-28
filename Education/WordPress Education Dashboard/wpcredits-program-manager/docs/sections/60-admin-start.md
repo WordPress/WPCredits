@@ -11,6 +11,7 @@ A red number in the side menu counts decisions that wait for you. An amber numbe
 | **Talks** | Follow the schools you are talking with. |
 | **Students** | Find a student, enroll, change, graduate. |
 | **Mentors** | Find a mentor and see how many students each one has. |
+| **Mentor impact** | See what the mentoring adds up to: the totals, and a row for each mentor. |
 | **Cohort timeline** | See if there are enough mentors for the next twelve months. |
 | **The program** | See sponsors, tracks and mentor engagement. |
 

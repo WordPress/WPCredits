@@ -763,7 +763,8 @@ ck( 'table_open: "wide" prints the modifier after the table\'s other classes; fa
 	// more than a main area of 800px; the month table in the cohort view.
 	// Fix round 3: Syncs and health and Students gone quiet again (true), as their least widths exceed 766px of card.
 	// 1.123.93: Students waiting to graduate (true, 880), five columns, about 560px least width as measured with sixty rows.
-	array( 'class-wpcpm-administrators-cards.php 5', 'class-wpcpm-cohort-timeline-view.php 1' ),
+	// The Mentor impact view: its table of mentors, ten columns (true).
+	array( 'class-wpcpm-administrators-cards.php 5', 'class-wpcpm-cohort-timeline-view.php 1', 'class-wpcpm-mentor-impact-view.php 1' ),
 	str_replace( '<table class="wpcpm-ui-table ', '<table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--wide-936 ', $t ),
 	true,
 ) );
@@ -792,9 +793,27 @@ ck( 'table_open(): the pairs a stacked row holds, the row header not counted; no
 ), array( true, true, false, true ) );
 // Task 18f, fix round 3: the action and a cell that joins the header line are not pairs; a joining column's cells say so.
 ck( 'table_open() counts no action and no joining cell as a pair; cell() marks a joining cell', array(
-	false !== strpos( WPCPM_UI::table_open( array( array( 'label' => 'A', 'header' => 'row' ), array( 'label' => 'B' ), array( 'label' => '', 'kind' => 'action' ), array( 'label' => 'C', 'kind' => 'short', 'joins' => true ) ) ), 'class="wpcpm-ui-table wpcpm-ui-table--pairs-1"' ),
+	false !== strpos( WPCPM_UI::table_open( array( array( 'label' => 'A', 'header' => 'row' ), array( 'label' => 'B' ), array( 'label' => '', 'kind' => 'action' ), array( 'label' => 'C', 'kind' => 'short', 'joins' => true ) ) ), 'class="wpcpm-ui-table wpcpm-ui-table--pairs-1 wpcpm-ui-table--joins"' ),
 	WPCPM_UI::cell( array( 'label' => 'Outlook', 'kind' => 'short', 'joins' => true ), 'x' ),
 ), array( true, '<td class="wpcpm-ui-cell--short wpcpm-ui-cell--joins" role="cell" data-label="Outlook">x</td>' ) );
+// 25 Dec 2026: a table one of whose columns joins the header's line says so (`wpcpm-ui-table--joins`), after its pairs,
+// so the sheet can keep a stacked row's name clear of that cell (a hundred-letter name ran under the state tag at 375px);
+// a table with no such column says nothing, and neither does a key and value table.
+$t_joins_class = static function ( array $columns, array $args = array() ) {
+	return 1 === preg_match( '/^<table class="([^"]*)"/', WPCPM_UI::table_open( $columns, $args ), $m ) ? $m[1] : '';
+};
+$t_joins_col   = array( 'label' => 'State', 'kind' => 'short', 'joins' => true );
+ck( 'table_open(): a table with a joining column says so, after its pairs; a table with none and a key and value table say nothing', array(
+	$t_joins_class( array( array( 'label' => 'A', 'header' => 'row' ), array( 'label' => 'B' ), array( 'label' => '', 'kind' => 'action' ), $t_joins_col ) ),
+	$t_joins_class( array( array( 'label' => 'A', 'header' => 'row' ), array( 'label' => 'B' ), array( 'label' => 'C' ), array( 'label' => 'D' ), $t_joins_col ), array( 'wide' => 936, 'end' => true ) ),
+	$t_joins_class( array( array( 'label' => 'A', 'header' => 'row' ), array( 'label' => 'B' ), array( 'label' => 'C', 'joins' => false ) ) ),
+	$t_joins_class( array( array( 'label' => 'A', 'header' => true ), $t_joins_col ), array( 'keyvalue' => true ) ),
+), array(
+	'wpcpm-ui-table wpcpm-ui-table--pairs-1 wpcpm-ui-table--joins',
+	'wpcpm-ui-table wpcpm-ui-table--end wpcpm-ui-table--wide wpcpm-ui-table--wide-936 wpcpm-ui-table--pairs-3 wpcpm-ui-table--joins',
+	'wpcpm-ui-table wpcpm-ui-table--pairs-2',
+	'wpcpm-ui-table wpcpm-ui-table--keyvalue',
+) );
 // Task 18d: a run of words that never breaks inside itself (a date in a range that may break between its dates).
 ck( 'whole(): one span with the part\'s class, its words escaped', WPCPM_UI::whole( '2026-12-01 <b>' ), '<span class="wpcpm-ui-whole">2026-12-01 &lt;b&gt;</span>' );
 // with_commands(): WordPress's wptexturize turns a double hyphen in a page's text into a dash, so a command the plugin
@@ -957,6 +976,8 @@ ck( 'the part classes written by hand outside the helpers are only those no help
 	'includes/modules/class-wpcpm-institution-talks-view.php'   => array( 'wpcpm-ui-fields', 'wpcpm-ui-fold', 'wpcpm-ui-fold-card', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-viewing', 'wpcpm-ui-viewing__label' ),
 	// The editor's disclosure shell and field sets are containers for shared fields.
 	'includes/modules/class-wpcpm-mentor-availability.php'      => array( 'wpcpm-ui-choices', 'wpcpm-ui-choices--set', 'wpcpm-ui-fold', 'wpcpm-ui-fold__body', 'wpcpm-ui-fold__head', 'wpcpm-ui-h' ),
+	// The Mentor impact view: the one div its filter and its search sit in, as the Mentors view's (the part prints neither).
+	'includes/modules/class-wpcpm-mentor-impact-view.php'       => array( 'wpcpm-ui-bar' ),
 	// The filter and search helpers do not print their surrounding bar.
 	'includes/modules/class-wpcpm-mentors-dashboard.php'        => array( 'wpcpm-ui-bar' ),
 	// The Mentors view (task B11): its Find and Show bar, a row of fields as the Talks view's, written by hand as its entry says.
@@ -1019,9 +1040,9 @@ ck( 'cell_sub: with markup it prints the markup the caller escaped; with none, t
 // table (a data table's cell) and the head's title (the layout harness faults without it, Task 22b), and the Talks card's
 // school name (Institutions off Airtable, release 2, Task 15: a 40-character word in it), and the Talks view's names, places
 // and next steps (Task 16); no other file. A later task that needs it elsewhere changes this pin on purpose and says so.
-ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, and the Calls agenda', array_values( array_filter( array_map( static function ( $file ) {
+ck( 'breakable: called by the Students waiting to graduate table, the Enroll students check table, the Institution Dashboard head, the Talks card, the Talks view, the Students view, the Mentors view (its names and addresses), the mentor card (a student\'s name), the Mentor impact view (a mentor\'s name and an area\'s), the Mentor Report Card\'s Overview head and the Report Cards\' shared rows and head, and the Calls agenda', array_values( array_filter( array_map( static function ( $file ) {
 	return preg_match( '/WPCPM_UI::breakable\(/', (string) file_get_contents( $file ) ) ? basename( $file ) : '';
-}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
+}, array_merge( glob( __DIR__ . '/../includes/*.php' ), glob( __DIR__ . '/../includes/modules/*.php' ) ) ) ) ), array( 'class-wpcpm-report-card-frame.php', 'class-wpcpm-administrators-cards.php', 'class-wpcpm-call-calendar.php', 'class-wpcpm-group-sessions.php', 'class-wpcpm-institution-import-form.php', 'class-wpcpm-institution-talks-view.php', 'class-wpcpm-institution-talks.php', 'class-wpcpm-institutions-dashboard.php', 'class-wpcpm-mentor-card.php', 'class-wpcpm-mentor-impact-view.php', 'class-wpcpm-mentors-dashboard.php', 'class-wpcpm-mentors-view.php', 'class-wpcpm-students-dashboard.php', 'class-wpcpm-students-view.php' ) );
 
 // Institution Dashboard, Task 18 fix round 2: note() may print a quotation (a student's released words) and intro() may
 // carry a class of the caller's (a line the print sheet hides). Without the new argument each prints the bytes it printed

@@ -454,13 +454,38 @@ final class WPCPM_Program_Stats {
 	}
 
 	/**
+	 * Whether the query that has just answered no post failed, so that a failed query is not read as no record.
+	 *
+	 * The database tells in three ways. It left an error: its text goes no further, since it can hold the query. It
+	 * is not ready, and answered nothing at all. Or its connection is lost and cannot be made again, which leaves no
+	 * error once a page is being drawn: the connection is asked after, without leave to stop the page.
+	 *
+	 * Called only when no post came back, so a site with records pays nothing for it.
+	 *
+	 * @return bool
+	 */
+	public static function query_failed(): bool {
+		global $wpdb;
+
+		if ( ! is_object( $wpdb ) ) {
+			return false;
+		}
+
+		if ( '' !== (string) ( $wpdb->last_error ?? '' ) || ( isset( $wpdb->ready ) && ! $wpdb->ready ) ) {
+			return true;
+		}
+
+		return method_exists( $wpdb, 'check_connection' ) && ! $wpdb->check_connection( false );
+	}
+
+	/**
 	 * What `build()` takes, read from the site: the live enrollments, found in one query and read with their meta
 	 * primed, and what is known of their schools.
 	 *
 	 * A visitor's request walks the whole record, so of each enrollment only what `build()` reads is held.
 	 *
 	 * @return array The records, then the context.
-	 * @throws \RuntimeException When enrollments are found and not one of them can be read.
+	 * @throws \RuntimeException When the query fails, or when enrollments are found and not one of them can be read.
 	 */
 	private static function read(): array {
 		$ids = array_map(
@@ -474,9 +499,17 @@ final class WPCPM_Program_Stats {
 					'orderby'          => 'ID',
 					'order'            => 'ASC',
 					'suppress_filters' => true,
+					// Asked of the database each time: WordPress would keep a failed query's empty answer and give it
+					// again, and the error read below would be another query's.
+					'cache_results'    => false,
 				)
 			)
 		);
+
+		// A query that failed answers no post, as a program with nobody in it does.
+		if ( array() === $ids && self::query_failed() ) {
+			throw new \RuntimeException( 'the enrollments could not be asked for' );
+		}
 
 		if ( array() !== $ids ) {
 			_prime_post_caches( $ids, false, true );

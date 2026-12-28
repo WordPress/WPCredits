@@ -2328,6 +2328,51 @@
 	}
 }
 
+/* A table one of whose cells joins its row header's line when it is stacked (a state tag: the Students and Mentors
+   views, the cohort month table's Outlook) says so (`wpcpm-ui-table--joins`, table_open()), and a stacked row of it
+   keeps the name clear of that cell (25 Dec 2026: the two lay in the same tracks, and a hundred-letter name ran under
+   the tag at 375px). In the single column the row has two tracks, the name's (`minmax( 0, 1fr )`: the name wraps in
+   what is left, and a word still too long breaks there) and one as wide as the joining cell, 16px apart; every other
+   cell lies across both. In lines (a main area of 480px or more) the tracks are the table's count's, set by the rules
+   below, and the pairs flow in them again: the name lies across all but the last, which is the joining cell's, the
+   row's own 16px between them. A table of one pair has one track there, so it keeps the single column's two. Only a
+   row the stacked rules above make a grid reads these: as a table, and in wp-admin, where a stacked row is a block,
+   they do nothing. The two tracks come before the rules of the lines, which win at the same weight; the name's rule
+   outweighs both forms' own (`th.wpcpm-ui-cell--rowhead`, 0,2,1 against 0,2,0).
+
+   Still open, in lines only: the joining cell's track there is one of the equal ones, which content never widens, so
+   a tag wider than its track and the 16px before it reaches over the end of the name's tracks. The tracks are 157px
+   at their narrowest and the widest tag today, "Waiting for a decision", is 186px: with four tracks in a main area of
+   700px it meets the last letters of a hundred-letter name by 3px. In the single column the track is the tag's own
+   width, and nothing meets. */
+
+.wpcpm-ui-table--joins tr {
+	column-gap: 16px;
+	grid-template-columns: minmax( 0, 1fr ) auto;
+}
+
+.wpcpm-ui-table--joins td {
+	grid-column: 1 / -1;
+}
+
+.wpcpm-ui-table--joins th.wpcpm-ui-cell--rowhead {
+	grid-column: 1 / -2;
+}
+
+@container wpcpm-main ( min-width: 480px ) {
+	.wpcpm-ui-table--joins td {
+		grid-column: auto;
+	}
+
+	.wpcpm-ui-table--joins.wpcpm-ui-table--pairs-1 tr {
+		grid-template-columns: minmax( 0, 1fr ) auto;
+	}
+
+	.wpcpm-ui-table--joins.wpcpm-ui-table--pairs-1 td:not( .wpcpm-ui-cell--joins ) {
+		grid-column: 1 / -1;
+	}
+}
+
 /* A stacked table in a container 480px wide or more is not one narrow column (Task 18f, point 4; fix rounds 2 and 3):
    a row's label and value pairs share lines of equal tracks (`minmax( 0, 1fr )`: content never widens a track), the
    row's name across the row above them, its action on a line of its own across the row, last. A value may wrap at its

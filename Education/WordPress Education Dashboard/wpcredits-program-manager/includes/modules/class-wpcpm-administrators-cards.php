@@ -252,6 +252,8 @@ final class WPCPM_Administrators_Cards {
 			// How the mentors use the site (1.122.26): the figures only, never the rows, read through
 			// the class the Engagement tab and the command read too.
 			'mentor_engagement'    => class_exists( 'WPCPM_Mentor_Engagement' ) ? WPCPM_Mentor_Engagement::report()['summary'] : array(),
+			// Totals only, from the count the public Mentor impact page reads: no row and no name.
+			'mentor_impact'        => class_exists( 'WPCPM_Mentor_Impact' ) ? WPCPM_Mentor_Impact::totals() : array(),
 			'cohort_timeline'      => class_exists( 'WPCPM_Cohort_Timeline' ) ? WPCPM_Cohort_Timeline::report() : array(),
 			'health'               => self::health(),
 			// The students gone quiet (student automation): the daily job's stored snapshot, one option
@@ -4772,6 +4774,156 @@ final class WPCPM_Administrators_Cards {
 		// The quiet line is the parts' muted line; the tiles stay the card's own, which no part draws.
 		echo WPCPM_UI::intro( WPCPM_Mentor_Engagement::apart( $summary ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
 		self::render_screen_line( $tab );
+		WPCPM_Dashboard_Card::close();
+	}
+
+	/**
+	 * The Mentor impact card: what the mentoring adds up to, in six figures from the count the public
+	 * Mentor impact page reads, with the figures that page leaves out.
+	 *
+	 * It sits in the Reference group right after Mentor engagement and is drawn folded, in that
+	 * card's tiles: the count beside its title is the active mentors, and the phrase after it says
+	 * how many of them have students in the program now. Its home is the Mentor impact view of this
+	 * dashboard, which holds a row per mentor: its row action while it is folded, and the line its
+	 * body ends with, in the same words to the same address. The label names the view, so it needs
+	 * no hidden words after it.
+	 *
+	 * The card holds counts only. While the site runs on Airtable's copies there are no figures and
+	 * no card; when the record could not be read the card says so in one line, and names the log
+	 * that says where.
+	 *
+	 * @param array $impact What `WPCPM_Mentor_Impact::totals()` answered: `source`, and on the record
+	 *                      `mentoring` and `totals`.
+	 */
+	public static function render_mentor_impact( array $impact ) {
+		$source = isset( $impact['source'] ) && is_string( $impact['source'] ) ? $impact['source'] : '';
+		$down   = 'unavailable' === $source;
+
+		if ( ! $down && ( 'record' !== $source || ! is_array( $impact['totals'] ?? null ) || ! is_array( $impact['mentoring'] ?? null ) ) ) {
+			return;
+		}
+
+		$href = WPCPM_Administrators_Dashboard::view_url( 'mentor-impact' );
+		$view = '' === $href ? null : array(
+			'label' => __( 'Open the Mentor impact view', 'wpcredits-program-manager' ),
+			'href'  => $href,
+		);
+
+		// A figure is a whole number whatever the answer held; a missing one is zero.
+		$n = static function ( array $from, $key ) {
+			return isset( $from[ $key ] ) && is_scalar( $from[ $key ] ) ? (int) $from[ $key ] : 0;
+		};
+
+		// With the record not read there is no figure: the card then has its title, its action and one line.
+		$totals    = $down ? array() : $impact['totals'];
+		$mentoring = $down ? array() : $impact['mentoring'];
+		$active    = $n( $totals, 'active' );
+		$with      = $n( $totals, 'with_students' );
+		$graduates = $n( $mentoring, 'graduates' );
+		$mentored  = $n( $mentoring, 'mentored' );
+		$waiting   = $n( $totals, 'not_started' );
+		$median    = isset( $totals['median'] ) && is_numeric( $totals['median'] ) ? (float) $totals['median'] : null;
+
+		// The median keeps one decimal only when it is not whole; with no mentor holding a student there is none, said in
+		// a word: WordPress's texturizer would draw a hyphen alone as a dash once the card is on the page.
+		$median_words = __( 'None', 'wpcredits-program-manager' );
+		if ( null !== $median ) {
+			$median_words = number_format_i18n( $median, floor( $median ) === $median ? 0 : 1 );
+		}
+
+		$tiles = array(
+			array(
+				__( 'Active mentors', 'wpcredits-program-manager' ),
+				number_format_i18n( $active ),
+				/* translators: %s: how many active mentors have at least one student in the program now. */
+				sprintf( __( '%s with students now', 'wpcredits-program-manager' ), number_format_i18n( $with ) ),
+			),
+			array(
+				__( 'Without a student in the program', 'wpcredits-program-manager' ),
+				number_format_i18n( $n( $totals, 'without_students' ) ),
+				'',
+			),
+			array(
+				// Five is WPCPM_Mentor_Impact::MANY.
+				__( 'More than five students', 'wpcredits-program-manager' ),
+				number_format_i18n( $n( $totals, 'over_five' ) ),
+				/* translators: %s: the most students in the program one mentor has. */
+				sprintf( __( 'The longest list: %s', 'wpcredits-program-manager' ), number_format_i18n( $n( $totals, 'largest' ) ) ),
+			),
+			array(
+				__( 'With a graduate', 'wpcredits-program-manager' ),
+				number_format_i18n( $n( $totals, 'with_a_graduate' ) ),
+				/* translators: %s: how many graduates of the program had a mentor. */
+				sprintf( _n( '%s graduate had a mentor', '%s graduates had a mentor', $graduates, 'wpcredits-program-manager' ), number_format_i18n( $graduates ) ),
+			),
+			array(
+				__( 'Students with a mentor', 'wpcredits-program-manager' ),
+				number_format_i18n( $n( $mentoring, 'now' ) ),
+				/* translators: %s: how many students in the program have no mentor, or one who is not active. */
+				sprintf( __( '%s in the program with no active mentor', 'wpcredits-program-manager' ), number_format_i18n( $n( $totals, 'no_active_mentor' ) ) ),
+			),
+			array(
+				__( 'Students per mentor', 'wpcredits-program-manager' ),
+				$median_words,
+				__( 'The median, over mentors with students now', 'wpcredits-program-manager' ),
+			),
+		);
+
+		// The count and the phrase are the shell's own "none" while there is no figure to say.
+		$state = sprintf(
+			/* translators: 1: how many mentors are active, 2: how many of them have at least one student in the program now. */
+			_n( '%1$s active mentor, %2$s with students now', '%1$s active mentors, %2$s with students now', $active, 'wpcredits-program-manager' ),
+			number_format_i18n( $active ),
+			number_format_i18n( $with )
+		);
+
+		WPCPM_Dashboard_Card::open(
+			array_merge(
+				self::SHELL,
+				array(
+					'key'    => 'mentor-impact',
+					'title'  => __( 'Mentor impact', 'wpcredits-program-manager' ),
+					'count'  => $down ? null : $active,
+					'open'   => false,
+					'state'  => $down ? '' : $state,
+					'action' => $view,
+				)
+			)
+		);
+
+		if ( $down ) {
+			echo WPCPM_UI::intro( __( 'The mentor impact figures could not be counted just now. PHP\'s error log says where.', 'wpcredits-program-manager' ), 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+			WPCPM_Dashboard_Card::close();
+			return;
+		}
+
+		echo '<ul class="wpcpm-programs__tiles">';
+
+		foreach ( $tiles as $tile ) {
+			printf(
+				'<li class="wpcpm-programs__tile"><span class="wpcpm-programs__name">%1$s</span><span class="wpcpm-programs__n">%2$s</span>%3$s</li>',
+				esc_html( $tile[0] ),
+				esc_html( $tile[1] ),
+				'' !== $tile[2] ? '<span class="wpcpm-programs__l">' . esc_html( $tile[2] ) . '</span>' : ''
+			);
+		}
+
+		echo '</ul>';
+
+		$to_date = sprintf(
+			/* translators: %s: how many students have had a mentor since the program began. */
+			_n( '%s student mentored to date.', '%s students mentored to date.', $mentored, 'wpcredits-program-manager' ),
+			number_format_i18n( $mentored )
+		) . ' ' . sprintf(
+			/* translators: %s: how many more students have a mentor and a start date that has not come, or none. */
+			_n( '%s more has a mentor and has not started yet.', '%s more have a mentor and have not started yet.', $waiting, 'wpcredits-program-manager' ),
+			number_format_i18n( $waiting )
+		);
+
+		echo WPCPM_UI::intro( $to_date, 'muted' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in WPCPM_UI::intro().
+		if ( null !== $view ) {
+			self::render_screen_line( $view );
+		}
 		WPCPM_Dashboard_Card::close();
 	}
 

@@ -283,8 +283,52 @@ NEEDS;
 	file_put_contents( $needs_php, str_replace( 'ROOT', $root, $needs_src ) );
 	$needs_markup = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $needs_php ) . ' 2>&1' ), true );
 
+	// 25 Dec 2026: the kit's table with a cell on its row header's line (a state tag), as WPCPM_UI prints it, for one
+	// pair, three, a wide table's six and a 936 table's seven: its first row's name a hundred made-up letters with no
+	// break, as a view prints a name a person typed (breakable()), its second row's a short one.
+	$joins_php = $tmp . 'joins.php';
+	$joins_src = <<<'JOINS'
+<?php
+define( 'ABSPATH', '/' );
+function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+function esc_attr( $s ) { return esc_html( $s ); }
+function esc_url( $s ) { return (string) $s; }
+function __( $s ) { return $s; }
+function esc_html__( $s ) { return esc_html( $s ); }
+function esc_attr__( $s ) { return esc_html( $s ); }
+function wp_enqueue_script() {}
+function wp_style_is() { return true; }
+function wp_script_is() { return true; }
+function wp_register_script() {}
+function wp_register_style() {}
+function wp_enqueue_style() {}
+require 'ROOT/includes/class-wpcpm-icons.php';
+require 'ROOT/includes/class-wpcpm-form-errors.php';
+require 'ROOT/includes/class-wpcpm-ui.php';
+$table = static function ( $pairs, array $args ) {
+	$columns = array( array( 'key' => 'name', 'label' => 'Name', 'header' => 'row' ) );
+	for ( $i = 1; $i <= $pairs; $i++ ) {
+		$columns[] = array( 'key' => "c$i", 'label' => "Column $i" );
+	}
+	$columns[] = array( 'key' => 'state', 'label' => 'State', 'kind' => 'short', 'joins' => true );
+	$out       = WPCPM_UI::table_open( $columns, $args + array( 'caption' => 'People' ) );
+	foreach ( array( str_repeat( 'Abcdefghij', 10 ), 'Ada' ) as $name ) {
+		$out .= WPCPM_UI::row_open();
+		foreach ( $columns as $n => $column ) {
+			$out .= WPCPM_UI::cell( $column, 0 === $n ? WPCPM_UI::breakable( $name ) : ( ! empty( $column['joins'] ) ? WPCPM_UI::tag( 'Graduated', 'green' ) : 'Value ' . $n ) );
+		}
+		$out .= WPCPM_UI::row_close();
+	}
+	return '<section class="wpcpm-ui-block">' . $out . WPCPM_UI::table_close() . '</section>';
+};
+echo json_encode( array( 'one' => $table( 1, array() ), 'three' => $table( 3, array() ), 'wide' => $table( 6, array( 'wide' => true ) ), 'wide936' => $table( 7, array( 'wide' => 936 ) ) ) );
+JOINS;
+	file_put_contents( $joins_php, str_replace( 'ROOT', $root, $joins_src ) );
+	$joins_markup = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( $joins_php ) . ' 2>&1' ), true );
+
 	$expect = array(
 		'needs'      => $needs_markup,
+		'joins'      => $joins_markup,
 		'folds'      => $folds_markup,
 		'decide'     => $decide_markup,
 		'background' => rgb_of( $preset_color( $decl( $button, 'background-color' ) ) ),
@@ -696,6 +740,22 @@ if (!browser) {
 		const five = await runMod.measureCases([{ name: 'five-letter months', html: usageChart, surface: 'sponsor/reached' }], [358], { pluginDir: plugin, themeDir: theme, fixtureDir: join(tmp, 'fresh') });
 		const fiveFaults = five.results.flatMap(r => r.faults.filter(f => /^(CELL|OVERFLOW|H-SCROLL) /.test(f)));
 		out(0 === fiveFaults.length && 1 === five.results.length, 'the Usage chart\'s month row at main 358 with month names of five letters draws no CELL, OVERFLOW or H-SCROLL', fiveFaults);
+		// 25 Dec 2026: the kit's table with a cell on its row header's line keeps the name clear of it. Each table at every
+		// width of its own stacked range (a plain table under 800px of the main area, a wide one under 880px, a 936 one
+		// under 936px), the edges of the single column and of the lines (479, 480) among them: stacked at each, and no
+		// OVERLAP of the name and the tag, nor any OVERFLOW, CELL or H-SCROLL.
+		const joinsWidths = { one: [358, 479, 480, 569, 736, 799], three: [358, 479, 480, 569, 736, 799], wide: [358, 479, 480, 569, 736, 799, 879], wide936: [358, 479, 480, 569, 736, 799, 879, 935] };
+		const joinsFaults = [];
+		let joinsDrawn = 0;
+		for (const k of Object.keys(joinsWidths)) {
+			const res = await runMod.measureCases([{ name: k, html: (expect.joins || {})[k] || '', surface: 'administrator' }], joinsWidths[k], { pluginDir: plugin, themeDir: theme, fixtureDir: join(tmp, 'fresh') });
+			joinsDrawn += res.results.length;
+			res.results.forEach(r => {
+				if (1 !== r.tables.length || 'table' === r.tables[0]) { joinsFaults.push(k + ' ' + r.w + ' is not one stacked table: ' + JSON.stringify(r.tables)); }
+				r.faults.filter(f => /^(OVERLAP|OVERFLOW|CELL|H-SCROLL) /.test(f)).forEach(f => joinsFaults.push(k + ' ' + r.w + ' ' + f.slice(0, 80)));
+			});
+		}
+		out(0 === joinsFaults.length && 30 === joinsDrawn, 'the kit\'s table with a cell on its row header\'s line (one pair, three, a wide table\'s six, a 936 table\'s seven) keeps a hundred-letter name clear of the tag at every width of its stacked range: no OVERLAP, OVERFLOW, CELL or H-SCROLL in 30 drawings (from 800px of the main area a width is drawn with the menu folded and with it open)', { drawn: joinsDrawn, faults: joinsFaults });
 		out(1 === linkCells('row link, static row').length, 'the parts\' row link in a row that is not positioned is still a CELL: its ::after would stretch over a larger ancestor', linkCells('row link, static row'));
 		out(0 === linkCells('row link').length && 1 === linkCells('squeezed box').length, 'a row link whose word stays for assistive technology and whose hit area is its ::after is not a CELL at main 358; a 1px box with overflow hidden and words but no stretched ::after still is one', { rowLink: linkCells('row link'), squeezed: linkCells('squeezed box') });
 		out(0 === cellsOf('tip hidden').length && 1 === cellsOf('tip shown').length && /^CELL JanA tooltip/.test(cellsOf('tip shown')[0] || ''), 'a cell whose wide child is hidden on purpose (visibility hidden) is not a CELL; the same cell with the child shown is one', { hidden: cellsOf('tip hidden'), shown: cellsOf('tip shown') });
@@ -848,7 +908,7 @@ foreach ( glob( $root . '/bin/test-*.php' ) as $suite_file ) {
 		$suites[] = $suite_file;
 	}
 }
-ck( 'fifty-one suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view, the mentor card, the Report Cards\' shared frame drawing, the Mentor Report Card\'s calendar pieces, the Student Report Card\'s waiting rows, the Mentor Report Card in the frame, the Mentor Report Card\'s Overview, the Student Report Card in the frame, the Student Report Card\'s Overview, the Student Report Card\'s feedback forms, the Student Report Card\'s My mentor card, the Student Report Card\'s report form with My program and the report form as a proof list, the Report Card frame pages, the Mentor Report Card news rows, the mentor session forms, the Report Cards tools, the Student Report Card\'s AI Mentor card and first-week checklist and the Mentor Report Card roster and the student quiet notice', count( $suites ), 51 );
+ck( 'fifty-two suites keep cases for the harness: main\'s sixteen, since the census of 19 Nov 2026 ten more of the Administrator and Sponsor Dashboards, the Watch view\'s Students and mentors move, the shared filter and its bar, the enrollment card, the Students view, the Mentors view, the mentor card, the Report Cards\' shared frame drawing, the Mentor Report Card\'s calendar pieces, the Student Report Card\'s waiting rows, the Mentor Report Card in the frame, the Mentor Report Card\'s Overview, the Student Report Card in the frame, the Student Report Card\'s Overview, the Student Report Card\'s feedback forms, the Student Report Card\'s My mentor card, the Student Report Card\'s report form with My program and the report form as a proof list, the Report Card frame pages, the Mentor Report Card news rows, the mentor session forms, the Report Cards tools, the Student Report Card\'s AI Mentor card and first-week checklist and the Mentor Report Card roster and the student quiet notice, and the Mentor impact view', count( $suites ), 52 );
 $node_run = trim( (string) shell_exec( 'command -v node 2>/dev/null' ) );
 if ( '' === $node_run ) {
 	echo "skip the suites were not drawn: node is not on the path\n";
@@ -1346,7 +1406,7 @@ JS;
 		ck( 'the ruled pairs of round 3 hold their values in every case and window that draws them', $ruled_got, array_map( static function ( $rule ) { return $rule[0] . ' ' . $rule[1] . ' to ' . $rule[2] . ' ' . $rule[3] . ': ' . $rule[4]; }, $ruled ) );
 		// The CELL findings still to fix, held here with the discipline of $known: each is its suite, the words of the
 		// cell its line names and the main-area width it fires under, and the run fails on a CELL line that is no entry's and on an entry that no longer fires.
-		// OVERFLOW and H-SCROLL have no such list.
+		// OVERFLOW, OVERLAP and H-SCROLL have no such list.
 		// None left: the last, the cohort timeline's half-year band label cut with an ellipsis ("July to Dec..."), was
 		// fixed on 13 December 2026 (a band of one or two months shows its year, the name on hover).
 		$known_cells = array();
@@ -1367,7 +1427,7 @@ JS;
 				$unlisted[] = $other_line;
 			}
 		}
-		ck( 'no OVERFLOW, CELL or H-SCROLL on any suite that is not a known CELL finding', $unlisted, array() );
+		ck( 'no OVERFLOW, CELL, OVERLAP or H-SCROLL on any suite that is not a known CELL finding', $unlisted, array() );
 		ck( 'and every known CELL finding still fires (one that no longer does is removed from the list)', array_keys( array_filter( $cell_hits, static function ( $n ) { return 0 === $n; } ) ), array() );
 		echo '     ' . count( $known_cells ) . ' known CELL finding' . ( 1 === count( $known_cells ) ? '' : 's' ) . ', ' . array_sum( $cell_hits ) . " lines\n";
 		ck( 'no GAP or EDGE fault that is not a known finding', $new, array() );

@@ -3198,6 +3198,57 @@ unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['talks_on'], 
 // is loaded.
 echo "\n=== The Students and Mentors views in the frame ===\n";
 $admin_page_url = WPCPM_Administrators_Dashboard::page_url();
+
+/* ---- the Mentor impact card: drawn here, once the dashboard that holds its view is loaded ---- */
+
+echo "=== The Mentor impact card ===\n";
+
+// What WPCPM_Mentor_Impact::totals() answers once the record is in charge: counts only, nobody named.
+$mi = array(
+	'source'    => 'record',
+	'built'     => 1798027200,
+	'mentoring' => array( 'mentored' => 1167, 'now' => 739, 'graduates' => 437 ),
+	'totals'    => array( 'active' => 119, 'active_not_listed' => 0, 'inactive' => 6, 'with_students' => 77, 'without_students' => 42, 'over_five' => 18, 'largest' => 131, 'median' => 4.0, 'with_a_graduate' => 48, 'no_active_mentor' => 26, 'naming_none' => 26, 'naming_inactive' => 0, 'naming_no_record' => 0, 'not_started' => 132, 'of_no_record' => 0, 'graduates_of_no_record' => 0 ),
+);
+$mi_card = static function ( array $impact ) {
+	return capture( static function () use ( $impact ) { WPCPM_Administrators_Cards::render_mentor_impact( $impact ); } );
+};
+$mic     = $mi_card( $mi );
+$to_view = WPCPM_Administrators_Dashboard::view_url( 'mentor-impact' );
+ck( 'the card is a section at its anchor, folded, the canonical disclosure inside, its badge the active mentors, its phrase how many have students now', array( has( $mic, '<section class="wpcpm-administrator__card" id="wpcpm-mentor-impact">' ), has( $mic, 'wpcpm-group__disclosure' ), has( $mic, '<details open' ), card_badge( $mic ), has( $mic, '119 active mentors, 77 with students now' ) ), array( true, true, false, 119, true ) );
+// Six tiles, plus the wrapping <ul class="wpcpm-programs__tiles">, which matches the needle too.
+ck( 'six tiles in the programs card\'s markup, five with a line', array( substr_count( $mic, 'wpcpm-programs__tile' ), substr_count( $mic, 'wpcpm-programs__l' ) ), array( 6 + 1, 5 ) );
+ck( 'each tile its name', array( has( $mic, '>Active mentors<' ), has( $mic, '>Without a student in the program<' ), has( $mic, '>More than five students<' ), has( $mic, '>With a graduate<' ), has( $mic, '>Students with a mentor<' ), has( $mic, '>Students per mentor<' ) ), array_fill( 0, 6, true ) );
+ck( 'each tile its number and line', array( has( $mic, '>119<' ), has( $mic, '77 with students now' ), has( $mic, '>42<' ), has( $mic, '>18<' ), has( $mic, 'The longest list: 131' ), has( $mic, '>48<' ), has( $mic, '437 graduates had a mentor' ), has( $mic, '>739<' ), has( $mic, '26 in the program with no active mentor' ), has( $mic, '>4<' ), has( $mic, 'The median, over mentors with students now' ) ), array_fill( 0, 11, true ) );
+// This suite's number_format_i18n() prints a number bare.
+ck( 'the muted line: mentored to date and not started yet', has( $mic, '1167 students mentored to date. 132 more have a mentor and have not started yet.' ), true );
+ck( 'the way to the view: its row action and its body\'s last line, in the same words, with no hidden words', array( '' !== $to_view, ends_with( $mic, card_foot( $to_view, 'Open the Mentor impact view' ) ), hidden_words( static function () use ( $mi ) { WPCPM_Administrators_Cards::render_mentor_impact( $mi ); } ) ), array( true, true, array( null, null ) ) );
+// Never a hyphen alone: WordPress's texturizer draws one as a dash once the card is on the page.
+ck( 'a median that is not whole keeps its decimal, and none is said in a word, never a hyphen alone', array( has( $mi_card( array( 'totals' => array( 'median' => 2.5 ) + $mi['totals'] ) + $mi ), '>2.5<' ), has( $mi_card( array( 'totals' => array( 'median' => null ) + $mi['totals'] ) + $mi ), '<span class="wpcpm-programs__n">None</span>' ), preg_match( '#>\s*-\s*<#', $mi_card( array( 'totals' => array( 'median' => null ) + $mi['totals'] ) + $mi ) ) ), array( true, true, 0 ) );
+ck( 'no answer, the copies, and an answer with no totals draw nothing', array( $mi_card( array() ), $mi_card( array( 'source' => 'copies' ) ), $mi_card( array( 'source' => 'record' ) ), $mi_card( array( 'source' => 'record', 'totals' => 'none', 'mentoring' => array() ) ) ), array( '', '', '', '' ) );
+$mi_down = $mi_card( array( 'source' => 'unavailable' ) );
+ck( 'not counted: the card with one line that names the error log, no tile, no badge', array( has( $mi_down, 'id="wpcpm-mentor-impact"' ), has( $mi_down, 'The mentor impact figures could not be counted just now. PHP&#039;s error log says where.' ), substr_count( $mi_down, 'wpcpm-programs__tile' ), card_badge( $mi_down ) ), array( true, true, 0, null ) );
+$mi_zero = $mi_card( array( 'mentoring' => array( 'mentored' => 0, 'now' => 0, 'graduates' => 0 ), 'totals' => array( 'median' => null ) + array_fill_keys( array_keys( $mi['totals'] ), 0 ) ) + $mi );
+ck( 'a record with nobody in it: zeros, no division', array( has( $mi_zero, '0 active mentors, 0 with students now' ), substr_count( $mi_zero, 'wpcpm-programs__tile' ) ), array( true, 6 + 1 ) );
+$mi_odd = $mi_card( array( 'mentoring' => array( 'now' => '7<b>' ), 'totals' => array( 'active' => '3', 'median' => 'x', 'largest' => array() ) ) + $mi );
+ck( 'totals of the wrong types: read as whole numbers, a part that is missing as zero, nothing printed as it came', array( has( $mi_odd, '3 active mentors, 0 with students now' ), has( $mi_odd, '<b>' ), has( $mi_odd, '<span class="wpcpm-programs__n">None</span>' ) ), array( true, false, true ) );
+ck( 'collect() asks the reader for its totals, and has none while the reader is not loaded', array( class_exists( 'WPCPM_Mentor_Impact' ), WPCPM_Administrators_Cards::collect()['mentor_impact'] ?? null ), array( false, array() ) );
+ck( 'the card comes right after Mentor engagement in the Reference group, and is drawn once', array( strpos( $order_src, 'render_mentor_engagement(' ) < strpos( $order_src, 'render_mentor_impact(' ), substr_count( $order_src, 'render_mentor_impact(' ) ), array( true, 1 ) );
+ck( 'a link to the card goes to the view that draws it', array( WPCPM_Administrators_Dashboard::VIEW_CARDS['reference'], WPCPM_Administrators_Dashboard::view_of( 'mentor-impact' ), WPCPM_Administrators_Dashboard::card_url( 'mentor-impact' ) ), array( array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ), 'reference', $admin_page_url . '?wpcpm_view=reference#wpcpm-mentor-impact' ) );
+// From here on the reader is a stand-in that answers what a check puts in $GLOBALS['mentor_impact'], and nothing while
+// a check puts nothing there, as the reader gives no figures while the site runs on Airtable's copies: the pages drawn
+// with the setting off stay byte for byte as they were, and the Reference view drawn further down holds the card.
+if ( ! class_exists( 'WPCPM_Mentor_Impact' ) ) {
+	class WPCPM_Mentor_Impact {
+		public static function totals() {
+			return $GLOBALS['mentor_impact'] ?? array();
+		}
+	}
+}
+$GLOBALS['mentor_impact'] = $mi;
+ck( 'collect() hands on what the reader answers, as it answered it', WPCPM_Administrators_Cards::collect()['mentor_impact'], $mi );
+unset( $GLOBALS['mentor_impact'] );
+
 /**
  * The page with the Students view's item taken out of its menu, as the page was drawn before the view existed.
  *
@@ -3304,6 +3355,43 @@ ck( 'Mentors: the item after Students, its icon the award, no badge, at the page
 	$mentors_nav['Mentors (in wp-admin)']['badge'] ?? null,
 	$mentors_nav['Students (in wp-admin)']['external'] ?? null,
 ), array( array( 'Overview', 'Watch', 'Students', 'Mentors', 'The program' ), $admin_page_url . '?wpcpm_view=mentors', '', true, true, '4', true ) );
+// The Mentor impact view (its own suite: bin/test-mentor-impact-view.php); here the page's part. The view's class is not
+// loaded yet, so the address draws the Overview and the menu has no row.
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-impact';
+$impact_absent = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'Mentor impact: with its class not loaded the address draws the Overview, and the menu has no row for it', array( has( $impact_absent, 'wpcpm-administrator--overview' ), has( $impact_absent, 'wpcpm_view=mentor-impact"' ) ), array( true, false ) );
+if ( ! class_exists( 'WPCPM_Mentor_Impact_View' ) ) {
+	class WPCPM_Mentor_Impact_View {
+		public static $calls = array();
+		public static function shown(): bool {
+			return ! empty( $GLOBALS['impact_shown'] );
+		}
+		public static function render( array $frame = array() ): void {
+			self::$calls[] = array( array_keys( $frame ), $frame['page_name'] ?? null, is_callable( $frame['messages'] ?? null ) );
+			echo '<p data-mentor-impact-view="1">' . $frame['page_name'] . '</p>';
+			call_user_func( $frame['messages'] );
+		}
+	}
+}
+$GLOBALS['impact_shown'] = false;
+$impact_off              = WPCPM_Administrators_Dashboard::render( array() );
+ck( 'Mentor impact: while the record is not in charge, the Overview is drawn, the view is not asked and the menu has no row', array( has( $impact_off, 'wpcpm-administrator--overview' ), has( $impact_off, 'wpcpm_view=mentor-impact"' ), WPCPM_Mentor_Impact_View::$calls ), array( true, false, array() ) );
+$GLOBALS['impact_shown'] = true;
+$impact_page             = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$impact_nav = menu_items( $impact_page );
+ck( 'Mentor impact: the view is drawn named mentor-impact, with the frame the Mentors view gets, its row current', array( has( $impact_page, 'wpcpm-administrator--mentor-impact' ), has( $impact_page, 'data-mentor-impact-view="1"' ), WPCPM_Mentor_Impact_View::$calls, $impact_nav['Mentor impact']['current'] ?? null, $impact_nav['Mentors']['current'] ?? null, has( $impact_page, 'wpcpm-administrator--overview' ) ), array( true, true, array( array( array( 'page_name', 'messages' ), '', true ) ), true, false, false ) );
+ck( 'Mentor impact: the row after Mentors, its icon the route, no badge, at the page\'s address with the view', array( array_slice( array_keys( $impact_nav ), 0, 6 ), $impact_nav['Mentor impact']['url'] ?? null, $impact_nav['Mentor impact']['badge'] ?? null, has( $impact_page, WPCPM_Icons::svg( 'route', 20 ) ) ), array( array( 'Overview', 'Watch', 'Students', 'Mentors', 'Mentor impact', 'The program' ), $admin_page_url . '?wpcpm_view=mentor-impact', '', true ) );
+ck( 'the dashboard\'s name for the view, the view\'s own', WPCPM_Administrators_Dashboard::VIEW_MENTOR_IMPACT, 'mentor-impact' );
+ck( 'Mentor impact: on another view the row is there and not current, and the page is that view\'s', array( menu_items( WPCPM_Administrators_Dashboard::render( array() ) )['Mentor impact']['current'] ?? null, has( WPCPM_Administrators_Dashboard::render( array() ), 'wpcpm-administrator--overview' ) ), array( false, true ) );
+$GLOBALS['uid'] = 21;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'mentor-impact';
+WPCPM_Mentor_Impact_View::$calls = array();
+$impact_member = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+ck( 'Mentor impact: an account that is no Administrator gets nothing of the view, and the view is not asked', array( has( $impact_member, 'data-mentor-impact-view' ), has( $impact_member, 'wpcpm-frame' ), WPCPM_Mentor_Impact_View::$calls ), array( false, false, array() ) );
+list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $students_kept;
+unset( $GLOBALS['impact_shown'] );
 $GLOBALS['uid'] = 0;
 $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = 'students';
 $students_out = WPCPM_Administrators_Dashboard::render( array() );
@@ -3350,6 +3438,38 @@ list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $tt_kept;
 unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ], $GLOBALS['tt_shown'] );
 WPCPM_Administrators_Dashboard::register_assets();
 ck( 'AI Mentor transcripts: the page registers the view\'s stylesheet', ( $GLOBALS['tt_registered'] ?? 0 ) > 0, true );
+// Every row of the menu draws an icon. The Students row drew none: it asked the menu's line icons for `people`, a name
+// only the Mentor Report Card's filled glyphs had, and the frame prints whatever the set answers, nothing included.
+// Read off the drawn page, with every row this suite can show (Talks, Mentors and AI Mentor transcripts stood in above).
+echo "\n=== Every row of the menu draws its icon ===\n";
+/**
+ * The menu's rows in order, each the row's label and the name of the line icon it draws: '' for a row that draws none.
+ *
+ * @param string $html The page.
+ * @return array<int, array{0: string, 1: string}>
+ */
+function menu_icons( $html ) {
+	$nav = (string) strstr( (string) strstr( (string) $html, '<nav class="wpcpm-frame__menu"' ), '</nav>', true );
+	preg_match_all( '#<li><a class="wpcpm-frame__item[^"]*"[^>]*>(?:<svg class="wpcpm-icon wpcpm-icon--([a-z-]+)" width="20" height="20"[^>]*>.+?</svg>)?<span class="wpcpm-frame__label">([^<]*)#s', $nav, $found, PREG_SET_ORDER );
+	return array_map( static function ( $row ) { return array( html_entity_decode( $row[2], ENT_QUOTES ), (string) $row[1] ); }, $found );
+}
+$icons_kept          = array( $GLOBALS['uid'], $GLOBALS['manage'] );
+$GLOBALS['uid']      = 3;
+$GLOBALS['manage']   = array( 3 );
+$GLOBALS['talks_on'] = true;
+$GLOBALS['tt_shown'] = true;
+$icons_rows          = menu_icons( WPCPM_Administrators_Dashboard::render( array() ) );
+unset( $GLOBALS['talks_on'], $GLOBALS['tt_shown'] );
+list( $GLOBALS['uid'], $GLOBALS['manage'] ) = $icons_kept;
+ck( 'the menu\'s rows as drawn with Talks, Mentors and AI Mentor transcripts shown: the views, the screens in wp-admin, the help', array_column( $icons_rows, 0 ), array( 'Overview', 'Watch', 'Talks', 'Students', 'Mentors', 'AI Mentor transcripts', 'The program', 'Students', 'Mentors', 'Institutions', 'Sponsors and offers', 'Tracks', 'Tools', 'Settings', 'WordPress Credits handbook', '#wpcredits on Slack' ) );
+ck( 'no row of the menu is drawn without an icon', array_values( array_filter( $icons_rows, static function ( $row ) { return '' === $row[1]; } ) ), array() );
+ck( 'the Students view\'s row draws the people icon and the Mentors view\'s the award, neither the icon of its screen in wp-admin (users, profile)', array( $icons_rows[3] ?? null, $icons_rows[4] ?? null, $icons_rows[7] ?? null, $icons_rows[8] ?? null ), array( array( 'Students', 'people' ), array( 'Mentors', 'award' ), array( 'Students', 'users' ), array( 'Mentors', 'profile' ) ) );
+ck( 'the people icon is a line drawing of the menu\'s set, as its neighbours are: stroked in the text\'s color, not filled, hidden from a screen reader', array(
+	1 === preg_match( '#^<svg class="wpcpm-icon wpcpm-icon--people" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1\.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">(?:<(?:circle|path) [^>]+/>)+</svg>$#', WPCPM_Icons::svg( 'people', 20 ) ),
+	WPCPM_Icons::svg( 'people', 20 ) === WPCPM_Icons::svg( 'users', 20 ),
+	// The Mentor Report Card's filled glyph of the same name stays its own drawing.
+	1 === preg_match( '#^<svg class="wpcpm-icon wpcpm-icon--people" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" #', WPCPM_Icons::ui( 'people', 20 ) ),
+), array( true, false, true ) );
 // The Reference view, at the page's own address with ?wpcpm_view=reference, and the Overview with every
 // queue holding something but the Events card's, which is no queue while Sponsor tiers is off: the one
 // sponsor offer waiting for review the fixture read above is put back for it, and a student waiting to graduate
@@ -3495,13 +3615,32 @@ ck( 'every card is drawn in the approved order: on the Overview the head, the fi
 // the queues' cards and the cards to watch, the Reference view the cards of the program's numbers, so
 // the two together draw every card; the strip is no card and is not drawn, the Events card is not
 // drawn while Sponsor tiers is off, Students gone quiet only while its switch is on, and Students waiting for a decision
-// only once the site keeps the record (drawn in its own block at the end of this suite).
-$page_cards = array_values( array_diff( WPCPM_Return::ANCHORS, array( 'attention', 'sponsor-events', 'quiet-students', 'enrollments' ) ) );
+// only once the site keeps the record (drawn in its own block at the end of this suite), as Mentor impact is (drawn
+// right after this check).
+$page_cards = array_values( array_diff( WPCPM_Return::ANCHORS, array( 'attention', 'sponsor-events', 'quiet-students', 'enrollments', 'mentor-impact' ) ) );
 $shaped     = array();
 foreach ( $page_cards as $anchor ) {
 	$shaped[ $anchor ] = substr_count( $out_full . $out_ref, '<section class="wpcpm-administrator__card" id="wpcpm-' . $anchor . '"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure"' );
 }
 ck( 'every card is drawn once across the Overview, with every queue holding something, and the Reference view, in this page\'s shape, its anchor on its section, and none in the Sponsor Dashboard\'s', array( $shaped, substr_count( $out_full . $out_ref, '<details id=' ), substr_count( $out_full . $out_ref, 'wpcpm-sponsor__card' ) ), array( array_fill_keys( $page_cards, 1 ), 0, 0 ) );
+// The same two views once the record is in charge, as far as the Mentor impact card goes: its reader answers totals.
+$kept_tools                 = array( $GLOBALS['tools'], $GLOBALS['resources'] );
+$GLOBALS['mentor_impact']   = $mi;
+$_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] = WPCPM_Administrators_Dashboard::VIEW_REFERENCE;
+$out_ref_impact             = WPCPM_Administrators_Dashboard::render( array() );
+unset( $_GET[ WPCPM_Administrators_Dashboard::VIEW_ARG ] );
+$out_impact                 = WPCPM_Administrators_Dashboard::render( array() );
+unset( $GLOBALS['mentor_impact'] );
+list( $GLOBALS['tools'], $GLOBALS['resources'] ) = $kept_tools;
+ck( 'with totals to draw, the Reference view draws the Mentor impact card once, in this page\'s shape, right after Mentor engagement and before the tools, and the Overview never draws it', array(
+	substr_count( $out_ref_impact, '<section class="wpcpm-administrator__card" id="wpcpm-mentor-impact"><details class="wpcpm-administrator__disclosure wpcpm-group wpcpm-group__disclosure"' ),
+	in_order( $out_ref_impact, array( 'id="wpcpm-sponsors"', 'id="wpcpm-programs"', 'id="wpcpm-mentor-engagement"', 'id="wpcpm-mentor-impact"', 'id="wpcpm-tools"' ) ),
+	page_groups( $out_ref_impact ),
+	has( $out_impact, 'wpcpm-mentor-impact' ),
+	str_replace( $mi_card( $mi ), '', $out_ref_impact ) === $out_ref,
+), array( 1, true, array( 'reference' => array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ) ), false, true ) );
+$impact_rows = page_rows( $out_ref_impact );
+ck( 'its row says one number: the active mentors beside its title are the first number of its phrase', isset( $impact_rows['mentor-impact'] ) ? $impact_rows['mentor-impact'] : null, array( 'badge' => 119, 'phrase' => '119 active mentors, 77 with students now' ) );
 // A dedicated check, not just a spot in the list above: this one also pins the table, so a
 // terms-ending card that rendered as an empty line (no rows read) would still be caught.
 ck(
@@ -8989,12 +9128,14 @@ ck( 'off: the graduation card has no action column and today\'s intro, and its f
 ), array( false, true, false, true, true ) );
 // The pictures taken on the code before this change, as hashes: the Overview page, the counts, the graduation card with rows and with none.
 // Repinned 18 Dec 2026 for the same stand-in fix (the Overview's report links, as above).
-ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them', array(
-	md5( on_any_day( $dq_off_page, clock_days() ) ),
+// The menu's Students row drew no icon when they were taken: the page is hashed without that one icon, which it holds once.
+ck( 'off: the Overview, the counts and the graduation card are byte for byte what they were, as any day draws them, but for the icon the menu\'s Students row has gained since', array(
+	md5( on_any_day( str_replace( WPCPM_Icons::svg( 'people', 20 ), '', $dq_off_page ), clock_days() ) ),
 	md5( json_encode( $dq_off_counts ) ),
 	md5( $dq_off_grad ),
 	md5( $dq_off_none ),
-), array( '31a604805de3aada6cc01d2e107d9d69', '7f4dc0965eb125e8b182de7af7c59169', 'dddba9688d0f204a3373d82bf9484d66', '554513645aa8c2c9ee051d5f77a36a75' ) );
+	substr_count( $dq_off_page, WPCPM_Icons::svg( 'people', 20 ) ),
+), array( '31a604805de3aada6cc01d2e107d9d69', '7f4dc0965eb125e8b182de7af7c59169', 'dddba9688d0f204a3373d82bf9484d66', '554513645aa8c2c9ee051d5f77a36a75', 1 ) );
 
 // ---- Site mode, three registrations waiting.
 $GLOBALS['people_on_site'] = true;

@@ -570,7 +570,7 @@ $cv_doc = static function ( $html ) {
 };
 $cv_x = $cv_doc( $cv_t );
 ck( 'on, the month table is the table part, named by its heading as today\'s box was, with no box that scrolls (the part stacks on a phone): the month as each row\'s header, the counts as numbers, the outlook as a short cell; every value under its column\'s name for the phone', array(
-	ct_has( $cv_t, '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
+	ct_has( $cv_t, '<h3 class="wpcpm-ui-h" id="wpcpm-timeline-table-title">Month by month</h3><table class="wpcpm-ui-table wpcpm-ui-table--wide wpcpm-ui-table--pairs-6 wpcpm-ui-table--joins" role="table" aria-labelledby="wpcpm-timeline-table-title"><thead role="rowgroup">' ),
 	strpos( $cv_t, 'class="wpcpm-timeline-table"' ),
 	array_map( static function ( $th ) { return $th->getAttribute( 'class' ) . ' ' . $th->textContent; }, iterator_to_array( $cv_x->query( '//table/thead//th' ) ) ),
 	$cv_x->query( '//table/tbody/tr' )->length,

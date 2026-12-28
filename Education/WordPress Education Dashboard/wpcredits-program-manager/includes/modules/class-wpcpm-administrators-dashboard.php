@@ -70,6 +70,11 @@ final class WPCPM_Administrators_Dashboard {
 	 * The Mentors view (People release 2), at `?wpcpm_view=mentors`, drawn by `WPCPM_Mentors_View` once that class is loaded.
 	 */
 	const VIEW_MENTORS = 'mentors';
+	/**
+	 * The Mentor impact view, at `?wpcpm_view=mentor-impact`, drawn by `WPCPM_Mentor_Impact_View`: only while the site
+	 * keeps the record, since its figures are counted from it (`mentor_impact_shown()`).
+	 */
+	const VIEW_MENTOR_IMPACT = 'mentor-impact';
 	/** The argument that opens an enrollment's card inside the Students view. */
 	const ARG_ENROLLMENT = 'wpcpm_enrollment';
 	/** The argument that opens a mentor's card inside the Mentors view. */
@@ -80,7 +85,7 @@ final class WPCPM_Administrators_Dashboard {
 	 */
 	const VIEW_CARDS = array(
 		'watch'     => array( 'people-move', 'cohort-timeline', 'offers-low', 'duplicates', 'interests', 'tiers-ending', 'health', 'quiet-students' ),
-		'reference' => array( 'sponsors', 'programs', 'mentor-engagement' ),
+		'reference' => array( 'sponsors', 'programs', 'mentor-engagement', 'mentor-impact' ),
 		'talks'     => array( 'add-lead' ),
 	);
 	/** What the menu marks as current on the Administrator guide (1.123.70), which is a page of its own, not a view. */
@@ -393,6 +398,8 @@ final class WPCPM_Administrators_Dashboard {
 				WPCPM_Students_View::render( self::people_frame() );
 			} elseif ( self::VIEW_MENTORS === $view && class_exists( 'WPCPM_Mentors_View' ) ) {
 				call_user_func( array( 'WPCPM_Mentors_View', 'render' ), self::people_frame() );
+			} elseif ( self::VIEW_MENTOR_IMPACT === $view && self::mentor_impact_shown() ) {
+				WPCPM_Mentor_Impact_View::render( self::people_frame() );
 			} else {
 				self::render_overview( $data, $wait );
 			}
@@ -408,11 +415,22 @@ final class WPCPM_Administrators_Dashboard {
 	}
 
 	/**
+	 * Whether the page has the Mentor impact view: its class is loaded and the site keeps the record its figures are
+	 * counted from. Until then the view's address draws the Overview and the menu has no row for it.
+	 *
+	 * @return bool
+	 */
+	private static function mentor_impact_shown() {
+		return class_exists( 'WPCPM_Mentor_Impact_View' ) && WPCPM_Mentor_Impact_View::shown();
+	}
+
+	/**
 	 * Which of the page's views this request asks for: the Overview, the cohort timeline (1.123.68) or the
 	 * Reference view (1.123.69), each at the page's own address with `?wpcpm_view=`.
 	 *
-	 * @return string `overview`, `cohort-timeline`, `ai-mentor`, `reference`, `students` or `mentors`; the Students view is
-	 *                always answered, the Mentors view only while its class is loaded.
+	 * @return string `overview`, `cohort-timeline`, `ai-mentor`, `reference`, `students`, `mentors` or `mentor-impact`; the
+	 *                Students view is always answered, the Mentors view only while its class is loaded, and the Mentor
+	 *                impact view only while the site keeps the record.
 	 */
 	private static function view() {
 		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) && WPCPM_Cohort_Timeline_View::is_requested() ) {
@@ -431,6 +449,10 @@ final class WPCPM_Administrators_Dashboard {
 		}
 
 		if ( self::VIEW_STUDENTS === $asked || ( self::VIEW_MENTORS === $asked && class_exists( 'WPCPM_Mentors_View' ) ) ) {
+			return $asked;
+		}
+
+		if ( self::VIEW_MENTOR_IMPACT === $asked && self::mentor_impact_shown() ) {
 			return $asked;
 		}
 
@@ -826,6 +848,11 @@ final class WPCPM_Administrators_Dashboard {
 
 		if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentors', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTORS ), 'award', array( 'current' => self::VIEW_MENTORS === $view ) );
+		}
+
+		// Mentor impact, after Mentors: no badge, and only while the site keeps the record.
+		if ( self::mentor_impact_shown() ) {
+			$items[] = WPCPM_Dashboard_Frame::item( __( 'Mentor impact', 'wpcredits-program-manager' ), self::view_url( self::VIEW_MENTOR_IMPACT ), 'route', array( 'current' => self::VIEW_MENTOR_IMPACT === $view ) );
 		}
 
 		if ( class_exists( 'WPCPM_Cohort_Timeline_View' ) ) {
@@ -1384,6 +1411,7 @@ final class WPCPM_Administrators_Dashboard {
 						WPCPM_Administrators_Cards::render_sponsors_strip( isset( $data['sponsors'] ) ? (array) $data['sponsors'] : array() );
 						WPCPM_Administrators_Cards::render_programs( $data['programs'] );
 						WPCPM_Administrators_Cards::render_mentor_engagement( isset( $data['mentor_engagement'] ) ? (array) $data['mentor_engagement'] : array() );
+						WPCPM_Administrators_Cards::render_mentor_impact( isset( $data['mentor_impact'] ) ? (array) $data['mentor_impact'] : array() );
 					},
 				)
 			)

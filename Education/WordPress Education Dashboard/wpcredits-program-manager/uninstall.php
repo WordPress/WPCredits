@@ -160,6 +160,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-grad-sn
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-directory.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-graduates.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-program-stats.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
@@ -205,6 +206,7 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-enrollm
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-students-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-card.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentors-view.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-mentor-impact-view.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-switch.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-changes.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/modules/class-wpcpm-people-privacy.php';
@@ -488,6 +490,9 @@ delete_transient( WPCPM_Airtable::FAILED_TRANSIENT );
 // The stats page's figures, kept an hour.
 delete_transient( WPCPM_Program_Stats::TRANSIENT );
 delete_transient( 'wpcpm_program_stats' ); // The name before the answer's shape changed.
+
+// The mentor impact figures, kept an hour.
+delete_transient( WPCPM_Mentor_Impact::TRANSIENT );
 
 // The names of the tables a Mentors row links to (the countries and the languages), kept a day by
 // the table so that a row is not written with a read of each (1.122.33).

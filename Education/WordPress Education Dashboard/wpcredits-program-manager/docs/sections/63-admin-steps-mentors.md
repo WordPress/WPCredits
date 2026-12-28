@@ -71,6 +71,17 @@ The mentor keeps the account and can no longer open the Mentor Report Card. To b
 
 If a mentor does not answer, give their students another mentor.
 
+### Read Mentor impact: what the mentoring adds up to
+
+1. On the Administrator Dashboard, choose **Mentor impact**.
+2. Read the totals at the top, for example **With students now**, **The longest list** and **Students with no active mentor**.
+3. In the table, read a mentor's row: **In the program** counts their students now, then **To date**, **Graduated**, **Left** and **Schools**. **Calls**, **Group sessions** and **Notes** come from the **Engagement** tab.
+4. To see fewer rows, choose a filter such as **Without a student** or **More than five students**, or type a name under **Find a mentor** and choose **Find**.
+
+A student counts once, from their start day. **To date** also counts students who have not started yet.
+
+The public Mentor impact page shows totals only. Nobody is named there.
+
 ### Read the cohort timeline: do we need more mentors?
 
 1. On the Administrator Dashboard, choose **Cohort timeline**.

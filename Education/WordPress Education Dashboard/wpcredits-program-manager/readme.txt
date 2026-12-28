@@ -4,7 +4,7 @@ Tags: members, roles, education, wordpress-credits
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.123.126
+Stable tag: 1.123.127
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -211,6 +211,20 @@ Yes. A password named for Claude access reaches the site only at the REST addres
 4. The Program access control in the editor.
 
 == Changelog ==
+
+= 1.123.127 =
+
+Mentor impact: what the mentoring adds up to, for Administrators and for a public page, and three small corrections in the Administrator Dashboard.
+
+* Administrator Dashboard: a new view, Mentor impact. It shows the mentors' totals and a row per mentor: students in the program, students to date, graduates, students who left, schools, calls, group sessions and notes. You can filter the rows and find a mentor by name.
+* Administrator Dashboard, The program: a Mentor impact card with the main totals and a link to the view.
+* A public Mentor impact page can now show the mentors' totals from the site's own records: active mentors, their countries and languages, how the mentor community has grown, students mentored, graduates, and the contribution areas at least five mentors name. Nobody is named on it. The page comes with the WPCredits theme 1.32.36.
+* Mentor impact counts each student once, from their start day, as WordPress Credits in numbers does.
+* WordPress Credits in numbers and Mentor impact: when the database cannot answer while the figures are counted, the page draws no figures until it can. It could show zeros for an hour.
+* Administrators' guide: how to read Mentor impact.
+* Administrator Dashboard: the menu's Students row has its icon.
+* Administrator Dashboard, Mentors and Students: on a narrow screen a long name no longer runs under its state tag.
+* Administrator Dashboard, Students: a long mentor name no longer makes the table wider than the page.
 
 = 1.123.126 =
 

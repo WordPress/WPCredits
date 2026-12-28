@@ -1295,7 +1295,9 @@ final class WPCPM_UI {
 	 *                         action and a joining cell aside (`wpcpm-ui-table--pairs-N`, at most 9), for the sheet's
 	 *                         balanced lines (Task 18f). A column may say `joins` => true: when the table is stacked
 	 *                         its cell joins the row's header line, at its end, without its label (a status tag that
-	 *                         speaks for itself; the cohort month table's Outlook).
+	 *                         speaks for itself; the cohort month table's Outlook). Such a table says so
+	 *                         (`wpcpm-ui-table--joins`), and the sheet gives the row's name the room beside that cell,
+	 *                         so a long name wraps before it and never runs under it.
 	 * @return string Escaped markup, up to the opening of the body; table_close() ends it.
 	 */
 	public static function table_open( array $columns, array $args = array() ): string {
@@ -1303,11 +1305,16 @@ final class WPCPM_UI {
 		// its action (a line of its own) and a cell that joins the header line aside (Task 18f, fix rounds 2 and 3); a key
 		// and value table stacks label over value and says nothing.
 		$pairs = 0;
+		$joins = false;
 		foreach ( $columns as $column ) {
 			$pairs += empty( $column['header'] ) && 'action' !== ( $column['kind'] ?? '' ) && empty( $column['joins'] ) ? 1 : 0;
+			$joins  = $joins || ! empty( $column['joins'] );
 		}
 		$pairs = empty( $args['keyvalue'] ) && $pairs > 0 ? ' wpcpm-ui-table--pairs-' . min( 9, $pairs ) : '';
-		$out   = '<table class="wpcpm-ui-table' . ( ! empty( $args['keyvalue'] ) ? ' wpcpm-ui-table--keyvalue' : '' ) . ( ! empty( $args['end'] ) ? ' wpcpm-ui-table--end' : '' ) . ( ! empty( $args['wide'] ) ? ' wpcpm-ui-table--wide' : '' ) . ( 936 === ( $args['wide'] ?? false ) ? ' wpcpm-ui-table--wide-936' : '' ) . ( ! empty( $args['fixed'] ) ? ' wpcpm-ui-table--fixed' : '' ) . $pairs . '" role="table"';
+		// A table one of whose columns joins the header's line says so too, so the sheet can keep a stacked row's name clear
+		// of that cell (a hundred-letter name ran under the state tag at 375px); a key and value table has no such line.
+		$joins = empty( $args['keyvalue'] ) && $joins ? ' wpcpm-ui-table--joins' : '';
+		$out   = '<table class="wpcpm-ui-table' . ( ! empty( $args['keyvalue'] ) ? ' wpcpm-ui-table--keyvalue' : '' ) . ( ! empty( $args['end'] ) ? ' wpcpm-ui-table--end' : '' ) . ( ! empty( $args['wide'] ) ? ' wpcpm-ui-table--wide' : '' ) . ( 936 === ( $args['wide'] ?? false ) ? ' wpcpm-ui-table--wide-936' : '' ) . ( ! empty( $args['fixed'] ) ? ' wpcpm-ui-table--fixed' : '' ) . $pairs . $joins . '" role="table"';
 		if ( isset( $args['labelledby'] ) && '' !== (string) $args['labelledby'] ) {
 			$out .= ' aria-labelledby="' . esc_attr( (string) $args['labelledby'] ) . '"';
 		}

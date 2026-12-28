@@ -8,7 +8,7 @@
 // administrator/<view>, sponsor, sponsor/<view>); --surface names one for a file that holds none.
 //
 // Prints `ok   <case> <width>` or `FAULT <case> <width> <what>` per case and width, then `<N> faults`; exits 1
-// on any fault. The faults: OVERFLOW, CELL and H-SCROLL (measure.js), and from the census (measure.js,
+// on any fault. The faults: OVERFLOW, CELL, OVERLAP and H-SCROLL (measure.js), and from the census (measure.js,
 // wpcpmCensus) GAP and EDGE (spacingFaults, below).
 //
 // --census <file> also writes the census: for every case and window, every gap between two neighbouring blocks

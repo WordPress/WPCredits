@@ -622,11 +622,12 @@ $t17_rh = static function ( $rules ) {
 	return $out;
 };
 $t17_phone = array_merge( $t17_rh( $media( '(max-width: 600px)' ) ), $t17_rh( $media( '(max-width: 782px)' ) ) );
-ck( 'design 2.7: the row header takes a body cell\'s look (ink, 400 14px/20px, wrapping, top-aligned, 12px, the soft hairline), 13px in wp-admin; the two rules that drop the last row\'s hairline reach it as they reach a cell', array_values( array_filter( array_diff( $t17_rh( $parts ), $t17_phone ), static function ( $rule ) { return 0 !== strpos( $rule, '.wpcpm-ui-table--wide' ) && '.wpcpm-ui-table .wpcpm-ui-cell--rowhead { grid-column: 1 / -1 }' !== $rule; } ) ), array(
+ck( 'design 2.7: the row header takes a body cell\'s look (ink, 400 14px/20px, wrapping, top-aligned, 12px, the soft hairline), 13px in wp-admin; the two rules that drop the last row\'s hairline reach it as they reach a cell; in a table with a joining cell a stacked row\'s name stays off the last track (25 Dec 2026)', array_values( array_filter( array_diff( $t17_rh( $parts ), $t17_phone ), static function ( $rule ) { return 0 !== strpos( $rule, '.wpcpm-ui-table--wide' ) && '.wpcpm-ui-table .wpcpm-ui-cell--rowhead { grid-column: 1 / -1 }' !== $rule; } ) ), array(
 	'.wpcpm-ui-fold__body > .wpcpm-ui-table:last-child tr:last-child .wpcpm-ui-cell--rowhead { border-bottom: 0 }',
 	'.wpcpm-ui-fold__body .wpcpm-ui-table--end tr:last-child .wpcpm-ui-cell--rowhead { border-bottom: 0 }',
 	'.wpcpm-ui-table .wpcpm-ui-cell--rowhead { border-bottom: 1px solid var( --wpcpm-f-line-soft ); color: var( --wpcpm-f-ink ); font: 400 14px/20px var( --wpcpm-f-sans ); padding: 12px; text-align: left; vertical-align: top; white-space: normal }',
 	'.wpcpm-wrap .wpcpm-ui-table .wpcpm-ui-cell--rowhead { color: var( --wpcpm-f-ink ); font-family: inherit; font-size: 13px }',
+	'.wpcpm-ui-table--joins th.wpcpm-ui-cell--rowhead { grid-column: 1 / -2 }',
 ) );
 ck( 'design 2.7: on a phone the row header is the row\'s first line, a block, 600 14px/20px, no hairline, 2px 0 as the stacked cells (600px; 782px under .wpcpm-wrap)', $t17_phone, array(
 	'.wpcpm-ui-table .wpcpm-ui-cell--rowhead { border-bottom: 0; display: block; font: 600 14px/20px var( --wpcpm-f-sans ); grid-column: 1 / -1; grid-row: 1; padding: 2px 0 }',
@@ -667,8 +668,10 @@ $t17_map = static function ( $rules, $wide ) {
 };
 $t17_phone_t = $t17_map( $media( '(max-width: 600px)' ), false );
 $t17_wide_t  = $t17_map( $t17_cq, true );
+// 25 Dec 2026: the one query from 480px with no upper bound is the table with a joining cell's, counted apart (its
+// rules are checked with the cascade's, further down).
 ck( 'design 2.7: one container query, on the frame\'s main area by its name, below 880px (spelled as every other container query in the plugin), holding only rules of the wide table; and one below 936px for a wide table that needs that much (Task 18d)', array(
-	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ),
+	substr_count( $raw, '@container' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 935.98px )' ) - substr_count( $raw, '@container wpcpm-main ( max-width: 799.98px )' ) - preg_match_all( '/@container wpcpm-main \( min-width: \d+px \) and/', $raw ) - substr_count( $raw, '@container wpcpm-main ( min-width: 800px )' ) - substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ),
 	1 === preg_match( '/\.wpcpm-frame__main\s*\{[^}]*container:\s*wpcpm-main\s*\/\s*inline-size/', (string) file_get_contents( __DIR__ . '/../assets/css/dashboard-frame.css' ) ),
 	array_values( array_filter( array_map( static function ( $r ) { return $r[0]; }, $t17_cq ), static function ( $sel ) { return 0 !== strpos( $sel, '.wpcpm-ui-table--wide' ); } ) ),
 ), array( 1, true, array() ) );
@@ -1733,6 +1736,81 @@ ck( 'Task 18f fix round 4: a joining cell draws no label, in the phone block and
 	isset( $t17_wide_t['.TABLE td.wpcpm-ui-cell--joins::before'] ) && in_array( 'content: none', $t17_wide_t['.TABLE td.wpcpm-ui-cell--joins::before'], true ),
 	isset( $t18d_map['.TABLE td.wpcpm-ui-cell--joins::before'] ) && in_array( 'content: none', $t18d_map['.TABLE td.wpcpm-ui-cell--joins::before'], true ),
 ), array( true, true, true, true ) );
+// 25 Dec 2026: a stacked row keeps its name clear of the cell that joins its line (a hundred-letter name ran under
+// the state tag at 375px, the two laid in the same tracks). A table with such a cell says so (`wpcpm-ui-table--joins`,
+// table_open()), and the cascade is worked as above for its row, its name, a pair, its action and the joining cell.
+// In the single column (a phone; a narrow main area) the row has two tracks, the name's and one as wide as the joining
+// cell, 16px apart, every other cell across both. In lines the tracks are the table's count's, the name across all
+// but the last, which is the joining cell's, the pairs in their tracks; a table of one pair has one track there, so
+// it keeps the single column's two. A table with no joining cell reads as it did.
+$joins_of = static function ( array $table_cls, $window, $main ) use ( $t18f_winner ) {
+	$chain = static function ( $el, array $cls ) use ( $table_cls ) {
+		$out = array(
+			array( 'el' => 'div', 'cls' => array( 'wpcpm-ui-on' ) ),
+			array( 'el' => 'div', 'cls' => array( 'wpcpm-ui-fold__body' ) ),
+			array( 'el' => 'table', 'cls' => $table_cls ),
+			array( 'el' => 'tbody', 'cls' => array() ),
+			array( 'el' => 'tr', 'cls' => array() ),
+		);
+		if ( 'tr' !== $el ) {
+			$out[] = array( 'el' => $el, 'cls' => $cls );
+		}
+		return $out;
+	};
+	return array(
+		'tracks' => $t18f_winner( $chain( 'tr', array() ), 'grid-template-columns', $window, $main ),
+		'name'   => $t18f_winner( $chain( 'th', array( 'wpcpm-ui-cell--text', 'wpcpm-ui-cell--rowhead' ) ), 'grid-column', $window, $main ),
+		'pair'   => $t18f_winner( $chain( 'td', array( 'wpcpm-ui-cell--text' ) ), 'grid-column', $window, $main ),
+		'action' => $t18f_winner( $chain( 'td', array( 'wpcpm-ui-cell--action' ) ), 'grid-column', $window, $main ),
+		'joins'  => $t18f_winner( $chain( 'td', array( 'wpcpm-ui-cell--short', 'wpcpm-ui-cell--joins' ) ), 'grid-column', $window, $main ),
+	);
+};
+$joins_three  = array( 'wpcpm-ui-table', 'wpcpm-ui-table--pairs-3', 'wpcpm-ui-table--joins' );
+$joins_six    = array( 'wpcpm-ui-table', 'wpcpm-ui-table--wide', 'wpcpm-ui-table--pairs-6', 'wpcpm-ui-table--joins' );
+$joins_one    = array( 'wpcpm-ui-table', 'wpcpm-ui-table--pairs-1', 'wpcpm-ui-table--joins' );
+$joins_none   = array( 'wpcpm-ui-table', 'wpcpm-ui-table--pairs-3' );
+$joins_single = array( 'tracks' => 'minmax( 0, 1fr ) auto', 'name' => '1 / -2', 'pair' => '1 / -1', 'action' => '1 / -1', 'joins' => '-2 / -1' );
+ck( 'a stacked row of a table with a joining cell, in the single column: two tracks, the name in the first, the joining cell in the second, every other cell across both (a phone, a narrow main area; three pairs, a wide table\'s six, one pair)', array(
+	$joins_of( $joins_three, 390, 358 ),
+	$joins_of( $joins_three, 1280, 470 ),
+	$joins_of( $joins_six, 390, 358 ),
+	$joins_of( $joins_six, 1280, 470 ),
+	$joins_of( $joins_one, 390, 358 ),
+	$joins_of( $joins_one, 1280, 470 ),
+), array_fill( 0, 6, $joins_single ) );
+$joins_lines = static function ( array $with, $main ) use ( $joins_of ) {
+	$got            = $joins_of( $with, 1280, $main );
+	$plain          = $joins_of( array_values( array_diff( $with, array( 'wpcpm-ui-table--joins' ) ) ), 1280, $main );
+	$got['tracks']  = array( $got['tracks'] === $plain['tracks'], 1 === preg_match( '/^repeat\( [2-9], minmax\( 0, 1fr \) \)$/', (string) $got['tracks'] ) );
+	return $got;
+};
+ck( 'in lines: the tracks its count gives, as a table with no joining cell has them, the name across all but the last, the pairs in their tracks, the action across the row, the joining cell in the last (three pairs at 480, 682 and 799; a wide table\'s six at 846)', array(
+	$joins_lines( $joins_three, 480 ),
+	$joins_lines( $joins_three, 682 ),
+	$joins_lines( $joins_three, 799 ),
+	$joins_lines( $joins_six, 846 ),
+), array_fill( 0, 4, array( 'tracks' => array( true, true ), 'name' => '1 / -2', 'pair' => 'auto', 'action' => '1 / -1', 'joins' => '-2 / -1' ) ) );
+ck( 'in lines a table of one pair has one track, so it keeps the two of the single column, its pair across both', array( $joins_of( $joins_one, 1280, 480 ), $joins_of( $joins_one, 1280, 682 ), $joins_of( $joins_one, 1280, 799 ) ), array_fill( 0, 3, $joins_single ) );
+ck( 'a table with no joining cell reads as it did: one track and the name across it in the single column, its count\'s tracks and the name across the row in lines, no cell placed by hand but the action', array(
+	$joins_of( $joins_none, 390, 358 ),
+	$joins_of( $joins_none, 1280, 470 ),
+	$joins_of( $joins_none, 1280, 682 ),
+), array(
+	array( 'tracks' => 'minmax( 0, 1fr )', 'name' => '1 / -1', 'pair' => null, 'action' => null, 'joins' => '-2 / -1' ),
+	array( 'tracks' => 'minmax( 0, 1fr )', 'name' => '1 / -1', 'pair' => null, 'action' => null, 'joins' => '-2 / -1' ),
+	array( 'tracks' => 'repeat( 3, minmax( 0, 1fr ) )', 'name' => '1 / -1', 'pair' => null, 'action' => '1 / -1', 'joins' => '-2 / -1' ),
+) );
+// The name and the joining cell are 16px apart in the single column (in lines the row's own 16px between tracks), and
+// the rules name the modifier alone: no :has(), no !important, and none of them inside the four stacked blocks, which
+// stay the phone's, selector for selector.
+$joins_rules = array_values( array_filter( $t18f_ctx_rules, static function ( $r ) { return false !== strpos( $r['sel'], 'wpcpm-ui-table--joins' ); } ) );
+ck( 'the rules for a table with a joining cell: 16px between the name and the cell, six rules keyed on the modifier the printer adds, no :has(), no !important, outside the stacked blocks, the lines\' three in one query from 480px of the main area', array(
+	$t18f_winner( array( array( 'el' => 'table', 'cls' => $joins_three ), array( 'el' => 'tbody', 'cls' => array() ), array( 'el' => 'tr', 'cls' => array() ) ), 'column-gap', 390, 358 ),
+	count( $joins_rules ),
+	count( array_filter( $joins_rules, static function ( $r ) { return false !== strpos( $r['sel'], ':has(' ) || false !== strpos( implode( ';', $r['decl'] ), '!important' ); } ) ),
+	array_values( array_unique( array_map( static function ( $r ) { return implode( ' | ', $r['cond'] ); }, $joins_rules ) ) ),
+	substr_count( $raw, '@container wpcpm-main ( min-width: 480px ) {' ),
+), array( '16px', 6, 0, array( '', '@container wpcpm-main ( min-width: 480px )' ), 1 ) );
 // Fix round 4 (Minor 1): the lines at every block's edge and a pixel either side, by main area.
 $t18f_edges = array();
 foreach ( array( 479, 480, 481, 515, 515.98, 516, 517, 681, 681.98, 682, 683, 847, 847.98, 848, 849, 935, 935.98 ) as $t18f_main ) {

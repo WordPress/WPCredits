@@ -494,7 +494,11 @@ class WPCPM_Tracks {
 class WPCPM_Dashboards {
 	public static function render_combo( array $args ) {
 		$GLOBALS['combos'][] = $args;
-		echo '<label for="' . esc_attr( $args['id'] ) . '">' . esc_html( $args['label'] ) . '</label><select name="' . esc_attr( $args['name'] ) . '" id="' . esc_attr( $args['id'] ) . '">';
+		// The label and the select carry the classes the parts ask for, as the real field prints them: without its class a
+		// select is as wide as its longest option, and the layout harness would draw a fold the page never shows.
+		$label_class = '' !== (string) ( $args['label_class'] ?? '' ) ? ' class="' . esc_attr( $args['label_class'] ) . '"' : '';
+		$box_class   = '' !== (string) ( $args['box_class'] ?? '' ) ? ' class="' . esc_attr( $args['box_class'] ) . '"' : '';
+		echo '<label' . $label_class . ' for="' . esc_attr( $args['id'] ) . '">' . esc_html( $args['label'] ) . '</label><select' . $box_class . ' name="' . esc_attr( $args['name'] ) . '" id="' . esc_attr( $args['id'] ) . '">';
 
 		foreach ( $args['options'] as $value => $label ) {
 			echo '<option value="' . esc_attr( $value ) . '"' . ( (string) $value === (string) $args['current'] ? ' selected' : '' ) . '>' . esc_html( $label ) . '</option>';
@@ -1206,7 +1210,7 @@ if ( class_exists( 'WPCPM_Mentors_View' ) ) {
 		array(
 			1 === preg_match( '#^<header class="wpcpm-head"><div class="wpcpm-head__copy"><div class="wpcpm-ui-head-row">Administrator Dashboard</div><p class="wpcpm-head__title">Students</p><p class="wpcpm-head__lede">[^<]*</p></div></header><div class="frame-messages">MESSAGES</div><form method="get" role="search"><input type="hidden" name="wpcpm_view" value="students" />#', $site ),
 			1 === preg_match( '#</div></div><details class="wpcpm-ui-fold wpcpm-ui-fold--inner">#', $site ),
-			1 === preg_match( '#<table class="wpcpm-ui-table wpcpm-ui-table--pairs-4" role="table"><caption class="screen-reader-text">Students</caption><thead role="rowgroup"><tr role="row">#', $site ),
+			1 === preg_match( '#<table class="wpcpm-ui-table wpcpm-ui-table--pairs-4 wpcpm-ui-table--joins" role="table"><caption class="screen-reader-text">Students</caption><thead role="rowgroup"><tr role="row">#', $site ),
 			1 === preg_match( '#<p class="wpcpm-ui-list__empty">No student matches\.</p>$#', without_foot( $nobody ) ),
 		),
 		array( true, true, true, true )
@@ -1525,10 +1529,31 @@ $cases = array(
 	'the setting off, with its line' => draw( array(), 7, false ),
 	'Narrow the list, open, with a find' => draw( array( 'wpcpm_students_track' => 'track-a', 'wpcpm_students_institution' => $sa, 'wpcpm_students_find' => 'student' ) ),
 );
-$long = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflege';
+$long = str_repeat( 'Abcdefghij', 10 );
+// The long name is made up, and nobody's: a fixture may not be built on a real person's name. The check prints no name.
+ck( 'the long name is a hundred made-up letters with no break, the alphabet\'s first ten written ten times', array( strlen( $long ), 1 === preg_match( '/^(?:Abcdefghij){10}$/', $long ) ), array( 100, true ) );
 keep_list( array_merge( $base_students, array( student( '111', $long, 'enrolled', array( 'mentor' => $m1 ) ) ) ), $base_mentors );
 $cases['a long unbroken name'] = draw();
 ck( 'six cases, the long name broken at the parts\' break points and never cut, and the fold open in its case', array( count( $cases ), 1 === preg_match( '#<wbr>#', $cases['a long unbroken name'] ), false !== strpos( str_replace( '<wbr>', '', $cases['a long unbroken name'] ), '>' . $long . '</a>' ), false !== strpos( $cases['Narrow the list, open, with a find'], ' open>' ) ), array( 6, true, true, true ) );
+// 25 Dec 2026: a mentor's name is one a person typed too. A student whose mentor had the hundred-letter name made the
+// page scroll sideways by 171px at 1440px: the Mentor cell printed the name with no break points, so the column could
+// not be narrower than the name. The case is kept for the layout harness, which draws it as a table and stacked.
+$m3 = 'mntSITE0000000003';
+keep_list( array_merge( $base_students, array( student( '112', 'Student L', 'enrolled', array( 'mentor' => $m3 ) ) ) ), array_merge( $base_mentors, array( mentor_row( $m3, $long ) ) ) );
+$cases['a long unbroken mentor name'] = draw();
+preg_match_all( '#<td [^>]*data-label="Mentor">(.*?)</td>#s', $cases['a long unbroken mentor name'], $mentor_cells );
+ck(
+	'the Mentor cell prints a hundred-letter mentor name whole and with the parts\' break points, as the student\'s own name is printed',
+	array_values(
+		array_filter(
+			$mentor_cells[1],
+			static function ( $cell ) use ( $long ) {
+				return str_replace( '<wbr>', '', $cell ) === $long;
+			}
+		)
+	),
+	array( class_exists( 'WPCPM_UI' ) ? WPCPM_UI::breakable( $long ) : '' )
+);
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {
 		wpcpm_layout_keep( 'Students view: ' . $name, $html, 'administrator/students' );

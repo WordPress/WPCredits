@@ -516,6 +516,8 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-application
 require_once WPCPM_PLUGIN_DIR . 'includes/tracks/class-wpcpm-track-palette.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-figures-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact.php';
 
 // The removed status is registered by its real call, as `init` does.
 WPCPM_Enrollments::register_post_status();
@@ -1320,6 +1322,13 @@ ck( 'today\'s parts, in order', array_keys( $site_answer['now'] ), array( 'by_tr
 ck( 'by track: each live track, the current enrollments on it; a registered, a spam, a removed and a test school\'s one counted nowhere', $site_answer['now']['by_track'], array( 'track-a' => 4, 'track-b' => 3 ) );
 ck( 'the stats page counts as in the program exactly the enrollments the feed counts on its tracks', WPCPM_Program_Stats::answer( null )['scale']['in_program'], array_sum( $site_answer['now']['by_track'] ) );
 delete_transient( WPCPM_Program_Stats::TRANSIENT ); // The checks after this one find the store as it was.
+$impact = WPCPM_Mentor_Impact::totals();
+ck(
+	'while nobody starts later and nobody has two enrollments, the mentor impact page counts with a mentor now, and with no active mentor, exactly the students the feed counts, and the same mentor records',
+	array( $impact['mentoring']['now'] ?? null, $impact['totals']['no_active_mentor'] ?? null, $impact['totals']['active'] ?? null, $impact['totals']['inactive'] ?? null ),
+	array( $site_answer['now']['mentors']['students_with_mentor'], $site_answer['now']['mentors']['students_without_mentor'], $site_answer['now']['mentors']['active'], $site_answer['now']['mentors']['inactive'] )
+);
+delete_transient( WPCPM_Mentor_Impact::TRANSIENT );
 ck( 'nobody starts later while no start date is held', $site_answer['now']['starting_later'], 0 );
 // One current enrollment starts tomorrow, one today, one on no real day; a registered one next month.
 $held_meta = $GLOBALS['pmeta'];
@@ -1339,6 +1348,69 @@ if ( PHP_VERSION_ID < 80100 ) {
 }
 $stats_read = $stats_read->invoke( null );
 ck( 'and without it the total is the stats page\'s students in the program at that moment', WPCPM_Program_Stats::build( $stats_read[0], array( 'now' => NOW ) + $stats_read[1] )['scale']['in_program'], array_sum( $starts['by_track'] ) - $starts['starting_later'] );
+
+// The mentor impact page counts as the stats page does: a student from their start day, and a person once (the Mentor
+// impact design, section 14). Its read is private, as the stats reader's is, so both are asked for what they hand on.
+$impact_read = new ReflectionMethod( 'WPCPM_Mentor_Impact', 'read' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$impact_read->setAccessible( true );
+}
+$impact_read = $impact_read->invoke( null );
+$impact_then = WPCPM_Mentor_Impact::build( $impact_read[0], $impact_read[1], array( 'now' => NOW ) + $impact_read[2] );
+ck(
+	'the mentor impact page leaves out the one who starts tomorrow too: its students in the program are the stats page\'s, and with a mentor now it is under the feed by that one',
+	array( $impact_then['mentoring']['now'] + $impact_then['totals']['no_active_mentor'], $starts['mentors']['students_with_mentor'] - $impact_then['mentoring']['now'], $impact_then['totals']['not_started'] ),
+	array( array_sum( $starts['by_track'] ) - $starts['starting_later'], 1, 1 )
+);
+
+// Two enrollments become one person's by an account, and two more by an address: both readers have to say so alike.
+$held_authors = array();
+foreach ( $GLOBALS['posts'] as $post ) {
+	if ( WPCPM_Enrollments::POST_TYPE !== $post->post_type ) {
+		continue;
+	}
+	$held_authors[ $post->ID ] = $post->post_author;
+	if ( in_array( $post->post_title, array( enr( 3 ), enr( 4 ) ), true ) ) {
+		$post->post_author = '9041';
+	}
+	if ( in_array( $post->post_title, array( enr( 8 ), enr( 9 ) ), true ) ) {
+		$GLOBALS['pmeta'][ $post->ID ][ WPCPM_Enrollments::FIELDS['email'] ] = array( 'one.person@example.org' );
+	}
+}
+forget();
+$whose = static function ( array $rows ) {
+	return array_map(
+		static function ( $row ) {
+			return $row['person'] ?? null;
+		},
+		$rows
+	);
+};
+$stats_people  = new ReflectionMethod( 'WPCPM_Program_Stats', 'read' );
+$impact_people = new ReflectionMethod( 'WPCPM_Mentor_Impact', 'read' );
+if ( PHP_VERSION_ID < 80100 ) {
+	$stats_people->setAccessible( true );
+	$impact_people->setAccessible( true );
+}
+$stats_people  = $stats_people->invoke( null );
+$impact_people = $impact_people->invoke( null );
+$stats_twice   = WPCPM_Program_Stats::build( $stats_people[0], array( 'now' => NOW ) + $stats_people[1] );
+$impact_twice  = WPCPM_Mentor_Impact::build( $impact_people[0], $impact_people[1], array( 'now' => NOW ) + $impact_people[2] );
+ck(
+	'the two readers number the people of one record alike, enrollment by enrollment, and two pairs are one person each',
+	array( $whose( $impact_people[1] ) === $whose( $stats_people[0] ), count( $impact_people[1] ) - count( array_unique( array_filter( $whose( $impact_people[1] ), 'is_int' ) ) ) ),
+	array( true, 2 )
+);
+ck(
+	'and count the same students in the program, each person once',
+	array( $impact_twice['mentoring']['now'] + $impact_twice['totals']['no_active_mentor'], $impact_twice['mentoring']['mentored'] <= $stats_twice['scale']['joined'], $impact_twice['mentoring']['graduates'] <= $stats_twice['outcomes']['graduates'] ),
+	array( $stats_twice['scale']['in_program'], true, true )
+);
+foreach ( $GLOBALS['posts'] as $post ) {
+	if ( isset( $held_authors[ $post->ID ] ) ) {
+		$post->post_author = $held_authors[ $post->ID ];
+	}
+}
 $GLOBALS['pmeta'] = $held_meta;
 forget();
 ck( 'by country: the country of each current enrollment\'s school, any stage; no school under none, last', $site_answer['now']['by_country'], array( 'Poland' => '<5', 'Romania' => '<5', 'none' => '<5' ) );

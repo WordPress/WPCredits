@@ -2,7 +2,7 @@
  * Runs in the harness's page (bin/ui/layout/page.mjs). run.mjs evaluates this file and then calls
  * window.wpcpmMeasure(), which opens every details and answers, per case and width:
  *
- *   { name, w, faults: [ 'OVERFLOW <text> by <px>', 'CELL <text> (<scroll> > <client>)', 'H-SCROLL <px>' ], tables: [ <form> ] }
+ *   { name, w, faults: [ 'OVERFLOW <text> by <px>', 'CELL <text> (<scroll> > <client>)', 'OVERLAP <text> under <text> by <px>', 'H-SCROLL <px>' ], tables: [ <form> ] }
  *
  * OVERFLOW: an element whose right edge passes the content edge of its nearest .wpcpm-ui-fold__body,
  * .wpcpm-ui-panel or .wpcpm-frame__main by more than 0.5px (only the outermost one of a run is named).
@@ -14,6 +14,12 @@
  * parts' row link (`.wpcpm-ui-fold--row .wpcpm-btn`: at most 1px each way, overflow hidden, its word kept for assistive
  * technology and its hit area its ::after stretched over the row, which is positioned, while the link itself is static)
  * is not a CELL either (rowLink, below).
+ * OVERLAP: in a stacked row of a table.wpcpm-ui-table (a row that is no table row any more), what one cell draws
+ * stands over what another cell of the row draws by more than 0.5px each way, measured across: the lines of their
+ * words, their pictures and controls, and the boxes that draw a background or a border (a tag). The cells' own boxes
+ * are not compared: a cell that joins the row header's line shares that line by design, and only its words and its tag
+ * may not meet the name's (a long name ran under the state tag of the Students and Mentors views at a phone's width,
+ * and OVERFLOW, CELL and H-SCROLL said nothing: the name was cut by no box and passed no edge).
  * H-SCROLL: the main area itself scrolls sideways.
  * tables: the form of each table.wpcpm-ui-table: `table`, `one column` or `lines a+b`.
  */
@@ -140,6 +146,43 @@ window.wpcpmMeasure = function ( onlyOpened, ignore ) {
 		return 'lines ' + Object.keys( tops ).sort( function ( a, b ) { return a - b; } ).map( function ( k ) { return tops[ k ]; } ).join( '+' );
 	}
 
+	// What a cell draws, as rectangles: each line of its words, each picture and control, and each box inside it that draws
+	// a background or a border of its own (a tag, a code's box). The cell's own box and what is hidden on purpose are left
+	// out, and so is a label printed by ::before, which is in the flow and cannot stand over a sibling's words.
+	function drawsBox( e ) {
+		if ( /^(IMG|SVG|INPUT|BUTTON|SELECT|TEXTAREA|VIDEO|CANVAS)$/i.test( e.tagName ) ) { return true; }
+		var cs = getComputedStyle( e );
+		if ( 'none' !== cs.backgroundImage || ! /^(transparent|rgba\([^)]*,\s*0\))$/.test( cs.backgroundColor ) ) { return true; }
+		return [ 'Top', 'Right', 'Bottom', 'Left' ].some( function ( side ) { return parseFloat( cs[ 'border' + side + 'Width' ] ) > 0 && 'none' !== cs[ 'border' + side + 'Style' ] && 'hidden' !== cs[ 'border' + side + 'Style' ]; } );
+	}
+	function ink( cell ) {
+		var out = [], w = document.createTreeWalker( cell, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT ), n;
+		function keep( list ) { Array.prototype.forEach.call( list, function ( r ) { if ( r.width > 0 && r.height > 0 ) { out.push( r ); } } ); }
+		while ( ( n = w.nextNode() ) ) {
+			if ( 3 === n.nodeType ) {
+				if ( ! /\S/.test( n.nodeValue ) || skipped( n.parentElement ) ) { continue; }
+				var range = document.createRange();
+				range.selectNodeContents( n );
+				keep( range.getClientRects() );
+			} else if ( ! skipped( n ) && drawsBox( n ) ) {
+				keep( n.getClientRects() );
+			}
+		}
+		return out;
+	}
+	// How far, across, what the first cell draws stands over what the second draws: the widest meeting of two of their
+	// rectangles that also meet by more than 0.5px down, or 0.
+	function over( a, b ) {
+		var most = 0;
+		a.forEach( function ( x ) {
+			b.forEach( function ( y ) {
+				var across = Math.min( x.right, y.right ) - Math.max( x.left, y.left ), down = Math.min( x.bottom, y.bottom ) - Math.max( x.top, y.top );
+				if ( across > 0.5 && down > 0.5 && across > most ) { most = across; }
+			} );
+		} );
+		return most;
+	}
+
 	var res = [];
 	document.querySelectorAll( '.h-case' ).forEach( function ( c ) {
 		if ( onlyOpened && ! c.hasAttribute( 'data-h-opened' ) ) { return; }
@@ -186,6 +229,18 @@ window.wpcpmMeasure = function ( onlyOpened, ignore ) {
 			if ( past ) { out.faults.push( 'H-SCROLL ' + ( main.scrollWidth - main.clientWidth ) ); }
 		}
 		c.querySelectorAll( 'table.wpcpm-ui-table' ).forEach( function ( t ) { out.tables.push( form( t ) ); } );
+		// A stacked row's cells: no cell's words, pictures or tag over another's.
+		c.querySelectorAll( 'table.wpcpm-ui-table tr' ).forEach( function ( tr ) {
+			if ( 'table-row' === getComputedStyle( tr ).display || skipped( tr ) ) { return; }
+			var cells = Array.prototype.filter.call( tr.children, function ( x ) { return /^(TH|TD)$/.test( x.tagName ) && ! skipped( x ); } );
+			var drawn = cells.map( ink );
+			cells.forEach( function ( a, i ) {
+				cells.slice( i + 1 ).forEach( function ( b, k ) {
+					var by = over( drawn[ i ], drawn[ i + 1 + k ] );
+					if ( by > 0 ) { add( 'OVERLAP', a, 'OVERLAP ' + txt( a ) + ' under ' + txt( b ) + ' by ' + by.toFixed( 1 ) ); }
+				} );
+			} );
+		} );
 		res.push( out );
 	} );
 	return res;

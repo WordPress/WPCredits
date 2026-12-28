@@ -60,6 +60,10 @@ class WPCPM_Icons {
 			// A speech bubble, for the Talks view (Institutions off Airtable, release 2, Task 16).
 			'chat'         => '<path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5h-2.5z"/>',
 			'users'        => '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 3-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.4c2.3.1 4 1.6 4.5 4.1"/>',
+			// A group of three, one in front: the Administrator Dashboard's Students view, whose row asked for this name
+			// while only `ui()` below had one, so the row stood without an icon beside its neighbours. Not `users`, which
+			// the same menu gives the Students screen in wp-admin.
+			'people'       => '<circle cx="12" cy="9.7" r="2.7"/><path d="M7 19.5c.5-2.9 2.5-4.7 5-4.7s4.5 1.8 5 4.7"/><circle cx="5.75" cy="6.5" r="1.9"/><path d="M2.75 15.5c.3-2 1.4-3.4 3.15-3.8"/><circle cx="18.25" cy="6.5" r="1.9"/><path d="M21.25 15.5c-.3-2-1.4-3.4-3.15-3.8"/>',
 			'building'     => '<path d="M4.5 20V8.5L12 4.5l7.5 4V20M3 20h18M9.5 20v-4.5h5V20M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
 			'tag'          => '<path d="M3.5 12.5v-8h8l9 9-8 8z"/><circle cx="8" cy="9" r="1.3"/>',
 			'route'        => '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/>',

@@ -1207,7 +1207,9 @@ $cases = array(
 	'a find with no match'        => draw( array( 'wpcpm_mentors_show' => 'all', 'wpcpm_mentors_find' => 'nobody' ) ),
 	'the setting off, with its line' => draw( array(), 7, false ),
 );
-$long = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflege';
+$long = str_repeat( 'Abcdefghij', 10 );
+// The long name is made up, and nobody's: a fixture may not be built on a real person's name. The check prints no name.
+ck( 'the long name is a hundred made-up letters with no break, the alphabet\'s first ten written ten times', array( strlen( $long ), 1 === preg_match( '/^(?:Abcdefghij){10}$/', $long ) ), array( 100, true ) );
 mentor( 'private', 0, mentor_fields( 'mntSITE0000000005', $long, 'active', 'long@example.org', array( 'country' => 'Liechtenstein', 'since' => 1798423200 ) ) );
 WPCPM_People_Views::write_list();
 $cases['a long unbroken name'] = draw();
@@ -1215,7 +1217,7 @@ ck( 'five cases, the long name broken at the parts\' break points and never cut'
 // The order: by name, accents and case aside, whatever the keys; the same name by key, whatever the order of the posts.
 mentor( 'private', 0, mentor_fields( 'mntSITE0000000000', 'Pădure Înaltă', 'active', 'twin@example.org', array( 'country' => 'Romania' ) ) );
 WPCPM_People_Views::write_list();
-ck( 'by name, then by key: the twin of the first name stands before it for its key, then the long name, then Źdźbło, though its key comes after', array_column( view_rows(), 'key' ), array( 'mntSITE0000000000', $m1, 'mntSITE0000000005', $m2 ) );
+ck( 'by name, then by key: the long name stands first, though its key is the last, then the twin of the first name before it for its key, then Źdźbło', array_column( view_rows(), 'key' ), array( 'mntSITE0000000005', 'mntSITE0000000000', $m1, $m2 ) );
 if ( function_exists( 'wpcpm_layout_keep' ) ) {
 	foreach ( $cases as $name => $html ) {
 		wpcpm_layout_keep( 'Mentors view: ' . $name, $html, 'administrator/mentors' );

@@ -1075,7 +1075,7 @@ final class WPCPM_Students_View {
 			$out  .= WPCPM_UI::row_open() . WPCPM_UI::cell( $student, $link );
 			$out  .= '' === $row['track'] ? WPCPM_UI::cell( $track, $none, 'empty' ) : WPCPM_UI::cell( $track, esc_html( $row['track'] ) );
 			$out  .= WPCPM_UI::cell( $state, WPCPM_UI::tag( $words['words'], $words['tone'] ) );
-			$out  .= '' === $row['mentor'] ? WPCPM_UI::cell( $mentor, esc_html__( 'No mentor', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $mentor, esc_html( $row['mentor'] ) );
+			$out  .= '' === $row['mentor'] ? WPCPM_UI::cell( $mentor, esc_html__( 'No mentor', 'wpcredits-program-manager' ), 'empty' ) : WPCPM_UI::cell( $mentor, WPCPM_UI::breakable( $row['mentor'] ) );
 			$out  .= '' === $day ? WPCPM_UI::cell( $started, $none, 'empty' ) : WPCPM_UI::cell( $started, WPCPM_UI::whole( $day ) );
 			$out  .= '' === $row['hours'] ? WPCPM_UI::cell( $hours, $none, 'empty' ) : WPCPM_UI::cell( $hours, esc_html( $row['hours'] ) );
 			$out  .= WPCPM_UI::row_close();

@@ -3,7 +3,7 @@
  * Plugin Name:       WPCredits Program Manager
  * Plugin URI:        https://github.com/gomp/wpcredits-program-manager
  * Description:       Runs the WPCredits program on WordPress for five audiences - Students, Mentors, Institutions, Sponsors and Administrators - plus a Tools section. Keeps the program's records, makes accounts with the right role, gives each mentor a Mentor Report Card listing the students assigned to them, and includes the Mentor Status Checker.
- * Version:           1.123.126
+ * Version:           1.123.127
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            Maciej Pilarski
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'WPCPM_VERSION', '1.123.126' );
+define( 'WPCPM_VERSION', '1.123.127' );
 define( 'WPCPM_PLUGIN_FILE', __FILE__ );
 define( 'WPCPM_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'WPCPM_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -147,6 +147,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-grad-snapshots.php
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-directory.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-graduates.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-program-stats.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-partner-places-feed.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-certificate-codes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-airtable-row.php';
@@ -192,6 +193,7 @@ require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-enrollment-card.ph
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-students-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-card.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentors-view.php';
+require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-mentor-impact-view.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-switch.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-changes.php';
 require_once WPCPM_PLUGIN_DIR . 'includes/modules/class-wpcpm-people-freeze.php';
@@ -387,6 +389,9 @@ function wpcpm_bootstrap() {
 	// The figures of the public stats page, counted from the record and asked for by one filter; while the site runs
 	// on Airtable's copies it answers that and reads nothing.
 	WPCPM_Program_Stats::init();
+	// The mentor impact figures, counted from the record and asked for by one filter, with the totals and the row per
+	// mentor the Administrator Dashboard reads; while the site runs on Airtable's copies it answers that and reads nothing.
+	WPCPM_Mentor_Impact::init();
 	// Each track's certificate code, kept sealed, and who may read it. Booted here rather than by a module, as the
 	// record is; it hooks one action, the listener that records the day an enrollment meets its track's certificate
 	// rule, which returns at once while the site does not keep the record.

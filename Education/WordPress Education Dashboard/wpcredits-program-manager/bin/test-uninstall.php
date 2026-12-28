@@ -830,6 +830,9 @@ set_transient( 'wpcpm_mapp_link_names', array( 'tblCOUNTRIES00001' => array( 're
 set_transient( 'wpcpm_program_stats', array( 'source' => 'record' ), HOUR_IN_SECONDS );
 set_transient( 'wpcpm_program_stats_2', array( 'source' => 'record' ), HOUR_IN_SECONDS );
 
+// The mentor impact figures, kept an hour.
+set_transient( 'wpcpm_mentor_impact', array( 'source' => 'record' ), HOUR_IN_SECONDS );
+
 // The partner places feed's answer, kept fifteen minutes.
 set_transient( 'wpcpm_partner_places_feed', array( 'places' => array() ), 15 * MINUTE_IN_SECONDS );
 
@@ -1253,6 +1256,7 @@ $sweep = array(
 
 ck( 'it asks the options table once a prefix, through the site\'s own database object', array_values( array_intersect( $wpdb->queries, $sweep ) ), $sweep );
 ck( 'the stats page\'s figures are gone, in both their shapes', array( get_transient( 'wpcpm_program_stats' ), get_transient( 'wpcpm_program_stats_2' ) ), array( false, false ) );
+ck( 'the mentor impact figures are gone', get_transient( 'wpcpm_mentor_impact' ), false );
 ck( 'what is not the plugin\'s stays, and so does the key the kept agreements are encrypted with', array( get_option( 'blogname' ), get_option( 'admin_email' ), get_transient( 'feed_example' ), get_option( 'wpcpm_private_key' ) ), array( 'Example', 'admin@example.test', 'kept', 'kept' ) );
 ck( 'no option of the plugin\'s is left but that key', array_values( preg_grep( '/^(_transient_(timeout_)?)?wpcpm_/', array_map( 'strval', array_keys( $GLOBALS['opts'] ) ) ) ), array( 'wpcpm_private_key' ) );
 

@@ -1053,6 +1053,7 @@ function scenario( name, want, got ) {
 	scenario( 'layout: a page with no case stops the run', 'no case to measure', await run.measureCases( [], [ 358 ] ).then( () => 'ran', e => e.message ) );
 	scenario( 'layout: a missing plugin sheet stops the run', true, await run.measureCases( [ { name: 'a', html: '<p>x</p>' } ], [ 358 ], { pluginDir: path.join( ROOT, 'no-such-dir' ) } ).then( () => false, e => /style sheet not found/.test( e.message ) ) );
 	let chrome = true;
+	const joined = name => '<section class="wpcpm-ui-panel"><table class="wpcpm-ui-table h-joined"><tbody><tr><th>' + name + '</th><td><span class="wpcpm-status">Graduated</span></td></tr></tbody></table></section>';
 	const table = body => '<section class="wpcpm-ui-panel"><table class="wpcpm-ui-table"><thead><tr><th>Name</th><th>Mail</th></tr></thead><tbody><tr><td>Ann</td><td>' + body + '</td></tr></tbody></table></section>';
 	let got;
 	try {
@@ -1071,7 +1072,12 @@ function scenario( name, want, got ) {
 			{ name: 'inputlong', html: '<section class="wpcpm-ui-panel"><input type="text" style="width:200px" value="' + 'Exampleunbrokenstudentnamewithfortychars'.repeat( 2 ).slice( 0, 60 ) + '"><textarea style="width:200px;white-space:pre;overflow-wrap:normal" rows="2">' + 'y'.repeat( 60 ) + '</textarea><select style="width:120px"><option>' + 'z'.repeat( 60 ) + '</option></select></section>' },
 			{ name: 'inputwide', html: '<section class="wpcpm-ui-panel"><input type="text" style="width:900px" value="short"></section>' },
 			{ name: 'cellwide', html: '<section class="wpcpm-ui-panel"><div style="width:100px;overflow:hidden;white-space:nowrap">' + 'w'.repeat( 60 ) + '</div></section>' },
-		], [ 358, 736, 799, 800 ], { extraCss: '.h-probe{height:10px;width:100px}@media (max-width:600px){.h-probe{width:900px}}@media (max-width:1100px){.h-wide{width:2000px}}', themeDir: path.join( ROOT, 'no-such-theme' ), ignore: [ '.x' ] } );
+			// A stacked row whose name is laid across it and whose tag is laid over the end of the same line, by the rig's own
+			// rules whatever the sheet says (25 Dec 2026: a hundred-letter name ran under the state tag at 375px, and no
+			// other fault names it: the name is cut by no box and passes no edge).
+			{ name: 'over', html: joined( 'Abcdefghij'.repeat( 10 ) ) },
+			{ name: 'clear', html: joined( 'Ada' ) },
+		], [ 358, 736, 799, 800 ], { extraCss: '.h-probe{height:10px;width:100px}@media (max-width:600px){.h-probe{width:900px}}@media (max-width:1100px){.h-wide{width:2000px}}.h-joined,.h-joined tbody{display:block!important}.h-joined tr{display:grid!important;grid-template-columns:minmax(0,1fr)!important}.h-joined th,.h-joined td{display:block!important;grid-column:1/-1!important;grid-row:1!important;overflow-wrap:anywhere}.h-joined td{justify-self:end!important}', themeDir: path.join( ROOT, 'no-such-theme' ), ignore: [ '.x' ] } );
 	} catch ( e ) {
 		chrome = false;
 		console.log( 'skip the layout harness was not run in Chrome: ' + String( e.message ).split( '\n' )[ 0 ] );
@@ -1088,6 +1094,7 @@ function scenario( name, want, got ) {
 		scenario( 'layout: a 60-character value scrolling inside a text box, a text area and a select that fit their card is no fault', [ [], [] ], [ 358, 736 ].map( w => faults( 'inputlong', w ) ) );
 		scenario( 'layout: a text box whose own box is wider than its card still faults', [ true, true ], [ 358, 736 ].map( w => faults( 'inputwide', w ).some( f => /^OVERFLOW |^H-SCROLL /.test( f ) ) ) );
 		scenario( 'layout: a cell that is no form control, its content wider than its box, still faults as CELL', [ true, true ], [ 358, 736 ].map( w => faults( 'cellwide', w ).some( f => /^CELL /.test( f ) ) ) );
+		scenario( 'layout: a stacked row whose name runs under the tag at the end of its line is an OVERLAP, named with both cells\' words and the pixels, at 358 and 736; at 799, where the same name ends before the tag, it is none; the same row with a short name is no fault', [ [ true, true ], [], [ [], [] ] ], [ [ 358, 736 ].map( w => 1 === faults( 'over', w ).filter( f => /^OVERLAP (Abcdefghij)+ under Graduated by \d+\.\d$/.test( f ) ).length ), faults( 'over', 799 ).filter( f => /^OVERLAP /.test( f ) ), [ 358, 799 ].map( w => faults( 'clear', w ) ) ] );
 		scenario( 'layout: a hidden panel holding a 900px block is ok in the first pass and faults with the panels open', [ 0, true ], [ faults( 'hiddenpanel', 358 ).length, faults( 'hiddenpanel', '358 panels open' ).length > 0 ] );
 		scenario( 'layout: 800 is measured folded (928) and open (1120): a rule at max-width 1100px bites only the folded one', [ true, false ], [ faults( 'wide', '800 folded' ).length > 0, faults( 'wide', '800 open' ).length > 0 ] );
 	}

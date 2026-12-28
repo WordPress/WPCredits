@@ -418,7 +418,23 @@ function get_post_meta( $id, $key = '', $single = false ) {
 }
 function get_posts( $args = array() ) {
 	$GLOBALS['queries'][] = $args;
-	$out                  = array();
+
+	// As the database class does. One that is not ready answers nothing and empties nothing. Each query then empties
+	// the last error: one that fails leaves its error and no post, and one on a connection that is lost and cannot be
+	// made again leaves no post and no error.
+	if ( ! $GLOBALS['wpdb']->ready ) {
+		return array();
+	}
+	$GLOBALS['wpdb']->last_error = '';
+	if ( ! empty( $GLOBALS['query_fails'] ) ) {
+		$GLOBALS['wpdb']->last_error = 'the stand-in database went away';
+		return array();
+	}
+	if ( ! empty( $GLOBALS['connection_lost'] ) ) {
+		return array();
+	}
+
+	$out = array();
 	foreach ( $GLOBALS['posts'] as $post ) {
 		// `query_lists_all`: posts removed after the query listed them, so their status no longer matches it.
 		if ( $post->post_type === $args['post_type'] && ( ! empty( $GLOBALS['query_lists_all'] ) || in_array( $post->post_status, (array) $args['post_status'], true ) ) ) {
@@ -427,6 +443,19 @@ function get_posts( $args = array() ) {
 	}
 	return $out;
 }
+
+/** The database, as far as the reader looks at it: the error the last query left, whether it is ready, and whether it can still be reached. */
+class Test_WPDB {
+	public $last_error = '';
+	public $ready      = true;
+	/** @var bool[] Each time the connection was checked: whether the check had leave to stop the page. */
+	public $checks = array();
+	public function check_connection( $allow_bail = true ) {
+		$this->checks[] = $allow_bail;
+		return empty( $GLOBALS['connection_lost'] );
+	}
+}
+$GLOBALS['wpdb'] = new Test_WPDB();
 
 /** The published outcome figures: what a check puts in $GLOBALS['published']. */
 class WPCPM_Outcome_Figures {
@@ -528,6 +557,9 @@ set_on_site( true );
 $answer = WPCPM_Program_Stats::answer( 'whatever was passed in' );
 ck( 'on: the source, then the parts of the contract', array_keys( $answer ), array( 'source', 'built', 'scale', 'growth', 'map', 'field_of_study', 'produce', 'outcomes' ) );
 ck( 'on: one query for the live enrollments, primed once', array( count( $GLOBALS['queries'] ), count( $GLOBALS['primed'] ) ), array( 1, 1 ) );
+// A query WordPress keeps would answer a failed query's empty list again, and its error would be another query's.
+ck( 'on: the query is not read from WordPress\'s kept queries, nor kept there', array_column( $GLOBALS['queries'], 'cache_results' ), array( false ) );
+ck( 'on: with enrollments found, the connection is not asked after', $GLOBALS['wpdb']->checks, array() );
 new_request();
 ck( 'on: the second call within the hour reads nothing', array( WPCPM_Program_Stats::answer( null ), count( $GLOBALS['queries'] ) ), array( $answer, 1 ) );
 ck( 'on: kept for one hour', $GLOBALS['transient_seconds'][ WPCPM_Program_Stats::TRANSIENT ], HOUR_IN_SECONDS );
@@ -913,6 +945,40 @@ unset( $filters['wpcpm_program_stats_city_coords'] );
 
 $next = fresh_answer();
 ck( 'the next request on a healthy site answers the figures', array( $next[0]['source'] ?? null, $next[0]['scale']['in_program'] ?? null, $next[1] ), array( 'record', 1, true ) );
+
+// A query that fails answers no post, as a program with nobody in it does: the database's error tells them apart.
+$GLOBALS['query_fails'] = true;
+ck( 'a query for the enrollments that fails: unavailable, nothing kept', fresh_answer(), $unavailable );
+$failed_lines = logged( $log );
+ck( 'and one line in the error log, with nothing of the database\'s message', array( count( $failed_lines ), preg_match( '/went away/', implode( "\n", $failed_lines ) ) ), array( 1, 0 ) );
+unset( $GLOBALS['query_fails'] );
+
+// A connection that is lost and cannot be made again leaves no post and no error once a page is being drawn.
+$GLOBALS['wpdb']->checks    = array();
+$GLOBALS['connection_lost'] = true;
+ck( 'a query for the enrollments on a lost connection: unavailable, nothing kept', fresh_answer(), $unavailable );
+ck( 'and one line in the error log, the connection asked after without leave to stop the page', array( count( logged( $log ) ), $GLOBALS['wpdb']->checks ), array( 1, array( false ) ) );
+unset( $GLOBALS['connection_lost'] );
+
+// A database that is not ready answers nothing at all.
+$GLOBALS['wpdb']->ready = false;
+ck( 'a database that is not ready: unavailable, nothing kept', fresh_answer(), $unavailable );
+ck( 'and one line in the error log', count( logged( $log ) ), 1 );
+$GLOBALS['wpdb']->ready = true;
+
+// No enrollment at all, on a database that answers, is a program with nobody in it.
+$held_posts              = $GLOBALS['posts'];
+$GLOBALS['posts']        = array();
+$GLOBALS['wpdb']->checks = array();
+$empty                   = fresh_answer();
+ck( 'no enrollment on a database that answers: the record with nobody in it, kept, the connection asked after once', array( $empty[0]['source'] ?? null, $empty[0]['scale']['in_program'] ?? null, $empty[1], $GLOBALS['wpdb']->checks, logged( $log ) ), array( 'record', 0, true, array( false ), array() ) );
+$GLOBALS['posts'] = $held_posts;
+
+// An error an earlier query left says nothing of a query that found its records.
+$GLOBALS['wpdb']->last_error = 'an older error of another query';
+$after_old = fresh_answer();
+ck( 'an error left by another query, and the query answered: the record, kept', array( $after_old[0]['source'] ?? null, $after_old[1] ), array( 'record', true ) );
+logged( $log );
 
 // Posts that are found and not one of them read: the meta read failed.
 $GLOBALS['posts'] = array();
