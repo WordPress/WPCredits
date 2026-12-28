@@ -279,16 +279,28 @@ def build_inst_markers(institutions_records, countries_lookup):
     return list(by_city.values())
 
 
+def script_json(value):
+    """JSON to put inside a page's <script>.
+
+    json.dumps leaves "</" as it is, so a name containing "</script>" would end
+    the script early; "<\\/" reads the same to JavaScript.
+    """
+    return json.dumps(value, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+
+
 def render_map_page(template_text, markers):
     """Fill the map-only page (scripts/map_template.html) with the partner markers.
 
     map.html is the partner map alone, made to be embedded in other pages (the
-    WordPress Credits page on wordpress.org frames it). The markers land inside a
-    <script>, and json.dumps leaves "</" as it is, so a name containing
-    "</script>" would end the script early; "<\\/" reads the same to JavaScript.
+    WordPress Credits page on wordpress.org frames it).
     """
-    markers_json = json.dumps(markers, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    return template_text.replace("/*INST_MARKERS*/", markers_json)
+    return template_text.replace("/*INST_MARKERS*/", script_json(markers))
+
+
+def render_dashboard_page(template_text, data_blob, markers):
+    """Fill the dashboard (scripts/template.html) with its figures and the partner markers."""
+    page = template_text.replace("/*DATA_BLOB*/", script_json(data_blob))
+    return page.replace("/*INST_MARKERS*/", script_json(markers))
 
 
 def get_airtable_pat():
@@ -1513,12 +1525,8 @@ def main():
         template_content = f.read()
 
     # Replace placeholders
-    data_json = json.dumps(data_blob, separators=(",", ":"), ensure_ascii=False)
     inst_markers = build_inst_markers(institutions_records, countries_lookup)
-    inst_markers_json = json.dumps(inst_markers, separators=(",", ":"), ensure_ascii=False)
-
-    output_content = template_content.replace("/*DATA_BLOB*/", data_json)
-    output_content = output_content.replace("/*INST_MARKERS*/", inst_markers_json)
+    output_content = render_dashboard_page(template_content, data_blob, inst_markers)
 
     # Write output
     with open(output_path, "w") as f:

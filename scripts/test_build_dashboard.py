@@ -80,6 +80,20 @@ class MapPageTest(unittest.TestCase):
             self.assertIn('crossorigin="anonymous"', tag)
 
 
+class DashboardPageTest(unittest.TestCase):
+    def test_render_dashboard_page_injects_data_and_markers(self):
+        out = build_dashboard.render_dashboard_page(
+            "const D = /*DATA_BLOB*/; const M = /*INST_MARKERS*/;", {"builtAt": "x"}, [{"city": "Pisa"}])
+        self.assertEqual(out, 'const D = {"builtAt":"x"}; const M = [{"city":"Pisa"}];')
+
+    def test_render_dashboard_page_cannot_close_the_script(self):
+        out = build_dashboard.render_dashboard_page(
+            "/*DATA_BLOB*/ /*INST_MARKERS*/",
+            {"fieldOfStudy": {"</script><b>x": 1}}, [{"city": "</script><b>y"}])
+        self.assertNotIn("</script>", out)
+        self.assertEqual(out.count("<\\/script>"), 2)
+
+
 class JoinedStudentsTest(unittest.TestCase):
     """The card and the growth chart must count the same students."""
 
